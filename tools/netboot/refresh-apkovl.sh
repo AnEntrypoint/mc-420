@@ -3,7 +3,7 @@ set -euo pipefail
 SERVED_DIR=${SERVED_DIR:-/srv/tftp/aloop-netboot}
 ARCHIVE="$SERVED_DIR/aloop.apkovl.tar.gz"
 REPO=${REPO:-AnEntrypoint/mc-420}
-PIN=${NETBOOT_PIN:-7a68a1cee51e7c8f1c19b137088449192d446e50}
+PIN=${NETBOOT_PIN:-7b6ca2423ffc71fedef0b6f952fe3327f0f0682c}
 LV2_SOURCE=${NETBOOT_LV2_DIR:-}
 BINARY=${1:-}
 if [ $# -ge 2 ]; then LV2_SOURCE=$2; fi
@@ -49,6 +49,7 @@ fi
 
 mkdir -p "$WORK/ovl"
 tar -xzf "$ARCHIVE" -C "$WORK/ovl"
+find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name delayverb -printf './effects/%f/\n' > "$WORK/dirs.dropped"
 find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name delayverb -exec rm -rf {} +
 mkdir -p "$WORK/ovl/effects/home" \
          "$WORK/ovl/effects/delayverb" \
@@ -100,6 +101,7 @@ NEW="$WORK/aloop.apkovl.tar.gz"
 tar -tzf "$ARCHIVE" > "$WORK/entries.before"
 tar -tzf "$NEW" > "$WORK/entries.after"
 grep -v '\.lv2' "$WORK/entries.before" > "$WORK/entries.keep" || true
+if [ -s "$WORK/dirs.dropped" ]; then grep -v -F -f "$WORK/dirs.dropped" "$WORK/entries.keep" > "$WORK/entries.keep.next" || true; mv "$WORK/entries.keep.next" "$WORK/entries.keep"; fi
 sort -o "$WORK/entries.keep" "$WORK/entries.keep"
 sort -o "$WORK/entries.after" "$WORK/entries.after"
 comm -23 "$WORK/entries.keep" "$WORK/entries.after" > "$WORK/entries.missing"
