@@ -113,6 +113,7 @@ constexpr int kApcBtnDubFx    = 67;
 constexpr int kApcBtnGuitarFx = 68;
 constexpr int kApcBtnLofiFx   = 69;
 constexpr int kFxKnobCount = 8;
+constexpr int kFxKnobCcNumbers[kFxKnobCount] = { 48, 49, 50, 51, 54, 55, 57, 53 };
 constexpr int kGranPitchContinuousSprayMode = 0;
 
 enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
@@ -132,6 +133,7 @@ inline int gridLooperIndex(int row, int col) {
     int idx = row * 4 + (col - 2);
     return (idx >= 0 && idx < kLooperCount) ? idx : -1;
 }
+constexpr int kApcLooperNote(int looper) { return (looper / 4) * kApcCols + 2 + looper % 4; }
 inline int gridPresetIndex(int row, int col) {
     if (row < 0 || row >= kApcRows) return -1;
     if (col < 0 || col > 1) return -1;

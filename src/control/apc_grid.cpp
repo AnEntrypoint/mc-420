@@ -837,8 +837,6 @@ void ApcGrid::applyFormantCC(uint8_t data2, ParamStore& ps) {
     ps.setByName("fx/formant", v);
 }
 
-static const int kFxKnobCcNumbers[kFxKnobCount] = { 48, 49, 50, 51, 54, 55, 57, 53 };
-
 static const FxKnobTarget kDubTargets[kFxKnobCount] = {
     { FxKnobKind::FaustZone, "fx/reverb", 2.0f },
     { FxKnobKind::FaustZone, "fx/delay"  },
