@@ -9,8 +9,6 @@ const kSidechainEnvIndex = 6;
 const kFreeXposeIndex = 7;
 const kXposeVoiceCount = 6;
 const kXposeBaseIndex = 8;
-const kResonodeVoiceCount = 4;
-const kResonodeBaseIndex = 20;
 const kFoldStepPerSample = 1.0 / 1024.0;
 
 class AloopControlProcessor extends AudioWorkletProcessor {
@@ -28,9 +26,6 @@ class AloopControlProcessor extends AudioWorkletProcessor {
     this.masterPhaseSamples = 0.0;
     this.xposeNote = new Float32Array(kXposeVoiceCount);
     this.xposeGate = new Float32Array(kXposeVoiceCount);
-    this.resonodeNote = new Float32Array(kResonodeVoiceCount);
-    this.resonodeGate = new Float32Array(kResonodeVoiceCount);
-    this.resonodeVel = new Float32Array(kResonodeVoiceCount).fill(1.0);
     this.port.onmessage = (event) => this.applyControlMessage(event.data);
   }
 
@@ -45,7 +40,6 @@ class AloopControlProcessor extends AudioWorkletProcessor {
       case "glitchFoldTarget": this.glitchFoldTarget = msg.value; return;
       case "freeXpose": this.freeXpose = msg.value; return;
       case "xposeVoice": this.xposeNote[msg.voice] = msg.note; this.xposeGate[msg.voice] = msg.gate; return;
-      case "resonodeVoice": this.resonodeNote[msg.voice] = msg.note; this.resonodeGate[msg.voice] = msg.gate; this.resonodeVel[msg.voice] = msg.vel; return;
       default: return;
     }
   }
@@ -111,11 +105,6 @@ class AloopControlProcessor extends AudioWorkletProcessor {
     for (let v = 0; v < kXposeVoiceCount; v++) {
       out[kXposeBaseIndex + v * 2].fill(this.xposeNote[v]);
       out[kXposeBaseIndex + v * 2 + 1].fill(this.xposeGate[v]);
-    }
-    for (let v = 0; v < kResonodeVoiceCount; v++) {
-      out[kResonodeBaseIndex + v * 3].fill(this.resonodeNote[v]);
-      out[kResonodeBaseIndex + v * 3 + 1].fill(this.resonodeGate[v]);
-      out[kResonodeBaseIndex + v * 3 + 2].fill(this.resonodeVel[v]);
     }
     return true;
   }

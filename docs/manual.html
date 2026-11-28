@@ -77,16 +77,13 @@
   <b>SHIFT held while pressing a bank</b> selects that bank&rsquo;s SHIFT page until the bank is pressed again without SHIFT.<br>
   <b>Dub:</b> k1 gate amount, k2 gate pattern, k3 LFO rate, k4 LFO depth, k5 LFO shape, k6 LFO target, k7 LFO phase.<br>
   <b>Guitar:</b> k1&ndash;k4 filter attack, decay, sustain, release; k5&ndash;k8 amp attack, decay, sustain, release.<br>
-  <b>Lofi:</b> k1 Resonode input (0 = keys self-sounding, 1 = live signal only); k2&ndash;k5 Resonode weights Percussive, Metal/Glass, Strings, Dance Bass; k6 tone 200&ndash;18000 Hz; k7 level; k8 couple.<br>
   <b>Formant</b> (k8 on Dub, CC 53): centre 60&ndash;68 is off, range &plusmn;1.5. Active only while live pitch is on, in multi-key mode, or while a pitch-lock key is held.
 </div>
 
-<h2>3 &middot; Lofi pad, Resonode and keybed</h2>
+<h2>3 &middot; Lofi pad and keybed</h2>
 <div class="rule">
   <b>[69] tap</b> toggles the granulator (green = on). It layers a grain cloud from the live input under everything else.<br>
-  <b>SHIFT + [69]</b> toggles Resonode (red blink = on). Toggling Resonode also turns the granulator off.<br>
-  <b>Lofi knob page</b> follows SHIFT on the last Lofi press, not whether Resonode is on. A plain tap shows the granulator page even while Resonode stays on.<br>
-  <b>Keys (channel 2):</b> with Resonode on, keys play 4 Resonode voices. Else a key with a sample loaded plays it. Otherwise the 6-voice pitch-lock lands the output on the held key and replaces the input. Velocity sets loudness.<br>
+  <b>Keys (channel 2):</b> a key with a sample loaded plays it. Otherwise the 6-voice pitch-lock lands the output on the held key and replaces the input. Velocity sets loudness.<br>
   <b>[64] transpose</b> toggles live pitch (lit = on). While on, the mod wheel (CC 1, &plusmn;12 semitones, centre dead) and CC 52 (0&ndash;127 = &minus;12 to +12) bend pitch. A pitch-lock key press also turns it on.<br>
   <b>SHIFT + [64]</b> toggles multi-key mode (yellow blink). Mod wheel and CC 52 are ignored, and key presses do not turn live pitch on.<br>
   <b>Sustain pedal</b> (CC 64) holds keys. SHIFT + press latches.<br>
@@ -103,7 +100,7 @@
 
 <h2>5 &middot; Reset</h2>
 <div class="rule">
-  <b>Hold Play [91]</b> = CLEAR ALL. On press every DSP setting returns to its default. All loops, presets, pitch-lock and Resonode voices, the Resonode latch and the phrase length are cleared. The audio wipe runs while Play is held.
+  <b>Hold Play [91]</b> = CLEAR ALL. On press every DSP setting returns to its default. All loops, presets, pitch-lock voices and the phrase length are cleared. The audio wipe runs while Play is held.
 </div>
 
 <h2>6 &middot; Loop</h2>

@@ -66,18 +66,6 @@ Numeric evidence relocated verbatim from AGENTS.md. Each section is one bullet; 
 
 - `[diag-gap]`: 1 s `diagGapAllow()` limiter (was 503 MB at 18.75 KB/s); FIXED + WITNESSED gap_lines=1, fatals=0. `kExpectedPeriodMs` = 1.333 ms, threshold 1.5x = 2.0 ms. Device 113/569 hits at 2.0-3.0 ms, xruns=0, worst 4.4 ms vs 5.33 ms -> no underrun; USB iso jitter (`xhci_hcd` IRQ 29 pinned CPU0).
 
-## Per-partial decay and impact
-
-- Per-partial `modeDecayScale(i)`/`modeAmpBase(i)` (blended like `modeRatio(i)`) give each material its own decay+gain curve. `highFreqDampExponent` stays `1.0*(1-damping)`, NOT `1.934264*(-log(damping))/log(2)` (8.35 collapsed Dance Bass to one partial). `impactSig` (0.6-14 ms by `hardness`) sits OUTSIDE `excEnv`, scaled by `(1-inputAmt)` so `input=1` stays bit-exact.
-
-## collisionDrive normalisation
-
-- `collisionDrive` normalises by `1/driveAmt`, never `1/tanh(driveAmt)` (a +17 dB make-up gain at collision=1, why patches differed ~13 dB). Scaled by `drivePreGain = outLevel*decayLoudnessNorm` and divided back out: the pre-gain signal is ~25x smaller and tanh there is linear. Collision is a compressor: raising it LOWERS peak, crest and first-diff RMS; `verify_musical_controls.py`'s collision=0 identity check strips `collisionDrive(` by paren matching, not a literal signature.
-
-## Waveguide Object stage
-
-- Each voice drives a waveguide Object stage (tuned feedback comb; `body` mix, `polarity` sign, `g = 0.001^(1/(T60*f0))`, peak normalised by `1-g`, 25 Hz highpass kills DC). Positive polarity is bassier (0.8194 vs 0.7996 low-band, note 36).
-
 ## Netbooted address and dsp shippability
 
 - The netbooted client's address drifts: the firmware-stage lease was 192.168.137.132 while `cmdline.txt` pins .100, and .100 answered nothing. SSH is root/aloop; no `ssh2` in this checkout, so use `SSH_ASKPASS` + `setsid ssh`. A `.dsp` edit is NOT shippable from this host: `build-binary.yml` regenerates only `aloop_pre`/`aloop_post`, `dsp_generated.cpp` is committed and compiled as-is, the pinned faust is 2.85.9 and this host has 2.81.10, which also hits faust's own 120 s SIGALRM (exit 142) on `pitchtracker_ac.dsp`. So the multitranspose-side lead (`lastConvergedNote` carrying the previous note's decision across a note-on, seeded from `targetNote` only at `ba.time == 0`) is UNTESTED, not disproven.

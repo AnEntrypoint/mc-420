@@ -8,7 +8,10 @@ DEPS=$(cd "$DEPS" && pwd)
 OUT=$(cd "$OUT" && pwd)
 LIBDIR=$DEPS/root/usr/lib/$(gcc -print-multiarch)
 if [ ! -x "$DEPS/pkg-config" ]; then
-  (cd "$DEPS/debs" && apt-get download libasound2-dev pkgconf-bin libpkgconf7)
+  APT="-o Dir::State::lists=$DEPS/apt/lists -o Dir::Cache=$DEPS/apt/cache -o Debug::NoLocking=1"
+  mkdir -p "$DEPS/apt/lists/partial" "$DEPS/apt/cache/archives/partial"
+  apt-get $APT update > /dev/null
+  (cd "$DEPS/debs" && apt-get $APT download libasound2-dev pkgconf-bin libpkgconf7)
   for deb in "$DEPS"/debs/*.deb; do dpkg -x "$deb" "$DEPS/root"; done
   sed -i "s#^prefix=.*#prefix=$DEPS/root/usr#" "$LIBDIR/pkgconfig/alsa.pc"
   ln -sf "$(ldconfig -p | awk '/libasound\.so\.2 /{print $NF; exit}')" "$LIBDIR/libasound.so"

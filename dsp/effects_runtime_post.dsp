@@ -1,6 +1,6 @@
 declare name "EffectsRuntimePost";
 declare author "aloop";
-declare description "Post-delay/reverb half of the dubfx chain: takes the delayverb.lv2 host's already-processed cue and master signals back in as external audio-rate inputs (same C++-external-signal pattern as effects_runtime.dsp's own resonodeIn), applies the dub-gate/LFO stage to cue, and finishes assembling filtOut/recordTap/inputFxOut identically to the original single-pass aloop.dsp graph. See effects_runtime_pre.dsp for the other half.";
+declare description "Post-delay/reverb half of the dubfx chain: takes the delayverb.lv2 host's already-processed cue and master signals back in as external audio-rate inputs, applies the dub-gate/LFO stage to cue, and finishes assembling filtOut/recordTap/inputFxOut identically to the original single-pass aloop.dsp graph. See effects_runtime_pre.dsp for the other half.";
 
 import("stdfaust.lib");
 

@@ -8,7 +8,6 @@
 | --- | --- | --- | --- |
 | `home-fx-lv2` | `ubuntu-24.04-arm` | aarch64, musl via alpine docker, `-mcpu=cortex-a72` | `home-fx-lv2` (effects/home) |
 | `guitar-lofi-fx-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `guitar-lofi-fx-lv2` |
-| `resonode-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `resonode-lv2` |
 | `pitchtracker-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `pitchtracker-lv2` |
 | `delayverb-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `delayverb-lv2` |
 | `home-fx-lv2-x64` | `ubuntu-24.04` | x86_64, native (no docker) | `home-fx-lv2-x64` (effects/home-x64) |

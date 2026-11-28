@@ -52,13 +52,6 @@ landed. In roughly chronological order (see `git log` for exact commits):
 - Continuous USB-drive ring recording of the fully-effected mix.
 - A 3-bank FX control surface (dub / guitar / lofi) with per-bank knob
   targets.
-- **Resonode**: a 4-voice, 16-mode-per-voice modal-resonator synth excited by
-  a blend of live input and its own mallet/bow exciter (`fx/resonode/input`
-  defaults to 0.5), engaged by SHIFT+tap on the LofiFx pad (edge-triggered, not
-  a hold gesture), replacing (never layering over) the dry/pitch-lock signal
-  while engaged,
-  with velocity-scaled exciter gain, alias-guarded higher modes, and
-  click-free voice stealing.
 - A 4-patch granulator (Glass/Cloud/Chop/Shatter) blended as a
   convex morph, with velocity-sensitive grain density and a grain
   envelope-shape parameter.

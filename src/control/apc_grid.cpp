@@ -36,29 +36,6 @@ void ApcGrid::bindAll(ParamStore& ps) {
         snprintf(xposeName, sizeof xposeName, "fx/xpose%d/gate", v);
         ps.bind(xposeName, 0.0f);
     }
-    char resonodeVoiceName[28];
-    for (int v = 0; v < kResonodeVoices; v++) {
-        snprintf(resonodeVoiceName, sizeof resonodeVoiceName, "fx/resonodevoice%d/note", v);
-        ps.bind(resonodeVoiceName, 0.0f);
-        snprintf(resonodeVoiceName, sizeof resonodeVoiceName, "fx/resonodevoice%d/gate", v);
-        ps.bind(resonodeVoiceName, 0.0f);
-        snprintf(resonodeVoiceName, sizeof resonodeVoiceName, "fx/resonodevoice%d/vel", v);
-        ps.bind(resonodeVoiceName, 1.0f);
-    }
-    ps.bind("fx/resonode/engaged", 0.0f);
-    ps.bind("fx/resonode/position", 0.35f);
-    ps.bind("fx/resonode/tone", 6000.0f);
-    ps.bind("fx/resonode/decay", 1.2f);
-    ps.bind("fx/resonode/damping", 0.85f);
-    ps.bind("fx/resonode/stretch", 0.0f);
-    ps.bind("fx/resonode/collision", 0.0f);
-    ps.bind("fx/resonode/level", 25.0f);
-    ps.bind("fx/resonode/couple", 0.15f);
-    ps.bind("fx/resonode/shape/string", 1.0f);
-    ps.bind("fx/resonode/shape/bell", 0.0f);
-    ps.bind("fx/resonode/shape/plate", 0.0f);
-    ps.bind("fx/resonode/shape/membrane", 0.0f);
-    ps.bind("fx/resonode/shape/bar", 0.0f);
     ps.bind("fx/microrepeat_div");
     ps.bind("fx/monitorfold");
     ps.bind("fx/formant");
@@ -727,12 +704,6 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         snprintf(gateName, sizeof gateName, "fx/xpose%d/gate", v);
         ps.setByName(gateName, 0.0f);
     }
-    releaseAllResonodeVoices(ps);
-    if (m_resonodeLatched) {
-        m_resonodeLatched = false;
-        m_resonodeEngaged = false;
-        ps.setByName("fx/resonode/engaged", 0.0f);
-    }
     if (link) link->resetTempoAuthority();
     updateLocalTransport(link);
 }
@@ -762,52 +733,7 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
         return;
     }
 }
-int ApcGrid::allocateResonodeVoice(int note) {
-    for (int v = 0; v < kResonodeVoices; v++)
-        if (m_resonodeVoiceNote[v] == note) return v;
-    for (int v = 0; v < kResonodeVoices; v++) {
-        if (m_resonodeVoiceNote[v] >= 0) continue;
-        m_resonodeVoiceNote[v] = note;
-        m_resonodeVoiceOrder[v] = ++m_resonodeVoiceCounter;
-        return v;
-    }
-    int oldest = 0;
-    for (int v = 1; v < kResonodeVoices; v++)
-        if (m_resonodeVoiceOrder[v] < m_resonodeVoiceOrder[oldest]) oldest = v;
-    m_resonodeVoiceNote[oldest] = note;
-    m_resonodeVoiceOrder[oldest] = ++m_resonodeVoiceCounter;
-    return oldest;
-}
-void ApcGrid::releaseResonodeVoice(int note, ParamStore& ps) {
-    for (int v = 0; v < kResonodeVoices; v++) {
-        if (m_resonodeVoiceNote[v] != note) continue;
-        m_resonodeVoiceNote[v] = -1;
-        char gateName[28];
-        snprintf(gateName, sizeof gateName, "fx/resonodevoice%d/gate", v);
-        ps.setByName(gateName, 0.0f);
-        return;
-    }
-}
-void ApcGrid::releaseAllResonodeVoices(ParamStore& ps) {
-    char gateName[28];
-    for (int v = 0; v < kResonodeVoices; v++) {
-        m_resonodeVoiceNote[v] = -1;
-        snprintf(gateName, sizeof gateName, "fx/resonodevoice%d/gate", v);
-        ps.setByName(gateName, 0.0f);
-    }
-}
 void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
-    if (m_resonodeEngaged) {
-        int v = allocateResonodeVoice(note);
-        char noteName[28], gateName[28], velName[28];
-        snprintf(noteName, sizeof noteName, "fx/resonodevoice%d/note", v);
-        snprintf(gateName, sizeof gateName, "fx/resonodevoice%d/gate", v);
-        snprintf(velName, sizeof velName, "fx/resonodevoice%d/vel", v);
-        ps.setByName(noteName, (float)note);
-        ps.setByName(velName, (float)vel / 127.0f);
-        ps.setByName(gateName, 1.0f);
-        return;
-    }
     if (sampler) {
         int keyIdx = Sampler::keyIndex(note);
         if (m_drumRecordMode) {
@@ -830,10 +756,6 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
     ps.setByName(gateName, 1.0f);
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
-    if (m_resonodeEngaged) {
-        releaseResonodeVoice(note, ps);
-        return;
-    }
     if (m_drumRecordMode) {
         if (sampler) {
             int keyIdx = Sampler::keyIndex(note);
@@ -1012,77 +934,6 @@ static int granPitchIntervalSetFromKnob(float v01) {
     return Sampler::kGrainPitchOctaves + idx;
 }
 
-struct ResonodePatch { float position, decay, damping, stretch, collision;
-                       float shapeString, shapeBell, shapePlate, shapeMembrane, shapeBar;
-                       float mallet, bow, hardness, body, polarity; };
-
-constexpr int kResonodePatchCount = 4;
-static const ResonodePatch kResonodePatches[kResonodePatchCount] = {
-    { 0.080f, 0.150f, 0.800f, -0.100f, 0.550f,  0.0f, 0.0f, 0.4f, 0.6f, 0.0f,  1.00f, 0.00f, 0.80f, 0.20f,  1.0f },
-    { 0.080f, 7.000f, 0.970f,  1.200f, 0.150f,  0.0f, 0.7f, 0.0f, 0.0f, 0.3f,  0.90f, 0.10f, 1.00f, 0.35f, -1.0f },
-    { 0.080f, 7.000f, 0.970f, -0.100f, 0.000f,  1.0f, 0.0f, 0.0f, 0.0f, 0.0f,  0.20f, 0.80f, 0.30f, 0.45f,  1.0f },
-    { 0.420f, 7.000f, 0.150f, -0.100f, 0.300f,  0.7f, 0.0f, 0.0f, 0.3f, 0.0f,  0.50f, 0.50f, 0.35f, 0.85f,  1.0f },
-};
-
-struct ResonodeDirectKnobRange { const char* zone; float lo; float hi; bool logTaper; };
-constexpr int kResonodeDirectKnobCount = 3;
-static const ResonodeDirectKnobRange kResonodeDirectKnobRanges[kResonodeDirectKnobCount] = {
-    { "fx/resonode/tone",  200.0f, 18000.0f, true },
-    { "fx/resonode/level", 2.0f, 60.0f, true },
-    { "fx/resonode/couple", 0.0f, 1.0f, false },
-};
-static void applyResonodeDirectKnob(int knobIdx, float v01, ParamStore& ps) {
-    int i = knobIdx - 1 - kResonodePatchCount;
-    if (i < 0 || i >= kResonodeDirectKnobCount) return;
-    const ResonodeDirectKnobRange& r = kResonodeDirectKnobRanges[i];
-    float v = r.logTaper ? r.lo * std::pow(r.hi / r.lo, v01) : r.lo + v01 * (r.hi - r.lo);
-    ps.setByName(r.zone, v);
-}
-
-void ApcGrid::applyResonodePatchMorph(ParamStore& ps) {
-    const float* weight = &m_fxBankValues[(int)FxBank::LofiFx][1];
-    float totalWeight = 0.0f;
-    for (int p = 0; p < kResonodePatchCount; p++) totalWeight += weight[p];
-
-    ResonodePatch blend = kResonodePatches[0];
-    if (totalWeight > 0.0001f) {
-        blend = ResonodePatch{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-        for (int p = 0; p < kResonodePatchCount; p++) {
-            float wn = weight[p] / totalWeight;
-            blend.position  += wn * kResonodePatches[p].position;
-            blend.decay     += wn * kResonodePatches[p].decay;
-            blend.damping   += wn * kResonodePatches[p].damping;
-            blend.stretch   += wn * kResonodePatches[p].stretch;
-            blend.collision += wn * kResonodePatches[p].collision;
-            blend.shapeString   += wn * kResonodePatches[p].shapeString;
-            blend.shapeBell     += wn * kResonodePatches[p].shapeBell;
-            blend.shapePlate    += wn * kResonodePatches[p].shapePlate;
-            blend.shapeMembrane += wn * kResonodePatches[p].shapeMembrane;
-            blend.shapeBar      += wn * kResonodePatches[p].shapeBar;
-            blend.mallet        += wn * kResonodePatches[p].mallet;
-            blend.bow           += wn * kResonodePatches[p].bow;
-            blend.hardness      += wn * kResonodePatches[p].hardness;
-            blend.body          += wn * kResonodePatches[p].body;
-            blend.polarity      += wn * kResonodePatches[p].polarity;
-        }
-    }
-    ps.setByName("fx/resonode/shape/string", blend.shapeString);
-    ps.setByName("fx/resonode/shape/bell", blend.shapeBell);
-    ps.setByName("fx/resonode/shape/plate", blend.shapePlate);
-    ps.setByName("fx/resonode/shape/membrane", blend.shapeMembrane);
-    ps.setByName("fx/resonode/shape/bar", blend.shapeBar);
-    ps.setByName("fx/resonode/position", blend.position);
-    ps.setByName("fx/resonode/decay", blend.decay);
-    ps.setByName("fx/resonode/damping", blend.damping);
-    ps.setByName("fx/resonode/stretch", blend.stretch);
-    ps.setByName("fx/resonode/collision", blend.collision);
-    ps.setByName("fx/resonode/mallet", blend.mallet);
-    ps.setByName("fx/resonode/bow", blend.bow);
-    ps.setByName("fx/resonode/hardness", blend.hardness);
-    ps.setByName("fx/resonode/body", blend.body);
-    ps.setByName("fx/resonode/polarity", blend.polarity);
-}
-
 void ApcGrid::applyGranulatorMorph(Sampler* sampler) {
     if (!sampler) return;
     const float* weight = &m_fxBankValues[(int)FxBank::LofiFx][1];
@@ -1189,18 +1040,12 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     int knobIdx = (ccNumber >= 0 && ccNumber < 128) ? ccToKnobIdx[ccNumber] : -1;
     if (knobIdx < 0) return;
     float v = (float)data2 / 127.0f;
-    if (m_activeBank == FxBank::LofiFx && (knobIdx > 0 || m_lofiShiftMode)) {
+    if (m_activeBank == FxBank::LofiFx && knobIdx > 0) {
         if (m_lofiFxKnobTouched[knobIdx] && m_fxBankValues[(int)m_activeBank][knobIdx] == v) return;
         m_lofiFxKnobTouched[knobIdx] = true;
         m_fxBankValues[(int)m_activeBank][knobIdx] = v;
-        if (m_lofiShiftMode) {
-            if (knobIdx == 0) ps.setByName("fx/resonode/input", v);
-            else if (knobIdx <= kResonodePatchCount) applyResonodePatchMorph(ps);
-            else applyResonodeDirectKnob(knobIdx, v, ps);
-        } else {
-            if (knobIdx <= kGranPatchCount) applyGranulatorMorph(sampler);
-            else applyGranulatorDirectKnob(knobIdx, v, sampler);
-        }
+        if (knobIdx <= kGranPatchCount) applyGranulatorMorph(sampler);
+        else applyGranulatorDirectKnob(knobIdx, v, sampler);
         return;
     }
     m_fxBankValues[(int)m_activeBank][knobIdx] = v;
@@ -1223,31 +1068,15 @@ void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
     m_bankFlashReleaseAt = nonZeroDeadline(now_ms, kBankFlashMs);
 }
 
-void ApcGrid::toggleResonodeEngage(ParamStore& ps, AudioThread* audio) {
-    m_resonodeLatched = !m_resonodeLatched;
-    m_resonodeEngaged = m_resonodeLatched;
-    ps.setByName("fx/resonode/engaged", m_resonodeLatched ? 1.0f : 0.0f);
-    if (!m_resonodeLatched) releaseAllResonodeVoices(ps);
-    if (m_granulatorLatched) {
-        m_granulatorLatched = false;
-        if (audio && audio->sampler()) audio->sampler()->setGranulatorEnabled(false);
-    }
-}
-
-void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler, AudioThread* audio) {
+void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
     if (m_granulatorHeld) return;
     m_activeBank = FxBank::LofiFx;
     ps.setByName("cmd/fx_bank", (float)m_activeBank);
-    m_lofiShiftMode = m_shift;
     m_bankFlashWhich = FxBank::LofiFx;
     m_bankFlashReleaseAt = nonZeroDeadline(now_ms, kBankFlashMs);
     m_granulatorHeld = true;
-    if (m_shift) {
-        toggleResonodeEngage(ps, audio);
-    } else {
-        m_granulatorLatched = !m_granulatorLatched;
-        if (sampler) sampler->setGranulatorEnabled(m_granulatorLatched);
-    }
+    m_granulatorLatched = !m_granulatorLatched;
+    if (sampler) sampler->setGranulatorEnabled(m_granulatorLatched);
 }
 void ApcGrid::onLofiFxRelease(unsigned, ParamStore&, Sampler*) {
     m_granulatorHeld = false;

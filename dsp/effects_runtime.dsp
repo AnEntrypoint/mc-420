@@ -1,6 +1,6 @@
 declare name "EffectsRuntime";
 declare author "aloop";
-declare description "The dubfx effect stages with every param exposed as a runtime UI control (hslider/checkbox/nentry) instead of a compile-time constant, so the remappable control map can set them live. Zone labels match targetToZone in the native shell (HPCUT, LPCUT, LPRES, REVAMT, DELAYAMT, TIME, FORMANT, SEMIS); any fx/resonode/... or fx/xpose.../... target passes through targetToZone verbatim. resonodeIn is now an external audio-rate signal input (the resonode.lv2 bundle's own output, computed in C++ audio_thread.cpp ONLY when fx/resonode/engaged is true) rather than an in-Faust component -- Resonode's per-block cost used to be paid unconditionally on every block even when idle, since Faust has no runtime branching to skip a stage. dry is now the guitar/lofi-fx LV2 bundle's OUTPUT (an input-stage effect that now runs before this whole chain), not the raw mic signal.";
+declare description "The dubfx effect stages with every param exposed as a runtime UI control (hslider/checkbox/nentry) instead of a compile-time constant, so the remappable control map can set them live. Zone labels match targetToZone in the native shell (HPCUT, LPCUT, LPRES, REVAMT, DELAYAMT, TIME, FORMANT, SEMIS); any fx/xpose.../... target passes through targetToZone verbatim. dry is the guitar/lofi-fx LV2 bundle's OUTPUT (an input-stage effect that now runs before this whole chain), not the raw mic signal.";
 
 import("stdfaust.lib");
 
@@ -16,7 +16,6 @@ SEMIS    = hslider("SEMIS",   0.0, -12.0, 12.0, 0.001);
 EXTFREQDET = hslider("fx/extfreqdet", 0.0, 0.0, 1500.0, 0.01);
 KEYSMULTIMODE = checkbox("fx/keys/multimode");
 ENGAGED  = checkbox("ENGAGED");
-RESONODE_ENGAGED = checkbox("fx/resonode/engaged");
 glitchDivisor    = nentry("DIV", 0, 0, 16, 1);
 masterLoopBlocks = nentry("MLB", 0, 0, 4096, 1);
 recordedBeats    = nentry("RECORDEDBEATS", 16, 1, 128, 1);
@@ -42,15 +41,14 @@ pitchStage  = component("effects/home/faust/pitch.dsp")[ SEMIS=SEMIS; FORMANT=FO
 
 harmonize = component("effects/home/faust/multitranspose.dsp");
 
-process(dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5, resonodeIn) = mainOut, loopHarmonyWet, masterFxOut
+process(dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5) = mainOut, loopHarmonyWet, masterFxOut
 with {
     anyVoiceGated = min(1.0, g0+g1+g2+g3+g4+g5);
     dryGate = (1.0 - anyVoiceGated) * (1.0 - KEYSMULTIMODE) : si.smoo;
-    resonodeEngageGate = RESONODE_ENGAGED : si.smoo;
     harmonyBus     = harmonize(dry, loopSum, freeXpose, FORMANT, EXTFREQDET, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5);
     dryWet         = harmonyBus : _,!;
     loopHarmonyWet = harmonyBus : !,_;
-    preChain = (pitchStage(dry)*dryGate + dryWet)*(1.0-resonodeEngageGate) + resonodeIn*resonodeEngageGate;
+    preChain = pitchStage(dry)*dryGate + dryWet;
 
     dubGatePat0 = pow(max(0.0, 0.5 + 0.5*cos(2.0*ma.PI*4.0*DUBGATECLOCK)), 4.0);
     dubGatePat1 = pow(max(0.0, 0.5 + 0.5*cos(2.0*ma.PI*4.0*(DUBGATECLOCK-0.125))), 4.0);
