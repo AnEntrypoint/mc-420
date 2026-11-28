@@ -19,6 +19,7 @@ write(path.join(oldDir, "etc/aloop.conf"), "sample_rate = 48000\n");
 write(path.join(oldDir, "etc/init.d/aloop"), "OLD_INIT");
 write(path.join(oldDir, "effects/home/stale.lv2/stale.ttl"), "STALE_TTL");
 write(path.join(oldDir, "effects/home/stale.lv2/stale.so"), "STALE_SO");
+write(path.join(oldDir, "effects/droppedbundle/payload.txt"), "DROPPED");
 const archive = path.join(served, "aloop.apkovl.tar.gz");
 execFileSync("tar", ["--numeric-owner", "-czf", archive, "-C", oldDir, "."]);
 const pin = "1111111111111111111111111111111111111111";
@@ -40,6 +41,7 @@ const newTtl = entries.filter((x) => x.endsWith(".ttl") && !x.includes("stale.lv
 const newSo = entries.filter((x) => x.endsWith(".so") && !x.includes("stale.lv2"));
 const ttlMatch = newTtl.every((entry) => sha(tarRead(archive, entry)) === sha(fs.readFileSync(path.join(base, "lv2Src", path.basename(path.dirname(entry)), path.basename(entry)))));
 const preserved = entries.includes("./etc/aloop.conf") && entries.includes("./etc/init.d/aloop") && entries.includes("./opt/aloop/aloop");
-const pass = newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
-console.log(JSON.stringify({ pass, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved }));
+const droppedGone = !entries.some((x) => x.includes("droppedbundle"));
+const pass = droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
+console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved }));
 if (!pass) process.exitCode = 1;
