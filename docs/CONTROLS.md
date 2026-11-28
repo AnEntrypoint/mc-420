@@ -69,6 +69,22 @@ Boot defaults are: latch on, input 1 passthrough, input 2 processed-looped, FX b
 
 Measured on the final tree with the local Pi ticker: first-loop arm offset mean -0.65 ms, stdev 1.81 ms over five bar-aligned trials; computed audio path 256 frames / 5.333 ms from 48 kHz, 64-frame block and a 2-period playback buffer; measured ALSA round trip 3.371-3.619 ms. Numeric evidence: archive#final-rig-timing.
 
+## MPK Mini mk3 profile
+
+When the first rawmidi card with USB id `09e8:0049` opens, `src/control/controller_profile.h` rewrites each incoming message to the APC message the existing handlers already take, and drops anything unmapped. The APC (`09e8:0027`) is untouched. The table is data (`kMpkMiniMk3Rows`); every number below is the table's value, **assumed from the public factory preset and not yet captured from a real unit** (see docs/PENDING_VALIDATION.md).
+
+| MPK control | Message assumed | Becomes |
+| --- | --- | --- |
+| 25 keys, any octave | note on/off, channel 1, notes 0-127 | keybed notes on the APC keybed channel (the MPK's own octave buttons shift the range) |
+| Pads, bank A 1-8 | channel 10 notes 37 36 42 82 40 38 46 44 | looper pads 0-7 |
+| Pads, bank B 1-8 | channel 10 notes 48 47 45 43 49 55 51 53 | Dub FX, Guitar FX, LofiFx, SHIFT, stop all, clear all, live engage, quant mode (pad 6) |
+| Knobs K1-K8 | CC 70-77, any channel | the eight FX knob CCs (48 49 50 51 54 55 57 53) |
+| Joystick X | pitch bend | absolute pitch (CC 52) |
+| Joystick Y | CC 1 | mod wheel |
+| Sustain | CC 64 | sustain pedal |
+
+Pad LEDs are not driven. Loopers 8-19 are reachable only on the APC. Program Change pad mode and the Arp, Tap Tempo, Note Repeat, Full Level and 16 Level buttons are not mapped.
+
 ## Operator checks before a set
 
 - `node tools/stage-readiness/check-stage.mjs --askpass <script that prints the Pi password>` reads Pi telemetry, the ESP status (including the sidechain pot, `pot0`), the Focusrite input-2 guard and a 10 s capture of Focusrite channel 2, then prints one `STAGE_READY PASS|FAIL` line for the clock and audio, and a `WARN` line when clip storage is not a real block-backed USB drive. `--self-test` shows it failing on a known-bad latch value without touching the rig.

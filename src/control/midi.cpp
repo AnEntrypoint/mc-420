@@ -1,4 +1,5 @@
 #include "midi.h"
+#include "controller_profile.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -47,19 +48,6 @@ static uint32_t midiKey(bool isNote, int num) { return ((uint32_t)isNote << 8) |
 static unsigned nowMs() {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
     return (unsigned)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
-}
-
-static bool cardIsControlSurface(int card) {
-    char path[64];
-    snprintf(path, sizeof path, "/proc/asound/card%d/usbid", card);
-    FILE* f = fopen(path, "r");
-    if (!f) return false;
-    char id[32] = {0};
-    bool got = fgets(id, sizeof id, f) != nullptr;
-    fclose(f);
-    if (!got) return false;
-    for (char* c = id; *c; c++) if (*c == '\n' || *c == '\r') { *c = 0; break; }
-    return strcmp(id, "09e8:0027") == 0;
 }
 
 static bool samplerPrepped(AudioThread* audio) {
@@ -148,8 +136,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     ApcGrid grid;
     ApcLeds leds;
     snd_rawmidi_t* out = nullptr;
+    ControllerKind ledKind = ControllerKind::None;
     auto ledWrite = [&](int note, uint8_t vel) -> bool {
         if (!out) return false;
+        if (ledKind == ControllerKind::MpkMiniMk3) return true;
         uint8_t msg[3] = { 0x90, (uint8_t)note, vel };
         return snd_rawmidi_write(out, msg, 3) == 3;
     };
@@ -188,7 +178,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int pass = 0; pass < 2 && !in; pass++) {
             const bool preferSurface = (pass == 0);
             for (int card = 0; card < 8 && !in; card++) {
-                if (preferSurface && !cardIsControlSurface(card)) continue;
+                if (preferSurface && controllerKindForCard(card) == ControllerKind::None) continue;
                 snprintf(devbuf, sizeof devbuf, "hw:%d,0,0", card);
                 if (snd_rawmidi_open(&in, &out, devbuf, SND_RAWMIDI_SYNC) == 0) break;
                 in = nullptr; out = nullptr;
@@ -197,10 +187,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
     }
+    ControllerKind controllerKind = ControllerKind::None;
     if (in) {
         int openedCard = -1;
-        if (sscanf(devbuf, "hw:%d", &openedCard) == 1)
+        if (sscanf(devbuf, "hw:%d", &openedCard) == 1) {
             g_controlSurfaceCard.store(openedCard, std::memory_order_relaxed);
+            controllerKind = controllerKindForCard(openedCard);
+        }
     }
     if (!in) {
         if (!warnedNoDevice) {
@@ -212,8 +205,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         continue;
     }
     warnedNoDevice = false;
-    fprintf(stderr, "[midi] reading %s (remappable control map + APC grid engine)%s\n",
-            devbuf, out ? " + LED output" : " (no MIDI OUT on this device — no LED feedback)");
+    ledKind = controllerKind;
+    fprintf(stderr, "[midi] reading %s (%s, remappable control map + APC grid engine)%s\n",
+            devbuf, controllerKind == ControllerKind::MpkMiniMk3 ? "MPK Mini mk3 profile" : "APC profile", out ? " + LED output" : " (no MIDI OUT on this device — no LED feedback)");
     int realNfds = snd_rawmidi_poll_descriptors_count(in);
     int nfds = realNfds > 0 ? realNfds : 1;
     const int kListenSlot = nfds;
@@ -318,8 +312,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (b & 0x80) { st = b; phase = 1; continue; }
         if (phase == 1) { d1 = b; phase = 2; continue; }
         d2 = b; phase = 1;
-        uint8_t type = st & 0xF0;
-        uint8_t channel = st & 0x0F;
+        MidiMsg msg = { (uint8_t)(st & 0xF0), (uint8_t)(st & 0x0F), d1, d2 };
+        if (!gotInjectedByte && !rewriteForController(controllerKind, msg)) continue;
+        uint8_t type = msg.type;
+        uint8_t channel = msg.channel;
+        d1 = msg.d1;
+        d2 = msg.d2;
         unsigned now = nowMs();
         grid.pollHolds(now, ps, link, audio);
         {

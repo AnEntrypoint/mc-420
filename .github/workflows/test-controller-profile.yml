@@ -1,0 +1,46 @@
+name: test-controller-profile
+
+on:
+  push:
+    paths:
+      - 'src/control/controller_profile.h'
+      - 'src/control/apc_grid.h'
+      - 'src/control/apc_leds.h'
+      - 'src/control/midi.cpp'
+      - 'src/control/midi_clock.cpp'
+      - 'test/controller-profile/**'
+      - '.github/workflows/test-controller-profile.yml'
+  pull_request:
+    paths:
+      - 'src/control/controller_profile.h'
+      - 'src/control/apc_grid.h'
+      - 'src/control/apc_leds.h'
+      - 'src/control/midi.cpp'
+      - 'src/control/midi_clock.cpp'
+      - 'test/controller-profile/**'
+      - '.github/workflows/test-controller-profile.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controller-profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the profile harness against the real controller_profile.h
+        run: g++ -std=c++17 -Wall -Wextra -I src/control -I src/storage test/controller-profile/controller-profile-harness.cpp -o "$RUNNER_TEMP/controller-profile-harness"
+
+      - name: Every mapped MPK control rewrites to its APC message, APC passes through unchanged
+        run: "$RUNNER_TEMP/controller-profile-harness"
+
+      - name: Wrong-expectation control must fail
+        run: |
+          if "$RUNNER_TEMP/controller-profile-harness" --wrong-expectation; then
+            echo "negative control unexpectedly passed"
+            exit 1
+          fi
