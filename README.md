@@ -11,8 +11,7 @@ Right-to-repair is not a marketing label here — it is the actual architecture:
 
 - **The DSP is Faust source, not a firmware blob.** Every algorithm — the loop
   engine (`dsp/loop.dsp`), the effects chain, the polyphonic pitch-lock
-  (`multitranspose.dsp`), the Resonode modal-resonator synth
-  (`resonode_synth.dsp`) — is readable, editable `.dsp`
+  (`multitranspose.dsp`) — is readable, editable `.dsp`
   text a repair tech or a curious musician can open, change, and recompile.
   There is no sealed DSP core; the granulator is the exception, C++
   `Sampler` rather than Faust.
@@ -75,12 +74,6 @@ punch-in-live performance instrument:
 - **6-voice polyphonic pitch-lock** (`multitranspose.dsp`) — a Whammy/Manipulator-
   style harmonizer that locks the input to held keys, with round-robin voice
   stealing and pitch-synchronous shift windows.
-- **Resonode** — a 4-voice, 16-mode-per-voice modal-resonator synth, excited by a blend of the live input signal and its own mallet/bow exciter plus a bounded impact pulse whose length tracks mallet hardness, engaged by SHIFT+tap on the LofiFx pad (a plain tap instead latches a background granulator texture, on/off, from the instant of the press).
-  Its five material shapes each carry their own per-partial decay and gain
-  curves, so string/bell/plate/membrane/bar read as distinct objects rather
-  than variations on one tone.
-  Both run on the same audio worker; Resonode is a separate LV2 bundle
-  (`resonode.lv2`) processed only while engaged, and the granulator is C++.
 - **A 4-patch granulator** (Glass/Cloud/Chop/Shatter) blended as a
   continuous convex morph across four patch-weight knobs (plus three direct
   parameter knobs), with real velocity-sensitive
@@ -111,7 +104,7 @@ compiled into the firmware:
 - The **home stack** is two Faust halves (`dsp/aloop_pre.dsp` and
   `dsp/aloop_post.dsp`) compiled into the `aloop` binary around the
   `delayverb.lv2` split, plus LV2 bundles loaded by directory at boot
-  (`/effects/home`, `/effects/resonode`, `/effects/pitchtracker`). The
+  (`/effects/home`, `/effects/pitchtracker`). The
   granulator is C++ `Sampler`. All of it runs on the one RT worker on Core 1.
 - **You** drop your own `.lv2` bundle into `/effects/user/` on the SD card and it
   loads at service start on that same worker — write it in
@@ -134,7 +127,7 @@ firmware image.
 | [`docs/`](docs/) | The design record — architecture, the migration map, the decision log, the control-surface reference, and the feasibility study that justifies it all |
 | [`AGENTS.md`](AGENTS.md) | The living technical-constraints reference — hardware quirks, DSP gotchas, deploy/netboot mechanics, all discovered through real-device testing |
 | [`src/`](src/) | The audio thread, in-process LV2 host, Link integration, WiFi/AP control, MIDI/control-surface handling |
-| [`dsp/`](dsp) + [`effects/`](effects/) | The Faust source for the home stack (loop engine, pitch-lock, Resonode, effects) and the user-drop-in LV2 directory; the granulator is C++ in `src/` |
+| [`dsp/`](dsp) + [`effects/`](effects/) | The Faust source for the home stack (loop engine, pitch-lock, effects) and the user-drop-in LV2 directory; the granulator is C++ in `src/` |
 | [`image/`](image/) | The Alpine diskless image build, multi-board (Pi 3/4/5, Orange Pi Prime) |
 | [`kernel/`](kernel/) | cmdline + `rt-tune.sh` userspace RT tuning; optional PREEMPT_RT build fragment (ADR-011, not shipped) |
 | [`ci/`](ci/) + [`.github/workflows/`](.github/workflows/) | GitHub Actions that build the LV2 bundles, cross-compile the binary, and assemble each board's image |
@@ -143,7 +136,7 @@ firmware image.
 
 The original Circle→Linux migration (steps 1–11 of the original build plan) is
 long done and running on real Pi 4 hardware — the codebase has moved well past
-"migrated" into active feature iteration: the pitch-lock, Resonode synth,
+"migrated" into active feature iteration: the pitch-lock,
 granulator, grid-LED visualization, and USB ring-recording work above all
 shipped *after* the migration, each as its own real-hardware-tested change (see
 `git log` for the full history, and [`docs/PLAN.md`](docs/PLAN.md) for the

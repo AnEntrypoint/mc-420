@@ -521,7 +521,6 @@ async function checkAndUpdate() {
     const binDir = await downloadRunArtifact(binRun.id, 'aloop-aarch64-musl', path.join(work, 'bin'));
     const lv2Dir = await downloadRunArtifact(lv2Run.id, 'home-fx-lv2', path.join(work, 'lv2'));
     await downloadRunArtifact(lv2Run.id, 'guitar-lofi-fx-lv2', lv2Dir);
-    const resonodeDir = await downloadRunArtifact(lv2Run.id, 'resonode-lv2', path.join(work, 'resonode'));
     const pitchTrackerDir = await downloadRunArtifact(lv2Run.id, 'pitchtracker-lv2', path.join(work, 'pitchtracker'));
     const delayVerbDir = await downloadRunArtifact(lv2Run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
     const aloopBin = path.join(binDir, 'aloop');
@@ -547,7 +546,7 @@ async function checkAndUpdate() {
     }
     await execFileAsync(bashExe, [buildScript], {
       cwd: path.join(__dirname, '..'),
-      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, RESONODE_LV2_DIR: resonodeDir, PITCHTRACKER_LV2_DIR: pitchTrackerDir, DELAYVERB_LV2_DIR: delayVerbDir, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
+      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, PITCHTRACKER_LV2_DIR: pitchTrackerDir, DELAYVERB_LV2_DIR: delayVerbDir, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
       timeout: REBUILD_TIMEOUT_MS,
       killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024

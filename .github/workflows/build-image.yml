@@ -54,8 +54,6 @@ jobs:
           [ -n "$BIN_RUN" ] && gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin || echo "no binary artifact yet"
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2 || echo "no home-fx-lv2 artifact yet"
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2 || echo "no guitar-lofi-fx-lv2 artifact yet"
-          mkdir -p dl/resonode
-          [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n resonode-lv2 -D dl/resonode || echo "no resonode-lv2 artifact yet"
           mkdir -p dl/pitchtracker
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n pitchtracker-lv2 -D dl/pitchtracker || echo "no pitchtracker-lv2 artifact yet"
           mkdir -p dl/delayverb
@@ -67,17 +65,14 @@ jobs:
         run: |
           BIN=$(find dl/bin -type f -name aloop 2>/dev/null | head -n1 || true)
           LV2DIR=""; [ -d dl/lv2 ] && [ -n "$(find dl/lv2 -maxdepth 2 -name '*.lv2' -type d 2>/dev/null)" ] && LV2DIR="dl/lv2"
-          RESONODEDIR=""; [ -d dl/resonode ] && [ -n "$(find dl/resonode -maxdepth 2 -name 'resonode.lv2' -type d 2>/dev/null)" ] && RESONODEDIR="dl/resonode"
           PITCHTRACKERDIR=""; [ -d dl/pitchtracker ] && [ -n "$(find dl/pitchtracker -maxdepth 2 -name 'pitchtracker.lv2' -type d 2>/dev/null)" ] && PITCHTRACKERDIR="dl/pitchtracker"
           DELAYVERBDIR=""; [ -d dl/delayverb ] && [ -n "$(find dl/delayverb -maxdepth 2 -name 'delayverb.lv2' -type d 2>/dev/null)" ] && DELAYVERBDIR="dl/delayverb"
           echo "bin=$BIN"   >> "$GITHUB_OUTPUT"
           echo "lv2dir=$LV2DIR" >> "$GITHUB_OUTPUT"
-          echo "resonodedir=$RESONODEDIR" >> "$GITHUB_OUTPUT"
           echo "pitchtrackerdir=$PITCHTRACKERDIR" >> "$GITHUB_OUTPUT"
           echo "delayverbdir=$DELAYVERBDIR" >> "$GITHUB_OUTPUT"
-          echo "found binary: '${BIN:-<none>}'  lv2 dir: '${LV2DIR:-<none>}'  resonode dir: '${RESONODEDIR:-<none>}'  pitchtracker dir: '${PITCHTRACKERDIR:-<none>}'  delayverb dir: '${DELAYVERBDIR:-<none>}'"
+          echo "found binary: '${BIN:-<none>}'  lv2 dir: '${LV2DIR:-<none>}'  pitchtracker dir: '${PITCHTRACKERDIR:-<none>}'  delayverb dir: '${DELAYVERBDIR:-<none>}'"
           find dl/lv2 -maxdepth 2 -name '*.lv2' -type d 2>/dev/null
-          find dl/resonode -maxdepth 2 -name 'resonode.lv2' -type d 2>/dev/null
           find dl/pitchtracker -maxdepth 2 -name 'pitchtracker.lv2' -type d 2>/dev/null
           find dl/delayverb -maxdepth 2 -name 'delayverb.lv2' -type d 2>/dev/null
 
@@ -85,7 +80,6 @@ jobs:
         env:
           ALOOP_BIN: ${{ steps.payload.outputs.bin }}
           LV2_DIR: ${{ steps.payload.outputs.lv2dir }}
-          RESONODE_LV2_DIR: ${{ steps.payload.outputs.resonodedir }}
           PITCHTRACKER_LV2_DIR: ${{ steps.payload.outputs.pitchtrackerdir }}
           DELAYVERB_LV2_DIR: ${{ steps.payload.outputs.delayverbdir }}
           BOARD: ${{ matrix.board }}
@@ -108,7 +102,6 @@ jobs:
         env:
           ALOOP_BIN: ${{ steps.payload.outputs.bin }}
           LV2_DIR: ${{ steps.payload.outputs.lv2dir }}
-          RESONODE_LV2_DIR: ${{ steps.payload.outputs.resonodedir }}
           PITCHTRACKER_LV2_DIR: ${{ steps.payload.outputs.pitchtrackerdir }}
           DELAYVERB_LV2_DIR: ${{ steps.payload.outputs.delayverbdir }}
           BOARD: ${{ matrix.board }}

@@ -4,7 +4,7 @@ function mutate(w) {
   w.params['fx/lp'] = 0.2;
   w.params['fx/time'] = 0.9;
   w.params['cmd/input1_recordable'] = 0;
-  w.params['fx/resonode/decay'] = 4.0;
+  w.params['fx/dublfo/depth'] = 0.4;
   w.params['fx/dublfo/rate'] = 0.8;
   w.params['cmd/recorded_bpm'] = 137;
 }

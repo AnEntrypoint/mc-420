@@ -150,10 +150,6 @@ constexpr float kPitchShiftSemisFloor = 0.01f;
 
 float g_manualSpeedMul = 1.0f;
 
-static bool isResonodeLv2ControlTarget(const std::string& target) {
-    return target.rfind("fx/resonode/", 0) == 0 || target.rfind("fx/resonodevoice", 0) == 0;
-}
-
 static std::string targetToZone(const std::string& target) {
     if (target.rfind("looper", 0) == 0) {
         auto slash = target.find('/');
@@ -177,7 +173,6 @@ static std::string targetToZone(const std::string& target) {
     if (target.rfind("fx/dubgate/", 0) == 0) return target;
     if (target.rfind("fx/dublfo/", 0) == 0) return target;
     if (target.rfind("fx/keys/", 0) == 0) return target;
-    if (isResonodeLv2ControlTarget(target)) return "";
     return "";
 }
 
@@ -331,7 +326,6 @@ static void* worker(void*) {
         xposeNoteBuf[v].assign((size_t)N, 0.0f);
         xposeGateBuf[v].assign((size_t)N, 0.0f);
     }
-    std::vector<float> resonodeInBuf((size_t)N, 0.0f);
     std::vector<float> pitchTrackerBuf((size_t)N, 60.0f);
     float extFreqGuardAnchor = 0.0f;
     float extFreqGuardPrevAnchor = 0.0f;
@@ -352,7 +346,7 @@ static void* worker(void*) {
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> masterWetBuf((size_t)N, 0.0f);
-    float* fins[23] = {
+    float* fins[22] = {
         fin.data(), prevFiltOut.data(), clearBuf.data(), speedBuf.data(), manualSpeedBuf.data(), masterPhaseBuf.data(), masterLenBuf.data(), sidechainEnvBuf.data(),
         recordedBeatsBuf.data(),
         freeXposeBuf.data(),
@@ -362,7 +356,6 @@ static void* worker(void*) {
         xposeNoteBuf[3].data(), xposeGateBuf[3].data(),
         xposeNoteBuf[4].data(), xposeGateBuf[4].data(),
         xposeNoteBuf[5].data(), xposeGateBuf[5].data(),
-        resonodeInBuf.data(),
     };
     float* preOuts[4 + AudioThread::Telemetry::kLoopers] = {
         preFilterOutBuf.data(), loopHarmonyWetBuf.data(), masterInBuf.data(), loopSumPreBuf.data(),
@@ -420,7 +413,6 @@ static void* worker(void*) {
     float* monitorFoldFaustZone = nullptr;
     float* glitchFoldFaustZone = nullptr;
     float* sustainGateFaustZone = nullptr;
-    float* resonodeEngagedZone = nullptr;
     float* extFreqDetZone = nullptr;
     float* dubgateClockphaseZone = nullptr;
     {
@@ -461,7 +453,6 @@ static void* worker(void*) {
         snprintf(z, sizeof z, "MONITORFOLD");          monitorFoldFaustZone = resolveZone();
         snprintf(z, sizeof z, "GLITCHFOLD");           glitchFoldFaustZone  = resolveZone();
         snprintf(z, sizeof z, "SUSTAINGATE");          sustainGateFaustZone = resolveZone();
-        snprintf(z, sizeof z, "fx/resonode/engaged");  resonodeEngagedZone  = resolveZone();
         snprintf(z, sizeof z, "fx/extfreqdet");        extFreqDetZone       = resolveZone();
         snprintf(z, sizeof z, "fx/dubgate/clockphase"); dubgateClockphaseZone = resolveZone();
     }
@@ -476,10 +467,6 @@ static void* worker(void*) {
             xposeGateSlot[v] = g_params ? g_params->getSlot(z) : -1;
         }
     }
-    struct ResonodeParamSlot { int slot; std::string lv2Symbol; float lastValue; bool hasValue; };
-    std::vector<ResonodeParamSlot> resonodeParamSlots;
-    int resonodeEngagedSlot = -1;
-    int resonodeParamSlotsForCount = -1;
     struct DelayVerbParamSlot { int slot; const char* target; const char* lv2Label; float lastValue; bool hasValue; };
     DelayVerbParamSlot delayVerbParamSlots[3] = {
         { -1, "fx/delay",  "DELAYAMT", 0.0f, false },
@@ -512,10 +499,6 @@ static void* worker(void*) {
     Lv2Host userFx;
     userFx.loadDir(g_cfg.userDir, g_cfg.userFxCore);
     userFx.connect(N, ch);
-
-    Lv2Host resonodeFx;
-    resonodeFx.loadDir(g_cfg.resonodeDir, g_cfg.homeFxCore);
-    resonodeFx.connect(N, ch);
 
     Lv2Host pitchTrackerFx;
     pitchTrackerFx.loadDir(g_cfg.pitchTrackerDir, g_cfg.homeFxCore);
@@ -688,25 +671,6 @@ static void* worker(void*) {
                     resolvedControlsForCount = g_params->count;
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
-                if (resonodeParamSlotsForCount != g_params->count) {
-                    resonodeParamSlots.clear();
-                    resonodeEngagedSlot = -1;
-                    g_params->forEach([&](const std::string& target, int slotIdx){
-                        if (target == "fx/resonode/engaged") { resonodeEngagedSlot = slotIdx; return; }
-                        if (isResonodeLv2ControlTarget(target)) {
-                            resonodeParamSlots.push_back({slotIdx, target});
-                        }
-                    });
-                    resonodeParamSlotsForCount = g_params->count;
-                }
-                for (auto& rp : resonodeParamSlots) {
-                    float v = g_params->getBySlot(rp.slot);
-                    if (!rp.hasValue || v != rp.lastValue) {
-                        resonodeFx.setControl(rp.lv2Symbol, v);
-                        rp.lastValue = v;
-                        rp.hasValue = true;
-                    }
-                }
                 for (auto& dp : delayVerbParamSlots) {
                     if (dp.slot < 0) continue;
                     float v = g_params->getBySlot(dp.slot);
@@ -1264,34 +1228,6 @@ static void* worker(void*) {
                 userFx.process(fin.data(), N);
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
-            bool resonodeEngagedNow = g_params && resonodeEngagedSlot >= 0 &&
-                                       g_params->getBySlot(resonodeEngagedSlot) > 0.5f;
-            if (resonodeEngagedZone) *resonodeEngagedZone = resonodeEngagedNow ? 1.0f : 0.0f;
-            if (resonodeEngagedNow && resonodeFx.hasPlugins()) {
-                std::copy(fin.begin(), fin.end(), resonodeInBuf.begin());
-                resonodeFx.process(resonodeInBuf.data(), N);
-                bool resonodeNonFinite = false;
-                for (int i = 0; i < N; i++) {
-                    if (!std::isfinite(resonodeInBuf[i])) { resonodeNonFinite = true; break; }
-                }
-                if (resonodeNonFinite) {
-                    std::fill(resonodeInBuf.begin(), resonodeInBuf.end(), 0.0f);
-                    static unsigned resonodeNonFiniteCount = 0;
-                    static timespec resonodeNonFiniteLastLogTs{};
-                    resonodeNonFiniteCount++;
-                    timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
-                    double sinceLastLogMs = (resonodeNonFiniteLastLogTs.tv_sec == 0) ? 1e9 :
-                        (nowTs.tv_sec - resonodeNonFiniteLastLogTs.tv_sec) * 1000.0 +
-                        (nowTs.tv_nsec - resonodeNonFiniteLastLogTs.tv_nsec) / 1e6;
-                    if (sinceLastLogMs > 1000.0) {
-                        fprintf(stderr, "[diag-resonode] t=%ld.%03ld non-finite output block (count=%u), zeroed\n",
-                                (long)nowTs.tv_sec, nowTs.tv_nsec / 1000000, resonodeNonFiniteCount);
-                        resonodeNonFiniteLastLogTs = nowTs;
-                    }
-                }
-            } else {
-                std::fill(resonodeInBuf.begin(), resonodeInBuf.end(), 0.0f);
-            }
             if (pitchTrackerFx.hasPlugins()) {
                 std::copy(fin.begin(), fin.end(), pitchTrackerBuf.begin());
                 pitchTrackerFx.process(pitchTrackerBuf.data(), N);
@@ -1417,9 +1353,7 @@ static void* worker(void*) {
                     }
                 }
             }
-            g_telem.resonodeEngaged = (g_params && resonodeEngagedSlot >= 0 && g_params->getBySlot(resonodeEngagedSlot) > 0.5f) ? 1.0f : 0.0f;
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;
-            g_telem.stageResonode = g_telem.resonodeEngaged > 0.5f ? stagePeakOf(resonodeInBuf.data(), N) : 0.0f;
             float stageDryMax = 0.0f;
             for (int i = 0; i < N; i++) {
                 float anyVoice = 0.0f;

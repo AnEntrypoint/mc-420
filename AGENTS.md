@@ -29,7 +29,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - `dsp_cli` (`tools/dsp-cli/dsp_cli.cpp`, no device/ingress): `./dsp_cli --solad in=<corpus wav> out=/tmp/o.wav semis=24 normrms=0.21 && ./dsp_cli --glitch-check /tmp/o.wav threshold=0.25 minGapMs=5`. NEVER render over `test-audio-corpus/`. `--solad freq=` is REPORT-ONLY; `--pitch` is octave-ambiguous on PSOLA output: pass `minhz`/`maxhz`. (archive#dsp-cli-usage)
 - aarch64 vs host is characterization-identical, NOT bit-identical; CI compiles the pinned `dsp_generated.cpp`. Compiling clean proves nothing: regenerate real C++ and diff byte-for-byte. Heap-allocate large DSP instances. A crash fix can UNMASK a 2nd bug: re-measure the SAME metrics. (archive#aarch64-vs-host)
 - W hygiene: target == detected note reads "no shift" -> distinct targets; `rc-service aloop restart` between MIDI scenarios. Telemetry lag JITTERS tens of ms -> rate only by least-squares slope over >=20 s, skip ~6 s after FINISH. SLIP = `readpos` vs `master_phase_beats*beatLen` from the SAME reply; replies TEAR -> `despikedSpread()`.
-- Faust codegen cliff: a NEW UI primitive in `resonode_synth.dsp`/`pitchtracker_ac.dsp`/`multitranspose.dsp`/`dsp/loop.dsp` risks unbounded compile; new controls go in `effects_runtime.dsp`. Read lag taps from a 4096-deep `rwtable` with a modulo-bounded counter, never variable-lag `@`. Compiles run ONE at a time. (archive#faust-codegen-cliff, archive#compile-memory-and-ci)
+- Faust codegen cliff: a NEW UI primitive in `pitchtracker_ac.dsp`/`multitranspose.dsp`/`dsp/loop.dsp` risks unbounded compile; new controls go in `effects_runtime.dsp`. Read lag taps from a 4096-deep `rwtable` with a modulo-bounded counter, never variable-lag `@`. Compiles run ONE at a time. (archive#faust-codegen-cliff, archive#compile-memory-and-ci)
 - NEVER per-block `fprintf` on the audio path: rate tracks live audio, so silence hides it and the log fills the disk. (archive#per-block-fprintf)
 - Telemetry QUERY-ONLY: UDP `status` -> `192.168.137.132:4445` -> JSON; no `/run/aloop/telemetry.json`; field list in `src/control/telemetry.cpp`, never cache it. `core_busy` UNDERCOUNTS (only `compute()`): cross-check `/proc/<tid>/stat` vs `/proc/uptime`. Zone pins are invisible: `g_telem.recordedBeats` reads ParamStore, pins write Faust ZONE POINTERS. The Pi clock is UNSET: cross-device log correlation needs an offset.
 - Shared tree, one writer: take `.gm/locks/<repo>.writer` with `set -o noclobber` before editing, release when the commit lands; a dead or 10-15 min idle holder is quarantined, never waited on; finding it held, verify read-only. Commit by explicit path, push by full sha; a non-`main` branch at a git step is a residual. Never `git reset --hard` without echoing the target path in the same command (cwd resets between calls). If the gm git verbs throw "Maximum call stack size exceeded" through MCP, use the CLI: `node /config/.gm-tools/gm-mcp-server.mjs dispatch git_commit|git_push --cwd <project> --body '{...}'` (YAML out, match `sha_full: <hex>`; a commit body without `paths` is refused).
@@ -76,12 +76,10 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)
 - `[diag-gap]` is rate-limited by `diagGapAllow()` (1 s). (archive#diag-gap-limiter)
 
-# Resonode and the granulator
+# LV2 bundles and the granulator
 
 - Hot-deploy the WHOLE `.lv2` bundle (`.so` AND `.ttl`): a stale `.ttl` mismatches LV2 port indices; the plugin faults on first process and silently disables itself.
-- Measure, never guess: `tools/resonode-lab/` compiles `resonode_synth.dsp` with the pinned flags; granulator changes ship with a CI render harness.
-- Resonode: `highFreqDampExponent` stays `1.0*(1-damping)` (the log form is REJECTED); `impactSig` sits OUTSIDE `excEnv`. (archive#per-partial-decay-and-impact)
-- `collisionDrive` normalises by `1/driveAmt`, NEVER `1/tanh(driveAmt)`. (archive#collisiondrive-normalisation, archive#waveguide-object-stage)
+- Measure, never guess: granulator changes ship with a CI render harness.
 - The granulator is `Sampler`, NOT `effects/home/faust/grainFormant.h` (only the SOLA shifter's formant layer). Freeze = the scan dial's bottom eighth; `scanRate=0` is NOT a freeze. (archive#granulator-live-ring-witness)
 - No L/R bus: ch0 master, ch1 cue, mono floats. `lv2_host` disables plugins wanting >1 audio port per direction.
 
@@ -123,7 +121,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 # LV2 hosting
 
 - `Lv2Host::instantiate()` needs NULL-terminated `LV2_Feature* const*` (`kNoFeatures[] = {nullptr}`), never bare `nullptr`: Faust `lv2.cpp` loops `features[i]` unchecked. Wrap `instantiate()`/`activate()` in the sigsetjmp watchdog `runOne()` uses. `setControl` matches the Faust MANGLED port symbol (`fx2/FLANGEAMT` > `fx2_FLANGEAMT_3`).
-- Resonode: output REPLACES original + preChain at crossfade in `effects_runtime_pre.dsp:37`; `resonodeIn` ZEROED when engaged with no plugins loaded; `RESONODE_ENGAGED` via `fui.set()`, bypassing `targetToZone`. delayverb: 2 halves, `.process()` only when `delayVerbActive`, 2 instances (`delayVerbFxCue` + `delayVerbFxMaster`); sharing one corrupts feedback. Microrepeat recordability uses `loop.dsp`'s record-only `glitchIn`, never a one-block feedback loop. pitchtracker: own bundle (`Lv2Host pitchTrackerFx`, `/effects/pitchtracker`).
+- delayverb: 2 halves, `.process()` only when `delayVerbActive`, 2 instances (`delayVerbFxCue` + `delayVerbFxMaster`); sharing one corrupts feedback. Microrepeat recordability uses `loop.dsp`'s record-only `glitchIn`, never a one-block feedback loop. pitchtracker: own bundle (`Lv2Host pitchTrackerFx`, `/effects/pitchtracker`).
 
 # Control surface (`src/control/apc_grid.cpp`)
 

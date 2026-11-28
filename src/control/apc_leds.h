@@ -169,7 +169,6 @@ public:
             sendCoalesced(kApcBtnGuitarFx, (flash && which == FxBank::Guitar) ? kLedGreen : kLedOff, write);
         }
         sendCoalesced(kApcBtnLofiFx,
-            grid.resonodeEngaged()   ? kLedRedBlink :
             grid.granulatorLatched() ? kLedGreen :
                                         kLedOff,
             write);

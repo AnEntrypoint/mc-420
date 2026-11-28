@@ -75,7 +75,7 @@ The loop engine is compiled into the `aloop` binary as TWO Faust instances —
 `AloopPreDsp` from `dsp/aloop_pre.dsp` and `AloopPostDsp` from
 `dsp/aloop_post.dsp` (`src/CMakeLists.txt:32,37`) — with `delayverb.lv2` between
 them. Home LV2 bundles ARE loaded at boot, by directory: `homeFx` from
-`/effects/home`, `userFx` from `/effects/user`, plus `resonodeFx`,
+`/effects/home`, `userFx` from `/effects/user`, plus
 `pitchTrackerFx` and two `delayVerbFx` instances
 (`src/dsp/audio_thread.cpp:497-521`). `dsp/aloop.dsp` is packaged by `build-lv2`
 as an `aloop.lv2` bundle — the alternative, drop-into-another-host packaging and
@@ -128,20 +128,12 @@ require a graph and its latency; that tradeoff is documented in `DECISIONS.md`.)
 The loop engine and effects chain are compiled Faust; the instrument layers below
 are a mix of LV2 bundles and C++. Faust stages have no runtime branching and are
 computed every block (see `AGENTS.md`), but the LV2 hosts are gated:
-`resonodeFx.process()` runs only while engaged and `delayVerbFx*` only while
-`delayVerbActive`. All of them run on the one RT worker pinned to Core 1.
+`delayVerbFx*` runs only while `delayVerbActive`. All of them run on the one RT worker pinned to Core 1.
 
 - **6-voice polyphonic pitch-lock** (`effects/home/faust/multitranspose.dsp`) —
   a pitch tracker plus 6 `EngineSoladSnac` PSOLA shifter voices
   (`pitch_poly.dsp`), each gated by a held key — not crossfaded delay lines. Locked output *replaces* the dry signal via a dedicated gate, it
   never layers over it.
-- **Resonode** (`effects/home/faust/resonode_synth.dsp`) — a 4-voice, 16-mode-
-  per-voice modal resonator synth excited by a blend of the live input signal and its own mallet/bow exciter, with
-  velocity-scaled exciter gain, alias-guarded higher modes (a mode above
-  Nyquist fades to silence rather than folding back into an unrelated
-  frequency), and click-free voice stealing (a stolen voice gets a synthetic
-  one-sample gate dip to re-trigger its envelopes, plus a frequency-glide to
-  avoid a biquad-coefficient discontinuity).
 - **The granulator** lives in `Sampler` (C++, not Faust — it needs dynamic
   grain scheduling that doesn't fit Faust's static dataflow model), sharing the
   same post-fx capture tap as loop recording.

@@ -14,30 +14,29 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 6 | gate-silence-23-of-37 | pending | cause found; no render needed | yes | 23 of 37 gate inputs publish no voiced settled block: check the gain convention |
 | 7 | gate-level-normalised-pin-rule-reregister | pending | external owner recompute | no | Level-normalised gate needs re-registration on the pin rule |
 | 8 | gate-silence-23-of-37-ready-unvoiced | pending | external per-file settled output | no | 3 of the 23 silent gate inputs are energy-ready at the corpus gain but publish no voiced settled block |
-| 9 | resonode-m1-envelope-follow-target-0-30 | parked | external DawDreamer round 5 | no | resonode envelope-follow M1: re-registered target 0.30, round 5 pending |
-| 10 | lp-slope-control-binding | pending | code plus MIDI injection on device | no | LPSLOPE (fx/lpslope) has no control-surface binding, so 24 dB/oct is unreachable from the device |
-| 11 | filter-chain-swap-lp-before-hp | pending | code plus device listen check | no | swap filter chain order to low-pass then high-pass |
-| 12 | defect-piano-low-a1-tau-sensitive | pending | offline DSP render, no rig | yes | piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input |
-| 13 | defect-marimba-c2-3p6-685hz-segment | pending | offline DSP render, no rig | yes | marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces |
-| 14 | defect-pin-vocal-tenor-137-vs-certified-114 | pending | offline DSP render, no rig | yes | vocal_tenor_operatic_PD settles at 137.5 Hz; the certified comb F0 is 114.18 Hz (321.7 cents, not an octave or subharmonic) |
-| 15 | defect-2093-grid-ext-low-register-regression | pending | offline DSP render, no rig | yes | 2093 grid extension moves vibraphone_mid_C5B5 to 189 Hz and runs piano_low_A1 to 1714 Hz |
-| 16 | defect-sine-2093-subharmonic | pending | offline DSP render, no rig | yes | sine_2093 settles at 700.24 Hz, a 3:1 subharmonic (-1895.6 c), at both correlation taus |
-| 17 | defect-rb3-link-target-fold-origin-drift | pending | simulator plus hardware witness | no | rb 3 first take: Link target folds on 16 beats, phase trim drifts the origin by a beat |
-| 18 | defect-rb3-origin-level-per-run-offset | pending | simulator plus hardware witness | no | rb 3 origin settles at a per-run level from -3 to +78 samples off the arm edge |
-| 19 | defect-rb3-origin-rate-41ppm | pending | simulator plus hardware witness | no | rb 3 origin drifts 41-49 ppm after creation (constant slope in every run) |
-| 20 | first-loop-master-timing | pending | simulator plus hardware witness | no | First loop sets master tempo, phrase and origin on every path, predictably |
-| 21 | first-loop-phrase-offset-by-loop-length | pending | simulator plus hardware witness | no | First loop's phrase turnaround sits one loop before the record press, not at the press |
-| 22 | first-loop-own-take-after-peer-origin | pending | peer hardware witness | no | A device's own first take after adopting a peer origin re-origins the network |
-| 23 | timing-empty-slave-adoption | pending | peer hardware witness | no | Empty slave must adopt a peer's first recording seamlessly and fast |
-| 24 | timing-origin-exact-sample-unwitnessed | pending | hardware witness | no | Exact-sample origin claim is unwitnessed on hardware |
-| 25 | adr034-impose-target-not-published | pending | hardware telemetry witness | no | ADR-034 press-minus-L phrase origin is not observable in telemetry |
-| 26 | adr034-peer-present-hardware-witness | pending | peer hardware witness | no | ADR-034 press-minus-L origin needs a hardware witness with a live Link peer |
-| 27 | link-peer-not-reacquired-after-aloop-restart-180s | pending | Pi/ESP console witness held by peer | no | Link peer did not re-acquire within 180 s of a single aloop service restart |
-| 28 | peer-reacquisition-alsa-roundtrip-rise | pending | Pi telemetry with peer | no | ALSA roundtrip and latency bias rise ~52 samples on Link peer re-acquisition and stay elevated |
-| 29 | pi-phase-rebase-backwards-phrase-jump | pending | Pi/ESP | no | Pi phase rebase can make the ESP emit a false phrase boundary |
-| 30 | esp-no-realign-on-phase-rebase-without-ltmp | pending | ESP peer | no | ESP does not queue a realign on a Pi phase rebase that arrives without an LTMP |
-| 31 | midi-transport-realign-needs-on-device-din-capture | pending | on-device DIN/UART capture | no | Gear-side MIDI Start after a real peer loss has no on-device DIN/UART byte witness |
-| 32 | visual-metronome-beat-cue-onset | pending | hardware LED/cue witness | no | Visual beat cue onset is within 7 ms of the Link beat origin it marks |
+| 9 | lp-slope-control-binding | pending | code plus MIDI injection on device | no | LPSLOPE (fx/lpslope) has no control-surface binding, so 24 dB/oct is unreachable from the device |
+| 10 | filter-chain-swap-lp-before-hp | pending | code plus device listen check | no | swap filter chain order to low-pass then high-pass |
+| 11 | defect-piano-low-a1-tau-sensitive | pending | offline DSP render, no rig | yes | piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input |
+| 12 | defect-marimba-c2-3p6-685hz-segment | pending | offline DSP render, no rig | yes | marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces |
+| 13 | defect-pin-vocal-tenor-137-vs-certified-114 | pending | offline DSP render, no rig | yes | vocal_tenor_operatic_PD settles at 137.5 Hz; the certified comb F0 is 114.18 Hz (321.7 cents, not an octave or subharmonic) |
+| 14 | defect-2093-grid-ext-low-register-regression | pending | offline DSP render, no rig | yes | 2093 grid extension moves vibraphone_mid_C5B5 to 189 Hz and runs piano_low_A1 to 1714 Hz |
+| 15 | defect-sine-2093-subharmonic | pending | offline DSP render, no rig | yes | sine_2093 settles at 700.24 Hz, a 3:1 subharmonic (-1895.6 c), at both correlation taus |
+| 16 | defect-rb3-link-target-fold-origin-drift | pending | simulator plus hardware witness | no | rb 3 first take: Link target folds on 16 beats, phase trim drifts the origin by a beat |
+| 17 | defect-rb3-origin-level-per-run-offset | pending | simulator plus hardware witness | no | rb 3 origin settles at a per-run level from -3 to +78 samples off the arm edge |
+| 18 | defect-rb3-origin-rate-41ppm | pending | simulator plus hardware witness | no | rb 3 origin drifts 41-49 ppm after creation (constant slope in every run) |
+| 19 | first-loop-master-timing | pending | simulator plus hardware witness | no | First loop sets master tempo, phrase and origin on every path, predictably |
+| 20 | first-loop-phrase-offset-by-loop-length | pending | simulator plus hardware witness | no | First loop's phrase turnaround sits one loop before the record press, not at the press |
+| 21 | first-loop-own-take-after-peer-origin | pending | peer hardware witness | no | A device's own first take after adopting a peer origin re-origins the network |
+| 22 | timing-empty-slave-adoption | pending | peer hardware witness | no | Empty slave must adopt a peer's first recording seamlessly and fast |
+| 23 | timing-origin-exact-sample-unwitnessed | pending | hardware witness | no | Exact-sample origin claim is unwitnessed on hardware |
+| 24 | adr034-impose-target-not-published | pending | hardware telemetry witness | no | ADR-034 press-minus-L phrase origin is not observable in telemetry |
+| 25 | adr034-peer-present-hardware-witness | pending | peer hardware witness | no | ADR-034 press-minus-L origin needs a hardware witness with a live Link peer |
+| 26 | link-peer-not-reacquired-after-aloop-restart-180s | pending | Pi/ESP console witness held by peer | no | Link peer did not re-acquire within 180 s of a single aloop service restart |
+| 27 | peer-reacquisition-alsa-roundtrip-rise | pending | Pi telemetry with peer | no | ALSA roundtrip and latency bias rise ~52 samples on Link peer re-acquisition and stay elevated |
+| 28 | pi-phase-rebase-backwards-phrase-jump | pending | Pi/ESP | no | Pi phase rebase can make the ESP emit a false phrase boundary |
+| 29 | esp-no-realign-on-phase-rebase-without-ltmp | pending | ESP peer | no | ESP does not queue a realign on a Pi phase rebase that arrives without an LTMP |
+| 30 | midi-transport-realign-needs-on-device-din-capture | pending | on-device DIN/UART capture | no | Gear-side MIDI Start after a real peer loss has no on-device DIN/UART byte witness |
+| 31 | visual-metronome-beat-cue-onset | pending | hardware LED/cue witness | no | Visual beat cue onset is within 7 ms of the Link beat origin it marks |
 
 ## Offline witnesses, 2026-11-14
 

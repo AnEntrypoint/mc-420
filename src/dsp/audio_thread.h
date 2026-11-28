@@ -21,7 +21,6 @@ struct AudioConfig {
     int rtPriority = 95;
     std::string homeDir = "/effects/home";
     std::string userDir = "/effects/user";
-    std::string resonodeDir = "/effects/resonode";
     std::string pitchTrackerDir = "/effects/pitchtracker";
     std::string delayVerbDir = "/effects/delayverb";
     bool disableCore3Lv2 = false;
@@ -67,12 +66,10 @@ public:
         float    masterPeak = 0.0f;
         float    stageFin = 0.0f;
         float    stageFinFx = 0.0f;
-        float    stageResonode = 0.0f;
         float    stageDryGate = 0.0f;
         float    stagePre = 0.0f;
         float    stagePost = 0.0f;
         float    keysMultimode = 0.0f;
-        float    resonodeEngaged = 0.0f;
         float    effSpeed = 1.0f;
         float    sustainCmd = 0.0f;
         float    sustainGate = 0.0f;

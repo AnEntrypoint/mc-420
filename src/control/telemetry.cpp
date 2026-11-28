@@ -135,8 +135,8 @@ void Telemetry::publish() {
         "\"glitch_engaged\":%s,"
         "\"usb_recording\":%s,\"usb_rec_overruns\":%llu,"
         "\"audio_peak\":{\"in\":%.4f,\"out\":%.4f,\"master\":%.4f},"
-        "\"stage_peak\":{\"fin\":%.4f,\"fin_fx\":%.4f,\"resonode\":%.4f,\"dry_gate\":%.4f,\"pre\":%.4f,\"post\":%.4f},"
-        "\"flags\":{\"keys_multimode\":%.0f,\"resonode_engaged\":%.0f},"
+        "\"stage_peak\":{\"fin\":%.4f,\"fin_fx\":%.4f,\"dry_gate\":%.4f,\"pre\":%.4f,\"post\":%.4f},"
+        "\"flags\":{\"keys_multimode\":%.0f},"
         "\"eff_speed\":%.4f,"
         "\"alsa_roundtrip_samples\":%.1f,\"latency_bias_samples\":%.1f,\"latency_trim_samples\":%.1f,"
         "\"resample_fold\":{\"sum\":%.1f,\"samples\":%llu},"
@@ -158,8 +158,8 @@ void Telemetry::publish() {
         t.glitchEngaged ? "true" : "false",
         t.usbRecording ? "true" : "false", (unsigned long long)t.usbRecOverruns,
         t.inPeak, t.outPeak, t.masterPeak,
-        t.stageFin, t.stageFinFx, t.stageResonode, t.stageDryGate, t.stagePre, t.stagePost,
-        t.keysMultimode, t.resonodeEngaged, t.effSpeed,
+        t.stageFin, t.stageFinFx, t.stageDryGate, t.stagePre, t.stagePost,
+        t.keysMultimode, t.effSpeed,
         t.alsaRoundTripSamples, t.latencyBiasSamples, t.latencyTrimSamples,
         t.resampleFoldSum, (unsigned long long)t.resampleFoldSamples,
         t.resampleChainSum, (unsigned long long)t.resampleChainSamples,
