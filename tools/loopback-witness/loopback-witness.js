@@ -20,6 +20,7 @@ const kMinSilentDb = 10;
 const kNoteOnMs = 500;
 const kWorkDir = path.join(os.tmpdir(), 'loopback-witness');
 
+const scarletDevice = () => 'plughw:' + scarlettCard() + ',0';
 const scarlettCard = () => { const row = fs.readFileSync('/proc/asound/cards', 'utf8').split('\n').find((l) => /Scarlett/.test(l)); if (!row) throw new Error('no Scarlett card in /proc/asound/cards'); return row.trim().split(/\s+/)[0]; };
 
 const args = process.argv.slice(2);
@@ -29,8 +30,8 @@ const opts = {
   semis: 0,
   seconds: 6,
   out: path.join(kWorkDir, 'capture.wav'),
-  playCard: 'plughw:' + scarlettCard() + ',0',
-  capCard: 'plughw:' + scarlettCard() + ',0',
+  playCard: '',
+  capCard: '',
   playChannels: 8,
   capChannels: 20,
   playCh: 6,
@@ -342,9 +343,9 @@ function run(cmd, cmdArgs) {
   });
 }
 
-const playRaw = (file, channels) => run('aplay', ['-q', '-D', opts.playCard, '-t', 'raw', '-c', String(channels), '-f', 'S32_LE', '-r', String(kRate), file]);
+const playRaw = (file, channels) => run('aplay', ['-q', '-D', opts.playCard || scarletDevice(), '-t', 'raw', '-c', String(channels), '-f', 'S32_LE', '-r', String(kRate), file]);
 
-const captureRaw = (file, channels, seconds) => run('arecord', ['-q', '-D', opts.capCard, '-t', 'raw', '-c', String(channels), '-f', 'S32_LE', '-r', String(kRate), '-d', String(seconds), file]);
+const captureRaw = (file, channels, seconds) => run('arecord', ['-q', '-D', opts.capCard || scarletDevice(), '-t', 'raw', '-c', String(channels), '-f', 'S32_LE', '-r', String(kRate), '-d', String(seconds), file]);
 
 async function ensureGate() {
   const before = await telemetry();
@@ -549,7 +550,7 @@ function writeRecord(record) {
   if (!opts.json) return;
   const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
   const trackerSource = path.join(__dirname, '..', '..', 'effects', 'pitchtracker-src', 'pitchtracker_ac.dsp');
-  const full = { ...record, file: (opts.lock && opts.lock.source) || opts.wav || null, host: opts.host, play: opts.playCard, timestamp: new Date().toISOString(), binaryMd5: opts['binary-md5'] || null, lockbinSha256: sha256(__filename), trackerSha256: sha256(trackerSource), provenanceNote: 'lockbinSha256 is this witness script; trackerSha256 is the repo tracker source, not a device build hash; binaryMd5 is the device aloop binary, passed by --binary-md5' };
+  const full = { ...record, file: (opts.lock && opts.lock.source) || opts.wav || null, host: opts.host, play: opts.playCard || scarletDevice(), timestamp: new Date().toISOString(), binaryMd5: opts['binary-md5'] || null, lockbinSha256: sha256(__filename), trackerSha256: sha256(trackerSource), provenanceNote: 'lockbinSha256 is this witness script; trackerSha256 is the repo tracker source, not a device build hash; binaryMd5 is the device aloop binary, passed by --binary-md5' };
   fs.writeFileSync(opts.json, JSON.stringify(full, null, 2) + String.fromCharCode(10));
   console.log('[loopback-witness] json ' + opts.json);
 }
@@ -638,7 +639,7 @@ async function selfTest() {
 async function main() {
   if (opts.selftest) { process.exitCode = await selfTest(); return; }
   if (!fs.existsSync(kWorkDir)) fs.mkdirSync(kWorkDir, { recursive: true });
-  console.log(`[loopback-witness] host=${opts.host} play=${opts.playCard} ch${opts.playCh}/${opts.playChannels} cap=${opts.capCard} ch${opts.capCh}/${opts.capChannels}`);
+  console.log(`[loopback-witness] host=${opts.host} play=${opts.playCard || scarletDevice()} ch${opts.playCh}/${opts.playChannels} cap=${opts.capCard || scarletDevice()} ch${opts.capCh}/${opts.capChannels}`);
 
   if (opts.lock) { await runLock(); return; }
 
