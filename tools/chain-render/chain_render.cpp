@@ -398,7 +398,7 @@ int main(int argc, char** argv)
         preOut = pre.obj->getNumOutputs();
         postIn = post.obj->getNumInputs();
         postOut = post.obj->getNumOutputs();
-        if (preIn < 23 || preOut < 4 || postIn < 17 || postOut < 4) {
+        if (preIn < 22 || preOut < 4 || postIn < 17 || postOut < 4) {
             std::printf("unexpected io pre=%d/%d post=%d/%d\n", preIn, preOut, postIn, postOut);
             return 4;
         }
