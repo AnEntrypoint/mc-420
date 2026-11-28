@@ -120,8 +120,8 @@ so is every bank's own effect chain — all 3 banks are simultaneously live.
   bank press sets the active bank, records whether SHIFT was held (which selects
   that bank's SHIFT knob page until the bank is pressed again without SHIFT),
   and starts the 150 ms LED flash. Stored knob values are NOT re-sent on bank
-  select; a knob applies as soon as it moves. A plain lofi-fx tap toggles the
-  granulator; SHIFT + lofi-fx toggles Resonode and also turns the granulator off.
+  select; a knob applies as soon as it moves. A lofi-fx tap toggles the
+  granulator; SHIFT + lofi-fx is unassigned.
 - Selecting a bank starts a `bankFlashActive()` window (150ms, `kBankFlashMs`),
   cleared by `pollHolds` — a **transient** LED flash on selection, not a
   persistent "which bank is active" indicator.
@@ -146,8 +146,7 @@ abandoned):** each bank's 8 knob positions have their OWN permanent target
 are Core-1 Faust zones, Guitar's are `fx2/*` LV2 control ports on the permanent
 Core-3 `guitar_lofi_fx.dsp` bundle, and LofiFx's are the bitcrush port plus the
 granulator patch-morph and direct knobs. Each bank also has a SHIFT table
-(`kDubShiftTargets`, `kGuitarShiftTargets`) or a SHIFT branch (Resonode for
-LofiFx). All 3 chains are simultaneously, permanently live — switching banks
+(`kDubShiftTargets`, `kGuitarShiftTargets`) or a SHIFT branch. All 3 chains are simultaneously, permanently live — switching banks
 is a pure UI/state change (which page the physical knobs currently show/edit),
 never a DSP-routing change:
 
@@ -183,30 +182,18 @@ named patch, not a separate knob and not a `Sampler::setReverseProbability`
 API. `VINYLAMT` and `FLUTTERAMT` are not dropped: they are Guitar-bank targets
 (CC55 and CC57 on that page).
 
-**Granulator / Resonode gesture:** a plain tap on lofi-fx (note 69) toggles the
+**Granulator gesture:** a tap on lofi-fx (note 69) toggles the
 granulator (`m_granulatorLatched` -> `Sampler::setGranulatorEnabled`) and also
-selects the LofiFx page. Holding SHIFT while pressing lofi-fx instead toggles
-Resonode (`toggleResonodeEngage`), which releases all Resonode voices when
-disengaged and turns the granulator off when engaged. The LofiFx knob page
-follows SHIFT on the last lofi-fx press (`m_lofiShiftMode = m_shift`), not
-whether Resonode is engaged: a plain tap shows the granulator page even while
-Resonode stays on. SHIFT held while pressing any bank selects that bank's SHIFT
+selects the LofiFx page. SHIFT held while pressing dub-fx or guitar-fx selects that bank's SHIFT
 page until the bank is pressed again without SHIFT (`m_dubShiftMode`,
-`m_guitarShiftMode`, `m_lofiShiftMode`).
+`m_guitarShiftMode`).
 
 ### SHIFT pages
 - Dub: `fx/dubgate/amt`, `fx/dubgate/pattern`, `fx/dublfo/rate`, `depth`,
   `shape`, `target`, `phase`; knob 8 unused.
 - Guitar: filter attack/decay/sustain/release and amp attack/decay/sustain/release
   (`SamplerFilter*`/`SamplerAmp*` targets).
-- LofiFx / Resonode: knob 1 is `fx/resonode/input` (0 = keys self-sounding,
-  1 = live signal only); knobs 2–5 are the four named material patches
-  Percussive, Metal/Glass, Strings, Dance Bass blended by
-  `applyResonodePatchMorph`; knobs 6–8 are direct ranges `fx/resonode/tone`
-  200–18000 Hz (log), `fx/resonode/level` 2–60 (log), `fx/resonode/couple`
-  0–1 (linear). With Resonode engaged the keybed drives up to four Resonode
-  voices (`kResonodeVoices = 4`), bound as `fx/resonodevoice<N>/note|gate|vel`.
-  See `docs/manual.html` and `docs/CONTROLS.md`.
+- LofiFx: no SHIFT page.
 
 ### guitar-fx's dual gesture
 guitar-fx is the one bank button with a second, independent gesture layered on

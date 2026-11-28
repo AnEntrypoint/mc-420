@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27bab73d5d5fa1d0ae4a41aa8dedbb83192932ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7b6ca2423ffc71fedef0b6f952fe3327f0f0682c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -171,24 +171,6 @@
 
 <ul>
   <li><code class="language-plaintext highlighter-rouge">[diag-gap]</code>: 1 s <code class="language-plaintext highlighter-rouge">diagGapAllow()</code> limiter (was 503 MB at 18.75 KB/s); FIXED + WITNESSED gap_lines=1, fatals=0. <code class="language-plaintext highlighter-rouge">kExpectedPeriodMs</code> = 1.333 ms, threshold 1.5x = 2.0 ms. Device 113/569 hits at 2.0-3.0 ms, xruns=0, worst 4.4 ms vs 5.33 ms -&gt; no underrun; USB iso jitter (<code class="language-plaintext highlighter-rouge">xhci_hcd</code> IRQ 29 pinned CPU0).</li>
-</ul>
-
-<h2 id="per-partial-decay-and-impact">Per-partial decay and impact</h2>
-
-<ul>
-  <li>Per-partial <code class="language-plaintext highlighter-rouge">modeDecayScale(i)</code>/<code class="language-plaintext highlighter-rouge">modeAmpBase(i)</code> (blended like <code class="language-plaintext highlighter-rouge">modeRatio(i)</code>) give each material its own decay+gain curve. <code class="language-plaintext highlighter-rouge">highFreqDampExponent</code> stays <code class="language-plaintext highlighter-rouge">1.0*(1-damping)</code>, NOT <code class="language-plaintext highlighter-rouge">1.934264*(-log(damping))/log(2)</code> (8.35 collapsed Dance Bass to one partial). <code class="language-plaintext highlighter-rouge">impactSig</code> (0.6-14 ms by <code class="language-plaintext highlighter-rouge">hardness</code>) sits OUTSIDE <code class="language-plaintext highlighter-rouge">excEnv</code>, scaled by <code class="language-plaintext highlighter-rouge">(1-inputAmt)</code> so <code class="language-plaintext highlighter-rouge">input=1</code> stays bit-exact.</li>
-</ul>
-
-<h2 id="collisiondrive-normalisation">collisionDrive normalisation</h2>
-
-<ul>
-  <li><code class="language-plaintext highlighter-rouge">collisionDrive</code> normalises by <code class="language-plaintext highlighter-rouge">1/driveAmt</code>, never <code class="language-plaintext highlighter-rouge">1/tanh(driveAmt)</code> (a +17 dB make-up gain at collision=1, why patches differed ~13 dB). Scaled by <code class="language-plaintext highlighter-rouge">drivePreGain = outLevel*decayLoudnessNorm</code> and divided back out: the pre-gain signal is ~25x smaller and tanh there is linear. Collision is a compressor: raising it LOWERS peak, crest and first-diff RMS; <code class="language-plaintext highlighter-rouge">verify_musical_controls.py</code>’s collision=0 identity check strips <code class="language-plaintext highlighter-rouge">collisionDrive(</code> by paren matching, not a literal signature.</li>
-</ul>
-
-<h2 id="waveguide-object-stage">Waveguide Object stage</h2>
-
-<ul>
-  <li>Each voice drives a waveguide Object stage (tuned feedback comb; <code class="language-plaintext highlighter-rouge">body</code> mix, <code class="language-plaintext highlighter-rouge">polarity</code> sign, <code class="language-plaintext highlighter-rouge">g = 0.001^(1/(T60*f0))</code>, peak normalised by <code class="language-plaintext highlighter-rouge">1-g</code>, 25 Hz highpass kills DC). Positive polarity is bassier (0.8194 vs 0.7996 low-band, note 36).</li>
 </ul>
 
 <h2 id="netbooted-address-and-dsp-shippability">Netbooted address and dsp shippability</h2>

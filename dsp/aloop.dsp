@@ -6,9 +6,9 @@ fx   = component("effects_runtime.dsp");
 monitorFold = hslider("MONITORFOLD", 0.0, 0.0, 1.0, 1.0);
 glitchFold = hslider("GLITCHFOLD", 0.0, 0.0, 1.0, 1.0);
 
-mixAndFx(dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5, resonodeIn) = filtOut, loopSum, recordTap, inputFxOut
+mixAndFx(dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5) = filtOut, loopSum, recordTap, inputFxOut
 with {
-    fxBus = (dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5, resonodeIn) : fx;
+    fxBus = (dry, loopSum, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5) : fx;
     fxOuts         = fxBus : _,!,!;
     loopHarmonyWet = fxBus : !,_,!;
     masterFxOuts   = fxBus : !,!,_;
@@ -22,8 +22,8 @@ with {
 
 NLOOPERS = 20;
 
-process(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5, resonodeIn) =
-    (loopMain, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5, resonodeIn)
+process(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5) =
+    (loopMain, freeXpose, s0,g0, s1,g1, s2,g2, s3,g3, s4,g4, s5,g5)
     : mixAndFx
 with {
     loopBus = loop(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, freeXpose);

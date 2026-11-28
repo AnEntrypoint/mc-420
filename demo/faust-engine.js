@@ -3,33 +3,12 @@ const LIBFAUST_MODULE_URL = "https://unpkg.com/@grame/faustwasm@latest/libfaust-
 
 const LOOPER_COUNT = 20;
 const TRANSPOSE_VOICE_COUNT = 6;
-const RESONODE_VOICE_COUNT = 4;
 const MAX_LOOP_SAMPLES = 48000 * 60;
 const RENDER_QUANTUM_DELAY_SECONDS = 128 / 48000;
 const HOLD_ERASE_MS = 1000;
-const GRANULATOR_TAP_MS = 1000;
 
 const DUB_TARGETS = ["fx/reverb", "fx/delay", "fx/time", "fx/hp", "fx/lpres", "fx/lp", "fx/pitch"];
 const GUITAR_TARGETS = ["fx2/FLANGEAMT", "fx2/TREMOLOAMT", "fx2/BANKSPEED", "fx2/PHASERAMT", null, null, "fx2/COMPRESSAMT"];
-const RESONODE_PATCHES = [
-  { position: 0.08, decay: 0.15, damping: 0.8, stretch: -0.1, collision: 0.55,
-    shapeString: 0.0, shapeBell: 0.0, shapePlate: 0.4, shapeMembrane: 0.6, shapeBar: 0.0,
-    mallet: 1.0, bow: 0.0, hardness: 0.8, body: 0.2, polarity: 1.0 },
-  { position: 0.08, decay: 7.0, damping: 0.97, stretch: 1.2, collision: 0.15,
-    shapeString: 0.0, shapeBell: 0.7, shapePlate: 0.0, shapeMembrane: 0.0, shapeBar: 0.3,
-    mallet: 0.9, bow: 0.1, hardness: 1.0, body: 0.35, polarity: -1.0 },
-  { position: 0.08, decay: 7.0, damping: 0.97, stretch: -0.1, collision: 0.0,
-    shapeString: 1.0, shapeBell: 0.0, shapePlate: 0.0, shapeMembrane: 0.0, shapeBar: 0.0,
-    mallet: 0.2, bow: 0.8, hardness: 0.3, body: 0.45, polarity: 1.0 },
-  { position: 0.42, decay: 7.0, damping: 0.15, stretch: -0.1, collision: 0.3,
-    shapeString: 0.7, shapeBell: 0.0, shapePlate: 0.0, shapeMembrane: 0.3, shapeBar: 0.0,
-    mallet: 0.5, bow: 0.5, hardness: 0.35, body: 0.85, polarity: 1.0 },
-];
-const RESONODE_DIRECT_RANGES = [
-  { zone: "fx/resonode/tone", lo: 200.0, hi: 18000.0, logTaper: true },
-  { zone: "fx/resonode/level", lo: 2.0, hi: 60.0, logTaper: true },
-];
-
 function looperGroupSegment(index) {
   return "looper" + String(index).padStart(2, " ");
 }
@@ -120,7 +99,7 @@ async function mirrorRepoTreeIntoCompilerFs(compiler, repoRootUrl, fs) {
   const dspRootFiles = ["aloop.dsp", "loop.dsp", "effects_runtime.dsp"];
   const homeFaustFiles = [
     "filters.dsp", "delay.dsp", "reverb.dsp", "microrepeat.dsp",
-    "multitranspose.dsp", "resonode_synth.dsp", "guitar_lofi_fx.dsp",
+    "multitranspose.dsp", "guitar_lofi_fx.dsp",
     "flanger.dsp", "tremolo.dsp", "phaser.dsp", "compressor.dsp",
     "bitcrush.dsp", "vinyl.dsp", "flutter.dsp",
     "chain.dsp",
@@ -174,16 +153,11 @@ export class AloopFaustEngine {
 
     this.granulatorHeld = false;
     this.granulatorLatched = false;
-    this.granulatorPressStartMs = 0;
-    this.resonodeEngaged = false;
     this.bankBeforeGranulatorHold = "dub";
 
     this.transposeVoiceNote = new Array(TRANSPOSE_VOICE_COUNT).fill(-1);
     this.transposeVoiceOrder = new Array(TRANSPOSE_VOICE_COUNT).fill(0);
     this.transposeVoiceCounter = 0;
-    this.resonodeVoiceNote = new Array(RESONODE_VOICE_COUNT).fill(-1);
-    this.resonodeVoiceOrder = new Array(RESONODE_VOICE_COUNT).fill(0);
-    this.resonodeVoiceCounter = 0;
   }
 
   async start() {
@@ -378,10 +352,6 @@ export class AloopFaustEngine {
   }
 
   pollHolds(nowMs) {
-    if (this.granulatorHeld && !this.resonodeEngaged && nowMs - this.granulatorPressStartMs >= GRANULATOR_TAP_MS) {
-      this.resonodeEngaged = true;
-      this.homeBridge.set("fx/resonode/engaged", 1.0);
-    }
     for (let i = 0; i < LOOPER_COUNT; i++) {
       if (this.looperFinishTargetPending[i] <= 0) continue;
       if (this.writeIdxOf(i) >= this.looperFinishTargetPending[i]) {
@@ -416,7 +386,6 @@ export class AloopFaustEngine {
     this.masterLenSamples = 0;
     this.recordedBpm = 0;
     this.sendControl("masterLenSamples", 0);
-    this.releaseAllResonodeVoices();
     for (let v = 0; v < TRANSPOSE_VOICE_COUNT; v++) this.releaseTransposeVoiceSlot(v);
   }
 
@@ -444,13 +413,7 @@ export class AloopFaustEngine {
 
   setKnob(knobIndex, v01) {
     this.fxBankValues[this.activeBank][knobIndex] = v01;
-    if (this.activeBank === "lofi" && knobIndex > 0) {
-      if (this.resonodeEngaged) {
-        if (knobIndex <= RESONODE_PATCHES.length) this.applyResonodePatchMorph();
-        else this.applyResonodeDirectKnob(knobIndex, v01);
-      }
-      return;
-    }
+    if (this.activeBank === "lofi" && knobIndex > 0) return;
     if (this.activeBank === "lofi" && knobIndex === 0) {
       this.guitarBridge.set("fx2/BITCRUSHAMT", v01);
       return;
@@ -463,36 +426,6 @@ export class AloopFaustEngine {
     else this.homeBridge.set(target, value);
   }
 
-  applyResonodePatchMorph() {
-    const weights = this.fxBankValues.lofi.slice(1, 1 + RESONODE_PATCHES.length);
-    const total = weights.reduce((a, b) => a + b, 0);
-    let blend = RESONODE_PATCHES[0];
-    if (total > 0.0001) {
-      blend = { position: 0, decay: 0, damping: 0, stretch: 0, collision: 0 };
-      for (let p = 0; p < RESONODE_PATCHES.length; p++) {
-        const wn = weights[p] / total;
-        blend.position += wn * RESONODE_PATCHES[p].position;
-        blend.decay += wn * RESONODE_PATCHES[p].decay;
-        blend.damping += wn * RESONODE_PATCHES[p].damping;
-        blend.stretch += wn * RESONODE_PATCHES[p].stretch;
-        blend.collision += wn * RESONODE_PATCHES[p].collision;
-      }
-    }
-    this.homeBridge.set("fx/resonode/position", blend.position);
-    this.homeBridge.set("fx/resonode/decay", blend.decay);
-    this.homeBridge.set("fx/resonode/damping", blend.damping);
-    this.homeBridge.set("fx/resonode/stretch", blend.stretch);
-    this.homeBridge.set("fx/resonode/collision", blend.collision);
-  }
-
-  applyResonodeDirectKnob(knobIndex, v01) {
-    const i = knobIndex - 1 - RESONODE_PATCHES.length;
-    if (i < 0 || i >= RESONODE_DIRECT_RANGES.length) return;
-    const r = RESONODE_DIRECT_RANGES[i];
-    const v = r.logTaper ? r.lo * Math.pow(r.hi / r.lo, v01) : r.lo + v01 * (r.hi - r.lo);
-    this.homeBridge.set(r.zone, v);
-  }
-
   onDubFxPress() { this.setBank("dub"); }
   onGuitarFxPress() { this.guitarFxHeld = true; this.setBank("guitar"); }
   onGuitarFxRelease() { this.guitarFxHeld = false; }
@@ -501,16 +434,9 @@ export class AloopFaustEngine {
     this.bankBeforeGranulatorHold = this.activeBank;
     this.setBank("lofi");
     this.granulatorHeld = true;
-    this.granulatorPressStartMs = nowMs;
-    this.resonodeEngaged = false;
     this.granulatorLatched = !this.granulatorLatched;
   }
   onLofiFxRelease(_nowMs) {
-    if (this.resonodeEngaged) {
-      this.releaseAllResonodeVoices();
-      this.resonodeEngaged = false;
-      this.homeBridge.set("fx/resonode/engaged", 0.0);
-    }
     this.granulatorHeld = false;
     this.setBank(this.bankBeforeGranulatorHold);
   }
@@ -541,50 +467,12 @@ export class AloopFaustEngine {
     }
   }
 
-  allocateResonodeVoice(note) {
-    for (let v = 0; v < RESONODE_VOICE_COUNT; v++) if (this.resonodeVoiceNote[v] === note) return v;
-    for (let v = 0; v < RESONODE_VOICE_COUNT; v++) {
-      if (this.resonodeVoiceNote[v] >= 0) continue;
-      this.resonodeVoiceNote[v] = note;
-      this.resonodeVoiceOrder[v] = ++this.resonodeVoiceCounter;
-      return v;
-    }
-    let oldest = 0;
-    for (let v = 1; v < RESONODE_VOICE_COUNT; v++) if (this.resonodeVoiceOrder[v] < this.resonodeVoiceOrder[oldest]) oldest = v;
-    this.resonodeVoiceNote[oldest] = note;
-    this.resonodeVoiceOrder[oldest] = ++this.resonodeVoiceCounter;
-    return oldest;
-  }
-  releaseResonodeVoiceByNote(note) {
-    for (let v = 0; v < RESONODE_VOICE_COUNT; v++) {
-      if (this.resonodeVoiceNote[v] !== note) continue;
-      this.resonodeVoiceNote[v] = -1;
-      this.sendControl("resonodeVoice", { voice: v, note: 0, gate: 0, vel: 1 });
-      return;
-    }
-  }
-  releaseAllResonodeVoices() {
-    for (let v = 0; v < RESONODE_VOICE_COUNT; v++) {
-      this.resonodeVoiceNote[v] = -1;
-      this.sendControl("resonodeVoice", { voice: v, note: 0, gate: 0, vel: 1 });
-    }
-  }
-
   keyDown(note, velocity127) {
-    if (this.resonodeEngaged) {
-      const v = this.allocateResonodeVoice(note);
-      this.sendControl("resonodeVoice", { voice: v, note, gate: 1, vel: velocity127 / 127.0 });
-      return;
-    }
     this.liveEngaged = true;
     const v = this.allocateTransposeVoice(note);
     this.sendControl("xposeVoice", { voice: v, note, gate: 1 });
   }
   keyUp(note) {
-    if (this.resonodeEngaged) {
-      this.releaseResonodeVoiceByNote(note);
-      return;
-    }
     this.releaseTransposeVoiceByNote(note);
   }
 

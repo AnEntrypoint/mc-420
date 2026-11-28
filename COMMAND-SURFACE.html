@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Command surface — the looper control behavior aloop clones","url":"https://anentrypoint.github.io/mc-420/COMMAND-SURFACE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27bab73d5d5fa1d0ae4a41aa8dedbb83192932ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7b6ca2423ffc71fedef0b6f952fe3327f0f0682c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -255,8 +255,8 @@ makes it the <code class="language-plaintext highlighter-rouge">activeBank()</co
 bank press sets the active bank, records whether SHIFT was held (which selects
 that bank’s SHIFT knob page until the bank is pressed again without SHIFT),
 and starts the 150 ms LED flash. Stored knob values are NOT re-sent on bank
-select; a knob applies as soon as it moves. A plain lofi-fx tap toggles the
-granulator; SHIFT + lofi-fx toggles Resonode and also turns the granulator off.</li>
+select; a knob applies as soon as it moves. A lofi-fx tap toggles the
+granulator; SHIFT + lofi-fx is unassigned.</li>
   <li>Selecting a bank starts a <code class="language-plaintext highlighter-rouge">bankFlashActive()</code> window (150ms, <code class="language-plaintext highlighter-rouge">kBankFlashMs</code>),
 cleared by <code class="language-plaintext highlighter-rouge">pollHolds</code> — a <strong>transient</strong> LED flash on selection, not a
 persistent “which bank is active” indicator.</li>
@@ -282,8 +282,7 @@ abandoned):</strong> each bank’s 8 knob positions have their OWN permanent tar
 are Core-1 Faust zones, Guitar’s are <code class="language-plaintext highlighter-rouge">fx2/*</code> LV2 control ports on the permanent
 Core-3 <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.dsp</code> bundle, and LofiFx’s are the bitcrush port plus the
 granulator patch-morph and direct knobs. Each bank also has a SHIFT table
-(<code class="language-plaintext highlighter-rouge">kDubShiftTargets</code>, <code class="language-plaintext highlighter-rouge">kGuitarShiftTargets</code>) or a SHIFT branch (Resonode for
-LofiFx). All 3 chains are simultaneously, permanently live — switching banks
+(<code class="language-plaintext highlighter-rouge">kDubShiftTargets</code>, <code class="language-plaintext highlighter-rouge">kGuitarShiftTargets</code>) or a SHIFT branch. All 3 chains are simultaneously, permanently live — switching banks
 is a pure UI/state change (which page the physical knobs currently show/edit),
 never a DSP-routing change:</p>
 
@@ -369,16 +368,11 @@ named patch, not a separate knob and not a <code class="language-plaintext highl
 API. <code class="language-plaintext highlighter-rouge">VINYLAMT</code> and <code class="language-plaintext highlighter-rouge">FLUTTERAMT</code> are not dropped: they are Guitar-bank targets
 (CC55 and CC57 on that page).</p>
 
-<p><strong>Granulator / Resonode gesture:</strong> a plain tap on lofi-fx (note 69) toggles the
+<p><strong>Granulator gesture:</strong> a tap on lofi-fx (note 69) toggles the
 granulator (<code class="language-plaintext highlighter-rouge">m_granulatorLatched</code> -&gt; <code class="language-plaintext highlighter-rouge">Sampler::setGranulatorEnabled</code>) and also
-selects the LofiFx page. Holding SHIFT while pressing lofi-fx instead toggles
-Resonode (<code class="language-plaintext highlighter-rouge">toggleResonodeEngage</code>), which releases all Resonode voices when
-disengaged and turns the granulator off when engaged. The LofiFx knob page
-follows SHIFT on the last lofi-fx press (<code class="language-plaintext highlighter-rouge">m_lofiShiftMode = m_shift</code>), not
-whether Resonode is engaged: a plain tap shows the granulator page even while
-Resonode stays on. SHIFT held while pressing any bank selects that bank’s SHIFT
+selects the LofiFx page. SHIFT held while pressing dub-fx or guitar-fx selects that bank’s SHIFT
 page until the bank is pressed again without SHIFT (<code class="language-plaintext highlighter-rouge">m_dubShiftMode</code>,
-<code class="language-plaintext highlighter-rouge">m_guitarShiftMode</code>, <code class="language-plaintext highlighter-rouge">m_lofiShiftMode</code>).</p>
+<code class="language-plaintext highlighter-rouge">m_guitarShiftMode</code>).</p>
 
 <h3 id="shift-pages">SHIFT pages</h3>
 <ul>
@@ -386,14 +380,7 @@ page until the bank is pressed again without SHIFT (<code class="language-plaint
 <code class="language-plaintext highlighter-rouge">shape</code>, <code class="language-plaintext highlighter-rouge">target</code>, <code class="language-plaintext highlighter-rouge">phase</code>; knob 8 unused.</li>
   <li>Guitar: filter attack/decay/sustain/release and amp attack/decay/sustain/release
 (<code class="language-plaintext highlighter-rouge">SamplerFilter*</code>/<code class="language-plaintext highlighter-rouge">SamplerAmp*</code> targets).</li>
-  <li>LofiFx / Resonode: knob 1 is <code class="language-plaintext highlighter-rouge">fx/resonode/input</code> (0 = keys self-sounding,
-1 = live signal only); knobs 2–5 are the four named material patches
-Percussive, Metal/Glass, Strings, Dance Bass blended by
-<code class="language-plaintext highlighter-rouge">applyResonodePatchMorph</code>; knobs 6–8 are direct ranges <code class="language-plaintext highlighter-rouge">fx/resonode/tone</code>
-200–18000 Hz (log), <code class="language-plaintext highlighter-rouge">fx/resonode/level</code> 2–60 (log), <code class="language-plaintext highlighter-rouge">fx/resonode/couple</code>
-0–1 (linear). With Resonode engaged the keybed drives up to four Resonode
-voices (<code class="language-plaintext highlighter-rouge">kResonodeVoices = 4</code>), bound as <code class="language-plaintext highlighter-rouge">fx/resonodevoice&lt;N&gt;/note|gate|vel</code>.
-See <code class="language-plaintext highlighter-rouge">docs/manual.html</code> and <code class="language-plaintext highlighter-rouge">docs/CONTROLS.md</code>.</li>
+  <li>LofiFx: no SHIFT page.</li>
 </ul>
 
 <h3 id="guitar-fxs-dual-gesture">guitar-fx’s dual gesture</h3>

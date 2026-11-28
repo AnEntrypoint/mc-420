@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop architecture","url":"https://anentrypoint.github.io/mc-420/ARCHITECTURE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27bab73d5d5fa1d0ae4a41aa8dedbb83192932ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7b6ca2423ffc71fedef0b6f952fe3327f0f0682c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -164,7 +164,7 @@ inversion. There is no <code class="language-plaintext highlighter-rouge">paramS
 <code class="language-plaintext highlighter-rouge">AloopPreDsp</code> from <code class="language-plaintext highlighter-rouge">dsp/aloop_pre.dsp</code> and <code class="language-plaintext highlighter-rouge">AloopPostDsp</code> from
 <code class="language-plaintext highlighter-rouge">dsp/aloop_post.dsp</code> (<code class="language-plaintext highlighter-rouge">src/CMakeLists.txt:32,37</code>) — with <code class="language-plaintext highlighter-rouge">delayverb.lv2</code> between
 them. Home LV2 bundles ARE loaded at boot, by directory: <code class="language-plaintext highlighter-rouge">homeFx</code> from
-<code class="language-plaintext highlighter-rouge">/effects/home</code>, <code class="language-plaintext highlighter-rouge">userFx</code> from <code class="language-plaintext highlighter-rouge">/effects/user</code>, plus <code class="language-plaintext highlighter-rouge">resonodeFx</code>,
+<code class="language-plaintext highlighter-rouge">/effects/home</code>, <code class="language-plaintext highlighter-rouge">userFx</code> from <code class="language-plaintext highlighter-rouge">/effects/user</code>, plus
 <code class="language-plaintext highlighter-rouge">pitchTrackerFx</code> and two <code class="language-plaintext highlighter-rouge">delayVerbFx</code> instances
 (<code class="language-plaintext highlighter-rouge">src/dsp/audio_thread.cpp:497-521</code>). <code class="language-plaintext highlighter-rouge">dsp/aloop.dsp</code> is packaged by <code class="language-plaintext highlighter-rouge">build-lv2</code>
 as an <code class="language-plaintext highlighter-rouge">aloop.lv2</code> bundle — the alternative, drop-into-another-host packaging and
@@ -238,21 +238,13 @@ require a graph and its latency; that tradeoff is documented in <code class="lan
 <p>The loop engine and effects chain are compiled Faust; the instrument layers below
 are a mix of LV2 bundles and C++. Faust stages have no runtime branching and are
 computed every block (see <code class="language-plaintext highlighter-rouge">AGENTS.md</code>), but the LV2 hosts are gated:
-<code class="language-plaintext highlighter-rouge">resonodeFx.process()</code> runs only while engaged and <code class="language-plaintext highlighter-rouge">delayVerbFx*</code> only while
-<code class="language-plaintext highlighter-rouge">delayVerbActive</code>. All of them run on the one RT worker pinned to Core 1.</p>
+<code class="language-plaintext highlighter-rouge">delayVerbFx*</code> runs only while <code class="language-plaintext highlighter-rouge">delayVerbActive</code>. All of them run on the one RT worker pinned to Core 1.</p>
 
 <ul>
   <li><strong>6-voice polyphonic pitch-lock</strong> (<code class="language-plaintext highlighter-rouge">effects/home/faust/multitranspose.dsp</code>) —
 a pitch tracker plus 6 <code class="language-plaintext highlighter-rouge">EngineSoladSnac</code> PSOLA shifter voices
 (<code class="language-plaintext highlighter-rouge">pitch_poly.dsp</code>), each gated by a held key — not crossfaded delay lines. Locked output <em>replaces</em> the dry signal via a dedicated gate, it
 never layers over it.</li>
-  <li><strong>Resonode</strong> (<code class="language-plaintext highlighter-rouge">effects/home/faust/resonode_synth.dsp</code>) — a 4-voice, 16-mode-
-per-voice modal resonator synth excited by a blend of the live input signal and its own mallet/bow exciter, with
-velocity-scaled exciter gain, alias-guarded higher modes (a mode above
-Nyquist fades to silence rather than folding back into an unrelated
-frequency), and click-free voice stealing (a stolen voice gets a synthetic
-one-sample gate dip to re-trigger its envelopes, plus a frequency-glide to
-avoid a biquad-coefficient discontinuity).</li>
   <li><strong>The granulator</strong> lives in <code class="language-plaintext highlighter-rouge">Sampler</code> (C++, not Faust — it needs dynamic
 grain scheduling that doesn’t fit Faust’s static dataflow model), sharing the
 same post-fx capture tap as loop recording.</li>

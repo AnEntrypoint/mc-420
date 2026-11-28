@@ -12,7 +12,6 @@ const SINK = process.env.SCARLETT_SINK
   || 'alsa_output.usb-Focusrite_Scarlett_18i8_USB_F9TY0AQ9602F96-00.analog-surround-71';
 
 const LOFIFX_NOTE = 69;
-const SHIFT_NOTE = 98;
 
 function inject(bytes) {
   return new Promise((resolve, reject) => {
@@ -64,7 +63,7 @@ async function measure(label, ms) {
   await sleep(1500);
   rows.push(await measure('tone_playing_dry', 2500));
 
-  if (MODE === 'granulator') {
+  {
     await noteOn(LOFIFX_NOTE, 127, 0); await sleep(150); await noteOff(LOFIFX_NOTE, 0);
     await sleep(700);
     for (const n of [36, 48, 60]) {
@@ -73,19 +72,6 @@ async function measure(label, ms) {
       await noteOff(n, 1); await sleep(400);
     }
     await noteOn(LOFIFX_NOTE, 127, 0); await sleep(150); await noteOff(LOFIFX_NOTE, 0);
-  } else {
-    await noteOn(SHIFT_NOTE, 127, 0); await sleep(120);
-    await noteOn(LOFIFX_NOTE, 127, 0); await sleep(120);
-    await noteOff(LOFIFX_NOTE, 0); await sleep(120); await noteOff(SHIFT_NOTE, 0);
-    await sleep(700);
-    for (const n of [36, 48, 60]) {
-      await noteOn(n, 127, 1);
-      rows.push(await measure('resonode_note' + n, 2500));
-      await noteOff(n, 1); await sleep(400);
-    }
-    await noteOn(SHIFT_NOTE, 127, 0); await sleep(120);
-    await noteOn(LOFIFX_NOTE, 127, 0); await sleep(120);
-    await noteOff(LOFIFX_NOTE, 0); await sleep(120); await noteOff(SHIFT_NOTE, 0);
   }
 
   try { player.kill(); } catch (e) { /* ignore */ }

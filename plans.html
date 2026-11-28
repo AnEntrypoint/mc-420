@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27bab73d5d5fa1d0ae4a41aa8dedbb83192932ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7b6ca2423ffc71fedef0b6f952fe3327f0f0682c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -139,14 +139,6 @@
     </tr>
     <tr>
       <td>9</td>
-      <td>resonode-m1-envelope-follow-target-0-30</td>
-      <td>parked</td>
-      <td>external DawDreamer round 5</td>
-      <td>no</td>
-      <td>resonode envelope-follow M1: re-registered target 0.30, round 5 pending</td>
-    </tr>
-    <tr>
-      <td>10</td>
       <td>lp-slope-control-binding</td>
       <td>pending</td>
       <td>code plus MIDI injection on device</td>
@@ -154,7 +146,7 @@
       <td>LPSLOPE (fx/lpslope) has no control-surface binding, so 24 dB/oct is unreachable from the device</td>
     </tr>
     <tr>
-      <td>11</td>
+      <td>10</td>
       <td>filter-chain-swap-lp-before-hp</td>
       <td>pending</td>
       <td>code plus device listen check</td>
@@ -162,7 +154,7 @@
       <td>swap filter chain order to low-pass then high-pass</td>
     </tr>
     <tr>
-      <td>12</td>
+      <td>11</td>
       <td>defect-piano-low-a1-tau-sensitive</td>
       <td>pending</td>
       <td>offline DSP render, no rig</td>
@@ -170,7 +162,7 @@
       <td>piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input</td>
     </tr>
     <tr>
-      <td>13</td>
+      <td>12</td>
       <td>defect-marimba-c2-3p6-685hz-segment</td>
       <td>pending</td>
       <td>offline DSP render, no rig</td>
@@ -178,7 +170,7 @@
       <td>marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces</td>
     </tr>
     <tr>
-      <td>14</td>
+      <td>13</td>
       <td>defect-pin-vocal-tenor-137-vs-certified-114</td>
       <td>pending</td>
       <td>offline DSP render, no rig</td>
@@ -186,7 +178,7 @@
       <td>vocal_tenor_operatic_PD settles at 137.5 Hz; the certified comb F0 is 114.18 Hz (321.7 cents, not an octave or subharmonic)</td>
     </tr>
     <tr>
-      <td>15</td>
+      <td>14</td>
       <td>defect-2093-grid-ext-low-register-regression</td>
       <td>pending</td>
       <td>offline DSP render, no rig</td>
@@ -194,7 +186,7 @@
       <td>2093 grid extension moves vibraphone_mid_C5B5 to 189 Hz and runs piano_low_A1 to 1714 Hz</td>
     </tr>
     <tr>
-      <td>16</td>
+      <td>15</td>
       <td>defect-sine-2093-subharmonic</td>
       <td>pending</td>
       <td>offline DSP render, no rig</td>
@@ -202,7 +194,7 @@
       <td>sine_2093 settles at 700.24 Hz, a 3:1 subharmonic (-1895.6 c), at both correlation taus</td>
     </tr>
     <tr>
-      <td>17</td>
+      <td>16</td>
       <td>defect-rb3-link-target-fold-origin-drift</td>
       <td>pending</td>
       <td>simulator plus hardware witness</td>
@@ -210,7 +202,7 @@
       <td>rb 3 first take: Link target folds on 16 beats, phase trim drifts the origin by a beat</td>
     </tr>
     <tr>
-      <td>18</td>
+      <td>17</td>
       <td>defect-rb3-origin-level-per-run-offset</td>
       <td>pending</td>
       <td>simulator plus hardware witness</td>
@@ -218,7 +210,7 @@
       <td>rb 3 origin settles at a per-run level from -3 to +78 samples off the arm edge</td>
     </tr>
     <tr>
-      <td>19</td>
+      <td>18</td>
       <td>defect-rb3-origin-rate-41ppm</td>
       <td>pending</td>
       <td>simulator plus hardware witness</td>
@@ -226,7 +218,7 @@
       <td>rb 3 origin drifts 41-49 ppm after creation (constant slope in every run)</td>
     </tr>
     <tr>
-      <td>20</td>
+      <td>19</td>
       <td>first-loop-master-timing</td>
       <td>pending</td>
       <td>simulator plus hardware witness</td>
@@ -234,7 +226,7 @@
       <td>First loop sets master tempo, phrase and origin on every path, predictably</td>
     </tr>
     <tr>
-      <td>21</td>
+      <td>20</td>
       <td>first-loop-phrase-offset-by-loop-length</td>
       <td>pending</td>
       <td>simulator plus hardware witness</td>
@@ -242,7 +234,7 @@
       <td>First loop’s phrase turnaround sits one loop before the record press, not at the press</td>
     </tr>
     <tr>
-      <td>22</td>
+      <td>21</td>
       <td>first-loop-own-take-after-peer-origin</td>
       <td>pending</td>
       <td>peer hardware witness</td>
@@ -250,7 +242,7 @@
       <td>A device’s own first take after adopting a peer origin re-origins the network</td>
     </tr>
     <tr>
-      <td>23</td>
+      <td>22</td>
       <td>timing-empty-slave-adoption</td>
       <td>pending</td>
       <td>peer hardware witness</td>
@@ -258,7 +250,7 @@
       <td>Empty slave must adopt a peer’s first recording seamlessly and fast</td>
     </tr>
     <tr>
-      <td>24</td>
+      <td>23</td>
       <td>timing-origin-exact-sample-unwitnessed</td>
       <td>pending</td>
       <td>hardware witness</td>
@@ -266,7 +258,7 @@
       <td>Exact-sample origin claim is unwitnessed on hardware</td>
     </tr>
     <tr>
-      <td>25</td>
+      <td>24</td>
       <td>adr034-impose-target-not-published</td>
       <td>pending</td>
       <td>hardware telemetry witness</td>
@@ -274,7 +266,7 @@
       <td>ADR-034 press-minus-L phrase origin is not observable in telemetry</td>
     </tr>
     <tr>
-      <td>26</td>
+      <td>25</td>
       <td>adr034-peer-present-hardware-witness</td>
       <td>pending</td>
       <td>peer hardware witness</td>
@@ -282,7 +274,7 @@
       <td>ADR-034 press-minus-L origin needs a hardware witness with a live Link peer</td>
     </tr>
     <tr>
-      <td>27</td>
+      <td>26</td>
       <td>link-peer-not-reacquired-after-aloop-restart-180s</td>
       <td>pending</td>
       <td>Pi/ESP console witness held by peer</td>
@@ -290,7 +282,7 @@
       <td>Link peer did not re-acquire within 180 s of a single aloop service restart</td>
     </tr>
     <tr>
-      <td>28</td>
+      <td>27</td>
       <td>peer-reacquisition-alsa-roundtrip-rise</td>
       <td>pending</td>
       <td>Pi telemetry with peer</td>
@@ -298,7 +290,7 @@
       <td>ALSA roundtrip and latency bias rise ~52 samples on Link peer re-acquisition and stay elevated</td>
     </tr>
     <tr>
-      <td>29</td>
+      <td>28</td>
       <td>pi-phase-rebase-backwards-phrase-jump</td>
       <td>pending</td>
       <td>Pi/ESP</td>
@@ -306,7 +298,7 @@
       <td>Pi phase rebase can make the ESP emit a false phrase boundary</td>
     </tr>
     <tr>
-      <td>30</td>
+      <td>29</td>
       <td>esp-no-realign-on-phase-rebase-without-ltmp</td>
       <td>pending</td>
       <td>ESP peer</td>
@@ -314,7 +306,7 @@
       <td>ESP does not queue a realign on a Pi phase rebase that arrives without an LTMP</td>
     </tr>
     <tr>
-      <td>31</td>
+      <td>30</td>
       <td>midi-transport-realign-needs-on-device-din-capture</td>
       <td>pending</td>
       <td>on-device DIN/UART capture</td>
@@ -322,7 +314,7 @@
       <td>Gear-side MIDI Start after a real peer loss has no on-device DIN/UART byte witness</td>
     </tr>
     <tr>
-      <td>32</td>
+      <td>31</td>
       <td>visual-metronome-beat-cue-onset</td>
       <td>pending</td>
       <td>hardware LED/cue witness</td>
