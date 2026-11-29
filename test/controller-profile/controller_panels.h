@@ -199,11 +199,68 @@ inline Panel launchkeyPanel(bool mini, bool faders) {
     return Panel{ views, "DAW mode is entered at open on port 1 so the host owns the pads and LEDs; the keys stay on port 0." };
 }
 
-inline Panel launchkeyMk4Panel() {
-    PanelBuilder b(1);
-    b.grid(0, 0, 2, 8, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
-    b.port(0).keys(0, 2.5f, 12, 0, "keys");
-    return Panel{ { View{ "", 0, b.take() } }, "Pads only for now: the MK4 encoder and button numbers are not yet confirmed." };
+inline Panel launchkeyMk4Panel(bool mini) {
+    std::vector<View> views;
+    for (int page = 1; page <= 2; page++) {
+        PanelBuilder b(1);
+        b.one(0, 0, kControlChange, 0, 63);
+        b.row(1.2f, 0, 8, kControlChange, 15, [](int i) { return 21 + i; }, Shape::Knob);
+        b.one(0, 1.2f, kControlChange, 0, 106).one(0, 2.2f, kControlChange, 0, 107);
+        b.grid(1.2f, 1.2f, 2, 8, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
+        b.one(9.4f, 1.2f, kControlChange, 0, 104).one(9.4f, 2.2f, kControlChange, 0, 105);
+        b.one(10.6f, 1.2f, kControlChange, 0, 103).one(11.6f, 1.2f, kControlChange, 0, 102);
+        b.one(10.6f, 2.2f, kControlChange, 0, 115).one(11.6f, 2.2f, kControlChange, 0, 117);
+        if (!mini) {
+            b.one(12.6f, 2.2f, kControlChange, 0, 116).one(13.6f, 2.2f, kControlChange, 0, 118);
+            b.one(12.6f, 1.2f, kControlChange, 0, 75);
+            b.row(1.2f, 3.5f, 9, kControlChange, 15, [](int i) { return 5 + i; }, Shape::Fader);
+        }
+        b.port(0).keys(0, mini ? 3.5f : 5, 14, 0, mini ? "25/37 mini keys + strips" : "keys + wheels");
+        views.push_back(View{ page == 1 ? "Page 1: loopers" : "Page 2: loopers 17-20 + functions (> toggles, up/down pick)", page, b.take() });
+    }
+    return Panel{ views, "DAW mode is entered at open on port 1; encoders stay absolute (relative mode is never requested). Play is left unmapped so it cannot clear the looper." };
+}
+
+inline Panel launchkeyMk2Panel(bool mini) {
+    std::vector<View> views;
+    const uint8_t ch = mini ? 0 : 15;
+    for (int page = 1; page <= 2; page++) {
+        PanelBuilder b(1);
+        b.row(0, 0, 8, kControlChange, ch, [](int i) { return 21 + i; }, Shape::Knob);
+        b.grid(0, 1.2f, 2, 8, kNoteOn, ch, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
+        b.one(8.2f, 1.2f, kNoteOn, ch, 104).one(8.2f, 2.2f, kNoteOn, ch, 120);
+        if (mini) {
+            b.one(9.4f, 0, kControlChange, 0, 104).one(10.4f, 0, kControlChange, 0, 105);
+            b.one(9.4f, 1.2f, kControlChange, 0, 106).one(10.4f, 1.2f, kControlChange, 0, 107);
+        } else {
+            b.row(9.4f, 0, 6, kControlChange, 15, [](int i) { return 112 + i; });
+            b.row(0, 3.5f, 8, kControlChange, 15, [](int i) { return 41 + i; }, Shape::Fader);
+            b.one(8.2f, 3.5f, kControlChange, 15, 7, Shape::Fader);
+        }
+        b.port(0).keys(0, mini ? 3.5f : 5, 14, 0, "keys + wheels");
+        views.push_back(View{ page == 1 ? "Page 1: loopers" : "Page 2: loopers 17-20 + functions (upper round button flips)", page, b.take() });
+    }
+    return Panel{ views, mini ? "InControl mode is entered at open; bi-colour pads." : "InControl mode is entered at open on port 1." };
+}
+
+inline Panel launchControl3Panel(bool xl) {
+    std::vector<View> views;
+    for (int page = 1; page <= 2; page++) {
+        PanelBuilder b(1);
+        for (int r = 0; r < (xl ? 3 : 2); r++) b.row(0, (float)r, 8, kControlChange, 15, [r](int i) { return 13 + r * 8 + i; }, Shape::Knob);
+        const float by = xl ? 3 : 2;
+        if (xl) b.row(0, by, 8, kControlChange, 15, [](int i) { return 5 + i; }, Shape::Fader);
+        const float rowY = xl ? by + 1.2f : by + 0.2f;
+        b.row(0, rowY, 8, kControlChange, 0, [](int i) { return 37 + i; });
+        if (xl) b.row(0, rowY + 1, 8, kControlChange, 0, [](int i) { return 45 + i; });
+        b.one(8.5f, 0, kControlChange, 0, 63);
+        b.one(8.5f, 1, kControlChange, 0, 106).one(9.5f, 1, kControlChange, 0, 107);
+        b.one(8.5f, 2, kControlChange, 0, 103).one(9.5f, 2, kControlChange, 0, 102);
+        b.one(8.5f, rowY, kControlChange, 0, 116).one(9.5f, rowY, kControlChange, 0, 118);
+        if (xl) b.one(8.5f, rowY + 1, kControlChange, 0, 65).one(9.5f, rowY + 1, kControlChange, 0, 66);
+        views.push_back(View{ page == 1 ? "Page 1 (page up): loopers" : "Page 2 (page down): loopers 17-20, live, FX banks, presets, quant, gate", page, b.take() });
+    }
+    return Panel{ views, "DAW mode is entered at open on port 1; encoders stay absolute." };
 }
 
 inline Panel launchControlXlPanel() {
@@ -352,7 +409,14 @@ inline Panel panelFor(const std::string& device) {
     if (device == "Launchpad Pro MK3") return launchpadPanel(4);
     if (device == "Launchkey Mini MK3") return launchkeyPanel(true, false);
     if (device == "Launchkey MK3") return launchkeyPanel(false, true);
-    if (device == "Launchkey Mini MK4") return launchkeyMk4Panel();
+    if (device == "Launchkey Mini MK4") return launchkeyMk4Panel(true);
+    if (device == "Launchkey MK4") return launchkeyMk4Panel(false);
+    if (device == "Launchkey MK2") return launchkeyMk2Panel(false);
+    if (device == "Launchkey Mini mk1/mk2") return launchkeyMk2Panel(true);
+    if (device == "FLkey Mini") return launchkeyPanel(true, false);
+    if (device == "FLkey") return launchkeyPanel(false, true);
+    if (device == "Launch Control XL 3") return launchControl3Panel(true);
+    if (device == "Launch Control 3") return launchControl3Panel(false);
     if (device == "Launch Control XL") return launchControlXlPanel();
     if (device == "Launch Control") return launchControlPanel();
     if (device == "nanoKONTROL2") return nanoKontrol2Panel();

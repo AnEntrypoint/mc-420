@@ -58,36 +58,91 @@
 <main>
 <nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / Launchkey Mini MK4</nav>
 <h1>Launchkey Mini MK4</h1>
-<p>Novation. 16 pads, loopers 1-16.</p>
+<p>Novation. 16 pads paged (&gt; toggles, up/down pick), encoders = APC knobs, Shift = SHIFT.</p>
 <p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
 <table class="facts">
 <tr><td>USB id</td><td>1235:0141 1235:0142</td></tr>
 <tr><td>Card name match</td><td>Launchkey Mini MK4</td></tr>
-<tr><td>Ports</td><td>port 1: 16 pads, loopers 1-16; port 0: keybed, pitch strip, sustain</td></tr>
+<tr><td>Ports</td><td>port 1: 16 pads paged (&gt; toggles, up/down pick), encoders = APC knobs, Shift = SHIFT; port 0: keybed, pitch strip, sustain</td></tr>
 <tr><td>LED feedback</td><td>note/CC velocity in the device palette; hardware blink</td></tr>
 <tr><td>At open</td><td>sends its mode-select message so the host owns the controls and LEDs; the exit message is sent at close</td></tr>
 </table>
 <h2>Layout</h2>
 <div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
-<div class="rule">Pads only for now: the MK4 encoder and button numbers are not yet confirmed.</div>
-<div class="scroll"><div class="panel" style="width:552px;height:207px">
-<div class="c pad looper" style="left:0px;top:0px;width:43px;height:43px" title="note 96 ch 1 -&gt; looper 9">L9</div>
-<div class="c pad looper" style="left:46px;top:0px;width:43px;height:43px" title="note 97 ch 1 -&gt; looper 10">L10</div>
-<div class="c pad looper" style="left:92px;top:0px;width:43px;height:43px" title="note 98 ch 1 -&gt; looper 11">L11</div>
-<div class="c pad looper" style="left:138px;top:0px;width:43px;height:43px" title="note 99 ch 1 -&gt; looper 12">L12</div>
-<div class="c pad looper" style="left:184px;top:0px;width:43px;height:43px" title="note 100 ch 1 -&gt; looper 13">L13</div>
-<div class="c pad looper" style="left:230px;top:0px;width:43px;height:43px" title="note 101 ch 1 -&gt; looper 14">L14</div>
-<div class="c pad looper" style="left:276px;top:0px;width:43px;height:43px" title="note 102 ch 1 -&gt; looper 15">L15</div>
-<div class="c pad looper" style="left:322px;top:0px;width:43px;height:43px" title="note 103 ch 1 -&gt; looper 16">L16</div>
-<div class="c pad looper" style="left:0px;top:46px;width:43px;height:43px" title="note 112 ch 1 -&gt; looper 1">L1</div>
-<div class="c pad looper" style="left:46px;top:46px;width:43px;height:43px" title="note 113 ch 1 -&gt; looper 2">L2</div>
-<div class="c pad looper" style="left:92px;top:46px;width:43px;height:43px" title="note 114 ch 1 -&gt; looper 3">L3</div>
-<div class="c pad looper" style="left:138px;top:46px;width:43px;height:43px" title="note 115 ch 1 -&gt; looper 4">L4</div>
-<div class="c pad looper" style="left:184px;top:46px;width:43px;height:43px" title="note 116 ch 1 -&gt; looper 5">L5</div>
-<div class="c pad looper" style="left:230px;top:46px;width:43px;height:43px" title="note 117 ch 1 -&gt; looper 6">L6</div>
-<div class="c pad looper" style="left:276px;top:46px;width:43px;height:43px" title="note 118 ch 1 -&gt; looper 7">L7</div>
-<div class="c pad looper" style="left:322px;top:46px;width:43px;height:43px" title="note 119 ch 1 -&gt; looper 8">L8</div>
-<div class="c keybed keys" style="left:0px;top:115px;width:549px;height:89px" title="keys -&gt; keybed"><span>keys</span></div>
+<div class="rule">DAW mode is entered at open on port 1; encoders stay absolute (relative mode is never requested). Play is left unmapped so it cannot clear the looper.</div>
+<h3>Page 1: loopers</h3>
+<div class="scroll"><div class="panel" style="width:644px;height:253px">
+<div class="c btn mod" style="left:0px;top:0px;width:43px;height:43px" title="cc 63 ch 1 -&gt; SHIFT">SHIFT</div>
+<div class="c knobs knob" style="left:55px;top:0px;width:43px;height:43px" title="cc 21 ch 16 -&gt; FX slot 1">FX1</div>
+<div class="c knobs knob" style="left:101px;top:0px;width:43px;height:43px" title="cc 22 ch 16 -&gt; FX slot 2">FX2</div>
+<div class="c knobs knob" style="left:147px;top:0px;width:43px;height:43px" title="cc 23 ch 16 -&gt; FX slot 3">FX3</div>
+<div class="c knobs knob" style="left:193px;top:0px;width:43px;height:43px" title="cc 24 ch 16 -&gt; FX slot 4">FX4</div>
+<div class="c knobs knob" style="left:239px;top:0px;width:43px;height:43px" title="cc 25 ch 16 -&gt; absolute pitch">PITCH</div>
+<div class="c knobs knob" style="left:285px;top:0px;width:43px;height:43px" title="cc 26 ch 16 -&gt; FX slot 8">FX8</div>
+<div class="c knobs knob" style="left:331px;top:0px;width:43px;height:43px" title="cc 27 ch 16 -&gt; FX slot 5">FX5</div>
+<div class="c knobs knob" style="left:377px;top:0px;width:43px;height:43px" title="cc 28 ch 16 -&gt; FX slot 6">FX6</div>
+<div class="c btn internal" style="left:0px;top:55px;width:43px;height:43px" title="cc 106 ch 1 -&gt; show page 1">PAGE 1</div>
+<div class="c btn internal" style="left:0px;top:101px;width:43px;height:43px" title="cc 107 ch 1 -&gt; show page 2">PAGE 2</div>
+<div class="c pad looper" style="left:55px;top:55px;width:43px;height:43px" title="note 96 ch 1 -&gt; looper 9">L9</div>
+<div class="c pad looper" style="left:101px;top:55px;width:43px;height:43px" title="note 97 ch 1 -&gt; looper 10">L10</div>
+<div class="c pad looper" style="left:147px;top:55px;width:43px;height:43px" title="note 98 ch 1 -&gt; looper 11">L11</div>
+<div class="c pad looper" style="left:193px;top:55px;width:43px;height:43px" title="note 99 ch 1 -&gt; looper 12">L12</div>
+<div class="c pad looper" style="left:239px;top:55px;width:43px;height:43px" title="note 100 ch 1 -&gt; looper 13">L13</div>
+<div class="c pad looper" style="left:285px;top:55px;width:43px;height:43px" title="note 101 ch 1 -&gt; looper 14">L14</div>
+<div class="c pad looper" style="left:331px;top:55px;width:43px;height:43px" title="note 102 ch 1 -&gt; looper 15">L15</div>
+<div class="c pad looper" style="left:377px;top:55px;width:43px;height:43px" title="note 103 ch 1 -&gt; looper 16">L16</div>
+<div class="c pad looper" style="left:55px;top:101px;width:43px;height:43px" title="note 112 ch 1 -&gt; looper 1">L1</div>
+<div class="c pad looper" style="left:101px;top:101px;width:43px;height:43px" title="note 113 ch 1 -&gt; looper 2">L2</div>
+<div class="c pad looper" style="left:147px;top:101px;width:43px;height:43px" title="note 114 ch 1 -&gt; looper 3">L3</div>
+<div class="c pad looper" style="left:193px;top:101px;width:43px;height:43px" title="note 115 ch 1 -&gt; looper 4">L4</div>
+<div class="c pad looper" style="left:239px;top:101px;width:43px;height:43px" title="note 116 ch 1 -&gt; looper 5">L5</div>
+<div class="c pad looper" style="left:285px;top:101px;width:43px;height:43px" title="note 117 ch 1 -&gt; looper 6">L6</div>
+<div class="c pad looper" style="left:331px;top:101px;width:43px;height:43px" title="note 118 ch 1 -&gt; looper 7">L7</div>
+<div class="c pad looper" style="left:377px;top:101px;width:43px;height:43px" title="note 119 ch 1 -&gt; looper 8">L8</div>
+<div class="c btn internal" style="left:432px;top:55px;width:43px;height:43px" title="cc 104 ch 1 -&gt; toggle page 1/2">PAGE</div>
+<div class="c btn transport" style="left:432px;top:101px;width:43px;height:43px" title="cc 105 ch 1 -&gt; stop all">STOP</div>
+<div class="c btn repeat" style="left:487px;top:55px;width:43px;height:43px" title="cc 103 ch 1 -&gt; half speed">1/2x</div>
+<div class="c btn repeat" style="left:533px;top:55px;width:43px;height:43px" title="cc 102 ch 1 -&gt; double speed">2x</div>
+<div class="c btn unmapped" style="left:487px;top:101px;width:43px;height:43px" title="cc 115 ch 1 -&gt; not mapped">-</div>
+<div class="c btn transport" style="left:533px;top:101px;width:43px;height:43px" title="cc 117 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c keybed keys" style="left:0px;top:161px;width:641px;height:89px" title="25/37 mini keys + strips -&gt; keybed"><span>25/37 mini keys + strips</span></div>
+</div></div>
+<h3>Page 2: loopers 17-20 + functions (&gt; toggles, up/down pick)</h3>
+<div class="scroll"><div class="panel" style="width:644px;height:253px">
+<div class="c btn mod" style="left:0px;top:0px;width:43px;height:43px" title="cc 63 ch 1 -&gt; SHIFT">SHIFT</div>
+<div class="c knobs knob" style="left:55px;top:0px;width:43px;height:43px" title="cc 21 ch 16 -&gt; FX slot 1">FX1</div>
+<div class="c knobs knob" style="left:101px;top:0px;width:43px;height:43px" title="cc 22 ch 16 -&gt; FX slot 2">FX2</div>
+<div class="c knobs knob" style="left:147px;top:0px;width:43px;height:43px" title="cc 23 ch 16 -&gt; FX slot 3">FX3</div>
+<div class="c knobs knob" style="left:193px;top:0px;width:43px;height:43px" title="cc 24 ch 16 -&gt; FX slot 4">FX4</div>
+<div class="c knobs knob" style="left:239px;top:0px;width:43px;height:43px" title="cc 25 ch 16 -&gt; absolute pitch">PITCH</div>
+<div class="c knobs knob" style="left:285px;top:0px;width:43px;height:43px" title="cc 26 ch 16 -&gt; FX slot 8">FX8</div>
+<div class="c knobs knob" style="left:331px;top:0px;width:43px;height:43px" title="cc 27 ch 16 -&gt; FX slot 5">FX5</div>
+<div class="c knobs knob" style="left:377px;top:0px;width:43px;height:43px" title="cc 28 ch 16 -&gt; FX slot 6">FX6</div>
+<div class="c btn internal" style="left:0px;top:55px;width:43px;height:43px" title="cc 106 ch 1 -&gt; show page 1">PAGE 1</div>
+<div class="c btn internal" style="left:0px;top:101px;width:43px;height:43px" title="cc 107 ch 1 -&gt; show page 2">PAGE 2</div>
+<div class="c pad mod" style="left:55px;top:55px;width:43px;height:43px" title="note 96 ch 1 -&gt; sustain">SUS</div>
+<div class="c pad transport" style="left:101px;top:55px;width:43px;height:43px" title="note 97 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c pad transport" style="left:147px;top:55px;width:43px;height:43px" title="note 98 ch 1 -&gt; stop all">STOP</div>
+<div class="c pad transport" style="left:193px;top:55px;width:43px;height:43px" title="note 99 ch 1 -&gt; clear all">CLEAR</div>
+<div class="c pad repeat" style="left:239px;top:55px;width:43px;height:43px" title="note 100 ch 1 -&gt; microrepeat 1/1">MR1</div>
+<div class="c pad repeat" style="left:285px;top:55px;width:43px;height:43px" title="note 101 ch 1 -&gt; microrepeat 1/2">MR2</div>
+<div class="c pad repeat" style="left:331px;top:55px;width:43px;height:43px" title="note 102 ch 1 -&gt; microrepeat 1/4">MR4</div>
+<div class="c pad repeat" style="left:377px;top:55px;width:43px;height:43px" title="note 103 ch 1 -&gt; microrepeat 1/8">MR8</div>
+<div class="c pad looper" style="left:55px;top:101px;width:43px;height:43px" title="note 112 ch 1 -&gt; looper 17">L17</div>
+<div class="c pad looper" style="left:101px;top:101px;width:43px;height:43px" title="note 113 ch 1 -&gt; looper 18">L18</div>
+<div class="c pad looper" style="left:147px;top:101px;width:43px;height:43px" title="note 114 ch 1 -&gt; looper 19">L19</div>
+<div class="c pad looper" style="left:193px;top:101px;width:43px;height:43px" title="note 115 ch 1 -&gt; looper 20">L20</div>
+<div class="c pad mod" style="left:239px;top:101px;width:43px;height:43px" title="note 116 ch 1 -&gt; live pitch engage">LIVE</div>
+<div class="c pad fxbank" style="left:285px;top:101px;width:43px;height:43px" title="note 117 ch 1 -&gt; Dub FX bank">DUB</div>
+<div class="c pad fxbank" style="left:331px;top:101px;width:43px;height:43px" title="note 118 ch 1 -&gt; Guitar FX bank">GTR</div>
+<div class="c pad fxbank" style="left:377px;top:101px;width:43px;height:43px" title="note 119 ch 1 -&gt; LofiFx / granulator">LOFI</div>
+<div class="c btn internal" style="left:432px;top:55px;width:43px;height:43px" title="cc 104 ch 1 -&gt; toggle page 1/2">PAGE</div>
+<div class="c btn transport" style="left:432px;top:101px;width:43px;height:43px" title="cc 105 ch 1 -&gt; stop all">STOP</div>
+<div class="c btn repeat" style="left:487px;top:55px;width:43px;height:43px" title="cc 103 ch 1 -&gt; half speed">1/2x</div>
+<div class="c btn repeat" style="left:533px;top:55px;width:43px;height:43px" title="cc 102 ch 1 -&gt; double speed">2x</div>
+<div class="c btn unmapped" style="left:487px;top:101px;width:43px;height:43px" title="cc 115 ch 1 -&gt; not mapped">-</div>
+<div class="c btn transport" style="left:533px;top:101px;width:43px;height:43px" title="cc 117 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c keybed keys" style="left:0px;top:161px;width:641px;height:89px" title="25/37 mini keys + strips -&gt; keybed"><span>25/37 mini keys + strips</span></div>
 </div></div>
 <p>Hover a control for its message and what it does.</p>
 <h2>Messages, port 1</h2>
@@ -109,6 +164,22 @@
 <tr><td>2</td><td>note 101 ch 1</td><td>microrepeat 1/2</td></tr>
 <tr><td>2</td><td>note 102 ch 1</td><td>microrepeat 1/4</td></tr>
 <tr><td>2</td><td>note 103 ch 1</td><td>microrepeat 1/8</td></tr>
+<tr><td>all</td><td>cc 104 ch any</td><td>toggle page 1/2</td></tr>
+<tr><td>all</td><td>cc 106 ch any</td><td>page 1</td></tr>
+<tr><td>all</td><td>cc 107 ch any</td><td>page 2</td></tr>
+<tr><td>all</td><td>cc 63 ch any</td><td>SHIFT</td></tr>
+<tr><td>all</td><td>cc 105 ch any</td><td>stop all</td></tr>
+<tr><td>all</td><td>cc 117 ch any</td><td>clip export</td></tr>
+<tr><td>all</td><td>cc 103 ch any</td><td>half speed</td></tr>
+<tr><td>all</td><td>cc 102 ch any</td><td>double speed</td></tr>
+<tr><td>all</td><td>cc 21 ch 16</td><td>FX slot 1</td></tr>
+<tr><td>all</td><td>cc 22 ch 16</td><td>FX slot 2</td></tr>
+<tr><td>all</td><td>cc 23 ch 16</td><td>FX slot 3</td></tr>
+<tr><td>all</td><td>cc 24 ch 16</td><td>FX slot 4</td></tr>
+<tr><td>all</td><td>cc 25 ch 16</td><td>absolute pitch</td></tr>
+<tr><td>all</td><td>cc 26 ch 16</td><td>FX slot 8</td></tr>
+<tr><td>all</td><td>cc 27 ch 16</td><td>FX slot 5</td></tr>
+<tr><td>all</td><td>cc 28 ch 16</td><td>FX slot 6</td></tr>
 </table>
 <h2>Messages, port 0</h2>
 <table><tr><th>page</th><th>message</th><th>does</th></tr>
