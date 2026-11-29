@@ -59,7 +59,7 @@
 <nav><a href="../index.html">manual</a> / controllers</nav>
 <h1>Controllers</h1>
 <p>Plug in any of these and aloop recognises it by its USB id, or by its name if the id is new. Every recognised controller is opened at once, so a grid and a keyboard play together. Each one is translated to the APC Key 25 controls, and the looper's lights are redrawn on its own LEDs in its own colours.</p>
-<p>49 controllers. Only the APC Key 25 has been checked on hardware so far; the rest are mapped from the makers' documentation.</p>
+<p>59 controllers. Only the APC Key 25 has been checked on hardware so far; the rest are mapped from the makers' documentation.</p>
 <h2>Shared layouts</h2>
 <div class="rule"><b>8x8 grids</b> (APC mini, Launchpads, Push): the bottom five rows are the APC Key 25 grid, so a pad does the same thing on every grid. Row 6 is the perform row; rows 7-8 are a keyboard in fourths from middle C (C white, other notes blue, held green). Top or track buttons are the APC track buttons; side or scene buttons are microrepeat, then stop all, clear all and clip export.</div>
 <pre>row 8  keys  F4 ..
@@ -87,6 +87,13 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 <a class="card" href="mpd218.html"><b>MPD218</b><small>bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets</small><small>09e8:0034 &middot; no LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="lpd8.html"><b>LPD8</b><small>pads loopers 1-8, knobs FX slots</small><small>09e8:0075 &middot; no LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="lpd8-mk2.html"><b>LPD8 mk2</b><small>NOTE mode loopers 1-8, CC mode functions, knobs FX slots</small><small>09e8:004c &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="fire.html"><b>Fire</b><small>4x16 RGB pads: left half APC grid rows 1-4, right half row 5, perform row and keys</small><small>09e8:0043 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="apc64.html"><b>APC64</b><small>8x8 layout, track/scene buttons as APC, touch strips = FX slots</small><small>09e8:0053 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk249-mpk261.html"><b>MPK249 / MPK261</b><small>Ableton Live preset: 16 pads loopers, knobs APC knobs, faders FX slots, switches functions, transport</small><small>09e8:0024 09e8:0025 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk225.html"><b>MPK225</b><small>Ableton Live preset: 8 pads loopers, knobs APC knobs, transport</small><small>09e8:0023 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpd232.html"><b>MPD232</b><small>Ableton Live preset: 16 pads loopers, knobs, faders FX slots, switches functions</small><small>09e8:0036 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpd226.html"><b>MPD226</b><small>Ableton Live preset: 16 pads loopers, 4 knobs, 4 faders, 4 switches</small><small>09e8:0035 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk-mini-plus-iv.html"><b>MPK mini Plus / IV</b><small>keyboard companion until the pad and knob numbers are captured</small><small>09e8:0054 09e8:005d &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <h2>Ableton</h2>
 <div class="cards">
@@ -128,12 +135,8 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 <a class="card" href="keylab-essential-mk3.html"><b>KeyLab Essential mk3</b><small>DAW mode; pad bank A loopers 1-8, bank B functions, faders FX slots, encoders APC knobs, transport</small><small>1c75:024c 1c75:028c 1c75:02cc &middot; LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="keylab-mkii.html"><b>KeyLab mkII</b><small>DAW mode; 16 pads loopers, mute row loopers 17-20 + FX, select row SHIFT/sustain/clear/microrepeat, faders FX slots</small><small>1c75:024b 1c75:028b 1c75:02cb &middot; no LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="keylab-essential-mk1.html"><b>KeyLab Essential mk1</b><small>DAW mode; 8 pads loopers 1-8, faders FX slots, encoders APC knobs, transport</small><small>1c75:024a 1c75:028a 1c75:02ca &middot; no LED feedback &middot; unwitnessed</small></a>
-<a class="card" href="arturia-keyboard.html"><b>Arturia keyboard</b><small>keyboard companion</small><small>1c75:0288 1c75:0204 1c75:0218 1c75:0287 &middot; no LED feedback &middot; unwitnessed</small></a>
-</div>
-<h2>Other</h2>
-<div class="cards">
 <a class="card" href="keystep-37.html"><b>KeyStep 37</b><small>keyboard companion; white and blue knob banks = FX slots</small><small>matched by name &middot; no LED feedback &middot; unwitnessed</small></a>
-<a class="card" href="komplete-kontrol-a-m.html"><b>Komplete Kontrol A/M</b><small>keyboard companion: keys, wheels, sustain (knobs need NI software)</small><small>17cc:1730 17cc:1740 17cc:1750 17cc:1860 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="arturia-keyboard.html"><b>Arturia keyboard</b><small>keyboard companion</small><small>1c75:0288 1c75:0204 1c75:0218 1c75:0287 &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <h2>Behringer</h2>
 <div class="cards">
@@ -143,6 +146,10 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 <div class="cards">
 <a class="card" href="alesis-vi.html"><b>Alesis VI</b><small>keys, 16 pads loopers 1-16, knobs FX slots, transport</small><small>13b2:0083 13b2:0084 13b2:0085 &middot; no LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="alesis-v.html"><b>Alesis V</b><small>keys, pads loopers 1-8, knobs FX slots</small><small>13b2:0086 13b2:0087 13b2:0088 13b2:00b0 13b2:00b1 13b2:00a2 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Native Instruments</h2>
+<div class="cards">
+<a class="card" href="komplete-kontrol-a-m.html"><b>Komplete Kontrol A/M</b><small>keyboard companion: keys, wheels, sustain (knobs need NI software)</small><small>17cc:1730 17cc:1740 17cc:1750 17cc:1860 &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <h2>Nektar</h2>
 <div class="cards">
@@ -154,7 +161,10 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 </div>
 <h2>M-Audio</h2>
 <div class="cards">
-<a class="card" href="m-audio-keyboard.html"><b>M-Audio keyboard</b><small>keyboard companion</small><small>0763:3111 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="oxygen-pro.html"><b>Oxygen Pro</b><small>DAW mode on port 3: 16 pads loopers, fader buttons loopers 17-20 + FX, faders FX slots, knobs APC knobs</small><small>0763:0038 0763:0039 0763:003a 0763:003c &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="oxygen-pro-mini.html"><b>Oxygen Pro Mini</b><small>DAW mode on port 3: 8 pads loopers 1-8, knobs APC knobs</small><small>0763:103b &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="code-series.html"><b>Code series</b><small>Mackie mode on port 3: arm/mute/solo/select rows = loopers and functions, faders FX slots</small><small>0763:3104 0763:3105 0763:3106 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="m-audio-keyboard.html"><b>M-Audio keyboard</b><small>keyboard companion</small><small>0763:3111 0763:3110 &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. A controller that is not listed opens as a raw APC surface with the control map.</div>
 </main>

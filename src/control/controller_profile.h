@@ -106,6 +106,7 @@ struct LedStyle {
     const uint8_t* sysexPrefix = nullptr;
     uint8_t sysexPrefixLen = 0;
     const uint8_t* rgbTriples = nullptr;
+    bool singleUsesCc = false;
 };
 
 struct ControllerProfile {
@@ -320,7 +321,7 @@ private:
         const int k = slotOffset_[s];
         const uint8_t addr = (uint8_t)(row.ledFirst >= 0 ? row.ledFirst + k : row.inFirst + k);
         const uint8_t rowCh = row.inChannel == kAnyChannel ? 0 : (uint8_t)row.inChannel;
-        const uint8_t status = isNoteType(row.inType) ? kNoteOn : kControlChange;
+        const uint8_t status = (row.led == Led::Single && L.singleUsesCc) ? kControlChange : isNoteType(row.inType) ? kNoteOn : kControlChange;
         uint8_t value = 0, channel = rowCh;
         bool hwBlink = false, flash = false;
         if (row.led == Led::Single) {
@@ -342,7 +343,7 @@ private:
         const uint16_t key = (uint16_t)(value | (hwBlink ? 0x100 : 0) | (flash ? 0x200 : 0) | (channel << 10));
         if (sent_[s] == key) return;
         bool ok = true;
-        if (L.proto == LedProto::Sysex) {
+        if (L.proto == LedProto::Sysex && row.led != Led::Single) {
             uint8_t msg[48];
             size_t n = 0;
             for (uint8_t i = 0; i < L.sysexPrefixLen && n < sizeof msg - 3; i++) msg[n++] = L.sysexPrefix[i];

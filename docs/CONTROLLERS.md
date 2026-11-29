@@ -259,22 +259,22 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | page | message | does |
 | --- | --- | --- |
 | all | note 0-127 ch 1 | keys 0-127 |
-| all | note 37 ch 10 | looper 1 |
-| all | note 36 ch 10 | looper 2 |
-| all | note 42 ch 10 | looper 3 |
-| all | note 82 ch 10 | looper 4 |
+| all | note 36 ch 10 | looper 1 |
+| all | note 37 ch 10 | looper 2 |
+| all | note 38 ch 10 | looper 3 |
+| all | note 39 ch 10 | looper 4 |
 | all | note 40 ch 10 | looper 5 |
-| all | note 38 ch 10 | looper 6 |
-| all | note 46 ch 10 | looper 7 |
-| all | note 44 ch 10 | looper 8 |
-| all | note 48 ch 10 | Dub FX bank |
-| all | note 47 ch 10 | Guitar FX bank |
-| all | note 45 ch 10 | LofiFx / granulator |
-| all | note 43 ch 10 | SHIFT |
-| all | note 49 ch 10 | stop all |
-| all | note 55 ch 10 | clear all |
-| all | note 51 ch 10 | live pitch engage |
-| all | note 53 ch 10 | quant mode |
+| all | note 41 ch 10 | looper 6 |
+| all | note 42 ch 10 | looper 7 |
+| all | note 43 ch 10 | looper 8 |
+| all | note 44 ch 10 | Dub FX bank |
+| all | note 45 ch 10 | Guitar FX bank |
+| all | note 46 ch 10 | LofiFx / granulator |
+| all | note 47 ch 10 | SHIFT |
+| all | note 48 ch 10 | stop all |
+| all | note 49 ch 10 | clear all |
+| all | note 50 ch 10 | live pitch engage |
+| all | note 51 ch 10 | quant mode |
 | all | cc 70 ch any | FX slot 1 |
 | all | cc 71 ch any | FX slot 2 |
 | all | cc 72 ch any | FX slot 3 |
@@ -442,6 +442,330 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 75 ch 1 | FX slot 6 |
 | all | cc 76 ch 1 | FX slot 7 |
 | all | cc 77 ch 1 | FX slot 8 |
+
+## Fire
+
+- USB id: 09e8:0043
+- card name match: FL STUDIO FIRE|FIRE
+- port: 0
+- layout: 4x16 RGB pads: left half APC grid rows 1-4, right half row 5, perform row and keys
+- LED feedback: SysEx per pad
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 102-109 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 86-93 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
+| all | note 70-77 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
+| all | note 54-61 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3 |
+| all | note 110-117 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4 |
+| all | note 94 ch 1 | SHIFT |
+| all | note 95 ch 1 | sustain |
+| all | note 96 ch 1 | clip export |
+| all | note 97 ch 1 | stop all |
+| all | note 98 ch 1 | clear all |
+| all | note 99 ch 1 | live pitch engage |
+| all | note 100 ch 1 | octave down (grid keys) |
+| all | note 101 ch 1 | octave up (grid keys) |
+| all | note 78-85 ch 1 | keys 60-67 |
+| all | note 62-69 ch 1 | keys 65-72 |
+| all | note 36 ch 1 | microrepeat 1/1 |
+| all | note 37 ch 1 | microrepeat 1/2 |
+| all | note 38 ch 1 | microrepeat 1/4 |
+| all | note 39 ch 1 | microrepeat 1/8 |
+| all | note 44 ch 1 | Dub FX bank |
+| all | note 45 ch 1 | Guitar FX bank |
+| all | note 46 ch 1 | LofiFx / granulator |
+| all | note 47 ch 1 | live pitch engage |
+| all | note 48 ch 1 | SHIFT |
+| all | note 49 ch 1 | sustain |
+| all | note 50 ch 1 | quant mode |
+| all | note 52 ch 1 | stop all |
+| all | note 53 ch 1 | clip export |
+| all | note 34 ch 1 | half speed |
+| all | note 35 ch 1 | double speed |
+| all | note 31 ch 1 | octave up (grid keys) |
+| all | note 32 ch 1 | octave down (grid keys) |
+| all | note 33 ch 1 | gate mod |
+| all | cc 16 ch 1 | FX slot 1 (relative) |
+| all | cc 17 ch 1 | FX slot 2 (relative) |
+| all | cc 18 ch 1 | FX slot 3 (relative) |
+| all | cc 19 ch 1 | FX slot 4 (relative) |
+| all | cc 118 ch 1 | absolute pitch (relative) |
+
+## APC64
+
+- USB id: 09e8:0053
+- card name match: APC64
+- port: 0
+- layout: 8x8 layout, track/scene buttons as APC, touch strips = FX slots
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
+| all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
+| all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3 |
+| all | note 32-39 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4 |
+| all | note 40 ch 1 | SHIFT |
+| all | note 41 ch 1 | sustain |
+| all | note 42 ch 1 | clip export |
+| all | note 43 ch 1 | stop all |
+| all | note 44 ch 1 | clear all |
+| all | note 45 ch 1 | live pitch engage |
+| all | note 46 ch 1 | octave down (grid keys) |
+| all | note 47 ch 1 | octave up (grid keys) |
+| all | note 48-55 ch 1 | keys 60-67 |
+| all | note 56-63 ch 1 | keys 65-72 |
+| all | note 64 ch 1 | live pitch engage |
+| all | note 65 ch 1 | sample rec |
+| all | note 66 ch 1 | drum rec |
+| all | note 67 ch 1 | Dub FX bank |
+| all | note 68 ch 1 | Guitar FX bank |
+| all | note 69 ch 1 | LofiFx / granulator |
+| all | note 70 ch 1 | half speed |
+| all | note 71 ch 1 | double speed |
+| all | note 112 ch 1 | microrepeat 1/1 |
+| all | note 113 ch 1 | microrepeat 1/2 |
+| all | note 114 ch 1 | microrepeat 1/4 |
+| all | note 115 ch 1 | microrepeat 1/8 |
+| all | note 116 ch 1 | microrepeat 1/16 |
+| all | note 117 ch 1 | stop all |
+| all | note 118 ch 1 | clear all |
+| all | note 119 ch 1 | clip export |
+| all | note 120 ch 1 | SHIFT |
+| all | note 92 ch 1 | clip export |
+| all | note 93 ch 1 | stop all |
+| all | note 73 ch 1 | clear all |
+| all | note 75 ch 1 | quant mode |
+| all | note 94 ch 1 | octave up (grid keys) |
+| all | note 95 ch 1 | octave down (grid keys) |
+| all | note 96 ch 1 | half speed |
+| all | note 97 ch 1 | double speed |
+| all | pitch bend ch 1 | FX slot 1 |
+| all | pitch bend ch 2 | FX slot 2 |
+| all | pitch bend ch 3 | FX slot 3 |
+| all | pitch bend ch 4 | FX slot 4 |
+| all | pitch bend ch 5 | FX slot 5 |
+| all | pitch bend ch 6 | FX slot 6 |
+| all | pitch bend ch 7 | FX slot 7 |
+| all | pitch bend ch 8 | FX slot 8 |
+| all | cc 90 ch 1 | absolute pitch (relative) |
+
+## MPK249 / MPK261
+
+- USB id: 09e8:0024 09e8:0025
+- card name match: MPK249|MPK261
+- port: 0
+- layout: Ableton Live preset: 16 pads loopers, knobs APC knobs, faders FX slots, switches functions, transport
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 60 ch 2 | looper 1 |
+| all | note 62 ch 2 | looper 2 |
+| all | note 64 ch 2 | looper 3 |
+| all | note 65 ch 2 | looper 4 |
+| all | note 67 ch 2 | looper 5 |
+| all | note 69 ch 2 | looper 6 |
+| all | note 71 ch 2 | looper 7 |
+| all | note 72 ch 2 | looper 8 |
+| all | note 74 ch 2 | looper 9 |
+| all | note 76 ch 2 | looper 10 |
+| all | note 77 ch 2 | looper 11 |
+| all | note 79 ch 2 | looper 12 |
+| all | note 81 ch 2 | looper 13 |
+| all | note 83 ch 2 | looper 14 |
+| all | note 84 ch 2 | looper 15 |
+| all | note 86 ch 2 | looper 16 |
+| all | cc 22 ch any | FX slot 1 |
+| all | cc 23 ch any | FX slot 2 |
+| all | cc 24 ch any | FX slot 3 |
+| all | cc 25 ch any | FX slot 4 |
+| all | cc 26 ch any | absolute pitch |
+| all | cc 27 ch any | FX slot 8 |
+| all | cc 28 ch any | FX slot 5 |
+| all | cc 29 ch any | FX slot 6 |
+| all | cc 12 ch any | FX slot 1 |
+| all | cc 13 ch any | FX slot 2 |
+| all | cc 14 ch any | FX slot 3 |
+| all | cc 15 ch any | FX slot 4 |
+| all | cc 16 ch any | FX slot 5 |
+| all | cc 17 ch any | FX slot 6 |
+| all | cc 18 ch any | FX slot 7 |
+| all | cc 19 ch any | FX slot 8 |
+| all | cc 32 ch any | SHIFT |
+| all | cc 33 ch any | sustain |
+| all | cc 34 ch any | clear all |
+| all | cc 35 ch any | live pitch engage |
+| all | cc 36 ch any | Dub FX bank |
+| all | cc 37 ch any | Guitar FX bank |
+| all | cc 38 ch any | LofiFx / granulator |
+| all | cc 39 ch any | quant mode |
+| all | cc 117 ch any | stop all |
+| all | cc 119 ch any | clip export |
+| all | cc 114 ch any | gate mod |
+| all | cc 115 ch any | half speed |
+| all | cc 116 ch any | double speed |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## MPK225
+
+- USB id: 09e8:0023
+- card name match: MPK225
+- port: 0
+- layout: Ableton Live preset: 8 pads loopers, knobs APC knobs, transport
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 60 ch 2 | looper 1 |
+| all | note 62 ch 2 | looper 2 |
+| all | note 64 ch 2 | looper 3 |
+| all | note 65 ch 2 | looper 4 |
+| all | note 67 ch 2 | looper 5 |
+| all | note 69 ch 2 | looper 6 |
+| all | note 71 ch 2 | looper 7 |
+| all | note 72 ch 2 | looper 8 |
+| all | cc 22 ch any | FX slot 1 |
+| all | cc 23 ch any | FX slot 2 |
+| all | cc 24 ch any | FX slot 3 |
+| all | cc 25 ch any | FX slot 4 |
+| all | cc 26 ch any | absolute pitch |
+| all | cc 27 ch any | FX slot 8 |
+| all | cc 28 ch any | FX slot 5 |
+| all | cc 29 ch any | FX slot 6 |
+| all | cc 117 ch any | stop all |
+| all | cc 119 ch any | clip export |
+| all | cc 114 ch any | gate mod |
+| all | cc 115 ch any | half speed |
+| all | cc 116 ch any | double speed |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## MPD232
+
+- USB id: 09e8:0036
+- card name match: MPD232
+- port: 0
+- layout: Ableton Live preset: 16 pads loopers, knobs, faders FX slots, switches functions
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 60 ch 2 | looper 1 |
+| all | note 62 ch 2 | looper 2 |
+| all | note 64 ch 2 | looper 3 |
+| all | note 65 ch 2 | looper 4 |
+| all | note 67 ch 2 | looper 5 |
+| all | note 69 ch 2 | looper 6 |
+| all | note 71 ch 2 | looper 7 |
+| all | note 72 ch 2 | looper 8 |
+| all | note 74 ch 2 | looper 9 |
+| all | note 76 ch 2 | looper 10 |
+| all | note 77 ch 2 | looper 11 |
+| all | note 79 ch 2 | looper 12 |
+| all | note 81 ch 2 | looper 13 |
+| all | note 83 ch 2 | looper 14 |
+| all | note 84 ch 2 | looper 15 |
+| all | note 86 ch 2 | looper 16 |
+| all | cc 22 ch any | FX slot 1 |
+| all | cc 23 ch any | FX slot 2 |
+| all | cc 24 ch any | FX slot 3 |
+| all | cc 25 ch any | FX slot 4 |
+| all | cc 26 ch any | absolute pitch |
+| all | cc 27 ch any | FX slot 8 |
+| all | cc 28 ch any | FX slot 5 |
+| all | cc 29 ch any | FX slot 6 |
+| all | cc 12 ch any | FX slot 1 |
+| all | cc 13 ch any | FX slot 2 |
+| all | cc 14 ch any | FX slot 3 |
+| all | cc 15 ch any | FX slot 4 |
+| all | cc 16 ch any | FX slot 5 |
+| all | cc 17 ch any | FX slot 6 |
+| all | cc 18 ch any | FX slot 7 |
+| all | cc 19 ch any | FX slot 8 |
+| all | cc 32 ch any | SHIFT |
+| all | cc 33 ch any | sustain |
+| all | cc 34 ch any | clear all |
+| all | cc 35 ch any | live pitch engage |
+| all | cc 36 ch any | Dub FX bank |
+| all | cc 37 ch any | Guitar FX bank |
+| all | cc 38 ch any | LofiFx / granulator |
+| all | cc 39 ch any | quant mode |
+| all | cc 117 ch any | stop all |
+| all | cc 119 ch any | clip export |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## MPD226
+
+- USB id: 09e8:0035
+- card name match: MPD226
+- port: 0
+- layout: Ableton Live preset: 16 pads loopers, 4 knobs, 4 faders, 4 switches
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 60 ch 2 | looper 1 |
+| all | note 62 ch 2 | looper 2 |
+| all | note 64 ch 2 | looper 3 |
+| all | note 65 ch 2 | looper 4 |
+| all | note 67 ch 2 | looper 5 |
+| all | note 69 ch 2 | looper 6 |
+| all | note 71 ch 2 | looper 7 |
+| all | note 72 ch 2 | looper 8 |
+| all | note 74 ch 2 | looper 9 |
+| all | note 76 ch 2 | looper 10 |
+| all | note 77 ch 2 | looper 11 |
+| all | note 79 ch 2 | looper 12 |
+| all | note 81 ch 2 | looper 13 |
+| all | note 83 ch 2 | looper 14 |
+| all | note 84 ch 2 | looper 15 |
+| all | note 86 ch 2 | looper 16 |
+| all | cc 22 ch any | FX slot 1 |
+| all | cc 23 ch any | FX slot 2 |
+| all | cc 24 ch any | FX slot 3 |
+| all | cc 25 ch any | FX slot 4 |
+| all | cc 12 ch any | FX slot 1 |
+| all | cc 13 ch any | FX slot 2 |
+| all | cc 14 ch any | FX slot 3 |
+| all | cc 15 ch any | FX slot 4 |
+| all | cc 32 ch any | SHIFT |
+| all | cc 33 ch any | sustain |
+| all | cc 34 ch any | clear all |
+| all | cc 35 ch any | live pitch engage |
+| all | cc 117 ch any | stop all |
+| all | cc 119 ch any | clip export |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## MPK mini Plus / IV
+
+- USB id: 09e8:0054 09e8:005d
+- card name match: MPK mini Plus|MPK mini IV
+- port: 0
+- layout: keyboard companion until the pad and knob numbers are captured
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
 
 ## Push 1
 
@@ -2174,10 +2498,201 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 80 ch 1 | SHIFT |
 | all | cc 81 ch 1 | sustain |
 
+## Oxygen Pro DAW
+
+- USB id: 0763:0038 0763:0039 0763:003a 0763:003c
+- card name match: Oxygen Pro 25|Oxygen Pro 49|Oxygen Pro 61|Hammer 88 Pro
+- port: 2
+- layout: DAW mode on port 3: 16 pads loopers, fader buttons loopers 17-20 + FX, faders FX slots, knobs APC knobs
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 36-39 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 44-47 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 40-43 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| all | cc 105 ch 13 | SHIFT |
+| all | cc 22 ch 1 | FX slot 1 |
+| all | cc 23 ch 1 | FX slot 2 |
+| all | cc 24 ch 1 | FX slot 3 |
+| all | cc 25 ch 1 | FX slot 4 |
+| all | cc 26 ch 1 | absolute pitch |
+| all | cc 27 ch 1 | FX slot 8 |
+| all | cc 28 ch 1 | FX slot 5 |
+| all | cc 29 ch 1 | FX slot 6 |
+| all | cc 12 ch 1 | FX slot 1 |
+| all | cc 13 ch 1 | FX slot 2 |
+| all | cc 14 ch 1 | FX slot 3 |
+| all | cc 15 ch 1 | FX slot 4 |
+| all | cc 16 ch 1 | FX slot 5 |
+| all | cc 17 ch 1 | FX slot 6 |
+| all | cc 18 ch 1 | FX slot 7 |
+| all | cc 19 ch 1 | FX slot 8 |
+| all | cc 41 ch 1 | FX slot 7 |
+| all | cc 32 ch 1 | looper 17 |
+| all | cc 33 ch 1 | looper 18 |
+| all | cc 34 ch 1 | looper 19 |
+| all | cc 35 ch 1 | looper 20 |
+| all | cc 36 ch 1 | live pitch engage |
+| all | cc 37 ch 1 | Dub FX bank |
+| all | cc 38 ch 1 | Guitar FX bank |
+| all | cc 39 ch 1 | LofiFx / granulator |
+| all | cc 117 ch 1 | stop all |
+| all | cc 119 ch 1 | clip export |
+| all | cc 114 ch 1 | quant mode |
+| all | cc 115 ch 1 | half speed |
+| all | cc 116 ch 1 | double speed |
+| all | cc 107 ch 1 | microrepeat 1/1 |
+| all | cc 108 ch 1 | microrepeat 1/2 |
+| all | cc 103 ch 1 | absolute pitch (relative) |
+
+## Oxygen Pro keys
+
+- USB id: 0763:0038 0763:0039 0763:003a 0763:003c
+- card name match: Oxygen Pro 25|Oxygen Pro 49|Oxygen Pro 61|Hammer 88 Pro
+- port: 0
+- layout: keybed, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Oxygen Pro Mini DAW
+
+- USB id: 0763:103b
+- card name match: Oxygen Pro Mini
+- port: 2
+- layout: DAW mode on port 3: 8 pads loopers 1-8, knobs APC knobs
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 48-51 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| all | cc 105 ch 13 | SHIFT |
+| all | cc 22 ch 1 | FX slot 1 |
+| all | cc 23 ch 1 | FX slot 2 |
+| all | cc 24 ch 1 | FX slot 3 |
+| all | cc 25 ch 1 | FX slot 4 |
+| all | cc 26 ch 1 | absolute pitch |
+| all | cc 27 ch 1 | FX slot 8 |
+| all | cc 28 ch 1 | FX slot 5 |
+| all | cc 29 ch 1 | FX slot 6 |
+| all | cc 117 ch 1 | stop all |
+| all | cc 119 ch 1 | clip export |
+| all | cc 114 ch 1 | quant mode |
+| all | cc 115 ch 1 | half speed |
+| all | cc 116 ch 1 | double speed |
+| all | cc 107 ch 1 | microrepeat 1/1 |
+| all | cc 108 ch 1 | microrepeat 1/2 |
+| all | cc 103 ch 1 | absolute pitch (relative) |
+
+## Oxygen Pro Mini keys
+
+- USB id: 0763:103b
+- card name match: Oxygen Pro Mini
+- port: 0
+- layout: keybed, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Code series DAW
+
+- USB id: 0763:3104 0763:3105 0763:3106
+- card name match: Code 25|Code 49|Code 61
+- port: 2
+- layout: Mackie mode on port 3: arm/mute/solo/select rows = loopers and functions, faders FX slots
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0 ch 1 | looper 1 |
+| all | note 1 ch 1 | looper 2 |
+| all | note 2 ch 1 | looper 3 |
+| all | note 3 ch 1 | looper 4 |
+| all | note 4 ch 1 | looper 5 |
+| all | note 5 ch 1 | looper 6 |
+| all | note 6 ch 1 | looper 7 |
+| all | note 7 ch 1 | looper 8 |
+| all | note 8 ch 1 | looper 9 |
+| all | note 9 ch 1 | looper 10 |
+| all | note 10 ch 1 | looper 11 |
+| all | note 11 ch 1 | looper 12 |
+| all | note 12 ch 1 | looper 13 |
+| all | note 13 ch 1 | looper 14 |
+| all | note 14 ch 1 | looper 15 |
+| all | note 15 ch 1 | looper 16 |
+| all | note 16 ch 1 | looper 17 |
+| all | note 17 ch 1 | looper 18 |
+| all | note 18 ch 1 | looper 19 |
+| all | note 19 ch 1 | looper 20 |
+| all | note 20 ch 1 | live pitch engage |
+| all | note 21 ch 1 | Dub FX bank |
+| all | note 22 ch 1 | Guitar FX bank |
+| all | note 23 ch 1 | LofiFx / granulator |
+| all | note 24 ch 1 | SHIFT |
+| all | note 25 ch 1 | sustain |
+| all | note 26 ch 1 | clear all |
+| all | note 27 ch 1 | microrepeat 1/1 |
+| all | note 28 ch 1 | microrepeat 1/2 |
+| all | note 29 ch 1 | microrepeat 1/4 |
+| all | note 30 ch 1 | microrepeat 1/8 |
+| all | note 31 ch 1 | microrepeat 1/16 |
+| all | note 93 ch 1 | stop all |
+| all | note 95 ch 1 | clip export |
+| all | note 91 ch 1 | half speed |
+| all | note 92 ch 1 | double speed |
+| all | pitch bend ch 1 | FX slot 1 |
+| all | pitch bend ch 2 | FX slot 2 |
+| all | pitch bend ch 3 | FX slot 3 |
+| all | pitch bend ch 4 | FX slot 4 |
+| all | pitch bend ch 5 | FX slot 5 |
+| all | pitch bend ch 6 | FX slot 6 |
+| all | pitch bend ch 7 | FX slot 7 |
+| all | pitch bend ch 8 | FX slot 8 |
+| all | pitch bend ch 9 | LP slope |
+| all | cc 16 ch 1 | FX slot 1 (relative) |
+| all | cc 17 ch 1 | FX slot 2 (relative) |
+| all | cc 18 ch 1 | FX slot 3 (relative) |
+| all | cc 19 ch 1 | FX slot 4 (relative) |
+| all | cc 20 ch 1 | absolute pitch (relative) |
+| all | cc 21 ch 1 | FX slot 8 (relative) |
+| all | cc 22 ch 1 | FX slot 5 (relative) |
+| all | cc 23 ch 1 | FX slot 6 (relative) |
+
+## Code series keys
+
+- USB id: 0763:3104 0763:3105 0763:3106
+- card name match: Code 25|Code 49|Code 61
+- port: 0
+- layout: keybed, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
 ## M-Audio keyboard
 
-- USB id: 0763:3111
-- card name match: Keystation Mini 32
+- USB id: 0763:3111 0763:3110
+- card name match: Keystation Mini 32|Keystation 49
 - port: 0
 - layout: keyboard companion
 - LED feedback: none

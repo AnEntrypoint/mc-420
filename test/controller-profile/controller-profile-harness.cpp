@@ -134,6 +134,9 @@ static void registry() {
     expect(profilesForIdentity("1235:0140", "", f, kMaxProfilesPerCard) == 2 && !std::strcmp(f[0]->name, "Launchkey MK3 DAW"), "Launchkey 88 MK3");
     expect(profilesForIdentity("", "USB-Audio - Launchkey Mini MK3", f, kMaxProfilesPerCard) == 2 && !std::strcmp(f[0]->name, "Launchkey Mini MK3 DAW"), "Mini MK3 by name beats the older Mini");
     expect(profilesForIdentity("1235:014b", "", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "Launch Control XL 3 DAW"), "LCXL3 with device id 4");
+    expect(profilesForIdentity("0763:0039", "", f, kMaxProfilesPerCard) == 2 && f[0]->subdevice == 2, "Oxygen Pro 49 opens its DAW port");
+    expect(profilesForIdentity("09e8:0043", "", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "Fire"), "Akai Fire");
+    expect(profilesForIdentity("", "USB-Audio - MPK mini Plus", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "MPK mini Plus / IV"), "MPK mini Plus by name");
     expect(profilesForIdentity("", "USB-Audio - Scarlett 2i2 USB", f, kMaxProfilesPerCard) == 0, "Scarlett is not a controller");
     for (size_t a = 0; a < kProfileCount; a++) for (size_t b = a + 1; b < kProfileCount; b++) {
         const ControllerProfile& pa = kProfiles[a];
@@ -228,8 +231,12 @@ static int loopersReachable(const ControllerProfile& p) {
 }
 
 static void gridLayouts() {
-    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW", "Launchkey MK4 DAW", "Launchkey Mini MK4 DAW", "Launchkey MK2 InControl", "Launchkey Mini mk1/mk2 InControl", "Launch Control XL 3 DAW", "FLkey DAW" })
+    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW", "Launchkey MK4 DAW", "Launchkey Mini MK4 DAW", "Launchkey MK2 InControl", "Launchkey Mini mk1/mk2 InControl", "Launch Control XL 3 DAW", "FLkey DAW", "Fire", "APC64", "Oxygen Pro DAW", "Code series DAW", "KeyLab mkII DAW" })
         expect(loopersReachable(byName(name)) == kLooperCount, "all 20 loopers reachable", loopersReachable(byName(name)), 0, name);
+    for (const char* name : { "MPK249 / MPK261", "MPD232", "MPD226", "Alesis VI", "MiniLab 3" })
+        expect(loopersReachable(byName(name)) >= 8, "at least 8 loopers reachable", loopersReachable(byName(name)), 0, name);
+    for (const char* name : { "MPK249 / MPK261", "MPD232", "MPD226", "Alesis VI" })
+        expect(loopersReachable(byName(name)) == 16, "16 pads reach loopers 1-16", loopersReachable(byName(name)), 0, name);
 }
 
 static void launchpadX() {
@@ -330,6 +337,30 @@ static void pages() {
     expect(mapOne(s, { kControlChange, 15, 21, 30 }, out) == 1 && out.d1 == 48, "pot 1 is APC knob 1");
 }
 
+static void fire() {
+    const ControllerProfile& p = byName("Fire");
+    ControllerSurface s(p);
+    MidiMsg out{};
+    expect(mapOne(s, { kNoteOn, 0, 104, 100 }, out) == 1 && out.d1 == apcLooper(0), "Fire bottom row col 3 is looper 1");
+    expect(mapOne(s, { kNoteOn, 0, 110, 100 }, out) == 1 && out.d1 == 32, "Fire right half bottom row is APC grid row 5");
+    expect(mapOne(s, { kNoteOn, 0, 94, 100 }, out) == 1 && out.d1 == kApcBtnShift, "Fire right half row 2 starts with SHIFT");
+    expect(mapOne(s, { kNoteOn, 0, 78, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60, "Fire right half row 3 is middle C");
+    expect(mapOne(s, { kControlChange, 0, 0x10, 0x7F }, out) == 1 && out.d1 == fxSlot(0) && out.d2 == 63, "Fire volume encoder is relative FX slot 1");
+    uint8_t shadow[128] = {};
+    bool valid[128] = {};
+    shadow[2] = kLedGreen; valid[2] = true;
+    std::vector<std::vector<uint8_t>> sent;
+    mapOne(s, { kNoteOn, 0, 0x30, 127 }, out);
+    s.flush(shadow, valid, 0, [&](const uint8_t* b, size_t n) { sent.emplace_back(b, b + n); return true; });
+    bool pad = false, shift = false;
+    for (auto& m : sent) {
+        if (m == std::vector<uint8_t>{ 0xF0, 0x47, 0x7F, 0x43, 0x65, 0x00, 0x04, 50, 0, 127, 0, 0xF7 }) pad = true;
+        if (m == std::vector<uint8_t>{ 0xB0, 0x30, 2 }) shift = true;
+    }
+    expect(pad, "Fire looper 1 playing sends the RGB pad SysEx for pad 50 in green");
+    expect(shift, "Fire held SHIFT lights its button with a CC");
+}
+
 static void triggerXform() {
     ProfileRow rows[] = { ccTrigger(0, 20, kApcBtnShift) };
     ControllerProfile p = makeProfile("t", "", "", 0, rows, 1, noLeds(), nullptr, 0, nullptr, 0, false, false, "");
@@ -381,7 +412,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--wrong-expectation")) wrong = true;
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
-    launchpadX(); launchpadMk1(); relativeAndTrigger(); pages(); triggerXform();
+    launchpadX(); launchpadMk1(); fire(); relativeAndTrigger(); pages(); triggerXform();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
