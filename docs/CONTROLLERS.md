@@ -312,7 +312,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 ## MPK Mini mk2
 
-- USB id: 09e8:0045
+- USB id: 09e8:0045 09e8:0026
 - card name match: MPKmini2
 - port: 0
 - layout: keyboard companion: keys, knobs, joystick
@@ -322,7 +322,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | page | message | does |
 | --- | --- | --- |
 | all | note 0-127 ch 1 | keys 0-127 |
-| all | cc 1 ch any | pitch bend (centre-sprung) |
+| all | cc 1 ch any | FX slot 1 |
 | all | cc 2 ch any | FX slot 2 |
 | all | cc 3 ch any | FX slot 3 |
 | all | cc 4 ch any | FX slot 4 |
@@ -504,21 +504,21 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
-| all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
-| all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
-| all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3 |
-| all | note 32-39 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4 |
-| all | note 40 ch 1 | SHIFT |
-| all | note 41 ch 1 | sustain |
-| all | note 42 ch 1 | clip export |
-| all | note 43 ch 1 | stop all |
-| all | note 44 ch 1 | clear all |
-| all | note 45 ch 1 | live pitch engage |
-| all | note 46 ch 1 | octave down (grid keys) |
-| all | note 47 ch 1 | octave up (grid keys) |
-| all | note 48-55 ch 1 | keys 60-67 |
-| all | note 56-63 ch 1 | keys 65-72 |
+| all | note 0-7 ch any | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 8-15 ch any | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
+| all | note 16-23 ch any | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
+| all | note 24-31 ch any | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3 |
+| all | note 32-39 ch any | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4 |
+| all | note 40 ch any | SHIFT |
+| all | note 41 ch any | sustain |
+| all | note 42 ch any | clip export |
+| all | note 43 ch any | stop all |
+| all | note 44 ch any | clear all |
+| all | note 45 ch any | live pitch engage |
+| all | note 46 ch any | octave down (grid keys) |
+| all | note 47 ch any | octave up (grid keys) |
+| all | note 48-55 ch any | keys 60-67 |
+| all | note 56-63 ch any | keys 65-72 |
 | all | note 64 ch 1 | live pitch engage |
 | all | note 65 ch 1 | sample rec |
 | all | note 66 ch 1 | drum rec |
@@ -581,6 +581,10 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 83 ch 2 | looper 14 |
 | all | note 84 ch 2 | looper 15 |
 | all | note 86 ch 2 | looper 16 |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
 | all | cc 22 ch any | FX slot 1 |
 | all | cc 23 ch any | FX slot 2 |
 | all | cc 24 ch any | FX slot 3 |
@@ -633,6 +637,8 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 69 ch 2 | looper 6 |
 | all | note 71 ch 2 | looper 7 |
 | all | note 72 ch 2 | looper 8 |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
 | all | cc 22 ch any | FX slot 1 |
 | all | cc 23 ch any | FX slot 2 |
 | all | cc 24 ch any | FX slot 3 |
@@ -677,6 +683,10 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 83 ch 2 | looper 14 |
 | all | note 84 ch 2 | looper 15 |
 | all | note 86 ch 2 | looper 16 |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
 | all | cc 22 ch any | FX slot 1 |
 | all | cc 23 ch any | FX slot 2 |
 | all | cc 24 ch any | FX slot 3 |
@@ -734,6 +744,10 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 83 ch 2 | looper 14 |
 | all | note 84 ch 2 | looper 15 |
 | all | note 86 ch 2 | looper 16 |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
 | all | cc 22 ch any | FX slot 1 |
 | all | cc 23 ch any | FX slot 2 |
 | all | cc 24 ch any | FX slot 3 |
@@ -771,7 +785,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 - USB id: 09e8:0015
 - card name match: Ableton Push
-- port: 0
+- port: 1
 - layout: 8x8 layout, encoders relative
 - LED feedback: note/CC velocity
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
@@ -810,7 +824,6 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 42 ch 1 | clear all |
 | all | cc 43 ch 1 | clip export |
 | all | cc 49 ch 1 | SHIFT |
-| all | cc 85 ch 1 | clear all |
 | all | cc 86 ch 1 | clip export |
 | all | cc 29 ch 1 | stop all |
 | all | cc 54 ch 1 | octave down (grid keys) |
@@ -1130,9 +1143,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 108 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 108 ch 1 | SHIFT |
+| all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -1190,11 +1203,11 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 106 ch any | page 1 |
-| all | cc 107 ch any | page 2 |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 106 ch 1 | page 1 |
+| all | cc 107 ch 1 | page 2 |
 | all | cc 63 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 105 ch 1 | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1250,11 +1263,11 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 106 ch any | page 1 |
-| all | cc 107 ch any | page 2 |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 106 ch 1 | page 1 |
+| all | cc 107 ch 1 | page 2 |
 | all | cc 63 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 105 ch 1 | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1297,7 +1310,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 ## Launchkey MK2 InControl
 
 - USB id: 1235:007b 1235:007c 1235:007d
-- card name match: Launchkey MK2|Launchkey 25|Launchkey 49|Launchkey 61
+- card name match: Launchkey MK2
 - port: 1
 - layout: 16 pads paged, lower round button = SHIFT, sliders = FX slots, transport
 - LED feedback: note/CC velocity
@@ -1350,7 +1363,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 ## Launchkey MK2 keys
 
 - USB id: 1235:007b 1235:007c 1235:007d
-- card name match: Launchkey MK2|Launchkey 25|Launchkey 49|Launchkey 61
+- card name match: Launchkey MK2
 - port: 0
 - layout: keybed, pitch wheel, sustain
 - LED feedback: none
@@ -1448,9 +1461,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 108 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 108 ch 1 | SHIFT |
+| all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -1508,9 +1521,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 108 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 108 ch 1 | SHIFT |
+| all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -1675,9 +1688,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
-| all | cc 104 ch any | toggle page 1/2 |
-| all | cc 108 ch any | SHIFT |
-| all | cc 105 ch any | stop all |
+| all | cc 104 ch 1 | toggle page 1/2 |
+| all | cc 108 ch 1 | SHIFT |
+| all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -1796,7 +1809,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: 0944:0117
 - card name match: nanoKONTROL2
 - port: 0
-- layout: S/M/R buttons loopers 1-20 + functions, faders FX slots, transport
+- layout: S/M/R buttons loopers 1-20 + functions, faders FX slots, transport; LED mode set to External in RAM at open
 - LED feedback: note/CC velocity
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 
@@ -1912,7 +1925,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 ## Korg keyboard
 
-- USB id: 0944:0115 0944:0121 0944:0111 0944:0135 0944:0133
+- USB id: 0944:0115 0944:0121 0944:0111 0944:0122 0944:0135 0944:0136 0944:0137 0944:0133
 - card name match: nanoKEY2|microKEY|nanoKEY Studio
 - port: 0
 - layout: keyboard companion
@@ -2043,16 +2056,16 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
-| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
-| all | note 44 ch 10 | SHIFT |
-| all | note 45 ch 10 | sustain |
-| all | note 46 ch 10 | stop all |
-| all | note 47 ch 10 | clear all |
-| all | note 48 ch 10 | Dub FX bank |
-| all | note 49 ch 10 | Guitar FX bank |
-| all | note 50 ch 10 | LofiFx / granulator |
-| all | note 51 ch 10 | live pitch engage |
+| all | note 36-39 ch 11 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 11 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44 ch 11 | SHIFT |
+| all | note 45 ch 11 | sustain |
+| all | note 46 ch 11 | stop all |
+| all | note 47 ch 11 | clear all |
+| all | note 48 ch 11 | Dub FX bank |
+| all | note 49 ch 11 | Guitar FX bank |
+| all | note 50 ch 11 | LofiFx / granulator |
+| all | note 51 ch 11 | live pitch engage |
 | all | cc 96 ch 1 | FX slot 1 |
 | all | cc 97 ch 1 | FX slot 2 |
 | all | cc 98 ch 1 | FX slot 3 |
@@ -2356,7 +2369,6 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 42 ch 1 | clear all |
 | all | cc 43 ch 1 | clip export |
 | all | cc 49 ch 1 | SHIFT |
-| all | cc 85 ch 1 | clear all |
 | all | cc 86 ch 1 | clip export |
 | all | cc 29 ch 1 | stop all |
 | all | cc 54 ch 1 | octave down (grid keys) |
@@ -2389,18 +2401,18 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
 | all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
 | all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
-| all | cc 20 ch any | FX slot 1 |
-| all | cc 21 ch any | FX slot 2 |
-| all | cc 22 ch any | FX slot 3 |
-| all | cc 23 ch any | FX slot 4 |
-| all | cc 24 ch any | FX slot 5 |
-| all | cc 25 ch any | FX slot 6 |
-| all | cc 26 ch any | FX slot 7 |
-| all | cc 27 ch any | FX slot 8 |
-| all | cc 28 ch any | FX slot 1 |
-| all | cc 29 ch any | FX slot 2 |
-| all | cc 30 ch any | FX slot 3 |
-| all | cc 31 ch any | FX slot 4 |
+| all | cc 20 ch any | FX slot 1 (relative) |
+| all | cc 21 ch any | FX slot 2 (relative) |
+| all | cc 22 ch any | FX slot 3 (relative) |
+| all | cc 23 ch any | FX slot 4 (relative) |
+| all | cc 24 ch any | FX slot 5 (relative) |
+| all | cc 25 ch any | FX slot 6 (relative) |
+| all | cc 26 ch any | FX slot 7 (relative) |
+| all | cc 27 ch any | FX slot 8 (relative) |
+| all | cc 28 ch any | FX slot 1 (relative) |
+| all | cc 29 ch any | FX slot 2 (relative) |
+| all | cc 30 ch any | FX slot 3 (relative) |
+| all | cc 31 ch any | FX slot 4 (relative) |
 | all | cc 118 ch any | stop all |
 | all | cc 114 ch any | clip export |
 | all | cc 115 ch any | quant mode |
@@ -2462,9 +2474,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 ## Roland A-PRO
 
-- USB id: 0582:010f
+- USB id: 0582:010f 0582:0110
 - card name match: A-PRO
-- port: 0
+- port: 1
 - layout: keys, knobs APC knobs, sliders FX slots, transport, S1 SHIFT, S2 sustain
 - LED feedback: none
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
@@ -2581,10 +2593,6 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 23 ch 1 | FX slot 2 |
 | all | cc 24 ch 1 | FX slot 3 |
 | all | cc 25 ch 1 | FX slot 4 |
-| all | cc 26 ch 1 | absolute pitch |
-| all | cc 27 ch 1 | FX slot 8 |
-| all | cc 28 ch 1 | FX slot 5 |
-| all | cc 29 ch 1 | FX slot 6 |
 | all | cc 117 ch 1 | stop all |
 | all | cc 119 ch 1 | clip export |
 | all | cc 114 ch 1 | quant mode |

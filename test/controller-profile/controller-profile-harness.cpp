@@ -355,10 +355,47 @@ static void fire() {
     bool pad = false, shift = false;
     for (auto& m : sent) {
         if (m == std::vector<uint8_t>{ 0xF0, 0x47, 0x7F, 0x43, 0x65, 0x00, 0x04, 50, 0, 127, 0, 0xF7 }) pad = true;
-        if (m == std::vector<uint8_t>{ 0xB0, 0x30, 2 }) shift = true;
+        if (m == std::vector<uint8_t>{ 0xB0, 0x30, 4 }) shift = true;
     }
     expect(pad, "Fire looper 1 playing sends the RGB pad SysEx for pad 50 in green");
-    expect(shift, "Fire held SHIFT lights its button with a CC");
+    expect(shift, "Fire held SHIFT lights its two-colour button bright amber (4) with a CC");
+}
+
+static void nanoKontrol2Leds() {
+    const ControllerProfile& p = byName("nanoKONTROL2");
+    expect(p.sysexReply != nullptr && p.initLen == sizeof kNanoKontrol2DumpRequest, "nanoKONTROL2 asks for its scene at open and answers it");
+    uint8_t data[kNanoKontrol2DataLen];
+    for (size_t i = 0; i < sizeof data; i++) data[i] = (uint8_t)((i * 37 + 11) & 0xFF);
+    data[kNanoKontrol2LedModeIndex] = 0;
+    std::vector<uint8_t> dump = { 0xF0, 0x42, 0x40 };
+    dump.insert(dump.end(), kNanoKontrol2SceneHeader, kNanoKontrol2SceneHeader + sizeof kNanoKontrol2SceneHeader);
+    uint8_t packed[kNanoKontrol2PackedLen + 8];
+    const size_t pn = korgPack(data, sizeof data, packed, sizeof packed);
+    expect(pn == kNanoKontrol2PackedLen, "339 data bytes pack to 388", (int)pn);
+    dump.insert(dump.end(), packed, packed + pn);
+    dump.push_back(0xF7);
+    expect(dump.size() == 402, "a scene dump is 402 bytes", (int)dump.size());
+    MidiParser parser;
+    MidiMsg m{};
+    const uint8_t* sx = nullptr;
+    size_t sxLen = 0;
+    bool got = false;
+    for (uint8_t b : dump) { parser.feed(b, m); if (parser.takeSysex(sx, sxLen)) got = true; }
+    expect(got && sxLen == dump.size(), "the parser hands over the whole SysEx", (int)sxLen);
+    uint8_t reply[512];
+    const size_t rn = p.sysexReply(sx, sxLen, reply, sizeof reply);
+    expect(rn == dump.size(), "the reply is a whole scene", (int)rn);
+    expect(rn && std::memcmp(reply, dump.data(), 13) == 0 && reply[rn - 1] == 0xF7, "the reply keeps the scene header");
+    uint8_t back[kNanoKontrol2DataLen + 8];
+    const size_t bn = korgUnpack(reply + 13, kNanoKontrol2PackedLen, back, sizeof back);
+    bool same = bn == kNanoKontrol2DataLen && back[kNanoKontrol2LedModeIndex] == 1;
+    for (size_t i = 0; same && i < kNanoKontrol2DataLen; i++) if (i != kNanoKontrol2LedModeIndex && back[i] != data[i]) same = false;
+    expect(same, "only the LED mode byte changes, to External");
+    for (size_t i = 13; i + 1 < rn; i++) if (reply[i] & 0x80) { expect(false, "reply body is 7-bit", (int)i); break; }
+    expect(p.sysexReply(reply, rn, reply, sizeof reply) == 0, "a scene already in External mode is not sent again");
+    std::vector<uint8_t> other = dump;
+    other[8] = 0x11;
+    expect(p.sysexReply(other.data(), other.size(), reply, sizeof reply) == 0, "an unrelated SysEx is ignored");
 }
 
 static void triggerXform() {
@@ -412,7 +449,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--wrong-expectation")) wrong = true;
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
-    launchpadX(); launchpadMk1(); fire(); relativeAndTrigger(); pages(); triggerXform();
+    launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

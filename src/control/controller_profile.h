@@ -36,11 +36,15 @@ class MidiParser {
 public:
     bool feed(uint8_t b, MidiMsg& out) {
         if (b >= 0xF8) return false;
-        if (b == 0xF0) { inSysex_ = true; status_ = 0; return false; }
-        if (b == 0xF7) { inSysex_ = false; status_ = 0; return false; }
+        if (b == 0xF0) { inSysex_ = true; status_ = 0; sysexLen_ = 0; sysexReady_ = false; sysex_[sysexLen_++] = b; return false; }
+        if (b == 0xF7) {
+            if (inSysex_ && sysexLen_ < sizeof sysex_) { sysex_[sysexLen_++] = b; sysexReady_ = true; }
+            inSysex_ = false; status_ = 0; return false;
+        }
         if (b >= 0xF1) { inSysex_ = false; status_ = 0; return false; }
         if (b & 0x80) { inSysex_ = false; status_ = b; have_ = 0; return false; }
-        if (inSysex_ || !status_) return false;
+        if (inSysex_) { if (sysexLen_ < sizeof sysex_ - 1) sysex_[sysexLen_++] = b; else inSysex_ = false; return false; }
+        if (!status_) return false;
         const uint8_t type = status_ & 0xF0;
         const bool twoByte = type == kProgramChange || type == kChannelPressure;
         if (twoByte) { out = { type, (uint8_t)(status_ & 0x0F), b, 0 }; return true; }
@@ -49,11 +53,21 @@ public:
         out = { type, (uint8_t)(status_ & 0x0F), d1_, b };
         return true;
     }
+    bool takeSysex(const uint8_t*& data, size_t& len) {
+        if (!sysexReady_) return false;
+        sysexReady_ = false;
+        data = sysex_;
+        len = sysexLen_;
+        return true;
+    }
 private:
     uint8_t status_ = 0;
     uint8_t d1_ = 0;
     uint8_t have_ = 0;
     bool inSysex_ = false;
+    bool sysexReady_ = false;
+    size_t sysexLen_ = 0;
+    uint8_t sysex_[512] = {};
 };
 
 enum Colour : uint8_t { cOff, cGreen, cRed, cYellow, cBlue, cWhite, cPurple, cCyan, cOrange, kColourCount };
@@ -88,6 +102,7 @@ struct ProfileRow {
     uint8_t idle = cOff;
     uint8_t page = 0;
     int16_t ledFirst = -1;
+    uint8_t ledOn = 0;
 };
 
 enum class LedProto : uint8_t { None, ApcRaw, Velocity, Sysex };
@@ -107,6 +122,7 @@ struct LedStyle {
     uint8_t sysexPrefixLen = 0;
     const uint8_t* rgbTriples = nullptr;
     bool singleUsesCc = false;
+    uint8_t maxSysexPerFlush = 0;
 };
 
 struct ControllerProfile {
@@ -124,6 +140,7 @@ struct ControllerProfile {
     bool passthrough;
     bool witnessed;
     const char* layout;
+    size_t (*sysexReply)(const uint8_t* in, size_t n, uint8_t* out, size_t cap) = nullptr;
 };
 
 constexpr bool isNoteType(uint8_t t) { return t == kNoteOn || t == kNoteOff; }
@@ -199,6 +216,7 @@ public:
             return;
         }
         const bool blinkOn = (nowMs / kSoftBlinkHalfPeriodMs) % 2 == 0;
+        sysexBudget_ = p_.led.maxSysexPerFlush ? p_.led.maxSysexPerFlush : 0xFFFF;
         for (int s = 0; s < slotCount_; s++) {
             const ProfileRow& row = p_.rows[slotRow_[s]];
             if (row.page != 0 && row.page != page_) continue;
@@ -239,6 +257,7 @@ private:
     bool pressed_[kMaxLedSlots] = {};
     uint16_t sent_[kMaxLedSlots];
     uint16_t rawSent_[128];
+    unsigned sysexBudget_ = 0xFFFF;
 
     int slotFor(size_t r, int k) const {
         if (p_.rows[r].led == Led::None) return -1;
@@ -249,6 +268,7 @@ private:
     int apply(const ProfileRow& row, size_t r, int k, const MidiMsg& in, MidiMsg* out) {
         const bool pressed = messagePressed(in);
         const int s = slotFor(r, k);
+        if (s >= 0) sent_[s] = 0xFFFF;
         if (s >= 0 && (row.inType != kControlChange || row.xform == Xform::Gate || row.xform == Xform::Trigger || row.xform == Xform::Page
                        || row.xform == Xform::OctaveDown || row.xform == Xform::OctaveUp || isNoteType(row.outType))) pressed_[s] = pressed;
         const uint8_t d1 = row.outFixed ? row.outFirst : (uint8_t)(row.outFirst + k);
@@ -326,10 +346,11 @@ private:
         bool hwBlink = false, flash = false;
         if (row.led == Led::Single) {
             channel = L.singleChannel >= 0 ? (uint8_t)L.singleChannel : rowCh;
+            const uint8_t on = row.ledOn ? row.ledOn : L.singleOn;
             if (st.colour == cOff) value = L.singleOff;
-            else if (!st.blink) value = L.singleOn;
+            else if (!st.blink) value = on;
             else if (L.singleBlink >= 0) value = (uint8_t)L.singleBlink;
-            else value = blinkOn ? L.singleOn : L.singleOff;
+            else value = blinkOn ? on : L.singleOff;
         } else {
             channel = L.rgbChannel >= 0 ? (uint8_t)L.rgbChannel : rowCh;
             uint8_t colour = st.colour < (uint8_t)kColourCount ? st.colour : (uint8_t)cOff;
@@ -344,6 +365,8 @@ private:
         if (sent_[s] == key) return;
         bool ok = true;
         if (L.proto == LedProto::Sysex && row.led != Led::Single) {
+            if (!sysexBudget_) return;
+            sysexBudget_--;
             uint8_t msg[48];
             size_t n = 0;
             for (uint8_t i = 0; i < L.sysexPrefixLen && n < sizeof msg - 3; i++) msg[n++] = L.sysexPrefix[i];

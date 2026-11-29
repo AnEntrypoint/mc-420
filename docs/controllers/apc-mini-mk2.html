@@ -65,7 +65,7 @@
 <tr><td>Card name match</td><td>APC mini mk2</td></tr>
 <tr><td>Ports</td><td>port 0: 8x8: APC grid rows 1-5, perform row 6, keys rows 7-8; track/scene buttons as APC</td></tr>
 <tr><td>LED feedback</td><td>note/CC velocity in the device palette; blink drawn in software at 2 Hz</td></tr>
-<tr><td>At open</td><td>nothing to send</td></tr>
+<tr><td>At open</td><td>sends its mode-select message so the host owns the controls and LEDs; the exit message is sent at close</td></tr>
 </table>
 <h2>Layout</h2>
 <div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
