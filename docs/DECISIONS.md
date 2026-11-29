@@ -806,3 +806,11 @@ Why: owner request, 2026-11-28, to make the instrument lighter and free the pad.
 
 Record: every removed path is listed in `specs/mc-420-removed-modal-synth.md`; the removed ADR texts are in git history before this commit.
 
+
+## ADR-039 — Both inputs boot processed-looped (2026-11-29)
+
+Decision: `config/aloop.conf` ships `input1_mode = processed` and `input2_mode = processed`, so both inputs start effected and loopable. Pads 14 and 22 still switch either input to passthrough, and that choice still survives a service restart through `/run/aloop/input_modes`.
+
+Why: owner request, 2026-11-29. Input 1 booting in passthrough was invisible on every controller that cannot light pads 14/22 (most of the newly supported profiles), so a take silently missed input 1. Starting both inputs the same way removes that hidden state.
+
+Record: replaces the input-1 passthrough boot default in the final rig state. A Pi that boots from its own SD keeps its existing `/etc/aloop.conf` until that file is updated or the image is rebuilt.
