@@ -59,7 +59,7 @@
 <nav><a href="../index.html">manual</a> / controllers</nav>
 <h1>Controllers</h1>
 <p>Plug in any of these and aloop recognises it by its USB id, or by its name if the id is new. Every recognised controller is opened at once, so a grid and a keyboard play together. Each one is translated to the APC Key 25 controls, and the looper's lights are redrawn on its own LEDs in its own colours.</p>
-<p>41 controllers. Only the APC Key 25 has been checked on hardware so far; the rest are mapped from the makers' documentation.</p>
+<p>49 controllers. Only the APC Key 25 has been checked on hardware so far; the rest are mapped from the makers' documentation.</p>
 <h2>Shared layouts</h2>
 <div class="rule"><b>8x8 grids</b> (APC mini, Launchpads, Push): the bottom five rows are the APC Key 25 grid, so a pad does the same thing on every grid. Row 6 is the perform row; rows 7-8 are a keyboard in fourths from middle C (C white, other notes blue, held green). Top or track buttons are the APC track buttons; side or scene buttons are microrepeat, then stop all, clear all and clip export.</div>
 <pre>row 8  keys  F4 ..
@@ -123,9 +123,17 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 <h2>Arturia</h2>
 <div class="cards">
 <a class="card" href="minilab-mkii.html"><b>MiniLab mkII</b><small>pads 1-8 loopers, pads 9-16 functions, keys</small><small>1c75:0289 &middot; LED feedback &middot; unwitnessed</small></a>
-<a class="card" href="minilab-3.html"><b>MiniLab 3</b><small>DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots</small><small>1c75:020b 1c75:220b &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="minilab-3.html"><b>MiniLab 3</b><small>DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots, RGB pads</small><small>1c75:020b 1c75:220b &middot; LED feedback &middot; unwitnessed</small></a>
 <a class="card" href="beatstep.html"><b>BeatStep</b><small>bottom pads loopers 1-8, top pads functions, top knobs FX slots</small><small>1c75:0206 &middot; no LED feedback &middot; unwitnessed</small></a>
-<a class="card" href="arturia-keyboard.html"><b>Arturia keyboard</b><small>keyboard companion</small><small>1c75:0288 1c75:0204 1c75:0218 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-essential-mk3.html"><b>KeyLab Essential mk3</b><small>DAW mode; pad bank A loopers 1-8, bank B functions, faders FX slots, encoders APC knobs, transport</small><small>1c75:024c 1c75:028c 1c75:02cc &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-mkii.html"><b>KeyLab mkII</b><small>DAW mode; 16 pads loopers, mute row loopers 17-20 + FX, select row SHIFT/sustain/clear/microrepeat, faders FX slots</small><small>1c75:024b 1c75:028b 1c75:02cb &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-essential-mk1.html"><b>KeyLab Essential mk1</b><small>DAW mode; 8 pads loopers 1-8, faders FX slots, encoders APC knobs, transport</small><small>1c75:024a 1c75:028a 1c75:02ca &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="arturia-keyboard.html"><b>Arturia keyboard</b><small>keyboard companion</small><small>1c75:0288 1c75:0204 1c75:0218 1c75:0287 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Other</h2>
+<div class="cards">
+<a class="card" href="keystep-37.html"><b>KeyStep 37</b><small>keyboard companion; white and blue knob banks = FX slots</small><small>matched by name &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="komplete-kontrol-a-m.html"><b>Komplete Kontrol A/M</b><small>keyboard companion: keys, wheels, sustain (knobs need NI software)</small><small>17cc:1730 17cc:1740 17cc:1750 17cc:1860 &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <h2>Behringer</h2>
 <div class="cards">
@@ -133,7 +141,16 @@ row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
 </div>
 <h2>Alesis</h2>
 <div class="cards">
-<a class="card" href="alesis-v.html"><b>Alesis V</b><small>keys, pads loopers 1-8, knobs FX slots</small><small>13b2:0086 13b2:0087 13b2:0088 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="alesis-vi.html"><b>Alesis VI</b><small>keys, 16 pads loopers 1-16, knobs FX slots, transport</small><small>13b2:0083 13b2:0084 13b2:0085 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="alesis-v.html"><b>Alesis V</b><small>keys, pads loopers 1-8, knobs FX slots</small><small>13b2:0086 13b2:0087 13b2:0088 13b2:00b0 13b2:00b1 13b2:00a2 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Nektar</h2>
+<div class="cards">
+<a class="card" href="nektar-impact-gx-se.html"><b>Nektar Impact / GX / SE</b><small>keyboard companion: keys, wheels, sustain</small><small>2467:2016 2467:2015 2467:2017 2467:2018 2467:2012 2467:2019 2467:2033 2467:2034 2467:2006 2467:2035 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Roland</h2>
+<div class="cards">
+<a class="card" href="roland-a-pro.html"><b>Roland A-PRO</b><small>keys, knobs APC knobs, sliders FX slots, transport, S1 SHIFT, S2 sustain</small><small>0582:010f &middot; no LED feedback &middot; unwitnessed</small></a>
 </div>
 <h2>M-Audio</h2>
 <div class="cards">

@@ -311,11 +311,11 @@ inline Panel nanoPad2Panel() {
     const char* names[3] = { "Scene 1", "Scene 2", "Scene 3" };
     for (int scene = 0; scene < 3; scene++) {
         PanelBuilder b;
-        b.grid(0, 0, 2, 8, kNoteOn, 0, [scene](int r, int c) { return 36 + scene * 16 + (r == 0 ? 8 : 0) + c; });
+        b.grid(0, 0, 2, 8, kNoteOn, 0, [scene](int r, int c) { return 36 + scene * 16 + 2 * c + (r == 0 ? 1 : 0); });
         b.strip(8.5f, 0, 3, 2, kControlChange, 0, 1, "X-Y pad");
         views.push_back(View{ names[scene], 0, b.take() });
     }
-    return Panel{ views, "Pad note order per position is assumed ascending; Korg's chart may zig-zag. X is absolute pitch, Y is FX slot 1." };
+    return Panel{ views, "Factory pad notes zig-zag: the bottom row sends the even notes, the top row the odd notes (orientation assumed). X is absolute pitch, Y is FX slot 1." };
 }
 
 inline Panel miniLabMk2Panel() {
@@ -323,11 +323,15 @@ inline Panel miniLabMk2Panel() {
     for (int bank = 0; bank < 2; bank++) {
         PanelBuilder b;
         b.strip(0, 0, 0.8f, 2, kPitchBend, 0, 0, "pitch");
-        b.row(1.5f, 1, 8, kNoteOn, 9, [bank](int i) { return 36 + bank * 8 + i; }, Shape::Pad);
-        b.keys(0, 2.5f, 10, 0, "25 keys + sustain");
+        b.one(1.5f, 0, kControlChange, 0, 7, Shape::Knob);
+        b.row(2.5f, 0, 7, kControlChange, 0, [](int i) { return kMiniLabMk2TopKnobs[i]; }, Shape::Knob);
+        b.one(1.5f, 1, kControlChange, 0, 114, Shape::Knob);
+        b.row(2.5f, 1, 7, kControlChange, 0, [](int i) { const int t[7] = { 18, 19, 16, 17, 91, 79, 72 }; return t[i]; }, Shape::Knob);
+        b.row(1.5f, 2.2f, 8, kNoteOn, 9, [bank](int i) { return 36 + bank * 8 + i; }, Shape::Pad);
+        b.keys(0, 3.5f, 10, 0, "25 keys + sustain");
         views.push_back(View{ bank ? "Pads 9-16" : "Pads 1-8", 0, b.take() });
     }
-    return Panel{ views, "Pad colours are set over SysEx. Knob CCs are user presets and are not mapped." };
+    return Panel{ views, "Pad colours are set over SysEx. Knob CCs are the factory user preset; knobs 1 and 9 change with the Analog Lab memory and are not mapped." };
 }
 
 inline Panel miniLab3Panel() {
@@ -390,6 +394,60 @@ inline Panel alesisVPanel() {
     return Panel{ { View{ "", 0, b.take() } }, "Pad notes are assumed." };
 }
 
+
+inline Panel keyLabEssentialMk3Panel() {
+    std::vector<View> views;
+    for (int bank = 0; bank < 2; bank++) {
+        PanelBuilder b;
+        b.strip(0, 0, 0.8f, 2, kPitchBend, 0, 0, "pitch");
+        b.grid(1.2f, 0, 2, 4, kNoteOn, 9, [bank](int r, int c) { return 36 + bank * 8 + (r == 0 ? 4 : 0) + c; });
+        b.row(5.6f, 0, 9, kControlChange, 0, [](int i) { return 96 + i; }, Shape::Knob);
+        b.row(5.6f, 1, 9, kControlChange, 0, [](int i) { return 105 + i; }, Shape::Fader);
+        b.row(1.2f, 2.2f, 8, kControlChange, 0, [](int i) { return 20 + i; });
+        b.row(9.4f, 2.2f, 4, kControlChange, 0, [](int i) { return 44 + i; });
+        b.keys(0, 3.5f, 14, 0, "49/61/88 keys + sustain");
+        views.push_back(View{ bank ? "Pad bank B" : "Pad bank A", 0, b.take() });
+    }
+    return Panel{ views, "DAW mode is entered at open. Play is left unmapped." };
+}
+
+inline Panel keyLabMk2Panel(bool essential) {
+    PanelBuilder b(1);
+    if (essential) b.grid(0, 0, 2, 4, kNoteOn, 9, [](int r, int c) { return 36 + (r == 0 ? 4 : 0) + c; });
+    else b.grid(0, 0, 2, 8, kNoteOn, 9, [](int r, int c) { return (r == 0 ? (c < 4 ? 40 : 44) : (c < 4 ? 36 : 40)) + c; });
+    const float x = essential ? 5 : 9;
+    b.row(x, 0, 8, kControlChange, 0, [](int i) { return 16 + i; }, Shape::Knob);
+    for (int i = 0; i < 9; i++) b.one(x + i, 1, kPitchBend, (uint8_t)i, 0, Shape::Fader);
+    if (!essential) {
+        b.row(x, 2, 8, kNoteOn, 0, [](int i) { return 16 + i; });
+        b.row(x, 3, 8, kNoteOn, 0, [](int i) { return 24 + i; });
+    }
+    b.row(0, 2.2f, 6, kNoteOn, 0, [](int i) { const int t[6] = { 91, 92, 93, 94, 95, 86 }; return t[i]; });
+    b.port(0).keys(0, 4.5f, 16, 0, "keys + wheels + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "DAW mode (Mackie-style) is selected at open: faders send pitch bend per channel and encoders are relative." };
+}
+
+inline Panel rolandAProPanel() {
+    PanelBuilder b;
+    b.row(0, 0, 8, kControlChange, 0, [](int i) { const int t[8] = { 74, 71, 65, 2, 5, 76, 77, 78 }; return t[i]; }, Shape::Knob);
+    b.row(0, 1, 8, kControlChange, 0, [](int i) { const int t[8] = { 73, 75, 72, 91, 92, 93, 94, 95 }; return t[i]; }, Shape::Fader);
+    b.one(8, 1, kControlChange, 0, 7, Shape::Fader);
+    b.row(9.2f, 0, 2, kControlChange, 0, [](int i) { return 80 + i; });
+    b.row(9.2f, 1, 4, kControlChange, 0, [](int i) { const int t[4] = { 22, 23, 25, 28 }; return t[i]; });
+    b.keys(0, 2.5f, 14, 0, "keys + bender + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "Pads share the key channel and are not mapped." };
+}
+
+inline Panel alesisViPanel() {
+    PanelBuilder b;
+    b.row(0, 0, 12, kControlChange, 0, [](int i) { return 20 + i; }, Shape::Knob);
+    b.grid(0, 1.2f, 2, 8, kNoteOn, 9, [](int r, int c) { return 36 + (r == 0 ? 8 : 0) + c; });
+    b.row(8.5f, 1.2f, 3, kControlChange, 0, [](int i) { const int t[3] = { 116, 117, 115 }; return t[i]; });
+    b.row(8.5f, 2.2f, 3, kControlChange, 0, [](int i) { const int t[3] = { 118, 119, 114 }; return t[i]; });
+    b.keys(0, 3.5f, 14, 0, "keys + wheels + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "Pad notes and orientation are assumed." };
+}
+
 inline Panel panelFor(const std::string& device) {
     if (device == "APC Key 25") return apcKey25Panel(false);
     if (device == "APC Key 25 mk2") return apcKey25Panel(true);
@@ -428,6 +486,12 @@ inline Panel panelFor(const std::string& device) {
     if (device == "Push 2") return pushPanel(true);
     if (device == "Push 1") return pushPanel(false);
     if (device == "Alesis V") return alesisVPanel();
+    if (device == "Alesis VI") return alesisViPanel();
+    if (device == "KeyLab Essential mk3") return keyLabEssentialMk3Panel();
+    if (device == "KeyLab mkII") return keyLabMk2Panel(false);
+    if (device == "KeyLab Essential mk1") return keyLabMk2Panel(true);
+    if (device == "KeyStep 37") return keyboardPanel("37 keys + strips + sustain", true, 74, 4);
+    if (device == "Roland A-PRO") return rolandAProPanel();
     return keyboardPanel("keys + sustain", false, 0, 0);
 }
 

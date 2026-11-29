@@ -105,6 +105,7 @@ struct LedStyle {
     int8_t singleChannel = -1;
     const uint8_t* sysexPrefix = nullptr;
     uint8_t sysexPrefixLen = 0;
+    const uint8_t* rgbTriples = nullptr;
 };
 
 struct ControllerProfile {
@@ -330,12 +331,13 @@ private:
             else value = blinkOn ? L.singleOn : L.singleOff;
         } else {
             channel = L.rgbChannel >= 0 ? (uint8_t)L.rgbChannel : rowCh;
-            value = L.rgb[st.colour < (uint8_t)kColourCount ? st.colour : (uint8_t)cOff];
-            if (st.blink && st.colour != cOff) {
-                if (L.blink == Blink::Software) value = blinkOn ? value : L.rgb[cOff];
+            uint8_t colour = st.colour < (uint8_t)kColourCount ? st.colour : (uint8_t)cOff;
+            if (st.blink && colour != cOff) {
+                if (L.blink == Blink::Software) colour = blinkOn ? colour : (uint8_t)cOff;
                 else if (L.blink == Blink::Channel) hwBlink = true;
                 else flash = true;
             }
+            value = L.rgbTriples ? colour : L.rgb[colour];
         }
         const uint16_t key = (uint16_t)(value | (hwBlink ? 0x100 : 0) | (flash ? 0x200 : 0) | (channel << 10));
         if (sent_[s] == key) return;
@@ -344,7 +346,10 @@ private:
             uint8_t msg[48];
             size_t n = 0;
             for (uint8_t i = 0; i < L.sysexPrefixLen && n < sizeof msg - 3; i++) msg[n++] = L.sysexPrefix[i];
-            msg[n++] = addr; msg[n++] = value & 0x7F; msg[n++] = 0xF7;
+            msg[n++] = addr;
+            if (L.rgbTriples) for (int i = 0; i < 3; i++) msg[n++] = L.rgbTriples[value * 3 + i] & 0x7F;
+            else msg[n++] = value & 0x7F;
+            msg[n++] = 0xF7;
             ok = send(msg, n);
         } else if (flash) {
             const uint8_t base[3] = { (uint8_t)(status | (channel & 15)), addr, L.rgb[cOff] };
