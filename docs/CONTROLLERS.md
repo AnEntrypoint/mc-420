@@ -1535,41 +1535,53 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 36-39 ch 1 | looper 1, looper 2, looper 3, looper 4 |
-| all | note 40-43 ch 1 | looper 5, looper 6, looper 7, looper 8 |
-| all | note 44-47 ch 1 | looper 9, looper 10, looper 11, looper 12 |
-| all | note 48-51 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| all | note 36 ch 1 | looper 1 |
+| all | note 37 ch 1 | looper 9 |
 | all | note 52 ch 1 | looper 17 |
-| all | note 53 ch 1 | looper 18 |
-| all | note 54 ch 1 | looper 19 |
-| all | note 55 ch 1 | looper 20 |
-| all | note 56 ch 1 | SHIFT |
-| all | note 57 ch 1 | sustain |
-| all | note 58 ch 1 | stop all |
-| all | note 59 ch 1 | clear all |
-| all | note 60 ch 1 | microrepeat 1/1 |
-| all | note 61 ch 1 | microrepeat 1/2 |
-| all | note 62 ch 1 | microrepeat 1/4 |
-| all | note 63 ch 1 | microrepeat 1/8 |
-| all | note 64 ch 1 | Dub FX bank |
-| all | note 65 ch 1 | Guitar FX bank |
-| all | note 66 ch 1 | LofiFx / granulator |
-| all | note 67 ch 1 | live pitch engage |
+| all | note 53 ch 1 | SHIFT |
 | all | note 68 ch 1 | preset 1 |
-| all | note 69 ch 1 | preset 2 |
-| all | note 70 ch 1 | preset 3 |
-| all | note 71 ch 1 | preset 4 |
-| all | note 72 ch 1 | preset 5 |
-| all | note 73 ch 1 | preset 6 |
-| all | note 74 ch 1 | preset 7 |
-| all | note 75 ch 1 | preset 8 |
-| all | note 76 ch 1 | preset 9 |
-| all | note 77 ch 1 | preset 10 |
-| all | note 78 ch 1 | quant mode |
-| all | note 79 ch 1 | input 1 route |
-| all | note 80 ch 1 | input 2 route |
-| all | note 81 ch 1 | gate mod |
-| all | note 82 ch 1 | half speed |
+| all | note 69 ch 1 | preset 9 |
+| all | note 38 ch 1 | looper 2 |
+| all | note 39 ch 1 | looper 10 |
+| all | note 54 ch 1 | looper 18 |
+| all | note 55 ch 1 | sustain |
+| all | note 70 ch 1 | preset 2 |
+| all | note 71 ch 1 | preset 10 |
+| all | note 40 ch 1 | looper 3 |
+| all | note 41 ch 1 | looper 11 |
+| all | note 56 ch 1 | looper 19 |
+| all | note 57 ch 1 | stop all |
+| all | note 72 ch 1 | preset 3 |
+| all | note 73 ch 1 | quant mode |
+| all | note 42 ch 1 | looper 4 |
+| all | note 43 ch 1 | looper 12 |
+| all | note 58 ch 1 | looper 20 |
+| all | note 59 ch 1 | clear all |
+| all | note 74 ch 1 | preset 4 |
+| all | note 75 ch 1 | input 1 route |
+| all | note 44 ch 1 | looper 5 |
+| all | note 45 ch 1 | looper 13 |
+| all | note 60 ch 1 | live pitch engage |
+| all | note 61 ch 1 | microrepeat 1/1 |
+| all | note 76 ch 1 | preset 5 |
+| all | note 77 ch 1 | input 2 route |
+| all | note 46 ch 1 | looper 6 |
+| all | note 47 ch 1 | looper 14 |
+| all | note 62 ch 1 | Dub FX bank |
+| all | note 63 ch 1 | microrepeat 1/2 |
+| all | note 78 ch 1 | preset 6 |
+| all | note 79 ch 1 | gate mod |
+| all | note 48 ch 1 | looper 7 |
+| all | note 49 ch 1 | looper 15 |
+| all | note 64 ch 1 | Guitar FX bank |
+| all | note 65 ch 1 | microrepeat 1/4 |
+| all | note 80 ch 1 | preset 7 |
+| all | note 81 ch 1 | half speed |
+| all | note 50 ch 1 | looper 8 |
+| all | note 51 ch 1 | looper 16 |
+| all | note 66 ch 1 | LofiFx / granulator |
+| all | note 67 ch 1 | microrepeat 1/8 |
+| all | note 82 ch 1 | preset 8 |
 | all | note 83 ch 1 | double speed |
 | all | cc 1 ch 1 | absolute pitch |
 | all | cc 2 ch 1 | FX slot 1 |
@@ -1610,6 +1622,15 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 49 ch 10 | Guitar FX bank |
 | all | note 50 ch 10 | LofiFx / granulator |
 | all | note 51 ch 10 | live pitch engage |
+| all | cc 74 ch any | FX slot 2 |
+| all | cc 71 ch any | FX slot 3 |
+| all | cc 76 ch any | FX slot 4 |
+| all | cc 77 ch any | FX slot 5 |
+| all | cc 93 ch any | FX slot 6 |
+| all | cc 73 ch any | FX slot 7 |
+| all | cc 75 ch any | FX slot 8 |
+| all | cc 18 ch any | absolute pitch |
+| all | cc 19 ch any | LP slope |
 | all | note 0-127 ch 1 | keys 0-127 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
@@ -1619,8 +1640,8 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: 1c75:020b 1c75:220b
 - card name match: Minilab3|MiniLab 3
 - port: 0
-- layout: DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots
-- LED feedback: none
+- layout: DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots, RGB pads
+- LED feedback: SysEx per pad
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 
 | page | message | does |
@@ -1645,7 +1666,12 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 117 ch any | FX slot 8 |
 | all | cc 14 ch any | absolute pitch |
 | all | cc 15 ch any | LP slope |
+| all | cc 30 ch any | FX slot 1 |
+| all | cc 31 ch any | FX slot 2 |
 | all | cc 27 ch any | SHIFT |
+| all | cc 106 ch any | stop all |
+| all | cc 108 ch any | clip export |
+| all | cc 105 ch any | quant mode |
 | all | note 0-127 ch 1 | keys 0-127 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
@@ -1682,10 +1708,214 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 114 ch 1 | absolute pitch |
 | all | cc 18 ch 1 | LP slope |
 
+## KeyLab Essential mk3
+
+- USB id: 1c75:024c 1c75:028c 1c75:02cc
+- card name match: KeyLab Essential 49 mk3|KeyLab Essential 61 mk3|KeyLab Essential 88 mk3|KeyLab Essential mk3
+- port: 0
+- layout: DAW mode; pad bank A loopers 1-8, bank B functions, faders FX slots, encoders APC knobs, transport
+- LED feedback: SysEx per pad
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44 ch 10 | SHIFT |
+| all | note 45 ch 10 | sustain |
+| all | note 46 ch 10 | stop all |
+| all | note 47 ch 10 | clear all |
+| all | note 48 ch 10 | Dub FX bank |
+| all | note 49 ch 10 | Guitar FX bank |
+| all | note 50 ch 10 | LofiFx / granulator |
+| all | note 51 ch 10 | live pitch engage |
+| all | cc 96 ch 1 | FX slot 1 |
+| all | cc 97 ch 1 | FX slot 2 |
+| all | cc 98 ch 1 | FX slot 3 |
+| all | cc 99 ch 1 | FX slot 4 |
+| all | cc 100 ch 1 | absolute pitch |
+| all | cc 101 ch 1 | FX slot 8 |
+| all | cc 102 ch 1 | FX slot 5 |
+| all | cc 103 ch 1 | FX slot 6 |
+| all | cc 104 ch 1 | FX slot 7 |
+| all | cc 105 ch 1 | FX slot 1 |
+| all | cc 106 ch 1 | FX slot 2 |
+| all | cc 107 ch 1 | FX slot 3 |
+| all | cc 108 ch 1 | FX slot 4 |
+| all | cc 109 ch 1 | FX slot 5 |
+| all | cc 110 ch 1 | FX slot 6 |
+| all | cc 111 ch 1 | FX slot 7 |
+| all | cc 112 ch 1 | FX slot 8 |
+| all | cc 113 ch 1 | LP slope |
+| all | cc 20 ch 1 | stop all |
+| all | cc 22 ch 1 | clip export |
+| all | cc 24 ch 1 | quant mode |
+| all | cc 25 ch 1 | half speed |
+| all | cc 26 ch 1 | double speed |
+| all | cc 27 ch 1 | gate mod |
+| all | cc 44 ch 1 | microrepeat 1/1 |
+| all | cc 45 ch 1 | microrepeat 1/2 |
+| all | cc 46 ch 1 | microrepeat 1/4 |
+| all | cc 47 ch 1 | microrepeat 1/8 |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## KeyLab mkII DAW
+
+- USB id: 1c75:024b 1c75:028b 1c75:02cb
+- card name match: KeyLab mkII
+- port: 1
+- layout: DAW mode; 16 pads loopers, mute row loopers 17-20 + FX, select row SHIFT/sustain/clear/microrepeat, faders FX slots
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
+| all | note 36-39 ch 11 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 11 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 11 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 11 | looper 13, looper 14, looper 15, looper 16 |
+| all | note 16 ch 1 | looper 17 |
+| all | note 17 ch 1 | looper 18 |
+| all | note 18 ch 1 | looper 19 |
+| all | note 19 ch 1 | looper 20 |
+| all | note 20 ch 1 | live pitch engage |
+| all | note 21 ch 1 | Dub FX bank |
+| all | note 22 ch 1 | Guitar FX bank |
+| all | note 23 ch 1 | LofiFx / granulator |
+| all | note 24 ch 1 | SHIFT |
+| all | note 25 ch 1 | sustain |
+| all | note 26 ch 1 | clear all |
+| all | note 27 ch 1 | microrepeat 1/1 |
+| all | note 28 ch 1 | microrepeat 1/2 |
+| all | note 29 ch 1 | microrepeat 1/4 |
+| all | note 30 ch 1 | microrepeat 1/8 |
+| all | note 31 ch 1 | microrepeat 1/16 |
+| all | note 93 ch 1 | stop all |
+| all | note 95 ch 1 | clip export |
+| all | note 86 ch 1 | quant mode |
+| all | note 91 ch 1 | half speed |
+| all | note 92 ch 1 | double speed |
+| all | pitch bend ch 1 | FX slot 1 |
+| all | pitch bend ch 2 | FX slot 2 |
+| all | pitch bend ch 3 | FX slot 3 |
+| all | pitch bend ch 4 | FX slot 4 |
+| all | pitch bend ch 5 | FX slot 5 |
+| all | pitch bend ch 6 | FX slot 6 |
+| all | pitch bend ch 7 | FX slot 7 |
+| all | pitch bend ch 8 | FX slot 8 |
+| all | pitch bend ch 9 | LP slope |
+| all | cc 16 ch 1 | FX slot 1 (relative) |
+| all | cc 17 ch 1 | FX slot 2 (relative) |
+| all | cc 18 ch 1 | FX slot 3 (relative) |
+| all | cc 19 ch 1 | FX slot 4 (relative) |
+| all | cc 20 ch 1 | absolute pitch (relative) |
+| all | cc 21 ch 1 | FX slot 8 (relative) |
+| all | cc 22 ch 1 | FX slot 5 (relative) |
+| all | cc 23 ch 1 | FX slot 6 (relative) |
+
+## KeyLab mkII keys
+
+- USB id: 1c75:024b 1c75:028b 1c75:02cb
+- card name match: KeyLab mkII
+- port: 0
+- layout: keybed, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## KeyLab Essential mk1 DAW
+
+- USB id: 1c75:024a 1c75:028a 1c75:02ca
+- card name match: KeyLab Essential
+- port: 1
+- layout: DAW mode; 8 pads loopers 1-8, faders FX slots, encoders APC knobs, transport
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 36-39 ch 11 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 11 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 93 ch 1 | stop all |
+| all | note 95 ch 1 | clip export |
+| all | note 86 ch 1 | quant mode |
+| all | note 91 ch 1 | half speed |
+| all | note 92 ch 1 | double speed |
+| all | pitch bend ch 1 | FX slot 1 |
+| all | pitch bend ch 2 | FX slot 2 |
+| all | pitch bend ch 3 | FX slot 3 |
+| all | pitch bend ch 4 | FX slot 4 |
+| all | pitch bend ch 5 | FX slot 5 |
+| all | pitch bend ch 6 | FX slot 6 |
+| all | pitch bend ch 7 | FX slot 7 |
+| all | pitch bend ch 8 | FX slot 8 |
+| all | pitch bend ch 9 | LP slope |
+| all | cc 16 ch 1 | FX slot 1 (relative) |
+| all | cc 17 ch 1 | FX slot 2 (relative) |
+| all | cc 18 ch 1 | FX slot 3 (relative) |
+| all | cc 19 ch 1 | FX slot 4 (relative) |
+| all | cc 20 ch 1 | absolute pitch (relative) |
+| all | cc 21 ch 1 | FX slot 8 (relative) |
+| all | cc 22 ch 1 | FX slot 5 (relative) |
+| all | cc 23 ch 1 | FX slot 6 (relative) |
+
+## KeyLab Essential mk1 keys
+
+- USB id: 1c75:024a 1c75:028a 1c75:02ca
+- card name match: KeyLab Essential
+- port: 0
+- layout: keybed, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## KeyStep 37
+
+- USB id: (none)
+- card name match: KeyStep 37
+- port: 0
+- layout: keyboard companion; white and blue knob banks = FX slots
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+| all | cc 74 ch any | FX slot 1 |
+| all | cc 71 ch any | FX slot 2 |
+| all | cc 76 ch any | FX slot 3 |
+| all | cc 77 ch any | FX slot 4 |
+| all | cc 73 ch any | FX slot 5 |
+| all | cc 75 ch any | FX slot 6 |
+| all | cc 79 ch any | FX slot 7 |
+| all | cc 72 ch any | FX slot 8 |
+| all | cc 18 ch any | absolute pitch |
+| all | cc 19 ch any | LP slope |
+
 ## Arturia keyboard
 
-- USB id: 1c75:0288 1c75:0204 1c75:0218
-- card name match: KeyStep|MiniLab
+- USB id: 1c75:0288 1c75:0204 1c75:0218 1c75:0287
+- card name match: KeyStep 32|KeyStep Pro|BeatStep Pro|MiniLab
 - port: 0
 - layout: keyboard companion
 - LED feedback: none
@@ -1819,10 +2049,46 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
 
+## Alesis VI
+
+- USB id: 13b2:0083 13b2:0084 13b2:0085
+- card name match: VI25|VI49|VI61
+- port: 0
+- layout: keys, 16 pads loopers 1-16, knobs FX slots, transport
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | note 36-39 ch 10 | looper 1, looper 2, looper 3, looper 4 |
+| all | note 40-43 ch 10 | looper 5, looper 6, looper 7, looper 8 |
+| all | note 44-47 ch 10 | looper 9, looper 10, looper 11, looper 12 |
+| all | note 48-51 ch 10 | looper 13, looper 14, looper 15, looper 16 |
+| all | cc 20 ch any | FX slot 1 |
+| all | cc 21 ch any | FX slot 2 |
+| all | cc 22 ch any | FX slot 3 |
+| all | cc 23 ch any | FX slot 4 |
+| all | cc 24 ch any | FX slot 5 |
+| all | cc 25 ch any | FX slot 6 |
+| all | cc 26 ch any | FX slot 7 |
+| all | cc 27 ch any | FX slot 8 |
+| all | cc 28 ch any | FX slot 1 |
+| all | cc 29 ch any | FX slot 2 |
+| all | cc 30 ch any | FX slot 3 |
+| all | cc 31 ch any | FX slot 4 |
+| all | cc 118 ch any | stop all |
+| all | cc 114 ch any | clip export |
+| all | cc 115 ch any | quant mode |
+| all | cc 116 ch any | half speed |
+| all | cc 117 ch any | double speed |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
 ## Alesis V
 
-- USB id: 13b2:0086 13b2:0087 13b2:0088
-- card name match: V25|V49|V61
+- USB id: 13b2:0086 13b2:0087 13b2:0088 13b2:00b0 13b2:00b1 13b2:00a2
+- card name match: V25|V49|V61|VMini
 - port: 0
 - layout: keys, pads loopers 1-8, knobs FX slots
 - LED feedback: none
@@ -1839,6 +2105,74 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 23 ch any | FX slot 4 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
+
+## Komplete Kontrol A/M
+
+- USB id: 17cc:1730 17cc:1740 17cc:1750 17cc:1860
+- card name match: KOMPLETE KONTROL
+- port: 0
+- layout: keyboard companion: keys, wheels, sustain (knobs need NI software)
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Nektar Impact / GX / SE
+
+- USB id: 2467:2016 2467:2015 2467:2017 2467:2018 2467:2012 2467:2019 2467:2033 2467:2034 2467:2006 2467:2035
+- card name match: Impact LX|Impact GX|Nektar SE|Impact
+- port: 0
+- layout: keyboard companion: keys, wheels, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Roland A-PRO
+
+- USB id: 0582:010f
+- card name match: A-PRO
+- port: 0
+- layout: keys, knobs APC knobs, sliders FX slots, transport, S1 SHIFT, S2 sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+| all | cc 74 ch 1 | FX slot 1 |
+| all | cc 71 ch 1 | FX slot 2 |
+| all | cc 65 ch 1 | FX slot 3 |
+| all | cc 2 ch 1 | FX slot 4 |
+| all | cc 5 ch 1 | absolute pitch |
+| all | cc 76 ch 1 | FX slot 8 |
+| all | cc 77 ch 1 | FX slot 5 |
+| all | cc 78 ch 1 | FX slot 6 |
+| all | cc 73 ch 1 | FX slot 1 |
+| all | cc 75 ch 1 | FX slot 2 |
+| all | cc 72 ch 1 | FX slot 3 |
+| all | cc 91 ch 1 | FX slot 4 |
+| all | cc 92 ch 1 | FX slot 5 |
+| all | cc 93 ch 1 | FX slot 6 |
+| all | cc 94 ch 1 | FX slot 7 |
+| all | cc 95 ch 1 | FX slot 8 |
+| all | cc 7 ch 1 | FX slot 7 |
+| all | cc 25 ch 1 | stop all |
+| all | cc 28 ch 1 | clip export |
+| all | cc 22 ch 1 | half speed |
+| all | cc 23 ch 1 | double speed |
+| all | cc 80 ch 1 | SHIFT |
+| all | cc 81 ch 1 | sustain |
 
 ## M-Audio keyboard
 
