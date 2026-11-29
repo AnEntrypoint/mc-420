@@ -125,12 +125,12 @@ constexpr RowTable buildApc40Mk2() {
     addGridBlock(t, kNoteOn, 0, [](int r) { return (uint8_t)(r * 8); });
     for (int i = 0; i < 8; i++) t.add(rowOf(kNoteOn, (int8_t)i, 0x33, 0x33, kNoteOn, kApcPadChannel, (uint8_t)(kApcTrackFirst + i), true, Xform::Gate, Led::Single, cOff, 0));
     for (int i = 0; i < 5; i++) t.add(padNote(0, (uint8_t)(82 + i), (uint8_t)(82 + i), Led::Rgb, cOff));
-    t.add(padNote(0, kApcBtnStopAllNote, kApcBtnStopAllNote, Led::Single));
+    t.add(padNote(0, kApcBtnStopAllNote, kApcBtnStopAllNote, Led::None));
     t.add(padNote(0, kApcBtnClearAllNote, kApcBtnClearAllNote, Led::Single));
     t.add(padNote(0, kApcBtnClipRec, kApcBtnClipRec, Led::Single));
     t.add(padNote(0, kApcBtnShift, kApcBtnShift, Led::None));
-    t.add(padNote(0, 0x64, kApcBtnHalfSpeed, Led::Single));
-    t.add(padNote(0, 0x65, kApcBtnDoubleSpeed, Led::Single));
+    t.add(padNote(0, 0x64, kApcBtnHalfSpeed, Led::None));
+    t.add(padNote(0, 0x65, kApcBtnDoubleSpeed, Led::None));
     for (int i = 0; i < 8; i++) t.add(ccTo(0, (uint8_t)(48 + i), apcKnob(i)));
     t.add(ccTo(0, 14, kApcFxSlot6));
     t.add(ccTo(kAnyChannel, 16, kApcLpSlopeCc));
@@ -179,8 +179,7 @@ inline constexpr RowTable kMpkMiniPlayRows = buildMpkMiniPlay();
 constexpr RowTable buildMpkMiniMk2() {
     RowTable t{};
     t.add(keys(0));
-    t.add(ccTo(kAnyChannel, 1, kApcModWheelCc));
-    for (int k = 1; k < 8; k++) t.add(ccTo(kAnyChannel, (uint8_t)(1 + k), fxSlot(k)));
+    for (int k = 0; k < 8; k++) t.add(ccTo(kAnyChannel, (uint8_t)(1 + k), fxSlot(k)));
     t.add(bendTo(kAnyChannel, kApcAbsolutePitchCc));
     t.add(ccTo(kAnyChannel, kSustainCc, kSustainCc));
     return t;
@@ -252,7 +251,7 @@ constexpr RowTable buildLpd8Mk2() {
 inline constexpr RowTable kLpd8Mk2Rows = buildLpd8Mk2();
 
 
-constexpr uint8_t kNovationPalette[kColourCount] = { 0, 21, 5, 13, 45, 3, 81, 37, 9 };
+constexpr uint8_t kNovationPalette[kColourCount] = { 0, 21, 5, 13, 45, 3, 81, 33, 9 };
 constexpr uint8_t kNovationBicolour[kColourCount] = { 12, 60, 15, 62, 28, 63, 13, 29, 63 };
 
 constexpr LedStyle novationRgbStyle() {
@@ -278,7 +277,7 @@ constexpr LedStyle novationBicolourStyle(int8_t channel) {
     for (int i = 0; i < kColourCount; i++) s.rgb[i] = kNovationBicolour[i];
     s.rgbChannel = channel;
     s.blink = Blink::Software;
-    s.singleOff = 12; s.singleOn = 62; s.singleBlink = -1; s.singleChannel = channel;
+    s.singleOff = 12; s.singleOn = 127; s.singleBlink = -1; s.singleChannel = channel;
     return s;
 }
 
@@ -321,9 +320,9 @@ constexpr RowTable buildLaunchpadX() {
     return t;
 }
 inline constexpr RowTable kLaunchpadXRows = buildLaunchpadX();
-constexpr uint8_t kLaunchpadXInit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0C, 0x0E, 0x01, 0xF7 };
+constexpr uint8_t kLaunchpadXInit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0C, 0x10, 0x00, 0xF7, 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0C, 0x0E, 0x01, 0xF7 };
 constexpr uint8_t kLaunchpadXExit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0C, 0x0E, 0x00, 0xF7 };
-constexpr uint8_t kLaunchpadMiniMk3Init[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x0E, 0x01, 0xF7 };
+constexpr uint8_t kLaunchpadMiniMk3Init[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x10, 0x00, 0xF7, 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x0E, 0x01, 0xF7 };
 constexpr uint8_t kLaunchpadMiniMk3Exit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0D, 0x0E, 0x00, 0xF7 };
 
 constexpr void addLaunchpadProLeftColumn(RowTable& t) {
@@ -343,7 +342,7 @@ constexpr RowTable buildLaunchpadPro() {
     return t;
 }
 inline constexpr RowTable kLaunchpadProRows = buildLaunchpadPro();
-constexpr uint8_t kLaunchpadProInit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x10, 0x2C, 0x03, 0xF7 };
+constexpr uint8_t kLaunchpadProInit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x10, 0x21, 0x01, 0xF7, 0xF0, 0x00, 0x20, 0x29, 0x02, 0x10, 0x2C, 0x03, 0xF7 };
 constexpr uint8_t kLaunchpadProExit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x10, 0x2C, 0x00, 0xF7 };
 
 constexpr RowTable buildLaunchpadProMk3() {
@@ -355,7 +354,7 @@ constexpr RowTable buildLaunchpadProMk3() {
     return t;
 }
 inline constexpr RowTable kLaunchpadProMk3Rows = buildLaunchpadProMk3();
-constexpr uint8_t kLaunchpadProMk3Init[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0E, 0x0E, 0x01, 0xF7 };
+constexpr uint8_t kLaunchpadProMk3Init[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0E, 0x10, 0x00, 0xF7, 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0E, 0x0E, 0x01, 0xF7 };
 constexpr uint8_t kLaunchpadProMk3Exit[] = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x0E, 0x0E, 0x00, 0xF7 };
 
 constexpr void addSixteenPadPages(RowTable& t, int8_t ch, uint8_t bottomFirst, uint8_t topFirst, Led led) {
@@ -378,9 +377,9 @@ constexpr void addSixteenPadPages(RowTable& t, int8_t ch, uint8_t bottomFirst, u
 constexpr RowTable buildLaunchkeyMk3Daw(bool faders) {
     RowTable t{};
     addSixteenPadPages(t, 0, 112, 96, Led::Rgb);
-    t.add(pageRow(kControlChange, kAnyChannel, 104, 0, Led::None));
-    t.add(ccPad(kAnyChannel, 108, kApcBtnShift, Led::None));
-    t.add(ccPad(kAnyChannel, 105, kApcBtnStopAllNote, Led::None));
+    t.add(pageRow(kControlChange, 0, 104, 0, Led::None));
+    t.add(ccPad(0, 108, kApcBtnShift, Led::None));
+    t.add(ccPad(0, 105, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 116, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 117, kApcBtnClipRec, Led::None));
     t.add(ccPad(kAnyChannel, 75, (uint8_t)kApcQuantModePadNote, Led::None));
@@ -401,11 +400,11 @@ constexpr uint8_t kLaunchkeyDawOff[] = { 0x9F, 0x0C, 0x00 };
 constexpr RowTable buildLaunchkeyMk4Daw(bool mini) {
     RowTable t{};
     addSixteenPadPages(t, 0, 112, 96, Led::Rgb);
-    t.add(pageRow(kControlChange, kAnyChannel, 104, 0, Led::None));
-    t.add(pageRow(kControlChange, kAnyChannel, 106, 1, Led::None));
-    t.add(pageRow(kControlChange, kAnyChannel, 107, 2, Led::None));
+    t.add(pageRow(kControlChange, 0, 104, 0, Led::None));
+    t.add(pageRow(kControlChange, 0, 106, 1, Led::None));
+    t.add(pageRow(kControlChange, 0, 107, 2, Led::None));
     t.add(ccPad(kAnyChannel, 63, kApcBtnShift, Led::None));
-    t.add(ccPad(kAnyChannel, 105, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(0, 105, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 117, kApcBtnClipRec, Led::None));
     t.add(ccPad(kAnyChannel, 103, kApcBtnHalfSpeed, Led::None));
     t.add(ccPad(kAnyChannel, 102, kApcBtnDoubleSpeed, Led::None));
@@ -577,6 +576,51 @@ constexpr RowTable buildNanoKontrol2() {
     return t;
 }
 inline constexpr RowTable kNanoKontrol2Rows = buildNanoKontrol2();
+constexpr uint8_t kNanoKontrol2DumpRequest[] = { 0xF0, 0x42, 0x40, 0x00, 0x01, 0x13, 0x00, 0x1F, 0x10, 0x00, 0xF7 };
+constexpr uint8_t kNanoKontrol2SceneHeader[] = { 0x00, 0x01, 0x13, 0x00, 0x7F, 0x7F, 0x02, 0x03, 0x05, 0x40 };
+constexpr size_t kNanoKontrol2PackedLen = 388;
+constexpr size_t kNanoKontrol2DataLen = 339;
+constexpr size_t kNanoKontrol2LedModeIndex = 2;
+
+inline size_t korgUnpack(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+    size_t o = 0;
+    for (size_t g = 0; g < n; g += 8) {
+        const uint8_t hi = in[g];
+        for (size_t j = 1; j < 8 && g + j < n && o < cap; j++) out[o++] = (uint8_t)(in[g + j] | (((hi >> (j - 1)) & 1) << 7));
+    }
+    return o;
+}
+
+inline size_t korgPack(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+    size_t o = 0;
+    for (size_t g = 0; g < n; g += 7) {
+        if (o >= cap) break;
+        const size_t hdr = o++;
+        uint8_t hi = 0;
+        for (size_t j = 0; j < 7 && g + j < n && o < cap; j++) {
+            hi |= (uint8_t)(((in[g + j] >> 7) & 1) << j);
+            out[o++] = in[g + j] & 0x7F;
+        }
+        out[hdr] = hi;
+    }
+    return o;
+}
+
+inline size_t nanoKontrol2ExternalLeds(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+    const size_t head = 3 + sizeof kNanoKontrol2SceneHeader;
+    if (n != head + kNanoKontrol2PackedLen + 1 || in[0] != 0xF0 || in[1] != 0x42 || (in[2] & 0xF0) != 0x40 || in[n - 1] != 0xF7) return 0;
+    if (memcmp(in + 3, kNanoKontrol2SceneHeader, sizeof kNanoKontrol2SceneHeader) != 0) return 0;
+    if (cap < n) return 0;
+    uint8_t data[kNanoKontrol2DataLen + 8] = {};
+    const size_t got = korgUnpack(in + head, kNanoKontrol2PackedLen, data, sizeof data);
+    if (got != kNanoKontrol2DataLen || data[kNanoKontrol2LedModeIndex] == 1) return 0;
+    data[kNanoKontrol2LedModeIndex] = 1;
+    memcpy(out, in, head);
+    const size_t packed = korgPack(data, got, out + head, cap - head - 1);
+    if (packed != kNanoKontrol2PackedLen) return 0;
+    out[head + packed] = 0xF7;
+    return head + packed + 1;
+}
 
 constexpr LedStyle singleCcStyle(uint8_t on) {
     LedStyle s{};
@@ -758,15 +802,23 @@ constexpr LedStyle push2Style() {
     return s;
 }
 
+constexpr uint8_t kPush1Palette[kColourCount] = { 0, 21, 5, 13, 45, 3, 49, 33, 9 };
+
+constexpr LedStyle push1Style() {
+    LedStyle s = push2Style();
+    for (int i = 0; i < kColourCount; i++) s.rgb[i] = kPush1Palette[i];
+    s.singleOn = 4;
+    return s;
+}
+
 constexpr RowTable buildPush(bool push2) {
     RowTable t{};
     addEightByEight(t, kNoteOn, 0, [](int r) { return (uint8_t)(36 + 8 * r); });
     for (int i = 0; i < 8; i++) t.add(ccPad(0, (uint8_t)(102 + i), (uint8_t)(kApcTrackFirst + i), push2 ? Led::Rgb : Led::None));
     for (int i = 0; i < 8; i++) t.add(ccPad(0, (uint8_t)(36 + i), kSceneTargets[i], push2 ? Led::Rgb : Led::None));
     t.add(ccPad(0, 49, kApcBtnShift, push2 ? Led::Single : Led::None));
-    t.add(ccPad(0, 85, kApcBtnClearAllNote, push2 ? Led::Single : Led::None));
-    t.add(ccPad(0, 86, kApcBtnClipRec, push2 ? Led::Single : Led::None));
-    t.add(ccPad(0, 29, kApcBtnStopAllNote, push2 ? Led::Single : Led::None));
+    t.add(ccPad(0, 86, kApcBtnClipRec, push2 ? Led::Rgb : Led::None, cRed));
+    t.add(ccPad(0, 29, kApcBtnStopAllNote, push2 ? Led::Rgb : Led::None, cYellow));
     t.add(octaveRow(kControlChange, 0, 54, false, push2 ? Led::Single : Led::None, cOff));
     t.add(octaveRow(kControlChange, 0, 55, true, push2 ? Led::Single : Led::None, cOff));
     for (int i = 0; i < 8; i++) t.add(relTo(0, (uint8_t)(71 + i), apcKnob(i), Xform::Relative2s));
@@ -816,10 +868,10 @@ constexpr LedStyle arturiaRgbStyle(const uint8_t* prefix, uint8_t prefixLen) {
 
 constexpr RowTable buildKeyLabEssentialMk3() {
     RowTable t{};
-    ProfileRow a = padRange(9, 36, 39, apcLooper(0), Led::Rgb); a.ledFirst = 32; t.add(a);
-    ProfileRow b = padRange(9, 40, 43, apcLooper(4), Led::Rgb); b.ledFirst = 28; t.add(b);
+    ProfileRow a = padRange(10, 36, 39, apcLooper(0), Led::Rgb); a.ledFirst = 32; t.add(a);
+    ProfileRow b = padRange(10, 40, 43, apcLooper(4), Led::Rgb); b.ledFirst = 28; t.add(b);
     const size_t before = t.n;
-    addEightPadPerformRow(t, 9, 44, Led::Rgb);
+    addEightPadPerformRow(t, 10, 44, Led::Rgb);
     for (size_t i = before; i < t.n; i++) {
         const int k = (int)(i - before);
         t.rows[i].ledFirst = (int16_t)(k < 4 ? 40 + k : 36 + (k - 4));
@@ -877,7 +929,7 @@ constexpr RowTable buildKeyLabMk2Daw(bool sixteenPads) {
 }
 inline constexpr RowTable kKeyLabMk2DawRows = buildKeyLabMk2Daw(true);
 inline constexpr RowTable kKeyLabEssentialMk1DawRows = buildKeyLabMk2Daw(false);
-constexpr uint8_t kKeyLabLiveOn[] = { 0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x11, 0x7F, 0xF7 };
+constexpr uint8_t kKeyLabLiveOn[] = { 0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x11, 0x7F, 0xF7, 0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x05, 0x02, 0xF7 };
 constexpr uint8_t kKeyLabLiveOff[] = { 0xF0, 0x00, 0x20, 0x6B, 0x7F, 0x42, 0x02, 0x00, 0x40, 0x11, 0x00, 0xF7 };
 
 constexpr ProfileRow kKeyboardKeysOnlyRows[] = {
@@ -928,8 +980,8 @@ constexpr RowTable buildAlesisVi() {
     t.add(padRange(9, 40, 43, apcLooper(4), Led::None));
     t.add(padRange(9, 44, 47, apcLooper(8), Led::None));
     t.add(padRange(9, 48, 51, apcLooper(12), Led::None));
-    for (int i = 0; i < 8; i++) t.add(ccTo(kAnyChannel, (uint8_t)(20 + i), fxSlot(i)));
-    for (int i = 0; i < 4; i++) t.add(ccTo(kAnyChannel, (uint8_t)(28 + i), apcKnob(i)));
+    for (int i = 0; i < 8; i++) t.add(relTo(kAnyChannel, (uint8_t)(20 + i), fxSlot(i), Xform::RelativeSigned));
+    for (int i = 0; i < 4; i++) t.add(relTo(kAnyChannel, (uint8_t)(28 + i), apcKnob(i), Xform::RelativeSigned));
     t.add(ccPad(kAnyChannel, 118, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 114, kApcBtnClipRec, Led::None));
     t.add(ccPad(kAnyChannel, 115, (uint8_t)kApcQuantModePadNote, Led::None));
@@ -948,6 +1000,7 @@ constexpr LedStyle fireStyle() {
     LedStyle s = arturiaRgbStyle(kFirePadPrefix, sizeof kFirePadPrefix);
     s.singleOff = 0; s.singleOn = 2; s.singleBlink = -1; s.singleChannel = 0;
     s.singleUsesCc = true;
+    s.maxSysexPerFlush = 8;
     return s;
 }
 
@@ -968,15 +1021,15 @@ constexpr RowTable buildFire() {
     ProfileRow k1 = gridKeys(kNoteOn, 0, 78, 85, (uint8_t)kKeybedGridBase); k1.ledFirst = 78 - 54; t.add(k1);
     ProfileRow k2 = gridKeys(kNoteOn, 0, 62, 69, (uint8_t)(kKeybedGridBase + kKeybedRowInterval)); k2.ledFirst = 62 - 54; t.add(k2);
     for (int i = 0; i < 4; i++) t.add(padNote(0, (uint8_t)(0x24 + i), (uint8_t)(82 + i), Led::Single));
-    t.add(padNote(0, 0x2C, kApcBtnDubFx, Led::Single));
-    t.add(padNote(0, 0x2D, kApcBtnGuitarFx, Led::Single));
-    t.add(padNote(0, 0x2E, kApcBtnLofiFx, Led::Single));
-    t.add(padNote(0, 0x2F, (uint8_t)kApcLiveLedNote, Led::Single));
-    t.add(padNote(0, 0x30, kApcBtnShift, Led::Single));
+    { ProfileRow r = padNote(0, 0x2C, kApcBtnDubFx, Led::Single); r.ledOn = 4; t.add(r); }
+    { ProfileRow r = padNote(0, 0x2D, kApcBtnGuitarFx, Led::Single); r.ledOn = 4; t.add(r); }
+    { ProfileRow r = padNote(0, 0x2E, kApcBtnLofiFx, Led::Single); r.ledOn = 4; t.add(r); }
+    { ProfileRow r = padNote(0, 0x2F, (uint8_t)kApcLiveLedNote, Led::Single); r.ledOn = 4; t.add(r); }
+    { ProfileRow r = padNote(0, 0x30, kApcBtnShift, Led::Single); r.ledOn = 4; t.add(r); }
     t.add(noteSustain(0, 0x31, Led::Single, cOff));
-    t.add(padNote(0, 0x32, (uint8_t)kApcQuantModePadNote, Led::Single));
+    { ProfileRow r = padNote(0, 0x32, (uint8_t)kApcQuantModePadNote, Led::Single); r.ledOn = 4; t.add(r); }
     t.add(padNote(0, 0x34, kApcBtnStopAllNote, Led::Single));
-    t.add(padNote(0, 0x35, kApcBtnClipRec, Led::Single));
+    { ProfileRow r = padNote(0, 0x35, kApcBtnClipRec, Led::Single); r.ledOn = 4; t.add(r); }
     t.add(padNote(0, 0x22, kApcBtnHalfSpeed, Led::Single));
     t.add(padNote(0, 0x23, kApcBtnDoubleSpeed, Led::Single));
     t.add(octaveRow(kNoteOn, 0, 0x1F, true, Led::Single, cOff));
@@ -989,9 +1042,12 @@ constexpr RowTable buildFire() {
 inline constexpr RowTable kFireRows = buildFire();
 constexpr uint8_t kFireExit[] = { 0xB0, 0x7F, 0x00 };
 
+constexpr uint8_t kApc64Init[] = { 0xF0, 0x47, 0x00, 0x53, 0x19, 0x00, 0x01, 0x00, 0xF7 };
+constexpr uint8_t kApcMiniMk2Init[] = { 0xF0, 0x47, 0x7F, 0x4F, 0x62, 0x00, 0x01, 0x00, 0xF7 };
+
 constexpr RowTable buildApc64() {
     RowTable t{};
-    addEightByEight(t, kNoteOn, 0, [](int r) { return (uint8_t)(r * 8); });
+    addEightByEight(t, kNoteOn, kAnyChannel, [](int r) { return (uint8_t)(r * 8); });
     for (int i = 0; i < 8; i++) t.add(padNote(0, (uint8_t)(64 + i), (uint8_t)(kApcTrackFirst + i)));
     for (int i = 0; i < 8; i++) t.add(padNote(0, (uint8_t)(112 + i), kSceneTargets[i]));
     t.add(padNote(0, 120, kApcBtnShift, Led::Rgb, cWhite));
@@ -1013,6 +1069,7 @@ constexpr RowTable buildMpkLivePreset(int pads, int knobs, int faders, int switc
     RowTable t{};
     const uint8_t white[16] = { 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86 };
     for (int i = 0; i < pads; i++) t.add(padVel(1, white[i], apcLooper(i), Led::None));
+    for (int r = 0; r < pads / 4; r++) t.add(padRange(9, (uint8_t)(36 + r * 4), (uint8_t)(39 + r * 4), apcLooper(r * 4), Led::None));
     for (int i = 0; i < knobs; i++) t.add(ccTo(kAnyChannel, (uint8_t)(22 + i), apcKnob(i)));
     for (int i = 0; i < faders; i++) t.add(ccTo(kAnyChannel, (uint8_t)(12 + i), fxSlot(i)));
     const uint8_t sw[8] = { kApcBtnShift, 0, kApcBtnClearAllNote, (uint8_t)kApcLiveLedNote, kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, (uint8_t)kApcQuantModePadNote };
@@ -1061,7 +1118,7 @@ constexpr RowTable buildOxygenProDaw(bool mini) {
         t.add(padRange(0, 48, 51, apcLooper(12), Led::Rgb));
     }
     t.add(ccPad(12, 105, kApcBtnShift, Led::None));
-    for (int i = 0; i < 8; i++) t.add(ccTo(0, (uint8_t)(22 + i), apcKnob(i)));
+    for (int i = 0; i < (mini ? 4 : 8); i++) t.add(ccTo(0, (uint8_t)(22 + i), apcKnob(i)));
     if (!mini) {
         for (int i = 0; i < 8; i++) t.add(ccTo(0, (uint8_t)(12 + i), fxSlot(i)));
         t.add(ccTo(0, 41, kApcFxSlot6));

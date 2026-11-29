@@ -58,14 +58,14 @@
 <main>
 <nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / nanoKONTROL2</nav>
 <h1>nanoKONTROL2</h1>
-<p>Korg. S/M/R buttons loopers 1-20 + functions, faders FX slots, transport.</p>
+<p>Korg. S/M/R buttons loopers 1-20 + functions, faders FX slots, transport; LED mode set to External in RAM at open.</p>
 <p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
 <table class="facts">
 <tr><td>USB id</td><td>0944:0117</td></tr>
 <tr><td>Card name match</td><td>nanoKONTROL2</td></tr>
-<tr><td>Ports</td><td>port 0: S/M/R buttons loopers 1-20 + functions, faders FX slots, transport</td></tr>
+<tr><td>Ports</td><td>port 0: S/M/R buttons loopers 1-20 + functions, faders FX slots, transport; LED mode set to External in RAM at open</td></tr>
 <tr><td>LED feedback</td><td>note/CC velocity in the device palette; blink drawn in software at 2 Hz</td></tr>
-<tr><td>At open</td><td>nothing to send</td></tr>
+<tr><td>At open</td><td>sends its mode-select message so the host owns the controls and LEDs; the exit message is sent at close</td></tr>
 </table>
 <h2>Layout</h2>
 <div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>

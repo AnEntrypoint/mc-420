@@ -461,7 +461,18 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning every 2s"); break; }
                 for (ssize_t i = 0; i < got; i++) {
                     MidiMsg raw;
-                    if (!s->parser.feed(buf[i], raw)) continue;
+                    const bool complete = s->parser.feed(buf[i], raw);
+                    const uint8_t* sx = nullptr;
+                    size_t sxLen = 0;
+                    if (s->parser.takeSysex(sx, sxLen) && s->profile->sysexReply && s->out) {
+                        uint8_t reply[512];
+                        const size_t n = s->profile->sysexReply(sx, sxLen, reply, sizeof reply);
+                        if (n) {
+                            sendTo(s->out, reply, n);
+                            fprintf(stderr, "[midi] %s (%s) answered a %zu-byte SysEx with %zu bytes\n", s->dev, s->profile->name, sxLen, n);
+                        }
+                    }
+                    if (!complete) continue;
                     MidiMsg mapped[ControllerSurface::kMaxOut];
                     const int count = s->logic->map(raw, mapped);
                     for (int k = 0; k < count; k++) dispatch(mapped[k]);

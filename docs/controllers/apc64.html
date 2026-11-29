@@ -65,7 +65,7 @@
 <tr><td>Card name match</td><td>APC64</td></tr>
 <tr><td>Ports</td><td>port 0: 8x8 layout, track/scene buttons as APC, touch strips = FX slots</td></tr>
 <tr><td>LED feedback</td><td>note/CC velocity in the device palette; blink drawn in software at 2 Hz</td></tr>
-<tr><td>At open</td><td>nothing to send</td></tr>
+<tr><td>At open</td><td>sends its mode-select message so the host owns the controls and LEDs; the exit message is sent at close</td></tr>
 </table>
 <h2>Layout</h2>
 <div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
@@ -173,21 +173,21 @@
 <p>Hover a control for its message and what it does.</p>
 <h2>Messages, port 0</h2>
 <table><tr><th>page</th><th>message</th><th>does</th></tr>
-<tr><td>all</td><td>note 0-7 ch 1</td><td>preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod</td></tr>
-<tr><td>all</td><td>note 8-15 ch 1</td><td>preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1</td></tr>
-<tr><td>all</td><td>note 16-23 ch 1</td><td>preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2</td></tr>
-<tr><td>all</td><td>note 24-31 ch 1</td><td>preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3</td></tr>
-<tr><td>all</td><td>note 32-39 ch 1</td><td>preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4</td></tr>
-<tr><td>all</td><td>note 40 ch 1</td><td>SHIFT</td></tr>
-<tr><td>all</td><td>note 41 ch 1</td><td>sustain</td></tr>
-<tr><td>all</td><td>note 42 ch 1</td><td>clip export</td></tr>
-<tr><td>all</td><td>note 43 ch 1</td><td>stop all</td></tr>
-<tr><td>all</td><td>note 44 ch 1</td><td>clear all</td></tr>
-<tr><td>all</td><td>note 45 ch 1</td><td>live pitch engage</td></tr>
-<tr><td>all</td><td>note 46 ch 1</td><td>octave down (grid keys)</td></tr>
-<tr><td>all</td><td>note 47 ch 1</td><td>octave up (grid keys)</td></tr>
-<tr><td>all</td><td>note 48-55 ch 1</td><td>keys 60-67</td></tr>
-<tr><td>all</td><td>note 56-63 ch 1</td><td>keys 65-72</td></tr>
+<tr><td>all</td><td>note 0-7 ch any</td><td>preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod</td></tr>
+<tr><td>all</td><td>note 8-15 ch any</td><td>preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1</td></tr>
+<tr><td>all</td><td>note 16-23 ch any</td><td>preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2</td></tr>
+<tr><td>all</td><td>note 24-31 ch any</td><td>preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3</td></tr>
+<tr><td>all</td><td>note 32-39 ch any</td><td>preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4</td></tr>
+<tr><td>all</td><td>note 40 ch any</td><td>SHIFT</td></tr>
+<tr><td>all</td><td>note 41 ch any</td><td>sustain</td></tr>
+<tr><td>all</td><td>note 42 ch any</td><td>clip export</td></tr>
+<tr><td>all</td><td>note 43 ch any</td><td>stop all</td></tr>
+<tr><td>all</td><td>note 44 ch any</td><td>clear all</td></tr>
+<tr><td>all</td><td>note 45 ch any</td><td>live pitch engage</td></tr>
+<tr><td>all</td><td>note 46 ch any</td><td>octave down (grid keys)</td></tr>
+<tr><td>all</td><td>note 47 ch any</td><td>octave up (grid keys)</td></tr>
+<tr><td>all</td><td>note 48-55 ch any</td><td>keys 60-67</td></tr>
+<tr><td>all</td><td>note 56-63 ch any</td><td>keys 65-72</td></tr>
 <tr><td>all</td><td>note 64 ch 1</td><td>live pitch engage</td></tr>
 <tr><td>all</td><td>note 65 ch 1</td><td>sample rec</td></tr>
 <tr><td>all</td><td>note 66 ch 1</td><td>drum rec</td></tr>
