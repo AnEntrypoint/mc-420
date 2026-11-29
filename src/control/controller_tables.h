@@ -381,7 +381,6 @@ constexpr RowTable buildLaunchkeyMk3Daw(bool faders) {
     t.add(pageRow(kControlChange, kAnyChannel, 104, 0, Led::None));
     t.add(ccPad(kAnyChannel, 108, kApcBtnShift, Led::None));
     t.add(ccPad(kAnyChannel, 105, kApcBtnStopAllNote, Led::None));
-    t.add(ccPad(kAnyChannel, 115, kApcBtnClearAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 116, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 117, kApcBtnClipRec, Led::None));
     t.add(ccPad(kAnyChannel, 75, (uint8_t)kApcQuantModePadNote, Led::None));
@@ -399,12 +398,104 @@ inline constexpr RowTable kLaunchkeyMk3DawRows = buildLaunchkeyMk3Daw(true);
 constexpr uint8_t kLaunchkeyDawOn[] = { 0x9F, 0x0C, 0x7F };
 constexpr uint8_t kLaunchkeyDawOff[] = { 0x9F, 0x0C, 0x00 };
 
-constexpr RowTable buildLaunchkeyMk4Daw() {
+constexpr RowTable buildLaunchkeyMk4Daw(bool mini) {
     RowTable t{};
     addSixteenPadPages(t, 0, 112, 96, Led::Rgb);
+    t.add(pageRow(kControlChange, kAnyChannel, 104, 0, Led::None));
+    t.add(pageRow(kControlChange, kAnyChannel, 106, 1, Led::None));
+    t.add(pageRow(kControlChange, kAnyChannel, 107, 2, Led::None));
+    t.add(ccPad(kAnyChannel, 63, kApcBtnShift, Led::None));
+    t.add(ccPad(kAnyChannel, 105, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(kAnyChannel, 117, kApcBtnClipRec, Led::None));
+    t.add(ccPad(kAnyChannel, 103, kApcBtnHalfSpeed, Led::None));
+    t.add(ccPad(kAnyChannel, 102, kApcBtnDoubleSpeed, Led::None));
+    for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(21 + i), apcKnob(i)));
+    if (!mini) {
+        t.add(ccPad(kAnyChannel, 116, kApcBtnStopAllNote, Led::None));
+        t.add(ccPad(kAnyChannel, 75, (uint8_t)kApcQuantModePadNote, Led::None));
+        t.add(ccPad(kAnyChannel, 118, (uint8_t)kApcPadGateMod, Led::None));
+        for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(5 + i), fxSlot(i)));
+        t.add(ccTo(15, 13, kApcFxSlot6));
+    }
     return t;
 }
-inline constexpr RowTable kLaunchkeyMk4DawRows = buildLaunchkeyMk4Daw();
+inline constexpr RowTable kLaunchkeyMiniMk4DawRows = buildLaunchkeyMk4Daw(true);
+inline constexpr RowTable kLaunchkeyMk4DawRows = buildLaunchkeyMk4Daw(false);
+
+constexpr RowTable buildLaunchkeyMk2InControl() {
+    RowTable t{};
+    addSixteenPadPages(t, 15, 112, 96, Led::Rgb);
+    t.add(pageRow(kNoteOn, 15, 104, 0, Led::Rgb, cCyan));
+    t.add(padNote(15, 120, kApcBtnShift, Led::Rgb, cWhite));
+    for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(21 + i), apcKnob(i)));
+    for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(41 + i), fxSlot(i)));
+    t.add(ccTo(kAnyChannel, 7, kApcFxSlot6));
+    t.add(ccPad(15, 112, kApcBtnHalfSpeed, Led::None));
+    t.add(ccPad(15, 113, kApcBtnDoubleSpeed, Led::None));
+    t.add(ccPad(15, 114, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(15, 116, (uint8_t)kApcQuantModePadNote, Led::None));
+    t.add(ccPad(15, 117, kApcBtnClipRec, Led::None));
+    return t;
+}
+inline constexpr RowTable kLaunchkeyMk2Rows = buildLaunchkeyMk2InControl();
+
+constexpr LedStyle launchkeyMk2Style() {
+    LedStyle s = novationSoftBlinkStyle();
+    s.rgbChannel = 15;
+    return s;
+}
+
+constexpr RowTable buildLaunchkeyMiniMk1() {
+    RowTable t{};
+    addSixteenPadPages(t, 0, 112, 96, Led::Rgb);
+    t.add(pageRow(kNoteOn, 0, 104, 0, Led::Rgb, cCyan));
+    t.add(padNote(0, 120, kApcBtnShift, Led::Rgb, cWhite));
+    for (int i = 0; i < 8; i++) t.add(ccTo(0, (uint8_t)(21 + i), apcKnob(i)));
+    t.add(ccPad(0, 104, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(0, 105, kApcBtnClipRec, Led::None));
+    t.add(ccPad(0, 106, kApcBtnHalfSpeed, Led::None));
+    t.add(ccPad(0, 107, kApcBtnDoubleSpeed, Led::None));
+    return t;
+}
+inline constexpr RowTable kLaunchkeyMiniMk1Rows = buildLaunchkeyMiniMk1();
+constexpr uint8_t kLaunchkeyMiniMk1On[] = { 0x90, 0x0C, 0x7F };
+constexpr uint8_t kLaunchkeyMiniMk1Off[] = { 0x90, 0x0C, 0x00 };
+
+constexpr RowTable buildLaunchControl3(bool xl) {
+    RowTable t{};
+    t.add(padRange(0, 37, 40, apcLooper(0), Led::Rgb, 1));
+    t.add(padRange(0, 41, 44, apcLooper(4), Led::Rgb, 1));
+    for (ProfileRow& r : t.rows) if (r.inFirst >= 37 && r.inLast <= 44 && r.page == 1) { r.inType = kControlChange; r.xform = Xform::Gate; }
+    if (xl) {
+        ProfileRow a = padRange(0, 45, 48, apcLooper(8), Led::Rgb, 1); a.inType = kControlChange; a.xform = Xform::Gate; t.add(a);
+        ProfileRow b = padRange(0, 49, 52, apcLooper(12), Led::Rgb, 1); b.inType = kControlChange; b.xform = Xform::Gate; t.add(b);
+    }
+    const uint8_t page2[16] = { apcLooper(16), apcLooper(17), apcLooper(18), apcLooper(19), (uint8_t)kApcLiveLedNote, kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx,
+                                apcPreset(0), apcPreset(1), apcPreset(2), apcPreset(3), apcPreset(4), apcPreset(5), (uint8_t)kApcQuantModePadNote, (uint8_t)kApcPadGateMod };
+    for (int i = 0; i < (xl ? 16 : 8); i++) t.add(ccPad(0, (uint8_t)(37 + i), page2[i], Led::Rgb, cOff, 2));
+    t.add(pageRow(kControlChange, kAnyChannel, 106, 1, Led::Rgb, cOff));
+    t.add(pageRow(kControlChange, kAnyChannel, 107, 2, Led::Rgb, cOff));
+    t.add(ccPad(kAnyChannel, 63, kApcBtnShift, Led::None));
+    t.add(ccPad(kAnyChannel, 103, kApcBtnHalfSpeed, Led::Rgb));
+    t.add(ccPad(kAnyChannel, 102, kApcBtnDoubleSpeed, Led::Rgb));
+    t.add(ccPad(kAnyChannel, 118, kApcBtnClipRec, Led::Rgb, cRed));
+    t.add(ccPad(kAnyChannel, 116, kApcBtnStopAllNote, Led::Rgb, cYellow));
+    if (xl) {
+        t.add(ccSustain(kAnyChannel, 65, Led::Rgb));
+        t.add(ccPad(kAnyChannel, 66, kApcBtnClearAllNote, Led::Rgb, cOrange));
+        for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(5 + i), fxSlot(i)));
+        for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(13 + i), apcKnob(i)));
+        t.add(ccTo(15, 21, kApcFxSlot6));
+        t.add(ccTo(15, 22, kApcLpSlopeCc));
+    } else {
+        for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(13 + i), fxSlot(i)));
+        t.add(ccTo(15, 21, kApcAbsolutePitchCc));
+        t.add(ccTo(15, 22, kApcLpSlopeCc));
+    }
+    return t;
+}
+inline constexpr RowTable kLaunchControlXl3Rows = buildLaunchControl3(true);
+inline constexpr RowTable kLaunchControl3Rows = buildLaunchControl3(false);
 
 constexpr ProfileRow kKeyboardRows[] = {
     keys(0),

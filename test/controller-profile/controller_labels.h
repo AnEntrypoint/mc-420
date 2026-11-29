@@ -170,7 +170,7 @@ inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
 
 inline std::string deviceName(const ControllerProfile& p) {
     std::string n = p.name;
-    for (const char* suffix : { " DAW", " control", " keys" }) {
+    for (const char* suffix : { " DAW", " control", " keys", " InControl" }) {
         const size_t L = std::strlen(suffix);
         if (n.size() > L && n.compare(n.size() - L, L, suffix) == 0) return n.substr(0, n.size() - L);
     }

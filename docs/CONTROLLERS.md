@@ -809,7 +809,6 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 104 ch any | toggle page 1/2 |
 | all | cc 108 ch any | SHIFT |
 | all | cc 105 ch any | stop all |
-| all | cc 115 ch any | clear all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -844,7 +843,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: 1235:0141 1235:0142
 - card name match: Launchkey Mini MK4
 - port: 1
-- layout: 16 pads, loopers 1-16
+- layout: 16 pads paged (> toggles, up/down pick), encoders = APC knobs, Shift = SHIFT
 - LED feedback: note/CC velocity
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 
@@ -867,6 +866,22 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 101 ch 1 | microrepeat 1/2 |
 | 2 | note 102 ch 1 | microrepeat 1/4 |
 | 2 | note 103 ch 1 | microrepeat 1/8 |
+| all | cc 104 ch any | toggle page 1/2 |
+| all | cc 106 ch any | page 1 |
+| all | cc 107 ch any | page 2 |
+| all | cc 63 ch any | SHIFT |
+| all | cc 105 ch any | stop all |
+| all | cc 117 ch any | clip export |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 21 ch 16 | FX slot 1 |
+| all | cc 22 ch 16 | FX slot 2 |
+| all | cc 23 ch 16 | FX slot 3 |
+| all | cc 24 ch 16 | FX slot 4 |
+| all | cc 25 ch 16 | absolute pitch |
+| all | cc 26 ch 16 | FX slot 8 |
+| all | cc 27 ch 16 | FX slot 5 |
+| all | cc 28 ch 16 | FX slot 6 |
 
 ## Launchkey Mini MK4 keys
 
@@ -883,9 +898,434 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
 
+## Launchkey MK4 DAW
+
+- USB id: 1235:0143 1235:0144 1235:0145 1235:0146 1235:0147
+- card name match: Launchkey MK4
+- port: 1
+- layout: 16 pads paged, encoders = APC knobs, faders = FX slots, transport
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | note 112-115 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | note 116-119 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | note 96-99 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
+| 2 | note 116 ch 1 | live pitch engage |
+| 2 | note 117 ch 1 | Dub FX bank |
+| 2 | note 118 ch 1 | Guitar FX bank |
+| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 96 ch 1 | sustain |
+| 2 | note 97 ch 1 | clip export |
+| 2 | note 98 ch 1 | stop all |
+| 2 | note 99 ch 1 | clear all |
+| 2 | note 100 ch 1 | microrepeat 1/1 |
+| 2 | note 101 ch 1 | microrepeat 1/2 |
+| 2 | note 102 ch 1 | microrepeat 1/4 |
+| 2 | note 103 ch 1 | microrepeat 1/8 |
+| all | cc 104 ch any | toggle page 1/2 |
+| all | cc 106 ch any | page 1 |
+| all | cc 107 ch any | page 2 |
+| all | cc 63 ch any | SHIFT |
+| all | cc 105 ch any | stop all |
+| all | cc 117 ch any | clip export |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 21 ch 16 | FX slot 1 |
+| all | cc 22 ch 16 | FX slot 2 |
+| all | cc 23 ch 16 | FX slot 3 |
+| all | cc 24 ch 16 | FX slot 4 |
+| all | cc 25 ch 16 | absolute pitch |
+| all | cc 26 ch 16 | FX slot 8 |
+| all | cc 27 ch 16 | FX slot 5 |
+| all | cc 28 ch 16 | FX slot 6 |
+| all | cc 116 ch any | stop all |
+| all | cc 75 ch any | quant mode |
+| all | cc 118 ch any | gate mod |
+| all | cc 5 ch 16 | FX slot 1 |
+| all | cc 6 ch 16 | FX slot 2 |
+| all | cc 7 ch 16 | FX slot 3 |
+| all | cc 8 ch 16 | FX slot 4 |
+| all | cc 9 ch 16 | FX slot 5 |
+| all | cc 10 ch 16 | FX slot 6 |
+| all | cc 11 ch 16 | FX slot 7 |
+| all | cc 12 ch 16 | FX slot 8 |
+| all | cc 13 ch 16 | FX slot 7 |
+
+## Launchkey MK4 keys
+
+- USB id: 1235:0143 1235:0144 1235:0145 1235:0146 1235:0147
+- card name match: Launchkey MK4
+- port: 0
+- layout: keybed, pitch wheel, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Launchkey MK2 InControl
+
+- USB id: 1235:007b 1235:007c 1235:007d
+- card name match: Launchkey MK2|Launchkey 25|Launchkey 49|Launchkey 61
+- port: 1
+- layout: 16 pads paged, lower round button = SHIFT, sliders = FX slots, transport
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | note 112-115 ch 16 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | note 116-119 ch 16 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | note 96-99 ch 16 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | note 100-103 ch 16 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | note 112-115 ch 16 | looper 17, looper 18, looper 19, looper 20 |
+| 2 | note 116 ch 16 | live pitch engage |
+| 2 | note 117 ch 16 | Dub FX bank |
+| 2 | note 118 ch 16 | Guitar FX bank |
+| 2 | note 119 ch 16 | LofiFx / granulator |
+| 2 | note 96 ch 16 | sustain |
+| 2 | note 97 ch 16 | clip export |
+| 2 | note 98 ch 16 | stop all |
+| 2 | note 99 ch 16 | clear all |
+| 2 | note 100 ch 16 | microrepeat 1/1 |
+| 2 | note 101 ch 16 | microrepeat 1/2 |
+| 2 | note 102 ch 16 | microrepeat 1/4 |
+| 2 | note 103 ch 16 | microrepeat 1/8 |
+| all | note 104 ch 16 | toggle page 1/2 |
+| all | note 120 ch 16 | SHIFT |
+| all | cc 21 ch 16 | FX slot 1 |
+| all | cc 22 ch 16 | FX slot 2 |
+| all | cc 23 ch 16 | FX slot 3 |
+| all | cc 24 ch 16 | FX slot 4 |
+| all | cc 25 ch 16 | absolute pitch |
+| all | cc 26 ch 16 | FX slot 8 |
+| all | cc 27 ch 16 | FX slot 5 |
+| all | cc 28 ch 16 | FX slot 6 |
+| all | cc 41 ch 16 | FX slot 1 |
+| all | cc 42 ch 16 | FX slot 2 |
+| all | cc 43 ch 16 | FX slot 3 |
+| all | cc 44 ch 16 | FX slot 4 |
+| all | cc 45 ch 16 | FX slot 5 |
+| all | cc 46 ch 16 | FX slot 6 |
+| all | cc 47 ch 16 | FX slot 7 |
+| all | cc 48 ch 16 | FX slot 8 |
+| all | cc 7 ch any | FX slot 7 |
+| all | cc 112 ch 16 | half speed |
+| all | cc 113 ch 16 | double speed |
+| all | cc 114 ch 16 | stop all |
+| all | cc 116 ch 16 | quant mode |
+| all | cc 117 ch 16 | clip export |
+
+## Launchkey MK2 keys
+
+- USB id: 1235:007b 1235:007c 1235:007d
+- card name match: Launchkey MK2|Launchkey 25|Launchkey 49|Launchkey 61
+- port: 0
+- layout: keybed, pitch wheel, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Launchkey Mini mk1/mk2 InControl
+
+- USB id: 1235:0035
+- card name match: Launchkey Mini
+- port: 1
+- layout: 16 bi-colour pads paged, lower round button = SHIFT, knobs = APC knobs
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | note 112-115 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | note 116-119 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | note 96-99 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
+| 2 | note 116 ch 1 | live pitch engage |
+| 2 | note 117 ch 1 | Dub FX bank |
+| 2 | note 118 ch 1 | Guitar FX bank |
+| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 96 ch 1 | sustain |
+| 2 | note 97 ch 1 | clip export |
+| 2 | note 98 ch 1 | stop all |
+| 2 | note 99 ch 1 | clear all |
+| 2 | note 100 ch 1 | microrepeat 1/1 |
+| 2 | note 101 ch 1 | microrepeat 1/2 |
+| 2 | note 102 ch 1 | microrepeat 1/4 |
+| 2 | note 103 ch 1 | microrepeat 1/8 |
+| all | note 104 ch 1 | toggle page 1/2 |
+| all | note 120 ch 1 | SHIFT |
+| all | cc 21 ch 1 | FX slot 1 |
+| all | cc 22 ch 1 | FX slot 2 |
+| all | cc 23 ch 1 | FX slot 3 |
+| all | cc 24 ch 1 | FX slot 4 |
+| all | cc 25 ch 1 | absolute pitch |
+| all | cc 26 ch 1 | FX slot 8 |
+| all | cc 27 ch 1 | FX slot 5 |
+| all | cc 28 ch 1 | FX slot 6 |
+| all | cc 104 ch 1 | stop all |
+| all | cc 105 ch 1 | clip export |
+| all | cc 106 ch 1 | half speed |
+| all | cc 107 ch 1 | double speed |
+
+## Launchkey Mini mk1/mk2 keys
+
+- USB id: 1235:0035
+- card name match: Launchkey Mini
+- port: 0
+- layout: keybed, pitch wheel, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## FLkey Mini DAW
+
+- USB id: 1235:013b
+- card name match: FLkey Mini
+- port: 1
+- layout: assumed Launchkey Mini MK3 protocol: 16 pads paged
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | note 112-115 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | note 116-119 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | note 96-99 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
+| 2 | note 116 ch 1 | live pitch engage |
+| 2 | note 117 ch 1 | Dub FX bank |
+| 2 | note 118 ch 1 | Guitar FX bank |
+| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 96 ch 1 | sustain |
+| 2 | note 97 ch 1 | clip export |
+| 2 | note 98 ch 1 | stop all |
+| 2 | note 99 ch 1 | clear all |
+| 2 | note 100 ch 1 | microrepeat 1/1 |
+| 2 | note 101 ch 1 | microrepeat 1/2 |
+| 2 | note 102 ch 1 | microrepeat 1/4 |
+| 2 | note 103 ch 1 | microrepeat 1/8 |
+| all | cc 104 ch any | toggle page 1/2 |
+| all | cc 108 ch any | SHIFT |
+| all | cc 105 ch any | stop all |
+| all | cc 116 ch any | stop all |
+| all | cc 117 ch any | clip export |
+| all | cc 75 ch any | quant mode |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 21 ch 16 | FX slot 1 |
+| all | cc 22 ch 16 | FX slot 2 |
+| all | cc 23 ch 16 | FX slot 3 |
+| all | cc 24 ch 16 | FX slot 4 |
+| all | cc 25 ch 16 | absolute pitch |
+| all | cc 26 ch 16 | FX slot 8 |
+| all | cc 27 ch 16 | FX slot 5 |
+| all | cc 28 ch 16 | FX slot 6 |
+
+## FLkey Mini keys
+
+- USB id: 1235:013b
+- card name match: FLkey Mini
+- port: 0
+- layout: keybed, pitch strip, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## FLkey DAW
+
+- USB id: 1235:013d 1235:013e 1235:013f
+- card name match: FLkey 37|FLkey 49|FLkey 61
+- port: 1
+- layout: assumed Launchkey MK3 protocol: 16 pads paged, pots, faders
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | note 112-115 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | note 116-119 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | note 96-99 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
+| 2 | note 116 ch 1 | live pitch engage |
+| 2 | note 117 ch 1 | Dub FX bank |
+| 2 | note 118 ch 1 | Guitar FX bank |
+| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 96 ch 1 | sustain |
+| 2 | note 97 ch 1 | clip export |
+| 2 | note 98 ch 1 | stop all |
+| 2 | note 99 ch 1 | clear all |
+| 2 | note 100 ch 1 | microrepeat 1/1 |
+| 2 | note 101 ch 1 | microrepeat 1/2 |
+| 2 | note 102 ch 1 | microrepeat 1/4 |
+| 2 | note 103 ch 1 | microrepeat 1/8 |
+| all | cc 104 ch any | toggle page 1/2 |
+| all | cc 108 ch any | SHIFT |
+| all | cc 105 ch any | stop all |
+| all | cc 116 ch any | stop all |
+| all | cc 117 ch any | clip export |
+| all | cc 75 ch any | quant mode |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 21 ch 16 | FX slot 1 |
+| all | cc 22 ch 16 | FX slot 2 |
+| all | cc 23 ch 16 | FX slot 3 |
+| all | cc 24 ch 16 | FX slot 4 |
+| all | cc 25 ch 16 | absolute pitch |
+| all | cc 26 ch 16 | FX slot 8 |
+| all | cc 27 ch 16 | FX slot 5 |
+| all | cc 28 ch 16 | FX slot 6 |
+| all | cc 53 ch 16 | FX slot 1 |
+| all | cc 54 ch 16 | FX slot 2 |
+| all | cc 55 ch 16 | FX slot 3 |
+| all | cc 56 ch 16 | FX slot 4 |
+| all | cc 57 ch 16 | FX slot 5 |
+| all | cc 58 ch 16 | FX slot 6 |
+| all | cc 59 ch 16 | FX slot 7 |
+| all | cc 60 ch 16 | FX slot 8 |
+| all | cc 61 ch 16 | FX slot 7 |
+
+## FLkey keys
+
+- USB id: 1235:013d 1235:013e 1235:013f
+- card name match: FLkey 37|FLkey 49|FLkey 61
+- port: 0
+- layout: keybed, pitch wheel, sustain
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| all | pitch bend ch any | pitch bend (centre-sprung) |
+| all | cc 64 ch any | sustain |
+
+## Launch Control XL 3 DAW
+
+- USB id: 1235:0148 1235:0149 1235:014a 1235:014b 1235:014c 1235:014d 1235:014e 1235:014f
+- card name match: LCXL3|Launch Control XL 3
+- port: 1
+- layout: DAW mode; button rows loopers (page up/down), faders FX slots, encoders APC knobs
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | cc 37-40 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | cc 41-44 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 1 | cc 45-48 ch 1 | looper 9, looper 10, looper 11, looper 12 |
+| 1 | cc 49-52 ch 1 | looper 13, looper 14, looper 15, looper 16 |
+| 2 | cc 37 ch 1 | looper 17 |
+| 2 | cc 38 ch 1 | looper 18 |
+| 2 | cc 39 ch 1 | looper 19 |
+| 2 | cc 40 ch 1 | looper 20 |
+| 2 | cc 41 ch 1 | live pitch engage |
+| 2 | cc 42 ch 1 | Dub FX bank |
+| 2 | cc 43 ch 1 | Guitar FX bank |
+| 2 | cc 44 ch 1 | LofiFx / granulator |
+| 2 | cc 45 ch 1 | preset 1 |
+| 2 | cc 46 ch 1 | preset 2 |
+| 2 | cc 47 ch 1 | preset 3 |
+| 2 | cc 48 ch 1 | preset 4 |
+| 2 | cc 49 ch 1 | preset 5 |
+| 2 | cc 50 ch 1 | preset 6 |
+| 2 | cc 51 ch 1 | quant mode |
+| 2 | cc 52 ch 1 | gate mod |
+| all | cc 106 ch any | page 1 |
+| all | cc 107 ch any | page 2 |
+| all | cc 63 ch any | SHIFT |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 118 ch any | clip export |
+| all | cc 116 ch any | stop all |
+| all | cc 65 ch any | sustain |
+| all | cc 66 ch any | clear all |
+| all | cc 5 ch 16 | FX slot 1 |
+| all | cc 6 ch 16 | FX slot 2 |
+| all | cc 7 ch 16 | FX slot 3 |
+| all | cc 8 ch 16 | FX slot 4 |
+| all | cc 9 ch 16 | FX slot 5 |
+| all | cc 10 ch 16 | FX slot 6 |
+| all | cc 11 ch 16 | FX slot 7 |
+| all | cc 12 ch 16 | FX slot 8 |
+| all | cc 13 ch 16 | FX slot 1 |
+| all | cc 14 ch 16 | FX slot 2 |
+| all | cc 15 ch 16 | FX slot 3 |
+| all | cc 16 ch 16 | FX slot 4 |
+| all | cc 17 ch 16 | absolute pitch |
+| all | cc 18 ch 16 | FX slot 8 |
+| all | cc 19 ch 16 | FX slot 5 |
+| all | cc 20 ch 16 | FX slot 6 |
+| all | cc 21 ch 16 | FX slot 7 |
+| all | cc 22 ch 16 | LP slope |
+
+## Launch Control 3 DAW
+
+- USB id: 1235:0157 1235:0158 1235:0159 1235:015a 1235:015b 1235:015c 1235:015d 1235:015e
+- card name match: LC3|Launch Control 3
+- port: 1
+- layout: DAW mode; 8 buttons loopers 1-8 / page 2 functions, encoders FX slots
+- LED feedback: note/CC velocity
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| 1 | cc 37-40 ch 1 | looper 1, looper 2, looper 3, looper 4 |
+| 1 | cc 41-44 ch 1 | looper 5, looper 6, looper 7, looper 8 |
+| 2 | cc 37 ch 1 | looper 17 |
+| 2 | cc 38 ch 1 | looper 18 |
+| 2 | cc 39 ch 1 | looper 19 |
+| 2 | cc 40 ch 1 | looper 20 |
+| 2 | cc 41 ch 1 | live pitch engage |
+| 2 | cc 42 ch 1 | Dub FX bank |
+| 2 | cc 43 ch 1 | Guitar FX bank |
+| 2 | cc 44 ch 1 | LofiFx / granulator |
+| all | cc 106 ch any | page 1 |
+| all | cc 107 ch any | page 2 |
+| all | cc 63 ch any | SHIFT |
+| all | cc 103 ch any | half speed |
+| all | cc 102 ch any | double speed |
+| all | cc 118 ch any | clip export |
+| all | cc 116 ch any | stop all |
+| all | cc 13 ch 16 | FX slot 1 |
+| all | cc 14 ch 16 | FX slot 2 |
+| all | cc 15 ch 16 | FX slot 3 |
+| all | cc 16 ch 16 | FX slot 4 |
+| all | cc 17 ch 16 | FX slot 5 |
+| all | cc 18 ch 16 | FX slot 6 |
+| all | cc 19 ch 16 | FX slot 7 |
+| all | cc 20 ch 16 | FX slot 8 |
+| all | cc 21 ch 16 | absolute pitch |
+| all | cc 22 ch 16 | LP slope |
+
 ## Launchkey MK3 DAW
 
-- USB id: 1235:0134 1235:0135 1235:0136 1235:0137
+- USB id: 1235:0134 1235:0135 1235:0136 1235:0137 1235:0140
 - card name match: Launchkey MK3|LKMK3
 - port: 1
 - layout: 16 pads paged like Launchkey Mini, pots = APC knobs, faders = FX slots, transport
@@ -914,7 +1354,6 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 104 ch any | toggle page 1/2 |
 | all | cc 108 ch any | SHIFT |
 | all | cc 105 ch any | stop all |
-| all | cc 115 ch any | clear all |
 | all | cc 116 ch any | stop all |
 | all | cc 117 ch any | clip export |
 | all | cc 75 ch any | quant mode |
@@ -940,7 +1379,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 ## Launchkey MK3 keys
 
-- USB id: 1235:0134 1235:0135 1235:0136 1235:0137
+- USB id: 1235:0134 1235:0135 1235:0136 1235:0137 1235:0140
 - card name match: Launchkey MK3|LKMK3
 - port: 0
 - layout: keybed, pitch wheel, sustain

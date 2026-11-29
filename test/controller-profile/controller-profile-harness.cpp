@@ -130,6 +130,10 @@ static void registry() {
     expect(profilesForIdentity("dead:beef", "USB-Audio - Launchpad X Focusrite - Novation Launchpad X at usb", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "Launchpad X"), "name fallback prefers the longest match");
     expect(profilesForIdentity("", "USB-Audio - APC Key 25 mk2", f, kMaxProfilesPerCard) == 2 && !std::strncmp(f[0]->name, "APC Key 25 mk2", 14), "name fallback picks the mk2 over the mk1");
     expect(profilesForIdentity("", "USB-Audio - Launchpad Mini MK3", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "Launchpad Mini MK3"), "name fallback Launchpad Mini MK3");
+    expect(profilesForIdentity("1235:0145", "", f, kMaxProfilesPerCard) == 2 && !std::strcmp(f[0]->name, "Launchkey MK4 DAW"), "Launchkey 49 MK4");
+    expect(profilesForIdentity("1235:0140", "", f, kMaxProfilesPerCard) == 2 && !std::strcmp(f[0]->name, "Launchkey MK3 DAW"), "Launchkey 88 MK3");
+    expect(profilesForIdentity("", "USB-Audio - Launchkey Mini MK3", f, kMaxProfilesPerCard) == 2 && !std::strcmp(f[0]->name, "Launchkey Mini MK3 DAW"), "Mini MK3 by name beats the older Mini");
+    expect(profilesForIdentity("1235:014b", "", f, kMaxProfilesPerCard) == 1 && !std::strcmp(f[0]->name, "Launch Control XL 3 DAW"), "LCXL3 with device id 4");
     expect(profilesForIdentity("", "USB-Audio - Scarlett 2i2 USB", f, kMaxProfilesPerCard) == 0, "Scarlett is not a controller");
     for (size_t a = 0; a < kProfileCount; a++) for (size_t b = a + 1; b < kProfileCount; b++) {
         const ControllerProfile& pa = kProfiles[a];
@@ -224,7 +228,7 @@ static int loopersReachable(const ControllerProfile& p) {
 }
 
 static void gridLayouts() {
-    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW" })
+    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW", "Launchkey MK4 DAW", "Launchkey Mini MK4 DAW", "Launchkey MK2 InControl", "Launchkey Mini mk1/mk2 InControl", "Launch Control XL 3 DAW", "FLkey DAW" })
         expect(loopersReachable(byName(name)) == kLooperCount, "all 20 loopers reachable", loopersReachable(byName(name)), 0, name);
 }
 
