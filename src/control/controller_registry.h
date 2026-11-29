@@ -1,0 +1,221 @@
+#ifndef ALOOP_CONTROLLER_REGISTRY_H
+#define ALOOP_CONTROLLER_REGISTRY_H
+
+#include "controller_tables.h"
+
+namespace aloop {
+
+constexpr size_t kMaxProfilesPerCard = 4;
+
+constexpr ControllerProfile makeProfile(const char* name, const char* usbIds, const char* cardNames, uint8_t subdevice,
+                                        const ProfileRow* rows, size_t rowCount, LedStyle led,
+                                        const uint8_t* init, size_t initLen, const uint8_t* exit, size_t exitLen,
+                                        bool passthrough, bool witnessed, const char* layout) {
+    return ControllerProfile{ name, usbIds, cardNames, subdevice, rows, rowCount, led, init, initLen, exit, exitLen, passthrough, witnessed, layout };
+}
+
+#define ALOOP_ROWS(t) (t).rows, (t).n
+#define ALOOP_ARR(a) (a), sizeof(a) / sizeof((a)[0])
+#define ALOOP_NONE nullptr, 0
+
+inline constexpr ControllerProfile kProfiles[] = {
+    makeProfile("APC Key 25", "09e8:0027", "APC Key 25|APCKey25", 0, nullptr, 0, apcRawStyle(), ALOOP_NONE, ALOOP_NONE, true, true,
+        "native APC message set"),
+    makeProfile("APC Key 25 mk2 control", "09e8:004e", "APC Key 25 mk2", 1, ALOOP_ROWS(kApcKey25Mk2ControlRows), akaiMk2Style(6), ALOOP_NONE, ALOOP_NONE, false, false,
+        "APC layout, RGB grid, relative knobs"),
+    makeProfile("APC Key 25 mk2 keys", "09e8:004e", "APC Key 25 mk2", 0, ALOOP_ARR(kApcKey25Mk2KeysRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keybed + sustain"),
+    makeProfile("APC mini", "09e8:0028", "APC MINI|APC mini", 0, ALOOP_ROWS(kApcMiniRows), akaiMk1Style(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "8x8: APC grid rows 1-5, perform row 6, keys rows 7-8; track/scene buttons as APC"),
+    makeProfile("APC mini mk2", "09e8:004f", "APC mini mk2", 0, ALOOP_ROWS(kApcMiniMk2Rows), akaiMk2Style(6), ALOOP_NONE, ALOOP_NONE, false, false,
+        "8x8: APC grid rows 1-5, perform row 6, keys rows 7-8; track/scene buttons as APC"),
+    makeProfile("APC40 mkII", "09e8:0029", "APC40 mkII", 0, ALOOP_ROWS(kApc40Mk2Rows), akaiMk2Style(0), ALOOP_ARR(kApc40Mk2Init), ALOOP_ARR(kApc40Mk2Exit), false, false,
+        "APC 5x8 grid, track select = track buttons, scenes, transport"),
+    makeProfile("MPK Mini mk3", "09e8:0049 09e8:1049", "MPK mini 3", 0, ALOOP_ROWS(kMpkMiniMk3Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "bank A loopers 1-8, bank B functions, knobs = FX slots"),
+    makeProfile("MPK Mini Play mk3", "09e8:0050", "MPK mini Play mk3", 0, ALOOP_ROWS(kMpkMiniPlayRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keyboard companion: keys, knobs, joystick bend"),
+    makeProfile("MPK Mini mk2", "09e8:0045", "MPKmini2", 0, ALOOP_ROWS(kMpkMiniMk2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keyboard companion: keys, knobs, joystick"),
+    makeProfile("MPD218", "09e8:0034", "MPD218", 0, ALOOP_ROWS(kMpd218Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets"),
+    makeProfile("LPD8", "09e8:0075", "LPD8|LPD8 MIDI", 0, ALOOP_ROWS(kLpd8Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "pads loopers 1-8, knobs FX slots"),
+    makeProfile("LPD8 mk2", "09e8:004c", "LPD8 mk2", 0, ALOOP_ROWS(kLpd8Mk2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "NOTE mode loopers 1-8, CC mode functions, knobs FX slots"),
+    makeProfile("Push 1", "09e8:0015", "Ableton Push", 0, ALOOP_ROWS(kPush1Rows), push2Style(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "8x8 layout, encoders relative"),
+    makeProfile("Launchpad", "1235:000e 1235:0020 1235:0036 1235:0037", "Launchpad S|Launchpad Mini|Launchpad", 0, ALOOP_ROWS(kLaunchpadMk1Rows), novationBicolourStyle(0),
+        ALOOP_ARR(kLaunchpadMk1Reset), ALOOP_ARR(kLaunchpadMk1Reset), false, false,
+        "8x8 layout, top row = track buttons, right column = scene/stop/clear/rec"),
+    makeProfile("Launchpad MK2", "1235:0069", "Launchpad MK2", 0, ALOOP_ROWS(kLaunchpadMk2Rows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchpadMk2Init), ALOOP_ARR(kLaunchpadMk2Exit), false, false,
+        "8x8 layout, top row = track buttons, right column = scene/stop/clear/rec"),
+    makeProfile("Launchpad Pro", "1235:0051", "Launchpad Pro", 1, ALOOP_ROWS(kLaunchpadProRows), novationSoftBlinkStyle(),
+        ALOOP_ARR(kLaunchpadProInit), ALOOP_ARR(kLaunchpadProExit), false, false,
+        "8x8 layout, top = track, right = scene, left = perform column"),
+    makeProfile("Launchpad X", "1235:0103", "Launchpad X|LPX", 1, ALOOP_ROWS(kLaunchpadXRows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchpadXInit), ALOOP_ARR(kLaunchpadXExit), false, false,
+        "8x8 layout, top row = track buttons, right column = scene/stop/clear/rec"),
+    makeProfile("Launchpad Mini MK3", "1235:0113", "Launchpad Mini MK3|LPMiniMK3", 1, ALOOP_ROWS(kLaunchpadXRows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchpadMiniMk3Init), ALOOP_ARR(kLaunchpadMiniMk3Exit), false, false,
+        "8x8 layout, top row = track buttons, right column = scene/stop/clear/rec"),
+    makeProfile("Launchpad Pro MK3", "1235:0123", "Launchpad Pro MK3|LPProMK3", 0, ALOOP_ROWS(kLaunchpadProMk3Rows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchpadProMk3Init), ALOOP_ARR(kLaunchpadProMk3Exit), false, false,
+        "8x8 layout, shift = SHIFT, top = track, right = scene, left = perform column"),
+    makeProfile("Launchkey Mini MK3 DAW", "1235:0102", "Launchkey Mini MK3", 1, ALOOP_ROWS(kLaunchkeyMiniMk3DawRows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchkeyDawOn), ALOOP_ARR(kLaunchkeyDawOff), false, false,
+        "16 pads, page 1 loopers 1-16, page 2 loopers 17-20 + functions; > toggles page"),
+    makeProfile("Launchkey Mini MK3 keys", "1235:0102", "Launchkey Mini MK3", 0, ALOOP_ARR(kKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keybed, pitch strip, sustain"),
+    makeProfile("Launchkey Mini MK4 DAW", "1235:0141 1235:0142", "Launchkey Mini MK4", 1, ALOOP_ROWS(kLaunchkeyMk4DawRows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchkeyDawOn), ALOOP_ARR(kLaunchkeyDawOff), false, false,
+        "16 pads, loopers 1-16"),
+    makeProfile("Launchkey Mini MK4 keys", "1235:0141 1235:0142", "Launchkey Mini MK4", 0, ALOOP_ARR(kKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keybed, pitch strip, sustain"),
+    makeProfile("Launchkey MK3 DAW", "1235:0134 1235:0135 1235:0136 1235:0137", "Launchkey MK3|LKMK3", 1, ALOOP_ROWS(kLaunchkeyMk3DawRows), novationRgbStyle(),
+        ALOOP_ARR(kLaunchkeyDawOn), ALOOP_ARR(kLaunchkeyDawOff), false, false,
+        "16 pads paged like Launchkey Mini, pots = APC knobs, faders = FX slots, transport"),
+    makeProfile("Launchkey MK3 keys", "1235:0134 1235:0135 1235:0136 1235:0137", "Launchkey MK3|LKMK3", 0, ALOOP_ARR(kKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keybed, pitch wheel, sustain"),
+    makeProfile("Launch Control XL", "1235:0061", "Launch Control XL", 0, ALOOP_ROWS(kLaunchControlXlRows), novationBicolourStyle(8),
+        ALOOP_ARR(kLaunchControlXlInit), ALOOP_ARR(kLaunchControlXlExit), false, false,
+        "factory template 1; faders = FX slots, buttons loopers (up/down = page)"),
+    makeProfile("Launch Control", "1235:0034", "Launch Control", 0, ALOOP_ROWS(kLaunchControlRows), novationBicolourStyle(8),
+        ALOOP_ARR(kLaunchControlInit), ALOOP_ARR(kLaunchControlXlExit), false, false,
+        "factory template 1; pads loopers 1-8, knobs, arrows = shift/sustain/stop/clear"),
+    makeProfile("nanoKONTROL2", "0944:0117", "nanoKONTROL2", 0, ALOOP_ROWS(kNanoKontrol2Rows), singleCcStyle(127), ALOOP_NONE, ALOOP_NONE, false, false,
+        "S/M/R buttons loopers 1-20 + functions, faders FX slots, transport"),
+    makeProfile("nanoPAD2", "0944:0116", "nanoPAD2", 0, ALOOP_ROWS(kNanoPad2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "scene 1 loopers 1-16, scene 2 loopers 17-20 + functions, scene 3 presets"),
+    makeProfile("Korg keyboard", "0944:0115 0944:0121 0944:0111 0944:0135 0944:0133", "nanoKEY2|microKEY|nanoKEY Studio", 0, ALOOP_ARR(kKeyboardRows), noLeds(),
+        ALOOP_NONE, ALOOP_NONE, false, false, "keyboard companion"),
+    makeProfile("MiniLab mkII", "1c75:0289", "MiniLab mkII", 0, ALOOP_ROWS(kMiniLabMk2Rows), arturiaSysexStyle(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "pads 1-8 loopers, pads 9-16 functions, keys"),
+    makeProfile("MiniLab 3", "1c75:020b 1c75:220b", "Minilab3|MiniLab 3", 0, ALOOP_ROWS(kMiniLab3Rows), noLeds(),
+        ALOOP_ARR(kMiniLab3Init), ALOOP_ARR(kMiniLab3Exit), false, false,
+        "DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots"),
+    makeProfile("BeatStep", "1c75:0206", "Arturia BeatStep|BeatStep", 0, ALOOP_ROWS(kBeatStepRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "bottom pads loopers 1-8, top pads functions, top knobs FX slots"),
+    makeProfile("Arturia keyboard", "1c75:0288 1c75:0204 1c75:0218", "KeyStep|MiniLab", 0, ALOOP_ARR(kKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keyboard companion"),
+    makeProfile("X-TOUCH MINI", "1397:00b3", "X-TOUCH MINI", 0, ALOOP_ROWS(kXTouchMiniRows), xTouchStyle(), ALOOP_ARR(kXTouchMiniInit), ALOOP_NONE, false, false,
+        "layer A: top buttons loopers 1-8, bottom functions; layer B more loopers; encoders FX"),
+    makeProfile("Push 2", "2982:1967", "Ableton Push 2|Push 2", 0, ALOOP_ROWS(kPush2Rows), push2Style(), ALOOP_ARR(kPush2Init), ALOOP_NONE, false, false,
+        "8x8 layout, upper row = track buttons, scene column, encoders relative"),
+    makeProfile("Alesis V", "13b2:0086 13b2:0087 13b2:0088", "V25|V49|V61", 0, ALOOP_ROWS(kAlesisVRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keys, pads loopers 1-8, knobs FX slots"),
+    makeProfile("M-Audio keyboard", "0763:3111", "Keystation Mini 32", 0, ALOOP_ARR(kKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "keyboard companion"),
+};
+constexpr size_t kProfileCount = sizeof kProfiles / sizeof kProfiles[0];
+
+#undef ALOOP_ROWS
+#undef ALOOP_ARR
+#undef ALOOP_NONE
+
+inline const ControllerProfile& genericProfile() {
+    static const ControllerProfile p = makeProfile("unrecognised", "", "", 0, nullptr, 0, apcRawStyle(), nullptr, 0, nullptr, 0, true, true,
+        "raw APC message set + control map");
+    return p;
+}
+
+inline bool usbIdListed(const char* list, const char* id) {
+    const size_t n = strlen(id);
+    if (!n) return false;
+    for (const char* p = list; *p; ) {
+        while (*p == ' ') p++;
+        const char* e = p;
+        while (*e && *e != ' ') e++;
+        if ((size_t)(e - p) == n && strncmp(p, id, n) == 0) return true;
+        p = e;
+    }
+    return false;
+}
+
+inline size_t nameMatchLength(const char* list, const char* name) {
+    size_t best = 0;
+    if (!name || !*name) return 0;
+    for (const char* p = list; *p; ) {
+        const char* e = strchr(p, '|');
+        const size_t len = e ? (size_t)(e - p) : strlen(p);
+        char needle[64];
+        if (len > 0 && len < sizeof needle) {
+            memcpy(needle, p, len);
+            needle[len] = 0;
+            if (strstr(name, needle) && len > best) best = len;
+        }
+        if (!e) break;
+        p = e + 1;
+    }
+    return best;
+}
+
+inline size_t profilesForIdentity(const char* usbId, const char* cardName, const ControllerProfile** out, size_t max) {
+    size_t n = 0;
+    for (const ControllerProfile& p : kProfiles) if (n < max && usbIdListed(p.usbIds, usbId)) out[n++] = &p;
+    if (n) return n;
+    const ControllerProfile* best = nullptr;
+    size_t bestLen = 0;
+    for (const ControllerProfile& p : kProfiles) {
+        const size_t len = nameMatchLength(p.cardNames, cardName);
+        if (len > bestLen) { best = &p; bestLen = len; }
+    }
+    if (!best) return 0;
+    for (const ControllerProfile& p : kProfiles) if (n < max && strcmp(p.usbIds, best->usbIds) == 0 && strcmp(p.cardNames, best->cardNames) == 0) out[n++] = &p;
+    return n;
+}
+
+inline bool readCardUsbId(int card, char* id, size_t len) {
+    char path[64];
+    snprintf(path, sizeof path, "/proc/asound/card%d/usbid", card);
+    FILE* f = fopen(path, "r");
+    if (!f) return false;
+    const bool got = fgets(id, (int)len, f) != nullptr;
+    fclose(f);
+    if (!got) return false;
+    for (char* c = id; *c; c++) if (*c == '\n' || *c == '\r') { *c = 0; break; }
+    return true;
+}
+
+inline bool readCardName(int card, char* name, size_t len) {
+    FILE* f = fopen("/proc/asound/cards", "r");
+    if (!f) return false;
+    char line[256];
+    bool found = false;
+    name[0] = 0;
+    while (fgets(line, sizeof line, f)) {
+        int idx = -1;
+        if (sscanf(line, " %d [", &idx) != 1 || idx != card) continue;
+        const char* colon = strstr(line, "]: ");
+        if (colon) snprintf(name, len, "%s", colon + 3);
+        if (fgets(line, sizeof line, f)) {
+            size_t have = strlen(name);
+            if (have + 1 < len) name[have++] = ' ';
+            for (const char* c = line; *c && have + 1 < len; c++) name[have++] = *c;
+            name[have] = 0;
+        }
+        found = true;
+        break;
+    }
+    fclose(f);
+    for (char* c = name; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+    return found;
+}
+
+inline size_t profilesForCard(int card, const ControllerProfile** out, size_t max) {
+    char id[32] = {0};
+    char name[256] = {0};
+    const bool haveId = readCardUsbId(card, id, sizeof id);
+    const bool haveName = readCardName(card, name, sizeof name);
+    if (!haveId && !haveName) return 0;
+    return profilesForIdentity(id, name, out, max);
+}
+
+inline bool cardIsKnownController(int card) {
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    return profilesForCard(card, found, kMaxProfilesPerCard) > 0;
+}
+
+}
+#endif

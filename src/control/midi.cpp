@@ -1,5 +1,5 @@
 #include "midi.h"
-#include "controller_profile.h"
+#include "controller_registry.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -18,6 +18,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <algorithm>
+#include <memory>
+#include <cerrno>
 
 #if __has_include(<alsa/asoundlib.h>)
 #include <alsa/asoundlib.h>
@@ -135,13 +138,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
 #ifdef ALOOP_HAVE_ALSA
     ApcGrid grid;
     ApcLeds leds;
-    snd_rawmidi_t* out = nullptr;
-    ControllerKind ledKind = ControllerKind::None;
+    uint8_t ledShadow[128] = {};
+    bool ledShadowValid[128] = {};
     auto ledWrite = [&](int note, uint8_t vel) -> bool {
-        if (!out) return false;
-        if (ledKind == ControllerKind::MpkMiniMk3) return true;
-        uint8_t msg[3] = { 0x90, (uint8_t)note, vel };
-        return snd_rawmidi_write(out, msg, 3) == 3;
+        if (note < 0 || note > 127) return false;
+        ledShadow[note] = vel;
+        ledShadowValid[note] = true;
+        return true;
     };
     int injectListenFd = -1, injectConnFd = -1;
     {
@@ -161,76 +164,224 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
     }
+
+    struct Surface {
+        snd_rawmidi_t* in = nullptr;
+        snd_rawmidi_t* out = nullptr;
+        int card = -1;
+        char dev[24] = {0};
+        char statPath[32] = {0};
+        int nfds = 0;
+        int probeFd = -1;
+        bool known = false;
+        const ControllerProfile* profile = nullptr;
+        std::unique_ptr<ControllerSurface> logic;
+        MidiParser parser;
+    };
+    std::vector<std::unique_ptr<Surface>> surfaces;
+    const bool autoDevice = !device || !strcmp(device, "auto");
+
+    auto sendTo = [](snd_rawmidi_t* out, const uint8_t* bytes, size_t n) -> bool {
+        return out && snd_rawmidi_write(out, bytes, n) == (ssize_t)n;
+    };
+    auto closeSurface = [&](Surface& s, const char* why) {
+        fprintf(stderr, "[midi] %s (%s) %s\n", s.dev, s.profile->name, why);
+        if (s.out && s.profile->exitLen) sendTo(s.out, s.profile->exit, s.profile->exitLen);
+        if (s.in) snd_rawmidi_close(s.in);
+        if (s.out) snd_rawmidi_close(s.out);
+        s.in = nullptr; s.out = nullptr;
+    };
+    auto openSurface = [&](const char* dev, int card, const ControllerProfile& profile, bool known) -> bool {
+        snd_rawmidi_t* in = nullptr;
+        snd_rawmidi_t* out = nullptr;
+        if (snd_rawmidi_open(&in, &out, dev, SND_RAWMIDI_SYNC) < 0) {
+            in = nullptr; out = nullptr;
+            if (snd_rawmidi_open(&in, nullptr, dev, SND_RAWMIDI_SYNC) < 0) return false;
+        }
+        snd_rawmidi_nonblock(in, 1);
+        auto s = std::make_unique<Surface>();
+        s->in = in; s->out = out; s->card = card; s->known = known; s->profile = &profile;
+        snprintf(s->dev, sizeof s->dev, "%s", dev);
+        if (card >= 0) snprintf(s->statPath, sizeof s->statPath, "/dev/snd/midiC%dD0", card);
+        s->logic = std::make_unique<ControllerSurface>(profile);
+        int n = snd_rawmidi_poll_descriptors_count(in);
+        s->nfds = n > 0 ? n : 0;
+        if (s->nfds > 0) {
+            struct pollfd one{};
+            snd_rawmidi_poll_descriptors(in, &one, 1);
+            s->probeFd = one.fd;
+        }
+        if (out && profile.initLen) sendTo(out, profile.init, profile.initLen);
+        fprintf(stderr, "[midi] reading %s (%s profile%s, %s)%s\n", s->dev, profile.name,
+                profile.witnessed ? "" : ", unwitnessed table", profile.layout,
+                out ? (profile.led.proto == LedProto::None ? " + MIDI OUT (this profile drives no LEDs)" : " + LED feedback")
+                    : " (no MIDI OUT on this port: no LED feedback)");
+        surfaces.push_back(std::move(s));
+        return true;
+    };
+    auto cardOpen = [&](int card) {
+        for (auto& s : surfaces) if (s->card == card) return true;
+        return false;
+    };
+    auto publishSurfaceCard = [&]() {
+        int card = -1;
+        for (auto& s : surfaces) if (s->known || card < 0) { card = s->card; if (s->known) break; }
+        g_controlSurfaceCard.store(card, std::memory_order_relaxed);
+    };
+    auto scan = [&]() {
+        if (!autoDevice) {
+            if (!surfaces.empty()) return;
+            int card = -1;
+            sscanf(device, "hw:%d", &card);
+            const ControllerProfile* found[kMaxProfilesPerCard] = {};
+            const size_t n = card >= 0 ? profilesForCard(card, found, kMaxProfilesPerCard) : 0;
+            const ControllerProfile* chosen = nullptr;
+            int wantSub = 0;
+            if (sscanf(device, "hw:%*d,%*d,%d", &wantSub) != 1) wantSub = 0;
+            for (size_t i = 0; i < n; i++) if (found[i]->subdevice == wantSub) chosen = found[i];
+            openSurface(device, card, chosen ? *chosen : genericProfile(), chosen != nullptr);
+            publishSurfaceCard();
+            return;
+        }
+        for (int card = 0; card < 8; card++) {
+            if (cardOpen(card)) continue;
+            const ControllerProfile* found[kMaxProfilesPerCard] = {};
+            const size_t n = profilesForCard(card, found, kMaxProfilesPerCard);
+            for (size_t i = 0; i < n; i++) {
+                char dev[24];
+                snprintf(dev, sizeof dev, "hw:%d,0,%d", card, found[i]->subdevice);
+                openSurface(dev, card, *found[i], true);
+            }
+        }
+        bool anyKnown = false;
+        for (auto& s : surfaces) anyKnown = anyKnown || s->known;
+        if (anyKnown) {
+            for (auto& s : surfaces) if (!s->known) closeSurface(*s, "closed: a recognised controller is connected");
+            surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
+        } else if (surfaces.empty()) {
+            for (int card = 0; card < 8; card++) {
+                char dev[24];
+                snprintf(dev, sizeof dev, "hw:%d,0,0", card);
+                if (openSurface(dev, card, genericProfile(), false)) break;
+            }
+        }
+        publishSurfaceCard();
+    };
+
+    auto dispatch = [&](const MidiMsg& msg) {
+        uint8_t type = msg.type;
+        uint8_t channel = msg.channel;
+        uint8_t d1 = msg.d1;
+        uint8_t d2 = msg.d2;
+        unsigned now = nowMs();
+        grid.pollHolds(now, ps, link, audio);
+        {
+            auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
+            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
+        }
+
+            if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps); return; }
+            if (channel == 0) {
+                if (d1 == kApcBtnShift) {
+                    if (type == 0x90 && d2 > 0) { grid.onShiftPress(ps); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShiftRelease(ps); return; }
+                }
+                if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
+                if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
+                if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }
+                if (type == 0xB0 && (d1 == 48 || d1 == 49 || d1 == 50 || d1 == 51 || d1 == 53 || d1 == 54 || d1 == 55 || d1 == 57)) {
+                    grid.onFxKnobCC((int)d1, d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+                    return;
+                }
+                if (d1 >= 82 && d1 <= 86) {
+                    if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
+                }
+                if (d1 == kApcBtnDubFx    && type == 0x90 && d2 > 0) { grid.onDubFxPress(now, ps); return; }
+                if (d1 == kApcBtnLofiFx) {
+                    if (type == 0x90 && d2 > 0) { grid.onLofiFxPress(now, ps, audio ? audio->sampler() : nullptr); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onLofiFxRelease(now, ps, audio ? audio->sampler() : nullptr); return; }
+                }
+                if (d1 == kApcBtnGuitarFx) {
+                    if (type == 0x90 && d2 > 0) { grid.onGuitarFxPress(now, ps); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGuitarFxRelease(ps); return; }
+                }
+                if (d1 == 65) {
+                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn65Press(audio ? audio->sampler() : nullptr); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn65Release(audio ? audio->sampler() : nullptr); return; }
+                }
+                if (d1 == 66) {
+                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(audio ? audio->sampler() : nullptr); return; }
+                }
+                if (d1 == kApcPadGateMod) {
+                    if (type == 0x90 && d2 > 0) { grid.onGateModPress(); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGateModRelease(); return; }
+                }
+                if (d1 == 15 || d1 == 23 || d1 == 31 || d1 == 39) {
+                    if (type == 0x90 && d2 > 0) { grid.onShuffleButtonPress((int)d1, ps); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShuffleButtonRelease((int)d1, ps); return; }
+                }
+                if (d1 < kApcRows * kApcCols) {
+                    if (type == 0x90 && d2 > 0) { grid.onPadPress((int)d1, now, ps, link, audio); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); return; }
+                }
+                if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); return; }
+                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { AudioThread::triggerClipExport(); return; }
+                if (d1 == 0x5B) {
+                    if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }
+                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); return; }
+                }
+            }
+
+            if (channel == 1) {
+                if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr); return; }
+                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr); return; }
+            }
+
+            uint32_t key = 0; float val = 0;
+            if (type == 0xB0) { key = midiKey(false, d1); val = d2 / 127.0f; }
+            else if (type == 0x90 && d2 > 0) { key = midiKey(true, d1); val = 1.0f; }
+            else if (type == 0x80 || (type == 0x90 && d2 == 0)) { key = midiKey(true, d1); val = 0.0f; }
+            else return;
+            auto it = map.find(key);
+            if (it != map.end()) ps.setByName(it->second, val);
+    };
+    auto flushLeds = [&](unsigned n) {
+        for (auto& s : surfaces) {
+            if (!s->out) continue;
+            snd_rawmidi_t* out = s->out;
+            s->logic->flush(ledShadow, ledShadowValid, n, [&](const uint8_t* b, size_t len) { return sendTo(out, b, len); });
+        }
+    };
+
     bool warnedNoDevice = false;
     constexpr int kPollTimeoutMs = 100;
     constexpr int kBeatPadWakeMaxMs = 33;
-    for (;;) {
-    snd_rawmidi_t* in = nullptr;
-    out = nullptr;
-    char devbuf[16] = {0};
-    if (device && strcmp(device, "auto")) {
-        snprintf(devbuf, sizeof devbuf, "%s", device);
-        if (snd_rawmidi_open(&in, &out, devbuf, SND_RAWMIDI_SYNC) < 0) {
-            in = nullptr; out = nullptr;
-            snd_rawmidi_open(&in, nullptr, devbuf, SND_RAWMIDI_SYNC);
-        }
-    } else {
-        for (int pass = 0; pass < 2 && !in; pass++) {
-            const bool preferSurface = (pass == 0);
-            for (int card = 0; card < 8 && !in; card++) {
-                if (preferSurface && controllerKindForCard(card) == ControllerKind::None) continue;
-                snprintf(devbuf, sizeof devbuf, "hw:%d,0,0", card);
-                if (snd_rawmidi_open(&in, &out, devbuf, SND_RAWMIDI_SYNC) == 0) break;
-                in = nullptr; out = nullptr;
-                if (snd_rawmidi_open(&in, nullptr, devbuf, SND_RAWMIDI_SYNC) == 0) break;
-                in = nullptr;
-            }
-        }
-    }
-    ControllerKind controllerKind = ControllerKind::None;
-    if (in) {
-        int openedCard = -1;
-        if (sscanf(devbuf, "hw:%d", &openedCard) == 1) {
-            g_controlSurfaceCard.store(openedCard, std::memory_order_relaxed);
-            controllerKind = controllerKindForCard(openedCard);
-        }
-    }
-    if (!in) {
-        if (!warnedNoDevice) {
-            fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) — params hold, will keep rescanning every 2s until one appears\n");
-            warnedNoDevice = true;
-        }
-        struct timespec ts{2, 0};
-        nanosleep(&ts, nullptr);
-        continue;
-    }
-    warnedNoDevice = false;
-    ledKind = controllerKind;
-    fprintf(stderr, "[midi] reading %s (%s, remappable control map + APC grid engine)%s\n",
-            devbuf, controllerKind == ControllerKind::MpkMiniMk3 ? "MPK Mini mk3 profile" : "APC profile", out ? " + LED output" : " (no MIDI OUT on this device — no LED feedback)");
-    int realNfds = snd_rawmidi_poll_descriptors_count(in);
-    int nfds = realNfds > 0 ? realNfds : 1;
-    const int kListenSlot = nfds;
-    const int kConnSlot = nfds + 1;
-    std::vector<struct pollfd> pfds((size_t)(nfds + 2));
-    if (realNfds > 0) {
-        snd_rawmidi_poll_descriptors(in, pfds.data(), (unsigned)realNfds);
-    } else {
-        pfds[0].fd = -1;
-        pfds[0].events = 0;
-    }
-    uint8_t st = 0, d1 = 0, d2 = 0; int phase = 0; uint8_t b;
-    char probeStatPath[32] = {0};
-    {
-        int probeCard = -1;
-        if (sscanf(devbuf, "hw:%d,", &probeCard) == 1)
-            snprintf(probeStatPath, sizeof probeStatPath, "/dev/snd/midiC%dD0", probeCard);
-    }
-    bool haveProbeStatPath = probeStatPath[0] != '\0';
+    constexpr unsigned kRescanMs = 2000;
     constexpr unsigned kLivenessProbeMs = 1000;
+    MidiParser injectParser;
+    unsigned lastScanMs = nowMs() - kRescanMs;
     unsigned lastLivenessProbeMs = nowMs();
     int64_t lastFlashNextMicros = -1;
+    std::vector<struct pollfd> pfds;
     for (;;) {
+        {
+            const unsigned n = nowMs();
+            if (n - lastScanMs >= kRescanMs) { lastScanMs = n; scan(); }
+        }
+        if (surfaces.empty()) {
+            if (!warnedNoDevice) {
+                fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) -- params hold, will keep rescanning every 2s until one appears\n");
+                warnedNoDevice = true;
+            }
+            struct timespec ts{2, 0};
+            nanosleep(&ts, nullptr);
+            continue;
+        }
+        warnedNoDevice = false;
+
         int waitMs = kPollTimeoutMs;
         const BeatPadClock waitClock = beatPadClockFrom(link);
         if (waitClock.live) {
@@ -239,10 +390,19 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (waitMs > kBeatPadWakeMaxMs) waitMs = kBeatPadWakeMaxMs;
         }
 
-        pfds[(size_t)kListenSlot].fd = injectListenFd;
-        pfds[(size_t)kListenSlot].events = POLLIN;
-        pfds[(size_t)kConnSlot].fd = injectConnFd;
-        pfds[(size_t)kConnSlot].events = POLLIN;
+        size_t total = 2;
+        for (auto& s : surfaces) total += (size_t)s->nfds;
+        pfds.assign(total, pollfd{-1, 0, 0});
+        size_t at = 0;
+        for (auto& s : surfaces) {
+            if (s->nfds > 0) snd_rawmidi_poll_descriptors(s->in, &pfds[at], (unsigned)s->nfds);
+            at += (size_t)s->nfds;
+        }
+        const size_t listenSlot = at, connSlot = at + 1;
+        pfds[listenSlot].fd = injectListenFd;
+        pfds[listenSlot].events = POLLIN;
+        pfds[connSlot].fd = injectConnFd;
+        pfds[connSlot].events = POLLIN;
         int pr = poll(pfds.data(), (nfds_t)pfds.size(), waitMs);
         if (waitClock.live) {
             const BeatPadClock spinClock = beatPadClockFrom(link);
@@ -269,133 +429,74 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
 
-        if (pr > 0 && injectListenFd >= 0 && (pfds[(size_t)kListenSlot].revents & POLLIN)) {
+        if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
             if (c >= 0) {
                 if (injectConnFd >= 0) close(injectConnFd);
                 injectConnFd = c;
+                injectParser = MidiParser{};
             }
         }
-        bool gotInjectedByte = false;
-        if (pr > 0 && injectConnFd >= 0 && (pfds[(size_t)kConnSlot].revents & (POLLIN | POLLHUP))) {
-            uint8_t ib;
-            ssize_t rr = read(injectConnFd, &ib, 1);
-            if (rr == 1) { b = ib; gotInjectedByte = true; }
-            else { close(injectConnFd); injectConnFd = -1; }
+        if (pr > 0 && injectConnFd >= 0 && (pfds[connSlot].revents & (POLLIN | POLLHUP))) {
+            uint8_t ib[64];
+            ssize_t rr = read(injectConnFd, ib, sizeof ib);
+            if (rr > 0) {
+                for (ssize_t i = 0; i < rr; i++) {
+                    MidiMsg m;
+                    if (injectParser.feed(ib[i], m)) dispatch(m);
+                }
+            } else { close(injectConnFd); injectConnFd = -1; }
         }
-        bool realReady = false;
-        for (int i = 0; i < nfds; i++) if (pfds[(size_t)i].revents & POLLIN) { realReady = true; break; }
+
+        at = 0;
+        for (auto& s : surfaces) {
+            bool ready = false;
+            for (int i = 0; i < s->nfds; i++) if (pfds[at + (size_t)i].revents & (POLLIN | POLLERR | POLLHUP)) ready = true;
+            at += (size_t)s->nfds;
+            if (!ready) continue;
+            uint8_t buf[64];
+            for (;;) {
+                ssize_t got = snd_rawmidi_read(s->in, buf, sizeof buf);
+                if (got == -EAGAIN || got == 0) break;
+                if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning every 2s"); break; }
+                for (ssize_t i = 0; i < got; i++) {
+                    MidiMsg raw;
+                    if (!s->parser.feed(buf[i], raw)) continue;
+                    MidiMsg mapped[ControllerSurface::kMaxOut];
+                    const int count = s->logic->map(raw, mapped);
+                    for (int k = 0; k < count; k++) dispatch(mapped[k]);
+                }
+                if (got < (ssize_t)sizeof buf) break;
+            }
+        }
+
+        {
+            const unsigned n = nowMs();
+            if (n - lastLivenessProbeMs >= kLivenessProbeMs) {
+                lastLivenessProbeMs = n;
+                for (auto& s : surfaces) {
+                    if (!s->in || !s->statPath[0] || s->probeFd < 0) continue;
+                    struct stat fdStat{}, pathStat{};
+                    const bool stillThere = fstat(s->probeFd, &fdStat) == 0
+                        && stat(s->statPath, &pathStat) == 0
+                        && fdStat.st_ino == pathStat.st_ino
+                        && fdStat.st_dev == pathStat.st_dev;
+                    if (!stillThere) closeSurface(*s, "disconnected -- will keep rescanning every 2s until a controller reappears");
+                }
+            }
+        }
+        const size_t before = surfaces.size();
+        surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
+        if (surfaces.size() != before) { publishSurfaceCard(); lastScanMs = nowMs() - kRescanMs; }
+
         {
             unsigned n = nowMs();
-            if (haveProbeStatPath && realNfds > 0 && n - lastLivenessProbeMs >= kLivenessProbeMs) {
-                lastLivenessProbeMs = n;
-                struct stat fdStat{}, pathStat{};
-                bool stillThere = fstat(pfds[0].fd, &fdStat) == 0
-                    && stat(probeStatPath, &pathStat) == 0
-                    && fdStat.st_ino == pathStat.st_ino
-                    && fdStat.st_dev == pathStat.st_dev;
-                if (!stillThere) break;
-            }
-        }
-        if (!gotInjectedByte) {
-            if (pr == 0 || pr < 0) {
-                unsigned n = nowMs();
-                grid.pollHolds(n, ps, link, audio);
-                auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-                leds.refresh(n, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
-                leds.refreshBeatPads(n, grid, beatPadClockFrom(link), ledWrite);
-                continue;
-            }
-            if (!realReady) continue;
-            if (snd_rawmidi_read(in, &b, 1) != 1) break;
-        }
-        if (b & 0x80) { st = b; phase = 1; continue; }
-        if (phase == 1) { d1 = b; phase = 2; continue; }
-        d2 = b; phase = 1;
-        MidiMsg msg = { (uint8_t)(st & 0xF0), (uint8_t)(st & 0x0F), d1, d2 };
-        if (!gotInjectedByte && !rewriteForController(controllerKind, msg)) continue;
-        uint8_t type = msg.type;
-        uint8_t channel = msg.channel;
-        d1 = msg.d1;
-        d2 = msg.d2;
-        unsigned now = nowMs();
-        grid.pollHolds(now, ps, link, audio);
-        {
+            grid.pollHolds(n, ps, link, audio);
             auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
-            leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
+            leds.refresh(n, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            leds.refreshBeatPads(n, grid, beatPadClockFrom(link), ledWrite);
+            flushLeds(n);
         }
-
-        if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps); continue; }
-        if (channel == 0) {
-            if (d1 == kApcBtnShift) {
-                if (type == 0x90 && d2 > 0) { grid.onShiftPress(ps); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShiftRelease(ps); continue; }
-            }
-            if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); continue; }
-            if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); continue; }
-            if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); continue; }
-            if (type == 0xB0 && (d1 == 48 || d1 == 49 || d1 == 50 || d1 == 51 || d1 == 53 || d1 == 54 || d1 == 55 || d1 == 57)) {
-                grid.onFxKnobCC((int)d1, d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
-                continue;
-            }
-            if (d1 >= 82 && d1 <= 86) {
-                if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); continue; }
-            }
-            if (d1 == kApcBtnDubFx    && type == 0x90 && d2 > 0) { grid.onDubFxPress(now, ps); continue; }
-            if (d1 == kApcBtnLofiFx) {
-                if (type == 0x90 && d2 > 0) { grid.onLofiFxPress(now, ps, audio ? audio->sampler() : nullptr); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onLofiFxRelease(now, ps, audio ? audio->sampler() : nullptr); continue; }
-            }
-            if (d1 == kApcBtnGuitarFx) {
-                if (type == 0x90 && d2 > 0) { grid.onGuitarFxPress(now, ps); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGuitarFxRelease(ps); continue; }
-            }
-            if (d1 == 65) {
-                if (type == 0x90 && d2 > 0) { grid.onSamplerBtn65Press(audio ? audio->sampler() : nullptr); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn65Release(audio ? audio->sampler() : nullptr); continue; }
-            }
-            if (d1 == 66) {
-                if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(audio ? audio->sampler() : nullptr); continue; }
-            }
-            if (d1 == kApcPadGateMod) {
-                if (type == 0x90 && d2 > 0) { grid.onGateModPress(); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGateModRelease(); continue; }
-            }
-            if (d1 == 15 || d1 == 23 || d1 == 31 || d1 == 39) {
-                if (type == 0x90 && d2 > 0) { grid.onShuffleButtonPress((int)d1, ps); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShuffleButtonRelease((int)d1, ps); continue; }
-            }
-            if (d1 < kApcRows * kApcCols) {
-                if (type == 0x90 && d2 > 0) { grid.onPadPress((int)d1, now, ps, link, audio); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); continue; }
-            }
-            if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); continue; }
-            if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { AudioThread::triggerClipExport(); continue; }
-            if (d1 == 0x5B) {
-                if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); continue; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); continue; }
-            }
-        }
-
-        if (channel == 1) {
-            if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr); continue; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr); continue; }
-        }
-
-        uint32_t key = 0; float val = 0;
-        if (type == 0xB0) { key = midiKey(false, d1); val = d2 / 127.0f; }
-        else if (type == 0x90 && d2 > 0) { key = midiKey(true, d1); val = 1.0f; }
-        else if (type == 0x80 || (type == 0x90 && d2 == 0)) { key = midiKey(true, d1); val = 0.0f; }
-        else continue;
-        auto it = map.find(key);
-        if (it != map.end()) ps.setByName(it->second, val);
-    }
-    fprintf(stderr, "[midi] %s disconnected -- will keep rescanning every 2s until a controller reappears\n", devbuf);
-    snd_rawmidi_close(in);
-    if (out) { snd_rawmidi_close(out); out = nullptr; }
     }
 #else
     (void)ps;

@@ -69,21 +69,9 @@ Boot defaults are: latch on, input 1 passthrough, input 2 processed-looped, FX b
 
 Measured on the final tree with the local Pi ticker: first-loop arm offset mean -0.65 ms, stdev 1.81 ms over five bar-aligned trials; computed audio path 256 frames / 5.333 ms from 48 kHz, 64-frame block and a 2-period playback buffer; measured ALSA round trip 3.371-3.619 ms. Numeric evidence: archive#final-rig-timing.
 
-## MPK Mini mk3 profile
+## Other controllers
 
-When the first rawmidi card with USB id `09e8:0049` opens, `src/control/controller_profile.h` rewrites each incoming message to the APC message the existing handlers already take, and drops anything unmapped. The APC (`09e8:0027`) is untouched. The table is data (`kMpkMiniMk3Rows`); every number below is the table's value, **assumed from the public factory preset and not yet captured from a real unit** (see docs/PENDING_VALIDATION.md).
-
-| MPK control | Message assumed | Becomes |
-| --- | --- | --- |
-| 25 keys, any octave | note on/off, channel 1, notes 0-127 | keybed notes on the APC keybed channel (the MPK's own octave buttons shift the range) |
-| Pads, bank A 1-8 | channel 10 notes 37 36 42 82 40 38 46 44 | looper pads 0-7 |
-| Pads, bank B 1-8 | channel 10 notes 48 47 45 43 49 55 51 53 | Dub FX, Guitar FX, LofiFx, SHIFT, stop all, clear all, live engage, quant mode (pad 6) |
-| Knobs K1-K8 | CC 70-77, any channel | the eight FX knob CCs (48 49 50 51 54 55 57 53) |
-| Joystick X | pitch bend | absolute pitch (CC 52) |
-| Joystick Y | CC 1 | mod wheel |
-| Sustain | CC 64 | sustain pedal |
-
-Pad LEDs are not driven. Loopers 8-19 are reachable only on the APC. Program Change pad mode and the Arp, Tap Tempo, Note Repeat, Full Level and 16 Level buttons are not mapped.
+The APC Key 25 is the reference surface. 37 other profiles (Akai APC mini/mk2, APC Key 25 mk2, APC40 mkII, MPK Mini, MPD218, LPD8; Novation Launchpad mk1/S/Mini/MK2/X/Mini MK3/Pro/Pro MK3, Launchkey Mini MK3/MK4, Launchkey MK3, Launch Control/XL; Korg nanoKONTROL2, nanoPAD2, nanoKEY2, microKEY; Arturia MiniLab mkII/3, BeatStep, KeyStep; Behringer X-TOUCH MINI; Ableton Push 1/2; Alesis V; M-Audio Keystation) are detected by USB id or card name. Each one is opened alongside the others, so a grid and a keyboard work together. Its messages are rewritten to the APC messages above and the APC LED state is redrawn on its own LEDs. The per-device layout, the shared 8x8 layout and the LED colours are in [CONTROLLERS.md](CONTROLLERS.md), generated from the tables. Every table except the APC Key 25 is assumed from public documentation and not yet captured from a real unit (see docs/PENDING_VALIDATION.md).
 
 ## Operator checks before a set
 

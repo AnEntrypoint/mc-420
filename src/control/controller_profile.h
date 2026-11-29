@@ -10,28 +10,69 @@
 
 namespace aloop {
 
-enum class ControllerKind : uint8_t { None, ApcKey25, MpkMiniMk3 };
-
-inline ControllerKind controllerKindForUsbId(const char* usbId) {
-    if (strcmp(usbId, "09e8:0027") == 0) return ControllerKind::ApcKey25;
-    if (strcmp(usbId, "09e8:0049") == 0) return ControllerKind::MpkMiniMk3;
-    return ControllerKind::None;
-}
-
-inline ControllerKind controllerKindForCard(int card) {
-    char path[64];
-    snprintf(path, sizeof path, "/proc/asound/card%d/usbid", card);
-    FILE* f = fopen(path, "r");
-    if (!f) return ControllerKind::None;
-    char id[32] = {0};
-    const bool got = fgets(id, sizeof id, f) != nullptr;
-    fclose(f);
-    if (!got) return ControllerKind::None;
-    for (char* c = id; *c; c++) if (*c == '\n' || *c == '\r') { *c = 0; break; }
-    return controllerKindForUsbId(id);
-}
-
 struct MidiMsg { uint8_t type; uint8_t channel; uint8_t d1; uint8_t d2; };
+
+constexpr uint8_t kNoteOn = 0x90;
+constexpr uint8_t kNoteOff = 0x80;
+constexpr uint8_t kPolyPressure = 0xA0;
+constexpr uint8_t kControlChange = 0xB0;
+constexpr uint8_t kProgramChange = 0xC0;
+constexpr uint8_t kChannelPressure = 0xD0;
+constexpr uint8_t kPitchBend = 0xE0;
+constexpr int8_t kAnyChannel = -1;
+constexpr uint8_t kApcPadChannel = 0;
+constexpr uint8_t kApcKeybedChannel = 1;
+constexpr uint8_t kSustainCc = 64;
+constexpr uint8_t kApcAbsolutePitchCc = 52;
+constexpr uint8_t kApcModWheelCc = 1;
+constexpr uint8_t kApcLpSlopeCc = 56;
+constexpr uint8_t kApcBtnStopAllNote = 0x51;
+constexpr uint8_t kApcBtnClearAllNote = 0x5B;
+constexpr uint8_t kApcBtnHalfSpeed = 70;
+constexpr uint8_t kApcBtnDoubleSpeed = 71;
+constexpr uint8_t kApcBtnMicrorepeatFirst = 82;
+
+class MidiParser {
+public:
+    bool feed(uint8_t b, MidiMsg& out) {
+        if (b >= 0xF8) return false;
+        if (b == 0xF0) { inSysex_ = true; status_ = 0; return false; }
+        if (b == 0xF7) { inSysex_ = false; status_ = 0; return false; }
+        if (b >= 0xF1) { inSysex_ = false; status_ = 0; return false; }
+        if (b & 0x80) { inSysex_ = false; status_ = b; have_ = 0; return false; }
+        if (inSysex_ || !status_) return false;
+        const uint8_t type = status_ & 0xF0;
+        const bool twoByte = type == kProgramChange || type == kChannelPressure;
+        if (twoByte) { out = { type, (uint8_t)(status_ & 0x0F), b, 0 }; return true; }
+        if (have_ == 0) { d1_ = b; have_ = 1; return false; }
+        have_ = 0;
+        out = { type, (uint8_t)(status_ & 0x0F), d1_, b };
+        return true;
+    }
+private:
+    uint8_t status_ = 0;
+    uint8_t d1_ = 0;
+    uint8_t have_ = 0;
+    bool inSysex_ = false;
+};
+
+enum Colour : uint8_t { cOff, cGreen, cRed, cYellow, cBlue, cWhite, cPurple, cCyan, cOrange, kColourCount };
+
+struct LedState { uint8_t colour; bool blink; };
+
+constexpr LedState apcLedState(uint8_t vel) {
+    return vel == kLedOff         ? LedState{ cOff, false }
+         : vel == kLedGreen       ? LedState{ cGreen, false }
+         : vel == kLedGreenBlink  ? LedState{ cGreen, true }
+         : vel == kLedRed         ? LedState{ cRed, false }
+         : vel == kLedRedBlink    ? LedState{ cRed, true }
+         : vel == kLedYellow      ? LedState{ cYellow, false }
+         : vel == kLedYellowBlink ? LedState{ cYellow, true }
+         :                          LedState{ cGreen, false };
+}
+
+enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp };
+enum class Led : uint8_t { None, Rgb, Single, Key };
 
 struct ProfileRow {
     uint8_t inType;
@@ -42,75 +83,281 @@ struct ProfileRow {
     uint8_t outChannel;
     uint8_t outFirst;
     bool outFixed;
+    Xform xform = Xform::Same;
+    Led led = Led::None;
+    uint8_t idle = cOff;
+    uint8_t page = 0;
+    int16_t ledFirst = -1;
 };
 
-constexpr uint8_t kNoteOn = 0x90;
-constexpr uint8_t kNoteOff = 0x80;
-constexpr uint8_t kControlChange = 0xB0;
-constexpr uint8_t kPitchBend = 0xE0;
-constexpr int8_t kAnyChannel = -1;
-constexpr uint8_t kApcPadChannel = 0;
-constexpr uint8_t kApcKeybedChannel = 1;
-constexpr uint8_t kMpkKeysChannel = 0;
-constexpr uint8_t kMpkPadsChannel = 9;
-constexpr uint8_t kMpkKnobFirstCc = 70;
-constexpr uint8_t kMpkModulationCc = 1;
-constexpr uint8_t kSustainCc = 64;
-constexpr uint8_t kApcAbsolutePitchCc = 52;
-constexpr uint8_t kApcModWheelCc = 1;
+enum class LedProto : uint8_t { None, ApcRaw, Velocity, Sysex };
+enum class Blink : uint8_t { Software, Channel, LaunchpadFlash };
 
-constexpr uint8_t kMpkPadBankA[8] = { 37, 36, 42, 82, 40, 38, 46, 44 };
-constexpr uint8_t kMpkPadBankB[8] = { 48, 47, 45, 43, 49, 55, 51, 53 };
-
-constexpr uint8_t kMpkBankBApcNotes[8] = {
-    kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, kApcBtnShift,
-    kApcBtnStopAll, kApcBtnPlay, kApcLiveLedNote, kApcQuantModePadNote,
+struct LedStyle {
+    LedProto proto = LedProto::None;
+    uint8_t rgb[kColourCount] = {};
+    int8_t rgbChannel = -1;
+    Blink blink = Blink::Software;
+    uint8_t blinkChannel = 0;
+    uint8_t singleOff = 0;
+    uint8_t singleOn = 127;
+    int16_t singleBlink = -1;
+    int8_t singleChannel = -1;
+    const uint8_t* sysexPrefix = nullptr;
+    uint8_t sysexPrefixLen = 0;
 };
 
-constexpr uint8_t mpkPadApcNote(int pad) {
-    return pad < 8 ? (uint8_t)kApcLooperNote(pad) : kMpkBankBApcNotes[pad - 8];
-}
-constexpr uint8_t mpkPadNote(int pad) { return pad < 8 ? kMpkPadBankA[pad] : kMpkPadBankB[pad - 8]; }
-
-constexpr ProfileRow padRow(uint8_t type, int pad) {
-    return { type, (int8_t)kMpkPadsChannel, mpkPadNote(pad), mpkPadNote(pad), type, kApcPadChannel, mpkPadApcNote(pad), true };
-}
-constexpr ProfileRow knobRow(int knob) {
-    return { kControlChange, kAnyChannel, (uint8_t)(kMpkKnobFirstCc + knob), (uint8_t)(kMpkKnobFirstCc + knob),
-             kControlChange, kApcPadChannel, (uint8_t)kFxKnobCcNumbers[knob], true };
-}
-
-constexpr ProfileRow kMpkMiniMk3Rows[] = {
-    { kNoteOn,  (int8_t)kMpkKeysChannel, 0, 127, kNoteOn,  kApcKeybedChannel, 0, false },
-    { kNoteOff, (int8_t)kMpkKeysChannel, 0, 127, kNoteOff, kApcKeybedChannel, 0, false },
-    padRow(kNoteOn, 0),  padRow(kNoteOff, 0),  padRow(kNoteOn, 1),  padRow(kNoteOff, 1),
-    padRow(kNoteOn, 2),  padRow(kNoteOff, 2),  padRow(kNoteOn, 3),  padRow(kNoteOff, 3),
-    padRow(kNoteOn, 4),  padRow(kNoteOff, 4),  padRow(kNoteOn, 5),  padRow(kNoteOff, 5),
-    padRow(kNoteOn, 6),  padRow(kNoteOff, 6),  padRow(kNoteOn, 7),  padRow(kNoteOff, 7),
-    padRow(kNoteOn, 8),  padRow(kNoteOff, 8),  padRow(kNoteOn, 9),  padRow(kNoteOff, 9),
-    padRow(kNoteOn, 10), padRow(kNoteOff, 10), padRow(kNoteOn, 11), padRow(kNoteOff, 11),
-    padRow(kNoteOn, 12), padRow(kNoteOff, 12), padRow(kNoteOn, 13), padRow(kNoteOff, 13),
-    padRow(kNoteOn, 14), padRow(kNoteOff, 14), padRow(kNoteOn, 15), padRow(kNoteOff, 15),
-    knobRow(0), knobRow(1), knobRow(2), knobRow(3), knobRow(4), knobRow(5), knobRow(6), knobRow(7),
-    { kPitchBend,     kAnyChannel, 0, 127, kControlChange, kApcPadChannel, kApcAbsolutePitchCc, true },
-    { kControlChange, kAnyChannel, kMpkModulationCc, kMpkModulationCc, kControlChange, kApcPadChannel, kApcModWheelCc, true },
-    { kControlChange, kAnyChannel, kSustainCc, kSustainCc, kControlChange, kApcPadChannel, kSustainCc, true },
+struct ControllerProfile {
+    const char* name;
+    const char* usbIds;
+    const char* cardNames;
+    uint8_t subdevice;
+    const ProfileRow* rows;
+    size_t rowCount;
+    LedStyle led;
+    const uint8_t* init;
+    size_t initLen;
+    const uint8_t* exit;
+    size_t exitLen;
+    bool passthrough;
+    bool witnessed;
+    const char* layout;
 };
-constexpr size_t kMpkMiniMk3RowCount = sizeof kMpkMiniMk3Rows / sizeof kMpkMiniMk3Rows[0];
 
-inline bool rewriteForController(ControllerKind kind, MidiMsg& m) {
-    if (kind != ControllerKind::MpkMiniMk3) return true;
-    for (const ProfileRow& r : kMpkMiniMk3Rows) {
-        if (m.type != r.inType) continue;
-        if (r.inChannel != kAnyChannel && m.channel != (uint8_t)r.inChannel) continue;
-        if (m.d1 < r.inFirst || m.d1 > r.inLast) continue;
-        const uint8_t d1 = r.outFixed ? r.outFirst : (uint8_t)(r.outFirst + (m.d1 - r.inFirst));
-        const uint8_t d2 = m.d2;
-        m = { r.outType, r.outChannel, d1, d2 };
-        return true;
+constexpr bool isNoteType(uint8_t t) { return t == kNoteOn || t == kNoteOff; }
+
+constexpr bool rowTypeMatches(uint8_t rowType, uint8_t msgType) {
+    return isNoteType(rowType) ? isNoteType(msgType) : rowType == msgType;
+}
+
+constexpr bool messagePressed(const MidiMsg& m) {
+    return m.type == kNoteOn ? m.d2 > 0 : m.type == kNoteOff ? false : m.d2 > 0;
+}
+
+constexpr int kMaxLedSlots = 192;
+constexpr unsigned kSoftBlinkHalfPeriodMs = 250;
+constexpr int kMinOctave = -4;
+constexpr int kMaxOctave = 4;
+
+class ControllerSurface {
+public:
+    static constexpr int kMaxOut = 2;
+
+    explicit ControllerSurface(const ControllerProfile& p) : p_(p) {
+        for (auto& c : rel_) for (auto& v : c) v = 64;
+        for (auto& c : heldShift_) for (auto& v : c) v = 0;
+        for (size_t r = 0; r < p_.rowCount && slotCount_ < kMaxLedSlots; r++) {
+            const ProfileRow& row = p_.rows[r];
+            slotBase_[r] = slotCount_;
+            if (row.led == Led::None) continue;
+            const int span = row.inLast - row.inFirst + 1;
+            for (int k = 0; k < span && slotCount_ < kMaxLedSlots; k++) {
+                slotRow_[slotCount_] = (uint8_t)r;
+                slotOffset_[slotCount_] = (uint8_t)k;
+                slotCount_++;
+            }
+        }
+        invalidate();
     }
-    return false;
-}
+
+    const ControllerProfile& profile() const { return p_; }
+    int page() const { return page_; }
+    int octave() const { return octave_; }
+    int slotCount() const { return slotCount_; }
+
+    int map(const MidiMsg& in, MidiMsg* out) {
+        for (size_t r = 0; r < p_.rowCount; r++) {
+            const ProfileRow& row = p_.rows[r];
+            if (!rowTypeMatches(row.inType, in.type)) continue;
+            if (row.inChannel != kAnyChannel && in.channel != (uint8_t)row.inChannel) continue;
+            if (row.page != 0 && row.page != page_) continue;
+            const bool rangeIsD1 = row.inType != kPitchBend && row.inType != kChannelPressure && row.inType != kProgramChange;
+            if (rangeIsD1 && (in.d1 < row.inFirst || in.d1 > row.inLast)) continue;
+            const int k = rangeIsD1 ? in.d1 - row.inFirst : 0;
+            return apply(row, r, k, in, out);
+        }
+        if (p_.passthrough) { out[0] = in; return 1; }
+        return 0;
+    }
+
+    void invalidate() {
+        for (auto& s : sent_) s = 0xFFFF;
+        for (auto& s : rawSent_) s = 0xFFFF;
+    }
+
+    template <typename Send>
+    void flush(const uint8_t* shadow, const bool* shadowValid, unsigned nowMs, Send&& send) {
+        if (p_.led.proto == LedProto::None) return;
+        if (p_.led.proto == LedProto::ApcRaw) {
+            for (int n = 0; n < 128; n++) {
+                if (!shadowValid[n] || rawSent_[n] == shadow[n]) continue;
+                const uint8_t msg[3] = { kNoteOn, (uint8_t)n, shadow[n] };
+                if (send(msg, sizeof msg)) rawSent_[n] = shadow[n];
+            }
+            return;
+        }
+        const bool blinkOn = (nowMs / kSoftBlinkHalfPeriodMs) % 2 == 0;
+        for (int s = 0; s < slotCount_; s++) {
+            const ProfileRow& row = p_.rows[slotRow_[s]];
+            if (row.page != 0 && row.page != page_) continue;
+            const LedState st = slotState(s, shadow, shadowValid);
+            emitSlot(s, row, st, blinkOn, send);
+        }
+    }
+
+    LedState slotState(int s, const uint8_t* shadow, const bool* shadowValid) const {
+        const ProfileRow& row = p_.rows[slotRow_[s]];
+        const int k = slotOffset_[s];
+        if (row.led == Led::Key) {
+            if (pressed_[s]) return { cGreen, false };
+            const int note = row.outFirst + k + 12 * octave_;
+            return { (uint8_t)(((note % 12) + 12) % 12 == 0 ? cWhite : cBlue), false };
+        }
+        if (row.xform == Xform::Page) return { (uint8_t)((row.outFirst ? page_ == row.outFirst : page_ == 2) ? (uint8_t)cWhite : row.idle), false };
+        if (row.xform == Xform::OctaveDown) return { (uint8_t)(octave_ < 0 ? (uint8_t)cOrange : row.idle), false };
+        if (row.xform == Xform::OctaveUp) return { (uint8_t)(octave_ > 0 ? (uint8_t)cOrange : row.idle), false };
+        if (row.outChannel == kApcPadChannel && isNoteType(row.outType)) {
+            const int apc = row.outFixed ? row.outFirst : row.outFirst + k;
+            if (apc < 128 && shadowValid[apc] && shadow[apc] != kLedOff) return apcLedState(shadow[apc]);
+        }
+        if (pressed_[s]) return { cWhite, false };
+        return { row.idle, false };
+    }
+
+private:
+    const ControllerProfile& p_;
+    int page_ = 1;
+    int octave_ = 0;
+    uint8_t rel_[16][128];
+    int8_t heldShift_[16][128];
+    int slotCount_ = 0;
+    int slotBase_[256] = {};
+    uint8_t slotRow_[kMaxLedSlots] = {};
+    uint8_t slotOffset_[kMaxLedSlots] = {};
+    bool pressed_[kMaxLedSlots] = {};
+    uint16_t sent_[kMaxLedSlots];
+    uint16_t rawSent_[128];
+
+    int slotFor(size_t r, int k) const {
+        if (p_.rows[r].led == Led::None) return -1;
+        const int s = slotBase_[r] + k;
+        return s < slotCount_ && slotRow_[s] == r ? s : -1;
+    }
+
+    int apply(const ProfileRow& row, size_t r, int k, const MidiMsg& in, MidiMsg* out) {
+        const bool pressed = messagePressed(in);
+        const int s = slotFor(r, k);
+        if (s >= 0 && (row.inType != kControlChange || row.xform == Xform::Gate || row.xform == Xform::Trigger || row.xform == Xform::Page
+                       || row.xform == Xform::OctaveDown || row.xform == Xform::OctaveUp || isNoteType(row.outType))) pressed_[s] = pressed;
+        const uint8_t d1 = row.outFixed ? row.outFirst : (uint8_t)(row.outFirst + k);
+        switch (row.xform) {
+        case Xform::Page:
+            if (pressed) {
+                const int next = row.outFirst ? row.outFirst : (page_ == 1 ? 2 : 1);
+                if (next != page_) { page_ = next; invalidate(); }
+            }
+            return 0;
+        case Xform::OctaveDown:
+            if (pressed && octave_ > kMinOctave) octave_--;
+            return 0;
+        case Xform::OctaveUp:
+            if (pressed && octave_ < kMaxOctave) octave_++;
+            return 0;
+        case Xform::Gate:
+            if (isNoteType(row.outType)) out[0] = { pressed ? kNoteOn : kNoteOff, row.outChannel, d1, (uint8_t)(pressed ? 127 : 0) };
+            else out[0] = { row.outType, row.outChannel, d1, (uint8_t)(pressed ? 127 : 0) };
+            return 1;
+        case Xform::Trigger:
+            if (!pressed) return 0;
+            if (isNoteType(row.outType)) {
+                out[0] = { kNoteOn, row.outChannel, d1, 127 };
+                out[1] = { kNoteOff, row.outChannel, d1, 0 };
+            } else {
+                out[0] = { row.outType, row.outChannel, d1, 127 };
+                out[1] = { row.outType, row.outChannel, d1, 0 };
+            }
+            return 2;
+        case Xform::Relative2s:
+        case Xform::RelativeSigned:
+        case Xform::RelativeOffset: {
+            int delta = 0;
+            if (row.xform == Xform::Relative2s) delta = in.d2 < 64 ? in.d2 : in.d2 - 128;
+            else if (row.xform == Xform::RelativeSigned) delta = in.d2 < 64 ? in.d2 : -(in.d2 - 64);
+            else delta = (int)in.d2 - 64;
+            int v = rel_[row.outChannel & 15][d1 & 127] + delta;
+            v = v < 0 ? 0 : v > 127 ? 127 : v;
+            rel_[row.outChannel & 15][d1 & 127] = (uint8_t)v;
+            out[0] = { row.outType, row.outChannel, d1, (uint8_t)v };
+            return 1;
+        }
+        case Xform::Same:
+        default:
+            break;
+        }
+        if (isNoteType(row.outType)) {
+            const bool keybed = row.outChannel == kApcKeybedChannel;
+            int note = d1;
+            if (keybed && isNoteType(in.type)) {
+                if (pressed) heldShift_[in.channel & 15][in.d1 & 127] = (int8_t)octave_;
+                note += 12 * heldShift_[in.channel & 15][in.d1 & 127];
+                if (note < 0 || note > 127) return 0;
+            }
+            const uint8_t type = isNoteType(in.type) ? (pressed ? kNoteOn : kNoteOff) : (pressed ? kNoteOn : kNoteOff);
+            const uint8_t vel = isNoteType(in.type) ? in.d2 : (uint8_t)(pressed ? 127 : 0);
+            out[0] = { type, row.outChannel, (uint8_t)note, type == kNoteOff ? (uint8_t)0 : vel };
+            if (type == kNoteOn && out[0].d2 == 0) out[0].d2 = 1;
+            return 1;
+        }
+        const uint8_t v = in.type == kPitchBend ? in.d2 : in.type == kChannelPressure || in.type == kProgramChange ? in.d1 : in.d2;
+        out[0] = { row.outType, row.outChannel, d1, v };
+        return 1;
+    }
+
+    template <typename Send>
+    void emitSlot(int s, const ProfileRow& row, const LedState& st, bool blinkOn, Send&& send) {
+        const LedStyle& L = p_.led;
+        const int k = slotOffset_[s];
+        const uint8_t addr = (uint8_t)(row.ledFirst >= 0 ? row.ledFirst + k : row.inFirst + k);
+        const uint8_t rowCh = row.inChannel == kAnyChannel ? 0 : (uint8_t)row.inChannel;
+        const uint8_t status = isNoteType(row.inType) ? kNoteOn : kControlChange;
+        uint8_t value = 0, channel = rowCh;
+        bool hwBlink = false, flash = false;
+        if (row.led == Led::Single) {
+            channel = L.singleChannel >= 0 ? (uint8_t)L.singleChannel : rowCh;
+            if (st.colour == cOff) value = L.singleOff;
+            else if (!st.blink) value = L.singleOn;
+            else if (L.singleBlink >= 0) value = (uint8_t)L.singleBlink;
+            else value = blinkOn ? L.singleOn : L.singleOff;
+        } else {
+            channel = L.rgbChannel >= 0 ? (uint8_t)L.rgbChannel : rowCh;
+            value = L.rgb[st.colour < (uint8_t)kColourCount ? st.colour : (uint8_t)cOff];
+            if (st.blink && st.colour != cOff) {
+                if (L.blink == Blink::Software) value = blinkOn ? value : L.rgb[cOff];
+                else if (L.blink == Blink::Channel) hwBlink = true;
+                else flash = true;
+            }
+        }
+        const uint16_t key = (uint16_t)(value | (hwBlink ? 0x100 : 0) | (flash ? 0x200 : 0) | (channel << 10));
+        if (sent_[s] == key) return;
+        bool ok = true;
+        if (L.proto == LedProto::Sysex) {
+            uint8_t msg[48];
+            size_t n = 0;
+            for (uint8_t i = 0; i < L.sysexPrefixLen && n < sizeof msg - 3; i++) msg[n++] = L.sysexPrefix[i];
+            msg[n++] = addr; msg[n++] = value & 0x7F; msg[n++] = 0xF7;
+            ok = send(msg, n);
+        } else if (flash) {
+            const uint8_t base[3] = { (uint8_t)(status | (channel & 15)), addr, L.rgb[cOff] };
+            const uint8_t top[3] = { (uint8_t)(status | (L.blinkChannel & 15)), addr, value };
+            ok = send(base, 3) && send(top, 3);
+        } else {
+            const uint8_t ch = hwBlink ? L.blinkChannel : channel;
+            const uint8_t msg[3] = { (uint8_t)(status | (ch & 15)), addr, (uint8_t)(value & 0x7F) };
+            ok = send(msg, 3);
+        }
+        if (ok) sent_[s] = key;
+    }
+};
 
 }
 #endif
