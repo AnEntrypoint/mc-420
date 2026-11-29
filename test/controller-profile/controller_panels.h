@@ -122,7 +122,7 @@ inline Panel mpkMiniMk3Panel() {
         b.keys(0, 3, 11, 0, "25 keys");
         views[bank] = View{ bank ? "Pad bank B" : "Pad bank A", 0, b.take() };
     }
-    return Panel{ { views[0], views[1] }, "No host LED control. Pad notes are the earlier assumed PGM1 values; Ableton and Bitwig scripts read bank A as 36-43, so capture a real unit." };
+    return Panel{ { views[0], views[1] }, "No host LED control. Pad notes are 36-43 (bank A) and 44-51 (bank B) on channel 10, pads 1-4 the bottom row; this is the best-supported reading but is not yet captured from a real unit." };
 }
 
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
@@ -448,6 +448,79 @@ inline Panel alesisViPanel() {
     return Panel{ { View{ "", 0, b.take() } }, "Pad notes and orientation are assumed." };
 }
 
+
+inline Panel firePanel() {
+    PanelBuilder b;
+    b.row(0, 0, 4, kControlChange, 0, [](int i) { return 0x10 + i; }, Shape::Knob);
+    b.one(4.5f, 0, kControlChange, 0, 0x76, Shape::Knob);
+    b.row(6, 0, 3, kNoteOn, 0, [](int i) { return 0x1F + i; });
+    b.row(10, 0, 2, kNoteOn, 0, [](int i) { return 0x22 + i; });
+    b.col(0, 1.2f, 4, kNoteOn, 0, [](int i) { return 0x24 + i; });
+    b.grid(1.2f, 1.2f, 4, 16, kNoteOn, 0, [](int r, int c) { return 54 + r * 16 + c; });
+    b.row(1.2f, 5.4f, 10, kNoteOn, 0, [](int i) { return 0x2C + i; });
+    return Panel{ { View{ "", 0, b.take() } }, "Pads light over Akai's RGB SysEx; buttons light with CC values. The left half is APC grid rows 1-4, the right half is row 5, the perform row and two rows of keys. Play is left unmapped." };
+}
+
+inline Panel apc64Panel() {
+    PanelBuilder b;
+    std::vector<Control> strips;
+    for (int i = 0; i < 8; i++) strips.push_back(Control{ (float)i, 0, 1, 1, Shape::Fader, 0, kPitchBend, (uint8_t)i, 0, "" });
+    b.grid(0, 1.2f, 8, 8, kNoteOn, 0, [](int r, int c) { return noteRowsBottomOrigin(r, c, 8, 0, 8); });
+    b.col(8, 1.2f, 8, kNoteOn, 0, [](int i) { return 112 + i; });
+    b.row(0, 9.2f, 8, kNoteOn, 0, [](int i) { return 64 + i; });
+    b.one(8, 9.2f, kNoteOn, 0, 120);
+    b.row(9.4f, 1.2f, 2, kNoteOn, 0, [](int i) { return 92 + i; });
+    b.row(9.4f, 2.2f, 2, kNoteOn, 0, [](int i) { return 94 + i; });
+    b.row(9.4f, 3.2f, 2, kNoteOn, 0, [](int i) { return 96 + i; });
+    b.row(9.4f, 4.2f, 2, kNoteOn, 0, [](int i) { const int t[2] = { 73, 75 }; return t[i]; });
+    b.one(9.4f, 5.2f, kControlChange, 0, 90, Shape::Knob);
+    std::vector<Control> rest = b.take();
+    strips.insert(strips.end(), rest.begin(), rest.end());
+    return Panel{ { View{ "", 0, strips } }, "Touch strips are the eight FX slots. Play is left unmapped." };
+}
+
+inline Panel mpkLivePanel(int pads, int knobs, int faders, int switches, bool keysToo) {
+    PanelBuilder b;
+    const int rows = pads / 4;
+    const uint8_t white[16] = { 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86 };
+    b.grid(0, 0, rows, 4, kNoteOn, 1, [rows, &white](int r, int c) { return white[(rows - 1 - r) * 4 + c]; });
+    b.row(4.5f, 0, knobs, kControlChange, 0, [](int i) { return 22 + i; }, Shape::Knob);
+    if (faders) b.row(4.5f, 1, faders, kControlChange, 0, [](int i) { return 12 + i; }, Shape::Fader);
+    if (switches) b.row(4.5f, 2, switches, kControlChange, 0, [](int i) { return 32 + i; });
+    b.row(4.5f, 3, 6, kControlChange, 0, [](int i) { return 114 + i; });
+    if (keysToo) b.keys(0, (float)std::max(rows, 4) + 0.5f, 14, 0, "keys + wheels + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "Mapped from Ableton's Live preset for this controller, not factory preset 1: select that preset on the device. Play is left unmapped." };
+}
+
+inline Panel oxygenProPanel(bool mini) {
+    PanelBuilder b(2);
+    if (mini) b.grid(0, 0, 2, 4, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 40 : 48) + c; });
+    else b.grid(0, 0, 2, 8, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 40 : 36) + (c < 4 ? c : c + 4); });
+    const float x = mini ? 4.5f : 8.5f;
+    b.row(x, 0, 8, kControlChange, 0, [](int i) { return 22 + i; }, Shape::Knob);
+    if (!mini) {
+        b.row(x, 1, 8, kControlChange, 0, [](int i) { return 12 + i; }, Shape::Fader);
+        b.one(x + 8, 1, kControlChange, 0, 41, Shape::Fader);
+        b.row(x, 2, 8, kControlChange, 0, [](int i) { return 32 + i; });
+    }
+    b.one(0, 2.2f, kControlChange, 12, 105);
+    b.row(1, 2.2f, 6, kControlChange, 0, [](int i) { return 114 + i; });
+    b.row(1, 3.2f, 2, kControlChange, 0, [](int i) { return 107 + i; });
+    b.one(3.2f, 3.2f, kControlChange, 0, 103, Shape::Knob);
+    b.port(0).keys(0, 4.5f, 16, 0, "keys + wheels + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "DAW mode and software LED control are selected at open on port 3. Fader buttons are toggles on the device, so each press fires once." };
+}
+
+inline Panel codePanel() {
+    PanelBuilder b(2);
+    b.row(0, 0, 8, kControlChange, 0, [](int i) { return 16 + i; }, Shape::Knob);
+    for (int i = 0; i < 9; i++) b.one((float)i, 1, kPitchBend, (uint8_t)i, 0, Shape::Fader);
+    for (int r = 0; r < 4; r++) b.row(0, 2.f + r, 8, kNoteOn, 0, [r](int i) { return r * 8 + i; });
+    b.row(9, 2, 5, kNoteOn, 0, [](int i) { return 91 + i; });
+    b.port(0).keys(0, 6.5f, 14, 0, "keys + wheels + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "Select Mackie mode on the device. Arm and mute rows are loopers 1-16, solo is loopers 17-20 and the FX banks, select is SHIFT, sustain, clear and microrepeat." };
+}
+
 inline Panel panelFor(const std::string& device) {
     if (device == "APC Key 25") return apcKey25Panel(false);
     if (device == "APC Key 25 mk2") return apcKey25Panel(true);
@@ -487,6 +560,15 @@ inline Panel panelFor(const std::string& device) {
     if (device == "Push 1") return pushPanel(false);
     if (device == "Alesis V") return alesisVPanel();
     if (device == "Alesis VI") return alesisViPanel();
+    if (device == "Fire") return firePanel();
+    if (device == "APC64") return apc64Panel();
+    if (device == "MPK249 / MPK261") return mpkLivePanel(16, 8, 8, 8, true);
+    if (device == "MPK225") return mpkLivePanel(8, 8, 0, 0, true);
+    if (device == "MPD232") return mpkLivePanel(16, 8, 8, 8, false);
+    if (device == "MPD226") return mpkLivePanel(16, 4, 4, 4, false);
+    if (device == "Oxygen Pro") return oxygenProPanel(false);
+    if (device == "Oxygen Pro Mini") return oxygenProPanel(true);
+    if (device == "Code series") return codePanel();
     if (device == "KeyLab Essential mk3") return keyLabEssentialMk3Panel();
     if (device == "KeyLab mkII") return keyLabMk2Panel(false);
     if (device == "KeyLab Essential mk1") return keyLabMk2Panel(true);

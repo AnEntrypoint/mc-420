@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPK249 / MPK261 | aloop controllers</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  :root { --ink: #000; --paper: #fff; --muted: #555; }
+  body { margin: 0; padding: 16px; background: var(--paper); color: var(--ink); font: 13px/1.35 "Courier New", Courier, monospace; overflow-wrap: anywhere; }
+  main { max-width: 1100px; margin: 0 auto; }
+  a { color: var(--ink); }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 6px; text-transform: uppercase; letter-spacing: -1px; }
+  h2 { font-size: 14px; text-transform: uppercase; margin: 16px 0 6px; border-top: 4px solid var(--ink); padding-top: 4px; }
+  h3 { font-size: 12px; text-transform: uppercase; margin: 10px 0 4px; }
+  p { margin: 0 0 6px; }
+  nav { margin: 0 0 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid var(--ink); margin: 4px 0; }
+  th, td { border: 2px solid var(--ink); padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: var(--ink); color: var(--paper); text-transform: uppercase; font-size: 11px; }
+  .facts td:first-child { width: 160px; font-weight: 700; text-transform: uppercase; }
+  .badge { display: inline-block; border: 2px solid var(--ink); padding: 0 5px; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+  .badge.warn { background: #ffd84d; }
+  .badge.ok { background: #7bd88f; }
+  .rule { border: 3px solid var(--ink); padding: 5px 7px; margin: 6px 0; }
+  .scroll { overflow-x: auto; border: 3px solid var(--ink); padding: 10px; margin: 6px 0; }
+  .panel { position: relative; }
+  .c { position: absolute; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; line-height: 1.05; padding: 1px; overflow: hidden; }
+  .c.btn { border-radius: 6px; }
+  .c.knobs { border-radius: 50%; }
+  .c.fader { background-image: linear-gradient(90deg, transparent 44%, var(--ink) 44%, var(--ink) 56%, transparent 56%); }
+  .c.keybed { background-image: repeating-linear-gradient(90deg, #fff 0, #fff 14px, var(--ink) 14px, var(--ink) 16px); color: var(--ink); }
+  .c.fader span { background: var(--paper); color: var(--ink); padding: 0 2px; border: 2px solid var(--ink); }
+  .c.keybed span { background: var(--paper); padding: 1px 4px; border: 2px solid var(--ink); }
+  .looper { background: #7bd88f; }
+  .preset { background: #ffd84d; }
+  .mod { background: var(--ink); color: var(--paper); }
+  .transport { background: #ff7a59; }
+  .fxbank { background: #b9a3ff; }
+  .knob { background: #7fd1ff; }
+  .keys { background: #e8f1ff; }
+  .gridfn { background: #ffb3d9; }
+  .repeat { background: #ffa94d; }
+  .internal { background: #c9c9c9; }
+  .unmapped { background: repeating-linear-gradient(45deg, #fff 0, #fff 4px, #ddd 4px, #ddd 8px); color: var(--muted); font-weight: 400; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .legend span { border: 2px solid var(--ink); padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .card { border: 3px solid var(--ink); padding: 6px 8px; display: block; text-decoration: none; }
+  .card:hover { background: #f2f2f2; }
+  .card b { text-transform: uppercase; display: block; font-size: 13px; }
+  .card small { display: block; color: var(--muted); }
+  pre { border: 3px solid var(--ink); padding: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .foot { margin-top: 16px; font-size: 11px; border-top: 4px solid var(--ink); padding-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / MPK249 / MPK261</nav>
+<h1>MPK249 / MPK261</h1>
+<p>Akai Professional. Ableton Live preset: 16 pads loopers, knobs APC knobs, faders FX slots, switches functions, transport.</p>
+<p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
+<table class="facts">
+<tr><td>USB id</td><td>09e8:0024 09e8:0025</td></tr>
+<tr><td>Card name match</td><td>MPK249|MPK261</td></tr>
+<tr><td>Ports</td><td>port 0: Ableton Live preset: 16 pads loopers, knobs APC knobs, faders FX slots, switches functions, transport</td></tr>
+<tr><td>LED feedback</td><td>none (the device lights its own pads, or has no LEDs the host can drive)</td></tr>
+<tr><td>At open</td><td>nothing to send</td></tr>
+</table>
+<h2>Layout</h2>
+<div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
+<div class="rule">Mapped from Ableton's Live preset for this controller, not factory preset 1: select that preset on the device. Play is left unmapped.</div>
+<div class="scroll"><div class="panel" style="width:644px;height:299px">
+<div class="c pad looper" style="left:0px;top:0px;width:43px;height:43px" title="note 81 ch 2 -&gt; looper 13">L13</div>
+<div class="c pad looper" style="left:46px;top:0px;width:43px;height:43px" title="note 83 ch 2 -&gt; looper 14">L14</div>
+<div class="c pad looper" style="left:92px;top:0px;width:43px;height:43px" title="note 84 ch 2 -&gt; looper 15">L15</div>
+<div class="c pad looper" style="left:138px;top:0px;width:43px;height:43px" title="note 86 ch 2 -&gt; looper 16">L16</div>
+<div class="c pad looper" style="left:0px;top:46px;width:43px;height:43px" title="note 74 ch 2 -&gt; looper 9">L9</div>
+<div class="c pad looper" style="left:46px;top:46px;width:43px;height:43px" title="note 76 ch 2 -&gt; looper 10">L10</div>
+<div class="c pad looper" style="left:92px;top:46px;width:43px;height:43px" title="note 77 ch 2 -&gt; looper 11">L11</div>
+<div class="c pad looper" style="left:138px;top:46px;width:43px;height:43px" title="note 79 ch 2 -&gt; looper 12">L12</div>
+<div class="c pad looper" style="left:0px;top:92px;width:43px;height:43px" title="note 67 ch 2 -&gt; looper 5">L5</div>
+<div class="c pad looper" style="left:46px;top:92px;width:43px;height:43px" title="note 69 ch 2 -&gt; looper 6">L6</div>
+<div class="c pad looper" style="left:92px;top:92px;width:43px;height:43px" title="note 71 ch 2 -&gt; looper 7">L7</div>
+<div class="c pad looper" style="left:138px;top:92px;width:43px;height:43px" title="note 72 ch 2 -&gt; looper 8">L8</div>
+<div class="c pad looper" style="left:0px;top:138px;width:43px;height:43px" title="note 60 ch 2 -&gt; looper 1">L1</div>
+<div class="c pad looper" style="left:46px;top:138px;width:43px;height:43px" title="note 62 ch 2 -&gt; looper 2">L2</div>
+<div class="c pad looper" style="left:92px;top:138px;width:43px;height:43px" title="note 64 ch 2 -&gt; looper 3">L3</div>
+<div class="c pad looper" style="left:138px;top:138px;width:43px;height:43px" title="note 65 ch 2 -&gt; looper 4">L4</div>
+<div class="c knobs knob" style="left:207px;top:0px;width:43px;height:43px" title="cc 22 ch 1 -&gt; FX slot 1">FX1</div>
+<div class="c knobs knob" style="left:253px;top:0px;width:43px;height:43px" title="cc 23 ch 1 -&gt; FX slot 2">FX2</div>
+<div class="c knobs knob" style="left:299px;top:0px;width:43px;height:43px" title="cc 24 ch 1 -&gt; FX slot 3">FX3</div>
+<div class="c knobs knob" style="left:345px;top:0px;width:43px;height:43px" title="cc 25 ch 1 -&gt; FX slot 4">FX4</div>
+<div class="c knobs knob" style="left:391px;top:0px;width:43px;height:43px" title="cc 26 ch 1 -&gt; absolute pitch">PITCH</div>
+<div class="c knobs knob" style="left:437px;top:0px;width:43px;height:43px" title="cc 27 ch 1 -&gt; FX slot 8">FX8</div>
+<div class="c knobs knob" style="left:483px;top:0px;width:43px;height:43px" title="cc 28 ch 1 -&gt; FX slot 5">FX5</div>
+<div class="c knobs knob" style="left:529px;top:0px;width:43px;height:43px" title="cc 29 ch 1 -&gt; FX slot 6">FX6</div>
+<div class="c fader knob" style="left:207px;top:46px;width:43px;height:43px" title="cc 12 ch 1 -&gt; FX slot 1"><span>FX1</span></div>
+<div class="c fader knob" style="left:253px;top:46px;width:43px;height:43px" title="cc 13 ch 1 -&gt; FX slot 2"><span>FX2</span></div>
+<div class="c fader knob" style="left:299px;top:46px;width:43px;height:43px" title="cc 14 ch 1 -&gt; FX slot 3"><span>FX3</span></div>
+<div class="c fader knob" style="left:345px;top:46px;width:43px;height:43px" title="cc 15 ch 1 -&gt; FX slot 4"><span>FX4</span></div>
+<div class="c fader knob" style="left:391px;top:46px;width:43px;height:43px" title="cc 16 ch 1 -&gt; FX slot 5"><span>FX5</span></div>
+<div class="c fader knob" style="left:437px;top:46px;width:43px;height:43px" title="cc 17 ch 1 -&gt; FX slot 6"><span>FX6</span></div>
+<div class="c fader knob" style="left:483px;top:46px;width:43px;height:43px" title="cc 18 ch 1 -&gt; FX slot 7"><span>FX7</span></div>
+<div class="c fader knob" style="left:529px;top:46px;width:43px;height:43px" title="cc 19 ch 1 -&gt; FX slot 8"><span>FX8</span></div>
+<div class="c btn mod" style="left:207px;top:92px;width:43px;height:43px" title="cc 32 ch 1 -&gt; SHIFT">SHIFT</div>
+<div class="c btn mod" style="left:253px;top:92px;width:43px;height:43px" title="cc 33 ch 1 -&gt; sustain">SUS</div>
+<div class="c btn transport" style="left:299px;top:92px;width:43px;height:43px" title="cc 34 ch 1 -&gt; clear all">CLEAR</div>
+<div class="c btn mod" style="left:345px;top:92px;width:43px;height:43px" title="cc 35 ch 1 -&gt; live pitch engage">LIVE</div>
+<div class="c btn fxbank" style="left:391px;top:92px;width:43px;height:43px" title="cc 36 ch 1 -&gt; Dub FX bank">DUB</div>
+<div class="c btn fxbank" style="left:437px;top:92px;width:43px;height:43px" title="cc 37 ch 1 -&gt; Guitar FX bank">GTR</div>
+<div class="c btn fxbank" style="left:483px;top:92px;width:43px;height:43px" title="cc 38 ch 1 -&gt; LofiFx / granulator">LOFI</div>
+<div class="c btn gridfn" style="left:529px;top:92px;width:43px;height:43px" title="cc 39 ch 1 -&gt; quant mode">QUANT</div>
+<div class="c btn gridfn" style="left:207px;top:138px;width:43px;height:43px" title="cc 114 ch 1 -&gt; gate mod">GATE</div>
+<div class="c btn repeat" style="left:253px;top:138px;width:43px;height:43px" title="cc 115 ch 1 -&gt; half speed">1/2x</div>
+<div class="c btn repeat" style="left:299px;top:138px;width:43px;height:43px" title="cc 116 ch 1 -&gt; double speed">2x</div>
+<div class="c btn transport" style="left:345px;top:138px;width:43px;height:43px" title="cc 117 ch 1 -&gt; stop all">STOP</div>
+<div class="c btn unmapped" style="left:391px;top:138px;width:43px;height:43px" title="cc 118 ch 1 -&gt; not mapped">-</div>
+<div class="c btn transport" style="left:437px;top:138px;width:43px;height:43px" title="cc 119 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c keybed keys" style="left:0px;top:207px;width:641px;height:89px" title="keys + wheels + sustain -&gt; keybed"><span>keys + wheels + sustain</span></div>
+</div></div>
+<p>Hover a control for its message and what it does.</p>
+<h2>Messages, port 0</h2>
+<table><tr><th>page</th><th>message</th><th>does</th></tr>
+<tr><td>all</td><td>note 60 ch 2</td><td>looper 1</td></tr>
+<tr><td>all</td><td>note 62 ch 2</td><td>looper 2</td></tr>
+<tr><td>all</td><td>note 64 ch 2</td><td>looper 3</td></tr>
+<tr><td>all</td><td>note 65 ch 2</td><td>looper 4</td></tr>
+<tr><td>all</td><td>note 67 ch 2</td><td>looper 5</td></tr>
+<tr><td>all</td><td>note 69 ch 2</td><td>looper 6</td></tr>
+<tr><td>all</td><td>note 71 ch 2</td><td>looper 7</td></tr>
+<tr><td>all</td><td>note 72 ch 2</td><td>looper 8</td></tr>
+<tr><td>all</td><td>note 74 ch 2</td><td>looper 9</td></tr>
+<tr><td>all</td><td>note 76 ch 2</td><td>looper 10</td></tr>
+<tr><td>all</td><td>note 77 ch 2</td><td>looper 11</td></tr>
+<tr><td>all</td><td>note 79 ch 2</td><td>looper 12</td></tr>
+<tr><td>all</td><td>note 81 ch 2</td><td>looper 13</td></tr>
+<tr><td>all</td><td>note 83 ch 2</td><td>looper 14</td></tr>
+<tr><td>all</td><td>note 84 ch 2</td><td>looper 15</td></tr>
+<tr><td>all</td><td>note 86 ch 2</td><td>looper 16</td></tr>
+<tr><td>all</td><td>cc 22 ch any</td><td>FX slot 1</td></tr>
+<tr><td>all</td><td>cc 23 ch any</td><td>FX slot 2</td></tr>
+<tr><td>all</td><td>cc 24 ch any</td><td>FX slot 3</td></tr>
+<tr><td>all</td><td>cc 25 ch any</td><td>FX slot 4</td></tr>
+<tr><td>all</td><td>cc 26 ch any</td><td>absolute pitch</td></tr>
+<tr><td>all</td><td>cc 27 ch any</td><td>FX slot 8</td></tr>
+<tr><td>all</td><td>cc 28 ch any</td><td>FX slot 5</td></tr>
+<tr><td>all</td><td>cc 29 ch any</td><td>FX slot 6</td></tr>
+<tr><td>all</td><td>cc 12 ch any</td><td>FX slot 1</td></tr>
+<tr><td>all</td><td>cc 13 ch any</td><td>FX slot 2</td></tr>
+<tr><td>all</td><td>cc 14 ch any</td><td>FX slot 3</td></tr>
+<tr><td>all</td><td>cc 15 ch any</td><td>FX slot 4</td></tr>
+<tr><td>all</td><td>cc 16 ch any</td><td>FX slot 5</td></tr>
+<tr><td>all</td><td>cc 17 ch any</td><td>FX slot 6</td></tr>
+<tr><td>all</td><td>cc 18 ch any</td><td>FX slot 7</td></tr>
+<tr><td>all</td><td>cc 19 ch any</td><td>FX slot 8</td></tr>
+<tr><td>all</td><td>cc 32 ch any</td><td>SHIFT</td></tr>
+<tr><td>all</td><td>cc 33 ch any</td><td>sustain</td></tr>
+<tr><td>all</td><td>cc 34 ch any</td><td>clear all</td></tr>
+<tr><td>all</td><td>cc 35 ch any</td><td>live pitch engage</td></tr>
+<tr><td>all</td><td>cc 36 ch any</td><td>Dub FX bank</td></tr>
+<tr><td>all</td><td>cc 37 ch any</td><td>Guitar FX bank</td></tr>
+<tr><td>all</td><td>cc 38 ch any</td><td>LofiFx / granulator</td></tr>
+<tr><td>all</td><td>cc 39 ch any</td><td>quant mode</td></tr>
+<tr><td>all</td><td>cc 117 ch any</td><td>stop all</td></tr>
+<tr><td>all</td><td>cc 119 ch any</td><td>clip export</td></tr>
+<tr><td>all</td><td>cc 114 ch any</td><td>gate mod</td></tr>
+<tr><td>all</td><td>cc 115 ch any</td><td>half speed</td></tr>
+<tr><td>all</td><td>cc 116 ch any</td><td>double speed</td></tr>
+<tr><td>all</td><td>note 0-127 ch 1</td><td>keys 0-127</td></tr>
+<tr><td>all</td><td>pitch bend ch any</td><td>pitch bend (centre-sprung)</td></tr>
+<tr><td>all</td><td>cc 64 ch any</td><td>sustain</td></tr>
+</table>
+<div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. Unmapped messages are dropped.</div>
+</main>
+</body>
+</html>

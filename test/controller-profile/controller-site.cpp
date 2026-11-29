@@ -50,6 +50,10 @@ std::string brandOf(const ControllerProfile& p) {
     if (id.rfind("2982", 0) == 0) return "Ableton";
     if (id.rfind("13b2", 0) == 0) return "Alesis";
     if (id.rfind("0763", 0) == 0) return "M-Audio";
+    if (id.rfind("17cc", 0) == 0) return "Native Instruments";
+    if (id.rfind("2467", 0) == 0) return "Nektar";
+    if (id.rfind("0582", 0) == 0) return "Roland";
+    if (n.find("KeyStep") != std::string::npos) return "Arturia";
     for (const char* b : { "Nektar", "Roland", "Native Instruments", "Donner" }) if (n.find(b) != std::string::npos) return b;
     return "Other";
 }
