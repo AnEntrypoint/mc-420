@@ -8,6 +8,7 @@ on:
       - 'src/control/controller_tables.h'
       - 'src/control/controller_registry.h'
       - 'docs/CONTROLLERS.md'
+      - 'docs/controllers/**'
       - 'src/control/apc_grid.h'
       - 'src/control/apc_leds.h'
       - 'src/control/midi.cpp'
@@ -21,6 +22,7 @@ on:
       - 'src/control/controller_tables.h'
       - 'src/control/controller_registry.h'
       - 'docs/CONTROLLERS.md'
+      - 'docs/controllers/**'
       - 'src/control/apc_grid.h'
       - 'src/control/apc_leds.h'
       - 'src/control/midi.cpp'
@@ -50,6 +52,13 @@ jobs:
         run: |
           "$RUNNER_TEMP/controller-profile-harness" --layouts > "$RUNNER_TEMP/CONTROLLERS.md"
           diff -u docs/CONTROLLERS.md "$RUNNER_TEMP/CONTROLLERS.md"
+
+      - name: docs/controllers/ pages match the tables
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/controller-profile/controller-site.cpp -o "$RUNNER_TEMP/controller-site"
+          mkdir -p "$RUNNER_TEMP/controllers"
+          "$RUNNER_TEMP/controller-site" "$RUNNER_TEMP/controllers"
+          diff -r docs/controllers "$RUNNER_TEMP/controllers"
 
       - name: The MIDI loop and clock compile against ALSA with every profile
         run: |

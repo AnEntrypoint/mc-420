@@ -1,4 +1,4 @@
-#include "controller_registry.h"
+#include "controller_labels.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -45,52 +45,6 @@ static bool apcHandled(const MidiMsg& m) {
                             kApcBtnStopAllNote, kApcBtnClearAllNote, kApcBtnRec, kApcBtnHalfSpeed, kApcBtnDoubleSpeed, 82, 83, 84, 85, 86 };
     for (int b : buttons) if (b == d) return true;
     return false;
-}
-
-static std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
-    char buf[64];
-    if (type == kControlChange && d1 == kSustainCc) return "sustain";
-    if (ch == kApcKeybedChannel) { std::snprintf(buf, sizeof buf, "key %d", d1); return buf; }
-    if (type == kControlChange) {
-        if (d1 == kApcModWheelCc) return "pitch bend (centre-sprung)";
-        if (d1 == kApcAbsolutePitchCc) return "absolute pitch";
-        if (d1 == kApcLpSlopeCc) return "LP slope";
-        for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) { std::snprintf(buf, sizeof buf, "FX slot %d", k + 1); return buf; }
-        std::snprintf(buf, sizeof buf, "cc%d", d1);
-        return buf;
-    }
-    const int row = d1 / kApcCols, col = d1 % kApcCols;
-    if (d1 < kApcRows * kApcCols) {
-        const int looper = gridLooperIndex(row, col);
-        if (looper >= 0) { std::snprintf(buf, sizeof buf, "looper %d", looper + 1); return buf; }
-        const int preset = gridPresetIndex(row, col);
-        if (preset >= 0) { std::snprintf(buf, sizeof buf, "preset %d", preset + 1); return buf; }
-        if (d1 == kApcQuantModePadNote) return "quant mode";
-        if (d1 == kApcPadGateMod) return "gate mod";
-        if (d1 == kApcInputRoutePadNotes[0]) return "input 1 route";
-        if (d1 == kApcInputRoutePadNotes[1]) return "input 2 route";
-        for (int g = 0; g < 4; g++) if (d1 == kApcBeatPadNotes[g]) { std::snprintf(buf, sizeof buf, g ? "shuffle %d" : "metronome / shuffle %d", g + 1); return buf; }
-        std::snprintf(buf, sizeof buf, "grid %d", d1);
-        return buf;
-    }
-    switch (d1) {
-    case kApcBtnShift: return "SHIFT";
-    case kApcLiveLedNote: return "live pitch engage";
-    case kApcBtnSampleRec: return "sample rec";
-    case kApcBtnDrumRec: return "drum rec";
-    case kApcBtnDubFx: return "Dub FX bank";
-    case kApcBtnGuitarFx: return "Guitar FX bank";
-    case kApcBtnLofiFx: return "LofiFx / granulator";
-    case kApcBtnHalfSpeed: return "half speed";
-    case kApcBtnDoubleSpeed: return "double speed";
-    case kApcBtnStopAllNote: return "stop all";
-    case kApcBtnClearAllNote: return "clear all";
-    case kApcBtnRec: return "clip export";
-    default: break;
-    }
-    if (d1 >= 82 && d1 <= 86) { std::snprintf(buf, sizeof buf, "microrepeat 1/%d", 1 << (d1 - 82)); return buf; }
-    std::snprintf(buf, sizeof buf, "note %d", d1);
-    return buf;
 }
 
 static void parser() {
@@ -412,34 +366,7 @@ static void printLayouts() {
         std::printf("- status: %s\n", p.witnessed ? "witnessed on hardware" : "UNWITNESSED: table from public documentation, capture a real unit before relying on it");
         if (!p.rowCount) continue;
         std::printf("\n| page | message | does |\n| --- | --- | --- |\n");
-        for (size_t r = 0; r < p.rowCount; r++) {
-            const ProfileRow& row = p.rows[r];
-            const char* kind = isNoteType(row.inType) ? "note" : row.inType == kControlChange ? "cc" : row.inType == kPitchBend ? "pitch bend" : "msg";
-            char ch[8];
-            if (row.inChannel == kAnyChannel) std::snprintf(ch, sizeof ch, "any"); else std::snprintf(ch, sizeof ch, "%d", row.inChannel + 1);
-            char msg[48];
-            if (row.inType == kPitchBend) std::snprintf(msg, sizeof msg, "pitch bend ch %s", ch);
-            else if (row.inFirst == row.inLast) std::snprintf(msg, sizeof msg, "%s %d ch %s", kind, row.inFirst, ch);
-            else std::snprintf(msg, sizeof msg, "%s %d-%d ch %s", kind, row.inFirst, row.inLast, ch);
-            std::string does;
-            switch (row.xform) {
-            case Xform::Page: does = row.outFirst ? "page " + std::to_string(row.outFirst) : "toggle page 1/2"; break;
-            case Xform::OctaveDown: does = "octave down (grid keys)"; break;
-            case Xform::OctaveUp: does = "octave up (grid keys)"; break;
-            default:
-                if (row.outFixed || row.inFirst == row.inLast) does = apcLabel(row.outType, row.outChannel, row.outFirst);
-                else if (row.outChannel == kApcKeybedChannel) does = "keys " + std::to_string(row.outFirst) + "-" + std::to_string(row.outFirst + row.inLast - row.inFirst);
-                else {
-                    for (int k = 0; k <= row.inLast - row.inFirst; k++) {
-                        if (k) does += ", ";
-                        does += apcLabel(row.outType, row.outChannel, (uint8_t)(row.outFirst + k));
-                    }
-                }
-                if (row.xform == Xform::Relative2s || row.xform == Xform::RelativeSigned || row.xform == Xform::RelativeOffset) does += " (relative)";
-                break;
-            }
-            std::printf("| %s | %s | %s |\n", row.page ? std::to_string(row.page).c_str() : "all", msg, does.c_str());
-        }
+        for (const MessageRow& m : messageRows(p)) std::printf("| %s | %s | %s |\n", m.page.c_str(), m.message.c_str(), m.does.c_str());
     }
 }
 

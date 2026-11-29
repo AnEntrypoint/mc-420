@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad Mini MK3 | aloop controllers</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  :root { --ink: #000; --paper: #fff; --muted: #555; }
+  body { margin: 0; padding: 16px; background: var(--paper); color: var(--ink); font: 13px/1.35 "Courier New", Courier, monospace; overflow-wrap: anywhere; }
+  main { max-width: 1100px; margin: 0 auto; }
+  a { color: var(--ink); }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 6px; text-transform: uppercase; letter-spacing: -1px; }
+  h2 { font-size: 14px; text-transform: uppercase; margin: 16px 0 6px; border-top: 4px solid var(--ink); padding-top: 4px; }
+  h3 { font-size: 12px; text-transform: uppercase; margin: 10px 0 4px; }
+  p { margin: 0 0 6px; }
+  nav { margin: 0 0 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid var(--ink); margin: 4px 0; }
+  th, td { border: 2px solid var(--ink); padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: var(--ink); color: var(--paper); text-transform: uppercase; font-size: 11px; }
+  .facts td:first-child { width: 160px; font-weight: 700; text-transform: uppercase; }
+  .badge { display: inline-block; border: 2px solid var(--ink); padding: 0 5px; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+  .badge.warn { background: #ffd84d; }
+  .badge.ok { background: #7bd88f; }
+  .rule { border: 3px solid var(--ink); padding: 5px 7px; margin: 6px 0; }
+  .scroll { overflow-x: auto; border: 3px solid var(--ink); padding: 10px; margin: 6px 0; }
+  .panel { position: relative; }
+  .c { position: absolute; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; line-height: 1.05; padding: 1px; overflow: hidden; }
+  .c.btn { border-radius: 6px; }
+  .c.knobs { border-radius: 50%; }
+  .c.fader { background-image: linear-gradient(90deg, transparent 44%, var(--ink) 44%, var(--ink) 56%, transparent 56%); }
+  .c.keybed { background-image: repeating-linear-gradient(90deg, #fff 0, #fff 14px, var(--ink) 14px, var(--ink) 16px); color: var(--ink); }
+  .c.fader span { background: var(--paper); color: var(--ink); padding: 0 2px; border: 2px solid var(--ink); }
+  .c.keybed span { background: var(--paper); padding: 1px 4px; border: 2px solid var(--ink); }
+  .looper { background: #7bd88f; }
+  .preset { background: #ffd84d; }
+  .mod { background: var(--ink); color: var(--paper); }
+  .transport { background: #ff7a59; }
+  .fxbank { background: #b9a3ff; }
+  .knob { background: #7fd1ff; }
+  .keys { background: #e8f1ff; }
+  .gridfn { background: #ffb3d9; }
+  .repeat { background: #ffa94d; }
+  .internal { background: #c9c9c9; }
+  .unmapped { background: repeating-linear-gradient(45deg, #fff 0, #fff 4px, #ddd 4px, #ddd 8px); color: var(--muted); font-weight: 400; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .legend span { border: 2px solid var(--ink); padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .card { border: 3px solid var(--ink); padding: 6px 8px; display: block; text-decoration: none; }
+  .card:hover { background: #f2f2f2; }
+  .card b { text-transform: uppercase; display: block; font-size: 13px; }
+  .card small { display: block; color: var(--muted); }
+  pre { border: 3px solid var(--ink); padding: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .foot { margin-top: 16px; font-size: 11px; border-top: 4px solid var(--ink); padding-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / Launchpad Mini MK3</nav>
+<h1>Launchpad Mini MK3</h1>
+<p>Novation. 8x8 layout, top row = track buttons, right column = scene/stop/clear/rec.</p>
+<p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
+<table class="facts">
+<tr><td>USB id</td><td>1235:0113</td></tr>
+<tr><td>Card name match</td><td>Launchpad Mini MK3|LPMiniMK3</td></tr>
+<tr><td>Ports</td><td>port 1: 8x8 layout, top row = track buttons, right column = scene/stop/clear/rec</td></tr>
+<tr><td>LED feedback</td><td>note/CC velocity in the device palette; hardware blink</td></tr>
+<tr><td>At open</td><td>sends its mode-select message so the host owns the controls and LEDs; the exit message is sent at close</td></tr>
+</table>
+<h2>Layout</h2>
+<div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
+<div class="rule">Programmer mode is entered at open and left at close.</div>
+<div class="scroll"><div class="panel" style="width:414px;height:414px">
+<div class="c btn mod" style="left:0px;top:0px;width:43px;height:43px" title="cc 91 ch 1 -&gt; live pitch engage">LIVE</div>
+<div class="c btn transport" style="left:46px;top:0px;width:43px;height:43px" title="cc 92 ch 1 -&gt; sample rec">SMP</div>
+<div class="c btn transport" style="left:92px;top:0px;width:43px;height:43px" title="cc 93 ch 1 -&gt; drum rec">DRM</div>
+<div class="c btn fxbank" style="left:138px;top:0px;width:43px;height:43px" title="cc 94 ch 1 -&gt; Dub FX bank">DUB</div>
+<div class="c btn fxbank" style="left:184px;top:0px;width:43px;height:43px" title="cc 95 ch 1 -&gt; Guitar FX bank">GTR</div>
+<div class="c btn fxbank" style="left:230px;top:0px;width:43px;height:43px" title="cc 96 ch 1 -&gt; LofiFx / granulator">LOFI</div>
+<div class="c btn repeat" style="left:276px;top:0px;width:43px;height:43px" title="cc 97 ch 1 -&gt; half speed">1/2x</div>
+<div class="c btn repeat" style="left:322px;top:0px;width:43px;height:43px" title="cc 98 ch 1 -&gt; double speed">2x</div>
+<div class="c pad keys" style="left:0px;top:46px;width:43px;height:43px" title="note 81 ch 1 -&gt; key 65">F4</div>
+<div class="c pad keys" style="left:46px;top:46px;width:43px;height:43px" title="note 82 ch 1 -&gt; key 66">F#4</div>
+<div class="c pad keys" style="left:92px;top:46px;width:43px;height:43px" title="note 83 ch 1 -&gt; key 67">G4</div>
+<div class="c pad keys" style="left:138px;top:46px;width:43px;height:43px" title="note 84 ch 1 -&gt; key 68">G#4</div>
+<div class="c pad keys" style="left:184px;top:46px;width:43px;height:43px" title="note 85 ch 1 -&gt; key 69">A4</div>
+<div class="c pad keys" style="left:230px;top:46px;width:43px;height:43px" title="note 86 ch 1 -&gt; key 70">A#4</div>
+<div class="c pad keys" style="left:276px;top:46px;width:43px;height:43px" title="note 87 ch 1 -&gt; key 71">B4</div>
+<div class="c pad keys" style="left:322px;top:46px;width:43px;height:43px" title="note 88 ch 1 -&gt; key 72">C5</div>
+<div class="c pad keys" style="left:0px;top:92px;width:43px;height:43px" title="note 71 ch 1 -&gt; key 60">C4</div>
+<div class="c pad keys" style="left:46px;top:92px;width:43px;height:43px" title="note 72 ch 1 -&gt; key 61">C#4</div>
+<div class="c pad keys" style="left:92px;top:92px;width:43px;height:43px" title="note 73 ch 1 -&gt; key 62">D4</div>
+<div class="c pad keys" style="left:138px;top:92px;width:43px;height:43px" title="note 74 ch 1 -&gt; key 63">D#4</div>
+<div class="c pad keys" style="left:184px;top:92px;width:43px;height:43px" title="note 75 ch 1 -&gt; key 64">E4</div>
+<div class="c pad keys" style="left:230px;top:92px;width:43px;height:43px" title="note 76 ch 1 -&gt; key 65">F4</div>
+<div class="c pad keys" style="left:276px;top:92px;width:43px;height:43px" title="note 77 ch 1 -&gt; key 66">F#4</div>
+<div class="c pad keys" style="left:322px;top:92px;width:43px;height:43px" title="note 78 ch 1 -&gt; key 67">G4</div>
+<div class="c pad mod" style="left:0px;top:138px;width:43px;height:43px" title="note 61 ch 1 -&gt; SHIFT">SHIFT</div>
+<div class="c pad mod" style="left:46px;top:138px;width:43px;height:43px" title="note 62 ch 1 -&gt; sustain">SUS</div>
+<div class="c pad transport" style="left:92px;top:138px;width:43px;height:43px" title="note 63 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c pad transport" style="left:138px;top:138px;width:43px;height:43px" title="note 64 ch 1 -&gt; stop all">STOP</div>
+<div class="c pad transport" style="left:184px;top:138px;width:43px;height:43px" title="note 65 ch 1 -&gt; clear all">CLEAR</div>
+<div class="c pad mod" style="left:230px;top:138px;width:43px;height:43px" title="note 66 ch 1 -&gt; live pitch engage">LIVE</div>
+<div class="c pad internal" style="left:276px;top:138px;width:43px;height:43px" title="note 67 ch 1 -&gt; octave down (grid keys)">OCT-</div>
+<div class="c pad internal" style="left:322px;top:138px;width:43px;height:43px" title="note 68 ch 1 -&gt; octave up (grid keys)">OCT+</div>
+<div class="c pad preset" style="left:0px;top:184px;width:43px;height:43px" title="note 51 ch 1 -&gt; preset 9">P9</div>
+<div class="c pad preset" style="left:46px;top:184px;width:43px;height:43px" title="note 52 ch 1 -&gt; preset 10">P10</div>
+<div class="c pad looper" style="left:92px;top:184px;width:43px;height:43px" title="note 53 ch 1 -&gt; looper 17">L17</div>
+<div class="c pad looper" style="left:138px;top:184px;width:43px;height:43px" title="note 54 ch 1 -&gt; looper 18">L18</div>
+<div class="c pad looper" style="left:184px;top:184px;width:43px;height:43px" title="note 55 ch 1 -&gt; looper 19">L19</div>
+<div class="c pad looper" style="left:230px;top:184px;width:43px;height:43px" title="note 56 ch 1 -&gt; looper 20">L20</div>
+<div class="c pad unmapped" style="left:276px;top:184px;width:43px;height:43px" title="note 57 ch 1 -&gt; grid 38">-</div>
+<div class="c pad gridfn" style="left:322px;top:184px;width:43px;height:43px" title="note 58 ch 1 -&gt; shuffle 4">SH4</div>
+<div class="c pad preset" style="left:0px;top:230px;width:43px;height:43px" title="note 41 ch 1 -&gt; preset 7">P7</div>
+<div class="c pad preset" style="left:46px;top:230px;width:43px;height:43px" title="note 42 ch 1 -&gt; preset 8">P8</div>
+<div class="c pad looper" style="left:92px;top:230px;width:43px;height:43px" title="note 43 ch 1 -&gt; looper 13">L13</div>
+<div class="c pad looper" style="left:138px;top:230px;width:43px;height:43px" title="note 44 ch 1 -&gt; looper 14">L14</div>
+<div class="c pad looper" style="left:184px;top:230px;width:43px;height:43px" title="note 45 ch 1 -&gt; looper 15">L15</div>
+<div class="c pad looper" style="left:230px;top:230px;width:43px;height:43px" title="note 46 ch 1 -&gt; looper 16">L16</div>
+<div class="c pad unmapped" style="left:276px;top:230px;width:43px;height:43px" title="note 47 ch 1 -&gt; grid 30">-</div>
+<div class="c pad gridfn" style="left:322px;top:230px;width:43px;height:43px" title="note 48 ch 1 -&gt; shuffle 3">SH3</div>
+<div class="c pad preset" style="left:0px;top:276px;width:43px;height:43px" title="note 31 ch 1 -&gt; preset 5">P5</div>
+<div class="c pad preset" style="left:46px;top:276px;width:43px;height:43px" title="note 32 ch 1 -&gt; preset 6">P6</div>
+<div class="c pad looper" style="left:92px;top:276px;width:43px;height:43px" title="note 33 ch 1 -&gt; looper 9">L9</div>
+<div class="c pad looper" style="left:138px;top:276px;width:43px;height:43px" title="note 34 ch 1 -&gt; looper 10">L10</div>
+<div class="c pad looper" style="left:184px;top:276px;width:43px;height:43px" title="note 35 ch 1 -&gt; looper 11">L11</div>
+<div class="c pad looper" style="left:230px;top:276px;width:43px;height:43px" title="note 36 ch 1 -&gt; looper 12">L12</div>
+<div class="c pad gridfn" style="left:276px;top:276px;width:43px;height:43px" title="note 37 ch 1 -&gt; input 2 route">IN 2</div>
+<div class="c pad gridfn" style="left:322px;top:276px;width:43px;height:43px" title="note 38 ch 1 -&gt; shuffle 2">SH2</div>
+<div class="c pad preset" style="left:0px;top:322px;width:43px;height:43px" title="note 21 ch 1 -&gt; preset 3">P3</div>
+<div class="c pad preset" style="left:46px;top:322px;width:43px;height:43px" title="note 22 ch 1 -&gt; preset 4">P4</div>
+<div class="c pad looper" style="left:92px;top:322px;width:43px;height:43px" title="note 23 ch 1 -&gt; looper 5">L5</div>
+<div class="c pad looper" style="left:138px;top:322px;width:43px;height:43px" title="note 24 ch 1 -&gt; looper 6">L6</div>
+<div class="c pad looper" style="left:184px;top:322px;width:43px;height:43px" title="note 25 ch 1 -&gt; looper 7">L7</div>
+<div class="c pad looper" style="left:230px;top:322px;width:43px;height:43px" title="note 26 ch 1 -&gt; looper 8">L8</div>
+<div class="c pad gridfn" style="left:276px;top:322px;width:43px;height:43px" title="note 27 ch 1 -&gt; input 1 route">IN 1</div>
+<div class="c pad gridfn" style="left:322px;top:322px;width:43px;height:43px" title="note 28 ch 1 -&gt; metronome / shuffle 1">MET</div>
+<div class="c pad preset" style="left:0px;top:368px;width:43px;height:43px" title="note 11 ch 1 -&gt; preset 1">P1</div>
+<div class="c pad preset" style="left:46px;top:368px;width:43px;height:43px" title="note 12 ch 1 -&gt; preset 2">P2</div>
+<div class="c pad looper" style="left:92px;top:368px;width:43px;height:43px" title="note 13 ch 1 -&gt; looper 1">L1</div>
+<div class="c pad looper" style="left:138px;top:368px;width:43px;height:43px" title="note 14 ch 1 -&gt; looper 2">L2</div>
+<div class="c pad looper" style="left:184px;top:368px;width:43px;height:43px" title="note 15 ch 1 -&gt; looper 3">L3</div>
+<div class="c pad looper" style="left:230px;top:368px;width:43px;height:43px" title="note 16 ch 1 -&gt; looper 4">L4</div>
+<div class="c pad gridfn" style="left:276px;top:368px;width:43px;height:43px" title="note 17 ch 1 -&gt; quant mode">QUANT</div>
+<div class="c pad gridfn" style="left:322px;top:368px;width:43px;height:43px" title="note 18 ch 1 -&gt; gate mod">GATE</div>
+<div class="c btn repeat" style="left:368px;top:46px;width:43px;height:43px" title="cc 89 ch 1 -&gt; microrepeat 1/1">MR1</div>
+<div class="c btn repeat" style="left:368px;top:92px;width:43px;height:43px" title="cc 79 ch 1 -&gt; microrepeat 1/2">MR2</div>
+<div class="c btn repeat" style="left:368px;top:138px;width:43px;height:43px" title="cc 69 ch 1 -&gt; microrepeat 1/4">MR4</div>
+<div class="c btn repeat" style="left:368px;top:184px;width:43px;height:43px" title="cc 59 ch 1 -&gt; microrepeat 1/8">MR8</div>
+<div class="c btn repeat" style="left:368px;top:230px;width:43px;height:43px" title="cc 49 ch 1 -&gt; microrepeat 1/16">MR16</div>
+<div class="c btn transport" style="left:368px;top:276px;width:43px;height:43px" title="cc 39 ch 1 -&gt; stop all">STOP</div>
+<div class="c btn transport" style="left:368px;top:322px;width:43px;height:43px" title="cc 29 ch 1 -&gt; clear all">CLEAR</div>
+<div class="c btn transport" style="left:368px;top:368px;width:43px;height:43px" title="cc 19 ch 1 -&gt; clip export">EXPORT</div>
+</div></div>
+<p>Hover a control for its message and what it does.</p>
+<h2>Messages, port 1</h2>
+<table><tr><th>page</th><th>message</th><th>does</th></tr>
+<tr><td>all</td><td>note 11-18 ch 1</td><td>preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod</td></tr>
+<tr><td>all</td><td>note 21-28 ch 1</td><td>preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1</td></tr>
+<tr><td>all</td><td>note 31-38 ch 1</td><td>preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2</td></tr>
+<tr><td>all</td><td>note 41-48 ch 1</td><td>preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3</td></tr>
+<tr><td>all</td><td>note 51-58 ch 1</td><td>preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4</td></tr>
+<tr><td>all</td><td>note 61 ch 1</td><td>SHIFT</td></tr>
+<tr><td>all</td><td>note 62 ch 1</td><td>sustain</td></tr>
+<tr><td>all</td><td>note 63 ch 1</td><td>clip export</td></tr>
+<tr><td>all</td><td>note 64 ch 1</td><td>stop all</td></tr>
+<tr><td>all</td><td>note 65 ch 1</td><td>clear all</td></tr>
+<tr><td>all</td><td>note 66 ch 1</td><td>live pitch engage</td></tr>
+<tr><td>all</td><td>note 67 ch 1</td><td>octave down (grid keys)</td></tr>
+<tr><td>all</td><td>note 68 ch 1</td><td>octave up (grid keys)</td></tr>
+<tr><td>all</td><td>note 71-78 ch 1</td><td>keys 60-67</td></tr>
+<tr><td>all</td><td>note 81-88 ch 1</td><td>keys 65-72</td></tr>
+<tr><td>all</td><td>cc 91 ch 1</td><td>live pitch engage</td></tr>
+<tr><td>all</td><td>cc 92 ch 1</td><td>sample rec</td></tr>
+<tr><td>all</td><td>cc 93 ch 1</td><td>drum rec</td></tr>
+<tr><td>all</td><td>cc 94 ch 1</td><td>Dub FX bank</td></tr>
+<tr><td>all</td><td>cc 95 ch 1</td><td>Guitar FX bank</td></tr>
+<tr><td>all</td><td>cc 96 ch 1</td><td>LofiFx / granulator</td></tr>
+<tr><td>all</td><td>cc 97 ch 1</td><td>half speed</td></tr>
+<tr><td>all</td><td>cc 98 ch 1</td><td>double speed</td></tr>
+<tr><td>all</td><td>cc 89 ch 1</td><td>microrepeat 1/1</td></tr>
+<tr><td>all</td><td>cc 79 ch 1</td><td>microrepeat 1/2</td></tr>
+<tr><td>all</td><td>cc 69 ch 1</td><td>microrepeat 1/4</td></tr>
+<tr><td>all</td><td>cc 59 ch 1</td><td>microrepeat 1/8</td></tr>
+<tr><td>all</td><td>cc 49 ch 1</td><td>microrepeat 1/16</td></tr>
+<tr><td>all</td><td>cc 39 ch 1</td><td>stop all</td></tr>
+<tr><td>all</td><td>cc 29 ch 1</td><td>clear all</td></tr>
+<tr><td>all</td><td>cc 19 ch 1</td><td>clip export</td></tr>
+</table>
+<div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. Unmapped messages are dropped.</div>
+</main>
+</body>
+</html>

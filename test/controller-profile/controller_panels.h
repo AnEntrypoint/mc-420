@@ -1,0 +1,371 @@
+#ifndef ALOOP_CONTROLLER_PANELS_H
+#define ALOOP_CONTROLLER_PANELS_H
+
+#include "controller_registry.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace aloop {
+
+enum class Shape : uint8_t { Pad, Button, Knob, Fader, Keys, Strip };
+
+struct Control {
+    float x, y, w, h;
+    Shape shape;
+    int port;
+    uint8_t type;
+    uint8_t ch;
+    uint8_t d1;
+    std::string text;
+};
+
+struct View {
+    std::string title;
+    int page;
+    std::vector<Control> controls;
+};
+
+struct Panel {
+    std::vector<View> views;
+    std::string notes;
+};
+
+class PanelBuilder {
+public:
+    explicit PanelBuilder(int port = 0) : port_(port) {}
+    PanelBuilder& port(int p) { port_ = p; return *this; }
+    PanelBuilder& grid(float x, float y, int rows, int cols, uint8_t type, uint8_t ch, const std::function<int(int, int)>& at, Shape s = Shape::Pad) {
+        for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
+            const int d = at(r, c);
+            if (d >= 0) add(x + c, y + r, 1, 1, s, type, ch, (uint8_t)d);
+        }
+        return *this;
+    }
+    PanelBuilder& row(float x, float y, int n, uint8_t type, uint8_t ch, const std::function<int(int)>& at, Shape s = Shape::Button, float step = 1) {
+        for (int i = 0; i < n; i++) { const int d = at(i); if (d >= 0) add(x + i * step, y, step > 0.9f ? 1 : step, 1, s, type, ch, (uint8_t)d); }
+        return *this;
+    }
+    PanelBuilder& col(float x, float y, int n, uint8_t type, uint8_t ch, const std::function<int(int)>& at, Shape s = Shape::Button) {
+        for (int i = 0; i < n; i++) { const int d = at(i); if (d >= 0) add(x, y + i, 1, 1, s, type, ch, (uint8_t)d); }
+        return *this;
+    }
+    PanelBuilder& one(float x, float y, uint8_t type, uint8_t ch, uint8_t d1, Shape s = Shape::Button, float w = 1, float h = 1) {
+        add(x, y, w, h, s, type, ch, d1);
+        return *this;
+    }
+    PanelBuilder& keys(float x, float y, float w, uint8_t ch, const char* text) {
+        Control c{ x, y, w, 2, Shape::Keys, port_, kNoteOn, ch, 60, text };
+        v_.push_back(c);
+        return *this;
+    }
+    PanelBuilder& strip(float x, float y, float w, float h, uint8_t type, uint8_t ch, uint8_t d1, const char* text) {
+        Control c{ x, y, w, h, Shape::Strip, port_, type, ch, d1, text };
+        v_.push_back(c);
+        return *this;
+    }
+    std::vector<Control> take() { std::vector<Control> out; out.swap(v_); return out; }
+private:
+    int port_;
+    std::vector<Control> v_;
+    void add(float x, float y, float w, float h, Shape s, uint8_t type, uint8_t ch, uint8_t d1) {
+        v_.push_back(Control{ x, y, w, h, s, port_, type, ch, d1, "" });
+    }
+};
+
+inline int noteRowsBottomOrigin(int topRow, int c, int rows, int base, int stride) { return base + (rows - 1 - topRow) * stride + c; }
+
+inline Panel apcKey25Panel(bool mk2) {
+    PanelBuilder b(mk2 ? 1 : 0);
+    b.grid(0, 0, 2, 4, kControlChange, 0, [](int r, int c) { return 48 + r * 4 + c; }, Shape::Knob);
+    b.one(0, 3, kNoteOn, 0, 91).one(1, 3, kNoteOn, 0, 93).one(3, 4, kNoteOn, 0, 98);
+    b.grid(5, 0, 5, 8, kNoteOn, 0, [](int r, int c) { return noteRowsBottomOrigin(r, c, 5, 0, 8); });
+    b.row(5, 5, 8, kNoteOn, 0, [](int i) { return 64 + i; });
+    b.col(13, 0, 5, kNoteOn, 0, [](int i) { return 82 + i; });
+    b.one(13, 5, kNoteOn, 0, 81);
+    b.port(0).keys(0, 7, 14, mk2 ? 0 : 1, "25 keys: keybed + sustain jack");
+    return Panel{ { View{ "", 0, b.take() } }, mk2 ? "Knobs are endless and accumulate from the centre on first turn. Keys and sustain arrive on port 0; pads, buttons and LEDs on port 1." : "The reference surface: every other controller is translated to these messages." };
+}
+
+inline Panel apcMiniPanel(bool mk2) {
+    PanelBuilder b;
+    b.grid(0, 0, 8, 8, kNoteOn, 0, [](int r, int c) { return noteRowsBottomOrigin(r, c, 8, 0, 8); });
+    b.row(0, 8, 8, kNoteOn, 0, [mk2](int i) { return (mk2 ? 100 : 64) + i; });
+    b.col(8, 0, 8, kNoteOn, 0, [mk2](int i) { return (mk2 ? 112 : 82) + i; });
+    b.one(8, 8, kNoteOn, 0, mk2 ? 122 : 98);
+    b.row(0, 9.2f, 9, kControlChange, 0, [](int i) { return 48 + i; }, Shape::Fader);
+    return Panel{ { View{ "", 0, b.take() } }, mk2 ? "RGB pads; track buttons red, scene buttons green." : "Bi-colour pads (green, red, yellow); blink is drawn in software." };
+}
+
+inline Panel apc40Panel() {
+    PanelBuilder b;
+    b.grid(0, 0, 5, 8, kNoteOn, 0, [](int r, int c) { return noteRowsBottomOrigin(r, c, 5, 0, 8); });
+    b.col(8, 0, 5, kNoteOn, 0, [](int i) { return 82 + i; });
+    b.one(8, 5, kNoteOn, 0, 81);
+    for (int t = 0; t < 8; t++) b.one((float)t, 6, kNoteOn, (uint8_t)t, 0x33);
+    b.grid(10, 0, 2, 4, kControlChange, 0, [](int r, int c) { return 48 + r * 4 + c; }, Shape::Knob);
+    b.one(10, 3, kNoteOn, 0, 91).one(11, 3, kNoteOn, 0, 93).one(12, 3, kNoteOn, 0, 98);
+    b.one(10, 4, kNoteOn, 0, 0x64).one(11, 4, kNoteOn, 0, 0x65);
+    b.one(9, 7, kControlChange, 0, 14, Shape::Fader);
+    b.one(10, 7, kControlChange, 0, 16, Shape::Knob);
+    return Panel{ { View{ "", 0, b.take() } }, "Starts in Ableton Live mode (sent at open) so the host owns the LEDs. Track select buttons are the APC track buttons." };
+}
+
+inline Panel mpkMiniMk3Panel() {
+    View views[2];
+    for (int bank = 0; bank < 2; bank++) {
+        PanelBuilder b;
+        b.strip(0, 0, 1.5f, 2, kPitchBend, 0, 0, "joystick");
+        b.grid(2, 0, 2, 4, kNoteOn, 9, [bank](int r, int c) { return mpkPadNote(bank * 8 + (r == 0 ? 4 + c : c)); });
+        b.grid(7, 0, 2, 4, kControlChange, 0, [](int r, int c) { return 70 + r * 4 + c; }, Shape::Knob);
+        b.keys(0, 3, 11, 0, "25 keys");
+        views[bank] = View{ bank ? "Pad bank B" : "Pad bank A", 0, b.take() };
+    }
+    return Panel{ { views[0], views[1] }, "No host LED control. Pad notes are the earlier assumed PGM1 values; Ableton and Bitwig scripts read bank A as 36-43, so capture a real unit." };
+}
+
+inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
+    PanelBuilder b;
+    b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch");
+    if (knobs) b.row(2, 0, knobCount, kControlChange, 0, [knobFirst](int i) { return knobFirst + i; }, Shape::Knob);
+    b.keys(0, 2.5f, 12, 0, keysText);
+    return Panel{ { View{ "", 0, b.take() } }, "A keyboard companion: open it beside a grid or pad controller." };
+}
+
+inline Panel mpd218Panel() {
+    std::vector<View> views;
+    const char* names[3] = { "Pad bank A", "Pad bank B", "Pad bank C" };
+    for (int bank = 0; bank < 3; bank++) {
+        PanelBuilder b;
+        b.grid(0, 0, 4, 4, kNoteOn, 9, [bank](int r, int c) { return 36 + bank * 16 + (3 - r) * 4 + c; });
+        const uint8_t knobsA[6] = { 3, 9, 12, 13, 14, 15 };
+        for (int k = 0; k < 6; k++) b.one(5 + (k % 2), (float)(k / 2), kControlChange, 0, bank == 0 ? knobsA[k] : (uint8_t)(16 + (bank - 1) * 6 + k), Shape::Knob);
+        views.push_back(View{ names[bank], 0, b.take() });
+    }
+    return Panel{ views, "Use the device's PAD BANK button to switch banks; knob banks follow the same button. No LED input." };
+}
+
+inline Panel lpd8Panel(bool mk2) {
+    std::vector<View> views;
+    for (int mode = 0; mode < (mk2 ? 2 : 1); mode++) {
+        PanelBuilder b;
+        if (mode == 0) b.grid(0, 0, 2, 4, kNoteOn, mk2 ? 9 : 0, [](int r, int c) { return 36 + (r == 0 ? 4 : 0) + c; });
+        else b.grid(0, 0, 2, 4, kControlChange, 9, [](int r, int c) { return 12 + (r == 0 ? 4 : 0) + c; });
+        b.grid(5, 0, 2, 4, kControlChange, 0, [mk2](int r, int c) { return (mk2 ? 70 : 1) + r * 4 + c; }, Shape::Knob);
+        views.push_back(View{ mode ? "CC pad mode" : (mk2 ? "NOTE pad mode" : ""), 0, b.take() });
+    }
+    return Panel{ views, mk2 ? "Switch the pads between NOTE and CC mode on the device to reach the functions." : "Program 1." };
+}
+
+inline Panel launchpadPanel(int kind) {
+    PanelBuilder b;
+    if (kind == 0) {
+        b.row(0, 0, 8, kControlChange, 0, [](int i) { return 104 + i; });
+        b.grid(0, 1, 8, 8, kNoteOn, 0, [](int r, int c) { return r * 16 + c; });
+        b.col(8, 1, 8, kNoteOn, 0, [](int i) { return 8 + i * 16; });
+    } else {
+        const bool proStyle = kind >= 3;
+        b.row(proStyle ? 1 : 0, 0, 8, kControlChange, 0, [kind](int i) { return (kind == 1 ? 104 : 91) + i; });
+        if (kind == 4) b.one(0, 0, kControlChange, 0, 90);
+        const float gx = proStyle ? 1 : 0;
+        b.grid(gx, 1, 8, 8, kNoteOn, 0, [](int r, int c) { return 11 + (7 - r) * 10 + c; });
+        b.col(gx + 8, 1, 8, kind == 1 ? kNoteOn : kControlChange, 0, [](int i) { return 89 - i * 10; });
+        if (proStyle) b.col(0, 1, 8, kControlChange, 0, [](int i) { return 80 - i * 10; });
+    }
+    const char* note = kind == 0 ? "Bi-colour pads; blink is drawn in software. Reset (B0 00 00) is sent at open."
+        : kind == 1 ? "Session layout is selected at open."
+        : "Programmer mode is entered at open and left at close.";
+    return Panel{ { View{ "", 0, b.take() } }, note };
+}
+
+inline Panel launchkeyPanel(bool mini, bool faders) {
+    std::vector<View> views;
+    for (int page = 1; page <= 2; page++) {
+        PanelBuilder b(1);
+        b.row(0, 0, 8, kControlChange, 15, [](int i) { return 21 + i; }, Shape::Knob);
+        b.grid(0, 1.2f, 2, 8, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
+        b.one(8.2f, 1.2f, kControlChange, 0, 104).one(8.2f, 2.2f, kControlChange, 0, 105);
+        b.one(9.4f, 0, kControlChange, 0, 108);
+        b.one(9.4f, 1.2f, kControlChange, 15, 115).one(9.4f, 2.2f, kControlChange, 15, 117);
+        if (!mini) {
+            b.one(10.6f, 1.2f, kControlChange, 15, 116).one(10.6f, 2.2f, kControlChange, 15, 75);
+            b.one(10.6f, 0, kControlChange, 15, 103).one(11.6f, 0, kControlChange, 15, 102);
+        }
+        if (faders) b.row(0, 3.5f, 9, kControlChange, 15, [](int i) { return 53 + i; }, Shape::Fader);
+        b.port(0).keys(0, faders ? 5 : 3.5f, 12, 0, mini ? "25 mini keys + pitch/mod strips" : "keys + pitch/mod wheels");
+        views.push_back(View{ page == 1 ? "Page 1: loopers" : "Page 2: loopers 17-20 + functions (press > to flip)", page, b.take() });
+    }
+    return Panel{ views, "DAW mode is entered at open on port 1 so the host owns the pads and LEDs; the keys stay on port 0." };
+}
+
+inline Panel launchkeyMk4Panel() {
+    PanelBuilder b(1);
+    b.grid(0, 0, 2, 8, kNoteOn, 0, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
+    b.port(0).keys(0, 2.5f, 12, 0, "keys");
+    return Panel{ { View{ "", 0, b.take() } }, "Pads only for now: the MK4 encoder and button numbers are not yet confirmed." };
+}
+
+inline Panel launchControlXlPanel() {
+    std::vector<View> views;
+    for (int page = 1; page <= 2; page++) {
+        PanelBuilder b;
+        b.row(0, 0, 8, kControlChange, 8, [](int i) { return 13 + i; }, Shape::Knob);
+        b.row(0, 1, 8, kControlChange, 8, [](int i) { return 29 + i; }, Shape::Knob);
+        b.row(0, 2, 8, kControlChange, 8, [](int i) { return 49 + i; }, Shape::Knob);
+        b.row(0, 3, 8, kControlChange, 8, [](int i) { return 77 + i; }, Shape::Fader);
+        b.row(0, 4.2f, 8, kNoteOn, 8, [](int i) { return (i < 4 ? 41 : 53) + i; });
+        b.row(0, 5.2f, 8, kNoteOn, 8, [](int i) { return (i < 4 ? 73 : 85) + i; });
+        b.one(8.5f, 0, kControlChange, 8, 104).one(9.5f, 0, kControlChange, 8, 105);
+        b.one(8.5f, 1, kControlChange, 8, 106).one(9.5f, 1, kControlChange, 8, 107);
+        b.col(9, 2.5f, 4, kNoteOn, 8, [](int i) { return 105 + i; });
+        views.push_back(View{ page == 1 ? "Page 1 (up): loopers" : "Page 2 (down): loopers 17-20, presets, quant, gate", page, b.take() });
+    }
+    return Panel{ views, "Factory template 1 is selected at open. Faders are the eight FX slots; pan knobs 1-2 are absolute pitch and LP slope." };
+}
+
+inline Panel launchControlPanel() {
+    PanelBuilder b;
+    b.row(0, 0, 8, kControlChange, 8, [](int i) { return 21 + i; }, Shape::Knob);
+    b.row(0, 1, 8, kControlChange, 8, [](int i) { return 41 + i; }, Shape::Knob);
+    b.row(0, 2.2f, 8, kNoteOn, 8, [](int i) { return (i < 4 ? 9 : 21) + i; }, Shape::Pad);
+    b.grid(8.5f, 0.5f, 2, 2, kControlChange, 8, [](int r, int c) { return 114 + r * 2 + c; });
+    return Panel{ { View{ "", 0, b.take() } }, "Factory template 1 is selected at open." };
+}
+
+inline Panel nanoKontrol2Panel() {
+    PanelBuilder b;
+    b.row(0, 0, 2, kControlChange, 0, [](int i) { return 58 + i; });
+    b.row(0, 1, 4, kControlChange, 0, [](int i) { const int t[4] = { 46, 60, 61, 62 }; return t[i]; });
+    b.row(0, 2, 5, kControlChange, 0, [](int i) { const int t[5] = { 43, 44, 42, 41, 45 }; return t[i]; });
+    for (int ch = 0; ch < 8; ch++) {
+        const float x = 7.f + ch * 2;
+        b.one(x + 1, 0, kControlChange, 0, (uint8_t)(16 + ch), Shape::Knob);
+        b.one(x, 1, kControlChange, 0, (uint8_t)(32 + ch));
+        b.one(x, 2, kControlChange, 0, (uint8_t)(48 + ch));
+        b.one(x, 3, kControlChange, 0, (uint8_t)(64 + ch));
+        b.one(x + 1, 1, kControlChange, 0, (uint8_t)ch, Shape::Fader, 1, 3);
+    }
+    return Panel{ { View{ "", 0, b.take() } }, "S/M/R buttons light from the looper only when LED Mode is External (Korg Kontrol Editor); otherwise they light while held." };
+}
+
+inline Panel nanoPad2Panel() {
+    std::vector<View> views;
+    const char* names[3] = { "Scene 1", "Scene 2", "Scene 3" };
+    for (int scene = 0; scene < 3; scene++) {
+        PanelBuilder b;
+        b.grid(0, 0, 2, 8, kNoteOn, 0, [scene](int r, int c) { return 36 + scene * 16 + (r == 0 ? 8 : 0) + c; });
+        b.strip(8.5f, 0, 3, 2, kControlChange, 0, 1, "X-Y pad");
+        views.push_back(View{ names[scene], 0, b.take() });
+    }
+    return Panel{ views, "Pad note order per position is assumed ascending; Korg's chart may zig-zag. X is absolute pitch, Y is FX slot 1." };
+}
+
+inline Panel miniLabMk2Panel() {
+    std::vector<View> views;
+    for (int bank = 0; bank < 2; bank++) {
+        PanelBuilder b;
+        b.strip(0, 0, 0.8f, 2, kPitchBend, 0, 0, "pitch");
+        b.row(1.5f, 1, 8, kNoteOn, 9, [bank](int i) { return 36 + bank * 8 + i; }, Shape::Pad);
+        b.keys(0, 2.5f, 10, 0, "25 keys + sustain");
+        views.push_back(View{ bank ? "Pads 9-16" : "Pads 1-8", 0, b.take() });
+    }
+    return Panel{ views, "Pad colours are set over SysEx. Knob CCs are user presets and are not mapped." };
+}
+
+inline Panel miniLab3Panel() {
+    std::vector<View> views;
+    for (int bank = 0; bank < 2; bank++) {
+        PanelBuilder b;
+        b.row(2, 0, 8, kControlChange, 0, [](int i) { const int e[8] = { 86, 87, 89, 90, 110, 111, 116, 117 }; return e[i]; }, Shape::Knob);
+        b.row(10.5f, 0, 2, kControlChange, 0, [](int i) { return 14 + i; }, Shape::Fader);
+        b.one(0, 0, kControlChange, 0, 27);
+        b.row(2, 1.2f, 8, kNoteOn, 9, [bank](int i) { return 36 + bank * 8 + i; }, Shape::Pad);
+        b.keys(0, 2.5f, 12, 0, "25 keys + sustain");
+        views.push_back(View{ bank ? "Pad bank B" : "Pad bank A", 0, b.take() });
+    }
+    return Panel{ views, "DAW mode is entered at open." };
+}
+
+inline Panel beatStepPanel() {
+    PanelBuilder b;
+    b.row(0, 0, 8, kControlChange, 0, [](int i) { const int t[8] = { 10, 74, 71, 76, 77, 93, 73, 75 }; return t[i]; }, Shape::Knob);
+    b.row(0, 1, 8, kControlChange, 0, [](int i) { const int t[8] = { 114, 18, 19, 16, 17, 91, 79, 72 }; return t[i]; }, Shape::Knob);
+    b.row(0, 2.2f, 8, kNoteOn, 9, [](int i) { return 44 + i; }, Shape::Pad);
+    b.row(0, 3.2f, 8, kNoteOn, 9, [](int i) { return 36 + i; }, Shape::Pad);
+    return Panel{ { View{ "", 0, b.take() } }, "Control mode, factory preset." };
+}
+
+inline Panel xTouchMiniPanel() {
+    std::vector<View> views;
+    for (int layer = 0; layer < 2; layer++) {
+        PanelBuilder b;
+        b.row(0, 0, 8, kControlChange, 10, [layer](int i) { return (layer ? 11 : 1) + i; }, Shape::Knob);
+        b.row(0, 1, 8, kNoteOn, 10, [layer](int i) { return (layer ? 24 : 0) + i; });
+        b.row(0, 2, 8, kNoteOn, 10, [layer](int i) { return (layer ? 32 : 8) + i; });
+        b.row(0, 3, 8, kNoteOn, 10, [layer](int i) { return (layer ? 40 : 16) + i; });
+        b.one(8.5f, 0, kControlChange, 10, layer ? 10 : 9, Shape::Fader, 1, 4);
+        views.push_back(View{ layer ? "Layer B" : "Layer A", 0, b.take() });
+    }
+    return Panel{ views, "Standard mode and layer A are selected at open. Layer A buttons light from the looper; the second row of encoder pushes is microrepeat, speed and gate mod." };
+}
+
+inline Panel pushPanel(bool push2) {
+    PanelBuilder b;
+    b.row(1, 0, 8, kControlChange, 0, [](int i) { return 71 + i; }, Shape::Knob);
+    b.one(9, 0, kControlChange, 0, 79, Shape::Knob);
+    b.row(1, 1, 8, kControlChange, 0, [](int i) { return 102 + i; });
+    b.grid(1, 2, 8, 8, kNoteOn, 0, [](int r, int c) { return 36 + (7 - r) * 8 + c; });
+    b.col(9, 2, 8, kControlChange, 0, [](int i) { return 43 - i; });
+    b.strip(0, 2, 0.8f, 8, kPitchBend, 0, 0, "touch strip");
+    b.one(10.2f, 6, kControlChange, 0, 49).one(10.2f, 7, kControlChange, 0, 29);
+    b.one(10.2f, 8, kControlChange, 0, 85).one(10.2f, 9, kControlChange, 0, 86);
+    b.one(11.2f, 8, kControlChange, 0, 54).one(11.2f, 9, kControlChange, 0, 55);
+    return Panel{ { View{ "", 0, b.take() } }, push2 ? "Pad yellow, purple, cyan and orange palette entries are programmed at open; Live mode port." : "Push 1 button LEDs are not driven yet." };
+}
+
+inline Panel alesisVPanel() {
+    PanelBuilder b;
+    b.strip(0, 0, 0.8f, 2, kPitchBend, 0, 0, "pitch");
+    b.row(1.5f, 0, 4, kControlChange, 0, [](int i) { return 20 + i; }, Shape::Knob);
+    b.grid(6, 0, 2, 4, kNoteOn, 9, [](int r, int c) { return 36 + (r == 0 ? 4 : 0) + c; });
+    b.keys(0, 2.5f, 12, 0, "keys + sustain");
+    return Panel{ { View{ "", 0, b.take() } }, "Pad notes are assumed." };
+}
+
+inline Panel panelFor(const std::string& device) {
+    if (device == "APC Key 25") return apcKey25Panel(false);
+    if (device == "APC Key 25 mk2") return apcKey25Panel(true);
+    if (device == "APC mini") return apcMiniPanel(false);
+    if (device == "APC mini mk2") return apcMiniPanel(true);
+    if (device == "APC40 mkII") return apc40Panel();
+    if (device == "MPK Mini mk3") return mpkMiniMk3Panel();
+    if (device == "MPK Mini Play mk3") return keyboardPanel("25 keys + sustain", true, 70, 8);
+    if (device == "MPK Mini mk2") return keyboardPanel("25 keys + sustain", true, 1, 8);
+    if (device == "MPD218") return mpd218Panel();
+    if (device == "LPD8") return lpd8Panel(false);
+    if (device == "LPD8 mk2") return lpd8Panel(true);
+    if (device == "Launchpad") return launchpadPanel(0);
+    if (device == "Launchpad MK2") return launchpadPanel(1);
+    if (device == "Launchpad X" || device == "Launchpad Mini MK3") return launchpadPanel(2);
+    if (device == "Launchpad Pro") return launchpadPanel(3);
+    if (device == "Launchpad Pro MK3") return launchpadPanel(4);
+    if (device == "Launchkey Mini MK3") return launchkeyPanel(true, false);
+    if (device == "Launchkey MK3") return launchkeyPanel(false, true);
+    if (device == "Launchkey Mini MK4") return launchkeyMk4Panel();
+    if (device == "Launch Control XL") return launchControlXlPanel();
+    if (device == "Launch Control") return launchControlPanel();
+    if (device == "nanoKONTROL2") return nanoKontrol2Panel();
+    if (device == "nanoPAD2") return nanoPad2Panel();
+    if (device == "MiniLab mkII") return miniLabMk2Panel();
+    if (device == "MiniLab 3") return miniLab3Panel();
+    if (device == "BeatStep") return beatStepPanel();
+    if (device == "X-TOUCH MINI") return xTouchMiniPanel();
+    if (device == "Push 2") return pushPanel(true);
+    if (device == "Push 1") return pushPanel(false);
+    if (device == "Alesis V") return alesisVPanel();
+    return keyboardPanel("keys + sustain", false, 0, 0);
+}
+
+}
+#endif
