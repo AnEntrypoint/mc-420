@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=42016f6e94ffd1b4e773545ec3db2c28ed22af78">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2d53e845c9b71a0e2cb5cd34f537e969a3fca84b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -980,6 +980,13 @@ rule is live on the device only after a hardware witness.</p>
 
 <p>Record: every removed path is listed in <code class="language-plaintext highlighter-rouge">specs/mc-420-removed-modal-synth.md</code>; the removed ADR texts are in git history before this commit.</p>
 
+<h2 id="adr-039--both-inputs-boot-processed-looped-2026-11-29">ADR-039 — Both inputs boot processed-looped (2026-11-29)</h2>
+
+<p>Decision: <code class="language-plaintext highlighter-rouge">config/aloop.conf</code> ships <code class="language-plaintext highlighter-rouge">input1_mode = processed</code> and <code class="language-plaintext highlighter-rouge">input2_mode = processed</code>, so both inputs start effected and loopable. Pads 14 and 22 still switch either input to passthrough, and that choice still survives a service restart through <code class="language-plaintext highlighter-rouge">/run/aloop/input_modes</code>.</p>
+
+<p>Why: owner request, 2026-11-29. Input 1 booting in passthrough was invisible on every controller that cannot light pads 14/22 (most of the newly supported profiles), so a take silently missed input 1. Starting both inputs the same way removes that hidden state.</p>
+
+<p>Record: replaces the input-1 passthrough boot default in the final rig state. A Pi that boots from its own SD keeps its existing <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code> until that file is updated or the image is rebuilt.</p>
 
 
       </section>

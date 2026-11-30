@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=42016f6e94ffd1b4e773545ec3db2c28ed22af78">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2d53e845c9b71a0e2cb5cd34f537e969a3fca84b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -125,62 +125,13 @@ reboot returns to the exponent list. Telemetry reports <code class="language-pla
 
 <p>Pads 14 and 22 set each channel to effected/loopable (<code class="language-plaintext highlighter-rouge">recordable</code>) or passthrough-only. They never change the output gates. The record tap depends only on the per-channel mode, not on shift-sus.</p>
 
-<p>Boot defaults are: latch on, input 1 passthrough, input 2 processed-looped, FX bank Dub. The AIR192 USB/Direct knob is already fully USB (there is no ALSA control for this knob). Latch-off clipping on Focusrite channel 2 comes from the high mic/beeper gain used for the timing test, not a hardware direct-monitor loop. <code class="language-plaintext highlighter-rouge">focusrite-input2-guard.service</code> (Line In 2 Pad on, Air off, Level Line, with its udev rule) is the mitigation, and lowering the mic gain after the test removes the condition. The Focusrite input-2 guard re-applies <code class="language-plaintext highlighter-rouge">Line In 2 Pad = cap</code>, <code class="language-plaintext highlighter-rouge">Line In 2 Air = off</code>, <code class="language-plaintext highlighter-rouge">Line In 2 Level = Line</code> at boot and on Focusrite USB re-enumeration.</p>
+<p>Boot defaults are: latch on, both inputs processed-looped, FX bank Dub. A controller without lit input pads gives no way to see a passthrough input, so neither input starts in passthrough (ADR-039). The AIR192 USB/Direct knob is already fully USB (there is no ALSA control for this knob). Latch-off clipping on Focusrite channel 2 comes from the high mic/beeper gain used for the timing test, not a hardware direct-monitor loop. <code class="language-plaintext highlighter-rouge">focusrite-input2-guard.service</code> (Line In 2 Pad on, Air off, Level Line, with its udev rule) is the mitigation, and lowering the mic gain after the test removes the condition. The Focusrite input-2 guard re-applies <code class="language-plaintext highlighter-rouge">Line In 2 Pad = cap</code>, <code class="language-plaintext highlighter-rouge">Line In 2 Air = off</code>, <code class="language-plaintext highlighter-rouge">Line In 2 Level = Line</code> at boot and on Focusrite USB re-enumeration.</p>
 
 <p>Measured on the final tree with the local Pi ticker: first-loop arm offset mean -0.65 ms, stdev 1.81 ms over five bar-aligned trials; computed audio path 256 frames / 5.333 ms from 48 kHz, 64-frame block and a 2-period playback buffer; measured ALSA round trip 3.371-3.619 ms. Numeric evidence: archive#final-rig-timing.</p>
 
-<h2 id="mpk-mini-mk3-profile">MPK Mini mk3 profile</h2>
+<h2 id="other-controllers">Other controllers</h2>
 
-<p>When the first rawmidi card with USB id <code class="language-plaintext highlighter-rouge">09e8:0049</code> opens, <code class="language-plaintext highlighter-rouge">src/control/controller_profile.h</code> rewrites each incoming message to the APC message the existing handlers already take, and drops anything unmapped. The APC (<code class="language-plaintext highlighter-rouge">09e8:0027</code>) is untouched. The table is data (<code class="language-plaintext highlighter-rouge">kMpkMiniMk3Rows</code>); every number below is the table’s value, <strong>assumed from the public factory preset and not yet captured from a real unit</strong> (see docs/PENDING_VALIDATION.md).</p>
-
-<table>
-  <thead>
-    <tr>
-      <th>MPK control</th>
-      <th>Message assumed</th>
-      <th>Becomes</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>25 keys, any octave</td>
-      <td>note on/off, channel 1, notes 0-127</td>
-      <td>keybed notes on the APC keybed channel (the MPK’s own octave buttons shift the range)</td>
-    </tr>
-    <tr>
-      <td>Pads, bank A 1-8</td>
-      <td>channel 10 notes 37 36 42 82 40 38 46 44</td>
-      <td>looper pads 0-7</td>
-    </tr>
-    <tr>
-      <td>Pads, bank B 1-8</td>
-      <td>channel 10 notes 48 47 45 43 49 55 51 53</td>
-      <td>Dub FX, Guitar FX, LofiFx, SHIFT, stop all, clear all, live engage, quant mode (pad 6)</td>
-    </tr>
-    <tr>
-      <td>Knobs K1-K8</td>
-      <td>CC 70-77, any channel</td>
-      <td>the eight FX knob CCs (48 49 50 51 54 55 57 53)</td>
-    </tr>
-    <tr>
-      <td>Joystick X</td>
-      <td>pitch bend</td>
-      <td>absolute pitch (CC 52)</td>
-    </tr>
-    <tr>
-      <td>Joystick Y</td>
-      <td>CC 1</td>
-      <td>mod wheel</td>
-    </tr>
-    <tr>
-      <td>Sustain</td>
-      <td>CC 64</td>
-      <td>sustain pedal</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>Pad LEDs are not driven. Loopers 8-19 are reachable only on the APC. Program Change pad mode and the Arp, Tap Tempo, Note Repeat, Full Level and 16 Level buttons are not mapped.</p>
+<p>The APC Key 25 is the reference surface. Over 70 other profiles covering about 60 controllers (Akai APC mini/mk2, APC Key 25 mk2, APC40 mkII, APC64, Fire, MPK Mini/Plus/IV, MPK225/249/261, MPD218/226/232, LPD8; Novation Launchpad mk1 to Pro MK3, every Launchkey from MK1 to MK4, FLkey, Launch Control/XL/XL 3/3; Korg nanoKONTROL2, nanoPAD2, nanoKEY2, microKEY; Arturia MiniLab mkII/3, KeyLab Essential/mkII, BeatStep, KeyStep; Behringer X-TOUCH MINI; Ableton Push 1/2; M-Audio Oxygen Pro, Hammer 88 Pro, Code, Keystation; Alesis V/VI; Roland A-PRO; Native Instruments Komplete Kontrol A/M; Nektar Impact/GX/SE) are detected by USB id or card name. Each one is opened alongside the others, so a grid and a keyboard work together. Its messages are rewritten to the APC messages above and the APC LED state is redrawn on its own LEDs. The per-device layout, the shared 8x8 layout and the LED colours are in <a href="/mc-420/CONTROLLERS.html">CONTROLLERS.md</a> and drawn per controller on the site (<code class="language-plaintext highlighter-rouge">docs/controllers/</code>), both generated from the tables. Every table except the APC Key 25 is assumed from public documentation and not yet captured from a real unit (see docs/PENDING_VALIDATION.md).</p>
 
 <h2 id="operator-checks-before-a-set">Operator checks before a set</h2>
 

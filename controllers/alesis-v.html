@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alesis V | aloop controllers</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  :root { --ink: #000; --paper: #fff; --muted: #555; }
+  body { margin: 0; padding: 16px; background: var(--paper); color: var(--ink); font: 13px/1.35 "Courier New", Courier, monospace; overflow-wrap: anywhere; }
+  main { max-width: 1100px; margin: 0 auto; }
+  a { color: var(--ink); }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 6px; text-transform: uppercase; letter-spacing: -1px; }
+  h2 { font-size: 14px; text-transform: uppercase; margin: 16px 0 6px; border-top: 4px solid var(--ink); padding-top: 4px; }
+  h3 { font-size: 12px; text-transform: uppercase; margin: 10px 0 4px; }
+  p { margin: 0 0 6px; }
+  nav { margin: 0 0 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid var(--ink); margin: 4px 0; }
+  th, td { border: 2px solid var(--ink); padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: var(--ink); color: var(--paper); text-transform: uppercase; font-size: 11px; }
+  .facts td:first-child { width: 160px; font-weight: 700; text-transform: uppercase; }
+  .badge { display: inline-block; border: 2px solid var(--ink); padding: 0 5px; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+  .badge.warn { background: #ffd84d; }
+  .badge.ok { background: #7bd88f; }
+  .rule { border: 3px solid var(--ink); padding: 5px 7px; margin: 6px 0; }
+  .scroll { overflow-x: auto; border: 3px solid var(--ink); padding: 10px; margin: 6px 0; }
+  .panel { position: relative; }
+  .c { position: absolute; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; line-height: 1.05; padding: 1px; overflow: hidden; }
+  .c.btn { border-radius: 6px; }
+  .c.knobs { border-radius: 50%; }
+  .c.fader { background-image: linear-gradient(90deg, transparent 44%, var(--ink) 44%, var(--ink) 56%, transparent 56%); }
+  .c.keybed { background-image: repeating-linear-gradient(90deg, #fff 0, #fff 14px, var(--ink) 14px, var(--ink) 16px); color: var(--ink); }
+  .c.fader span { background: var(--paper); color: var(--ink); padding: 0 2px; border: 2px solid var(--ink); }
+  .c.keybed span { background: var(--paper); padding: 1px 4px; border: 2px solid var(--ink); }
+  .looper { background: #7bd88f; }
+  .preset { background: #ffd84d; }
+  .mod { background: var(--ink); color: var(--paper); }
+  .transport { background: #ff7a59; }
+  .fxbank { background: #b9a3ff; }
+  .knob { background: #7fd1ff; }
+  .keys { background: #e8f1ff; }
+  .gridfn { background: #ffb3d9; }
+  .repeat { background: #ffa94d; }
+  .internal { background: #c9c9c9; }
+  .unmapped { background: repeating-linear-gradient(45deg, #fff 0, #fff 4px, #ddd 4px, #ddd 8px); color: var(--muted); font-weight: 400; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .legend span { border: 2px solid var(--ink); padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .card { border: 3px solid var(--ink); padding: 6px 8px; display: block; text-decoration: none; }
+  .card:hover { background: #f2f2f2; }
+  .card b { text-transform: uppercase; display: block; font-size: 13px; }
+  .card small { display: block; color: var(--muted); }
+  pre { border: 3px solid var(--ink); padding: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .foot { margin-top: 16px; font-size: 11px; border-top: 4px solid var(--ink); padding-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / Alesis V</nav>
+<h1>Alesis V</h1>
+<p>Alesis. keys, pads loopers 1-8, knobs FX slots.</p>
+<p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
+<table class="facts">
+<tr><td>USB id</td><td>13b2:0086 13b2:0087 13b2:0088 13b2:00b0 13b2:00b1 13b2:00a2</td></tr>
+<tr><td>Card name match</td><td>V25|V49|V61|VMini</td></tr>
+<tr><td>Ports</td><td>port 0: keys, pads loopers 1-8, knobs FX slots</td></tr>
+<tr><td>LED feedback</td><td>none (the device lights its own pads, or has no LEDs the host can drive)</td></tr>
+<tr><td>At open</td><td>nothing to send</td></tr>
+</table>
+<h2>Layout</h2>
+<div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
+<div class="rule">Pad notes are assumed.</div>
+<div class="scroll"><div class="panel" style="width:552px;height:207px">
+<div class="c strip knob" style="left:0px;top:0px;width:33px;height:89px" title="pitch bend ch 1 -&gt; pitch bend (centre-sprung)">pitch BEND</div>
+<div class="c knobs knob" style="left:69px;top:0px;width:43px;height:43px" title="cc 20 ch 1 -&gt; FX slot 1">FX1</div>
+<div class="c knobs knob" style="left:115px;top:0px;width:43px;height:43px" title="cc 21 ch 1 -&gt; FX slot 2">FX2</div>
+<div class="c knobs knob" style="left:161px;top:0px;width:43px;height:43px" title="cc 22 ch 1 -&gt; FX slot 3">FX3</div>
+<div class="c knobs knob" style="left:207px;top:0px;width:43px;height:43px" title="cc 23 ch 1 -&gt; FX slot 4">FX4</div>
+<div class="c pad looper" style="left:276px;top:0px;width:43px;height:43px" title="note 40 ch 10 -&gt; looper 5">L5</div>
+<div class="c pad looper" style="left:322px;top:0px;width:43px;height:43px" title="note 41 ch 10 -&gt; looper 6">L6</div>
+<div class="c pad looper" style="left:368px;top:0px;width:43px;height:43px" title="note 42 ch 10 -&gt; looper 7">L7</div>
+<div class="c pad looper" style="left:414px;top:0px;width:43px;height:43px" title="note 43 ch 10 -&gt; looper 8">L8</div>
+<div class="c pad looper" style="left:276px;top:46px;width:43px;height:43px" title="note 36 ch 10 -&gt; looper 1">L1</div>
+<div class="c pad looper" style="left:322px;top:46px;width:43px;height:43px" title="note 37 ch 10 -&gt; looper 2">L2</div>
+<div class="c pad looper" style="left:368px;top:46px;width:43px;height:43px" title="note 38 ch 10 -&gt; looper 3">L3</div>
+<div class="c pad looper" style="left:414px;top:46px;width:43px;height:43px" title="note 39 ch 10 -&gt; looper 4">L4</div>
+<div class="c keybed keys" style="left:0px;top:115px;width:549px;height:89px" title="keys + sustain -&gt; keybed"><span>keys + sustain</span></div>
+</div></div>
+<p>Hover a control for its message and what it does.</p>
+<h2>Messages, port 0</h2>
+<table><tr><th>page</th><th>message</th><th>does</th></tr>
+<tr><td>all</td><td>note 0-127 ch 1</td><td>keys 0-127</td></tr>
+<tr><td>all</td><td>note 36-39 ch 10</td><td>looper 1, looper 2, looper 3, looper 4</td></tr>
+<tr><td>all</td><td>note 40-43 ch 10</td><td>looper 5, looper 6, looper 7, looper 8</td></tr>
+<tr><td>all</td><td>cc 20 ch any</td><td>FX slot 1</td></tr>
+<tr><td>all</td><td>cc 21 ch any</td><td>FX slot 2</td></tr>
+<tr><td>all</td><td>cc 22 ch any</td><td>FX slot 3</td></tr>
+<tr><td>all</td><td>cc 23 ch any</td><td>FX slot 4</td></tr>
+<tr><td>all</td><td>pitch bend ch any</td><td>pitch bend (centre-sprung)</td></tr>
+<tr><td>all</td><td>cc 64 ch any</td><td>sustain</td></tr>
+</table>
+<div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. Unmapped messages are dropped.</div>
+</main>
+</body>
+</html>
