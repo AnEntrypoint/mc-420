@@ -1,7 +1,7 @@
 #include "midi_clock.h"
 #include "../link/link_bridge.h"
 #include "midi.h"
-#include "controller_profile.h"
+#include "controller_registry.h"
 
 #include <alsa/asoundlib.h>
 #include <cstdio>
@@ -155,7 +155,7 @@ bool cardHasRawmidi(int card) {
 void rescan(OutputSet& outs, int excludeCard) {
     for (int card = 0; card < 8; card++) {
         if (card == excludeCard) continue;
-        if (controllerKindForCard(card) != ControllerKind::None) continue;
+        if (cardIsKnownController(card)) continue;
         if (outs.count >= kMaxOutputs) break;
         if (!cardHasRawmidi(card)) continue;
         char name[16];

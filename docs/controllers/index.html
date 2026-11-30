@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controllers | aloop</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  :root { --ink: #000; --paper: #fff; --muted: #555; }
+  body { margin: 0; padding: 16px; background: var(--paper); color: var(--ink); font: 13px/1.35 "Courier New", Courier, monospace; overflow-wrap: anywhere; }
+  main { max-width: 1100px; margin: 0 auto; }
+  a { color: var(--ink); }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 6px; text-transform: uppercase; letter-spacing: -1px; }
+  h2 { font-size: 14px; text-transform: uppercase; margin: 16px 0 6px; border-top: 4px solid var(--ink); padding-top: 4px; }
+  h3 { font-size: 12px; text-transform: uppercase; margin: 10px 0 4px; }
+  p { margin: 0 0 6px; }
+  nav { margin: 0 0 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid var(--ink); margin: 4px 0; }
+  th, td { border: 2px solid var(--ink); padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: var(--ink); color: var(--paper); text-transform: uppercase; font-size: 11px; }
+  .facts td:first-child { width: 160px; font-weight: 700; text-transform: uppercase; }
+  .badge { display: inline-block; border: 2px solid var(--ink); padding: 0 5px; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+  .badge.warn { background: #ffd84d; }
+  .badge.ok { background: #7bd88f; }
+  .rule { border: 3px solid var(--ink); padding: 5px 7px; margin: 6px 0; }
+  .scroll { overflow-x: auto; border: 3px solid var(--ink); padding: 10px; margin: 6px 0; }
+  .panel { position: relative; }
+  .c { position: absolute; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; line-height: 1.05; padding: 1px; overflow: hidden; }
+  .c.btn { border-radius: 6px; }
+  .c.knobs { border-radius: 50%; }
+  .c.fader { background-image: linear-gradient(90deg, transparent 44%, var(--ink) 44%, var(--ink) 56%, transparent 56%); }
+  .c.keybed { background-image: repeating-linear-gradient(90deg, #fff 0, #fff 14px, var(--ink) 14px, var(--ink) 16px); color: var(--ink); }
+  .c.fader span { background: var(--paper); color: var(--ink); padding: 0 2px; border: 2px solid var(--ink); }
+  .c.keybed span { background: var(--paper); padding: 1px 4px; border: 2px solid var(--ink); }
+  .looper { background: #7bd88f; }
+  .preset { background: #ffd84d; }
+  .mod { background: var(--ink); color: var(--paper); }
+  .transport { background: #ff7a59; }
+  .fxbank { background: #b9a3ff; }
+  .knob { background: #7fd1ff; }
+  .keys { background: #e8f1ff; }
+  .gridfn { background: #ffb3d9; }
+  .repeat { background: #ffa94d; }
+  .internal { background: #c9c9c9; }
+  .unmapped { background: repeating-linear-gradient(45deg, #fff 0, #fff 4px, #ddd 4px, #ddd 8px); color: var(--muted); font-weight: 400; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .legend span { border: 2px solid var(--ink); padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .card { border: 3px solid var(--ink); padding: 6px 8px; display: block; text-decoration: none; }
+  .card:hover { background: #f2f2f2; }
+  .card b { text-transform: uppercase; display: block; font-size: 13px; }
+  .card small { display: block; color: var(--muted); }
+  pre { border: 3px solid var(--ink); padding: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .foot { margin-top: 16px; font-size: 11px; border-top: 4px solid var(--ink); padding-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">manual</a> / controllers</nav>
+<h1>Controllers</h1>
+<p>Plug in any of these and aloop recognises it by its USB id, or by its name if the id is new. Every recognised controller is opened at once, so a grid and a keyboard play together. Each one is translated to the APC Key 25 controls, and the looper's lights are redrawn on its own LEDs in its own colours.</p>
+<p>59 controllers. Only the APC Key 25 has been checked on hardware so far; the rest are mapped from the makers' documentation.</p>
+<h2>Shared layouts</h2>
+<div class="rule"><b>8x8 grids</b> (APC mini, Launchpads, Push): the bottom five rows are the APC Key 25 grid, so a pad does the same thing on every grid. Row 6 is the perform row; rows 7-8 are a keyboard in fourths from middle C (C white, other notes blue, held green). Top or track buttons are the APC track buttons; side or scene buttons are microrepeat, then stop all, clear all and clip export.</div>
+<pre>row 8  keys  F4 ..
+row 7  keys  C4 C#4 D4 D#4 E4 F4 F#4 G4
+row 6  SHIFT SUS EXPORT STOP CLEAR LIVE OCT- OCT+
+row 5  P9  P10 L17 L18 L19 L20 -    SH4
+row 4  P7  P8  L13 L14 L15 L16 -    SH3
+row 3  P5  P6  L9  L10 L11 L12 IN 2 SH2
+row 2  P3  P4  L5  L6  L7  L8  IN 1 MET
+row 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>
+<div class="rule"><b>16 pads with LEDs</b> (Launchkey): page 1 is loopers 1-16; page 2 is loopers 17-20, live, the FX banks, sustain, export, stop, clear and microrepeat. The page button lights on page 2.</div>
+<div class="rule"><b>Banked pads</b> (MPD218, nanoPAD2, MPK Mini): the device's own banks hold loopers, then functions, then presets.</div>
+<div class="rule"><b>Keyboards</b>: keys play the keybed, the pitch wheel is the centre-sprung bend, the pedal is sustain.</div>
+<div class="rule"><b>LED colours</b>: green playing, red recording, yellow paused, white held. Without hardware blink, blinking is drawn in software.</div>
+<h2>Akai Professional</h2>
+<div class="cards">
+<a class="card" href="apc-key-25.html"><b>APC Key 25</b><small>native APC message set</small><small>09e8:0027 &middot; LED feedback &middot; witnessed</small></a>
+<a class="card" href="apc-key-25-mk2.html"><b>APC Key 25 mk2</b><small>APC layout, RGB grid, relative knobs</small><small>09e8:004e &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="apc-mini.html"><b>APC mini</b><small>8x8: APC grid rows 1-5, perform row 6, keys rows 7-8; track/scene buttons as APC</small><small>09e8:0028 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="apc-mini-mk2.html"><b>APC mini mk2</b><small>8x8: APC grid rows 1-5, perform row 6, keys rows 7-8; track/scene buttons as APC</small><small>09e8:004f &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="apc40-mkii.html"><b>APC40 mkII</b><small>APC 5x8 grid, track select = track buttons, scenes, transport</small><small>09e8:0029 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk-mini-mk3.html"><b>MPK Mini mk3</b><small>bank A loopers 1-8, bank B functions, knobs = FX slots</small><small>09e8:0049 09e8:1049 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk-mini-play-mk3.html"><b>MPK Mini Play mk3</b><small>keyboard companion: keys, knobs, joystick bend</small><small>09e8:0050 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk-mini-mk2.html"><b>MPK Mini mk2</b><small>keyboard companion: keys, knobs, joystick</small><small>09e8:0045 09e8:0026 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpd218.html"><b>MPD218</b><small>bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets</small><small>09e8:0034 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="lpd8.html"><b>LPD8</b><small>pads loopers 1-8, knobs FX slots</small><small>09e8:0075 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="lpd8-mk2.html"><b>LPD8 mk2</b><small>NOTE mode loopers 1-8, CC mode functions, knobs FX slots</small><small>09e8:004c &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="fire.html"><b>Fire</b><small>4x16 RGB pads: left half APC grid rows 1-4, right half row 5, perform row and keys</small><small>09e8:0043 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="apc64.html"><b>APC64</b><small>8x8 layout, track/scene buttons as APC, touch strips = FX slots</small><small>09e8:0053 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk249-mpk261.html"><b>MPK249 / MPK261</b><small>Ableton Live preset: 16 pads loopers, knobs APC knobs, faders FX slots, switches functions, transport</small><small>09e8:0024 09e8:0025 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk225.html"><b>MPK225</b><small>Ableton Live preset: 8 pads loopers, knobs APC knobs, transport</small><small>09e8:0023 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpd232.html"><b>MPD232</b><small>Ableton Live preset: 16 pads loopers, knobs, faders FX slots, switches functions</small><small>09e8:0036 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpd226.html"><b>MPD226</b><small>Ableton Live preset: 16 pads loopers, 4 knobs, 4 faders, 4 switches</small><small>09e8:0035 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="mpk-mini-plus-iv.html"><b>MPK mini Plus / IV</b><small>keyboard companion until the pad and knob numbers are captured</small><small>09e8:0054 09e8:005d &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Ableton</h2>
+<div class="cards">
+<a class="card" href="push-1.html"><b>Push 1</b><small>8x8 layout, encoders relative</small><small>09e8:0015 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="push-2.html"><b>Push 2</b><small>8x8 layout, upper row = track buttons, scene column, encoders relative</small><small>2982:1967 &middot; LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Novation</h2>
+<div class="cards">
+<a class="card" href="launchpad.html"><b>Launchpad</b><small>8x8 layout, top row = track buttons, right column = scene/stop/clear/rec</small><small>1235:000e 1235:0020 1235:0036 1235:0037 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchpad-mk2.html"><b>Launchpad MK2</b><small>8x8 layout, top row = track buttons, right column = scene/stop/clear/rec</small><small>1235:0069 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchpad-pro.html"><b>Launchpad Pro</b><small>8x8 layout, top = track, right = scene, left = perform column</small><small>1235:0051 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchpad-x.html"><b>Launchpad X</b><small>8x8 layout, top row = track buttons, right column = scene/stop/clear/rec</small><small>1235:0103 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchpad-mini-mk3.html"><b>Launchpad Mini MK3</b><small>8x8 layout, top row = track buttons, right column = scene/stop/clear/rec</small><small>1235:0113 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchpad-pro-mk3.html"><b>Launchpad Pro MK3</b><small>8x8 layout, shift = SHIFT, top = track, right = scene, left = perform column</small><small>1235:0123 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mini-mk3.html"><b>Launchkey Mini MK3</b><small>16 pads, page 1 loopers 1-16, page 2 loopers 17-20 + functions; &gt; toggles page</small><small>1235:0102 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mini-mk4.html"><b>Launchkey Mini MK4</b><small>16 pads paged (&gt; toggles, up/down pick), encoders = APC knobs, Shift = SHIFT</small><small>1235:0141 1235:0142 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mk4.html"><b>Launchkey MK4</b><small>16 pads paged, encoders = APC knobs, faders = FX slots, transport</small><small>1235:0143 1235:0144 1235:0145 1235:0146 1235:0147 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mk2.html"><b>Launchkey MK2</b><small>16 pads paged, lower round button = SHIFT, sliders = FX slots, transport</small><small>1235:007b 1235:007c 1235:007d &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mini-mk1-mk2.html"><b>Launchkey Mini mk1/mk2</b><small>16 bi-colour pads paged, lower round button = SHIFT, knobs = APC knobs</small><small>1235:0035 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="flkey-mini.html"><b>FLkey Mini</b><small>assumed Launchkey Mini MK3 protocol: 16 pads paged</small><small>1235:013b &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="flkey.html"><b>FLkey</b><small>assumed Launchkey MK3 protocol: 16 pads paged, pots, faders</small><small>1235:013d 1235:013e 1235:013f &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launch-control-xl-3.html"><b>Launch Control XL 3</b><small>DAW mode; button rows loopers (page up/down), faders FX slots, encoders APC knobs</small><small>1235:0148 1235:0149 1235:014a 1235:014b 1235:014c 1235:014d 1235:014e 1235:014f &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launch-control-3.html"><b>Launch Control 3</b><small>DAW mode; 8 buttons loopers 1-8 / page 2 functions, encoders FX slots</small><small>1235:0157 1235:0158 1235:0159 1235:015a 1235:015b 1235:015c 1235:015d 1235:015e &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launchkey-mk3.html"><b>Launchkey MK3</b><small>16 pads paged like Launchkey Mini, pots = APC knobs, faders = FX slots, transport</small><small>1235:0134 1235:0135 1235:0136 1235:0137 1235:0140 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launch-control-xl.html"><b>Launch Control XL</b><small>factory template 1; faders = FX slots, buttons loopers (up/down = page)</small><small>1235:0061 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="launch-control.html"><b>Launch Control</b><small>factory template 1; pads loopers 1-8, knobs, arrows = shift/sustain/stop/clear</small><small>1235:0034 &middot; LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Korg</h2>
+<div class="cards">
+<a class="card" href="nanokontrol2.html"><b>nanoKONTROL2</b><small>S/M/R buttons loopers 1-20 + functions, faders FX slots, transport; LED mode set to External in RAM at open</small><small>0944:0117 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="nanopad2.html"><b>nanoPAD2</b><small>scene 1 loopers 1-16, scene 2 loopers 17-20 + functions, scene 3 presets</small><small>0944:0116 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="korg-keyboard.html"><b>Korg keyboard</b><small>keyboard companion</small><small>0944:0115 0944:0121 0944:0111 0944:0122 0944:0135 0944:0136 0944:0137 0944:0133 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Arturia</h2>
+<div class="cards">
+<a class="card" href="minilab-mkii.html"><b>MiniLab mkII</b><small>pads 1-8 loopers, pads 9-16 functions, keys</small><small>1c75:0289 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="minilab-3.html"><b>MiniLab 3</b><small>DAW mode; bank A loopers 1-8, bank B functions, encoders FX slots, RGB pads</small><small>1c75:020b 1c75:220b &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="beatstep.html"><b>BeatStep</b><small>bottom pads loopers 1-8, top pads functions, top knobs FX slots</small><small>1c75:0206 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-essential-mk3.html"><b>KeyLab Essential mk3</b><small>DAW mode; pad bank A loopers 1-8, bank B functions, faders FX slots, encoders APC knobs, transport</small><small>1c75:024c 1c75:028c 1c75:02cc &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-mkii.html"><b>KeyLab mkII</b><small>DAW mode; 16 pads loopers, mute row loopers 17-20 + FX, select row SHIFT/sustain/clear/microrepeat, faders FX slots</small><small>1c75:024b 1c75:028b 1c75:02cb &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keylab-essential-mk1.html"><b>KeyLab Essential mk1</b><small>DAW mode; 8 pads loopers 1-8, faders FX slots, encoders APC knobs, transport</small><small>1c75:024a 1c75:028a 1c75:02ca &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="keystep-37.html"><b>KeyStep 37</b><small>keyboard companion; white and blue knob banks = FX slots</small><small>matched by name &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="arturia-keyboard.html"><b>Arturia keyboard</b><small>keyboard companion</small><small>1c75:0288 1c75:0204 1c75:0218 1c75:0287 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Behringer</h2>
+<div class="cards">
+<a class="card" href="x-touch-mini.html"><b>X-TOUCH MINI</b><small>layer A: top buttons loopers 1-8, bottom functions; layer B more loopers; encoders FX</small><small>1397:00b3 &middot; LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Alesis</h2>
+<div class="cards">
+<a class="card" href="alesis-vi.html"><b>Alesis VI</b><small>keys, 16 pads loopers 1-16, knobs FX slots, transport</small><small>13b2:0083 13b2:0084 13b2:0085 &middot; no LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="alesis-v.html"><b>Alesis V</b><small>keys, pads loopers 1-8, knobs FX slots</small><small>13b2:0086 13b2:0087 13b2:0088 13b2:00b0 13b2:00b1 13b2:00a2 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Native Instruments</h2>
+<div class="cards">
+<a class="card" href="komplete-kontrol-a-m.html"><b>Komplete Kontrol A/M</b><small>keyboard companion: keys, wheels, sustain (knobs need NI software)</small><small>17cc:1730 17cc:1740 17cc:1750 17cc:1860 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Nektar</h2>
+<div class="cards">
+<a class="card" href="nektar-impact-gx-se.html"><b>Nektar Impact / GX / SE</b><small>keyboard companion: keys, wheels, sustain</small><small>2467:2016 2467:2015 2467:2017 2467:2018 2467:2012 2467:2019 2467:2033 2467:2034 2467:2006 2467:2035 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>Roland</h2>
+<div class="cards">
+<a class="card" href="roland-a-pro.html"><b>Roland A-PRO</b><small>keys, knobs APC knobs, sliders FX slots, transport, S1 SHIFT, S2 sustain</small><small>0582:010f 0582:0110 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<h2>M-Audio</h2>
+<div class="cards">
+<a class="card" href="oxygen-pro.html"><b>Oxygen Pro</b><small>DAW mode on port 3: 16 pads loopers, fader buttons loopers 17-20 + FX, faders FX slots, knobs APC knobs</small><small>0763:0038 0763:0039 0763:003a 0763:003c &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="oxygen-pro-mini.html"><b>Oxygen Pro Mini</b><small>DAW mode on port 3: 8 pads loopers 1-8, knobs APC knobs</small><small>0763:103b &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="code-series.html"><b>Code series</b><small>Mackie mode on port 3: arm/mute/solo/select rows = loopers and functions, faders FX slots</small><small>0763:3104 0763:3105 0763:3106 &middot; LED feedback &middot; unwitnessed</small></a>
+<a class="card" href="m-audio-keyboard.html"><b>M-Audio keyboard</b><small>keyboard companion</small><small>0763:3111 0763:3110 &middot; no LED feedback &middot; unwitnessed</small></a>
+</div>
+<div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. A controller that is not listed opens as a raw APC surface with the control map.</div>
+</main>
+</body>
+</html>

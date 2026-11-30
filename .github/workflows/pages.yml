@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'src/control/controller_*.h'
+      - 'test/controller-profile/**'
       - 'dsp/**'
       - 'effects/**'
       - 'AGENTS.md'
@@ -47,6 +49,7 @@ jobs:
 
           [Printable manual](index.html)
           [Control surface simulator](demo/)
+          [Supported controllers](controllers/)
 
           - [Design record index](README.md)
           - [AGENTS.md — technical constraints reference](AGENTS.md)
@@ -58,6 +61,13 @@ jobs:
           include:
             - AGENTS.md
           CFGEOF
+
+      - name: Regenerate the controller pages from the tables
+        run: |
+          g++ -std=c++17 -Wall -Wextra -I src/control -I src/storage test/controller-profile/controller-site.cpp -o "$RUNNER_TEMP/controller-site"
+          rm -rf _site_src/controllers
+          mkdir -p _site_src/controllers
+          "$RUNNER_TEMP/controller-site" _site_src/controllers
 
       - name: Build with Jekyll
         uses: actions/jekyll-build-pages@v1

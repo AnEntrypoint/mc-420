@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alesis VI | aloop controllers</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  :root { --ink: #000; --paper: #fff; --muted: #555; }
+  body { margin: 0; padding: 16px; background: var(--paper); color: var(--ink); font: 13px/1.35 "Courier New", Courier, monospace; overflow-wrap: anywhere; }
+  main { max-width: 1100px; margin: 0 auto; }
+  a { color: var(--ink); }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 6px; text-transform: uppercase; letter-spacing: -1px; }
+  h2 { font-size: 14px; text-transform: uppercase; margin: 16px 0 6px; border-top: 4px solid var(--ink); padding-top: 4px; }
+  h3 { font-size: 12px; text-transform: uppercase; margin: 10px 0 4px; }
+  p { margin: 0 0 6px; }
+  nav { margin: 0 0 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid var(--ink); margin: 4px 0; }
+  th, td { border: 2px solid var(--ink); padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { background: var(--ink); color: var(--paper); text-transform: uppercase; font-size: 11px; }
+  .facts td:first-child { width: 160px; font-weight: 700; text-transform: uppercase; }
+  .badge { display: inline-block; border: 2px solid var(--ink); padding: 0 5px; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+  .badge.warn { background: #ffd84d; }
+  .badge.ok { background: #7bd88f; }
+  .rule { border: 3px solid var(--ink); padding: 5px 7px; margin: 6px 0; }
+  .scroll { overflow-x: auto; border: 3px solid var(--ink); padding: 10px; margin: 6px 0; }
+  .panel { position: relative; }
+  .c { position: absolute; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: 700; line-height: 1.05; padding: 1px; overflow: hidden; }
+  .c.btn { border-radius: 6px; }
+  .c.knobs { border-radius: 50%; }
+  .c.fader { background-image: linear-gradient(90deg, transparent 44%, var(--ink) 44%, var(--ink) 56%, transparent 56%); }
+  .c.keybed { background-image: repeating-linear-gradient(90deg, #fff 0, #fff 14px, var(--ink) 14px, var(--ink) 16px); color: var(--ink); }
+  .c.fader span { background: var(--paper); color: var(--ink); padding: 0 2px; border: 2px solid var(--ink); }
+  .c.keybed span { background: var(--paper); padding: 1px 4px; border: 2px solid var(--ink); }
+  .looper { background: #7bd88f; }
+  .preset { background: #ffd84d; }
+  .mod { background: var(--ink); color: var(--paper); }
+  .transport { background: #ff7a59; }
+  .fxbank { background: #b9a3ff; }
+  .knob { background: #7fd1ff; }
+  .keys { background: #e8f1ff; }
+  .gridfn { background: #ffb3d9; }
+  .repeat { background: #ffa94d; }
+  .internal { background: #c9c9c9; }
+  .unmapped { background: repeating-linear-gradient(45deg, #fff 0, #fff 4px, #ddd 4px, #ddd 8px); color: var(--muted); font-weight: 400; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .legend span { border: 2px solid var(--ink); padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+  .card { border: 3px solid var(--ink); padding: 6px 8px; display: block; text-decoration: none; }
+  .card:hover { background: #f2f2f2; }
+  .card b { text-transform: uppercase; display: block; font-size: 13px; }
+  .card small { display: block; color: var(--muted); }
+  pre { border: 3px solid var(--ink); padding: 6px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+  .foot { margin-top: 16px; font-size: 11px; border-top: 4px solid var(--ink); padding-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../index.html">manual</a> / <a href="index.html">controllers</a> / Alesis VI</nav>
+<h1>Alesis VI</h1>
+<p>Alesis. keys, 16 pads loopers 1-16, knobs FX slots, transport.</p>
+<p><span class="badge warn">unwitnessed</span> mapped from public documentation; capture a real unit before relying on it.</p>
+<table class="facts">
+<tr><td>USB id</td><td>13b2:0083 13b2:0084 13b2:0085</td></tr>
+<tr><td>Card name match</td><td>VI25|VI49|VI61</td></tr>
+<tr><td>Ports</td><td>port 0: keys, 16 pads loopers 1-16, knobs FX slots, transport</td></tr>
+<tr><td>LED feedback</td><td>none (the device lights its own pads, or has no LEDs the host can drive)</td></tr>
+<tr><td>At open</td><td>nothing to send</td></tr>
+</table>
+<h2>Layout</h2>
+<div class="legend"><span class="looper">L looper</span><span class="preset">P preset</span><span class="mod">SHIFT / SUS / LIVE</span><span class="transport">stop / clear / export</span><span class="fxbank">FX bank</span><span class="repeat">microrepeat / speed</span><span class="knob">FX slot / pitch</span><span class="gridfn">quant / gate / input / metronome</span><span class="keys">keys</span><span class="internal">page / octave</span><span class="unmapped">not mapped</span></div>
+<div class="rule">Pad notes and orientation are assumed.</div>
+<div class="scroll"><div class="panel" style="width:644px;height:253px">
+<div class="c knobs knob" style="left:0px;top:0px;width:43px;height:43px" title="cc 20 ch 1 -&gt; FX slot 1 (endless)">FX1</div>
+<div class="c knobs knob" style="left:46px;top:0px;width:43px;height:43px" title="cc 21 ch 1 -&gt; FX slot 2 (endless)">FX2</div>
+<div class="c knobs knob" style="left:92px;top:0px;width:43px;height:43px" title="cc 22 ch 1 -&gt; FX slot 3 (endless)">FX3</div>
+<div class="c knobs knob" style="left:138px;top:0px;width:43px;height:43px" title="cc 23 ch 1 -&gt; FX slot 4 (endless)">FX4</div>
+<div class="c knobs knob" style="left:184px;top:0px;width:43px;height:43px" title="cc 24 ch 1 -&gt; FX slot 5 (endless)">FX5</div>
+<div class="c knobs knob" style="left:230px;top:0px;width:43px;height:43px" title="cc 25 ch 1 -&gt; FX slot 6 (endless)">FX6</div>
+<div class="c knobs knob" style="left:276px;top:0px;width:43px;height:43px" title="cc 26 ch 1 -&gt; FX slot 7 (endless)">FX7</div>
+<div class="c knobs knob" style="left:322px;top:0px;width:43px;height:43px" title="cc 27 ch 1 -&gt; FX slot 8 (endless)">FX8</div>
+<div class="c knobs knob" style="left:368px;top:0px;width:43px;height:43px" title="cc 28 ch 1 -&gt; FX slot 1 (endless)">FX1</div>
+<div class="c knobs knob" style="left:414px;top:0px;width:43px;height:43px" title="cc 29 ch 1 -&gt; FX slot 2 (endless)">FX2</div>
+<div class="c knobs knob" style="left:460px;top:0px;width:43px;height:43px" title="cc 30 ch 1 -&gt; FX slot 3 (endless)">FX3</div>
+<div class="c knobs knob" style="left:506px;top:0px;width:43px;height:43px" title="cc 31 ch 1 -&gt; FX slot 4 (endless)">FX4</div>
+<div class="c pad looper" style="left:0px;top:55px;width:43px;height:43px" title="note 44 ch 10 -&gt; looper 9">L9</div>
+<div class="c pad looper" style="left:46px;top:55px;width:43px;height:43px" title="note 45 ch 10 -&gt; looper 10">L10</div>
+<div class="c pad looper" style="left:92px;top:55px;width:43px;height:43px" title="note 46 ch 10 -&gt; looper 11">L11</div>
+<div class="c pad looper" style="left:138px;top:55px;width:43px;height:43px" title="note 47 ch 10 -&gt; looper 12">L12</div>
+<div class="c pad looper" style="left:184px;top:55px;width:43px;height:43px" title="note 48 ch 10 -&gt; looper 13">L13</div>
+<div class="c pad looper" style="left:230px;top:55px;width:43px;height:43px" title="note 49 ch 10 -&gt; looper 14">L14</div>
+<div class="c pad looper" style="left:276px;top:55px;width:43px;height:43px" title="note 50 ch 10 -&gt; looper 15">L15</div>
+<div class="c pad looper" style="left:322px;top:55px;width:43px;height:43px" title="note 51 ch 10 -&gt; looper 16">L16</div>
+<div class="c pad looper" style="left:0px;top:101px;width:43px;height:43px" title="note 36 ch 10 -&gt; looper 1">L1</div>
+<div class="c pad looper" style="left:46px;top:101px;width:43px;height:43px" title="note 37 ch 10 -&gt; looper 2">L2</div>
+<div class="c pad looper" style="left:92px;top:101px;width:43px;height:43px" title="note 38 ch 10 -&gt; looper 3">L3</div>
+<div class="c pad looper" style="left:138px;top:101px;width:43px;height:43px" title="note 39 ch 10 -&gt; looper 4">L4</div>
+<div class="c pad looper" style="left:184px;top:101px;width:43px;height:43px" title="note 40 ch 10 -&gt; looper 5">L5</div>
+<div class="c pad looper" style="left:230px;top:101px;width:43px;height:43px" title="note 41 ch 10 -&gt; looper 6">L6</div>
+<div class="c pad looper" style="left:276px;top:101px;width:43px;height:43px" title="note 42 ch 10 -&gt; looper 7">L7</div>
+<div class="c pad looper" style="left:322px;top:101px;width:43px;height:43px" title="note 43 ch 10 -&gt; looper 8">L8</div>
+<div class="c btn repeat" style="left:391px;top:55px;width:43px;height:43px" title="cc 116 ch 1 -&gt; half speed">1/2x</div>
+<div class="c btn repeat" style="left:437px;top:55px;width:43px;height:43px" title="cc 117 ch 1 -&gt; double speed">2x</div>
+<div class="c btn gridfn" style="left:483px;top:55px;width:43px;height:43px" title="cc 115 ch 1 -&gt; quant mode">QUANT</div>
+<div class="c btn transport" style="left:391px;top:101px;width:43px;height:43px" title="cc 118 ch 1 -&gt; stop all">STOP</div>
+<div class="c btn unmapped" style="left:437px;top:101px;width:43px;height:43px" title="cc 119 ch 1 -&gt; not mapped">-</div>
+<div class="c btn transport" style="left:483px;top:101px;width:43px;height:43px" title="cc 114 ch 1 -&gt; clip export">EXPORT</div>
+<div class="c keybed keys" style="left:0px;top:161px;width:641px;height:89px" title="keys + wheels + sustain -&gt; keybed"><span>keys + wheels + sustain</span></div>
+</div></div>
+<p>Hover a control for its message and what it does.</p>
+<h2>Messages, port 0</h2>
+<table><tr><th>page</th><th>message</th><th>does</th></tr>
+<tr><td>all</td><td>note 0-127 ch 1</td><td>keys 0-127</td></tr>
+<tr><td>all</td><td>note 36-39 ch 10</td><td>looper 1, looper 2, looper 3, looper 4</td></tr>
+<tr><td>all</td><td>note 40-43 ch 10</td><td>looper 5, looper 6, looper 7, looper 8</td></tr>
+<tr><td>all</td><td>note 44-47 ch 10</td><td>looper 9, looper 10, looper 11, looper 12</td></tr>
+<tr><td>all</td><td>note 48-51 ch 10</td><td>looper 13, looper 14, looper 15, looper 16</td></tr>
+<tr><td>all</td><td>cc 20 ch any</td><td>FX slot 1 (relative)</td></tr>
+<tr><td>all</td><td>cc 21 ch any</td><td>FX slot 2 (relative)</td></tr>
+<tr><td>all</td><td>cc 22 ch any</td><td>FX slot 3 (relative)</td></tr>
+<tr><td>all</td><td>cc 23 ch any</td><td>FX slot 4 (relative)</td></tr>
+<tr><td>all</td><td>cc 24 ch any</td><td>FX slot 5 (relative)</td></tr>
+<tr><td>all</td><td>cc 25 ch any</td><td>FX slot 6 (relative)</td></tr>
+<tr><td>all</td><td>cc 26 ch any</td><td>FX slot 7 (relative)</td></tr>
+<tr><td>all</td><td>cc 27 ch any</td><td>FX slot 8 (relative)</td></tr>
+<tr><td>all</td><td>cc 28 ch any</td><td>FX slot 1 (relative)</td></tr>
+<tr><td>all</td><td>cc 29 ch any</td><td>FX slot 2 (relative)</td></tr>
+<tr><td>all</td><td>cc 30 ch any</td><td>FX slot 3 (relative)</td></tr>
+<tr><td>all</td><td>cc 31 ch any</td><td>FX slot 4 (relative)</td></tr>
+<tr><td>all</td><td>cc 118 ch any</td><td>stop all</td></tr>
+<tr><td>all</td><td>cc 114 ch any</td><td>clip export</td></tr>
+<tr><td>all</td><td>cc 115 ch any</td><td>quant mode</td></tr>
+<tr><td>all</td><td>cc 116 ch any</td><td>half speed</td></tr>
+<tr><td>all</td><td>cc 117 ch any</td><td>double speed</td></tr>
+<tr><td>all</td><td>pitch bend ch any</td><td>pitch bend (centre-sprung)</td></tr>
+<tr><td>all</td><td>cc 64 ch any</td><td>sustain</td></tr>
+</table>
+<div class="foot">Generated by <code>controller-site</code> from <code>src/control/controller_tables.h</code>. Unmapped messages are dropped.</div>
+</main>
+</body>
+</html>

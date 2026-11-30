@@ -1,0 +1,158 @@
+# Novation Launchpad family: verification of the aloop controller-profile tables
+
+Scope: every number in `docs/CONTROLLERS.md` sections Launchpad, Launchpad MK2, Launchpad Pro, Launchpad X, Launchpad Mini MK3 and Launchpad Pro MK3, plus `kNovationPalette`, `kNovationBicolour`, `novationRgbStyle`/`novationBicolourStyle`, the `kLaunchpad*Init/Exit/Reset` arrays and the `buildLaunchpad*` row builders in `src/control/controller_tables.h` (and the port index in `src/control/controller_registry.h`).
+
+Method: I downloaded Novation's own programmer's references from fael-downloads-prod.focusrite.com and read them. Page images were rendered where the layout or palette is only a picture. I then checked each value against working code cloned from GitHub: git-moss/DrivenByMoss (Bitwig, with explicit Linux port names), Ardour `libs/surfaces/launchpad_x` + `launchpad_pro` (Linux-native), FMMT666/launchpad.py and wvengen/lpx-controller (a Linux ALSA-seq Rust tool). Verdicts follow the brief: CONFIRMED needs the official reference plus a working implementation, or two implementations.
+
+Source URLs used throughout:
+- LPX PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf
+- Mini MK3 PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf
+- Pro MK3 PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf
+- MK2 PRM v1.02: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10529/launchpad-mk2-programmers-reference-guide-v1-02.pdf
+- Pro (mk1) PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf
+- Launchpad (mk1) PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4080/launchpad-programmers-reference.pdf
+- Launchpad S PRM: https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4700/launchpad-s-prm.pdf
+- DrivenByMoss definitions: https://github.com/git-moss/DrivenByMoss/tree/master/src/main/java/de/mossgrabers/controller/novation/launchpad/definition
+- DrivenByMoss surface/colours: https://github.com/git-moss/DrivenByMoss/tree/master/src/main/java/de/mossgrabers/controller/novation/launchpad/controller
+- Ardour LPX/Mini: https://github.com/Ardour/ardour/blob/master/libs/surfaces/launchpad_x/lpx.cc ; Ardour Pro MK3: https://github.com/Ardour/ardour/blob/master/libs/surfaces/launchpad_pro/lppro.cc
+- launchpad.py: https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py
+- lpx-controller: https://github.com/wvengen/lpx-controller/blob/master/src/main.rs
+
+## Q1. Which ALSA rawmidi subdevice carries programmer-mode SysEx, LEDs and pad presses (X / Mini MK3 / Pro MK3 / Pro)?
+
+### Takeaway
+All four current port indices hold up. Launchpad X = 1, Mini MK3 = 1 and Pro (mk1) = 1 are the second USB-MIDI port, and Pro MK3 = 0 is the first. MK2 and mk1/S/Mini = 0 are single-port devices. Novation's manuals and two independent Linux-aware implementations agree. One step is an inference, not a capture: that ALSA sequencer port "MIDI N" is rawmidi subdevice N-1.
+
+### Cited Findings
+- Launchpad X: "LPX DAW In / Out (or first interface on Windows): ... Session mode" and "LPX MIDI In / Out (or second interface on Windows): ... used to receive MIDI from Note mode and Custom modes; and is used to provide external MIDI input or Light controls in Lighting Custom Modes and Programmer mode." "Programmer mode ... The indicated type is which is sent by the device on the MIDI interface when the corresponding button or pad is pressed." — [LPX PRM p.5, p.10](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf)
+- Mini MK3 uses the same split. "LPMiniMK3 DAW In / Out (or first interface on Windows)" and "LPMiniMK3 MIDI In / Out (or second interface ...)", and the MIDI interface carries Programmer-mode lighting. — [Mini MK3 PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf)
+- Pro MK3 has the ORDER REVERSED: "LPProMK3 MIDI In / Out (or first interface on Windows) ... light LEDs in Custom Modes and Programmer Mode"; "LPProMK3 DIN In / Out (or second interface)"; "LPProMK3 DAW In / Out (or third interface)". — [Pro MK3 PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf)
+- Pro (mk1): "There are 3 MIDI input ports and also 3 MIDI output ports. The first port pair ... communication with Ableton ... The second port pair is used for Stand Alone mode of Launchpad Pro. Note, Drum, Fader and Programmer layouts all share these ports. The third port pair is used by the hardware MIDI interface." — [Pro PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf)
+- DrivenByMoss Linux discovery uses `"Launchpad X MIDI 2"` (LaunchpadXControllerDefinition.java), `"Launchpad Mini MK3 MIDI 2"` (LaunchpadMiniMkIIIControllerDefinition.java), `"Launchpad Pro MK3 MIDI 1"` (LaunchpadProMk3ControllerDefinition.java) and `"Launchpad Pro MIDI 2"` / `"Launchpad Pro Standalone Port"` (LaunchpadProControllerDefinition.java). On Windows it uses `MIDIIN2 (LPX MIDI)` / `MIDIIN2 (LPMiniMK3 MIDI)` / `MIDIIN2 (Launchpad Pro)`. It sends its programmer-mode SysEx and all LED traffic on that one port. — [DrivenByMoss definitions](https://github.com/git-moss/DrivenByMoss/tree/master/src/main/java/de/mossgrabers/controller/novation/launchpad/definition)
+- Ardour `lpx.cc`: `input_port_name()` returns `":Launchpad X MK3.*MIDI (In|2)"` (Mini: `":Launchpad Mini MK3.*MIDI (In|2)"`). Its Standalone exit writes the `0E 00` Live/Programmer message with `write()` on that MIDI port and the `10 00` DAW-off message with `daw_write()`. Ardour `lppro.cc` (Pro MK3): `":Launchpad Pro MK3.*MIDI (In|1)"`. — [Ardour lpx.cc](https://github.com/Ardour/ardour/blob/master/libs/surfaces/launchpad_x/lpx.cc), [Ardour lppro.cc](https://github.com/Ardour/ardour/blob/master/libs/surfaces/launchpad_pro/lppro.cc)
+- launchpad.py lists the LPX port names: Linux ALSA `'Launchpad X MIDI 1'` and `'Launchpad X MIDI 2'`; macOS `'Launchpad X LPX DAW Out'` and `'Launchpad X LPX MIDI Out'`; Windows `'LPX MIDI'` and `'MIDIIN2 (LPX MIDI)'`. — [launchpad.py, class LaunchpadLPX.Open comment](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+- lpx-controller, a Linux DAW-mode helper, connects to `"Launchpad X:Launchpad X MIDI 1"` and sends DAW-mode SysEx `F0 00 20 29 02 0C 10 <mode> F7` there. This shows that on ALSA "MIDI 1" is the DAW interface. — [lpx-controller src/main.rs, src/lpxproc.rs](https://github.com/wvengen/lpx-controller/blob/master/src/main.rs)
+- Launchpad MK2 is discovered by the single name "Launchpad MK2" in DrivenByMoss (`createDeviceDiscoveryPairs("Launchpad MK2")`). It has a single port. — [DrivenByMoss LaunchpadMkIIControllerDefinition.java](https://github.com/git-moss/DrivenByMoss/tree/master/src/main/java/de/mossgrabers/controller/novation/launchpad/definition)
+
+Verdicts:
+- Launchpad X port 1: CONFIRMED (PRM + DrivenByMoss + Ardour).
+- Mini MK3 port 1: CONFIRMED (PRM + DrivenByMoss + Ardour).
+- Pro MK3 port 0: CONFIRMED (PRM + DrivenByMoss + Ardour).
+- Launchpad Pro mk1 port 1: CONFIRMED (PRM + DrivenByMoss "MIDI 2").
+- MK2 port 0 and mk1/S/Mini port 0: CONFIRMED as single-port devices (DrivenByMoss + launchpad.py open the only port).
+
+### Inferences
+- snd-usb-audio exposes one rawmidi device per card with one subdevice per USB-MIDI jack, in descriptor order. ALSA sequencer names those ports "<card> MIDI 1..N", so seq "MIDI 2" = `hw:CARD,0,1`. Under that mapping our subdevice indices match the seq-port evidence above. Newer kernels may instead show the jack names (DrivenByMoss also matches `"Launchpad Mini MK3 LPMiniMK3 MI"` and `"Launchpad X LPX MIDI Out"` on Linux). Only the name changes; the order does not.
+- Programmer mode on the X/Mini also seems to work when the SysEx goes to the DAW port. launchpad.py opens the first matching port (Linux "MIDI 1" = DAW) and sends `0E 01`. However, pad presses in Programmer mode come out on the MIDI interface per the PRM, so subdevice 1 is the correct one to open.
+- Card-name fallback: the mk1 pattern `Launchpad S|Launchpad Mini|Launchpad` also substring-matches "Launchpad X", "Launchpad Pro", "Launchpad MK2" and so on. This matters only when USB-id matching fails.
+
+### Gaps
+- I found no published `amidi -l` output for any of these models, so the seq-port to rawmidi-subdevice mapping is inferred from the driver's naming, not captured. A search for such output turned up nothing usable ([search: Novation user guide "MIDI on Launchpad X"](https://userguides.novationmusic.com/hc/en-gb/articles/24001489325330-MIDI-on-Launchpad-X)).
+- USB product IDs: `1235:000e` "Launchpad" and `1235:0069` "Launchpad MK2" are CONFIRMED in the linux-usb.org usb.ids ([usb.ids](http://www.linux-usb.org/usb.ids)). `1235:0113` = "Launchpad Mini MK3" is witnessed in an lsusb dump ([gist](https://gist.github.com/oberstet/b7dfe92e2e0ef78e66aa90ebad15072e)), which is one source, so PLAUSIBLE. `0020` (S), `0036`/`0037` (Mini mk1/mk2), `0051` (Pro), `0103` (X) and `0123` (Pro MK3) are UNVERIFIED: usb.ids does not list them, and a driver-database page lists PID 0036/0037 under vendor 1235 with no product name ([treexy](https://treexy.com/products/driver-fusion/database/id/usb/vid_1235/)).
+
+## Q2. Exact programmer-mode entry/exit SysEx per model; does the Pro mk1 need the layout SysEx on the Standalone port?
+
+### Takeaway
+Every Init/Exit array checks out against the PRMs and DrivenByMoss. Two robustness gaps remain. DrivenByMoss sends a "standalone/DAW-off" message before the programmer-mode message on every model: `21 01` on the Pro mk1, `10 00` on X/Mini/Pro MK3. The Pro mk1 layout message `2C` is documented "For Standalone mode only", and it goes on the Standalone (second) port.
+
+### Cited Findings
+- Launchpad X: "Programmer / Live mode switch ... F0h 00h 20h 29h 02h 0Ch 0Eh <mode> F7h. Where <mode> is 0 for Live mode, 1 for Programmer mode." — [LPX PRM p.7](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf). DrivenByMoss X header `"F0 00 20 29 02 0C "`, program mode `"0E 01"`, reset `"0E 00"`, standalone `"10 00"`. Ardour Programmer case pushes `0xe, 0x1` after header `{0xf0,0x00,0x20,0x29,0x2,0xc}`. Our `kLaunchpadXInit {F0 00 20 29 02 0C 0E 01 F7}` and `kLaunchpadXExit {... 0E 00 F7}`: CONFIRMED.
+- Mini MK3: "F0h 00h 20h 29h 02h 0Dh 0Eh <mode> F7h ... 0 for Live mode, 1 for Programmer mode." — [Mini MK3 PRM p.7](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf). DrivenByMoss header `"F0 00 20 29 02 0D "` + `"0E 01"`. Ardour (`LAUNCHPAD_MINI`) header `0xd`. launchpad.py `LaunchpadMiniMk3.LedSetMode` sends `[0,32,41,2,13,14,mode]`. Our Init/Exit: CONFIRMED.
+- Pro MK3: the command summary lists "Live/Programmer Toggle 0Eh (14) <mode>" and "DAW / Standalone 10h (16) <mode>", header "F0h 00h 20h 29h 02h 0Eh". The PRM also says "Launchpad Pro [MK3] will always boot into Live Mode". Programmer mode can also be chosen with Select Layout `00h 11h`. — [Pro MK3 PRM p.6, p.19, p.21](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf). DrivenByMoss Pro MK3 `"0E 01"` / `"0E 00"`. launchpad.py `LaunchpadProMk3.LedSetMode` `[0,32,41,2,14,14,mode]`. Ardour lppro Programmer case `0xe, 0x1`. Our Init/Exit: CONFIRMED.
+- Launchpad MK2: "Change the button layout ... F0h 00h 20h 29h 02h 18h 22h <Layout> F7h ... 00h – Session". "Set all LEDs 0Eh (14) 00h - 7Fh". "Light all LEDs using SysEx ... F0h 00h 20h 29h 02h 18h 0Eh <Colour> F7h". — [MK2 PRM pp.6, 14](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10529/launchpad-mk2-programmers-reference-guide-v1-02.pdf). DrivenByMoss MK2 header `"F0 00 20 29 02 18 "`, program mode `"22 00"`; its `resetMode` is empty. Our `kLaunchpadMk2Init {... 18 22 00 F7}` is CONFIRMED (Session layout = 11..88 grid). Our `kLaunchpadMk2Exit {... 18 0E 00 F7}` is CONFIRMED as the documented "set all LEDs to colour 0" (clear). On the MK2, `0E` is NOT a mode switch; it only blanks the surface.
+- Launchpad Pro mk1: "F0h 00h 20h 29h 02h 10h 2Ch <Layout> F7h ... 00h – Note, 01h – Drum, 02h – Fader, 03h – Programmer". The command table also lists "Mode selection 21h (33) ... 00 = Ableton mode, 01 = Standalone mode (default)" and "Standalone Layout select 2Ch (44) ... For Standalone mode only ... 3 = Programmer". — [Pro PRM pp.4, 26-27](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf). DrivenByMoss Pro: header `"F0 00 20 29 02 10 "`, standalone `"21 01"`, program mode `"2C 03"`, reset `"2C 00"`, on the "Launchpad Pro MIDI 2" / Standalone port. Our Init `{... 10 2C 03 F7}` and Exit `{... 10 2C 00 F7}`: CONFIRMED. Exit lands in Note layout, matching DrivenByMoss.
+- DrivenByMoss init order (`LaunchpadControllerSetup.java` lines ~209-210): `surface.setLaunchpadToStandalone(); surface.setLaunchpadToPrgMode();`. It sends the standalone command, then the program-mode command, for every model. — [DrivenByMoss LaunchpadControllerSetup.java](https://github.com/git-moss/DrivenByMoss/blob/master/src/main/java/de/mossgrabers/controller/novation/launchpad/LaunchpadControllerSetup.java)
+- launchpad.py `LaunchpadPro.LedSetMode(mode)` sends `[0,32,41,2,16,33,mode]` (21h), with comment "0 -> Ableton Live mode (what we need), 1 -> Standalone mode (power up default)". That library drives the Pro in Live-mode numbering instead. — [launchpad.py](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+
+### Inferences
+- Pro mk1: Standalone is the power-up default, so `2C 03` alone normally works. If Ableton (or any Live-mode host) has put the unit in Ableton mode, `2C` is documented as Standalone-only. Prepending `F0 00 20 29 02 10 21 01 F7` (as DrivenByMoss does) is the safe init. The layout SysEx goes to the Standalone port (subdevice 1), the same port we open.
+- X / Mini MK3 / Pro MK3: prepending `... 10 00 F7` (DAW mode off) before `0E 01` matches DrivenByMoss. It clears a DAW session that another host left behind. The PRM requires no particular order.
+- MK2 Exit only clears the LEDs. The MK2 has no programmer mode to leave, so this is adequate.
+
+### Gaps
+- I found no firmware-version notes changing these commands. The PRMs used are LPX (2019), Mini MK3 (2019), Pro MK3 (200415 = 2020-04-15), MK2 v1.02 and Pro mk1 (2015). Later firmware may add commands. I found nothing indicating these ones changed.
+
+## Q3. Pad note layout, top-row / side-button numbers, and what a release sends
+
+### Takeaway
+The grid and button numbers in all six tables match the official layout figures. The 8x8 pads are Note 11..88 (row*10+col) on MK2/Pro/X/Mini MK3/Pro MK3, and Note 16*row+col on mk1/S/Mini. Top and side buttons: mk1 top CC 104-111 with side Notes 8..120; MK2 top CC 104-111 with side Notes 89..19; Pro/X/Mini MK3/Pro MK3 top CC 91-98 with side CC 89..19; Pro left CC 80..10; Pro MK3 Shift CC 90. On release the RGB-era units send Note-On velocity 0 (CC value 0 for buttons). The Pro mk1 text says "Note Off ... velocity 0", which is ambiguous about the status byte.
+
+### Cited Findings
+- LPX and Mini MK3 Programmer-mode layout figures (rendered PRM p.10 of both): top row CC 91-98, logo CC 99, grid 81-88 down to 11-18, right column CC 89, 79, 69, 59, 49, 39, 29, 19. — [LPX PRM p.10](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf); [Mini MK3 PRM p.10](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf). DrivenByMoss `AbstractLaunchpadDefinition`: top 91..98 (ARROW_UP 91 ... SHIFT 98), `LAUNCHPAD_BUTTON_SCENE1 = 89` ... `SCENE8 = 19`, `sceneButtonsUseCC() = true`, `LAUNCHPAD_LOGO = 99`. Ardour lpx.cc pad id `(11 + (row * 10)) + col`. Our X/Mini rows (pads 11-88 notes, CC 91-98 top, CC 89..19 side): CONFIRMED.
+- Pro MK3 layout figure (rendered PRM p.19): top-left CC 90 (Shift), top CC 91-98, logo CC 99, left column CC 80, 70, 60, 50, 40, 30, 20, 10, grid 11-88, right CC 89..19, plus two bottom rows CC 101-108 and CC 1-8. — [Pro MK3 PRM p.19](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf). DrivenByMoss Pro MK3: `SHIFT, 90`, `ARROW_UP, 80`, `ARROW_DOWN, 70`, `DELETE, 60`, `DUPLICATE, 50`, `QUANTIZE, 40`, `PLAY, 20`, `RECORD, 10`, track select `LAUNCHPAD_TRACK1 = 101`... Our Pro MK3 rows (CC 90 SHIFT, left CC 80..10, top 91-98, side 89..19, pads 11-88): CONFIRMED. CC 30 is not mapped by DrivenByMoss on the MK3 (it is `PRO3_LAUNCHPAD_FIXED_LENGTH = 30`) but is in the figure: CONFIRMED by the PRM alone. Our profile maps both CC 90 and CC 80 to SHIFT. That is legal (two physical buttons), only redundant.
+- Pro mk1 Programmer layout figure (rendered PRM p.17, "Figure 14"): Setup (no number), top CC 91-98, left CC 80..10, grid 11-88, right CC 89..19, bottom CC 1-8. "Square pads send Note On and Note Off messages. The round buttons send MIDI CCs ... maximum value 7fh (127), and a minimum value 0 when released." — [Pro PRM p.17](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf). DrivenByMoss Pro: `SHIFT, 80`, `CLICK, 70`, `UNDO, 60`, `DELETE, 50`, `QUANTIZE, 40`, `DUPLICATE, 30`, `PLAY, 20`, `RECORD, 10`, bottom `REC_ARM, 1` ... `STOP_CLIP, 8`, `USER, 98`. Our Pro rows: CONFIRMED.
+- MK2 Session layout: "The central grid of 64 square buttons and the 8 right-hand round buttons send note data ... A note-on message with maximum velocity is sent when the button is pressed, and a note-on message with velocity 0 when released." "The controller numbers for the top row of round buttons ... always as 68h to 6Fh (104 – 111)." The example "light top left grid LED blue in Session layout ... note-on A5/51h (81)". — [MK2 PRM pp.5-7](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10529/launchpad-mk2-programmers-reference-guide-v1-02.pdf). DrivenByMoss MK2: `ARROW_UP, 104` ... `DEVICE, 110`, `SHIFT, 111`, `sceneButtonsUseCC() = false` (side buttons are notes 89..19). Our MK2 rows (pads 11-88 notes, top CC 104-111, side NOTE 89..19): CONFIRMED.
+- Launchpad mk1/S: "Key = (16 x Row) + Column" (X-Y layout); the side buttons are column 8, giving notes 8, 24, ..., 120. "Automap/Live buttons ... are sent as control change messages 68h (104)" to 6Fh (111). "A note-on message of maximum velocity is delivered when the button is pressed, and a message of velocity zero when released." — [Launchpad S PRM pp.3-7, 12](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4700/launchpad-s-prm.pdf); [mk1 PRM](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4080/launchpad-programmers-reference.pdf). launchpad.py `Launchpad.LedCtrlXY`: grid note `((y-1) << 4) | x`, top row `RawWrite(176, 104 + number, led)`. Our mk1 rows (pads note (7-r)*16+c, i.e. 112-119 top grid row down to 0-7; top CC 104-111; side notes 8, 24, ..., 120): CONFIRMED.
+- Release behaviour on X / Mini MK3 / Pro MK3: "sends Note On (90h – 9Fh) with velocity zero for Note Offs. It accepts either Note Offs (80h – 8Fh) or Note Ons (90h – 9Fh) with velocity zero." — [LPX PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf); identical text in [Mini MK3 PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf) and [Pro MK3 PRM p.5](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf).
+- Pro mk1 release: "Releasing the pad sends a Note Off message, with velocity 0." — [Pro PRM p.8](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf). DrivenByMoss registers its pad input filter as `"80????" /* Note off */` together with note-on, so it accepts either. — [DrivenByMoss LaunchpadControllerSetup.java ~l.205](https://github.com/git-moss/DrivenByMoss/blob/master/src/main/java/de/mossgrabers/controller/novation/launchpad/LaunchpadControllerSetup.java)
+
+### Inferences
+- The X, Mini MK3 and Pro (mk1/MK3) pads are velocity-sensitive, so the press velocity is not always 127. The table should treat any velocity > 0 as press.
+- The Pro mk1 may emit status 0x80 on release. Our parser must treat 0x8n and 0x9n vel 0 alike for that model.
+
+### Gaps
+- No hardware capture confirms the Pro mk1 release status byte (0x80 vs 0x90/vel 0).
+
+## Q4. Palette indices off/green/red/yellow/blue/white/purple/cyan/orange = 0, 21, 5, 13, 45, 3, 81, 37, 9
+
+### Takeaway
+All nine indices pick the intended hue in the official 128-entry palette, which is the same on MK2, Pro, X, Mini MK3 and Pro MK3. Two caveats: 37 is a light-blue/sky colour rather than pure cyan (33 is the brighter cyan), and 81 is a violet-purple.
+
+### Cited Findings
+- The LPX palette page (rendered p.12) shows 0 dark/off, 3 white, 5 bright red, 9 orange, 13 bright yellow, 21 bright green, 37 light cyan-blue, 45 blue, 81 purple. The Mini MK3 and Pro MK3 manuals point to the same "Colour palette" table. — [LPX PRM p.12](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf)
+- The MK2 PRM's "Figure 2: Launchpad MK2 colour table" (128 colours, "Colour 0 turns the LED off") has the same arrangement. Its worked examples use "velocity 2Dh (45)" = blue, "35h (53)" = pink, "09h (9)" = orange and "0Dh (13)" = yellow. The LPX/Mini/Pro MK3 examples use 05h (5) = Red, 13h (19) green and 2Dh (45) Blue. — [MK2 PRM pp.5-7](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10529/launchpad-mk2-programmers-reference-guide-v1-02.pdf); [Mini MK3 PRM p.12](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf). The Pro mk1 example "Note On A5/51h (81), velocity 2Dh (45)" lights the pad blue. — [Pro PRM p.17](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf)
+- DrivenByMoss `LaunchpadColorManager.java` hard-codes `LAUNCHPAD_COLOR_BLACK = 0`, `WHITE = 3`, `RED_HI = 5`, `AMBER_HI = 9`, `YELLOW_HI = 13`, `GREEN_HI = 21`, `CYAN_HI = 33`, `SKY_HI = 37`, `BLUE_HI = 45`, `ORCHID_HI = 49`, `MAGENTA_HI = 53`, `ORANGE = 60`. It is used for MK2, Pro, X, Mini MK3 and Pro MK3 alike. — [DrivenByMoss LaunchpadColorManager.java](https://github.com/git-moss/DrivenByMoss/blob/master/src/main/java/de/mossgrabers/controller/novation/launchpad/controller/LaunchpadColorManager.java)
+- launchpad.py `LaunchpadPro.COLORS = {'black':0, 'off':0, 'white':3, 'red':5, 'green':17}`. Here "green" is 17 (lime); 21 is the purer green per DrivenByMoss. — [launchpad.py](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+
+Verdicts:
+- off 0, white 3, red 5, orange 9, yellow 13, green 21, blue 45: CONFIRMED (palette image + DrivenByMoss names + PRM examples).
+- cyan 37: CONFIRMED as "SKY_HI" (light blue). If true cyan is wanted, 33 (`CYAN_HI`) is the closer hue. Not a contradiction, a colour-choice note.
+- purple 81: UNVERIFIED by code. No implementation I found names index 81. Only the palette image shows it, and it renders violet/purple there. Two implementation-named alternatives exist: 49 (`ORCHID_HI`) and 53 (`MAGENTA_HI`).
+
+### Inferences
+- If the rule is one official source plus one implementation, 49 or 53 would be the confirmable purple. 81 rests on the image alone.
+
+### Gaps
+- The palette RGB values exist only as images in the PDFs. I found no open-source RGB table naming index 81.
+
+## Q5. Does channel-2 flashing run without incoming MIDI clock (X / Mini MK3 / Pro MK3 / MK2)?
+
+### Takeaway
+Yes. Flashing on channel 2 alternates with the channel-1 colour (50% duty, one beat per period) and falls back to the last clock tempo or 120 bpm when no clock arrives. This applies to the X, Mini MK3 and Pro MK3 in Programmer mode and to the MK2. The Pro mk1 in Programmer layout does NOT use channel 2; it flashes only by SysEx (`23h`). Our use of software blink for the Pro mk1 (`novationSoftBlinkStyle`) is therefore correct.
+
+### Cited Findings
+- LPX: "In Lighting Custom Modes (and Programmer mode) the Launchpad X accepts colours through the MIDI interface ... Channel 2, Notes: 91h (145), Control Changes: B1h (177): Flashing colour ... the colour flashes between that set as Static or Pulsing colour (A), and that contained in the MIDI event setting flashing (B), at 50% duty cycle, synchronized to the MIDI beat clock (or 120bpm or the last clock if no clock is provided). One period is one beat long." — [LPX PRM p.13](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20X%20-%20Programmers%20Reference%20Manual.pdf). Identical wording appears in [Mini MK3 PRM p.12](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Mini%20-%20Programmers%20Reference%20Manual.pdf) and [Pro MK3 PRM p.10](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf).
+- MK2: "The flash colour is set by sending a note-on message (or CC for the top 8 round buttons) to the device on channel 2 ... flash between the flash colour (B) and the current colour of the LED (A), with a 50% duty cycle ... in time with MIDI beat clock ..., the last known tempo or will default to 120 bpm. Flashing can be stopped by sending the LED a message on channel 1." — [MK2 PRM p.9](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10529/launchpad-mk2-programmers-reference-guide-v1-02.pdf)
+- Pro mk1: "In Ableton Live mode, the flash colour is set by sending ... channel 2 ... Programmer mode does not reserve the MIDI channels for flashing, instead it uses a SysEx message to implement flashing." — [Pro PRM p.21](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/10598/launchpad-pro-programmers-reference-guide_0.pdf). DrivenByMoss sends Pro mk1 and MK2 flash as SysEx `23` (flash) / `28` (pulse), and X/Mini/Pro MK3 as the `03` LED SysEx with type `01` = flash. — [DrivenByMoss definitions](https://github.com/git-moss/DrivenByMoss/tree/master/src/main/java/de/mossgrabers/controller/novation/launchpad/definition)
+- Implementation note: launchpad.py says "The Launchpad Pro (and Mk2) derive the LED's pulsing or flashing frequency from the repetive occurrence of MIDI beat clock messages (msg 248)". This concerns setting the rate, not whether flashing runs without clock. — [launchpad.py LedCtrlBpm comment](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+
+Verdicts:
+- `Blink::LaunchpadFlash` on channel index 1 (MIDI ch 2) for X/Mini MK3/Pro MK3/MK2: CONFIRMED by the PRMs. The channel-2 note/CC path has no open-source implementation (DrivenByMoss uses SysEx), so this is single-source on the mechanism, though the flash behaviour itself is corroborated.
+- Pro mk1 Software blink: CONFIRMED correct.
+
+### Inferences
+- Without clock the flash rate is 2 Hz (120 bpm, one beat period). If aloop's own `midi_clock.cpp` output ever reaches the Launchpad, the flash follows the session tempo. The registry note says `midi_clock.cpp` excludes recognised controllers, so the flash should sit at 120 bpm or the last clock.
+
+### Gaps
+- None material.
+
+## Q6. mk1/S/Mini velocity values (off 12, green 60, red 15, yellow 62, amber 63, low 28/13/29) and B0 00 00 at open/close
+
+### Takeaway
+Every bicolour value matches Novation's own colour table exactly. B0 00 00 is the documented Reset ("All LEDs are turned off. Launchpad's settings revert to their power-on values"). It is safe at open and close, and it also restores the X-Y layout our note numbers assume.
+
+### Cited Findings
+- mk1 PRM colour table: "0Ch 12 Off; 0Dh 13 Red Low; 0Fh 15 Red Full; 1Dh 29 Amber Low; 3Fh 63 Amber Full; 3Eh 62 Yellow Full; 1Ch 28 Green Low; 3Ch 60 Green Full". The formula is "Velocity = (16 x Green) + Red" plus flag bits 3..2 (Copy/Clear; 0Ch = normal mode). — [Launchpad mk1 PRM](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4080/launchpad-programmers-reference.pdf). The Launchpad S PRM gives the same rule: "bits 1 and 0 ... red ... bits 5 and 4 ... green ... progressively adding 1 to the 'off' value, shown in Figure 4 as 0Ch (12) ... adding 10h (16)", and "A velocity of 0Fh (15) will light a button red; 3Ch (60) ... green; 3Fh (63) ... amber". — [Launchpad S PRM pp.2, 11-12](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4700/launchpad-s-prm.pdf)
+- launchpad.py `Launchpad.LedGetColor`: `led |= red; led |= green << 4`, with 0..3 per element. This is the same formula without the 12 flag bits. — [launchpad.py](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+- Reset: "Host » Launchpad: Channel 1: controller 0 set to 0. B0h, 00h, 00h (176, 0, 0). All LEDs are turned off. Launchpad's settings revert to their power-on values." — [Launchpad S PRM p.3](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4700/launchpad-s-prm.pdf). launchpad.py `Launchpad.Reset(): self.midi.RawWrite(176, 0, 0)`, called on its own open/close paths. — [launchpad.py](https://github.com/FMMT666/launchpad.py/blob/master/launchpad_py/launchpad.py)
+- Hardware flash on mk1/S: setting flag bits to Clear mode and sending `B0 00 28` makes the device auto-flash ("automatically at 280ms intervals"). Our table uses Software blink instead, which is valid. — [Launchpad S PRM pp.13-16](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/novation/downloads/4700/launchpad-s-prm.pdf)
+
+Verdicts:
+- `kNovationBicolour {12, 60, 15, 62, 28, 63, 13, 29, 63}`: every value is a documented colour. CONFIRMED (PRM + launchpad.py formula). Mapping blue to low-green 28, purple to low-red 13, cyan to low-amber 29, and white/orange to amber 63 is a design substitution: the hardware has no blue LED.
+- `kLaunchpadMk1Reset {B0 00 00}` at open and close: CONFIRMED.
+
+### Inferences
+- The S and Mini are documented as protocol-compatible with the mk1. The S PRM says it keeps compatibility with "all the software released for the original Launchpad". So the one table covering 000e/0020/0036/0037 is consistent, subject to the PID gap in Q1.
+
+### Gaps
+- No separate Launchpad Mini (mk1/mk2) PRM was retrieved. Mini compatibility rests on the S PRM statement and on DrivenByMoss/launchpad.py treating it as the same family.
