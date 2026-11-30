@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - 'src/control/controller_profile.h'
+      - 'src/control/controller_rows.h'
+      - 'src/control/controller_tables.h'
+      - 'src/control/controller_registry.h'
+      - 'docs/CONTROLLERS.md'
+      - 'docs/controllers/**'
       - 'src/control/apc_grid.h'
       - 'src/control/apc_leds.h'
       - 'src/control/midi.cpp'
@@ -13,6 +18,11 @@ on:
   pull_request:
     paths:
       - 'src/control/controller_profile.h'
+      - 'src/control/controller_rows.h'
+      - 'src/control/controller_tables.h'
+      - 'src/control/controller_registry.h'
+      - 'docs/CONTROLLERS.md'
+      - 'docs/controllers/**'
       - 'src/control/apc_grid.h'
       - 'src/control/apc_leds.h'
       - 'src/control/midi.cpp'
@@ -35,8 +45,26 @@ jobs:
       - name: Build the profile harness against the real controller_profile.h
         run: g++ -std=c++17 -Wall -Wextra -I src/control -I src/storage test/controller-profile/controller-profile-harness.cpp -o "$RUNNER_TEMP/controller-profile-harness"
 
-      - name: Every mapped MPK control rewrites to its APC message, APC passes through unchanged
+      - name: Every profile routes to a handled APC message, LEDs render, APC passes through unchanged
         run: "$RUNNER_TEMP/controller-profile-harness"
+
+      - name: docs/CONTROLLERS.md matches the tables
+        run: |
+          "$RUNNER_TEMP/controller-profile-harness" --layouts > "$RUNNER_TEMP/CONTROLLERS.md"
+          diff -u docs/CONTROLLERS.md "$RUNNER_TEMP/CONTROLLERS.md"
+
+      - name: docs/controllers/ pages match the tables
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/controller-profile/controller-site.cpp -o "$RUNNER_TEMP/controller-site"
+          mkdir -p "$RUNNER_TEMP/controllers"
+          "$RUNNER_TEMP/controller-site" "$RUNNER_TEMP/controllers"
+          diff -r docs/controllers "$RUNNER_TEMP/controllers"
+
+      - name: The MIDI loop and clock compile against ALSA with every profile
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+          for f in midi midi_clock; do g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -I src/control -I src src/control/$f.cpp; done
 
       - name: Wrong-expectation control must fail
         run: |
