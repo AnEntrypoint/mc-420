@@ -195,7 +195,7 @@ error_log="/var/log/aloop.log"
 respawn_delay=2
 respawn_max=0
 rc_ulimit="-l unlimited -r 95"
-depend() { after local autoap; need localmount; }
+depend() { after local; need localmount; before autoap sshd; }
 SVC
   cat > "$OVL/etc/init.d/autoap" <<'SVC'
 #!/sbin/openrc-run
@@ -224,7 +224,8 @@ SVC
     fi
   done
   rl_enable /etc/init.d/sshd "$OVL/etc/runlevels/default/sshd"
-  mkdir -p "$OVL/etc/ssh/sshd_config.d"
+  mkdir -p "$OVL/etc/ssh/sshd_config.d" "$OVL/etc/conf.d"
+  echo 'key_types_to_generate="ed25519"' > "$OVL/etc/conf.d/sshd"
   cat > "$OVL/etc/ssh/sshd_config.d/aloop-debug.conf" <<'SSHCFG'
 PermitRootLogin yes
 PasswordAuthentication yes

@@ -29,7 +29,7 @@ struct AudioConfig {
 
     bool linkEnabled = true;
     std::string linkIface = "wlan0";
-    int linkIfaceWaitSec = 20;
+    int linkIfaceWaitSec = 60;
 
     std::string midiDevice = "auto";
     std::string instrumentDevice = "hw:0,0";

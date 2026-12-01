@@ -1,6 +1,7 @@
 #ifndef ALOOP_LINK_BRIDGE_H
 #define ALOOP_LINK_BRIDGE_H
 
+#include <atomic>
 #include <cstdint>
 
 namespace aloop {
@@ -66,7 +67,7 @@ public:
 private:
     void publishSnapshot();
 
-    void* link_ = nullptr;
+    std::atomic<void*> link_{nullptr};
     LinkSnapshot buf_[2];
     unsigned active_ = 0;
 };

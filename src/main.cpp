@@ -11,6 +11,8 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -29,8 +31,21 @@ void onSignal(int) { g_run.store(false); }
 constexpr int kControlCore = 2;
 constexpr int kControlLoopHz = 5;
 
+bool linkMulticastRouted() {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return false;
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(20808);
+    inet_pton(AF_INET, "224.76.78.75", &dst.sin_addr);
+    const bool ok = connect(fd, (sockaddr*)&dst, sizeof dst) == 0;
+    close(fd);
+    return ok;
+}
+
 bool waitForNetworkInterface(const char* iface, int maxSeconds) {
     for (int elapsed = 0; elapsed <= maxSeconds; elapsed++) {
+        if (!g_run.load()) return false;
         struct ifaddrs* ifa = nullptr;
         bool haveAddr = false;
         if (getifaddrs(&ifa) == 0) {
@@ -44,8 +59,8 @@ bool waitForNetworkInterface(const char* iface, int maxSeconds) {
             }
             freeifaddrs(ifa);
         }
-        if (haveAddr) {
-            fprintf(stderr, "[link] %s is up with an address after %ds — starting Link\n", iface, elapsed);
+        if (haveAddr && linkMulticastRouted()) {
+            fprintf(stderr, "[link] %s is up with an address and a multicast route after %ds — starting Link\n", iface, elapsed);
             return true;
         }
         if (elapsed < maxSeconds) sleep(1);
@@ -158,11 +173,7 @@ int main(int argc, char** argv) {
     if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
         fprintf(stderr, "[aloop] warning: mlockall failed (need CAP_IPC_LOCK / rtprio limits)\n");
 
-    if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
     aloop::LinkBridge link;
-    link.start((double)cfg.sampleRate, cfg.linkEnabled);
-    pinLinkThreadsToControlCore(kControlCore);
-
     aloop::AudioThread audio;
 
     aloop::ParamStore params;
@@ -173,6 +184,13 @@ int main(int argc, char** argv) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
         return 1;
     }
+
+    std::thread linkStarter([&link, &cfg] {
+        if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
+        if (!g_run.load()) return;
+        link.start((double)cfg.sampleRate, cfg.linkEnabled);
+        pinLinkThreadsToControlCore(kControlCore);
+    });
 
     aloop::Telemetry telem;
     telem.start(4445, &audio);
@@ -196,6 +214,7 @@ int main(int argc, char** argv) {
     }
 
     printf("[aloop] shutting down.\n");
+    if (linkStarter.joinable()) linkStarter.join();
     audio.stop();
     telem.stop();
     remote.stop();
