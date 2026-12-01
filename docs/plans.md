@@ -37,6 +37,9 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 29 | esp-no-realign-on-phase-rebase-without-ltmp | pending | ESP peer | no | ESP does not queue a realign on a Pi phase rebase that arrives without an LTMP |
 | 30 | midi-transport-realign-needs-on-device-din-capture | pending | on-device DIN/UART capture | no | Gear-side MIDI Start after a real peer loss has no on-device DIN/UART byte witness |
 | 31 | visual-metronome-beat-cue-onset | pending | hardware LED/cue witness | no | Visual beat cue onset is within 7 ms of the Link beat origin it marks |
+| 32 | pool-engine-hardware-witness | pending | Pi 4 rig | no | ADR-040 C++ loop engine and shared pool: hot-deploy, re-run the loop timing witnesses, read `pool` telemetry |
+| 33 | link-varispeed-release-hardware-witness | pending | Pi 4 rig plus Link peer | no | Varispeed release under Link snaps to the grid with no catch-up glide (ADR-040) |
+| 34 | pi3-zero2-a53-bring-up | pending | Pi 3B+ / Zero 2 W hardware | no | Boot the cortex-a53 CI binary, set `pool_mb`, measure core_busy and xruns |
 
 ## Offline witnesses, 2026-11-14
 

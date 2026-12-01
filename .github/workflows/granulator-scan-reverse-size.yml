@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/granulator-controls/render_scan_reverse_size.cpp'
       - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/sample_pool.*'
       - '.github/workflows/granulator-scan-reverse-size.yml'
   workflow_dispatch:
 
@@ -22,7 +23,7 @@ jobs:
       - name: Build the harness against sampler.h
         run: |
           g++ -O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler \
-            tools/granulator-controls/render_scan_reverse_size.cpp -o render_scan_reverse_size
+            tools/granulator-controls/render_scan_reverse_size.cpp src/dsp/sample_pool.cpp -o render_scan_reverse_size
 
       - name: Render the scan, reverse and grain-size cases and measure
         run: ./render_scan_reverse_size granulator-scan-reverse-size.tsv

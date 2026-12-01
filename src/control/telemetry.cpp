@@ -134,6 +134,7 @@ void Telemetry::publish() {
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
         "\"usb_recording\":%s,\"usb_rec_overruns\":%llu,"
+        "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d},"
         "\"audio_peak\":{\"in\":%.4f,\"out\":%.4f,\"master\":%.4f},"
         "\"stage_peak\":{\"fin\":%.4f,\"fin_fx\":%.4f,\"dry_gate\":%.4f,\"pre\":%.4f,\"post\":%.4f},"
         "\"flags\":{\"keys_multimode\":%.0f},"
@@ -157,6 +158,8 @@ void Telemetry::publish() {
         t.monitorMode ? "true" : "false",
         t.glitchEngaged ? "true" : "false",
         t.usbRecording ? "true" : "false", (unsigned long long)t.usbRecOverruns,
+        (unsigned)t.poolChunks, (unsigned)t.poolFreeChunks, (unsigned long long)t.poolExhausted,
+        t.poolLocked ? "true" : "false", t.loopActiveLoopers,
         t.inPeak, t.outPeak, t.masterPeak,
         t.stageFin, t.stageFinFx, t.stageDryGate, t.stagePre, t.stagePost,
         t.keysMultimode, t.effSpeed,

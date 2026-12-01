@@ -4,6 +4,8 @@
 #include "../control/apc_grid.h"
 #include "../link/link_bridge.h"
 #include "sampler/sampler.h"
+#include "sample_pool.h"
+#include "loop_engine.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/clip_exporter.h"
 
@@ -311,14 +313,17 @@ static void* worker(void*) {
     aloopfaustpost::AloopPostDsp& faustPost = *faustPostPtr;
     faustPost.init((int)g_cfg.sampleRate);
     FaustUI fuiPost; faustPost.buildUserInterface(&fuiPost);
-    std::vector<float> clearBuf((size_t)N, 0.0f);
+    auto loopEnginePtr = std::make_unique<LoopEngine>(&samplePool());
+    LoopEngine& loopEngine = *loopEnginePtr;
+    FaustUI fuiLoop; loopEngine.buildUserInterface(&fuiLoop);
+    float clearAllNow = 0.0f;
+    float effSpeedNow = 1.0f;
+    float masterLenNow = 0.0f;
+    float sidechainEnvNow = 0.0f;
+    float recordedBeatsNow = 16.0f;
+    std::vector<float> engineLoopSum((size_t)N, 0.0f);
     std::vector<float> mixOnlyBuf((size_t)N, 0.0f);
-    std::vector<float> speedBuf((size_t)N, 1.0f);
-    std::vector<float> manualSpeedBuf((size_t)N, 1.0f);
     std::vector<float> masterPhaseBuf((size_t)N, 0.0f);
-    std::vector<float> masterLenBuf((size_t)N, 0.0f);
-    std::vector<float> sidechainEnvBuf((size_t)N, 0.0f);
-    std::vector<float> recordedBeatsBuf((size_t)N, 16.0f);
     std::vector<float> freeXposeBuf((size_t)N, 0.0f);
     std::vector<float> xposeNoteBuf[kTransposeVoices];
     std::vector<float> xposeGateBuf[kTransposeVoices];
@@ -346,9 +351,8 @@ static void* worker(void*) {
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> masterWetBuf((size_t)N, 0.0f);
-    float* fins[22] = {
-        fin.data(), prevFiltOut.data(), clearBuf.data(), speedBuf.data(), manualSpeedBuf.data(), masterPhaseBuf.data(), masterLenBuf.data(), sidechainEnvBuf.data(),
-        recordedBeatsBuf.data(),
+    float* fins[15] = {
+        fin.data(), engineLoopSum.data(),
         freeXposeBuf.data(),
         xposeNoteBuf[0].data(), xposeGateBuf[0].data(),
         xposeNoteBuf[1].data(), xposeGateBuf[1].data(),
@@ -357,14 +361,11 @@ static void* worker(void*) {
         xposeNoteBuf[4].data(), xposeGateBuf[4].data(),
         xposeNoteBuf[5].data(), xposeGateBuf[5].data(),
     };
-    float* preOuts[4 + AudioThread::Telemetry::kLoopers] = {
+    float* preOuts[4] = {
         preFilterOutBuf.data(), loopHarmonyWetBuf.data(), masterInBuf.data(), loopSumPreBuf.data(),
-        looperSoloBuf[0].data(), looperSoloBuf[1].data(), looperSoloBuf[2].data(), looperSoloBuf[3].data(),
-        looperSoloBuf[4].data(), looperSoloBuf[5].data(), looperSoloBuf[6].data(), looperSoloBuf[7].data(),
-        looperSoloBuf[8].data(), looperSoloBuf[9].data(), looperSoloBuf[10].data(), looperSoloBuf[11].data(),
-        looperSoloBuf[12].data(), looperSoloBuf[13].data(), looperSoloBuf[14].data(), looperSoloBuf[15].data(),
-        looperSoloBuf[16].data(), looperSoloBuf[17].data(), looperSoloBuf[18].data(), looperSoloBuf[19].data(),
     };
+    float* looperSolos[AudioThread::Telemetry::kLoopers];
+    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSolos[lp] = looperSoloBuf[lp].data();
     float* postIns[18] = {
         cueWetBuf.data(), masterWetBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(),
         freeXposeBuf.data(),
@@ -419,7 +420,7 @@ static void* worker(void*) {
         char z[32];
         auto resolveZone = [&]() -> float* {
             std::string suf(z);
-            for (FaustUI* ui : { &fuiPre, &fuiPost }) {
+            for (FaustUI* ui : { &fuiLoop, &fuiPre, &fuiPost }) {
                 auto it = ui->zones.find(z);
                 if (it != ui->zones.end()) return it->second;
                 for (auto& kv : ui->zones) {
@@ -660,8 +661,10 @@ static void* worker(void*) {
                             return ui.zones.end();
                         };
                         float* zonePtr = nullptr;
+                        auto lt = findIn(fuiLoop);
                         auto it = findIn(fuiPre);
-                        if (it != fuiPre.zones.end()) zonePtr = it->second;
+                        if (lt != fuiLoop.zones.end()) zonePtr = lt->second;
+                        else if (it != fuiPre.zones.end()) zonePtr = it->second;
                         else {
                             auto jt = findIn(fuiPost);
                             if (jt != fuiPost.zones.end()) zonePtr = jt->second;
@@ -704,7 +707,7 @@ static void* worker(void*) {
                     }
                 }
                 bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
-                std::fill(clearBuf.begin(), clearBuf.end(), clearAllHeld ? 1.0f : 0.0f);
+                clearAllNow = clearAllHeld ? 1.0f : 0.0f;
                 if (clearAllHeld) {
                     g_params->setByName("cmd/master_len", 0.0f);
                     g_params->setByName("cmd/recorded_bpm", 0.0f);
@@ -826,8 +829,7 @@ static void* worker(void*) {
             if (!linkVarispeedEngaged || manualPunchActive) linkPhaseTrim = 0.0;
             {
                 float effSpeed = g_manualSpeedMul * linkSpeedRatio;
-                std::fill(speedBuf.begin(), speedBuf.end(), effSpeed);
-                std::fill(manualSpeedBuf.begin(), manualSpeedBuf.end(), g_manualSpeedMul);
+                effSpeedNow = effSpeed;
                 g_telem.effSpeed = effSpeed;
             }
             {
@@ -1066,8 +1068,8 @@ static void* worker(void*) {
                 g_telem.grooveGateMax = gateMax;
                 g_telem.grooveSwingOffsetSamples = (float)(swingDelaySamples < 0.0 ? -swingDelaySamples : swingDelaySamples);
                 g_telem.grooveSwingGridBeats = (float)swingGridBeats;
-                std::fill(masterLenBuf.begin(), masterLenBuf.end(), masterLen);
-                std::fill(recordedBeatsBuf.begin(), recordedBeatsBuf.end(), recordedBeatsShared);
+                masterLenNow = masterLen;
+                recordedBeatsNow = recordedBeatsShared;
                 if (linkDrivingLength && g_link) {
                     if (linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0) {
                         double frac = (double)linkSnap.beatPhaseMicroBeats / (double)linkSnap.quantumMicroBeats;
@@ -1213,7 +1215,7 @@ static void* worker(void*) {
                         }
                     }
                 }
-                std::fill(sidechainEnvBuf.begin(), sidechainEnvBuf.end(), sidechainEnv);
+                sidechainEnvNow = sidechainEnv;
             }
             auto stagePeakOf = [](const float* x, int n) {
                 float p = 0.0f;
@@ -1363,6 +1365,18 @@ static void* worker(void*) {
                 if (dg > stageDryMax) stageDryMax = dg;
             }
             g_telem.stageDryGate = stageDryMax;
+            {
+                LoopEngine::Inputs loopIn{ prevFiltOut.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
+                                           g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
+                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f };
+                loopEngine.compute(N, loopIn, engineLoopSum.data(), looperSolos);
+                const SamplePool& pool = samplePool();
+                g_telem.poolChunks = pool.totalChunks();
+                g_telem.poolFreeChunks = pool.freeChunks();
+                g_telem.poolExhausted = pool.exhaustedCount();
+                g_telem.poolLocked = pool.locked();
+                g_telem.loopActiveLoopers = loopEngine.activeLoopers();
+            }
             faustPre.compute(N, fins, preOuts);
             g_telem.stagePre = stagePeakOf(preFilterOutBuf.data(), N);
             if (g_telem.gateMode > 0) {
@@ -1503,6 +1517,18 @@ static void* worker(void*) {
 
 bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* link) {
     cfg_ = cfg; g_cfg = cfg; g_params = params; g_link = link;
+    {
+        const size_t poolBytes = cfg.poolMb > 0 ? (size_t)cfg.poolMb * 1024u * 1024u : samplePoolDefaultBytes();
+        samplePoolConfigure(poolBytes);
+        if (samplePool().totalChunks() == 0) {
+            fprintf(stderr, "[audio] fatal: could not allocate the %zu MiB sample pool\n", poolBytes >> 20);
+            return false;
+        }
+        fprintf(stderr, "[audio] sample pool %zu MiB, %u chunks of %d samples (%.1f s of audio), %s\n",
+                samplePool().bytes() >> 20, samplePool().totalChunks(), SamplePool::kChunkSamples,
+                (double)samplePool().totalChunks() * SamplePool::kChunkSamples / (double)cfg.sampleRate,
+                samplePool().locked() ? "locked in RAM" : "NOT locked (raise rlimit memlock)");
+    }
     g_running.store(true);
     pthread_attr_t attr;
     pthread_attr_init(&attr);

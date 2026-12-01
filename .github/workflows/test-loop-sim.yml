@@ -98,6 +98,16 @@ jobs:
       - name: Varispeed punch stays baked in the take
         run: node tools/loop-quantization-sim/varispeed-record.js
 
+      - name: Varispeed release under Link snaps the read head back to the grid
+        run: node tools/loop-quantization-sim/varispeed-release-link.js
+
+      - name: Varispeed release legacy effSpeed rule must fail under Link
+        run: |
+          if node tools/loop-quantization-sim/varispeed-release-link.js --legacy; then
+            echo "negative control unexpectedly passed"
+            exit 1
+          fi
+
       - name: First take owns the session tempo
         run: node tools/loop-quantization-sim/first-loop-tempo-owner.js
 
