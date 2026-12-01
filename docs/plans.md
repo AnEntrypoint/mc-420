@@ -39,6 +39,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 31 | visual-metronome-beat-cue-onset | pending | hardware LED/cue witness | no | Visual beat cue onset is within 7 ms of the Link beat origin it marks |
 | 32 | pool-engine-hardware-witness | pending | Pi 4 rig | no | ADR-040 C++ loop engine and shared pool: hot-deploy, re-run the loop timing witnesses, read `pool` telemetry |
 | 33 | link-varispeed-release-hardware-witness | pending | Pi 4 rig plus Link peer | no | Varispeed release under Link snaps to the grid with no catch-up glide (ADR-040) |
+| 35 | boot-to-sound-timing | pending | Pi 4 rig | no | Time cold boot to first audio (ADR-041) and check Link still joins once the AP is up |
 | 34 | pi3-zero2-a53-bring-up | pending | Pi 3B+ / Zero 2 W hardware | no | Boot the cortex-a53 CI binary, set `pool_mb`, measure core_busy and xruns |
 
 ## Offline witnesses, 2026-11-14

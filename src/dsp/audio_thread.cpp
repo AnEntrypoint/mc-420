@@ -35,7 +35,7 @@
 #include <sstream>
 #include <string>
 
-static std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName) {
+static std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName, bool logMiss) {
     if (matchName.empty()) return configured;
     std::ifstream cards("/proc/asound/cards");
     if (!cards.is_open()) return configured;
@@ -49,7 +49,7 @@ static std::string resolveInstrumentDevice(const std::string& configured, const 
         break;
     }
     if (index < 0) {
-        fprintf(stderr, "[audio] instrument_device_match '%s' not found in /proc/asound/cards -- falling back to configured %s\n",
+        if (logMiss) fprintf(stderr, "[audio] instrument_device_match '%s' not found in /proc/asound/cards -- falling back to configured %s\n",
                 matchName.c_str(), configured.c_str());
         return configured;
     }
@@ -521,20 +521,20 @@ static void* worker(void*) {
 
 #ifdef ALOOP_HAVE_ALSA
     snd_pcm_t *cap = nullptr, *play = nullptr;
-    const int kAlsaOpenRetries = 30;
+    const int kAlsaOpenRetries = 300;
     std::string wireDevStr;
-    for (int attempt = 0; attempt < kAlsaOpenRetries; attempt++) {
-        wireDevStr = resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch);
+    for (int attempt = 0; attempt < kAlsaOpenRetries && g_running.load(); attempt++) {
+        wireDevStr = resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, attempt % 10 == 0);
         const char* wireDev = wireDevStr.c_str();
         if (snd_pcm_open(&cap,  wireDev, SND_PCM_STREAM_CAPTURE,  0) == 0 &&
             snd_pcm_open(&play, wireDev, SND_PCM_STREAM_PLAYBACK, 0) == 0) break;
         if (cap)  { snd_pcm_close(cap);  cap  = nullptr; }
         if (play) { snd_pcm_close(play); play = nullptr; }
         if (attempt == 0) fprintf(stderr, "[audio] ALSA open of %s failed — is the instrument USB audio interface plugged in? retrying...\n", wireDev);
-        struct timespec ts{1, 0}; nanosleep(&ts, nullptr);
+        struct timespec ts{0, 100000000}; nanosleep(&ts, nullptr);
     }
     if (!cap || !play) {
-        fprintf(stderr, "[audio] ALSA still unavailable after %ds — is the instrument USB audio interface plugged in? audio stays down until restart\n", kAlsaOpenRetries);
+        fprintf(stderr, "[audio] ALSA still unavailable after %ds — is the instrument USB audio interface plugged in? audio stays down until restart\n", kAlsaOpenRetries / 10);
     } else {
         auto configurePcm = [&](snd_pcm_t* pcm) -> bool {
             snd_pcm_hw_params_t* hw;
