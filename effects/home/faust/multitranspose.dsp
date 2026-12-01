@@ -10,58 +10,7 @@ polyConfidence = ffunction(float dubfx_pitch_confidence_poly(float, float), "pit
 
 NVOICES = 6;
 
-trackerHarmonics = 4;
-trackerTau = 0.02;
 minTrackHz = 60.0;
-maxTrackHz = 1500.0;
-
-coarseTrackerTau = 0.003;
-fastTrackerTau = 0.0015;
-minFloorCoeffHz = 60.0;
-
-freqScaledPole(baseTau, freqHz) = ba.tau2pole(baseTau * minFloorCoeffHz / max(minFloorCoeffHz, freqHz));
-
-onePoleZc(baseTau, freqHz, x) = loop ~ _
-with {
-    loop(prev) = ma.zc(x) * (1.0 - pole) + prev * pole
-    with {
-        pole = freqScaledPole(baseTau, freqHz);
-    };
-};
-
-trackPitchHzAndHp(N, t, x) = (loop ~ _), xHighpassed
-with {
-    xHighpassed = fi.highpass(1, 20.0, x);
-    loop(y) = an.zcr(t, fi.lowpass(N, cutoff, xHighpassed)) * ma.SR * .5
-    with {
-        coarseHz = onePoleZc(coarseTrackerTau, y, xHighpassed) * ma.SR * .5;
-        fastHz   = onePoleZc(fastTrackerTau, y, xHighpassed) * ma.SR * .5;
-        cutoff = max(minTrackHz, max(y, max(coarseHz * .5, fastHz * .8)));
-    };
-};
-
-maxSemitoneJump = 9.0;
-jumpMaxRatio = pow(2.0, maxSemitoneJump / 12.0);
-jumpResyncMs = 25.0;
-jumpResyncSamples = jumpResyncMs * 0.001 * ma.SR;
-
-jumpGuard(rawFreq) = anchorOut
-with {
-    firstSample = ba.time == 0;
-    plausible(a, cand) = (cand < a * jumpMaxRatio) & (cand > a / jumpMaxRatio);
-    pairStep(anchorPrev, cntPrev) = newAnchor, newCnt
-    with {
-        forceResync = cntPrev >= jumpResyncSamples;
-        accept = firstSample | forceResync | plausible(anchorPrev, rawFreq);
-        newAnchor = ba.if(accept, rawFreq, anchorPrev);
-        newCnt = ba.if(accept, 0.0, cntPrev + 1.0);
-    };
-    pair = pairStep ~ (_, _);
-    anchorOut = pair : (_, !);
-};
-
-detectedFreq(sig) = trackPitchHzAndHp(trackerHarmonics, trackerTau, sig)
-    : (_, !) : max(minTrackHz) : min(maxTrackHz) : jumpGuard;
 
 normalGlidePole = ba.tau2pole(0.008);
 
@@ -136,10 +85,9 @@ process(dry, loopSum, free, formant, extFreqDet, n0,g0, n1,g1, n2,g2, n3,g3, n4,
 with {
     freeSmooth = attach(free, free : freeMeter) : si.smoo;
     sigIn      = dry*(1.0-freeSmooth) + loopSum*freeSmooth;
-    freqDetInternal = detectedFreq(sigIn);
     extFreqDetDiagRaw = attach(extFreqDet, extFreqDet : rawExtFreqDetMeter);
     extFreqDetApplies = extFreqDetDiagRaw > (minTrackHz + 1.0);
-    freqDet    = ba.if(extFreqDetApplies, extFreqDetDiagRaw, freqDetInternal) : max(minTrackHz);
+    freqDet    = ba.sAndH(extFreqDetApplies, extFreqDetDiagRaw) : max(minTrackHz);
     trustedTracker = attach(extFreqDetApplies, extFreqDetApplies : trustedTrackerMeter);
     freqDetDiag = attach(freqDet, freqDet : freqDetMeter);
     anyGateHigh = (g0 > 0.5) | (g1 > 0.5) | (g2 > 0.5) | (g3 > 0.5) | (g4 > 0.5) | (g5 > 0.5);
