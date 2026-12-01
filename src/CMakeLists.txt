@@ -7,10 +7,15 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 add_compile_options(-O3 -Wall)
-add_compile_options(-mcpu=cortex-a72)
+set(ALOOP_MCPU "cortex-a72" CACHE STRING "-mcpu for the device build; cortex-a53 for Pi 3 / Zero 2 W, empty for a host build")
+if(ALOOP_MCPU)
+  add_compile_options(-mcpu=${ALOOP_MCPU})
+endif()
 
 set(DSP_SOURCES
   dsp/audio_thread.cpp
+  dsp/loop_engine.cpp
+  dsp/sample_pool.cpp
   host/lv2_host.cpp
   link/link_bridge.cpp
   control/telemetry.cpp

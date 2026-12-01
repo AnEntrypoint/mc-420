@@ -89,7 +89,7 @@ function stepSample(s, inp) {
         ? (masterPhaseWrapped ? s.coff + masterLen : s.coff)
         : (masterPhaseWrapped ? wrapAbs(s.coff + cycleInc, wrapLenCur) : s.coff)));
   const absPos = wrapAbs(beatScaleNext * (masterPhase - rsmNext) + inp.latencyBiasN + coffNext, wrapLenCur);
-  const varispeedActive = effSpeed !== 1.0 || bakedActive;
+  const varispeedActive = (inp.legacyLinkVarispeed === true ? effSpeed !== 1.0 : manualSafe !== 1.0) || bakedActive;
   const manualPunchActive = Math.abs(effSpeed - 1.0) > 0.3;
   const resyncCoeff = manualPunchActive || bakedActive ? 0.0 : inp.resyncCoeff;
   const wrapDelta = (prev) => wrapAbs(absPos - prev + wrapLenCur * 0.5, wrapLenCur) - wrapLenCur * 0.5;

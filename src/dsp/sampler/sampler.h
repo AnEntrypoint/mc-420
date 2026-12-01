@@ -6,6 +6,8 @@
 #include <math.h>
 #include <atomic>
 
+#include "../sample_pool.h"
+
 namespace aloop {
 
 class Sampler {
@@ -41,16 +43,21 @@ public:
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
                   EV_REC_START, EV_REC_STOP };
 
+    struct SampleSrc {
+        const short* flat = nullptr;
+        const PoolTrack* track = nullptr;
+        float at(int i) const { return flat ? (float)flat[i] : track->read(i); }
+        bool operator==(const SampleSrc& o) const { return flat == o.flat && track == o.track; }
+    };
+
     Sampler()
     {
-        m_chromM = new short[CHROM_MAX];
-        memset(m_chromM, 0, sizeof(short) * CHROM_MAX);
+        m_chromM.reserve(&samplePool(), CHROM_MAX);
         m_chromLen = 0;
         m_chromLoaded = false;
 
         for (int k = 0; k < NUM_DRUM; k++) {
-            m_drumM[k] = new short[DRUM_MAX];
-            memset(m_drumM[k], 0, sizeof(short) * DRUM_MAX);
+            m_drumM[k].reserve(&samplePool(), DRUM_MAX);
             m_drumLen[k] = 0;
             m_drumLoaded[k] = false;
         }
@@ -91,8 +98,6 @@ public:
 
     ~Sampler()
     {
-        delete[] m_chromM;
-        for (int k = 0; k < NUM_DRUM; k++) { delete[] m_drumM[k]; }
     }
 
     void pushEvent(EvType type, int note, int vel)
@@ -234,11 +239,11 @@ public:
     void captureBlock(const int *in, int n)
     {
         if (!m_recActive) return;
-        short *dm; int maxLen; int *lenp;
+        PoolTrack *dm; int maxLen; int *lenp;
         if (!_recBuffers(dm, maxLen, lenp)) return;
         for (int i = 0; i < n; i++) {
             if (m_recPos >= maxLen) { m_recActive = false; break; }
-            dm[m_recPos] = _clip16(in[i]);
+            if (!dm->write(m_recPos, (float)_clip16(in[i]))) { m_recActive = false; break; }
             m_recPos++;
         }
         *lenp = m_recPos;
@@ -373,7 +378,7 @@ private:
         float grainLpState = 0.0f;
         float grainLpState2 = 0.0f;
         bool   active;
-        const short *M;
+        SampleSrc M;
         int    len;
         double pos;
         double rate;
@@ -416,7 +421,7 @@ private:
         bool   active;
         bool   wrap;
         int    voiceSlot;
-        const short *M;
+        SampleSrc M;
         int    len;
         double pos;
         double rate;
@@ -430,7 +435,7 @@ private:
         return v > 32767 ? 32767 : (v < -32768 ? -32768 : (short)v);
     }
 
-    static float _readInterp(const short *buf, int len, double pos)
+    static float _readInterp(const SampleSrc &buf, int len, double pos)
     {
         if (len <= 0) return 0.0f;
         if (pos < 0.0) pos = 0.0;
@@ -439,10 +444,10 @@ private:
         int i1 = (i0 + 1 < len) ? i0 + 1 : i0;
         float frac = (float)(pos - (double)i0);
         if (frac < 0.0f) frac = 0.0f;
-        return (float)buf[i0] * (1.0f - frac) + (float)buf[i1] * frac;
+        return buf.at(i0) * (1.0f - frac) + buf.at(i1) * frac;
     }
 
-    static float _readInterpCubic(const short *buf, int len, double pos)
+    static float _readInterpCubic(const SampleSrc &buf, int len, double pos)
     {
         if (len <= 0) return 0.0f;
         if (pos < 0.0) pos = 0.0;
@@ -453,7 +458,7 @@ private:
         int i3 = (i1 + 2 < len) ? i1 + 2 : i2;
         float frac = (float)(pos - (double)i1);
         if (frac < 0.0f) frac = 0.0f;
-        float s0 = buf[i0], s1 = buf[i1], s2 = buf[i2], s3 = buf[i3];
+        float s0 = buf.at(i0), s1 = buf.at(i1), s2 = buf.at(i2), s3 = buf.at(i3);
         float c1 = frac * (-0.5f + frac * (1.0f - 0.5f * frac));
         float c2 = 1.0f + frac * frac * (1.5f * frac - 2.5f);
         float c3 = frac * (0.5f + frac * (2.0f - 1.5f * frac));
@@ -619,7 +624,7 @@ private:
         }
     }
 
-    void _releaseVoicesUsingBuffer(const short *buf)
+    void _releaseVoicesUsingBuffer(const SampleSrc &buf)
     {
         for (int v = 0; v < VOICES; v++) {
             if (m_voice[v].active && m_voice[v].M == buf) {
@@ -662,7 +667,7 @@ private:
 
         gr.wrap = false;
         if (useLiveSource) {
-            gr.M = m_grainLiveRing;
+            gr.M = SampleSrc{ m_grainLiveRing, nullptr };
             gr.len = kGrainLiveRingSpan;
             gr.wrap = true;
             gr.rate = vo.rate * _grainPitchRatio();
@@ -794,11 +799,11 @@ private:
         }
     }
 
-    bool _recBuffers(short *&dm, int &maxLen, int *&lenp)
+    bool _recBuffers(PoolTrack *&dm, int &maxLen, int *&lenp)
     {
-        if (m_recTarget == -1) { dm = m_chromM; maxLen = CHROM_MAX; lenp = &m_chromLen; return true; }
+        if (m_recTarget == -1) { dm = &m_chromM; maxLen = CHROM_MAX; lenp = &m_chromLen; return true; }
         if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) {
-            dm = m_drumM[m_recTarget];
+            dm = &m_drumM[m_recTarget];
             maxLen = DRUM_MAX; lenp = &m_drumLen[m_recTarget]; return true;
         }
         return false;
@@ -807,13 +812,15 @@ private:
     void _startRecord(int target)
     {
         if (target >= 0 && target < NUM_DRUM) {
-            _releaseVoicesUsingBuffer(m_drumM[target]);
+            _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_drumM[target] });
             m_drumLoaded[target] = false;
             m_drumLen[target] = 0;
+            m_drumM[target].clear();
         } else if (target == -1) {
-            _releaseVoicesUsingBuffer(m_chromM);
+            _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_chromM });
             m_chromLoaded = false;
             m_chromLen = 0;
+            m_chromM.clear();
         }
         m_recActive = true;
         m_recTarget = target;
@@ -824,45 +831,46 @@ private:
     {
         if (m_recTarget == -2) return;
         m_recActive = false;
-        short *dm; int maxLen; int *lenp;
+        PoolTrack *dm; int maxLen; int *lenp;
         if (!_recBuffers(dm, maxLen, lenp)) { m_recTarget = -2; return; }
         int len = *lenp;
-        int trimmed = _autoTrim(dm, len);
+        int trimmed = _autoTrim(*dm, len);
         *lenp = trimmed;
         if (m_recTarget == -1) m_chromLoaded = (trimmed > 0);
         else if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) m_drumLoaded[m_recTarget] = (trimmed > 0);
         m_recTarget = -2;
     }
 
-    static int _autoTrim(short *M, int len)
+    static int _autoTrim(PoolTrack &M, int len)
     {
-        if (len <= 0) return 0;
+        if (len <= 0) { M.clear(); return 0; }
         int start = -1, end = -1;
         for (int i = 0; i < len; i++) {
-            int a = M[i]; if (a < 0) a = -a;
+            int a = (int)M.read(i); if (a < 0) a = -a;
             if (a > TRIM_THRESH) { if (start < 0) start = i; end = i; }
         }
-        if (start < 0 || end < start) return 0;
+        if (start < 0 || end < start) { M.clear(); return 0; }
         if (start > PREROLL) start -= PREROLL; else start = 0;
         int newLen = end - start + 1;
         if (start > 0) {
-            memmove(M, M + start, sizeof(short) * newLen);
+            for (int i = 0; i < newLen; i++) M.write(i, M.read(i + start));
         }
+        M.releaseFrom(newLen);
         int fin = newLen < LEAD_DECLICK ? newLen : LEAD_DECLICK;
         for (int i = 0; i < fin; i++) {
             float g = (float)i / (float)fin;
-            M[i] = (short)(M[i] * g);
+            M.write(i, (float)(short)(M.read(i) * g));
         }
         int fout = newLen < EDGE_FADE ? newLen : EDGE_FADE;
         for (int i = 0; i < fout; i++) {
             float g = (float)i / (float)fout;
             int j = newLen - 1 - i;
-            M[j] = (short)(M[j] * g);
+            M.write(j, (float)(short)(M.read(j) * g));
         }
         return newLen;
     }
 
-    int _spawnVoice(const short *M, int len, double rate, bool sustain, int note, bool isChrom, float velGain)
+    int _spawnVoice(SampleSrc M, int len, double rate, bool sustain, int note, bool isChrom, float velGain)
     {
         if (len <= 0) return -1;
         int slot = -1; unsigned oldest = 0xFFFFFFFF;
@@ -919,7 +927,7 @@ private:
         float velGain = (float)(vel < 1 ? 1 : (vel > 127 ? 127 : vel)) / 127.0f;
         int k = keyIndex(note);
         if (k >= 0 && m_drumLoaded[k]) {
-            int slot = _spawnVoice(m_drumM[k], m_drumLen[k], 1.0, false, -1, false, velGain);
+            int slot = _spawnVoice(SampleSrc{ nullptr, &m_drumM[k] }, m_drumLen[k], 1.0, false, -1, false, velGain);
             if (slot >= 0 && m_granOn) m_voice[slot].granular = true;
             return;
         }
@@ -928,11 +936,11 @@ private:
                 if (m_voice[v].active && m_voice[v].sustain && m_voice[v].note == note)
                     _releaseChromVoice(m_voice[v]);
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
-            int slot = _spawnVoice(m_chromM, m_chromLen, rate, true, note, true, velGain);
+            int slot = _spawnVoice(SampleSrc{ nullptr, &m_chromM }, m_chromLen, rate, true, note, true, velGain);
             if (slot >= 0 && m_granOn) m_voice[slot].granular = true;
         } else if (m_granOn) {
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
-            int slot = _spawnVoice(m_grainLiveRing, kGrainLiveRingSpan, rate, true, note, true, velGain);
+            int slot = _spawnVoice(SampleSrc{ m_grainLiveRing, nullptr }, kGrainLiveRingSpan, rate, true, note, true, velGain);
             if (slot >= 0) m_voice[slot].granular = true;
         }
     }
@@ -961,11 +969,11 @@ private:
         }
     }
 
-    short *m_chromM;
+    PoolTrack m_chromM;
     int    m_chromLen;
     volatile bool m_chromLoaded;
 
-    short *m_drumM[NUM_DRUM];
+    PoolTrack m_drumM[NUM_DRUM];
     int    m_drumLen[NUM_DRUM];
     volatile bool m_drumLoaded[NUM_DRUM];
 

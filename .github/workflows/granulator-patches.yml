@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/granulator-patches/**'
       - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/sample_pool.*'
       - 'src/control/apc_grid.cpp'
       - '.github/workflows/granulator-patches.yml'
   workflow_dispatch:
@@ -23,7 +24,7 @@ jobs:
       - name: Build the harness against sampler.h
         run: |
           g++ -O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler \
-            tools/granulator-patches/render_patches.cpp -o render_patches
+            tools/granulator-patches/render_patches.cpp src/dsp/sample_pool.cpp -o render_patches
 
       - name: Generate the patch table from kGranPatches
         run: python3 tools/granulator-patches/generate_patches.py src/control/apc_grid.cpp patches.tsv

@@ -17,7 +17,8 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 # Working rules
 
 - No comments in code ever (C++/.dsp/JS/shell/YAML, `.gitignore`); 1 sighting: sweep file. Exempt: `#!`, `# syntax=docker/dockerfile:1`, `# shellcheck disable=`, commented-out keys in `config/aloop.conf`, `vendor/` + regenerated Faust.
-- A `dsp/loop.dsp` change publishes its `tools/loop-quantization-sim/` mirror in the same commit; the simulator is the model for every loop-timing rule.
+- The loopers run in C++ (`src/dsp/loop_engine.cpp`, ADR-040); `dsp/loop.dsp` is its parity reference. A loop-timing change edits the engine, `dsp/loop.dsp` and the `tools/loop-quantization-sim/` mirror in the same commit, and `tools/loop-engine-parity/run.sh` must pass; the simulator is the model for every loop-timing rule.
+- No fixed per-surface audio buffers: every recording/sampling surface borrows 4096-sample chunks from `samplePool()` (`src/dsp/sample_pool.h`, `pool_mb`, default 35 % of RAM) and returns them on arm/erase/clear/trim/export; never acquire outside the audio thread's per-chunk path or `mmap` on it.
 - Never add audio-path latency: ~7 ms must never grow, even temporarily; stop + ask first. Exempt: engaged wet effect's own algorithmic latency.
 - Effect parity (#3): every effect must do for resample (`recordTap`) what it does for live input (`inputFxOut`) + cue (`filtOut`); `dubGateLfoStage` on `recordTap`+`filtOut`, NOT `inputFxOut`. The CI parity gate catches the un-fix. (archive#effect-parity)
 - No WSL/Docker; missing compute = GitHub CI/CD (`gh`). WebSearch before irreversible hw steps; Windows Firewall silently black-holes Pi: rule it out before blaming netboot/SSH.
@@ -39,7 +40,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 
 - Pi 4 boots from its own SD AND is the netboot server, so `.netboot-serve`/`.netboot-update-sha` never change its binary: hot-deploy = sftp CI artifact to `/opt/aloop/aloop` + `rc-service aloop restart`. `nproc`=2 EXPECTED (cmdline isolates 1,3 for RT audio). Hot-deploys live on tmpfs, so a power cycle drops every deploy; persisting a build is OPEN (PRD `decision-reboot-persistence`). (archive#device-binaries)
 - Image traps: `boot_tree_apkovl` MUST stamp `.default_boot_services` or `/lib/modules`, `/proc/asound`, `usb_gadget/` never appear; `aloop` OpenRC needs `rc_ulimit="-l unlimited -r 95"` in its service file (not `local.d`) + `depend()` `after local autoap`; vendor alsa-lib + lilv as real `.so`s under `vendor/lib-aarch64/`; split `faust2lv2` (only the final `-shared .so` targets the device); `objdump -p foo.so | grep NEEDED` > `libc.musl-aarch64.so.1`.
-- `disable_core3_lv2 = 1` in `/etc/aloop.conf` makes the worker skip `homeFx.process()`/`userFx.process()`: fully silent, survives restart; match it before debugging silence as a code bug. Loop engine is TWO halves (`aloop_pre.dsp`/`aloop_post.dsp`) around `delayverb.lv2`: both must update `audio_thread.cpp` includes in the SAME commit or CI ships an engine-less binary.
+- `disable_core3_lv2 = 1` in `/etc/aloop.conf` makes the worker skip `homeFx.process()`/`userFx.process()`: fully silent, survives restart; match it before debugging silence as a code bug. Faust engine is TWO halves (`aloop_pre.dsp`/`aloop_post.dsp`) around `delayverb.lv2`, fed `loopSum` by the C++ `LoopEngine`: both must update `audio_thread.cpp` includes in the SAME commit or CI ships an engine-less binary.
 - No `/dev/snd/seq`: MIDI uses `snd_rawmidi` on `hw:CARD,DEV,SUB`, enumerated PERIODICALLY or a late controller never opens; `midi.cpp`'s 100 ms poll is too coarse for 24 PPQN -> `midi_clock.cpp` runs its own thread off `LinkBridge::beatNow()`.
 
 # Deploy, netboot, CI
@@ -91,7 +92,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 
 ## Compiler flags
 
-- `-vec -fun -dfs -vs 32 -nvi -ct 0` at every real `faust` invocation; `-mcpu=cortex-a72` at target-compile steps only; `-O3`, no `-Ofast`/`-march=native`/`-mapp`/fast-math/`-mem`/`-vs 16`, and never `-omp`/`-sch` (fights `pthread_setaffinity_np`). DSP gotchas: `&` binds tighter than `>`/`<`; `par()`-replicated UI controls RE-ELABORATE per call site; no runtime branching (`select2`/`ba.if` pick among ALREADY-COMPUTED signals); recursion `namedStep ~ _` (no lambda left of `~`).
+- `-vec -fun -dfs -vs 32 -nvi -ct 0` at every real `faust` invocation; `-mcpu` at target-compile steps only (`ALOOP_MCPU`: `cortex-a72` Pi 4, `cortex-a53` Pi 3B+/Zero 2 W, CI artifact `aloop-aarch64-musl-a53`); `-O3`, no `-Ofast`/`-march=native`/`-mapp`/fast-math/`-mem`/`-vs 16`, and never `-omp`/`-sch` (fights `pthread_setaffinity_np`). DSP gotchas: `&` binds tighter than `>`/`<`; `par()`-replicated UI controls RE-ELABORATE per call site; no runtime branching (`select2`/`ba.if` pick among ALREADY-COMPUTED signals); recursion `namedStep ~ _` (no lambda left of `~`).
 
 ## Free-transpose engine (`soladSnacOctaver.h`)
 
@@ -130,7 +131,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - Controller profiles: `controller_registry.h` selects every profile matching the opened card's USB id (else its `/proc/asound/cards` name), opens each on its own port, and `ControllerSurface` rewrites to APC messages and redraws the APC LED shadow in the device palette; tables are data in `controller_tables.h` (APC `09e8:0027` passes through; `midi_clock.cpp` excludes every recognised controller from the clock output). `docs/CONTROLLERS.md` is generated by `controller-profile-harness --layouts` and CI diffs it. Every non-APC number is an UNWITNESSED assumption until captured from a real unit; correct the table, not the code.
 - Input routing: pads 14/22 (col 6 rows 1-2) toggle capture ch1/ch2 between recordable and mixer-only passthrough; split = complementary ramped gains in `worker()`, NEVER Faust (codegen cliff). Both recordable => `fin` bit-identical to the old mono sum, `mixOnlyBuf` exactly 0.
 - SUSTAINGATE is at the END of the master chain, so master and record are the SAME process; `snapGate` is REQUIRED on `si.smoo`. Mixer/passthrough channels are UNGATED and never reach `recordTap`. (archive#sustaingate-and-snapgate)
-- Groove: `kApcBeatPadNotes={15,23,31,39}`; `fx/shuffle/mode` (0..4) picks `kGrooveSwings[5]`, pad N offset `kGrooveSwings[N]`, not `[N-1]`; ODD cells delayed `(ratio-0.5)*2*gridBeats*grooveBeatLen`, capped `kGrooveSwingMaxSeconds = 0.040`. `grooveBeatLen` is TEMPO-derived (`sr*60/(recordedBpm*effSpeed)`, else Link bpm, else 120): never `masterLen/recordedBeats`. `dsp/loop.dsp` varispeed NO deadzone (`varispeedActive=(effSpeed!=1.0)|vBaked` exact).
+- Groove: `kApcBeatPadNotes={15,23,31,39}`; `fx/shuffle/mode` (0..4) picks `kGrooveSwings[5]`, pad N offset `kGrooveSwings[N]`, not `[N-1]`; ODD cells delayed `(ratio-0.5)*2*gridBeats*grooveBeatLen`, capped `kGrooveSwingMaxSeconds = 0.040`. `grooveBeatLen` is TEMPO-derived (`sr*60/(recordedBpm*effSpeed)`, else Link bpm, else 120): never `masterLen/recordedBeats`. Varispeed NO deadzone (`varispeedActive=(manualSpeed!=1.0)|vBaked` exact): never `effSpeed`, which carries the Link tempo ratio and made the head glide back after a release (ADR-040).
 
 ## Content phase-anchor
 

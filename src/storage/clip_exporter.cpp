@@ -47,7 +47,7 @@ void writeU16LE(uint8_t* p, uint16_t v) {
 ClipExporter::ClipExporter(std::string mountPoint, int sampleRate)
     : m_mountPoint(std::move(mountPoint)), m_sampleRate(sampleRate) {
     for (int lp = 0; lp < kClipExporterMaxLoopers; lp++) {
-        m_looperCaptureBuf[lp] = new float[(size_t)kClipExporterMaxLen];
+        m_looperCapture[lp].reserve(&samplePool(), kClipExporterMaxLen);
     }
     m_worker = std::thread([this] { workerLoop(); });
 }
@@ -55,11 +55,11 @@ ClipExporter::ClipExporter(std::string mountPoint, int sampleRate)
 ClipExporter::~ClipExporter() {
     m_stopWorker.store(true, std::memory_order_release);
     if (m_worker.joinable()) m_worker.join();
-    for (int lp = 0; lp < kClipExporterMaxLoopers; lp++) delete[] m_looperCaptureBuf[lp];
+    releaseCaptures();
 }
 
 void ClipExporter::trigger(const bool* looperHasContent, const float* looperWrapLen, unsigned now_ms) {
-    ClipExportState cur = m_state.load(std::memory_order_relaxed);
+    ClipExportState cur = m_state.load(std::memory_order_acquire);
     if (cur == ClipExportState::Capturing || cur == ClipExportState::Writing) return;
 
     bool anyContent = false;
@@ -77,6 +77,7 @@ void ClipExporter::trigger(const bool* looperHasContent, const float* looperWrap
     }
 
     m_saveDir = makeUniqueSaveDir(now_ms);
+    releaseCaptures();
 
     for (int lp = 0; lp < kClipExporterMaxLoopers; lp++) {
         if (!looperHasContent[lp]) {
@@ -89,6 +90,15 @@ void ClipExporter::trigger(const bool* looperHasContent, const float* looperWrap
         m_looperTargetSamples[lp] = wrapLen;
         m_looperCapturedSamples[lp] = 0;
     }
+    uint64_t chunksNeeded = 0;
+    for (int lp = 0; lp < kClipExporterMaxLoopers; lp++) {
+        if (m_looperArmed[lp]) chunksNeeded += (m_looperTargetSamples[lp] + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
+    }
+    const uint64_t headroom = samplePool().totalChunks() / 10;
+    if ((uint64_t)samplePool().freeChunks() < chunksNeeded + headroom) {
+        m_state.store(ClipExportState::Failed, std::memory_order_relaxed);
+        return;
+    }
     m_state.store(ClipExportState::Capturing, std::memory_order_relaxed);
 }
 
@@ -100,9 +110,16 @@ void ClipExporter::pushBlock(int looper, const float* samples, int n) {
     uint64_t remaining = m_looperTargetSamples[looper] - m_looperCapturedSamples[looper];
     if (remaining == 0) return;
     uint64_t take = std::min((uint64_t)n, remaining);
-    float* dst = m_looperCaptureBuf[looper] + m_looperCapturedSamples[looper];
-    for (uint64_t i = 0; i < take; i++) dst[i] = samples[i];
+    PoolTrack& dst = m_looperCapture[looper];
+    const int at = (int)m_looperCapturedSamples[looper];
+    for (uint64_t i = 0; i < take; i++) {
+        if (!dst.write(at + (int)i, samples[i])) m_poolDrops.fetch_add(1, std::memory_order_relaxed);
+    }
     m_looperCapturedSamples[looper] += take;
+}
+
+void ClipExporter::releaseCaptures() {
+    for (int lp = 0; lp < kClipExporterMaxLoopers; lp++) m_looperCapture[lp].clear();
 }
 
 bool ClipExporter::driveMounted() const {
@@ -148,6 +165,7 @@ void ClipExporter::workerLoop() {
         }
         m_writeRequested.store(false, std::memory_order_relaxed);
         bool ok = writeAllClips();
+        releaseCaptures();
         m_state.store(ok ? ClipExportState::Done : ClipExportState::Failed, std::memory_order_release);
     }
 }
@@ -163,7 +181,7 @@ std::string ClipExporter::makeUniqueSaveDir(unsigned now_ms) const {
     return m_mountPoint + "/aloop-clips/" + stamp;
 }
 
-bool ClipExporter::writeWavFile(const std::string& path, const float* samples, uint64_t n) const {
+bool ClipExporter::writeWavFile(const std::string& path, const PoolTrack& samples, uint64_t n) const {
     int fd = open(path.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
     if (fd < 0) return false;
     constexpr uint16_t kWavFormatPcm = 3;
@@ -186,14 +204,20 @@ bool ClipExporter::writeWavFile(const std::string& path, const float* samples, u
     memcpy(hdr + 36, "data", 4);
     writeU32LE(hdr + 40, dataBytes);
     if (write(fd, hdr, sizeof hdr) != (ssize_t)sizeof hdr) { close(fd); return false; }
-    constexpr size_t kWriteChunkBytes = 64 * 1024;
-    const char* src = reinterpret_cast<const char*>(samples);
-    size_t done = 0;
-    while (done < (size_t)dataBytes) {
-        size_t n = std::min(kWriteChunkBytes, (size_t)dataBytes - done);
-        ssize_t w = write(fd, src + done, n);
-        if (w <= 0) { close(fd); return false; }
-        done += (size_t)w;
+    static const float kSilence[SamplePool::kChunkSamples] = {};
+    uint64_t sampleDone = 0;
+    for (int slot = 0; sampleDone < n; slot++) {
+        const float* chunk = samples.chunkAt(slot);
+        const uint64_t count = std::min((uint64_t)SamplePool::kChunkSamples, n - sampleDone);
+        const char* src = reinterpret_cast<const char*>(chunk ? chunk : kSilence);
+        size_t bytes = (size_t)count * sizeof(float);
+        size_t done = 0;
+        while (done < bytes) {
+            ssize_t w = write(fd, src + done, bytes - done);
+            if (w <= 0) { close(fd); return false; }
+            done += (size_t)w;
+        }
+        sampleDone += count;
         std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
     close(fd);
@@ -216,7 +240,7 @@ bool ClipExporter::writeAllClips() {
         char fname[64];
         snprintf(fname, sizeof fname, "looper%02d.wav", lp);
         std::string path = m_saveDir + "/" + fname;
-        if (!writeWavFile(path, m_looperCaptureBuf[lp], m_looperTargetSamples[lp])) return false;
+        if (!writeWavFile(path, m_looperCapture[lp], m_looperTargetSamples[lp])) return false;
         clipFilenames.push_back(fname);
     }
 

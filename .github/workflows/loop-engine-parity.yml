@@ -1,0 +1,35 @@
+name: loop-engine-parity
+
+on:
+  push:
+    paths:
+      - 'dsp/loop.dsp'
+      - 'src/dsp/loop_engine.*'
+      - 'src/dsp/sample_pool.*'
+      - 'tools/loop-engine-parity/**'
+      - '.github/workflows/loop-engine-parity.yml'
+  pull_request:
+    paths:
+      - 'dsp/loop.dsp'
+      - 'src/dsp/loop_engine.*'
+      - 'src/dsp/sample_pool.*'
+      - 'tools/loop-engine-parity/**'
+      - '.github/workflows/loop-engine-parity.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install faust
+        run: sudo apt-get update && sudo apt-get install -y faust
+
+      - name: C++ loop engine on the shared pool matches dsp/loop.dsp
+        run: sh tools/loop-engine-parity/run.sh

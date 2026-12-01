@@ -136,6 +136,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " input2_mode = %15s", s) == 1) aloop::inputRecordableDefaults()[1] = strcmp(s, "passthrough") != 0;
         else if (sscanf(line, " usb_chunk_minutes = %d", &v) == 1) cfg.usbChunkMinutes = v;
         else if (sscanf(line, " usb_chunk_count = %d", &v) == 1) cfg.usbChunkCount = v;
+        else if (sscanf(line, " pool_mb = %d", &v) == 1) cfg.poolMb = v;
     }
     fclose(f);
     return cfg;

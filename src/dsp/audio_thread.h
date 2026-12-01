@@ -42,6 +42,7 @@ struct AudioConfig {
     std::string usbMountPoint = "/media/aloop-usb";
     int usbChunkMinutes = 10;
     int usbChunkCount = 6;
+    int poolMb = 0;
 };
 
 class AudioThread {
@@ -103,6 +104,11 @@ public:
         float    looperStateFlags[kLoopers] = {};
         float    looperLatencyBias[kLoopers] = {};
         bool     looperHasContent[kLoopers] = {};
+        uint32_t poolChunks = 0;
+        uint32_t poolFreeChunks = 0;
+        uint64_t poolExhausted = 0;
+        bool     poolLocked = false;
+        int      loopActiveLoopers = 0;
         uint64_t audioSampleCount = 0;
         uint64_t lastTakeArmSample = 0;
         double   lastTakeSpanSamples = 0.0;
