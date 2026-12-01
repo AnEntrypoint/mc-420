@@ -1,0 +1,66 @@
+name: pitch-tracker-bench
+
+on:
+  push:
+    paths:
+      - 'effects/home/faust/snacPeriodTracker.h'
+      - 'effects/home/faust/soladSnacOctaver.h'
+      - 'src/dsp/pitch_lock_guard.h'
+      - 'tools/pitch-tracker-bench/**'
+      - 'tools/corpus-level/**'
+      - '.github/workflows/pitch-tracker-bench.yml'
+  pull_request:
+    paths:
+      - 'effects/home/faust/snacPeriodTracker.h'
+      - 'effects/home/faust/soladSnacOctaver.h'
+      - 'src/dsp/pitch_lock_guard.h'
+      - 'tools/pitch-tracker-bench/**'
+      - 'tools/corpus-level/**'
+      - '.github/workflows/pitch-tracker-bench.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install numpy
+        run: pip install numpy
+
+      - name: Build the tracker and shifter benches
+        run: |
+          g++ -O3 -std=c++17 -Wall -I effects/home/faust -I tools/pitch-tracker-bench -o bench tools/pitch-tracker-bench/bench.cpp
+          g++ -O3 -std=c++17 -Wall -I effects/home/faust -I tools/pitch-tracker-bench -o shift tools/pitch-tracker-bench/shift.cpp
+
+      - name: Level-normalise the corpus and render the synthetic note changes
+        run: |
+          node tools/corpus-level/normalise-corpus.mjs --src test-audio-corpus/instruments --out work/normalised --rms 0.1
+          mkdir -p work/traces
+          ./bench synth work
+
+      - name: Track the corpus with the legacy and new trackers and run the pitch-lock guard
+        run: |
+          ./bench work/traces work/normalised/*.wav work/synth_leaps.f32 work/synth_vibrato.f32
+          args=""
+          for f in work/traces/*.new.f32; do args="$args $f ${f%.new.f32}.newg.f32"; done
+          ./bench guard $args
+
+      - name: Tracker gate
+        run: python3 tools/pitch-tracker-bench/score.py --traces work/traces --trackers legacy,new,newg --truth work/synth_truth.f32 --out pitch-tracker-bench.json --assert
+
+      - name: Shifter gate
+        run: ./shift
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pitch-tracker-bench
+          path: pitch-tracker-bench.json
+          retention-days: 14

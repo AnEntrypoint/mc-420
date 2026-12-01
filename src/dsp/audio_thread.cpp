@@ -6,6 +6,8 @@
 #include "sampler/sampler.h"
 #include "sample_pool.h"
 #include "loop_engine.h"
+#include "pitch_lock_guard.h"
+#include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/clip_exporter.h"
 
@@ -331,16 +333,11 @@ static void* worker(void*) {
         xposeNoteBuf[v].assign((size_t)N, 0.0f);
         xposeGateBuf[v].assign((size_t)N, 0.0f);
     }
-    std::vector<float> pitchTrackerBuf((size_t)N, 60.0f);
+    auto pitchLockTrackerPtr = std::make_unique<SnacPeriodTracker>();
+    SnacPeriodTracker& pitchLockTracker = *pitchLockTrackerPtr;
+    PitchLockGuard pitchLockGuard;
     float extFreqGuardAnchor = 0.0f;
-    float extFreqGuardPrevAnchor = 0.0f;
-    constexpr int kKnownPitchSlots = 8;
-    float extFreqGuardKnownHz[kKnownPitchSlots] = {};
-    int extFreqGuardKnownNext = 0;
     float extFreqTraceRaw = 0.0f;
-    float extFreqGuardCandidate = 0.0f;
-    int extFreqGuardStreakBlocks = 0;
-    int extFreqGuardSilenceBlocks = 0;
     constexpr float kExtFreqDetMaxHz = 1500.0f;
     std::vector<float> preFilterOutBuf((size_t)N, 0.0f);
     std::vector<float> loopHarmonyWetBuf((size_t)N, 0.0f);
@@ -501,9 +498,6 @@ static void* worker(void*) {
     userFx.loadDir(g_cfg.userDir, g_cfg.userFxCore);
     userFx.connect(N, ch);
 
-    Lv2Host pitchTrackerFx;
-    pitchTrackerFx.loadDir(g_cfg.pitchTrackerDir, g_cfg.homeFxCore);
-    pitchTrackerFx.connect(N, ch);
 
     Lv2Host delayVerbFxCue;
     delayVerbFxCue.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
@@ -1230,116 +1224,11 @@ static void* worker(void*) {
                 userFx.process(fin.data(), N);
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
-            if (pitchTrackerFx.hasPlugins()) {
-                std::copy(fin.begin(), fin.end(), pitchTrackerBuf.begin());
-                pitchTrackerFx.process(pitchTrackerBuf.data(), N);
-                float rawFreq = pitchTrackerBuf[N - 1];
+            {
+                for (int i = 0; i < N; i++) pitchLockTracker.tick(fin[(size_t)i]);
+                float rawFreq = pitchLockTracker.frequencyHz((float)g_cfg.sampleRate);
                 extFreqTraceRaw = rawFreq;
-                constexpr float kJumpMaxRatio = 1.6817928f;
-                constexpr int kOctaveConfirmBlocks = 60;
-                constexpr int kOctaveHardConfirmBlocks = 120;
-                constexpr float kOctaveToleranceRatio = 1.05f;
-                constexpr int kSilenceResetBlocks = 40;
-                constexpr int kFreshOnsetConfirmBlocks = 3;
-                constexpr float kFreshOnsetOctaveHalfRatio = 0.70710678f;
-                constexpr float kKnownPitchRatio = 1.05f;
-                auto rememberPitch = [&](float hz) {
-                    if (hz <= 0.0f) return;
-                    for (int slot = 0; slot < kKnownPitchSlots; slot++) {
-                        float knownHz = extFreqGuardKnownHz[slot];
-                        if (knownHz <= 0.0f) continue;
-                        float knownRatio = hz / knownHz;
-                        if (knownRatio < kKnownPitchRatio && knownRatio > 1.0f / kKnownPitchRatio) return;
-                    }
-                    extFreqGuardKnownHz[extFreqGuardKnownNext] = hz;
-                    extFreqGuardKnownNext = (extFreqGuardKnownNext + 1) % kKnownPitchSlots;
-                };
-                constexpr float kTrackerFloorHz = 60.0f;
-                constexpr float kTrackerFloorMarginHz = 0.5f;
-                bool rawAtTrackerFloor = rawFreq > 0.0f &&
-                    rawFreq < kTrackerFloorHz + kTrackerFloorMarginHz;
-                if (rawAtTrackerFloor) {
-                    extFreqGuardCandidate = 0.0f;
-                    extFreqGuardStreakBlocks = 0;
-                } else if (rawFreq <= 0.0f) {
-                    extFreqGuardCandidate = 0.0f;
-                    extFreqGuardStreakBlocks = 0;
-                    extFreqGuardSilenceBlocks++;
-                    if (extFreqGuardSilenceBlocks >= kSilenceResetBlocks) {
-                        extFreqGuardAnchor = 0.0f;
-                        extFreqGuardCandidate = 0.0f;
-                        extFreqGuardStreakBlocks = 0;
-                    }
-                } else {
-                    extFreqGuardSilenceBlocks = 0;
-                    bool freshOnset = extFreqGuardAnchor <= 0.0f;
-                    if (freshOnset) {
-                        bool candidatePlausible = extFreqGuardCandidate > 0.0f &&
-                            rawFreq < extFreqGuardCandidate * kJumpMaxRatio && rawFreq > extFreqGuardCandidate / kJumpMaxRatio;
-                        if (candidatePlausible) {
-                            extFreqGuardStreakBlocks++;
-                        } else {
-                            extFreqGuardCandidate = rawFreq;
-                            extFreqGuardStreakBlocks = 1;
-                        }
-                        int requiredStreak = kFreshOnsetConfirmBlocks;
-                        if (extFreqGuardPrevAnchor > 0.0f) {
-                            float prevAnchorRatio = rawFreq / extFreqGuardPrevAnchor;
-                            bool octaveJumpVsPrevAnchor =
-                                prevAnchorRatio < kFreshOnsetOctaveHalfRatio ||
-                                prevAnchorRatio > 1.0f / kFreshOnsetOctaveHalfRatio;
-                            if (octaveJumpVsPrevAnchor) {
-                                bool knownPitch = false;
-                                for (int slot = 0; slot < kKnownPitchSlots && !knownPitch; slot++) {
-                                    float knownHz = extFreqGuardKnownHz[slot];
-                                    if (knownHz <= 0.0f) continue;
-                                    float knownRatio = rawFreq / knownHz;
-                                    knownPitch = knownRatio < kKnownPitchRatio &&
-                                                 knownRatio > 1.0f / kKnownPitchRatio;
-                                }
-                                if (!knownPitch) requiredStreak = kOctaveHardConfirmBlocks;
-                            }
-                        }
-                        if (extFreqGuardStreakBlocks >= requiredStreak) {
-                            extFreqGuardAnchor = rawFreq;
-                            extFreqGuardCandidate = 0.0f;
-                            extFreqGuardStreakBlocks = 0;
-                            rememberPitch(rawFreq);
-                        }
-                    } else {
-                        bool plausibleVsAnchor = rawFreq < extFreqGuardAnchor * kJumpMaxRatio &&
-                                                 rawFreq > extFreqGuardAnchor / kJumpMaxRatio;
-                        if (plausibleVsAnchor) {
-                            constexpr float kAnchorSmoothCoeff = 0.25f;
-                            extFreqGuardAnchor = extFreqGuardAnchor * (1.0f - kAnchorSmoothCoeff) + rawFreq * kAnchorSmoothCoeff;
-                            extFreqGuardCandidate = 0.0f;
-                            extFreqGuardStreakBlocks = 0;
-                            rememberPitch(rawFreq);
-                        } else {
-                            bool candidatePlausible = extFreqGuardCandidate > 0.0f &&
-                                rawFreq < extFreqGuardCandidate * kJumpMaxRatio && rawFreq > extFreqGuardCandidate / kJumpMaxRatio;
-                            if (candidatePlausible) {
-                                extFreqGuardStreakBlocks++;
-                            } else {
-                                extFreqGuardCandidate = rawFreq;
-                                extFreqGuardStreakBlocks = 1;
-                            }
-                            float octaveRatioUp = rawFreq / (extFreqGuardAnchor * 2.0f);
-                            float octaveRatioDown = rawFreq / (extFreqGuardAnchor * 0.5f);
-                            bool octaveSuspicious =
-                                (octaveRatioUp < kOctaveToleranceRatio && octaveRatioUp > 1.0f / kOctaveToleranceRatio) ||
-                                (octaveRatioDown < kOctaveToleranceRatio && octaveRatioDown > 1.0f / kOctaveToleranceRatio);
-                            int requiredStreak = octaveSuspicious ? kOctaveHardConfirmBlocks : kOctaveConfirmBlocks;
-                            if (extFreqGuardStreakBlocks >= requiredStreak) {
-                                constexpr float kConfirmedJumpSmoothCoeff = 0.15f;
-                                extFreqGuardAnchor = extFreqGuardAnchor * (1.0f - kConfirmedJumpSmoothCoeff) + rawFreq * kConfirmedJumpSmoothCoeff;
-                                extFreqGuardCandidate = rawFreq;
-                                extFreqGuardStreakBlocks = requiredStreak - 1;
-                            }
-                        }
-                    }
-                }
-                if (extFreqGuardAnchor > 0.0f) extFreqGuardPrevAnchor = extFreqGuardAnchor;
+                extFreqGuardAnchor = pitchLockGuard.update(rawFreq);
             }
             if (extFreqDetZone) {
                 float extHz = extFreqGuardAnchor;
