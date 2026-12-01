@@ -92,7 +92,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 
 ## Compiler flags
 
-- `-vec -fun -dfs -vs 32 -nvi -ct 0` at every real `faust` invocation; `-mcpu` at target-compile steps only (`ALOOP_MCPU`: `cortex-a72` Pi 4, `cortex-a53` Pi 3B+/Zero 2 W, CI artifact `aloop-aarch64-musl-a53`); `-O3`, no `-Ofast`/`-march=native`/`-mapp`/fast-math/`-mem`/`-vs 16`, and never `-omp`/`-sch` (fights `pthread_setaffinity_np`). DSP gotchas: `&` binds tighter than `>`/`<`; `par()`-replicated UI controls RE-ELABORATE per call site; no runtime branching (`select2`/`ba.if` pick among ALREADY-COMPUTED signals); recursion `namedStep ~ _` (no lambda left of `~`).
+- `-vec -fun -dfs -vs 32 -nvi -ct 0` at every real `faust` invocation; `-mcpu` at target-compile steps only (`ALOOP_MCPU`: `cortex-a72` Pi 4, `cortex-a53` Pi 3B+/Zero 2 W: every aarch64 binary and LV2 bundle is built for both, the A53 artifacts carry `-a53` (`aloop-aarch64-musl-a53`, `delayverb-lv2-a53`, ...), and `BOARD=pi3` (build-image, serve-netboot-win, refresh-apkovl; dsp-hotdeploy `--board pi3|zero2`) picks them, falling back to the A72 artifact on older runs); `-O3`, no `-Ofast`/`-march=native`/`-mapp`/fast-math/`-mem`/`-vs 16`, and never `-omp`/`-sch` (fights `pthread_setaffinity_np`). DSP gotchas: `&` binds tighter than `>`/`<`; `par()`-replicated UI controls RE-ELABORATE per call site; no runtime branching (`select2`/`ba.if` pick among ALREADY-COMPUTED signals); recursion `namedStep ~ _` (no lambda left of `~`).
 
 ## Free-transpose engine (`soladSnacOctaver.h`)
 
