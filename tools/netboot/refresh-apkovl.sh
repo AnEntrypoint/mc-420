@@ -16,11 +16,18 @@ green_run() {
   gh api "/repos/$REPO/actions/workflows/$1/runs?head_sha=$PIN&status=success&per_page=1" \
     -q '.workflow_runs[0].id // empty'
 }
+case "${BOARD:-pi4}" in pi3) ARTIFACT_SUFFIX=-a53 ;; *) ARTIFACT_SUFFIX= ;; esac
 fetch_artifact() {
   RUN=$1
   NAME=$2
   DEST=$3
-  AID=$(gh api "/repos/$REPO/actions/runs/$RUN/artifacts" \
+  AID=""
+  if [ -n "$ARTIFACT_SUFFIX" ]; then
+    AID=$(gh api "/repos/$REPO/actions/runs/$RUN/artifacts" \
+      -q "first(.artifacts[] | select(.name==\"$NAME$ARTIFACT_SUFFIX\") | .id) // empty")
+    [ -n "$AID" ] || echo "no $NAME$ARTIFACT_SUFFIX on run $RUN, using the cortex-a72 $NAME" >&2
+  fi
+  [ -n "$AID" ] || AID=$(gh api "/repos/$REPO/actions/runs/$RUN/artifacts" \
     -q "first(.artifacts[] | select(.name==\"$NAME\") | .id) // empty")
   [ -n "$AID" ] || { echo "artifact $NAME missing on run $RUN" >&2; exit 5; }
   mkdir -p "$DEST"

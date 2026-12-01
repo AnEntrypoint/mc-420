@@ -24,6 +24,14 @@ concurrency:
 jobs:
   home-fx-lv2:
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mcpu: cortex-a72
+            suffix: ''
+          - mcpu: cortex-a53
+            suffix: '-a53'
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +93,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=${{ matrix.mcpu }} -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -107,13 +115,21 @@ jobs:
       - name: Upload home-FX LV2 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: home-fx-lv2
+          name: home-fx-lv2${{ matrix.suffix }}
           path: effects/home/*.lv2
           if-no-files-found: error
           retention-days: 3
 
   guitar-lofi-fx-lv2:
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mcpu: cortex-a72
+            suffix: ''
+          - mcpu: cortex-a53
+            suffix: '-a53'
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -160,7 +176,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=${{ matrix.mcpu }} -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -182,13 +198,21 @@ jobs:
       - name: Upload guitar+lofi-fx LV2 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: guitar-lofi-fx-lv2
+          name: guitar-lofi-fx-lv2${{ matrix.suffix }}
           path: effects/home/*.lv2
           if-no-files-found: error
           retention-days: 3
 
   pitchtracker-lv2:
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mcpu: cortex-a72
+            suffix: ''
+          - mcpu: cortex-a53
+            suffix: '-a53'
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -247,7 +271,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=${{ matrix.mcpu }} -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -269,13 +293,21 @@ jobs:
       - name: Upload PitchTracker LV2 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: pitchtracker-lv2
+          name: pitchtracker-lv2${{ matrix.suffix }}
           path: effects/pitchtracker/*.lv2
           if-no-files-found: error
           retention-days: 3
 
   delayverb-lv2:
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mcpu: cortex-a72
+            suffix: ''
+          - mcpu: cortex-a53
+            suffix: '-a53'
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -322,7 +354,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=${{ matrix.mcpu }} -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -344,7 +376,7 @@ jobs:
       - name: Upload DelayVerb LV2 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: delayverb-lv2
+          name: delayverb-lv2${{ matrix.suffix }}
           path: effects/delayverb/*.lv2
           if-no-files-found: error
           retention-days: 3
