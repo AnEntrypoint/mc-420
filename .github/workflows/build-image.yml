@@ -46,10 +46,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p dl/bin dl/lv2
-          BIN_RUN=$(gh run list --workflow build-binary.yml --status success \
-                    --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
-          LV2_RUN=$(gh run list --workflow build-lv2.yml --status success \
-                    --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          pick() {
+            for i in $(seq 1 40); do
+              busy=$(gh run list --workflow "$1" --limit 15 --json headSha,status --jq "[.[] | select(.headSha == \"$SHA\" and .status != \"completed\")] | length" 2>/dev/null || echo 0)
+              [ "$busy" = 0 ] && break
+              sleep 30
+            done
+            gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null || true
+          }
+          sleep 60
+          BIN_RUN=$(pick build-binary.yml)
+          LV2_RUN=$(pick build-lv2.yml)
           echo "binary run: ${BIN_RUN:-none}   lv2 run: ${LV2_RUN:-none}"
           [ -n "$BIN_RUN" ] && gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin || echo "no binary artifact yet"
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2 || echo "no home-fx-lv2 artifact yet"
