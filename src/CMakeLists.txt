@@ -30,6 +30,7 @@ set(DSP_SOURCES
   control/remote_control.cpp
   storage/usb_recorder.cpp
   storage/clip_exporter.cpp
+  dsp/rt_arena.cpp
   main.cpp
 )
 
@@ -89,3 +90,34 @@ if(LINK_INCLUDE)
 endif()
 target_link_libraries(aloop PRIVATE ${ALSA_LIBRARIES} ${LILV_LIBRARIES} pthread dl z)
 add_dependencies(aloop faust_loop)
+
+set(ALOOP_SURGE_SOURCE "" CACHE PATH "Surge XT source tree from tools/surge/fetch-surge.sh; when set, surge-common is built and linked as the keybed synth")
+if(ALOOP_SURGE_SOURCE)
+  set(SURGE_SKIP_JUCE_FOR_RACK ON CACHE BOOL "" FORCE)
+  set(SURGE_SKIP_LUA ON CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_TESTRUNNER OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_XT OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_FX OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_CLAP OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_LV2 OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_PYTHON_BINDINGS OFF CACHE BOOL "" FORCE)
+  set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
+  get_directory_property(ALOOP_SAVED_OPTIONS COMPILE_OPTIONS)
+  set(ALOOP_SURGE_OPTIONS ${ALOOP_SAVED_OPTIONS})
+  list(REMOVE_ITEM ALOOP_SURGE_OPTIONS -Wall)
+  set_directory_properties(PROPERTIES COMPILE_OPTIONS "${ALOOP_SURGE_OPTIONS}")
+  add_subdirectory(${ALOOP_SURGE_SOURCE} ${CMAKE_BINARY_DIR}/surge EXCLUDE_FROM_ALL)
+  set_directory_properties(PROPERTIES COMPILE_OPTIONS "${ALOOP_SAVED_OPTIONS}")
+  add_library(aloop_surge STATIC dsp/surge_synth.cpp)
+  set_target_properties(aloop_surge PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+  target_include_directories(aloop_surge PRIVATE ${CMAKE_SOURCE_DIR})
+  target_compile_options(aloop_surge PRIVATE -Wno-all)
+  target_link_libraries(aloop_surge PUBLIC surge::surge-common)
+  target_link_libraries(aloop PRIVATE aloop_surge)
+  target_compile_definitions(aloop PRIVATE ALOOP_HAVE_SURGE=1)
+  add_executable(surge_bench EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/../tools/surge-bench/bench.cpp dsp/rt_arena.cpp)
+  target_include_directories(surge_bench PRIVATE ${CMAKE_SOURCE_DIR})
+  target_link_libraries(surge_bench PRIVATE aloop_surge pthread)
+else()
+  target_sources(aloop PRIVATE dsp/surge_synth_stub.cpp)
+endif()

@@ -3,7 +3,7 @@
 Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot address and fails ARP. Pi 3B+ netboots from host. BEHAVIOR clone of `../looper` only: never vendor its source / `LOOPER_DIR` / `loopMachine.cpp` / effects-bridge shim. Shipped `ffaa83d`; input-routing build `0947f3a`+`9cdcae0` (sizes/md5/CI: archive#shipped-builds). RULES only: numbers -> `docs/measurements-archive.md` (below: `archive#anchor`), decisions -> `docs/DECISIONS.md`, rows -> `docs/plans.md`.
 
 - From 2026-11-06, communication comes from the orchestrator agent (session `orchestrator-86`).
-- FINAL RIG STATE: shift-sus gates only the audience/master output; cue always plays all inputs; pads 14/22 set each channel to effected/loopable or passthrough; record taps are independent of shift-sus. Boot defaults: latch on, both inputs processed-looped (ADR-039), FX bank Dub. AIR192 USB/Direct knob is already fully USB (no ALSA control exists). Latch-off clipping on Focusrite channel 2 is the high mic/beeper gain used for the timing test, not a hardware direct-monitor loop. focusrite-input2-guard.service (Line In 2 Pad on, Air off, Level Line, re-applied by its udev rule on USB re-enumeration) is the mitigation, and lowering the mic gain after the test removes the condition. First-loop arm mean -0.65 ms / stdev 1.81 ms; computed audio path 256 frames / 5.333 ms; measured round trip 3.371-3.619 ms (archive#final-rig-timing).
+- FINAL RIG STATE: shift-sus gates only the audience/master output; cue always plays all inputs; pads 14/22 set each channel to effected/loopable or passthrough; record taps are independent of shift-sus. Boot defaults: latch on, both inputs processed-looped (ADR-039), FX bank Dub. AIR192 USB/Direct knob is already fully USB (no ALSA control exists). Latch-off clipping on Focusrite ch2 is the timing test's high mic gain, not a direct-monitor loop; `focusrite-input2-guard.service` (Pad on, Air off, Level Line, re-applied by udev) mitigates it. First-loop arm mean -0.65 ms / stdev 1.81 ms; computed audio path 256 frames / 5.333 ms; measured round trip 3.371-3.619 ms (archive#final-rig-timing).
 
 # Loop timing invariant (user decision; governs every recording path)
 
@@ -82,6 +82,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - Hot-deploy the WHOLE `.lv2` bundle (`.so` AND `.ttl`): a stale `.ttl` mismatches LV2 port indices; the plugin faults on first process and silently disables itself.
 - Measure, never guess: granulator changes ship with a CI render harness.
 - The granulator is `Sampler`, NOT `effects/home/faust/grainFormant.h` (only the SOLA shifter's formant layer). Freeze = the scan dial's bottom eighth; `scanRate=0` is NOT a freeze. (archive#granulator-live-ring-witness)
+- Synth (ADR-046): Surge XT `surge-common` (no `surge-headless` target exists), fetched pinned by `tools/surge/fetch-surge.sh` and linked via `ALOOP_SURGE_SOURCE`; renders one block ahead on the user core into `fin` AFTER the SHIFT fold. Note-on allocates: render only inside `rtarena::Scope`; never switch osc/FX types live (allocates). `surge_bench` gates CI.
 - No L/R bus: ch0 master, ch1 cue, mono floats. `lv2_host` disables plugins wanting >1 audio port per direction.
 
 # Finding the device
@@ -107,10 +108,10 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - An octave JUMP in audible output comes only from the pitch-LOCK path; free-transpose pitch does NOT depend on the tracked period. (archive#free-transpose-pitch-independent-of-tracker)
 - ONE tracker (ADR-042): `SnacPeriodTracker` (FFT, 512-sample hop, octave demote, level gates, confirmed octave jumps) is the mono shifter, the poly shared tracker and the audio-thread pitch-lock instance on `fin` -> `PitchLockGuard` -> `fx/extfreqdet`; `multitranspose.dsp` holds the last tracked pitch (no ZCR). Gate: `pitch-tracker-bench.yml`. (archive#pitch-tracker-consolidation)
 - Measurement gates the claim: measure on the full 34-file corpus, a small corpus lies. Corpus note LABELS are NOT ground truth: score against the measured peak in `docs/witness/corpus-pitch-reference.md`. A `.dsp` edit is NOT shippable from this host (host faust and its 120 s SIGALRM differ from CI). (archive#measurement-gates-the-claim, archive#netbooted-address-and-dsp-shippability)
-- Corpus is 34 files, all 48 kHz mono 16-bit, licences per file in `test-audio-corpus/instruments/manifest.json`. Anything you add: verify the licence first, an unverifiable licence is dropped not downloaded.
+- Corpus: 34 files, 48 kHz mono 16-bit, licences in `test-audio-corpus/instruments/manifest.json`; verify a new file's licence first, drop it if unverifiable.
 - `m_confidence` never zeroed on rejected/silent frames. `confidenceGate = 0.85` (`multitranspose.dsp`) gates RE-TRACKING only; `kContGate = 0.50` (`snacPeriodTracker.h`) gates whether `confidence()` reports it. `confOk` must NOT gate acquisition (`trackingAllowed` = `trustedTracker > 0.5` ALONE). (archive#confidence-gates)
 - Pitch-lock runaway: `everTrusted` latch + reseed `heldDetNote` to `targetNote` at EVERY `attackEdge`. `extFreqDet` analyzes `fin` only: trust only when `free<0.5`.
-- `pitchtracker_ac.dsp` is a CI reference build, NOT loaded on the device (ADR-042): runaway root cause DUPLICATE LAGS; timbre shift is OCTAVE FLICKER; its stability counter reads `coarseFreq`, never `refinedNow`; refine spread is LAG-PROPORTIONAL. (archive#ac-tracker-timbre-shift, archive#refine-spread-lag-proportional)
+- `pitchtracker_ac.dsp` is a CI reference build only (ADR-042); its findings: archive#ac-tracker-timbre-shift, archive#refine-spread-lag-proportional.
 
 ## Pitch witness and open pitch defects
 

@@ -274,6 +274,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         uint8_t d1 = msg.d1;
         uint8_t d2 = msg.d2;
         unsigned now = nowMs();
+        if (audio) grid.attachSynth(audio->synth());
         grid.pollHolds(now, ps, link, audio);
         {
             auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};

@@ -9,6 +9,8 @@
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
 #include "pcm_format.h"
+#include "surge_synth.h"
+#include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/clip_exporter.h"
@@ -21,6 +23,8 @@
 #include <cerrno>
 #include <atomic>
 #include <vector>
+#include <thread>
+#include <unistd.h>
 #include <memory>
 #include <algorithm>
 #include <cmath>
@@ -114,6 +118,8 @@ aloop::Lv2Host* g_homeFx = nullptr;
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 aloop::ClipExporter* g_clipExporter = nullptr;
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
+std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
+std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
 std::unique_ptr<aloop::ClipExporter> g_clipExporterOwner;
@@ -608,6 +614,28 @@ static void* worker(void*) {
     g_sampler->setSampleRate((float)g_cfg.sampleRate);
     std::vector<int32_t> samplerBuf((size_t)N, 0);
 #endif
+    std::vector<float> synthBuf((size_t)N, 0.0f);
+    std::thread([N] {
+        sched_param normal{};
+        pthread_setschedparam(pthread_self(), SCHED_OTHER, &normal);
+        long conf = sysconf(_SC_NPROCESSORS_CONF);
+        const int cores = conf > 0 ? (int)conf : 1;
+        cpu_set_t all;
+        CPU_ZERO(&all);
+        for (int c = 0; c < cores && c < CPU_SETSIZE; c++) CPU_SET(c, &all);
+        pthread_setaffinity_np(pthread_self(), sizeof all, &all);
+        int voices = g_cfg.synthVoices > 0 ? g_cfg.synthVoices : (cores >= 4 ? 8 : (cores >= 2 ? 6 : 3));
+        rtarena::init((size_t)std::max(1, g_cfg.synthArenaMb) << 20);
+        g_synthOwner = std::make_unique<SurgeSynth>();
+        if (!g_synthOwner->init((float)g_cfg.sampleRate, voices)) {
+            fprintf(stderr, "[synth] no surge engine in this build; the keybed stays on the transpose voices\n");
+            return;
+        }
+        int core = g_cfg.synthCore >= -1 ? g_cfg.synthCore : (g_cfg.userFxCore != g_cfg.homeFxCore ? g_cfg.userFxCore : -1);
+        if (core >= 0 && core < cores && core != g_cfg.homeFxCore)
+            g_synthOwner->startWorker(core, g_cfg.rtPriority, N);
+        g_synth.store(g_synthOwner.get(), std::memory_order_release);
+    }).detach();
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
     Lv2Host& homeFx = *g_homeFxOwner;
@@ -1262,6 +1290,19 @@ static void* worker(void*) {
                 if (quantAllBeatsSlot < 0 && g_params) quantAllBeatsSlot = g_params->getSlot(kQuantAllBeatsParam);
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
             }
+            if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
+                synth->render(synthBuf.data(), N);
+                for (int i = 0; i < N; i++) fin[i] += synthBuf[(size_t)i];
+                g_telem.synthReady = true;
+                g_telem.synthEngaged = synth->engaged();
+                g_telem.synthThreaded = synth->threaded();
+                g_telem.synthPeak = synth->peak();
+                g_telem.synthVoices = synth->activeVoices();
+                g_telem.synthVoiceCap = synth->voiceCap();
+                g_telem.synthLoad = synth->load();
+                g_telem.synthShed = synth->shedVoices();
+                g_telem.synthArenaFallbacks = rtarena::fallbacks();
+            }
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = (int32_t)(prevFiltOut[i] * 32768.0f);
             g_sampler->captureBlock(samplerBuf.data(), N);
             g_sampler->feedLiveGrainSource(samplerBuf.data(), N);
@@ -1520,6 +1561,7 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
 int AudioThread::blockSizeSamples() const { return cfg_.blockSize; }
 int activeSampleRate() { return g_activeSampleRate.load(std::memory_order_acquire); }
 Sampler* AudioThread::sampler() const { return g_sampler; }
+SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_acquire); }
 Lv2Host* AudioThread::homeFx() const { return g_homeFx; }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 

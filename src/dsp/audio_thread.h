@@ -9,6 +9,7 @@ namespace aloop {
 struct ParamStore;
 class  LinkBridge;
 class  Sampler;
+class  SurgeSynth;
 class  Lv2Host;
 class  UsbRecorder;
 
@@ -43,6 +44,9 @@ struct AudioConfig {
     int usbChunkMinutes = 10;
     int usbChunkCount = 6;
     int poolMb = 0;
+    int synthVoices = 0;
+    int synthCore = -2;
+    int synthArenaMb = 16;
 };
 
 class AudioThread {
@@ -132,6 +136,15 @@ public:
         int      beatMarkIndex = -1;
         double   beatMarkMsToNext = 0.0;
         double   beatMarkLateMs = 0.0;
+        bool     synthReady = false;
+        bool     synthEngaged = false;
+        bool     synthThreaded = false;
+        float    synthPeak = 0.0f;
+        int      synthVoices = 0;
+        int      synthVoiceCap = 0;
+        float    synthLoad = 0.0f;
+        uint32_t synthShed = 0;
+        uint64_t synthArenaFallbacks = 0;
     };
     Telemetry snapshotTelemetry() const;
     int blockSizeSamples() const;
@@ -140,6 +153,8 @@ public:
     static void setLatencyTrim(int samples);
 
     Sampler* sampler() const;
+
+    SurgeSynth* synth() const;
 
     Lv2Host* homeFx() const;
 
