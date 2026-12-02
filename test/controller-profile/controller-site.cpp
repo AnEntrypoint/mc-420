@@ -97,7 +97,7 @@ const ControllerProfile* profileForPort(const Device& d, int port) {
 }
 
 int pageFor(int page) {
-    return page == 2 ? 2 : 1;
+    return page >= 1 ? page : 1;
 }
 
 struct Rendered { std::string shortText, longText; Category cat; };
@@ -126,6 +126,10 @@ Rendered renderControl(const Device& d, const View& v, const Control& c) {
     if (row->xform == Xform::Page) {
         const std::string t = row->outFirst ? "PAGE " + std::to_string(row->outFirst) : "PAGE";
         return { t, std::string(raw) + " -> " + (row->outFirst ? "show page " + std::to_string(row->outFirst) : "toggle page 1/2"), Category::Internal };
+    }
+    if (row->xform == Xform::PageNext || row->xform == Xform::PagePrev) {
+        const bool next = row->xform == Xform::PageNext;
+        return { next ? "PAGE+" : "PAGE-", std::string(raw) + " -> " + (next ? "next" : "previous") + " page (cycles 1-" + std::to_string(pageCountOf(p)) + ")", Category::Internal };
     }
     if (row->xform == Xform::OctaveDown || row->xform == Xform::OctaveUp) {
         const bool up = row->xform == Xform::OctaveUp;
@@ -274,7 +278,7 @@ std::string indexPage(const std::vector<Device>& devices) {
     o << "<h2>Shared layouts</h2>\n";
     o << "<div class=\"rule\"><b>8x8 grids</b> (APC mini, Launchpads, Push): the bottom five rows are the APC Key 25 grid, so a pad does the same thing on every grid. Row 6 is the perform row; rows 7-8 are a keyboard in fourths from middle C (C white, other notes blue, held green). Top or track buttons are the APC track buttons; side or scene buttons are microrepeat, then stop all, clear all and clip export.</div>\n";
     o << "<pre>row 8  keys  F4 ..\nrow 7  keys  C4 C#4 D4 D#4 E4 F4 F#4 G4\nrow 6  SHIFT SUS EXPORT STOP CLEAR LIVE OCT- OCT+\nrow 5  P9  P10 L17 L18 L19 L20 -    SH4\nrow 4  P7  P8  L13 L14 L15 L16 -    SH3\nrow 3  P5  P6  L9  L10 L11 L12 IN 2 SH2\nrow 2  P3  P4  L5  L6  L7  L8  IN 1 MET\nrow 1  P1  P2  L1  L2  L3  L4  QUANT GATE</pre>\n";
-    o << "<div class=\"rule\"><b>16 pads with LEDs</b> (Launchkey): page 1 is loopers 1-16; page 2 is loopers 17-20, live, the FX banks, sustain, export, stop, clear and microrepeat. The page button lights on page 2.</div>\n";
+    o << "<div class=\"rule\"><b>16 pads with LEDs</b> (Launchkey): page 1 is loopers 1-16; page 2 is loopers 17-20, live, the FX banks, sustain, export, stop, clear and microrepeat. The page button lights on page 2. The Launchkey MK2 has a third page (presets, input routing, shuffle) and moves sustain, export, stop and clear to its transport.</div>\n";
     o << "<div class=\"rule\"><b>Banked pads</b> (MPD218, nanoPAD2, MPK Mini): the device's own banks hold loopers, then functions, then presets.</div>\n";
     o << "<div class=\"rule\"><b>Keyboards</b>: keys play the keybed, the pitch wheel is the centre-sprung bend, the pedal is sustain.</div>\n";
     o << "<div class=\"rule\"><b>LED colours</b>: green playing, red recording, yellow paused, white held. Without hardware blink, blinking is drawn in software.</div>\n";

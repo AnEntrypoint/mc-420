@@ -135,6 +135,11 @@ inline const ProfileRow* matchRow(const ControllerProfile& p, int page, const Mi
 
 struct MessageRow { std::string page, message, does; };
 
+inline int pageCountOf(const ControllerProfile& p) {
+    ControllerSurface s(p);
+    return s.pageCount();
+}
+
 inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
     std::vector<MessageRow> out;
     for (size_t r = 0; r < p.rowCount; r++) {
@@ -149,6 +154,8 @@ inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
         std::string does;
         switch (row.xform) {
         case Xform::Page: does = row.outFirst ? "page " + std::to_string(row.outFirst) : "toggle page 1/2"; break;
+        case Xform::PageNext: does = "next page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
+        case Xform::PagePrev: does = "previous page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
         case Xform::OctaveDown: does = "octave down (grid keys)"; break;
         case Xform::OctaveUp: does = "octave up (grid keys)"; break;
         default:

@@ -85,7 +85,10 @@ constexpr LedState apcLedState(uint8_t vel) {
          :                          LedState{ cGreen, false };
 }
 
-enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp };
+enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp, PageNext, PagePrev };
+
+constexpr bool isPageXform(Xform x) { return x == Xform::Page || x == Xform::PageNext || x == Xform::PagePrev; }
+constexpr bool isInternalXform(Xform x) { return isPageXform(x) || x == Xform::OctaveDown || x == Xform::OctaveUp; }
 enum class Led : uint8_t { None, Rgb, Single, Key };
 
 struct ProfileRow {
@@ -153,6 +156,14 @@ constexpr bool messagePressed(const MidiMsg& m) {
     return m.type == kNoteOn ? m.d2 > 0 : m.type == kNoteOff ? false : m.d2 > 0;
 }
 
+constexpr bool rowIsButton(const ProfileRow& row) {
+    return isNoteType(row.inType) || row.xform == Xform::Gate || row.xform == Xform::Trigger || isInternalXform(row.xform);
+}
+
+constexpr uint8_t pageLedColour(int page, uint8_t idle) {
+    return page <= 1 ? idle : page == 2 ? (uint8_t)cWhite : page == 3 ? (uint8_t)cOrange : (uint8_t)cPurple;
+}
+
 constexpr int kMaxLedSlots = 192;
 constexpr unsigned kSoftBlinkHalfPeriodMs = 250;
 constexpr int kMinOctave = -4;
@@ -165,6 +176,13 @@ public:
     explicit ControllerSurface(const ControllerProfile& p) : p_(p) {
         for (auto& c : rel_) for (auto& v : c) v = 64;
         for (auto& c : heldShift_) for (auto& v : c) v = 0;
+        for (auto& c : heldNoteRow_) for (auto& v : c) v = -1;
+        for (auto& c : heldCcRow_) for (auto& v : c) v = -1;
+        for (size_t r = 0; r < p_.rowCount; r++) {
+            const ProfileRow& row = p_.rows[r];
+            if (row.page > pageCount_) pageCount_ = row.page;
+            if (row.xform == Xform::Page && row.outFirst > pageCount_) pageCount_ = row.outFirst;
+        }
         for (size_t r = 0; r < p_.rowCount && slotCount_ < kMaxLedSlots; r++) {
             const ProfileRow& row = p_.rows[r];
             slotBase_[r] = slotCount_;
@@ -181,10 +199,19 @@ public:
 
     const ControllerProfile& profile() const { return p_; }
     int page() const { return page_; }
+    int pageCount() const { return pageCount_; }
     int octave() const { return octave_; }
     int slotCount() const { return slotCount_; }
 
     int map(const MidiMsg& in, MidiMsg* out) {
+        int16_t* held = isNoteType(in.type) ? &heldNoteRow_[in.channel & 15][in.d1 & 127]
+                      : in.type == kControlChange ? &heldCcRow_[in.channel & 15][in.d1 & 127] : nullptr;
+        const bool pressed = messagePressed(in);
+        if (held && !pressed && *held >= 0) {
+            const size_t r = (size_t)*held;
+            *held = -1;
+            return apply(p_.rows[r], r, in.d1 - p_.rows[r].inFirst, in, out);
+        }
         for (size_t r = 0; r < p_.rowCount; r++) {
             const ProfileRow& row = p_.rows[r];
             if (!rowTypeMatches(row.inType, in.type)) continue;
@@ -193,6 +220,7 @@ public:
             const bool rangeIsD1 = row.inType != kPitchBend && row.inType != kChannelPressure && row.inType != kProgramChange;
             if (rangeIsD1 && (in.d1 < row.inFirst || in.d1 > row.inLast)) continue;
             const int k = rangeIsD1 ? in.d1 - row.inFirst : 0;
+            if (held) *held = (int16_t)(pressed && rowIsButton(row) ? (int)r : -1);
             return apply(row, r, k, in, out);
         }
         if (p_.passthrough) { out[0] = in; return 1; }
@@ -233,6 +261,7 @@ public:
             const int note = row.outFirst + k + 12 * octave_;
             return { (uint8_t)(((note % 12) + 12) % 12 == 0 ? cWhite : cBlue), false };
         }
+        if (row.xform == Xform::PageNext || row.xform == Xform::PagePrev) return { pageLedColour(page_, row.idle), false };
         if (row.xform == Xform::Page) return { (uint8_t)((row.outFirst ? page_ == row.outFirst : page_ == 2) ? (uint8_t)cWhite : row.idle), false };
         if (row.xform == Xform::OctaveDown) return { (uint8_t)(octave_ < 0 ? (uint8_t)cOrange : row.idle), false };
         if (row.xform == Xform::OctaveUp) return { (uint8_t)(octave_ > 0 ? (uint8_t)cOrange : row.idle), false };
@@ -247,9 +276,12 @@ public:
 private:
     const ControllerProfile& p_;
     int page_ = 1;
+    int pageCount_ = 1;
     int octave_ = 0;
     uint8_t rel_[16][128];
     int8_t heldShift_[16][128];
+    int16_t heldNoteRow_[16][128];
+    int16_t heldCcRow_[16][128];
     int slotCount_ = 0;
     int slotBase_[256] = {};
     uint8_t slotRow_[kMaxLedSlots] = {};
@@ -269,14 +301,20 @@ private:
         const bool pressed = messagePressed(in);
         const int s = slotFor(r, k);
         if (s >= 0) sent_[s] = 0xFFFF;
-        if (s >= 0 && (row.inType != kControlChange || row.xform == Xform::Gate || row.xform == Xform::Trigger || row.xform == Xform::Page
-                       || row.xform == Xform::OctaveDown || row.xform == Xform::OctaveUp || isNoteType(row.outType))) pressed_[s] = pressed;
+        if (s >= 0 && (row.inType != kControlChange || rowIsButton(row) || isNoteType(row.outType))) pressed_[s] = pressed;
         const uint8_t d1 = row.outFixed ? row.outFirst : (uint8_t)(row.outFirst + k);
         switch (row.xform) {
         case Xform::Page:
             if (pressed) {
                 const int next = row.outFirst ? row.outFirst : (page_ == 1 ? 2 : 1);
                 if (next != page_) { page_ = next; invalidate(); }
+            }
+            return 0;
+        case Xform::PageNext:
+        case Xform::PagePrev:
+            if (pressed && pageCount_ > 1) {
+                page_ = row.xform == Xform::PageNext ? page_ % pageCount_ + 1 : (page_ == 1 ? pageCount_ : page_ - 1);
+                invalidate();
             }
             return 0;
         case Xform::OctaveDown:

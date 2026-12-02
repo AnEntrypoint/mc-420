@@ -46,6 +46,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 37 | device-agnostic-audio-witness | pending | rig plus a 44.1 kHz-only or 16-bit interface | no | ADR-043: auto-selected card on the rig, `plughw` fallback on an interface that rejects 48 kHz or S32_LE, core layout on a 2-core board |
 | 39 | native-vector-cost-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-045: read `core_busy` and `/proc/<tid>/stat` with pitch lock engaged on the vector build vs the previous build |
 | 40 | surge-synth-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry `synth` (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials |
+| 41 | apc40-launchkey-mk2-capture | pending | owner's APC40 mkII and Launchkey MK2 | no | ADR-047: capture every control with `aseqdump`/raw MIDI from a real unit, correct `controller_tables.h` where it differs (device knob channel, transport channel, fader-button and round-button LEDs), then set `witnessed` |
 
 ## Offline witnesses, 2026-11-14
 
