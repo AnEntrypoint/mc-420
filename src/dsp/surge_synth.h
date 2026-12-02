@@ -74,6 +74,7 @@ private:
     sem_t m_go;
     sem_t m_done;
     int m_workFrames = 0;
+    int m_workerCore = -1;
     float m_sampleRate = 48000.0f;
     int m_maxVoices = 1;
     int m_cap = 1;
