@@ -11,6 +11,8 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -26,11 +28,33 @@ namespace {
 std::atomic<bool> g_run{true};
 void onSignal(int) { g_run.store(false); }
 
-constexpr int kControlCore = 2;
+struct CoreLayout { int home; int user; int control; };
+
+CoreLayout defaultCoreLayout(int cores) {
+    if (cores >= 4) return { 1, 3, 2 };
+    if (cores == 3) return { 1, 2, 0 };
+    if (cores == 2) return { 1, 1, 0 };
+    return { 0, 0, 0 };
+}
+
+int g_controlCore = 0;
 constexpr int kControlLoopHz = 5;
+
+bool linkMulticastRouted() {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return false;
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(20808);
+    inet_pton(AF_INET, "224.76.78.75", &dst.sin_addr);
+    const bool ok = connect(fd, (sockaddr*)&dst, sizeof dst) == 0;
+    close(fd);
+    return ok;
+}
 
 bool waitForNetworkInterface(const char* iface, int maxSeconds) {
     for (int elapsed = 0; elapsed <= maxSeconds; elapsed++) {
+        if (!g_run.load()) return false;
         struct ifaddrs* ifa = nullptr;
         bool haveAddr = false;
         if (getifaddrs(&ifa) == 0) {
@@ -44,8 +68,8 @@ bool waitForNetworkInterface(const char* iface, int maxSeconds) {
             }
             freeifaddrs(ifa);
         }
-        if (haveAddr) {
-            fprintf(stderr, "[link] %s is up with an address after %ds — starting Link\n", iface, elapsed);
+        if (haveAddr && linkMulticastRouted()) {
+            fprintf(stderr, "[link] %s is up with an address and a multicast route after %ds — starting Link\n", iface, elapsed);
             return true;
         }
         if (elapsed < maxSeconds) sleep(1);
@@ -136,6 +160,10 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " input2_mode = %15s", s) == 1) aloop::inputRecordableDefaults()[1] = strcmp(s, "passthrough") != 0;
         else if (sscanf(line, " usb_chunk_minutes = %d", &v) == 1) cfg.usbChunkMinutes = v;
         else if (sscanf(line, " usb_chunk_count = %d", &v) == 1) cfg.usbChunkCount = v;
+        else if (sscanf(line, " pool_mb = %d", &v) == 1) cfg.poolMb = v;
+        else if (sscanf(line, " synth_voices = %d", &v) == 1) cfg.synthVoices = v;
+        else if (sscanf(line, " synth_core = %d", &v) == 1) cfg.synthCore = v;
+        else if (sscanf(line, " synth_arena_mb = %d", &v) == 1) cfg.synthArenaMb = v;
     }
     fclose(f);
     return cfg;
@@ -151,17 +179,23 @@ int main(int argc, char** argv) {
     signal(SIGTERM, onSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
+    {
+        long conf = sysconf(_SC_NPROCESSORS_CONF);
+        const int cores = conf > 0 ? (int)conf : 1;
+        const CoreLayout layout = defaultCoreLayout(cores);
+        if (cfg.homeFxCore < 0 || cfg.homeFxCore >= cores) cfg.homeFxCore = layout.home;
+        if (cfg.userFxCore < 0 || cfg.userFxCore >= cores) cfg.userFxCore = layout.user;
+        g_controlCore = layout.control;
+        printf("[aloop] %d CPU core(s): audio on core %d, user FX on core %d, Link and control on core %d\n",
+               cores, cfg.homeFxCore, cfg.userFxCore, g_controlCore);
+    }
     printf("[aloop] %d Hz, %d-sample block, home-FX core %d, user-FX core %d, rtprio %d\n",
            cfg.sampleRate, cfg.blockSize, cfg.homeFxCore, cfg.userFxCore, cfg.rtPriority);
 
     if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
         fprintf(stderr, "[aloop] warning: mlockall failed (need CAP_IPC_LOCK / rtprio limits)\n");
 
-    if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
     aloop::LinkBridge link;
-    link.start((double)cfg.sampleRate, cfg.linkEnabled);
-    pinLinkThreadsToControlCore(kControlCore);
-
     aloop::AudioThread audio;
 
     aloop::ParamStore params;
@@ -172,6 +206,13 @@ int main(int argc, char** argv) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
         return 1;
     }
+
+    std::thread linkStarter([&link, &cfg] {
+        if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
+        if (!g_run.load()) return;
+        link.start((double)cfg.sampleRate, cfg.linkEnabled);
+        pinLinkThreadsToControlCore(g_controlCore);
+    });
 
     aloop::Telemetry telem;
     telem.start(4445, &audio);
@@ -195,6 +236,7 @@ int main(int argc, char** argv) {
     }
 
     printf("[aloop] shutting down.\n");
+    if (linkStarter.joinable()) linkStarter.join();
     audio.stop();
     telem.stop();
     remote.stop();

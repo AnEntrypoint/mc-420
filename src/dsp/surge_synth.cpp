@@ -1,0 +1,425 @@
+#include "surge_synth.h"
+#include "rt_arena.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "SurgeSynthesizer.h"
+#include "dsp/oscillators/TwistOscillator.h"
+
+static_assert(BLOCK_SIZE <= 64, "surge block larger than the render buffer");
+
+namespace aloop {
+
+namespace {
+
+enum EventType : uint8_t { EvNoteOn, EvNoteOff, EvAllOff, EvDial, EvEngage };
+
+struct NullLayer : SurgeSynthesizer::PluginLayer {
+    void surgeParameterUpdated(const SurgeSynthesizer::ID&, float) override {}
+    void surgeMacroUpdated(long, float) override {}
+};
+
+constexpr int kFilterModelTypes[SurgeSynth::kFilterModels] = {
+    sst::filters::fut_vintageladder, sst::filters::fut_obxd_4pole, sst::filters::fut_diode,
+    sst::filters::fut_k35_lp, sst::filters::fut_bp24, sst::filters::fut_k35_hp,
+    sst::filters::fut_notch24, sst::filters::fut_comb_pos,
+};
+
+constexpr float kDefaults[SurgeSynth::kLayers][SurgeSynth::kDials] = {
+    {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.35f, 0.3f},
+    {0.06f, 0.6f, 0.1f, 0.4f, 0.0f, 0.0f, 0.0f, 0.5f},
+};
+
+const char* const kNames[SurgeSynth::kLayers][SurgeSynth::kDials] = {
+    {"engine", "harmonics", "timbre", "morph", "cutoff", "resonance", "contour", "space"},
+    {"filter", "filter_env", "drive", "motion_rate", "motion_depth", "aux", "voice", "octave"},
+};
+
+constexpr float kOutputGain = 2.0f;
+constexpr double kThreadedLoadLimit = 0.8;
+constexpr double kInlineLoadLimit = 0.3;
+constexpr int kOverBlocksToShed = 3;
+constexpr double kRestoreSeconds = 2.0;
+constexpr double kShedCooldownSeconds = 0.05;
+
+float logLerp(float lo, float hi, float t) { return lo * std::pow(hi / lo, t); }
+
+int zone(float v01, int count) {
+    int z = (int)(v01 * (float)count);
+    return std::clamp(z, 0, count - 1);
+}
+
+}
+
+struct SurgeSynth::Impl {
+    NullLayer layer;
+    std::unique_ptr<SurgeSynthesizer> surge;
+    float dial[kLayers][kDials] = {};
+
+    SurgePatch& patch() { return surge->storage.getPatch(); }
+    SurgeSceneStorage& scene() { return patch().scene[0]; }
+
+    void set01(Parameter& p, float v01) {
+        surge->setParameter01(surge->idForParameter(&p), std::clamp(v01, 0.0f, 1.0f));
+    }
+    void setPlain(Parameter& p, float plain) {
+        float lo = p.val_min.f, hi = p.val_max.f;
+        set01(p, hi > lo ? (plain - lo) / (hi - lo) : 0.0f);
+    }
+    void setInt(Parameter& p, int v) {
+        surge->setParameter01(surge->idForParameter(&p), Parameter::intScaledToFloat(v, p.val_max.i, p.val_min.i));
+    }
+    void setSeconds(Parameter& p, float seconds) { setPlain(p, std::log2(std::max(seconds, 1e-4f))); }
+    void modDepth(Parameter& p, modsources src, float v) {
+        float d = std::fabs(v) < 1e-4f ? 1e-4f : v;
+        surge->setModDepth01(p.id, src, 0, 0, d);
+    }
+    Parameter* fxParam(int slot, const char* name) {
+        for (auto& p : patch().fx[slot].p)
+            if (std::strcmp(p.get_name(), name) == 0) return &p;
+        return nullptr;
+    }
+
+    void applyDial(int layer, int d) {
+        float v = dial[layer][d];
+        auto& sc = scene();
+        auto& osc = sc.osc[0];
+        auto& f = sc.filterunit[0];
+        if (layer == 0) {
+            switch (d) {
+            case 0: setInt(osc.p[TwistOscillator::twist_engine], zone(v, kEngines)); break;
+            case 1: set01(osc.p[TwistOscillator::twist_harmonics], v); break;
+            case 2: set01(osc.p[TwistOscillator::twist_timbre], v); break;
+            case 3: set01(osc.p[TwistOscillator::twist_morph], v); break;
+            case 4: set01(f.cutoff, 0.15f + 0.85f * v); break;
+            case 5: set01(f.resonance, 0.95f * v); break;
+            case 6: applyContour(v); break;
+            case 7: applySpace(v); break;
+            }
+            return;
+        }
+        switch (d) {
+        case 0: setInt(f.type, kFilterModelTypes[zone(v, kFilterModels)]); setInt(f.subtype, 0); break;
+        case 1: set01(f.envmod, v); break;
+        case 2: setPlain(sc.wsunit.drive, v * sc.wsunit.drive.val_max.f); break;
+        case 3: setPlain(sc.lfo[0].rate, std::log2(logLerp(0.05f, 20.0f, v))); break;
+        case 4:
+            modDepth(osc.p[TwistOscillator::twist_morph], ms_lfo1, 0.5f * v);
+            modDepth(osc.p[TwistOscillator::twist_timbre], ms_lfo1, 0.3f * v);
+            modDepth(f.cutoff, ms_lfo1, 0.25f * v);
+            break;
+        case 5: set01(osc.p[TwistOscillator::twist_aux_mix], v); break;
+        case 6:
+            if (v < 0.5f) {
+                setInt(sc.polymode, pm_poly);
+                set01(sc.portamento, 0.0f);
+            } else {
+                setInt(sc.polymode, pm_mono_st);
+                set01(sc.portamento, (v - 0.5f) * 1.4f);
+            }
+            break;
+        case 7: setInt(sc.octave, zone(v, 5) - 2); break;
+        }
+    }
+
+    void applyContour(float t) {
+        auto& sc = scene();
+        float attack = logLerp(0.001f, 1.5f, t * t);
+        float decay = logLerp(0.12f, 4.0f, t);
+        float sustain = std::clamp((t - 0.3f) / 0.4f, 0.0f, 1.0f);
+        float release = logLerp(0.04f, 5.0f, t);
+        for (int e = 0; e < 2; e++) {
+            auto& env = sc.adsr[e];
+            setSeconds(env.a, attack);
+            setSeconds(env.d, decay);
+            set01(env.s, e == 0 ? sustain : 0.3f * sustain);
+            setSeconds(env.r, release);
+        }
+    }
+
+    void applySpace(float v) {
+        auto& sc = scene();
+        set01(sc.send_level[0], std::pow(v, 1.2f));
+        set01(sc.send_level[1], v > 0.5f ? (v - 0.5f) * 1.2f : 0.0f);
+        if (Parameter* p = fxParam(fxslot_send1, "Decay Time")) set01(*p, 0.35f + 0.5f * v);
+    }
+
+    void setFxType(int slot, int type) {
+        Parameter& t = patch().fx[slot].type;
+        surge->setParameter01(surge->idForParameter(&t), Parameter::intScaledToFloat(type, t.val_max.i, t.val_min.i));
+    }
+
+    void buildPatch(int maxVoices) {
+        auto& p = patch();
+        auto& sc = scene();
+        p.scenemode.val.i = sm_single;
+        sc.osc[0].type.val.i = ot_twist;
+        p.update_controls(false, &sc.osc[0], false);
+        sc.osc[0].p[TwistOscillator::twist_lpg_response].deactivated = true;
+        sc.mute_o2.val.b = true;
+        sc.mute_o3.val.b = true;
+        sc.mute_noise.val.b = true;
+        setInt(sc.wsunit.type, (int)sst::waveshapers::WaveshaperType::wst_soft);
+        setInt(sc.lfo[0].shape, lt_sine);
+        setInt(p.polylimit, std::clamp(maxVoices, 1, 64));
+        set01(sc.volume, 0.8f);
+        setFxType(fxslot_send1, fxt_reverb2);
+        setFxType(fxslot_send2, fxt_delay);
+        for (int i = 0; i < 8; i++) surge->process();
+        if (Parameter* m = fxParam(fxslot_send1, "Mix")) set01(*m, 1.0f);
+        if (Parameter* m = fxParam(fxslot_send2, "Mix")) set01(*m, 1.0f);
+        if (Parameter* fb = fxParam(fxslot_send2, "Feedback")) set01(*fb, 0.55f);
+        for (int l = 0; l < kLayers; l++)
+            for (int d = 0; d < kDials; d++) {
+                dial[l][d] = kDefaults[l][d];
+                applyDial(l, d);
+            }
+        for (int i = 0; i < 8; i++) surge->process();
+    }
+};
+
+SurgeSynth::SurgeSynth() = default;
+
+SurgeSynth::~SurgeSynth() {
+    if (m_threaded) {
+        m_stop.store(true, std::memory_order_release);
+        sem_post(&m_go);
+        pthread_join(m_thread, nullptr);
+        sem_destroy(&m_go);
+        sem_destroy(&m_done);
+    }
+}
+
+void* SurgeSynth::workerMain(void* self) {
+    SurgeSynth* s = (SurgeSynth*)self;
+    if (s->m_workerCore >= 0) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(s->m_workerCore, &set);
+        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    }
+    for (;;) {
+        while (sem_wait(&s->m_go) != 0) {}
+        if (s->m_stop.load(std::memory_order_acquire)) break;
+        s->renderDirect(s->m_work.data(), s->m_workFrames);
+        sem_post(&s->m_done);
+    }
+    return nullptr;
+}
+
+bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
+    if (!m_impl || m_threaded || blockFrames <= 0) return false;
+    m_work.assign((size_t)blockFrames, 0.0f);
+    m_workFrames = blockFrames;
+    sem_init(&m_go, 0, 0);
+    sem_init(&m_done, 0, 0);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    if (priority > 0) {
+        sched_param sp{};
+        sp.sched_priority = priority;
+        pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+        pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+        pthread_attr_setschedparam(&attr, &sp);
+    }
+    m_workerCore = core;
+    int rc = pthread_create(&m_thread, &attr, workerMain, this);
+    if (rc != 0) {
+        pthread_attr_setinheritsched(&attr, PTHREAD_INHERIT_SCHED);
+        rc = pthread_create(&m_thread, &attr, workerMain, this);
+    }
+    pthread_attr_destroy(&attr);
+    if (rc != 0) {
+        sem_destroy(&m_go);
+        sem_destroy(&m_done);
+        return false;
+    }
+    m_threaded = true;
+    fprintf(stderr, "[synth] rendering on core %d, one %d-sample block ahead\n", core, blockFrames);
+    return true;
+}
+
+float SurgeSynth::defaultDial(int layer, int dial) {
+    if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return 0.0f;
+    return kDefaults[layer][dial];
+}
+
+const char* SurgeSynth::dialName(int layer, int dial) {
+    if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return "";
+    return kNames[layer][dial];
+}
+
+bool SurgeSynth::init(float sampleRate, int maxVoices) {
+    auto impl = std::make_unique<Impl>();
+    impl->surge.reset(new SurgeSynthesizer(&impl->layer, SurgeStorage::skipPatchLoadDataPathSentinel));
+    if (!impl->surge) return false;
+    impl->surge->setSamplerate(sampleRate);
+    impl->surge->time_data.tempo = 120;
+    impl->surge->time_data.ppqPos = 0;
+    impl->buildPatch(maxVoices);
+    m_blockSize = BLOCK_SIZE;
+    m_sampleRate = sampleRate;
+    m_maxVoices = std::clamp(maxVoices, 1, 64);
+    m_cap = m_maxVoices;
+    m_capPublished.store(m_cap, std::memory_order_relaxed);
+    m_pos = m_blockSize;
+    m_gainStep = 1.0f / (0.01f * sampleRate);
+    m_impl = std::move(impl);
+    fprintf(stderr, "[synth] surge engine ready: %d-sample blocks, %d voices, %.0f Hz\n", m_blockSize, maxVoices, sampleRate);
+    return true;
+}
+
+bool SurgeSynth::push(const Event& e) {
+    uint32_t h = m_head.load(std::memory_order_relaxed);
+    uint32_t t = m_tail.load(std::memory_order_acquire);
+    if (h - t >= kQueue) return false;
+    m_queue[h % kQueue] = e;
+    m_head.store(h + 1, std::memory_order_release);
+    return true;
+}
+
+void SurgeSynth::noteOn(int note, int velocity) {
+    push({EvNoteOn, (uint8_t)std::clamp(note, 0, 127), (uint8_t)std::clamp(velocity, 1, 127), 0.0f});
+}
+void SurgeSynth::noteOff(int note) { push({EvNoteOff, (uint8_t)std::clamp(note, 0, 127), 0, 0.0f}); }
+void SurgeSynth::allNotesOff() { push({EvAllOff, 0, 0, 0.0f}); }
+void SurgeSynth::setDial(int layer, int dial, float v01) {
+    if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
+    push({EvDial, (uint8_t)layer, (uint8_t)dial, std::clamp(v01, 0.0f, 1.0f)});
+}
+void SurgeSynth::setEngaged(bool on) {
+    m_engaged.store(on, std::memory_order_relaxed);
+    push({EvEngage, (uint8_t)(on ? 1 : 0), 0, 0.0f});
+}
+
+void SurgeSynth::apply(const Event& e) {
+    SurgeSynthesizer* s = m_impl->surge.get();
+    switch (e.type) {
+    case EvNoteOn: s->playNote(0, (char)e.a, (char)e.b, 0); break;
+    case EvNoteOff: s->releaseNote(0, (char)e.a, 0); break;
+    case EvAllOff: s->allNotesOff(); break;
+    case EvDial:
+        m_impl->dial[e.a][e.b] = e.v;
+        m_impl->applyDial(e.a, e.b);
+        break;
+    case EvEngage:
+        m_gainTarget = e.a ? 1.0f : 0.0f;
+        if (!e.a) s->allNotesOff();
+        break;
+    }
+}
+
+void SurgeSynth::drain() {
+    uint32_t t = m_tail.load(std::memory_order_relaxed);
+    uint32_t h = m_head.load(std::memory_order_acquire);
+    while (t != h) {
+        apply(m_queue[t % kQueue]);
+        t++;
+    }
+    m_tail.store(t, std::memory_order_release);
+}
+
+void SurgeSynth::render(float* out, int n) {
+    if (!m_impl) {
+        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        return;
+    }
+    if (!m_threaded || n != m_workFrames) {
+        renderDirect(out, n);
+        return;
+    }
+    if (m_primed) {
+        while (sem_wait(&m_done) != 0) {}
+        for (int i = 0; i < n; i++) out[i] = m_work[(size_t)i];
+    } else {
+        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        m_primed = true;
+    }
+    sem_post(&m_go);
+}
+
+void SurgeSynth::govern(double seconds, int n) {
+    double load = seconds * (double)m_sampleRate / (double)n;
+    m_loadAvg += 0.05 * (load - m_loadAvg);
+    m_loadFast += 0.25 * (load - m_loadFast);
+    m_loadPublished.store((float)m_loadAvg, std::memory_order_relaxed);
+    double limit = m_threaded ? kThreadedLoadLimit : kInlineLoadLimit;
+    SurgeSynthesizer* s = m_impl->surge.get();
+    if (m_cooldown > 0) {
+        m_cooldown--;
+        return;
+    }
+    if (m_loadFast > limit) {
+        if (++m_overBlocks >= kOverBlocksToShed) {
+            m_overBlocks = 0;
+            m_underBlocks = 0;
+            m_loadFast = limit * 0.9;
+            m_cooldown = (int)(kShedCooldownSeconds * m_sampleRate / n);
+            int playing = s->getNonUltrareleaseVoices(0);
+            bool shed = false;
+            for (SurgeVoice* v : s->voices[0]) {
+                if (!v->state.uberrelease) {
+                    v->uber_release();
+                    m_shed.fetch_add(1, std::memory_order_relaxed);
+                    shed = true;
+                    break;
+                }
+            }
+            int cap = shed ? std::max(1, std::min(m_cap, playing - 1)) : m_cap;
+            if (cap != m_cap) {
+                m_cap = cap;
+                m_impl->setInt(m_impl->patch().polylimit, m_cap);
+                m_capPublished.store(m_cap, std::memory_order_relaxed);
+            }
+        }
+        return;
+    }
+    m_overBlocks = 0;
+    if (m_cap < m_maxVoices && m_loadAvg < 0.5 * limit) {
+        if (++m_underBlocks >= (int)(kRestoreSeconds * m_sampleRate / n)) {
+            m_underBlocks = 0;
+            m_cap++;
+            m_impl->setInt(m_impl->patch().polylimit, m_cap);
+            m_capPublished.store(m_cap, std::memory_order_relaxed);
+        }
+    } else {
+        m_underBlocks = 0;
+    }
+}
+
+void SurgeSynth::renderDirect(float* out, int n) {
+    auto started = std::chrono::steady_clock::now();
+    rtarena::Scope arenaScope;
+    drain();
+    SurgeSynthesizer* s = m_impl->surge.get();
+    bool idle = m_gain == 0.0f && m_gainTarget == 0.0f;
+    if (idle) {
+        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        m_peak.store(0.0f, std::memory_order_relaxed);
+        m_voices.store(0, std::memory_order_relaxed);
+        return;
+    }
+    float pk = 0.0f;
+    for (int i = 0; i < n; i++) {
+        if (m_pos >= m_blockSize) {
+            s->process();
+            for (int k = 0; k < m_blockSize; k++) m_block[k] = 0.5f * (s->output[0][k] + s->output[1][k]);
+            m_pos = 0;
+        }
+        if (m_gain < m_gainTarget) m_gain = std::min(m_gainTarget, m_gain + m_gainStep);
+        else if (m_gain > m_gainTarget) m_gain = std::max(m_gainTarget, m_gain - m_gainStep);
+        float y = m_block[m_pos++] * m_gain * kOutputGain;
+        out[i] = y;
+        float a = std::fabs(y);
+        if (a > pk) pk = a;
+    }
+    m_peak.store(pk, std::memory_order_relaxed);
+    m_voices.store(s->getNonUltrareleaseVoices(0), std::memory_order_relaxed);
+    govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
+}
+
+}

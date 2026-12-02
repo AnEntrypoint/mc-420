@@ -6,12 +6,14 @@ on:
       - 'src/**'
       - 'dsp/**'
       - 'effects/**'
+      - 'tools/surge/**'
       - '.github/workflows/build-binary.yml'
   pull_request:
     paths:
       - 'src/**'
       - 'dsp/**'
       - 'effects/**'
+      - 'tools/surge/**'
       - '.github/workflows/build-binary.yml'
   workflow_dispatch:
 
@@ -21,8 +23,18 @@ concurrency:
 
 jobs:
   aloop-aarch64-musl:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            artifact: aloop-aarch64-musl
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+            artifact: aloop-x86_64-musl
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +47,7 @@ jobs:
           echo "generated $(wc -l < build/loop_pre.cpp) + $(wc -l < build/loop_post.cpp) lines of loop C++"
 
       - name: Upload generated loop engine C++
+        if: matrix.platform == 'linux/arm64'
         uses: actions/upload-artifact@v4
         with:
           name: loop-cpp
@@ -44,29 +57,45 @@ jobs:
           retention-days: 3
 
 
+      - name: Restore the compiler cache (Surge engine objects)
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.artifact }}-${{ hashFiles('tools/surge/fetch-surge.sh', 'src/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ matrix.artifact }}-${{ hashFiles('tools/surge/fetch-surge.sh', 'src/CMakeLists.txt') }}-
+            ccache-${{ matrix.artifact }}-
+
       - name: Build in an Alpine aarch64 container
-        timeout-minutes: 30
+        timeout-minutes: 75
         run: |
-          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w alpine:3.20 sh -c '
+          docker run --rm --platform ${{ matrix.platform }} -v "$PWD":/w -w /w -e CCACHE_DIR=/w/.ccache -e CCACHE_MAXSIZE=2G alpine:3.20 sh -c '
             set -ex
-            timeout 300 apk add --no-cache build-base cmake pkgconf git \
+            timeout 300 apk add --no-cache build-base cmake pkgconf git ccache \
               alsa-lib-dev lilv-dev lv2-dev zlib-dev \
               linux-headers eudev-dev
             echo "toolchain:"; gcc --version | head -1; faust --version | head -1
             if [ -f src/CMakeLists.txt ]; then
-              timeout 120 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
-              timeout 1500 cmake --build build -j"$(nproc)"
+              timeout 600 sh tools/surge/fetch-surge.sh /w/.surge-src
+              timeout 300 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE=/w/.surge-src \
+                -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+              timeout 4200 cmake --build build --target aloop -j"$(nproc)"
               ls -la build/aloop || (echo "::error::aloop binary not produced" && exit 1)
+              if [ "$(uname -m)" = x86_64 ]; then
+                timeout 1200 cmake --build build --target surge_bench -j"$(nproc)"
+                HOME=/tmp timeout 600 build/surge_bench 8 32 48000 16 1
+              fi
             else
               echo "src/CMakeLists.txt not present yet — verified musl deps resolve:"
               apk info -e alsa-lib-dev lilv-dev lv2-dev && echo "all audio deps present under musl (ADR-001 musl-compat gate PASS)"
             fi
           '
+          sudo chown -R "$(id -u):$(id -g)" .ccache build
 
       - name: Upload aloop binary (if built)
         if: hashFiles('build/aloop') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: aloop-aarch64-musl
+          name: ${{ matrix.artifact }}
           path: build/aloop
           retention-days: 3

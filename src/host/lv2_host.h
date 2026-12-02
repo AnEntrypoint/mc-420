@@ -42,7 +42,7 @@ public:
 
     bool loadBundle(const std::string& bundlePath, int coreAffinity);
 
-    void connect(int blockSize, int numChannels);
+    void connect(int blockSize, int numChannels, double sampleRate = 48000.0);
 
     void runBlock(int nframes);
 

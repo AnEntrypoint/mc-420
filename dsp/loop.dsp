@@ -79,7 +79,7 @@ with {
         speedClamped = max(0.1, min(8.0, effSpeed));
         manualSafe = max(0.1, abs(manualSpeed));
         ratioClamped = max(0.1, min(8.0, effSpeed / manualSafe));
-        varispeedActive = (effSpeed != 1.0) | vBaked;
+        varispeedActive = (manualSafe != 1.0) | vBaked;
         manualPunchActive = abs(effSpeed - 1.0) > 0.3;
         resyncCoeff = ba.if(manualPunchActive | vBaked, 0.0, 0.0005);
         wrapDelta(prev) = wrapAbs(absPos - prev + wrapLenCur * 0.5, wrapLenCur) - wrapLenCur * 0.5;

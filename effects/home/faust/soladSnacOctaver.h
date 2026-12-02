@@ -272,6 +272,7 @@ private:
     static constexpr double kSpliceCooldownMinRate = 1.0;
     static constexpr double kSpliceCooldownFloor = 1.0;
     static constexpr double kUpshiftLagPeriods = 1.5;
+    static constexpr float kFineAlignMinGain = 0.003f;
     static constexpr float kGrainBypassFloor = 1.0e-4f;
 
     float    m_dl[DL];
@@ -388,12 +389,74 @@ private:
         if (p < 0) p = 0;
         if (p >= SINC_PHASES) p = SINC_PHASES - 1;
         const float* coef = sincTable[p];
+        const uint32_t first = (uint32_t)(base - SINC_HALF + 1) & MASK;
         float v = 0;
-        for (int k = 0; k < SINC_TAPS; k++) {
-            int idx = base + k - SINC_HALF + 1;
-            v += m_dl[(uint32_t)idx & MASK] * coef[k];
+        if (first + SINC_TAPS <= (uint32_t)DL) {
+            v = aloopDot(m_dl + first, coef, SINC_TAPS);
+        } else {
+            for (int k = 0; k < SINC_TAPS; k++) v += m_dl[(first + (uint32_t)k) & MASK] * coef[k];
         }
         return v;
+    }
+
+    inline float readLinear(double pos) const {
+        double fl = floor(pos);
+        uint32_t i = (uint32_t)(int64_t)fl;
+        float f = (float)(pos - fl);
+        float a = m_dl[i & MASK], b = m_dl[(i + 1) & MASK];
+        return a + (b - a) * f;
+    }
+
+    float spliceSimilarity(double activePos, double trialPos, int points, double stride) const {
+        double sab = 0.0, saa = 0.0, sbb = 0.0;
+        for (int j = 0; j < points; j++) {
+            double d = (double)j * stride;
+            float a = readLinear(activePos + d);
+            float b = readLinear(trialPos + d);
+            sab += (double)a * b;
+            saa += (double)a * a;
+            sbb += (double)b * b;
+        }
+        double den = saa * sbb;
+        if (den < 1e-18) return 0.0f;
+        return (float)(sab / sqrt(den));
+    }
+
+    int splicePoints(double activePos, double trialPos, int spanSamples, double& stride) const {
+        static const int kPoints = 32;
+        double limit = (double)m_wr - (double)(SINC_HALF + 2);
+        double furthest = activePos > trialPos ? activePos : trialPos;
+        double room = (limit - furthest) / (m_scale > 0.0f ? (double)m_scale : 1.0);
+        double span = (double)spanSamples;
+        if (span > room) span = room;
+        if (span < 16.0) return 0;
+        int points = kPoints;
+        if (span < (double)points) points = (int)span;
+        stride = span / (double)points * (double)m_scale;
+        return points;
+    }
+
+    double fineAlignSplice(double activePos, double coarsePos, double per, double minPos, double maxPos) const {
+        int span = (int)(per < 64.0 ? 64.0 : (per > 512.0 ? 512.0 : per));
+        int reach = (int)(per * 0.15);
+        if (reach > 8) reach = 8;
+        if (reach < 1) return coarsePos;
+        double coarseStride = 1.0;
+        int coarsePoints = splicePoints(activePos, coarsePos, span, coarseStride);
+        if (coarsePoints == 0) return coarsePos;
+        const float coarseSim = spliceSimilarity(activePos, coarsePos, coarsePoints, coarseStride);
+        double bestPos = coarsePos;
+        float bestSim = -2.0f;
+        for (int d = -reach; d <= reach; d++) {
+            double tp = coarsePos + (double)d;
+            if (tp < minPos || tp > maxPos) continue;
+            double stride = 1.0;
+            int points = splicePoints(activePos, tp, span, stride);
+            if (points == 0) return coarsePos;
+            float sim = spliceSimilarity(activePos, tp, points, stride);
+            if (sim > bestSim) { bestSim = sim; bestPos = tp; }
+        }
+        return bestSim > coarseSim + kFineAlignMinGain ? bestPos : coarsePos;
     }
 
     double upshiftTargetLag() const {
@@ -442,27 +505,45 @@ private:
         double minPos = (double)m_wr - (double)(DL - SINC_TAPS - 2);
         n = shrinkSpliceCount(n, per, rdActive, minPos, maxPos);
 
+        int span = (int)(per < 64.0 ? 64.0 : (per > 512.0 ? 512.0 : per));
+        bool correlated = false;
         {
-            float vA  = readSinc(rdActive);
-            float vAn = readSinc(rdActive + (double)m_scale);
-            float dA  = vAn - vA;
             int   nBest = n;
-            float bestErr = 1e30f;
+            float bestSim = -2.0f;
             for (int nn = n - 3; nn <= n + 3; nn++) {
                 if (nn == 0) continue;
                 if (backward != (nn < 0)) continue;
                 double tp = rdActive + (double)nn * per;
                 if (tp < minPos || tp > maxPos) continue;
-                float vT  = readSinc(tp);
-                float vTn = readSinc(tp + (double)m_scale);
-                float dT  = vTn - vT;
-                float err = fabsf(vT - vA) + fabsf(dT - dA) * 80.0f;
-                if (err < bestErr) { bestErr = err; nBest = nn; }
+                double stride = 1.0;
+                int points = splicePoints(rdActive, tp, span, stride);
+                if (points == 0) continue;
+                float sim = spliceSimilarity(rdActive, tp, points, stride);
+                if (sim > bestSim) { bestSim = sim; nBest = nn; }
+            }
+            correlated = bestSim > -2.0f;
+            if (!correlated) {
+                float vA  = readSinc(rdActive);
+                float vAn = readSinc(rdActive + (double)m_scale);
+                float dA  = vAn - vA;
+                float bestErr = 1e30f;
+                for (int nn = n - 3; nn <= n + 3; nn++) {
+                    if (nn == 0) continue;
+                    if (backward != (nn < 0)) continue;
+                    double tp = rdActive + (double)nn * per;
+                    if (tp < minPos || tp > maxPos) continue;
+                    float vT  = readSinc(tp);
+                    float vTn = readSinc(tp + (double)m_scale);
+                    float dT  = vTn - vT;
+                    float err = fabsf(vT - vA) + fabsf(dT - dA) * 80.0f;
+                    if (err < bestErr) { bestErr = err; nBest = nn; }
+                }
             }
             nBest = shrinkSpliceCount(nBest, per, rdActive, minPos, maxPos);
             n = nBest;
         }
         double newPos = clampSplicePos(rdActive + (double)n * per, minPos, maxPos);
+        if (correlated) newPos = fineAlignSplice(rdActive, newPos, per, minPos, maxPos);
         double jump = newPos - rdActive;
         rdPassive = newPos;
         m_spliceJumpAccum += jump;
@@ -500,7 +581,26 @@ private:
             int periods = (int)(diff / pf + (diff > 0 ? 0.5 : -0.5));
             newPos = rdActive + (double)periods * pf;
 
-            if (m_spliceMatch) {
+            double strideProbe = 1.0;
+            int spanProbe = (int)(pf < 64.0 ? 64.0 : (pf > 512.0 ? 512.0 : pf));
+            if (m_spliceMatch && splicePoints(rdActive, newPos, spanProbe, strideProbe) > 0) {
+                const int N_TRIAL = 33;
+                double maxOff = pf * 0.5;
+                double bestDelta = 0.0;
+                float bestSim = -2.0f;
+                for (int t = -N_TRIAL/2; t <= N_TRIAL/2; t++) {
+                    double off = (double)t * maxOff / (double)(N_TRIAL/2);
+                    double trialPos = newPos + off;
+                    if (trialPos < 0.0) continue;
+                    double stride = 1.0;
+                    int points = splicePoints(rdActive, trialPos, spanProbe, stride);
+                    if (points == 0) continue;
+                    float sim = spliceSimilarity(rdActive, trialPos, points, stride);
+                    if (sim > bestSim) { bestSim = sim; bestDelta = off; }
+                }
+                newPos += bestDelta;
+                newPos = fineAlignSplice(rdActive, newPos, pf, 0.0, (double)m_wr - 1.0);
+            } else if (m_spliceMatch) {
                 float vActive = readSinc(rdActive);
                 float vActiveNext = readSinc(rdActive + (double)m_scale);
                 float dActive = vActiveNext - vActive;
@@ -525,7 +625,7 @@ private:
         }
         rdPassive = newPos;
         int len = m_snac->m_periodValid
-                  ? (int)((float)m_snac->m_period * 2.0f * m_xfadeScale)
+                  ? (int)(m_snac->m_periodF * 2.0f * m_xfadeScale)
                   : (int)(512.0f * m_xfadeScale);
         if (len < 256)  len = 256;
         if (len > 2048) len = 2048;

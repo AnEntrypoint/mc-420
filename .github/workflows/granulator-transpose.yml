@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/granulator-transpose/**'
       - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/sample_pool.*'
       - '.github/workflows/granulator-transpose.yml'
   workflow_dispatch:
 
@@ -22,7 +23,7 @@ jobs:
       - name: Build the harness against sampler.h
         run: |
           g++ -O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler \
-            tools/granulator-transpose/render_transpose.cpp -o render_transpose
+            tools/granulator-transpose/render_transpose.cpp src/dsp/sample_pool.cpp -o render_transpose
 
       - name: Render the transposition cases and measure
         run: ./render_transpose granulator-transpose.tsv

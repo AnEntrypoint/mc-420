@@ -3,10 +3,20 @@
 set -eu
 log() { echo "[rt-tune] $*"; }
 
-AUDIO_CORES="1 3"
-CONTROL_CORE="2"
+CORES=$(getconf _NPROCESSORS_CONF 2>/dev/null || nproc --all 2>/dev/null || echo 1)
+if [ "$CORES" -ge 4 ]; then
+    AUDIO_CORES="1 3"; CONTROL_CORE="2"
+elif [ "$CORES" -eq 3 ]; then
+    AUDIO_CORES="1 2"; CONTROL_CORE="0"
+elif [ "$CORES" -eq 2 ]; then
+    AUDIO_CORES="1"; CONTROL_CORE="0"
+else
+    AUDIO_CORES="0"; CONTROL_CORE="0"
+fi
+log "$CORES CPU core(s): audio cores $AUDIO_CORES, control core $CONTROL_CORE"
 
-for CPU_N in 0 1 2 3; do
+CPU_N=0
+while [ "$CPU_N" -lt "$CORES" ]; do
     GOV_PATH="/sys/devices/system/cpu/cpu$CPU_N/cpufreq/scaling_governor"
     tries=0
     while [ ! -w "$GOV_PATH" ] && [ "$tries" -lt 20 ]; do
@@ -24,6 +34,7 @@ for CPU_N in 0 1 2 3; do
     else
         log "WARNING: cpu$CPU_N has no cpufreq/scaling_governor after 2s wait -- governor NOT pinned, schedutil's own periodic bookkeeping may still stall this core"
     fi
+    CPU_N=$((CPU_N + 1))
 done
 for core in $AUDIO_CORES; do
     for st in /sys/devices/system/cpu/cpu$core/cpuidle/state*/disable; do

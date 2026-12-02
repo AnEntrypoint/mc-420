@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/../.."
+OUT=build/loop-engine-parity
+mkdir -p "$OUT"
+sed 's/^NLOOPERS = 20;/NLOOPERS = 2;/' dsp/loop.dsp > "$OUT/loop_ref.dsp"
+faust -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn LoopRef "$OUT/loop_ref.dsp" -o "$OUT/gen_loop.cpp"
+g++ -O2 -std=c++17 -I "$OUT" -o "$OUT/parity" tools/loop-engine-parity/parity.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp
+"$OUT/parity"

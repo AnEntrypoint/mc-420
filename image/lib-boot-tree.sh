@@ -48,6 +48,12 @@ boot_tree_fetch_rpi() {
   fi
   mkdir -p "$_boot"
   tar -xzf "$_work/$_tarball" -C "$_boot"
+  if [ -n "${RT_BOOT_DIR:-}" ] && [ -f "$RT_BOOT_DIR/boot/vmlinuz-rpi" ]; then
+    cp -a "$RT_BOOT_DIR"/. "$_boot"/
+    echo "[boot-tree] PREEMPT_RT kernel $(cat "$RT_BOOT_DIR/boot/aloop-rt-kernel.release" 2>/dev/null) replaces the stock kernel, initramfs, modloop and device trees"
+  else
+    echo "[boot-tree] no RT_BOOT_DIR boot set -- keeping the stock Alpine kernel"
+  fi
   echo "[boot-tree] extracted boot files:"; ls "$_boot" | head
 }
 
@@ -119,6 +125,8 @@ boot_tree_apkovl() {
   touch "$OVL/etc/.default_boot_services"
 
   cp "$ROOT/kernel/rt-tune.sh"        "$OVL/etc/local.d/10-rt-tune.start"
+  mkdir -p "$OVL/etc/modprobe.d"
+  cp "$ROOT/kernel/snd-usb-audio.conf" "$OVL/etc/modprobe.d/aloop-usb-audio.conf"
   cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
   cp "$ROOT/src/usb/usb-automount-setup.sh" "$OVL/etc/local.d/25-usb-automount.start"
   cp "$ROOT/src/usb/usb-automount.sh" "$OVL/opt/aloop/usb-automount.sh"
@@ -195,7 +203,7 @@ error_log="/var/log/aloop.log"
 respawn_delay=2
 respawn_max=0
 rc_ulimit="-l unlimited -r 95"
-depend() { after local autoap; need localmount; }
+depend() { after local; need localmount; before autoap sshd; }
 SVC
   cat > "$OVL/etc/init.d/autoap" <<'SVC'
 #!/sbin/openrc-run
@@ -224,7 +232,8 @@ SVC
     fi
   done
   rl_enable /etc/init.d/sshd "$OVL/etc/runlevels/default/sshd"
-  mkdir -p "$OVL/etc/ssh/sshd_config.d"
+  mkdir -p "$OVL/etc/ssh/sshd_config.d" "$OVL/etc/conf.d"
+  echo 'key_types_to_generate="ed25519"' > "$OVL/etc/conf.d/sshd"
   cat > "$OVL/etc/ssh/sshd_config.d/aloop-debug.conf" <<'SSHCFG'
 PermitRootLogin yes
 PasswordAuthentication yes

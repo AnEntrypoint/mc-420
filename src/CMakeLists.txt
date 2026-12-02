@@ -6,11 +6,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-add_compile_options(-O3 -Wall)
-add_compile_options(-mcpu=cortex-a72)
+add_compile_options(-O3 -Wall -fno-math-errno -fno-trapping-math)
+set(ALOOP_X86_LEVEL "x86-64-v2" CACHE STRING "x86-64 micro-architecture level for x86 builds; empty keeps the compiler default")
+if(NOT ALOOP_MCPU AND ALOOP_X86_LEVEL AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  add_compile_options(-march=${ALOOP_X86_LEVEL})
+endif()
+set(ALOOP_MCPU "" CACHE STRING "optional -mcpu for a single-board build; empty builds one binary that runs on every CPU of the architecture")
+if(ALOOP_MCPU)
+  add_compile_options(-mcpu=${ALOOP_MCPU})
+endif()
 
 set(DSP_SOURCES
   dsp/audio_thread.cpp
+  dsp/loop_engine.cpp
+  dsp/sample_pool.cpp
   host/lv2_host.cpp
   link/link_bridge.cpp
   control/telemetry.cpp
@@ -21,6 +30,7 @@ set(DSP_SOURCES
   control/remote_control.cpp
   storage/usb_recorder.cpp
   storage/clip_exporter.cpp
+  dsp/rt_arena.cpp
   main.cpp
 )
 
@@ -80,3 +90,39 @@ if(LINK_INCLUDE)
 endif()
 target_link_libraries(aloop PRIVATE ${ALSA_LIBRARIES} ${LILV_LIBRARIES} pthread dl z)
 add_dependencies(aloop faust_loop)
+
+set(ALOOP_SURGE_SOURCE "" CACHE PATH "Surge XT source tree from tools/surge/fetch-surge.sh; when set, surge-common is built and linked as the keybed synth")
+if(ALOOP_SURGE_SOURCE)
+  set(SURGE_SKIP_JUCE_FOR_RACK ON CACHE BOOL "" FORCE)
+  set(SURGE_SKIP_LUA ON CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_TESTRUNNER OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_XT OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_FX OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_CLAP OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_LV2 OFF CACHE BOOL "" FORCE)
+  set(SURGE_BUILD_PYTHON_BINDINGS OFF CACHE BOOL "" FORCE)
+  set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
+  include(CheckIncludeFileCXX)
+  check_include_file_cxx(execinfo.h ALOOP_HAVE_EXECINFO)
+  if(NOT ALOOP_HAVE_EXECINFO)
+    include_directories(BEFORE SYSTEM ${CMAKE_SOURCE_DIR}/../tools/surge/musl-shim)
+  endif()
+  get_directory_property(ALOOP_SAVED_OPTIONS COMPILE_OPTIONS)
+  set(ALOOP_SURGE_OPTIONS ${ALOOP_SAVED_OPTIONS})
+  list(REMOVE_ITEM ALOOP_SURGE_OPTIONS -Wall)
+  set_directory_properties(PROPERTIES COMPILE_OPTIONS "${ALOOP_SURGE_OPTIONS}")
+  add_subdirectory(${ALOOP_SURGE_SOURCE} ${CMAKE_BINARY_DIR}/surge EXCLUDE_FROM_ALL)
+  set_directory_properties(PROPERTIES COMPILE_OPTIONS "${ALOOP_SAVED_OPTIONS}")
+  add_library(aloop_surge STATIC dsp/surge_synth.cpp)
+  set_target_properties(aloop_surge PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+  target_include_directories(aloop_surge PRIVATE ${CMAKE_SOURCE_DIR})
+  target_compile_options(aloop_surge PRIVATE -Wno-all)
+  target_link_libraries(aloop_surge PUBLIC surge::surge-common)
+  target_link_libraries(aloop PRIVATE aloop_surge)
+  target_compile_definitions(aloop PRIVATE ALOOP_HAVE_SURGE=1)
+  add_executable(surge_bench EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/../tools/surge-bench/bench.cpp dsp/rt_arena.cpp)
+  target_include_directories(surge_bench PRIVATE ${CMAKE_SOURCE_DIR})
+  target_link_libraries(surge_bench PRIVATE aloop_surge pthread)
+else()
+  target_sources(aloop PRIVATE dsp/surge_synth_stub.cpp)
+endif()

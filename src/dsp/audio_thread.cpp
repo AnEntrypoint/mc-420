@@ -4,6 +4,14 @@
 #include "../control/apc_grid.h"
 #include "../link/link_bridge.h"
 #include "sampler/sampler.h"
+#include "sample_pool.h"
+#include "loop_engine.h"
+#include "pitch_lock_guard.h"
+#include "alsa_device_select.h"
+#include "pcm_format.h"
+#include "surge_synth.h"
+#include "rt_arena.h"
+#include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/clip_exporter.h"
 
@@ -15,6 +23,8 @@
 #include <cerrno>
 #include <atomic>
 #include <vector>
+#include <thread>
+#include <unistd.h>
 #include <memory>
 #include <algorithm>
 #include <cmath>
@@ -33,29 +43,6 @@
 #include <sstream>
 #include <string>
 
-static std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName) {
-    if (matchName.empty()) return configured;
-    std::ifstream cards("/proc/asound/cards");
-    if (!cards.is_open()) return configured;
-    std::string line;
-    int index = -1;
-    while (std::getline(cards, line)) {
-        if (line.find(matchName) == std::string::npos) continue;
-        std::istringstream iss(line);
-        iss >> index;
-        if (iss.fail()) { index = -1; continue; }
-        break;
-    }
-    if (index < 0) {
-        fprintf(stderr, "[audio] instrument_device_match '%s' not found in /proc/asound/cards -- falling back to configured %s\n",
-                matchName.c_str(), configured.c_str());
-        return configured;
-    }
-    char resolved[32];
-    snprintf(resolved, sizeof resolved, "hw:%d,0", index);
-    fprintf(stderr, "[audio] instrument device '%s' matched card %d -> %s\n", matchName.c_str(), index, resolved);
-    return resolved;
-}
 
 #if __has_include("loop_pre.cpp") && __has_include("loop_post.cpp")
 #define FAUSTFLOAT float
@@ -121,6 +108,7 @@ namespace {
 std::atomic<bool> g_running{false};
 pthread_t g_worker;
 AudioThread::Telemetry g_telem{};
+std::atomic<int> g_activeSampleRate{48000};
 std::atomic<int> g_liveLatencyTrimSamples{0};
 AudioConfig g_cfg;
 ParamStore* g_params = nullptr;
@@ -130,6 +118,8 @@ aloop::Lv2Host* g_homeFx = nullptr;
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 aloop::ClipExporter* g_clipExporter = nullptr;
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
+std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
+std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
 std::unique_ptr<aloop::ClipExporter> g_clipExporterOwner;
@@ -142,11 +132,15 @@ double g_resampleChainSum = 0.0;
 uint64_t g_resampleChainSamples = 0;
 double g_prevBlockChainLatency = 0.0;
 
-constexpr int kPitchFfiBlockSamples = 64;
+constexpr int kPitchFfiBlockSamples = 16;
 constexpr int kPitchEngineReadOffsetSamples = 64;
 constexpr int kPitchStageLatencySamples = kPitchFfiBlockSamples + kPitchEngineReadOffsetSamples;
 constexpr int kPitchShiftLatencySamples = 128;
 constexpr float kPitchShiftSemisFloor = 0.01f;
+constexpr int kMicrorepeatBlockSamples = 64;
+constexpr float kReferenceBlockSeconds = 64.0f / 48000.0f;
+constexpr float kFoldRampSeconds = 16.0f * kReferenceBlockSeconds;
+constexpr float kLoopDirectPolePerReferenceBlock = 0.9355f;
 
 float g_manualSpeedMul = 1.0f;
 
@@ -280,11 +274,132 @@ static bool diagGapAllow() {
     return diagRateAllow(lastTs, haveLast);
 }
 
+#ifdef ALOOP_HAVE_ALSA
+struct InstrumentPcm {
+    snd_pcm_t* cap = nullptr;
+    snd_pcm_t* play = nullptr;
+    aloop::PcmFormat capFmt = aloop::PcmFormat::S32;
+    aloop::PcmFormat playFmt = aloop::PcmFormat::S32;
+    int capCh = 0;
+    int playCh = 0;
+    unsigned rate = 0;
+    std::string dev;
+};
+static InstrumentPcm g_instrument;
+static constexpr int kAlsaOpenSeconds = 30;
+
+static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period,
+                                   aloop::PcmFormat& fmtOut, int& chOut) {
+    static const snd_pcm_format_t kAlsa[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_FLOAT_LE,
+                                              SND_PCM_FORMAT_S24_3LE, SND_PCM_FORMAT_S16_LE };
+    static const aloop::PcmFormat kOurs[] = { aloop::PcmFormat::S32, aloop::PcmFormat::S24In32, aloop::PcmFormat::Float32,
+                                              aloop::PcmFormat::S24Packed, aloop::PcmFormat::S16 };
+    snd_pcm_hw_params_t* hw;
+    snd_pcm_hw_params_alloca(&hw);
+    if (snd_pcm_hw_params_any(pcm, hw) < 0) return false;
+    if (snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) return false;
+    int fi = -1;
+    for (int i = 0; i < 5 && fi < 0; i++) if (snd_pcm_hw_params_test_format(pcm, hw, kAlsa[i]) == 0) fi = i;
+    if (fi < 0 || snd_pcm_hw_params_set_format(pcm, hw, kAlsa[fi]) < 0) return false;
+    unsigned chMin = 0, chMax = 0;
+    snd_pcm_hw_params_get_channels_min(hw, &chMin);
+    snd_pcm_hw_params_get_channels_max(hw, &chMax);
+    unsigned ch = (unsigned)wantCh;
+    if (chMin > 0 && ch < chMin) ch = chMin;
+    if (chMax > 0 && ch > chMax) ch = chMax;
+    if (snd_pcm_hw_params_set_channels(pcm, hw, ch) < 0) return false;
+    if (snd_pcm_hw_params_set_rate(pcm, hw, rate, 0) < 0) return false;
+    snd_pcm_uframes_t periodFrames = (snd_pcm_uframes_t)period;
+    snd_pcm_hw_params_set_period_size_near(pcm, hw, &periodFrames, nullptr);
+    snd_pcm_uframes_t bufSize = periodFrames * 2;
+    snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bufSize);
+    if (snd_pcm_hw_params(pcm, hw) < 0) return false;
+    if (periodFrames != (snd_pcm_uframes_t)period)
+        fprintf(stderr, "[audio] warning: device would not grant period=%d frames, got %lu — latency will not match block_size\n",
+                period, (unsigned long)periodFrames);
+    snd_pcm_sw_params_t* sw;
+    snd_pcm_sw_params_alloca(&sw);
+    snd_pcm_sw_params_current(pcm, sw);
+    snd_pcm_sw_params_set_start_threshold(pcm, sw, periodFrames);
+    snd_pcm_sw_params_set_avail_min(pcm, sw, periodFrames);
+    if (snd_pcm_sw_params(pcm, sw) < 0)
+        fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
+    fmtOut = kOurs[fi];
+    chOut = (int)ch;
+    return true;
+}
+
+static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
+    if (!configureInstrumentPcm(in.cap, rate, capWant, period, in.capFmt, in.capCh)) return false;
+    if (!configureInstrumentPcm(in.play, rate, playWant, period, in.playFmt, in.playCh)) return false;
+    in.rate = rate;
+    return true;
+}
+
+static void openInstrument(int period, int capWant, int playWant) {
+    InstrumentPcm in;
+    for (int attempt = 0; attempt < kAlsaOpenSeconds * 10 && g_running.load(); attempt++) {
+        in.dev = aloop::resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.audioDevice, attempt % 10 == 0);
+        if (snd_pcm_open(&in.cap, in.dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
+            snd_pcm_open(&in.play, in.dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) break;
+        if (in.cap)  { snd_pcm_close(in.cap);  in.cap  = nullptr; }
+        if (in.play) { snd_pcm_close(in.play); in.play = nullptr; }
+        if (attempt == 0) fprintf(stderr, "[audio] ALSA open of %s failed — is the instrument USB audio interface plugged in? retrying...\n", in.dev.c_str());
+        struct timespec ts{0, 100000000}; nanosleep(&ts, nullptr);
+    }
+    if (!in.cap || !in.play) { g_instrument = in; return; }
+    unsigned rates[3] = { (unsigned)g_cfg.sampleRate, 48000u, 44100u };
+    bool ok = false;
+    for (int r = 0; r < 3 && !ok; r++) {
+        if (r > 0 && rates[r] == rates[0]) continue;
+        ok = configureInstrumentPair(in, rates[r], capWant, playWant, period);
+    }
+    if (!ok && in.dev.rfind("hw:", 0) == 0) {
+        const std::string plugDev = "plug" + in.dev;
+        snd_pcm_t* plugCap = nullptr;
+        snd_pcm_t* plugPlay = nullptr;
+        if (snd_pcm_open(&plugCap, plugDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
+            snd_pcm_open(&plugPlay, plugDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) {
+            snd_pcm_close(in.cap);
+            snd_pcm_close(in.play);
+            in.cap = plugCap;
+            in.play = plugPlay;
+            ok = configureInstrumentPair(in, (unsigned)g_cfg.sampleRate, capWant, playWant, period);
+            if (ok) {
+                fprintf(stderr, "[audio] %s runs neither %d nor 44100 Hz natively -- using %s, ALSA resamples\n",
+                        in.dev.c_str(), g_cfg.sampleRate, plugDev.c_str());
+                in.dev = plugDev;
+            }
+        } else {
+            if (plugCap) snd_pcm_close(plugCap);
+            if (plugPlay) snd_pcm_close(plugPlay);
+        }
+    }
+    if (!ok) {
+        fprintf(stderr, "[audio] warning: %s accepted no usable rate/format/channel setting -- audio may be silent\n", in.dev.c_str());
+        in.rate = (unsigned)g_cfg.sampleRate;
+    } else {
+        fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods\n",
+                in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period);
+    }
+    g_cfg.sampleRate = (int)in.rate;
+    g_instrument = in;
+}
+#endif
+
 static void* worker(void*) {
     setRealtimeSelf(g_cfg.homeFxCore, g_cfg.rtPriority);
     setFlushToZero();
     const int N = g_cfg.blockSize;
     const int ch = g_cfg.channels;
+#ifdef ALOOP_HAVE_ALSA
+    {
+        const int wantCh = (ch < 2) ? 2 : ch;
+        openInstrument(N, wantCh, g_cfg.stereoOut && wantCh < 4 ? 4 : wantCh);
+    }
+#endif
+    g_activeSampleRate.store(g_cfg.sampleRate, std::memory_order_release);
+    const float blockSeconds = (float)N / (float)g_cfg.sampleRate;
     int64_t audioSampleCount = 0;
     int64_t armSampleOfLooper[AudioThread::Telemetry::kLoopers] = {};
     int64_t armMonoOfLooper[AudioThread::Telemetry::kLoopers] = {};
@@ -294,9 +409,22 @@ static void* worker(void*) {
     int64_t lastTakeArmMono = 0;
 
     const int wireCh = (ch < 2) ? 2 : ch;
-    bool stereoOut = g_cfg.stereoOut && wireCh >= 4;
+#ifdef ALOOP_HAVE_ALSA
+    const int capCh = g_instrument.capCh > 0 ? g_instrument.capCh : wireCh;
+    const int playCh = g_instrument.playCh > 0 ? g_instrument.playCh : wireCh;
+    const PcmFormat capFmt = g_instrument.capFmt;
+    const PcmFormat playFmt = g_instrument.playFmt;
+    const int capBytes = pcmBytes(capFmt);
+    const int playBytes = pcmBytes(playFmt);
+    std::vector<uint8_t> capRaw((size_t)N * capCh * capBytes, 0);
+    std::vector<uint8_t> playRaw((size_t)N * playCh * playBytes, 0);
+    std::vector<float> capFloat((size_t)N * capCh, 0.0f);
+    std::vector<float> playFloat((size_t)N * playCh, 0.0f);
+    bool stereoOut = g_cfg.stereoOut && playCh >= 4;
+    if (g_cfg.stereoOut && !stereoOut)
+        fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device has %d -- falling back to master/cue\n", playCh);
+#endif
 
-    std::vector<int32_t> buf((size_t)N * wireCh, 0);
     std::vector<int16_t> otgBuf((size_t)N * wireCh, 0);
     std::vector<float> fin((size_t)N, 0.0f), fout((size_t)N, 0.0f);
     std::vector<float> prevLoopSum((size_t)N, 0.0f);
@@ -311,14 +439,17 @@ static void* worker(void*) {
     aloopfaustpost::AloopPostDsp& faustPost = *faustPostPtr;
     faustPost.init((int)g_cfg.sampleRate);
     FaustUI fuiPost; faustPost.buildUserInterface(&fuiPost);
-    std::vector<float> clearBuf((size_t)N, 0.0f);
+    auto loopEnginePtr = std::make_unique<LoopEngine>(&samplePool());
+    LoopEngine& loopEngine = *loopEnginePtr;
+    FaustUI fuiLoop; loopEngine.buildUserInterface(&fuiLoop);
+    float clearAllNow = 0.0f;
+    float effSpeedNow = 1.0f;
+    float masterLenNow = 0.0f;
+    float sidechainEnvNow = 0.0f;
+    float recordedBeatsNow = 16.0f;
+    std::vector<float> engineLoopSum((size_t)N, 0.0f);
     std::vector<float> mixOnlyBuf((size_t)N, 0.0f);
-    std::vector<float> speedBuf((size_t)N, 1.0f);
-    std::vector<float> manualSpeedBuf((size_t)N, 1.0f);
     std::vector<float> masterPhaseBuf((size_t)N, 0.0f);
-    std::vector<float> masterLenBuf((size_t)N, 0.0f);
-    std::vector<float> sidechainEnvBuf((size_t)N, 0.0f);
-    std::vector<float> recordedBeatsBuf((size_t)N, 16.0f);
     std::vector<float> freeXposeBuf((size_t)N, 0.0f);
     std::vector<float> xposeNoteBuf[kTransposeVoices];
     std::vector<float> xposeGateBuf[kTransposeVoices];
@@ -326,16 +457,13 @@ static void* worker(void*) {
         xposeNoteBuf[v].assign((size_t)N, 0.0f);
         xposeGateBuf[v].assign((size_t)N, 0.0f);
     }
-    std::vector<float> pitchTrackerBuf((size_t)N, 60.0f);
+    auto pitchLockTrackerPtr = std::make_unique<SnacPeriodTracker>();
+    SnacPeriodTracker& pitchLockTracker = *pitchLockTrackerPtr;
+    pitchLockTracker.setSampleRate((float)g_cfg.sampleRate);
+    PitchLockGuard pitchLockGuard;
+    pitchLockGuard.setUpdateInterval(blockSeconds);
     float extFreqGuardAnchor = 0.0f;
-    float extFreqGuardPrevAnchor = 0.0f;
-    constexpr int kKnownPitchSlots = 8;
-    float extFreqGuardKnownHz[kKnownPitchSlots] = {};
-    int extFreqGuardKnownNext = 0;
     float extFreqTraceRaw = 0.0f;
-    float extFreqGuardCandidate = 0.0f;
-    int extFreqGuardStreakBlocks = 0;
-    int extFreqGuardSilenceBlocks = 0;
     constexpr float kExtFreqDetMaxHz = 1500.0f;
     std::vector<float> preFilterOutBuf((size_t)N, 0.0f);
     std::vector<float> loopHarmonyWetBuf((size_t)N, 0.0f);
@@ -346,9 +474,8 @@ static void* worker(void*) {
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> masterWetBuf((size_t)N, 0.0f);
-    float* fins[22] = {
-        fin.data(), prevFiltOut.data(), clearBuf.data(), speedBuf.data(), manualSpeedBuf.data(), masterPhaseBuf.data(), masterLenBuf.data(), sidechainEnvBuf.data(),
-        recordedBeatsBuf.data(),
+    float* fins[15] = {
+        fin.data(), engineLoopSum.data(),
         freeXposeBuf.data(),
         xposeNoteBuf[0].data(), xposeGateBuf[0].data(),
         xposeNoteBuf[1].data(), xposeGateBuf[1].data(),
@@ -357,14 +484,11 @@ static void* worker(void*) {
         xposeNoteBuf[4].data(), xposeGateBuf[4].data(),
         xposeNoteBuf[5].data(), xposeGateBuf[5].data(),
     };
-    float* preOuts[4 + AudioThread::Telemetry::kLoopers] = {
+    float* preOuts[4] = {
         preFilterOutBuf.data(), loopHarmonyWetBuf.data(), masterInBuf.data(), loopSumPreBuf.data(),
-        looperSoloBuf[0].data(), looperSoloBuf[1].data(), looperSoloBuf[2].data(), looperSoloBuf[3].data(),
-        looperSoloBuf[4].data(), looperSoloBuf[5].data(), looperSoloBuf[6].data(), looperSoloBuf[7].data(),
-        looperSoloBuf[8].data(), looperSoloBuf[9].data(), looperSoloBuf[10].data(), looperSoloBuf[11].data(),
-        looperSoloBuf[12].data(), looperSoloBuf[13].data(), looperSoloBuf[14].data(), looperSoloBuf[15].data(),
-        looperSoloBuf[16].data(), looperSoloBuf[17].data(), looperSoloBuf[18].data(), looperSoloBuf[19].data(),
     };
+    float* looperSolos[AudioThread::Telemetry::kLoopers];
+    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSolos[lp] = looperSoloBuf[lp].data();
     float* postIns[18] = {
         cueWetBuf.data(), masterWetBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(),
         freeXposeBuf.data(),
@@ -394,7 +518,8 @@ static void* worker(void*) {
     int recordedBeatsSlot = -1;
     int slotProbeEpoch = -1;
     int inputRecordableSlot[kApcInputRouteCount] = { -1, -1 };
-    const float kFoldStepPerSample = (1.0f / 16.0f) / (float)N;
+    const float kFoldStepPerSample = 1.0f / (kFoldRampSeconds * (float)g_cfg.sampleRate);
+    const float kLoopDirectPole = powf(kLoopDirectPolePerReferenceBlock, blockSeconds / kReferenceBlockSeconds);
     float inputRecGain[kApcInputRouteCount] = { 1.0f, 1.0f };
     float loopDirectGateNow = 1.0f;
     float audGainNow = 0.0f;
@@ -419,7 +544,7 @@ static void* worker(void*) {
         char z[32];
         auto resolveZone = [&]() -> float* {
             std::string suf(z);
-            for (FaustUI* ui : { &fuiPre, &fuiPost }) {
+            for (FaustUI* ui : { &fuiLoop, &fuiPre, &fuiPost }) {
                 auto it = ui->zones.find(z);
                 if (it != ui->zones.end()) return it->second;
                 for (auto& kv : ui->zones) {
@@ -486,31 +611,51 @@ static void* worker(void*) {
 #ifdef ALOOP_HAVE_FAUST_LOOP
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
+    g_sampler->setSampleRate((float)g_cfg.sampleRate);
     std::vector<int32_t> samplerBuf((size_t)N, 0);
 #endif
+    std::vector<float> synthBuf((size_t)N, 0.0f);
+    std::thread([N] {
+        sched_param normal{};
+        pthread_setschedparam(pthread_self(), SCHED_OTHER, &normal);
+        long conf = sysconf(_SC_NPROCESSORS_CONF);
+        const int cores = conf > 0 ? (int)conf : 1;
+        cpu_set_t all;
+        CPU_ZERO(&all);
+        for (int c = 0; c < cores && c < CPU_SETSIZE; c++) CPU_SET(c, &all);
+        pthread_setaffinity_np(pthread_self(), sizeof all, &all);
+        int voices = g_cfg.synthVoices > 0 ? g_cfg.synthVoices : (cores >= 4 ? 8 : (cores >= 2 ? 6 : 3));
+        rtarena::init((size_t)std::max(1, g_cfg.synthArenaMb) << 20);
+        g_synthOwner = std::make_unique<SurgeSynth>();
+        if (!g_synthOwner->init((float)g_cfg.sampleRate, voices)) {
+            fprintf(stderr, "[synth] no surge engine in this build; the keybed stays on the transpose voices\n");
+            return;
+        }
+        int core = g_cfg.synthCore >= -1 ? g_cfg.synthCore : (g_cfg.userFxCore != g_cfg.homeFxCore ? g_cfg.userFxCore : -1);
+        if (core >= 0 && core < cores && core != g_cfg.homeFxCore)
+            g_synthOwner->startWorker(core, g_cfg.rtPriority, N);
+        g_synth.store(g_synthOwner.get(), std::memory_order_release);
+    }).detach();
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
     Lv2Host& homeFx = *g_homeFxOwner;
     homeFx.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
-    homeFx.connect(N, ch);
+    homeFx.connect(N, ch, (double)g_cfg.sampleRate);
     g_homeFx = g_homeFxOwner.get();
     Lv2Host::ControlHandle gatePhaseHandle = homeFx.resolveControl("fx2/GATEPHASE");
 
     Lv2Host userFx;
     userFx.loadDir(g_cfg.userDir, g_cfg.userFxCore);
-    userFx.connect(N, ch);
+    userFx.connect(N, ch, (double)g_cfg.sampleRate);
 
-    Lv2Host pitchTrackerFx;
-    pitchTrackerFx.loadDir(g_cfg.pitchTrackerDir, g_cfg.homeFxCore);
-    pitchTrackerFx.connect(N, ch);
 
     Lv2Host delayVerbFxCue;
     delayVerbFxCue.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxCue.connect(N, ch);
+    delayVerbFxCue.connect(N, ch, (double)g_cfg.sampleRate);
 
     Lv2Host delayVerbFxMaster;
     delayVerbFxMaster.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxMaster.connect(N, ch);
+    delayVerbFxMaster.connect(N, ch, (double)g_cfg.sampleRate);
 
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
     if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
@@ -519,60 +664,11 @@ static void* worker(void*) {
     g_clipExporter = g_clipExporterOwner.get();
 
 #ifdef ALOOP_HAVE_ALSA
-    snd_pcm_t *cap = nullptr, *play = nullptr;
-    const int kAlsaOpenRetries = 30;
-    std::string wireDevStr;
-    for (int attempt = 0; attempt < kAlsaOpenRetries; attempt++) {
-        wireDevStr = resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch);
-        const char* wireDev = wireDevStr.c_str();
-        if (snd_pcm_open(&cap,  wireDev, SND_PCM_STREAM_CAPTURE,  0) == 0 &&
-            snd_pcm_open(&play, wireDev, SND_PCM_STREAM_PLAYBACK, 0) == 0) break;
-        if (cap)  { snd_pcm_close(cap);  cap  = nullptr; }
-        if (play) { snd_pcm_close(play); play = nullptr; }
-        if (attempt == 0) fprintf(stderr, "[audio] ALSA open of %s failed — is the instrument USB audio interface plugged in? retrying...\n", wireDev);
-        struct timespec ts{1, 0}; nanosleep(&ts, nullptr);
-    }
+    snd_pcm_t* cap = g_instrument.cap;
+    snd_pcm_t* play = g_instrument.play;
     if (!cap || !play) {
-        fprintf(stderr, "[audio] ALSA still unavailable after %ds — is the instrument USB audio interface plugged in? audio stays down until restart\n", kAlsaOpenRetries);
+        fprintf(stderr, "[audio] ALSA still unavailable after %ds — is the instrument USB audio interface plugged in? audio stays down until restart\n", kAlsaOpenSeconds);
     } else {
-        auto configurePcm = [&](snd_pcm_t* pcm) -> bool {
-            snd_pcm_hw_params_t* hw;
-            snd_pcm_hw_params_alloca(&hw);
-            snd_pcm_hw_params_any(pcm, hw);
-            snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED);
-            if (snd_pcm_hw_params_set_format(pcm, hw, SND_PCM_FORMAT_S32_LE) < 0)
-                fprintf(stderr, "[audio] warning: instrument device rejected S32_LE format request\n");
-            snd_pcm_hw_params_set_channels(pcm, hw, wireCh);
-            unsigned int rate = (unsigned int)g_cfg.sampleRate;
-            snd_pcm_hw_params_set_rate_near(pcm, hw, &rate, nullptr);
-            snd_pcm_uframes_t period = (snd_pcm_uframes_t)N;
-            snd_pcm_hw_params_set_period_size_near(pcm, hw, &period, nullptr);
-            snd_pcm_uframes_t bufSize = period * 2;
-            snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bufSize);
-            if (snd_pcm_hw_params(pcm, hw) < 0) return false;
-            unsigned int grantedCh = 0;
-            snd_pcm_format_t negotiatedFmt;
-            if (stereoOut && snd_pcm_hw_params_get_channels(hw, &grantedCh) == 0 && grantedCh < 4) {
-                fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device granted %u -- falling back to master/cue\n", grantedCh);
-                stereoOut = false;
-            }
-            if (snd_pcm_hw_params_get_format(hw, &negotiatedFmt) == 0 && negotiatedFmt != SND_PCM_FORMAT_S32_LE)
-                fprintf(stderr, "[audio] warning: instrument device negotiated format %s, not S32_LE — audio will be corrupted (buf is int32_t)\n",
-                        snd_pcm_format_name(negotiatedFmt));
-            if (period != (snd_pcm_uframes_t)N)
-                fprintf(stderr, "[audio] warning: device would not grant period=%d frames, got %lu — latency will not match block_size\n",
-                        N, (unsigned long)period);
-            snd_pcm_sw_params_t* sw;
-            snd_pcm_sw_params_alloca(&sw);
-            snd_pcm_sw_params_current(pcm, sw);
-            snd_pcm_sw_params_set_start_threshold(pcm, sw, period);
-            snd_pcm_sw_params_set_avail_min(pcm, sw, period);
-            if (snd_pcm_sw_params(pcm, sw) < 0)
-                fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
-            return true;
-        };
-        if (!configurePcm(cap) || !configurePcm(play))
-            fprintf(stderr, "[audio] warning: explicit hw_params rejected by %s — falling back to driver defaults (higher latency)\n", wireDevStr.c_str());
         snd_pcm_prepare(cap);
         snd_pcm_prepare(play);
 
@@ -625,7 +721,7 @@ static void* worker(void*) {
             lastReadTs = nowTs;
             haveLastReadTs = true;
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
-            snd_pcm_sframes_t r = snd_pcm_readi(cap, buf.data(), N);
+            snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N);
             timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
             {
                 double readMs = (readEndTs.tv_sec - readStartTs.tv_sec) * 1000.0 + (readEndTs.tv_nsec - readStartTs.tv_nsec) / 1e6;
@@ -637,6 +733,7 @@ static void* worker(void*) {
             if (r < 0) { g_telem.xruns++; snd_pcm_recover(cap, (int)r, 1); continue; }
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
+            pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
 
 #ifdef ALOOP_HAVE_FAUST_LOOP
             float monitorFoldVal = 0.0f;
@@ -660,8 +757,10 @@ static void* worker(void*) {
                             return ui.zones.end();
                         };
                         float* zonePtr = nullptr;
+                        auto lt = findIn(fuiLoop);
                         auto it = findIn(fuiPre);
-                        if (it != fuiPre.zones.end()) zonePtr = it->second;
+                        if (lt != fuiLoop.zones.end()) zonePtr = lt->second;
+                        else if (it != fuiPre.zones.end()) zonePtr = it->second;
                         else {
                             auto jt = findIn(fuiPost);
                             if (jt != fuiPost.zones.end()) zonePtr = jt->second;
@@ -704,7 +803,7 @@ static void* worker(void*) {
                     }
                 }
                 bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
-                std::fill(clearBuf.begin(), clearBuf.end(), clearAllHeld ? 1.0f : 0.0f);
+                clearAllNow = clearAllHeld ? 1.0f : 0.0f;
                 if (clearAllHeld) {
                     g_params->setByName("cmd/master_len", 0.0f);
                     g_params->setByName("cmd/recorded_bpm", 0.0f);
@@ -802,13 +901,13 @@ static void* worker(void*) {
                         for (int lp = 0; lp < 20; lp++) {
                             if (looperLenZone[lp]) *looperLenZone[lp] = (float)lenSamples;
                         }
-                        if (mlbZone) *mlbZone = (float)(lenSamples / N);
+                        if (mlbZone) *mlbZone = (float)(lenSamples / kMicrorepeatBlockSamples);
                         if (recordedBeatsZone) *recordedBeatsZone = (float)beatsPerBar;
                     }
                 }
             }
             if ((!linkDrivingLength || haveTake) && g_params) {
-                if (mlbZone) *mlbZone = masterLenVal > 0.0f ? (masterLenVal / (float)N) : 0.0f;
+                if (mlbZone) *mlbZone = masterLenVal > 0.0f ? (masterLenVal / (float)kMicrorepeatBlockSamples) : 0.0f;
             }
             static double linkPhaseTrim = 0.0;
             constexpr double kLinkPhaseTrimPerSample = 0.00005;
@@ -826,8 +925,7 @@ static void* worker(void*) {
             if (!linkVarispeedEngaged || manualPunchActive) linkPhaseTrim = 0.0;
             {
                 float effSpeed = g_manualSpeedMul * linkSpeedRatio;
-                std::fill(speedBuf.begin(), speedBuf.end(), effSpeed);
-                std::fill(manualSpeedBuf.begin(), manualSpeedBuf.end(), g_manualSpeedMul);
+                effSpeedNow = effSpeed;
                 g_telem.effSpeed = effSpeed;
             }
             {
@@ -1066,8 +1164,8 @@ static void* worker(void*) {
                 g_telem.grooveGateMax = gateMax;
                 g_telem.grooveSwingOffsetSamples = (float)(swingDelaySamples < 0.0 ? -swingDelaySamples : swingDelaySamples);
                 g_telem.grooveSwingGridBeats = (float)swingGridBeats;
-                std::fill(masterLenBuf.begin(), masterLenBuf.end(), masterLen);
-                std::fill(recordedBeatsBuf.begin(), recordedBeatsBuf.end(), recordedBeatsShared);
+                masterLenNow = masterLen;
+                recordedBeatsNow = recordedBeatsShared;
                 if (linkDrivingLength && g_link) {
                     if (linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0) {
                         double frac = (double)linkSnap.beatPhaseMicroBeats / (double)linkSnap.quantumMicroBeats;
@@ -1118,13 +1216,14 @@ static void* worker(void*) {
                 }
                 float fullAcc = 0.0f;
                 float recAcc = 0.0f;
-                for (int c = 0; c < wireCh; c++) {
-                    float s = (float)buf[(size_t)i * wireCh + c];
+                const float* frame = capFloat.data() + (size_t)i * capCh;
+                for (int c = 0; c < capCh; c++) {
+                    float s = frame[c];
                     fullAcc += s;
                     recAcc += (c < kApcInputRouteCount) ? s * inputRecGain[c] : s;
                 }
-                float fullNorm = (fullAcc / wireCh) / 2147483648.0f;
-                fin[i] = (recAcc / wireCh) / 2147483648.0f;
+                float fullNorm = fullAcc / (float)capCh;
+                fin[i] = recAcc / (float)capCh;
                 mixOnlyBuf[i] = fullNorm - fin[i];
                 float a = fullNorm < 0 ? -fullNorm : fullNorm;
                 if (a > inPeak) inPeak = a;
@@ -1177,7 +1276,6 @@ static void* worker(void*) {
                 {
                     float loopDirectRaw = 1.0f - std::max(std::max(foldGain, glitchFoldGain),
                                                             (anyXposeVoiceGatedNow ? 1.0f : 0.0f) * (shiftHeldNow ? 1.0f : 0.0f));
-                    const float kLoopDirectPole = 0.9355f;
                     loopDirectGateNow = loopDirectGateNow * kLoopDirectPole + loopDirectRaw * (1.0f - kLoopDirectPole);
                 }
                 if (sustainSlot < 0) sustainSlot = g_params->getSlot("cmd/sustain");
@@ -1191,6 +1289,19 @@ static void* worker(void*) {
                 if (fxBankSlot >= 0 && g_params) g_telem.fxBank = g_params->getBySlot(fxBankSlot);
                 if (quantAllBeatsSlot < 0 && g_params) quantAllBeatsSlot = g_params->getSlot(kQuantAllBeatsParam);
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
+            }
+            if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
+                synth->render(synthBuf.data(), N);
+                for (int i = 0; i < N; i++) fin[i] += synthBuf[(size_t)i];
+                g_telem.synthReady = true;
+                g_telem.synthEngaged = synth->engaged();
+                g_telem.synthThreaded = synth->threaded();
+                g_telem.synthPeak = synth->peak();
+                g_telem.synthVoices = synth->activeVoices();
+                g_telem.synthVoiceCap = synth->voiceCap();
+                g_telem.synthLoad = synth->load();
+                g_telem.synthShed = synth->shedVoices();
+                g_telem.synthArenaFallbacks = rtarena::fallbacks();
             }
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = (int32_t)(prevFiltOut[i] * 32768.0f);
             g_sampler->captureBlock(samplerBuf.data(), N);
@@ -1213,7 +1324,7 @@ static void* worker(void*) {
                         }
                     }
                 }
-                std::fill(sidechainEnvBuf.begin(), sidechainEnvBuf.end(), sidechainEnv);
+                sidechainEnvNow = sidechainEnv;
             }
             auto stagePeakOf = [](const float* x, int n) {
                 float p = 0.0f;
@@ -1228,116 +1339,11 @@ static void* worker(void*) {
                 userFx.process(fin.data(), N);
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
-            if (pitchTrackerFx.hasPlugins()) {
-                std::copy(fin.begin(), fin.end(), pitchTrackerBuf.begin());
-                pitchTrackerFx.process(pitchTrackerBuf.data(), N);
-                float rawFreq = pitchTrackerBuf[N - 1];
+            {
+                for (int i = 0; i < N; i++) pitchLockTracker.tick(fin[(size_t)i]);
+                float rawFreq = pitchLockTracker.frequencyHz((float)g_cfg.sampleRate);
                 extFreqTraceRaw = rawFreq;
-                constexpr float kJumpMaxRatio = 1.6817928f;
-                constexpr int kOctaveConfirmBlocks = 60;
-                constexpr int kOctaveHardConfirmBlocks = 120;
-                constexpr float kOctaveToleranceRatio = 1.05f;
-                constexpr int kSilenceResetBlocks = 40;
-                constexpr int kFreshOnsetConfirmBlocks = 3;
-                constexpr float kFreshOnsetOctaveHalfRatio = 0.70710678f;
-                constexpr float kKnownPitchRatio = 1.05f;
-                auto rememberPitch = [&](float hz) {
-                    if (hz <= 0.0f) return;
-                    for (int slot = 0; slot < kKnownPitchSlots; slot++) {
-                        float knownHz = extFreqGuardKnownHz[slot];
-                        if (knownHz <= 0.0f) continue;
-                        float knownRatio = hz / knownHz;
-                        if (knownRatio < kKnownPitchRatio && knownRatio > 1.0f / kKnownPitchRatio) return;
-                    }
-                    extFreqGuardKnownHz[extFreqGuardKnownNext] = hz;
-                    extFreqGuardKnownNext = (extFreqGuardKnownNext + 1) % kKnownPitchSlots;
-                };
-                constexpr float kTrackerFloorHz = 60.0f;
-                constexpr float kTrackerFloorMarginHz = 0.5f;
-                bool rawAtTrackerFloor = rawFreq > 0.0f &&
-                    rawFreq < kTrackerFloorHz + kTrackerFloorMarginHz;
-                if (rawAtTrackerFloor) {
-                    extFreqGuardCandidate = 0.0f;
-                    extFreqGuardStreakBlocks = 0;
-                } else if (rawFreq <= 0.0f) {
-                    extFreqGuardCandidate = 0.0f;
-                    extFreqGuardStreakBlocks = 0;
-                    extFreqGuardSilenceBlocks++;
-                    if (extFreqGuardSilenceBlocks >= kSilenceResetBlocks) {
-                        extFreqGuardAnchor = 0.0f;
-                        extFreqGuardCandidate = 0.0f;
-                        extFreqGuardStreakBlocks = 0;
-                    }
-                } else {
-                    extFreqGuardSilenceBlocks = 0;
-                    bool freshOnset = extFreqGuardAnchor <= 0.0f;
-                    if (freshOnset) {
-                        bool candidatePlausible = extFreqGuardCandidate > 0.0f &&
-                            rawFreq < extFreqGuardCandidate * kJumpMaxRatio && rawFreq > extFreqGuardCandidate / kJumpMaxRatio;
-                        if (candidatePlausible) {
-                            extFreqGuardStreakBlocks++;
-                        } else {
-                            extFreqGuardCandidate = rawFreq;
-                            extFreqGuardStreakBlocks = 1;
-                        }
-                        int requiredStreak = kFreshOnsetConfirmBlocks;
-                        if (extFreqGuardPrevAnchor > 0.0f) {
-                            float prevAnchorRatio = rawFreq / extFreqGuardPrevAnchor;
-                            bool octaveJumpVsPrevAnchor =
-                                prevAnchorRatio < kFreshOnsetOctaveHalfRatio ||
-                                prevAnchorRatio > 1.0f / kFreshOnsetOctaveHalfRatio;
-                            if (octaveJumpVsPrevAnchor) {
-                                bool knownPitch = false;
-                                for (int slot = 0; slot < kKnownPitchSlots && !knownPitch; slot++) {
-                                    float knownHz = extFreqGuardKnownHz[slot];
-                                    if (knownHz <= 0.0f) continue;
-                                    float knownRatio = rawFreq / knownHz;
-                                    knownPitch = knownRatio < kKnownPitchRatio &&
-                                                 knownRatio > 1.0f / kKnownPitchRatio;
-                                }
-                                if (!knownPitch) requiredStreak = kOctaveHardConfirmBlocks;
-                            }
-                        }
-                        if (extFreqGuardStreakBlocks >= requiredStreak) {
-                            extFreqGuardAnchor = rawFreq;
-                            extFreqGuardCandidate = 0.0f;
-                            extFreqGuardStreakBlocks = 0;
-                            rememberPitch(rawFreq);
-                        }
-                    } else {
-                        bool plausibleVsAnchor = rawFreq < extFreqGuardAnchor * kJumpMaxRatio &&
-                                                 rawFreq > extFreqGuardAnchor / kJumpMaxRatio;
-                        if (plausibleVsAnchor) {
-                            constexpr float kAnchorSmoothCoeff = 0.25f;
-                            extFreqGuardAnchor = extFreqGuardAnchor * (1.0f - kAnchorSmoothCoeff) + rawFreq * kAnchorSmoothCoeff;
-                            extFreqGuardCandidate = 0.0f;
-                            extFreqGuardStreakBlocks = 0;
-                            rememberPitch(rawFreq);
-                        } else {
-                            bool candidatePlausible = extFreqGuardCandidate > 0.0f &&
-                                rawFreq < extFreqGuardCandidate * kJumpMaxRatio && rawFreq > extFreqGuardCandidate / kJumpMaxRatio;
-                            if (candidatePlausible) {
-                                extFreqGuardStreakBlocks++;
-                            } else {
-                                extFreqGuardCandidate = rawFreq;
-                                extFreqGuardStreakBlocks = 1;
-                            }
-                            float octaveRatioUp = rawFreq / (extFreqGuardAnchor * 2.0f);
-                            float octaveRatioDown = rawFreq / (extFreqGuardAnchor * 0.5f);
-                            bool octaveSuspicious =
-                                (octaveRatioUp < kOctaveToleranceRatio && octaveRatioUp > 1.0f / kOctaveToleranceRatio) ||
-                                (octaveRatioDown < kOctaveToleranceRatio && octaveRatioDown > 1.0f / kOctaveToleranceRatio);
-                            int requiredStreak = octaveSuspicious ? kOctaveHardConfirmBlocks : kOctaveConfirmBlocks;
-                            if (extFreqGuardStreakBlocks >= requiredStreak) {
-                                constexpr float kConfirmedJumpSmoothCoeff = 0.15f;
-                                extFreqGuardAnchor = extFreqGuardAnchor * (1.0f - kConfirmedJumpSmoothCoeff) + rawFreq * kConfirmedJumpSmoothCoeff;
-                                extFreqGuardCandidate = rawFreq;
-                                extFreqGuardStreakBlocks = requiredStreak - 1;
-                            }
-                        }
-                    }
-                }
-                if (extFreqGuardAnchor > 0.0f) extFreqGuardPrevAnchor = extFreqGuardAnchor;
+                extFreqGuardAnchor = pitchLockGuard.update(rawFreq);
             }
             if (extFreqDetZone) {
                 float extHz = extFreqGuardAnchor;
@@ -1363,6 +1369,18 @@ static void* worker(void*) {
                 if (dg > stageDryMax) stageDryMax = dg;
             }
             g_telem.stageDryGate = stageDryMax;
+            {
+                LoopEngine::Inputs loopIn{ prevFiltOut.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
+                                           g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
+                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f };
+                loopEngine.compute(N, loopIn, engineLoopSum.data(), looperSolos);
+                const SamplePool& pool = samplePool();
+                g_telem.poolChunks = pool.totalChunks();
+                g_telem.poolFreeChunks = pool.freeChunks();
+                g_telem.poolExhausted = pool.exhaustedCount();
+                g_telem.poolLocked = pool.locked();
+                g_telem.loopActiveLoopers = loopEngine.activeLoopers();
+            }
             faustPre.compute(N, fins, preOuts);
             g_telem.stagePre = stagePeakOf(preFilterOutBuf.data(), N);
             if (g_telem.gateMode > 0) {
@@ -1414,16 +1432,10 @@ static void* worker(void*) {
                 float masterSample = (rawLoopSum[i] * loopDirectGateNow + inputFxOut[i] + mixOnlyBuf[i]) * audGainNow;
                 float cueSample = fout[i] + mixOnlyBuf[i];
 
-                float mv32 = masterSample * 2147483648.0f;
-                int32_t ms32 = (int32_t)(mv32 > 2147483647.0f ? 2147483647 : (mv32 < -2147483648.0f ? -2147483648.0f : mv32));
-                float cv32 = cueSample * 2147483648.0f;
-                int32_t cs32 = (int32_t)(cv32 > 2147483647.0f ? 2147483647 : (cv32 < -2147483648.0f ? -2147483648.0f : cv32));
-
-                buf[(size_t)i * wireCh + 0] = ms32;
-                buf[(size_t)i * wireCh + 1] = stereoOut ? ms32 : cs32;
-                for (int c = 2; c < wireCh; c++) {
-                    buf[(size_t)i * wireCh + c] = cs32;
-                }
+                float* outFrame = playFloat.data() + (size_t)i * playCh;
+                outFrame[0] = masterSample;
+                if (playCh > 1) outFrame[1] = stereoOut ? masterSample : cueSample;
+                for (int c = 2; c < playCh; c++) outFrame[c] = cueSample;
 
                 if (otgReady) {
                     float mv16 = masterSample * 32768.0f;
@@ -1446,7 +1458,8 @@ static void* worker(void*) {
             snd_pcm_sframes_t playDelayFrames = 0;
             if (snd_pcm_delay(play, &playDelayFrames) < 0) playDelayFrames = 0;
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
-            snd_pcm_sframes_t w = snd_pcm_writei(play, buf.data(), N);
+            floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+            snd_pcm_sframes_t w = snd_pcm_writei(play, playRaw.data(), N);
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
             {
                 double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
@@ -1503,6 +1516,18 @@ static void* worker(void*) {
 
 bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* link) {
     cfg_ = cfg; g_cfg = cfg; g_params = params; g_link = link;
+    {
+        const size_t poolBytes = cfg.poolMb > 0 ? (size_t)cfg.poolMb * 1024u * 1024u : samplePoolDefaultBytes();
+        samplePoolConfigure(poolBytes);
+        if (samplePool().totalChunks() == 0) {
+            fprintf(stderr, "[audio] fatal: could not allocate the %zu MiB sample pool\n", poolBytes >> 20);
+            return false;
+        }
+        fprintf(stderr, "[audio] sample pool %zu MiB, %u chunks of %d samples (%.1f s of audio), %s\n",
+                samplePool().bytes() >> 20, samplePool().totalChunks(), SamplePool::kChunkSamples,
+                (double)samplePool().totalChunks() * SamplePool::kChunkSamples / (double)cfg.sampleRate,
+                samplePool().locked() ? "locked in RAM" : "NOT locked (raise rlimit memlock)");
+    }
     g_running.store(true);
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -1534,7 +1559,9 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
     return t;
 }
 int AudioThread::blockSizeSamples() const { return cfg_.blockSize; }
+int activeSampleRate() { return g_activeSampleRate.load(std::memory_order_acquire); }
 Sampler* AudioThread::sampler() const { return g_sampler; }
+SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_acquire); }
 Lv2Host* AudioThread::homeFx() const { return g_homeFx; }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 

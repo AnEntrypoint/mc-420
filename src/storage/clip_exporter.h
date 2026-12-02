@@ -7,6 +7,8 @@
 #include <thread>
 #include <vector>
 
+#include "../dsp/sample_pool.h"
+
 namespace aloop {
 
 constexpr int kClipExporterMaxLoopers = 20;
@@ -26,6 +28,7 @@ public:
     void poll(unsigned now_ms);
 
     ClipExportState state() const { return m_state.load(std::memory_order_relaxed); }
+    uint64_t poolDrops() const { return m_poolDrops.load(std::memory_order_relaxed); }
 
 private:
     std::string m_mountPoint;
@@ -35,7 +38,8 @@ private:
     bool m_looperArmed[kClipExporterMaxLoopers] = {};
     uint64_t m_looperTargetSamples[kClipExporterMaxLoopers] = {};
     uint64_t m_looperCapturedSamples[kClipExporterMaxLoopers] = {};
-    float* m_looperCaptureBuf[kClipExporterMaxLoopers] = {};
+    PoolTrack m_looperCapture[kClipExporterMaxLoopers];
+    std::atomic<uint64_t> m_poolDrops{0};
     std::string m_saveDir;
     std::atomic<bool> m_writeRequested{false};
     std::atomic<bool> m_stopWorker{false};
@@ -46,7 +50,8 @@ private:
     bool driveMounted() const;
     bool finalizeIfComplete();
     bool writeAllClips();
-    bool writeWavFile(const std::string& path, const float* samples, uint64_t n) const;
+    bool writeWavFile(const std::string& path, const PoolTrack& samples, uint64_t n) const;
+    void releaseCaptures();
     void writeDawProjectFiles(const std::vector<std::string>& clipFilenames);
     std::string makeUniqueSaveDir(unsigned now_ms) const;
 };
