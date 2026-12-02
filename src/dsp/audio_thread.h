@@ -16,8 +16,8 @@ struct AudioConfig {
     int sampleRate = 48000;
     int blockSize  = 64;
     int channels   = 1;
-    int homeFxCore = 1;
-    int userFxCore = 3;
+    int homeFxCore = -1;
+    int userFxCore = -1;
     int rtPriority = 95;
     std::string homeDir = "/effects/home";
     std::string userDir = "/effects/user";
@@ -33,7 +33,7 @@ struct AudioConfig {
 
     std::string midiDevice = "auto";
     std::string instrumentDevice = "hw:0,0";
-    std::string instrumentDeviceMatch = "AIR 192";
+    std::string instrumentDeviceMatch = "";
     std::string audioDevice = "hw:UAC2Gadget,0";
     std::string remoteToken = "";
     int latencyTrimSamples = 0;

@@ -1,0 +1,79 @@
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <sys/stat.h>
+
+#include "../../src/dsp/alsa_device_select.h"
+
+static void mk(const std::string& p) { mkdir(p.c_str(), 0755); }
+static void put(const std::string& p, const std::string& text) {
+    FILE* f = fopen(p.c_str(), "w");
+    fputs(text.c_str(), f);
+    fclose(f);
+}
+
+struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; };
+
+static std::string makeTree(const std::string& root, const Card* cards, int n) {
+    mk(root);
+    std::string list;
+    for (int i = 0; i < n; i++) {
+        const Card& c = cards[i];
+        char line[256];
+        snprintf(line, sizeof line, "%2d [%-15s]: %s\n                      %s\n", c.index, c.id, c.name, c.name);
+        list += line;
+        std::string dir = root + "/card" + std::to_string(c.index);
+        mk(dir);
+        put(dir + "/id", std::string(c.id) + "\n");
+        if (c.capture) { mk(dir + "/pcm0c"); put(dir + "/pcm0c/info", "x\n"); }
+        if (c.playback) { mk(dir + "/pcm0p"); put(dir + "/pcm0p/info", "x\n"); }
+        if (c.usb) put(dir + "/usbid", "0000:0000\n");
+    }
+    put(root + "/cards", list);
+    return root;
+}
+
+static int failures = 0;
+static void expect(const char* what, const std::string& got, const std::string& want) {
+    bool ok = got == want;
+    printf("%s %s: got %s want %s\n", ok ? "ok  " : "FAIL", what, got.c_str(), want.c_str());
+    if (!ok) failures++;
+}
+
+int main() {
+    char tmpl[] = "/tmp/alsa-select-XXXXXX";
+    std::string base = mkdtemp(tmpl);
+
+    const Card pi[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "Key25", "APC Key 25", false, false, true },
+        { 3, "Interface", "Some USB Audio Interface", true, true, true },
+    };
+    std::string r1 = makeTree(base + "/pi", pi, 4);
+    expect("auto picks the full-duplex USB interface, not the gadget or headphones",
+           aloop::resolveInstrumentDevice("hw:0,0", "", "hw:UAC2Gadget,0", false, r1), "hw:3,0");
+    expect("a named match wins over auto",
+           aloop::resolveInstrumentDevice("hw:0,0", "bcm2835", "hw:UAC2Gadget,0", false, r1), "hw:0,0");
+    expect("an unmatched name falls back to auto",
+           aloop::resolveInstrumentDevice("hw:0,0", "AIR 192", "hw:UAC2Gadget,0", false, r1), "hw:3,0");
+
+    const Card onboard[] = {
+        { 0, "Codec", "Onboard Codec", true, true, false },
+    };
+    std::string r2 = makeTree(base + "/onboard", onboard, 1);
+    expect("a non-USB full-duplex codec is used when it is the only one",
+           aloop::resolveInstrumentDevice("hw:5,0", "", "hw:UAC2Gadget,0", false, r2), "hw:0,0");
+
+    const Card none[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+    };
+    std::string r3 = makeTree(base + "/none", none, 1);
+    expect("no full-duplex card keeps the configured device",
+           aloop::resolveInstrumentDevice("hw:0,0", "", "hw:UAC2Gadget,0", false, r3), "hw:0,0");
+
+    std::string cmd = "rm -rf " + base;
+    if (system(cmd.c_str()) != 0) return 2;
+    printf(failures ? "alsa-device-select: FAIL\n" : "alsa-device-select: PASS\n");
+    return failures ? 1 : 0;
+}

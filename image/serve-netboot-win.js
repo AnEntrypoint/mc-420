@@ -434,14 +434,10 @@ async function reportNewerMain(pinnedPair) {
               ' holds, served payload unchanged');
 }
 class ArtifactExpiredError extends Error {}
-const ARTIFACT_SUFFIX = BOARD === 'pi3' ? '-a53' : '';
 async function downloadRunArtifact(runId, artifactName, destDir) {
   const r = await ghGet('/repos/' + REPO + '/actions/runs/' + runId + '/artifacts');
   if (r.status !== 200) throw new Error('list artifacts HTTP ' + r.status);
-  const all = JSON.parse(r.body).artifacts;
-  let art = ARTIFACT_SUFFIX ? all.find(a => a.name === artifactName + ARTIFACT_SUFFIX) : undefined;
-  if (ARTIFACT_SUFFIX && !art) console.log('[update] no ' + artifactName + ARTIFACT_SUFFIX + ' on run ' + runId + ', using the cortex-a72 ' + artifactName);
-  if (!art) art = all.find(a => a.name === artifactName);
+  const art = JSON.parse(r.body).artifacts.find(a => a.name === artifactName);
   if (!art) throw new Error('no artifact named ' + artifactName + ' on run ' + runId);
   if (art.expired) throw new ArtifactExpiredError(artifactName + ' on run ' + runId + ' expired at ' + art.expires_at);
   fs.mkdirSync(destDir, { recursive: true });

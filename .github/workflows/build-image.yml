@@ -51,19 +51,13 @@ jobs:
           LV2_RUN=$(gh run list --workflow build-lv2.yml --status success \
                     --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
           echo "binary run: ${BIN_RUN:-none}   lv2 run: ${LV2_RUN:-none}"
-          case "${{ matrix.board }}" in pi3) SUFFIX=-a53 ;; *) SUFFIX= ;; esac
-          fetch() {
-            gh run download "$1" -n "$2$SUFFIX" -D "$3" && { echo "$2$SUFFIX from run $1"; return 0; }
-            [ -n "$SUFFIX" ] && gh run download "$1" -n "$2" -D "$3" && { echo "$2 (no $2$SUFFIX on run $1)"; return 0; }
-            echo "no $2 artifact yet"
-          }
-          [ -n "$BIN_RUN" ] && fetch "$BIN_RUN" aloop-aarch64-musl dl/bin
-          [ -n "$LV2_RUN" ] && fetch "$LV2_RUN" home-fx-lv2 dl/lv2/home-fx-lv2
-          [ -n "$LV2_RUN" ] && fetch "$LV2_RUN" guitar-lofi-fx-lv2 dl/lv2/guitar-lofi-fx-lv2
+          [ -n "$BIN_RUN" ] && gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin || echo "no binary artifact yet"
+          [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2 || echo "no home-fx-lv2 artifact yet"
+          [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2 || echo "no guitar-lofi-fx-lv2 artifact yet"
           mkdir -p dl/pitchtracker
-          [ -n "$LV2_RUN" ] && fetch "$LV2_RUN" pitchtracker-lv2 dl/pitchtracker
+          [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n pitchtracker-lv2 -D dl/pitchtracker || echo "no pitchtracker-lv2 artifact yet"
           mkdir -p dl/delayverb
-          [ -n "$LV2_RUN" ] && fetch "$LV2_RUN" delayverb-lv2 dl/delayverb
+          [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb || echo "no delayverb-lv2 artifact yet"
           find dl -type f | head -20
 
       - name: Locate payload

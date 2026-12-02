@@ -7,6 +7,7 @@
 #include "sample_pool.h"
 #include "loop_engine.h"
 #include "pitch_lock_guard.h"
+#include "alsa_device_select.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/clip_exporter.h"
@@ -37,29 +38,6 @@
 #include <sstream>
 #include <string>
 
-static std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName, bool logMiss) {
-    if (matchName.empty()) return configured;
-    std::ifstream cards("/proc/asound/cards");
-    if (!cards.is_open()) return configured;
-    std::string line;
-    int index = -1;
-    while (std::getline(cards, line)) {
-        if (line.find(matchName) == std::string::npos) continue;
-        std::istringstream iss(line);
-        iss >> index;
-        if (iss.fail()) { index = -1; continue; }
-        break;
-    }
-    if (index < 0) {
-        if (logMiss) fprintf(stderr, "[audio] instrument_device_match '%s' not found in /proc/asound/cards -- falling back to configured %s\n",
-                matchName.c_str(), configured.c_str());
-        return configured;
-    }
-    char resolved[32];
-    snprintf(resolved, sizeof resolved, "hw:%d,0", index);
-    fprintf(stderr, "[audio] instrument device '%s' matched card %d -> %s\n", matchName.c_str(), index, resolved);
-    return resolved;
-}
 
 #if __has_include("loop_pre.cpp") && __has_include("loop_post.cpp")
 #define FAUSTFLOAT float
@@ -490,22 +468,22 @@ static void* worker(void*) {
     g_homeFxOwner = std::make_unique<Lv2Host>();
     Lv2Host& homeFx = *g_homeFxOwner;
     homeFx.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
-    homeFx.connect(N, ch);
+    homeFx.connect(N, ch, (double)g_cfg.sampleRate);
     g_homeFx = g_homeFxOwner.get();
     Lv2Host::ControlHandle gatePhaseHandle = homeFx.resolveControl("fx2/GATEPHASE");
 
     Lv2Host userFx;
     userFx.loadDir(g_cfg.userDir, g_cfg.userFxCore);
-    userFx.connect(N, ch);
+    userFx.connect(N, ch, (double)g_cfg.sampleRate);
 
 
     Lv2Host delayVerbFxCue;
     delayVerbFxCue.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxCue.connect(N, ch);
+    delayVerbFxCue.connect(N, ch, (double)g_cfg.sampleRate);
 
     Lv2Host delayVerbFxMaster;
     delayVerbFxMaster.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxMaster.connect(N, ch);
+    delayVerbFxMaster.connect(N, ch, (double)g_cfg.sampleRate);
 
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
     if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
@@ -518,7 +496,7 @@ static void* worker(void*) {
     const int kAlsaOpenRetries = 300;
     std::string wireDevStr;
     for (int attempt = 0; attempt < kAlsaOpenRetries && g_running.load(); attempt++) {
-        wireDevStr = resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, attempt % 10 == 0);
+        wireDevStr = aloop::resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.audioDevice, attempt % 10 == 0);
         const char* wireDev = wireDevStr.c_str();
         if (snd_pcm_open(&cap,  wireDev, SND_PCM_STREAM_CAPTURE,  0) == 0 &&
             snd_pcm_open(&play, wireDev, SND_PCM_STREAM_PLAYBACK, 0) == 0) break;
@@ -534,12 +512,10 @@ static void* worker(void*) {
             snd_pcm_hw_params_t* hw;
             snd_pcm_hw_params_alloca(&hw);
             snd_pcm_hw_params_any(pcm, hw);
-            snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED);
-            if (snd_pcm_hw_params_set_format(pcm, hw, SND_PCM_FORMAT_S32_LE) < 0)
-                fprintf(stderr, "[audio] warning: instrument device rejected S32_LE format request\n");
-            snd_pcm_hw_params_set_channels(pcm, hw, wireCh);
-            unsigned int rate = (unsigned int)g_cfg.sampleRate;
-            snd_pcm_hw_params_set_rate_near(pcm, hw, &rate, nullptr);
+            if (snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) return false;
+            if (snd_pcm_hw_params_set_format(pcm, hw, SND_PCM_FORMAT_S32_LE) < 0) return false;
+            if (snd_pcm_hw_params_set_channels(pcm, hw, wireCh) < 0) return false;
+            if (snd_pcm_hw_params_set_rate(pcm, hw, (unsigned int)g_cfg.sampleRate, 0) < 0) return false;
             snd_pcm_uframes_t period = (snd_pcm_uframes_t)N;
             snd_pcm_hw_params_set_period_size_near(pcm, hw, &period, nullptr);
             snd_pcm_uframes_t bufSize = period * 2;
@@ -551,9 +527,7 @@ static void* worker(void*) {
                 fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device granted %u -- falling back to master/cue\n", grantedCh);
                 stereoOut = false;
             }
-            if (snd_pcm_hw_params_get_format(hw, &negotiatedFmt) == 0 && negotiatedFmt != SND_PCM_FORMAT_S32_LE)
-                fprintf(stderr, "[audio] warning: instrument device negotiated format %s, not S32_LE — audio will be corrupted (buf is int32_t)\n",
-                        snd_pcm_format_name(negotiatedFmt));
+            if (snd_pcm_hw_params_get_format(hw, &negotiatedFmt) == 0 && negotiatedFmt != SND_PCM_FORMAT_S32_LE) return false;
             if (period != (snd_pcm_uframes_t)N)
                 fprintf(stderr, "[audio] warning: device would not grant period=%d frames, got %lu — latency will not match block_size\n",
                         N, (unsigned long)period);
@@ -566,8 +540,30 @@ static void* worker(void*) {
                 fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
             return true;
         };
-        if (!configurePcm(cap) || !configurePcm(play))
-            fprintf(stderr, "[audio] warning: explicit hw_params rejected by %s — falling back to driver defaults (higher latency)\n", wireDevStr.c_str());
+        bool configured = configurePcm(cap) && configurePcm(play);
+        if (!configured && wireDevStr.rfind("hw:", 0) == 0) {
+            const std::string plugDev = "plug" + wireDevStr;
+            snd_pcm_t* plugCap = nullptr;
+            snd_pcm_t* plugPlay = nullptr;
+            if (snd_pcm_open(&plugCap, plugDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
+                snd_pcm_open(&plugPlay, plugDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0 &&
+                configurePcm(plugCap) && configurePcm(plugPlay)) {
+                snd_pcm_close(cap);
+                snd_pcm_close(play);
+                cap = plugCap;
+                play = plugPlay;
+                configured = true;
+                fprintf(stderr, "[audio] %s cannot run %d Hz / S32_LE / %d ch natively -- using %s, ALSA converts format, channels or rate\n",
+                        wireDevStr.c_str(), g_cfg.sampleRate, wireCh, plugDev.c_str());
+                wireDevStr = plugDev;
+            } else {
+                if (plugCap) snd_pcm_close(plugCap);
+                if (plugPlay) snd_pcm_close(plugPlay);
+            }
+        }
+        if (!configured)
+            fprintf(stderr, "[audio] warning: %s rejected %d Hz / S32_LE / %d ch even through plug -- audio may be silent or corrupted\n",
+                    wireDevStr.c_str(), g_cfg.sampleRate, wireCh);
         snd_pcm_prepare(cap);
         snd_pcm_prepare(play);
 
