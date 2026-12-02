@@ -1,0 +1,63 @@
+name: build-rt-kernel
+
+on:
+  push:
+    paths:
+      - 'kernel/rt.fragment'
+      - 'kernel/build-rt-kernel.sh'
+      - 'kernel/package-rt-boot.sh'
+      - '.github/workflows/build-rt-kernel.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rt-kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    env:
+      RPI_KERNEL_BRANCH: rpi-6.12.y
+      ALPINE_TARBALL_URL: https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-rpi-3.20.3-aarch64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the kernel commit
+        id: src
+        run: echo "commit=$(git ls-remote https://github.com/raspberrypi/linux.git refs/heads/$RPI_KERNEL_BRANCH | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the built kernel
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: kernel-out
+          key: rt-kernel-${{ steps.src.outputs.commit }}-${{ hashFiles('kernel/rt.fragment', 'kernel/build-rt-kernel.sh') }}
+
+      - name: Build the PREEMPT_RT kernel (bcm2711_defconfig, every 64-bit Pi)
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 140
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev make gcc git kmod
+          git clone --depth 1 --branch "$RPI_KERNEL_BRANCH" https://github.com/raspberrypi/linux.git linux-rpi
+          test "$(git -C linux-rpi rev-parse HEAD)" = "${{ steps.src.outputs.commit }}"
+          RPI_KERNEL_SRC="$PWD/linux-rpi" sh kernel/build-rt-kernel.sh "$PWD/kernel-out"
+
+      - name: Package the Alpine boot set (kernel, initramfs, modloop, device trees)
+        run: |
+          curl -fsSL -o alpine-rpi.tar.gz "$ALPINE_TARBALL_URL"
+          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w alpine:3.20 sh -c '
+            set -e
+            apk add --no-cache mkinitfs squashfs-tools kmod cpio
+            sh kernel/package-rt-boot.sh /w/kernel-out /w/alpine-rpi.tar.gz /w/rt-boot
+          '
+          ls -la rt-boot rt-boot/boot
+
+      - name: Upload the boot set
+        uses: actions/upload-artifact@v4
+        with:
+          name: rt-boot-rpi
+          path: rt-boot
+          if-no-files-found: error
+          retention-days: 30
