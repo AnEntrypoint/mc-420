@@ -52,6 +52,8 @@ jobs:
             apk add --no-cache mkinitfs squashfs-tools kmod cpio
             sh kernel/package-rt-boot.sh /w/kernel-out /w/alpine-rpi.tar.gz /w/rt-boot
           '
+          sudo chown -R "$(id -u):$(id -g)" rt-boot
+          chmod -R a+rX rt-boot
           ls -la rt-boot rt-boot/boot
 
       - name: Upload the boot set
