@@ -22,6 +22,7 @@ public:
 
     bool init(size_t bytes);
     void destroy();
+    void populate();
 
     uint32_t acquire() {
         uint64_t head = m_head.load(std::memory_order_acquire);
@@ -62,7 +63,7 @@ private:
     float* m_base = nullptr;
     size_t m_mapBytes = 0;
     bool m_mapped = false;
-    bool m_locked = false;
+    std::atomic<bool> m_locked{false};
     uint32_t m_count = 0;
     std::atomic<uint32_t>* m_next = nullptr;
     std::atomic<uint64_t> m_head{kNone};
