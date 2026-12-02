@@ -120,20 +120,68 @@ constexpr ProfileRow kApcKey25Mk2KeysRows[] = {
     ccSustain(0, kSustainCc),
 };
 
+constexpr uint8_t kApc40RecArm = 0x30;
+constexpr uint8_t kApc40Solo = 0x31;
+constexpr uint8_t kApc40Activator = 0x32;
+constexpr uint8_t kApc40TrackSelect = 0x33;
+constexpr uint8_t kApc40ClipStop = 0x34;
+constexpr uint8_t kApc40CrossfadeAssign = 0x42;
+constexpr uint8_t kApc40Pan = 0x57;
+constexpr uint8_t kApc40Sends = 0x58;
+constexpr uint8_t kApc40User = 0x59;
+constexpr uint8_t kApc40Play = 0x5B;
+constexpr uint8_t kApc40Record = 0x5D;
+constexpr uint8_t kApc40BankRight = 0x60;
+constexpr uint8_t kApc40BankLeft = 0x61;
+constexpr uint8_t kApc40NudgeMinus = 0x64;
+constexpr uint8_t kApc40NudgePlus = 0x65;
+constexpr uint8_t kApc40Session = 0x66;
+constexpr uint8_t kApc40TrackFaderCc = 7;
+constexpr uint8_t kApc40MasterFaderCc = 14;
+constexpr uint8_t kApc40CrossfaderCc = 15;
+constexpr uint8_t kApc40KeyRows[4] = { kApc40RecArm, kApc40Solo, kApc40Activator, kApc40CrossfadeAssign };
+
+constexpr LedStyle apc40Mk2Style() {
+    LedStyle s = akaiMk2Style(0);
+    s.singleChannel = -1;
+    return s;
+}
+
+constexpr ProfileRow apc40Key(int track, uint8_t note, uint8_t key) {
+    return rowOf(kNoteOn, (int8_t)track, note, note, kNoteOn, kApcKeybedChannel, key, true, Xform::Same, Led::Single, cOff, 0);
+}
+
 constexpr RowTable buildApc40Mk2() {
     RowTable t{};
     addGridBlock(t, kNoteOn, 0, [](int r) { return (uint8_t)(r * 8); });
-    for (int i = 0; i < 8; i++) t.add(rowOf(kNoteOn, (int8_t)i, 0x33, 0x33, kNoteOn, kApcPadChannel, (uint8_t)(kApcTrackFirst + i), true, Xform::Gate, Led::Single, cOff, 0));
     for (int i = 0; i < 5; i++) t.add(padNote(0, (uint8_t)(82 + i), (uint8_t)(82 + i), Led::Rgb, cOff));
     t.add(padNote(0, kApcBtnStopAllNote, kApcBtnStopAllNote, Led::None));
-    t.add(padNote(0, kApcBtnClearAllNote, kApcBtnClearAllNote, Led::Single));
-    t.add(padNote(0, kApcBtnClipRec, kApcBtnClipRec, Led::Single));
+    for (int i = 0; i < 8; i++) t.add(padNote((int8_t)i, kApc40TrackSelect, (uint8_t)(kApcTrackFirst + i), Led::Single));
+    t.add(padNote(0, kApc40ClipStop, kApcBtnShift, Led::Single));
+    t.add(noteSustain(1, kApc40ClipStop, Led::Single, cOff));
+    t.add(padNote(2, kApc40ClipStop, kApcBtnClipRec, Led::Single));
+    t.add(padNote(3, kApc40ClipStop, kApcBtnStopAllNote, Led::Single));
+    t.add(padNote(4, kApc40ClipStop, kApcBtnClearAllNote, Led::Single));
+    t.add(padNote(5, kApc40ClipStop, (uint8_t)kApcLiveLedNote, Led::Single));
+    t.add(octaveRow(kNoteOn, 6, kApc40ClipStop, false, Led::Single, cOff));
+    t.add(octaveRow(kNoteOn, 7, kApc40ClipStop, true, Led::Single, cOff));
+    for (int r = 0; r < 4; r++) for (int i = 0; i < 8; i++)
+        t.add(apc40Key(i, kApc40KeyRows[r], (uint8_t)(kKeybedGridBase + r * kKeybedRowInterval + i)));
     t.add(padNote(0, kApcBtnShift, kApcBtnShift, Led::None));
-    t.add(padNote(0, 0x64, kApcBtnHalfSpeed, Led::None));
-    t.add(padNote(0, 0x65, kApcBtnDoubleSpeed, Led::None));
+    t.add(padNote(0, kApc40Play, kApcBtnClearAllNote, Led::Single));
+    t.add(padNote(0, kApc40Record, kApcBtnClipRec, Led::Single));
+    t.add(padNote(0, kApc40Session, (uint8_t)kApcBtnSampleRec, Led::Single));
+    t.add(padNote(0, kApc40Pan, kApcBtnDubFx, Led::Single));
+    t.add(padNote(0, kApc40Sends, kApcBtnGuitarFx, Led::Single));
+    t.add(padNote(0, kApc40User, kApcBtnLofiFx, Led::Single));
+    t.add(padNote(0, kApc40NudgeMinus, kApcBtnHalfSpeed, Led::None));
+    t.add(padNote(0, kApc40NudgePlus, kApcBtnDoubleSpeed, Led::None));
+    t.add(octaveRow(kNoteOn, 0, kApc40BankLeft, false, Led::Single, cOff));
+    t.add(octaveRow(kNoteOn, 0, kApc40BankRight, true, Led::Single, cOff));
     for (int i = 0; i < 8; i++) t.add(ccTo(0, (uint8_t)(48 + i), apcKnob(i)));
-    t.add(ccTo(0, 14, kApcFxSlot6));
-    t.add(ccTo(kAnyChannel, 16, kApcLpSlopeCc));
+    for (int i = 0; i < 8; i++) t.add(ccTo((int8_t)i, kApc40TrackFaderCc, fxSlot(i)));
+    t.add(ccTo(0, kApc40MasterFaderCc, kApcLpSlopeCc));
+    t.add(ccTo(0, kApc40CrossfaderCc, kApcAbsolutePitchCc));
     t.add(ccSustain(kAnyChannel, kSustainCc));
     return t;
 }
@@ -421,26 +469,69 @@ constexpr RowTable buildLaunchkeyMk4Daw(bool mini) {
 inline constexpr RowTable kLaunchkeyMiniMk4DawRows = buildLaunchkeyMk4Daw(true);
 inline constexpr RowTable kLaunchkeyMk4DawRows = buildLaunchkeyMk4Daw(false);
 
+constexpr uint8_t kLaunchkeyMk2Channel = 15;
+constexpr uint8_t kLaunchkeyMk2PadsBottom = 112;
+constexpr uint8_t kLaunchkeyMk2PadsTop = 96;
+constexpr uint8_t kLaunchkeyMk2PageButton = 104;
+constexpr uint8_t kLaunchkeyMk2ShiftButton = 120;
+constexpr uint8_t kLaunchkeyMk2PotFirst = 21;
+constexpr uint8_t kLaunchkeyMk2FaderFirst = 41;
+constexpr uint8_t kLaunchkeyMk2FaderButtonFirst = 51;
+constexpr uint8_t kLaunchkeyMk2MasterFaderCc = 7;
+constexpr uint8_t kLaunchkeyMk2TrackLeft = 102;
+constexpr uint8_t kLaunchkeyMk2TrackRight = 103;
+constexpr uint8_t kLaunchkeyMk2Rewind = 112;
+constexpr uint8_t kLaunchkeyMk2Forward = 113;
+constexpr uint8_t kLaunchkeyMk2Stop = 114;
+constexpr uint8_t kLaunchkeyMk2Play = 115;
+constexpr uint8_t kLaunchkeyMk2Loop = 116;
+constexpr uint8_t kLaunchkeyMk2Record = 117;
+
 constexpr RowTable buildLaunchkeyMk2InControl() {
     RowTable t{};
-    addSixteenPadPages(t, 15, 112, 96, Led::Rgb);
-    t.add(pageRow(kNoteOn, 15, 104, 0, Led::Rgb, cCyan));
-    t.add(padNote(15, 120, kApcBtnShift, Led::Rgb, cWhite));
-    for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(21 + i), apcKnob(i)));
-    for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(41 + i), fxSlot(i)));
-    t.add(ccTo(kAnyChannel, 7, kApcFxSlot6));
-    t.add(ccPad(15, 112, kApcBtnHalfSpeed, Led::None));
-    t.add(ccPad(15, 113, kApcBtnDoubleSpeed, Led::None));
-    t.add(ccPad(15, 114, kApcBtnStopAllNote, Led::None));
-    t.add(ccPad(15, 116, (uint8_t)kApcQuantModePadNote, Led::None));
-    t.add(ccPad(15, 117, kApcBtnClipRec, Led::None));
+    const int8_t ch = (int8_t)kLaunchkeyMk2Channel;
+    const uint8_t bot = kLaunchkeyMk2PadsBottom, top = kLaunchkeyMk2PadsTop;
+    t.add(padRange(ch, bot, (uint8_t)(bot + 3), apcLooper(0), Led::Rgb, 1));
+    t.add(padRange(ch, (uint8_t)(bot + 4), (uint8_t)(bot + 7), apcLooper(4), Led::Rgb, 1));
+    t.add(padRange(ch, top, (uint8_t)(top + 3), apcLooper(8), Led::Rgb, 1));
+    t.add(padRange(ch, (uint8_t)(top + 4), (uint8_t)(top + 7), apcLooper(12), Led::Rgb, 1));
+    t.add(padRange(ch, bot, (uint8_t)(bot + 3), apcLooper(16), Led::Rgb, 2));
+    t.add(padNote(ch, (uint8_t)(bot + 4), (uint8_t)kApcLiveLedNote, Led::Rgb, cOff, 2));
+    t.add(padNote(ch, (uint8_t)(bot + 5), kApcBtnDubFx, Led::Rgb, cGreen, 2));
+    t.add(padNote(ch, (uint8_t)(bot + 6), kApcBtnGuitarFx, Led::Rgb, cGreen, 2));
+    t.add(padNote(ch, (uint8_t)(bot + 7), kApcBtnLofiFx, Led::Rgb, cGreen, 2));
+    t.add(padNote(ch, top, (uint8_t)kApcBtnSampleRec, Led::Rgb, cRed, 2));
+    t.add(padNote(ch, (uint8_t)(top + 1), (uint8_t)kApcBtnDrumRec, Led::Rgb, cOrange, 2));
+    for (int i = 0; i < 5; i++) t.add(padNote(ch, (uint8_t)(top + 2 + i), (uint8_t)(82 + i), Led::Rgb, cCyan, 2));
+    for (int i = 0; i < 8; i++) t.add(padNote(ch, (uint8_t)(bot + i), apcPreset(i), Led::Rgb, cOff, 3));
+    t.add(padNote(ch, top, apcPreset(8), Led::Rgb, cOff, 3));
+    t.add(padNote(ch, (uint8_t)(top + 1), apcPreset(9), Led::Rgb, cOff, 3));
+    t.add(padNote(ch, (uint8_t)(top + 2), (uint8_t)kApcInputRoutePadNotes[0], Led::Rgb, cOff, 3));
+    t.add(padNote(ch, (uint8_t)(top + 3), (uint8_t)kApcInputRoutePadNotes[1], Led::Rgb, cOff, 3));
+    for (int i = 0; i < 4; i++) t.add(padNote(ch, (uint8_t)(top + 4 + i), (uint8_t)kApcBeatPadNotes[i], Led::Rgb, cOff, 3));
+    t.add(rowOf(kNoteOn, ch, kLaunchkeyMk2PageButton, kLaunchkeyMk2PageButton, kNoteOn, 0, 0, true, Xform::PageNext, Led::Rgb, cCyan, 0));
+    t.add(padNote(ch, kLaunchkeyMk2ShiftButton, kApcBtnShift, Led::Rgb, cWhite));
+    for (int i = 0; i < 8; i++) t.add(ccTo(ch, (uint8_t)(kLaunchkeyMk2PotFirst + i), apcKnob(i)));
+    for (int i = 0; i < 8; i++) t.add(ccTo(ch, (uint8_t)(kLaunchkeyMk2FaderFirst + i), fxSlot(i)));
+    t.add(ccTo(kAnyChannel, kLaunchkeyMk2MasterFaderCc, kApcLpSlopeCc));
+    for (int i = 0; i < 8; i++) t.add(ccPad(ch, (uint8_t)(kLaunchkeyMk2FaderButtonFirst + i), (uint8_t)(kApcTrackFirst + i), Led::Single));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2TrackLeft, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(ccSustain(kAnyChannel, kLaunchkeyMk2TrackRight));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Rewind, kApcBtnHalfSpeed, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Forward, kApcBtnDoubleSpeed, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Stop, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Play, kApcBtnClearAllNote, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Loop, (uint8_t)kApcQuantModePadNote, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2Record, kApcBtnClipRec, Led::None));
     return t;
 }
 inline constexpr RowTable kLaunchkeyMk2Rows = buildLaunchkeyMk2InControl();
 
 constexpr LedStyle launchkeyMk2Style() {
     LedStyle s = novationSoftBlinkStyle();
-    s.rgbChannel = 15;
+    s.rgbChannel = (int8_t)kLaunchkeyMk2Channel;
+    s.singleChannel = (int8_t)kLaunchkeyMk2Channel;
+    s.singleOn = 127;
     return s;
 }
 

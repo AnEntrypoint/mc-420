@@ -154,6 +154,32 @@ static void registry() {
     }
 }
 
+static MidiMsg pressOf(const ProfileRow& row) {
+    return { isNoteType(row.inType) ? kNoteOn : row.inType, (uint8_t)(row.inChannel < 0 ? 0 : row.inChannel), row.inFirst, 127 };
+}
+
+static MidiMsg releaseOf(const ProfileRow& row) {
+    MidiMsg m = pressOf(row);
+    m.d2 = 0;
+    return m;
+}
+
+static bool goToPage(ControllerSurface& t, const ControllerProfile& p, int page) {
+    MidiMsg o[2];
+    for (int step = 0; step < (int)(2 * kMaxProfileRows) && t.page() != page; step++) {
+        const ProfileRow* use = nullptr;
+        for (size_t q = 0; q < p.rowCount && !use; q++) if (p.rows[q].xform == Xform::Page && p.rows[q].outFirst == page) use = &p.rows[q];
+        for (size_t q = 0; q < p.rowCount && !use; q++) {
+            const Xform x = p.rows[q].xform;
+            if (x == Xform::PageNext || (x == Xform::Page && p.rows[q].outFirst == 0)) use = &p.rows[q];
+        }
+        if (!use) return false;
+        t.map(pressOf(*use), o);
+        t.map(releaseOf(*use), o);
+    }
+    return t.page() == page;
+}
+
 static void everyProfile() {
     for (const ControllerProfile& p : kProfiles) {
         ControllerSurface s(p);
@@ -168,7 +194,7 @@ static void everyProfile() {
         }
         for (size_t r = 0; r < p.rowCount; r++) {
             const ProfileRow& row = p.rows[r];
-            const bool internal = row.xform == Xform::Page || row.xform == Xform::OctaveDown || row.xform == Xform::OctaveUp;
+            const bool internal = isInternalXform(row.xform);
             expect(row.inFirst <= row.inLast, "row range ordered", (int)r, 0, p.name);
             if (!internal) {
                 const int span = row.outFixed ? 0 : row.inLast - row.inFirst;
@@ -187,22 +213,15 @@ static void everyProfile() {
             }
         }
         if (p.passthrough) continue;
-        for (int page = 1; page <= 2; page++) {
+        const int pageCount = ControllerSurface(p).pageCount();
+        for (int page = 1; page <= pageCount; page++) {
             for (size_t r = 0; r < p.rowCount; r++) {
                 const ProfileRow& row = p.rows[r];
                 if (row.page && row.page != page) continue;
-                if (row.xform == Xform::Page || row.xform == Xform::OctaveDown || row.xform == Xform::OctaveUp) continue;
+                if (isInternalXform(row.xform)) continue;
                 if (row.inType == kPitchBend) continue;
                 ControllerSurface t(p);
-                if (page == 2) {
-                    for (size_t q = 0; q < p.rowCount; q++) if (p.rows[q].xform == Xform::Page && (p.rows[q].outFirst == 2 || p.rows[q].outFirst == 0)) {
-                        MidiMsg press = { isNoteType(p.rows[q].inType) ? kNoteOn : p.rows[q].inType, (uint8_t)(p.rows[q].inChannel < 0 ? 0 : p.rows[q].inChannel), p.rows[q].inFirst, 127 };
-                        MidiMsg o[2];
-                        t.map(press, o);
-                        break;
-                    }
-                    if (t.page() != 2) break;
-                }
+                if (!goToPage(t, p, page)) { expect(false, "every page is reachable", page, 0, p.name); break; }
                 MidiMsg in = { isNoteType(row.inType) ? kNoteOn : row.inType, (uint8_t)(row.inChannel < 0 ? 0 : row.inChannel), row.inLast, 100 };
                 MidiMsg o[2];
                 const int n = t.map(in, o);
@@ -398,6 +417,99 @@ static void nanoKontrol2Leds() {
     expect(p.sysexReply(other.data(), other.size(), reply, sizeof reply) == 0, "an unrelated SysEx is ignored");
 }
 
+static void apc40Mk2() {
+    const ControllerProfile& p = byName("APC40 mkII");
+    ControllerSurface s(p);
+    MidiMsg out{};
+    expect(mapOne(s, { kNoteOn, 0, 2, 127 }, out) == 1 && out.d1 == apcLooper(0), "APC40 grid bottom row col 3 is looper 1");
+    expect(mapOne(s, { kNoteOn, 0, 0x52, 127 }, out) == 1 && out.d1 == 82, "APC40 scene 1 is microrepeat 1/1");
+    for (int i = 0; i < 8; i++) expect(mapOne(s, { kNoteOn, (uint8_t)i, 0x33, 127 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == kApcTrackFirst + i, "APC40 track select is the APC track button", i);
+    expect(mapOne(s, { kNoteOn, 0, 0x34, 127 }, out) == 1 && out.d1 == kApcBtnShift, "APC40 clip stop 1 is SHIFT");
+    expect(mapOne(s, { kNoteOn, 1, 0x34, 127 }, out) == 1 && out.type == kControlChange && out.d1 == kSustainCc && out.d2 == 127, "APC40 clip stop 2 is sustain");
+    expect(mapOne(s, { kNoteOn, 1, 0x34, 0 }, out) == 1 && out.type == kControlChange && out.d2 == 0, "APC40 sustain releases");
+    expect(mapOne(s, { kNoteOn, 0, 0x30, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60, "APC40 record arm 1 is middle C");
+    expect(mapOne(s, { kNoteOn, 7, 0x31, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 72, "APC40 solo 8 is a fourth above the arm row");
+    expect(mapOne(s, { kNoteOn, 0, 0x42, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 75, "APC40 A/B row is the top keys row");
+    expect(mapOne(s, { kNoteOn, 0, 0x60, 127 }, out) == 0 && s.octave() == 1, "APC40 bank right is octave up");
+    expect(mapOne(s, { kNoteOn, 0, 0x30, 100 }, out) == 1 && out.d1 == 72, "APC40 keys follow the octave");
+    expect(mapOne(s, { kNoteOn, 0, 0x5B, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "APC40 play is clear all, as on the APC Key 25");
+    expect(mapOne(s, { kNoteOn, 0, 0x5D, 127 }, out) == 1 && out.d1 == kApcBtnRec, "APC40 record is clip export");
+    expect(mapOne(s, { kNoteOn, 0, 0x66, 127 }, out) == 1 && out.d1 == kApcBtnSampleRec, "APC40 session is sample rec");
+    expect(mapOne(s, { kNoteOn, 0, 0x58, 127 }, out) == 1 && out.d1 == kApcBtnGuitarFx, "APC40 sends is the Guitar bank");
+    for (int i = 0; i < 8; i++) expect(mapOne(s, { kControlChange, (uint8_t)i, 7, 99 }, out) == 1 && out.d1 == fxSlot(i) && out.d2 == 99, "APC40 fader is its FX slot", i);
+    expect(mapOne(s, { kControlChange, 0, 15, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "APC40 crossfader is absolute pitch");
+    expect(mapOne(s, { kControlChange, 0, 14, 64 }, out) == 1 && out.d1 == kApcLpSlopeCc, "APC40 master fader is LP slope");
+    expect(mapOne(s, { kControlChange, 0, 52, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "APC40 track knob 5 is the APC knob 5");
+    uint8_t shadow[128] = {};
+    bool valid[128] = {};
+    shadow[kApcLiveLedNote] = kLedGreen; valid[kApcLiveLedNote] = true;
+    std::vector<std::vector<uint8_t>> sent;
+    s.flush(shadow, valid, 0, [&](const uint8_t* b, size_t n) { sent.emplace_back(b, b + n); return true; });
+    bool track1 = false, track8 = false;
+    for (auto& m : sent) {
+        if (m == std::vector<uint8_t>{ 0x90, 0x33, 1 }) track1 = true;
+        if (m.size() == 3 && m[0] == 0x97 && m[1] == 0x33) track8 = true;
+    }
+    expect(track1, "APC40 live engaged lights track select 1 on channel 1");
+    expect(track8, "APC40 track select 8 LED is addressed on channel 8");
+}
+
+static void launchkeyMk2() {
+    const ControllerProfile& p = byName("Launchkey MK2 InControl");
+    ControllerSurface s(p);
+    MidiMsg out{};
+    expect(s.pageCount() == 3, "Launchkey MK2 has three pad pages", s.pageCount());
+    expect(mapOne(s, { kNoteOn, 15, 112, 100 }, out) == 1 && out.d1 == apcLooper(0), "Launchkey MK2 page 1 bottom-left is looper 1");
+    expect(mapOne(s, { kNoteOn, 15, 104, 127 }, out) == 0 && s.page() == 2, "upper round button steps to page 2");
+    expect(mapOne(s, { kNoteOn, 15, 96, 100 }, out) == 1 && out.d1 == kApcBtnSampleRec, "page 2 top-left is sample rec");
+    expect(mapOne(s, { kNoteOn, 15, 102, 100 }, out) == 1 && out.d1 == 86, "page 2 top row ends on microrepeat 1/16");
+    expect(mapOne(s, { kNoteOn, 15, 104, 127 }, out) == 0 && s.page() == 3, "upper round button steps to page 3");
+    expect(mapOne(s, { kNoteOn, 15, 112, 100 }, out) == 1 && out.d1 == apcPreset(0), "page 3 bottom-left is preset 1");
+    expect(mapOne(s, { kNoteOn, 15, 97, 100 }, out) == 1 && out.d1 == apcPreset(9), "page 3 top row holds preset 10");
+    expect(mapOne(s, { kNoteOn, 15, 98, 100 }, out) == 1 && out.d1 == kApcInputRoutePadNotes[0], "page 3 has input 1 routing");
+    expect(mapOne(s, { kNoteOn, 15, 103, 100 }, out) == 1 && out.d1 == kApcBeatPadNotes[3], "page 3 top-right is shuffle 4");
+    expect(mapOne(s, { kNoteOn, 15, 104, 127 }, out) == 0 && s.page() == 1, "upper round button wraps to page 1");
+    expect(mapOne(s, { kControlChange, 15, 102, 127 }, out) == 1 && out.d1 == kApcPadGateMod, "track left is gate mod, held over any page");
+    expect(mapOne(s, { kControlChange, 15, 103, 127 }, out) == 1 && out.type == kControlChange && out.d1 == kSustainCc, "track right is sustain");
+    expect(mapOne(s, { kControlChange, 15, 115, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "play is clear all");
+    expect(mapOne(s, { kControlChange, 15, 117, 127 }, out) == 1 && out.d1 == kApcBtnRec, "record is clip export");
+    expect(mapOne(s, { kControlChange, 15, 112, 127 }, out) == 1 && out.d1 == kApcBtnHalfSpeed, "rewind is half speed");
+    for (int i = 0; i < 8; i++) {
+        expect(mapOne(s, { kControlChange, 15, (uint8_t)(21 + i), 70 }, out) == 1 && out.d1 == apcKnob(i), "pot is the APC knob", i);
+        expect(mapOne(s, { kControlChange, 15, (uint8_t)(41 + i), 70 }, out) == 1 && out.d1 == fxSlot(i), "fader is its FX slot", i);
+        expect(mapOne(s, { kControlChange, 15, (uint8_t)(51 + i), 127 }, out) == 1 && out.type == kNoteOn && out.d1 == kApcTrackFirst + i, "fader button is the APC track button", i);
+    }
+    uint8_t shadow[128] = {};
+    bool valid[128] = {};
+    shadow[kApcBtnDubFx] = kLedGreen; valid[kApcBtnDubFx] = true;
+    std::vector<std::vector<uint8_t>> sent;
+    s.flush(shadow, valid, 0, [&](const uint8_t* b, size_t n) { sent.emplace_back(b, b + n); return true; });
+    bool dub = false;
+    for (auto& m : sent) if (m == std::vector<uint8_t>{ 0xBF, 54, 127 }) dub = true;
+    expect(dub, "Dub bank lights fader button 4 with a channel 16 CC");
+}
+
+static void releaseFollowsPress() {
+    const ControllerProfile& p = byName("Launchkey MK2 InControl");
+    ControllerSurface s(p);
+    MidiMsg out{};
+    expect(mapOne(s, { kNoteOn, 15, 112, 100 }, out) == 1 && out.type == kNoteOn && out.d1 == apcLooper(0), "hold looper 1 on page 1");
+    mapOne(s, { kNoteOn, 15, 104, 127 }, out);
+    mapOne(s, { kNoteOn, 15, 104, 0 }, out);
+    expect(s.page() == 2, "page flipped while the pad is held");
+    expect(mapOne(s, { kNoteOn, 15, 112, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == apcLooper(0), "the release still reaches looper 1, not looper 17");
+    expect(mapOne(s, { kNoteOn, 15, 118, 100 }, out) == 1 && out.d1 == kApcBtnGuitarFx, "hold Guitar on page 2");
+    mapOne(s, { kNoteOn, 15, 104, 127 }, out);
+    mapOne(s, { kNoteOn, 15, 104, 127 }, out);
+    expect(s.page() == 1, "back on page 1 with Guitar held");
+    expect(mapOne(s, { kNoteOn, 15, 113, 100 }, out) == 1 && out.d1 == apcLooper(1), "Guitar held + looper 2 press reaches looper 2");
+    expect(mapOne(s, { kNoteOn, 15, 118, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnGuitarFx, "Guitar releases as Guitar, not looper 7");
+    const ControllerProfile& lp = byName("Launchkey Mini MK3 DAW");
+    ControllerSurface m(lp);
+    expect(mapOne(m, { kControlChange, 15, 21, 90 }, out) == 1 && out.d2 == 90, "a pot turn is not latched");
+    expect(mapOne(m, { kControlChange, 15, 21, 0 }, out) == 1 && out.d1 == 48 && out.d2 == 0, "a pot at zero is a value, not a release");
+}
+
 static void triggerXform() {
     ProfileRow rows[] = { ccTrigger(0, 20, kApcBtnShift) };
     ControllerProfile p = makeProfile("t", "", "", 0, rows, 1, noLeds(), nullptr, 0, nullptr, 0, false, false, "");
@@ -424,7 +536,7 @@ static void printLayouts() {
         "row 1  preset1 preset2  looper1  .. looper4                  quant    gate-mod\n"
         "```\n\n"
         "The top or track buttons are the APC track buttons (live, sample rec, drum rec, Dub, Guitar, LofiFx, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.\n\n"
-        "**16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up.\n\n"
+        "**16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up. The Launchkey MK2 has a third page (presets, input routing, shuffle) and moves sustain, export, stop and clear to its transport.\n\n"
         "**Banked pad controllers** (MPD218, nanoPAD2) use the device's own banks: bank A loopers 1-16, bank B loopers 17-20 and the functions, bank C the presets and grid functions.\n\n"
         "**Keyboards** play the keybed, their pitch wheel is the centre-sprung bend, and their sustain pedal is the sustain pedal.\n\n"
         "LED colours: green playing, red recording (blinking), yellow paused, white held. Devices without hardware blink blink in software at 2 Hz.\n");
@@ -450,6 +562,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
