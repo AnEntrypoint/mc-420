@@ -85,7 +85,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -160,7 +160,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -247,7 +247,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -322,7 +322,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -mcpu=cortex-a72 -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -396,7 +396,7 @@ jobs:
             "    rdfs:seeAlso <$CLSNAME.ttl> ." \
             > "$WORK/$CLSNAME.lv2/manifest.ttl"
 
-          sh "$GITHUB_WORKSPACE/tools/faust-pinned/compile.sh" cxx -shared -DDLLEXT="\".so\"" $CPPFLAGS \
+          sh "$GITHUB_WORKSPACE/tools/faust-pinned/compile.sh" cxx -shared -march=x86-64-v2 -DDLLEXT="\".so\"" $CPPFLAGS \
             -I"$(pwd)" "$WORK/$CLSNAME.cpp" -o "$WORK/$CLSNAME.lv2/$CLSNAME.so"
           file "$WORK/$CLSNAME.lv2/$CLSNAME.so"
 

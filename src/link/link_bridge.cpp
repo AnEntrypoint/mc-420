@@ -56,7 +56,9 @@ void LinkBridge::start(double sampleRate, bool enabled) {
         g_havePendingTempo.store(true, std::memory_order_release);
     });
 
-    link_ = l;
+    link_.store(l, std::memory_order_release);
+    const double ownedBeforeStart = g_ownedBpm.load(std::memory_order_relaxed);
+    if (g_weSetTempo.load(std::memory_order_relaxed) && ownedBeforeStart > 1.0) imposeTempo(ownedBeforeStart);
     fprintf(stderr, "[link] Ableton Link enabled (official lib, UDP multicast, clock-only: tempo and phase shared, transport local, quantum %.1f)\n",
             kLinkQuantum);
 #else
@@ -66,16 +68,13 @@ void LinkBridge::start(double sampleRate, bool enabled) {
 
 void LinkBridge::stop() {
 #ifdef ALOOP_HAVE_LINK
-    if (link_) { delete (ableton::Link*)link_; link_ = nullptr; }
+    if (link_) { delete static_cast<ableton::Link*>(link_.load(std::memory_order_acquire)); link_ = nullptr; }
 #endif
 }
 
 void LinkBridge::controlTick() {
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) {
-        g_havePhaseImpose.store(false, std::memory_order_relaxed);
-        return;
-    }
+    if (!link_.load(std::memory_order_acquire)) return;
 
     if (g_havePendingPeers.exchange(false, std::memory_order_acquire)) {
         int peers = (int)g_pendingPeers.load(std::memory_order_relaxed);
@@ -85,7 +84,7 @@ void LinkBridge::controlTick() {
         }
     }
     if (g_weSetTempo.load(std::memory_order_relaxed)) {
-        auto* l = (ableton::Link*)link_;
+        auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
         const int peersNow = (int)l->numPeers();
         const int candidate = g_candidatePeers.load(std::memory_order_relaxed);
         const int settleTicks = (peersNow == candidate)
@@ -107,7 +106,7 @@ void LinkBridge::controlTick() {
         }
     }
     if (g_havePhaseImpose.exchange(false, std::memory_order_acquire)) {
-        auto* l = (ableton::Link*)link_;
+        auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
         const double beat = g_imposeBeat.load(std::memory_order_relaxed);
         const double quantum = g_imposeQuantum.load(std::memory_order_relaxed);
         const int64_t atMicros = g_imposeAtMicros.load(std::memory_order_relaxed);
@@ -124,8 +123,8 @@ void LinkBridge::controlTick() {
 
 void LinkBridge::publishSnapshot() {
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) return;
-    auto* l = (ableton::Link*)link_;
+    if (!link_.load(std::memory_order_acquire)) return;
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
     const auto now = l->clock().micros();
     timespec capTs{};
@@ -160,8 +159,12 @@ LinkSnapshot LinkBridge::audioRead() const {
 
 void LinkBridge::imposeTempo(double bpm) {
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) return;
-    auto* l = (ableton::Link*)link_;
+    if (!link_.load(std::memory_order_acquire)) {
+        g_ownedBpm.store(bpm, std::memory_order_relaxed);
+        g_weSetTempo.store(true, std::memory_order_relaxed);
+        return;
+    }
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
     state.setTempo(bpm, l->clock().micros());
     l->commitAppSessionState(state);
@@ -194,8 +197,8 @@ void LinkBridge::resetTempoAuthority() {
 LinkBridge::BeatNow LinkBridge::beatNow() const {
     BeatNow b;
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) return b;
-    auto* l = (ableton::Link*)link_;
+    if (!link_.load(std::memory_order_acquire)) return b;
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
     const auto now = l->clock().micros();
     b.valid     = true;
@@ -210,8 +213,8 @@ LinkBridge::BeatNow LinkBridge::beatNow() const {
 
 int64_t LinkBridge::microsAtBeat(double beat) const {
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) return 0;
-    auto* l = (ableton::Link*)link_;
+    if (!link_.load(std::memory_order_acquire)) return 0;
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
     return (int64_t)state.timeAtBeat(beat, kLinkQuantum).count();
 #else
@@ -223,8 +226,8 @@ int64_t LinkBridge::microsAtBeat(double beat) const {
 LinkBridge::BeatMark LinkBridge::beatMarkNow() const {
     BeatMark m;
 #ifdef ALOOP_HAVE_LINK
-    if (!link_) return m;
-    auto* l = (ableton::Link*)link_;
+    if (!link_.load(std::memory_order_acquire)) return m;
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
     const auto now = l->clock().micros();
     const double beat = state.beatAtTime(now, kLinkQuantum);

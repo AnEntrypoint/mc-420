@@ -523,6 +523,13 @@ async function checkAndUpdate() {
     await downloadRunArtifact(lv2Run.id, 'guitar-lofi-fx-lv2', lv2Dir);
     const pitchTrackerDir = await downloadRunArtifact(lv2Run.id, 'pitchtracker-lv2', path.join(work, 'pitchtracker'));
     const delayVerbDir = await downloadRunArtifact(lv2Run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
+    let rtBootDir = '';
+    try {
+      const rtRun = await latestGreenRun('build-rt-kernel.yml');
+      if (rtRun) rtBootDir = await downloadRunArtifact(rtRun.id, 'rt-boot-rpi', path.join(work, 'rt-boot'));
+    } catch (e) {
+      console.log('[update] no PREEMPT_RT boot set (' + e.message + ') -- keeping the stock Alpine kernel');
+    }
     const aloopBin = path.join(binDir, 'aloop');
     if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
 
@@ -546,7 +553,7 @@ async function checkAndUpdate() {
     }
     await execFileAsync(bashExe, [buildScript], {
       cwd: path.join(__dirname, '..'),
-      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, PITCHTRACKER_LV2_DIR: pitchTrackerDir, DELAYVERB_LV2_DIR: delayVerbDir, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
+      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, PITCHTRACKER_LV2_DIR: pitchTrackerDir, DELAYVERB_LV2_DIR: delayVerbDir, RT_BOOT_DIR: rtBootDir, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
       timeout: REBUILD_TIMEOUT_MS,
       killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024

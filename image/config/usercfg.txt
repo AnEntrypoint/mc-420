@@ -2,3 +2,7 @@ dtoverlay=dwc2,dr_mode=peripheral
 
 enable_uart=1
 
+boot_delay=0
+disable_splash=1
+initial_turbo=60
+dtoverlay=disable-bt

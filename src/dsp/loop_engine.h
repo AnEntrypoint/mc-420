@@ -1,0 +1,112 @@
+#ifndef ALOOP_LOOP_ENGINE_H
+#define ALOOP_LOOP_ENGINE_H
+
+#include "sample_pool.h"
+
+#include <cstdint>
+#include <cstdio>
+
+namespace aloop {
+
+class LoopEngine {
+public:
+    static constexpr int kLoopers = 20;
+    static constexpr int kMaxLen = 48000 * 60;
+
+    struct Inputs {
+        const float* prevFiltIn;
+        const float* masterPhase;
+        float clearAll;
+        float effSpeed;
+        float manualSpeed;
+        float masterLen;
+        float sidechainEnv;
+        float recordedBeats;
+        float foldNow;
+    };
+
+    struct Looper {
+        float rec = 0.0f;
+        float play = 0.0f;
+        float vol = 1.0f;
+        float sidechainSrc = 0.0f;
+        float finishReq = 0.0f;
+        float finishTarget = 0.0f;
+        float latencyBias = 0.0f;
+        float erase = 0.0f;
+
+        float level = 0.0f;
+        float writeIdx = 0.0f;
+        float wrapLen = 0.0f;
+        float readPos = 0.0f;
+        float stateFlags = 0.0f;
+
+        double fin = 0.0;
+        double act = 0.0;
+        int widx = 0;
+        double wlen = 0.0;
+        double rsm = 0.0;
+        double coff = 0.0;
+        double rpos = 0.0;
+        double gate = 0.0;
+        double s = 0.0;
+        double v = 0.0;
+        double fold = 0.0;
+        float recPrev = 0.0f;
+        float levelPeak = 0.0f;
+        bool soloSilent = false;
+
+        PoolTrack track;
+    };
+
+    explicit LoopEngine(SamplePool* pool);
+
+    template <class UI>
+    void buildUserInterface(UI* ui) {
+        ui->openVerticalBox("loop");
+        char label[16];
+        for (int i = 0; i < kLoopers; i++) {
+            Looper& L = m_loopers[i];
+            snprintf(label, sizeof label, "looper%2d", i);
+            ui->openVerticalBox(label);
+            ui->addButton("rec", &L.rec);
+            ui->addCheckButton("play", &L.play);
+            ui->addHorizontalSlider("vol", &L.vol, 1.0f, 0.0f, 1.0f, 0.001f);
+            ui->addCheckButton("sidechainsrc", &L.sidechainSrc);
+            ui->addButton("finishreq", &L.finishReq);
+            ui->addHorizontalSlider("finishtarget", &L.finishTarget, 0.0f, 0.0f, (float)kMaxLen, 1.0f);
+            ui->addHorizontalSlider("latencybias", &L.latencyBias, 0.0f, -(float)kMaxLen, (float)kMaxLen, 1.0f);
+            ui->addButton("erase", &L.erase);
+            ui->addHorizontalBargraph("level", &L.level, 0.0f, 1.0f);
+            ui->addHorizontalBargraph("writeidx", &L.writeIdx, 0.0f, (float)kMaxLen);
+            ui->addHorizontalBargraph("wraplen", &L.wrapLen, 0.0f, (float)kMaxLen);
+            ui->addHorizontalBargraph("readposdiag2", &L.readPos, 0.0f, (float)kMaxLen);
+            ui->addHorizontalBargraph("stateflagsdiag", &L.stateFlags, 0.0f, 15.0f);
+            ui->closeBox();
+        }
+        ui->closeBox();
+    }
+
+    void compute(int n, const Inputs& in, float* loopSum, float* const* solos);
+
+    int activeLoopers() const { return m_activeLoopers; }
+    int chunksHeld(int looper) const { return m_loopers[looper].track.chunksHeld(); }
+    uint64_t droppedWrites() const { return m_droppedWrites; }
+
+private:
+    bool dormant(const Looper& L) const;
+    void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+
+    Looper m_loopers[kLoopers];
+    float m_masterPhasePrev = 0.0f;
+    unsigned char m_wrapped[4096];
+    int m_activeLoopers = 0;
+    uint64_t m_droppedWrites = 0;
+    float m_levelDecay = 0.0f;
+    int m_levelDecayN = -1;
+    float m_levelDecayPow = 0.0f;
+};
+
+}
+
+#endif

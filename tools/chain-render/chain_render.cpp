@@ -398,7 +398,7 @@ int main(int argc, char** argv)
         preOut = pre.obj->getNumOutputs();
         postIn = post.obj->getNumInputs();
         postOut = post.obj->getNumOutputs();
-        if (preIn < 22 || preOut < 4 || postIn < 17 || postOut < 4) {
+        if (preIn < 15 || preOut < 4 || postIn < 17 || postOut < 4) {
             std::printf("unexpected io pre=%d/%d post=%d/%d\n", preIn, preOut, postIn, postOut);
             return 4;
         }
@@ -424,9 +424,7 @@ int main(int argc, char** argv)
         postOutPtr.resize((size_t)postOut);
     }
 
-    std::vector<float> prevFilt((size_t)block, 0.0f);
     std::vector<char> stepFired(zoneSteps.size(), 0);
-    float masterPhase = 0.0f;
     std::vector<float> stageBuf((size_t)block, 0.0f);
     std::vector<float*> monoIn(1);
     std::vector<float*> monoOut(1);
@@ -515,18 +513,9 @@ int main(int argc, char** argv)
 
         if (usePre) {
             for (int c = 0; c < preIn; c++) {
-                float v = 0.0f;
-                if (c == 3) v = 1.0f;
-                else if (c == 4) v = 1.0f;
-                else if (c == 8) v = 16.0f;
-                for (int i = 0; i < nb; i++) preInBuf[(size_t)c][(size_t)i] = v;
+                for (int i = 0; i < nb; i++) preInBuf[(size_t)c][(size_t)i] = 0.0f;
             }
-            for (int i = 0; i < nb; i++) {
-                preInBuf[0][(size_t)i] = stageBuf[(size_t)i];
-                preInBuf[1][(size_t)i] = prevFilt[(size_t)i];
-                preInBuf[5][(size_t)i] = masterPhase;
-                masterPhase += 1.0f;
-            }
+            for (int i = 0; i < nb; i++) preInBuf[0][(size_t)i] = stageBuf[(size_t)i];
             for (int c = 0; c < preIn; c++) preInPtr[(size_t)c] = preInBuf[(size_t)c].data();
             for (int c = 0; c < preOut; c++) preOutPtr[(size_t)c] = preOutBuf[(size_t)c].data();
             pre.obj->compute(nb, preInPtr.data(), preOutPtr.data());
@@ -545,7 +534,6 @@ int main(int argc, char** argv)
             post.obj->compute(nb, postInPtr.data(), postOutPtr.data());
 
             for (int i = 0; i < nb; i++) {
-                prevFilt[(size_t)i] = postOutBuf[2][(size_t)i];
                 float s;
                 if (tap == "cue") s = postOutBuf[0][(size_t)i];
                 else if (tap == "record") s = postOutBuf[2][(size_t)i];

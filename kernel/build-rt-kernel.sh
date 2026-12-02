@@ -1,26 +1,36 @@
 #!/bin/sh
-
 set -eu
-KVER="${KVER:-6.12}"
-ARCH=arm64
-CROSS="${CROSS:-aarch64-linux-gnu-}"
+OUT="${1:?usage: build-rt-kernel.sh <out dir>}"
+BRANCH="${RPI_KERNEL_BRANCH:-rpi-6.12.y}"
+SRC="${RPI_KERNEL_SRC:-$PWD/linux-rpi}"
+HERE=$(cd "$(dirname "$0")" && pwd)
+MAKE_ARGS="ARCH=arm64"
+if [ "$(uname -m)" != "aarch64" ]; then MAKE_ARGS="$MAKE_ARGS CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}"; fi
 
-echo "[rt-kernel] building PREEMPT_RT kernel $KVER for Pi4 ($ARCH)"
+if [ ! -d "$SRC/.git" ]; then
+  git clone --depth 1 --branch "$BRANCH" https://github.com/raspberrypi/linux.git "$SRC"
+fi
+echo "[rt-kernel] source $(git -C "$SRC" rev-parse HEAD) ($BRANCH)"
 
-cat > rt.fragment <<'FRAG'
-CONFIG_PREEMPT_RT=y
-CONFIG_HIGH_RES_TIMERS=y
-CONFIG_NO_HZ_FULL=y
-CONFIG_RCU_NOCB_CPU=y
-CONFIG_CPU_ISOLATION=y
-CONFIG_HZ_1000=y
-CONFIG_USB_CONFIGFS=y
-CONFIG_USB_CONFIGFS_F_UAC2=y
-CONFIG_USB_DWC2=y
-CONFIG_USB_DWC2_PERIPHERAL=y
-CONFIG_SND_USB_AUDIO=y
-FRAG
+cd "$SRC"
+make $MAKE_ARGS bcm2711_defconfig
+./scripts/kconfig/merge_config.sh -m .config "$HERE/rt.fragment"
+make $MAKE_ARGS olddefconfig
+for opt in CONFIG_PREEMPT_RT CONFIG_HZ_1000 CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP; do
+  grep -q "^$opt=y" .config || { echo "[rt-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
+done
+make $MAKE_ARGS -j"$(nproc)" Image modules dtbs
+KVER=$(make -s $MAKE_ARGS kernelrelease)
 
-echo "[rt-kernel] config fragment written (rt.fragment):"
-cat rt.fragment
-echo "[rt-kernel] (CI runs: defconfig + merge fragment + make Image modules dtbs)"
+rm -rf "$OUT"
+mkdir -p "$OUT/root" "$OUT/overlays"
+make $MAKE_ARGS INSTALL_MOD_PATH="$OUT/root" INSTALL_MOD_STRIP=1 modules_install
+rm -f "$OUT/root/lib/modules/$KVER/build" "$OUT/root/lib/modules/$KVER/source"
+cp arch/arm64/boot/Image "$OUT/Image"
+cp arch/arm64/boot/dts/broadcom/*.dtb "$OUT/"
+cp arch/arm64/boot/dts/overlays/*.dtb* "$OUT/overlays/"
+[ -f arch/arm64/boot/dts/overlays/README ] && cp arch/arm64/boot/dts/overlays/README "$OUT/overlays/"
+cp .config "$OUT/config-$KVER"
+echo "$KVER" > "$OUT/kernel.release"
+git rev-parse HEAD > "$OUT/kernel.commit"
+echo "[rt-kernel] built $KVER: $(ls "$OUT"/*.dtb | wc -l) dtbs, $(find "$OUT/root" -name '*.ko*' | wc -l) modules"

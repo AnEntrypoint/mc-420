@@ -1,0 +1,222 @@
+#include "loop_engine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace aloop {
+
+namespace {
+
+inline double wrapAbs(double p, double len) {
+    return p - std::floor(p / len) * len;
+}
+
+inline double clampd(double x, double lo, double hi) {
+    return x < lo ? lo : (x > hi ? hi : x);
+}
+
+inline double anchorGridBeatsFor(double takeLenBeats) {
+    constexpr double eps = 0.01;
+    if (takeLenBeats > 16.0 + eps) return 16.0;
+    if (takeLenBeats > 8.0 + eps) return 8.0;
+    if (takeLenBeats > 4.0 + eps) return 4.0;
+    if (takeLenBeats > 2.0 + eps) return 2.0;
+    if (takeLenBeats > 1.0 + eps) return 1.0;
+    if (takeLenBeats > 0.5 + eps) return 0.5;
+    if (takeLenBeats > 0.25 + eps) return 0.25;
+    return 0.125;
+}
+
+inline float catmullRom(float fr, float ym1, float y0, float y1, float y2) {
+    return y0 + 0.5f * fr * ((y1 - ym1)
+                           + fr * ((2.0f * ym1 - 5.0f * y0 + 4.0f * y1 - y2)
+                                 + fr * (3.0f * (y0 - y1) + y2 - ym1)));
+}
+
+}
+
+LoopEngine::LoopEngine(SamplePool* pool) {
+    for (int i = 0; i < kLoopers; i++) m_loopers[i].track.reserve(pool, kMaxLen);
+    m_levelDecay = (float)std::pow(0.001, 1.0 / 4096.0);
+}
+
+bool LoopEngine::dormant(const Looper& L) const {
+    return L.track.empty() && L.gate < 0.5 && L.rec < 0.5f && L.recPrev < 0.5f;
+}
+
+void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
+    if (n > (int)sizeof m_wrapped) n = (int)sizeof m_wrapped;
+    float prev = m_masterPhasePrev;
+    for (int i = 0; i < n; i++) {
+        float p = in.masterPhase[i];
+        m_wrapped[i] = p < prev ? 1 : 0;
+        prev = p;
+    }
+    m_masterPhasePrev = prev;
+    if (m_levelDecayN != n) {
+        m_levelDecayN = n;
+        m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
+    }
+
+    std::memset(loopSum, 0, sizeof(float) * (size_t)n);
+    int active = 0;
+    for (int lp = 0; lp < kLoopers; lp++) {
+        Looper& L = m_loopers[lp];
+        float* solo = solos ? solos[lp] : nullptr;
+        if (dormant(L)) {
+            if (L.finishReq > 0.5f) L.fin = 1.0;
+            L.recPrev = L.rec;
+            L.levelPeak *= m_levelDecayPow;
+            if (L.levelPeak < 1e-30f) L.levelPeak = 0.0f;
+            L.level = L.levelPeak;
+            L.stateFlags = (float)(L.fin * 2.0 + L.act * 4.0 + L.gate * 8.0);
+            L.wrapLen = (float)std::max(1.0, L.wlen);
+            L.writeIdx = (float)L.widx;
+            L.readPos = (float)L.rpos;
+            if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
+            L.soloSilent = true;
+            continue;
+        }
+        active++;
+        runLooper(L, n, in, solo, loopSum);
+    }
+    m_activeLoopers = active;
+}
+
+void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum) {
+    const double masterLen = in.masterLen;
+    const double wipe = std::max(in.clearAll, L.erase);
+    const double beatsPerMasterLen = std::max(1.0, (double)in.recordedBeats);
+    const double oneBeat = std::max(1.0, masterLen / beatsPerMasterLen);
+    const double effSpeed = in.effSpeed;
+    const double speedClamped = clampd(effSpeed, 0.1, 8.0);
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    const double ratioClamped = clampd(effSpeed / manualSafe, 0.1, 8.0);
+    const bool manualPunchActive = std::fabs(effSpeed - 1.0) > 0.3;
+    const double finishTarget = L.finishTarget;
+    const double latencyBias = L.latencyBias;
+    const bool recHigh = L.rec > 0.5f;
+    const bool finishReqHigh = L.finishReq > 0.5f;
+    const double foldNow = in.foldNow;
+    const double outGain = (double)L.play * (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
+    const bool wantRead = outGain != 0.0 && wipe < 1.0;
+    const double beatLenNow = masterLen < 0.5 ? oneBeat : oneBeat / ratioClamped;
+
+    double fin = L.fin, act = L.act, wlen = L.wlen, rsm = L.rsm, coff = L.coff, rpos = L.rpos;
+    double gatePrev = L.gate, s = L.s, v = L.v, fold = L.fold;
+    int widx = L.widx;
+    float recPrev = L.recPrev;
+    float peak = L.levelPeak;
+    const float decay = m_levelDecay;
+    bool soloSilent = true;
+
+    if (wipe >= 0.5) L.track.clear();
+
+    for (int i = 0; i < n; i++) {
+        const double masterPhase = in.masterPhase[i];
+        const bool wrapped = m_wrapped[i] != 0;
+        const bool armEdge = recHigh && recPrev < 0.5f;
+        recPrev = L.rec;
+
+        if (armEdge) {
+            rsm = masterPhase;
+            L.track.clear();
+        }
+        fin = armEdge ? 0.0 : (finishReqHigh ? 1.0 : fin);
+        const bool keepAlive = recHigh || fin != 0.0;
+        act = armEdge ? 1.0 : (keepAlive ? act : 0.0);
+
+        const double gateCur = (act > 0.5 ? 1.0 : 0.0) * (1.0 - fin * ((double)widx >= finishTarget ? 1.0 : 0.0));
+        if (armEdge) widx = 0;
+        else if (gateCur != 0.0) widx = std::min(widx + 1, kMaxLen - 1);
+
+        const bool finishEdge = gateCur < 0.5 && gatePrev > 0.5;
+        gatePrev = gateCur;
+
+        if (finishEdge) {
+            const double writeIdxForLatch = fin != 0.0 ? finishTarget : (double)widx;
+            const double intendedTakeLen = finishTarget > 0.5 ? finishTarget : writeIdxForLatch;
+            const double finishTakeLen = std::max(1.0, intendedTakeLen);
+            const double takeLenBeats = finishTakeLen / beatLenNow;
+            const double anchorGridLenNow = std::max(1.0, std::min(anchorGridBeatsFor(takeLenBeats) * beatLenNow, masterLen));
+            const double gridMultiple = std::max(1.0, std::ceil(finishTakeLen / anchorGridLenNow - 0.01));
+            double snapped;
+            if (finishTarget > 0.5) snapped = finishTakeLen;
+            else if (masterLen < 0.5) snapped = finishTakeLen;
+            else if (std::fabs(finishTakeLen - masterLen) < 0.5) snapped = finishTakeLen;
+            else snapped = gridMultiple * anchorGridLenNow;
+            wlen = std::max(1.0, snapped);
+        }
+        if (armEdge) s = 1.0;
+        else if (finishEdge) s = masterLen < 0.5 ? 1.0 : 1.0 / ratioClamped;
+        fold = armEdge ? foldNow : (foldNow > 0.5 ? 1.0 : fold);
+        if (armEdge) v = 1.0;
+        else if (finishEdge) v = fold > 0.5 ? 1.0 : manualSafe;
+        const bool vBaked = v != 1.0;
+        const double speedForTake = vBaked ? v / manualSafe : 1.0;
+
+        const double wrapLenCur = std::max(1.0, wlen);
+        const double cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
+        if (armEdge) coff = 0.0;
+        else if (finishEdge) coff = wrapAbs(s * (coff + (wrapped ? masterLen : 0.0)), wrapLenCur);
+        else if (gateCur > 0.5) { if (wrapped) coff = coff + masterLen; }
+        else if (wrapped) coff = wrapAbs(coff + cycleInc, wrapLenCur);
+
+        const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
+        const bool varispeedActive = manualSafe != 1.0 || vBaked;
+        if (armEdge || finishEdge || !varispeedActive) {
+            rpos = absPos;
+        } else {
+            const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
+            const double half = wrapLenCur * 0.5;
+            const double delta = wrapAbs(absPos - rpos + half, wrapLenCur) - half;
+            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLenCur);
+        }
+
+        const double gateNow = gateCur;
+        if (gateNow != 0.0) {
+            const float writeVal = in.prevFiltIn[i] * (float)(1.0 - wipe);
+            if (!L.track.write(widx, writeVal)) m_droppedWrites++;
+        } else if (!L.track.empty()) {
+            L.track.write(widx, 0.0f);
+        }
+
+        float out = 0.0f;
+        if (wantRead && gateNow == 0.0 && !L.track.empty()) {
+            const double wrapLen = wrapLenCur;
+            const double fl = std::floor(rpos);
+            const int base = (int)rpos;
+            const float fr = (float)(rpos - fl);
+            float tap[4];
+            if (base >= 1 && (double)(base + 2) < wrapLen && base + 2 < kMaxLen) {
+                L.track.read4(base - 1, tap);
+            } else {
+                for (int k = 0; k < 4; k++)
+                    tap[k] = L.track.read((int)wrapAbs((double)(base - 1 + k), wrapLen) % kMaxLen);
+            }
+            const float d = catmullRom(fr, tap[0], tap[1], tap[2], tap[3]);
+            out = (float)((double)d * (1.0 - wipe) * outGain);
+        }
+        if (solo) solo[i] = out;
+        if (out != 0.0f) {
+            soloSilent = false;
+            loopSum[i] += out;
+        }
+        const float a = std::fabs(out);
+        const float decayed = peak * decay;
+        peak = a > decayed ? a : decayed;
+    }
+
+    L.soloSilent = solo ? soloSilent : false;
+    L.fin = fin; L.act = act; L.wlen = wlen; L.rsm = rsm; L.coff = coff; L.rpos = rpos;
+    L.gate = gatePrev; L.s = s; L.v = v; L.fold = fold; L.widx = widx; L.recPrev = recPrev;
+    L.levelPeak = peak;
+    L.level = peak;
+    L.writeIdx = (float)widx;
+    L.wrapLen = (float)std::max(1.0, wlen);
+    L.readPos = (float)rpos;
+    L.stateFlags = (float)(fin * 2.0 + act * 4.0 + gatePrev * 8.0);
+}
+
+}

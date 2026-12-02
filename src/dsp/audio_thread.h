@@ -9,15 +9,16 @@ namespace aloop {
 struct ParamStore;
 class  LinkBridge;
 class  Sampler;
+class  SurgeSynth;
 class  Lv2Host;
 class  UsbRecorder;
 
 struct AudioConfig {
     int sampleRate = 48000;
-    int blockSize  = 64;
+    int blockSize  = 32;
     int channels   = 1;
-    int homeFxCore = 1;
-    int userFxCore = 3;
+    int homeFxCore = -1;
+    int userFxCore = -1;
     int rtPriority = 95;
     std::string homeDir = "/effects/home";
     std::string userDir = "/effects/user";
@@ -29,11 +30,11 @@ struct AudioConfig {
 
     bool linkEnabled = true;
     std::string linkIface = "wlan0";
-    int linkIfaceWaitSec = 20;
+    int linkIfaceWaitSec = 60;
 
     std::string midiDevice = "auto";
     std::string instrumentDevice = "hw:0,0";
-    std::string instrumentDeviceMatch = "AIR 192";
+    std::string instrumentDeviceMatch = "";
     std::string audioDevice = "hw:UAC2Gadget,0";
     std::string remoteToken = "";
     int latencyTrimSamples = 0;
@@ -42,6 +43,10 @@ struct AudioConfig {
     std::string usbMountPoint = "/media/aloop-usb";
     int usbChunkMinutes = 10;
     int usbChunkCount = 6;
+    int poolMb = 0;
+    int synthVoices = 0;
+    int synthCore = -2;
+    int synthArenaMb = 16;
 };
 
 class AudioThread {
@@ -103,6 +108,11 @@ public:
         float    looperStateFlags[kLoopers] = {};
         float    looperLatencyBias[kLoopers] = {};
         bool     looperHasContent[kLoopers] = {};
+        uint32_t poolChunks = 0;
+        uint32_t poolFreeChunks = 0;
+        uint64_t poolExhausted = 0;
+        bool     poolLocked = false;
+        int      loopActiveLoopers = 0;
         uint64_t audioSampleCount = 0;
         uint64_t lastTakeArmSample = 0;
         double   lastTakeSpanSamples = 0.0;
@@ -126,6 +136,15 @@ public:
         int      beatMarkIndex = -1;
         double   beatMarkMsToNext = 0.0;
         double   beatMarkLateMs = 0.0;
+        bool     synthReady = false;
+        bool     synthEngaged = false;
+        bool     synthThreaded = false;
+        float    synthPeak = 0.0f;
+        int      synthVoices = 0;
+        int      synthVoiceCap = 0;
+        float    synthLoad = 0.0f;
+        uint32_t synthShed = 0;
+        uint64_t synthArenaFallbacks = 0;
     };
     Telemetry snapshotTelemetry() const;
     int blockSizeSamples() const;
@@ -135,6 +154,8 @@ public:
 
     Sampler* sampler() const;
 
+    SurgeSynth* synth() const;
+
     Lv2Host* homeFx() const;
 
     UsbRecorder* usbRecorder() const;
@@ -142,6 +163,9 @@ public:
 private:
     AudioConfig cfg_;
 };
+
+
+int activeSampleRate();
 
 }
 #endif

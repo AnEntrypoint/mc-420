@@ -1,0 +1,184 @@
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#define FAUSTFLOAT float
+
+struct Meta { void declare(const char*, const char*) {} };
+struct UI {
+    std::map<std::string, float*> zones;
+    std::vector<std::string> path;
+    std::string full(const char* l) const {
+        std::string p;
+        for (auto& g : path) if (!g.empty()) { p += g; p += "/"; }
+        return p + l;
+    }
+    void openTabBox(const char* l) { path.push_back(l ? l : ""); }
+    void openHorizontalBox(const char* l) { path.push_back(l ? l : ""); }
+    void openVerticalBox(const char* l) { path.push_back(l ? l : ""); }
+    void closeBox() { if (!path.empty()) path.pop_back(); }
+    void addButton(const char* l, float* z) { zones[full(l)] = z; }
+    void addCheckButton(const char* l, float* z) { zones[full(l)] = z; }
+    void addVerticalSlider(const char* l, float* z, float, float, float, float) { zones[full(l)] = z; }
+    void addHorizontalSlider(const char* l, float* z, float, float, float, float) { zones[full(l)] = z; }
+    void addNumEntry(const char* l, float* z, float, float, float, float) { zones[full(l)] = z; }
+    void addHorizontalBargraph(const char* l, float* z, float, float) { zones[full(l)] = z; }
+    void addVerticalBargraph(const char* l, float* z, float, float) { zones[full(l)] = z; }
+    void addSoundfile(const char*, const char*, void**) {}
+    void declare(float*, const char*, const char*) {}
+    float* find(const std::string& suffix) {
+        for (auto& kv : zones) {
+            const std::string& k = kv.first;
+            if (k.size() >= suffix.size() && k.compare(k.size() - suffix.size(), suffix.size(), suffix) == 0) return kv.second;
+        }
+        return nullptr;
+    }
+};
+struct dsp { virtual ~dsp() {} };
+
+#include "gen_loop.cpp"
+
+#include "../../src/dsp/loop_engine.h"
+
+static const int kN = 64;
+static const int kParityLoopers = 2;
+
+struct Event { long at; int looper; const char* field; float value; };
+
+int main() {
+    aloop::samplePoolConfigure(64u * 1024u * 1024u);
+    auto faust = std::make_unique<LoopRef>();
+    faust->init(48000);
+    UI fui;
+    faust->buildUserInterface(&fui);
+    auto engine = std::make_unique<aloop::LoopEngine>(&aloop::samplePool());
+    UI eui;
+    engine->buildUserInterface(&eui);
+
+    auto setBoth = [&](int lp, const char* field, float v) {
+        char z[48];
+        snprintf(z, sizeof z, "looper%2d/%s", lp, field);
+        float* a = fui.find(z);
+        float* b = eui.find(z);
+        if (!a || !b) { fprintf(stderr, "missing zone %s\n", z); exit(2); }
+        *a = v; *b = v;
+    };
+
+    const long take0 = 96000;
+    const long t1 = take0 + 4000;
+    std::vector<Event> ev = {
+        { 1000, 0, "rec", 1 },
+        { 1000 + take0, 0, "rec", 0 },
+        { 1000 + take0 + 64, 0, "play", 1 },
+        { t1 + 20000, 1, "rec", 1 },
+        { t1 + 20000 + 30000, 1, "finishtarget", 36000 },
+        { t1 + 20000 + 30000, 1, "finishreq", 1 },
+        { t1 + 20000 + 30064, 1, "finishreq", 0 },
+        { t1 + 20000 + 30064, 1, "rec", 0 },
+        { t1 + 20000 + 30128, 1, "play", 1 },
+        { t1 + 120000, 1, "vol", 0.5f },
+        { t1 + 400000, 0, "erase", 1 },
+        { t1 + 400000, 0, "play", 0 },
+        { t1 + 403200, 0, "erase", 0 },
+        { t1 + 420000, 0, "rec", 1 },
+        { t1 + 420000 + 40000, 0, "finishtarget", 48000 },
+        { t1 + 420000 + 40000, 0, "finishreq", 1 },
+        { t1 + 420000 + 40064, 0, "finishreq", 0 },
+        { t1 + 420000 + 40064, 0, "rec", 0 },
+        { t1 + 420000 + 50000, 0, "play", 1 },
+    };
+
+    const long total = t1 + 700000;
+    std::vector<float> in(kN), prevFilt(kN), masterPhase(kN), clearAll(kN, 0.0f), effSpeed(kN), manualSpeed(kN);
+    std::vector<float> masterLenB(kN), sidechain(kN, 0.0f), recordedBeats(kN), foldNow(kN, 0.0f);
+    std::vector<std::vector<float>> fout(2 + kParityLoopers, std::vector<float>(kN));
+    std::vector<float> eSum(kN);
+    std::vector<std::vector<float>> eSolo(aloop::LoopEngine::kLoopers, std::vector<float>(kN));
+    float* fins[10] = { in.data(), prevFilt.data(), clearAll.data(), effSpeed.data(), manualSpeed.data(),
+                        masterPhase.data(), masterLenB.data(), sidechain.data(), recordedBeats.data(), foldNow.data() };
+    std::vector<float*> fouts;
+    for (auto& v : fout) fouts.push_back(v.data());
+    std::vector<float*> esolos;
+    for (auto& v : eSolo) esolos.push_back(v.data());
+
+    double phase = 0.0;
+    double masterLen = 0.0;
+    double sumSq = 0.0, diffSq = 0.0, maxDiff = 0.0;
+    double worstRead = 0.0;
+    long metaMismatch = 0;
+    size_t evi = 0;
+    for (long base = 0; base < total; base += kN) {
+        while (evi < ev.size() && ev[evi].at <= base) { setBoth(ev[evi].looper, ev[evi].field, ev[evi].value); evi++; }
+        if (masterLen == 0.0 && base >= 1000 + take0 + 64) masterLen = (double)take0;
+        double link = 1.0000017;
+        double manual = 1.0;
+        if (base > t1 + 200000 && base < t1 + 260000) manual = 0.5;
+        if (base > t1 + 300000 && base < t1 + 330000) manual = 2.0;
+        double eff = manual * link;
+        bool fold = base > t1 + 340000 && base < t1 + 350000;
+        for (int i = 0; i < kN; i++) {
+            long t = base + i;
+            float x = 0.3f * (float)std::sin(2.0 * M_PI * 220.0 * t / 48000.0) + 0.2f * (float)std::sin(2.0 * M_PI * 331.0 * t / 48000.0);
+            in[i] = x;
+            prevFilt[i] = x;
+            effSpeed[i] = (float)eff;
+            manualSpeed[i] = (float)manual;
+            masterLenB[i] = (float)masterLen;
+            recordedBeats[i] = 8.0f;
+            foldNow[i] = fold ? 1.0f : 0.0f;
+            if (masterLen > 0.0) {
+                phase += link;
+                if (phase >= masterLen) phase -= masterLen;
+            }
+            masterPhase[i] = (float)phase;
+        }
+        faust->compute(kN, fins, fouts.data());
+        aloop::LoopEngine::Inputs ein{ prevFilt.data(), masterPhase.data(), 0.0f, (float)eff, (float)manual,
+                                       (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
+        engine->compute(kN, ein, eSum.data(), esolos.data());
+        for (int i = 0; i < kN; i++) {
+            double a = fout[1][i], b = eSum[i];
+            sumSq += a * a;
+            diffSq += (a - b) * (a - b);
+            if (std::fabs(a - b) > maxDiff) maxDiff = std::fabs(a - b);
+            if (std::getenv("PARITY_TRACE") && std::fabs(a - b) > 1e-3 && maxDiff == std::fabs(a - b))
+                fprintf(stderr, "t=%ld diff %f faust %f engine %f\n", base + i, a - b, a, b);
+        }
+        for (int lp = 0; lp < kParityLoopers; lp++) {
+            char z[48];
+            const char* exact[] = { "writeidx", "wraplen", "stateflagsdiag" };
+            for (const char* f : exact) {
+                snprintf(z, sizeof z, "looper%2d/%s", lp, f);
+                float a = *fui.find(z), b = *eui.find(z);
+                if (std::fabs(a - b) > 0.5f) {
+                    if (metaMismatch < 5) fprintf(stderr, "t=%ld %s faust=%f engine=%f\n", base, z, a, b);
+                    metaMismatch++;
+                }
+            }
+            snprintf(z, sizeof z, "looper%2d/readposdiag2", lp);
+            float ra = *fui.find(z), rb = *eui.find(z);
+            char wz[48];
+            snprintf(wz, sizeof wz, "looper%2d/wraplen", lp);
+            double wl = std::max(1.0f, *eui.find(wz));
+            double d = std::fabs(ra - rb);
+            d = std::min(d, wl - d);
+            char pz[48];
+            snprintf(pz, sizeof pz, "looper%2d/play", lp);
+            if (*eui.find(pz) > 0.5f && d > worstRead) worstRead = d;
+        }
+    }
+    double rel = sumSq > 0 ? 10.0 * std::log10(diffSq / sumSq + 1e-30) : 0.0;
+    printf("loop engine parity vs dsp/loop.dsp over %ld samples\n", total);
+    printf("  signal energy %.3f, diff/signal %.1f dB, max |diff| %.6f\n", sumSq, rel, maxDiff);
+    printf("  worst read-head offset %.4f samples, meter mismatches %ld\n", worstRead, metaMismatch);
+    printf("  pool chunks held: looper0 %d looper1 %d, dropped writes %llu\n",
+           engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
+    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0;
+    printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
+    return ok ? 0 : 1;
+}

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <pthread.h>
+#include <semaphore.h>
+#include <vector>
+
+namespace aloop {
+
+class SurgeSynth {
+public:
+    static constexpr int kDials = 8;
+    static constexpr int kLayers = 2;
+    static constexpr int kEngines = 16;
+    static constexpr int kFilterModels = 8;
+
+    SurgeSynth();
+    ~SurgeSynth();
+
+    bool init(float sampleRate, int maxVoices);
+    bool startWorker(int core, int priority, int blockFrames);
+    bool threaded() const { return m_threaded; }
+    bool ready() const { return m_impl != nullptr; }
+
+    void noteOn(int note, int velocity);
+    void noteOff(int note);
+    void allNotesOff();
+    void setDial(int layer, int dial, float v01);
+    void setEngaged(bool on);
+
+    void render(float* out, int n);
+
+    bool engaged() const { return m_engaged.load(std::memory_order_relaxed); }
+    float peak() const { return m_peak.load(std::memory_order_relaxed); }
+    int activeVoices() const { return m_voices.load(std::memory_order_relaxed); }
+    int voiceCap() const { return m_capPublished.load(std::memory_order_relaxed); }
+    float load() const { return m_loadPublished.load(std::memory_order_relaxed); }
+    uint32_t shedVoices() const { return m_shed.load(std::memory_order_relaxed); }
+
+    static float defaultDial(int layer, int dial);
+    static const char* dialName(int layer, int dial);
+
+    struct Impl;
+
+private:
+    struct Event { uint8_t type; uint8_t a; uint8_t b; float v; };
+    static constexpr uint32_t kQueue = 512;
+    bool push(const Event& e);
+    void drain();
+    void apply(const Event& e);
+    void renderDirect(float* out, int n);
+    void govern(double seconds, int n);
+    static void* workerMain(void* self);
+
+    std::unique_ptr<Impl> m_impl;
+    Event m_queue[kQueue];
+    std::atomic<uint32_t> m_head{0};
+    std::atomic<uint32_t> m_tail{0};
+    std::atomic<bool> m_engaged{false};
+    std::atomic<float> m_peak{0.0f};
+    std::atomic<int> m_voices{0};
+    float m_gain = 0.0f;
+    float m_gainTarget = 0.0f;
+    float m_gainStep = 0.0f;
+    float m_block[64] = {};
+    int m_pos = 0;
+    int m_blockSize = 0;
+    bool m_threaded = false;
+    bool m_primed = false;
+    std::atomic<bool> m_stop{false};
+    pthread_t m_thread{};
+    sem_t m_go;
+    sem_t m_done;
+    int m_workFrames = 0;
+    int m_workerCore = -1;
+    float m_sampleRate = 48000.0f;
+    int m_maxVoices = 1;
+    int m_cap = 1;
+    int m_overBlocks = 0;
+    int m_underBlocks = 0;
+    double m_loadAvg = 0.0;
+    double m_loadFast = 0.0;
+    int m_cooldown = 0;
+    std::atomic<int> m_capPublished{0};
+    std::atomic<float> m_loadPublished{0.0f};
+    std::atomic<uint32_t> m_shed{0};
+    std::vector<float> m_work;
+};
+
+}
