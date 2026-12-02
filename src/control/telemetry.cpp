@@ -144,6 +144,7 @@ void Telemetry::publish() {
         "\"resample_chain\":{\"sum\":%.1f,\"samples\":%llu},"
         "\"sustain_cmd\":%.2f,\"sustain_gate\":%.2f,"
         "\"input_recordable\":[%.0f,%.0f],\"fx_bank\":%.0f,\"quant_all_beats\":%.0f,"
+        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%.3f,\"peak\":%.4f,\"shed\":%u,\"arena_fallbacks\":%llu},"
         "\"grid_beat_index\":%d,\"master_phase_beats\":%.5f,\"master_len_samples\":%.1f,\"recorded_beats\":%.3f,"
         "\"beat_mark\":{\"valid\":%s,\"beat\":%.5f,\"index\":%d,\"ms_to_next\":%.1f,\"late_ms\":%.3f},"
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%.3f,\"age_ms\":%lld,\"bpm\":%.3f},"
@@ -168,6 +169,9 @@ void Telemetry::publish() {
         t.resampleChainSum, (unsigned long long)t.resampleChainSamples,
         t.sustainCmd, t.sustainGate,
         t.inputRecordable[0], t.inputRecordable[1], t.fxBank, t.quantAllBeats,
+        t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
+        t.synthVoices, t.synthVoiceCap, t.synthLoad, t.synthPeak, (unsigned)t.synthShed,
+        (unsigned long long)t.synthArenaFallbacks,
         t.gridBeatIndex, t.masterPhaseBeats,
         t.masterLenSamples, t.recordedBeats,
         t.beatMarkValid ? "true" : "false", t.beatMarkBeat, t.beatMarkIndex,

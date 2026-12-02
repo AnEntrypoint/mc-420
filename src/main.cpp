@@ -161,6 +161,9 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " usb_chunk_minutes = %d", &v) == 1) cfg.usbChunkMinutes = v;
         else if (sscanf(line, " usb_chunk_count = %d", &v) == 1) cfg.usbChunkCount = v;
         else if (sscanf(line, " pool_mb = %d", &v) == 1) cfg.poolMb = v;
+        else if (sscanf(line, " synth_voices = %d", &v) == 1) cfg.synthVoices = v;
+        else if (sscanf(line, " synth_core = %d", &v) == 1) cfg.synthCore = v;
+        else if (sscanf(line, " synth_arena_mb = %d", &v) == 1) cfg.synthArenaMb = v;
     }
     fclose(f);
     return cfg;

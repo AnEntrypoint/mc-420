@@ -8,6 +8,7 @@
 namespace aloop {
 
 class Sampler;
+class SurgeSynth;
 class AudioThread;
 class Lv2Host;
 
@@ -184,6 +185,10 @@ public:
     void onGuitarFxPress(unsigned now_ms, ParamStore& ps);
     void onGuitarFxRelease(ParamStore& ps);
     void onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void attachSynth(SurgeSynth* synth) { m_synth = synth; }
+    bool synthEngaged() const { return m_synthEngaged; }
+    bool synthKnobs() const { return m_synthKnobs; }
+    float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
 
     void onShuffleButtonPress(int note, ParamStore& ps);
     void onShuffleButtonRelease(int note, ParamStore& ps);
@@ -211,6 +216,15 @@ public:
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
 private:
+    void onSynthGesture();
+    void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
+    SurgeSynth* m_synth = nullptr;
+    bool m_synthEngaged = false;
+    bool m_synthKnobs = false;
+    bool m_synthDialsLoaded = false;
+    bool m_shiftUsedForSynthLayer = false;
+    float m_synthDial[2][8] = {};
+    int m_knobRaw[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool m_looperHeld[kLooperCount] = {};
     unsigned m_looperHoldStart[kLooperCount] = {};
     bool m_looperErased[kLooperCount] = {};

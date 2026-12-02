@@ -1,4 +1,5 @@
 #include "apc_grid.h"
+#include "../dsp/surge_synth.h"
 #include "../dsp/sampler/sampler.h"
 #include "../dsp/audio_thread.h"
 #include "../host/lv2_host.h"
@@ -734,6 +735,10 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
     }
 }
 void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
+    if (m_synthEngaged && m_synth && !m_drumRecordMode) {
+        m_synth->noteOn(note, vel);
+        return;
+    }
     if (sampler) {
         int keyIdx = Sampler::keyIndex(note);
         if (m_drumRecordMode) {
@@ -756,6 +761,7 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
     ps.setByName(gateName, 1.0f);
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
+    if (m_synth) m_synth->noteOff(note);
     if (m_drumRecordMode) {
         if (sampler) {
             int keyIdx = Sampler::keyIndex(note);
@@ -821,6 +827,7 @@ void ApcGrid::onShiftPress(ParamStore& ps) {
 }
 void ApcGrid::onShiftRelease(ParamStore& ps) {
     m_shift = false;
+    m_shiftUsedForSynthLayer = false;
     ps.setByName("fx/monitorfold", 0.0f);
 }
 
@@ -1022,7 +1029,54 @@ static void applyFxKnobTarget(const FxKnobTarget& t, float v01, ParamStore& ps, 
     }
 }
 
+void ApcGrid::onSynthGesture() {
+    if (!m_synthDialsLoaded) {
+        for (int l = 0; l < SurgeSynth::kLayers; l++)
+            for (int d = 0; d < SurgeSynth::kDials; d++) m_synthDial[l][d] = SurgeSynth::defaultDial(l, d);
+        m_synthDialsLoaded = true;
+    }
+    if (!m_synthEngaged) {
+        m_synthEngaged = true;
+        m_synthKnobs = true;
+    } else if (!m_synthKnobs) {
+        m_synthKnobs = true;
+    } else {
+        m_synthEngaged = false;
+        m_synthKnobs = false;
+    }
+    m_synth->setEngaged(m_synthEngaged);
+    fprintf(stderr, "[synth] %s, dials on %s\n", m_synthEngaged ? "engaged" : "released", m_synthKnobs ? "synth" : "fx bank");
+}
+
+void ApcGrid::applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps) {
+    int layer = m_shift ? 1 : 0;
+    if (m_shift && !m_shiftUsedForSynthLayer) {
+        m_shiftUsedForSynthLayer = true;
+        ps.setByName("fx/monitorfold", 0.0f);
+    }
+    float& v = m_synthDial[layer][knobIdx];
+    float now = (float)data2 / 127.0f;
+    if (lastRaw < 0) {
+        v = now;
+    } else {
+        float last = (float)lastRaw / 127.0f;
+        if (now > last) v += (now - last) * (1.0f - v) / std::max(1e-3f, 1.0f - last);
+        else if (now < last) v -= (last - now) * v / std::max(1e-3f, last);
+        v = std::min(1.0f, std::max(0.0f, v));
+    }
+    m_synth->setDial(layer, knobIdx, v);
+}
+
 void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    int synthKnob = -1;
+    for (int k = 0; k < kFxKnobCount; k++)
+        if (kFxKnobCcNumbers[k] == ccNumber) synthKnob = k;
+    int lastRaw = synthKnob >= 0 ? m_knobRaw[synthKnob] : -1;
+    if (synthKnob >= 0) m_knobRaw[synthKnob] = data2;
+    if (m_synthKnobs && m_synth && synthKnob >= 0) {
+        applySynthKnob(synthKnob, data2, lastRaw, ps);
+        return;
+    }
     if (ccNumber == 53 && m_activeBank == FxBank::Dub) {
         applyFormantCC(data2, ps);
         return;
@@ -1059,6 +1113,7 @@ static unsigned nonZeroDeadline(unsigned now_ms, unsigned windowMs) {
 }
 
 void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
+    m_synthKnobs = false;
     m_activeBank = FxBank::Dub;
     ps.setByName("cmd/fx_bank", (float)m_activeBank);
     m_dubShiftMode = m_shift;
@@ -1067,7 +1122,12 @@ void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
 }
 
 void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
+    if (m_shift && m_synth && m_synth->ready()) {
+        onSynthGesture();
+        return;
+    }
     if (m_granulatorHeld) return;
+    m_synthKnobs = false;
     m_activeBank = FxBank::LofiFx;
     ps.setByName("cmd/fx_bank", (float)m_activeBank);
     m_bankFlashWhich = FxBank::LofiFx;
@@ -1080,6 +1140,7 @@ void ApcGrid::onLofiFxRelease(unsigned, ParamStore&, Sampler*) {
     m_granulatorHeld = false;
 }
 void ApcGrid::onGuitarFxPress(unsigned now_ms, ParamStore& ps) {
+    m_synthKnobs = false;
     m_activeBank = FxBank::Guitar;
     ps.setByName("cmd/fx_bank", (float)m_activeBank);
     m_guitarShiftMode = m_shift;
