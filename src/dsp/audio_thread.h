@@ -14,7 +14,7 @@ class  UsbRecorder;
 
 struct AudioConfig {
     int sampleRate = 48000;
-    int blockSize  = 64;
+    int blockSize  = 32;
     int channels   = 1;
     int homeFxCore = -1;
     int userFxCore = -1;
@@ -148,6 +148,9 @@ public:
 private:
     AudioConfig cfg_;
 };
+
+
+int activeSampleRate();
 
 }
 #endif

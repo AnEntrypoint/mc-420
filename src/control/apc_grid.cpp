@@ -239,12 +239,12 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 lenSamples = (long)t.looperWriteIdx[looper];
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
-                lenSamples = (long)elapsedMs * kSampleRate / 1000;
+                lenSamples = (long)elapsedMs * activeSampleRate() / 1000;
             }
             if (lenSamples < 64) lenSamples = 64;
             if (lenSamples > kMaxLoopSamples) lenSamples = kMaxLoopSamples;
             m_masterLenSamples = lenSamples;
-            double recordedSeconds = (double)m_masterLenSamples / (double)kSampleRate;
+            double recordedSeconds = (double)m_masterLenSamples / (double)activeSampleRate();
             const LinkBridge::BeatNow linkNow = link ? link->beatNow() : LinkBridge::BeatNow{};
             const bool firstLoopOnCleanBank = [&] {
                 for (int i = 0; i < kLooperCount; i++) {
@@ -263,11 +263,11 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 const double sessionBeats = recordedSeconds * sessionBpm / 60.0;
                 solved.beats = m_quantAllBeats ? std::max(1.0, std::floor(sessionBeats + 0.5))
                                                : nearestExponentQuantBeats(sessionBeats, 1.0);
-                m_masterLenSamples = (long)(solved.beats * 60.0 / sessionBpm * kSampleRate + 0.5);
+                m_masterLenSamples = (long)(solved.beats * 60.0 / sessionBpm * activeSampleRate() + 0.5);
                 if (m_masterLenSamples > kMaxLoopSamples) m_masterLenSamples = kMaxLoopSamples;
             }
             fprintf(stderr, "[diag-quant] looper=%d MASTER raw=%.0f sessionBpm=%.3f setsTempo=%d solvedBpm=%.3f solvedBeats=%.3f masterLen=%ld\n",
-                    looper, recordedSeconds * kSampleRate, sessionBpm, setsSessionTempo ? 1 : 0,
+                    looper, recordedSeconds * activeSampleRate(), sessionBpm, setsSessionTempo ? 1 : 0,
                     solved.bpm, solved.beats, m_masterLenSamples);
             ps.setByName("cmd/recorded_bpm", (float)solved.bpm);
             ps.setByName("cmd/recorded_beats", (float)solved.beats);
@@ -287,7 +287,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 rawSamples = (long)t.looperWriteIdx[looper];
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
-                rawSamples = (long)elapsedMs * kSampleRate / 1000;
+                rawSamples = (long)elapsedMs * activeSampleRate() / 1000;
             }
             if (rawSamples <= 0) {
                 setLooper(ps, looper, "rec", 0.0f);

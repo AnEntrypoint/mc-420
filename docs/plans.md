@@ -41,6 +41,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 33 | link-varispeed-release-hardware-witness | pending | Pi 4 rig plus Link peer | no | Varispeed release under Link snaps to the grid with no catch-up glide (ADR-040) |
 | 35 | boot-to-sound-timing | pending | Pi 4 rig | no | Time cold boot to first audio (ADR-041) and check Link still joins once the AP is up |
 | 36 | pitch-tracker-consolidation-hardware-witness | pending | Pi 4 rig | no | ADR-042: pitch-lock witness (`loopback-witness.js --lock`) and free-transpose witness on the new tracker, read `core_busy` |
+| 38 | rt-kernel-and-32-sample-witness | pending | Pi 4 rig, Pi 3B+, Zero 2 W | no | ADR-044: boot the PREEMPT_RT image, confirm `uname -v` shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read `alsa_roundtrip_samples` and the latency bias |
 | 34 | pi3-zero2-portable-bring-up | pending | Pi 3B+ / Zero 2 W hardware | no | Boot the generic aarch64 CI binary (ADR-043), measure core_busy and xruns |
 | 37 | device-agnostic-audio-witness | pending | rig plus a 44.1 kHz-only or 16-bit interface | no | ADR-043: auto-selected card on the rig, `plughw` fallback on an interface that rejects 48 kHz or S32_LE, core layout on a 2-core board |
 

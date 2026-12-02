@@ -21,7 +21,7 @@ static inline void dubfx_pitch_apply(float scale, float formantDepth, float enga
     dubfx_lastEngaged() = eng;
 }
 
-static const int DUBFX_BS = 64;
+static const int DUBFX_BS = 16;
 
 extern "C" inline float dubfx_pitch_tick(float x, float scale, float formant, float engaged) {
     dubfx_pitch_apply(scale, formant, engaged);

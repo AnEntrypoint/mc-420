@@ -188,6 +188,7 @@ public:
     float continuity()  const { return m_continuity; }
     float rawConfidence() const { return m_confidence; }
     float confidence()  const { return m_continuity >= kContGate ? m_confidence : 0.0f; }
+    void setSampleRate(float sr) { if (sr > 0.0f) m_sampleRate = sr; }
     float frequencyHz(float sampleRate) const { return m_periodValid && m_periodF > 0.0f ? sampleRate / m_periodF : 0.0f; }
 
     int   m_period = 256;
@@ -219,6 +220,7 @@ private:
     int   m_pendingCount = -1;
     float m_pendingF = 0.0f;
     float m_energyPeak = 0.0f;
+    float m_sampleRate = 48000.0f;
     int   m_acquireGrace = 0;
 
     bool   m_contEnabled = false;
@@ -373,7 +375,7 @@ private:
         float acc = 0.0f;
         for (int i = 0; i < W; i++) acc += m_snacWin[i] * m_snacWin[i];
         m_snacEnergy = acc;
-        const float decay = powf(10.0f, -kPeakDecayDbPerSec * (float)SNAC_HOP / 48000.0f / 10.0f);
+        const float decay = powf(10.0f, -kPeakDecayDbPerSec * (float)SNAC_HOP / m_sampleRate / 10.0f);
         m_energyPeak *= decay;
         if (acc > m_energyPeak) m_energyPeak = acc;
         const float relFloor = m_energyPeak * powf(10.0f, -kRelativeGateDb / 10.0f);

@@ -17,7 +17,6 @@ constexpr int kLooperCount = 20;
 constexpr int kPresetCount = 10;
 constexpr int kTransposeVoices = 6;
 constexpr unsigned kHoldEraseMs = 1000;
-constexpr int kSampleRate = 48000;
 constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60;
 constexpr int kApcBtnShift = 0x62;

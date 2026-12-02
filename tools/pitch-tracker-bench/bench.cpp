@@ -13,7 +13,7 @@
 #include "../../src/dsp/pitch_lock_guard.h"
 
 static const int kSr = 48000;
-static const int kBlock = 64;
+static int kBlock = 64;
 
 static bool readWav(const char* path, std::vector<float>& out) {
     FILE* f = fopen(path, "rb");
@@ -115,6 +115,7 @@ static int runGuard(int argc, char** argv) {
         while (fread(&v, sizeof v, 1, f) == 1) in.push_back(v);
         fclose(f);
         aloop::PitchLockGuard g(p);
+        g.setUpdateInterval((float)kBlock / (float)kSr);
         for (float hz : in) out.push_back(g.update(hz));
         writeF32(argv[a + 1], out);
     }
@@ -122,6 +123,7 @@ static int runGuard(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+    if (const char* b = getenv("BENCH_BLOCK")) kBlock = atoi(b);
     if (argc >= 2 && !strcmp(argv[1], "guard")) return runGuard(argc, argv);
     if (argc >= 3 && !strcmp(argv[1], "synth")) {
         std::string dir = argv[2];
