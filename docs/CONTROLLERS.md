@@ -21,7 +21,7 @@ row 1  preset1 preset2  looper1  .. looper4                  quant    gate-mod
 
 The top or track buttons are the APC track buttons (live, sample rec, drum rec, Dub, Guitar, LofiFx, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.
 
-**16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up.
+**16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up. The Launchkey MK2 has a third page (presets, input routing, shuffle) and moves sustain, export, stop and clear to its transport.
 
 **Banked pad controllers** (MPD218, nanoPAD2) use the device's own banks: bank A loopers 1-16, bank B loopers 17-20 and the functions, bank C the presets and grid functions.
 
@@ -205,7 +205,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: 09e8:0029
 - card name match: APC40 mkII
 - port: 0
-- layout: APC 5x8 grid, track select = track buttons, scenes, transport
+- layout: APC 5x8 grid + scenes + track select as APC; clip stop = perform row; arm/solo/activator/A-B = keys in fourths; faders = FX slots
 - LED feedback: note/CC velocity
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 
@@ -216,6 +216,12 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, grid 30, shuffle 3 |
 | all | note 32-39 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, grid 38, shuffle 4 |
+| all | note 82 ch 1 | microrepeat 1/1 |
+| all | note 83 ch 1 | microrepeat 1/2 |
+| all | note 84 ch 1 | microrepeat 1/4 |
+| all | note 85 ch 1 | microrepeat 1/8 |
+| all | note 86 ch 1 | microrepeat 1/16 |
+| all | note 81 ch 1 | stop all |
 | all | note 51 ch 1 | live pitch engage |
 | all | note 51 ch 2 | sample rec |
 | all | note 51 ch 3 | drum rec |
@@ -224,17 +230,57 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51 ch 6 | LofiFx / granulator |
 | all | note 51 ch 7 | half speed |
 | all | note 51 ch 8 | double speed |
-| all | note 82 ch 1 | microrepeat 1/1 |
-| all | note 83 ch 1 | microrepeat 1/2 |
-| all | note 84 ch 1 | microrepeat 1/4 |
-| all | note 85 ch 1 | microrepeat 1/8 |
-| all | note 86 ch 1 | microrepeat 1/16 |
-| all | note 81 ch 1 | stop all |
+| all | note 52 ch 1 | SHIFT |
+| all | note 52 ch 2 | sustain |
+| all | note 52 ch 3 | clip export |
+| all | note 52 ch 4 | stop all |
+| all | note 52 ch 5 | clear all |
+| all | note 52 ch 6 | live pitch engage |
+| all | note 52 ch 7 | octave down (grid keys) |
+| all | note 52 ch 8 | octave up (grid keys) |
+| all | note 48 ch 1 | key 60 |
+| all | note 48 ch 2 | key 61 |
+| all | note 48 ch 3 | key 62 |
+| all | note 48 ch 4 | key 63 |
+| all | note 48 ch 5 | key 64 |
+| all | note 48 ch 6 | key 65 |
+| all | note 48 ch 7 | key 66 |
+| all | note 48 ch 8 | key 67 |
+| all | note 49 ch 1 | key 65 |
+| all | note 49 ch 2 | key 66 |
+| all | note 49 ch 3 | key 67 |
+| all | note 49 ch 4 | key 68 |
+| all | note 49 ch 5 | key 69 |
+| all | note 49 ch 6 | key 70 |
+| all | note 49 ch 7 | key 71 |
+| all | note 49 ch 8 | key 72 |
+| all | note 50 ch 1 | key 70 |
+| all | note 50 ch 2 | key 71 |
+| all | note 50 ch 3 | key 72 |
+| all | note 50 ch 4 | key 73 |
+| all | note 50 ch 5 | key 74 |
+| all | note 50 ch 6 | key 75 |
+| all | note 50 ch 7 | key 76 |
+| all | note 50 ch 8 | key 77 |
+| all | note 66 ch 1 | key 75 |
+| all | note 66 ch 2 | key 76 |
+| all | note 66 ch 3 | key 77 |
+| all | note 66 ch 4 | key 78 |
+| all | note 66 ch 5 | key 79 |
+| all | note 66 ch 6 | key 80 |
+| all | note 66 ch 7 | key 81 |
+| all | note 66 ch 8 | key 82 |
+| all | note 98 ch 1 | SHIFT |
 | all | note 91 ch 1 | clear all |
 | all | note 93 ch 1 | clip export |
-| all | note 98 ch 1 | SHIFT |
+| all | note 102 ch 1 | sample rec |
+| all | note 87 ch 1 | Dub FX bank |
+| all | note 88 ch 1 | Guitar FX bank |
+| all | note 89 ch 1 | LofiFx / granulator |
 | all | note 100 ch 1 | half speed |
 | all | note 101 ch 1 | double speed |
+| all | note 97 ch 1 | octave down (grid keys) |
+| all | note 96 ch 1 | octave up (grid keys) |
 | all | cc 48 ch 1 | FX slot 1 |
 | all | cc 49 ch 1 | FX slot 2 |
 | all | cc 50 ch 1 | FX slot 3 |
@@ -243,8 +289,16 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 53 ch 1 | FX slot 8 |
 | all | cc 54 ch 1 | FX slot 5 |
 | all | cc 55 ch 1 | FX slot 6 |
-| all | cc 14 ch 1 | FX slot 7 |
-| all | cc 16 ch any | LP slope |
+| all | cc 7 ch 1 | FX slot 1 |
+| all | cc 7 ch 2 | FX slot 2 |
+| all | cc 7 ch 3 | FX slot 3 |
+| all | cc 7 ch 4 | FX slot 4 |
+| all | cc 7 ch 5 | FX slot 5 |
+| all | cc 7 ch 6 | FX slot 6 |
+| all | cc 7 ch 7 | FX slot 7 |
+| all | cc 7 ch 8 | FX slot 8 |
+| all | cc 14 ch 1 | LP slope |
+| all | cc 15 ch 1 | absolute pitch |
 | all | cc 64 ch any | sustain |
 
 ## MPK Mini mk3
@@ -1312,7 +1366,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: 1235:007b 1235:007c 1235:007d
 - card name match: Launchkey MK2
 - port: 1
-- layout: 16 pads paged, lower round button = SHIFT, sliders = FX slots, transport
+- layout: 16 pads x 3 pages (loopers, perform, presets/inputs/shuffle); pots = APC knobs, faders = FX slots, fader buttons = APC track buttons, transport
 - LED feedback: note/CC velocity
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 
@@ -1327,15 +1381,30 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 117 ch 16 | Dub FX bank |
 | 2 | note 118 ch 16 | Guitar FX bank |
 | 2 | note 119 ch 16 | LofiFx / granulator |
-| 2 | note 96 ch 16 | sustain |
-| 2 | note 97 ch 16 | clip export |
-| 2 | note 98 ch 16 | stop all |
-| 2 | note 99 ch 16 | clear all |
-| 2 | note 100 ch 16 | microrepeat 1/1 |
-| 2 | note 101 ch 16 | microrepeat 1/2 |
-| 2 | note 102 ch 16 | microrepeat 1/4 |
-| 2 | note 103 ch 16 | microrepeat 1/8 |
-| all | note 104 ch 16 | toggle page 1/2 |
+| 2 | note 96 ch 16 | sample rec |
+| 2 | note 97 ch 16 | drum rec |
+| 2 | note 98 ch 16 | microrepeat 1/1 |
+| 2 | note 99 ch 16 | microrepeat 1/2 |
+| 2 | note 100 ch 16 | microrepeat 1/4 |
+| 2 | note 101 ch 16 | microrepeat 1/8 |
+| 2 | note 102 ch 16 | microrepeat 1/16 |
+| 3 | note 112 ch 16 | preset 1 |
+| 3 | note 113 ch 16 | preset 2 |
+| 3 | note 114 ch 16 | preset 3 |
+| 3 | note 115 ch 16 | preset 4 |
+| 3 | note 116 ch 16 | preset 5 |
+| 3 | note 117 ch 16 | preset 6 |
+| 3 | note 118 ch 16 | preset 7 |
+| 3 | note 119 ch 16 | preset 8 |
+| 3 | note 96 ch 16 | preset 9 |
+| 3 | note 97 ch 16 | preset 10 |
+| 3 | note 98 ch 16 | input 1 route |
+| 3 | note 99 ch 16 | input 2 route |
+| 3 | note 100 ch 16 | metronome / shuffle 1 |
+| 3 | note 101 ch 16 | shuffle 2 |
+| 3 | note 102 ch 16 | shuffle 3 |
+| 3 | note 103 ch 16 | shuffle 4 |
+| all | note 104 ch 16 | next page (cycles 1-3) |
 | all | note 120 ch 16 | SHIFT |
 | all | cc 21 ch 16 | FX slot 1 |
 | all | cc 22 ch 16 | FX slot 2 |
@@ -1353,12 +1422,23 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 46 ch 16 | FX slot 6 |
 | all | cc 47 ch 16 | FX slot 7 |
 | all | cc 48 ch 16 | FX slot 8 |
-| all | cc 7 ch any | FX slot 7 |
-| all | cc 112 ch 16 | half speed |
-| all | cc 113 ch 16 | double speed |
-| all | cc 114 ch 16 | stop all |
-| all | cc 116 ch 16 | quant mode |
-| all | cc 117 ch 16 | clip export |
+| all | cc 7 ch any | LP slope |
+| all | cc 51 ch 16 | live pitch engage |
+| all | cc 52 ch 16 | sample rec |
+| all | cc 53 ch 16 | drum rec |
+| all | cc 54 ch 16 | Dub FX bank |
+| all | cc 55 ch 16 | Guitar FX bank |
+| all | cc 56 ch 16 | LofiFx / granulator |
+| all | cc 57 ch 16 | half speed |
+| all | cc 58 ch 16 | double speed |
+| all | cc 102 ch any | gate mod |
+| all | cc 103 ch any | sustain |
+| all | cc 112 ch any | half speed |
+| all | cc 113 ch any | double speed |
+| all | cc 114 ch any | stop all |
+| all | cc 115 ch any | clear all |
+| all | cc 116 ch any | quant mode |
+| all | cc 117 ch any | clip export |
 
 ## Launchkey MK2 keys
 
