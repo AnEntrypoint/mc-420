@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2d53e845c9b71a0e2cb5cd34f537e969a3fca84b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=82d95450232cf930c02dac4a6382ad981590da7e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -154,7 +154,7 @@ fires instantly on the press edge. A tap flips a <em>latched</em> granulator sta
 instant the pad goes down. This turns the grain engine into a persistent,
 backgrounded texture layered under everything else; a second tap flips it back
 off. The latch survives release regardless of how long the press turns out to
-last. SHIFT plus this pad is unassigned.</p>
+last. SHIFT plus this pad engages the Surge synth (next section).</p>
 
 <p>The knob bank latches on LofiFx permanently on press, matching Dub/Guitar (no
 revert-on-release). LED feedback on the pad itself: solid green while the
@@ -216,6 +216,79 @@ scales overall voice loudness for both instruments, and (for granular voices
 only) grain spawn density, so a harder key press plays louder — and for the
 granulator, spawns a denser, brighter grain cloud.</p>
 
+<h2 id="surge-synth-shift--lofifx-pad-keybed-8-dials-with-a-shift-layer-adr-046">Surge synth: SHIFT + LofiFx pad, keybed, 8 dials with a SHIFT layer (ADR-046)</h2>
+
+<p>SHIFT plus the LofiFx pad engages the synth: the keybed plays it and the 8 knobs
+become its dials. Pressing any bank pad (Dub, LofiFx, Guitar) hands the knobs back
+to that FX bank while the keybed keeps playing the synth; SHIFT plus LofiFx brings
+the knobs back to the synth, and SHIFT plus LofiFx again with the knobs already on
+the synth releases it (notes stop, the keybed returns to the pitch-lock voices).
+While the synth is engaged the keybed does not drive pitch-lock.</p>
+
+<p>The synth is Surge XT’s engine (no factory patches or data) running one Twist
+oscillator (16 synthesis models), a filter, a waveshaper, an LFO and reverb and
+delay sends. Turning a knob plays the plain layer; turning it while SHIFT is held
+plays the SHIFT layer. Each layer keeps its own value, and a knob moves its value
+from where it is toward the end it is turned to, so switching layers never jumps.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Knob (CC)</th>
+      <th>Plain</th>
+      <th>With SHIFT held</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1 (48)</td>
+      <td>Engine: 16 models (waveforms, waveshaper, 2-operator FM, formant/PD, harmonic, wavetable, chords, vowels/speech, granular cloud, filtered noise, particle noise, inharmonic string, modal resonator, analog kick, snare, hi-hat)</td>
+      <td>Filter model: vintage ladder, OB-Xd 24, diode, K35 low, band 24, K35 high, notch, comb</td>
+    </tr>
+    <tr>
+      <td>2 (49)</td>
+      <td>Harmonics</td>
+      <td>Filter envelope amount (centre is none)</td>
+    </tr>
+    <tr>
+      <td>3 (50)</td>
+      <td>Timbre</td>
+      <td>Drive into the saturator</td>
+    </tr>
+    <tr>
+      <td>4 (51)</td>
+      <td>Morph</td>
+      <td>Motion rate (LFO 0.05 to 20 Hz)</td>
+    </tr>
+    <tr>
+      <td>5 (54)</td>
+      <td>Cutoff</td>
+      <td>Motion depth (LFO into morph, timbre and cutoff)</td>
+    </tr>
+    <tr>
+      <td>6 (55)</td>
+      <td>Resonance</td>
+      <td>Aux: the model’s second output mixed in</td>
+    </tr>
+    <tr>
+      <td>7 (57)</td>
+      <td>Contour: pluck to pad (amp and filter envelopes together)</td>
+      <td>Voice: poly below half, mono legato with rising glide above</td>
+    </tr>
+    <tr>
+      <td>8 (53)</td>
+      <td>Space: reverb, then delay past half</td>
+      <td>Octave -2 to +2</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The synth is mixed into the live input after the SHIFT fold, so it stays audible
+while SHIFT is held, records into loops like the instrument inputs, and goes
+through the input effects. Turning a synth knob while SHIFT is held cancels
+SHIFT’s loop-resample fold for the rest of that hold, so reaching the second layer
+does not mute the live input; SHIFT alone still folds, with the synth on top.</p>
+
 <h2 id="6-voice-polyphonic-pitch-lock-shift--keybed">6-voice polyphonic pitch-lock (SHIFT + keybed)</h2>
 
 <p>Holding SHIFT and pressing keys drives a 6-voice polyphonic pitch-lock engine
@@ -267,7 +340,8 @@ that row stay dark unless the shuffle or gate-mode displays are active.</p>
 <p>The knob row is one shared set of 8 CCs — {48, 49, 50, 51, 54, 55, 57, 53},
 with CC53 double-duty as Formant on the Dub page — whose target table depends
 on which bank is active — <strong>Dub</strong>, <strong>Guitar</strong>, or <strong>LofiFx</strong>
-(granulator, above).
+(granulator, above) — or the synth’s dials once SHIFT plus LofiFx has handed
+them to the synth.
 A bank-select press only flips which target table the next knob CC reaches
 and starts a brief LED flash; it never re-pushes state to the DSP.</p>
 
