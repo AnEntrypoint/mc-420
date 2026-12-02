@@ -1,4 +1,5 @@
 #include "dsp/audio_thread.h"
+#include "dsp/boot_marks.h"
 #include "link/link_bridge.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
@@ -171,6 +172,7 @@ aloop::AudioConfig loadConfig(const char* path) {
 }
 
 int main(int argc, char** argv) {
+    aloop::bootMark("process start");
     const char* configPath = "/etc/aloop.conf";
     for (int i = 1; i < argc - 1; i++)
         if (!strcmp(argv[i], "--config")) configPath = argv[i + 1];
@@ -224,8 +226,14 @@ int main(int argc, char** argv) {
     midiClock.start(&link, cfg.rtPriority);
 
     printf("[aloop] ready.\n");
+    aloop::bootMark("control ready");
+    bool firstAudioReported = false;
 
     while (g_run.load()) {
+        if (!firstAudioReported && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) != 0) {
+            firstAudioReported = true;
+            aloop::bootMark("first audio block", aloop::firstAudioBlockNs().load());
+        }
         const float beatsForPhaseQuantum = params.get("cmd/recorded_beats", 0.0f);
         link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
         link.controlTick();

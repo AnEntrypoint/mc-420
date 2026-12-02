@@ -43,13 +43,17 @@ power on
   │
   ├─ 4. aloop process starts  (/opt/aloop/aloop --config /etc/aloop.conf)
   │      · reads aloop.conf (cores, RT priority, effect dirs, topology)
-  │      · mlockall(); spawns the audio threads SCHED_FIFO, pinned:
+  │      · mlockall(); the sample pool is mapped now and locked on a background thread
+  │      · spawns the audio threads SCHED_FIFO, pinned:
   │           Core 1 → home-FX,  Core 3 → user-FX,  Core 2 → control
   │      · the home Faust stack (dsp/aloop.dsp) compiles INTO this binary —
   │        no graph — and runs on Core 1
-  │      · loads the Core-3 guitar/lofi-fx LV2 (/effects/home)
-  │        + any user LV2 (/effects/user) into the in-process host
-  │      · opens the ALSA PCM bridged to the f_uac2 gadget
+  │      · opens the instrument ALSA PCM and starts the audio loop at once
+  │      · the LV2 effects load on a background thread: /effects/home (guitar/lofi-fx),
+  │        /effects/user and the two delayverb instances; they join the chain when loaded,
+  │        and the signal passes dry until then
+  │      · stderr `[boot]` lines give uptime seconds: process start, instrument open,
+  │        sample pool locked, effects loaded, control ready, first audio block
   │
   ├─ 5. Control plane comes up on Core 2
   │      · Ableton Link (official lib) joins the session over UDP multicast

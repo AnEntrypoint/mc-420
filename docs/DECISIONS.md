@@ -891,3 +891,13 @@ The Launchkey MK2 (25/49/61) gets three pad pages, stepped by the upper round bu
 Why: owner request, 2026-12-02: idealised mappings for the Launchkey MK2 and the APC40 covering every function of the system. Gate mod and Guitar are modifiers held with other pads, so they sit on fixed buttons or are safe to hold across a page change.
 
 Not done: both tables are from public protocol documents and unwitnessed (`docs/plans.md` row 41). The APC40's knob rings stay dark (the host would have to echo values), and its blink is drawn in software, not by the MIDI-clock-synced LED channels.
+
+## ADR-048 — Sound before effects; the sample pool locks after start (2026-12-02)
+
+Decision: the audio loop starts as soon as the instrument interface is open. The LV2 effect hosts (home, user and the two delayverb instances) load on a background thread and join the chain when they are ready; until then the signal passes dry. The sample pool is mapped at start, and a background thread locks it in RAM instead of the constructor faulting it in. stderr `[boot]` lines give uptime seconds for process start, instrument open, sample pool locked, effects loaded, control ready and the first audio block.
+
+Why: owner request, 2026-12-02: the Pi 3 took about 20 s from power-on to sound. Reading the start-up path found two synchronous costs before the first block: `MAP_POPULATE` zeroed and locked the whole pool (35 % of RAM) inside `AudioThread::start()`, and the four LV2 loads ran in the worker before the loop began. Neither change alters block timing or the pool's contents; locking faults pages in without writing them.
+
+Not done: the boot read is unchanged (about 82 MB from the card: kernel 28 MB, initramfs 7 MB, modloop 36 MB, overlay 11.5 MB). The governor is already performance in the RT kernel (`kernel/rt.fragment`). Not changed: the kernel console, because the boot log on tty1 is the only log on a headless rig without serial. Unmeasured on hardware: the seconds saved (`docs/plans.md` row 35).
+
+Consequence: a knob that drives an LV2 control and is moved before the effects load is dropped (`AudioThread::homeFx()` is null until then, and `applyFxKnobTarget` skips it). Pool pages not yet locked fault on first touch; that reaches the audio thread only if recording starts before the background lock finishes.

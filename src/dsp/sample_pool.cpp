@@ -18,11 +18,10 @@ bool SamplePool::init(size_t bytes) {
     if (count >= (size_t)kNone) count = (size_t)kNone - 1;
     m_mapBytes = count * chunkBytes;
 #if defined(__linux__)
-    void* p = mmap(nullptr, m_mapBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
+    void* p = mmap(nullptr, m_mapBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p != MAP_FAILED) {
         m_base = static_cast<float*>(p);
         m_mapped = true;
-        m_locked = mlock(p, m_mapBytes) == 0;
     }
 #endif
     if (!m_base) {
@@ -37,6 +36,12 @@ bool SamplePool::init(size_t bytes) {
     m_free.store(m_count, std::memory_order_relaxed);
     m_exhausted.store(0, std::memory_order_relaxed);
     return true;
+}
+
+void SamplePool::populate() {
+#if defined(__linux__)
+    if (m_mapped && m_base) m_locked = mlock(m_base, m_mapBytes) == 0;
+#endif
 }
 
 void SamplePool::destroy() {

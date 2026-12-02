@@ -5,6 +5,7 @@
 #include "../link/link_bridge.h"
 #include "sampler/sampler.h"
 #include "sample_pool.h"
+#include "boot_marks.h"
 #include "loop_engine.h"
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
@@ -114,13 +115,18 @@ AudioConfig g_cfg;
 ParamStore* g_params = nullptr;
 LinkBridge* g_link = nullptr;
 aloop::Sampler* g_sampler = nullptr;
-aloop::Lv2Host* g_homeFx = nullptr;
+std::atomic<aloop::Lv2Host*> g_homeFx{nullptr};
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 aloop::ClipExporter* g_clipExporter = nullptr;
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
+std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
+std::unique_ptr<aloop::Lv2Host> g_delayVerbCueOwner;
+std::unique_ptr<aloop::Lv2Host> g_delayVerbMasterOwner;
+aloop::Lv2Host::ControlHandle g_gatePhaseHandle;
+std::atomic<bool> g_fxLoaded{false};
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
 std::unique_ptr<aloop::ClipExporter> g_clipExporterOwner;
 std::atomic<bool> g_clipExportTriggerPending{false};
@@ -396,6 +402,7 @@ static void* worker(void*) {
     {
         const int wantCh = (ch < 2) ? 2 : ch;
         openInstrument(N, wantCh, g_cfg.stereoOut && wantCh < 4 ? 4 : wantCh);
+        aloop::bootMark("instrument open");
     }
 #endif
     g_activeSampleRate.store(g_cfg.sampleRate, std::memory_order_release);
@@ -638,24 +645,31 @@ static void* worker(void*) {
     }).detach();
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
+    g_userFxOwner = std::make_unique<Lv2Host>();
+    g_delayVerbCueOwner = std::make_unique<Lv2Host>();
+    g_delayVerbMasterOwner = std::make_unique<Lv2Host>();
     Lv2Host& homeFx = *g_homeFxOwner;
-    homeFx.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
-    homeFx.connect(N, ch, (double)g_cfg.sampleRate);
-    g_homeFx = g_homeFxOwner.get();
-    Lv2Host::ControlHandle gatePhaseHandle = homeFx.resolveControl("fx2/GATEPHASE");
-
-    Lv2Host userFx;
-    userFx.loadDir(g_cfg.userDir, g_cfg.userFxCore);
-    userFx.connect(N, ch, (double)g_cfg.sampleRate);
-
-
-    Lv2Host delayVerbFxCue;
-    delayVerbFxCue.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxCue.connect(N, ch, (double)g_cfg.sampleRate);
-
-    Lv2Host delayVerbFxMaster;
-    delayVerbFxMaster.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-    delayVerbFxMaster.connect(N, ch, (double)g_cfg.sampleRate);
+    Lv2Host& userFx = *g_userFxOwner;
+    Lv2Host& delayVerbFxCue = *g_delayVerbCueOwner;
+    Lv2Host& delayVerbFxMaster = *g_delayVerbMasterOwner;
+    std::thread([N, ch] {
+        Lv2Host& homeFxLoad = *g_homeFxOwner;
+        homeFxLoad.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
+        homeFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        g_gatePhaseHandle = homeFxLoad.resolveControl("fx2/GATEPHASE");
+        g_homeFx.store(g_homeFxOwner.get(), std::memory_order_release);
+        Lv2Host& userFxLoad = *g_userFxOwner;
+        userFxLoad.loadDir(g_cfg.userDir, g_cfg.userFxCore);
+        userFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        Lv2Host& dvCueLoad = *g_delayVerbCueOwner;
+        dvCueLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
+        dvCueLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        Lv2Host& dvMasterLoad = *g_delayVerbMasterOwner;
+        dvMasterLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
+        dvMasterLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        aloop::bootMark("effects loaded");
+        g_fxLoaded.store(true, std::memory_order_release);
+    }).detach();
 
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
     if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
@@ -710,6 +724,7 @@ static void* worker(void*) {
         int    roundTripUpdates = 0;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         while (g_running.load()) {
+            const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
             if (haveLastReadTs) {
                 double gapMs = (nowTs.tv_sec - lastReadTs.tv_sec) * 1000.0 + (nowTs.tv_nsec - lastReadTs.tv_nsec) / 1e6;
@@ -770,7 +785,7 @@ static void* worker(void*) {
                     resolvedControlsForCount = g_params->count;
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
-                for (auto& dp : delayVerbParamSlots) {
+                if (fxLoaded) for (auto& dp : delayVerbParamSlots) {
                     if (dp.slot < 0) continue;
                     float v = g_params->getBySlot(dp.slot);
                     if (!dp.hasValue || v != dp.lastValue) {
@@ -1117,7 +1132,7 @@ static void* worker(void*) {
                         : std::fmod(grooveFreeBeatPos, 4.0) / 4.0;
                     if (gatePhase01 < 0.0) gatePhase01 += 1.0;
                     if (gatePhase01 >= 1.0) gatePhase01 = 0.0;
-                    Lv2Host::setControlFast(gatePhaseHandle, (float)gatePhase01);
+                    if (fxLoaded) Lv2Host::setControlFast(g_gatePhaseHandle, (float)gatePhase01);
                     if (dubgateClockphaseZone) *dubgateClockphaseZone = (float)gatePhase01;
                 }
 
@@ -1334,7 +1349,7 @@ static void* worker(void*) {
             g_telem.stageFin = stagePeakOf(fin.data(), N);
             timespec t0, t1;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            if (!g_cfg.disableCore3Lv2) {
+            if (!g_cfg.disableCore3Lv2 && fxLoaded) {
                 homeFx.process(fin.data(), N);
                 userFx.process(fin.data(), N);
             }
@@ -1406,7 +1421,7 @@ static void* worker(void*) {
             }
             std::copy(preFilterOutBuf.begin(), preFilterOutBuf.end(), cueWetBuf.begin());
             std::copy(masterInBuf.begin(), masterInBuf.end(), masterWetBuf.begin());
-            bool delayVerbActive = delayVerbFxCue.hasPlugins() && delayVerbFxMaster.hasPlugins() &&
+            bool delayVerbActive = fxLoaded && delayVerbFxCue.hasPlugins() && delayVerbFxMaster.hasPlugins() &&
                                    (delayVerbParamSlots[0].lastValue > 1e-4f ||
                                     delayVerbParamSlots[1].lastValue > 1e-4f);
             if (delayVerbActive) {
@@ -1468,6 +1483,7 @@ static void* worker(void*) {
                 }
             }
             if (w < 0) { g_telem.xruns++; snd_pcm_recover(play, (int)w, 1); }
+            if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
@@ -1526,7 +1542,11 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
         fprintf(stderr, "[audio] sample pool %zu MiB, %u chunks of %d samples (%.1f s of audio), %s\n",
                 samplePool().bytes() >> 20, samplePool().totalChunks(), SamplePool::kChunkSamples,
                 (double)samplePool().totalChunks() * SamplePool::kChunkSamples / (double)cfg.sampleRate,
-                samplePool().locked() ? "locked in RAM" : "NOT locked (raise rlimit memlock)");
+                "locking in the background");
+        std::thread([] {
+            samplePool().populate();
+            aloop::bootMark(samplePool().locked() ? "sample pool locked" : "sample pool NOT locked");
+        }).detach();
     }
     g_running.store(true);
     pthread_attr_t attr;
@@ -1562,7 +1582,7 @@ int AudioThread::blockSizeSamples() const { return cfg_.blockSize; }
 int activeSampleRate() { return g_activeSampleRate.load(std::memory_order_acquire); }
 Sampler* AudioThread::sampler() const { return g_sampler; }
 SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_acquire); }
-Lv2Host* AudioThread::homeFx() const { return g_homeFx; }
+Lv2Host* AudioThread::homeFx() const { return g_homeFx.load(std::memory_order_acquire); }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
 void AudioThread::triggerClipExport() { g_clipExportTriggerPending.store(true, std::memory_order_relaxed); }
