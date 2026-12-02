@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=971bc2d30d3ae6ea313d6fc537a5ff41806f3bac">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9da118c122a280c55901ee6b541a61bb56dfa0d9">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1063,6 +1063,16 @@ rule is live on the device only after a hardware witness.</p>
 <p>Why: owner request, 2026-12-02: idealised mappings for the Launchkey MK2 and the APC40 covering every function of the system. Gate mod and Guitar are modifiers held with other pads, so they sit on fixed buttons or are safe to hold across a page change.</p>
 
 <p>Not done: both tables are from public protocol documents and unwitnessed (<code class="language-plaintext highlighter-rouge">docs/plans.md</code> row 41). The APC40’s knob rings stay dark (the host would have to echo values), and its blink is drawn in software, not by the MIDI-clock-synced LED channels.</p>
+
+<h2 id="adr-048--sound-before-effects-the-sample-pool-locks-after-start-2026-12-02">ADR-048 — Sound before effects; the sample pool locks after start (2026-12-02)</h2>
+
+<p>Decision: the audio loop starts as soon as the instrument interface is open. The LV2 effect hosts (home, user and the two delayverb instances) load on a background thread and join the chain when they are ready; until then the signal passes dry. The sample pool is mapped at start, and a background thread locks it in RAM instead of the constructor faulting it in. stderr <code class="language-plaintext highlighter-rouge">[boot]</code> lines give uptime seconds for process start, instrument open, sample pool locked, effects loaded, control ready and the first audio block.</p>
+
+<p>Why: owner request, 2026-12-02: the Pi 3 took about 20 s from power-on to sound. Reading the start-up path found two synchronous costs before the first block: <code class="language-plaintext highlighter-rouge">MAP_POPULATE</code> zeroed and locked the whole pool (35 % of RAM) inside <code class="language-plaintext highlighter-rouge">AudioThread::start()</code>, and the four LV2 loads ran in the worker before the loop began. Neither change alters block timing or the pool’s contents; locking faults pages in without writing them.</p>
+
+<p>Not done: the boot read is unchanged (about 82 MB from the card: kernel 28 MB, initramfs 7 MB, modloop 36 MB, overlay 11.5 MB). The governor is already performance in the RT kernel (<code class="language-plaintext highlighter-rouge">kernel/rt.fragment</code>). Not changed: the kernel console, because the boot log on tty1 is the only log on a headless rig without serial. Unmeasured on hardware: the seconds saved (<code class="language-plaintext highlighter-rouge">docs/plans.md</code> row 35).</p>
+
+<p>Consequence: a knob that drives an LV2 control and is moved before the effects load is dropped (<code class="language-plaintext highlighter-rouge">AudioThread::homeFx()</code> is null until then, and <code class="language-plaintext highlighter-rouge">applyFxKnobTarget</code> skips it). Pool pages not yet locked fault on first touch; that reaches the audio thread only if recording starts before the background lock finishes.</p>
 
 
       </section>
