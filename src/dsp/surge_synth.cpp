@@ -196,6 +196,12 @@ SurgeSynth::~SurgeSynth() {
 
 void* SurgeSynth::workerMain(void* self) {
     SurgeSynth* s = (SurgeSynth*)self;
+    if (s->m_workerCore >= 0) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(s->m_workerCore, &set);
+        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    }
     for (;;) {
         while (sem_wait(&s->m_go) != 0) {}
         if (s->m_stop.load(std::memory_order_acquire)) break;
@@ -220,12 +226,7 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
         pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
         pthread_attr_setschedparam(&attr, &sp);
     }
-    if (core >= 0) {
-        cpu_set_t set;
-        CPU_ZERO(&set);
-        CPU_SET(core, &set);
-        pthread_attr_setaffinity_np(&attr, sizeof set, &set);
-    }
+    m_workerCore = core;
     int rc = pthread_create(&m_thread, &attr, workerMain, this);
     if (rc != 0) {
         pthread_attr_setinheritsched(&attr, PTHREAD_INHERIT_SCHED);
