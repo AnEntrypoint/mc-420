@@ -1,6 +1,8 @@
 #ifndef ALOOP_PITCH_LOCK_GUARD_H
 #define ALOOP_PITCH_LOCK_GUARD_H
 
+#include <math.h>
+
 namespace aloop {
 
 class PitchLockGuard {
@@ -21,11 +23,16 @@ public:
     };
 
     static constexpr int kKnownPitchSlots = 8;
+    static constexpr float kReferenceUpdateSeconds = 64.0f / 48000.0f;
 
     PitchLockGuard() {}
     explicit PitchLockGuard(const Params& p) : m_p(p) {}
 
     float anchor() const { return m_anchor; }
+
+    void setUpdateInterval(float seconds) {
+        m_updateScale = seconds > 0.0f ? seconds / kReferenceUpdateSeconds : 1.0f;
+    }
 
     float update(float rawFreq) {
         const Params& p = m_p;
@@ -37,7 +44,7 @@ public:
             m_candidate = 0.0f;
             m_streak = 0;
             m_silence++;
-            if (m_silence >= p.silenceResetBlocks) {
+            if (m_silence >= updates(p.silenceResetBlocks)) {
                 m_anchor = 0.0f;
                 m_candidate = 0.0f;
                 m_streak = 0;
@@ -54,13 +61,13 @@ public:
                     m_candidate = rawFreq;
                     m_streak = 1;
                 }
-                int requiredStreak = p.freshOnsetConfirmBlocks;
+                int requiredStreak = updates(p.freshOnsetConfirmBlocks);
                 if (m_prevAnchor > 0.0f) {
                     float prevAnchorRatio = rawFreq / m_prevAnchor;
                     bool octaveJumpVsPrevAnchor =
                         prevAnchorRatio < p.freshOnsetOctaveHalfRatio ||
                         prevAnchorRatio > 1.0f / p.freshOnsetOctaveHalfRatio;
-                    if (octaveJumpVsPrevAnchor && !knownPitch(rawFreq)) requiredStreak = p.octaveHardConfirmBlocks;
+                    if (octaveJumpVsPrevAnchor && !knownPitch(rawFreq)) requiredStreak = updates(p.octaveHardConfirmBlocks);
                 }
                 if (m_streak >= requiredStreak) {
                     m_anchor = rawFreq;
@@ -71,7 +78,8 @@ public:
             } else {
                 bool plausibleVsAnchor = rawFreq < m_anchor * p.jumpMaxRatio && rawFreq > m_anchor / p.jumpMaxRatio;
                 if (plausibleVsAnchor) {
-                    m_anchor = m_anchor * (1.0f - p.anchorSmoothCoeff) + rawFreq * p.anchorSmoothCoeff;
+                    const float c = coefficient(p.anchorSmoothCoeff);
+                    m_anchor = m_anchor * (1.0f - c) + rawFreq * c;
                     m_candidate = 0.0f;
                     m_streak = 0;
                     remember(rawFreq);
@@ -89,9 +97,10 @@ public:
                     bool octaveSuspicious =
                         (octaveRatioUp < p.octaveToleranceRatio && octaveRatioUp > 1.0f / p.octaveToleranceRatio) ||
                         (octaveRatioDown < p.octaveToleranceRatio && octaveRatioDown > 1.0f / p.octaveToleranceRatio);
-                    int requiredStreak = octaveSuspicious ? p.octaveHardConfirmBlocks : p.octaveConfirmBlocks;
+                    int requiredStreak = updates(octaveSuspicious ? p.octaveHardConfirmBlocks : p.octaveConfirmBlocks);
                     if (m_streak >= requiredStreak) {
-                        m_anchor = m_anchor * (1.0f - p.confirmedJumpSmoothCoeff) + rawFreq * p.confirmedJumpSmoothCoeff;
+                        const float c = coefficient(p.confirmedJumpSmoothCoeff);
+                        m_anchor = m_anchor * (1.0f - c) + rawFreq * c;
                         m_candidate = rawFreq;
                         m_streak = requiredStreak - 1;
                     }
@@ -104,6 +113,18 @@ public:
 
 private:
     Params m_p;
+    float m_updateScale = 1.0f;
+
+    int updates(int referenceBlocks) const {
+        if (m_updateScale == 1.0f) return referenceBlocks;
+        int n = (int)ceilf((float)referenceBlocks / m_updateScale - 1e-4f);
+        return n < 1 ? 1 : n;
+    }
+
+    float coefficient(float perReferenceBlock) const {
+        if (m_updateScale == 1.0f) return perReferenceBlock;
+        return 1.0f - powf(1.0f - perReferenceBlock, m_updateScale);
+    }
     float m_anchor = 0.0f;
     float m_prevAnchor = 0.0f;
     float m_known[kKnownPitchSlots] = {};

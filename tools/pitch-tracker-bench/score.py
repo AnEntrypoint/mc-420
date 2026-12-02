@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 SR = 48000
-BLOCK = 64
+BLOCK = int(__import__("os").environ.get("BENCH_BLOCK", "64"))
 SETTLE_S = 1.0
 OCTAVE_TOL = 50.0
 GLITCH_RETURN_S = 0.3

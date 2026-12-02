@@ -5,12 +5,16 @@ on:
     paths:
       - 'src/dsp/alsa_device_select.h'
       - 'test/alsa-device-select/**'
+      - 'src/dsp/pcm_format.h'
+      - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
       - '.github/workflows/device-agnostic.yml'
   pull_request:
     paths:
       - 'src/dsp/alsa_device_select.h'
       - 'test/alsa-device-select/**'
+      - 'src/dsp/pcm_format.h'
+      - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
       - '.github/workflows/device-agnostic.yml'
   workflow_dispatch:
@@ -30,6 +34,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o alsa-device-select test/alsa-device-select/test.cpp
           ./alsa-device-select
+
+      - name: Native sample format conversion
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o pcm-format test/pcm-format/test.cpp
+          ./pcm-format
 
       - name: rt-tune core layout script parses
         run: sh -n kernel/rt-tune.sh

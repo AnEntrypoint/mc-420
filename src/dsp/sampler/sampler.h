@@ -111,6 +111,8 @@ public:
         m_evHead = next;
     }
 
+    void setSampleRate(float sr) { if (sr > 0.0f) m_sr = sr; }
+
     bool chromaticLoaded() const { return m_chromLoaded; }
     bool drumLoaded(int keyIdx) const
     {
@@ -186,7 +188,7 @@ public:
     {
         if (m_grainToneNorm >= 0.999f) return 1.0f;
         const float hz = kGrainToneMinHz * powf(kGrainToneMaxHz / kGrainToneMinHz, m_grainToneNorm);
-        float a = 1.0f - expf(-2.0f * 3.14159265f * hz / (float)SR);
+        float a = 1.0f - expf(-2.0f * 3.14159265f * hz / m_sr);
         if (a < 0.0f) a = 0.0f;
         if (a > 1.0f) a = 1.0f;
         return a;
@@ -356,9 +358,9 @@ private:
         }
     }
 
-    static float _msToStep(float ms)
+    float _msToStep(float ms) const
     {
-        float samples = (ms * 0.001f) * (float)SR;
+        float samples = (ms * 0.001f) * m_sr;
         return samples > 0.0f ? (1.0f / samples) : 1.0f;
     }
 
@@ -368,9 +370,9 @@ private:
     {
         return kFilterCutoffMinHz * powf(kFilterCutoffMaxHz / kFilterCutoffMinHz, envLevel);
     }
-    static float _filterAlpha(float cutoffHz)
+    float _filterAlpha(float cutoffHz) const
     {
-        float a = 1.0f - expf(-2.0f * 3.14159265f * cutoffHz / (float)SR);
+        float a = 1.0f - expf(-2.0f * 3.14159265f * cutoffHz / m_sr);
         return a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
     }
 
@@ -659,10 +661,10 @@ private:
 
         double jitterSamples = 0.0;
         if (m_posJitterMs > 0.0f) {
-            jitterSamples = (double)(_randTriangular() * m_posJitterMs * 0.001f * (float)SR);
+            jitterSamples = (double)(_randTriangular() * m_posJitterMs * 0.001f * m_sr);
         }
 
-        int nominalLifeSamples = (int)((m_grainMs * 0.001f) * (float)SR);
+        int nominalLifeSamples = (int)((m_grainMs * 0.001f) * m_sr);
         if (nominalLifeSamples < 2) nominalLifeSamples = 2;
 
         gr.wrap = false;
@@ -703,8 +705,8 @@ private:
         const float ga = _grainToneAlpha();
 
         float densityFromVel = 0.4f + 0.6f * vo.velGain;
-        double spawnPeriod = (double)SR / ((double)m_grainRateHz * (double)densityFromVel);
-        double grainLifeSamples = (double)(m_grainMs * 0.001f) * (double)SR;
+        double spawnPeriod = (double)m_sr / ((double)m_grainRateHz * (double)densityFromVel);
+        double grainLifeSamples = (double)(m_grainMs * 0.001f) * (double)m_sr;
         double budgetSpawnPeriod = grainLifeSamples / (double)m_perVoiceGrainBudget;
         double spawnPeriodFloor = 0.0;
         float grainGainComp = m_grainGainComp;
@@ -969,6 +971,7 @@ private:
         }
     }
 
+    float m_sr = (float)SR;
     PoolTrack m_chromM;
     int    m_chromLen;
     volatile bool m_chromLoaded;
