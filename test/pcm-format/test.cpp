@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 #include "../../src/dsp/pcm_format.h"
 
@@ -53,6 +54,21 @@ int main() {
     check(same, "S32_LE output is bit-identical to the previous int32 conversion");
     uint8_t neg[4] = { 0x00, 0x00, 0x80, 0xFF };
     check(fabsf(aloop::pcmRead(neg, PcmFormat::S24In32) + 1.0f) < 1e-6f, "S24_LE reads 0x800000 as -1.0");
+    for (int fi = 0; fi < 5; fi++) {
+        PcmFormat f = formats[fi];
+        float src[64];
+        for (int i = 0; i < 64; i++) src[i] = 1.9f * (float)(i - 32) / 33.0f;
+        uint8_t blockOut[64 * 4], sampleOut[64 * 4];
+        aloop::floatToPcm(src, f, blockOut, 64);
+        for (int i = 0; i < 64; i++) aloop::pcmWrite(sampleOut + i * aloop::pcmBytes(f), f, src[i]);
+        float blockBack[64];
+        aloop::pcmToFloat(blockOut, f, blockBack, 64);
+        bool same = memcmp(blockOut, sampleOut, (size_t)64 * aloop::pcmBytes(f)) == 0;
+        for (int i = 0; i < 64; i++) same = same && blockBack[i] == aloop::pcmRead(blockOut + i * aloop::pcmBytes(f), f);
+        char what[96];
+        snprintf(what, sizeof what, "%s block conversion matches the per-sample conversion", aloop::pcmName(f));
+        check(same, what);
+    }
     printf(failures ? "pcm-format: FAIL\n" : "pcm-format: PASS\n");
     return failures ? 1 : 0;
 }

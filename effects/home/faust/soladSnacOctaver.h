@@ -392,8 +392,7 @@ private:
         const uint32_t first = (uint32_t)(base - SINC_HALF + 1) & MASK;
         float v = 0;
         if (first + SINC_TAPS <= (uint32_t)DL) {
-            const float* src = m_dl + first;
-            for (int k = 0; k < SINC_TAPS; k++) v += src[k] * coef[k];
+            v = aloopDot(m_dl + first, coef, SINC_TAPS);
         } else {
             for (int k = 0; k < SINC_TAPS; k++) v += m_dl[(first + (uint32_t)k) & MASK] * coef[k];
         }

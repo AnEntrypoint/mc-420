@@ -44,6 +44,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 38 | rt-kernel-and-32-sample-witness | pending | Pi 4 rig, Pi 3B+, Zero 2 W | no | ADR-044: boot the PREEMPT_RT image, confirm `uname -v` shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read `alsa_roundtrip_samples` and the latency bias |
 | 34 | pi3-zero2-portable-bring-up | pending | Pi 3B+ / Zero 2 W hardware | no | Boot the generic aarch64 CI binary (ADR-043), measure core_busy and xruns |
 | 37 | device-agnostic-audio-witness | pending | rig plus a 44.1 kHz-only or 16-bit interface | no | ADR-043: auto-selected card on the rig, `plughw` fallback on an interface that rejects 48 kHz or S32_LE, core layout on a 2-core board |
+| 39 | native-vector-cost-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-045: read `core_busy` and `/proc/<tid>/stat` with pitch lock engaged on the vector build vs the previous build |
 
 ## Offline witnesses, 2026-11-14
 
