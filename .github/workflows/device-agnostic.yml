@@ -1,0 +1,35 @@
+name: device-agnostic
+
+on:
+  push:
+    paths:
+      - 'src/dsp/alsa_device_select.h'
+      - 'test/alsa-device-select/**'
+      - 'kernel/rt-tune.sh'
+      - '.github/workflows/device-agnostic.yml'
+  pull_request:
+    paths:
+      - 'src/dsp/alsa_device_select.h'
+      - 'test/alsa-device-select/**'
+      - 'kernel/rt-tune.sh'
+      - '.github/workflows/device-agnostic.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instrument interface auto-selection on fake sound-card trees
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o alsa-device-select test/alsa-device-select/test.cpp
+          ./alsa-device-select
+
+      - name: rt-tune core layout script parses
+        run: sh -n kernel/rt-tune.sh

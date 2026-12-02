@@ -21,16 +21,18 @@ concurrency:
 
 jobs:
   aloop-aarch64-musl:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - mcpu: cortex-a72
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
             artifact: aloop-aarch64-musl
-          - mcpu: cortex-a53
-            artifact: aloop-aarch64-musl-a53
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+            artifact: aloop-x86_64-musl
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +45,7 @@ jobs:
           echo "generated $(wc -l < build/loop_pre.cpp) + $(wc -l < build/loop_post.cpp) lines of loop C++"
 
       - name: Upload generated loop engine C++
-        if: matrix.mcpu == 'cortex-a72'
+        if: matrix.platform == 'linux/arm64'
         uses: actions/upload-artifact@v4
         with:
           name: loop-cpp
@@ -56,14 +58,14 @@ jobs:
       - name: Build in an Alpine aarch64 container
         timeout-minutes: 30
         run: |
-          docker run --rm --platform linux/arm64 -e ALOOP_MCPU=${{ matrix.mcpu }} -v "$PWD":/w -w /w alpine:3.20 sh -c '
+          docker run --rm --platform ${{ matrix.platform }} -v "$PWD":/w -w /w alpine:3.20 sh -c '
             set -ex
             timeout 300 apk add --no-cache build-base cmake pkgconf git \
               alsa-lib-dev lilv-dev lv2-dev zlib-dev \
               linux-headers eudev-dev
             echo "toolchain:"; gcc --version | head -1; faust --version | head -1
             if [ -f src/CMakeLists.txt ]; then
-              timeout 120 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_MCPU="$ALOOP_MCPU"
+              timeout 120 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
               timeout 1500 cmake --build build -j"$(nproc)"
               ls -la build/aloop || (echo "::error::aloop binary not produced" && exit 1)
             else

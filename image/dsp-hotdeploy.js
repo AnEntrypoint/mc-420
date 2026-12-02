@@ -15,8 +15,6 @@ function arg(name, envName, def) {
 
 const TARGET = arg('--target', 'DSP_TARGET', 'home');
 const HOST = arg('--host', 'PI_HOST', process.env.ALOOP_PI_HOST || '192.168.137.132');
-const BOARD = arg('--board', 'BOARD', 'pi4');
-const ARTIFACT_SUFFIX = BOARD === 'pi3' || BOARD === 'zero2' ? '-a53' : '';
 const SSH_USER = arg('--user', 'PI_SSH_USER', 'root');
 const SSH_PASS = arg('--pass', 'PI_SSH_PASS', 'aloop');
 const POLL_MS = parseInt(arg('--poll-ms', 'DSP_POLL_MS', '10000'));
@@ -51,14 +49,6 @@ function waitForRun(workflowFile, sha, deadline) {
 
 function downloadArtifact(runId, artifactName, destDir) {
   fs.mkdirSync(destDir, { recursive: true });
-  if (ARTIFACT_SUFFIX) {
-    try {
-      sh('gh', ['run', 'download', String(runId), '--name', artifactName + ARTIFACT_SUFFIX, '--dir', destDir]);
-      return destDir;
-    } catch (e) {
-      console.log(`[dsp-hotdeploy] no ${artifactName}${ARTIFACT_SUFFIX} on run ${runId}, using the cortex-a72 ${artifactName}`);
-    }
-  }
   sh('gh', ['run', 'download', String(runId), '--name', artifactName, '--dir', destDir]);
   return destDir;
 }

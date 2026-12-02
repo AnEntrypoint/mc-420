@@ -28,7 +28,16 @@ namespace {
 std::atomic<bool> g_run{true};
 void onSignal(int) { g_run.store(false); }
 
-constexpr int kControlCore = 2;
+struct CoreLayout { int home; int user; int control; };
+
+CoreLayout defaultCoreLayout(int cores) {
+    if (cores >= 4) return { 1, 3, 2 };
+    if (cores == 3) return { 1, 2, 0 };
+    if (cores == 2) return { 1, 1, 0 };
+    return { 0, 0, 0 };
+}
+
+int g_controlCore = 0;
 constexpr int kControlLoopHz = 5;
 
 bool linkMulticastRouted() {
@@ -167,6 +176,16 @@ int main(int argc, char** argv) {
     signal(SIGTERM, onSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
+    {
+        long conf = sysconf(_SC_NPROCESSORS_CONF);
+        const int cores = conf > 0 ? (int)conf : 1;
+        const CoreLayout layout = defaultCoreLayout(cores);
+        if (cfg.homeFxCore < 0 || cfg.homeFxCore >= cores) cfg.homeFxCore = layout.home;
+        if (cfg.userFxCore < 0 || cfg.userFxCore >= cores) cfg.userFxCore = layout.user;
+        g_controlCore = layout.control;
+        printf("[aloop] %d CPU core(s): audio on core %d, user FX on core %d, Link and control on core %d\n",
+               cores, cfg.homeFxCore, cfg.userFxCore, g_controlCore);
+    }
     printf("[aloop] %d Hz, %d-sample block, home-FX core %d, user-FX core %d, rtprio %d\n",
            cfg.sampleRate, cfg.blockSize, cfg.homeFxCore, cfg.userFxCore, cfg.rtPriority);
 
@@ -189,7 +208,7 @@ int main(int argc, char** argv) {
         if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
         if (!g_run.load()) return;
         link.start((double)cfg.sampleRate, cfg.linkEnabled);
-        pinLinkThreadsToControlCore(kControlCore);
+        pinLinkThreadsToControlCore(g_controlCore);
     });
 
     aloop::Telemetry telem;

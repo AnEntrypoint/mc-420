@@ -250,11 +250,11 @@ void Lv2Host::connectPorts(Lv2Plugin& p, int blockSize) {
 #endif
 }
 
-void Lv2Host::connect(int blockSize, int numChannels) {
+void Lv2Host::connect(int blockSize, int numChannels, double sampleRate) {
     numChannels_ = numChannels > 0 ? numChannels : 1;
     ioBuffer_.assign((size_t)blockSize * numChannels_, 0.0f);
     for (auto& p : plugins_) {
-        instantiate(p, 48000.0);
+        instantiate(p, sampleRate > 0.0 ? sampleRate : 48000.0);
         connectPorts(p, blockSize);
     }
 }
