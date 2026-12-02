@@ -102,14 +102,19 @@ inline Panel apc40Panel() {
     PanelBuilder b;
     b.grid(0, 0, 5, 8, kNoteOn, 0, [](int r, int c) { return noteRowsBottomOrigin(r, c, 5, 0, 8); });
     b.col(8, 0, 5, kNoteOn, 0, [](int i) { return 82 + i; });
-    b.one(8, 5, kNoteOn, 0, 81);
-    for (int t = 0; t < 8; t++) b.one((float)t, 6, kNoteOn, (uint8_t)t, 0x33);
+    b.one(8, 5, kNoteOn, 0, 0x51);
+    const uint8_t strip[6] = { 0x34, 0x33, 0x42, 0x32, 0x31, 0x30 };
+    for (int r = 0; r < 6; r++) for (int t = 0; t < 8; t++) b.one((float)t, 5.0f + r, kNoteOn, (uint8_t)t, strip[r]);
+    for (int t = 0; t < 8; t++) b.one((float)t, 11, kControlChange, (uint8_t)t, 7, Shape::Fader);
+    b.one(8, 11, kControlChange, 0, 14, Shape::Fader);
     b.grid(10, 0, 2, 4, kControlChange, 0, [](int r, int c) { return 48 + r * 4 + c; }, Shape::Knob);
-    b.one(10, 3, kNoteOn, 0, 91).one(11, 3, kNoteOn, 0, 93).one(12, 3, kNoteOn, 0, 98);
-    b.one(10, 4, kNoteOn, 0, 0x64).one(11, 4, kNoteOn, 0, 0x65);
-    b.one(9, 7, kControlChange, 0, 14, Shape::Fader);
-    b.one(10, 7, kControlChange, 0, 16, Shape::Knob);
-    return Panel{ { View{ "", 0, b.take() } }, "Starts in Ableton Live mode (sent at open) so the host owns the LEDs. Track select buttons are the APC track buttons." };
+    b.one(10, 2, kNoteOn, 0, 0x57).one(11, 2, kNoteOn, 0, 0x58).one(12, 2, kNoteOn, 0, 0x59);
+    b.one(10, 3, kNoteOn, 0, 0x5B).one(11, 3, kNoteOn, 0, 0x5D).one(12, 3, kNoteOn, 0, 0x66);
+    b.one(10, 4, kNoteOn, 0, 0x64).one(11, 4, kNoteOn, 0, 0x65).one(12, 4, kNoteOn, 0, 0x62);
+    b.one(10, 5, kNoteOn, 0, 0x61).one(11, 5, kNoteOn, 0, 0x60);
+    b.grid(10, 7, 2, 4, kControlChange, 0, [](int r, int c) { return 16 + r * 4 + c; }, Shape::Knob);
+    b.one(10, 11, kControlChange, 0, 15, Shape::Fader, 2, 1);
+    return Panel{ { View{ "", 0, b.take() } }, "Starts in Ableton Live mode (sent at open) so the host owns the LEDs. The grid, scene buttons, track select row and track knobs are the APC Key 25 exactly. The clip stop row is the perform row of the 8x8 grids. Record arm, solo, activator and A/B are four keyboard rows in fourths from middle C, with bank left/right as octave. Faders are FX slots 1-8, the master fader is LP slope and the crossfader is absolute pitch. Device knobs, tempo and cue are left free." };
 }
 
 inline Panel mpkMiniMk3Panel() {
@@ -241,6 +246,26 @@ inline Panel launchkeyMk2Panel(bool mini) {
         views.push_back(View{ page == 1 ? "Page 1: loopers" : "Page 2: loopers 17-20 + functions (upper round button flips)", page, b.take() });
     }
     return Panel{ views, mini ? "InControl mode is entered at open; bi-colour pads." : "InControl mode is entered at open on port 1." };
+}
+
+inline Panel launchkeyMk2FullPanel() {
+    std::vector<View> views;
+    const char* titles[3] = { "Page 1: loopers 1-16", "Page 2: loopers 17-20, live, FX banks, sample/drum rec, microrepeat", "Page 3: presets, input routing, metronome/shuffle" };
+    for (int page = 1; page <= 3; page++) {
+        PanelBuilder b(1);
+        b.row(0, 0, 8, kControlChange, 15, [](int i) { return 21 + i; }, Shape::Knob);
+        b.grid(0, 1.2f, 2, 8, kNoteOn, 15, [](int r, int c) { return (r == 0 ? 96 : 112) + c; });
+        b.one(8.2f, 1.2f, kNoteOn, 15, 104).one(8.2f, 2.2f, kNoteOn, 15, 120);
+        b.row(9.4f, 0, 6, kControlChange, 15, [](int i) { return 112 + i; });
+        b.one(9.4f, 1.2f, kControlChange, 15, 102).one(10.4f, 1.2f, kControlChange, 15, 103);
+        b.row(0, 3.5f, 8, kControlChange, 15, [](int i) { return 41 + i; }, Shape::Fader);
+        b.one(8.2f, 3.5f, kControlChange, 15, 7, Shape::Fader);
+        b.row(0, 4.5f, 8, kControlChange, 15, [](int i) { return 51 + i; });
+        b.one(8.2f, 4.5f, kControlChange, 15, 59);
+        b.port(0).keys(0, 6, 14, 0, "keys + wheels");
+        views.push_back(View{ titles[page - 1], page, b.take() });
+    }
+    return Panel{ views, "InControl mode is entered at open on port 1. The upper round button steps through the three pad pages; a pad held across a page change still releases what it pressed, so Guitar or a looper can be held while paging. Fader buttons are the APC track buttons and stay put on every page. The 25-key model has no faders or fader buttons: the fader-button functions are also on page 2 and the transport, but FX slot 7 and LP slope need the faders." };
 }
 
 inline Panel launchControl3Panel(bool xl) {
@@ -542,7 +567,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "Launchkey MK3") return launchkeyPanel(false, true);
     if (device == "Launchkey Mini MK4") return launchkeyMk4Panel(true);
     if (device == "Launchkey MK4") return launchkeyMk4Panel(false);
-    if (device == "Launchkey MK2") return launchkeyMk2Panel(false);
+    if (device == "Launchkey MK2") return launchkeyMk2FullPanel();
     if (device == "Launchkey Mini mk1/mk2") return launchkeyMk2Panel(true);
     if (device == "FLkey Mini") return launchkeyPanel(true, false);
     if (device == "FLkey") return launchkeyPanel(false, true);
