@@ -861,3 +861,11 @@ Why: owner request, 2026-12-02: 32-sample blocks, the lowest interface latency, 
 
 Not done: the SOLA read offset stays 64 (archive#latency-batch-2026-12-02: 32 regressed a corpus file). The Faust FFI engines keep sample-domain constants tuned at 48 kHz, so at 44.1 kHz their envelopes run about 8 % slower. The RT kernel has not booted on hardware; 32-sample blocks have not run on hardware; both are in `docs/plans.md` row 38. Rates above 48 kHz are reached only through `plughw`.
 
+
+## ADR-045 — Native vector code on every target, without device-specific builds (2026-12-02)
+
+Decision: hot loops are written so the compiler emits the target's native SIMD (NEON on every ARMv8-A core, SSE/SSE4.2 on x86-64-v2) from one generic build. `effects/home/faust/simdUtil.h` adds GCC/Clang vector-extension helpers (`aloopDot`, `aloopDotAndEnergy`, four-lane accumulators) that lower to NEON or SSE without intrinsics. The tracker's FFT reads per-stage contiguous twiddle tables with restrict-qualified butterflies, its history is mirrored (`2*HIST`) so every window is one contiguous span, and its continuity sums are flat float arrays updated element-wise; the shifter's 16-tap sinc read is one vector dot. The audio thread converts a whole block between the interface format and float in one pass (`pcmToFloat`/`floatToPcm`) instead of per sample and per channel. Device and LV2 builds add `-fno-math-errno -fno-trapping-math` (no IEEE semantics change: no reassociation, no flush-to-zero, no fast-math), and x86_64 builds target `x86-64-v2`, which every x86-64 PC from 2009 on runs.
+
+Why: owner request, 2026-12-02: use every native optimisation the targets offer and make the code SIMD friendly, while ADR-043 keeps one build per architecture. Measured on the host (archive#native-vector-pass): pitch tracker 76.5 -> 57.8 ns/sample with traces identical to the scalar build (0 cents, 0 voicing changes over the 34-file corpus and the synthetic note changes); pitch-tracker and shifter gates pass.
+
+Not done: `-ffast-math` and `-march=native` stay forbidden (AGENTS.md); aarch64 runtime dispatch is unnecessary because NEON is baseline. Unwitnessed on the Pi: the per-block cost on a Cortex-A53/A72 (`docs/plans.md` row 39).

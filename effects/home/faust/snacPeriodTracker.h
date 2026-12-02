@@ -3,6 +3,8 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "simdUtil.h"
+
 class SnacFft {
 public:
     static const int N = 2048;
@@ -57,8 +59,9 @@ public:
 private:
     float m_cos[M + 1];
     float m_sin[M + 1];
-    float m_twr[M / 2];
-    float m_twi[M / 2];
+    float m_stageWr[M];
+    float m_stageWi[M];
+    float m_stageWiInv[M];
     int m_rev[M];
 
     SnacFft() {
@@ -67,9 +70,14 @@ private:
             m_cos[k] = (float)cos(pi * (double)k / (double)M);
             m_sin[k] = (float)sin(pi * (double)k / (double)M);
         }
-        for (int k = 0; k < M / 2; k++) {
-            m_twr[k] = (float)cos(2.0 * pi * (double)k / (double)M);
-            m_twi[k] = (float)-sin(2.0 * pi * (double)k / (double)M);
+        for (int size = 2; size <= M; size <<= 1) {
+            const int half = size >> 1;
+            for (int j = 0; j < half; j++) {
+                const double a = 2.0 * pi * (double)j / (double)size;
+                m_stageWr[half - 1 + j] = (float)cos(a);
+                m_stageWi[half - 1 + j] = (float)-sin(a);
+                m_stageWiInv[half - 1 + j] = (float)sin(a);
+            }
         }
         for (int i = 0; i < M; i++) {
             int r = 0;
@@ -79,18 +87,23 @@ private:
     }
 
     void butterflies(float* re, float* im, bool inverse) const {
+        const float* wiTable = inverse ? m_stageWiInv : m_stageWi;
         for (int size = 2; size <= M; size <<= 1) {
-            int half = size >> 1;
-            int step = M / size;
+            const int half = size >> 1;
+            const float* __restrict wr = m_stageWr + half - 1;
+            const float* __restrict wi = wiTable + half - 1;
             for (int start = 0; start < M; start += size) {
+                float* __restrict ra = re + start;
+                float* __restrict ia = im + start;
+                float* __restrict rb = ra + half;
+                float* __restrict ib = ia + half;
                 for (int j = 0; j < half; j++) {
-                    float wr = m_twr[j * step];
-                    float wi = inverse ? -m_twi[j * step] : m_twi[j * step];
-                    int a = start + j, b = a + half;
-                    float tr = re[b] * wr - im[b] * wi;
-                    float ti = re[b] * wi + im[b] * wr;
-                    re[b] = re[a] - tr; im[b] = im[a] - ti;
-                    re[a] += tr; im[a] += ti;
+                    const float tr = rb[j] * wr[j] - ib[j] * wi[j];
+                    const float ti = rb[j] * wi[j] + ib[j] * wr[j];
+                    rb[j] = ra[j] - tr;
+                    ib[j] = ia[j] - ti;
+                    ra[j] += tr;
+                    ia[j] += ti;
                 }
             }
         }
@@ -136,7 +149,7 @@ public:
     SnacPeriodTracker() : m_fft(SnacFft::instance()) { reset(); }
 
     void reset() {
-        for (int i = 0; i < HIST; i++) m_hist[i] = 0.0f;
+        for (int i = 0; i < 2 * HIST; i++) m_hist[i] = 0.0f;
         m_wr = 0;
         m_snacEnergy = 0.0f;
         m_snacMaxTau = 0;
@@ -162,7 +175,9 @@ public:
     }
 
     void write(float x) {
-        m_hist[m_wr & HIST_MASK] = x;
+        const uint32_t i = m_wr & HIST_MASK;
+        m_hist[i] = x;
+        m_hist[i + HIST] = x;
         m_wr++;
     }
 
@@ -204,7 +219,7 @@ public:
 
 private:
     const SnacFft& m_fft;
-    float m_hist[HIST];
+    float m_hist[2 * HIST];
     uint32_t m_wr = 0;
     float m_snacWin[SNAC_WIN];
     float m_snacPre[SNAC_WIN + 1];
@@ -228,11 +243,12 @@ private:
     int    m_contLo = 0;
     int    m_contHi = -1;
     int    m_contLen = 0;
-    double m_contNum[CONT_MAX_LAGS];
-    double m_contEa[CONT_MAX_LAGS];
-    double m_contEb = 0.0;
+    float m_contNum[CONT_MAX_LAGS];
+    float m_contEa[CONT_MAX_LAGS];
+    float m_contEb = 0.0f;
 
     float histAt(uint32_t t) const { return m_hist[t & HIST_MASK]; }
+    const float* histSpan(uint32_t first) const { return m_hist + (first & HIST_MASK); }
 
     void rebuildContinuity() {
         m_contActive = false;
@@ -256,19 +272,11 @@ private:
         m_contHi = hi;
         m_contLen = len;
         const uint32_t t = m_wr - 1;
-        double eb = 0.0;
-        for (int n = 0; n < len; n++) { float b = histAt(t - (uint32_t)n); eb += (double)b * b; }
-        m_contEb = eb;
+        const float* b = histSpan(t - (uint32_t)len + 1u);
+        m_contEb = aloopDot(b, b, len);
         for (int L = lo; L <= hi; L++) {
-            double num = 0.0, ea = 0.0;
-            for (int n = 0; n < len; n++) {
-                float b = histAt(t - (uint32_t)n);
-                float a = histAt(t - (uint32_t)(n + L));
-                num += (double)a * b;
-                ea += (double)a * a;
-            }
-            m_contNum[L - lo] = num;
-            m_contEa[L - lo] = ea;
+            const float* a = histSpan(t - (uint32_t)(L + len) + 1u);
+            aloopDotAndEnergy(a, b, len, m_contNum[hi - L], m_contEa[hi - L]);
         }
         m_contActive = true;
     }
@@ -278,22 +286,26 @@ private:
         const uint32_t len = (uint32_t)m_contLen;
         const float xin = histAt(t);
         const float xout = histAt(t - len);
-        m_contEb += (double)xin * xin - (double)xout * xout;
-        for (int L = m_contLo; L <= m_contHi; L++) {
-            const float ain = histAt(t - (uint32_t)L);
-            const float aout = histAt(t - len - (uint32_t)L);
-            m_contNum[L - m_contLo] += (double)xin * ain - (double)xout * aout;
-            m_contEa[L - m_contLo] += (double)ain * ain - (double)aout * aout;
+        m_contEb += xin * xin - xout * xout;
+        const int n = m_contHi - m_contLo + 1;
+        const float* __restrict ain = histSpan(t - (uint32_t)m_contHi);
+        const float* __restrict aout = histSpan(t - len - (uint32_t)m_contHi);
+        float* __restrict num = m_contNum;
+        float* __restrict ea = m_contEa;
+        for (int k = 0; k < n; k++) {
+            num[k] += xin * ain[k] - xout * aout[k];
+            ea[k] += ain[k] * ain[k] - aout[k] * aout[k];
         }
     }
 
     void publishContinuity() {
         if (!m_contActive) { m_continuity = 0.0f; return; }
         float best = -2.0f;
-        for (int L = m_contLo; L <= m_contHi; L++) {
-            double den = m_contEa[L - m_contLo] + m_contEb;
-            if (den < 1e-9) continue;
-            float r = (float)(2.0 * m_contNum[L - m_contLo] / den);
+        const int n = m_contHi - m_contLo + 1;
+        for (int k = 0; k < n; k++) {
+            float den = m_contEa[k] + m_contEb;
+            if (den < 1e-9f) continue;
+            float r = 2.0f * m_contNum[k] / den;
             if (r > best) best = r;
         }
         m_continuity = best;

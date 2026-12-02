@@ -94,6 +94,48 @@ inline void pcmWrite(uint8_t* p, PcmFormat f, float v) {
     }
 }
 
+inline void pcmToFloat(const uint8_t* __restrict in, PcmFormat f, float* __restrict out, int n) {
+    switch (f) {
+    case PcmFormat::S32:
+        for (int i = 0; i < n; i++) { int32_t v; memcpy(&v, in + 4 * i, 4); out[i] = (float)v * (1.0f / 2147483648.0f); }
+        return;
+    case PcmFormat::S16:
+        for (int i = 0; i < n; i++) { int16_t v; memcpy(&v, in + 2 * i, 2); out[i] = (float)v * (1.0f / 32768.0f); }
+        return;
+    case PcmFormat::Float32:
+        memcpy(out, in, (size_t)n * 4);
+        return;
+    default:
+        for (int i = 0; i < n; i++) out[i] = pcmRead(in + (size_t)i * pcmBytes(f), f);
+        return;
+    }
+}
+
+inline void floatToPcm(const float* __restrict in, PcmFormat f, uint8_t* __restrict out, int n) {
+    switch (f) {
+    case PcmFormat::S32:
+        for (int i = 0; i < n; i++) {
+            float x = in[i] * 2147483648.0f;
+            int32_t v = x > 2147483647.0f ? 2147483647 : (x < -2147483648.0f ? (int32_t)0x80000000u : (int32_t)x);
+            memcpy(out + 4 * i, &v, 4);
+        }
+        return;
+    case PcmFormat::S16:
+        for (int i = 0; i < n; i++) {
+            float x = in[i] * 32768.0f;
+            int16_t v = (int16_t)(x >= 32767.0f ? 32767 : (x <= -32768.0f ? -32768 : (int32_t)x));
+            memcpy(out + 2 * i, &v, 2);
+        }
+        return;
+    case PcmFormat::Float32:
+        memcpy(out, in, (size_t)n * 4);
+        return;
+    default:
+        for (int i = 0; i < n; i++) pcmWrite(out + (size_t)i * pcmBytes(f), f, in[i]);
+        return;
+    }
+}
+
 }
 
 #endif

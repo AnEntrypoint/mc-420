@@ -412,6 +412,8 @@ static void* worker(void*) {
     const int playBytes = pcmBytes(playFmt);
     std::vector<uint8_t> capRaw((size_t)N * capCh * capBytes, 0);
     std::vector<uint8_t> playRaw((size_t)N * playCh * playBytes, 0);
+    std::vector<float> capFloat((size_t)N * capCh, 0.0f);
+    std::vector<float> playFloat((size_t)N * playCh, 0.0f);
     bool stereoOut = g_cfg.stereoOut && playCh >= 4;
     if (g_cfg.stereoOut && !stereoOut)
         fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device has %d -- falling back to master/cue\n", playCh);
@@ -703,6 +705,7 @@ static void* worker(void*) {
             if (r < 0) { g_telem.xruns++; snd_pcm_recover(cap, (int)r, 1); continue; }
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
+            pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
 
 #ifdef ALOOP_HAVE_FAUST_LOOP
             float monitorFoldVal = 0.0f;
@@ -1185,9 +1188,9 @@ static void* worker(void*) {
                 }
                 float fullAcc = 0.0f;
                 float recAcc = 0.0f;
-                const uint8_t* frame = capRaw.data() + (size_t)i * capCh * capBytes;
+                const float* frame = capFloat.data() + (size_t)i * capCh;
                 for (int c = 0; c < capCh; c++) {
-                    float s = pcmRead(frame + (size_t)c * capBytes, capFmt);
+                    float s = frame[c];
                     fullAcc += s;
                     recAcc += (c < kApcInputRouteCount) ? s * inputRecGain[c] : s;
                 }
@@ -1388,10 +1391,10 @@ static void* worker(void*) {
                 float masterSample = (rawLoopSum[i] * loopDirectGateNow + inputFxOut[i] + mixOnlyBuf[i]) * audGainNow;
                 float cueSample = fout[i] + mixOnlyBuf[i];
 
-                uint8_t* outFrame = playRaw.data() + (size_t)i * playCh * playBytes;
-                pcmWrite(outFrame, playFmt, masterSample);
-                if (playCh > 1) pcmWrite(outFrame + playBytes, playFmt, stereoOut ? masterSample : cueSample);
-                for (int c = 2; c < playCh; c++) pcmWrite(outFrame + (size_t)c * playBytes, playFmt, cueSample);
+                float* outFrame = playFloat.data() + (size_t)i * playCh;
+                outFrame[0] = masterSample;
+                if (playCh > 1) outFrame[1] = stereoOut ? masterSample : cueSample;
+                for (int c = 2; c < playCh; c++) outFrame[c] = cueSample;
 
                 if (otgReady) {
                     float mv16 = masterSample * 32768.0f;
@@ -1414,6 +1417,7 @@ static void* worker(void*) {
             snd_pcm_sframes_t playDelayFrames = 0;
             if (snd_pcm_delay(play, &playDelayFrames) < 0) playDelayFrames = 0;
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
+            floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
             snd_pcm_sframes_t w = snd_pcm_writei(play, playRaw.data(), N);
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
             {
