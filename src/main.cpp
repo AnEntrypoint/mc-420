@@ -6,6 +6,7 @@
 #include "control/apc_grid.h"
 #include "control/remote_control.h"
 #include "control/midi_clock.h"
+#include "display/display.h"
 #include "storage/usb_recorder.h"
 
 #include <sys/mman.h>
@@ -114,6 +115,8 @@ void pinLinkThreadsToControlCore(int controlCore) {
     if (!pinned) fprintf(stderr, "[link] warning: no Link Main/Dispatcher threads found to pin yet (may not have spawned)\n");
 }
 
+aloop::DisplayConfig g_displayCfg;
+
 aloop::AudioConfig loadConfig(const char* path) {
     aloop::AudioConfig cfg;
     FILE* f = fopen(path, "r");
@@ -121,6 +124,7 @@ aloop::AudioConfig loadConfig(const char* path) {
     char line[256];
     while (fgets(line, sizeof line, f)) {
         int v; char s[200];
+        if (aloop::parseDisplayConfigLine(line, g_displayCfg)) continue;
         if (sscanf(line, " home_fx = %d", &v) == 1) cfg.homeFxCore = v;
         else if (sscanf(line, " user_fx = %d", &v) == 1) cfg.userFxCore = v;
         else if (sscanf(line, " audio_priority = %d", &v) == 1) cfg.rtPriority = v;
@@ -226,6 +230,10 @@ int main(int argc, char** argv) {
     aloop::MidiClock midiClock;
     midiClock.start(&link, cfg.rtPriority);
 
+    aloop::Displays displays;
+    g_displayCfg.core = g_controlCore;
+    displays.start(g_displayCfg, &audio);
+
     printf("[aloop] ready.\n");
     aloop::bootMark("control ready");
     bool firstAudioReported = false;
@@ -246,6 +254,7 @@ int main(int argc, char** argv) {
 
     printf("[aloop] shutting down.\n");
     if (linkStarter.joinable()) linkStarter.join();
+    displays.stop();
     audio.stop();
     telem.stop();
     remote.stop();

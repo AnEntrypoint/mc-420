@@ -136,6 +136,7 @@ public:
         int      beatMarkIndex = -1;
         double   beatMarkMsToNext = 0.0;
         double   beatMarkLateMs = 0.0;
+        bool     granulatorOn = false;
         bool     synthReady = false;
         bool     synthEngaged = false;
         bool     synthThreaded = false;

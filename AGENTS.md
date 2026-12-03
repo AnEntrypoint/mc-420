@@ -76,6 +76,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - SHIFT (`fx/monitorfold`) fold is CROSSFADE: `fin[i] = fin[i]*(1-combinedFold) + prevLoopSum[i]*combinedFold`, `combinedFold = min(1, foldGain+glitchFoldGain)`, ramping over `kFoldRampSeconds` (1024 samples at 48 kHz, any block size). Three consumers differ: Faust zones ramped, `freeXposeBuf` RAW `monitorFoldVal > 0.5`, `loopDirectGateNow` one-pole 0.9355 per 64-sample reference block.
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)
 - `[diag-gap]` is rate-limited by `diagGapAllow()` (1 s). (archive#diag-gap-limiter)
+- Status screens (ADR-053, `docs/DISPLAYS.md`) read ONLY `snapshotTelemetry()`, each on its own nice-10 control-core thread; never add a display call, lock or wait to the audio thread. New screen data goes into `AudioThread::Telemetry` first. Only I2C `0x3C`/`0x3D`/`0x27`/`0x3F` and USB vendor `223b` are touched without a setting.
 
 # LV2 bundles and the granulator
 

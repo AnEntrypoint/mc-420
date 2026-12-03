@@ -31,6 +31,12 @@ set(DSP_SOURCES
   storage/usb_recorder.cpp
   storage/clip_exporter.cpp
   dsp/rt_arena.cpp
+  display/status.cpp
+  display/text_layout.cpp
+  display/canvas.cpp
+  display/gui.cpp
+  display/drivers.cpp
+  display/display.cpp
   main.cpp
 )
 
