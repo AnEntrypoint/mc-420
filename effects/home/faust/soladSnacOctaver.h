@@ -184,16 +184,18 @@ public:
             }
             m_gapBias = 0.0;
 
-            float yA = readSinc(m_rdA);
-            float yB = readSinc(m_rdB);
-            float w  = (m_xfadeRemain > 0 && m_xfadeLen > 0)
-                       ? (float)m_xfadeRemain / (float)m_xfadeLen
-                       : 0.0f;
-            float wActive  = 1.0f - w;
-            float wPassive = w;
-
-            float y = m_useA ? (yA * wActive + yB * wPassive)
-                             : (yB * wActive + yA * wPassive);
+            float y;
+            if (m_xfadeRemain > 0 && m_xfadeLen > 0) {
+                float yA = readSinc(m_rdA);
+                float yB = readSinc(m_rdB);
+                float w = (float)m_xfadeRemain / (float)m_xfadeLen;
+                float wActive  = 1.0f - w;
+                float wPassive = w;
+                y = m_useA ? (yA * wActive + yB * wPassive)
+                           : (yB * wActive + yA * wPassive);
+            } else {
+                y = readSinc(m_useA ? m_rdA : m_rdB) + 0.0f;
+            }
             if (m_haveGoodPeriod) {
                 m_grainFormant.setScale(m_scale);
                 m_grainFormant.setInputPeriod((double)m_lastGoodPeriodF);
@@ -208,8 +210,16 @@ public:
                 m_grainFormant.suspend();
             }
             float fmNow = m_grainFormant.factorNow();
-            float octNow = fmNow > 0.0f ? log2f(fmNow) : 0.0f;
-            float octScale = m_scale > 0.0f ? log2f(m_scale) : 0.0f;
+            if (!(fmNow == m_octFmKey)) {
+                m_octFmKey = fmNow;
+                m_octFmVal = fmNow > 0.0f ? log2f(fmNow) : 0.0f;
+            }
+            if (!(m_scale == m_octScaleKey)) {
+                m_octScaleKey = m_scale;
+                m_octScaleVal = m_scale > 0.0f ? log2f(m_scale) : 0.0f;
+            }
+            float octNow = m_octFmVal;
+            float octScale = m_octScaleVal;
             float octWanted = octNow - octScale;
             float dev = octNow < 0.0f ? -octNow : octNow;
             float octWantedAbs = octWanted < 0.0f ? -octWanted : octWanted;
@@ -222,7 +232,11 @@ public:
             m_grainMix += (mixTgt - m_grainMix) * kFormantGlideInvSamples;
             float mix = m_grainMix;
             float dryGain = 1.0f - mix;
-            float norm = 1.0f / sqrtf(dryGain * dryGain + mix * mix);
+            if (!(mix == m_normKey)) {
+                m_normKey = mix;
+                m_normVal = 1.0f / sqrtf(dryGain * dryGain + mix * mix);
+            }
+            float norm = m_normVal;
             out[i] = (y * dryGain + gOut * mix) * norm;
 
             double adv = (double)m_scale + m_gapBias;
@@ -297,6 +311,12 @@ private:
     int      m_xfadeRemain = 0;
     int      m_xfadeLen = 0;
     float    m_scale = 1.0f;
+    float    m_octFmKey = NAN;
+    float    m_octFmVal = 0.0f;
+    float    m_octScaleKey = NAN;
+    float    m_octScaleVal = 0.0f;
+    float    m_normKey = NAN;
+    float    m_normVal = 1.0f;
     float    m_targetScale = 1.0f;
     float    m_lastGoodPeriodF = 256.0f;
     bool     m_haveGoodPeriod = false;

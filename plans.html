@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9da118c122a280c55901ee6b541a61bb56dfa0d9">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=bd84b291212311e891c77b84fbd35a39130bc7fa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -343,7 +343,7 @@
       <td>pending</td>
       <td>Pi 4 rig</td>
       <td>no</td>
-      <td>Time cold boot to first audio (ADR-041) and check Link still joins once the AP is up</td>
+      <td>Time cold boot to first audio (ADR-041, ADR-048, ADR-049: read the <code class="language-plaintext highlighter-rouge">[boot]</code> lines and <code class="language-plaintext highlighter-rouge">[rt-tune]</code> governor wait) and check Link still joins once the AP is up</td>
     </tr>
     <tr>
       <td>36</td>
@@ -400,6 +400,62 @@
       <td>owner’s APC40 mkII and Launchkey MK2</td>
       <td>no</td>
       <td>ADR-047: capture every control with <code class="language-plaintext highlighter-rouge">aseqdump</code>/raw MIDI from a real unit, correct <code class="language-plaintext highlighter-rouge">controller_tables.h</code> where it differs (device knob channel, transport channel, fader-button and round-button LEDs), then set <code class="language-plaintext highlighter-rouge">witnessed</code></td>
+    </tr>
+    <tr>
+      <td>42</td>
+      <td>uca222-full-speed-witness</td>
+      <td>pending</td>
+      <td>Pi 4 or Pi 3B+ with a Behringer UCA222</td>
+      <td>no</td>
+      <td>ADR-049: block_size 64; plug the UCA222 alone, read the <code class="language-plaintext highlighter-rouge">[audio]</code> lines (any <code class="language-plaintext highlighter-rouge">refused:</code> step, the per-stream period/buffer lines, <code class="language-plaintext highlighter-rouge">x 3 (full-speed USB)</code>, and the <code class="language-plaintext highlighter-rouge">first 3 s:</code> peaks with signal on its input), then run 10 min reading telemetry xruns and <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and listen</td>
+    </tr>
+    <tr>
+      <td>43</td>
+      <td>granulator-playability-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig</td>
+      <td>no</td>
+      <td>ADR-052: latch the granulator with nothing recorded, play keys and hear clouds from the live input, check the release tail and that a granular drum stops after key-up, hold the sustain pedal through key-up and lift it, read telemetry xruns and <code class="language-plaintext highlighter-rouge">core_busy</code> with 6 held clouds</td>
+    </tr>
+    <tr>
+      <td>44</td>
+      <td>status-displays-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig with an HDMI monitor, an SSD1306 and an SH1106 OLED, a PCF8574 16x2 and 20x4 LCD, a Crystalfontz USB LCD</td>
+      <td>no</td>
+      <td>ADR-053: boot with each screen, read the <code class="language-plaintext highlighter-rouge">[display]</code> lines, record and play loops and check every field, unplug and replug each USB/I2C screen, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the <code class="language-plaintext highlighter-rouge">aloop-display</code> threads with the GUI at 1080p, and confirm xruns do not change</td>
+    </tr>
+    <tr>
+      <td>45</td>
+      <td>midi-chord-accuracy-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig with the APC Key25 and a key-LED controller</td>
+      <td>no</td>
+      <td>ADR-054: play 6-10 note chords and fast pad rolls on each controller (or burst them through <code class="language-plaintext highlighter-rouge">tcp/9401</code>), read telemetry <code class="language-plaintext highlighter-rouge">midi.max_input_us</code>, <code class="language-plaintext highlighter-rouge">max_led_us</code> and <code class="language-plaintext highlighter-rouge">led_deferred</code>, check every note sounds and every LED settles, confirm <code class="language-plaintext highlighter-rouge">[midi] SCHED_FIFO</code> in the log and xruns do not change</td>
+    </tr>
+    <tr>
+      <td>46</td>
+      <td>pitch-ffi-efficiency-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig, Pi 3B+</td>
+      <td>no</td>
+      <td>ADR-055: hot-deploy, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the audio thread idle and with 6 transpose voices held against the previous build, confirm the first 3 s report no xrun and pitch-lock and free-transpose witnesses read as before</td>
+    </tr>
+    <tr>
+      <td>47</td>
+      <td>arm-native-pass-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig, Pi 3B+</td>
+      <td>no</td>
+      <td>ADR-056: hot-deploy, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the audio thread with 6 transpose voices held against the previous build, check <code class="language-plaintext highlighter-rouge">chrt -p</code> and <code class="language-plaintext highlighter-rouge">taskset -p</code> for every aloop thread (only the worker on the audio core at FIFO), confirm no xrun while the boot effects load, export a clip, burst notes through <code class="language-plaintext highlighter-rouge">tcp/9401</code> with the controller unplugged</td>
+    </tr>
+    <tr>
+      <td>48</td>
+      <td>shifter-lpc-caching-witness</td>
+      <td>pending</td>
+      <td>Pi 4 rig</td>
+      <td>no</td>
+      <td>ADR-057: hot-deploy, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the audio thread with 6 transpose voices held at formant 0 and at formant 0.3 against the ADR-056 build, confirm free-transpose and formant witnesses read as before and xruns do not change</td>
     </tr>
   </tbody>
 </table>
