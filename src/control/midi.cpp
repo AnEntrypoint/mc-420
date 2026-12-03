@@ -423,18 +423,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const unsigned n = nowMs();
             if (n - lastScanMs >= kRescanMs) { lastScanMs = n; scan(); }
         }
-        if (surfaces.empty()) {
-            if (!warnedNoDevice) {
-                fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) -- params hold, will keep rescanning every 2s until one appears\n");
-                warnedNoDevice = true;
-            }
-            struct timespec ts{2, 0};
-            nanosleep(&ts, nullptr);
-            continue;
+        if (surfaces.empty() && !warnedNoDevice) {
+            fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) -- params hold, will keep rescanning every 2s until one appears\n");
+            warnedNoDevice = true;
         }
-        warnedNoDevice = false;
+        if (!surfaces.empty()) warnedNoDevice = false;
 
-        int waitMs = kPollTimeoutMs;
+        int waitMs = surfaces.empty() ? (int)kRescanMs : kPollTimeoutMs;
         const BeatPadClock waitClock = beatPadClockFrom(link);
         if (waitClock.live) {
             const int64_t untilUs = beatPadNextChangeMicros(waitClock) - waitClock.nowMicros - kFlashSpinUs;
