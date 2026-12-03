@@ -39,7 +39,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 31 | visual-metronome-beat-cue-onset | pending | hardware LED/cue witness | no | Visual beat cue onset is within 7 ms of the Link beat origin it marks |
 | 32 | pool-engine-hardware-witness | pending | Pi 4 rig | no | ADR-040 C++ loop engine and shared pool: hot-deploy, re-run the loop timing witnesses, read `pool` telemetry |
 | 33 | link-varispeed-release-hardware-witness | pending | Pi 4 rig plus Link peer | no | Varispeed release under Link snaps to the grid with no catch-up glide (ADR-040) |
-| 35 | boot-to-sound-timing | pending | Pi 4 rig | no | Time cold boot to first audio (ADR-041) and check Link still joins once the AP is up |
+| 35 | boot-to-sound-timing | pending | Pi 4 rig | no | Time cold boot to first audio (ADR-041, ADR-048, ADR-049: read the `[boot]` lines and `[rt-tune]` governor wait) and check Link still joins once the AP is up |
 | 36 | pitch-tracker-consolidation-hardware-witness | pending | Pi 4 rig | no | ADR-042: pitch-lock witness (`loopback-witness.js --lock`) and free-transpose witness on the new tracker, read `core_busy` |
 | 38 | rt-kernel-and-32-sample-witness | pending | Pi 4 rig, Pi 3B+, Zero 2 W | no | ADR-044: boot the PREEMPT_RT image, confirm `uname -v` shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read `alsa_roundtrip_samples` and the latency bias |
 | 34 | pi3-zero2-portable-bring-up | pending | Pi 3B+ / Zero 2 W hardware | no | Boot the generic aarch64 CI binary (ADR-043), measure core_busy and xruns |
@@ -47,6 +47,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 39 | native-vector-cost-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-045: read `core_busy` and `/proc/<tid>/stat` with pitch lock engaged on the vector build vs the previous build |
 | 40 | surge-synth-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry `synth` (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials |
 | 41 | apc40-launchkey-mk2-capture | pending | owner's APC40 mkII and Launchkey MK2 | no | ADR-047: capture every control with `aseqdump`/raw MIDI from a real unit, correct `controller_tables.h` where it differs (device knob channel, transport channel, fader-button and round-button LEDs), then set `witnessed` |
+| 42 | uca222-full-speed-witness | pending | Pi 4 or Pi 3B+ with a Behringer UCA222 | no | ADR-049: plug the UCA222 alone, read the `[audio] ... x 3 (full-speed USB)` open line, run 10 min reading telemetry xruns and `alsa_roundtrip_samples`, play through it |
 
 ## Offline witnesses, 2026-11-14
 

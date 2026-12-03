@@ -194,7 +194,8 @@ int main(int argc, char** argv) {
     printf("[aloop] %d Hz, %d-sample block, home-FX core %d, user-FX core %d, rtprio %d\n",
            cfg.sampleRate, cfg.blockSize, cfg.homeFxCore, cfg.userFxCore, cfg.rtPriority);
 
-    if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
+    cfg.memoryLocked = mlockall(MCL_CURRENT | MCL_FUTURE) == 0;
+    if (!cfg.memoryLocked)
         fprintf(stderr, "[aloop] warning: mlockall failed (need CAP_IPC_LOCK / rtprio limits)\n");
 
     aloop::LinkBridge link;

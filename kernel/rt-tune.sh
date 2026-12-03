@@ -15,27 +15,30 @@ else
 fi
 log "$CORES CPU core(s): audio cores $AUDIO_CORES, control core $CONTROL_CORE"
 
-CPU_N=0
-while [ "$CPU_N" -lt "$CORES" ]; do
-    GOV_PATH="/sys/devices/system/cpu/cpu$CPU_N/cpufreq/scaling_governor"
-    tries=0
-    while [ ! -w "$GOV_PATH" ] && [ "$tries" -lt 20 ]; do
-        sleep 0.1
-        tries=$((tries + 1))
-    done
-    if [ -w "$GOV_PATH" ]; then
-        echo performance > "$GOV_PATH"
-        applied=$(cat "$GOV_PATH" 2>/dev/null || echo "unreadable")
-        if [ "$applied" = "performance" ]; then
-            log "cpu$CPU_N governor -> performance (confirmed, ${tries}00ms wait)"
+pin_governors() {
+    waited=0
+    CPU_N=0
+    while [ "$CPU_N" -lt "$CORES" ]; do
+        GOV_PATH="/sys/devices/system/cpu/cpu$CPU_N/cpufreq/scaling_governor"
+        while [ ! -w "$GOV_PATH" ] && [ "$waited" -lt 50 ]; do
+            sleep 0.1
+            waited=$((waited + 1))
+        done
+        if [ -w "$GOV_PATH" ]; then
+            echo performance > "$GOV_PATH"
+            applied=$(cat "$GOV_PATH" 2>/dev/null || echo "unreadable")
+            if [ "$applied" = "performance" ]; then
+                log "cpu$CPU_N governor -> performance (confirmed, ${waited}00ms after boot tuning started)"
+            else
+                log "WARNING: cpu$CPU_N governor write succeeded but readback shows '$applied', not performance"
+            fi
         else
-            log "WARNING: cpu$CPU_N governor write succeeded but readback shows '$applied', not performance"
+            log "WARNING: cpu$CPU_N has no cpufreq/scaling_governor after 5s -- governor NOT pinned, schedutil's own periodic bookkeeping may still stall this core"
         fi
-    else
-        log "WARNING: cpu$CPU_N has no cpufreq/scaling_governor after 2s wait -- governor NOT pinned, schedutil's own periodic bookkeeping may still stall this core"
-    fi
-    CPU_N=$((CPU_N + 1))
-done
+        CPU_N=$((CPU_N + 1))
+    done
+}
+pin_governors </dev/null &
 for core in $AUDIO_CORES; do
     for st in /sys/devices/system/cpu/cpu$core/cpuidle/state*/disable; do
         [ -w "$st" ] && echo 1 > "$st" || true
