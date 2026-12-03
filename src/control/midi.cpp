@@ -560,21 +560,21 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (surfaces.size() != before) { publishSurfaceCard(); lastScanMs = nowMs() - kRescanMs; }
 
         {
-            unsigned n = nowMs();
-            grid.pollHolds(n, ps, link, audio);
+            unsigned now = nowMs();
+            grid.pollHolds(now, ps, link, audio);
             auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-            leds.refresh(n, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
-            leds.refreshBeatPads(n, grid, beatPadClockFrom(link), ledWrite);
+            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
             const int64_t ledStartUs = monotonicMicros();
-            flushLeds(n);
+            flushLeds(now);
             const uint32_t ledUs = (uint32_t)(monotonicMicros() - ledStartUs);
             if (ledUs > windowLedMaxUs) windowLedMaxUs = ledUs;
-            if (n - windowStartMs >= 1000) {
+            if (now - windowStartMs >= 1000) {
                 g_midiInputMaxUs.store(windowInputMaxUs, std::memory_order_relaxed);
                 g_midiLedMaxUs.store(windowLedMaxUs, std::memory_order_relaxed);
                 windowInputMaxUs = 0;
                 windowLedMaxUs = 0;
-                windowStartMs = n;
+                windowStartMs = now;
             }
         }
     }
