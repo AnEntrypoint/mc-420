@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
 
     aloop::ParamStore params;
     aloop::bindControlParams(params);
-    std::thread midiThread([&, dev = cfg.midiDevice]{ aloop::runMidiLoop(params, dev.c_str(), &audio, &link); });
+    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link); });
     midiThread.detach();
 
     if (!audio.start(cfg, &params, &link)) {

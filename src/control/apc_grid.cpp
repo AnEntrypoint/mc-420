@@ -452,7 +452,10 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         snprintf(name, sizeof name, "looper%d/hascontent", looper);
         ps.setByName(name, m_looperHasContent[looper] ? 1.0f : 0.0f);
     }
-    AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
+    if (now_ms - m_latencyTrimReadMs >= kLatencyTrimReadMs) {
+        m_latencyTrimReadMs = now_ms;
+        AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
+    }
     {
         const long bias = measuredLatencyBias(audio);
         if (bias != m_latencyBiasWritten) {

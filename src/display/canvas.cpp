@@ -43,6 +43,14 @@ int Canvas::text(int x, int y, const char* s, const Font& f, int scale, uint8_t 
         unsigned ch = (unsigned char)*s;
         if (ch < 32 || ch > 126) ch = '?';
         const uint8_t* g = f.rows + (size_t)(ch - 32) * (size_t)f.height;
+        if (scale == 1 && cx >= 0 && y >= 0 && cx + 8 <= m_w && y + f.height <= m_h) {
+            uint8_t* dst = &m_px[(size_t)y * (size_t)m_w + (size_t)cx];
+            for (int r = 0; r < f.height; r++, dst += m_w)
+                for (unsigned bits = g[r], b = 0; bits; bits = (bits << 1) & 0xFF, b++)
+                    if (bits & 0x80) dst[b] = c;
+            cx += f.advance;
+            continue;
+        }
         for (int r = 0; r < f.height; r++) {
             const uint8_t bits = g[r];
             if (!bits) continue;
