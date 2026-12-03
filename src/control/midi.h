@@ -2,6 +2,7 @@
 #define ALOOP_MIDI_H
 
 #include <atomic>
+#include <cstdint>
 #include <array>
 #include <string>
 #include <unordered_map>
@@ -60,6 +61,19 @@ void bindControlParams(ParamStore& ps);
 void runMidiLoop(ParamStore& ps, const char* device, class AudioThread* audioForLedLevels = nullptr, class LinkBridge* linkForTempoPropose = nullptr);
 
 int controlSurfaceCard();
+
+constexpr int kMidiInputPriorityBelowAudio = 5;
+
+struct MidiStats {
+    uint64_t events = 0;
+    uint32_t maxInputUs = 0;
+    uint32_t maxLedUs = 0;
+    uint64_t ledDeferred = 0;
+};
+
+MidiStats midiStats();
+
+void raiseMidiInputPriority(int audioPriority);
 
 }
 #endif

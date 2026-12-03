@@ -22,7 +22,9 @@ most important first:
 Everything comes from the same telemetry snapshot the UDP status reply uses. Each
 screen runs on its own low-priority thread on the control core. A screen that
 fails or is unplugged stops its thread, and the next scan (every 3 s) picks it up
-again. Nothing runs on the audio thread and no audio latency is added.
+again. While nothing is recorded or playing, no alert is up and the meters are
+quiet, every screen refreshes at a third of its rate. Nothing runs on the audio
+thread and no audio latency is added.
 
 ## Supported screens
 

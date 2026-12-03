@@ -38,6 +38,8 @@ constexpr int kScanMs = 3000;
 constexpr int kFbFrameMs = 33;
 constexpr int kOledFrameMs = 50;
 constexpr int kTextFrameMs = 125;
+constexpr int kIdleFrameFactor = 3;
+constexpr float kIdleLevel = 0.01f;
 constexpr size_t kThreadStack = 256 * 1024;
 constexpr int kNice = 10;
 constexpr const char* kCrystalfontzVid = "223b";
@@ -163,6 +165,11 @@ void release(const std::string& key) {
     g_active.erase(key);
 }
 
+bool idle(const DisplayStatus& s) {
+    return (s.transport == Transport::Empty || s.transport == Transport::Stopped) && s.alertLevel == AlertLevel::None &&
+           s.inLevel < kIdleLevel && s.outLevel < kIdleLevel;
+}
+
 template <typename Frame>
 void runFrames(int periodMs, Frame frame) {
     StatusTracker tracker;
@@ -170,9 +177,11 @@ void runFrames(int periodMs, Frame frame) {
         const int64_t start = nowMs();
         const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetry() : AudioThread::Telemetry{};
         const int sr = activeSampleRate();
-        if (!frame(tracker.update(t, sr > 0 ? sr : 48000, start))) return;
+        const DisplayStatus s = tracker.update(t, sr > 0 ? sr : 48000, start);
+        if (!frame(s)) return;
+        const int64_t target = idle(s) ? (int64_t)periodMs * kIdleFrameFactor : periodMs;
         const int64_t spent = nowMs() - start;
-        if (spent < periodMs) sleepMs((int)(periodMs - spent));
+        if (spent < target) sleepMs((int)(target - spent));
     }
 }
 
@@ -266,12 +275,11 @@ public:
         ioctl(m_fd, FBIOBLANK, FB_BLANK_UNBLANK);
         for (int y = 0; y < m_h; y++) memset(m_base + (size_t)y * m_stride, 0, (size_t)m_w * (size_t)m_bytes);
         m_prev.assign((size_t)kGuiWidth * kGuiHeight, 0xFF);
+        m_row.assign((size_t)kTileW * (size_t)m_scale * 4, 0);
         return true;
     }
 
     void show(const Canvas& c) {
-        constexpr int kTileW = 16, kTileH = 12;
-        std::vector<uint8_t> row((size_t)kTileW * (size_t)m_scale * 4);
         for (int ty = 0; ty < kGuiHeight; ty += kTileH)
             for (int tx = 0; tx < kGuiWidth; tx += kTileW) {
                 bool dirty = false;
@@ -281,6 +289,7 @@ public:
                 for (int y = ty; y < ty + kTileH; y++) {
                     const uint8_t* src = c.pixels() + (size_t)y * kGuiWidth + tx;
                     memcpy(&m_prev[(size_t)y * kGuiWidth + tx], src, kTileW);
+                    uint8_t* row = m_row.data();
                     size_t o = 0;
                     for (int x = 0; x < kTileW; x++) {
                         const uint32_t px = m_px[src[x]];
@@ -292,7 +301,7 @@ public:
                     }
                     for (int k = 0; k < m_scale; k++) {
                         uint8_t* dst = m_base + (size_t)(m_oy + y * m_scale + k) * m_stride + (size_t)(m_ox + tx * m_scale) * (size_t)m_bytes;
-                        memcpy(dst, row.data(), o);
+                        memcpy(dst, row, o);
                     }
                 }
             }
@@ -315,6 +324,8 @@ private:
     int m_bytes = 4, m_w = 0, m_h = 0, m_scale = 1, m_ox = 0, m_oy = 0;
     uint32_t m_px[kColorCount] = {};
     std::vector<uint8_t> m_prev;
+    std::vector<uint8_t> m_row;
+    static constexpr int kTileW = 16, kTileH = 12;
 };
 
 void framebufferSink(const std::string& path) {

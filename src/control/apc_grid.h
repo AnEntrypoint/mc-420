@@ -294,6 +294,8 @@ private:
 
     bool m_granulatorHeld = false;
     bool m_granulatorLatched = false;
+    unsigned m_latencyTrimReadMs = 0;
+    static constexpr unsigned kLatencyTrimReadMs = 250;
     float m_granDirectScanRate = 1.0f;
     float m_granFreeze = 0.0f;
     float m_granTransposeCents = 0.0f;

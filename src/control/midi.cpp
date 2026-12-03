@@ -21,6 +21,8 @@
 #include <algorithm>
 #include <memory>
 #include <cerrno>
+#include <pthread.h>
+#include <sched.h>
 
 #if __has_include(<alsa/asoundlib.h>)
 #include <alsa/asoundlib.h>
@@ -64,8 +66,32 @@ static bool samplerDrumsLoaded(AudioThread* audio) {
 }
 
 static std::atomic<int> g_controlSurfaceCard{-1};
+static std::atomic<uint64_t> g_midiEvents{0};
+static std::atomic<uint32_t> g_midiInputMaxUs{0};
+static std::atomic<uint32_t> g_midiLedMaxUs{0};
+static std::atomic<uint64_t> g_midiLedDeferred{0};
 
 int controlSurfaceCard() { return g_controlSurfaceCard.load(std::memory_order_relaxed); }
+
+MidiStats midiStats() {
+    MidiStats m;
+    m.events = g_midiEvents.load(std::memory_order_relaxed);
+    m.maxInputUs = g_midiInputMaxUs.load(std::memory_order_relaxed);
+    m.maxLedUs = g_midiLedMaxUs.load(std::memory_order_relaxed);
+    m.ledDeferred = g_midiLedDeferred.load(std::memory_order_relaxed);
+    return m;
+}
+
+void raiseMidiInputPriority(int audioPriority) {
+    const int prio = audioPriority - kMidiInputPriorityBelowAudio;
+    if (prio < 1) return;
+    sched_param sp{};
+    sp.sched_priority = prio;
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0)
+        fprintf(stderr, "[midi] SCHED_FIFO prio %d failed (need rtprio limit), MIDI input runs at normal priority\n", prio);
+    else
+        fprintf(stderr, "[midi] MIDI input thread SCHED_FIFO prio %d\n", prio);
+}
 
 constexpr int kBeatLeadMs = 30;
 constexpr int64_t kFlashSpinUs = 2000;
@@ -198,6 +224,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto sendTo = [](snd_rawmidi_t* out, const uint8_t* bytes, size_t n) -> bool {
         return out && snd_rawmidi_write(out, bytes, n) == (ssize_t)n;
     };
+    auto outRoom = [](snd_rawmidi_t* out) -> size_t {
+        snd_rawmidi_status_t* st;
+        snd_rawmidi_status_alloca(&st);
+        if (snd_rawmidi_status(out, st) < 0) return 0;
+        return snd_rawmidi_status_get_avail(st);
+    };
     auto closeSurface = [&](Surface& s, const char* why) {
         fprintf(stderr, "[midi] %s (%s) %s\n", s.dev, s.profile->name, why);
         if (s.out && s.profile->exitLen) sendTo(s.out, s.profile->exit, s.profile->exitLen);
@@ -208,11 +240,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto openSurface = [&](const char* dev, int card, const ControllerProfile& profile, bool known) -> bool {
         snd_rawmidi_t* in = nullptr;
         snd_rawmidi_t* out = nullptr;
-        if (snd_rawmidi_open(&in, &out, dev, SND_RAWMIDI_SYNC) < 0) {
+        if (snd_rawmidi_open(&in, &out, dev, SND_RAWMIDI_NONBLOCK) < 0) {
             in = nullptr; out = nullptr;
-            if (snd_rawmidi_open(&in, nullptr, dev, SND_RAWMIDI_SYNC) < 0) return false;
+            if (snd_rawmidi_open(&in, nullptr, dev, SND_RAWMIDI_NONBLOCK) < 0) return false;
         }
-        snd_rawmidi_nonblock(in, 1);
         auto s = std::make_unique<Surface>();
         s->in = in; s->out = out; s->card = card; s->known = known; s->profile = &profile;
         snprintf(s->dev, sizeof s->dev, "%s", dev);
@@ -288,13 +319,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         uint8_t d1 = msg.d1;
         uint8_t d2 = msg.d2;
         unsigned now = nowMs();
+        g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         if (audio) grid.attachSynth(audio->synth());
-        grid.pollHolds(now, ps, link, audio);
-        {
-            auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
-            leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
-        }
 
             if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps, audio ? audio->sampler() : nullptr); return; }
             if (channel == 0) {
@@ -367,9 +393,20 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (auto& s : surfaces) {
             if (!s->out) continue;
             snd_rawmidi_t* out = s->out;
-            s->logic->flush(ledShadow, ledShadowValid, n, [&](const uint8_t* b, size_t len) { return sendTo(out, b, len); });
+            size_t room = outRoom(out);
+            s->logic->flush(ledShadow, ledShadowValid, n, [&](const uint8_t* b, size_t len) {
+                if (len > room || !sendTo(out, b, len)) {
+                    room = 0;
+                    g_midiLedDeferred.fetch_add(1, std::memory_order_relaxed);
+                    return false;
+                }
+                room -= len;
+                return true;
+            });
         }
     };
+    uint32_t windowInputMaxUs = 0, windowLedMaxUs = 0;
+    unsigned windowStartMs = nowMs();
 
     bool warnedNoDevice = false;
     constexpr int kPollTimeoutMs = 100;
@@ -419,31 +456,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         pfds[connSlot].fd = injectConnFd;
         pfds[connSlot].events = POLLIN;
         int pr = poll(pfds.data(), (nfds_t)pfds.size(), waitMs);
-        if (waitClock.live) {
-            const BeatPadClock spinClock = beatPadClockFrom(link);
-            if (spinClock.live) {
-                const int64_t remainUs = beatPadNextChangeMicros(spinClock) - spinClock.nowMicros;
-                if (remainUs > 0 && remainUs <= kFlashSpinUs) {
-                    const int64_t spinUntil = monotonicMicros() + remainUs;
-                    while (monotonicMicros() < spinUntil) {}
-                }
-            }
-        }
-
-        const BeatPadClock clock = beatPadClockFrom(link);
-        if (clock.live) {
-            const int64_t leadMicros = static_cast<int64_t>(kBeatLeadMs) * 1000;
-            const int64_t nextBeatMicros = clock.beatStartMicros + clock.beatLenMicros;
-            const bool leadOpen = nextBeatMicros - clock.nowMicros <= leadMicros;
-            const int colourBeat = leadOpen ? (clock.beatIndex + 1) % static_cast<int>(kLinkQuantum) : clock.beatIndex;
-            if (leadOpen && nextBeatMicros != lastFlashNextMicros) {
-                lastFlashNextMicros = nextBeatMicros;
-                const int64_t flashStartMicros = nextBeatMicros - leadMicros;
-                const MetronomeState state = metronomeStateFor(colourBeat);
-                publishBeatPadMark(colourBeat, clock.nowMicros - flashStartMicros, clock.bpm, state.flash, state.background);
-            }
-        }
-
+        const int64_t serviceStartUs = monotonicMicros();
+        if (pr > 0) grid.pollHolds(nowMs(), ps, link, audio);
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
             if (c >= 0) {
@@ -511,6 +525,36 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 }
             }
         }
+        if (pr > 0) {
+            const uint32_t us = (uint32_t)(monotonicMicros() - serviceStartUs);
+            if (us > windowInputMaxUs) windowInputMaxUs = us;
+        }
+
+        if (waitClock.live) {
+            const BeatPadClock spinClock = beatPadClockFrom(link);
+            if (spinClock.live) {
+                const int64_t remainUs = beatPadNextChangeMicros(spinClock) - spinClock.nowMicros;
+                if (remainUs > 0 && remainUs <= kFlashSpinUs) {
+                    const int64_t spinUntil = monotonicMicros() + remainUs;
+                    while (monotonicMicros() < spinUntil) {}
+                }
+            }
+        }
+
+        const BeatPadClock clock = beatPadClockFrom(link);
+        if (clock.live) {
+            const int64_t leadMicros = static_cast<int64_t>(kBeatLeadMs) * 1000;
+            const int64_t nextBeatMicros = clock.beatStartMicros + clock.beatLenMicros;
+            const bool leadOpen = nextBeatMicros - clock.nowMicros <= leadMicros;
+            const int colourBeat = leadOpen ? (clock.beatIndex + 1) % static_cast<int>(kLinkQuantum) : clock.beatIndex;
+            if (leadOpen && nextBeatMicros != lastFlashNextMicros) {
+                lastFlashNextMicros = nextBeatMicros;
+                const int64_t flashStartMicros = nextBeatMicros - leadMicros;
+                const MetronomeState state = metronomeStateFor(colourBeat);
+                publishBeatPadMark(colourBeat, clock.nowMicros - flashStartMicros, clock.bpm, state.flash, state.background);
+            }
+        }
+
         const size_t before = surfaces.size();
         surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
         if (surfaces.size() != before) { publishSurfaceCard(); lastScanMs = nowMs() - kRescanMs; }
@@ -521,7 +565,17 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
             leds.refresh(n, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
             leds.refreshBeatPads(n, grid, beatPadClockFrom(link), ledWrite);
+            const int64_t ledStartUs = monotonicMicros();
             flushLeds(n);
+            const uint32_t ledUs = (uint32_t)(monotonicMicros() - ledStartUs);
+            if (ledUs > windowLedMaxUs) windowLedMaxUs = ledUs;
+            if (n - windowStartMs >= 1000) {
+                g_midiInputMaxUs.store(windowInputMaxUs, std::memory_order_relaxed);
+                g_midiLedMaxUs.store(windowLedMaxUs, std::memory_order_relaxed);
+                windowInputMaxUs = 0;
+                windowLedMaxUs = 0;
+                windowStartMs = n;
+            }
         }
     }
 #else
