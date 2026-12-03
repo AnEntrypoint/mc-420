@@ -47,7 +47,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 39 | native-vector-cost-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-045: read `core_busy` and `/proc/<tid>/stat` with pitch lock engaged on the vector build vs the previous build |
 | 40 | surge-synth-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry `synth` (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials |
 | 41 | apc40-launchkey-mk2-capture | pending | owner's APC40 mkII and Launchkey MK2 | no | ADR-047: capture every control with `aseqdump`/raw MIDI from a real unit, correct `controller_tables.h` where it differs (device knob channel, transport channel, fader-button and round-button LEDs), then set `witnessed` |
-| 42 | uca222-full-speed-witness | pending | Pi 4 or Pi 3B+ with a Behringer UCA222 | no | ADR-049: plug the UCA222 alone, read the `[audio] ... x 3 (full-speed USB)` open line, run 10 min reading telemetry xruns and `alsa_roundtrip_samples`, play through it |
+| 42 | uca222-full-speed-witness | pending | Pi 4 or Pi 3B+ with a Behringer UCA222 | no | ADR-049: block_size 64; plug the UCA222 alone, read the `[audio]` lines (any `refused:` step, the per-stream period/buffer lines, `x 3 (full-speed USB)`, and the `first 3 s:` peaks with signal on its input), then run 10 min reading telemetry xruns and `alsa_roundtrip_samples` and listen |
 
 ## Offline witnesses, 2026-11-14
 

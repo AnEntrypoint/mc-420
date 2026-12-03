@@ -301,26 +301,34 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
                                               SND_PCM_FORMAT_S24_3LE, SND_PCM_FORMAT_S16_LE };
     static const aloop::PcmFormat kOurs[] = { aloop::PcmFormat::S32, aloop::PcmFormat::S24In32, aloop::PcmFormat::Float32,
                                               aloop::PcmFormat::S24Packed, aloop::PcmFormat::S16 };
+    const char* dir = snd_pcm_stream(pcm) == SND_PCM_STREAM_CAPTURE ? "capture" : "playback";
+    auto refused = [&](const char* step, int err) {
+        fprintf(stderr, "[audio] %s %s at %u Hz, %d x %d frames: %s refused: %s\n",
+                snd_pcm_name(pcm), dir, rate, periods, period, step, snd_strerror(err));
+        return false;
+    };
     snd_pcm_hw_params_t* hw;
     snd_pcm_hw_params_alloca(&hw);
-    if (snd_pcm_hw_params_any(pcm, hw) < 0) return false;
-    if (snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED) < 0) return false;
+    int err = snd_pcm_hw_params_any(pcm, hw);
+    if (err < 0) return refused("hw_params_any", err);
+    if ((err = snd_pcm_hw_params_set_access(pcm, hw, SND_PCM_ACCESS_RW_INTERLEAVED)) < 0) return refused("interleaved access", err);
     int fi = -1;
     for (int i = 0; i < 5 && fi < 0; i++) if (snd_pcm_hw_params_test_format(pcm, hw, kAlsa[i]) == 0) fi = i;
-    if (fi < 0 || snd_pcm_hw_params_set_format(pcm, hw, kAlsa[fi]) < 0) return false;
+    if (fi < 0) return refused("every sample format", -EINVAL);
+    if ((err = snd_pcm_hw_params_set_format(pcm, hw, kAlsa[fi])) < 0) return refused(snd_pcm_format_name(kAlsa[fi]), err);
     unsigned chMin = 0, chMax = 0;
     snd_pcm_hw_params_get_channels_min(hw, &chMin);
     snd_pcm_hw_params_get_channels_max(hw, &chMax);
     unsigned ch = (unsigned)wantCh;
     if (chMin > 0 && ch < chMin) ch = chMin;
     if (chMax > 0 && ch > chMax) ch = chMax;
-    if (snd_pcm_hw_params_set_channels(pcm, hw, ch) < 0) return false;
-    if (snd_pcm_hw_params_set_rate(pcm, hw, rate, 0) < 0) return false;
+    if ((err = snd_pcm_hw_params_set_channels(pcm, hw, ch)) < 0) return refused("channel count", err);
+    if ((err = snd_pcm_hw_params_set_rate(pcm, hw, rate, 0)) < 0) return refused("sample rate", err);
     snd_pcm_uframes_t periodFrames = (snd_pcm_uframes_t)period;
-    snd_pcm_hw_params_set_period_size_near(pcm, hw, &periodFrames, nullptr);
+    if ((err = snd_pcm_hw_params_set_period_size_near(pcm, hw, &periodFrames, nullptr)) < 0) return refused("period size", err);
     snd_pcm_uframes_t bufSize = periodFrames * (snd_pcm_uframes_t)periods;
-    snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bufSize);
-    if (snd_pcm_hw_params(pcm, hw) < 0) return false;
+    if ((err = snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bufSize)) < 0) return refused("buffer size", err);
+    if ((err = snd_pcm_hw_params(pcm, hw)) < 0) return refused("hw_params", err);
     if (periodFrames != (snd_pcm_uframes_t)period)
         fprintf(stderr, "[audio] warning: device would not grant period=%d frames, got %lu — latency will not match block_size\n",
                 period, (unsigned long)periodFrames);
@@ -331,6 +339,9 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     snd_pcm_sw_params_set_avail_min(pcm, sw, periodFrames);
     if (snd_pcm_sw_params(pcm, sw) < 0)
         fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
+    fprintf(stderr, "[audio] %s %s: %u ch %s (device range %u-%u ch), period %lu, buffer %lu frames\n",
+            snd_pcm_name(pcm), dir, ch, snd_pcm_format_name(kAlsa[fi]), chMin, chMax,
+            (unsigned long)periodFrames, (unsigned long)bufSize);
     fmtOut = kOurs[fi];
     chOut = (int)ch;
     return true;
@@ -347,54 +358,72 @@ static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWan
     return false;
 }
 
-static void openInstrument(int period, int capWant, int playWant) {
-    InstrumentPcm in;
-    for (int attempt = 0; attempt < kAlsaOpenSeconds * 10 && g_running.load(); attempt++) {
+static bool openInstrumentPcms(InstrumentPcm& in, int maxAttempts) {
+    for (int attempt = 0; attempt < maxAttempts && g_running.load(); attempt++) {
         in.dev = aloop::resolveInstrumentDevice(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.audioDevice, attempt % 10 == 0);
         if (snd_pcm_open(&in.cap, in.dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
-            snd_pcm_open(&in.play, in.dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) break;
+            snd_pcm_open(&in.play, in.dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) return true;
         if (in.cap)  { snd_pcm_close(in.cap);  in.cap  = nullptr; }
         if (in.play) { snd_pcm_close(in.play); in.play = nullptr; }
         if (attempt == 0) fprintf(stderr, "[audio] ALSA open of %s failed — is the instrument USB audio interface plugged in? retrying...\n", in.dev.c_str());
         struct timespec ts{0, 100000000}; nanosleep(&ts, nullptr);
     }
-    if (!in.cap || !in.play) { g_instrument = in; return; }
+    return false;
+}
+
+static bool configureInstrument(InstrumentPcm& in, int period, int capWant, int playWant) {
     unsigned rates[3] = { (unsigned)g_cfg.sampleRate, 48000u, 44100u };
-    bool ok = false;
-    for (int r = 0; r < 3 && !ok; r++) {
+    for (int r = 0; r < 3; r++) {
         if (r > 0 && rates[r] == rates[0]) continue;
-        ok = configureInstrumentPair(in, rates[r], capWant, playWant, period);
+        if (configureInstrumentPair(in, rates[r], capWant, playWant, period)) return true;
     }
-    if (!ok && in.dev.rfind("hw:", 0) == 0) {
-        const std::string plugDev = "plug" + in.dev;
-        snd_pcm_t* plugCap = nullptr;
-        snd_pcm_t* plugPlay = nullptr;
-        if (snd_pcm_open(&plugCap, plugDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
-            snd_pcm_open(&plugPlay, plugDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) {
-            snd_pcm_close(in.cap);
-            snd_pcm_close(in.play);
-            in.cap = plugCap;
-            in.play = plugPlay;
-            ok = configureInstrumentPair(in, (unsigned)g_cfg.sampleRate, capWant, playWant, period);
-            if (ok) {
-                fprintf(stderr, "[audio] %s runs neither %d nor 44100 Hz natively -- using %s, ALSA resamples\n",
-                        in.dev.c_str(), g_cfg.sampleRate, plugDev.c_str());
-                in.dev = plugDev;
-            }
-        } else {
-            if (plugCap) snd_pcm_close(plugCap);
-            if (plugPlay) snd_pcm_close(plugPlay);
+    if (in.dev.rfind("hw:", 0) != 0) return false;
+    const std::string plugDev = "plug" + in.dev;
+    snd_pcm_t* plugCap = nullptr;
+    snd_pcm_t* plugPlay = nullptr;
+    if (snd_pcm_open(&plugCap, plugDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) != 0 ||
+        snd_pcm_open(&plugPlay, plugDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) != 0) {
+        if (plugCap) snd_pcm_close(plugCap);
+        if (plugPlay) snd_pcm_close(plugPlay);
+        return false;
+    }
+    snd_pcm_close(in.cap);
+    snd_pcm_close(in.play);
+    in.cap = plugCap;
+    in.play = plugPlay;
+    if (!configureInstrumentPair(in, (unsigned)g_cfg.sampleRate, capWant, playWant, period)) return false;
+    fprintf(stderr, "[audio] %s runs neither %d nor 44100 Hz natively -- using %s, ALSA resamples\n",
+            in.dev.c_str(), g_cfg.sampleRate, plugDev.c_str());
+    in.dev = plugDev;
+    return true;
+}
+
+static constexpr int kConfigureRounds = 5;
+
+static void openInstrument(int period, int capWant, int playWant) {
+    InstrumentPcm in;
+    for (int round = 0; round < kConfigureRounds && g_running.load(); round++) {
+        if (!openInstrumentPcms(in, round == 0 ? kAlsaOpenSeconds * 10 : 10)) break;
+        if (configureInstrument(in, period, capWant, playWant)) {
+            fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods x %d%s\n",
+                    in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period,
+                    in.periods, aloop::isFullSpeedUsbDevice(in.dev) ? " (full-speed USB)" : "");
+            g_cfg.sampleRate = (int)in.rate;
+            g_instrument = in;
+            return;
         }
+        fprintf(stderr, "[audio] %s accepted no usable rate/format/channel/buffer setting (round %d of %d) -- closing and retrying in 1 s\n",
+                in.dev.c_str(), round + 1, kConfigureRounds);
+        snd_pcm_close(in.cap);
+        snd_pcm_close(in.play);
+        in.cap = nullptr;
+        in.play = nullptr;
+        struct timespec ts{1, 0}; nanosleep(&ts, nullptr);
     }
-    if (!ok) {
-        fprintf(stderr, "[audio] warning: %s accepted no usable rate/format/channel setting -- audio may be silent\n", in.dev.c_str());
-        in.rate = (unsigned)g_cfg.sampleRate;
-    } else {
-        fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods x %d%s\n",
-                in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period,
-                in.periods, aloop::isFullSpeedUsbDevice(in.dev) ? " (full-speed USB)" : "");
-    }
-    g_cfg.sampleRate = (int)in.rate;
+    if (in.cap) snd_pcm_close(in.cap);
+    if (in.play) snd_pcm_close(in.play);
+    in.cap = nullptr;
+    in.play = nullptr;
     g_instrument = in;
 }
 #endif
@@ -687,7 +716,7 @@ static void* worker(void*) {
     snd_pcm_t* cap = g_instrument.cap;
     snd_pcm_t* play = g_instrument.play;
     if (!cap || !play) {
-        fprintf(stderr, "[audio] ALSA still unavailable after %ds — is the instrument USB audio interface plugged in? audio stays down until restart\n", kAlsaOpenSeconds);
+        fprintf(stderr, "[audio] no usable instrument interface (not present after %ds, or every setting refused: see the [audio] lines above) -- audio stays down until restart\n", kAlsaOpenSeconds);
     } else {
         snd_pcm_prepare(cap);
         snd_pcm_prepare(play);
@@ -729,6 +758,9 @@ static void* worker(void*) {
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
+        int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);
+        float signalCapPeak[2] = {0.0f, 0.0f};
+        float signalPlayPeak[2] = {0.0f, 0.0f};
         while (g_running.load()) {
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
@@ -755,6 +787,13 @@ static void* worker(void*) {
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
             pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
+            if (signalReportBlocks > 0) {
+                for (int i = 0; i < N * capCh; i++) {
+                    float a = std::fabs(capFloat[(size_t)i]);
+                    float& pk = signalCapPeak[i % capCh < 2 ? i % capCh : 1];
+                    if (a > pk) pk = a;
+                }
+            }
 
 #ifdef ALOOP_HAVE_FAUST_LOOP
             float monitorFoldVal = 0.0f;
@@ -1479,6 +1518,17 @@ static void* worker(void*) {
             snd_pcm_sframes_t playDelayFrames = 0;
             if (snd_pcm_delay(play, &playDelayFrames) < 0) playDelayFrames = 0;
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
+            if (signalReportBlocks > 0) {
+                for (int i = 0; i < N * playCh; i++) {
+                    float a = std::fabs(playFloat[(size_t)i]);
+                    float& pk = signalPlayPeak[i % playCh < 2 ? i % playCh : 1];
+                    if (a > pk) pk = a;
+                }
+                if (--signalReportBlocks == 0)
+                    fprintf(stderr, "[audio] first 3 s: capture peak ch1 %.4f ch2 %.4f, playback peak ch1 %.4f ch2 %.4f, xruns %llu\n",
+                            signalCapPeak[0], signalCapPeak[1], signalPlayPeak[0], signalPlayPeak[1],
+                            (unsigned long long)g_telem.xruns);
+            }
             floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
             snd_pcm_sframes_t w = snd_pcm_writei(play, playRaw.data(), N);
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
