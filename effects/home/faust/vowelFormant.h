@@ -96,7 +96,8 @@ struct LpcFormantShifter {
     }
 
     void resetFilterState() {
-        for (int i = 0; i < kOrder; i++) { m_whitenState[i] = 0.0f; m_recolorState[i] = 0.0f; }
+        for (int i = 0; i < 2 * kOrder; i++) { m_whitenState[i] = 0.0f; m_recolorState[i] = 0.0f; }
+        m_statePos = 0;
     }
 
     void setAnalysisPhase(int voiceIndex, int voiceCount) {
@@ -129,6 +130,8 @@ struct LpcFormantShifter {
         }
         reflectionToDirect(m_reflSourceNow, m_contraction, m_whitenCoeff);
         reflectionToDirect(m_reflShiftedNow, m_contraction, m_recolorCoeff);
+        m_whitenTaps = activeTaps(m_whitenCoeff);
+        m_recolorTaps = activeTaps(m_recolorCoeff);
     }
 
     inline void observe(float x) {
@@ -141,14 +144,17 @@ struct LpcFormantShifter {
         observe(x);
         if (!m_haveEnvelope) return x;
 
+        const float* whiten = m_whitenState + m_statePos;
+        const float* recolor = m_recolorState + m_statePos;
         float residual = x;
-        for (int j = 0; j < kOrder; j++) residual -= m_whitenCoeff[j] * m_whitenState[j];
-        for (int j = kOrder - 1; j > 0; j--) m_whitenState[j] = m_whitenState[j - 1];
-        m_whitenState[0] = x;
+        for (int j = 0; j < m_whitenTaps; j++) residual -= m_whitenCoeff[j] * whiten[j];
+        m_statePos = m_statePos == 0 ? kOrder - 1 : m_statePos - 1;
+        m_whitenState[m_statePos] = x;
+        m_whitenState[m_statePos + kOrder] = x;
 
         m_gainNow += (m_gainTarget - m_gainNow) * kGainGlidePerSample;
         float y = residual * m_gainNow;
-        for (int j = 0; j < kOrder; j++) y += m_recolorCoeff[j] * m_recolorState[j];
+        for (int j = 0; j < m_recolorTaps; j++) y += m_recolorCoeff[j] * recolor[j];
 
         if (y != y) { resetFilterState(); return x; }
         if (y > kOutputSaturationKnee || y < -kOutputSaturationKnee) {
@@ -157,8 +163,8 @@ struct LpcFormantShifter {
             const float over = fabsf(y) - kOutputSaturationKnee;
             y = sign * (kOutputSaturationKnee + span * tanhf(over / span));
         }
-        for (int j = kOrder - 1; j > 0; j--) m_recolorState[j] = m_recolorState[j - 1];
-        m_recolorState[0] = y;
+        m_recolorState[m_statePos] = y;
+        m_recolorState[m_statePos + kOrder] = y;
         return y;
     }
 
@@ -203,10 +209,17 @@ private:
         return true;
     }
 
+    static int activeTaps(const float* direct) {
+        int n = kOrder;
+        while (n > 0 && direct[n - 1] == 0.0f) n--;
+        return n;
+    }
+
     static void reflectionToDirect(const float* reflection, const float* contraction, float* direct) {
         float scratch[kOrder];
         for (int i = 0; i < kOrder; i++) direct[i] = 0.0f;
-        for (int i = 0; i < kOrder; i++) {
+        int used = activeTaps(reflection);
+        for (int i = 0; i < used; i++) {
             float k = reflection[i];
             for (int j = 0; j < i; j++) scratch[j] = direct[j] - k * direct[i - 1 - j];
             for (int j = 0; j < i; j++) direct[j] = scratch[j];
@@ -329,7 +342,9 @@ private:
     float m_reflSourceTarget[kOrder], m_reflShiftedTarget[kOrder];
     float m_reflSourceNow[kOrder], m_reflShiftedNow[kOrder];
     float m_whitenCoeff[kOrder], m_recolorCoeff[kOrder];
-    float m_whitenState[kOrder], m_recolorState[kOrder];
+    float m_whitenState[2 * kOrder], m_recolorState[2 * kOrder];
+    int   m_statePos = 0;
+    int   m_whitenTaps = kOrder, m_recolorTaps = kOrder;
     float m_gainTarget, m_gainNow;
     float m_octaves;
     float m_outputPeriodSamples;
