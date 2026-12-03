@@ -42,3 +42,18 @@ static inline void aloopDotAndEnergy(const float* a, const float* b, int n, floa
     ab = xab;
     aa = xaa;
 }
+
+static inline float aloopAbsMax(const float* x, int n) {
+    const AloopV4f zero = {0.0f, 0.0f, 0.0f, 0.0f};
+    AloopV4f m = zero;
+    int i = 0;
+    for (; i + 4 <= n; i += 4) {
+        AloopV4f a = aloopLoad4(x + i);
+        a = a < zero ? -a : a;
+        m = a > m ? a : m;
+    }
+    float p = 0.0f;
+    for (int k = 0; k < 4; k++) if (m[k] > p) p = m[k];
+    for (; i < n; i++) { float a = x[i] < 0.0f ? -x[i] : x[i]; if (a > p) p = a; }
+    return p;
+}
