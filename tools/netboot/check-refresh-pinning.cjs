@@ -24,7 +24,7 @@ execFileSync("tar", ["--numeric-owner", "-czf", archive, "-C", oldDir, "."]);
 const pin = "1111111111111111111111111111111111111111";
 const binary = path.join(newDir, "aloop");
 write(binary, "PINNED_BINARY");
-const names = ["home-fx-lv2", "guitar-lofi-fx-lv2", "pitchtracker-lv2", "delayverb-lv2"];
+const names = ["home-fx-lv2", "guitar-lofi-fx-lv2", "delayverb-lv2"];
 for (const n of names) {
   const b = path.join(lv2Src, n + ".lv2");
   write(path.join(b, n + ".ttl"), n + "_TTL");

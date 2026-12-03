@@ -109,6 +109,16 @@ namespace {
 std::atomic<bool> g_running{false};
 pthread_t g_worker;
 AudioThread::Telemetry g_telem{};
+std::atomic<uint32_t> g_telemSeq{0};
+AudioThread::Telemetry g_telemPublished{};
+
+void publishTelemetry() {
+    const uint32_t seq = g_telemSeq.load(std::memory_order_relaxed);
+    g_telemSeq.store(seq + 1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    std::memcpy(&g_telemPublished, &g_telem, sizeof g_telem);
+    g_telemSeq.store(seq + 2, std::memory_order_release);
+}
 std::atomic<int> g_activeSampleRate{48000};
 std::atomic<int> g_liveLatencyTrimSamples{0};
 AudioConfig g_cfg;
@@ -1576,6 +1586,7 @@ static void* worker(void*) {
                 snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), N);
                 if (ow < 0 && ow != -EAGAIN) snd_pcm_recover(otgPlay, (int)ow, 1);
             }
+            publishTelemetry();
         }
         if (otgPlay) snd_pcm_close(otgPlay);
         snd_pcm_close(cap); snd_pcm_close(play);
@@ -1623,7 +1634,14 @@ void AudioThread::stop() {
 }
 
 AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
-    Telemetry t = g_telem;
+    Telemetry t;
+    for (;;) {
+        const uint32_t before = g_telemSeq.load(std::memory_order_acquire);
+        if (before & 1u) { sched_yield(); continue; }
+        std::memcpy(&t, &g_telemPublished, sizeof t);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (g_telemSeq.load(std::memory_order_relaxed) == before) break;
+    }
     if (g_link) {
         const LinkBridge::BeatMark bm = g_link->beatMarkNow();
         t.beatMarkValid    = bm.valid;

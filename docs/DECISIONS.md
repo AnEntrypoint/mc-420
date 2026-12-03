@@ -921,3 +921,11 @@ Decision: every `ParamStore` name (the control map from `/etc/aloop-controls.con
 Decision: an engaged synth with no voice and output under 1e-5 for 1 s stops calling `SurgeSynthesizer::process()` and outputs zeros until the next note-on (the event queue is drained first, so the note's block renders). Reverb and delay tails ring out before the skip starts.
 
 Why: owner request, 2026-12-03: take any remaining step that improves the setup's efficiency. Measured (archive#boot-pool-synth-2026-12-03): the engaged idle synth cost 7.5-12.4 µs per 64-sample block on the host, 0.1 µs with the skip; a note after 5 s idle reads full level in its first 100 ms; tails with space 0.9 still ring past 3 s; `surge_bench` PASS with 0 arena fallbacks. Not measured: the Pi saving (a Cortex-A53/A72 runs Surge several times slower than this host).
+
+## ADR-051 — Telemetry is a consistent per-block snapshot; the unused pitchtracker bundle leaves the image (2026-12-03)
+
+Decision: the audio thread keeps writing its working `g_telem`, and at the end of every block it copies it (1,056 bytes, trivially copyable) into a published copy under a sequence lock; `AudioThread::snapshotTelemetry()` retries until it reads a copy no write overlapped. The writer never waits. Before, the telemetry socket and the MIDI thread (several snapshots per MIDI event for LEDs and looper decisions) copied `g_telem` while the audio thread wrote it: a data race, and the cause of the torn replies `despikedSpread()` was written to survive.
+
+Decision: the pitchtracker LV2 bundle, unloaded since ADR-042 and read by nothing (`pitchtracker_dir` was parsed into a config field no code read), is no longer downloaded or staged by `build-image.yml`, `image/lib-boot-tree.sh`, `image/serve-netboot-win.js` or `tools/netboot/refresh-apkovl.sh`, so every boot stops reading it from the overlay. `pitchtracker_dir` and `AudioConfig::pitchTrackerDir` are gone. `build-lv2.yml` still builds it as the ADR-042 CI reference.
+
+Why: owner request, 2026-12-03: remove remaining waste and technical debt that makes sense on architectural grounds, measured or not.
