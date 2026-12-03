@@ -34,6 +34,8 @@ power on
   ├─ 2. RT tuning applied  (/etc/local.d/10-rt-tune.start → kernel/rt-tune.sh)
   │      · governor=performance, deep C-states off on the audio cores
   │      · network/USB IRQs steered onto the control core (Core 2)
+  │      · the governor pin runs in the background (up to 5 s for cpufreq to appear),
+  │        so aloop never waits on it
   │      · (isolcpus/nohz_full/rcu_nocbs already set by kernel/cmdline.txt)
   │      WHY: so the audio cores meet the 1.333 ms deadline regardless of load.
   │
@@ -43,12 +45,15 @@ power on
   │
   ├─ 4. aloop process starts  (/opt/aloop/aloop --config /etc/aloop.conf)
   │      · reads aloop.conf (cores, RT priority, effect dirs, topology)
-  │      · mlockall(); the sample pool is mapped now and locked on a background thread
+  │      · mlockall(); the sample pool is mapped lock-on-fault (a short MCL_ONFAULT
+  │        window around its mmap) and locked on a background thread
   │      · spawns the audio threads SCHED_FIFO, pinned:
   │           Core 1 → home-FX,  Core 3 → user-FX,  Core 2 → control
   │      · the home Faust stack (dsp/aloop.dsp) compiles INTO this binary —
   │        no graph — and runs on Core 1
   │      · opens the instrument ALSA PCM and starts the audio loop at once
+  │        (2-period buffer; 3 on a full-speed USB 1.1 interface such as the UCA222,
+  │        4 only if a device refuses fewer)
   │      · the LV2 effects load on a background thread: /effects/home (guitar/lofi-fx),
   │        /effects/user and the two delayverb instances; they join the chain when loaded,
   │        and the signal passes dry until then

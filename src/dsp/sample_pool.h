@@ -20,7 +20,7 @@ public:
     SamplePool& operator=(const SamplePool&) = delete;
     ~SamplePool() { destroy(); }
 
-    bool init(size_t bytes);
+    bool init(size_t bytes, bool futureLocked = false);
     void destroy();
     void populate();
 
@@ -71,7 +71,7 @@ private:
     std::atomic<uint64_t> m_exhausted{0};
 };
 
-void samplePoolConfigure(size_t bytes);
+void samplePoolConfigure(size_t bytes, bool futureLocked = false);
 
 SamplePool& samplePool();
 

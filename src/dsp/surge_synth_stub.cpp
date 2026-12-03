@@ -11,6 +11,9 @@ bool SurgeSynth::startWorker(int, int, int) { return false; }
 void SurgeSynth::noteOn(int, int) {}
 void SurgeSynth::noteOff(int) {}
 void SurgeSynth::allNotesOff() {}
+void SurgeSynth::pitchBend(int) {}
+void SurgeSynth::modWheel(int) {}
+void SurgeSynth::sustain(bool) {}
 void SurgeSynth::setDial(int, int, float) {}
 void SurgeSynth::setEngaged(bool) {}
 void SurgeSynth::render(float* out, int n) {

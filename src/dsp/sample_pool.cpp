@@ -2,6 +2,9 @@
 
 #if defined(__linux__)
 #include <sys/mman.h>
+#ifndef MCL_ONFAULT
+#define MCL_ONFAULT 4
+#endif
 #endif
 #include <cstdio>
 #include <new>
@@ -10,7 +13,7 @@
 
 namespace aloop {
 
-bool SamplePool::init(size_t bytes) {
+bool SamplePool::init(size_t bytes, bool futureLocked) {
     destroy();
     const size_t chunkBytes = sizeof(float) * (size_t)kChunkSamples;
     size_t count = bytes / chunkBytes;
@@ -18,7 +21,9 @@ bool SamplePool::init(size_t bytes) {
     if (count >= (size_t)kNone) count = (size_t)kNone - 1;
     m_mapBytes = count * chunkBytes;
 #if defined(__linux__)
+    const bool onFault = futureLocked && mlockall(MCL_FUTURE | MCL_ONFAULT) == 0;
     void* p = mmap(nullptr, m_mapBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (onFault) mlockall(MCL_FUTURE);
     if (p != MAP_FAILED) {
         m_base = static_cast<float*>(p);
         m_mapped = true;
@@ -70,15 +75,17 @@ void SamplePool::destroy() {
 
 namespace {
 size_t g_requestedPoolBytes = 0;
+bool g_futureLocked = false;
 }
 
-void samplePoolConfigure(size_t bytes) {
+void samplePoolConfigure(size_t bytes, bool futureLocked) {
     g_requestedPoolBytes = bytes;
+    g_futureLocked = futureLocked;
 }
 
 SamplePool& samplePool() {
     static SamplePool pool;
-    static const bool ready = pool.init(g_requestedPoolBytes ? g_requestedPoolBytes : samplePoolDefaultBytes());
+    static const bool ready = pool.init(g_requestedPoolBytes ? g_requestedPoolBytes : samplePoolDefaultBytes(), g_futureLocked);
     (void)ready;
     return pool;
 }

@@ -175,7 +175,7 @@ from where it is toward the end it is turned to, so switching layers never jumps
 | 4 (51) | Morph | Motion rate (LFO 0.05 to 20 Hz) |
 | 5 (54) | Cutoff | Motion depth (LFO into morph, timbre and cutoff) |
 | 6 (55) | Resonance | Aux: the model's second output mixed in |
-| 7 (57) | Contour: pluck to pad (amp and filter envelopes together) | Voice: poly below half, mono legato with rising glide above |
+| 7 (57) | Contour: pluck, then keys (full sustain from about a third), then pad with slow attack and long release (amp and filter envelopes together); starts at keys | Voice: poly below half, mono legato with rising glide above |
 | 8 (53) | Space: reverb, then delay past half | Octave -2 to +2 |
 
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
@@ -183,6 +183,12 @@ while SHIFT is held, records into loops like the instrument inputs, and goes
 through the input effects. Turning a synth knob while SHIFT is held cancels
 SHIFT's loop-resample fold for the rest of that hold, so reaching the second layer
 does not mute the live input; SHIFT alone still folds, with the synth on top.
+
+While the synth is engaged the sustain pedal holds its notes (SHIFT plus sustain
+still toggles the latch and holds nothing), the pitch wheel or strip (absolute
+pitch, CC 52; the crossfader on the APC40) bends it up to two semitones either way
+instead of bending the pitch-lock stage, and the mod wheel (CC 1) opens its cutoff
+and timbre. Releasing the synth lets go of the pedal and centres the bend.
 
 ## 6-voice polyphonic pitch-lock (SHIFT + keybed)
 

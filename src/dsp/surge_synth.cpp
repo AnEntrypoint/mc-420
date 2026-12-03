@@ -16,7 +16,7 @@ namespace aloop {
 
 namespace {
 
-enum EventType : uint8_t { EvNoteOn, EvNoteOff, EvAllOff, EvDial, EvEngage };
+enum EventType : uint8_t { EvNoteOn, EvNoteOff, EvAllOff, EvDial, EvEngage, EvBend, EvCC };
 
 struct NullLayer : SurgeSynthesizer::PluginLayer {
     void surgeParameterUpdated(const SurgeSynthesizer::ID&, float) override {}
@@ -30,7 +30,7 @@ constexpr int kFilterModelTypes[SurgeSynth::kFilterModels] = {
 };
 
 constexpr float kDefaults[SurgeSynth::kLayers][SurgeSynth::kDials] = {
-    {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.35f, 0.3f},
+    {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
     {0.06f, 0.6f, 0.1f, 0.4f, 0.0f, 0.0f, 0.0f, 0.5f},
 };
 
@@ -128,10 +128,11 @@ struct SurgeSynth::Impl {
 
     void applyContour(float t) {
         auto& sc = scene();
-        float attack = logLerp(0.001f, 1.5f, t * t);
-        float decay = logLerp(0.12f, 4.0f, t);
-        float sustain = std::clamp((t - 0.3f) / 0.4f, 0.0f, 1.0f);
-        float release = logLerp(0.04f, 5.0f, t);
+        float attack = t < 0.5f ? logLerp(0.001f, 0.01f, t / 0.5f) : logLerp(0.01f, 2.0f, std::pow((t - 0.5f) / 0.5f, 1.5f));
+        float decay = logLerp(0.1f, 2.5f, std::min(1.0f, t / 0.6f));
+        float s = std::clamp((t - 0.15f) / 0.25f, 0.0f, 1.0f);
+        float sustain = s * s * (3.0f - 2.0f * s);
+        float release = logLerp(0.08f, 6.0f, t);
         for (int e = 0; e < 2; e++) {
             auto& env = sc.adsr[e];
             setSeconds(env.a, attack);
@@ -173,6 +174,8 @@ struct SurgeSynth::Impl {
         if (Parameter* m = fxParam(fxslot_send1, "Mix")) set01(*m, 1.0f);
         if (Parameter* m = fxParam(fxslot_send2, "Mix")) set01(*m, 1.0f);
         if (Parameter* fb = fxParam(fxslot_send2, "Feedback")) set01(*fb, 0.55f);
+        modDepth(sc.filterunit[0].cutoff, ms_modwheel, 0.3f);
+        modDepth(sc.osc[0].p[TwistOscillator::twist_timbre], ms_modwheel, 0.4f);
         for (int l = 0; l < kLayers; l++)
             for (int d = 0; d < kDials; d++) {
                 dial[l][d] = kDefaults[l][d];
@@ -287,6 +290,9 @@ void SurgeSynth::noteOn(int note, int velocity) {
 }
 void SurgeSynth::noteOff(int note) { push({EvNoteOff, (uint8_t)std::clamp(note, 0, 127), 0, 0.0f}); }
 void SurgeSynth::allNotesOff() { push({EvAllOff, 0, 0, 0.0f}); }
+void SurgeSynth::pitchBend(int value) { push({EvBend, 0, 0, (float)std::clamp(value, -8192, 8191)}); }
+void SurgeSynth::modWheel(int value) { push({EvCC, 1, (uint8_t)std::clamp(value, 0, 127), 0.0f}); }
+void SurgeSynth::sustain(bool down) { push({EvCC, 64, (uint8_t)(down ? 127 : 0), 0.0f}); }
 void SurgeSynth::setDial(int layer, int dial, float v01) {
     if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
     push({EvDial, (uint8_t)layer, (uint8_t)dial, std::clamp(v01, 0.0f, 1.0f)});
@@ -302,13 +308,19 @@ void SurgeSynth::apply(const Event& e) {
     case EvNoteOn: s->playNote(0, (char)e.a, (char)e.b, 0); break;
     case EvNoteOff: s->releaseNote(0, (char)e.a, 0); break;
     case EvAllOff: s->allNotesOff(); break;
+    case EvBend: s->pitchBend(0, (int)e.v); break;
+    case EvCC: s->channelController(0, e.a, e.b); break;
     case EvDial:
         m_impl->dial[e.a][e.b] = e.v;
         m_impl->applyDial(e.a, e.b);
         break;
     case EvEngage:
         m_gainTarget = e.a ? 1.0f : 0.0f;
-        if (!e.a) s->allNotesOff();
+        if (!e.a) {
+            s->channelController(0, 64, 0);
+            s->pitchBend(0, 0);
+            s->allNotesOff();
+        }
         break;
     }
 }
@@ -361,7 +373,7 @@ void SurgeSynth::govern(double seconds, int n) {
             m_cooldown = (int)(kShedCooldownSeconds * m_sampleRate / n);
             int playing = s->getNonUltrareleaseVoices(0);
             bool shed = false;
-            for (SurgeVoice* v : s->voices[0]) {
+            if (playing > 1) for (SurgeVoice* v : s->voices[0]) {
                 if (!v->state.uberrelease) {
                     v->uber_release();
                     m_shed.fetch_add(1, std::memory_order_relaxed);

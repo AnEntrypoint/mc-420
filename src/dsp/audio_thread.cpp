@@ -289,12 +289,13 @@ struct InstrumentPcm {
     int capCh = 0;
     int playCh = 0;
     unsigned rate = 0;
+    int periods = 2;
     std::string dev;
 };
 static InstrumentPcm g_instrument;
 static constexpr int kAlsaOpenSeconds = 30;
 
-static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period,
+static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period, int periods,
                                    aloop::PcmFormat& fmtOut, int& chOut) {
     static const snd_pcm_format_t kAlsa[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_FLOAT_LE,
                                               SND_PCM_FORMAT_S24_3LE, SND_PCM_FORMAT_S16_LE };
@@ -317,7 +318,7 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     if (snd_pcm_hw_params_set_rate(pcm, hw, rate, 0) < 0) return false;
     snd_pcm_uframes_t periodFrames = (snd_pcm_uframes_t)period;
     snd_pcm_hw_params_set_period_size_near(pcm, hw, &periodFrames, nullptr);
-    snd_pcm_uframes_t bufSize = periodFrames * 2;
+    snd_pcm_uframes_t bufSize = periodFrames * (snd_pcm_uframes_t)periods;
     snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bufSize);
     if (snd_pcm_hw_params(pcm, hw) < 0) return false;
     if (periodFrames != (snd_pcm_uframes_t)period)
@@ -336,10 +337,14 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
 }
 
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
-    if (!configureInstrumentPcm(in.cap, rate, capWant, period, in.capFmt, in.capCh)) return false;
-    if (!configureInstrumentPcm(in.play, rate, playWant, period, in.playFmt, in.playCh)) return false;
-    in.rate = rate;
-    return true;
+    for (int periods = aloop::instrumentBufferPeriods(in.dev); periods <= 4; periods++) {
+        if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh)) continue;
+        if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh)) continue;
+        in.periods = periods;
+        in.rate = rate;
+        return true;
+    }
+    return false;
 }
 
 static void openInstrument(int period, int capWant, int playWant) {
@@ -385,8 +390,9 @@ static void openInstrument(int period, int capWant, int playWant) {
         fprintf(stderr, "[audio] warning: %s accepted no usable rate/format/channel setting -- audio may be silent\n", in.dev.c_str());
         in.rate = (unsigned)g_cfg.sampleRate;
     } else {
-        fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods\n",
-                in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period);
+        fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods x %d%s\n",
+                in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period,
+                in.periods, aloop::isFullSpeedUsbDevice(in.dev) ? " (full-speed USB)" : "");
     }
     g_cfg.sampleRate = (int)in.rate;
     g_instrument = in;
@@ -1534,7 +1540,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
     cfg_ = cfg; g_cfg = cfg; g_params = params; g_link = link;
     {
         const size_t poolBytes = cfg.poolMb > 0 ? (size_t)cfg.poolMb * 1024u * 1024u : samplePoolDefaultBytes();
-        samplePoolConfigure(poolBytes);
+        samplePoolConfigure(poolBytes, cfg.memoryLocked);
         if (samplePool().totalChunks() == 0) {
             fprintf(stderr, "[audio] fatal: could not allocate the %zu MiB sample pool\n", poolBytes >> 20);
             return false;

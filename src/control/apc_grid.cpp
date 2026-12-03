@@ -588,6 +588,10 @@ void ApcGrid::applyPreset(int p, ParamStore& ps) {
 }
 
 void ApcGrid::onModWheel(uint8_t data2, ParamStore& ps) {
+    if (m_synthEngaged && m_synth) {
+        m_synth->modWheel(data2);
+        return;
+    }
     if (m_keysMode == KeysMode::MultiKey) return;
     bool inDeadzone = (data2 >= 59 && data2 <= 69);
     if (!m_liveEngaged) { ps.setByName("fx/pitchbend_engaged", 0.0f); ps.setByName("fx/pitchbend", 0.0f); return; }
@@ -601,6 +605,10 @@ void ApcGrid::onModWheel(uint8_t data2, ParamStore& ps) {
     }
 }
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
+    if (m_synthEngaged && m_synth) {
+        m_synth->pitchBend(((int)data2 - 64) * 128);
+        return;
+    }
     if (m_keysMode == KeysMode::MultiKey) return;
     if (!m_liveEngaged) { ps.setByName("fx/pitchbend_engaged", 0.0f); ps.setByName("fx/pitchbend", 0.0f); return; }
     float semis = (data2 / 127.0f) * 24.0f - 12.0f;
@@ -809,9 +817,11 @@ void ApcGrid::onSustainPedal(bool down, ParamStore& ps) {
             fprintf(stderr, "[sustain] latch %s\n", m_sustainLatched ? "on" : "off");
         } else {
             m_sustainHeld = true;
+            if (m_synth) m_synth->sustain(true);
         }
     } else {
         m_sustainHeld = false;
+        if (m_synth) m_synth->sustain(false);
     }
     applySustainLatch(ps);
 }

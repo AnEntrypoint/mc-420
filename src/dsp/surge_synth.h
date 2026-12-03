@@ -27,6 +27,9 @@ public:
     void noteOn(int note, int velocity);
     void noteOff(int note);
     void allNotesOff();
+    void pitchBend(int value);
+    void modWheel(int value);
+    void sustain(bool down);
     void setDial(int layer, int dial, float v01);
     void setEngaged(bool on);
 

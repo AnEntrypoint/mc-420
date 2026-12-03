@@ -28,6 +28,35 @@ inline std::string cardIdOfDevice(const std::string& dev) {
     return comma == std::string::npos ? rest : rest.substr(0, comma);
 }
 
+inline int cardIndexOfDevice(const std::string& dev, const std::string& procRoot = "/proc/asound") {
+    const std::string id = cardIdOfDevice(dev);
+    if (id.empty()) return -1;
+    if (id.find_first_not_of("0123456789") == std::string::npos) return std::stoi(id);
+    for (int i = 0; i < 32; i++)
+        if (readFirstLine(procRoot + "/card" + std::to_string(i) + "/id") == id) return i;
+    return -1;
+}
+
+inline bool isFullSpeedUsbDevice(const std::string& dev, const std::string& procRoot = "/proc/asound") {
+    const int index = cardIndexOfDevice(dev, procRoot);
+    if (index < 0) return false;
+    std::ifstream cards(procRoot + "/cards");
+    std::string line;
+    bool inCard = false;
+    while (std::getline(cards, line)) {
+        std::istringstream iss(line);
+        int i = -1;
+        iss >> i;
+        if (!iss.fail()) { inCard = i == index; continue; }
+        if (inCard && (line.find(", full speed") != std::string::npos || line.find(", low speed") != std::string::npos)) return true;
+    }
+    return false;
+}
+
+inline int instrumentBufferPeriods(const std::string& dev, const std::string& procRoot = "/proc/asound") {
+    return isFullSpeedUsbDevice(dev, procRoot) ? 3 : 2;
+}
+
 inline std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName,
                                            const std::string& excludeDevice, bool logMiss,
                                            const std::string& procRoot = "/proc/asound") {

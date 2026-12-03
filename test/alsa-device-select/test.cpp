@@ -12,7 +12,7 @@ static void put(const std::string& p, const std::string& text) {
     fclose(f);
 }
 
-struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; };
+struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; const char* longname = nullptr; };
 
 static std::string makeTree(const std::string& root, const Card* cards, int n) {
     mk(root);
@@ -20,7 +20,7 @@ static std::string makeTree(const std::string& root, const Card* cards, int n) {
     for (int i = 0; i < n; i++) {
         const Card& c = cards[i];
         char line[256];
-        snprintf(line, sizeof line, "%2d [%-15s]: %s\n                      %s\n", c.index, c.id, c.name, c.name);
+        snprintf(line, sizeof line, "%2d [%-15s]: %s\n                      %s\n", c.index, c.id, c.name, c.longname ? c.longname : c.name);
         list += line;
         std::string dir = root + "/card" + std::to_string(c.index);
         mk(dir);
@@ -71,6 +71,29 @@ int main() {
     std::string r3 = makeTree(base + "/none", none, 1);
     expect("no full-duplex card keeps the configured device",
            aloop::resolveInstrumentDevice("hw:0,0", "", "hw:UAC2Gadget,0", false, r3), "hw:0,0");
+
+    const Card usb[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "CODEC", "USB-Audio - USB Audio CODEC", true, true, true,
+          "Burr-Brown from TI USB Audio CODEC at usb-3f980000.usb-1.3, full speed" },
+        { 2, "USB", "USB-Audio - Scarlett 2i2 USB", true, true, true,
+          "Focusrite Scarlett 2i2 USB at usb-0000:01:00.0-1.2, high speed" },
+    };
+    std::string r4 = makeTree(base + "/usb", usb, 3);
+    expect("a full-speed USB 1.1 card (UCA222) is detected by number",
+           aloop::isFullSpeedUsbDevice("hw:1,0", r4) ? "yes" : "no", "yes");
+    expect("a full-speed USB 1.1 card is detected by id through plughw",
+           aloop::isFullSpeedUsbDevice("plughw:CODEC,0", r4) ? "yes" : "no", "yes");
+    expect("a high-speed USB card is not full speed",
+           aloop::isFullSpeedUsbDevice("hw:2,0", r4) ? "yes" : "no", "no");
+    expect("full-speed USB gets a three-period buffer",
+           std::to_string(aloop::instrumentBufferPeriods("hw:1,0", r4)), "3");
+    expect("high-speed USB keeps the two-period buffer",
+           std::to_string(aloop::instrumentBufferPeriods("hw:2,0", r4)), "2");
+    expect("an onboard card keeps the two-period buffer",
+           std::to_string(aloop::instrumentBufferPeriods("hw:0,0", r4)), "2");
+    expect("an unknown card keeps the two-period buffer",
+           std::to_string(aloop::instrumentBufferPeriods("hw:7,0", r4)), "2");
 
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;

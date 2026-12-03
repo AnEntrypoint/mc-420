@@ -44,6 +44,7 @@ struct AudioConfig {
     int usbChunkMinutes = 10;
     int usbChunkCount = 6;
     int poolMb = 0;
+    bool memoryLocked = false;
     int synthVoices = 0;
     int synthCore = -2;
     int synthArenaMb = 16;
