@@ -49,9 +49,9 @@ fi
 
 mkdir -p "$WORK/ovl"
 tar -xzf "$ARCHIVE" -C "$WORK/ovl"
-find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name pitchtracker ! -name delayverb -exec rm -rf {} +
+find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name delayverb -exec rm -rf {} +
 mkdir -p "$WORK/ovl/effects/home" \
-         "$WORK/ovl/effects/pitchtracker" "$WORK/ovl/effects/delayverb" \
+         "$WORK/ovl/effects/delayverb" \
          "$WORK/ovl/opt/aloop" "$WORK/ovl/etc/init.d"
 
 STAGED=0
@@ -62,7 +62,7 @@ stage_bundles() {
     name=$(basename "$bundle")
     case "$name" in
       aloop.lv2) continue ;;
-      pitchtracker.lv2) dest="$WORK/ovl/effects/pitchtracker" ;;
+      pitchtracker.lv2) continue ;;
       delayverb.lv2) dest="$WORK/ovl/effects/delayverb" ;;
       *) dest="$WORK/ovl/effects/home" ;;
     esac
@@ -72,7 +72,7 @@ stage_bundles() {
   done
 }
 
-for dir in home pitchtracker delayverb; do
+for dir in home delayverb; do
   for old in "$WORK/ovl/effects/$dir"/*.lv2; do
     if [ -d "$old" ]; then rm -rf "$old"; fi
   done
@@ -85,7 +85,7 @@ if [ -n "$LV2_SOURCE" ]; then
 else
   LV2_RUN=$(green_run build-lv2.yml)
   [ -n "$LV2_RUN" ] || { echo "no green build-lv2 run for pin $PIN" >&2; exit 4; }
-  for name in home-fx-lv2 guitar-lofi-fx-lv2 pitchtracker-lv2 delayverb-lv2; do
+  for name in home-fx-lv2 guitar-lofi-fx-lv2 delayverb-lv2; do
     dest="$WORK/artifacts/$name"
     fetch_artifact "$LV2_RUN" "$name" "$dest"
     stage_bundles "$dest"

@@ -104,7 +104,7 @@ compiled into the firmware:
 - The **home stack** is two Faust halves (`dsp/aloop_pre.dsp` and
   `dsp/aloop_post.dsp`) compiled into the `aloop` binary around the
   `delayverb.lv2` split, plus LV2 bundles loaded by directory at boot
-  (`/effects/home`, `/effects/pitchtracker`). The
+  (`/effects/home`, `/effects/delayverb`). The
   granulator is C++ `Sampler`. All of it runs on the one RT worker on Core 1.
 - **You** drop your own `.lv2` bundle into `/effects/user/` on the SD card and it
   loads at service start on that same worker — write it in

@@ -120,7 +120,7 @@ boot_tree_apkovl() {
   _work="$1"; _boot="$2"
   OVL="$_work/ovl"
   mkdir -p "$OVL/etc/local.d" "$OVL/etc/runlevels/boot" "$OVL/etc/runlevels/default" \
-           "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/pitchtracker" "$OVL/effects/delayverb"
+           "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/delayverb"
 
   touch "$OVL/etc/.default_boot_services"
 
@@ -176,12 +176,6 @@ boot_tree_apkovl() {
     echo "[boot-tree] laid in home-FX LV2: $(ls "$OVL/effects/home")"
   else
     echo "[boot-tree] WARNING: no LV2_DIR — boot tree has no home-FX effects bundle"
-  fi
-  if [ -n "${PITCHTRACKER_LV2_DIR:-}" ] && [ -d "${PITCHTRACKER_LV2_DIR}" ]; then
-    find "${PITCHTRACKER_LV2_DIR}" -maxdepth 2 -name 'pitchtracker.lv2' -exec cp -r {} "$OVL/effects/pitchtracker/" \;
-    echo "[boot-tree] laid in PitchTracker LV2: $(ls "$OVL/effects/pitchtracker")"
-  else
-    echo "[boot-tree] WARNING: no PITCHTRACKER_LV2_DIR — boot tree has no PitchTracker bundle, multitranspose.dsp's pitch-lock will silently read the tracker's compiled-in default (silence/floor) forever"
   fi
   if [ -n "${DELAYVERB_LV2_DIR:-}" ] && [ -d "${DELAYVERB_LV2_DIR}" ]; then
     find "${DELAYVERB_LV2_DIR}" -maxdepth 2 -name 'delayverb.lv2' -exec cp -r {} "$OVL/effects/delayverb/" \;
