@@ -127,6 +127,8 @@ boot_tree_apkovl() {
   cp "$ROOT/kernel/rt-tune.sh"        "$OVL/etc/local.d/10-rt-tune.start"
   mkdir -p "$OVL/etc/modprobe.d"
   cp "$ROOT/kernel/snd-usb-audio.conf" "$OVL/etc/modprobe.d/aloop-usb-audio.conf"
+  mkdir -p "$OVL/etc/modules-load.d"
+  printf 'i2c-dev\n' > "$OVL/etc/modules-load.d/aloop-display.conf"
   cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
   cp "$ROOT/src/usb/usb-automount-setup.sh" "$OVL/etc/local.d/25-usb-automount.start"
   cp "$ROOT/src/usb/usb-automount.sh" "$OVL/opt/aloop/usb-automount.sh"

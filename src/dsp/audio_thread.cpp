@@ -1301,6 +1301,7 @@ static void* worker(void*) {
             g_telem.inPeak = inPeak;
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = 0;
             g_sampler->renderInto(samplerBuf.data(), N);
+            g_telem.granulatorOn = g_sampler->granulatorEnabled();
             for (int i = 0; i < N; i++) fin[i] += (float)samplerBuf[(size_t)i] / 32768.0f;
             if (g_params) {
                 static float foldGain = 0.0f;

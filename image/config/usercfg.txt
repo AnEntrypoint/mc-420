@@ -6,3 +6,4 @@ boot_delay=0
 disable_splash=1
 initial_turbo=60
 dtoverlay=disable-bt
+dtparam=i2c_arm=on

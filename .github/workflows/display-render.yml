@@ -1,0 +1,46 @@
+name: display-render
+
+on:
+  push:
+    paths:
+      - 'src/display/**'
+      - 'src/dsp/audio_thread.h'
+      - 'tools/display-render/**'
+      - '.github/workflows/display-render.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render-and-protocols:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the renderer and the protocol tests
+        run: |
+          g++ -O2 -std=c++17 -Wall -Wextra -Werror -I src tools/display-render/render_display.cpp \
+            src/display/status.cpp src/display/text_layout.cpp src/display/canvas.cpp src/display/gui.cpp -o render_display
+          g++ -O2 -std=c++17 -Wall -Wextra -Werror -I src tools/display-render/test_drivers.cpp \
+            src/display/drivers.cpp src/display/text_layout.cpp src/display/status.cpp src/display/canvas.cpp -o test_drivers
+          g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -I src src/display/display.cpp
+
+      - name: Protocol byte streams
+        run: ./test_drivers
+
+      - name: Render every layout for every scenario
+        run: |
+          mkdir -p display-render
+          ./render_display display-render
+
+      - name: Upload the renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: display-render
+          path: display-render
+          if-no-files-found: error
+          retention-days: 14

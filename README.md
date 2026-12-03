@@ -93,7 +93,8 @@ punch-in-live performance instrument:
   `enableStartStopSync(false)`).
 
 See [`docs/CONTROLS.md`](docs/CONTROLS.md) for the full control-surface
-reference and [`AGENTS.md`](AGENTS.md) for the technical constraints behind each
+reference, [`docs/DISPLAYS.md`](docs/DISPLAYS.md) for the status screens (HDMI,
+OLED, character and Crystalfontz LCDs), and [`AGENTS.md`](AGENTS.md) for the technical constraints behind each
 of these.
 
 ## Swappable effects — the moddability story
