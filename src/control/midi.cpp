@@ -97,8 +97,16 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
     return c;
 }
 
-void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBridge* link) {
-    std::unordered_map<uint32_t, std::string> map;
+static std::unordered_map<uint32_t, std::string>& controlMap() {
+    static std::unordered_map<uint32_t, std::string> map;
+    return map;
+}
+
+static std::atomic<bool> g_paramsBound{false};
+
+void bindControlParams(ParamStore& ps) {
+    std::unordered_map<uint32_t, std::string>& map = controlMap();
+    map.clear();
     const char* mapPath = "/etc/aloop-controls.conf";
     FILE* mf = fopen(mapPath, "r");
     if (!mf) mf = fopen("config/controls.conf", "r");
@@ -134,6 +142,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         ps.bind(kv.second, d != kFxDefaults.end() ? d->second : 0.0f);
     }
     ApcGrid::bindAll(ps);
+    g_paramsBound.store(true, std::memory_order_release);
+}
+
+void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBridge* link) {
+    if (!g_paramsBound.load(std::memory_order_acquire)) bindControlParams(ps);
+    const std::unordered_map<uint32_t, std::string>& map = controlMap();
 
 #ifdef ALOOP_HAVE_ALSA
     ApcGrid grid;

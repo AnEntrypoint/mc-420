@@ -45,6 +45,8 @@ constexpr double kInlineLoadLimit = 0.3;
 constexpr int kOverBlocksToShed = 3;
 constexpr double kRestoreSeconds = 2.0;
 constexpr double kShedCooldownSeconds = 0.05;
+constexpr float kQuietSkipSeconds = 1.0f;
+constexpr float kQuietPeak = 1e-5f;
 
 float logLerp(float lo, float hi, float t) { return lo * std::pow(hi / lo, t); }
 
@@ -415,6 +417,15 @@ void SurgeSynth::renderDirect(float* out, int n) {
         m_voices.store(0, std::memory_order_relaxed);
         return;
     }
+    const bool voicesSounding = !s->voices[0].empty();
+    if (!voicesSounding && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate)) {
+        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        m_pos = m_blockSize;
+        m_loadPublished.store(0.0f, std::memory_order_relaxed);
+        m_peak.store(0.0f, std::memory_order_relaxed);
+        m_voices.store(0, std::memory_order_relaxed);
+        return;
+    }
     float pk = 0.0f;
     for (int i = 0; i < n; i++) {
         if (m_pos >= m_blockSize) {
@@ -430,6 +441,8 @@ void SurgeSynth::renderDirect(float* out, int n) {
         if (a > pk) pk = a;
     }
     m_peak.store(pk, std::memory_order_relaxed);
+    if (!voicesSounding && pk < kQuietPeak) m_quietSamples += n;
+    else m_quietSamples = 0;
     m_voices.store(s->getNonUltrareleaseVoices(0), std::memory_order_relaxed);
     govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
 }

@@ -55,6 +55,8 @@ struct ParamStore {
     template <typename F> void forEach(F&& f) const { for (auto& kv : slot) f(kv.first, kv.second); }
 };
 
+void bindControlParams(ParamStore& ps);
+
 void runMidiLoop(ParamStore& ps, const char* device, class AudioThread* audioForLedLevels = nullptr, class LinkBridge* linkForTempoPropose = nullptr);
 
 int controlSurfaceCard();
