@@ -875,8 +875,8 @@ static void* worker(void*) {
                 bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
                 clearAllNow = clearAllHeld ? 1.0f : 0.0f;
                 if (clearAllHeld) {
-                    g_params->setByName("cmd/master_len", 0.0f);
-                    g_params->setByName("cmd/recorded_bpm", 0.0f);
+                    g_params->setBySlot(masterLenSlot, 0.0f);
+                    g_params->setBySlot(recordedBpmSlot, 0.0f);
                 }
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
@@ -1397,11 +1397,7 @@ static void* worker(void*) {
                 }
                 sidechainEnvNow = sidechainEnv;
             }
-            auto stagePeakOf = [](const float* x, int n) {
-                float p = 0.0f;
-                for (int i = 0; i < n; i++) { float a = x[i] < 0.0f ? -x[i] : x[i]; if (a > p) p = a; }
-                return p;
-            };
+            auto stagePeakOf = [](const float* x, int n) { return aloopAbsMax(x, n); };
             g_telem.stageFin = stagePeakOf(fin.data(), N);
             timespec t0, t1;
             clock_gettime(CLOCK_MONOTONIC, &t0);

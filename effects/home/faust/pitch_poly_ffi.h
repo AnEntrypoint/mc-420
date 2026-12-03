@@ -22,28 +22,36 @@ struct DubfxPolyVoice {
     int   pos = 0;
 };
 
-static SnacPeriodTracker& dubfx_poly_shared_snac() {
-    static SnacPeriodTracker shared;
-    return shared;
-}
-
-static inline bool dubfx_poly_confident() {
-    return dubfx_poly_shared_snac().confidence() >= DUBFX_POLY_CONF_GATE;
-}
-
-static DubfxPolyVoice& dubfx_poly_voice(int idx) {
-    static DubfxPolyVoice voices[DUBFX_POLY_VOICES];
-    static bool sharedTrackerAttached = false;
-    if (!sharedTrackerAttached) {
+struct DubfxPolyBank {
+    SnacPeriodTracker shared;
+    DubfxPolyVoice voices[DUBFX_POLY_VOICES];
+    DubfxPolyBank() {
         for (int v = 0; v < DUBFX_POLY_VOICES; v++) {
-            voices[v].eng.attachSharedTracker(&dubfx_poly_shared_snac());
+            voices[v].eng.attachSharedTracker(&shared);
             voices[v].formant.setAnalysisPhase(v, DUBFX_POLY_VOICES);
         }
-        sharedTrackerAttached = true;
     }
+};
+
+static DubfxPolyBank dubfx_poly_bank;
+
+static inline SnacPeriodTracker& dubfx_poly_shared_snac() { return dubfx_poly_bank.shared; }
+
+static inline bool dubfx_poly_confident() {
+    return dubfx_poly_bank.shared.confidence() >= DUBFX_POLY_CONF_GATE;
+}
+
+static inline DubfxPolyVoice& dubfx_poly_voice(int idx) {
     if (idx < 0) idx = 0;
     if (idx >= DUBFX_POLY_VOICES) idx = DUBFX_POLY_VOICES - 1;
-    return voices[idx];
+    return dubfx_poly_bank.voices[idx];
+}
+
+[[gnu::noinline]] static void dubfx_poly_reengage(DubfxPolyVoice& v) {
+    v.eng.reengage();
+    v.formant.resetFilterState();
+    v.pos = 0;
+    for (int i = 0; i < DUBFX_POLY_BS; i++) { v.inBuf[i] = 0.0f; v.outBuf[i] = 0.0f; }
 }
 
 static inline void dubfx_poly_apply(DubfxPolyVoice& v, float scale, float formantDepth, float engaged) {
@@ -56,12 +64,7 @@ static inline void dubfx_poly_apply(DubfxPolyVoice& v, float scale, float forman
         v.formant.setFormantOctaves(formantDepth);
     }
     bool eng = engaged >= 0.5f;
-    if (eng && !v.lastEngaged) {
-        v.eng.reengage();
-        v.formant.resetFilterState();
-        v.pos = 0;
-        for (int i = 0; i < DUBFX_POLY_BS; i++) { v.inBuf[i] = 0.0f; v.outBuf[i] = 0.0f; }
-    }
+    if (eng && !v.lastEngaged) dubfx_poly_reengage(v);
     v.lastEngaged = eng;
 }
 
@@ -80,6 +83,12 @@ static inline void dubfx_poly_shape_block(DubfxPolyVoice& v) {
     }
 }
 
+[[gnu::noinline]] static void dubfx_poly_run_block(DubfxPolyVoice& v) {
+    v.eng.processBlock(v.inBuf, v.outBuf, DUBFX_POLY_BS);
+    dubfx_poly_shape_block(v);
+    v.pos = 0;
+}
+
 extern "C" inline float dubfx_pitch_tick_poly(float x, float voiceIdx, float scale, float formant, float engaged) {
     DubfxPolyVoice& v = dubfx_poly_voice((int)(voiceIdx + 0.5f));
     if (voiceIdx < 0.5f) dubfx_poly_shared_snac().tick(x);
@@ -90,17 +99,12 @@ extern "C" inline float dubfx_pitch_tick_poly(float x, float voiceIdx, float sca
     float y = v.outBuf[v.pos];
     v.inBuf[v.pos] = x;
     v.pos++;
-    if (v.pos >= DUBFX_POLY_BS) {
-        v.eng.processBlock(v.inBuf, v.outBuf, DUBFX_POLY_BS);
-        dubfx_poly_shape_block(v);
-        v.pos = 0;
-    }
+    if (v.pos >= DUBFX_POLY_BS) dubfx_poly_run_block(v);
     return y;
 }
 
-extern "C" inline float dubfx_pitch_confidence_poly(float voiceIdx, float engaged) {
-    dubfx_poly_voice((int)(voiceIdx + 0.5f));
-    return engaged >= 0.5f ? dubfx_poly_shared_snac().confidence() : 0.0f;
+extern "C" inline float dubfx_pitch_confidence_poly(float, float engaged) {
+    return engaged >= 0.5f ? dubfx_poly_bank.shared.confidence() : 0.0f;
 }
 
 #endif

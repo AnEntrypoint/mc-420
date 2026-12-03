@@ -50,6 +50,9 @@ struct ParamStore {
         auto it = slot.find(name);
         return it != slot.end() ? it->second : -1;
     }
+    void setBySlot(int slotIdx, float v) {
+        if (slotIdx >= 0) value[(size_t)slotIdx].store(v, std::memory_order_relaxed);
+    }
     float getBySlot(int slotIdx, float def = 0.0f) const {
         return slotIdx >= 0 ? value[(size_t)slotIdx].load(std::memory_order_relaxed) : def;
     }
