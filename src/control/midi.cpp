@@ -296,7 +296,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
         }
 
-            if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps); return; }
+            if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps, audio ? audio->sampler() : nullptr); return; }
             if (channel == 0) {
                 if (d1 == kApcBtnShift) {
                     if (type == 0x90 && d2 > 0) { grid.onShiftPress(ps); return; }

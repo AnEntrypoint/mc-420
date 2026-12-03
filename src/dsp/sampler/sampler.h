@@ -30,6 +30,8 @@ public:
     static const int kGrainLiveRingSpan = 1 << 17;
     static const int kGrainLiveRingLen = kGrainLiveRingSpan + 4;
     static constexpr float kGrainTimingJitterAmt = 0.15f;
+    static constexpr float kGrainAttackMinMs = 8.0f;
+    static constexpr float kGrainReleaseMinMs = 450.0f;
 
     enum GrainPitchQuantize {
         kGrainPitchContinuousSpray = 0,
@@ -41,7 +43,7 @@ public:
     };
 
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
-                  EV_REC_START, EV_REC_STOP };
+                  EV_REC_START, EV_REC_STOP, EV_SUSTAIN };
 
     struct SampleSrc {
         const short* flat = nullptr;
@@ -385,6 +387,7 @@ private:
         double pos;
         double rate;
         bool   sustain;
+        bool   pedalHeld;
         int    note;
         float  gain;
         float  target;
@@ -724,12 +727,12 @@ private:
                 _advanceEnv(vo.ampPhase, vo.ampLevel, vo.ampAttackStep, vo.ampDecayStep, vo.ampSustainLevel, vo.ampReleaseStep);
                 if (m_filterEngaged) _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
                 envLevel = vo.ampLevel;
-                sounding = (vo.ampPhase != kAdsrRelease && vo.ampPhase != kAdsrIdle);
+                sounding = (vo.ampPhase != kAdsrIdle);
             } else {
                 if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
                 else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
                 envLevel = vo.gain;
-                sounding = (vo.target > 0.0f);
+                sounding = (vo.gain > 0.0f || vo.target > 0.0f);
             }
 
             if (sounding) {
@@ -882,7 +885,7 @@ private:
         }
         Voice &vo = m_voice[slot];
         vo.active = true; vo.M = M; vo.len = len;
-        vo.pos = 0.0; vo.rate = rate; vo.sustain = sustain; vo.note = note;
+        vo.pos = 0.0; vo.rate = rate; vo.sustain = sustain; vo.pedalHeld = false; vo.note = note;
         vo.gain = 0.0f; vo.target = velGain; vo.age = ++m_ageCtr;
         vo.isChrom = isChrom;
         vo.granular = false;
@@ -924,34 +927,77 @@ private:
         if (vo.filterPhase != kAdsrIdle) vo.filterPhase = kAdsrRelease;
     }
 
+    static void _releaseVoice(Voice &vo)
+    {
+        vo.pedalHeld = false;
+        if (vo.isChrom) _releaseChromVoice(vo);
+        else vo.target = 0.0f;
+    }
+
+    void _releaseNote(int note)
+    {
+        for (int v = 0; v < VOICES; v++)
+            if (m_voice[v].active && m_voice[v].sustain && m_voice[v].note == note)
+                _releaseVoice(m_voice[v]);
+    }
+
+    void _makeGranular(int slot, int note)
+    {
+        if (slot < 0) return;
+        Voice &vo = m_voice[slot];
+        vo.granular = true;
+        vo.sustain = true;
+        vo.note = note;
+        float atk = _msToStep(m_ampAttackMs > kGrainAttackMinMs ? m_ampAttackMs : kGrainAttackMinMs);
+        float rel = _msToStep(m_ampReleaseMs > kGrainReleaseMinMs ? m_ampReleaseMs : kGrainReleaseMinMs);
+        if (vo.isChrom) {
+            vo.ampAttackStep = atk;
+            vo.ampReleaseStep = rel;
+        } else {
+            vo.attackStep = atk * vo.velGain;
+            vo.releaseStep = rel * vo.velGain;
+        }
+    }
+
     void _noteOn(int note, int vel)
     {
         float velGain = (float)(vel < 1 ? 1 : (vel > 127 ? 127 : vel)) / 127.0f;
         int k = keyIndex(note);
         if (k >= 0 && m_drumLoaded[k]) {
+            if (m_granOn) _releaseNote(note);
             int slot = _spawnVoice(SampleSrc{ nullptr, &m_drumM[k] }, m_drumLen[k], 1.0, false, -1, false, velGain);
-            if (slot >= 0 && m_granOn) m_voice[slot].granular = true;
+            if (m_granOn) _makeGranular(slot, note);
             return;
         }
         if (m_chromLoaded) {
-            for (int v = 0; v < VOICES; v++)
-                if (m_voice[v].active && m_voice[v].sustain && m_voice[v].note == note)
-                    _releaseChromVoice(m_voice[v]);
+            _releaseNote(note);
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
             int slot = _spawnVoice(SampleSrc{ nullptr, &m_chromM }, m_chromLen, rate, true, note, true, velGain);
-            if (slot >= 0 && m_granOn) m_voice[slot].granular = true;
+            if (m_granOn) _makeGranular(slot, note);
         } else if (m_granOn) {
+            _releaseNote(note);
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
             int slot = _spawnVoice(SampleSrc{ m_grainLiveRing, nullptr }, kGrainLiveRingSpan, rate, true, note, true, velGain);
-            if (slot >= 0) m_voice[slot].granular = true;
+            _makeGranular(slot, note);
         }
     }
 
     void _noteOff(int note)
     {
+        for (int v = 0; v < VOICES; v++) {
+            Voice &vo = m_voice[v];
+            if (!vo.active || !vo.sustain || vo.note != note) continue;
+            if (m_sustainDown) vo.pedalHeld = true;
+            else _releaseVoice(vo);
+        }
+    }
+
+    void _sustain(bool down)
+    {
+        m_sustainDown = down;
+        if (down) return;
         for (int v = 0; v < VOICES; v++)
-            if (m_voice[v].active && m_voice[v].sustain && m_voice[v].note == note)
-                _releaseChromVoice(m_voice[v]);
+            if (m_voice[v].active && m_voice[v].pedalHeld) _releaseVoice(m_voice[v]);
     }
 
     void _drainEvents()
@@ -966,6 +1012,7 @@ private:
                 case EV_NOTE_OFF:  _noteOff(note);      break;
                 case EV_REC_START: _startRecord(note);  break;
                 case EV_REC_STOP:  _stopRecord();       break;
+                case EV_SUSTAIN:   _sustain(note != 0); break;
                 default: break;
             }
         }
@@ -1021,6 +1068,7 @@ private:
 
     Grain    m_grains[MAX_GRAINS];
     bool     m_granOn;
+    bool     m_sustainDown = false;
     float    m_grainMs;
     float    m_grainRateHz;
     float    m_pitchSprayCents;

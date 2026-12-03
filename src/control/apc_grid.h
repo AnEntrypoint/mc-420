@@ -153,7 +153,7 @@ public:
     void onAbsolutePitch(uint8_t data2, ParamStore& ps);
 
     void onLiveEngageToggle(ParamStore& ps);
-    void onSustainPedal(bool down, ParamStore& ps);
+    void onSustainPedal(bool down, ParamStore& ps, Sampler* sampler);
     void applySustainLatch(ParamStore& ps);
     bool liveEngaged() const { return m_liveEngaged; }
     bool keysMultiMode() const { return m_keysMode == KeysMode::MultiKey; }

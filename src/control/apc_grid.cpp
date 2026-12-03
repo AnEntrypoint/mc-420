@@ -753,7 +753,7 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
             if (keyIdx >= 0) sampler->pushEvent(Sampler::EV_REC_START, keyIdx, 0);
             return;
         }
-        if (sampler->chromaticLoaded() || sampler->drumLoaded(keyIdx)) {
+        if (sampler->chromaticLoaded() || sampler->drumLoaded(keyIdx) || sampler->granulatorEnabled()) {
             sampler->pushEvent(Sampler::EV_NOTE_ON, note, vel);
             return;
         }
@@ -809,7 +809,7 @@ void ApcGrid::onMicrorepeatOff(int note, ParamStore& ps) {
     }
 }
 
-void ApcGrid::onSustainPedal(bool down, ParamStore& ps) {
+void ApcGrid::onSustainPedal(bool down, ParamStore& ps, Sampler* sampler) {
     if (down) {
         if (m_shift) {
             m_sustainLatched = !m_sustainLatched;
@@ -818,10 +818,12 @@ void ApcGrid::onSustainPedal(bool down, ParamStore& ps) {
         } else {
             m_sustainHeld = true;
             if (m_synth) m_synth->sustain(true);
+            if (sampler) sampler->pushEvent(Sampler::EV_SUSTAIN, 1, 0);
         }
     } else {
         m_sustainHeld = false;
         if (m_synth) m_synth->sustain(false);
+        if (sampler) sampler->pushEvent(Sampler::EV_SUSTAIN, 0, 0);
     }
     applySustainLatch(ps);
 }
