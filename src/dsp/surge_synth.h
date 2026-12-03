@@ -69,6 +69,7 @@ private:
     float m_gainStep = 0.0f;
     float m_block[64] = {};
     int m_pos = 0;
+    int m_quietSamples = 0;
     int m_blockSize = 0;
     bool m_threaded = false;
     bool m_primed = false;

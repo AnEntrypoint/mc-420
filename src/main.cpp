@@ -202,6 +202,7 @@ int main(int argc, char** argv) {
     aloop::AudioThread audio;
 
     aloop::ParamStore params;
+    aloop::bindControlParams(params);
     std::thread midiThread([&, dev = cfg.midiDevice]{ aloop::runMidiLoop(params, dev.c_str(), &audio, &link); });
     midiThread.detach();
 
