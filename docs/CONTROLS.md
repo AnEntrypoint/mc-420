@@ -152,6 +152,21 @@ scales overall voice loudness for both instruments, and (for granular voices
 only) grain spawn density, so a harder key press plays louder — and for the
 granulator, spawns a denser, brighter grain cloud.
 
+### Playing the granulator from the keybed (ADR-052)
+
+With the granulator latched on, every key plays a grain cloud, even when
+nothing is recorded: the keybed reads the live-source ring, transposed from
+C4, instead of handing the key to the live pitch shifter. A recorded chromatic
+take or drum slot is used in its place when present. A granular note fades in
+over at least 8 ms and, after the key is released, keeps spawning grains while
+it fades out over at least 450 ms (longer if the sampler release dial asks for
+it), so a cloud tails off instead of stopping dead. A granular drum slot sounds
+while its key is held and fades out after release; before, it never stopped
+until a later note took its voice. The sustain pedal (without SHIFT) holds
+sampler and granulator notes after key-up and releases them when lifted,
+exactly as it does for the synth; replaying a held note restarts it rather
+than stacking a second voice.
+
 ## Surge synth: SHIFT + LofiFx pad, keybed, 8 dials with a SHIFT layer (ADR-046)
 
 SHIFT plus the LofiFx pad engages the synth: the keybed plays it and the 8 knobs

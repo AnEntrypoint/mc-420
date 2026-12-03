@@ -1,0 +1,38 @@
+name: granulator-playability
+
+on:
+  push:
+    paths:
+      - 'tools/granulator-playability/**'
+      - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/sample_pool.*'
+      - '.github/workflows/granulator-playability.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render-playability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the harness against sampler.h
+        run: |
+          g++ -O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler \
+            tools/granulator-playability/render_playability.cpp src/dsp/sample_pool.cpp -o render_playability
+
+      - name: Render the playability cases and measure
+        run: ./render_playability granulator-playability.tsv
+
+      - name: Upload the measurements
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: granulator-playability
+          path: granulator-playability.tsv
+          if-no-files-found: error
+          retention-days: 14

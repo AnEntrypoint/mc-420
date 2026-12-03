@@ -48,6 +48,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 40 | surge-synth-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry `synth` (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials |
 | 41 | apc40-launchkey-mk2-capture | pending | owner's APC40 mkII and Launchkey MK2 | no | ADR-047: capture every control with `aseqdump`/raw MIDI from a real unit, correct `controller_tables.h` where it differs (device knob channel, transport channel, fader-button and round-button LEDs), then set `witnessed` |
 | 42 | uca222-full-speed-witness | pending | Pi 4 or Pi 3B+ with a Behringer UCA222 | no | ADR-049: block_size 64; plug the UCA222 alone, read the `[audio]` lines (any `refused:` step, the per-stream period/buffer lines, `x 3 (full-speed USB)`, and the `first 3 s:` peaks with signal on its input), then run 10 min reading telemetry xruns and `alsa_roundtrip_samples` and listen |
+| 43 | granulator-playability-witness | pending | Pi 4 rig | no | ADR-052: latch the granulator with nothing recorded, play keys and hear clouds from the live input, check the release tail and that a granular drum stops after key-up, hold the sustain pedal through key-up and lift it, read telemetry xruns and `core_busy` with 6 held clouds |
 
 ## Offline witnesses, 2026-11-14
 
