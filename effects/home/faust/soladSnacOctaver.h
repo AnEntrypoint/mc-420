@@ -184,16 +184,18 @@ public:
             }
             m_gapBias = 0.0;
 
-            float yA = readSinc(m_rdA);
-            float yB = readSinc(m_rdB);
-            float w  = (m_xfadeRemain > 0 && m_xfadeLen > 0)
-                       ? (float)m_xfadeRemain / (float)m_xfadeLen
-                       : 0.0f;
-            float wActive  = 1.0f - w;
-            float wPassive = w;
-
-            float y = m_useA ? (yA * wActive + yB * wPassive)
-                             : (yB * wActive + yA * wPassive);
+            float y;
+            if (m_xfadeRemain > 0 && m_xfadeLen > 0) {
+                float yA = readSinc(m_rdA);
+                float yB = readSinc(m_rdB);
+                float w = (float)m_xfadeRemain / (float)m_xfadeLen;
+                float wActive  = 1.0f - w;
+                float wPassive = w;
+                y = m_useA ? (yA * wActive + yB * wPassive)
+                           : (yB * wActive + yA * wPassive);
+            } else {
+                y = readSinc(m_useA ? m_rdA : m_rdB) + 0.0f;
+            }
             if (m_haveGoodPeriod) {
                 m_grainFormant.setScale(m_scale);
                 m_grainFormant.setInputPeriod((double)m_lastGoodPeriodF);

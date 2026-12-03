@@ -439,7 +439,6 @@ static void openInstrument(int period, int capWant, int playWant) {
 #endif
 
 static void* worker(void*) {
-    setRealtimeSelf(g_cfg.homeFxCore, g_cfg.rtPriority);
     setFlushToZero();
     const int N = g_cfg.blockSize;
     const int ch = g_cfg.channels;
@@ -771,6 +770,7 @@ static void* worker(void*) {
         int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);
         float signalCapPeak[2] = {0.0f, 0.0f};
         float signalPlayPeak[2] = {0.0f, 0.0f};
+        setRealtimeSelf(g_cfg.homeFxCore, g_cfg.rtPriority);
         while (g_running.load()) {
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);

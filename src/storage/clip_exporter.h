@@ -18,6 +18,7 @@ enum class ClipExportState : uint8_t { Idle, Capturing, Done, Failed, Writing };
 
 class ClipExporter {
 public:
+    static constexpr int kWorkerIdlePollMs = 50;
     ClipExporter(std::string mountPoint, int sampleRate);
     ~ClipExporter();
 

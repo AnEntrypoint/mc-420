@@ -160,7 +160,7 @@ bool ClipExporter::finalizeIfComplete() {
 void ClipExporter::workerLoop() {
     while (!m_stopWorker.load(std::memory_order_acquire)) {
         if (!m_writeRequested.load(std::memory_order_acquire)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            std::this_thread::sleep_for(std::chrono::milliseconds(kWorkerIdlePollMs));
             continue;
         }
         m_writeRequested.store(false, std::memory_order_relaxed);
