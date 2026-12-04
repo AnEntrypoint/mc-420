@@ -1238,3 +1238,10 @@ The SD card now boots the image of 72ba2321 (build-image run 47410659027); the p
 | USB interrupt 51 | cores 0 and 2 only | cores 1 and 3 count 0 over 5 s |
 | threads on core 3 | Surge worker and per-CPU kthreads | aloop, cpuhp, irq_work, migration, rcuc, ksoftirqd, backlog_napi |
 | services, `local.d` | 13 and 2 | 13 and 2 (rt-tune, usb-automount) |
+
+<a id="pi3-loop-seam-2026-12-04"></a>
+## pi3-loop-seam-2026-12-04
+
+Pops with no xrun, item S7: the loop wrap was a hard splice from the take's last sample to its first. On d869dc3b, a loop of one held note playing alone: aloop's tapped loop channel has 13 spikes in 11.6 periods of 149117 samples, 12 at one phase, the samples there stepping -0.097 to 0.093 within 7 samples and identical on every pass; the Focusrite capture has 28 spikes, 10 of them in one hundredth of the period over 11 periods. Log: `docs/pi3-synth-2026-12-04/loop-seam-d869dc3b.log`.
+
+Fix (ADR-063), in the offline parity test: the largest second difference of a playing loop across its wraps falls from 0.316 to 0.0022, and engine and `dsp/loop.dsp` stay at -65.7 dB difference.

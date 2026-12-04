@@ -1021,3 +1021,13 @@ Why: owner report, 2026-12-04: the Pi 3B stutters when MIDI is active. USB inter
 Measured (archive#pi3-midi-priority-2026-12-04): with a CC flood, Focusrite spikes fall from about 890 to 350 per minute with the inline synth and from about 2200-2800 to 1180 on core 3; without MIDI traffic they fall to 186 and 350.
 
 Rejected: pinning the input thread to core 2 (worse, 1611 per minute); raising the interrupt threads (an earlier inline run showed no gain, and it leaves the order wrong for every other handler).
+
+## ADR-063 — A loop wrap crossfades into the take's own continuation (2026-12-04)
+
+Decision: after a take finishes, `LoopEngine` and `dsp/loop.dsp` keep recording the looper input until 243 samples past the loop length. On every later wrap the first 240 samples (5 ms) fade linearly from that continuation to the start of the take, and the interpolator reads the continuation, not the start, for its taps past the end. A cut-back take already holds those samples. A take whose loop length is longer than what was recorded has no continuation and wraps as before.
+
+Why: the wrap was a hard splice, heard as one pop per loop pass with no xrun counted (archive#pi3-loop-seam-2026-12-04). The continuation is what actually followed the last sample, so the join is continuous by construction.
+
+Timing and latency: loop length, read position and grid origin are unchanged and nothing is delayed; the first pass after the finish plays exactly as before, because the read head leads the writes there.
+
+Rejected: fading the loop to silence at both ends (an audible dip on sustained sound, every pass); a pre-roll before the take (it would need to record before the press).

@@ -12,6 +12,7 @@ class LoopEngine {
 public:
     static constexpr int kLoopers = 20;
     static constexpr int kMaxLen = 48000 * 60;
+    static constexpr int kSeam = 240;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -44,6 +45,7 @@ public:
         double fin = 0.0;
         double act = 0.0;
         int widx = 0;
+        int tailEnd = -1;
         double wlen = 0.0;
         double rsm = 0.0;
         double coff = 0.0;

@@ -110,6 +110,8 @@ int main() {
     double masterLen = 0.0;
     double sumSq = 0.0, diffSq = 0.0, maxDiff = 0.0;
     double worstRead = 0.0;
+    double seamStep = 0.0;
+    float s1 = 0.0f, s2 = 0.0f;
     long metaMismatch = 0;
     size_t evi = 0;
     for (long base = 0; base < total; base += kN) {
@@ -123,7 +125,7 @@ int main() {
         bool fold = base > t1 + 340000 && base < t1 + 350000;
         for (int i = 0; i < kN; i++) {
             long t = base + i;
-            float x = 0.3f * (float)std::sin(2.0 * M_PI * 220.0 * t / 48000.0) + 0.2f * (float)std::sin(2.0 * M_PI * 331.0 * t / 48000.0);
+            float x = 0.3f * (float)std::sin(2.0 * M_PI * 220.37 * t / 48000.0) + 0.2f * (float)std::sin(2.0 * M_PI * 331.21 * t / 48000.0);
             in[i] = x;
             prevFilt[i] = x;
             effSpeed[i] = (float)eff;
@@ -142,6 +144,9 @@ int main() {
                                        (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
         engine->compute(kN, ein, eSum.data(), esolos.data());
         for (int i = 0; i < kN; i++) {
+            const float s0 = eSolo[0][i];
+            if (base + i >= 200000 && base + i < t1 + 200000 && std::fabs(s0 - 2.0f * s1 + s2) > seamStep) seamStep = std::fabs(s0 - 2.0f * s1 + s2);
+            s2 = s1; s1 = s0;
             double a = fout[1][i], b = eSum[i];
             sumSq += a * a;
             diffSq += (a - b) * (a - b);
@@ -178,7 +183,8 @@ int main() {
     printf("  worst read-head offset %.4f samples, meter mismatches %ld\n", worstRead, metaMismatch);
     printf("  pool chunks held: looper0 %d looper1 %d, dropped writes %llu\n",
            engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
-    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0;
+    printf("  largest second difference of a playing loop across its wraps %.5f\n", seamStep);
+    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }
