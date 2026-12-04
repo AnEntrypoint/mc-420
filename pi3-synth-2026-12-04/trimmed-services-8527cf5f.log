@@ -1,0 +1,27 @@
+trial boot (tryboot) of the pi3 SD tree from build-image run 47398345327 (8527cf5f), aloop md5 6c685534, kernel 6.12.120-aloop-rt+
+runlevels: boot: hostname local loopback modules swclock syslog (swclock added at boot); sysinit: devfs hwdrivers mdev modloop; default: aloop autoap sshd (13; before 16: sysinit 5, boot 8, default 3)
+local.d: 10-rt-tune.start 25-usb-automount.start (before 3)
+processes: init syslogd sshd aloop autoap.sh getty hostapd dnsmasq (8; before 8)
+wlan0 192.168.4.1, lo 127.0.0.1, cards AIR 192 4 and APC Key 25, modules i2c_dev snd_usb_audio loaded
+uptime at first ssh 76.9 s
+promoted and rebooted normally: uptime 66.37 s, no apkovl= argument, same runlevels and scripts, aloop running
+
+== S6 spike check on the promoted image: synth-notes.sh 15 2 inline|core3, debug_tap_seconds = 45, three runs in this order
+== n0-inline
+inline end xruns=10 synth="load":0.142 "shed":4,"late":0 throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+inline "alsa_roundtrip_samples":175.3,"latency_bias_samples":239.3
+"spikes":41,"secondsWithSpikes":"24/41","fullScale":28,"perMinute":61.5
+n0-inline n1a 68.6/min -11.6dB | n4a 34.3/min -11.5dB | n1b 34.3/min -11.6dB | n4b 42.9/min -11.5dB | capture peak/fullscale single 0.744/0 chord 0.6/0 | aloop master peak whole tap 0.31/0
+{"captureFile":"n0-inline.raw","captureSpikes":41,"examinedEvery":1,"digitalSpikesInTap":14,"xrunMarks":7,"lateSynthMarks":0,"onsetOffsetsMs":[-5191,-5190,-5186,-5186],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":8,"timeShiftAfterAloop":18,"noShiftExplainsIt":2,"singleGlitch":1,"insideDisturbedAudio":5,"insideDisturbedAudio+digitalSpikeNear":3,"inAloopOutput+digitalSpikeNear":2,"singleGlitch+xrunMarkNear+digitalSpikeNear":1,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1},"shiftSamples":{"0":2,"6":17,"-26":1}}
+== n1-core3
+core3 end xruns=4 synth="load":0.126 "shed":0,"late":4 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":172.0,"latency_bias_samples":236.0
+"spikes":437,"secondsWithSpikes":"30/41","fullScale":38613,"perMinute":655.5
+n1-core3 n1a 25.7/min -11.6dB | n4a 1474.3/min -6dB | n1b 60/min -11.6dB | n4b 1628.6/min -6dB | capture peak/fullscale single 0.582/0 chord 1/16667 | aloop master peak whole tap 0.503/0
+{"captureFile":"n1-core3.raw","captureSpikes":437,"examinedEvery":1,"digitalSpikesInTap":11,"xrunMarks":1,"lateSynthMarks":4,"onsetOffsetsMs":[-5051,-5049,-5047,-5043],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":2,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1,"timeShiftAfterAloop":13,"insideDisturbedAudio+digitalSpikeNear":11,"noShiftExplainsIt+digitalSpikeNear":1,"insideDisturbedAudio":408},"shiftSamples":{"6":10,"-24":1,"-30":1,"-25":1}}
+== n2-inline
+inline end xruns=11 synth="load":0.124 "shed":4,"late":0 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+inline "alsa_roundtrip_samples":174.4,"latency_bias_samples":238.4
+"spikes":35,"secondsWithSpikes":"17/41","fullScale":36,"perMinute":52.5
+n2-inline n1a 17.1/min -11.6dB | n4a 60/min -11.5dB | n1b 25.7/min -11.6dB | n4b 51.4/min -11.5dB | capture peak/fullscale single 0.581/0 chord 0.598/0 | aloop master peak whole tap 0.307/0
+{"captureFile":"n2-inline.raw","captureSpikes":35,"examinedEvery":1,"digitalSpikesInTap":13,"xrunMarks":7,"lateSynthMarks":0,"onsetOffsetsMs":[-5108,-5105,-5102,-5100],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":8,"insideDisturbedAudio":6,"timeShiftAfterAloop":13,"inAloopOutput":1,"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1,"insideDisturbedAudio+digitalSpikeNear":2,"inAloopOutput+digitalSpikeNear":2,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1,"noShiftExplainsIt":1},"shiftSamples":{"6":11,"-26":1,"-35":1}}
