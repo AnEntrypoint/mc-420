@@ -1052,3 +1052,25 @@ e0abb80f, core 3, `playback_refill = 1` against the default, alternating, one 40
 - The storm after the first underrun is playback restarting with nothing queued; refilling ends it. A whole period settles 8 to 13 samples longer, so that form is not acceptable as a default.
 - Chord windows on core 3 are capture clipping, not the Pi: Focusrite input 1 reads full scale (4891 to 15625 samples per 7 s) while aloop's master peaks at 0.48 to 0.50 of full scale. Capture over aloop output is about 2 (+6 dB), set by the Focusrite input 1 gain knob and its Air stage; both were left as found.
 - With the refill the unclipped single-note windows on core 3 read the inline level.
+
+<a id="pi3-thermal-soft-limit-2026-12-04"></a>
+## pi3-thermal-soft-limit-2026-12-04
+
+Idle aloop at 63 to 64 C: `throttled=0x80008`, ARM measured 1200000000 Hz while every `scaling_cur_freq` read 1400000 (`docs/pi3-synth-2026-12-04/thermal-soft-limit.log`; probe `tools/pi-window/throttled.c`, static build, `/dev/vcio`). The 3B+ firmware drops the ARM above `temp_soft_limit`, default 60. With `temp_soft_limit=70` and a reboot: 1400000000 Hz, `throttled=0x0`, 66.6 C; under the note runs 68.8 to 69.8 C and `0x80000` (the limit was touched), 1.4 GHz at every sample. Every Pi 3 figure measured before this on 2026-12-04 ran at 1.2 GHz. The margin to 70 C is about 1 C: cooling decides whether the clock holds.
+
+<a id="pi3-full-clock-refill-2026-12-04"></a>
+## pi3-full-clock-refill-2026-12-04
+
+c99956c0, 1.4 GHz, refill of the pre-underrun queue depth, one 40 s run each in table order. Log: `docs/pi3-synth-2026-12-04/full-clock-ab-c99956c0.log`.
+
+| run | device xruns | late synth blocks | settled round trip, samples | single-note 7 s windows, spikes per minute | digital spikes in the tap |
+|---|---|---|---|---|---|
+| core 3, refill off | 2 | 5 | 175.8 | 60, 26 | 16 |
+| core 3, refill on | 2 | 6 | 177.2 | 77, 51 | 14 |
+| core 3, refill off | 1464 | 15 | 176.5 | 10251, 43 | 15 |
+| core 3, refill on | 4 | 14 | 173.4 | 60, 34 | 15 |
+| inline | 48 | 0 | 180.0 | 180, 9 | 18 |
+
+- Late synth blocks at 1.2 GHz were 32 to 58 per run; at 1.4 GHz 5 to 15.
+- The queue-depth refill adds no measurable latency; across both clocks four refill runs had 2 to 4 xruns, four runs without had 2, 107, 831 and 1464. It is the default (`playback_refill = 0` turns it off).
+- Core 3 single-note windows and tap digital spikes now read the inline level. Four-voice chord windows still clip the capture; inline sheds to fewer voices, so chords are not comparable between the two.

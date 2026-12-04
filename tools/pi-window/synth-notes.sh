@@ -16,6 +16,7 @@ for CFG in "$@"; do
     inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
     restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
     refill) echo 'playback_refill = 1' >> /etc/aloop.conf ;;
+    norefill) echo 'playback_refill = 0' >> /etc/aloop.conf ;;
   esac
   [ -n "${TAP_SECONDS:-}" ] && echo "debug_tap_seconds = $TAP_SECONDS" >> /etc/aloop.conf
   rc-service aloop restart >/dev/null 2>&1

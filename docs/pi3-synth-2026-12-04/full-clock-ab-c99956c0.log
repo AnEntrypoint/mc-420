@@ -1,0 +1,31 @@
+c99956c0 (CI build-binary 47376364787, md5 e8ebe039) after temp_soft_limit=70 and a reboot; synth-notes.sh 15 2 core3|refill|inline, debug_tap_seconds = 45, five runs in this order; here core3 means playback_refill = 0
+== h0-core3
+core3 end xruns=2 synth="load":0.120 "shed":1,"late":5 throttled=0x0 temp_milliC=69294 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":175.8,"latency_bias_samples":239.8
+"spikes":369,"secondsWithSpikes":"28/41","fullScale":23731,"perMinute":553.5
+h0-core3 n1a 60/min -11.6dB | n4a 1465.7/min -6dB | n1b 25.7/min -11.6dB | n4b 1157.1/min -7dB | capture peak/fullscale single 0.579/0 chord 1/15844 | aloop master peak whole tap 0.5/0
+{"captureFile":"h0-core3.raw","captureSpikes":369,"examinedEvery":1,"digitalSpikesInTap":16,"xrunMarks":0,"lateSynthMarks":5,"onsetOffsetsMs":[-5107,-5105,-5103,-5101],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":17,"inAloopOutput+digitalSpikeNear":5,"noShiftExplainsIt+digitalSpikeNear":4,"insideDisturbedAudio":324,"timeShiftAfterAloop":10,"noShiftExplainsIt":9},"shiftSamples":{"6":7,"-36":1,"-361":1,"-31":1}}
+== h1-refill
+refill end xruns=2 synth="load":0.129 "shed":0,"late":6 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1399998000
+refill "alsa_roundtrip_samples":177.2,"latency_bias_samples":241.2
+"spikes":451,"secondsWithSpikes":"30/41","fullScale":36023,"perMinute":676.5
+h1-refill n1a 77.1/min -11.6dB | n4a 1491.4/min -6dB | n1b 51.4/min -11.6dB | n4b 1628.6/min -6dB | capture peak/fullscale single 0.58/0 chord 1/15567 | aloop master peak whole tap 0.499/0
+{"captureFile":"h1-refill.raw","captureSpikes":451,"examinedEvery":1,"digitalSpikesInTap":14,"xrunMarks":0,"lateSynthMarks":6,"onsetOffsetsMs":[-5198,-5196,-5195,-5193],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":17,"inAloopOutput+digitalSpikeNear":1,"noShiftExplainsIt":4,"timeShiftAfterAloop":15,"insideDisturbedAudio":412,"noShiftExplainsIt+digitalSpikeNear":2},"shiftSamples":{"6":12,"-31":1,"-30":1,"-35":1}}
+== h2-core3
+core3 end xruns=1464 synth="load":0.121 "shed":0,"late":15 throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":176.5,"latency_bias_samples":240.5
+"spikes":1943,"secondsWithSpikes":"32/41","fullScale":36103,"perMinute":2914.5
+h2-core3 n1a 10251.4/min -12.7dB | n4a 2117.1/min -6.1dB | n1b 42.9/min -11.6dB | n4b 1431.4/min -6dB | capture peak/fullscale single 0.614/0 chord 1/15552 | aloop master peak whole tap 0.476/0
+{"captureFile":"h2-core3.raw","captureSpikes":1943,"examinedEvery":4,"digitalSpikesInTap":15,"xrunMarks":1462,"lateSynthMarks":15,"onsetOffsetsMs":[-5145,-5143,-5143,-5142],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":4,"insideDisturbedAudio+xrunMarkNear":384,"insideDisturbedAudio":92,"insideDisturbedAudio+digitalSpikeNear":4,"timeShiftAfterAloop":2},"shiftSamples":{"6":2}}
+== h3-refill
+refill end xruns=4 synth="load":0.155 "shed":0,"late":14 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+refill "alsa_roundtrip_samples":173.4,"latency_bias_samples":237.4
+"spikes":428,"secondsWithSpikes":"28/41","fullScale":35680,"perMinute":642
+h3-refill n1a 60/min -11.6dB | n4a 1500/min -6dB | n1b 34.3/min -11.6dB | n4b 1508.6/min -6dB | capture peak/fullscale single 0.577/0 chord 1/15481 | aloop master peak whole tap 0.496/0
+{"captureFile":"h3-refill.raw","captureSpikes":428,"examinedEvery":1,"digitalSpikesInTap":15,"xrunMarks":1,"lateSynthMarks":14,"onsetOffsetsMs":[-5175,-5174,-5173,-5172],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1,"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1,"timeShiftAfterAloop":11,"noShiftExplainsIt":1,"insideDisturbedAudio":392,"insideDisturbedAudio+digitalSpikeNear":16,"inAloopOutput+digitalSpikeNear":1,"noShiftExplainsIt+digitalSpikeNear":2},"shiftSamples":{"6":8,"-30":2,"-25":1}}
+== h4-inline
+inline end xruns=48 synth="load":0.125 "shed":4,"late":0 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+inline "alsa_roundtrip_samples":180.0,"latency_bias_samples":244.0
+"spikes":93,"secondsWithSpikes":"20/41","fullScale":32,"perMinute":139.5
+h4-inline n1a 180/min -11.6dB | n4a 42.9/min -11.5dB | n1b 8.6/min -11.6dB | n4b 60/min -11.5dB | capture peak/fullscale single 0.591/0 chord 0.595/0 | aloop master peak whole tap 0.304/0
+{"captureFile":"h4-inline.raw","captureSpikes":93,"examinedEvery":1,"digitalSpikesInTap":18,"xrunMarks":46,"lateSynthMarks":0,"onsetOffsetsMs":[-5051,-5052,-5052,-5054],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":2,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":13,"insideDisturbedAudio+xrunMarkNear":49,"timeShiftAfterAloop":19,"noShiftExplainsIt+xrunMarkNear":1,"noShiftExplainsIt":1,"insideDisturbedAudio":3,"insideDisturbedAudio+digitalSpikeNear":3,"inAloopOutput+digitalSpikeNear":2},"shiftSamples":{"6":15,"-31":2,"-30":1,"-24":1}}
