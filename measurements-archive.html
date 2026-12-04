@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8527cf5ff8baa996a8da48147aa994a1c83da441">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7920c6392d9f2eed8a9a8098991fb99d0c88cc45">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1992,6 +1992,69 @@ on references).</p>
 <ul>
   <li><code class="language-plaintext highlighter-rouge">/proc/irq/*/smp_affinity</code> still reads <code class="language-plaintext highlighter-rouge">f</code>: the steering is in the patched chip driver, and rt-tune logs <code class="language-plaintext highlighter-rouge">0 accepted, 3 refused</code>.</li>
   <li>Processes on this image: init, syslogd, sshd, aloop, autoap.sh, hostapd, dnsmasq, one getty (8; 13 on the old SD set). OpenRC services 16 (sysinit 5, boot 8 with loopback, default 3), <code class="language-plaintext highlighter-rouge">local.d</code> scripts 3.</li>
+</ul>
+
+<p><a id="pi3-patched-kernel-core3-2026-12-04"></a></p>
+<h2 id="pi3-patched-kernel-core3-2026-12-04">pi3-patched-kernel-core3-2026-12-04</h2>
+
+<p>5a0b3f9e on 6.12.120-aloop-rt+ with <code class="language-plaintext highlighter-rouge">irq-bcm2836</code> patched (no device interrupt on cores 1 and 3), 1.4 GHz in every sample, one 40 s run per row. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/patched-kernel-core3-inline-5a0b3f9e.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>run</th>
+      <th>xruns</th>
+      <th>late synth blocks</th>
+      <th>single-note 7 s windows, spikes per minute</th>
+      <th>tap digital spikes</th>
+      <th>whole 40 s, Focusrite spikes</th>
+      <th>temperature, C</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>core 3</td>
+      <td>4</td>
+      <td>5</td>
+      <td>26, 60</td>
+      <td>16</td>
+      <td>455</td>
+      <td>69.8</td>
+    </tr>
+    <tr>
+      <td>inline</td>
+      <td>9</td>
+      <td>0</td>
+      <td>34, 69</td>
+      <td>18</td>
+      <td>39</td>
+      <td>69.8</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>4</td>
+      <td>10</td>
+      <td>137, 51</td>
+      <td>13</td>
+      <td>478</td>
+      <td>70.9</td>
+    </tr>
+    <tr>
+      <td>inline</td>
+      <td>9</td>
+      <td>0</td>
+      <td>34, 26</td>
+      <td>21</td>
+      <td>41</td>
+      <td>69.8</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>Against the old kernel the inline runs fell from 48 xruns and 93 to 100 whole-run spikes to 9 and about 40.</li>
+  <li>Core 3 reads the inline level on single notes, digital spikes and xruns. The whole-run difference is the four-note chords: only core 3 holds four voices (inline sheds), aloop’s master peaks at 0.45 to 0.50 and Focusrite input 1 sits at full scale (about 16800 samples per 7 s window).</li>
+  <li>70.9 C with <code class="language-plaintext highlighter-rouge">throttled=0x80000</code>: the soft limit is being touched under load. Cooling is the remaining margin.</li>
 </ul>
 
 

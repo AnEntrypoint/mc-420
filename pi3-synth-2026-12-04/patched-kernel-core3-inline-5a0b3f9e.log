@@ -1,0 +1,25 @@
+5a0b3f9e binary (md5 6c685534) on the booted image of 530219a8, kernel 6.12.120-aloop-rt+ with the interrupt patch, playback_refill default on; synth-notes.sh 15 2 core3|inline, debug_tap_seconds = 45, four runs in this order
+== k0-core3
+core3 end xruns=4 synth="load":0.119 "shed":0,"late":5 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":167.8,"latency_bias_samples":231.8
+"spikes":455,"secondsWithSpikes":"27/41","fullScale":38834,"perMinute":682.5
+k0-core3 n1a 25.7/min -11.6dB | n4a 1517.1/min -6dB | n1b 60/min -11.6dB | n4b 1680/min -6dB | capture peak/fullscale single 0.582/0 chord 1/16787 | aloop master peak whole tap 0.455/0
+{"captureFile":"k0-core3.raw","captureSpikes":455,"examinedEvery":1,"digitalSpikesInTap":16,"xrunMarks":1,"lateSynthMarks":5,"onsetOffsetsMs":[-5368,-5367,-5367,-5365],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":4,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1,"timeShiftAfterAloop":11,"insideDisturbedAudio":413,"insideDisturbedAudio+digitalSpikeNear":18,"noShiftExplainsIt+digitalSpikeNear":5,"inAloopOutput+digitalSpikeNear":3},"shiftSamples":{"6":7,"-24":2,"-25":1,"-31":1}}
+== k1-inline
+inline end xruns=9 synth="load":0.125 "shed":4,"late":0 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+inline "alsa_roundtrip_samples":176.3,"latency_bias_samples":240.3
+"spikes":39,"secondsWithSpikes":"20/41","fullScale":47,"perMinute":58.5
+k1-inline n1a 34.3/min -11.6dB | n4a 42.9/min -11.5dB | n1b 68.6/min -11.6dB | n4b 25.7/min -11.5dB | capture peak/fullscale single 0.581/0 chord 0.599/0 | aloop master peak whole tap 0.327/0
+{"captureFile":"k1-inline.raw","captureSpikes":39,"examinedEvery":1,"digitalSpikesInTap":18,"xrunMarks":6,"lateSynthMarks":0,"onsetOffsetsMs":[-5268,-5269,-5267,-5266],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":6,"inAloopOutput+digitalSpikeNear":2,"timeShiftAfterAloop":18,"noShiftExplainsIt":2,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":6,"insideDisturbedAudio":4,"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1},"shiftSamples":{"6":14,"-30":1,"-32":1,"-36":1,"-31":1}}
+== k2-core3
+core3 end xruns=4 synth="load":0.144 "shed":0,"late":10 throttled=0x80000 temp_milliC=70908 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":168.5,"latency_bias_samples":232.5
+"spikes":478,"secondsWithSpikes":"31/41","fullScale":39196,"perMinute":717
+k2-core3 n1a 137.1/min -11.6dB | n4a 1671.4/min -6dB | n1b 51.4/min -11.6dB | n4b 1611.4/min -6dB | capture peak/fullscale single 0.699/0 chord 1/16822 | aloop master peak whole tap 0.478/0
+{"captureFile":"k2-core3.raw","captureSpikes":478,"examinedEvery":1,"digitalSpikesInTap":13,"xrunMarks":1,"lateSynthMarks":10,"onsetOffsetsMs":[-5255,-5257,-5255,-5254],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":12,"timeShiftAfterAloop":16,"noShiftExplainsIt":4,"insideDisturbedAudio":440,"insideDisturbedAudio+xrunMarkNear":2,"inAloopOutput+digitalSpikeNear":3,"noShiftExplainsIt+digitalSpikeNear":1},"shiftSamples":{"6":7,"-24":2,"-30":1,"-31":1,"-36":1,"-13":1,"-29":1,"-25":1,"-23":1}}
+== k3-inline
+inline end xruns=9 synth="load":0.124 "shed":4,"late":0 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+inline "alsa_roundtrip_samples":171.3,"latency_bias_samples":235.3
+"spikes":41,"secondsWithSpikes":"18/41","fullScale":19,"perMinute":61.5
+k3-inline n1a 34.3/min -11.6dB | n4a 42.9/min -11.5dB | n1b 25.7/min -11.6dB | n4b 34.3/min -11.5dB | capture peak/fullscale single 0.582/0 chord 0.599/0 | aloop master peak whole tap 0.299/0
+{"captureFile":"k3-inline.raw","captureSpikes":41,"examinedEvery":1,"digitalSpikesInTap":21,"xrunMarks":6,"lateSynthMarks":0,"onsetOffsetsMs":[-5115,-5115,-5112,-5110],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":7,"inAloopOutput+xrunMarkNear+digitalSpikeNear":2,"inAloopOutput+digitalSpikeNear":4,"timeShiftAfterAloop":14,"insideDisturbedAudio":7,"insideDisturbedAudio+digitalSpikeNear":6,"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1},"shiftSamples":{"6":11,"-25":1,"-24":1,"-30":1}}
