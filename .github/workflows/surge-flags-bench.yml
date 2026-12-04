@@ -26,6 +26,10 @@ jobs:
           - variant: tune-a53-lto
             flags: '-mtune=cortex-a53'
             ipo: 'ON'
+          - variant: pgo
+            flags: ''
+            ipo: 'OFF'
+            pgo: 'yes'
     steps:
       - uses: actions/checkout@v4
 
@@ -44,16 +48,22 @@ jobs:
           : > build/loop_pre.cpp
           : > build/loop_post.cpp
           docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w -e CCACHE_DIR=/w/.ccache -e CCACHE_MAXSIZE=2G \
-            -e FLAGS='${{ matrix.flags }}' -e IPO='${{ matrix.ipo }}' alpine:3.20 sh -c '
+            -e FLAGS='${{ matrix.flags }}' -e IPO='${{ matrix.ipo }}' -e PGO='${{ matrix.pgo }}' alpine:3.20 sh -c '
             set -ex
             timeout 300 apk add --no-cache build-base cmake pkgconf git ccache alsa-lib-dev lilv-dev lv2-dev zlib-dev linux-headers eudev-dev
             gcc --version | head -1
             timeout 600 sh tools/surge/fetch-surge.sh /w/.surge-src
             timeout 300 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE=/w/.surge-src \
-              -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS" \
+              -DCMAKE_C_FLAGS="$FLAGS ${PGO:+-fprofile-generate}" -DCMAKE_CXX_FLAGS="$FLAGS ${PGO:+-fprofile-generate}" \
               -DCMAKE_POLICY_DEFAULT_CMP0069=NEW -DCMAKE_INTERPROCEDURAL_OPTIMIZATION="$IPO" \
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
             timeout 4200 cmake --build build --target surge_bench -j"$(nproc)"
+            if [ "$PGO" = yes ]; then
+              HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0 > /dev/null
+              rm -f build/surge_bench
+              timeout 300 cmake -S src -B build -DCMAKE_C_FLAGS="-fprofile-use -Wno-missing-profile" -DCMAKE_CXX_FLAGS="-fprofile-use -Wno-missing-profile"
+              timeout 4200 cmake --build build --target surge_bench -j"$(nproc)"
+            fi
             HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0
           '
 
