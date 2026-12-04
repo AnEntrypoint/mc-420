@@ -169,6 +169,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " synth_voices = %d", &v) == 1) cfg.synthVoices = v;
         else if (sscanf(line, " synth_core = %d", &v) == 1) cfg.synthCore = v;
         else if (sscanf(line, " synth_arena_mb = %d", &v) == 1) cfg.synthArenaMb = v;
+        else if (sscanf(line, " duplex_restart = %d", &v) == 1) cfg.duplexRestart = v != 0;
     }
     fclose(f);
     return cfg;

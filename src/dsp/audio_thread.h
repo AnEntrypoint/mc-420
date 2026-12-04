@@ -47,6 +47,7 @@ struct AudioConfig {
     int synthVoices = 0;
     int synthCore = -2;
     int synthArenaMb = 16;
+    bool duplexRestart = false;
 };
 
 class AudioThread {

@@ -358,6 +358,8 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     return true;
 }
 
+static constexpr int kHeadStartPeriods = 1;
+
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
     for (int periods = aloop::instrumentBufferPeriods(in.dev); periods <= 4; periods++) {
         if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh)) continue;
@@ -771,6 +773,17 @@ static void* worker(void*) {
         float signalCapPeak[2] = {0.0f, 0.0f};
         float signalPlayPeak[2] = {0.0f, 0.0f};
         setRealtimeSelf(g_cfg.homeFxCore, g_cfg.rtPriority);
+        const std::vector<uint8_t> headStartSilence(playRaw.size(), 0);
+        auto restartDuplex = [&]() {
+            snd_pcm_drop(cap);
+            snd_pcm_drop(play);
+            snd_pcm_prepare(cap);
+            snd_pcm_prepare(play);
+            snd_pcm_start(cap);
+            for (int period = 0; period < kHeadStartPeriods + 1; period++)
+                snd_pcm_writei(play, headStartSilence.data(), N);
+        };
+        if (g_cfg.duplexRestart) restartDuplex();
         while (g_running.load()) {
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
@@ -793,7 +806,12 @@ static void* worker(void*) {
                             (long)readEndTs.tv_sec, readEndTs.tv_nsec / 1000000, readMs, kExpectedPeriodMs);
                 }
             }
-            if (r < 0) { g_telem.xruns++; snd_pcm_recover(cap, (int)r, 1); continue; }
+            if (r < 0) {
+                g_telem.xruns++;
+                snd_pcm_recover(cap, (int)r, 1);
+                if (g_cfg.duplexRestart) restartDuplex();
+                continue;
+            }
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
             pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
@@ -1546,7 +1564,11 @@ static void* worker(void*) {
                     fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
                 }
             }
-            if (w < 0) { g_telem.xruns++; snd_pcm_recover(play, (int)w, 1); }
+            if (w < 0) {
+                g_telem.xruns++;
+                snd_pcm_recover(play, (int)w, 1);
+                if (g_cfg.duplexRestart) restartDuplex();
+            }
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
