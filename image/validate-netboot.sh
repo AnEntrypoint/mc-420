@@ -11,6 +11,12 @@ board_supports_usb_gadget() {
     *) return 1 ;;
   esac
 }
+board_needs_dwc2_host() {
+  case "$1" in
+    pi3) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 board_firmware_names() {
   case "$1" in
     pi3) echo "start.elf fixup.dat bcm2837-rpi-3-b-plus.dtb" ;;
@@ -50,9 +56,18 @@ if [ -f "$DIR/usercfg.txt" ]; then
       && ok "usercfg.txt sets dwc2 peripheral (f_uac2 gadget)" \
       || bad "usercfg.txt missing dwc2 dr_mode=peripheral"
   else
-    echo "$CFG" | grep -q 'dwc2' \
-      && bad "BOARD=$BOARD has no USB-OTG peripheral controller but usercfg.txt still sets dwc2" \
-      || ok "usercfg.txt correctly omits dwc2 (BOARD=$BOARD has no USB-OTG peripheral controller)"
+    echo "$CFG" | grep -q 'peripheral' \
+      && bad "BOARD=$BOARD has no USB-OTG peripheral controller but usercfg.txt still sets dwc2 peripheral" \
+      || ok "usercfg.txt omits dwc2 peripheral mode (BOARD=$BOARD has no USB-OTG peripheral controller)"
+    if board_needs_dwc2_host "$BOARD"; then
+      echo "$CFG" | grep -q 'dtoverlay=dwc2,dr_mode=host' \
+        && ok "usercfg.txt sets dwc2 host mode (no FIQ dwc_otg driver on BOARD=$BOARD)" \
+        || bad "BOARD=$BOARD usercfg.txt missing dtoverlay=dwc2,dr_mode=host"
+    else
+      echo "$CFG" | grep -q 'dwc2' \
+        && bad "BOARD=$BOARD usercfg.txt sets dwc2 but this board needs neither gadget nor host overlay" \
+        || ok "usercfg.txt omits dwc2 (BOARD=$BOARD)"
+    fi
   fi
   echo "$CFG" | grep -q 'enable_uart=1' && ok "usercfg.txt keeps serial console (enable_uart=1)" \
     || bad "usercfg.txt missing enable_uart=1 (serial debug parity)"
