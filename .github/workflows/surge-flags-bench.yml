@@ -54,14 +54,14 @@ jobs:
             gcc --version | head -1
             timeout 600 sh tools/surge/fetch-surge.sh /w/.surge-src
             timeout 300 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE=/w/.surge-src \
-              -DCMAKE_C_FLAGS="$FLAGS ${PGO:+-fprofile-generate}" -DCMAKE_CXX_FLAGS="$FLAGS ${PGO:+-fprofile-generate}" \
+              -DCMAKE_C_FLAGS="$FLAGS ${PGO:+-fprofile-generate -Wno-error=stringop-overflow}" -DCMAKE_CXX_FLAGS="$FLAGS ${PGO:+-fprofile-generate -Wno-error=stringop-overflow}" \
               -DCMAKE_POLICY_DEFAULT_CMP0069=NEW -DCMAKE_INTERPROCEDURAL_OPTIMIZATION="$IPO" \
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
             timeout 4200 cmake --build build --target surge_bench -j"$(nproc)"
             if [ "$PGO" = yes ]; then
               HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0 > /dev/null
               rm -f build/surge_bench
-              timeout 300 cmake -S src -B build -DCMAKE_C_FLAGS="-fprofile-use -Wno-missing-profile" -DCMAKE_CXX_FLAGS="-fprofile-use -Wno-missing-profile"
+              timeout 300 cmake -S src -B build -DCMAKE_C_FLAGS="-fprofile-use -Wno-missing-profile -Wno-error=stringop-overflow -Wno-error=coverage-mismatch" -DCMAKE_CXX_FLAGS="-fprofile-use -Wno-missing-profile -Wno-error=stringop-overflow -Wno-error=coverage-mismatch"
               timeout 4200 cmake --build build --target surge_bench -j"$(nproc)"
             fi
             HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0
