@@ -1,0 +1,37 @@
+25a795c7 (CI build-binary 47380297066, md5 8ae9b648), 1.4 GHz, midi-ab.sh 15 core3 <flood>; flood 0 = notes only, 7 = CC dial stream + CC 0x66 stream every 5 ms + pad 6 toggled every 125 ms, injected over tcp/9401; four 40 s runs in this order
+launched m0-off flood=0 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+ssh rc=0
+punt!
+t=1386.43 core3 flood=0 tune=none begin urb=15 Tx=18393 Rx=0 xruns=3 midi="events":4,"max_input_us":0,"max_led_us":52,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=1429.49 core3 flood=0 tune=none end urb=15 Tx=18924 Rx=0 xruns=4 midi="events":32,"max_input_us":0,"max_led_us":32,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.180,"peak":0.0003,"shed":1,"late":58,"arena_fallbacks":0
+"alsa_roundtrip_samples":158.3,"latency_bias_samples":222.3throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/m0-off.raw","onsetS":8.6,"whole":{"seconds":40,"rmsDb":-16.3,"spikes":125,"secondsWithSpikes":"35/41","fullScale":58,"perMinute":187.5},"singleNoteSteady":{"seconds":14,"spikes":40,"perMinute":171.4,"fullScale":0},"chordSteady":{"seconds":14,"spikes":62,"perMinute":265.7,"fullScale":53}}
+launched m1-on flood=7 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+ssh rc=0
+punt!
+t=1511.90 core3 flood=7 tune=none begin urb=15 Tx=20058 Rx=0 xruns=3 midi="events":4,"max_input_us":0,"max_led_us":31,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=7 cc_sent=14114 pad_messages=284
+t=1554.95 core3 flood=7 tune=none end urb=22 Tx=21015 Rx=0 xruns=7 midi="events":14430,"max_input_us":372,"max_led_us":97,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.254,"peak":0.0002,"shed":2,"late":67,"arena_fallbacks":0
+"alsa_roundtrip_samples":169.0,"latency_bias_samples":233.0throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/m1-on.raw","onsetS":8.8,"whole":{"seconds":40,"rmsDb":-17.1,"spikes":298,"secondsWithSpikes":"35/41","fullScale":20,"perMinute":447},"singleNoteSteady":{"seconds":14,"spikes":97,"perMinute":415.7,"fullScale":0},"chordSteady":{"seconds":14,"spikes":149,"perMinute":638.6,"fullScale":15}}
+launched m2-off flood=0 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+ssh rc=0
+punt!
+t=1639.56 core3 flood=0 tune=none begin urb=23 Tx=22176 Rx=0 xruns=3 midi="events":4,"max_input_us":0,"max_led_us":51,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=1682.62 core3 flood=0 tune=none end urb=24 Tx=22707 Rx=0 xruns=4 midi="events":32,"max_input_us":0,"max_led_us":80,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.191,"peak":0.0004,"shed":1,"late":39,"arena_fallbacks":0
+"alsa_roundtrip_samples":170.4,"latency_bias_samples":234.4throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/m2-off.raw","onsetS":8.7,"whole":{"seconds":40,"rmsDb":-16.5,"spikes":121,"secondsWithSpikes":"34/41","fullScale":39,"perMinute":181.5},"singleNoteSteady":{"seconds":14,"spikes":32,"perMinute":137.1,"fullScale":0},"chordSteady":{"seconds":14,"spikes":66,"perMinute":282.9,"fullScale":23}}
+launched m3-on flood=7 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+ssh rc=0
+punt!
+t=1765.14 core3 flood=7 tune=none begin urb=24 Tx=23841 Rx=0 xruns=3 midi="events":4,"max_input_us":0,"max_led_us":63,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=7 cc_sent=14070 pad_messages=282
+t=1808.32 core3 flood=7 tune=none end urb=31 Tx=24798 Rx=0 xruns=5 midi="events":14386,"max_input_us":425,"max_led_us":156,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.174,"peak":0.0002,"shed":1,"late":120,"arena_fallbacks":0
+"alsa_roundtrip_samples":169.1,"latency_bias_samples":233.1throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/m3-on.raw","onsetS":8.9,"whole":{"seconds":40,"rmsDb":-16.7,"spikes":359,"secondsWithSpikes":"35/41","fullScale":25,"perMinute":538.5},"singleNoteSteady":{"seconds":14,"spikes":119,"perMinute":510,"fullScale":0},"chordSteady":{"seconds":14,"spikes":193,"perMinute":827.1,"fullScale":25}}

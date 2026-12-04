@@ -11,6 +11,7 @@ case $CONFIG in
   restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
   inline-restart) printf 'synth_core = -1\nduplex_restart = 1\n' >> /etc/aloop.conf ;;
 esac
+[ -n "${TAP_SECONDS:-}" ] && echo "debug_tap_seconds = $TAP_SECONDS" >> /etc/aloop.conf
 rc-service aloop restart >/dev/null 2>&1
 sleep 20
 ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
@@ -30,5 +31,9 @@ esac
 row "$CONFIG flood=$FLOOD tune=$TUNE begin"
 /tmp/midi-player $FLOOD 2
 row "$CONFIG flood=$FLOOD tune=$TUNE end"
+if [ -n "${TAP_SECONDS:-}" ]; then
+  kill -USR2 $(pidof aloop); sleep 4
+  mv /tmp/aloop-tap.s32 /tmp/tap-m.s32; mv /tmp/aloop-tap.marks /tmp/tap-m.marks
+fi
 grep 'measured round trip' /var/log/messages | tail -1
 status | sed -n 's/.*\("alsa_roundtrip_samples":[^,]*,"latency_bias_samples":[^,]*\).*/\1/p'
