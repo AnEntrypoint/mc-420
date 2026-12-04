@@ -3,6 +3,7 @@
 #include "midi.h"
 #include "controller_registry.h"
 
+#include <algorithm>
 #include <alsa/asoundlib.h>
 #include <cstdio>
 #include <cstring>
@@ -131,7 +132,7 @@ void relocate(OutputSet& outs, double beat, int64_t pulseIdx) {
 }
 
 void raiseClockPriority(int audioPriority) {
-    const int prio = audioPriority - 1;
+    const int prio = std::min(audioPriority - 1, kMidiClockPriority);
     if (prio < 1) return;
     sched_param sp{};
     sp.sched_priority = prio;

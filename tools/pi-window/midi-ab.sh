@@ -23,6 +23,7 @@ sleep 2
 case $TUNE in
   prio40) /tmp/retune $(pidof aloop) 90 40 -1 ;;
   core2) /tmp/retune $(pidof aloop) 90 90 2 ;;
+  both40) /tmp/retune $(pidof aloop) 90 40 -1; /tmp/retune $(pidof aloop) 94 41 -1 ;;
   threads) /tmp/retune $(pidof aloop); for p in $(pgrep irq/); do echo "irq pid=$p $(cat /proc/$p/comm) prio=$(awk '{print $40}' /proc/$p/stat) cpu=$(awk '{print $39}' /proc/$p/stat)"; done; cat /proc/interrupts | head -40 ;;
 esac
 row "$CONFIG flood=$FLOOD tune=$TUNE begin"

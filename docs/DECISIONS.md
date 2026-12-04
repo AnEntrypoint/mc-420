@@ -1011,3 +1011,13 @@ Decision: `configuredCpuCount()` (`src/dsp/cpu_class.h`) counts the present CPU 
 Why: on the SD-booted Pi 3B+ the musl build logged `2 CPU core(s): audio on core 1, user FX on core 1`, because musl answers `_SC_NPROCESSORS_CONF` from the affinity mask and `isolcpus=1,3` leaves two CPUs in it. Surge therefore rendered inline on the audio core, and ADR-046's worker never started on any isolated-core board. With the present list the same board runs the `{audio 1, user 3, control 2}` layout and renders Surge on core 3. `.default_boot_services` suppresses the stock services, so `lo` stayed down and the `tcp/9401` MIDI injection socket was unreachable on the device.
 
 Latency: the input-to-output path is unchanged. On boards that now start the worker, key-to-synth sound is one block later (1.33 ms at 64 samples), the ADR-046 design.
+
+## ADR-062 — The MIDI threads run below the USB interrupt threads (2026-12-04)
+
+Decision: the MIDI input thread runs `SCHED_FIFO` 40 and the MIDI clock thread `SCHED_FIFO` 41, both below the kernel's threaded USB interrupt handlers (`SCHED_FIFO` 50 under `threadirqs`). This replaces the priorities of ADR-054 (input at audio minus 5, clock at audio minus 1). The audio thread and the Surge worker keep 95 on their isolated cores.
+
+Why: owner report, 2026-12-04: the Pi 3B stutters when MIDI is active. USB interrupts are steered to a control core, and both MIDI threads ran there at 90 and 94, so every MIDI wake preempted the handler that completes the audio interface's transfers.
+
+Measured (archive#pi3-midi-priority-2026-12-04): with a CC flood, Focusrite spikes fall from about 890 to 350 per minute with the inline synth and from about 2200-2800 to 1180 on core 3; without MIDI traffic they fall to 186 and 350.
+
+Rejected: pinning the input thread to core 2 (worse, 1611 per minute); raising the interrupt threads (an earlier inline run showed no gain, and it leaves the order wrong for every other handler).
