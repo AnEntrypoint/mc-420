@@ -1193,3 +1193,20 @@ Core 3, Focusrite input 1 reads aloop's master 11.1 dB up (fitted by RMS on sing
 - 4.1 % less CPU per voice (0.8 % of a core), and the two builds' own rounds differ by under 0.7 %. The bench output levels vary as much between two baseline runs as between builds.
 - The profile is the bench's own run, so this is the trained case: a path the bench never plays is compiled as cold.
 - Only the Surge tree takes the profile flags; aloop and the Faust engine compile as before. x86_64 CI is unchanged (not measured there).
+
+<a id="dub-filter-resonance-2026-12-04"></a>
+## dub-filter-resonance-2026-12-04
+
+Resonance maximum raised 40 %: `lpQ12` tops at 11.2 (was 8.0), `lpQ24b` at 20.44 (was 14.6). Filter stage alone at full resonance, input -12 dBFS peak, host faust. Log: `docs/pi3-synth-2026-12-04/dub-filter-resonance.log`.
+
+| low-pass dial, slope | noise peak old, new | saw peak old, new |
+|---|---|---|
+| 0.35, 12 dB | -13.6, -12.6 | -0.1, +1.1 |
+| 0.35, 24 dB | -16.5, -15.6 | -2.4, -0.6 |
+| 0.55, 12 dB | -7.3, -6.0 | -3.4, -2.3 |
+| 0.55, 24 dB | -9.2, -7.7 | -5.3, -4.3 |
+| 0.75, 12 dB | -1.1, -0.1 | -3.8, -3.5 |
+| 0.75, 24 dB | -3.3, -1.9 | -6.5, -6.2 |
+
+- Peaks rise 0.3 to 1.8 dB, rms 0.2 to 1.5 dB. One case now passes 0 dBFS: the saw at dial 0.35 on the 12 dB slope, +1.1 dB, 0.33 % of samples. Louder input than -12 dBFS peak goes over further at the resonance.
+- Not measured on hardware; no high-pass resonance mapping exists.
