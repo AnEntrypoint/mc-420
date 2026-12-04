@@ -413,6 +413,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     constexpr int kBeatPadWakeMaxMs = 33;
     constexpr unsigned kRescanMs = 2000;
     constexpr unsigned kLivenessProbeMs = 1000;
+    constexpr unsigned kHousekeepingMs = 10;
+    unsigned lastHousekeepingMs = nowMs() - kHousekeepingMs;
+    bool housekeepingOwed = false;
     MidiParser injectParser;
     unsigned lastScanMs = nowMs() - kRescanMs;
     unsigned lastLivenessProbeMs = nowMs();
@@ -437,6 +440,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (waitMs > kBeatPadWakeMaxMs) waitMs = kBeatPadWakeMaxMs;
         }
 
+        if (housekeepingOwed) {
+            const unsigned since = nowMs() - lastHousekeepingMs;
+            const int owedMs = since < kHousekeepingMs ? (int)(kHousekeepingMs - since) : 1;
+            if (waitMs > owedMs) waitMs = owedMs;
+        }
+
         size_t total = 2;
         for (auto& s : surfaces) total += (size_t)s->nfds;
         pfds.assign(total, pollfd{-1, 0, 0});
@@ -452,7 +461,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         pfds[connSlot].events = POLLIN;
         int pr = poll(pfds.data(), (nfds_t)pfds.size(), waitMs);
         const int64_t serviceStartUs = monotonicMicros();
-        if (pr > 0) grid.pollHolds(nowMs(), ps, link, audio);
+        const bool housekeeping = pr <= 0 || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        if (pr > 0 && housekeeping) grid.pollHolds(nowMs(), ps, link, audio);
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
             if (c >= 0) {
@@ -554,8 +564,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
         if (surfaces.size() != before) { publishSurfaceCard(); lastScanMs = nowMs() - kRescanMs; }
 
-        {
+        housekeepingOwed = !housekeeping;
+        if (housekeeping) {
             unsigned now = nowMs();
+            lastHousekeepingMs = now;
             grid.pollHolds(now, ps, link, audio);
             auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
             leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));

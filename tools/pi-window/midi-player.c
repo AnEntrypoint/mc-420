@@ -1,12 +1,35 @@
 #include <arpa/inet.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
 static int sock;
+
+static int loopback_sink(void) {
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(9409);
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    const int rx = socket(AF_INET, SOCK_DGRAM, 0), tx = socket(AF_INET, SOCK_DGRAM, 0);
+    if (rx < 0 || tx < 0 || bind(rx, (struct sockaddr*)&a, sizeof a) != 0 || connect(tx, (struct sockaddr*)&a, sizeof a) != 0) {
+        perror("loopback sink");
+        exit(1);
+    }
+    if (fork() == 0) {
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        uint8_t b[3];
+        while (recv(rx, b, sizeof b, 0) >= 0) {
+        }
+        _exit(0);
+    }
+    close(rx);
+    return tx;
+}
 
 static void send3(uint8_t status, uint8_t a, uint8_t b) {
     const uint8_t m[3] = {status, a, b};
@@ -35,6 +58,7 @@ int main(int argc, char** argv) {
         perror("connect");
         return 1;
     }
+    const int elsewhere = (flood & 8) ? loopback_sink() : -1;
     for (uint8_t dial = 0x30; dial <= 0x37; dial++) send3(0xb0, dial, 0x40);
     sleep(2);
     const int64_t start = now_ms();
@@ -58,6 +82,10 @@ int main(int argc, char** argv) {
         if (flood & 1) {
             send3(0xb0, (uint8_t)(0x30 + tick % 8), 0x40);
             sent++;
+        }
+        if (flood & 8) {
+            const uint8_t m[3] = {0xb0, 0x66, 0x40};
+            if (send(elsewhere, m, 3, 0) == 3) sent++;
         }
         if (flood & 4) {
             send3(0xb0, 0x66, 0x40);

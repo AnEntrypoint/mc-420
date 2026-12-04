@@ -30,11 +30,11 @@ const onsets = (v) => {
 const capture = read(captureFile, 1), tap = read(tapFile, 4);
 const capOn = onsets(capture), tapOn = onsets(tap);
 let pairs = [];
-for (let shift = -tapOn.length; shift <= tapOn.length; shift++) {
-  const list = capOn.map((c, i) => (tapOn[i + shift] === undefined ? null : [c, tapOn[i + shift] - c])).filter(Boolean);
-  const offs = list.map((x) => x[1]);
-  if (list.length >= 3 && list.length > pairs.length && Math.max(...offs) - Math.min(...offs) < sr / 5) pairs = list;
-}
+for (const first of capOn)
+  for (const match of tapOn) {
+    const list = capOn.map((c) => { const t = tapOn.find((x) => Math.abs(x - c - (match - first)) < sr / 10); return t === undefined ? null : [c, t - c]; }).filter(Boolean);
+    if (list.length >= 3 && list.length > pairs.length) pairs = list;
+  }
 if (!pairs.length) { console.log(JSON.stringify({ captureFile, error: 'note onsets do not align', capOn, tapOn })); process.exit(1); }
 const offsetAt = (t) => {
   if (t <= pairs[0][0]) return pairs[0][1];
