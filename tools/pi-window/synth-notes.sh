@@ -6,13 +6,17 @@ synth() { sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p' /run/aloop/status.json; }
 row() { echo "t=$(up) $1 xruns=$(field xruns) busy=$(sed -n 's/.*"core_busy":\[\([^]]*\)\].*/\1/p' /run/aloop/status.json) synth=$(synth) $(/tmp/throttled 2>/dev/null)"; }
 s() { printf "$1" >&3; }
 on0() { s "\\x90\\x$1\\x7f"; }; off0() { s "\\x80\\x$1\\x00"; }
-kon() { for note in "$@"; do s "\\x91\\x$note\\x64"; done; }
+kon() { for note in "$@"; do s "\\x91\\x$note\\x$VEL"; done; }
 koff() { for note in "$@"; do s "\\x81\\x$note\\x00"; done; }
 engage() { for i in 1 2 3; do synth | grep -q '"engaged":true' && return; on0 62; sleep 0.4; on0 45; sleep 0.1; off0 45; sleep 0.2; off0 62; sleep 2; done; }
 echo "launch t=$(up) md5=$(md5sum /opt/aloop/aloop | cut -c1-32)"
 for CFG in "$@"; do
   cp /tmp/aloop.conf.keep /etc/aloop.conf
+  VEL=64
+  CHORD="30 34 37 3b"
   case $CFG in
+    core3two) CHORD="30 37" ;;
+    core3three) CHORD="30 34 37" ;;
     inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
     restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
     refill) echo 'playback_refill = 1' >> /etc/aloop.conf ;;
@@ -32,7 +36,7 @@ for CFG in "$@"; do
   while [ $cycle -lt $CYCLES ]; do
     cycle=$((cycle+1))
     kon 3c; sleep 8; row "$CFG n1"; koff 3c; sleep 2
-    kon 30 34 37 3b; sleep 8; row "$CFG n4"; koff 30 34 37 3b; sleep 2
+    kon $CHORD; sleep 8; row "$CFG n4"; koff $CHORD; sleep 2
   done
   row "$CFG end"
   echo "$CFG $(sed -n 's/.*\("alsa_roundtrip_samples":[^,]*,"latency_bias_samples":[^,]*\).*/\1/p' /run/aloop/status.json)"
