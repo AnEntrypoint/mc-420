@@ -1,0 +1,32 @@
+== before
+irq 51 aff=f eff=0 before=[45164292 45165009 45164143 45165247] after=[45177280 45177987 45177127 45178231]
+irq 104 aff=f eff=0 before=[263778 263067 263843 262833] after=[263853 263132 263910 262914]
+sh: write error: Operation not permitted
+write 4 irq 51 FAILED
+sh: write error: Operation not permitted
+write 4 irq 104 FAILED
+== after mask 4
+irq 51 aff=f eff=0 before=[45190515 45191232 45190370 45191458] after=[45203923 45204652 45203787 45204879]
+irq 104 aff=f eff=0 before=[263964 263230 264010 263011] after=[264038 263306 264093 263082]
+   59 irq/2-3f00b880.
+   91 irq/58-bcm2708_
+   99 irq/51-3f980000
+  100 irq/51-dwc2_hso
+  105 irq/3-VCHIQ doo
+  109 irq/60-DMA IRQ
+  110 irq/104-mmc1
+  111 irq/62-DMA IRQ
+  112 irq/98-mmc0
+  113 irq/98-s-mmc0
+59 irq/2-3f00b880.mailbox cpu=2 allowed=0,2
+91 irq/58-bcm2708_fb DMA cpu=17 allowed=0,2
+99 irq/51-3f980000.usb cpu=0 allowed=0,2
+100 irq/51-dwc2_hsotg:usb1 cpu=2 allowed=0,2
+105 irq/3-VCHIQ doorbell cpu=17 allowed=0,2
+109 irq/60-DMA IRQ cpu=17 allowed=0,2
+110 irq/104-mmc1 cpu=0 allowed=0,2
+111 irq/62-DMA IRQ cpu=17 allowed=0,2
+112 irq/98-mmc0 cpu=2 allowed=0,2
+113 irq/98-s-mmc0 cpu=0 allowed=0,2
+143 irq/95-3f804000.i2c cpu=0 allowed=0,2
+ssh rc=0
