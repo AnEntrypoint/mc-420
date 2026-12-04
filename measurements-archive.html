@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7ddafec74608e7e37c6ff53bfd7a1894a497a600">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f18258e85b2accfe67562f6d6f47b5a930262037">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1501,6 +1501,102 @@ on references).</p>
 </table>
 
 <p>An unbound CC costs as much as a dial CC, so the cost is the wake of the MIDI thread, not what the message does. On core 3 the flood still leaves 1182 per minute.</p>
+
+<p><a id="pi3-midi-priority-built-2026-12-04"></a></p>
+<h2 id="pi3-midi-priority-built-2026-12-04">pi3-midi-priority-built-2026-12-04</h2>
+
+<p>7ddafec7 (CI build-binary run 47339397222, md5 bc46cb21), threads read back on the device: MIDI input 40, MIDI clock 41, audio 95. Same notes and 40 s as above; the earlier column is the same rig on the 90/94 binaries.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>traffic</th>
+      <th>spikes per minute, 90/94</th>
+      <th>spikes per minute, 7ddafec7</th>
+      <th>device xruns, 7ddafec7</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>none</td>
+      <td>231, 261</td>
+      <td>155</td>
+      <td>46</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>dial CC</td>
+      <td>885, 893</td>
+      <td>350</td>
+      <td>105</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>none</td>
+      <td>444, 600, 812</td>
+      <td>401</td>
+      <td>227</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>dial CC</td>
+      <td>2175, 2661, 2831</td>
+      <td>503</td>
+      <td>147</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>With the synth inline, MIDI traffic still raises the count 2.3 times; on core 3 the gap is within the run-to-run spread.</p>
+
+<p><a id="pi3-cpu-ladder-2026-12-04"></a></p>
+<h2 id="pi3-cpu-ladder-2026-12-04">pi3-cpu-ladder-2026-12-04</h2>
+
+<p>7ddafec7, <code class="language-plaintext highlighter-rouge">synth_core = -1</code>, one loop of a single synth note, <code class="language-plaintext highlighter-rouge">sh cpu-ladder.sh 4 inline</code> on the device (13 s steps), 55 s capture, <code class="language-plaintext highlighter-rouge">ladder-score.js</code> over 10 s inside each step. <code class="language-plaintext highlighter-rouge">audio core</code> is aloop’s compute share (<code class="language-plaintext highlighter-rouge">core_busy</code>), <code class="language-plaintext highlighter-rouge">all cores</code> from <code class="language-plaintext highlighter-rouge">/proc/stat</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>step</th>
+      <th>audio core</th>
+      <th>all cores</th>
+      <th>spikes per minute</th>
+      <th>device xruns in the step</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>loop only</td>
+      <td>17 %</td>
+      <td>21 %</td>
+      <td>36, 38</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>loop + 1 note</td>
+      <td>33 %</td>
+      <td>38 %</td>
+      <td>96</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>loop + 4-note chord (1 voice)</td>
+      <td>31 %</td>
+      <td>38 %</td>
+      <td>204</td>
+      <td>26</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Steps of 2 to 3 samples (for example -0.446 to 0.013) occur at irregular times in windows where ALSA counted no xrun, so some pops are not xruns. Their cause is not confirmed: the inline synth has no late blocks, flush-to-zero is set on the audio thread and the Surge worker, and the loop seam and the patch itself are not excluded. The kernel logs rate-limited <code class="language-plaintext highlighter-rouge">retire_capture_urb</code> messages in some runs; none appeared during a later run that still counted 164 per minute, so they do not account for the residual.</p>
+
+<p><a id="pi3-process-cut-2026-12-04"></a></p>
+<h2 id="pi3-process-cut-2026-12-04">pi3-process-cut-2026-12-04</h2>
+
+<p>Pi 3B, long-running userspace processes: before init, syslogd, sshd, autoap.sh, hostapd, dnsmasq, six gettys and aloop (13); after cutting <code class="language-plaintext highlighter-rouge">tty2</code>-<code class="language-plaintext highlighter-rouge">tty6</code> from <code class="language-plaintext highlighter-rouge">/etc/inittab</code>, 8. OpenRC services 15 (sysinit 5, boot 7, default 3) and 3 <code class="language-plaintext highlighter-rouge">local.d</code> scripts, unchanged. Memory in use moved 120 kB. Start command: none at boot (the <code class="language-plaintext highlighter-rouge">aloop</code> service starts itself); by hand <code class="language-plaintext highlighter-rouge">rc-service aloop restart</code>. Applied live and in <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code> (not yet booted from a built image). One run after the cut (<code class="language-plaintext highlighter-rouge">synth_core = -1</code>, no MIDI traffic, 29 s scored) read 164 spikes per minute against 155 before.</p>
 
 
       </section>
