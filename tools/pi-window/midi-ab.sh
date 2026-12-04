@@ -1,4 +1,4 @@
-DELAY=$1; CONFIG=$2; FLOOD=$3
+DELAY=$1; CONFIG=$2; FLOOD=$3; TUNE=${4:-none}
 sleep $DELAY
 up() { cut -d' ' -f1 /proc/uptime; }
 status() { cat /run/aloop/status.json; }
@@ -20,8 +20,13 @@ engaged() { status | grep -q '"engaged":true'; }
 for i in 1 2 3; do engaged && break; printf '\x90\x62\x7f' >&3; sleep 0.4; printf '\x90\x45\x7f' >&3; sleep 0.1; printf '\x80\x45\x00' >&3; sleep 0.2; printf '\x80\x62\x00' >&3; sleep 2; done
 exec 3>&-; kill $NC 2>/dev/null; wait 2>/dev/null
 sleep 2
-row "$CONFIG flood=$FLOOD begin"
+case $TUNE in
+  prio40) /tmp/retune $(pidof aloop) 90 40 -1 ;;
+  core2) /tmp/retune $(pidof aloop) 90 90 2 ;;
+  threads) /tmp/retune $(pidof aloop); for p in $(pgrep irq/); do echo "irq pid=$p $(cat /proc/$p/comm) prio=$(awk '{print $40}' /proc/$p/stat) cpu=$(awk '{print $39}' /proc/$p/stat)"; done; cat /proc/interrupts | head -40 ;;
+esac
+row "$CONFIG flood=$FLOOD tune=$TUNE begin"
 /tmp/midi-player $FLOOD 2
-row "$CONFIG flood=$FLOOD end"
+row "$CONFIG flood=$FLOOD tune=$TUNE end"
 grep 'measured round trip' /var/log/messages | tail -1
 status | sed -n 's/.*\("alsa_roundtrip_samples":[^,]*,"latency_bias_samples":[^,]*\).*/\1/p'

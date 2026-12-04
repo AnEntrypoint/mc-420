@@ -59,6 +59,10 @@ int main(int argc, char** argv) {
             send3(0xb0, (uint8_t)(0x30 + tick % 8), 0x40);
             sent++;
         }
+        if (flood & 4) {
+            send3(0xb0, 0x66, 0x40);
+            sent++;
+        }
         if ((flood & 2) && tick % 25 == 0) {
             pad = !pad;
             send3(pad ? 0x90 : 0x80, 0x06, pad ? 0x7f : 0);
