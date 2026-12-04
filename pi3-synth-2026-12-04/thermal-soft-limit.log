@@ -1,0 +1,21 @@
+before: usercfg.txt without temp_soft_limit, aloop e0abb80f (md5 56d0d550) hot-deployed, no notes playing; tools/pi-window/throttled.c over /dev/vcio, and what cpufreq claims
+throttled=0x80008 temp_milliC=63376 arm_measured_hz=1200000000
+throttled=0x80008 temp_milliC=63914 arm_measured_hz=1200000000
+throttled=0x80008 temp_milliC=63914 arm_measured_hz=1200000000
+cpu0 scaling_cur_freq=1400000
+cpu1 scaling_cur_freq=1400000
+cpu2 scaling_cur_freq=1400000
+cpu3 scaling_cur_freq=1400000
+
+enable_uart=1
+
+boot_delay=0
+disable_splash=1
+initial_turbo=60
+dtoverlay=disable-bt
+dtparam=i2c_arm=on
+dtoverlay=dwc2,dr_mode=host
+ssh rc=0
+
+after: usercfg.txt temp_soft_limit=70 and a reboot, aloop c99956c0 (md5 e8ebe039) hot-deployed
+throttled=0x0 temp_milliC=66604 arm_measured_hz=1400146000
