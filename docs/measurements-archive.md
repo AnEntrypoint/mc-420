@@ -962,3 +962,35 @@ Binary b4272d20 (feb6b340), switch off; thread priorities changed at run time wi
 | core 3 | 40, 41 | dial CC | 1182 | 1104 |
 
 An unbound CC costs as much as a dial CC, so the cost is the wake of the MIDI thread, not what the message does. On core 3 the flood still leaves 1182 per minute.
+
+<a id="pi3-midi-priority-built-2026-12-04"></a>
+## pi3-midi-priority-built-2026-12-04
+
+7ddafec7 (CI build-binary run 47339397222, md5 bc46cb21), threads read back on the device: MIDI input 40, MIDI clock 41, audio 95. Same notes and 40 s as above; the earlier column is the same rig on the 90/94 binaries.
+
+| config | traffic | spikes per minute, 90/94 | spikes per minute, 7ddafec7 | device xruns, 7ddafec7 |
+|---|---|---|---|---|
+| synth_core = -1 | none | 231, 261 | 155 | 46 |
+| synth_core = -1 | dial CC | 885, 893 | 350 | 105 |
+| core 3 | none | 444, 600, 812 | 401 | 227 |
+| core 3 | dial CC | 2175, 2661, 2831 | 503 | 147 |
+
+With the synth inline, MIDI traffic still raises the count 2.3 times; on core 3 the gap is within the run-to-run spread.
+
+<a id="pi3-cpu-ladder-2026-12-04"></a>
+## pi3-cpu-ladder-2026-12-04
+
+7ddafec7, `synth_core = -1`, one loop of a single synth note, `sh cpu-ladder.sh 4 inline` on the device (13 s steps), 55 s capture, `ladder-score.js` over 10 s inside each step. `audio core` is aloop's compute share (`core_busy`), `all cores` from `/proc/stat`.
+
+| step | audio core | all cores | spikes per minute | device xruns in the step |
+|---|---|---|---|---|
+| loop only | 17 % | 21 % | 36, 38 | 0 |
+| loop + 1 note | 33 % | 38 % | 96 | 0 |
+| loop + 4-note chord (1 voice) | 31 % | 38 % | 204 | 26 |
+
+Steps of 2 to 3 samples (for example -0.446 to 0.013) occur at irregular times in windows where ALSA counted no xrun, so some pops are not xruns. Their cause is not confirmed: the inline synth has no late blocks, flush-to-zero is set on the audio thread and the Surge worker, and the loop seam and the patch itself are not excluded. The kernel logs rate-limited `retire_capture_urb` messages in some runs; none appeared during a later run that still counted 164 per minute, so they do not account for the residual.
+
+<a id="pi3-process-cut-2026-12-04"></a>
+## pi3-process-cut-2026-12-04
+
+Pi 3B, long-running userspace processes: before init, syslogd, sshd, autoap.sh, hostapd, dnsmasq, six gettys and aloop (13); after cutting `tty2`-`tty6` from `/etc/inittab`, 8. OpenRC services 15 (sysinit 5, boot 7, default 3) and 3 `local.d` scripts, unchanged. Memory in use moved 120 kB. Start command: none at boot (the `aloop` service starts itself); by hand `rc-service aloop restart`. Applied live and in `image/lib-boot-tree.sh` (not yet booted from a built image). One run after the cut (`synth_core = -1`, no MIDI traffic, 29 s scored) read 164 spikes per minute against 155 before.

@@ -3,7 +3,8 @@ sleep $DELAY
 up() { cut -d' ' -f1 /proc/uptime; }
 status() { cat /run/aloop/status.json; }
 apc() { sed -n 's/^ *\([TR]x\) bytes *: *\([0-9]*\)/\1=\2/p' /proc/asound/A25/midi0 | tr '\n' ' '; }
-row() { echo "t=$(up) $1 $(apc)xruns=$(status | sed -n 's/.*"xruns":\([0-9]*\).*/\1/p') midi=$(status | sed -n 's/.*"midi":{\([^}]*\)}.*/\1/p') synth=$(status | sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p')"; }
+urb() { dmesg | awk '/retire_capture_urb/{n+=$3+1} END{print n+0}'; }
+row() { echo "t=$(up) $1 urb=$(urb) $(apc)xruns=$(status | sed -n 's/.*"xruns":\([0-9]*\).*/\1/p') midi=$(status | sed -n 's/.*"midi":{\([^}]*\)}.*/\1/p') synth=$(status | sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p')"; }
 cp /tmp/aloop.conf.keep /etc/aloop.conf
 case $CONFIG in
   inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
