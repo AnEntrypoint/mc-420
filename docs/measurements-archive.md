@@ -1258,3 +1258,16 @@ b6cc2aaf (ADR-063) on the Pi 3B+, same loop-alone runs as [pi3-loop-seam-2026-12
 | b6cc2aaf inline | 1 | 15, 2 | 36 |
 
 - The once-a-pass pop is gone from both the output and the capture. The remaining capture spikes sit at no particular phase.
+
+<a id="pi3-midi-ab-seam-build-2026-12-04"></a>
+## pi3-midi-ab-seam-build-2026-12-04
+
+b6cc2aaf on core 3, one 40 s Focusrite capture each, alternating. Log: `docs/pi3-synth-2026-12-04/midi-ab-b6cc2aaf.log`.
+
+| run | spikes per minute | spikes explained by a time shift after aloop | digital spikes in aloop's tap |
+|---|---|---|---|
+| MIDI off | 187.5, 157.5 | 95 of 125, 89 of 105 | 0, 0 |
+| dial CC every 5 ms | 285, 337.5 | 109 of 190, 131 of 225 | 0, 0 |
+
+- MIDI on and off still do not read within noise. None of the extra spikes is in aloop's own output.
+- The MIDI input thread costs 205 ms per 14 s without the CC stream and 560-566 ms with it (about 97 us per message and wake; user time grows 150 ms, system time 200 ms), 2.6% of one core.
