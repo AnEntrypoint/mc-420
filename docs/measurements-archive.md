@@ -1147,3 +1147,19 @@ The pi3 SD tree of build-image run 47388197520 (530219a8) was copied beside the 
 - One voice costs about 18 % of a core at 1.4 GHz. The best variant is 3 % under the baseline, which moves 3 % between its own two rounds: not a gain that measures, so no flag changed.
 - The firmware read 1.2 GHz before two of the eight runs (`throttled=0x80008`) with aloop stopped: the bench alone reaches the 70 C limit.
 - Flush-to-zero is already set on the audio thread and the Surge worker; Surge's SSE code already maps to NEON.
+
+<a id="pi3-trimmed-services-2026-12-04"></a>
+## pi3-trimmed-services-2026-12-04
+
+Image of 8527cf5f (build-image run 47398345327), booted by tryboot and then normally on the Pi 3B+. The overlay lists its services itself instead of stamping `.default_boot_services`. Log: `docs/pi3-synth-2026-12-04/trimmed-services-8527cf5f.log`.
+
+| count | old SD set (2dc56b76) | image of 530219a8 | image of 8527cf5f |
+|---|---|---|---|
+| processes | 13 | 8 | 8 |
+| OpenRC services | 15 | 16 | 13 (sysinit devfs mdev hwdrivers modloop; boot modules hostname loopback local syslog swclock; default aloop autoap sshd) |
+| `local.d` scripts | 3 | 3 | 2 (rt-tune, usb-automount; the gadget script only ships to boards with a device port) |
+
+- Cut: dmesg, sysctl, bootmisc, firstboot. swclock is added by the boot loader itself.
+- Start: nothing to type, `aloop` starts at boot; by hand `rc-service aloop restart`.
+- Spike check, 40 s runs: inline 41 and 35 (39 and 41 before the cut), core 3 437 (455 and 478); xruns 10, 11 and 4 (9, 9 and 4, 4).
+- Working after the cut: aloop, AP 192.168.4.1, sshd, loopback, AIR 192 and APC Key 25 cards, `i2c_dev`. Not exercised: a USB stick for the recorder.
