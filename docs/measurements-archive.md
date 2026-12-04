@@ -1094,3 +1094,4 @@ c99956c0, 1.4 GHz, refill of the pre-underrun queue depth, one 40 s run each in 
 - Per-thread CPU over 10 s, notes only -> CC into aloop: MIDI input thread 177 -> 800 ms (about 175 us per message), both dwc2 interrupt threads 4577 -> 5037 ms, audio and Surge threads 11102 -> 11764 ms.
 - The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.
 - The injection is TCP over loopback, not the APC Key 25's USB path.
+- With the 10 ms cap (5a0b3f9e, `midi-coalesce-5a0b3f9e.log`) the CC stream costs the MIDI input thread 612 ms per 10 s instead of 800, and reads 550 and 522 spikes per minute against 202 notes only: not fixed. What remains moves with the messages themselves: the TCP sender spends 470 ms, both dwc2 threads gain 440 ms and the audio and Surge threads 740 ms for the same work. A CC stream from the APC Key 25's own USB endpoint has not been measured; it needs hands on the unit.
