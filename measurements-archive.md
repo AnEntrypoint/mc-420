@@ -1095,3 +1095,23 @@ c99956c0, 1.4 GHz, refill of the pre-underrun queue depth, one 40 s run each in 
 - The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.
 - The injection is TCP over loopback, not the APC Key 25's USB path.
 - With the 10 ms cap (5a0b3f9e, `midi-coalesce-5a0b3f9e.log`) the CC stream costs the MIDI input thread 612 ms per 10 s instead of 800, and reads 550 and 522 spikes per minute against 202 notes only: not fixed. What remains moves with the messages themselves: the TCP sender spends 470 ms, both dwc2 threads gain 440 ms and the audio and Surge threads 740 ms for the same work. A CC stream from the APC Key 25's own USB endpoint has not been measured; it needs hands on the unit.
+
+<a id="pi3-trial-boot-image-2026-12-04"></a>
+## pi3-trial-boot-image-2026-12-04
+
+The pi3 SD tree of build-image run 47388197520 (530219a8) was copied beside the running SD files and booted once with `reboot '0 tryboot'` (`tools/pi-window/stage-tryboot.sh`, `reboot-arg.c`; a failed trial returns to the old set on a power cycle), then swapped in with `promote-tryboot.sh`, leaving the previous set as the tryboot fallback. Log: `docs/pi3-synth-2026-12-04/trial-boot-image-530219a8.log`.
+
+| setting | expected | read on 6.12.120-aloop-rt+ |
+|---|---|---|
+| `uname -v` | PREEMPT_RT | `#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026` |
+| isolated, nohz_full | 1,3 | 1,3 and 1,3 |
+| governor, clock, all four cores | performance, 1400000 | performance, 1400000; measured 1400146000 Hz, `throttled=0x0`, 68.7 C |
+| `sched_rt_runtime_us` | 950000/1000000 | 950000/1000000 |
+| `snd-usb-audio lowlatency` | Y | Y |
+| irq 51 (dwc2) per 5 s | none on cores 1 and 3 | 27600, 0, 27617, 0 (before: about 13900 on each of the four) |
+| any device irq on core 3 | none | none; the timer and IPI lines read 0 on core 3 as well |
+| core count in rt-tune and aloop | 4 | `[rt-tune] 4 CPU core(s)`, `[aloop] 4 CPU core(s): audio on core 1, user FX on core 3` |
+| threads on core 3 | Surge worker only, besides per-CPU kernel threads | one aloop thread (FIFO 95), plus cpuhp, irq_work, migration, rcuc, ksoftirqd, kworker, backlog_napi |
+
+- `/proc/irq/*/smp_affinity` still reads `f`: the steering is in the patched chip driver, and rt-tune logs `0 accepted, 3 refused`.
+- Processes on this image: init, syslogd, sshd, aloop, autoap.sh, hostapd, dnsmasq, one getty (8; 13 on the old SD set). OpenRC services 16 (sysinit 5, boot 8 with loopback, default 3), `local.d` scripts 3.

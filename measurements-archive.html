@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3b1ee2e127e3f2008d6f7da40bdfe38aada36f9b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=577d5aa7ac7a5d3ddbaf35c0484a9b42572bb998">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1925,6 +1925,73 @@ on references).</p>
   <li>The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.</li>
   <li>The injection is TCP over loopback, not the APC Key 25’s USB path.</li>
   <li>With the 10 ms cap (5a0b3f9e, <code class="language-plaintext highlighter-rouge">midi-coalesce-5a0b3f9e.log</code>) the CC stream costs the MIDI input thread 612 ms per 10 s instead of 800, and reads 550 and 522 spikes per minute against 202 notes only: not fixed. What remains moves with the messages themselves: the TCP sender spends 470 ms, both dwc2 threads gain 440 ms and the audio and Surge threads 740 ms for the same work. A CC stream from the APC Key 25’s own USB endpoint has not been measured; it needs hands on the unit.</li>
+</ul>
+
+<p><a id="pi3-trial-boot-image-2026-12-04"></a></p>
+<h2 id="pi3-trial-boot-image-2026-12-04">pi3-trial-boot-image-2026-12-04</h2>
+
+<p>The pi3 SD tree of build-image run 47388197520 (530219a8) was copied beside the running SD files and booted once with <code class="language-plaintext highlighter-rouge">reboot '0 tryboot'</code> (<code class="language-plaintext highlighter-rouge">tools/pi-window/stage-tryboot.sh</code>, <code class="language-plaintext highlighter-rouge">reboot-arg.c</code>; a failed trial returns to the old set on a power cycle), then swapped in with <code class="language-plaintext highlighter-rouge">promote-tryboot.sh</code>, leaving the previous set as the tryboot fallback. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/trial-boot-image-530219a8.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>setting</th>
+      <th>expected</th>
+      <th>read on 6.12.120-aloop-rt+</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">uname -v</code></td>
+      <td>PREEMPT_RT</td>
+      <td><code class="language-plaintext highlighter-rouge">#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026</code></td>
+    </tr>
+    <tr>
+      <td>isolated, nohz_full</td>
+      <td>1,3</td>
+      <td>1,3 and 1,3</td>
+    </tr>
+    <tr>
+      <td>governor, clock, all four cores</td>
+      <td>performance, 1400000</td>
+      <td>performance, 1400000; measured 1400146000 Hz, <code class="language-plaintext highlighter-rouge">throttled=0x0</code>, 68.7 C</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">sched_rt_runtime_us</code></td>
+      <td>950000/1000000</td>
+      <td>950000/1000000</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">snd-usb-audio lowlatency</code></td>
+      <td>Y</td>
+      <td>Y</td>
+    </tr>
+    <tr>
+      <td>irq 51 (dwc2) per 5 s</td>
+      <td>none on cores 1 and 3</td>
+      <td>27600, 0, 27617, 0 (before: about 13900 on each of the four)</td>
+    </tr>
+    <tr>
+      <td>any device irq on core 3</td>
+      <td>none</td>
+      <td>none; the timer and IPI lines read 0 on core 3 as well</td>
+    </tr>
+    <tr>
+      <td>core count in rt-tune and aloop</td>
+      <td>4</td>
+      <td><code class="language-plaintext highlighter-rouge">[rt-tune] 4 CPU core(s)</code>, <code class="language-plaintext highlighter-rouge">[aloop] 4 CPU core(s): audio on core 1, user FX on core 3</code></td>
+    </tr>
+    <tr>
+      <td>threads on core 3</td>
+      <td>Surge worker only, besides per-CPU kernel threads</td>
+      <td>one aloop thread (FIFO 95), plus cpuhp, irq_work, migration, rcuc, ksoftirqd, kworker, backlog_napi</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">/proc/irq/*/smp_affinity</code> still reads <code class="language-plaintext highlighter-rouge">f</code>: the steering is in the patched chip driver, and rt-tune logs <code class="language-plaintext highlighter-rouge">0 accepted, 3 refused</code>.</li>
+  <li>Processes on this image: init, syslogd, sshd, aloop, autoap.sh, hostapd, dnsmasq, one getty (8; 13 on the old SD set). OpenRC services 16 (sysinit 5, boot 8 with loopback, default 3), <code class="language-plaintext highlighter-rouge">local.d</code> scripts 3.</li>
 </ul>
 
 
