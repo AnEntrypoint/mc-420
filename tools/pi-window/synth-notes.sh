@@ -15,6 +15,7 @@ for CFG in "$@"; do
   case $CFG in
     inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
     restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
+    refill) echo 'playback_refill = 1' >> /etc/aloop.conf ;;
   esac
   [ -n "${TAP_SECONDS:-}" ] && echo "debug_tap_seconds = $TAP_SECONDS" >> /etc/aloop.conf
   rc-service aloop restart >/dev/null 2>&1
@@ -32,6 +33,7 @@ for CFG in "$@"; do
     kon 30 34 37 3b; sleep 8; row "$CFG n4"; koff 30 34 37 3b; sleep 2
   done
   row "$CFG end"
+  echo "$CFG $(sed -n 's/.*\("alsa_roundtrip_samples":[^,]*,"latency_bias_samples":[^,]*\).*/\1/p' /run/aloop/status.json)"
   if [ -n "${TAP_SECONDS:-}" ]; then
     kill -USR2 $(pidof aloop); sleep 4
     mv /tmp/aloop-tap.s32 /tmp/tap-$CFG.s32; mv /tmp/aloop-tap.marks /tmp/tap-$CFG.marks

@@ -1,0 +1,9 @@
+a188b326 (md5 4992b2df), sh usb-display-ab.sh off auto off auto: aloop restarted with display = off|auto, two 30 s usb-gaps.sh windows each; APC Key 25 and Crystalfontz both bound throughout; no SSH window open
+display=off ttyACM_open=0 window=1 skipped_frames 0
+display=off ttyACM_open=0 window=2 skipped_frames 0
+display=auto ttyACM_open=1 window=1 skipped_frames 0
+display=auto ttyACM_open=1 window=2 skipped_frames 476 (65 gaps, 6 error packets)
+display=off ttyACM_open=0 window=1 skipped_frames 1 (1 gap, 1 error packet)
+display=off ttyACM_open=0 window=2 skipped_frames 537 (76 gaps, 3 error packets)
+display=auto ttyACM_open=1 window=1 skipped_frames 425 (64 gaps, 7 error packets)
+display=auto ttyACM_open=1 window=2 skipped_frames 501 (54 gaps, 2 error packets)
