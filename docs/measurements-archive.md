@@ -1215,3 +1215,8 @@ Resonance maximum raised 40 %: `lpQ12` tops at 11.2 (was 8.0), `lpQ24b` at 20.44
 ## pi3-surge-pgo-shipped-2026-12-04
 
 The bench from the release build of 40ce5b7b (build-binary run 47407706711) against the baseline bench, Pi 3B+ core 3, mean ns per 64-sample block per voice (engines 3 to 15): 239030 against 233050, 239228 against 231516. 2.5 and 3.2 % less, below the 4.1 % of the trial build. Log: `docs/pi3-synth-2026-12-04/surge-pgo-shipped-40ce5b7b.log`.
+
+<a id="pi3-surge-pgo-spikes-2026-12-04"></a>
+## pi3-surge-pgo-spikes-2026-12-04
+
+40ce5b7b (profile-guided Surge) on the Pi 3B+, 40 s runs: inline 42 and 34 Focusrite spikes (39, 41, 41, 35 on the unguided 5a0b3f9e binary), core 3 461 (455, 478, 437), digital spikes in aloop's output 17, 13, 14 (11 to 21 before). No change in the count; the gain is CPU only. Log: `docs/pi3-synth-2026-12-04/surge-pgo-spikes-40ce5b7b.log`.
