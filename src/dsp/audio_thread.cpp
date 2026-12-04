@@ -12,6 +12,7 @@
 #include "pcm_format.h"
 #include "surge_synth.h"
 #include "cpu_class.h"
+#include "debug_tap.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
@@ -122,6 +123,7 @@ void publishTelemetry() {
 }
 std::atomic<int> g_activeSampleRate{48000};
 std::atomic<int> g_liveLatencyTrimSamples{0};
+DebugTap g_debugTap;
 AudioConfig g_cfg;
 ParamStore* g_params = nullptr;
 LinkBridge* g_link = nullptr;
@@ -774,6 +776,8 @@ static void* worker(void*) {
         float signalPlayPeak[2] = {0.0f, 0.0f};
         setRealtimeSelf(g_cfg.homeFxCore, g_cfg.rtPriority);
         const std::vector<uint8_t> headStartSilence(playRaw.size(), 0);
+        g_debugTap.configure(&samplePool(), g_cfg.debugTapSeconds * g_cfg.sampleRate / N * N);
+        uint64_t tapLateSeen = 0;
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
             snd_pcm_drop(play);
@@ -808,6 +812,7 @@ static void* worker(void*) {
             }
             if (r < 0) {
                 g_telem.xruns++;
+                g_debugTap.mark(DebugTap::kCaptureXrun);
                 snd_pcm_recover(cap, (int)r, 1);
                 if (g_cfg.duplexRestart) restartDuplex();
                 continue;
@@ -1520,6 +1525,7 @@ static void* worker(void*) {
 
                 float* outFrame = playFloat.data() + (size_t)i * playCh;
                 outFrame[0] = masterSample;
+                g_debugTap.push(masterSample, synthBuf[(size_t)i], rawLoopSum[i] * loopDirectGateNow * audGainNow, inputFxOut[i] * audGainNow);
                 if (playCh > 1) outFrame[1] = stereoOut ? masterSample : cueSample;
                 for (int c = 2; c < playCh; c++) outFrame[c] = cueSample;
 
@@ -1537,6 +1543,11 @@ static void* worker(void*) {
                 if (a > outPeak) outPeak = a;
                 if (b > masterPeak) masterPeak = b;
             }
+            if (g_telem.synthLate != tapLateSeen) {
+                tapLateSeen = g_telem.synthLate;
+                g_debugTap.mark(DebugTap::kLateSynth);
+            }
+            g_debugTap.endBlock();
             g_telem.outPeak = outPeak;
             g_telem.masterPeak = masterPeak;
 #endif
@@ -1566,6 +1577,7 @@ static void* worker(void*) {
             }
             if (w < 0) {
                 g_telem.xruns++;
+                g_debugTap.mark(DebugTap::kPlaybackXrun);
                 snd_pcm_recover(play, (int)w, 1);
                 if (g_cfg.duplexRestart) restartDuplex();
             }
@@ -1681,5 +1693,6 @@ UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
 void AudioThread::triggerClipExport() { g_clipExportTriggerPending.store(true, std::memory_order_relaxed); }
 void AudioThread::setLatencyTrim(int samples) { g_liveLatencyTrimSamples.store(samples, std::memory_order_relaxed); }
+bool AudioThread::dumpDebugTap(const char* path) { return g_debugTap.dump(path); }
 
 }

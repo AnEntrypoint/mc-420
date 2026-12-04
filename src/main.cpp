@@ -30,6 +30,9 @@
 namespace {
 std::atomic<bool> g_run{true};
 void onSignal(int) { g_run.store(false); }
+std::atomic<bool> g_tapDumpRequested{false};
+void onTapSignal(int) { g_tapDumpRequested.store(true); }
+constexpr const char* kDebugTapPath = "/tmp/aloop-tap";
 
 struct CoreLayout { int home; int user; int control; };
 
@@ -170,6 +173,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " synth_core = %d", &v) == 1) cfg.synthCore = v;
         else if (sscanf(line, " synth_arena_mb = %d", &v) == 1) cfg.synthArenaMb = v;
         else if (sscanf(line, " duplex_restart = %d", &v) == 1) cfg.duplexRestart = v != 0;
+        else if (sscanf(line, " debug_tap_seconds = %d", &v) == 1) cfg.debugTapSeconds = v;
     }
     fclose(f);
     return cfg;
@@ -184,6 +188,7 @@ int main(int argc, char** argv) {
 
     signal(SIGINT, onSignal);
     signal(SIGTERM, onSignal);
+    signal(SIGUSR2, onTapSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
     {
@@ -249,6 +254,8 @@ int main(int argc, char** argv) {
         link.controlTick();
         telem.publish();
         remote.poll();
+        if (g_tapDumpRequested.exchange(false))
+            fprintf(stderr, "[tap] %s %s\n", kDebugTapPath, aloop::AudioThread::dumpDebugTap(kDebugTapPath) ? "written" : "not written");
         if (audio.usbRecorder()) audio.usbRecorder()->poll();
         usleep(1000000 / kControlLoopHz);
     }
