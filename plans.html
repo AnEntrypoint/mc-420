@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=79ce72e6d4e81dda4d5f95fd3e1c46930800c484">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=05801469b73c527b439372f4aaf3cd44eb309ebf">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -359,7 +359,7 @@
       <td>pending</td>
       <td>Pi 4 rig, Pi 3B+, Zero 2 W</td>
       <td>no</td>
-      <td>ADR-044: boot the PREEMPT_RT image, confirm <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and the latency bias</td>
+      <td>ADR-044: boot the PREEMPT_RT image, confirm <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and the latency bias Pi 3B 2026-12-04: <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT on 2b948ba9; the owner keeps 64-sample blocks, so the 32-sample run was not made</td>
     </tr>
     <tr>
       <td>34</td>
@@ -375,7 +375,7 @@
       <td>pending</td>
       <td>rig plus a 44.1 kHz-only or 16-bit interface</td>
       <td>no</td>
-      <td>ADR-043: auto-selected card on the rig, <code class="language-plaintext highlighter-rouge">plughw</code> fallback on an interface that rejects 48 kHz or S32_LE, core layout on a 2-core board</td>
+      <td>ADR-043: auto-selected card on the rig, <code class="language-plaintext highlighter-rouge">plughw</code> fallback on an interface that rejects 48 kHz or S32_LE, core layout on a 2-core board Pi 3B 2026-12-04: AIR 192 auto-selected, S32_LE 48 kHz, 4-core layout <code class="language-plaintext highlighter-rouge">audio 1, user 3, control 2</code> on 565b2083; no interface here exercises <code class="language-plaintext highlighter-rouge">plughw</code></td>
     </tr>
     <tr>
       <td>39</td>
