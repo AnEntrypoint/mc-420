@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d038ee399cf952ddf97e5f0be56ff301cc22612f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a84fdfe609328577636008c5be5d17854a20452">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2136,6 +2136,57 @@ on references).</p>
   <li>Start: nothing to type, <code class="language-plaintext highlighter-rouge">aloop</code> starts at boot; by hand <code class="language-plaintext highlighter-rouge">rc-service aloop restart</code>.</li>
   <li>Spike check, 40 s runs: inline 41 and 35 (39 and 41 before the cut), core 3 437 (455 and 478); xruns 10, 11 and 4 (9, 9 and 4, 4).</li>
   <li>Working after the cut: aloop, AP 192.168.4.1, sshd, loopback, AIR 192 and APC Key 25 cards, <code class="language-plaintext highlighter-rouge">i2c_dev</code>. Not exercised: a USB stick for the recorder.</li>
+</ul>
+
+<p><a id="pi3-capture-clipping-2026-12-04"></a></p>
+<h2 id="pi3-capture-clipping-2026-12-04">pi3-capture-clipping-2026-12-04</h2>
+
+<p>Core 3, Focusrite input 1 reads aloop’s master 11.1 dB up (fitted by RMS on single notes; the same figure in all six runs). <code class="language-plaintext highlighter-rouge">tools/pi-window/clip-model.js</code> applies that gain to the tapped output and clips it. Chord-window spikes per minute. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/capture-clipping-6c685534.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>chord</th>
+      <th>Focusrite capture</th>
+      <th>aloop output</th>
+      <th>output at capture gain</th>
+      <th>and clipped</th>
+      <th>peak at capture gain</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>2 notes (two runs)</td>
+      <td>446, 441</td>
+      <td>86, 90</td>
+      <td>291, 300</td>
+      <td>291, 300</td>
+      <td>0.95</td>
+    </tr>
+    <tr>
+      <td>3 notes</td>
+      <td>1071</td>
+      <td>257</td>
+      <td>266</td>
+      <td>861</td>
+      <td>1.38</td>
+    </tr>
+    <tr>
+      <td>4 notes (three runs)</td>
+      <td>1560, 1603, 1646</td>
+      <td>4, 17, 4</td>
+      <td>4, 17, 4</td>
+      <td>2027, 2061, 2100</td>
+      <td>1.64 to 1.81</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>The four-note spikes are the capture clipping: aloop’s own output has almost none, and clipping it at the capture gain produces more than the capture shows. So core 3 is not worse than inline there; inline sheds to one voice and never reaches the level.</li>
+  <li>Four notes need input 1 about 6 dB down (peak 1.81 at the present gain). The gain knob is analog: an owner action. Pad and Air were not changed.</li>
+  <li>The scorer’s 0.02 floor and the chord’s own waveform count too: 2 and 3 note chords score 86 to 300 a minute without any clipping.</li>
+  <li>Note velocity does not change this patch’s level (velocity 32 read the same full scale as 100).</li>
 </ul>
 
 
