@@ -13,7 +13,7 @@ for c in 0 1 2 3; do d=/sys/devices/system/cpu/cpu$c/cpufreq; v "cpu$c governor"
 v lowlatency "$(cat /sys/module/snd_usb_audio/parameters/lowlatency 2>/dev/null || echo unreadable)"
 v modprobe_conf "$(cat /etc/modprobe.d/aloop-usb-audio.conf)"
 v snd_params "$(ls /sys/module/snd_usb_audio/parameters | tr '\n' ' ')"
-v throttled "$(vcgencmd get_throttled 2>/dev/null || cat /sys/devices/platform/soc/soc:firmware/get_throttled 2>/dev/null || echo absent)"
+v throttled "$(/tmp/throttled 2>/dev/null || vcgencmd get_throttled 2>/dev/null || echo 'absent: copy the static build of tools/pi-window/throttled.c to /tmp')"
 v temp "$(cat /sys/class/thermal/thermal_zone0/temp)"
 v hwmon "$(for h in /sys/class/hwmon/hwmon*; do echo -n "$(cat $h/name) $(cat $h/in0_lcrit_alarm 2>/dev/null); "; done)"
 echo '== irq affinity'
