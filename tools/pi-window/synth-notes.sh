@@ -16,6 +16,7 @@ for CFG in "$@"; do
     inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
     restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
   esac
+  [ -n "${TAP_SECONDS:-}" ] && echo "debug_tap_seconds = $TAP_SECONDS" >> /etc/aloop.conf
   rc-service aloop restart >/dev/null 2>&1
   sleep 20
   ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
@@ -31,6 +32,11 @@ for CFG in "$@"; do
     kon 30 34 37 3b; sleep 8; row "$CFG n4"; koff 30 34 37 3b; sleep 2
   done
   row "$CFG end"
+  if [ -n "${TAP_SECONDS:-}" ]; then
+    kill -USR2 $(pidof aloop); sleep 4
+    mv /tmp/aloop-tap.s32 /tmp/tap-$CFG.s32; mv /tmp/aloop-tap.marks /tmp/tap-$CFG.marks
+    echo "tap $CFG $(wc -c < /tmp/tap-$CFG.s32)"
+  fi
   grep 'measured round trip' /var/log/messages | tail -1
   sleep 5
   exec 3>&-; kill $NC 2>/dev/null
