@@ -16,7 +16,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 # Working rules
 
 - No comments in code ever (C++/.dsp/JS/shell/YAML, `.gitignore`); 1 sighting: sweep file. Exempt: `#!`, `# syntax=docker/dockerfile:1`, `# shellcheck disable=`, commented-out keys in `config/aloop.conf`, `vendor/` + regenerated Faust.
-- Loopers run in C++ (`src/dsp/loop_engine.cpp`, ADR-040), `dsp/loop.dsp` is the parity reference: a loop-timing change edits both and the `tools/loop-quantization-sim/` mirror in one commit; `tools/loop-engine-parity/run.sh` must pass.
+- Loopers run in C++ (`src/dsp/loop_engine.cpp`, ADR-040), `dsp/loop.dsp` is the parity reference: a loop-timing change edits both and the `tools/loop-quantization-sim/` mirror in one commit; `tools/loop-engine-parity/run.sh` must pass. A take records 243 samples past its end and each wrap crossfades the first 240 into them (ADR-063).
 - No fixed per-surface audio buffers: every recording/sampling surface borrows 4096-sample chunks from `samplePool()` (`pool_mb`) and returns them on arm/erase/clear/trim/export; never acquire outside the audio thread's per-chunk path or `mmap` on it.
 - Never add audio-path latency: ~7 ms (idle bias governs, ADR-036) must never grow, even temporarily; stop + ask first. Exempt: an engaged wet effect's own algorithmic latency.
 - Effect parity (#3): every effect must do for resample (`recordTap`) what it does for live input (`inputFxOut`) + cue (`filtOut`); `dubGateLfoStage` on `recordTap`+`filtOut`, NOT `inputFxOut`. The CI parity gate catches the un-fix. (archive#effect-parity)

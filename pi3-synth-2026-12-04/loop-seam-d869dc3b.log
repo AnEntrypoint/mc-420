@@ -1,0 +1,22 @@
+aloop md5 d869dc3b (72ba2321 image, booted from the SD card), Pi 3B+, core 3; synth-notes.sh 15 2 loopcore3: a 3.1 s take of one held note, pad 0x02, recorded across both presses, then 40 s of the loop alone; debug_tap_seconds = 45
+t=209.81 loopcore3 begin xruns=4 busy=0,16,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.133,"peak":0.0003,"shed":0,"late":0,"arena_fallbacks":0 
+loopcore3 before notes "alsa_roundtrip_samples":193.5
+t=229.85 loopcore3 loop play=1 xruns=4 busy=0,16,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 
+t=249.89 loopcore3 loop play=1 xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 
+t=249.91 loopcore3 end xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 
+loopcore3 "alsa_roundtrip_samples":194.0,"latency_bias_samples":258.0
+== tools/pi-window/seam.js: spikes folded on the loop period. Focusrite capture (period searched near the tap figure), tap loop channel, tap master channel
+{"file":"l0-loopcore3.raw","channel":0,"rmsDb":-11.5,"periodSamples":149011,"correlation":0.5669,"periods":11,"spikes":28,"binsWithSpikes":18,"topPhaseBins":[{"phaseS":3.073,"count":10},{"phaseS":2.484,"count":2},{"phaseS":0.031,"count":1},{"phaseS":0.062,"count":1}]}
+{"file":"l0-loopcore3.tap.s32","channel":2,"rmsDb":-22.7,"periodSamples":149117,"correlation":1,"periods":11.6,"spikes":13,"binsWithSpikes":2,"topPhaseBins":[{"phaseS":0.311,"count":12},{"phaseS":0.342,"count":1},{"phaseS":0,"count":0},{"phaseS":0.031,"count":0}]}
+{"file":"l0-loopcore3.tap.s32","channel":0,"rmsDb":-22.7,"periodSamples":149117,"correlation":1,"periods":11.6,"spikes":13,"binsWithSpikes":2,"topPhaseBins":[{"phaseS":0.311,"count":12},{"phaseS":0.342,"count":1},{"phaseS":0,"count":0},{"phaseS":0.031,"count":0}]}
+== samples of the tap loop channel at two successive wraps
+452665 -0.0874 -0.0879 -0.0884 -0.0891 -0.0897 -0.0903 -0.0909 -0.0915 -0.0920 -0.0926 -0.0931 -0.0937 -0.0942 -0.0946 -0.0950 -0.0960 -0.0975 -0.0965 -0.0866 -0.0638 -0.0295 0.0124 0.0557 0.0928 0.0711 0.0704 0.0697 0.0690 0.0684 0.0677 0.0671 0.0664 0.0658 0.0652 0.0646 0.0641 0.0635 0.0629 0.0624 0.0618 0.0611 0.0603 0.0594 0.0585 0.0575 0.0567 0.0560 0.0553
+601781 -0.0874 -0.0879 -0.0884 -0.0891 -0.0897 -0.0903 -0.0909 -0.0915 -0.0920 -0.0926 -0.0931 -0.0937 -0.0942 -0.0946 -0.0950 -0.0960 -0.0975 -0.0965 -0.0866 -0.0638 -0.0295 0.0124 0.0557 0.0928 0.0711 0.0704 0.0697 0.0690 0.0684 0.0677 0.0671 0.0664 0.0658 0.0652 0.0646 0.0641 0.0635 0.0629 0.0624 0.0618 0.0611 0.0603 0.0594 0.0585 0.0575 0.0567 0.0560 0.0553
+== tools/loop-engine-parity/run.sh with an input that is discontinuous at the seam, engine before the fix, then after
+  largest second difference of a playing loop across its wraps 0.31605  (before: FAIL)
+loop engine parity vs dsp/loop.dsp over 800000 samples
+  signal energy 60728.381, diff/signal -65.7 dB, max |diff| 0.001647
+  worst read-head offset 0.1016 samples, meter mismatches 0
+  pool chunks held: looper0 12 looper1 9, dropped writes 0
+  largest second difference of a playing loop across its wraps 0.00218
+loop engine parity: PASS
