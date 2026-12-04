@@ -1,0 +1,27 @@
+aloop md5 6c685534 (binary of 5a0b3f9e, images of 530219a8 and 8527cf5f), kernel 6.12.120-aloop-rt+, core 3, 40 s runs, Focusrite input 1 (Air on, pad off, line level; not changed)
+== two and three note chords: synth-notes.sh 15 2 core3two|core3three
+== c2a
+core3two end xruns=4 synth="load":0.166 "shed":0,"late":3 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+core3two "alsa_roundtrip_samples":149.3,"latency_bias_samples":213.3
+"spikes":152,"secondsWithSpikes":"23/41","fullScale":798,"perMinute":228
+c2a n1a 17.1/min -11.6dB | n4a 437.1/min -8.9dB | n1b 42.9/min -11.6dB | n4b 454.3/min -8.9dB | capture peak/fullscale single 0.581/0 chord 1/312 | aloop master peak whole tap 0.263/0
+{"captureFile":"c2a.raw","captureSpikes":152,"examinedEvery":1,"digitalSpikesInTap":44,"xrunMarks":1,"lateSynthMarks":3,"onsetOffsetsMs":[-5063,-5063,-5056,-5054],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":5,"timeShiftAfterAloop":7,"insideDisturbedAudio+digitalSpikeNear":41,"inAloopOutput+digitalSpikeNear":8,"insideDisturbedAudio":90,"noShiftExplainsIt":1},"shiftSamples":{"6":5,"-24":1,"-31":1}}
+== c3a
+core3three end xruns=4 synth="load":0.122 "shed":0,"late":3 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1399998000
+core3three "alsa_roundtrip_samples":177.7,"latency_bias_samples":241.7
+"spikes":308,"secondsWithSpikes":"25/41","fullScale":10190,"perMinute":462
+c3a n1a 8.6/min -11.6dB | n4a 1054.3/min -7.2dB | n1b 25.7/min -11.6dB | n4b 1080/min -7.2dB | capture peak/fullscale single 0.582/0 chord 1/4465 | aloop master peak whole tap 0.383/0
+{"captureFile":"c3a.raw","captureSpikes":308,"examinedEvery":1,"digitalSpikesInTap":75,"xrunMarks":1,"lateSynthMarks":3,"onsetOffsetsMs":[-5465,-5464,-5463,-5461],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"timeShiftAfterAloop":5,"noShiftExplainsIt+digitalSpikeNear":4,"inAloopOutput+digitalSpikeNear":4,"inAloopOutput":1,"insideDisturbedAudio":212,"insideDisturbedAudio+digitalSpikeNear":78,"noShiftExplainsIt":1},"shiftSamples":{"6":4,"-31":1}}
+== c2b
+core3two end xruns=4 synth="load":0.137 "shed":0,"late":2 throttled=0x80008 temp_milliC=69832 arm_measured_hz=1200000000
+core3two "alsa_roundtrip_samples":158.9,"latency_bias_samples":222.9
+"spikes":163,"secondsWithSpikes":"25/41","fullScale":776,"perMinute":244.5
+c2b n1a 25.7/min -11.6dB | n4a 445.7/min -8.9dB | n1b 25.7/min -11.6dB | n4b 437.1/min -8.9dB | capture peak/fullscale single 0.582/0 chord 1/313 | aloop master peak whole tap 0.264/0
+{"captureFile":"c2b.raw","captureSpikes":163,"examinedEvery":1,"digitalSpikesInTap":45,"xrunMarks":1,"lateSynthMarks":2,"onsetOffsetsMs":[-5324,-5324,-5317,-5316],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":51,"inAloopOutput+xrunMarkNear+digitalSpikeNear":1,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"timeShiftAfterAloop":8,"noShiftExplainsIt+digitalSpikeNear":2,"inAloopOutput+digitalSpikeNear":4,"insideDisturbedAudio":93,"noShiftExplainsIt":1},"shiftSamples":{"6":6,"-25":1,"-36":1}}
+== tools/pi-window/clip-model.js: aloop's tapped master at the gain fitted on the single-note windows, clipped at full scale, scored with the capture's rule on the chord windows (n1-core3 is the 8527cf5f run, k0/k2-core3 the runs of 5a0b3f9e)
+{"captureFile":"c2a.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":445.7,"aloopOutput":85.7,"aloopOutputAtCaptureGain":291.4,"aloopOutputAtCaptureGainClipped":291.4},"chordPeakAtCaptureGain":0.95,"chordFullScaleSamples":{"capture":668,"model":0}}
+{"captureFile":"c3a.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":1071.4,"aloopOutput":257.1,"aloopOutputAtCaptureGain":265.7,"aloopOutputAtCaptureGainClipped":861.4},"chordPeakAtCaptureGain":1.38,"chordFullScaleSamples":{"capture":8921,"model":6265}}
+{"captureFile":"c2b.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":441.4,"aloopOutput":90,"aloopOutputAtCaptureGain":300,"aloopOutputAtCaptureGainClipped":300},"chordPeakAtCaptureGain":0.95,"chordFullScaleSamples":{"capture":630,"model":0}}
+{"captureFile":"n1-core3.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":1560,"aloopOutput":4.3,"aloopOutputAtCaptureGain":4.3,"aloopOutputAtCaptureGainClipped":2027.1},"chordPeakAtCaptureGain":1.81,"chordFullScaleSamples":{"capture":33566,"model":53696}}
+{"captureFile":"k0-core3.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":1602.9,"aloopOutput":17.1,"aloopOutputAtCaptureGain":17.1,"aloopOutputAtCaptureGainClipped":2061.4},"chordPeakAtCaptureGain":1.64,"chordFullScaleSamples":{"capture":33708,"model":53648}}
+{"captureFile":"k2-core3.raw","gainDb":11.11,"chordSpikesPerMinute":{"capture":1645.7,"aloopOutput":4.3,"aloopOutputAtCaptureGain":4.3,"aloopOutputAtCaptureGainClipped":2100},"chordPeakAtCaptureGain":1.72,"chordFullScaleSamples":{"capture":33764,"model":53806}}

@@ -1163,3 +1163,19 @@ Image of 8527cf5f (build-image run 47398345327), booted by tryboot and then norm
 - Start: nothing to type, `aloop` starts at boot; by hand `rc-service aloop restart`.
 - Spike check, 40 s runs: inline 41 and 35 (39 and 41 before the cut), core 3 437 (455 and 478); xruns 10, 11 and 4 (9, 9 and 4, 4).
 - Working after the cut: aloop, AP 192.168.4.1, sshd, loopback, AIR 192 and APC Key 25 cards, `i2c_dev`. Not exercised: a USB stick for the recorder.
+
+<a id="pi3-capture-clipping-2026-12-04"></a>
+## pi3-capture-clipping-2026-12-04
+
+Core 3, Focusrite input 1 reads aloop's master 11.1 dB up (fitted by RMS on single notes; the same figure in all six runs). `tools/pi-window/clip-model.js` applies that gain to the tapped output and clips it. Chord-window spikes per minute. Log: `docs/pi3-synth-2026-12-04/capture-clipping-6c685534.log`.
+
+| chord | Focusrite capture | aloop output | output at capture gain | and clipped | peak at capture gain |
+|---|---|---|---|---|---|
+| 2 notes (two runs) | 446, 441 | 86, 90 | 291, 300 | 291, 300 | 0.95 |
+| 3 notes | 1071 | 257 | 266 | 861 | 1.38 |
+| 4 notes (three runs) | 1560, 1603, 1646 | 4, 17, 4 | 4, 17, 4 | 2027, 2061, 2100 | 1.64 to 1.81 |
+
+- The four-note spikes are the capture clipping: aloop's own output has almost none, and clipping it at the capture gain produces more than the capture shows. So core 3 is not worse than inline there; inline sheds to one voice and never reaches the level.
+- Four notes need input 1 about 6 dB down (peak 1.81 at the present gain). The gain knob is analog: an owner action. Pad and Air were not changed.
+- The scorer's 0.02 floor and the chord's own waveform count too: 2 and 3 note chords score 86 to 300 a minute without any clipping.
+- Note velocity does not change this patch's level (velocity 32 read the same full scale as 100).
