@@ -6,6 +6,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#if defined(__SSE2__)
+#include <xmmintrin.h>
+#endif
 
 #include "SurgeSynthesizer.h"
 #include "dsp/oscillators/TwistOscillator.h"
@@ -51,6 +55,8 @@ constexpr double kRestoreSeconds = 2.0;
 constexpr double kShedCooldownSeconds = 0.05;
 constexpr float kQuietSkipSeconds = 1.0f;
 constexpr float kQuietPeak = 1e-5f;
+constexpr float kSendTailSeconds = 12.0f;
+constexpr double kLateGraceFraction = 0.15;
 
 float logLerp(float lo, float hi, float t) { return lo * std::pow(hi / lo, t); }
 
@@ -65,6 +71,26 @@ struct SurgeSynth::Impl {
     NullLayer layer;
     std::unique_ptr<SurgeSynthesizer> surge;
     float dial[kLayers][kDials] = {};
+    int sendSilentSamples[2] = {0, 0};
+
+    void gateSends(int n, float sampleRate) {
+        const float space = dial[0][7];
+        const bool silent[2] = {space <= 0.0f, space <= 0.5f};
+        const int slots[2] = {fxslot_send1, fxslot_send2};
+        const int tail = (int)(kSendTailSeconds * sampleRate);
+        int mask = patch().fx_disable.val.i;
+        for (int k = 0; k < 2; k++) {
+            const int bit = 1 << slots[k];
+            if (!silent[k]) {
+                sendSilentSamples[k] = 0;
+                mask &= ~bit;
+                continue;
+            }
+            if (sendSilentSamples[k] < tail) sendSilentSamples[k] += n;
+            if (sendSilentSamples[k] >= tail) mask |= bit;
+        }
+        patch().fx_disable.val.i = mask;
+    }
 
     SurgePatch& patch() { return surge->storage.getPatch(); }
     SurgeSceneStorage& scene() { return patch().scene[0]; }
@@ -175,6 +201,7 @@ struct SurgeSynth::Impl {
         sc.mute_o2.val.b = true;
         sc.mute_o3.val.b = true;
         sc.mute_noise.val.b = true;
+        sc.filterblock_configuration.val.i = fc_serial1;
         setInt(sc.wsunit.type, (int)sst::waveshapers::WaveshaperType::wst_soft);
         setInt(sc.lfo[0].shape, lt_sine);
         setInt(p.polylimit, std::clamp(maxVoices, 1, 64));
@@ -208,8 +235,20 @@ SurgeSynth::~SurgeSynth() {
     }
 }
 
+static void flushDenormals() {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24);
+    __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+#elif defined(__SSE2__)
+    _mm_setcsr(_mm_getcsr() | 0x8040);
+#endif
+}
+
 void* SurgeSynth::workerMain(void* self) {
     SurgeSynth* s = (SurgeSynth*)self;
+    flushDenormals();
     if (s->m_workerCore >= 0) {
         cpu_set_t set;
         CPU_ZERO(&set);
@@ -229,6 +268,7 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
     if (!m_impl || m_threaded || blockFrames <= 0) return false;
     m_work.assign((size_t)blockFrames, 0.0f);
     m_workFrames = blockFrames;
+    m_graceNs = (long)(kLateGraceFraction * 1e9 * blockFrames / (m_sampleRate > 0.0f ? m_sampleRate : 48000.0f));
     sem_init(&m_go, 0, 0);
     sem_init(&m_done, 0, 0);
     pthread_attr_t attr;
@@ -355,13 +395,36 @@ void SurgeSynth::render(float* out, int n) {
         renderDirect(out, n);
         return;
     }
-    if (m_primed) {
-        while (sem_wait(&m_done) != 0) {}
+    if (m_inFlight) {
+        bool done;
+        if (m_waitForWorker) {
+            while (sem_wait(&m_done) != 0) {}
+            done = true;
+        } else {
+            done = sem_trywait(&m_done) == 0;
+            if (!done && m_graceNs > 0) {
+                timespec a, c;
+                clock_gettime(CLOCK_MONOTONIC, &a);
+                do {
+                    done = sem_trywait(&m_done) == 0;
+                    if (done) break;
+                    clock_gettime(CLOCK_MONOTONIC, &c);
+                } while ((c.tv_sec - a.tv_sec) * 1000000000L + (c.tv_nsec - a.tv_nsec) < m_graceNs);
+            }
+        }
+        if (!done) {
+            for (int i = 0; i < n; i++) out[i] = 0.0f;
+            m_late.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+        m_inFlight = false;
         for (int i = 0; i < n; i++) out[i] = m_work[(size_t)i];
     } else {
         for (int i = 0; i < n; i++) out[i] = 0.0f;
-        m_primed = true;
     }
+    const bool queued = m_head.load(std::memory_order_acquire) != m_tail.load(std::memory_order_relaxed);
+    if (!queued && m_workerIdle.load(std::memory_order_acquire)) return;
+    m_inFlight = true;
     sem_post(&m_go);
 }
 
@@ -424,6 +487,7 @@ void SurgeSynth::renderDirect(float* out, int n) {
         for (int i = 0; i < n; i++) out[i] = 0.0f;
         m_peak.store(0.0f, std::memory_order_relaxed);
         m_voices.store(0, std::memory_order_relaxed);
+        m_workerIdle.store(true, std::memory_order_release);
         return;
     }
     const bool voicesSounding = !s->voices[0].empty();
@@ -433,11 +497,14 @@ void SurgeSynth::renderDirect(float* out, int n) {
         m_loadPublished.store(0.0f, std::memory_order_relaxed);
         m_peak.store(0.0f, std::memory_order_relaxed);
         m_voices.store(0, std::memory_order_relaxed);
+        m_workerIdle.store(true, std::memory_order_release);
         return;
     }
+    m_workerIdle.store(false, std::memory_order_release);
     float pk = 0.0f;
     for (int i = 0; i < n; i++) {
         if (m_pos >= m_blockSize) {
+            m_impl->gateSends(m_blockSize, m_sampleRate);
             s->process();
             for (int k = 0; k < m_blockSize; k++) m_block[k] = 0.5f * (s->output[0][k] + s->output[1][k]);
             m_pos = 0;

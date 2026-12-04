@@ -55,6 +55,7 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 47 | arm-native-pass-witness | pending | Pi 4 rig, Pi 3B+ | no | ADR-056: hot-deploy, read `core_busy` and `/proc/<tid>/stat` for the audio thread with 6 transpose voices held against the previous build, check `chrt -p` and `taskset -p` for every aloop thread (only the worker on the audio core at FIFO), confirm no xrun while the boot effects load, export a clip, burst notes through `tcp/9401` with the controller unplugged |
 | 48 | shifter-lpc-caching-witness | pending | Pi 4 rig | no | ADR-057: hot-deploy, read `core_busy` and `/proc/<tid>/stat` for the audio thread with 6 transpose voices held at formant 0 and at formant 0.3 against the ADR-056 build, confirm free-transpose and formant witnesses read as before and xruns do not change |
 | 49 | surge-efficiency-witness | pending | Pi 3B+, Pi 4 rig | no | ADR-058: read the `[synth]` voice count at boot on each board, read the aarch64 `surge_bench` lines in CI, play 4- and 8-note chords on the ladder zone and read telemetry synth load and shed voices, and listen to the ladder at high resonance against the previous build |
+| 50 | surge-nonblocking-witness | pending | Pi 3B+, Pi 4 rig | no | ADR-059: on the Pi 3B+ hot-deploy, hold 1, then 4 notes for 60 s each with loops playing, read `[diag-gap]`/xrun counts and telemetry `synth.late`, `synth.load`, `synth.shed`; confirm no whole-system xrun and `late` stays 0 or rare; repeat on the Pi 4 |
 
 ## Offline witnesses, 2026-11-14
 

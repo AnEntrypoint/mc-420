@@ -1373,6 +1373,7 @@ static void* worker(void*) {
                 g_telem.synthVoiceCap = synth->voiceCap();
                 g_telem.synthLoad = synth->load();
                 g_telem.synthShed = synth->shedVoices();
+                g_telem.synthLate = synth->lateBlocks();
                 g_telem.synthArenaFallbacks = rtarena::fallbacks();
             }
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = (int32_t)(prevFiltOut[i] * 32768.0f);

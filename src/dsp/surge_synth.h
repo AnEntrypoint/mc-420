@@ -41,6 +41,8 @@ public:
     int voiceCap() const { return m_capPublished.load(std::memory_order_relaxed); }
     float load() const { return m_loadPublished.load(std::memory_order_relaxed); }
     uint32_t shedVoices() const { return m_shed.load(std::memory_order_relaxed); }
+    uint32_t lateBlocks() const { return m_late.load(std::memory_order_relaxed); }
+    void setWaitForWorker(bool wait) { m_waitForWorker = wait; }
 
     static float defaultDial(int layer, int dial);
     static const char* dialName(int layer, int dial);
@@ -72,7 +74,11 @@ private:
     int m_quietSamples = 0;
     int m_blockSize = 0;
     bool m_threaded = false;
-    bool m_primed = false;
+    bool m_inFlight = false;
+    bool m_waitForWorker = false;
+    long m_graceNs = 0;
+    std::atomic<bool> m_workerIdle{false};
+    std::atomic<uint32_t> m_late{0};
     std::atomic<bool> m_stop{false};
     pthread_t m_thread{};
     sem_t m_go;

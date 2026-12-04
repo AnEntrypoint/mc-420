@@ -147,7 +147,7 @@ void Telemetry::publish() {
         "\"sustain_cmd\":%.2f,\"sustain_gate\":%.2f,"
         "\"input_recordable\":[%.0f,%.0f],\"fx_bank\":%.0f,\"quant_all_beats\":%.0f,\"granulator\":%s,"
         "\"midi\":{\"events\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},"
-        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%.3f,\"peak\":%.4f,\"shed\":%u,\"arena_fallbacks\":%llu},"
+        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%.3f,\"peak\":%.4f,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu},"
         "\"grid_beat_index\":%d,\"master_phase_beats\":%.5f,\"master_len_samples\":%.1f,\"recorded_beats\":%.3f,"
         "\"beat_mark\":{\"valid\":%s,\"beat\":%.5f,\"index\":%d,\"ms_to_next\":%.1f,\"late_ms\":%.3f},"
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%.3f,\"age_ms\":%lld,\"bpm\":%.3f},"
@@ -174,7 +174,7 @@ void Telemetry::publish() {
         t.inputRecordable[0], t.inputRecordable[1], t.fxBank, t.quantAllBeats, t.granulatorOn ? "true" : "false",
         (unsigned long long)ms.events, (unsigned)ms.maxInputUs, (unsigned)ms.maxLedUs, (unsigned long long)ms.ledDeferred,
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
-        t.synthVoices, t.synthVoiceCap, t.synthLoad, t.synthPeak, (unsigned)t.synthShed,
+        t.synthVoices, t.synthVoiceCap, t.synthLoad, t.synthPeak, (unsigned)t.synthShed, (unsigned)t.synthLate,
         (unsigned long long)t.synthArenaFallbacks,
         t.gridBeatIndex, t.masterPhaseBeats,
         t.masterLenSamples, t.recordedBeats,
