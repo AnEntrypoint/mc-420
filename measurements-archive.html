@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=530219a878a6dc1d539bc72eb7a78a2a9819b553">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3b1ee2e127e3f2008d6f7da40bdfe38aada36f9b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1924,6 +1924,7 @@ on references).</p>
   <li>Per-thread CPU over 10 s, notes only -&gt; CC into aloop: MIDI input thread 177 -&gt; 800 ms (about 175 us per message), both dwc2 interrupt threads 4577 -&gt; 5037 ms, audio and Surge threads 11102 -&gt; 11764 ms.</li>
   <li>The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.</li>
   <li>The injection is TCP over loopback, not the APC Key 25’s USB path.</li>
+  <li>With the 10 ms cap (5a0b3f9e, <code class="language-plaintext highlighter-rouge">midi-coalesce-5a0b3f9e.log</code>) the CC stream costs the MIDI input thread 612 ms per 10 s instead of 800, and reads 550 and 522 spikes per minute against 202 notes only: not fixed. What remains moves with the messages themselves: the TCP sender spends 470 ms, both dwc2 threads gain 440 ms and the audio and Surge threads 740 ms for the same work. A CC stream from the APC Key 25’s own USB endpoint has not been measured; it needs hands on the unit.</li>
 </ul>
 
 

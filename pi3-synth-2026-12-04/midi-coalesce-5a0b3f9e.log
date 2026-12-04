@@ -1,0 +1,16 @@
+5a0b3f9e (CI build-binary 47387826193, md5 6c685534), 1.4 GHz, midi-ab.sh 15 core3 <flood>, same runs as midi-flood-split-25a795c7.log; w4 was re-scored from its capture after the tap fetch dropped
+
+w4 flood=4
+{"file":"w4.raw","onsetS":8.9,"whole":{"seconds":40,"rmsDb":-16.7,"spikes":367,"secondsWithSpikes":"36/41","fullScale":49,"perMinute":550.5},"singleNoteSteady":{"seconds":14,"spikes":124,"perMinute":531.4,"fullScale":0},"chordSteady":{"seconds":14,"spikes":187,"perMinute":801.4,"fullScale":37}}
+t=3877.91 core3 flood=4 tune=none end urb=117 Tx=51966 Rx=0 xruns=7 midi="events":7334,"max_input_us":224,"max_led_us":63,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.186,"peak":0.0003,"shed":2,"late":80,"arena_fallbacks":0
+
+launched w0 flood=0 md5=6c6855340c36c7bb63448b83678438da
+t=4197.11 core3 flood=0 tune=none end urb=129 Tx=56028 Rx=0 xruns=4 midi="events":32,"max_input_us":0,"max_led_us":96,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.199,"peak":0.0004,"shed":1,"late":104,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/w0.raw","onsetS":8.9,"whole":{"seconds":40,"rmsDb":-16.2,"spikes":135,"secondsWithSpikes":"32/41","fullScale":75,"perMinute":202.5},"singleNoteSteady":{"seconds":14,"spikes":46,"perMinute":197.1,"fullScale":0},"chordSteady":{"seconds":14,"spikes":65,"perMinute":278.6,"fullScale":47}}
+{"captureFile":"w0.raw","captureSpikes":135,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":1,"lateSynthMarks":104,"onsetOffsetsMs":[-4998,-4997,-4991],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear":1,"timeShiftAfterAloop":87,"insideDisturbedAudio":23,"singleGlitch":4,"inAloopOutput":6,"noShiftExplainsIt":14},"shiftSamples":{"0":4,"6":86,"-25":1}}
+launched x4 flood=4 md5=6c6855340c36c7bb63448b83678438da
+t=4370.51 core3 flood=4 tune=none end urb=139 Tx=58281 Rx=0 xruns=8 midi="events":7332,"max_input_us":231,"max_led_us":96,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.247,"peak":0.0003,"shed":1,"late":98,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/x4.raw","onsetS":8.8,"whole":{"seconds":40,"rmsDb":-16.6,"spikes":348,"secondsWithSpikes":"36/41","fullScale":15,"perMinute":522},"singleNoteSteady":{"seconds":14,"spikes":132,"perMinute":565.7,"fullScale":0},"chordSteady":{"seconds":14,"spikes":172,"perMinute":737.1,"fullScale":15}}
+{"captureFile":"x4.raw","captureSpikes":348,"examinedEvery":1,"digitalSpikesInTap":1,"xrunMarks":5,"lateSynthMarks":98,"onsetOffsetsMs":[-4867,-4873,-4896],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear":11,"timeShiftAfterAloop":148,"insideDisturbedAudio":125,"noShiftExplainsIt":51,"noShiftExplainsIt+digitalSpikeNear":1,"insideDisturbedAudio+digitalSpikeNear":1,"inAloopOutput":7,"noShiftExplainsIt+xrunMarkNear":2,"singleGlitch":2},"shiftSamples":{"0":2,"6":110,"11":1,"12":3,"18":1,"-30":9,"-31":6,"-24":4,"-23":3,"-36":3,"-25":2,"-29":2,"-27":1,"-18":1}}
+
+midi-cost.sh 0 4 on 5a0b3f9e, ms per 10 s: flood 0 MIDI input 173, dwc2 threads 4590, audio and Surge 10968, midi-player 70; flood 4 MIDI input 612, dwc2 threads 5033, audio and Surge 11711, midi-player 470
