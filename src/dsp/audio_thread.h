@@ -145,6 +145,7 @@ public:
         int      synthVoiceCap = 0;
         float    synthLoad = 0.0f;
         uint32_t synthShed = 0;
+        uint32_t synthLate = 0;
         uint64_t synthArenaFallbacks = 0;
     };
     Telemetry snapshotTelemetry() const;
