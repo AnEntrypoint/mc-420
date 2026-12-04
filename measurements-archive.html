@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=47d092af86ed97882c9fd305a379917e86de4f5d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=368456166b314077bd22d9106f0354ce0bded8a9">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1705,18 +1705,18 @@ on references).</p>
   <tbody>
     <tr>
       <td>everything</td>
-      <td>392, 339, 610, 1120, 570, 0</td>
+      <td>392, 339, 610, 1120, 570, 0, 0</td>
     </tr>
     <tr>
       <td>neither full-speed device</td>
       <td>0, 0, 0, 0, 0</td>
     </tr>
     <tr>
-      <td>Crystalfontz as the only one of the three</td>
+      <td>Crystalfontz the only full-speed device (APC25 unbound, Ethernet bound or not)</td>
       <td>1834, 0, 0, 466</td>
     </tr>
     <tr>
-      <td>APC25 as the only one of the three</td>
+      <td>APC25 the only full-speed device (Crystalfontz unbound, Ethernet bound or not)</td>
       <td>1, 2813, 16, 709</td>
     </tr>
     <tr>
@@ -1727,7 +1727,7 @@ on references).</p>
 </table>
 
 <ul>
-  <li>Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 once.</li>
+  <li>Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 in two of seven.</li>
   <li>dwc2 interrupts per second: 10634 everything bound, 9764 without the Crystalfontz, 8014 without both full-speed devices (SOF alone is 8000).</li>
   <li>xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is <a href="#pi3-pop-attribution-2026-12-04">pi3-pop-attribution-2026-12-04</a>.</li>
   <li>Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (<code class="language-plaintext highlighter-rouge">DWC2_RETRY_WAIT_DELAY</code>, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.</li>
