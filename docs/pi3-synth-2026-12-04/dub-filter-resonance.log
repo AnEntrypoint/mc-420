@@ -1,0 +1,17 @@
+effects/home/faust/filters.dsp old (Q 8.0 / 14.6) against new (11.2 / 20.44), host faust 2.81.10, stage alone at LPRES = 1, HPCUT 0, 48 kHz, 10 s after 1 s of settling; input at -12 dBFS peak: white noise, and a saw stepping up from 55 Hz. Levels in dBFS (peak) and dB (rms)
+FAUST Version 2.81.10
+old cut=0.35 slope=0.0 | noise in_peak=-12.0 out_peak=-12.6 in_rms=-16.8 out_rms=-24.8 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=1.1 in_rms=-16.8 out_rms=-9.4 over0dBFS=0.326% 
+old cut=0.35 slope=1.0 | noise in_peak=-12.0 out_peak=-15.6 in_rms=-16.8 out_rms=-27.4 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-0.6 in_rms=-16.8 out_rms=-12.0 over0dBFS=0.000% 
+old cut=0.55 slope=0.0 | noise in_peak=-12.0 out_peak=-6.0 in_rms=-16.8 out_rms=-18.5 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-2.3 in_rms=-16.8 out_rms=-13.2 over0dBFS=0.000% 
+old cut=0.55 slope=1.0 | noise in_peak=-12.0 out_peak=-7.7 in_rms=-16.8 out_rms=-21.0 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-4.3 in_rms=-16.8 out_rms=-14.7 over0dBFS=0.000% 
+old cut=0.75 slope=0.0 | noise in_peak=-12.0 out_peak=-0.1 in_rms=-16.8 out_rms=-12.8 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-3.5 in_rms=-16.8 out_rms=-15.6 over0dBFS=0.000% 
+old cut=0.75 slope=1.0 | noise in_peak=-12.0 out_peak=-1.9 in_rms=-16.8 out_rms=-15.2 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-6.2 in_rms=-16.8 out_rms=-16.1 over0dBFS=0.000% 
+new cut=0.35 slope=0.0 | noise in_peak=-12.0 out_peak=-12.6 in_rms=-16.8 out_rms=-24.8 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=1.1 in_rms=-16.8 out_rms=-9.4 over0dBFS=0.326% 
+new cut=0.35 slope=1.0 | noise in_peak=-12.0 out_peak=-15.6 in_rms=-16.8 out_rms=-27.4 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-0.6 in_rms=-16.8 out_rms=-12.0 over0dBFS=0.000% 
+new cut=0.55 slope=0.0 | noise in_peak=-12.0 out_peak=-6.0 in_rms=-16.8 out_rms=-18.5 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-2.3 in_rms=-16.8 out_rms=-13.2 over0dBFS=0.000% 
+new cut=0.55 slope=1.0 | noise in_peak=-12.0 out_peak=-7.7 in_rms=-16.8 out_rms=-21.0 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-4.3 in_rms=-16.8 out_rms=-14.7 over0dBFS=0.000% 
+new cut=0.75 slope=0.0 | noise in_peak=-12.0 out_peak=-0.1 in_rms=-16.8 out_rms=-12.8 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-3.5 in_rms=-16.8 out_rms=-15.6 over0dBFS=0.000% 
+new cut=0.75 slope=1.0 | noise in_peak=-12.0 out_peak=-1.9 in_rms=-16.8 out_rms=-15.2 over0dBFS=0.000% | saw in_peak=-12.0 out_peak=-6.2 in_rms=-16.8 out_rms=-16.1 over0dBFS=0.000% 
+sim ok=34 fail=1
+loop engine parity: PASS
+fuzz.js --trials=3000 --events=50: fuzz: 3000 trials x 50 events, 0 finding(s)
