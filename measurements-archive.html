@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a4cbde090f4e7e05fde5689e3e3b8ac19cb6a877">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7ddafec74608e7e37c6ff53bfd7a1894a497a600">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1403,6 +1403,104 @@ on references).</p>
 </table>
 
 <p>Dial CC raises the count most and causes no controller output, so LED traffic over USB is not the main cause. Threads on the device: MIDI input SCHED_FIFO 90 and one more SCHED_FIFO 94 on cores 0 and 2, audio 95 on core 1, Surge worker 95 on core 3, the USB interrupt threads (<code class="language-plaintext highlighter-rouge">irq/51-3f980000.usb</code>, <code class="language-plaintext highlighter-rouge">irq/51-dwc2_hsotg:usb1</code>) SCHED_FIFO 50 on core 0.</p>
+
+<p><a id="pi3-midi-priority-2026-12-04"></a></p>
+<h2 id="pi3-midi-priority-2026-12-04">pi3-midi-priority-2026-12-04</h2>
+
+<p>Binary b4272d20 (feb6b340), switch off; thread priorities changed at run time with <code class="language-plaintext highlighter-rouge">tools/pi-window/retune.c</code>, 40 s per run, <code class="language-plaintext highlighter-rouge">series.sh</code> entries <code class="language-plaintext highlighter-rouge">config:flood:tune</code>. Flood 1 is the dial CC flood, flood 4 the same rate on a CC number bound to nothing.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>threads (input, clock)</th>
+      <th>traffic</th>
+      <th>spikes per minute</th>
+      <th>device xruns</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>90, 94</td>
+      <td>none</td>
+      <td>231, 261</td>
+      <td>49, 89</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>90, 94</td>
+      <td>dial CC</td>
+      <td>893, 885</td>
+      <td>231, 344</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>90, 94</td>
+      <td>unbound CC</td>
+      <td>920</td>
+      <td>252</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>40, 94</td>
+      <td>dial CC</td>
+      <td>347</td>
+      <td>106</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>90 pinned to core 2, 94</td>
+      <td>dial CC</td>
+      <td>1611</td>
+      <td>766</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>40, 41</td>
+      <td>dial CC</td>
+      <td>353</td>
+      <td>83</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>40, 41</td>
+      <td>none</td>
+      <td>186</td>
+      <td>74</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>90, 94</td>
+      <td>none</td>
+      <td>444, 812, 600</td>
+      <td>129, 622, 425</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>90, 94</td>
+      <td>dial CC</td>
+      <td>2831, 2175, 2661</td>
+      <td>3745, 2576, 3573</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>40, 41</td>
+      <td>none</td>
+      <td>350</td>
+      <td>125</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>40, 41</td>
+      <td>dial CC</td>
+      <td>1182</td>
+      <td>1104</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>An unbound CC costs as much as a dial CC, so the cost is the wake of the MIDI thread, not what the message does. On core 3 the flood still leaves 1182 per minute.</p>
 
 
       </section>

@@ -941,3 +941,24 @@ Same binary b4272d20, switch off, one 40 s run each.
 | core 3 | pad 6 presses | 1529 | 1900 | 1005 |
 
 Dial CC raises the count most and causes no controller output, so LED traffic over USB is not the main cause. Threads on the device: MIDI input SCHED_FIFO 90 and one more SCHED_FIFO 94 on cores 0 and 2, audio 95 on core 1, Surge worker 95 on core 3, the USB interrupt threads (`irq/51-3f980000.usb`, `irq/51-dwc2_hsotg:usb1`) SCHED_FIFO 50 on core 0.
+
+<a id="pi3-midi-priority-2026-12-04"></a>
+## pi3-midi-priority-2026-12-04
+
+Binary b4272d20 (feb6b340), switch off; thread priorities changed at run time with `tools/pi-window/retune.c`, 40 s per run, `series.sh` entries `config:flood:tune`. Flood 1 is the dial CC flood, flood 4 the same rate on a CC number bound to nothing.
+
+| config | threads (input, clock) | traffic | spikes per minute | device xruns |
+|---|---|---|---|---|
+| synth_core = -1 | 90, 94 | none | 231, 261 | 49, 89 |
+| synth_core = -1 | 90, 94 | dial CC | 893, 885 | 231, 344 |
+| synth_core = -1 | 90, 94 | unbound CC | 920 | 252 |
+| synth_core = -1 | 40, 94 | dial CC | 347 | 106 |
+| synth_core = -1 | 90 pinned to core 2, 94 | dial CC | 1611 | 766 |
+| synth_core = -1 | 40, 41 | dial CC | 353 | 83 |
+| synth_core = -1 | 40, 41 | none | 186 | 74 |
+| core 3 | 90, 94 | none | 444, 812, 600 | 129, 622, 425 |
+| core 3 | 90, 94 | dial CC | 2831, 2175, 2661 | 3745, 2576, 3573 |
+| core 3 | 40, 41 | none | 350 | 125 |
+| core 3 | 40, 41 | dial CC | 1182 | 1104 |
+
+An unbound CC costs as much as a dial CC, so the cost is the wake of the MIDI thread, not what the message does. On core 3 the flood still leaves 1182 per minute.
