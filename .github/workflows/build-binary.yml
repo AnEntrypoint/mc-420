@@ -81,10 +81,9 @@ jobs:
                 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
               timeout 4200 cmake --build build --target aloop -j"$(nproc)"
               ls -la build/aloop || (echo "::error::aloop binary not produced" && exit 1)
-              if [ "$(uname -m)" = x86_64 ]; then
-                timeout 1200 cmake --build build --target surge_bench -j"$(nproc)"
-                HOME=/tmp timeout 600 build/surge_bench 8 32 48000 16 1
-              fi
+              timeout 1200 cmake --build build --target surge_bench -j"$(nproc)"
+              HOME=/tmp timeout 600 build/surge_bench 8 64 48000 16 1
+              HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0
             else
               echo "src/CMakeLists.txt not present yet — verified musl deps resolve:"
               apk info -e alsa-lib-dev lilv-dev lv2-dev && echo "all audio deps present under musl (ADR-001 musl-compat gate PASS)"

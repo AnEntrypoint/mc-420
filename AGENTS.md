@@ -84,7 +84,7 @@ Real Pi 4 root/aloop at `192.168.137.132`; `.100` is the cmdline-pinned netboot 
 - Hot-deploy the WHOLE `.lv2` bundle (`.so` AND `.ttl`): a stale `.ttl` mismatches LV2 port indices; the plugin faults on first process and silently disables itself.
 - Measure, never guess: granulator changes ship with a CI render harness.
 - The granulator is `Sampler`, NOT `effects/home/faust/grainFormant.h` (only the SOLA shifter's formant layer). Freeze = the scan dial's bottom eighth; `scanRate=0` is NOT a freeze. (archive#granulator-live-ring-witness)
-- Synth (ADR-046): Surge XT `surge-common` (no `surge-headless` target exists), fetched pinned by `tools/surge/fetch-surge.sh` and linked via `ALOOP_SURGE_SOURCE`; renders one block ahead on the user core into `fin` AFTER the SHIFT fold. Note-on allocates: render only inside `rtarena::Scope`; never switch osc/FX types live (allocates). `surge_bench` gates CI.
+- Synth (ADR-046): Surge XT `surge-common` (no `surge-headless` target exists), fetched pinned by `tools/surge/fetch-surge.sh` and linked via `ALOOP_SURGE_SOURCE`; renders one block ahead on the user core into `fin` AFTER the SHIFT fold. Note-on allocates: render only inside `rtarena::Scope`; never switch osc/FX types live (allocates). `surge_bench` gates CI on both arches; Surge's block stays 32 (archive#surge-efficiency-2026-12-03).
 - No L/R bus: ch0 master, ch1 cue, mono floats. `lv2_host` disables plugins wanting >1 audio port per direction.
 
 # Finding the device

@@ -11,6 +11,7 @@
 #include "alsa_device_select.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
+#include "cpu_class.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
@@ -675,7 +676,7 @@ static void* worker(void*) {
         CPU_ZERO(&all);
         for (int c = 0; c < cores && c < CPU_SETSIZE; c++) CPU_SET(c, &all);
         pthread_setaffinity_np(pthread_self(), sizeof all, &all);
-        int voices = g_cfg.synthVoices > 0 ? g_cfg.synthVoices : (cores >= 4 ? 8 : (cores >= 2 ? 6 : 3));
+        int voices = g_cfg.synthVoices > 0 ? g_cfg.synthVoices : defaultSynthVoices(cores, cpuIsInOrderArm());
         rtarena::init((size_t)std::max(1, g_cfg.synthArenaMb) << 20);
         g_synthOwner = std::make_unique<SurgeSynth>();
         if (!g_synthOwner->init((float)g_cfg.sampleRate, voices)) {

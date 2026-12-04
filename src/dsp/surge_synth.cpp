@@ -29,6 +29,10 @@ constexpr int kFilterModelTypes[SurgeSynth::kFilterModels] = {
     sst::filters::fut_notch24, sst::filters::fut_comb_pos,
 };
 
+constexpr int kFilterModelSubtypes[SurgeSynth::kFilterModels] = {
+    sst::filters::st_vintage_type3, 0, 0, 0, 0, 0, 0, 0,
+};
+
 constexpr float kDefaults[SurgeSynth::kLayers][SurgeSynth::kDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
     {0.06f, 0.6f, 0.1f, 0.4f, 0.0f, 0.0f, 0.0f, 0.5f},
@@ -105,7 +109,12 @@ struct SurgeSynth::Impl {
             return;
         }
         switch (d) {
-        case 0: setInt(f.type, kFilterModelTypes[zone(v, kFilterModels)]); setInt(f.subtype, 0); break;
+        case 0: {
+            const int z = zone(v, kFilterModels);
+            setInt(f.type, kFilterModelTypes[z]);
+            setInt(f.subtype, kFilterModelSubtypes[z]);
+            break;
+        }
         case 1: set01(f.envmod, v); break;
         case 2: setPlain(sc.wsunit.drive, v * sc.wsunit.drive.val_max.f); break;
         case 3: setPlain(sc.lfo[0].rate, std::log2(logLerp(0.05f, 20.0f, v))); break;
