@@ -126,17 +126,17 @@ boot_tree_fetch_opi() {
 boot_tree_apkovl() {
   _work="$1"; _boot="$2"
   OVL="$_work/ovl"
-  mkdir -p "$OVL/etc/local.d" "$OVL/etc/runlevels/boot" "$OVL/etc/runlevels/default" \
-           "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/delayverb"
-
-  touch "$OVL/etc/.default_boot_services"
+  mkdir -p "$OVL/etc/local.d" "$OVL/etc/runlevels/sysinit" "$OVL/etc/runlevels/boot" \
+           "$OVL/etc/runlevels/default" "$OVL/etc/runlevels/shutdown" "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/delayverb"
 
   cp "$ROOT/kernel/rt-tune.sh"        "$OVL/etc/local.d/10-rt-tune.start"
   mkdir -p "$OVL/etc/modprobe.d"
   cp "$ROOT/kernel/snd-usb-audio.conf" "$OVL/etc/modprobe.d/aloop-usb-audio.conf"
   mkdir -p "$OVL/etc/modules-load.d"
   printf 'i2c-dev\n' > "$OVL/etc/modules-load.d/aloop-display.conf"
-  cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
+  if board_supports_usb_gadget "$BOARD"; then
+    cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
+  fi
   cp "$ROOT/src/usb/usb-automount-setup.sh" "$OVL/etc/local.d/25-usb-automount.start"
   cp "$ROOT/src/usb/usb-automount.sh" "$OVL/opt/aloop/usb-automount.sh"
   cp "$ROOT/src/net/autoap.sh"        "$OVL/opt/aloop/autoap.sh"
@@ -224,6 +224,15 @@ SVC
   rl_enable() {
     ln -sf "$1" "$2" 2>/dev/null || : > "$2"
   }
+  for _svc in devfs mdev hwdrivers modloop; do
+    rl_enable "/etc/init.d/$_svc" "$OVL/etc/runlevels/sysinit/$_svc"
+  done
+  for _svc in modules hostname syslog; do
+    rl_enable "/etc/init.d/$_svc" "$OVL/etc/runlevels/boot/$_svc"
+  done
+  for _svc in mount-ro killprocs; do
+    rl_enable "/etc/init.d/$_svc" "$OVL/etc/runlevels/shutdown/$_svc"
+  done
   rl_enable /etc/init.d/local  "$OVL/etc/runlevels/boot/local"
   rl_enable /etc/init.d/loopback "$OVL/etc/runlevels/boot/loopback"
   rl_enable /etc/init.d/aloop  "$OVL/etc/runlevels/default/aloop"
@@ -267,7 +276,7 @@ INITTAB
   APKOVL_TAR="$_work/aloop.apkovl.tar"
   ( cd "$OVL" && tar -cf "$APKOVL_TAR" . )
   _exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \
-      ./etc/local.d/10-rt-tune.start ./etc/local.d/20-usb-gadget.start ./etc/local.d/25-usb-automount.start \
+      $(cd "$OVL" && find etc/local.d -type f -name '*.start' | sed 's|^|./|') \
       ./etc/init.d/aloop ./etc/init.d/autoap \
       $(cd "$OVL" && find usr/sbin -type f 2>/dev/null | sed 's|^|./|') \
       $(cd "$OVL" && find opt/aloop/test -type f -name '*.sh' 2>/dev/null | sed 's|^|./|')"

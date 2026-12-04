@@ -27,7 +27,9 @@ validate_apkovl() {
   APKOVL_PATH="$1"
   [ -f "$APKOVL_PATH" ] || { bad "could not locate aloop.apkovl.tar.gz"; return; }
   INV=$(tar -tzf "$APKOVL_PATH" 2>/dev/null || true)
-  for p in etc/local.d/10-rt-tune.start etc/local.d/20-usb-gadget.start \
+  _gadget=""
+  board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
+  for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-controls.conf \
            etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
