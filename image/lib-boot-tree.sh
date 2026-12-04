@@ -254,6 +254,15 @@ SSHCFG
 
   echo "aloop" > "$OVL/etc/hostname"
 
+  cat > "$OVL/etc/inittab" <<'INITTAB'
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+tty1::respawn:/sbin/getty 38400 tty1
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown
+INITTAB
+
   APKOVL="aloop.apkovl.tar.gz"
   APKOVL_TAR="$_work/aloop.apkovl.tar"
   ( cd "$OVL" && tar -cf "$APKOVL_TAR" . )
