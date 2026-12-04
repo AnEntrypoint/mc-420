@@ -1,0 +1,5 @@
+captured undefined
+t=1199.22 start xruns=2 busy=0,18,0,0 synth="ready":true,"en
+t=2968.23 c4 xruns=2450 busy=0,35,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.292,"peak":0.4766,"shed":56,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=31198351 temp=66604
+t=2988.36 c8 xruns=2468 busy=0,44,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.363,"peak":0.0846,"shed":57,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=31407353 temp=66604
+t=2998.67 dials xruns=2506 busy=0,44,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.413,"peak":0.2008,"shed":58,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=31514800 temp=66604

@@ -1,0 +1,5 @@
+captured undefined
+t=3536.01 synth-end xruns=96 busy=0,22,0,0 eng=true v=0 cap=1 load=0.161 shed=12 play=7 gaps=0 irq=37262982 temp=66604
+t=3536.91 synth-irq92-begin xruns=96 busy=0,27,0,0 eng=true v=0 cap=1 load=0.276 shed=12 play=7 gaps=0 irq=37271713 temp=66066
+t=3688.30 synth-irq92-end xruns=224 busy=0,24,0,0 eng=true v=0 cap=1 load=0.185 shed=22 play=7 gaps=0 irq=38835364 temp=66604
+t=3689.17 done xruns=224 busy=0,27,0,0 eng=true v=0 cap=1 load=0.279 shed=22 play=7 gaps=0 irq=38844031 temp=66604

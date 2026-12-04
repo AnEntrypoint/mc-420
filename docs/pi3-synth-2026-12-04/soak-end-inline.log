@@ -1,0 +1,8 @@
+captured undefined
+t=3076.08 loopsonly-begin xruns=5 busy=0,20,0,0 eng=false v=0 cap=4 load=0.000 shed=0 play=7 gaps=0 irq=32332024 temp=64990
+t=3227.21 loopsonly-end xruns=5 busy=0,24,0,0 eng=false v=0 cap=4 load=0.000 shed=0 play=7 gaps=0 irq=33983801 temp=63376
+t=3228.01 loopsonly-irq92-begin xruns=5 busy=0,25,0,0 eng=false v=0 cap=4 load=0.000 shed=0 play=7 gaps=0 irq=33992112 temp=64452
+t=3379.09 loopsonly-irq92-end xruns=9 busy=0,22,0,0 eng=false v=0 cap=4 load=0.000 shed=0 play=7 gaps=0 irq=35641529 temp=62838
+t=3384.66 synth-begin xruns=9 busy=0,19,0,0 eng=true v=0 cap=4 load=0.000 shed=0 play=7 gaps=0 irq=35701339 temp=63376
+t=3536.01 synth-end xruns=96 busy=0,22,0,0 eng=true v=0 cap=1 load=0.161 shed=12 play=7 gaps=0 irq=37262982 temp=66604
+t=3536.91 synth-irq92-begin xruns=96 busy=0,27,0,0 eng=true v=0 cap=1 load=0.276 shed=12 play=7 gaps=0 irq=37271713 temp=66066

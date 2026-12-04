@@ -881,3 +881,17 @@ After the reported re-seat, the Pi 3B's USB bus held only the hubs 0424:2514 (tw
 ## Pi 3B synth thread A/B 2026-12-04 (archive#pi3-synth-thread-ab-2026-12-04)
 
 Source of `565b2083` on the Pi 3B (AIR 192, 3 loops, 4-core layout in every mode), `synth_core = -1` appended to `/etc/aloop.conf` for the inline runs, each run a fresh restart then four cycles of 1 note 15 s and 4 notes 15 s with no SSH session open. Inline: xruns 2 -> 84 and 2 -> 110 (0.6-0.8/s), spread over every interval, synth late 0. Worker on core 3: 2 -> 2306 (2030 in the first 15 s with late 0, then 0 for 90 s, then 274) and 2 -> 156 (two steps of 76 and 78, 0 otherwise), synth late 219 and 288. `/proc/asound/card0/pcm0p/sub0/status` playback `delay` sampled between 5 and 160 frames of the 128-frame buffer across both modes. The playback stream starts on its first period (`start_threshold` 64) with no prefill, and an xrun recovers only the stream that failed, so the playback cushion after a start or a recovery is whatever phase results. That this indeterminate cushion sustains the bursts is a hypothesis, not a witness; a defined restart of both streams with a fixed playback prefill raises latency in the low-cushion states and waits for the owner.
+
+<a id="pi3-focusrite-spikes-2026-12-04"></a>
+## pi3-focusrite-spikes-2026-12-04
+
+Pi 3B+ flashed from 2b948ba9, binary hot-deployed from CI build-binary run 47288834601 (f473e5e3, same source as feacf88c; md5 8f474a45), AIR 192 output into Focusrite input 1. Per config: `sh synth-notes.sh 2 2 core3|inline` on the device (restart, engage Surge, 40 s of 8 s single note C4 and 8 s four-note chord with 2 s gaps, velocity 0x64, twice), `sh tools/pi-window/capture.sh <raw> 75` on the host, `node tools/pi-window/score.js <raw> <hyperagent>/scripts/discontinuity-spikes.cjs 40` (channel 1 extracted from the 20-channel stream; 40 s from note onset).
+
+| config | spikes / 40 s | per minute | single note, 14 s steady, per minute | chord, 14 s steady, per minute | full-scale samples |
+|---|---|---|---|---|---|
+| default, Surge on core 3 | 1064 | 1596 | 2224 | 1676 (clipped) | 35348 |
+| `synth_core = -1` | 59 | 88.5 | 77 | 99 | 13 |
+
+Device xruns over the same 40 s on core 3: 2 -> 3223, synth late 58, voice cap 4. Four-note chords on core 3 drive Focusrite input 1 to full scale (its pad and Air settings are left alone), so the single-note column is the unclipped comparison; `synth_core = -1` capped the chord at fewer voices.
+
+`discontinuity-spikes.cjs` seeds its local RMS with the first 10 ms but then adds from 20 ms, so the second 10 ms of its input stays subtracted for the whole file. A slice that starts mid-note reads up to 3.7 times too many spikes (8224 against 2224 per minute here). `score.js` prefixes 40 ms of zeros to each slice, which makes the term zero, and drops spikes inside the prefix.
