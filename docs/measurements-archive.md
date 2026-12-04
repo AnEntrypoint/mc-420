@@ -895,3 +895,19 @@ Pi 3B+ flashed from 2b948ba9, binary hot-deployed from CI build-binary run 47288
 Device xruns over the same 40 s on core 3: 2 -> 3223, synth late 58, voice cap 4. Four-note chords on core 3 drive Focusrite input 1 to full scale (its pad and Air settings are left alone), so the single-note column is the unclipped comparison; `synth_core = -1` capped the chord at fewer voices.
 
 `discontinuity-spikes.cjs` seeds its local RMS with the first 10 ms but then adds from 20 ms, so the second 10 ms of its input stays subtracted for the whole file. A slice that starts mid-note reads up to 3.7 times too many spikes (8224 against 2224 per minute here). `score.js` prefixes 40 ms of zeros to each slice, which makes the term zero, and drops spikes inside the prefix.
+
+<a id="pi3-midi-activity-spikes-2026-12-04"></a>
+## pi3-midi-activity-spikes-2026-12-04
+
+Same rig and binary as [pi3-focusrite-spikes-2026-12-04](#pi3-focusrite-spikes-2026-12-04) (f473e5e3). Device: `sh midi-ab.sh 4 <config> <flood>` (all eight dials set to 0x40 first, then `midi-player` plays the same 40 s of notes through `tcp/9401`); with flood on, the same connection adds one dial CC every 5 ms at the unchanged value 0x40 and a pad 6 press or release every 125 ms (7163 to 7173 CC, 288 pad messages). Host: `capture.sh` and `score.js ... 40`. The traffic is injected: it runs dispatch and the controller LED output, not USB MIDI input from the APC Key 25.
+
+| config | MIDI traffic | spikes per minute | single note steady | chord steady | device xruns over the run |
+|---|---|---|---|---|---|
+| synth_core = -1 | notes only | 231 | 304 | 266 | 2 -> 49 |
+| synth_core = -1 | notes + flood | 987 | 1123 | 1226 | 2 -> 230 |
+| default, core 3 | notes only | 444 | 377 | 626 | 2 -> 129 |
+| default, core 3 | notes + flood | 2831 | 3124 | 3887 | 2 -> 3745 |
+
+MIDI traffic raises the count 4.3 times with the inline synth and 6.4 times on core 3. The core-3 quiet-MIDI figure here (444) and in the baseline above (1596) are the same code with different dial settings and one run each: core-3 counts vary several-fold between runs. MIDI service time stayed at or under 428 us (`midi.max_input_us`).
+
+APC Key 25 on this boot: USB 09e8:0027, ALSA card 1 `A25` ("AKAI PROFESSIONAL,LP APC Key 25"), `/dev/snd/midiC1D0`, held by aloop, input overruns 0. `amidi` and `aconnect` are not in the image and the kernel has no sequencer node. `midi.events` did not move while untouched; notes and CC from the unit itself are not witnessed.
