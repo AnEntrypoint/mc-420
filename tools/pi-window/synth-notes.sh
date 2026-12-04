@@ -26,6 +26,7 @@ for CFG in "$@"; do
   exec 3>$F
   engage; sleep 5
   row "$CFG begin"
+  echo "$CFG before notes $(sed -n 's/.*\("alsa_roundtrip_samples":[^,]*\).*/\1/p' /run/aloop/status.json)"
   cycle=0
   while [ $cycle -lt $CYCLES ]; do
     cycle=$((cycle+1))

@@ -767,6 +767,7 @@ static void* worker(void*) {
 
         timespec lastReadTs{}; bool haveLastReadTs = false;
         double roundTripEstSamples = -1.0;
+        double playQueueAvg = 0.0;
         double roundTripWindowSum = 0.0;
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
@@ -1582,10 +1583,12 @@ static void* worker(void*) {
                 if (g_cfg.duplexRestart) {
                     restartDuplex();
                 } else if (g_cfg.playbackRefill) {
-                    snd_pcm_writei(play, headStartSilence.data(), N);
+                    const int refill = std::min(N, (int)(playQueueAvg + 0.5));
+                    if (refill > 0) snd_pcm_writei(play, headStartSilence.data(), refill);
                     snd_pcm_writei(play, playRaw.data(), N);
                 }
             }
+            if (w >= 0) playQueueAvg += 0.001 * ((double)playDelayFrames - playQueueAvg);
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
