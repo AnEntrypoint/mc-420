@@ -1,0 +1,21 @@
+build-image run 47410659027 (72ba2321: profile-guided Surge, dub-filter resonance), pi3 SD tree, aloop md5 d869dc3b = build-binary run 47409957792
+== staged with tools/pi-window/stage-tryboot.sh, booted with reboot "0 tryboot", then promoted and rebooted normally; the settings below are from the normal boot (token lines filtered)
+73.30
+no-apkovl-arg
+6.12.120-aloop-rt+
+#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026
+d869dc3ba0c1cab6f9a94e5d77ad46ea  /opt/aloop/aloop
+isolcpus: isolcpus=domain,managed_irq,1,3 nohz_full: 1,3 isolated: 1,3
+cpu0 performance 1400000; cpu1 performance 1400000; cpu2 performance 1400000; cpu3 performance 1400000; 
+rt_runtime 950000/1000000 lowlatency=Y
+temp_soft_limit=70
+irq51 before:  51:     378471          0     378524          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+irq51 after :  51:     406243          0     406298          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+core3 threads: 
+aloop; cpuhp/3; irq_work/3; migration/3; rcuc/3; ksoftirqd/3; backlog_napi/3; 
+17
+boot: hostname local loopback modules swclock syslog ; default: aloop autoap sshd ; nonetwork: ; shutdown: killprocs mount-ro ; sysinit: devfs hwdrivers mdev modloop ; 
+10-rt-tune.start 25-usb-automount.start README 
+COMMAND init syslogd aloop autoap.sh getty hostapd dnsmasq sleep 
+"xruns":6APC25 rawmidi: APC Key 25  Output 0   Tx bytes     : 870   Owner PID    : 1251   Mode         : native   Buffer size  : 4096   Avail        : 4096 Input 0   Rx bytes     : 0   Owner PID    : 1251   Buffer size  : 4096   Avail        : 0   Overruns     : 0 
+ssh rc=0
