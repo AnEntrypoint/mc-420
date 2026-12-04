@@ -1,0 +1,25 @@
+surge_bench from workflow surge-flags-bench run 47403169994 (b8fbc876), Pi 3B+ core 3, aloop stopped: VARIANTS="base pgo" tools/pi-window/surge-flags.sh; pgo is built -fprofile-generate, trained by running surge_bench 4 64 48000 16 0, rebuilt -fprofile-use
+
+ssh: connect to host 192.168.4.1 port 22: Connection timed out
+== base round 1 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=343680 engine1=239163 engine2=249896 engine3=270635 engine4=292852 engine5=241997 engine6=251842 engine7=216146 engine8=246845 engine9=228678 engine10=240823 engine11=253550 engine12=249310 engine13=241874 engine14=234862 engine15=235687 
+worst engine 343680 ns per 64-sample block = 25.8 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== pgo round 1 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=337027 engine1=280669 engine2=237170 engine3=245525 engine4=286213 engine5=215855 engine6=228201 engine7=207024 engine8=239443 engine9=217809 engine10=260442 engine11=247633 engine12=241327 engine13=218333 engine14=226802 engine15=227610 
+worst engine 337027 ns per 64-sample block = 25.3 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== base round 2 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1399998000
+engine0=358883 engine1=289002 engine2=246287 engine3=256214 engine4=286309 engine5=223229 engine6=245664 engine7=213506 engine8=266732 engine9=224864 engine10=252872 engine11=262961 engine12=250485 engine13=225489 engine14=254375 engine15=236070 
+worst engine 358883 ns per 64-sample block = 26.9 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== pgo round 2 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=342616 engine1=276113 engine2=255877 engine3=245523 engine4=270744 engine5=249713 engine6=228152 engine7=205806 engine8=258090 engine9=219257 engine10=233402 engine11=247105 engine12=240370 engine13=217239 engine14=224850 engine15=241754 
+worst engine 342616 ns per 64-sample block = 25.7 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+
+== engines 3 to 15 (one voice each), ns per 64-sample block
+base r1 mean 246546 median 241997 n=13
+pgo r1 mean 235555 median 228201 n=13
+base r2 mean 246059 median 250485 n=13
+pgo r2 mean 237077 median 240370 n=13
