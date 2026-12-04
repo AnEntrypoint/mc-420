@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=108bd99c654dde827b1ad57507e2d8866bc0847d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=218178447380b65342dd6981f135265e88d3486d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1235,6 +1235,62 @@ on references).</p>
 <p>Device xruns over the same 40 s on core 3: 2 -&gt; 3223, synth late 58, voice cap 4. Four-note chords on core 3 drive Focusrite input 1 to full scale (its pad and Air settings are left alone), so the single-note column is the unclipped comparison; <code class="language-plaintext highlighter-rouge">synth_core = -1</code> capped the chord at fewer voices.</p>
 
 <p><code class="language-plaintext highlighter-rouge">discontinuity-spikes.cjs</code> seeds its local RMS with the first 10 ms but then adds from 20 ms, so the second 10 ms of its input stays subtracted for the whole file. A slice that starts mid-note reads up to 3.7 times too many spikes (8224 against 2224 per minute here). <code class="language-plaintext highlighter-rouge">score.js</code> prefixes 40 ms of zeros to each slice, which makes the term zero, and drops spikes inside the prefix.</p>
+
+<p><a id="pi3-midi-activity-spikes-2026-12-04"></a></p>
+<h2 id="pi3-midi-activity-spikes-2026-12-04">pi3-midi-activity-spikes-2026-12-04</h2>
+
+<p>Same rig and binary as <a href="#pi3-focusrite-spikes-2026-12-04">pi3-focusrite-spikes-2026-12-04</a> (f473e5e3). Device: <code class="language-plaintext highlighter-rouge">sh midi-ab.sh 4 &lt;config&gt; &lt;flood&gt;</code> (all eight dials set to 0x40 first, then <code class="language-plaintext highlighter-rouge">midi-player</code> plays the same 40 s of notes through <code class="language-plaintext highlighter-rouge">tcp/9401</code>); with flood on, the same connection adds one dial CC every 5 ms at the unchanged value 0x40 and a pad 6 press or release every 125 ms (7163 to 7173 CC, 288 pad messages). Host: <code class="language-plaintext highlighter-rouge">capture.sh</code> and <code class="language-plaintext highlighter-rouge">score.js ... 40</code>. The traffic is injected: it runs dispatch and the controller LED output, not USB MIDI input from the APC Key 25.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>MIDI traffic</th>
+      <th>spikes per minute</th>
+      <th>single note steady</th>
+      <th>chord steady</th>
+      <th>device xruns over the run</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>notes only</td>
+      <td>231</td>
+      <td>304</td>
+      <td>266</td>
+      <td>2 -&gt; 49</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>notes + flood</td>
+      <td>987</td>
+      <td>1123</td>
+      <td>1226</td>
+      <td>2 -&gt; 230</td>
+    </tr>
+    <tr>
+      <td>default, core 3</td>
+      <td>notes only</td>
+      <td>444</td>
+      <td>377</td>
+      <td>626</td>
+      <td>2 -&gt; 129</td>
+    </tr>
+    <tr>
+      <td>default, core 3</td>
+      <td>notes + flood</td>
+      <td>2831</td>
+      <td>3124</td>
+      <td>3887</td>
+      <td>2 -&gt; 3745</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>MIDI traffic raises the count 4.3 times with the inline synth and 6.4 times on core 3. The core-3 quiet-MIDI figure here (444) and in the baseline above (1596) are the same code with different dial settings and one run each: core-3 counts vary several-fold between runs. MIDI service time stayed at or under 428 us (<code class="language-plaintext highlighter-rouge">midi.max_input_us</code>).</p>
+
+<p>APC Key 25 on this boot: USB 09e8:0027, ALSA card 1 <code class="language-plaintext highlighter-rouge">A25</code> (“AKAI PROFESSIONAL,LP APC Key 25”), <code class="language-plaintext highlighter-rouge">/dev/snd/midiC1D0</code>, held by aloop, input overruns 0. <code class="language-plaintext highlighter-rouge">amidi</code> and <code class="language-plaintext highlighter-rouge">aconnect</code> are not in the image and the kernel has no sequencer node. <code class="language-plaintext highlighter-rouge">midi.events</code> did not move while untouched; notes and CC from the unit itself are not witnessed.</p>
 
 
       </section>
