@@ -69,7 +69,7 @@ jobs:
       - name: Build in an Alpine aarch64 container
         timeout-minutes: 75
         run: |
-          docker run --rm --platform ${{ matrix.platform }} -v "$PWD":/w -w /w -e CCACHE_DIR=/w/.ccache -e CCACHE_MAXSIZE=2G alpine:3.20 sh -c '
+          docker run --rm --platform ${{ matrix.platform }} -v "$PWD":/w -w /w -e CCACHE_DIR=/w/.ccache -e CCACHE_MAXSIZE=2G -e PLATFORM=${{ matrix.platform }} alpine:3.20 sh -c '
             set -ex
             timeout 300 apk add --no-cache build-base cmake pkgconf git ccache \
               alsa-lib-dev lilv-dev lv2-dev zlib-dev \
@@ -79,6 +79,12 @@ jobs:
               timeout 600 sh tools/surge/fetch-surge.sh /w/.surge-src
               timeout 300 cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE=/w/.surge-src \
                 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+              if [ "$PLATFORM" = linux/arm64 ]; then
+                timeout 300 cmake -S src -B build -DALOOP_SURGE_PGO=generate
+                timeout 4200 cmake --build build --target surge_bench -j"$(nproc)"
+                HOME=/tmp timeout 600 build/surge_bench 4 64 48000 16 0 > /dev/null
+                timeout 300 cmake -S src -B build -DALOOP_SURGE_PGO=use
+              fi
               timeout 4200 cmake --build build --target aloop -j"$(nproc)"
               ls -la build/aloop || (echo "::error::aloop binary not produced" && exit 1)
               timeout 1200 cmake --build build --target surge_bench -j"$(nproc)"
@@ -90,6 +96,14 @@ jobs:
             fi
           '
           sudo chown -R "$(id -u):$(id -g)" .ccache build
+
+      - name: Upload the Surge bench
+        if: hashFiles('build/surge_bench') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: surge-bench-${{ matrix.artifact }}
+          path: build/surge_bench
+          retention-days: 3
 
       - name: Upload aloop binary (if built)
         if: hashFiles('build/aloop') != ''

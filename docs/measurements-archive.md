@@ -1179,3 +1179,17 @@ Core 3, Focusrite input 1 reads aloop's master 11.1 dB up (fitted by RMS on sing
 - Four notes need input 1 about 6 dB down (peak 1.81 at the present gain). The gain knob is analog: an owner action. Pad and Air were not changed.
 - The scorer's 0.02 floor and the chord's own waveform count too: 2 and 3 note chords score 86 to 300 a minute without any clipping.
 - Note velocity does not change this patch's level (velocity 32 read the same full scale as 100).
+
+<a id="pi3-surge-pgo-2026-12-04"></a>
+## pi3-surge-pgo-2026-12-04
+
+`surge_bench` from workflow `surge-flags-bench` run 47403169994 (b8fbc876), Pi 3B+ core 3, aloop stopped. Mean ns per 64-sample block over engines 3 to 15 (one voice each). Log: `docs/pi3-synth-2026-12-04/surge-pgo-b8fbc876.log`.
+
+| build | round 1 | round 2 |
+|---|---|---|
+| baseline | 246546 | 246059 |
+| profile guided | 235555 | 237077 |
+
+- 4.1 % less CPU per voice (0.8 % of a core), and the two builds' own rounds differ by under 0.7 %. The bench output levels vary as much between two baseline runs as between builds.
+- The profile is the bench's own run, so this is the trained case: a path the bench never plays is compiled as cold.
+- Only the Surge tree takes the profile flags; aloop and the Faust engine compile as before. x86_64 CI is unchanged (not measured there).
