@@ -15,7 +15,7 @@ namespace aloop {
 class DebugTap {
 public:
     static constexpr int kChannels = 4;
-    static constexpr int kMaxMarks = 512;
+    static constexpr int kMaxMarks = 8192;
     enum Mark : int { kCaptureXrun, kPlaybackXrun, kLateSynth };
 
     void configure(SamplePool* pool, int frames) {
