@@ -1016,3 +1016,21 @@ Pi 3B+, AIR 192 into Focusrite input 1, `synth-notes.sh 15 2 inline|core3`, 60 s
 - Core 3 totals follow an xrun storm that begins at the first note and ends anywhere from 8 s to the end of the run; loop and input channels of the tap carry no spikes. Its cause is not found.
 - Raising `irq/51-*` from FIFO 50 to 90 shows no gain: inline 39 against 36, and two inline runs at 50 read 100 and 36, so one run per side cannot resolve less than about 3 times.
 - `irq 51` (dwc2) arrives about 2600 times per second on each of the four cores, isolated ones included; `echo 4 > /proc/irq/51/smp_affinity` is refused (`irq-affinity-refused-7ddafec7.log`). The downstream `bcm2836_arm_irqchip_spin_gpu_irq` rotates the shared GPU interrupt over every active core; 730e2609 limits it to housekeeping cores in the CI kernel, not yet booted.
+
+<a id="pi3-usb-microframe-loss-2026-12-04"></a>
+## pi3-usb-microframe-loss-2026-12-04
+
+645475a0, `synth_core = 3`, engaged state as left by the last run, no notes. `usb-gaps.sh 30` counts, on the AIR 192 playback endpoint, completed URBs whose usbmon start frame is not the previous one plus the packet count; `skipped_frames` sums the positive gaps. `usb-ab.sh` unbinds the named hub ports for one window and rebinds them (1-1.1.1 lan78xx, high speed; 1-1.1.2 APC Key 25 and 1-1.1.3 Crystalfontz, full speed). No SSH window was open in the last series. Log: `docs/pi3-synth-2026-12-04/usb-microframe-loss-645475a0.log`.
+
+| bound during the window | skipped microframes per 30 s, each window |
+|---|---|
+| everything | 392, 339, 610, 1120, 570, 0 |
+| neither full-speed device | 0, 0, 0, 0, 0 |
+| Crystalfontz as the only one of the three | 1834, 0, 0, 466 |
+| APC25 as the only one of the three | 1, 2813, 16, 709 |
+| both full-speed devices, no Ethernet | 531 |
+
+- Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 once.
+- dwc2 interrupts per second: 10634 everything bound, 9764 without the Crystalfontz, 8014 without both full-speed devices (SOF alone is 8000).
+- xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is [pi3-pop-attribution-2026-12-04](#pi3-pop-attribution-2026-12-04).
+- Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (`DWC2_RETRY_WAIT_DELAY`, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.

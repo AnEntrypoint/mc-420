@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a188b326e90a25c76ec9b89998f280266556becc">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=47d092af86ed97882c9fd305a379917e86de4f5d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1688,6 +1688,49 @@ on references).</p>
   <li>Core 3 totals follow an xrun storm that begins at the first note and ends anywhere from 8 s to the end of the run; loop and input channels of the tap carry no spikes. Its cause is not found.</li>
   <li>Raising <code class="language-plaintext highlighter-rouge">irq/51-*</code> from FIFO 50 to 90 shows no gain: inline 39 against 36, and two inline runs at 50 read 100 and 36, so one run per side cannot resolve less than about 3 times.</li>
   <li><code class="language-plaintext highlighter-rouge">irq 51</code> (dwc2) arrives about 2600 times per second on each of the four cores, isolated ones included; <code class="language-plaintext highlighter-rouge">echo 4 &gt; /proc/irq/51/smp_affinity</code> is refused (<code class="language-plaintext highlighter-rouge">irq-affinity-refused-7ddafec7.log</code>). The downstream <code class="language-plaintext highlighter-rouge">bcm2836_arm_irqchip_spin_gpu_irq</code> rotates the shared GPU interrupt over every active core; 730e2609 limits it to housekeeping cores in the CI kernel, not yet booted.</li>
+</ul>
+
+<p><a id="pi3-usb-microframe-loss-2026-12-04"></a></p>
+<h2 id="pi3-usb-microframe-loss-2026-12-04">pi3-usb-microframe-loss-2026-12-04</h2>
+
+<p>645475a0, <code class="language-plaintext highlighter-rouge">synth_core = 3</code>, engaged state as left by the last run, no notes. <code class="language-plaintext highlighter-rouge">usb-gaps.sh 30</code> counts, on the AIR 192 playback endpoint, completed URBs whose usbmon start frame is not the previous one plus the packet count; <code class="language-plaintext highlighter-rouge">skipped_frames</code> sums the positive gaps. <code class="language-plaintext highlighter-rouge">usb-ab.sh</code> unbinds the named hub ports for one window and rebinds them (1-1.1.1 lan78xx, high speed; 1-1.1.2 APC Key 25 and 1-1.1.3 Crystalfontz, full speed). No SSH window was open in the last series. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/usb-microframe-loss-645475a0.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>bound during the window</th>
+      <th>skipped microframes per 30 s, each window</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>everything</td>
+      <td>392, 339, 610, 1120, 570, 0</td>
+    </tr>
+    <tr>
+      <td>neither full-speed device</td>
+      <td>0, 0, 0, 0, 0</td>
+    </tr>
+    <tr>
+      <td>Crystalfontz as the only one of the three</td>
+      <td>1834, 0, 0, 466</td>
+    </tr>
+    <tr>
+      <td>APC25 as the only one of the three</td>
+      <td>1, 2813, 16, 709</td>
+    </tr>
+    <tr>
+      <td>both full-speed devices, no Ethernet</td>
+      <td>531</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 once.</li>
+  <li>dwc2 interrupts per second: 10634 everything bound, 9764 without the Crystalfontz, 8014 without both full-speed devices (SOF alone is 8000).</li>
+  <li>xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is <a href="#pi3-pop-attribution-2026-12-04">pi3-pop-attribution-2026-12-04</a>.</li>
+  <li>Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (<code class="language-plaintext highlighter-rouge">DWC2_RETRY_WAIT_DELAY</code>, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.</li>
 </ul>
 
 

@@ -1,0 +1,36 @@
+645475a0 (md5 b5ddbe52), tools/pi-window/usb-gaps.sh 30 and usb-ab.sh. Ports: 1-1.1.1 lan78xx, 1-1.1.2 APC Key 25, 1-1.1.3 Crystalfontz.
+
+series A (alternating, nothing else open):
+unbound=none skipped_frames 392 (51 gaps, 1 error packet)
+unbound=1-1.1.2+1-1.1.3+1-1.1.1 skipped_frames 0
+unbound=none skipped_frames 339 (41 gaps, 4 error packets)
+unbound=1-1.1.2+1-1.1.3+1-1.1.1 skipped_frames 0
+
+series B (single ports; an SSH window overlapped the fifth case):
+unbound=1-1.1.1 skipped_frames 531
+unbound=1-1.1.2 skipped_frames 1834
+unbound=1-1.1.3 skipped_frames 1
+unbound=none skipped_frames 610
+unbound=1-1.1.3 skipped_frames 2813
+unbound=1-1.1.2 skipped_frames 0
+
+series C (pairs, no SSH window open during any case):
+unbound=none seconds=30 xruns=0 urbs 67499 packets 240004 error_packets 0 frame_gaps 0 skipped_frames 0
+unbound=1-1.1.2+1-1.1.3 seconds=30 xruns=0 urbs 67501 packets 240014 error_packets 0 frame_gaps 0 skipped_frames 0
+unbound=none seconds=30 xruns=0 urbs 67177 packets 238893 error_packets 3 frame_gaps 125 skipped_frames 1120 [10]x23 [11]x17 [12]x1 [20]x1 [21]x1 [22]x1 [15]x4 [16]x8 [32]x2 [17]x2 [26]x2 [27]x1 [1]x16 [4]x3 [5]x25 [6]x16 [7]x2
+unbound=1-1.1.2+1-1.1.1 seconds=30 xruns=0 urbs 67503 packets 240020 error_packets 0 frame_gaps 0 skipped_frames 0
+unbound=1-1.1.3+1-1.1.1 seconds=30 xruns=0 urbs 67497 packets 239998 error_packets 0 frame_gaps 2 skipped_frames 16 [11]x1 [5]x1
+unbound=none seconds=30 xruns=0 urbs 67348 packets 239446 error_packets 5 frame_gaps 77 skipped_frames 570 [10]x8 [11]x12 [21]x3 [15]x2 [16]x3 [17]x1 [1]x14 [4]x4 [5]x16 [6]x12 [9]x2
+unbound=1-1.1.2+1-1.1.3 seconds=30 xruns=0 urbs 67503 packets 240019 error_packets 0 frame_gaps 0 skipped_frames 0
+unbound=1-1.1.2+1-1.1.1 seconds=30 xruns=0 urbs 67367 packets 239554 error_packets 0 frame_gaps 63 skipped_frames 466 [10]x7 [11]x7 [22]x1 [31]x1 [16]x3 [27]x1 [1]x10 [4]x3 [5]x17 [6]x11 [9]x2
+unbound=1-1.1.3+1-1.1.1 seconds=30 xruns=0 urbs 67292 packets 239311 error_packets 1 frame_gaps 89 skipped_frames 709 [10]x10 [11]x18 [12]x1 [21]x1 [15]x3 [16]x8 [1]x11 [4]x1 [5]x28 [6]x6 [7]x2
+unbound=1-1.1.2+1-1.1.3+1-1.1.1 seconds=30 xruns=0 urbs 67503 packets 240020 error_packets 0 frame_gaps 0 skipped_frames 0
+unbound=none seconds=30 xruns=0 urbs 67505 packets 240029 error_packets 0 frame_gaps 0 skipped_frames 0
+
+dwc2 interrupt rate over 5 s:
+all-bound irq51_per_s=10634
+crystalfontz-unbound irq51_per_s=9764
+crystalfontz-and-apc-unbound irq51_per_s=8014
+rebound irq51_per_s=10625
+
+aloop fds after repeated unbind/rebind: 7 on deleted device nodes, plus /dev/snd/midiC1D0 and /dev/ttyACM7.
