@@ -1035,3 +1035,20 @@ Pi 3B+, AIR 192 into Focusrite input 1, `synth-notes.sh 15 2 inline|core3`, 60 s
 - xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is [pi3-pop-attribution-2026-12-04](#pi3-pop-attribution-2026-12-04).
 - Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (`DWC2_RETRY_WAIT_DELAY`, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.
 - On a188b326 with the Crystalfontz port left closed (`display = off`, `usb-display-ab-a188b326.log`) windows read 0, 0, 1, 537 against 0, 476, 425, 501 with the display running: the APC Key 25 alone still costs microframes, so changing how aloop talks to the display cannot close this.
+
+<a id="pi3-playback-refill-2026-12-04"></a>
+## pi3-playback-refill-2026-12-04
+
+e0abb80f, core 3, `playback_refill = 1` against the default, alternating, one 40 s run each; the refill writes one silence period and then the lost block after `snd_pcm_recover` on playback. Log: `docs/pi3-synth-2026-12-04/playback-refill-ab-e0abb80f.log`.
+
+| run | device xruns | settled round trip, samples | single-note 7 s windows, spikes per minute | four-voice chord windows | Focusrite spikes / 40 s |
+|---|---|---|---|---|---|
+| off | 107 | 171.6 | 394, 17 | 1474, 1483 | 530 |
+| on | 3 | 184.5 | 34, 60 | 1620, 1629 | 453 |
+| off | 831 | 173.0 | 7226, 9 | 1089, 1414 | 1255 |
+| on | 3 | 181.5 | 43, 17 | 1517, 1509 | 415 |
+| inline (645475a0, two runs) | 48, 17 | not read | 60, 231 and 34, 17 | 51, 69 and 43, 51 (capped at one voice) | 100, 36 |
+
+- The storm after the first underrun is playback restarting with nothing queued; refilling ends it. A whole period settles 8 to 13 samples longer, so that form is not acceptable as a default.
+- Chord windows on core 3 are capture clipping, not the Pi: Focusrite input 1 reads full scale (4891 to 15625 samples per 7 s) while aloop's master peaks at 0.48 to 0.50 of full scale. Capture over aloop output is about 2 (+6 dB), set by the Focusrite input 1 gain knob and its Air stage; both were left as found.
+- With the refill the unclipped single-note windows on core 3 read the inline level.

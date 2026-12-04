@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=656c132b89c2e1605db43b4150a2f587827d19ad">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d540ddc80a3059db439422d43a7d5bdea9a6c733">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1732,6 +1732,72 @@ on references).</p>
   <li>xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is <a href="#pi3-pop-attribution-2026-12-04">pi3-pop-attribution-2026-12-04</a>.</li>
   <li>Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (<code class="language-plaintext highlighter-rouge">DWC2_RETRY_WAIT_DELAY</code>, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.</li>
   <li>On a188b326 with the Crystalfontz port left closed (<code class="language-plaintext highlighter-rouge">display = off</code>, <code class="language-plaintext highlighter-rouge">usb-display-ab-a188b326.log</code>) windows read 0, 0, 1, 537 against 0, 476, 425, 501 with the display running: the APC Key 25 alone still costs microframes, so changing how aloop talks to the display cannot close this.</li>
+</ul>
+
+<p><a id="pi3-playback-refill-2026-12-04"></a></p>
+<h2 id="pi3-playback-refill-2026-12-04">pi3-playback-refill-2026-12-04</h2>
+
+<p>e0abb80f, core 3, <code class="language-plaintext highlighter-rouge">playback_refill = 1</code> against the default, alternating, one 40 s run each; the refill writes one silence period and then the lost block after <code class="language-plaintext highlighter-rouge">snd_pcm_recover</code> on playback. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/playback-refill-ab-e0abb80f.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>run</th>
+      <th>device xruns</th>
+      <th>settled round trip, samples</th>
+      <th>single-note 7 s windows, spikes per minute</th>
+      <th>four-voice chord windows</th>
+      <th>Focusrite spikes / 40 s</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>off</td>
+      <td>107</td>
+      <td>171.6</td>
+      <td>394, 17</td>
+      <td>1474, 1483</td>
+      <td>530</td>
+    </tr>
+    <tr>
+      <td>on</td>
+      <td>3</td>
+      <td>184.5</td>
+      <td>34, 60</td>
+      <td>1620, 1629</td>
+      <td>453</td>
+    </tr>
+    <tr>
+      <td>off</td>
+      <td>831</td>
+      <td>173.0</td>
+      <td>7226, 9</td>
+      <td>1089, 1414</td>
+      <td>1255</td>
+    </tr>
+    <tr>
+      <td>on</td>
+      <td>3</td>
+      <td>181.5</td>
+      <td>43, 17</td>
+      <td>1517, 1509</td>
+      <td>415</td>
+    </tr>
+    <tr>
+      <td>inline (645475a0, two runs)</td>
+      <td>48, 17</td>
+      <td>not read</td>
+      <td>60, 231 and 34, 17</td>
+      <td>51, 69 and 43, 51 (capped at one voice)</td>
+      <td>100, 36</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>The storm after the first underrun is playback restarting with nothing queued; refilling ends it. A whole period settles 8 to 13 samples longer, so that form is not acceptable as a default.</li>
+  <li>Chord windows on core 3 are capture clipping, not the Pi: Focusrite input 1 reads full scale (4891 to 15625 samples per 7 s) while aloop’s master peaks at 0.48 to 0.50 of full scale. Capture over aloop output is about 2 (+6 dB), set by the Focusrite input 1 gain knob and its Air stage; both were left as found.</li>
+  <li>With the refill the unclipped single-note windows on core 3 read the inline level.</li>
 </ul>
 
 
