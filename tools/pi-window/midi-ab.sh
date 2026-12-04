@@ -1,0 +1,27 @@
+DELAY=$1; CONFIG=$2; FLOOD=$3
+sleep $DELAY
+up() { cut -d' ' -f1 /proc/uptime; }
+status() { cat /run/aloop/status.json; }
+apc() { sed -n 's/^ *\([TR]x\) bytes *: *\([0-9]*\)/\1=\2/p' /proc/asound/A25/midi0 | tr '\n' ' '; }
+row() { echo "t=$(up) $1 $(apc)xruns=$(status | sed -n 's/.*"xruns":\([0-9]*\).*/\1/p') midi=$(status | sed -n 's/.*"midi":{\([^}]*\)}.*/\1/p') synth=$(status | sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p')"; }
+cp /tmp/aloop.conf.keep /etc/aloop.conf
+case $CONFIG in
+  inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
+  restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
+  inline-restart) printf 'synth_core = -1\nduplex_restart = 1\n' >> /etc/aloop.conf ;;
+esac
+rc-service aloop restart >/dev/null 2>&1
+sleep 20
+ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
+F=/tmp/mf; rm -f $F; mkfifo $F
+(exec nc 127.0.0.1 9401 < $F >/dev/null) & NC=$!
+exec 3>$F
+engaged() { status | grep -q '"engaged":true'; }
+for i in 1 2 3; do engaged && break; printf '\x90\x62\x7f' >&3; sleep 0.4; printf '\x90\x45\x7f' >&3; sleep 0.1; printf '\x80\x45\x00' >&3; sleep 0.2; printf '\x80\x62\x00' >&3; sleep 2; done
+exec 3>&-; kill $NC 2>/dev/null; wait 2>/dev/null
+sleep 2
+row "$CONFIG flood=$FLOOD begin"
+/tmp/midi-player $FLOOD 2
+row "$CONFIG flood=$FLOOD end"
+grep 'measured round trip' /var/log/messages | tail -1
+status | sed -n 's/.*\("alsa_roundtrip_samples":[^,]*,"latency_bias_samples":[^,]*\).*/\1/p'
