@@ -1115,3 +1115,19 @@ The pi3 SD tree of build-image run 47388197520 (530219a8) was copied beside the 
 
 - `/proc/irq/*/smp_affinity` still reads `f`: the steering is in the patched chip driver, and rt-tune logs `0 accepted, 3 refused`.
 - Processes on this image: init, syslogd, sshd, aloop, autoap.sh, hostapd, dnsmasq, one getty (8; 13 on the old SD set). OpenRC services 16 (sysinit 5, boot 8 with loopback, default 3), `local.d` scripts 3.
+
+<a id="pi3-patched-kernel-core3-2026-12-04"></a>
+## pi3-patched-kernel-core3-2026-12-04
+
+5a0b3f9e on 6.12.120-aloop-rt+ with `irq-bcm2836` patched (no device interrupt on cores 1 and 3), 1.4 GHz in every sample, one 40 s run per row. Log: `docs/pi3-synth-2026-12-04/patched-kernel-core3-inline-5a0b3f9e.log`.
+
+| run | xruns | late synth blocks | single-note 7 s windows, spikes per minute | tap digital spikes | whole 40 s, Focusrite spikes | temperature, C |
+|---|---|---|---|---|---|---|
+| core 3 | 4 | 5 | 26, 60 | 16 | 455 | 69.8 |
+| inline | 9 | 0 | 34, 69 | 18 | 39 | 69.8 |
+| core 3 | 4 | 10 | 137, 51 | 13 | 478 | 70.9 |
+| inline | 9 | 0 | 34, 26 | 21 | 41 | 69.8 |
+
+- Against the old kernel the inline runs fell from 48 xruns and 93 to 100 whole-run spikes to 9 and about 40.
+- Core 3 reads the inline level on single notes, digital spikes and xruns. The whole-run difference is the four-note chords: only core 3 holds four voices (inline sheds), aloop's master peaks at 0.45 to 0.50 and Focusrite input 1 sits at full scale (about 16800 samples per 7 s window).
+- 70.9 C with `throttled=0x80000`: the soft limit is being touched under load. Cooling is the remaining margin.
