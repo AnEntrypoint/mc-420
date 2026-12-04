@@ -1034,3 +1034,4 @@ Pi 3B+, AIR 192 into Focusrite input 1, `synth-notes.sh 15 2 inline|core3`, 60 s
 - dwc2 interrupts per second: 10634 everything bound, 9764 without the Crystalfontz, 8014 without both full-speed devices (SOF alone is 8000).
 - xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is [pi3-pop-attribution-2026-12-04](#pi3-pop-attribution-2026-12-04).
 - Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (`DWC2_RETRY_WAIT_DELAY`, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.
+- On a188b326 with the Crystalfontz port left closed (`display = off`, `usb-display-ab-a188b326.log`) windows read 0, 0, 1, 537 against 0, 476, 425, 501 with the display running: the APC Key 25 alone still costs microframes, so changing how aloop talks to the display cannot close this.
