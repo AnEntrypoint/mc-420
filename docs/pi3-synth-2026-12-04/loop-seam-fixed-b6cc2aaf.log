@@ -1,0 +1,19 @@
+aloop of build-binary run 47423569396 (b6cc2aaf, md5 c927cd2b) hot-deployed on the 72ba2321 image, Pi 3B+; synth-notes.sh 15 2 loopcore3|loopinline, debug_tap_seconds = 45; the same take and scoring as loop-seam-d869dc3b.log
+== l2-loopcore3
+loopcore3 before notes "alsa_roundtrip_samples":179.3
+t=2058.34 loopcore3 loop play=1 xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 thrott
+t=2078.38 loopcore3 loop play=1 xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 thrott
+t=2078.41 loopcore3 end xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 throttled=0x0 
+loopcore3 "alsa_roundtrip_samples":168.8,"latency_bias_samples":232.8
+{"file":"l2-loopcore3.tap.s32","channel":2,"rmsDb":-22.7,"periodSamples":148572,"correlation":0.9949,"periods":11.6,"spikes":1,"binsWithSpikes":1,"topPhaseBins":[{"phaseS":0.433,"count":1},{"phaseS":0,"count":0},{"phaseS":0.031,"count":0},{"phaseS":0.062,"count":0}]}
+{"file":"l2-loopcore3.raw","channel":0,"rmsDb":-11.4,"periodSamples":148503,"correlation":0.4604,"periods":11,"spikes":22,"binsWithSpikes":20,"topPhaseBins":[{"phaseS":0.773,"count":2},{"phaseS":2.692,"count":2},{"phaseS":0,"count":1},{"phaseS":0.031,"count":1}]}
+{"file":"l2-loopcore3.raw","onsetS":9.7,"whole":{"seconds":40,"rmsDb":-11.4,"spikes":29,"secondsWithSpikes":"18/41","fullScale":0,"perMinute":43.5},"singleNoteSteady":{"seconds":14,"spikes":7,"perMinute":30,"fullScale":0},"chordSteady":{"seconds":14,"spikes":9,"perMinute":38.6,"fullScale":0}}
+== l3-loopinline
+loopinline before notes "alsa_roundtrip_samples":170.6
+t=2211.54 loopinline loop play=1 xruns=3 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 thro
+t=2231.58 loopinline loop play=1 xruns=3 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 thro
+t=2231.62 loopinline end xruns=3 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 throttled=0x
+loopinline "alsa_roundtrip_samples":207.2,"latency_bias_samples":271.2
+{"file":"l3-loopinline.tap.s32","channel":2,"rmsDb":-22.7,"periodSamples":148736,"correlation":0.9972,"periods":11.6,"spikes":1,"binsWithSpikes":1,"topPhaseBins":[{"phaseS":1.301,"count":1},{"phaseS":0,"count":0},{"phaseS":0.031,"count":0},{"phaseS":0.062,"count":0}]}
+{"file":"l3-loopinline.raw","channel":0,"rmsDb":-11.6,"periodSamples":148698,"correlation":0.5016,"periods":11,"spikes":15,"binsWithSpikes":14,"topPhaseBins":[{"phaseS":2.695,"count":2},{"phaseS":0.031,"count":1},{"phaseS":0.186,"count":1},{"phaseS":0.527,"count":1}]}
+{"file":"l3-loopinline.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-11.6,"spikes":24,"secondsWithSpikes":"18/41","fullScale":0,"perMinute":36},"singleNoteSteady":{"seconds":14,"spikes":5,"perMinute":21.4,"fullScale":0},"chordSteady":{"seconds":14,"spikes":8,"perMinute":34.3,"fullScale":0}}
