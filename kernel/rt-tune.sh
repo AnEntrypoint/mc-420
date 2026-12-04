@@ -59,9 +59,10 @@ awk '/brcmfmac|rtl8723bs|dwc2|mmc|xhci|eth/{gsub(":","",$1); print $1}' /proc/in
 done
 log "network/USB IRQs steered to control core $CONTROL_CORE (mask $CONTROL_MASK)"
 
-echo -1 > /proc/sys/kernel/sched_rt_runtime_us 2>/dev/null \
-    && log "sched_rt_runtime_us -> unlimited (RT throttle disabled)" \
-    || log "WARNING: could not disable sched_rt_runtime_us"
+echo 1000000 > /proc/sys/kernel/sched_rt_period_us 2>/dev/null || true
+echo 950000 > /proc/sys/kernel/sched_rt_runtime_us 2>/dev/null \
+    && log "sched_rt_runtime_us -> 950000 of 1000000 (an overloaded RT thread drops audio instead of freezing the box)" \
+    || log "WARNING: could not set sched_rt_runtime_us"
 
 ulimit -r 95 2>/dev/null || true
 ulimit -l unlimited 2>/dev/null || true

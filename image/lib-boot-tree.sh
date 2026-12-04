@@ -13,6 +13,13 @@ board_supports_usb_gadget() {
   esac
 }
 
+board_needs_dwc2_host() {
+  case "$1" in
+    pi3) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 board_wifi_irq_name() {
   case "$1" in
     pi3|pi4) echo "brcmfmac" ;;
@@ -292,6 +299,10 @@ boot_tree_config() {
   else
     grep -v 'dtoverlay=dwc2' "$ROOT/image/config/usercfg.txt" >> "$_boot/usercfg.txt"
     echo "[boot-tree] BOARD=$BOARD has no USB-OTG peripheral controller -- dwc2/f_uac2 gadget overlay omitted"
+    if board_needs_dwc2_host "$BOARD"; then
+      echo "dtoverlay=dwc2,dr_mode=host" >> "$_boot/usercfg.txt"
+      echo "[boot-tree] BOARD=$BOARD USB host runs on the mainline dwc2 driver, not the FIQ dwc_otg driver"
+    fi
   fi
   if [ -f "$_boot/config.txt" ] && ! grep -q 'include usercfg.txt' "$_boot/config.txt"; then
     echo "include usercfg.txt" >> "$_boot/config.txt"

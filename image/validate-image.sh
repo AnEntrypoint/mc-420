@@ -11,6 +11,12 @@ board_supports_usb_gadget() {
     *) return 1 ;;
   esac
 }
+board_needs_dwc2_host() {
+  case "$1" in
+    pi3) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 note()  { echo "[validate] $*"; }
 ok()    { echo "  OK   $*"; }
 bad()   { echo "  FAIL $*"; FAIL=1; }
@@ -158,9 +164,18 @@ else
       && ok "usercfg.txt sets dwc2 peripheral (f_uac2 gadget mode)" \
       || bad "usercfg.txt missing dwc2 dr_mode=peripheral"
   else
-    echo "$CFG" | grep -q 'dwc2' \
-      && bad "BOARD=$BOARD has no USB-OTG peripheral controller but usercfg.txt still sets dwc2" \
-      || ok "usercfg.txt correctly omits dwc2 (BOARD=$BOARD has no USB-OTG peripheral controller)"
+    echo "$CFG" | grep -q 'peripheral' \
+      && bad "BOARD=$BOARD has no USB-OTG peripheral controller but usercfg.txt still sets dwc2 peripheral" \
+      || ok "usercfg.txt omits dwc2 peripheral mode (BOARD=$BOARD has no USB-OTG peripheral controller)"
+    if board_needs_dwc2_host "$BOARD"; then
+      echo "$CFG" | grep -q 'dtoverlay=dwc2,dr_mode=host' \
+        && ok "usercfg.txt sets dwc2 host mode (no FIQ dwc_otg driver on BOARD=$BOARD)" \
+        || bad "BOARD=$BOARD usercfg.txt missing dtoverlay=dwc2,dr_mode=host"
+    else
+      echo "$CFG" | grep -q 'dwc2' \
+        && bad "BOARD=$BOARD usercfg.txt sets dwc2 but this board needs neither gadget nor host overlay" \
+        || ok "usercfg.txt omits dwc2 (BOARD=$BOARD)"
+    fi
   fi
   CMD=$(mtype z:cmdline.txt 2>/dev/null || true)
   CMDNL=$(mtype z:cmdline.txt 2>/dev/null | tr -cd '\n' | wc -c | tr -d ' ')
