@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2176dcb67873586c290fdc6b4bcaf5d238f750dc">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a7ec42102a8d53b834da017449ba9da6b5e7c520">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2283,6 +2283,73 @@ on references).</p>
 <h2 id="pi3-surge-pgo-spikes-2026-12-04">pi3-surge-pgo-spikes-2026-12-04</h2>
 
 <p>40ce5b7b (profile-guided Surge) on the Pi 3B+, 40 s runs: inline 42 and 34 Focusrite spikes (39, 41, 41, 35 on the unguided 5a0b3f9e binary), core 3 461 (455, 478, 437), digital spikes in aloop’s output 17, 13, 14 (11 to 21 before). No change in the count; the gain is CPU only. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/surge-pgo-spikes-40ce5b7b.log</code>.</p>
+
+<p><a id="pi3-image-72ba2321-2026-12-04"></a></p>
+<h2 id="pi3-image-72ba2321-2026-12-04">pi3-image-72ba2321-2026-12-04</h2>
+
+<p>The SD card now boots the image of 72ba2321 (build-image run 47410659027); the previous set (8527cf5f) is the tryboot fallback. Read after a normal reboot, log <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/image-72ba2321-boot.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>setting</th>
+      <th>expected</th>
+      <th>read</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>kernel</td>
+      <td>PREEMPT_RT</td>
+      <td>6.12.120-aloop-rt+, <code class="language-plaintext highlighter-rouge">#1 SMP PREEMPT_RT Fri Dec 4 15:15:24 UTC 2026</code></td>
+    </tr>
+    <tr>
+      <td>aloop</td>
+      <td>the 72ba2321 CI binary</td>
+      <td>md5 d869dc3b, equal</td>
+    </tr>
+    <tr>
+      <td>isolated, nohz_full</td>
+      <td>1,3</td>
+      <td>1,3 and 1,3</td>
+    </tr>
+    <tr>
+      <td>governor, clock</td>
+      <td>performance, 1.4 GHz</td>
+      <td>all four, 1400000</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">temp_soft_limit</code></td>
+      <td>70</td>
+      <td>70</td>
+    </tr>
+    <tr>
+      <td>rt_runtime / period</td>
+      <td>950000 / 1000000</td>
+      <td>same</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">snd_usb_audio</code> lowlatency</td>
+      <td>Y</td>
+      <td>Y</td>
+    </tr>
+    <tr>
+      <td>USB interrupt 51</td>
+      <td>cores 0 and 2 only</td>
+      <td>cores 1 and 3 count 0 over 5 s</td>
+    </tr>
+    <tr>
+      <td>threads on core 3</td>
+      <td>Surge worker and per-CPU kthreads</td>
+      <td>aloop, cpuhp, irq_work, migration, rcuc, ksoftirqd, backlog_napi</td>
+    </tr>
+    <tr>
+      <td>services, <code class="language-plaintext highlighter-rouge">local.d</code></td>
+      <td>13 and 2</td>
+      <td>13 and 2 (rt-tune, usb-automount)</td>
+    </tr>
+  </tbody>
+</table>
 
 
       </section>
