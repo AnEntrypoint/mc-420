@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=05801469b73c527b439372f4aaf3cd44eb309ebf">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=feacf88c7dba02c205dd54796ffc67fb6fced5e8">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1191,6 +1191,10 @@ on references).</p>
 <h2 id="mpk-mini-mk3-on-the-pi-3b-2026-12-04-archivempk-absent-pi3b-2026-12-04">MPK Mini mk3 on the Pi 3B, 2026-12-04 (archive#mpk-absent-pi3b-2026-12-04)</h2>
 
 <p>After the reported re-seat, the Pi 3B’s USB bus held only the hubs 0424:2514 (two) and 0424:7800, APC Key 25 <code class="language-plaintext highlighter-rouge">09e8:0027</code>, M-Audio AIR 192 4 <code class="language-plaintext highlighter-rouge">0763:410b</code> and Crystalfontz CFA635 <code class="language-plaintext highlighter-rouge">223b:000b</code>; no <code class="language-plaintext highlighter-rouge">09e8:0049</code> or <code class="language-plaintext highlighter-rouge">09e8:1049</code>, no rawmidi port beyond the APC’s, and <code class="language-plaintext highlighter-rouge">dmesg</code> held no USB connect, disconnect, descriptor, over-current or enumeration-error line after the first 5 s of a 7553 s boot. The dispatcher host’s bus does not list it either. Named cause: the Pi never saw a connect event, so the unit is not electrically connected to it (unplugged, on another machine, or a cable without data or power); the 2026-11-28 <code class="language-plaintext highlighter-rouge">error -32</code> did not recur. The stored-program SysEx query was not sent, and the profile numbers stay unwitnessed.</p>
+
+<h2 id="pi-3b-synth-thread-ab-2026-12-04-archivepi3-synth-thread-ab-2026-12-04">Pi 3B synth thread A/B 2026-12-04 (archive#pi3-synth-thread-ab-2026-12-04)</h2>
+
+<p>Source of <code class="language-plaintext highlighter-rouge">565b2083</code> on the Pi 3B (AIR 192, 3 loops, 4-core layout in every mode), <code class="language-plaintext highlighter-rouge">synth_core = -1</code> appended to <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code> for the inline runs, each run a fresh restart then four cycles of 1 note 15 s and 4 notes 15 s with no SSH session open. Inline: xruns 2 -&gt; 84 and 2 -&gt; 110 (0.6-0.8/s), spread over every interval, synth late 0. Worker on core 3: 2 -&gt; 2306 (2030 in the first 15 s with late 0, then 0 for 90 s, then 274) and 2 -&gt; 156 (two steps of 76 and 78, 0 otherwise), synth late 219 and 288. <code class="language-plaintext highlighter-rouge">/proc/asound/card0/pcm0p/sub0/status</code> playback <code class="language-plaintext highlighter-rouge">delay</code> sampled between 5 and 160 frames of the 128-frame buffer across both modes. The playback stream starts on its first period (<code class="language-plaintext highlighter-rouge">start_threshold</code> 64) with no prefill, and an xrun recovers only the stream that failed, so the playback cushion after a start or a recovery is whatever phase results. That this indeterminate cushion sustains the bursts is a hypothesis, not a witness; a defined restart of both streams with a fixed playback prefill raises latency in the low-cushion states and waits for the owner.</p>
 
 
       </section>
