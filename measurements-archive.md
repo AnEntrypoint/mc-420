@@ -1271,3 +1271,17 @@ b6cc2aaf on core 3, one 40 s Focusrite capture each, alternating. Log: `docs/pi3
 
 - MIDI on and off still do not read within noise. None of the extra spikes is in aloop's own output.
 - The MIDI input thread costs 205 ms per 14 s without the CC stream and 560-566 ms with it (about 97 us per message and wake; user time grows 150 ms, system time 200 ms), 2.6% of one core.
+
+<a id="pi3-midi-sender-pin-2026-12-04"></a>
+## pi3-midi-sender-pin-2026-12-04
+
+Does the injection's TCP sender cost the extra spikes by sharing a core with USB handling? b6cc2aaf, core 3, one 40 s run per cell, one unbound CC every 5 ms. Log: `docs/pi3-synth-2026-12-04/midi-sender-pin-b6cc2aaf.log`.
+
+| sender | spikes per minute |
+|---|---|
+| pinned to core 0 | 343.5, 382.5 |
+| pinned to core 2 | 315, 348 |
+| no CC stream | 207, 162 |
+
+- Moving the sender does not bring MIDI on to MIDI off. The USB interrupt is delivered on both control cores, so neither placement avoids it.
+- Still unmeasured: a CC stream from the APC Key 25's own USB endpoint, with no network stack in the path. It needs a person at the unit.
