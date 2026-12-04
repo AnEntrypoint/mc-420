@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2328d739d0e40202b2010445981e90afbb8d14d2">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=25a795c707bb3fa6741acaf8a8daa86a6606ce36">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1798,6 +1798,77 @@ on references).</p>
   <li>The storm after the first underrun is playback restarting with nothing queued; refilling ends it. A whole period settles 8 to 13 samples longer, so that form is not acceptable as a default.</li>
   <li>Chord windows on core 3 are capture clipping, not the Pi: Focusrite input 1 reads full scale (4891 to 15625 samples per 7 s) while aloop’s master peaks at 0.48 to 0.50 of full scale. Capture over aloop output is about 2 (+6 dB), set by the Focusrite input 1 gain knob and its Air stage; both were left as found.</li>
   <li>With the refill the unclipped single-note windows on core 3 read the inline level.</li>
+</ul>
+
+<p><a id="pi3-thermal-soft-limit-2026-12-04"></a></p>
+<h2 id="pi3-thermal-soft-limit-2026-12-04">pi3-thermal-soft-limit-2026-12-04</h2>
+
+<p>Idle aloop at 63 to 64 C: <code class="language-plaintext highlighter-rouge">throttled=0x80008</code>, ARM measured 1200000000 Hz while every <code class="language-plaintext highlighter-rouge">scaling_cur_freq</code> read 1400000 (<code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/thermal-soft-limit.log</code>; probe <code class="language-plaintext highlighter-rouge">tools/pi-window/throttled.c</code>, static build, <code class="language-plaintext highlighter-rouge">/dev/vcio</code>). The 3B+ firmware drops the ARM above <code class="language-plaintext highlighter-rouge">temp_soft_limit</code>, default 60. With <code class="language-plaintext highlighter-rouge">temp_soft_limit=70</code> and a reboot: 1400000000 Hz, <code class="language-plaintext highlighter-rouge">throttled=0x0</code>, 66.6 C; under the note runs 68.8 to 69.8 C and <code class="language-plaintext highlighter-rouge">0x80000</code> (the limit was touched), 1.4 GHz at every sample. Every Pi 3 figure measured before this on 2026-12-04 ran at 1.2 GHz. The margin to 70 C is about 1 C: cooling decides whether the clock holds.</p>
+
+<p><a id="pi3-full-clock-refill-2026-12-04"></a></p>
+<h2 id="pi3-full-clock-refill-2026-12-04">pi3-full-clock-refill-2026-12-04</h2>
+
+<p>c99956c0, 1.4 GHz, refill of the pre-underrun queue depth, one 40 s run each in table order. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/full-clock-ab-c99956c0.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>run</th>
+      <th>device xruns</th>
+      <th>late synth blocks</th>
+      <th>settled round trip, samples</th>
+      <th>single-note 7 s windows, spikes per minute</th>
+      <th>digital spikes in the tap</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>core 3, refill off</td>
+      <td>2</td>
+      <td>5</td>
+      <td>175.8</td>
+      <td>60, 26</td>
+      <td>16</td>
+    </tr>
+    <tr>
+      <td>core 3, refill on</td>
+      <td>2</td>
+      <td>6</td>
+      <td>177.2</td>
+      <td>77, 51</td>
+      <td>14</td>
+    </tr>
+    <tr>
+      <td>core 3, refill off</td>
+      <td>1464</td>
+      <td>15</td>
+      <td>176.5</td>
+      <td>10251, 43</td>
+      <td>15</td>
+    </tr>
+    <tr>
+      <td>core 3, refill on</td>
+      <td>4</td>
+      <td>14</td>
+      <td>173.4</td>
+      <td>60, 34</td>
+      <td>15</td>
+    </tr>
+    <tr>
+      <td>inline</td>
+      <td>48</td>
+      <td>0</td>
+      <td>180.0</td>
+      <td>180, 9</td>
+      <td>18</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>Late synth blocks at 1.2 GHz were 32 to 58 per run; at 1.4 GHz 5 to 15.</li>
+  <li>The queue-depth refill adds no measurable latency; across both clocks four refill runs had 2 to 4 xruns, four runs without had 2, 107, 831 and 1464. It is the default (<code class="language-plaintext highlighter-rouge">playback_refill = 0</code> turns it off).</li>
+  <li>Core 3 single-note windows and tap digital spikes now read the inline level. Four-voice chord windows still clip the capture; inline sheds to fewer voices, so chords are not comparable between the two.</li>
 </ul>
 
 
