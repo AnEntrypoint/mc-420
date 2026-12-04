@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=89afe6f8d30ac5dc8bf4aae568e4a7b546656f17">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=79ce72e6d4e81dda4d5f95fd3e1c46930800c484">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -367,7 +367,7 @@
       <td>pending</td>
       <td>Pi 3B+ / Zero 2 W hardware</td>
       <td>no</td>
-      <td>Boot the generic aarch64 CI binary (ADR-043), measure core_busy and xruns</td>
+      <td>Boot the generic aarch64 CI binary (ADR-043), measure core_busy and xruns Pi 3B 2026-12-04 CI binary of 2b948ba9: idle 0 xruns in 30 s, audio thread 20 % of core 1; with 3 loops and synth 1.41 xruns/s, archive#pi3-synth-soak-2026-12-04</td>
     </tr>
     <tr>
       <td>37</td>
@@ -463,7 +463,7 @@
       <td>pending</td>
       <td>Pi 3B+, Pi 4 rig</td>
       <td>no</td>
-      <td>ADR-058: read the <code class="language-plaintext highlighter-rouge">[synth]</code> voice count at boot on each board, read the aarch64 <code class="language-plaintext highlighter-rouge">surge_bench</code> lines in CI, play 4- and 8-note chords on the ladder zone and read telemetry synth load and shed voices, and listen to the ladder at high resonance against the previous build</td>
+      <td>ADR-058: read the <code class="language-plaintext highlighter-rouge">[synth]</code> voice count at boot on each board, read the aarch64 <code class="language-plaintext highlighter-rouge">surge_bench</code> lines in CI, play 4- and 8-note chords on the ladder zone and read telemetry synth load and shed voices, and listen to the ladder at high resonance against the previous build Pi 3B 2026-12-04 on 565b2083: 4 voices at boot; 8-note chord 60 s 0 xruns, cap 3, shed 1; listening comparison open, archive#pi3-surge-efficiency-2026-12-04</td>
     </tr>
     <tr>
       <td>50</td>
@@ -471,7 +471,7 @@
       <td>pending</td>
       <td>Pi 3B+, Pi 4 rig</td>
       <td>no</td>
-      <td>ADR-059: on the Pi 3B+ hot-deploy, hold 1, then 4 notes for 60 s each with loops playing, read <code class="language-plaintext highlighter-rouge">[diag-gap]</code>/xrun counts and telemetry <code class="language-plaintext highlighter-rouge">synth.late</code>, <code class="language-plaintext highlighter-rouge">synth.load</code>, <code class="language-plaintext highlighter-rouge">synth.shed</code>; confirm no whole-system xrun and <code class="language-plaintext highlighter-rouge">late</code> stays 0 or rare; repeat on the Pi 4</td>
+      <td>ADR-059: on the Pi 3B+ hot-deploy, hold 1, then 4 notes for 60 s each with loops playing, read <code class="language-plaintext highlighter-rouge">[diag-gap]</code>/xrun counts and telemetry <code class="language-plaintext highlighter-rouge">synth.late</code>, <code class="language-plaintext highlighter-rouge">synth.load</code>, <code class="language-plaintext highlighter-rouge">synth.shed</code>; confirm no whole-system xrun and <code class="language-plaintext highlighter-rouge">late</code> stays 0 or rare; repeat on the Pi 4 RED on Pi 3B 2026-12-04 on 565b2083: 1 note 60 s +2474 xruns (late 1); 4 notes +428 xruns, late 295, archive#pi3-surge-nonblocking-2026-12-04</td>
     </tr>
     <tr>
       <td>51</td>
