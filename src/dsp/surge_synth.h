@@ -97,6 +97,10 @@ private:
     std::atomic<float> m_loadPublished{0.0f};
     std::atomic<uint32_t> m_shed{0};
     std::vector<float> m_work;
+    std::vector<float> m_delivered;
+    bool m_concealed = false;
+    void deliver(float* out, int n);
+    void conceal(float* out, int n);
 };
 
 }

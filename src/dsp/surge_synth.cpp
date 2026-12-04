@@ -267,6 +267,7 @@ void* SurgeSynth::workerMain(void* self) {
 bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
     if (!m_impl || m_threaded || blockFrames <= 0) return false;
     m_work.assign((size_t)blockFrames, 0.0f);
+    m_delivered.assign((size_t)blockFrames, 0.0f);
     m_workFrames = blockFrames;
     m_graceNs = (long)(kLateGraceFraction * 1e9 * blockFrames / (m_sampleRate > 0.0f ? m_sampleRate : 48000.0f));
     sem_init(&m_go, 0, 0);
@@ -413,19 +414,33 @@ void SurgeSynth::render(float* out, int n) {
             }
         }
         if (!done) {
-            for (int i = 0; i < n; i++) out[i] = 0.0f;
+            conceal(out, n);
             m_late.fetch_add(1, std::memory_order_relaxed);
             return;
         }
         m_inFlight = false;
-        for (int i = 0; i < n; i++) out[i] = m_work[(size_t)i];
+        deliver(out, n);
     } else {
-        for (int i = 0; i < n; i++) out[i] = 0.0f;
+        for (int i = 0; i < n; i++) out[i] = m_delivered[(size_t)i] = 0.0f;
     }
     const bool queued = m_head.load(std::memory_order_acquire) != m_tail.load(std::memory_order_relaxed);
     if (!queued && m_workerIdle.load(std::memory_order_acquire)) return;
     m_inFlight = true;
     sem_post(&m_go);
+}
+
+void SurgeSynth::deliver(float* out, int n) {
+    for (int i = 0; i < n; i++) {
+        m_delivered[(size_t)i] = m_work[(size_t)i];
+        out[i] = m_concealed ? m_work[(size_t)i] * (float)(i + 1) / (float)n : m_work[(size_t)i];
+    }
+    m_concealed = false;
+}
+
+void SurgeSynth::conceal(float* out, int n) {
+    for (int i = 0; i < n; i++)
+        out[i] = m_concealed ? 0.0f : m_delivered[(size_t)(n - 1 - i)] * (float)(n - 1 - i) / (float)n;
+    m_concealed = true;
 }
 
 void SurgeSynth::govern(double seconds, int n) {

@@ -994,3 +994,25 @@ Steps of 2 to 3 samples (for example -0.446 to 0.013) occur at irregular times i
 ## pi3-process-cut-2026-12-04
 
 Pi 3B, long-running userspace processes: before init, syslogd, sshd, autoap.sh, hostapd, dnsmasq, six gettys and aloop (13); after cutting `tty2`-`tty6` from `/etc/inittab`, 8. OpenRC services 15 (sysinit 5, boot 7, default 3) and 3 `local.d` scripts, unchanged. Memory in use moved 120 kB. Start command: none at boot (the `aloop` service starts itself); by hand `rc-service aloop restart`. Applied live and in `image/lib-boot-tree.sh` (not yet booted from a built image). One run after the cut (`synth_core = -1`, no MIDI traffic, 29 s scored) read 164 spikes per minute against 155 before.
+
+<a id="pi3-pop-attribution-2026-12-04"></a>
+## pi3-pop-attribution-2026-12-04
+
+Pi 3B+, AIR 192 into Focusrite input 1, `synth-notes.sh 15 2 inline|core3`, 60 s capture, hyperagent `discontinuity-spikes.cjs` at f9f579e. 645475a0 adds the tap (`debug_tap_seconds = 45`: master, synth, loop and input chain, plus xrun and late-block marks). `attribute.js` fits a 128-tap filter from the tap to the 33 ms before each capture spike (control residual 0.0017, the capture noise floor) and asks whether a time shift explains the samples after it. Logs: `docs/pi3-synth-2026-12-04/tap-attribution-7ddafec7-645475a0.log`, `usb-irq-priority-ab-645475a0.log`.
+
+| run, one 40 s each | Focusrite spikes | per minute | device xruns at end | spikes in aloop output (45 s) | clean time shifts (+6 samples) |
+|---|---|---|---|---|---|
+| 7ddafec7 core 3 | 2106 | 3159 | 1521 | no tap | no tap |
+| 7ddafec7 inline | 66 | 99 | 26 | no tap | no tap |
+| 645475a0 core 3 | 4394 | 6591 | 3807 | 94, all synth, 79 at a block edge | 0 |
+| 645475a0 inline | 100 | 150 | 48 | 14, at note onsets | 33 (25) |
+| 645475a0 inline, USB threads FIFO 90 | 39 | 58.5 | 11 | 17 | 22 (14) |
+| 645475a0 core 3, USB threads FIFO 90 | 5180 | 7770 | 4670 | 100 | 0 |
+| 645475a0 inline, USB threads FIFO 50 | 36 | 54 | 17 | 12 | 13 (9) |
+| 645475a0 core 3, USB threads FIFO 50 | 528 | 792 | 63 | 74, 49 late blocks | 9 (4) |
+
+- Pops without xruns: after the spike the analog output matches aloop's own output shifted by +6 samples (one 125 us USB microframe skipped) or by about -24 to -36 (inserted), down to the noise floor. aloop wrote the samples; they were lost or delayed on the USB playback path, and ALSA counted nothing.
+- Core 3 digital pops are late synth blocks replaced by silence (46 silent blocks after signal against 94 spikes in the first tapped run).
+- Core 3 totals follow an xrun storm that begins at the first note and ends anywhere from 8 s to the end of the run; loop and input channels of the tap carry no spikes. Its cause is not found.
+- Raising `irq/51-*` from FIFO 50 to 90 shows no gain: inline 39 against 36, and two inline runs at 50 read 100 and 36, so one run per side cannot resolve less than about 3 times.
+- `irq 51` (dwc2) arrives about 2600 times per second on each of the four cores, isolated ones included; `echo 4 > /proc/irq/51/smp_affinity` is refused (`irq-affinity-refused-7ddafec7.log`). The downstream `bcm2836_arm_irqchip_spin_gpu_irq` rotates the shared GPU interrupt over every active core; 730e2609 limits it to housekeeping cores in the CI kernel, not yet booted.
