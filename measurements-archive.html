@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=b6cc2aaf6a959a29e8987e571488a1fa7347bf85">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d64d91c4420c61d8c6a57b1fdfc53f82e506a94e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2357,6 +2357,46 @@ on references).</p>
 <p>Pops with no xrun, item S7: the loop wrap was a hard splice from the take’s last sample to its first. On d869dc3b, a loop of one held note playing alone: aloop’s tapped loop channel has 13 spikes in 11.6 periods of 149117 samples, 12 at one phase, the samples there stepping -0.097 to 0.093 within 7 samples and identical on every pass; the Focusrite capture has 28 spikes, 10 of them in one hundredth of the period over 11 periods. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/loop-seam-d869dc3b.log</code>.</p>
 
 <p>Fix (ADR-063), in the offline parity test: the largest second difference of a playing loop across its wraps falls from 0.316 to 0.0022, and engine and <code class="language-plaintext highlighter-rouge">dsp/loop.dsp</code> stay at -65.7 dB difference.</p>
+
+<p><a id="pi3-loop-seam-fixed-2026-12-04"></a></p>
+<h2 id="pi3-loop-seam-fixed-2026-12-04">pi3-loop-seam-fixed-2026-12-04</h2>
+
+<p>b6cc2aaf (ADR-063) on the Pi 3B+, same loop-alone runs as <a href="#pi3-loop-seam-2026-12-04">pi3-loop-seam-2026-12-04</a>. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/loop-seam-fixed-b6cc2aaf.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>run, 40 s</th>
+      <th>spikes in aloop’s loop channel (36 s)</th>
+      <th>Focusrite spikes folded on the period: total, largest hundredth</th>
+      <th>Focusrite spikes per minute, whole run</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>d869dc3b core 3</td>
+      <td>13, 12 at one phase</td>
+      <td>28, 10</td>
+      <td>55.5</td>
+    </tr>
+    <tr>
+      <td>b6cc2aaf core 3</td>
+      <td>1</td>
+      <td>22, 2</td>
+      <td>43.5</td>
+    </tr>
+    <tr>
+      <td>b6cc2aaf inline</td>
+      <td>1</td>
+      <td>15, 2</td>
+      <td>36</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>The once-a-pass pop is gone from both the output and the capture. The remaining capture spikes sit at no particular phase.</li>
+</ul>
 
 
       </section>
