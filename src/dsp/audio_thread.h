@@ -49,6 +49,7 @@ struct AudioConfig {
     int synthArenaMb = 16;
     bool duplexRestart = false;
     int debugTapSeconds = 0;
+    bool playbackRefill = false;
 };
 
 class AudioThread {
