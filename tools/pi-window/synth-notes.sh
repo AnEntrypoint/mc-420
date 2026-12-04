@@ -3,7 +3,7 @@ sleep $DELAY
 up() { cut -d' ' -f1 /proc/uptime; }
 field() { sed -n "s/.*\"$1\":\([^,}]*\).*/\1/p" /run/aloop/status.json; }
 synth() { sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p' /run/aloop/status.json; }
-row() { echo "t=$(up) $1 xruns=$(field xruns) busy=$(sed -n 's/.*"core_busy":\[\([^]]*\)\].*/\1/p' /run/aloop/status.json) synth=$(synth)"; }
+row() { echo "t=$(up) $1 xruns=$(field xruns) busy=$(sed -n 's/.*"core_busy":\[\([^]]*\)\].*/\1/p' /run/aloop/status.json) synth=$(synth) $(/tmp/throttled 2>/dev/null)"; }
 s() { printf "$1" >&3; }
 on0() { s "\\x90\\x$1\\x7f"; }; off0() { s "\\x80\\x$1\\x00"; }
 kon() { for note in "$@"; do s "\\x91\\x$note\\x64"; done; }
