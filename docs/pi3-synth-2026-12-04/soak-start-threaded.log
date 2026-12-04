@@ -1,0 +1,8 @@
+captured 2026-12-04T07:16:54.754Z
+t=4050.00 loopsonly-begin xruns=2 busy=0,25,0,0 eng=false thr=true v=0 cap=4 load=0.000 shed=0 late=0 play=7 gaps=0 irq=42766408 temp=63376
+t=4201.16 loopsonly-end xruns=4 busy=0,21,0,0 eng=false thr=true v=0 cap=4 load=0.000 shed=0 late=0 play=7 gaps=0 irq=44421391 temp=63376
+t=4206.00 synth-begin xruns=4 busy=0,20,0,0 eng=true thr=true v=0 cap=4 load=0.000 shed=0 late=0 play=7 gaps=0 irq=44473889 temp=63376
+t=4357.53 synth-end xruns=535 busy=0,23,0,0 eng=true thr=true v=0 cap=3 load=0.162 shed=1 late=337 play=7 gaps=0 irq=46021867 temp=66604
+t=4357.64 done xruns=535 busy=0,28,0,0 eng=true thr=true v=0 cap=3 load=0.271 shed=1 late=337 play=7 gaps=0 irq=46022817 temp=66604
+[synth] rendering on core 3, one 64-sample block ahead
+[synth] rendering on core 3, one 64-sample block ahead

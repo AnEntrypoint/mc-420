@@ -1,0 +1,6 @@
+captured undefined
+t=1199.22 start xruns=2 busy=0,18,0,0 synth="ready":true,"engaged":false,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=12900589 temp=60686
+t=1204.08 engaged xruns=2 busy=0,16,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=12951266 temp=60148
+t=1207.18 note1 xruns=13 busy=0,34,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":4,"load":0.357,"peak":0.1338,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=12982246 temp=61224
+t=1218.51 loop0 xruns=18 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.000,"peak":0.0000,"shed":2,"late":0,"arena_fallbacks":0 play=1 gaps=0 irq=13100855 temp=61224
+t=1228.83 loop1 xruns=27 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.000,"peak":0.0000,"shed":3,"late":0,"arena_fallbacks":0 play=3 gaps=0 irq=13210608 temp=61224

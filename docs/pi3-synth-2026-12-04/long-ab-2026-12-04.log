@@ -1,0 +1,9 @@
+binary md5 8f474a456081635c11cc990ff3aa9f1d (CI build-binary run 47288834601 on f473e5e3), one cycle per config: n1 8 s, n4 8 s
+t=6958.47 core3 begin xruns=2 busy=0,18 voice_cap=4 shed=0 late=0
+t=6978.60 core3 end xruns=2473 busy=0,18 voice_cap=3 shed=1 late=18
+t=7012.33 inline begin xruns=2 busy=0,19 voice_cap=4 shed=0 late=0
+t=7032.45 inline end xruns=24 busy=0,18 voice_cap=1 shed=3 late=0
+t=7066.32 core3 begin xruns=2 busy=0,17 voice_cap=4 shed=0 late=0
+t=7086.45 core3 end xruns=1096 busy=0,18 voice_cap=4 shed=0 late=30
+t=7120.16 inline begin xruns=3 busy=0,16 voice_cap=4 shed=0 late=0
+t=7140.29 inline end xruns=12 busy=0,21 voice_cap=1 shed=3 late=0

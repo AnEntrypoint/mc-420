@@ -1,0 +1,42 @@
+DELAY=$1; CYCLES=$2; shift 2
+sleep $DELAY
+up() { cut -d' ' -f1 /proc/uptime; }
+field() { sed -n "s/.*\"$1\":\([^,}]*\).*/\1/p" /run/aloop/status.json; }
+synth() { sed -n 's/.*"synth":{\([^}]*\)}.*/\1/p' /run/aloop/status.json; }
+row() { echo "t=$(up) $1 xruns=$(field xruns) busy=$(sed -n 's/.*"core_busy":\[\([^]]*\)\].*/\1/p' /run/aloop/status.json) synth=$(synth)"; }
+s() { printf "$1" >&3; }
+on0() { s "\\x90\\x$1\\x7f"; }; off0() { s "\\x80\\x$1\\x00"; }
+kon() { for n in "$@"; do s "\\x91\\x$n\\x64"; done; }
+koff() { for n in "$@"; do s "\\x81\\x$n\\x00"; done; }
+engage() { for i in 1 2 3; do synth | grep -q '"engaged":true' && return; on0 62; sleep 0.4; on0 45; sleep 0.1; off0 45; sleep 0.2; off0 62; sleep 2; done; }
+echo "launch t=$(up) md5=$(md5sum /opt/aloop/aloop | cut -c1-32)"
+for CFG in "$@"; do
+  cp /tmp/aloop.conf.keep /etc/aloop.conf
+  case $CFG in
+    inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
+    restart) echo 'duplex_restart = 1' >> /etc/aloop.conf ;;
+  esac
+  rc-service aloop restart >/dev/null 2>&1
+  sleep 20
+  ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
+  F=/tmp/mf; rm -f $F; mkfifo $F
+  (exec nc 127.0.0.1 9401 < $F >/dev/null) & NC=$!
+  exec 3>$F
+  engage; sleep 5
+  row "$CFG begin"
+  n=0
+  while [ $n -lt $CYCLES ]; do
+    n=$((n+1))
+    kon 3c; sleep 8; row "$CFG n1"; koff 3c; sleep 2
+    kon 30 34 37 3b; sleep 8; row "$CFG n4"; koff 30 34 37 3b; sleep 2
+  done
+  row "$CFG end"
+  grep 'measured round trip' /var/log/messages | tail -1
+  sleep 5
+  exec 3>&-; kill $NC 2>/dev/null
+done
+cp /tmp/aloop.conf.keep /etc/aloop.conf
+rc-service aloop restart >/dev/null 2>&1
+sleep 15
+ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
+echo "done t=$(up)"
