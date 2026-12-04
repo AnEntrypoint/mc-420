@@ -1,0 +1,346 @@
+== h-core3.log
+punt!
+t=8897.80 core3 flood=0 begin Tx=126798 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":29,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=8940.86 core3 flood=0 end Tx=127329 Rx=21612 xruns=622 midi="events":32,"max_input_us":0,"max_led_us":35,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.318,"peak":0.0005,"shed":1,"late":80,"arena_fallbacks":0
+"alsa_roundtrip_samples":174.8,"latency_bias_samples":238.8
+== ladder.log
+MARK 11239.14
+inline loops xruns=0 cpu: cpu=21 cpu0=34 cpu1=24 cpu2=30 cpu3=0  busy=0,17,0,0 play=1 late=0
+inline loops+1 xruns=0 cpu: cpu=38 cpu0=39 cpu1=79 cpu2=32 cpu3=0  busy=0,33,0,0 play=1 late=0
+inline loops+4 xruns=26 cpu: cpu=38 cpu0=44 cpu1=78 cpu2=28 cpu3=0  busy=0,31,0,0 play=1 late=0
+punt!
+
+== m-core3-0.log
+t=8666.11 core3 flood=0 begin xruns=2 midi="events":4,"max_input_us":0,"max_led_us":28,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=8709.18 core3 flood=0 end xruns=129 midi="events":32,"max_input_us":0,"max_led_us":52,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.180,"peak":0.0004,"shed":2,"late":66,"arena_fallbacks":0
+"alsa_roundtrip_samples":174.7,"latency_bias_samples":238.7
+== m-core3-1.log
+punt!
+t=8753.80 core3 flood=1 begin xruns=2 midi="events":4,"max_input_us":0,"max_led_us":34,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7163 pad_messages=288
+t=8796.85 core3 flood=1 end xruns=3745 midi="events":7483,"max_input_us":428,"max_led_us":38,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.179,"peak":0.0004,"shed":2,"late":72,"arena_fallbacks":0
+"alsa_roundtrip_samples":112.1,"latency_bias_samples":176.1
+== m-inline-0.log
+punt!
+t=8499.47 inline flood=0 begin xruns=2 midi="events":4,"max_input_us":0,"max_led_us":41,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=8542.54 inline flood=0 end xruns=49 midi="events":32,"max_input_us":0,"max_led_us":48,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.248,"peak":0.0002,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":176.4,"latency_bias_samples":240.4
+== m-inline-1.log
+punt!
+t=8582.12 inline flood=1 begin xruns=2 midi="events":4,"max_input_us":0,"max_led_us":44,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7173 pad_messages=288
+t=8625.20 inline flood=1 end xruns=230 midi="events":7493,"max_input_us":407,"max_led_us":46,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.185,"peak":0.0003,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":161.1,"latency_bias_samples":225.1
+== s-0.log
+none
+
+== s-1-inline-0-none.log
+punt!
+t=10880.74 inline flood=0 tune=none begin Tx=155661 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":40,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=10923.82 inline flood=0 tune=none end Tx=156195 Rx=21612 xruns=46 midi="events":32,"max_input_us":0,"max_led_us":66,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.295,"peak":0.0002,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":182.7,"latency_bias_samples":246.7
+== s-1-inline-1-both40.log
+punt!
+tid=27205 comm=aloop policy=0 prio=0 cpus=02
+tid=27213 comm=aloop policy=1 prio=40 cpus=02
+tid=27215 comm=aloop policy=1 prio=95 cpus=1
+tid=27217 comm=aloop policy=1 prio=94 cpus=02
+tid=27224 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27225 comm=Link Main policy=0 prio=0 cpus=2
+tid=27226 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27227 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=27228 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27231 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+tid=27205 comm=aloop policy=0 prio=0 cpus=02
+tid=27213 comm=aloop policy=1 prio=40 cpus=02
+tid=27215 comm=aloop policy=1 prio=95 cpus=1
+tid=27217 comm=aloop policy=1 prio=41 cpus=02
+tid=27224 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27225 comm=Link Main policy=0 prio=0 cpus=2
+tid=27226 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27227 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=27228 comm=aloop-display policy=0 prio=0 cpus=2
+tid=27231 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+t=10219.98 inline flood=1 tune=both40 begin Tx=145650 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":34,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7223 pad_messages=0
+t=10263.03 inline flood=1 tune=both40 end Tx=146181 Rx=21612 xruns=83 midi="events":7255,"max_input_us":397,"max_led_us":79,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.284,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":172.5,"latency_bias_samples":236.5
+== s-1-inline-4-none.log
+punt!
+t=9834.27 inline flood=4 tune=none begin Tx=140427 Rx=21612 xruns=4 midi="events":4,"max_input_us":0,"max_led_us":32,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=4 cc_sent=7184 pad_messages=0
+t=9877.36 inline flood=4 tune=none end Tx=140961 Rx=21612 xruns=252 midi="events":7216,"max_input_us":246,"max_led_us":45,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.189,"peak":0.0003,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":169.4,"latency_bias_samples":233.4
+== s-1-restart-0.log
+punt!
+t=8975.45 restart flood=0 begin Tx=127866 Rx=21612 xruns=1 midi="events":4,"max_input_us":0,"max_led_us":30,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=9018.52 restart flood=0 end Tx=128400 Rx=21612 xruns=3150 midi="events":32,"max_input_us":0,"max_led_us":39,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.307,"peak":0.0007,"shed":1,"late":5,"arena_fallbacks":0
+"alsa_roundtrip_samples":115.5,"latency_bias_samples":179.5
+== s-2-core3-0-both40.log
+punt!
+tid=28000 comm=aloop policy=0 prio=0 cpus=02
+tid=28008 comm=aloop policy=1 prio=40 cpus=02
+tid=28010 comm=aloop policy=1 prio=95 cpus=1
+tid=28016 comm=aloop policy=1 prio=94 cpus=02
+tid=28017 comm=Link Main policy=0 prio=0 cpus=2
+tid=28018 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28019 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=28020 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28022 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28026 comm=aloop policy=0 prio=0 cpus=02
+tid=28030 comm=aloop policy=1 prio=95 cpus=3
+changed=1
+tid=28000 comm=aloop policy=0 prio=0 cpus=02
+tid=28008 comm=aloop policy=1 prio=40 cpus=02
+tid=28010 comm=aloop policy=1 prio=95 cpus=1
+tid=28016 comm=aloop policy=1 prio=41 cpus=02
+tid=28017 comm=Link Main policy=0 prio=0 cpus=2
+tid=28018 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28019 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=28020 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28022 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28026 comm=aloop policy=0 prio=0 cpus=02
+tid=28030 comm=aloop policy=1 prio=95 cpus=3
+changed=1
+t=10299.41 core3 flood=0 tune=both40 begin Tx=146742 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":34,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=10342.46 core3 flood=0 tune=both40 end Tx=147273 Rx=21612 xruns=125 midi="events":32,"max_input_us":0,"max_led_us":142,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.319,"peak":0.0003,"shed":1,"late":72,"arena_fallbacks":0
+"alsa_roundtrip_samples":168.4,"latency_bias_samples":232.4
+== s-2-inline-0.log
+punt!
+t=9114.29 inline flood=0 begin Tx=129699 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":29,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=9157.37 inline flood=0 end Tx=130233 Rx=21612 xruns=89 midi="events":32,"max_input_us":0,"max_led_us":33,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.199,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":173.2,"latency_bias_samples":237.2
+== s-2-inline-1-none.log
+punt!
+t=10960.24 inline flood=1 tune=none begin Tx=156753 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":53,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7226 pad_messages=0
+t=11003.31 inline flood=1 tune=none end Tx=157287 Rx=21612 xruns=105 midi="events":7258,"max_input_us":345,"max_led_us":56,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.189,"peak":0.0004,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":175.0,"latency_bias_samples":239.0
+== s-2-inline-1-prio40.log
+punt!
+tid=24276 comm=aloop policy=0 prio=0 cpus=02
+tid=24290 comm=aloop policy=1 prio=40 cpus=02
+tid=24292 comm=aloop policy=1 prio=95 cpus=1
+tid=24294 comm=aloop policy=1 prio=94 cpus=02
+tid=24295 comm=aloop-display policy=0 prio=0 cpus=2
+tid=24296 comm=Link Main policy=0 prio=0 cpus=2
+tid=24297 comm=aloop-display policy=0 prio=0 cpus=2
+tid=24298 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=24300 comm=aloop-display policy=0 prio=0 cpus=2
+tid=24303 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+t=9915.75 inline flood=1 tune=prio40 begin Tx=141549 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":34,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7223 pad_messages=0
+t=9958.80 inline flood=1 tune=prio40 end Tx=142080 Rx=21612 xruns=106 midi="events":7255,"max_input_us":321,"max_led_us":69,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.294,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":171.9,"latency_bias_samples":235.9
+== s-3-core3-0-none.log
+punt!
+t=11042.44 core3 flood=0 tune=none begin Tx=157881 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":44,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=11085.50 core3 flood=0 tune=none end Tx=158415 Rx=21612 xruns=227 midi="events":32,"max_input_us":0,"max_led_us":78,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.188,"peak":0.0003,"shed":2,"late":46,"arena_fallbacks":0
+"alsa_roundtrip_samples":177.0,"latency_bias_samples":241.0
+== s-3-core3-1-both40.log
+punt!
+tid=28794 comm=aloop policy=0 prio=0 cpus=02
+tid=28802 comm=aloop policy=1 prio=40 cpus=02
+tid=28804 comm=aloop policy=1 prio=95 cpus=1
+tid=28806 comm=aloop policy=1 prio=94 cpus=02
+tid=28807 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28808 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28809 comm=Link Main policy=0 prio=0 cpus=2
+tid=28810 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=28812 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28815 comm=aloop policy=0 prio=0 cpus=02
+tid=28820 comm=aloop policy=1 prio=95 cpus=3
+changed=1
+tid=28794 comm=aloop policy=0 prio=0 cpus=02
+tid=28802 comm=aloop policy=1 prio=40 cpus=02
+tid=28804 comm=aloop policy=1 prio=95 cpus=1
+tid=28806 comm=aloop policy=1 prio=41 cpus=02
+tid=28807 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28808 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28809 comm=Link Main policy=0 prio=0 cpus=2
+tid=28810 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=28812 comm=aloop-display policy=0 prio=0 cpus=2
+tid=28815 comm=aloop policy=0 prio=0 cpus=02
+tid=28820 comm=aloop policy=1 prio=95 cpus=3
+changed=1
+t=10379.19 core3 flood=1 tune=both40 begin Tx=147843 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":35,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7208 pad_messages=0
+t=10422.25 core3 flood=1 tune=both40 end Tx=148374 Rx=21612 xruns=1104 midi="events":7240,"max_input_us":559,"max_led_us":57,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.176,"peak":0.0006,"shed":2,"late":55,"arena_fallbacks":0
+"alsa_roundtrip_samples":174.0,"latency_bias_samples":238.0
+== s-3-inline-1-core2.log
+punt!
+tid=25076 comm=aloop policy=0 prio=0 cpus=02
+tid=25084 comm=aloop policy=1 prio=90 cpus=2
+tid=25086 comm=aloop policy=1 prio=95 cpus=1
+tid=25088 comm=aloop policy=1 prio=94 cpus=02
+tid=25089 comm=aloop-display policy=0 prio=0 cpus=2
+tid=25090 comm=aloop-display policy=0 prio=0 cpus=2
+tid=25091 comm=Link Main policy=0 prio=0 cpus=2
+tid=25092 comm=aloop-display policy=0 prio=0 cpus=2
+tid=25093 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=25098 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+t=9995.18 inline flood=1 tune=core2 begin Tx=142644 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":33,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7082 pad_messages=0
+t=10038.27 inline flood=1 tune=core2 end Tx=143178 Rx=21612 xruns=766 midi="events":7114,"max_input_us":282,"max_led_us":36,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.280,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":152.2,"latency_bias_samples":216.2
+== s-3-inline-restart-0.log
+punt!
+t=9194.80 inline-restart flood=0 begin Tx=130806 Rx=21612 xruns=1 midi="events":4,"max_input_us":0,"max_led_us":37,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=9237.89 inline-restart flood=0 end Tx=131340 Rx=21612 xruns=3337 midi="events":32,"max_input_us":0,"max_led_us":46,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.186,"peak":0.0005,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":104.3,"latency_bias_samples":168.3
+== s-4-core3-0.log
+punt!
+t=9274.20 core3 flood=0 begin Tx=131898 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":35,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=9317.27 core3 flood=0 end Tx=132432 Rx=21612 xruns=425 midi="events":32,"max_input_us":0,"max_led_us":37,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.310,"peak":0.0002,"shed":2,"late":72,"arena_fallbacks":0
+"alsa_roundtrip_samples":171.0,"latency_bias_samples":235.0
+== s-4-core3-1-none.log
+punt!
+t=11124.43 core3 flood=1 tune=none begin Tx=159000 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":41,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7208 pad_messages=0
+t=11167.51 core3 flood=1 tune=none end Tx=159534 Rx=21612 xruns=147 midi="events":7240,"max_input_us":372,"max_led_us":99,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.180,"peak":0.0005,"shed":2,"late":66,"arena_fallbacks":0
+"alsa_roundtrip_samples":169.6,"latency_bias_samples":233.6
+== s-4-inline-1-none.log
+punt!
+t=10075.12 inline flood=1 tune=none begin Tx=143745 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":33,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7198 pad_messages=0
+t=10118.19 inline flood=1 tune=none end Tx=144279 Rx=21612 xruns=344 midi="events":7230,"max_input_us":282,"max_led_us":45,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.195,"peak":0.0002,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":166.5,"latency_bias_samples":230.5
+== s-5-inline-0-both40.log
+punt!
+tid=30395 comm=aloop policy=0 prio=0 cpus=02
+tid=30403 comm=aloop policy=1 prio=40 cpus=02
+tid=30405 comm=aloop policy=1 prio=95 cpus=1
+tid=30407 comm=aloop policy=1 prio=94 cpus=02
+tid=30408 comm=Link Main policy=0 prio=0 cpus=2
+tid=30409 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30410 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=30411 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30413 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30417 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+tid=30395 comm=aloop policy=0 prio=0 cpus=02
+tid=30403 comm=aloop policy=1 prio=40 cpus=02
+tid=30405 comm=aloop policy=1 prio=95 cpus=1
+tid=30407 comm=aloop policy=1 prio=41 cpus=02
+tid=30408 comm=Link Main policy=0 prio=0 cpus=2
+tid=30409 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30410 comm=Link Dispatcher policy=0 prio=0 cpus=2
+tid=30411 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30413 comm=aloop-display policy=0 prio=0 cpus=2
+tid=30417 comm=aloop policy=0 prio=0 cpus=02
+changed=1
+t=10539.32 inline flood=0 tune=both40 begin Tx=150045 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":31,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=10582.39 inline flood=0 tune=both40 end Tx=150579 Rx=21612 xruns=74 midi="events":32,"max_input_us":0,"max_led_us":47,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.203,"peak":0.0003,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":181.0,"latency_bias_samples":245.0
+== s-5-restart-0.log
+punt!
+t=9353.85 restart flood=0 begin Tx=132993 Rx=21612 xruns=1 midi="events":4,"max_input_us":0,"max_led_us":27,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=9396.93 restart flood=0 end Tx=133527 Rx=21612 xruns=3161 midi="events":32,"max_input_us":0,"max_led_us":39,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.297,"peak":0.0008,"shed":1,"late":5,"arena_fallbacks":0
+"alsa_roundtrip_samples":115.6,"latency_bias_samples":179.6
+== s-6-inline-1.log
+punt!
+t=9435.29 inline flood=1 begin Tx=134112 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":28,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7214 pad_messages=0
+t=9478.38 inline flood=1 end Tx=134646 Rx=21612 xruns=231 midi="events":7246,"max_input_us":365,"max_led_us":44,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.295,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":163.8,"latency_bias_samples":227.8
+== s-7-inline-2.log
+punt!
+t=9514.94 inline flood=2 begin Tx=135207 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":31,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=2 cc_sent=0 pad_messages=310
+t=9558.13 inline flood=2 end Tx=136212 Rx=21612 xruns=62 midi="events":344,"max_input_us":403,"max_led_us":39,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.210,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":174.7,"latency_bias_samples":238.7
+== s-8-core3-1.log
+punt!
+t=9594.18 core3 flood=1 begin Tx=136767 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":29,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=1 cc_sent=7192 pad_messages=0
+t=9637.24 core3 flood=1 end Tx=137301 Rx=21612 xruns=2576 midi="events":7224,"max_input_us":253,"max_led_us":34,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":2,"load":0.181,"peak":0.0004,"shed":3,"late":47,"arena_fallbacks":0
+"alsa_roundtrip_samples":151.0,"latency_bias_samples":215.0
+== s-9-core3-2.log
+punt!
+t=9674.83 core3 flood=2 begin Tx=137874 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":29,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=2 cc_sent=0 pad_messages=310
+t=9718.04 core3 flood=2 end Tx=138879 Rx=21612 xruns=1900 midi="events":344,"max_input_us":407,"max_led_us":39,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.210,"peak":0.0004,"shed":1,"late":66,"arena_fallbacks":0
+"alsa_roundtrip_samples":171.1,"latency_bias_samples":235.1
+== s-g.log
+punt!
+t=11415.76 inline flood=0 tune=none begin urb=4529 Tx=163701 Rx=21612 xruns=2 midi="events":4,"max_input_us":0,"max_led_us":45,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+flood=0 cc_sent=0 pad_messages=0
+t=11458.84 inline flood=0 tune=none end urb=4529 Tx=164235 Rx=21612 xruns=72 midi="events":32,"max_input_us":0,"max_led_us":51,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.255,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+"alsa_roundtrip_samples":172.3,"latency_bias_samples":236.3
+== short-core3.log
+launch t=8069.25 md5=8f474a456081635c11cc990ff3aa9f1d
+t=8097.99 core3 begin xruns=2 busy=0,17,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=8106.03 core3 n1 xruns=1214 busy=0,29,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.474,"peak":0.0816,"shed":0,"late":1,"arena_fallbacks":0
+t=8116.08 core3 n4 xruns=1462 busy=0,37,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.465,"peak":0.1701,"shed":0,"late":23,"arena_fallbacks":0
+t=8126.13 core3 n1 xruns=2687 busy=0,37,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.330,"peak":0.0882,"shed":0,"late":27,"arena_fallbacks":0
+t=8136.18 core3 n4 xruns=3223 busy=0,38,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.552,"peak":0.0717,"shed":0,"late":57,"arena_fallbacks":0
+t=8138.22 core3 end xruns=3223 busy=0,20,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.172,"peak":0.0001,"shed":0,"late":58,"arena_fallbacks":0
+punt!
+done t=8159.36
+
+== short-inline.log
+launch t=8174.69 md5=8f474a456081635c11cc990ff3aa9f1d
+t=8203.79 inline begin xruns=2 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=8211.83 inline n1 xruns=15 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":4,"load":0.391,"peak":0.0941,"shed":0,"late":0,"arena_fallbacks":0
+t=8221.88 inline n4 xruns=19 busy=0,31,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.421,"peak":0.1384,"shed":3,"late":0,"arena_fallbacks":0
+t=8231.93 inline n1 xruns=19 busy=0,37,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.313,"peak":0.0956,"shed":3,"late":0,"arena_fallbacks":0
+t=8241.98 inline n4 xruns=22 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.335,"peak":0.1377,"shed":4,"late":0,"arena_fallbacks":0
+t=8244.02 inline end xruns=22 busy=0,20,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.186,"peak":0.0001,"shed":4,"late":0,"arena_fallbacks":0
+punt!
+done t=8265.17
+
+== smoke.log
+launch t=6803.53 md5=8f474a456081635c11cc990ff3aa9f1d
+t=6832.24 core3 begin xruns=2 busy=0,17,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=6840.27 core3 n1 xruns=1213 busy=0,30,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.343,"peak":0.0984,"shed":0,"late":0,"arena_fallbacks":0
+t=6850.32 core3 n4 xruns=2392 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.479,"peak":0.1721,"shed":0,"late":32,"arena_fallbacks":0
+sh: 3b: bad number
+t=6852.37 core3 end xruns=2473 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.140,"peak":0.0001,"shed":0,"late":37,"arena_fallbacks":0
+punt!
+done t=6873.34
+
+== spikes-ab.log
+launch t=6929.57 md5=8f474a456081635c11cc990ff3aa9f1d
+t=6958.47 core3 begin xruns=2 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=6966.51 core3 n1 xruns=1198 busy=0,37,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.455,"peak":0.1339,"shed":0,"late":1,"arena_fallbacks":0
+t=6976.56 core3 n4 xruns=2388 busy=0,36,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":3,"voice_cap":3,"load":0.424,"peak":0.1194,"shed":1,"late":18,"arena_fallbacks":0
+sh: 3b: bad number
+t=6978.60 core3 end xruns=2473 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.141,"peak":0.0001,"shed":1,"late":18,"arena_fallbacks":0
+punt!
+t=7012.33 inline begin xruns=2 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=7020.36 inline n1 xruns=17 busy=0,34,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":4,"load":0.460,"peak":0.0696,"shed":0,"late":0,"arena_fallbacks":0
+t=7030.41 inline n4 xruns=24 busy=0,31,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.297,"peak":0.1377,"shed":3,"late":0,"arena_fallbacks":0
+sh: 3b: bad number
+t=7032.45 inline end xruns=24 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.231,"peak":0.0000,"shed":3,"late":0,"arena_fallbacks":0
+punt!
+t=7066.32 core3 begin xruns=2 busy=0,17,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=7074.36 core3 n1 xruns=239 busy=0,36,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.464,"peak":0.1336,"shed":0,"late":0,"arena_fallbacks":0
+t=7084.41 core3 n4 xruns=1008 busy=0,35,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.480,"peak":0.1559,"shed":0,"late":26,"arena_fallbacks":0
+sh: 3b: bad number
+t=7086.45 core3 end xruns=1096 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.145,"peak":0.0001,"shed":0,"late":30,"arena_fallbacks":0
+punt!
+t=7120.16 inline begin xruns=3 busy=0,16,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=7128.20 inline n1 xruns=8 busy=0,33,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":4,"load":0.449,"peak":0.0896,"shed":0,"late":0,"arena_fallbacks":0
+t=7138.25 inline n4 xruns=12 busy=0,30,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.304,"peak":0.0816,"shed":3,"late":0,"arena_fallbacks":0
+sh: 3b: bad number
+t=7140.29 inline end xruns=12 busy=0,21,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.219,"peak":0.0000,"shed":3,"late":0,"arena_fallbacks":0
+punt!
+done t=7161.32
+
+ssh rc=0
