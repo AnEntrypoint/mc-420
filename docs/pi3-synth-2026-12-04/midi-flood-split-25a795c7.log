@@ -15,3 +15,53 @@ t=2450.89 core3 flood=4 tune=none end urb=57 Tx=33654 Rx=0 xruns=6 midi="events"
 {"file":"/tmp/claude-1000/s/466339994042/scratchpad/t4.raw","onsetS":8.7,"whole":{"seconds":40,"rmsDb":-16.4,"spikes":312,"secondsWithSpikes":"36/41","fullScale":32,"perMinute":468},"singleNoteSteady":{"seconds":14,"spikes":114,"perMinute":488.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":139,"perMinute":595.7,"fullScale":28}}
 {"captureFile":"t0.raw","captureSpikes":132,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":1,"lateSynthMarks":92,"onsetOffsetsMs":[-4671,-4668,-4662],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear":1,"timeShiftAfterAloop":94,"insideDisturbedAudio":19,"inAloopOutput":4,"noShiftExplainsIt":12,"singleGlitch":2},"shiftSamples":{"0":2,"4":1,"6":93}}
 {"captureFile":"t1.raw","captureSpikes":280,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":2,"lateSynthMarks":74,"onsetOffsetsMs":[-4756,-4768,-4772],"microframeSamples":6,"classes":{"timeShiftAfterAloop":132,"insideDisturbedAudio":100,"noShiftExplainsIt":41,"insideDisturbedAudio+xrunMarkNear":2,"inAloopOutput":5},"shiftSamples":{"6":102,"7":1,"12":2,"-24":12,"-30":6,"-31":2,"-35":2,"-29":2,"-25":1,"-18":1,"-36":1}}
+{"captureFile":"t4.raw","captureSpikes":312,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":3,"lateSynthMarks":113,"onsetOffsetsMs":[-4761,-4773,-4779],"microframeSamples":6,"classes":{"timeShiftAfterAloop":142,"insideDisturbedAudio":127,"noShiftExplainsIt":28,"insideDisturbedAudio+xrunMarkNear":6,"singleGlitch":3,"inAloopOutput":5,"noShiftExplainsIt+xrunMarkNear":1},"shiftSamples":{"0":3,"6":114,"12":3,"-24":9,"-30":5,"-31":4,"-25":2,"-37":1,"-19":1,"-17":1,"-35":1,"-29":1}}
+
+== series u/v
+launched u8 flood=8 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+t=2729.77 core3 flood=8 tune=none end urb=65 Tx=37215 Rx=0 xruns=5 midi="events":32,"max_input_us":0,"max_led_us":58,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.206,"peak":0.0002,"shed":2,"late":57,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/u8.raw","onsetS":8.7,"whole":{"seconds":40,"rmsDb":-17,"spikes":165,"secondsWithSpikes":"35/41","fullScale":69,"perMinute":247.5},"singleNoteSteady":{"seconds":14,"spikes":58,"perMinute":248.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":88,"perMinute":377.1,"fullScale":66}}
+{"captureFile":"u8.raw","captureSpikes":165,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":2,"lateSynthMarks":57,"onsetOffsetsMs":[-4830,-4830,-4832],"microframeSamples":6,"classes":{"timeShiftAfterAloop":116,"insideDisturbedAudio":27,"inAloopOutput":4,"singleGlitch":3,"noShiftExplainsIt":12,"insideDisturbedAudio+xrunMarkNear":3},"shiftSamples":{"0":3,"6":99,"7":1,"12":1,"-30":4,"-24":3,"-25":3,"-29":2,"-31":2,"-36":1}}
+launched u4 flood=4 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+t=2899.29 core3 flood=4 tune=none end urb=75 Tx=39426 Rx=0 xruns=8 midi="events":7304,"max_input_us":338,"max_led_us":131,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":3,"load":0.189,"peak":0.0006,"shed":2,"late":60,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/u4.raw","onsetS":8.8,"whole":{"seconds":40,"rmsDb":-17.2,"spikes":343,"secondsWithSpikes":"36/41","fullScale":6,"perMinute":514.5},"singleNoteSteady":{"seconds":14,"spikes":132,"perMinute":565.7,"fullScale":0},"chordSteady":{"seconds":14,"spikes":162,"perMinute":694.3,"fullScale":0}}
+{"captureFile":"u4.raw","captureSpikes":343,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":5,"lateSynthMarks":60,"onsetOffsetsMs":[-4877,-4884,-4896],"microframeSamples":6,"classes":{"insideDisturbedAudio":134,"timeShiftAfterAloop":158,"noShiftExplainsIt+xrunMarkNear":1,"insideDisturbedAudio+xrunMarkNear":2,"noShiftExplainsIt":41,"inAloopOutput":7},"shiftSamples":{"6":121,"12":8,"18":1,"-30":9,"-24":7,"-36":4,"-31":3,"-35":2,"-23":2,"-18":1}}
+launched v8 flood=8 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+t=3091.37 core3 flood=8 tune=none end urb=84 Tx=41910 Rx=0 xruns=4 midi="events":32,"max_input_us":0,"max_led_us":79,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.203,"peak":0.0003,"shed":1,"late":74,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/v8.raw","onsetS":9,"whole":{"seconds":40,"rmsDb":-16.5,"spikes":165,"secondsWithSpikes":"35/41","fullScale":36,"perMinute":247.5},"singleNoteSteady":{"seconds":14,"spikes":60,"perMinute":257.1,"fullScale":0},"chordSteady":{"seconds":14,"spikes":79,"perMinute":338.6,"fullScale":36}}
+{"captureFile":"v8.raw","captureSpikes":165,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":1,"lateSynthMarks":74,"onsetOffsetsMs":[-5132,-5131,-5137],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear":1,"timeShiftAfterAloop":107,"insideDisturbedAudio":39,"noShiftExplainsIt":15,"inAloopOutput":2,"singleGlitch":1},"shiftSamples":{"0":1,"5":1,"6":87,"7":1,"11":1,"12":2,"-31":3,"-25":2,"-37":2,"-30":2,"-23":1,"-42":1,"-36":1,"-17":1}}
+launched v0 flood=0 md5=8ae9b648c2602fdd4afb9b5f61a21c0b
+t=3255.72 core3 flood=0 tune=none end urb=87 Tx=44055 Rx=0 xruns=3 midi="events":32,"max_input_us":0,"max_led_us":57,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.174,"peak":0.0005,"shed":1,"late":89,"arena_fallbacks":0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/v0.raw","onsetS":8.9,"whole":{"seconds":40,"rmsDb":-16.5,"spikes":112,"secondsWithSpikes":"34/41","fullScale":14,"perMinute":168},"singleNoteSteady":{"seconds":14,"spikes":32,"perMinute":137.1,"fullScale":0},"chordSteady":{"seconds":14,"spikes":63,"perMinute":270,"fullScale":14}}
+{"captureFile":"v0.raw","captureSpikes":112,"examinedEvery":1,"digitalSpikesInTap":1,"xrunMarks":1,"lateSynthMarks":89,"onsetOffsetsMs":[-4967,-4967,-4963],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear":1,"insideDisturbedAudio+xrunMarkNear":1,"timeShiftAfterAloop":68,"insideDisturbedAudio":18,"noShiftExplainsIt":13,"inAloopOutput":9,"singleGlitch":1,"noShiftExplainsIt+digitalSpikeNear":1},"shiftSamples":{"0":1,"6":61,"12":1,"18":1,"-24":2,"-36":1,"-29":1,"-25":1}}
+
+== midi-cost.sh 0 8 4: per-thread CPU milliseconds from schedstat
+== flood=0 cc_sent=0
+17305 all_threads
+5707 aloop surge-worker tid=31901
+5395 aloop audio tid=31885
+3161 irq/51-dwc2_hsotg:usb1
+1416 irq/51-3f980000.usb
+264 sh
+249 aloop-display
+218 ksoftirqd/2
+177 aloop midi-input tid=31883 (cpu 0, FIFO 40)
+133 ksoftirqd/0
+69 midi-player
+== flood=8 cc_sent=3696 (UDP to a child of midi-player)
+17986 all_threads
+5732 aloop surge-worker
+5526 aloop audio
+3273 irq/51-dwc2_hsotg:usb1
+1476 irq/51-3f980000.usb
+322 midi-player
+176 aloop midi-input
+87 midi-player sink
+== flood=4 cc_sent=3552 (unbound CC into aloop)
+19509 all_threads
+6003 aloop surge-worker
+5761 aloop audio
+3481 irq/51-dwc2_hsotg:usb1
+1556 irq/51-3f980000.usb
+800 aloop midi-input
+467 midi-player

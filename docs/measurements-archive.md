@@ -1074,3 +1074,23 @@ c99956c0, 1.4 GHz, refill of the pre-underrun queue depth, one 40 s run each in 
 - Late synth blocks at 1.2 GHz were 32 to 58 per run; at 1.4 GHz 5 to 15.
 - The queue-depth refill adds no measurable latency; across both clocks four refill runs had 2 to 4 xruns, four runs without had 2, 107, 831 and 1464. It is the default (`playback_refill = 0` turns it off).
 - Core 3 single-note windows and tap digital spikes now read the inline level. Four-voice chord windows still clip the capture; inline sheds to fewer voices, so chords are not comparable between the two.
+
+<a id="pi3-midi-flood-split-2026-12-04"></a>
+## pi3-midi-flood-split-2026-12-04
+
+25a795c7, 1.4 GHz, one 40 s Focusrite run per cell. Logs: `docs/pi3-synth-2026-12-04/midi-ab-full-clock-25a795c7.log`, `midi-flood-split-25a795c7.log`.
+
+| injected during the notes | spikes per minute | lost-microframe (+6 sample) shifts |
+|---|---|---|
+| notes only | 188, 182, 198, 168 | 93, 61 |
+| pad 6 toggled every 125 ms | 202 | 70 |
+| dial CC every 5 ms | 420 | 102 |
+| unbound CC every 5 ms, into aloop over tcp/9401 | 468, 515 | 121 (the 515 run) |
+| the same bytes every 5 ms over UDP to another process | 248, 248 | 99, 87 |
+| all of the first three together | 447, 539 | not read |
+
+- Tap digital spikes were 0 or 1 in the single-part runs: the extra spikes arise after aloop's output.
+- A stream of 200 messages per second costs the same whether the CC is bound or not. The same traffic outside aloop raises the count far less.
+- Per-thread CPU over 10 s, notes only -> CC into aloop: MIDI input thread 177 -> 800 ms (about 175 us per message), both dwc2 interrupt threads 4577 -> 5037 ms, audio and Surge threads 11102 -> 11764 ms.
+- The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.
+- The injection is TCP over loopback, not the APC Key 25's USB path.
