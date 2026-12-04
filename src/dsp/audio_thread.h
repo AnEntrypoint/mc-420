@@ -48,6 +48,7 @@ struct AudioConfig {
     int synthCore = -2;
     int synthArenaMb = 16;
     bool duplexRestart = false;
+    int debugTapSeconds = 0;
 };
 
 class AudioThread {
@@ -154,6 +155,7 @@ public:
 
     static void triggerClipExport();
     static void setLatencyTrim(int samples);
+    static bool dumpDebugTap(const char* path);
 
     Sampler* sampler() const;
 
