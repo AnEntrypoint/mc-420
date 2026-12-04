@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a84fdfe609328577636008c5be5d17854a20452">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=40ce5b7bf5c728555b4c0180f349161c74252528">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2187,6 +2187,39 @@ on references).</p>
   <li>Four notes need input 1 about 6 dB down (peak 1.81 at the present gain). The gain knob is analog: an owner action. Pad and Air were not changed.</li>
   <li>The scorer’s 0.02 floor and the chord’s own waveform count too: 2 and 3 note chords score 86 to 300 a minute without any clipping.</li>
   <li>Note velocity does not change this patch’s level (velocity 32 read the same full scale as 100).</li>
+</ul>
+
+<p><a id="pi3-surge-pgo-2026-12-04"></a></p>
+<h2 id="pi3-surge-pgo-2026-12-04">pi3-surge-pgo-2026-12-04</h2>
+
+<p><code class="language-plaintext highlighter-rouge">surge_bench</code> from workflow <code class="language-plaintext highlighter-rouge">surge-flags-bench</code> run 47403169994 (b8fbc876), Pi 3B+ core 3, aloop stopped. Mean ns per 64-sample block over engines 3 to 15 (one voice each). Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/surge-pgo-b8fbc876.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>build</th>
+      <th>round 1</th>
+      <th>round 2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>baseline</td>
+      <td>246546</td>
+      <td>246059</td>
+    </tr>
+    <tr>
+      <td>profile guided</td>
+      <td>235555</td>
+      <td>237077</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>4.1 % less CPU per voice (0.8 % of a core), and the two builds’ own rounds differ by under 0.7 %. The bench output levels vary as much between two baseline runs as between builds.</li>
+  <li>The profile is the bench’s own run, so this is the trained case: a path the bench never plays is compiled as cold.</li>
+  <li>Only the Surge tree takes the profile flags; aloop and the Faust engine compile as before. x86_64 CI is unchanged (not measured there).</li>
 </ul>
 
 
