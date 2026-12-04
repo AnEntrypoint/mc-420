@@ -36,7 +36,7 @@ ln -sf /etc/init.d/networking "$NBOVL/etc/runlevels/boot/networking" 2>/dev/null
 NBOVL_TAR="$WORK/nbovl.tar"
 ( cd "$NBOVL" && tar -cf "$NBOVL_TAR" . )
 _nb_exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \
-    ./etc/local.d/10-rt-tune.start ./etc/local.d/20-usb-gadget.start ./etc/local.d/25-usb-automount.start \
+    $(cd "$NBOVL" && find etc/local.d -type f -name '*.start' | sed 's|^|./|') \
     ./etc/init.d/aloop ./etc/init.d/autoap \
     $(cd "$NBOVL" && find usr/sbin -type f 2>/dev/null | sed 's|^|./|') \
     $(cd "$NBOVL" && find opt/aloop/test -type f -name '*.sh' 2>/dev/null | sed 's|^|./|')"

@@ -95,7 +95,9 @@ else bad "missing cmdline.txt"; fi
 if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   ok "apkovl present in netboot root (fetchable over TFTP)"
   INV=$(tar -tzf "$DIR/aloop.apkovl.tar.gz" 2>/dev/null || true)
-  for p in etc/local.d/10-rt-tune.start etc/local.d/20-usb-gadget.start \
+  _gadget=""
+  board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
+  for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap etc/aloop.conf \
            etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh \
            effects/home effects/user etc/runlevels/default/aloop; do
