@@ -34,7 +34,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - NEVER per-block `fprintf` on the audio path: rate tracks live audio, so silence hides it and the log fills the disk. (archive#per-block-fprintf)
 - Telemetry QUERY-ONLY: UDP `status` -> `<device-ip>:4445` -> JSON; no `/run/aloop/telemetry.json`; field list in `src/control/telemetry.cpp`, never cache it. `core_busy` UNDERCOUNTS (only `compute()`): cross-check `/proc/<tid>/stat` vs `/proc/uptime`. Zone pins are invisible: `g_telem.recordedBeats` reads ParamStore, pins write Faust ZONE POINTERS. The Pi clock is UNSET: cross-device log correlation needs an offset.
 - Shared tree, one writer: take `.gm/locks/<repo>.writer` with `set -o noclobber` before editing, release when the commit lands; a dead or 10-15 min idle holder is quarantined, never waited on; finding it held, verify read-only. Commit by explicit path, push by full sha; a non-`main` branch at a git step is a residual. Never `git reset --hard` without echoing the target path in the same command (cwd resets between calls).
-- Branches consolidate onto `main`, then delete (local + remote) once `git log main..<branch>` is empty; never delete `origin/gh-pages`. `run-all-verifications.js` exit 2 = skipped.
+- Branches consolidate onto `main`, then delete (local + remote) once `git log main..<branch>` is empty; never delete `origin/gh-pages`.
 
 # Device, image and boot
 
