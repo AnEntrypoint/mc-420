@@ -1,5 +1,6 @@
 #include "dsp/audio_thread.h"
 #include "dsp/boot_marks.h"
+#include "dsp/cpu_class.h"
 #include "link/link_bridge.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
@@ -185,8 +186,7 @@ int main(int argc, char** argv) {
 
     aloop::AudioConfig cfg = loadConfig(configPath);
     {
-        long conf = sysconf(_SC_NPROCESSORS_CONF);
-        const int cores = conf > 0 ? (int)conf : 1;
+        const int cores = aloop::configuredCpuCount();
         const CoreLayout layout = defaultCoreLayout(cores);
         if (cfg.homeFxCore < 0 || cfg.homeFxCore >= cores) cfg.homeFxCore = layout.home;
         if (cfg.userFxCore < 0 || cfg.userFxCore >= cores) cfg.userFxCore = layout.user;

@@ -670,8 +670,7 @@ static void* worker(void*) {
     std::thread([N] {
         sched_param normal{};
         pthread_setschedparam(pthread_self(), SCHED_OTHER, &normal);
-        long conf = sysconf(_SC_NPROCESSORS_CONF);
-        const int cores = conf > 0 ? (int)conf : 1;
+        const int cores = configuredCpuCount();
         cpu_set_t all;
         CPU_ZERO(&all);
         for (int c = 0; c < cores && c < CPU_SETSIZE; c++) CPU_SET(c, &all);
