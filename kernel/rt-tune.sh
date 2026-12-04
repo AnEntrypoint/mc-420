@@ -3,7 +3,8 @@
 set -eu
 log() { echo "[rt-tune] $*"; }
 
-CORES=$(getconf _NPROCESSORS_CONF 2>/dev/null || nproc --all 2>/dev/null || echo 1)
+CORES=$(sed 's/.*[-,]//' /sys/devices/system/cpu/present 2>/dev/null)
+CORES=$(( ${CORES:-0} + 1 ))
 if [ "$CORES" -ge 4 ]; then
     AUDIO_CORES="1 3"; CONTROL_CORE="2"
 elif [ "$CORES" -eq 3 ]; then
@@ -47,17 +48,16 @@ done
 log "governor=performance, deep C-states disabled on cores: $AUDIO_CORES"
 
 CONTROL_MASK=$(printf '%x' $((1 << CONTROL_CORE)))
-for irq in /proc/irq/*/; do
-    n=$(basename "$irq")
-    name=$(cat "$irq/../$n/spurious" 2>/dev/null || true)
-    if grep -qiE 'brcmfmac|rtl8723bs|mmc|dwc2|eth|wlan|xhci' "/proc/irq/$n/"* 2>/dev/null; then
-        echo "$CONTROL_MASK" > "/proc/irq/$n/smp_affinity" 2>/dev/null || true
+STEERED=0
+REFUSED=0
+for n in $(awk '/brcmfmac|rtl8723bs|dwc2|mmc|xhci|eth|wlan/{sub(":","",$1); print $1}' /proc/interrupts 2>/dev/null); do
+    if echo "$CONTROL_MASK" 2>/dev/null > "/proc/irq/$n/smp_affinity"; then
+        STEERED=$((STEERED + 1))
+    else
+        REFUSED=$((REFUSED + 1))
     fi
 done
-awk '/brcmfmac|rtl8723bs|dwc2|mmc|xhci|eth/{gsub(":","",$1); print $1}' /proc/interrupts 2>/dev/null | while read -r n; do
-    echo "$CONTROL_MASK" > "/proc/irq/$n/smp_affinity" 2>/dev/null || true
-done
-log "network/USB IRQs steered to control core $CONTROL_CORE (mask $CONTROL_MASK)"
+log "network/USB IRQ affinity to control core $CONTROL_CORE (mask $CONTROL_MASK): $STEERED accepted, $REFUSED refused by the interrupt controller"
 
 echo 1000000 > /proc/sys/kernel/sched_rt_period_us 2>/dev/null || true
 echo 950000 > /proc/sys/kernel/sched_rt_runtime_us 2>/dev/null \
