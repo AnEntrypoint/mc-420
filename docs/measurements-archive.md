@@ -1220,3 +1220,21 @@ The bench from the release build of 40ce5b7b (build-binary run 47407706711) agai
 ## pi3-surge-pgo-spikes-2026-12-04
 
 40ce5b7b (profile-guided Surge) on the Pi 3B+, 40 s runs: inline 42 and 34 Focusrite spikes (39, 41, 41, 35 on the unguided 5a0b3f9e binary), core 3 461 (455, 478, 437), digital spikes in aloop's output 17, 13, 14 (11 to 21 before). No change in the count; the gain is CPU only. Log: `docs/pi3-synth-2026-12-04/surge-pgo-spikes-40ce5b7b.log`.
+
+<a id="pi3-image-72ba2321-2026-12-04"></a>
+## pi3-image-72ba2321-2026-12-04
+
+The SD card now boots the image of 72ba2321 (build-image run 47410659027); the previous set (8527cf5f) is the tryboot fallback. Read after a normal reboot, log `docs/pi3-synth-2026-12-04/image-72ba2321-boot.log`.
+
+| setting | expected | read |
+|---|---|---|
+| kernel | PREEMPT_RT | 6.12.120-aloop-rt+, `#1 SMP PREEMPT_RT Fri Dec 4 15:15:24 UTC 2026` |
+| aloop | the 72ba2321 CI binary | md5 d869dc3b, equal |
+| isolated, nohz_full | 1,3 | 1,3 and 1,3 |
+| governor, clock | performance, 1.4 GHz | all four, 1400000 |
+| `temp_soft_limit` | 70 | 70 |
+| rt_runtime / period | 950000 / 1000000 | same |
+| `snd_usb_audio` lowlatency | Y | Y |
+| USB interrupt 51 | cores 0 and 2 only | cores 1 and 3 count 0 over 5 s |
+| threads on core 3 | Surge worker and per-CPU kthreads | aloop, cpuhp, irq_work, migration, rcuc, ksoftirqd, backlog_napi |
+| services, `local.d` | 13 and 2 | 13 and 2 (rt-tune, usb-automount) |
