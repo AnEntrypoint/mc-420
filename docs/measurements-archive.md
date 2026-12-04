@@ -1131,3 +1131,19 @@ The pi3 SD tree of build-image run 47388197520 (530219a8) was copied beside the 
 - Against the old kernel the inline runs fell from 48 xruns and 93 to 100 whole-run spikes to 9 and about 40.
 - Core 3 reads the inline level on single notes, digital spikes and xruns. The whole-run difference is the four-note chords: only core 3 holds four voices (inline sheds), aloop's master peaks at 0.45 to 0.50 and Focusrite input 1 sits at full scale (about 16800 samples per 7 s window).
 - 70.9 C with `throttled=0x80000`: the soft limit is being touched under load. Cooling is the remaining margin.
+
+<a id="pi3-surge-flags-2026-12-04"></a>
+## pi3-surge-flags-2026-12-04
+
+`surge_bench` (4 voices requested, 64-sample blocks, inline) from workflow `surge-flags-bench` run 47397495816 (cf90d615), on Pi 3B+ core 3 with aloop stopped, two rounds each. Engines 3 to 15 held one voice in every run, so their time is CPU per voice. Log: `docs/pi3-synth-2026-12-04/surge-flags-cf90d615.log`.
+
+| build | mean ns per block per voice, round 1 and 2 |
+|---|---|
+| baseline (`-O3 -fno-math-errno -fno-trapping-math`) | 241526, 248944 |
+| `-mtune=cortex-a53` | 241722, 243762 |
+| LTO | 237175, 244228 |
+| both | 235107, 240529 |
+
+- One voice costs about 18 % of a core at 1.4 GHz. The best variant is 3 % under the baseline, which moves 3 % between its own two rounds: not a gain that measures, so no flag changed.
+- The firmware read 1.2 GHz before two of the eight runs (`throttled=0x80008`) with aloop stopped: the bench alone reaches the 70 C limit.
+- Flush-to-zero is already set on the audio thread and the Surge worker; Surge's SSE code already maps to NEON.
