@@ -1245,3 +1245,16 @@ The SD card now boots the image of 72ba2321 (build-image run 47410659027); the p
 Pops with no xrun, item S7: the loop wrap was a hard splice from the take's last sample to its first. On d869dc3b, a loop of one held note playing alone: aloop's tapped loop channel has 13 spikes in 11.6 periods of 149117 samples, 12 at one phase, the samples there stepping -0.097 to 0.093 within 7 samples and identical on every pass; the Focusrite capture has 28 spikes, 10 of them in one hundredth of the period over 11 periods. Log: `docs/pi3-synth-2026-12-04/loop-seam-d869dc3b.log`.
 
 Fix (ADR-063), in the offline parity test: the largest second difference of a playing loop across its wraps falls from 0.316 to 0.0022, and engine and `dsp/loop.dsp` stay at -65.7 dB difference.
+
+<a id="pi3-loop-seam-fixed-2026-12-04"></a>
+## pi3-loop-seam-fixed-2026-12-04
+
+b6cc2aaf (ADR-063) on the Pi 3B+, same loop-alone runs as [pi3-loop-seam-2026-12-04](#pi3-loop-seam-2026-12-04). Log: `docs/pi3-synth-2026-12-04/loop-seam-fixed-b6cc2aaf.log`.
+
+| run, 40 s | spikes in aloop's loop channel (36 s) | Focusrite spikes folded on the period: total, largest hundredth | Focusrite spikes per minute, whole run |
+|---|---|---|---|
+| d869dc3b core 3 | 13, 12 at one phase | 28, 10 | 55.5 |
+| b6cc2aaf core 3 | 1 | 22, 2 | 43.5 |
+| b6cc2aaf inline | 1 | 15, 2 | 36 |
+
+- The once-a-pass pop is gone from both the output and the capture. The remaining capture spikes sit at no particular phase.
