@@ -14,7 +14,10 @@ for CFG in "$@"; do
   cp /tmp/aloop.conf.keep /etc/aloop.conf
   VEL=64
   CHORD="30 34 37 3b"
+  LOOP=
   case $CFG in
+    loopcore3) LOOP=1 ;;
+    loopinline) LOOP=1; echo 'synth_core = -1' >> /etc/aloop.conf ;;
     core3two) CHORD="30 37" ;;
     core3three) CHORD="30 34 37" ;;
     inline) echo 'synth_core = -1' >> /etc/aloop.conf ;;
@@ -30,11 +33,15 @@ for CFG in "$@"; do
   (exec nc 127.0.0.1 9401 < $F >/dev/null) & NC=$!
   exec 3>$F
   engage; sleep 5
+  if [ -n "$LOOP" ]; then
+    kon 3c; sleep 1; on0 02; sleep 0.1; off0 02; sleep 3; on0 02; sleep 0.1; off0 02; sleep 0.5; koff 3c; sleep 1
+  fi
   row "$CFG begin"
   echo "$CFG before notes $(sed -n 's/.*\("alsa_roundtrip_samples":[^,]*\).*/\1/p' /run/aloop/status.json)"
   cycle=0
   while [ $cycle -lt $CYCLES ]; do
     cycle=$((cycle+1))
+    if [ -n "$LOOP" ]; then sleep 20; row "$CFG loop play=$(field play)"; continue; fi
     kon 3c; sleep 8; row "$CFG n1"; koff 3c; sleep 2
     kon $CHORD; sleep 8; row "$CFG n4"; koff $CHORD; sleep 2
   done

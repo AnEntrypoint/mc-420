@@ -2,6 +2,7 @@ import("stdfaust.lib");
 
 SR       = 48000.0;
 MAXLEN   = 48000 * 60;
+KSEAM    = 240;
 NLOOPERS = 20;
 
 oneLooper(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterPhaseWrapped) = out : attachLevel
@@ -21,8 +22,8 @@ with {
     oneBeat = max(1.0, masterLen / beatsPerMasterLen);
     wrapAbs(p, len) = p - floor(p / float(len)) * float(len);
 
-    takeState(finPrev, actPrev, widxPrev, wlenPrev, rsmPrev, coffPrev, rposPrev, gatePrev, sPrev, vPrev, foldPrev) =
-        (finNext, actNext, widxNext, wlenNext, rsmNext, coffNext, rposNext, gateNext, sNext, vNext, foldNext)
+    takeState(finPrev, actPrev, widxPrev, wlenPrev, rsmPrev, coffPrev, rposPrev, gatePrev, sPrev, vPrev, foldPrev, tailPrev) =
+        (finNext, actNext, widxNext, wlenNext, rsmNext, coffNext, rposNext, gateNext, sNext, vNext, foldNext, tailNext)
     with {
         recPrevEdge = recN : mem;
         armPulse = (recN > 0.5) & (recPrevEdge < 0.5);
@@ -87,10 +88,13 @@ with {
                     ba.if(varispeedActive,
                           wrapAbs(rposPrev + speedClamped * sNext * speedForTake + wrapDelta(rposPrev) * resyncCoeff, wrapLenCur),
                           absPos));
+        tailLimit = min(int(wrapLenCur) + KSEAM + 3, MAXLEN - 1);
+        tailKept = ba.if(armEdge | (wipe >= 0.5), -1, ba.if(finishEdge & (widxNext + 1 >= wrapLenCur), widxNext, tailPrev));
+        tailNext = ba.if((gateCur < 0.5) & (tailKept >= 0) & (tailKept < tailLimit), tailKept + 1, tailKept);
     };
 
-    takeStateBus = (_,_,_,_,_,_,_,_,_,_,_) ~ takeState;
-    pickState(k) = takeStateBus : (par(j, 11, *(j == k)) :> _);
+    takeStateBus = (_,_,_,_,_,_,_,_,_,_,_,_) ~ takeState;
+    pickState(k) = takeStateBus : (par(j, 12, *(j == k)) :> _);
     fin = pickState(0);
     act = pickState(1);
     widxRaw = pickState(2);
@@ -103,11 +107,19 @@ with {
     wrapLen = max(1, wlenRaw);
     recordingGateNow = gateNow;
 
-    writeVal = prevFiltIn * recordingGateNow * (1.0 - wipe);
+    tailEnd = pickState(11);
+    tailWrite = (recordingGateNow < 0.5) & (tailEnd >= 0) & (tailEnd != tailEnd') & (tailEnd != widxRaw);
+    writeVal = prevFiltIn * (recordingGateNow | tailWrite) * (1.0 - wipe);
+    writeAt = ba.if(tailWrite, tailEnd, ba.if((recordingGateNow < 0.5) & (tailEnd >= 0), MAXLEN, widxRaw));
+    tailReady = tailEnd >= int(wrapLen) + KSEAM + 3;
     readBase = int(readPos);
     readFrac = readPos - floor(readPos);
-    tapAt(k) = rwtable(MAXLEN, 0.0, widxRaw, writeVal,
-                       int(wrapAbs(float(readBase + k), wrapLen)) % MAXLEN);
+    unwrapped = tailReady & (readBase >= 1) & (readBase + 2 < MAXLEN);
+    tableAt(i) = rwtable(MAXLEN + 1, 0.0, writeAt, writeVal, i);
+    tapAt(k) = tableAt(ba.if(unwrapped, max(0, min(readBase + k, MAXLEN - 1)),
+                             int(wrapAbs(float(readBase + k), wrapLen)) % MAXLEN));
+    past = wrapLen + readPos;
+    pastAt(k) = tableAt(max(0, min(int(past) + k, MAXLEN - 1)));
     tapM1 = tapAt(-1);
     tapP0 = tapAt(0);
     tapP1 = tapAt(1);
@@ -116,9 +128,11 @@ with {
         y0 + 0.5 * fr * ((y1 - ym1)
                        + fr * ((2.0*ym1 - 5.0*y0 + 4.0*y1 - y2)
                              + fr * (3.0*(y0 - y1) + y2 - ym1)));
-    delayed = catmullRom(readFrac, tapM1, tapP0, tapP1, tapP2);
+    wrapped = catmullRom(readFrac, tapM1, tapP0, tapP1, tapP2);
+    continuation = catmullRom(past - floor(past), pastAt(-1), pastAt(0), pastAt(1), pastAt(2));
+    delayed = ba.if(tailReady & (readPos < KSEAM), continuation + (readPos / KSEAM) * (wrapped - continuation), wrapped);
     hold = delayed * (1.0 - recordingGateNow) * (1.0 - wipe);
-    record = writeVal;
+    record = prevFiltIn * recordingGateNow * (1.0 - wipe);
     loopSig = record + hold;
     out = loopSig * playN * (1.0 - recordingGateNow) * volN * duckGain;
     levelMeter = hbargraph("level", 0.0, 1.0);

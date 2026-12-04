@@ -106,12 +106,16 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     double fin = L.fin, act = L.act, wlen = L.wlen, rsm = L.rsm, coff = L.coff, rpos = L.rpos;
     double gatePrev = L.gate, s = L.s, v = L.v, fold = L.fold;
     int widx = L.widx;
+    int tailEnd = L.tailEnd;
     float recPrev = L.recPrev;
     float peak = L.levelPeak;
     const float decay = m_levelDecay;
     bool soloSilent = true;
 
-    if (wipe >= 0.5) L.track.clear();
+    if (wipe >= 0.5) {
+        L.track.clear();
+        tailEnd = -1;
+    }
 
     for (int i = 0; i < n; i++) {
         const double masterPhase = in.masterPhase[i];
@@ -122,6 +126,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         if (armEdge) {
             rsm = masterPhase;
             L.track.clear();
+            tailEnd = -1;
         }
         fin = armEdge ? 0.0 : (finishReqHigh ? 1.0 : fin);
         const bool keepAlive = recHigh || fin != 0.0;
@@ -175,27 +180,36 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         }
 
         const double gateNow = gateCur;
-        if (gateNow != 0.0) {
+        const int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
+        if (finishEdge && (double)widx + 1.0 >= wrapLenCur) tailEnd = widx;
+        const bool tailWrite = gateNow == 0.0 && tailEnd >= 0 && tailEnd < tailLimit;
+        if (tailWrite) tailEnd++;
+        if (gateNow != 0.0 || tailWrite) {
             const float writeVal = in.prevFiltIn[i] * (float)(1.0 - wipe);
-            if (!L.track.write(widx, writeVal)) m_droppedWrites++;
-        } else if (!L.track.empty()) {
+            if (!L.track.write(tailWrite ? tailEnd : widx, writeVal)) m_droppedWrites++;
+        } else if (tailEnd < 0 && !L.track.empty()) {
             L.track.write(widx, 0.0f);
         }
 
         float out = 0.0f;
         if (wantRead && gateNow == 0.0 && !L.track.empty()) {
             const double wrapLen = wrapLenCur;
-            const double fl = std::floor(rpos);
             const int base = (int)rpos;
-            const float fr = (float)(rpos - fl);
+            const bool tailReady = tailEnd >= (int)wrapLen + kSeam + 3;
             float tap[4];
-            if (base >= 1 && (double)(base + 2) < wrapLen && base + 2 < kMaxLen) {
+            if (base >= 1 && ((double)(base + 2) < wrapLen || tailReady) && base + 2 < kMaxLen) {
                 L.track.read4(base - 1, tap);
             } else {
                 for (int k = 0; k < 4; k++)
                     tap[k] = L.track.read((int)wrapAbs((double)(base - 1 + k), wrapLen) % kMaxLen);
             }
-            const float d = catmullRom(fr, tap[0], tap[1], tap[2], tap[3]);
+            float d = catmullRom((float)(rpos - std::floor(rpos)), tap[0], tap[1], tap[2], tap[3]);
+            if (tailReady && rpos < (double)kSeam) {
+                const double past = wrapLen + rpos;
+                L.track.read4((int)past - 1, tap);
+                const float continuation = catmullRom((float)(past - std::floor(past)), tap[0], tap[1], tap[2], tap[3]);
+                d = continuation + (float)(rpos / (double)kSeam) * (d - continuation);
+            }
             out = (float)((double)d * (1.0 - wipe) * outGain);
         }
         if (solo) solo[i] = out;
@@ -210,7 +224,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
     L.soloSilent = solo ? soloSilent : false;
     L.fin = fin; L.act = act; L.wlen = wlen; L.rsm = rsm; L.coff = coff; L.rpos = rpos;
-    L.gate = gatePrev; L.s = s; L.v = v; L.fold = fold; L.widx = widx; L.recPrev = recPrev;
+    L.gate = gatePrev; L.s = s; L.v = v; L.fold = fold; L.widx = widx; L.tailEnd = tailEnd; L.recPrev = recPrev;
     L.levelPeak = peak;
     L.level = peak;
     L.writeIdx = (float)widx;
