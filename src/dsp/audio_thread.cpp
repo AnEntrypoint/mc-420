@@ -1579,7 +1579,12 @@ static void* worker(void*) {
                 g_telem.xruns++;
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
                 snd_pcm_recover(play, (int)w, 1);
-                if (g_cfg.duplexRestart) restartDuplex();
+                if (g_cfg.duplexRestart) {
+                    restartDuplex();
+                } else if (g_cfg.playbackRefill) {
+                    snd_pcm_writei(play, headStartSilence.data(), N);
+                    snd_pcm_writei(play, playRaw.data(), N);
+                }
             }
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
