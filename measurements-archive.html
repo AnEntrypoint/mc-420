@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7920c6392d9f2eed8a9a8098991fb99d0c88cc45">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ed3e51f1a337aa5cef4b56cede34fa6630ac1360">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2055,6 +2055,44 @@ on references).</p>
   <li>Against the old kernel the inline runs fell from 48 xruns and 93 to 100 whole-run spikes to 9 and about 40.</li>
   <li>Core 3 reads the inline level on single notes, digital spikes and xruns. The whole-run difference is the four-note chords: only core 3 holds four voices (inline sheds), aloop’s master peaks at 0.45 to 0.50 and Focusrite input 1 sits at full scale (about 16800 samples per 7 s window).</li>
   <li>70.9 C with <code class="language-plaintext highlighter-rouge">throttled=0x80000</code>: the soft limit is being touched under load. Cooling is the remaining margin.</li>
+</ul>
+
+<p><a id="pi3-surge-flags-2026-12-04"></a></p>
+<h2 id="pi3-surge-flags-2026-12-04">pi3-surge-flags-2026-12-04</h2>
+
+<p><code class="language-plaintext highlighter-rouge">surge_bench</code> (4 voices requested, 64-sample blocks, inline) from workflow <code class="language-plaintext highlighter-rouge">surge-flags-bench</code> run 47397495816 (cf90d615), on Pi 3B+ core 3 with aloop stopped, two rounds each. Engines 3 to 15 held one voice in every run, so their time is CPU per voice. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/surge-flags-cf90d615.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>build</th>
+      <th>mean ns per block per voice, round 1 and 2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>baseline (<code class="language-plaintext highlighter-rouge">-O3 -fno-math-errno -fno-trapping-math</code>)</td>
+      <td>241526, 248944</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">-mtune=cortex-a53</code></td>
+      <td>241722, 243762</td>
+    </tr>
+    <tr>
+      <td>LTO</td>
+      <td>237175, 244228</td>
+    </tr>
+    <tr>
+      <td>both</td>
+      <td>235107, 240529</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>One voice costs about 18 % of a core at 1.4 GHz. The best variant is 3 % under the baseline, which moves 3 % between its own two rounds: not a gain that measures, so no flag changed.</li>
+  <li>The firmware read 1.2 GHz before two of the eight runs (<code class="language-plaintext highlighter-rouge">throttled=0x80008</code>) with aloop stopped: the bench alone reaches the 70 C limit.</li>
+  <li>Flush-to-zero is already set on the audio thread and the Surge worker; Surge’s SSE code already maps to NEON.</li>
 </ul>
 
 

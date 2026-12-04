@@ -1,0 +1,45 @@
+surge_bench built by workflow surge-flags-bench run 47397495816 (cf90d615), run on the Pi 3B+ core 3 with aloop stopped: tools/pi-window/surge-flags.sh, `surge_bench 4 64 48000 16 0`; the header line after each variant is /tmp/throttled before that run
+
+== base round 1 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=358911 engine1=288781 engine2=245983 engine3=256251 engine4=286827 engine5=224440 engine6=237335 engine7=214795 engine8=247969 engine9=225448 engine10=242347 engine11=255242 engine12=251139 engine13=225248 engine14=235707 engine15=237094 
+worst engine 358911 ns per 64-sample block = 26.9 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== tune-a53 round 1 throttled=0x80008 temp_milliC=69832 arm_measured_hz=1200000000
+engine0=355882 engine1=285692 engine2=258192 engine3=254418 engine4=284305 engine5=229767 engine6=235463 engine7=218041 engine8=246200 engine9=237397 engine10=240535 engine11=253030 engine12=248837 engine13=223469 engine14=235418 engine15=235509 
+worst engine 355882 ns per 64-sample block = 26.7 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== lto round 1 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=353324 engine1=235181 engine2=253001 engine3=251487 engine4=281983 engine5=219775 engine6=232579 engine7=208996 engine8=244122 engine9=223053 engine10=237795 engine11=249412 engine12=250295 engine13=221114 engine14=231204 engine15=231458 
+worst engine 353324 ns per 64-sample block = 26.5 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== tune-a53-lto round 1 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400002000
+engine0=350133 engine1=280989 engine2=238773 engine3=249310 engine4=279169 engine5=216987 engine6=231074 engine7=208007 engine8=241824 engine9=218594 engine10=235785 engine11=247283 engine12=251603 engine13=218661 engine14=228490 engine15=229610 
+worst engine 350133 ns per 64-sample block = 26.3 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== base round 2 throttled=0x80000 temp_milliC=70369 arm_measured_hz=1400000000
+engine0=338093 engine1=241210 engine2=246113 engine3=276301 engine4=286620 engine5=234992 engine6=236278 engine7=218040 engine8=262092 engine9=244168 engine10=249665 engine11=256705 engine12=254667 engine13=224877 engine14=235876 engine15=255995 
+worst engine 338093 ns per 64-sample block = 25.4 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== tune-a53 round 2 throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+engine0=310481 engine1=255242 engine2=262153 engine3=253925 engine4=297396 engine5=222473 engine6=254122 engine7=213487 engine8=265086 engine9=223525 engine10=239983 engine11=256207 engine12=248833 engine13=223733 engine14=234540 engine15=235598 
+worst engine 310481 ns per 64-sample block = 23.3 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== lto round 2 throttled=0x80000 temp_milliC=70369 arm_measured_hz=1400000000
+engine0=309415 engine1=236204 engine2=242223 engine3=252259 engine4=301944 engine5=220771 engine6=250112 engine7=211047 engine8=244007 engine9=222770 engine10=238856 engine11=249556 engine12=247033 engine13=241506 engine14=232002 engine15=263107 
+worst engine 309415 ns per 64-sample block = 23.2 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== tune-a53-lto round 2 throttled=0x80008 temp_milliC=69832 arm_measured_hz=1200000000
+engine0=349699 engine1=235092 engine2=265424 engine3=251689 engine4=300865 engine5=219096 engine6=232445 engine7=211125 engine8=244026 engine9=220958 engine10=260638 engine11=257887 engine12=245346 engine13=220943 engine14=230748 engine15=231107 
+worst engine 349699 ns per 64-sample block = 26.2 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+aloop=11068
+
+== engines 3 to 15 (each held one voice in every run)
+base r1 one-voice engines 3-15 mean 241526 median 237335 ns/block n=13 | throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+tune-a53 r1 one-voice engines 3-15 mean 241722 median 237397 ns/block n=13 | throttled=0x80008 temp_milliC=69832 arm_measured_hz=1200000000
+lto r1 one-voice engines 3-15 mean 237175 median 232579 ns/block n=13 | throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+tune-a53-lto r1 one-voice engines 3-15 mean 235107 median 231074 ns/block n=13 | throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400002000
+base r2 one-voice engines 3-15 mean 248944 median 249665 ns/block n=13 | throttled=0x80000 temp_milliC=70369 arm_measured_hz=1400000000
+tune-a53 r2 one-voice engines 3-15 mean 243762 median 239983 ns/block n=13 | throttled=0x80000 temp_milliC=69832 arm_measured_hz=1400000000
+lto r2 one-voice engines 3-15 mean 244228 median 244007 ns/block n=13 | throttled=0x80000 temp_milliC=70369 arm_measured_hz=1400000000
+tune-a53-lto r2 one-voice engines 3-15 mean 240529 median 232445 ns/block n=13 | throttled=0x80008 temp_milliC=69832 arm_measured_hz=1200000000
