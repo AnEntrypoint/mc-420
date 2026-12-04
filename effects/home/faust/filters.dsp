@@ -26,9 +26,9 @@ with {
 
 lpMaxFreq = SR * 0.45;
 lpG(cutoff) = tan(PI * min(20.0 * pow(1000.0, cutoff), lpMaxFreq) / SR);
-lpQ12(res)  = 0.70710678 + res * (8.0 - 0.70710678);
+lpQ12(res)  = 0.70710678 + res * (11.2 - 0.70710678);
 lpQ24a      = 0.54119610;
-lpQ24b(res) = 1.30656296 + res * (14.6 - 1.30656296);
+lpQ24b(res) = 1.30656296 + res * (20.44 - 1.30656296);
 
 svfLP(g, k, x) = (blk ~ si.bus(2) : (!, !, _))
 with {
