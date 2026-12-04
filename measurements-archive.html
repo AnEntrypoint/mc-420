@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5a0b3f9e4b72707d9d91bbdb8fbb806630bc1881">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=530219a878a6dc1d539bc72eb7a78a2a9819b553">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1869,6 +1869,61 @@ on references).</p>
   <li>Late synth blocks at 1.2 GHz were 32 to 58 per run; at 1.4 GHz 5 to 15.</li>
   <li>The queue-depth refill adds no measurable latency; across both clocks four refill runs had 2 to 4 xruns, four runs without had 2, 107, 831 and 1464. It is the default (<code class="language-plaintext highlighter-rouge">playback_refill = 0</code> turns it off).</li>
   <li>Core 3 single-note windows and tap digital spikes now read the inline level. Four-voice chord windows still clip the capture; inline sheds to fewer voices, so chords are not comparable between the two.</li>
+</ul>
+
+<p><a id="pi3-midi-flood-split-2026-12-04"></a></p>
+<h2 id="pi3-midi-flood-split-2026-12-04">pi3-midi-flood-split-2026-12-04</h2>
+
+<p>25a795c7, 1.4 GHz, one 40 s Focusrite run per cell. Logs: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/midi-ab-full-clock-25a795c7.log</code>, <code class="language-plaintext highlighter-rouge">midi-flood-split-25a795c7.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>injected during the notes</th>
+      <th>spikes per minute</th>
+      <th>lost-microframe (+6 sample) shifts</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>notes only</td>
+      <td>188, 182, 198, 168</td>
+      <td>93, 61</td>
+    </tr>
+    <tr>
+      <td>pad 6 toggled every 125 ms</td>
+      <td>202</td>
+      <td>70</td>
+    </tr>
+    <tr>
+      <td>dial CC every 5 ms</td>
+      <td>420</td>
+      <td>102</td>
+    </tr>
+    <tr>
+      <td>unbound CC every 5 ms, into aloop over tcp/9401</td>
+      <td>468, 515</td>
+      <td>121 (the 515 run)</td>
+    </tr>
+    <tr>
+      <td>the same bytes every 5 ms over UDP to another process</td>
+      <td>248, 248</td>
+      <td>99, 87</td>
+    </tr>
+    <tr>
+      <td>all of the first three together</td>
+      <td>447, 539</td>
+      <td>not read</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>Tap digital spikes were 0 or 1 in the single-part runs: the extra spikes arise after aloop’s output.</li>
+  <li>A stream of 200 messages per second costs the same whether the CC is bound or not. The same traffic outside aloop raises the count far less.</li>
+  <li>Per-thread CPU over 10 s, notes only -&gt; CC into aloop: MIDI input thread 177 -&gt; 800 ms (about 175 us per message), both dwc2 interrupt threads 4577 -&gt; 5037 ms, audio and Surge threads 11102 -&gt; 11764 ms.</li>
+  <li>The thread ran its whole housekeeping and LED pass once per received message; it now runs it at most every 10 ms.</li>
+  <li>The injection is TCP over loopback, not the APC Key 25’s USB path.</li>
 </ul>
 
 
