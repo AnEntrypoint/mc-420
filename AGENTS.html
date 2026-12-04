@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f473e5e3ff754c24bcc4f5bbb6627ff3a4101248">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1949538880e84ca69466b67bd54a7597fe5b224a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -96,7 +96,7 @@
   <li>NEVER per-block <code class="language-plaintext highlighter-rouge">fprintf</code> on the audio path: rate tracks live audio, so silence hides it and the log fills the disk. (archive#per-block-fprintf)</li>
   <li>Telemetry QUERY-ONLY: UDP <code class="language-plaintext highlighter-rouge">status</code> -&gt; <code class="language-plaintext highlighter-rouge">&lt;device-ip&gt;:4445</code> -&gt; JSON; no <code class="language-plaintext highlighter-rouge">/run/aloop/telemetry.json</code>; field list in <code class="language-plaintext highlighter-rouge">src/control/telemetry.cpp</code>, never cache it. <code class="language-plaintext highlighter-rouge">core_busy</code> UNDERCOUNTS (only <code class="language-plaintext highlighter-rouge">compute()</code>): cross-check <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> vs <code class="language-plaintext highlighter-rouge">/proc/uptime</code>. Zone pins are invisible: <code class="language-plaintext highlighter-rouge">g_telem.recordedBeats</code> reads ParamStore, pins write Faust ZONE POINTERS. The Pi clock is UNSET: cross-device log correlation needs an offset.</li>
   <li>Shared tree, one writer: take <code class="language-plaintext highlighter-rouge">.gm/locks/&lt;repo&gt;.writer</code> with <code class="language-plaintext highlighter-rouge">set -o noclobber</code> before editing, release when the commit lands; a dead or 10-15 min idle holder is quarantined, never waited on; finding it held, verify read-only. Commit by explicit path, push by full sha; a non-<code class="language-plaintext highlighter-rouge">main</code> branch at a git step is a residual. Never <code class="language-plaintext highlighter-rouge">git reset --hard</code> without echoing the target path in the same command (cwd resets between calls).</li>
-  <li>Branches consolidate onto <code class="language-plaintext highlighter-rouge">main</code>, then delete (local + remote) once <code class="language-plaintext highlighter-rouge">git log main..&lt;branch&gt;</code> is empty; never delete <code class="language-plaintext highlighter-rouge">origin/gh-pages</code>. <code class="language-plaintext highlighter-rouge">run-all-verifications.js</code> exit 2 = skipped.</li>
+  <li>Branches consolidate onto <code class="language-plaintext highlighter-rouge">main</code>, then delete (local + remote) once <code class="language-plaintext highlighter-rouge">git log main..&lt;branch&gt;</code> is empty; never delete <code class="language-plaintext highlighter-rouge">origin/gh-pages</code>.</li>
 </ul>
 
 <h1 id="device-image-and-boot">Device, image and boot</h1>
