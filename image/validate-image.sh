@@ -29,7 +29,7 @@ validate_apkovl() {
   INV=$(tar -tzf "$APKOVL_PATH" 2>/dev/null || true)
   for p in etc/local.d/10-rt-tune.start etc/local.d/20-usb-gadget.start \
            etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-controls.conf \
-           etc/runlevels/default/aloop; do
+           etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
   if echo "$INV" | grep -q 'opt/aloop/aloop$'; then

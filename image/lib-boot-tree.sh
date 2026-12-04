@@ -225,6 +225,7 @@ SVC
     ln -sf "$1" "$2" 2>/dev/null || : > "$2"
   }
   rl_enable /etc/init.d/local  "$OVL/etc/runlevels/boot/local"
+  rl_enable /etc/init.d/loopback "$OVL/etc/runlevels/boot/loopback"
   rl_enable /etc/init.d/aloop  "$OVL/etc/runlevels/default/aloop"
   rl_enable /etc/init.d/autoap "$OVL/etc/runlevels/default/autoap"
 
