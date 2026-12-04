@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d62b6909a79e939744a3a9a6f27ac7f6f39f1c9b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a188b326e90a25c76ec9b89998f280266556becc">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1597,6 +1597,98 @@ on references).</p>
 <h2 id="pi3-process-cut-2026-12-04">pi3-process-cut-2026-12-04</h2>
 
 <p>Pi 3B, long-running userspace processes: before init, syslogd, sshd, autoap.sh, hostapd, dnsmasq, six gettys and aloop (13); after cutting <code class="language-plaintext highlighter-rouge">tty2</code>-<code class="language-plaintext highlighter-rouge">tty6</code> from <code class="language-plaintext highlighter-rouge">/etc/inittab</code>, 8. OpenRC services 15 (sysinit 5, boot 7, default 3) and 3 <code class="language-plaintext highlighter-rouge">local.d</code> scripts, unchanged. Memory in use moved 120 kB. Start command: none at boot (the <code class="language-plaintext highlighter-rouge">aloop</code> service starts itself); by hand <code class="language-plaintext highlighter-rouge">rc-service aloop restart</code>. Applied live and in <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code> (not yet booted from a built image). One run after the cut (<code class="language-plaintext highlighter-rouge">synth_core = -1</code>, no MIDI traffic, 29 s scored) read 164 spikes per minute against 155 before.</p>
+
+<p><a id="pi3-pop-attribution-2026-12-04"></a></p>
+<h2 id="pi3-pop-attribution-2026-12-04">pi3-pop-attribution-2026-12-04</h2>
+
+<p>Pi 3B+, AIR 192 into Focusrite input 1, <code class="language-plaintext highlighter-rouge">synth-notes.sh 15 2 inline|core3</code>, 60 s capture, hyperagent <code class="language-plaintext highlighter-rouge">discontinuity-spikes.cjs</code> at f9f579e. 645475a0 adds the tap (<code class="language-plaintext highlighter-rouge">debug_tap_seconds = 45</code>: master, synth, loop and input chain, plus xrun and late-block marks). <code class="language-plaintext highlighter-rouge">attribute.js</code> fits a 128-tap filter from the tap to the 33 ms before each capture spike (control residual 0.0017, the capture noise floor) and asks whether a time shift explains the samples after it. Logs: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/tap-attribution-7ddafec7-645475a0.log</code>, <code class="language-plaintext highlighter-rouge">usb-irq-priority-ab-645475a0.log</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>run, one 40 s each</th>
+      <th>Focusrite spikes</th>
+      <th>per minute</th>
+      <th>device xruns at end</th>
+      <th>spikes in aloop output (45 s)</th>
+      <th>clean time shifts (+6 samples)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>7ddafec7 core 3</td>
+      <td>2106</td>
+      <td>3159</td>
+      <td>1521</td>
+      <td>no tap</td>
+      <td>no tap</td>
+    </tr>
+    <tr>
+      <td>7ddafec7 inline</td>
+      <td>66</td>
+      <td>99</td>
+      <td>26</td>
+      <td>no tap</td>
+      <td>no tap</td>
+    </tr>
+    <tr>
+      <td>645475a0 core 3</td>
+      <td>4394</td>
+      <td>6591</td>
+      <td>3807</td>
+      <td>94, all synth, 79 at a block edge</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>645475a0 inline</td>
+      <td>100</td>
+      <td>150</td>
+      <td>48</td>
+      <td>14, at note onsets</td>
+      <td>33 (25)</td>
+    </tr>
+    <tr>
+      <td>645475a0 inline, USB threads FIFO 90</td>
+      <td>39</td>
+      <td>58.5</td>
+      <td>11</td>
+      <td>17</td>
+      <td>22 (14)</td>
+    </tr>
+    <tr>
+      <td>645475a0 core 3, USB threads FIFO 90</td>
+      <td>5180</td>
+      <td>7770</td>
+      <td>4670</td>
+      <td>100</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>645475a0 inline, USB threads FIFO 50</td>
+      <td>36</td>
+      <td>54</td>
+      <td>17</td>
+      <td>12</td>
+      <td>13 (9)</td>
+    </tr>
+    <tr>
+      <td>645475a0 core 3, USB threads FIFO 50</td>
+      <td>528</td>
+      <td>792</td>
+      <td>63</td>
+      <td>74, 49 late blocks</td>
+      <td>9 (4)</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li>Pops without xruns: after the spike the analog output matches aloop’s own output shifted by +6 samples (one 125 us USB microframe skipped) or by about -24 to -36 (inserted), down to the noise floor. aloop wrote the samples; they were lost or delayed on the USB playback path, and ALSA counted nothing.</li>
+  <li>Core 3 digital pops are late synth blocks replaced by silence (46 silent blocks after signal against 94 spikes in the first tapped run).</li>
+  <li>Core 3 totals follow an xrun storm that begins at the first note and ends anywhere from 8 s to the end of the run; loop and input channels of the tap carry no spikes. Its cause is not found.</li>
+  <li>Raising <code class="language-plaintext highlighter-rouge">irq/51-*</code> from FIFO 50 to 90 shows no gain: inline 39 against 36, and two inline runs at 50 read 100 and 36, so one run per side cannot resolve less than about 3 times.</li>
+  <li><code class="language-plaintext highlighter-rouge">irq 51</code> (dwc2) arrives about 2600 times per second on each of the four cores, isolated ones included; <code class="language-plaintext highlighter-rouge">echo 4 &gt; /proc/irq/51/smp_affinity</code> is refused (<code class="language-plaintext highlighter-rouge">irq-affinity-refused-7ddafec7.log</code>). The downstream <code class="language-plaintext highlighter-rouge">bcm2836_arm_irqchip_spin_gpu_irq</code> rotates the shared GPU interrupt over every active core; 730e2609 limits it to housekeeping cores in the CI kernel, not yet booted.</li>
+</ul>
 
 
       </section>
