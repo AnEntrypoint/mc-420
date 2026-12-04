@@ -6,13 +6,13 @@
 
 | Job | Runner | Architecture | Output artifact |
 | --- | --- | --- | --- |
-| `home-fx-lv2` | `ubuntu-24.04-arm` | aarch64, musl via alpine docker, `-mcpu=cortex-a72` | `home-fx-lv2` (effects/home) |
+| `home-fx-lv2` | `ubuntu-24.04-arm` | aarch64, musl via alpine docker | `home-fx-lv2` (effects/home) |
 | `guitar-lofi-fx-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `guitar-lofi-fx-lv2` |
 | `pitchtracker-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `pitchtracker-lv2` |
 | `delayverb-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `delayverb-lv2` |
 | `home-fx-lv2-x64` | `ubuntu-24.04` | x86_64, native (no docker) | `home-fx-lv2-x64` (effects/home-x64) |
 
-The arm64 jobs are the device builds (Pi 4 aarch64). The x64 target is the same home stack built from the same flags on an x86_64 runner, so both architectures compile from one recipe. Only the C++ step differs: the x64 job links natively with `g++` and does not use `-mcpu=cortex-a72` or alpine.
+The arm64 jobs are the device builds (one generic aarch64 binary, no `-mcpu`). The x64 target is the same home stack built from the same flags on an x86_64 runner, so both architectures compile from one recipe. Only the C++ step differs: the x64 job links natively with `g++` and does not use alpine.
 
 ## Running the x64 target
 
