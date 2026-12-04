@@ -1210,3 +1210,8 @@ Resonance maximum raised 40 %: `lpQ12` tops at 11.2 (was 8.0), `lpQ24b` at 20.44
 
 - Peaks rise 0.3 to 1.8 dB, rms 0.2 to 1.5 dB. One case now passes 0 dBFS: the saw at dial 0.35 on the 12 dB slope, +1.1 dB, 0.33 % of samples. Louder input than -12 dBFS peak goes over further at the resonance.
 - Not measured on hardware; no high-pass resonance mapping exists.
+
+<a id="pi3-surge-pgo-shipped-2026-12-04"></a>
+## pi3-surge-pgo-shipped-2026-12-04
+
+The bench from the release build of 40ce5b7b (build-binary run 47407706711) against the baseline bench, Pi 3B+ core 3, mean ns per 64-sample block per voice (engines 3 to 15): 239030 against 233050, 239228 against 231516. 2.5 and 3.2 % less, below the 4.1 % of the trial build. Log: `docs/pi3-synth-2026-12-04/surge-pgo-shipped-40ce5b7b.log`.

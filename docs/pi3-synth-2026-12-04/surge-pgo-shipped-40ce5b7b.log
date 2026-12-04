@@ -1,0 +1,24 @@
+surge_bench of build-binary run 47407706711 (40ce5b7b, profile guided, as shipped) against the baseline bench of run 47403169994, Pi 3B+ core 3, aloop stopped: VARIANTS="base ship" tools/pi-window/surge-flags.sh
+
+== base round 1 throttled=0x80000 temp_milliC=68756 arm_measured_hz=1400000000
+engine0=355527 engine1=285008 engine2=243840 engine3=253752 engine4=284001 engine5=221524 engine6=234940 engine7=212083 engine8=245458 engine9=222905 engine10=239669 engine11=253048 engine12=249010 engine13=222746 engine14=234268 engine15=233986 
+worst engine 355527 ns per 64-sample block = 26.7 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== ship round 1 throttled=0x80000 temp_milliC=68756 arm_measured_hz=1400000000
+engine0=338784 engine1=278412 engine2=238173 engine3=246833 engine4=272453 engine5=216402 engine6=229699 engine7=208010 engine8=240163 engine9=218543 engine10=234545 engine11=247929 engine12=241904 engine13=218440 engine14=226481 engine15=228247 
+worst engine 338784 ns per 64-sample block = 25.4 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== base round 2 throttled=0x80000 temp_milliC=69294 arm_measured_hz=1399998000
+engine0=354957 engine1=284834 engine2=243063 engine3=253550 engine4=284451 engine5=222138 engine6=235168 engine7=211805 engine8=246171 engine9=223092 engine10=239907 engine11=253303 engine12=248661 engine13=222866 engine14=233976 engine15=234876 
+worst engine 354957 ns per 64-sample block = 26.6 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+== ship round 2 throttled=0x80000 temp_milliC=69294 arm_measured_hz=1400000000
+engine0=337131 engine1=277497 engine2=237423 engine3=245946 engine4=271026 engine5=215062 engine6=228000 engine7=206338 engine8=237679 engine9=217405 engine10=233430 engine11=247064 engine12=239773 engine13=216147 engine14=224776 engine15=227064 
+worst engine 337131 ns per 64-sample block = 25.3 % of one core at 48000 Hz with 4 voices
+surge-bench: PASS
+
+== engines 3 to 15, ns per 64-sample block
+base r1 mean 239030 n=13
+ship r1 mean 233050 n=13
+base r2 mean 239228 n=13
+ship r2 mean 231516 n=13
