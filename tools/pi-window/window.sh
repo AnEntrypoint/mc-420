@@ -31,7 +31,7 @@ sleep 2
 for i in $(seq 1 10); do ping -c1 -W1 -I "$IF" "$PI" >/dev/null 2>&1 && break; done
 rc=255
 for i in 1 2 3 4; do
-  SSH_ASKPASS="$D/ask" SSH_ASKPASS_REQUIRE=force setsid -w ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=6 "root@$PI" sh -s "$@" < "$SCRIPT"
+  SSH_ASKPASS="$D/ask" SSH_ASKPASS_REQUIRE=force setsid -w ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=6 "root@$PI" "${ALOOP_PI_CMD:-sh -s $*}" < "$SCRIPT"
   rc=$?
   [ $rc -ne 255 ] && break
   sleep 3

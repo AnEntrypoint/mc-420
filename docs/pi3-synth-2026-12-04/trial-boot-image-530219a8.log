@@ -1,0 +1,125 @@
+trial boot (tryboot) of the pi3 SD tree from build-image run 47388197520 (530219a8): kernel 6.12.120-aloop-rt+ from build-rt-kernel 47358990768 (730e2609, irq-bcm2836 patch), aloop md5 6c685534
+uptime = 123.45
+kernel = 6.12.120-aloop-rt+ #1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026
+realtime = absent
+cmdline = coherent_pool=1M 8250.nr_uarts=1 snd_bcm2835.enable_headphones=0 cgroup_disable=memory bcm2708_fb.fbwidth=656 bcm2708_fb.fbheight=416 bcm2708_fb.fbswap=1 vc_mem.mem_base=0x3ec00000 vc_mem.mem_size=0x40000000  modules=loop,squashfs,sd-mod,usb-storage quiet console=tty1 isolcpus=domain,managed_irq,1,3 nohz_full=1,3 rcu_nocbs=1,3 rcu_nocb_poll threadirqs quiet loglevel=3 apkovl=/media/mmcblk0p1/trial.ovl.gz panic=10
+isolated = 1,3
+nohz_full = 1,3
+present = 0-3
+nproc = 2
+getconf_conf = 2
+rt_runtime = 950000/1000000
+cpu0 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu1 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu2 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu3 governor = performance cur=1400000 max=1400000 idle_states=0
+lowlatency = Y
+modprobe_conf = options snd-usb-audio lowlatency=1
+snd_params = autoclock delayed_register device_setup enable id ignore_ctl_error implicit_fb index lowlatency pid quirk_alias quirk_flags skip_validation use_vmalloc vid 
+throttled = throttled=0x0 temp_milliC=68756 arm_measured_hz=1400146000
+temp = 68756
+hwmon = cpu_thermal ; rpi_volt 0; 
+== irq affinity
+irq 104 affinity=f effective=0 mmc1 
+irq 181 affinity=f effective=0 kvm guest vtimer 
+irq 183 affinity=f effective=0 arm-pmu 
+irq 2 affinity=f effective=0 3f00b880.mailbox 
+irq 3 affinity=f effective=0 VCHIQ doorbell 
+irq 51 affinity=f effective=0 3f980000.usb dwc2_hsotg:usb1 
+irq 58 affinity=f effective=0 bcm2708_fb DMA 
+irq 60 affinity=f effective=0 DMA IRQ 
+irq 62 affinity=f effective=0 DMA IRQ 
+irq 95 affinity=f effective=0 3f804000.i2c 
+irq 98 affinity=f effective=0 mmc0 
+default_affinity = f
+== interrupts delta over 5 s
+2: cpu0=2 cpu1=0 cpu2=1 cpu3=0  ARMCTRL-level 1 Edge 3f00b880.mailbox
+51: cpu0=27600 cpu1=0 cpu2=27617 cpu3=0  ARMCTRL-level 41 Edge 3f980000.usb, dwc2_hsotg:usb1
+60: cpu0=4 cpu1=0 cpu2=0 cpu3=0  ARMCTRL-level 50 Edge DMA IRQ
+95: cpu0=2 cpu1=0 cpu2=2 cpu3=0  ARMCTRL-level 85 Edge 3f804000.i2c
+104: cpu0=378 cpu1=0 cpu2=366 cpu3=0  ARMCTRL-level 94 Edge mmc1
+180: cpu0=9178 cpu1=0 cpu2=9471 cpu3=0  bcm2836-timer 1 Edge arch_timer
+IPI0: cpu0=28420 cpu1=3755 cpu2=28398 cpu3=0  Rescheduling interrupts
+IPI1: cpu0=2895 cpu1=0 cpu2=3011 cpu3=0  Function call interrupts
+IPI5: cpu0=1913 cpu1=0 cpu2=1823 cpu3=0  IRQ work interrupts
+== softirqs delta 5 s
+HI: cpu0=10723 cpu1=0 cpu2=10864 cpu3=0
+TIMER: cpu0=2483 cpu1=0 cpu2=2220 cpu3=0
+NET_TX: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+NET_RX: cpu0=17 cpu1=0 cpu2=44 cpu3=0
+BLOCK: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+IRQ_POLL: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+TASKLET: cpu0=303 cpu1=0 cpu2=344 cpu3=0
+SCHED: cpu0=1690 cpu1=0 cpu2=2532 cpu3=0
+HRTIMER: cpu0=3795 cpu1=0 cpu2=4275 cpu3=0
+RCU: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+== threads able to run or last run on core 3 (and aloop threads)
+aloop tid=1386 comm=aloop last_cpu=0 allowed=0,2 rt=0 policy=0 ticks=72
+aloop tid=1433 comm=aloop last_cpu=0 allowed=0,2 rt=40 policy=1 ticks=158
+aloop tid=1435 comm=aloop last_cpu=1 allowed=1 rt=95 policy=1 ticks=2250
+aloop tid=1437 comm=aloop last_cpu=0 allowed=0,2 rt=41 policy=1 ticks=10
+aloop tid=1438 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=4
+aloop tid=1439 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=78
+aloop tid=1440 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=2
+aloop tid=1443 comm=aloop last_cpu=2 allowed=0,2 rt=0 policy=0 ticks=4
+aloop tid=1445 comm=aloop last_cpu=3 allowed=3 rt=95 policy=1 ticks=0
+aloop tid=1480 comm=Link Main last_cpu=2 allowed=2 rt=0 policy=0 ticks=44
+aloop tid=1481 comm=Link Dispatcher last_cpu=2 allowed=2 rt=0 policy=0 ticks=1
+other pid=46 tid=46 comm=cpuhp/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=0
+other pid=47 tid=47 comm=irq_work/3 last_cpu=3 allowed=3 rt=1 policy=1 ticks=0
+other pid=48 tid=48 comm=migration/3 last_cpu=3 allowed=3 rt=99 policy=1 ticks=0
+other pid=49 tid=49 comm=rcuc/3 last_cpu=3 allowed=3 rt=1 policy=1 ticks=0
+other pid=50 tid=50 comm=ksoftirqd/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=0
+other pid=51 tid=51 comm=kworker/3:0 last_cpu=0 allowed=3 rt=0 policy=0 ticks=0
+other pid=52 tid=52 comm=kworker/3:0H last_cpu=0 allowed=3 rt=0 policy=0 ticks=0
+other pid=73 tid=73 comm=backlog_napi/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=0
+== log
+[boot] process start               14.033 s
+[aloop] 4 CPU core(s): audio on core 1, user FX on core 3, Link and control on core 2
+[boot] sample pool locked          14.458 s
+[boot] control ready               14.461 s
+[boot] instrument open             14.538 s
+[boot] effects loaded              14.641 s
+[boot] first audio block           14.583 s
+[synth] surge engine ready: 32-sample blocks, 4 voices, 48000 Hz
+[synth] rendering on core 3, one 64-sample block ahead
+== rt-tune log
+== runlevels
+/etc/runlevels/boot: bootmisc hostname local loopback modules swclock sysctl syslog 
+/etc/runlevels/default: aloop autoap sshd 
+/etc/runlevels/nonetwork: 
+/etc/runlevels/shutdown: killprocs mount-ro savecache 
+/etc/runlevels/sysinit: devfs dmesg hwdrivers mdev modloop 
+== local.d
+10-rt-tune.start 20-usb-gadget.start 25-usb-automount.start README 
+== processes
+PID   PPID  COMMAND          COMMAND
+    1     0 init             /sbin/init
+ 1244     1 syslogd          /sbin/syslogd -t -n
+ 1386     1 aloop            /opt/aloop/aloop --config /etc/aloop.conf
+ 1412     1 autoap.sh        {autoap.sh} /bin/sh /opt/aloop/autoap.sh
+ 1420     1 getty            /sbin/getty 38400 tty1
+ 1472     1 hostapd          hostapd -B /etc/aloop-net/hostapd.conf
+ 1478     1 dnsmasq          dnsmasq -C /etc/aloop-net/dnsmasq.conf
+ 3165  1412 sleep            sleep 15
+== lo
+lo        Link encap:Local Loopback  
+          inet addr:127.0.0.1  Mask:255.0.0.0
+== inittab
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+tty1::respawn:/sbin/getty 38400 tty1
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown
+== irq51 line
+           CPU0       CPU1       CPU2       CPU3       
+ 51:     728521          0     728327          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+ssh rc=0
+
+== promoted (tools/pi-window/promote-tryboot.sh) and rebooted normally; rt-tune run by hand on the trial boot:
+[rt-tune] 4 CPU core(s): audio cores 1 3, control core 2
+[rt-tune] governor=performance, deep C-states disabled on cores: 1 3
+[rt-tune] network/USB IRQ affinity to control core 2 (mask 4): 0 accepted, 3 refused by the interrupt controller
+[rt-tune] sched_rt_runtime_us -> 950000 of 1000000
+normal boot, uptime 68.83 s: 6.12.120-aloop-rt+ PREEMPT_RT, no apkovl= argument, aloop md5 6c685534, one getty in inittab, runlevel boot has loopback, irq 51: 349232 0 349498 0
