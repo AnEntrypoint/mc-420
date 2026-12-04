@@ -1,0 +1,7 @@
+captured 2026-12-04T06:25:09.215Z
+t=1267.25 c1 xruns=37 busy=0,40,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.358,"peak":0.0898,"shed":4,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=13609882 temp=62300
+t=1297.37 c4 xruns=43 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.305,"peak":0.1371,"shed":5,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=13921085 temp=62838
+t=1317.50 c8 xruns=69 busy=0,38,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.333,"peak":0.1341,"shed":6,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=14129422 temp=62300
+t=1327.80 dials xruns=109 busy=0,35,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.360,"peak":0.0650,"shed":7,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=14235847 temp=62838
+t=1336.40 sdials xruns=142 busy=0,34,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.338,"peak":0.1890,"shed":7,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=14324541 temp=63376
+t=1365.53 c1 xruns=165 busy=0,42,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.315,"peak":0.1798,"shed":7,"late":0,"arena_fallbacks":0 play=7 gaps=0 irq=14627198 temp=63376

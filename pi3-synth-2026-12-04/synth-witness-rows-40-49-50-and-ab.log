@@ -1,0 +1,40 @@
+captured 2026-12-04T08:03:34.709Z
+t=7098.54 loops xruns=2 busy=0,23,0,0 eng=false v=0 cap=4 load=0.000 peak=0.0000 shed=0 late=0 arena=0 temp=false1
+t=7103.44 r40-begin xruns=2 busy=0,19,0,0 eng=true v=0 cap=4 load=0.000 peak=0.0000 shed=0 late=0 arena=0 temp=true1
+t=7107.07 engine0 xruns=410 busy=0,40,0,0 eng=true v=1 cap=4 load=0.398 peak=0.0689 shed=0 late=1 arena=0 temp=true1
+t=7111.21 engine1 xruns=913 busy=0,33,0,0 eng=true v=1 cap=4 load=0.322 peak=0.1003 shed=0 late=1 arena=0 temp=true1
+t=7115.35 engine2 xruns=985 busy=0,35,0,0 eng=true v=1 cap=4 load=0.337 peak=0.1200 shed=0 late=1 arena=0 temp=true1
+t=7119.48 engine3 xruns=985 busy=0,39,0,0 eng=true v=1 cap=4 load=0.299 peak=0.0999 shed=0 late=2 arena=0 temp=true1
+t=7123.64 engine4 xruns=985 busy=0,41,0,0 eng=true v=1 cap=4 load=0.382 peak=0.1324 shed=0 late=2 arena=0 temp=true1
+t=7127.78 engine5 xruns=985 busy=0,33,0,0 eng=true v=1 cap=4 load=0.286 peak=0.0930 shed=0 late=2 arena=0 temp=true1
+t=7131.92 engine6 xruns=985 busy=0,37,0,0 eng=true v=1 cap=4 load=0.329 peak=0.0830 shed=0 late=3 arena=0 temp=true1
+t=7136.06 engine7 xruns=985 busy=0,36,0,0 eng=true v=1 cap=4 load=0.284 peak=0.0717 shed=0 late=3 arena=0 temp=true1
+t=7140.20 engine8 xruns=985 busy=0,39,0,0 eng=true v=1 cap=4 load=0.349 peak=0.1157 shed=0 late=3 arena=0 temp=true1
+t=7144.32 engine9 xruns=985 busy=0,38,0,0 eng=true v=1 cap=4 load=0.284 peak=0.0429 shed=0 late=3 arena=0 temp=true1
+t=7148.46 engine10 xruns=985 busy=0,28,0,0 eng=true v=1 cap=4 load=0.322 peak=0.0518 shed=0 late=3 arena=0 temp=true1
+t=7152.59 engine11 xruns=985 busy=0,35,0,0 eng=true v=1 cap=4 load=0.318 peak=0.0554 shed=0 late=4 arena=0 temp=true1
+t=7156.74 engine12 xruns=985 busy=0,39,0,0 eng=true v=1 cap=4 load=0.363 peak=0.0866 shed=0 late=5 arena=0 temp=true1
+t=7160.87 engine13 xruns=985 busy=0,35,0,0 eng=true v=1 cap=4 load=0.291 peak=0.0584 shed=0 late=5 arena=0 temp=true1
+t=7165.00 engine14 xruns=985 busy=0,38,0,0 eng=true v=1 cap=4 load=0.350 peak=0.0288 shed=0 late=5 arena=0 temp=true1
+t=7169.13 engine15 xruns=985 busy=0,41,0,0 eng=true v=1 cap=4 load=0.305 peak=0.0263 shed=0 late=5 arena=0 temp=true1
+t=7169.82 r40-end xruns=985 busy=0,25,0,0 eng=true v=1 cap=4 load=0.344 peak=0.0005 shed=0 late=6 arena=0 temp=true1
+t=7223.23 r50-1note-begin xruns=2 busy=0,19,0,0 eng=true v=0 cap=4 load=0.000 peak=0.0000 shed=0 late=0 arena=0 temp=true1
+t=7238.33 n1 xruns=662 busy=0,34,0,0 eng=true v=1 cap=4 load=0.336 peak=0.1334 shed=0 late=1 arena=0 temp=true1
+t=7253.44 n1 xruns=662 busy=0,39,0,0 eng=true v=1 cap=4 load=0.325 peak=0.1336 shed=0 late=1 arena=0 temp=true1
+t=7268.58 n1 xruns=662 busy=0,36,0,0 eng=true v=1 cap=4 load=0.342 peak=0.0871 shed=0 late=1 arena=0 temp=true1
+t=7283.68 n1 xruns=2453 busy=0,35,0,0 eng=true v=1 cap=4 load=0.356 peak=0.1337 shed=0 late=1 arena=0 temp=true1
+t=7283.86 r50-1note-end xruns=2476 busy=0,37,0,0 eng=true v=1 cap=4 load=0.440 peak=0.0623 shed=0 late=1 arena=0 temp=true1
+t=7287.05 r50-4note-begin xruns=2544 busy=0,26,0,0 eng=true v=0 cap=4 load=0.205 peak=0.0000 shed=0 late=1 arena=0 temp=true1
+t=7302.18 n4 xruns=2837 busy=0,41,0,0 eng=true v=4 cap=4 load=0.602 peak=0.3373 shed=0 late=76 arena=0 temp=true1
+t=7317.29 n4 xruns=2972 busy=0,43,0,0 eng=true v=4 cap=4 load=0.585 peak=0.1571 shed=0 late=150 arena=0 temp=true1
+t=7332.43 n4 xruns=2972 busy=0,41,0,0 eng=true v=4 cap=4 load=0.625 peak=0.3232 shed=0 late=222 arena=0 temp=true1
+t=7347.56 n4 xruns=2972 busy=0,45,0,0 eng=true v=4 cap=4 load=0.605 peak=0.1694 shed=0 late=295 arena=0 temp=true1
+t=7347.74 r50-4note-end xruns= busy=0,45,0,0 eng=true v=4 cap=4 load=0.605 peak=0.1694 shed=0 late=295 arena=0 temp=true1
+t=7350.94 r49-8note-begin xruns=2972 busy=0,24,0,0 eng=true v=0 cap=4 load=0.177 peak=0.0000 shed=0 late=310 arena=0 temp=true1
+t=7366.07 n8 xruns=2972 busy=0,43,0,0 eng=true v=3 cap=3 load=0.429 peak=0.2417 shed=1 late=343 arena=0 temp=true1
+t=7381.19 n8 xruns=2972 busy=0,45,0,0 eng=true v=3 cap=3 load=0.468 peak=0.2478 shed=1 late=389 arena=0 temp=true1
+t=7396.31 n8 xruns=2972 busy=0,37,0,0 eng=true v=3 cap=3 load=0.457 peak=0.1234 shed=1 late=423 arena=0 temp=true1
+t=7411.44 n8 xruns=2972 busy=0,42,0,0 eng=true v=3 cap=3 load=0.429 peak=0.1319 shed=1 late=464 arena=0 temp=true1
+t=7411.63 r49-8note-end xruns=2972 busy=0,41,0,0 eng=true v=3 cap=3 load=0.624 peak=0.2401 shed=1 late=467 arena=0 temp=true1
+[synth] surge engine ready: 32-sample blocks, 4 voices, 48000 Hz
+[synth] rendering on core 3, one 64-sample block ahead

@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=feacf88c7dba02c205dd54796ffc67fb6fced5e8">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=108bd99c654dde827b1ad57507e2d8866bc0847d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1195,6 +1195,46 @@ on references).</p>
 <h2 id="pi-3b-synth-thread-ab-2026-12-04-archivepi3-synth-thread-ab-2026-12-04">Pi 3B synth thread A/B 2026-12-04 (archive#pi3-synth-thread-ab-2026-12-04)</h2>
 
 <p>Source of <code class="language-plaintext highlighter-rouge">565b2083</code> on the Pi 3B (AIR 192, 3 loops, 4-core layout in every mode), <code class="language-plaintext highlighter-rouge">synth_core = -1</code> appended to <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code> for the inline runs, each run a fresh restart then four cycles of 1 note 15 s and 4 notes 15 s with no SSH session open. Inline: xruns 2 -&gt; 84 and 2 -&gt; 110 (0.6-0.8/s), spread over every interval, synth late 0. Worker on core 3: 2 -&gt; 2306 (2030 in the first 15 s with late 0, then 0 for 90 s, then 274) and 2 -&gt; 156 (two steps of 76 and 78, 0 otherwise), synth late 219 and 288. <code class="language-plaintext highlighter-rouge">/proc/asound/card0/pcm0p/sub0/status</code> playback <code class="language-plaintext highlighter-rouge">delay</code> sampled between 5 and 160 frames of the 128-frame buffer across both modes. The playback stream starts on its first period (<code class="language-plaintext highlighter-rouge">start_threshold</code> 64) with no prefill, and an xrun recovers only the stream that failed, so the playback cushion after a start or a recovery is whatever phase results. That this indeterminate cushion sustains the bursts is a hypothesis, not a witness; a defined restart of both streams with a fixed playback prefill raises latency in the low-cushion states and waits for the owner.</p>
+
+<p><a id="pi3-focusrite-spikes-2026-12-04"></a></p>
+<h2 id="pi3-focusrite-spikes-2026-12-04">pi3-focusrite-spikes-2026-12-04</h2>
+
+<p>Pi 3B+ flashed from 2b948ba9, binary hot-deployed from CI build-binary run 47288834601 (f473e5e3, same source as feacf88c; md5 8f474a45), AIR 192 output into Focusrite input 1. Per config: <code class="language-plaintext highlighter-rouge">sh synth-notes.sh 2 2 core3|inline</code> on the device (restart, engage Surge, 40 s of 8 s single note C4 and 8 s four-note chord with 2 s gaps, velocity 0x64, twice), <code class="language-plaintext highlighter-rouge">sh tools/pi-window/capture.sh &lt;raw&gt; 75</code> on the host, <code class="language-plaintext highlighter-rouge">node tools/pi-window/score.js &lt;raw&gt; &lt;hyperagent&gt;/scripts/discontinuity-spikes.cjs 40</code> (channel 1 extracted from the 20-channel stream; 40 s from note onset).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>spikes / 40 s</th>
+      <th>per minute</th>
+      <th>single note, 14 s steady, per minute</th>
+      <th>chord, 14 s steady, per minute</th>
+      <th>full-scale samples</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>default, Surge on core 3</td>
+      <td>1064</td>
+      <td>1596</td>
+      <td>2224</td>
+      <td>1676 (clipped)</td>
+      <td>35348</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">synth_core = -1</code></td>
+      <td>59</td>
+      <td>88.5</td>
+      <td>77</td>
+      <td>99</td>
+      <td>13</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Device xruns over the same 40 s on core 3: 2 -&gt; 3223, synth late 58, voice cap 4. Four-note chords on core 3 drive Focusrite input 1 to full scale (its pad and Air settings are left alone), so the single-note column is the unclipped comparison; <code class="language-plaintext highlighter-rouge">synth_core = -1</code> capped the chord at fewer voices.</p>
+
+<p><code class="language-plaintext highlighter-rouge">discontinuity-spikes.cjs</code> seeds its local RMS with the first 10 ms but then adds from 20 ms, so the second 10 ms of its input stays subtracted for the whole file. A slice that starts mid-note reads up to 3.7 times too many spikes (8224 against 2224 per minute here). <code class="language-plaintext highlighter-rouge">score.js</code> prefixes 40 ms of zeros to each slice, which makes the term zero, and drops spikes inside the prefix.</p>
 
 
       </section>
