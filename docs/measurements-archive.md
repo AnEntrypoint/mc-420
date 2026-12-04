@@ -1024,13 +1024,13 @@ Pi 3B+, AIR 192 into Focusrite input 1, `synth-notes.sh 15 2 inline|core3`, 60 s
 
 | bound during the window | skipped microframes per 30 s, each window |
 |---|---|
-| everything | 392, 339, 610, 1120, 570, 0 |
+| everything | 392, 339, 610, 1120, 570, 0, 0 |
 | neither full-speed device | 0, 0, 0, 0, 0 |
-| Crystalfontz as the only one of the three | 1834, 0, 0, 466 |
-| APC25 as the only one of the three | 1, 2813, 16, 709 |
+| Crystalfontz the only full-speed device (APC25 unbound, Ethernet bound or not) | 1834, 0, 0, 466 |
+| APC25 the only full-speed device (Crystalfontz unbound, Ethernet bound or not) | 1, 2813, 16, 709 |
 | both full-speed devices, no Ethernet | 531 |
 
-- Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 once.
+- Either full-speed device is enough; the high-speed Ethernet alone is not. A zero window with a full-speed device bound proves nothing: everything-bound also read 0 in two of seven.
 - dwc2 interrupts per second: 10634 everything bound, 9764 without the Crystalfontz, 8014 without both full-speed devices (SOF alone is 8000).
 - xruns counted by ALSA during every window: 0. The Focusrite attribution of the same loss is [pi3-pop-attribution-2026-12-04](#pi3-pop-attribution-2026-12-04).
 - Not fixed. Candidates, none measured: delay NAKed full-speed bulk retries longer in dwc2 (`DWC2_RETRY_WAIT_DELAY`, CI kernel), keep no read pending on the Crystalfontz except while awaiting its reply.
