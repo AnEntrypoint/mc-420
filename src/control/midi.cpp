@@ -83,7 +83,7 @@ MidiStats midiStats() {
 }
 
 void raiseMidiInputPriority(int audioPriority) {
-    const int prio = audioPriority - kMidiInputPriorityBelowAudio;
+    const int prio = std::min(audioPriority - 1, kMidiInputPriority);
     if (prio < 1) return;
     sched_param sp{};
     sp.sched_priority = prio;

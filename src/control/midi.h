@@ -65,7 +65,9 @@ void runMidiLoop(ParamStore& ps, const char* device, class AudioThread* audioFor
 
 int controlSurfaceCard();
 
-constexpr int kMidiInputPriorityBelowAudio = 5;
+constexpr int kUsbInterruptThreadPriority = 50;
+constexpr int kMidiInputPriority = kUsbInterruptThreadPriority - 10;
+constexpr int kMidiClockPriority = kUsbInterruptThreadPriority - 9;
 
 struct MidiStats {
     uint64_t events = 0;
