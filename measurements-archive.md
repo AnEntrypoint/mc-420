@@ -911,3 +911,33 @@ Same rig and binary as [pi3-focusrite-spikes-2026-12-04](#pi3-focusrite-spikes-2
 MIDI traffic raises the count 4.3 times with the inline synth and 6.4 times on core 3. The core-3 quiet-MIDI figure here (444) and in the baseline above (1596) are the same code with different dial settings and one run each: core-3 counts vary several-fold between runs. MIDI service time stayed at or under 428 us (`midi.max_input_us`).
 
 APC Key 25 on this boot: USB 09e8:0027, ALSA card 1 `A25` ("AKAI PROFESSIONAL,LP APC Key 25"), `/dev/snd/midiC1D0`, held by aloop, input overruns 0. `amidi` and `aconnect` are not in the image and the kernel has no sequencer node. `midi.events` did not move while untouched; notes and CC from the unit itself are not witnessed.
+
+<a id="pi3-head-start-spikes-2026-12-04"></a>
+## pi3-head-start-spikes-2026-12-04
+
+`duplex_restart = 1` (feb6b340, CI build-binary run 47333628585, md5 b4272d20): both streams are dropped, prepared and restarted with a two-period playback prefill (one period beyond the one being captured) at start and after any xrun. Same rig, notes and scoring as [pi3-midi-activity-spikes-2026-12-04](#pi3-midi-activity-spikes-2026-12-04), 40 s per run, notes only; `tools/pi-window/series.sh`.
+
+| config | spikes per minute (each run) | device xruns over the run | ALSA round trip, samples | looper latency bias, samples |
+|---|---|---|---|---|
+| core 3, switch off | 812, 600 | 622, 425 | 174.8, 171.0 | 238.8, 235.0 |
+| core 3, switch on | 3347, 3365 | 3150, 3161 | 115.5, 115.6 | 179.5, 179.6 |
+| synth_core = -1, switch off | 261 | 89 | 173.2 | 237.2 |
+| synth_core = -1, switch on | 3054 | 3337 | 104.3 | 168.3 |
+
+The fixed one-period head start is worse by 4 to 12 times. Its latency cost is negative: 55 to 69 samples (1.1 to 1.4 ms) less round trip, which is the cushion it lost. A running stream that has not just restarted queues about one period more than this prefill. The switch stays off.
+
+<a id="pi3-midi-split-spikes-2026-12-04"></a>
+## pi3-midi-split-spikes-2026-12-04
+
+Same binary b4272d20, switch off, one 40 s run each.
+
+| config | traffic added to the notes | spikes per minute | device xruns | controller output bytes |
+|---|---|---|---|---|
+| synth_core = -1 | none | 261 | 89 | 534 |
+| synth_core = -1 | dial CC, 180/s | 893 | 231 | 534 |
+| synth_core = -1 | pad 6 presses, 4/s | 317 | 62 | 1005 |
+| core 3 | none | 600, 812 | 425, 622 | 534 |
+| core 3 | dial CC | 2175 | 2576 | 534 |
+| core 3 | pad 6 presses | 1529 | 1900 | 1005 |
+
+Dial CC raises the count most and causes no controller output, so LED traffic over USB is not the main cause. Threads on the device: MIDI input SCHED_FIFO 90 and one more SCHED_FIFO 94 on cores 0 and 2, audio 95 on core 1, Surge worker 95 on core 3, the USB interrupt threads (`irq/51-3f980000.usb`, `irq/51-dwc2_hsotg:usb1`) SCHED_FIFO 50 on core 0.

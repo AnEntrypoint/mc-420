@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=218178447380b65342dd6981f135265e88d3486d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a4cbde090f4e7e05fde5689e3e3b8ac19cb6a877">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1291,6 +1291,118 @@ on references).</p>
 <p>MIDI traffic raises the count 4.3 times with the inline synth and 6.4 times on core 3. The core-3 quiet-MIDI figure here (444) and in the baseline above (1596) are the same code with different dial settings and one run each: core-3 counts vary several-fold between runs. MIDI service time stayed at or under 428 us (<code class="language-plaintext highlighter-rouge">midi.max_input_us</code>).</p>
 
 <p>APC Key 25 on this boot: USB 09e8:0027, ALSA card 1 <code class="language-plaintext highlighter-rouge">A25</code> (“AKAI PROFESSIONAL,LP APC Key 25”), <code class="language-plaintext highlighter-rouge">/dev/snd/midiC1D0</code>, held by aloop, input overruns 0. <code class="language-plaintext highlighter-rouge">amidi</code> and <code class="language-plaintext highlighter-rouge">aconnect</code> are not in the image and the kernel has no sequencer node. <code class="language-plaintext highlighter-rouge">midi.events</code> did not move while untouched; notes and CC from the unit itself are not witnessed.</p>
+
+<p><a id="pi3-head-start-spikes-2026-12-04"></a></p>
+<h2 id="pi3-head-start-spikes-2026-12-04">pi3-head-start-spikes-2026-12-04</h2>
+
+<p><code class="language-plaintext highlighter-rouge">duplex_restart = 1</code> (feb6b340, CI build-binary run 47333628585, md5 b4272d20): both streams are dropped, prepared and restarted with a two-period playback prefill (one period beyond the one being captured) at start and after any xrun. Same rig, notes and scoring as <a href="#pi3-midi-activity-spikes-2026-12-04">pi3-midi-activity-spikes-2026-12-04</a>, 40 s per run, notes only; <code class="language-plaintext highlighter-rouge">tools/pi-window/series.sh</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>spikes per minute (each run)</th>
+      <th>device xruns over the run</th>
+      <th>ALSA round trip, samples</th>
+      <th>looper latency bias, samples</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>core 3, switch off</td>
+      <td>812, 600</td>
+      <td>622, 425</td>
+      <td>174.8, 171.0</td>
+      <td>238.8, 235.0</td>
+    </tr>
+    <tr>
+      <td>core 3, switch on</td>
+      <td>3347, 3365</td>
+      <td>3150, 3161</td>
+      <td>115.5, 115.6</td>
+      <td>179.5, 179.6</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1, switch off</td>
+      <td>261</td>
+      <td>89</td>
+      <td>173.2</td>
+      <td>237.2</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1, switch on</td>
+      <td>3054</td>
+      <td>3337</td>
+      <td>104.3</td>
+      <td>168.3</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The fixed one-period head start is worse by 4 to 12 times. Its latency cost is negative: 55 to 69 samples (1.1 to 1.4 ms) less round trip, which is the cushion it lost. A running stream that has not just restarted queues about one period more than this prefill. The switch stays off.</p>
+
+<p><a id="pi3-midi-split-spikes-2026-12-04"></a></p>
+<h2 id="pi3-midi-split-spikes-2026-12-04">pi3-midi-split-spikes-2026-12-04</h2>
+
+<p>Same binary b4272d20, switch off, one 40 s run each.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>config</th>
+      <th>traffic added to the notes</th>
+      <th>spikes per minute</th>
+      <th>device xruns</th>
+      <th>controller output bytes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>none</td>
+      <td>261</td>
+      <td>89</td>
+      <td>534</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>dial CC, 180/s</td>
+      <td>893</td>
+      <td>231</td>
+      <td>534</td>
+    </tr>
+    <tr>
+      <td>synth_core = -1</td>
+      <td>pad 6 presses, 4/s</td>
+      <td>317</td>
+      <td>62</td>
+      <td>1005</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>none</td>
+      <td>600, 812</td>
+      <td>425, 622</td>
+      <td>534</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>dial CC</td>
+      <td>2175</td>
+      <td>2576</td>
+      <td>534</td>
+    </tr>
+    <tr>
+      <td>core 3</td>
+      <td>pad 6 presses</td>
+      <td>1529</td>
+      <td>1900</td>
+      <td>1005</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Dial CC raises the count most and causes no controller output, so LED traffic over USB is not the main cause. Threads on the device: MIDI input SCHED_FIFO 90 and one more SCHED_FIFO 94 on cores 0 and 2, audio 95 on core 1, Surge worker 95 on core 3, the USB interrupt threads (<code class="language-plaintext highlighter-rouge">irq/51-3f980000.usb</code>, <code class="language-plaintext highlighter-rouge">irq/51-dwc2_hsotg:usb1</code>) SCHED_FIFO 50 on core 0.</p>
 
 
       </section>
