@@ -1313,8 +1313,8 @@ Chords after the owner lowered Focusrite input 1. aloop md5 c927cd2b, core 3, on
 
 Where the lost AIR playback microframes fall, on c927cd2b, core 3, 42 s per run, usbmon on the AIR 192 isochronous-out endpoint. Log: `docs/pi3-synth-2026-12-04/usb-queue-depth-c927cd2b.log`.
 
-- MIDI flood off: 9 skipped frames, 0 at a queue depth above zero at submit. MIDI flood (unbound CC every 5 ms): 296 gaps, 307 skipped frames; 251 of the gaps sit on URBs submitted with no other URB in flight.
-- So the lost frames are URBs whose successor was not queued when the previous one completed. The playback pipeline drained for one microframe. The cause is not isolated: either dwc2 completion latency (the interrupt thread on cores 0 and 2) or the playback fill arriving late. Not fixed.
+- MIDI flood off: 9 gaps, 10 skipped frames, all 9 at queue depth 0 at submit. MIDI flood (unbound CC every 5 ms): 296 gaps, 307 skipped frames; 251 of the gaps sit on URBs submitted with no other URB in flight.
+- Reading: a URB submitted with nothing in flight means the previous URB had completed before the refill, so the next submit came late. That is consistent with dwc2 completion latency (the interrupt thread on cores 0 and 2) or a late playback fill. Not isolated, not fixed.
 - Earlier usb-gaps.sh counts (`pi3-usb-microframe-loss-2026-12-04`) came from a different gap rule and are not comparable to these figures.
 
 <a id="pi3-apc25-window-2026-12-05"></a>
