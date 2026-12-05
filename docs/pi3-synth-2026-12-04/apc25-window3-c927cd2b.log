@@ -1,0 +1,8 @@
+aloop md5 c927cd2b, Pi 3B+, synth engaged before the window (apc-pre.sh), tap armed (45 s, too short to cover the play window).
+APC Key 25 on card 1 (A25), full speed. Owner played notes and CC for the window.
+Rx before: 3597; after: 22902 (about 19300 bytes from the APC, the first input since boot). aloop MIDI event count: 4 before, 7630 after.
+Tx (LED output) after: 2574 (the counter was reset by the power cycle, so no before value for this boot).
+Capture: 120 s, mono s32 48 kHz, Focusrite input 1. Audible activity from 0 to about 70 s (2 s blocks at -40 to -62 dBFS, peaks up to 0.134); silent from about 72 s to 120 s.
+Discontinuity count (hyperagent discontinuity-spikes.cjs, rule: second difference above 8x the local 10 ms RMS and above 0.02): 145 spikes; active in 5 of 120 seconds; max 59 in one second; the first at 21.071 s.
+Comparability: the earlier injected-MIDI spike rates (158-207 MIDI off, 285-383 with CC per minute) came from a different scorer and protocol; this run is not directly comparable to them. The 45 s window 1 capture was silent (0 spikes).
+Tap: the 45 s tap taken after the capture was silent (-105 dBFS), so no tap reference exists for the play window.

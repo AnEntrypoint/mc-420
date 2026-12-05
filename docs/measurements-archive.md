@@ -1336,3 +1336,8 @@ Second APC25 window on c927cd2b with a visible lead: banner, 30 s countdown, 45 
 ## pi3-seam-fix-power-cycle-2026-12-05
 
 After the owner power-cycled the board, the Pi booted the SD set: uptime 25.5 s at check, kernel 6.12.120-aloop-rt+ PREEMPT_RT, /opt/aloop/aloop md5 c927cd2b (seam fix), aloop running, /tmp cleared. The OS cannot distinguish power-on from reset here (get_throttled gave no output), so the power cycle rests on the owner's report. Log: `docs/pi3-synth-2026-12-04/seam-power-cycle-c927cd2b.log`.
+
+<a id="pi3-apc25-window3-2026-12-05"></a>
+## pi3-apc25-window3-2026-12-05
+
+First APC25 window with real input: owner played notes and CC for 120 s. APC Rx 3597 to 22902, aloop MIDI events 4 to 7630. Discontinuity count 145, all within 5 active seconds (first at 21.07 s). Not comparable to the injected-MIDI per-minute figures (different scorer). Log: `docs/pi3-synth-2026-12-04/apc25-window3-c927cd2b.log`.
