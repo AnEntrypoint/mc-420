@@ -1,0 +1,30 @@
+aloop md5 c927cd2b (aeb1d64f image, booted from the SD card after promotion), Pi 3B+, core 3; synth-notes.sh 15 2 core3|core3three|core3two, debug_tap_seconds = 45, one 60 s capture of Focusrite input 1 per run. Focusrite mixer as left: Line In 1 Air on, pad off, Line; only the analog gain knob was changed by the owner.
+== a held four-note chord on all 20 capture channels: ch1 -50.6 dBFS peak 0.011
+== g0 launched g0 core3
+t=275.00 core3 end xruns=4 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.109,"peak":0.0001,"shed":0,"late":3,"arena_fallbacks":0 throttled=0x0 temp_milliC=65528 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":156.3,"latency_bias_samples":220.3
+{"capture":"g0.raw","captureOverTapDb":-34.14,"rescaleDb":39.24,"rawPeak":0.011,"rawFullScaleSamples":0,"rescaledSamplesOverFullScale":3}
+{"file":"g0u.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-14.3,"spikes":24,"secondsWithSpikes":"10/41","fullScale":3,"perMinute":36},"singleNoteSteady":{"seconds":14,"spikes":0,"perMinute":0,"fullScale":0},"chordSteady":{"seconds":14,"spikes":8,"perMinute":34.3,"fullScale":3}}
+{"captureFile":"g0u.raw","gainDb":5.49,"chordSpikesPerMinute":{"capture":34.3,"aloopOutput":25.7,"aloopOutputAtCaptureGain":25.7,"aloopOutputAtCaptureGainClipped":25.7},"chordPeakAtCaptureGain":0.9,"chordFullScaleSamples":{"capture":3,"model":0}}
+{"captureFile":"g0u.raw","captureSpikes":24,"examinedEvery":1,"digitalSpikesInTap":16,"xrunMarks":1,"lateSynthMarks":3,"onsetOffsetsMs":[-5171,-5170,-5171,-5173],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"inAloopOutput+digitalSpikeNear":12,"insideDisturbedAudio+digitalSpikeNear":3,"timeShiftAfterAloop":5,"timeShiftAfterAloop+digitalSpikeNear":1}}
+== g3 launched g3 core3
+t=712.01 core3 end xruns=4 busy=0,15,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.115,"peak":0.0001,"shed":0,"late":4,"arena_fallbacks":0 throttled=0x0 temp_milliC=68756 arm_measured_hz=1400000000
+core3 "alsa_roundtrip_samples":179.3,"latency_bias_samples":243.3
+{"capture":"g3.raw","captureOverTapDb":-34.15,"rescaleDb":39.25,"rawPeak":0.011,"rawFullScaleSamples":0,"rescaledSamplesOverFullScale":1}
+{"file":"g3u.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-14.2,"spikes":22,"secondsWithSpikes":"12/41","fullScale":1,"perMinute":33},"singleNoteSteady":{"seconds":14,"spikes":3,"perMinute":12.9,"fullScale":0},"chordSteady":{"seconds":14,"spikes":5,"perMinute":21.4,"fullScale":1}}
+{"captureFile":"g3u.raw","gainDb":5.51,"chordSpikesPerMinute":{"capture":21.4,"aloopOutput":8.6,"aloopOutputAtCaptureGain":8.6,"aloopOutputAtCaptureGainClipped":8.6},"chordPeakAtCaptureGain":0.89,"chordFullScaleSamples":{"capture":1,"model":0}}
+{"captureFile":"g3u.raw","captureSpikes":22,"examinedEvery":1,"digitalSpikesInTap":12,"xrunMarks":1,"lateSynthMarks":4,"onsetOffsetsMs":[-5216,-5216,-5217,-5217],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"timeShiftAfterAloop":5,"inAloopOutput+digitalSpikeNear":9,"insideDisturbedAudio+digitalSpikeNear":4,"noShiftExplainsIt":1}}
+== g1 launched g1 core3three
+t=420.45 core3three end xruns=4 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.107,"peak":0.0000,"shed":0,"late":2,"arena_fallbacks":0 throttled=0x0 temp_milliC=66604 arm_measured_hz=1400000000
+core3three "alsa_roundtrip_samples":172.4,"latency_bias_samples":236.4
+{"capture":"g1.raw","captureOverTapDb":-34.23,"rescaleDb":39.33,"rawPeak":0.0094,"rawFullScaleSamples":0,"rescaledSamplesOverFullScale":0}
+{"file":"g1u.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-15.2,"spikes":49,"secondsWithSpikes":"17/41","fullScale":0,"perMinute":73.5},"singleNoteSteady":{"seconds":14,"spikes":2,"perMinute":8.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":24,"perMinute":102.9,"fullScale":0}}
+{"captureFile":"g1u.raw","gainDb":5.59,"chordSpikesPerMinute":{"capture":102.9,"aloopOutput":150,"aloopOutputAtCaptureGain":150,"aloopOutputAtCaptureGainClipped":150},"chordPeakAtCaptureGain":0.74,"chordFullScaleSamples":{"capture":0,"model":0}}
+{"captureFile":"g1u.raw","captureSpikes":49,"examinedEvery":1,"digitalSpikesInTap":60,"xrunMarks":1,"lateSynthMarks":2,"onsetOffsetsMs":[-5168,-5171,-5171,-5171],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":2,"timeShiftAfterAloop":2,"insideDisturbedAudio+digitalSpikeNear":19,"inAloopOutput+digitalSpikeNear":20,"inAloopOutput":1,"insideDisturbedAudio":5}}
+== g2 launched g2 core3two
+t=566.30 core3two end xruns=4 busy=0,14,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.112,"peak":0.0001,"shed":0,"late":2,"arena_fallbacks":0 throttled=0x0 temp_milliC=67679 arm_measured_hz=1400000000
+core3two "alsa_roundtrip_samples":158.2,"latency_bias_samples":222.2
+{"capture":"g2.raw","captureOverTapDb":-34.25,"rescaleDb":39.35,"rawPeak":0.0063,"rawFullScaleSamples":0,"rescaledSamplesOverFullScale":0}
+{"file":"g2u.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-16.4,"spikes":75,"secondsWithSpikes":"19/41","fullScale":0,"perMinute":112.5},"singleNoteSteady":{"seconds":14,"spikes":1,"perMinute":4.3,"fullScale":0},"chordSteady":{"seconds":14,"spikes":47,"perMinute":201.4,"fullScale":0}}
+{"captureFile":"g2u.raw","gainDb":5.61,"chordSpikesPerMinute":{"capture":197.1,"aloopOutput":98.6,"aloopOutputAtCaptureGain":308.6,"aloopOutputAtCaptureGainClipped":308.6},"chordPeakAtCaptureGain":0.5,"chordFullScaleSamples":{"capture":0,"model":0}}
+{"captureFile":"g2u.raw","captureSpikes":75,"examinedEvery":1,"digitalSpikesInTap":47,"xrunMarks":1,"lateSynthMarks":2,"onsetOffsetsMs":[-5197,-5200,-5199,-5200],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"timeShiftAfterAloop":3,"insideDisturbedAudio+digitalSpikeNear":25,"inAloopOutput+digitalSpikeNear":12,"singleGlitch+digitalSpikeNear":6,"singleGlitch":6,"inAloopOutput":6,"insideDisturbedAudio":14}}

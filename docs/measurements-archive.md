@@ -1290,3 +1290,20 @@ Does the injection's TCP sender cost the extra spikes by sharing a core with USB
 ## pi3-image-aeb1d64f-2026-12-05
 
 The SD card now boots the aeb1d64f image (build-image run 47429304408), aloop md5 c927cd2b with the loop-seam fix of ADR-063. Trial boot, promotion, then a normal reboot with no apkovl argument: both read md5 c927cd2b, `#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026`, cores 1 and 3 isolated, performance governor at 1.4 GHz, `temp_soft_limit=70`. The 72ba2321 set is the tryboot fallback. Log: `docs/pi3-synth-2026-12-04/image-aeb1d64f-boot.log`. The reboot was by software; a power cycle takes the same default boot files.
+
+<a id="pi3-chords-new-gain-2026-12-05"></a>
+## pi3-chords-new-gain-2026-12-05
+
+Chords after the owner lowered Focusrite input 1. aloop md5 c927cd2b, core 3, one 40 s scored run per row. Log: `docs/pi3-synth-2026-12-04/chords-new-gain-c927cd2b.log`.
+
+- Input 1 now reads 34.2 dB below aloop's tapped master; before it read 11.1 dB above ([pi3-capture-clipping-2026-12-04](#pi3-capture-clipping-2026-12-04)): 45 dB less, far more than 6. A four-note chord peaks at 0.011 of full scale, 0 clipped samples; the capture noise floor fell from -59 to -99 dBFS with it.
+- The scorer's absolute threshold cannot trigger at that level, so `tools/pi-window/rescale.js` scales each capture digitally to 5.1 dB above the tap (6 dB under the old level) before scoring.
+
+| chord | spikes per minute in the chord windows, before | now | whole run now | spikes per minute in aloop's own output, chord windows |
+|---|---|---|---|---|
+| four notes | 1560, 1603, 1646 | 34, 21 | 36, 33 | 26, 9 |
+| three notes | 1071 | 103 | 74 | 150 |
+| two notes | 446, 441 | 197 | 113 | 99 |
+
+- The four-note figures before were capture clipping; with it gone, 12 of 24 and 9 of 22 remaining capture spikes sit on a spike in aloop's own output, and about 6 per run are time shifts after aloop (lost USB microframes).
+- The three- and two-note runs carry more spikes in aloop's own output than the four-note runs. One run each; cause not found.
