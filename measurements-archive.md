@@ -1326,3 +1326,8 @@ The APC Key 25 enumerates on c927cd2b (card 1, A25, full speed, owner aloop) and
 ## pi3-seam-fix-boot-record-2026-12-05
 
 Boot record for the seam fix on the SD card, read from the running Pi: one boot in volatile /var/log (current boot only), no apkovl or tryboot argument on the command line, aloop md5 c927cd2b, kernel 6.12.120-aloop-rt+. That boot followed a software reboot (`reboot`), not a power cycle: the Pi cannot be power-cycled from this host. The firmware path a power-on takes is the same default boot set, but the power-cycle witness is still owed.
+
+<a id="pi3-apc25-window2-2026-12-05"></a>
+## pi3-apc25-window2-2026-12-05
+
+Second APC25 window on c927cd2b with a visible lead: banner, 30 s countdown, 45 s capture, the owner asked to play notes and CC. Rawmidi Rx stayed at 3597 before and after; aloop MIDI event count stayed at 4; the capture is silent (-99 dBFS, peak 0.000 in every 2 s block). Log: `docs/pi3-synth-2026-12-04/apc25-window2-c927cd2b.log`. LED output moved (Tx 56271 to 57354), so the output path works. No APC25 input reached aloop in either window. Whether the owner played in either window is not recorded; the owner confirms that. Item 4 stays open on that confirmation.
