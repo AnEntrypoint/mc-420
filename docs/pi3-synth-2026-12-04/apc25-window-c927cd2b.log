@@ -1,0 +1,6 @@
+aloop md5 c927cd2b (aeb1d64f image), Pi 3B+, debug_tap_seconds = 45, synth engaged by injected shift+pad before the window.
+APC Key 25 enumerated: card 1 A25 "AKAI PROFESSIONAL,LP APC Key 25" at usb-3f980000.usb-1.1.2, full speed; rawmidi owner = aloop.
+Before the window: Tx=52773 Rx=3597. After engage: Tx=52851 Rx=3597. During the 45 s window (PLAY APC25 NOW printed, owner asked to play notes and CC): Tx=53589 Rx=3597.
+aloop MIDI event counter stayed at 4 (the injected engage events) through the window: no notes or CC reached aloop from the APC.
+Capture (45 s, Focusrite input 1): every 2 s block at -99 dBFS, peak 0.000. No note onset, nothing to score.
+Result: no APC25 input in this window. Repeat needs the owner to play during it.
