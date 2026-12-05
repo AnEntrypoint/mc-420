@@ -219,10 +219,12 @@ jobs:
             | pi3 | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
             | pi5 | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
 
-            Orange Pi Prime (Allwinner H5) is not in this rolling release: take
+            Orange Pi Prime (Allwinner H5): `aloop-opi-prime.img.gz`, raw
+            `dd`-able only (raw U-Boot sectors + an ext4 root partition, not one
+            FAT partition, so no SD-card zip). The pi3/pi4/pi5 matrix does not
+            rebuild this asset on every run — check its date, or take
             `armbian-opi-prime-pre618-image` from the `build-opi-armbian-source`
-            workflow. It is a raw `dd`-able image only (raw U-Boot sectors + an
-            ext4 root partition, not one FAT partition).
+            workflow for the current build.
 
             ### Raw image
 
