@@ -1,6 +1,6 @@
 # aloop - current-state constraints
 
-Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-060). The Pi 4 rig is root/aloop at `192.168.137.132` (`.100`, the cmdline-pinned netboot address, fails ARP). BEHAVIOR clone of `../looper` only: never vendor its source / `LOOPER_DIR` / `loopMachine.cpp` / effects-bridge shim. RULES only: numbers -> `docs/measurements-archive.md` (below: `archive#anchor`), decisions -> `docs/DECISIONS.md`, rows -> `docs/plans.md`.
+Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-060). The Pi 4 rig is root (password outside git: tools/pi-window/pi-password.js) at `192.168.137.132` (`.100`, the cmdline-pinned netboot address, fails ARP). BEHAVIOR clone of `../looper` only: never vendor its source / `LOOPER_DIR` / `loopMachine.cpp` / effects-bridge shim. RULES only: numbers -> `docs/measurements-archive.md` (below: `archive#anchor`), decisions -> `docs/DECISIONS.md`, rows -> `docs/plans.md`.
 
 - FINAL RIG STATE (user decision): shift-sus gates only the audience/master output; cue always plays all inputs; pads 14/22 set each channel to effected/loopable or passthrough; record taps are independent of shift-sus. Boot defaults: latch on, both inputs processed-looped (ADR-039), FX bank Dub. AIR192 USB/Direct knob is already fully USB; Focusrite ch2 latch-off clipping is the timing test's mic gain, mitigated by `focusrite-input2-guard.service` (Pad on, Air off, Level Line, re-applied by udev). (archive#final-rig-timing)
 
