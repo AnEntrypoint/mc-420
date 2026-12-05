@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ae68f6cd3670be6d5b6024c6d1040ecaf8b72b52">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=133ffa85edb3b860ab8eaabad2c55f7867c80323">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -68,48 +68,101 @@ Orange Pi Prime has no netboot
 path (see <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board matrix) — it’s SD-card-flash-only.</p>
 </blockquote>
 
-<p>This is the card-test procedure, worked through for the Pi 4 (the best-supported,
-gadget-capable board) — the same steps apply to pi3/pi5/opi-prime with the board’s
-own image filename substituted; see <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board matrix for what differs
-per board (USB-audio gadget availability, WiFi chip). The CI <code class="language-plaintext highlighter-rouge">build-image</code> workflow matrix is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5]</code> and uploads one
-<code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board; the Orange Pi Prime image comes from
-the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code> workflow (artifact
-<code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>). Flash the one matching your hardware and it
-comes up as the aloop appliance.</p>
-
-<h2 id="1-get-the-image">1. Get the image</h2>
+<p>There are two routes to a bootable card. They produce the same appliance: the
+board boots Alpine diskless into RAM, restores the <code class="language-plaintext highlighter-rouge">aloop.apkovl.tar.gz</code> overlay,
+and starts the <code class="language-plaintext highlighter-rouge">aloop</code> + <code class="language-plaintext highlighter-rouge">autoap</code> OpenRC services.</p>
 
 <ul>
-  <li><strong>From CI:</strong> open the latest green <code class="language-plaintext highlighter-rouge">build-image</code> run on <code class="language-plaintext highlighter-rouge">AnEntrypoint/mc-420</code>
-and download the <strong><code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code></strong> artifact for your board (e.g.
-<code class="language-plaintext highlighter-rouge">aloop-pi4-image</code> → <code class="language-plaintext highlighter-rouge">aloop-pi4.img.gz</code>) — or grab it straight from the
-auto-updated <code class="language-plaintext highlighter-rouge">latest</code> GitHub Release, which carries the pi3/pi4/pi5 images
-(its body also names opi-prime, supplied by the separate workflow above).</li>
-  <li><strong>Locally</strong> (on a Linux/Alpine host with <code class="language-plaintext highlighter-rouge">mtools dosfstools fdisk curl</code>; Orange Pi
-Prime additionally needs <code class="language-plaintext highlighter-rouge">e2fsprogs xz-utils util-linux</code> and real root for
-<code class="language-plaintext highlighter-rouge">losetup</code>/<code class="language-plaintext highlighter-rouge">mount</code>):
-    <div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nv">ALOOP_BIN</span><span class="o">=</span>build/aloop <span class="nv">LV2_DIR</span><span class="o">=</span>effects/home <span class="nv">BOARD</span><span class="o">=</span>pi4 image/build-image.sh   <span class="c"># -&gt; aloop-pi4.img</span>
-<span class="nv">BOARD</span><span class="o">=</span>pi4 image/validate-image.sh aloop-pi4.img                            <span class="c"># structural check</span>
-</code></pre></div>    </div>
-    <p>(<code class="language-plaintext highlighter-rouge">BOARD</code> defaults to <code class="language-plaintext highlighter-rouge">pi4</code> if omitted — set it explicitly for any other board.)</p>
-  </li>
+  <li><strong>Route A — from a release:</strong> download a prebuilt image, write it.</li>
+  <li><strong>Route B — from a build:</strong> build the image in CI or on your host, then write it.</li>
 </ul>
 
-<p>Verify the download:</p>
-<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">gunzip </span>aloop-pi4.img.gz
+<p>The worked steps below use the Pi 4 (the best-supported, gadget-capable board);
+the same steps apply to pi3/pi5/opi-prime with the board’s own image filename
+substituted. See <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board matrix for what differs per board
+(USB-audio gadget availability, WiFi chip). The CI <code class="language-plaintext highlighter-rouge">build-image</code> workflow matrix
+is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
+the Orange Pi Prime image comes from the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code>
+workflow (artifact <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>).</p>
+
+<h2 id="route-a--from-a-release-no-build">Route A — from a release (no build)</h2>
+
+<ol>
+  <li>Open the <strong><a href="https://github.com/AnEntrypoint/mc-420/releases/tag/latest">latest release</a></strong>.
+It is rebuilt automatically on every green push to <code class="language-plaintext highlighter-rouge">main</code>.</li>
+  <li>
+    <p>Download the asset matching your board:</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Board</th>
+          <th>Raw image (write with a flasher)</th>
+          <th>SD-card zip (format + extract)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>pi4</strong> (also CM4 / Zero2)</td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi4.img.gz</code></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi4-sdcard.zip</code></td>
+        </tr>
+        <tr>
+          <td><strong>pi3</strong></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi3.img.gz</code></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi3-sdcard.zip</code></td>
+        </tr>
+        <tr>
+          <td><strong>pi5</strong></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi5.img.gz</code></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi5-sdcard.zip</code></td>
+        </tr>
+        <tr>
+          <td><strong>opi-prime</strong></td>
+          <td>separate workflow: <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code></td>
+          <td>— (raw image only)</td>
+        </tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Write the raw image (next section) or extract the SD-card zip. Either one
+boots the same appliance.</li>
+</ol>
+
+<h2 id="route-b--from-a-build-ci-or-local">Route B — from a build (CI or local)</h2>
+
+<p><strong>From CI:</strong> open the latest green
+<a href="https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml"><code class="language-plaintext highlighter-rouge">build-image</code></a>
+run and download the <strong><code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code></strong> artifact for your board (e.g.
+<code class="language-plaintext highlighter-rouge">aloop-pi4-image</code> contains <code class="language-plaintext highlighter-rouge">aloop-pi4.img.gz</code>).</p>
+
+<p><strong>Locally</strong> (on a Linux/Alpine host with <code class="language-plaintext highlighter-rouge">mtools dosfstools fdisk curl</code>; Orange Pi
+Prime additionally needs <code class="language-plaintext highlighter-rouge">e2fsprogs xz-utils util-linux</code> and real root for
+<code class="language-plaintext highlighter-rouge">losetup</code>/<code class="language-plaintext highlighter-rouge">mount</code>):</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nv">ALOOP_BIN</span><span class="o">=</span>build/aloop <span class="nv">LV2_DIR</span><span class="o">=</span>effects/home <span class="nv">BOARD</span><span class="o">=</span>pi4 image/build-image.sh   <span class="c"># -&gt; aloop-pi4.img</span>
+<span class="nv">BOARD</span><span class="o">=</span>pi4 image/validate-image.sh aloop-pi4.img                            <span class="c"># must print "IMAGE VALID"</span>
+</code></pre></div></div>
+
+<p>(<code class="language-plaintext highlighter-rouge">BOARD</code> defaults to <code class="language-plaintext highlighter-rouge">pi4</code> if omitted — set it explicitly for any other board.)
+Then write it exactly as in “Flash a raw image”.</p>
+
+<h2 id="flash-a-raw-image">Flash a raw image</h2>
+
+<p>Unpack and, if you built or downloaded it, verify the structure:</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">gunzip</span> <span class="nt">-k</span> aloop-pi4.img.gz
 <span class="nv">BOARD</span><span class="o">=</span>pi4 image/validate-image.sh aloop-pi4.img     <span class="c"># must print "IMAGE VALID"</span>
 </code></pre></div></div>
 
-<h2 id="2-flash-it">2. Flash it</h2>
-
-<p>Pick one:</p>
+<p>Pick one way to write it to the card:</p>
 
 <ul>
   <li><strong>Raspberry Pi Imager</strong> → “Use custom image” → <code class="language-plaintext highlighter-rouge">aloop-pi4.img</code> → your SD card.</li>
   <li><strong>balenaEtcher</strong> → select the image → the card → Flash.</li>
-  <li><strong><code class="language-plaintext highlighter-rouge">dd</code></strong> (double-check the device — this erases it):
-    <div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># find the card first (lsblk / diskutil list); then, replacing sdX:</span>
-<span class="nb">sudo dd </span><span class="k">if</span><span class="o">=</span>aloop-pi4.img <span class="nv">of</span><span class="o">=</span>/dev/sdX <span class="nv">bs</span><span class="o">=</span>4M <span class="nv">conv</span><span class="o">=</span>fsync
+  <li><strong><code class="language-plaintext highlighter-rouge">dd</code></strong> (find the card first with <code class="language-plaintext highlighter-rouge">lsblk</code>/<code class="language-plaintext highlighter-rouge">diskutil list</code>; double-check the
+device — this erases it):
+    <div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nb">sudo dd </span><span class="k">if</span><span class="o">=</span>aloop-pi4.img <span class="nv">of</span><span class="o">=</span>/dev/sdX <span class="nv">bs</span><span class="o">=</span>4M <span class="nv">conv</span><span class="o">=</span>fsync
 <span class="nb">sync</span>
 </code></pre></div>    </div>
     <p><code class="language-plaintext highlighter-rouge">status=progress</code> is GNU <code class="language-plaintext highlighter-rouge">dd</code>-only; macOS <code class="language-plaintext highlighter-rouge">dd</code> rejects it. The CI
@@ -117,7 +170,21 @@ instructions use the portable <code class="language-plaintext highlighter-rouge"
   </li>
 </ul>
 
-<h2 id="3-wire-it-up">3. Wire it up</h2>
+<h2 id="use-the-sd-card-zip-instead-pi3--pi4--pi5">Use the SD-card zip instead (pi3 / pi4 / pi5)</h2>
+
+<p>The zip holds the complete FAT boot partition — firmware, kernel, DTBs,
+<code class="language-plaintext highlighter-rouge">aloop.apkovl.tar.gz</code> and config — so there is no image to write:</p>
+
+<ol>
+  <li>Format the card <strong>FAT32</strong> (any label).</li>
+  <li>Extract the zip’s contents into the card’s root.</li>
+  <li>Eject, insert, boot.</li>
+</ol>
+
+<p>Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus an
+ext4 root partition, not one FAT partition, so it is raw-image-only.</p>
+
+<h2 id="wire-it-up">Wire it up</h2>
 
 <ul>
   <li><strong>SD card</strong> → the board’s SD slot.</li>
@@ -141,7 +208,7 @@ GPIO header lets you watch boot without a display —
   </li>
 </ul>
 
-<h2 id="4-first-boot--what-to-expect">4. First boot — what to expect</h2>
+<h2 id="first-boot--what-to-expect">First boot — what to expect</h2>
 
 <ul>
   <li>Alpine boots diskless into RAM and restores the <code class="language-plaintext highlighter-rouge">aloop.apkovl.tar.gz</code> overlay.</li>
@@ -159,7 +226,7 @@ needs. Put a Link-enabled app on the same network and it should sync tempo;
 transport is never shared.</li>
 </ul>
 
-<h2 id="5-verify-its-alive">5. Verify it’s alive</h2>
+<h2 id="verify-its-alive">Verify it’s alive</h2>
 
 <p>Over the serial console or (if networked) from another machine:</p>
 <div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c"># status file on the device:</span>
@@ -170,7 +237,7 @@ transport is never shared.</li>
 <p>You get JSON: <code class="language-plaintext highlighter-rouge">core_busy</code> (per-core %), <code class="language-plaintext highlighter-rouge">xruns</code>, <code class="language-plaintext highlighter-rouge">link</code> (synced/bpm), <code class="language-plaintext highlighter-rouge">wifi</code>, and
 <code class="language-plaintext highlighter-rouge">loopers</code> (rec/play bitmaps + vols) — the live device state.</p>
 
-<h2 id="6-run-the-hardware-measurements">6. Run the hardware measurements</h2>
+<h2 id="run-the-hardware-measurements">Run the hardware measurements</h2>
 
 <p>The build is green; the numbers that need real silicon are the last step. On the
 booted Pi:</p>

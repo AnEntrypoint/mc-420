@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash aloop to an SD card</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0; }
+  body {
+    margin: 0 auto; padding: 18px; max-width: 900px;
+    background: #fff; color: #000;
+    font: 13px/1.45 "Courier New", Courier, monospace;
+    overflow-wrap: anywhere;
+  }
+  a { color: #000; }
+  h1 { font-size: 30px; line-height: 1; margin: 0 0 4px; text-transform: uppercase; letter-spacing: -1px; }
+  .sub { margin: 0 0 14px; font-size: 12px; }
+  h2 {
+    font-size: 15px; text-transform: uppercase; margin: 20px 0 6px;
+    border-top: 4px solid #000; padding-top: 6px;
+  }
+  h3 { font-size: 13px; text-transform: uppercase; margin: 14px 0 4px; }
+  p { margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; border: 3px solid #000; margin: 8px 0; }
+  th, td { border: 2px solid #000; padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: #000; color: #fff; text-transform: uppercase; font-size: 11px; }
+  pre {
+    margin: 8px 0; padding: 8px 10px; border: 2px solid #000; background: #f4f4f4;
+    overflow-x: auto; white-space: pre;
+  }
+  code { font-family: inherit; }
+  .rule { border: 3px solid #000; padding: 8px 10px; margin: 10px 0; }
+  .rule b { text-transform: uppercase; }
+  ol, ul { margin: 6px 0 10px; padding-left: 22px; }
+  li { margin: 0 0 5px; }
+  .top { margin: 0 0 14px; font-size: 12px; border-bottom: 4px solid #000; padding-bottom: 8px; }
+  .note { background: #fffbe6; }
+  @media (max-width: 480px) {
+    body { padding: 12px; font-size: 12px; }
+    h1 { font-size: 25px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <a href="index.html">Controls manual</a> &middot;
+  <a href="demo/">Simulator</a> &middot;
+  <a href="controllers/">Controllers</a> &middot;
+  <a href="docs.html">Design record</a> &middot;
+  <a href="https://github.com/AnEntrypoint/mc-420">Repository</a>
+</div>
+
+<h1>Flash aloop to an SD card</h1>
+<p class="sub">Two routes to a bootable card. Both yield the same appliance: Alpine boots diskless into RAM, restores the aloop overlay, and starts the audio stack.</p>
+
+<div class="rule note">
+  <b>No card needed yet?</b> A Pi can boot the same tree over the network (DHCP + TFTP + HTTP) with zero reflashing. See <a href="NETBOOT.html">NETBOOT</a>. The served overlay is pinned and can be stale &mdash; check it before trusting a boot. Orange Pi Prime has no netboot path.
+</div>
+
+<h2>Route A &middot; From a release (no build)</h2>
+<ol>
+  <li>Open the <a href="https://github.com/AnEntrypoint/mc-420/releases/tag/latest">latest release</a>. It is rebuilt on every green push to <code>main</code>.</li>
+  <li>Download the asset matching your board (table below).</li>
+  <li>Write the raw image, or format the card FAT32 and extract the zip. Either boots the same appliance.</li>
+</ol>
+
+<table>
+  <tr><th>Board</th><th>Raw image (write with a flasher)</th><th>SD-card zip (format + extract)</th></tr>
+  <tr><td><b>pi4</b> (also CM4 / Zero2)</td><td><code>aloop-pi4.img.gz</code></td><td><code>aloop-pi4-sdcard.zip</code></td></tr>
+  <tr><td><b>pi3</b></td><td><code>aloop-pi3.img.gz</code></td><td><code>aloop-pi3-sdcard.zip</code></td></tr>
+  <tr><td><b>pi5</b></td><td><code>aloop-pi5.img.gz</code></td><td><code>aloop-pi5-sdcard.zip</code></td></tr>
+  <tr><td><b>opi-prime</b></td><td>separate workflow: <code>armbian-opi-prime-pre618-image</code></td><td>&mdash; (raw image only)</td></tr>
+</table>
+
+<h2>Route B &middot; From a build (CI or local)</h2>
+
+<h3>From CI</h3>
+<p>Open the latest green <a href="https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml">build-image</a> run and download the <code>aloop-&lt;board&gt;-image</code> artifact for your board (for example <code>aloop-pi4-image</code> contains <code>aloop-pi4.img.gz</code>).</p>
+
+<h3>Locally</h3>
+<p>On a Linux/Alpine host with <code>mtools dosfstools fdisk curl</code>; Orange Pi Prime also needs <code>e2fsprogs xz-utils util-linux</code> and root for <code>losetup</code>/<code>mount</code>:</p>
+<pre>ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh
+BOARD=pi4 image/validate-image.sh aloop-pi4.img    # must print "IMAGE VALID"</pre>
+<p><code>BOARD</code> defaults to <code>pi4</code>. Then write it exactly as in &ldquo;Flash a raw image&rdquo;.</p>
+
+<h2>Flash a raw image</h2>
+<pre>gunzip -k aloop-pi4.img.gz
+BOARD=pi4 image/validate-image.sh aloop-pi4.img    # must print "IMAGE VALID"</pre>
+<ul>
+  <li><b>Raspberry Pi Imager</b> &rarr; &ldquo;Use custom image&rdquo; &rarr; <code>aloop-pi4.img</code> &rarr; your SD card.</li>
+  <li><b>balenaEtcher</b> &rarr; select the image &rarr; the card &rarr; Flash.</li>
+  <li><b>dd</b> (find the card with <code>lsblk</code> or <code>diskutil list</code> first; this erases it):
+    <pre>sudo dd if=aloop-pi4.img of=/dev/sdX bs=4M conv=fsync
+sync</pre>
+  </li>
+</ul>
+<p><code>status=progress</code> is GNU dd only; macOS dd rejects it. The portable form is <code>bs=4M conv=fsync</code>.</p>
+
+<h2>Use the SD-card zip instead (pi3 / pi4 / pi5)</h2>
+<p>The zip is the complete FAT boot partition &mdash; firmware, kernel, DTBs, <code>aloop.apkovl.tar.gz</code> and config &mdash; so there is no image to write:</p>
+<ol>
+  <li>Format the card <b>FAT32</b>.</li>
+  <li>Extract the zip&rsquo;s contents into the card&rsquo;s root.</li>
+  <li>Eject, insert, boot.</li>
+</ol>
+<p>Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus an ext4 root partition, so it is raw-image-only.</p>
+
+<h2>First boot and check it is alive</h2>
+<ul>
+  <li>Alpine boots diskless into RAM and restores the <code>aloop.apkovl.tar.gz</code> overlay; the <code>aloop</code> and <code>autoap</code> OpenRC services start supervised (logs in <code>/var/log/aloop.log</code>).</li>
+  <li>Serial console is recommended for the first boot: 115200 8N1, GND pin 6, Pi TX GPIO14 to adapter RX (pin 8), Pi RX GPIO15 to adapter TX (pin 10).</li>
+  <li>pi4 (also CM4 / Zero2) presents a UAC2 mono 48 kHz soundcard named <code>aloop</code> on the USB-C OTG port within a few seconds. pi3/pi5/opi-prime run the full DSP/Link stack but have no USB-audio gadget.</li>
+</ul>
+<pre>cat /run/aloop/status.json
+echo status | nc -u -w1 &lt;pi-ip&gt; 4445</pre>
+<p>The reply carries <code>core_busy</code>, <code>xruns</code>, <code>link</code>, <code>wifi</code> and <code>loopers</code> &mdash; the live device state.</p>
+
+<h2>More</h2>
+<ul>
+  <li><a href="FLASHING.html">FLASHING.md</a> &mdash; the full worked procedure, wiring, first boot and hardware tests.</li>
+  <li><a href="NETBOOT.html">NETBOOT.md</a> &mdash; boot the same tree over the network with zero reflashing.</li>
+  <li><a href="BOOT.html">BOOT.md</a> &mdash; board support matrix and the power-on sequence.</li>
+  <li><a href="HARDWARE-TESTS.html">HARDWARE-TESTS.md</a> &mdash; what to measure on real silicon.</li>
+</ul>
+
+</body>
+</html>
