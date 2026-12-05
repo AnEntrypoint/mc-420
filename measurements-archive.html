@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=771a9f8395a1094057f9a7617fced908198aafe6">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=166ff4389fd3f76a5a539d6616bde28112d1a31c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2546,6 +2546,11 @@ on references).</p>
 <h2 id="pi3-apc25-window2-2026-12-05">pi3-apc25-window2-2026-12-05</h2>
 
 <p>Second APC25 window on c927cd2b with a visible lead: banner, 30 s countdown, 45 s capture, the owner asked to play notes and CC. Rawmidi Rx stayed at 3597 before and after; aloop MIDI event count stayed at 4; the capture is silent (-99 dBFS, peak 0.000 in every 2 s block). Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/apc25-window2-c927cd2b.log</code>. LED output moved (Tx 56271 to 57354), so the output path works. No APC25 input reached aloop in either window. Whether the owner played in either window is not recorded; the owner confirms that. Item 4 stays open on that confirmation.</p>
+
+<p><a id="pi3-seam-fix-power-cycle-2026-12-05"></a></p>
+<h2 id="pi3-seam-fix-power-cycle-2026-12-05">pi3-seam-fix-power-cycle-2026-12-05</h2>
+
+<p>After the owner power-cycled the board, the Pi booted the SD set: uptime 25.5 s at check, kernel 6.12.120-aloop-rt+ PREEMPT_RT, /opt/aloop/aloop md5 c927cd2b (seam fix), aloop running, /tmp cleared. The OS cannot distinguish power-on from reset here (get_throttled gave no output), so the power cycle rests on the owner’s report. Log: <code class="language-plaintext highlighter-rouge">docs/pi3-synth-2026-12-04/seam-power-cycle-c927cd2b.log</code>.</p>
 
 
       </section>
