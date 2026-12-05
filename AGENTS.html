@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c55f7ef8abb67281938e82119d7aeaa16f008831">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cf941bff9e35c1ecbdfc8799a13a9eceb825a98d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -57,7 +57,7 @@
 
       <h1 id="aloop---current-state-constraints">aloop - current-state constraints</h1>
 
-<p>Current device: a Pi 3B+ booting from its own SD card, <code class="language-plaintext highlighter-rouge">block_size = 64</code> (ADR-060). The Pi 4 rig is root/aloop at <code class="language-plaintext highlighter-rouge">192.168.137.132</code> (<code class="language-plaintext highlighter-rouge">.100</code>, the cmdline-pinned netboot address, fails ARP). BEHAVIOR clone of <code class="language-plaintext highlighter-rouge">../looper</code> only: never vendor its source / <code class="language-plaintext highlighter-rouge">LOOPER_DIR</code> / <code class="language-plaintext highlighter-rouge">loopMachine.cpp</code> / effects-bridge shim. RULES only: numbers -&gt; <code class="language-plaintext highlighter-rouge">docs/measurements-archive.md</code> (below: <code class="language-plaintext highlighter-rouge">archive#anchor</code>), decisions -&gt; <code class="language-plaintext highlighter-rouge">docs/DECISIONS.md</code>, rows -&gt; <code class="language-plaintext highlighter-rouge">docs/plans.md</code>.</p>
+<p>Current device: a Pi 3B+ booting from its own SD card, <code class="language-plaintext highlighter-rouge">block_size = 64</code> (ADR-060). The Pi 4 rig is root (password outside git: tools/pi-window/pi-password.js) at <code class="language-plaintext highlighter-rouge">192.168.137.132</code> (<code class="language-plaintext highlighter-rouge">.100</code>, the cmdline-pinned netboot address, fails ARP). BEHAVIOR clone of <code class="language-plaintext highlighter-rouge">../looper</code> only: never vendor its source / <code class="language-plaintext highlighter-rouge">LOOPER_DIR</code> / <code class="language-plaintext highlighter-rouge">loopMachine.cpp</code> / effects-bridge shim. RULES only: numbers -&gt; <code class="language-plaintext highlighter-rouge">docs/measurements-archive.md</code> (below: <code class="language-plaintext highlighter-rouge">archive#anchor</code>), decisions -&gt; <code class="language-plaintext highlighter-rouge">docs/DECISIONS.md</code>, rows -&gt; <code class="language-plaintext highlighter-rouge">docs/plans.md</code>.</p>
 
 <ul>
   <li>FINAL RIG STATE (user decision): shift-sus gates only the audience/master output; cue always plays all inputs; pads 14/22 set each channel to effected/loopable or passthrough; record taps are independent of shift-sus. Boot defaults: latch on, both inputs processed-looped (ADR-039), FX bank Dub. AIR192 USB/Direct knob is already fully USB; Focusrite ch2 latch-off clipping is the timing test’s mic gain, mitigated by <code class="language-plaintext highlighter-rouge">focusrite-input2-guard.service</code> (Pad on, Air off, Level Line, re-applied by udev). (archive#final-rig-timing)</li>
