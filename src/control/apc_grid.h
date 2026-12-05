@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "midi.h"
+#include "preset_buttons.h"
 
 namespace aloop {
 
@@ -15,7 +16,7 @@ class Lv2Host;
 constexpr int kApcRows = 5;
 constexpr int kApcCols = 8;
 constexpr int kLooperCount = 20;
-constexpr int kPresetCount = 10;
+constexpr int kPresetCount = kPresetButtonSlots;
 constexpr int kTransposeVoices = 6;
 constexpr unsigned kHoldEraseMs = 1000;
 constexpr int kBlockSize  = 64;
@@ -212,7 +213,7 @@ public:
     bool looperHasContent(int looper) const { return m_looperHasContent[looper]; }
     bool looperPlaying(int looper) const { return m_looperPlaying[looper]; }
     bool looperRecording(int looper) const { return m_looperRecording[looper]; }
-    bool presetUsed(int preset) const { return m_presetUsed[preset]; }
+    PresetLight presetLight(int preset) const { return m_presets.light(preset); }
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
 private:
@@ -249,11 +250,7 @@ private:
     bool m_looperPauseOthersOnFinish[kLooperCount] = {};
     bool m_localTransportRunning = false;
 
-    bool m_presetHeld[kPresetCount] = {};
-    unsigned m_presetHoldStart[kPresetCount] = {};
-    bool m_presetCaptured[kPresetCount] = {};
-    bool m_presetUsed[kPresetCount] = {};
-    uint32_t m_presetMask[kPresetCount] = {};
+    PresetButtons m_presets;
 
     uint8_t m_microRepeatDiv = 0;
     bool m_shift = false;
@@ -317,7 +314,7 @@ private:
     bool m_quantAllBeats = loadQuantAllBeats();
 
     void applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio = nullptr);
-    void capturePreset(int p, ParamStore& ps);
+    uint32_t playingLooperMask() const;
     void applyPreset(int p, ParamStore& ps);
     void forgetLooperFromPresets(int looper);
     void updateLocalTransport(class LinkBridge* link);

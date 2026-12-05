@@ -363,13 +363,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
 }
 
 void ApcGrid::forgetLooperFromPresets(int looper) {
-    uint32_t bit = (1u << looper);
-    for (int p = 0; p < kPresetCount; p++) {
-        if (!m_presetUsed[p]) continue;
-        if (!(m_presetMask[p] & bit)) continue;
-        m_presetMask[p] &= ~bit;
-        if (m_presetMask[p] == 0) m_presetUsed[p] = false;
-    }
+    m_presets.forgetLooper(looper);
 }
 
 void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
@@ -410,9 +404,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0) {
-        m_presetHeld[preset] = true;
-        m_presetCaptured[preset] = false;
-        m_presetHoldStart[preset] = now_ms;
+        m_presets.press(preset, now_ms);
         return;
     }
 }
@@ -435,10 +427,7 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0) {
-        if (m_presetHeld[preset] && !m_presetCaptured[preset]) {
-            if (m_presetUsed[preset]) applyPreset(preset, ps);
-        }
-        m_presetHeld[preset] = false;
+        if (m_presets.release(preset, playingLooperMask()) == PresetRelease::Apply) applyPreset(preset, ps);
         return;
     }
 }
@@ -560,26 +549,19 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         ps.setByName("cmd/recorded_bpm", 0.0f);
         ps.setByName("cmd/recorded_beats", 0.0f);
     }
-    for (int p = 0; p < kPresetCount; p++) {
-        if (!m_presetHeld[p] || m_presetCaptured[p]) continue;
-        if (now_ms - m_presetHoldStart[p] < kHoldEraseMs) continue;
-        capturePreset(p, ps);
-        m_presetCaptured[p] = true;
-    }
+    m_presets.pollHold(now_ms);
 }
 
-void ApcGrid::capturePreset(int p, ParamStore&) {
-    if (p < 0 || p >= kPresetCount) return;
+uint32_t ApcGrid::playingLooperMask() const {
     uint32_t mask = 0;
     for (int n = 0; n < kLooperCount; n++)
         if (m_looperHasContent[n] && m_looperPlaying[n]) mask |= (1u << n);
-    m_presetMask[p] = mask;
-    m_presetUsed[p] = true;
+    return mask;
 }
 
 void ApcGrid::applyPreset(int p, ParamStore& ps) {
-    if (p < 0 || p >= kPresetCount || !m_presetUsed[p]) return;
-    uint32_t mask = m_presetMask[p];
+    if (p < 0 || p >= kPresetCount || m_presets.light(p) != PresetLight::Green) return;
+    uint32_t mask = m_presets.mask(p);
     for (int n = 0; n < kLooperCount; n++) {
         if (!m_looperHasContent[n]) continue;
         bool shouldPlay = (mask & (1u << n)) != 0;
@@ -699,12 +681,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
     }
-    for (int p = 0; p < kPresetCount; p++) {
-        m_presetHeld[p] = false;
-        m_presetCaptured[p] = false;
-        m_presetUsed[p] = false;
-        m_presetMask[p] = 0;
-    }
+    m_presets.reset();
     m_masterLenSamples = 0;
     ps.setByName("cmd/master_len", 0.0f);
     ps.setByName("cmd/recorded_bpm", 0.0f);
