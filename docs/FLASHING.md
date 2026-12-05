@@ -22,7 +22,8 @@ substituted. See `docs/BOOT.md`'s board matrix for what differs per board
 (USB-audio gadget availability, WiFi chip). The CI `build-image` workflow matrix
 is `[pi3, pi4, pi5]` and uploads one `aloop-<board>-image` artifact per board;
 the Orange Pi Prime image comes from the separate `build-opi-armbian-source`
-workflow (artifact `armbian-opi-prime-pre618-image`).
+workflow (artifact `armbian-opi-prime-pre618-image`); its `aloop-opi-prime.img.gz`
+release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.
 
 ## Route A — from a release (no build)
 
@@ -35,10 +36,15 @@ workflow (artifact `armbian-opi-prime-pre618-image`).
    | **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
    | **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
    | **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
-   | **opi-prime** | separate workflow: `armbian-opi-prime-pre618-image` | — (raw image only) |
+   | **opi-prime** | `aloop-opi-prime.img.gz` | — (raw image only) |
 
 3. Write the raw image (next section) or extract the SD-card zip. Either one
    boots the same appliance.
+
+The Orange Pi Prime image is raw-only and is not rebuilt by the pi3/pi4/pi5
+matrix on every run: check the `aloop-opi-prime.img.gz` asset's date, or take
+`armbian-opi-prime-pre618-image` from the separate `build-opi-armbian-source`
+workflow for the current build.
 
 ## Route B — from a build (CI or local)
 

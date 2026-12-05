@@ -52,7 +52,7 @@ diskless into RAM, restores the aloop overlay, and starts the audio stack).
 | **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
 | **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
 | **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
-| **opi-prime** | separate workflow: `armbian-opi-prime-pre618-image` | — (raw image only) |
+| **opi-prime** | `aloop-opi-prime.img.gz` | — (raw image only) |
 
 3. Write it one of these ways:
    - **Raw image** — gunzip, then Raspberry Pi Imager ("Use custom image"),
@@ -65,6 +65,11 @@ diskless into RAM, restores the aloop overlay, and starts the audio stack).
    - **SD-card zip** (pi3/pi4/pi5 only) — format the card **FAT32** and extract
      the zip's contents into its root. The zip is the complete boot partition
      (firmware + kernel + DTBs + overlay + config), so there is no image to write.
+
+The Orange Pi Prime image is raw-only and is not rebuilt by the pi3/pi4/pi5
+matrix on every run: check the `aloop-opi-prime.img.gz` asset's date, or take
+`armbian-opi-prime-pre618-image` from the separate `build-opi-armbian-source`
+workflow for the current build.
 
 ### Route B — from a build (CI or local)
 
