@@ -1307,3 +1307,12 @@ Chords after the owner lowered Focusrite input 1. aloop md5 c927cd2b, core 3, on
 
 - The four-note figures before were capture clipping; with it gone, 12 of 24 and 9 of 22 remaining capture spikes sit on a spike in aloop's own output, and about 6 per run are time shifts after aloop (lost USB microframes).
 - The three- and two-note runs carry more spikes in aloop's own output than the four-note runs. One run each; cause not found.
+
+<a id="pi3-usb-queue-depth-2026-12-05"></a>
+## pi3-usb-queue-depth-2026-12-05
+
+Where the lost AIR playback microframes fall, on c927cd2b, core 3, 42 s per run, usbmon on the AIR 192 isochronous-out endpoint. Log: `docs/pi3-synth-2026-12-04/usb-queue-depth-c927cd2b.log`.
+
+- MIDI flood off: 9 skipped frames, 0 at a queue depth above zero at submit. MIDI flood (unbound CC every 5 ms): 296 gaps, 307 skipped frames; 251 of the gaps sit on URBs submitted with no other URB in flight.
+- So the lost frames are URBs whose successor was not queued when the previous one completed. The playback pipeline drained for one microframe. The cause is not isolated: either dwc2 completion latency (the interrupt thread on cores 0 and 2) or the playback fill arriving late. Not fixed.
+- Earlier usb-gaps.sh counts (`pi3-usb-microframe-loss-2026-12-04`) came from a different gap rule and are not comparable to these figures.

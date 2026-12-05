@@ -29,7 +29,9 @@ case $TUNE in
   threads) /tmp/retune $(pidof aloop); for p in $(pgrep irq/); do echo "irq pid=$p $(cat /proc/$p/comm) prio=$(awk '{print $40}' /proc/$p/stat) cpu=$(awk '{print $39}' /proc/$p/stat)"; done; cat /proc/interrupts | head -40 ;;
 esac
 row "$CONFIG flood=$FLOOD tune=$TUNE begin"
+[ -n "${GAPS:-}" ] && { sh "/tmp/$GAPS.sh" 42 > /tmp/midi-gaps.txt 2>/dev/null & GP=$!; }
 ${PIN:-env} /tmp/midi-player $FLOOD 2
+[ -n "${GAPS:-}" ] && { wait $GP; echo "usbmon $(tail -1 /tmp/midi-gaps.txt)"; }
 row "$CONFIG flood=$FLOOD tune=$TUNE end"
 if [ -n "${TAP_SECONDS:-}" ]; then
   kill -USR2 $(pidof aloop); sleep 4
