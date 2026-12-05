@@ -1,0 +1,26 @@
+{
+ "file": "/config/workspace/tmp/mc-420-captures-2026-12-04/apc3.raw",
+ "frames": 5760000,
+ "seconds": 120,
+ "rule": "second difference above 8x the local 10 ms RMS and above 0.02, at least 1 ms apart",
+ "channels": [
+  {
+   "channel": 1,
+   "rmsDb": -48,
+   "active": true,
+   "spikes": 145,
+   "maxPerSecond": 59,
+   "secondsWithSpikes": "5/120",
+   "firstSpikesS": [
+    21.071,
+    21.208,
+    21.321,
+    21.337,
+    21.341,
+    21.359,
+    21.366,
+    21.419
+   ]
+  }
+ ]
+}
