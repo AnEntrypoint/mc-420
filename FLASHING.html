@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=133ffa85edb3b860ab8eaabad2c55f7867c80323">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ad1e1cb4571bf2dcc23b1f13ea28cde79f4246d9">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -83,7 +83,8 @@ substituted. See <code class="language-plaintext highlighter-rouge">docs/BOOT.md
 (USB-audio gadget availability, WiFi chip). The CI <code class="language-plaintext highlighter-rouge">build-image</code> workflow matrix
 is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
 the Orange Pi Prime image comes from the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code>
-workflow (artifact <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>).</p>
+workflow (artifact <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>); its <code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code>
+release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.</p>
 
 <h2 id="route-a--from-a-release-no-build">Route A — from a release (no build)</h2>
 
@@ -119,7 +120,7 @@ It is rebuilt automatically on every green push to <code class="language-plainte
         </tr>
         <tr>
           <td><strong>opi-prime</strong></td>
-          <td>separate workflow: <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code></td>
           <td>— (raw image only)</td>
         </tr>
       </tbody>
@@ -128,6 +129,11 @@ It is rebuilt automatically on every green push to <code class="language-plainte
   <li>Write the raw image (next section) or extract the SD-card zip. Either one
 boots the same appliance.</li>
 </ol>
+
+<p>The Orange Pi Prime image is raw-only and is not rebuilt by the pi3/pi4/pi5
+matrix on every run: check the <code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code> asset’s date, or take
+<code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code> from the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code>
+workflow for the current build.</p>
 
 <h2 id="route-b--from-a-build-ci-or-local">Route B — from a build (CI or local)</h2>
 
