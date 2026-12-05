@@ -1,0 +1,69 @@
+{
+ "tag": "on",
+ "flood": 4,
+ "windowOffsetS": 1.01,
+ "bestLagS": -1209.3375,
+ "lagSearchS": [
+  -1231.62,
+  -1151.62
+ ],
+ "usbmon": {
+  "urbs": 92562,
+  "lostFrameEvents": 3378,
+  "lostFrames": 15341,
+  "byQueueDepth": {
+   "0": {
+    "urbs": 14152,
+    "gapped": 1472
+   },
+   "1": {
+    "urbs": 17735,
+    "gapped": 785
+   },
+   "2": {
+    "urbs": 35605,
+    "gapped": 761
+   },
+   "3": {
+    "urbs": 24676,
+    "gapped": 340
+   },
+   "4": {
+    "urbs": 388,
+    "gapped": 19
+   },
+   "5": {
+    "urbs": 4,
+    "gapped": 1
+   },
+   "6": {
+    "urbs": 2,
+    "gapped": 0
+   }
+  },
+  "tsFirstS": 1239.621,
+  "tsLastS": 1289.626,
+  "piT0": 1239.6,
+  "piT3": 1289.64
+ },
+ "capture": {
+  "seconds": 110,
+  "spikes": 319,
+  "spikesPerMinute": 174,
+  "floodWindowS": 43.04,
+  "spikesInFlood": 319,
+  "spikesPerMinuteFlood": 444.7,
+  "spikesPerMinuteRest": 0
+ },
+ "match": {
+  "tolMs": 5,
+  "matchedLostFrameEvents": 358,
+  "nullMeanMatches": 201.4,
+  "nullMax": 272,
+  "matchedFraction": 0.106,
+  "deltaMsMedian": 1.33,
+  "spikesWithLostFrameWithinTol": 198,
+  "spikesExplainedNullMean": 104.9,
+  "spikesExplainedFraction": 0.621
+ }
+}

@@ -1341,3 +1341,26 @@ After the owner power-cycled the board, the Pi booted the SD set: uptime 25.5 s 
 ## pi3-apc25-window3-2026-12-05
 
 First APC25 window with real input: owner played notes and CC for 120 s. APC Rx 3597 to 22902, aloop MIDI events 4 to 7630. Discontinuity count 145, all within 5 active seconds (first at 21.07 s). Not comparable to the injected-MIDI per-minute figures (different scorer). Log: `docs/pi3-synth-2026-12-04/apc25-window3-c927cd2b.log`.
+
+<a id="pi3-lost-spike-match-2026-12-05"></a>
+## pi3-lost-spike-match-2026-12-05
+
+Two runs of tools/pi-window/lost-spike-run.sh on c927cd2b, each a 110 s capture with usbmon on the AIR 192 (device 1-1.3) and the aloop tap; MIDI flood 0 (off) and 4 (on). Evidence: docs/pi3-synth-2026-12-04/lost-spike-off-c927cd2b.json and lost-spike-on-c927cd2b.json. These are two separate captures through the same pipeline, not one run.
+
+Flood off: 1149 lost-frame events (5199 frames) in the 50 s usbmon window; 92 spikes, all inside the 43 s flood window (128/min). Spikes within 5 ms of a lost frame: 28 of 92 (30%); fixed shifts of ±3..12 s give 12.9 (14%).
+
+Flood on: 3378 lost-frame events (15341 frames); 319 spikes (445/min in the 43 s window). Spikes within 5 ms of a lost frame: 198 of 319 (62%); fixed-shift null 104.9 (33%).
+
+Depth-0 URBs (none in flight at submit) with a gap: 1472 of 14152 (10.4%) with flood on, 484 of 8101 (6.0%) with flood off.
+
+Caveat: the lag was chosen to maximise matches, so these gaps are upper bounds on association. No cause is confirmed and no fix was applied.
+
+<a id="pi3-apc25-input-path-2026-12-05"></a>
+## pi3-apc25-input-path-2026-12-05
+
+Window ended 07:56 UTC host time (75 s, apcres.sh on c927cd2b, Pi uptime about 35 min): host IN URBs submitted 0, completed 0, data 0; OUT URBs submitted 309; aloop rx 22974 at window end (the before value is not in the saved output, so no delta is claimed). The owner-played window (c55f7ef8, 07:29) recorded 19300 bytes from the APC over 120 s. The two windows disagree on IN polling. The cause is not isolated and no fix is applied.
+
+<a id="pi3-boot-recheck-2026-12-05"></a>
+## pi3-boot-recheck-2026-12-05
+
+Read-only SSH recheck of the SD set: uptime 2111 s, kernel 6.12.120-aloop-rt+, /opt/aloop/aloop md5 c927cd2b.
