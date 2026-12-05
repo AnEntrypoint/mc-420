@@ -1,7 +1,8 @@
 #!/bin/bash
 set -u
-[ $# -ge 1 ] || { echo 'usage: ALOOP_PI_PASSWORD=<password> tools/pi-window/window.sh <remote-script> [args]'; exit 2; }
-: "${ALOOP_PI_PASSWORD:?set ALOOP_PI_PASSWORD}"
+[ $# -ge 1 ] || { echo 'usage: tools/pi-window/window.sh <remote-script> [args]  (password read from ALOOP_PI_PASSWORD_FILE, mode 600)'; exit 2; }
+PASSFILE=${ALOOP_PI_PASSWORD_FILE:-/config/.secrets/aloop-pi.pass}
+[ "$(stat -c %a "$PASSFILE" 2>/dev/null)" = 600 ] || { echo "password file missing or not mode 600: $PASSFILE"; exit 2; }
 SCRIPT=$1; shift
 IF=${ALOOP_PI_IF:-wld0}
 PHY=${ALOOP_PI_PHY:-phy0}
@@ -16,7 +17,7 @@ down() {
 trap down EXIT
 trap 'exit 143' TERM INT
 printf 'ctrl_interface=/run/wpa_ticker\nnetwork={\n  ssid="ticker"\n  key_mgmt=NONE\n  scan_freq=2437\n  freq_list=2437\n}\n' > "$D/wpa.conf"
-printf '#!/bin/sh\nprintf "%%s\\n" "$ALOOP_PI_PASSWORD"\n' > "$D/ask"
+printf '#!/bin/sh\ncat "%s"\n' "$PASSFILE" > "$D/ask"
 chmod 700 "$D/ask"
 if ! iw dev "$IF" info >/dev/null 2>&1; then
   sudo -n iw phy "$PHY" interface add ticker0 type managed || exit 11

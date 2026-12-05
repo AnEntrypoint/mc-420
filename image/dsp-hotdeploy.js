@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { execFileSync } = require('child_process');
+const readPiPassword = require('../tools/pi-window/pi-password');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -16,7 +17,7 @@ function arg(name, envName, def) {
 const TARGET = arg('--target', 'DSP_TARGET', 'home');
 const HOST = arg('--host', 'PI_HOST', process.env.ALOOP_PI_HOST || '192.168.137.132');
 const SSH_USER = arg('--user', 'PI_SSH_USER', 'root');
-const SSH_PASS = arg('--pass', 'PI_SSH_PASS', 'aloop');
+const SSH_PASS = readPiPassword();
 const POLL_MS = parseInt(arg('--poll-ms', 'DSP_POLL_MS', '10000'));
 const POLL_TIMEOUT_MS = parseInt(arg('--timeout-ms', 'DSP_TIMEOUT_MS', '900000'));
 

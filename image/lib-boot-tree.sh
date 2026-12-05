@@ -259,7 +259,7 @@ SSHCFG
     printf 'root:%s:19000:0:::::\n' "$ROOT_HASH" > "$OVL/etc/shadow"
   fi
   chmod 640 "$OVL/etc/shadow"
-  echo "[boot-tree] SSH enabled: openssh-server via apk world + sshd service + root password 'aloop' set"
+  echo "[boot-tree] SSH enabled: openssh-server via apk world + sshd service + root password set"
 
   echo "aloop" > "$OVL/etc/hostname"
 
