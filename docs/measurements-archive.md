@@ -1331,3 +1331,8 @@ Boot record for the seam fix on the SD card, read from the running Pi: one boot 
 ## pi3-apc25-window2-2026-12-05
 
 Second APC25 window on c927cd2b with a visible lead: banner, 30 s countdown, 45 s capture, the owner asked to play notes and CC. Rawmidi Rx stayed at 3597 before and after; aloop MIDI event count stayed at 4; the capture is silent (-99 dBFS, peak 0.000 in every 2 s block). Log: `docs/pi3-synth-2026-12-04/apc25-window2-c927cd2b.log`. LED output moved (Tx 56271 to 57354), so the output path works. No APC25 input reached aloop in either window. Whether the owner played in either window is not recorded; the owner confirms that. Item 4 stays open on that confirmation.
+
+<a id="pi3-seam-fix-power-cycle-2026-12-05"></a>
+## pi3-seam-fix-power-cycle-2026-12-05
+
+After the owner power-cycled the board, the Pi booted the SD set: uptime 25.5 s at check, kernel 6.12.120-aloop-rt+ PREEMPT_RT, /opt/aloop/aloop md5 c927cd2b (seam fix), aloop running, /tmp cleared. The OS cannot distinguish power-on from reset here (get_throttled gave no output), so the power cycle rests on the owner's report. Log: `docs/pi3-synth-2026-12-04/seam-power-cycle-c927cd2b.log`.
