@@ -1,0 +1,31 @@
+name: test-preset-buttons
+
+on:
+  push:
+    paths:
+      - 'src/control/preset_buttons.h'
+      - 'test/preset-buttons/**'
+      - '.github/workflows/test-preset-buttons.yml'
+  pull_request:
+    paths:
+      - 'src/control/preset_buttons.h'
+      - 'test/preset-buttons/**'
+      - '.github/workflows/test-preset-buttons.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preset-buttons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the preset button harness against the real preset_buttons.h
+        run: g++ -std=c++17 -Wall -Wextra -Werror -I src/control test/preset-buttons/preset-buttons-harness.cpp -o "$RUNNER_TEMP/preset-buttons-harness"
+
+      - name: One tap yellow, two taps green, a hold clears from either state
+        run: "$RUNNER_TEMP/preset-buttons-harness"
