@@ -1,18 +1,19 @@
-c927cd2b on the aeb1d64f image, Pi 3B+, AIR 192 playback isochronous-out endpoint (usbmon 1u, device 1-1.3), one 42 s capture per run, tools/pi-window/usb-starve.sh + usb-queue.py. Gaps are frames between one URB's start frame and the next URB's start frame minus its packet count, with URBs wrapped at 16384 frames; queued_at_submit is the number of other URBs in flight when a URB was submitted.
+c927cd2b on the aeb1d64f image, Pi 3B+, AIR 192 playback isochronous-out endpoint (usbmon 1u, device 1-1.3), one 42 s capture per run, tools/pi-window/usb-starve.sh + usb-queue.py.
+
+Gap rule (tools/pi-window/usb-queue.py): gap = this URB's start frame - the previous URB's start frame - this URB's packet count, wrapped into the range -8192..8192 of 16384 frames. A gap is a positive value. queued_at_submit = URBs submitted and not yet completed when this URB was submitted (0 = nothing else in flight).
 
 == MIDI flood off (k0), 42 s
-urbs 81022 gaps 9 skipped_frames 10
+urbs 81022 gaps 9 skipped_frames 10 (gap sizes: 1 frame x8, 2 frames x1)
 urbs_queued_at_submit 0 urbs 1203 gapped 9
 urbs_queued_at_submit 1 urbs 4252 gapped 0
 urbs_queued_at_submit 2 urbs 6656 gapped 0
-urbs_queued_at_submit 3 urbs 68911 gapped 0
+urbs_queued_at_submit 3+ urbs 68911 gapped 0
 
 == MIDI flood, unbound CC every 5 ms (k1), 42 s
-urbs 77601 gaps 296 skipped_frames 307
+urbs 77601 gaps 296 skipped_frames 307 (gap sizes: 1 frame x287, 2 frames x7, 3 frames x2)
 urbs_queued_at_submit 0 urbs 1623 gapped 251
 urbs_queued_at_submit 1 urbs 4361 gapped 6
 urbs_queued_at_submit 2 urbs 8166 gapped 4
-urbs_queued_at_submit 3 urbs 63451 gapped 35
-gap sizes: 1 frame 287, 2 frames 7, 3 frames 2
+urbs_queued_at_submit 3+ urbs 63451 gapped 35
 
-The same flood run, capture-only (h1, h3 in the same series, usb-gaps.sh, the earlier rule): 723 and 653 gaps per 30 s; flood off: 154 and 173. Different rule, listed for comparison only.
+Not in this log: the earlier usb-gaps.sh counts (pi3-usb-microframe-loss-2026-12-04) use a different gap rule and are not comparable to these figures.
