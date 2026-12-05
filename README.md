@@ -37,6 +37,62 @@ looper source and measured the tradeoffs. This README is the front door; the
 hardware/DSP/build constraints from real device testing live in
 [`AGENTS.md`](AGENTS.md).
 
+## Flash an SD card
+
+Two routes to a bootable card; both produce the same appliance (Alpine boots
+diskless into RAM, restores the aloop overlay, and starts the audio stack).
+
+### Route A — from a release (no build)
+
+1. Open the **[latest release](https://github.com/AnEntrypoint/mc-420/releases/tag/latest)**.
+2. Download the asset for your board:
+
+| Board | Raw image (write with a flasher) | SD-card zip (format + extract) |
+|-------|----------------------------------|--------------------------------|
+| **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+| **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
+| **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
+| **opi-prime** | separate workflow: `armbian-opi-prime-pre618-image` | — (raw image only) |
+
+3. Write it one of these ways:
+   - **Raw image** — gunzip, then Raspberry Pi Imager ("Use custom image"),
+     balenaEtcher, or `dd` (find the card with `lsblk` first — this erases it):
+     ```sh
+     gunzip -k aloop-pi4.img.gz
+     sudo dd if=aloop-pi4.img of=/dev/sdX bs=4M conv=fsync
+     sync
+     ```
+   - **SD-card zip** (pi3/pi4/pi5 only) — format the card **FAT32** and extract
+     the zip's contents into its root. The zip is the complete boot partition
+     (firmware + kernel + DTBs + overlay + config), so there is no image to write.
+
+### Route B — from a build (CI or local)
+
+- **From CI:** open the latest green
+  [`build-image`](https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml)
+  run and download the `aloop-<board>-image` artifact (e.g. `aloop-pi4-image`
+  contains `aloop-pi4.img.gz`).
+- **Locally** (Linux/Alpine host with `mtools dosfstools fdisk curl`):
+  ```sh
+  ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh
+  BOARD=pi4 image/validate-image.sh aloop-pi4.img   # must print "IMAGE VALID"
+  ```
+  Then write it exactly as in Route A.
+
+### First boot and check it is alive
+
+- Serial console (recommended): 115200 8N1, GND pin 6, Pi TX GPIO14 → adapter
+  RX (pin 8), Pi RX GPIO15 → adapter TX (pin 10).
+- `cat /run/aloop/status.json`, or from a peer
+  `echo status | nc -u -w1 <pi-ip> 4445`.
+- pi4 (also CM4/Zero2) presents a UAC2 mono 48 kHz soundcard named `aloop` on
+  the USB-C OTG port; pi3/pi5/opi-prime run the full DSP/Link stack but have no
+  USB-audio gadget.
+
+The full worked procedure, wiring, hardware tests and the zero-reflash netboot
+alternative are in **[docs/FLASHING.md](docs/FLASHING.md)** and
+**[docs/NETBOOT.md](docs/NETBOOT.md)**.
+
 ---
 
 ## The idea in one picture

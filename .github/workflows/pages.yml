@@ -48,10 +48,12 @@ jobs:
           Real-time C++/Faust audio looper for Raspberry Pi / Orange Pi hardware.
 
           [Printable manual](index.html)
+          [Flash an SD card](flashing.html)
+          [Latest release](https://github.com/AnEntrypoint/mc-420/releases/tag/latest)
           [Control surface simulator](demo/)
           [Supported controllers](controllers/)
 
-          - [Design record index](README.md)
+          - [Repository README](https://github.com/AnEntrypoint/mc-420#readme)
           - [AGENTS.md — technical constraints reference](AGENTS.md)
           DOCSEOF
           cat > _site_src/_config.yml << 'CFGEOF'
