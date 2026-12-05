@@ -1,0 +1,9 @@
+aloop md5 c927cd2b (aeb1d64f image), Pi 3B+, debug_tap_seconds = 45, synth engaged by injected shift+pad before the window.
+Window 2: banner printed, 30 s countdown, 45 s capture (capture.sh, Focusrite input 1), owner asked to play notes and CC.
+
+APC Key 25: card 1 A25 at usb-3f980000.usb-1.1.2, full speed.
+Rx (device to host) before setup: 3597; after engage: 3597; after the window: 3597.
+Tx (host to device, LED output): 56271 after engage; 57354 after the window.
+aloop MIDI event counter: 4 through the window (the injected engage events).
+Capture: every 2 s block -99 dBFS, peak 0.000. Nothing to score.
+Result: no APC25 bytes reached aloop in this window.
