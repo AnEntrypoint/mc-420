@@ -9,53 +9,91 @@
 > Orange Pi Prime has no netboot
 > path (see `docs/BOOT.md`'s board matrix) — it's SD-card-flash-only.
 
-This is the card-test procedure, worked through for the Pi 4 (the best-supported,
-gadget-capable board) — the same steps apply to pi3/pi5/opi-prime with the board's
-own image filename substituted; see `docs/BOOT.md`'s board matrix for what differs
-per board (USB-audio gadget availability, WiFi chip). The CI `build-image` workflow matrix is `[pi3, pi4, pi5]` and uploads one
-`aloop-<board>-image` artifact per board; the Orange Pi Prime image comes from
-the separate `build-opi-armbian-source` workflow (artifact
-`armbian-opi-prime-pre618-image`). Flash the one matching your hardware and it
-comes up as the aloop appliance.
+There are two routes to a bootable card. They produce the same appliance: the
+board boots Alpine diskless into RAM, restores the `aloop.apkovl.tar.gz` overlay,
+and starts the `aloop` + `autoap` OpenRC services.
 
-## 1. Get the image
+- **Route A — from a release:** download a prebuilt image, write it.
+- **Route B — from a build:** build the image in CI or on your host, then write it.
 
-- **From CI:** open the latest green `build-image` run on `AnEntrypoint/mc-420`
-  and download the **`aloop-<board>-image`** artifact for your board (e.g.
-  `aloop-pi4-image` → `aloop-pi4.img.gz`) — or grab it straight from the
-  auto-updated `latest` GitHub Release, which carries the pi3/pi4/pi5 images
-  (its body also names opi-prime, supplied by the separate workflow above).
-- **Locally** (on a Linux/Alpine host with `mtools dosfstools fdisk curl`; Orange Pi
-  Prime additionally needs `e2fsprogs xz-utils util-linux` and real root for
-  `losetup`/`mount`):
-  ```sh
-  ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh   # -> aloop-pi4.img
-  BOARD=pi4 image/validate-image.sh aloop-pi4.img                            # structural check
-  ```
-  (`BOARD` defaults to `pi4` if omitted — set it explicitly for any other board.)
+The worked steps below use the Pi 4 (the best-supported, gadget-capable board);
+the same steps apply to pi3/pi5/opi-prime with the board's own image filename
+substituted. See `docs/BOOT.md`'s board matrix for what differs per board
+(USB-audio gadget availability, WiFi chip). The CI `build-image` workflow matrix
+is `[pi3, pi4, pi5]` and uploads one `aloop-<board>-image` artifact per board;
+the Orange Pi Prime image comes from the separate `build-opi-armbian-source`
+workflow (artifact `armbian-opi-prime-pre618-image`).
 
-Verify the download:
+## Route A — from a release (no build)
+
+1. Open the **[latest release](https://github.com/AnEntrypoint/mc-420/releases/tag/latest)**.
+   It is rebuilt automatically on every green push to `main`.
+2. Download the asset matching your board:
+
+   | Board | Raw image (write with a flasher) | SD-card zip (format + extract) |
+   |-------|----------------------------------|--------------------------------|
+   | **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+   | **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
+   | **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
+   | **opi-prime** | separate workflow: `armbian-opi-prime-pre618-image` | — (raw image only) |
+
+3. Write the raw image (next section) or extract the SD-card zip. Either one
+   boots the same appliance.
+
+## Route B — from a build (CI or local)
+
+**From CI:** open the latest green
+[`build-image`](https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml)
+run and download the **`aloop-<board>-image`** artifact for your board (e.g.
+`aloop-pi4-image` contains `aloop-pi4.img.gz`).
+
+**Locally** (on a Linux/Alpine host with `mtools dosfstools fdisk curl`; Orange Pi
+Prime additionally needs `e2fsprogs xz-utils util-linux` and real root for
+`losetup`/`mount`):
+
 ```sh
-gunzip aloop-pi4.img.gz
+ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh   # -> aloop-pi4.img
+BOARD=pi4 image/validate-image.sh aloop-pi4.img                            # must print "IMAGE VALID"
+```
+
+(`BOARD` defaults to `pi4` if omitted — set it explicitly for any other board.)
+Then write it exactly as in "Flash a raw image".
+
+## Flash a raw image
+
+Unpack and, if you built or downloaded it, verify the structure:
+
+```sh
+gunzip -k aloop-pi4.img.gz
 BOARD=pi4 image/validate-image.sh aloop-pi4.img     # must print "IMAGE VALID"
 ```
 
-## 2. Flash it
-
-Pick one:
+Pick one way to write it to the card:
 
 - **Raspberry Pi Imager** → "Use custom image" → `aloop-pi4.img` → your SD card.
 - **balenaEtcher** → select the image → the card → Flash.
-- **`dd`** (double-check the device — this erases it):
+- **`dd`** (find the card first with `lsblk`/`diskutil list`; double-check the
+  device — this erases it):
   ```sh
-  # find the card first (lsblk / diskutil list); then, replacing sdX:
   sudo dd if=aloop-pi4.img of=/dev/sdX bs=4M conv=fsync
   sync
   ```
   `status=progress` is GNU `dd`-only; macOS `dd` rejects it. The CI
   instructions use the portable `bs=4M conv=fsync` form.
 
-## 3. Wire it up
+## Use the SD-card zip instead (pi3 / pi4 / pi5)
+
+The zip holds the complete FAT boot partition — firmware, kernel, DTBs,
+`aloop.apkovl.tar.gz` and config — so there is no image to write:
+
+1. Format the card **FAT32** (any label).
+2. Extract the zip's contents into the card's root.
+3. Eject, insert, boot.
+
+Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus an
+ext4 root partition, not one FAT partition, so it is raw-image-only.
+
+## Wire it up
 
 - **SD card** → the board's SD slot.
 - **USB audio to the host (pi4/CM4/Zero2 only — see `docs/BOOT.md`'s board
@@ -74,7 +112,7 @@ Pick one:
     (pin 10), **115200 8N1** (`enable_uart=1` is set).
   - `screen /dev/ttyUSB0 115200` (or PuTTY) to watch it come up.
 
-## 4. First boot — what to expect
+## First boot — what to expect
 
 - Alpine boots diskless into RAM and restores the `aloop.apkovl.tar.gz` overlay.
 - `/etc/local.d/*.start` run in order: **10** RT-tune (isolcpus already applied via
@@ -90,7 +128,7 @@ Pick one:
   needs. Put a Link-enabled app on the same network and it should sync tempo;
   transport is never shared.
 
-## 5. Verify it's alive
+## Verify it's alive
 
 Over the serial console or (if networked) from another machine:
 ```sh
@@ -102,7 +140,7 @@ echo status | nc -u -w1 <pi-ip> 4445
 You get JSON: `core_busy` (per-core %), `xruns`, `link` (synced/bpm), `wifi`, and
 `loopers` (rec/play bitmaps + vols) — the live device state.
 
-## 6. Run the hardware measurements
+## Run the hardware measurements
 
 The build is green; the numbers that need real silicon are the last step. On the
 booted Pi:

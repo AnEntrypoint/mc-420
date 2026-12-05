@@ -26,6 +26,8 @@
   .rule b { text-transform: uppercase; }
   .key { font-weight: 700; text-transform: uppercase; }
   .foot { margin-top: 8px; font-size: 10px; border-top: 4px solid #000; padding-top: 3px; }
+  .flash { border: 3px solid #000; background: #fffbe6; padding: 6px 8px; margin: 8px 0; }
+  .flash a { color: #000; }
   @media print {
     body { padding: 0; font-size: 9.5px; }
     h1 { font-size: 24px; }
@@ -46,6 +48,10 @@
 </style>
 </head>
 <body>
+
+<div class="flash">
+  <b>Getting aloop onto an SD card.</b> Download a release image or build one yourself &mdash; both routes, the board-to-file table and the flash commands are on the <a href="flashing.html">flashing page</a>. Latest release: <a href="https://github.com/AnEntrypoint/mc-420/releases/tag/latest">releases/tag/latest</a>
+</div>
 
 <h1>MC-420 controls</h1>
 <p>APC Key25 on MIDI channel 1, keybed on channel 2. Pad note = 8 &times; row + column. Buttons are shown as [note].</p>
@@ -113,7 +119,7 @@
   Launchpads, APC mini, Push, Launchkeys, MPK, MPD, nanoKONTROL and more are recognised when plugged in and translated to these controls, with their own LEDs lit. Several can be used at once. Layouts: <a href="controllers/">controllers/</a>.
 </div>
 
-<div class="foot">MC-420 &middot; APC KEY25 CONTROLS &middot; SOURCE src/control/apc_grid.cpp &middot; SIMULATOR <a href="demo/">demo/</a> &middot; CONTROLLERS <a href="controllers/">controllers/</a> &middot; DESIGN RECORD <a href="docs.html">docs.html</a></div>
+<div class="foot">MC-420 &middot; APC KEY25 CONTROLS &middot; SOURCE src/control/apc_grid.cpp &middot; SIMULATOR <a href="demo/">demo/</a> &middot; CONTROLLERS <a href="controllers/">controllers/</a> &middot; FLASHING <a href="flashing.html">flashing.html</a> &middot; DESIGN RECORD <a href="docs.html">docs.html</a></div>
 
 </body>
 </html>
