@@ -1316,3 +1316,13 @@ Where the lost AIR playback microframes fall, on c927cd2b, core 3, 42 s per run,
 - MIDI flood off: 9 skipped frames, 0 at a queue depth above zero at submit. MIDI flood (unbound CC every 5 ms): 296 gaps, 307 skipped frames; 251 of the gaps sit on URBs submitted with no other URB in flight.
 - So the lost frames are URBs whose successor was not queued when the previous one completed. The playback pipeline drained for one microframe. The cause is not isolated: either dwc2 completion latency (the interrupt thread on cores 0 and 2) or the playback fill arriving late. Not fixed.
 - Earlier usb-gaps.sh counts (`pi3-usb-microframe-loss-2026-12-04`) came from a different gap rule and are not comparable to these figures.
+
+<a id="pi3-apc25-window-2026-12-05"></a>
+## pi3-apc25-window-2026-12-05
+
+The APC Key 25 enumerates on c927cd2b (card 1, A25, full speed, owner aloop) and aloop's output counter grows with LED traffic (Tx 52773 to 53589 over a 45 s window). No input arrived: the input counter stayed at 3597 and aloop's MIDI event counter at 4 through a 45 s window where the owner was asked to play. The capture is silent. Log: `docs/pi3-synth-2026-12-04/apc25-window-c927cd2b.log`. Repeat with the owner playing.
+
+<a id="pi3-seam-fix-boot-record-2026-12-05"></a>
+## pi3-seam-fix-boot-record-2026-12-05
+
+Boot record for the seam fix on the SD card, read from the running Pi: one boot in volatile /var/log (current boot only), no apkovl or tryboot argument on the command line, aloop md5 c927cd2b, kernel 6.12.120-aloop-rt+. That boot followed a software reboot (`reboot`), not a power cycle: the Pi cannot be power-cycled from this host. The firmware path a power-on takes is the same default boot set, but the power-cycle witness is still owed.
