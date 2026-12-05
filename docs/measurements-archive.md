@@ -1285,3 +1285,8 @@ Does the injection's TCP sender cost the extra spikes by sharing a core with USB
 
 - Moving the sender does not bring MIDI on to MIDI off. The USB interrupt is delivered on both control cores, so neither placement avoids it.
 - Still unmeasured: a CC stream from the APC Key 25's own USB endpoint, with no network stack in the path. It needs a person at the unit.
+
+<a id="pi3-image-aeb1d64f-2026-12-05"></a>
+## pi3-image-aeb1d64f-2026-12-05
+
+The SD card now boots the aeb1d64f image (build-image run 47429304408), aloop md5 c927cd2b with the loop-seam fix of ADR-063. Trial boot, promotion, then a normal reboot with no apkovl argument: both read md5 c927cd2b, `#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026`, cores 1 and 3 isolated, performance governor at 1.4 GHz, `temp_soft_limit=70`. The 72ba2321 set is the tryboot fallback. Log: `docs/pi3-synth-2026-12-04/image-aeb1d64f-boot.log`. The reboot was by software; a power cycle takes the same default boot files.
