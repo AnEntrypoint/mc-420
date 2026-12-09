@@ -25,7 +25,9 @@ Two rules the image build depends on:
 - **Wi-Fi comes from the Armbian module.** The 6.18.64 tree has no RTL8723BS driver.
   The base variant sets `LOCALVERSION=-current-sunxi64` so the Armbian
   `r8723bs.ko` vermagic matches, and the workflow copies that module in. The RT
-  variant's vermagic includes PREEMPT_RT, so the module does not load there.
+  variant builds its own r8723bs.ko from the same tree (`CONFIG_RTL8723BS=m` in
+  `opi-lean.fragment`); its vermagic matches the RT kernel. The staging driver is still
+  in 6.18.64 and was removed only in 7.4.
 
 ## Pi 4 PREEMPT_RT
 
