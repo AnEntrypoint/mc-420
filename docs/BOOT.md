@@ -18,7 +18,7 @@ for the authoritative capability table):
 | pi4 (+ CM4, Zero2) | Pi firmware (FAT partition) | dwc2 peripheral mode — real UAC2 gadget | Broadcom brcmfmac |
 | pi3 | Pi firmware (FAT partition) | none — Pi 3 has no OTG-capable controller | Broadcom brcmfmac |
 | pi5 | Pi firmware (FAT partition) | none — RP1 southbridge USB is host-only | Broadcom brcmfmac |
-| opi-prime (Orange Pi Prime, Allwinner H5) | Armbian-sourced U-Boot (raw SD sectors) + ext4 root + extlinux.conf | unproven (MUSB dual-role controller exists on the micro-USB OTG port; no confirmed f_uac2 report for this SoC) | Realtek RTL8723BS |
+| opi-prime (Orange Pi Prime, Allwinner H5) | Armbian-sourced U-Boot (raw SD sectors) + an ext4 boot partition holding the Armbian kernel, DTB and modloop, the Alpine 3.20 initramfs and apks repo, and `boot.scr` (no extlinux) | unproven (MUSB dual-role controller exists on the micro-USB OTG port; no confirmed f_uac2 report for this SoC) | Realtek RTL8723BS |
 
 Boards without a working USB-audio gadget still run the full aloop DSP/effects
 stack and Ableton Link — they just cannot present themselves as a USB soundcard

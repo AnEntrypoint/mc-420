@@ -11,7 +11,7 @@ IMG_MB="${IMG_MB:-256}"
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(CDPATH= cd -- "$HERE/.." && pwd)"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'sudo umount "$WORK/opi-root-mnt" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 . "$HERE/lib-boot-tree.sh"
 
@@ -43,6 +43,7 @@ if [ "$BOARD" = "opi-prime" ]; then
   sudo mount "$LOOP" "$MNT"
   sudo mkdir -p "$MNT/boot"
   sudo cp -r "$BOOT/opi-boot/." "$MNT/boot/"
+  sudo cp -r "$BOOT/apks" "$BOOT/.alpine-release" "$BOOT/.boot_repository" "$MNT/"
   sudo cp "$BOOT/aloop.apkovl.tar.gz" "$MNT/"
   sudo umount "$MNT"
   sudo losetup -d "$LOOP"

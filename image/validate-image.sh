@@ -109,14 +109,16 @@ if [ "$BOARD" = "opi-prime" ]; then
   else
     if sudo mount -o ro "$LOOP" "$MNT" 2>/dev/null; then
       ok "ext4 root partition mounts and is readable"
-      [ -f "$MNT/boot/extlinux/extlinux.conf" ] && ok "boot file: extlinux.conf" || bad "missing boot file: extlinux.conf"
-      if [ -f "$MNT/boot/extlinux/extlinux.conf" ]; then
-        EXT=$(cat "$MNT/boot/extlinux/extlinux.conf")
-        echo "$EXT" | grep -q 'KERNEL' && ok "extlinux.conf references a KERNEL" || bad "extlinux.conf missing KERNEL line"
-        echo "$EXT" | grep -q 'FDT' && ok "extlinux.conf references an FDT (devicetree)" || bad "extlinux.conf missing FDT line"
-        echo "$EXT" | grep -q 'isolcpus' && ok "extlinux.conf APPEND has isolcpus (RT core isolation)" \
-          || bad "extlinux.conf APPEND missing isolcpus tuning"
-      fi
+      grep -q 'isolcpus' "$MNT/boot/boot.cmd" 2>/dev/null && ok "boot.cmd sets isolcpus (RT core isolation)" \
+        || bad "boot.cmd missing or without isolcpus tuning"
+      [ -f "$MNT/boot/initramfs-opi" ] && ok "boot file: initramfs-opi (Alpine diskless initramfs)" || bad "missing boot file: initramfs-opi"
+      [ "$(dd if="$MNT/boot/modloop-opi" bs=1 count=4 2>/dev/null)" = "hsqs" ] && ok "boot file: modloop-opi is squashfs (kernel modules)" \
+        || bad "missing or non-squashfs boot file: modloop-opi"
+      unsquashfs -l "$MNT/boot/modloop-opi" 2>/dev/null | grep -q '^squashfs-root/modules/[^/]*/modules.dep$' \
+        && ok "modloop-opi holds modules/<kernel>/modules.dep (the path Alpine's modloop service mounts)" \
+        || bad "modloop-opi lacks modules/<kernel>/modules.dep at its root -- Alpine's modloop service will find no kernel modules and no network driver"
+      [ -f "$MNT/apks/aarch64/APKINDEX.tar.gz" ] && ok "Alpine apks repository present" || bad "missing apks/aarch64/APKINDEX.tar.gz"
+      [ -f "$MNT/.boot_repository" ] && ok "boot repository marker present" || bad "missing .boot_repository (Alpine init cannot find apks)"
       if [ -f "$MNT/boot/boot.scr" ]; then
         ok "boot file: boot.scr (mkimage-compiled, the real Armbian bootcmd entry point)"
         BOOTSCR_MAGIC=$(dd if="$MNT/boot/boot.scr" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' ')

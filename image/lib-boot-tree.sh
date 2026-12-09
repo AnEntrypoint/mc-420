@@ -112,15 +112,66 @@ boot_tree_fetch_opi() {
   sudo mount -o ro "$_loop" "$_mnt"
   cp "$_mnt"/boot/vmlinuz-* "$_boot/opi-boot/" 2>/dev/null || cp "$_mnt"/boot/Image* "$_boot/opi-boot/" 2>/dev/null || true
   find "$_mnt/boot" -iname 'sun50i-h5-orangepi-prime.dtb' -exec cp {} "$_boot/opi-boot/" \; 2>/dev/null || true
-  find "$_mnt/boot" -iname 'initrd.img-*' -exec cp {} "$_boot/opi-boot/" \; 2>/dev/null || true
+  _kver=$(sudo ls "$_mnt/lib/modules" | head -n1)
+  [ -n "$_kver" ] || { echo "[boot-tree] ERROR: no kernel modules directory in the Armbian rootfs" >&2; return 1; }
+  mkdir -p "$_work/modloop/lib/modules" "$_work/opi-fw/lib/firmware/rtlwifi"
+  sudo tar -C "$_mnt/lib/modules" -cf - "$_kver" | tar -C "$_work/modloop/lib/modules" -xf -
+  sudo tar -C "$_mnt/lib/firmware" -chf - rtlwifi/rtl8723bs_nic.bin rtlwifi/rtl8723bs_ap_wowlan.bin rtlwifi/rtl8723bs_wowlan.bin | tar -C "$_work/opi-fw/lib/firmware" -xf -
+  for _pair in regulatory.db-upstream:regulatory.db regulatory.db.p7s-upstream:regulatory.db.p7s; do
+    _from="${_pair%%:*}"; _to="${_pair#*:}"; _src=""
+    for _d in usr/lib/firmware lib/firmware; do
+      if sudo test -f "$_mnt/$_d/$_from"; then _src="$_mnt/$_d/$_from"; break; fi
+    done
+    [ -n "$_src" ] || { echo "[boot-tree] ERROR: $_from not found in the Armbian rootfs" >&2; return 1; }
+    sudo cp -L "$_src" "$_work/opi-fw/lib/firmware/$_to"
+  done
+  sudo chown -R "$(id -u):$(id -g)" "$_work/modloop" "$_work/opi-fw"
   sudo umount "$_mnt"
   sudo losetup -d "$_loop"
+  if [ -n "${OPI_RT_KERNEL_DIR:-}" ]; then
+    _rtk=$(cat "$OPI_RT_KERNEL_DIR/kernel.release")
+    rm -f "$_boot/opi-boot"/vmlinuz-*
+    cp "$OPI_RT_KERNEL_DIR/Image" "$_boot/opi-boot/vmlinuz-$_rtk"
+    cp "$OPI_RT_KERNEL_DIR/sun50i-h5-orangepi-prime.dtb" "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb"
+    rm -rf "$_work/modloop/lib/modules"
+    mkdir -p "$_work/modloop/lib/modules"
+    cp -a "$OPI_RT_KERNEL_DIR/root/lib/modules/$_rtk" "$_work/modloop/lib/modules/"
+    echo "[boot-tree] using the PREEMPT_RT kernel $_rtk from $OPI_RT_KERNEL_DIR (kernel, dtb and modloop)"
+  fi
 
   if [ -z "$(find "$_boot/opi-boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null)" ]; then
     echo "[boot-tree] ERROR: sun50i-h5-orangepi-prime.dtb not found in the extracted Armbian /boot -- Armbian's dtb file naming may have changed, check $_mnt/boot manually" >&2
     return 1
   fi
+  ( boot_tree_fetch_alpine_opi "$_work" "$_boot" )
+  mksquashfs "$_work/modloop/lib" "$_boot/opi-boot/modloop-opi" -comp xz -noappend -quiet
   echo "[boot-tree] extracted Orange Pi Prime boot tree:"; ls "$_boot/opi-boot" "$_boot/opi-uboot"
+}
+
+boot_tree_fetch_alpine_opi() {
+  _aw="$1"; _ab="$2"
+  boot_tree_fetch_rpi "$_aw" "$_aw/alpine-rpi" >/dev/null
+  mkdir -p "$_ab/opi-boot"
+  cp "$_aw/alpine-rpi/boot/initramfs-rpi" "$_ab/opi-boot/initramfs-opi"
+  cp -r "$_aw/alpine-rpi/apks" "$_ab/apks"
+  cp "$_aw/alpine-rpi/.alpine-release" "$_ab/.alpine-release"
+  : > "$_ab/.boot_repository"
+  echo "[boot-tree] Alpine $(cat "$_ab/.alpine-release") initramfs and apks repository (kernel: Armbian)"
+}
+
+boot_tree_apkovl_opi() {
+  _ovl="$1"; _work="$2"
+  sed -i -e 's|^instrument_device = hw:0,0|# instrument_device = hw:0,0|' -e 's|^# instrument_device_match = AIR 192|instrument_device_match = AIR 192|' "$_ovl/etc/aloop.conf"
+  mkdir -p "$_ovl/etc/network" "$_ovl/etc/ssh" "$_ovl/etc/runlevels/boot"
+  printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\n' > "$_ovl/etc/network/interfaces"
+  ln -sf /etc/init.d/networking "$_ovl/etc/runlevels/boot/networking"
+  cp -a "$_work/opi-fw/." "$_ovl/"
+  ssh-keygen -q -t ed25519 -N '' -f "$_ovl/etc/ssh/ssh_host_ed25519_key"
+  if [ -n "${OPI_TEST_AUTHORIZED_KEYS:-}" ] && [ -f "$OPI_TEST_AUTHORIZED_KEYS" ]; then
+    mkdir -p "$_ovl/root/.ssh" && chmod 700 "$_ovl/root/.ssh"
+    cp "$OPI_TEST_AUTHORIZED_KEYS" "$_ovl/root/.ssh/authorized_keys" && chmod 600 "$_ovl/root/.ssh/authorized_keys"
+  fi
+  echo "[boot-tree] opi-prime overlay: eth0 DHCP, AIR 192 instrument, RTL8723BS firmware and regdb, per-image sshd host key"
 }
 
 boot_tree_apkovl() {
@@ -272,9 +323,10 @@ tty1::respawn:/sbin/getty 38400 tty1
 ::shutdown:/sbin/openrc shutdown
 INITTAB
 
+  if [ "$BOARD" = "opi-prime" ]; then boot_tree_apkovl_opi "$OVL" "$_work"; fi
   APKOVL="aloop.apkovl.tar.gz"
   APKOVL_TAR="$_work/aloop.apkovl.tar"
-  ( cd "$OVL" && tar -cf "$APKOVL_TAR" . )
+  ( cd "$OVL" && tar --owner=0 --group=0 --numeric-owner -cf "$APKOVL_TAR" . )
   _exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \
       $(cd "$OVL" && find etc/local.d -type f -name '*.start' | sed 's|^|./|') \
       ./etc/init.d/aloop ./etc/init.d/autoap \
@@ -283,7 +335,7 @@ INITTAB
   if [ -f "$OVL/opt/aloop/aloop" ]; then
     _exec_paths="./opt/aloop/aloop $_exec_paths"
   fi
-  ( cd "$OVL" && tar --mode='+x' -rf "$APKOVL_TAR" $_exec_paths )
+  ( cd "$OVL" && tar --owner=0 --group=0 --numeric-owner --mode='+x' -rf "$APKOVL_TAR" $_exec_paths )
   gzip -f "$APKOVL_TAR"
   cp "$_work/$APKOVL" "$_boot/$APKOVL"
 
@@ -339,21 +391,10 @@ boot_tree_config_opi() {
   _rt="$(tr '\n' ' ' < "$ROOT/kernel/cmdline.txt" | tr -s ' ' | sed 's/^ //;s/ $//')"
   _kernel=$(find "$_boot/opi-boot" -iname 'vmlinuz-*' -o -iname 'Image*' 2>/dev/null | head -n1)
   _dtb=$(find "$_boot/opi-boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null | head -n1)
-  _initrd=$(find "$_boot/opi-boot" -iname 'initrd.img-*' 2>/dev/null | head -n1)
+  _initrd=$(find "$_boot/opi-boot" -name 'initramfs-opi' 2>/dev/null | head -n1)
   [ -n "$_kernel" ] || { echo "[boot-tree] ERROR: no kernel image found under $_boot/opi-boot" >&2; return 1; }
   [ -n "$_dtb" ]    || { echo "[boot-tree] ERROR: no sun50i-h5-orangepi-prime.dtb found under $_boot/opi-boot" >&2; return 1; }
-  mkdir -p "$_boot/opi-boot/extlinux"
   _console="earlycon=uart8250,mmio32,0x01c28000 console=ttyS0,115200"
-  {
-    echo "DEFAULT aloop"
-    echo ""
-    echo "LABEL aloop"
-    echo "  KERNEL /boot/$(basename "$_kernel")"
-    echo "  FDT /boot/$(basename "$_dtb")"
-    [ -n "$_initrd" ] && echo "  INITRD /boot/$(basename "$_initrd")"
-    echo "  APPEND root=LABEL=aloopboot rw $_console $_rt"
-  } > "$_boot/opi-boot/extlinux/extlinux.conf"
-  echo "[boot-tree] wrote extlinux.conf (kernel=$(basename "$_kernel") dtb=$(basename "$_dtb") isolcpus tuning included)"
 
   boot_tree_write_boot_scr_opi "$_boot" "$(basename "$_kernel")" "$(basename "$_dtb")" "$( [ -n "$_initrd" ] && basename "$_initrd")" "$_rt" "$_console"
 }
@@ -366,7 +407,7 @@ boot_tree_write_boot_scr_opi() {
   fi
   _cmd="$_boot/opi-boot/boot.cmd"
   {
-    echo "setenv bootargs \"root=LABEL=aloopboot rw $_console $_rt\""
+    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage $_console $_rt\""
     echo "setenv kernel_addr_r 0x40080000"
     echo "setenv fdt_addr_r 0x4FA00000"
     echo "setenv ramdisk_addr_r 0x4FF00000"

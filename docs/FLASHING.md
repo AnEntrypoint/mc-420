@@ -62,6 +62,16 @@ ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh   # ->
 BOARD=pi4 image/validate-image.sh aloop-pi4.img                            # must print "IMAGE VALID"
 ```
 
+Orange Pi Prime builds need the Armbian image for its U-Boot and kernel, passed as
+`ARMBIAN_IMAGE` (a local `.img.xz`), plus `OUT`, and optionally
+`OPI_TEST_AUTHORIZED_KEYS` (a public key for root SSH on a test board):
+
+```sh
+BOARD=opi-prime ARMBIAN_IMAGE=opi.img.xz ALOOP_BIN=build/aloop LV2_DIR=effects/home \
+  OUT=aloop-opi-prime.img image/build-image.sh
+BOARD=opi-prime image/validate-image.sh aloop-opi-prime.img
+```
+
 (`BOARD` defaults to `pi4` if omitted — set it explicitly for any other board.)
 Then write it exactly as in "Flash a raw image".
 
@@ -96,8 +106,12 @@ The zip holds the complete FAT boot partition — firmware, kernel, DTBs,
 2. Extract the zip's contents into the card's root.
 3. Eject, insert, boot.
 
-Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus an
-ext4 root partition, not one FAT partition, so it is raw-image-only.
+Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus one
+ext4 partition (`aloopboot`) holding the Alpine diskless boot media, not one FAT
+partition, so it is raw-image-only. The partition has the Armbian kernel, DTB and
+modloop, the Alpine initramfs and apks, `boot.scr`, and the apkovl. The apkovl adds
+DHCP on eth0, the AIR 192 instrument, the RTL8723BS firmware and regdb, and a
+per-image sshd host key.
 
 ## Wire it up
 
