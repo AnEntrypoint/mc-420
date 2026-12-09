@@ -36,7 +36,7 @@ for opt in CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP CONFIG_SND_USB_AUDIO CONFIG_SOFTL
   grep -q "^$opt=[ym]$" .config || { echo "[opi-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
 done
 if [ "$VARIANT" = rt ]; then
-  for opt in CONFIG_PREEMPT_RT CONFIG_HZ_1000; do
+  for opt in CONFIG_PREEMPT_RT CONFIG_HZ_100; do
     grep -q "^$opt=[ym]$" .config || { echo "[opi-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
   done
 fi
