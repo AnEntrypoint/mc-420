@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'kernel/opi-rt.fragment'
+      - 'kernel/opi-reliability.fragment'
+      - 'kernel/opi-lean.fragment'
       - 'kernel/build-rt-kernel-opi.sh'
       - '.github/workflows/build-rt-kernel-opi.yml'
   workflow_dispatch:
@@ -13,12 +15,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  opi-rt-kernel:
+  opi-kernel:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [rt, base]
     env:
       OPI_KERNEL_VERSION: "6.18.64"
       OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
+      OPI_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
 
@@ -45,9 +52,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kernel-out
-          key: opi-rt-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/build-rt-kernel-opi.sh', 'armbian/base.config') }}
+          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'armbian/base.config') }}
 
-      - name: Build the PREEMPT_RT kernel
+      - name: Build the kernel
         if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 200
         run: sh kernel/build-rt-kernel-opi.sh "$PWD/kernel-out" "$PWD/armbian/base.config"
@@ -55,7 +62,7 @@ jobs:
       - name: Upload the kernel
         uses: actions/upload-artifact@v4
         with:
-          name: opi-rt-kernel
+          name: opi-${{ matrix.variant }}-kernel
           path: kernel-out
           if-no-files-found: error
           retention-days: 30

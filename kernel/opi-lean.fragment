@@ -1,0 +1,24 @@
+# tick rate: 100 Hz with full dynticks on the isolated cores (item 8)
+CONFIG_HZ_100=y
+CONFIG_HZ=100
+CONFIG_NO_HZ_FULL=y
+# built in, so the modloop is not needed for the boot path, Wi-Fi, USB audio or the gadget (item 13)
+CONFIG_MMC_SUNXI=y
+CONFIG_DWMAC_SUN8I=y
+CONFIG_REALTEK_PHY=y
+CONFIG_CFG80211=y
+CONFIG_R8723BS=y
+CONFIG_USB_MUSB_HDRC=y
+CONFIG_USB_MUSB_SUNXI=y
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_F_UAC2=y
+CONFIG_SND=y
+CONFIG_SND_USB=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_SND_RAWMIDI=y
+CONFIG_SND_HWDEP=y
+# trimmed, nothing on this board uses them (item 14, 15)
+# CONFIG_BT is not set
+# CONFIG_IR_SUNXI is not set
+# CONFIG_DRM_LIMA is not set
+# CONFIG_MEDIA_SUPPORT is not set
