@@ -167,10 +167,13 @@ boot_tree_add_ramoops_opi() {
 		};
 	};
 NODE
-  dtc -q -I dtb -O dts -o "$_dts" "$_dtb"
-  sed "/^\/ {/r $_node" "$_dts" > "$_dts.new"
-  dtc -q -I dts -O dtb -o "$_dtb" "$_dts.new"
+  dtc -q -I dtb -O dts -o "$_dts" "$_dtb" || { echo "[boot-tree] ERROR: dtc could not decompile $_dtb" >&2; return 1; }
+  [ "$(tail -n 1 "$_dts")" = "};" ] || { echo "[boot-tree] ERROR: unexpected dts layout in $_dtb" >&2; return 1; }
+  # the node goes after the root's properties, just before the root's closing brace
+  { head -n -1 "$_dts"; cat "$_node"; echo "};"; } > "$_dts.new" || return 1
+  dtc -q -I dts -O dtb -o "$_dtb" "$_dts.new" || { echo "[boot-tree] ERROR: dtc could not compile the ramoops dtb" >&2; return 1; }
   rm -f "$_dts" "$_dts.new" "$_node"
+  grep -aq ramoops "$_dtb" || { echo "[boot-tree] ERROR: ramoops node missing from $_dtb" >&2; return 1; }
   echo "[boot-tree] dtb: ramoops reserved region at 0x7f000000 (1 MiB) for pstore"
 }
 
