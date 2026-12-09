@@ -58,7 +58,7 @@ mkdir -p "$OUT/root"
 make $MAKE_ARGS INSTALL_MOD_PATH="$OUT/root" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$OUT/root/lib/modules/$KVER/build" "$OUT/root/lib/modules/$KVER/source"
 if [ "$VARIANT" = base ] && [ -n "${OPI_EXTRA_MODULE:-}" ]; then
-  # Wi-Fi: RTL8723BS is not in the 6.18.64 tree; reuse the Armbian build, after checking its vermagic
+  # Wi-Fi: the source build of CONFIG_RTL8723BS is the same driver; the Armbian build is the verified base module, so it replaces it after a vermagic check
   KO_DIR="$OUT/root/lib/modules/$KVER/kernel/drivers/staging/rtl8723bs"
   install -D -m 644 "$OPI_EXTRA_MODULE" "$KO_DIR/r8723bs.ko"
   VM=$(modinfo -F vermagic "$KO_DIR/r8723bs.ko" | cut -d' ' -f1)
