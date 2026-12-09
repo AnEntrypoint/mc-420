@@ -22,7 +22,7 @@ Two rules the image build depends on:
   cpufreq does not register and nothing throttles (the lean kernel reached 102 C).
   `image/lib-boot-tree.sh` takes only the kernel and modules from
   `OPI_RT_KERNEL_DIR`.
-- **Wi-Fi comes from the Armbian module.** The 6.18.64 tree has no RTL8723BS driver.
+- **Wi-Fi comes from the Armbian module in the base variant.** The 6.18.64 tree does have the RTL8723BS driver (`CONFIG_RTL8723BS`); the base variant still reuses the verified Armbian build.
   The base variant sets `LOCALVERSION=-current-sunxi64` so the Armbian
   `r8723bs.ko` vermagic matches, and the workflow copies that module in. The RT
   variant builds its own r8723bs.ko from the same tree (`CONFIG_RTL8723BS=m` in
