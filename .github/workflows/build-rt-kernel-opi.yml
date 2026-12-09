@@ -41,6 +41,8 @@ jobs:
           xz -dk opi.img.xz && rm opi.img.xz
           LOOP=$(sudo losetup --show -fP opi.img)
           mkdir -p mnt && sudo mount -o ro "${LOOP}p1" mnt
+          sudo cp mnt/lib/modules/*/kernel/drivers/staging/rtl8723bs/r8723bs.ko armbian/r8723bs.ko
+          sudo chown "$(id -u):$(id -g)" armbian/r8723bs.ko
           CFG=$(ls mnt/boot/config-* | head -n1)
           echo "base config: $CFG"
           cp "$CFG" base.config
@@ -52,12 +54,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kernel-out
-          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'armbian/base.config') }}
+          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'armbian/base.config', 'armbian/r8723bs.ko') }}
 
       - name: Build the kernel
         if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 200
-        run: sh kernel/build-rt-kernel-opi.sh "$PWD/kernel-out" "$PWD/armbian/base.config"
+        run: OPI_EXTRA_MODULE="$PWD/armbian/r8723bs.ko" sh kernel/build-rt-kernel-opi.sh "$PWD/kernel-out" "$PWD/armbian/base.config"
 
       - name: Upload the kernel
         uses: actions/upload-artifact@v4

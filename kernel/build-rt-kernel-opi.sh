@@ -32,6 +32,11 @@ grep -E '^CONFIG_[A-Z0-9_]+=(y|m)$' .config | sort > "$PWD/base-enabled.txt"
 
 ./scripts/kconfig/merge_config.sh -m .config $FRAGMENTS >/dev/null
 make $MAKE_ARGS olddefconfig >/dev/null
+if [ "$VARIANT" = base ]; then
+  # the Armbian r8723bs.ko (Wi-Fi) is built against this version string, so its vermagic matches
+  ./scripts/config --file .config --set-str LOCALVERSION "-current-sunxi64"
+  make $MAKE_ARGS olddefconfig >/dev/null
+fi
 for opt in CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP CONFIG_SND_USB_AUDIO CONFIG_SOFTLOCKUP_DETECTOR CONFIG_PSTORE_RAM CONFIG_SUNXI_WATCHDOG; do
   grep -q "^$opt=[ym]$" .config || { echo "[opi-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
 done
@@ -52,6 +57,15 @@ rm -rf "$OUT"
 mkdir -p "$OUT/root"
 make $MAKE_ARGS INSTALL_MOD_PATH="$OUT/root" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$OUT/root/lib/modules/$KVER/build" "$OUT/root/lib/modules/$KVER/source"
+if [ "$VARIANT" = base ] && [ -n "${OPI_EXTRA_MODULE:-}" ]; then
+  # Wi-Fi: RTL8723BS is not in the 6.18.64 tree; reuse the Armbian build, after checking its vermagic
+  KO_DIR="$OUT/root/lib/modules/$KVER/kernel/drivers/staging/rtl8723bs"
+  install -D -m 644 "$OPI_EXTRA_MODULE" "$KO_DIR/r8723bs.ko"
+  VM=$(modinfo -F vermagic "$KO_DIR/r8723bs.ko" | cut -d' ' -f1)
+  [ "$VM" = "$KVER" ] || { echo "[opi-kernel] r8723bs vermagic $VM does not match $KVER" >&2; exit 1; }
+  depmod -b "$OUT/root" "$KVER"
+  echo "[opi-kernel] added the Armbian r8723bs module (vermagic $VM) to the $KVER tree"
+fi
 cp arch/arm64/boot/Image "$OUT/Image"
 cp "arch/arm64/boot/dts/$DTB" "$OUT/sun50i-h5-orangepi-prime.dtb"
 cp .config "$OUT/config-$KVER"
