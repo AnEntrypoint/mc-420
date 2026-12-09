@@ -216,7 +216,7 @@ SVC
   chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
   ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
   sed -i 's/^# synth_arena_mb = 16/synth_arena_mb = 8/' "$_ovl/etc/aloop.conf"
-  sed -i 's/^block_size[ ]*= 64/block_size = 128/' "$_ovl/etc/aloop.conf"
+  # block_size stays at the aloop default of 64 frames: 128 doubled the worst gap and the round trip on this board
   sed -i -e 's/^# synth_voices = 8/synth_voices = 2/' -e 's/^# pool_mb = 0/pool_mb = 64/' "$_ovl/etc/aloop.conf"
   sed -i -e 's/SCAN_INTERVAL:-15}/SCAN_INTERVAL:-60}/' -e 's/AP_SCAN_IDLE:-90}/AP_SCAN_IDLE:-300}/' "$_ovl/opt/aloop/autoap.sh"
   sed -i 's/lowlatency=1/lowlatency=0/' "$_ovl/etc/modprobe.d/aloop-usb-audio.conf"
