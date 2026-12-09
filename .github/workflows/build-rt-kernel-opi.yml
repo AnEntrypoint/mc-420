@@ -41,8 +41,8 @@ jobs:
           xz -dk opi.img.xz && rm opi.img.xz
           LOOP=$(sudo losetup --show -fP opi.img)
           mkdir -p mnt && sudo mount -o ro "${LOOP}p1" mnt
-          sudo cp mnt/lib/modules/*/kernel/drivers/staging/rtl8723bs/r8723bs.ko armbian/r8723bs.ko
-          sudo chown "$(id -u):$(id -g)" armbian/r8723bs.ko
+          sudo cp mnt/lib/modules/*/kernel/drivers/staging/rtl8723bs/r8723bs.ko r8723bs.ko
+          sudo chown "$(id -u):$(id -g)" r8723bs.ko
           CFG=$(ls mnt/boot/config-* | head -n1)
           echo "base config: $CFG"
           cp "$CFG" base.config
