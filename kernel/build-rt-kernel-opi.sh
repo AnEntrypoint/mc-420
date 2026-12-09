@@ -33,7 +33,7 @@ grep -E '^CONFIG_[A-Z0-9_]+=(y|m)$' .config | sort > "$PWD/rt-enabled.txt"
 comm -23 "$PWD/base-enabled.txt" "$PWD/rt-enabled.txt" > "$PWD/dropped-symbols.txt" || true
 echo "[rt-kernel] Armbian options that did not survive the RT config: $(wc -l < "$PWD/dropped-symbols.txt")"
 
-make $MAKE_ARGS -j"$(nproc)" Image modules "arch/arm64/boot/dts/$DTB"
+make $MAKE_ARGS -j"$(nproc)" Image modules "$DTB"
 KVER=$(make -s $MAKE_ARGS kernelrelease)
 
 rm -rf "$OUT"
