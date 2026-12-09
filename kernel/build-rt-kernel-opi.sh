@@ -5,7 +5,7 @@
 set -eu
 OUT="${1:?usage: build-rt-kernel-opi.sh <out dir> <armbian config>}"
 BASE_CONFIG="${2:?usage: build-rt-kernel-opi.sh <out dir> <armbian config>}"
-VARIANT="${OPI_VARIANT:-rt}"
+VARIANT="${OPI_VARIANT:-base}"
 KVER_BASE="${OPI_KERNEL_VERSION:-6.18.64}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)

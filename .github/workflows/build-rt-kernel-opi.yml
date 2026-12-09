@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [rt, base]
+        variant: [base]
     env:
       OPI_KERNEL_VERSION: "6.18.64"
       OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
