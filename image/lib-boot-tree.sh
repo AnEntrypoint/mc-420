@@ -132,7 +132,7 @@ boot_tree_fetch_opi() {
     _rtk=$(cat "$OPI_RT_KERNEL_DIR/kernel.release")
     rm -f "$_boot/opi-boot"/vmlinuz-*
     cp "$OPI_RT_KERNEL_DIR/Image" "$_boot/opi-boot/vmlinuz-$_rtk"
-    cp "$OPI_RT_KERNEL_DIR/sun50i-h5-orangepi-prime.dtb" "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb"
+    # keep the Armbian device tree: the mainline dtb lacks the CPU regulator, operating points and thermal zone
     rm -rf "$_work/modloop/lib/modules"
     mkdir -p "$_work/modloop/lib/modules"
     cp -a "$OPI_RT_KERNEL_DIR/root/lib/modules/$_rtk" "$_work/modloop/lib/modules/"
