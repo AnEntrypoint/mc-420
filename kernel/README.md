@@ -2,13 +2,12 @@
 
 ## Orange Pi Prime (Allwinner H5), `build-rt-kernel-opi.sh`
 
-The workflow `.github/workflows/build-rt-kernel-opi.yml` builds two variants from
+The workflow `.github/workflows/build-rt-kernel-opi.yml` builds the base variant from
 mainline 6.18.64 with the Armbian 6.18.64 sunxi64 config as the base:
 
 - `OPI_VARIANT=base`: `opi-reliability.fragment` + `opi-lean.fragment`. This is
   the kernel the board runs. Artifact `opi-base-kernel`, release `6.18.64-current-sunxi64`.
-- `OPI_VARIANT=rt`: adds `opi-rt.fragment` (PREEMPT_RT). Artifact `opi-rt-kernel`.
-  Not deployed: it froze about a minute after boot, and it has no Wi-Fi.
+- `OPI_VARIANT=rt` (dropped 2026-12-09): adds `opi-rt.fragment` (PREEMPT_RT). It froze about a minute after boot on the board, so CI builds only base and the board stays on the lean base kernel. The script still accepts `OPI_VARIANT=rt`.
 
 What the fragments do:
 - `opi-reliability.fragment`: lockup detectors that panic, panic-reboot after 10 s,
@@ -24,10 +23,8 @@ Two rules the image build depends on:
   `OPI_RT_KERNEL_DIR`.
 - **Wi-Fi comes from the Armbian module in the base variant.** The 6.18.64 tree does have the RTL8723BS driver (`CONFIG_RTL8723BS`); the base variant still reuses the verified Armbian build.
   The base variant sets `LOCALVERSION=-current-sunxi64` so the Armbian
-  `r8723bs.ko` vermagic matches, and the workflow copies that module in. The RT
-  variant builds its own r8723bs.ko from the same tree (`CONFIG_RTL8723BS=m` in
-  `opi-lean.fragment`); its vermagic matches the RT kernel. The staging driver is still
-  in 6.18.64 and was removed only in 7.4.
+  `r8723bs.ko` vermagic matches, and the workflow copies that module in. The staging
+  driver is still in 6.18.64 and was removed only in 7.4.
 
 ## Pi 4 PREEMPT_RT
 
