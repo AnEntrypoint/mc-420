@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ad1e1cb4571bf2dcc23b1f13ea28cde79f4246d9">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c569fa57c579d9f33910ee9845afcccceb398e01">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -150,6 +150,15 @@ Prime additionally needs <code class="language-plaintext highlighter-rouge">e2fs
 <span class="nv">BOARD</span><span class="o">=</span>pi4 image/validate-image.sh aloop-pi4.img                            <span class="c"># must print "IMAGE VALID"</span>
 </code></pre></div></div>
 
+<p>Orange Pi Prime builds need the Armbian image for its U-Boot and kernel, passed as
+<code class="language-plaintext highlighter-rouge">ARMBIAN_IMAGE</code> (a local <code class="language-plaintext highlighter-rouge">.img.xz</code>), plus <code class="language-plaintext highlighter-rouge">OUT</code>, and optionally
+<code class="language-plaintext highlighter-rouge">OPI_TEST_AUTHORIZED_KEYS</code> (a public key for root SSH on a test board):</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nv">BOARD</span><span class="o">=</span>opi-prime <span class="nv">ARMBIAN_IMAGE</span><span class="o">=</span>opi.img.xz <span class="nv">ALOOP_BIN</span><span class="o">=</span>build/aloop <span class="nv">LV2_DIR</span><span class="o">=</span>effects/home <span class="se">\</span>
+  <span class="nv">OUT</span><span class="o">=</span>aloop-opi-prime.img image/build-image.sh
+<span class="nv">BOARD</span><span class="o">=</span>opi-prime image/validate-image.sh aloop-opi-prime.img
+</code></pre></div></div>
+
 <p>(<code class="language-plaintext highlighter-rouge">BOARD</code> defaults to <code class="language-plaintext highlighter-rouge">pi4</code> if omitted — set it explicitly for any other board.)
 Then write it exactly as in “Flash a raw image”.</p>
 
@@ -187,8 +196,12 @@ instructions use the portable <code class="language-plaintext highlighter-rouge"
   <li>Eject, insert, boot.</li>
 </ol>
 
-<p>Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus an
-ext4 root partition, not one FAT partition, so it is raw-image-only.</p>
+<p>Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus one
+ext4 partition (<code class="language-plaintext highlighter-rouge">aloopboot</code>) holding the Alpine diskless boot media, not one FAT
+partition, so it is raw-image-only. The partition has the Armbian kernel, DTB and
+modloop, the Alpine initramfs and apks, <code class="language-plaintext highlighter-rouge">boot.scr</code>, and the apkovl. The apkovl adds
+DHCP on eth0, the AIR 192 instrument, the RTL8723BS firmware and regdb, and a
+per-image sshd host key.</p>
 
 <h2 id="wire-it-up">Wire it up</h2>
 
