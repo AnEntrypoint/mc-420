@@ -211,6 +211,8 @@ SVC
   chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
   ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
   sed -i 's/^# synth_arena_mb = 16/synth_arena_mb = 8/' "$_ovl/etc/aloop.conf"
+  sed -i 's/^block_size[ ]*= 64/block_size = 128/' "$_ovl/etc/aloop.conf"
+  sed -i 's/lowlatency=1/lowlatency=0/' "$_ovl/etc/modprobe.d/aloop-usb-audio.conf"
   rm -f "$_ovl/etc/runlevels/boot/syslog"
   cat > "$_ovl/etc/local.d/15-irq-affinity.start" <<'IRQ'
 #!/bin/sh
@@ -456,7 +458,7 @@ boot_tree_write_boot_scr_opi() {
   fi
   _cmd="$_boot/opi-boot/boot.cmd"
   {
-    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage panic=10 softlockup_panic=1 hardlockup_panic=1 hung_task_panic=1 $_console $_rt\""
+    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage panic=10 softlockup_panic=1 hardlockup_panic=1 hung_task_panic=1 snd-usb-audio.lowlatency=0 $_console $_rt\""
     echo "setenv kernel_addr_r 0x40080000"
     echo "setenv fdt_addr_r 0x4FA00000"
     echo "setenv ramdisk_addr_r 0x4FF00000"
