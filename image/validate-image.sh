@@ -30,7 +30,7 @@ validate_apkovl() {
   _gadget=""
   board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
   for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
-           etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-controls.conf \
+           etc/init.d/aloop etc/init.d/autoap etc/init.d/aloop-wdt etc/local.d/05-pstore.start etc/aloop.conf etc/aloop-controls.conf \
            etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
@@ -129,6 +129,7 @@ if [ "$BOARD" = "opi-prime" ]; then
       fi
       find "$MNT/boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null | grep -q . \
         && ok "boot file: sun50i-h5-orangepi-prime.dtb" || bad "missing sun50i-h5-orangepi-prime.dtb"
+      grep -aq 'ramoops' "$MNT/boot/sun50i-h5-orangepi-prime.dtb" && ok "dtb reserves the ramoops region (pstore)" || bad "dtb has no ramoops reserved-memory node"
       [ -f "$MNT/aloop.apkovl.tar.gz" ] && ok "boot file: aloop.apkovl.tar.gz" || bad "missing boot file: aloop.apkovl.tar.gz"
       [ -f "$MNT/aloop.apkovl.tar.gz" ] && validate_apkovl "$MNT/aloop.apkovl.tar.gz"
       sudo umount "$MNT"

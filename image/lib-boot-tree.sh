@@ -144,8 +144,34 @@ boot_tree_fetch_opi() {
     return 1
   fi
   ( boot_tree_fetch_alpine_opi "$_work" "$_boot" )
+  boot_tree_add_ramoops_opi "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb" || return 1
   mksquashfs "$_work/modloop/lib" "$_boot/opi-boot/modloop-opi" -comp xz -noappend -quiet
   echo "[boot-tree] extracted Orange Pi Prime boot tree:"; ls "$_boot/opi-boot" "$_boot/opi-uboot"
+}
+
+boot_tree_add_ramoops_opi() {
+  _dtb="$1"
+  command -v dtc >/dev/null 2>&1 || { echo "[boot-tree] ERROR: dtc unavailable -- cannot add the ramoops node (install device-tree-compiler)" >&2; return 1; }
+  _dts="$_dtb.dts"; _node="$_dtb.ramoops.dtsi"
+  cat > "$_node" <<'NODE'
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		ramoops@7f000000 {
+			compatible = "ramoops";
+			reg = <0x7f000000 0x100000>;
+			record-size = <0x20000>;
+			console-size = <0x80000>;
+		};
+	};
+NODE
+  dtc -q -I dtb -O dts -o "$_dts" "$_dtb"
+  sed "/^\/ {/r $_node" "$_dts" > "$_dts.new"
+  dtc -q -I dts -O dtb -o "$_dtb" "$_dts.new"
+  rm -f "$_dts" "$_dts.new" "$_node"
+  echo "[boot-tree] dtb: ramoops reserved region at 0x7f000000 (1 MiB) for pstore"
 }
 
 boot_tree_fetch_alpine_opi() {
@@ -171,6 +197,29 @@ boot_tree_apkovl_opi() {
     mkdir -p "$_ovl/root/.ssh" && chmod 700 "$_ovl/root/.ssh"
     cp "$OPI_TEST_AUTHORIZED_KEYS" "$_ovl/root/.ssh/authorized_keys" && chmod 600 "$_ovl/root/.ssh/authorized_keys"
   fi
+  cat > "$_ovl/etc/init.d/aloop-wdt" <<'SVC'
+#!/sbin/openrc-run
+name="aloop-wdt"
+description="arm the Sunxi watchdog: a stopped system reboots itself"
+command="/bin/busybox"
+command_args="watchdog -F -t 4 -T 15 /dev/watchdog"
+command_background=true
+pidfile="/run/aloop-wdt.pid"
+depend() { after aloop; }
+SVC
+  printf '#!/bin/sh\nmountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null\n' > "$_ovl/etc/local.d/05-pstore.start"
+  chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
+  ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
+  sed -i 's/^# synth_arena_mb = 16/synth_arena_mb = 8/' "$_ovl/etc/aloop.conf"
+  rm -f "$_ovl/etc/runlevels/boot/syslog"
+  cat > "$_ovl/etc/local.d/15-irq-affinity.start" <<'IRQ'
+#!/bin/sh
+# keep NIC, MMC and host-controller interrupts on core 0, off the control and audio cores
+for irq in $(awk -F: '/eth0|sunxi-mmc|ehci|ohci|musb/ {gsub(/ /, "", $1); print $1}' /proc/interrupts); do
+  echo 1 > /proc/irq/$irq/smp_affinity 2>/dev/null || true
+done
+IRQ
+  chmod +x "$_ovl/etc/local.d/15-irq-affinity.start"
   echo "[boot-tree] opi-prime overlay: eth0 DHCP, AIR 192 instrument, RTL8723BS firmware and regdb, per-image sshd host key"
 }
 
@@ -407,7 +456,7 @@ boot_tree_write_boot_scr_opi() {
   fi
   _cmd="$_boot/opi-boot/boot.cmd"
   {
-    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage $_console $_rt\""
+    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage panic=10 softlockup_panic=1 hardlockup_panic=1 hung_task_panic=1 $_console $_rt\""
     echo "setenv kernel_addr_r 0x40080000"
     echo "setenv fdt_addr_r 0x4FA00000"
     echo "setenv ramdisk_addr_r 0x4FF00000"
