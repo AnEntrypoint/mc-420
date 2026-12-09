@@ -37,7 +37,7 @@ if [ "$VARIANT" = base ]; then
   ./scripts/config --file .config --set-str LOCALVERSION "-current-sunxi64"
   make $MAKE_ARGS olddefconfig >/dev/null
 fi
-for opt in CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP CONFIG_SND_USB_AUDIO CONFIG_SOFTLOCKUP_DETECTOR CONFIG_PSTORE_RAM CONFIG_SUNXI_WATCHDOG; do
+for opt in CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP CONFIG_SND_USB_AUDIO CONFIG_SOFTLOCKUP_DETECTOR CONFIG_PSTORE_RAM CONFIG_SUNXI_WATCHDOG CONFIG_RTL8723BS; do
   grep -q "^$opt=[ym]$" .config || { echo "[opi-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
 done
 if [ "$VARIANT" = rt ]; then
