@@ -35,7 +35,7 @@ namespace aloop {
 namespace {
 
 constexpr int kScanMs = 3000;
-constexpr int kFbFrameMs = 33;
+constexpr int kFbFrameMs = 66;
 constexpr int kOledFrameMs = 50;
 constexpr int kTextFrameMs = 125;
 constexpr int kIdleFrameFactor = 3;
