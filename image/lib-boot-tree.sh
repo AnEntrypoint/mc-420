@@ -197,6 +197,8 @@ boot_tree_apkovl_opi() {
     mkdir -p "$_ovl/root/.ssh" && chmod 700 "$_ovl/root/.ssh"
     cp "$OPI_TEST_AUTHORIZED_KEYS" "$_ovl/root/.ssh/authorized_keys" && chmod 600 "$_ovl/root/.ssh/authorized_keys"
   fi
+  mkdir -p "$_ovl/etc"
+  echo 'rc_logger="YES"' >> "$_ovl/etc/rc.conf"
   cat > "$_ovl/etc/init.d/aloop-wdt" <<'SVC'
 #!/sbin/openrc-run
 name="aloop-wdt"
