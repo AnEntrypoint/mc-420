@@ -7,7 +7,7 @@ mainline 6.18.64 with the Armbian 6.18.64 sunxi64 config as the base:
 
 - `OPI_VARIANT=base`: `opi-reliability.fragment` + `opi-lean.fragment`. This is
   the kernel the board runs. Artifact `opi-base-kernel`, release `6.18.64-current-sunxi64`.
-- `OPI_VARIANT=rt` (dropped 2026-12-09): adds `opi-rt.fragment` (PREEMPT_RT). It froze about a minute after boot on the board, so CI builds only base and the board stays on the lean base kernel. The script still accepts `OPI_VARIANT=rt`.
+- `OPI_VARIANT=rt` (dropped 2026-12-09): adds `opi-rt.fragment` (PREEMPT_RT). On the board it restarted in a loop: the staging r8723bs Wi-Fi driver oopses under PREEMPT_RT (`rt_spin_lock` in `update_bmc_sta` when the AP starts) and the panic reboots. All 18 saved pstore records on the card show that oops (2026-12-10). CI builds only base and the board stays on the lean base kernel. The script still accepts `OPI_VARIANT=rt`.
 
 What the fragments do:
 - `opi-reliability.fragment`: lockup detectors that panic, panic-reboot after 10 s,
