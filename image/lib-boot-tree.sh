@@ -212,7 +212,22 @@ command_background=true
 pidfile="/run/aloop-wdt.pid"
 depend() { after aloop; }
 SVC
-  printf '#!/bin/sh\nmountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null\n' > "$_ovl/etc/local.d/05-pstore.start"
+  cat > "$_ovl/etc/local.d/05-pstore.start" <<'PSTORE'
+#!/bin/sh
+# Mount pstore, then keep any crash record on the card: RAM is lost on a power
+# cycle, but the card's boot partition survives a reset.
+mountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+P=/media/mmcblk0p1
+if ls /sys/fs/pstore/* >/dev/null 2>&1; then
+    mount -o remount,rw "$P" 2>/dev/null
+    mkdir -p "$P/pstore"
+    for f in /sys/fs/pstore/*; do
+        cp "$f" "$P/pstore/$(basename "$f").$(ls "$P/pstore" | wc -l)" 2>/dev/null
+    done
+    sync
+    mount -o remount,ro "$P" 2>/dev/null
+fi
+PSTORE
   chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
   ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
   sed -i 's/^# synth_arena_mb = 16/synth_arena_mb = 8/' "$_ovl/etc/aloop.conf"
