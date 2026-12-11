@@ -1031,3 +1031,14 @@ Why: the wrap was a hard splice, heard as one pop per loop pass with no xrun cou
 Timing and latency: loop length, read position and grid origin are unchanged and nothing is delayed; the first pass after the finish plays exactly as before, because the read head leads the writes there.
 
 Rejected: fading the loop to silence at both ends (an audible dip on sustained sound, every pass); a pre-roll before the take (it would need to record before the press).
+
+
+## LP slope on the APC Key 25 (2026-12-11)
+
+Decision: LP slope (fx/lpslope) is bound to Key 25 knob 7, CC 55, in the Lo-fi FX bank, with relative decoding: each step is the signed two's-complement delta over 127 (d2 < 64 adds d2/127, d2 >= 64 subtracts (128 - d2)/127), clamped to 0..1.
+
+Why this knob: the Akai APC Key 25 mk2 protocol (v1.0 and v1.1) lists the knobs as CC 48 to 55 on channel 0, relative, and no control sends CC 56. CC 56 is the APC40 master fader binding and is not on the Key 25. In the Dub and Guitar banks every knob is taken (cutoff, formant, absolute pitch, and the FX slots). In the Lo-fi bank, CC 55 is FX slot 5, whose target is Unused, so this is the only knob on the device that can carry LP slope without removing a sound.
+
+Limit: LP slope is reachable from the device only in the Lo-fi bank. Dub and Guitar still have no LP slope control. Physical knobs on the Key 25 otherwise remain absolute, as they are in the witnessed build.
+
+Witness: test/controller-profile/controller-profile-harness.cpp checks that the knob is a Key 25 knob CC other than absolute pitch, that it is FX slot 5, and that the relative decode steps by 1/127 and clamps at 0 and 1. A mutant without the clamp fails 3 checks.
