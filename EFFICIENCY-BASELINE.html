@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=44e84a9601e080ea442a45f3ed4b8588b3f90904">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5f1e7270c10c120de4255226cf5d295c8efde53e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -131,6 +131,47 @@
   <li>callgrind reports the total instructions of each run, including process setup, so the tracker and shifter rows include their file reads and trace writes.</li>
   <li>The shifter’s per-engine split is approximate: the bench runs the legacy and new engines and the analysis in one process, and the callgrind total does not separate them.</li>
 </ul>
+
+<h2 id="correction-stage-2-start-harness-cost-removed-from-the-loop-engine-row">Correction (stage 2 start): harness cost removed from the loop-engine row</h2>
+
+<p>Profiling the stage 1 workloads showed that much of each row was bench code, not the product stage:</p>
+
+<ul>
+  <li>Loop engine: parity.cpp called <code class="language-plaintext highlighter-rouge">std::getenv("PARITY_TRACE")</code> on every sample of its comparison loop. That is 611 M of the 3,077,762,988 instructions (getenv alone was 20% of the run). The check now runs only when a difference exceeds the threshold, which leaves the output unchanged. The parity run still prints <code class="language-plaintext highlighter-rouge">loop engine parity: PASS</code>. After the change the same workload counts 2,126,728,577 instructions (-30.9%).</li>
+  <li>Shifter: the bench’s <code class="language-plaintext highlighter-rouge">harmonicNoiseDb</code> analysis is 25.9% of the run, and the legacy engine is 15.3%. Neither is product code.</li>
+  <li>Pitch tracker: the bench’s <code class="language-plaintext highlighter-rouge">main</code> includes its own analysis and the legacy tracker (<code class="language-plaintext highlighter-rouge">detectPitchStep</code>, 21%).</li>
+</ul>
+
+<p>Production-only breakdown from callgrind self cost (per callgrind_annotate on the same workloads):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>stage</th>
+      <th>production function</th>
+      <th style="text-align: right">instructions</th>
+      <th style="text-align: right">per audio second</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>loop engine</td>
+      <td><code class="language-plaintext highlighter-rouge">LoopEngine::runLooper</code> + <code class="language-plaintext highlighter-rouge">PoolTrack::read4</code> + <code class="language-plaintext highlighter-rouge">LoopEngine::compute</code></td>
+      <td style="text-align: right">333 M + 41 M + 21 M = 395 M</td>
+      <td style="text-align: right">23.7 M (16.7 s)</td>
+    </tr>
+    <tr>
+      <td>SOLAD shifter, new engine</td>
+      <td><code class="language-plaintext highlighter-rouge">SnacFft::autocorr</code> 11.88 G, <code class="language-plaintext highlighter-rouge">EngineSoladSnac::processBlock</code> 4.55 G, <code class="language-plaintext highlighter-rouge">SnacPeriodTracker::analyze</code> 1.65 G, <code class="language-plaintext highlighter-rouge">triggerSpliceByPeriod</code> 0.88 G</td>
+      <td style="text-align: right">about 18.96 G</td>
+      <td style="text-align: right">about 45 M (420 s of audio)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Ranking by production cost per audio second: shifter (about 45 M), then loop engine (about 24 M). The pitch tracker’s production cost was not separated from its bench in this profile, so it stays unranked until it is.</p>
+
+<p>The shifter’s FFT (<code class="language-plaintext highlighter-rouge">SnacFft::autocorr</code>) is already a real transform with precomputed twiddles, so stage 2 has no simple bit-exact change there. The remaining shifter cost is the per-sample sinc read and the splice logic in <code class="language-plaintext highlighter-rouge">processBlock</code>, where a cheaper read changes the output and needs the corpus gate with a stated tolerance.</p>
 
 
       </section>
