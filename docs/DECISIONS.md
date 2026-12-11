@@ -1042,3 +1042,13 @@ Why this knob: the Akai APC Key 25 mk2 protocol (v1.0 and v1.1) lists the knobs 
 Limit: LP slope is reachable from the device only in the Lo-fi bank. Dub and Guitar still have no LP slope control. Physical knobs on the Key 25 otherwise remain absolute, as they are in the witnessed build.
 
 Witness: test/controller-profile/controller-profile-harness.cpp checks that the knob is a Key 25 knob CC other than absolute pitch, that it is FX slot 5, and that the relative decode steps by 1/127 and clamps at 0 and 1. A mutant without the clamp fails 3 checks.
+
+
+## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
+
+- Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
+- Gated candidate, judge_2093_gated.py: RESULT REJECTED L. xylophone_run_C7B7 572.99 to 604.33 Hz (+92.20 c), vibraphone_mid_C5B5 +5.01 c. This reproduces the recorded verdict on fae40a99 to the cent.
+- v2 candidate (restored 62.64 Hz mid), judge_2093_v2.py: RESULT ADMIT. S1 PASS: sine_2093 2092.38 Hz at v2 and v2-tau01 (-0.52 c). L PASS: the seven listed files at 0.00 c with identical voiced_blocks. R5 PASS: the five sines at 0.00 c. MID2 PASS: no extra base-file move (v2 moves 3 files against base, gated moves 10).
+- Scope of ADMIT: it decides the parent rows defect-2093-grid-ext-low-register-regression (S1, L, R5) and defect-2093-candidate-drops-62-64-mid (leader H1, MID2 PASS). It does not change the shipped tracker. The candidate is the pitchtracker_ac reference build, which is in no image, and effects/pitchtracker-src/pitchtracker_ac.dsp is still the base for every later pre-registration. Promoting v2 into that file would change the base of the comparisons, so it stays a separate owner decision.
+- Not decided by this run: defect-piano-low-a1-tau-sensitive (rank 11). piano_low_A1 is unvoiced (0 blocks) in base, gated, v2 and both tau 0.01 variants, so the tau sensitivity recorded earlier does not reproduce in this run and no candidate here addresses it.
+- Local renders with faust 2.85.9 agree with CI for base (xylophone_run 572.89 against 572.99) but not for gated (657.53 against 604.33). Only the CI artifacts were judged, so the local harness is not the verdict.
