@@ -29,8 +29,10 @@ validate_apkovl() {
   INV=$(tar -tzf "$APKOVL_PATH" 2>/dev/null || true)
   _gadget=""
   board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
+  _opi=""
+  [ "$BOARD" = opi-prime ] && _opi="etc/init.d/aloop-wdt etc/local.d/05-pstore.start"
   for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
-           etc/init.d/aloop etc/init.d/autoap etc/init.d/aloop-wdt etc/local.d/05-pstore.start etc/aloop.conf etc/aloop-controls.conf \
+           etc/init.d/aloop etc/init.d/autoap $_opi etc/aloop.conf etc/aloop-controls.conf \
            etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
