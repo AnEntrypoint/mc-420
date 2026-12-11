@@ -7,9 +7,9 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | rank | id | status | dependency | offline | subject |
 | --- | --- | --- | --- | --- | --- |
 | 1 | netboot-refresh-replaces-binary-only-lv2-stale | pending, offline witness green at a3ddaa7a (check-refresh-pinning.cjs pass) | refresh-apkovl.sh and local archive | yes | refresh-apkovl.sh swaps only the binary, leaving LV2 from the old payload |
-| 2 | netboot-windows-poller-ignores-pin | pending, offline pin check added | serve-netboot-win.js | yes | serve-netboot-win.js polls newest green main, not the pin |
+| 2 | netboot-windows-poller-ignores-pin | pending, offline pin check green at a3ddaa7a (check-netboot-pin.cjs 9/9) | serve-netboot-win.js | yes | serve-netboot-win.js polls newest green main, not the pin |
 | 3 | netboot-served-payload-not-pin-build | pending, host archive only | served apkovl file | yes | served apkovl is pre-offset but not the pinned build |
-| 4 | pitch-reference-comb-submultiple-floor-disagree | pending | offline corpus tools | yes | comb.mjs certifies vocal 114.18 Hz while submultiple.mjs finds no clearing line in 100-150 Hz |
+| 4 | pitch-reference-comb-submultiple-floor-disagree | pending, offline floor-rule green at a3ddaa7a (check-floor-rule.mjs 4/4) | offline corpus tools | yes | comb.mjs certifies vocal 114.18 Hz while submultiple.mjs finds no clearing line in 100-150 Hz |
 | 5 | gate-level-normalisation | pending | offline render, owner pre-registration | partial | Normalise gate inputs to a fixed rms so the energy floor stops deciding which files are scoreable |
 | 6 | gate-silence-23-of-37 | pending | cause found; no render needed | yes | 23 of 37 gate inputs publish no voiced settled block: check the gain convention |
 | 7 | gate-level-normalised-pin-rule-reregister | pending | external owner recompute | no | Level-normalised gate needs re-registration on the pin rule |
