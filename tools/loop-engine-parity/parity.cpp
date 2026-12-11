@@ -151,7 +151,7 @@ int main() {
             sumSq += a * a;
             diffSq += (a - b) * (a - b);
             if (std::fabs(a - b) > maxDiff) maxDiff = std::fabs(a - b);
-            if (std::getenv("PARITY_TRACE") && std::fabs(a - b) > 1e-3 && maxDiff == std::fabs(a - b))
+            if (std::fabs(a - b) > 1e-3 && maxDiff == std::fabs(a - b) && std::getenv("PARITY_TRACE"))
                 fprintf(stderr, "t=%ld diff %f faust %f engine %f\n", base + i, a - b, a, b);
         }
         for (int lp = 0; lp < kParityLoopers; lp++) {
