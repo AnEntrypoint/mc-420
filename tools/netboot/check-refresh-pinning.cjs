@@ -44,6 +44,9 @@ const preserved = entries.includes("./etc/aloop.conf") && entries.includes("./et
 const droppedGone = !entries.some((x) => x.includes("droppedbundle"));
 const sidecarText = fs.readFileSync(archive + ".pin", "utf8");
 const sidecarOk = sidecarText.includes(`NETBOOT_PIN=${pin}\n`) && sidecarText.includes(`BINARY_SHA256=${wantBinarySha}\n`);
-const pass = sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
-console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk }));
+const withoutEnvPin = Object.assign({}, process.env);
+delete withoutEnvPin.PIN_BINARY_SHA256;
+const servedPass = JSON.parse(execFileSync("node", [path.join(root, "tools/netboot/check-served-pin.cjs"), archive], { env: withoutEnvPin, encoding: "utf8" })).pass === true;
+const pass = servedPass && sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
+console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk, servedPass }));
 if (!pass) process.exitCode = 1;
