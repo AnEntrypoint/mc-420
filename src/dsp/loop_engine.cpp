@@ -111,6 +111,13 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     float peak = L.levelPeak;
     const float decay = m_levelDecay;
     bool soloSilent = true;
+    double wrapLenCur = std::max(1.0, wlen);
+    double cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
+    bool vBaked = v != 1.0;
+    double speedForTake = vBaked ? v / manualSafe : 1.0;
+    bool varispeedActive = manualSafe != 1.0 || vBaked;
+    double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
+    int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
 
     if (wipe >= 0.5) {
         L.track.clear();
@@ -158,29 +165,30 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         fold = armEdge ? foldNow : (foldNow > 0.5 ? 1.0 : fold);
         if (armEdge) v = 1.0;
         else if (finishEdge) v = fold > 0.5 ? 1.0 : manualSafe;
-        const bool vBaked = v != 1.0;
-        const double speedForTake = vBaked ? v / manualSafe : 1.0;
-
-        const double wrapLenCur = std::max(1.0, wlen);
-        const double cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
+        if (armEdge || finishEdge) {
+            wrapLenCur = std::max(1.0, wlen);
+            cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
+            vBaked = v != 1.0;
+            speedForTake = vBaked ? v / manualSafe : 1.0;
+            varispeedActive = manualSafe != 1.0 || vBaked;
+            resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
+            tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
+        }
         if (armEdge) coff = 0.0;
         else if (finishEdge) coff = wrapAbs(s * (coff + (wrapped ? masterLen : 0.0)), wrapLenCur);
         else if (gateCur > 0.5) { if (wrapped) coff = coff + masterLen; }
         else if (wrapped) coff = wrapAbs(coff + cycleInc, wrapLenCur);
 
         const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
-        const bool varispeedActive = manualSafe != 1.0 || vBaked;
         if (armEdge || finishEdge || !varispeedActive) {
             rpos = absPos;
         } else {
-            const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
             const double half = wrapLenCur * 0.5;
             const double delta = wrapAbs(absPos - rpos + half, wrapLenCur) - half;
             rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLenCur);
         }
 
         const double gateNow = gateCur;
-        const int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
         if (finishEdge && (double)widx + 1.0 >= wrapLenCur) tailEnd = widx;
         const bool tailWrite = gateNow == 0.0 && tailEnd >= 0 && tailEnd < tailLimit;
         if (tailWrite) tailEnd++;
