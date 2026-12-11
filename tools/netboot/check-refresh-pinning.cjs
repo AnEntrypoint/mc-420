@@ -42,6 +42,8 @@ const newSo = entries.filter((x) => x.endsWith(".so") && !x.includes("stale.lv2"
 const ttlMatch = newTtl.every((entry) => sha(tarRead(archive, entry)) === sha(fs.readFileSync(path.join(base, "lv2Src", path.basename(path.dirname(entry)), path.basename(entry)))));
 const preserved = entries.includes("./etc/aloop.conf") && entries.includes("./etc/init.d/aloop") && entries.includes("./opt/aloop/aloop");
 const droppedGone = !entries.some((x) => x.includes("droppedbundle"));
-const pass = droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
-console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved }));
+const sidecarText = fs.readFileSync(archive + ".pin", "utf8");
+const sidecarOk = sidecarText.includes(`NETBOOT_PIN=${pin}\n`) && sidecarText.includes(`BINARY_SHA256=${wantBinarySha}\n`);
+const pass = sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
+console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk }));
 if (!pass) process.exitCode = 1;
