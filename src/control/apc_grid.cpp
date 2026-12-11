@@ -1069,6 +1069,11 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
         applySynthKnob(synthKnob, data2, lastRaw, ps);
         return;
     }
+    if (ccNumber == kApcKey25LpSlopeKnobCc && m_activeBank == FxBank::LofiFx) {
+        m_lpSlopeValue = relativeKnobValue(m_lpSlopeValue, data2);
+        ps.setByName("fx/lpslope", m_lpSlopeValue);
+        return;
+    }
     if (ccNumber == 53 && m_activeBank == FxBank::Dub) {
         applyFormantCC(data2, ps);
         return;

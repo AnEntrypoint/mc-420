@@ -11,6 +11,8 @@ using namespace aloop;
 static int g_failed = 0;
 static int g_checked = 0;
 
+#include <cmath>
+
 static void expect(bool ok, const char* what, int a = 0, int b = 0, const char* ctx = "") {
     g_checked++;
     if (!ok) { g_failed++; std::printf("FAIL %s %s (%d, %d)\n", ctx, what, a, b); }
@@ -439,6 +441,15 @@ static void apc40Mk2() {
     for (int i = 0; i < 8; i++) expect(mapOne(s, { kControlChange, (uint8_t)i, 7, 99 }, out) == 1 && out.d1 == fxSlot(i) && out.d2 == 99, "APC40 fader is its FX slot", i);
     expect(mapOne(s, { kControlChange, 0, 15, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "APC40 crossfader is absolute pitch");
     expect(mapOne(s, { kControlChange, 0, 14, 64 }, out) == 1 && out.d1 == kApcLpSlopeCc, "APC40 master fader is LP slope");
+    expect(kApcKey25LpSlopeKnobCc >= 48 && kApcKey25LpSlopeKnobCc <= 55 && kApcKey25LpSlopeKnobCc != kApcAbsolutePitchCc, "Key 25 LP slope knob is a knob CC, not absolute pitch", kApcKey25LpSlopeKnobCc);
+    expect(kFxKnobCcNumbers[5] == kApcKey25LpSlopeKnobCc, "Key 25 LP slope knob is FX slot 5, the Lo-fi bank slot with no target", kFxKnobCcNumbers[5]);
+    expect(std::fabs(relativeKnobValue(0.5f, 1) - (0.5f + 1.0f / 127.0f)) < 1e-6f, "relative +1 adds 1/127");
+    expect(std::fabs(relativeKnobValue(0.5f, 127) - (0.5f - 1.0f / 127.0f)) < 1e-6f, "relative 127 subtracts 1/127");
+    expect(relativeKnobValue(0.5f, 64) == 0.0f, "relative 64 from 0.5 is -64/127 and clamps at 0");
+    expect(relativeKnobValue(0.0f, 127) == 0.0f, "relative clamps at 0");
+    expect(relativeKnobValue(1.0f, 1) == 1.0f, "relative clamps at 1");
+    { float v = 0.0f; for (int i = 0; i < 127; i++) v = relativeKnobValue(v, 1); expect(std::fabs(v - 1.0f) < 1e-5f, "127 steps of +1 reach 1", (int)(v * 1000)); }
+    { float v = 1.0f; for (int i = 0; i < 127; i++) v = relativeKnobValue(v, 127); expect(std::fabs(v) < 1e-5f, "127 steps of -1 reach 0", (int)(v * 1000)); }
     expect(mapOne(s, { kControlChange, 0, 52, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "APC40 track knob 5 is the APC knob 5");
     uint8_t shadow[128] = {};
     bool valid[128] = {};

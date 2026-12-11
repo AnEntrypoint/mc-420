@@ -115,6 +115,12 @@ constexpr int kApcBtnGuitarFx = 68;
 constexpr int kApcBtnLofiFx   = 69;
 constexpr int kFxKnobCount = 8;
 constexpr int kFxKnobCcNumbers[kFxKnobCount] = { 48, 49, 50, 51, 54, 55, 57, 53 };
+constexpr uint8_t kApcKey25LpSlopeKnobCc = 55;
+constexpr float relativeKnobValue(float v, uint8_t d2) {
+    const int delta = d2 < 64 ? (int)d2 : (int)d2 - 128;
+    const float r = v + (float)delta / 127.0f;
+    return r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
+}
 constexpr int kGranPitchContinuousSprayMode = 0;
 
 enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
@@ -281,6 +287,7 @@ private:
         {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
     };
     bool m_lofiFxKnobTouched[kFxKnobCount] = {};
+    float m_lpSlopeValue = 0.0f;
     void applyFormantCC(uint8_t data2, ParamStore& ps);
     FxBank m_activeBank = FxBank::Dub;
     unsigned m_bankFlashReleaseAt = 0;
