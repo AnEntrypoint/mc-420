@@ -34,3 +34,23 @@ The script builds each stage the way CI does, runs it under callgrind and prints
 
 - callgrind reports the total instructions of each run, including process setup, so the tracker and shifter rows include their file reads and trace writes.
 - The shifter's per-engine split is approximate: the bench runs the legacy and new engines and the analysis in one process, and the callgrind total does not separate them.
+
+
+## Correction (stage 2 start): harness cost removed from the loop-engine row
+
+Profiling the stage 1 workloads showed that much of each row was bench code, not the product stage:
+
+- Loop engine: parity.cpp called `std::getenv("PARITY_TRACE")` on every sample of its comparison loop. That is 611 M of the 3,077,762,988 instructions (getenv alone was 20% of the run). The check now runs only when a difference exceeds the threshold, which leaves the output unchanged. The parity run still prints `loop engine parity: PASS`. After the change the same workload counts 2,126,728,577 instructions (-30.9%).
+- Shifter: the bench's `harmonicNoiseDb` analysis is 25.9% of the run, and the legacy engine is 15.3%. Neither is product code.
+- Pitch tracker: the bench's `main` includes its own analysis and the legacy tracker (`detectPitchStep`, 21%).
+
+Production-only breakdown from callgrind self cost (per callgrind_annotate on the same workloads):
+
+| stage | production function | instructions | per audio second |
+| --- | --- | ---: | ---: |
+| loop engine | `LoopEngine::runLooper` + `PoolTrack::read4` + `LoopEngine::compute` | 333 M + 41 M + 21 M = 395 M | 23.7 M (16.7 s) |
+| SOLAD shifter, new engine | `SnacFft::autocorr` 11.88 G, `EngineSoladSnac::processBlock` 4.55 G, `SnacPeriodTracker::analyze` 1.65 G, `triggerSpliceByPeriod` 0.88 G | about 18.96 G | about 45 M (420 s of audio) |
+
+Ranking by production cost per audio second: shifter (about 45 M), then loop engine (about 24 M). The pitch tracker's production cost was not separated from its bench in this profile, so it stays unranked until it is.
+
+The shifter's FFT (`SnacFft::autocorr`) is already a real transform with precomputed twiddles, so stage 2 has no simple bit-exact change there. The remaining shifter cost is the per-sample sinc read and the splice logic in `processBlock`, where a cheaper read changes the output and needs the corpus gate with a stated tolerance.
