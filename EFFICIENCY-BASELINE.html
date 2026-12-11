@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Efficiency baseline (stage 1) | aloop</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Efficiency baseline (stage 1)" />
+<meta property="og:locale" content="en_US" />
+<link rel="canonical" href="https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html" />
+<meta property="og:url" content="https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html" />
+<meta property="og:site_name" content="aloop" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Efficiency baseline (stage 1)" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=44e84a9601e080ea442a45f3ed4b8588b3f90904">
+    <!--[if lt IE 9]>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
+    <![endif]-->
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/mc-420/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="wrapper">
+      <header>
+        <h1><a href="https://anentrypoint.github.io/mc-420/">aloop</a></h1>
+
+        
+
+        <p></p>
+
+        
+        <p class="view"><a href="https://github.com/AnEntrypoint/mc-420">View the Project on GitHub <small>AnEntrypoint/mc-420</small></a></p>
+        
+
+        
+
+        
+      </header>
+      <section>
+
+      <h1 id="efficiency-baseline-stage-1">Efficiency baseline (stage 1)</h1>
+
+<p>Measured on the host (x86_64, 16 cores) with callgrind instruction counts (<code class="language-plaintext highlighter-rouge">valgrind --tool=callgrind</code>, the <code class="language-plaintext highlighter-rouge">I refs</code> total). Reproduce with:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>VALGRIND=valgrind FAUST=faust sh tools/efficiency/measure-stages.sh
+</code></pre></div></div>
+
+<p>The script builds each stage the way CI does, runs it under callgrind and prints <code class="language-plaintext highlighter-rouge">stage&lt;TAB&gt;instructions&lt;TAB&gt;audio_seconds</code>. Its outputs go under <code class="language-plaintext highlighter-rouge">build/efficiency</code>. Host instruction counts are the portable proxy for the Pi until the device witness (core_busy and xruns) runs, which is deferred to hardware time.</p>
+
+<h2 id="table">Table</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>stage</th>
+      <th>workload</th>
+      <th style="text-align: right">instructions</th>
+      <th style="text-align: right">audio seconds</th>
+      <th style="text-align: right">instructions per audio second</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>pitch tracker (<code class="language-plaintext highlighter-rouge">snacPeriodTracker.h</code> via <code class="language-plaintext highlighter-rouge">bench</code>)</td>
+      <td><code class="language-plaintext highlighter-rouge">piano_mid_C4</code>, normalised, one file</td>
+      <td style="text-align: right">1,156,037,397</td>
+      <td style="text-align: right">8.000</td>
+      <td style="text-align: right">144.5 M</td>
+    </tr>
+    <tr>
+      <td>SOLAD shifter (<code class="language-plaintext highlighter-rouge">soladSnacOctaver.h</code> via <code class="language-plaintext highlighter-rouge">shift</code>)</td>
+      <td>84 renders of 2.5 s through both engines, plus the bench’s analysis</td>
+      <td style="text-align: right">38,814,023,595</td>
+      <td style="text-align: right">420 (84 x 2.5 s, both engines)</td>
+      <td style="text-align: right">92.4 M per engine-second, about 184.8 M counting both engines</td>
+    </tr>
+    <tr>
+      <td>loop engine and sample pool (<code class="language-plaintext highlighter-rouge">loop_engine.cpp</code> via <code class="language-plaintext highlighter-rouge">parity</code>)</td>
+      <td>the loop.dsp parity run, 800,000 samples, two loopers</td>
+      <td style="text-align: right">3,077,762,988</td>
+      <td style="text-align: right">16.667</td>
+      <td style="text-align: right">184.7 M</td>
+    </tr>
+    <tr>
+      <td>granulator (<code class="language-plaintext highlighter-rouge">Sampler</code> via <code class="language-plaintext highlighter-rouge">render_playability</code>)</td>
+      <td>the fixed playability cases</td>
+      <td style="text-align: right">215,625,307</td>
+      <td style="text-align: right">not reported by the harness</td>
+      <td style="text-align: right">not computed</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="ranking-by-share-of-the-block-budget">Ranking by share of the block budget</h2>
+
+<ol>
+  <li>Loop engine and sample pool, 184.7 M per audio second, measured over 16.7 s of two loopers.</li>
+  <li>SOLAD shifter, about 184.8 M per audio second across both engines (92.4 M per engine), including the bench’s analysis, so its engine share is an upper bound.</li>
+  <li>Pitch tracker, 144.5 M per audio second on one 8 s file.</li>
+  <li>Granulator, 0.22 G instructions for its fixed case set. Its audio duration is not reported by the harness, so it is not ranked per second.</li>
+</ol>
+
+<h2 id="stages-not-in-the-table">Stages not in the table</h2>
+
+<ul>
+  <li>Faust home effects chain (<code class="language-plaintext highlighter-rouge">effects_runtime.dsp</code> and the home FX bundles): no fixed-input renderer for the chain exists in this repo, so it has no cost row. Open: a renderer is needed before it can be ranked.</li>
+  <li>Surge synth (<code class="language-plaintext highlighter-rouge">surge_synth.cpp</code> and <code class="language-plaintext highlighter-rouge">tools/surge-bench</code>): needs <code class="language-plaintext highlighter-rouge">tools/surge/fetch-surge.sh</code>, a git fetch of the Surge tree and its submodules, plus a Surge build. Not fetched on this host, so no row. Open.</li>
+  <li>Device core_busy and xruns on the Pi rig: deferred to hardware time and does not block done.</li>
+</ul>
+
+<h2 id="method-notes">Method notes</h2>
+
+<ul>
+  <li>callgrind reports the total instructions of each run, including process setup, so the tracker and shifter rows include their file reads and trace writes.</li>
+  <li>The shifter’s per-engine split is approximate: the bench runs the legacy and new engines and the analysis in one process, and the callgrind total does not separate them.</li>
+</ul>
+
+
+      </section>
+      <footer>
+        
+        <p>This project is maintained by <a href="https://github.com/AnEntrypoint">AnEntrypoint</a></p>
+        
+        <p><small>Hosted on GitHub Pages &mdash; Theme by <a href="https://github.com/orderedlist">orderedlist</a></small></p>
+      </footer>
+    </div>
+    <script src="/mc-420/assets/js/scale.fix.js"></script>
+  </body>
+</html>
