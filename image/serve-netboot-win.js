@@ -452,6 +452,13 @@ function sendPiReboot() {
   const msg = Buffer.from('REBOOT:' + PI_TOKEN);
   sock.send(msg, 4446, PI_HOST, err => { sock.close(); console.log(err ? '[update] REBOOT send failed: ' + err.message : '[update] REBOOT sent to ' + PI_HOST + ':4446'); });
 }
+function pinnedDecision(resolvedPin, binRun, lv2Run) {
+  if (!binRun || !lv2Run) return { refuse: 'pin ' + resolvedPin + ' has no green build-binary/build-lv2 run' };
+  const bin = binRun.head_sha.toLowerCase();
+  const lv2 = lv2Run.head_sha.toLowerCase();
+  if (bin !== resolvedPin || lv2 !== resolvedPin) return { refuse: 'pin ' + resolvedPin + ' run head_sha mismatch (' + binRun.head_sha + ':' + lv2Run.head_sha + ')' };
+  return { sha: bin + ':' + lv2 };
+}
 let updateInFlight = false;
 let updateInFlightSince = 0;
 const CHILD_REBUILD_TIMEOUT_MS = 5 * 60 * 1000;
@@ -489,15 +496,12 @@ async function checkAndUpdate() {
         latestGreenRun('build-binary.yml', resolvedPin),
         latestGreenRun('build-lv2.yml', resolvedPin)
       ]);
-      if (!binRun || !lv2Run) {
-        console.error('[update] pin ' + resolvedPin + ' has no green build-binary/build-lv2 run -- refusing to serve the newest main build');
+      const decision = pinnedDecision(resolvedPin, binRun, lv2Run);
+      if (decision.refuse) {
+        console.error('[update] ' + decision.refuse + ' -- refusing to serve the newest main build');
         return;
       }
-      if (binRun.head_sha.toLowerCase() !== resolvedPin || lv2Run.head_sha.toLowerCase() !== resolvedPin) {
-        console.error('[update] pin ' + resolvedPin + ' run head_sha mismatch (' + binRun.head_sha + ':' + lv2Run.head_sha + ') -- refusing to serve');
-        return;
-      }
-      sha = binRun.head_sha.toLowerCase() + ':' + lv2Run.head_sha.toLowerCase();
+      sha = decision.sha;
       console.log('[update] rebuilding pinned build ' + sha.slice(0, 16) + '... (was ' + (currentSha ? currentSha.slice(0, 16) + '...' : 'none') + ')');
     } else {
       [binRun, lv2Run] = await Promise.all([latestGreenRun('build-binary.yml'), latestGreenRun('build-lv2.yml')]);
