@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=95bf016dc0acf4113cbaea349e1563bd6c6b9020">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7d9b9004b5a6c7200ef59ef8c2fda6ca82c3e37a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -180,6 +180,14 @@
   <li>Stage 3 (structure): not started. The loop engine’s audio path has no allocation to remove (its buffers are pre-sized); a struct-of-arrays change would alter the runLooper state layout, which the parity check covers but which has not been measured as a gain.</li>
   <li>Stage 4 (logic): not started. Silent-voice early exits in the tracker are already present (the detect path returns early below the absolute and relative gates).</li>
   <li>Stage 5: deferred to hardware time.</li>
+</ul>
+
+<h2 id="stages-3-and-4-evidence-that-nothing-is-left-in-scope-2026-12-12">Stages 3 and 4: evidence that nothing is left in scope (2026-12-12)</h2>
+
+<ul>
+  <li>Stage 3, allocation on the real-time path: <code class="language-plaintext highlighter-rouge">src/dsp/loop_engine.cpp</code> has no <code class="language-plaintext highlighter-rouge">new</code>, <code class="language-plaintext highlighter-rouge">std::vector</code>, <code class="language-plaintext highlighter-rouge">push_back</code> or string work on its per-block path (grep, same file set). The sample pool allocates in <code class="language-plaintext highlighter-rouge">samplePoolConfigure</code>, before audio starts. The only string work in <code class="language-plaintext highlighter-rouge">sample_pool.cpp</code> is <code class="language-plaintext highlighter-rouge">samplePoolDefaultBytes</code>, which reads <code class="language-plaintext highlighter-rouge">/proc/meminfo</code> once at start-up. No allocation is left to remove from the loop engine’s audio path.</li>
+  <li>Stage 4, logic: <code class="language-plaintext highlighter-rouge">LoopEngine::compute</code> already skips idle loopers through <code class="language-plaintext highlighter-rouge">dormant(L)</code>. A dormant looper updates its level and state fields and does no per-sample work, and it zeroes its solo buffer only when that buffer is not already silent. The SOLAD tracker returns early below its absolute and relative gates in <code class="language-plaintext highlighter-rouge">detect()</code>, before the FFT.</li>
+  <li>Both stages are therefore already in place in the code. Any further gain would change output, which the -80 dBFS and 1-cent gate did not permit for the shifter, so no change was made.</li>
 </ul>
 
 
