@@ -7,7 +7,9 @@ import("stdfaust.lib");
 
 minTrackHz = 60.0;
 maxTrackHz = 1500.0;
+maxRawHz = 4200.0;
 corrThresh = 0.85;
+pureToneCorr = -0.985;
 
 delayTableSize = 4096;
 delayMaxLag = 3200;
@@ -43,13 +45,41 @@ with {
     den = max(1e-9, smoo(x*x));
 };
 
-pickFundamental(x) = result
+corrAtLagVarTau(x, w, lagSig, energyTau) = num / den
+with {
+    lagClamped = lagSig : max(1) : min(delayMaxLag);
+    d = rwtable(delayTableSize, 0.0, w, x, (w + delayTableSize - lagClamped) % delayTableSize);
+    pole = ba.tau2pole(energyTau);
+    smoo(sig) = sig : *(1.0-pole) : + ~ *(pole);
+    num = smoo(x * d);
+    den = max(1e-9, smoo(x*x));
+};
+
+pickFundamental(x, w) = result
 with {
     c(f) = corrAtLagTau(x, lagFor(f), tauFor(f));
+    cH(f) = corrAtLagVarTau(x, w, lagFor(f), 0.02);
     isPeak(cLo, cMid, cHi) = (cMid >= corrThresh) & (cMid >= cLo) & (cMid >= cHi);
+    isPeakPure(cLo, cMid, cHi, f) = isPeak(cLo, cMid, cHi) & (corrAtLagVarTau(x, w, lagFor(2.0 * f), 0.02) <= pureToneCorr);
 
     result =
-        ba.if(isPeak(c(1581.12), c(1500.0), c(1423.02)), 1500.0,
+        ba.if(isPeakPure(cH(4333.61), cH(3897.24), cH(3504.8), 3897.24), 3897.24,
+        ba.if(isPeakPure(cH(3897.24), cH(3504.8), cH(3323.66), 3504.8), 3504.8,
+        ba.if(isPeakPure(cH(3504.8), cH(3323.66), cH(3151.89), 3323.66), 3323.66,
+        ba.if(isPeakPure(cH(3323.66), cH(3151.89), cH(2988.99), 3151.89), 3151.89,
+        ba.if(isPeakPure(cH(3151.89), cH(2988.99), cH(2688.01), 2988.99), 2988.99,
+        ba.if(isPeakPure(cH(2988.99), cH(2688.01), cH(2549.08), 2688.01), 2688.01,
+        ba.if(isPeakPure(cH(2688.01), cH(2549.08), cH(2417.34), 2549.08), 2549.08,
+        ba.if(isPeakPure(cH(2549.08), cH(2417.34), cH(2292.4), 2417.34), 2417.34,
+        ba.if(isPeakPure(cH(2417.34), cH(2292.4), cH(2173.92), 2292.4), 2292.4,
+        ba.if(isPeakPure(cH(2292.4), cH(2173.92), cH(2061.57), 2173.92), 2173.92,
+        ba.if(isPeakPure(cH(2173.92), cH(2061.57), cH(1955.02), 2061.57), 2061.57,
+        ba.if(isPeakPure(cH(2061.57), cH(1955.02), cH(1853.98), 1955.02), 1955.02,
+        ba.if(isPeakPure(cH(1955.02), cH(1853.98), cH(1758.16), 1853.98), 1853.98,
+        ba.if(isPeakPure(cH(1853.98), cH(1758.16), cH(1667.29), 1758.16), 1758.16,
+        ba.if(isPeakPure(cH(1758.16), cH(1667.29), cH(1581.12), 1667.29), 1667.29,
+        ba.if(isPeakPure(cH(1667.29), cH(1581.12), c(1500.0), 1581.12), 1581.12,
+        ba.if(isPeak(cH(1581.12), c(1500.0), c(1423.02)), 1500.0,
         ba.if(isPeak(c(1500.0), c(1423.02), c(1350.0)), 1423.02,
         ba.if(isPeak(c(1423.02), c(1350.0), c(1272.79)), 1350.0,
         ba.if(isPeak(c(1350.0), c(1272.79), c(1200.0)), 1272.79,
@@ -88,7 +118,7 @@ with {
         ba.if(isPeak(c(71.33), c(65.4), c(62.64)), 65.4,
         ba.if(isPeak(c(65.4), c(62.64), c(60.0)), 62.64,
         ba.if(c(60.0) >= corrThresh, 60.0,
-        60.0)))))))))))))))))))))))))))))))))))))));
+        60.0)))))))))))))))))))))))))))))))))))))))))))))))))))))));
 };
 
 refineSpreadMax = 16;
@@ -169,7 +199,7 @@ detectedFreq(x) = heldFreq, confident
 with {
     xh = xHp(x);
     w = tableStep ~ _;
-    coarseFreq = pickFundamental(xh);
+    coarseFreq = pickFundamental(xh, w);
     demoteNow = demoteTest(xh, w, coarseFreq);
     demoteDuty = demoteNow : *(1.0-demotePole) : + ~ *(demotePole);
     promotion = subharmonicPromote(xh, w, coarseFreq, demoteNow);
@@ -221,6 +251,6 @@ with {
     detected = detectedFreq(sig);
     rawFreqUnclamped = detected : (_, !);
     confident = detected : (!, _);
-    rawFreq = rawFreqUnclamped : max(minTrackHz) : min(maxTrackHz);
+    rawFreq = rawFreqUnclamped : max(minTrackHz) : min(maxRawHz);
     ready = energyReady(sig);
 };
