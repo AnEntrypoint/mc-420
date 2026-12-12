@@ -7,6 +7,7 @@ on:
       - 'kernel/opi-reliability.fragment'
       - 'kernel/opi-lean.fragment'
       - 'kernel/build-rt-kernel-opi.sh'
+      - 'kernel/patches/**'
       - '.github/workflows/build-rt-kernel-opi.yml'
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base]
+        variant: [rt, base]
     env:
       OPI_KERNEL_VERSION: "6.18.64"
       OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
@@ -54,7 +55,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kernel-out
-          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'armbian/base.config', 'armbian/r8723bs.ko') }}
+          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'kernel/patches/*.patch', 'armbian/base.config', 'armbian/r8723bs.ko') }}
 
       - name: Build the kernel
         if: steps.cache.outputs.cache-hit != 'true'

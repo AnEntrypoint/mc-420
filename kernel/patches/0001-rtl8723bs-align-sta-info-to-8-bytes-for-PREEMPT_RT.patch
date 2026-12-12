@@ -1,0 +1,34 @@
+diff --git a/drivers/staging/rtl8723bs/core/rtw_sta_mgt.c b/drivers/staging/rtl8723bs/core/rtw_sta_mgt.c
+index d1f6030..4e43d79 100644
+--- a/drivers/staging/rtl8723bs/core/rtw_sta_mgt.c
++++ b/drivers/staging/rtl8723bs/core/rtw_sta_mgt.c
+@@ -54,13 +54,13 @@ u32 _rtw_init_sta_priv(struct	sta_priv *pstapriv)
+ 	struct sta_info *psta;
+ 	s32 i;
+ 
+-	pstapriv->pallocated_stainfo_buf = vzalloc(sizeof(struct sta_info) * NUM_STA+4);
++	pstapriv->pallocated_stainfo_buf = vzalloc(sizeof(struct sta_info) * NUM_STA + 8);
+ 
+ 	if (!pstapriv->pallocated_stainfo_buf)
+ 		return _FAIL;
+ 
+-	pstapriv->pstainfo_buf = pstapriv->pallocated_stainfo_buf + 4 -
+-		((SIZE_PTR)(pstapriv->pallocated_stainfo_buf) & 3);
++	pstapriv->pstainfo_buf = pstapriv->pallocated_stainfo_buf + 8 -
++		((SIZE_PTR)(pstapriv->pallocated_stainfo_buf) & 7);
+ 
+ 	INIT_LIST_HEAD(&pstapriv->free_sta_queue.queue);
+ 	spin_lock_init(&pstapriv->free_sta_queue.lock);
+diff --git a/drivers/staging/rtl8723bs/include/sta_info.h b/drivers/staging/rtl8723bs/include/sta_info.h
+index 6334399..634b2bc 100644
+--- a/drivers/staging/rtl8723bs/include/sta_info.h
++++ b/drivers/staging/rtl8723bs/include/sta_info.h
+@@ -215,7 +215,7 @@ struct sta_info {
+ 
+ 	/* To store the sequence number of received management frame */
+ 	u16 RxMgmtFrameSeqNum;
+-};
++} __aligned(8);
+ 
+ #define sta_rx_pkts(sta) \
+ 	(sta->sta_stats.rx_mgnt_pkts \
