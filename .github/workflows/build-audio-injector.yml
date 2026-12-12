@@ -22,6 +22,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Build musl-static aarch64 ALSA writer in an Alpine aarch64 container
         timeout-minutes: 25
         run: |

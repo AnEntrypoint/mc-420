@@ -44,6 +44,14 @@ jobs:
           test "$(git -C linux-rpi rev-parse HEAD)" = "${{ steps.src.outputs.commit }}"
           RPI_KERNEL_SRC="$PWD/linux-rpi" sh kernel/build-rt-kernel.sh "$PWD/kernel-out"
 
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Package the Alpine boot set (kernel, initramfs, modloop, device trees)
         run: |
           curl -fsSL -o alpine-rpi.tar.gz "$ALPINE_TARBALL_URL"
