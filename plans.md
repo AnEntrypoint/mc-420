@@ -11,16 +11,16 @@ Current item: rank 1, worked offline. It does not use the Pi, ESP, Focusrite, ow
 | 3 | netboot-served-payload-not-pin-build | pending, host archive only | served apkovl file | yes | served apkovl is pre-offset but not the pinned build |
 | 4 | pitch-reference-comb-submultiple-floor-disagree | pending, offline floor-rule green at a3ddaa7a (check-floor-rule.mjs 4/4) | offline corpus tools | yes | comb.mjs certifies vocal 114.18 Hz while submultiple.mjs finds no clearing line in 100-150 Hz |
 | 5 | gate-level-normalisation | pending | offline render, owner pre-registration | partial | Normalise gate inputs to a fixed rms so the energy floor stops deciding which files are scoreable |
-| 6 | gate-silence-23-of-37 | pending | cause found; no render needed | yes | 23 of 37 gate inputs publish no voiced settled block: check the gain convention |
+| 6 | gate-silence-23-of-37 | pending, no pre-registered candidate, not run (2026-12-12) | cause found; no render needed | yes | 23 of 37 gate inputs publish no voiced settled block: check the gain convention |
 | 7 | gate-level-normalised-pin-rule-reregister | pending | external owner recompute | no | Level-normalised gate needs re-registration on the pin rule |
 | 8 | gate-silence-23-of-37-ready-unvoiced | pending | external per-file settled output | no | 3 of the 23 silent gate inputs are energy-ready at the corpus gain but publish no voiced settled block |
 | 9 | lp-slope-control-binding | pending | code plus MIDI injection on device | no | LPSLOPE (fx/lpslope) has no control-surface binding, so 24 dB/oct is unreachable from the device |
 | 10 | filter-chain-swap-lp-before-hp | pending | code plus device listen check | no | swap filter chain order to low-pass then high-pass |
-| 11 | defect-piano-low-a1-tau-sensitive | pending | offline DSP render, no rig | yes | piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input |
-| 12 | defect-marimba-c2-3p6-685hz-segment | pending | offline DSP render, no rig | yes | marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces |
-| 13 | defect-pin-vocal-tenor-137-vs-certified-114 | pending | offline DSP render, no rig | yes | vocal_tenor_operatic_PD settles at 137.5 Hz; the certified comb F0 is 114.18 Hz (321.7 cents, not an octave or subharmonic) |
-| 14 | defect-2093-grid-ext-low-register-regression | pending | offline DSP render, no rig | yes | 2093 grid extension moves vibraphone_mid_C5B5 to 189 Hz and runs piano_low_A1 to 1714 Hz |
-| 15 | defect-sine-2093-subharmonic | pending | offline DSP render, no rig | yes | sine_2093 settles at 700.24 Hz, a 3:1 subharmonic (-1895.6 c), at both correlation taus |
+| 11 | defect-piano-low-a1-tau-sensitive | pending, not reproduced in CI 48863994301 (piano_low_A1 unvoiced in every variant) | offline DSP render, no rig | yes | piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input |
+| 12 | defect-marimba-c2-3p6-685hz-segment | pending, no pre-registered candidate, not run (2026-12-12) | offline DSP render, no rig | yes | marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces |
+| 13 | defect-pin-vocal-tenor-137-vs-certified-114 | pending, no pre-registered candidate, not run (2026-12-12) | offline DSP render, no rig | yes | vocal_tenor_operatic_PD settles at 137.5 Hz; the certified comb F0 is 114.18 Hz (321.7 cents, not an octave or subharmonic) |
+| 14 | defect-2093-grid-ext-low-register-regression | promoted 9277cc2a (v2 ADMIT, CI 48863994301) | offline DSP render, no rig | yes | 2093 grid extension moves vibraphone_mid_C5B5 to 189 Hz and runs piano_low_A1 to 1714 Hz |
+| 15 | defect-sine-2093-subharmonic | promoted 9277cc2a (v2 ADMIT, CI 48863994301) | offline DSP render, no rig | yes | sine_2093 settles at 700.24 Hz, a 3:1 subharmonic (-1895.6 c), at both correlation taus |
 | 16 | defect-rb3-link-target-fold-origin-drift | pending | simulator plus hardware witness | no | rb 3 first take: Link target folds on 16 beats, phase trim drifts the origin by a beat |
 | 17 | defect-rb3-origin-level-per-run-offset | pending | simulator plus hardware witness | no | rb 3 origin settles at a per-run level from -3 to +78 samples off the arm edge |
 | 18 | defect-rb3-origin-rate-41ppm | pending | simulator plus hardware witness | no | rb 3 origin drifts 41-49 ppm after creation (constant slope in every run) |

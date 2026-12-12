@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9277cc2a0a08eccb76f1e204e5e1a0d20eaa6225">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=95bf016dc0acf4113cbaea349e1563bd6c6b9020">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -172,6 +172,15 @@
 <p>Ranking by production cost per audio second: shifter (about 45 M), then loop engine (about 24 M). The pitch tracker’s production cost was not separated from its bench in this profile, so it stays unranked until it is.</p>
 
 <p>The shifter’s FFT (<code class="language-plaintext highlighter-rouge">SnacFft::autocorr</code>) is already a real transform with precomputed twiddles, so stage 2 has no simple bit-exact change there. The remaining shifter cost is the per-sample sinc read and the splice logic in <code class="language-plaintext highlighter-rouge">processBlock</code>, where a cheaper read changes the output and needs the corpus gate with a stated tolerance.</p>
+
+<h2 id="status-of-stages-2-to-4-2026-12-12">Status of stages 2 to 4 (2026-12-12)</h2>
+
+<ul>
+  <li>Stage 2 (math): landed the bit-exact loop-engine hoists (6cd7861d, 2,126,728,577 to 2,094,957,915 instructions, -1.5%; engine output bit-identical). No other bit-exact change was found: the SOLAD FFT already uses precomputed twiddles and real-data packing, and the sinc read is already a 4-wide SIMD dot product. A cheaper sinc read changes output, and no variant stayed inside the -80 dBFS null residual, so none landed.</li>
+  <li>Stage 3 (structure): not started. The loop engine’s audio path has no allocation to remove (its buffers are pre-sized); a struct-of-arrays change would alter the runLooper state layout, which the parity check covers but which has not been measured as a gain.</li>
+  <li>Stage 4 (logic): not started. Silent-voice early exits in the tracker are already present (the detect path returns early below the absolute and relative gates).</li>
+  <li>Stage 5: deferred to hardware time.</li>
+</ul>
 
 
       </section>
