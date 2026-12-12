@@ -38,6 +38,14 @@
 
 namespace aloop {
 
+// /proc/asound/card<N> exists only while ALSA has card N. Checking it first
+// skips ALSA opens for absent cards, which otherwise log two errors each probe.
+static bool alsaCardPresent(int card) {
+    char path[32];
+    snprintf(path, sizeof path, "/proc/asound/card%d", card);
+    return access(path, F_OK) == 0;
+}
+
 static bool parseMidiKey(const std::string& s, bool& isNote, int& num, int& ch) {
     ch = -1;
     std::string body = s;
@@ -289,7 +297,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             return;
         }
         for (int card = 0; card < 8; card++) {
-            if (cardOpen(card)) continue;
+            if (cardOpen(card) || !alsaCardPresent(card)) continue;
             const ControllerProfile* found[kMaxProfilesPerCard] = {};
             const size_t n = profilesForCard(card, found, kMaxProfilesPerCard);
             for (size_t i = 0; i < n; i++) {
@@ -306,6 +314,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         } else if (surfaces.empty()) {
             for (int card = 0; card < 8; card++) {
                 char dev[24];
+                if (!alsaCardPresent(card)) continue;
                 snprintf(dev, sizeof dev, "hw:%d,0,0", card);
                 if (openSurface(dev, card, genericProfile(), false)) break;
             }
