@@ -26,6 +26,16 @@ fi
 cd "$SRC"
 echo "[opi-kernel] variant $VARIANT: $(make -s kernelversion) from linux-$KVER_BASE"
 
+for p in "$ROOT"/kernel/patches/*.patch; do
+  [ -f "$p" ] || continue
+  if patch -p1 -R -s --dry-run -f < "$p" >/dev/null 2>&1; then
+    echo "[opi-kernel] already applied: $(basename "$p")"
+  else
+    patch -p1 -s < "$p" || { echo "[opi-kernel] $(basename "$p") does not apply" >&2; exit 1; }
+    echo "[opi-kernel] applied $(basename "$p")"
+  fi
+done
+
 cp "$BASE_CONFIG" .config
 make $MAKE_ARGS olddefconfig >/dev/null
 grep -E '^CONFIG_[A-Z0-9_]+=(y|m)$' .config | sort > "$PWD/base-enabled.txt"
