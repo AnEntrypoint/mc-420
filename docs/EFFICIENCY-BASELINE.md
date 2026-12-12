@@ -62,3 +62,10 @@ The shifter's FFT (`SnacFft::autocorr`) is already a real transform with precomp
 - Stage 3 (structure): not started. The loop engine's audio path has no allocation to remove (its buffers are pre-sized); a struct-of-arrays change would alter the runLooper state layout, which the parity check covers but which has not been measured as a gain.
 - Stage 4 (logic): not started. Silent-voice early exits in the tracker are already present (the detect path returns early below the absolute and relative gates).
 - Stage 5: deferred to hardware time.
+
+
+## Stages 3 and 4: evidence that nothing is left in scope (2026-12-12)
+
+- Stage 3, allocation on the real-time path: `src/dsp/loop_engine.cpp` has no `new`, `std::vector`, `push_back` or string work on its per-block path (grep, same file set). The sample pool allocates in `samplePoolConfigure`, before audio starts. The only string work in `sample_pool.cpp` is `samplePoolDefaultBytes`, which reads `/proc/meminfo` once at start-up. No allocation is left to remove from the loop engine's audio path.
+- Stage 4, logic: `LoopEngine::compute` already skips idle loopers through `dormant(L)`. A dormant looper updates its level and state fields and does no per-sample work, and it zeroes its solo buffer only when that buffer is not already silent. The SOLAD tracker returns early below its absolute and relative gates in `detect()`, before the FFT.
+- Both stages are therefore already in place in the code. Any further gain would change output, which the -80 dBFS and 1-cent gate did not permit for the shifter, so no change was made.
