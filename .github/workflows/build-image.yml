@@ -201,17 +201,16 @@ jobs:
             done
             gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null
           }
-          BIN_RUN=$(pick build-binary.yml)
-          LV2_RUN=$(pick build-lv2.yml)
-          ARM_RUN=$(gh run list --workflow build-opi-armbian-source.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          RT_RUN=$(gh run list --workflow build-rt-kernel-opi.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          echo "binary=$BIN_RUN lv2=$LV2_RUN armbian=$ARM_RUN rt-kernel=$RT_RUN"
-          gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin
-          gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2
-          gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2
-          gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb
-          gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian
-          gh run download "$RT_RUN" -n opi-rt-kernel -D dl/rt
+          pick build-binary.yml >/dev/null
+          pick build-lv2.yml >/dev/null
+          art() { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=5" -q '[.artifacts[] | select(.expired==false)][0].workflow_run.id'; }
+          fetch() { R=$(art "$1"); if [ -z "$R" ] || [ "$R" = null ]; then echo "no unexpired artifact $1" >&2; exit 1; fi; echo "$1 from run $R"; gh run download "$R" -n "$1" -D "$2"; }
+          fetch aloop-aarch64-musl dl/bin
+          fetch home-fx-lv2 dl/lv2/home-fx-lv2
+          fetch guitar-lofi-fx-lv2 dl/lv2/guitar-lofi-fx-lv2
+          fetch delayverb-lv2 dl/delayverb
+          fetch armbian-opi-prime-pre618-image dl/armbian
+          fetch opi-rt-kernel dl/rt
           find dl -maxdepth 3 -type f | head -30
 
       - name: Build the Orange Pi Prime image (image/build-image.sh, PREEMPT_RT kernel)
