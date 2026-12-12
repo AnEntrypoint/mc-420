@@ -54,3 +54,11 @@ Production-only breakdown from callgrind self cost (per callgrind_annotate on th
 Ranking by production cost per audio second: shifter (about 45 M), then loop engine (about 24 M). The pitch tracker's production cost was not separated from its bench in this profile, so it stays unranked until it is.
 
 The shifter's FFT (`SnacFft::autocorr`) is already a real transform with precomputed twiddles, so stage 2 has no simple bit-exact change there. The remaining shifter cost is the per-sample sinc read and the splice logic in `processBlock`, where a cheaper read changes the output and needs the corpus gate with a stated tolerance.
+
+
+## Status of stages 2 to 4 (2026-12-12)
+
+- Stage 2 (math): landed the bit-exact loop-engine hoists (6cd7861d, 2,126,728,577 to 2,094,957,915 instructions, -1.5%; engine output bit-identical). No other bit-exact change was found: the SOLAD FFT already uses precomputed twiddles and real-data packing, and the sinc read is already a 4-wide SIMD dot product. A cheaper sinc read changes output, and no variant stayed inside the -80 dBFS null residual, so none landed.
+- Stage 3 (structure): not started. The loop engine's audio path has no allocation to remove (its buffers are pre-sized); a struct-of-arrays change would alter the runLooper state layout, which the parity check covers but which has not been measured as a gain.
+- Stage 4 (logic): not started. Silent-voice early exits in the tracker are already present (the detect path returns early below the absolute and relative gates).
+- Stage 5: deferred to hardware time.
