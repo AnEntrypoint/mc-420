@@ -28,6 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pull the cross-compile base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Install Faust (host codegen only -- see the cross-compile step below)
         timeout-minutes: 8
         run: |
@@ -118,6 +126,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pull the cross-compile base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Install Faust (host codegen only -- see the cross-compile step below)
         timeout-minutes: 8
         run: |
@@ -192,6 +208,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pull the cross-compile base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
 
       - name: Install Faust (host codegen only -- see the cross-compile step below)
         timeout-minutes: 8
@@ -279,6 +303,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pull the cross-compile base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
 
       - name: Install Faust (host codegen only -- see the cross-compile step below)
         timeout-minutes: 8
