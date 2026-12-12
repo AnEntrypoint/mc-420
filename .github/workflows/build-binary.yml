@@ -66,6 +66,14 @@ jobs:
             ccache-${{ matrix.artifact }}-${{ hashFiles('tools/surge/fetch-surge.sh', 'src/CMakeLists.txt') }}-
             ccache-${{ matrix.artifact }}-
 
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform ${{ matrix.platform }} alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
       - name: Build in an Alpine aarch64 container
         timeout-minutes: 75
         run: |
