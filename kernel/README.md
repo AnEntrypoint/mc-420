@@ -2,12 +2,12 @@
 
 ## Orange Pi Prime (Allwinner H5), `build-rt-kernel-opi.sh`
 
-The workflow `.github/workflows/build-rt-kernel-opi.yml` builds the base variant from
+The workflow `.github/workflows/build-rt-kernel-opi.yml` builds the rt and base variants from
 mainline 6.18.64 with the Armbian 6.18.64 sunxi64 config as the base:
 
 - `OPI_VARIANT=base`: `opi-reliability.fragment` + `opi-lean.fragment`. This is
   the kernel the board runs. Artifact `opi-base-kernel`, release `6.18.64-current-sunxi64`.
-- `OPI_VARIANT=rt` (dropped 2026-12-09): adds `opi-rt.fragment` (PREEMPT_RT). On the board it restarted in a loop: the staging r8723bs Wi-Fi driver oopses under PREEMPT_RT (`rt_spin_lock` in `update_bmc_sta` when the AP starts) and the panic reboots. All 18 saved pstore records on the card show that oops (2026-12-10). CI builds only base and the board stays on the lean base kernel. The script still accepts `OPI_VARIANT=rt`.
+- `OPI_VARIANT=rt`: adds `opi-rt.fragment` (PREEMPT_RT) and applies `patches/*.patch` to the tree. The staging r8723bs Wi-Fi driver oopsed under PREEMPT_RT (`rt_spin_lock` in `update_bmc_sta` when the AP starts): its station table sat 4 mod 8, and `patches/0001` aligns it to 8 bytes (f1f5ba5c). Verified on the board 2026-12-12: no oops through boot, 6 AP restarts, a 10-minute soak with 2 gaps (base at 75 C had about 0.8 per second).
 
 What the fragments do:
 - `opi-reliability.fragment`: lockup detectors that panic, panic-reboot after 10 s,
