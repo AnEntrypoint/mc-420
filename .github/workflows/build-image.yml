@@ -209,7 +209,8 @@ jobs:
           fetch home-fx-lv2 dl/lv2/home-fx-lv2
           fetch guitar-lofi-fx-lv2 dl/lv2/guitar-lofi-fx-lv2
           fetch delayverb-lv2 dl/delayverb
-          fetch armbian-opi-prime-pre618-image dl/armbian
+          ARM_RUN=$(art armbian-opi-prime-pre618-image)
+          if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else echo "no unexpired Armbian base artifact: the builder downloads its stable Armbian URL"; fi
           fetch opi-rt-kernel dl/rt
           find dl -maxdepth 3 -type f | head -30
 
@@ -218,7 +219,7 @@ jobs:
           set -eu
           ARM=$(find "$PWD/dl/armbian" -name '*.img.xz' | head -n1)
           BIN=$(find "$PWD/dl/bin" -type f -name aloop | head -n1)
-          test -n "$ARM" && test -n "$BIN" && test -f dl/rt/kernel.release
+          test -n "$BIN" && test -f dl/rt/kernel.release
           chmod +x image/build-image.sh image/validate-image.sh
           BOARD=opi-prime OUT=aloop-opi-prime.img ALOOP_BIN="$BIN" LV2_DIR="$PWD/dl/lv2" DELAYVERB_LV2_DIR="$PWD/dl/delayverb" ARMBIAN_IMAGE="$ARM" OPI_RT_KERNEL_DIR="$PWD/dl/rt" image/build-image.sh
           BOARD=opi-prime image/validate-image.sh aloop-opi-prime.img
