@@ -222,7 +222,7 @@ if ls /sys/fs/pstore/* >/dev/null 2>&1; then
     mount -o remount,rw "$P" 2>/dev/null
     mkdir -p "$P/pstore"
     for f in /sys/fs/pstore/*; do
-        cp "$f" "$P/pstore/$(basename "$f").$(ls "$P/pstore" | wc -l)" 2>/dev/null
+        cp "$f" "$P/pstore/$(basename "$f").$(ls "$P/pstore" | wc -l)" 2>/dev/null && rm -f "$f"
     done
     sync
     mount -o remount,ro "$P" 2>/dev/null
@@ -480,7 +480,7 @@ boot_tree_write_boot_scr_opi() {
   fi
   _cmd="$_boot/opi-boot/boot.cmd"
   {
-    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage panic=10 softlockup_panic=1 hardlockup_panic=1 hung_task_panic=1 snd-usb-audio.lowlatency=0 $_console $_rt\""
+    echo "setenv bootargs \"modules=loop,squashfs,sd-mod,usb-storage panic=10 softlockup_panic=1 hardlockup_panic=1 hung_task_panic=1 printk.time=1 snd-usb-audio.lowlatency=0 $_console $_rt\""
     echo "setenv kernel_addr_r 0x40080000"
     echo "setenv fdt_addr_r 0x4FA00000"
     echo "setenv ramdisk_addr_r 0x4FF00000"
