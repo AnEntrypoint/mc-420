@@ -35,9 +35,10 @@ namespace aloop {
 namespace {
 
 constexpr int kScanMs = 3000;
-constexpr int kFbFrameMs = 132;
-constexpr int kOledFrameMs = 50;
-constexpr int kTextFrameMs = 125;
+// Frame periods are 4x the earlier values (owner request: screen updates at 1/4 the rate).
+constexpr int kFbFrameMs = 528;
+constexpr int kOledFrameMs = 200;
+constexpr int kTextFrameMs = 500;
 constexpr int kIdleFrameFactor = 3;
 constexpr float kIdleLevel = 0.01f;
 constexpr size_t kThreadStack = 256 * 1024;
