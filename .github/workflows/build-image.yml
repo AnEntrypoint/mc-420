@@ -175,8 +175,67 @@ jobs:
     outputs:
       has_payload: ${{ steps.payload_check.outputs.has_payload }}
 
+  opi-prime-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Tools (image assembly)
+        run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip
+
+      - name: Download the payload (aloop, LV2 bundles, Armbian base image, PREEMPT_RT kernel)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          mkdir -p dl/bin dl/lv2 dl/delayverb dl/armbian dl/rt
+          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          pick() {
+            for i in $(seq 1 40); do
+              busy=$(gh run list --workflow "$1" --limit 15 --json headSha,status --jq "[.[] | select(.headSha == \"$SHA\" and .status != \"completed\")] | length" 2>/dev/null || echo 0)
+              [ "$busy" = 0 ] && break
+              sleep 30
+            done
+            gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null
+          }
+          BIN_RUN=$(pick build-binary.yml)
+          LV2_RUN=$(pick build-lv2.yml)
+          ARM_RUN=$(gh run list --workflow build-opi-armbian-source.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          RT_RUN=$(gh run list --workflow build-rt-kernel-opi.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "binary=$BIN_RUN lv2=$LV2_RUN armbian=$ARM_RUN rt-kernel=$RT_RUN"
+          gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin
+          gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2
+          gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2
+          gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb
+          gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian
+          gh run download "$RT_RUN" -n opi-rt-kernel -D dl/rt
+          find dl -maxdepth 3 -type f | head -30
+
+      - name: Build the Orange Pi Prime image (image/build-image.sh, PREEMPT_RT kernel)
+        run: |
+          set -eu
+          ARM=$(find "$PWD/dl/armbian" -name '*.img.xz' | head -n1)
+          BIN=$(find "$PWD/dl/bin" -type f -name aloop | head -n1)
+          test -n "$ARM" && test -n "$BIN" && test -f dl/rt/kernel.release
+          chmod +x image/build-image.sh image/validate-image.sh
+          BOARD=opi-prime OUT=aloop-opi-prime.img ALOOP_BIN="$BIN" LV2_DIR="$PWD/dl/lv2" DELAYVERB_LV2_DIR="$PWD/dl/delayverb" ARMBIAN_IMAGE="$ARM" OPI_RT_KERNEL_DIR="$PWD/dl/rt" image/build-image.sh
+          BOARD=opi-prime image/validate-image.sh aloop-opi-prime.img
+          gzip -9 -k aloop-opi-prime.img
+          ls -la aloop-opi-prime.img aloop-opi-prime.img.gz
+
+      - name: Upload the Orange Pi Prime image
+        uses: actions/upload-artifact@v4
+        with:
+          name: aloop-opi-prime-image
+          path: aloop-opi-prime.img.gz
+          if-no-files-found: error
+          retention-days: 3
+
   release:
-    needs: alpine-image
+    needs: [alpine-image, opi-prime-image]
     if: |
       needs.alpine-image.outputs.has_payload == 'true' &&
       github.ref == 'refs/heads/main' &&
@@ -219,12 +278,10 @@ jobs:
             | pi3 | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
             | pi5 | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
 
-            Orange Pi Prime (Allwinner H5): `aloop-opi-prime.img.gz`, raw
-            `dd`-able only (raw U-Boot sectors + an ext4 root partition, not one
-            FAT partition, so no SD-card zip). The pi3/pi4/pi5 matrix does not
-            rebuild this asset on every run — check its date, or take
-            `armbian-opi-prime-pre618-image` from the `build-opi-armbian-source`
-            workflow for the current build.
+            Orange Pi Prime (Allwinner H5): `aloop-opi-prime.img.gz`, rebuilt on
+            every green main build with the PREEMPT_RT kernel. Raw `dd`-able only
+            (raw U-Boot sectors + an ext4 root partition, not one FAT partition,
+            so no SD-card zip).
 
             ### Raw image
 
