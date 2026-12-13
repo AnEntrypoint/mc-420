@@ -779,6 +779,7 @@ static void* worker(void*) {
         const std::vector<uint8_t> headStartSilence(playRaw.size(), 0);
         g_debugTap.configure(&samplePool(), g_cfg.debugTapSeconds * g_cfg.sampleRate / N * N);
         uint64_t tapLateSeen = 0;
+        bool captureXrunLastBlock = false;
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
             snd_pcm_drop(play);
@@ -813,6 +814,7 @@ static void* worker(void*) {
             }
             if (r < 0) {
                 g_telem.xruns++;
+                captureXrunLastBlock = true;
                 g_debugTap.mark(DebugTap::kCaptureXrun);
                 snd_pcm_recover(cap, (int)r, 1);
                 if (g_cfg.duplexRestart) restartDuplex();
@@ -1577,7 +1579,7 @@ static void* worker(void*) {
                 }
             }
             if (w < 0) {
-                g_telem.xruns++;
+                if (!captureXrunLastBlock) g_telem.xruns++;
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
                 snd_pcm_recover(play, (int)w, 1);
                 if (g_cfg.duplexRestart) {
@@ -1588,6 +1590,7 @@ static void* worker(void*) {
                     snd_pcm_writei(play, playRaw.data(), N);
                 }
             }
+            captureXrunLastBlock = false;
             if (w >= 0) playQueueAvg += 0.001 * ((double)playDelayFrames - playQueueAvg);
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
