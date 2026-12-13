@@ -1370,3 +1370,14 @@ Read-only SSH recheck of the SD set: uptime 2111 s, kernel 6.12.120-aloop-rt+, /
 Matched 10-minute runs on the Orange Pi Prime CI board (aloop build of 2a8eb929, no MIDI, no input signal, UDP status polled at 1 Hz). Performance, kept: xruns 2219 in 599 s (222 per min), latency_bias 305 to 357 samples (mean 330), alsa_roundtrip mean 266 samples. Schedutil: xruns 20794 in 599 s (2084 per min), latency_bias mean 328, alsa_roundtrip mean 264. Decision: keep performance, since schedutil multiplies xruns about nine-fold. The four cores were restored to performance afterwards.
 
 Without the 1 Hz poll (two status reads 180 s apart): 432 xruns in 180 s (144 per min) and 49 diag-gap lines. Counters are xruns from snd_pcm_readi and snd_pcm_writi errors (src/dsp/audio_thread.cpp), so one capture stall also counts a playback underrun. The rate is set by the musb USB host and the AIR 192 at period 64, and is not caused by the GUI: with display_fb off after a restart the rate was about 100 per s (18078 in 180 s), though that run is confounded by the restart.
+
+<a id="opi-boot-timeline-2026-12-13"></a>
+## opi-boot-timeline-2026-12-13
+
+Orange Pi Prime, the boot in CI image 2a8eb929 and its boot-partition apkovl. Times come from dmesg (printk.time), OpenRC run-state marks in /run/openrc/started (1 s resolution), process start ticks in /proc/<pid>/stat, and the [boot] marks in /var/log/aloop.log. Two boots: the normal cmdline gave crng init 27.67 s, aloop process 27.78 s, first audio block 28.44 s; the initcall_debug cmdline gave crng init 27.98 s, sshd 28.01 s, aloop 28.09 s, first audio block 28.65 s.
+
+Timeline of the initcall_debug boot: the last module init (rtw_drv_entry) ends at 9.83 s, and the slowest are deferred_probe_initcall 491 ms and sunxi_musb_driver_init 122 ms. eth0 PHY comes up at 12.5 s and link at 16.8 s. OpenRC marks hwdrivers and modules at 12.7 s. networking and local are marked at 22.7 s, udhcpc is forked at 22.0 s, and the boot partition is remounted rw and ro at 22.15 to 22.28 s (local.d 05-pstore). CRNG completes at 27.98 s. The default runlevel forks sshd at 28.01 s, aloop at 28.09 s, autoap at 28.20 s and getty at 28.28 s.
+
+Reading: local is in the boot runlevel with depend() after *, so it waits for networking, and networking (eth0 DHCP) finished at 22.7 s. aloop is after local, so audio starts only after DHCP, which ADR-041 says it should never wait for. The one in-tree wait between link (16.8 s) and udhcpc (22.0 s) that the sources show is if-up.d/dad from ifupdown-ng: it polls up to 100 times at 0.2 s while an address is tentative. Its share of the 5.2 s is not measured. CRNG is not a gate on this image: sshd declares after entropy and no service provides entropy, so OpenRC ignores it.
+
+Not measured: moving networking out of the boot runlevel, or disabling the dad hook. The board did not return to the network after a boot-partition apkovl test, so those numbers are open.
