@@ -1408,3 +1408,10 @@ Resident mappings from `/proc/PID/smaps`, kB. For the anonymous mappings Rss equ
 - 2628 `libstdc++.so.6`, 1028 `libasound.so.2`
 
 Reading: the pool is about 40 % of RSS and is locked on purpose, so the audio thread takes no page faults. About 100 MB sits outside the pool and its owners are not identified. The board has 1948 MB of RAM with 1679 MB available, so this is not a memory fault. Shrinking the pool changes how much audio can be recorded, which is a product decision, so it is not made here. Attributing the anonymous mappings needs a heap profile of the host build (`tools/host-build`), not a board change.
+
+<a id="opi-wifi-sdio-2026-12-13"></a>
+## opi-wifi-sdio-2026-12-13
+
+Orange Pi Prime, the r8723bs staging driver (v4.3.5.5, SDIO `mmc1:0001:1`), read at 1 h of uptime. Module parameters before the change: `rtw_power_mgnt=1`, `rtw_ips_mode=1`, `rtw_smart_ps=2`, `rtw_low_power=0`. `/etc/modprobe.d` had no r8723bs entry. The dmesg of this boot held no `SdioXmitBufSema` or `SdioXmitStart` line; its only r8723bs lines are the module load (8.4 s) and the firmware request (26.6 s). The failures in the pstore records are from earlier boots (54 s, 688 s and 3917 s uptime).
+
+Reading: commit 8979ff2c writes `options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0` into the overlay. That is a hypothesis, not a witness: power save is a common cause of SDIO transmit stalls on this chip. The witness is a 30-minute soak with the AP serving a client, no `SdioXmitBufSema` or `SdioXmitStart` line in dmesg, on an image whose `/sys/module/r8723bs/parameters/rtw_power_mgnt` reads 0.
