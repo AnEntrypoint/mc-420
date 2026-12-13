@@ -43,14 +43,33 @@ write_role_state() {
         mv "$ROLE_DIR/wifi_role.tmp" "$ROLE_DIR/wifi_role" 2>/dev/null
 }
 
+write_join_conf() {
+    mkdir -p "$ROLE_DIR" 2>/dev/null
+    while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        case "$line" in
+            network=*) printf '    bssid=%s\n' "$1" ;;
+        esac
+    done < "$CONF_DIR/wpa_supplicant.conf" > "$ROLE_DIR/wpa_supplicant.conf"
+}
+
 join_sta() {
+    join_bssid="$1"
+    if [ -z "$join_bssid" ]; then
+        log "join refused: no elected bssid"
+        return 1
+    fi
+    if ! write_join_conf "$join_bssid"; then
+        log "join refused: cannot write $ROLE_DIR/wpa_supplicant.conf"
+        return 1
+    fi
     pkill dnsmasq 2>/dev/null || true
     pkill hostapd 2>/dev/null || true
     pkill wpa_supplicant 2>/dev/null || true
     ip addr flush dev "$IFACE" 2>/dev/null || true
     ip link set "$IFACE" up 2>/dev/null || true
     iw dev "$IFACE" set power_save off 2>/dev/null || true
-    wpa_supplicant -B -i "$IFACE" -c "$CONF_DIR/wpa_supplicant.conf" >/dev/null 2>&1 || true
+    wpa_supplicant -B -i "$IFACE" -c "$ROLE_DIR/wpa_supplicant.conf" >/dev/null 2>&1 || true
     waited=0
     while [ "$waited" -lt "$ASSOC_WAIT" ]; do
         if sta_associated; then
@@ -116,8 +135,8 @@ startup() {
     peer_bssid="$(scan_mesh_bssid)"
     if [ -n "$peer_bssid" ]; then
         log "'$MESH_SSID' host $peer_bssid present at boot — joining as STA"
-        if join_sta; then
-            log "joined '$MESH_SSID' as STA"
+        if join_sta "$peer_bssid"; then
+            log "joined '$MESH_SSID' host $peer_bssid as STA"
             state="STA"
         else
             log "join failed — hosting instead"
@@ -137,8 +156,8 @@ startup() {
         peer_bssid="$(scan_mesh_bssid)"
         if [ -n "$peer_bssid" ]; then
             log "'$MESH_SSID' host $peer_bssid appeared during hold — joining as STA"
-            if join_sta; then
-                log "joined '$MESH_SSID' as STA"
+            if join_sta "$peer_bssid"; then
+                log "joined '$MESH_SSID' host $peer_bssid as STA"
                 state="STA"
                 return 0
             fi
@@ -160,8 +179,9 @@ tick() {
             fi
             retries=$((retries + 1))
             log "STA link down ($retries/$STA_RETRY_LIMIT) — reconnecting"
-            if join_sta; then
-                log "STA reconnected"
+            target="$(scan_mesh_bssid)"
+            if [ -n "$target" ] && join_sta "$target"; then
+                log "STA reconnected to host $target"
                 retries=0
             elif [ "$retries" -ge "$STA_RETRY_LIMIT" ]; then
                 log "host gone after $retries attempts — taking over as AP"
@@ -197,7 +217,7 @@ tick() {
             fi
             log "'$MESH_SSID' host $other seen with no stations attached — yielding AP and joining it"
             stop_ap
-            if join_sta; then
+            if join_sta "$other"; then
                 log "joined '$MESH_SSID' host $other as STA"
                 state="STA"
                 retries=0

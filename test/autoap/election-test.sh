@@ -9,6 +9,9 @@ iw() {
             n=$(( $(cat "$D/scan_index") + 1 ))
             echo "$n" > "$D/scan_index"
             echo "scan $n" >> "$D/events"
+            if [ -f "$D/scan_knocks_ap" ]; then
+                rm -f "$D/ap"
+            fi
             if [ -f "$D/scan.$n" ]; then
                 cp "$D/scan.$n" "$D/last_scan"
                 cat "$D/scan.$n"
@@ -60,11 +63,25 @@ dnsmasq() {
 }
 
 wpa_supplicant() {
-    echo "wpa_supplicant $*" >> "$D/events"
+    conf=""
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "-c" ]; then conf="$2"; fi
+        shift
+    done
+    cfg_bssid="$(awk -F= '/^[ \t]*bssid=/ { gsub(/[ \t]/, "", $2); print $2; exit }' "$conf" 2>/dev/null)"
+    echo "wpa_supplicant bssid=${cfg_bssid:-none}" >> "$D/events"
     if [ -f "$D/assoc_refused" ]; then
         return 0
     fi
-    bssid="$(awk '/^BSS / { b = $2; sub(/\(.*/, "", b); print b; exit }' "$D/last_scan")"
+    if [ -n "$cfg_bssid" ]; then
+        if awk -v b="$cfg_bssid" '/^BSS / { x = $2; sub(/\(.*/, "", x); if (x == b) found = 1 } END { exit (found ? 0 : 1) }' "$D/last_scan"; then
+            bssid="$cfg_bssid"
+        else
+            bssid=""
+        fi
+    else
+        bssid="$(awk '/^BSS / { b = $2; sub(/\(.*/, "", b); print b; exit }' "$D/last_scan")"
+    fi
     if [ -n "$bssid" ]; then
         echo "$bssid" > "$D/assoc"
         echo "wpa join $bssid" >> "$D/events"
@@ -81,6 +98,9 @@ udhcpc() {
 sleep() {
     t=$(( $(cat "$D/clock") + $1 ))
     echo "$t" > "$D/clock"
+    if [ -f "$D/drop_at" ] && [ "$t" -ge "$(cat "$D/drop_at")" ]; then
+        rm -f "$D/assoc" "$D/drop_at"
+    fi
     if [ "$t" -ge "$END_T" ]; then
         exit 0
     fi
@@ -94,6 +114,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TARGET="${AUTOAP_UNDER_TEST:-$SCRIPT_DIR/../../src/net/autoap.sh}"
+REPO_CONF="$SCRIPT_DIR/../../src/net/config/wpa_supplicant.conf"
 ROOT="$(mktemp -d)"
 FAILS=0
 PASSES=0
@@ -133,6 +154,7 @@ run_child() {
     rc=0
     sh "$0" child "$TARGET" > "$D/autoap.log" 2>&1 || rc=$?
     expect 0 "$rc" "autoap exit status"
+    expect 0 "$(count_events "wpa_supplicant bssid=none")" "joins sent without an elected bssid"
 }
 
 case_ticker_after_hosting_joins() {
@@ -202,6 +224,50 @@ case_refused_join_resumes_hosting() {
     expect 0 "$(count_events "wpa join")" "no association recorded"
 }
 
+case_boot_join_carries_elected_bssid() {
+    scan_at 1 "$HIGHER" "$LOWER"
+    run_child
+    expect sta "$(role_now)" "role after booting into two visible hosts"
+    expect 1 "$(count_events "wpa_supplicant bssid=$LOWER")" "join config pins the elected lowest-key bssid"
+    expect 1 "$(count_events "wpa join $LOWER")" "associated with the elected bssid"
+    expect 0 "$(count_events "wpa join $HIGHER")" "did not associate with the first-listed (strongest) host"
+}
+
+case_yield_join_carries_elected_bssid() {
+    scan_at 3 "$HIGHER" "$LOWER"
+    run_child
+    expect sta "$(role_now)" "role after yielding to two visible hosts"
+    expect 1 "$(count_events "wpa_supplicant bssid=$LOWER")" "yield join config pins the elected bssid"
+    expect 1 "$(count_events "wpa join $LOWER")" "yield associated with the elected bssid"
+    expect 0 "$(count_events "wpa join $HIGHER")" "yield did not associate with the first-listed host"
+}
+
+case_reconnect_without_visible_host_sends_no_join() {
+    printf '30' > "$D/drop_at"
+    scan_at 1 "$HIGHER"
+    run_child
+    expect ap "$(role_now)" "role after the reconnect limit with no host visible"
+    expect 1 "$(count_events "wpa_supplicant")" "only the boot join reached wpa_supplicant"
+    expect 1 "$(count_events "wpa join $HIGHER")" "boot join associated with the elected bssid"
+}
+
+case_scan_empty_while_hosting_keeps_hosting() {
+    scan_at 3
+    run_child
+    expect ap "$(role_now)" "role when the scan returns nothing while hostapd runs"
+    expect 0 "$(count_events "wpa join")" "no yield when the scan returns nothing"
+    expect 1 "$(count_events "hostapd")" "hostapd not restarted"
+}
+
+case_scan_empty_knocks_ap_restarts_hosting() {
+    : > "$D/scan_knocks_ap"
+    scan_at 3
+    run_child
+    expect ap "$(role_now)" "role when the scan knocks the AP off and returns nothing"
+    expect 0 "$(count_events "wpa join")" "no yield when the scan returns nothing"
+    expect 2 "$(count_events "hostapd")" "hostapd restarted after the knock"
+}
+
 run_case() {
     name=$1
     D="$ROOT/$name"
@@ -209,6 +275,7 @@ run_case() {
     printf '0' > "$D/scan_index"
     printf '0' > "$D/clock"
     printf '%s\n' "$OWN" > "$D/address"
+    cp "$REPO_CONF" "$D/wpa_supplicant.conf"
     : > "$D/events"
     MAC_FILE="$D/address"
     ROLE_DIR="$D/run"
@@ -217,6 +284,10 @@ run_case() {
     CASE_FAILS=0
     export D MAC_FILE ROLE_DIR CONF_DIR END_T
     "$2"
+    if [ -n "${AUTOAP_TEST_TRACE:-}" ]; then
+        echo "--- $name"
+        cat "$D/autoap.log"
+    fi
     if [ "$CASE_FAILS" -eq 0 ]; then
         PASSES=$((PASSES + 1))
         echo "PASS $name"
@@ -235,6 +306,11 @@ run_case hold-ticker-joins case_hold_ticker_joins
 run_case own-beacon-is-not-a-peer case_own_beacon_is_not_a_peer
 run_case joined-sta-keeps-higher-key-host case_joined_sta_keeps_higher_key_host
 run_case refused-join-resumes-hosting case_refused_join_resumes_hosting
+run_case boot-join-carries-elected-bssid case_boot_join_carries_elected_bssid
+run_case yield-join-carries-elected-bssid case_yield_join_carries_elected_bssid
+run_case reconnect-without-visible-host-sends-no-join case_reconnect_without_visible_host_sends_no_join
+run_case scan-empty-while-hosting-keeps-hosting case_scan_empty_while_hosting_keeps_hosting
+run_case scan-empty-knocks-ap-restarts-hosting case_scan_empty_knocks_ap_restarts_hosting
 
 rm -rf "$ROOT"
 if [ "$FAILS" -eq 0 ]; then
