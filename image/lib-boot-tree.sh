@@ -204,7 +204,22 @@ boot_tree_apkovl_opi() {
   sed -i -e 's|^instrument_device = hw:0,0|# instrument_device = hw:0,0|' -e 's|^# instrument_device_match = AIR 192|instrument_device_match = AIR 192|' "$_ovl/etc/aloop.conf"
   mkdir -p "$_ovl/etc/network" "$_ovl/etc/ssh" "$_ovl/etc/runlevels/boot"
   printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\n' > "$_ovl/etc/network/interfaces"
-  ln -sf /etc/init.d/networking "$_ovl/etc/runlevels/boot/networking"
+  mkdir -p "$_ovl/etc/runlevels/default" "$_ovl/etc/network/if-up.d"
+  ln -sf /etc/init.d/networking "$_ovl/etc/runlevels/default/networking"
+  cat > "$_ovl/etc/network/if-up.d/dad" <<'DAD'
+#!/bin/sh
+has_flag() {
+	ip address show dev $IFACE up | grep -q " $1 "
+}
+counter=5
+while [ "$counter" -gt 0 ] &&
+	has_flag tentative &&
+	! has_flag dadfailed; do
+	sleep 0.2
+	counter=$((counter - 1))
+done
+DAD
+  chmod +x "$_ovl/etc/network/if-up.d/dad"
   cp -a "$_work/opi-fw/." "$_ovl/"
   ssh-keygen -q -t ed25519 -N '' -f "$_ovl/etc/ssh/ssh_host_ed25519_key"
   if [ -n "${OPI_TEST_AUTHORIZED_KEYS:-}" ] && [ -f "$OPI_TEST_AUTHORIZED_KEYS" ]; then
