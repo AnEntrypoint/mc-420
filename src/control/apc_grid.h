@@ -264,6 +264,9 @@ private:
     bool m_sustainHeld = false;
     bool m_sustainLatched = loadSustainLatch();
     bool m_drumRecordMode = false;
+    static constexpr int kHeldDrumKeyCap = 25;
+    int m_heldDrumKeys[kHeldDrumKeyCap] = {};
+    int m_heldDrumKeyCount = 0;
 
     enum class KeysMode : uint8_t { Normal = 0, MultiKey = 1 };
     KeysMode m_keysMode = KeysMode::Normal;
@@ -324,6 +327,11 @@ private:
     uint32_t playingLooperMask() const;
     void applyPreset(int p, ParamStore& ps);
     void forgetLooperFromPresets(int looper);
+    void noteDrumKeyDown(int keyIdx);
+    void noteDrumKeyUp(int keyIdx);
+    int heldLoadedDrumKey(const Sampler* sampler) const;
+    void requestPresetDrumStore(int preset, Sampler* sampler);
+    void settlePresetDrumStores(Sampler* sampler);
     void updateLocalTransport(class LinkBridge* link);
 };
 

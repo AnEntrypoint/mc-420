@@ -64,6 +64,10 @@ public:
         uint64_t xrunsCapture = 0;
         uint64_t xrunsPlayback = 0;
         uint64_t xrunsPlaybackFollow = 0;
+        uint64_t presetStores = 0;
+        uint64_t presetStoreFailures = 0;
+        uint64_t presetStoreLastUs = 0;
+        uint64_t presetStoreMaxBlockUs = 0;
         bool     linkSynced = false;
         int      linkPeers  = 0;
         bool     linkPlaying = false;

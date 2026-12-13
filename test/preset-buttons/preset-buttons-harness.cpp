@@ -5,10 +5,12 @@
 namespace {
 
 using aloop::PresetButtons;
+using aloop::PresetLedColor;
 using aloop::PresetLight;
 using aloop::PresetRelease;
 using aloop::kPresetClearHoldMs;
 using aloop::kPresetDoubleTapMs;
+using aloop::presetLedColor;
 
 static_assert(kPresetClearHoldMs > kPresetDoubleTapMs, "a double tap must not reach the hold threshold");
 
@@ -17,6 +19,14 @@ int failures = 0;
 void expect(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) failures++;
+}
+
+void storeDrum(PresetButtons& b, int p, int drum, unsigned at) {
+    b.press(p, at);
+    b.release(p, 0u, -1);
+    b.press(p, at + 100);
+    b.release(p, 0u, drum);
+    b.commitDrumStore(p);
 }
 
 void oneTapStaysYellowWithoutKeep() {
@@ -87,6 +97,81 @@ void holdClearsFromYellowAndGreen() {
     expect(b.release(6, 0x1u) == PresetRelease::None, "release after a green hold applies nothing");
 }
 
+void ledReadsRedForStoredAndYellowForSingleTap() {
+    expect(presetLedColor(PresetLight::Off) == PresetLedColor::Off, "an empty button is dark");
+    expect(presetLedColor(PresetLight::Yellow) == PresetLedColor::Yellow, "a single tap reads yellow");
+    expect(presetLedColor(PresetLight::Green) == PresetLedColor::Red, "a stored button reads red");
+}
+
+void doubleTapWithDrumHeldStoresDrumAndReadsRed() {
+    PresetButtons b;
+    b.press(1, 0);
+    b.release(1, 0x3u, 7);
+    b.press(1, 100);
+    expect(b.release(1, 0x3u, 7) == PresetRelease::StoreDrum, "double tap with a drum held asks for a drum store");
+    expect(b.pendingDrum(1) == 7, "the pending store names the held drum");
+    expect(b.light(1) == PresetLight::Yellow, "the button stays yellow until the copy is confirmed");
+    b.commitDrumStore(1);
+    expect(b.drum(1) == 7 && b.pendingDrum(1) == -1, "a confirmed store keeps the drum");
+    expect(presetLedColor(b.light(1)) == PresetLedColor::Red, "a stored drum reads red");
+    expect(b.mask(1) == 0u, "a stored drum keeps no looper set");
+}
+
+void doubleTapWithoutDrumStoresMaskAndReadsRed() {
+    PresetButtons b;
+    b.press(2, 0);
+    b.release(2, 0x12u, -1);
+    b.press(2, 200);
+    expect(b.release(2, 0x12u, -1) == PresetRelease::None, "double tap with no drum keeps the looper set");
+    expect(presetLedColor(b.light(2)) == PresetLedColor::Red, "a stored looper set reads red");
+    expect(b.drum(2) == -1 && b.mask(2) == 0x12u, "a looper store keeps the mask and no drum");
+}
+
+void singleTapOnStoredDrumPlaysIt() {
+    PresetButtons b;
+    storeDrum(b, 2, 4, 0);
+    b.press(2, 1000);
+    expect(b.release(2, 0u, -1) == PresetRelease::PlayDrum, "a single tap on a red drum plays it");
+    expect(b.drum(2) == 4 && b.light(2) == PresetLight::Green, "playing leaves the stored drum in place");
+    b.press(2, 2000);
+    expect(b.release(2, 0u, -1) == PresetRelease::PlayDrum, "each single tap plays the drum again");
+}
+
+void failedDrumStoreKeepsPreviousLooperSet() {
+    PresetButtons b;
+    b.press(3, 0);
+    b.release(3, 0x12u);
+    b.press(3, 200);
+    b.release(3, 0x12u);
+    b.press(3, 1000);
+    b.release(3, 0x1u, 5);
+    b.press(3, 1200);
+    expect(b.release(3, 0x1u, 5) == PresetRelease::StoreDrum, "a double tap with a drum held asks for a store");
+    b.abandonDrumStore(3);
+    expect(b.light(3) == PresetLight::Green && b.mask(3) == 0x12u, "a failed store keeps the previous looper set");
+    expect(b.drum(3) == -1 && b.pendingDrum(3) == -1, "a failed store stores no drum");
+}
+
+void holdFreesStoredDrum() {
+    PresetButtons b;
+    storeDrum(b, 6, 9, 0);
+    b.press(6, 5000);
+    expect(b.pollHold(5000 + kPresetClearHoldMs) == (1u << 6), "a hold reports the cleared slot so its copy is freed");
+    expect(b.light(6) == PresetLight::Off && b.drum(6) == -1, "a hold clears the stored drum");
+    expect(presetLedColor(b.light(6)) == PresetLedColor::Off, "a cleared drum slot reads dark");
+    expect(b.release(6, 0u, -1) == PresetRelease::None, "a cleared drum slot plays nothing");
+}
+
+void storingLooperSetOverDrumSlotDropsTheDrum() {
+    PresetButtons b;
+    storeDrum(b, 8, 3, 0);
+    b.press(8, 1000);
+    b.release(8, 0x4u, -1);
+    b.press(8, 1200);
+    expect(b.release(8, 0x4u, -1) == PresetRelease::None, "a double tap with no drum held stores a looper set");
+    expect(b.drum(8) == -1 && b.mask(8) == 0x4u, "the looper set replaces the stored drum");
+}
+
 }
 
 int main() {
@@ -95,6 +180,13 @@ int main() {
     tapsOutsideWindowDoNotKeep();
     releasedTapIsNeverAHold();
     holdClearsFromYellowAndGreen();
+    ledReadsRedForStoredAndYellowForSingleTap();
+    doubleTapWithDrumHeldStoresDrumAndReadsRed();
+    doubleTapWithoutDrumStoresMaskAndReadsRed();
+    singleTapOnStoredDrumPlaysIt();
+    failedDrumStoreKeepsPreviousLooperSet();
+    holdFreesStoredDrum();
+    storingLooperSetOverDrumSlotDropsTheDrum();
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

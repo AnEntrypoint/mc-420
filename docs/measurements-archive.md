@@ -1415,3 +1415,10 @@ Reading: the pool is about 40 % of RSS and is locked on purpose, so the audio th
 Orange Pi Prime, the r8723bs staging driver (v4.3.5.5, SDIO `mmc1:0001:1`), read at 1 h of uptime. Module parameters before the change: `rtw_power_mgnt=1`, `rtw_ips_mode=1`, `rtw_smart_ps=2`, `rtw_low_power=0`. `/etc/modprobe.d` had no r8723bs entry. The dmesg of this boot held no `SdioXmitBufSema` or `SdioXmitStart` line; its only r8723bs lines are the module load (8.4 s) and the firmware request (26.6 s). The failures in the pstore records are from earlier boots (54 s, 688 s and 3917 s uptime).
 
 Reading: commit 8979ff2c writes `options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0` into the overlay. That is a hypothesis, not a witness: power save is a common cause of SDIO transmit stalls on this chip. The witness is a 30-minute soak with the AP serving a client, no `SdioXmitBufSema` or `SdioXmitStart` line in dmesg, on an image whose `/sys/module/r8723bs/parameters/rtw_power_mgnt` reads 0.
+
+<a id="drum-store-copy-2026-12-13"></a>
+## drum-store-copy-2026-12-13
+
+Host build, x86_64, `g++ -O1`, `test/drum-store/drum-store-harness.cpp` (Sampler and SamplePool, 32-chunk pool, a 9024-frame drum of 3 chunks, 64-frame blocks). A store copies one 4096-sample chunk per audio block. Measured: 17 us total for the 3 chunks, longest single block 8 us. The first version copied all chunks inside one block and measured 21 us total.
+
+Reading: these are host numbers, not Pi numbers. The Pi 3B+ copies several times slower. The per-block split bounds the audio-thread work to one chunk copy per 64-frame block. A full 2 s drum (24 chunks) finishes in 24 blocks, about 32 ms at 48 kHz. The board witness is `preset_store.max_block_us` and `preset_store.last_us` in the status reply after a store on the deployed build.

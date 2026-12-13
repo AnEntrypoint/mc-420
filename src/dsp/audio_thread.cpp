@@ -1701,6 +1701,12 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
         t.beatMarkMsToNext = bm.valid ? (double)(bm.nextBeatMicros - bm.nowMicros) / 1000.0 : 0.0;
         t.beatMarkLateMs   = bm.valid ? (double)(bm.nowMicros - bm.curBeatMicros) / 1000.0 : 0.0;
     }
+    if (g_sampler) {
+        t.presetStores        = g_sampler->presetStoreCount();
+        t.presetStoreFailures = g_sampler->presetStoreFailures();
+        t.presetStoreLastUs   = g_sampler->presetStoreLastUs();
+        t.presetStoreMaxBlockUs = g_sampler->presetStoreMaxBlockUs();
+    }
     return t;
 }
 int AudioThread::blockSizeSamples() const { return cfg_.blockSize; }
