@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=63d38dc767c843c01293314a86d9bdfaa4abec61">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2fbf5b820c9f4e25785d21b88b2e52aa692706af">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2632,6 +2632,13 @@ on references).</p>
 <p>Orange Pi Prime, the r8723bs staging driver (v4.3.5.5, SDIO <code class="language-plaintext highlighter-rouge">mmc1:0001:1</code>), read at 1 h of uptime. Module parameters before the change: <code class="language-plaintext highlighter-rouge">rtw_power_mgnt=1</code>, <code class="language-plaintext highlighter-rouge">rtw_ips_mode=1</code>, <code class="language-plaintext highlighter-rouge">rtw_smart_ps=2</code>, <code class="language-plaintext highlighter-rouge">rtw_low_power=0</code>. <code class="language-plaintext highlighter-rouge">/etc/modprobe.d</code> had no r8723bs entry. The dmesg of this boot held no <code class="language-plaintext highlighter-rouge">SdioXmitBufSema</code> or <code class="language-plaintext highlighter-rouge">SdioXmitStart</code> line; its only r8723bs lines are the module load (8.4 s) and the firmware request (26.6 s). The failures in the pstore records are from earlier boots (54 s, 688 s and 3917 s uptime).</p>
 
 <p>Reading: commit 8979ff2c writes <code class="language-plaintext highlighter-rouge">options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0</code> into the overlay. That is a hypothesis, not a witness: power save is a common cause of SDIO transmit stalls on this chip. The witness is a 30-minute soak with the AP serving a client, no <code class="language-plaintext highlighter-rouge">SdioXmitBufSema</code> or <code class="language-plaintext highlighter-rouge">SdioXmitStart</code> line in dmesg, on an image whose <code class="language-plaintext highlighter-rouge">/sys/module/r8723bs/parameters/rtw_power_mgnt</code> reads 0.</p>
+
+<p><a id="drum-store-copy-2026-12-13"></a></p>
+<h2 id="drum-store-copy-2026-12-13">drum-store-copy-2026-12-13</h2>
+
+<p>Host build, x86_64, <code class="language-plaintext highlighter-rouge">g++ -O1</code>, <code class="language-plaintext highlighter-rouge">test/drum-store/drum-store-harness.cpp</code> (Sampler and SamplePool, 32-chunk pool, a 9024-frame drum of 3 chunks, 64-frame blocks). A store copies one 4096-sample chunk per audio block. Measured: 17 us total for the 3 chunks, longest single block 8 us. The first version copied all chunks inside one block and measured 21 us total.</p>
+
+<p>Reading: these are host numbers, not Pi numbers. The Pi 3B+ copies several times slower. The per-block split bounds the audio-thread work to one chunk copy per 64-frame block. A full 2 s drum (24 chunks) finishes in 24 blocks, about 32 ms at 48 kHz. The board witness is <code class="language-plaintext highlighter-rouge">preset_store.max_block_us</code> and <code class="language-plaintext highlighter-rouge">preset_store.last_us</code> in the status reply after a store on the deployed build.</p>
 
 
       </section>
