@@ -132,6 +132,7 @@ void Telemetry::publish() {
     char json[8192];
     int n = snprintf(json, sizeof json,
         "{\"core_busy\":[%.0f,%.0f,%.0f,%.0f],\"xruns\":%llu,"
+        "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,"
         "\"link\":{\"synced\":%s,\"bpm\":%.1f,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%.3f},"
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
@@ -155,6 +156,9 @@ void Telemetry::publish() {
         "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%.1f,\"master_phase_samples\":%.1f,\"link_target_samples\":%.1f,\"link_capture_us\":%.0f,\"link_now_us\":%.0f,\"link_loop_phase_beats\":%.4f,\"create_audio_samples\":%.1f,\"create_span_samples\":%.1f,\"create_master_len\":%.1f,\"create_phase_samples\":%.1f,\"impose_audio_samples\":%.1f,\"impose_target_samples\":%.1f}}",
         t.coreBusyPct[0], t.coreBusyPct[1], t.coreBusyPct[2], t.coreBusyPct[3],
         (unsigned long long)t.xruns,
+        (unsigned long long)t.xrunsCapture,
+        (unsigned long long)t.xrunsPlayback,
+        (unsigned long long)t.xrunsPlaybackFollow,
         t.linkSynced ? "true" : "false", t.bpm,
         t.linkPeers, t.linkPlaying ? "true" : "false",
         t.linkPhaseErrBeats,
