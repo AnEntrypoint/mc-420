@@ -220,6 +220,8 @@ while [ "$counter" -gt 0 ] &&
 done
 DAD
   chmod +x "$_ovl/etc/network/if-up.d/dad"
+  mkdir -p "$_ovl/etc/modprobe.d"
+  printf 'options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0\n' > "$_ovl/etc/modprobe.d/r8723bs.conf"
   cp -a "$_work/opi-fw/." "$_ovl/"
   ssh-keygen -q -t ed25519 -N '' -f "$_ovl/etc/ssh/ssh_host_ed25519_key"
   if [ -n "${OPI_TEST_AUTHORIZED_KEYS:-}" ] && [ -f "$OPI_TEST_AUTHORIZED_KEYS" ]; then
