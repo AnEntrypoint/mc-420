@@ -1052,6 +1052,14 @@ Decision: the Pi joins any `ticker` BSSID (its own beacon excluded) seen at boot
 
 Witness: `test/autoap/election-test.sh` runs the real script against scripted scan results. The new script passes 8 of 8; the HEAD script fails 5 of 8, including a higher-key ticker appearing after hosting starts (expected join). The esp-idf-link side is not changed here.
 
+## ADR-065 — The AP-idle scan runs with hostapd stopped; an empty scan restarts hosting (2026-12-13)
+
+Context: while the Pi hosts with no station attached, the idle scan (every `AP_SCAN_IDLE` seconds) ran with hostapd beaconing. Item 15's review noted that a scan returning nothing while hostapd runs gives no yield, so two hosts could persist.
+
+Decision: the idle scan runs in a window with hostapd stopped and wlan0 set to managed (`scan_with_ap_down`). A `ticker` found in the window is yielded to and joined. No `ticker` restarts hostapd and hosting. The window costs a few seconds of AP downtime per `AP_SCAN_IDLE` only while no station is attached.
+
+Witness: `test/autoap/election-test.sh` passes 14 of 14. The case that matters, a ticker visible only with hostapd down, failed on the previous script (3 of 14 failed before the change). On the Orange Pi, the window scan returned 4 neighbour BSS and the restart returned `type AP` (opi-wlan0-scan-window-2026-12-13). Not witnessed: the yield itself on air, which needs a second ticker host.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.

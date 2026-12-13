@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop architecture","url":"https://anentrypoint.github.io/mc-420/ARCHITECTURE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cbb47f9a12b93032fc52795dfb1d6eb70d43c2ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8d1c461ff5f6f1193d352b9c9a55ee85b3115347">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -273,9 +273,11 @@ beacon is excluded), and hosts the AP only when none is seen. The MAC order sets
 the hold length, so the lowest key hosts first when two boot together; a joined
 station never takes over its host. The join pins the elected BSSID: the generated
 <code class="language-plaintext highlighter-rouge">$ROLE_DIR/wpa_supplicant.conf</code> carries <code class="language-plaintext highlighter-rouge">bssid=&lt;elected&gt;</code> in its network block, so
-wpa_supplicant never joins the strongest AP instead. A scan that returns nothing
-while hostapd runs gives no yield, so two hosts can persist; the empty-scan cases
-in <code class="language-plaintext highlighter-rouge">test/autoap/election-test.sh</code> pin that path. This is <em>mode-switching</em>, not simultaneous
+wpa_supplicant never joins the strongest AP instead. The idle AP scan runs with
+hostapd stopped (<code class="language-plaintext highlighter-rouge">scan_with_ap_down</code>), so a ticker that only the stopped window
+sees is still yielded to; when the window finds no other host, hostapd restarts
+(ADR-065). The empty-scan and window cases are pinned in
+<code class="language-plaintext highlighter-rouge">test/autoap/election-test.sh</code>. This is <em>mode-switching</em>, not simultaneous
 AP+STA (which is flaky on a single Pi radio). <code class="language-plaintext highlighter-rouge">wpa_supplicant</code> + <code class="language-plaintext highlighter-rouge">hostapd</code> +
 <code class="language-plaintext highlighter-rouge">dnsmasq</code> under OpenRC, with a switch service. The AP passes multicast between
 clients (<code class="language-plaintext highlighter-rouge">ap_isolate=0</code>), and autoAP installs <code class="language-plaintext highlighter-rouge">224.0.0.0/4 dev wlan0</code> in

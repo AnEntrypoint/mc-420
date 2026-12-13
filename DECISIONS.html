@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cbb47f9a12b93032fc52795dfb1d6eb70d43c2ec">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8d1c461ff5f6f1193d352b9c9a55ee85b3115347">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1221,6 +1221,14 @@ rule is live on the device only after a hardware witness.</p>
 <p>Decision: the Pi joins any <code class="language-plaintext highlighter-rouge">ticker</code> BSSID (its own beacon excluded) seen at boot, during the MAC-ordered hold, or while hosting with no stations attached (checked on the <code class="language-plaintext highlighter-rouge">AP_SCAN_IDLE</code> cadence). It hosts only when no host is seen. A joined station never takes over. The MAC order only sets the hold length, so the lowest key hosts first when two boot together.</p>
 
 <p>Witness: <code class="language-plaintext highlighter-rouge">test/autoap/election-test.sh</code> runs the real script against scripted scan results. The new script passes 8 of 8; the HEAD script fails 5 of 8, including a higher-key ticker appearing after hosting starts (expected join). The esp-idf-link side is not changed here.</p>
+
+<h2 id="adr-065--the-ap-idle-scan-runs-with-hostapd-stopped-an-empty-scan-restarts-hosting-2026-12-13">ADR-065 — The AP-idle scan runs with hostapd stopped; an empty scan restarts hosting (2026-12-13)</h2>
+
+<p>Context: while the Pi hosts with no station attached, the idle scan (every <code class="language-plaintext highlighter-rouge">AP_SCAN_IDLE</code> seconds) ran with hostapd beaconing. Item 15’s review noted that a scan returning nothing while hostapd runs gives no yield, so two hosts could persist.</p>
+
+<p>Decision: the idle scan runs in a window with hostapd stopped and wlan0 set to managed (<code class="language-plaintext highlighter-rouge">scan_with_ap_down</code>). A <code class="language-plaintext highlighter-rouge">ticker</code> found in the window is yielded to and joined. No <code class="language-plaintext highlighter-rouge">ticker</code> restarts hostapd and hosting. The window costs a few seconds of AP downtime per <code class="language-plaintext highlighter-rouge">AP_SCAN_IDLE</code> only while no station is attached.</p>
+
+<p>Witness: <code class="language-plaintext highlighter-rouge">test/autoap/election-test.sh</code> passes 14 of 14. The case that matters, a ticker visible only with hostapd down, failed on the previous script (3 of 14 failed before the change). On the Orange Pi, the window scan returned 4 neighbour BSS and the restart returned <code class="language-plaintext highlighter-rouge">type AP</code> (opi-wlan0-scan-window-2026-12-13). Not witnessed: the yield itself on air, which needs a second ticker host.</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 
