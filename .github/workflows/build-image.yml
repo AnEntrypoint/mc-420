@@ -186,9 +186,17 @@ jobs:
       - name: Tools (image assembly)
         run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip
 
+      - name: Restore the Armbian base image (cache, key armbian-opi-prime-trixie-v1; bump the key to refresh the base)
+        id: armbian
+        uses: actions/cache@v4
+        with:
+          path: dl/armbian
+          key: armbian-opi-prime-trixie-v1
+
       - name: Download the payload (aloop, LV2 bundles, Armbian base image, PREEMPT_RT kernel)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
         run: |
           set -eu
           mkdir -p dl/bin dl/lv2 dl/delayverb dl/armbian dl/rt
@@ -209,8 +217,10 @@ jobs:
           fetch home-fx-lv2 dl/lv2/home-fx-lv2
           fetch guitar-lofi-fx-lv2 dl/lv2/guitar-lofi-fx-lv2
           fetch delayverb-lv2 dl/delayverb
-          ARM_RUN=$(art armbian-opi-prime-pre618-image)
-          if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else echo "no unexpired Armbian base artifact: the builder downloads its stable Armbian URL"; fi
+          if ! ls dl/armbian/*.img.xz >/dev/null 2>&1; then
+            ARM_RUN=$(art armbian-opi-prime-pre618-image)
+            if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else curl -fsSL "$OPI_ARMBIAN_URL" -o dl/armbian/armbian-opi-prime.img.xz; fi
+          fi
           fetch opi-rt-kernel dl/rt
           find dl -maxdepth 3 -type f | head -30
 
