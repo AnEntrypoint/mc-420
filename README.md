@@ -121,7 +121,7 @@ Raspberry Pi 4  ·  Alpine Linux (diskless/RAM)  ·  stock kernel + RT tuning
 | **Ableton Link over WiFi, no audio glitch** | Official Link lib on the control core; audio reads a lock-free snapshot | Link carries *timing*, not audio — and the kernel WiFi stack fixes the bare-metal once-a-second glitch |
 | **Home FX + your own FX, one worker** | Two LV2 hosts loaded by directory and processed serially on the single RT worker pinned to Core 1 (`home_fx = 1`); `user_fx = 3` is a label | No JACK/PipeWire graph |
 | **No added latency vs bare-metal** | In-process LV2 hosting; the chain fits one core inside the 1.333 ms block | A graph host would add a full period — so aloop never uses one |
-| **Pi is its own Link AP when offline** | autoAP MAC-ordered election on the single `ticker` SSID (STA only for a lower-key peer) | The bare-metal looper already did this; Linux does it with `hostapd`/`wpa_supplicant` |
+| **Pi is its own Link AP when offline** | autoAP MAC-ordered election on the single `ticker` SSID (joins any visible peer; hosts only when none is seen) | The bare-metal looper already did this; Linux does it with `hostapd`/`wpa_supplicant` |
 
 ## The instrument, not just the looper
 
