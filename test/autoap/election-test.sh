@@ -8,11 +8,14 @@ iw() {
         "dev wlan0 scan")
             n=$(( $(cat "$D/scan_index") + 1 ))
             echo "$n" > "$D/scan_index"
-            echo "scan $n" >> "$D/events"
+            if [ -f "$D/ap" ]; then ap_state=up; else ap_state=down; fi
+            echo "scan $n ap=$ap_state" >> "$D/events"
             if [ -f "$D/scan_knocks_ap" ]; then
                 rm -f "$D/ap"
             fi
-            if [ -f "$D/scan.$n" ]; then
+            if [ -f "$D/scan_blind_while_ap" ] && [ "$ap_state" = up ]; then
+                : > "$D/last_scan"
+            elif [ -f "$D/scan.$n" ]; then
                 cp "$D/scan.$n" "$D/last_scan"
                 cat "$D/scan.$n"
             else
@@ -203,7 +206,7 @@ case_own_beacon_is_not_a_peer() {
     run_child
     expect ap "$(role_now)" "role when only our own beacon is seen"
     expect 0 "$(count_events "wpa join")" "no join on our own beacon"
-    expect 1 "$(count_events "hostapd")" "hosting continued"
+    expect 2 "$(count_events "hostapd")" "hosting restarted after the AP-down scan found only our own beacon"
 }
 
 case_joined_sta_keeps_higher_key_host() {
@@ -251,12 +254,22 @@ case_reconnect_without_visible_host_sends_no_join() {
     expect 1 "$(count_events "wpa join $HIGHER")" "boot join associated with the elected bssid"
 }
 
-case_scan_empty_while_hosting_keeps_hosting() {
+case_scan_empty_restarts_hosting() {
     scan_at 3
     run_child
-    expect ap "$(role_now)" "role when the scan returns nothing while hostapd runs"
-    expect 0 "$(count_events "wpa join")" "no yield when the scan returns nothing"
-    expect 1 "$(count_events "hostapd")" "hostapd not restarted"
+    expect ap "$(role_now)" "role when the AP-down scan returns nothing"
+    expect 0 "$(count_events "wpa join")" "no yield when the AP-down scan returns nothing"
+    expect 2 "$(count_events "hostapd")" "hostapd restarted after the AP-down scan found no host"
+    expect 1 "$(count_events "scan 3 ap=down")" "the scan ran with hostapd down"
+}
+
+case_ticker_visible_only_with_ap_down_joins() {
+    : > "$D/scan_blind_while_ap"
+    scan_at 3 "$HIGHER"
+    run_child
+    expect sta "$(role_now)" "role when the ticker is visible only with hostapd down"
+    expect 1 "$(count_events "wpa join $HIGHER")" "joined the ticker the AP-down scan found"
+    expect 1 "$(count_events "hostapd")" "hosting ran once before the window"
 }
 
 case_scan_empty_knocks_ap_restarts_hosting() {
@@ -309,7 +322,8 @@ run_case refused-join-resumes-hosting case_refused_join_resumes_hosting
 run_case boot-join-carries-elected-bssid case_boot_join_carries_elected_bssid
 run_case yield-join-carries-elected-bssid case_yield_join_carries_elected_bssid
 run_case reconnect-without-visible-host-sends-no-join case_reconnect_without_visible_host_sends_no_join
-run_case scan-empty-while-hosting-keeps-hosting case_scan_empty_while_hosting_keeps_hosting
+run_case scan-empty-restarts-hosting case_scan_empty_restarts_hosting
+run_case ticker-visible-only-with-ap-down-joins case_ticker_visible_only_with_ap_down_joins
 run_case scan-empty-knocks-ap-restarts-hosting case_scan_empty_knocks_ap_restarts_hosting
 
 rm -rf "$ROOT"
