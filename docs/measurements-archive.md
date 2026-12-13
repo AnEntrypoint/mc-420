@@ -1364,3 +1364,9 @@ Window ended 07:56 UTC host time (75 s, apcres.sh on c927cd2b, Pi uptime about 3
 ## pi3-boot-recheck-2026-12-05
 
 Read-only SSH recheck of the SD set: uptime 2111 s, kernel 6.12.120-aloop-rt+, /opt/aloop/aloop md5 c927cd2b.
+
+## opi-governor-ab-2026-12-13
+
+Matched 10-minute runs on the Orange Pi Prime CI board (aloop build of 2a8eb929, no MIDI, no input signal, UDP status polled at 1 Hz). Performance, kept: xruns 2219 in 599 s (222 per min), latency_bias 305 to 357 samples (mean 330), alsa_roundtrip mean 266 samples. Schedutil: xruns 20794 in 599 s (2084 per min), latency_bias mean 328, alsa_roundtrip mean 264. Decision: keep performance, since schedutil multiplies xruns about nine-fold. The four cores were restored to performance afterwards.
+
+Without the 1 Hz poll (two status reads 180 s apart): 432 xruns in 180 s (144 per min) and 49 diag-gap lines. Counters are xruns from snd_pcm_readi and snd_pcm_writi errors (src/dsp/audio_thread.cpp), so one capture stall also counts a playback underrun. The rate is set by the musb USB host and the AIR 192 at period 64, and is not caused by the GUI: with display_fb off after a restart the rate was about 100 per s (18078 in 180 s), though that run is confounded by the restart.
