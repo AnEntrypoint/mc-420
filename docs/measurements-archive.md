@@ -1390,3 +1390,21 @@ Orange Pi Prime, CI image f79df94 (it contains the capture/playback dedupe of b2
 xruns went 9043 -> 10931 (+1888). The least-squares slope is 191.2 per min and the endpoint slope 190.3 per min. The earlier baseline was 144 per min over 180 s and 144-222 per min across windows (see the section above with the 1 Hz poll).
 
 Reading: the rate sits inside the earlier band, so the total does not show the dedupe. The counter is one total for capture and playback, and the dedupe removes only the playback count that directly follows a capture xrun. Witnessing the dedupe needs separate capture and playback counters in `src/control/telemetry.cpp`; this measurement does not add them. The diag-gap log grew about one line per second over the same uptime (2887 lines in the first 50 min of uptime, `/var/log/aloop.log`).
+
+<a id="opi-rss-attribution-2026-12-13"></a>
+## opi-rss-attribution-2026-12-13
+
+Orange Pi Prime, CI image f79df94, aloop (pid 1398) after 50 min of uptime. `/proc/PID/status`: VmRSS 165260 kB (RssAnon 154020 kB, RssShmem 11232 kB) and VmLck 165840 kB (mlockall, `src/main.cpp`). The image sets `pool_mb = 64` (`image/lib-boot-tree.sh`).
+
+Resident mappings from `/proc/PID/smaps`, kB. For the anonymous mappings Rss equals Size, so they are fully touched:
+
+- 65688 the sample pool (`pool_mb` 64, locked)
+- 27576 anonymous, owner not identified
+- 16584 the executable's brk heap
+- 16396 anonymous, owner not identified
+- 14212 anonymous, owner not identified
+- 5964 `/opt/aloop/aloop` text
+- 5308 and 4092 anonymous, owner not identified
+- 2628 `libstdc++.so.6`, 1028 `libasound.so.2`
+
+Reading: the pool is about 40 % of RSS and is locked on purpose, so the audio thread takes no page faults. About 100 MB sits outside the pool and its owners are not identified. The board has 1948 MB of RAM with 1679 MB available, so this is not a memory fault. Shrinking the pool changes how much audio can be recorded, which is a product decision, so it is not made here. Attributing the anonymous mappings needs a heap profile of the host build (`tools/host-build`), not a board change.
