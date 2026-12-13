@@ -1416,6 +1416,57 @@ Orange Pi Prime, the r8723bs staging driver (v4.3.5.5, SDIO `mmc1:0001:1`), read
 
 Reading: commit 8979ff2c writes `options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0` into the overlay. That is a hypothesis, not a witness: power save is a common cause of SDIO transmit stalls on this chip. The witness is a 30-minute soak with the AP serving a client, no `SdioXmitBufSema` or `SdioXmitStart` line in dmesg, on an image whose `/sys/module/r8723bs/parameters/rtw_power_mgnt` reads 0.
 
+<a id="opi-ci-49118458646-boot-xrun-2026-12-13"></a>
+## opi-ci-49118458646-boot-xrun-2026-12-13
+
+CI image 49118458646 (build of commit 8936b7d0), Orange Pi Prime at 192.168.137.99 over eth0, kernel 6.18.64-aloop-rt, aloop running, no MIDI and no controller. Sources: the `[boot]` and `[diag-gap]` lines of `/var/log/aloop.log` (counted with awk), dmesg, `/proc/<aloop>/stat` field 22 at CLK_TCK 100, and the `status` reply on udp/4445, read from the host.
+
+First audio: `[boot] first audio block` at 32.996 s. The same log gives `[boot] process start` at 32.689 s and `[boot] instrument open` at 32.946 s. dmesg gives `random: crng init done` at 32.274 s, and the process start tick (field 22 = 3238 at CLK_TCK 100) reads 32.38 s. The baseline in opi-boot-timeline-2026-12-13 is 28.44 s (normal cmdline) and 28.65 s (initcall_debug), so this boot's first audio is 4.35 s after the later of the two. CRNG completes 4.3 s later than on the baseline (27.67 s and 27.98 s), and aloop starts after it. Why CRNG is later on this image is not measured.
+
+xruns (the status `xruns` total since aloop start): 1 at 1367 s uptime and 1 at 1570 s, so 0 new in that 180 s window. The baseline opi-xrun-rate-2026-12-13 on f79df94 is a least-squares 191.2 per min. The change is not explained by this measurement.
+
+Split (capture and playback): not available on this image. The status reply carries only `xruns`. The split fields `xruns_capture`, `xruns_playback` and `xruns_playback_follow` come with commit ca1d7f7d, which is not an ancestor of 8936b7d0 (`git merge-base --is-ancestor`). The first board reading of the split is after the item 13 deploy of 42f0b455, which contains ca1d7f7d.
+
+diag-gap lines in `/var/log/aloop.log` (awk count): 17 at 1391 s uptime, 17 at 1572 s, 19 at 1746 s. The baseline opi-xrun-rate-2026-12-13 on f79df94 is 2887 lines in the first 50 min of uptime, about 58 per min. This image prints at most one diag-gap line per 10 s (commit 8936b7d0), so the observed rate is 0.34 to 0.65 per min.
+
+<a id="opi-ap-soak-sdio-2026-12-13"></a>
+## opi-ap-soak-sdio-2026-12-13
+
+CI image 49118458646 (build of 8936b7d0), Orange Pi Prime at 192.168.137.99 over eth0. A 30-minute soak of the AP (wlan0 `type AP`, hostapd running, SSID ticker) from uptime 1623.79 s to 3423.84 s, 1800.05 s in all. The host job `soak30` ran `sh /root/soak.sh` on the board, which counted dmesg `SdioXmit` lines (awk), read `iw dev wlan0 station dump`, the r8723bs parameters and `iw dev wlan0 info` at the start and at the end.
+
+- SDIO transmit failures: 0 `SdioXmit` lines at 1623.79 s and 0 at 3423.84 s, so 0 during the soak. The dmesg read at 1367 s uptime was also 0.
+- Parameters at the start: `rtw_power_mgnt=0`, `rtw_ips_mode=0`. wlan0 `type AP` and hostapd running at the end.
+- Clients: 0 stations at the start and at the end. The witness in opi-wifi-sdio-2026-12-13 asks for a soak with a client; none was available on this bench, so this soak is beacon-only. The host's own wlan0 is on another network and was not reassigned.
+- pstore baseline: `/sys/fs/pstore` is empty and the boot partition holds no pstore copy, so per-record counts cannot be read now. opi-wifi-sdio-2026-12-13 lists failure records at 54 s, 688 s and 3917 s uptime from earlier boots, with no count per record. The comparison is 0 failures this boot against those three earlier records.
+
+Reading: with power save off (commit 8979ff2c) a beacon-only AP gave no SDIO transmit failure in 30 minutes. This supports the hypothesis; the client-serving witness is still open.
+
+<a id="opi-hot-deploy-42f0b455-2026-12-13"></a>
+## opi-hot-deploy-42f0b455-2026-12-13
+
+Hot-deploy of the 42f0b455 aloop binary to `/opt/aloop/aloop` on the board over eth0. The binary carries the item 13 preset buttons (2fbf5b82) and the split telemetry (ca1d7f7d). Artifact `aloop-aarch64-musl` of CI run 49134069537 (build-binary): extracted 7744656 bytes, md5 `6e93678f981cad3eeeefa5852c76c12a`. The board binary before the deploy was md5 `15017ff78fe8f900636cebec8e6441ee`.
+
+- The first copy kept mode 644, because the artifact extraction dropped the exec bit. `start-stop-daemon` refused it ("Permission denied") and aloop was down. `chmod 755` and one `rc-service aloop restart` brought it up as pid 18052 with md5 6e93678f. The downtime is the interval between those two steps; it was not timed.
+- After the restart: `[boot] first audio block` at 3463.577 s (a service restart, not a reboot).
+- The status reply on udp/4445, read after the restart, gives `xruns` 1, `xruns_capture` 1, `xruns_playback` 0 and `xruns_playback_follow` 1. This is the first board reading of the split (see opi-ci-49118458646-boot-xrun-2026-12-13). The counters run from the restart, and the one capture xrun is the startup one.
+- `preset_store` ok 0, fail 0, last_us 0, max_block_us 0; pool free 4096 of 4096.
+
+Item 13 board witness (MIDI injection, tcp/9401, no controller attached):
+- Double-tap on preset pad 0 (note 0, channel 0) with no drum held, then one single tap: 7 messages sent. The status `midi.events` went from 0 to 10. aloop kept running. The preset store counters stayed at 0 and the pool stayed at 4096 free, as expected: with no drum held the double-tap stores the looper mask, not a drum.
+- Drum key held (note 48, channel 1), then a double-tap on preset 0 and the release: 10 messages sent. aloop kept running. The store counters stayed at 0, because the held key has no loaded drum.
+- Held, not witnessed: (1) storing a drum needs a loaded drum, and a drum loads only from input above `TRIM_THRESH` (200 of 32768, about -44 dBFS, src/dsp/sampler/sampler.h). The bench input idle peak is 0.0001 (about -80 dBFS), so a recording trims to length 0 and no drum loads. (2) "Hear the drum": the bench has no audio source to record. (3) The red light: the LED output has no reader without a controller.
+
+<a id="opi-wlan0-scan-window-2026-12-13"></a>
+## opi-wlan0-scan-window-2026-12-13
+
+Orange Pi Prime, CI image 49118458646 (8936b7d0), over eth0. The Orange Pi's Wi-Fi is r8723bs on SDIO. autoap was stopped for the test and started again afterwards. The script ran over ssh, so SSH on eth0 was not cut.
+
+- A, hostapd running, wlan0 `type AP`: `iw dev wlan0 scan` rc 0, 4 BSS listed, 0 with SSID ticker, no error line. Afterwards the interface was still `type AP`, so this scan did not knock it off AP mode.
+- B, hostapd stopped, `ip link set wlan0 down`, `iw dev wlan0 set type managed` rc 0, `ip link set wlan0 up`: the type read `managed`, and `iw dev wlan0 scan` rc 0, 4 BSS listed, 0 with SSID ticker.
+- C, `ip addr add 192.168.4.1/24`, `ip link set wlan0 up`, `hostapd -B /etc/aloop-net/hostapd.conf` rc 0: the type read `AP`, hostapd was running, autoap started again with `role=ap`, and aloop was running.
+
+Reading: this board has no second ticker host, so the yield path cannot be exercised here. The scan with hostapd running returned neighbours, not nothing, and did not knock the AP off in this one scan. That does not reproduce the premise of item 15 (a scan that returns nothing while hostapd runs), but one scan is not enough to revise the AGENTS.md note about the knock. The own ticker was absent from both scans. The host test, `test/autoap/election-test.sh`, passes 14 of 14.
+
 <a id="drum-store-copy-2026-12-13"></a>
 ## drum-store-copy-2026-12-13
 
