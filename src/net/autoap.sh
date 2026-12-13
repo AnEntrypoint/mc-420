@@ -29,6 +29,23 @@ scan_mesh_bssid() {
     ' | tr 'A-F' 'a-f' | sort | head -n1
 }
 
+stop_hostapd() {
+    pkill hostapd 2>/dev/null || true
+    _waited=0
+    while pgrep hostapd >/dev/null 2>&1 && [ "$_waited" -lt 20 ]; do
+        sleep 1
+        _waited=$((_waited + 1))
+    done
+}
+
+scan_with_ap_down() {
+    stop_hostapd
+    ip link set "$IFACE" down 2>/dev/null || true
+    iw dev "$IFACE" set type managed 2>/dev/null || true
+    ip link set "$IFACE" up 2>/dev/null || true
+    scan_mesh_bssid
+}
+
 sta_associated() {
     iw dev "$IFACE" link 2>/dev/null | grep -q "Connected to"
 }
@@ -89,12 +106,7 @@ start_ap() {
     log "hosting mesh AP '$MESH_SSID' at $AP_IP"
     pkill wpa_supplicant 2>/dev/null || true
     pkill dnsmasq 2>/dev/null || true
-    pkill hostapd 2>/dev/null || true
-    _waited=0
-    while pgrep hostapd >/dev/null 2>&1 && [ "$_waited" -lt 20 ]; do
-        sleep 1
-        _waited=$((_waited + 1))
-    done
+    stop_hostapd
     ip addr flush dev "$IFACE" 2>/dev/null || true
     ip addr add "$AP_IP" dev "$IFACE"
     ip link set "$IFACE" up
@@ -205,14 +217,11 @@ tick() {
             if [ "$idle" -lt "$AP_SCAN_IDLE" ]; then
                 return 0
             fi
-            other="$(scan_mesh_bssid)"
+            other="$(scan_with_ap_down)"
             idle=0
-            if ! ap_up; then
-                log "scan knocked $IFACE off AP mode -- restarting hostapd"
-                start_ap
-                return 0
-            fi
             if [ -z "$other" ]; then
+                log "no '$MESH_SSID' host seen in the AP-down scan -- restarting hostapd"
+                start_ap
                 return 0
             fi
             log "'$MESH_SSID' host $other seen with no stations attached — yielding AP and joining it"

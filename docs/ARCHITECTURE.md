@@ -161,9 +161,11 @@ beacon is excluded), and hosts the AP only when none is seen. The MAC order sets
 the hold length, so the lowest key hosts first when two boot together; a joined
 station never takes over its host. The join pins the elected BSSID: the generated
 `$ROLE_DIR/wpa_supplicant.conf` carries `bssid=<elected>` in its network block, so
-wpa_supplicant never joins the strongest AP instead. A scan that returns nothing
-while hostapd runs gives no yield, so two hosts can persist; the empty-scan cases
-in `test/autoap/election-test.sh` pin that path. This is *mode-switching*, not simultaneous
+wpa_supplicant never joins the strongest AP instead. The idle AP scan runs with
+hostapd stopped (`scan_with_ap_down`), so a ticker that only the stopped window
+sees is still yielded to; when the window finds no other host, hostapd restarts
+(ADR-065). The empty-scan and window cases are pinned in
+`test/autoap/election-test.sh`. This is *mode-switching*, not simultaneous
 AP+STA (which is flaky on a single Pi radio). `wpa_supplicant` + `hostapd` +
 `dnsmasq` under OpenRC, with a switch service. The AP passes multicast between
 clients (`ap_isolate=0`), and autoAP installs `224.0.0.0/4 dev wlan0` in
