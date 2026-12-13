@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=65d4e63df985d6e6f700e2b2352e69b96937792e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3273923c1672ac700e830853ee91ed845481032f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2625,6 +2625,13 @@ on references).</p>
 </ul>
 
 <p>Reading: the pool is about 40 % of RSS and is locked on purpose, so the audio thread takes no page faults. About 100 MB sits outside the pool and its owners are not identified. The board has 1948 MB of RAM with 1679 MB available, so this is not a memory fault. Shrinking the pool changes how much audio can be recorded, which is a product decision, so it is not made here. Attributing the anonymous mappings needs a heap profile of the host build (<code class="language-plaintext highlighter-rouge">tools/host-build</code>), not a board change.</p>
+
+<p><a id="opi-wifi-sdio-2026-12-13"></a></p>
+<h2 id="opi-wifi-sdio-2026-12-13">opi-wifi-sdio-2026-12-13</h2>
+
+<p>Orange Pi Prime, the r8723bs staging driver (v4.3.5.5, SDIO <code class="language-plaintext highlighter-rouge">mmc1:0001:1</code>), read at 1 h of uptime. Module parameters before the change: <code class="language-plaintext highlighter-rouge">rtw_power_mgnt=1</code>, <code class="language-plaintext highlighter-rouge">rtw_ips_mode=1</code>, <code class="language-plaintext highlighter-rouge">rtw_smart_ps=2</code>, <code class="language-plaintext highlighter-rouge">rtw_low_power=0</code>. <code class="language-plaintext highlighter-rouge">/etc/modprobe.d</code> had no r8723bs entry. The dmesg of this boot held no <code class="language-plaintext highlighter-rouge">SdioXmitBufSema</code> or <code class="language-plaintext highlighter-rouge">SdioXmitStart</code> line; its only r8723bs lines are the module load (8.4 s) and the firmware request (26.6 s). The failures in the pstore records are from earlier boots (54 s, 688 s and 3917 s uptime).</p>
+
+<p>Reading: commit 8979ff2c writes <code class="language-plaintext highlighter-rouge">options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0</code> into the overlay. That is a hypothesis, not a witness: power save is a common cause of SDIO transmit stalls on this chip. The witness is a 30-minute soak with the AP serving a client, no <code class="language-plaintext highlighter-rouge">SdioXmitBufSema</code> or <code class="language-plaintext highlighter-rouge">SdioXmitStart</code> line in dmesg, on an image whose <code class="language-plaintext highlighter-rouge">/sys/module/r8723bs/parameters/rtw_power_mgnt</code> reads 0.</p>
 
 
       </section>
