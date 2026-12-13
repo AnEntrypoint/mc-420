@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=fdfd8ffccb4a13c2612987c31c0521085142df12">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=65d4e63df985d6e6f700e2b2352e69b96937792e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2605,6 +2605,26 @@ on references).</p>
 <p>xruns went 9043 -&gt; 10931 (+1888). The least-squares slope is 191.2 per min and the endpoint slope 190.3 per min. The earlier baseline was 144 per min over 180 s and 144-222 per min across windows (see the section above with the 1 Hz poll).</p>
 
 <p>Reading: the rate sits inside the earlier band, so the total does not show the dedupe. The counter is one total for capture and playback, and the dedupe removes only the playback count that directly follows a capture xrun. Witnessing the dedupe needs separate capture and playback counters in <code class="language-plaintext highlighter-rouge">src/control/telemetry.cpp</code>; this measurement does not add them. The diag-gap log grew about one line per second over the same uptime (2887 lines in the first 50 min of uptime, <code class="language-plaintext highlighter-rouge">/var/log/aloop.log</code>).</p>
+
+<p><a id="opi-rss-attribution-2026-12-13"></a></p>
+<h2 id="opi-rss-attribution-2026-12-13">opi-rss-attribution-2026-12-13</h2>
+
+<p>Orange Pi Prime, CI image f79df94, aloop (pid 1398) after 50 min of uptime. <code class="language-plaintext highlighter-rouge">/proc/PID/status</code>: VmRSS 165260 kB (RssAnon 154020 kB, RssShmem 11232 kB) and VmLck 165840 kB (mlockall, <code class="language-plaintext highlighter-rouge">src/main.cpp</code>). The image sets <code class="language-plaintext highlighter-rouge">pool_mb = 64</code> (<code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>).</p>
+
+<p>Resident mappings from <code class="language-plaintext highlighter-rouge">/proc/PID/smaps</code>, kB. For the anonymous mappings Rss equals Size, so they are fully touched:</p>
+
+<ul>
+  <li>65688 the sample pool (<code class="language-plaintext highlighter-rouge">pool_mb</code> 64, locked)</li>
+  <li>27576 anonymous, owner not identified</li>
+  <li>16584 the executable’s brk heap</li>
+  <li>16396 anonymous, owner not identified</li>
+  <li>14212 anonymous, owner not identified</li>
+  <li>5964 <code class="language-plaintext highlighter-rouge">/opt/aloop/aloop</code> text</li>
+  <li>5308 and 4092 anonymous, owner not identified</li>
+  <li>2628 <code class="language-plaintext highlighter-rouge">libstdc++.so.6</code>, 1028 <code class="language-plaintext highlighter-rouge">libasound.so.2</code></li>
+</ul>
+
+<p>Reading: the pool is about 40 % of RSS and is locked on purpose, so the audio thread takes no page faults. About 100 MB sits outside the pool and its owners are not identified. The board has 1948 MB of RAM with 1679 MB available, so this is not a memory fault. Shrinking the pool changes how much audio can be recorded, which is a product decision, so it is not made here. Attributing the anonymous mappings needs a heap profile of the host build (<code class="language-plaintext highlighter-rouge">tools/host-build</code>), not a board change.</p>
 
 
       </section>
