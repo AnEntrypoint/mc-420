@@ -816,6 +816,7 @@ static void* worker(void*) {
             }
             if (r < 0) {
                 g_telem.xruns++;
+                g_telem.xrunsCapture++;
                 captureXrunLastBlock = true;
                 g_debugTap.mark(DebugTap::kCaptureXrun);
                 snd_pcm_recover(cap, (int)r, 1);
@@ -1581,7 +1582,12 @@ static void* worker(void*) {
                 }
             }
             if (w < 0) {
-                if (!captureXrunLastBlock) g_telem.xruns++;
+                if (captureXrunLastBlock) {
+                    g_telem.xrunsPlaybackFollow++;
+                } else {
+                    g_telem.xruns++;
+                    g_telem.xrunsPlayback++;
+                }
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
                 snd_pcm_recover(play, (int)w, 1);
                 if (g_cfg.duplexRestart) {

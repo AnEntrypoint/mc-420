@@ -61,6 +61,9 @@ public:
     struct Telemetry {
         float    coreBusyPct[4] = {0,0,0,0};
         uint64_t xruns = 0;
+        uint64_t xrunsCapture = 0;
+        uint64_t xrunsPlayback = 0;
+        uint64_t xrunsPlaybackFollow = 0;
         bool     linkSynced = false;
         int      linkPeers  = 0;
         bool     linkPlaying = false;
