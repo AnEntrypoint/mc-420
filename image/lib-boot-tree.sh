@@ -375,7 +375,7 @@ SVC
 PermitRootLogin yes
 PasswordAuthentication yes
 SSHCFG
-  ROOT_HASH='$6$aloopsalt$mLQd3y9csZMjCwucD8/e/WZn/HO/yj5.wWpZJqqKaURUBfeasNgYjt72eegiWQxLmoYOto41DXBCKiUzhbnLF0'
+  ROOT_HASH='$6$aloopsalt$i04EKIjxwdgD/p9iL0xV3/CLICkXbLaNXTwXpGr6oUhl7wd4qykFz2aKRNl81GHzl8b/CL3NTIzBFNx2GOWxj0'
   mkdir -p "$OVL/etc"
   if [ -f "$OVL/etc/shadow" ]; then
     sed -i "s|^root:[^:]*:|root:${ROOT_HASH}:|" "$OVL/etc/shadow"
