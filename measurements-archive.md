@@ -1381,3 +1381,12 @@ Timeline of the initcall_debug boot: the last module init (rtw_drv_entry) ends a
 Reading: local is in the boot runlevel with depend() after *, so it waits for networking, and networking (eth0 DHCP) finished at 22.7 s. aloop is after local, so audio starts only after DHCP, which ADR-041 says it should never wait for. The one in-tree wait between link (16.8 s) and udhcpc (22.0 s) that the sources show is if-up.d/dad from ifupdown-ng: it polls up to 100 times at 0.2 s while an address is tentative. Its share of the 5.2 s is not measured. CRNG is not a gate on this image: sshd declares after entropy and no service provides entropy, so OpenRC ignores it.
 
 Not measured: moving networking out of the boot runlevel, or disabling the dad hook. The board did not return to the network after a boot-partition apkovl test, so those numbers are open.
+
+<a id="opi-xrun-rate-2026-12-13"></a>
+## opi-xrun-rate-2026-12-13
+
+Orange Pi Prime, CI image f79df94 (it contains the capture/playback dedupe of b2b5d90b), idle: no MIDI events, no controller. The `status` reply on udp/4445 was polled every 10 s for 9.92 min (60 reads, 0 errors) by a host node script.
+
+xruns went 9043 -> 10931 (+1888). The least-squares slope is 191.2 per min and the endpoint slope 190.3 per min. The earlier baseline was 144 per min over 180 s and 144-222 per min across windows (see the section above with the 1 Hz poll).
+
+Reading: the rate sits inside the earlier band, so the total does not show the dedupe. The counter is one total for capture and playback, and the dedupe removes only the playback count that directly follows a capture xrun. Witnessing the dedupe needs separate capture and playback counters in `src/control/telemetry.cpp`; this measurement does not add them. The diag-gap log grew about one line per second over the same uptime (2887 lines in the first 50 min of uptime, `/var/log/aloop.log`).
