@@ -20,10 +20,10 @@ uint8_t ApcLeds::gridColor(int row, int col, const ApcGrid& grid, const float* l
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0) {
-        switch (grid.presetLight(preset)) {
-            case PresetLight::Green:  return kLedGreen;
-            case PresetLight::Yellow: return kLedYellow;
-            case PresetLight::Off:    break;
+        switch (presetLedColor(grid.presetLight(preset))) {
+            case PresetLedColor::Red:    return kLedRed;
+            case PresetLedColor::Yellow: return kLedYellow;
+            case PresetLedColor::Off:    break;
         }
         return kLedOff;
     }

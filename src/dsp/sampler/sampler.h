@@ -5,6 +5,7 @@
 #include <string.h>
 #include <math.h>
 #include <atomic>
+#include <chrono>
 
 #include "../sample_pool.h"
 
@@ -16,6 +17,7 @@ public:
     static const int CHROM_MAX      = 5 * SR;
     static const int DRUM_MAX       = 2 * SR;
     static const int NUM_DRUM       = 25;
+    static const int PRESET_COPIES  = 10;
     static const int BASE_NOTE      = 48;
     static const int ROOT_NOTE      = 60;
     static const int VOICES         = 16;
@@ -43,7 +45,8 @@ public:
     };
 
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
-                  EV_REC_START, EV_REC_STOP, EV_SUSTAIN };
+                  EV_REC_START, EV_REC_STOP, EV_SUSTAIN,
+                  EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR };
 
     struct SampleSrc {
         const short* flat = nullptr;
@@ -62,6 +65,14 @@ public:
             m_drumM[k].reserve(&samplePool(), DRUM_MAX);
             m_drumLen[k] = 0;
             m_drumLoaded[k] = false;
+        }
+
+        m_presetStage.reserve(&samplePool(), DRUM_MAX);
+        for (int s = 0; s < PRESET_COPIES; s++) {
+            m_presetM[s].reserve(&samplePool(), DRUM_MAX);
+            m_presetLen[s] = 0;
+            m_presetFilled[s] = false;
+            m_presetStoreResult[s].store(0, std::memory_order_relaxed);
         }
 
         for (int v = 0; v < VOICES; v++) m_voice[v].active = false;
@@ -102,16 +113,27 @@ public:
     {
     }
 
-    void pushEvent(EvType type, int note, int vel)
+    bool pushEvent(EvType type, int note, int vel)
     {
         unsigned head = m_evHead;
         unsigned next = (head + 1) % EVENT_RING;
-        if (next == m_evTail) return;
+        if (next == m_evTail) return false;
         m_ev[head].type = (uint8_t)type;
         m_ev[head].note = (int16_t)note;
         m_ev[head].vel  = (int16_t)vel;
         m_evHead = next;
+        return true;
     }
+
+    bool presetFilled(int slot) const { return _validPresetSlot(slot) && m_presetFilled[slot]; }
+    int takePresetStoreResult(int slot)
+    {
+        return _validPresetSlot(slot) ? m_presetStoreResult[slot].exchange(0, std::memory_order_acq_rel) : 0;
+    }
+    uint32_t presetStoreCount() const { return m_presetStoreCount.load(std::memory_order_relaxed); }
+    uint32_t presetStoreFailures() const { return m_presetStoreFailures.load(std::memory_order_relaxed); }
+    uint32_t presetStoreLastUs() const { return m_presetStoreLastUs.load(std::memory_order_relaxed); }
+    uint32_t presetStoreMaxBlockUs() const { return m_presetStoreMaxBlockUs.load(std::memory_order_relaxed); }
 
     void setSampleRate(float sr) { if (sr > 0.0f) m_sr = sr; }
 
@@ -256,6 +278,7 @@ public:
     void renderInto(int *inout, int n)
     {
         _drainEvents();
+        _pumpPresetStore();
         _recomputePerVoiceGrainBudget();
 
         for (int v = 0; v < VOICES; v++) {
@@ -1000,6 +1023,94 @@ private:
             if (m_voice[v].active && m_voice[v].pedalHeld) _releaseVoice(m_voice[v]);
     }
 
+    static bool _validPresetSlot(int slot) { return slot >= 0 && slot < PRESET_COPIES; }
+
+    void _countPresetStoreFailure(int slot)
+    {
+        m_presetStoreFailures.fetch_add(1, std::memory_order_relaxed);
+        m_presetStoreResult[slot].store(-1, std::memory_order_release);
+    }
+
+    void _startPresetStore(int slot, int key)
+    {
+        if (!_validPresetSlot(slot)) return;
+        const bool recordingThisDrum = m_recActive && m_recTarget == key;
+        if (m_presetJobSlot >= 0 || key < 0 || key >= NUM_DRUM || !m_drumLoaded[key] || recordingThisDrum) {
+            _countPresetStoreFailure(slot);
+            return;
+        }
+        m_presetStage.clear();
+        m_presetJobSlot = slot;
+        m_presetJobKey = key;
+        m_presetJobChunk = 0;
+        m_presetJobLen = m_drumLen[key];
+        m_presetJobUsTotal = 0;
+        m_presetJobUsMax = 0;
+    }
+
+    void _pumpPresetStore()
+    {
+        if (m_presetJobSlot < 0) return;
+        const int key = m_presetJobKey;
+        if (m_recActive && m_recTarget == key) { _abortPresetStore(); return; }
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool copied = m_presetStage.copyChunkFrom(m_drumM[key], m_presetJobChunk);
+        const auto t1 = std::chrono::steady_clock::now();
+        const uint32_t us = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+        m_presetJobUsTotal += us;
+        if (us > m_presetJobUsMax) m_presetJobUsMax = us;
+        if (!copied) { _abortPresetStore(); return; }
+        m_presetJobChunk++;
+        const int chunks = (m_presetJobLen + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
+        if (m_presetJobChunk >= chunks) _finishPresetStore();
+    }
+
+    void _finishPresetStore()
+    {
+        const int slot = m_presetJobSlot;
+        _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_presetM[slot] });
+        m_presetM[slot].swapStorage(m_presetStage);
+        m_presetStage.clear();
+        m_presetLen[slot] = m_presetJobLen;
+        m_presetFilled[slot] = true;
+        m_presetStoreLastUs.store(m_presetJobUsTotal, std::memory_order_relaxed);
+        m_presetStoreMaxBlockUs.store(m_presetJobUsMax, std::memory_order_relaxed);
+        m_presetStoreCount.fetch_add(1, std::memory_order_relaxed);
+        m_presetJobSlot = -1;
+        m_presetStoreResult[slot].store(1, std::memory_order_release);
+    }
+
+    void _abortPresetStore()
+    {
+        const int slot = m_presetJobSlot;
+        m_presetStage.clear();
+        m_presetJobSlot = -1;
+        _countPresetStoreFailure(slot);
+    }
+
+    void _cancelPresetStore(int slot)
+    {
+        m_presetStage.clear();
+        m_presetJobSlot = -1;
+        m_presetStoreResult[slot].store(-1, std::memory_order_release);
+    }
+
+    void _playPreset(int slot)
+    {
+        if (!_validPresetSlot(slot) || !m_presetFilled[slot]) return;
+        _spawnVoice(SampleSrc{ nullptr, &m_presetM[slot] }, m_presetLen[slot], 1.0, false, -1, false, 1.0f);
+    }
+
+    void _clearPreset(int slot)
+    {
+        if (!_validPresetSlot(slot)) return;
+        if (m_presetJobSlot == slot) _cancelPresetStore(slot);
+        _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_presetM[slot] });
+        m_presetM[slot].clear();
+        m_presetLen[slot] = 0;
+        m_presetFilled[slot] = false;
+    }
+
     void _drainEvents()
     {
         while (m_evTail != m_evHead) {
@@ -1008,11 +1119,14 @@ private:
             int     vel  = m_ev[m_evTail].vel;
             m_evTail = (m_evTail + 1) % EVENT_RING;
             switch (type) {
-                case EV_NOTE_ON:   _noteOn(note, vel);  break;
-                case EV_NOTE_OFF:  _noteOff(note);      break;
-                case EV_REC_START: _startRecord(note);  break;
-                case EV_REC_STOP:  _stopRecord();       break;
-                case EV_SUSTAIN:   _sustain(note != 0); break;
+                case EV_NOTE_ON:      _noteOn(note, vel);  break;
+                case EV_NOTE_OFF:     _noteOff(note);      break;
+                case EV_REC_START:    _startRecord(note);  break;
+                case EV_REC_STOP:     _stopRecord();       break;
+                case EV_SUSTAIN:      _sustain(note != 0); break;
+                case EV_PRESET_STORE: _startPresetStore(note, vel); break;
+                case EV_PRESET_PLAY:  _playPreset(note);   break;
+                case EV_PRESET_CLEAR: _clearPreset(note);  break;
                 default: break;
             }
         }
@@ -1026,6 +1140,22 @@ private:
     PoolTrack m_drumM[NUM_DRUM];
     int    m_drumLen[NUM_DRUM];
     volatile bool m_drumLoaded[NUM_DRUM];
+
+    PoolTrack m_presetM[PRESET_COPIES];
+    PoolTrack m_presetStage;
+    int    m_presetLen[PRESET_COPIES];
+    volatile bool m_presetFilled[PRESET_COPIES];
+    std::atomic<int> m_presetStoreResult[PRESET_COPIES];
+    std::atomic<uint32_t> m_presetStoreCount{0};
+    std::atomic<uint32_t> m_presetStoreFailures{0};
+    std::atomic<uint32_t> m_presetStoreLastUs{0};
+    std::atomic<uint32_t> m_presetStoreMaxBlockUs{0};
+    int      m_presetJobSlot = -1;
+    int      m_presetJobKey = -1;
+    int      m_presetJobChunk = 0;
+    int      m_presetJobLen = 0;
+    uint32_t m_presetJobUsTotal = 0;
+    uint32_t m_presetJobUsMax = 0;
 
     Voice    m_voice[VOICES];
     unsigned m_ageCtr;

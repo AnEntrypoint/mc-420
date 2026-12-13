@@ -362,6 +362,10 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
     updateLocalTransport(link);
 }
 
+static void pushPresetClear(Sampler* sampler, int preset) {
+    if (sampler) sampler->pushEvent(Sampler::EV_PRESET_CLEAR, preset, 0);
+}
+
 void ApcGrid::forgetLooperFromPresets(int looper) {
     m_presets.forgetLooper(looper);
 }
@@ -427,7 +431,15 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0) {
-        if (m_presets.release(preset, playingLooperMask()) == PresetRelease::Apply) applyPreset(preset, ps);
+        Sampler* sampler = audio ? audio->sampler() : nullptr;
+        const bool hadDrum = m_presets.drum(preset) >= 0;
+        switch (m_presets.release(preset, playingLooperMask(), heldLoadedDrumKey(sampler))) {
+            case PresetRelease::Apply:     applyPreset(preset, ps); break;
+            case PresetRelease::StoreDrum: requestPresetDrumStore(preset, sampler); break;
+            case PresetRelease::PlayDrum:  if (sampler) sampler->pushEvent(Sampler::EV_PRESET_PLAY, preset, 0); break;
+            case PresetRelease::None:      break;
+        }
+        if (hadDrum && m_presets.drum(preset) < 0) pushPresetClear(sampler, preset);
         return;
     }
 }
@@ -549,7 +561,11 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         ps.setByName("cmd/recorded_bpm", 0.0f);
         ps.setByName("cmd/recorded_beats", 0.0f);
     }
-    m_presets.pollHold(now_ms);
+    Sampler* sampler = audio ? audio->sampler() : nullptr;
+    const uint32_t clearedPresets = m_presets.pollHold(now_ms);
+    for (int p = 0; p < kPresetCount; p++)
+        if (clearedPresets & (1u << p)) pushPresetClear(sampler, p);
+    settlePresetDrumStores(sampler);
 }
 
 uint32_t ApcGrid::playingLooperMask() const {
@@ -557,6 +573,47 @@ uint32_t ApcGrid::playingLooperMask() const {
     for (int n = 0; n < kLooperCount; n++)
         if (m_looperHasContent[n] && m_looperPlaying[n]) mask |= (1u << n);
     return mask;
+}
+
+void ApcGrid::noteDrumKeyUp(int keyIdx) {
+    for (int i = 0; i < m_heldDrumKeyCount; i++) {
+        if (m_heldDrumKeys[i] != keyIdx) continue;
+        for (int j = i + 1; j < m_heldDrumKeyCount; j++) m_heldDrumKeys[j - 1] = m_heldDrumKeys[j];
+        m_heldDrumKeyCount--;
+        return;
+    }
+}
+
+void ApcGrid::noteDrumKeyDown(int keyIdx) {
+    if (keyIdx < 0) return;
+    noteDrumKeyUp(keyIdx);
+    if (m_heldDrumKeyCount < kHeldDrumKeyCap) m_heldDrumKeys[m_heldDrumKeyCount++] = keyIdx;
+}
+
+int ApcGrid::heldLoadedDrumKey(const Sampler* sampler) const {
+    if (!sampler) return -1;
+    for (int i = m_heldDrumKeyCount - 1; i >= 0; i--)
+        if (sampler->drumLoaded(m_heldDrumKeys[i])) return m_heldDrumKeys[i];
+    return -1;
+}
+
+void ApcGrid::requestPresetDrumStore(int preset, Sampler* sampler) {
+    if (!sampler) {
+        m_presets.abandonDrumStore(preset);
+        return;
+    }
+    sampler->takePresetStoreResult(preset);
+    if (!sampler->pushEvent(Sampler::EV_PRESET_STORE, preset, m_presets.pendingDrum(preset)))
+        m_presets.abandonDrumStore(preset);
+}
+
+void ApcGrid::settlePresetDrumStores(Sampler* sampler) {
+    for (int p = 0; p < kPresetCount; p++) {
+        if (m_presets.pendingDrum(p) < 0) continue;
+        const int result = sampler ? sampler->takePresetStoreResult(p) : -1;
+        if (result > 0) m_presets.commitDrumStore(p);
+        else if (result < 0) m_presets.abandonDrumStore(p);
+    }
 }
 
 void ApcGrid::applyPreset(int p, ParamStore& ps) {
@@ -681,6 +738,8 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
     }
+    Sampler* sampler = audio ? audio->sampler() : nullptr;
+    for (int p = 0; p < kPresetCount; p++) pushPresetClear(sampler, p);
     m_presets.reset();
     m_masterLenSamples = 0;
     ps.setByName("cmd/master_len", 0.0f);
@@ -723,6 +782,7 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
     }
 }
 void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
+    noteDrumKeyDown(Sampler::keyIndex(note));
     if (m_synthEngaged && m_synth && !m_drumRecordMode) {
         m_synth->noteOn(note, vel);
         return;
@@ -749,6 +809,7 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
     ps.setByName(gateName, 1.0f);
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
+    noteDrumKeyUp(Sampler::keyIndex(note));
     if (m_synth) m_synth->noteOff(note);
     if (m_drumRecordMode) {
         if (sampler) {

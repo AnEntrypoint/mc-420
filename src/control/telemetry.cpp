@@ -133,6 +133,7 @@ void Telemetry::publish() {
     int n = snprintf(json, sizeof json,
         "{\"core_busy\":[%.0f,%.0f,%.0f,%.0f],\"xruns\":%llu,"
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,"
+        "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
         "\"link\":{\"synced\":%s,\"bpm\":%.1f,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%.3f},"
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
@@ -159,6 +160,10 @@ void Telemetry::publish() {
         (unsigned long long)t.xrunsCapture,
         (unsigned long long)t.xrunsPlayback,
         (unsigned long long)t.xrunsPlaybackFollow,
+        (unsigned long long)t.presetStores,
+        (unsigned long long)t.presetStoreFailures,
+        (unsigned long long)t.presetStoreLastUs,
+        (unsigned long long)t.presetStoreMaxBlockUs,
         t.linkSynced ? "true" : "false", t.bpm,
         t.linkPeers, t.linkPlaying ? "true" : "false",
         t.linkPhaseErrBeats,

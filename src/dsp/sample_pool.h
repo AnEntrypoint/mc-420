@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <utility>
 
 namespace aloop {
 
@@ -150,6 +151,25 @@ public:
         for (int i = first; i < m_slots; i++) {
             if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; m_held--; }
         }
+    }
+
+    bool copyChunkFrom(const PoolTrack& src, int slot) {
+        if (!m_map || !src.m_map || slot < 0 || slot >= m_slots || slot >= src.m_slots) return false;
+        if (src.m_map[slot] == SamplePool::kNone) return true;
+        const uint32_t dst = m_pool->acquire();
+        if (dst == SamplePool::kNone) return false;
+        std::memcpy(m_pool->chunk(dst), src.m_pool->chunk(src.m_map[slot]), sizeof(float) * SamplePool::kChunkSamples);
+        m_map[slot] = dst;
+        m_held++;
+        return true;
+    }
+
+    void swapStorage(PoolTrack& other) {
+        std::swap(m_pool, other.m_pool);
+        std::swap(m_map, other.m_map);
+        std::swap(m_slots, other.m_slots);
+        std::swap(m_maxSamples, other.m_maxSamples);
+        std::swap(m_held, other.m_held);
     }
 
 private:
