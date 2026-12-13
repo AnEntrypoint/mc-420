@@ -278,19 +278,21 @@ static float grooveGateGain(int mode, double phase01, double ramp01) {
     }
 }
 
-static bool diagRateAllow(timespec& lastTs, bool& haveLast) {
+static bool diagRateAllow(timespec& lastTs, bool& haveLast, double minIntervalS = 1.0) {
     timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
     if (!haveLast) { lastTs = nowTs; haveLast = true; return true; }
     double dt = (double)(nowTs.tv_sec - lastTs.tv_sec) + (double)(nowTs.tv_nsec - lastTs.tv_nsec) / 1e9;
-    if (dt < 1.0) return false;
+    if (dt < minIntervalS) return false;
     lastTs = nowTs;
     return true;
 }
 
+static constexpr double kDiagGapMinIntervalS = 10.0;
+
 static bool diagGapAllow() {
     static timespec lastTs{};
     static bool haveLast = false;
-    return diagRateAllow(lastTs, haveLast);
+    return diagRateAllow(lastTs, haveLast, kDiagGapMinIntervalS);
 }
 
 #ifdef ALOOP_HAVE_ALSA
