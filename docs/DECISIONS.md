@@ -1044,6 +1044,14 @@ Limit: LP slope is reachable from the device only in the Lo-fi bank. Dub and Gui
 Witness: test/controller-profile/controller-profile-harness.cpp checks that the knob is a Key 25 knob CC other than absolute pitch, that it is FX slot 5, and that the relative decode steps by 1/127 and clamps at 0 and 1. A mutant without the clamp fails 3 checks.
 
 
+## ADR-064 — The Pi joins any visible `ticker` host and hosts only when none is seen (2026-12-13)
+
+On the bench the mesh linked only when the Pi booted first. Three rules caused it in `src/net/autoap.sh`: a boot-time `ticker` with a higher election key was hosted over, the hold accepted only a lower key, and an AP yielded only to a lower-key BSSID, so a later higher-key host was never joined. A joined station also took over its host after three ticks when that host had the higher key.
+
+Decision: the Pi joins any `ticker` BSSID (its own beacon excluded) seen at boot, during the MAC-ordered hold, or while hosting with no stations attached (checked on the `AP_SCAN_IDLE` cadence). It hosts only when no host is seen. A joined station never takes over. The MAC order only sets the hold length, so the lowest key hosts first when two boot together.
+
+Witness: `test/autoap/election-test.sh` runs the real script against scripted scan results. The new script passes 8 of 8; the HEAD script fails 5 of 8, including a higher-key ticker appearing after hosting starts (expected join). The esp-idf-link side is not changed here.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
