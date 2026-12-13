@@ -145,6 +145,7 @@ boot_tree_fetch_opi() {
   fi
   ( boot_tree_fetch_alpine_opi "$_work" "$_boot" )
   boot_tree_add_ramoops_opi "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb" || return 1
+  boot_tree_fix_opi_display "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb" || return 1
   mksquashfs "$_work/modloop/lib" "$_boot/opi-boot/modloop-opi" -comp xz -noappend -quiet
   echo "[boot-tree] extracted Orange Pi Prime boot tree:"; ls "$_boot/opi-boot" "$_boot/opi-uboot"
 }
@@ -175,6 +176,16 @@ NODE
   rm -f "$_dts" "$_dts.new" "$_node"
   grep -aq ramoops "$_dtb" || { echo "[boot-tree] ERROR: ramoops node missing from $_dtb" >&2; return 1; }
   echo "[boot-tree] dtb: ramoops reserved region at 0x7f000000 (1 MiB) for pstore"
+}
+
+boot_tree_fix_opi_display() {
+  _dtb="$1"
+  command -v fdtget >/dev/null 2>&1 && command -v fdtput >/dev/null 2>&1 || { echo "[boot-tree] ERROR: fdtget/fdtput unavailable -- cannot fix the Orange Pi Prime display pipeline" >&2; return 1; }
+  _m0=$(fdtget -t x "$_dtb" /soc/mixer@1100000 phandle) || { echo "[boot-tree] ERROR: mixer0 not found in $_dtb" >&2; return 1; }
+  fdtput -t x "$_dtb" /display-engine allwinner,pipelines "$_m0" || return 1
+  fdtput -t s "$_dtb" /soc/mixer@1200000 status disabled || return 1
+  fdtput -t s "$_dtb" /soc/lcd-controller@1c0d000 status disabled || return 1
+  echo "[boot-tree] dtb: display pipeline is mixer0 only (no driver binds mixer1 on this kernel), so DRM and /dev/fb0 come up"
 }
 
 boot_tree_fetch_alpine_opi() {
