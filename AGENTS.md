@@ -48,6 +48,10 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - Lost AIR playback microframes (the pops ALSA never counts) come from full-speed devices behind the Pi 3 hub (APC Key 25, Crystalfontz): count them on the device with `tools/pi-window/usb-gaps.sh <secs>` (usbmon), 30 s windows are bursty (0 to 2800 skipped with everything bound), so compare several alternating windows and keep SSH closed during them (archive#pi3-usb-microframe-loss-2026-12-04). Four-voice chords clip Focusrite input 1 while aloop peaks at -6 dBFS: judge core 3 on single-note windows (archive#pi3-playback-refill-2026-12-04).
 - No `/dev/snd/seq`: MIDI uses `snd_rawmidi` on `hw:CARD,DEV,SUB`, enumerated PERIODICALLY or a late controller never opens; `midi.cpp`'s 100 ms poll is too coarse for 24 PPQN -> `midi_clock.cpp` runs its own thread off `LinkBridge::beatNow()`.
 
+- Orange Pi image: networking is in the default runlevel, not boot, so `local` and aloop never wait for DHCP; the `if-up.d/dad` hook waits at most 1 s (`image/lib-boot-tree.sh`, archive#opi-boot-timeline-2026-12-13).
+- OPi CI images carry no `authorized_keys`: `OPI_TEST_AUTHORIZED_KEYS` is unset in CI, so the card is keyed at flash time or key login fails.
+- Wi-Fi (r8723bs) runs with `rtw_power_mgnt=0 rtw_ips_mode=0` from `image/lib-boot-tree.sh`; that is a hypothesis for the SDIO transmit stalls until a 30-minute AP soak witnesses it (archive#opi-wifi-sdio-2026-12-13).
+
 # Deploy, netboot, CI
 
 - `REBOOT:<token>` (`udp/4446`) is served INSIDE aloop: after a crash, SSH `reboot` is the fallback.
