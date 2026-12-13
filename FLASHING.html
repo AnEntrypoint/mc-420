@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2fbf5b820c9f4e25785d21b88b2e52aa692706af">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8970fa0409b2dd97c2068bf6bba643edaaef7460">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -239,8 +239,8 @@ services start (supervised — they respawn on crash; logs in
   <li>The host should enumerate the <code class="language-plaintext highlighter-rouge">aloop</code> USB soundcard within a few seconds of the
 OTG cable being connected.</li>
   <li><strong>WiFi / Ableton Link:</strong> <code class="language-plaintext highlighter-rouge">autoap</code> elects one host for the single <code class="language-plaintext highlighter-rouge">ticker</code> SSID
-by lowest MAC (STA only when a lower-key peer AP is visible; AP otherwise,
-<code class="language-plaintext highlighter-rouge">ap_isolate=0</code>), and installs the <code class="language-plaintext highlighter-rouge">224.0.0.0/4 dev wlan0</code> route Link multicast
+first come (joins any visible host; AP only when none is seen, lowest MAC
+first when two boot together; <code class="language-plaintext highlighter-rouge">ap_isolate=0</code>), and installs the <code class="language-plaintext highlighter-rouge">224.0.0.0/4 dev wlan0</code> route Link multicast
 needs. Put a Link-enabled app on the same network and it should sync tempo;
 transport is never shared.</li>
 </ul>

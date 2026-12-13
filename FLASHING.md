@@ -143,8 +143,8 @@ per-image sshd host key.
 - The host should enumerate the `aloop` USB soundcard within a few seconds of the
   OTG cable being connected.
 - **WiFi / Ableton Link:** `autoap` elects one host for the single `ticker` SSID
-  by lowest MAC (STA only when a lower-key peer AP is visible; AP otherwise,
-  `ap_isolate=0`), and installs the `224.0.0.0/4 dev wlan0` route Link multicast
+  first come (joins any visible host; AP only when none is seen, lowest MAC
+  first when two boot together; `ap_isolate=0`), and installs the `224.0.0.0/4 dev wlan0` route Link multicast
   needs. Put a Link-enabled app on the same network and it should sync tempo;
   transport is never shared.
 

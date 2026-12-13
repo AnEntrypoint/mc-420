@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2fbf5b820c9f4e25785d21b88b2e52aa692706af">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8970fa0409b2dd97c2068bf6bba643edaaef7460">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1213,6 +1213,14 @@ rule is live on the device only after a hardware witness.</p>
 <p>Limit: LP slope is reachable from the device only in the Lo-fi bank. Dub and Guitar still have no LP slope control. Physical knobs on the Key 25 otherwise remain absolute, as they are in the witnessed build.</p>
 
 <p>Witness: test/controller-profile/controller-profile-harness.cpp checks that the knob is a Key 25 knob CC other than absolute pitch, that it is FX slot 5, and that the relative decode steps by 1/127 and clamps at 0 and 1. A mutant without the clamp fails 3 checks.</p>
+
+<h2 id="adr-064--the-pi-joins-any-visible-ticker-host-and-hosts-only-when-none-is-seen-2026-12-13">ADR-064 — The Pi joins any visible <code class="language-plaintext highlighter-rouge">ticker</code> host and hosts only when none is seen (2026-12-13)</h2>
+
+<p>On the bench the mesh linked only when the Pi booted first. Three rules caused it in <code class="language-plaintext highlighter-rouge">src/net/autoap.sh</code>: a boot-time <code class="language-plaintext highlighter-rouge">ticker</code> with a higher election key was hosted over, the hold accepted only a lower key, and an AP yielded only to a lower-key BSSID, so a later higher-key host was never joined. A joined station also took over its host after three ticks when that host had the higher key.</p>
+
+<p>Decision: the Pi joins any <code class="language-plaintext highlighter-rouge">ticker</code> BSSID (its own beacon excluded) seen at boot, during the MAC-ordered hold, or while hosting with no stations attached (checked on the <code class="language-plaintext highlighter-rouge">AP_SCAN_IDLE</code> cadence). It hosts only when no host is seen. A joined station never takes over. The MAC order only sets the hold length, so the lowest key hosts first when two boot together.</p>
+
+<p>Witness: <code class="language-plaintext highlighter-rouge">test/autoap/election-test.sh</code> runs the real script against scripted scan results. The new script passes 8 of 8; the HEAD script fails 5 of 8, including a higher-key ticker appearing after hosting starts (expected join). The esp-idf-link side is not changed here.</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 

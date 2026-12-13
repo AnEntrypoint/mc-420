@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop architecture","url":"https://anentrypoint.github.io/mc-420/ARCHITECTURE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2fbf5b820c9f4e25785d21b88b2e52aa692706af">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8970fa0409b2dd97c2068bf6bba643edaaef7460">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -267,9 +267,11 @@ audio deadline.</p>
 <h2 id="wifi-mac-ordered-host-election-on-the-single-ticker-mesh-autoap">WiFi: MAC-ordered host election on the single <code class="language-plaintext highlighter-rouge">ticker</code> mesh (autoAP)</h2>
 
 <p><code class="language-plaintext highlighter-rouge">src/net/autoap.sh</code> configures one open SSID (<code class="language-plaintext highlighter-rouge">ticker</code>, <code class="language-plaintext highlighter-rouge">key_mgmt=NONE</code>) and
-elects the host by lowest MAC: a device joins as a station only when it sees a
-<code class="language-plaintext highlighter-rouge">ticker</code> BSSID with a lower election key, otherwise it hosts the AP — even when
-a <code class="language-plaintext highlighter-rouge">ticker</code> network already exists. This is <em>mode-switching</em>, not simultaneous
+elects the host first-come: a device joins any <code class="language-plaintext highlighter-rouge">ticker</code> BSSID it sees at boot,
+during its MAC-ordered hold, or while it hosts with no stations attached (its own
+beacon is excluded), and hosts the AP only when none is seen. The MAC order sets
+the hold length, so the lowest key hosts first when two boot together; a joined
+station never takes over its host. This is <em>mode-switching</em>, not simultaneous
 AP+STA (which is flaky on a single Pi radio). <code class="language-plaintext highlighter-rouge">wpa_supplicant</code> + <code class="language-plaintext highlighter-rouge">hostapd</code> +
 <code class="language-plaintext highlighter-rouge">dnsmasq</code> under OpenRC, with a switch service. The AP passes multicast between
 clients (<code class="language-plaintext highlighter-rouge">ap_isolate=0</code>), and autoAP installs <code class="language-plaintext highlighter-rouge">224.0.0.0/4 dev wlan0</code> in
