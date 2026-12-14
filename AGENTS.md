@@ -60,7 +60,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 # Mesh networking
 
 - aloop + `../esp-idf-link` form ONE ad-hoc single-AP mesh for Link multicast discovery (`224.76.78.75:20808`); change BOTH sides or the mesh splits. Invariants (aloop / esp): SSID `ticker`, open auth (`key_mgmt=NONE`), AP/DHCP `192.168.4.1/24` (dnsmasq `.2-.20`), ch 6, quantum 16.0.
-- brcmfmac: `iw dev wlan0 scan` while hostapd beacons knocks wlan0 off AP mode; hostapd survives with NO BSS -> no peer associates. `iw dev wlan0 info` `type AP` is the ONLY truth; `autoap.sh` gates `scan_mesh_bssid` behind `AP_SCAN_IDLE=90` s.
+- brcmfmac: `iw dev wlan0 scan` while hostapd beacons knocks wlan0 off AP mode; hostapd survives with NO BSS -> no peer associates. `iw dev wlan0 info` `type AP` is the ONLY truth; `autoap.sh` gates `scan_mesh_bssid` behind `AP_SCAN_IDLE=90` s; every `iw` scan runs under `timeout -s KILL $SCAN_TIMEOUT` (20 s), so a hung scan returns and the loop moves on.
 - Link multicast needs the ROUTE, not just the join: without `224.0.0.0/4 dev wlan0`, `ip route get 224.76.78.75` = unreachable while `/proc/net/igmp` shows membership; install in `start_ap()`/`join_sta()` + re-add every tick.
 - TWO-DEVICE LINK SYNC UP: `verify-two-device-sync.js <pi-ip> 600000`; FAIL on peer <95% post-acquisition, bpm spread >0.05, |phase_err_beats| >0.03, eff_speed spread >0.005, gaps >10%. Post-acquisition = t > +60 s from cold boot (opening the ESP's USB serial reboots it); ~1% ICMP loss on the mesh is NOT a fault. (archive#two-device-sync-acceptance)
 - `peers` 1->0 WHILE associated is esp-side IP loss, never Wi-Fi. Route flap drops the Link peer: restart it within 45 s or it self-heals only in ~1 h. (archive#soaks-and-route-flap)

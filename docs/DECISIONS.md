@@ -1056,9 +1056,9 @@ Witness: `test/autoap/election-test.sh` runs the real script against scripted sc
 
 Context: while the Pi hosts with no station attached, the idle scan (every `AP_SCAN_IDLE` seconds) ran with hostapd beaconing. Item 15's review noted that a scan returning nothing while hostapd runs gives no yield, so two hosts could persist.
 
-Decision: the idle scan runs in a window with hostapd stopped and wlan0 set to managed (`scan_with_ap_down`). A `ticker` found in the window is yielded to and joined. No `ticker` restarts hostapd and hosting. The window costs a few seconds of AP downtime per `AP_SCAN_IDLE` only while no station is attached.
+Decision: the idle scan runs in a window with hostapd stopped and wlan0 set to managed (`scan_with_ap_down`). A `ticker` found in the window is yielded to and joined. No `ticker` restarts hostapd and hosting. The window costs a few seconds of AP downtime per `AP_SCAN_IDLE` only while no station is attached. Every `iw` scan runs under `timeout -s KILL $SCAN_TIMEOUT` (20 s), so a hung scan returns and the loop moves on (`opi-autoap-scan-timeout-2026-12-14`).
 
-Witness: `test/autoap/election-test.sh` passes 14 of 14. The case that matters, a ticker visible only with hostapd down, failed on the previous script (3 of 14 failed before the change). On the Orange Pi, the window scan returned 4 neighbour BSS and the restart returned `type AP` (opi-wlan0-scan-window-2026-12-13). Not witnessed: the yield itself on air, which needs a second ticker host.
+Witness: `test/autoap/election-test.sh` passes 16 of 16, including the two hung-scan cases. The case that matters, a ticker visible only with hostapd down, failed on the previous script (3 of 14 failed before the change). On the Orange Pi, the window scan returned 4 neighbour BSS and the restart returned `type AP` (opi-wlan0-scan-window-2026-12-13). Not witnessed: the yield itself on air, which needs a second ticker host.
 
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 

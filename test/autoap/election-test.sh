@@ -3,38 +3,6 @@ OWN="90:11:22:33:44:55"
 HIGHER="f0:00:00:00:00:01"
 LOWER="00:11:22:33:44:55"
 
-iw() {
-    case "$*" in
-        "dev wlan0 scan")
-            n=$(( $(cat "$D/scan_index") + 1 ))
-            echo "$n" > "$D/scan_index"
-            if [ -f "$D/ap" ]; then ap_state=up; else ap_state=down; fi
-            echo "scan $n ap=$ap_state" >> "$D/events"
-            if [ -f "$D/scan_knocks_ap" ]; then
-                rm -f "$D/ap"
-            fi
-            if [ -f "$D/scan_blind_while_ap" ] && [ "$ap_state" = up ]; then
-                : > "$D/last_scan"
-            elif [ -f "$D/scan.$n" ]; then
-                cp "$D/scan.$n" "$D/last_scan"
-                cat "$D/scan.$n"
-            else
-                : > "$D/last_scan"
-            fi
-            ;;
-        "dev wlan0 link")
-            if [ -f "$D/assoc" ]; then echo "Connected to $(cat "$D/assoc") (on wlan0)"; fi
-            ;;
-        "dev wlan0 info")
-            if [ -f "$D/ap" ]; then printf '\ttype AP\n'; else printf '\ttype managed\n'; fi
-            ;;
-        "dev wlan0 station dump")
-            if [ -f "$D/stations" ]; then cat "$D/stations"; fi
-            ;;
-    esac
-    return 0
-}
-
 ip() {
     case "$*" in
         "-4 addr show"*) if [ -f "$D/ip_up" ]; then printf '    inet 192.168.4.7/24\n'; fi ;;
@@ -119,6 +87,46 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TARGET="${AUTOAP_UNDER_TEST:-$SCRIPT_DIR/../../src/net/autoap.sh}"
 REPO_CONF="$SCRIPT_DIR/../../src/net/config/wpa_supplicant.conf"
 ROOT="$(mktemp -d)"
+STUB_BIN="$ROOT/bin"
+mkdir -p "$STUB_BIN"
+cat > "$STUB_BIN/iw" <<'STUB'
+#!/bin/sh
+case "$*" in
+    "dev wlan0 scan")
+        n=$(( $(cat "$D/scan_index") + 1 ))
+        echo "$n" > "$D/scan_index"
+        if [ -f "$D/ap" ]; then ap_state=up; else ap_state=down; fi
+        echo "scan $n ap=$ap_state" >> "$D/events"
+        if [ -f "$D/scan_hangs" ]; then
+            exec sleep 120
+        fi
+        if [ -f "$D/scan_knocks_ap" ]; then
+            rm -f "$D/ap"
+        fi
+        if [ -f "$D/scan_blind_while_ap" ] && [ "$ap_state" = up ]; then
+            : > "$D/last_scan"
+        elif [ -f "$D/scan.$n" ]; then
+            cp "$D/scan.$n" "$D/last_scan"
+            cat "$D/scan.$n"
+        else
+            : > "$D/last_scan"
+        fi
+        ;;
+    "dev wlan0 link")
+        if [ -f "$D/assoc" ]; then echo "Connected to $(cat "$D/assoc") (on wlan0)"; fi
+        ;;
+    "dev wlan0 info")
+        if [ -f "$D/ap" ]; then printf '\ttype AP\n'; else printf '\ttype managed\n'; fi
+        ;;
+    "dev wlan0 station dump")
+        if [ -f "$D/stations" ]; then cat "$D/stations"; fi
+        ;;
+esac
+exit 0
+STUB
+chmod 755 "$STUB_BIN/iw"
+PATH="$STUB_BIN:$PATH"
+export PATH
 FAILS=0
 PASSES=0
 CASE_FAILS=0
@@ -126,7 +134,8 @@ MESH_SSID=ticker
 ASSOC_WAIT=2
 SCAN_INTERVAL=15
 AP_SCAN_IDLE=90
-export MESH_SSID ASSOC_WAIT SCAN_INTERVAL AP_SCAN_IDLE
+SCAN_TIMEOUT=1
+export MESH_SSID ASSOC_WAIT SCAN_INTERVAL AP_SCAN_IDLE SCAN_TIMEOUT
 
 expect() {
     if [ "$1" = "$2" ]; then
@@ -155,7 +164,7 @@ scan_at() {
 
 run_child() {
     rc=0
-    sh "$0" child "$TARGET" > "$D/autoap.log" 2>&1 || rc=$?
+    timeout -s KILL 20 sh "$0" child "$TARGET" > "$D/autoap.log" 2>&1 || rc=$?
     expect 0 "$rc" "autoap exit status"
     expect 0 "$(count_events "wpa_supplicant bssid=none")" "joins sent without an elected bssid"
 }
@@ -281,6 +290,24 @@ case_scan_empty_knocks_ap_restarts_hosting() {
     expect 2 "$(count_events "hostapd")" "hostapd restarted after the knock"
 }
 
+case_boot_scan_hang_moves_on() {
+    : > "$D/scan_hangs"
+    END_T=60
+    run_child
+    expect ap "$(role_now)" "role after boot scans that all hang"
+    expect 1 "$(count_events "hostapd")" "hosting started once the hung boot scans timed out"
+    expect 1 "$(count_events "scan 1 ap=down")" "the hung boot scan was issued"
+    expect 1 "$(count_events "scan 2 ap=down")" "the hold scan was issued and timed out"
+}
+
+case_idle_scan_hang_restarts_hosting() {
+    : > "$D/scan_hangs"
+    run_child
+    expect ap "$(role_now)" "role after an idle AP-down scan that hangs"
+    expect 2 "$(count_events "hostapd")" "hosting restarted after the hung idle scan timed out"
+    expect 1 "$(count_events "scan 3 ap=down")" "the idle scan ran with hostapd down and timed out"
+}
+
 run_case() {
     name=$1
     D="$ROOT/$name"
@@ -325,6 +352,8 @@ run_case reconnect-without-visible-host-sends-no-join case_reconnect_without_vis
 run_case scan-empty-restarts-hosting case_scan_empty_restarts_hosting
 run_case ticker-visible-only-with-ap-down-joins case_ticker_visible_only_with_ap_down_joins
 run_case scan-empty-knocks-ap-restarts-hosting case_scan_empty_knocks_ap_restarts_hosting
+run_case boot-scan-hang-moves-on case_boot_scan_hang_moves_on
+run_case idle-scan-hang-restarts-hosting case_idle_scan_hang_restarts_hosting
 
 rm -rf "$ROOT"
 if [ "$FAILS" -eq 0 ]; then
