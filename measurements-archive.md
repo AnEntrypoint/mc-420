@@ -1498,3 +1498,16 @@ Reading:
 Host build, x86_64, `g++ -O1`, `test/drum-store/drum-store-harness.cpp` (Sampler and SamplePool, 32-chunk pool, a 9024-frame drum of 3 chunks, 64-frame blocks). A store copies one 4096-sample chunk per audio block. Measured: 17 us total for the 3 chunks, longest single block 8 us. The first version copied all chunks inside one block and measured 21 us total.
 
 Reading: these are host numbers, not Pi numbers. The Pi 3B+ copies several times slower. The per-block split bounds the audio-thread work to one chunk copy per 64-frame block. A full 2 s drum (24 chunks) finishes in 24 blocks, about 32 ms at 48 kHz. The board witness is `preset_store.max_block_us` and `preset_store.last_us` in the status reply after a store on the deployed build.
+
+<a id="opi-autoap-scan-timeout-2026-12-14"></a>
+## opi-autoap-scan-timeout-2026-12-14
+
+Item 21: every `iw` scan in `src/net/autoap.sh` runs under `timeout -s KILL $SCAN_TIMEOUT` (default 20 s). Host test `test/autoap/election-test.sh`: before the change 14 of 16 PASS, `boot-scan-hang-moves-on` and `idle-scan-hang-restarts-hosting` FAIL (autoap child killed at 20 s, exit 124, role `none`, hosting never started); after it `ALL PASSED: 16 case(s)`, exit 0.
+
+Board 192.168.137.99 (OPi Prime, CI image 49118458646), autoap sha256 `ceb4f1f7` deployed over `8d1c461f` (backup `/root/autoap.8d1c461f.sh`, sha `f86f87b2`; image copy `/root/autoap.image-4634823a.sh`). ESP32 station e4:65:b8:77:0d:14 denied by `/run/aloop/deny.txt` from 07:09:41 and lifted at 07:11:53.
+
+- Before the idle window (07:09:41, AP up, station gone): tx_packets 17987, tx_dropped 970.
+- Idle cycle 1: hostapd down and wlan0 managed for 5 s (07:11:12 to 07:11:17). After (07:11:28): tx_packets 17992, tx_dropped 985.
+- Idle cycle 2: managed for 27 s (07:14:21 to 07:14:48), hostapd started twice. tx_dropped 999 to 1093 inside that window, tx_packets flat at 17993. Dropped frames only rose while wlan0 was managed; flat while AP was up.
+- Neither cycle hung. The board syslog has no autoap lines, so whether the 20 s timeout fired in cycle 2 is not witnessed; the 27 s managed window is unexplained.
+- Rejoin: the ESP was not reset. It joined at 07:15:31, 3 min 38 s after the deny was lifted, on lease 86257 (previous lease 85556), ping and tx rising from 07:15:31. The ESP firmware gives up STA reconnects after 30 down-retries and re-hosts (`esp-idf-link/main/wifi_config.cpp:1180-1222`), so a deny longer than that leaves it waiting on its own cadence.
