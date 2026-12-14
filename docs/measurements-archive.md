@@ -1467,6 +1467,31 @@ Orange Pi Prime, CI image 49118458646 (8936b7d0), over eth0. The Orange Pi's Wi-
 
 Reading: this board has no second ticker host, so the yield path cannot be exercised here. The scan with hostapd running returned neighbours, not nothing, and did not knock the AP off in this one scan. That does not reproduce the premise of item 15 (a scan that returns nothing while hostapd runs), but one scan is not enough to revise the AGENTS.md note about the knock. The own ticker was absent from both scans. The host test, `test/autoap/election-test.sh`, passes 14 of 14.
 
+<a id="opi-boot-regression-2026-12-14"></a>
+## opi-boot-regression-2026-12-14
+
+First audio on the flashed image 49118458646 (build 8936b7d0) was 32.996 s in the boot of 2026-12-13 19:12 (boot A). A reboot of the same image on 2026-12-14 at 04:51 gave 27.226 s (boot B). The baseline is CI image 2a8eb929 in opi-boot-timeline-2026-12-13: 28.44 s (normal cmdline) and 28.65 s (initcall_debug). Sources: dmesg with printk.time (every line read), the `[boot]` marks in /var/log/aloop.log, /var/log/rc.log (rc_logger=YES), and the saved copies of both boots. The board clock is unset until a boot sets it, so the /run/openrc/started mtimes are usable for boot A only; boot B's marks are shifted by a clock step and are not used.
+
+| stage (seconds since boot) | baseline 2a8eb929 | boot A, no carrier | boot B, carrier |
+| --- | --- | --- | --- |
+| eth0 PHY attached | 12.5 | 11.16 | 11.05 |
+| eth0 link up | 16.8 | none until 775.7 | 15.29 |
+| wifi firmware request | 26.6 | 32.52 | 26.72 |
+| crng init done | 27.98 (27.67 normal) | 32.27 | 26.45 |
+| sshd start (rc mark / ssh answers) | 28.01 | mark 32, after crng | ssh answers at 27.73 uptime |
+| aloop process start | 28.09 (27.78 normal) | 32.69 | 26.99 |
+| first audio block | 28.65 (28.44 normal) | 32.996 | 27.226 |
+
+Default runlevel order, the same in boot A and boot B (rc.log): aloop-wdt, networking, sshd, aloop, autoap, run one after another (rc_parallel is off). The boot runlevel is hostname, hwclock, local, loopback, modules.
+
+Reading:
+1. The first stage that diverges from the baseline is the eth0 carrier. In boot A the PHY attached at 11.16 s and the link came up at 775.7 s, so there was no carrier for 764 s. networking's udhcpc sent five discovers and forked to the background with no lease (rc.log). Boot B and the baseline had carrier at 15 to 17 s and a lease.
+2. CRNG follows the carrier: 32.27 s with no carrier, 26.45 s with carrier, 27.7 to 28.0 s in the baseline. The measured correlation is with eth0 carrier and its traffic. The mechanism (network interrupts crediting the entropy pool) is not measured. A no-carrier counterfactual on the same image would need the board disconnected from its only SSH path.
+3. sshd and aloop start after CRNG. In boot A sshd's rc mark (32) lands on CRNG (32.27), and aloop's process start follows (32.69). In boot B aloop starts at 26.99, just after CRNG (26.45). aloop links std::random_device (nm -D on the aarch64 build), so its own startup may also block on CRNG. The rc log cannot separate the two.
+4. Not on the critical path: networking finished before CRNG in boot A (its rc mark is 26 s), so networking did not gate audio. The dad hook and the r8723bs options (8979ff2c) do not change the order: the firmware request follows CRNG in both boots, so neither is the first divergent stage.
+5. The image is not slower. Boot B's first audio (27.23 s) is 1.2 s earlier than the 28.44 s baseline.
+6. Structural exposure: in the serial default runlevel, aloop starts after networking's foreground DHCP attempt. That contradicts the older AGENTS.md line that aloop never waits for DHCP. It did not show here, because CRNG finished after networking in both boots. If CRNG finishes before a slow DHCP, aloop waits for networking. The candidate fix is to start aloop in the boot runlevel after local, so it runs before networking. It is not verified: it needs a CI image and a flash, so nothing is pushed for it in this run.
+
 <a id="drum-store-copy-2026-12-13"></a>
 ## drum-store-copy-2026-12-13
 
