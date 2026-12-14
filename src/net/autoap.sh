@@ -11,6 +11,7 @@ STA_RETRY_LIMIT="${STA_RETRY_LIMIT:-6}"
 ASSOC_WAIT="${ASSOC_WAIT:-12}"
 HOLD_MAX="${HOLD_MAX:-6}"
 AP_SCAN_IDLE="${AP_SCAN_IDLE:-90}"
+SCAN_TIMEOUT="${SCAN_TIMEOUT:-20}"
 
 log() { echo "[autoap] $*"; }
 
@@ -23,7 +24,7 @@ mac_key() {
 }
 
 scan_mesh_bssid() {
-    iw dev "$IFACE" scan 2>/dev/null | awk -v want="$MESH_SSID" -v own="$MACKEY" '
+    timeout -s KILL "$SCAN_TIMEOUT" iw dev "$IFACE" scan 2>/dev/null | awk -v want="$MESH_SSID" -v own="$MACKEY" '
         /^BSS /        { bss = $2; sub(/\(.*/, "", bss) }
         /^[ \t]*SSID: / { $1 = ""; sub(/^[ \t]+/, ""); key = tolower(bss); gsub(/[:-]/, "", key); if ($0 == want && bss != "" && key != own) print bss }
     ' | tr 'A-F' 'a-f' | sort | head -n1
