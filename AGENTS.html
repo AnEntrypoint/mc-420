@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8d1c461ff5f6f1193d352b9c9a55ee85b3115347">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=aea3ac9d02269b8bbd432d6243031cc0be30f19a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -113,7 +113,7 @@
   <li>
     <p>No <code class="language-plaintext highlighter-rouge">/dev/snd/seq</code>: MIDI uses <code class="language-plaintext highlighter-rouge">snd_rawmidi</code> on <code class="language-plaintext highlighter-rouge">hw:CARD,DEV,SUB</code>, enumerated PERIODICALLY or a late controller never opens; <code class="language-plaintext highlighter-rouge">midi.cpp</code>’s 100 ms poll is too coarse for 24 PPQN -&gt; <code class="language-plaintext highlighter-rouge">midi_clock.cpp</code> runs its own thread off <code class="language-plaintext highlighter-rouge">LinkBridge::beatNow()</code>.</p>
   </li>
-  <li>Orange Pi image: networking is in the default runlevel, not boot, so <code class="language-plaintext highlighter-rouge">local</code> and aloop never wait for DHCP; the <code class="language-plaintext highlighter-rouge">if-up.d/dad</code> hook waits at most 1 s (<code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>, archive#opi-boot-timeline-2026-12-13).</li>
+  <li>Orange Pi image: networking is in the default runlevel, which starts its services one after another, so aloop starts after networking’s foreground DHCP attempt (rc.log: networking, sshd, aloop). <code class="language-plaintext highlighter-rouge">local</code> does not wait for DHCP. The <code class="language-plaintext highlighter-rouge">if-up.d/dad</code> hook waits at most 1 s (<code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>, archive#opi-boot-regression-2026-12-14).</li>
   <li>OPi CI images carry no <code class="language-plaintext highlighter-rouge">authorized_keys</code>: <code class="language-plaintext highlighter-rouge">OPI_TEST_AUTHORIZED_KEYS</code> is unset in CI, so the card is keyed at flash time or key login fails.</li>
   <li>Wi-Fi (r8723bs) runs with <code class="language-plaintext highlighter-rouge">rtw_power_mgnt=0 rtw_ips_mode=0</code> from <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>; that is a hypothesis for the SDIO transmit stalls until a 30-minute AP soak witnesses it (archive#opi-wifi-sdio-2026-12-13).</li>
 </ul>
