@@ -1511,3 +1511,20 @@ Board 192.168.137.99 (OPi Prime, CI image 49118458646), autoap sha256 `ceb4f1f7`
 - Idle cycle 2: managed for 27 s (07:14:21 to 07:14:48), hostapd started twice. tx_dropped 999 to 1093 inside that window, tx_packets flat at 17993. Dropped frames only rose while wlan0 was managed; flat while AP was up.
 - Neither cycle hung. The board syslog has no autoap lines, so whether the 20 s timeout fired in cycle 2 is not witnessed; the 27 s managed window is unexplained.
 - Rejoin: the ESP was not reset. It joined at 07:15:31, 3 min 38 s after the deny was lifted, on lease 86257 (previous lease 85556), ping and tx rising from 07:15:31. The ESP firmware gives up STA reconnects after 30 down-retries and re-hosts (`esp-idf-link/main/wifi_config.cpp:1180-1222`), so a deny longer than that leaves it waiting on its own cadence.
+
+<a id="opi-diag-gap-2026-12-14"></a>
+## opi-diag-gap-2026-12-14
+
+Item 23: `[diag-gap] readi gap` lines of 2.0 to 2.45 ms against 1.333 ms on CI image 49235859650 (build 321450dc), Orange Pi Prime at 192.168.137.99 over eth0, kernel 6.18.64-aloop-rt. Sources: `/var/log/aloop.log` (awk), `/proc/interrupts`, `/proc/<tid>/stat`, `/proc/irq/N/smp_affinity_list`, the `status` reply on udp/4445 read from the board's loopback and the host, `iw dev wlan0 station dump`.
+
+- Placement: the audio thread (FIFO 95) runs on CPU1, which `isolcpus`/`nohz_full` isolate. No device IRQ is routed to CPU1. `image/lib-boot-tree.sh` (`15-irq-affinity.start`) puts every eth0, sunxi-mmc (Wi-Fi SDIO), ehci, ohci and musb IRQ on CPU0 (mask 1). That includes the AIR 192's EHCI controller (IRQ 165, about 2380 interrupts per s), whose `irq/165` thread is SCHED_FIFO 50 on CPU0 with the SDIO and eth0 threads.
+- Log cap: `diagGapAllow()` (`src/dsp/audio_thread.cpp:288-296`, `kDiagGapMinIntervalS = 10.0`) is one static gate shared by the readi, readi-itself and writei branches. At most 6 diag-gap lines per minute reach the log, so counts above that are not visible in the log.
+- Timestamps: the `t=` of each line is CLOCK_MONOTONIC since boot, the same basis as dmesg `printk.time`.
+- First 3.3 h of uptime: 39 gap lines at t = 27.8 s, then 789 s to 12031 s, spacing 100 to 1000 s (not ms). 7 xruns in the same period.
+- Quiet 603 s window (no SSH from the host), Wi-Fi moving from station-connected to AP: 48 gap lines, one every 10 to 12 s, which is the cap. xruns 5 to 7.
+- A/B, Wi-Fi SDIO (IRQ 160, 161) and eth0 (IRQ 162) moved from CPU0 to CPU2 against the image default, 240 s per arm, board-side script (`/root/item23-ab.txt`, `/root/item23-ab2.txt`):
+  - AP, no station: unsteered 11 gap lines, steered 16.
+  - Station associated for both arms: unsteered 16 gap lines, xruns 7 to 7; steered 17 gap lines, xruns 7 to 9.
+- Reading: moving the Wi-Fi and NIC IRQs off CPU0 does not reduce the gap rate, so the SDIO/CPU0 contention hypothesis is not the cause. Station association does not change the rate either (16 against 11 per 240 s). The rate in these quiet states was about 4 per min, against about 0.2 per min over the first 3.3 h. The state that moved it is not identified.
+- Baseline 2a8eb929 (see `archive#opi-xrun-rate-2026-12-13` and the 1 Hz poll note above): matched 10-minute runs recorded 2219 xruns in 599 s and 49 diag-gap lines in 180 s. This image has 7 xruns in about 4 h. The gaps were already present in 2a8eb929 at a much higher xrun rate, so they are not new. The two builds may differ in the limiter, so the line counts are not strictly comparable.
+- Not done: an unlimited gap counter in telemetry (a code change, needs a CI build to witness). The IRQ steering experiment is reverted on the board.
