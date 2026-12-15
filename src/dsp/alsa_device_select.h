@@ -1,6 +1,7 @@
 #ifndef ALOOP_ALSA_DEVICE_SELECT_H
 #define ALOOP_ALSA_DEVICE_SELECT_H
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -166,7 +167,20 @@ inline std::string resolveInstrumentDevice(const std::string& configured, const 
 inline std::string selectAudioInterface(const std::string& configured, const std::string& instrumentMatch,
                                         const std::string& ko2Match, const std::string& excludeDevice,
                                         bool logMiss, const std::string& procRoot = "/proc/asound") {
-    if (ko2IsSoleAudioInterface(ko2Match, excludeDevice, procRoot))
+    const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot);
+    const int ko2 = cardIndexNamed(ko2Match, procRoot);
+    bool otherAudio = false;
+    for (int card : audio)
+        if (card != ko2) otherAudio = true;
+    const int named = cardIndexOfDevice(configured, procRoot);
+    if (named >= 0 && std::find(audio.begin(), audio.end(), named) != audio.end()) {
+        if (named != ko2 || !otherAudio) {
+            if (logMiss) fprintf(stderr, "[audio] instrument_device %s is present -- used, overriding auto selection\n", configured.c_str());
+            return configured;
+        }
+        if (logMiss) fprintf(stderr, "[audio] instrument_device %s is the KO2 while another audio interface is plugged in -- skipped (KO2 rule)\n", configured.c_str());
+    }
+    if (audio.size() == 1 && audio[0] == ko2)
         return resolveInstrumentDevice(configured, ko2Match, excludeDevice, logMiss, procRoot);
     return resolveInstrumentDeviceSkipping(configured, instrumentMatch, excludeDevice, ko2Match, logMiss, procRoot);
 }
