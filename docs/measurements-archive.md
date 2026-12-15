@@ -1528,3 +1528,16 @@ Item 23: `[diag-gap] readi gap` lines of 2.0 to 2.45 ms against 1.333 ms on CI i
 - Reading: moving the Wi-Fi and NIC IRQs off CPU0 does not reduce the gap rate, so the SDIO/CPU0 contention hypothesis is not the cause. Station association does not change the rate either (16 against 11 per 240 s). The rate in these quiet states was about 4 per min, against about 0.2 per min over the first 3.3 h. The state that moved it is not identified.
 - Baseline 2a8eb929 (see `archive#opi-xrun-rate-2026-12-13` and the 1 Hz poll note above): matched 10-minute runs recorded 2219 xruns in 599 s and 49 diag-gap lines in 180 s. This image has 7 xruns in about 4 h. The gaps were already present in 2a8eb929 at a much higher xrun rate, so they are not new. The two builds may differ in the limiter, so the line counts are not strictly comparable.
 - Not done: an unlimited gap counter in telemetry (a code change, needs a CI build to witness). The IRQ steering experiment is reverted on the board.
+
+## ep40-stalls-2026-12-15
+
+Stall counters (`stalls.readi`/`stalls.writei`, ADR-072) on the instrument `hw:EP40,0` (48 kHz, 64-frame periods, Orange Pi Prime at 192.168.137.99, kernel 6.18.64-aloop-rt). Each row is a 180 s window, read from UDP `status` at its start and end. Rates are per minute.
+
+- 5d98f328 (pre-item-28), MIDI reader bound to the EP-40 raw port: xruns 3000/min.
+- 6326f053 (de2acec7 + ce5f3681, MIDI reader unbound): 2989/min with every service on; 2965 with autoap stopped; 2989 after autoap restart; 2989 with wlan0 down and hostapd and autoap stopped.
+- 3a899f54 (91662f70): 2216 with the default (KO2 clock on); 2999.8 with `midi_clock = 0`; 2999.9 with `midi_clock = 0` and `[link] enabled = false`; 2988.9 with those and `display = off`. Conf restored to default afterwards.
+- readi, writei and xruns agree within 1 per window. The rate is steady at 49.7 to 50.1 per second in every window.
+- Log: `[audio] instrument route: hw:EP40,0`. With clock on, `[midi-clock] sending clock to hw:1,0,0`; with `midi_clock = 0` there is no `[midi-clock] started`.
+- Telemetry at uptime ~1345 s: capture PCM RUNNING with avail 0, playback XRUN. No USB error in dmesg after boot.
+- Not the cause: the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link, the display, the 5 Hz control loop. 50 events per second matches the 50 Hz mains here; this is not tested.
+- Late in the session an APC Key 25 appeared on `hw:2,0,0` and was bound (`[midi] reading hw:2,0,0 (APC Key 25 profile...)`). Stalls were present before it appeared.
