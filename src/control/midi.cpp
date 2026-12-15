@@ -1,5 +1,6 @@
 #include "midi.h"
 #include "controller_registry.h"
+#include "control_bind.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -37,14 +38,6 @@
 #include <fcntl.h>
 
 namespace aloop {
-
-// /proc/asound/card<N> exists only while ALSA has card N. Checking it first
-// skips ALSA opens for absent cards, which otherwise log two errors each probe.
-static bool alsaCardPresent(int card) {
-    char path[32];
-    snprintf(path, sizeof path, "/proc/asound/card%d", card);
-    return access(path, F_OK) == 0;
-}
 
 static bool parseMidiKey(const std::string& s, bool& isNote, int& num, int& ch) {
     ch = -1;
@@ -228,6 +221,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
     const bool autoDevice = !device || !strcmp(device, "auto");
+    bool idleLogged = false;
 
     auto sendTo = [](snd_rawmidi_t* out, const uint8_t* bytes, size_t n) -> bool {
         return out && snd_rawmidi_write(out, bytes, n) == (ssize_t)n;
@@ -282,41 +276,34 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         g_controlSurfaceCard.store(card, std::memory_order_relaxed);
     };
     auto scan = [&]() {
+        surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
+        std::vector<int> cards = apcKey25Cards();
+        int wantSub = -1;
         if (!autoDevice) {
-            if (!surfaces.empty()) return;
-            int card = -1;
-            sscanf(device, "hw:%d", &card);
-            const ControllerProfile* found[kMaxProfilesPerCard] = {};
-            const size_t n = card >= 0 ? profilesForCard(card, found, kMaxProfilesPerCard) : 0;
-            const ControllerProfile* chosen = nullptr;
-            int wantSub = 0;
-            if (sscanf(device, "hw:%*d,%*d,%d", &wantSub) != 1) wantSub = 0;
-            for (size_t i = 0; i < n; i++) if (found[i]->subdevice == wantSub) chosen = found[i];
-            openSurface(device, card, chosen ? *chosen : genericProfile(), chosen != nullptr);
+            int want = -1;
+            sscanf(device, "hw:%d", &want);
+            cards.erase(std::remove_if(cards.begin(), cards.end(), [want](int c) { return c != want; }), cards.end());
+            if (sscanf(device, "hw:%*d,%*d,%d", &wantSub) != 1) wantSub = -1;
+        }
+        if (cards.empty()) {
+            if (!idleLogged) {
+                if (autoDevice) fprintf(stderr, "[midi] no APC Key 25 present -- control reader idle, nothing read\n");
+                else fprintf(stderr, "[midi] midi_device %s is not an APC Key 25 -- control reader idle, nothing read\n", device);
+                idleLogged = true;
+            }
             publishSurfaceCard();
             return;
         }
-        for (int card = 0; card < 8; card++) {
-            if (cardOpen(card) || !alsaCardPresent(card)) continue;
+        idleLogged = false;
+        for (int card : cards) {
+            if (cardOpen(card)) continue;
             const ControllerProfile* found[kMaxProfilesPerCard] = {};
             const size_t n = profilesForCard(card, found, kMaxProfilesPerCard);
             for (size_t i = 0; i < n; i++) {
+                if (wantSub >= 0 && found[i]->subdevice != wantSub) continue;
                 char dev[24];
                 snprintf(dev, sizeof dev, "hw:%d,0,%d", card, found[i]->subdevice);
                 openSurface(dev, card, *found[i], true);
-            }
-        }
-        bool anyKnown = false;
-        for (auto& s : surfaces) anyKnown = anyKnown || s->known;
-        if (anyKnown) {
-            for (auto& s : surfaces) if (!s->known) closeSurface(*s, "closed: a recognised controller is connected");
-            surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
-        } else if (surfaces.empty()) {
-            for (int card = 0; card < 8; card++) {
-                char dev[24];
-                if (!alsaCardPresent(card)) continue;
-                snprintf(dev, sizeof dev, "hw:%d,0,0", card);
-                if (openSurface(dev, card, genericProfile(), false)) break;
             }
         }
         publishSurfaceCard();
