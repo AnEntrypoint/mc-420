@@ -1115,6 +1115,16 @@ Why: owner rule, 2026-12-15 (dispatcher item 29). On the board the EP-40 (the KO
 
 Witness: `test/control-bind` PASS, seven cases on fake `/proc/asound` trees. The board tree (EP-40 raw port only) binds nothing. An APC Key 25 beside the EP-40 binds card 2 alone. An APC Key 25 with no rawmidi port, an APC mini, and an empty tree bind nothing. `midi.cpp` passes `-fsyntax-only -Wall -Wextra` against an ALSA stub that declares the rawmidi calls. Not witnessed on hardware: the APC Key 25 is not connected.
 
+## ADR-072 — Stall counters witness the instrument reads; `midi_clock = 0` is the diagnostic switch (2026-12-15)
+
+Decision: `telemetry` reports `stalls.readi` and `stalls.writei`, the count of readi and writei calls that block over 5 ms (`AudioThread::Telemetry`, one compare per call on the audio thread). `midi_clock = 0` in `/etc/aloop.conf` does not start the KO2 MIDI clock thread; the default is on, so behaviour is unchanged.
+
+Why: item 30 (dispatcher, 2026-12-15). The EP-40 instrument logs readi ITSELF ~10 ms and writei ~7.8 ms stalls, but `diagGapAllow()` limits the log to about six lines per minute, so the log cannot count them. The owner asked for the source and a per-minute witness.
+
+Witness: `archive#ep40-stalls-2026-12-15`. The stall rate is ~50/s on every build tested, and it stays at ~50/s with the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link and the display each switched off. None of them is the source. The earlier 0-new-xruns window (uptime 826 s) did not recur.
+
+Open: the source is outside the software tested. The next witness is a hardware item (PSU, USB cable and hub), with the same `stalls` counter before and after.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
