@@ -171,6 +171,22 @@ inline std::string selectAudioInterface(const std::string& configured, const std
     return resolveInstrumentDeviceSkipping(configured, instrumentMatch, excludeDevice, ko2Match, logMiss, procRoot);
 }
 
+inline bool namesCardIndex(const std::string& dev) {
+    const size_t colon = dev.find(':');
+    if (colon == std::string::npos) return false;
+    const std::string rest = dev.substr(colon + 1);
+    const std::string card = rest.substr(0, rest.find(','));
+    return !card.empty() && card.find_first_not_of("0123456789") == std::string::npos;
+}
+
+inline bool rejectCardIndexConfig(std::string& dev, const char* key, const std::string& fallback, const char* note, FILE* log) {
+    if (!namesCardIndex(dev)) return false;
+    fprintf(log, "[config] %s=%s names a card by index, which moves when devices are plugged in: ignored (%s)\n",
+            key, dev.c_str(), note);
+    dev = fallback;
+    return true;
+}
+
 inline std::string cleanMatchValue(const char* raw) {
     std::string m(raw);
     size_t hashPos = m.find('#');

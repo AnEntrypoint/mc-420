@@ -32,7 +32,7 @@ struct AudioConfig {
     int linkIfaceWaitSec = 60;
 
     std::string midiDevice = "auto";
-    std::string instrumentDevice = "hw:0,0";
+    std::string instrumentDevice = "";
     std::string instrumentDeviceMatch = "";
     std::string ko2DeviceMatch = "";
     std::string audioDevice = "hw:UAC2Gadget,0";
