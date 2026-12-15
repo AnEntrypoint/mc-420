@@ -68,7 +68,7 @@ inline bool* inputRecordableDefaults() {
 }
 
 inline void loadInputRecordable(bool* out) {
-    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), "/run/aloop/input_modes");
+    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
 }
 
 inline bool inputRecordableAtBoot(int c) {
