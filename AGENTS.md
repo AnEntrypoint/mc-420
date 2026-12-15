@@ -85,7 +85,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - SHIFT (`fx/monitorfold`) fold crossfades `fin` toward `prevLoopSum`, ramped over `kFoldRampSeconds`; its three consumers differ: Faust zones ramped, `freeXposeBuf` RAW `monitorFoldVal > 0.5`, `loopDirectGateNow` one-pole 0.9355 per 64-sample reference block.
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)
 - Status screens (ADR-053, `docs/DISPLAYS.md`) read ONLY `snapshotTelemetry()` (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into `AudioThread::Telemetry`.
-- EP-40 (KO2) runs 256 x 4 periods by default (ADR-075): 0.025 xruns/s vs 50/s at 64 x 3 (archive#ko2-256x4-default-2026-12-15).
+- EP-40 (KO2) runs 256 x 4 periods by default (ADR-075): 0.03-0.08 xruns/s vs 50/s at 64 x 3 (archive#ko2-256x4-default-2026-12-15).
 
 # LV2 bundles and the granulator
 
