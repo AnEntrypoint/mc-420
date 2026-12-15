@@ -148,6 +148,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " latency_trim_samples = %d", &v) == 1) cfg.latencyTrimSamples = v;
         else if (sscanf(line, " instrument_device_match = %199[^\n\r]", s) == 1) cfg.instrumentDeviceMatch = aloop::cleanMatchValue(s);
         else if (sscanf(line, " ko2_device_match = %199[^\n\r]", s) == 1) cfg.ko2DeviceMatch = aloop::cleanMatchValue(s);
+        else if (sscanf(line, " midi_clock = %d", &v) == 1) cfg.midiClockOut = (v != 0);
         else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
             cfg.linkEnabled = (strcmp(s, "true") == 0 || strcmp(s, "1") == 0 ||
@@ -237,7 +238,7 @@ int main(int argc, char** argv) {
     remote.start(4446, cfg.remoteToken);
 
     aloop::MidiClock midiClock;
-    midiClock.start(&link, cfg.rtPriority);
+    if (cfg.midiClockOut) midiClock.start(&link, cfg.rtPriority);
 
     aloop::Displays displays;
     g_displayCfg.core = g_controlCore;
