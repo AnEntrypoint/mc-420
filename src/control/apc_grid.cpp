@@ -57,6 +57,7 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind(kQuantAllBeatsParam, loadQuantAllBeats() ? 1.0f : 0.0f);
     fprintf(stderr, "[quant] %s at boot\n", loadQuantAllBeats() ? "accept-all-beats" : "exponent-list");
     fprintf(stderr, "[input] input1 %s, input2 %s at boot\n", inputRecordableAtBoot(0) ? "processed-looped" : "passthrough-only", inputRecordableAtBoot(1) ? "processed-looped" : "passthrough-only");
+    if (inputsForcedRecordable(ko2DeviceMatchConfig())) fprintf(stderr, "[input] KO2 is the audio interface: both inputs forced processed-looped\n");
 
     ps.bind("fx/reverb",  0.0f);
     ps.bind("fx/delay",   0.0f);
@@ -1239,11 +1240,13 @@ void ApcGrid::onGateModRelease() {
 
 void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
     if (input < 0 || input >= kApcInputRouteCount) return;
-    m_inputRecordable[input] = !m_inputRecordable[input];
+    const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig());
+    m_inputRecordable[input] = toggledInputRecordable(m_inputRecordable[input], forced);
     ps.setByName(inputRecordableParamName(input), m_inputRecordable[input] ? 1.0f : 0.0f);
     storeInputRecordable(m_inputRecordable);
-    fprintf(stderr, "[input-route] input%d %s\n", input + 1,
-            m_inputRecordable[input] ? "recordable" : "passthrough-only");
+    fprintf(stderr, "[input-route] input%d %s%s\n", input + 1,
+            m_inputRecordable[input] ? "recordable" : "passthrough-only",
+            forced ? " (KO2 is the audio interface)" : "");
 }
 
 void ApcGrid::onQuantModePadPress(ParamStore& ps) {

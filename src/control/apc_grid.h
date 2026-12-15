@@ -5,6 +5,7 @@
 #include <cstdio>
 #include "midi.h"
 #include "preset_buttons.h"
+#include "input_routing.h"
 
 namespace aloop {
 
@@ -67,18 +68,7 @@ inline bool* inputRecordableDefaults() {
 }
 
 inline void loadInputRecordable(bool* out) {
-    bool* def = inputRecordableDefaults();
-    for (int c = 0; c < kApcInputRouteCount; c++) out[c] = def[c];
-    FILE* f = fopen("/run/aloop/input_modes", "r");
-    if (!f) return;
-    char buf[8] = {0};
-    size_t n = fread(buf, 1, sizeof buf - 1, f);
-    fclose(f);
-    if (n < (size_t)kApcInputRouteCount) return;
-    for (int c = 0; c < kApcInputRouteCount; c++) {
-        if (buf[c] == '0') out[c] = false;
-        else if (buf[c] == '1') out[c] = true;
-    }
+    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), "/run/aloop/input_modes");
 }
 
 inline bool inputRecordableAtBoot(int c) {
