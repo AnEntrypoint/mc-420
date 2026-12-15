@@ -58,6 +58,7 @@ public:
     bool start(const AudioConfig& cfg, struct ParamStore* controlStore = nullptr,
                class LinkBridge* link = nullptr);
     void stop();
+    void followInstrumentRoute();
 
     struct Telemetry {
         float    coreBusyPct[4] = {0,0,0,0};

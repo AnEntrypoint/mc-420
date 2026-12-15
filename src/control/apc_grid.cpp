@@ -446,6 +446,7 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
 }
 
 void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    followInputRoutes(now_ms, ps);
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
     }
@@ -1247,6 +1248,23 @@ void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
     fprintf(stderr, "[input-route] input%d %s%s\n", input + 1,
             m_inputRecordable[input] ? "recordable" : "passthrough-only",
             forced ? " (KO2 is the audio interface)" : "");
+}
+
+void ApcGrid::followInputRoutes(unsigned now_ms, ParamStore& ps) {
+    constexpr unsigned kInputFollowMs = 2000;
+    if (now_ms - m_inputFollowMs < kInputFollowMs) return;
+    m_inputFollowMs = now_ms;
+    const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig(), audioDeviceConfig());
+    if (forced == m_inputsForced) return;
+    m_inputsForced = forced;
+    bool modes[kApcInputRouteCount];
+    loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
+    for (int c = 0; c < kApcInputRouteCount; c++) {
+        m_inputRecordable[c] = modes[c];
+        ps.setByName(inputRecordableParamName(c), m_inputRecordable[c] ? 1.0f : 0.0f);
+    }
+    fprintf(stderr, "[input] audio interface changed: %s\n",
+            forced ? "KO2 is the audio interface, both inputs forced processed-looped" : "inputs restored to the stored modes");
 }
 
 void ApcGrid::onQuantModePadPress(ParamStore& ps) {

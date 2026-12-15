@@ -242,6 +242,7 @@ int main(int argc, char** argv) {
     printf("[aloop] ready.\n");
     aloop::bootMark("control ready");
     bool firstAudioReported = false;
+    int routeFollowLoops = 0;
 
     while (g_run.load()) {
         if (!firstAudioReported && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) != 0) {
@@ -256,6 +257,10 @@ int main(int argc, char** argv) {
         if (g_tapDumpRequested.exchange(false))
             fprintf(stderr, "[tap] %s %s\n", kDebugTapPath, aloop::AudioThread::dumpDebugTap(kDebugTapPath) ? "written" : "not written");
         if (audio.usbRecorder()) audio.usbRecorder()->poll();
+        if (++routeFollowLoops >= 2 * kControlLoopHz) {
+            routeFollowLoops = 0;
+            audio.followInstrumentRoute();
+        }
         usleep(1000000 / kControlLoopHz);
     }
 
