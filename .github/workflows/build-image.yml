@@ -18,6 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -207,17 +208,20 @@ jobs:
               [ -n "$id" ] && break
               sleep 5
             done
-            [ -n "$id" ] && gh run watch "$id" >/dev/null 2>&1
-            gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null
+            [ -n "$id" ] || gh run list --workflow "$1" --limit 1 >/dev/null || true
+            [ -n "$id" ] && gh run watch "$id" >/dev/null 2>&1 || true
+            gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null || true
           }
-          pick build-binary.yml >/dev/null
-          pick build-lv2.yml >/dev/null
+          BIN_RUN=$(pick build-binary.yml)
+          LV2_RUN=$(pick build-lv2.yml)
+          echo "binary run: ${BIN_RUN:-none}   lv2 run: ${LV2_RUN:-none}"
+          [ -n "$BIN_RUN" ] && [ -n "$LV2_RUN" ] || { echo "no successful build-binary and build-lv2 run to take the payload from" >&2; exit 1; }
+          gh run download "$BIN_RUN" -n aloop-aarch64-musl -D dl/bin
+          gh run download "$LV2_RUN" -n home-fx-lv2 -D dl/lv2/home-fx-lv2
+          gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2
+          gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb
           art() { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=5" -q '[.artifacts[] | select(.expired==false)][0].workflow_run.id'; }
           fetch() { R=$(art "$1"); if [ -z "$R" ] || [ "$R" = null ]; then echo "no unexpired artifact $1" >&2; exit 1; fi; echo "$1 from run $R"; gh run download "$R" -n "$1" -D "$2"; }
-          fetch aloop-aarch64-musl dl/bin
-          fetch home-fx-lv2 dl/lv2/home-fx-lv2
-          fetch guitar-lofi-fx-lv2 dl/lv2/guitar-lofi-fx-lv2
-          fetch delayverb-lv2 dl/delayverb
           if ! ls dl/armbian/*.img.xz >/dev/null 2>&1; then
             ARM_RUN=$(art armbian-opi-prime-pre618-image)
             if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else curl -fsSL "$OPI_ARMBIAN_URL" -o dl/armbian/armbian-opi-prime.img.xz; fi
