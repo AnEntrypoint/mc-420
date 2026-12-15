@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 
 #include "../../src/dsp/alsa_device_select.h"
+#include "../../src/dsp/usb_irq.h"
 
 static void mk(const std::string& p) { mkdir(p.c_str(), 0755); }
 static void put(const std::string& p, const std::string& text) {
@@ -192,6 +193,33 @@ int main() {
            aloop::ko2Present("KO3", kAlone) ? "yes" : "no", "no");
     expect("a KO2 match drops its trailing comment", aloop::cleanMatchValue("KO2   # the owner's card"), "KO2");
     expect("an AIR 192 match keeps its inner space", aloop::cleanMatchValue("AIR 192"), "AIR 192");
+
+    expect("the KO2 sysfs path names bus 6", std::to_string(aloop::usbBusOfSysfsPath("/sys/devices/platform/soc/1c1c400.usb/usb6/6-1/6-1:1.0")), "6");
+    expect("a card path with no USB bus has none", std::to_string(aloop::usbBusOfSysfsPath("/sys/devices/platform/sound/card0")), "-1");
+    expect("a two-digit USB bus is read whole", std::to_string(aloop::usbBusOfSysfsPath("/sys/devices/usb12/12-1")), "12");
+    expect("an over-long bus number is refused", std::to_string(aloop::usbBusOfSysfsPath("/sys/devices/usb1234567/x")), "-1");
+
+    const std::string irqText =
+        "  0:          0          0  GICv2  29 Edge      arch_timer\n"
+        "167:          0          0          0          0    GICv2 105 Level     ohci_hcd:usb8\n"
+        "170:   15260527          0          0          0    GICv2 109 Level     ohci_hcd:usb6\n"
+        "172:          0          0          0          0    GICv2 111 Level     ohci_hcd:usb10\n";
+    expect("the usb6 host controller is IRQ 170", std::to_string(aloop::irqOfAction(irqText, "ohci_hcd:usb6")), "170");
+    expect("usb1 does not match usb10", std::to_string(aloop::irqOfAction(irqText, "ohci_hcd:usb1")), "-1");
+    expect("usb10 is IRQ 172", std::to_string(aloop::irqOfAction(irqText, "ohci_hcd:usb10")), "172");
+    expect("another driver's name is not an OHCI IRQ", std::to_string(aloop::irqOfAction(irqText, "ehci_hcd:usb6")), "-1");
+
+    const std::string fproc = base + "/fproc";
+    mk(fproc);
+    const char* pids[] = { "9", "131", "132" };
+    const char* comms[] = { "irq/17-serial\n", "irq/168-ohci_hcd:usb5\n", "irq/170-ohci_hcd:usb6\n" };
+    for (int i = 0; i < 3; i++) {
+        mk(fproc + "/" + pids[i]);
+        put(fproc + "/" + pids[i] + "/comm", comms[i]);
+    }
+    expect("the usb6 IRQ thread is found by its IRQ number", std::to_string(aloop::tidOfIrqThread(170, fproc)), "132");
+    expect("IRQ 17 is not confused with IRQ 170", std::to_string(aloop::tidOfIrqThread(17, fproc)), "9");
+    expect("a missing IRQ thread is reported as not found", std::to_string(aloop::tidOfIrqThread(171, fproc)), "-1");
 
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;
