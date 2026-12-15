@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d844ad4defcd3c322ccd0007d008954db8e8fb2a">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=589b0223c1cb57cf6270cf148ad992cb17692ac3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1270,6 +1270,14 @@ rule is live on the device only after a hardware witness.</p>
 <p>Why: run 49493179042 (edf07d1f) failed in <code class="language-plaintext highlighter-rouge">opi-prime-image</code> at its payload step, exiting silently about 60 s in, after the <code class="language-plaintext highlighter-rouge">pick</code> retries. The <code class="language-plaintext highlighter-rouge">alpine-image</code> jobs of that run logged <code class="language-plaintext highlighter-rouge">binary run: none   lv2 run: none</code> and built images with no aloop binary and no LV2 bundles, masked by <code class="language-plaintext highlighter-rouge">continue-on-error</code>. The name lookup for <code class="language-plaintext highlighter-rouge">aloop-aarch64-musl</code> listed run 49490616721 (898cdf38) first, so the opi image would have carried an older binary. The cause of the CI <code class="language-plaintext highlighter-rouge">none</code> is not yet confirmed: the workflow grants only <code class="language-plaintext highlighter-rouge">contents: write</code>, the repository is public, and <code class="language-plaintext highlighter-rouge">pick</code> swallowed the <code class="language-plaintext highlighter-rouge">gh</code> error. The change grants <code class="language-plaintext highlighter-rouge">actions: read</code> and prints the <code class="language-plaintext highlighter-rouge">gh</code> error when no run is found.</p>
 
 <p>Witness: the edited payload step run locally against edf07d1f’s runs: binary run 49491836355, LV2 run 49491836395, download exit 0, <code class="language-plaintext highlighter-rouge">dl/bin/aloop</code> an aarch64 musl ELF. CI image witness: see the item 18 report.</p>
+
+<h2 id="adr-070--the-onboard-codec-is-not-a-plugged-in-interface-for-the-ko2-rule-2026-12-15">ADR-070 — The onboard codec is not a plugged-in interface for the KO2 rule (2026-12-15)</h2>
+
+<p>Decision: <code class="language-plaintext highlighter-rouge">ko2_device_match = EP40</code> in <code class="language-plaintext highlighter-rouge">config/aloop.conf</code> names the owner’s KO2, the teenage engineering EP-40 (card id <code class="language-plaintext highlighter-rouge">EP40</code>). The KO2 rule counts only USB-attached full-duplex cards (<code class="language-plaintext highlighter-rouge">/proc/asound/cardN/usbid</code> present) as other audio interfaces, through <code class="language-plaintext highlighter-rouge">pluggedAudioInterfaceCards</code> in <code class="language-plaintext highlighter-rouge">src/dsp/alsa_device_select.h</code>. <code class="language-plaintext highlighter-rouge">ko2IsSoleAudioInterface</code> and <code class="language-plaintext highlighter-rouge">selectAudioInterface</code> both use it. The onboard full-duplex codec (the H3 <code class="language-plaintext highlighter-rouge">Codec</code>, card 0) no longer keeps the KO2 from being the instrument.</p>
+
+<p>Why: owner rule, 2026-12-15 (dispatcher item 28). The rule is about plugged-in devices, and the H3 codec is on the board, not plugged in. Before this record the H3 counted as another interface, so the KO2 could never be the instrument on this board, even alone.</p>
+
+<p>Witness: <code class="language-plaintext highlighter-rouge">test/alsa-device-select</code> PASS. Seven cases are new (a KO2 alone beside the onboard codec is the instrument and the sole interface; no match name; a named KO2; only plugged-in cards count; an AIR 192 beside them; the KO2 beside an AIR 192 is not sole). Against the HEAD header, four of the new cases FAIL (<code class="language-plaintext highlighter-rouge">hw:0,0</code> where <code class="language-plaintext highlighter-rouge">hw:2,0</code> is expected). Not witnessed on hardware: the board runs the 5d98f328 binary, which predates the KO2 rule (ADR-068).</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 
