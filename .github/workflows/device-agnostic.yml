@@ -9,6 +9,8 @@ on:
       - 'test/input-routing/**'
       - 'src/control/clock_routing.h'
       - 'test/clock-routing/**'
+      - 'src/dsp/instrument_route.h'
+      - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
@@ -21,6 +23,8 @@ on:
       - 'test/input-routing/**'
       - 'src/control/clock_routing.h'
       - 'test/clock-routing/**'
+      - 'src/dsp/instrument_route.h'
+      - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
@@ -52,6 +56,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o clock-routing test/clock-routing/test.cpp
           ./clock-routing
+
+      - name: Instrument route follows plug and unplug while live
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o route-follow test/route-follow/test.cpp
+          ./route-follow
 
       - name: Native sample format conversion
         run: |
