@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c4f33690bb098b4bfc014eec57a40e90baa2af8d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d3b48285275ef7c8b22b42decaf10cabec351cda">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2821,6 +2821,24 @@ on references).</p>
   <li>Telemetry at uptime ~1345 s: capture PCM RUNNING with avail 0, playback XRUN. No USB error in dmesg after boot.</li>
   <li>Not the cause: the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link, the display, the 5 Hz control loop. 50 events per second matches the 50 Hz mains here; this is not tested.</li>
   <li>Late in the session an APC Key 25 appeared on <code class="language-plaintext highlighter-rouge">hw:2,0,0</code> and was bound (<code class="language-plaintext highlighter-rouge">[midi] reading hw:2,0,0 (APC Key 25 profile...)</code>). Stalls were present before it appeared.</li>
+</ul>
+
+<h2 id="ko2-capture-exclusion-2026-12-15">ko2-capture-exclusion-2026-12-15</h2>
+
+<p>Binary e249eeca (c4f33690, ADR-073). Restart: the owner’s PID stop had left a stale pidfile and OpenRC reported crashed, so the start needed <code class="language-plaintext highlighter-rouge">rc-service aloop zap</code> first.</p>
+
+<ul>
+  <li>Start log: <code class="language-plaintext highlighter-rouge">[audio] instrument route: hw:EP40,0</code>, then <code class="language-plaintext highlighter-rouge">[input] KO2 is the instrument: its capture is kept out of the master and cue mix</code>.</li>
+  <li>Telemetry <code class="language-plaintext highlighter-rouge">audio_peak</code> (in, out, master), no synth voices, note 60 injected with test/hardware/midi-inject.js for about 2 s:
+    <ul>
+      <li>before: in 0.2682, out 0.0, master 0.0</li>
+      <li>note-on, +2 s: in 0.1251, out 0.0, master 0.0; synth.voices 0, synth.engaged false</li>
+      <li>note-off, +3 s: in 0.2454, out 0.0, master 0.0</li>
+    </ul>
+  </li>
+  <li>The KO2 capture is live (in above zero) while master and cue stay silent: the exclusion holds in this window.</li>
+  <li>Not shown: the synth playing out (the note did not engage it). The xrun and stall counts keep rising at the item 30 rate (xruns 1524 to 1731 across the readings).</li>
+  <li>Host witness: input-routing PASS (12 new cases), alsa-device-select PASS.</li>
 </ul>
 
 
