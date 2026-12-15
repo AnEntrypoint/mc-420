@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a673236b04f2d72a051301b0e3b5f310c2b109ee">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f6ddb373e97f885882ebc9102dfafd9481d6cde5">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -168,7 +168,7 @@
   <li>SHIFT (<code class="language-plaintext highlighter-rouge">fx/monitorfold</code>) fold crossfades <code class="language-plaintext highlighter-rouge">fin</code> toward <code class="language-plaintext highlighter-rouge">prevLoopSum</code>, ramped over <code class="language-plaintext highlighter-rouge">kFoldRampSeconds</code>; its three consumers differ: Faust zones ramped, <code class="language-plaintext highlighter-rouge">freeXposeBuf</code> RAW <code class="language-plaintext highlighter-rouge">monitorFoldVal &gt; 0.5</code>, <code class="language-plaintext highlighter-rouge">loopDirectGateNow</code> one-pole 0.9355 per 64-sample reference block.</li>
   <li>Latency bias is MEASURED (<code class="language-plaintext highlighter-rouge">snd_pcm_delay</code> after <code class="language-plaintext highlighter-rouge">readi</code>, before <code class="language-plaintext highlighter-rouge">writei</code>, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from <code class="language-plaintext highlighter-rouge">combinedFold</code>: never guessed. (archive#latency-bias)</li>
   <li>Status screens (ADR-053, <code class="language-plaintext highlighter-rouge">docs/DISPLAYS.md</code>) read ONLY <code class="language-plaintext highlighter-rouge">snapshotTelemetry()</code> (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into <code class="language-plaintext highlighter-rouge">AudioThread::Telemetry</code>.</li>
-  <li>EP-40 xruns ~27/s with the KO2 IRQ thread at FIFO 90 (ADR-074); the 256-frame period trial stalled audio, so it stays off (ADR-075).</li>
+  <li>EP-40 (KO2) runs 256 x 4 periods by default (ADR-075): 0.025 xruns/s vs 50/s at 64 x 3 (archive#ko2-256x4-default-2026-12-15).</li>
 </ul>
 
 <h1 id="lv2-bundles-and-the-granulator">LV2 bundles and the granulator</h1>

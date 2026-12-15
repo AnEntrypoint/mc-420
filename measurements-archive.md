@@ -1564,3 +1564,13 @@ Binary b9d51f7d (48ffcfc4, ADR-074), then b87452d3 (6e0ece09, ADR-075 key off). 
 - Trial 6e0ece09 with `ko2_period_frames = 256`: `capture: 2 ch S16_LE, period 256, buffer 1024 frames`, the same for playback. `audio_samples` stayed at 0 over 7 s; `[diag-gap] readi ITSELF took=110.0ms (expected ~1.333ms)` repeated every 10 s. Window xruns 0 to 0, void (no audio ran).
 - Revert: key removed, `rc-service aloop restart` failed to stop the old process (SIGTERM not honoured while blocked in ALSA); kill -9 of the old pid, `rc-service aloop zap`, start. New build at period 64, buffer 192 frames; `audio_samples` 349312 to 456128 in about 4 s; `xruns_capture` reached 368 in the first 16 s.
 - Board state after this section: binary b87452d3 (6e0ece09), `/etc/aloop.conf` without `ko2_period_frames` (backup `/etc/aloop.conf.pre-item35`), previous binary kept as `/opt/aloop/aloop.48ffcfc4`.
+
+## ko2-256x4-default-2026-12-15
+
+Item 37. Build 77b552 (commit 6e46fbe3, CI run 49623103927), board EP-40 as KO2, `ko2_period_frames = 256`.
+- Start: `[audio] instrument start: 4 of 4 priming blocks written (prepare 0 0, capture start 0)`; `/proc/asound/card2/pcm0c` and `pcm0p` both RUNNING; `audio_samples` advancing.
+- SIGTERM: `kill -TERM` on the running aloop exited in 0.72 s with no kill -9 and no instance left (a1fbcedd).
+- 120 s window at 256 x 4, `xruns_capture` from `/run/aloop/status.json`: 0 to 3, 0.025 per second (wall 120.03 s, audio 119.95 s); `xruns_playback` delta 0; one pid; no stall line.
+- 64 x 3 on the same boot: 50 per second (dispatcher figure after the reboot, not re-measured here). Before the reboot, binary 48ffcfc4: 27.5 per second (archive#ko2-irq-priority-2026-12-15).
+- Start-order cause of the 2026-12-15 trial stall (archive#ko2-irq-priority-2026-12-15): the start threshold was the period, so playback waited for four blocks while capture waited for playback. Fixed by 4ff6a747 and 6e46fbe3.
+- ENOSYS: the board's musl `ld-musl-aarch64.so.1` implements `sched_setscheduler` as a stub that returns -ENOSYS (disassembly at 0x511f0). The raw syscall `sched_setattr` (aarch64 nr 274) is not stubbed, so the fallback in usb_irq.h works.
