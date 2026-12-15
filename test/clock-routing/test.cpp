@@ -1,0 +1,94 @@
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include <sys/stat.h>
+
+#include "../../src/control/clock_routing.h"
+
+static void mk(const std::string& p) { mkdir(p.c_str(), 0755); }
+static void put(const std::string& p, const std::string& text) {
+    FILE* f = fopen(p.c_str(), "w");
+    fputs(text.c_str(), f);
+    fclose(f);
+}
+
+struct Card { int index; const char* id; const char* name; bool midi; };
+
+static std::string makeTree(const std::string& root, const Card* cards, int n) {
+    mk(root);
+    std::string list;
+    for (int i = 0; i < n; i++) {
+        const Card& c = cards[i];
+        char line[256];
+        snprintf(line, sizeof line, "%2d [%-15s]: %s\n                      %s\n", c.index, c.id, c.name, c.name);
+        list += line;
+        std::string dir = root + "/card" + std::to_string(c.index);
+        mk(dir);
+        put(dir + "/id", std::string(c.id) + "\n");
+        if (c.midi) put(dir + "/midi0", "");
+    }
+    put(root + "/cards", list);
+    return root;
+}
+
+static int failures = 0;
+static void expect(const char* what, const std::string& got, const std::string& want) {
+    bool ok = got == want;
+    printf("%s %s: got %s want %s\n", ok ? "ok  " : "FAIL", what, got.c_str(), want.c_str());
+    if (!ok) failures++;
+}
+
+static std::string join(const std::vector<int>& v) {
+    if (v.empty()) return "none";
+    std::string s;
+    for (size_t i = 0; i < v.size(); i++) {
+        if (i) s += ",";
+        s += std::to_string(v[i]);
+    }
+    return s;
+}
+
+static bool noController(int) { return false; }
+static bool isKo2Card(int card) { return card == 2; }
+
+int main() {
+    char tmpl[] = "/tmp/clock-routing-XXXXXX";
+    std::string base = mkdtemp(tmpl);
+
+    const Card ko2Alone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", false },
+        { 2, "KO2", "KO2 Audio Interface", true },
+    };
+    const Card ko2WithAir[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", false },
+        { 2, "KO2", "KO2 Audio Interface", true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true },
+    };
+    const Card airAlone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", false },
+        { 2, "AIR192", "M-Audio AIR 192|4", true },
+    };
+    const std::string rKo2 = makeTree(base + "/ko2-alone", ko2Alone, 3);
+    const std::string rKo2Air = makeTree(base + "/ko2-air", ko2WithAir, 4);
+    const std::string rAir = makeTree(base + "/air-alone", airAlone, 3);
+
+    expect("KO2 alone: the KO2 gets MIDI clock",
+           join(aloop::clockOutputCards(aloop::cardIndexNamed("KO2", rKo2), -1, 8, noController, rKo2)), "2");
+    expect("KO2 with AIR 192: the KO2 gets MIDI clock, listed first, and so does the AIR 192",
+           join(aloop::clockOutputCards(aloop::cardIndexNamed("KO2", rKo2Air), -1, 8, noController, rKo2Air)), "2,3");
+    expect("KO2 with AIR 192, KO2 is the control surface and a known controller: the KO2 still gets clock",
+           join(aloop::clockOutputCards(aloop::cardIndexNamed("KO2", rKo2Air), 2, 8, isKo2Card, rKo2Air)), "2,3");
+    expect("KO2 with AIR 192, AIR 192 is the control surface: the KO2 still gets clock",
+           join(aloop::clockOutputCards(aloop::cardIndexNamed("KO2", rKo2Air), 3, 8, noController, rKo2Air)), "2");
+    expect("AIR 192 alone: no KO2 route, the AIR 192 gets clock as before",
+           join(aloop::clockOutputCards(aloop::cardIndexNamed("KO2", rAir), -1, 8, noController, rAir)), "2");
+
+    std::string cmd = "rm -rf " + base;
+    if (system(cmd.c_str()) != 0) return 2;
+    printf(failures ? "clock-routing: FAIL\n" : "clock-routing: PASS\n");
+    return failures ? 1 : 0;
+}
