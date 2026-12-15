@@ -50,7 +50,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 
 - Orange Pi image: networking is in the default runlevel, which starts its services one after another, so aloop starts after networking's foreground DHCP attempt (rc.log: networking, sshd, aloop). `local` does not wait for DHCP. The `if-up.d/dad` hook waits at most 1 s (`image/lib-boot-tree.sh`, archive#opi-boot-regression-2026-12-14).
 - OPi CI images carry no `authorized_keys`: `OPI_TEST_AUTHORIZED_KEYS` is unset in CI, so the card is keyed at flash time or key login fails.
-- Wi-Fi (r8723bs) runs with `rtw_power_mgnt=0 rtw_ips_mode=0` from `image/lib-boot-tree.sh`; that is a hypothesis for the SDIO transmit stalls until a 30-minute AP soak witnesses it (archive#opi-wifi-sdio-2026-12-13).
+- Wi-Fi (r8723bs) runs with `rtw_power_mgnt=0 rtw_ips_mode=0` from `image/lib-boot-tree.sh`; a hypothesis for SDIO transmit stalls until a 30-minute AP soak (archive#opi-wifi-sdio-2026-12-13).
 
 # Deploy, netboot, CI
 
@@ -85,7 +85,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - SHIFT (`fx/monitorfold`) fold crossfades `fin` toward `prevLoopSum`, ramped over `kFoldRampSeconds`; its three consumers differ: Faust zones ramped, `freeXposeBuf` RAW `monitorFoldVal > 0.5`, `loopDirectGateNow` one-pole 0.9355 per 64-sample reference block.
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)
 - Status screens (ADR-053, `docs/DISPLAYS.md`) read ONLY `snapshotTelemetry()` (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into `AudioThread::Telemetry`.
-- EP-40 stall storm (ADR-072): ~50/s; not MIDI/clock/Wi-Fi/Link/display (archive#ep40-stalls-2026-12-15).
+- EP-40 xruns ~27/s with the KO2 IRQ thread at FIFO 90 (ADR-074); the 256-frame period trial stalled audio, so it stays off (ADR-075).
 
 # LV2 bundles and the granulator
 
