@@ -95,6 +95,23 @@ int main() {
     expect("an unknown card keeps the two-period buffer",
            std::to_string(aloop::instrumentBufferPeriods("hw:7,0", r4)), "2");
 
+    const Card ko2[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "AIR192", "M-Audio AIR 192|4", true, true, true },
+        { 2, "KO2", "KO2 Audio Interface", true, true, true },
+    };
+    std::string r5 = makeTree(base + "/ko2", ko2, 3);
+    expect("a present KO2 is chosen over the AIR 192 match",
+           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("KO2", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:2,0");
+    expect("an absent KO2 leaves the AIR 192 match in place",
+           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("KO3", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:1,0");
+    expect("an empty KO2 match leaves the AIR 192 match in place",
+           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:1,0");
+    expect("KO2 is detected by its card name", aloop::ko2Present("KO2", r5) ? "yes" : "no", "yes");
+    expect("an absent KO2 is not detected", aloop::ko2Present("KO3", r5) ? "yes" : "no", "no");
+    expect("a KO2 match drops its trailing comment", aloop::cleanMatchValue("KO2   # the owner's card"), "KO2");
+    expect("an AIR 192 match keeps its inner space", aloop::cleanMatchValue("AIR 192"), "AIR 192");
+
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;
     printf(failures ? "alsa-device-select: FAIL\n" : "alsa-device-select: PASS\n");

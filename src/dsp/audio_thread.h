@@ -34,6 +34,7 @@ struct AudioConfig {
     std::string midiDevice = "auto";
     std::string instrumentDevice = "hw:0,0";
     std::string instrumentDeviceMatch = "";
+    std::string ko2DeviceMatch = "";
     std::string audioDevice = "hw:UAC2Gadget,0";
     std::string remoteToken = "";
     int latencyTrimSamples = 0;
