@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d3b48285275ef7c8b22b42decaf10cabec351cda">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a673236b04f2d72a051301b0e3b5f310c2b109ee">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -115,7 +115,7 @@
   </li>
   <li>Orange Pi image: networking is in the default runlevel, which starts its services one after another, so aloop starts after networking’s foreground DHCP attempt (rc.log: networking, sshd, aloop). <code class="language-plaintext highlighter-rouge">local</code> does not wait for DHCP. The <code class="language-plaintext highlighter-rouge">if-up.d/dad</code> hook waits at most 1 s (<code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>, archive#opi-boot-regression-2026-12-14).</li>
   <li>OPi CI images carry no <code class="language-plaintext highlighter-rouge">authorized_keys</code>: <code class="language-plaintext highlighter-rouge">OPI_TEST_AUTHORIZED_KEYS</code> is unset in CI, so the card is keyed at flash time or key login fails.</li>
-  <li>Wi-Fi (r8723bs) runs with <code class="language-plaintext highlighter-rouge">rtw_power_mgnt=0 rtw_ips_mode=0</code> from <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>; that is a hypothesis for the SDIO transmit stalls until a 30-minute AP soak witnesses it (archive#opi-wifi-sdio-2026-12-13).</li>
+  <li>Wi-Fi (r8723bs) runs with <code class="language-plaintext highlighter-rouge">rtw_power_mgnt=0 rtw_ips_mode=0</code> from <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>; a hypothesis for SDIO transmit stalls until a 30-minute AP soak (archive#opi-wifi-sdio-2026-12-13).</li>
 </ul>
 
 <h1 id="deploy-netboot-ci">Deploy, netboot, CI</h1>
@@ -168,7 +168,7 @@
   <li>SHIFT (<code class="language-plaintext highlighter-rouge">fx/monitorfold</code>) fold crossfades <code class="language-plaintext highlighter-rouge">fin</code> toward <code class="language-plaintext highlighter-rouge">prevLoopSum</code>, ramped over <code class="language-plaintext highlighter-rouge">kFoldRampSeconds</code>; its three consumers differ: Faust zones ramped, <code class="language-plaintext highlighter-rouge">freeXposeBuf</code> RAW <code class="language-plaintext highlighter-rouge">monitorFoldVal &gt; 0.5</code>, <code class="language-plaintext highlighter-rouge">loopDirectGateNow</code> one-pole 0.9355 per 64-sample reference block.</li>
   <li>Latency bias is MEASURED (<code class="language-plaintext highlighter-rouge">snd_pcm_delay</code> after <code class="language-plaintext highlighter-rouge">readi</code>, before <code class="language-plaintext highlighter-rouge">writei</code>, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from <code class="language-plaintext highlighter-rouge">combinedFold</code>: never guessed. (archive#latency-bias)</li>
   <li>Status screens (ADR-053, <code class="language-plaintext highlighter-rouge">docs/DISPLAYS.md</code>) read ONLY <code class="language-plaintext highlighter-rouge">snapshotTelemetry()</code> (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into <code class="language-plaintext highlighter-rouge">AudioThread::Telemetry</code>.</li>
-  <li>EP-40 stall storm (ADR-072): ~50/s; not MIDI/clock/Wi-Fi/Link/display (archive#ep40-stalls-2026-12-15).</li>
+  <li>EP-40 xruns ~27/s with the KO2 IRQ thread at FIFO 90 (ADR-074); the 256-frame period trial stalled audio, so it stays off (ADR-075).</li>
 </ul>
 
 <h1 id="lv2-bundles-and-the-granulator">LV2 bundles and the granulator</h1>

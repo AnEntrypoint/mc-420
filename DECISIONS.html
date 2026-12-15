@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d3b48285275ef7c8b22b42decaf10cabec351cda">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a673236b04f2d72a051301b0e3b5f310c2b109ee">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1308,6 +1308,26 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/input-routing</code> (<code class="language-plaintext highlighter-rouge">input-routing: PASS</code>): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; <code class="language-plaintext highlighter-rouge">deviceIsKo2</code> cases. Board: <code class="language-plaintext highlighter-rouge">[input] KO2 is the instrument: its capture is kept out of the master and cue mix</code> at route open; the board loop check is in archive#ko2-capture-exclusion-2026-12-15 (master and cue silent while the KO2 capture reads 0.12 to 0.27).</p>
 
 <p><strong>Supersedes</strong> the mix part of ADR-070 item 3 (forced processed-and-looped while the KO2 is the audio interface).</p>
+
+<h2 id="adr-074--the-ko2s-ohci-host-irq-thread-runs-at-sched_fifo-90-from-the-instrument-open-2026-12-15">ADR-074 — The KO2’s OHCI host IRQ thread runs at SCHED_FIFO 90 from the instrument open (2026-12-15)</h2>
+
+<p><strong>Context.</strong> On the board the EP-40 sits on bus usb6. Its host IRQ thread <code class="language-plaintext highlighter-rouge">irq/170-ohci_hcd:usb6</code> ran at SCHED_FIFO 50, below the aloop threads at 95, and ALSA capture <code class="language-plaintext highlighter-rouge">readi</code> waits on its URB completions. Baseline: 1894 xruns in 60 s, 1887 of them capture (about 31 per second).</p>
+
+<p><strong>Decision.</strong> When the opened instrument is the KO2, its bus N is read from the sysfs device path (<code class="language-plaintext highlighter-rouge">/sys/class/sound/cardN/device</code>, the <code class="language-plaintext highlighter-rouge">usbN</code> component). The IRQ of <code class="language-plaintext highlighter-rouge">ohci_hcd:usbN</code> comes from <code class="language-plaintext highlighter-rouge">/proc/interrupts</code> and its thread from the <code class="language-plaintext highlighter-rouge">irq/&lt;n&gt;-</code> comm prefix (<code class="language-plaintext highlighter-rouge">src/dsp/usb_irq.h</code>). That thread is set to SCHED_FIFO 90 once per bus and one line is logged: <code class="language-plaintext highlighter-rouge">[irq] ohci usbN host IRQ thread -&gt; SCHED_FIFO 90</code>. Nothing else changes.</p>
+
+<p><strong>Finding.</strong> On the board <code class="language-plaintext highlighter-rouge">sched_setscheduler</code> on that thread returns ENOSYS (Function not implemented) with the image’s musl. The raw <code class="language-plaintext highlighter-rouge">sched_setattr</code> syscall with the same policy and priority succeeds, so <code class="language-plaintext highlighter-rouge">setFifoPriority</code> tries sched_setscheduler first and sched_setattr second. The cause of the ENOSYS is not pinned down.</p>
+
+<p><strong>Witness.</strong> Board build 48ffcfc4 (binary b9d51f7d): the log line above; <code class="language-plaintext highlighter-rouge">/proc/132/stat</code> fields 40 and 41 read <code class="language-plaintext highlighter-rouge">90 1</code> (SCHED_FIFO, priority 90). Xruns over 120 s: 3295 capture, 27.5 per second, against 31 per second before (archive#ko2-irq-priority-2026-12-15). Still above 2 per second, so ADR-075 was tried.</p>
+
+<h2 id="adr-075--ko2_period_frames-an-opt-in-ko2-period-of-256-frames-x-4-periods-off-not-adopted-2026-12-15">ADR-075 — <code class="language-plaintext highlighter-rouge">ko2_period_frames</code>: an opt-in KO2 period of 256 frames x 4 periods, off, not adopted (2026-12-15)</h2>
+
+<p><strong>Context.</strong> Owner fallback when ADR-074 leaves more than 2 xruns per second: a 256-frame period with 4 periods, a 21 ms buffer in place of about 4 ms. The owner accepted that latency trade; the AGENTS rule on added audio-path latency still applies to anything that changes the default.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">[audio] ko2_period_frames</code> (unset: block_size and the device’s usual period count). When it is set and the instrument is the KO2, capture and playback open with that period and exactly 4 periods. Other instruments are unaffected. The repo <code class="language-plaintext highlighter-rouge">config/aloop.conf</code> keeps the key commented out.</p>
+
+<p><strong>Finding.</strong> On the board at 256 x 4 the audio thread stopped advancing: <code class="language-plaintext highlighter-rouge">audio_samples</code> stayed at 0 and <code class="language-plaintext highlighter-rouge">[diag-gap] readi ITSELF took=110 ms</code> repeated (expected about 1.3 ms). The start threshold is the period, so playback starts only after four blocks are written while the first <code class="language-plaintext highlighter-rouge">readi</code> waits for capture. That start order is the probable stall; it is not confirmed. The 0-xrun reading in that window is void because no audio ran. aloop did not stop on SIGTERM and needed kill -9.</p>
+
+<p><strong>Status.</strong> Reverted on the board: key removed, aloop restarted at period 64 (buffer 192 frames), audio advancing. Not adopted. The next step is a start threshold or head start that matches the period, then a new 120 s window; it changes the start order of the audio path and needs the owner’s go-ahead.</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 

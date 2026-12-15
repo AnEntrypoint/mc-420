@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d3b48285275ef7c8b22b42decaf10cabec351cda">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a673236b04f2d72a051301b0e3b5f310c2b109ee">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2839,6 +2839,18 @@ on references).</p>
   <li>The KO2 capture is live (in above zero) while master and cue stay silent: the exclusion holds in this window.</li>
   <li>Not shown: the synth playing out (the note did not engage it). The xrun and stall counts keep rising at the item 30 rate (xruns 1524 to 1731 across the readings).</li>
   <li>Host witness: input-routing PASS (12 new cases), alsa-device-select PASS.</li>
+</ul>
+
+<h2 id="ko2-irq-priority-2026-12-15">ko2-irq-priority-2026-12-15</h2>
+
+<p>Binary b9d51f7d (48ffcfc4, ADR-074), then b87452d3 (6e0ece09, ADR-075 key off). Baseline from the owner: 1894 xruns in 60 s, 1887 capture (about 31 per second).</p>
+
+<ul>
+  <li>Build 0caa06ba (binary e0dde33e): <code class="language-plaintext highlighter-rouge">[irq] ohci_hcd:usb6 host IRQ thread -&gt; SCHED_FIFO 90 refused: Function not implemented</code> (sched_setscheduler); thread 132 <code class="language-plaintext highlighter-rouge">irq/170-ohci_hcd:usb6</code> stayed at priority 50. Build 48ffcfc4 (binary b9d51f7d, sched_setattr fallback): <code class="language-plaintext highlighter-rouge">[irq] ohci usb6 host IRQ thread -&gt; SCHED_FIFO 90</code>; thread 132 reads priority 90, policy 1.</li>
+  <li>Window (one, 120 s, about 10 s after start, <code class="language-plaintext highlighter-rouge">/run/aloop/status.json</code>): <code class="language-plaintext highlighter-rouge">xruns_capture</code> 278 to 3573 = 3295, which is 27.5 per second. <code class="language-plaintext highlighter-rouge">xruns</code> 281 to 3599, <code class="language-plaintext highlighter-rouge">stalls.readi</code> 279 to 3574.</li>
+  <li>Trial 6e0ece09 with <code class="language-plaintext highlighter-rouge">ko2_period_frames = 256</code>: <code class="language-plaintext highlighter-rouge">capture: 2 ch S16_LE, period 256, buffer 1024 frames</code>, the same for playback. <code class="language-plaintext highlighter-rouge">audio_samples</code> stayed at 0 over 7 s; <code class="language-plaintext highlighter-rouge">[diag-gap] readi ITSELF took=110.0ms (expected ~1.333ms)</code> repeated every 10 s. Window xruns 0 to 0, void (no audio ran).</li>
+  <li>Revert: key removed, <code class="language-plaintext highlighter-rouge">rc-service aloop restart</code> failed to stop the old process (SIGTERM not honoured while blocked in ALSA); kill -9 of the old pid, <code class="language-plaintext highlighter-rouge">rc-service aloop zap</code>, start. New build at period 64, buffer 192 frames; <code class="language-plaintext highlighter-rouge">audio_samples</code> 349312 to 456128 in about 4 s; <code class="language-plaintext highlighter-rouge">xruns_capture</code> reached 368 in the first 16 s.</li>
+  <li>Board state after this section: binary b87452d3 (6e0ece09), <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code> without <code class="language-plaintext highlighter-rouge">ko2_period_frames</code> (backup <code class="language-plaintext highlighter-rouge">/etc/aloop.conf.pre-item35</code>), previous binary kept as <code class="language-plaintext highlighter-rouge">/opt/aloop/aloop.48ffcfc4</code>.</li>
 </ul>
 
 
