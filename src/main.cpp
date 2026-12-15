@@ -1,3 +1,4 @@
+#include "dsp/alsa_device_select.h"
 #include "dsp/audio_thread.h"
 #include "dsp/boot_marks.h"
 #include "dsp/cpu_class.h"
@@ -145,13 +146,8 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " audio_device = %199s", s) == 1) cfg.audioDevice = s;
         else if (sscanf(line, " instrument_device = %199s", s) == 1) cfg.instrumentDevice = s;
         else if (sscanf(line, " latency_trim_samples = %d", &v) == 1) cfg.latencyTrimSamples = v;
-        else if (sscanf(line, " instrument_device_match = %199[^\n\r]", s) == 1) {
-            std::string m(s);
-            size_t hashPos = m.find('#');
-            if (hashPos != std::string::npos) m.erase(hashPos);
-            while (!m.empty() && (m.back() == ' ' || m.back() == '\t')) m.pop_back();
-            cfg.instrumentDeviceMatch = m;
-        }
+        else if (sscanf(line, " instrument_device_match = %199[^\n\r]", s) == 1) cfg.instrumentDeviceMatch = aloop::cleanMatchValue(s);
+        else if (sscanf(line, " ko2_device_match = %199[^\n\r]", s) == 1) cfg.ko2DeviceMatch = aloop::cleanMatchValue(s);
         else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
             cfg.linkEnabled = (strcmp(s, "true") == 0 || strcmp(s, "1") == 0 ||

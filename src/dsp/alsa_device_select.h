@@ -57,6 +57,33 @@ inline int instrumentBufferPeriods(const std::string& dev, const std::string& pr
     return isFullSpeedUsbDevice(dev, procRoot) ? 3 : 2;
 }
 
+inline bool ko2Present(const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
+    if (ko2Match.empty()) return false;
+    std::ifstream cards(procRoot + "/cards");
+    std::string line;
+    while (std::getline(cards, line)) {
+        std::istringstream iss(line);
+        int index = -1;
+        iss >> index;
+        if (iss.fail() || index < 0) continue;
+        if (line.find(ko2Match) != std::string::npos) return true;
+    }
+    return false;
+}
+
+inline std::string activeInstrumentMatch(const std::string& ko2Match, const std::string& instrumentMatch,
+                                         const std::string& procRoot = "/proc/asound") {
+    return ko2Present(ko2Match, procRoot) ? ko2Match : instrumentMatch;
+}
+
+inline std::string cleanMatchValue(const char* raw) {
+    std::string m(raw);
+    size_t hashPos = m.find('#');
+    if (hashPos != std::string::npos) m.erase(hashPos);
+    while (!m.empty() && (m.back() == ' ' || m.back() == '\t')) m.pop_back();
+    return m;
+}
+
 inline std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName,
                                            const std::string& excludeDevice, bool logMiss,
                                            const std::string& procRoot = "/proc/asound") {
