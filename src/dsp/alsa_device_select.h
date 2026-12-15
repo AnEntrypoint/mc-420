@@ -109,12 +109,19 @@ inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, co
     return out;
 }
 
+inline std::vector<int> pluggedAudioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound") {
+    std::vector<int> out;
+    for (int card : audioInterfaceCards(excludeDevice, procRoot))
+        if (pathExists(procRoot + "/card" + std::to_string(card) + "/usbid")) out.push_back(card);
+    return out;
+}
+
 inline bool ko2IsSoleAudioInterface(const std::string& ko2Match, const std::string& excludeDevice,
                                     const std::string& procRoot = "/proc/asound") {
     const int ko2 = cardIndexNamed(ko2Match, procRoot);
     if (ko2 < 0) return false;
-    const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot);
-    return audio.size() == 1 && audio[0] == ko2;
+    const std::vector<int> plugged = pluggedAudioInterfaceCards(excludeDevice, procRoot);
+    return plugged.size() == 1 && plugged[0] == ko2;
 }
 
 inline std::string resolveInstrumentDeviceSkipping(const std::string& configured, const std::string& matchName,
@@ -168,9 +175,10 @@ inline std::string selectAudioInterface(const std::string& configured, const std
                                         const std::string& ko2Match, const std::string& excludeDevice,
                                         bool logMiss, const std::string& procRoot = "/proc/asound") {
     const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot);
+    const std::vector<int> plugged = pluggedAudioInterfaceCards(excludeDevice, procRoot);
     const int ko2 = cardIndexNamed(ko2Match, procRoot);
     bool otherAudio = false;
-    for (int card : audio)
+    for (int card : plugged)
         if (card != ko2) otherAudio = true;
     const int named = cardIndexOfDevice(configured, procRoot);
     if (named >= 0 && std::find(audio.begin(), audio.end(), named) != audio.end()) {
@@ -180,7 +188,7 @@ inline std::string selectAudioInterface(const std::string& configured, const std
         }
         if (logMiss) fprintf(stderr, "[audio] instrument_device %s is the KO2 while another audio interface is plugged in -- skipped (KO2 rule)\n", configured.c_str());
     }
-    if (audio.size() == 1 && audio[0] == ko2)
+    if (plugged.size() == 1 && plugged[0] == ko2)
         return resolveInstrumentDevice(configured, ko2Match, excludeDevice, logMiss, procRoot);
     return resolveInstrumentDeviceSkipping(configured, instrumentMatch, excludeDevice, ko2Match, logMiss, procRoot);
 }
