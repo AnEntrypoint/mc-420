@@ -308,6 +308,7 @@ struct InstrumentPcm {
     int playCh = 0;
     unsigned rate = 0;
     int periods = 2;
+    int periodFrames = 0;
     std::string dev;
     std::string cardId;
     bool ko2 = false;
@@ -315,7 +316,7 @@ struct InstrumentPcm {
 static InstrumentPcm g_instrument;
 
 static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period, int periods,
-                                   aloop::PcmFormat& fmtOut, int& chOut) {
+                                   aloop::PcmFormat& fmtOut, int& chOut, int& periodOut) {
     static const snd_pcm_format_t kAlsa[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_FLOAT_LE,
                                               SND_PCM_FORMAT_S24_3LE, SND_PCM_FORMAT_S16_LE };
     static const aloop::PcmFormat kOurs[] = { aloop::PcmFormat::S32, aloop::PcmFormat::S24In32, aloop::PcmFormat::Float32,
@@ -363,6 +364,7 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
             (unsigned long)periodFrames, (unsigned long)bufSize);
     fmtOut = kOurs[fi];
     chOut = (int)ch;
+    periodOut = (int)periodFrames;
     return true;
 }
 
@@ -370,8 +372,8 @@ static constexpr int kHeadStartPeriods = 1;
 
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
     for (int periods = aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev); periods <= 4; periods++) {
-        if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh)) continue;
-        if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh)) continue;
+        if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh, in.periodFrames)) continue;
+        if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh, in.periodFrames)) continue;
         in.periods = periods;
         in.rate = rate;
         return true;
@@ -870,16 +872,31 @@ static void* worker(void*) {
         g_debugTap.configure(&samplePool(), g_cfg.debugTapSeconds * g_cfg.sampleRate / N * N);
         uint64_t tapLateSeen = 0;
         bool captureXrunLastBlock = false;
+        auto playbackPrimeBlocks = [&]() {
+            const InstrumentPcm* act = g_instrumentRoute.active();
+            return act ? act->periodFrames / N : 0;
+        };
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
             snd_pcm_drop(play);
             snd_pcm_prepare(cap);
             snd_pcm_prepare(play);
             snd_pcm_start(cap);
-            for (int period = 0; period < kHeadStartPeriods + 1; period++)
+            const int blocks = std::max(kHeadStartPeriods + 1, playbackPrimeBlocks());
+            for (int period = 0; period < blocks; period++)
+                snd_pcm_writei(play, headStartSilence.data(), N);
+        };
+        auto startDuplex = [&]() {
+            const int blocks = playbackPrimeBlocks();
+            if (blocks < 2) return;
+            snd_pcm_prepare(cap);
+            snd_pcm_prepare(play);
+            snd_pcm_start(cap);
+            for (int period = 0; period < blocks; period++)
                 snd_pcm_writei(play, headStartSilence.data(), N);
         };
         if (g_cfg.duplexRestart) restartDuplex();
+        else startDuplex();
         while (g_running.load()) {
             if (g_instrumentRoute.hasStaged()) {
                 if (const InstrumentPcm* next = g_instrumentRoute.swapIfStaged()) {
