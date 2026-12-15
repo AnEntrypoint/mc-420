@@ -221,6 +221,13 @@ int main() {
     expect("IRQ 17 is not confused with IRQ 170", std::to_string(aloop::tidOfIrqThread(17, fproc)), "9");
     expect("a missing IRQ thread is reported as not found", std::to_string(aloop::tidOfIrqThread(171, fproc)), "-1");
 
+    expect("KO2 with a 256-frame period: the period is 256", std::to_string(aloop::instrumentPeriodFrames(true, 256, 64)), "256");
+    expect("KO2 without the key: the period is the block size", std::to_string(aloop::instrumentPeriodFrames(true, 0, 64)), "64");
+    expect("another instrument ignores the KO2 period", std::to_string(aloop::instrumentPeriodFrames(false, 256, 64)), "64");
+    expect("KO2 with the key: four periods", std::to_string(aloop::instrumentFirstPeriods(true, 256, "hw:1,0", r4)), "4");
+    expect("KO2 without the key: full-speed USB keeps three periods", std::to_string(aloop::instrumentFirstPeriods(true, 0, "hw:1,0", r4)), "3");
+    expect("another full-speed instrument keeps three periods with the key", std::to_string(aloop::instrumentFirstPeriods(false, 256, "hw:1,0", r4)), "3");
+
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;
     printf(failures ? "alsa-device-select: FAIL\n" : "alsa-device-select: PASS\n");

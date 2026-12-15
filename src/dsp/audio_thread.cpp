@@ -369,7 +369,7 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
 static constexpr int kHeadStartPeriods = 1;
 
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
-    for (int periods = aloop::instrumentBufferPeriods(in.dev); periods <= 4; periods++) {
+    for (int periods = aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev); periods <= 4; periods++) {
         if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh)) continue;
         if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh)) continue;
         in.periods = periods;
@@ -430,17 +430,19 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
     const InstrumentPcm* act = g_instrumentRoute.active();
     InstrumentPcm* in = new InstrumentPcm;
     in->dev = "hw:" + cardId + ",0";
+    in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch);
+    const int period = aloop::instrumentPeriodFrames(in->ko2, g_cfg.ko2PeriodFrames, g_cfg.blockSize);
     bool ok = snd_pcm_open(&in->cap, in->dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
               snd_pcm_open(&in->play, in->dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0;
     if (ok && act) {
-        ok = configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, g_cfg.blockSize) && sameInstrumentShape(*in, *act);
+        ok = configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, period) && sameInstrumentShape(*in, *act);
         if (!ok)
             fprintf(stderr, "[audio] standby %s not taken: it cannot run the running shape (%u Hz, %d/%d ch, %d periods) -- the running device stays\n",
                     in->dev.c_str(), act->rate, act->capCh, act->playCh, act->periods);
     } else if (ok) {
         int capWant = 0, playWant = 0;
         instrumentChannelWants(capWant, playWant);
-        ok = configureInstrument(*in, g_cfg.blockSize, capWant, playWant);
+        ok = configureInstrument(*in, period, capWant, playWant);
         if (ok) g_cfg.sampleRate = (int)in->rate;
     }
     if (!ok) {
@@ -448,7 +450,6 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
         return nullptr;
     }
     in->cardId = cardId;
-    in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch);
     return in;
 }
 
