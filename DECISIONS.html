@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ce5f3681b30afeffe433c292395504e216ea3b5e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=72f482b0ed52718405c24705b4296223c996d8d3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1286,6 +1286,16 @@ rule is live on the device only after a hardware witness.</p>
 <p>Why: owner rule, 2026-12-15 (dispatcher item 29). On the board the EP-40 (the KO2) was opened as the control surface on its raw MIDI port <code class="language-plaintext highlighter-rouge">hw:1,0,0</code> with the “unrecognised” map. The KO2 receives MIDI clock; it is not a controller. The APC Key 25 is not on USB (lsusb shows only the EP-40), so the reader stays idle until it is plugged in and its cable and power are checked.</p>
 
 <p>Witness: <code class="language-plaintext highlighter-rouge">test/control-bind</code> PASS, seven cases on fake <code class="language-plaintext highlighter-rouge">/proc/asound</code> trees. The board tree (EP-40 raw port only) binds nothing. An APC Key 25 beside the EP-40 binds card 2 alone. An APC Key 25 with no rawmidi port, an APC mini, and an empty tree bind nothing. <code class="language-plaintext highlighter-rouge">midi.cpp</code> passes <code class="language-plaintext highlighter-rouge">-fsyntax-only -Wall -Wextra</code> against an ALSA stub that declares the rawmidi calls. Not witnessed on hardware: the APC Key 25 is not connected.</p>
+
+<h2 id="adr-072--stall-counters-witness-the-instrument-reads-midi_clock--0-is-the-diagnostic-switch-2026-12-15">ADR-072 — Stall counters witness the instrument reads; <code class="language-plaintext highlighter-rouge">midi_clock = 0</code> is the diagnostic switch (2026-12-15)</h2>
+
+<p>Decision: <code class="language-plaintext highlighter-rouge">telemetry</code> reports <code class="language-plaintext highlighter-rouge">stalls.readi</code> and <code class="language-plaintext highlighter-rouge">stalls.writei</code>, the count of readi and writei calls that block over 5 ms (<code class="language-plaintext highlighter-rouge">AudioThread::Telemetry</code>, one compare per call on the audio thread). <code class="language-plaintext highlighter-rouge">midi_clock = 0</code> in <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code> does not start the KO2 MIDI clock thread; the default is on, so behaviour is unchanged.</p>
+
+<p>Why: item 30 (dispatcher, 2026-12-15). The EP-40 instrument logs readi ITSELF ~10 ms and writei ~7.8 ms stalls, but <code class="language-plaintext highlighter-rouge">diagGapAllow()</code> limits the log to about six lines per minute, so the log cannot count them. The owner asked for the source and a per-minute witness.</p>
+
+<p>Witness: <code class="language-plaintext highlighter-rouge">archive#ep40-stalls-2026-12-15</code>. The stall rate is ~50/s on every build tested, and it stays at ~50/s with the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link and the display each switched off. None of them is the source. The earlier 0-new-xruns window (uptime 826 s) did not recur.</p>
+
+<p>Open: the source is outside the software tested. The next witness is a hardware item (PSU, USB cable and hub), with the same <code class="language-plaintext highlighter-rouge">stalls</code> counter before and after.</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 

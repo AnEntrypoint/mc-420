@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ce5f3681b30afeffe433c292395504e216ea3b5e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=72f482b0ed52718405c24705b4296223c996d8d3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2806,6 +2806,21 @@ on references).</p>
   <li>Reading: moving the Wi-Fi and NIC IRQs off CPU0 does not reduce the gap rate, so the SDIO/CPU0 contention hypothesis is not the cause. Station association does not change the rate either (16 against 11 per 240 s). The rate in these quiet states was about 4 per min, against about 0.2 per min over the first 3.3 h. The state that moved it is not identified.</li>
   <li>Baseline 2a8eb929 (see <code class="language-plaintext highlighter-rouge">archive#opi-xrun-rate-2026-12-13</code> and the 1 Hz poll note above): matched 10-minute runs recorded 2219 xruns in 599 s and 49 diag-gap lines in 180 s. This image has 7 xruns in about 4 h. The gaps were already present in 2a8eb929 at a much higher xrun rate, so they are not new. The two builds may differ in the limiter, so the line counts are not strictly comparable.</li>
   <li>Not done: an unlimited gap counter in telemetry (a code change, needs a CI build to witness). The IRQ steering experiment is reverted on the board.</li>
+</ul>
+
+<h2 id="ep40-stalls-2026-12-15">ep40-stalls-2026-12-15</h2>
+
+<p>Stall counters (<code class="language-plaintext highlighter-rouge">stalls.readi</code>/<code class="language-plaintext highlighter-rouge">stalls.writei</code>, ADR-072) on the instrument <code class="language-plaintext highlighter-rouge">hw:EP40,0</code> (48 kHz, 64-frame periods, Orange Pi Prime at 192.168.137.99, kernel 6.18.64-aloop-rt). Each row is a 180 s window, read from UDP <code class="language-plaintext highlighter-rouge">status</code> at its start and end. Rates are per minute.</p>
+
+<ul>
+  <li>5d98f328 (pre-item-28), MIDI reader bound to the EP-40 raw port: xruns 3000/min.</li>
+  <li>6326f053 (de2acec7 + ce5f3681, MIDI reader unbound): 2989/min with every service on; 2965 with autoap stopped; 2989 after autoap restart; 2989 with wlan0 down and hostapd and autoap stopped.</li>
+  <li>3a899f54 (91662f70): 2216 with the default (KO2 clock on); 2999.8 with <code class="language-plaintext highlighter-rouge">midi_clock = 0</code>; 2999.9 with <code class="language-plaintext highlighter-rouge">midi_clock = 0</code> and <code class="language-plaintext highlighter-rouge">[link] enabled = false</code>; 2988.9 with those and <code class="language-plaintext highlighter-rouge">display = off</code>. Conf restored to default afterwards.</li>
+  <li>readi, writei and xruns agree within 1 per window. The rate is steady at 49.7 to 50.1 per second in every window.</li>
+  <li>Log: <code class="language-plaintext highlighter-rouge">[audio] instrument route: hw:EP40,0</code>. With clock on, <code class="language-plaintext highlighter-rouge">[midi-clock] sending clock to hw:1,0,0</code>; with <code class="language-plaintext highlighter-rouge">midi_clock = 0</code> there is no <code class="language-plaintext highlighter-rouge">[midi-clock] started</code>.</li>
+  <li>Telemetry at uptime ~1345 s: capture PCM RUNNING with avail 0, playback XRUN. No USB error in dmesg after boot.</li>
+  <li>Not the cause: the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link, the display, the 5 Hz control loop. 50 events per second matches the 50 Hz mains here; this is not tested.</li>
+  <li>Late in the session an APC Key 25 appeared on <code class="language-plaintext highlighter-rouge">hw:2,0,0</code> and was bound (<code class="language-plaintext highlighter-rouge">[midi] reading hw:2,0,0 (APC Key 25 profile...)</code>). Stalls were present before it appeared.</li>
 </ul>
 
 
