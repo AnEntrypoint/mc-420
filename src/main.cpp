@@ -188,6 +188,7 @@ int main(int argc, char** argv) {
     signal(SIGUSR2, onTapSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
+    aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
     {
         const int cores = aloop::configuredCpuCount();
         const CoreLayout layout = defaultCoreLayout(cores);
