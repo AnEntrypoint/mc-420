@@ -12,18 +12,24 @@ static void put(const std::string& p, const std::string& text) {
     fclose(f);
 }
 
-static const char kCardsWithKo2[] =
-    " 1 [AIR192         ]: USB-Audio - M-Audio AIR 192|4\n"
-    "                      M-Audio AIR 192|4\n"
-    " 2 [KO2            ]: USB-Audio - KO2 Audio Interface\n"
-    "                      KO2 Audio Interface\n";
-static const char kCardsWithoutKo2[] =
-    " 1 [AIR192         ]: USB-Audio - M-Audio AIR 192|4\n"
-    "                      M-Audio AIR 192|4\n";
+struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; };
 
-static std::string makeProc(const std::string& root, const char* cards) {
+static std::string makeTree(const std::string& root, const Card* cards, int n) {
     mk(root);
-    put(root + "/cards", cards);
+    std::string list;
+    for (int i = 0; i < n; i++) {
+        const Card& c = cards[i];
+        char line[256];
+        snprintf(line, sizeof line, "%2d [%-15s]: %s\n                      %s\n", c.index, c.id, c.name, c.name);
+        list += line;
+        std::string dir = root + "/card" + std::to_string(c.index);
+        mk(dir);
+        put(dir + "/id", std::string(c.id) + "\n");
+        if (c.capture) { mk(dir + "/pcm0c"); put(dir + "/pcm0c/info", "x\n"); }
+        if (c.playback) { mk(dir + "/pcm0p"); put(dir + "/pcm0p/info", "x\n"); }
+        if (c.usb) put(dir + "/usbid", "0000:0000\n");
+    }
+    put(root + "/cards", list);
     return root;
 }
 
@@ -40,46 +46,64 @@ static std::string bits(const bool* v, int n) {
     return s;
 }
 
+static std::string pressed(bool current, bool forced) {
+    const bool v[1] = { aloop::toggledInputRecordable(current, forced) };
+    return bits(v, 1);
+}
+
 int main() {
     char tmpl[] = "/tmp/input-routing-XXXXXX";
     std::string base = mkdtemp(tmpl);
-    const std::string withKo2 = makeProc(base + "/ko2", kCardsWithKo2);
-    const std::string withoutKo2 = makeProc(base + "/air", kCardsWithoutKo2);
     const std::string modes = base + "/input_modes";
+    const std::string missing = base + "/no-such-modes";
+    const std::string gadget = "hw:UAC2Gadget,0";
     const bool processed[2] = { true, true };
-    const bool passthrough[2] = { false, false };
     bool out[2] = { false, false };
 
+    const Card ko2Alone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "KO2", "KO2 Audio Interface", true, true, true },
+    };
+    const Card ko2WithAir[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "KO2", "KO2 Audio Interface", true, true, true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    const Card airAlone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    const std::string rKo2 = makeTree(base + "/ko2-alone", ko2Alone, 3);
+    const std::string rKo2Air = makeTree(base + "/ko2-air", ko2WithAir, 4);
+    const std::string rAir = makeTree(base + "/air-alone", airAlone, 3);
+
     put(modes, "00\n");
-    aloop::loadInputModes(out, 2, processed, "KO2", modes.c_str(), withoutKo2);
-    expect("no KO2 keeps the stored passthrough modes", bits(out, 2), "00");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, modes.c_str(), rKo2);
+    expect("KO2 alone: both inputs forced processed-looped over a stored passthrough", bits(out, 2), "11");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, modes.c_str(), rKo2);
+    expect("KO2 alone: the forced modes hold on a second load, as after a restart", bits(out, 2), "11");
+    expect("KO2 alone: a pad press on a forced input stays processed-looped", pressed(true, true), "1");
+    expect("KO2 alone: a pad press on a forced passthrough input restores processed-looped", pressed(false, true), "1");
+    aloop::loadInputModes(out, 2, processed, "", gadget, modes.c_str(), rKo2);
+    expect("KO2 alone with no KO2 match configured: nothing is forced", bits(out, 2), "00");
 
-    aloop::loadInputModes(out, 2, processed, "KO2", modes.c_str(), withKo2);
-    expect("a present KO2 forces both inputs processed-looped over stored passthrough", bits(out, 2), "11");
-    aloop::loadInputModes(out, 2, processed, "KO2", modes.c_str(), withKo2);
-    expect("the forced modes hold on a second load, as after a service restart", bits(out, 2), "11");
-
+    put(modes, "00\n");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, modes.c_str(), rKo2Air);
+    expect("KO2 with AIR 192: the stored passthrough modes apply, nothing is forced", bits(out, 2), "00");
     put(modes, "10\n");
-    aloop::loadInputModes(out, 2, processed, "KO2", modes.c_str(), withoutKo2);
-    expect("no KO2 keeps a stored mixed mode", bits(out, 2), "10");
-    aloop::loadInputModes(out, 2, passthrough, "", modes.c_str(), withKo2);
-    expect("an empty KO2 match never forces", bits(out, 2), "10");
-    aloop::loadInputModes(out, 2, passthrough, "KO3", modes.c_str(), withKo2);
-    expect("a configured KO2 that is not attached does not force", bits(out, 2), "10");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, modes.c_str(), rKo2Air);
+    expect("KO2 with AIR 192: the stored mixed mode applies as the owner set it", bits(out, 2), "10");
+    expect("KO2 with AIR 192: a pad press still toggles processed-looped to passthrough", pressed(true, false), "0");
 
-    aloop::loadInputModes(out, 2, passthrough, "KO2", (base + "/missing").c_str(), withKo2);
-    expect("a present KO2 forces even with no stored file", bits(out, 2), "11");
-    aloop::loadInputModes(out, 2, passthrough, "KO2", (base + "/missing").c_str(), withoutKo2);
-    expect("no KO2 and no stored file keeps the boot defaults", bits(out, 2), "00");
-
-    const bool t1[1] = { aloop::toggledInputRecordable(true, true) };
-    expect("a pad press on a forced input stays processed-looped", bits(t1, 1), "1");
-    const bool t2[1] = { aloop::toggledInputRecordable(false, true) };
-    expect("a pad press on a forced passthrough input restores processed-looped", bits(t2, 1), "1");
-    const bool t3[1] = { aloop::toggledInputRecordable(true, false) };
-    expect("an unforced pad press sends processed-looped to passthrough", bits(t3, 1), "0");
-    const bool t4[1] = { aloop::toggledInputRecordable(false, false) };
-    expect("an unforced pad press sends passthrough back to processed-looped", bits(t4, 1), "1");
+    put(modes, "00\n");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, modes.c_str(), rAir);
+    expect("AIR 192 alone: the stored passthrough modes apply", bits(out, 2), "00");
+    expect("AIR 192 alone: a pad press passthrough returns to processed-looped", pressed(false, false), "1");
+    aloop::loadInputModes(out, 2, processed, "KO2", gadget, missing.c_str(), rAir);
+    expect("AIR 192 alone with no stored file: the boot defaults apply", bits(out, 2), "11");
 
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;

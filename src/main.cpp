@@ -189,6 +189,7 @@ int main(int argc, char** argv) {
 
     aloop::AudioConfig cfg = loadConfig(configPath);
     aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
+    aloop::audioDeviceConfig() = cfg.audioDevice;
     {
         const int cores = aloop::configuredCpuCount();
         const CoreLayout layout = defaultCoreLayout(cores);

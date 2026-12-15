@@ -8,8 +8,9 @@
 
 namespace aloop {
 
-inline bool inputsForcedRecordable(const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
-    return ko2Present(ko2Match, procRoot);
+inline bool inputsForcedRecordable(const std::string& ko2Match, const std::string& excludeDevice,
+                                   const std::string& procRoot = "/proc/asound") {
+    return ko2IsSoleAudioInterface(ko2Match, excludeDevice, procRoot);
 }
 
 inline bool toggledInputRecordable(bool current, bool forced) {
@@ -17,8 +18,9 @@ inline bool toggledInputRecordable(bool current, bool forced) {
 }
 
 inline void loadInputModes(bool* out, int count, const bool* defaults, const std::string& ko2Match,
-                           const char* modesPath, const std::string& procRoot = "/proc/asound") {
-    if (inputsForcedRecordable(ko2Match, procRoot)) {
+                           const std::string& excludeDevice, const char* modesPath,
+                           const std::string& procRoot = "/proc/asound") {
+    if (inputsForcedRecordable(ko2Match, excludeDevice, procRoot)) {
         for (int c = 0; c < count; c++) out[c] = true;
         return;
     }
