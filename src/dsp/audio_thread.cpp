@@ -9,6 +9,7 @@
 #include "loop_engine.h"
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
+#include "instrument_route.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
 #include "cpu_class.h"
@@ -306,6 +307,7 @@ struct InstrumentPcm {
     unsigned rate = 0;
     int periods = 2;
     std::string dev;
+    std::string cardId;
 };
 static InstrumentPcm g_instrument;
 static constexpr int kAlsaOpenSeconds = 30;
@@ -426,6 +428,7 @@ static void openInstrument(int period, int capWant, int playWant) {
                     in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period,
                     in.periods, aloop::isFullSpeedUsbDevice(in.dev) ? " (full-speed USB)" : "");
             g_cfg.sampleRate = (int)in.rate;
+            in.cardId = aloop::cardIdAtIndex(aloop::cardIndexOfDevice(in.dev));
             g_instrument = in;
             return;
         }
@@ -443,6 +446,61 @@ static void openInstrument(int period, int capWant, int playWant) {
     in.play = nullptr;
     g_instrument = in;
 }
+
+static aloop::InstrumentRoute<InstrumentPcm> g_instrumentRoute{nullptr};
+static constexpr int kStandbyRetryFollows = 5;
+
+static bool sameInstrumentShape(const InstrumentPcm& a, const InstrumentPcm& b) {
+    return a.rate == b.rate && a.periods == b.periods && a.capCh == b.capCh && a.playCh == b.playCh &&
+           a.capFmt == b.capFmt && a.playFmt == b.playFmt;
+}
+
+static void closeInstrumentPcm(InstrumentPcm* in) {
+    if (!in) return;
+    if (in->cap) snd_pcm_close(in->cap);
+    if (in->play) snd_pcm_close(in->play);
+    delete in;
+}
+
+static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
+    const InstrumentPcm* act = g_instrumentRoute.active();
+    if (!act) return nullptr;
+    InstrumentPcm* in = new InstrumentPcm;
+    in->dev = "hw:" + cardId + ",0";
+    const bool opened = snd_pcm_open(&in->cap, in->dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
+                        snd_pcm_open(&in->play, in->dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0 &&
+                        configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, g_cfg.blockSize);
+    if (!opened || !sameInstrumentShape(*in, *act)) {
+        fprintf(stderr, "[audio] standby %s not taken: it cannot run the running shape (%u Hz, %d/%d ch, %d periods) -- the running device stays\n",
+                in->dev.c_str(), act->rate, act->capCh, act->playCh, act->periods);
+        closeInstrumentPcm(in);
+        return nullptr;
+    }
+    in->cardId = cardId;
+    return in;
+}
+
+void AudioThread::followInstrumentRoute() {
+    static unsigned backoffFollows = 0;
+    static std::string announcedCard;
+    if (!g_instrumentRoute.active() || !g_running.load()) return;
+    if (backoffFollows > 0) {
+        backoffFollows--;
+        return;
+    }
+    const std::string want = aloop::desiredInstrumentCardId(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
+    const bool wantsSwitch = !want.empty() && (want != g_instrumentRoute.active()->cardId || g_instrumentRoute.failed());
+    if (aloop::followRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm)) {
+        fprintf(stderr, "[audio] standby hw:%s,0 opened -- the audio thread switches at its next block\n", want.c_str());
+    } else if (wantsSwitch && !g_instrumentRoute.hasStaged()) {
+        backoffFollows = kStandbyRetryFollows;
+    }
+    const InstrumentPcm* cur = g_instrumentRoute.active();
+    if (cur && cur->cardId != announcedCard) {
+        announcedCard = cur->cardId;
+        fprintf(stderr, "[audio] instrument route: %s\n", cur->dev.c_str());
+    }
+}
 #endif
 
 static void* worker(void*) {
@@ -453,6 +511,10 @@ static void* worker(void*) {
     {
         const int wantCh = (ch < 2) ? 2 : ch;
         openInstrument(N, wantCh, g_cfg.stereoOut && wantCh < 4 ? 4 : wantCh);
+        if (g_instrument.cap && g_instrument.play) {
+            g_instrumentRoute.stage(new InstrumentPcm(g_instrument));
+            g_instrumentRoute.swapIfStaged();
+        }
         aloop::bootMark("instrument open");
     }
 #endif
@@ -793,6 +855,13 @@ static void* worker(void*) {
         };
         if (g_cfg.duplexRestart) restartDuplex();
         while (g_running.load()) {
+            if (g_instrumentRoute.hasStaged()) {
+                if (const InstrumentPcm* next = g_instrumentRoute.swapIfStaged()) {
+                    cap = next->cap;
+                    play = next->play;
+                    restartDuplex();
+                }
+            }
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
             if (haveLastReadTs) {
@@ -819,7 +888,7 @@ static void* worker(void*) {
                 g_telem.xrunsCapture++;
                 captureXrunLastBlock = true;
                 g_debugTap.mark(DebugTap::kCaptureXrun);
-                snd_pcm_recover(cap, (int)r, 1);
+                if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
                 if (g_cfg.duplexRestart) restartDuplex();
                 continue;
             }
@@ -1589,7 +1658,7 @@ static void* worker(void*) {
                     g_telem.xrunsPlayback++;
                 }
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
-                snd_pcm_recover(play, (int)w, 1);
+                if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
                 if (g_cfg.duplexRestart) {
                     restartDuplex();
                 } else if (g_cfg.playbackRefill) {
@@ -1678,6 +1747,10 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
     }
     return true;
 }
+
+#ifndef ALOOP_HAVE_ALSA
+void AudioThread::followInstrumentRoute() {}
+#endif
 
 void AudioThread::stop() {
     g_running.store(false);

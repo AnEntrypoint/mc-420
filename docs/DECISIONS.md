@@ -1062,15 +1062,16 @@ Witness: `test/autoap/election-test.sh` passes 16 of 16, including the two hung-
 
 ## ADR-066 — The KO2 is always the MIDI-clock target, and the audio interface only when it is the sole audio interface (2026-12-15)
 
-Decision: `ko2_device_match` in `/etc/aloop.conf` names the KO2 card as it appears in `/proc/asound/cards`. Three rules follow.
+Decision: `ko2_device_match` in `/etc/aloop.conf` names the KO2 card as it appears in `/proc/asound/cards`. Four rules follow.
 
 1. The KO2 is always a MIDI-clock output when it is present, whatever else is connected. Its card is listed first and is never skipped as a known controller or released as the control surface (`clockOutputCards` in `src/control/clock_routing.h`).
 2. The KO2 is the instrument interface only when it is the sole full-duplex audio interface, with the USB gadget (`audio_device`) excluded (`ko2IsSoleAudioInterface`, `selectAudioInterface`). With another audio interface, such as the AIR 192, plugged in with it, the KO2 is skipped for audio and that interface is used, including by the automatic choice.
 3. While the KO2 is the audio interface, both inputs are processed-and-looped at boot and on every pad 14/22 press, so passthrough-only does not run. A press then leaves the stored `/run/aloop/input_modes` untouched. The forced state is derived from the card list, not stored, so it ends when the KO2 is unplugged or another audio interface is attached. With the AIR 192 alongside, the stored modes apply as set.
+4. The choice follows plug and unplug while audio runs, not only at open. `AudioThread::followInstrumentRoute` runs on the control thread every 2 s (`src/main.cpp`): it opens the standby card there, requires the running shape (rate, periods, channels, sample formats) and stages it; the audio thread swaps it in at its next block and restarts the duplex pair (`src/dsp/instrument_route.h`). A dead handle is marked failed by the audio thread and reopened when its card is back. The forced inputs follow the same card list every 2 s (`ApcGrid::followInputRoutes`). The audio path only loads one atomic per block.
 
 Why: owner request, 2026-12-15. The KO2 plays its own sounds, so a live passthrough of an input routed to it doubles the sound. This record supersedes the first wording, which chose the KO2 ahead of the AIR 192 and forced the inputs whenever the KO2 was present (commits 00489a52 and dda948d9, corrected in 548d7054, 29433724 and bd12ff8f).
 
-Witness: fake device lists. `test/alsa-device-select` 23 of 23, `test/input-routing` 11 of 11 and `test/clock-routing` 5 of 5, covering KO2 alone, KO2 with the AIR 192, and the AIR 192 alone. Not witnessed on the board: the card name is unknown until the owner sends its `aplay -l` line, so `ko2_device_match` ships as a commented placeholder (KO2) beside `instrument_device_match`.
+Witness: fake device lists. `test/alsa-device-select` 23 of 23, `test/input-routing` 11 of 11 and `test/clock-routing` 5 of 5, covering KO2 alone, KO2 with the AIR 192, and the AIR 192 alone. Rule 4: `test/route-follow` 22 of 22 adds and removes the AIR 192 and the KO2 while the route is live and checks the chosen device after each change. Host cost: a monitor tick with no switch 98 µs (reads `/proc/asound`), the audio-side swap check 0.84 ns per block. Not measured: the ALSA open and configure time, which needs the board. Not witnessed on the board: the card name is unknown until the owner sends its `aplay -l` line, so `ko2_device_match` ships as a commented placeholder (KO2) beside `instrument_device_match`.
 
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 

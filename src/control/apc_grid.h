@@ -145,6 +145,7 @@ public:
     void onPadPress(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void onPadRelease(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void pollHolds(unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
+    void followInputRoutes(unsigned now_ms, ParamStore& ps);
 
     void onModWheel(uint8_t data2, ParamStore& ps);
     void onAbsolutePitch(uint8_t data2, ParamStore& ps);
@@ -253,6 +254,8 @@ private:
     bool m_liveEngaged = false;
     bool m_sustainHeld = false;
     bool m_sustainLatched = loadSustainLatch();
+    bool m_inputsForced = false;
+    unsigned m_inputFollowMs = 0;
     bool m_drumRecordMode = false;
     static constexpr int kHeldDrumKeyCap = 25;
     int m_heldDrumKeys[kHeldDrumKeyCap] = {};
