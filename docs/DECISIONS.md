@@ -1073,6 +1073,16 @@ Why: owner request, 2026-12-15. The KO2 plays its own sounds, so a live passthro
 
 Witness: fake device lists. `test/alsa-device-select` 23 of 23, `test/input-routing` 11 of 11 and `test/clock-routing` 5 of 5, covering KO2 alone, KO2 with the AIR 192, and the AIR 192 alone. Rule 4: `test/route-follow` 22 of 22 adds and removes the AIR 192 and the KO2 while the route is live and checks the chosen device after each change. Host cost: a monitor tick with no switch 98 µs (reads `/proc/asound`), the audio-side swap check 0.84 ns per block. Not measured: the ALSA open and configure time, which needs the board. Not witnessed on the board: the card name is unknown until the owner sends its `aplay -l` line, so `ko2_device_match` ships as a commented placeholder (KO2) beside `instrument_device_match`.
 
+## ADR-067 — The instrument waits for an audio interface at boot, and a numeric `hw:N` config is rejected at load (2026-12-15)
+
+Decision: with no audio interface open at boot, the audio worker keeps retrying the card list (every 0.5 s, backing off to 30 s while a present card refuses to configure). It adopts the first interface through the same route as ADR-066 rule 4 (`awaitInstrumentRoute` and `adoptRoute`, `src/dsp/audio_thread.cpp` and `src/dsp/instrument_route.h`), so the first open and every later plug or unplug share one path. The old 30 s give-up is gone: audio stays down only until the first interface opens or the service stops.
+
+`instrument_device` and `audio_device` values that name a card by index (`hw:2,0`, `plughw:1`) are rejected at load with a `[config]` line (`rejectCardIndexConfig`, `src/dsp/alsa_device_select.h`). The instrument falls back to automatic selection, and the audio device to `hw:UAC2Gadget,0`. An index moves when a device is plugged in, and the gadget exclusion compares card ids, so an index there would let the gadget be chosen as the instrument. Named ids such as `hw:AIR192,0` are still read, but the selector uses a configured device only when no card is present, so they do not override the match and the KO2 rule.
+
+Why: owner rule, 2026-12-15: devices are plugged in at any time, so a restart must not be needed to start audio.
+
+Witness: `test/route-follow` 36 of 36. It starts with no card and checks five retries with nothing opened; then it adds the AIR 192 and shows audio open without a restart and then follow KO2 and the AIR 192 live. It also checks the `hw:2,0` and `plughw:1` rejections, the logged line, the named id kept, and the audio device fallback. Host cost unchanged from ADR-066. Not witnessed on hardware: a real USB card at boot, and the board run (the owner's `aplay -l` line is still pending).
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.

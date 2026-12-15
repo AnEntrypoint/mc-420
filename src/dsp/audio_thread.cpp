@@ -310,7 +310,6 @@ struct InstrumentPcm {
     std::string cardId;
 };
 static InstrumentPcm g_instrument;
-static constexpr int kAlsaOpenSeconds = 30;
 
 static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period, int periods,
                                    aloop::PcmFormat& fmtOut, int& chOut) {
@@ -377,19 +376,6 @@ static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWan
     return false;
 }
 
-static bool openInstrumentPcms(InstrumentPcm& in, int maxAttempts) {
-    for (int attempt = 0; attempt < maxAttempts && g_running.load(); attempt++) {
-        in.dev = aloop::selectAudioInterface(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice, attempt % 10 == 0);
-        if (snd_pcm_open(&in.cap, in.dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
-            snd_pcm_open(&in.play, in.dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) return true;
-        if (in.cap)  { snd_pcm_close(in.cap);  in.cap  = nullptr; }
-        if (in.play) { snd_pcm_close(in.play); in.play = nullptr; }
-        if (attempt == 0) fprintf(stderr, "[audio] ALSA open of %s failed — is the instrument USB audio interface plugged in? retrying...\n", in.dev.c_str());
-        struct timespec ts{0, 100000000}; nanosleep(&ts, nullptr);
-    }
-    return false;
-}
-
 static bool configureInstrument(InstrumentPcm& in, int period, int capWant, int playWant) {
     unsigned rates[3] = { (unsigned)g_cfg.sampleRate, 48000u, 44100u };
     for (int r = 0; r < 3; r++) {
@@ -417,36 +403,6 @@ static bool configureInstrument(InstrumentPcm& in, int period, int capWant, int 
     return true;
 }
 
-static constexpr int kConfigureRounds = 5;
-
-static void openInstrument(int period, int capWant, int playWant) {
-    InstrumentPcm in;
-    for (int round = 0; round < kConfigureRounds && g_running.load(); round++) {
-        if (!openInstrumentPcms(in, round == 0 ? kAlsaOpenSeconds * 10 : 10)) break;
-        if (configureInstrument(in, period, capWant, playWant)) {
-            fprintf(stderr, "[audio] %s at %u Hz: capture %d ch %s, playback %d ch %s, %d-frame periods x %d%s\n",
-                    in.dev.c_str(), in.rate, in.capCh, aloop::pcmName(in.capFmt), in.playCh, aloop::pcmName(in.playFmt), period,
-                    in.periods, aloop::isFullSpeedUsbDevice(in.dev) ? " (full-speed USB)" : "");
-            g_cfg.sampleRate = (int)in.rate;
-            in.cardId = aloop::cardIdAtIndex(aloop::cardIndexOfDevice(in.dev));
-            g_instrument = in;
-            return;
-        }
-        fprintf(stderr, "[audio] %s accepted no usable rate/format/channel/buffer setting (round %d of %d) -- closing and retrying in 1 s\n",
-                in.dev.c_str(), round + 1, kConfigureRounds);
-        snd_pcm_close(in.cap);
-        snd_pcm_close(in.play);
-        in.cap = nullptr;
-        in.play = nullptr;
-        struct timespec ts{1, 0}; nanosleep(&ts, nullptr);
-    }
-    if (in.cap) snd_pcm_close(in.cap);
-    if (in.play) snd_pcm_close(in.play);
-    in.cap = nullptr;
-    in.play = nullptr;
-    g_instrument = in;
-}
-
 static aloop::InstrumentRoute<InstrumentPcm> g_instrumentRoute{nullptr};
 static constexpr int kStandbyRetryFollows = 5;
 
@@ -462,22 +418,59 @@ static void closeInstrumentPcm(InstrumentPcm* in) {
     delete in;
 }
 
+static void instrumentChannelWants(int& capWant, int& playWant) {
+    capWant = g_cfg.channels < 2 ? 2 : g_cfg.channels;
+    playWant = g_cfg.stereoOut && capWant < 4 ? 4 : capWant;
+}
+
 static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
     const InstrumentPcm* act = g_instrumentRoute.active();
-    if (!act) return nullptr;
     InstrumentPcm* in = new InstrumentPcm;
     in->dev = "hw:" + cardId + ",0";
-    const bool opened = snd_pcm_open(&in->cap, in->dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
-                        snd_pcm_open(&in->play, in->dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0 &&
-                        configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, g_cfg.blockSize);
-    if (!opened || !sameInstrumentShape(*in, *act)) {
-        fprintf(stderr, "[audio] standby %s not taken: it cannot run the running shape (%u Hz, %d/%d ch, %d periods) -- the running device stays\n",
-                in->dev.c_str(), act->rate, act->capCh, act->playCh, act->periods);
+    bool ok = snd_pcm_open(&in->cap, in->dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
+              snd_pcm_open(&in->play, in->dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0;
+    if (ok && act) {
+        ok = configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, g_cfg.blockSize) && sameInstrumentShape(*in, *act);
+        if (!ok)
+            fprintf(stderr, "[audio] standby %s not taken: it cannot run the running shape (%u Hz, %d/%d ch, %d periods) -- the running device stays\n",
+                    in->dev.c_str(), act->rate, act->capCh, act->playCh, act->periods);
+    } else if (ok) {
+        int capWant = 0, playWant = 0;
+        instrumentChannelWants(capWant, playWant);
+        ok = configureInstrument(*in, g_cfg.blockSize, capWant, playWant);
+        if (ok) g_cfg.sampleRate = (int)in->rate;
+    }
+    if (!ok) {
         closeInstrumentPcm(in);
         return nullptr;
     }
     in->cardId = cardId;
     return in;
+}
+
+static void awaitInstrumentRoute() {
+    bool announced = false;
+    int waitMs = 500;
+    while (g_running.load()) {
+        const std::string want = aloop::desiredInstrumentCardId(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
+        if (want.empty()) {
+            if (!announced) {
+                fprintf(stderr, "[audio] no audio interface yet -- retrying the card list until one opens\n");
+                announced = true;
+            }
+            waitMs = 500;
+        } else if (aloop::adoptRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm)) {
+            break;
+        } else {
+            waitMs = std::min(waitMs * 2, 30000);
+        }
+        struct timespec ts{waitMs / 1000, (long)(waitMs % 1000) * 1000000L};
+        nanosleep(&ts, nullptr);
+    }
+    if (const InstrumentPcm* first = g_instrumentRoute.active()) {
+        g_instrument = *first;
+        fprintf(stderr, "[audio] instrument route: %s\n", first->dev.c_str());
+    }
 }
 
 void AudioThread::followInstrumentRoute() {
@@ -509,12 +502,7 @@ static void* worker(void*) {
     const int ch = g_cfg.channels;
 #ifdef ALOOP_HAVE_ALSA
     {
-        const int wantCh = (ch < 2) ? 2 : ch;
-        openInstrument(N, wantCh, g_cfg.stereoOut && wantCh < 4 ? 4 : wantCh);
-        if (g_instrument.cap && g_instrument.play) {
-            g_instrumentRoute.stage(new InstrumentPcm(g_instrument));
-            g_instrumentRoute.swapIfStaged();
-        }
+        awaitInstrumentRoute();
         aloop::bootMark("instrument open");
     }
 #endif
@@ -793,7 +781,7 @@ static void* worker(void*) {
     snd_pcm_t* cap = g_instrument.cap;
     snd_pcm_t* play = g_instrument.play;
     if (!cap || !play) {
-        fprintf(stderr, "[audio] no usable instrument interface (not present after %ds, or every setting refused: see the [audio] lines above) -- audio stays down until restart\n", kAlsaOpenSeconds);
+        fprintf(stderr, "[audio] shut down before an instrument interface opened\n");
     } else {
         snd_pcm_prepare(cap);
         snd_pcm_prepare(play);

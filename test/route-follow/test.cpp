@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 #include <sys/stat.h>
@@ -67,12 +68,31 @@ static void expect(const char* what, const std::string& got, const std::string& 
     if (!ok) failures++;
 }
 
-static std::string tick(aloop::InstrumentRoute<FakeDevice>& route) {
-    const std::string want = aloop::desiredInstrumentCardId("hw:0,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", gProc);
-    aloop::followRoute(route, want, openFake, closeFake, gProc);
-    route.swapIfStaged();
+static std::string desiredNow() {
+    return aloop::desiredInstrumentCardId("", "AIR 192", "KO2", "hw:UAC2Gadget,0", gProc);
+}
+
+static std::string activeName(const aloop::InstrumentRoute<FakeDevice>& route) {
     const FakeDevice* a = route.active();
     return a ? a->cardId : std::string("none");
+}
+
+static std::string tick(aloop::InstrumentRoute<FakeDevice>& route) {
+    aloop::followRoute(route, desiredNow(), openFake, closeFake, gProc);
+    route.swapIfStaged();
+    return activeName(route);
+}
+
+static bool bootTick(aloop::InstrumentRoute<FakeDevice>& route) {
+    return aloop::adoptRoute(route, desiredNow(), openFake, closeFake, gProc);
+}
+
+static std::string readLog(FILE* log) {
+    rewind(log);
+    std::string out;
+    char buf[512];
+    while (fgets(buf, sizeof buf, log)) out += buf;
+    return out;
 }
 
 int main() {
@@ -80,6 +100,26 @@ int main() {
     std::string base = mkdtemp(tmpl);
     gProc = base + "/proc";
 
+    buildTree(gProc, {headphones(), gadget()});
+    aloop::InstrumentRoute<FakeDevice> boot(nullptr);
+    bool up = false;
+    for (int i = 0; i < 5; i++) up = bootTick(boot) || up;
+    expect("no card at boot: the route stays empty over 5 retries", up ? "up" : activeName(boot), "none");
+    expect("no card at boot: nothing opened", std::to_string(gOpens), "0");
+
+    buildTree(gProc, {headphones(), gadget(), air(2)});
+    up = bootTick(boot);
+    expect("AIR 192 plugged after boot: audio opens without a restart", up ? activeName(boot) : "none", "AIR192");
+    expect("AIR 192 plugged after boot: one open", std::to_string(gOpens), "1");
+
+    buildTree(gProc, {headphones(), gadget(), air(2), ko2(3)});
+    expect("after boot, KO2 plugged in with the AIR 192: AIR 192 stays", tick(boot), "AIR192");
+    buildTree(gProc, {headphones(), gadget(), ko2(3)});
+    expect("after boot, AIR 192 unplugged: KO2 takes over live", tick(boot), "KO2");
+    expect("after boot: two opens in total", std::to_string(gOpens), "2");
+
+    gOpens = 0;
+    gCloses = 0;
     buildTree(gProc, {headphones(), gadget(), air(2)});
     aloop::InstrumentRoute<FakeDevice> route(openFake("AIR192"));
     expect("boot: the AIR 192 alone is the audio device", tick(route), "AIR192");
@@ -134,10 +174,38 @@ int main() {
     const double nsPerCheck = std::chrono::duration<double, std::nano>(s1 - s0).count() / kSwapChecks;
     expect("audio-side block check performs no swap when nothing is staged", std::to_string(swaps), "0");
 
+    FILE* log = tmpfile();
+    std::string instrument = "hw:2,0";
+    bool rejected = aloop::rejectCardIndexConfig(instrument, "instrument_device", "", "chosen by the match and the KO2 rule", log);
+    expect("instrument_device=hw:2,0 is rejected at load", rejected ? "rejected" : "kept", "rejected");
+    expect("the rejected instrument_device falls back to auto selection", instrument, "");
+    expect("the rejection is logged with its key and value",
+           readLog(log).find("instrument_device=hw:2,0 names a card by index") != std::string::npos ? "logged" : "silent", "logged");
+
+    std::string plug = "plughw:1";
+    expect("instrument_device=plughw:1 (index form) is rejected too",
+           aloop::rejectCardIndexConfig(plug, "instrument_device", "", "auto", log) ? "rejected" : "kept", "rejected");
+
+    std::string named = "hw:AIR192,0";
+    expect("instrument_device=hw:AIR192,0 (card id) is kept",
+           aloop::rejectCardIndexConfig(named, "instrument_device", "", "auto", log) ? "rejected" : named, "hw:AIR192,0");
+
+    std::string audio = "hw:1,0";
+    aloop::rejectCardIndexConfig(audio, "audio_device", "hw:UAC2Gadget,0", "gadget stays named", log);
+    expect("audio_device=hw:1,0 falls back to the named gadget", audio, "hw:UAC2Gadget,0");
+
+    buildTree(gProc, {headphones(), gadget(), air(2)});
+    expect("with the numeric value removed, the instrument follows the AIR 192 by its id",
+           aloop::desiredInstrumentCardId(instrument, "AIR 192", "KO2", "hw:UAC2Gadget,0", gProc), "AIR192");
+    expect("with the gadget excluded by its named id, the AIR 192 is the only candidate",
+           aloop::desiredInstrumentCardId("", "", "", audio, gProc), "AIR192");
+    fclose(log);
+
     printf("measured (host): monitor tick with no switch %.1f us (reads /proc/asound); audio-side swap check %.2f ns per block\n", usPerTick, nsPerCheck);
     printf("not measured on host: the ALSA open and configure cost, which needs the board's USB devices\n");
 
     route.reap();
+    boot.reap();
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;
     printf(failures ? "route-follow: FAIL\n" : "route-follow: PASS\n");

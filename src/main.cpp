@@ -188,6 +188,10 @@ int main(int argc, char** argv) {
     signal(SIGUSR2, onTapSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
+    aloop::rejectCardIndexConfig(cfg.instrumentDevice, "instrument_device", "",
+                                 "the card is chosen by instrument_device_match and the KO2 rule", stderr);
+    aloop::rejectCardIndexConfig(cfg.audioDevice, "audio_device", "hw:UAC2Gadget,0",
+                                 "the gadget must stay a named card so it is excluded from the instrument choice", stderr);
     aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
     aloop::audioDeviceConfig() = cfg.audioDevice;
     {

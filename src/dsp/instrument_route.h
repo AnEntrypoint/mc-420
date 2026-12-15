@@ -82,6 +82,13 @@ inline bool followRoute(InstrumentRoute<Device>& route, const std::string& desir
     return true;
 }
 
+template <typename Device, typename Open, typename Close>
+inline bool adoptRoute(InstrumentRoute<Device>& route, const std::string& desiredCardId,
+                       Open open, Close close, const std::string& procRoot = "/proc/asound") {
+    followRoute(route, desiredCardId, open, close, procRoot);
+    return route.swapIfStaged() != nullptr;
+}
+
 }
 
 #endif
