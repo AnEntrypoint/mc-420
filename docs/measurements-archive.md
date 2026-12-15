@@ -1554,3 +1554,13 @@ Binary e249eeca (c4f33690, ADR-073). Restart: the owner's PID stop had left a st
 - The KO2 capture is live (in above zero) while master and cue stay silent: the exclusion holds in this window.
 - Not shown: the synth playing out (the note did not engage it). The xrun and stall counts keep rising at the item 30 rate (xruns 1524 to 1731 across the readings).
 - Host witness: input-routing PASS (12 new cases), alsa-device-select PASS.
+
+## ko2-irq-priority-2026-12-15
+
+Binary b9d51f7d (48ffcfc4, ADR-074), then b87452d3 (6e0ece09, ADR-075 key off). Baseline from the owner: 1894 xruns in 60 s, 1887 capture (about 31 per second).
+
+- Build 0caa06ba (binary e0dde33e): `[irq] ohci_hcd:usb6 host IRQ thread -> SCHED_FIFO 90 refused: Function not implemented` (sched_setscheduler); thread 132 `irq/170-ohci_hcd:usb6` stayed at priority 50. Build 48ffcfc4 (binary b9d51f7d, sched_setattr fallback): `[irq] ohci usb6 host IRQ thread -> SCHED_FIFO 90`; thread 132 reads priority 90, policy 1.
+- Window (one, 120 s, about 10 s after start, `/run/aloop/status.json`): `xruns_capture` 278 to 3573 = 3295, which is 27.5 per second. `xruns` 281 to 3599, `stalls.readi` 279 to 3574.
+- Trial 6e0ece09 with `ko2_period_frames = 256`: `capture: 2 ch S16_LE, period 256, buffer 1024 frames`, the same for playback. `audio_samples` stayed at 0 over 7 s; `[diag-gap] readi ITSELF took=110.0ms (expected ~1.333ms)` repeated every 10 s. Window xruns 0 to 0, void (no audio ran).
+- Revert: key removed, `rc-service aloop restart` failed to stop the old process (SIGTERM not honoured while blocked in ALSA); kill -9 of the old pid, `rc-service aloop zap`, start. New build at period 64, buffer 192 frames; `audio_samples` 349312 to 456128 in about 4 s; `xruns_capture` reached 368 in the first 16 s.
+- Board state after this section: binary b87452d3 (6e0ece09), `/etc/aloop.conf` without `ko2_period_frames` (backup `/etc/aloop.conf.pre-item35`), previous binary kept as `/opt/aloop/aloop.48ffcfc4`.

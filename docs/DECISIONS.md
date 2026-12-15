@@ -1137,6 +1137,26 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Supersedes** the mix part of ADR-070 item 3 (forced processed-and-looped while the KO2 is the audio interface).
 
+## ADR-074 — The KO2's OHCI host IRQ thread runs at SCHED_FIFO 90 from the instrument open (2026-12-15)
+
+**Context.** On the board the EP-40 sits on bus usb6. Its host IRQ thread `irq/170-ohci_hcd:usb6` ran at SCHED_FIFO 50, below the aloop threads at 95, and ALSA capture `readi` waits on its URB completions. Baseline: 1894 xruns in 60 s, 1887 of them capture (about 31 per second).
+
+**Decision.** When the opened instrument is the KO2, its bus N is read from the sysfs device path (`/sys/class/sound/cardN/device`, the `usbN` component). The IRQ of `ohci_hcd:usbN` comes from `/proc/interrupts` and its thread from the `irq/<n>-` comm prefix (`src/dsp/usb_irq.h`). That thread is set to SCHED_FIFO 90 once per bus and one line is logged: `[irq] ohci usbN host IRQ thread -> SCHED_FIFO 90`. Nothing else changes.
+
+**Finding.** On the board `sched_setscheduler` on that thread returns ENOSYS (Function not implemented) with the image's musl. The raw `sched_setattr` syscall with the same policy and priority succeeds, so `setFifoPriority` tries sched_setscheduler first and sched_setattr second. The cause of the ENOSYS is not pinned down.
+
+**Witness.** Board build 48ffcfc4 (binary b9d51f7d): the log line above; `/proc/132/stat` fields 40 and 41 read `90 1` (SCHED_FIFO, priority 90). Xruns over 120 s: 3295 capture, 27.5 per second, against 31 per second before (archive#ko2-irq-priority-2026-12-15). Still above 2 per second, so ADR-075 was tried.
+
+## ADR-075 — `ko2_period_frames`: an opt-in KO2 period of 256 frames x 4 periods, off, not adopted (2026-12-15)
+
+**Context.** Owner fallback when ADR-074 leaves more than 2 xruns per second: a 256-frame period with 4 periods, a 21 ms buffer in place of about 4 ms. The owner accepted that latency trade; the AGENTS rule on added audio-path latency still applies to anything that changes the default.
+
+**Decision.** `[audio] ko2_period_frames` (unset: block_size and the device's usual period count). When it is set and the instrument is the KO2, capture and playback open with that period and exactly 4 periods. Other instruments are unaffected. The repo `config/aloop.conf` keeps the key commented out.
+
+**Finding.** On the board at 256 x 4 the audio thread stopped advancing: `audio_samples` stayed at 0 and `[diag-gap] readi ITSELF took=110 ms` repeated (expected about 1.3 ms). The start threshold is the period, so playback starts only after four blocks are written while the first `readi` waits for capture. That start order is the probable stall; it is not confirmed. The 0-xrun reading in that window is void because no audio ran. aloop did not stop on SIGTERM and needed kill -9.
+
+**Status.** Reverted on the board: key removed, aloop restarted at period 64 (buffer 192 frames), audio advancing. Not adopted. The next step is a start threshold or head start that matches the period, then a new 120 s window; it changes the start order of the audio path and needs the owner's go-ahead.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
