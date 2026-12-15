@@ -35,6 +35,7 @@ struct AudioConfig {
     std::string instrumentDevice = "";
     std::string instrumentDeviceMatch = "";
     std::string ko2DeviceMatch = "";
+    int ko2PeriodFrames = 0;
     bool midiClockOut = true;
     std::string audioDevice = "hw:UAC2Gadget,0";
     std::string remoteToken = "";
