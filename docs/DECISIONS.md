@@ -1107,6 +1107,14 @@ Why: owner rule, 2026-12-15 (dispatcher item 28). The rule is about plugged-in d
 
 Witness: `test/alsa-device-select` PASS. Seven cases are new (a KO2 alone beside the onboard codec is the instrument and the sole interface; no match name; a named KO2; only plugged-in cards count; an AIR 192 beside them; the KO2 beside an AIR 192 is not sole). Against the HEAD header, four of the new cases FAIL (`hw:0,0` where `hw:2,0` is expected). Not witnessed on hardware: the board runs the 5d98f328 binary, which predates the KO2 rule (ADR-068).
 
+## ADR-071 — The control reader binds only the APC Key 25, by name (2026-12-15)
+
+Decision: `runMidiLoop` (`src/control/midi.cpp`) opens a rawmidi port only on a card that `apcKey25Cards` (`src/control/control_bind.h`) returns. The card must name `APC Key 25` or `APCKey25` in its `/proc/asound/cards` entry, and `/proc/asound/devices` must list a raw midi port for it. The "unrecognised" fallback that opened the first present card is removed. With no APC Key 25 the reader logs one line and reads nothing. An explicit `midi_device = hw:N,D,S` is honoured only when card N is an APC Key 25. Other registered controllers (APC mini, APC40 mkII, the keyboards) therefore no longer bind through `midi_device = auto` or by card.
+
+Why: owner rule, 2026-12-15 (dispatcher item 29). On the board the EP-40 (the KO2) was opened as the control surface on its raw MIDI port `hw:1,0,0` with the "unrecognised" map. The KO2 receives MIDI clock; it is not a controller. The APC Key 25 is not on USB (lsusb shows only the EP-40), so the reader stays idle until it is plugged in and its cable and power are checked.
+
+Witness: `test/control-bind` PASS, seven cases on fake `/proc/asound` trees. The board tree (EP-40 raw port only) binds nothing. An APC Key 25 beside the EP-40 binds card 2 alone. An APC Key 25 with no rawmidi port, an APC mini, and an empty tree bind nothing. `midi.cpp` passes `-fsyntax-only -Wall -Wextra` against an ALSA stub that declares the rawmidi calls. Not witnessed on hardware: the APC Key 25 is not connected.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.

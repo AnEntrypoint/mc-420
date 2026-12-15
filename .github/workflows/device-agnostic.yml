@@ -13,6 +13,8 @@ on:
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
+      - 'src/control/control_bind.h'
+      - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
       - '.github/workflows/device-agnostic.yml'
   pull_request:
@@ -27,6 +29,8 @@ on:
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
+      - 'src/control/control_bind.h'
+      - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
       - '.github/workflows/device-agnostic.yml'
   workflow_dispatch:
@@ -46,6 +50,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o alsa-device-select test/alsa-device-select/test.cpp
           ./alsa-device-select
+
+      - name: Control reader binds only the APC Key 25 by name, on fake sound-card trees
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o control-bind test/control-bind/test.cpp
+          ./control-bind
 
       - name: KO2 interface forces processed-looped inputs
         run: |
