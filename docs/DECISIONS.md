@@ -1091,6 +1091,14 @@ Why: owner rule, 2026-12-15 (dispatcher item 27). Before this record a configure
 
 Witness: `test/alsa-device-select` 32 of 32. It covers a named AIR 192 with the KO2 present, a named KO2 with the AIR 192 present (the AIR 192 is used), a named device absent (auto, or the KO2 when it is alone), a named interface overriding a match name and auto selection, and a named gadget being excluded. Not witnessed on hardware: the owner's card names, pending the `aplay -l` line.
 
+## ADR-069 — The image payload comes from the SHA-matched build runs (2026-12-15)
+
+Decision: `build-image.yml` takes the aloop binary and the LV2 bundles from the `build-binary` and `build-lv2` runs it picks (headSha equal to the built commit, else the newest successful run), and downloads them by run id. It fails the step when either run is missing. It no longer downloads by artifact name: that returns the newest unexpired artifact of the name, which need not be the commit's.
+
+Why: run 49493179042 (edf07d1f) failed in `opi-prime-image` at its payload step, exiting silently about 60 s in, after the `pick` retries. The `alpine-image` jobs of that run logged `binary run: none   lv2 run: none` and built images with no aloop binary and no LV2 bundles, masked by `continue-on-error`. The name lookup for `aloop-aarch64-musl` listed run 49490616721 (898cdf38) first, so the opi image would have carried an older binary. The cause of the CI `none` is not yet confirmed: the workflow grants only `contents: write`, the repository is public, and `pick` swallowed the `gh` error. The change grants `actions: read` and prints the `gh` error when no run is found.
+
+Witness: the edited payload step run locally against edf07d1f's runs: binary run 49491836355, LV2 run 49491836395, download exit 0, `dl/bin/aloop` an aarch64 musl ELF. CI image witness: see the item 18 report.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
