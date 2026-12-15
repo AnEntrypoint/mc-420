@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9750644d8b00a16045b80b4b74aedf4e5886469c">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=edf07d1f6d83ef263bd6a2db7e89332c332a9071">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1254,6 +1254,14 @@ rule is live on the device only after a hardware witness.</p>
 <p>Why: owner rule, 2026-12-15: devices are plugged in at any time, so a restart must not be needed to start audio.</p>
 
 <p>Witness: <code class="language-plaintext highlighter-rouge">test/route-follow</code> 36 of 36. It starts with no card and checks five retries with nothing opened; then it adds the AIR 192 and shows audio open without a restart and then follow KO2 and the AIR 192 live. It also checks the <code class="language-plaintext highlighter-rouge">hw:2,0</code> and <code class="language-plaintext highlighter-rouge">plughw:1</code> rejections, the logged line, the named id kept, and the audio device fallback. Host cost unchanged from ADR-066. Not witnessed on hardware: a real USB card at boot, and the board run (the owner’s <code class="language-plaintext highlighter-rouge">aplay -l</code> line is still pending).</p>
+
+<h2 id="adr-068--a-named-instrument_device-overrides-automatic-selection-but-not-the-ko2-rule-2026-12-15">ADR-068 — A named <code class="language-plaintext highlighter-rouge">instrument_device</code> overrides automatic selection, but not the KO2 rule (2026-12-15)</h2>
+
+<p>Decision: an <code class="language-plaintext highlighter-rouge">instrument_device</code> that names a present full-duplex card by its card id (<code class="language-plaintext highlighter-rouge">hw:AIR192,0</code>) is the instrument. It wins over <code class="language-plaintext highlighter-rouge">instrument_device_match</code> and over auto selection (<code class="language-plaintext highlighter-rouge">selectAudioInterface</code>, <code class="language-plaintext highlighter-rouge">src/dsp/alsa_device_select.h</code>). Three things still hold. The USB gadget (<code class="language-plaintext highlighter-rouge">audio_device</code>) is never the instrument. The KO2 is never the audio interface while another audio interface is plugged in, even when it is named (ADR-066 rule 2). A named device that is absent falls back to the match and to auto selection.</p>
+
+<p>Why: owner rule, 2026-12-15 (dispatcher item 27). Before this record a configured device counted only when no card was present, so an explicit choice had no effect.</p>
+
+<p>Witness: <code class="language-plaintext highlighter-rouge">test/alsa-device-select</code> 32 of 32. It covers a named AIR 192 with the KO2 present, a named KO2 with the AIR 192 present (the AIR 192 is used), a named device absent (auto, or the KO2 when it is alone), a named interface overriding a match name and auto selection, and a named gadget being excluded. Not witnessed on hardware: the owner’s card names, pending the <code class="language-plaintext highlighter-rouge">aplay -l</code> line.</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 

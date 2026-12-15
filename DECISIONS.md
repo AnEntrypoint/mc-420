@@ -1083,6 +1083,14 @@ Why: owner rule, 2026-12-15: devices are plugged in at any time, so a restart mu
 
 Witness: `test/route-follow` 36 of 36. It starts with no card and checks five retries with nothing opened; then it adds the AIR 192 and shows audio open without a restart and then follow KO2 and the AIR 192 live. It also checks the `hw:2,0` and `plughw:1` rejections, the logged line, the named id kept, and the audio device fallback. Host cost unchanged from ADR-066. Not witnessed on hardware: a real USB card at boot, and the board run (the owner's `aplay -l` line is still pending).
 
+## ADR-068 — A named `instrument_device` overrides automatic selection, but not the KO2 rule (2026-12-15)
+
+Decision: an `instrument_device` that names a present full-duplex card by its card id (`hw:AIR192,0`) is the instrument. It wins over `instrument_device_match` and over auto selection (`selectAudioInterface`, `src/dsp/alsa_device_select.h`). Three things still hold. The USB gadget (`audio_device`) is never the instrument. The KO2 is never the audio interface while another audio interface is plugged in, even when it is named (ADR-066 rule 2). A named device that is absent falls back to the match and to auto selection.
+
+Why: owner rule, 2026-12-15 (dispatcher item 27). Before this record a configured device counted only when no card was present, so an explicit choice had no effect.
+
+Witness: `test/alsa-device-select` 32 of 32. It covers a named AIR 192 with the KO2 present, a named KO2 with the AIR 192 present (the AIR 192 is used), a named device absent (auto, or the KO2 when it is alone), a named interface overriding a match name and auto selection, and a named gadget being excluded. Not witnessed on hardware: the owner's card names, pending the `aplay -l` line.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
