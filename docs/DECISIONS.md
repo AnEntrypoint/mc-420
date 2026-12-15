@@ -1133,7 +1133,7 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Consequence.** The KO2 capture is not recorded into loops while the KO2 is the instrument. A record-only path would need a second Faust chain, which is not built. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.
 
-**Witness.** `test/input-routing` (`input-routing: PASS`): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; `deviceIsKo2` cases. Board: `[input] KO2 is the instrument: its capture is kept out of the master and cue mix` at route open; the loop check after deploy is pending (item 33).
+**Witness.** `test/input-routing` (`input-routing: PASS`): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; `deviceIsKo2` cases. Board: `[input] KO2 is the instrument: its capture is kept out of the master and cue mix` at route open; the board loop check is in archive#ko2-capture-exclusion-2026-12-15 (master and cue silent while the KO2 capture reads 0.12 to 0.27).
 
 **Supersedes** the mix part of ADR-070 item 3 (forced processed-and-looped while the KO2 is the audio interface).
 
