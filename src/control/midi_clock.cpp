@@ -2,6 +2,7 @@
 #include "../link/link_bridge.h"
 #include "midi.h"
 #include "controller_registry.h"
+#include "clock_routing.h"
 
 #include <algorithm>
 #include <alsa/asoundlib.h>
@@ -140,25 +141,9 @@ void raiseClockPriority(int audioPriority) {
         fprintf(stderr, "[midi-clock] SCHED_FIFO prio %d failed (need rtprio limit), running at normal priority\n", prio);
 }
 
-bool cardHasRawmidi(int card) {
-    char path[64];
-    snprintf(path, sizeof path, "/proc/asound/card%d", card);
-    DIR* d = opendir(path);
-    if (!d) return false;
-    bool found = false;
-    while (dirent* e = readdir(d)) {
-        if (strncmp(e->d_name, "midi", 4) == 0) { found = true; break; }
-    }
-    closedir(d);
-    return found;
-}
-
-void rescan(OutputSet& outs, int excludeCard) {
-    for (int card = 0; card < 8; card++) {
-        if (card == excludeCard) continue;
-        if (cardIsKnownController(card)) continue;
+void rescan(OutputSet& outs, int surfaceCard, int ko2Card) {
+    for (int card : clockOutputCards(ko2Card, surfaceCard, 8, cardIsKnownController)) {
         if (outs.count >= kMaxOutputs) break;
-        if (!cardHasRawmidi(card)) continue;
         char name[16];
         snprintf(name, sizeof name, "hw:%d,0,0", card);
         if (outs.holds(name)) continue;
@@ -206,6 +191,7 @@ void MidiClock::run() {
     bool     sentStart    = false;
     int64_t  lastPulseIdx = 0;
     int64_t  lastPhraseIdx = -1;
+    int      ko2Card = -1;
 
     const double startedAt = monotonicSeconds();
 
@@ -216,10 +202,11 @@ void MidiClock::run() {
             || (nowSec - startedAt) >= kSurfaceGraceSeconds;
         LinkBridge::BeatNow b = link_ ? link_->beatNow() : LinkBridge::BeatNow{};
         const double sampledMono = monotonicSeconds();
-        if (surfaceCard >= 0) outs.release(surfaceCard);
+        if (surfaceCard >= 0 && surfaceCard != ko2Card) outs.release(surfaceCard);
         if (surfaceSettled && nowSec >= nextRescan) {
             const int beforeCount = outs.count;
-            rescan(outs, surfaceCard);
+            ko2Card = cardIndexNamed(ko2DeviceMatchConfig());
+            rescan(outs, surfaceCard, ko2Card);
             if (sentStart && outs.count > beforeCount) {
                 writeSongPosition(outs, b.beat, beforeCount, outs.count);
                 unsigned char startByte = kClockStart;
