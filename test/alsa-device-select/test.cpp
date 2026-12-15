@@ -95,20 +95,46 @@ int main() {
     expect("an unknown card keeps the two-period buffer",
            std::to_string(aloop::instrumentBufferPeriods("hw:7,0", r4)), "2");
 
-    const Card ko2[] = {
+    const Card ko2Alone[] = {
         { 0, "Headphones", "bcm2835 Headphones", false, true, false },
-        { 1, "AIR192", "M-Audio AIR 192|4", true, true, true },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
         { 2, "KO2", "KO2 Audio Interface", true, true, true },
     };
-    std::string r5 = makeTree(base + "/ko2", ko2, 3);
-    expect("a present KO2 is chosen over the AIR 192 match",
-           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("KO2", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:2,0");
-    expect("an absent KO2 leaves the AIR 192 match in place",
-           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("KO3", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:1,0");
-    expect("an empty KO2 match leaves the AIR 192 match in place",
-           aloop::resolveInstrumentDevice("hw:0,0", aloop::activeInstrumentMatch("", "AIR 192", r5), "hw:UAC2Gadget,0", false, r5), "hw:1,0");
-    expect("KO2 is detected by its card name", aloop::ko2Present("KO2", r5) ? "yes" : "no", "yes");
-    expect("an absent KO2 is not detected", aloop::ko2Present("KO3", r5) ? "yes" : "no", "no");
+    std::string kAlone = makeTree(base + "/ko2-alone", ko2Alone, 3);
+    expect("KO2 alone: the KO2 is the audio interface",
+           aloop::selectAudioInterface("hw:0,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, kAlone), "hw:2,0");
+    expect("KO2 alone: the KO2 is the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("KO2", "hw:UAC2Gadget,0", kAlone) ? "yes" : "no", "yes");
+
+    const Card ko2WithAir[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "KO2", "KO2 Audio Interface", true, true, true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    std::string kAir = makeTree(base + "/ko2-air", ko2WithAir, 4);
+    expect("KO2 with AIR 192: the AIR 192 is the audio interface",
+           aloop::selectAudioInterface("hw:0,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
+    expect("KO2 with AIR 192 and no match name: auto skips the KO2 card",
+           aloop::selectAudioInterface("hw:0,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
+    expect("KO2 with AIR 192: the KO2 is not the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("KO2", "hw:UAC2Gadget,0", kAir) ? "yes" : "no", "no");
+
+    const Card airAlone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    std::string rAir = makeTree(base + "/air-alone", airAlone, 3);
+    expect("AIR 192 alone: the AIR 192 is the audio interface",
+           aloop::selectAudioInterface("hw:0,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, rAir), "hw:2,0");
+    expect("AIR 192 alone: the KO2 is not present, so it is not sole",
+           aloop::ko2IsSoleAudioInterface("KO2", "hw:UAC2Gadget,0", rAir) ? "yes" : "no", "no");
+
+    expect("KO2 is detected by its card name",
+           aloop::ko2Present("KO2", kAlone) ? "yes" : "no", "yes");
+    expect("an absent KO2 is not detected",
+           aloop::ko2Present("KO3", kAlone) ? "yes" : "no", "no");
     expect("a KO2 match drops its trailing comment", aloop::cleanMatchValue("KO2   # the owner's card"), "KO2");
     expect("an AIR 192 match keeps its inner space", aloop::cleanMatchValue("AIR 192"), "AIR 192");
 
