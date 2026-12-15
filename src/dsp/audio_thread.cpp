@@ -11,6 +11,7 @@
 #include "alsa_device_select.h"
 #include "instrument_route.h"
 #include "capture_route.h"
+#include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
 #include "cpu_class.h"
@@ -451,9 +452,38 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
     return in;
 }
 
+static void raiseKo2IrqThread(const InstrumentPcm& route) {
+    static int raisedBus = -1;
+    if (!route.ko2) return;
+    const int index = aloop::cardIndexOfDevice(route.dev);
+    if (index < 0) return;
+    char cardDevice[64];
+    snprintf(cardDevice, sizeof cardDevice, "/sys/class/sound/card%d/device", index);
+    char resolved[4096];
+    if (!realpath(cardDevice, resolved)) return;
+    const int bus = aloop::usbBusOfSysfsPath(resolved);
+    if (bus < 0 || bus == raisedBus) return;
+    raisedBus = bus;
+    const std::string action = "ohci_hcd:usb" + std::to_string(bus);
+    const int irq = aloop::irqOfAction(aloop::readWholeFile("/proc/interrupts"), action);
+    const int tid = irq < 0 ? -1 : aloop::tidOfIrqThread(irq);
+    if (tid < 0) {
+        fprintf(stderr, "[irq] %s host IRQ thread not found -- left at its priority\n", action.c_str());
+        return;
+    }
+    sched_param sp{};
+    sp.sched_priority = 90;
+    if (sched_setscheduler(tid, SCHED_FIFO, &sp) != 0) {
+        fprintf(stderr, "[irq] %s host IRQ thread -> SCHED_FIFO 90 refused: %s\n", action.c_str(), strerror(errno));
+        return;
+    }
+    fprintf(stderr, "[irq] ohci usb%d host IRQ thread -> SCHED_FIFO 90\n", bus);
+}
+
 static void announceInstrumentRoute(const InstrumentPcm& route) {
     fprintf(stderr, "[audio] instrument route: %s\n", route.dev.c_str());
     if (route.ko2) fprintf(stderr, "[input] KO2 is the instrument: its capture is kept out of the master and cue mix\n");
+    raiseKo2IrqThread(route);
 }
 
 static void awaitInstrumentRoute() {
