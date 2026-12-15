@@ -112,6 +112,7 @@ namespace aloop {
 
 namespace {
 std::atomic<bool> g_running{false};
+std::atomic<bool> g_workerExited{false};
 pthread_t g_worker;
 AudioThread::Telemetry g_telem{};
 std::atomic<uint32_t> g_telemSeq{0};
@@ -1755,6 +1756,7 @@ static void* worker(void*) {
 #else
     while (g_running.load()) {}
 #endif
+    g_workerExited.store(true);
     return nullptr;
 }
 
@@ -1777,6 +1779,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
         }).detach();
     }
     g_running.store(true);
+    g_workerExited.store(false);
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 16u * 1024u * 1024u);
@@ -1793,8 +1796,31 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
 void AudioThread::followInstrumentRoute() {}
 #endif
 
+namespace {
+bool waitWorkerExit(int ms) {
+    for (int waited = 0; waited < ms; waited += 10) {
+        if (g_workerExited.load()) return true;
+        struct timespec ts{0, 10000000L};
+        nanosleep(&ts, nullptr);
+    }
+    return g_workerExited.load();
+}
+}
+
 void AudioThread::stop() {
     g_running.store(false);
+    if (!waitWorkerExit(2000)) {
+#ifdef ALOOP_HAVE_ALSA
+        if (const InstrumentPcm* act = g_instrumentRoute.active()) {
+            snd_pcm_drop(act->cap);
+            snd_pcm_drop(act->play);
+        }
+#endif
+        if (!waitWorkerExit(1000)) {
+            fprintf(stderr, "[audio] worker still blocked in ALSA at stop -- exiting without it\n");
+            _exit(0);
+        }
+    }
     pthread_join(g_worker, nullptr);
 }
 
