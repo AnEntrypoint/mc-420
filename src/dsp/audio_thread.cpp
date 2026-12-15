@@ -377,8 +377,7 @@ static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWan
 
 static bool openInstrumentPcms(InstrumentPcm& in, int maxAttempts) {
     for (int attempt = 0; attempt < maxAttempts && g_running.load(); attempt++) {
-        const std::string match = aloop::activeInstrumentMatch(g_cfg.ko2DeviceMatch, g_cfg.instrumentDeviceMatch);
-        in.dev = aloop::resolveInstrumentDevice(g_cfg.instrumentDevice, match, g_cfg.audioDevice, attempt % 10 == 0);
+        in.dev = aloop::selectAudioInterface(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice, attempt % 10 == 0);
         if (snd_pcm_open(&in.cap, in.dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
             snd_pcm_open(&in.play, in.dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0) return true;
         if (in.cap)  { snd_pcm_close(in.cap);  in.cap  = nullptr; }

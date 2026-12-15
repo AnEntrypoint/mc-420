@@ -5,8 +5,19 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace aloop {
+
+inline std::string& ko2DeviceMatchConfig() {
+    static std::string match;
+    return match;
+}
+
+inline std::string& audioDeviceConfig() {
+    static std::string device = "hw:UAC2Gadget,0";
+    return device;
+}
 
 inline std::string readFirstLine(const std::string& path) {
     std::ifstream f(path);
@@ -57,8 +68,8 @@ inline int instrumentBufferPeriods(const std::string& dev, const std::string& pr
     return isFullSpeedUsbDevice(dev, procRoot) ? 3 : 2;
 }
 
-inline bool ko2Present(const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
-    if (ko2Match.empty()) return false;
+inline int cardIndexNamed(const std::string& name, const std::string& procRoot = "/proc/asound") {
+    if (name.empty()) return -1;
     std::ifstream cards(procRoot + "/cards");
     std::string line;
     while (std::getline(cards, line)) {
@@ -66,27 +77,48 @@ inline bool ko2Present(const std::string& ko2Match, const std::string& procRoot 
         int index = -1;
         iss >> index;
         if (iss.fail() || index < 0) continue;
-        if (line.find(ko2Match) != std::string::npos) return true;
+        if (line.find(name) != std::string::npos) return index;
     }
-    return false;
+    return -1;
 }
 
-inline std::string activeInstrumentMatch(const std::string& ko2Match, const std::string& instrumentMatch,
-                                         const std::string& procRoot = "/proc/asound") {
-    return ko2Present(ko2Match, procRoot) ? ko2Match : instrumentMatch;
+inline bool ko2Present(const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
+    return cardIndexNamed(ko2Match, procRoot) >= 0;
 }
 
-inline std::string cleanMatchValue(const char* raw) {
-    std::string m(raw);
-    size_t hashPos = m.find('#');
-    if (hashPos != std::string::npos) m.erase(hashPos);
-    while (!m.empty() && (m.back() == ' ' || m.back() == '\t')) m.pop_back();
-    return m;
+inline bool isFullDuplexCard(int index, const std::string& procRoot = "/proc/asound") {
+    const std::string dir = procRoot + "/card" + std::to_string(index);
+    return pathExists(dir + "/pcm0c/info") && pathExists(dir + "/pcm0p/info");
 }
 
-inline std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName,
-                                           const std::string& excludeDevice, bool logMiss,
-                                           const std::string& procRoot = "/proc/asound") {
+inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound") {
+    std::vector<int> out;
+    std::ifstream cards(procRoot + "/cards");
+    const std::string excludeId = cardIdOfDevice(excludeDevice);
+    std::string line;
+    while (std::getline(cards, line)) {
+        std::istringstream iss(line);
+        int index = -1;
+        iss >> index;
+        if (iss.fail() || index < 0) continue;
+        const std::string dir = procRoot + "/card" + std::to_string(index);
+        if (!excludeId.empty() && readFirstLine(dir + "/id") == excludeId) continue;
+        if (isFullDuplexCard(index, procRoot)) out.push_back(index);
+    }
+    return out;
+}
+
+inline bool ko2IsSoleAudioInterface(const std::string& ko2Match, const std::string& excludeDevice,
+                                    const std::string& procRoot = "/proc/asound") {
+    const int ko2 = cardIndexNamed(ko2Match, procRoot);
+    if (ko2 < 0) return false;
+    const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot);
+    return audio.size() == 1 && audio[0] == ko2;
+}
+
+inline std::string resolveInstrumentDeviceSkipping(const std::string& configured, const std::string& matchName,
+                                                   const std::string& excludeDevice, const std::string& skipName,
+                                                   bool logMiss, const std::string& procRoot = "/proc/asound") {
     std::ifstream cards(procRoot + "/cards");
     if (!cards.is_open()) return configured;
     const std::string excludeId = cardIdOfDevice(excludeDevice);
@@ -99,10 +131,11 @@ inline std::string resolveInstrumentDevice(const std::string& configured, const 
         int index = -1;
         iss >> index;
         if (iss.fail() || index < 0) continue;
+        if (!skipName.empty() && line.find(skipName) != std::string::npos) continue;
         if (!matchName.empty() && matched < 0 && line.find(matchName) != std::string::npos) matched = index;
         const std::string dir = procRoot + "/card" + std::to_string(index);
         if (!excludeId.empty() && readFirstLine(dir + "/id") == excludeId) continue;
-        if (!pathExists(dir + "/pcm0c/info") || !pathExists(dir + "/pcm0p/info")) continue;
+        if (!isFullDuplexCard(index, procRoot)) continue;
         int score = pathExists(dir + "/usbid") ? 2 : 1;
         if (score > bestAutoScore) { bestAutoScore = score; bestAuto = index; }
     }
@@ -122,6 +155,28 @@ inline std::string resolveInstrumentDevice(const std::string& configured, const 
     }
     if (logMiss) fprintf(stderr, "[audio] no full-duplex sound card found yet -- trying configured %s\n", configured.c_str());
     return configured;
+}
+
+inline std::string resolveInstrumentDevice(const std::string& configured, const std::string& matchName,
+                                           const std::string& excludeDevice, bool logMiss,
+                                           const std::string& procRoot = "/proc/asound") {
+    return resolveInstrumentDeviceSkipping(configured, matchName, excludeDevice, "", logMiss, procRoot);
+}
+
+inline std::string selectAudioInterface(const std::string& configured, const std::string& instrumentMatch,
+                                        const std::string& ko2Match, const std::string& excludeDevice,
+                                        bool logMiss, const std::string& procRoot = "/proc/asound") {
+    if (ko2IsSoleAudioInterface(ko2Match, excludeDevice, procRoot))
+        return resolveInstrumentDevice(configured, ko2Match, excludeDevice, logMiss, procRoot);
+    return resolveInstrumentDeviceSkipping(configured, instrumentMatch, excludeDevice, ko2Match, logMiss, procRoot);
+}
+
+inline std::string cleanMatchValue(const char* raw) {
+    std::string m(raw);
+    size_t hashPos = m.find('#');
+    if (hashPos != std::string::npos) m.erase(hashPos);
+    while (!m.empty() && (m.back() == ' ' || m.back() == '\t')) m.pop_back();
+    return m;
 }
 
 }

@@ -8,11 +8,6 @@
 
 namespace aloop {
 
-inline std::string& ko2DeviceMatchConfig() {
-    static std::string match;
-    return match;
-}
-
 inline bool inputsForcedRecordable(const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
     return ko2Present(ko2Match, procRoot);
 }
