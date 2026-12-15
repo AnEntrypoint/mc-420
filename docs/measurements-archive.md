@@ -1541,3 +1541,16 @@ Stall counters (`stalls.readi`/`stalls.writei`, ADR-072) on the instrument `hw:E
 - Telemetry at uptime ~1345 s: capture PCM RUNNING with avail 0, playback XRUN. No USB error in dmesg after boot.
 - Not the cause: the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link, the display, the 5 Hz control loop. 50 events per second matches the 50 Hz mains here; this is not tested.
 - Late in the session an APC Key 25 appeared on `hw:2,0,0` and was bound (`[midi] reading hw:2,0,0 (APC Key 25 profile...)`). Stalls were present before it appeared.
+
+## ko2-capture-exclusion-2026-12-15
+
+Binary e249eeca (c4f33690, ADR-073). Restart: the owner's PID stop had left a stale pidfile and OpenRC reported crashed, so the start needed `rc-service aloop zap` first.
+
+- Start log: `[audio] instrument route: hw:EP40,0`, then `[input] KO2 is the instrument: its capture is kept out of the master and cue mix`.
+- Telemetry `audio_peak` (in, out, master), no synth voices, note 60 injected with test/hardware/midi-inject.js for about 2 s:
+  - before: in 0.2682, out 0.0, master 0.0
+  - note-on, +2 s: in 0.1251, out 0.0, master 0.0; synth.voices 0, synth.engaged false
+  - note-off, +3 s: in 0.2454, out 0.0, master 0.0
+- The KO2 capture is live (in above zero) while master and cue stay silent: the exclusion holds in this window.
+- Not shown: the synth playing out (the note did not engage it). The xrun and stall counts keep rising at the item 30 rate (xruns 1524 to 1731 across the readings).
+- Host witness: input-routing PASS (12 new cases), alsa-device-select PASS.
