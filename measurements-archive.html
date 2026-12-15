@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f6ddb373e97f885882ebc9102dfafd9481d6cde5">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=2b88c3ac9bf55a094160a063aad1e7e2bbdd20df">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2863,6 +2863,9 @@ on references).</p>
   <li>64 x 3 on the same boot: 50 per second (dispatcher figure after the reboot, not re-measured here). Before the reboot, binary 48ffcfc4: 27.5 per second (archive#ko2-irq-priority-2026-12-15).</li>
   <li>Start-order cause of the 2026-12-15 trial stall (archive#ko2-irq-priority-2026-12-15): the start threshold was the period, so playback waited for four blocks while capture waited for playback. Fixed by 4ff6a747 and 6e46fbe3.</li>
   <li>ENOSYS: the board’s musl <code class="language-plaintext highlighter-rouge">ld-musl-aarch64.so.1</code> implements <code class="language-plaintext highlighter-rouge">sched_setscheduler</code> as a stub that returns -ENOSYS (disassembly at 0x511f0). The raw syscall <code class="language-plaintext highlighter-rouge">sched_setattr</code> (aarch64 nr 274) is not stubbed, so the fallback in usb_irq.h works.</li>
+  <li>Final build 556ba2c0 (f6ddb373, CI run 49631194346) at 256 x 4, clean 120 s window: <code class="language-plaintext highlighter-rouge">xruns_capture</code> 66 to 76 (10, 0.083 per second), <code class="language-plaintext highlighter-rouge">xruns_playback</code> 3, audio 119.49 s of 120.03 s wall, one pid, no stall line.</li>
+  <li>Same build, second window (49 capture, 0.41 per second, audio 117.64 s): it overlapped the overlay write (<code class="language-plaintext highlighter-rouge">cp</code> and <code class="language-plaintext highlighter-rouge">sync</code> to the boot partition), so it is not used. Keep board disk writes out of a measurement window.</li>
+  <li>Board overlay after the default change: <code class="language-plaintext highlighter-rouge">/media/mmcblk0p1/aloop.apkovl.tar.gz</code> sha256 prefix <code class="language-plaintext highlighter-rouge">b2c18425efd25f63</code>, built from the CI baseline with the 556ba2c0 binary and the live conf (<code class="language-plaintext highlighter-rouge">ko2_period_frames = 256</code>), root-owned, numeric ids. Extracted binary and conf compared identical to the live files.</li>
 </ul>
 
 
