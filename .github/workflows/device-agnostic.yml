@@ -7,6 +7,8 @@ on:
       - 'test/alsa-device-select/**'
       - 'src/control/input_routing.h'
       - 'test/input-routing/**'
+      - 'src/control/clock_routing.h'
+      - 'test/clock-routing/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
@@ -17,6 +19,8 @@ on:
       - 'test/alsa-device-select/**'
       - 'src/control/input_routing.h'
       - 'test/input-routing/**'
+      - 'src/control/clock_routing.h'
+      - 'test/clock-routing/**'
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'kernel/rt-tune.sh'
@@ -43,6 +47,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o input-routing test/input-routing/test.cpp
           ./input-routing
+
+      - name: KO2 receives MIDI clock on fake card lists
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o clock-routing test/clock-routing/test.cpp
+          ./clock-routing
 
       - name: Native sample format conversion
         run: |
