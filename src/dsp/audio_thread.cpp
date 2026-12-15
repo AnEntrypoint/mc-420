@@ -471,9 +471,7 @@ static void raiseKo2IrqThread(const InstrumentPcm& route) {
         fprintf(stderr, "[irq] %s host IRQ thread not found -- left at its priority\n", action.c_str());
         return;
     }
-    sched_param sp{};
-    sp.sched_priority = 90;
-    if (sched_setscheduler(tid, SCHED_FIFO, &sp) != 0) {
+    if (aloop::setFifoPriority(tid, 90) != 0) {
         fprintf(stderr, "[irq] %s host IRQ thread -> SCHED_FIFO 90 refused: %s\n", action.c_str(), strerror(errno));
         return;
     }

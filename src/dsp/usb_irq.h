@@ -1,13 +1,49 @@
 #ifndef ALOOP_USB_IRQ_H
 #define ALOOP_USB_IRQ_H
 
+#include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <dirent.h>
+#include <cerrno>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
 
+#ifndef SYS_sched_setattr
+#if defined(__aarch64__)
+#define SYS_sched_setattr 274
+#elif defined(__x86_64__)
+#define SYS_sched_setattr 314
+#endif
+#endif
+
 namespace aloop {
+
+struct SchedAttr {
+    uint32_t size;
+    uint32_t policy;
+    uint64_t flags;
+    int32_t nice;
+    uint32_t priority;
+    uint64_t runtime;
+    uint64_t deadline;
+    uint64_t period;
+};
+
+inline int setFifoPriority(int tid, int priority) {
+    sched_param sp{};
+    sp.sched_priority = priority;
+    if (sched_setscheduler(tid, SCHED_FIFO, &sp) == 0) return 0;
+    SchedAttr attr{};
+    attr.size = sizeof attr;
+    attr.policy = SCHED_FIFO;
+    attr.priority = (uint32_t)priority;
+    if (syscall(SYS_sched_setattr, tid, &attr, 0) == 0) return 0;
+    return -1;
+}
 
 inline std::string readWholeFile(const std::string& path) {
     std::ifstream f(path);
