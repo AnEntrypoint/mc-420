@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=72f482b0ed52718405c24705b4296223c996d8d3">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c4f33690bb098b4bfc014eec57a40e90baa2af8d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1296,6 +1296,18 @@ rule is live on the device only after a hardware witness.</p>
 <p>Witness: <code class="language-plaintext highlighter-rouge">archive#ep40-stalls-2026-12-15</code>. The stall rate is ~50/s on every build tested, and it stays at ~50/s with the MIDI reader, the KO2 clock output, Wi-Fi/hostapd/autoap, Link and the display each switched off. None of them is the source. The earlier 0-new-xruns window (uptime 826 s) did not recur.</p>
 
 <p>Open: the source is outside the software tested. The next witness is a hardware item (PSU, USB cable and hub), with the same <code class="language-plaintext highlighter-rouge">stalls</code> counter before and after.</p>
+
+<h2 id="adr-073--ko2-capture-stays-out-of-master-cue-and-the-loops-while-it-is-the-instrument-2026-12-15">ADR-073 — KO2 capture stays out of master, cue and the loops while it is the instrument (2026-12-15)</h2>
+
+<p><strong>Context.</strong> The KO2 is the instrument interface when it is the sole plugged-in audio interface (ADR-070). Its capture returns the KO2’s own output over USB. Both inputs were forced processed-and-looped, so that return fed <code class="language-plaintext highlighter-rouge">fin</code>, the master (<code class="language-plaintext highlighter-rouge">inputFxOut</code>) and the cue (<code class="language-plaintext highlighter-rouge">fout</code>): the owner heard a loop and stopped aloop at 03:53 board time.</p>
+
+<p><strong>Decision.</strong> While the opened instrument is the KO2 (<code class="language-plaintext highlighter-rouge">deviceIsKo2</code>: the card named by <code class="language-plaintext highlighter-rouge">ko2_device_match</code>, set once per open in <code class="language-plaintext highlighter-rouge">openStandbyInstrument</code>), every capture channel gets zero share in both <code class="language-plaintext highlighter-rouge">fin</code> and <code class="language-plaintext highlighter-rouge">mixOnlyBuf</code>. <code class="language-plaintext highlighter-rouge">splitCaptureFrame</code> (<code class="language-plaintext highlighter-rouge">src/dsp/capture_route.h</code>) computes the split for the audio thread and for the host test. Synth, sampler and the resample fold still feed <code class="language-plaintext highlighter-rouge">fin</code>; loops play out. With another audio interface as the instrument the split is the ADR-066 one, unchanged: recordable inputs feed <code class="language-plaintext highlighter-rouge">fin</code>, passthrough inputs feed <code class="language-plaintext highlighter-rouge">mixOnlyBuf</code>.</p>
+
+<p><strong>Consequence.</strong> The KO2 capture is not recorded into loops while the KO2 is the instrument. A record-only path would need a second Faust chain, which is not built. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/input-routing</code> (<code class="language-plaintext highlighter-rouge">input-routing: PASS</code>): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; <code class="language-plaintext highlighter-rouge">deviceIsKo2</code> cases. Board: <code class="language-plaintext highlighter-rouge">[input] KO2 is the instrument: its capture is kept out of the master and cue mix</code> at route open; the loop check after deploy is pending (item 33).</p>
+
+<p><strong>Supersedes</strong> the mix part of ADR-070 item 3 (forced processed-and-looped while the KO2 is the audio interface).</p>
 
 <h2 id="verdicts-pitch-2093-candidates-ci-run-48863994301-on-6cd7861d-2026-12-11">Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)</h2>
 
