@@ -356,7 +356,7 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     snd_pcm_sw_params_t* sw;
     snd_pcm_sw_params_alloca(&sw);
     snd_pcm_sw_params_current(pcm, sw);
-    snd_pcm_sw_params_set_start_threshold(pcm, sw, periodFrames);
+    snd_pcm_sw_params_set_start_threshold(pcm, sw, (snd_pcm_uframes_t)g_cfg.blockSize);
     snd_pcm_sw_params_set_avail_min(pcm, sw, periodFrames);
     if (snd_pcm_sw_params(pcm, sw) < 0)
         fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
@@ -890,11 +890,14 @@ static void* worker(void*) {
         auto startDuplex = [&]() {
             const int blocks = playbackPrimeBlocks();
             if (blocks < 2) return;
-            snd_pcm_prepare(cap);
-            snd_pcm_prepare(play);
-            snd_pcm_start(cap);
+            const int prepCap = snd_pcm_prepare(cap);
+            const int prepPlay = snd_pcm_prepare(play);
+            const int startCap = snd_pcm_start(cap);
+            int primed = 0;
             for (int period = 0; period < blocks; period++)
-                snd_pcm_writei(play, headStartSilence.data(), N);
+                if (snd_pcm_writei(play, headStartSilence.data(), N) == N) primed++;
+            fprintf(stderr, "[audio] instrument start: %d of %d priming blocks written (prepare %d %d, capture start %d)\n",
+                    primed, blocks, prepCap, prepPlay, startCap);
         };
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
