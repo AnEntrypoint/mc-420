@@ -55,6 +55,8 @@ Pads 14 (input 1, the beeper) and 22 (input 2) sit immediately left of the beat 
 
 The mode is written to `/run/aloop/input_modes`, so it survives a service restart. At boot it comes from `[inputs]` `input1_mode` and `input2_mode` in `/etc/aloop.conf`, so it survives a reboot. CLEAR_ALL keeps the current mode. Telemetry reports `input_recordable` and `fx_bank`.
 
+**KO2 as the audio interface.** The KO2 plays its own sounds, so a passthrough-only input would double them. When `ko2_device_match` in `/etc/aloop.conf` names a card in `/proc/asound/cards`, the KO2 is the instrument interface and both inputs are forced processed-and-looped at boot and on every press of pads 14 and 22. The forced state is read from the card list each time, so it holds across a service restart. A press while the KO2 is attached leaves `/run/aloop/input_modes` unchanged, so the earlier choice returns when the KO2 is removed (ADR-066).
+
 ## Cue and master outputs
 
 The **cue** output (the artist) always plays every input: effected inputs and passthrough inputs, whatever shift-sus is. The **master** output (the audience) is gated by shift-sus, the sustain latch set with SHIFT+sustain: with it off the audience hears nothing from the performance, and with it on master carries the effected and passthrough inputs. Pads 14 and 22 only choose effected or passthrough per input and never change either gate. Clips and loops record from the record tap, which is not gated, so they still record while master is silent.

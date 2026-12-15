@@ -1060,6 +1060,14 @@ Decision: the idle scan runs in a window with hostapd stopped and wlan0 set to m
 
 Witness: `test/autoap/election-test.sh` passes 16 of 16, including the two hung-scan cases. The case that matters, a ticker visible only with hostapd down, failed on the previous script (3 of 14 failed before the change). On the Orange Pi, the window scan returned 4 neighbour BSS and the restart returned `type AP` (opi-wlan0-scan-window-2026-12-13). Not witnessed: the yield itself on air, which needs a second ticker host.
 
+## ADR-066 — A KO2 audio interface forces both inputs processed-looped (2026-12-15)
+
+Decision: `ko2_device_match` in `/etc/aloop.conf` names the KO2 card as it appears in `/proc/asound/cards`. While that card is present it is the instrument interface, ahead of `instrument_device_match` and the auto choice (`activeInstrumentMatch`). While it is present both inputs are processed-and-looped at boot and on every pad 14/22 press, so passthrough-only does not run. A press leaves the stored `/run/aloop/input_modes` untouched, and the forced state is derived from the card list, not stored, so it ends when the KO2 is unplugged.
+
+Why: owner request, 2026-12-15. The KO2 plays its own sounds, so a live passthrough of an input routed to it doubles the sound.
+
+Witness: `test/alsa-device-select` 19 of 19 and `test/input-routing` 12 of 12 on fake card lists. Not witnessed on the board: the card name is unknown until the owner sends its `aplay -l` line, so `ko2_device_match` ships as a commented placeholder (KO2) beside `instrument_device_match`.
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
