@@ -66,6 +66,8 @@ public:
         uint64_t xrunsCapture = 0;
         uint64_t xrunsPlayback = 0;
         uint64_t xrunsPlaybackFollow = 0;
+        uint64_t stallReadi = 0;
+        uint64_t stallWritei = 0;
         uint64_t presetStores = 0;
         uint64_t presetStoreFailures = 0;
         uint64_t presetStoreLastUs = 0;

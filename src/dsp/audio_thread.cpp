@@ -824,6 +824,7 @@ static void* worker(void*) {
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
+        const double kStallMs = 5.0;
         int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);
         float signalCapPeak[2] = {0.0f, 0.0f};
         float signalPlayPeak[2] = {0.0f, 0.0f};
@@ -866,6 +867,7 @@ static void* worker(void*) {
             timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
             {
                 double readMs = (readEndTs.tv_sec - readStartTs.tv_sec) * 1000.0 + (readEndTs.tv_nsec - readStartTs.tv_nsec) / 1e6;
+                if (readMs > kStallMs) g_telem.stallReadi++;
                 if (readMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
                     fprintf(stderr, "[diag-gap] t=%ld.%03ld readi ITSELF took=%.3fms (expected ~%.3fms)\n",
                             (long)readEndTs.tv_sec, readEndTs.tv_nsec / 1000000, readMs, kExpectedPeriodMs);
@@ -1634,6 +1636,7 @@ static void* worker(void*) {
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
             {
                 double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
+                if (writeMs > kStallMs) g_telem.stallWritei++;
                 if (writeMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
                     fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
                 }
