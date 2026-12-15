@@ -1243,7 +1243,7 @@ void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
     const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig());
     m_inputRecordable[input] = toggledInputRecordable(m_inputRecordable[input], forced);
     ps.setByName(inputRecordableParamName(input), m_inputRecordable[input] ? 1.0f : 0.0f);
-    storeInputRecordable(m_inputRecordable);
+    if (!forced) storeInputRecordable(m_inputRecordable);
     fprintf(stderr, "[input-route] input%d %s%s\n", input + 1,
             m_inputRecordable[input] ? "recordable" : "passthrough-only",
             forced ? " (KO2 is the audio interface)" : "");
