@@ -131,6 +131,33 @@ int main() {
     expect("AIR 192 alone: the KO2 is not present, so it is not sole",
            aloop::ko2IsSoleAudioInterface("KO2", "hw:UAC2Gadget,0", rAir) ? "yes" : "no", "no");
 
+    expect("named AIR 192 with the KO2 present: the named AIR 192 is the audio interface",
+           aloop::selectAudioInterface("hw:AIR192,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:AIR192,0");
+    expect("named KO2 with the AIR 192 present: the KO2 is not the audio interface",
+           aloop::selectAudioInterface("hw:KO2,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
+    expect("named KO2 with the AIR 192 present and no match name: still the AIR 192",
+           aloop::selectAudioInterface("hw:KO2,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
+    expect("named device absent: falls back to auto selection",
+           aloop::selectAudioInterface("hw:Gone,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, rAir), "hw:2,0");
+    expect("named device absent with the KO2 alone: the KO2 is the audio interface",
+           aloop::selectAudioInterface("hw:AIR192,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, kAlone), "hw:2,0");
+    expect("named device absent with the KO2 and AIR 192: auto skips the KO2",
+           aloop::selectAudioInterface("hw:Gone,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
+
+    const Card codec[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "AIR192", "M-Audio AIR 192|4", true, true, true },
+        { 3, "Codec", "Onboard Codec", true, true, false },
+    };
+    std::string rCodec = makeTree(base + "/named-codec", codec, 4);
+    expect("a named interface overrides the match name",
+           aloop::selectAudioInterface("hw:Codec,0", "AIR 192", "KO2", "hw:UAC2Gadget,0", false, rCodec), "hw:Codec,0");
+    expect("a named interface overrides auto selection",
+           aloop::selectAudioInterface("hw:Codec,0", "", "KO2", "hw:UAC2Gadget,0", false, rCodec), "hw:Codec,0");
+    expect("a named gadget is excluded from the instrument choice",
+           aloop::selectAudioInterface("hw:UAC2Gadget,0", "", "KO2", "hw:UAC2Gadget,0", false, rCodec), "hw:2,0");
+
     expect("KO2 is detected by its card name",
            aloop::ko2Present("KO2", kAlone) ? "yes" : "no", "yes");
     expect("an absent KO2 is not detected",
