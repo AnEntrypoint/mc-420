@@ -87,6 +87,11 @@ inline bool ko2Present(const std::string& ko2Match, const std::string& procRoot 
     return cardIndexNamed(ko2Match, procRoot) >= 0;
 }
 
+inline bool deviceIsKo2(const std::string& dev, const std::string& ko2Match, const std::string& procRoot = "/proc/asound") {
+    const int index = cardIndexOfDevice(dev, procRoot);
+    return index >= 0 && index == cardIndexNamed(ko2Match, procRoot);
+}
+
 inline bool isFullDuplexCard(int index, const std::string& procRoot = "/proc/asound") {
     const std::string dir = procRoot + "/card" + std::to_string(index);
     return pathExists(dir + "/pcm0c/info") && pathExists(dir + "/pcm0p/info");

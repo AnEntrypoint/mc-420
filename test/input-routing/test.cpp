@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 
 #include "../../src/control/input_routing.h"
+#include "../../src/dsp/capture_route.h"
 
 static void mk(const std::string& p) { mkdir(p.c_str(), 0755); }
 static void put(const std::string& p, const std::string& text) {
@@ -44,6 +45,13 @@ static std::string bits(const bool* v, int n) {
     std::string s;
     for (int i = 0; i < n; i++) s += v[i] ? '1' : '0';
     return s;
+}
+
+static bool near(float a, float b) { return a - b < 1e-6f && b - a < 1e-6f; }
+static void expectFloat(const char* what, float got, float want) {
+    bool ok = near(got, want);
+    printf("%s %s: got %.4f want %.4f\n", ok ? "ok  " : "FAIL", what, got, want);
+    if (!ok) failures++;
 }
 
 static std::string pressed(bool current, bool forced) {
@@ -104,6 +112,32 @@ int main() {
     expect("AIR 192 alone: a pad press passthrough returns to processed-looped", pressed(false, false), "1");
     aloop::loadInputModes(out, 2, processed, "KO2", gadget, missing.c_str(), rAir);
     expect("AIR 192 alone with no stored file: the boot defaults apply", bits(out, 2), "11");
+
+    expect("KO2 card is recognised as the KO2 instrument device", aloop::deviceIsKo2("hw:2,0", "KO2", rKo2Air) ? "1" : "0", "1");
+    expect("AIR 192 is the instrument while the KO2 is also present: not the KO2", aloop::deviceIsKo2("hw:3,0", "KO2", rKo2Air) ? "1" : "0", "0");
+    expect("no KO2 match configured: no device is the KO2", aloop::deviceIsKo2("hw:2,0", "", rKo2Air) ? "1" : "0", "0");
+    expect("AIR 192 alone: its card is not the KO2", aloop::deviceIsKo2("hw:2,0", "KO2", rAir) ? "1" : "0", "0");
+
+    const float kFrame2[2] = { 0.8f, 0.6f };
+    const float kFrame3[3] = { 0.8f, 0.6f, 0.4f };
+    const float bothRec[2] = { 1.0f, 1.0f };
+    const float oneRec[2] = { 1.0f, 0.0f };
+    const float noRec[2] = { 0.0f, 0.0f };
+    float toFin = -1.0f;
+    float toMix = -1.0f;
+    aloop::splitCaptureFrame(kFrame2, 2, 2, bothRec, true, toFin, toMix);
+    expectFloat("KO2 instrument, both inputs recordable: the KO2 capture does not reach the record bus", toFin, 0.0f);
+    expectFloat("KO2 instrument, both inputs recordable: the KO2 capture does not reach the mix", toMix, 0.0f);
+    aloop::splitCaptureFrame(kFrame3, 3, 2, noRec, true, toFin, toMix);
+    expectFloat("KO2 instrument, passthrough inputs and a third channel: nothing reaches the record bus", toFin, 0.0f);
+    expectFloat("KO2 instrument, passthrough inputs and a third channel: nothing reaches the mix", toMix, 0.0f);
+    expectFloat("KO2 instrument: the output mix is the synth alone, the KO2 capture is absent", 0.5f + toFin + toMix, 0.5f);
+    aloop::splitCaptureFrame(kFrame2, 2, 2, oneRec, false, toFin, toMix);
+    expectFloat("AIR 192 instrument, input 1 recordable: half of input 1 feeds the record bus", toFin, 0.4f);
+    expectFloat("AIR 192 instrument, input 2 passthrough: half of input 2 feeds the mix", toMix, 0.3f);
+    aloop::splitCaptureFrame(kFrame2, 2, 2, bothRec, false, toFin, toMix);
+    expectFloat("AIR 192 instrument, both recordable: the record bus carries both inputs", toFin, 0.7f);
+    expectFloat("AIR 192 instrument, both recordable: the mix stays silent", toMix, 0.0f);
 
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;

@@ -1125,6 +1125,18 @@ Witness: `archive#ep40-stalls-2026-12-15`. The stall rate is ~50/s on every buil
 
 Open: the source is outside the software tested. The next witness is a hardware item (PSU, USB cable and hub), with the same `stalls` counter before and after.
 
+## ADR-073 — KO2 capture stays out of master, cue and the loops while it is the instrument (2026-12-15)
+
+**Context.** The KO2 is the instrument interface when it is the sole plugged-in audio interface (ADR-070). Its capture returns the KO2's own output over USB. Both inputs were forced processed-and-looped, so that return fed `fin`, the master (`inputFxOut`) and the cue (`fout`): the owner heard a loop and stopped aloop at 03:53 board time.
+
+**Decision.** While the opened instrument is the KO2 (`deviceIsKo2`: the card named by `ko2_device_match`, set once per open in `openStandbyInstrument`), every capture channel gets zero share in both `fin` and `mixOnlyBuf`. `splitCaptureFrame` (`src/dsp/capture_route.h`) computes the split for the audio thread and for the host test. Synth, sampler and the resample fold still feed `fin`; loops play out. With another audio interface as the instrument the split is the ADR-066 one, unchanged: recordable inputs feed `fin`, passthrough inputs feed `mixOnlyBuf`.
+
+**Consequence.** The KO2 capture is not recorded into loops while the KO2 is the instrument. A record-only path would need a second Faust chain, which is not built. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.
+
+**Witness.** `test/input-routing` (`input-routing: PASS`): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; `deviceIsKo2` cases. Board: `[input] KO2 is the instrument: its capture is kept out of the master and cue mix` at route open; the loop check after deploy is pending (item 33).
+
+**Supersedes** the mix part of ADR-070 item 3 (forced processed-and-looped while the KO2 is the audio interface).
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
