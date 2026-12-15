@@ -10,6 +10,7 @@
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
 #include "instrument_route.h"
+#include "capture_route.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
 #include "cpu_class.h"
@@ -308,6 +309,7 @@ struct InstrumentPcm {
     int periods = 2;
     std::string dev;
     std::string cardId;
+    bool ko2 = false;
 };
 static InstrumentPcm g_instrument;
 
@@ -445,7 +447,13 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
         return nullptr;
     }
     in->cardId = cardId;
+    in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch);
     return in;
+}
+
+static void announceInstrumentRoute(const InstrumentPcm& route) {
+    fprintf(stderr, "[audio] instrument route: %s\n", route.dev.c_str());
+    if (route.ko2) fprintf(stderr, "[input] KO2 is the instrument: its capture is kept out of the master and cue mix\n");
 }
 
 static void awaitInstrumentRoute() {
@@ -469,7 +477,7 @@ static void awaitInstrumentRoute() {
     }
     if (const InstrumentPcm* first = g_instrumentRoute.active()) {
         g_instrument = *first;
-        fprintf(stderr, "[audio] instrument route: %s\n", first->dev.c_str());
+        announceInstrumentRoute(*first);
     }
 }
 
@@ -491,7 +499,7 @@ void AudioThread::followInstrumentRoute() {
     const InstrumentPcm* cur = g_instrumentRoute.active();
     if (cur && cur->cardId != announcedCard) {
         announcedCard = cur->cardId;
-        fprintf(stderr, "[audio] instrument route: %s\n", cur->dev.c_str());
+        announceInstrumentRoute(*cur);
     }
 }
 #endif
@@ -1364,6 +1372,8 @@ static void* worker(void*) {
                 g_telem.inputRecordable[c] = inputRecTarget[c];
             }
             float inPeak = 0.0f;
+            const InstrumentPcm* routeNow = g_instrumentRoute.active();
+            const bool ko2Instrument = routeNow && routeNow->ko2;
             for (int i = 0; i < N; i++) {
                 if (inputRouteRamping) {
                     for (int c = 0; c < kApcInputRouteCount; c++) {
@@ -1373,16 +1383,10 @@ static void* worker(void*) {
                     }
                 }
                 float fullAcc = 0.0f;
-                float recAcc = 0.0f;
                 const float* frame = capFloat.data() + (size_t)i * capCh;
-                for (int c = 0; c < capCh; c++) {
-                    float s = frame[c];
-                    fullAcc += s;
-                    recAcc += (c < kApcInputRouteCount) ? s * inputRecGain[c] : s;
-                }
+                for (int c = 0; c < capCh; c++) fullAcc += frame[c];
                 float fullNorm = fullAcc / (float)capCh;
-                fin[i] = recAcc / (float)capCh;
-                mixOnlyBuf[i] = fullNorm - fin[i];
+                aloop::splitCaptureFrame(frame, capCh, kApcInputRouteCount, inputRecGain, ko2Instrument, fin[i], mixOnlyBuf[i]);
                 float a = fullNorm < 0 ? -fullNorm : fullNorm;
                 if (a > inPeak) inPeak = a;
             }
