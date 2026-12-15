@@ -144,6 +144,34 @@ int main() {
     expect("named device absent with the KO2 and AIR 192: auto skips the KO2",
            aloop::selectAudioInterface("hw:Gone,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
 
+    const Card onboardKo2[] = {
+        { 0, "Codec", "H3 Audio Codec", true, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "EP40", "USB-Audio - EP-40", true, true, true, "teenage engineering EP-40 at usb-1c1c400.usb-1, full speed" },
+    };
+    std::string rOnboard = makeTree(base + "/onboard-ko2", onboardKo2, 3);
+    expect("the KO2 alone beside the onboard codec is the instrument",
+           aloop::selectAudioInterface("hw:Unset,0", "AIR 192", "EP40", "hw:UAC2Gadget,0", false, rOnboard), "hw:2,0");
+    expect("the KO2 alone beside the onboard codec is the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("EP40", "hw:UAC2Gadget,0", rOnboard) ? "yes" : "no", "yes");
+    expect("the KO2 alone beside the onboard codec, no match name: still the KO2",
+           aloop::selectAudioInterface("hw:Unset,0", "", "EP40", "hw:UAC2Gadget,0", false, rOnboard), "hw:2,0");
+    expect("a named KO2 beside the onboard codec alone is used",
+           aloop::selectAudioInterface("hw:EP40,0", "AIR 192", "EP40", "hw:UAC2Gadget,0", false, rOnboard), "hw:EP40,0");
+    expect("only plugged-in interfaces count for the KO2 rule",
+           std::to_string(aloop::pluggedAudioInterfaceCards("hw:UAC2Gadget,0", rOnboard).size()), "1");
+    const Card onboardKo2Air[] = {
+        { 0, "Codec", "H3 Audio Codec", true, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "EP40", "USB-Audio - EP-40", true, true, true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    std::string rOnboardAir = makeTree(base + "/onboard-ko2-air", onboardKo2Air, 4);
+    expect("the KO2 beside the onboard codec and an AIR 192: the AIR 192 is the audio interface",
+           aloop::selectAudioInterface("hw:Unset,0", "AIR 192", "EP40", "hw:UAC2Gadget,0", false, rOnboardAir), "hw:3,0");
+    expect("the KO2 beside an AIR 192 is not the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("EP40", "hw:UAC2Gadget,0", rOnboardAir) ? "yes" : "no", "no");
+
     const Card codec[] = {
         { 0, "Headphones", "bcm2835 Headphones", false, true, false },
         { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },

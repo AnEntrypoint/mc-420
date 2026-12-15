@@ -1099,6 +1099,14 @@ Why: run 49493179042 (edf07d1f) failed in `opi-prime-image` at its payload step,
 
 Witness: the edited payload step run locally against edf07d1f's runs: binary run 49491836355, LV2 run 49491836395, download exit 0, `dl/bin/aloop` an aarch64 musl ELF. CI image witness: see the item 18 report.
 
+## ADR-070 — The onboard codec is not a plugged-in interface for the KO2 rule (2026-12-15)
+
+Decision: `ko2_device_match = EP40` in `config/aloop.conf` names the owner's KO2, the teenage engineering EP-40 (card id `EP40`). The KO2 rule counts only USB-attached full-duplex cards (`/proc/asound/cardN/usbid` present) as other audio interfaces, through `pluggedAudioInterfaceCards` in `src/dsp/alsa_device_select.h`. `ko2IsSoleAudioInterface` and `selectAudioInterface` both use it. The onboard full-duplex codec (the H3 `Codec`, card 0) no longer keeps the KO2 from being the instrument.
+
+Why: owner rule, 2026-12-15 (dispatcher item 28). The rule is about plugged-in devices, and the H3 codec is on the board, not plugged in. Before this record the H3 counted as another interface, so the KO2 could never be the instrument on this board, even alone.
+
+Witness: `test/alsa-device-select` PASS. Seven cases are new (a KO2 alone beside the onboard codec is the instrument and the sole interface; no match name; a named KO2; only plugged-in cards count; an AIR 192 beside them; the KO2 beside an AIR 192 is not sole). Against the HEAD header, four of the new cases FAIL (`hw:0,0` where `hw:2,0` is expected). Not witnessed on hardware: the board runs the 5d98f328 binary, which predates the KO2 rule (ADR-068).
+
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
 - Run: pitch-2093-render (workflow_dispatch on main), matrix base, gated, gated-tau01, v2, v2-tau01, all success. Judges run on the uploaded settled-<variant>.json artifacts, one root with all five files. Rules and thresholds are the pre-registered ones, unchanged.
