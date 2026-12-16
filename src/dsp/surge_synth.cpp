@@ -258,7 +258,14 @@ void* SurgeSynth::workerMain(void* self) {
     for (;;) {
         while (sem_wait(&s->m_go) != 0) {}
         if (s->m_stop.load(std::memory_order_acquire)) break;
-        s->renderDirect(s->m_work.data(), s->m_workFrames);
+        const uint32_t job = s->m_workSeq++;
+        const int slot = (int)(job % (uint32_t)s->m_depth);
+        const long stall = s->m_stallNs.load(std::memory_order_relaxed);
+        if (stall > 0 && job == s->m_stallJob.load(std::memory_order_relaxed)) {
+            timespec ts{stall / 1000000000L, stall % 1000000000L};
+            nanosleep(&ts, nullptr);
+        }
+        s->renderDirect(s->m_work[slot].data(), s->m_workFrames, s->m_jobEnd[slot]);
         sem_post(&s->m_done);
     }
     return nullptr;
@@ -266,7 +273,7 @@ void* SurgeSynth::workerMain(void* self) {
 
 bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
     if (!m_impl || m_threaded || blockFrames <= 0) return false;
-    m_work.assign((size_t)blockFrames, 0.0f);
+    for (int k = 0; k < m_depth; k++) m_work[k].assign((size_t)blockFrames, 0.0f);
     m_delivered.assign((size_t)blockFrames, 0.0f);
     m_workFrames = blockFrames;
     m_graceNs = (long)(kLateGraceFraction * 1e9 * blockFrames / (m_sampleRate > 0.0f ? m_sampleRate : 48000.0f));
@@ -294,7 +301,7 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
         return false;
     }
     m_threaded = true;
-    fprintf(stderr, "[synth] rendering on core %d, one %d-sample block ahead\n", core, blockFrames);
+    fprintf(stderr, "[synth] rendering on core %d, %d blocks ahead of %d-sample blocks\n", core, m_depth, blockFrames);
     return true;
 }
 
@@ -317,6 +324,10 @@ bool SurgeSynth::init(float sampleRate, int maxVoices) {
     auto impl = std::make_unique<Impl>();
     impl->surge.reset(new SurgeSynthesizer(&impl->layer, SurgeStorage::skipPatchLoadDataPathSentinel));
     if (!impl->surge) return false;
+    if (m_seed) {
+        impl->surge->storage.rngGen.g.seed(m_seed);
+        impl->surge->storage.noiseRng.reseed(m_seed);
+    }
     impl->surge->setSamplerate(sampleRate);
     impl->surge->time_data.tempo = 120;
     impl->surge->time_data.ppqPos = 0;
@@ -382,10 +393,9 @@ void SurgeSynth::apply(const Event& e) {
     }
 }
 
-void SurgeSynth::drain() {
+void SurgeSynth::drain(uint32_t end) {
     uint32_t t = m_tail.load(std::memory_order_relaxed);
-    uint32_t h = m_head.load(std::memory_order_acquire);
-    while (t != h) {
+    while (t != end) {
         apply(m_queue[t % kQueue]);
         t++;
     }
@@ -398,10 +408,11 @@ void SurgeSynth::render(float* out, int n) {
         return;
     }
     if (!m_threaded || n != m_workFrames) {
-        renderDirect(out, n);
+        renderDirect(out, n, m_head.load(std::memory_order_acquire));
         return;
     }
-    if (m_inFlight) {
+    const int slot = m_callSlot;
+    if (m_pending[slot]) {
         bool done;
         if (m_waitForWorker) {
             while (sem_wait(&m_done) != 0) {}
@@ -423,21 +434,25 @@ void SurgeSynth::render(float* out, int n) {
             m_late.fetch_add(1, std::memory_order_relaxed);
             return;
         }
-        m_inFlight = false;
-        deliver(out, n);
+        m_pending[slot] = false;
+        deliver(out, n, m_work[m_consumeSeq % m_depth].data());
+        m_consumeSeq++;
     } else {
         for (int i = 0; i < n; i++) out[i] = m_delivered[(size_t)i] = 0.0f;
     }
+    m_callSlot = (m_callSlot + 1) % m_depth;
     const bool queued = m_head.load(std::memory_order_acquire) != m_tail.load(std::memory_order_relaxed);
     if (!queued && m_workerIdle.load(std::memory_order_acquire)) return;
-    m_inFlight = true;
+    m_jobEnd[m_postSeq % m_depth] = m_head.load(std::memory_order_acquire);
+    m_postSeq++;
+    m_pending[slot] = true;
     sem_post(&m_go);
 }
 
-void SurgeSynth::deliver(float* out, int n) {
+void SurgeSynth::deliver(float* out, int n, const float* src) {
     for (int i = 0; i < n; i++) {
-        m_delivered[(size_t)i] = m_work[(size_t)i];
-        out[i] = m_concealed ? m_work[(size_t)i] * (float)(i + 1) / (float)n : m_work[(size_t)i];
+        m_delivered[(size_t)i] = src[i];
+        out[i] = m_concealed ? src[i] * (float)(i + 1) / (float)n : src[i];
     }
     m_concealed = false;
 }
@@ -497,10 +512,10 @@ void SurgeSynth::govern(double seconds, int n) {
     }
 }
 
-void SurgeSynth::renderDirect(float* out, int n) {
+void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
     auto started = std::chrono::steady_clock::now();
     rtarena::Scope arenaScope;
-    drain();
+    drain(end);
     SurgeSynthesizer* s = m_impl->surge.get();
     bool idle = m_gain == 0.0f && m_gainTarget == 0.0f;
     if (idle) {

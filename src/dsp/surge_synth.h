@@ -15,6 +15,7 @@ public:
     static constexpr int kLayers = 2;
     static constexpr int kEngines = 16;
     static constexpr int kFilterModels = 8;
+    static constexpr int kMaxDepth = 2;
 
     SurgeSynth();
     ~SurgeSynth();
@@ -23,6 +24,14 @@ public:
     bool startWorker(int core, int priority, int blockFrames);
     bool threaded() const { return m_threaded; }
     bool ready() const { return m_impl != nullptr; }
+    void setDepth(int depth) {
+        if (!m_threaded) m_depth = depth < 1 ? 1 : (depth > kMaxDepth ? kMaxDepth : depth);
+    }
+    void setRandomSeed(uint32_t seed) { m_seed = seed; }
+    void setWorkerStall(uint32_t job, long ns) {
+        m_stallJob.store(job, std::memory_order_relaxed);
+        m_stallNs.store(ns, std::memory_order_relaxed);
+    }
 
     void noteOn(int note, int velocity);
     void noteOff(int note);
@@ -54,9 +63,9 @@ private:
     struct Event { uint8_t type; uint8_t a; uint8_t b; float v; };
     static constexpr uint32_t kQueue = 512;
     bool push(const Event& e);
-    void drain();
+    void drain(uint32_t end);
     void apply(const Event& e);
-    void renderDirect(float* out, int n);
+    void renderDirect(float* out, int n, uint32_t end);
     void govern(double seconds, int n);
     static void* workerMain(void* self);
 
@@ -75,11 +84,20 @@ private:
     int m_quietSamples = 0;
     int m_blockSize = 0;
     bool m_threaded = false;
-    bool m_inFlight = false;
+    bool m_pending[kMaxDepth] = {};
+    int m_depth = kMaxDepth;
+    uint32_t m_seed = 0;
+    int m_callSlot = 0;
+    uint32_t m_postSeq = 0;
+    uint32_t m_consumeSeq = 0;
+    uint32_t m_workSeq = 0;
+    uint32_t m_jobEnd[kMaxDepth] = {};
     bool m_waitForWorker = false;
     long m_graceNs = 0;
     std::atomic<bool> m_workerIdle{false};
     std::atomic<uint32_t> m_late{0};
+    std::atomic<uint32_t> m_stallJob{0};
+    std::atomic<long> m_stallNs{0};
     std::atomic<bool> m_stop{false};
     pthread_t m_thread{};
     sem_t m_go;
@@ -97,10 +115,10 @@ private:
     std::atomic<int> m_capPublished{0};
     std::atomic<float> m_loadPublished{0.0f};
     std::atomic<uint32_t> m_shed{0};
-    std::vector<float> m_work;
+    std::vector<float> m_work[kMaxDepth];
     std::vector<float> m_delivered;
     bool m_concealed = false;
-    void deliver(float* out, int n);
+    void deliver(float* out, int n, const float* src);
     void conceal(float* out, int n);
 };
 
