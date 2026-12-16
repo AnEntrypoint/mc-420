@@ -1178,3 +1178,17 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Supersedes** the consequence in ADR-073.
 
+## ADR-077 — The synth worker renders two blocks ahead; the audio thread waits one extra block (2026-12-16)
+
+**Context.** ADR-059 keeps one 64-sample block in flight: the worker renders block k while the audio thread delivers block k-1, with a grace of 0.15 of one block (0.2 ms at 48 kHz) before a block is concealed and counted in telemetry `synth.late`. On the Pi 3B+ the owner heard the synth as skippy; the board's late counter rose 0 to 462 while two voices played, and the average worker load was about 0.33 with spikes.
+
+**Decision.** The worker keeps two work buffers and two job slots (`kMaxDepth` 2; `setDepth` before start). Each call posts its job into the slot it owns and delivers the job posted two calls earlier. A job's events are the queue prefix up to the head read at post time (`m_jobEnd`), so each job sees the same events at any depth. Concealment, the idle skip, the governor and the sample math are unchanged. `setRandomSeed` (0 keeps the clock seed) and `setWorkerStall` are test hooks; the device never sets them.
+
+**Consequence.** Synth output reaches the audio thread one 64-sample block later: 1.333 ms at 48 kHz, on the key-to-synth path only. The worker's budget per block grows from one period plus grace to two periods plus grace (2.87 ms here), which absorbs a 1.8 ms stall. The input-to-output path and the ~7 ms idle bias are unchanged. The owner asked for this change explicitly on 2026-12-16, which is the approval the AGENTS.md latency rule asks for.
+
+**Witness.** `test/synth-lookahead/run.sh <surge_lookahead>`: depth 2 equals depth 1 delayed one block, bit-exact over 479 blocks, with the send reverb silent and at the default space; a depth-1 control in a separate process is identical; a 1.8 ms worker stall gives depth 1 late 1 and depth 2 late 0. Numbers: archive#synth-lookahead-2026-12-16.
+
+**Not claimed.** Two synth instances in one process do not match each other (archive#synth-lookahead-2026-12-16). The device runs one instance, so the witness compares depths in separate processes.
+
+**Supersedes** the depth in ADR-046 and ADR-059.
+

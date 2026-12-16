@@ -1654,3 +1654,17 @@ Split (`test/input-routing`, input 1 = 0.8, input 2 = 0.6):
 - AIR 192 (unchanged): toFin 0.4 and toMix 0.3 for input 1 recordable, input 2 passthrough; toFin 0.7 and toMix 0 for both recordable; toRec 0 in both.
 
 Not verified on hardware. The aloop binary is not built on this host (no ALSA headers), so the audio-thread wiring is checked by reading and by the CI build. The board runs binary 556ba2c0, which is not this build.
+
+## synth-lookahead-2026-12-16
+
+Host x86-64 container, not the Pi. Real `SurgeSynth` (pin 5bc43b6a), 4 voices, 480 calls of 64 samples at 48000 Hz, paced one period per call. Events: 60+67 on at call 0; 60 off, 72 on at 120; 67+72 off at 240; 55 on at 300. `test/synth-lookahead/run.sh`.
+
+- Bit-exact shift, send reverb silent (space 0): depth 2 block n equals depth 1 block n-1 for n = 1..479 (`cmp` over the byte stream). Depth-1 control in a separate process: identical.
+- Bit-exact shift, default space 0.3 (send reverb on): same result; control identical.
+- Stall 1.8 ms on job 10, paced: depth 1 late 1 (late 2 in an earlier run); depth 2 late 0. Paced baseline, depth 2, no stall: late 0.
+- Added latency: 64 samples = 1.333 ms at 48000 Hz. Worker budget per block: depth 1 one period plus 0.200 ms grace (1.533 ms); depth 2 two periods plus grace (2.867 ms).
+- Two `SurgeSynth` instances in one process do not match. The second instance differs from the first from block 1 onward: 18535 of 30720 samples, worst 1.03e-5. The result repeats exactly across runs. Seeding `storage.rngGen` and `storage.noiseRng` (`setRandomSeed`) does not remove it. Process-global Surge state is the likely cause; not identified. Random sources not seeded by the hook: `RandomModulationSource` (`std::random_device`, not routed by the patch builder) and chowdsp spring and tape effects (not on the send path). Neither is confirmed.
+- `surge_bench 8 64 48000 16 1` (threaded, 8 voices): PASS; worst engine 186607 ns per 64-sample block = 14.0 % of one core; governor shed 0. `surge_bench 4 64 48000 16 0` (inline): PASS.
+- `test/input-routing`: PASS.
+
+Not measured on the Pi. The board runs binary 556ba2c0 and was not touched.
