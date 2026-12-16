@@ -1155,7 +1155,7 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Finding.** On the board at 256 x 4 the audio thread stopped advancing: `audio_samples` stayed at 0 and `[diag-gap] readi ITSELF took=110 ms` repeated (expected about 1.3 ms). The start threshold is the period, so playback starts only after four blocks are written while the first `readi` waits for capture. The start order was the cause: fixed by 4ff6a747 (playback primed with one period of silence) and 6e46fbe3 (start threshold = block_size). The 0-xrun reading in that window is void because no audio ran. aloop did not stop on SIGTERM and needed kill -9.
 
-**Status.** Adopted (item 37, the owner approved the 21 ms buffer on the KO2 only). Board builds 77b552 and 556ba2c0 (f6ddb373): clean 120 s windows of 3 and 10 capture xruns, 0.025 and 0.083 per second, against 50 per second at 64 x 3 after the reboot (dispatcher figure, not re-measured) and 27.5 per second before it (ADR-074). Witness and numbers: archive#ko2-256x4-default-2026-12-15.
+**Status.** Adopted (item 37, the owner approved the 21 ms buffer on the KO2 only). Board builds 77b552 and 556ba2c0 (f6ddb373): clean 120 s windows of 3 and 10 capture xruns, 0.025 and 0.083 per second, against 50 per second at 64 x 3 after the reboot (dispatcher figure, not re-measured) and 27.5 per second before it (ADR-074). Witness and numbers: archive#ko2-256x4-default-2026-12-15. Later 120 s windows (2026-12-16) read 0 to 1.3 xruns per second and burst; see archive#e7db-xrun-floor-2026-12-16.
 
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 

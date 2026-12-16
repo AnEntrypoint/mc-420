@@ -1577,3 +1577,18 @@ Item 37. Build 77b552 (commit 6e46fbe3, CI run 49623103927), board EP-40 as KO2,
 - Final build 556ba2c0 (f6ddb373, CI run 49631194346) at 256 x 4, clean 120 s window: `xruns_capture` 66 to 76 (10, 0.083 per second), `xruns_playback` 3, audio 119.49 s of 120.03 s wall, one pid, no stall line.
 - Same build, second window (49 capture, 0.41 per second, audio 117.64 s): it overlapped the overlay write (`cp` and `sync` to the boot partition), so it is not used. Keep board disk writes out of a measurement window.
 - Board overlay after the default change: `/media/mmcblk0p1/aloop.apkovl.tar.gz` sha256 prefix `b2c18425efd25f63`, built from the CI baseline with the 556ba2c0 binary and the live conf (`ko2_period_frames = 256`), root-owned, numeric ids. Extracted binary and conf compared identical to the live files.
+
+## e7db-xrun-floor-2026-12-16
+
+Build 556ba2c0 (f6ddb373), EP-40 at 256 x 4, live instance 13159 (not restarted today). Windows are 120 s from `/run/aloop/status.json` unless noted; counts are capture / playback.
+- Idle, autoap running: 103 / 53 (audio 114.99 s of 120.05 s wall).
+- Idle, autoap stopped (SIGSTOP, running iw killed): 0 / 0 (audio 120.08 s of 120.02 s wall).
+- Alternating windows, 149 to 150 s each, no iw process seen in any window: paused 4 / 4, running 22 / 11, paused 18 / 8, running 65 / 28 (the last one lost 3.3 s of audio).
+- Refuted: autoap scanning as the source. The bursts happened with no scan running, and the Wi-Fi SDIO interrupt rate (sunxi-mmc, IRQ 161, CPU 0) was 94 to 244 per s in both states.
+- Synth, one voice sounding (two held notes, voices 1 at both ends, load 0.25 to 0.31): 179 / 97, late +2448 (about 20 per s), audio 111.17 s of 120.05 s wall.
+- Scheduler (60 s): audio thread 13169 (FIFO 95, CPU 1) runs 17% of the time, waits 0 us per slice, 0 non-voluntary switches. EP-40 IRQ thread irq/169-ohci_hcd:usb6 (FIFO 90, CPU 0) runs 3.8%, 38 us per wake, waits 0 us. The synth worker (FIFO 95, CPU 3) is idle with no voice.
+- EP-40 endpoints: playback and capture are both ASYNC with explicit feedback (sync EP 0x85); playback momentary 48001 Hz, capture 48000 Hz. Playback avail is free space (0 to 288 frames in 8 samples), so the ring runs 15 to 21 ms full and writei blocks by design.
+- The earlier clean windows at 256 x 4 (77b552: 3; 556ba2c0: 10) are the low end of a bursty floor, not the steady rate.
+- Control reader (item 4): the rawmidi read handle on card 1 (A25, APC Key 25) is open on pid 13159; the EP-40 raw MIDI (card 2) is write-only (clock). The bind is by name in src/control/control_bind.h.
+- Boot (item 10): live first audio 27.44 s, CRNG 26.77 s; the 33.0 s boot had CRNG 32.27 s with eth0 carrier absent until 775.7 s. Ledger row prd-mxq1x23pcee2.
+- Restart gap (item 2): not reproduced; ledger row prd-mxq1x22wc668.
