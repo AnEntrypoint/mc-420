@@ -37,7 +37,7 @@ constexpr int kFilterModelSubtypes[SurgeSynth::kFilterModels] = {
     sst::filters::st_vintage_type3, 0, 0, 0, 0, 0, 0, 0,
 };
 
-constexpr float kDefaults[SurgeSynth::kLayers][SurgeSynth::kDials] = {
+float kDefaults[SurgeSynth::kLayers][SurgeSynth::kDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
     {0.06f, 0.6f, 0.1f, 0.4f, 0.0f, 0.0f, 0.0f, 0.5f},
 };
@@ -296,6 +296,11 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
     m_threaded = true;
     fprintf(stderr, "[synth] rendering on core %d, one %d-sample block ahead\n", core, blockFrames);
     return true;
+}
+
+void SurgeSynth::setDefaultDial(int layer, int dial, float v01) {
+    if (layer < 0 || layer >= kLayers || dial < 0 || dial >= kDials) return;
+    kDefaults[layer][dial] = std::clamp(v01, 0.0f, 1.0f);
 }
 
 float SurgeSynth::defaultDial(int layer, int dial) {

@@ -44,6 +44,7 @@ public:
     uint32_t lateBlocks() const { return m_late.load(std::memory_order_relaxed); }
     void setWaitForWorker(bool wait) { m_waitForWorker = wait; }
 
+    static void setDefaultDial(int layer, int dial, float v01);
     static float defaultDial(int layer, int dial);
     static const char* dialName(int layer, int dial);
 
