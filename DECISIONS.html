@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=77c40e44e0f9a456da603384ccf0e184cde2d8ab">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d8963cc762695a41d4cbffb721603bf812055274">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1303,7 +1303,7 @@ rule is live on the device only after a hardware witness.</p>
 
 <p><strong>Decision.</strong> While the opened instrument is the KO2 (<code class="language-plaintext highlighter-rouge">deviceIsKo2</code>: the card named by <code class="language-plaintext highlighter-rouge">ko2_device_match</code>, set once per open in <code class="language-plaintext highlighter-rouge">openStandbyInstrument</code>), every capture channel gets zero share in both <code class="language-plaintext highlighter-rouge">fin</code> and <code class="language-plaintext highlighter-rouge">mixOnlyBuf</code>. <code class="language-plaintext highlighter-rouge">splitCaptureFrame</code> (<code class="language-plaintext highlighter-rouge">src/dsp/capture_route.h</code>) computes the split for the audio thread and for the host test. Synth, sampler and the resample fold still feed <code class="language-plaintext highlighter-rouge">fin</code>; loops play out. With another audio interface as the instrument the split is the ADR-066 one, unchanged: recordable inputs feed <code class="language-plaintext highlighter-rouge">fin</code>, passthrough inputs feed <code class="language-plaintext highlighter-rouge">mixOnlyBuf</code>.</p>
 
-<p><strong>Consequence.</strong> The KO2 capture is not recorded into loops while the KO2 is the instrument. A record-only path would need a second Faust chain, which is not built. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.</p>
+<p><strong>Consequence.</strong> The KO2 capture is not recorded into loops while the KO2 is the instrument. Superseded by ADR-076: the KO2 capture is recorded while the KO2 is the instrument. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/input-routing</code> (<code class="language-plaintext highlighter-rouge">input-routing: PASS</code>): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; <code class="language-plaintext highlighter-rouge">deviceIsKo2</code> cases. Board: <code class="language-plaintext highlighter-rouge">[input] KO2 is the instrument: its capture is kept out of the master and cue mix</code> at route open; the board loop check is in archive#ko2-capture-exclusion-2026-12-15 (master and cue silent while the KO2 capture reads 0.12 to 0.27).</p>
 
@@ -1339,6 +1339,19 @@ rule is live on the device only after a hardware witness.</p>
   <li>Not decided by this run: defect-piano-low-a1-tau-sensitive (rank 11). piano_low_A1 is unvoiced (0 blocks) in base, gated, v2 and both tau 0.01 variants, so the tau sensitivity recorded earlier does not reproduce in this run and no candidate here addresses it.</li>
   <li>Local renders with faust 2.85.9 agree with CI for base (xylophone_run 572.89 against 572.99) but not for gated (657.53 against 604.33). Only the CI artifacts were judged, so the local harness is not the verdict.</li>
 </ul>
+
+<h2 id="adr-076--the-ko2-capture-is-recorded-never-monitored-while-the-ko2-is-the-instrument-2026-12-16">ADR-076 — The KO2 capture is recorded, never monitored, while the KO2 is the instrument (2026-12-16)</h2>
+
+<p><strong>Context.</strong> While the KO2 is the sole audio interface, ADR-073 kept its capture out of <code class="language-plaintext highlighter-rouge">fin</code> and <code class="language-plaintext highlighter-rouge">mixOnlyBuf</code>, so the loops, the sampler and the USB recorder recorded none of it. The owner needs the KO2 input recorded into the loops, with its passthrough off.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">splitCaptureFrame</code> (<code class="language-plaintext highlighter-rouge">src/dsp/capture_route.h</code>) gets a third output, <code class="language-plaintext highlighter-rouge">toRec</code>. While the KO2 is the instrument it carries the capture times the recordable gain, and <code class="language-plaintext highlighter-rouge">toFin</code> and <code class="language-plaintext highlighter-rouge">toMix</code> stay zero. The record tap is <code class="language-plaintext highlighter-rouge">sumRecordTap(prevFiltOut, prevKo2RecordBuf)</code>: the previous block’s chain tap plus the previous block’s KO2 record, so both terms are one block old together. The loops, the sampler capture and the USB recorder read that tap. The granulator’s live grain source keeps the chain tap alone, so the KO2 never reaches master, cue or a live grain. No second Faust chain is built.</p>
+
+<p><strong>Consequence.</strong> A press on pads 14/22 switches that input’s recording on or off. It never monitors it.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/input-routing</code> checks the split and <code class="language-plaintext highlighter-rouge">sumRecordTap</code>. Numbers: archive#ko2-record-tap-2026-12-16.</p>
+
+<p><strong>Supersedes</strong> the consequence in ADR-073.</p>
+
 
 
       </section>
