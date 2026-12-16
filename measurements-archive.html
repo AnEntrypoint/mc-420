@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=44f8f8c2ad5001266c5a037ac096eb658b83576f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d92dd97ad34e9337c1e56a20f46b5cf35d781566">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2895,6 +2895,12 @@ on references).</p>
   <li>The Pi 3B+ one-voice figure in archive#pi3-surge-flags-2026-12-04 is 241 us per block (18 % of a core at 1.4 GHz). The host runs the same voice far cheaper and reads 0.3 to 0.5 late blocks per second, against 20 per second on the Pi 3B+. The host does not reproduce the board’s late rate, so the late count cannot witness a cost cut here.</li>
   <li>The only cut candidate found that changes no code path is the boot default space 0.3: space 0 at boot removes about 27 % of the one-voice block on the host, but it changes the default sound (no reverb tail). Not applied; awaiting the owner’s decision.</li>
 </ul>
+
+<h2 id="synth-space-knob-2026-12-16">synth-space-knob-2026-12-16</h2>
+
+<p><code class="language-plaintext highlighter-rouge">synth_space</code> in <code class="language-plaintext highlighter-rouge">[synth]</code> sets the default reverb space (dial 0.7 of layer A) before the synth engine is built and before the APC knob model reads its defaults. Unset keeps 0.3, so the default sound is unchanged.
+Host probe (Raspberry Pi 5, inline, one held voice, default engine, 14 s hold then 5 s measured; <code class="language-plaintext highlighter-rouge">probe2</code> scratch program, not committed): knob at 0 -&gt; 26040 ns per 64-sample block (1.95 % of a core); knob at 0.3 -&gt; 35392 ns (2.65 %); default with no knob -&gt; 35280 ns (2.65 %); setDial path at 0 -&gt; 26300 ns (1.97 %).
+Witness scope: a host cost split only. The late count on the board is not reproduced by the host (see archive#synth-cost-host-2026-12-16).</p>
 
 
       </section>
