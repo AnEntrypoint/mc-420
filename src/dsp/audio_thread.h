@@ -48,6 +48,7 @@ struct AudioConfig {
     int poolMb = 0;
     bool memoryLocked = false;
     int synthVoices = 0;
+    float synthSpace = -1.0f;
     int synthCore = -2;
     int synthArenaMb = 16;
     bool duplexRestart = false;

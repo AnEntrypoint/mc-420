@@ -2,6 +2,7 @@
 #include "dsp/audio_thread.h"
 #include "dsp/boot_marks.h"
 #include "dsp/cpu_class.h"
+#include "dsp/surge_synth.h"
 #include "link/link_bridge.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
@@ -128,7 +129,7 @@ aloop::AudioConfig loadConfig(const char* path) {
     if (!f) { fprintf(stderr, "[aloop] no config at %s — using defaults\n", path); return cfg; }
     char line[256];
     while (fgets(line, sizeof line, f)) {
-        int v; char s[200];
+        int v; float sv; char s[200];
         if (aloop::parseDisplayConfigLine(line, g_displayCfg)) continue;
         if (sscanf(line, " home_fx = %d", &v) == 1) cfg.homeFxCore = v;
         else if (sscanf(line, " user_fx = %d", &v) == 1) cfg.userFxCore = v;
@@ -168,6 +169,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " usb_chunk_count = %d", &v) == 1) cfg.usbChunkCount = v;
         else if (sscanf(line, " pool_mb = %d", &v) == 1) cfg.poolMb = v;
         else if (sscanf(line, " synth_voices = %d", &v) == 1) cfg.synthVoices = v;
+        else if (sscanf(line, " synth_space = %f", &sv) == 1) cfg.synthSpace = sv;
         else if (sscanf(line, " synth_core = %d", &v) == 1) cfg.synthCore = v;
         else if (sscanf(line, " synth_arena_mb = %d", &v) == 1) cfg.synthArenaMb = v;
         else if (sscanf(line, " duplex_restart = %d", &v) == 1) cfg.duplexRestart = v != 0;
@@ -190,6 +192,7 @@ int main(int argc, char** argv) {
     signal(SIGUSR2, onTapSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
+    if (cfg.synthSpace >= 0.0f) aloop::SurgeSynth::setDefaultDial(0, 7, cfg.synthSpace);
     aloop::rejectCardIndexConfig(cfg.instrumentDevice, "instrument_device", "",
                                  "the card is chosen by instrument_device_match and the KO2 rule", stderr);
     aloop::rejectCardIndexConfig(cfg.audioDevice, "audio_device", "hw:UAC2Gadget,0",

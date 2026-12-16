@@ -19,6 +19,7 @@ void SurgeSynth::setEngaged(bool) {}
 void SurgeSynth::render(float* out, int n) {
     for (int i = 0; i < n; i++) out[i] = 0.0f;
 }
+void SurgeSynth::setDefaultDial(int, int, float) {}
 float SurgeSynth::defaultDial(int, int) { return 0.0f; }
 const char* SurgeSynth::dialName(int, int) { return ""; }
 

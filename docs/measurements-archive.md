@@ -1601,3 +1601,9 @@ Host: Raspberry Pi 5 (aarch64, 4 cores), Surge `5bc43b6a` built with `tools/surg
 - Reverb and delay split (scratch probe, not committed; inline, one voice, default engine, 14 s hold then 5 s measured): space 0.0 26515 ns per block (2.0 %), space 0.3 36735 ns (2.8 %), space 0.7 38806 ns (2.9 %). The reverb send is about 10 us per block at the default space, the delay about 2 us; the remaining 26.5 us is the voice and shared chain.
 - The Pi 3B+ one-voice figure in archive#pi3-surge-flags-2026-12-04 is 241 us per block (18 % of a core at 1.4 GHz). The host runs the same voice far cheaper and reads 0.3 to 0.5 late blocks per second, against 20 per second on the Pi 3B+. The host does not reproduce the board's late rate, so the late count cannot witness a cost cut here.
 - The only cut candidate found that changes no code path is the boot default space 0.3: space 0 at boot removes about 27 % of the one-voice block on the host, but it changes the default sound (no reverb tail). Not applied; awaiting the owner's decision.
+
+## synth-space-knob-2026-12-16
+
+`synth_space` in `[synth]` sets the default reverb space (dial 0.7 of layer A) before the synth engine is built and before the APC knob model reads its defaults. Unset keeps 0.3, so the default sound is unchanged.
+Host probe (Raspberry Pi 5, inline, one held voice, default engine, 14 s hold then 5 s measured; `probe2` scratch program, not committed): knob at 0 -> 26040 ns per 64-sample block (1.95 % of a core); knob at 0.3 -> 35392 ns (2.65 %); default with no knob -> 35280 ns (2.65 %); setDial path at 0 -> 26300 ns (1.97 %).
+Witness scope: a host cost split only. The late count on the board is not reproduced by the host (see archive#synth-cost-host-2026-12-16).
