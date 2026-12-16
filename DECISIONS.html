@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d8963cc762695a41d4cbffb721603bf812055274">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7e58a5ff31a48bec99a385626786e4eec0fbc828">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1351,6 +1351,20 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/input-routing</code> checks the split and <code class="language-plaintext highlighter-rouge">sumRecordTap</code>. Numbers: archive#ko2-record-tap-2026-12-16.</p>
 
 <p><strong>Supersedes</strong> the consequence in ADR-073.</p>
+
+<h2 id="adr-077--the-synth-worker-renders-two-blocks-ahead-the-audio-thread-waits-one-extra-block-2026-12-16">ADR-077 — The synth worker renders two blocks ahead; the audio thread waits one extra block (2026-12-16)</h2>
+
+<p><strong>Context.</strong> ADR-059 keeps one 64-sample block in flight: the worker renders block k while the audio thread delivers block k-1, with a grace of 0.15 of one block (0.2 ms at 48 kHz) before a block is concealed and counted in telemetry <code class="language-plaintext highlighter-rouge">synth.late</code>. On the Pi 3B+ the owner heard the synth as skippy; the board’s late counter rose 0 to 462 while two voices played, and the average worker load was about 0.33 with spikes.</p>
+
+<p><strong>Decision.</strong> The worker keeps two work buffers and two job slots (<code class="language-plaintext highlighter-rouge">kMaxDepth</code> 2; <code class="language-plaintext highlighter-rouge">setDepth</code> before start). Each call posts its job into the slot it owns and delivers the job posted two calls earlier. A job’s events are the queue prefix up to the head read at post time (<code class="language-plaintext highlighter-rouge">m_jobEnd</code>), so each job sees the same events at any depth. Concealment, the idle skip, the governor and the sample math are unchanged. <code class="language-plaintext highlighter-rouge">setRandomSeed</code> (0 keeps the clock seed) and <code class="language-plaintext highlighter-rouge">setWorkerStall</code> are test hooks; the device never sets them.</p>
+
+<p><strong>Consequence.</strong> Synth output reaches the audio thread one 64-sample block later: 1.333 ms at 48 kHz, on the key-to-synth path only. The worker’s budget per block grows from one period plus grace to two periods plus grace (2.87 ms here), which absorbs a 1.8 ms stall. The input-to-output path and the ~7 ms idle bias are unchanged. The owner asked for this change explicitly on 2026-12-16, which is the approval the AGENTS.md latency rule asks for.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/synth-lookahead/run.sh &lt;surge_lookahead&gt;</code>: depth 2 equals depth 1 delayed one block, bit-exact over 479 blocks, with the send reverb silent and at the default space; a depth-1 control in a separate process is identical; a 1.8 ms worker stall gives depth 1 late 1 and depth 2 late 0. Numbers: archive#synth-lookahead-2026-12-16.</p>
+
+<p><strong>Not claimed.</strong> Two synth instances in one process do not match each other (archive#synth-lookahead-2026-12-16). The device runs one instance, so the witness compares depths in separate processes.</p>
+
+<p><strong>Supersedes</strong> the depth in ADR-046 and ADR-059.</p>
 
 
 

@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d8963cc762695a41d4cbffb721603bf812055274">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7e58a5ff31a48bec99a385626786e4eec0fbc828">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3041,6 +3041,22 @@ Witness scope: a host cost split only. The late count on the board is not reprod
 </ul>
 
 <p>Not verified on hardware. The aloop binary is not built on this host (no ALSA headers), so the audio-thread wiring is checked by reading and by the CI build. The board runs binary 556ba2c0, which is not this build.</p>
+
+<h2 id="synth-lookahead-2026-12-16">synth-lookahead-2026-12-16</h2>
+
+<p>Host x86-64 container, not the Pi. Real <code class="language-plaintext highlighter-rouge">SurgeSynth</code> (pin 5bc43b6a), 4 voices, 480 calls of 64 samples at 48000 Hz, paced one period per call. Events: 60+67 on at call 0; 60 off, 72 on at 120; 67+72 off at 240; 55 on at 300. <code class="language-plaintext highlighter-rouge">test/synth-lookahead/run.sh</code>.</p>
+
+<ul>
+  <li>Bit-exact shift, send reverb silent (space 0): depth 2 block n equals depth 1 block n-1 for n = 1..479 (<code class="language-plaintext highlighter-rouge">cmp</code> over the byte stream). Depth-1 control in a separate process: identical.</li>
+  <li>Bit-exact shift, default space 0.3 (send reverb on): same result; control identical.</li>
+  <li>Stall 1.8 ms on job 10, paced: depth 1 late 1 (late 2 in an earlier run); depth 2 late 0. Paced baseline, depth 2, no stall: late 0.</li>
+  <li>Added latency: 64 samples = 1.333 ms at 48000 Hz. Worker budget per block: depth 1 one period plus 0.200 ms grace (1.533 ms); depth 2 two periods plus grace (2.867 ms).</li>
+  <li>Two <code class="language-plaintext highlighter-rouge">SurgeSynth</code> instances in one process do not match. The second instance differs from the first from block 1 onward: 18535 of 30720 samples, worst 1.03e-5. The result repeats exactly across runs. Seeding <code class="language-plaintext highlighter-rouge">storage.rngGen</code> and <code class="language-plaintext highlighter-rouge">storage.noiseRng</code> (<code class="language-plaintext highlighter-rouge">setRandomSeed</code>) does not remove it. Process-global Surge state is the likely cause; not identified. Random sources not seeded by the hook: <code class="language-plaintext highlighter-rouge">RandomModulationSource</code> (<code class="language-plaintext highlighter-rouge">std::random_device</code>, not routed by the patch builder) and chowdsp spring and tape effects (not on the send path). Neither is confirmed.</li>
+  <li><code class="language-plaintext highlighter-rouge">surge_bench 8 64 48000 16 1</code> (threaded, 8 voices): PASS; worst engine 186607 ns per 64-sample block = 14.0 % of one core; governor shed 0. <code class="language-plaintext highlighter-rouge">surge_bench 4 64 48000 16 0</code> (inline): PASS.</li>
+  <li><code class="language-plaintext highlighter-rouge">test/input-routing</code>: PASS.</li>
+</ul>
+
+<p>Not measured on the Pi. The board runs binary 556ba2c0 and was not touched.</p>
 
 
       </section>
