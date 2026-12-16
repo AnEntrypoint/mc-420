@@ -1592,3 +1592,12 @@ Build 556ba2c0 (f6ddb373), EP-40 at 256 x 4, live instance 13159 (not restarted 
 - Control reader (item 4): the rawmidi read handle on card 1 (A25, APC Key 25) is open on pid 13159; the EP-40 raw MIDI (card 2) is write-only (clock). The bind is by name in src/control/control_bind.h.
 - Boot (item 10): live first audio 27.44 s, CRNG 26.77 s; the 33.0 s boot had CRNG 32.27 s with eth0 carrier absent until 775.7 s. Ledger row prd-mxq1x23pcee2.
 - Restart gap (item 2): not reproduced; ledger row prd-mxq1x22wc668.
+
+## synth-cost-host-2026-12-16
+
+Host: Raspberry Pi 5 (aarch64, 4 cores), Surge `5bc43b6a` built with `tools/surge-bench` (`surge_bench` target, configure-only pkg-config shim for the missing ALSA dev package), 32-sample Surge blocks, 64-sample audio blocks at 48 kHz, one held voice, default patch (space 0.3).
+- `surge_bench 1 64 48000 16 1 30` (threaded, paced, 30 s, 22,500 blocks), two runs: late 15 (0.50/s, 0.07 %) and 10 (0.33/s, 0.04 %); load 0.048; shed 0.
+- `surge_bench 1 64 48000 16 0` (inline engine sweep, 16 engines): mean 41006 ns per 64-sample block, min 36210, worst 48754 (3.7 % of one core); PASS.
+- Reverb and delay split (scratch probe, not committed; inline, one voice, default engine, 14 s hold then 5 s measured): space 0.0 26515 ns per block (2.0 %), space 0.3 36735 ns (2.8 %), space 0.7 38806 ns (2.9 %). The reverb send is about 10 us per block at the default space, the delay about 2 us; the remaining 26.5 us is the voice and shared chain.
+- The Pi 3B+ one-voice figure in archive#pi3-surge-flags-2026-12-04 is 241 us per block (18 % of a core at 1.4 GHz). The host runs the same voice far cheaper and reads 0.3 to 0.5 late blocks per second, against 20 per second on the Pi 3B+. The host does not reproduce the board's late rate, so the late count cannot witness a cost cut here.
+- The only cut candidate found that changes no code path is the boot default space 0.3: space 0 at boot removes about 27 % of the one-voice block on the host, but it changes the default sound (no reverb tail). Not applied; awaiting the owner's decision.

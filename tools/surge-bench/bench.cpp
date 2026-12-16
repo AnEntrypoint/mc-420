@@ -1,5 +1,6 @@
 #include <atomic>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,31 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
     return r;
 }
 
+static int pacedRun(aloop::SurgeSynth& s, int voices, int block, float sr, int seconds) {
+    s.setWaitForWorker(false);
+    s.noteOn(60, 100);
+    if (voices > 1) s.noteOn(67, 100);
+    const auto period = std::chrono::nanoseconds((long long)(1e9 * block / sr));
+    const long perSecond = (long)(sr / block);
+    const long warm = perSecond;
+    const long total = warm + (long)seconds * perSecond;
+    auto next = std::chrono::steady_clock::now();
+    uint32_t lateAtWarm = 0;
+    int heldMax = 0;
+    for (long b = 0; b < total; b++) {
+        next += period;
+        std::this_thread::sleep_until(next);
+        s.render(g_buf.data(), block);
+        if (b == warm) lateAtWarm = s.lateBlocks();
+        if (b >= warm && s.activeVoices() > heldMax) heldMax = s.activeVoices();
+    }
+    uint32_t late = s.lateBlocks() - lateAtWarm;
+    double blocks = (double)(total - warm);
+    printf("paced voices=%d block=%d sr=%.0f seconds=%d blocks=%.0f late=%u late_per_s=%.2f late_pct=%.2f voices_held=%d cap=%d load=%.3f shed=%u\n",
+           voices, block, sr, seconds, blocks, late, late / (double)seconds, 100.0 * late / blocks, heldMax, s.voiceCap(), s.load(), s.shedVoices());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     int voices = argc > 1 ? atoi(argv[1]) : 8;
     int block = argc > 2 ? atoi(argv[2]) : 32;
@@ -57,6 +83,7 @@ int main(int argc, char** argv) {
     if (argc > 5 && atoi(argv[5]) > 0) s.startWorker(-1, 0, block);
     s.setWaitForWorker(true);
     s.setEngaged(true);
+    if (argc > 6 && atoi(argv[6]) > 0) return pacedRun(s, voices, block, sr, atoi(argv[6]));
     int blocksPerSec = (int)(sr / (float)block);
     double budgetNs = 1e9 * block / sr;
     static const int chord[8] = {48, 55, 60, 64, 67, 71, 74, 79};

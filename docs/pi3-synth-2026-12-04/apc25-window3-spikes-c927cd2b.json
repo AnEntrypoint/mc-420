@@ -1,5 +1,6 @@
 {
  "file": "/config/workspace/tmp/mc-420-captures-2026-12-04/apc3.raw",
+ "file_removed": "2026-12-16: the captures path above was removed to free disk; the numbers below are as recorded",
  "frames": 5760000,
  "seconds": 120,
  "rule": "second difference above 8x the local 10 ms RMS and above 0.02, at least 1 ms apart",
