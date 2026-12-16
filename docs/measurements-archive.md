@@ -1607,3 +1607,50 @@ Host: Raspberry Pi 5 (aarch64, 4 cores), Surge `5bc43b6a` built with `tools/surg
 `synth_space` in `[synth]` sets the default reverb space (dial 0.7 of layer A) before the synth engine is built and before the APC knob model reads its defaults. Unset keeps 0.3, so the default sound is unchanged.
 Host probe (Raspberry Pi 5, inline, one held voice, default engine, 14 s hold then 5 s measured; `probe2` scratch program, not committed): knob at 0 -> 26040 ns per 64-sample block (1.95 % of a core); knob at 0.3 -> 35392 ns (2.65 %); default with no knob -> 35280 ns (2.65 %); setDial path at 0 -> 26300 ns (1.97 %).
 Witness scope: a host cost split only. The late count on the board is not reproduced by the host (see archive#synth-cost-host-2026-12-16).
+
+
+## ko2-record-tap-2026-12-16
+
+Board, read-only (status.json, /proc/asound/cards, pgrep, /etc/aloop.conf without the token line), 2026-12-16:
+
+- Cards: 0 Codec, 1 APC Key 25, 2 EP-40. No AIR 192, so the EP-40 is the sole full-duplex interface: it is the instrument (ADR-070) and the ADR-073 exclusion applies.
+- pid 13159 `/opt/aloop/aloop`. status: keys_multimode 0; dry_gate 1.0; glitch_engaged false; fx_bank 0 (Dub); input_recordable [1,1]; synth ready true, engaged false, voices 0, late 4972 (cumulative); stage_peak fin 0, fin_fx 0, pre 0, post 0 (no note sounding); loopers[0] wraplen 145279, play 1, level 0.
+- /etc/aloop.conf: input1_mode and input2_mode processed; synth_voices 2; disable_core3_lv2 commented (the home and user FX run).
+- HPCUT, LPCUT, LPRES, DIV and the fx/* knob positions are not in any readable file on the board (/run/aloop holds status.json, wifi_role and wpa_supplicant.conf only). They are unread.
+
+Host render (`tools/chain-render/synth-path.sh`, host faust 2.81.10, a 220 Hz sine at 0.04 into `fin`, peak after 0.5 s):
+
+| scenario | preFilterOut | masterIn |
+|---|---|---|
+| pre, defaults | 0.04000 | 0.04000 |
+| LPCUT=0 (closed LP) | 0.00033 | 0.00033 |
+| LPCUT=0.5 | 0.03971 | 0.03971 |
+| HPCUT=1 | 0.00000 | 0.00000 |
+| LPRES=1 | 0.04000 | 0.04000 |
+| ENGAGED=1 | 0.04000 | 0.04000 |
+| fx/keys/multimode=1 | 0.00000 | 0.00000 |
+| DIV=4 MLB=16 | 0.00222 | 0.00222 |
+| fx/extfreqdet=220 | 0.04000 | 0.04000 |
+
+| scenario (input-stage LV2 before the pre-chain) | homeFx | preFilterOut |
+|---|---|---|
+| defaults | 0.04000 | 0.04000 |
+| fx2/GATEAMT=1 at GATEPHASE 0.125 | 0.00000 | 0.00000 |
+| fx2/DISTAMT=1 | 0.76265 | 0.76262 |
+| fx2/BITCRUSHAMT=1 | 0.00000 | 0.00000 |
+| fx2/FLANGEAMT=1 | 0.20952 | 0.20951 |
+| fx2/VINYLAMT=1 | 0.13344 | 0.13343 |
+| fx2/FLUTTERAMT=1 | 0.04000 | 0.04000 |
+| fx2/TREMOLOAMT=1 | 0.04000 | 0.04000 |
+| fx2/PHASERAMT=1 | 0.04057 | 0.04057 |
+
+Verdict: at the defaults nothing in the synth path zeroes a 0.04 signal. Each zeroing state above is an owner-set control (keys multimode, HP, closed LP, microrepeat, bitcrush, gate). The board's readable keys and glitch flags were 0 when read. On the next note, stage_peak fin_fx separates the two: fin_fx 0 with fin above 0 points at the input-stage LV2; fin_fx above 0 with pre 0 points at the Dub chain or the dry gate.
+
+Split (`test/input-routing`, input 1 = 0.8, input 2 = 0.6):
+
+- KO2, both recordable: toFin 0, toMix 0, toRec 0.7.
+- KO2, input 1 recordable only: toRec 0.4; toFin + toMix 0.
+- KO2, both passthrough, third channel 0.4 (capture of 3): toRec 0.1333; toFin 0; toMix 0.
+- AIR 192 (unchanged): toFin 0.4 and toMix 0.3 for input 1 recordable, input 2 passthrough; toFin 0.7 and toMix 0 for both recordable; toRec 0 in both.
+
+Not verified on hardware. The aloop binary is not built on this host (no ALSA headers), so the audio-thread wiring is checked by reading and by the CI build. The board runs binary 556ba2c0, which is not this build.
