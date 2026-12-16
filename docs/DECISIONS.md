@@ -1131,7 +1131,7 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Decision.** While the opened instrument is the KO2 (`deviceIsKo2`: the card named by `ko2_device_match`, set once per open in `openStandbyInstrument`), every capture channel gets zero share in both `fin` and `mixOnlyBuf`. `splitCaptureFrame` (`src/dsp/capture_route.h`) computes the split for the audio thread and for the host test. Synth, sampler and the resample fold still feed `fin`; loops play out. With another audio interface as the instrument the split is the ADR-066 one, unchanged: recordable inputs feed `fin`, passthrough inputs feed `mixOnlyBuf`.
 
-**Consequence.** The KO2 capture is not recorded into loops while the KO2 is the instrument. A record-only path would need a second Faust chain, which is not built. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.
+**Consequence.** The KO2 capture is not recorded into loops while the KO2 is the instrument. Superseded by ADR-076: the KO2 capture is recorded while the KO2 is the instrument. Pads 14/22 keep the stored mode and LED; while the KO2 is the instrument a press has no audible effect.
 
 **Witness.** `test/input-routing` (`input-routing: PASS`): the KO2 capture is absent from the record bus and the mix for passthrough and recordable inputs; the output model synth + fin + mix equals the synth alone; `deviceIsKo2` cases. Board: `[input] KO2 is the instrument: its capture is kept out of the master and cue mix` at route open; the board loop check is in archive#ko2-capture-exclusion-2026-12-15 (master and cue silent while the KO2 capture reads 0.12 to 0.27).
 
@@ -1165,3 +1165,16 @@ Open: the source is outside the software tested. The next witness is a hardware 
 - Scope of ADMIT: it decides the parent rows defect-2093-grid-ext-low-register-regression (S1, L, R5) and defect-2093-candidate-drops-62-64-mid (leader H1, MID2 PASS). It does not change the shipped tracker. The candidate is the pitchtracker_ac reference build, which is in no image, and effects/pitchtracker-src/pitchtracker_ac.dsp is still the base for every later pre-registration. Promoting v2 into that file would change the base of the comparisons, so it stays a separate owner decision.
 - Not decided by this run: defect-piano-low-a1-tau-sensitive (rank 11). piano_low_A1 is unvoiced (0 blocks) in base, gated, v2 and both tau 0.01 variants, so the tau sensitivity recorded earlier does not reproduce in this run and no candidate here addresses it.
 - Local renders with faust 2.85.9 agree with CI for base (xylophone_run 572.89 against 572.99) but not for gated (657.53 against 604.33). Only the CI artifacts were judged, so the local harness is not the verdict.
+
+## ADR-076 — The KO2 capture is recorded, never monitored, while the KO2 is the instrument (2026-12-16)
+
+**Context.** While the KO2 is the sole audio interface, ADR-073 kept its capture out of `fin` and `mixOnlyBuf`, so the loops, the sampler and the USB recorder recorded none of it. The owner needs the KO2 input recorded into the loops, with its passthrough off.
+
+**Decision.** `splitCaptureFrame` (`src/dsp/capture_route.h`) gets a third output, `toRec`. While the KO2 is the instrument it carries the capture times the recordable gain, and `toFin` and `toMix` stay zero. The record tap is `sumRecordTap(prevFiltOut, prevKo2RecordBuf)`: the previous block's chain tap plus the previous block's KO2 record, so both terms are one block old together. The loops, the sampler capture and the USB recorder read that tap. The granulator's live grain source keeps the chain tap alone, so the KO2 never reaches master, cue or a live grain. No second Faust chain is built.
+
+**Consequence.** A press on pads 14/22 switches that input's recording on or off. It never monitors it.
+
+**Witness.** `test/input-routing` checks the split and `sumRecordTap`. Numbers: archive#ko2-record-tap-2026-12-16.
+
+**Supersedes** the consequence in ADR-073.
+
