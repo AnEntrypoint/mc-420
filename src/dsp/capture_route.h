@@ -4,12 +4,7 @@
 namespace aloop {
 
 inline void splitCaptureFrame(const float* frame, int capCh, int inputChannels, const float* inputRecGain,
-                              bool ko2Instrument, float& toFin, float& toMix) {
-    if (ko2Instrument) {
-        toFin = 0.0f;
-        toMix = 0.0f;
-        return;
-    }
+                              bool ko2Instrument, float& toFin, float& toMix, float& toRec) {
     float recAcc = 0.0f;
     float mixAcc = 0.0f;
     for (int c = 0; c < capCh; c++) {
@@ -21,8 +16,19 @@ inline void splitCaptureFrame(const float* frame, int capCh, int inputChannels, 
             recAcc += s;
         }
     }
+    if (ko2Instrument) {
+        toFin = 0.0f;
+        toMix = 0.0f;
+        toRec = recAcc / (float)capCh;
+        return;
+    }
     toFin = recAcc / (float)capCh;
     toMix = mixAcc / (float)capCh;
+    toRec = 0.0f;
+}
+
+inline void sumRecordTap(const float* chainTap, const float* ko2Rec, int n, float* recordTap) {
+    for (int i = 0; i < n; i++) recordTap[i] = chainTap[i] + ko2Rec[i];
 }
 
 }
