@@ -1206,3 +1206,15 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Supersedes** the depth in ADR-077.
 
+## ADR-079 — KO2 capture feeds the loops only while SHIFT is held (2026-12-17)
+
+**Context.** The board log shows looper TAKE events with no SHIFT held (e.g. looper=1 TAKE raw=34751, 1.73 beats). A take starts only from the pad press that arms a looper (`applyRecPlayCycle`, apc_grid.cpp: rec 1); nothing KO2-specific arms one. ADR-076 summed the KO2 capture into the loop input (`recordTap`) unconditionally, so every take recorded the KO2 whatever the shift state.
+
+**Decision.** The KO2 term reaches the loop input through the SHIFT fold gate (`foldGain`, the ramp that fades the chain input toward the loop sum). `loopKo2Buf` is the KO2 capture times `foldGain` per sample, delayed one block with the chain tap (`prevLoopKo2Buf`); the loop input is `sumRecordTap(prevFiltOut, prevLoopKo2Buf)`. The sampler, the USB recorder and the granulator keep the ungated tap. Non-KO2 inputs and the other-interface case (KO2 capture zero) are unchanged.
+
+**Consequence.** A KO2-only take armed without SHIFT records silence, but its arm still sets the take length and, if it is the first take, the tempo (AGENTS: first take owns tempo). The polarity follows the owner's witness: the KO2 writes only with SHIFT held. The fold removes the live non-KO2 input under SHIFT, so the two inputs are gated in opposite directions; confirm the KO2 intent with the owner. The sampler and USB still record the KO2 without SHIFT.
+
+**Witness.** `test/ko2-loop-feed/run.sh`, through `LoopEngine`: KO2 only, no SHIFT: playback rms 0.000000; with SHIFT: 0.353553 (the 0.5 sine). Chain 0.3 plus KO2 with no SHIFT is bit-identical to chain only; chain only is bit-identical with and without SHIFT. Negative control with the gate removed: no-SHIFT rms 0.353553, FAIL. `input-routing` and `surge_bench` pass. `audio_thread.cpp` is not compiled on the host (generated loop_pre/post and ALSA headers absent); verified by reading. Numbers: archive#ko2-loop-feed-2026-12-17.
+
+**Supersedes** the KO2 loop feed in ADR-076 (the sampler and USB taps are unchanged).
+
