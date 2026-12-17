@@ -31,6 +31,10 @@ inline void sumRecordTap(const float* chainTap, const float* ko2Rec, int n, floa
     for (int i = 0; i < n; i++) recordTap[i] = chainTap[i] + ko2Rec[i];
 }
 
+inline float ko2LoopFeed(float ko2Sample, float shiftGain) {
+    return ko2Sample * shiftGain;
+}
+
 }
 
 #endif
