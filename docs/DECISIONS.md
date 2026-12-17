@@ -1251,3 +1251,16 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Consequence.** Each seam is a convex combination of neighbouring samples, so no sample-to-sample step exceeds the tone's own. A seam adds one block of linear interpolation (about 1.3 ms of reduced high-frequency gain; not measured on the board). The fade paths are bounded by sqrt(1 + (1/(w N))^2), which is about 1.01 at 1 kHz and 1.56 at 100 Hz. Not fixed here: an ALSA underrun gap (the device has already played silence, so item 10's reserve is what prevents it), and the readi duration itself. A readi alters no sample unless the ring overflows; with 256-frame KO2 periods, readi returns on period cadence, so the 3 to 5.5 ms readi durations may be normal. That is unverified on the board. Witness: archive#click-free-seams-2026-12-17.
 
 **Supersedes** nothing. ADR-080's drop and insert corrections are now seams.
+
+
+## ADR-083 — A stored sample is the source: open defaults, decay kept, KO2 record reads the physical capture (2026-12-17)
+
+**Context.** Listening test: recorded samples sound different from what was sampled. Measured with test/sample-path (archive#sample-path-2026-12-17). (1) The chromatic defaults engaged the filter (decay 50 ms > 5 ms): an 80 Hz to 18 kHz sweep over 2 ms at every note-on, then a one-pole lowpass at 18 kHz. (2) The 2 ms amp attack ramped the first 96 frames. (3) Auto-trim cut the decay below -44 dBFS (TRIM_THRESH 200 LSB ends the sample at the last sample above it): 13651 nonzero frames, up to 204 LSB, lost. (4) Each servo capture drop removed a frame from the KO2 record stream, so every later stored frame moved one place (5 drops in the window; record lag 64 to 61 by source frame 60000). (5) The float to int16 record conversion truncated toward zero (max 1.000 LSB; rounding gives 0.500).
+
+**Decision.** Chromatic defaults: amp attack 0 ms; filter attack, decay and release 0 ms (filter disengaged; sustain stays 1.0). Auto-trim: the head keeps TRIM_THRESH and PREROLL; the tail ends at the last nonzero sample. Record conversion rounds (`aloop::sampleInt`). KO2 record-only sampler input: the physical capture frames (N plus the drop frame), through `aloop::recordFeedFrames`, with the same one-block backdating as before. Loops and the USB recorder keep the servo-corrected stream, so loop timing is unchanged.
+
+**Kept by measurement.** The 8-frame lead declick and the 64-frame edge fade stay: without them each sample end is a step (the ADR-082 seams apply the same rule). Their residual against the source is 61 frames (8 declick, 53 edge), max 158 LSB at the onset of the test sweep.
+
+**Not changed.** Processed mode (the chain output is recorded): the servo still removes a frame before the N-block chain, so its stored sample shifts by the drop count. Not witnessed. The head threshold is unchanged, so pre-onset noise is still trimmed; the tail keeps noise after the decay, so takes end later.
+
+**Consequence.** The default chromatic sound changes: no filter sweep, no 2 ms ramp. Stored samples are longer when the tail carries noise. The granulator render tools use the same defaults (their CI gates measure, they do not assert numbers).

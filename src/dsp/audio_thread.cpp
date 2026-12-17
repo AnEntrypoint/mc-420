@@ -608,6 +608,13 @@ static void* worker(void*) {
     std::vector<float> prevKo2RecordBuf((size_t)N, 0.0f);
     std::vector<float> loopKo2Buf((size_t)N, 0.0f);
     std::vector<float> prevLoopKo2Buf((size_t)N, 0.0f);
+    std::vector<float> rawKo2Cur((size_t)N + 1, 0.0f);
+    std::vector<float> rawKo2Prev((size_t)N + 1, 0.0f);
+    std::vector<float> recordFeedBuf((size_t)N + 1, 0.0f);
+    int rawKo2CurLen = N;
+    int rawKo2PrevLen = N;
+    int rawFeedLen = N;
+    bool rawFeedWide = false;
     std::vector<float> loopRecordBuf((size_t)N, 0.0f);
     std::vector<float> recordTapBuf((size_t)N, 0.0f);
     std::vector<float> masterPhaseBuf((size_t)N, 0.0f);
@@ -773,7 +780,7 @@ static void* worker(void*) {
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
     g_sampler->setSampleRate((float)g_cfg.sampleRate);
-    std::vector<int32_t> samplerBuf((size_t)N, 0);
+    std::vector<int32_t> samplerBuf((size_t)N + 1, 0);
     std::vector<int32_t> samplerLiveBuf((size_t)N, 0);
 #endif
     std::vector<float> synthBuf((size_t)N, 0.0f);
@@ -975,6 +982,8 @@ static void* worker(void*) {
             } else {
                 pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
             }
+            rawFeedLen = N + dropCap;
+            rawFeedWide = dropCap > 0;
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N * capCh; i++) {
                     float a = std::fabs(capFloat[(size_t)i]);
@@ -1472,6 +1481,17 @@ static void* worker(void*) {
                 float a = fullNorm < 0 ? -fullNorm : fullNorm;
                 if (a > inPeak) inPeak = a;
             }
+            if (ko2Instrument) {
+                const float* rawFrames = rawFeedWide ? capFloatWide.data() : capFloat.data();
+                for (int i = 0; i < rawFeedLen; i++) {
+                    float rawFin = 0.0f, rawMix = 0.0f;
+                    aloop::splitCaptureFrame(rawFrames + (size_t)i * capCh, capCh, kApcInputRouteCount, inputRecGain, true, rawFin, rawMix, rawKo2Cur[(size_t)i]);
+                }
+                rawKo2CurLen = rawFeedLen;
+            } else {
+                std::fill(rawKo2Cur.begin(), rawKo2Cur.begin() + N, 0.0f);
+                rawKo2CurLen = N;
+            }
             g_telem.inPeak = inPeak;
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = 0;
             g_sampler->renderInto(samplerBuf.data(), N);
@@ -1552,8 +1572,9 @@ static void* worker(void*) {
             }
             aloop::sumRecordTap(prevFiltOut.data(), prevKo2RecordBuf.data(), N, recordTapBuf.data());
             aloop::sumRecordTap(prevFiltOut.data(), prevLoopKo2Buf.data(), N, loopRecordBuf.data());
-            for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = (int32_t)(recordTapBuf[(size_t)i] * 32768.0f);
-            g_sampler->captureBlock(samplerBuf.data(), N);
+            const int samplerN = ko2Instrument ? aloop::recordFeedFrames(prevFiltOut.data(), N, rawKo2Prev.data(), rawKo2PrevLen, recordFeedBuf.data()) : N;
+            for (int i = 0; i < samplerN; i++) samplerBuf[(size_t)i] = aloop::sampleInt(ko2Instrument ? recordFeedBuf[(size_t)i] : recordTapBuf[(size_t)i]);
+            g_sampler->captureBlock(samplerBuf.data(), samplerN);
             for (int i = 0; i < N; i++) samplerLiveBuf[(size_t)i] = (int32_t)(prevFiltOut[(size_t)i] * 32768.0f);
             g_sampler->feedLiveGrainSource(samplerLiveBuf.data(), N);
             if (g_usbRecorder) g_usbRecorder->pushBlock(recordTapBuf.data(), N);
@@ -1664,6 +1685,8 @@ static void* worker(void*) {
             prevLoopSum = rawLoopSum;
             prevFiltOut = rawFiltTap;
             std::copy(ko2RecordBuf.begin(), ko2RecordBuf.end(), prevKo2RecordBuf.begin());
+            std::swap(rawKo2Prev, rawKo2Cur);
+            rawKo2PrevLen = rawKo2CurLen;
             std::copy(loopKo2Buf.begin(), loopKo2Buf.end(), prevLoopKo2Buf.begin());
             clock_gettime(CLOCK_MONOTONIC, &t1);
             {

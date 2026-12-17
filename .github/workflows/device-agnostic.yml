@@ -13,6 +13,9 @@ on:
       - 'test/duplex-drift/**'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
+      - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/capture_route.h'
+      - 'test/sample-path/**'
       - 'src/dsp/instrument_route.h'
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
@@ -33,6 +36,9 @@ on:
       - 'test/duplex-drift/**'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
+      - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/capture_route.h'
+      - 'test/sample-path/**'
       - 'src/dsp/instrument_route.h'
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
@@ -74,6 +80,9 @@ jobs:
 
       - name: Click-free seams stay within the tone step
         run: sh test/click-free/run.sh
+
+      - name: Sample record and playback match the source
+        run: sh test/sample-path/run.sh
 
       - name: KO2 receives MIDI clock on fake card lists
         run: |

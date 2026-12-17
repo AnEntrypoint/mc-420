@@ -1,6 +1,9 @@
 #ifndef ALOOP_CAPTURE_ROUTE_H
 #define ALOOP_CAPTURE_ROUTE_H
 
+#include <cmath>
+#include <cstdint>
+
 namespace aloop {
 
 inline void splitCaptureFrame(const float* frame, int capCh, int inputChannels, const float* inputRecGain,
@@ -33,6 +36,15 @@ inline void sumRecordTap(const float* chainTap, const float* ko2Rec, int n, floa
 
 inline float ko2LoopFeed(float ko2Sample, float shiftGain) {
     return ko2Sample * shiftGain;
+}
+
+inline int32_t sampleInt(float x) {
+    return (int32_t)std::lrint(x * 32768.0f);
+}
+
+inline int recordFeedFrames(const float* chainTap, int chainN, const float* ko2Raw, int ko2N, float* out) {
+    for (int i = 0; i < ko2N; i++) out[i] = (i < chainN ? chainTap[i] : 0.0f) + ko2Raw[i];
+    return ko2N;
 }
 
 }

@@ -85,14 +85,14 @@ public:
         m_evHead = 0;
         m_evTail = 0;
 
-        m_ampAttackMs     = 2.0f;
+        m_ampAttackMs     = 0.0f;
         m_ampDecayMs      = 50.0f;
         m_ampSustainLevel = 1.0f;
         m_ampReleaseMs    = 1000.0f / 48.0f;
-        m_filterAttackMs     = 2.0f;
-        m_filterDecayMs      = 50.0f;
+        m_filterAttackMs     = 0.0f;
+        m_filterDecayMs      = 0.0f;
         m_filterSustainLevel = 1.0f;
-        m_filterReleaseMs    = 1000.0f / 48.0f;
+        m_filterReleaseMs    = 0.0f;
         _recomputeFilterEngaged();
 
         m_granOn         = false;
@@ -875,7 +875,8 @@ private:
         int start = -1, end = -1;
         for (int i = 0; i < len; i++) {
             int a = (int)M.read(i); if (a < 0) a = -a;
-            if (a > TRIM_THRESH) { if (start < 0) start = i; end = i; }
+            if (a > TRIM_THRESH && start < 0) start = i;
+            if (a > 0) end = i;
         }
         if (start < 0 || end < start) { M.clear(); return 0; }
         if (start > PREROLL) start -= PREROLL; else start = 0;
