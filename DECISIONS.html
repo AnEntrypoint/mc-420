@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c0e3427817502ad637f8c152118b86815243ac7e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0c708c6ad4b0d64b44d1468e3116eca676b47e89">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1421,6 +1421,18 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Consequence.</strong> Each seam is a convex combination of neighbouring samples, so no sample-to-sample step exceeds the tone’s own. A seam adds one block of linear interpolation (about 1.3 ms of reduced high-frequency gain; not measured on the board). The fade paths are bounded by sqrt(1 + (1/(w N))^2), which is about 1.01 at 1 kHz and 1.56 at 100 Hz. Not fixed here: an ALSA underrun gap (the device has already played silence, so item 10’s reserve is what prevents it), and the readi duration itself. A readi alters no sample unless the ring overflows; with 256-frame KO2 periods, readi returns on period cadence, so the 3 to 5.5 ms readi durations may be normal. That is unverified on the board. Witness: archive#click-free-seams-2026-12-17.</p>
 
 <p><strong>Supersedes</strong> nothing. ADR-080’s drop and insert corrections are now seams.</p>
+
+<h2 id="adr-083--a-stored-sample-is-the-source-open-defaults-decay-kept-ko2-record-reads-the-physical-capture-2026-12-17">ADR-083 — A stored sample is the source: open defaults, decay kept, KO2 record reads the physical capture (2026-12-17)</h2>
+
+<p><strong>Context.</strong> Listening test: recorded samples sound different from what was sampled. Measured with test/sample-path (archive#sample-path-2026-12-17). (1) The chromatic defaults engaged the filter (decay 50 ms &gt; 5 ms): an 80 Hz to 18 kHz sweep over 2 ms at every note-on, then a one-pole lowpass at 18 kHz. (2) The 2 ms amp attack ramped the first 96 frames. (3) Auto-trim cut the decay below -44 dBFS (TRIM_THRESH 200 LSB ends the sample at the last sample above it): 13651 nonzero frames, up to 204 LSB, lost. (4) Each servo capture drop removed a frame from the KO2 record stream, so every later stored frame moved one place (5 drops in the window; record lag 64 to 61 by source frame 60000). (5) The float to int16 record conversion truncated toward zero (max 1.000 LSB; rounding gives 0.500).</p>
+
+<p><strong>Decision.</strong> Chromatic defaults: amp attack 0 ms; filter attack, decay and release 0 ms (filter disengaged; sustain stays 1.0). Auto-trim: the head keeps TRIM_THRESH and PREROLL; the tail ends at the last nonzero sample. Record conversion rounds (<code class="language-plaintext highlighter-rouge">aloop::sampleInt</code>). KO2 record-only sampler input: the physical capture frames (N plus the drop frame), through <code class="language-plaintext highlighter-rouge">aloop::recordFeedFrames</code>, with the same one-block backdating as before. Loops and the USB recorder keep the servo-corrected stream, so loop timing is unchanged.</p>
+
+<p><strong>Kept by measurement.</strong> The 8-frame lead declick and the 64-frame edge fade stay: without them each sample end is a step (the ADR-082 seams apply the same rule). Their residual against the source is 61 frames (8 declick, 53 edge), max 158 LSB at the onset of the test sweep.</p>
+
+<p><strong>Not changed.</strong> Processed mode (the chain output is recorded): the servo still removes a frame before the N-block chain, so its stored sample shifts by the drop count. Not witnessed. The head threshold is unchanged, so pre-onset noise is still trimmed; the tail keeps noise after the decay, so takes end later.</p>
+
+<p><strong>Consequence.</strong> The default chromatic sound changes: no filter sweep, no 2 ms ramp. Stored samples are longer when the tail carries noise. The granulator render tools use the same defaults (their CI gates measure, they do not assert numbers).</p>
 
 
       </section>

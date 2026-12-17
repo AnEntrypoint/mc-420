@@ -1742,3 +1742,22 @@ Host, `test/click-free/run.sh`: a tone (0.5 amplitude, 100 Hz, 1 kHz, 5 kHz) str
 - Model underruns 0. `duplex-drift: PASS` (item 10 unchanged by the one-frame cap). `surge_bench 8 64 48000 16 1`: PASS; `surge_bench 4 64 48000 16 0`: PASS (rebuilt against the changed `surge_synth.cpp`). The aloop host build compiles `audio_thread.cpp`.
 
 Caveats. The witness replays the seam sequence in a model, not the audio thread; the thread wiring is verified by compile only. The 100 Hz fade ratio is the envelope of a 1.3 ms fade, not a discontinuity. The board's pop rate before and after is unmeasured.
+
+## sample-path-2026-12-17
+
+Host, `test/sample-path/run.sh` (ADR-083). A 1.5 s sweep (60 Hz to 10 kHz), a 15 ms burst and a 0.75 s decaying tone, 0.5 amplitude, int16-representable. It is fed to both KO2 channels, recorded through the real `Sampler` (record start, captureBlock per block, record stop), then played at MIDI 60 velocity 127. Two windows: "quiet" (no servo drops, blocks 0 to 1500) and "servo" (the ring model's first drop minus 100 blocks, 5 drops). "mirror" = the stored sample rebuilt from the captured stream with the trim and fades (head 8, tail 64) applied exactly as `_autoTrim` does.
+
+Before (c0e34278 sources, `git archive HEAD`):
+- quiet: record lag 64 frames (backdating, unchanged); stored 75782 frames; tail cut 13651 nonzero frames, max 204 LSB.
+- quiet, playback vs source: defaults 66611 of 75782 differ, max 467 LSB; filter off with amp 2 ms 158 differ, max 198 LSB (attack 95 of them); filter off with amp 0 71 differ, max 198 LSB (declick 8, edge 63).
+- quiet, playback vs mirror: defaults 66572 differ, max 467 LSB; filter off with amp 2 ms 94 differ, max 155 LSB; filter off with amp 0 0 differ.
+- servo: 5 frames removed; record lag 64 at the start, 61 at source frame 60000; playback vs source defaults 69940 of 75778 differ, max 8296 LSB.
+
+After (ADR-083):
+- quiet and servo: record lag 64 at start and at source frame 60000 (constant under drops); stored 89353 frames.
+- playback vs mirror, all three rows and both windows: 0 of 89364 frames differ.
+- playback vs source: 61 of 89353 differ, max 158 LSB; attack window 8 (declick), declick 8, edge 53. Nothing outside the declick and fade.
+
+Conversion (unquantized uniform input, 10^6 samples): truncation toward zero max 1.000 LSB; rounding max 0.500 LSB. S32 capture round trip max 3.8e-10 full scale.
+
+Other gates run: preset-buttons harness ALL PASSED 0 failures; drum-store harness ALL PASSED 0 failures; granulator-transpose `-fsyntax-only` OK (its CI job renders and uploads measurements).

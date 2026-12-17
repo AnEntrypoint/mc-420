@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c0e3427817502ad637f8c152118b86815243ac7e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0c708c6ad4b0d64b44d1468e3116eca676b47e89">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3143,6 +3143,29 @@ Witness scope: a host cost split only. The late count on the board is not reprod
 </ul>
 
 <p>Caveats. The witness replays the seam sequence in a model, not the audio thread; the thread wiring is verified by compile only. The 100 Hz fade ratio is the envelope of a 1.3 ms fade, not a discontinuity. The board’s pop rate before and after is unmeasured.</p>
+
+<h2 id="sample-path-2026-12-17">sample-path-2026-12-17</h2>
+
+<p>Host, <code class="language-plaintext highlighter-rouge">test/sample-path/run.sh</code> (ADR-083). A 1.5 s sweep (60 Hz to 10 kHz), a 15 ms burst and a 0.75 s decaying tone, 0.5 amplitude, int16-representable. It is fed to both KO2 channels, recorded through the real <code class="language-plaintext highlighter-rouge">Sampler</code> (record start, captureBlock per block, record stop), then played at MIDI 60 velocity 127. Two windows: “quiet” (no servo drops, blocks 0 to 1500) and “servo” (the ring model’s first drop minus 100 blocks, 5 drops). “mirror” = the stored sample rebuilt from the captured stream with the trim and fades (head 8, tail 64) applied exactly as <code class="language-plaintext highlighter-rouge">_autoTrim</code> does.</p>
+
+<p>Before (c0e34278 sources, <code class="language-plaintext highlighter-rouge">git archive HEAD</code>):</p>
+<ul>
+  <li>quiet: record lag 64 frames (backdating, unchanged); stored 75782 frames; tail cut 13651 nonzero frames, max 204 LSB.</li>
+  <li>quiet, playback vs source: defaults 66611 of 75782 differ, max 467 LSB; filter off with amp 2 ms 158 differ, max 198 LSB (attack 95 of them); filter off with amp 0 71 differ, max 198 LSB (declick 8, edge 63).</li>
+  <li>quiet, playback vs mirror: defaults 66572 differ, max 467 LSB; filter off with amp 2 ms 94 differ, max 155 LSB; filter off with amp 0 0 differ.</li>
+  <li>servo: 5 frames removed; record lag 64 at the start, 61 at source frame 60000; playback vs source defaults 69940 of 75778 differ, max 8296 LSB.</li>
+</ul>
+
+<p>After (ADR-083):</p>
+<ul>
+  <li>quiet and servo: record lag 64 at start and at source frame 60000 (constant under drops); stored 89353 frames.</li>
+  <li>playback vs mirror, all three rows and both windows: 0 of 89364 frames differ.</li>
+  <li>playback vs source: 61 of 89353 differ, max 158 LSB; attack window 8 (declick), declick 8, edge 53. Nothing outside the declick and fade.</li>
+</ul>
+
+<p>Conversion (unquantized uniform input, 10^6 samples): truncation toward zero max 1.000 LSB; rounding max 0.500 LSB. S32 capture round trip max 3.8e-10 full scale.</p>
+
+<p>Other gates run: preset-buttons harness ALL PASSED 0 failures; drum-store harness ALL PASSED 0 failures; granulator-transpose <code class="language-plaintext highlighter-rouge">-fsyntax-only</code> OK (its CI job renders and uploads measurements).</p>
 
 
       </section>
