@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8492a451049e2e4411fb08b792695bad87801727">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=071db0d1a4dad215166a5b62ab0a093115e9145e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1379,6 +1379,18 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/synth-lookahead/run.sh</code>: depth 3 equals depth 1 delayed two blocks, bit-exact, with silent sends and at the default space; a 3 ms worker stall gives depth 1 late 2, depth 2 late 1, depth 3 late 0; a neighbour thread sleeping 3 ms in a loop gives depth 3 late 0. Numbers: archive#synth-lookahead-3-2026-12-17.</p>
 
 <p><strong>Supersedes</strong> the depth in ADR-077.</p>
+
+<h2 id="adr-079--ko2-capture-feeds-the-loops-only-while-shift-is-held-2026-12-17">ADR-079 — KO2 capture feeds the loops only while SHIFT is held (2026-12-17)</h2>
+
+<p><strong>Context.</strong> The board log shows looper TAKE events with no SHIFT held (e.g. looper=1 TAKE raw=34751, 1.73 beats). A take starts only from the pad press that arms a looper (<code class="language-plaintext highlighter-rouge">applyRecPlayCycle</code>, apc_grid.cpp: rec 1); nothing KO2-specific arms one. ADR-076 summed the KO2 capture into the loop input (<code class="language-plaintext highlighter-rouge">recordTap</code>) unconditionally, so every take recorded the KO2 whatever the shift state.</p>
+
+<p><strong>Decision.</strong> The KO2 term reaches the loop input through the SHIFT fold gate (<code class="language-plaintext highlighter-rouge">foldGain</code>, the ramp that fades the chain input toward the loop sum). <code class="language-plaintext highlighter-rouge">loopKo2Buf</code> is the KO2 capture times <code class="language-plaintext highlighter-rouge">foldGain</code> per sample, delayed one block with the chain tap (<code class="language-plaintext highlighter-rouge">prevLoopKo2Buf</code>); the loop input is <code class="language-plaintext highlighter-rouge">sumRecordTap(prevFiltOut, prevLoopKo2Buf)</code>. The sampler, the USB recorder and the granulator keep the ungated tap. Non-KO2 inputs and the other-interface case (KO2 capture zero) are unchanged.</p>
+
+<p><strong>Consequence.</strong> A KO2-only take armed without SHIFT records silence, but its arm still sets the take length and, if it is the first take, the tempo (AGENTS: first take owns tempo). The polarity follows the owner’s witness: the KO2 writes only with SHIFT held. The fold removes the live non-KO2 input under SHIFT, so the two inputs are gated in opposite directions; confirm the KO2 intent with the owner. The sampler and USB still record the KO2 without SHIFT.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/ko2-loop-feed/run.sh</code>, through <code class="language-plaintext highlighter-rouge">LoopEngine</code>: KO2 only, no SHIFT: playback rms 0.000000; with SHIFT: 0.353553 (the 0.5 sine). Chain 0.3 plus KO2 with no SHIFT is bit-identical to chain only; chain only is bit-identical with and without SHIFT. Negative control with the gate removed: no-SHIFT rms 0.353553, FAIL. <code class="language-plaintext highlighter-rouge">input-routing</code> and <code class="language-plaintext highlighter-rouge">surge_bench</code> pass. <code class="language-plaintext highlighter-rouge">audio_thread.cpp</code> is not compiled on the host (generated loop_pre/post and ALSA headers absent); verified by reading. Numbers: archive#ko2-loop-feed-2026-12-17.</p>
+
+<p><strong>Supersedes</strong> the KO2 loop feed in ADR-076 (the sampler and USB taps are unchanged).</p>
 
 
 

@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8492a451049e2e4411fb08b792695bad87801727">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=071db0d1a4dad215166a5b62ab0a093115e9145e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3069,6 +3069,21 @@ Witness scope: a host cost split only. The late count on the board is not reprod
   <li>Added latency: depth 3 = 2 blocks = 128 samples = 2.667 ms at 48000 Hz (depth 2 = 1.333 ms).</li>
   <li><code class="language-plaintext highlighter-rouge">surge_bench 8 64 48000 16 1</code> (threaded): PASS; <code class="language-plaintext highlighter-rouge">surge_bench 4 64 48000 16 0</code>: PASS; arena 0 fallbacks on the host. <code class="language-plaintext highlighter-rouge">test/input-routing</code>: PASS.</li>
   <li>Lock audit (see ADR-078): no lock shared with the MIDI or main thread; the event queue has one producer. Not confirmed on the board: <code class="language-plaintext highlighter-rouge">synthArenaFallbacks</code> and the late count after deploy.</li>
+</ul>
+
+<h2 id="ko2-loop-feed-2026-12-17">ko2-loop-feed-2026-12-17</h2>
+
+<p>Host, <code class="language-plaintext highlighter-rouge">test/ko2-loop-feed/run.sh</code>: <code class="language-plaintext highlighter-rouge">LoopEngine</code> takes one 1 s take (master length 48000 samples, 220 Hz chain at 0.3, 440 Hz KO2 at 0.5).</p>
+
+<ul>
+  <li>KO2 only, no SHIFT: take playback rms 0.000000 (silent).</li>
+  <li>KO2 only, SHIFT held: rms 0.353553 (= 0.5/sqrt 2).</li>
+  <li>Chain 0.3 + KO2 0.5, no SHIFT: playback bit-identical to chain only. Chain 0.3, SHIFT held, no KO2: bit-identical to chain only without SHIFT.</li>
+  <li>Chain 0.3 + KO2 0.5, SHIFT held: differs from chain only.</li>
+  <li>Negative control (gate removed, KO2 passed through): no-SHIFT rms 0.353553; the witness FAILs.</li>
+  <li>Harness note: a take needs a running master phase. With master length 0 the read head stays at zero and playback is a flat level (rms 0.0287 and 0.0086 in the first run). Fixed by advancing the master phase one per sample over 48000.</li>
+  <li><code class="language-plaintext highlighter-rouge">input-routing</code>: PASS. <code class="language-plaintext highlighter-rouge">surge_bench 8 64 48000 16 1</code> and <code class="language-plaintext highlighter-rouge">4 64 48000 16 0</code>: PASS.</li>
+  <li>Not run: compile of <code class="language-plaintext highlighter-rouge">audio_thread.cpp</code> (no generated Faust sources or ALSA headers on this host).</li>
 </ul>
 
 
