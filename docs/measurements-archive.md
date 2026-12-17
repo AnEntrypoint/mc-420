@@ -1668,3 +1668,14 @@ Host x86-64 container, not the Pi. Real `SurgeSynth` (pin 5bc43b6a), 4 voices, 4
 - `test/input-routing`: PASS.
 
 Not measured on the Pi. The board runs binary 556ba2c0 and was not touched.
+
+## synth-lookahead-3-2026-12-17
+
+Host, same harness as synth-lookahead-2026-12-16 (`test/synth-lookahead/run.sh`), depth 3 added.
+
+- Bit-exact: depth 3 equals depth 1 delayed two blocks, silent sends and default space 0.3 (`cmp` over the stream). Depth 2 still equals depth 1 delayed one block. Depth-1 control in a separate process: identical.
+- Stall 3.0 ms on job 10, paced: depth 1 late 2; depth 2 late 1 (budget 2.867 ms); depth 3 late 0 (budget 4.2 ms).
+- Neighbour thread sleeping 3.0 ms in a loop, no shared state: depth 3 late 0. Paced baseline, depth 3: late 0.
+- Added latency: depth 3 = 2 blocks = 128 samples = 2.667 ms at 48000 Hz (depth 2 = 1.333 ms).
+- `surge_bench 8 64 48000 16 1` (threaded): PASS; `surge_bench 4 64 48000 16 0`: PASS; arena 0 fallbacks on the host. `test/input-routing`: PASS.
+- Lock audit (see ADR-078): no lock shared with the MIDI or main thread; the event queue has one producer. Not confirmed on the board: `synthArenaFallbacks` and the late count after deploy.
