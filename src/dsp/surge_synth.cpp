@@ -1,5 +1,6 @@
 #include "surge_synth.h"
 #include "rt_arena.h"
+#include "seam_correction.h"
 
 #include <algorithm>
 #include <chrono>
@@ -450,16 +451,15 @@ void SurgeSynth::render(float* out, int n) {
 }
 
 void SurgeSynth::deliver(float* out, int n, const float* src) {
-    for (int i = 0; i < n; i++) {
-        m_delivered[(size_t)i] = src[i];
-        out[i] = m_concealed ? src[i] * (float)(i + 1) / (float)n : src[i];
-    }
+    for (int i = 0; i < n; i++) m_delivered[(size_t)i] = src[i];
+    if (m_concealed) aloop::fadeInCopy(out, src, n, 1);
+    else for (int i = 0; i < n; i++) out[i] = src[i];
     m_concealed = false;
 }
 
 void SurgeSynth::conceal(float* out, int n) {
-    for (int i = 0; i < n; i++)
-        out[i] = m_concealed ? 0.0f : m_delivered[(size_t)(n - 1 - i)] * (float)(n - 1 - i) / (float)n;
+    if (m_concealed) std::fill(out, out + n, 0.0f);
+    else aloop::concealMirror(out, m_delivered.data(), n, 1);
     m_concealed = true;
 }
 

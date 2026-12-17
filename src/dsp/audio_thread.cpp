@@ -12,6 +12,7 @@
 #include "instrument_route.h"
 #include "capture_route.h"
 #include "duplex_servo.h"
+#include "seam_correction.h"
 #include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
@@ -565,10 +566,15 @@ static void* worker(void*) {
     const PcmFormat playFmt = g_instrument.playFmt;
     const int capBytes = pcmBytes(capFmt);
     const int playBytes = pcmBytes(playFmt);
-    std::vector<uint8_t> capRaw((size_t)N * capCh * capBytes, 0);
+    std::vector<uint8_t> capRaw((size_t)(N + 1) * capCh * capBytes, 0);
     std::vector<uint8_t> playRaw((size_t)N * playCh * playBytes, 0);
     std::vector<float> capFloat((size_t)N * capCh, 0.0f);
     std::vector<float> playFloat((size_t)N * playCh, 0.0f);
+    std::vector<float> capFloatWide((size_t)(N + 1) * capCh, 0.0f);
+    std::vector<float> playFloatWide((size_t)(N + 1) * playCh, 0.0f);
+    std::vector<float> playLast((size_t)N * playCh, 0.0f);
+    std::vector<uint8_t> playRawWide((size_t)(N + 1) * playCh * playBytes, 0);
+    bool playConcealed = false;
     bool stereoOut = g_cfg.stereoOut && playCh >= 4;
     if (g_cfg.stereoOut && !stereoOut)
         fprintf(stderr, "[audio] stereo_out=1 needs 4 playback channels, device has %d -- falling back to master/cue\n", playCh);
@@ -932,8 +938,7 @@ static void* worker(void*) {
             haveLastReadTs = true;
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
             const int dropCap = duplexServo.captureDrop();
-            if (dropCap > 0) snd_pcm_readi(cap, capRaw.data(), dropCap);
-            snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N);
+            snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N + dropCap);
             timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
             {
                 double readMs = (readEndTs.tv_sec - readStartTs.tv_sec) * 1000.0 + (readEndTs.tv_nsec - readStartTs.tv_nsec) / 1e6;
@@ -950,12 +955,26 @@ static void* worker(void*) {
                 duplexServo.reset();
                 g_debugTap.mark(DebugTap::kCaptureXrun);
                 if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
-                if (g_cfg.duplexRestart) restartDuplex();
+                if (g_cfg.duplexRestart) {
+                    restartDuplex();
+                } else {
+                    if (playConcealed) std::fill(playFloat.begin(), playFloat.end(), 0.0f);
+                    else aloop::concealMirror(playFloat.data(), playLast.data(), N, playCh);
+                    playConcealed = true;
+                    floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+                    const snd_pcm_sframes_t cw = snd_pcm_writei(play, playRaw.data(), N);
+                    if (cw < 0) snd_pcm_recover(play, (int)cw, 1);
+                }
                 continue;
             }
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
-            pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
+            if (dropCap > 0) {
+                pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
+                aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), N, capCh);
+            } else {
+                pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
+            }
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N * capCh; i++) {
                     float a = std::fabs(capFloat[(size_t)i]);
@@ -1704,10 +1723,18 @@ static void* worker(void*) {
                             signalCapPeak[0], signalCapPeak[1], signalPlayPeak[0], signalPlayPeak[1],
                             (unsigned long long)g_telem.xruns);
             }
-            floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
-            const int insertPlay = duplexServo.playbackInsert();
-            if (insertPlay > 0) snd_pcm_writei(play, headStartSilence.data(), insertPlay);
-            snd_pcm_sframes_t w = snd_pcm_writei(play, playRaw.data(), N);
+            if (playConcealed) {
+                aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
+                playConcealed = false;
+            }
+            const bool seamInsert = duplexServo.playbackInsert() > 0;
+            if (seamInsert) {
+                aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);
+                floatToPcm(playFloatWide.data(), playFmt, playRawWide.data(), (N + 1) * playCh);
+            } else {
+                floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+            }
+            snd_pcm_sframes_t w = seamInsert ? snd_pcm_writei(play, playRawWide.data(), N + 1) : snd_pcm_writei(play, playRaw.data(), N);
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
             {
                 double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
@@ -1731,9 +1758,12 @@ static void* worker(void*) {
                 } else if (g_cfg.playbackRefill) {
                     const int refill = std::min(N, (int)(playQueueAvg + 0.5));
                     if (refill > 0) snd_pcm_writei(play, headStartSilence.data(), refill);
+                    aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
+                    floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
                     snd_pcm_writei(play, playRaw.data(), N);
                 }
             }
+            std::copy(playFloat.begin(), playFloat.end(), playLast.begin());
             captureXrunLastBlock = false;
             if (w >= 0) playQueueAvg += 0.001 * ((double)playDelayFrames - playQueueAvg);
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
