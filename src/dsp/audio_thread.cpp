@@ -599,6 +599,9 @@ static void* worker(void*) {
     std::vector<float> mixOnlyBuf((size_t)N, 0.0f);
     std::vector<float> ko2RecordBuf((size_t)N, 0.0f);
     std::vector<float> prevKo2RecordBuf((size_t)N, 0.0f);
+    std::vector<float> loopKo2Buf((size_t)N, 0.0f);
+    std::vector<float> prevLoopKo2Buf((size_t)N, 0.0f);
+    std::vector<float> loopRecordBuf((size_t)N, 0.0f);
     std::vector<float> recordTapBuf((size_t)N, 0.0f);
     std::vector<float> masterPhaseBuf((size_t)N, 0.0f);
     std::vector<float> freeXposeBuf((size_t)N, 0.0f);
@@ -1469,6 +1472,7 @@ static void* worker(void*) {
                     if (combinedFold > 1.0f) combinedFold = 1.0f;
                     blockFoldSum += (double)combinedFold;
                     fin[i] = fin[i] * (1.0f - combinedFold) + prevLoopSum[i] * combinedFold;
+                    loopKo2Buf[(size_t)i] = aloop::ko2LoopFeed(ko2RecordBuf[(size_t)i], foldGain);
                 }
                 g_resampleFoldSum += g_prevBlockFoldSum;
                 g_resampleFoldSamples += (uint64_t)N;
@@ -1522,6 +1526,7 @@ static void* worker(void*) {
                 g_telem.synthArenaFallbacks = rtarena::fallbacks();
             }
             aloop::sumRecordTap(prevFiltOut.data(), prevKo2RecordBuf.data(), N, recordTapBuf.data());
+            aloop::sumRecordTap(prevFiltOut.data(), prevLoopKo2Buf.data(), N, loopRecordBuf.data());
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = (int32_t)(recordTapBuf[(size_t)i] * 32768.0f);
             g_sampler->captureBlock(samplerBuf.data(), N);
             for (int i = 0; i < N; i++) samplerLiveBuf[(size_t)i] = (int32_t)(prevFiltOut[(size_t)i] * 32768.0f);
@@ -1586,7 +1591,7 @@ static void* worker(void*) {
             }
             g_telem.stageDryGate = stageDryMax;
             {
-                LoopEngine::Inputs loopIn{ recordTapBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
+                LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f };
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), looperSolos);
@@ -1634,6 +1639,7 @@ static void* worker(void*) {
             prevLoopSum = rawLoopSum;
             prevFiltOut = rawFiltTap;
             std::copy(ko2RecordBuf.begin(), ko2RecordBuf.end(), prevKo2RecordBuf.begin());
+            std::copy(loopKo2Buf.begin(), loopKo2Buf.end(), prevLoopKo2Buf.begin());
             clock_gettime(CLOCK_MONOTONIC, &t1);
             {
                 double workNs = (t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec);
