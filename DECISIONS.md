@@ -1218,3 +1218,14 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Supersedes** the KO2 loop feed in ADR-076 (the sampler and USB taps are unchanged).
 
+
+
+## ADR-080 — Duplex rate servo holds the capture-playback round trip flat (2026-12-17)
+
+**Context.** The board's measured round trip (capDelay + playDelay + N) grows after every aloop start: 95, 226, 432, 1570, 2114 samples (2 ms to 44 ms) over minutes, xruns about 2.5/s, capture about twice playback. It happens on 9a84cd49 and on the depth-3 build, and is unchanged by stopping the Wi-Fi AP or moving the SDIO IRQ. Capture and playback are two free-running ALSA streams on separate clocks. The loop is paced by whichever stream blocks, so a rate mismatch integrates into the round trip until both rings (1024 + 1024 frames at KO2 4 x 256) are full: 2112 ≈ 2 x 1024 + 64, the plateau observed. Nothing corrected the mismatch. The round-trip estimator only measured it and the latency trim only moved the looper bias. The spec's device-clock servo did not exist in src/.
+
+**Decision.** `src/dsp/duplex_servo.h` (`aloop::DuplexRateServo`) estimates the rate error from the round-trip slope over 1 s windows (750 blocks at N 64, 48 kHz), with gain 0.25, a ±1 % clamp, and a level term that pulls the round trip back to its primed value over 8 windows. Per block it emits whole frames, each clamped to one block: capture frames are read and dropped before the block's readi when the net removal is positive; silence frames are written before the playback write when it is negative. Any capture or playback xrun resets the servo. The first window only primes the target.
+
+**Consequence.** The round trip is held flat, so the looper bias (N + roundTripEst) is constant and the ~7 ms audio-path latency does not grow. The drift is absorbed by one frame per 1/ε blocks (at 100 ppm, about 4.8 frames per second in one direction). The loop grid follows the output device, so the drops keep input aligned to it; a playback insert is a one-sample silence and may click, which the board's pop tap must check. Not verified: the board, which the dispatcher must witness (deploy, 15 minutes of round trip and xruns). Host witness: archive#duplex-drift-2026-12-17.
+
+**Supersedes** nothing; ADR-036 (idle bias) and ADR-075 (256 x 4 periods) stand.

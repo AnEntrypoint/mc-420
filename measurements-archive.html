@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=071db0d1a4dad215166a5b62ab0a093115e9145e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9a12ea18a3079ae9344a893496b3e3d5adadd45a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3085,6 +3085,22 @@ Witness scope: a host cost split only. The late count on the board is not reprod
   <li><code class="language-plaintext highlighter-rouge">input-routing</code>: PASS. <code class="language-plaintext highlighter-rouge">surge_bench 8 64 48000 16 1</code> and <code class="language-plaintext highlighter-rouge">4 64 48000 16 0</code>: PASS.</li>
   <li>Not run: compile of <code class="language-plaintext highlighter-rouge">audio_thread.cpp</code> (no generated Faust sources or ALSA headers on this host).</li>
 </ul>
+
+<h2 id="duplex-drift-2026-12-17">duplex-drift-2026-12-17</h2>
+
+<p>Board (dispatcher-supplied, not re-read): round trip 95, 226, 432, 1570, 2114 samples over minutes after each start, xruns about 2.5/s. Also seen on 9a84cd49 and the depth-3 build; unchanged with the Wi-Fi AP stopped or the SDIO IRQ moved to cpu 3 (overlay d660eabc: 47 xruns cpu 0, 45 cpu 3).</p>
+
+<p>Host, <code class="language-plaintext highlighter-rouge">test/duplex-drift/run.sh</code>: a model of the duplex loop with a 1024-frame capture ring and a 1024-frame playback ring, N 64, prime 256, 48 kHz, 900 s simulated, slow clock 100 ppm (0.0001). Round trip is the mean per minute.</p>
+
+<ul>
+  <li>Slow playback clock, no servo: 400 688 976 1264 1552 1840 1332 1392 1680 1740 1232 1520 1808 1413 1360; overruns 3; settled spread 864.</li>
+  <li>Slow playback clock, servo: 261, then 258 for 14 minutes; overruns 0, underruns 0; spread 0.0.</li>
+  <li>Slow capture clock, no servo: 128, then 64; underruns 644936 (the loop runs on the capture clock and playback starves).</li>
+  <li>Slow capture clock, servo: 251, then 254 flat; overruns 0, underruns 0; spread 0.0.</li>
+  <li><code class="language-plaintext highlighter-rouge">duplex-drift: PASS</code>.</li>
+</ul>
+
+<p>Caveats. The model reproduces the climb and the saturation (ring sum 2112, the board plateau 2114). It does not reproduce the board’s ~2.5 xruns/s from ppm drift alone (3 overruns in 15 min without the servo), so xrun behaviour on hardware needs the board data. A 0.25 % run (25 x the realistic error) gave a biased first lock and is not used.</p>
 
 
       </section>
