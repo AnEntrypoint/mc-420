@@ -8,6 +8,7 @@ public:
     static constexpr double kRateGain = 0.25;
     static constexpr double kMaxRatio = 0.01;
     static constexpr double kLevelWindows = 8.0;
+    static constexpr int kMaxFramesPerBlock = 1;
 
     DuplexRateServo(int block, int windowBlocks, int setpointFrames)
         : m_block(block), m_windowBlocks(windowBlocks), m_setpoint((double)setpointFrames) {}
@@ -42,15 +43,15 @@ public:
         m_removePerBlock = (double)m_block * m_ratio + (roundTrip - m_setpoint) / (kLevelWindows * (double)m_windowBlocks);
     }
 
-    int captureDrop() { return emit(m_dropAcc, m_removePerBlock, m_block); }
-    int playbackInsert() { return emit(m_insertAcc, -m_removePerBlock, m_block); }
+    int captureDrop() { return emit(m_dropAcc, m_removePerBlock); }
+    int playbackInsert() { return emit(m_insertAcc, -m_removePerBlock); }
     double ratioPpm() const { return m_ratio * 1e6; }
 
 private:
-    static int emit(double& acc, double amount, int limit) {
+    static int emit(double& acc, double amount) {
         if (amount > 0.0) acc += amount;
         int whole = (int)acc;
-        if (whole > limit) whole = limit;
+        if (whole > kMaxFramesPerBlock) whole = kMaxFramesPerBlock;
         if (whole < 0) whole = 0;
         acc -= (double)whole;
         return whole;
