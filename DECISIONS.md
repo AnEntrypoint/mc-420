@@ -1192,3 +1192,17 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Supersedes** the depth in ADR-046 and ADR-059.
 
+## ADR-078 — The synth worker renders three blocks ahead (2026-12-17)
+
+**Context.** ADR-077 gave the worker two periods plus grace (2.87 ms) per block. The deployed build (binary 9a84cd49, CI 49848394816) still reported synth late 100 under play on cpu 3, with xruns_playback 1.
+
+**Audit.** The worker shares no lock with the MIDI or main thread. The event queue is single-producer: every `SurgeSynth` call (note, pitch, mod, sustain, dial, engage) runs on the MIDI thread through `ApcGrid`, and the worker is its only consumer. The worker allocates from the thread-local arena, which takes no lock. A libc allocation, the one shared lock (musl's global malloc lock on the device), happens only when the arena is exhausted: `synthArenaFallbacks`, host bench 0. Surge's own mutexes (`waveTableDataMutex`, `wtSnapshotMutex`, `modRoutingMutex`, `fxSpawnMutex`, `patchLoadSpawnMutex`) are taken at play time by no thread except the worker.
+
+**Decision.** `kMaxDepth` = 3, the default. A job now has three periods plus grace (about 4.2 ms) before it is conceded; depth 2 gave 2.87 ms.
+
+**Consequence.** Synth output reaches the audio thread two blocks after its worker render: 2.667 ms at 48 kHz, one block more than ADR-077. The owner queue approved this in writing (item 2). The cause of the board's late counts is not confirmed: `synthArenaFallbacks` on the board decides whether the libc lock path matters. If it is non-zero, raise `synth_arena_mb`.
+
+**Witness.** `test/synth-lookahead/run.sh`: depth 3 equals depth 1 delayed two blocks, bit-exact, with silent sends and at the default space; a 3 ms worker stall gives depth 1 late 2, depth 2 late 1, depth 3 late 0; a neighbour thread sleeping 3 ms in a loop gives depth 3 late 0. Numbers: archive#synth-lookahead-3-2026-12-17.
+
+**Supersedes** the depth in ADR-077.
+
