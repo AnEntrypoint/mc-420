@@ -1,11 +1,13 @@
 #include "dsp/rt_arena.h"
 #include "dsp/surge_synth.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -14,10 +16,11 @@ constexpr int kBlock = 64;
 constexpr int kCalls = 480;
 constexpr float kRate = 48000.0f;
 constexpr long kPeriodNs = 1333333;
-constexpr long kStallNs = 1800000;
+constexpr long kStallNs = 3000000;
 constexpr uint32_t kStallJob = 10;
 constexpr uint32_t kSeed = 7570;
 constexpr float kSilentSends = 0.0f;
+constexpr float kDefaultSpace = -1.0f;
 
 void scriptEvents(aloop::SurgeSynth& s, int call) {
     if (call == 0) { s.noteOn(60, 100); s.noteOn(67, 100); }
@@ -32,7 +35,16 @@ struct Run {
     bool ready = false;
 };
 
-Run run(int depth, bool waitForWorker, long stallNs, float space) {
+void waitNextPeriod(timespec& next) {
+    next.tv_nsec += kPeriodNs;
+    if (next.tv_nsec >= 1000000000L) {
+        next.tv_sec += 1;
+        next.tv_nsec -= 1000000000L;
+    }
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+}
+
+Run run(int depth, bool waitForWorker, long workerStallNs, float space, bool neighbourStall) {
     Run r;
     aloop::SurgeSynth s;
     s.setDepth(depth);
@@ -41,21 +53,26 @@ Run run(int depth, bool waitForWorker, long stallNs, float space) {
     s.setEngaged(true);
     if (space >= 0.0f) s.setDial(0, 7, space);
     s.setWaitForWorker(waitForWorker);
-    if (stallNs > 0) s.setWorkerStall(kStallJob, stallNs);
+    if (workerStallNs > 0) s.setWorkerStall(kStallJob, workerStallNs);
     if (!s.startWorker(-1, 0, kBlock)) return r;
+    std::atomic<bool> stop{false};
+    std::thread neighbour;
+    if (neighbourStall) {
+        neighbour = std::thread([&stop] {
+            timespec sleep3ms{0, 3000000};
+            while (!stop.load(std::memory_order_relaxed)) nanosleep(&sleep3ms, nullptr);
+        });
+    }
     r.out.assign((size_t)kBlock * kCalls, 0.0f);
     timespec next{};
     clock_gettime(CLOCK_MONOTONIC, &next);
     for (int c = 0; c < kCalls; c++) {
         scriptEvents(s, c);
         s.render(&r.out[(size_t)c * kBlock], kBlock);
-        next.tv_nsec += kPeriodNs;
-        if (next.tv_nsec >= 1000000000L) {
-            next.tv_sec += 1;
-            next.tv_nsec -= 1000000000L;
-        }
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+        waitNextPeriod(next);
     }
+    stop.store(true, std::memory_order_relaxed);
+    if (neighbour.joinable()) neighbour.join();
     r.late = s.lateBlocks();
     r.ready = true;
     return r;
@@ -68,7 +85,7 @@ double rmsOf(const std::vector<float>& v) {
 }
 
 int dump(int depth, const char* path, float space) {
-    Run r = run(depth, true, 0, space);
+    Run r = run(depth, true, 0, space, false);
     if (!r.ready) return 1;
     FILE* f = std::fopen(path, "wb");
     if (!f) return 1;
@@ -79,16 +96,20 @@ int dump(int depth, const char* path, float space) {
 }
 
 int stallCheck() {
-    Run s1 = run(1, false, kStallNs, -1.0f);
-    Run s2 = run(2, false, kStallNs, -1.0f);
-    Run base2 = run(2, false, 0, -1.0f);
-    if (!s1.ready || !s2.ready || !base2.ready) {
+    Run s1 = run(1, false, kStallNs, kDefaultSpace, false);
+    Run s2 = run(2, false, kStallNs, kDefaultSpace, false);
+    Run s3 = run(3, false, kStallNs, kDefaultSpace, false);
+    Run base3 = run(3, false, 0, kDefaultSpace, false);
+    Run n3 = run(3, false, 0, kDefaultSpace, true);
+    if (!s1.ready || !s2.ready || !s3.ready || !base3.ready || !n3.ready) {
         printf("synth-lookahead: FAIL could not start the paced runs\n");
         return 1;
     }
-    printf("synth-lookahead: paced baseline late: depth-2 %u\n", base2.late);
-    const bool ok = s1.late >= 1 && s2.late == 0;
-    printf("synth-lookahead: (b) worker stall %.1f ms on job %u: depth-1 late %u, depth-2 late %u: %s\n", kStallNs / 1e6, kStallJob, s1.late, s2.late, ok ? "PASS" : "FAIL");
+    printf("synth-lookahead: paced baseline late: depth-3 %u\n", base3.late);
+    printf("synth-lookahead: (b) worker stall %.1f ms on job %u: depth-1 late %u, depth-2 late %u, depth-3 late %u\n", kStallNs / 1e6, kStallJob, s1.late, s2.late, s3.late);
+    printf("synth-lookahead: (c) neighbour thread sleeping %.1f ms in a loop, no lock shared with the worker: depth-3 late %u\n", 3.0, n3.late);
+    const bool ok = s1.late >= 1 && s2.late >= 1 && s3.late == 0 && base3.late == 0 && n3.late == 0;
+    printf("synth-lookahead: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
 
@@ -104,7 +125,5 @@ int main(int argc, char** argv) {
         printf("usage: surge_lookahead | surge_lookahead dump <depth> <file> [space]\n");
         return 2;
     }
-    const int rc = stallCheck();
-    printf("synth-lookahead: %s\n", rc ? "FAIL" : "PASS");
-    return rc;
+    return stallCheck();
 }
