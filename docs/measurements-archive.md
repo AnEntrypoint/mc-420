@@ -1692,3 +1692,17 @@ Host, `test/ko2-loop-feed/run.sh`: `LoopEngine` takes one 1 s take (master lengt
 - Harness note: a take needs a running master phase. With master length 0 the read head stays at zero and playback is a flat level (rms 0.0287 and 0.0086 in the first run). Fixed by advancing the master phase one per sample over 48000.
 - `input-routing`: PASS. `surge_bench 8 64 48000 16 1` and `4 64 48000 16 0`: PASS.
 - Not run: compile of `audio_thread.cpp` (no generated Faust sources or ALSA headers on this host).
+
+## duplex-drift-2026-12-17
+
+Board (dispatcher-supplied, not re-read): round trip 95, 226, 432, 1570, 2114 samples over minutes after each start, xruns about 2.5/s. Also seen on 9a84cd49 and the depth-3 build; unchanged with the Wi-Fi AP stopped or the SDIO IRQ moved to cpu 3 (overlay d660eabc: 47 xruns cpu 0, 45 cpu 3).
+
+Host, `test/duplex-drift/run.sh`: a model of the duplex loop with a 1024-frame capture ring and a 1024-frame playback ring, N 64, prime 256, 48 kHz, 900 s simulated, slow clock 100 ppm (0.0001). Round trip is the mean per minute.
+
+- Slow playback clock, no servo: 400 688 976 1264 1552 1840 1332 1392 1680 1740 1232 1520 1808 1413 1360; overruns 3; settled spread 864.
+- Slow playback clock, servo: 261, then 258 for 14 minutes; overruns 0, underruns 0; spread 0.0.
+- Slow capture clock, no servo: 128, then 64; underruns 644936 (the loop runs on the capture clock and playback starves).
+- Slow capture clock, servo: 251, then 254 flat; overruns 0, underruns 0; spread 0.0.
+- `duplex-drift: PASS`.
+
+Caveats. The model reproduces the climb and the saturation (ring sum 2112, the board plateau 2114). It does not reproduce the board's ~2.5 xruns/s from ppm drift alone (3 overruns in 15 min without the servo), so xrun behaviour on hardware needs the board data. A 0.25 % run (25 x the realistic error) gave a biased first lock and is not used.

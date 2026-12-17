@@ -9,6 +9,8 @@ on:
       - 'test/input-routing/**'
       - 'src/control/clock_routing.h'
       - 'test/clock-routing/**'
+      - 'src/dsp/duplex_servo.h'
+      - 'test/duplex-drift/**'
       - 'src/dsp/instrument_route.h'
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
@@ -25,6 +27,8 @@ on:
       - 'test/input-routing/**'
       - 'src/control/clock_routing.h'
       - 'test/clock-routing/**'
+      - 'src/dsp/duplex_servo.h'
+      - 'test/duplex-drift/**'
       - 'src/dsp/instrument_route.h'
       - 'test/route-follow/**'
       - 'src/dsp/pcm_format.h'
@@ -60,6 +64,9 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o input-routing test/input-routing/test.cpp
           ./input-routing
+
+      - name: Duplex clock servo holds the round trip flat
+        run: sh test/duplex-drift/run.sh
 
       - name: KO2 receives MIDI clock on fake card lists
         run: |
