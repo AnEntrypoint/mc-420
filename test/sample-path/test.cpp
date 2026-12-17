@@ -1,0 +1,342 @@
+#include "../../src/dsp/capture_route.h"
+#include "../../src/dsp/duplex_servo.h"
+#include "../../src/dsp/pcm_format.h"
+#include "../../src/dsp/sampler/sampler.h"
+#include "../../src/dsp/seam_correction.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+using aloop::Sampler;
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr int kBlock = 64;
+constexpr double kRate = 48000.0;
+constexpr int kCapCh = 2;
+constexpr int kInputs = 2;
+constexpr int kRecBlocks = 1500;
+constexpr int kSweepFrames = 48000;
+constexpr int kGapFrames = 2400;
+constexpr int kBurstFrames = 720;
+constexpr int kTailFrames = 36000;
+constexpr int kRingBlocks = 45000;
+constexpr int kPlayLimitBlocks = 400;
+constexpr int kAttackFrames = 96;
+constexpr int kEdgeHead = 8;
+constexpr int kEdgeTail = 64;
+
+struct Rng {
+    uint64_t s;
+    double uniform() {
+        s = s * 6364136223846793005ULL + 1442695040888963407ULL;
+        return (double)(s >> 11) / 9007199254740992.0;
+    }
+};
+
+struct Schedule {
+    std::vector<int> drop;
+    long underruns = 0;
+};
+
+Schedule runRingModel() {
+    Schedule sc;
+    sc.drop.assign(kRingBlocks, 0);
+    aloop::DuplexRateServo servo(kBlock, (int)(kRate / kBlock), kBlock + 256);
+    Rng rng{0x9e3779b97f4a7c15ULL};
+    const double playRate = (1.0 - 0.0001) * kRate;
+    double tau = 0.0, capRead = 0.0, playWritten = 256.0;
+    double nextStall = 0.5 + 1.5 * rng.uniform();
+    auto readCapture = [&](int count) {
+        const double backlog = kRate * tau - capRead;
+        if (backlog < count) tau += (count - backlog) / kRate;
+        capRead += count;
+        const double after = kRate * tau - capRead;
+        return after > 0.0 ? (int)(after + 0.5) : 0;
+    };
+    auto writePlayback = [&](int count) {
+        const double queued = playWritten - playRate * tau;
+        if (queued + count > 1024.0) tau += (queued + count - 1024.0) / playRate;
+        playWritten += count;
+    };
+    for (int b = 0; b < kRingBlocks; b++) {
+        if (tau >= nextStall) {
+            tau += 0.004 * rng.uniform();
+            nextStall = tau + 0.5 + 1.5 * rng.uniform();
+        }
+        const int drop = servo.captureDrop();
+        if (drop > 0) readCapture(drop);
+        const int capDelay = readCapture(kBlock);
+        double queued = playWritten - playRate * tau;
+        if (queued < 0.0) {
+            sc.underruns++;
+            playWritten = playRate * tau;
+            queued = 0.0;
+            servo.reset();
+        }
+        const int playDelay = (int)(queued + 0.5);
+        const int insert = servo.playbackInsert();
+        if (insert > 0) writePlayback(insert);
+        writePlayback(kBlock);
+        servo.observe(capDelay, playDelay);
+        sc.drop[b] = drop;
+    }
+    return sc;
+}
+
+std::vector<float> makeSource() {
+    std::vector<float> src;
+    const double f0 = 60.0, f1 = 10000.0;
+    const double T = kSweepFrames / kRate;
+    double phase = 0.0;
+    for (int n = 0; n < kSweepFrames; n++) {
+        const double t = (double)n / kRate;
+        const double f = f0 * std::pow(f1 / f0, t / T);
+        phase += 2.0 * kPi * f / kRate;
+        const double env = std::sin(kPi * n / kSweepFrames);
+        src.push_back((float)(0.5 * env * std::sin(phase)));
+    }
+    src.insert(src.end(), kGapFrames, 0.0f);
+    for (int n = 0; n < kBurstFrames; n++) {
+        const double env = std::exp(-6.0 * n / kBurstFrames);
+        src.push_back((float)(0.5 * env * std::sin(2.0 * kPi * 1000.0 * n / kRate)));
+    }
+    src.insert(src.end(), kGapFrames, 0.0f);
+    for (int n = 0; n < kTailFrames; n++) {
+        const double env = 0.3 * std::exp(-(double)n / (0.12 * kRate));
+        src.push_back((float)(env * std::sin(2.0 * kPi * 220.0 * n / kRate)));
+    }
+    for (float& x : src) x = (float)(std::round(x * 32768.0) / 32768.0);
+    return src;
+}
+
+}
+
+constexpr bool kTailAnyNonzero = true;
+constexpr bool kRawFeed = true;
+
+
+std::vector<int> expectedStored(const std::vector<int>& captured) {
+    long start = -1, end = -1;
+    for (long k = 0; k < (long)captured.size(); k++) {
+        const int a = std::abs(captured[(size_t)k]);
+        if (a > 200 && start < 0) start = k;
+        if (kTailAnyNonzero ? a > 0 : a > 200) end = k;
+    }
+    std::vector<int> out;
+    if (start < 0 || end < start) return out;
+    start = std::max<long>(0, start - 32);
+    const long newLen = end - start + 1;
+    out.assign((size_t)newLen, 0);
+    for (long k = 0; k < newLen; k++) out[(size_t)k] = captured[(size_t)(start + k)];
+    const long fin = std::min<long>(newLen, 8);
+    for (long i = 0; i < fin; i++) out[(size_t)i] = (int)(short)(out[(size_t)i] * ((float)i / (float)fin));
+    const long fout = std::min<long>(newLen, 64);
+    for (long i = 0; i < fout; i++) {
+        const long j = newLen - 1 - i;
+        out[(size_t)j] = (int)(short)(out[(size_t)j] * ((float)i / (float)fout));
+    }
+    return out;
+}
+
+struct Run {
+    std::vector<int> captured;
+    std::vector<int> playback;
+    std::vector<int> playbackAmp0;
+    std::vector<int> playbackFilterOff;
+    long drops = 0;
+};
+
+Run recordAndPlay(const std::vector<float>& phys, const Schedule& sc, int b0) {
+    Run run;
+    Sampler sampler;
+    std::vector<int> scratch(kBlock, 0);
+    sampler.pushEvent(Sampler::EV_REC_START, -1, 0);
+    sampler.renderInto(scratch.data(), kBlock);
+
+    std::vector<float> capFloat((size_t)kBlock * kCapCh, 0.0f);
+    std::vector<float> capFloatWide((size_t)(kBlock + 1) * kCapCh, 0.0f);
+    std::vector<float> rawBlock((size_t)(kBlock + 1) * kCapCh, 0.0f);
+    std::vector<float> rawFloat((size_t)(kBlock + 1) * kCapCh, 0.0f);
+    std::vector<uint8_t> rawBytes((size_t)(kBlock + 1) * kCapCh * 4, 0);
+    std::vector<float> ko2Cur((size_t)kBlock + 1, 0.0f), ko2Prev((size_t)kBlock + 1, 0.0f);
+    std::vector<float> zeroFin(kBlock, 0.0f);
+    std::vector<float> inputRecGain(kInputs, 1.0f);
+    std::vector<float> feedBuf((size_t)kBlock + 1, 0.0f);
+    std::vector<float> recordTap(kBlock, 0.0f);
+    std::vector<int32_t> samplerBuf((size_t)kBlock + 1, 0);
+    int prevLen = kBlock;
+
+    long p = 0;
+    for (int b = 0; b < kRecBlocks; b++) {
+        const int dropCap = sc.drop[b0 + b];
+        run.drops += dropCap;
+        const int readFrames = kBlock + dropCap;
+        for (int f = 0; f < readFrames; f++)
+            for (int c = 0; c < kCapCh; c++) rawBlock[(size_t)f * kCapCh + c] = phys[(size_t)(p + f)];
+        aloop::floatToPcm(rawBlock.data(), aloop::PcmFormat::S32, rawBytes.data(), readFrames * kCapCh);
+        aloop::pcmToFloat(rawBytes.data(), aloop::PcmFormat::S32, rawFloat.data(), readFrames * kCapCh);
+        p += readFrames;
+        int feedLen = kBlock;
+        if (kRawFeed) {
+            for (int i = 0; i < readFrames; i++) {
+                float dF = 0.0f, dM = 0.0f;
+                aloop::splitCaptureFrame(&rawFloat[(size_t)i * kCapCh], kCapCh, kInputs, inputRecGain.data(), true, dF, dM, ko2Cur[(size_t)i]);
+            }
+            feedLen = aloop::recordFeedFrames(zeroFin.data(), kBlock, ko2Prev.data(), prevLen, feedBuf.data());
+            for (int i = 0; i < feedLen; i++) samplerBuf[(size_t)i] = aloop::sampleInt(feedBuf[(size_t)i]);
+            sampler.captureBlock(samplerBuf.data(), feedLen);
+            ko2Prev.swap(ko2Cur);
+            prevLen = readFrames;
+        } else {
+            if (dropCap > 0) {
+                aloop::pcmToFloat(rawBytes.data(), aloop::PcmFormat::S32, capFloatWide.data(), (kBlock + 1) * kCapCh);
+                aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), kBlock, kCapCh);
+            } else {
+                std::copy(rawFloat.begin(), rawFloat.begin() + kBlock * kCapCh, capFloat.begin());
+            }
+            for (int i = 0; i < kBlock; i++) {
+                float dF = 0.0f, dM = 0.0f;
+                aloop::splitCaptureFrame(&capFloat[(size_t)i * kCapCh], kCapCh, kInputs, inputRecGain.data(), true, dF, dM, ko2Cur[(size_t)i]);
+            }
+            aloop::sumRecordTap(zeroFin.data(), ko2Prev.data(), kBlock, recordTap.data());
+            for (int i = 0; i < kBlock; i++) samplerBuf[(size_t)i] = (int32_t)(recordTap[(size_t)i] * 32768.0f);
+            sampler.captureBlock(samplerBuf.data(), kBlock);
+            ko2Prev = ko2Cur;
+        }
+        for (int i = 0; i < feedLen; i++) run.captured.push_back(samplerBuf[(size_t)i]);
+    }
+    sampler.pushEvent(Sampler::EV_REC_STOP, 0, 0);
+    sampler.renderInto(scratch.data(), kBlock);
+
+    auto playOnce = [&]() {
+        std::vector<int> pb;
+        sampler.pushEvent(Sampler::EV_NOTE_ON, 60, 127);
+        for (int blk = 0; blk < 4000 && (blk == 0 || sampler.activeVoices() > 0); blk++) {
+            std::fill(scratch.begin(), scratch.end(), 0);
+            sampler.renderInto(scratch.data(), kBlock);
+            pb.insert(pb.end(), scratch.begin(), scratch.end());
+        }
+        return pb;
+    };
+    run.playback = playOnce();
+    sampler.setFilterAttackMs(0.0f);
+    sampler.setFilterDecayMs(0.0f);
+    sampler.setFilterReleaseMs(0.0f);
+    run.playbackFilterOff = playOnce();
+    sampler.setAmpAttackMs(0.0f);
+    run.playbackAmp0 = playOnce();
+    return run;
+}
+
+struct Checks {
+    long lagStart = 0;
+    long lagMid = 0;
+    long drops = 0;
+    long mirrorBad[3] = {0, 0, 0};
+    long outsideEdge = 0;
+};
+
+Checks report(const Run& run, const std::vector<int>& sInt, const char* tag) {
+    Checks out;
+    const long srcFrames = (long)sInt.size();
+    auto lagAt = [&](long from, long count, long maxLag) {
+        long best = 0, bestSad = -1;
+        for (long d = 0; d <= maxLag && from + d + count <= (long)run.captured.size(); d++) {
+            long sad = 0;
+            for (long k = 0; k < count; k++) sad += std::labs(sInt[(size_t)(from + k)] - run.captured[(size_t)(from + k + d)]);
+            if (bestSad < 0 || sad < bestSad) { bestSad = sad; best = d; }
+        }
+        return best;
+    };
+    out.lagStart = lagAt(0, 2000, 256);
+    out.lagMid = lagAt(60000, 2000, 256);
+    out.drops = run.drops;
+    long e2eBest = -1, e2eLag = 0;
+    for (long d = 0; d < 4096 && d + 2000 < srcFrames; d++) {
+        long sad = 0;
+        for (long k = 0; k < 2000; k++) sad += std::labs((long)run.playback[(size_t)k] - sInt[(size_t)(k + d)]);
+        if (e2eBest < 0 || sad < e2eBest) { e2eBest = sad; e2eLag = d; }
+    }
+    auto compare = [&](const std::vector<int>& pb, const char* label) {
+        long len = 0;
+        for (long i = 0; i < (long)pb.size(); i++) if (pb[(size_t)i] != 0) len = i + 1;
+        long mism = 0, maxErr = 0, firstMism = -1, mAtk = 0, mHead = 0, mTail = 0, outside = 0;
+        for (long k = 0; k < len; k++) {
+            const long idx2 = k + e2eLag;
+            const long ref = idx2 < srcFrames ? sInt[(size_t)idx2] : 0;
+            const long e = std::labs((long)pb[(size_t)k] - ref);
+            if (e) { mism++; if (firstMism < 0) firstMism = k; }
+            if (e > maxErr) maxErr = e;
+            if (k < kAttackFrames && e) mAtk++;
+            if (k < kEdgeHead && e) mHead++;
+            if (k >= len - kEdgeTail && e) mTail++;
+            if (e && k >= kEdgeHead && k < len - kEdgeTail) outside++;
+        }
+        printf("%s | %s: %ld of %ld frames differ from source, max %ld LSB, first at %ld; attack(%d) %ld; declick(%d) %ld; edge(%d) %ld\n", tag, label, mism, len, maxErr, firstMism, kAttackFrames, mAtk, kEdgeHead, mHead, kEdgeTail, mTail);
+        return outside;
+    };
+    out.outsideEdge = compare(run.playback, "defaults");
+    compare(run.playbackFilterOff, "filter off, amp 2 ms");
+    compare(run.playbackAmp0, "filter off, amp attack 0");
+    const std::vector<int> ex = expectedStored(run.captured);
+    auto vsExpected = [&](const std::vector<int>& pb, const char* label) {
+        long mism = 0, maxErr = 0;
+        for (long k = 0; k < (long)ex.size(); k++) {
+            const long got = k < (long)pb.size() ? pb[(size_t)k] : 0;
+            const long e = std::labs(got - (long)ex[(size_t)k]);
+            if (e) mism++;
+            if (e > maxErr) maxErr = e;
+        }
+        printf("%s | %s playback vs stored (%ld frames): %ld differ, max %ld LSB\n", tag, label, (long)ex.size(), mism, maxErr);
+        return mism;
+    };
+    out.mirrorBad[0] = vsExpected(run.playback, "defaults");
+    out.mirrorBad[1] = vsExpected(run.playbackFilterOff, "filter off, amp 2 ms");
+    out.mirrorBad[2] = vsExpected(run.playbackAmp0, "filter off, amp attack 0");
+    printf("%s | servo removed %ld capture frames; record lag %ld frames at start, %ld at source frame 60000\n", tag, run.drops, out.lagStart, out.lagMid);
+    return out;
+}
+
+bool conversionWithinHalfLsb() {
+    unsigned s = 12345;
+    double maxErr = 0.0;
+    for (int i = 0; i < 1000000; i++) {
+        s = s * 1664525u + 1013904223u;
+        const float x = (float)((s >> 8) / 16777216.0 * 2.0 - 1.0) * 0.9f;
+        const double err = std::fabs((double)aloop::sampleInt(x) - (double)x * 32768.0);
+        if (err > maxErr) maxErr = err;
+    }
+    printf("sample-path: float to int16 record conversion max error %.3f LSB (bound 0.5)\n", maxErr);
+    return maxErr <= 0.5 + 1e-9;
+}
+
+int main() {
+    const std::vector<float> src = makeSource();
+    const long srcFrames = (long)src.size();
+    std::vector<int> sInt(srcFrames);
+    for (long i = 0; i < srcFrames; i++) sInt[(size_t)i] = (int)std::lround(src[(size_t)i] * 32768.0);
+    std::vector<float> phys(srcFrames + (size_t)(kRecBlocks + 8) * kBlock, 0.0f);
+    std::copy(src.begin(), src.end(), phys.begin());
+    const Schedule sc = runRingModel();
+    int firstDrop = -1;
+    for (int b = 0; b < kRingBlocks && firstDrop < 0; b++) if (sc.drop[b] > 0) firstDrop = b;
+    const Checks quiet = report(recordAndPlay(phys, sc, 0), sInt, "quiet window");
+    const Checks servo = report(recordAndPlay(phys, sc, std::max(0, firstDrop - 100)), sInt, "servo window");
+    bool ok = true;
+    auto check = [&](bool c, const char* what) {
+        printf("sample-path: %s: %s\n", what, c ? "yes" : "no");
+        ok = ok && c;
+    };
+    check(quiet.drops == 0 && quiet.lagStart == kBlock && quiet.lagMid == kBlock, "quiet window record lag is one block");
+    check(servo.drops > 0 && servo.lagStart == kBlock && servo.lagMid == kBlock, "record lag stays one block with servo drops");
+    check(quiet.mirrorBad[0] + quiet.mirrorBad[1] + quiet.mirrorBad[2] == 0 && servo.mirrorBad[0] + servo.mirrorBad[1] + servo.mirrorBad[2] == 0, "root playback equals the stored sample in both windows");
+    check(quiet.outsideEdge == 0 && servo.outsideEdge == 0, "source differs only in the declick and edge fade");
+    check(conversionWithinHalfLsb(), "float to int16 record conversion within half an LSB");
+    printf("sample-path: %s\n", ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
