@@ -1731,3 +1731,14 @@ Stall budget sweep (stalls to 4 ms, prime 256):
 Why the budget needs the block: the stall check runs after the previous block was written, so the queue it sees is the setpoint minus the capture backlog, one block above the settled playback reserve. A stall of S frames leaves setpoint minus S.
 
 Caveats. The stall profile is an assumption, not a measurement. The EP-40 stall counters (archive#ep40-stalls-2026-12-15) count blocking call durations (readi about 10 ms, writei about 7.8 ms, about 50 per second), not thread lateness, so they do not bound the budget. The board's lateness distribution is the open measurement; the playback queue shrinks from 15 to 21 ms to about 4 ms.
+
+## click-free-seams-2026-12-17
+
+Host, `test/click-free/run.sh`: a tone (0.5 amplitude, 100 Hz, 1 kHz, 5 kHz) streamed through the servo schedule from the duplex ring model. The playback-slow schedule gives 288 drops in 60 s; the capture-slow schedule gives 288 inserts. Capture xruns are injected every 90 blocks with a random 48 to 208 frame loss; synth late blocks every 70 blocks. Ratio = largest sample-to-sample jump / the tone's steady step 2A sin(pi f / fs). "before" is the pre-change behaviour (read-and-drop, zero insert, skipped block, no fades).
+
+- 100 Hz: drops 2.000 to 1.016; inserts 76.07 to 1.000; capture xrun 148.08 to 1.552; synth late 1.527; fade bound 1.557.
+- 1 kHz: drops 1.996 to 1.013; inserts 7.06 to 0.998; capture xrun 15.22 to 0.998; synth late 0.998; fade bound 1.007.
+- 5 kHz: drops 1.894 to 1.011; inserts 1.54 to 0.998; capture xrun 3.10 to 0.998; synth late 0.998; fade bound 1.000.
+- Model underruns 0. `duplex-drift: PASS` (item 10 unchanged by the one-frame cap). `surge_bench 8 64 48000 16 1`: PASS; `surge_bench 4 64 48000 16 0`: PASS (rebuilt against the changed `surge_synth.cpp`). The aloop host build compiles `audio_thread.cpp`.
+
+Caveats. The witness replays the seam sequence in a model, not the audio thread; the thread wiring is verified by compile only. The 100 Hz fade ratio is the envelope of a 1.3 ms fade, not a discontinuity. The board's pop rate before and after is unmeasured.
