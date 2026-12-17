@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9a12ea18a3079ae9344a893496b3e3d5adadd45a">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5fbc60e2e2ade331fcaf1e4550f74fb6912aa7f1">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3101,6 +3101,35 @@ Witness scope: a host cost split only. The late count on the board is not reprod
 </ul>
 
 <p>Caveats. The model reproduces the climb and the saturation (ring sum 2112, the board plateau 2114). It does not reproduce the board’s ~2.5 xruns/s from ppm drift alone (3 overruns in 15 min without the servo), so xrun behaviour on hardware needs the board data. A 0.25 % run (25 x the realistic error) gave a biased first lock and is not used.</p>
+
+<h2 id="duplex-plateau-2026-12-17">duplex-plateau-2026-12-17</h2>
+
+<p>Board (dispatcher): 9a12ea18 deployed, round trip flat at 1528 samples (32 ms) over 280 s, xruns +0. Host sim (100 ppm playback slow) settled at 258 with the ADR-080 servo.</p>
+
+<p>Host, <code class="language-plaintext highlighter-rouge">test/duplex-drift/run.sh</code>, 900 s simulated, 60 s means, settled from 180 s. The sim now calls <code class="language-plaintext highlighter-rouge">reset()</code> on capture overrun and playback underrun, as <code class="language-plaintext highlighter-rouge">worker()</code> does, and models stalls (lateness uniform 0 to the stated maximum, every 0.5 to 2 s).</p>
+
+<p>Cause, ADR-080 servo: priming from the first window after start and after each reset. Priming at 1024 (playback queue 962) settled at 1026 (capture 0); priming at 256 settled at 258. The servo never moved the playback queue, so the plateau equalled the priming level.</p>
+
+<p>After ADR-081 (setpoint N + 4 ms = 256):</p>
+<ul>
+  <li>prime 256: plateau 256 (capture 0, playback 192), zero xruns.</li>
+  <li>prime 1024: 361 in the first minute, then 256; zero xruns.</li>
+  <li>stalls to 4 ms, prime 256 and prime 1024: plateau 256, zero xruns.</li>
+  <li>capture slow 100 ppm: plateau 256, zero xruns.</li>
+  <li>no servo control: grows 400 to 1800 and overruns 3.</li>
+</ul>
+
+<p>Stall budget sweep (stalls to 4 ms, prime 256):</p>
+<ul>
+  <li>2 ms: plateau 172, 76 underruns.</li>
+  <li>3 ms: plateau 208, zero underruns.</li>
+  <li>4 ms: plateau 256, zero underruns.</li>
+  <li>6 ms: plateau 352, zero underruns.</li>
+</ul>
+
+<p>Why the budget needs the block: the stall check runs after the previous block was written, so the queue it sees is the setpoint minus the capture backlog, one block above the settled playback reserve. A stall of S frames leaves setpoint minus S.</p>
+
+<p>Caveats. The stall profile is an assumption, not a measurement. The EP-40 stall counters (archive#ep40-stalls-2026-12-15) count blocking call durations (readi about 10 ms, writei about 7.8 ms, about 50 per second), not thread lateness, so they do not bound the budget. The board’s lateness distribution is the open measurement; the playback queue shrinks from 15 to 21 ms to about 4 ms.</p>
 
 
       </section>
