@@ -871,7 +871,8 @@ static void* worker(void*) {
         double roundTripWindowSum = 0.0;
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
-        aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N);
+        constexpr int kRoundTripStallBudgetMs = 4;
+        aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, N + g_cfg.sampleRate * kRoundTripStallBudgetMs / 1000);
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         const double kStallMs = 5.0;
         int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);

@@ -1229,3 +1229,14 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Consequence.** The round trip is held flat, so the looper bias (N + roundTripEst) is constant and the ~7 ms audio-path latency does not grow. The drift is absorbed by one frame per 1/ε blocks (at 100 ppm, about 4.8 frames per second in one direction). The loop grid follows the output device, so the drops keep input aligned to it; a playback insert is a one-sample silence and may click, which the board's pop tap must check. Not verified: the board, which the dispatcher must witness (deploy, 15 minutes of round trip and xruns). Host witness: archive#duplex-drift-2026-12-17.
 
 **Supersedes** nothing; ADR-036 (idle bias) and ADR-075 (256 x 4 periods) stand.
+
+
+## ADR-081 — Duplex servo setpoint is fixed at N plus a stall budget, not primed (2026-12-17)
+
+**Context.** Board, 9a12ea18: the round trip held flat at 1528 samples (32 ms) for 280 s with xruns +0, but the host sim settles at 258. ADR-080 primed the servo's target from the round trip at its first full window after start and after every xrun reset, then held it. The only actuator (capture discards) changes the round trip through the loop's pace; nothing moved the playback queue toward a floor, so the plateau equalled whatever queue the priming left. The sim reproduces this: priming at 1024 settles at 1026, priming at 256 at 258 (archive#duplex-plateau-2026-12-17). The EP-40 playback ring normally runs 15 to 21 ms full (archive#e7db-xrun-floor-2026-12-16), so the board's plateau is the same kind of level.
+
+**Decision.** `aloop::DuplexRateServo` takes a fixed setpoint: the round trip target is N plus `kRoundTripStallBudgetMs` (4 ms, 256 frames at 48 kHz, in `worker()`). Reset clears the window sums, the accumulators and the previous window; it keeps the setpoint and the drift estimate. The level term is unchanged (8-window time constant).
+
+**Consequence.** The plateau equals the setpoint whatever the start state: priming at 1024 converges to 256 within the first minute in the sim. The playback queue falls from its usual 15 to 21 ms to about 4 ms, so a thread that runs late for more than about 5 ms underruns. The board does not measure that lateness yet. The budget is one constant: raise it if the board's playback xruns rise. A 3 ms budget (208) also survives the modelled 4 ms stall in the sim, with less margin.
+
+**Supersedes** the priming rule of ADR-080 (the first window primes the target, each reset re-primes it). ADR-080's rate estimate and drop/insert actuators stand.

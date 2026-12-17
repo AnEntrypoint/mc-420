@@ -1706,3 +1706,28 @@ Host, `test/duplex-drift/run.sh`: a model of the duplex loop with a 1024-frame c
 - `duplex-drift: PASS`.
 
 Caveats. The model reproduces the climb and the saturation (ring sum 2112, the board plateau 2114). It does not reproduce the board's ~2.5 xruns/s from ppm drift alone (3 overruns in 15 min without the servo), so xrun behaviour on hardware needs the board data. A 0.25 % run (25 x the realistic error) gave a biased first lock and is not used.
+
+## duplex-plateau-2026-12-17
+
+Board (dispatcher): 9a12ea18 deployed, round trip flat at 1528 samples (32 ms) over 280 s, xruns +0. Host sim (100 ppm playback slow) settled at 258 with the ADR-080 servo.
+
+Host, `test/duplex-drift/run.sh`, 900 s simulated, 60 s means, settled from 180 s. The sim now calls `reset()` on capture overrun and playback underrun, as `worker()` does, and models stalls (lateness uniform 0 to the stated maximum, every 0.5 to 2 s).
+
+Cause, ADR-080 servo: priming from the first window after start and after each reset. Priming at 1024 (playback queue 962) settled at 1026 (capture 0); priming at 256 settled at 258. The servo never moved the playback queue, so the plateau equalled the priming level.
+
+After ADR-081 (setpoint N + 4 ms = 256):
+- prime 256: plateau 256 (capture 0, playback 192), zero xruns.
+- prime 1024: 361 in the first minute, then 256; zero xruns.
+- stalls to 4 ms, prime 256 and prime 1024: plateau 256, zero xruns.
+- capture slow 100 ppm: plateau 256, zero xruns.
+- no servo control: grows 400 to 1800 and overruns 3.
+
+Stall budget sweep (stalls to 4 ms, prime 256):
+- 2 ms: plateau 172, 76 underruns.
+- 3 ms: plateau 208, zero underruns.
+- 4 ms: plateau 256, zero underruns.
+- 6 ms: plateau 352, zero underruns.
+
+Why the budget needs the block: the stall check runs after the previous block was written, so the queue it sees is the setpoint minus the capture backlog, one block above the settled playback reserve. A stall of S frames leaves setpoint minus S.
+
+Caveats. The stall profile is an assumption, not a measurement. The EP-40 stall counters (archive#ep40-stalls-2026-12-15) count blocking call durations (readi about 10 ms, writei about 7.8 ms, about 50 per second), not thread lateness, so they do not bound the budget. The board's lateness distribution is the open measurement; the playback queue shrinks from 15 to 21 ms to about 4 ms.
