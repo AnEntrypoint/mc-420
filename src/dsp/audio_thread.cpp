@@ -11,6 +11,7 @@
 #include "alsa_device_select.h"
 #include "instrument_route.h"
 #include "capture_route.h"
+#include "duplex_servo.h"
 #include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
@@ -870,6 +871,7 @@ static void* worker(void*) {
         double roundTripWindowSum = 0.0;
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
+        aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N);
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         const double kStallMs = 5.0;
         int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);
@@ -928,6 +930,8 @@ static void* worker(void*) {
             lastReadTs = nowTs;
             haveLastReadTs = true;
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
+            const int dropCap = duplexServo.captureDrop();
+            if (dropCap > 0) snd_pcm_readi(cap, capRaw.data(), dropCap);
             snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N);
             timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
             {
@@ -942,6 +946,7 @@ static void* worker(void*) {
                 g_telem.xruns++;
                 g_telem.xrunsCapture++;
                 captureXrunLastBlock = true;
+                duplexServo.reset();
                 g_debugTap.mark(DebugTap::kCaptureXrun);
                 if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
                 if (g_cfg.duplexRestart) restartDuplex();
@@ -1699,6 +1704,8 @@ static void* worker(void*) {
                             (unsigned long long)g_telem.xruns);
             }
             floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+            const int insertPlay = duplexServo.playbackInsert();
+            if (insertPlay > 0) snd_pcm_writei(play, headStartSilence.data(), insertPlay);
             snd_pcm_sframes_t w = snd_pcm_writei(play, playRaw.data(), N);
             timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
             {
@@ -1716,6 +1723,7 @@ static void* worker(void*) {
                     g_telem.xrunsPlayback++;
                 }
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
+                duplexServo.reset();
                 if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
                 if (g_cfg.duplexRestart) {
                     restartDuplex();
@@ -1730,6 +1738,7 @@ static void* worker(void*) {
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
+                duplexServo.observe((int)capDelayFrames, (int)playDelayFrames);
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
                 if (roundTripNow >= 0.0 && roundTripNow < 16384.0) {
                     if (roundTripEstSamples < 0.0) {
