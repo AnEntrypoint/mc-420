@@ -1679,3 +1679,16 @@ Host, same harness as synth-lookahead-2026-12-16 (`test/synth-lookahead/run.sh`)
 - Added latency: depth 3 = 2 blocks = 128 samples = 2.667 ms at 48000 Hz (depth 2 = 1.333 ms).
 - `surge_bench 8 64 48000 16 1` (threaded): PASS; `surge_bench 4 64 48000 16 0`: PASS; arena 0 fallbacks on the host. `test/input-routing`: PASS.
 - Lock audit (see ADR-078): no lock shared with the MIDI or main thread; the event queue has one producer. Not confirmed on the board: `synthArenaFallbacks` and the late count after deploy.
+
+## ko2-loop-feed-2026-12-17
+
+Host, `test/ko2-loop-feed/run.sh`: `LoopEngine` takes one 1 s take (master length 48000 samples, 220 Hz chain at 0.3, 440 Hz KO2 at 0.5).
+
+- KO2 only, no SHIFT: take playback rms 0.000000 (silent).
+- KO2 only, SHIFT held: rms 0.353553 (= 0.5/sqrt 2).
+- Chain 0.3 + KO2 0.5, no SHIFT: playback bit-identical to chain only. Chain 0.3, SHIFT held, no KO2: bit-identical to chain only without SHIFT.
+- Chain 0.3 + KO2 0.5, SHIFT held: differs from chain only.
+- Negative control (gate removed, KO2 passed through): no-SHIFT rms 0.353553; the witness FAILs.
+- Harness note: a take needs a running master phase. With master length 0 the read head stays at zero and playback is a flat level (rms 0.0287 and 0.0086 in the first run). Fixed by advancing the master phase one per sample over 48000.
+- `input-routing`: PASS. `surge_bench 8 64 48000 16 1` and `4 64 48000 16 0`: PASS.
+- Not run: compile of `audio_thread.cpp` (no generated Faust sources or ALSA headers on this host).
