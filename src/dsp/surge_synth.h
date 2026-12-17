@@ -15,7 +15,7 @@ public:
     static constexpr int kLayers = 2;
     static constexpr int kEngines = 16;
     static constexpr int kFilterModels = 8;
-    static constexpr int kMaxDepth = 2;
+    static constexpr int kMaxDepth = 3;
 
     SurgeSynth();
     ~SurgeSynth();
