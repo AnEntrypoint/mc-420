@@ -1155,7 +1155,7 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Finding.** On the board at 256 x 4 the audio thread stopped advancing: `audio_samples` stayed at 0 and `[diag-gap] readi ITSELF took=110 ms` repeated (expected about 1.3 ms). The start threshold is the period, so playback starts only after four blocks are written while the first `readi` waits for capture. The start order was the cause: fixed by 4ff6a747 (playback primed with one period of silence) and 6e46fbe3 (start threshold = block_size). The 0-xrun reading in that window is void because no audio ran. aloop did not stop on SIGTERM and needed kill -9.
 
-**Status.** Adopted (item 37, the owner approved the 21 ms buffer on the KO2 only). Board builds 77b552 and 556ba2c0 (f6ddb373): clean 120 s windows of 3 and 10 capture xruns, 0.025 and 0.083 per second, against 50 per second at 64 x 3 after the reboot (dispatcher figure, not re-measured) and 27.5 per second before it (ADR-074). Witness and numbers: archive#ko2-256x4-default-2026-12-15. Later 120 s windows (2026-12-16) read 0 to 1.3 xruns per second and burst; see archive#e7db-xrun-floor-2026-12-16.
+**Status.** Adopted (item 37; the owner approved the 21 ms buffer on the KO2 only). The 256-frame period is superseded by ADR-084; the 1024-frame ring is kept. Board builds 77b552 and 556ba2c0 (f6ddb373): clean 120 s windows of 3 and 10 capture xruns, 0.025 and 0.083 per second, against 50 per second at 64 x 3 after the reboot (dispatcher figure, not re-measured) and 27.5 per second before it (ADR-074). Witness and numbers: archive#ko2-256x4-default-2026-12-15. Later 120 s windows (2026-12-16) read 0 to 1.3 xruns per second and burst; see archive#e7db-xrun-floor-2026-12-16.
 
 ## Verdicts: pitch-2093 candidates, CI run 48863994301 on 6cd7861d (2026-12-11)
 
@@ -1264,3 +1264,18 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Not changed.** Processed mode (the chain output is recorded): the servo still removes a frame before the N-block chain, so its stored sample shifts by the drop count. Not witnessed. The head threshold is unchanged, so pre-onset noise is still trimmed; the tail keeps noise after the decay, so takes end later.
 
 **Consequence.** The default chromatic sound changes: no filter sweep, no 2 ms ramp. Stored samples are longer when the tail carries noise. The granulator render tools use the same defaults (their CI gates measure, they do not assert numbers).
+
+## ADR-084 — KO2 periods are 64 frames over the 1024-frame ring; the round trip stays at 256 (2026-12-18)
+
+**Context.** Board 0c708c6a (ADR-083, on the ADR-081 setpoint) logged 20 xruns in 70 s (capture 7, playback 13) with a round trip of 1000 to 1700 samples against the 256 setpoint. The board log showed capture readi waits of 3 to 5.5 ms against 1.33 ms expected. The wait is the period: with 256-frame periods the capture data is visible once per 256 frames, so a 64-frame read can wait up to 5.33 ms. At setpoint 256 at most 192 frames (4 ms) of playback queue exist, so any wait longer than that underruns. The host model in `test/duplex-period` (the real servo, period-granular rings) reproduces it: 256-frame periods underrun 293 times in 900 s at 100 ppm playback skew and 173 times at capture skew; 128 underruns 28 times; 64 holds zero. Numbers: archive#ko2-period-64-2026-12-18.
+
+**Decision.** `ko2_period_frames` defaults to 64 (`AudioConfig::ko2PeriodFrames`, `config/aloop.conf`). The KO2 ring stays 1024 frames, so a KO2 opens 16 periods (`instrumentFirstPeriods` = 1024 / period, at least 2). The round-trip setpoint stays N + 4 ms = 256 (ADR-081). The playback prime is at least two blocks: 128 frames at period 64, previously 256. This supersedes the 256-frame period of ADR-075; the 21 ms ring it accepted is unchanged.
+
+**Latency.** No audio-path latency is added. The setpoint, the ring and the start threshold (one block) are unchanged; period 64 changes the wakeup rate, not the buffer.
+
+**Not measured on hardware.** The 64 x 16 layout has not run on the board. ADR-075 recorded about 50 capture xruns per second at 64 x 3, but that ring was 192 frames, below the 256 setpoint, so the servo could not hold the setpoint; it is not evidence against 64 x 16. The cost is four times the wakeups (about 1500 a second across capture and playback; was 375). The board result is the open witness: a 120 s xrun window at the 256 setpoint.
+
+**Not held.** A 4 to 6 ms capture stall on top of the period wait cannot be held at a 256 setpoint at any period: a 6 ms gap needs about 288 frames of playback queue and the setpoint allows 192. The host model underruns 122 to 128 times under such stalls at period 64. The witness covers the period wait; it does not claim injected stalls.
+
+**Consequence.** `test/duplex-period` runs in `device-agnostic.yml`. It measures the period model; it does not read the config default, so a return to 256 is not caught by it.
+

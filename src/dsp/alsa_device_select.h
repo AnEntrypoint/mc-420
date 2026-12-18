@@ -69,12 +69,14 @@ inline int instrumentBufferPeriods(const std::string& dev, const std::string& pr
     return isFullSpeedUsbDevice(dev, procRoot) ? 3 : 2;
 }
 
+constexpr int kKo2RingFrames = 1024;
+
 inline int instrumentPeriodFrames(bool ko2, int ko2Frames, int blockSize) {
     return ko2 && ko2Frames > 0 ? ko2Frames : blockSize;
 }
 
 inline int instrumentFirstPeriods(bool ko2, int ko2Frames, const std::string& dev, const std::string& procRoot = "/proc/asound") {
-    return ko2 && ko2Frames > 0 ? 4 : instrumentBufferPeriods(dev, procRoot);
+    return ko2 && ko2Frames > 0 ? std::max(2, kKo2RingFrames / ko2Frames) : instrumentBufferPeriods(dev, procRoot);
 }
 
 inline int cardIndexNamed(const std::string& name, const std::string& procRoot = "/proc/asound") {
