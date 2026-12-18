@@ -12,6 +12,9 @@ on:
       - 'src/dsp/duplex_servo.h'
       - 'test/duplex-drift/**'
       - 'test/duplex-period/**'
+      - 'test/remote-midi/**'
+      - 'src/control/remote_midi.h'
+      - 'src/control/remote_control.cpp'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
@@ -36,6 +39,9 @@ on:
       - 'src/dsp/duplex_servo.h'
       - 'test/duplex-drift/**'
       - 'test/duplex-period/**'
+      - 'test/remote-midi/**'
+      - 'src/control/remote_midi.h'
+      - 'src/control/remote_control.cpp'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
@@ -82,6 +88,9 @@ jobs:
 
       - name: Duplex servo holds 256 at 64-frame KO2 periods over a 1024-frame ring
         run: sh test/duplex-period/run.sh
+
+      - name: Remote MIDI verb turns UDP datagrams into controller bytes
+        run: sh test/remote-midi/run.sh
 
       - name: Click-free seams stay within the tone step
         run: sh test/click-free/run.sh

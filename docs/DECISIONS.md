@@ -1279,3 +1279,16 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Consequence.** `test/duplex-period` runs in `device-agnostic.yml`. It measures the period model; it does not read the config default, so a return to 256 is not caught by it.
 
+
+## ADR-085 — A MIDI verb on the UDP control presses pads from the host (2026-12-18)
+
+**Context.** Pressing the sampler from the host needed the board: the injection socket on `tcp/9401` takes raw MIDI bytes, but only over TCP and only with the device attached to the network path the test runs on. The UDP control on `udp/4446` already carries the token-checked verbs.
+
+**Decision.** `MIDI:<token>:<hex bytes>` on `udp/4446`. The bytes are queued in `remoteMidiQueue()` (`src/control/remote_midi.h`) and fed by the MIDI loop through the same `MidiParser` and `dispatch` as the `tcp/9401` injection. Limits: 128 bytes per datagram and 1024 bytes queued. Replies `OK <n>` or `ERR <reason>`; a bad token gets no reply, as `REBOOT` and `LOGTAIL` do. The receive buffer is 512 bytes, so longer datagrams are truncated and fail the parse.
+
+**Latency.** The verb adds no audio-path latency. Delivery waits for the MIDI loop's next wake, at most 100 ms, so it suits pad presses from a host, not timing-critical playing.
+
+**Witness.** `test/remote-midi/run.sh`: 12 checks against the real `RemoteControl` over loopback UDP (accepted, order kept, wrong token silent, token prefix with trailing text rejected, `hex`/`status`/`empty`/`size` errors, the 128-byte limit), and the datagram sequence `image/aloop-midi.js press 60 50` sends (`MIDI:<token>:90 3C 7F`, then `MIDI:<token>:80 3C 00`). The device path (`midi.cpp`) is compiled only in CI, not on the host.
+
+**Not measured on hardware.** The pad press through the MIDI loop on a board; the host witness stops at the queue.
+
