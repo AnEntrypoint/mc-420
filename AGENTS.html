@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0c708c6ad4b0d64b44d1468e3116eca676b47e89">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d77600ae8942979e99601a35cd934cac9091af48">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -168,7 +168,7 @@
   <li>SHIFT (<code class="language-plaintext highlighter-rouge">fx/monitorfold</code>) fold crossfades <code class="language-plaintext highlighter-rouge">fin</code> toward <code class="language-plaintext highlighter-rouge">prevLoopSum</code>, ramped over <code class="language-plaintext highlighter-rouge">kFoldRampSeconds</code>; its three consumers differ: Faust zones ramped, <code class="language-plaintext highlighter-rouge">freeXposeBuf</code> RAW <code class="language-plaintext highlighter-rouge">monitorFoldVal &gt; 0.5</code>, <code class="language-plaintext highlighter-rouge">loopDirectGateNow</code> one-pole 0.9355 per 64-sample reference block.</li>
   <li>Latency bias is MEASURED (<code class="language-plaintext highlighter-rouge">snd_pcm_delay</code> after <code class="language-plaintext highlighter-rouge">readi</code>, before <code class="language-plaintext highlighter-rouge">writei</code>, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from <code class="language-plaintext highlighter-rouge">combinedFold</code>: never guessed. (archive#latency-bias)</li>
   <li>Status screens (ADR-053, <code class="language-plaintext highlighter-rouge">docs/DISPLAYS.md</code>) read ONLY <code class="language-plaintext highlighter-rouge">snapshotTelemetry()</code> (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into <code class="language-plaintext highlighter-rouge">AudioThread::Telemetry</code>.</li>
-  <li>EP-40 (KO2) runs 256 x 4 periods (ADR-075); duplex servo (ADR-080) keeps round trip flat (archive#duplex-drift-2026-12-17); click-free seams (ADR-082); xruns 0-1.3/s/120 s (archive#e7db-xrun-floor-2026-12-16).</li>
+  <li>EP-40 (KO2) runs 64 x 16 periods (ADR-084); duplex servo (ADR-080) keeps round trip flat (archive#duplex-drift-2026-12-17); click-free seams (ADR-082); xruns 0-1.3/s/120 s (archive#e7db-xrun-floor-2026-12-16).</li>
 </ul>
 
 <h1 id="lv2-bundles-and-the-granulator">LV2 bundles and the granulator</h1>
