@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Remote control — reboot + log-tail over the network","url":"https://anentrypoint.github.io/mc-420/REMOTE-CONTROL.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d77600ae8942979e99601a35cd934cac9091af48">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=03b4eb9db425a44547566dacbc29f4b4ab607e18">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -95,7 +95,8 @@ like a password.</p>
 
 <h2 id="protocol-udp4446">Protocol (udp/4446)</h2>
 
-<p>Two verbs, both <code class="language-plaintext highlighter-rouge">&lt;VERB&gt;:&lt;token&gt;</code> as the UDP payload:</p>
+<p>Three verbs. <code class="language-plaintext highlighter-rouge">REBOOT</code> and <code class="language-plaintext highlighter-rouge">LOGTAIL</code> take <code class="language-plaintext highlighter-rouge">&lt;VERB&gt;:&lt;token&gt;</code> as the UDP payload;
+<code class="language-plaintext highlighter-rouge">MIDI</code> takes <code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:&lt;hex bytes&gt;</code>:</p>
 
 <ul>
   <li><strong><code class="language-plaintext highlighter-rouge">REBOOT:&lt;token&gt;</code></strong> — <code class="language-plaintext highlighter-rouge">sync()</code>s the filesystem, then calls <code class="language-plaintext highlighter-rouge">reboot(2)</code>
@@ -109,7 +110,30 @@ The <strong>first</strong> <code class="language-plaintext highlighter-rouge">LO
 end-of-file and returns nothing — a freshly-connecting client sees only
 new lines going forward, like <code class="language-plaintext highlighter-rouge">tail -f</code>, not the whole boot history like
 <code class="language-plaintext highlighter-rouge">cat</code>. Capped at 4096 bytes per reply (poll more often for a busy log).</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:&lt;hex bytes&gt;</code></strong> — queues raw MIDI bytes into the controller
+input path, the same parser and dispatch as the injection socket on
+<code class="language-plaintext highlighter-rouge">tcp/9401</code>. Bytes are two-digit hex separated by spaces; the first byte must
+be a status (0x80 or more); at most 128 bytes per datagram. Replies <code class="language-plaintext highlighter-rouge">OK &lt;n&gt;</code>
+when queued, or <code class="language-plaintext highlighter-rouge">ERR &lt;reason&gt;</code> with <code class="language-plaintext highlighter-rouge">hex</code>, <code class="language-plaintext highlighter-rouge">status</code>, <code class="language-plaintext highlighter-rouge">empty</code>, <code class="language-plaintext highlighter-rouge">size</code> or
+<code class="language-plaintext highlighter-rouge">full</code>. A bad token gets no reply. The MIDI loop drains the queue on its next
+wake, so delivery takes up to 100 ms.</li>
 </ul>
+
+<h3 id="pressing-a-pad-from-the-host">Pressing a pad from the host</h3>
+
+<p>A note-on followed by a note-off is two datagrams. Each gets an <code class="language-plaintext highlighter-rouge">OK</code> reply
+before the next is sent:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>MIDI:&lt;token&gt;:90 3C 7F     -&gt; OK 3    note-on, note 60, velocity 127, channel 0
+MIDI:&lt;token&gt;:80 3C 00     -&gt; OK 3    note-off, note 60
+</code></pre></div></div>
+
+<p>Use the note the controller sends for the pad (<code class="language-plaintext highlighter-rouge">docs/CONTROLLERS.md</code>). The
+host script does this with a hold time:</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code>node image/aloop-midi.js <span class="nt">--host</span> &lt;ip&gt; <span class="nt">--token</span> &lt;secret&gt; press 60 100
+node image/aloop-midi.js <span class="nt">--host</span> &lt;ip&gt; <span class="nt">--token</span> &lt;secret&gt; raw 90 3C 7F
+</code></pre></div></div>
 
 <p>Telemetry’s existing <code class="language-plaintext highlighter-rouge">udp/4445</code> (<code class="language-plaintext highlighter-rouge">src/control/telemetry.cpp</code>) is deliberately
 <strong>not</strong> reused for this — its “any packet gets a status reply” semantics must
@@ -119,6 +143,7 @@ never be confused with a destructive verb like reboot.</p>
 
 <div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code>node image/aloop-reboot.js  <span class="nt">--host</span> 192.168.137.132 <span class="nt">--token</span> &lt;secret&gt;
 node image/aloop-logtail.js <span class="nt">--host</span> 192.168.137.132 <span class="nt">--token</span> &lt;secret&gt;
+node image/aloop-midi.js  <span class="nt">--host</span> 192.168.137.132 <span class="nt">--token</span> &lt;secret&gt; press 60 100
 </code></pre></div></div>
 
 <p>Or via env vars: <code class="language-plaintext highlighter-rouge">PI_HOST</code>, <code class="language-plaintext highlighter-rouge">PI_PORT</code>, <code class="language-plaintext highlighter-rouge">PI_TOKEN</code>, <code class="language-plaintext highlighter-rouge">PI_LOGTAIL_INTERVAL</code>

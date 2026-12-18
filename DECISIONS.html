@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d77600ae8942979e99601a35cd934cac9091af48">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=03b4eb9db425a44547566dacbc29f4b4ab607e18">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1447,6 +1447,18 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Not held.</strong> A 4 to 6 ms capture stall on top of the period wait cannot be held at a 256 setpoint at any period: a 6 ms gap needs about 288 frames of playback queue and the setpoint allows 192. The host model underruns 122 to 128 times under such stalls at period 64. The witness covers the period wait; it does not claim injected stalls.</p>
 
 <p><strong>Consequence.</strong> <code class="language-plaintext highlighter-rouge">test/duplex-period</code> runs in <code class="language-plaintext highlighter-rouge">device-agnostic.yml</code>. It measures the period model; it does not read the config default, so a return to 256 is not caught by it.</p>
+
+<h2 id="adr-085--a-midi-verb-on-the-udp-control-presses-pads-from-the-host-2026-12-18">ADR-085 — A MIDI verb on the UDP control presses pads from the host (2026-12-18)</h2>
+
+<p><strong>Context.</strong> Pressing the sampler from the host needed the board: the injection socket on <code class="language-plaintext highlighter-rouge">tcp/9401</code> takes raw MIDI bytes, but only over TCP and only with the device attached to the network path the test runs on. The UDP control on <code class="language-plaintext highlighter-rouge">udp/4446</code> already carries the token-checked verbs.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:&lt;hex bytes&gt;</code> on <code class="language-plaintext highlighter-rouge">udp/4446</code>. The bytes are queued in <code class="language-plaintext highlighter-rouge">remoteMidiQueue()</code> (<code class="language-plaintext highlighter-rouge">src/control/remote_midi.h</code>) and fed by the MIDI loop through the same <code class="language-plaintext highlighter-rouge">MidiParser</code> and <code class="language-plaintext highlighter-rouge">dispatch</code> as the <code class="language-plaintext highlighter-rouge">tcp/9401</code> injection. Limits: 128 bytes per datagram and 1024 bytes queued. Replies <code class="language-plaintext highlighter-rouge">OK &lt;n&gt;</code> or <code class="language-plaintext highlighter-rouge">ERR &lt;reason&gt;</code>; a bad token gets no reply, as <code class="language-plaintext highlighter-rouge">REBOOT</code> and <code class="language-plaintext highlighter-rouge">LOGTAIL</code> do. The receive buffer is 512 bytes, so longer datagrams are truncated and fail the parse.</p>
+
+<p><strong>Latency.</strong> The verb adds no audio-path latency. Delivery waits for the MIDI loop’s next wake, at most 100 ms, so it suits pad presses from a host, not timing-critical playing.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/remote-midi/run.sh</code>: 12 checks against the real <code class="language-plaintext highlighter-rouge">RemoteControl</code> over loopback UDP (accepted, order kept, wrong token silent, token prefix with trailing text rejected, <code class="language-plaintext highlighter-rouge">hex</code>/<code class="language-plaintext highlighter-rouge">status</code>/<code class="language-plaintext highlighter-rouge">empty</code>/<code class="language-plaintext highlighter-rouge">size</code> errors, the 128-byte limit), and the datagram sequence <code class="language-plaintext highlighter-rouge">image/aloop-midi.js press 60 50</code> sends (<code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:90 3C 7F</code>, then <code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:80 3C 00</code>). The device path (<code class="language-plaintext highlighter-rouge">midi.cpp</code>) is compiled only in CI, not on the host.</p>
+
+<p><strong>Not measured on hardware.</strong> The pad press through the MIDI loop on a board; the host witness stops at the queue.</p>
 
 
 
