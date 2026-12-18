@@ -1,4 +1,5 @@
 #include "midi.h"
+#include "remote_midi.h"
 #include "controller_registry.h"
 #include "control_bind.h"
 
@@ -413,6 +414,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     unsigned lastHousekeepingMs = nowMs() - kHousekeepingMs;
     bool housekeepingOwed = false;
     MidiParser injectParser;
+    MidiParser remoteParser;
     unsigned lastScanMs = nowMs() - kRescanMs;
     unsigned lastLivenessProbeMs = nowMs();
     int64_t lastFlashNextMicros = -1;
@@ -476,6 +478,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (injectParser.feed(ib[i], m)) dispatch(m);
                 }
             } else { close(injectConnFd); injectConnFd = -1; }
+        }
+        for (uint8_t remoteByte : remoteMidiQueue().drain()) {
+            MidiMsg m;
+            if (remoteParser.feed(remoteByte, m)) dispatch(m);
         }
 
         at = 0;

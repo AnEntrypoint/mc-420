@@ -37,7 +37,8 @@ like a password.
 
 ## Protocol (udp/4446)
 
-Two verbs, both `<VERB>:<token>` as the UDP payload:
+Three verbs. `REBOOT` and `LOGTAIL` take `<VERB>:<token>` as the UDP payload;
+`MIDI` takes `MIDI:<token>:<hex bytes>`:
 
 - **`REBOOT:<token>`** — `sync()`s the filesystem, then calls `reboot(2)`
   (`RB_AUTOBOOT`). No reply (the device reboots). Needs `CAP_SYS_BOOT` — the
@@ -50,6 +51,31 @@ Two verbs, both `<VERB>:<token>` as the UDP payload:
   end-of-file and returns nothing — a freshly-connecting client sees only
   new lines going forward, like `tail -f`, not the whole boot history like
   `cat`. Capped at 4096 bytes per reply (poll more often for a busy log).
+- **`MIDI:<token>:<hex bytes>`** — queues raw MIDI bytes into the controller
+  input path, the same parser and dispatch as the injection socket on
+  `tcp/9401`. Bytes are two-digit hex separated by spaces; the first byte must
+  be a status (0x80 or more); at most 128 bytes per datagram. Replies `OK <n>`
+  when queued, or `ERR <reason>` with `hex`, `status`, `empty`, `size` or
+  `full`. A bad token gets no reply. The MIDI loop drains the queue on its next
+  wake, so delivery takes up to 100 ms.
+
+### Pressing a pad from the host
+
+A note-on followed by a note-off is two datagrams. Each gets an `OK` reply
+before the next is sent:
+
+```
+MIDI:<token>:90 3C 7F     -> OK 3    note-on, note 60, velocity 127, channel 0
+MIDI:<token>:80 3C 00     -> OK 3    note-off, note 60
+```
+
+Use the note the controller sends for the pad (`docs/CONTROLLERS.md`). The
+host script does this with a hold time:
+
+```sh
+node image/aloop-midi.js --host <ip> --token <secret> press 60 100
+node image/aloop-midi.js --host <ip> --token <secret> raw 90 3C 7F
+```
 
 Telemetry's existing `udp/4445` (`src/control/telemetry.cpp`) is deliberately
 **not** reused for this — its "any packet gets a status reply" semantics must
@@ -60,6 +86,7 @@ never be confused with a destructive verb like reboot.
 ```sh
 node image/aloop-reboot.js  --host 192.168.137.132 --token <secret>
 node image/aloop-logtail.js --host 192.168.137.132 --token <secret>
+node image/aloop-midi.js  --host 192.168.137.132 --token <secret> press 60 100
 ```
 
 Or via env vars: `PI_HOST`, `PI_PORT`, `PI_TOKEN`, `PI_LOGTAIL_INTERVAL`
