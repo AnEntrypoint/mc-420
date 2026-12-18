@@ -11,6 +11,7 @@ on:
       - 'test/clock-routing/**'
       - 'src/dsp/duplex_servo.h'
       - 'test/duplex-drift/**'
+      - 'test/duplex-period/**'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
@@ -34,6 +35,7 @@ on:
       - 'test/clock-routing/**'
       - 'src/dsp/duplex_servo.h'
       - 'test/duplex-drift/**'
+      - 'test/duplex-period/**'
       - 'src/dsp/seam_correction.h'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
@@ -77,6 +79,9 @@ jobs:
 
       - name: Duplex clock servo holds the round trip flat
         run: sh test/duplex-drift/run.sh
+
+      - name: Duplex servo holds 256 at 64-frame KO2 periods over a 1024-frame ring
+        run: sh test/duplex-period/run.sh
 
       - name: Click-free seams stay within the tone step
         run: sh test/click-free/run.sh

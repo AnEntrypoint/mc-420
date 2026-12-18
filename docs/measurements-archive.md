@@ -1761,3 +1761,32 @@ After (ADR-083):
 Conversion (unquantized uniform input, 10^6 samples): truncation toward zero max 1.000 LSB; rounding max 0.500 LSB. S32 capture round trip max 3.8e-10 full scale.
 
 Other gates run: preset-buttons harness ALL PASSED 0 failures; drum-store harness ALL PASSED 0 failures; granulator-transpose `-fsyntax-only` OK (its CI job renders and uploads measurements).
+
+## ko2-period-64-2026-12-18
+
+Host, `test/duplex-period/run.sh` (the real `src/dsp/duplex_servo.h`, N 64, 48 kHz, KO2 ring 1024 frames, setpoint 256 = N + 4 ms, 900 s simulated, plateau = mean after 180 s, clocks 100 ppm, startup prime max(2, period/N) blocks). Witness output on this commit:
+
+```
+duplex-period: period 64, ideal clocks holds 256 with zero xruns: yes
+duplex-period: period 64, playback 100 ppm slow holds 256 with zero xruns: yes
+duplex-period: period 64, capture 100 ppm slow holds 256 with zero xruns: yes
+duplex-period: control period 256, playback 100 ppm slow underruns: yes
+duplex-period: control period 256, capture 100 ppm slow underruns: yes
+duplex-period: control period 128, playback 100 ppm slow underruns: yes
+duplex-period: PASS
+```
+
+| period | clocks | plateau | capture xruns | playback xruns | readi waits over 4 ms |
+|---|---|---|---|---|---|
+| 256 | ideal | 256 | 0 | 0 | 168750 |
+| 256 | playback -100 ppm | 596 | 0 | 293 | 168750 |
+| 256 | capture -100 ppm | 355 | 0 | 173 | 168734 |
+| 128 | playback -100 ppm | 285 | 0 | 28 | 0 |
+| 64 | ideal | 256 | 0 | 0 | 0 |
+| 64 | playback -100 ppm | 256 | 0 | 0 | 0 |
+| 64 | capture -100 ppm | 256 | 0 | 0 | 0 |
+
+Injected stalls (scratch model only, not in the witness): 4 to 6 ms capture stalls every 0.5 to 2 s on top of the period wait, prime 256 at period 256: playback -100 ppm 393 underruns, plateau 620; capture -100 ppm 311, plateau 600. Period 128: 248 and 188. Period 64 (prime 128): 122 and 128, plateau 360 and 355. At period 64 the settled playback queue reaches 262 frames under stalls and still underruns: a stall longer than the queue cannot be held at a 256 setpoint.
+
+Hardware: not measured. The board result for 64 x 16 is open.
+

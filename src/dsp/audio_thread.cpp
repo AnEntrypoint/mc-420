@@ -374,7 +374,8 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
 static constexpr int kHeadStartPeriods = 1;
 
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
-    for (int periods = aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev); periods <= 4; periods++) {
+    const int firstPeriods = aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev);
+    for (int periods = firstPeriods; periods <= std::max(firstPeriods, 4); periods++) {
         if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh, in.periodFrames)) continue;
         if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh, in.periodFrames)) continue;
         in.periods = periods;
@@ -898,7 +899,7 @@ static void* worker(void*) {
         bool captureXrunLastBlock = false;
         auto playbackPrimeBlocks = [&]() {
             const InstrumentPcm* act = g_instrumentRoute.active();
-            return act ? act->periodFrames / N : 0;
+            return act ? std::max(kHeadStartPeriods + 1, act->periodFrames / N) : 0;
         };
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
