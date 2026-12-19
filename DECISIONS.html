@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=380176990f078e5f02c6cd2f2e65d166605cd014">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8f70538be520bc30a0cb6f46c5cd04de56390bd5">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1473,6 +1473,32 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Latency.</strong> The steady round trip goes from 256 to 1024 frames: +768 frames (16 ms) against the current 256 setpoint, against +512 frames for the earlier 768 design. Priming the fill to the gate at start is part of the integration: the current two-block prime gives 41 xruns at 960 against 23 when primed.</p>
 
 <p><strong>Not measured on hardware.</strong> Every number here is a host model: 900 s per scenario, one seed each, stalls drawn from the board histogram, compute as a fixed number of frames per block.</p>
+
+<h2 id="adr-087--the-audio-thread-paces-playback-to-the-gate-the-servo-steers-the-availability-round-trip-2026-12-19">ADR-087 — The audio thread paces playback to the gate; the servo steers the availability round trip (2026-12-19)</h2>
+
+<p><strong>Context.</strong> ADR-086 chose the gate (960 frames, setpoint gate + 64) from the host model, and the audio thread still ran the 256-frame setpoint with a two-block prime. The servo read <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code>, which includes the device’s own delay (about 463 frames on the board: delay 1408 against an application-minus-hardware fill of 945), so its round trip was not the one the sweep measured.</p>
+
+<p><strong>Decision.</strong> The worker (<code class="language-plaintext highlighter-rouge">src/dsp/audio_thread.cpp</code>) paces every block the way the model does:</p>
+<ul>
+  <li>Before the capture read it sleeps whole periods while the playback fill is above the gate (<code class="language-plaintext highlighter-rouge">playbackWaitFrames</code>, at most <code class="language-plaintext highlighter-rouge">kPlaybackPaceAttempts</code>), then discards capture backlog beyond the room (<code class="language-plaintext highlighter-rouge">captureDiscardFrames</code>, <code class="language-plaintext highlighter-rouge">playbackRoomFrames</code>), then reads the block.</li>
+  <li>Fill is ring minus <code class="language-plaintext highlighter-rouge">snd_pcm_avail_update</code> on playback; the capture backlog is <code class="language-plaintext highlighter-rouge">snd_pcm_avail_update</code> on capture. The servo observes (capture backlog, fill just before the write). <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code> stays for the latency-bias telemetry only.</li>
+  <li>Playback is primed with silence to the gate at start and at every restart (was two blocks).</li>
+  <li>The gate is <code class="language-plaintext highlighter-rouge">playback_gate_frames</code> (default 960), clamped to ring minus block; the setpoint is gate + block (1024 at the default); the period is the device’s period (64 on the KO2). The ring and period come from <code class="language-plaintext highlighter-rouge">snd_pcm_get_params</code>. An instrument swap re-reads them, sets the servo’s setpoint and resets the servo.</li>
+  <li>Gap diagnostics subtract the paced sleep, so <code class="language-plaintext highlighter-rouge">[diag-gap]</code> still reports readi cadence only.</li>
+  <li>Telemetry adds <code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code> (the round trip the servo steers, the number to compare with the gate) and <code class="language-plaintext highlighter-rouge">playback_gate_samples</code> (the effective gate). <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and <code class="language-plaintext highlighter-rouge">latency_bias_samples</code> are unchanged and still use <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code>.</li>
+</ul>
+
+<p><strong>Config.</strong> <code class="language-plaintext highlighter-rouge">[audio] playback_gate_frames</code> (default 960, set in <code class="language-plaintext highlighter-rouge">config/aloop.conf</code>), clamped to [0, ring - block]. <code class="language-plaintext highlighter-rouge">ko2_period_frames</code> stays 64.</p>
+
+<p><strong>Supersedes.</strong> For the instrument path: the 256-frame setpoint (N + 4 ms, ADR-081, kept by ADR-084) and the two-block prime (ADR-084).</p>
+
+<p><strong>Latency.</strong> The steady round trip is 1024 frames (21.3 ms), +768 frames (16 ms) on the 256 of ADR-084, as ADR-086 accepted. The start prime queues the same 960 frames.</p>
+
+<p><strong>Witness.</strong> Host: <code class="language-plaintext highlighter-rouge">sh test/playback-pacing/run.sh</code> (the model; it now takes <code class="language-plaintext highlighter-rouge">kPlaybackPaceAttempts</code> from the same header as the worker), <code class="language-plaintext highlighter-rouge">duplex-period</code>, <code class="language-plaintext highlighter-rouge">duplex-drift</code>, <code class="language-plaintext highlighter-rouge">click-free</code>, <code class="language-plaintext highlighter-rouge">sample-path</code> (items 9 to 12) and <code class="language-plaintext highlighter-rouge">remote-midi</code> (item 15) exit 0. <code class="language-plaintext highlighter-rouge">audio_thread.cpp</code>, <code class="language-plaintext highlighter-rouge">main.cpp</code> and <code class="language-plaintext highlighter-rouge">telemetry.cpp</code> pass <code class="language-plaintext highlighter-rouge">-fsyntax-only -Wall -Wextra</code> against alsa-lib 1.2.13 and Ableton Link 3.1.3 headers (no warnings in the changed lines). The worker has not run against an ALSA device here: there is no libasound, and the real-time run is the board’s.</p>
+
+<p><strong>Known gap.</strong> After a playback underrun the fill is rebuilt only by the servo’s inserts, from about 128 frames. The model has the same recovery, so the 2.3 xruns per 900 s of ADR-086 already include it. Refilling to the gate on an underrun is the candidate for a later model run; it is not in this build.</p>
+
+<p><strong>Not measured on hardware.</strong> Xruns per 900 s and the servo round trip are for the dispatcher to read on the board (<code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code>, <code class="language-plaintext highlighter-rouge">playback_gate_samples</code>, <code class="language-plaintext highlighter-rouge">xruns</code>).</p>
 
 
 
