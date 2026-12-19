@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string>
 
+#include "playback_pacing.h"
+
 namespace aloop {
 
 struct ParamStore;
@@ -54,6 +56,7 @@ struct AudioConfig {
     bool duplexRestart = false;
     int debugTapSeconds = 0;
     bool playbackRefill = true;
+    int playbackGateFrames = kPlaybackGateFrames;
 };
 
 class AudioThread {
@@ -99,6 +102,8 @@ public:
         float    fxBank = 0.0f;
         float    quantAllBeats = 0.0f;
         float    alsaRoundTripSamples = 0.0f;
+        float    servoRoundTripSamples = 0.0f;
+        float    playbackGateSamples = 0.0f;
         float    latencyTrimSamples = 0.0f;
         float    latencyBiasSamples = 0.0f;
         double   resampleFoldSum = 0.0;

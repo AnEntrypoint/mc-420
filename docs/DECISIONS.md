@@ -1306,3 +1306,27 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Not measured on hardware.** Every number here is a host model: 900 s per scenario, one seed each, stalls drawn from the board histogram, compute as a fixed number of frames per block.
 
+## ADR-087 — The audio thread paces playback to the gate; the servo steers the availability round trip (2026-12-19)
+
+**Context.** ADR-086 chose the gate (960 frames, setpoint gate + 64) from the host model, and the audio thread still ran the 256-frame setpoint with a two-block prime. The servo read `snd_pcm_delay`, which includes the device's own delay (about 463 frames on the board: delay 1408 against an application-minus-hardware fill of 945), so its round trip was not the one the sweep measured.
+
+**Decision.** The worker (`src/dsp/audio_thread.cpp`) paces every block the way the model does:
+- Before the capture read it sleeps whole periods while the playback fill is above the gate (`playbackWaitFrames`, at most `kPlaybackPaceAttempts`), then discards capture backlog beyond the room (`captureDiscardFrames`, `playbackRoomFrames`), then reads the block.
+- Fill is ring minus `snd_pcm_avail_update` on playback; the capture backlog is `snd_pcm_avail_update` on capture. The servo observes (capture backlog, fill just before the write). `snd_pcm_delay` stays for the latency-bias telemetry only.
+- Playback is primed with silence to the gate at start and at every restart (was two blocks).
+- The gate is `playback_gate_frames` (default 960), clamped to ring minus block; the setpoint is gate + block (1024 at the default); the period is the device's period (64 on the KO2). The ring and period come from `snd_pcm_get_params`. An instrument swap re-reads them, sets the servo's setpoint and resets the servo.
+- Gap diagnostics subtract the paced sleep, so `[diag-gap]` still reports readi cadence only.
+- Telemetry adds `servo_roundtrip_samples` (the round trip the servo steers, the number to compare with the gate) and `playback_gate_samples` (the effective gate). `alsa_roundtrip_samples` and `latency_bias_samples` are unchanged and still use `snd_pcm_delay`.
+
+**Config.** `[audio] playback_gate_frames` (default 960, set in `config/aloop.conf`), clamped to [0, ring - block]. `ko2_period_frames` stays 64.
+
+**Supersedes.** For the instrument path: the 256-frame setpoint (N + 4 ms, ADR-081, kept by ADR-084) and the two-block prime (ADR-084).
+
+**Latency.** The steady round trip is 1024 frames (21.3 ms), +768 frames (16 ms) on the 256 of ADR-084, as ADR-086 accepted. The start prime queues the same 960 frames.
+
+**Witness.** Host: `sh test/playback-pacing/run.sh` (the model; it now takes `kPlaybackPaceAttempts` from the same header as the worker), `duplex-period`, `duplex-drift`, `click-free`, `sample-path` (items 9 to 12) and `remote-midi` (item 15) exit 0. `audio_thread.cpp`, `main.cpp` and `telemetry.cpp` pass `-fsyntax-only -Wall -Wextra` against alsa-lib 1.2.13 and Ableton Link 3.1.3 headers (no warnings in the changed lines). The worker has not run against an ALSA device here: there is no libasound, and the real-time run is the board's.
+
+**Known gap.** After a playback underrun the fill is rebuilt only by the servo's inserts, from about 128 frames. The model has the same recovery, so the 2.3 xruns per 900 s of ADR-086 already include it. Refilling to the gate on an underrun is the candidate for a later model run; it is not in this build.
+
+**Not measured on hardware.** Xruns per 900 s and the servo round trip are for the dispatcher to read on the board (`servo_roundtrip_samples`, `playback_gate_samples`, `xruns`).
+

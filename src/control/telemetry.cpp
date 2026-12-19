@@ -144,7 +144,7 @@ void Telemetry::publish() {
         "\"stage_peak\":{\"fin\":%.4f,\"fin_fx\":%.4f,\"dry_gate\":%.4f,\"pre\":%.4f,\"post\":%.4f},"
         "\"flags\":{\"keys_multimode\":%.0f},"
         "\"eff_speed\":%.4f,"
-        "\"alsa_roundtrip_samples\":%.1f,\"latency_bias_samples\":%.1f,\"latency_trim_samples\":%.1f,"
+        "\"alsa_roundtrip_samples\":%.1f,\"servo_roundtrip_samples\":%.1f,\"playback_gate_samples\":%.1f,\"latency_bias_samples\":%.1f,\"latency_trim_samples\":%.1f,"
         "\"resample_fold\":{\"sum\":%.1f,\"samples\":%llu},"
         "\"resample_chain\":{\"sum\":%.1f,\"samples\":%llu},"
         "\"sustain_cmd\":%.2f,\"sustain_gate\":%.2f,"
@@ -179,7 +179,7 @@ void Telemetry::publish() {
         t.inPeak, t.outPeak, t.masterPeak,
         t.stageFin, t.stageFinFx, t.stageDryGate, t.stagePre, t.stagePost,
         t.keysMultimode, t.effSpeed,
-        t.alsaRoundTripSamples, t.latencyBiasSamples, t.latencyTrimSamples,
+        t.alsaRoundTripSamples, t.servoRoundTripSamples, t.playbackGateSamples, t.latencyBiasSamples, t.latencyTrimSamples,
         t.resampleFoldSum, (unsigned long long)t.resampleFoldSamples,
         t.resampleChainSum, (unsigned long long)t.resampleChainSamples,
         t.sustainCmd, t.sustainGate,

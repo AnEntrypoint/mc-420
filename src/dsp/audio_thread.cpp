@@ -12,6 +12,7 @@
 #include "instrument_route.h"
 #include "capture_route.h"
 #include "duplex_servo.h"
+#include "playback_pacing.h"
 #include "seam_correction.h"
 #include "usb_irq.h"
 #include "pcm_format.h"
@@ -371,8 +372,6 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     return true;
 }
 
-static constexpr int kHeadStartPeriods = 1;
-
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
     const int firstPeriods = aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev);
     for (int periods = firstPeriods; periods <= std::max(firstPeriods, 4); periods++) {
@@ -413,6 +412,37 @@ static bool configureInstrument(InstrumentPcm& in, int period, int capWant, int 
 }
 
 static aloop::InstrumentRoute<InstrumentPcm> g_instrumentRoute{nullptr};
+
+struct PlaybackPacing {
+    int ring = 0;
+    int period = 0;
+    int gate = 0;
+    int setpoint = 0;
+};
+
+static PlaybackPacing playbackPacingOf(const InstrumentPcm& in, int block, int gateConfig) {
+    snd_pcm_uframes_t ringFrames = 0;
+    snd_pcm_uframes_t periodFrames = 0;
+    if (snd_pcm_get_params(in.play, &ringFrames, &periodFrames) < 0 || ringFrames == 0) {
+        ringFrames = (snd_pcm_uframes_t)(in.periods * in.periodFrames);
+        periodFrames = (snd_pcm_uframes_t)in.periodFrames;
+    }
+    PlaybackPacing p;
+    p.ring = (int)ringFrames;
+    p.period = periodFrames > 0 ? (int)periodFrames : block;
+    p.gate = aloop::playbackGateFrames(p.ring, block, gateConfig);
+    p.setpoint = aloop::pacedSetpointFrames(p.gate, block);
+    return p;
+}
+
+static double sleepFrames(int frames, int rate) {
+    timespec ts{};
+    ts.tv_sec = frames / rate;
+    ts.tv_nsec = (long)((frames % rate) * 1000000000LL / rate);
+    nanosleep(&ts, nullptr);
+    return frames * 1000.0 / rate;
+}
+
 static constexpr int kStandbyRetryFollows = 5;
 
 static bool sameInstrumentShape(const InstrumentPcm& a, const InstrumentPcm& b) {
@@ -885,8 +915,10 @@ static void* worker(void*) {
         double roundTripWindowSum = 0.0;
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
-        constexpr int kRoundTripStallBudgetMs = 4;
-        aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, N + g_cfg.sampleRate * kRoundTripStallBudgetMs / 1000);
+        PlaybackPacing pacing = playbackPacingOf(g_instrument, N, g_cfg.playbackGateFrames);
+        aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, pacing.setpoint);
+        double pacedMs = 0.0;
+        g_telem.playbackGateSamples = (float)pacing.gate;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         const double kStallMs = 5.0;
         int signalReportBlocks = (int)(3.0 * g_cfg.sampleRate / N);
@@ -897,9 +929,15 @@ static void* worker(void*) {
         g_debugTap.configure(&samplePool(), g_cfg.debugTapSeconds * g_cfg.sampleRate / N * N);
         uint64_t tapLateSeen = 0;
         bool captureXrunLastBlock = false;
-        auto playbackPrimeBlocks = [&]() {
-            const InstrumentPcm* act = g_instrumentRoute.active();
-            return act ? std::max(kHeadStartPeriods + 1, act->periodFrames / N) : 0;
+        auto primePlayback = [&]() {
+            int primed = 0;
+            while (primed < pacing.gate) {
+                const int n = std::min(N, pacing.gate - primed);
+                const snd_pcm_sframes_t w = snd_pcm_writei(play, headStartSilence.data(), (snd_pcm_uframes_t)n);
+                if (w <= 0) break;
+                primed += (int)w;
+            }
+            return primed;
         };
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
@@ -907,21 +945,41 @@ static void* worker(void*) {
             snd_pcm_prepare(cap);
             snd_pcm_prepare(play);
             snd_pcm_start(cap);
-            const int blocks = std::max(kHeadStartPeriods + 1, playbackPrimeBlocks());
-            for (int period = 0; period < blocks; period++)
-                snd_pcm_writei(play, headStartSilence.data(), N);
+            primePlayback();
         };
         auto startDuplex = [&]() {
-            const int blocks = playbackPrimeBlocks();
-            if (blocks < 2) return;
             const int prepCap = snd_pcm_prepare(cap);
             const int prepPlay = snd_pcm_prepare(play);
             const int startCap = snd_pcm_start(cap);
-            int primed = 0;
-            for (int period = 0; period < blocks; period++)
-                if (snd_pcm_writei(play, headStartSilence.data(), N) == N) primed++;
-            fprintf(stderr, "[audio] instrument start: %d of %d priming blocks written (prepare %d %d, capture start %d)\n",
-                    primed, blocks, prepCap, prepPlay, startCap);
+            const int primed = primePlayback();
+            fprintf(stderr, "[audio] instrument start: %d of %d gate frames primed (ring %d, period %d, setpoint %d; prepare %d %d, capture start %d)\n",
+                    primed, pacing.gate, pacing.ring, pacing.period, pacing.setpoint, prepCap, prepPlay, startCap);
+        };
+        auto playFillFrames = [&]() {
+            const snd_pcm_sframes_t avail = snd_pcm_avail_update(play);
+            if (avail < 0) return 0;
+            return pacing.ring - (int)std::min<snd_pcm_sframes_t>(avail, pacing.ring);
+        };
+        auto captureBacklogFrames = [&]() {
+            const snd_pcm_sframes_t avail = snd_pcm_avail_update(cap);
+            return avail < 0 ? 0 : (int)avail;
+        };
+        auto pacePlayback = [&]() {
+            for (int attempt = 0; attempt < aloop::kPlaybackPaceAttempts; attempt++) {
+                const int wait = aloop::playbackWaitFrames(playFillFrames(), pacing.gate, pacing.period);
+                if (wait <= 0) return;
+                pacedMs += sleepFrames(wait, g_cfg.sampleRate);
+            }
+        };
+        auto discardCapture = [&]() {
+            int excess = aloop::captureDiscardFrames(captureBacklogFrames(), N, pacing.period,
+                                                     aloop::playbackRoomFrames(playFillFrames(), pacing.gate));
+            while (excess > 0) {
+                const int n = std::min(excess, N + 1);
+                const snd_pcm_sframes_t d = snd_pcm_readi(cap, capRaw.data(), (snd_pcm_uframes_t)n);
+                if (d <= 0) return;
+                excess -= (int)d;
+            }
         };
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
@@ -930,13 +988,18 @@ static void* worker(void*) {
                 if (const InstrumentPcm* next = g_instrumentRoute.swapIfStaged()) {
                     cap = next->cap;
                     play = next->play;
+                    pacing = playbackPacingOf(*next, N, g_cfg.playbackGateFrames);
+                    duplexServo.setSetpoint(pacing.setpoint);
+                    duplexServo.reset();
+                    g_telem.playbackGateSamples = (float)pacing.gate;
                     restartDuplex();
                 }
             }
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
+            pacePlayback();
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
             if (haveLastReadTs) {
-                double gapMs = (nowTs.tv_sec - lastReadTs.tv_sec) * 1000.0 + (nowTs.tv_nsec - lastReadTs.tv_nsec) / 1e6;
+                double gapMs = (nowTs.tv_sec - lastReadTs.tv_sec) * 1000.0 + (nowTs.tv_nsec - lastReadTs.tv_nsec) / 1e6 - pacedMs;
                 if (gapMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
                     fprintf(stderr, "[diag-gap] t=%ld.%03ld readi gap=%.3fms (expected ~%.3fms)\n",
                             (long)nowTs.tv_sec, nowTs.tv_nsec / 1000000, gapMs, kExpectedPeriodMs);
@@ -944,6 +1007,8 @@ static void* worker(void*) {
             }
             lastReadTs = nowTs;
             haveLastReadTs = true;
+            pacedMs = 0.0;
+            discardCapture();
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
             const int dropCap = duplexServo.captureDrop();
             snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N + dropCap);
@@ -975,6 +1040,7 @@ static void* worker(void*) {
                 }
                 continue;
             }
+            const int capBacklog = captureBacklogFrames();
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
             if (dropCap > 0) {
@@ -1735,6 +1801,7 @@ static void* worker(void*) {
 
             snd_pcm_sframes_t playDelayFrames = 0;
             if (snd_pcm_delay(play, &playDelayFrames) < 0) playDelayFrames = 0;
+            const int playFillBefore = playFillFrames();
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N * playCh; i++) {
@@ -1793,7 +1860,8 @@ static void* worker(void*) {
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
-                duplexServo.observe((int)capDelayFrames, (int)playDelayFrames);
+                duplexServo.observe(capBacklog, playFillBefore);
+                g_telem.servoRoundTripSamples = (float)duplexServo.roundTripFrames();
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
                 if (roundTripNow >= 0.0 && roundTripNow < 16384.0) {
                     if (roundTripEstSamples < 0.0) {
