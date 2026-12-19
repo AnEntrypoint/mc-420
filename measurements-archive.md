@@ -1790,3 +1790,24 @@ Injected stalls (scratch model only, not in the witness): 4 to 6 ms capture stal
 
 Hardware: not measured. The board result for 64 x 16 is open.
 
+## playback-gate-sweep-2026-12-19
+
+Host model of the paced playback loop (`test/playback-pacing/test.cpp`, ring 1024, period 64, block 64, 900 s per run, one seed per scenario). Stalls: 3.61 a second, 5 to 10 ms, with a 13.8 ms tail at 1 in 815 (the board histogram). Each cell is playback xruns / capture xruns per 900 s; then the settled round trip in frames (mean of minutes 3 to 15). Fill primed to the gate at start.
+
+| scenario | 704 (setpoint 768) | 832 (896) | 896 (960) | 960 (1024) |
+|---|---|---|---|---|
+| compute 16, nominal | 9/0; 772 | 2/0; 897 | 3/1; 961 | 0/0; 1024 |
+| compute 16, playback +100 ppm | 10/0; 771 | 2/0; 897 | 5/1; 955 | 0/0; 1024 |
+| compute 16, playback -100 ppm | 5/0; 769 | 3/0; 897.5 | 0/0; 960 | 0/0; 1024 |
+| compute 16, capture +100 ppm | 11/1; 771 | 1/0; 896.5 | 0/0; 960 | 0/0; 1024 |
+| compute 16, capture -100 ppm | 11/0; 772 | 1/0; 896 | 1/0; 960 | 0/0; 1024 |
+| compute 32, nominal | 18/1; 777 | 3/0; 897 | 3/1; 955 | 0/0; 1024 |
+| compute 32, playback +100 ppm | 25/1; 771 | 5/0; 898 | 6/2; 955 | 5/2; 1010 |
+| compute 32, playback -100 ppm | 28/2; 769 | 5/1; 894 | 4/1; 954 | 0/0; 1024 |
+| compute 32, capture +100 ppm | 34/2; 773 | 3/1; 892 | 7/2; 956 | 6/2; 1010 |
+| compute 32, capture -100 ppm | 25/0; 774 | 8/1; 893 | 2/1; 955 | 6/2; 1011 |
+
+Totals (10 histogram scenarios per gate): 704 gives 183 xruns (worst run 36); 832 gives 36 (worst 9); 896 gives 40 (worst 9); 960 gives 23 (worst 8). 960 discards 217 frames in total (0 to 99 per run). Under the as-coded two-block prime, the totals are 204, 53, 64 and 41 (worst 38, 11, 12, 10).
+
+Stress (not the board profile): stalls uniform 5 to 13.8 ms at 3.61 a second, compute 32, nominal: 704 gives 93 playback and 14 capture xruns; 832 gives 95 and 21; 896 gives 57 and 15; 960 gives 57 and 19.
+

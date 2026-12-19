@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=03b4eb9db425a44547566dacbc29f4b4ab607e18">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7b6029f162ebe2155d48428a98c9b1153049dad7">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1459,6 +1459,20 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/remote-midi/run.sh</code>: 12 checks against the real <code class="language-plaintext highlighter-rouge">RemoteControl</code> over loopback UDP (accepted, order kept, wrong token silent, token prefix with trailing text rejected, <code class="language-plaintext highlighter-rouge">hex</code>/<code class="language-plaintext highlighter-rouge">status</code>/<code class="language-plaintext highlighter-rouge">empty</code>/<code class="language-plaintext highlighter-rouge">size</code> errors, the 128-byte limit), and the datagram sequence <code class="language-plaintext highlighter-rouge">image/aloop-midi.js press 60 50</code> sends (<code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:90 3C 7F</code>, then <code class="language-plaintext highlighter-rouge">MIDI:&lt;token&gt;:80 3C 00</code>). The device path (<code class="language-plaintext highlighter-rouge">midi.cpp</code>) is compiled only in CI, not on the host.</p>
 
 <p><strong>Not measured on hardware.</strong> The pad press through the MIDI loop on a board; the host witness stops at the queue.</p>
+
+<h2 id="adr-086--the-playback-gate-is-960-frames-the-zero-xrun-budget-is-not-met-2026-12-19">ADR-086 — The playback gate is 960 frames; the zero-xrun budget is not met (2026-12-19)</h2>
+
+<p><strong>Context.</strong> The KO2 runs 64 x 16 periods over a 1024-frame ring (ADR-084). The dispatcher’s board histogram (last 3000 lines of <code class="language-plaintext highlighter-rouge">/var/log/aloop.log</code>, 226 s): 815 stalls above 5 ms (about 3.6 a second, readi and writei), one above 10 ms, the longest 13.8 ms; compute 16 to 32 frames per block. The board holds a 1500-frame round trip today.</p>
+
+<p><strong>Decision.</strong> The playback gate is <code class="language-plaintext highlighter-rouge">kPlaybackGateFrames = 960</code> (<code class="language-plaintext highlighter-rouge">src/dsp/playback_pacing.h</code>), with setpoint gate + 64 = 1024 frames (21.3 ms). It has the lowest total of the four gates swept (704, 832, 896, 960). The audio thread does not use the gate yet, so this changes no sound: the build keeps its fixed 256 setpoint until the integration lands.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">sh test/playback-pacing/run.sh</code> prints <code class="language-plaintext highlighter-rouge">best measured gate: 960</code> and <code class="language-plaintext highlighter-rouge">zero-xrun budget (&lt;= 1 per 900 s in every run): NOT MET</code>, and exits 0 when the shipped gate is the best measured and its round trip is under 1536 frames (32 ms). Per-scenario numbers: <code class="language-plaintext highlighter-rouge">measurements-archive.md#playback-gate-sweep-2026-12-19</code>.</p>
+
+<p><strong>Not met.</strong> No gate holds at most one xrun per 900 s in every scenario. At 960 with the fill primed to the gate: 23 xruns over 10 histogram scenarios, 7 of them at zero. The misses are compute 32 with playback +100 ppm, capture +100 ppm or capture -100 ppm (5 to 8 xruns per 900 s). The mechanism: a stall that lands while the previous stall’s capture backlog is still being read pushes capture past the ring, and playback underruns in the same block. Catch-up drains backlog by 64 minus the compute frames per block, so more compute slows it.</p>
+
+<p><strong>Latency.</strong> The steady round trip goes from 256 to 1024 frames: +768 frames (16 ms) against the current 256 setpoint, against +512 frames for the earlier 768 design. Priming the fill to the gate at start is part of the integration: the current two-block prime gives 41 xruns at 960 against 23 when primed.</p>
+
+<p><strong>Not measured on hardware.</strong> Every number here is a host model: 900 s per scenario, one seed each, stalls drawn from the board histogram, compute as a fixed number of frames per block.</p>
 
 
 

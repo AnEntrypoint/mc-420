@@ -1292,3 +1292,17 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Not measured on hardware.** The pad press through the MIDI loop on a board; the host witness stops at the queue.
 
+## ADR-086 — The playback gate is 960 frames; the zero-xrun budget is not met (2026-12-19)
+
+**Context.** The KO2 runs 64 x 16 periods over a 1024-frame ring (ADR-084). The dispatcher's board histogram (last 3000 lines of `/var/log/aloop.log`, 226 s): 815 stalls above 5 ms (about 3.6 a second, readi and writei), one above 10 ms, the longest 13.8 ms; compute 16 to 32 frames per block. The board holds a 1500-frame round trip today.
+
+**Decision.** The playback gate is `kPlaybackGateFrames = 960` (`src/dsp/playback_pacing.h`), with setpoint gate + 64 = 1024 frames (21.3 ms). It has the lowest total of the four gates swept (704, 832, 896, 960). The audio thread does not use the gate yet, so this changes no sound: the build keeps its fixed 256 setpoint until the integration lands.
+
+**Witness.** `sh test/playback-pacing/run.sh` prints `best measured gate: 960` and `zero-xrun budget (<= 1 per 900 s in every run): NOT MET`, and exits 0 when the shipped gate is the best measured and its round trip is under 1536 frames (32 ms). Per-scenario numbers: `measurements-archive.md#playback-gate-sweep-2026-12-19`.
+
+**Not met.** No gate holds at most one xrun per 900 s in every scenario. At 960 with the fill primed to the gate: 23 xruns over 10 histogram scenarios, 7 of them at zero. The misses are compute 32 with playback +100 ppm, capture +100 ppm or capture -100 ppm (5 to 8 xruns per 900 s). The mechanism: a stall that lands while the previous stall's capture backlog is still being read pushes capture past the ring, and playback underruns in the same block. Catch-up drains backlog by 64 minus the compute frames per block, so more compute slows it.
+
+**Latency.** The steady round trip goes from 256 to 1024 frames: +768 frames (16 ms) against the current 256 setpoint, against +512 frames for the earlier 768 design. Priming the fill to the gate at start is part of the integration: the current two-block prime gives 41 xruns at 960 against 23 when primed.
+
+**Not measured on hardware.** Every number here is a host model: 900 s per scenario, one seed each, stalls drawn from the board histogram, compute as a fixed number of frames per block.
+
