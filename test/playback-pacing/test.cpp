@@ -1,0 +1,254 @@
+#include "../../src/dsp/duplex_servo.h"
+#include "../../src/dsp/playback_pacing.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <random>
+
+namespace {
+
+constexpr int kBlock = 64;
+constexpr int kPeriod = 64;
+constexpr int kRing = 1024;
+constexpr double kRate = 48000.0;
+constexpr double kSeconds = 900.0;
+constexpr double kSettleSeconds = 180.0;
+constexpr double kEarlySeconds = 60.0;
+constexpr int kMinutes = 15;
+constexpr int kPacingAttempts = 8;
+constexpr int kWindowBlocks = (int)(kRate / kBlock);
+constexpr double kStallsPerSecond = 815.0 / 226.0;
+constexpr double kTailShare = 1.0 / 815.0;
+constexpr double kBulkMinMs = 5.0;
+constexpr double kBulkMaxMs = 10.0;
+constexpr double kTailMs = 13.8;
+constexpr double kStressMaxMs = 13.8;
+constexpr long long kXrunBudget = 1;
+constexpr double kRoundTripLimitFrames = 1536.0;
+
+enum class Stalls { None, Histogram, Stress };
+
+struct Drift {
+    const char* label;
+    double capSkew;
+    double playSkew;
+};
+
+const Drift kDrifts[] = {
+    {"nominal", 0.0, 0.0},
+    {"playback +100 ppm", 0.0, 1e-4},
+    {"playback -100 ppm", 0.0, -1e-4},
+    {"capture +100 ppm", 1e-4, 0.0},
+    {"capture -100 ppm", -1e-4, 0.0},
+};
+
+struct Scenario {
+    int gateFrames;
+    int computeFrames;
+    Drift drift;
+    Stalls stalls;
+    bool primeToGate;
+};
+
+struct Result {
+    long long playXruns = 0;
+    long long capXruns = 0;
+    long long earlyXruns = 0;
+    long long writeWaits = 0;
+    long long discardEvents = 0;
+    long long discardedFrames = 0;
+    long long fillOverGate = 0;
+    int maxFillAtWrite = 0;
+    double minuteRoundTrip[kMinutes] = {};
+    int minuteCount[kMinutes] = {};
+};
+
+struct Settled {
+    double mean;
+    double min;
+    double max;
+};
+
+double stallLengthMs(Stalls mode, std::mt19937& rng) {
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    if (mode == Stalls::Histogram) {
+        if (unit(rng) < kTailShare) return kTailMs;
+        return kBulkMinMs + (kBulkMaxMs - kBulkMinMs) * unit(rng);
+    }
+    return kBulkMinMs + (kStressMaxMs - kBulkMinMs) * unit(rng);
+}
+
+Result run(const Scenario& s, unsigned seed) {
+    const int gate = aloop::playbackGateFrames(kRing, kBlock, s.gateFrames);
+    const int setpoint = aloop::pacedSetpointFrames(gate, kBlock);
+    aloop::DuplexRateServo servo(kBlock, kWindowBlocks, setpoint);
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    const double capRate = 1.0 + s.drift.capSkew;
+    const double playRate = 1.0 + s.drift.playSkew;
+    const double stallProbability = s.stalls == Stalls::None ? 0.0 : kStallsPerSecond * kBlock / kRate;
+    const long long iterations = (long long)(kSeconds * kRate / kBlock);
+    const double compute = s.computeFrames;
+
+    Result r;
+    double t = 0.0;
+    long long capApp = 0;
+    long long playApp = s.primeToGate ? gate : 2 * kBlock;
+    auto capHw = [&](double at) { return (long long)std::floor(at * capRate / kPeriod) * kPeriod; };
+    auto playHw = [&](double at) { return (long long)std::floor(at * playRate / kPeriod) * kPeriod; };
+    auto availCap = [&]() { return capHw(t) - capApp; };
+    auto fillNow = [&]() { return playApp - playHw(t); };
+
+    for (long long it = 0; it < iterations; ++it) {
+        bool xrunThisBlock = false;
+        if (unit(rng) < stallProbability) t += stallLengthMs(s.stalls, rng) * kRate / 1000.0;
+        for (int attempt = 0; attempt < kPacingAttempts; ++attempt) {
+            const int wait = aloop::playbackWaitFrames((int)fillNow(), gate, kPeriod);
+            if (wait == 0) break;
+            t += wait;
+        }
+        const int room = aloop::playbackRoomFrames((int)fillNow(), gate);
+        const int excess = aloop::captureDiscardFrames((int)availCap(), kBlock, kPeriod, room);
+        if (excess > 0) {
+            capApp += excess;
+            r.discardedFrames += excess;
+            r.discardEvents++;
+        }
+        if (availCap() > kRing) {
+            r.capXruns++;
+            if (t < kEarlySeconds * kRate) r.earlyXruns++;
+            capApp = capHw(t);
+            servo.reset();
+            xrunThisBlock = true;
+        }
+        const int drop = servo.captureDrop();
+        const long long need = kBlock + drop;
+        while (availCap() < need) t += kPeriod;
+        capApp += need;
+        const int capBacklog = (int)availCap();
+
+        const int fillBeforeWrite = (int)fillNow();
+        if (fillBeforeWrite > r.maxFillAtWrite) r.maxFillAtWrite = fillBeforeWrite;
+        if (fillBeforeWrite > gate) r.fillOverGate++;
+        const bool insert = servo.playbackInsert() > 0;
+        const int n = insert ? kBlock + 1 : kBlock;
+        if (fillNow() < 0) {
+            r.playXruns++;
+            if (t < kEarlySeconds * kRate) r.earlyXruns++;
+            playApp = playHw(t) + kBlock;
+            servo.reset();
+            xrunThisBlock = true;
+        }
+        while (kRing - fillNow() < n) {
+            r.writeWaits++;
+            t += kPeriod;
+        }
+        playApp += n;
+
+        if (!xrunThisBlock) {
+            servo.observe(capBacklog, fillBeforeWrite);
+            const int minute = (int)(t / kRate / 60.0);
+            if (minute < kMinutes) {
+                r.minuteRoundTrip[minute] += (double)(capBacklog + fillBeforeWrite + kBlock);
+                r.minuteCount[minute]++;
+            }
+        }
+        t += compute;
+    }
+    return r;
+}
+
+Settled settle(const Result& r) {
+    const int first = (int)(kSettleSeconds / 60.0);
+    double sum = 0.0;
+    double lo = 1e18;
+    double hi = -1e18;
+    int n = 0;
+    for (int m = first; m < kMinutes; ++m) {
+        if (r.minuteCount[m] == 0) continue;
+        const double mean = r.minuteRoundTrip[m] / r.minuteCount[m];
+        sum += mean;
+        lo = std::min(lo, mean);
+        hi = std::max(hi, mean);
+        ++n;
+    }
+    if (n == 0) return Settled{0.0, 0.0, 0.0};
+    return Settled{sum / n, lo, hi};
+}
+
+void report(const char* tag, int gate, int setpoint, int compute, const char* drift, Stalls stalls, const Result& r, const Settled& st, const char* verdict) {
+    std::printf("%-6s gate %3d sp %4d c%2d %-18s %-9s xruns play %3lld cap %3lld (first 60 s %3lld) | discards %3lld %6lld fr | fill max %4d | rt %6.1f [%5.0f..%5.0f] | %s\n",
+                tag, gate, setpoint, compute, drift, stalls == Stalls::Histogram ? "histogram" : "stress",
+                r.playXruns, r.capXruns, r.earlyXruns, r.discardEvents, r.discardedFrames,
+                r.maxFillAtWrite, st.mean, st.min, st.max, verdict);
+}
+
+}
+
+int main(int argc, char** argv) {
+    const bool primeToGate = !(argc > 1 && std::strcmp(argv[1], "asis") == 0);
+    constexpr int kGates[] = {704, 832, 896, 960};
+    constexpr int kComputes[] = {16, 32};
+    constexpr int kGateCount = (int)(sizeof kGates / sizeof kGates[0]);
+    constexpr int kComputeCount = (int)(sizeof kComputes / sizeof kComputes[0]);
+    constexpr int kDriftCount = (int)(sizeof kDrifts / sizeof kDrifts[0]);
+    const int shipped = aloop::kPlaybackGateFrames;
+    std::printf("playback pacing sweep (%s): ring %d, period %d, block %d, %.0f s per run; board stalls %.2f/s >=5 ms (bulk 5-10 ms, tail 13.8 ms); round trip limit %.0f frames\n",
+                primeToGate ? "fill primed to gate" : "fill primed 2 blocks, as coded",
+                kRing, kPeriod, kBlock, kSeconds, kStallsPerSecond, kRoundTripLimitFrames);
+    long long bestTotal = -1;
+    int best = 0;
+    long long shippedTotal = -1;
+    long long shippedWorst = 0;
+    bool shippedRtOk = false;
+    for (int gi = 0; gi < kGateCount; ++gi) {
+        const int gate = kGates[gi];
+        const int setpoint = aloop::pacedSetpointFrames(gate, kBlock);
+        long long worstRun = 0;
+        long long totalXruns = 0;
+        long long totalDiscard = 0;
+        double worstRt = 0.0;
+        for (int ci = 0; ci < kComputeCount; ++ci) {
+            for (int di = 0; di < kDriftCount; ++di) {
+                const Scenario s{gate, kComputes[ci], kDrifts[di], Stalls::Histogram, primeToGate};
+                const Result r = run(s, 1000u + (unsigned)(gi * 100 + ci * 10 + di));
+                const Settled st = settle(r);
+                const long long xruns = r.playXruns + r.capXruns;
+                worstRun = std::max(worstRun, xruns);
+                totalXruns += xruns;
+                totalDiscard += r.discardedFrames;
+                worstRt = std::max(worstRt, st.max);
+                report("hist", gate, setpoint, kComputes[ci], kDrifts[di].label, s.stalls, r, st, xruns <= kXrunBudget ? "hold" : "MISS");
+            }
+        }
+        std::printf("gate %d: total %lld xruns over %d runs, worst run %lld, discards %lld frames, worst settled round trip %.0f frames (%.1f ms)\n",
+                    gate, totalXruns, kComputeCount * kDriftCount, worstRun, totalDiscard, worstRt, worstRt * 1000.0 / kRate);
+        if (bestTotal < 0 || totalXruns < bestTotal) {
+            bestTotal = totalXruns;
+            best = gate;
+        }
+        if (gate == shipped) {
+            shippedTotal = totalXruns;
+            shippedWorst = worstRun;
+            shippedRtOk = worstRt < kRoundTripLimitFrames;
+        }
+    }
+    for (int gi = 0; gi < kGateCount; ++gi) {
+        const int gate = kGates[gi];
+        const Scenario s{gate, 32, kDrifts[0], Stalls::Stress, primeToGate};
+        const Result r = run(s, 5000u + (unsigned)gi);
+        const Settled st = settle(r);
+        const long long xruns = r.playXruns + r.capXruns;
+        report("stress", gate, aloop::pacedSetpointFrames(gate, kBlock), 32, kDrifts[0].label, s.stalls, r, st, xruns <= kXrunBudget ? "hold" : "info-miss");
+    }
+    const bool zeroMet = shippedWorst <= kXrunBudget;
+    const bool shippedBest = shipped == best;
+    std::printf("best measured gate: %d (total %lld xruns)\n", best, bestTotal);
+    std::printf("shipped gate %d: total %lld xruns, worst run %lld, round trip under limit %s\n",
+                shipped, shippedTotal, shippedWorst, shippedRtOk ? "yes" : "no");
+    std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
+    std::printf("shipped gate is the best measured: %s\n", shippedBest ? "yes" : "no");
+    return (shippedBest && shippedRtOk) ? 0 : 1;
+}
