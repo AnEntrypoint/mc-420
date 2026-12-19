@@ -43,6 +43,8 @@ public:
         m_removePerBlock = (double)m_block * m_ratio + (roundTrip - m_setpoint) / (kLevelWindows * (double)m_windowBlocks);
     }
 
+    void setSetpoint(int setpointFrames) { m_setpoint = (double)setpointFrames; }
+    double roundTripFrames() const { return m_prevRoundTrip; }
     int captureDrop() { return emit(m_dropAcc, m_removePerBlock); }
     int playbackInsert() { return emit(m_insertAcc, -m_removePerBlock); }
     double ratioPpm() const { return m_ratio * 1e6; }

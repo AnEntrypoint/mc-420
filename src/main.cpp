@@ -175,6 +175,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " duplex_restart = %d", &v) == 1) cfg.duplexRestart = v != 0;
         else if (sscanf(line, " debug_tap_seconds = %d", &v) == 1) cfg.debugTapSeconds = v;
         else if (sscanf(line, " playback_refill = %d", &v) == 1) cfg.playbackRefill = v != 0;
+        else if (sscanf(line, " playback_gate_frames = %d", &v) == 1) cfg.playbackGateFrames = v;
     }
     fclose(f);
     return cfg;

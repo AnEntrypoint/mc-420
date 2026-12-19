@@ -7,6 +7,8 @@ namespace aloop {
 
 constexpr int kPlaybackGateFrames = 960;
 
+constexpr int kPlaybackPaceAttempts = 8;
+
 inline int playbackGateFrames(int ringFrames, int blockFrames, int gateFrames) {
     return std::max(0, std::min(gateFrames, ringFrames - blockFrames));
 }

@@ -16,6 +16,9 @@ on:
       - 'src/control/remote_midi.h'
       - 'src/control/remote_control.cpp'
       - 'src/dsp/seam_correction.h'
+      - 'src/dsp/playback_pacing.h'
+      - 'src/dsp/duplex_servo.h'
+      - 'test/playback-pacing/**'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
       - 'src/dsp/capture_route.h'
@@ -43,6 +46,9 @@ on:
       - 'src/control/remote_midi.h'
       - 'src/control/remote_control.cpp'
       - 'src/dsp/seam_correction.h'
+      - 'src/dsp/playback_pacing.h'
+      - 'src/dsp/duplex_servo.h'
+      - 'test/playback-pacing/**'
       - 'test/click-free/**'
       - 'src/dsp/sampler/sampler.h'
       - 'src/dsp/capture_route.h'
@@ -97,6 +103,9 @@ jobs:
 
       - name: Sample record and playback match the source
         run: sh test/sample-path/run.sh
+
+      - name: Paced playback gate 960 holds the round trip, xruns reported per 900 s
+        run: sh test/playback-pacing/run.sh
 
       - name: KO2 receives MIDI clock on fake card lists
         run: |
