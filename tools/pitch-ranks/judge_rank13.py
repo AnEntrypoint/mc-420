@@ -3,7 +3,7 @@ import sys
 
 import numpy as np
 
-from ranks_common import SETTLE_S, SR, Verdict, block_times, cents, corpus_wav, fmt, is_sine, move, native, peaks, pinned, refuse, same_files, settled, traces
+from ranks_common import SETTLE_S, SR, Verdict, artifact, block_times, cents, corpus_wav, fmt, is_sine, move, native, peaks, pinned, refuse, same_files, settled, traces
 
 TARGET = "vocal_tenor_operatic_PD"
 ROW_HZ = 137.5
@@ -28,7 +28,8 @@ OCTAVE_TOL_CENTS = 50.0
 VOICED_KEEP = 0.98
 SINE_CENTS = 1.0
 NATIVE_CHECKS = ("timbre_shift", "steadystate")
-BASE, CAND, DIAG = "base-norm", "amdemote-norm", "nodemote-norm"
+BASE, DIAG = "base-norm", "nodemote-norm"
+BUILD_RULE_SECONDS = {"amdemote": 600.0}
 
 
 def js_round(x):
@@ -97,15 +98,23 @@ def scored(trace, windows, multiple):
 
 
 def main():
-    if len(sys.argv) != 2:
-        refuse("usage: judge_rank13.py <artifact root>")
+    if len(sys.argv) not in (2, 3):
+        refuse("usage: judge_rank13.py <artifact root> [candidate]")
     root = sys.argv[1]
-    s = {k: settled(root, k) for k in (BASE, CAND, DIAG)}
-    tr = {k: traces(root, k) for k in (BASE, CAND, DIAG)}
+    candidate = sys.argv[2] if len(sys.argv) == 3 else "amdemote"
+    cand_variant = candidate + "-norm"
+    s = {k: settled(root, k) for k in (BASE, cand_variant, DIAG)}
+    tr = {k: traces(root, k) for k in (BASE, cand_variant, DIAG)}
     names = same_files({**{"settled " + k: s[k] for k in s}, **{"traces " + k: tr[k] for k in tr}})
     if TARGET not in names:
         refuse("no " + TARGET)
-    rcs = native(root, "amdemote")
+    rcs = native(root, candidate)
+    codegen = {}
+    for line in artifact(root, "codegen-" + candidate + ".txt").read_text().splitlines():
+        build, seconds = line.split()
+        codegen[build] = float(seconds)
+    if candidate not in codegen:
+        refuse("no codegen time for " + candidate)
     if any(rcs.get(n) not in (0, 1) for n in NATIVE_CHECKS):
         refuse("native checks did not run: " + repr(rcs))
     windows = reference_windows()
@@ -113,20 +122,24 @@ def main():
         print("REFERENCE %.2f s comb %.0f-%.0f Hz f0 %.2f Hz %s" % (centre, BAND_HZ[0], BAND_HZ[1], f0, "certified" if certified else "not certified"))
     ref = peaks()
     v = Verdict()
+    if candidate in BUILD_RULE_SECONDS:
+        v.check("B13", codegen[candidate] <= BUILD_RULE_SECONDS[candidate], "%s codegen %.0f s on the build leg (limit %.0f s)" % (candidate, codegen[candidate], BUILD_RULE_SECONDS[candidate]))
+    else:
+        print("REPORT %s codegen %.0f s on the build leg (no build rule)" % (candidate, codegen[candidate]))
     b = s[BASE][TARGET]
     v.control("N1", b["settled_hz"] > 0.0 and abs(cents(b["settled_hz"], ROW_HZ)) <= N1_CENTS, "base %s settled %.3f Hz, row %.1f Hz" % (TARGET, b["settled_hz"], ROW_HZ))
     frac_down, n_base = scored(tr[BASE][TARGET], windows, 0.5)
     v.control("N2", frac_down >= MIN_FRACTION, "base: %.3f of %d scored block ends within %.0f c of half the window reference" % (frac_down, n_base, REF_CENTS))
-    c = s[CAND][TARGET]
-    frac_on, n_cand = scored(tr[CAND][TARGET], windows, 1.0)
+    c = s[cand_variant][TARGET]
+    frac_on, n_cand = scored(tr[cand_variant][TARGET], windows, 1.0)
     keep = c["voiced_blocks"] >= MIN_VOICED_RATIO * b["voiced_blocks"]
     v.check("S13", frac_on >= MIN_FRACTION and keep, "candidate: %.3f of %d scored block ends within %.0f c of the window reference; voiced %d against base %d" % (frac_on, n_cand, REF_CENTS, c["voiced_blocks"], b["voiced_blocks"]))
     r1, r1b, r2, r5 = [], [], [], []
     for f in names:
         if f == TARGET:
             continue
-        bs, cs = s[BASE][f]["settled_hz"], s[CAND][f]["settled_hz"]
-        bv, cv = s[BASE][f]["voiced_blocks"], s[CAND][f]["voiced_blocks"]
+        bs, cs = s[BASE][f]["settled_hz"], s[cand_variant][f]["settled_hz"]
+        bv, cv = s[BASE][f]["voiced_blocks"], s[cand_variant][f]["voiced_blocks"]
         d = move(cs, bs)
         if is_sine(f):
             if abs(d) > SINE_CENTS or bv != cv:
@@ -155,11 +168,11 @@ def main():
     v.check("R2", not r2, "voiced blocks kept at %.2f: " % VOICED_KEEP + ("; ".join(r2) if r2 else "all files"))
     v.check("R5", not r5, "sines: " + ("; ".join(r5) if r5 else "within 1 c, voiced identical"))
     v.check("R3", all(rcs[n] == 0 for n in NATIVE_CHECKS), "native checks on the candidate: " + ", ".join("%s rc %d" % (n, rcs[n]) for n in NATIVE_CHECKS))
-    for k in (BASE, CAND, DIAG):
+    for k in (BASE, cand_variant, DIAG):
         on, n_on = scored(tr[k][TARGET], windows, 1.0)
         down, _ = scored(tr[k][TARGET], windows, 0.5)
         print("REPORT %s %s settled %.3f Hz voiced %d: %.3f on the reference, %.3f an octave below, of %d scored" % (k, TARGET, s[k][TARGET]["settled_hz"], s[k][TARGET]["voiced_blocks"], on, down, n_on))
-    for k in (CAND, DIAG):
+    for k in (cand_variant, DIAG):
         for f in names:
             d = move(s[k][f]["settled_hz"], s[BASE][f]["settled_hz"])
             if abs(d) > NOPEAK_CENTS or s[k][f]["voiced_blocks"] != s[BASE][f]["voiced_blocks"]:

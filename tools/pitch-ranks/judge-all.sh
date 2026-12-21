@@ -6,11 +6,15 @@ shift 2
 ranks="${*:-6 11 12 13}"
 mkdir -p "$out"
 status=0
-for rank in $ranks; do
-  python3 tools/pitch-ranks/judge_rank$rank.py "$root" > "$out/rank$rank.txt" 2>&1
+for token in $ranks; do
+  rank=${token%%:*}
+  extra=
+  case "$token" in *:*) extra=${token#*:} ;; esac
+  name=$(echo "$token" | tr ':' '-')
+  python3 tools/pitch-ranks/judge_rank$rank.py "$root" $extra > "$out/rank$name.txt" 2>&1
   rc=$?
-  result=$(tail -n 1 "$out/rank$rank.txt")
-  echo "rank $rank exit $rc $result" >> "$out/summary.txt"
+  result=$(tail -n 1 "$out/rank$name.txt")
+  echo "rank $token exit $rc $result" >> "$out/summary.txt"
   case "$rc:$result" in
     0:"RESULT: ADMIT"|1:"RESULT: REJECTED "*|1:"RESULT: NOT-REPRODUCED "*) ;;
     *) status=1 ;;
