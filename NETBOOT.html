@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8f70538be520bc30a0cb6f46c5cd04de56390bd5">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=171c7b03335b4a871fba917b65ffb05c40a55910">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -98,6 +98,33 @@ remove the card). Or from a running Pi OS:</p>
 
 <p>With no SD inserted, the Pi 4 will DHCP + TFTP on power-up.</p>
 
+<h3 id="pi-5">Pi 5</h3>
+
+<p>The Pi 5 keeps its firmware in the bootloader EEPROM, so nothing like
+<code class="language-plaintext highlighter-rouge">bootcode.bin</code> or <code class="language-plaintext highlighter-rouge">start4.elf</code> is fetched. Over TFTP it asks for
+<code class="language-plaintext highlighter-rouge">&lt;serial&gt;/config.txt</code> first, then the kernel and initramfs that file names
+(<code class="language-plaintext highlighter-rouge">boot/vmlinuz-rpi</code>, <code class="language-plaintext highlighter-rouge">boot/initramfs-rpi</code>), <code class="language-plaintext highlighter-rouge">bcm2712-rpi-5-b.dtb</code>, the overlays
+and <code class="language-plaintext highlighter-rouge">cmdline.txt</code>. Build and validate with <code class="language-plaintext highlighter-rouge">BOARD=pi5</code>; the per-board boot files are
+<code class="language-plaintext highlighter-rouge">board_firmware_names</code> in <code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>.</p>
+
+<p>The factory <code class="language-plaintext highlighter-rouge">BOOT_ORDER</code> is <code class="language-plaintext highlighter-rouge">0xf461</code> (SD, NVMe, USB, repeat): it has no <code class="language-plaintext highlighter-rouge">2</code>, so a
+Pi 5 with its card pulled never sends a DHCP request. Set <code class="language-plaintext highlighter-rouge">BOOT_ORDER=0xf21</code> (SD
+first, then network) once:</p>
+
+<ul>
+  <li>Raspberry Pi Imager: <em>Raspberry Pi 5</em> → <em>Misc utility images</em> → <em>Bootloader
+(Pi 5 family)</em> → <em>Network Boot</em>, written to a spare microSD (the card is erased).
+Put it in the powered-off Pi 5, power on, wait until the green LED blinks steadily
+(a green screen on HDMI), power off and take the card out.</li>
+  <li>Or on Raspberry Pi OS on that Pi: <code class="language-plaintext highlighter-rouge">sudo rpi-eeprom-config --edit</code>, set
+<code class="language-plaintext highlighter-rouge">BOOT_ORDER=0xf21</code>, reboot.</li>
+</ul>
+
+<p>Check: with the card out and the Ethernet cabled, the dnsmasq log shows a
+<code class="language-plaintext highlighter-rouge">DHCPDISCOVER</code> from the Pi’s Ethernet MAC within a few seconds of power-on. None
+means the EEPROM still lacks network boot; an HDMI screen on the Pi shows the boot
+mode the bootloader is trying.</p>
+
 <h2 id="3-serve-it-from-the-host">3. Serve it from the host</h2>
 
 <p><code class="language-plaintext highlighter-rouge">image/serve-netboot.sh</code> runs the whole serving stack (DHCP + TFTP + the HTTP root
@@ -112,6 +139,10 @@ with a <code class="language-plaintext highlighter-rouge">NETBOOT_SERVER</code> 
 <span class="nb">sudo </span>image/serve-netboot.sh <span class="nt">--iface</span> eth0 <span class="nt">--server</span> 192.168.137.1 <span class="se">\</span>
      <span class="nt">--root</span> /srv/tftp/aloop-netboot
 </code></pre></div></div>
+
+<p>The script puts <code class="language-plaintext highlighter-rouge">--server</code> on <code class="language-plaintext highlighter-rouge">--iface</code> as a /24 when it is missing, so it starts
+before the cable has carrier. <code class="language-plaintext highlighter-rouge">--logs DIR</code> moves <code class="language-plaintext highlighter-rouge">aloop-dnsmasq.log</code> and
+<code class="language-plaintext highlighter-rouge">aloop-http.log</code> out of <code class="language-plaintext highlighter-rouge">/tmp</code> (a reader without root can follow them there).</p>
 
 <p>Three things get served, and <strong>all three are needed</strong> (learned the hard way on a
 real boot):</p>
