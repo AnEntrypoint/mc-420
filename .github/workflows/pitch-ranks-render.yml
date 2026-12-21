@@ -18,15 +18,19 @@ jobs:
           - build: base
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: base
+            faust-seconds: 600
           - build: base-tau02
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: corr-tau-0.02
+            faust-seconds: 1500
           - build: floorzero
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorzero.dsp
             patch: base
+            faust-seconds: 600
           - build: floorzero-tau02
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorzero.dsp
             patch: corr-tau-0.02
+            faust-seconds: 1500
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +63,7 @@ jobs:
         timeout-minutes: 45
         run: |
           mkdir -p work/codegen
-          faust -i -a tools/pitchtracker-render/pt_arch.cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -t 600 -cn pitchtracker work/variant.dsp -o work/codegen/pt_dsp.cpp
+          faust -i -a tools/pitchtracker-render/pt_arch.cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -t ${{ matrix.faust-seconds }} -cn pitchtracker work/variant.dsp -o work/codegen/pt_dsp.cpp
 
       - name: Build the renderer
         run: g++ -O2 -std=c++17 -I work/codegen -o work/pt_render tools/pitchtracker-render/pt_render.cpp -lm
