@@ -110,6 +110,9 @@ jobs:
       - name: The ticker join stops its supplicant when the AP goes, the time runs out or it is told to
         run: sh test/ticker-join/run.sh
 
+      - name: The netboot fetch keeps the GitHub token off curl's command line
+        run: sh test/netboot-fetch/run.sh
+
       - name: Paced playback gate 960 holds the round trip, xruns reported per 900 s
         run: sh test/playback-pacing/run.sh
 

@@ -13,6 +13,11 @@ The SD image and the netboot root are assembled from **one source of truth**
 
 ## 1. Build the netboot root
 
+Or take the one CI built from main's binary: `tools/netboot/fetch-ci-root.sh <board> <out-dir>`
+downloads the newest `aloop-<board>-netboot-root` artifact (resuming on a slow link),
+unpacks `<out-dir>/aloop-netboot-<board>`, validates it and ends with `FETCH_DONE <exit>`.
+The GitHub token reaches curl through a mode-600 header file, never its command line.
+
 On any Linux/Alpine host with `curl tar` (no `mtools`/FAT tooling needed — the
 netboot root is a plain directory):
 
