@@ -1,12 +1,6 @@
 name: pitch-ranks-render
 
 on:
-  push:
-    paths:
-      - 'docs/witness/pitch-ranks/**'
-      - 'tools/pitch-ranks/**'
-      - 'tools/corpus-level/**'
-      - '.github/workflows/pitch-ranks-render.yml'
   workflow_dispatch:
 
 concurrency:
