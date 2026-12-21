@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=6467e09c10907ebaaca7a7c1eaa0b048042e4b30">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c55f1da2b2fbadac22104ba8c0d501263d83e2fc">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1511,6 +1511,18 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Latency.</strong> None added: the fade only shapes a gain.</p>
 
 <p><strong>Not measured on hardware.</strong> The Scarlett capture of a CLEAR_ALL on the device.</p>
+
+<h2 id="adr-089--the-playback-gate-is-192-frames-the-paced-round-trip-stays-at-the-256-frame-setpoint-2026-12-21">ADR-089 — The playback gate is 192 frames; the paced round trip stays at the 256-frame setpoint (2026-12-21)</h2>
+
+<p><strong>Context.</strong> ADR-086 and ADR-087 made the paced playback gate 960 frames for every instrument, so on a ring of 1024 frames or more (the KO2 at 64 x 16) the steady round trip became gate + block = 1024 frames (21.3 ms) against the 256 frames (5.3 ms) of ADR-081 and ADR-084: about 16 ms added to the audio path, which the latency rule forbids. Rings under 1024 clamp the gate to ring minus block, so small-ring interfaces were not affected.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">kPlaybackGateFrames = 192</code> and <code class="language-plaintext highlighter-rouge">playback_gate_frames = 192</code> in <code class="language-plaintext highlighter-rouge">config/aloop.conf</code>: the gate is the 4 ms stall budget of ADR-081 and the setpoint is 256 frames again. <code class="language-plaintext highlighter-rouge">test/playback-pacing</code> now exits non-zero when the shipped gate’s worst settled round trip on the 1024-frame ring exceeds 320 frames (the 256 setpoint plus one 64-frame period); the gate sweep, now including 192, is still printed.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">sh test/playback-pacing/run.sh</code>, both builds in one gate window (<code class="language-plaintext highlighter-rouge">mc-420-pacing</code>): gate 960 worst settled round trip 1025 frames (21.35 ms), exit 1; gate 192, 319 frames (6.65 ms), exit 0.</p>
+
+<p><strong>Cost, modelled.</strong> With the KO2 board’s stall histogram (3.6 stalls a second over 5 ms, longest 13.8 ms) the 192 gate gives 30086 xruns over the ten 900 s runs (worst run 3251) against 24 at 960: any stall longer than the 4 ms queue underruns, as under ADR-084. The Pi 5 SD build with the 256 setpoint logged no readi or writei stall over 5 ms and no xrun in a 6-minute play-and-loop session (2026-12-21), so that histogram is the KO2 board’s. A rig with such stalls removes them at their source; a larger <code class="language-plaintext highlighter-rouge">playback_gate_frames</code> is an owner decision that adds its own latency.</p>
+
+<p><strong>Supersedes</strong> the 960 default of ADR-086 and ADR-087. The pacing mechanism of ADR-087 stays.</p>
 
 
       </section>
