@@ -2,9 +2,11 @@
 set -u
 root="$1"
 out="$2"
+shift 2
+ranks="${*:-6 11 12 13}"
 mkdir -p "$out"
 status=0
-for rank in 6 11 12 13; do
+for rank in $ranks; do
   python3 tools/pitch-ranks/judge_rank$rank.py "$root" > "$out/rank$rank.txt" 2>&1
   rc=$?
   result=$(tail -n 1 "$out/rank$rank.txt")
