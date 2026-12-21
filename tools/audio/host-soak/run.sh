@@ -18,9 +18,11 @@ pcm.!hw {
   capture.pcm { type pulse device "alsa_output.platform-snd_aloop.0.analog-stereo.monitor" }
 }
 EOF
-PULSE_LATENCY_MSEC=${PULSE_LATENCY_MSEC:-2} ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:$OUT/asound.conf timeout -s INT $((SECS + 60)) "$ALOOP" --config "$CONF" > "$OUT/aloop.log" 2>&1 &
+sed -e 's/^instrument_device = .*/instrument_device = hw:Loopback,0/' -e 's/^audio_device = .*/audio_device = no_usb_gadget_on_this_host/' "$CONF" > "$OUT/aloop.conf"
+PULSE_LATENCY_MSEC=${PULSE_LATENCY_MSEC:-2} ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:$OUT/asound.conf timeout -s INT $((SECS + 60)) "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1 &
 ALOOP_PID=$!
 sleep 8
+grep -q 'OTG gadget mirror' "$OUT/aloop.log" || { echo "the OTG mirror opened through the hw redirect; the soak would record two copies"; kill -INT "$ALOOP_PID"; echo "SOAK_DONE 3"; exit 3; }
 $PY "$HERE/gen.py" "$((SECS + 20))" | pw-cat --playback --raw --format s16 --rate 48000 --channels 2 --latency 64 --target alsa_output.platform-snd_aloop.0.analog-stereo - &
 GEN_PID=$!
 pw-record -P '{ node.name=mc420-rec node.autoconnect=false }' --format s16 --rate 48000 --channels 4 "$OUT/rec.wav" &
