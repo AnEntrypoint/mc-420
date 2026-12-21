@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8af9ee603c7485f568441eda1a6a62330bcc70a4">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7a96fe6429c29cb305f5ca71fbccc57f5425e7ab">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1746,6 +1746,14 @@ rule is live on the device only after a hardware witness.</p>
   </li>
   <li>Landing on ADMIT: v4 replaces effects/pitchtracker-src/pitchtracker_ac.dsp, and the landing push’s test-pitch-tracker, build-lv2 and pitch-2093-render runs are the landing witness; an alarm there reverts it as for v3.</li>
   <li>Run: pitch-ranks-render.yml sha256 f8c33286f11a63dec0e712ab737de53dcb825ce981fa21dc71d3b73695f4b0ab by workflow_dispatch on the commit carrying this text. Judge v4: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank11.py</code> sha256 ba70175f935ee42fc49ad5113732821646f4f4c3004afd8dba1da00e6435d4a0 (candidate constant and R4; self-test on synthetic tables: timings 1.025 ADMIT, 1.19 REJECTED R4).</li>
+</ul>
+
+<h2 id="verdict-v4-rank-11-rejected-r4-not-landed-2026-12-21-row-defect-piano-low-a1-tau-sensitive">Verdict v4: rank 11 REJECTED R4, not landed, 2026-12-21 (row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>Run 50883730109 on 8af9ee60 (judge rank 11 only, read once): RESULT REJECTED R4. T0 PASS (5251 raw voiced blocks of piano_low_A1 at tau 0.01, all the 60.0 Hz clamp, none at 0.02), T1 PASS (none at either tau), R1 PASS, R2 PASS (33 rows, pin-rule fields identical to base), R3 PASS (timbre shift and steady state exit 0).</li>
+  <li>R4 FAIL: codegen on one ubuntu-24.04-arm runner, alternated: base 445.3 s and 443.9 s, floorpass 833.9 s and 830.8 s, ratio 1.872 against the 1.10 limit. 832 s is past the <code class="language-plaintext highlighter-rouge">-t 600</code> that build-lv2, test-pitch-tracker and pitch-2093-render give every pitchtracker_ac compile, so v4 would turn them red as 65dcb789 did. Not landed; <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> stays the 9277cc2a file.</li>
+  <li>Finding: one select2 on the frequency that holdLastGood receives, outside its recursion, nearly doubles the codegen time of the whole tracker; the same values cost the same as v3’s change inside the recursion (about 10 min). Every rank 11 candidate that publishes nothing at the floor has cost 6 to 14 min of codegen against the base’s 7.4 min, so the behaviour is not landable inside the 600 s budget in this form. The row stays open: the flip is the 60.0 Hz clamp alone and is invisible under the pin rule, which already excludes it from every render gate.</li>
 </ul>
 
 
