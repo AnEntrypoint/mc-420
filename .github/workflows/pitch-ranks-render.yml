@@ -23,12 +23,12 @@ jobs:
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: corr-tau-0.02
             faust-seconds: 1500
-          - build: floorband
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
+          - build: floorpass
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorpass.dsp
             patch: base
             faust-seconds: 1500
-          - build: floorband-tau02
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
+          - build: floorpass-tau02
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorpass.dsp
             patch: corr-tau-0.02
             faust-seconds: 1500
     steps:
@@ -90,11 +90,11 @@ jobs:
           - variant: base-norm-tau02
             build: base-tau02
             inputs: normalised
-          - variant: floorband-norm
-            build: floorband
+          - variant: floorpass-norm
+            build: floorpass
             inputs: normalised
-          - variant: floorband-norm-tau02
-            build: floorband-tau02
+          - variant: floorpass-norm-tau02
+            build: floorpass-tau02
             inputs: normalised
     steps:
       - uses: actions/checkout@v4
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [floorband]
+        candidate: [floorpass]
     steps:
       - uses: actions/checkout@v4
 
@@ -171,8 +171,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  codegen-time:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Faust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust
+
+      - name: Time the base and the candidate codegen alternately on one runner
+        run: sh tools/pitch-ranks/codegen-time.sh effects/pitchtracker-src/pitchtracker_ac.dsp docs/witness/pitch-ranks/pitchtracker_ac_floorpass.dsp floorpass codegen-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitch-ranks-out-codegen-floorpass
+          path: codegen-out
+          if-no-files-found: error
+          retention-days: 14
+
   judge:
-    needs: [render, native]
+    needs: [render, native, codegen-time]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

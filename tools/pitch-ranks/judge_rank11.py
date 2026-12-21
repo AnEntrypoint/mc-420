@@ -1,10 +1,11 @@
 import sys
 
-from ranks_common import SETTLE_S, Verdict, at_hz, block_times, cents, fmt, move, native, peaks, refuse, same_files, settled, traces
+from ranks_common import SETTLE_S, Verdict, artifact, at_hz, block_times, cents, fmt, move, native, peaks, refuse, same_files, settled, traces
 
 TARGET = "piano_low_A1"
 FLOOR_HZ = 60.0
-CANDIDATE = "floorband"
+CANDIDATE = "floorpass"
+CODEGEN_RATIO = 1.10
 PAIRS = (("base-norm", CANDIDATE + "-norm"), ("base-norm-tau02", CANDIDATE + "-norm-tau02"))
 FIELDS = ("settled_hz", "voiced_blocks", "pinned_blocks", "settled_raw_hz", "voiced_raw_blocks")
 TAU_CENTS = 5.0
@@ -41,6 +42,12 @@ def main():
     if TARGET not in names:
         refuse("no " + TARGET)
     rcs = native(root, CANDIDATE)
+    times = {}
+    for line in artifact(root, "codegen-" + CANDIDATE + ".txt").read_text().splitlines():
+        arm, seconds = line.split()
+        times.setdefault(arm, []).append(float(seconds))
+    if sorted(times) != sorted(["base", CANDIDATE]) or any(len(v) < 2 for v in times.values()):
+        refuse("codegen timing incomplete: " + repr(times))
     if any(rcs.get(n) not in (0, 1) for n in NATIVE_CHECKS):
         refuse("native checks did not run: " + repr(rcs))
     ref = peaks()
@@ -72,6 +79,9 @@ def main():
     v.check("R1", not r1_bad, "files with no 60.0 Hz block end in base are unchanged" + ("" if not r1_bad else ": " + "; ".join(r1_bad)))
     v.check("R2", not r2_bad, "files with 60.0 Hz block ends in base: " + ("; ".join(r2_bad) if r2_bad else "%d rows pass" % len(r2_rows)))
     v.check("R3", all(rcs[n] == 0 for n in NATIVE_CHECKS), "native checks on the candidate: " + ", ".join("%s rc %d" % (n, rcs[n]) for n in NATIVE_CHECKS))
+    mean_base = sum(times["base"]) / len(times["base"])
+    mean_cand = sum(times[CANDIDATE]) / len(times[CANDIDATE])
+    v.check("R4", mean_cand <= CODEGEN_RATIO * mean_base, "codegen on one runner, alternated: base %s s, candidate %s s, ratio %.3f (limit %.2f)" % (times["base"], times[CANDIDATE], mean_cand / mean_base, CODEGEN_RATIO))
     for row in r2_rows:
         print("REPORT R2 " + row)
     v.finish()
