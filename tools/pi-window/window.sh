@@ -9,25 +9,17 @@ PHY=${ALOOP_PI_PHY:-phy0}
 PI=${ALOOP_PI_HOST:-192.168.4.1}
 SELF=${ALOOP_PI_SELF:-192.168.4.230/24}
 D=$(mktemp -d)
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export ALOOP_TICKER_IF="$IF" ALOOP_PI_PHY="$PHY" ALOOP_PI_HOST="$PI" ALOOP_PI_SELF="$SELF"
 down() {
-  [ -f "$D/wpa.pid" ] && sudo -n kill "$(sudo -n cat "$D/wpa.pid")" 2>/dev/null
-  sudo -n iw dev "$IF" del 2>/dev/null
-  sudo -n rm -rf "$D"
+  sh "$HERE/ticker-join.sh" down > /dev/null
+  rm -rf "$D"
 }
 trap down EXIT
 trap 'exit 143' TERM INT
-printf 'ctrl_interface=/run/wpa_ticker\nnetwork={\n  ssid="ticker"\n  key_mgmt=NONE\n  scan_freq=2437\n  freq_list=2437\n}\n' > "$D/wpa.conf"
 printf '#!/bin/sh\ncat "%s"\n' "$PASSFILE" > "$D/ask"
 chmod 700 "$D/ask"
-if ! iw dev "$IF" info >/dev/null 2>&1; then
-  sudo -n iw phy "$PHY" interface add ticker0 type managed || exit 11
-  sudo -n udevadm settle
-fi
-sudo -n ip link set "$IF" up
-sudo -n wpa_supplicant -B -i "$IF" -D nl80211 -c "$D/wpa.conf" -P "$D/wpa.pid" -f "$D/wpa.log" >/dev/null || exit 12
-for i in $(seq 1 30); do iw dev "$IF" link | grep -q 'SSID: ticker' && break; sleep 1; done
-iw dev "$IF" link | grep -q 'SSID: ticker' || { echo NOASSOC; exit 13; }
-sudo -n ip addr add "$SELF" dev "$IF" 2>/dev/null
+sh "$HERE/ticker-join.sh" up "${ALOOP_PI_WINDOW_S:-3600}" || exit $?
 sleep 2
 for i in $(seq 1 10); do ping -c1 -W1 -I "$IF" "$PI" >/dev/null 2>&1 && break; done
 rc=255
