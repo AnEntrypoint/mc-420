@@ -5,7 +5,7 @@
 
 namespace aloop {
 
-constexpr int kPlaybackGateFrames = 960;
+constexpr int kPlaybackGateFrames = 192;
 
 constexpr int kPlaybackPaceAttempts = 8;
 
