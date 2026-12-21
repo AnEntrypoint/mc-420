@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0810c71b383285eac90576d4d778ce0bfb083b6b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8af9ee603c7485f568441eda1a6a62330bcc70a4">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1733,6 +1733,19 @@ rule is live on the device only after a hardware witness.</p>
   <li>After 65dcb789 four of the CI compiles of the landed file stopped on faust’s <code class="language-plaintext highlighter-rouge">-t 600</code> alarm (exit 142): test-pitch-tracker run 50880346745 pitchtracker-render coarse-gate and corr-tau-0.02-thr-0.80, build-lv2 run 50880346708 pitchtracker-lv2, pitch-2093-render run 50880346709 render (base). The base, corr-tau-0.02 and floor-50 renders and the native checks passed. The previous file has built inside that budget in every recorded run, so the change, not the runner, tips it over.</li>
   <li>Reverted: <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> is the 9277cc2a file again (sha256 74198abbd954b48553ef72af1c66b62547e07b114e212695ddd0314ab1f0b0eb). The v3 ADMIT stands on its rules; the row stays open as admitted but not landable until the same behaviour builds inside <code class="language-plaintext highlighter-rouge">-t 600</code>.</li>
   <li>Codegen record for the rank 11 candidates on ubuntu-24.04-arm: floorconf (accept gains one condition) 6.2 min job; floorzero (a second branch in holdLastGood’s recursion) 7.7 min, its tau 0.02 build once over 600 s; floorband (the same plus one folded constant) over 600 s or about 10 min in every run. Next candidate: keep holdLastGood unchanged and pass it <code class="language-plaintext highlighter-rouge">ba.if(inTrackRange, rawFreq, 0.0)</code> as the frequency, which publishes the same values (an accepted below-floor reading publishes 0, then the hold keeps 0) with no new term inside the recursion.</li>
+</ul>
+
+<h2 id="pre-registration-v4-rank-11-the-floor-reading-passes-through-the-hold-as-0-2026-12-21-row-defect-piano-low-a1-tau-sensitive">Pre-registration v4: rank 11, the floor reading passes through the hold as 0, 2026-12-21 (row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>Candidate v4: <code class="language-plaintext highlighter-rouge">docs/witness/pitch-ranks/pitchtracker_ac_floorpass.dsp</code>, sha256 3e0c2d5d5ce6e0860ab7edc97852c4b8fbae2be0a47094d32ff04adb5f2caccb. holdLastGood is the base’s, unchanged; process hands it ba.if(inTrackRange, rawFreq, 0.0) with inTrackRange = rawFreqUnclamped &gt; minTrackHz + floorToleranceHz (0.001). An accepted reading at or within 0.001 Hz above the floor publishes 0 and the hold keeps 0, the values floorband publishes, with no new term inside the recursion.</li>
+  <li>Rules T0, T1, R1, R2 and R3 and the verdict criteria: unchanged (floorpass in place of floorband). Added before the run, because v3 was admitted and could not land:
+    <ul>
+      <li>R4: in one codegen-time job on one ubuntu-24.04-arm runner, faust codegen of the base and of v4 alternated twice (base, v4, base, v4, <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/codegen-time.sh</code> sha256 d899e2fc003ce1737c800a6b6c7e0e74fc697760f82768d4d3874daa7782ac2a), the mean v4 time is at most 1.10 times the mean base time. The base builds inside <code class="language-plaintext highlighter-rouge">-t 600</code> in every CI workflow, so a v4 within 10 % of it lands inside the same budget.</li>
+    </ul>
+  </li>
+  <li>Landing on ADMIT: v4 replaces effects/pitchtracker-src/pitchtracker_ac.dsp, and the landing push’s test-pitch-tracker, build-lv2 and pitch-2093-render runs are the landing witness; an alarm there reverts it as for v3.</li>
+  <li>Run: pitch-ranks-render.yml sha256 f8c33286f11a63dec0e712ab737de53dcb825ce981fa21dc71d3b73695f4b0ab by workflow_dispatch on the commit carrying this text. Judge v4: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank11.py</code> sha256 ba70175f935ee42fc49ad5113732821646f4f4c3004afd8dba1da00e6435d4a0 (candidate constant and R4; self-test on synthetic tables: timings 1.025 ADMIT, 1.19 REJECTED R4).</li>
 </ul>
 
 
