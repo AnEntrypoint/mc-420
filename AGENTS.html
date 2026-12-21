@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0124d7d1c0c42b77adb2592c244b5ef03c2159fb">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7c1e2ba055a1a6f509a9d05c4942547e3ebece9a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -77,6 +77,7 @@
 <h1 id="working-rules">Working rules</h1>
 
 <ul>
+  <li>A script the docs run directly (command word in a code block, or a command with arguments) is 100755 in git with a <code class="language-plaintext highlighter-rouge">#!</code> line: a 644 one fails under systemd with 203/EXEC. <code class="language-plaintext highlighter-rouge">node tools/check-script-modes.cjs</code> (CI <code class="language-plaintext highlighter-rouge">test-script-modes</code>) enforces it.</li>
   <li>No comments in code ever (C++/.dsp/JS/shell/YAML, <code class="language-plaintext highlighter-rouge">.gitignore</code>); 1 sighting: sweep file. Exempt: <code class="language-plaintext highlighter-rouge">#!</code>, <code class="language-plaintext highlighter-rouge"># syntax=docker/dockerfile:1</code>, <code class="language-plaintext highlighter-rouge"># shellcheck disable=</code>, commented-out keys in <code class="language-plaintext highlighter-rouge">config/aloop.conf</code>, <code class="language-plaintext highlighter-rouge">vendor/</code> + regenerated Faust.</li>
   <li>Loopers run in C++ (<code class="language-plaintext highlighter-rouge">src/dsp/loop_engine.cpp</code>, ADR-040), <code class="language-plaintext highlighter-rouge">dsp/loop.dsp</code> is the parity reference: a loop-timing change edits both and the <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim/</code> mirror in one commit; <code class="language-plaintext highlighter-rouge">tools/loop-engine-parity/run.sh</code> must pass. A take records 243 samples past its end and each wrap crossfades the first 240 into them (ADR-063).</li>
   <li>No fixed per-surface audio buffers: every recording/sampling surface borrows 4096-sample chunks from <code class="language-plaintext highlighter-rouge">samplePool()</code> (<code class="language-plaintext highlighter-rouge">pool_mb</code>) and returns them on arm/erase/clear/trim/export; never acquire outside the audio thread’s per-chunk path or <code class="language-plaintext highlighter-rouge">mmap</code> on it.</li>
