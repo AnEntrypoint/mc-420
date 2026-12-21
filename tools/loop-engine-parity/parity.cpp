@@ -93,6 +93,8 @@ int main() {
         { t1 + 420000 + 40064, 0, "rec", 0 },
         { t1 + 420000 + 50000, 0, "play", 1 },
         { kClearAt, -1, "clearall", 1 },
+        { kClearAt, 0, "play", 0 },
+        { kClearAt, 1, "play", 0 },
         { kClearAt + 3200, -1, "clearall", 0 },
     };
     const long kEraseAt = t1 + 400000;
