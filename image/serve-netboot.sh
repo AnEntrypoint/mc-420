@@ -7,15 +7,17 @@ ROOT="/srv/tftp/aloop-netboot"
 SERVER="192.168.137.1"
 NET="192.168.137.0"
 MODE="standalone"
+LOGS="/tmp"
 
 usage() {
   cat <<'USAGE'
-usage: sudo image/serve-netboot.sh [--iface IFACE] [--root DIR] [--server IP] [--net NET] [--proxy]
+usage: sudo image/serve-netboot.sh [--iface IFACE] [--root DIR] [--server IP] [--net NET] [--logs DIR] [--proxy]
 
   --iface    interface cabled to the Pi           (default eth0)
   --root     the netboot root (build-netboot.sh)  (default /srv/tftp/aloop-netboot)
   --server   this host's IP on that link          (default 192.168.137.1)
   --net      the LAN network                       (default 192.168.137.0)
+  --logs     where the dnsmasq and HTTP logs go      (default /tmp)
   --proxy    proxy DHCP instead of standalone (another DHCP server leases)
 
 Build the netboot root with a matching NETBOOT_SERVER so its cmdline HTTP URLs
@@ -32,6 +34,7 @@ while [ $# -gt 0 ]; do
     --root)   ROOT="$2"; shift 2 ;;
     --server) SERVER="$2"; shift 2 ;;
     --net)    NET="$2"; shift 2 ;;
+    --logs)   LOGS="$2"; shift 2 ;;
     --proxy)  MODE="proxy"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
@@ -41,7 +44,13 @@ done
 command -v dnsmasq >/dev/null || { echo "dnsmasq not installed (apt-get install dnsmasq)"; exit 2; }
 command -v python3 >/dev/null || { echo "python3 needed for the HTTP root server";        exit 2; }
 [ -d "$ROOT" ] || { echo "netboot root not found: $ROOT (run image/build-netboot.sh first)"; exit 2; }
-[ -f "$ROOT/start4.elf" ] || { echo "netboot root looks wrong: no start4.elf in $ROOT"; exit 2; }
+[ -f "$ROOT/config.txt" ] || { echo "netboot root looks wrong: no config.txt in $ROOT"; exit 2; }
+mkdir -p "$LOGS"
+LOG_DNS="$LOGS/aloop-dnsmasq.log"
+LOG_HTTP="$LOGS/aloop-http.log"
+ip link set "$IFACE" up
+ip -4 addr show dev "$IFACE" | grep -q "inet $SERVER/" || ip addr add "$SERVER/24" dev "$IFACE"
+echo "[serve] $IFACE carries $SERVER/24 (carrier: $(cat /sys/class/net/$IFACE/carrier 2>/dev/null || echo unknown))"
 
 if [ "$MODE" = "standalone" ]; then
   BASE="$(echo "$NET" | sed 's/\.0$//')"
@@ -56,7 +65,7 @@ cleanup() { kill "$HTTP_PID" 2>/dev/null || true; kill "$DNS_PID" 2>/dev/null ||
 trap cleanup INT TERM EXIT
 
 start_http_root_server() {
-  ( cd "$ROOT" && exec python3 -m http.server 8080 --bind "$SERVER" ) >/tmp/aloop-http.log 2>&1 &
+  ( cd "$ROOT" && exec python3 -m http.server 8080 --bind "$SERVER" ) >"$LOG_HTTP" 2>&1 &
   HTTP_PID=$!
 }
 
@@ -73,12 +82,13 @@ start_dhcp_and_tftp() {
     --dhcp-option-force=tag:rpi,43,"Raspberry Pi Boot" \
     --dhcp-option-force=tag:rpi,66,"$SERVER" \
     --enable-tftp --tftp-root="$ROOT" --tftp-no-fail \
-    --port=0 >/tmp/aloop-dnsmasq.log 2>&1 &
+    --port=0 >"$LOG_DNS" 2>&1 &
   DNS_PID=$!
 }
 
 start_dhcp_and_tftp
 echo "[serve] TFTP root: $ROOT   (Pi requests under <serial>/ — auto-linked below)"
+echo "[serve] logs: $LOG_DNS $LOG_HTTP"
 echo "[serve] watching for the Pi's DHCP + TFTP + HTTP — Ctrl-C to stop"
 echo "[serve] ------------------------------------------------------------"
 
@@ -89,8 +99,8 @@ make_served_tree_world_readable() {
 make_served_tree_world_readable
 
 serial_from_tftp_log() {
-  grep -oE 'file /[^ ]*/[0-9a-f]{8}/start4\.elf' /tmp/aloop-dnsmasq.log 2>/dev/null \
-         | grep -oE '/[0-9a-f]{8}/' | tr -d / | head -n1 || true
+  grep -oE 'file /[^ ]*' "$LOG_DNS" 2>/dev/null \
+         | grep -oE '/[0-9a-f]{8}/[^/]+$' | cut -d/ -f2 | head -n1 || true
 }
 
 link_serial_tftp_dir() {
@@ -107,7 +117,8 @@ watch_for_serial_tftp_requests() {
       echo "[serve] created per-serial TFTP dir $SER/ -> root (Pi will re-fetch)"
       SEEN="$SER"
     fi
-    tail -n 3 /tmp/aloop-dnsmasq.log 2>/dev/null | grep -E 'DHCPACK|tftp:' || true
+    tail -n 3 "$LOG_DNS" 2>/dev/null | grep -E 'DHCPACK|tftp:' || true
+    tail -n 3 "$LOG_HTTP" 2>/dev/null | grep -E '"GET ' || true
     sleep 3
   done
 }

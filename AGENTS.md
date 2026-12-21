@@ -49,6 +49,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - No `/dev/snd/seq`: MIDI uses `snd_rawmidi` on `hw:CARD,DEV,SUB`, enumerated PERIODICALLY (a late controller opens then); the control reader binds only APC Key 25 by name (ADR-071); the 100 ms poll is too coarse for 24 PPQN -> `midi_clock.cpp` runs its own thread off `LinkBridge::beatNow()`.
 
 - Orange Pi image: networking is in the default runlevel, which starts its services one after another, so aloop starts after networking's foreground DHCP attempt (rc.log: networking, sshd, aloop). `local` does not wait for DHCP. The `if-up.d/dad` hook waits at most 1 s (`image/lib-boot-tree.sh`, archive#opi-boot-regression-2026-12-14).
+- OPi image: `block_size` stays at the aloop default of 64 frames (128 doubled the worst gap and the round trip there); `local.d/05-pstore.start` copies ramoops records to the boot partition, because ramoops RAM does not survive a power cycle.
 - OPi CI images carry no `authorized_keys`: `OPI_TEST_AUTHORIZED_KEYS` is unset in CI, so the card is keyed at flash time or key login fails.
 - Wi-Fi (r8723bs) runs with `rtw_power_mgnt=0 rtw_ips_mode=0` from `image/lib-boot-tree.sh`; a hypothesis for SDIO transmit stalls until a 30-minute AP soak (archive#opi-wifi-sdio-2026-12-13).
 

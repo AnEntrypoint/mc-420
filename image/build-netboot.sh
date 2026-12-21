@@ -86,12 +86,9 @@ fi
 [ -f "$BOOT/boot/modloop-rpi" ]        || { echo "[netboot] ERROR: modloop-rpi missing from boot tree" >&2; exit 1; }
 [ -f "$BOOT/boot/initramfs-rpi" ]      || { echo "[netboot] ERROR: initramfs-rpi missing" >&2;            exit 1; }
 [ -f "$BOOT/aloop.apkovl.tar.gz" ]     || { echo "[netboot] ERROR: apkovl missing from boot tree" >&2;    exit 1; }
-[ -f "$BOOT/bootcode.bin" ]            || { echo "[netboot] ERROR: bootcode.bin missing" >&2;              exit 1; }
-_fw="$(board_firmware_names "$BOARD")"
-_fw_start="$(echo "$_fw" | cut -d' ' -f1)"; _fw_fixup="$(echo "$_fw" | cut -d' ' -f2)"; _fw_dtb="$(echo "$_fw" | cut -d' ' -f3)"
-[ -f "$BOOT/$_fw_start" ] || { echo "[netboot] ERROR: $_fw_start (BOARD=$BOARD firmware) missing" >&2; exit 1; }
-[ -f "$BOOT/$_fw_fixup" ] || { echo "[netboot] ERROR: $_fw_fixup (BOARD=$BOARD firmware) missing" >&2; exit 1; }
-[ -f "$BOOT/$_fw_dtb" ]   || { echo "[netboot] ERROR: $_fw_dtb (BOARD=$BOARD DTB) missing" >&2; exit 1; }
+for _f in $(board_firmware_names "$BOARD"); do
+  [ -f "$BOOT/$_f" ] || { echo "[netboot] ERROR: $_f (BOARD=$BOARD boot file) missing" >&2; exit 1; }
+done
 
 OUT_NEW="${OUT}.new.$$"
 OUT_OLD="${OUT}.old.$$"

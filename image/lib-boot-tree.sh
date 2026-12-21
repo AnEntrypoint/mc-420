@@ -30,8 +30,9 @@ board_wifi_irq_name() {
 
 board_firmware_names() {
   case "$1" in
-    pi3) echo "start.elf fixup.dat bcm2837-rpi-3-b-plus.dtb" ;;
-    *)   echo "start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
+    pi3) echo "bootcode.bin start.elf fixup.dat bcm2837-rpi-3-b-plus.dtb" ;;
+    pi5) echo "bcm2712-rpi-5-b.dtb" ;;
+    *)   echo "bootcode.bin start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
   esac
 }
 
@@ -132,11 +133,10 @@ boot_tree_fetch_opi() {
     _rtk=$(cat "$OPI_RT_KERNEL_DIR/kernel.release")
     rm -f "$_boot/opi-boot"/vmlinuz-*
     cp "$OPI_RT_KERNEL_DIR/Image" "$_boot/opi-boot/vmlinuz-$_rtk"
-    # keep the Armbian device tree: the mainline dtb lacks the CPU regulator, operating points and thermal zone
     rm -rf "$_work/modloop/lib/modules"
     mkdir -p "$_work/modloop/lib/modules"
     cp -a "$OPI_RT_KERNEL_DIR/root/lib/modules/$_rtk" "$_work/modloop/lib/modules/"
-    echo "[boot-tree] using the PREEMPT_RT kernel $_rtk from $OPI_RT_KERNEL_DIR (kernel, dtb and modloop)"
+    echo "[boot-tree] using the PREEMPT_RT kernel $_rtk from $OPI_RT_KERNEL_DIR (kernel and modloop; the Armbian dtb stays, the mainline dtb lacks the CPU regulator, operating points and thermal zone)"
   fi
 
   if [ -z "$(find "$_boot/opi-boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null)" ]; then
@@ -148,6 +148,10 @@ boot_tree_fetch_opi() {
   boot_tree_fix_opi_display "$_boot/opi-boot/sun50i-h5-orangepi-prime.dtb" || return 1
   mksquashfs "$_work/modloop/lib" "$_boot/opi-boot/modloop-opi" -comp xz -noappend -quiet
   echo "[boot-tree] extracted Orange Pi Prime boot tree:"; ls "$_boot/opi-boot" "$_boot/opi-uboot"
+}
+
+insert_before_root_close() {
+  head -n -1 "$1"; cat "$2"; echo "};"
 }
 
 boot_tree_add_ramoops_opi() {
@@ -170,8 +174,7 @@ boot_tree_add_ramoops_opi() {
 NODE
   dtc -q -I dtb -O dts -o "$_dts" "$_dtb" || { echo "[boot-tree] ERROR: dtc could not decompile $_dtb" >&2; return 1; }
   [ "$(tail -n 1 "$_dts")" = "};" ] || { echo "[boot-tree] ERROR: unexpected dts layout in $_dtb" >&2; return 1; }
-  # the node goes after the root's properties, just before the root's closing brace
-  { head -n -1 "$_dts"; cat "$_node"; echo "};"; } > "$_dts.new" || return 1
+  insert_before_root_close "$_dts" "$_node" > "$_dts.new" || return 1
   dtc -q -I dts -O dtb -o "$_dtb" "$_dts.new" || { echo "[boot-tree] ERROR: dtc could not compile the ramoops dtb" >&2; return 1; }
   rm -f "$_dts" "$_dts.new" "$_node"
   grep -aq ramoops "$_dtb" || { echo "[boot-tree] ERROR: ramoops node missing from $_dtb" >&2; return 1; }
@@ -242,8 +245,6 @@ depend() { after aloop; }
 SVC
   cat > "$_ovl/etc/local.d/05-pstore.start" <<'PSTORE'
 #!/bin/sh
-# Mount pstore, then keep any crash record on the card: RAM is lost on a power
-# cycle, but the card's boot partition survives a reset.
 mountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 P=/media/mmcblk0p1
 if ls /sys/fs/pstore/* >/dev/null 2>&1; then
@@ -259,16 +260,15 @@ PSTORE
   chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
   ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
   sed -i 's/^# synth_arena_mb = 16/synth_arena_mb = 8/' "$_ovl/etc/aloop.conf"
-  # block_size stays at the aloop default of 64 frames: 128 doubled the worst gap and the round trip on this board
   sed -i -e 's/^# synth_voices = 8/synth_voices = 2/' -e 's/^# pool_mb = 0/pool_mb = 64/' "$_ovl/etc/aloop.conf"
   sed -i -e 's/SCAN_INTERVAL:-15}/SCAN_INTERVAL:-60}/' -e 's/AP_SCAN_IDLE:-90}/AP_SCAN_IDLE:-300}/' "$_ovl/opt/aloop/autoap.sh"
   sed -i 's/lowlatency=1/lowlatency=0/' "$_ovl/etc/modprobe.d/aloop-usb-audio.conf"
   rm -f "$_ovl/etc/runlevels/boot/syslog"
   cat > "$_ovl/etc/local.d/15-irq-affinity.start" <<'IRQ'
 #!/bin/sh
-# keep NIC, MMC and host-controller interrupts on core 0, off the control and audio cores
+CORE0_ONLY=1
 for irq in $(awk -F: '/eth0|sunxi-mmc|ehci|ohci|musb/ {gsub(/ /, "", $1); print $1}' /proc/interrupts); do
-  echo 1 > /proc/irq/$irq/smp_affinity 2>/dev/null || true
+  echo "$CORE0_ONLY" > /proc/irq/$irq/smp_affinity 2>/dev/null || true
 done
 IRQ
   chmod +x "$_ovl/etc/local.d/15-irq-affinity.start"
