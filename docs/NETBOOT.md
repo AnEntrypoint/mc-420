@@ -43,6 +43,31 @@ sudo rpi-eeprom-config --edit
 
 With no SD inserted, the Pi 4 will DHCP + TFTP on power-up.
 
+### Pi 5
+
+The Pi 5 keeps its firmware in the bootloader EEPROM, so nothing like
+`bootcode.bin` or `start4.elf` is fetched. Over TFTP it asks for
+`<serial>/config.txt` first, then the kernel and initramfs that file names
+(`boot/vmlinuz-rpi`, `boot/initramfs-rpi`), `bcm2712-rpi-5-b.dtb`, the overlays
+and `cmdline.txt`. Build and validate with `BOARD=pi5`; the per-board boot files are
+`board_firmware_names` in `image/lib-boot-tree.sh`.
+
+The factory `BOOT_ORDER` is `0xf461` (SD, NVMe, USB, repeat): it has no `2`, so a
+Pi 5 with its card pulled never sends a DHCP request. Set `BOOT_ORDER=0xf21` (SD
+first, then network) once:
+
+- Raspberry Pi Imager: *Raspberry Pi 5* → *Misc utility images* → *Bootloader
+  (Pi 5 family)* → *Network Boot*, written to a spare microSD (the card is erased).
+  Put it in the powered-off Pi 5, power on, wait until the green LED blinks steadily
+  (a green screen on HDMI), power off and take the card out.
+- Or on Raspberry Pi OS on that Pi: `sudo rpi-eeprom-config --edit`, set
+  `BOOT_ORDER=0xf21`, reboot.
+
+Check: with the card out and the Ethernet cabled, the dnsmasq log shows a
+`DHCPDISCOVER` from the Pi's Ethernet MAC within a few seconds of power-on. None
+means the EEPROM still lacks network boot; an HDMI screen on the Pi shows the boot
+mode the bootloader is trying.
+
 ## 3. Serve it from the host
 
 `image/serve-netboot.sh` runs the whole serving stack (DHCP + TFTP + the HTTP root
@@ -58,6 +83,10 @@ NETBOOT_SERVER=192.168.137.1 ALOOP_BIN=build/aloop LV2_DIR=effects/home \
 sudo image/serve-netboot.sh --iface eth0 --server 192.168.137.1 \
      --root /srv/tftp/aloop-netboot
 ```
+
+The script puts `--server` on `--iface` as a /24 when it is missing, so it starts
+before the cable has carrier. `--logs DIR` moves `aloop-dnsmasq.log` and
+`aloop-http.log` out of `/tmp` (a reader without root can follow them there).
 
 Three things get served, and **all three are needed** (learned the hard way on a
 real boot):

@@ -4,25 +4,7 @@ set -eu
 DIR="${1:?usage: validate-netboot.sh <netboot-root-dir>}"
 BOARD="${BOARD:-pi4}"
 FAIL=0
-board_supports_usb_gadget() {
-  case "$1" in
-    pi4|pi-cm4|pi-zero2) return 0 ;;
-    pi3|pi5) return 1 ;;
-    *) return 1 ;;
-  esac
-}
-board_needs_dwc2_host() {
-  case "$1" in
-    pi3) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-board_firmware_names() {
-  case "$1" in
-    pi3) echo "start.elf fixup.dat bcm2837-rpi-3-b-plus.dtb" ;;
-    *)   echo "start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
-  esac
-}
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/lib-boot-tree.sh"
 note() { echo "[validate-netboot] $*"; }
 ok()   { echo "  OK   $*"; }
 bad()  { echo "  FAIL $*"; FAIL=1; }
@@ -35,7 +17,7 @@ fi
 note "netboot root: $DIR ($(du -sh "$DIR" | cut -f1))"
 
 _fw="$(board_firmware_names "$BOARD")"
-for f in bootcode.bin $(echo "$_fw"); do
+for f in $_fw; do
   [ -f "$DIR/$f" ] && ok "firmware: $f" || bad "missing Pi firmware file: $f"
 done
 
