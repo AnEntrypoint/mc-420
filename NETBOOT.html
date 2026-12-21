@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1094a66eaa0d7bc8b70c83a5568d39a6bc78989e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=6467e09c10907ebaaca7a7c1eaa0b048042e4b30">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -69,6 +69,11 @@ The SD image and the netboot root are assembled from <strong>one source of truth
 (<code class="language-plaintext highlighter-rouge">image/lib-boot-tree.sh</code>), so what you netboot is what you’d flash.</p>
 
 <h2 id="1-build-the-netboot-root">1. Build the netboot root</h2>
+
+<p>Or take the one CI built from main’s binary: <code class="language-plaintext highlighter-rouge">tools/netboot/fetch-ci-root.sh &lt;board&gt; &lt;out-dir&gt;</code>
+downloads the newest <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-netboot-root</code> artifact (resuming on a slow link),
+unpacks <code class="language-plaintext highlighter-rouge">&lt;out-dir&gt;/aloop-netboot-&lt;board&gt;</code>, validates it and ends with <code class="language-plaintext highlighter-rouge">FETCH_DONE &lt;exit&gt;</code>.
+The GitHub token reaches curl through a mode-600 header file, never its command line.</p>
 
 <p>On any Linux/Alpine host with <code class="language-plaintext highlighter-rouge">curl tar</code> (no <code class="language-plaintext highlighter-rouge">mtools</code>/FAT tooling needed — the
 netboot root is a plain directory):</p>
