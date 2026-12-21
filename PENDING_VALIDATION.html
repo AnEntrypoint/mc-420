@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Pending validation","url":"https://anentrypoint.github.io/mc-420/PENDING_VALIDATION.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27cbef3d735afc196b31c259364e4a27c8eb9d62">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=84f490acaeb5113c1113851240dae8d25b46b3f9">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -93,7 +93,6 @@
   <li>dsp/loop.dsp, tools/loop-engine-parity/parity.cpp (ADR-088) — witness: CI loop-engine-parity on the pushed sha passes, including the CLEAR_ALL step limit of 0.05.</li>
   <li>src/dsp/playback_pacing.h, config/aloop.conf (ADR-089, gate 192) — witness: device telemetry <code class="language-plaintext highlighter-rouge">playback_gate_samples</code> 192 and <code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code> near 256 on a 1024-frame ring; xruns per 900 s read beside it.</li>
   <li>tools/audio/netboot-ab.sh — witness: one run against the netbooted Pi 5 with the 960, 192 and adaptive apkovl variants: each variant reboots (telemetry down then up), reports its <code class="language-plaintext highlighter-rouge">playback_gate_samples</code>, and leaves an <code class="language-plaintext highlighter-rouge">analysis.json</code>; the run ends <code class="language-plaintext highlighter-rouge">AB_DONE 0</code>.</li>
-  <li>tools/pitch-ranks/, tools/corpus-level/energy-ready.py, tools/corpus-level/scale-corpus.py, docs/witness/pitch-ranks/*.dsp, .github/workflows/pitch-ranks-render.yml (pre-registered candidates for ranks 6, 11, 12 and 13, DECISIONS.md 2026-12-21; run 1 had no render, rank 13 moved to the amdemote v2 candidate) — witness: one pitch-ranks-render run on the v2 commit, all eight render legs and both native legs green, the judge job prints a RESULT line per rank. Red check: judge-all.sh on an absent artifact root exits 1 with four REFUSED lines.</li>
 </ul>
 
 
