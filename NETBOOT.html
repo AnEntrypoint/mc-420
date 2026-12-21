@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=203575955fc4a9157c229094b33485a58392134b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=92080e2a6bbe97f7c1da05104dde3abb8cc17304">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -74,6 +74,12 @@ The SD image and the netboot root are assembled from <strong>one source of truth
 downloads the newest <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-netboot-root</code> artifact (resuming on a slow link),
 unpacks <code class="language-plaintext highlighter-rouge">&lt;out-dir&gt;/aloop-netboot-&lt;board&gt;</code>, validates it and ends with <code class="language-plaintext highlighter-rouge">FETCH_DONE &lt;exit&gt;</code>.
 The GitHub token reaches curl through a mode-600 header file, never its command line.</p>
+
+<p>To change a netbooted device without SSH, rewrite the served apkovl and reboot it:
+<code class="language-plaintext highlighter-rouge">python3 tools/netboot/apkovl-swap.py &lt;root&gt;/aloop.apkovl.tar.gz --set playback_gate_frames=192</code>
+(or <code class="language-plaintext highlighter-rouge">--binary &lt;aloop&gt;</code>) keeps every member’s mode and owner and replaces the archive
+atomically; <code class="language-plaintext highlighter-rouge">node image/aloop-reboot.js --host &lt;ip&gt; --token &lt;token&gt;</code> then reboots the Pi,
+which fetches the new apkovl over HTTP.</p>
 
 <p>On any Linux/Alpine host with <code class="language-plaintext highlighter-rouge">curl tar</code> (no <code class="language-plaintext highlighter-rouge">mtools</code>/FAT tooling needed — the
 netboot root is a plain directory):</p>
