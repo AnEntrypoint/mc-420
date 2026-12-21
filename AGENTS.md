@@ -15,6 +15,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 
 # Working rules
 
+- A script the docs run directly (command word in a code block, or a command with arguments) is 100755 in git with a `#!` line: a 644 one fails under systemd with 203/EXEC. `node tools/check-script-modes.cjs` (CI `test-script-modes`) enforces it.
 - No comments in code ever (C++/.dsp/JS/shell/YAML, `.gitignore`); 1 sighting: sweep file. Exempt: `#!`, `# syntax=docker/dockerfile:1`, `# shellcheck disable=`, commented-out keys in `config/aloop.conf`, `vendor/` + regenerated Faust.
 - Loopers run in C++ (`src/dsp/loop_engine.cpp`, ADR-040), `dsp/loop.dsp` is the parity reference: a loop-timing change edits both and the `tools/loop-quantization-sim/` mirror in one commit; `tools/loop-engine-parity/run.sh` must pass. A take records 243 samples past its end and each wrap crossfades the first 240 into them (ADR-063).
 - No fixed per-surface audio buffers: every recording/sampling surface borrows 4096-sample chunks from `samplePool()` (`pool_mb`) and returns them on arm/erase/clear/trim/export; never acquire outside the audio thread's per-chunk path or `mmap` on it.

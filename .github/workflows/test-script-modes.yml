@@ -1,0 +1,35 @@
+name: test-script-modes
+
+on:
+  push:
+    paths:
+      - '**/*.md'
+      - '**/*.sh'
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.py'
+      - '.github/workflows/test-script-modes.yml'
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '**/*.sh'
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.cjs'
+      - '**/*.py'
+      - '.github/workflows/test-script-modes.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  script-modes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every script the docs run directly is 100755 in git with a #! line
+        run: node tools/check-script-modes.cjs
