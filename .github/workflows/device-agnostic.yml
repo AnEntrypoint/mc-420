@@ -113,6 +113,9 @@ jobs:
       - name: The netboot fetch keeps the GitHub token off curl's command line
         run: sh test/netboot-fetch/run.sh
 
+      - name: apkovl-swap rewrites config keys and the binary, keeping modes and owners
+        run: sh test/apkovl-swap/run.sh
+
       - name: Adaptive playback gate - KO2 stalls near the fixed 960 xruns, Pi 5 pattern at the 192 floor, decay after stalls
         run: sh test/playback-pacing/run.sh
 

@@ -18,6 +18,12 @@ downloads the newest `aloop-<board>-netboot-root` artifact (resuming on a slow l
 unpacks `<out-dir>/aloop-netboot-<board>`, validates it and ends with `FETCH_DONE <exit>`.
 The GitHub token reaches curl through a mode-600 header file, never its command line.
 
+To change a netbooted device without SSH, rewrite the served apkovl and reboot it:
+`python3 tools/netboot/apkovl-swap.py <root>/aloop.apkovl.tar.gz --set playback_gate_frames=192`
+(or `--binary <aloop>`) keeps every member's mode and owner and replaces the archive
+atomically; `node image/aloop-reboot.js --host <ip> --token <token>` then reboots the Pi,
+which fetches the new apkovl over HTTP.
+
 On any Linux/Alpine host with `curl tar` (no `mtools`/FAT tooling needed — the
 netboot root is a plain directory):
 
