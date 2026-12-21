@@ -4,7 +4,8 @@ from ranks_common import SETTLE_S, Verdict, at_hz, block_times, cents, fmt, move
 
 TARGET = "piano_low_A1"
 FLOOR_HZ = 60.0
-PAIRS = (("base-norm", "floorconf-norm"), ("base-norm-tau02", "floorconf-norm-tau02"))
+CANDIDATE = "floorzero"
+PAIRS = (("base-norm", CANDIDATE + "-norm"), ("base-norm-tau02", CANDIDATE + "-norm-tau02"))
 FIELDS = ("settled_hz", "voiced_blocks", "pinned_blocks", "settled_raw_hz", "voiced_raw_blocks")
 TAU_CENTS = 5.0
 PEAK_SLACK_CENTS = 5.0
@@ -39,14 +40,14 @@ def main():
     names = same_files({**{"settled " + v: s[v] for v in variants}, **{"traces " + v: tr[v] for v in variants}})
     if TARGET not in names:
         refuse("no " + TARGET)
-    rcs = native(root, "floorconf")
+    rcs = native(root, CANDIDATE)
     if any(rcs.get(n) not in (0, 1) for n in NATIVE_CHECKS):
         refuse("native checks did not run: " + repr(rcs))
     ref = peaks()
     v = Verdict()
     b01, b02 = s["base-norm"][TARGET], s["base-norm-tau02"][TARGET]
     v.control("T0", b01["voiced_raw_blocks"] > 0 and b02["voiced_raw_blocks"] == 0, "base %s raw voiced %d (pinned %d, floor blocks %d) at tau 0.01, %d at tau 0.02" % (TARGET, b01["voiced_raw_blocks"], b01["pinned_blocks"], floor_blocks(tr["base-norm"][TARGET]), b02["voiced_raw_blocks"]))
-    c01, c02 = s["floorconf-norm"][TARGET], s["floorconf-norm-tau02"][TARGET]
+    c01, c02 = s[PAIRS[0][1]][TARGET], s[PAIRS[1][1]][TARGET]
     both_silent = c01["voiced_raw_blocks"] == 0 and c02["voiced_raw_blocks"] == 0
     both_voiced = c01["voiced_raw_blocks"] > 0 and c02["voiced_raw_blocks"] > 0
     tau_d = abs(cents(c01["settled_raw_hz"], c02["settled_raw_hz"])) if both_voiced else 0.0
