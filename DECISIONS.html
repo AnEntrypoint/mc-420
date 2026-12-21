@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=134e763353319b66fcb6d98ea67d67f68a0c71a5">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=46b9eb1827040cfc3dd8746c0ca6819c706ed407">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1710,6 +1710,13 @@ rule is live on the device only after a hardware witness.</p>
   <li>Verdict v2, run 50872363467 on 4574f592 (judge rank 11 only, read once): REJECTED R2. T0 PASS (5251 raw voiced blocks at tau 0.01, all the 60.0 Hz clamp, none at 0.02), T1 PASS (none at either tau), R1 PASS, R3 PASS. R2: every input with floor blocks in base keeps settled_hz and voiced_blocks identical in floorzero at both taus (piano_low_A1, cymbal_inharmonic and sine_55.69 stay unvoiced; violin_high_sulE_C7E7 780.611 Hz, vocal_tenor_operatic_PD 137.459 Hz, xylophone_run_C7B7 572.991 Hz unchanged), but at tau 0.02 one vocal_female_vibrato block end still reads within 0.001 Hz of 60.0 (a reading just above 60.0 Hz, accepted by the strict comparison, inside the pin rule’s 0.001 Hz tolerance), and R2 requires none. Codegen: floorzero-tau02 built in 7.6 min this time against the alarm in run 50869917202.</li>
   <li>Candidate v3: <code class="language-plaintext highlighter-rouge">docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp</code>, sha256 9a0c3b14869ff8ac311c90d1a8cb42113a407ddb07b0d5f839b3af29ca07a647: v2 with inTrackRange = rawFreqUnclamped &gt; minTrackHz + floorToleranceHz and floorToleranceHz = 0.001, the band render_corpus.py’s pin rule already treats as the floor. Such a reading comes from a refinement at the 60 Hz grid floor that barely moves (lag 800 plus a vertex shift under 0.002 of the 16-sample spread), so it is the floor, not a measurement.</li>
   <li>Scope, variants (floorband in place of floorzero), rules T0, T1, R1, R2, R3 and the verdict criteria: unchanged. Run: pitch-ranks-render.yml sha256 1785356a4b62acb6b875fd85c95013f4f123e36b87a5502106ae14c422bef9ce by workflow_dispatch on the commit carrying this text. Judge v3: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank11.py</code> sha256 40fc0e99aadf596a220fe7bf2f33a46524efb639d62e17ee550a2a786d30cf18 (the candidate constant only; synthetic self-test ADMIT exit 0).</li>
+</ul>
+
+<h2 id="run-5-record-pitch-ranks-render-run-50874589856-on-134e7633-rank-11-v3-2026-12-21">Run 5 record: pitch-ranks-render run 50874589856 on 134e7633, rank 11 v3, 2026-12-21</h2>
+
+<ul>
+  <li>No rule was read. The floorband codegen at the shipped tau stopped on faust’s <code class="language-plaintext highlighter-rouge">-t 600</code> alarm on the arm build leg (exit 142 at 10.0 min), and in the x86 native leg the timbre-shift script’s own compile (test/pitch-tracker-transient/pt_render.py, <code class="language-plaintext highlighter-rouge">-t 600</code>) died on SIGALRM, so its exit 1 is a compile failure, not a check result; the steady-state check passed. floorband-tau02, the same expression tree with another pole, built in 7.9 min in the same run, and floorzero, one folded constant away, built inside 600 s in run 50869917202. The pitchtracker_ac codegen time on hosted runners spans about 6 to over 10 min for one source, so the 600 s budget decides by runner speed, not by the source.</li>
+  <li>Harness change for the rerun, no rule or threshold changed: every build leg gets <code class="language-plaintext highlighter-rouge">-t 1500</code>, and the native leg raises pt_render.py’s <code class="language-plaintext highlighter-rouge">-t</code> to 1500 in the runner’s copy only, so R3 reads the checks and not the compile budget. Workflow sha256 9febf89affba39082fd1ff08594989b96a74e27ff67c625697c1adcd3f2d8a35.</li>
 </ul>
 
 
