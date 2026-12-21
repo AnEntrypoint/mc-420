@@ -33,8 +33,8 @@ jobs:
           - build: floorconf-tau02
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorconf.dsp
             patch: corr-tau-0.02
-          - build: symdemote
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_symdemote.dsp
+          - build: amdemote
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_amdemote.dsp
             patch: base
           - build: nodemote
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_nodemote.dsp
@@ -85,6 +85,7 @@ jobs:
 
   render:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
@@ -109,8 +110,8 @@ jobs:
           - variant: floorconf-norm-tau02
             build: floorconf-tau02
             inputs: normalised
-          - variant: symdemote-norm
-            build: symdemote
+          - variant: amdemote-norm
+            build: amdemote
             inputs: normalised
           - variant: nodemote-norm
             build: nodemote
@@ -156,7 +157,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [floorconf, symdemote]
+        candidate: [floorconf, amdemote]
     steps:
       - uses: actions/checkout@v4
 
@@ -190,7 +191,7 @@ jobs:
 
   judge:
     needs: [render, native]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

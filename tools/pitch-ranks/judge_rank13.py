@@ -28,7 +28,7 @@ OCTAVE_TOL_CENTS = 50.0
 VOICED_KEEP = 0.98
 SINE_CENTS = 1.0
 NATIVE_CHECKS = ("timbre_shift", "steadystate")
-BASE, CAND, DIAG = "base-norm", "symdemote-norm", "nodemote-norm"
+BASE, CAND, DIAG = "base-norm", "amdemote-norm", "nodemote-norm"
 
 
 def js_round(x):
@@ -105,7 +105,7 @@ def main():
     names = same_files({**{"settled " + k: s[k] for k in s}, **{"traces " + k: tr[k] for k in tr}})
     if TARGET not in names:
         refuse("no " + TARGET)
-    rcs = native(root, "symdemote")
+    rcs = native(root, "amdemote")
     if any(rcs.get(n) not in (0, 1) for n in NATIVE_CHECKS):
         refuse("native checks did not run: " + repr(rcs))
     windows = reference_windows()
