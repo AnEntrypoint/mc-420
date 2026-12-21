@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cab10e55d1801fe81a927aac5be9321d863ca3c8">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ef9abfda02348cd88b0bdc8a86bf27caa8e23fb3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -168,14 +168,6 @@
       <td>DSP candidate for those two events</td>
       <td>yes</td>
       <td>marimba_low_C2B2 3.6-6.0 s segment settles at 685.7 Hz in the CI traces; re-scoped: high partials read on the 5.23-5.48 s event and the 5.64 s strike</td>
-    </tr>
-    <tr>
-      <td>13</td>
-      <td>defect-pin-vocal-tenor-137-vs-certified-114</td>
-      <td>no verdict 2026-12-21: both demote candidates (pre-registered 5d2b6a44 and 27cbef3d) stop on faust -t 600 (CI 50857058505, 50866016823); premise refuted from the base render: the file is three notes (about 255, 233 and 273 Hz), the comb certifies anything on its 0.5 s windows, and the tracker holds the second note through the third (115.4 Hz while demoted, 232.4 Hz without demotion), which makes the 137.5 Hz median</td>
-      <td>candidate for the stale hold across a note change, new pre-registration</td>
-      <td>yes</td>
-      <td>vocal_tenor_operatic_PD settles at 137.5 Hz; re-scoped: the third note (3.25-4.5 s) is never tracked, the second note’s reading is held through it</td>
     </tr>
     <tr>
       <td>14</td>
@@ -499,6 +491,7 @@
 <p>Rows that left the open list; the open rows are the ranked table above. Where a row has more detail, the named doc holds it; otherwise this line is its only record.</p>
 
 <ul>
+  <li><code class="language-plaintext highlighter-rouge">defect-pin-vocal-tenor-137-vs-certified-114</code> (rank 13): closed 2026-12-21, premise refuted. The file is three notes (about 255, 233 and 273 Hz); the 137.5 Hz median comes from the tracker holding the second note through the third (115.4 Hz demoted, 232.4 Hz without demotion); the comb certifies any value from 101.8 to 154.0 Hz on its 0.5 s windows, so 114.18 Hz is no reference. Neither demote candidate compiles: faust -t 600 alarm (CI 50857058505, 50866016823) and runner shutdown inside the 1500 s budget (CI 50900308357). Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">decision-7ms-invariant-peer-present-engaged-figure</code>: closed. Owner decision and live loopback witness for the ~7 ms invariant with a Link peer present. Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">docs-archive-anchor-references-unresolved</code>: closed. AGENTS.md references 58 archive# anchors but the measurements archive defines only 15.</li>
   <li><code class="language-plaintext highlighter-rouge">pi-phase-capture-128-fold-rb</code>: closed. 128-beat phase capture is folded at rb when rb does not divide 128.</li>
