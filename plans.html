@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=65dcb7898f062f5a104733cf8ca44bea91e71492">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0810c71b383285eac90576d4d778ce0bfb083b6b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -152,6 +152,14 @@
       <td>code plus device listen check</td>
       <td>no</td>
       <td>swap filter chain order to low-pass then high-pass</td>
+    </tr>
+    <tr>
+      <td>11</td>
+      <td>defect-piano-low-a1-tau-sensitive</td>
+      <td>ADMIT v3 2026-12-21 (CI 50877688063), landing reverted: the flip is the 60.0 Hz clamp alone and floorband removes it with every pin-rule field unchanged, but the landed file overran faust -t 600 in 4 CI compiles (runs 50880346745, 50880346708, 50880346709)</td>
+      <td>the same behaviour with no new term in holdLastGood’s recursion, new pre-registration</td>
+      <td>yes</td>
+      <td>piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input</td>
     </tr>
     <tr>
       <td>12</td>
@@ -491,7 +499,6 @@
 <p>Rows that left the open list; the open rows are the ranked table above. Where a row has more detail, the named doc holds it; otherwise this line is its only record.</p>
 
 <ul>
-  <li><code class="language-plaintext highlighter-rouge">defect-piano-low-a1-tau-sensitive</code> (rank 11): closed 2026-12-21, ADMIT v3 (CI 50877688063), landed. The tau flip was the 60.0 Hz clamp alone; the reference tracker now publishes nothing for a reading at or within 0.001 Hz above the floor, with every pin-rule field unchanged. v1 and v2 REJECTED R2 (CI 50866016823, 50872363467). Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">decision-7ms-invariant-peer-present-engaged-figure</code>: closed. Owner decision and live loopback witness for the ~7 ms invariant with a Link peer present. Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">docs-archive-anchor-references-unresolved</code>: closed. AGENTS.md references 58 archive# anchors but the measurements archive defines only 15.</li>
   <li><code class="language-plaintext highlighter-rouge">pi-phase-capture-128-fold-rb</code>: closed. 128-beat phase capture is folded at rb when rb does not divide 128.</li>

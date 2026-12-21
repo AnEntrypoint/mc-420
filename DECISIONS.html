@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=65dcb7898f062f5a104733cf8ca44bea91e71492">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0810c71b383285eac90576d4d778ce0bfb083b6b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1725,6 +1725,14 @@ rule is live on the device only after a hardware witness.</p>
   <li>Run 50877688063 on 46b9eb18 (judge rank 11 only, read once): RESULT ADMIT. T0 PASS: the flip reproduces on the base, 5251 raw voiced blocks of piano_low_A1 at tau 0.01, every one the 60.0 Hz clamp, none at 0.02. T1 PASS: floorband publishes none at either tau. R1 PASS: every input without a floor block is unchanged. R2 PASS: all 33 input and tau rows with floor blocks keep settled_hz and voiced_blocks identical to base and carry no floor block. R3 PASS: timbre shift and steady state exit 0.</li>
   <li>Landed: <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> is now the floorband candidate (sha256 9a0c3b14869ff8ac311c90d1a8cb42113a407ddb07b0d5f839b3af29ca07a647). The reference tracker publishes nothing for a confident reading at or within 0.001 Hz above the 60 Hz floor, where it published the clamp, so the 60.0 Hz half of the pin rule has no source left in the DSP; render_corpus.py keeps the rule for the 192.0 Hz pins and for older traces. The pin-rule fields of every corpus file and sine are unchanged; only the raw fields drop the 60.0 Hz blocks.</li>
   <li>Codegen budget: the floorband codegen took about 10 min on ubuntu-24.04-arm in both of its runs (alarm at 600 s in run 50874589856, an 11.7 min job under 1500 s here), against 6 to 8 min jobs for the base and floorzero and an alarm for floorzero-tau02 once. The landing push runs test-pitch-tracker.yml and pitch-2093-render.yml, whose faust calls keep <code class="language-plaintext highlighter-rouge">-t 600</code>; an alarm there is the codegen budget, which this record names before the run.</li>
+</ul>
+
+<h2 id="landing-of-rank-11-v3-reverted-the-codegen-exceeds-the-ci-budget-2026-12-21">Landing of rank 11 v3 reverted: the codegen exceeds the CI budget, 2026-12-21</h2>
+
+<ul>
+  <li>After 65dcb789 four of the CI compiles of the landed file stopped on faust’s <code class="language-plaintext highlighter-rouge">-t 600</code> alarm (exit 142): test-pitch-tracker run 50880346745 pitchtracker-render coarse-gate and corr-tau-0.02-thr-0.80, build-lv2 run 50880346708 pitchtracker-lv2, pitch-2093-render run 50880346709 render (base). The base, corr-tau-0.02 and floor-50 renders and the native checks passed. The previous file has built inside that budget in every recorded run, so the change, not the runner, tips it over.</li>
+  <li>Reverted: <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> is the 9277cc2a file again (sha256 74198abbd954b48553ef72af1c66b62547e07b114e212695ddd0314ab1f0b0eb). The v3 ADMIT stands on its rules; the row stays open as admitted but not landable until the same behaviour builds inside <code class="language-plaintext highlighter-rouge">-t 600</code>.</li>
+  <li>Codegen record for the rank 11 candidates on ubuntu-24.04-arm: floorconf (accept gains one condition) 6.2 min job; floorzero (a second branch in holdLastGood’s recursion) 7.7 min, its tau 0.02 build once over 600 s; floorband (the same plus one folded constant) over 600 s or about 10 min in every run. Next candidate: keep holdLastGood unchanged and pass it <code class="language-plaintext highlighter-rouge">ba.if(inTrackRange, rawFreq, 0.0)</code> as the frequency, which publishes the same values (an accepted below-floor reading publishes 0, then the hold keeps 0) with no new term inside the recursion.</li>
 </ul>
 
 
