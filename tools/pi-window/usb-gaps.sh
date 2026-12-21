@@ -1,3 +1,4 @@
+#!/bin/sh
 SECONDS_TOTAL=${1:-30}
 PORT=${2:-1-1.3}
 modprobe usbmon
