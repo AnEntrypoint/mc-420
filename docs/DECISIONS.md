@@ -1341,3 +1341,15 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Latency.** None added: the fade only shapes a gain.
 
 **Not measured on hardware.** The Scarlett capture of a CLEAR_ALL on the device.
+
+## ADR-089 — The playback gate is 192 frames; the paced round trip stays at the 256-frame setpoint (2026-12-21)
+
+**Context.** ADR-086 and ADR-087 made the paced playback gate 960 frames for every instrument, so on a ring of 1024 frames or more (the KO2 at 64 x 16) the steady round trip became gate + block = 1024 frames (21.3 ms) against the 256 frames (5.3 ms) of ADR-081 and ADR-084: about 16 ms added to the audio path, which the latency rule forbids. Rings under 1024 clamp the gate to ring minus block, so small-ring interfaces were not affected.
+
+**Decision.** `kPlaybackGateFrames = 192` and `playback_gate_frames = 192` in `config/aloop.conf`: the gate is the 4 ms stall budget of ADR-081 and the setpoint is 256 frames again. `test/playback-pacing` now exits non-zero when the shipped gate's worst settled round trip on the 1024-frame ring exceeds 320 frames (the 256 setpoint plus one 64-frame period); the gate sweep, now including 192, is still printed.
+
+**Witness.** `sh test/playback-pacing/run.sh`, both builds in one gate window (`mc-420-pacing`): gate 960 worst settled round trip 1025 frames (21.35 ms), exit 1; gate 192, 319 frames (6.65 ms), exit 0.
+
+**Cost, modelled.** With the KO2 board's stall histogram (3.6 stalls a second over 5 ms, longest 13.8 ms) the 192 gate gives 30086 xruns over the ten 900 s runs (worst run 3251) against 24 at 960: any stall longer than the 4 ms queue underruns, as under ADR-084. The Pi 5 SD build with the 256 setpoint logged no readi or writei stall over 5 ms and no xrun in a 6-minute play-and-loop session (2026-12-21), so that histogram is the KO2 board's. A rig with such stalls removes them at their source; a larger `playback_gate_frames` is an owner decision that adds its own latency.
+
+**Supersedes** the 960 default of ADR-086 and ADR-087. The pacing mechanism of ADR-087 stays.

@@ -26,7 +26,7 @@ constexpr double kBulkMaxMs = 10.0;
 constexpr double kTailMs = 13.8;
 constexpr double kStressMaxMs = 13.8;
 constexpr long long kXrunBudget = 1;
-constexpr double kRoundTripLimitFrames = 1536.0;
+constexpr double kLatencyBudgetFrames = 256.0 + kPeriod;
 
 enum class Stalls { None, Histogram, Stress };
 
@@ -189,20 +189,21 @@ void report(const char* tag, int gate, int setpoint, int compute, const char* dr
 
 int main(int argc, char** argv) {
     const bool primeToGate = !(argc > 1 && std::strcmp(argv[1], "asis") == 0);
-    constexpr int kGates[] = {704, 832, 896, 960};
+    constexpr int kGates[] = {192, 704, 832, 896, 960};
     constexpr int kComputes[] = {16, 32};
     constexpr int kGateCount = (int)(sizeof kGates / sizeof kGates[0]);
     constexpr int kComputeCount = (int)(sizeof kComputes / sizeof kComputes[0]);
     constexpr int kDriftCount = (int)(sizeof kDrifts / sizeof kDrifts[0]);
     const int shipped = aloop::kPlaybackGateFrames;
-    std::printf("playback pacing sweep (%s): ring %d, period %d, block %d, %.0f s per run; board stalls %.2f/s >=5 ms (bulk 5-10 ms, tail 13.8 ms); round trip limit %.0f frames\n",
+    std::printf("playback pacing sweep (%s): ring %d, period %d, block %d, %.0f s per run; board stalls %.2f/s >=5 ms (bulk 5-10 ms, tail 13.8 ms); latency budget %.0f frames\n",
                 primeToGate ? "fill primed to gate" : "fill primed 2 blocks, as coded",
-                kRing, kPeriod, kBlock, kSeconds, kStallsPerSecond, kRoundTripLimitFrames);
+                kRing, kPeriod, kBlock, kSeconds, kStallsPerSecond, kLatencyBudgetFrames);
     long long bestTotal = -1;
     int best = 0;
     long long shippedTotal = -1;
     long long shippedWorst = 0;
     bool shippedRtOk = false;
+    double shippedRt = 0.0;
     for (int gi = 0; gi < kGateCount; ++gi) {
         const int gate = kGates[gi];
         const int setpoint = aloop::pacedSetpointFrames(gate, kBlock);
@@ -232,7 +233,8 @@ int main(int argc, char** argv) {
         if (gate == shipped) {
             shippedTotal = totalXruns;
             shippedWorst = worstRun;
-            shippedRtOk = worstRt < kRoundTripLimitFrames;
+            shippedRt = worstRt;
+            shippedRtOk = worstRt <= kLatencyBudgetFrames;
         }
     }
     for (int gi = 0; gi < kGateCount; ++gi) {
@@ -246,9 +248,9 @@ int main(int argc, char** argv) {
     const bool zeroMet = shippedWorst <= kXrunBudget;
     const bool shippedBest = shipped == best;
     std::printf("best measured gate: %d (total %lld xruns)\n", best, bestTotal);
-    std::printf("shipped gate %d: total %lld xruns, worst run %lld, round trip under limit %s\n",
-                shipped, shippedTotal, shippedWorst, shippedRtOk ? "yes" : "no");
+    std::printf("shipped gate %d: total %lld xruns, worst run %lld, worst settled round trip %.0f frames (%.2f ms), within the %.0f-frame latency budget: %s\n",
+                shipped, shippedTotal, shippedWorst, shippedRt, shippedRt * 1000.0 / kRate, kLatencyBudgetFrames, shippedRtOk ? "yes" : "no");
     std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
-    std::printf("shipped gate is the best measured: %s\n", shippedBest ? "yes" : "no");
-    return (shippedBest && shippedRtOk) ? 0 : 1;
+    std::printf("shipped gate is the fewest-xrun gate of the sweep: %s\n", shippedBest ? "yes" : "no");
+    return shippedRtOk ? 0 : 1;
 }
