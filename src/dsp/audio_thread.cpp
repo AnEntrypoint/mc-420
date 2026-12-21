@@ -911,13 +911,18 @@ static void* worker(void*) {
 
         timespec lastReadTs{}; bool haveLastReadTs = false;
         double roundTripEstSamples = -1.0;
-        double playQueueAvg = 0.0;
         double roundTripWindowSum = 0.0;
         int    roundTripWindowBlocks = 0;
         int    roundTripUpdates = 0;
         PlaybackPacing pacing = playbackPacingOf(g_instrument, N, g_cfg.playbackGateFrames);
         aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, pacing.setpoint);
         double pacedMs = 0.0;
+        int pacedFrames = 0;
+        auto adaptiveGateFor = [&](const PlaybackPacing& p) {
+            return aloop::AdaptivePlaybackGate(p.gate, aloop::playbackGateFrames(p.ring, N, g_cfg.playbackGateCeilingFrames),
+                                               p.period, (double)g_cfg.sampleRate / N);
+        };
+        aloop::AdaptivePlaybackGate adaptiveGate = adaptiveGateFor(pacing);
         g_telem.playbackGateSamples = (float)pacing.gate;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         const double kStallMs = 5.0;
@@ -969,6 +974,7 @@ static void* worker(void*) {
                 const int wait = aloop::playbackWaitFrames(playFillFrames(), pacing.gate, pacing.period);
                 if (wait <= 0) return;
                 pacedMs += sleepFrames(wait, g_cfg.sampleRate);
+                pacedFrames += wait;
             }
         };
         auto discardCapture = [&]() {
@@ -981,6 +987,13 @@ static void* worker(void*) {
                 excess -= (int)d;
             }
         };
+        auto observeGate = [&](int lateFrames, bool xrun) {
+            if (!adaptiveGate.observe(lateFrames, xrun)) return;
+            pacing.gate = adaptiveGate.gate();
+            pacing.setpoint = aloop::pacedSetpointFrames(pacing.gate, N);
+            duplexServo.setSetpoint(pacing.setpoint);
+            g_telem.playbackGateSamples = (float)pacing.gate;
+        };
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
         while (g_running.load()) {
@@ -991,6 +1004,7 @@ static void* worker(void*) {
                     pacing = playbackPacingOf(*next, N, g_cfg.playbackGateFrames);
                     duplexServo.setSetpoint(pacing.setpoint);
                     duplexServo.reset();
+                    adaptiveGate = adaptiveGateFor(pacing);
                     g_telem.playbackGateSamples = (float)pacing.gate;
                     restartDuplex();
                 }
@@ -1008,6 +1022,8 @@ static void* worker(void*) {
             lastReadTs = nowTs;
             haveLastReadTs = true;
             pacedMs = 0.0;
+            const int lateFrames = aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
+            pacedFrames = 0;
             discardCapture();
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
             const int dropCap = duplexServo.captureDrop();
@@ -1038,6 +1054,7 @@ static void* worker(void*) {
                     const snd_pcm_sframes_t cw = snd_pcm_writei(play, playRaw.data(), N);
                     if (cw < 0) snd_pcm_recover(play, (int)cw, 1);
                 }
+                observeGate(lateFrames, true);
                 continue;
             }
             const int capBacklog = captureBacklogFrames();
@@ -1843,20 +1860,20 @@ static void* worker(void*) {
                 }
                 g_debugTap.mark(DebugTap::kPlaybackXrun);
                 duplexServo.reset();
+                observeGate(lateFrames, true);
                 if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
                 if (g_cfg.duplexRestart) {
                     restartDuplex();
                 } else if (g_cfg.playbackRefill) {
-                    const int refill = std::min(N, (int)(playQueueAvg + 0.5));
-                    if (refill > 0) snd_pcm_writei(play, headStartSilence.data(), refill);
+                    primePlayback();
                     aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
                     floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
                     snd_pcm_writei(play, playRaw.data(), N);
                 }
             }
+            if (w >= 0) observeGate(lateFrames, false);
             std::copy(playFloat.begin(), playFloat.end(), playLast.begin());
             captureXrunLastBlock = false;
-            if (w >= 0) playQueueAvg += 0.001 * ((double)playDelayFrames - playQueueAvg);
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
             if (r > 0 && w > 0) {
