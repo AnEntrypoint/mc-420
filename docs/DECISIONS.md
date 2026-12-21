@@ -1353,3 +1353,15 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Cost, modelled.** With the KO2 board's stall histogram (3.6 stalls a second over 5 ms, longest 13.8 ms) the 192 gate gives 30086 xruns over the ten 900 s runs (worst run 3251) against 24 at 960: any stall longer than the 4 ms queue underruns, as under ADR-084. The Pi 5 SD build with the 256 setpoint logged no readi or writei stall over 5 ms and no xrun in a 6-minute play-and-loop session (2026-12-21), so that histogram is the KO2 board's. A rig with such stalls removes them at their source; a larger `playback_gate_frames` is an owner decision that adds its own latency.
 
 **Supersedes** the 960 default of ADR-086 and ADR-087. The pacing mechanism of ADR-087 stays.
+
+## ADR-090 — The playback gate adapts: 192 frames until stalls are measured, back to 192 once they stop (2026-12-21)
+
+**Context.** ADR-089 fixed the gate at 192 frames to keep the round trip at 256, which costs an xrun storm on a rig that stalls (30086 xruns over ten 900 s runs of the KO2 stall histogram, against 24 at 960). Owner decision: one default for both rigs, adaptive.
+
+**Decision.** `aloop::AdaptivePlaybackGate` (`src/dsp/playback_pacing.h`), shared by `worker()` and the host model. Each block it observes the lateness `captureLateFrames`: the capture backlog beyond one block, one period of granularity and the frames the pacer itself waited. A block later than half the floor (96 frames, 2 ms), or any capture or playback xrun, is a stall: the gate rises to cover twice the lateness plus a period (an xrun doubles it), up to `playback_gate_ceiling_frames` (960, clamped to ring minus block). After `kGateHoldSeconds` (20 s) with no stall it steps down one period every `kGateDecayStepSeconds` (2 s) to the floor `playback_gate_frames` (192). A change moves the servo setpoint, so the round trip follows one seam-faded frame per block; a playback underrun refills to the current gate (`primePlayback`), since the gap has already happened. Telemetry `playback_gate_samples` is the current gate.
+
+**Witness.** `sh test/playback-pacing/run.sh` (one gate window): KO2 stall histogram 28 xruns over ten 900 s runs against 24 for the fixed 960 gate, mean gate 959 frames; Pi 5 pattern (one 0.5 to 1 ms jitter a second) gate stays at 192, worst settled round trip 257 frames (5.35 ms); stalls for 300 s then none: rises to 960, final gate 192, last five minutes 256 frames. Red check: with the decay step removed the burst run ends at 960 (round trip 1024) and the test exits 1.
+
+**Latency.** On a rig without stalls the round trip stays at 256. A rising gate is latency growth by design while stalls last: read `playback_gate_samples` beside any latency complaint.
+
+**Supersedes** the fixed gate of ADR-089; its 192 floor and latency budget stay.

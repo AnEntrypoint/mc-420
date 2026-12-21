@@ -57,6 +57,7 @@ struct AudioConfig {
     int debugTapSeconds = 0;
     bool playbackRefill = true;
     int playbackGateFrames = kPlaybackGateFrames;
+    int playbackGateCeilingFrames = kPlaybackGateCeilingFrames;
 };
 
 class AudioThread {
