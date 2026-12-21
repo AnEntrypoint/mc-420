@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Pending validation","url":"https://anentrypoint.github.io/mc-420/PENDING_VALIDATION.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=46b9eb1827040cfc3dd8746c0ca6819c706ed407">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=65dcb7898f062f5a104733cf8ca44bea91e71492">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -93,6 +93,7 @@
   <li>dsp/loop.dsp, tools/loop-engine-parity/parity.cpp (ADR-088) — witness: CI loop-engine-parity on the pushed sha passes, including the CLEAR_ALL step limit of 0.05.</li>
   <li>src/dsp/playback_pacing.h, config/aloop.conf (ADR-089, gate 192) — witness: device telemetry <code class="language-plaintext highlighter-rouge">playback_gate_samples</code> 192 and <code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code> near 256 on a 1024-frame ring; xruns per 900 s read beside it.</li>
   <li>tools/audio/netboot-ab.sh — witness: one run against the netbooted Pi 5 with the 960, 192 and adaptive apkovl variants: each variant reboots (telemetry down then up), reports its <code class="language-plaintext highlighter-rouge">playback_gate_samples</code>, and leaves an <code class="language-plaintext highlighter-rouge">analysis.json</code>; the run ends <code class="language-plaintext highlighter-rouge">AB_DONE 0</code>.</li>
+  <li>effects/pitchtracker-src/pitchtracker_ac.dsp (rank 11 floorband landed, DECISIONS.md Verdict v3 2026-12-21) — witness: test-pitch-tracker (pitchtracker-render, pitchtracker-native) and pitch-2093-render green on the landing commit; the pin-rule fields of the render tables equal the previous base. Red check: <code class="language-plaintext highlighter-rouge">sh tools/pitch-ranks/judge-all.sh &lt;run 50872363467 artifacts&gt; verdicts 11</code> with CANDIDATE floorzero reads REJECTED R2 on the vocal_female_vibrato near-floor block.</li>
 </ul>
 
 
