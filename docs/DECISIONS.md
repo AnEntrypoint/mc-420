@@ -1330,3 +1330,14 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 **Not measured on hardware.** Xruns per 900 s and the servo round trip are for the dispatcher to read on the board (`servo_roundtrip_samples`, `playback_gate_samples`, `xruns`).
 
+## ADR-088 — A stopped, erased or cleared loop fades out over 240 samples (2026-12-21)
+
+**Context.** Pi 5 capture on the Scarlett (session run1, 2026-12-21): at each CLEAR_ALL the output fell from about 0.15 to zero within one sample. `LoopEngine::runLooper` emptied the track at the start of the block whenever `wipe = max(clearAll, erase)` was high and multiplied the read by `1 - wipe`; `play` entered the gain unramped, so a stop cut the same way.
+
+**Decision.** Each looper keeps `audible`, which moves toward `play * (1 - wipe)` by at most `kStopFadeStep = 1 / kSeam` per sample (240 samples, 5 ms at 48 kHz), and the read is scaled by it. A wipe drops the tail at once, as before, and frees the track only once `audible` reaches zero. `dsp/loop.dsp` carries the same step as `stopFadeStep ~ _` (no new UI primitive), so the parity reference matches. A start or unmute ramps in the same way.
+
+**Witness.** `sh test/loop-stop-fade/run.sh` (device-agnostic CI): a two-looper tone loop, an erase of one and a CLEAR_ALL of the rest. Largest sample step of the loop sum within 1024 samples of each: before 0.210 (erase) and 0.194 (CLEAR_ALL), after 0.034 and 0.012, against 0.017 for the tone itself and 0.035 for two loopers of it; limit 0.05. `tools/loop-engine-parity/run.sh` adds a CLEAR_ALL event, passes the real `clearAll` to the engine and fails above the same limit.
+
+**Latency.** None added: the fade only shapes a gain.
+
+**Not measured on hardware.** The Scarlett capture of a CLEAR_ALL on the device.

@@ -13,6 +13,7 @@ public:
     static constexpr int kLoopers = 20;
     static constexpr int kMaxLen = 48000 * 60;
     static constexpr int kSeam = 240;
+    static constexpr double kStopFadeStep = 1.0 / kSeam;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -56,6 +57,7 @@ public:
         double fold = 0.0;
         float recPrev = 0.0f;
         float levelPeak = 0.0f;
+        double audible = 0.0;
         bool soloSilent = false;
 
         PoolTrack track;

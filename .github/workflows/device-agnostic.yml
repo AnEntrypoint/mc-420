@@ -104,6 +104,9 @@ jobs:
       - name: Sample record and playback match the source
         run: sh test/sample-path/run.sh
 
+      - name: A stopped, erased or cleared loop fades out over 240 samples
+        run: sh test/loop-stop-fade/run.sh
+
       - name: Paced playback gate 960 holds the round trip, xruns reported per 900 s
         run: sh test/playback-pacing/run.sh
 

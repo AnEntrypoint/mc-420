@@ -17,6 +17,9 @@ with {
     latencyBiasN  = hslider("latencybias", 0, -MAXLEN, MAXLEN, 1);
     eraseN = button("erase");
     wipe   = max(clearAll, eraseN);
+    audibleTarget = playN * (1.0 - wipe);
+    stopFadeStep(prev) = prev + max(0.0 - 1.0 / KSEAM, min(1.0 / KSEAM, audibleTarget - prev));
+    audible = stopFadeStep ~ _;
 
     beatsPerMasterLen = max(1.0, recordedBeats);
     oneBeat = max(1.0, masterLen / beatsPerMasterLen);
@@ -131,10 +134,10 @@ with {
     wrapped = catmullRom(readFrac, tapM1, tapP0, tapP1, tapP2);
     continuation = catmullRom(past - floor(past), pastAt(-1), pastAt(0), pastAt(1), pastAt(2));
     delayed = ba.if(tailReady & (readPos < KSEAM), continuation + (readPos / KSEAM) * (wrapped - continuation), wrapped);
-    hold = delayed * (1.0 - recordingGateNow) * (1.0 - wipe);
+    hold = delayed * (1.0 - recordingGateNow);
     record = prevFiltIn * recordingGateNow * (1.0 - wipe);
     loopSig = record + hold;
-    out = loopSig * playN * (1.0 - recordingGateNow) * volN * duckGain;
+    out = loopSig * audible * (1.0 - recordingGateNow) * volN * duckGain;
     levelMeter = hbargraph("level", 0.0, 1.0);
     writeIdxMeter = hbargraph("writeidx", 0.0, float(MAXLEN));
     attachWriteIdx(x) = attach(x, x*0.0 + float(widxRaw) : writeIdxMeter);
