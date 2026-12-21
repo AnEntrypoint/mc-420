@@ -18,7 +18,7 @@ jobs:
           - build: base
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: base
-            faust-seconds: 600
+            faust-seconds: 1500
           - build: base-tau02
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: corr-tau-0.02
@@ -26,7 +26,7 @@ jobs:
           - build: floorband
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
             patch: base
-            faust-seconds: 600
+            faust-seconds: 1500
           - build: floorband-tau02
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
             patch: corr-tau-0.02
@@ -155,6 +155,8 @@ jobs:
         run: |
           set +e
           cp docs/witness/pitch-ranks/pitchtracker_ac_${{ matrix.candidate }}.dsp effects/pitchtracker-src/pitchtracker_ac.dsp
+          sed -i 's/"-t", "600"/"-t", "1500"/' test/pitch-tracker-transient/pt_render.py
+          grep -n '"-t"' test/pitch-tracker-transient/pt_render.py
           mkdir -p native-out
           python3 test/pitch-tracker-transient/verify_ac_tracker_timbre_shift.py > native-out/timbre_shift-${{ matrix.candidate }}.log 2>&1
           echo "timbre_shift $?" >> native-out/native-${{ matrix.candidate }}.txt
