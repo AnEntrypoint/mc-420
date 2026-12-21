@@ -15,7 +15,7 @@ fail=0
 check() { if eval "$2"; then echo "apkovl-swap: $1: yes"; else echo "apkovl-swap: $1: NO"; fail=1; fi; }
 mkdir "$T/x"
 tar -xzf "$T/a.tar.gz" -C "$T/x" 2>/dev/null
-check "the existing key is rewritten" 'grep -qx "playback_gate_frames = 192" "$T/x/etc/aloop.conf"'
+check "the existing key is rewritten in place, once" '[ "$(grep -c "^playback_gate_frames" "$T/x/etc/aloop.conf")" = 1 ] && grep -qx "playback_gate_frames = 192" "$T/x/etc/aloop.conf"'
 check "a missing key is added" 'grep -qx "playback_gate_ceiling_frames = 960" "$T/x/etc/aloop.conf"'
 check "other keys stay" 'grep -qx "block_size = 64" "$T/x/etc/aloop.conf"'
 check "both binary entries carry the new bytes" '[ "$(tar -xzOf "$T/a.tar.gz" ./opt/aloop/aloop)" = "new-binary-bytesnew-binary-bytes" ]'
