@@ -6,6 +6,7 @@ declare description "Normalized-autocorrelation pitch tracker, packaged as its o
 import("stdfaust.lib");
 
 minTrackHz = 60.0;
+floorToleranceHz = 0.001;
 maxTrackHz = 1500.0;
 maxRawHz = 4200.0;
 corrThresh = 0.85;
@@ -238,19 +239,22 @@ with {
     ready = holdCount >= onsetHoldSamples;
 };
 
-holdLastGood(freqHz, ready, confident) = out
+holdLastGood(freqHz, ready, confident, inTrackRange) = out
 with {
     fallingEdge = (ready:mem) * (1.0 - ready);
-    accept = ready & confident;
-    heldStep(prev) = ba.if(accept, freqHz, ba.if(fallingEdge > 0.5, 0.0, prev));
+    accept = ready & confident & inTrackRange;
+    belowFloor = ready & confident & (1 - inTrackRange);
+    clearNow = (fallingEdge > 0.5) | belowFloor;
+    heldStep(prev) = ba.if(accept, freqHz, ba.if(clearNow, 0.0, prev));
     out = heldStep ~ _;
 };
 
-process(sig) = holdLastGood(rawFreq, ready, confident)
+process(sig) = holdLastGood(rawFreq, ready, confident, inTrackRange)
 with {
     detected = detectedFreq(sig);
     rawFreqUnclamped = detected : (_, !);
     confident = detected : (!, _);
+    inTrackRange = rawFreqUnclamped > minTrackHz + floorToleranceHz;
     rawFreq = rawFreqUnclamped : max(minTrackHz) : min(maxRawHz);
     ready = energyReady(sig);
 };
