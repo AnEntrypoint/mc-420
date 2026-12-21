@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=171c7b03335b4a871fba917b65ffb05c40a55910">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=840f0dfad99647bd3e7747c6feb8a083a9d18a75">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1500,6 +1500,17 @@ rule is live on the device only after a hardware witness.</p>
 
 <p><strong>Not measured on hardware.</strong> Xruns per 900 s and the servo round trip are for the dispatcher to read on the board (<code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code>, <code class="language-plaintext highlighter-rouge">playback_gate_samples</code>, <code class="language-plaintext highlighter-rouge">xruns</code>).</p>
 
+<h2 id="adr-088--a-stopped-erased-or-cleared-loop-fades-out-over-240-samples-2026-12-21">ADR-088 — A stopped, erased or cleared loop fades out over 240 samples (2026-12-21)</h2>
+
+<p><strong>Context.</strong> Pi 5 capture on the Scarlett (session run1, 2026-12-21): at each CLEAR_ALL the output fell from about 0.15 to zero within one sample. <code class="language-plaintext highlighter-rouge">LoopEngine::runLooper</code> emptied the track at the start of the block whenever <code class="language-plaintext highlighter-rouge">wipe = max(clearAll, erase)</code> was high and multiplied the read by <code class="language-plaintext highlighter-rouge">1 - wipe</code>; <code class="language-plaintext highlighter-rouge">play</code> entered the gain unramped, so a stop cut the same way.</p>
+
+<p><strong>Decision.</strong> Each looper keeps <code class="language-plaintext highlighter-rouge">audible</code>, which moves toward <code class="language-plaintext highlighter-rouge">play * (1 - wipe)</code> by at most <code class="language-plaintext highlighter-rouge">kStopFadeStep = 1 / kSeam</code> per sample (240 samples, 5 ms at 48 kHz), and the read is scaled by it. A wipe drops the tail at once, as before, and frees the track only once <code class="language-plaintext highlighter-rouge">audible</code> reaches zero. <code class="language-plaintext highlighter-rouge">dsp/loop.dsp</code> carries the same step as <code class="language-plaintext highlighter-rouge">stopFadeStep ~ _</code> (no new UI primitive), so the parity reference matches. A start or unmute ramps in the same way.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">sh test/loop-stop-fade/run.sh</code> (device-agnostic CI): a two-looper tone loop, an erase of one and a CLEAR_ALL of the rest. Largest sample step of the loop sum within 1024 samples of each: before 0.210 (erase) and 0.194 (CLEAR_ALL), after 0.034 and 0.012, against 0.017 for the tone itself and 0.035 for two loopers of it; limit 0.05. <code class="language-plaintext highlighter-rouge">tools/loop-engine-parity/run.sh</code> adds a CLEAR_ALL event, passes the real <code class="language-plaintext highlighter-rouge">clearAll</code> to the engine and fails above the same limit.</p>
+
+<p><strong>Latency.</strong> None added: the fade only shapes a gain.</p>
+
+<p><strong>Not measured on hardware.</strong> The Scarlett capture of a CLEAR_ALL on the device.</p>
 
 
       </section>
