@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Pending validation","url":"https://anentrypoint.github.io/mc-420/PENDING_VALIDATION.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=92080e2a6bbe97f7c1da05104dde3abb8cc17304">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=0124d7d1c0c42b77adb2592c244b5ef03c2159fb">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -92,6 +92,7 @@
   <li>tools/audio/scarlett-session.cjs, tools/audio/scarlett-analyze.py — witness: the first session against the netbooted Pi 5 (Scarlett input 1 over PipeWire): <code class="language-plaintext highlighter-rouge">probe_latency_by_phase</code> has every phase with most probes detected and a MAD under 3 ms, <code class="language-plaintext highlighter-rouge">latency_creep_ms</code> reads the drift across cycles, and <code class="language-plaintext highlighter-rouge">clear_all_steps</code> shows the ADR-088 fade (step after the press no larger than before). Red check: on a build before ADR-088, <code class="language-plaintext highlighter-rouge">max_step_after_press</code> at a loud CLEAR_ALL exceeds <code class="language-plaintext highlighter-rouge">max_step_before</code>.</li>
   <li>dsp/loop.dsp, tools/loop-engine-parity/parity.cpp (ADR-088) — witness: CI loop-engine-parity on the pushed sha passes, including the CLEAR_ALL step limit of 0.05.</li>
   <li>src/dsp/playback_pacing.h, config/aloop.conf (ADR-089, gate 192) — witness: device telemetry <code class="language-plaintext highlighter-rouge">playback_gate_samples</code> 192 and <code class="language-plaintext highlighter-rouge">servo_roundtrip_samples</code> near 256 on a 1024-frame ring; xruns per 900 s read beside it.</li>
+  <li>tools/audio/netboot-ab.sh — witness: one run against the netbooted Pi 5 with the 960, 192 and adaptive apkovl variants: each variant reboots (telemetry down then up), reports its <code class="language-plaintext highlighter-rouge">playback_gate_samples</code>, and leaves an <code class="language-plaintext highlighter-rouge">analysis.json</code>; the run ends <code class="language-plaintext highlighter-rouge">AB_DONE 0</code>.</li>
 </ul>
 
 
