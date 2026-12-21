@@ -99,8 +99,10 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     const bool recHigh = L.rec > 0.5f;
     const bool finishReqHigh = L.finishReq > 0.5f;
     const double foldNow = in.foldNow;
-    const double outGain = (double)L.play * (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
-    const bool wantRead = outGain != 0.0 && wipe < 1.0;
+    const double levelGain = (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
+    const double audibleTarget = (double)L.play * (1.0 - wipe);
+    double audible = L.audible;
+    const bool wantRead = (audible != 0.0 || audibleTarget != 0.0) && levelGain != 0.0;
     const double beatLenNow = masterLen < 0.5 ? oneBeat : oneBeat / ratioClamped;
 
     double fin = L.fin, act = L.act, wlen = L.wlen, rsm = L.rsm, coff = L.coff, rpos = L.rpos;
@@ -120,8 +122,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
 
     if (wipe >= 0.5) {
-        L.track.clear();
         tailEnd = -1;
+        if (audible == 0.0) L.track.clear();
     }
 
     for (int i = 0; i < n; i++) {
@@ -199,6 +201,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             L.track.write(widx, 0.0f);
         }
 
+        audible += std::max(-kStopFadeStep, std::min(kStopFadeStep, audibleTarget - audible));
         float out = 0.0f;
         if (wantRead && gateNow == 0.0 && !L.track.empty()) {
             const double wrapLen = wrapLenCur;
@@ -218,7 +221,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
                 const float continuation = catmullRom((float)(past - std::floor(past)), tap[0], tap[1], tap[2], tap[3]);
                 d = continuation + (float)(rpos / (double)kSeam) * (d - continuation);
             }
-            out = (float)((double)d * (1.0 - wipe) * outGain);
+            out = (float)((double)d * audible * levelGain);
         }
         if (solo) solo[i] = out;
         if (out != 0.0f) {
@@ -230,6 +233,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         peak = a > decayed ? a : decayed;
     }
 
+    if (wipe >= 0.5 && audible == 0.0) L.track.clear();
+    L.audible = audible;
     L.soloSilent = solo ? soloSilent : false;
     L.fin = fin; L.act = act; L.wlen = wlen; L.rsm = rsm; L.coff = coff; L.rpos = rpos;
     L.gate = gatePrev; L.s = s; L.v = v; L.fold = fold; L.widx = widx; L.tailEnd = tailEnd; L.recPrev = recPrev;

@@ -22,7 +22,9 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 - **Long-hold erases** a looper's content and, if it was the last looper still
   holding content, resets the shared master phrase length so the next
   recording re-establishes it from scratch.
-- **CLEAR_ALL** zeroes every looper's `play` and `rec` in one gesture.
+- **CLEAR_ALL** zeroes every looper's `play` and `rec` in one gesture. Every
+  loop fades out over 240 samples (5 ms) before its content is freed, as a stop or a
+  long-hold erase does (ADR-088).
 - Real APC Key25 hardware re-sends note-on for an already-held pad; a press
   guard treats the repeat as a no-op so it can't reset a hold timer or
   re-trigger ARM/FINISH mid-recording.

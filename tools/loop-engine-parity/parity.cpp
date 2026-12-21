@@ -71,6 +71,7 @@ int main() {
 
     const long take0 = 96000;
     const long t1 = take0 + 4000;
+    const long kClearAt = t1 + 600000;
     std::vector<Event> ev = {
         { 1000, 0, "rec", 1 },
         { 1000 + take0, 0, "rec", 0 },
@@ -91,7 +92,13 @@ int main() {
         { t1 + 420000 + 40064, 0, "finishreq", 0 },
         { t1 + 420000 + 40064, 0, "rec", 0 },
         { t1 + 420000 + 50000, 0, "play", 1 },
+        { kClearAt, -1, "clearall", 1 },
+        { kClearAt + 3200, -1, "clearall", 0 },
     };
+    const long kEraseAt = t1 + 400000;
+    float clearAllNow = 0.0f;
+    double stopStep = 0.0;
+    float prevSum = 0.0f;
 
     const long total = t1 + 700000;
     std::vector<float> in(kN), prevFilt(kN), masterPhase(kN), clearAll(kN, 0.0f), effSpeed(kN), manualSpeed(kN);
@@ -115,7 +122,11 @@ int main() {
     long metaMismatch = 0;
     size_t evi = 0;
     for (long base = 0; base < total; base += kN) {
-        while (evi < ev.size() && ev[evi].at <= base) { setBoth(ev[evi].looper, ev[evi].field, ev[evi].value); evi++; }
+        while (evi < ev.size() && ev[evi].at <= base) {
+            if (ev[evi].looper < 0) clearAllNow = ev[evi].value;
+            else setBoth(ev[evi].looper, ev[evi].field, ev[evi].value);
+            evi++;
+        }
         if (masterLen == 0.0 && base >= 1000 + take0 + 64) masterLen = (double)take0;
         double link = 1.0000017;
         double manual = 1.0;
@@ -133,6 +144,7 @@ int main() {
             masterLenB[i] = (float)masterLen;
             recordedBeats[i] = 8.0f;
             foldNow[i] = fold ? 1.0f : 0.0f;
+            clearAll[i] = clearAllNow;
             if (masterLen > 0.0) {
                 phase += link;
                 if (phase >= masterLen) phase -= masterLen;
@@ -140,13 +152,17 @@ int main() {
             masterPhase[i] = (float)phase;
         }
         faust->compute(kN, fins, fouts.data());
-        aloop::LoopEngine::Inputs ein{ prevFilt.data(), masterPhase.data(), 0.0f, (float)eff, (float)manual,
+        aloop::LoopEngine::Inputs ein{ prevFilt.data(), masterPhase.data(), clearAllNow, (float)eff, (float)manual,
                                        (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
         engine->compute(kN, ein, eSum.data(), esolos.data());
         for (int i = 0; i < kN; i++) {
             const float s0 = eSolo[0][i];
             if (base + i >= 200000 && base + i < t1 + 200000 && std::fabs(s0 - 2.0f * s1 + s2) > seamStep) seamStep = std::fabs(s0 - 2.0f * s1 + s2);
             s2 = s1; s1 = s0;
+            const long t = base + i;
+            const bool nearStop = (t >= kEraseAt - 64 && t < kEraseAt + 1024) || (t >= kClearAt - 64 && t < kClearAt + 1024);
+            if (nearStop && std::fabs(eSum[i] - prevSum) > stopStep) stopStep = std::fabs(eSum[i] - prevSum);
+            prevSum = eSum[i];
             double a = fout[1][i], b = eSum[i];
             sumSq += a * a;
             diffSq += (a - b) * (a - b);
@@ -184,7 +200,8 @@ int main() {
     printf("  pool chunks held: looper0 %d looper1 %d, dropped writes %llu\n",
            engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
     printf("  largest second difference of a playing loop across its wraps %.5f\n", seamStep);
-    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01;
+    printf("  largest sample step of the loop sum at erase and CLEAR_ALL %.5f (limit 0.05)\n", stopStep);
+    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01 && stopStep < 0.05;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }
