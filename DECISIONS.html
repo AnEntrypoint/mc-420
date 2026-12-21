@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5d2b6a44695a6cdb435184d55bee9bdc71813c81">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=27cbef3d735afc196b31c259364e4a27c8eb9d62">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1657,6 +1657,23 @@ rule is live on the device only after a hardware witness.</p>
   </li>
   <li>Verdict: N1 or N2 failing is NOT-REPRODUCED. Otherwise ADMIT when S13, R1, R1b, R2, R5 and R3 pass, and the candidate then replaces the shipped file in a follow-up commit; else REJECTED with the failing rule names. With N2 passing, the row’s premise (137.5 Hz is no octave of the file’s pitch) is refuted in every outcome and the row is re-scoped to the octave-below reading; docs/witness/corpus-pitch-reference.md is not edited (the corpus metric baseline hashes it).</li>
   <li>Judge: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank13.py</code> sha256 f7acb4af56465c7b3347399b0d0319548622d537497418fd4c6d76f05c631b9d.</li>
+</ul>
+
+<h2 id="run-1-record-and-rank-13-v1-outcome-pitch-ranks-render-run-50857058505-on-5d2b6a44-2026-12-21">Run 1 record and rank 13 v1 outcome: pitch-ranks-render run 50857058505 on 5d2b6a44, 2026-12-21</h2>
+
+<ul>
+  <li>No settled table was produced or read. Five of six codegens finished (base 8.0 min job, base-tau02 8.2, floorconf 6.2, floorconf-tau02 9.1, nodemote 2.3). The symdemote codegen stopped on faust’s own <code class="language-plaintext highlighter-rouge">-t 600</code> alarm (exit 142 at 10 min, ubuntu-24.04-arm), and the x86 native leg’s runner was shut down 6.4 min into the same codegen. The render job needed every build leg, so it was skipped, and the four judges printed REFUSED on the missing artifacts. The floorconf native leg finished; its output is not read here, and the rerun repeats it.</li>
+  <li>Rank 13 v1 (symdemote): not admitted; its codegen does not finish inside the <code class="language-plaintext highlighter-rouge">-t 600</code> that every pitchtracker_ac compile in CI uses, so it could not land even if it passed. The same cliff stopped the energy-norm variant (Verdict: energy-norm render variant), which also put a sqrt of two smoothed energies in the correlation denominator. Nothing was rendered, so no rule was read.</li>
+  <li>Harness change for the rerun, no rule or threshold changed: render and judge run unless the run is cancelled (<code class="language-plaintext highlighter-rouge">!cancelled()</code>), so one leg whose codegen fails no longer skips the others; that leg’s render fails on its missing binary and its judge prints REFUSED. Ranks 6, 11 and 12 rerun with their pre-registered candidates, judges and thresholds unchanged. Workflow sha256 0658795e3e151c2a1f0b41b0cb3190f5430715db4af8ae8dc22a1b060e3ff193.</li>
+</ul>
+
+<h2 id="pre-registration-v2-arithmetic-mean-energy-in-the-demote-test-2026-12-21-rank-13-row-defect-pin-vocal-tenor-137-vs-certified-114">Pre-registration v2: arithmetic-mean energy in the demote test, 2026-12-21 (rank 13, row defect-pin-vocal-tenor-137-vs-certified-114)</h2>
+
+<ul>
+  <li>Scope, evidence, reference, variants other than the candidate, rules N1, N2, S13, R1, R1b, R2, R5, R3 and the verdict criteria: unchanged from the v1 pre-registration above, read with the v2 candidate in place of symdemote (variant amdemote-norm, native leg amdemote).</li>
+  <li>Candidate v2: <code class="language-plaintext highlighter-rouge">docs/witness/pitch-ranks/pitchtracker_ac_amdemote.dsp</code>, sha256 0a4d194a064d35edfb6cc56c1fcc8f2854ed7fbe7f0787cdd18943285979c659. corrPeakAt (used only by demoteTest) reads corrAtLagVarAm: numerator smoo(x * x[t - L]) as before, denominator the arithmetic mean of the current smoothed energy and the same smoothed energy L samples earlier, read from a 4096-deep rwtable of that energy at the tap’s own lag; the result is clamped to [-1, 1]. Against the current-energy denominator of corrAtLagVar, an amplitude ratio r between the delayed and the current segment scales the correlation by 2r/(1 + r^2) instead of r, so the first-order envelope term that favours the longer lag is gone and any envelope mismatch lowers the reading at both lags. The energy smoother is the one corrAtLagVar already computes, so no recursion is added; no sqrt is used.</li>
+  <li>B13 (added rule, before the run): the v2 codegen finishes inside faust <code class="language-plaintext highlighter-rouge">-t 600</code> on the build leg; otherwise the candidate is not admitted and nothing else is read for it.</li>
+  <li>Judge v2: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank13.py</code> sha256 ee275e26bd1bde5ed5d886cbd93551740b16995ae60d8a18416c0ccd77771ec1 (v1 with the candidate’s variant and native names changed to amdemote; self-test on the synthetic tables: ADMIT exit 0).</li>
 </ul>
 
 
