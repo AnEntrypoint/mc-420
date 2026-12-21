@@ -4,7 +4,7 @@ from ranks_common import SETTLE_S, Verdict, at_hz, block_times, cents, fmt, move
 
 TARGET = "piano_low_A1"
 FLOOR_HZ = 60.0
-CANDIDATE = "floorzero"
+CANDIDATE = "floorband"
 PAIRS = (("base-norm", CANDIDATE + "-norm"), ("base-norm-tau02", CANDIDATE + "-norm-tau02"))
 FIELDS = ("settled_hz", "voiced_blocks", "pinned_blocks", "settled_raw_hz", "voiced_raw_blocks")
 TAU_CENTS = 5.0

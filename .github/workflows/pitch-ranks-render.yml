@@ -23,12 +23,12 @@ jobs:
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: corr-tau-0.02
             faust-seconds: 1500
-          - build: floorzero
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorzero.dsp
+          - build: floorband
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
             patch: base
             faust-seconds: 600
-          - build: floorzero-tau02
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorzero.dsp
+          - build: floorband-tau02
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
             patch: corr-tau-0.02
             faust-seconds: 1500
     steps:
@@ -90,11 +90,11 @@ jobs:
           - variant: base-norm-tau02
             build: base-tau02
             inputs: normalised
-          - variant: floorzero-norm
-            build: floorzero
+          - variant: floorband-norm
+            build: floorband
             inputs: normalised
-          - variant: floorzero-norm-tau02
-            build: floorzero-tau02
+          - variant: floorband-norm-tau02
+            build: floorband-tau02
             inputs: normalised
     steps:
       - uses: actions/checkout@v4
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [floorzero]
+        candidate: [floorband]
     steps:
       - uses: actions/checkout@v4
 
