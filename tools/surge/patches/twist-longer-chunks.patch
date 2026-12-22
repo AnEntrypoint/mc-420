@@ -1,0 +1,35 @@
+--- a/src/common/dsp/oscillators/TwistOscillator.cpp
++++ b/src/common/dsp/oscillators/TwistOscillator.cpp
+@@ -387,7 +387,10 @@
+     constexpr int max_subblock = 12; // This is the internal block size PLAITS uses
+ 
+     // This setting is *incorrect* but retains legacy surge XT 1.1 behavior
+-    int subblock = (lpgIsOn || FM) ? 1 : 4; // retain surge legacy
++    constexpr unsigned soundsTheSameInLongerChunks =
++        1u << 1 | 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5 | 1u << 7 | 1u << 8 | 1u << 13;
++    const bool longerChunks = soundsTheSameInLongerChunks >> oscdata->p[twist_engine].val.i & 1u;
++    int subblock = (lpgIsOn || FM) ? 1 : (longerChunks ? 8 : 4);
+ 
+     // This setting allows us to correct it in VCV Rack.
+     if (lpgIsOn && useCorrectLPGBlockSize)
+@@ -436,11 +439,15 @@
+         patch->decay = lpgdec.v;
+         patch->lpg_colour = lpgcol.v;
+ 
+-        harm.process();
+-        timb.process();
+-        morph.process();
+-        lpgdec.process();
+-        lpgcol.process();
++        const int legacyStepsPerRender = subblock == 8 ? 2 : 1;
++        for (int step = 0; step < legacyStepsPerRender; ++step)
++        {
++            harm.process();
++            timb.process();
++            morph.process();
++            lpgdec.process();
++            lpgcol.process();
++        }
+ 
+         if (FM)
+         {
