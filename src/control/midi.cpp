@@ -457,7 +457,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); return; }
                 }
                 if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); return; }
-                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { AudioThread::triggerClipExport(); return; }
+                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { AudioThread::savePerformance(grid.performanceControls(ps, audio ? audio->sampler() : nullptr)); return; }
                 if (d1 == 0x5B) {
                     if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); return; }
@@ -516,7 +516,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     unsigned lastLivenessProbeMs = nowMs();
     unsigned nextLatencyTrimMs = nowMs() + kLatencyTrimPollMs;
     AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
-    int lastClipExportState = 0;
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
     size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0;
@@ -592,10 +591,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const int64_t untilUs = std::max<int64_t>(0, beatPadNextChangeMicros(waitClock) - waitClock.nowMicros);
             flashAtUs = monotonicMicros() + untilUs;
             waitUs = std::min<int64_t>(waitUs, untilUs);
-            const bool exportRunning = lastClipExportState == static_cast<int>(ClipExportState::Capturing)
-                                    || lastClipExportState == static_cast<int>(ClipExportState::Writing);
-            if (grid.changesWithoutInput() || exportRunning || anySoftwareLedSurface) wakeWithinMs(kBeatPadWakeMaxMs);
+            if (grid.changesWithoutInput() || anySoftwareLedSurface) wakeWithinMs(kBeatPadWakeMaxMs);
         }
+        if (leds.saveLightMoves()) wakeWithinMs(kBeatPadWakeMaxMs);
 
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
@@ -721,9 +719,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             unsigned now = nowMs();
             lastHousekeepingMs = now;
             const AudioThread::Telemetry t = telemetryOf(audio);
-            lastClipExportState = audio ? t.clipExportState : 0;
             grid.pollHolds(now, gridTelemetryOf(t), ps, link, audio);
-            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.save : SaveStatus{}, samplerPrepped(audio), samplerDrumsLoaded(audio));
             if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
             else fullRefreshOwed = false;
             const int64_t ledStartUs = monotonicMicros();

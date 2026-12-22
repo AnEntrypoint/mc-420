@@ -62,16 +62,36 @@ public:
         float levelPeak = 0.0f;
         double audible = 0.0;
         bool soloSilent = false;
+        uint32_t takeSerial = 0;
 
         PoolTrack track;
     };
 
+    enum class TakeState : uint8_t { Empty, Recording, Settling, Settled };
+
+    struct StoredTake {
+        PoolTrack track;
+        uint32_t serial = 0;
+        int tailEnd = -1;
+        double wlen = 0.0;
+        double rsm = 0.0;
+        double coff = 0.0;
+        double rposAtTop = 0.0;
+        double s = 1.0;
+        double v = 1.0;
+        float latencyBias = 0.0f;
+    };
+
     explicit LoopEngine(SamplePool* pool);
+
+    TakeState takeState(int looper) const;
+    void describeTake(int looper, double masterPhase, StoredTake& out) const;
+    bool shareTake(int looper, StoredTake& out) const;
 
     template <class UI>
     void buildUserInterface(UI* ui) {
         ui->openVerticalBox("loop");
-        char label[16];
+        char label[24];
         for (int i = 0; i < kLoopers; i++) {
             Looper& L = m_loopers[i];
             snprintf(label, sizeof label, "looper%2d", i);
@@ -102,6 +122,7 @@ public:
     uint64_t droppedWrites() const { return m_droppedWrites; }
 
 private:
+    static int tailLimitOf(const Looper& L);
     bool dormant(const Looper& L) const;
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);

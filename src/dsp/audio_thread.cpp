@@ -27,7 +27,7 @@
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
-#include "../storage/clip_exporter.h"
+#include "../storage/performance_store.h"
 
 #include <pthread.h>
 #include <sched.h>
@@ -144,7 +144,7 @@ LinkBridge* g_link = nullptr;
 aloop::Sampler* g_sampler = nullptr;
 std::atomic<aloop::Lv2Host*> g_homeFx{nullptr};
 aloop::UsbRecorder* g_usbRecorder = nullptr;
-aloop::ClipExporter* g_clipExporter = nullptr;
+std::atomic<aloop::PerformanceStore*> g_performanceStore{nullptr};
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
@@ -157,8 +157,7 @@ constexpr const char* kDelayVerbControlLabels[kDelayVerbControls] = { "DELAYAMT"
 aloop::Lv2Host::ControlHandle g_delayVerbHandles[kDelayVerbControls];
 std::atomic<bool> g_fxLoaded{false};
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
-std::unique_ptr<aloop::ClipExporter> g_clipExporterOwner;
-std::atomic<bool> g_clipExportTriggerPending{false};
+std::unique_ptr<aloop::PerformanceStore> g_performanceStoreOwner;
 
 double g_resampleFoldSum = 0.0;
 uint64_t g_resampleFoldSamples = 0;
@@ -633,8 +632,6 @@ static void* worker(void*) {
     std::vector<float> masterInBuf((size_t)N, 0.0f);
     std::vector<float> loopSumPreBuf((size_t)N, 0.0f);
     std::vector<float> grooveGateBuf((size_t)N, 1.0f);
-    std::vector<float> looperSoloBuf[AudioThread::Telemetry::kLoopers];
-    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> audGainBlock((size_t)N, 0.0f);
     std::vector<float> masterBlock((size_t)N, 0.0f);
@@ -652,8 +649,6 @@ static void* worker(void*) {
     float* preOuts[4] = {
         preFilterOutBuf.data(), loopHarmonyWetBuf.data(), masterInBuf.data(), loopSumPreBuf.data(),
     };
-    float* looperSolos[AudioThread::Telemetry::kLoopers];
-    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSolos[lp] = looperSoloBuf[lp].data();
     float* postIns[18] = {
         cueWetBuf.data(), cueWetBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(),
         freeXposeBuf.data(),
@@ -829,8 +824,8 @@ static void* worker(void*) {
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
     if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
 
-    g_clipExporterOwner = std::make_unique<ClipExporter>(g_cfg.usbMountPoint, g_cfg.sampleRate);
-    g_clipExporter = g_clipExporterOwner.get();
+    g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate);
+    g_performanceStore.store(g_performanceStoreOwner.get(), std::memory_order_release);
 
 #ifdef ALOOP_HAVE_ALSA
     snd_pcm_t* cap = g_instrument.cap;
@@ -1738,7 +1733,7 @@ static void* worker(void*) {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f };
-                loopEngine.compute(N, loopIn, engineLoopSum.data(), looperSolos);
+                loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
                 const SamplePool& pool = samplePool();
                 g_telem.poolChunks = pool.totalChunks();
                 g_telem.poolFreeChunks = pool.freeChunks();
@@ -1756,20 +1751,9 @@ static void* worker(void*) {
                     preFilterOutBuf[(size_t)i] *= grooveGate;
                 }
             }
-            if (g_clipExporter) {
-                if (g_clipExportTriggerPending.load(std::memory_order_relaxed) &&
-                    g_clipExportTriggerPending.exchange(false, std::memory_order_relaxed)) {
-                    timespec clipTs; clock_gettime(CLOCK_MONOTONIC, &clipTs);
-                    const unsigned clipNowMs = (unsigned)(clipTs.tv_sec * 1000u + clipTs.tv_nsec / 1000000u);
-                    g_clipExporter->trigger(g_telem.looperHasContent, g_telem.looperWrapLen, clipNowMs);
-                }
-                if (g_clipExporter->state() == ClipExportState::Capturing) {
-                    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
-                        g_clipExporter->pushBlock(lp, looperSoloBuf[lp].data(), N);
-                    }
-                    g_clipExporter->poll(0);
-                }
-                g_telem.clipExportState = (int)g_clipExporter->state();
+            if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
+                store->captureBlock(loopEngine, g_sampler, (double)masterPhaseBuf[(size_t)N - 1]);
+                g_telem.save = store->status();
             }
             bool delayVerbActive = fxLoaded && delayVerbFx.hasPlugins() &&
                                    (delayVerbParamSlots[0].lastValue > 1e-4f ||
@@ -2041,7 +2025,10 @@ SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_a
 Lv2Host* AudioThread::homeFx() const { return g_homeFx.load(std::memory_order_acquire); }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
-void AudioThread::triggerClipExport() { g_clipExportTriggerPending.store(true, std::memory_order_relaxed); }
+bool AudioThread::savePerformance(const PerformanceControls& controls) {
+    PerformanceStore* const store = g_performanceStore.load(std::memory_order_acquire);
+    return store && store->save(controls);
+}
 void AudioThread::setLatencyTrim(int samples) { g_liveLatencyTrimSamples.store(samples, std::memory_order_relaxed); }
 bool AudioThread::dumpDebugTap(const char* path) { return g_debugTap.dump(path); }
 

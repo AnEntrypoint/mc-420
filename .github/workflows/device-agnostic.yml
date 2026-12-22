@@ -41,6 +41,12 @@ on:
       - 'test/lv2-inplace/**'
       - 'src/storage/**'
       - 'test/usb-storage/**'
+      - 'test/performance-save/**'
+      - 'src/dsp/loop_engine.h'
+      - 'src/dsp/loop_engine.cpp'
+      - 'src/dsp/sample_pool.h'
+      - 'src/control/sampler_sound.h'
+      - 'src/control/apc_leds.h'
       - 'test/telemetry-json/**'
       - 'image/validate-netboot.sh'
       - 'image/config/init-self-recovery.sh'
@@ -93,6 +99,12 @@ on:
       - 'test/lv2-inplace/**'
       - 'src/storage/**'
       - 'test/usb-storage/**'
+      - 'test/performance-save/**'
+      - 'src/dsp/loop_engine.h'
+      - 'src/dsp/loop_engine.cpp'
+      - 'src/dsp/sample_pool.h'
+      - 'src/control/sampler_sound.h'
+      - 'src/control/apc_leds.h'
       - 'test/telemetry-json/**'
       - 'image/validate-netboot.sh'
       - 'image/config/init-self-recovery.sh'
@@ -227,7 +239,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the LV2 and zlib headers
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config dosfstools
       - name: Plugins run in place on the caller's buffer
         run: |
           B="$RUNNER_TEMP/lv2/testfx.lv2"; mkdir -p "$B"
@@ -235,10 +247,15 @@ jobs:
           g++ -std=c++17 -O2 -shared -fPIC -o "$B/testfx.so" test/lv2-inplace/testfx.cpp
           g++ -std=c++17 -O2 -I src -o lv2-inplace test/lv2-inplace/harness.cpp src/host/lv2_host.cpp $(pkg-config --cflags --libs lilv-0) -ldl
           ./lv2-inplace "$RUNNER_TEMP/lv2"
-      - name: The USB recorder and the clip export write the samples they were given
+      - name: The USB recorder writes the samples it was given
         run: |
           M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
           g++ -std=c++17 -O2 -pthread -I src -o usb-convert test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp
           ./usb-convert "$M"
-          g++ -std=c++17 -O2 -pthread -I src -o clip-export test/usb-storage/clip_exporter_wake.cpp src/storage/clip_exporter.cpp src/dsp/sample_pool.cpp -lz
-          ./clip-export "$M"
+      - name: REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows
+        run: |
+          SANITIZE="-fsanitize=address,undefined" sh test/performance-save/run.sh "$RUNNER_TEMP/usb"
+          dd if=/dev/zero of="$RUNNER_TEMP/stick.img" bs=1M count=512 status=none
+          mkfs.vfat -F 32 "$RUNNER_TEMP/stick.img" >/dev/null
+          mkdir -p "$RUNNER_TEMP/stick"; sudo mount -o loop,uid="$(id -u)" "$RUNNER_TEMP/stick.img" "$RUNNER_TEMP/stick"
+          sh test/performance-save/run.sh "$RUNNER_TEMP/stick"

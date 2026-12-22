@@ -827,7 +827,7 @@ void ApcGrid::onPresetPress(int preset, unsigned now_ms, Sampler* sampler) {
     }
 }
 
-ApcGrid::SamplerSound ApcGrid::samplerSound(const Sampler& sampler) const {
+SamplerSound ApcGrid::samplerSound(const Sampler& sampler) const {
     SamplerSound sound;
     sound.envelopes = sampler.envelopes();
     sound.granulator = m_granulatorLatched;
@@ -844,6 +844,30 @@ void ApcGrid::applySamplerSound(const SamplerSound& sound, Sampler& sampler) {
     std::copy(sound.dials + 1, sound.dials + kFxKnobCount, dials + 1);
     applyGranulatorMorph(&sampler);
     sampler.setGranulatorEnabled(m_granulatorLatched);
+}
+
+PerformanceControls ApcGrid::performanceControls(ParamStore& ps, const Sampler* sampler) const {
+    PerformanceControls c;
+    c.bpm = getParam(ps, GridParam::RecordedBpm);
+    c.beats = getParam(ps, GridParam::RecordedBeats);
+    c.masterLen = (long)getParam(ps, GridParam::MasterLen);
+    c.playing = playingLooperMask();
+    for (int lp = 0; lp < kLooperCount; lp++) {
+        if (m_looperIsSidechainSource[lp]) c.sidechain |= 1u << lp;
+        char name[24];
+        snprintf(name, sizeof name, "looper%d/vol", lp);
+        c.volume[lp] = ps.getBySlot(ps.getSlot(name), 1.0f);
+    }
+    if (sampler) c.sound = samplerSound(*sampler);
+    for (int p = 0; p < kPresetCount; p++) {
+        ButtonContent& b = c.button[p];
+        b.hasArrangement = m_presets.hasArrangement(p);
+        b.arrangement = m_presets.mask(p);
+        b.hasState = m_presets.hasState(p);
+        b.drumKey = m_presets.drum(p);
+        b.sound = m_stateSound[p];
+    }
+    return c;
 }
 
 void ApcGrid::applyPreset(int p, ParamStore& ps) {

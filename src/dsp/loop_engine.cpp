@@ -74,6 +74,38 @@ bool LoopEngine::dormant(const Looper& L) const {
     return L.track.empty() && L.gate < 0.5 && L.rec < 0.5f && L.recPrev < 0.5f;
 }
 
+int LoopEngine::tailLimitOf(const Looper& L) {
+    return std::min((int)std::max(1.0, L.wlen) + kSeam + 3, kMaxLen - 1);
+}
+
+LoopEngine::TakeState LoopEngine::takeState(int looper) const {
+    const Looper& L = m_loopers[looper];
+    const bool finishing = L.fin != 0.0 || L.finishReq > 0.5f;
+    if (L.gate > 0.5 || L.rec > 0.5f) return finishing ? TakeState::Settling : TakeState::Recording;
+    if (L.track.empty() || L.erase >= 0.5f) return TakeState::Empty;
+    return L.tailEnd >= 0 && L.tailEnd < tailLimitOf(L) ? TakeState::Settling : TakeState::Settled;
+}
+
+void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) const {
+    const Looper& L = m_loopers[looper];
+    out.serial = L.takeSerial;
+    out.tailEnd = L.tailEnd;
+    out.wlen = std::max(1.0, L.wlen);
+    out.rsm = L.rsm;
+    out.coff = L.coff;
+    out.rposAtTop = wrapAbs(L.rpos - masterPhase * L.s * L.v, out.wlen);
+    out.s = L.s;
+    out.v = L.v;
+    out.latencyBias = L.latencyBias;
+}
+
+bool LoopEngine::shareTake(int looper, StoredTake& out) const {
+    const Looper& L = m_loopers[looper];
+    if (L.takeSerial != out.serial || L.track.empty()) return false;
+    out.track.shareFrom(L.track);
+    return true;
+}
+
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
     if (n > kMaxBlock) n = kMaxBlock;
     const float halfMaster = in.masterLen * 0.5f;
@@ -450,6 +482,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
         if (armEdge) {
             rsm = masterPhase;
+            L.takeSerial++;
             L.track.clear();
             tailEnd = -1;
         }

@@ -43,7 +43,8 @@ set(DSP_SOURCES
   control/midi_clock.cpp
   control/remote_control.cpp
   storage/usb_recorder.cpp
-  storage/clip_exporter.cpp
+  storage/daw_projects.cpp
+  storage/performance_store.cpp
   dsp/rt_arena.cpp
   display/status.cpp
   display/text_layout.cpp

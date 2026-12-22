@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <array>
 #include "apc_grid.h"
-#include "../storage/clip_exporter.h"
+#include "../storage/performance_store.h"
 
 namespace aloop {
 
@@ -24,6 +24,19 @@ constexpr int kApcBtnPlay    = 0x5B;
 constexpr int kApcLiveLedNote = 0x40;
 constexpr int kApcBtnSampleRec = 65;
 constexpr int kApcBtnDrumRec   = 66;
+constexpr unsigned kSaveBlinkCycleMs = 1000;
+constexpr int kSaveBlinkSteps = 8;
+constexpr unsigned kSaveResultMs = 3000;
+constexpr unsigned kSaveFailedBlinkMs = 125;
+
+constexpr uint8_t saveRunningLight(unsigned now_ms, int permille) {
+    const int step = permille * kSaveBlinkSteps / 1000;
+    const int litSteps = step < 1 ? 1 : step > kSaveBlinkSteps - 1 ? kSaveBlinkSteps - 1 : step;
+    return (now_ms % kSaveBlinkCycleMs) * (unsigned)kSaveBlinkSteps < (unsigned)litSteps * kSaveBlinkCycleMs ? kLedRed : kLedOff;
+}
+
+constexpr uint8_t saveFailedLight(unsigned now_ms) { return now_ms / kSaveFailedBlinkMs % 2 ? kLedOff : kLedRed; }
+
 constexpr unsigned kApcBeatFlashMs = 100;
 constexpr int64_t kBeatPadBlackGapUs = 15000;
 struct MetronomeState {
@@ -116,26 +129,29 @@ inline int64_t beatPadNextChangeMicros(const BeatPadClock& c) {
 class ApcLeds {
 public:
     template <typename WriteFn>
-    void refresh(unsigned now_ms, const ApcGrid& grid, bool liveEngaged, WriteFn&& write, const float* looperLevels = nullptr, const BeatPadClock& clock = BeatPadClock{}, int clipExportState = 0, bool samplePrepped = false, bool drumsLoaded = false) {
+    void refresh(unsigned now_ms, const ApcGrid& grid, bool liveEngaged, WriteFn&& write, const float* looperLevels = nullptr, const BeatPadClock& clock = BeatPadClock{}, const SaveStatus& save = SaveStatus{}, bool samplePrepped = false, bool drumsLoaded = false) {
         drewLastRefresh_ = false;
         if (!bootMs_) bootMs_ = now_ms ? now_ms : 1;
         if (now_ms - bootMs_ < kBootDelayMs) return;
 
-        if (clipExportState != lastClipExportState_) {
-            bool clipExportDone = clipExportState == static_cast<int>(ClipExportState::Done);
-            bool clipExportFailed = clipExportState == static_cast<int>(ClipExportState::Failed);
-            if (clipExportDone || clipExportFailed) {
+        if (save.state != lastSave_.state || save.attempts != lastSave_.attempts) {
+            const bool failed = save.state == PerformanceSave::Failed;
+            saveResultUntil_ = 0;
+            if (failed || save.state == PerformanceSave::Done) {
                 clipFlashReleaseAt_ = now_ms + kClipFlashMs;
-                clipFlashIsError_ = clipExportFailed;
+                clipFlashIsError_ = failed;
+                saveResultUntil_ = now_ms + kSaveResultMs;
             }
-            lastClipExportState_ = clipExportState;
+            lastSave_ = save;
         }
+        if (saveResultUntil_ != 0 && (int)(now_ms - saveResultUntil_) >= 0) saveResultUntil_ = 0;
         bool clipFlashActive = clipFlashReleaseAt_ != 0 && now_ms < clipFlashReleaseAt_;
         if (clipFlashReleaseAt_ != 0 && now_ms >= clipFlashReleaseAt_) clipFlashReleaseAt_ = 0;
 
         if (now_ms - lastMs_ < kRefreshMs) return;
         lastMs_ = now_ms;
         drewLastRefresh_ = true;
+        sendCoalesced(kApcBtnRec, saveLight(now_ms, save), write);
 
         if (clipFlashActive) {
             uint8_t flashColor = clipFlashIsError_ ? kLedRed : kLedGreen;
@@ -191,6 +207,8 @@ public:
         return sinceDraw < kRefreshMs ? kRefreshMs - sinceDraw : 0;
     }
 
+    bool saveLightMoves() const { return lastSave_.running() || saveResultUntil_ != 0; }
+
     unsigned msUntilClipFlashEnds(unsigned now_ms) const {
         if (clipFlashReleaseAt_ == 0) return UINT_MAX;
         return msUntilPendingDeadline(clipFlashReleaseAt_, now_ms);
@@ -213,10 +231,17 @@ private:
     unsigned lastMs_ = 0;
     std::array<uint8_t, 128> cache_{};
     std::array<bool, 128> cacheValid_{};
-    int lastClipExportState_ = 0;
+    SaveStatus lastSave_;
+    unsigned saveResultUntil_ = 0;
     unsigned clipFlashReleaseAt_ = 0;
     bool clipFlashIsError_ = false;
     bool drewLastRefresh_ = false;
+
+    uint8_t saveLight(unsigned now_ms, const SaveStatus& save) const {
+        if (save.running()) return saveRunningLight(now_ms, save.permille);
+        if (saveResultUntil_ == 0) return kLedOff;
+        return save.state == PerformanceSave::Failed ? saveFailedLight(now_ms) : (uint8_t)kLedRed;
+    }
 
     static bool isBeatPadNote(int note) {
         for (int g = 0; g < 4; g++) if (note == kApcBeatPadNotes[g]) return true;

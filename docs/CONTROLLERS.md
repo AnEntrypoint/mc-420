@@ -69,7 +69,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 86 ch 1 | microrepeat 1/16 |
 | all | note 81 ch 1 | stop all |
 | all | note 91 ch 1 | clear all |
-| all | note 93 ch 1 | clip export |
+| all | note 93 ch 1 | save to USB |
 | all | note 98 ch 1 | SHIFT |
 | all | cc 48 ch 1 | FX slot 1 (relative) |
 | all | cc 49 ch 1 | FX slot 2 (relative) |
@@ -112,7 +112,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 32-39 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 40 ch 1 | SHIFT |
 | all | note 41 ch 1 | sustain |
-| all | note 42 ch 1 | clip export |
+| all | note 42 ch 1 | save to USB |
 | all | note 43 ch 1 | stop all |
 | all | note 44 ch 1 | clear all |
 | all | note 45 ch 1 | live pitch engage |
@@ -135,7 +135,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 86 ch 1 | microrepeat 1/16 |
 | all | note 87 ch 1 | stop all |
 | all | note 88 ch 1 | clear all |
-| all | note 89 ch 1 | clip export |
+| all | note 89 ch 1 | save to USB |
 | all | note 98 ch 1 | SHIFT |
 | all | cc 48 ch 1 | FX slot 1 |
 | all | cc 49 ch 1 | FX slot 2 |
@@ -165,7 +165,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 32-39 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 40 ch 1 | SHIFT |
 | all | note 41 ch 1 | sustain |
-| all | note 42 ch 1 | clip export |
+| all | note 42 ch 1 | save to USB |
 | all | note 43 ch 1 | stop all |
 | all | note 44 ch 1 | clear all |
 | all | note 45 ch 1 | live pitch engage |
@@ -188,7 +188,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 116 ch 1 | microrepeat 1/16 |
 | all | note 117 ch 1 | stop all |
 | all | note 118 ch 1 | clear all |
-| all | note 119 ch 1 | clip export |
+| all | note 119 ch 1 | save to USB |
 | all | note 122 ch 1 | SHIFT |
 | all | cc 48 ch 1 | FX slot 1 |
 | all | cc 49 ch 1 | FX slot 2 |
@@ -232,7 +232,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51 ch 8 | double speed |
 | all | note 52 ch 1 | SHIFT |
 | all | note 52 ch 2 | sustain |
-| all | note 52 ch 3 | clip export |
+| all | note 52 ch 3 | save to USB |
 | all | note 52 ch 4 | stop all |
 | all | note 52 ch 5 | clear all |
 | all | note 52 ch 6 | live pitch engage |
@@ -272,7 +272,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 66 ch 8 | key 82 |
 | all | note 98 ch 1 | SHIFT |
 | all | note 91 ch 1 | clear all |
-| all | note 93 ch 1 | clip export |
+| all | note 93 ch 1 | save to USB |
 | all | note 102 ch 1 | sample rec |
 | all | note 87 ch 1 | Dub FX bank |
 | all | note 88 ch 1 | Guitar FX bank |
@@ -515,7 +515,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 110-117 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 94 ch 1 | SHIFT |
 | all | note 95 ch 1 | sustain |
-| all | note 96 ch 1 | clip export |
+| all | note 96 ch 1 | save to USB |
 | all | note 97 ch 1 | stop all |
 | all | note 98 ch 1 | clear all |
 | all | note 99 ch 1 | live pitch engage |
@@ -535,7 +535,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 49 ch 1 | sustain |
 | all | note 50 ch 1 | quant mode |
 | all | note 52 ch 1 | stop all |
-| all | note 53 ch 1 | clip export |
+| all | note 53 ch 1 | save to USB |
 | all | note 34 ch 1 | half speed |
 | all | note 35 ch 1 | double speed |
 | all | note 31 ch 1 | octave up (grid keys) |
@@ -565,7 +565,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 32-39 ch any | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 40 ch any | SHIFT |
 | all | note 41 ch any | sustain |
-| all | note 42 ch any | clip export |
+| all | note 42 ch any | save to USB |
 | all | note 43 ch any | stop all |
 | all | note 44 ch any | clear all |
 | all | note 45 ch any | live pitch engage |
@@ -588,9 +588,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 116 ch 1 | microrepeat 1/16 |
 | all | note 117 ch 1 | stop all |
 | all | note 118 ch 1 | clear all |
-| all | note 119 ch 1 | clip export |
+| all | note 119 ch 1 | save to USB |
 | all | note 120 ch 1 | SHIFT |
-| all | note 92 ch 1 | clip export |
+| all | note 92 ch 1 | save to USB |
 | all | note 93 ch 1 | stop all |
 | all | note 73 ch 1 | clear all |
 | all | note 75 ch 1 | quant mode |
@@ -664,7 +664,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 38 ch any | LofiFx / granulator |
 | all | cc 39 ch any | quant mode |
 | all | cc 117 ch any | stop all |
-| all | cc 119 ch any | clip export |
+| all | cc 119 ch any | save to USB |
 | all | cc 114 ch any | gate mod |
 | all | cc 115 ch any | half speed |
 | all | cc 116 ch any | double speed |
@@ -702,7 +702,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 28 ch any | FX slot 5 |
 | all | cc 29 ch any | FX slot 6 |
 | all | cc 117 ch any | stop all |
-| all | cc 119 ch any | clip export |
+| all | cc 119 ch any | save to USB |
 | all | cc 114 ch any | gate mod |
 | all | cc 115 ch any | half speed |
 | all | cc 116 ch any | double speed |
@@ -766,7 +766,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 38 ch any | LofiFx / granulator |
 | all | cc 39 ch any | quant mode |
 | all | cc 117 ch any | stop all |
-| all | cc 119 ch any | clip export |
+| all | cc 119 ch any | save to USB |
 | all | note 0-127 ch 1 | keys 0-127 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
@@ -815,7 +815,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 34 ch any | clear all |
 | all | cc 35 ch any | live pitch engage |
 | all | cc 117 ch any | stop all |
-| all | cc 119 ch any | clip export |
+| all | cc 119 ch any | save to USB |
 | all | note 0-127 ch 1 | keys 0-127 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
 | all | cc 64 ch any | sustain |
@@ -853,7 +853,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 68-75 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 76 ch 1 | SHIFT |
 | all | note 77 ch 1 | sustain |
-| all | note 78 ch 1 | clip export |
+| all | note 78 ch 1 | save to USB |
 | all | note 79 ch 1 | stop all |
 | all | note 80 ch 1 | clear all |
 | all | note 81 ch 1 | live pitch engage |
@@ -876,9 +876,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 40 ch 1 | microrepeat 1/16 |
 | all | cc 41 ch 1 | stop all |
 | all | cc 42 ch 1 | clear all |
-| all | cc 43 ch 1 | clip export |
+| all | cc 43 ch 1 | save to USB |
 | all | cc 49 ch 1 | SHIFT |
-| all | cc 86 ch 1 | clip export |
+| all | cc 86 ch 1 | save to USB |
 | all | cc 29 ch 1 | stop all |
 | all | cc 54 ch 1 | octave down (grid keys) |
 | all | cc 55 ch 1 | octave up (grid keys) |
@@ -912,7 +912,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 48-55 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 32 ch 1 | SHIFT |
 | all | note 33 ch 1 | sustain |
-| all | note 34 ch 1 | clip export |
+| all | note 34 ch 1 | save to USB |
 | all | note 35 ch 1 | stop all |
 | all | note 36 ch 1 | clear all |
 | all | note 37 ch 1 | live pitch engage |
@@ -935,7 +935,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 72 ch 1 | microrepeat 1/16 |
 | all | note 88 ch 1 | stop all |
 | all | note 104 ch 1 | clear all |
-| all | note 120 ch 1 | clip export |
+| all | note 120 ch 1 | save to USB |
 
 ## Launchpad MK2
 
@@ -955,7 +955,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51-58 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 61 ch 1 | SHIFT |
 | all | note 62 ch 1 | sustain |
-| all | note 63 ch 1 | clip export |
+| all | note 63 ch 1 | save to USB |
 | all | note 64 ch 1 | stop all |
 | all | note 65 ch 1 | clear all |
 | all | note 66 ch 1 | live pitch engage |
@@ -978,7 +978,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 49 ch 1 | microrepeat 1/16 |
 | all | note 39 ch 1 | stop all |
 | all | note 29 ch 1 | clear all |
-| all | note 19 ch 1 | clip export |
+| all | note 19 ch 1 | save to USB |
 
 ## Launchpad Pro
 
@@ -998,7 +998,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51-58 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 61 ch 1 | SHIFT |
 | all | note 62 ch 1 | sustain |
-| all | note 63 ch 1 | clip export |
+| all | note 63 ch 1 | save to USB |
 | all | note 64 ch 1 | stop all |
 | all | note 65 ch 1 | clear all |
 | all | note 66 ch 1 | live pitch engage |
@@ -1021,10 +1021,10 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 49 ch 1 | microrepeat 1/16 |
 | all | cc 39 ch 1 | stop all |
 | all | cc 29 ch 1 | clear all |
-| all | cc 19 ch 1 | clip export |
+| all | cc 19 ch 1 | save to USB |
 | all | cc 80 ch 1 | SHIFT |
 | all | cc 70 ch 1 | sustain |
-| all | cc 60 ch 1 | clip export |
+| all | cc 60 ch 1 | save to USB |
 | all | cc 50 ch 1 | stop all |
 | all | cc 40 ch 1 | clear all |
 | all | cc 30 ch 1 | live pitch engage |
@@ -1049,7 +1049,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51-58 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 61 ch 1 | SHIFT |
 | all | note 62 ch 1 | sustain |
-| all | note 63 ch 1 | clip export |
+| all | note 63 ch 1 | save to USB |
 | all | note 64 ch 1 | stop all |
 | all | note 65 ch 1 | clear all |
 | all | note 66 ch 1 | live pitch engage |
@@ -1072,7 +1072,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 49 ch 1 | microrepeat 1/16 |
 | all | cc 39 ch 1 | stop all |
 | all | cc 29 ch 1 | clear all |
-| all | cc 19 ch 1 | clip export |
+| all | cc 19 ch 1 | save to USB |
 
 ## Launchpad Mini MK3
 
@@ -1092,7 +1092,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51-58 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 61 ch 1 | SHIFT |
 | all | note 62 ch 1 | sustain |
-| all | note 63 ch 1 | clip export |
+| all | note 63 ch 1 | save to USB |
 | all | note 64 ch 1 | stop all |
 | all | note 65 ch 1 | clear all |
 | all | note 66 ch 1 | live pitch engage |
@@ -1115,7 +1115,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 49 ch 1 | microrepeat 1/16 |
 | all | cc 39 ch 1 | stop all |
 | all | cc 29 ch 1 | clear all |
-| all | cc 19 ch 1 | clip export |
+| all | cc 19 ch 1 | save to USB |
 
 ## Launchpad Pro MK3
 
@@ -1135,7 +1135,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51-58 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 61 ch 1 | SHIFT |
 | all | note 62 ch 1 | sustain |
-| all | note 63 ch 1 | clip export |
+| all | note 63 ch 1 | save to USB |
 | all | note 64 ch 1 | stop all |
 | all | note 65 ch 1 | clear all |
 | all | note 66 ch 1 | live pitch engage |
@@ -1158,11 +1158,11 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 49 ch 1 | microrepeat 1/16 |
 | all | cc 39 ch 1 | stop all |
 | all | cc 29 ch 1 | clear all |
-| all | cc 19 ch 1 | clip export |
+| all | cc 19 ch 1 | save to USB |
 | all | cc 90 ch 1 | SHIFT |
 | all | cc 80 ch 1 | SHIFT |
 | all | cc 70 ch 1 | sustain |
-| all | cc 60 ch 1 | clip export |
+| all | cc 60 ch 1 | save to USB |
 | all | cc 50 ch 1 | stop all |
 | all | cc 40 ch 1 | clear all |
 | all | cc 30 ch 1 | live pitch engage |
@@ -1190,7 +1190,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1201,7 +1201,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 108 ch 1 | SHIFT |
 | all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 75 ch any | quant mode |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1250,7 +1250,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1262,7 +1262,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 107 ch 1 | page 2 |
 | all | cc 63 ch any | SHIFT |
 | all | cc 105 ch 1 | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
 | all | cc 21 ch 16 | FX slot 1 |
@@ -1310,7 +1310,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1322,7 +1322,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 107 ch 1 | page 2 |
 | all | cc 63 ch any | SHIFT |
 | all | cc 105 ch 1 | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
 | all | cc 21 ch 16 | FX slot 1 |
@@ -1438,7 +1438,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 114 ch any | stop all |
 | all | cc 115 ch any | clear all |
 | all | cc 116 ch any | quant mode |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 
 ## Launchkey MK2 keys
 
@@ -1476,7 +1476,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1494,7 +1494,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 27 ch 1 | FX slot 5 |
 | all | cc 28 ch 1 | FX slot 6 |
 | all | cc 104 ch 1 | stop all |
-| all | cc 105 ch 1 | clip export |
+| all | cc 105 ch 1 | save to USB |
 | all | cc 106 ch 1 | half speed |
 | all | cc 107 ch 1 | double speed |
 
@@ -1534,7 +1534,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1545,7 +1545,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 108 ch 1 | SHIFT |
 | all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 75 ch any | quant mode |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1594,7 +1594,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1605,7 +1605,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 108 ch 1 | SHIFT |
 | all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 75 ch any | quant mode |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1678,7 +1678,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 63 ch any | SHIFT |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
-| all | cc 118 ch any | clip export |
+| all | cc 118 ch any | save to USB |
 | all | cc 116 ch any | stop all |
 | all | cc 65 ch any | sustain |
 | all | cc 66 ch any | clear all |
@@ -1727,7 +1727,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 63 ch any | SHIFT |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
-| all | cc 118 ch any | clip export |
+| all | cc 118 ch any | save to USB |
 | all | cc 116 ch any | stop all |
 | all | cc 13 ch 16 | FX slot 1 |
 | all | cc 14 ch 16 | FX slot 2 |
@@ -1761,7 +1761,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 118 ch 1 | Guitar FX bank |
 | 2 | note 119 ch 1 | LofiFx / granulator |
 | 2 | note 96 ch 1 | sustain |
-| 2 | note 97 ch 1 | clip export |
+| 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
 | 2 | note 99 ch 1 | clear all |
 | 2 | note 100 ch 1 | microrepeat 1/1 |
@@ -1772,7 +1772,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 108 ch 1 | SHIFT |
 | all | cc 105 ch 1 | stop all |
 | all | cc 116 ch any | stop all |
-| all | cc 117 ch any | clip export |
+| all | cc 117 ch any | save to USB |
 | all | cc 75 ch any | quant mode |
 | all | cc 103 ch any | half speed |
 | all | cc 102 ch any | double speed |
@@ -1840,7 +1840,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 105 ch 9 | SHIFT |
 | all | note 106 ch 9 | sustain |
 | all | note 107 ch 9 | stop all |
-| all | note 108 ch 9 | clip export |
+| all | note 108 ch 9 | save to USB |
 | all | cc 104 ch 9 | page 1 |
 | all | cc 105 ch 9 | page 2 |
 | all | cc 106 ch 9 | half speed |
@@ -1923,7 +1923,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 42 ch 1 | stop all |
 | all | cc 43 ch 1 | half speed |
 | all | cc 44 ch 1 | double speed |
-| all | cc 45 ch 1 | clip export |
+| all | cc 45 ch 1 | save to USB |
 | all | cc 46 ch 1 | SHIFT |
 | all | cc 58 ch 1 | microrepeat 1/1 |
 | all | cc 59 ch 1 | microrepeat 1/2 |
@@ -2089,7 +2089,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 31 ch any | FX slot 2 |
 | all | cc 27 ch any | SHIFT |
 | all | cc 106 ch any | stop all |
-| all | cc 108 ch any | clip export |
+| all | cc 108 ch any | save to USB |
 | all | cc 105 ch any | quant mode |
 | all | note 0-127 ch 1 | keys 0-127 |
 | all | pitch bend ch any | pitch bend (centre-sprung) |
@@ -2167,7 +2167,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 112 ch 1 | FX slot 8 |
 | all | cc 113 ch 1 | LP slope |
 | all | cc 20 ch 1 | stop all |
-| all | cc 22 ch 1 | clip export |
+| all | cc 22 ch 1 | save to USB |
 | all | cc 24 ch 1 | quant mode |
 | all | cc 25 ch 1 | half speed |
 | all | cc 26 ch 1 | double speed |
@@ -2216,7 +2216,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 30 ch 1 | microrepeat 1/8 |
 | all | note 31 ch 1 | microrepeat 1/16 |
 | all | note 93 ch 1 | stop all |
-| all | note 95 ch 1 | clip export |
+| all | note 95 ch 1 | save to USB |
 | all | note 86 ch 1 | quant mode |
 | all | note 91 ch 1 | half speed |
 | all | note 92 ch 1 | double speed |
@@ -2269,7 +2269,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 36-39 ch 11 | looper 1, looper 2, looper 3, looper 4 |
 | all | note 40-43 ch 11 | looper 5, looper 6, looper 7, looper 8 |
 | all | note 93 ch 1 | stop all |
-| all | note 95 ch 1 | clip export |
+| all | note 95 ch 1 | save to USB |
 | all | note 86 ch 1 | quant mode |
 | all | note 91 ch 1 | half speed |
 | all | note 92 ch 1 | double speed |
@@ -2385,7 +2385,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 41 ch 11 | looper 18 |
 | all | note 42 ch 11 | looper 19 |
 | all | note 43 ch 11 | looper 20 |
-| all | note 44 ch 11 | clip export |
+| all | note 44 ch 11 | save to USB |
 | all | note 45 ch 11 | quant mode |
 | all | note 46 ch 11 | input 1 route |
 | all | note 47 ch 11 | input 2 route |
@@ -2428,7 +2428,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 68-75 ch 1 | preset 9, preset 10, looper 17, looper 18, looper 19, looper 20, parameters, shuffle 4 |
 | all | note 76 ch 1 | SHIFT |
 | all | note 77 ch 1 | sustain |
-| all | note 78 ch 1 | clip export |
+| all | note 78 ch 1 | save to USB |
 | all | note 79 ch 1 | stop all |
 | all | note 80 ch 1 | clear all |
 | all | note 81 ch 1 | live pitch engage |
@@ -2451,9 +2451,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 40 ch 1 | microrepeat 1/16 |
 | all | cc 41 ch 1 | stop all |
 | all | cc 42 ch 1 | clear all |
-| all | cc 43 ch 1 | clip export |
+| all | cc 43 ch 1 | save to USB |
 | all | cc 49 ch 1 | SHIFT |
-| all | cc 86 ch 1 | clip export |
+| all | cc 86 ch 1 | save to USB |
 | all | cc 29 ch 1 | stop all |
 | all | cc 54 ch 1 | octave down (grid keys) |
 | all | cc 55 ch 1 | octave up (grid keys) |
@@ -2498,7 +2498,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 30 ch any | FX slot 3 (relative) |
 | all | cc 31 ch any | FX slot 4 (relative) |
 | all | cc 118 ch any | stop all |
-| all | cc 114 ch any | clip export |
+| all | cc 114 ch any | save to USB |
 | all | cc 115 ch any | quant mode |
 | all | cc 116 ch any | half speed |
 | all | cc 117 ch any | double speed |
@@ -2588,7 +2588,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 95 ch 1 | FX slot 8 |
 | all | cc 7 ch 1 | FX slot 7 |
 | all | cc 25 ch 1 | stop all |
-| all | cc 28 ch 1 | clip export |
+| all | cc 28 ch 1 | save to USB |
 | all | cc 22 ch 1 | half speed |
 | all | cc 23 ch 1 | double speed |
 | all | cc 80 ch 1 | SHIFT |
@@ -2636,7 +2636,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 38 ch 1 | Guitar FX bank |
 | all | cc 39 ch 1 | LofiFx / granulator |
 | all | cc 117 ch 1 | stop all |
-| all | cc 119 ch 1 | clip export |
+| all | cc 119 ch 1 | save to USB |
 | all | cc 114 ch 1 | quant mode |
 | all | cc 115 ch 1 | half speed |
 | all | cc 116 ch 1 | double speed |
@@ -2678,7 +2678,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 24 ch 1 | FX slot 3 |
 | all | cc 25 ch 1 | FX slot 4 |
 | all | cc 117 ch 1 | stop all |
-| all | cc 119 ch 1 | clip export |
+| all | cc 119 ch 1 | save to USB |
 | all | cc 114 ch 1 | quant mode |
 | all | cc 115 ch 1 | half speed |
 | all | cc 116 ch 1 | double speed |
@@ -2745,7 +2745,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 30 ch 1 | microrepeat 1/8 |
 | all | note 31 ch 1 | microrepeat 1/16 |
 | all | note 93 ch 1 | stop all |
-| all | note 95 ch 1 | clip export |
+| all | note 95 ch 1 | save to USB |
 | all | note 91 ch 1 | half speed |
 | all | note 92 ch 1 | double speed |
 | all | note 54 ch 1 | play mode |
