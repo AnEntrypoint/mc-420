@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=acc148ae9dffb392f142aee9e21e3056ad3af54f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=995866d2203424f8dfbf681e770408d5ff64b300">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1904,6 +1904,45 @@ rule is live on the device only after a hardware witness.</p>
 <p>CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for the sound. <code class="language-plaintext highlighter-rouge">ko2_device_match</code> takes a comma-separated list: the owner’s KO is an EP-133.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/loop-slip</code> runs the real engine. Before: shuffle moved a 4-beat loop over a 1-beat first loop by 2 beats (net) and a 16-beat loop over a 4-beat one by 4; a 100-sample step back moved it by exactly +1.000 beat. After: 0.000 in all eight cases, with stalls of 5000 and 60000 samples and one inside a take.</p>
+
+<p><strong>Hour run, same scenario as ADR-091’s matrix.</strong> 61 minutes, 175,671 clock ticks: the KO stayed within 0.82 ms of the loop in every minute (median error per minute), 0 bursts, 0 position changes while it played, latency 4.7 to 5.7 ms with no trend. The largest single error, 125.8 ms, is the clock-thread freeze the test injects.</p>
+
+<h2 id="adr-095--sound-starts-before-networking-and-sshd-2026-12-22-specsmc-420-efficiencymd-stage-6">ADR-095 — Sound starts before networking and sshd (2026-12-22, specs/mc-420-efficiency.md stage 6)</h2>
+
+<p><strong>Context.</strong> ADR-041 says no network on the way to the first audio block, but aloop’s service said <code class="language-plaintext highlighter-rouge">after local</code>, and Alpine’s <code class="language-plaintext highlighter-rouge">local</code> says <code class="language-plaintext highlighter-rouge">after *</code>. OpenRC therefore started every other service first and dropped aloop’s own <code class="language-plaintext highlighter-rouge">before sshd</code> without a message. The netboot image also had networking in the boot runlevel. Sound waited for eth0’s DHCP and for sshd to make its host key.</p>
+
+<p><strong>Decision.</strong> aloop is <code class="language-plaintext highlighter-rouge">need localmount; before autoap networking sshd</code>, autoap is <code class="language-plaintext highlighter-rouge">need localmount; before networking sshd</code>, and networking is in the default runlevel on every image. The boot runlevel, with <code class="language-plaintext highlighter-rouge">local</code> and the RT tuning in it, still ends before the default one starts, so nothing is lost. Adding <code class="language-plaintext highlighter-rouge">before networking</code> alone was tried first and changed nothing. <code class="language-plaintext highlighter-rouge">image/sound-first.sh</code> checks it in both image validators and in <code class="language-plaintext highlighter-rouge">test/sound-first</code>.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/efficiency/boot-vm.sh</code>: Alpine 3.20.3’s own packages and our netboot overlay in an emulated 4-core Cortex-A53. Seconds of VM time until the aloop process exists (emulated CPU, so compare the columns, not a Pi). The runs shared the host with others, so 1 to 3 s of each figure is load.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th style="text-align: right">before</th>
+      <th style="text-align: right">after</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>no DHCP server answers</td>
+      <td style="text-align: right">47.5</td>
+      <td style="text-align: right">26.0</td>
+    </tr>
+    <tr>
+      <td>end of <code class="language-plaintext highlighter-rouge">local</code> to aloop, no DHCP</td>
+      <td style="text-align: right">2.9</td>
+      <td style="text-align: right">1.3</td>
+    </tr>
+    <tr>
+      <td>DHCP server answers</td>
+      <td style="text-align: right">25.9 (run alone)</td>
+      <td style="text-align: right">26.0 (three at once)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>DHCP without an answer costs about 18 s, a real-time timeout, so a Pi loses the same. With an answer, networking and sshd now start after aloop, but the two runs are not comparable enough to give a gain. Not yet timed on a board.</p>
 
 
       </section>
