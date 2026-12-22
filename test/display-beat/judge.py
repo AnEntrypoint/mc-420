@@ -10,7 +10,7 @@ SLOWEST_MEDIAN_PRESS_MS = 60.0
 
 
 def rows(paths):
-    return [json.loads(line) for path in paths for line in pathlib.Path(path).read_text().splitlines() if line.startswith("{")]
+    return [json.loads(line.replace(":nan", ":NaN")) for path in paths for line in pathlib.Path(path).read_text().splitlines() if line.startswith("{")]
 
 
 def nan_free(value):
