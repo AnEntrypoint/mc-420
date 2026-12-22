@@ -98,6 +98,8 @@ fi
 [ "$STAGED" -gt 0 ] || { echo "no LV2 bundles staged for pin $PIN" >&2; exit 6; }
 
 install -m 755 "$BINARY" "$WORK/ovl/opt/aloop/aloop"
+rm -f "$WORK/ovl/opt/aloop/aloop.build"
+[ ! -f "$BINARY.build" ] || install -m 644 "$BINARY.build" "$WORK/ovl/opt/aloop/aloop.build"
 NEW="$WORK/aloop.apkovl.tar.gz"
 (cd "$WORK/ovl" && tar --numeric-owner -czf "$NEW" .)
 tar -tzf "$ARCHIVE" > "$WORK/entries.before"

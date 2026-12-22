@@ -1,0 +1,12 @@
+{
+  "roots": {
+    "aloop::worker(void*)": 250,
+    "SurgeSynthesizer::process()": 180
+  },
+  "never_run_by_aloop": [
+    "SurgeSynthesizer::processEnqueuedPatchIfNeeded()",
+    "SurgeSynthesizer::loadOscalgos()"
+  ],
+  "text_bytes": 6622904,
+  "text_growth_percent": 5
+}

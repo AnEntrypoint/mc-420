@@ -121,6 +121,7 @@ async function main() {
     const bin = path.join(dir, 'aloop');
     if (!fs.existsSync(bin)) throw new Error(`expected ${bin} in aloop-aarch64-musl artifact`);
     files.push({ local: bin, remote: '/opt/aloop/aloop', exec: true });
+    if (fs.existsSync(bin + '.build')) files.push({ local: bin + '.build', remote: '/opt/aloop/aloop.build' });
   }
   if (TARGET === 'guitar' || TARGET === 'both') {
     const runId = waitForArtifact(sha, 'guitar-lofi-fx-lv2', deadline);

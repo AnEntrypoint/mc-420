@@ -51,6 +51,11 @@ def profile_summary():
     return digest.hexdigest(), count
 
 
+def build_id():
+    notes = subprocess.run(['readelf', '-n', os.path.join(dist, 'aloop')], check=True, capture_output=True, text=True).stdout
+    return next(line.split('Build ID:')[1].strip() for line in notes.splitlines() if 'Build ID:' in line)
+
+
 def read(name):
     with open(os.path.join(build, name)) as f:
         return f.read().strip()
@@ -68,6 +73,7 @@ build_record = {
     'flags_sha256': flags_sha256(),
     'pgo_profile_sha256': profile_hash,
     'pgo_profiles': profile_count,
+    'build_id': build_id(),
     'aloop_sha256': file_sha256(os.path.join(dist, 'aloop')),
     'ci_image': os.environ.get('CI_IMAGE', ''),
     'run': f'{server}/{repo}/actions/runs/{run}' if run else '',

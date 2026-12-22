@@ -183,6 +183,10 @@ jobs:
       - name: Write aloop.build
         run: tools/ci-image/run.sh -e CI_IMAGE 'python3 tools/ci/provenance.py dist build'
 
+      - name: Codegen contract of the shipped binary (tools/ci/asm-contract.json)
+        run: tools/ci-image/run.sh 'python3 tools/ci/asm-contract.py dist/aloop' | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
       - name: Report the build
         run: |
           {
@@ -510,7 +514,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
-            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" > /dev/null
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" > /dev/null \
+            || echo "::warning::the latest tag stays where it is: GITHUB_TOKEN may not point a tag at a commit that changes workflow files; the release notes name the commit"
 
       - uses: softprops/action-gh-release@v2
         with:

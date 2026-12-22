@@ -640,6 +640,10 @@ fi
 set -o pipefail
 "$<TARGET_FILE:nonfinite_harness>" | node test/telemetry-json/verify-nonfinite.js
 ]==])
+  aloop_check("The binary reads its own build id and names its commit only from its own build record" [==[
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wl,--build-id test/build-identity/test.cpp -o "$T/build-identity"
+"$T/build-identity" "$(readelf -n "$T/build-identity" | sed -n 's/.*Build ID: //p')"
+]==])
   aloop_cxx(query_harness "-std=c++17 -O2 -Wall -Wextra -Werror -pthread test/telemetry-json/query-harness.cpp src/control/telemetry.cpp")
   aloop_check("Status queries are answered when they arrive, status.json is written at most once a second" "\"$<TARGET_FILE:query_harness>\"")
   aloop_check("Four device-only verifier names and gate" "node test/status-fields-verify/check-hardware-verifier-names.js")
