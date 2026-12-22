@@ -36,6 +36,8 @@ inline std::string cardIdOfDevice(const std::string& dev) {
     size_t colon = dev.find(':');
     if (colon == std::string::npos) return "";
     std::string rest = dev.substr(colon + 1);
+    static const std::string kCardKey = "CARD=";
+    if (rest.compare(0, kCardKey.size(), kCardKey) == 0) rest = rest.substr(kCardKey.size());
     size_t comma = rest.find(',');
     return comma == std::string::npos ? rest : rest.substr(0, comma);
 }

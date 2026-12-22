@@ -111,8 +111,14 @@ inline const char* shapeName(AudioSetup::Shape shape) {
     }
 }
 
-inline std::string pcmDeviceName(const std::string& cardId, int device) {
-    return "hw:" + cardId + "," + std::to_string(device < 0 ? 0 : device);
+inline bool needsHdmiPlugin(const SoundCard& c) {
+    const std::string named = lowerCased(c.id + " " + c.text);
+    return !c.usb && (named.find("vc4hdmi") != std::string::npos || named.find("vc4-hdmi") != std::string::npos);
+}
+
+inline std::string pcmDeviceName(const SoundCard& c, int device) {
+    const std::string number = std::to_string(device < 0 ? 0 : device);
+    return needsHdmiPlugin(c) ? "hdmi:CARD=" + c.id + ",DEV=" + number : "hw:" + c.id + "," + number;
 }
 
 inline const SoundCard* cardWithIndex(const std::vector<SoundCard>& cards, int index) {
@@ -124,11 +130,11 @@ inline const SoundCard* cardWithIndex(const std::vector<SoundCard>& cards, int i
 inline AudioSetup setupOfCards(const SoundCard* captureCard, const SoundCard* playbackCard) {
     AudioSetup s;
     if (captureCard) {
-        s.captureDev = pcmDeviceName(captureCard->id, captureCard->streams.captureDevice);
+        s.captureDev = pcmDeviceName(*captureCard, captureCard->streams.captureDevice);
         s.captureCardId = captureCard->id;
     }
     if (playbackCard) {
-        s.playbackDev = pcmDeviceName(playbackCard->id, playbackCard->streams.playbackDevice);
+        s.playbackDev = pcmDeviceName(*playbackCard, playbackCard->streams.playbackDevice);
         s.playbackCardId = playbackCard->id;
     }
     if (captureCard && playbackCard)
