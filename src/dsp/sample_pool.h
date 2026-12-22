@@ -17,14 +17,34 @@ public:
     static constexpr int kChunkMask = kChunkSamples - 1;
     static constexpr uint32_t kNone = 0xFFFFFFFFu;
 
+    static constexpr size_t kJournalSlotBytes = 256 * 1024;
+    static constexpr const char* kSharedPathVariable = "ALOOP_SHARED_POOL";
+
+    struct JournalRecovery {
+        bool found = false;
+        uint64_t sequence = 0;
+        size_t bytes = 0;
+    };
+
     SamplePool() = default;
     SamplePool(const SamplePool&) = delete;
     SamplePool& operator=(const SamplePool&) = delete;
     ~SamplePool() { destroy(); }
 
-    bool init(size_t bytes, bool futureLocked = false);
+    bool init(size_t bytes, bool futureLocked = false, size_t journalSlotBytes = kJournalSlotBytes);
+    bool initShared(const char* path, size_t bytes, bool futureLocked = false, size_t journalSlotBytes = kJournalSlotBytes);
     void destroy();
     void populate();
+
+    bool adopt(const uint32_t* chunks, size_t count);
+    bool publishJournal(const void* payload, size_t bytes);
+    JournalRecovery recoverJournal(void* out, size_t capacity) const;
+
+    bool shared() const { return m_sharedFd >= 0; }
+    bool resumed() const { return m_resumed; }
+    uint64_t generation() const { return m_generation; }
+    uint64_t recoveredJournalSequence() const { return m_recoveredJournalSequence; }
+    size_t journalSlotBytes() const { return m_journalSlotBytes; }
 
     uint32_t acquire() {
         uint64_t head = m_head.load(std::memory_order_acquire);
@@ -66,6 +86,15 @@ public:
     size_t bytes() const { return (size_t)m_count * sizeof(float) * kChunkSamples; }
 
 private:
+    static size_t chunkCountFor(size_t bytes);
+    bool initPrivate(size_t bytes, bool futureLocked);
+    bool attachShared(const char* path, size_t count, bool futureLocked, size_t journalSlotBytes);
+    void startAllFree(uint32_t count);
+    void rebuildFreeList();
+    void scanJournal();
+    bool journalSlotValid(int slot, uint64_t* sequence, size_t* bytes) const;
+    uint8_t* journalSlot(int slot) const { return m_journal + (size_t)slot * m_journalSlotStride; }
+
     float* m_base = nullptr;
     size_t m_mapBytes = 0;
     bool m_mapped = false;
@@ -76,9 +105,20 @@ private:
     std::atomic<uint64_t> m_head{kNone};
     std::atomic<uint32_t> m_free{0};
     std::atomic<uint64_t> m_exhausted{0};
+
+    void* m_mapping = nullptr;
+    int m_sharedFd = -1;
+    bool m_resumed = false;
+    uint64_t m_generation = 0;
+    uint64_t m_recoveredJournalSequence = 0;
+    uint8_t* m_journal = nullptr;
+    size_t m_journalSlotBytes = 0;
+    size_t m_journalSlotStride = 0;
+    int m_journalCurrentSlot = -1;
+    uint64_t m_journalNextSequence = 1;
 };
 
-void samplePoolConfigure(size_t bytes, bool futureLocked = false);
+void samplePoolConfigure(size_t bytes, bool futureLocked = false, size_t journalSlotBytes = SamplePool::kJournalSlotBytes);
 
 SamplePool& samplePool();
 
@@ -139,6 +179,27 @@ public:
             else std::memcpy(out + k, m_pool->chunk(c) + within, sizeof(float) * (size_t)run);
             k += run;
         }
+    }
+
+    int copyChunkMap(uint32_t* out, int capacity) const {
+        if (!m_map || capacity < m_top) return -1;
+        for (int i = 0; i < m_top; i++) out[i] = m_map[i];
+        return m_top;
+    }
+
+    bool adoptChunkMap(const uint32_t* chunks, int count) {
+        if (!m_map || m_held != 0 || count < 0 || count > m_slots) return false;
+        for (int i = 0; i < count; i++)
+            if (chunks[i] != SamplePool::kNone && chunks[i] >= m_pool->totalChunks()) return false;
+        int held = 0;
+        int top = 0;
+        for (int i = 0; i < count; i++) {
+            m_map[i] = chunks[i];
+            if (chunks[i] != SamplePool::kNone) { held++; top = i + 1; }
+        }
+        m_held = held;
+        m_top = top;
+        return true;
     }
 
     const float* chunkAt(int slot) const {
