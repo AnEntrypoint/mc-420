@@ -1092,16 +1092,12 @@ void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
         }
     }
 }
-void ApcGrid::onStopImmediate(unsigned, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     interruptHolds(kApcBtnStopAll);
     m_play.stopPattern();
     for (int lp = 0; lp < kLooperCount; lp++) {
-        if (m_looperRecording[lp]) {
-            float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
-            pushLooperCommand(LooperCommand::Kind::Finish, lp, widxNow);
-            m_looperRecording[lp] = false;
-        }
-        m_looperFinishTargetPending[lp] = 0.0f;
+        const bool stillOpen = m_looperRecording[lp] && m_looperFinishTargetPending[lp] <= 0.0f;
+        if (stillOpen) applyRecPlayCycle(lp, now_ms, ps, link, audio);
         m_looperPauseOthersOnFinish[lp] = false;
         setLooper(ps, lp, LooperField::Play, 0.0f);
         m_looperPlaying[lp] = false;
@@ -1807,9 +1803,12 @@ void ApcGrid::loadSynthDialDefaults() {
 }
 
 void ApcGrid::onSynthGesture(ParamStore& ps) {
-    m_synth->pitchBend(0);
-    setParam(ps, GridParam::PitchBend, 0.0f);
-    setParam(ps, GridParam::PitchBendEngaged, 0.0f);
+    const bool returnsTheKnobsOnly = m_synthEngaged && !m_synthKnobs;
+    if (!returnsTheKnobsOnly) {
+        m_synth->pitchBend(0);
+        setParam(ps, GridParam::PitchBend, 0.0f);
+        setParam(ps, GridParam::PitchBendEngaged, 0.0f);
+    }
     loadSynthDialDefaults();
     m_play.releaseDials();
     if (!m_synthEngaged) {

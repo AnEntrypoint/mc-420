@@ -523,6 +523,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
         const bool again = edges.retriggersKey(source, msg, lane);
         if (!edges.admit(source, msg, lane)) return;
+        if (again && grid.recordsDrumFrom(msg.d1)) return;
         if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
         dispatch(msg);
     };

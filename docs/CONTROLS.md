@@ -167,7 +167,7 @@ The pattern goes on playing in red and yellow, so an arp can be played over it. 
 
 Steps and patterns follow the first loop, as every other loop does. Before there is a loop they follow the Link beat. Drums, the keys sample and the granulator start on the exact sample; the synth starts within 16 samples (0.3 ms), because it renders in blocks of 32. Keys that would drive pitch-lock (no synth, no sample on the key, granulator off) are not repeated or recorded.
 
-STOP ALL, with or without SHIFT, stops every loop and the pattern at once and keeps them. CLEAR ALL stops the pattern and keeps it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
+STOP ALL, with or without SHIFT, stops every loop and the pattern at once and keeps them; a loop still recording is finished to its usual length first. CLEAR ALL stops the pattern and keeps it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
 
 ## Pad 38: the dials set the arp and the pattern
 
@@ -437,7 +437,7 @@ A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same prof
 | 3 s | blinking yellow | pairs: looks for a keyboard for up to 30 s and takes the strongest one |
 | press while it blinks yellow | | cancels |
 
-Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held. A remembered keyboard must prove itself with its saved key; one that has lost it (a factory reset) is left alone after three tries until it is paired again with the 3 s hold.
+Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held. A remembered keyboard must prove itself with its saved key; one that has lost it (a factory reset) is tried only once a minute after three refusals, until it is paired again with the 3 s hold.
 
 **Passkey.** An SMK-37 is tried with 123456. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
 

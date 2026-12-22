@@ -17,7 +17,7 @@ the engine-global `clear`/`speed` handling). This is the authoritative parity ma
 |---|---|---|---|
 | `LOOP_COMMAND_RECORD` (per track `TRACK_BASE 0x20`) | 0x80 / 0x20+i | `looper<i>/rec` | Faust `button("rec")` — record replaces the loop (NO overdub) |
 | `LOOP_COMMAND_PLAY` | 0x81 | `looper<i>/play` | Faust `checkbox("play")` — gates the looper output |
-| `LOOP_COMMAND_STOP` / `STOP_IMMEDIATE` | 0x03 / 0x02 | `cmd/stopall` | audio thread clears **every** `looper<i>/play` to 0 |
+| `LOOP_COMMAND_STOP` / `STOP_IMMEDIATE` | 0x03 / 0x02 | note 81 in `ApcGrid::onStopImmediate` | the grid finishes open takes, then clears **every** `looper<i>/play` to 0 and stops the pattern |
 | `LOOP_COMMAND_STOP_TRACK_BASE` | 0x40+i | `looper<i>/play`=0 | per-track stop = clearing that one play checkbox |
 | `LOOP_COMMAND_CLEAR_ALL` | 0x01 | `cmd/clearall` | engine-global — a plain `process()` signal input (3rd input), NOT a Faust UI zone — wipes all 20 loops |
 | `LOOP_COMMAND_ERASE_TRACK_BASE` | 0x60+i | `looper<i>/erase` | per-looper Faust `button("erase")` — wipes that one loop |
@@ -56,7 +56,7 @@ grid-locked, plays at 0.5×/2×). The `TRACK_BASE 0x20` / `STOP_TRACK_BASE 0x40`
 `ERASE_TRACK_BASE 0x60` families are 20 contiguous per-track slots, decoded directly in
 `ApcGrid`/`midi.cpp`. `config/controls.conf` currently binds only four controls:
 `note81 cmd/stopall`, `note70 cmd/halfspeed`, `note71 cmd/doublespeed`,
-`cc56 fx/lpslope`. Those four are remappable without a recompile; the pad and
+`cc56 fx/lpslope`. The grid takes note 81 on channel 1 itself; `cmd/stopall` from another control only silences the loops while it is held. The others are remappable without a recompile; the pad and
 knob decoding lives in C++.
 
 **`clear`/`speed` are process() signal inputs, not Faust UI zones (fixed in

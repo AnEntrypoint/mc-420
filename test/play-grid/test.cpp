@@ -570,6 +570,15 @@ void theSurfaceShowsWhatItDoes() {
     d.tap(kApcBtnStopAll);
     check(!d.grid->looperPlaying(0) && d.grid->looperHasContent(0), "stop all without SHIFT stops the loops, keeps them and says so");
 
+    d.commands.clear();
+    d.tap(kApcLooperNote(1));
+    d.wait(1900);
+    d.tap(kApcBtnStopAll);
+    check(d.grid->looperHasContent(1) && !d.grid->looperPlaying(1) && d.sent(LooperCommand::Kind::Finish, 1) == 1, "stop all finishes a recording loop and keeps the take");
+    d.wait(3000);
+    d.tap(kApcLooperNote(1));
+    check(d.sent(LooperCommand::Kind::Arm, 1) == 1 && d.sent(LooperCommand::Kind::Finish, 1) == 1, "and the next press plays it instead of recording over it");
+
     Desk dials;
     dials.makePattern();
     dials.tap(kApcParametersPadNote);
