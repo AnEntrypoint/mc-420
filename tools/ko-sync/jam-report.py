@@ -159,13 +159,29 @@ ko_minute = {k: round(max(v, key=abs), 1) for k, v in by_minute.items()}
 
 windows = [(t, v) for k, t, v in ev if k == 'w']
 raw = np.fromfile(d + '/bytes.log.windows', dtype=np.float32) if windows else np.zeros(0, np.float32)
-live, sampled = [], []
+live, sampled, late_readings = [], [], []
+LATE_READING_MS = 8.0
+CHIRP_HALF_WIDTH = 60
+
+
+def strongest_arrivals(m, count=3):
+    m, out = m.copy(), []
+    for _ in range(count):
+        i = int(m.argmax())
+        out.append([round(i / 48.0, 2), round(float(20 * np.log10(m[i] / (chirp @ chirp) + 1e-9)), 1)])
+        m[max(0, i - CHIRP_HALF_WIDTH):i + CHIRP_HALF_WIDTH] = 0
+    return out
+
+
 c = np.arange(480) / 48000.0
 chirp = np.sin(2 * np.pi * (1000.0 * c + 250000.0 * c * c))
 for (t, kind), a in zip(windows, raw[:len(raw) // 9600 * 9600].reshape(-1, 9600)):
     m = np.abs(np.correlate(a[:4800] if kind == 1 else a, chirp, 'valid'))
     if m.max() > 6 * np.median(m):
-        (live if kind == 1 else sampled).append((minute(t), float(m.argmax()) / 48.0))
+        at_ms = float(m.argmax()) / 48.0
+        (live if kind == 1 else sampled).append((minute(t), at_ms))
+        if at_ms > LATE_READING_MS:
+            late_readings.append({'minute': round(minute(t), 2), 'source': 'mic' if kind == 1 else 'sampler', 'arrivals_ms_db': strongest_arrivals(m)})
 
 
 def tenths(v):
@@ -217,7 +233,7 @@ res = {
     'punches_around_stop': len(around_stop), 'punch_not_as_at_stop': wrong_punch,
     'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
-    'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
+    'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled), 'readings_over_8_ms': late_readings,
     'percent_of_time': {'gate_above_floor': share_of_time(lambda r: r['gate'] > first_gate), 'round_trip_over_15_ms': share_of_time(lambda r: r['rt'] > 720), 'servo_64_over_the_usual': share_of_time(lambda r: r['servo'] > usual_servo + 64)},
     'injected_stalls': stall_recoveries(),
     'growth_per_5_min': {n: growth(n, g) for n, g in {
