@@ -1952,3 +1952,41 @@ The offset does not depend on the tempo or on the first loop's beat count. Aroun
 Drift: a one-beat loop on a four-beat first loop kept its place against the master phase within 0.04 samples over 400 s on both builds (beat lengths 21455.75 and 24735.75 samples), where the rounded length moved 30 to 38 ms an hour (archive#ko-hour-pi4-2026-12-22). Round trip by sound on 3b05b00e: 8.71 ms, 0 xruns.
 
 Early stops, first loop 4 beats of 500 ms, later takes of 1 and 4 beats stopped 250, 150, 100, 60 and 20 ms before the target and 20 and 100 ms after it: 3b05b00e gave 0.125 beat in 8 of the 10 early takes, 51b85f67 the right length in all 14. A one-beat take stopped 150 or 250 ms early is half a beat by the quantise list.
+
+<a id="instrument-witness-pi4-2026-12-22"></a>
+## Undo, performances, controllers and kits on the Pi 4, 2026-12-22 (archive#instrument-witness-pi4-2026-12-22)
+
+Netbooted 51b85f67, 2 x 128, APC Key 25, EP-40, a FAT stick; output captured at Scarlett input 1. 0 xruns in every row.
+
+| what | result |
+| --- | --- |
+| Clear-all, then SHIFT+PLAY 3 s later, four loops | all four play again; 23 samples from their old phase over about 11 s of capture, the drift of the two crystals; the KO was stopped for this one |
+| Clear-all right after the loop top (phase 0.006 to 0.029), four times | the band above 9 kHz ends at -36.8 to -57.3 dBFS peak against -36.4 to -37.2 while playing: no click above the material |
+| tcp/9401 client closed 300 ms into a held loop pad | the loop stays |
+| APC unbound and bound again on the USB bus, four times read | read again 40 to 70 ms after the bind; loops stay |
+| tcp/9401 at the Pi's Wi-Fi address | no token and a wrong token: 0 events and a refusal in the log; right token and loopback: accepted |
+| LED writes with 20 loops playing | 133 in 26 s: the metronome pad 104, the drum button 25, 4 the REC light; no loop light |
+| KO restarts | one per first loop, none for a clear-all |
+| Synth | the start-up probe reads 3908 us p99.9 for an 8-note chord on core 3, so it stays on the worker, three blocks ahead |
+
+Performances in format 2 (ADR-138), the same 20 loops, sampler states and pattern as the format 1 figures of archive#performance-save-pi4-2026-12-22:
+
+| | format 1, 91a593fb | format 2, 51b85f67 |
+| --- | ---: | ---: |
+| size of one save | 26.5 MB | 8.4 MB |
+| first save | 7.5 s | 3.0 s |
+| save again | 5.6 s | 0.7 s |
+| longest audio block while saving and after, us of 1333 | 474 | 390 |
+| longest audio block, load | 641 | 437 |
+
+The writer thread runs at nice 10 on core 2. The load is armed by one press and starts with the second; the loaded set showed 56 ms after it. A 1 s hold turned the light off and moved the folder to `.trash-`, SHIFT+PLAY brought it back.
+
+Kits, kick, snare and bass at velocity 127 every 0.3 s, at aloop's output:
+
+| kit | peak on ea358e85, dBFS | peak on 51b85f67, dBFS | samples over -0.1 dBFS, before and after |
+| --- | ---: | ---: | --- |
+| EDM | -0.01 | -0.99 | 1, 0 |
+| psytrance | -2.39 | -2.62 | 0, 0 |
+| lo-fi | -0.69 | -1.56 | 0, 0 |
+| boom bap | 0.00 | -1.15 | 191, 0 |
+| percussive | -0.58 | -1.13 | 0, 0 |
