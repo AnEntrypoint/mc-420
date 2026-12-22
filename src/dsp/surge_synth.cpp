@@ -657,7 +657,7 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
     if (!timed) return;
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     m_lastRenderNs = seconds * 1e9;
-    if (m_governs) govern(seconds, n);
+    if (m_governs && !m_inlinePinned) govern(seconds, n);
 }
 
 bool SurgeSynth::quiescentForInline(QueueEnds now) const {
@@ -674,6 +674,7 @@ double SurgeSynth::inlineLoadLimit() const {
 }
 
 void SurgeSynth::enterInline() {
+    flushDenormals();
     m_inline = true;
     m_inlineForced = false;
     m_concealed = false;
@@ -687,7 +688,7 @@ void SurgeSynth::renderInline(float* out, int n, QueueEnds due) {
     renderDirect(out, n, due);
     const double graphNs = m_graphP999Ns > 0.0 ? m_graphP999Ns : 0.0;
     const bool overBudget = m_lastRenderNs > 0.0 && m_periodNs > 0.0 && m_lastRenderNs + graphNs > kInlineShareOfPeriod * m_periodNs;
-    if (overBudget || m_fallbackForced) fallBackToWorker(out, n);
+    if (m_fallbackForced || (overBudget && !m_inlinePinned)) fallBackToWorker(out, n);
 }
 
 void SurgeSynth::fallBackToWorker(const float* lastOut, int n) {
