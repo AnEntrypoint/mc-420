@@ -152,9 +152,9 @@ def main():
     loudness = output_peak(sink_path, LOOP_SECONDS)
     expect(loudness > 0.01, 'the loops sound with the input silent: peak %.4f' % loudness)
     for run in (1, 2):
-        was = status(sock)[1]
-        length = was['master_len_samples']
+        length = status(sock)[1]['master_len_samples']
         top_before = top_of_phrase(sock, length)
+        was = status(sock)[1]
         expect(was['pool']['loop_journals'] > 0, 'run %d published %d journals' % (run - 1, was['pool']['loop_journals']))
         process.send_signal(signal.SIGKILL)
         process.wait()
@@ -167,7 +167,7 @@ def main():
                    back and back['pool'].get('loops_returned'), silent_for, back and back['pool'].get('frames_away')))
         time.sleep(3.0)
         now = status(sock)[1]
-        expect(picture(now) == picture(was), 'same loops, lengths, master and play states: %s' % picture(now))
+        expect(picture(now) == picture(was), 'same loops, lengths, latency biases, master and play states: %s against %s' % (picture(now), picture(was)))
         heard = output_peak(sink_path, LOOP_SECONDS)
         expect(abs(heard - loudness) < 0.1 * loudness, 'the returned loops sound as loud as before: peak %.4f against %.4f' % (heard, loudness))
         moved = distance_ms(top_of_phrase(sock, length), top_before, length)
