@@ -245,11 +245,11 @@ jobs:
 
   host-libraries:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install the LV2 and zlib headers
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config dosfstools
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config dosfstools busybox strace
       - name: Plugins run in place on the caller's buffer
         run: |
           B="$RUNNER_TEMP/lv2/testfx.lv2"; mkdir -p "$B"
@@ -276,3 +276,7 @@ jobs:
           mkfs.vfat -F 32 "$RUNNER_TEMP/stick.img" >/dev/null
           mkdir -p "$RUNNER_TEMP/stick"; sudo mount -o loop,uid="$(id -u)" "$RUNNER_TEMP/stick.img" "$RUNNER_TEMP/stick"
           sh test/performance-save/run.sh "$RUNNER_TEMP/stick"
+      - name: One REC save makes one syncfs, two fsyncs of the performances folder and one rename, on tmpfs and on FAT
+        run: |
+          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/usb"
+          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/stick"

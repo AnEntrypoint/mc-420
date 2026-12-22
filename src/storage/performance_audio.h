@@ -4,14 +4,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <numeric>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include <fcntl.h>
@@ -41,7 +39,6 @@ private:
 };
 
 constexpr uint32_t kWavHeaderBytes = 44;
-constexpr auto kPauseBetweenWrites = std::chrono::microseconds(500);
 
 class WavWriter {
 public:
@@ -77,9 +74,25 @@ public:
         m_put++;
     }
 
+    void putRun(const float* run, uint32_t n) {
+        if (!m_floats) {
+            for (uint32_t i = 0; i < n; i++) put(run[i]);
+            return;
+        }
+        while (n > 0) {
+            if (m_filled + 4 > sizeof m_buffer) flush();
+            const uint32_t room = (uint32_t)((sizeof m_buffer - m_filled) / 4);
+            const uint32_t take = std::min(room, n);
+            std::memcpy(m_buffer + m_filled, run, (size_t)take * 4);
+            m_filled += (size_t)take * 4;
+            m_put += take;
+            run += take;
+            n -= take;
+        }
+    }
+
     bool finish() {
         flush();
-        if (m_ok && fsync(m_fd) != 0) m_ok = false;
         if (m_fd >= 0 && close(m_fd) != 0) m_ok = false;
         m_fd = -1;
         return m_ok && m_put == m_frames;
@@ -96,7 +109,6 @@ private:
         }
         if (m_progress) m_progress->add(m_filled);
         m_filled = 0;
-        std::this_thread::sleep_for(kPauseBetweenWrites);
     }
 
     SaveProgress* m_progress;
@@ -124,6 +136,23 @@ public:
     double rate() const { return m_rate; }
     bool playsAsRecorded() const { return m_rate == 1.0; }
     uint32_t frames() const { return (uint32_t)std::max(1L, std::lround((double)m_length / m_rate)); }
+    uint32_t storedFromFrame() const {
+        if (!playsAsRecorded()) return frames();
+        return m_tailReady ? (uint32_t)std::min(m_length, (int)LoopEngine::kSeam) : 0u;
+    }
+
+    template <typename Out>
+    void render(Out& out) const {
+        const uint32_t total = frames(), stored = storedFromFrame();
+        for (uint32_t i = 0; i < stored; i++) out.put(at(i));
+        float run[1024];
+        for (uint32_t i = stored; i < total;) {
+            const uint32_t n = std::min<uint32_t>(total - i, (uint32_t)(sizeof run / sizeof run[0]));
+            m_take.track.copyRange((int)i, (int)n, run);
+            out.putRun(run, n);
+            i += n;
+        }
+    }
 
     float at(uint32_t frame) const {
         const double pos = std::fmod((double)frame * m_rate, (double)m_length);
@@ -325,9 +354,20 @@ inline uint64_t clipFileBytes(const Sampler::Clip& clip) {
     return clip.loaded ? kWavHeaderBytes + 2ull * (uint64_t)clip.len : 0;
 }
 
+template <typename Out>
+void copyTrack(const PoolTrack& track, int first, int count, Out& out) {
+    float run[1024];
+    for (int done = 0; done < count;) {
+        const int n = std::min(count - done, (int)(sizeof run / sizeof run[0]));
+        track.copyRange(first + done, n, run);
+        out.putRun(run, (uint32_t)n);
+        done += n;
+    }
+}
+
 inline bool writeClip(const std::string& path, const Sampler::Clip& clip, int sampleRate, SaveProgress& progress) {
     WavWriter out(path, sampleRate, false, (uint32_t)clip.len, &progress);
-    for (int i = 0; i < clip.len; i++) out.put(clip.track.read(clip.origin + i));
+    copyTrack(clip.track, clip.origin, clip.len, out);
     return out.finish();
 }
 
