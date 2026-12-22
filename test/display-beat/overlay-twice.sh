@@ -6,7 +6,7 @@ WORK=$(mktemp -d)
 cd "$WORK"
 FIRMWARE=https://raw.githubusercontent.com/raspberrypi/firmware/stable/boot
 status=0
-tree() { dtc -q -s -I dtb -O dts "$1.dtb" | sed '/^\t*phandle = /d' > "$1.dts"; }
+tree() { dtc -q -s -I dtb -O dts "$1.dtb" | sed '/^\t*phandle = /d; s/\( snd_bcm2835.enable_hdmi=0\)\1/\1/' > "$1.dts"; }
 for pair in bcm2710-rpi-3-b-plus:vc4-kms-v3d bcm2710-rpi-zero-2-w:vc4-kms-v3d bcm2711-rpi-4-b:vc4-kms-v3d-pi4 bcm2712-rpi-5-b:vc4-kms-v3d-pi5; do
     board=${pair%%:*}
     overlay=${pair##*:}
