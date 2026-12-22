@@ -229,7 +229,7 @@ void PerformanceStore::searchKits() {
     for (const std::string& pattern : m_kitFolders) {
         glob_t found{};
         std::string root;
-        if (glob(pattern.c_str(), GLOB_ONLYDIR, nullptr, &found) == 0 && found.gl_pathc > 0) root = found.gl_pathv[0];
+        if (glob(pattern.c_str(), 0, nullptr, &found) == 0 && found.gl_pathc > 0) root = found.gl_pathv[0];
         globfree(&found);
         if (root.empty()) continue;
         m_kitSearchesLeft = 0;
