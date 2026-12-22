@@ -68,8 +68,14 @@ ALOOP_REMEMBER_FAUST_MATH
 using PreDsp = aloopfaustpre::AloopPreDsp;
 using PostDsp = aloopfaustpost::AloopPostDsp;
 
-extern "C" [[gnu::noinline]] void measure_pre(PreDsp* d, int frames, float** in, float** out) { d->compute(frames, in, out); }
-extern "C" [[gnu::noinline]] void measure_post(PostDsp* d, int frames, float** in, float** out) { d->compute(frames, in, out); }
+extern "C" [[gnu::noinline]] void measure_pre(PreDsp* d, int frames, float** in, float** out) {
+    d->compute(frames, in, out);
+    __asm__ __volatile__("" ::: "memory");
+}
+extern "C" [[gnu::noinline]] void measure_post(PostDsp* d, int frames, float** in, float** out) {
+    d->compute(frames, in, out);
+    __asm__ __volatile__("" ::: "memory");
+}
 
 namespace {
 
