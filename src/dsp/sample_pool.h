@@ -95,6 +95,7 @@ public:
         m_map = new uint32_t[(size_t)m_slots];
         for (int i = 0; i < m_slots; i++) m_map[i] = SamplePool::kNone;
         m_held = 0;
+        m_top = 0;
     }
 
     int maxSamples() const { return m_maxSamples; }
@@ -149,6 +150,7 @@ public:
             c = m_pool->acquire();
             if (c == SamplePool::kNone) return false;
             m_held++;
+            if (slot >= m_top) m_top = slot + 1;
         }
         m_pool->chunk(c)[idx & SamplePool::kChunkMask] = v;
         return true;
@@ -177,6 +179,7 @@ public:
                         leadingZeros = run;
                     } else {
                         m_held++;
+                        if (slot >= m_top) m_top = slot + 1;
                     }
                 }
             }
@@ -189,20 +192,22 @@ public:
 
     void clear() {
         if (!m_map || m_held == 0) return;
-        for (int i = 0; i < m_slots; i++) {
+        for (int i = 0; i < m_top; i++) {
             if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; }
         }
         m_held = 0;
+        m_top = 0;
     }
 
     void releaseOutside(int firstSample, int endSample) {
         if (!m_map || m_held == 0) return;
         const int keepFirst = firstSample < 0 ? 0 : firstSample >> SamplePool::kChunkShift;
         const int keepEnd = endSample < 0 ? 0 : (endSample + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
-        for (int i = 0; i < m_slots; i++) {
+        for (int i = 0; i < m_top; i++) {
             if (i >= keepFirst && i < keepEnd) continue;
             if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; m_held--; }
         }
+        if (m_top > keepEnd) m_top = keepEnd;
     }
 
     int firstMagnitudeAtLeast(int from, int to, float magnitude) const {
@@ -254,6 +259,7 @@ public:
         if (tail != SamplePool::kNone) std::memcpy(out + headCount, src.m_pool->chunk(tail), sizeof(float) * (size_t)within);
         m_map[dstSlot] = dst;
         m_held++;
+        if (dstSlot >= m_top) m_top = dstSlot + 1;
         return true;
     }
 
@@ -263,6 +269,7 @@ public:
         std::swap(m_slots, other.m_slots);
         std::swap(m_maxSamples, other.m_maxSamples);
         std::swap(m_held, other.m_held);
+        std::swap(m_top, other.m_top);
     }
 
 private:
@@ -295,6 +302,7 @@ private:
     int m_slots = 0;
     int m_maxSamples = 0;
     int m_held = 0;
+    int m_top = 0;
 };
 
 }
