@@ -2,6 +2,7 @@
 #define ALOOP_CONTROLLER_TABLES_H
 
 #include "controller_rows.h"
+#include "play_mode.h"
 
 namespace aloop {
 
@@ -756,6 +757,8 @@ constexpr RowTable buildNanoPad2() {
         t.add(padNote(0, (uint8_t)(68 + 2 * i), apcPreset(i), Led::None));
         t.add(padNote(0, (uint8_t)(69 + 2 * i), scene3Top[i], Led::None));
     }
+    t.add(padNote(0, 84, (uint8_t)kApcPlayModePadNote, Led::None));
+    t.add(padNote(0, 85, (uint8_t)kApcParametersPadNote, Led::None));
     t.add(ccTo(0, 1, kApcAbsolutePitchCc));
     t.add(ccTo(0, 2, fxSlot(0)));
     return t;
@@ -866,6 +869,8 @@ constexpr RowTable buildXTouchMini() {
     t.add(padNote(ch, 5, kApcBtnHalfSpeed, Led::None));
     t.add(padNote(ch, 6, kApcBtnDoubleSpeed, Led::None));
     t.add(padNote(ch, 7, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(padNote(ch, 24, (uint8_t)kApcPlayModePadNote, Led::None));
+    t.add(padNote(ch, 25, (uint8_t)kApcParametersPadNote, Led::None));
     for (int i = 0; i < 8; i++) t.add(ccTo(ch, (uint8_t)(1 + i), fxSlot(i)));
     t.add(ccTo(ch, 9, kApcAbsolutePitchCc));
     t.add(ccTo(ch, 10, kApcLpSlopeCc));
@@ -1255,6 +1260,8 @@ constexpr RowTable buildMackie() {
     t.add(padNote(0, 95, kApcBtnClipRec, Led::Single));
     t.add(padNote(0, 91, kApcBtnHalfSpeed, Led::Single));
     t.add(padNote(0, 92, kApcBtnDoubleSpeed, Led::Single));
+    t.add(padNote(0, 54, (uint8_t)kApcPlayModePadNote, Led::None));
+    t.add(padNote(0, 55, (uint8_t)kApcParametersPadNote, Led::None));
     for (int i = 0; i < 8; i++) t.add(rowOf(kPitchBend, (int8_t)i, 0, 127, kControlChange, kApcPadChannel, fxSlot(i), true, Xform::Same, Led::None, cOff, 0));
     t.add(rowOf(kPitchBend, 8, 0, 127, kControlChange, kApcPadChannel, kApcLpSlopeCc, true, Xform::Same, Led::None, cOff, 0));
     for (int i = 0; i < 8; i++) t.add(relTo(0, (uint8_t)(16 + i), apcKnob(i), Xform::RelativeSigned));

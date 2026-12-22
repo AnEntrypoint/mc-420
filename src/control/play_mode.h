@@ -7,6 +7,8 @@
 
 namespace aloop {
 
+constexpr int kApcPlayModePadNote = 30;
+constexpr int kApcParametersPadNote = 38;
 constexpr unsigned kPlayDoubleTapMs = 400;
 constexpr float kPlayPositionLightBeats = 0.25f;
 
