@@ -7,27 +7,19 @@ RATE_MIN_HZ = 0.1;
 DECADES     = 2.0;
 lfoRateHz   = RATE_MIN_HZ * pow(10.0, DECADES * BANKSPEED);
 
-lfoUni = (os.osc(lfoRateHz) + 1.0) * 0.5;
+lfoSine = os.osc(lfoRateHz);
 
-SWEEP_MIN_HZ = 200.0;
-SWEEP_MAX_HZ = 2000.0;
-sweepHz = SWEEP_MIN_HZ + lfoUni * (SWEEP_MAX_HZ - SWEEP_MIN_HZ);
+allpassCoeffSweeping200To2000HzAt48kHz(s) = -0.86546373135 + s*(0.10302622264 + s*(-0.0052522095796 + s*(0.00038691339832 + s*(-2.5984786127e-05 + s*1.8051996959e-06))));
 
-SR = 48000.0;
-PI = 3.14159265;
-apCoeff(fc) = (t - 1.0) / (t + 1.0)
-with { t = tan(PI * fc / SR); };
-
-allpass1(fc, x) = (blk ~ si.bus(2)) : (!,_)
+allpass1(a, x) = (blk ~ si.bus(2)) : (!,_)
 with {
-    a = apCoeff(fc);
     blk(xprev, yprev) = x, y
     with {
         y = a*x + xprev - a*yprev;
     };
 };
 
-apStage(x) = allpass1(sweepHz, x);
+apStage(x) = allpass1(allpassCoeffSweeping200To2000HzAt48kHz(lfoSine), x);
 apCascade(x) = x : apStage : apStage : apStage : apStage : apStage : apStage;
 
 phaserMix(x) = x + PHASERAMT * (apCascade(x) - x);
