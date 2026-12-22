@@ -52,7 +52,9 @@ public:
         } else if (src.haveLink) {
             span.beatsPerSample = src.linkBeatsPerSample;
             const double error = src.linkBeat - m_next;
-            at = m_valid && std::fabs(error) < kTimelineJumpBeats ? m_next + error * kLinkPull : src.linkBeat;
+            const double blockBeats = (double)frames * src.linkBeatsPerSample;
+            const bool pulledIn = m_valid && std::fabs(error) < blockBeats;
+            at = pulledIn ? m_next + error * kLinkPull : src.linkBeat;
         } else {
             span.beatsPerSample = src.freeBeatsPerSample;
             if (!m_valid) at = 0.0;
