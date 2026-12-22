@@ -1,0 +1,73 @@
+name: budget
+
+on:
+  workflow_call:
+    inputs:
+      artifact-run:
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      artifact-run:
+        description: 'run id whose surge-bench-aarch64-musl and delayverb-lv2 artifacts are counted; empty takes them from this run'
+        default: ''
+
+jobs:
+  instructions-per-block:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      ARTIFACT_RUN: ${{ inputs.artifact-run || github.run_id }}
+      ARTIFACT_TOKEN: ${{ inputs.artifact-run && github.token || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: surge-bench-aarch64-musl
+          path: build/budget-inputs/surge
+          run-id: ${{ env.ARTIFACT_RUN }}
+          github-token: ${{ env.ARTIFACT_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: delayverb-lv2
+          path: build/budget-inputs/lv2/delayverb-lv2
+          run-id: ${{ env.ARTIFACT_RUN }}
+          github-token: ${{ env.ARTIFACT_TOKEN }}
+
+      - name: Count instructions per 64-frame block of every audio stage under callgrind, with the aloop target's flags
+        id: count
+        run: tools/ci-image/run.sh 'python3 tools/efficiency/budget.py count build/budget-inputs build/budget'
+
+      - name: Compare with tools/efficiency/budget.json and the stated Budget lines
+        if: always() && hashFiles('build/budget/measured.tsv') != ''
+        run: |
+          status=0
+          python3 tools/efficiency/budget.py check build/budget/measured.tsv build/budget/summary.md build/budget/budget-proposed.json || status=$?
+          cat build/budget/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: budget
+          path: |
+            build/budget/measured.tsv
+            build/budget/summary.md
+            build/budget/budget-proposed.json
+            build/budget/aloop-flags.txt
+            build/budget/where
+          if-no-files-found: ignore
+          retention-days: 14

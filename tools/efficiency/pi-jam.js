@@ -8,11 +8,13 @@ const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v === undefined ? '1' : v];
 }));
 if (!opts.host) {
-  console.error('usage: node tools/efficiency/pi-jam.js --host=<device ip> [--seconds=1200] [--seed=1] [--out=<telemetry.jsonl>]');
+  console.error('usage: node tools/efficiency/pi-jam.js --host=<device ip> [--seconds=1200] [--seed=1] [--out=<telemetry.jsonl>] [--telemetry-port=4445] [--midi-port=9401]');
   process.exit(2);
 }
 const host = opts.host;
 const seconds = Number(opts.seconds || 1200);
+const telemetryPort = Number(opts['telemetry-port'] || 4445);
+const midiPort = Number(opts['midi-port'] || 9401);
 const CYCLE_MS = 240000;
 const SHIFT = 0x62, CLEAR_ALL = 0x5b, SYNTH_PAD = 69, DUB_BANK = 67, GUITAR_BANK = 68;
 const PUNCH = [70, 71], REPEATS = [82, 83, 84, 85, 86], KNOBS = [48, 49, 50, 51, 53, 54, 55, 57];
@@ -34,16 +36,18 @@ function status() {
     const s = dgram.createSocket('udp4');
     const t = setTimeout(() => { s.close(); resolve(null); }, 900);
     s.on('message', (m) => { clearTimeout(t); s.close(); resolve(JSON.parse(m)); });
-    s.send('status', 4445, host);
+    s.send('status', telemetryPort, host);
   });
 }
 
 (async () => {
-  const midi = net.connect({ host, port: 9401 });
+  const midi = net.connect({ host, port: midiPort });
   await new Promise((resolve, reject) => { midi.once('connect', resolve); midi.once('error', reject); });
   midi.setNoDelay(true);
   midi.write(Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''));
-  const send = (...bytes) => midi.write(Buffer.from(bytes));
+  let injected = 0;
+  const send = (...bytes) => { injected += bytes.length / 3; midi.write(Buffer.from(bytes)); };
+  const progress = setInterval(() => process.stderr.write('PI_JAM_SENT ' + injected + '\n'), 250);
   const tap = async (n, ms = 40) => { send(0x90, n, 127); await sleep(ms); send(0x80, n, 0); };
   const play = async (n, ms) => { send(0x91, n, 60 + Math.floor(random() * 60)); await sleep(ms); send(0x81, n, 0); };
   const samples = [];
@@ -58,7 +62,7 @@ function status() {
   })();
   const first = await status();
   if (!first) throw new Error('no telemetry from ' + host);
-  if (!first.synth.engaged) {
+  if (!(first.synth && first.synth.engaged)) {
     send(0x90, SHIFT, 127); await sleep(150); await tap(SYNTH_PAD); await sleep(150); send(0x80, SHIFT, 0); await sleep(800);
   }
   const start = Date.now();
@@ -105,6 +109,8 @@ function status() {
   await sleep(500);
   running = false;
   await polling;
+  clearInterval(progress);
+  process.stderr.write('PI_JAM_SENT ' + injected + '\n');
   midi.end();
   if (opts.out) fs.writeFileSync(opts.out, samples.map((x) => JSON.stringify(x)).join('\n') + '\n');
   const last = samples[samples.length - 1].s;
@@ -119,5 +125,6 @@ function status() {
     core_busy_max: first.core_busy.map((_, i) => Math.max(...values((s) => s.core_busy[i]))),
     core_busy_median: first.core_busy.map((_, i) => quantile(values((s) => s.core_busy[i]), 0.5)),
     round_trip_frames: [quantile(roundTrip, 0.05), quantile(roundTrip, 0.5), quantile(roundTrip, 0.95)],
+    injected_messages: injected, midi_events: last.midi.events - first.midi.events,
   }));
 })().catch((e) => { console.error('PI_JAM FAILED ' + e.message); process.exit(1); });

@@ -1,0 +1,241 @@
+name: rig
+
+on:
+  workflow_call:
+    inputs:
+      artifact-run:
+        type: string
+        default: ''
+      base-run:
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      artifact-run:
+        description: 'run id whose aloop-aarch64-musl is played; empty takes it from this run'
+        default: ''
+      base-run:
+        description: 'run id whose sound-render the ledger compares against; empty takes the render of the nearest first-parent ancestor'
+        default: ''
+
+jobs:
+  ledger:
+    name: sound ledger, determinism, jam and kick grid under virtual time
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    concurrency:
+      group: rig-ledger-${{ github.ref }}-${{ inputs.artifact-run || github.run_id }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    env:
+      ARTIFACT_RUN: ${{ inputs.artifact-run || github.run_id }}
+      ARTIFACT_TOKEN: ${{ inputs.artifact-run && github.token || '' }}
+      GH_TOKEN: ${{ github.token }}
+      LEDGER_BASE_RUN: ${{ inputs.base-run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: build/rig/bin
+          run-id: ${{ env.ARTIFACT_RUN }}
+          github-token: ${{ env.ARTIFACT_TOKEN }}
+
+      - name: Name the commit the binary was built from
+        id: head
+        env:
+          GIVEN_RUN: ${{ inputs.artifact-run }}
+        run: |
+          sha=$GITHUB_SHA
+          [ -z "$GIVEN_RUN" ] || sha=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GIVEN_RUN" -q .head_sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          git log -1 --format=%B "$sha" > build/rig/message.txt
+          chmod +x build/rig/bin/aloop
+          echo "Binary from $sha (run $ARTIFACT_RUN)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Address randomisation off, so equal seeds give equal renders
+        run: sudo sysctl -w kernel.randomize_va_space=0
+
+      - name: Render the ledger session twice at once under virtual time
+        run: tools/ci-image/run.sh 'sh tools/sound-ledger/render-pair.sh build/rig/bin/aloop build/rig'
+
+      - name: Render times and digests
+        if: always()
+        run: |
+          echo "${{ steps.head.outputs.sha }}" > build/rig/first/commit
+          {
+            echo "### Virtual-time renders"
+            echo
+            for run in first second; do
+              took=$(grep -h '^real_seconds=' "build/rig/$run/jam-report.txt" 2> /dev/null) || took='no render'
+              digest=$(sha256sum < "build/rig/$run/out.wav" 2> /dev/null | cut -c1-16) || digest=none
+              clock=$(grep -h '\[vclock\] player left at' "build/rig/$run/aloop.log" 2> /dev/null | tail -1) || clock='no virtual clock line'
+              echo "- $run: $took, out.wav sha256 $digest, $clock"
+            done
+            echo
+            echo "bytes.log records by kind (first render): $(cut -d' ' -f1 build/rig/first/bytes.log 2> /dev/null | sort | uniq -c | tr -s ' \n' ' ')"
+            echo
+            echo '    '"$(grep -h 'midi-clock\|\[audio\] instrument\|\[vclock\]\|\[shim\]' build/rig/first/aloop.log 2> /dev/null | head -40 | sed 's/^/    /')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Equal seeds give equal renders
+        run: |
+          if tools/ci-image/run.sh 'python3 tools/sound-ledger/ledger.py same build/rig/first build/rig/second' > build/rig/same.txt; then
+            echo "Both renders are equal bit for bit (out.wav, loop grid, moves, MIDI clock, saved files)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "**The two renders differ**"; echo; sed 's/^/    /' build/rig/same.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Upload the logs of a failed render
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rig-render-logs
+          path: |
+            build/rig/*/jam-report.txt
+            build/rig/*/aloop.log
+            build/rig/*/bytes.log
+            build/rig/same.txt
+          retention-days: 7
+
+      - name: Upload the render
+        uses: actions/upload-artifact@v4
+        with:
+          name: sound-render
+          path: |
+            build/rig/first/commit
+            build/rig/first/render.json
+            build/rig/first/out.wav
+            build/rig/first/jam.jsonl
+            build/rig/first/bytes.log
+            build/rig/first/aloop.log
+            build/rig/first/jam-report.txt
+            build/rig/first/usb
+          retention-days: 30
+
+      - name: Jam and play reports, kick grid over the bass part
+        if: always() && hashFiles('build/rig/first/out.wav') != ''
+        run: |
+          kick=$(sed -n 's/^LEDGER_KICK_SECONDS=//p' tools/sound-ledger/session.env)
+          tools/ci-image/run.sh "python3 tools/ko-sync/kick-grid.py build/rig/first/out.wav --seconds $kick" > build/rig/kick-grid.txt 2>&1 || true
+          {
+            echo "### Jam report"; echo; sed 's/^/    /' build/rig/first/jam-report.txt
+            echo; echo "### Kick grid (first part, synthetic bass in)"; echo; sed 's/^/    /' build/rig/kick-grid.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the parent's render
+        id: base
+        run: |
+          if bash tools/sound-ledger/fetch.sh parent build/rig/base "${{ steps.head.outputs.sha }}"; then
+            echo "commit=$(cat build/rig/base/commit)" >> "$GITHUB_OUTPUT"
+          else
+            echo "No earlier render to compare with; this render becomes the next commit's base" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sound ledger against the parent
+        if: steps.base.outputs.commit != ''
+        env:
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
+        run: |
+          tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/base build/rig/first --gate --message build/rig/message.txt --result build/rig/ledger-result.json --summary '$GITHUB_STEP_SUMMARY' --title 'Sound ledger: ${{ steps.head.outputs.sha }} against $BASE_COMMIT'"
+
+      - name: Cumulative difference from the reference
+        if: always() && hashFiles('build/rig/first/render.json') != ''
+        run: |
+          ref=$(jq -r '.reference // empty' tools/sound-ledger/ledger.json)
+          if [ -z "$ref" ]; then
+            echo "No sound reference yet (tools/sound-ledger/ledger.json)" >> "$GITHUB_STEP_SUMMARY"
+          elif bash tools/sound-ledger/fetch.sh reference build/rig/reference "$ref"; then
+            tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/reference build/rig/first --summary '$GITHUB_STEP_SUMMARY' --title 'Cumulative since the reference $ref'" > /dev/null
+          else
+            echo "::warning::release sound-ref-$ref is missing"
+          fi
+
+      - name: A reference move records the cumulative difference and publishes the new reference
+        if: steps.base.outputs.commit != '' && hashFiles('build/rig/ledger-result.json') != ''
+        env:
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
+          HEAD_COMMIT: ${{ steps.head.outputs.sha }}
+        run: |
+          git diff --quiet "$HEAD_COMMIT~1" "$HEAD_COMMIT" -- tools/sound-ledger/ledger.json && exit 0
+          old=$(git show "$HEAD_COMMIT~1:tools/sound-ledger/ledger.json" | jq -r '.reference // empty')
+          new=$(jq -r '.reference // empty' tools/sound-ledger/ledger.json)
+          [ "$old" != "$new" ] || exit 0
+          result=
+          if [ -n "$old" ]; then
+            bash tools/sound-ledger/fetch.sh reference build/rig/old-reference "$old"
+            tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/old-reference build/rig/base --result build/rig/move.json --title 'Reference move $old to $new'" >> "$GITHUB_STEP_SUMMARY"
+            result=--result=build/rig/move.json
+          fi
+          tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py move-check tools/sound-ledger/ledger.json $BASE_COMMIT $result"
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! timeout 60 gh release view "sound-ref-$new" > /dev/null 2>&1; then
+            tar -cf build/rig/sound-render.tar -C build/rig/base .
+            timeout 600 gh release create "sound-ref-$new" build/rig/sound-render.tar --target "$new" --title "sound reference $new" \
+              --notes "Render of the sound ledger session by the binary of $new; tools/sound-ledger/ledger.json names it as the reference."
+          fi
+
+  sanitizers:
+    name: ${{ matrix.sanitizer }} sanitizer under the virtual-time jam
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [realtime, thread]
+    concurrency:
+      group: rig-${{ matrix.sanitizer }}-${{ github.ref }}-${{ inputs.artifact-run || github.run_id }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - name: Restore the Surge source
+        uses: actions/cache@v4
+        with:
+          path: .surge-src
+          key: surge-src-${{ hashFiles('tools/surge/**') }}
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.sanitizer }}-${{ hashFiles('src/**', 'dsp/**', 'effects/**', 'tools/surge/**') }}
+          restore-keys: ccache-${{ matrix.sanitizer }}-
+
+      - name: Build aloop with clang 20 and -fsanitize=${{ matrix.sanitizer }}
+        run: tools/ci-image/run.sh 'CCACHE_MAXSIZE=2G sh tools/ko-sync/sanitize.sh ${{ matrix.sanitizer }} build/${{ matrix.sanitizer }} build/${{ matrix.sanitizer }}-jam 0 build-only'
+
+      - name: Address layout the thread sanitizer can map on arm64
+        run: sudo sysctl -w vm.mmap_rnd_bits=28 kernel.randomize_va_space=0
+
+      - name: Play the jam under virtual time and list every report
+        run: tools/ci-image/run.sh 'sh tools/ko-sync/sanitize.sh ${{ matrix.sanitizer }} build/${{ matrix.sanitizer }} build/${{ matrix.sanitizer }}-jam ${{ matrix.sanitizer == 'thread' && 60 || 120 }}'
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.sanitizer }}-sanitizer-reports
+          path: |
+            build/${{ matrix.sanitizer }}-jam/report*
+            build/${{ matrix.sanitizer }}-jam/jam.txt
+            build/${{ matrix.sanitizer }}-jam/jam/aloop.log
+          retention-days: 14

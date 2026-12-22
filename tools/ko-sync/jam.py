@@ -7,11 +7,13 @@ import sys
 import threading
 import time
 
+from jam_clock import clock_for
+
 out, port, seconds, seed = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
 rng = random.Random(seed)
-fifo = os.open(out + '/apc.fifo', os.O_RDWR | os.O_NONBLOCK)
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.settimeout(0.5)
+clock = clock_for(out, sock)
 log = open(out + '/jam.jsonl', 'w')
 lock = threading.Lock()
 latest = {}
@@ -25,47 +27,58 @@ def note(row):
         log.write(json.dumps(row) + '\n')
 
 
+def take_status(data):
+    s = json.loads(data)
+    t = clock.now_ns()
+    latest.update(s)
+    lp, ck = s['loopers'], s['sample_clock']
+    rss = 0
+    with open('/proc/%d/statm' % pid) as f:
+        rss = int(f.read().split()[1]) * 4
+    note({'t': t, 'n': ck['audio_samples'], 'mp': ck['master_phase_samples'], 'arm': ck['last_take_arm_sample'], 'ml': s['master_len_samples'],
+          'rb': s['recorded_beats'], 'wl': lp['wraplen'], 'rp': lp['readpos'], 'wi': lp['writeidx'], 'sf': lp['stateflags'], 'lb': lp['latencybias'],
+          'rec': lp['rec'], 'play': lp['play'], 'sp': s['eff_speed'], 'sh': s['groove']['shuffle'], 'gate': s['playback_gate_samples'],
+          'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
+          'skip': s.get('skipped_frames', 0), 'free': s['pool']['free'], 'midi_us': s['midi']['max_input_us'], 'led_us': s['midi']['max_led_us'],
+          'led_def': s['midi']['led_deferred'], 'ev': s['midi']['events'], 'clk': s.get('midi_clock'), 'busy': s['core_busy'], 'bpm': s['link']['bpm'],
+          'drops': s['pool']['exhausted'], 'rss': rss, 'pl': s.get('play'), 'shape': s.get('instrument_shape'), 'cap': s.get('instrument_capture'),
+          'pb': s.get('instrument_playback'), 'states': s.get('sampler_states')})
+
+
+def take_status_if_whole(data):
+    try:
+        take_status(data)
+    except ValueError:
+        pass
+
+
 def poll():
     while not stopping.is_set():
         begun = time.monotonic_ns()
         try:
             sock.sendto(b'status', ('127.0.0.1', port))
-            s = json.loads(sock.recv(65535))
+            take_status(sock.recv(65535))
         except (OSError, ValueError):
             continue
-        t = time.monotonic_ns()
-        latest.update(s)
-        lp, ck = s['loopers'], s['sample_clock']
-        rss = 0
-        with open('/proc/%d/statm' % pid) as f:
-            rss = int(f.read().split()[1]) * 4
-        note({'t': t, 'n': ck['audio_samples'], 'mp': ck['master_phase_samples'], 'arm': ck['last_take_arm_sample'], 'ml': s['master_len_samples'],
-              'rb': s['recorded_beats'], 'wl': lp['wraplen'], 'rp': lp['readpos'], 'wi': lp['writeidx'], 'sf': lp['stateflags'], 'lb': lp['latencybias'],
-              'rec': lp['rec'], 'play': lp['play'], 'sp': s['eff_speed'], 'sh': s['groove']['shuffle'], 'gate': s['playback_gate_samples'],
-              'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
-              'skip': s.get('skipped_frames', 0), 'free': s['pool']['free'], 'midi_us': s['midi']['max_input_us'], 'led_us': s['midi']['max_led_us'],
-              'led_def': s['midi']['led_deferred'], 'ev': s['midi']['events'], 'clk': s.get('midi_clock'), 'busy': s['core_busy'], 'bpm': s['link']['bpm'],
-              'drops': s['pool']['exhausted'], 'rss': rss, 'pl': s.get('play'), 'shape': s.get('instrument_shape'), 'cap': s.get('instrument_capture'),
-              'pb': s.get('instrument_playback'), 'states': s.get('sampler_states')})
         time.sleep(max(0.0, 0.1 - (time.monotonic_ns() - begun) * 1e-9))
 
 
 def send(*b):
-    os.write(fifo, bytes(b))
+    clock.send(bytes(b))
 
 
 def did(what, **more):
-    note({'t': time.monotonic_ns(), 'did': what, **more})
+    note({'t': clock.now_ns(), 'did': what, **more})
 
 
 def tap(n, hold=0.03, ch=0):
     send(0x90 | ch, n, 127)
-    time.sleep(hold)
+    clock.sleep(hold)
     send(0x80 | ch, n, 0)
 
 
 def until(t):
-    time.sleep(max(0.0, t - time.monotonic()))
+    clock.sleep(max(0.0, t - clock.now()))
 
 
 def content():
@@ -79,7 +92,7 @@ bounce_s = float(os.environ.get('KO_BOUNCE_MS', '0')) / 1000.0
 
 def record(slot, beats):
     did('record', slot=slot, beats=beats)
-    start = time.monotonic()
+    start = clock.now()
     tap(PADS[slot])
     until(start + beats * beat_s + rng.uniform(-0.04, 0.04))
     tap(PADS[slot])
@@ -95,19 +108,19 @@ def first_loop():
     if bounce_s > 0.0:
         did('bounce', slot=slot)
         tap(PADS[slot], bounce_s / 2)
-        time.sleep(bounce_s / 2)
+        clock.sleep(bounce_s / 2)
         tap(PADS[slot], bounce_s / 2)
-        time.sleep(0.5)
-        note({'t': time.monotonic_ns(), 'bounced': latest['link']['bpm'], 'ml': latest['master_len_samples']})
+        clock.sleep(0.5)
+        note({'t': clock.now_ns(), 'bounced': latest['link']['bpm'], 'ml': latest['master_len_samples']})
     record(slot, beats)
-    time.sleep(0.5)
+    clock.sleep(0.5)
 
 
 def clear():
     did('clear')
     tap(0x5B, 0.1)
     owned.clear()
-    time.sleep(0.6)
+    clock.sleep(0.6)
     first_loop()
     if playing_pattern:
         tap(PLAY_MODE)
@@ -141,7 +154,7 @@ def knobs():
     did('knob', cc=k)
     for v in list(range(0, 127, 3)) + list(range(126, -1, -3)):
         send(0xB0, k, v)
-        time.sleep(0.004)
+        clock.sleep(0.004)
     if k in (50, 51):
         send(0xB0, k, 127)
 
@@ -151,7 +164,7 @@ def keys():
     for _ in range(rng.randrange(3, 16)):
         n = rng.randrange(48, 73)
         send(0x91, n, rng.randrange(40, 127))
-        time.sleep(rng.uniform(0.03, 0.2))
+        clock.sleep(rng.uniform(0.03, 0.2))
         send(0x81, n, 0)
 
 
@@ -163,7 +176,7 @@ def shuffle():
 
 def shuffle_brushed():
     shuffle()
-    time.sleep(rng.uniform(0.5, 6.0))
+    clock.sleep(rng.uniform(0.5, 6.0))
     if latest['groove']['shuffle']:
         tap([15, 23, 31, 39][latest['groove']['shuffle'] - 1])
 
@@ -182,22 +195,22 @@ def punch_around_stop():
     beat = latest['master_len_samples'] / max(1, latest['recorded_beats']) / 48000.0
     beats = next(b for b in (2, 4, 8, 16) if b * beat * 0.2 > 0.35)
     tap(PADS[slot])
-    time.sleep(beats * beat * 0.8 - 0.15)
+    clock.sleep(beats * beat * 0.8 - 0.15)
     if held_at_stop:
         send(0x90, pad, 127)
-    time.sleep(0.12)
+    clock.sleep(0.12)
     tap(PADS[slot])
     owned.add(slot)
-    time.sleep(0.08)
+    clock.sleep(0.08)
     if held_at_stop:
         send(0x80, pad, 0)
     else:
         send(0x90, pad, 127)
-    time.sleep(beats * beat * 0.2 + 0.2)
+    clock.sleep(beats * beat * 0.2 + 0.2)
     send(0x80, pad, 0)
-    time.sleep(0.2)
+    clock.sleep(0.2)
     did('punch_around_stop', slot=slot, held_at_stop=held_at_stop, wanted=(0.5 if pad == 70 else 2.0) if held_at_stop else 1.0)
-    time.sleep(1.5)
+    clock.sleep(1.5)
 
 
 def bank():
@@ -218,9 +231,15 @@ def resample():
         return
     did('resample')
     send(0x90, 0x62, 127)
-    time.sleep(0.1)
+    clock.sleep(0.1)
     record(rng.choice(free), rng.choice([2, 4]))
     send(0x80, 0x62, 0)
+
+
+def save_performance():
+    did('save')
+    tap(REC_BUTTON)
+    clock.sleep(1.0)
 
 
 def sampler_note():
@@ -229,17 +248,18 @@ def sampler_note():
     for i in playing:
         tap(PADS[i], 0.02)
     send(0xF9)
-    time.sleep(1.2)
+    clock.sleep(1.2)
     send(0xF5, 0x91, 60, 110)
-    time.sleep(0.3)
+    clock.sleep(0.3)
     send(0x81, 60, 0)
     send(0xFD)
-    time.sleep(0.2)
+    clock.sleep(0.2)
     for i in playing:
         tap(PADS[i], 0.02)
 
 
 PLAY_MODE = 30
+REC_BUTTON = 0x5D
 playing_pattern = False
 PLAYBACK_ONLY = os.environ.get('KO_SHAPE') == 'playback'
 KIT_BUTTON = 4 * 8 + 1
@@ -247,32 +267,32 @@ KIT_STATE = 1 << (4 * 2 + 1)
 
 
 def load_kit():
-    limit = time.monotonic() + 30
-    while time.monotonic() < limit and not latest['sampler_states']['filled'] & KIT_STATE:
-        time.sleep(0.2)
+    limit = clock.now() + 30
+    while clock.now() < limit and not latest['sampler_states']['filled'] & KIT_STATE:
+        clock.sleep(0.2)
     placed = bool(latest['sampler_states']['filled'] & KIT_STATE)
     switches = latest['sampler_states']['switches']
     tap(KIT_BUTTON)
-    time.sleep(0.5)
+    clock.sleep(0.5)
     did('kit_loaded', placed=placed, switches=latest['sampler_states']['switches'] - switches)
 
 
 def take_sample_from_input():
     did('sampler_take')
     send(0xF9)
-    time.sleep(1.2)
+    clock.sleep(1.2)
     send(0x90, 65, 127)
-    time.sleep(0.05)
+    clock.sleep(0.05)
     send(0xF6)
-    time.sleep(0.75)
+    clock.sleep(0.75)
     send(0x80, 65, 0)
     send(0xFD)
 
 
 def wait_for(ok, seconds):
-    limit = time.monotonic() + seconds
-    while time.monotonic() < limit and not ok(latest['play']):
-        time.sleep(0.02)
+    limit = clock.now() + seconds
+    while clock.now() < limit and not ok(latest['play']):
+        clock.sleep(0.02)
 
 
 def record_pattern():
@@ -287,13 +307,13 @@ def record_pattern():
         send(0x91, 48 + rng.randrange(25), rng.randrange(40, 127))
         struck += 1
         send(0xB0, 48, rng.randrange(0, 60))
-        time.sleep(beat_s * rng.uniform(0.3, 0.7))
+        clock.sleep(beat_s * rng.uniform(0.3, 0.7))
         for n in range(48, 73):
             send(0x81, n, 0)
-        time.sleep(beat_s * rng.uniform(0.2, 0.6))
+        clock.sleep(beat_s * rng.uniform(0.2, 0.6))
     tap(PLAY_MODE)
     playing_pattern = True
-    time.sleep(0.3)
+    clock.sleep(0.3)
     did('pattern_ready', struck=struck, notes=latest['play']['notes'], points=latest['play']['points'])
 
 
@@ -303,49 +323,59 @@ def arp():
     chord = rng.sample(range(48, 73), rng.randrange(1, 5))
     for n in chord:
         send(0x91, n, 100)
-    time.sleep(0.25)
+    clock.sleep(0.25)
     did('arp_down', keys=len(chord))
-    time.sleep(rng.uniform(6.0, 14.0))
+    clock.sleep(rng.uniform(6.0, 14.0))
     did('arp_up')
-    time.sleep(0.05)
+    clock.sleep(0.05)
     for n in chord:
         send(0x81, n, 0)
     tap(PLAY_MODE)
     tap(PLAY_MODE)
     wait_for(lambda p: p['mode'] == 0, 1)
-    time.sleep(0.3)
+    clock.sleep(0.3)
 
 
 pid = int(sys.argv[5])
-threading.Thread(target=poll, daemon=True).start()
+if clock.virtual:
+    clock.every(0.1, b'status', ('127.0.0.1', port), take_status_if_whole)
+else:
+    threading.Thread(target=poll, daemon=True).start()
 while 'loopers' not in latest:
-    time.sleep(0.1)
-time.sleep(4)
+    clock.sleep(0.1)
+clock.sleep(4)
 if PLAYBACK_ONLY:
     load_kit()
 else:
     take_sample_from_input()
 first_loop()
-end = time.monotonic() + seconds
+end = clock.now() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
 if os.environ.get('KO_PUNCH_AROUND_STOP') == '1':
     moves.append((punch_around_stop, 40))
 if os.environ.get('KO_PLAY') == '1':
     record_pattern()
     moves.append((arp, 14))
-next_note = time.monotonic() + 30
+next_note = clock.now() + 30
 clear_every = [float(v) for v in os.environ.get('KO_CLEAR_EVERY', '240,420').split(',')]
-next_clear = time.monotonic() + rng.uniform(*clear_every)
-while time.monotonic() < end:
-    if time.monotonic() > next_clear:
-        next_clear = time.monotonic() + rng.uniform(*clear_every)
+next_clear = clock.now() + rng.uniform(*clear_every)
+save_every = float(os.environ.get('KO_SAVE_EVERY', '0'))
+next_save = clock.now() + save_every if save_every > 0 else float('inf')
+while clock.now() < end:
+    if clock.now() > next_clear:
+        next_clear = clock.now() + rng.uniform(*clear_every)
         clear()
-    elif time.monotonic() > next_note:
-        next_note = time.monotonic() + 45
+    elif clock.now() > next_note:
+        next_note = clock.now() + 45
         sampler_note()
+    elif clock.now() > next_save:
+        next_save = clock.now() + save_every
+        save_performance()
     else:
         rng.choices([m for m, _ in moves], [w for _, w in moves])[0]()
-    time.sleep(rng.uniform(0.1, 1.5))
+    clock.sleep(rng.uniform(0.1, 1.5))
 stopping.set()
-time.sleep(0.6)
+clock.stop_polling()
+clock.sleep(0.6)
 log.close()
+clock.close()
