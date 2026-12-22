@@ -92,7 +92,7 @@ jobs:
           echo "runner kernel $(uname -r); guest kernel $release, CONFIG_HZ=$(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$release")"
           if [ -c /dev/kvm ]; then echo "guest accelerated by KVM"; else echo "no /dev/kvm: the guest runs under TCG"; fi
 
-      - name: aloop as ${{ matrix.shape }} at 48 and 44.1 kHz in S16_LE, S24_LE, S24_3LE, S32_LE and FLOAT_LE inside the guest, against snd-aloop LoopA and LoopB (red until the audio thread runs one-direction and split instruments)
+      - name: aloop as ${{ matrix.shape }} at 48 and 44.1 kHz in S16_LE, S24_LE, S24_3LE, S32_LE and FLOAT_LE inside the guest, against snd-aloop LoopA and LoopB
         env:
           SECONDS_PER_RUN: ${{ inputs.seconds || '20' }}
           SHAPE: ${{ matrix.shape }}

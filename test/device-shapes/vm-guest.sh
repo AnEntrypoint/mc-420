@@ -11,7 +11,8 @@ release=$(uname -r)
     ip link set dev lo up
     if modprobe snd-aloop enable=1,1 index=0,1 id=LoopA,LoopB pcm_substreams=1; then
         cat /proc/asound/cards
-        env HOME=/tmp SHAPES_AUDIO_CORE=2 SHAPES_USER_CORE=3 sh "$HERE/sweep.sh" "$ALOOP" "$OUT" "$SHAPE" "$SECS"
+        ONE_PERCENT_OF_BLOCKS=$(( SECS * 48000 / 64 / 100 ))
+        env HOME=/tmp SHAPES_XRUN_BOUND="$ONE_PERCENT_OF_BLOCKS" SHAPES_AUDIO_CORE=2 SHAPES_USER_CORE=3 sh "$HERE/sweep.sh" "$ALOOP" "$OUT" "$SHAPE" "$SECS"
         echo $? > "$OUT/sweep-exit"
     else
         echo "modprobe snd-aloop failed in the guest"
