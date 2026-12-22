@@ -11,7 +11,8 @@ TONE_MAX_HZ = 9000.0;
 toneHz = TONE_MAX_HZ - DISTAMT * (TONE_MAX_HZ - TONE_MIN_HZ);
 
 shape(x) = tanhRational(x * drive) * (1.0 / tanhRational(drive));
-distorted(x) = fi.lowpass(2, toneHz, shape(x));
+inItsOwnVectorLoop(s) = max(s, s);
+distorted(x) = fi.lowpass(2, toneHz, inItsOwnVectorLoop(shape(x)));
 
 distMix(x) = x + DISTAMT * (distorted(x) - x);
 
