@@ -39,7 +39,7 @@ public:
     void imposeTempo(double bpm);
     void resetTempoAuthority();
 
-    void requestPhaseImpose(double beat, int64_t atMicros, double quantum);
+    void requestPhaseImpose(double beat, int64_t atMonotonicMicros, double quantum);
 
     void publishLoopPhase(int64_t atMicros, double phaseBeats, double loopBeats);
 

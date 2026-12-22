@@ -122,7 +122,11 @@ void LinkBridge::controlTick() {
         auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
         const double beat = g_imposeBeat.load(std::memory_order_relaxed);
         const double quantum = g_imposeQuantum.load(std::memory_order_relaxed);
-        const int64_t atMicros = g_imposeAtMicros.load(std::memory_order_relaxed);
+        const int64_t atMonotonicMicros = g_imposeAtMicros.load(std::memory_order_relaxed);
+        const int64_t monotonicBefore = monotonicMicros();
+        const int64_t linkNowMicros = (int64_t)l->clock().micros().count();
+        const int64_t monotonicAfter = monotonicMicros();
+        const int64_t atMicros = atMonotonicMicros + linkNowMicros - (monotonicBefore + (monotonicAfter - monotonicBefore) / 2);
         auto state = l->captureAppSessionState();
         state.forceBeatAtTime(beat, std::chrono::microseconds(atMicros), quantum);
         l->commitAppSessionState(state);
@@ -229,10 +233,10 @@ void LinkBridge::setLoopPhaseQuantumBeats(double beats) {
     g_loopPhaseQuantumBeats.store(beats >= 1.0 ? beats : 0.0, std::memory_order_relaxed);
 }
 
-void LinkBridge::requestPhaseImpose(double beat, int64_t atMicros, double quantum) {
+void LinkBridge::requestPhaseImpose(double beat, int64_t atMonotonicMicros, double quantum) {
     g_imposeBeat.store(beat, std::memory_order_relaxed);
     g_imposeQuantum.store(quantum > 0.0 ? quantum : kLinkQuantum, std::memory_order_relaxed);
-    g_imposeAtMicros.store(atMicros, std::memory_order_relaxed);
+    g_imposeAtMicros.store(atMonotonicMicros, std::memory_order_relaxed);
     g_havePhaseImpose.store(true, std::memory_order_release);
 }
 

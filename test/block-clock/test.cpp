@@ -5,6 +5,7 @@
 #include <random>
 
 #include "../../src/dsp/block_clock.h"
+#include "../../src/link/loop_steering.h"
 
 static int failures = 0;
 
@@ -72,7 +73,22 @@ static void jumpRestarts() {
     check(std::fabs(clock.microsAt(after) - jumped) < 1e-6, "a 70 ms jump restarts the clock at the measurement", clock.microsAt(after), jumped);
 }
 
+static void phaseStampedAtTheSpeakerStaysFresh() {
+    aloop::LoopPhase heardAhead;
+    heardAhead.atMicros = 1000000 + 4000;
+    heardAhead.phaseBeats = 1.0;
+    heardAhead.loopBeats = 4.0;
+    const int64_t now = 1000000;
+    check(heardAhead.fresh(now), "a loop phase stamped 4 ms ahead, when it is heard, is fresh", 0.0, 0.0);
+    const double error = heardAhead.errorBeats(now, 120.0, 1.0 - 0.004 * 2.0);
+    check(std::fabs(error) < 1e-9, "and its error extrapolates back to now", error, 0.0);
+    aloop::LoopPhase stale = heardAhead;
+    stale.atMicros = now - 200000;
+    check(!stale.fresh(now), "a phase 200 ms old is stale", 0.0, 0.0);
+}
+
 int main() {
+    phaseStampedAtTheSpeakerStaysFresh();
     const double ppms[] = { -80.0, 0.0, 50.0 };
     for (double ppm : ppms) {
         const Wobble w = run(ppm, 150.0, 120.0, 750 * 120, 42);
