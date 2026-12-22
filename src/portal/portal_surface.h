@@ -100,9 +100,9 @@ public:
         return false;
     }
 
-    void reloadMap() {
-        std::shared_ptr<const UserMap> fresh = std::make_shared<const UserMap>(UserMap::load());
-        fprintf(stderr, "[portal] %zu learned control(s) in %s\n", fresh->size(), kUserMapPath);
+    void reloadMap(const char* path = kUserMapPath) {
+        std::shared_ptr<const UserMap> fresh = std::make_shared<const UserMap>(UserMap::load(path));
+        fprintf(stderr, "[portal] %zu learned control(s) in %s\n", fresh->size(), path);
         std::atomic_store(&map_, fresh);
         mapSerial_.fetch_add(1, std::memory_order_release);
     }
@@ -140,22 +140,19 @@ private:
         const bool note = in.type == 0x90 || in.type == 0x80;
         if (!note && in.type != 0xB0) return -1;
         const bool pressed = in.type == 0x90 && in.d2 > 0;
-        Held* held = note && source >= 0 && source < kSources ? &held_[(size_t)source][in.d1 & 127] : nullptr;
+        Held* held = note && source >= 0 && source < kSources ? &held_[(size_t)source][in.channel & 15][in.d1 & 127] : nullptr;
         if (held && !pressed) {
-            if (!held->active || held->channel != (in.channel & 15)) return -1;
+            if (!held->active) return -1;
             held->active = false;
             if (held->ignored) return 0;
-            if (held->type == 0x90) out[0] = Msg{ 0x80, outChannel(source, in.d1), held->number, 0 };
-            else out[0] = Msg{ 0xB0, outChannel(source, in.d1), held->number, 0 };
+            out[0] = Msg{ (uint8_t)(held->type == 0x90 ? 0x80 : 0xB0), held->channel, held->number, 0 };
             return 1;
         }
+        if (held) *held = Held{};
         if (!current_ || current_->empty()) return -1;
         const UserMapRow* row = current_->find(controller, note ? 0x90 : 0xB0, in.channel & 15, in.d1);
         if (!row) return -1;
-        if (held) {
-            *held = Held{ row->outType, (uint8_t)(in.channel & 15), row->outNumber, true, row->mode == UserMapMode::Ignore };
-            heldOutChannel_[(size_t)source][in.d1 & 127] = row->outChannel;
-        }
+        if (held) *held = Held{ row->outType, row->outChannel, row->outNumber, true, row->mode == UserMapMode::Ignore };
         if (row->mode == UserMapMode::Ignore) return 0;
         if (note) {
             out[0] = row->outType == 0x90 ? Msg{ 0x90, row->outChannel, row->outNumber, in.d2 } : Msg{ 0xB0, row->outChannel, row->outNumber, 127 };
@@ -169,8 +166,6 @@ private:
         out[0] = Msg{ 0xB0, row->outChannel, row->outNumber, turned(*row, in.d2) };
         return 1;
     }
-
-    uint8_t outChannel(int source, uint8_t number) const { return heldOutChannel_[(size_t)source][number & 127]; }
 
     uint8_t turned(const UserMapRow& row, uint8_t value) {
         int delta = 0;
@@ -207,8 +202,7 @@ private:
     std::shared_ptr<const UserMap> current_;
     uint32_t played_ = 0xFFFFFF;
     bool swallowRelease_ = false;
-    std::array<std::array<Held, 128>, kSources> held_{};
-    std::array<std::array<uint8_t, 128>, kSources> heldOutChannel_{};
+    std::array<std::array<std::array<Held, 128>, 16>, kSources> held_{};
     std::array<uint8_t, 128> turned_ = [] { std::array<uint8_t, 128> t{}; t.fill(64); return t; }();
 };
 
