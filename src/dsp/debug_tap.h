@@ -25,6 +25,8 @@ public:
         m_armed.store(true, std::memory_order_release);
     }
 
+    bool recording() const { return m_frames && !m_held; }
+
     void push(float master, float synth, float loop, float input) {
         if (!m_frames || m_held) return;
         const int base = (int)(m_written % (uint64_t)m_frames) * kChannels;
