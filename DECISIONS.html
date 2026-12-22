@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cc373ad7d18a9d88289d41f63bd202d61efa80e3">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e506eb46255ea46f811123c63c2ada91f25e857c">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1841,6 +1841,8 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Not measured on hardware.</strong> The host has no real-time priority and no real KO. How an EP-40 takes Stop and Start within a millisecond, and its phase against aloop’s audio over an hour with the real APC25, is stage 3.</p>
 
 <p><strong>Supersedes</strong> the phrase-turn relocation and the 24-pulse burst.</p>
+
+<p><strong>Revised 2026-12-22 (specs/mc-420-better-instrument.md item 19; decision: the KO starts on the next bar, never a whole phrase later).</strong> The restart top is one bar (96 pulses) at Link beat 0 mod 4 for every loop length; the follower takes no loop quantum, so a quantum change or a clear-all never restarts a receiver. A jump of more than a beat, such as a new first loop, restarts it on the next bar: Stop, Song Position 0, Start, tick. It never waits for a loop top: the spec’s phrase anchor (Link beat 0 mod 16) could hold the KO silent for up to 16 beats. <code class="language-plaintext highlighter-rouge">midi_clock_lead_us</code> (default 0) sends every pulse that much earlier for the receiver’s own response time; the 2/3 to 3/2 interval clamp absorbs the step. No playback delay is added, because the Link timeline is already the heard time (b5e8c969). The clock goes out of every rawmidi card that is not a controller, and out of every cable of a USB MIDI interface, so a KO or drum machine on DIN out follows like one on USB. Witness: <code class="language-plaintext highlighter-rouge">test/clock-follower</code> (a KO plugged in at any beat starts at most 4.000 beats later on a bar; a 16-beat first loop restarts 4.000 beats after the press, a 3-beat one 1.000 beat after; a clear-all causes no restart; a 10 ms lead and a 15 ms delay held within 0.7 us), <code class="language-plaintext highlighter-rouge">test/clock-routing</code> (Pisound, MIDISPORT 4x4 one port per cable, VirMIDI), and the host virmidi witness (F2 00 00 FA F8 101 us from the bar line, 24 pulses a beat, worst 994 us off the Link pulse).</p>
 
 <h2 id="adr-092--the-midi-thread-sleeps-to-the-metronome-flash-instead-of-spinning-2026-12-22-specsmc-420-efficiencymd-stage-6">ADR-092 — The MIDI thread sleeps to the metronome flash instead of spinning (2026-12-22, specs/mc-420-efficiency.md stage 6)</h2>
 
