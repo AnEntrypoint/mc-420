@@ -2001,3 +2001,21 @@ Kits, kick, snare and bass at velocity 127 every 0.3 s, at aloop's output:
 ## First loop length and the arm lead on the Pi 4, 2026-12-22 (archive#arm-lead-pi4-2026-12-22)
 
 dcb00366 (ADR-140), 2 x 128, 40 first loops of 0.5, 0.73, 1 and 2 s, presses sent over the wired link and timed at the sender. Loop length minus the time between the two presses: median 0.12 ms, lowest -0.10 ms, highest 1.37 ms. `arm_lead` read -63 samples, the clamp, in 25 of the 40; every take off by more than 0.2 ms is one of them, and the takes with a free lead are within 0.1 ms. The capture reaches the block about a millisecond after it was sampled, so a press handled at the top of a block often belongs after that block's last sample. Arming such a take one or two blocks later, by its press time, would remove the error without adding delay. On the same build: round trip by sound 8.71 ms, all 14 early and late stops at the right length, a loop erased by a 1.3 s hold plays again after SHIFT+PLAY, 0 xruns.
+
+<a id="display-beat-2026-12-22"></a>
+## Beat to screen, before and after the beat line, 2026-12-22 (archive#display-beat-2026-12-22)
+
+`.github/workflows/display-beat.yml`, before 970a0929 and after c13caafb: panels on an arm64 runner (run 51167865014), HDMI on `vkms` at 60 Hz in an x86-64 VM (run 51171445454, 4b599309). 40 s at 127.3 bpm, 84 beats. The error is the time a beat is shown minus the time it is heard; the press is a recording start until the screen shows it. Emulated wire and refresh times, no real glass; CPU and wakeups are those of the display threads.
+
+| path | version | median error, ms | 95 % within, ms | largest, ms | beats missed | press median, ms | CPU, us per s | wakeups per s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HDMI | before, fbdev | 269.2 | 462.1 | 470.9 | 18 | 528.1 | 762 | 2.2 |
+| HDMI | after, KMS | -0.2 | 7.9 | 8.3 | 0 | 18.1 | 4037 | 32.2 |
+| Matrix Orbital, 19200 | before | 222.2 | 450.0 | 463.9 | 5 | 277.5 | 163 | 2.4 |
+| Matrix Orbital, 19200 | after | 0.17 | 0.28 | 2.8 | 0 | 19.6 | 718 | 23.6 |
+| Crystalfontz | before | 239.3 | 442.3 | 461.1 | 5 | 288.4 | 184 | 6.3 |
+| Crystalfontz | after | -0.47 | 0.57 | 0.6 | 0 | 27.1 | 1043 | 35.5 |
+| HD44780 | before | 244.4 | 447.8 | 464.8 | 4 | 274.7 | 163 | 6.3 |
+| HD44780 | after | -0.07 | 0.08 | 1.7 | 0 | 29.1 | 906 | 35.5 |
+| OLED | before | 97.5 | 188.4 | 198.9 | 0 | not read | 385 | 26.4 |
+| OLED | after | 0.04 | 0.07 | 14.7 | 0 | not read | 893 | 65.2 |
