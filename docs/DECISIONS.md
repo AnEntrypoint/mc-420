@@ -2305,3 +2305,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Witness.** test-image-services.yml, job bootloader-update: the written image differs from the official one only in its settings and timestamp, and the device script refuses each case above. validate-image.sh fails an image that would flash by itself.
 
 **Not measured on hardware.** One staged update on a Pi 4: the settings read back, a normal boot afterwards, and that the bootloader's watchdog does not reset a boot that is going well.
+
+## ADR-150 — Loops return after a crash, at the phase they had reached (2026-12-22, specs/mc-420-better-platform.md item 3)
+
+**Decision.** `LoopJournal` (`src/dsp/loop_journal.h`) writes every settled take, each looper's play, volume, sidechain and latency bias, and the master into the shared pool's journal. The audio thread fills one preallocated snapshot when something changed, at most every 4096 frames, and once a second otherwise; a publisher thread outside the realtime class, woken by an eventfd, checksums and publishes it. A chunk named by a journal that recovery could pick keeps a journal share until a newer journal without it is published. A respawned aloop recovers before the first `acquire`, posts the session tempo to Link, and restores on the first block with a timed output (or after 64 blocks): each take resumes at its read position, moved on by the frames between the last heard sample and this block's. Nothing is published before that restore. The grid follows `restoredLoops()`, so the pads show the loops and a press does not record over one.
+
+**Why.** The pool survived a crash (e8516fd6), but nothing named the loops in it, so a crash on stage still emptied the set.
+
+**Evidence.** test-loop-journal.yml run 51155478736 (ASan with UBSan, and TSan, on x86-64 and arm64): killed at random times and inside a publish, restored takes equal the uninterrupted render bit for bit. The wiring in the audio thread and the grid is covered by build and syntax only until the Pi witness in PENDING_VALIDATION.
+
+**Limits.** `rc-service aloop stop` and `restart` still start clean. Kept undo takes, sampler clips, patterns and dial positions do not return. If Link starts late and the session tempo differed from the recorded one, loops play at the recorded tempo until Link is up.
+
+**Rejected.** Publishing on the audio thread (a checksum and copy of up to a full chunk map); restoring on the very first block (its output time is not yet measured).
