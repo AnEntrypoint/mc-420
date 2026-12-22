@@ -761,11 +761,10 @@ private:
                 const int i3 = (i1 + 2 < len) ? i1 + 2 : i2;
                 s[0] = at(i0); s[1] = at(i1); s[2] = at(i2); s[3] = at(i3);
             }
-            const float c1 = frac * (-0.5f + frac * (1.0f - 0.5f * frac));
-            const float c2 = 1.0f + frac * frac * (1.5f * frac - 2.5f);
-            const float c3 = frac * (0.5f + frac * (2.0f - 1.5f * frac));
-            const float c4 = 0.5f * frac * frac * (frac - 1.0f);
-            return s[0] * c1 + s[1] * c2 + s[2] * c3 + s[3] * c4;
+            const float slope = 0.5f * (s[2] - s[0]);
+            const float curve = s[0] - 2.5f * s[1] + 2.0f * s[2] - 0.5f * s[3];
+            const float twist = 0.5f * (s[3] - s[0]) + 1.5f * (s[1] - s[2]);
+            return ((twist * frac + curve) * frac + slope) * frac + s[1];
         }
     };
 
