@@ -6,6 +6,7 @@ on:
       - 'src/display/**'
       - 'src/dsp/audio_thread.h'
       - 'test/display-beat/**'
+      - 'image/config/usercfg.txt'
       - '.github/workflows/display-beat.yml'
   workflow_dispatch:
     inputs:
@@ -49,6 +50,17 @@ jobs:
           name: display-beat-panels
           path: ${{ runner.temp }}/beat/*.jsonl
           retention-days: 30
+
+  overlay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The KMS overlay of usercfg.txt and the hdmi audio setup's copy of it give one tree
+        run: |
+          sudo apt-get -q update && sudo apt-get -q install -y device-tree-compiler
+          sh test/display-beat/overlay-twice.sh
 
   hdmi:
     runs-on: ubuntu-24.04

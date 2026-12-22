@@ -518,7 +518,7 @@ void framebufferSink(const std::string& path) {
         if (kms.open(nowUs())) {
             fprintf(stderr, "[display] GUI on %s\n", kms.describe().c_str());
             runScreen(kms, attached);
-            fprintf(stderr, "[display] GUI on HDMI stopped: the connector changed or a page flip failed\n");
+            if (running()) fprintf(stderr, "[display] GUI on HDMI stopped: the connector changed or a page flip failed\n");
             return;
         }
     }
@@ -526,7 +526,7 @@ void framebufferSink(const std::string& path) {
     if (!fb.open(path)) return;
     fprintf(stderr, "[display] GUI on %s %dx%d (x%d, no vblank)\n", path.c_str(), fb.width(), fb.height(), fb.scale());
     runScreen(fb, attached);
-    fprintf(stderr, "[display] GUI on %s stopped: HDMI disconnected\n", path.c_str());
+    if (running()) fprintf(stderr, "[display] GUI on %s stopped: HDMI disconnected\n", path.c_str());
 }
 
 struct Job {
