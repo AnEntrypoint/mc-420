@@ -74,9 +74,30 @@ jobs:
 
       - name: Load snd-aloop as two loopback cards, LoopA and LoopB
         run: |
+          kernel=$(uname -r)
+          loopback="enable=1,1 index=0,1 id=LoopA,LoopB pcm_substreams=1"
           timeout 300 sudo apt-get update
-          timeout 600 sudo apt-get install -y alsa-utils libasound2-dev "linux-modules-extra-$(uname -r)"
-          timeout 60 sudo modprobe snd-aloop enable=1,1 index=0,1 id=LoopA,LoopB pcm_substreams=1
+          timeout 600 sudo apt-get install -y alsa-utils libasound2-dev
+          grep -E '^CONFIG_(SND|SND_PCM|SND_TIMER|SND_ALOOP|MODULE_SIG_FORCE)=' "/boot/config-$kernel" || true
+          if timeout 60 sudo modprobe snd-aloop $loopback; then
+            echo "snd-aloop from the running kernel's modules"
+          elif timeout 600 sudo apt-get install -y "linux-modules-extra-$kernel"; then
+            timeout 60 sudo modprobe snd-aloop $loopback
+            echo "snd-aloop from linux-modules-extra-$kernel"
+          else
+            echo "no linux-modules-extra-$kernel in the archive: building snd-aloop against linux-headers-$kernel"
+            timeout 600 sudo apt-get install -y "linux-headers-$kernel" build-essential
+            release=$(echo "$kernel" | sed -E 's/^([0-9]+)\.([0-9]+)\..*/\1.\2/')
+            src="$RUNNER_TEMP/snd-aloop"
+            mkdir -p "$src"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/torvalds/linux/v$release/sound/drivers/aloop.c" -o "$src/aloop.c"
+            printf 'obj-m := snd-aloop.o\nsnd-aloop-y := aloop.o\n' > "$src/Kbuild"
+            make -C "/lib/modules/$kernel/build" M="$src" modules
+            timeout 60 sudo modprobe snd-pcm
+            timeout 60 sudo modprobe snd-timer
+            timeout 60 sudo insmod "$src/snd-aloop.ko" $loopback
+            echo "snd-aloop built from v$release against linux-headers-$kernel"
+          fi
           cat /proc/asound/cards
           echo "kernel HZ $(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$(uname -r)")"
 
