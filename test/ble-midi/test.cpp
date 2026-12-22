@@ -36,6 +36,7 @@ struct FakeKernel final : BleKernel {
         bool open = true;
         bool hangup = false;
         bool securityPending = false;
+        bool encrypted = false;
     };
     std::map<int, Endpoint> fds;
     int nextFd = 10;
@@ -55,9 +56,9 @@ struct FakeKernel final : BleKernel {
         return fd;
     }
     std::vector<bool> raised;
-    bool raiseSecurity(int fd, bool againstEavesdroppers) override { raised.push_back(againstEavesdroppers); fds[fd].securityPending = !savedKeysWork; return true; }
+    bool raiseSecurity(int fd, bool againstEavesdroppers) override { raised.push_back(againstEavesdroppers); fds[fd].securityPending = !savedKeysWork; fds[fd].encrypted = savedKeysWork; return true; }
     bool savedKeysWork = false;
-    bool linkEncrypted(int fd) override { return fds[fd].open && !fds[fd].securityPending; }
+    bool linkEncrypted(int fd) override { return fds[fd].open && fds[fd].encrypted; }
     int connectionHandle(int, const BleAddress&) override { return -ENOTCONN; }
     long send(int fd, const uint8_t* p, size_t n) override {
         Endpoint& e = fds[fd];
@@ -127,7 +128,9 @@ static void drive(BleMidiCentral& c, FakeKernel& k, Sink& s, int64_t nowUs) {
     c.appendPollFds(fds);
     for (pollfd& p : fds) {
         FakeKernel::Endpoint& e = k.fds[p.fd];
-        if (!e.inbound.empty()) p.revents |= POLLIN;
+        const bool unencryptedDataReadiesTheSocket = !e.inbound.empty();
+        if (unencryptedDataReadiesTheSocket) e.securityPending = false;
+        if (!e.inbound.empty() && (p.events & POLLIN)) p.revents |= POLLIN;
         if (e.hangup) p.revents |= POLLIN | POLLHUP;
         if (p.fd == k.listener && !k.accepts.empty()) p.revents |= POLLIN;
         if ((p.events & POLLOUT) && !e.securityPending) p.revents |= POLLOUT;
@@ -724,8 +727,25 @@ static void testPasskeys() {
         b.run();
         expect("a remembered keyboard must encrypt with its saved key before anything it sends is read", b.k.raised.size() == 1 && b.k.fds[impostor].sent.empty() && b.s.ups == 1 && b.s.delivered.empty());
         b.seen.clear();
-        for (int refusal = 0; refusal < kBleKeyRefusalsBeforeGivingUp; refusal++) b.event(kMgmtEvDeviceDisconnected, { kMgmtDisconnectAuthFailure });
-        expect("a keyboard that lost our key is never paired without the player: it is left alone after three refusals", b.c.bonds().size() == 1 && b.c.bonds().at(0).hasLtk && !contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtRemoveDevice));
+        for (int refusal = 0; refusal < kBleKeyRefusalsBeforePause; refusal++) b.event(kMgmtEvDeviceDisconnected, { kMgmtDisconnectAuthFailure });
+        expect("a keyboard that lost our key is never paired without the player: it is left alone for a while after three refusals", b.c.bonds().size() == 1 && b.c.bonds().at(0).hasLtk && !contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtRemoveDevice));
+        const int genuine = b.k.make();
+        b.seen.clear();
+        b.now += kBleRefusedKeyPauseUs + kBleSecond;
+        b.run();
+        const bool triedAgain = contains(b.seen, kMgmtAddDevice);
+        b.k.savedKeysWork = true;
+        b.k.accepts.push_back({ genuine, b.kb });
+        Peripheral itself;
+        converse(b.c, b.k, b.s, itself, genuine, b.now);
+        expect("it is tried again after a minute, so an impostor cannot lock the real keyboard out", triedAgain && b.s.ups == 2);
+        b.event(kMgmtEvDeviceDisconnected, { 1 });
+        b.k.savedKeysWork = false;
+        b.choose("SMK-37 Pro_BLE");
+        b.seen.clear();
+        b.c.cancelPairing();
+        b.run();
+        expect("a cancelled re-pairing puts the saved key back", b.c.bonds().size() == 1 && b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtLoadLongTermKeys) && !contains(b.seen, kMgmtRemoveDevice));
         b.seen.clear();
         b.choose("SMK-37 Pro_BLE");
         expect("the pairing gesture drops the old key and pairs it again", !b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtAddDevice) && b.c.pairing() == BlePairing::Connecting);
@@ -749,6 +769,17 @@ static void testPasskeys() {
         const int later = b.k.make();
         b.k.accepts.push_back({ later, b.kb });
         b.run();
+        b.choose("Some Keyboard");
+        std::vector<uint8_t> early = { 1 };
+        const auto addr = addressBytes(b.kb);
+        early.insert(early.end(), addr.begin(), addr.end());
+        early.resize(1 + kMgmtLtkRecordBytes, 7);
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, early));
+        b.run();
+        const bool bonded = b.c.bonds().size() == 1;
+        b.c.cancelPairing();
+        b.run();
+        expect("a new keyboard cancelled after its key arrived is forgotten", bonded && b.c.bonds().size() == 0);
         expect("a cancelled keyboard is dropped, removed and not let back in", dropped && !b.k.fds[later].open && b.c.bonds().size() == 0 && b.s.ups == 0);
     }
     {
