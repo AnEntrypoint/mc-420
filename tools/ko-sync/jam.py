@@ -73,6 +73,7 @@ def content():
 
 owned = set()
 beat_s = 0.5
+bounce_s = float(os.environ.get('KO_BOUNCE_MS', '0')) / 1000.0
 
 
 def record(slot, beats):
@@ -89,7 +90,15 @@ def first_loop():
     beats = rng.choice([1, 2, 4, 4, 8])
     beat_s = 60.0 / rng.uniform(92, 138)
     did('first', beats=beats, bpm=60.0 / beat_s)
-    record(rng.randrange(20), beats)
+    slot = rng.randrange(20)
+    if bounce_s > 0.0:
+        did('bounce', slot=slot)
+        tap(PADS[slot], bounce_s / 2)
+        time.sleep(bounce_s / 2)
+        tap(PADS[slot], bounce_s / 2)
+        time.sleep(0.5)
+        note({'t': time.monotonic_ns(), 'bounced': latest['link']['bpm'], 'ml': latest['master_len_samples']})
+    record(slot, beats)
     time.sleep(0.5)
 
 

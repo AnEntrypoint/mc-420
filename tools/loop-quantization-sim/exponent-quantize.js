@@ -37,6 +37,8 @@ const kFirstTakeCases = [
   [2000, 4, 4, 'a four-beat first take'],
 ];
 
+const kBounceMs = [0, 20, 50];
+
 function advance(w, ms) {
   const n = W.msToSimSamples(ms);
   for (let i = 0; i < n; i++) W.stepOneSample(w);
@@ -109,6 +111,22 @@ function runFirstTake(holdMs, allBeats) {
   return { beats: w.recordedBeats, wlen: w.loopers[0].dsp.wlen, recordedSamples };
 }
 
+function runBounce(holdMs) {
+  const w = W.createWorld({ looperCount: 4, initialLinkBpm: kBpm });
+  advance(w, 300);
+  press(w, 0);
+  advance(w, holdMs);
+  press(w, 0);
+  settle(w, 0);
+  const afterBounce = { bpm: W.linkAudioRead(w).bpm, masterLen: w.masterLenSamples, pending: w.loopers[0].finishTargetPending };
+  advance(w, 300);
+  press(w, 0);
+  advance(w, kMasterHoldMs);
+  press(w, 0);
+  settle(w, 0);
+  return { ...afterBounce, beats: w.recordedBeats };
+}
+
 function runToggle() {
   const w = W.createWorld({ looperCount: 4, initialLinkBpm: kBpm });
   const states = [w.quantAllBeats];
@@ -155,6 +173,13 @@ function main() {
     const uncut = Math.abs(r.wlen - r.recordedSamples) <= 1;
     const ok = r.beats === want && uncut;
     console.log(`  first take ${label} (${holdMs} ms, ${oddBeats} beats at 120): recorded ${r.beats} beats (want ${want}), loop ${r.wlen} vs recorded ${r.recordedSamples} samples ${ok ? 'ok' : 'FAIL'}`);
+    if (!ok) failed++;
+  }
+
+  for (const holdMs of kBounceMs) {
+    const r = runBounce(holdMs);
+    const ok = r.bpm === kBpm && r.masterLen === 0 && r.pending === 0 && r.beats === 4;
+    console.log(`  bounce of ${holdMs} ms: tempo ${r.bpm} bpm, master ${r.masterLen} samples, next take on the same pad ${r.beats} beats ${ok ? 'ok' : 'FAIL'}`);
     if (!ok) failed++;
   }
 

@@ -128,6 +128,11 @@ static double ladderAnchorBeats(double phraseBeats, double takeLenBeats) {
     return anchor;
 }
 
+static constexpr double kLinkFastestBpm = 999.0;
+static constexpr double kShortestFirstLoopSeconds = 60.0 / kLinkFastestBpm;
+static constexpr long kSlowestTakeRateDivisor = 4;
+static constexpr unsigned kFinishOverdueGraceMs = 500;
+
 static constexpr double kNearCutBeats = 1.0;
 static constexpr double kWholeBeatSnapBeats = 0.4;
 
@@ -208,6 +213,30 @@ long ApcGrid::takeLatencyBias(int looper, AudioThread* audio) const {
     return (long)(dry * (1.0 - f) + fold * f + 0.5);
 }
 
+void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms) {
+    const long remaining = std::max(0L, targetSamples - writtenSamples);
+    m_looperFinishTargetPending[looper] = (float)targetSamples;
+    m_looperFinishPendingSinceMs[looper] = now_ms;
+    m_looperFinishOverdueMs[looper] = kFinishOverdueGraceMs + (unsigned)(kSlowestTakeRateDivisor * remaining * 1000 / activeSampleRate());
+}
+
+void ApcGrid::abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio) {
+    const float written = audio ? audio->snapshotTelemetry().looperWriteIdx[looper] : 0.0f;
+    setLooper(ps, looper, "finishtarget", written);
+    setLooper(ps, looper, "finishreq", 1.0f);
+    m_looperFinishReqReleaseAt[looper] = now_ms + 50;
+    setLooper(ps, looper, "rec", 0.0f);
+    setLooper(ps, looper, "play", 0.0f);
+    setLooper(ps, looper, "erase", 1.0f);
+    m_looperEraseReleaseAt[looper] = now_ms + 50;
+    m_looperRecording[looper] = false;
+    m_looperHasContent[looper] = false;
+    m_looperPlaying[looper] = false;
+    m_looperWrapLenStaleAfterWipe[looper] = true;
+    m_looperFinishTargetPending[looper] = 0.0f;
+    m_looperPauseOthersOnFinish[looper] = false;
+}
+
 void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     if (m_looperRecording[looper]) {
         if (m_looperFinishTargetPending[looper] > 0.0f) return;
@@ -244,7 +273,12 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
                 lenSamples = (long)elapsedMs * activeSampleRate() / 1000;
             }
-            if (lenSamples < 64) lenSamples = 64;
+            if ((double)lenSamples < kShortestFirstLoopSeconds * activeSampleRate()) {
+                fprintf(stderr, "[diag-quant] looper=%d first loop of %ld samples is under one beat at %.0f bpm: dropped, the tempo stays\n",
+                        looper, lenSamples, kLinkFastestBpm);
+                abandonTake(looper, now_ms, ps, audio);
+                return;
+            }
             if (lenSamples > kMaxLoopSamples) lenSamples = kMaxLoopSamples;
             m_masterLenSamples = lenSamples;
             double recordedSeconds = (double)m_masterLenSamples / (double)activeSampleRate();
@@ -281,8 +315,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             setLooper(ps, looper, "finishreq", 1.0f);
             setLooper(ps, looper, "rec", 0.0f);
             m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-            m_looperFinishTargetPending[looper] = (float)m_masterLenSamples;
-            m_looperFinishPendingSinceMs[looper] = now_ms;
+            expectFinish(looper, m_masterLenSamples, lenSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = false;
         } else {
             long rawSamples;
@@ -294,13 +327,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 rawSamples = (long)elapsedMs * activeSampleRate() / 1000;
             }
             if (rawSamples <= 0) {
-                setLooper(ps, looper, "rec", 0.0f);
-                setLooper(ps, looper, "finishreq", 1.0f);
-                m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-                m_looperRecording[looper] = false;
-                m_looperHasContent[looper] = false;
-                m_looperPlaying[looper] = false;
-                setLooper(ps, looper, "play", 0.0f);
+                abandonTake(looper, now_ms, ps, audio);
                 return;
             }
             double tempoScale = 1.0;
@@ -345,8 +372,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             setLooper(ps, looper, "finishreq", 1.0f);
             setLooper(ps, looper, "rec", 0.0f);
             m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-            m_looperFinishTargetPending[looper] = (float)quantized;
-            m_looperFinishPendingSinceMs[looper] = now_ms;
+            expectFinish(looper, quantized, rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
@@ -478,15 +504,20 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
             bool reached = audio
                 ? (double)t.looperWriteIdx[looper] >= (double)m_looperFinishTargetPending[looper]
                 : true;
-            if (!reached && now_ms - m_looperFinishPendingSinceMs[looper] > 500) {
+            if (!reached && now_ms - m_looperFinishPendingSinceMs[looper] > m_looperFinishOverdueMs[looper]) {
                 static unsigned lastStuckLogMs[kLooperCount] = {};
-                if (now_ms - lastStuckLogMs[looper] > 500) {
-                    int sf = (int)t.looperStateFlags[looper];
+                const int sf = (int)t.looperStateFlags[looper];
+                const bool takeNeverRan = (sf & 12) == 0;
+                if (takeNeverRan || now_ms - lastStuckLogMs[looper] > 500) {
                     fprintf(stderr, "[diag-finish-stuck] looper=%d writeIdx=%.1f target=%.1f pendingMs=%u pend=%d fin=%d act=%d gate=%d\n",
                             looper, (double)t.looperWriteIdx[looper], (double)m_looperFinishTargetPending[looper],
                             now_ms - m_looperFinishPendingSinceMs[looper],
                             sf & 1, (sf >> 1) & 1, (sf >> 2) & 1, (sf >> 3) & 1);
                     lastStuckLogMs[looper] = now_ms;
+                }
+                if (takeNeverRan) {
+                    abandonTake(looper, now_ms, ps, audio);
+                    continue;
                 }
             }
             if (reached) {

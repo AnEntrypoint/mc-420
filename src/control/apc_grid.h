@@ -214,6 +214,8 @@ public:
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
 private:
+    void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
+    void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void onSynthGesture();
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;
@@ -235,6 +237,7 @@ private:
     bool m_looperRecording[kLooperCount] = {};
     float m_looperFinishTargetPending[kLooperCount] = {};
     unsigned m_looperFinishPendingSinceMs[kLooperCount] = {};
+    unsigned m_looperFinishOverdueMs[kLooperCount] = {};
     unsigned m_recordStartMs[kLooperCount] = {};
     bool m_looperShiftHeldDuringTake[kLooperCount] = {};
     double m_looperFoldSumStart[kLooperCount] = {};

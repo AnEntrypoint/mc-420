@@ -56,6 +56,22 @@ function nearestExponentQuantBeats(takeBeats, minBeats = kExponentQuantBeats[0])
   return best;
 }
 
+const kLinkFastestBpm = 999.0;
+const kShortestFirstLoopSeconds = 60.0 / kLinkFastestBpm;
+
+function abandonTake(w, lp) {
+  lp.ps_rec = 0;
+  lp.recording = false;
+  lp.hasContent = false;
+  lp.playing = false;
+  lp.ps_play = 0;
+  lp.armBeatAbs = null;
+  lp.finishTargetPending = 0;
+  lp.pauseOthersOnFinish = false;
+  lp.ps_finishreq = 1;
+  lp.finishReqReleaseAtT = w.t + msToSimSamples(50);
+}
+
 function deriveTempoQuant(seconds, anchorBpm, powersOfTwoOnly = false) {
   const anchor = (anchorBpm !== undefined && anchorBpm > 1.0) ? anchorBpm : 120.0;
   if (seconds <= 0.0) return { bpm: 120.0, beats: 16.0 };
@@ -282,7 +298,11 @@ function applyRecPlayCycle(w, looper) {
         }
       }
       let lenSamples = snapshotWriteIdx(w, looper);
-      lenSamples = Math.max(1, Math.min(lenSamples, SIM_MAXLEN));
+      if (lenSamples < kShortestFirstLoopSeconds * SIM_SAMPLE_RATE) {
+        abandonTake(w, lp);
+        return;
+      }
+      lenSamples = Math.min(lenSamples, SIM_MAXLEN);
       w.masterLenSamples = lenSamples;
       w.masterLooper = looper;
       w.masterArmMs = (lp.recordStartT / SIM_SAMPLE_RATE) * 1000;
@@ -329,10 +349,7 @@ function applyRecPlayCycle(w, looper) {
     } else {
       const rawSamples = snapshotWriteIdx(w, looper);
       if (rawSamples <= 0) {
-        lp.ps_rec = 0; lp.recording = false; lp.hasContent = false; lp.playing = false; lp.ps_play = 0;
-        lp.armBeatAbs = null;
-        lp.ps_finishreq = 1;
-        lp.finishReqReleaseAtT = w.t + msToSimSamples(50);
+        abandonTake(w, lp);
         return;
       }
       let tempoScale = 1.0;
