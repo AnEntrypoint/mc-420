@@ -1878,3 +1878,11 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Cost.** 21.6 MB of the sample pool. The Orange Pi's pool grows from 64 to 88 MB so that the loops keep what they had.
 
 **Witness.** `test/performance-save`: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the kits are refused rather than played at the wrong pitch.
+
+## ADR-111 — An efficiency change must sound right loud, not match the old output (2026-12-22, specs/queue/mc-420.md item 02)
+
+**Context.** Efficiency work was held to the same output to the last bit, which ruled out cheaper maths and rewrites that nobody could hear. The owner: "it a live performance instrument all that matters is that it sounds great when played loud".
+
+**Decision.** A change may alter the sound as long as nothing is audible at loud playback. Its commit states the measured peak and RMS difference in dBFS and the material it was measured on; a change of character, such as a filter's jump, is also listened to through the Scarlett. Any part may be rewritten, including Faust stages by hand-written C++. This replaces the exact-match requirement wherever an earlier decision or a baseline names one.
+
+**What stays exact.** Recorded takes and saved files, sample-format conversions, the loop grid, and the round trip, which must not grow.

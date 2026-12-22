@@ -1,5 +1,7 @@
 # Efficiency baseline (stage 1)
 
+The standard for every stage since 2026-12-22 (ADR-111): nothing audible at loud playback, with the measured difference stated. Earlier stages below were held to an exact match; where one reports "bit-identical" or "the same to the last bit", that is what it measured, not what the next change must reach.
+
 Measured on the host (x86_64, 16 cores) with callgrind instruction counts (`valgrind --tool=callgrind`, the `I refs` total). Reproduce with:
 
 ```
