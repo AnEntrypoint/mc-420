@@ -1,6 +1,7 @@
 #include "dsp/rt_arena.h"
 #include "dsp/surge_synth.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -95,6 +96,46 @@ int dump(int depth, const char* path, float space) {
     return written == r.out.size() ? 0 : 1;
 }
 
+long firstSound(const std::vector<float>& out) {
+    for (size_t i = 0; i < out.size(); i++) if (std::fabs(out[i]) > 1e-7f) return (long)i;
+    return -1;
+}
+
+long onsetOf(int offset, bool threaded) {
+    constexpr int kNoteCall = 40;
+    aloop::SurgeSynth s;
+    s.setRandomSeed(kSeed);
+    if (!s.init(kRate, 4)) return -1;
+    s.setEngaged(true);
+    s.setDial(0, 7, kSilentSends);
+    s.setWaitForWorker(true);
+    if (threaded && !s.startWorker(-1, 0, kBlock)) return -1;
+    std::vector<float> out((size_t)kBlock * 80, 0.0f);
+    for (int c = 0; c < 80; c++) {
+        if (c == kNoteCall && threaded) s.scheduleNoteOn(offset, 60, 100);
+        if (c == kNoteCall && !threaded) s.noteOn(60, 100);
+        s.render(&out[(size_t)c * kBlock], kBlock);
+    }
+    const long at = firstSound(out);
+    return at < 0 ? -1 : at - (long)kNoteCall * kBlock - (threaded ? s.scheduleLeadSamples(kBlock) : 0);
+}
+
+int timedCheck() {
+    const long attack = onsetOf(0, false);
+    long earliest = 1000000, latest = -1000000;
+    bool heard = attack >= 0;
+    for (int offset = 0; offset < kBlock; offset++) {
+        const long at = onsetOf(offset, true);
+        heard = heard && at != -1;
+        const long error = at - offset - attack;
+        earliest = std::min(earliest, error);
+        latest = std::max(latest, error);
+    }
+    const bool ok = heard && earliest >= -16 && latest <= 16;
+    printf("synth-lookahead: timed notes at 64 offsets on Surge: %ld to %ld samples from the asked sample, sound starts %ld samples into a note: %s\n", earliest, latest, attack, ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
 int stallCheck() {
     Run s1 = run(1, false, kStallNs, kDefaultSpace, false);
     Run s2 = run(2, false, kStallNs, kDefaultSpace, false);
@@ -121,8 +162,9 @@ int main(int argc, char** argv) {
         const float space = argc == 5 ? (float)std::atof(argv[4]) : kSilentSends;
         return dump(std::atoi(argv[2]), argv[3], space);
     }
+    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck();
     if (argc != 1) {
-        printf("usage: surge_lookahead | surge_lookahead dump <depth> <file> [space]\n");
+        printf("usage: surge_lookahead | surge_lookahead timed | surge_lookahead dump <depth> <file> [space]\n");
         return 2;
     }
     return stallCheck();
