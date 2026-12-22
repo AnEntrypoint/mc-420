@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Hardware test runbook","url":"https://anentrypoint.github.io/mc-420/HARDWARE-TESTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3104bf19a06c08c216103a501756c7d38af25595">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f62268c1c99a9de81a2e03375a459d1fdf8eeee0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -147,7 +147,8 @@ aloop on <code class="language-plaintext highlighter-rouge">hw:Loopback,0</code>
 <code class="language-plaintext highlighter-rouge">hw:Loopback,1</code>, while the driver records, folds and clears loops. It needs a login that
 can open <code class="language-plaintext highlighter-rouge">/dev/snd/*C10*</code> (snd-aloop as card 10, <code class="language-plaintext highlighter-rouge">pcm_substreams=2</code>). <code class="language-plaintext highlighter-rouge">report.json</code> has
 click latency, servo round trip, <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code>, gate and xruns per minute, and a
-verdict: <code class="language-plaintext highlighter-rouge">FLAT</code>, <code class="language-plaintext highlighter-rouge">GROWS</code>, <code class="language-plaintext highlighter-rouge">SHRINKS</code>, or <code class="language-plaintext highlighter-rouge">INVALID</code> below 600 clicks or 95 % heard. It is a
+verdict: <code class="language-plaintext highlighter-rouge">STAYS_UP</code> (the lowest minute of the last 15 is more than 64 frames above the lowest of the
+first 5: a rise that never comes back), <code class="language-plaintext highlighter-rouge">FLAT</code>, <code class="language-plaintext highlighter-rouge">GROWS</code>, <code class="language-plaintext highlighter-rouge">SHRINKS</code>, or <code class="language-plaintext highlighter-rouge">INVALID</code> below 600 clicks or 95 % heard. It is a
 latency witness only; clicks heard through snd-aloop say nothing about pops.</p>
 
 <h2 id="ko-sync-and-control-path-rig-no-pi">KO sync and control-path rig, no Pi</h2>

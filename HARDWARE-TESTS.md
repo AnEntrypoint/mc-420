@@ -54,7 +54,8 @@ aloop on `hw:Loopback,0` and times one click a second through it from linked str
 `hw:Loopback,1`, while the driver records, folds and clears loops. It needs a login that
 can open `/dev/snd/*C10*` (snd-aloop as card 10, `pcm_substreams=2`). `report.json` has
 click latency, servo round trip, `snd_pcm_delay`, gate and xruns per minute, and a
-verdict: `FLAT`, `GROWS`, `SHRINKS`, or `INVALID` below 600 clicks or 95 % heard. It is a
+verdict: `STAYS_UP` (the lowest minute of the last 15 is more than 64 frames above the lowest of the
+first 5: a rise that never comes back), `FLAT`, `GROWS`, `SHRINKS`, or `INVALID` below 600 clicks or 95 % heard. It is a
 latency witness only; clicks heard through snd-aloop say nothing about pops.
 
 ## KO sync and control-path rig, no Pi

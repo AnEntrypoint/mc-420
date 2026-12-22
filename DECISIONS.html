@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3104bf19a06c08c216103a501756c7d38af25595">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f62268c1c99a9de81a2e03375a459d1fdf8eeee0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1992,6 +1992,68 @@ rule is live on the device only after a hardware witness.</p>
     </tr>
   </tbody>
 </table>
+
+<p><strong>An hour of jam with ring 1024 and no slack.</strong> About 1,775 actions per run; the stalls are this desktop’s own. Old is the build before ADR-091, stuck is ADR-094 with ADR-090’s gate rule, now is 1e9ec63b.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th style="text-align: right">old, seed 1</th>
+      <th style="text-align: right">now, seed 1</th>
+      <th style="text-align: right">stuck, seed 2</th>
+      <th style="text-align: right">now, seed 2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>dropouts in the hour</td>
+      <td style="text-align: right">8337</td>
+      <td style="text-align: right">15</td>
+      <td style="text-align: right">9</td>
+      <td style="text-align: right">12</td>
+    </tr>
+    <tr>
+      <td>whole-beat loop moves</td>
+      <td style="text-align: right">1298, from minute 2.87</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>KO off the loop, worst minute</td>
+      <td style="text-align: right">11 s</td>
+      <td style="text-align: right">3.9 ms</td>
+      <td style="text-align: right">3.9 ms</td>
+      <td style="text-align: right">3.8 ms</td>
+    </tr>
+    <tr>
+      <td>monitoring latency, mean</td>
+      <td style="text-align: right">5.7 ms</td>
+      <td style="text-align: right">10.3 ms</td>
+      <td style="text-align: right">12.8 ms</td>
+      <td style="text-align: right">10.7 ms</td>
+    </tr>
+    <tr>
+      <td>monitoring latency, 95th percentile</td>
+      <td style="text-align: right">6.3 ms</td>
+      <td style="text-align: right">18.2 ms</td>
+      <td style="text-align: right">21.4 ms</td>
+      <td style="text-align: right">18.4 ms</td>
+    </tr>
+    <tr>
+      <td>time with a round trip over 15 ms</td>
+      <td style="text-align: right">0 %</td>
+      <td style="text-align: right">11 %</td>
+      <td style="text-align: right">28 %</td>
+      <td style="text-align: right">12 %</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The old build keeps its latency by dropping out 2.3 times a second. The gate now returns after each stall instead of staying up, and no run ends higher than it began. It still rises for 20 s or more after a stall of 10 ms or longer, which this desktop has and a Pi with the RT kernel should not; that reading is open.</p>
+
+<p><strong>The owner’s direct soak</strong> (70 minutes, snd-aloop, a build before this change): click round trip 13.4 ms, then 21.0 ms from minute 2 to the end, gate 960, 4 xruns, no trend after the step. Its report said <code class="language-plaintext highlighter-rouge">FLAT</code>, because it compared the last five minutes with the first five. It now says <code class="language-plaintext highlighter-rouge">STAYS_UP</code> (<code class="language-plaintext highlighter-rouge">floor_rise_ms</code>).</p>
 
 <p>Earlier jams showed no growth because the rig’s host slack hid late blocks and its ring was 256 frames; <code class="language-plaintext highlighter-rouge">KO_PERIODS</code> is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.</p>
 
