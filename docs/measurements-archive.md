@@ -1844,3 +1844,15 @@ Netbooted Pi 4, CI binary of 77022fc4, MC-420 at 64 x 2 (128 frames), notes inje
 | 6 pitch-lock voices, 30 s | 0 | 14 | 0.042 | 0 | 0 | 89 |
 
 Shed and arena fallbacks 0, LED send 73 us at worst, ALSA round trip 170 to 176 frames throughout. `uname -v` shows PREEMPT_RT. Only the audio thread (core 1) and the synth worker (core 3) run at FIFO 95; MIDI input 40, MIDI clock 41, USB interrupt 50; Link threads on core 2. Process start to first audio block 0.45 s; kernel start to first audio 16.3 s on netboot; an `rc-service aloop` restart 0.33 s.
+
+The same run on the CI netboot overlay of 334660ac (the day's efficiency commits, and the watchdog and panic settings as the image build writes them): 0 xruns, late 0, synth peaks as above. Engine 11, sparse particle noise, read 0.004 at the 5 Hz sampling.
+
+| audio core, % | 77022fc4 | 334660ac |
+| --- | ---: | ---: |
+| idle | 9 | 5 |
+| three loops recorded | 14 | 9 |
+| 8 notes held | 16 | 8 |
+| 6 pitch-lock voices | 14 | 9 |
+| synth load, 8 notes | 0.243 | 0.183 |
+
+Round trip by sound on 334660ac 9.8 to 9.9 ms at an ALSA level of 198 frames, against 8.8 to 9.1 ms at 148 to 170. The level is set at start-up: over fifteen boots it was 147 to 191 with one or two playback xruns while starting, 233 with more. It then holds, and the ring caps it at 256, where the build before 2026-12-19 always sat.
