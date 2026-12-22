@@ -7,6 +7,7 @@
 #include <csignal>
 #include <cctype>
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -220,6 +221,16 @@ void Lv2Host::instantiate(Lv2Plugin& p, double sampleRate) {
 #endif
 }
 
+#ifdef ALOOP_HAVE_LV2
+static void bindAudioPorts(Lv2Plugin& p, const LV2_Descriptor* d, float* buf) {
+    for (const auto& pi : p.ports)
+        if (pi.isAudio) d->connect_port((LV2_Handle)p.instance, pi.index, buf);
+    std::fill(p.audioIn.begin(), p.audioIn.end(), buf);
+    std::fill(p.audioOut.begin(), p.audioOut.end(), buf);
+    p.boundAudio = buf;
+}
+#endif
+
 void Lv2Host::connectPorts(Lv2Plugin& p, int blockSize) {
 #ifdef ALOOP_HAVE_LV2
     if (!p.instance || p.ports.empty()) return;
@@ -246,6 +257,7 @@ void Lv2Host::connectPorts(Lv2Plugin& p, int blockSize) {
             p.controlPortIdx.push_back(i);
         }
     }
+    p.boundAudio = ioBuffer_.data();
     (void)blockSize;
 #else
     (void)p; (void)blockSize;
@@ -261,13 +273,14 @@ void Lv2Host::connect(int blockSize, int numChannels, double sampleRate) {
     }
 }
 
-void Lv2Host::runOne(Lv2Plugin& p, int nframes) {
+void Lv2Host::runOne(Lv2Plugin& p, float* buf, int nframes) {
     if (!p.enabled || !p.instance) return;
 #ifdef ALOOP_HAVE_LV2
     const LV2_Descriptor* d = static_cast<const LV2_Descriptor*>(p.cachedDescriptor);
     if (!d) { p.enabled = false; return; }
     g_inPlugin = 1;
     if (sigsetjmp(g_jmp, kSkipSignalMaskSave) == 0) {
+        if (p.boundAudio != buf) bindAudioPorts(p, d, buf);
         d->run((LV2_Handle)p.instance, (uint32_t)nframes);
     } else {
         g_inPlugin = 0;
@@ -277,12 +290,13 @@ void Lv2Host::runOne(Lv2Plugin& p, int nframes) {
     }
     g_inPlugin = 0;
 #else
+    (void)buf;
     (void)nframes;
 #endif
 }
 
-void Lv2Host::runBlock(int nframes) {
-    for (auto& p : plugins_) runOne(p, nframes);
+void Lv2Host::runBlock(float* buf, int nframes) {
+    for (auto& p : plugins_) runOne(p, buf, nframes);
 }
 
 void Lv2Host::process(float* buf, int nframes) {
@@ -292,11 +306,8 @@ void Lv2Host::process(float* buf, int nframes) {
         if (plug.enabled && plug.instance) { anyEnabled = true; break; }
     }
     if (!anyEnabled) return;
-    int n = nframes;
-    if ((int)ioBuffer_.size() < n) return;
-    std::memcpy(ioBuffer_.data(), buf, (size_t)n * sizeof(float));
-    runBlock(n);
-    std::memcpy(buf, ioBuffer_.data(), (size_t)n * sizeof(float));
+    if ((int)ioBuffer_.size() < nframes) return;
+    runBlock(buf, nframes);
 }
 
 static std::string mangleFaustLabel(const std::string& s) {

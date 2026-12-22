@@ -29,6 +29,7 @@ struct Lv2Plugin {
     std::vector<float*>   audioOut;
     std::vector<float>    controlValues;
     std::vector<size_t>   controlPortIdx;
+    float*                boundAudio = nullptr;
 
     bool enabled = true;
     uint64_t faultCount = 0;
@@ -43,8 +44,6 @@ public:
     bool loadBundle(const std::string& bundlePath, int coreAffinity);
 
     void connect(int blockSize, int numChannels, double sampleRate = 48000.0);
-
-    void runBlock(int nframes);
 
     void process(float* buf, int nframes);
 
@@ -78,7 +77,8 @@ private:
     bool dlopenPlugin(Lv2Plugin& p);
     void instantiate(Lv2Plugin& p, double sampleRate);
     void connectPorts(Lv2Plugin& p, int blockSize);
-    void runOne(Lv2Plugin& p, int nframes);
+    void runBlock(float* buf, int nframes);
+    void runOne(Lv2Plugin& p, float* buf, int nframes);
 };
 
 }
