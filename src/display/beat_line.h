@@ -53,10 +53,39 @@ inline BeatLine beatLineOf(const AudioThread::Telemetry& t, int sampleRate, doub
     return line;
 }
 
+inline bool beatIsShown(const DisplayStatus& s, const AudioThread::Telemetry& t) {
+    if (s.transport == Transport::Recording) return t.recordedBeats >= 1.0f;
+    return s.transport == Transport::Playing || t.linkPeers > 0;
+}
+
+inline void restOffTheBeat(DisplayStatus& s) {
+    s.beat = 0;
+    s.phrase01 = 0.0f;
+    s.pulse = false;
+}
+
+inline void takeBeat(DisplayStatus& shown, const DisplayStatus& from) {
+    shown.phraseBeats = from.phraseBeats;
+    shown.beat = from.beat;
+    shown.phrase01 = from.phrase01;
+    shown.pulse = from.pulse;
+    shown.blink = from.blink;
+}
+
+inline void keepSlowParts(DisplayStatus& s, const DisplayStatus& shown) {
+    s.inLevel = shown.inLevel;
+    s.outLevel = shown.outLevel;
+    s.cpuPct = shown.cpuPct;
+    s.poolFreePct = shown.poolFreePct;
+    for (int i = 0; i < DisplayStatus::kLoopers; i++) {
+        s.loopers[i].level = shown.loopers[i].level;
+        s.loopers[i].progress = shown.loopers[i].progress;
+    }
+    if (s.beat == shown.beat && s.phraseBeats == shown.phraseBeats) s.phrase01 = shown.phrase01;
+}
+
 inline void placeOnBeatLine(DisplayStatus& s, const AudioThread::Telemetry& t, const BeatLine& line, int sampleRate, double heardUs) {
     if (!line.running()) return;
-    const bool firstTake = s.transport == Transport::Recording && t.recordedBeats < 1.0f;
-    if (firstTake) return;
     const double beat = line.beatAt(heardUs + kEdgeRoundingUs);
     const double whole = std::floor(beat);
     const int wrapped = (int)(((int64_t)whole % line.beats + line.beats) % line.beats);
@@ -65,6 +94,7 @@ inline void placeOnBeatLine(DisplayStatus& s, const AudioThread::Telemetry& t, c
     s.beat = wrapped + 1;
     s.phrase01 = (float)(((double)wrapped + shownFraction) / (double)line.beats);
     s.pulse = beat - whole < line.pulseBeats();
+    s.blink = s.pulse;
     if (t.blockOutputUs <= 0.0) return;
     const double samplesSinceSnapshot = (heardUs - t.blockOutputUs) * 1e-6 * (double)sampleRate * (double)t.effSpeed;
     for (int i = 0; i < DisplayStatus::kLoopers; i++) {

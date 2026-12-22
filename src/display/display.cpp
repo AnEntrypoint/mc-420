@@ -9,6 +9,7 @@
 #include "vblank_clock.h"
 #include "text_layout.h"
 #include "../dsp/audio_thread.h"
+#include "../dsp/shown_state.h"
 
 #include <algorithm>
 #include <atomic>
@@ -47,11 +48,12 @@ constexpr int kScanMs = 3000;
 constexpr int kSettledScanMs = 10000;
 constexpr int kEagerScans = 20;
 constexpr double kScreenLetGoUs = 300000.0;
-constexpr double kHdmiRecheckUs = 2e6;
-constexpr int kScreenLookVblanks = 2;
+constexpr double kHdmiRecheckUs = 10e6;
 constexpr double kFbDrawAheadUs = 2000.0;
-constexpr double kPanelLookUs = 50000.0;
-constexpr double kPanelBarUs = 125000.0;
+constexpr double kBlinkUs = 250000.0;
+constexpr double kMeterLookUs = 250000.0;
+constexpr double kQuietLookUs = 1e6;
+constexpr double kSameEdgeUs = 5000.0;
 constexpr double kPanelWakeSlackUs = 300.0;
 constexpr int kStandardI2cHz = 100000;
 constexpr double kI2cBitsPerByte = 9.0;
@@ -91,6 +93,11 @@ void sleepUntil(double us) {
     const int64_t ns = (int64_t)(us * 1000.0);
     const timespec until{(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
     syscall(SYS_futex, reinterpret_cast<uint32_t*>(&g_run), FUTEX_WAIT_BITSET_PRIVATE, kRunning, &until, nullptr, FUTEX_BITSET_MATCH_ANY);
+}
+
+bool waitForChange(uint32_t generation, double us) {
+    g_shownState.waitUntil(generation, us);
+    return g_shownState.generation() != generation;
 }
 
 void wakeRunSleepers() {
@@ -292,6 +299,12 @@ struct Look {
         placeOnBeatLine(s, t, line, sampleRate, us);
         return s;
     }
+
+    double nextWithoutBeatUs(double now) const {
+        if (status.transport == Transport::Recording) return (std::floor(now / kBlinkUs) + 1.0) * kBlinkUs + kEdgeRoundingUs;
+        const DisplayStatus seen = onScreen(status);
+        return now + (seen.inLevel > 0.0f || seen.outLevel > 0.0f ? kMeterLookUs : kQuietLookUs);
+    }
 };
 
 class Watcher {
@@ -302,10 +315,13 @@ public:
             l.t = g_audio->snapshotTelemetryWithoutBeatMark();
             if (l.t.recordedBeats < 1.0f && l.t.linkPeers > 0) l.t = g_audio->snapshotTelemetry();
         }
+        l.t.inPeak = std::max(l.t.inPeak, g_shownState.heldInPeak());
+        l.t.outPeak = std::max(l.t.outPeak, g_shownState.heldOutPeak());
         const int sr = activeSampleRate();
         if (sr > 0) l.sampleRate = sr;
-        l.line = beatLineOf(l.t, l.sampleRate, now);
         l.status = m_tracker.update(l.t, l.sampleRate, (int64_t)(now * 1e-3));
+        if (beatIsShown(l.status, l.t)) l.line = beatLineOf(l.t, l.sampleRate, now);
+        else restOffTheBeat(l.status);
         return l;
     }
 
@@ -319,23 +335,34 @@ void runScreen(Screen& screen, Attached attached) {
     GuiPainter painter;
     Canvas canvas(kGuiWidth, kGuiHeight);
     VblankClock& clock = screen.clock();
-    bool painted = false;
-    double target = clock.atOrAfter(nowUs() + screen.leadUs());
+    DisplayStatus shown;
+    bool painted = false, signalled = false;
+    double target = clock.atOrAfter(nowUs() + screen.leadUs()), flippedFor = 0.0;
     while (running() && attached()) {
+        const uint32_t generation = g_shownState.generation();
         const double now = nowUs();
         const double period = clock.period();
-        if (now > target - screen.leadUs() * 0.5) target = clock.atOrAfter(now + screen.leadUs());
+        if (signalled || now > target - screen.leadUs() * 0.5) target = clock.atOrAfter(std::max(now + screen.leadUs(), flippedFor + period * 0.5));
         const Look l = watcher.look(now);
         const double heardWhileShown = target + screen.lightAfterVblankUs() + g_cfg.screenLagMs * 1e3 + period * 0.5;
-        if (painter.paint(l.heardAt(heardWhileShown), canvas) && !screen.present(canvas, target)) return;
+        DisplayStatus s = l.heardAt(heardWhileShown);
+        if (painted && (s.pulse || signalled)) keepSlowParts(s, shown);
+        if (painter.paint(s, canvas)) {
+            if (!screen.present(canvas, target)) return;
+            flippedFor = target;
+        }
+        shown = s;
         if (!painted) {
             painted = true;
             keepThisThreadOnTime();
         }
-        const double untilEdge = l.line.nextEdgeAfter(heardWhileShown + kEdgeRoundingUs) - heardWhileShown;
-        const double edgeVblanks = untilEdge < period * kScreenLookVblanks ? std::max(1.0, std::ceil(untilEdge / period)) : (double)kScreenLookVblanks;
-        target = clock.atOrAfter(target + (edgeVblanks - 0.5) * period);
-        sleepUntil(target - screen.leadUs());
+        if (l.line.running()) {
+            const double untilEdge = l.line.nextEdgeAfter(heardWhileShown + kEdgeRoundingUs) - heardWhileShown;
+            target = clock.atOrAfter(target + (std::max(1.0, std::ceil(untilEdge / period)) - 0.5) * period);
+        } else {
+            target = clock.atOrAfter(l.nextWithoutBeatUs(now) + screen.leadUs());
+        }
+        signalled = waitForChange(generation, target - screen.leadUs());
     }
 }
 
@@ -347,36 +374,46 @@ struct Panel {
 
 void runPanel(const Panel& panel) {
     Watcher watcher;
-    double wireFreeUs = 0.0, edgeUs = BeatLine::kNever, barUs = 0.0, lookUs = 0.0;
-    float bar = 0.0f;
-    bool shownOnce = false;
+    DisplayStatus shown;
+    double wireFreeUs = 0.0, sentEdgeUs = -kSameEdgeUs;
+    bool shownOnce = false, signalled = false;
+    const auto send = [&](const DisplayStatus& s, double now) {
+        const double cost = panel.allUs(s);
+        if (cost > 0.0 && !panel.show(s)) return false;
+        wireFreeUs = std::max(now, wireFreeUs) + cost;
+        shown = s;
+        return true;
+    };
     while (running()) {
+        const uint32_t generation = g_shownState.generation();
         const double now = nowUs();
         const Look l = watcher.look(now);
-        const auto edgeLead = [&](double edge) { return panel.beatUs(l.heardAt(edge)); };
-        double edge = l.line.nextEdgeAfter(std::max(now, edgeUs < now + kPanelLookUs ? edgeUs - 1.0 : now));
-        const bool onEdge = edge < BeatLine::kNever && now + kPanelWakeSlackUs >= edge - edgeLead(edge);
-        DisplayStatus s = l.heardAt(onEdge ? edge : now);
-        if (onEdge || now - barUs >= kPanelBarUs) {
-            barUs = now;
-            bar = s.phrase01;
-        }
-        s.phrase01 = bar;
-        const double cost = panel.allUs(s);
-        const bool clearOfEdge = onEdge || edge >= BeatLine::kNever || std::max(now, wireFreeUs) + cost < edge - edgeLead(edge);
-        if (cost > 0.0 && (clearOfEdge || !shownOnce)) {
-            if (!panel.show(s)) return;
-            wireFreeUs = std::max(now, wireFreeUs) + cost;
-        }
+        const auto beatOnly = [&](double edge) {
+            DisplayStatus s = shown;
+            takeBeat(s, l.heardAt(edge));
+            return s;
+        };
+        const auto sendAtUs = [&](double edge) { return edge < BeatLine::kNever ? edge - panel.beatUs(beatOnly(edge)) : BeatLine::kNever; };
+        const double heardFrom = std::max(now, sentEdgeUs + kSameEdgeUs);
+        double edge = l.line.nextEdgeAfter(heardFrom);
         if (!shownOnce) {
+            if (!send(l.heardAt(now), now)) return;
             shownOnce = true;
             keepThisThreadOnTime();
+        } else if (now + kPanelWakeSlackUs >= sendAtUs(edge)) {
+            if (!send(beatOnly(edge), now)) return;
+            DisplayStatus s = l.heardAt(edge);
+            if (s.pulse) keepSlowParts(s, shown);
+            if (!send(s, now)) return;
+            sentEdgeUs = edge;
+            edge = l.line.nextEdgeAfter(edge + kSameEdgeUs);
+        } else {
+            DisplayStatus s = l.heardAt(heardFrom);
+            if (l.line.running() || signalled) keepSlowParts(s, shown);
+            const bool clearOfEdge = std::max(now, wireFreeUs) + panel.allUs(s) < sendAtUs(edge);
+            if (clearOfEdge && !send(s, now)) return;
         }
-        if (onEdge) edge = l.line.nextEdgeAfter(edge + kEdgeRoundingUs);
-        edgeUs = edge;
-        lookUs = std::max(now + kPanelLookUs, wireFreeUs);
-        const double sendEdgeUs = edge < BeatLine::kNever ? edge - edgeLead(edge) : BeatLine::kNever;
-        sleepUntil(std::min(lookUs, sendEdgeUs));
+        signalled = waitForChange(generation, l.line.running() ? sendAtUs(edge) : l.nextWithoutBeatUs(now));
     }
 }
 
@@ -607,6 +644,7 @@ void scanLoop(const std::string&) {
         const Hotplug::Woken woken = g_hotplug.wait(scans < kEagerScans ? kScanMs : kSettledScanMs);
         if (woken == Hotplug::Woken::Screen) {
             g_screenPlugs.fetch_add(1);
+            g_shownState.wake();
             sleepUntil(nowUs() + kScreenLetGoUs);
         }
     }
@@ -649,6 +687,7 @@ void Displays::start(const DisplayConfig& cfg, const AudioThread* audio) {
 void Displays::stop() {
     if (g_run.exchange(kStopped) == kStopped) return;
     wakeRunSleepers();
+    g_shownState.wake();
     g_hotplug.stop();
     for (int i = 0; i < 50; i++) {
         {

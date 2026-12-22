@@ -4,11 +4,13 @@
 #include "display/hotplug.h"
 #include "display/kms_screen.h"
 #include "display/text_layout.h"
+#include "dsp/shown_state.h"
 
 #include <drm/drm.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_mode.h>
 
+#include <chrono>
 #include <cstdio>
 #include <deque>
 #include <random>
@@ -120,6 +122,73 @@ void beatsFallOnTheLine() {
     check(!beatLineOf(AudioThread::Telemetry{}, 48000, 0.0).running(), "no loop and no peer is no beat");
 }
 
+AudioThread::Telemetry playingBlock(uint64_t block, double bpm) {
+    AudioThread::Telemetry t;
+    t.audioSampleCount = block * 64;
+    t.blockOutputUs = 1e9 + (double)block * 64.0 / 0.048;
+    t.bpm = bpm;
+    t.recordedBeats = 8.0f;
+    t.masterPhaseBeats = (float)std::fmod((double)block * 64.0 / 0.048 * bpm / 60e6, 8.0);
+    t.looperHasContent[0] = t.looperPlay[0] = true;
+    t.sustainGate = 1.0f;
+    t.inPeak = block % 100 == 0 ? 0.5f : 0.01f;
+    t.outPeak = 0.1f * (float)(block % 7);
+    t.coreBusyPct[3] = (float)(block % 90);
+    t.xruns = block / 50;
+    return t;
+}
+
+void onlyShownChangesWakeTheScreens() {
+    ShownState state;
+    state.publish(playingBlock(0, 127.3), 48000);
+    int wakes = 0;
+    const uint64_t blocks = 100000;
+    for (uint64_t b = 1; b < blocks; b++) wakes += state.publish(playingBlock(b, 127.3), 48000);
+    check(wakes == 0, "133 s of a steady loop with moving meters, load and xruns wakes no screen");
+    AudioThread::Telemetry t = playingBlock(blocks, 127.3);
+    t.looperRec[6] = true;
+    check(state.publish(t, 48000) && !state.publish(t, 48000), "a recording start wakes the screens once");
+    t = playingBlock(blocks + 1, 127.3);
+    t.looperRec[6] = true;
+    t.masterPhaseBeats = (float)std::fmod(t.masterPhaseBeats + 0.1, 8.0);
+    check(state.publish(t, 48000), "a phase jump of a tenth of a beat wakes the screens");
+    check(state.publish(playingBlock(blocks + 2, 120.0), 48000), "a tempo change wakes the screens");
+    ShownState peaks;
+    peaks.publish(playingBlock(100, 127.3), 48000);
+    peaks.publish(playingBlock(101, 127.3), 48000);
+    check(peaks.heldInPeak() > 0.49f, "a one-block peak is still held a block later");
+    const uint32_t seen = peaks.generation();
+    peaks.wake();
+    const auto before = std::chrono::steady_clock::now();
+    peaks.waitUntil(seen, 1e15);
+    check(std::chrono::steady_clock::now() - before < std::chrono::seconds(1), "a change between the look and the wait is not slept through");
+    std::vector<AudioThread::Telemetry> steady;
+    for (uint64_t b = 0; b < 512; b++) steady.push_back(playingBlock(b, 127.3));
+    double best = 1e9;
+    for (int run = 0; run < 50; run++) {
+        const auto start = std::chrono::steady_clock::now();
+        for (const auto& block : steady) state.publish(block, 48000);
+        best = std::min(best, std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / (double)steady.size());
+    }
+    std::printf("the audio thread's compare costs %.0f ns a block\n", best);
+}
+
+void aStoppedLoopShowsNoBeat() {
+    AudioThread::Telemetry t = playingBlock(5, 120.0);
+    DisplayStatus s;
+    s.transport = Transport::Stopped;
+    check(!beatIsShown(s, t), "stopped loops without a peer have no beat to wake for");
+    t.linkPeers = 1;
+    check(beatIsShown(s, t), "with a Link peer the beat stays up while stopped");
+    s.transport = Transport::Recording;
+    t.recordedBeats = 0.0f;
+    check(!beatIsShown(s, t), "the first take shows its seconds, not a beat");
+    s.transport = Transport::Stopped;
+    s.phraseBeats = 8;
+    restOffTheBeat(s);
+    check(layoutText(s, 16, 2)[0].compare(6, 3, "-/8") == 0, "a stopped phrase keeps its length on screen");
+}
+
 void clockHoldsThePhase() {
     VblankClock clock;
     clock.start(16667.0, 0.0);
@@ -193,6 +262,8 @@ void matrixOrbitalFindsItsBaud() {
 int main() {
     painterMatchesFullRedraw();
     beatsFallOnTheLine();
+    onlyShownChangesWakeTheScreens();
+    aStoppedLoopShowsNoBeat();
     clockHoldsThePhase();
     modesAreChosenForScanoutCost();
     matrixOrbitalFindsItsBaud();

@@ -1,6 +1,10 @@
 #include "display/canvas.h"
 #include "display/display.h"
 #include "dsp/audio_thread.h"
+#if __has_include("dsp/shown_state.h")
+#include "dsp/shown_state.h"
+#define RIG_SIGNALS_CHANGES 1
+#endif
 
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
@@ -70,6 +74,9 @@ struct Seen {
 } g_seen;
 
 std::atomic<bool> g_run{true};
+
+enum class Scene { Playing, Stopped, Idle };
+Scene g_scene = Scene::Playing;
 
 int beatIn(const std::string& row) {
     return row.size() > 8 && row[7] == '/' && row[8] == '8' && row[6] >= '1' && row[6] <= '8' ? row[6] - '0' : 0;
@@ -423,14 +430,24 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
     t.audioSampleCount = (uint64_t)(block * 64.0);
     t.blockOutputUs = heard;
     t.outputLatencyUs = kOutputLatencyUs;
+    t.sustainGate = 1.0f;
+    t.poolChunks = 1000;
+    t.poolFreeChunks = 900;
+    t.inPeak = 0.002f;
+    t.coreBusyPct[3] = 30.0f + 2.0f * (float)std::sin(heard * 1e-6);
+    if (g_scene == Scene::Idle) return t;
     t.bpm = kBpm;
     t.recordedBeats = (float)kBeats;
     t.masterLenSamples = (float)(kBeats * kBeatUs * 0.048);
     t.masterPhaseBeats = (float)std::fmod(heard / kBeatUs, (double)kBeats);
     t.masterPhaseSamples = (double)t.masterPhaseBeats * kBeatUs * 0.048;
-    t.sustainGate = 1.0f;
-    t.poolChunks = 1000;
-    t.poolFreeChunks = 900;
+    if (g_scene == Scene::Stopped) {
+        for (int i = 0; i < 4; i++) {
+            t.looperHasContent[i] = true;
+            t.looperWrapLen[i] = t.masterLenSamples;
+        }
+        return t;
+    }
     t.inPeak = 0.1f + 0.1f * (float)std::fabs(std::sin(heard * 3e-6));
     t.outPeak = 0.3f + 0.2f * (float)std::fabs(std::sin(heard * 5e-6));
     for (int i = 0; i < 4; i++) {
@@ -448,14 +465,16 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const { return snapshotT
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: rig <kms|matrix|crystalfontz|hd44780|oled> <seconds> [aloop.conf line]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: rig <kms|matrix|crystalfontz|hd44780|oled> <seconds> [playing|stopped|idle] [aloop.conf line]\n"); return 2; }
     const std::string kind = argv[1];
     const double seconds = std::atof(argv[2]);
     aloop::DisplayConfig cfg;
     cfg.framebuffer = kind == "kms" ? "/dev/fb0" : "off";
     cfg.i2cBus = "/dev/no-i2c";
     cfg.core = -1;
-    if (argc > 3 && !aloop::parseDisplayConfigLine(argv[3], cfg)) { fprintf(stderr, "not a display setting: %s\n", argv[3]); return 2; }
+    const std::string scene = argc > 3 ? argv[3] : "playing";
+    g_scene = scene == "idle" ? Scene::Idle : scene == "stopped" ? Scene::Stopped : Scene::Playing;
+    if (argc > 4 && !aloop::parseDisplayConfigLine(argv[4], cfg)) { fprintf(stderr, "not a display setting: %s\n", argv[4]); return 2; }
     Hd44780Glass lcd;
     OledGlass oled;
     std::thread glass;
@@ -480,6 +499,15 @@ int main(int argc, char** argv) {
         return 2;
     }
     aloop::AudioThread audio;
+#ifdef RIG_SIGNALS_CHANGES
+    std::atomic<int> signals{0};
+    std::thread blocks([&] {
+        for (double k = std::ceil(nowUs() / kBlockUs); g_run; k += 1.0) {
+            sleepUntil(k * kBlockUs);
+            signals += aloop::g_shownState.publish(audio.snapshotTelemetryWithoutBeatMark(), 48000);
+        }
+    });
+#endif
     aloop::Displays displays;
     displays.start(cfg, &audio);
     const double from = nowUs() + kSettleUs;
@@ -491,10 +519,14 @@ int main(int argc, char** argv) {
     g_run = false;
     displays.stop();
     if (glass.joinable()) glass.join();
+#ifdef RIG_SIGNALS_CHANGES
+    blocks.join();
+    fprintf(stderr, "[rig] %d change signals\n", signals.load());
+#endif
 
     std::vector<double> errors, sizes, presses;
     int missed = 0;
-    for (double k = std::ceil(from / kBeatUs); (k + 1.0) * kBeatUs < to; k += 1.0) {
+    for (double k = std::ceil(from / kBeatUs); g_scene == Scene::Playing && (k + 1.0) * kBeatUs < to; k += 1.0) {
         const double heard = k * kBeatUs;
         const int digit = (int)std::fmod(k, (double)kBeats) + 1;
         const auto hit = std::find_if(g_seen.beats.begin(), g_seen.beats.end(), [&](const std::pair<double, int>& b) {
@@ -503,12 +535,16 @@ int main(int argc, char** argv) {
         if (hit == g_seen.beats.end()) { missed++; continue; }
         errors.push_back((hit->first - heard) * 1e-3);
         sizes.push_back(std::fabs(errors.back()));
+        if (sizes.back() > 2.0 && kind != "kms") {
+            const double sincePress = std::fmod(hit->first, kPressEveryUs) * 1e-3;
+            fprintf(stderr, "[rig] beat %d shown %.2f ms off, %.1f ms after the last press, recording lasts %.0f\n", digit, errors.back(), sincePress, kRecordingUs * 1e-3);
+        }
     }
     for (double us : g_seen.recordings)
         if (us > from) presses.push_back(std::fmod(us, kPressEveryUs) * 1e-3);
-    printf("{\"path\":\"%s\",\"beats\":%zu,\"missed\":%d,\"median_ms\":%.2f,\"min_ms\":%.2f,\"max_ms\":%.2f,\"p95_abs_ms\":%.2f,"
+    printf("{\"path\":\"%s\",\"scene\":\"%s\",\"beats\":%zu,\"missed\":%d,\"median_ms\":%.2f,\"min_ms\":%.2f,\"max_ms\":%.2f,\"p95_abs_ms\":%.2f,"
            "\"press_to_screen_median_ms\":%.1f,\"press_to_screen_max_ms\":%.1f,\"cpu_us_per_s\":%.0f,\"wakeups_per_s\":%.1f}\n",
-           kind.c_str(), errors.size(), missed, at(errors, 0.5), at(errors, 0.0), at(errors, 1.0), at(sizes, 0.95), at(presses, 0.5), at(presses, 1.0),
+           kind.c_str(), scene.c_str(), errors.size(), missed, at(errors, 0.5), at(errors, 0.0), at(errors, 1.0), at(sizes, 0.95), at(presses, 0.5), at(presses, 1.0),
            (after.cpuUs - before.cpuUs) / seconds, (double)(after.wakeups - before.wakeups) / seconds);
     return 0;
 }

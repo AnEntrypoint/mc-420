@@ -8,8 +8,10 @@ rm -f "$BUILD/scanout-done"
     udevadm settle 2>/dev/null || sleep 2
     ls -l /dev/dri /dev/fb0
     cat /proc/fb /sys/class/drm/*/status
-    for version in before after; do
-        "$BUILD/rig-$version" kms "$SECS" > "$BUILD/kms-$version.jsonl"
+    for version in quarter polled after; do
+        : > "$BUILD/kms-$version.jsonl"
+        "$BUILD/rig-$version" kms "$SECS" playing >> "$BUILD/kms-$version.jsonl"
+        for scene in stopped idle; do "$BUILD/rig-$version" kms 20 "$scene" >> "$BUILD/kms-$version.jsonl"; done
         cat "$BUILD/kms-$version.jsonl"
     done
     echo done > "$BUILD/scanout-done"
