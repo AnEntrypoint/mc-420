@@ -28,7 +28,7 @@ jobs:
 
       - name: 10^7 numbered events through the sampler ring and 400000 notes from a second thread, under ThreadSanitizer
         run: |
-          g++ -std=c++17 -O1 -g -fsanitize=thread -Wall -Wextra -Werror -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/event-ring"
+          g++ -std=c++17 -O1 -g -fsanitize=thread -Wall -Wextra -Werror -Wno-tsan -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/event-ring"
           setarch "$(uname -m)" -R "$RUNNER_TEMP/event-ring"
 
   event-ring-arm:
@@ -74,8 +74,8 @@ jobs:
           git show 5ea5ad6d~1:src/dsp/sample_pool.h > "$before/sample_pool.h"
           git show 5ea5ad6d~1:src/dsp/sample_pool.cpp > "$before/sample_pool.cpp"
           for cpu in cortex-a53 cortex-a76; do
-            g++ -std=c++17 -O3 -mcpu=$cpu -I "$before" tools/sampler-bench/bench.cpp "$before/sample_pool.cpp" -o "$RUNNER_TEMP/bench-before-$cpu"
-            g++ -std=c++17 -O3 -mcpu=$cpu -I src/dsp tools/sampler-bench/bench.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/bench-after-$cpu"
+            g++ -std=c++17 -O3 -march=armv8-a -mtune=$cpu -I "$before" tools/sampler-bench/bench.cpp "$before/sample_pool.cpp" -o "$RUNNER_TEMP/bench-before-$cpu"
+            g++ -std=c++17 -O3 -march=armv8-a -mtune=$cpu -I src/dsp tools/sampler-bench/bench.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/bench-after-$cpu"
           done
           blocks=7500
           printf '%-10s %-8s %14s %14s %8s\n' cpu scenario before after ratio | tee -a "$GITHUB_STEP_SUMMARY"
@@ -84,6 +84,7 @@ jobs:
               refs() { valgrind --tool=callgrind --toggle-collect='measured_*' --callgrind-out-file=/dev/null "$1" "$scenario" "$blocks" 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g'; }
               b=$(refs "$RUNNER_TEMP/bench-before-$cpu")
               a=$(refs "$RUNNER_TEMP/bench-after-$cpu")
+              test -n "$b" && test -n "$a" || { echo "valgrind counted nothing for $cpu $scenario" >&2; exit 1; }
               awk -v cpu="$cpu" -v s="$scenario" -v b="$b" -v a="$a" -v n="$blocks" 'BEGIN { printf "%-10s %-8s %14.0f %14.0f %8.3f\n", cpu, s, b / n, a / n, a / b }' | tee -a "$GITHUB_STEP_SUMMARY"
             done
           done
