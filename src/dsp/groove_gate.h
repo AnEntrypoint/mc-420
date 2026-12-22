@@ -149,6 +149,15 @@ inline const GateShape& rememberedGateShape(int mode, double ramp01) {
     return shape;
 }
 
+template <class Inside>
+inline int firstFrameOutside(int first, int n, double framesInside, const Inside& inside) {
+    int end = n;
+    if (framesInside < (double)(n - first)) end = first + (framesInside < 1.0 ? 1 : (int)framesInside);
+    while (end > first + 1 && !inside(end - 1)) end--;
+    while (end < n && inside(end)) end++;
+    return end;
+}
+
 class GatePeriodClock {
 public:
     GatePeriodClock(double phaseSamples, double phaseSlope, double beatLenSamples, double periodBeats)
@@ -156,38 +165,29 @@ public:
           m_phaseSlope(phaseSlope),
           m_beatLenSamples(beatLenSamples),
           m_periodBeats(periodBeats),
-          m_periodsPerSample(1.0 / (beatLenSamples * periodBeats)) {}
+          m_periodsPerFrame(phaseSlope / (beatLenSamples * periodBeats)) {}
 
     double periodsAt(int frame) const { return (m_phaseSamples + (double)frame * m_phaseSlope) / m_beatLenSamples / m_periodBeats; }
 
-    double periodsByReciprocalAt(int frame) const { return (m_phaseSamples + (double)frame * m_phaseSlope) * m_periodsPerSample; }
+    double periodsPerFrame() const { return m_periodsPerFrame; }
 
-    double periodsPerFrame() const { return m_phaseSlope * m_periodsPerSample; }
-
-    int firstFrameOutside(int first, int n, double period, double from, double until) const {
-        const double at = periodsAt(first) - period;
-        const double step = periodsPerFrame();
-        double framesInside = (double)(n - first);
-        if (step > 0.0) framesInside = std::ceil((until - at) / step);
-        else if (step < 0.0) framesInside = std::floor((at - from) / -step) + 1.0;
-        int end = n;
-        if (framesInside < (double)(n - first)) end = first + (framesInside < 1.0 ? 1 : (int)framesInside);
-        while (end > first + 1 && !inside(end - 1, period, from, until)) end--;
-        while (end < n && inside(end, period, from, until)) end++;
-        return end;
+    double framesUntilLeaving(double phase01, int framesLeft, double from, double until) const {
+        if (m_periodsPerFrame > 0.0) return std::ceil((until - phase01) / m_periodsPerFrame);
+        if (m_periodsPerFrame < 0.0) return std::floor((phase01 - from) / -m_periodsPerFrame) + 1.0;
+        return (double)framesLeft;
     }
 
-private:
     bool inside(int frame, double period, double from, double until) const {
         const double phase01 = periodsAt(frame) - period;
         return phase01 >= from && phase01 < until;
     }
 
+private:
     double m_phaseSamples;
     double m_phaseSlope;
     double m_beatLenSamples;
     double m_periodBeats;
-    double m_periodsPerSample;
+    double m_periodsPerFrame;
 };
 
 inline void writeGateLevel(float* out, int count, double level) {
@@ -211,31 +211,39 @@ inline void writeGateGeometric(float* out, int count, double offset, double scal
     }
 }
 
-inline void writeGateSmooth(float* out, int count, const GatePeriodClock& clock, int first, double period, const GatePiece& piece) {
+inline void writeGateCubic(float* out, int count, double constant, double linear, double square, double cube) {
     for (int k = 0; k < count; k++) {
-        const double x = (clock.periodsByReciprocalAt(first + k) - period - piece.centre) * piece.perSpan;
-        out[k] = (float)(piece.offset + piece.scale * (x * x * (3.0 - 2.0 * x)));
+        const double frame = (double)k;
+        out[k] = (float)(((cube * frame + square) * frame + linear) * frame + constant);
     }
 }
 
-inline void writeGatePiece(const GatePiece& piece, const GatePeriodClock& clock, double period, double phase01, int first, int count, float* out) {
+inline void writeGatePiece(const GatePiece& piece, double periodsPerFrame, double phase01, int count, float* out) {
     switch (piece.curve) {
     case GateCurve::Level:
         writeGateLevel(out, count, piece.offset);
         return;
     case GateCurve::Sine: {
         const double angle = (phase01 - piece.centre) * piece.perSpan;
-        const RememberedStep step = rememberedGateRotation(clock.periodsPerFrame() * piece.perSpan);
+        const RememberedStep step = rememberedGateRotation(periodsPerFrame * piece.perSpan);
         writeGateRotation(out, count, piece.offset, piece.scale, std::sin(angle), std::cos(angle), step.first, step.second);
         return;
     }
     case GateCurve::Exp:
         writeGateGeometric(out, count, piece.offset, piece.scale, std::exp((phase01 - piece.centre) * piece.perSpan),
-                           rememberedGateRatio(clock.periodsPerFrame() * piece.perSpan));
+                           rememberedGateRatio(periodsPerFrame * piece.perSpan));
         return;
-    case GateCurve::Smooth:
-        writeGateSmooth(out, count, clock, first, period, piece);
+    case GateCurve::Smooth: {
+        const double x = (phase01 - piece.centre) * piece.perSpan;
+        const double xPerFrame = periodsPerFrame * piece.perSpan;
+        const double rise = x * x * (3.0 - 2.0 * x);
+        const double risePerFrame = 6.0 * x * xPerFrame * (1.0 - x);
+        const double risePerFrameSquared = 3.0 * xPerFrame * xPerFrame * (1.0 - 2.0 * x);
+        const double risePerFrameCubed = -2.0 * xPerFrame * xPerFrame * xPerFrame;
+        writeGateCubic(out, count, piece.offset + piece.scale * rise, piece.scale * risePerFrame, piece.scale * risePerFrameSquared,
+                       piece.scale * risePerFrameCubed);
         return;
+    }
     }
 }
 
@@ -250,8 +258,10 @@ inline void fillGateBlock(const GrooveBlock& g, int n, float* gateOut, float& ga
         const double phase01 = periods - period;
         const int index = shape.pieceAt(phase01);
         const GatePiece& piece = shape.piece(index);
-        const int end = clock.firstFrameOutside(first, n, period, piece.startsAt, shape.endOf(index));
-        writeGatePiece(piece, clock, period, phase01, first, end - first, gateOut + first);
+        const double from = piece.startsAt, until = shape.endOf(index);
+        const int end = firstFrameOutside(first, n, clock.framesUntilLeaving(phase01, n - first, from, until),
+                                          [&](int frame) { return clock.inside(frame, period, from, until); });
+        writeGatePiece(piece, clock.periodsPerFrame(), phase01, end - first, gateOut + first);
         const float opening = gateOut[first], closing = gateOut[end - 1];
         if (opening < lo) lo = opening;
         if (opening > hi) hi = opening;
@@ -263,28 +273,48 @@ inline void fillGateBlock(const GrooveBlock& g, int n, float* gateOut, float& ga
     gateMax = hi;
 }
 
-inline void fillGrooveBlock(const GrooveBlock& g, int n, double* phaseOut, float* gateOut, float& gateMin, float& gateMax) {
-    const double lastPhase = g.phaseSamples + (double)(n - 1) * g.phaseSlope;
-    double blockOffset = 0.0;
-    bool offsetVaries = false;
-    if (g.swingDelaySamples > 0.0) {
-        const double firstCell = std::floor(g.phaseSamples / g.beatLenSamples / g.swingGridBeats);
-        const double lastCell = std::floor(lastPhase / g.beatLenSamples / g.swingGridBeats);
-        offsetVaries = firstCell != lastCell;
-        if (isOddCell(firstCell)) blockOffset = -g.swingDelaySamples;
-    }
-    if (offsetVaries) {
-        for (int i = 0; i < n; i++) {
-            const double p = g.phaseSamples + (double)i * g.phaseSlope;
-            const double offset = isOddCell(std::floor(p / g.beatLenSamples / g.swingGridBeats)) ? -g.swingDelaySamples : 0.0;
-            phaseOut[i] = foldOnce(p + offset, g.loopLenSamples);
+inline void writeFoldedPhase(double* phaseOut, int first, int end, double phaseSamples, double phaseSlope, double offset, double loopLen) {
+    const double opening = (phaseSamples + (double)first * phaseSlope) + offset;
+    const double closing = (phaseSamples + (double)(end - 1) * phaseSlope) + offset;
+    const double lowest = opening < closing ? opening : closing;
+    const double highest = opening < closing ? closing : opening;
+    if (lowest >= 0.0 && highest < loopLen) {
+        for (int i = first; i < end; i++) phaseOut[i] = (phaseSamples + (double)i * phaseSlope) + offset;
+    } else if (lowest > -loopLen && highest < 2.0 * loopLen) {
+        for (int i = first; i < end; i++) {
+            const double p = (phaseSamples + (double)i * phaseSlope) + offset;
+            phaseOut[i] = p < 0.0 ? p + loopLen : (p >= loopLen ? p - loopLen : p);
         }
     } else {
-        for (int i = 0; i < n; i++) {
-            const double p = g.phaseSamples + (double)i * g.phaseSlope;
-            phaseOut[i] = foldOnce(p + blockOffset, g.loopLenSamples);
-        }
+        for (int i = first; i < end; i++) phaseOut[i] = foldOnce((phaseSamples + (double)i * phaseSlope) + offset, loopLen);
     }
+}
+
+inline double swingCellAt(const GrooveBlock& g, int frame) {
+    return std::floor((g.phaseSamples + (double)frame * g.phaseSlope) / g.beatLenSamples / g.swingGridBeats);
+}
+
+inline void fillGroovePhase(const GrooveBlock& g, int n, double* phaseOut) {
+    if (!(g.swingDelaySamples > 0.0)) {
+        writeFoldedPhase(phaseOut, 0, n, g.phaseSamples, g.phaseSlope, 0.0, g.loopLenSamples);
+        return;
+    }
+    const double cellSamples = g.beatLenSamples * g.swingGridBeats;
+    int first = 0;
+    while (first < n) {
+        const double cell = swingCellAt(g, first);
+        const double at = g.phaseSamples + (double)first * g.phaseSlope;
+        double framesInside = (double)(n - first);
+        if (g.phaseSlope > 0.0) framesInside = std::ceil(((cell + 1.0) * cellSamples - at) / g.phaseSlope);
+        else if (g.phaseSlope < 0.0) framesInside = std::floor((at - cell * cellSamples) / -g.phaseSlope) + 1.0;
+        const int end = firstFrameOutside(first, n, framesInside, [&](int frame) { return swingCellAt(g, frame) == cell; });
+        writeFoldedPhase(phaseOut, first, end, g.phaseSamples, g.phaseSlope, isOddCell(cell) ? -g.swingDelaySamples : 0.0, g.loopLenSamples);
+        first = end;
+    }
+}
+
+inline void fillGrooveBlock(const GrooveBlock& g, int n, double* phaseOut, float* gateOut, float& gateMin, float& gateMax) {
+    fillGroovePhase(g, n, phaseOut);
     if (g.gateMode <= 0) {
         for (int i = 0; i < n; i++) gateOut[i] = 1.0f;
         gateMin = 1.0f;
