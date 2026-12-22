@@ -1,0 +1,40 @@
+name: playback-pacing-cache
+
+on:
+  push:
+    paths:
+      - 'src/dsp/playback_pacing.h'
+      - 'test/playback-pacing-cache/**'
+      - '.github/workflows/playback-pacing-cache.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  differential:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The cached gate decides exactly as the full scan over 24 million random observes
+        run: sh test/playback-pacing-cache/run.sh
+
+  instructions:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install valgrind
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends valgrind
+
+      - name: Instructions per observe, before and after
+        shell: bash
+        run: sh test/playback-pacing-cache/instructions.sh | tee -a "$GITHUB_STEP_SUMMARY"
