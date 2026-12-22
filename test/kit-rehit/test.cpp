@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ constexpr double kRehitMs[] = { 10.0, 20.0, 30.0, 50.0, 80.0, 125.0, 250.0 };
 constexpr int kRehits = (int)(sizeof kRehitMs / sizeof kRehitMs[0]);
 constexpr double kAllowedRiseDb = 0.5;
 constexpr double kFloatRounding = 1e-7;
+constexpr double kModelToleranceLsb = 1.0;
 constexpr int kVoicesOneKeyMayUse = 2;
 constexpr int kKitStateSlot = 0;
 constexpr int kGrooveBars = 8;
@@ -100,6 +102,13 @@ struct Hit {
     long at;
     int pad;
 };
+
+template <typename Sample>
+Level levelFrom(const std::vector<Sample>& x, long first) {
+    Level level;
+    for (size_t t = (size_t)std::max(0L, first); t < x.size(); t++) level.add((double)x[t]);
+    return level;
+}
 
 struct Kit {
     std::string name;
@@ -182,6 +191,27 @@ std::vector<double> stackedVoices(const Kit& kit, const std::vector<Hit>& hits) 
     return sum;
 }
 
+std::vector<double> oneVoicePerKey(const std::vector<float>& clip, const std::vector<Hit>& hits, size_t frames, bool rampInOverStolen) {
+    std::vector<double> out(frames, 0.0);
+    const long len = (long)clip.size();
+    const double fadeStep = 1.0 / Sampler::RETRIGGER_FADE;
+    for (size_t h = 0; h < hits.size(); h++) {
+        const long start = hits[h].at;
+        const long stolenAt = h + 1 < hits.size() ? hits[h + 1].at : std::numeric_limits<long>::max();
+        const bool steals = h > 0 && start - hits[h - 1].at < len;
+        for (long i = 0; i < len && start + i < (long)frames; i++) {
+            const long t = start + i;
+            const double fadeOut = t < stolenAt ? 1.0 : 1.0 - (double)(t - stolenAt + 1) * fadeStep;
+            if (fadeOut <= 0.0) break;
+            const double rampIn = rampInOverStolen && steals ? std::min(1.0, (double)(i + 1) * fadeStep) : 1.0;
+            const double lastSampleFade = i == len - 1 && t < stolenAt ? 1.0 - fadeStep : 1.0;
+            out[(size_t)t] += (double)clip[(size_t)i] * fadeOut * rampIn * lastSampleFade;
+        }
+    }
+    for (double& v : out) v /= kLsbPerFullScale;
+    return out;
+}
+
 std::vector<Hit> roll(int pad, long apart) {
     std::vector<Hit> hits;
     for (long at = 0; at < framesOf(kRollMs); at += apart) hits.push_back(Hit{ at, pad });
@@ -219,9 +249,11 @@ Steal stealAt(Kit& kit, int pad, long apart, const std::vector<float>& alone) {
 
 struct PadResult {
     double clipPeak = 0.0;
+    double modelMismatch = 0.0;
     Level single;
     Level sampler[kRehits];
     Level stacked[kRehits];
+    Level crossfade[kRehits];
     Steal steal[kRehits];
     double clipStep = 0.0;
     int mostVoices = 0;
@@ -233,6 +265,11 @@ struct KitResult {
     int singlePad = -1, samplerPad = -1, samplerAt = 0, stackedPad = -1, stackedAt = 0;
     double worstRiseDb = kNoLevelDb;
     int risePad = -1, riseAt = 0;
+    double worstCrossfadeRiseDb = kNoLevelDb;
+    int crossfadePad = -1, crossfadeAt = 0;
+    double deepestShaveDb = 0.0;
+    int shavePad = -1, shaveAt = 0;
+    double worstModelMismatch = 0.0;
     double worstStepRatio = 0.0, stepFade = 0.0, stepClip = 0.0;
     int stepPad = -1, stepAt = 0;
     Level grooveBefore, grooveAfter, grooveStacked;
@@ -256,8 +293,12 @@ PadResult measurePad(Kit& kit, int pad) {
         const long apart = framesOf(kRehitMs[i]);
         const std::vector<Hit> hits = roll(pad, apart);
         int voices = 0;
-        r.sampler[i] = levelOf(render(kit, hits, &voices));
+        const std::vector<float> rolled = render(kit, hits, &voices);
+        r.sampler[i] = levelOf(rolled);
         r.mostVoices = std::max(r.mostVoices, voices);
+        const std::vector<double> modelled = oneVoicePerKey(kit.clip[pad], hits, rolled.size(), false);
+        for (size_t t = 0; t < rolled.size(); t++) r.modelMismatch = std::max(r.modelMismatch, std::fabs((double)rolled[t] - modelled[t]));
+        r.crossfade[i] = levelFrom(oneVoicePerKey(kit.clip[pad], hits, rolled.size(), true), hits.size() > 1 ? hits[1].at : 0);
         r.stacked[i] = levelOf(stackedVoices(kit, hits));
         r.steal[i] = stealAt(kit, pad, apart, alone);
     }
@@ -267,16 +308,18 @@ PadResult measurePad(Kit& kit, int pad) {
 void printPadHeader() {
     std::printf("%-11s %3s %-12s %8s |", "kit", "pad", "role", "single");
     for (const double ms : kRehitMs) std::printf(" %6.0fms", ms);
-    std::printf(" | %6s | %6s %6s | independent voices dBFS at the same intervals                | %6s %6s %6s\n",
-                "rise", ">=0 s", ">=0 i", "clip", "fade", "cut");
+    std::printf(" | %6s | %6s %6s | independent voices dBFS at the same intervals                | %6s %6s %6s | %6s %6s %6s\n",
+                "rise", ">=0 s", ">=0 i", "clip", "fade", "cut", "model", "xfade", "shave");
 }
 
 void printPad(const Kit& kit, int pad, const PadResult& r) {
     std::printf("%-11s %3d %-12s %+8.2f |", kit.name.c_str(), pad, kit.role[pad].c_str(), dbfs(r.single.peak));
     long samplerFull = 0, stackedFull = 0;
-    double rise = kNoLevelDb, fade = 0.0, cut = 0.0;
+    double rise = kNoLevelDb, crossfadeRise = kNoLevelDb, shave = 0.0, fade = 0.0, cut = 0.0;
     for (int i = 0; i < kRehits; i++) {
         std::printf(" %+8.2f", dbfs(r.sampler[i].peak));
+        crossfadeRise = std::max(crossfadeRise, riseDb(r.crossfade[i], r.single));
+        shave = std::min(shave, riseDb(r.crossfade[i], r.single));
         samplerFull += r.sampler[i].fullScale;
         stackedFull += r.stacked[i].fullScale;
         rise = std::max(rise, riseDb(r.sampler[i], r.single));
@@ -284,10 +327,11 @@ void printPad(const Kit& kit, int pad, const PadResult& r) {
     }
     std::printf(" | %+6.2f | %6ld %6ld |", rise, samplerFull, stackedFull);
     for (int i = 0; i < kRehits; i++) std::printf(" %+8.2f", dbfs(r.stacked[i].peak));
-    std::printf(" | %6.0f %6.0f %6.0f\n", lsb(r.clipStep), lsb(fade), lsb(cut));
+    std::printf(" | %6.0f %6.0f %6.0f | %6.3f %+6.2f %+6.2f\n", lsb(r.clipStep), lsb(fade), lsb(cut), lsb(r.modelMismatch), crossfadeRise, shave);
 }
 
 void foldPad(KitResult& k, int pad, const PadResult& r) {
+    k.worstModelMismatch = std::max(k.worstModelMismatch, r.modelMismatch);
     if (r.single.peak > k.single.peak) k.singlePad = pad;
     k.single.peak = std::max(k.single.peak, r.single.peak);
     k.single.fullScale += r.single.fullScale;
@@ -300,6 +344,9 @@ void foldPad(KitResult& k, int pad, const PadResult& r) {
         k.stacked.fullScale += r.stacked[i].fullScale;
         const double rise = riseDb(r.sampler[i], r.single);
         if (rise > k.worstRiseDb) { k.worstRiseDb = rise; k.risePad = pad; k.riseAt = i; }
+        const double crossfadeRise = riseDb(r.crossfade[i], r.single);
+        if (crossfadeRise > k.worstCrossfadeRiseDb) { k.worstCrossfadeRiseDb = crossfadeRise; k.crossfadePad = pad; k.crossfadeAt = i; }
+        if (crossfadeRise < k.deepestShaveDb) { k.deepestShaveDb = crossfadeRise; k.shavePad = pad; k.shaveAt = i; }
         const double ratio = r.clipStep > 0.0 ? r.steal[i].fadeStep / r.clipStep : 0.0;
         if (ratio > k.worstStepRatio || k.stepPad < 0) {
             k.worstStepRatio = ratio; k.stepFade = r.steal[i].fadeStep; k.stepClip = r.clipStep; k.stepPad = pad; k.stepAt = i;
@@ -308,7 +355,7 @@ void foldPad(KitResult& k, int pad, const PadResult& r) {
 }
 
 struct KitChecks {
-    std::string notLive, singleOffClip, reachesFullScale, risesTooFar, fadeSteps, fadeLingers, stacksVoices;
+    std::string notLive, singleOffClip, offModel, reachesFullScale, risesTooFar, fadeSteps, fadeLingers, stacksVoices;
 
     static void note(std::string& failing, bool failed, const Kit& kit, int pad, const std::string& detail) {
         if (failed) failing += " " + std::to_string(pad) + " " + kit.role[pad] + " (" + detail + ");";
@@ -320,6 +367,7 @@ struct KitChecks {
         };
         verdict(notLive, "every pad readKit loaded is live in the sampler after EV_STATE_APPLY");
         verdict(singleOffClip, "one hit through the sampler peaks where the clip readKit loaded peaks");
+        verdict(offModel, "re-hits through the sampler match, sample for sample within 1 LSB, one voice per key: the new voice at full gain from its first sample and the old one faded linearly over " + std::to_string(Sampler::RETRIGGER_FADE) + " samples");
         verdict(reachesFullScale, "re-hits through the sampler stay under 0 dBFS");
         verdict(risesTooFar, "re-hits through the sampler peak at most 0.5 dB above one hit");
         verdict(fadeSteps, "the stolen voice's fade steps no further than the clip's own largest sample-to-sample step");
@@ -332,6 +380,8 @@ void checkPad(const Kit& kit, int pad, const PadResult& r, KitChecks& checks) {
     char detail[96];
     std::snprintf(detail, sizeof detail, "%+.2f against %+.2f dBFS", dbfs(r.single.peak), dbfs(r.clipPeak));
     KitChecks::note(checks.singleOffClip, std::fabs(r.clipPeak - r.single.peak) > kFloatRounding, kit, pad, detail);
+    std::snprintf(detail, sizeof detail, "%.3f LSB", lsb(r.modelMismatch));
+    KitChecks::note(checks.offModel, lsb(r.modelMismatch) > kModelToleranceLsb, kit, pad, detail);
     for (int i = 0; i < kRehits; i++) {
         std::snprintf(detail, sizeof detail, "%.0f ms: %+.2f dBFS", kRehitMs[i], dbfs(r.sampler[i].peak));
         KitChecks::note(checks.reachesFullScale, r.sampler[i].peak >= kFullScale, kit, pad, detail);
@@ -383,11 +433,12 @@ void runGroove(Kit& kit, KitResult& k) {
 void printKit(FILE* out, const KitResult& k, bool markdown) {
     auto at = [](int i) { return kRehitMs[i]; };
     if (markdown) {
-        std::fprintf(out, "| %s | %+.2f (%ld) | %+.2f (%ld), pad %d at %.0f ms | %+.2f (%ld), pad %d at %.0f ms | %+.2f dB, pad %d at %.0f ms | %.0f / %.0f LSB, pad %d at %.0f ms | %.0f bpm, %d hits: %+.2f (%ld) | %+.2f (%ld), %llu in knee | %+.2f (%ld) | %u / %u / %u |\n",
+        std::fprintf(out, "| %s | %+.2f (%ld) | %+.2f (%ld), pad %d at %.0f ms | %+.2f (%ld), pad %d at %.0f ms | %+.2f dB, pad %d at %.0f ms | %.3f LSB | %+.2f dB, pad %d at %.0f ms; %+.2f dB off a re-hit, pad %d at %.0f ms | %.0f / %.0f LSB, pad %d at %.0f ms | %.0f bpm, %d hits: %+.2f (%ld) | %+.2f (%ld), %llu in knee | %+.2f (%ld) | %u / %u / %u |\n",
                      k.name.c_str(), dbfs(k.single.peak), k.single.fullScale,
                      dbfs(k.sampler.peak), k.sampler.fullScale, k.samplerPad, at(k.samplerAt),
                      dbfs(k.stacked.peak), k.stacked.fullScale, k.stackedPad, at(k.stackedAt),
                      k.worstRiseDb, k.risePad, at(k.riseAt),
+                     lsb(k.worstModelMismatch), k.worstCrossfadeRiseDb, k.crossfadePad, at(k.crossfadeAt), k.deepestShaveDb, k.shavePad, at(k.shaveAt),
                      lsb(k.stepFade), lsb(k.stepClip), k.stepPad, at(k.stepAt),
                      k.grooveTempo, k.grooveHits, dbfs(k.grooveBefore.peak), k.grooveBefore.fullScale,
                      dbfs(k.grooveAfter.peak), k.grooveAfter.fullScale, (unsigned long long)k.kneeSamples,
@@ -397,11 +448,12 @@ void printKit(FILE* out, const KitResult& k, bool markdown) {
     }
     std::fprintf(out, "%s: single hit %+.2f dBFS (%ld samples >= 0 dBFS, pad %d); re-hits through the sampler %+.2f dBFS (%ld, pad %d at %.0f ms); "
                       "independent voices %+.2f dBFS (%ld, pad %d at %.0f ms); worst rise over one hit %+.2f dB (pad %d at %.0f ms); "
+                      "sampler against the one-voice-per-key model %.3f LSB at most; a 48-sample ramp-in over a stolen voice would rise %+.2f dB at most (pad %d at %.0f ms) and take up to %+.2f dB off a re-hit's peak (pad %d at %.0f ms); "
                       "largest fade step %.0f LSB against the clip's own %.0f LSB (pad %d at %.0f ms)\n",
                  k.name.c_str(), dbfs(k.single.peak), k.single.fullScale, k.singlePad,
                  dbfs(k.sampler.peak), k.sampler.fullScale, k.samplerPad, at(k.samplerAt),
                  dbfs(k.stacked.peak), k.stacked.fullScale, k.stackedPad, at(k.stackedAt),
-                 k.worstRiseDb, k.risePad, at(k.riseAt), lsb(k.stepFade), lsb(k.stepClip), k.stepPad, at(k.stepAt));
+                 k.worstRiseDb, k.risePad, at(k.riseAt), lsb(k.worstModelMismatch), k.worstCrossfadeRiseDb, k.crossfadePad, at(k.crossfadeAt), k.deepestShaveDb, k.shavePad, at(k.shaveAt), lsb(k.stepFade), lsb(k.stepClip), k.stepPad, at(k.stepAt));
     std::fprintf(out, "%s groove at %.0f bpm, %d bars, %d hits: before the knee %+.2f dBFS (%ld samples >= 0 dBFS), after the knee %+.2f dBFS (%ld), "
                       "%llu samples shaped by the knee; independent voices %+.2f dBFS (%ld); steals %u, cuts %u, refused %u\n",
                  k.name.c_str(), k.grooveTempo, kGrooveBars, k.grooveHits, dbfs(k.grooveBefore.peak), k.grooveBefore.fullScale,
@@ -419,7 +471,8 @@ int main(int argc, char** argv) {
     std::printf("re-hits at full velocity for %.0f ms through the real Sampler at %d Hz in %d-frame blocks; peaks in dBFS, rise in dB, steps in 16-bit LSB\n",
                 kRollMs, kRate, kBlock);
     std::printf("columns: single-hit peak | sampler peak per re-hit interval | worst rise | samples >= 0 dBFS through the sampler and with independent voices | "
-                "independent-voices peak per interval | clip's largest step, largest fade step of the stolen voice, the step a cut would make there\n");
+                "independent-voices peak per interval | clip's largest step, largest fade step of the stolen voice, the step a cut would make there | "
+                "largest difference from the one-voice-per-key model in LSB; if the new voice ramped in over 48 samples whenever it steals a sounding one: the re-hits' worst rise over one hit, and the most it would take off a re-hit's peak\n");
     for (int index = 0; index < aloop::kFactoryKits; index++) {
         Kit kit;
         const std::string name = aloop::kFactoryKitNames[index];
@@ -457,8 +510,8 @@ int main(int argc, char** argv) {
                                   "Peaks in dBFS with the samples at or above 0 dBFS in brackets. The groove is %d bars of every pad with flams, rolls and open hats choked by closed ones, "
                                   "before and after the master soft knee (-3 dBFS). Steals / cuts / refused notes are the sampler's counters over the groove.\n\n",
                          kRollMs, kRate, kBlock, kGrooveBars);
-            std::fprintf(summary, "| kit | single hit | re-hits, sampler | re-hits, independent voices | worst rise | fade step / clip step | groove before knee | after knee | groove, independent voices | steals / cuts / refused |\n"
-                                  "|---|---|---|---|---|---|---|---|---|---|\n");
+            std::fprintf(summary, "| kit | single hit | re-hits, sampler | re-hits, independent voices | worst rise | sampler against model | re-hits with a ramp-in over a stolen voice | fade step / clip step | groove before knee | after knee | groove, independent voices | steals / cuts / refused |\n"
+                                  "|---|---|---|---|---|---|---|---|---|---|---|---|\n");
             for (const KitResult& k : results) printKit(summary, k, true);
             std::fprintf(summary, "\n%s\n\n", failures == 0 ? "Every check passed." : "Some checks FAILED: see the log.");
             std::fclose(summary);
