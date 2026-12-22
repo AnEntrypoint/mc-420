@@ -210,6 +210,35 @@ static void aStallLosesAndMergesNothing() {
     expect("one ERASE wipes a loud loop to the end even though no pulse is held", r.engine.chunksHeld(1) == 0);
 }
 
+static void aTakeStoppedEarlyRunsOnToItsTarget() {
+    Rig r;
+    recordFourLoops(r);
+    const struct { long stopAt; float target; } cases[] = {
+        { 47040, 48000.0f }, { 36032, 48000.0f }, { 48000, 48000.0f }, { 52800, 48000.0f }, { 27072, 27215.75f }, { 170048, 192000.0f },
+    };
+    for (const auto& c : cases) {
+        r.push(LooperCommand::Kind::Arm, 6);
+        r.blocks(c.stopAt);
+        r.push(LooperCommand::Kind::Finish, 6, c.target);
+        r.blocks(std::max(0L, (long)c.target - c.stopAt) + 4096);
+        LoopEngine::StoredTake take;
+        r.engine.describeTake(6, 0.0, take);
+        char what[160];
+        std::snprintf(what, sizeof what, "stopped after %ld samples with target %.2f, the loop is %.2f long", c.stopAt, (double)c.target, take.wlen);
+        expect(what, r.engine.takeState(6) == LoopEngine::TakeState::Settled && std::fabs(take.wlen - (double)c.target) < 1e-6);
+        r.push(LooperCommand::Kind::Erase, 6);
+        r.blocks(4800);
+        expect("and an erase empties it", r.engine.takeState(6) == LoopEngine::TakeState::Empty);
+    }
+    r.push(LooperCommand::Kind::Arm, 6);
+    r.blocks(24000);
+    r.push(LooperCommand::Kind::Finish, 6, 48000.0f);
+    r.blocks(6400);
+    r.push(LooperCommand::Kind::Erase, 6);
+    r.blocks(4800);
+    expect("an erase while the take still runs on to its target ends it", r.engine.takeState(6) == LoopEngine::TakeState::Empty && r.engine.chunksHeld(6) == 0);
+}
+
 static void commandsFromAnotherThread() {
     Rig r;
     std::atomic<bool> done{false};
@@ -240,6 +269,7 @@ int main() {
     aloop::samplePoolConfigure(64u * 1024u * 1024u);
     clearAllThenRestore();
     aStallLosesAndMergesNothing();
+    aTakeStoppedEarlyRunsOnToItsTarget();
     commandsFromAnotherThread();
     std::printf("loop-undo: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

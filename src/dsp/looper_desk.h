@@ -107,6 +107,7 @@ private:
         case LooperCommand::Kind::Arm:
             drop(m_kept[lp]);
             m_rec[lp] = true;
+            m_finishTarget[lp] = 0.0f;
             m_wipeSamples[lp] = -1;
             m_armPressMicros[lp] = c.pressMicros;
             touched[lp] = true;
@@ -124,6 +125,7 @@ private:
             }
             m_rec[lp] = false;
             m_finishBlocks[lp] = 0;
+            m_finishTarget[lp] = 0.0f;
             m_wipeSamples[lp] = 0;
             touched[lp] = true;
             break;
@@ -133,6 +135,7 @@ private:
                 keep(engine, k, KeptBy::ClearAll);
                 m_rec[k] = false;
                 m_finishBlocks[k] = 0;
+                m_finishTarget[k] = 0.0f;
                 m_wipeSamples[k] = -1;
                 touched[k] = true;
             }
@@ -166,6 +169,11 @@ private:
         k.restoreOwed = false;
     }
 
+    static bool takeRunning(const LoopEngine& engine, int lp) {
+        const LoopEngine::TakeState state = engine.takeState(lp);
+        return state == LoopEngine::TakeState::Recording || state == LoopEngine::TakeState::Settling;
+    }
+
     static bool holdsAnotherTake(const LoopEngine& engine, int lp, uint32_t keptSerial) {
         if (engine.chunksHeld(lp) == 0) return false;
         LoopEngine::StoredTake now;
@@ -190,9 +198,11 @@ private:
             if (z.rec && m_rec[lp]) *z.rec = 1.0f;
             if (m_finishBlocks[lp] > 0) {
                 m_finishBlocks[lp]--;
-                if (z.finishTarget) *z.finishTarget = m_finishTarget[lp];
                 if (z.finishReq) *z.finishReq = 1.0f;
+            } else if (!takeRunning(engine, lp)) {
+                m_finishTarget[lp] = 0.0f;
             }
+            if (z.finishTarget) *z.finishTarget = m_finishTarget[lp];
             if (m_wipeSamples[lp] >= 0) {
                 if (z.erase) *z.erase = 1.0f;
                 if (wiped(engine, lp, m_wipeSamples[lp])) m_wipeSamples[lp] = -1;
