@@ -15,6 +15,8 @@ struct DisplayConfig {
     bool sh1106 = false;
     int oledHeight = 64;
     std::string matrixOrbital;
+    int matrixOrbitalBaud = 0;
+    double screenLagMs = 0.0;
     std::string framebuffer = "/dev/fb0";
     int core = -1;
 };

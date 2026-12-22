@@ -42,7 +42,7 @@ bool operator==(const DisplayStatus& a, const DisplayStatus& b) {
            a.inputRec[0] == b.inputRec[0] && a.inputRec[1] == b.inputRec[1] && a.linkPeers == b.linkPeers &&
            a.inLevel == b.inLevel && a.outLevel == b.outLevel && a.cpuPct == b.cpuPct && a.xruns == b.xruns &&
            a.poolFreePct == b.poolFreePct && a.alertLevel == b.alertLevel &&
-           std::strncmp(a.alert, b.alert, sizeof a.alert) == 0 && a.blink == b.blink;
+           std::strncmp(a.alert, b.alert, sizeof a.alert) == 0 && a.blink == b.blink && a.pulse == b.pulse;
 }
 
 const char* fxBankName(int bank) {

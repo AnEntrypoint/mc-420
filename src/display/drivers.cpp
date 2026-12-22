@@ -1,7 +1,10 @@
 #include "drivers.h"
 #include "text_layout.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstring>
+#include <utility>
 
 namespace aloop {
 
@@ -18,23 +21,36 @@ void TextDisplay::resetShadow() {
     m_shadow.assign((size_t)m_rows, std::string((size_t)m_cols, '\0'));
 }
 
+bool TextDisplay::nextChangedRun(const std::string& line, int row, int from, int& first, int& last) const {
+    const std::string& old = m_shadow[(size_t)row];
+    const auto changed = [&](int i) { return (i < (int)line.size() ? line[(size_t)i] : ' ') != old[(size_t)i]; };
+    first = from;
+    while (first < m_cols && !changed(first)) first++;
+    if (first == m_cols) return false;
+    last = first;
+    for (int i = first + 1; i < m_cols && i - last <= cheapestGapToSkip(); i++)
+        if (changed(i)) last = i;
+    return true;
+}
+
+double TextDisplay::pendingUs(const std::vector<std::string>& rows, int rowCount) const {
+    double us = 0.0;
+    int first, last;
+    for (int r = 0; r < rowCount && r < m_rows && r < (int)rows.size(); r++)
+        for (int from = 0; nextChangedRun(rows[(size_t)r], r, from, first, last); from = last + 1) us += spanUs(last - first + 1);
+    return us;
+}
+
 bool TextDisplay::show(const std::vector<std::string>& rows) {
+    int first, last;
     for (int r = 0; r < m_rows && r < (int)rows.size(); r++) {
-        const std::string& line = rows[(size_t)r];
-        std::string& old = m_shadow[(size_t)r];
-        const auto shown = [&](int i) { return i < (int)line.size() ? line[(size_t)i] : ' '; };
-        int a = 0, b = m_cols - 1;
-        while (a < m_cols && shown(a) == old[(size_t)a]) a++;
-        if (a == m_cols) continue;
-        while (b > a && shown(b) == old[(size_t)b]) b--;
-        if (b < (int)line.size()) {
-            if (!writeSpan(a, r, line.data() + a, b - a + 1)) return false;
-        } else {
-            std::string padded = line;
-            padded.resize((size_t)m_cols, ' ');
-            if (!writeSpan(a, r, padded.data() + a, b - a + 1)) return false;
+        std::string line = rows[(size_t)r];
+        line.resize((size_t)m_cols, ' ');
+        for (int from = 0; nextChangedRun(line, r, from, first, last); from = last + 1) {
+            const size_t n = (size_t)(last - first + 1);
+            if (!writeSpan(first, r, line.data() + first, (int)n)) return false;
+            m_shadow[(size_t)r].replace((size_t)first, n, line, (size_t)first, n);
         }
-        for (int i = a; i <= b; i++) old[(size_t)i] = shown(i);
     }
     return true;
 }
@@ -169,7 +185,62 @@ bool Crystalfontz::writeSpan(int col, int row, const char* text, int n) {
     data[0] = (uint8_t)col;
     data[1] = (uint8_t)row;
     for (int i = 0; i < n; i++) data[2 + i] = (uint8_t)text[i];
-    return command(0x1F, data, (uint8_t)(n + 2));
+    const auto sent = std::chrono::steady_clock::now();
+    if (!command(0x1F, data, (uint8_t)(n + 2))) return false;
+    const double tookUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - sent).count();
+    const double answerUs = std::max(0.0, tookUs - (double)(kFramingBytes + n) * m_link.usPerByte());
+    m_answerUs += kAnswerSmoothing * (answerUs - m_answerUs);
+    return true;
+}
+
+namespace {
+constexpr uint8_t kMoCommand = 0xFE;
+constexpr uint8_t kMoReadModuleType = 0x37;
+constexpr uint8_t kMoSetBaud = 0x39;
+constexpr int kMoAnswerMs = 100;
+constexpr int kMoBaudSettleUs = 50000;
+
+struct MoSpeed { int baud; uint8_t code; };
+constexpr MoSpeed kMoSpeeds[] = {{115200, 0x08}, {57600, 0x10}, {38400, 0x19}, {19200, 0x33}, {9600, 0x67}};
+
+uint8_t moSpeedCode(int baud) {
+    for (const MoSpeed& s : kMoSpeeds)
+        if (s.baud == baud) return s.code;
+    return 0;
+}
+}
+
+bool MatrixOrbital::answersAt(int baud) {
+    if (!m_link.setBaud(baud)) return false;
+    uint8_t stale[64];
+    while (m_link.read(stale, sizeof stale, 0) > 0) {}
+    const uint8_t ask[] = {kMoCommand, kMoReadModuleType};
+    uint8_t type = 0;
+    return m_link.write(ask, sizeof ask) && m_link.read(&type, 1, kMoAnswerMs) == 1 && type != 0x00 && type != 0xFF;
+}
+
+int MatrixOrbital::findBaud(int likely) {
+    if (answersAt(likely)) return likely;
+    for (const MoSpeed& s : kMoSpeeds)
+        if (s.baud != likely && answersAt(s.baud)) return s.baud;
+    return 0;
+}
+
+int MatrixOrbital::raiseBaud(int wanted) {
+    const uint8_t code = moSpeedCode(wanted);
+    const int found = findBaud(code ? wanted : kFactoryBaud);
+    if (!found) {
+        m_link.setBaud(kFactoryBaud);
+        return kFactoryBaud;
+    }
+    if (!code || found == wanted) return found;
+    const uint8_t change[] = {kMoCommand, kMoSetBaud, code};
+    if (!m_link.write(change, sizeof change)) return found;
+    m_link.sleepUs(kMoBaudSettleUs);
+    const int now = findBaud(wanted);
+    if (now) return now;
+    m_link.setBaud(found);
+    return found;
 }
 
 bool MatrixOrbital::begin() {
@@ -214,33 +285,55 @@ bool MonoOled::begin() {
     return true;
 }
 
+void MonoOled::packPage(const Canvas& c, int page, uint8_t (&columns)[128]) const {
+    std::memset(columns, 0, sizeof columns);
+    const int litWidth = c.width() < 128 ? c.width() : 128;
+    for (int b = 0; b < 8 && page * 8 + b < c.height(); b++) {
+        const uint8_t* row = c.pixels() + (size_t)(page * 8 + b) * (size_t)c.width();
+        const uint8_t bit = (uint8_t)(1u << b);
+        for (int x = 0; x < litWidth; x++) columns[x] |= row[x] != kBlack ? bit : 0;
+    }
+}
+
+bool MonoOled::changedColumns(const uint8_t (&columns)[128], int page, int& first, int& last) const {
+    first = 0;
+    last = 127;
+    if (m_shadow.empty()) return true;
+    const uint8_t* old = &m_shadow[(size_t)(page * 128)];
+    while (first < 128 && columns[first] == old[first]) first++;
+    if (first == 128) return false;
+    while (last > first && columns[last] == old[last]) last--;
+    return true;
+}
+
+double MonoOled::pendingUs(const Canvas& c, int pageCount) const {
+    constexpr int kAddressBytesPerPage = 1 + 4 + 1 + 1;
+    int bytes = 0, first, last;
+    for (int p = 0; p < pageCount; p++) {
+        uint8_t columns[128];
+        packPage(c, p, columns);
+        if (changedColumns(columns, p, first, last)) bytes += kAddressBytesPerPage + last - first + 1;
+    }
+    return (double)bytes * m_link.usPerByte();
+}
+
 bool MonoOled::show(const Canvas& c) {
     const int pages = m_height / 8;
-    const bool fresh = m_shadow.empty();
-    if (fresh) m_shadow.assign((size_t)(128 * pages), 0);
-    const int litWidth = c.width() < 128 ? c.width() : 128;
+    int first, last;
+    std::vector<uint8_t> shown((size_t)(128 * pages));
     for (int p = 0; p < pages; p++) {
-        uint8_t page[128] = {};
-        for (int b = 0; b < 8 && p * 8 + b < c.height(); b++) {
-            const uint8_t* row = c.pixels() + (size_t)(p * 8 + b) * (size_t)c.width();
-            const uint8_t bit = (uint8_t)(1u << b);
-            for (int x = 0; x < litWidth; x++) page[x] |= row[x] != kBlack ? bit : 0;
-        }
-        uint8_t* old = &m_shadow[(size_t)(p * 128)];
-        int a = 0, z = 127;
-        if (!fresh) {
-            while (a < 128 && page[a] == old[a]) a++;
-            if (a == 128) continue;
-            while (z > a && page[z] == old[z]) z--;
-        }
-        const int col = a + (m_sh1106 ? 2 : 0);
+        uint8_t columns[128];
+        packPage(c, p, columns);
+        std::memcpy(&shown[(size_t)(p * 128)], columns, sizeof columns);
+        if (!changedColumns(columns, p, first, last)) continue;
+        const int col = first + (m_sh1106 ? 2 : 0);
         if (!commands({(uint8_t)(0xB0 | p), (uint8_t)(col & 0x0F), (uint8_t)(0x10 | (col >> 4))})) return false;
         std::vector<uint8_t> out;
         out.push_back(0x40);
-        out.insert(out.end(), page + a, page + z + 1);
+        out.insert(out.end(), columns + first, columns + last + 1);
         if (!m_link.write(out.data(), out.size())) return false;
-        for (int x = a; x <= z; x++) old[x] = page[x];
     }
+    m_shadow = std::move(shown);
     return true;
 }
 
