@@ -1,0 +1,276 @@
+#ifndef ALOOP_POST_STAGE_H
+#define ALOOP_POST_STAGE_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "fx_kernels.h"
+
+namespace aloop {
+
+class PostStage {
+public:
+    static constexpr int kInputs = 17;
+    static constexpr int kOutputs = 4;
+    static constexpr int kTransposeVoices = 6;
+
+    void init(int sampleRate, int blockSize) {
+        m_sampleRate = (float)sampleRate;
+        const int block = blockSize > 0 ? blockSize : 64;
+        m_controlPole = blockRampPole(sampleRate, block, kControlSmoothingSeconds);
+        m_smooPole = 1.0f - 44.1f / m_sampleRate;
+        m_squareSlew = 1.0f - (float)std::exp(-1.0 / ((double)sampleRate * kSquareEdgeSeconds));
+    }
+
+    template <class UI>
+    void buildUserInterface(UI* ui) {
+        ui->addHorizontalSlider("fx/dubgate/amt", &m_gateAmountZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dubgate/pattern", &m_gatePatternZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dublfo/rate", &m_lfoRateZone, 0.3f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dublfo/depth", &m_lfoDepthZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dublfo/shape", &m_lfoShapeZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dublfo/target", &m_lfoTargetZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("fx/dublfo/phase", &m_lfoPhaseZone, 0.0f, 0.0f, 1.0f, 0.001f);
+        ui->addHorizontalSlider("MONITORFOLD", &m_monitorFoldZone, 0.0f, 0.0f, 1.0f, 1.0f);
+        ui->addHorizontalSlider("GLITCHFOLD", &m_glitchFoldZone, 0.0f, 0.0f, 1.0f, 1.0f);
+        ui->addHorizontalSlider("SUSTAINGATE", &m_sustainGateZone, 0.0f, 0.0f, 1.0f, 1.0f);
+    }
+
+    void setGatePhases(double start01, double nextStart01) {
+        m_gateSpan.start = start01;
+        m_gateSpan.nextStart = nextStart01;
+    }
+
+    void compute(int n, float** ins, float** outs) {
+        if (n <= 0) return;
+        const float* cueWet = ins[0];
+        const float* loopSum = ins[2];
+        const float* loopHarmonyWet = ins[3];
+        float* filtOut = outs[0];
+        float* loopSumOut = outs[1];
+        float* recordTap = outs[2];
+        float* inputFxOut = outs[3];
+        const float loopDirectTarget = loopDirectRawOf(ins);
+        const float audienceTarget = m_sustainGateZone;
+        float* mainOut = recordTap;
+        if (mainOut != cueWet) std::memmove(mainOut, cueWet, sizeof(float) * (size_t)n);
+        m_gateAmount.follow(m_gateAmountZone, m_controlPole);
+        if (!m_gateAmount.silent()) applyBeatGate(GateSweep::patternOf(m_gatePatternZone), m_gateSpan, m_gateAmount, mainOut, n);
+        runLfo(mainOut, n);
+        if (loopSumOut != loopSum) std::memmove(loopSumOut, loopSum, sizeof(float) * (size_t)n);
+        assembleOutputs(n, mainOut, loopSumOut, loopHarmonyWet, loopDirectTarget, audienceTarget, filtOut, inputFxOut);
+    }
+
+    bool lfoRunning() const { return m_lfoRunning; }
+
+private:
+    static constexpr float kControlSmoothingSeconds = 0.005f;
+    static constexpr double kSquareEdgeSeconds = 0.001;
+    static constexpr int kChunk = 64;
+    static constexpr float kLfoRateMinHz = 0.02f;
+    static constexpr float kLfoRateDecades = 3.0f;
+    static constexpr float kWobbleMinHz = 300.0f;
+    static constexpr float kWobbleMaxHz = 6000.0f;
+    static constexpr float kButterworthDamping = 1.41421356f;
+    static constexpr float kPi = 3.14159265358979323846f;
+    static constexpr float kSettledGate = 1.0e-7f;
+
+    struct WobbleCoefficients {
+        float a1 = 1.0f;
+        float a2 = 0.0f;
+        float a3 = 0.0f;
+    };
+
+    static float signOf(float x) { return (float)((x > 0.0f) - (x < 0.0f)); }
+    static float tanBelowQuarterTurn(float w) {
+        const float w2 = w * w;
+        return w * (1.0f + w2 * (1.0f / 3.0f + w2 * (2.0f / 15.0f + w2 * (17.0f / 315.0f + w2 * (62.0f / 2835.0f + w2 * (1382.0f / 155925.0f + w2 * (21844.0f / 6081075.0f)))))));
+    }
+
+    WobbleCoefficients wobbleAt(float unipolar) const {
+        const float hz = kWobbleMinHz + unipolar * (kWobbleMaxHz - kWobbleMinHz);
+        const float g = tanBelowQuarterTurn(kPi * hz / m_sampleRate);
+        WobbleCoefficients c;
+        c.a1 = 1.0f / (1.0f + g * (g + kButterworthDamping));
+        c.a2 = g * c.a1;
+        c.a3 = g * c.a2;
+        return c;
+    }
+
+    float lfoIncrement() const {
+        return kLfoRateMinHz / m_sampleRate * std::pow(10.0f, kLfoRateDecades * m_lfoRateZone);
+    }
+
+    float unipolarAtCurrentTurn(float shape) const {
+        const float sine = sineOfTurns(fractionalPart(m_lfoTurn + m_lfoPhaseZone));
+        return (sine * (1.0f - shape) + m_squareSlewed * shape + 1.0f) * 0.5f;
+    }
+
+    void runLfo(float* x, int n) {
+        m_lfoDepth.follow(m_lfoDepthZone, m_controlPole);
+        m_lfoTarget.follow(m_lfoTargetZone, m_controlPole);
+        m_lfoShape.follow(m_lfoShapeZone, m_controlPole);
+        const float increment = lfoIncrement();
+        const float phaseOffset = m_lfoPhaseZone;
+        if (m_lfoDepth.silent()) {
+            m_lfoTurn = advancedTurn(m_lfoTurn, increment, n);
+            m_squareSlewed = signOf(sineOfTurns(fractionalPart(m_lfoTurn + phaseOffset)));
+            m_lfoRunning = false;
+            m_wobbleRunning = false;
+            return;
+        }
+        if (!m_lfoRunning) {
+            m_squareSlewed = signOf(sineOfTurns(fractionalPart(m_lfoTurn + phaseOffset)));
+            m_lastUnipolar = unipolarAtCurrentTurn(m_lfoShape.from());
+            m_lfoRunning = true;
+        }
+        const bool wobble = !m_lfoTarget.silent();
+        if (wobble && !m_wobbleRunning) {
+            m_wobbleIc1 = 0.0f;
+            m_wobbleIc2 = x[0];
+            m_wobbleRunning = true;
+        }
+        if (!wobble) m_wobbleRunning = false;
+        const float depthFrom = m_lfoDepth.from();
+        const float depthStep = m_lfoDepth.stepPer(n);
+        const float targetFrom = m_lfoTarget.from();
+        const float targetStep = m_lfoTarget.stepPer(n);
+        const float shapeFrom = m_lfoShape.from();
+        const float shapeStep = m_lfoShape.stepPer(n);
+        const float slew = m_squareSlew;
+        float turn = m_lfoTurn;
+        float square = m_squareSlewed;
+        float lastUnipolar = m_lastUnipolar;
+        float ic1 = m_wobbleIc1;
+        float ic2 = m_wobbleIc2;
+        float unipolar[kChunk];
+        for (int done = 0; done < n; done += kChunk) {
+            const int len = std::min(kChunk, n - done);
+            for (int i = 0; i < len; i++) {
+                const float shape = shapeFrom + shapeStep * (float)(done + i);
+                turn = fractionalPart(turn + increment);
+                const float sine = sineOfTurns(fractionalPart(turn + phaseOffset));
+                square += (signOf(sine) - square) * slew;
+                unipolar[i] = (sine * (1.0f - shape) + square * shape + 1.0f) * 0.5f;
+            }
+            float* chunk = x + done;
+            if (wobble) {
+                const WobbleCoefficients from = wobbleAt(lastUnipolar);
+                const WobbleCoefficients to = wobbleAt(unipolar[len - 1]);
+                const float perSample = 1.0f / (float)len;
+                const float a1Step = (to.a1 - from.a1) * perSample;
+                const float a2Step = (to.a2 - from.a2) * perSample;
+                const float a3Step = (to.a3 - from.a3) * perSample;
+                for (int i = 0; i < len; i++) {
+                    const float a1 = from.a1 + a1Step * (float)(i + 1);
+                    const float a2 = from.a2 + a2Step * (float)(i + 1);
+                    const float a3 = from.a3 + a3Step * (float)(i + 1);
+                    const float in = chunk[i];
+                    const float v3 = in - ic2;
+                    const float v1 = a1 * ic1 + a2 * v3;
+                    const float v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = 2.0f * v1 - ic1;
+                    ic2 = 2.0f * v2 - ic2;
+                    const float depth = depthFrom + depthStep * (float)(done + i);
+                    const float target = targetFrom + targetStep * (float)(done + i);
+                    const float targeted = in * unipolar[i] * (1.0f - target) + v2 * target;
+                    chunk[i] = in + depth * (targeted - in);
+                }
+            } else {
+                for (int i = 0; i < len; i++) {
+                    const float in = chunk[i];
+                    const float depth = depthFrom + depthStep * (float)(done + i);
+                    chunk[i] = in + depth * (in * unipolar[i] - in);
+                }
+            }
+            lastUnipolar = unipolar[len - 1];
+        }
+        m_lfoTurn = turn;
+        m_squareSlewed = square;
+        m_lastUnipolar = lastUnipolar;
+        m_wobbleIc1 = ic1;
+        m_wobbleIc2 = ic2;
+    }
+
+    float loopDirectRawOf(float** ins) const {
+        const float freeXpose = ins[4][0];
+        float gates = 0.0f;
+        for (int v = 0; v < kTransposeVoices; v++) gates += ins[6 + 2 * v][0];
+        const float anyVoiceGated = std::min(1.0f, gates);
+        return 1.0f - std::max(std::max(m_monitorFoldZone, m_glitchFoldZone), anyVoiceGated * freeXpose);
+    }
+
+    static float snapped(float gain) {
+        return gain > 0.999f ? 1.0f : (gain < 0.001f ? 0.0f : gain);
+    }
+
+    float smooStep(float state, float target) const {
+        const float next = (1.0f - m_smooPole) * target + m_smooPole * state;
+        return std::fabs(next - target) <= kSettledGate ? target : next;
+    }
+
+    void assembleOutputs(int n, float* mainOutBecomesRecordTap, const float* loopSum, const float* loopHarmonyWet, float loopDirectTarget,
+                         float audienceTarget, float* filtOut, float* inputFxOut) {
+        if (m_loopDirect == loopDirectTarget && m_audience == audienceTarget) {
+            const float loopDirect = m_loopDirect;
+            const float audience = snapped(m_audience);
+            for (int i = 0; i < n; i++) {
+                const float main = mainOutBecomesRecordTap[i];
+                const float harmony = loopHarmonyWet[i];
+                filtOut[i] = main + loopSum[i] * loopDirect + harmony;
+                inputFxOut[i] = main * audience + harmony;
+                mainOutBecomesRecordTap[i] = main + harmony;
+            }
+            return;
+        }
+        float loopDirect = m_loopDirect;
+        float audience = m_audience;
+        for (int i = 0; i < n; i++) {
+            loopDirect = smooStep(loopDirect, loopDirectTarget);
+            audience = smooStep(audience, audienceTarget);
+            const float main = mainOutBecomesRecordTap[i];
+            const float harmony = loopHarmonyWet[i];
+            filtOut[i] = main + loopSum[i] * loopDirect + harmony;
+            inputFxOut[i] = main * snapped(audience) + harmony;
+            mainOutBecomesRecordTap[i] = main + harmony;
+        }
+        m_loopDirect = loopDirect;
+        m_audience = audience;
+    }
+
+    float m_sampleRate = 48000.0f;
+    float m_controlPole = 0.0f;
+    float m_smooPole = 1.0f - 44.1f / 48000.0f;
+    float m_squareSlew = 1.0f;
+
+    float m_gateAmountZone = 0.0f;
+    float m_gatePatternZone = 0.0f;
+    float m_lfoRateZone = 0.3f;
+    float m_lfoDepthZone = 0.0f;
+    float m_lfoShapeZone = 0.0f;
+    float m_lfoTargetZone = 0.0f;
+    float m_lfoPhaseZone = 0.0f;
+    float m_monitorFoldZone = 0.0f;
+    float m_glitchFoldZone = 0.0f;
+    float m_sustainGateZone = 0.0f;
+
+    GateSpan m_gateSpan;
+    BlockRamp m_gateAmount;
+    BlockRamp m_lfoDepth;
+    BlockRamp m_lfoTarget;
+    BlockRamp m_lfoShape;
+    float m_lfoTurn = 0.0f;
+    float m_squareSlewed = 0.0f;
+    float m_lastUnipolar = 0.5f;
+    bool m_lfoRunning = false;
+    bool m_wobbleRunning = false;
+    float m_wobbleIc1 = 0.0f;
+    float m_wobbleIc2 = 0.0f;
+    float m_loopDirect = 0.0f;
+    float m_audience = 0.0f;
+};
+
+}
+
+#endif
