@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=91a593fbb5c11ad1984e602e143bbc54b17d254b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=67d8c77574f798edf447986c63255dbb3b6ea7c2">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2426,7 +2426,7 @@ rule is live on the device only after a hardware witness.</p>
 
 <p>Stop all and clear all stop the pattern and keep it, because it belongs to the sampler state and the owner wants clear all to keep samples. Only the double tap on pad 38 empties it. Latch, length and record are settings and are not recorded as moves: a pattern that changes its own length or stops its own recording cannot be followed by a player.</p>
 
-<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/note-sequencer</code>: 100 passes through tempo changes and 10 ms stalls repeat the same 40 notes and 160 dial points; 300 random sessions leave no note hanging.</p>
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/note-sequencer</code>: 100 passes through tempo changes and 10 ms stalls repeat the same 40 notes and 160 dial points; 300 random sessions leave no note hanging. The beat count restarts with each new first loop, so times kept in beats move with it: before that fix (found by a 30-minute rig jam, run 51076496411) a pattern recorded at beat 100 stayed silent until beat 100 came round again.</p>
 
 <h2 id="adr-108--a-double-tap-on-the-drum-button-clears-the-drums-2026-12-22-specsmc-420-arp-sequencermd">ADR-108 — A double tap on the drum button clears the drums (2026-12-22, specs/mc-420-arp-sequencer.md)</h2>
 
