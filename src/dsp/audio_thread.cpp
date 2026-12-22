@@ -7,6 +7,7 @@
 #include "sample_pool.h"
 #include "boot_marks.h"
 #include "loop_engine.h"
+#include "looper_desk.h"
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
 #include "instrument_route.h"
@@ -708,6 +709,8 @@ static void* worker(void*) {
     auto loopEnginePtr = std::make_unique<LoopEngine>(&samplePool());
     LoopEngine& loopEngine = *loopEnginePtr;
     FaustUI fuiLoop; loopEngine.buildUserInterface(&fuiLoop);
+    auto looperDeskPtr = std::make_unique<LooperDesk>(&samplePool(), (int)g_cfg.sampleRate);
+    LooperDesk& looperDesk = *looperDeskPtr;
     float clearAllNow = 0.0f;
     float effSpeedNow = 1.0f;
     float masterLenNow = 0.0f;
@@ -845,6 +848,12 @@ static void* worker(void*) {
             snprintf(z, sizeof z, "looper%2d/readposdiag2", lp); tz.readpos  = resolveZone();
             snprintf(z, sizeof z, "looper%2d/stateflagsdiag", lp); tz.stateflags = resolveZone();
             snprintf(z, sizeof z, "looper%2d/latencybias", lp);   tz.bias      = resolveZone();
+            LooperDesk::Zones deskZones;
+            deskZones.rec = tz.rec;
+            snprintf(z, sizeof z, "looper%2d/finishreq", lp);     deskZones.finishReq = resolveZone();
+            snprintf(z, sizeof z, "looper%2d/finishtarget", lp);  deskZones.finishTarget = resolveZone();
+            snprintf(z, sizeof z, "looper%2d/erase", lp);         deskZones.erase = resolveZone();
+            looperDesk.bind(lp, deskZones);
         }
         for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
             snprintf(z, sizeof z, "looper%2d/len", lp);
@@ -1361,6 +1370,7 @@ static void* worker(void*) {
                     resolvedControlsForCount = g_params->count;
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
+                looperDesk.beginBlock(loopEngine, N);
                 if (fxLoaded) for (int k = 0; k < kDelayVerbControls; k++) {
                     DelayVerbParamSlot& dp = delayVerbParamSlots[k];
                     if (dp.slot < 0) continue;
@@ -1395,7 +1405,7 @@ static void* worker(void*) {
                     }
                 }
                 bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
-                clearAllNow = clearAllHeld || adoption == AdoptStep::Fading ? 1.0f : 0.0f;
+                clearAllNow = clearAllHeld || adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 if (clearAllHeld) {
                     g_params->setBySlot(masterLenSlot, 0.0f);
                     g_params->setBySlot(recordedBpmSlot, 0.0f);
@@ -2009,7 +2019,9 @@ static void* worker(void*) {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f };
+                looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
+                looperDesk.noteMasterPhase(masterPhaseBuf[(size_t)N - 1]);
                 const SamplePool& pool = samplePool();
                 g_telem.poolChunks = pool.totalChunks();
                 g_telem.poolFreeChunks = pool.freeChunks();

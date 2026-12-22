@@ -51,6 +51,9 @@ on:
       - 'test/performance-save/**'
       - 'src/dsp/loop_engine.h'
       - 'src/dsp/loop_engine.cpp'
+      - 'src/dsp/looper_desk.h'
+      - 'src/control/looper_commands.h'
+      - 'test/loop-undo/**'
       - 'src/dsp/sample_pool.h'
       - 'src/control/sampler_sound.h'
       - 'src/control/apc_leds.h'
@@ -116,6 +119,9 @@ on:
       - 'test/performance-save/**'
       - 'src/dsp/loop_engine.h'
       - 'src/dsp/loop_engine.cpp'
+      - 'src/dsp/looper_desk.h'
+      - 'src/control/looper_commands.h'
+      - 'test/loop-undo/**'
       - 'src/dsp/sample_pool.h'
       - 'src/control/sampler_sound.h'
       - 'src/control/apc_leds.h'
@@ -186,6 +192,9 @@ jobs:
 
       - name: A stopped, erased or cleared loop fades out over 240 samples
         run: sh test/loop-stop-fade/run.sh
+
+      - name: Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan
+        run: sh test/loop-undo/run.sh
 
       - name: The ticker join stops its supplicant when the AP goes, the time runs out or it is told to
         run: sh test/ticker-join/run.sh
