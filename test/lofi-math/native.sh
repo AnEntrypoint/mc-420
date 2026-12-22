@@ -3,7 +3,7 @@ set -u
 cd "$(dirname "$0")/../.."
 OUT=${OUT:-build/lofi-math/native}
 BLOCKS=${BLOCKS:-1500}
-FAUST_FLAGS="-vec -fun -dfs -vs 32 -nvi -ct 0"
+FAUST_FLAGS=$(cmake -DALOOP_FAUST_PRINT_FLAGS=VECTOR -P src/faust_stages.cmake) || exit 1
 mkdir -p "$OUT"
 faust --version | head -1 | tee "$OUT/faust-version.txt"
 faust -lang cpp $FAUST_FLAGS -cn GuitarLofiFxRef -I effects/home/faust effects/home/faust/guitar_lofi_fx.dsp -o "$OUT/gen_lfx.cpp" || exit 1

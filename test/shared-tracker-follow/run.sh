@@ -11,7 +11,7 @@ echo "headers before the change: $BASE"
 rm -rf "$OUT"
 mkdir -p "$OUT/old"
 git archive "$BASE" effects/home/faust | tar -x -C "$OUT/old"
-faust -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn AloopPreDsp -I dsp -I effects/home/faust dsp/aloop_pre.dsp -o "$OUT/loop_pre.cpp"
+cmake -DALOOP_FAUST_OUT="$OUT" -P src/faust_stages.cmake
 FLAGS="-std=c++17 -O3 -fno-math-errno -fno-trapping-math"
 g++ $FLAGS -DFOLLOW=0 -I src/dsp -I "$OUT/old/effects/home/faust" -I "$OUT" -o "$OUT/before" test/shared-tracker-follow/harness.cpp
 g++ $FLAGS -DFOLLOW=0 -I src/dsp -I effects/home/faust -I "$OUT" -o "$OUT/own" test/shared-tracker-follow/harness.cpp
