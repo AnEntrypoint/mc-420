@@ -3,6 +3,7 @@
 
 #include "portal_frame.h"
 #include "portal_surface.h"
+#include "../control/ble_requests.h"
 #include "../control/remote_midi.h"
 #include "../dsp/audio_thread.h"
 #include "../link/link_bridge.h"
@@ -23,6 +24,8 @@
 #include <utility>
 
 namespace aloop {
+
+BleMidiStatus bleMidiStatus();
 
 inline uint8_t portalLevel(float peak) {
     constexpr float kFloorDb = -60.0f;
@@ -161,6 +164,45 @@ private:
                 setClockLeadUs_(us);
                 return;
             }
+            case PortalOp::Bluetooth: askBluetooth(bytes + 1, size - 1); return;
+            case PortalOp::Keyboards: {
+                const BleMidiStatus s = bleMidiStatus();
+                const size_t count = s.bonds < kMaxBleBonds ? s.bonds : (size_t)kMaxBleBonds;
+                reply_[0] = (uint8_t)PortalOp::Keyboards;
+                for (size_t i = 0; i < count; i++) {
+                    PortalKeyboard k{};
+                    std::memcpy(k.address, s.keyboards[i].address, sizeof k.address);
+                    k.addressType = s.keyboards[i].addressType;
+                    k.connected = s.keyboards[i].connected;
+                    snprintf(k.name, sizeof k.name, "%s", s.keyboards[i].name);
+                    std::memcpy(reply_ + 1 + i * sizeof k, &k, sizeof k);
+                }
+                sendto(fd_, reply_, 1 + count * sizeof(PortalKeyboard), 0, (const sockaddr*)&from, fromLen);
+                return;
+            }
+        }
+    }
+
+    static void askBluetooth(const uint8_t* bytes, size_t size) {
+        if (!size) return;
+        switch ((PortalBluetooth)bytes[0]) {
+            case PortalBluetooth::Pair: bleRequests().requestPairing(); return;
+            case PortalBluetooth::Cancel: bleRequests().cancelPairing(); return;
+            case PortalBluetooth::Passkey: {
+                uint32_t digits = 0;
+                if (size < 1 + sizeof digits) return;
+                std::memcpy(&digits, bytes + 1, sizeof digits);
+                bleRequests().enterPasskey(digits);
+                return;
+            }
+            case PortalBluetooth::Forget: {
+                BleKeyboard k;
+                if (size < 1 + 1 + sizeof k.address) return;
+                k.addressType = bytes[1];
+                std::memcpy(k.address, bytes + 2, sizeof k.address);
+                bleRequests().forget(k);
+                return;
+            }
         }
     }
 
@@ -242,6 +284,11 @@ private:
         f.controllers = s.controllers();
         f.approval = (uint8_t)s.approval();
         f.approvalSerial = s.approvalSerial();
+        const BleMidiStatus ble = bleMidiStatus();
+        f.bleRadio = (uint8_t)ble.radio;
+        f.blePairing = (uint8_t)ble.pairing;
+        f.bleLinks = ble.links;
+        snprintf(f.bleName, sizeof f.bleName, "%.*s", (int)sizeof f.bleName - 1, ble.name);
         for (int i = 0; i < kPortalDials; i++) f.dial[i] = s.dial(i);
         for (int n = 0; n < kPortalLeds; n++) f.led[n] = s.led(n);
     }

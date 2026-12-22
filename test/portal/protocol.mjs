@@ -1,0 +1,219 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const [server, simulator, scratch] = process.argv.slice(2);
+if (!scratch) { console.error('usage: node test/portal/protocol.mjs <aloop-portal> <simulator> <scratch dir>'); process.exit(2); }
+mkdirSync(scratch, { recursive: true });
+const root = mkdtempSync(join(scratch, 'portal-'));
+const dir = (name) => { const path = join(root, name); mkdirSync(path, { recursive: true }); return path; };
+const port = 20000 + process.pid % 20000;
+const statusPort = port + 1;
+const etc = dir('etc'), run = dir('run'), drive = dir('drive'), web = dir('web'), media = dir('media');
+const children = [];
+let failures = 0;
+const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL ') + name + (good || !detail ? '' : ': ' + detail)); if (!good) failures++; };
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const wav = (frames) => {
+  const b = Buffer.alloc(44 + frames * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + frames * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(frames * 2, 40);
+  return b;
+};
+writeFileSync(join(etc, 'aloop.conf'), '[audio]\nblock_size = 64\n[midi]\n# midi_clock_lead_us = 24000\n');
+writeFileSync(join(etc, 'aloop-board'), 'opi-prime\n');
+writeFileSync(join(etc, 'hostname'), 'ticker\n');
+writeFileSync(join(etc, 'aloop-audio-setups.conf'), 'usb|opi-prime|||usb|||||48000|||\n');
+writeFileSync(join(media, 'audio-setup.txt'), 'usb\n');
+writeFileSync(join(web, 'index.html'), '<!doctype html><title>MC-420</title>');
+writeFileSync(join(web, 'index.html.br'), 'packed');
+writeFileSync(join(web, 'settings.json'), readFileSync(join(repo, 'web/settings.json')));
+writeFileSync(join(web, 'assets.tsv'), '/\ttext/html; charset=utf-8\tindex.html\tabc123\tcheck\n');
+mkdirSync(join(drive, 'aloop-performances/one'), { recursive: true });
+writeFileSync(join(drive, 'aloop-performances/one/performance.json'), JSON.stringify({ format: 1, order: 3, button: 2, tempo_bpm: 120, beats: 16, loops: [{ file: 'a.wav' }] }));
+writeFileSync(join(drive, 'aloop-performances/one/a.wav'), wav(1000));
+mkdirSync(join(media, 'factory-kits/edm'), { recursive: true });
+writeFileSync(join(media, 'factory-kits/edm/kit.json'), JSON.stringify({ kit: 'edm', title: 'EDM', slots: { 0: { file: 'kick.wav', gain: 0.5 } } }));
+writeFileSync(join(media, 'factory-kits/edm/kick.wav'), wav(10));
+
+const start = (file, args) => {
+  const child = spawn(file, args, { env: { ...process.env, ALOOP_PORTAL_TEST_DRIVE: '1', SIM_BLUETOOTH: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.text = '';
+  child.stdout.on('data', (d) => { child.text += d; });
+  child.stderr.on('data', (d) => { child.text += d; });
+  children.push(child);
+  return child;
+};
+const get = (path, options = {}) => new Promise((done, fail) => {
+  const request = http.request({ host: '127.0.0.1', port, path, agent: false, ...options }, (answer) => {
+    const parts = [];
+    answer.on('data', (p) => parts.push(p));
+    answer.on('end', () => done({ status: answer.statusCode, headers: answer.headers, body: Buffer.concat(parts) }));
+  });
+  request.on('error', fail);
+  request.end(options.body);
+});
+
+class Browser {
+  events = []; binary = []; waiting = new Map(); next = 1;
+  constructor() {
+    this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
+    this.socket.binaryType = 'arraybuffer';
+    this.socket.onmessage = ({ data }) => {
+      if (typeof data !== 'string') { this.binary.push(new Uint8Array(data)); return; }
+      const m = JSON.parse(data);
+      if (m.ev) { this.events.push(m); return; }
+      const [done, fail] = this.waiting.get(m.id);
+      this.waiting.delete(m.id);
+      if ('e' in m) fail(new Error(m.e)); else done(m.r);
+    };
+  }
+  call(m, p = {}) { const id = this.next++; return new Promise((done, fail) => { this.waiting.set(id, [done, fail]); this.socket.send(JSON.stringify({ id, m, p })); }); }
+  async event(name) { for (let i = 0; i < 100; i++) { const at = this.events.findIndex((e) => e.ev === name); if (at >= 0) return this.events.splice(at, 1)[0]; await pause(30); } throw new Error('no ' + name + ' event'); }
+}
+const refused = (promise) => promise.then(() => '', (e) => e.message);
+const contextSwitches = (pid) => Number(/^voluntary_ctxt_switches:\s+(\d+)/m.exec(readFileSync('/proc/' + pid + '/status', 'utf8'))[1]);
+
+try {
+  const sim = start(simulator, [run, String(statusPort)]);
+  for (let i = 0; i < 100 && !sim.text.includes('ready'); i++) await pause(30);
+  const args = ['--port', port, '--status-port', statusPort, '--etc', etc, '--run', run, '--drive', drive, '--web', web, '--media', media, '--restart-sound', 'touch ' + join(root, 'restarted'), '--reboot', 'true'].map(String);
+  const portal = start(server, args);
+  for (let i = 0; i < 100 && !portal.text.includes('serving'); i++) await pause(30);
+
+  const page = await get('/');
+  check('the page is served', page.status === 200 && page.body.toString().includes('MC-420'), String(page.status));
+  check('brotli is chosen when accepted', (await get('/', { headers: { 'accept-encoding': 'gzip, br' } })).headers['content-encoding'] === 'br');
+  check('an unchanged page answers 304', (await get('/', { headers: { 'if-none-match': '"abc123"' } })).status === 304);
+  check('a missing file is 404', (await get('/none.js')).status === 404);
+  const probe = { headers: { host: 'connectivitycheck.gstatic.com' } };
+  const before = await get('/generate_204', probe);
+  check('a phone probe opens the welcome page', before.status === 302 && before.headers.location === 'http://127.0.0.1:' + port + '/welcome', before.headers.location);
+  await get('/captive/continue', { method: 'POST' });
+  check('Android sees internet after Continue', (await get('/generate_204', probe)).status === 204);
+  check('Apple sees Success after Continue', (await get('/hotspot-detect.html', { headers: { host: 'captive.apple.com' } })).body.toString().includes('Success'));
+  check('Windows sees its text after Continue', (await get('/connecttest.txt', { headers: { host: 'www.msftconnecttest.com' } })).body.toString() === 'Microsoft Connect Test');
+  const upgrade = { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' };
+  check('another site cannot open the socket', (await get('/ws', { headers: { ...upgrade, origin: 'http://evil.example' } })).status === 403);
+
+  const one = new Browser();
+  const hello = await one.event('hello');
+  check('hello names the board', hello.board === 'opi-prime' && hello.keeps === true, JSON.stringify(hello));
+  check('settings need a paired browser', (await refused(one.call('settings.get'))).includes('pair'));
+  await one.call('view', { visible: true, monitor: false });
+  await pause(400);
+  const full = one.binary.find((m) => m[0] === 0);
+  check('the first frame is whole', full && full.length === 441 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
+  one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
+  const clock = new Uint8Array(9);
+  clock[0] = 2;
+  new DataView(clock.buffer).setFloat64(1, 1234.5, true);
+  one.socket.send(clock);
+  await pause(100);
+  const echo = one.binary.find((m) => m[0] === 2);
+  check('the clock answers with device time', echo && echo.length === 17 && new DataView(echo.buffer).getFloat64(1, true) === 1234.5);
+
+  const pairing = one.call('pair', { name: 'Test phone' });
+  const ask = await one.event('approve');
+  check('pairing shows three notes', ask.notes.length === 3 && ask.notes.every((n) => n >= 0 && n < 12));
+  const early = await Promise.race([pairing.then(() => 'paired', () => 'refused'), pause(500).then(() => 'waiting')]);
+  check('nobody is paired before approval', early === 'waiting', early);
+  await one.call('pair.cancel');
+
+  const key = 'b'.repeat(64);
+  const access = 'aa11\t' + key + '\tFirst\nbb22\t' + key + '\tSecond\n';
+  portal.kill('SIGTERM');
+  await new Promise((done) => portal.once('exit', done));
+  mkdirSync(join(media, 'aloop-portal'), { recursive: true });
+  writeFileSync(join(media, 'aloop-portal/access.conf'), access);
+  const second = start(server, args);
+  for (let i = 0; i < 100 && !second.text.includes('serving'); i++) await pause(30);
+  const two = new Browser();
+  const { nonce } = await two.event('hello');
+  check('a wrong key is refused', (await refused(two.call('auth', { id: 'aa11', mac: '0'.repeat(64) }))).length === 32);
+  const three = new Browser();
+  const other = await three.event('hello');
+  const signed = await three.call('auth', { id: 'aa11', mac: createHmac('sha256', key).update(other.nonce).digest('hex') });
+  check('a paired browser signs in', signed.name === 'First', nonce);
+
+  check('a number out of range is refused', (await refused(three.call('settings.set', { values: { midi_clock_lead_us: '900000' } }))).includes('between'));
+  check('an unknown setting is refused', (await refused(three.call('settings.set', { values: { nonsense: '1' } }))).includes('not a setting'));
+  const live = await three.call('settings.set', { values: { midi_clock_lead_us: '21000' } });
+  await pause(100);
+  check('the clock lead applies at once', live.stale === false && sim.text.includes('clock lead 21000'), sim.text);
+  const sound = await three.call('settings.set', { values: { block_size: '128' } });
+  check('a sound setting asks for a restart', sound.stale === true && readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('block_size = 128'));
+  await three.call('undo');
+  check('undo puts the old value back', readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('block_size = 64'));
+  await three.call('sound.restart');
+  check('restart runs', existsSync(join(root, 'restarted')));
+  await three.call('settings.set', { values: { wifi_always_on: '1' } });
+  check('always-on writes its flag', existsSync(join(run, 'wifi-always-on')));
+  for (let i = 0; i < 50 && !readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8').includes('wifi_always_on'); i++) await pause(30);
+  writeFileSync(join(etc, 'aloop.conf'), '[audio]\nblock_size = 64\n[midi]\n');
+  spawnSync(server, ['restore', ...args]);
+  check('settings come back after power off', readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('midi_clock_lead_us = 21000'));
+
+  const listed = await three.call('drive.list');
+  check('performances are listed', listed.performances.length === 1 && listed.performances[0].bpm === 120, JSON.stringify(listed));
+  await three.call('drive.title', { name: 'one', title: 'Sunset "live"' });
+  check('a performance is renamed', (await three.call('drive.list')).performances[0].title === 'Sunset "live"');
+  await three.call('drive.delete', { name: 'one' });
+  check('a performance is deleted', (await three.call('drive.list')).performances.length === 0);
+  await three.call('undo');
+  await pause(200);
+  check('undo brings it back', (await three.call('drive.list')).performances.length === 1);
+  check('a path outside the drive is refused', (await refused(three.call('drive.delete', { name: '../../etc' }))).length > 0);
+  const link = await three.call('ticket', { kind: 'performance', name: 'one' });
+  const tar = await get(link);
+  writeFileSync(join(root, 'one.tar'), tar.body);
+  const names = spawnSync('tar', ['-tf', join(root, 'one.tar')], { encoding: 'utf8' });
+  check('a performance downloads as a tar', names.status === 0 && names.stdout.includes('one/a.wav'), names.stderr);
+  check('a download link works once', (await get(link)).status === 401);
+  const up = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 3, name: 'My snare' });
+  const sent = await get(up, { method: 'POST', body: wav(30000), headers: { 'content-length': 60044 } });
+  const kit = JSON.parse(readFileSync(join(media, 'factory-kits/edm/kit.json'), 'utf8'));
+  check('a sample lands in its slot', sent.status === 204 && kit.slots[3].name === 'My snare' && kit.slots[0].gain === 0.5, String(sent.status));
+  const junk = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'junk' });
+  check('a file that is not sound is refused', (await get(junk, { method: 'POST', body: 'not a wave file', headers: { 'content-length': 15 } })).status === 400);
+  check('no upload is left behind', !readdirSync(run).some((n) => n.startsWith('portal-upload')));
+  check('status comes from the instrument', (await three.call('status')).link.bpm === 120);
+  check('Bluetooth keyboards are listed', JSON.stringify((await three.call('bluetooth.list')).map((k) => k.name)) === '["SMK-37 Pro"]');
+  await three.call('bluetooth', { do: 'pair' });
+  await three.call('bluetooth', { do: 'passkey', digits: '123456' });
+  await three.call('bluetooth', { do: 'forget', address: '000000000000', type: 0 });
+  await three.call('bluetooth.list');
+  check('a keyboard is forgotten', (await three.call('bluetooth.list')).length === 0);
+  await three.call('map.set', { text: 'controller Test|note 0 1 note 0 2 direct\n' });
+  const backup = await three.call('backup.get');
+  await three.call('map.set', { text: '' });
+  await three.call('backup.set', backup);
+  check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
+
+  await three.call('view', { visible: true, monitor: true });
+  three.socket.send(new Uint8Array([3, 0x90, 98, 100]));
+  await pause(300);
+  check('the live view shows incoming MIDI', three.binary.some((m) => m[0] === 5 && m.length === 49));
+  three.socket.close();
+  two.socket.close();
+  one.socket.close();
+  await pause(500);
+  const from = contextSwitches(second.pid);
+  await pause(3000);
+  const woke = contextSwitches(second.pid) - from;
+  check('nobody watching means no wakeups', woke === 0, woke + ' in 3 s');
+} catch (e) {
+  check('the run finished', false, e.stack);
+  for (const child of children) console.log(child.text);
+} finally {
+  for (const child of children) child.kill('SIGTERM');
+  rmSync(root, { recursive: true, force: true });
+}
+console.log(failures ? failures + ' checks failed' : 'all portal checks passed');
+process.exit(failures ? 1 : 0);
