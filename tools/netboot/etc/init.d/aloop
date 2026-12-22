@@ -10,12 +10,18 @@ respawn_max=5
 respawn_period=60
 retry="SIGTERM/2/SIGKILL/2"
 healthcheck_delay=10
-healthcheck_timer=5
+healthcheck_timer=3
 shared_pool="/dev/shm/aloop-pool"
 supervise_daemon_args="--env ALOOP_SHARED_POOL=$shared_pool"
 rc_ulimit="-l unlimited -r 95"
 depend() { need localmount; before autoap networking sshd; }
 healthcheck() {
+	aloop_pid=$(service_get_value child_pid)
+	if [ -n "$aloop_pid" ] && [ -r "/proc/$aloop_pid/stat" ]; then
+		case "$(sed 's/.*) //' "/proc/$aloop_pid/stat" | cut -c1)" in
+			T|t) return 1 ;;
+		esac
+	fi
 	status_file=/run/aloop/status.json
 	[ -f "$status_file" ] || return 0
 	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -lt 10 ]

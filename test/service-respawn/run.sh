@@ -50,10 +50,10 @@ if second=$(wait_for_new_pid "$first" 10); then pass "kill -9: a new aloop (pid 
 sleep 12
 kill -STOP "$second"
 stopped_at=$(date +%s)
-if third=$(wait_for_new_pid "$second" 250); then
-  pass "SIGSTOP: the health check replaced the hung aloop after $(( $(date +%s) - stopped_at )) s (pid $third)"
+if third=$(wait_for_new_pid "$second" 100); then
+  pass "SIGSTOP: the health check replaced the stopped aloop after $(( $(date +%s) - stopped_at )) s (pid $third), inside the 15 s hardware watchdog"
 else
-  fail "SIGSTOP: the hung aloop was not replaced within 25 s"
+  fail "SIGSTOP: the stopped aloop was not replaced within 10 s, so the hardware watchdog would reset the board first"
 fi
 
 : > /dev/shm/aloop-pool
