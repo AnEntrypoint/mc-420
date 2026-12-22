@@ -1,0 +1,19 @@
+{
+  "repo": "AnEntrypoint/mc-420",
+  "piHost": "192.168.137.132",
+  "board": "auto",
+  "servedRoot": "/srv/tftp/aloop-netboot",
+  "servedShaFile": "/srv/tftp/.netboot-update-sha",
+  "tokenFile": "/config/.secrets/pi-lane-github.token",
+  "minutes": 20,
+  "seed": 1,
+  "settleSeconds": 180,
+  "idleSeconds": 60,
+  "scarlett": {
+    "probeSeconds": 0,
+    "target": null
+  },
+  "thresholds": {
+    "xruns": 0
+  }
+}

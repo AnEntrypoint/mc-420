@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -13,6 +14,8 @@
 #define TAG_GET_TEMPERATURE 0x00030006u
 #define TAG_GET_THROTTLED 0x00030046u
 #define TAG_GET_CLOCK_MEASURED 0x00030047u
+#define TAG_GENCMD 0x00030080u
+#define GENCMD_TEXT_BYTES 4096
 #define ARM_CLOCK 3u
 #define CORE_VOLTAGE 1u
 #define MAX_TASKS 512
@@ -28,6 +31,39 @@ static uint32_t property(int fd, uint32_t tag, uint32_t id) {
     uint32_t message[8] __attribute__((aligned(16))) = {sizeof message, 0, tag, 8, 0, id, 0, 0};
     if (fd < 0 || ioctl(fd, PROPERTY_IOCTL, message) < 0 || message[1] != 0x80000000u) return 0;
     return tag == TAG_GET_THROTTLED ? message[5] : message[6];
+}
+
+static int gencmd(int fd, const char* command, char* text, size_t cap) {
+    static uint32_t message[(GENCMD_TEXT_BYTES + 32) / 4] __attribute__((aligned(16)));
+    memset(message, 0, sizeof message);
+    message[0] = sizeof message;
+    message[2] = TAG_GENCMD;
+    message[3] = GENCMD_TEXT_BYTES;
+    snprintf((char*)&message[6], GENCMD_TEXT_BYTES - 4, "%s", command);
+    if (fd < 0 || ioctl(fd, PROPERTY_IOCTL, message) < 0 || message[1] != 0x80000000u || message[5] != 0) return -1;
+    const char* reply = (const char*)&message[6];
+    size_t n = strnlen(reply, GENCMD_TEXT_BYTES - 4);
+    if (n >= cap) n = cap - 1;
+    memcpy(text, reply, n);
+    text[n] = 0;
+    return 0;
+}
+
+static int pmicText(int fd, char* text, size_t cap) {
+    if (gencmd(fd, "pmic_read_adc", text, cap) == 0 && strstr(text, "EXT5V_V")) return 0;
+    FILE* p = popen("vcgencmd pmic_read_adc 2>/dev/null", "r");
+    if (!p) return -1;
+    const size_t n = fread(text, 1, cap - 1, p);
+    pclose(p);
+    text[n] = 0;
+    return strstr(text, "EXT5V_V") ? 0 : -1;
+}
+
+static int ext5vVolts(int fd, double* volts) {
+    static char text[GENCMD_TEXT_BYTES];
+    if (pmicText(fd, text, sizeof text) != 0) return -1;
+    const char* at = strstr(text, "EXT5V_V volt(");
+    return at && sscanf(at, "EXT5V_V volt(%*d)=%lf", volts) == 1 ? 0 : -1;
 }
 
 static int readFile(const char* path, char* out, int cap) {
@@ -139,9 +175,31 @@ static int bySwitches(const void* a, const void* b) {
     return p < q ? 1 : p > q ? -1 : 0;
 }
 
+static void printJsonString(const char* s) {
+    putchar('"');
+    for (; *s; s++) {
+        if (*s == '"' || *s == '\\') putchar('\\');
+        if ((unsigned char)*s >= 0x20) putchar(*s);
+    }
+    putchar('"');
+}
+
+static void printJsonNumberOrNull(const char* key, int known, double value, int decimals) {
+    if (known) printf(",\"%s\":%.*f", key, decimals, value);
+    else printf(",\"%s\":null", key);
+}
+
 int main(int argc, char** argv) {
-    const int seconds = argc > 1 ? atoi(argv[1]) : 60, every = argc > 2 ? atoi(argv[2]) : 10;
+    int seconds = 60, every = 10, json = 0, positional = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--json") == 0) json = 1;
+        else if (positional++ == 0) seconds = atoi(argv[i]);
+        else every = atoi(argv[i]);
+    }
+    if (every < 1) every = 1;
     const int firmware = open("/dev/vcio", 0), aloop = aloopPid();
+    double ext5v = 0.0;
+    const int hasExt5v = json && ext5vVolts(firmware, &ext5v) == 0;
     struct system first, line, current;
     readEveryTask(aloop, 1.0);
     readSystem(&first);
@@ -156,13 +214,28 @@ int main(int argc, char** argv) {
         tick = at;
         if (s % every) continue;
         readSystem(&current);
-        printf("t=%d temp=%.1f mV=%u MHz=%u throttled=0x%x int/s=%.0f cs/s=%.0f busy=", s, property(firmware, TAG_GET_TEMPERATURE, 0) / 1000.0,
-               property(firmware, TAG_GET_VOLTAGE, CORE_VOLTAGE) / 1000u, property(firmware, TAG_GET_CLOCK_MEASURED, ARM_CLOCK) / 1000000u,
-               property(firmware, TAG_GET_THROTTLED, 0), (double)(current.interrupts - line.interrupts) / (at - lineAt),
-               (double)(current.switches - line.switches) / (at - lineAt));
+        const uint32_t milliC = property(firmware, TAG_GET_TEMPERATURE, 0), microV = property(firmware, TAG_GET_VOLTAGE, CORE_VOLTAGE);
+        const uint32_t hz = property(firmware, TAG_GET_CLOCK_MEASURED, ARM_CLOCK), throttled = property(firmware, TAG_GET_THROTTLED, 0);
+        const double intRate = (double)(current.interrupts - line.interrupts) / (at - lineAt), csRate = (double)(current.switches - line.switches) / (at - lineAt);
+        if (json) {
+            printf("{\"t\":%d", s);
+            printJsonNumberOrNull("temp_c", milliC != 0, milliC / 1000.0, 1);
+            printJsonNumberOrNull("core_mv", microV != 0, microV / 1000.0, 0);
+            printJsonNumberOrNull("arm_mhz", hz != 0, hz / 1e6, 0);
+            if (firmware >= 0) printf(",\"throttled\":\"0x%x\"", throttled);
+            else printf(",\"throttled\":null");
+            printf(",\"int_s\":%.0f,\"cs_s\":%.0f,\"busy\":[", intRate, csRate);
+        } else {
+            printf("t=%d temp=%.1f mV=%u MHz=%u throttled=0x%x int/s=%.0f cs/s=%.0f busy=", s, milliC / 1000.0, microV / 1000u, hz / 1000000u, throttled, intRate, csRate);
+        }
         for (int c = 0; c < current.cpus; c++) {
             const double total = (double)(current.total[c] - line.total[c]);
-            printf("%s%.1f", c ? "/" : "", total > 0 ? 100.0 * (double)(current.busy[c] - line.busy[c]) / total : 0.0);
+            printf("%s%.1f", c ? (json ? "," : "/") : "", total > 0 ? 100.0 * (double)(current.busy[c] - line.busy[c]) / total : 0.0);
+        }
+        if (json) {
+            printf("]");
+            printJsonNumberOrNull("ext5v_v", hasExt5v && ext5vVolts(firmware, &ext5v) == 0, ext5v, 3);
+            printf("}");
         }
         printf("\n");
         fflush(stdout);
@@ -172,12 +245,22 @@ int main(int argc, char** argv) {
     readSystem(&current);
     readEveryTask(aloop, now() - tick);
     const double span = now() - start;
-    printf("TOTAL seconds=%.1f int/s=%.0f cs/s=%.0f\n", span, (double)(current.interrupts - first.interrupts) / span, (double)(current.switches - first.switches) / span);
+    const double intTotal = (double)(current.interrupts - first.interrupts) / span, csTotal = (double)(current.switches - first.switches) / span;
+    if (json) printf("{\"total\":true,\"seconds\":%.1f,\"int_s\":%.0f,\"cs_s\":%.0f}\n", span, intTotal, csTotal);
+    else printf("TOTAL seconds=%.1f int/s=%.0f cs/s=%.0f\n", span, intTotal, csTotal);
     qsort(tasks, (size_t)taskCount, sizeof tasks[0], bySwitches);
     for (int i = 0; i < taskCount; i++) {
         const struct task* t = &tasks[i];
         const double rate = (double)(t->switches - t->firstSwitches) / span, mean = (double)(t->runNs - t->firstRunNs) / (span * 1e7);
         if (rate < 5.0 && mean < 0.3 && !(t->inAloop && t->worstPct > 0.5)) continue;
+        if (json) {
+            printf("{\"task\":");
+            printJsonString(t->name);
+            printf(",\"tid\":%d,\"in_aloop\":%s,\"switches_s\":%.0f,\"mean_pct\":%.2f", t->tid, t->inAloop ? "true" : "false", rate, mean);
+            if (t->inAloop) printf(",\"worst_second_pct\":%.2f", t->worstPct);
+            printf("}\n");
+            continue;
+        }
         printf("TASK %-16s tid=%d switches/s=%.0f mean=%.2f%%%s", t->name, t->tid, rate, mean, t->inAloop ? "" : "\n");
         if (t->inAloop) printf(" worst_second=%.2f%%\n", t->worstPct);
     }
