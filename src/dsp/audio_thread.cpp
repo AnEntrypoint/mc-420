@@ -423,6 +423,7 @@ struct PlaybackPacing {
     int period = 0;
     int gate = 0;
     int setpoint = 0;
+    bool paced = true;
 };
 
 static PlaybackPacing playbackPacingOf(const InstrumentPcm& in, int block, int gateConfig) {
@@ -437,6 +438,7 @@ static PlaybackPacing playbackPacingOf(const InstrumentPcm& in, int block, int g
     p.period = periodFrames > 0 ? (int)periodFrames : block;
     p.gate = aloop::playbackGateFrames(p.ring, block, gateConfig);
     p.setpoint = aloop::pacedSetpointFrames(p.gate, block);
+    p.paced = !aloop::ringBoundsPlayback(p.ring, block, p.period);
     return p;
 }
 
@@ -940,31 +942,32 @@ static void* worker(void*) {
         uint64_t tapLateSeen = 0;
         bool captureXrunLastBlock = false;
         aloop::LostTime lostTime;
-        auto primePlayback = [&]() {
+        auto primePlayback = [&](int frames) {
             int primed = 0;
-            while (primed < pacing.gate) {
-                const int n = std::min(N, pacing.gate - primed);
+            while (primed < frames) {
+                const int n = std::min(N, frames - primed);
                 const snd_pcm_sframes_t w = snd_pcm_writei(play, headStartSilence.data(), (snd_pcm_uframes_t)n);
                 if (w <= 0) break;
                 primed += (int)w;
             }
             return primed;
         };
+        auto startFillFrames = [&]() { return pacing.paced ? pacing.gate : pacing.ring; };
         auto restartDuplex = [&]() {
             snd_pcm_drop(cap);
             snd_pcm_drop(play);
             snd_pcm_prepare(cap);
             snd_pcm_prepare(play);
             snd_pcm_start(cap);
-            primePlayback();
+            primePlayback(startFillFrames());
         };
         auto startDuplex = [&]() {
             const int prepCap = snd_pcm_prepare(cap);
             const int prepPlay = snd_pcm_prepare(play);
             const int startCap = snd_pcm_start(cap);
-            const int primed = primePlayback();
-            fprintf(stderr, "[audio] instrument start: %d of %d gate frames primed (ring %d, period %d, setpoint %d; prepare %d %d, capture start %d)\n",
-                    primed, pacing.gate, pacing.ring, pacing.period, pacing.setpoint, prepCap, prepPlay, startCap);
+            const int primed = primePlayback(startFillFrames());
+            fprintf(stderr, "[audio] instrument start: %d of %d frames primed, %s (ring %d, period %d, gate %d, setpoint %d; prepare %d %d, capture start %d)\n",
+                    primed, startFillFrames(), pacing.paced ? "paced to the gate" : "held by the ring", pacing.ring, pacing.period, pacing.gate, pacing.setpoint, prepCap, prepPlay, startCap);
         };
         auto playFillFrames = [&]() {
             const snd_pcm_sframes_t avail = snd_pcm_avail_update(play);
@@ -976,6 +979,7 @@ static void* worker(void*) {
             return avail < 0 ? 0 : (int)avail;
         };
         auto pacePlayback = [&]() {
+            if (!pacing.paced) return;
             for (int attempt = 0; attempt < aloop::kPlaybackPaceAttempts; attempt++) {
                 const int wait = aloop::playbackWaitFrames(playFillFrames(), pacing.gate, pacing.period);
                 if (wait <= 0) return;
@@ -983,9 +987,7 @@ static void* worker(void*) {
                 pacedFrames += wait;
             }
         };
-        auto discardCapture = [&]() {
-            int excess = aloop::captureDiscardFrames(captureBacklogFrames(), N, pacing.period,
-                                                     aloop::playbackRoomFrames(playFillFrames(), pacing.gate));
+        auto dropCaptureFrames = [&](int excess) {
             while (excess > 0) {
                 const int n = std::min(excess, N + 1);
                 const snd_pcm_sframes_t d = snd_pcm_readi(cap, capRaw.data(), (snd_pcm_uframes_t)n);
@@ -993,6 +995,20 @@ static void* worker(void*) {
                 excess -= (int)d;
                 lostTime.discarded((int)d);
             }
+        };
+        auto discardCapture = [&]() {
+            if (!pacing.paced) return;
+            dropCaptureFrames(aloop::captureDiscardFrames(captureBacklogFrames(), N, pacing.period,
+                                                          aloop::playbackRoomFrames(playFillFrames(), pacing.gate)));
+        };
+        auto refillAfterUnderrun = [&]() {
+            if (pacing.paced) {
+                primePlayback(pacing.gate);
+                return;
+            }
+            const int backlog = captureBacklogFrames();
+            dropCaptureFrames(aloop::ringOverflowFrames(pacing.ring, N, backlog));
+            primePlayback(aloop::ringRefillFrames(pacing.ring, N, backlog));
         };
         auto observeGate = [&](int lateFrames, bool xrun) {
             if (!adaptiveGate.observe(lateFrames, xrun)) return;
@@ -1034,7 +1050,7 @@ static void* worker(void*) {
             pacedFrames = 0;
             discardCapture();
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
-            const int dropCap = duplexServo.captureDrop();
+            const int dropCap = pacing.paced ? duplexServo.captureDrop() : 0;
             snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N + dropCap);
             timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
             {
@@ -1062,6 +1078,7 @@ static void* worker(void*) {
                     floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
                     const snd_pcm_sframes_t cw = snd_pcm_writei(play, playRaw.data(), N);
                     if (cw < 0) snd_pcm_recover(play, (int)cw, 1);
+                    if (!pacing.paced) primePlayback(pacing.ring - playFillFrames());
                 }
                 observeGate(lateFrames, true);
                 continue;
@@ -1859,7 +1876,7 @@ static void* worker(void*) {
                 aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
                 playConcealed = false;
             }
-            const bool seamInsert = duplexServo.playbackInsert() > 0;
+            const bool seamInsert = pacing.paced && duplexServo.playbackInsert() > 0;
             if (seamInsert) {
                 aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);
                 floatToPcm(playFloatWide.data(), playFmt, playRawWide.data(), (N + 1) * playCh);
@@ -1889,7 +1906,7 @@ static void* worker(void*) {
                 if (g_cfg.duplexRestart) {
                     restartDuplex();
                 } else if (g_cfg.playbackRefill) {
-                    primePlayback();
+                    refillAfterUnderrun();
                     aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
                     floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
                     snd_pcm_writei(play, playRaw.data(), N);
