@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f3446fb3ef36ecb3289eb52539a2fde05e4e38">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5bff4fdfbf634a7ef54958f24571e29100eff222">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2983,6 +2983,32 @@ rule is live on the device only after a hardware witness.</p>
 </ul>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/portal/run.sh</code> against a simulated instrument, on the server built the way the image builds it; <code class="language-plaintext highlighter-rouge">test/net-idle/run.sh</code>. On the device: docs/PENDING_VALIDATION.md.</p>
+
+<h2 id="adr-152--bluetooth-midi-is-a-small-gatt-client-inside-aloop-2026-12-22">ADR-152 — Bluetooth MIDI is a small GATT client inside aloop (2026-12-22)</h2>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">BleMidiCentral</code> (<code class="language-plaintext highlighter-rouge">src/control/ble_midi_central.h</code>) runs in the control loop: the kernel management socket, an L2CAP socket on the attribute channel that accepts the kernel’s own reconnections, and a raw HCI socket that reads the interval the link got. It asks for 7.5 ms, latency 0, a 1 s timeout, and steps to at most 15 ms after two early drops. Packets are placed by the keyboard’s own timestamps: the smallest arrival delay seen is the offset, and each note plays at its stamp plus that offset plus one interval and 1 ms. A dropped link closes its input source, so the unplug path (ADR-112) releases its keys. The scan runs only while pairing or while a remembered keyboard is away: fast for 30 s, then under 5 % of the time. With nothing remembered the controller is not powered. Raspberry Pi boards only.</p>
+
+<p><strong>Pairing.</strong> The radio offers a keyboard-only input, so a keyboard that wants a passkey can ask. Ordinary security is asked for first; protection against eavesdropping only when the keyboard refuses that. A passkey request outside pairing is refused, so nobody in the room can take the grid.</p>
+
+<p><strong>Why.</strong> BlueZ’s MIDI plugin hands notes to the ALSA sequencer, which this image does not have, drops the packet timestamps, sets no interval and runs outside the realtime threads.</p>
+
+<p><strong>Evidence.</strong> test/ble-midi/run.sh, simulated radio: at 7.5 ms raw notes arrive 4.6 ms late on average with 6.8 ms between-note jitter; placed by timestamp, 9.2 ms and 0.9 ms. At 15 ms, 17.1 ms and 0.9 ms. With 2 % retransmissions 64 of 4000 notes come late. No number is from a Pi yet.</p>
+
+<p><strong>Image.</strong> <code class="language-plaintext highlighter-rouge">disable-bt</code> is gone. The Broadcom patch files were already in the modloop. The Pi 3 and Zero 2 W lose the serial console: the mini UART would hold their core clock at 250 MHz.</p>
+
+<p><strong>Rejected.</strong> bluetoothd; no de-jitter (lower mean, but uneven notes); de-jitter shorter than one interval (late notes at random).</p>
+
+<h2 id="adr-153--the-smk-37-plays-everything-fader-4-is-the-page-2026-12-22">ADR-153 — The SMK-37 plays everything; fader 4 is the page (2026-12-22)</h2>
+
+<p><strong>Decision.</strong> One profile for the SMK-37 PRO and ELITE over USB and Bluetooth, on the factory preset. The position of fader 4 picks one of five pad pages, with three steps of hysteresis, and the page survives a reconnect. Fader 1 sends CC 64, the same as a pedal, so both are sustain. The pitch wheel goes to the absolute bend, and a wheel at 64 releases it. The mod wheel has no centre spring, so it drives only the synth’s modulation. New actions: note 88 taps the tempo while there is no loop, note 87 stops and starts the clocked receivers. Neither touches Link’s transport.</p>
+
+<p><strong>Why.</strong> The keyboard shows none of our lights, so the page must be visible on the keyboard itself, and its other buttons send undocumented messages.</p>
+
+<p><strong>Evidence.</strong> controller-profile-harness replays every pad on every page and checks that every grid action is reachable. test/clock-follower: one stop within a pulse, clock kept, start on the next bar. The table is not checked on a real keyboard.</p>
+
+<p><strong>Limits.</strong> The keyboard reports a fader only when it moves, so the pads are drums until fader 4 is touched after switching on. It is also a USB sound card; device selection leaves it out (c9f3446f).</p>
+
+<p><strong>Rejected.</strong> A held page pad (costs a pad on each page, and nothing shows the page); Mackie Control on its third USB port (absent over Bluetooth, notes undocumented).</p>
 
 
       </section>

@@ -424,3 +424,38 @@ which physical control reaches which target, and re-mapping needs no
 recompile. What has changed since this file's original scope is the *behavior*
 layered on top of individual pads (the gestures documented above) — the
 underlying binding mechanism is untouched.
+
+## Bluetooth keyboards (Raspberry Pi boards)
+
+A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same profile. A keyboard without a profile plays the keybed. The Orange Pi Prime has no Bluetooth support. Design: ADR-152.
+
+**The radio pad** is the gate-mod pad (note 7, bottom right). Its normal hold still works.
+
+| hold | light | does |
+| --- | --- | --- |
+| 1 s | green | wakes Wi-Fi |
+| 3 s | blinking yellow | pairs: looks for a keyboard for up to 30 s and takes the strongest one |
+| press while it blinks yellow | | cancels |
+
+Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held.
+
+**Passkey.** An SMK-37 is tried with 123456. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
+
+```
+row 5     1  2  3        (notes 34 35 36)
+row 4     4  5  6        (notes 26 27 28)
+row 3     7  8  9        (notes 18 19 20)
+row 2        0           (note 11)
+row 1  progress          gate pad: cancel
+```
+
+**A browser asking to pair with the portal** makes the gate pad blink green: a press approves it.
+
+Settings in `/etc/aloop.conf`: `ble_midi = off` switches it off, `ble_midi_dejitter = off` plays notes as they arrive, `ble_midi_interval_ms` (7.5) is the shortest interval asked for. Status: `ble_midi`.
+
+## Tap tempo and KO start/stop
+
+Two actions that the APC grid has no pad for; the SMK-37 profile has them ([SMK-37.md](SMK-37.md)), and the portal can assign notes 88 and 87 to any pad (ADR-153).
+
+- **Tap tempo (88):** from the fourth steady tap the session tempo follows the taps, 40 to 240 BPM. It does nothing while a loop exists or records, because the first loop owns the tempo.
+- **KO start/stop (87):** every device that receives MIDI clock stops at the next clock pulse, and starts from the top on the next bar at the next press. The clock keeps running in between. Link and the loops are not touched.

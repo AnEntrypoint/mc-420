@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f3446fb3ef36ecb3289eb52539a2fde05e4e38">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5bff4fdfbf634a7ef54958f24571e29100eff222">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -711,6 +711,63 @@ which physical control reaches which target, and re-mapping needs no
 recompile. What has changed since this file’s original scope is the <em>behavior</em>
 layered on top of individual pads (the gestures documented above) — the
 underlying binding mechanism is untouched.</p>
+
+<h2 id="bluetooth-keyboards-raspberry-pi-boards">Bluetooth keyboards (Raspberry Pi boards)</h2>
+
+<p>A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same profile. A keyboard without a profile plays the keybed. The Orange Pi Prime has no Bluetooth support. Design: ADR-152.</p>
+
+<p><strong>The radio pad</strong> is the gate-mod pad (note 7, bottom right). Its normal hold still works.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>hold</th>
+      <th>light</th>
+      <th>does</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1 s</td>
+      <td>green</td>
+      <td>wakes Wi-Fi</td>
+    </tr>
+    <tr>
+      <td>3 s</td>
+      <td>blinking yellow</td>
+      <td>pairs: looks for a keyboard for up to 30 s and takes the strongest one</td>
+    </tr>
+    <tr>
+      <td>press while it blinks yellow</td>
+      <td> </td>
+      <td>cancels</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held.</p>
+
+<p><strong>Passkey.</strong> An SMK-37 is tried with 123456. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>row 5     1  2  3        (notes 34 35 36)
+row 4     4  5  6        (notes 26 27 28)
+row 3     7  8  9        (notes 18 19 20)
+row 2        0           (note 11)
+row 1  progress          gate pad: cancel
+</code></pre></div></div>
+
+<p><strong>A browser asking to pair with the portal</strong> makes the gate pad blink green: a press approves it.</p>
+
+<p>Settings in <code class="language-plaintext highlighter-rouge">/etc/aloop.conf</code>: <code class="language-plaintext highlighter-rouge">ble_midi = off</code> switches it off, <code class="language-plaintext highlighter-rouge">ble_midi_dejitter = off</code> plays notes as they arrive, <code class="language-plaintext highlighter-rouge">ble_midi_interval_ms</code> (7.5) is the shortest interval asked for. Status: <code class="language-plaintext highlighter-rouge">ble_midi</code>.</p>
+
+<h2 id="tap-tempo-and-ko-startstop">Tap tempo and KO start/stop</h2>
+
+<p>Two actions that the APC grid has no pad for; the SMK-37 profile has them (<a href="/mc-420/SMK-37.html">SMK-37.md</a>), and the portal can assign notes 88 and 87 to any pad (ADR-153).</p>
+
+<ul>
+  <li><strong>Tap tempo (88):</strong> from the fourth steady tap the session tempo follows the taps, 40 to 240 BPM. It does nothing while a loop exists or records, because the first loop owns the tempo.</li>
+  <li><strong>KO start/stop (87):</strong> every device that receives MIDI clock stops at the next clock pulse, and starts from the top on the next bar at the next press. The clock keeps running in between. Link and the loops are not touched.</li>
+</ul>
 
 
       </section>
