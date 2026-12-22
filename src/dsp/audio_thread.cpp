@@ -9,6 +9,7 @@
 #include "loop_engine.h"
 #include "looper_desk.h"
 #include "arm_lead.h"
+#include "usb_host_state.h"
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
 #include "instrument_route.h"
@@ -392,7 +393,11 @@ static std::atomic<bool> g_inAlsaWait{false};
 static std::atomic<bool> g_droppingStalledStreams{false};
 static std::atomic<bool> g_reopenRequested{false};
 static std::atomic<bool> g_bootQuiet{false};
+static std::atomic<bool> g_usbMirrorWanted{true};
+static std::atomic<uint64_t> g_streamsStartedAtLoop{0};
 static constexpr int kStallReopenMs = 250;
+static constexpr int kStreamStartStallMs = 1500;
+static constexpr int kUsbHostCheckMs = 1000;
 static constexpr int kStallWatchStepMs = 50;
 static constexpr int kBootDoneCheckMs = 1000;
 static constexpr const char* kBootDonePath = "/run/aloop/boot-done";
@@ -405,9 +410,14 @@ static void watchAudioStalls() {
     uint64_t lastCount = audioLoopCount().load(std::memory_order_relaxed);
     int stuckMs = 0;
     int bootCheckMs = 0;
+    int usbHostCheckMs = kUsbHostCheckMs;
     while (g_running.load()) {
         struct timespec step{0, (long)kStallWatchStepMs * 1000000L};
         nanosleep(&step, nullptr);
+        if ((usbHostCheckMs += kStallWatchStepMs) >= kUsbHostCheckMs) {
+            usbHostCheckMs = 0;
+            g_usbMirrorWanted.store(aloop::usbMirrorWanted(aloop::usbHostState()), std::memory_order_relaxed);
+        }
         if (!g_bootQuiet.load(std::memory_order_relaxed) && (bootCheckMs += kStallWatchStepMs) >= kBootDoneCheckMs) {
             bootCheckMs = 0;
             if (access(kBootDonePath, F_OK) == 0) g_bootQuiet.store(true, std::memory_order_release);
@@ -418,7 +428,8 @@ static void watchAudioStalls() {
             stuckMs = 0;
             continue;
         }
-        if ((stuckMs += kStallWatchStepMs) < kStallReopenMs) continue;
+        const bool streamsStarting = count <= g_streamsStartedAtLoop.load(std::memory_order_relaxed) + 1;
+        if ((stuckMs += kStallWatchStepMs) < (streamsStarting ? kStreamStartStallMs : kStallReopenMs)) continue;
         stuckMs = 0;
         g_droppingStalledStreams.store(true);
         g_reopenRequested.store(true);
@@ -1020,6 +1031,7 @@ static void* worker(void*) {
         int64_t framesTimed = 0;
         struct StreamStart { int prepCap; int prepPlay; int primed; bool linked; };
         auto startStreams = [&](bool dropFirst) {
+            g_streamsStartedAtLoop.store(audioLoopCount().load(std::memory_order_relaxed), std::memory_order_relaxed);
             if (dropFirst) {
                 if (cap) snd_pcm_drop(cap);
                 if (play) snd_pcm_drop(play);
@@ -1200,6 +1212,8 @@ static void* worker(void*) {
             int64_t lostFrames = 0;
             double blockOutputMicros = (double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec * 1e-3;
             double recordFirstMicros = 0.0;
+            const bool usbHostListens = g_usbMirrorWanted.load(std::memory_order_relaxed);
+            g_telem.mirrorHostListening = usbHostListens;
             if (cap) {
                 lateFrames = gateFixed || !duplex ? 0 : aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
                 pacedFrames = 0;
@@ -2080,7 +2094,7 @@ static void* worker(void*) {
                         g_debugTap.push(master[i], synthBuf[(size_t)i], rawLoopSum[(size_t)i] * loopDirectGateNow * gain[i], inputFxOut[(size_t)i] * gain[i]);
                 }
                 aloop::interleaveOutput(master, stereoOut ? master : cue, cue, playFloat.data(), N, playCh);
-                if (otgReady) aloop::mirrorToInt16(master, otgBuf.data(), N, wireCh);
+                if (otgReady && usbHostListens) aloop::mirrorToInt16(master, otgBuf.data(), N, wireCh);
                 g_telem.outPeak = cuePeak;
                 g_telem.masterPeak = masterPeak;
                 bool playing = false;
@@ -2218,7 +2232,7 @@ static void* worker(void*) {
                 }
             }
 
-            if (otgReady && mirrorBackoff.shouldWrite()) {
+            if (otgReady && usbHostListens && mirrorBackoff.shouldWrite()) {
                 const snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), N);
                 if (ow >= 0) mirrorBackoff.wrote();
                 else if (ow == -EAGAIN) mirrorBackoff.refused();
