@@ -1,0 +1,126 @@
+name: faust-speed-witness
+
+on:
+  push:
+    paths:
+      - 'src/dsp/remembered_math.h'
+      - 'tools/faust-sites/**'
+      - 'test/faust-speed/**'
+      - '.github/workflows/faust-speed-witness.yml'
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: 'commit whose src/dsp/remembered_math.h is the base variant'
+        default: '8a1a64381b744e65dd165c69b8e2dee9e587298e'
+      blocks:
+        description: 'blocks of 64 frames per scenario'
+        default: '750'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASELINE: ${{ inputs.baseline || '8a1a64381b744e65dd165c69b8e2dee9e587298e' }}
+  BLOCKS: ${{ inputs.blocks || '750' }}
+
+jobs:
+  codegen:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      variants: ${{ steps.list.outputs.variants }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Faust (the same apt package build-binary uses)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust
+          faust --version | head -1
+
+      - name: Generate every variant, one Faust compile at a time
+        timeout-minutes: 20
+        run: sh test/faust-speed/generate-variants.sh test/faust-speed/variants.tsv "$BASELINE" build/faust-speed
+
+      - name: List the variants for the measuring matrix
+        id: list
+        run: |
+          VARIANTS=$(tail -n +2 build/faust-speed/variants.tsv | awk -F '\t' '$5 != "failed" { printf "%s\"%s\"", n++ ? "," : "[", $1 } END { print "]" }')
+          echo "variants=$VARIANTS"
+          echo "variants=$VARIANTS" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: faust-speed-generated
+          path: build/faust-speed
+          retention-days: 3
+
+  measure:
+    needs: codegen
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.codegen.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: faust-speed-generated
+          path: build/faust-speed
+
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
+      - name: Build with the device toolchain and count instructions per block under callgrind
+        timeout-minutes: 50
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w -e VARIANT="${{ matrix.variant }}" -e BLOCKS="$BLOCKS" alpine:3.20 sh -c '
+            set -e
+            timeout 300 apk add --no-cache build-base valgrind
+            sh test/faust-speed/measure-variant.sh "$VARIANT" "build/faust-speed/$VARIANT" "build/faust-speed/$VARIANT" "build/faust-speed-results/$VARIANT" "$BLOCKS"
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: faust-speed-result-${{ matrix.variant }}
+          path: build/faust-speed-results
+          retention-days: 3
+
+  report:
+    needs: [codegen, measure]
+    if: always() && needs.codegen.result == 'success'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: faust-speed-generated
+          path: build/faust-speed
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: faust-speed-result-*
+          path: build/faust-speed-results
+          merge-multiple: true
+
+      - name: Compare every variant with the base, output and cost
+        env:
+          MUST_MATCH: constinit,sites,shipped
+        run: |
+          g++ -O2 -std=c++17 -o build/compare test/faust-speed/compare.cpp
+          python3 test/faust-speed/report.py build/faust-speed-results build/faust-speed/variants.tsv build/compare
