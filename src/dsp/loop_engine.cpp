@@ -497,7 +497,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
 
     if (wipe >= 0.5) {
-        tailEnd = -1;
+        const bool tailStillWriting = tailEnd >= 0 && tailEnd < tailLimit;
+        if (tailStillWriting || audible == 0.0) tailEnd = -1;
         if (audible == 0.0) L.track.clear();
     }
 
@@ -614,7 +615,10 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     }
     peak = soloSilent ? silentPeak(peak) : decayedPeak(peak, m_blockOut, n);
 
-    if (wipe >= 0.5 && audible == 0.0) L.track.clear();
+    if (wipe >= 0.5 && audible == 0.0) {
+        L.track.clear();
+        tailEnd = -1;
+    }
     L.audible = audible;
     L.soloSilent = solo ? soloSilent : false;
     L.fin = fin; L.act = act; L.wlen = wlen; L.rsm = rsm; L.coff = coff; L.rpos = rpos;
