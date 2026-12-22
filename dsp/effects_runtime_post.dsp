@@ -39,7 +39,14 @@ with {
     dubLfoRateHz = DUB_LFO_RATE_MIN_HZ * pow(10.0, DUB_LFO_RATE_DECADES * DUBLFORATE);
     dubLfoPhaseAccum = (dubLfoRateHz/ma.SR) : (+ : ma.decimal) ~ _;
     dubLfoPhase01 = ma.decimal(dubLfoPhaseAccum + DUBLFOPHASE);
-    dubLfoSine   = sin(2.0*ma.PI*dubLfoPhase01);
+    sinOfTurns(p) = 0.0 - theta * (1.0 - t2/6.0 * (1.0 - t2/20.0 * (1.0 - t2/42.0 * (1.0 - t2/72.0 * (1.0 - t2/110.0)))))
+    with {
+        q = p - 0.5;
+        r = select2(q > 0.25, select2(q < -0.25, q, -0.5 - q), 0.5 - q);
+        theta = 2.0*ma.PI*r;
+        t2 = theta*theta;
+    };
+    dubLfoSine   = sinOfTurns(dubLfoPhase01);
     dubLfoSquare = ma.signum(dubLfoSine);
     dubLfoRaw    = dubLfoSine*(1.0 - DUBLFOSHAPE) + dubLfoSquare*DUBLFOSHAPE;
     dubLfoUni    = (dubLfoRaw + 1.0) * 0.5;
@@ -48,7 +55,22 @@ with {
     DUB_LFO_WOBBLE_MIN_HZ = 300.0;
     DUB_LFO_WOBBLE_MAX_HZ = 6000.0;
     dubLfoWobbleHz = DUB_LFO_WOBBLE_MIN_HZ + dubLfoUni*(DUB_LFO_WOBBLE_MAX_HZ - DUB_LFO_WOBBLE_MIN_HZ);
-    dubLfoFilterMod(x) = fi.lowpass(2, dubLfoWobbleHz, x);
+    tanBelowQuarterTurn(w) = w * (1.0 + w2*(1.0/3.0 + w2*(2.0/15.0 + w2*(17.0/315.0 + w2*(62.0/2835.0 + w2*(1382.0/155925.0 + w2*(21844.0/6081075.0)))))))
+    with { w2 = w*w; };
+    butterworthK = 1.41421356;
+    wobbleLowpass(g, x) = (blk ~ si.bus(2) : (!, !, _))
+    with {
+        a1 = 1.0 / (1.0 + g*(g + butterworthK));
+        a2 = g*a1;
+        a3 = g*a2;
+        blk(ic1, ic2) = 2.0*v1 - ic1, 2.0*v2 - ic2, v2
+        with {
+            v3 = x - ic2;
+            v1 = a1*ic1 + a2*v3;
+            v2 = ic2 + a2*ic1 + a3*v3;
+        };
+    };
+    dubLfoFilterMod(x) = wobbleLowpass(tanBelowQuarterTurn(ma.PI*dubLfoWobbleHz/ma.SR), x);
     dubLfoTargeted(x) = dubLfoVolMod(x)*(1.0-DUBLFOTARGET) + dubLfoFilterMod(x)*DUBLFOTARGET;
     dubLfoStage(x) = x + DUBLFODEPTH*(dubLfoTargeted(x) - x);
 
