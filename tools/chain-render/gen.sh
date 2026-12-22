@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 OUT=build/chain-render
 mkdir -p "$OUT"
 
-F="-vec -fun -dfs -vs 32 -nvi -ct 0"
-SCALAR="-scal -mcd 0 -nvi -ct 0"
+F=$(cmake -DALOOP_FAUST_PRINT_FLAGS=VECTOR -P src/faust_stages.cmake)
+SCALAR=$(cmake -DALOOP_FAUST_PRINT_FLAGS=SCALAR -P src/faust_stages.cmake)
 I="-I . -I dsp -I effects/home/faust -I tools/chain-render"
 
 faust $SCALAR -lang cpp -cn AloopPreDsp   $I dsp/aloop_pre.dsp                       -o "$OUT/gen_pre.cpp"

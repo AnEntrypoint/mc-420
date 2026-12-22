@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 BASE=${1:-HEAD^}
 CEILING=${2:-0}
 OUT=${OUT:-build/faust-stage-diff}
-FLAGS_FAUST=${FAUST_FLAGS:--vec -fun -dfs -vs 32 -nvi -ct 0}
+VARIANT=${ALOOP_FAUST_VARIANT:-shipped}
 FLAGS_CXX="-std=c++17 -O3 -fno-math-errno -fno-trapping-math"
 rm -rf "$OUT"
 mkdir -p "$OUT/before" "$OUT/after"
@@ -13,8 +13,7 @@ git archive HEAD dsp effects/home/faust src/dsp/remembered_math.h | tar -x -C "$
 cp test/faust-stage-diff/harness.cpp "$OUT/harness.cpp"
 for side in before after; do
   T="$OUT/$side"
-  (cd "$T" && faust -lang cpp $FLAGS_FAUST -cn AloopPreDsp -I dsp -I effects/home/faust dsp/aloop_pre.dsp -o loop_pre.cpp)
-  (cd "$T" && faust -lang cpp $FLAGS_FAUST -cn AloopPostDsp -I dsp -I effects/home/faust dsp/aloop_post.dsp -o loop_post.cpp)
+  cmake -DALOOP_FAUST_ROOT="$T" -DALOOP_FAUST_OUT="$T" -DALOOP_FAUST_VARIANT="$VARIANT" -P src/faust_stages.cmake
   g++ $FLAGS_CXX -I "$T/src/dsp" -I "$T/effects/home/faust" -I "$T" -o "$T/render" "$OUT/harness.cpp"
 done
 C=test-audio-corpus/instruments

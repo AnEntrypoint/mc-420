@@ -6,8 +6,7 @@ BLOCKS=${BLOCKS:-1500}
 rm -rf "$OUT"
 mkdir -p "$OUT"
 faust --version | head -1
-faust -lang cpp -scal -mcd 0 -nvi -ct 0 -cn AloopPreDsp -I dsp -I effects/home/faust dsp/aloop_pre.dsp -o "$OUT/loop_pre.cpp"
-sh tools/faust-sites/remember-per-site.sh "$OUT/loop_pre.cpp"
+cmake -DALOOP_FAUST_OUT="$OUT" -P src/faust_stages.cmake
 FLAGS="-std=c++17 -O3 -g -Wall -Wextra -fno-math-errno -fno-trapping-math"
 g++ $FLAGS -I src/dsp -I effects/home/faust -I "$OUT" -o "$OUT/harness" test/pre-stage-parity/harness.cpp
 g++ -std=c++17 -fsyntax-only -Wall -Wextra -Werror -x c++ -I src/dsp -I effects/home/faust src/dsp/pre_stage.h

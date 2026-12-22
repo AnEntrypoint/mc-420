@@ -6,7 +6,7 @@ case "$BASE" in
   ''|0000000000000000000000000000000000000000) BASE=HEAD^ ;;
 esac
 OUT=${OUT:-build/lofi-math}
-FAUST_FLAGS="-vec -fun -dfs -vs 32 -nvi -ct 0"
+FAUST_FLAGS=$(cmake -DALOOP_FAUST_PRINT_FLAGS=VECTOR -P src/faust_stages.cmake)
 rm -rf "$OUT"
 mkdir -p "$OUT"
 echo "before $(git rev-parse "$BASE") after $(git rev-parse HEAD)" | tee "$OUT/sides.txt"
