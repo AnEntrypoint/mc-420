@@ -29,7 +29,7 @@ for flags in "-O2 -march=armv8-a -mtune=cortex-a76" "-O2 -march=armv8-a -mtune=c
   echo "g++ $flags, instructions per $frames-frame block at 120 bpm over $blocks blocks (callgrind, process start subtracted):"
   headIdle=$(instructions "$out/head" bench reference 0 0 "$frames" 0)
   [ "$baseBuilt" = no ] || baseIdle=$(instructions "$out/base-build" bench block 0 0 "$frames" 0)
-  for setting in "0 1" "0 2" "0 3" "0 4" "2 3" "2 0"; do
+  for setting in "0 0" "2 0" "0 1" "0 2" "0 3" "0 4" "2 3"; do
     set -- $setting
     reference=$(perBlock "$out/head" reference "$1" "$2" "$headIdle")
     after=$(perBlock "$out/head" block "$1" "$2" "$headIdle")
