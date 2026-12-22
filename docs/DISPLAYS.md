@@ -27,7 +27,7 @@ again; HDMI plugs are also seen from the kernel's own event, so a monitor can be
 plugged in after boot. Nothing runs on the audio thread and no audio latency is
 added.
 
-## When a beat reaches the screen (ADR-152)
+## When a beat reaches the screen (ADR-154)
 
 A screen has no frame rate. It draws when something it shows changed, and for the
 beat it knows the time in advance: the telemetry carries the moment the listener
@@ -131,7 +131,7 @@ vendor id are opened without a setting.
 `.github/workflows/display-beat.yml` runs the display code against emulated panels (a
 pty that takes 10 bits a byte at the set speed, an I2C bus at 100 kHz) and against a
 virtual KMS display (`vkms`) in a VM, and compares the time each beat is shown with the
-time it is heard, before and after ADR-152. It measures aloop, not the glass.
+time it is heard, before and after ADR-154. It measures aloop, not the glass.
 
 On hardware, put a light sensor (a small solar cell or a photodiode on a jack plug) on
 the beat strip or the panel's beat digit and record it on one input of an interface,
