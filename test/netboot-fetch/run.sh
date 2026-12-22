@@ -8,6 +8,7 @@ TOKEN=ghs_fakeTokenForTheNetbootFetchWitness0123
 mkdir -p "$T/bin" "$T/root/aloop-netboot-pi5/boot" "$T/ovl/etc/local.d" "$T/ovl/etc/runlevels/sysinit" "$T/ovl/etc/runlevels/default" "$T/ovl/etc/init.d" "$T/ovl/etc/aloop-net" "$T/ovl/opt/aloop" "$T/ovl/effects/home" "$T/ovl/effects/user"
 R5="$T/root/aloop-netboot-pi5"
 touch "$R5/bcm2712-rpi-5-b.dtb" "$R5/boot/vmlinuz-rpi" "$R5/boot/modloop-rpi"
+tar -C assets -cf "$R5/factory-kits.tar" factory-kits
 gzip -c image/config/init-self-recovery.sh > "$R5/boot/initramfs-rpi"
 printf 'include usercfg.txt\n' > "$R5/config.txt"
 printf 'enable_uart=1\n' > "$R5/usercfg.txt"
