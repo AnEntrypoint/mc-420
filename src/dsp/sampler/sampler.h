@@ -294,10 +294,25 @@ public:
         if (!m_recActive) return;
         PoolTrack *dm; int maxLen; int *lenp;
         if (!_recBuffers(dm, maxLen, lenp)) return;
-        for (int i = 0; i < n; i++) {
-            if (m_recPos >= maxLen) { m_recActive = false; break; }
-            if (!dm->write(m_recPos, (float)_clip16(in[i]))) { m_recActive = false; break; }
-            m_recPos++;
+        const int storable = maxLen < dm->maxSamples() ? maxLen : dm->maxSamples();
+        float converted[kCaptureRun];
+        for (int i = 0; i < n;) {
+            if (m_recPos >= storable) { m_recActive = false; break; }
+            int run = n - i;
+            const int chunkRoom = SamplePool::kChunkSamples - (m_recPos & SamplePool::kChunkMask);
+            if (run > chunkRoom) run = chunkRoom;
+            if (run > storable - m_recPos) run = storable - m_recPos;
+            if (run > kCaptureRun) run = kCaptureRun;
+            for (int k = 0; k < run; k++) converted[k] = (float)_clip16(in[i + k]);
+            if (dm->writeRange(m_recPos, converted, run) != 0) {
+                int stored = 0;
+                while (converted[stored] == 0.0f) stored++;
+                m_recPos += stored;
+                m_recActive = false;
+                break;
+            }
+            m_recPos += run;
+            i += run;
         }
         *lenp = m_recPos;
     }
@@ -1099,6 +1114,7 @@ private:
         m_recTarget = -2;
     }
 
+    static constexpr int kCaptureRun = 256;
     static constexpr float kTrimLoudMagnitude = (float)(TRIM_THRESH + 1);
     static constexpr float kTrimNonzeroMagnitude = 1.0f;
 
