@@ -21,16 +21,31 @@ int formatNamed(const char* name) {
 
 }
 
-extern "C" __attribute__((noinline)) void measuredBlocks(bool after, bool write, int format, int blocks, const float* floats, uint8_t* bytes, float* back) {
-    const auto now = static_cast<aloop::PcmFormat>(format);
-    const auto before = static_cast<aloop_before::PcmFormat>(format);
+extern "C" {
+
+__attribute__((noipa)) void readBefore(const uint8_t* in, int format, float* out, int n) {
+    aloop_before::pcmToFloat(in, static_cast<aloop_before::PcmFormat>(format), out, n);
+}
+
+__attribute__((noipa)) void readAfter(const uint8_t* in, int format, float* out, int n) {
+    aloop::pcmToFloat(in, static_cast<aloop::PcmFormat>(format), out, n);
+}
+
+__attribute__((noipa)) void writeBefore(const float* in, int format, uint8_t* out, int n) {
+    aloop_before::floatToPcm(in, static_cast<aloop_before::PcmFormat>(format), out, n);
+}
+
+__attribute__((noipa)) void writeAfter(const float* in, int format, uint8_t* out, int n) {
+    aloop::floatToPcm(in, static_cast<aloop::PcmFormat>(format), out, n);
+}
+
+__attribute__((noipa)) void measuredBlocks(bool after, bool write, int format, int blocks, const float* floats, uint8_t* bytes, float* back) {
     for (int b = 0; b < blocks; b++) {
-        if (write && after) aloop::floatToPcm(floats, now, bytes, kStereoBlockSamples);
-        else if (write) aloop_before::floatToPcm(floats, before, bytes, kStereoBlockSamples);
-        else if (after) aloop::pcmToFloat(bytes, now, back, kStereoBlockSamples);
-        else aloop_before::pcmToFloat(bytes, before, back, kStereoBlockSamples);
-        asm volatile("" ::: "memory");
+        if (write) (after ? writeAfter : writeBefore)(floats, format, bytes, kStereoBlockSamples);
+        else (after ? readAfter : readBefore)(bytes, format, back, kStereoBlockSamples);
     }
+}
+
 }
 
 int main(int argc, char** argv) {
