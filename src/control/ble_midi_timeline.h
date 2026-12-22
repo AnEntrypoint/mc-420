@@ -15,6 +15,8 @@ constexpr int64_t kBleStampQuantumUs = 1000;
 constexpr int64_t kBleOffsetRisePerSecondUs = 100;
 constexpr int64_t kBleUntrustedStampUs = 250000;
 constexpr unsigned kBleUntrustedStreak = 8;
+constexpr unsigned kBleRestartsBeforeDistrust = 3;
+constexpr int64_t kBleRestartMemoryUs = 60000000;
 
 struct BleTimedEvent {
     int64_t dueUs;
@@ -33,6 +35,8 @@ public:
         lastDueUs_ = 0;
         untrustedStreak_ = 0;
         stampsTrusted_ = true;
+        restarts_ = 0;
+        lastRestartUs_ = 0;
         lastSampleUs_ = 0;
         late_ = 0;
         onTime_ = 0;
@@ -85,6 +89,8 @@ private:
     int64_t lastDueUs_ = 0;
     int64_t maxHeldUs_ = 0;
     unsigned untrustedStreak_ = 0;
+    unsigned restarts_ = 0;
+    int64_t lastRestartUs_ = 0;
     unsigned late_ = 0;
     unsigned onTime_ = 0;
     bool anchored_ = false;
@@ -113,6 +119,9 @@ private:
     }
 
     void restartWindow(int64_t arrivalUs, int64_t sampleUs) {
+        restarts_ = restarts_ && arrivalUs - lastRestartUs_ < kBleRestartMemoryUs ? restarts_ + 1 : 1;
+        lastRestartUs_ = arrivalUs;
+        if (restarts_ >= kBleRestartsBeforeDistrust) stampsTrusted_ = false;
         anchored_ = false;
         untrustedStreak_ = 0;
         lastDueUs_ = 0;

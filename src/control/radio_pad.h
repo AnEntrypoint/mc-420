@@ -65,7 +65,7 @@ public:
     unsigned msUntilLightChange(unsigned nowMs) const {
         if (!resultUntilMs_) return UINT_MAX;
         const int left = (int)(resultUntilMs_ - nowMs);
-        return left > 0 ? (unsigned)left : 0;
+        return left > 0 ? (unsigned)left : UINT_MAX;
     }
 
     int light(unsigned nowMs, BlePairing pairing) const {

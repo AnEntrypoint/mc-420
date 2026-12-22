@@ -101,6 +101,7 @@ public:
     virtual int listenAtt() = 0;
     virtual int acceptAtt(int listenFd, BleAddress& peer) = 0;
     virtual bool raiseSecurity(int attFd, bool againstEavesdroppers) = 0;
+    virtual bool linkEncrypted(int attFd) = 0;
     virtual int connectionHandle(int hciFd, const BleAddress& peer) = 0;
     virtual long send(int fd, const uint8_t* bytes, size_t n) = 0;
     virtual long receive(int fd, uint8_t* bytes, size_t cap) = 0;
@@ -157,6 +158,12 @@ public:
     bool raiseSecurity(int attFd, bool againstEavesdroppers) override {
         BtSecurity s{ againstEavesdroppers ? kBtSecurityHigh : kBtSecurityMedium, 0 };
         return setsockopt(attFd, kSolBluetooth, kBtSecurityOption, &s, sizeof s) == 0;
+    }
+
+    bool linkEncrypted(int attFd) override {
+        BtSecurity s{};
+        socklen_t n = sizeof s;
+        return getsockopt(attFd, kSolBluetooth, kBtSecurityOption, &s, &n) == 0 && s.level >= kBtSecurityMedium;
     }
 
     int connectionHandle(int hciFd, const BleAddress& peer) override {
