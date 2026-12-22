@@ -133,7 +133,10 @@ static int32_t chirp_at(long frame) {
 }
 
 static void open_window(int64_t at, long kind) {
-    if (atomic_load(&window_at)) return;
+    if (atomic_load(&window_at)) {
+        record('W', at, kind);
+        return;
+    }
     memset(window_audio, 0, sizeof window_audio);
     record('w', at, kind);
     atomic_store(&window_at, at);
@@ -515,7 +518,7 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
             if (!jam_probe) jam_probe = at + 20000000000LL;
             if (atomic_exchange(&sample_chirp, 0)) sampled = 0;
             if (sampled < kChirp) x[2 * i] = chirp_at(sampled++);
-            if (at >= jam_probe && !atomic_load(&window_at)) {
+            if (at >= jam_probe && atomic_load(&bass_on) && !atomic_load(&window_at)) {
                 jam_probe += 10000000000LL;
                 chirp = 0;
                 open_window(at, 1);
