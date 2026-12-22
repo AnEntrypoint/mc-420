@@ -255,6 +255,7 @@ else
         || ok "usercfg.txt omits dwc2 (BOARD=$BOARD)"
     fi
   fi
+  echo "$CFG" | grep -q '^dtoverlay=disable-bt' && bad "usercfg.txt turns the Bluetooth radio off" || ok "usercfg.txt leaves the Bluetooth radio on"
   echo "$CFG" | grep -q '^include audio.txt$' && ok "usercfg.txt includes audio.txt (the audio setup's overlays)" || bad "usercfg.txt does not include audio.txt"
   echo "$CFG" | grep -q '^dtparam=eth_led0=4$' && echo "$CFG" | grep -q '^dtparam=eth_led1=4$' && ok "Ethernet LEDs off" || bad "Ethernet LEDs left on"
   echo "$CFG" | grep -q '^dtparam=eth_max_speed=100$' && ok "SD image links Ethernet at 100 Mb/s" || bad "SD image leaves Ethernet at gigabit"

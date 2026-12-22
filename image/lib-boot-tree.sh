@@ -51,6 +51,10 @@ audio_setup_tool() {
   TABLE="$ROOT/config/audio-setups.conf" sh "$ROOT/image/audio-setup.sh" "$@"
 }
 
+board_has_bluetooth_midi() {
+  case "$1" in pi3|pi4|pi5|pi-cm4|pi-zero2) return 0 ;; *) return 1 ;; esac
+}
+
 board_offers_bootloader_update() {
   case "$1" in pi4|pi5) return 0 ;; *) return 1 ;; esac
 }
@@ -418,6 +422,7 @@ boot_tree_apkovl() {
   mkdir -p "$OVL/etc/modules-load.d" "$OVL/etc/conf.d"
   echo 'overlay_size=' > "$OVL/etc/conf.d/modloop"
   printf 'i2c-dev\n' > "$OVL/etc/modules-load.d/aloop-display.conf"
+  if board_has_bluetooth_midi "$BOARD"; then printf 'hci_uart\ncmac\n' > "$OVL/etc/modules-load.d/aloop-bluetooth.conf"; fi
   if board_supports_usb_gadget "$BOARD"; then
     cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
   fi
