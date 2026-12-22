@@ -56,6 +56,7 @@ NBOVL_TAR="$WORK/nbovl.tar"
 pack_apkovl "$NBOVL" "$NBOVL_TAR"
 gzip -f "$NBOVL_TAR"
 mv "$NBOVL_TAR.gz" "$BOOT/aloop.apkovl.tar.gz"
+boot_tree_root "$BOOT"
 
 NB_LASTMODE=$(tar -tzvf "$BOOT/aloop.apkovl.tar.gz" 2>/dev/null | grep 'opt/aloop/aloop$' | tail -1 | cut -c1-10)
 if [ "$NB_LASTMODE" = "-rwxr-xr-x" ]; then
@@ -81,8 +82,9 @@ NETBOOT_CLIENT_IP="${NETBOOT_CLIENT_IP:-$(printf '%s' "$NETBOOT_SERVER" | sed 's
 MODLOOP_NAME=modloop-rpi
 [ "$BOARD" = pi5 ] && MODLOOP_NAME=modloop-rpi-2712
 NBCMD="$(sed -e "s/@NETBOOT_SERVER@/$NETBOOT_SERVER/g" -e "s/@NETBOOT_CLIENT_IP@/$NETBOOT_CLIENT_IP/g" -e "s#/boot/modloop-rpi #/boot/$MODLOOP_NAME #" "$ROOT/image/config/netboot-cmdline.txt" | tr '\n' ' ')"
+[ "${PREBUILT_ROOT:-build}" != none ] || NBCMD="$(printf '%s' "$NBCMD" | sed 's/ *aloop_root=[^ ]*//')"
 if [ -f "$BOOT/cmdline.txt" ] && ! grep -q 'ip=' "$BOOT/cmdline.txt"; then
-  _base="$(tr '\n' ' ' < "$BOOT/cmdline.txt")"
+  _base="$(tr '\n' ' ' < "$BOOT/cmdline.txt" | sed 's/aloop_root=[^ ]*//')"
   printf '%s\n' "$(printf '%s %s' "$_base" "$NBCMD" | tr -s ' ' | sed 's/^ //;s/ $//')" \
     > "$BOOT/cmdline.txt"
   echo "[netboot] appended netboot cmdline as a single line (server=$NETBOOT_SERVER client=$NETBOOT_CLIENT_IP): $NBCMD"
@@ -98,6 +100,7 @@ fi
 [ -f "$BOOT/boot/modloop-rpi" ]        || { echo "[netboot] ERROR: modloop-rpi missing from boot tree" >&2; exit 1; }
 [ -f "$BOOT/boot/initramfs-rpi" ]      || { echo "[netboot] ERROR: initramfs-rpi missing" >&2;            exit 1; }
 [ -f "$BOOT/aloop.apkovl.tar.gz" ]     || { echo "[netboot] ERROR: apkovl missing from boot tree" >&2;    exit 1; }
+[ -f "$BOOT/$PREBUILT_ROOT_NAME" ] || [ "${PREBUILT_ROOT:-build}" = none ] || { echo "[netboot] ERROR: $PREBUILT_ROOT_NAME missing from boot tree" >&2; exit 1; }
 for _f in $(board_firmware_names "$BOARD"); do
   [ -f "$BOOT/$_f" ] || { echo "[netboot] ERROR: $_f (BOARD=$BOARD boot file) missing" >&2; exit 1; }
 done

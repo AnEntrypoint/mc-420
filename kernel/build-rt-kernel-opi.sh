@@ -65,6 +65,9 @@ if [ "$VARIANT" = rt ]; then
   for opt in CONFIG_PREEMPT_RT CONFIG_HZ_100; do
     grep -q "^$opt=[ym]$" .config || fail "$opt did not survive olddefconfig"
   done
+  for opt in CONFIG_SQUASHFS_ZSTD CONFIG_OVERLAY_FS; do
+    grep -q "^$opt=y$" .config || fail "$opt, which mounts the prebuilt root from the initramfs, is not built in"
+  done
 fi
 "$HERE/build-rt-kernel.sh" --audio-requirements opi > "$PWD/opi-audio-requirements.txt"
 while read -r kind item; do

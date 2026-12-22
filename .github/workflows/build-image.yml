@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   alpine-image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -39,8 +39,8 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Tools (mtools, dosfstools, fdisk, e2fsprogs, xz, u-boot-tools, file — image assembly)
-        run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip
+      - name: Tools (mtools, dosfstools, fdisk, e2fsprogs, xz, u-boot-tools, file, squashfs-tools — image assembly and the prebuilt root check)
+        run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip squashfs-tools cpio
 
       - name: Download aloop binary + LV2 bundles from their latest green runs
         continue-on-error: true
@@ -146,6 +146,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - name: Upload the netboot prebuilt root alone (the lab server serves it beside the overlay it builds)
+        if: matrix.board != 'opi-prime' && matrix.board != 'pi-zero2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-root
+          path: aloop-netboot-${{ matrix.board }}/aloop-root.sqfs
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Extract SD boot tree from the validated image and zip it
         if: matrix.board != 'opi-prime'
         run: |
@@ -183,7 +192,7 @@ jobs:
       has_payload: ${{ steps.payload_check.outputs.has_payload }}
 
   opi-prime-image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +200,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Tools (image assembly)
-        run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip
+        run: sudo apt-get update && sudo apt-get install -y mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools curl gzip file zip squashfs-tools cpio
 
       - name: Restore the Armbian base image (cache, key armbian-opi-prime-trixie-v1; bump the key to refresh the base)
         id: armbian
@@ -328,7 +337,8 @@ jobs:
 
             Format the card **FAT32**, then extract the zip's contents into its
             root. The zip is the complete boot partition (firmware + kernel +
-            DTBs + `aloop.apkovl.tar.gz` + config), ready to boot.
+            DTBs + the prebuilt root `aloop-root.sqfs` + `aloop.apkovl.tar.gz`
+            + config), ready to boot.
 
             Full procedure, first-boot checks and the zero-reflash netboot
             alternative: repository `docs/FLASHING.md`.

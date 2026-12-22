@@ -1785,7 +1785,7 @@ A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 
 
 - `kernel/cmdline.txt` carries `panic=10 oops=panic`.
 - aloop feeds the hardware watchdog (`hardware_watchdog` in `aloop.conf`; the Pi images set it, host rigs do not) once a second, 15 s timeout, and only while its control loop and, once it has started, its audio loop advance within 30 s. A control loop that never starts has 60 s. A clean stop leaves 120 s to start again.
-- `image/initramfs-self-recovery.sh` patches `/init` in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. `debug_init` on the kernel command line keeps the shells. The build stops if `/init` is not the one the patch knows.
+- `image/patch-initramfs-init.sh` patches `/init` in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. `debug_init` on the kernel command line keeps the shells. The build stops if `/init` is not the one the patch knows.
 
 **Witness.** Netbooted Pi 4, each failure caused on purpose, no hand on the power. A normal reboot takes 40 s, before and after.
 
@@ -1998,7 +1998,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Decision.**
 
-- `image/initramfs-self-recovery.sh` puts a progress mark before each of Alpine's four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an `/init` where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.
+- `image/patch-initramfs-init.sh` puts a progress mark before each of Alpine's four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an `/init` where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.
 - At `switch_root` the feeder keeps running for 45 s, so the watchdog stays fed until aloop opens it.
 - The Orange Pi's initramfs gets the same patch, its busybox `aloop-wdt` service is gone, and aloop feeds its watchdog with the same health rule as on the Pi.
 
@@ -2268,3 +2268,22 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Why.** Every clip value was already an integer in [-32768, 32767] (record clamp, rounding on read, (short) trim fades), so float storage doubled the bytes for nothing.
 
 **Evidence.** sampler-int16-clips.yml run 51141487911: sampler-states and sequencer-voices digests identical before and after; the five factory kits take 685 chunks (11.2 MB) instead of 1,304 (21.4 MB); bytes read per voice sample and reference-count operations on a state switch halve; the kit digest hashes the same bytes. The Orange Pi pool was raised from 64 to 88 MB for the kits (ADR-110) and could come back down.
+
+## ADR-148 — Every image boots a prebuilt read-only root; the package install is the fallback (2026-12-22, specs/mc-420-better-platform.md item 11)
+
+**Context.** Alpine's diskless boot unpacks the overlay and installs every package of its world into RAM at each boot: from the card on an SD image, from the lab server when netbooted. That is CPU and I/O between the kernel and the first sound, and a boot that depends on a package repository.
+
+**Decision.**
+
+- `image/build-root.sh` runs Alpine's own aarch64 `apk` in CI over the image's repository and its final overlay, with the options the initramfs uses, and packs the result as `aloop-root.sqfs` (zstd squashfs) beside the overlay. It carries the overlay's sha256 and its package list.
+- `aloop_root=` on the command line names it: a file on the boot medium, or an http URL on the lab server. The patched `/init` (`image/patch-initramfs-init.sh`, `image/config/init-prebuilt-root.sh`) mounts it read-only with a tmpfs overlay on top, so a boot starts clean every time and writes stay in RAM.
+- The overlay keeps its role. One that matches the root's sha256 is already inside it and is not unpacked; any other (an `lbu commit`, `refresh-apkovl.sh`, a hot deploy) is unpacked on top, keeping the accounts the root's packages created. A package the root lacks is installed from the repository.
+- Every failure (no file, a failed download, a kernel without squashfs or overlayfs) unmounts what was mounted and runs the old package install, so the repository stays in the boot tree. `/etc/aloop-boot-root` and the console line `aloop-root:` say which one booted.
+- The kernels build in `SQUASHFS_ZSTD` and `OVERLAY_FS`; `check-rt-kernel.sh` refuses a boot set without them.
+- The lab server cannot run Docker, so it serves the prebuilt root of the newest green image build with the overlay it assembles itself.
+
+**Why not the spec's shapes.** One root inside the initramfs would be unpacked into RAM whole at each boot and could not fall back. A kernel without modules would need a build per board and would drop USB devices nobody listed.
+
+**Witness.** test/prebuilt-root/run.sh (every choice and fallback), test/prebuilt-root/mount.sh (real squashfs, overlay and HTTP mounts), the patch on Alpine 3.20's real `initramfs-rpi` (test-image-services.yml), test/netboot-fetch (the validator refuses a missing or foreign root), validate-image.sh and validate-netboot.sh on every board, and boot-qemu.yml, which boots the Pi 3 image to aloop with `REQUIRE_PREBUILT_ROOT=1`.
+
+**Not measured on hardware.** Kernel start to `[boot] first audio block` on the netbooted Pi 4 with the prebuilt root, and with `aloop_root=` removed from the command line (the old boot, 16.3 s in the survey).

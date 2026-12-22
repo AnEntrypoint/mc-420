@@ -36,7 +36,7 @@ check_pair() {
   esac
   [ -f "$config" ] || fail "no kernel config $config for $release"
   grep -q '^CONFIG_PREEMPT_RT=y$' "$config" || fail "$config for $release is not PREEMPT_RT"
-  for opt in CONFIG_SOFTLOCKUP_DETECTOR CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC CONFIG_BOOTPARAM_HUNG_TASK_PANIC CONFIG_NF_TABLES_INET; do
+  for opt in CONFIG_SOFTLOCKUP_DETECTOR CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC CONFIG_BOOTPARAM_HUNG_TASK_PANIC CONFIG_NF_TABLES_INET CONFIG_SQUASHFS_ZSTD CONFIG_OVERLAY_FS; do
     grep -q "^$opt=y$" "$config" || fail "$config for $release lacks $opt=y"
   done
   grep -Eq '^CONFIG_NF_TABLES=(y|m)$' "$config" || fail "$config for $release lacks CONFIG_NF_TABLES"

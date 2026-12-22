@@ -448,6 +448,32 @@ async function downloadRunArtifact(runId, artifactName, destDir) {
   await extractZip(zipPath, { dir: destDir });
   return destDir;
 }
+async function fetchPrebuiltRoot(bashExe, work, headSha) {
+  const dest = path.join(work, 'prebuilt-root');
+  const rootFile = path.join(dest, 'aloop-root.sqfs');
+  for (const workflowFile of ['pipeline.yml', 'build-image.yml']) {
+    const run = (headSha && await latestGreenRun(workflowFile, headSha)) || await latestGreenRun(workflowFile);
+    if (!run) continue;
+    try {
+      await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-root', dest);
+    } catch (e) {
+      try {
+        const netbootRoot = 'aloop-netboot-' + BOARD;
+        await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-netboot-root', dest);
+        await execFileAsync(bashExe, ['-c', 'tar -xzf "$1" -O "$2/aloop-root.sqfs" > aloop-root.sqfs', 'untar', netbootRoot + '.tar.gz', netbootRoot], { cwd: dest });
+      } catch (e2) {
+        console.log('[update] ' + workflowFile + ' run ' + run.id + ' has no prebuilt root for ' + BOARD + ': ' + e2.message);
+        continue;
+      }
+    }
+    if (fs.existsSync(rootFile) && fs.statSync(rootFile).size > 0) {
+      console.log('[update] prebuilt root from ' + workflowFile + ' run ' + run.id + ' (' + run.head_sha.slice(0, 7) + ', ' + fs.statSync(rootFile).size + ' bytes)');
+      return rootFile.replace(/\\/g, '/');
+    }
+  }
+  console.error('[update] WARNING: no green build carries a prebuilt root for ' + BOARD + ' -- the Pi installs its packages at every boot until one does');
+  return 'none';
+}
 function sha256OfFile(file) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
@@ -576,6 +602,7 @@ async function checkAndUpdate() {
     ];
     const bashExe = gitBashCandidates.find(p => fs.existsSync(p)) || 'bash';
     const rtBootDir = await fetchPinnedRtBoot(bashExe, path.join(work, 'rt-boot-release'));
+    const prebuiltRoot = await fetchPrebuiltRoot(bashExe, work, binRun.head_sha);
     const aloopBin = path.join(binDir, 'aloop');
     if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
 
@@ -593,7 +620,7 @@ async function checkAndUpdate() {
     }
     await execFileAsync(bashExe, [buildScript], {
       cwd: path.join(__dirname, '..'),
-      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, DELAYVERB_LV2_DIR: delayVerbDir, RT_BOOT_DIR: rtBootDir, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
+      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, DELAYVERB_LV2_DIR: delayVerbDir, RT_BOOT_DIR: rtBootDir, PREBUILT_ROOT: prebuiltRoot, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
       timeout: REBUILD_TIMEOUT_MS,
       killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024

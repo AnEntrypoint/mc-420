@@ -194,7 +194,9 @@ jobs:
         run: sh test/ticker-join/run.sh
 
       - name: The netboot fetch keeps the GitHub token off curl's command line
-        run: sh test/netboot-fetch/run.sh
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends squashfs-tools
+          sh test/netboot-fetch/run.sh
 
       - name: Sound starts before networking and sshd in the image
         run: sh test/sound-first/run.sh

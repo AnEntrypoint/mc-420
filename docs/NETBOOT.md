@@ -117,9 +117,11 @@ real boot):
    **board-serial** subdir (`<serial>/start4.elf`, e.g. `7bec0617/`) — the serve
    script auto-creates `<root>/<serial>/` as symlinks to the root the first time it
    sees the serial in the log, so you don't have to know it in advance.
-3. **HTTP (:8080)** serves the Alpine *root* (the apks repo, `modloop-rpi`, and the
-   apkovl). The diskless initramfs fetches these over HTTP per the cmdline — this is
-   what makes the whole thing work; see the panic note in §5.
+3. **HTTP (:8080)** serves the Alpine *root*: the prebuilt root `aloop-root.sqfs`,
+   `modloop-rpi`, the apkovl, and the apks repo the initramfs falls back to when the
+   prebuilt root cannot be fetched or mounted (ADR-148). The diskless initramfs fetches
+   these over HTTP per the cmdline — this is what makes the whole thing work; see the
+   panic note in §5.
 
 ### Running it on Windows via WSL2
 
@@ -186,10 +188,11 @@ These are the actual problems a live netboot surfaced (Pi 4, board serial
   has no block device to find the apks/modloop/apkovl on. **Fix:** the Alpine RPi
   initramfs honors HTTP boot params, so `build-netboot.sh` adds
   `alpine_repo=http://<server>:8080/apks modloop=…/boot/modloop-rpi
-  apkovl=…/aloop.apkovl.tar.gz` to the cmdline, and `serve-netboot.sh` runs an HTTP
-  server for the root. The initramfs then fetches the whole root over HTTP (watch
-  for `GET /apks/aarch64/APKINDEX.tar.gz`, `GET /boot/modloop-rpi`,
-  `GET /aloop.apkovl.tar.gz`, all `200`).
+  apkovl=…/aloop.apkovl.tar.gz aloop_root=…/aloop-root.sqfs` to the cmdline, and
+  `serve-netboot.sh` runs an HTTP server for the root. The initramfs then fetches the
+  whole root over HTTP (watch for `GET /aloop-root.sqfs`, `GET /aloop.apkovl.tar.gz`,
+  `GET /boot/modloop-rpi`, all `200`; `GET /apks/aarch64/APKINDEX.tar.gz` appears
+  only when the prebuilt root failed and the package install ran instead).
 - **DHCP loops DISCOVER↔OFFER with only one server (missing option 66)** — the Pi 4
   bootloader puts option 66 (TFTP server) in its parameter-request list and will not
   complete the handshake on option 67 (`bootfile-name`) + next-server alone: it keeps
