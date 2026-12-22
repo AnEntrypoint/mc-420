@@ -122,6 +122,12 @@ int main() {
         { kClearAt + 3200, -1, "clearall", 0 },
     };
     const long kEraseAt = t1 + 400000;
+    const long kSeamEraseFrom = t1 + 262000;
+    const long kSeamEraseUntil = t1 + 299000;
+    const long kSeamEraseRelease = 3200;
+    const double kSeamEraseWithin = 120.0;
+    long seamEraseAt = -1;
+    double seamEraseReadPos = -1.0;
     float clearAllNow = 0.0f;
     double stopStep = 0.0;
     float prevSum = 0.0f;
@@ -159,6 +165,13 @@ int main() {
             else setBoth(ev[evi].looper, ev[evi].field, ev[evi].value);
             evi++;
         }
+        if (seamEraseAt < 0 && base >= kSeamEraseFrom && base < kSeamEraseUntil && *eui.find("looper 1/readposdiag2") < kSeamEraseWithin) {
+            seamEraseAt = base;
+            seamEraseReadPos = *eui.find("looper 1/readposdiag2");
+            setBoth(1, "erase", 1);
+            setBoth(1, "play", 0);
+        }
+        if (seamEraseAt >= 0 && base == seamEraseAt + kSeamEraseRelease) setBoth(1, "erase", 0);
         if (masterLen == 0.0 && base >= 1000 + take0 + 64) masterLen = (double)take0;
         double link = base < t1 + 410000 ? 1.0000017 : 1.0;
         double manual = 1.0;
@@ -205,7 +218,8 @@ int main() {
             if (base + i >= 200000 && base + i < t1 + 200000 && std::fabs(s0 - 2.0f * s1 + s2) > seamStep) seamStep = std::fabs(s0 - 2.0f * s1 + s2);
             s2 = s1; s1 = s0;
             const long t = base + i;
-            const bool nearStop = (t >= kEraseAt - 64 && t < kEraseAt + 1024) || (t >= kClearAt - 64 && t < kClearAt + 1024);
+            const bool nearSeamErase = seamEraseAt >= 0 && t >= seamEraseAt - 64 && t < seamEraseAt + 1024;
+            const bool nearStop = (t >= kEraseAt - 64 && t < kEraseAt + 1024) || (t >= kClearAt - 64 && t < kClearAt + 1024) || nearSeamErase;
             if (nearStop && std::fabs(eSum[i] - prevSum) > stopStep) stopStep = std::fabs(eSum[i] - prevSum);
             prevSum = eSum[i];
             const double a = fout[1][i];
@@ -251,10 +265,12 @@ int main() {
     printf("  pool chunks held: looper0 %d looper1 %d, dropped writes %llu\n",
            engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
     printf("  largest second difference of a playing loop across its wraps %.5f\n", seamStep);
-    printf("  largest sample step of the loop sum at erase and CLEAR_ALL %.5f (limit 0.05)\n", stopStep);
+    printf("  looper 1 erased at %ld, %.1f samples after its loop top, inside its seam crossfade (needed: under %.0f)\n", seamEraseAt, seamEraseReadPos, kSeamEraseWithin);
+    printf("  largest sample step of the loop sum at the erases and CLEAR_ALL %.5f (limit 0.05)\n", stopStep);
     printf("  a punch pressed after the stop press leaves the take at %.4f, one released after it at %.4f\n", rateAfterLatePunch, rateAfterReleasedPunch);
     printf("  whole-sample copy renders %llu\n", (unsigned long long)engine->wholeSampleRenders());
-    bool ok = punchLatched && followersOk && seamStep < 0.01 && stopStep < 0.05;
+    const bool seamErased = seamEraseAt >= 0 && seamEraseReadPos >= 0.0 && seamEraseReadPos < kSeamEraseWithin;
+    bool ok = punchLatched && followersOk && seamErased && seamStep < 0.01 && stopStep < 0.05;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }
