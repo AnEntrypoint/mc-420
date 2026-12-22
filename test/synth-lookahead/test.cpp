@@ -278,6 +278,22 @@ int fallbackCheck() {
         const BlockDifference a = differenceOf(f.out, exactFrom, ref.out, exactFrom - gapBlocks, kCalls - exactFrom);
         printf("synth-lookahead: fallback differences: before from sample %ld (block %ld), largest %.3g; after from sample %ld, largest %.3g\n",
                b.firstSample, b.firstSample < 0 ? -1L : b.firstSample / kBlock, b.largest, a.firstSample, a.largest);
+        Options worker;
+        const Run w1 = run(worker);
+        const Run w2 = run(worker);
+        const BlockDifference ww = differenceOf(w1.out, 0, w2.out, 0, kCalls);
+        printf("synth-lookahead: two worker runs in one process, silent sends: first difference at sample %ld, largest %.3g\n", ww.firstSample, ww.largest);
+        Options loud = inlineRun;
+        loud.space = kDefaultSpace;
+        const Run l1 = run(loud);
+        const Run l2 = run(loud);
+        const BlockDifference ll = differenceOf(l1.out, 0, l2.out, 0, kCalls);
+        printf("synth-lookahead: two inline runs in one process, default space: first difference at sample %ld, largest %.3g\n", ll.firstSample, ll.largest);
+        for (int lag = 0; lag <= kDepth + 1; lag++) {
+            const BlockDifference l = differenceOf(f.out, exactFrom, ref.out, exactFrom - lag, kCalls - exactFrom);
+            printf("synth-lookahead: worker blocks from call %d against the inline run %d blocks earlier: first difference at sample %ld, largest %.3g\n",
+                   exactFrom, lag, l.firstSample, l.largest);
+        }
     }
     printf("synth-lookahead: fallback in a chord at call %d: inline blocks up to it bit-exact %s; worker blocks from call %d equal the inline run %d blocks earlier bit-exact %s; "
            "%d-block gap faded out (quietest gap block rms %.5f, last inline %.5f, %d silent blocks), largest step %.5f against %.5f steady (bound %.5f); "
