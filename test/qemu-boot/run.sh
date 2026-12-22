@@ -15,7 +15,8 @@ boot_timeout_s=${BOOT_TIMEOUT:-600}
 settle_after_aloop_s=${SETTLE_AFTER_ALOOP:-30}
 require_prebuilt_root=${REQUIRE_PREBUILT_ROOT:-0}
 dtb_name=${DTB_NAME:-bcm2710-rpi-3-b.dtb}
-console_args=${QEMU_CONSOLE_ARGS:-earlycon=pl011,mmio32,0x3f201000 console=ttyAMA0,115200 console=ttyS0,115200}
+console_args=${QEMU_CONSOLE_ARGS:-earlycon=pl011,mmio32,0x3f201000 console=ttyS0,115200}
+unemulated_hardware_args=${QEMU_UNEMULATED_HARDWARE_ARGS-initcall_blacklist=bcm2835_wdt_driver_init}
 verbosity_args=${WITNESS_VERBOSITY_ARGS:-noquiet loglevel=7 printk.time=1}
 firmware_bootargs_fallback="coherent_pool=1M 8250.nr_uarts=1"
 
@@ -30,6 +31,7 @@ aloop_regex='\* Starting aloop'
 apk_install_regex='\([0-9]+/[0-9]+\) Installing'
 emergency_regex='initramfs emergency recovery shell launched|Launching emergency recovery shell'
 panic_regex='Kernel panic - not syncing'
+reboot_regex='failed, rebooting in|reboot: Restarting system|reboot: Power down'
 
 qemu_pid=
 qemu_exit=
@@ -174,7 +176,7 @@ fat_get aloop.apkovl.tar.gz "$work_dir/aloop.apkovl.tar.gz"
 
 dtb_bootargs=$(fdtget -ts "$work_dir/$dtb_name" /chosen bootargs 2>/dev/null) || dtb_bootargs=$firmware_bootargs_fallback
 image_cmdline=$(tr '\r\n' '  ' < "$log_dir/cmdline.txt")
-kernel_append=$(printf '%s %s %s %s' "$dtb_bootargs" "$image_cmdline" "$console_args" "$verbosity_args" | tr -s ' ' | sed 's/^ //;s/ $//')
+kernel_append=$(printf '%s %s %s %s %s' "$dtb_bootargs" "$image_cmdline" "$console_args" "$unemulated_hardware_args" "$verbosity_args" | tr -s ' ' | sed 's/^ //;s/ $//')
 openrc_default_regex=$(default_runlevel_regex)
 
 qemu_args=(
@@ -186,6 +188,7 @@ qemu_args=(
   -drive "if=sd,format=raw,file=$sd_image"
   -serial "file:$pl011_raw"
   -serial "file:$mini_uart_raw"
+  -d unimp,guest_errors -D "$log_dir/qemu-unimplemented.log"
 )
 
 qemu-system-aarch64 --version | head -n 1 > "$log_dir/qemu-version.txt"
@@ -195,6 +198,7 @@ printf '%s\n' "$kernel_append" > "$log_dir/kernel-append.txt"
   echo "image: $image_in ($image_bytes bytes, SD card $sd_bytes bytes, FAT at sector $fat_start_sector)"
   echo "qemu: $(cat "$log_dir/qemu-version.txt")"
   echo "kernel append: $kernel_append"
+  [ -z "$unemulated_hardware_args" ] || echo "kept out of the guest because QEMU raspi3b cannot emulate it: $unemulated_hardware_args (QEMU bcm2835_powermgt resets the machine on the PM_RSTC write that arms the watchdog and ignores PM_WDOG, so the initramfs watchdog would reset the guest at once)"
   echo "timeout: $boot_timeout_s s, require_prebuilt_root=$require_prebuilt_root"
 } | tee "$log_dir/setup.txt"
 
@@ -230,6 +234,11 @@ while [ "$SECONDS" -lt "$deadline" ]; do
   fi
   if uart_text_has "$panic_regex"; then
     outcome=kernel-panic
+    sleep 5
+    break
+  fi
+  if uart_text_has "$reboot_regex"; then
+    outcome=guest-asked-to-reboot
     sleep 5
     break
   fi
@@ -294,6 +303,10 @@ if [ "${#failures[@]}" -gt 0 ]; then
   if [ -s "$log_dir/qemu.log" ]; then
     echo "---- qemu.log ----"
     tail -n 40 "$log_dir/qemu.log"
+  fi
+  if [ -s "$log_dir/qemu-unimplemented.log" ]; then
+    echo "---- last 20 lines of qemu-unimplemented.log ----"
+    tail -n 20 "$log_dir/qemu-unimplemented.log"
   fi
   exit 1
 fi
