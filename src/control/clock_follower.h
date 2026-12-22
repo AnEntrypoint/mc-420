@@ -44,8 +44,9 @@ public:
     int64_t deadline(const ClockTimeline& line, int64_t now) {
         if (!m_primed) prime(line, now);
         if (std::fabs(line.pulseAt(now) - (double)m_next) > kSteerablePulses + 1.0) relocate(line, now);
-        if (restartPulses(line.loopBeats) != m_top) {
-            m_top = restartPulses(line.loopBeats);
+        const int64_t top = restartPulses(line.loopBeats);
+        if (top != m_top) {
+            m_top = top;
             if (m_playing && floorMod(m_startPulse, m_top) != 0) m_aligned = false;
         }
         const double due = line.microsOfPulse((double)m_next);

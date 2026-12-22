@@ -30,8 +30,8 @@ inline std::vector<int> clockOutputCards(int ko2Card, int surfaceCard, int cardC
     if (ko2Card >= 0 && cardHasRawmidi(ko2Card, procRoot)) out.push_back(ko2Card);
     for (int card = 0; card < cardCount; card++) {
         if (card == ko2Card) continue;
-        if (card == surfaceCard || knownController(card)) continue;
-        if (!cardHasRawmidi(card, procRoot)) continue;
+        if (card == surfaceCard || !cardHasRawmidi(card, procRoot)) continue;
+        if (knownController(card)) continue;
         out.push_back(card);
     }
     return out;
