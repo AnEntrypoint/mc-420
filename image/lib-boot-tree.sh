@@ -81,6 +81,7 @@ prebuilt_root_problems() {
   done
   [ "$(unsquashfs -cat "$_sqfs" usr/share/aloop/root-apkovl.sha256 2>/dev/null)" = "$(sha256sum "$_ovl" | cut -d' ' -f1)" ] \
     || echo "$PREBUILT_ROOT_NAME was built from another overlay than $(basename "$_ovl")"
+  unsquashfs -cat "$_sqfs" etc/conf.d/modloop 2>/dev/null | grep -qx 'overlay_size=' || echo "$PREBUILT_ROOT_NAME would overlay the kernel modules and run depmod at every boot"
   _installed=$(unsquashfs -cat "$_sqfs" usr/share/aloop/root-packages 2>/dev/null)
   for _pkg in alpine-base $(tar -xzOf "$_ovl" --wildcards '*etc/apk/world' 2>/dev/null); do
     echo "$_installed" | grep -qx "${_pkg%%[<>=~@]*}" || echo "$PREBUILT_ROOT_NAME lacks the world package $_pkg"
@@ -381,7 +382,8 @@ boot_tree_apkovl() {
   cp "$ROOT/kernel/rt-tune.sh"        "$OVL/etc/local.d/10-rt-tune.start"
   mkdir -p "$OVL/etc/modprobe.d"
   cp "$ROOT/kernel/snd-usb-audio.conf" "$OVL/etc/modprobe.d/aloop-usb-audio.conf"
-  mkdir -p "$OVL/etc/modules-load.d"
+  mkdir -p "$OVL/etc/modules-load.d" "$OVL/etc/conf.d"
+  echo 'overlay_size=' > "$OVL/etc/conf.d/modloop"
   printf 'i2c-dev\n' > "$OVL/etc/modules-load.d/aloop-display.conf"
   if board_supports_usb_gadget "$BOARD"; then
     cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"

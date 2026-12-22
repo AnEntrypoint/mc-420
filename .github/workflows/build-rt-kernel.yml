@@ -6,6 +6,8 @@ on:
     paths:
       - 'kernel/rpi.commit'
       - 'kernel/rt.fragment'
+      - 'kernel/rpi-lean.fragment'
+      - 'kernel/select-firmware.sh'
       - 'kernel/build-rt-kernel.sh'
       - 'kernel/package-rt-boot.sh'
       - 'kernel/patches/rpi/**'

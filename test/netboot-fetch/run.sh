@@ -22,6 +22,7 @@ mkdir -p "$T/rootfs/sbin" "$T/rootfs/bin" "$T/rootfs/usr/sbin" "$T/rootfs/lib/ap
 ( cd "$T/rootfs" && touch sbin/openrc sbin/init bin/busybox usr/sbin/sshd sbin/apk lib/apk/db/installed etc/inittab )
 sha256sum "$R5/aloop.apkovl.tar.gz" | cut -d' ' -f1 > "$T/rootfs/usr/share/aloop/root-apkovl.sha256"
 echo alpine-base > "$T/rootfs/usr/share/aloop/root-packages"
+mkdir -p "$T/rootfs/etc/conf.d" && echo 'overlay_size=' > "$T/rootfs/etc/conf.d/modloop"
 mksquashfs "$T/rootfs" "$R5/aloop-root.sqfs" -comp zstd -noappend -quiet >/dev/null
 ( cd "$T/root" && tar -czf aloop-netboot-pi5.tar.gz aloop-netboot-pi5 && python3 -c "import zipfile; z = zipfile.ZipFile('$T/art.zip', 'w'); z.write('aloop-netboot-pi5.tar.gz'); z.close()" )
 cat > "$T/bin/gh" <<EOF
