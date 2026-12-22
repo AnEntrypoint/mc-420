@@ -61,7 +61,7 @@ struct ParamStore {
 
 void bindControlParams(ParamStore& ps);
 
-void runMidiLoop(ParamStore& ps, const char* device, class AudioThread* audioForLedLevels = nullptr, class LinkBridge* linkForTempoPropose = nullptr);
+void runMidiLoop(ParamStore& ps, const char* device, class AudioThread* audioForLedLevels, class LinkBridge* linkForTempoPropose, const std::atomic<bool>& run);
 
 int controlSurfaceCard();
 
