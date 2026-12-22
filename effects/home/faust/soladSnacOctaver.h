@@ -10,13 +10,68 @@
 #define SOLAD_M_PI 3.14159265358979323846f
 #endif
 
-class EngineSoladSnac {
+static const int kSoladRingSamples = 32768;
+static const uint32_t kSoladRingMask = (uint32_t)kSoladRingSamples - 1u;
+
+struct SoladOwnRing {
+    static const bool kShared = false;
+    float samples[kSoladRingSamples];
+    uint32_t slot(uint32_t engineIndex) const { return engineIndex & kSoladRingMask; }
+    void put(uint32_t engineIndex, float x) { samples[engineIndex & kSoladRingMask] = x; }
+    void clear() { for (int i = 0; i < kSoladRingSamples; i++) samples[i] = 0.0f; }
+    void follow(uint32_t, int) {}
+};
+
+struct SoladSharedRing {
+    static const bool kShared = true;
+    const float* samples = nullptr;
+    const uint32_t* cursor = nullptr;
+    uint32_t offset = 0;
+    uint32_t slot(uint32_t engineIndex) const { return (engineIndex + offset) & kSoladRingMask; }
+    void put(uint32_t, float) {}
+    void clear() {}
+    void follow(uint32_t engineIndex, int) { offset = *cursor - engineIndex; }
+};
+
+struct SoladSincTable {
+    static const int kPhases = 256;
+    static const int kTaps = 16;
+    static float table[kPhases][kTaps];
+    static bool ready;
+    static void init() {
+        if (ready) return;
+        for (int p = 0; p < kPhases; p++) {
+            double frac = (double)p / (double)kPhases;
+            double sum = 0.0;
+            double tmp[kTaps];
+            for (int k = 0; k < kTaps; k++) {
+                double x = (double)(k - kTaps / 2 + 1) - frac;
+                double s = (x < 1e-9 && x > -1e-9) ? 1.0
+                         : sin(SOLAD_M_PI * x) / (SOLAD_M_PI * x);
+                double w = 0.5 - 0.5 * cos(2.0 * SOLAD_M_PI * ((double)k + frac)
+                                           / (double)(kTaps - 1));
+                tmp[k] = s * w;
+                sum += tmp[k];
+            }
+            double inv = (fabs(sum) > 1e-9) ? 1.0 / sum : 1.0;
+            for (int k = 0; k < kTaps; k++)
+                table[p][k] = (float)(tmp[k] * inv);
+        }
+        ready = true;
+    }
+};
+
+inline float SoladSincTable::table[SoladSincTable::kPhases][SoladSincTable::kTaps] = {};
+inline bool  SoladSincTable::ready = false;
+
+template <class Ring>
+class SoladSnacEngine {
 public:
-    EngineSoladSnac() { reset(); }
+    SoladSnacEngine() { reset(); }
 
     void reset() {
-        initSincTable();
-        for (int i = 0; i < DL; i++) m_dl[i] = 0.0f;
+        SoladSincTable::init();
+        m_ring.clear();
         m_formantDepth = 0.0f;
         m_wr = (uint32_t)m_initialReadOffset;
         m_rdA = 0.0;
@@ -58,8 +113,30 @@ public:
         }
         m_haveGoodPeriod = true;
         m_spliceCooldown = 0;
-        m_grainFormant.reset();
-        m_grainFormant.setFormantFactor(powf(2.0f, m_formantDepth));
+        if (!Ring::kShared) {
+            m_grainFormant.reset();
+            m_grainFormant.setFormantFactor(powf(2.0f, m_formantDepth));
+        }
+    }
+
+    void attachSharedRing(const float* samples, const uint32_t* cursor) {
+        m_ring.samples = samples;
+        m_ring.cursor = cursor;
+    }
+
+    void primeHistory(const float* recent, int n) {
+        for (int i = 0; i < n; i++) {
+            const float x = recent[i];
+            m_ring.put(m_wr, x);
+            m_wr++;
+            if (!Ring::kShared) m_grainFormant.write(x);
+            if (!m_snacShared) m_ownSnac.write(x);
+            const float ax = fabsf(x);
+            m_envSlow += (ax - m_envSlow) * ENV_SLOW_TC;
+            m_envFast += (ax - m_envFast) * ENV_FAST_TC;
+            m_envFastPrev = m_envFast;
+        }
+        m_warmup = m_warmup > n ? m_warmup - n : 0;
     }
 
     void setInitialReadOffset(int samples) {
@@ -103,13 +180,14 @@ public:
     }
 
     void processBlock(const float* in, float* out, int n) {
+        m_ring.follow(m_wr, n);
         for (int i = 0; i < n; i++) {
             float xWarped = in[i];
 
             float x = xWarped;
-            m_dl[m_wr & MASK] = x;
+            m_ring.put(m_wr, x);
             m_wr++;
-            m_grainFormant.write(x);
+            if (!Ring::kShared) m_grainFormant.write(x);
 
             if (!m_snacShared) {
                 m_ownSnac.write(x);
@@ -148,7 +226,6 @@ public:
             }
 
             double &rdActive  = m_useA ? m_rdA : m_rdB;
-            double &rdPassive = m_useA ? m_rdB : m_rdA;
 
             if (m_snac->m_periodValid && m_snac->m_periodF >= (float)MIN_PERIOD) {
                 m_lastGoodPeriodF = m_snac->m_periodF;
@@ -196,48 +273,7 @@ public:
             } else {
                 y = readSinc(m_useA ? m_rdA : m_rdB) + 0.0f;
             }
-            if (m_haveGoodPeriod) {
-                m_grainFormant.setScale(m_scale);
-                m_grainFormant.setInputPeriod((double)m_lastGoodPeriodF);
-            }
-            bool grainAudible = m_formantDepth != 0.0f
-                                || m_grainMix > kGrainBypassFloor;
-            float gOut;
-            if (grainAudible) {
-                gOut = m_grainFormant.read();
-            } else {
-                gOut = 0.0f;
-                m_grainFormant.suspend();
-            }
-            float fmNow = m_grainFormant.factorNow();
-            if (!(fmNow == m_octFmKey)) {
-                m_octFmKey = fmNow;
-                m_octFmVal = fmNow > 0.0f ? log2f(fmNow) : 0.0f;
-            }
-            if (!(m_scale == m_octScaleKey)) {
-                m_octScaleKey = m_scale;
-                m_octScaleVal = m_scale > 0.0f ? log2f(m_scale) : 0.0f;
-            }
-            float octNow = m_octFmVal;
-            float octScale = m_octScaleVal;
-            float octWanted = octNow - octScale;
-            float dev = octNow < 0.0f ? -octNow : octNow;
-            float octWantedAbs = octWanted < 0.0f ? -octWanted : octWanted;
-            if (octWantedAbs < dev) dev = octWantedAbs;
-            float mixTgt = dev <= kFormantDeadbandBlock
-                           ? 0.0f
-                           : (kFormantMixCap * (dev - kFormantDeadbandBlock) / (1.0f - kFormantDeadbandBlock));
-            if (mixTgt > kFormantMixCap) mixTgt = kFormantMixCap;
-            m_grainMixTarget = mixTgt;
-            m_grainMix += (mixTgt - m_grainMix) * kFormantGlideInvSamples;
-            float mix = m_grainMix;
-            float dryGain = 1.0f - mix;
-            if (!(mix == m_normKey)) {
-                m_normKey = mix;
-                m_normVal = 1.0f / sqrtf(dryGain * dryGain + mix * mix);
-            }
-            float norm = m_normVal;
-            out[i] = (y * dryGain + gOut * mix) * norm;
+            out[i] = Ring::kShared ? y : withGrainFormant(y);
 
             double adv = (double)m_scale + m_gapBias;
             m_rdA += adv;
@@ -253,7 +289,7 @@ public:
 
     static void run(const std::vector<float>& in, std::vector<float>& out,
                     int sr, float scale, float formantDepth = 0.0f) {
-        EngineSoladSnac e;
+        SoladSnacEngine e;
         e.setPitchScale(scale);
         e.setFormantDepth(formantDepth);
         out.assign(in.size(), 0.0f);
@@ -266,9 +302,54 @@ public:
     }
 
 private:
-    static const int DL = 32768;
+    float withGrainFormant(float y) {
+        if (m_haveGoodPeriod) {
+            m_grainFormant.setScale(m_scale);
+            m_grainFormant.setInputPeriod((double)m_lastGoodPeriodF);
+        }
+        bool grainAudible = m_formantDepth != 0.0f
+                            || m_grainMix > kGrainBypassFloor;
+        float gOut;
+        if (grainAudible) {
+            gOut = m_grainFormant.read();
+        } else {
+            gOut = 0.0f;
+            m_grainFormant.suspend();
+        }
+        float fmNow = m_grainFormant.factorNow();
+        if (!(fmNow == m_octFmKey)) {
+            m_octFmKey = fmNow;
+            m_octFmVal = fmNow > 0.0f ? log2f(fmNow) : 0.0f;
+        }
+        if (!(m_scale == m_octScaleKey)) {
+            m_octScaleKey = m_scale;
+            m_octScaleVal = m_scale > 0.0f ? log2f(m_scale) : 0.0f;
+        }
+        float octNow = m_octFmVal;
+        float octScale = m_octScaleVal;
+        float octWanted = octNow - octScale;
+        float dev = octNow < 0.0f ? -octNow : octNow;
+        float octWantedAbs = octWanted < 0.0f ? -octWanted : octWanted;
+        if (octWantedAbs < dev) dev = octWantedAbs;
+        float mixTgt = dev <= kFormantDeadbandBlock
+                       ? 0.0f
+                       : (kFormantMixCap * (dev - kFormantDeadbandBlock) / (1.0f - kFormantDeadbandBlock));
+        if (mixTgt > kFormantMixCap) mixTgt = kFormantMixCap;
+        m_grainMixTarget = mixTgt;
+        m_grainMix += (mixTgt - m_grainMix) * kFormantGlideInvSamples;
+        float mix = m_grainMix;
+        float dryGain = 1.0f - mix;
+        if (!(mix == m_normKey)) {
+            m_normKey = mix;
+            m_normVal = 1.0f / sqrtf(dryGain * dryGain + mix * mix);
+        }
+        float norm = m_normVal;
+        return (y * dryGain + gOut * mix) * norm;
+    }
+
+    static const int DL = kSoladRingSamples;
     static const int MASK = DL - 1;
-    static const int SINC_TAPS = 16;
+    static const int SINC_TAPS = SoladSincTable::kTaps;
     static const int SINC_HALF = SINC_TAPS / 2;
     static const int INITIAL_READ_OFFSET_DEFAULT = 64;
     static const int SNAC_WIN = SnacPeriodTracker::SNAC_WIN;
@@ -289,7 +370,7 @@ private:
     static constexpr float kFineAlignMinGain = 0.003f;
     static constexpr float kGrainBypassFloor = 1.0e-4f;
 
-    float    m_dl[DL];
+    Ring     m_ring;
     float    m_formantDepth = 0.0f;
     int      m_initialReadOffset = INITIAL_READ_OFFSET_DEFAULT;
     float    m_xfadeScale = 1.0f;
@@ -376,30 +457,7 @@ private:
     SnacPeriodTracker* m_snac = &m_ownSnac;
     bool     m_snacShared = false;
 
-    static constexpr int SINC_PHASES = 256;
-    static float sincTable[SINC_PHASES][SINC_TAPS];
-    static bool sincTableReady;
-    static void initSincTable() {
-        if (sincTableReady) return;
-        for (int p = 0; p < SINC_PHASES; p++) {
-            double frac = (double)p / (double)SINC_PHASES;
-            double sum = 0.0;
-            double tmp[SINC_TAPS];
-            for (int k = 0; k < SINC_TAPS; k++) {
-                double x = (double)(k - SINC_HALF + 1) - frac;
-                double s = (x < 1e-9 && x > -1e-9) ? 1.0
-                         : sin(SOLAD_M_PI * x) / (SOLAD_M_PI * x);
-                double w = 0.5 - 0.5 * cos(2.0 * SOLAD_M_PI * ((double)k + frac)
-                                           / (double)(SINC_TAPS - 1));
-                tmp[k] = s * w;
-                sum += tmp[k];
-            }
-            double inv = (fabs(sum) > 1e-9) ? 1.0 / sum : 1.0;
-            for (int k = 0; k < SINC_TAPS; k++)
-                sincTable[p][k] = (float)(tmp[k] * inv);
-        }
-        sincTableReady = true;
-    }
+    static const int SINC_PHASES = SoladSincTable::kPhases;
 
     inline float readSinc(double pos) const {
         int base = (int)pos;
@@ -408,13 +466,13 @@ private:
         int p = (int)(frac * SINC_PHASES);
         if (p < 0) p = 0;
         if (p >= SINC_PHASES) p = SINC_PHASES - 1;
-        const float* coef = sincTable[p];
-        const uint32_t first = (uint32_t)(base - SINC_HALF + 1) & MASK;
+        const float* coef = SoladSincTable::table[p];
+        const uint32_t first = m_ring.slot((uint32_t)(base - SINC_HALF + 1));
         float v = 0;
         if (first + SINC_TAPS <= (uint32_t)DL) {
-            v = aloopDot(m_dl + first, coef, SINC_TAPS);
+            v = aloopDot(m_ring.samples + first, coef, SINC_TAPS);
         } else {
-            for (int k = 0; k < SINC_TAPS; k++) v += m_dl[(first + (uint32_t)k) & MASK] * coef[k];
+            for (int k = 0; k < SINC_TAPS; k++) v += m_ring.samples[(first + (uint32_t)k) & MASK] * coef[k];
         }
         return v;
     }
@@ -423,7 +481,7 @@ private:
         double fl = floor(pos);
         uint32_t i = (uint32_t)(int64_t)fl;
         float f = (float)(pos - fl);
-        float a = m_dl[i & MASK], b = m_dl[(i + 1) & MASK];
+        float a = m_ring.samples[m_ring.slot(i)], b = m_ring.samples[m_ring.slot(i + 1)];
         return a + (b - a) * f;
     }
 
@@ -656,5 +714,5 @@ private:
 
 };
 
-inline float EngineSoladSnac::sincTable[EngineSoladSnac::SINC_PHASES][EngineSoladSnac::SINC_TAPS] = {};
-inline bool  EngineSoladSnac::sincTableReady = false;
+typedef SoladSnacEngine<SoladOwnRing> EngineSoladSnac;
+typedef SoladSnacEngine<SoladSharedRing> SoladSnacSharedRingEngine;

@@ -197,6 +197,13 @@ public:
     static const int CONT_MAX_WIN = SNAC_WIN;
     static const int CONT_WIN_PAD = 128;
     static const int CONT_MAX_LAGS = 36;
+    static const int kCatchUpDetections = 3;
+
+    struct CatchUp {
+        int detections;
+        float hz[kCatchUpDetections];
+        int heldSamples[kCatchUpDetections];
+    };
 
     SnacPeriodTracker() : m_fft(&SnacFft::instance()) { reset(); }
 
@@ -219,6 +226,13 @@ public:
         m_contActive = false;
         m_contBehind = 0;
         m_energyPeak = 0.0f;
+        m_analysisPaused = false;
+        m_pausedHops = 0;
+        m_pausedHopNext = 0;
+        for (int i = 0; i < kCatchUpDetections; i++) {
+            m_pausedHopEnd[i] = 0;
+            m_pausedPeakBefore[i] = 0.0f;
+        }
     }
 
     void setFidelityThresh(float f) {
@@ -234,6 +248,19 @@ public:
         m_wr++;
     }
 
+    void writeRun(const float* x, int count) {
+        int done = 0;
+        while (done < count) {
+            const uint32_t at = m_wr & HIST_MASK;
+            int len = HIST - (int)at;
+            if (len > count - done) len = count - done;
+            memcpy(m_hist + at, x + done, sizeof(float) * (size_t)len);
+            memcpy(m_hist + at + HIST, x + done, sizeof(float) * (size_t)len);
+            m_wr += (uint32_t)len;
+            done += len;
+        }
+    }
+
     void stepSchedule(int blockLen) {
         if ((m_sinceDetect += blockLen) >= SNAC_HOP) {
             m_sinceDetect = 0;
@@ -245,13 +272,86 @@ public:
     void tick(float x) {
         m_contEnabled = true;
         write(x);
-        if (m_contActive) m_contBehind++;
-        if (m_sinceBlock == 0) {
-            catchUpContinuity();
-            stepSchedule(BLOCK);
-            publishContinuity();
+        if (m_analysisPaused) {
+            if (m_sinceBlock == 0) countPausedHop();
+        } else {
+            if (m_contActive) m_contBehind++;
+            if (m_sinceBlock == 0) {
+                catchUpContinuity();
+                stepSchedule(BLOCK);
+                publishContinuity();
+            }
         }
         if (++m_sinceBlock >= BLOCK) m_sinceBlock = 0;
+    }
+
+    void tickBlock(const float* x, int n) {
+        m_contEnabled = true;
+        int i = 0;
+        while (i < n) {
+            if (m_sinceBlock == 0) {
+                tick(x[i]);
+                i++;
+                continue;
+            }
+            int run = BLOCK - m_sinceBlock;
+            if (run > n - i) run = n - i;
+            writeRun(x + i, run);
+            if (!m_analysisPaused && m_contActive) m_contBehind += run;
+            m_sinceBlock += run;
+            if (m_sinceBlock >= BLOCK) m_sinceBlock = 0;
+            i += run;
+        }
+    }
+
+    bool analysisPaused() const { return m_analysisPaused; }
+
+    void pauseAnalysis() {
+        if (m_analysisPaused) return;
+        m_analysisPaused = true;
+        m_pausedHops = 0;
+        m_contActive = false;
+        m_contBehind = 0;
+        m_continuity = 0.0f;
+    }
+
+    CatchUp resumeAnalysis() {
+        CatchUp c;
+        c.detections = 0;
+        if (!m_analysisPaused) return c;
+        m_analysisPaused = false;
+        const int hops = m_pausedHops;
+        m_pausedHops = 0;
+        if (hops > 0) {
+            const float pausedPeak = m_energyPeak;
+            uint32_t ends[kCatchUpDetections];
+            forgetLock();
+            for (int back = hops - 1; back >= 0; back--) {
+                const int slot = (m_pausedHopNext - 1 - back + 2 * kCatchUpDetections) % kCatchUpDetections;
+                const uint32_t end = m_pausedHopEnd[slot];
+                if (m_wr - end > (uint32_t)(HIST - SNAC_WIN)) continue;
+                m_energyPeak = m_pausedPeakBefore[slot];
+                detectEndingAt(end);
+                ends[c.detections] = end;
+                c.hz[c.detections] = frequencyHz(m_sampleRate);
+                c.detections++;
+            }
+            for (int k = 0; k < c.detections; k++) {
+                const uint32_t next = k + 1 < c.detections ? ends[k + 1] : m_wr + 1u;
+                c.heldSamples[k] = (int)(next - ends[k]);
+            }
+            m_energyPeak = pausedPeak;
+        }
+        m_contActive = false;
+        m_contBehind = 0;
+        if (m_contEnabled) rebuildContinuity();
+        publishContinuity();
+        return c;
+    }
+
+    void copyHistory(float* dst, int count, int newestSkipped) const {
+        const float* src = histSpan(m_wr - (uint32_t)(newestSkipped + count));
+        for (int i = 0; i < count; i++) dst[i] = src[i];
     }
 
     bool  periodValid() const { return m_periodValid; }
@@ -327,6 +427,11 @@ private:
     float m_energyPeak = 0.0f;
     float m_sampleRate = 48000.0f;
     int   m_acquireGrace = 0;
+    bool     m_analysisPaused = false;
+    int      m_pausedHops = 0;
+    int      m_pausedHopNext = 0;
+    uint32_t m_pausedHopEnd[kCatchUpDetections];
+    float    m_pausedPeakBefore[kCatchUpDetections];
 
     bool   m_contEnabled = false;
     bool   m_contActive = false;
@@ -476,15 +581,39 @@ private:
         return false;
     }
 
+    void forgetLock() {
+        m_periodValid = false;
+        m_lockMiss = 0;
+        m_confidence = 0.0f;
+        m_pendingCount = -1;
+        m_pendingF = 0.0f;
+        m_acquireGrace = 0;
+    }
+
+    void countPausedHop() {
+        if ((m_sinceDetect += BLOCK) < SNAC_HOP) return;
+        m_sinceDetect = 0;
+        const float* window = histSpan(m_wr - (uint32_t)SNAC_WIN);
+        const float energy = aloopDot(window, window, SNAC_WIN);
+        m_pausedHopEnd[m_pausedHopNext] = m_wr;
+        m_pausedPeakBefore[m_pausedHopNext] = m_energyPeak;
+        m_pausedHopNext = (m_pausedHopNext + 1) % kCatchUpDetections;
+        if (m_pausedHops < kCatchUpDetections) m_pausedHops++;
+        m_energyPeak *= powf(10.0f, -kPeakDecayDbPerSec * (float)SNAC_HOP / m_sampleRate / 10.0f);
+        if (energy > m_energyPeak) m_energyPeak = energy;
+    }
+
     void miss() {
         m_confidence = 0.0f;
         m_pendingCount = -1;
         if (++m_lockMiss >= MISSES_TO_INVALIDATE) m_periodValid = false;
     }
 
-    void detect() {
+    void detect() { detectEndingAt(m_wr); }
+
+    void detectEndingAt(uint32_t end) {
         const int W = SNAC_WIN;
-        const uint32_t first = m_wr - (uint32_t)W;
+        const uint32_t first = end - (uint32_t)W;
         for (int i = 0; i < W; i++) m_snacWin[i] = histAt(first + (uint32_t)i);
         float acc = 0.0f;
         for (int i = 0; i < W; i++) acc += m_snacWin[i] * m_snacWin[i];
