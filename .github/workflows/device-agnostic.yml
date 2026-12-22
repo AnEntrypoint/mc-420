@@ -36,6 +36,8 @@ on:
       - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
       - 'src/control/controller_registry.h'
+      - 'test/inject-gate/**'
+      - 'src/control/inject_gate.h'
       - 'src/control/control_file_watch.h'
       - 'test/control-file-watch/**'
       - 'src/net/autoap.sh'
@@ -99,6 +101,8 @@ on:
       - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
       - 'src/control/controller_registry.h'
+      - 'test/inject-gate/**'
+      - 'src/control/inject_gate.h'
       - 'src/control/control_file_watch.h'
       - 'test/control-file-watch/**'
       - 'src/net/autoap.sh'
@@ -149,6 +153,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pthread -o hardware-watchdog test/hardware-watchdog/test.cpp
           ./hardware-watchdog
+
+      - name: tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -o inject-gate test/inject-gate/test.cpp
+          ./inject-gate
 
       - name: Control reader binds every profiled controller and MIDI interface, never the clock receiver, on fake sound-card trees
         run: |
