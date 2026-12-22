@@ -169,6 +169,11 @@ static void clearAllThenRestore() {
     r.push(LooperCommand::Kind::Erase, 3);
     r.blocks(4800);
     expect("ERASE as one command empties the loop and keeps it", r.engine.chunksHeld(3) == 0 && r.kept.erased.load() == (1u << 3));
+    r.push(LooperCommand::Kind::Arm, 5);
+    r.blocks(kN * 4);
+    r.push(LooperCommand::Kind::Erase, 5);
+    r.blocks(4800);
+    expect("erasing a take that never settled keeps the earlier erase's undo", r.engine.chunksHeld(5) == 0 && r.kept.erased.load() == (1u << 3));
     const uint32_t freeAfterErase = aloop::samplePool().freeChunks();
     r.push(LooperCommand::Kind::Arm, 3);
     r.block();

@@ -118,8 +118,10 @@ private:
             touched[lp] = true;
             break;
         case LooperCommand::Kind::Erase:
-            for (Kept& k : m_kept) if (k.by == KeptBy::Erase) drop(k);
-            keep(engine, lp, KeptBy::Erase);
+            if (engine.takeState(lp) == LoopEngine::TakeState::Settled) {
+                for (Kept& k : m_kept) if (k.by == KeptBy::Erase) drop(k);
+                keep(engine, lp, KeptBy::Erase);
+            }
             m_rec[lp] = false;
             m_finishBlocks[lp] = 0;
             m_wipeSamples[lp] = 0;
