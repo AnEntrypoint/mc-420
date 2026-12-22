@@ -132,8 +132,8 @@ function sourceProbe(src) {
     [mid, 'const bool leadOpen = nextBeatMicros - clock.nowMicros <= leadMicros;'],
     [mid, 'publishBeatPadMark(colourBeat, clock.nowMicros - flashStartMicros, clock.bpm, state.flash, state.background);'],
     [mid, 'leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);'],
-    [mid, 'while (monotonicMicros() < spinUntil) {}'],
-    [mid, 'constexpr int64_t kFlashSpinUs = 2000;'],
+    [mid, 'serviceStartUs >= flashAtUs'],
+    [mid, 'const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);'],
   ];
   return needles.map(([s, n]) => ({ needle: n, found: s.includes(n) }));
 }
