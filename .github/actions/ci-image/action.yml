@@ -1,0 +1,16 @@
+name: ci-image
+description: Pulls the mc-420 CI toolchain image for this runner's architecture (building and pushing it when the registry lacks it) and exports CI_IMAGE for tools/ci-image/run.sh
+inputs:
+  flavor:
+    description: alpine (the device toolchain, musl) or ubuntu (glibc host toolchain with clang 20 and the image tools)
+    default: alpine
+runs:
+  using: composite
+  steps:
+    - name: Pull the ${{ inputs.flavor }} CI image
+      shell: bash
+      env:
+        FLAVOR: ${{ inputs.flavor }}
+        REGISTRY_TOKEN: ${{ github.token }}
+        REGISTRY_USER: ${{ github.actor }}
+      run: bash "$GITHUB_WORKSPACE/tools/ci-image/resolve.sh"
