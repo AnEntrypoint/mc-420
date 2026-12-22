@@ -1,0 +1,82 @@
+name: test-audio-setups
+
+on:
+  push:
+    paths:
+      - 'config/audio-setups.conf'
+      - 'src/dsp/audio_setups.h'
+      - 'test/audio-setups/**'
+      - '.github/workflows/test-audio-setups.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  table:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FLAGS: -std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every row is well formed, and real /proc/asound/cards lines and HAT products find their rows
+        run: |
+          g++ $FLAGS test/audio-setups/test.cpp -o "$RUNNER_TEMP/audio-setups"
+          "$RUNNER_TEMP/audio-setups" config/audio-setups.conf
+
+      - name: The mixer writer builds against alsa-lib and reports a card that is not there
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libasound2-dev
+          g++ $FLAGS -DALOOP_HAVE_ALSA test/audio-setups/test.cpp -o "$RUNNER_TEMP/audio-setups-alsa" -lasound
+          "$RUNNER_TEMP/audio-setups-alsa" config/audio-setups.conf
+
+  pi-kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the Kconfig files and overlay list of the pinned Raspberry Pi kernel
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bison flex
+          LINUX_RPI="$RUNNER_TEMP/linux-rpi"
+          ref=rpi-6.12.y
+          if [ -f kernel/rpi.commit ]; then ref=$(tr -d '[:space:]' < kernel/rpi.commit); fi
+          git init -q "$LINUX_RPI"
+          git -C "$LINUX_RPI" sparse-checkout set --no-cone '/Makefile' '/scripts/' '/arch/arm64/' '/arch/arm/boot/dts/overlays/Makefile' 'Kconfig*'
+          git -C "$LINUX_RPI" fetch -q --depth 1 --filter=blob:none https://github.com/raspberrypi/linux.git "$ref"
+          git -C "$LINUX_RPI" checkout -q --detach FETCH_HEAD
+          echo "raspberrypi/linux $ref at $(git -C "$LINUX_RPI" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate the bcm2711 and bcm2712 configs as build-rt-kernel.sh does, and the overlay names its Makefile builds
+        run: |
+          LINUX_RPI="$RUNNER_TEMP/linux-rpi"
+          CHECKED="$RUNNER_TEMP/checked"
+          mkdir -p "$CHECKED/overlays"
+          for flavor in 2711 2712; do
+            make -C "$LINUX_RPI" -s ARCH=arm64 "bcm${flavor}_defconfig"
+            (cd "$LINUX_RPI" && ./scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/kernel/rt.fragment" > /dev/null)
+            make -C "$LINUX_RPI" -s ARCH=arm64 olddefconfig
+            cp "$LINUX_RPI/.config" "$CHECKED/config-$flavor"
+          done
+          grep -o '[A-Za-z0-9_.+-]*\.dtbo' "$LINUX_RPI/arch/arm/boot/dts/overlays/Makefile" | sort -u > "$CHECKED/overlay-names"
+          (cd "$CHECKED/overlays" && xargs touch < "$CHECKED/overlay-names")
+          echo "$(wc -l < "$CHECKED/overlay-names") overlays in the overlays Makefile" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Every Pi row's overlay is built and every CONFIG symbol it names is y or m
+        run: |
+          CHECKED="$RUNNER_TEMP/checked"
+          status=0
+          for board in pi3 pi4 pi-zero2 pi5; do
+            test/audio-setups/check-kernel.sh "$board" "$CHECKED/config-2711" "$CHECKED/overlays" || status=1
+          done
+          test/audio-setups/check-kernel.sh pi5 "$CHECKED/config-2712" "$CHECKED/overlays" || status=1
+          exit $status
