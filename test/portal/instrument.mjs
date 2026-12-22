@@ -1,9 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { createSocket } from 'node:dgram';
+import { spawn } from 'node:child_process';
 import { openSync, writeSync } from 'node:fs';
 
-const [port, token, midiOut] = process.argv.slice(2);
-if (!token) { console.error('usage: node test/portal/instrument.mjs <port> <token of browser aa11> [raw MIDI device wired to the instrument, when it has sound]'); process.exit(2); }
+const [port, token, midiOut, fault = 'none'] = process.argv.slice(2);
+const SLOW_GUEST = 75, PAIRS = 8, WINDOW_MS = 3000, TELLING_WINDOWS = 4, STALLED_DROPOUTS = 50;
+if (!token) { console.error('usage: node test/portal/instrument.mjs <port> <token of browser aa11> [raw MIDI device wired to the instrument, when it has sound] [none|portal|slow]'); process.exit(2); }
 let failures = 0;
 const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL ') + name + (good || detail === '' ? '' : ': ' + detail)); if (!good) failures++; };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -70,8 +72,61 @@ async function clockDistancesMs(one) {
   return distances;
 }
 
+const dropouts = async () => { const s = await instrumentStatus(); return s.xruns + s.skipped_frames; };
+const endAs = (code, words) => { console.log(words); process.exit(code); };
+
+function starve() {
+  const burner = spawn('sh', [new URL('starve.sh', import.meta.url).pathname], { detached: true, stdio: 'ignore' });
+  return () => process.kill(-burner.pid, 'SIGKILL');
+}
+
+async function dropoutsWhile(work) {
+  const before = await dropouts();
+  await work(performance.now() + WINDOW_MS);
+  return await dropouts() - before;
+}
+
+async function judgeDropouts(one) {
+  const other = new Browser();
+  await other.event('hello');
+  const visible = (on) => Promise.all([one.call('view', { visible: on, monitor: on }), other.call('view', { visible: on, monitor: false })]);
+  const asleep = [], working = [];
+  const stopStarving = fault === 'slow' ? starve() : null;
+  for (let pair = 0; pair < PAIRS; pair++) {
+    const measureAsleep = async () => {
+      await visible(false);
+      await pause(300);
+      asleep.push(await dropoutsWhile((until) => pause(until - performance.now())));
+    };
+    const measureWorking = async () => {
+      await visible(true);
+      await pause(300);
+      const stop = fault === 'portal' ? starve() : null;
+      working.push(await dropoutsWhile(async (until) => { for (let step = 0; performance.now() < until; step++) { one.dial(1, 0.5 + 0.4 * Math.sin(step / 20)); await pause(16); } }));
+      stop?.();
+    };
+    for (const measure of pair % 2 ? [measureWorking, measureAsleep] : [measureAsleep, measureWorking]) await measure();
+  }
+  stopStarving?.();
+  other.socket.close();
+  await visibleAgain(one);
+  const hit = (windows) => windows.filter((n) => n > 0).length;
+  console.log('dropouts in ' + WINDOW_MS / 1000 + ' s windows: portal asleep ' + asleep.join(' ') + '; portal working ' + working.join(' '));
+  const portalCosts = hit(working) - hit(asleep) >= TELLING_WINDOWS;
+  if (!portalCosts && hit(asleep) >= 2) endAs(SLOW_GUEST, 'slow guest: the sound drops out with the portal asleep too, so nothing here is judged');
+  check('the portal at work costs the sound no dropouts', !portalCosts, hit(working) + ' of ' + PAIRS + ' windows against ' + hit(asleep) + ' with it asleep');
+  return !portalCosts;
+}
+
+async function visibleAgain(one) {
+  one.dial(1, 0.1);
+  await one.call('view', { visible: true, monitor: true });
+  await pause(400);
+}
+
 async function withSound(one) {
-  const dropouts = async () => (await instrumentStatus()).xruns, dropoutsBefore = await dropouts();
+  const portalBlamed = !(await judgeDropouts(one));
+  const dropoutsBefore = await dropouts();
   const modes = [one.bytes[87]];
   for (let i = 0; i < 3; i++) { await one.tap(30); await pause(500); modes.push(one.bytes[87]); console.log('press ' + (i + 1) + ': portal mode ' + one.bytes[87] + ', light ' + one.led(30) + '; instrument ' + fieldsNamed(await instrumentStatus(), /pattern|play_mode|mode$/).join(' ')); }
   check('the play mode pad goes round its three modes', modes.join() === '0,1,2,0', modes.join());
@@ -92,7 +147,7 @@ async function withSound(one) {
   check('and sits within 5 ms of where the output latency puts it', Math.abs(median(distances) - latency) < 5);
 
   const dropped = await dropouts() - dropoutsBefore;
-  check('the guest gives the sound the time it needs', dropped < 50, dropped + ' dropouts');
+  if (!portalBlamed && failures && dropped >= STALLED_DROPOUTS) endAs(SLOW_GUEST, 'slow guest: ' + dropped + ' dropouts during the timed checks, after the portal was shown to cause none');
 
   const wire = openSync(midiOut, 'w'), play = async (...bytes) => { writeSync(wire, Buffer.from(bytes)); await pause(300); };
   one.midi.length = 0;

@@ -6,11 +6,19 @@ on:
       artifact-run:
         type: string
         default: ''
+      fault:
+        type: string
+        default: none
   workflow_dispatch:
     inputs:
       artifact-run:
         description: 'run id whose aloop-aarch64-musl is driven'
         required: true
+      fault:
+        description: 'planted dropouts the sound test must blame on the right side'
+        type: choice
+        options: [none, portal, slow]
+        default: none
 
 permissions:
   contents: read
@@ -39,7 +47,7 @@ jobs:
     name: with sound, the portal records a loop, keeps the beat and teaches a wired keyboard
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,16 +72,4 @@ jobs:
           sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
           echo "GUEST_KERNEL=$(sh test/device-shapes/guest-kernel.sh .apt-debs)" >> "$GITHUB_ENV"
       - name: Drive the sounding instrument
-        run: |
-          OUT="$RUNNER_TEMP/sounding"
-          mkdir -p "$OUT"
-          sh portal/build.sh "$OUT/aloop-portal" -static -s
-          node web/build.mjs "$OUT/web" > /dev/null
-          timeout 600 sudo vng --run "$GUEST_KERNEL" --disable-microvm --cpus 4 --memory 4G --verbose --rwdir "$OUT" \
-            --exec "sh $PWD/test/portal/sounding-guest.sh $PWD/dl/aloop $OUT/aloop-portal $(command -v node) $OUT" > "$OUT/console.log" 2>&1 || true
-          sudo chown -R "$(id -u)" "$OUT"
-          cat "$OUT/guest.log" || true
-          [ -s "$OUT/exit" ] || { tail -n 60 "$OUT/console.log"; exit 1; }
-          result=$(cat "$OUT/exit")
-          [ "$result" = 0 ] || for log in aloop portal feeder sink; do echo "== $log"; tail -n 50 "$OUT/$log.log"; done
-          exit "$result"
+        run: sh test/portal/sounding.sh dl/aloop "$RUNNER_TEMP/sounding" "${{ inputs.fault || 'none' }}"
