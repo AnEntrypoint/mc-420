@@ -7,7 +7,10 @@ mkdir -p "$DEPS/debs" "$OUT"
 DEPS=$(cd "$DEPS" && pwd)
 OUT=$(cd "$OUT" && pwd)
 LIBDIR=$DEPS/root/usr/lib/$(gcc -print-multiarch)
-if [ ! -x "$DEPS/pkg-config" ]; then
+PKG_CONFIG=$DEPS/pkg-config
+if pkg-config --exists alsa 2> /dev/null; then
+  PKG_CONFIG=$(command -v pkg-config)
+elif [ ! -x "$PKG_CONFIG" ]; then
   APT="-o Dir::State::lists=$DEPS/apt/lists -o Dir::Cache=$DEPS/apt/cache -o Debug::NoLocking=1"
   mkdir -p "$DEPS/apt/lists/partial" "$DEPS/apt/cache/archives/partial"
   apt-get $APT update > /dev/null
@@ -22,7 +25,7 @@ export LIBRARY_PATH=$LIBDIR
 cd "$ROOT"
 faust -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn AloopPreDsp -I dsp -I effects/home/faust dsp/aloop_pre.dsp -o "$OUT/loop_pre.cpp"
 faust -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn AloopPostDsp -I dsp -I effects/home/faust dsp/aloop_post.dsp -o "$OUT/loop_post.cpp"
-cmake -S src -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_MCPU="${ALOOP_MCPU:-}" -DALOOP_SURGE_SOURCE="${ALOOP_SURGE_SOURCE:-}" -DPKG_CONFIG_EXECUTABLE="$DEPS/pkg-config" -DFETCHCONTENT_BASE_DIR="$DEPS/fetchcontent" > "$OUT/configure.log" || { tail -20 "$OUT/configure.log"; exit 1; }
+cmake -S src -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_MCPU="${ALOOP_MCPU:-}" -DALOOP_ARM_TUNE="${ALOOP_ARM_TUNE-cortex-a53}" -DALOOP_LTO="${ALOOP_LTO:-ON}" -DALOOP_SURGE_SOURCE="${ALOOP_SURGE_SOURCE:-}" -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" -DFETCHCONTENT_BASE_DIR="$DEPS/fetchcontent" > "$OUT/configure.log" || { tail -20 "$OUT/configure.log"; exit 1; }
 cmake --build "$OUT" -j"${ALOOP_JOBS:-2}" -- -k 0 > "$OUT/build.log" || { grep -m20 -E "error|Error" "$OUT/build.log"; exit 1; }
 nm -C --defined-only "$OUT/aloop" | awk '$2 ~ /^[TtWw]$/ { $1 = ""; print }' | grep "aloop::" | sort -u > "$OUT/symbols.txt"
 echo "built $OUT/aloop ($(wc -l < "$OUT/symbols.txt") aloop:: symbols)"

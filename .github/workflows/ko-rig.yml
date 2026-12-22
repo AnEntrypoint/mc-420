@@ -53,7 +53,9 @@ jobs:
           ALOOP_LTO: 'OFF'
         run: |
           sudo apt-get update
-          sudo apt-get install -y faust ninja-build ccache libasound2t64
+          sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q "$GITHUB_SHA" -- tools/host-build
           bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
 
       - uses: actions/upload-artifact@v4
