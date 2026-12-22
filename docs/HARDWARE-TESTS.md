@@ -56,3 +56,12 @@ can open `/dev/snd/*C10*` (snd-aloop as card 10, `pcm_substreams=2`). `report.js
 click latency, servo round trip, `snd_pcm_delay`, gate and xruns per minute, and a
 verdict: `FLAT`, `GROWS`, `SHRINKS`, or `INVALID` below 600 clicks or 95 % heard. It is a
 latency witness only; clicks heard through snd-aloop say nothing about pops.
+
+## KO sync and control-path rig, no Pi
+
+`tools/ko-sync/matrix.sh <aloop> <out-dir> <seconds>` runs six scenarios of a host-built aloop
+against a virtual sound card, APC25 and KO (`shim.c`, preloaded) and prints a verdict for each;
+`run.sh` runs one with its own `KO_*` settings. `threads.py <pid> <seconds>` gives CPU per
+thread, `leds.py <out>` the metronome flash timing, and `KO_PROFILE=<file>` with `profile.py`
+ranks the audio thread's functions. `KO_CFLAGS=-I<dir>` points at the ALSA headers. A host run
+has no real-time priority, so `KO_HOST_SLACK_FRAMES` keeps scheduler noise from counting as an xrun.
