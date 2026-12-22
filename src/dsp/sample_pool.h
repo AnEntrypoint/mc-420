@@ -119,6 +119,22 @@ public:
         out[0] = read(first); out[1] = read(first + 1); out[2] = read(first + 2); out[3] = read(first + 3);
     }
 
+    void copyRange(int first, int count, float* out) const {
+        for (int k = 0; k < count;) {
+            const int idx = first + k;
+            if ((unsigned)idx >= (unsigned)m_maxSamples) { out[k++] = 0.0f; continue; }
+            const int slot = idx >> SamplePool::kChunkShift;
+            const int within = idx & SamplePool::kChunkMask;
+            int run = SamplePool::kChunkSamples - within;
+            if (run > count - k) run = count - k;
+            if (idx + run > m_maxSamples) run = m_maxSamples - idx;
+            const uint32_t c = m_map[slot];
+            if (c == SamplePool::kNone) std::memset(out + k, 0, sizeof(float) * (size_t)run);
+            else std::memcpy(out + k, m_pool->chunk(c) + within, sizeof(float) * (size_t)run);
+            k += run;
+        }
+    }
+
     const float* chunkAt(int slot) const {
         uint32_t c = m_map[slot];
         return c == SamplePool::kNone ? nullptr : m_pool->chunk(c);
