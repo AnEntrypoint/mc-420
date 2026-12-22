@@ -49,6 +49,10 @@ public:
 
     void setControl(const std::string& symbol, float value);
 
+    void bindInternalControl(const std::string& symbol, float* cell);
+
+    void skipBundle(const std::string& bundleDirName) { skippedBundles_.push_back(bundleDirName); }
+
     struct ControlHandle {
         std::vector<float*> cells;
     };
@@ -62,11 +66,18 @@ public:
     void setTopology(Topology t) { topology_ = t; }
 
     bool hasPlugins() const { return !plugins_.empty(); }
+    bool hasControls() const { return !plugins_.empty() || !internalControls_.empty(); }
 
     void disablePlugin(Lv2Plugin* p);
 
 private:
     std::vector<Lv2Plugin> plugins_;
+    struct InternalControl {
+        std::string mangledSymbol;
+        float* cell = nullptr;
+    };
+    std::vector<InternalControl> internalControls_;
+    std::vector<std::string> skippedBundles_;
     Topology topology_ = Topology::SERIAL;
 
     std::vector<float> ioBuffer_;

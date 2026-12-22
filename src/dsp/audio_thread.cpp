@@ -30,6 +30,8 @@
 #include "snacPeriodTracker.h"
 #include "block_clock.h"
 #include "audio_setup.h"
+#include "post_stage.h"
+#include "lofi_chain.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
 
@@ -62,7 +64,7 @@
 #include <string>
 
 
-#if __has_include("loop_pre.cpp") && __has_include("loop_post.cpp")
+#if __has_include("loop_pre.cpp")
 #define FAUSTFLOAT float
 struct FaustMeta { void declare(const char*, const char*) {} };
 #include <map>
@@ -114,10 +116,6 @@ namespace aloopfaustpre {
 ALOOP_REMEMBER_FAUST_MATH
 #include "loop_pre.cpp"
 }
-namespace aloopfaustpost {
-ALOOP_REMEMBER_FAUST_MATH
-#include "loop_post.cpp"
-}
 #undef dsp
 #define ALOOP_HAVE_FAUST_LOOP 1
 #endif
@@ -157,7 +155,10 @@ std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_delayVerbOwner;
-aloop::Lv2Host::ControlHandle g_gatePhaseHandle;
+std::unique_ptr<aloop::LofiChain> g_lofiChainOwner;
+constexpr const char* kLofiChainControls[] = { "fx2/FLANGEAMT", "fx2/TREMOLOAMT", "fx2/BANKSPEED", "fx2/PHASERAMT", "fx2/DISTAMT",
+                                               "fx2/BITCRUSHAMT", "fx2/VINYLAMT", "fx2/FLUTTERAMT", "fx2/GATEAMT" };
+constexpr const char* kLofiChainBundle = "guitar_lofi_fx.lv2";
 constexpr int kDelayVerbControls = 3;
 constexpr const char* kDelayVerbControlLabels[kDelayVerbControls] = { "DELAYAMT", "REVAMT", "TIME" };
 aloop::Lv2Host::ControlHandle g_delayVerbHandles[kDelayVerbControls];
@@ -702,9 +703,9 @@ static void* worker(void*) {
     aloopfaustpre::AloopPreDsp& faustPre = *faustPrePtr;
     faustPre.init((int)g_cfg.sampleRate);
     FaustUI fuiPre; faustPre.buildUserInterface(&fuiPre);
-    auto faustPostPtr = std::make_unique<aloopfaustpost::AloopPostDsp>();
-    aloopfaustpost::AloopPostDsp& faustPost = *faustPostPtr;
-    faustPost.init((int)g_cfg.sampleRate);
+    auto faustPostPtr = std::make_unique<aloop::PostStage>();
+    aloop::PostStage& faustPost = *faustPostPtr;
+    faustPost.init((int)g_cfg.sampleRate, N);
     FaustUI fuiPost; faustPost.buildUserInterface(&fuiPost);
     auto loopEnginePtr = std::make_unique<LoopEngine>(&samplePool());
     LoopEngine& loopEngine = *loopEnginePtr;
@@ -822,7 +823,6 @@ static void* worker(void*) {
     float* glitchFoldFaustZone = nullptr;
     float* sustainGateFaustZone = nullptr;
     float* extFreqDetZone = nullptr;
-    float* dubgateClockphaseZone = nullptr;
     {
         char z[32];
         auto resolveZone = [&]() -> float* {
@@ -868,7 +868,6 @@ static void* worker(void*) {
         snprintf(z, sizeof z, "GLITCHFOLD");           glitchFoldFaustZone  = resolveZone();
         snprintf(z, sizeof z, "SUSTAINGATE");          sustainGateFaustZone = resolveZone();
         snprintf(z, sizeof z, "fx/extfreqdet");        extFreqDetZone       = resolveZone();
-        snprintf(z, sizeof z, "fx/dubgate/clockphase"); dubgateClockphaseZone = resolveZone();
     }
     int xposeNoteSlot[kTransposeVoices];
     int xposeGateSlot[kTransposeVoices];
@@ -935,11 +934,15 @@ static void* worker(void*) {
     Lv2Host& homeFx = *g_homeFxOwner;
     Lv2Host& userFx = *g_userFxOwner;
     Lv2Host& delayVerbFx = *g_delayVerbOwner;
+    g_lofiChainOwner = std::make_unique<aloop::LofiChain>();
+    g_lofiChainOwner->init((int)g_cfg.sampleRate, N);
+    aloop::LofiChain& lofiChain = *g_lofiChainOwner;
     std::thread([N, ch] {
         Lv2Host& homeFxLoad = *g_homeFxOwner;
+        homeFxLoad.skipBundle(kLofiChainBundle);
         homeFxLoad.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
         homeFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
-        g_gatePhaseHandle = homeFxLoad.resolveControl("fx2/GATEPHASE");
+        for (const char* control : kLofiChainControls) homeFxLoad.bindInternalControl(control, g_lofiChainOwner->controlCell(control));
         g_homeFx.store(g_homeFxOwner.get(), std::memory_order_release);
         Lv2Host& userFxLoad = *g_userFxOwner;
         userFxLoad.loadDir(g_cfg.userDir, g_cfg.userFxCore);
@@ -1729,8 +1732,11 @@ static void* worker(void*) {
                         : std::fmod(grooveFreeBeatPos, 4.0) / 4.0;
                     if (gatePhase01 < 0.0) gatePhase01 += 1.0;
                     if (gatePhase01 >= 1.0) gatePhase01 = 0.0;
-                    if (fxLoaded) Lv2Host::setControlFast(g_gatePhaseHandle, (float)gatePhase01);
-                    if (dubgateClockphaseZone) *dubgateClockphaseZone = (float)gatePhase01;
+                    const double gateStep01 = (masterLen > 0.0f ? (double)N * masterPhaseSlope : (double)N) / grooveBeatLen / 4.0;
+                    const double gateStart01 = masterLen > 0.0f ? gatePhase01 : std::fmod(gatePhase01 - gateStep01 + 1.0, 1.0);
+                    const double gateNext01 = masterLen > 0.0f ? std::fmod(gatePhase01 + gateStep01, 1.0) : gatePhase01;
+                    faustPost.setGatePhases(gateStart01, gateNext01);
+                    lofiChain.setGatePhases(gateStart01, gateNext01);
                 }
 
                 const double swingGridBeats = kGrooveSwings[shuffleModeNow].gridBeats;
@@ -1983,9 +1989,12 @@ static void* worker(void*) {
             g_telem.stageFin = stagePeakOf(fin.data(), N);
             timespec t0, t1;
             clock_gettime(CLOCK_MONOTONIC, &t0);
-            if (!g_cfg.disableCore3Lv2 && fxLoaded) {
-                homeFx.process(fin.data(), N);
-                userFx.process(fin.data(), N);
+            if (!g_cfg.disableCore3Lv2) {
+                lofiChain.process(fin.data(), N);
+                if (fxLoaded) {
+                    homeFx.process(fin.data(), N);
+                    userFx.process(fin.data(), N);
+                }
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
             {
