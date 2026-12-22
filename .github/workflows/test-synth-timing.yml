@@ -33,7 +33,7 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build ccache pkg-config libasound2-dev
+          sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev
           sh tools/surge/fetch-surge.sh "$RUNNER_TEMP/surge-src"
           cmake -S src -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_LTO=OFF -DALOOP_SURGE_SOURCE="$RUNNER_TEMP/surge-src"
           cmake --build "$RUNNER_TEMP/build" --target surge_lookahead -j4
