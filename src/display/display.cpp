@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <linux/futex.h>
 #include <linux/i2c-dev.h>
 #include <linux/kd.h>
 #include <poll.h>
@@ -36,6 +37,7 @@ namespace aloop {
 namespace {
 
 constexpr int kScanMs = 3000;
+constexpr int kHdmiRecheckFrames = 4;
 constexpr int kOwnerRequestedRateDivisor = 4;
 constexpr int kFbFrameMs = 132 * kOwnerRequestedRateDivisor;
 constexpr int kOledFrameMs = 50 * kOwnerRequestedRateDivisor;
@@ -48,7 +50,9 @@ constexpr const char* kCrystalfontzVid = "223b";
 const uint8_t kOledAddrs[] = {0x3C, 0x3D};
 const uint8_t kLcdAddrs[] = {0x27, 0x3F};
 
-std::atomic<bool> g_run{false};
+constexpr uint32_t kStopped = 0;
+constexpr uint32_t kRunning = 1;
+std::atomic<uint32_t> g_run{kStopped};
 DisplayConfig g_cfg;
 const AudioThread* g_audio = nullptr;
 std::mutex g_mu;
@@ -59,6 +63,18 @@ int64_t nowMs() {
 }
 
 void sleepMs(int ms) { usleep((useconds_t)ms * 1000); }
+
+static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<uint32_t>::is_always_lock_free,
+              "g_run doubles as a futex word");
+
+void sleepWhileRunning(int ms) {
+    const timespec timeout{ms / 1000, (long)(ms % 1000) * 1000000L};
+    syscall(SYS_futex, reinterpret_cast<uint32_t*>(&g_run), FUTEX_WAIT_PRIVATE, kRunning, &timeout, nullptr, 0);
+}
+
+void wakeRunSleepers() {
+    syscall(SYS_futex, reinterpret_cast<uint32_t*>(&g_run), FUTEX_WAKE_PRIVATE, INT32_MAX, nullptr, nullptr, 0);
+}
 
 class FdLink : public ByteLink {
 public:
@@ -142,24 +158,53 @@ std::string usbVendorOfTty(const std::string& name) {
     return "";
 }
 
-bool hdmiConnected() {
+std::vector<std::string> drmConnectorStatusFiles() {
+    std::vector<std::string> files;
     DIR* d = opendir("/sys/class/drm");
-    if (!d) return true;
-    bool sawConnector = false, connected = false;
+    if (!d) return files;
     while (dirent* e = readdir(d)) {
         if (!strchr(e->d_name, '-')) continue;
-        const std::string status = readSmall(std::string("/sys/class/drm/") + e->d_name + "/status");
+        files.push_back(std::string("/sys/class/drm/") + e->d_name + "/status");
+    }
+    closedir(d);
+    return files;
+}
+
+bool hdmiConnectedAmong(const std::vector<std::string>& statusFiles) {
+    bool sawConnector = false, connected = false;
+    for (const std::string& file : statusFiles) {
+        const std::string status = readSmall(file);
         if (status.empty()) continue;
         sawConnector = true;
         if (status == "connected") connected = true;
     }
-    closedir(d);
     return !sawConnector || connected;
 }
+
+bool hdmiConnected() { return hdmiConnectedAmong(drmConnectorStatusFiles()); }
+
+class HdmiStillConnected {
+public:
+    HdmiStillConnected() : m_files(drmConnectorStatusFiles()) {}
+    bool operator()() {
+        if (++m_frames < kHdmiRecheckFrames) return true;
+        m_frames = 0;
+        return hdmiConnectedAmong(m_files);
+    }
+
+private:
+    std::vector<std::string> m_files;
+    int m_frames = 0;
+};
 
 bool claim(const std::string& key) {
     std::lock_guard<std::mutex> lock(g_mu);
     return g_active.insert(key).second;
+}
+
+bool claimed(const std::string& key) {
+    std::lock_guard<std::mutex> lock(g_mu);
+    return g_active.count(key) != 0;
 }
 
 void release(const std::string& key) {
@@ -172,10 +217,10 @@ bool idle(const DisplayStatus& s) {
            s.inLevel < kIdleLevel && s.outLevel < kIdleLevel;
 }
 
-template <typename Frame>
-void runFrames(int periodMs, Frame frame) {
+template <typename Frame, typename Attached>
+void runFrames(int periodMs, Frame frame, Attached attached) {
     StatusTracker tracker;
-    while (g_run.load(std::memory_order_relaxed)) {
+    while (g_run.load(std::memory_order_relaxed) == kRunning && attached()) {
         const int64_t start = nowMs();
         const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetry() : AudioThread::Telemetry{};
         const int sr = activeSampleRate();
@@ -183,8 +228,13 @@ void runFrames(int periodMs, Frame frame) {
         if (!frame(s)) return;
         const int64_t target = idle(s) ? (int64_t)periodMs * kIdleFrameFactor : periodMs;
         const int64_t spent = nowMs() - start;
-        if (spent < target) sleepMs((int)(target - spent));
+        if (spent < target) sleepWhileRunning((int)(target - spent));
     }
+}
+
+template <typename Frame>
+void runFrames(int periodMs, Frame frame) {
+    runFrames(periodMs, frame, [] { return true; });
 }
 
 void textLoop(TextDisplay& d) {
@@ -311,7 +361,8 @@ void framebufferSink(const std::string& path) {
         drawGui(s, canvas);
         fb.show(canvas);
         return true;
-    });
+    }, HdmiStillConnected());
+    fprintf(stderr, "[display] GUI on %s stopped: HDMI disconnected\n", path.c_str());
 }
 
 struct Job {
@@ -355,20 +406,18 @@ void spawn(const std::string& key, void (*fn)(const std::string&), const std::st
 }
 
 void scanOnce() {
-    if (!g_cfg.framebuffer.empty() && g_cfg.framebuffer != "off" && access(g_cfg.framebuffer.c_str(), W_OK) == 0 && hdmiConnected())
-        spawn("fb:" + g_cfg.framebuffer, framebufferSink, g_cfg.framebuffer);
+    const std::string fbKey = "fb:" + g_cfg.framebuffer;
+    if (!g_cfg.framebuffer.empty() && g_cfg.framebuffer != "off" && !claimed(fbKey) && access(g_cfg.framebuffer.c_str(), W_OK) == 0 &&
+        hdmiConnected())
+        spawn(fbKey, framebufferSink, g_cfg.framebuffer);
     if (access(g_cfg.i2cBus.c_str(), R_OK | W_OK) == 0) {
         for (uint8_t a : kOledAddrs) {
             const std::string key = "i2c:" + std::to_string(a);
-            bool busy;
-            { std::lock_guard<std::mutex> lock(g_mu); busy = g_active.count(key) != 0; }
-            if (!busy && probeI2c(g_cfg.i2cBus, a)) spawn(key, [](const std::string& s) { oledSink((uint8_t)std::stoi(s)); }, std::to_string(a));
+            if (!claimed(key) && probeI2c(g_cfg.i2cBus, a)) spawn(key, [](const std::string& s) { oledSink((uint8_t)std::stoi(s)); }, std::to_string(a));
         }
         for (uint8_t a : kLcdAddrs) {
             const std::string key = "i2c:" + std::to_string(a);
-            bool busy;
-            { std::lock_guard<std::mutex> lock(g_mu); busy = g_active.count(key) != 0; }
-            if (!busy && probeI2c(g_cfg.i2cBus, a)) spawn(key, [](const std::string& s) { lcdSink((uint8_t)std::stoi(s)); }, std::to_string(a));
+            if (!claimed(key) && probeI2c(g_cfg.i2cBus, a)) spawn(key, [](const std::string& s) { lcdSink((uint8_t)std::stoi(s)); }, std::to_string(a));
         }
     }
     if (DIR* d = opendir("/sys/class/tty")) {
@@ -385,9 +434,9 @@ void scanOnce() {
 }
 
 void scanLoop(const std::string&) {
-    while (g_run.load(std::memory_order_relaxed)) {
+    while (g_run.load(std::memory_order_relaxed) == kRunning) {
         scanOnce();
-        for (int waited = 0; waited < kScanMs && g_run.load(std::memory_order_relaxed); waited += 100) sleepMs(100);
+        sleepWhileRunning(kScanMs);
     }
 }
 
@@ -415,14 +464,15 @@ bool parseDisplayConfigLine(const char* line, DisplayConfig& cfg) {
 }
 
 void Displays::start(const DisplayConfig& cfg, const AudioThread* audio) {
-    if (!cfg.enabled || g_run.exchange(true)) return;
+    if (!cfg.enabled || g_run.exchange(kRunning) == kRunning) return;
     g_cfg = cfg;
     g_audio = audio;
     spawn("scan", scanLoop, "");
 }
 
 void Displays::stop() {
-    if (!g_run.exchange(false)) return;
+    if (g_run.exchange(kStopped) == kStopped) return;
+    wakeRunSleepers();
     for (int i = 0; i < 50; i++) {
         {
             std::lock_guard<std::mutex> lock(g_mu);
