@@ -52,16 +52,31 @@ def analog_bass_drum(length_s, freq_hz, decay_s, bend=0.12, bend_s=0.012, tone_h
     return saturate(body + click * tick, drive)
 
 
-def drum_machine_kick(length_s, freq_hz, decay_s, sweep_hz=230.0, sweep_s=0.007, body_sweep_s=0.04, attack=0.5, drive=1.6, seed=21):
+def drum_machine_kick(length_s, freq_hz, decay_s, sweep_hz=150.0, sweep_s=0.037, click=0.35, click_decay_s=0.016, drive=1.6, seed=21):
     n = seconds(length_s)
     t = time_axis(n)
-    freq = freq_hz + (sweep_hz - freq_hz) * np.exp(-t / sweep_s) + freq_hz * 0.35 * np.exp(-t / body_sweep_s)
+    freq = freq_hz + sweep_hz * np.exp(-((t / sweep_s) ** 2))
     phase = sweep_phase(freq)
     triangle = 2 / np.pi * np.arcsin(np.sin(phase))
-    body = (0.75 * np.sin(phase) + 0.25 * triangle) * env_exp(n, decay_s, 0.018)
-    click = hp(noise(n, seed), 1800.0, 2) * env_exp(n, 0.0016) * 0.6 + lp(trigger_pulse(n, 0.0004), 5000.0, 1) * 6.0
-    out = saturate(body + attack * click, drive)
+    body = (0.7 * np.sin(phase) + 0.3 * triangle) * (1 - np.exp(-t / 0.0004)) * env_exp(n, decay_s, 0.03)
+    hiss = lp(hp(noise(n, seed), 1000.0, 2), 12000.0, 2)
+    snap = hiss * env_exp(n, click_decay_s) / (np.max(np.abs(hiss)) + 1e-12) + lp(trigger_pulse(n, 0.0004), 5000.0, 1) * 2.0
+    out = saturate(body + click * snap, drive)
     return hp(out, 22.0, 2)
+
+
+def unit(x):
+    return x / (np.max(np.abs(x)) + 1e-12)
+
+
+def drum_machine_rim(length_s=0.2, seed=28):
+    n = seconds(length_s)
+    excite = trigger_pulse(n, 0.00025)
+    tones = 0.5 * unit(resonator(excite, 1553.0, 0.015)) + unit(resonator(excite, 8040.0, 0.025))
+    metal = sum(unit(resonator(excite, hz, 0.02)) for hz in (3817.0, 4024.0, 5451.0, 5806.0, 6223.0, 7157.0, 7424.0, 9216.0, 11100.0))
+    hiss = hp(noise(n, seed), 300.0, 2) * env_exp(n, 0.012)
+    out = unit(tones) + 1.6 * unit(metal) + 0.7 * unit(hiss)
+    return saturate(hp(out, 250.0, 2), 1.4)
 
 
 def drum_machine_snare(length_s, tone_hz=185.0, tone_decay_s=0.07, snappy_decay_s=0.17, snappy=0.8, tone=0.7, noise_low_hz=1100.0, drive=1.5, seed=22):
