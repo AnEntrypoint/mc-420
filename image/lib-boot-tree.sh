@@ -426,16 +426,7 @@ INITTAB
   if [ "$BOARD" = "opi-prime" ]; then boot_tree_apkovl_opi "$OVL" "$_work"; fi
   APKOVL="aloop.apkovl.tar.gz"
   APKOVL_TAR="$_work/aloop.apkovl.tar"
-  ( cd "$OVL" && tar --owner=0 --group=0 --numeric-owner -cf "$APKOVL_TAR" . )
-  _exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \
-      $(cd "$OVL" && find etc/local.d -type f -name '*.start' | sed 's|^|./|') \
-      ./etc/init.d/aloop ./etc/init.d/autoap \
-      $(cd "$OVL" && find usr/sbin -type f 2>/dev/null | sed 's|^|./|') \
-      $(cd "$OVL" && find opt/aloop/test -type f -name '*.sh' 2>/dev/null | sed 's|^|./|')"
-  if [ -f "$OVL/opt/aloop/aloop" ]; then
-    _exec_paths="./opt/aloop/aloop $_exec_paths"
-  fi
-  ( cd "$OVL" && tar --owner=0 --group=0 --numeric-owner --mode='+x' -rf "$APKOVL_TAR" $_exec_paths )
+  pack_apkovl "$OVL" "$APKOVL_TAR"
   gzip -f "$APKOVL_TAR"
   cp "$_work/$APKOVL" "$_boot/$APKOVL"
 
