@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ad8c8652e8dfc670db953f21565f2648c632ed79">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=91a593fbb5c11ad1984e602e143bbc54b17d254b">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2454,7 +2454,7 @@ rule is live on the device only after a hardware witness.</p>
 
 <p><strong>Cost.</strong> 21.6 MB of the sample pool. The Orange Pi’s pool grows from 64 to 88 MB so that the loops keep what they had.</p>
 
-<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/performance-save</code>: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the kits are refused rather than played at the wrong pitch.</p>
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/performance-save</code>: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the loader converts each clip once with a 96-tap filter (replacing the first version, which left the buttons dark): 48 to 44.1 kHz is 84.9 dB accurate up to 18 kHz and folds nothing back above -84 dB. Playing costs the same at any rate. A saved performance still loads only at the rate it was saved at, because its loops carry the grid in samples.</p>
 
 <h2 id="adr-111--an-efficiency-change-must-sound-right-loud-not-match-the-old-output-2026-12-22-specsqueuemc-420md-item-02">ADR-111 — An efficiency change must sound right loud, not match the old output (2026-12-22, specs/queue/mc-420.md item 02)</h2>
 

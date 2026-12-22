@@ -1877,7 +1877,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Cost.** 21.6 MB of the sample pool. The Orange Pi's pool grows from 64 to 88 MB so that the loops keep what they had.
 
-**Witness.** `test/performance-save`: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the kits are refused rather than played at the wrong pitch.
+**Witness.** `test/performance-save`: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the loader converts each clip once with a 96-tap filter (replacing the first version, which left the buttons dark): 48 to 44.1 kHz is 84.9 dB accurate up to 18 kHz and folds nothing back above -84 dB. Playing costs the same at any rate. A saved performance still loads only at the rate it was saved at, because its loops carry the grid in samples.
 
 ## ADR-111 — An efficiency change must sound right loud, not match the old output (2026-12-22, specs/queue/mc-420.md item 02)
 
