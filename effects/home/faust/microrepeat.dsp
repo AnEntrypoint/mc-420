@@ -22,9 +22,14 @@ active = (DIV != 0) & (MLB >= beatsSafe);
 
 activePrev = active : mem;
 engageEdge = active & (activePrev < 0.5);
+
+lastIdxBeforeIntOverflow = 2147483646;
+wholeSlicesNearHalfIntRange = int(1073741824 / max(1, sliceLen)) * max(1, sliceLen);
+
 sampleIdxSinceEngage = counter ~ _
 with {
-    counter(prev) = ba.if(engageEdge, 0, prev + 1);
+    advancedOrRewoundByWholeSlices(prev) = select2(prev >= lastIdxBeforeIntOverflow, prev + 1, prev + 1 - wholeSlicesNearHalfIntRange);
+    counter(prev) = ba.if(engageEdge, 0, advancedOrRewoundByWholeSlices(prev));
 };
 
 capturingFreshContent = active & (sampleIdxSinceEngage < sliceLen);
