@@ -29,6 +29,7 @@
 #include <linux/i2c-dev.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -350,6 +351,43 @@ private:
     std::map<uint32_t, Fb> m_fbs;
 };
 
+double at(std::vector<double> v, double share) {
+    if (v.empty()) return NAN;
+    std::sort(v.begin(), v.end());
+    return v[(size_t)std::min((double)v.size() - 1.0, share * (double)v.size())];
+}
+
+class BareSleeper {
+public:
+    void run() {
+        sched_param param{};
+        param.sched_priority = 5;
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
+        for (double k = std::ceil(nowUs() / kBeatUs); g_run; k += 1.0) {
+            const double wanted = (k + 0.5) * kBeatUs;
+            sleepUntil(wanted);
+            m_lateMs.push_back((nowUs() - wanted) * 1e-3);
+        }
+    }
+    double lateMs(double share) const { return at(m_lateMs, share); }
+
+private:
+    std::vector<double> m_lateMs;
+};
+
+void keepCpusFromHalting(std::vector<std::thread>& spinners) {
+    for (unsigned cpu = 0; cpu < std::thread::hardware_concurrency(); cpu++)
+        spinners.emplace_back([cpu] {
+            cpu_set_t one;
+            CPU_ZERO(&one);
+            CPU_SET(cpu, &one);
+            pthread_setaffinity_np(pthread_self(), sizeof one, &one);
+            const sched_param param{};
+            if (sched_setscheduler(0, SCHED_IDLE, &param) != 0) return;
+            while (g_run.load(std::memory_order_relaxed)) {}
+        });
+}
+
 struct Cost { double cpuUs = 0.0; long wakeups = 0; };
 
 Cost displayThreadCost() {
@@ -377,12 +415,6 @@ Cost displayThreadCost() {
     }
     closedir(d);
     return total;
-}
-
-double at(std::vector<double> v, double share) {
-    if (v.empty()) return NAN;
-    std::sort(v.begin(), v.end());
-    return v[(size_t)std::min((double)v.size() - 1.0, share * (double)v.size())];
 }
 
 }
@@ -499,6 +531,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     aloop::AudioThread audio;
+    std::vector<std::thread> spinners;
+    const char* awake = std::getenv("RIG_CPUS_AWAKE");
+    if (awake && *awake) keepCpusFromHalting(spinners);
+    BareSleeper bare;
+    std::thread sleeper([&] { bare.run(); });
 #ifdef RIG_SIGNALS_CHANGES
     std::atomic<int> signals{0};
     std::thread blocks([&] {
@@ -519,6 +556,8 @@ int main(int argc, char** argv) {
     g_run = false;
     displays.stop();
     if (glass.joinable()) glass.join();
+    sleeper.join();
+    for (std::thread& s : spinners) s.join();
 #ifdef RIG_SIGNALS_CHANGES
     blocks.join();
     fprintf(stderr, "[rig] %d change signals\n", signals.load());
@@ -543,8 +582,10 @@ int main(int argc, char** argv) {
     for (double us : g_seen.recordings)
         if (us > from) presses.push_back(std::fmod(us, kPressEveryUs) * 1e-3);
     printf("{\"path\":\"%s\",\"scene\":\"%s\",\"beats\":%zu,\"missed\":%d,\"median_ms\":%.2f,\"min_ms\":%.2f,\"max_ms\":%.2f,\"p95_abs_ms\":%.2f,"
-           "\"press_to_screen_median_ms\":%.1f,\"press_to_screen_max_ms\":%.1f,\"cpu_us_per_s\":%.0f,\"wakeups_per_s\":%.1f}\n",
+           "\"press_to_screen_median_ms\":%.1f,\"press_to_screen_max_ms\":%.1f,\"cpu_us_per_s\":%.0f,\"wakeups_per_s\":%.1f,"
+           "\"bare_sleep_p95_ms\":%.2f,\"bare_sleep_max_ms\":%.2f}\n",
            kind.c_str(), scene.c_str(), errors.size(), missed, at(errors, 0.5), at(errors, 0.0), at(errors, 1.0), at(sizes, 0.95), at(presses, 0.5), at(presses, 1.0),
-           (after.cpuUs - before.cpuUs) / seconds, (double)(after.wakeups - before.wakeups) / seconds);
+           (after.cpuUs - before.cpuUs) / seconds, (double)(after.wakeups - before.wakeups) / seconds,
+           bare.lateMs(0.95), bare.lateMs(1.0));
     return 0;
 }

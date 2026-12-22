@@ -11,6 +11,7 @@ echo 223b > "$FAKE_TTYS/ttyUSB9/device/idVendor"
 mount --bind "$FAKE_TTYS" /sys/class/tty
 for version in quarter polled after; do : > "$BUILD/$version.jsonl"; done
 RESTING_SECS=20
+export RIG_CPUS_AWAKE=1
 for panel in matrix crystalfontz hd44780 oled; do
     for version in quarter polled after; do
         "$BUILD/rig-$version" "$panel" "$SECS" playing | tee -a "$BUILD/$version.jsonl"
@@ -19,5 +20,8 @@ for panel in matrix crystalfontz hd44780 oled; do
         done
     done
     rm -f /dev/ttyUSB9
+done
+for panel in matrix hd44780; do
+    RIG_CPUS_AWAKE= "$BUILD/rig-after" "$panel" "$SECS" playing | sed "s/\"$panel\"/\"$panel, halting cpus\"/" | tee -a "$BUILD/after.jsonl"
 done
 "$BUILD/rig-after" matrix "$SECS" playing "matrix_orbital_baud = 115200" | sed 's/"matrix"/"matrix at 115200"/' | tee -a "$BUILD/after.jsonl"
