@@ -22,7 +22,7 @@ for frames in 64 128; do
     POST_HASH=$8
     POST_CH=$9
     for stage in pre post; do
-      valgrind --tool=callgrind --callgrind-out-file="$OUT/callgrind-$stage.out" --collect-atstart=no --toggle-collect="measure_$stage" $CACHE \
+      FAUST_SPEED_COLLECT=$stage valgrind --tool=callgrind --callgrind-out-file="$OUT/callgrind-$stage.out" --collect-atstart=no $CACHE \
         "$OUT/stage" "$scenario" "$frames" "$blocks" > /dev/null 2> "$OUT/vg-$stage.txt"
       COUNTS=$(awk -v blocks="$blocks" '
         /^events:/ { sub(/^events: */, ""); n = split($0, names, " ") }

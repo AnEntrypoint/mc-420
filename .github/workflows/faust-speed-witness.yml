@@ -89,7 +89,7 @@ jobs:
         run: |
           docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w -e VARIANT="${{ matrix.variant }}" -e BLOCKS="$BLOCKS" alpine:3.20 sh -c '
             set -e
-            timeout 300 apk add --no-cache build-base valgrind
+            timeout 300 apk add --no-cache build-base valgrind valgrind-dev
             sh test/faust-speed/measure-variant.sh "$VARIANT" "build/faust-speed/$VARIANT" "build/faust-speed/$VARIANT" "build/faust-speed-results/$VARIANT" "$BLOCKS"
           '
 
