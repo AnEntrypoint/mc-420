@@ -1,0 +1,74 @@
+import { onBinary, emit, wire, kept } from './wire.js';
+import { clock } from './clock.js';
+
+const SIZE = 440;
+const bytes = new Uint8Array(SIZE), view = new DataView(bytes.buffer);
+export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17 };
+
+const u8 = (at) => bytes[at], u16 = (at) => view.getUint16(at, true), u32 = (at) => view.getUint32(at, true), f64 = (at) => view.getFloat64(at, true), f32 = (at) => view.getFloat32(at, true);
+export const frame = {
+  arrived: false,
+  flag: (name) => (u32(56) >>> FLAG[name] & 1) === 1,
+  bpm: () => f64(32),
+  outputLatencyMs: () => f32(52) / 1000,
+  phraseBeats: () => f32(48),
+  xruns: () => u32(60), skipped: () => u32(64), poolExhausted: () => u32(68),
+  roundTripMs: () => u16(72) / Math.max(1, u16(74)) * 10,
+  sampleRate: () => u16(74) * 100,
+  core: (i) => u8(76 + i),
+  inPeak: () => u8(80) / 255, outPeak: () => u8(81) / 255, masterPeak: () => u8(82) / 255,
+  poolFree: () => u8(83), linkPeers: () => u8(84), saveState: () => u8(85), savePercent: () => u8(86), playMode: () => u8(87),
+  synthVoices: () => u8(92), synthLoad: () => u8(93) / 255, controllers: () => u8(94), dialPage: () => u8(91),
+  bleRadio: () => u8(97), blePairing: () => u8(98), bleLinks: () => u8(99),
+  bleName: () => new TextDecoder().decode(bytes.subarray(408, 440)).split('\0')[0],
+  patternNotes: () => u8(100),
+  dial: (i) => u16(104 + i * 2) / 65535,
+  led: (note) => u8(280 + note),
+  loop: (i) => { const at = 120 + i * 8, state = u8(at + 2); return { level: u8(at) / 255, volume: u8(at + 1) / 255, recording: (state & 1) > 0, playing: (state & 2) > 0, content: (state & 4) > 0, beats: u16(at + 4) / 64, start: u16(at + 6) / 64 }; },
+  beatAt: (deviceUs) => f64(24) + (deviceUs - Number(view.getBigInt64(16, true))) * f64(32) / 60e6,
+  phraseStart: () => f64(40),
+};
+
+onBinary(0, (data) => { bytes.set(new Uint8Array(data, 1)); frame.arrived = true; wire.online = true; emit('frame'); });
+onBinary(1, (data) => {
+  const patch = new Uint8Array(data);
+  for (let at = 1; at < patch.length;) {
+    const length = patch[at + 2];
+    bytes.set(patch.subarray(at + 3, at + 3 + length), patch[at] | patch[at + 1] << 8);
+    at += 3 + length;
+  }
+  emit('frame');
+});
+
+export const METRONOME = [['red', 'off'], ['red', 'green'], ['red', 'yellow'], ['green', 'red']];
+const drawers = new Set();
+export const onDraw = (run) => { drawers.add(run); return () => drawers.delete(run); };
+export const pace = { frameMs: 16.7, errors: [], lastBeat: null, trimMs: kept.get('screenTrimMs', 0) };
+export const setTrim = (ms) => { pace.trimMs = ms; kept.set('screenTrimMs', ms); };
+
+const gaps = [];
+let previous = 0;
+function draw(started) {
+  requestAnimationFrame(draw);
+  if (previous) {
+    gaps.push(started - previous);
+    if (gaps.length > 40) gaps.shift();
+    pace.frameMs = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+  }
+  previous = started;
+  const ticking = frame.arrived && clock.ready() && frame.flag('timeline');
+  const middleOfShowing = started + pace.frameMs * 1.5 + pace.trimMs;
+  const beat = ticking ? frame.beatAt(clock.deviceUs(middleOfShowing)) : null;
+  if (ticking) {
+    const whole = Math.floor(beat);
+    if (whole !== pace.lastBeat) {
+      if (whole === pace.lastBeat + 1) {
+        pace.errors.push((beat - whole) * 60000 / frame.bpm() - pace.frameMs / 2);
+        if (pace.errors.length > 512) pace.errors.shift();
+      }
+      pace.lastBeat = whole;
+    }
+  }
+  for (const run of drawers) run(beat);
+}
+export const startDrawing = () => requestAnimationFrame(draw);
