@@ -21,10 +21,11 @@ constexpr double kPhraseBeats = 16.0;
 constexpr double kLatencyUs = 7000.0;
 constexpr int kApprovePad = 7;
 constexpr int kShift = 0x62;
+constexpr int kClearAll = 0x5B;
 
 struct Loop { bool recording = false, playing = false, content = false; double beats = 4.0; };
 std::mutex g_lock;
-Loop g_loop[20];
+Loop g_loop[20], g_cleared[20];
 bool g_shift = false, g_sustain = false;
 int g_bank = 0;
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
@@ -106,6 +107,12 @@ void press(int note) {
     const int lp = looperOfPad(note);
     if (note == kShift) g_shift = true;
     if (note >= 67 && note <= 69) g_bank = note - 67;
+    if (note == kClearAll) {
+        for (int i = 0; i < 20; i++) {
+            if (g_shift) g_loop[i] = g_cleared[i];
+            else { g_cleared[i] = g_loop[i]; g_loop[i] = Loop{}; }
+        }
+    }
     if (lp < 0) return;
     Loop& l = g_loop[lp];
     if (!l.content && !l.recording) l.recording = true;

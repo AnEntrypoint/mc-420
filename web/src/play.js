@@ -1,7 +1,7 @@
 import { call, wire, on, kept } from './wire.js';
 import { frame } from './link.js';
 import { BLOCKS } from './blocks.js';
-import { eachDraw, press, release, releaseAll, setSustain } from './surface.js';
+import { eachDraw, press, release, releaseAll, setSustain, holdable } from './surface.js';
 import { NOTE } from './catalog.js';
 import { el, sheet, toast, trouble } from './dom.js';
 
@@ -129,7 +129,7 @@ export function playView() {
       el('span.stepper', {}, step('−', 'Narrower', () => resize('w', -1)), 'Width ' + b.w, step('+', 'Wider', () => resize('w', 1))),
       el('span.stepper', {}, step('−', 'Shorter', () => resize('h', -1)), 'Height ' + b.h, step('+', 'Taller', () => resize('h', 1))),
       el('span.stepper', {}, step('Earlier', 'Move earlier', () => moveTo(chosen - 1)), step('Later', 'Move later', () => moveTo(chosen + 1))),
-      el('button.danger', { type: 'button', onclick: () => { const at = chosen; chosen = -1; change((list) => list.splice(at, 1)); } }, 'Remove'),
+      holdable(el('button.danger', { type: 'button' }, 'Remove'), 'remove this block', () => { const at = chosen; chosen = -1; change((list) => list.splice(at, 1)); }, { whileEditing: true }),
     ] : [el('span', {}, 'Choose a block to change it. Drag it to move it, drag its corner to resize it.')]));
   }
 
@@ -142,9 +142,9 @@ export function playView() {
     tabs.replaceChildren(...list.map((p, i) => el('button', { role: 'tab', ariaSelected: String(i === page), onclick: () => { page = i; chosen = -1; build(); } }, p.name)),
       ...(editing ? [
         el('button.quiet', { onclick: () => { own().push({ name: 'Page ' + (own().length + 1), blocks: [] }); page = own().length - 1; keepLayouts().catch(trouble); build(); } }, 'Add page'),
-        list.length > 1 ? el('button.quiet', { onclick: () => { own().splice(page, 1); page = 0; keepLayouts().catch(trouble); build(); } }, 'Remove page') : null,
+        list.length > 1 ? holdable(el('button.quiet', {}, 'Remove page'), 'remove this page', () => { own().splice(page, 1); page = 0; keepLayouts().catch(trouble); build(); }, { whileEditing: true }) : null,
         el('button.quiet', { onclick: addBlock }, 'Add controls'),
-        el('button.quiet', { onclick: () => { delete mine[shape]; page = 0; keepLayouts().catch(trouble); build(); toast('Standard layout restored'); } }, 'Standard layout'),
+        holdable(el('button.quiet', {}, 'Standard layout'), 'go back to the standard layout', () => { delete mine[shape]; page = 0; keepLayouts().catch(trouble); build(); toast('Standard layout restored'); }, { whileEditing: true }),
       ].filter(Boolean) : []),
       el('button.quiet.edit', { onclick: () => { editing = !editing; chosen = -1; document.body.classList.toggle('editing', editing); build(); } }, editing ? 'Done' : 'Edit layout'));
   }

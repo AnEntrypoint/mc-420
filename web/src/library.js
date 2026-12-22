@@ -1,5 +1,5 @@
 import { call, wire, on } from './wire.js';
-import { loadPerformance, saveOnInstrument } from './surface.js';
+import { holdable, loadPerformance, saveOnInstrument } from './surface.js';
 import { undoAction } from './setup.js';
 import { el, toast, trouble, askText, pickFile, bytesText, sheet } from './dom.js';
 
@@ -37,7 +37,7 @@ function kitSheet(kit) {
   sheet(kit.title + ' samples', (close) => el('div', {}, el('div.row', {},
     el('button', { onclick: async () => { close(); const title = await askText('Rename kit', kit.title, 'Rename'); if (title) call('kits.title', { kit: kit.kit, title }).then(() => toast('Renamed', undoAction())).catch(trouble); } }, 'Rename'),
     el('button', { onclick: () => download('kit', kit.kit).catch(trouble) }, 'Download'),
-    kit.changed ? el('button', { onclick: () => { close(); call('kits.reset', { kit: kit.kit }).then(() => toast('Factory sounds are back. They play after the sound restarts.', undoAction())).catch(trouble); } }, 'Back to factory') : null), el('p.hint', {}, 'Choose a pad to put your own sound on it, or drop files here to fill pads in order. Any audio file the browser can play will do.'),
+    kit.changed ? holdable(el('button.danger', {}, 'Back to factory'), 'bring the factory sounds back', () => { close(); call('kits.reset', { kit: kit.kit }).then(() => toast('Factory sounds are back. They play after the sound restarts.', undoAction())).catch(trouble); }) : null), el('p.hint', {}, 'Choose a pad to put your own sound on it, or drop files here to fill pads in order. Any audio file the browser can play will do.'),
     el('div.grid.c5.kit', {
       ondragover: (e) => e.preventDefault(),
       ondrop: async (e) => { e.preventDefault(); const files = [...e.dataTransfer.files], first = +(e.target.closest('[data-slot]')?.dataset.slot ?? 0); close(); try { for (let i = 0; i < files.length && first + i < 25; i++) await putSample(kit.kit, first + i, files[i]); } catch (x) { trouble(x); } },
@@ -49,10 +49,10 @@ export function libraryView() {
   const row = (p) => {
     const name = p.title || p.name;
     return el('li', {}, el('span', {}, name, el('small', {}, p.bpm.toFixed(1) + ' BPM, ' + p.loops + (p.loops === 1 ? ' loop, ' : ' loops, ') + bytesText(p.bytes))),
-      p.button >= 0 ? el('button.main', { onclick: () => { toast('Loading ' + name); loadPerformance(p.button).catch(trouble); } }, 'Load') : null,
+      p.button >= 0 ? holdable(el('button.main', {}, 'Load'), 'load ' + name, () => { toast('Loading ' + name); loadPerformance(p.button).catch(trouble); }) : null,
       el('button', { onclick: async () => { const title = await askText('Rename', name, 'Rename'); if (title) call('drive.title', { name: p.name, title }).then(() => toast('Renamed', undoAction())).catch(trouble); } }, 'Rename'),
       el('button', { onclick: () => download('performance', p.name).catch(trouble) }, 'Download'),
-      el('button.danger', { onclick: () => call('drive.delete', { name: p.name }).then(() => toast('Deleted ' + name, undoAction())).catch(trouble) }, 'Delete'));
+      holdable(el('button.danger', {}, 'Delete'), 'delete ' + name, () => call('drive.delete', { name: p.name }).then(() => toast('Deleted ' + name, undoAction())).catch(trouble)));
   };
   async function refresh() {
     if (!wire.paired) { performances.replaceChildren(el('div.empty', {}, el('p', {}, 'Pair this browser to see saved performances and kits.'), el('button.main', { onclick: () => document.dispatchEvent(new CustomEvent('needpair')) }, 'Pair this browser'))); kits.replaceChildren(); recordings.replaceChildren(); return; }
