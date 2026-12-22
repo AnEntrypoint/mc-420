@@ -132,6 +132,19 @@ if(ALOOP_LTO)
     set_property(TARGET aloop PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
   endif()
 endif()
+set(ALOOP_PGO "" CACHE STRING "profile pass for aloop's own sources: generate builds an instrumented aloop, the aloop_pgo_train target plays the KO rig jam on it, use rebuilds aloop from that profile")
+set(ALOOP_PGO_SECONDS 120 CACHE STRING "length in seconds of the jam that aloop_pgo_train plays")
+if(ALOOP_PGO STREQUAL "generate")
+  target_compile_options(aloop PRIVATE -fprofile-generate -fprofile-update=prefer-atomic)
+  target_link_options(aloop PRIVATE -fprofile-generate -fprofile-update=prefer-atomic)
+elseif(ALOOP_PGO STREQUAL "use")
+  target_compile_options(aloop PRIVATE -fprofile-use -fprofile-partial-training -fprofile-correction -Wno-missing-profile)
+endif()
+add_custom_target(aloop_pgo_train
+  COMMAND sh ${CMAKE_SOURCE_DIR}/../tools/host-build/pgo-train.sh $<TARGET_FILE:aloop> ${CMAKE_BINARY_DIR}/CMakeFiles/aloop.dir ${CMAKE_BINARY_DIR}/pgo-train ${ALOOP_PGO_SECONDS}
+  DEPENDS aloop
+  USES_TERMINAL
+  VERBATIM)
 
 set(ALOOP_SURGE_SOURCE "" CACHE PATH "Surge XT source tree from tools/surge/fetch-surge.sh; when set, surge-common is built and linked as the keybed synth")
 set(ALOOP_SURGE_PGO "" CACHE STRING "profile pass for the Surge tree only: generate, train with surge_bench, then use")
