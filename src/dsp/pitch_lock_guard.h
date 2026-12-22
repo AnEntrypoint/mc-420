@@ -25,13 +25,14 @@ public:
     static constexpr int kKnownPitchSlots = 8;
     static constexpr float kReferenceUpdateSeconds = 64.0f / 48000.0f;
 
-    PitchLockGuard() {}
-    explicit PitchLockGuard(const Params& p) : m_p(p) {}
+    PitchLockGuard() { refreshThresholds(); }
+    explicit PitchLockGuard(const Params& p) : m_p(p) { refreshThresholds(); }
 
     float anchor() const { return m_anchor; }
 
     void setUpdateInterval(float seconds) {
         m_updateScale = seconds > 0.0f ? seconds / kReferenceUpdateSeconds : 1.0f;
+        refreshThresholds();
     }
 
     float update(float rawFreq) {
@@ -44,7 +45,7 @@ public:
             m_candidate = 0.0f;
             m_streak = 0;
             m_silence++;
-            if (m_silence >= updates(p.silenceResetBlocks)) {
+            if (m_silence >= m_t.silenceReset) {
                 m_anchor = 0.0f;
                 m_candidate = 0.0f;
                 m_streak = 0;
@@ -61,13 +62,13 @@ public:
                     m_candidate = rawFreq;
                     m_streak = 1;
                 }
-                int requiredStreak = updates(p.freshOnsetConfirmBlocks);
+                int requiredStreak = m_t.freshOnsetConfirm;
                 if (m_prevAnchor > 0.0f) {
                     float prevAnchorRatio = rawFreq / m_prevAnchor;
                     bool octaveJumpVsPrevAnchor =
                         prevAnchorRatio < p.freshOnsetOctaveHalfRatio ||
                         prevAnchorRatio > 1.0f / p.freshOnsetOctaveHalfRatio;
-                    if (octaveJumpVsPrevAnchor && !knownPitch(rawFreq)) requiredStreak = updates(p.octaveHardConfirmBlocks);
+                    if (octaveJumpVsPrevAnchor && !knownPitch(rawFreq)) requiredStreak = m_t.octaveHardConfirm;
                 }
                 if (m_streak >= requiredStreak) {
                     m_anchor = rawFreq;
@@ -78,7 +79,7 @@ public:
             } else {
                 bool plausibleVsAnchor = rawFreq < m_anchor * p.jumpMaxRatio && rawFreq > m_anchor / p.jumpMaxRatio;
                 if (plausibleVsAnchor) {
-                    const float c = coefficient(p.anchorSmoothCoeff);
+                    const float c = m_t.anchorSmooth;
                     m_anchor = m_anchor * (1.0f - c) + rawFreq * c;
                     m_candidate = 0.0f;
                     m_streak = 0;
@@ -97,9 +98,9 @@ public:
                     bool octaveSuspicious =
                         (octaveRatioUp < p.octaveToleranceRatio && octaveRatioUp > 1.0f / p.octaveToleranceRatio) ||
                         (octaveRatioDown < p.octaveToleranceRatio && octaveRatioDown > 1.0f / p.octaveToleranceRatio);
-                    int requiredStreak = updates(octaveSuspicious ? p.octaveHardConfirmBlocks : p.octaveConfirmBlocks);
+                    int requiredStreak = octaveSuspicious ? m_t.octaveHardConfirm : m_t.octaveConfirm;
                     if (m_streak >= requiredStreak) {
-                        const float c = coefficient(p.confirmedJumpSmoothCoeff);
+                        const float c = m_t.confirmedJumpSmooth;
                         m_anchor = m_anchor * (1.0f - c) + rawFreq * c;
                         m_candidate = rawFreq;
                         m_streak = requiredStreak - 1;
@@ -112,8 +113,27 @@ public:
     }
 
 private:
+    struct ScaledThresholds {
+        int silenceReset;
+        int freshOnsetConfirm;
+        int octaveHardConfirm;
+        int octaveConfirm;
+        float anchorSmooth;
+        float confirmedJumpSmooth;
+    };
+
     Params m_p;
     float m_updateScale = 1.0f;
+    ScaledThresholds m_t{};
+
+    void refreshThresholds() {
+        m_t.silenceReset = updates(m_p.silenceResetBlocks);
+        m_t.freshOnsetConfirm = updates(m_p.freshOnsetConfirmBlocks);
+        m_t.octaveHardConfirm = updates(m_p.octaveHardConfirmBlocks);
+        m_t.octaveConfirm = updates(m_p.octaveConfirmBlocks);
+        m_t.anchorSmooth = coefficient(m_p.anchorSmoothCoeff);
+        m_t.confirmedJumpSmooth = coefficient(m_p.confirmedJumpSmoothCoeff);
+    }
 
     int updates(int referenceBlocks) const {
         if (m_updateScale == 1.0f) return referenceBlocks;
