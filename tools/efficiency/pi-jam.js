@@ -42,6 +42,7 @@ function status() {
   const midi = net.connect({ host, port: 9401 });
   await new Promise((resolve, reject) => { midi.once('connect', resolve); midi.once('error', reject); });
   midi.setNoDelay(true);
+  midi.write(Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''));
   const send = (...bytes) => midi.write(Buffer.from(bytes));
   const tap = async (n, ms = 40) => { send(0x90, n, 127); await sleep(ms); send(0x80, n, 0); };
   const play = async (n, ms) => { send(0x91, n, 60 + Math.floor(random() * 60)); await sleep(ms); send(0x81, n, 0); };

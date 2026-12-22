@@ -29,7 +29,7 @@ let masterLenNow = 0;
 
 function openInject() {
   return new Promise((resolve, reject) => {
-    const sock = net.connect({ host, port: 9401 }, () => resolve(sock));
+    const sock = net.connect({ host, port: 9401 }, () => { sock.write(Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : '')); resolve(sock); });
     sock.setTimeout(5000);
     sock.on('timeout', () => { sock.destroy(); reject(new Error(`connect to ${host}:9401 timed out`)); });
     sock.on('error', reject);

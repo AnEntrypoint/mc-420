@@ -24,7 +24,7 @@ function status() {
 }
 (async () => {
   const sock = await new Promise((resolve, reject) => {
-    const c = net.connect({ host, port: 9401 }, () => resolve(c));
+    const c = net.connect({ host, port: 9401 }, () => { c.write(Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : '')); resolve(c); });
     c.setTimeout(10000);
     c.on('timeout', () => reject(new Error('tcp/9401 timed out')));
     c.on('error', reject);

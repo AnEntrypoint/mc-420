@@ -81,7 +81,7 @@ const cardName = (index) => {
 
 const sendBytes = (bytes) => new Promise((resolve, reject) => {
   const sock = net.connect({ host: opts.host, port: kMidiPort }, () => {
-    sock.write(Buffer.from(bytes), (err) => {
+    sock.write(Buffer.concat([Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''), Buffer.from(bytes)]), (err) => {
       if (err) return reject(err);
       sock.end();
     });
