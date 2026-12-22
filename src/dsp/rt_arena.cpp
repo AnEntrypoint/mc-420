@@ -36,8 +36,8 @@ std::atomic<size_t> g_used{0};
 thread_local bool t_active = false;
 
 int classFor(size_t total) {
-    int shift = kMinShift;
-    while (shift <= kMaxShift && ((size_t)1 << shift) < total) shift++;
+    if (total <= ((size_t)1 << kMinShift)) return 0;
+    const int shift = 64 - __builtin_clzll((unsigned long long)(total - 1));
     return shift > kMaxShift ? -1 : shift - kMinShift;
 }
 
