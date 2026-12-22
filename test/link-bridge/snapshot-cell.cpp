@@ -64,6 +64,8 @@ private:
     aloop::LinkSnapshot buffers_[2];
 };
 
+constexpr int64_t kMicrosBetweenPairs = 20;
+
 struct Tally {
     long reads = 0;
     long torn = 0;
@@ -96,11 +98,12 @@ Tally pairedPublishesAgainstReaders(Publish publish, Read read, int64_t forMicro
     std::thread clock(reader);
     int64_t k = 1;
     const int64_t until = monotonicMicros() + forMicros;
-    while (monotonicMicros() < until) {
-        for (int burst = 0; burst < 64; burst++) {
-            publish(snapshotNumbered(k++));
-            publish(snapshotNumbered(k++));
-        }
+    int64_t now = monotonicMicros();
+    while (now < until) {
+        publish(snapshotNumbered(k++));
+        publish(snapshotNumbered(k++));
+        const int64_t nextPair = monotonicMicros() + kMicrosBetweenPairs;
+        while ((now = monotonicMicros()) < nextPair) {}
     }
     running.store(false);
     audio.join();
@@ -130,6 +133,7 @@ int main(int argc, char** argv) {
         1500000);
     report("seqlock", seqlock);
     check(seqlock.reads > 10000 && seqlock.writes > 10000, "readers and the writer overlapped");
+    check(seqlock.fallbacks < seqlock.reads, "most reads find no publish in progress");
     check(seqlock.torn == 0, "no read returned fields from two different publishes");
     check(cell.publishedWrites() == (uint32_t)(seqlock.writes + 1), "every publish counted once");
 
