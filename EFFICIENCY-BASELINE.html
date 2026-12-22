@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c066174b02a365bd26e593e1c6d87c8524dd914d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=b24e85d18c36373b757f1665cfce32d8c661fabc">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -353,6 +353,52 @@
 </table>
 
 <p>The output is the same to the last bit: 70 s of all sixteen engines with four voices and every dial swept have one SHA-256 before and after (<code class="language-plaintext highlighter-rouge">surge_bench 4 64 48000 16 0 0 &lt;file&gt;</code> writes the render). Four voices cost 9 to 19 % less on the host, by engine.</p>
+
+<p>ARM instructions for one held voice of the default patch, 64-sample block, before (048abf74) and with the four patches (80a82b01):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>part</th>
+      <th style="text-align: right">before</th>
+      <th style="text-align: right">now</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>reverb</td>
+      <td style="text-align: right">35.4 k</td>
+      <td style="text-align: right">14.0 k</td>
+    </tr>
+    <tr>
+      <td>engine <code class="language-plaintext highlighter-rouge">process()</code> with the halfband filters</td>
+      <td style="text-align: right">19.1 k</td>
+      <td style="text-align: right">14.1 k</td>
+    </tr>
+    <tr>
+      <td>oscillator resampler</td>
+      <td style="text-align: right">12.7 k</td>
+      <td style="text-align: right">7.2 k</td>
+    </tr>
+    <tr>
+      <td>ladder filter</td>
+      <td style="text-align: right">20.5 k</td>
+      <td style="text-align: right">20.5 k</td>
+    </tr>
+    <tr>
+      <td>oscillator</td>
+      <td style="text-align: right">18.2 k</td>
+      <td style="text-align: right">18.2 k</td>
+    </tr>
+    <tr>
+      <td>whole synth</td>
+      <td style="text-align: right">169.3 k</td>
+      <td style="text-align: right">137.2 k</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Averaged over the sixteen engines on the host, 64-sample block: one voice 28.9 to 24.0 us, four 59.0 to 47.8 us, eight 82.0 to 64.0 us.</p>
 
 <p>A fourth patch, <code class="language-plaintext highlighter-rouge">twist-longer-chunks</code>, renders engines 1 to 5, 7, 8 and 13 in chunks of 8 samples instead of 4 (the voice was written for 12). That is not bit-identical. Over six random seeds the level of those engines moves by at most 0.10 dB, and the largest change in any third-octave band is 0.65 dB (engine 8, 159 Hz). Additive goes from 71.7 to 55.9 us and swarm from 69.8 to 52.1 us per block with four voices; they were the two dearest engines, so the worst engine goes from 70 to 59 us. The other engines stay at 4: the default one gained 3.7 dB at 8 kHz, and engines 10 and 12 moved by 2 to 3 dB in one band.</p>
 
