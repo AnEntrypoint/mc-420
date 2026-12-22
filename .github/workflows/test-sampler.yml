@@ -1,0 +1,89 @@
+name: test-sampler
+
+on:
+  push:
+    paths: &paths
+      - 'src/dsp/sampler/**'
+      - 'src/dsp/spsc_ring.h'
+      - 'src/dsp/sample_pool.h'
+      - 'src/dsp/sample_pool.cpp'
+      - 'test/sampler-event-ring/**'
+      - 'test/sampler-interp/**'
+      - 'tools/sampler-bench/**'
+      - '.github/workflows/test-sampler.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  event-ring-tsan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 10^7 numbered events through the sampler ring and 400000 notes from a second thread, under ThreadSanitizer
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=thread -Wall -Wextra -Werror -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/event-ring"
+          setarch "$(uname -m)" -R "$RUNNER_TEMP/event-ring"
+
+  event-ring-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The same ring as a stress run on Armv8, 10^8 numbered events and 4x10^6 notes
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/event-ring"
+          "$RUNNER_TEMP/event-ring" 10
+
+  interpolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: White noise at +7 and -5 semitones, droop and images against linear, the root key bit for bit
+        run: |
+          g++ -std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src/dsp test/sampler-interp/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/sampler-interp"
+          "$RUNNER_TEMP/sampler-interp"
+
+  instructions:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind
+
+      - name: Instructions per 64-frame block before and after 5ea5ad6d, drums, transposed keys and 1/32 repeats
+        run: |
+          before="$RUNNER_TEMP/before"
+          mkdir -p "$before/sampler"
+          git show 5ea5ad6d~1:src/dsp/sampler/sampler.h > "$before/sampler/sampler.h"
+          git show 5ea5ad6d~1:src/dsp/sample_pool.h > "$before/sample_pool.h"
+          git show 5ea5ad6d~1:src/dsp/sample_pool.cpp > "$before/sample_pool.cpp"
+          for cpu in cortex-a53 cortex-a76; do
+            g++ -std=c++17 -O3 -mcpu=$cpu -I "$before" tools/sampler-bench/bench.cpp "$before/sample_pool.cpp" -o "$RUNNER_TEMP/bench-before-$cpu"
+            g++ -std=c++17 -O3 -mcpu=$cpu -I src/dsp tools/sampler-bench/bench.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/bench-after-$cpu"
+          done
+          blocks=7500
+          printf '%-10s %-8s %14s %14s %8s\n' cpu scenario before after ratio | tee -a "$GITHUB_STEP_SUMMARY"
+          for cpu in cortex-a53 cortex-a76; do
+            for scenario in drums keys repeat; do
+              refs() { valgrind --tool=callgrind --toggle-collect='measured_*' --callgrind-out-file=/dev/null "$1" "$scenario" "$blocks" 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g'; }
+              b=$(refs "$RUNNER_TEMP/bench-before-$cpu")
+              a=$(refs "$RUNNER_TEMP/bench-after-$cpu")
+              awk -v cpu="$cpu" -v s="$scenario" -v b="$b" -v a="$a" -v n="$blocks" 'BEGIN { printf "%-10s %-8s %14.0f %14.0f %8.3f\n", cpu, s, b / n, a / n, a / b }' | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
