@@ -16,6 +16,10 @@ for side in before after; do
   mkdir -p "$OUT/$side"
   git archive "$rev" effects/home/faust | tar -x -C "$OUT/$side"
   S="$OUT/$side/effects/home/faust"
+  if [ "$side" = after ] && [ -d test/lofi-math/candidate ]; then
+    cp test/lofi-math/candidate/* "$S/"
+    echo "after side overlays test/lofi-math/candidate: $(ls test/lofi-math/candidate | tr '\n' ' ')" | tee -a "$OUT/sides.txt"
+  fi
   faust -lang cpp $FAUST_FLAGS -cn "GuitarLofiFx_$side" -I "$S" "$S/guitar_lofi_fx.dsp" -o "$OUT/$side/gen_lfx.cpp"
   for stage in flanger:StageFlanger phaser:StagePhaser distortion:StageDistortion bitcrush:StageBitcrush; do
     faust -lang cpp $FAUST_FLAGS -cn "${stage#*:}_$side" -I "$S" "$S/${stage%%:*}.dsp" -o "$OUT/$side/gen_${stage%%:*}.cpp"
