@@ -11,6 +11,7 @@ touch "$R5/bcm2712-rpi-5-b.dtb" "$R5/boot/vmlinuz-rpi" "$R5/boot/initramfs-rpi" 
 printf 'include usercfg.txt\n' > "$R5/config.txt"
 printf 'enable_uart=1\n' > "$R5/usercfg.txt"
 printf 'isolcpus=domain,managed_irq,1,3 ip=192.168.137.100:::255.255.255.0:aloop:eth0:off\n' > "$R5/cmdline.txt"
+printf 'depend() { need localmount; before autoap networking sshd; }\n' > "$T/ovl/etc/init.d/aloop"
 ( cd "$T/ovl" && touch etc/local.d/10-rt-tune.start etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh etc/runlevels/default/aloop && tar -czf "$R5/aloop.apkovl.tar.gz" . )
 ( cd "$T/root" && tar -czf aloop-netboot-pi5.tar.gz aloop-netboot-pi5 && python3 -c "import zipfile; z = zipfile.ZipFile('$T/art.zip', 'w'); z.write('aloop-netboot-pi5.tar.gz'); z.close()" )
 cat > "$T/bin/gh" <<EOF
