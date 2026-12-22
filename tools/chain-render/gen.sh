@@ -6,11 +6,12 @@ OUT=build/chain-render
 mkdir -p "$OUT"
 
 F="-vec -fun -dfs -vs 32 -nvi -ct 0"
+SCALAR="-scal -mcd 0 -nvi -ct 0"
 I="-I . -I dsp -I effects/home/faust -I tools/chain-render"
 
-faust $F -lang cpp -cn AloopPreDsp   $I dsp/aloop_pre.dsp                       -o "$OUT/gen_pre.cpp"
-faust $F -lang cpp -cn AloopPreBypassDsp $I tools/chain-render/aloop_pre_bypass.dsp -o "$OUT/gen_pre_bypass.cpp"
-faust $F -lang cpp -cn AloopPreCleanDsp  $I tools/chain-render/aloop_pre_clean.dsp  -o "$OUT/gen_pre_clean.cpp"
+faust $SCALAR -lang cpp -cn AloopPreDsp   $I dsp/aloop_pre.dsp                       -o "$OUT/gen_pre.cpp"
+faust $SCALAR -lang cpp -cn AloopPreBypassDsp $I tools/chain-render/aloop_pre_bypass.dsp -o "$OUT/gen_pre_bypass.cpp"
+faust $SCALAR -lang cpp -cn AloopPreCleanDsp  $I tools/chain-render/aloop_pre_clean.dsp  -o "$OUT/gen_pre_clean.cpp"
 faust $F -lang cpp -cn AloopPostDsp  $I dsp/aloop_post.dsp                      -o "$OUT/gen_post.cpp"
 
 awk '

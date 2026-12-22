@@ -54,26 +54,39 @@ set(DSP_SOURCES
   main.cpp
 )
 
-if(NOT EXISTS ${CMAKE_BINARY_DIR}/loop_pre.cpp OR NOT EXISTS ${CMAKE_BINARY_DIR}/loop_post.cpp)
-  find_program(FAUST_BIN faust)
-  if(FAUST_BIN)
-    add_custom_command(
-      OUTPUT  ${CMAKE_BINARY_DIR}/loop_pre.cpp
-      COMMAND ${FAUST_BIN} -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn AloopPreDsp -I ${CMAKE_SOURCE_DIR}/../dsp -I ${CMAKE_SOURCE_DIR}/../effects/home/faust ${CMAKE_SOURCE_DIR}/../dsp/aloop_pre.dsp -o ${CMAKE_BINARY_DIR}/loop_pre.cpp
-      DEPENDS ${CMAKE_SOURCE_DIR}/../dsp/aloop_pre.dsp ${CMAKE_SOURCE_DIR}/../dsp/loop.dsp ${CMAKE_SOURCE_DIR}/../dsp/effects_runtime_pre.dsp
-      COMMENT "Compiling the Faust home stack pre-delayverb half (dsp/aloop_pre.dsp) to C++")
-    add_custom_command(
-      OUTPUT  ${CMAKE_BINARY_DIR}/loop_post.cpp
-      COMMAND ${FAUST_BIN} -lang cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -cn AloopPostDsp -I ${CMAKE_SOURCE_DIR}/../dsp -I ${CMAKE_SOURCE_DIR}/../effects/home/faust ${CMAKE_SOURCE_DIR}/../dsp/aloop_post.dsp -o ${CMAKE_BINARY_DIR}/loop_post.cpp
-      DEPENDS ${CMAKE_SOURCE_DIR}/../dsp/aloop_post.dsp ${CMAKE_SOURCE_DIR}/../dsp/effects_runtime_post.dsp
-      COMMENT "Compiling the Faust home stack post-delayverb half (dsp/aloop_post.dsp) to C++")
-    add_custom_target(faust_loop DEPENDS ${CMAKE_BINARY_DIR}/loop_pre.cpp ${CMAKE_BINARY_DIR}/loop_post.cpp)
-  else()
-    message(FATAL_ERROR "loop_pre.cpp/loop_post.cpp not pre-generated and faust not found — pre-generate them or install faust")
-  endif()
-else()
-  add_custom_target(faust_loop)
+get_filename_component(ALOOP_REPO_DIR ${CMAKE_SOURCE_DIR}/.. ABSOLUTE)
+set(ALOOP_FAUST_SCALAR -scal -mcd 0 -nvi -ct 0)
+set(ALOOP_FAUST_VECTOR -vec -fun -dfs -vs 32 -nvi -ct 0)
+find_program(FAUST_BIN faust)
+set(ALOOP_FAUST_GENERATE_DEFAULT OFF)
+if(FAUST_BIN AND NOT (EXISTS ${CMAKE_BINARY_DIR}/loop_pre.cpp AND EXISTS ${CMAKE_BINARY_DIR}/loop_post.cpp))
+  set(ALOOP_FAUST_GENERATE_DEFAULT ON)
 endif()
+option(ALOOP_FAUST_GENERATE "generate every Faust stage with faust during the build; OFF takes the C++ that CI pre-generates into the build directory" ${ALOOP_FAUST_GENERATE_DEFAULT})
+file(GLOB ALOOP_FAUST_SOURCES CONFIGURE_DEPENDS ${ALOOP_REPO_DIR}/dsp/*.dsp ${ALOOP_REPO_DIR}/effects/home/faust/*.dsp ${ALOOP_REPO_DIR}/effects/home/faust/*.lib ${ALOOP_REPO_DIR}/effects/home/faust/*.h)
+set(ALOOP_FAUST_OUTPUTS "")
+function(aloop_faust_stage output class dsp)
+  set(generated ${CMAKE_BINARY_DIR}/${output})
+  if(ALOOP_FAUST_GENERATE)
+    if(NOT FAUST_BIN)
+      message(FATAL_ERROR "ALOOP_FAUST_GENERATE is ON but faust was not found")
+    endif()
+    add_custom_command(
+      OUTPUT ${generated}
+      COMMAND ${FAUST_BIN} -lang cpp ${ARGN} -cn ${class} -I dsp -I effects/home/faust ${dsp} -o ${generated}
+      COMMAND sh tools/faust-sites/remember-per-site.sh ${generated}
+      WORKING_DIRECTORY ${ALOOP_REPO_DIR}
+      DEPENDS ${ALOOP_FAUST_SOURCES} ${ALOOP_REPO_DIR}/tools/faust-sites/remember-per-site.sh
+      COMMENT "Generating ${output} (${class}) from ${dsp}"
+      VERBATIM)
+  elseif(NOT EXISTS ${generated})
+    message(FATAL_ERROR "${output} is not pre-generated in ${CMAKE_BINARY_DIR} and ALOOP_FAUST_GENERATE is OFF: pre-generate it or install faust")
+  endif()
+  set(ALOOP_FAUST_OUTPUTS ${ALOOP_FAUST_OUTPUTS} ${generated} PARENT_SCOPE)
+endfunction()
+aloop_faust_stage(loop_pre.cpp AloopPreDsp dsp/aloop_pre.dsp ${ALOOP_FAUST_SCALAR})
+aloop_faust_stage(loop_post.cpp AloopPostDsp dsp/aloop_post.dsp ${ALOOP_FAUST_VECTOR})
+add_custom_target(faust_loop DEPENDS ${ALOOP_FAUST_OUTPUTS})
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ALSA REQUIRED alsa)
