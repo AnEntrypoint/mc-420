@@ -20,6 +20,7 @@ BOOT="$WORK/boot"
 boot_tree_fetch  "$WORK" "$BOOT"
 boot_tree_apkovl "$WORK" "$BOOT"
 boot_tree_config "$BOOT"
+sed -i '/^dtparam=eth_max_speed=/d' "$BOOT/usercfg.txt"
 
 NBOVL="$WORK/nbovl"
 mkdir -p "$NBOVL"
@@ -77,7 +78,9 @@ done
 
 NETBOOT_SERVER="${NETBOOT_SERVER:-192.168.137.1}"
 NETBOOT_CLIENT_IP="${NETBOOT_CLIENT_IP:-$(printf '%s' "$NETBOOT_SERVER" | sed 's/\.[0-9][0-9]*$/.100/')}"
-NBCMD="$(sed -e "s/@NETBOOT_SERVER@/$NETBOOT_SERVER/g" -e "s/@NETBOOT_CLIENT_IP@/$NETBOOT_CLIENT_IP/g" "$ROOT/image/config/netboot-cmdline.txt" | tr '\n' ' ')"
+MODLOOP_NAME=modloop-rpi
+[ "$BOARD" = pi5 ] && MODLOOP_NAME=modloop-rpi-2712
+NBCMD="$(sed -e "s/@NETBOOT_SERVER@/$NETBOOT_SERVER/g" -e "s/@NETBOOT_CLIENT_IP@/$NETBOOT_CLIENT_IP/g" -e "s#/boot/modloop-rpi #/boot/$MODLOOP_NAME #" "$ROOT/image/config/netboot-cmdline.txt" | tr '\n' ' ')"
 if [ -f "$BOOT/cmdline.txt" ] && ! grep -q 'ip=' "$BOOT/cmdline.txt"; then
   _base="$(tr '\n' ' ' < "$BOOT/cmdline.txt")"
   printf '%s\n' "$(printf '%s %s' "$_base" "$NBCMD" | tr -s ' ' | sed 's/^ //;s/ $//')" \

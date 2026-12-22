@@ -13,6 +13,27 @@ board_supports_usb_gadget() {
     *) return 1 ;;
   esac
 }
+HERE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+REPO_DIR="$(CDPATH= cd -- "$HERE_DIR/.." && pwd)"
+AUDIO_SETUP="${AUDIO_SETUP:-}"
+audio_setup_tool() {
+  TABLE="$REPO_DIR/config/audio-setups.conf" sh "$HERE_DIR/audio-setup.sh" "$@"
+}
+default_audio_setup() {
+  case "$1" in
+    pi-zero2) echo codec-zero ;;
+    *) echo usb ;;
+  esac
+}
+SETUP="${AUDIO_SETUP:-$(default_audio_setup "$BOARD")}"
+elf_needs_met() {
+  _root="$1"; _elf="$2"
+  for _need in $(readelf -d "$_root/$_elf" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    case "$_need" in libc.musl-*|ld-musl-*) continue ;; esac
+    [ -e "$_root/usr/lib/$_need" ] || [ -e "$_root/lib/$_need" ] || { echo "$_need"; return 1; }
+  done
+  return 0
+}
 board_needs_dwc2_host() {
   case "$1" in
     pi3) return 0 ;;
@@ -32,12 +53,41 @@ validate_apkovl() {
   _gadget=""
   board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
   _opi=""
-  [ "$BOARD" = opi-prime ] && _opi="etc/init.d/aloop-wdt etc/local.d/05-pstore.start"
+  [ "$BOARD" = opi-prime ] && _opi="etc/local.d/05-pstore.start"
   for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap $_opi etc/aloop.conf etc/aloop-controls.conf \
-           etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
+           etc/runlevels/default/aloop etc/runlevels/boot/loopback \
+           etc/init.d/audio-setup etc/runlevels/default/audio-setup opt/aloop/audio-setup.sh \
+           etc/aloop-audio-setups.conf etc/aloop-audio-setup etc/aloop-board \
+           etc/init.d/stage-firewall etc/runlevels/default/stage-firewall etc/aloop-stage-firewall.nft \
+           etc/init.d/net-idle etc/runlevels/default/net-idle opt/aloop/net-idle.sh \
+           usr/sbin/nft usr/bin/amixer etc/local.d/90-boot-done.start; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
+  echo "$INV" | grep -q 'etc/init.d/aloop-wdt' && bad "apkovl still carries the busybox aloop-wdt service, which feeds while aloop hangs" || ok "apkovl: no blind watchdog feeder service"
+  SVC="$(mktemp -d)"
+  tar -xzf "$APKOVL_PATH" -C "$SVC" 2>/dev/null || true
+  for _s in aloop autoap net-idle; do
+    grep -q '^supervisor=supervise-daemon$' "$SVC/etc/init.d/$_s" 2>/dev/null && ok "service $_s is supervised (respawned when it dies)" \
+      || bad "service $_s is not supervised: OpenRC's default start-stop-daemon never respawns it"
+  done
+  grep -q '^healthcheck()' "$SVC/etc/init.d/aloop" 2>/dev/null && ok "aloop has a health check" || bad "aloop has no health check"
+  grep -q 'ALOOP_SHARED_POOL=' "$SVC/etc/init.d/aloop" 2>/dev/null && ok "aloop's sample pool lives in shared memory across a respawn" || bad "aloop service does not set ALOOP_SHARED_POOL"
+  grep -q '^respawn_delay=0' "$SVC/etc/init.d/aloop" 2>/dev/null && bad "respawn_delay=0 makes supervise-daemon refuse to start" || ok "aloop service has no respawn_delay=0"
+  grep -q '^hardware_watchdog = /dev/watchdog' "$SVC/etc/aloop.conf" 2>/dev/null && ok "aloop feeds the hardware watchdog" || bad "aloop.conf does not enable hardware_watchdog"
+  grep -q 'Match LocalAddress 192.168.4.0/24' "$SVC/etc/ssh/sshd_config.d/aloop-debug.conf" 2>/dev/null && ok "sshd refuses logins on the Wi-Fi subnet" || bad "sshd accepts root password logins on the Wi-Fi subnet"
+  grep -q 'iifname "wlan0" udp dport 4446 drop' "$SVC/etc/aloop-stage-firewall.nft" 2>/dev/null && grep -q 'iifname "wlan0" tcp dport 22 drop' "$SVC/etc/aloop-stage-firewall.nft" \
+    && ok "stage firewall drops SSH and the UDP control port on wlan0" || bad "stage firewall ruleset is missing a wlan0 drop"
+  for _t in usr/sbin/nft usr/bin/amixer; do
+    if [ -f "$SVC/$_t" ]; then
+      _miss=$(elf_needs_met "$SVC" "$_t") && ok "$_t finds every library it needs in the apkovl" || bad "$_t needs $_miss, which the apkovl lacks"
+    fi
+  done
+  [ "$(cat "$SVC/etc/aloop-board" 2>/dev/null)" = "$BOARD" ] && ok "apkovl names its board ($BOARD)" || bad "etc/aloop-board is not $BOARD"
+  [ "$(cat "$SVC/etc/aloop-audio-setup" 2>/dev/null)" = "$SETUP" ] && ok "apkovl audio setup is $SETUP" || bad "etc/aloop-audio-setup is not $SETUP"
+  TABLE="$SVC/etc/aloop-audio-setups.conf" sh "$HERE_DIR/audio-setup.sh" suits "$SETUP" "$BOARD" && ok "audio setup $SETUP is a row for $BOARD in the shipped table" \
+    || bad "audio setup $SETUP has no row for $BOARD in the shipped table"
+  rm -rf "$SVC"
   apkovl_packed_twice "$APKOVL_PATH" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"
   _wait=$(sound_waits_for_network "$APKOVL_PATH") && bad "apkovl: $_wait" || ok "apkovl: aloop starts before networking and sshd"
   if echo "$INV" | grep -q 'opt/aloop/aloop$'; then
@@ -118,6 +168,7 @@ if [ "$BOARD" = "opi-prime" ]; then
       grep -q 'isolcpus' "$MNT/boot/boot.cmd" 2>/dev/null && ok "boot.cmd sets isolcpus (RT core isolation)" \
         || bad "boot.cmd missing or without isolcpus tuning"
       [ -f "$MNT/boot/initramfs-opi" ] && ok "boot file: initramfs-opi (Alpine diskless initramfs)" || bad "missing boot file: initramfs-opi"
+      gzip -dc "$MNT/boot/initramfs-opi" 2>/dev/null | grep -aq '^self_recover() {' && ok "initramfs-opi reboots on a failed boot step" || bad "initramfs-opi still ends in a shell on a failed boot step"
       [ "$(dd if="$MNT/boot/modloop-opi" bs=1 count=4 2>/dev/null)" = "hsqs" ] && ok "boot file: modloop-opi is squashfs (kernel modules)" \
         || bad "missing or non-squashfs boot file: modloop-opi"
       unsquashfs -l "$MNT/boot/modloop-opi" 2>/dev/null | grep -q '^squashfs-root/modules/[^/]*/modules.dep$' \
@@ -192,6 +243,38 @@ else
         || ok "usercfg.txt omits dwc2 (BOARD=$BOARD)"
     fi
   fi
+  echo "$CFG" | grep -q '^include audio.txt$' && ok "usercfg.txt includes audio.txt (the audio setup's overlays)" || bad "usercfg.txt does not include audio.txt"
+  echo "$CFG" | grep -q '^dtparam=eth_led0=4$' && echo "$CFG" | grep -q '^dtparam=eth_led1=4$' && ok "Ethernet LEDs off" || bad "Ethernet LEDs left on"
+  echo "$CFG" | grep -q '^dtparam=eth_max_speed=100$' && ok "SD image links Ethernet at 100 Mb/s" || bad "SD image leaves Ethernet at gigabit"
+  case "$BOARD" in
+    pi-zero2) _fw="bootcode.bin start.elf fixup.dat bcm2710-rpi-zero-2-w.dtb" ;;
+    pi3) _fw="bootcode.bin start.elf fixup.dat" ;;
+    pi4) _fw="start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
+    pi5) _fw="bcm2712-rpi-5-b.dtb kernel_2712.img initramfs-rpi-2712 modloop-rpi-2712" ;;
+    *) _fw="" ;;
+  esac
+  for _f in $_fw; do
+    echo "$LIST" | grep -qi "^z:/$_f\$\|/$_f\$" && ok "BOARD=$BOARD boot file: $_f" || bad "BOARD=$BOARD boot file missing: $_f"
+  done
+  if [ -f "$HERE_DIR/check-rt-kernel.sh" ]; then
+    RTK="$(mktemp -d)"
+    mkdir -p "$RTK/boot"
+    mcopy -n -s z:/boot/. "$RTK/boot/" 2>/dev/null || true
+    mcopy -n z:/kernel_2712.img "$RTK/" 2>/dev/null || true
+    if _rt=$(sh "$HERE_DIR/check-rt-kernel.sh" "$RTK" 2>&1); then
+      echo "$_rt" | while read -r _l; do ok "PREEMPT_RT boot set: $_l"; done
+    else
+      bad "the image's kernel is not the pinned PREEMPT_RT kernel: $_rt"
+    fi
+    rm -rf "$RTK"
+  fi
+  _want_audio=$(audio_setup_tool config-lines "$SETUP" 2>/dev/null || true)
+  _have_audio=$(mtype z:audio.txt 2>/dev/null | tr -d '\r' || true)
+  [ "$_want_audio" = "$_have_audio" ] && ok "audio.txt holds the overlays of setup $SETUP" || bad "audio.txt is '$_have_audio', setup $SETUP wants '$_want_audio'"
+  [ "$(mtype z:audio-setup.txt 2>/dev/null | tr -d '\r\n')" = "$SETUP" ] && ok "audio-setup.txt names $SETUP" || bad "audio-setup.txt does not name $SETUP"
+  for _ov in $(printf '%s\n' "$_want_audio" | sed -n 's/^dtoverlay=\([^,]*\).*/\1/p'); do
+    echo "$LIST" | grep -qi "overlays/$_ov.dtbo\$" && ok "overlay $_ov.dtbo ships for setup $SETUP" || bad "overlay $_ov.dtbo is missing for setup $SETUP"
+  done
   CMD=$(mtype z:cmdline.txt 2>/dev/null || true)
   CMDNL=$(mtype z:cmdline.txt 2>/dev/null | tr -cd '\n' | wc -c | tr -d ' ')
   if [ "${CMDNL:-0}" -le 1 ]; then
@@ -201,6 +284,11 @@ else
   fi
   echo "$CMD" | grep -q 'panic=10' && ok "cmdline.txt reboots after a kernel panic" \
     || bad "cmdline.txt has no panic= -- a panic would wait for a power cycle"
+  if [ "$BOARD" = pi5 ]; then
+    mtype z:boot/initramfs-rpi-2712 2>/dev/null | gzip -dc 2>/dev/null | grep -aq '^self_recover() {' \
+      && ok "initramfs-rpi-2712 reboots on a failed boot step" || bad "initramfs-rpi-2712 still ends in a shell on a failed boot step"
+    echo "$CFG" | grep -q '^kernel=kernel_2712.img$' && ok "usercfg.txt boots the bcm2712 kernel on a Pi 5" || bad "usercfg.txt has no [pi5] kernel_2712.img"
+  fi
   mtype z:boot/initramfs-rpi 2>/dev/null | gzip -dc 2>/dev/null | grep -aq '^self_recover() {' \
     && ok "initramfs reboots on a failed boot step" || bad "initramfs still ends in a shell on a failed boot step"
   echo "$CMD" | grep -q 'isolcpus' && ok "cmdline.txt has isolcpus (RT core isolation)" \

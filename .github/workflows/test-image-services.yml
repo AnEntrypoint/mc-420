@@ -1,0 +1,103 @@
+name: test-image-services
+
+on:
+  push:
+    paths:
+      - 'image/audio-setup.sh'
+      - 'config/audio-setups.conf'
+      - 'image/net-idle.sh'
+      - 'image/fetch-alpine-tools.sh'
+      - 'image/lib-boot-tree.sh'
+      - 'image/initramfs-self-recovery.sh'
+      - 'image/config/init-self-recovery.sh'
+      - 'tools/netboot/etc/init.d/aloop'
+      - 'test/audio-setup-script/**'
+      - 'test/service-respawn/**'
+      - 'test/stage-firewall/**'
+      - 'test/net-idle/**'
+      - 'image/config/stage-firewall.nft'
+      - '.github/workflows/test-image-services.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audio-setup-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The audio setup row picks the card, the overlay and the mixer
+        run: sh test/audio-setup-script/run.sh
+      - name: Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down
+        run: sh test/net-idle/run.sh
+      - name: The device scripts parse under busybox ash
+        run: |
+          sudo apt-get install -y busybox >/dev/null
+          for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
+            busybox sh -n "$f" && echo "ok $f"
+          done
+
+  initramfs-watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: The self-recovery patch fits Alpine's init and marks four boot steps
+        run: |
+          sudo apt-get install -y cpio >/dev/null
+          curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-rpi-3.20.3-aarch64.tar.gz -o rpi.tar.gz
+          mkdir boot && tar -xzf rpi.tar.gz -C boot ./boot/initramfs-rpi
+          sh image/initramfs-self-recovery.sh boot/boot/initramfs-rpi
+          mkdir patched && cd patched
+          gzip -dc ../boot/boot/initramfs-rpi | python3 -I -c "import sys; d=sys.stdin.buffer.read(); sys.stdout.buffer.write(d[d.rfind(b'init' + bytes(1)) - 110:])" | cpio -id --quiet 2>/dev/null || true
+          ls -la
+          test "$(grep -c '^watchdog_progress$' init)" -eq 3
+          test "$(grep -c '^watchdog_progress_slow$' init)" -eq 1
+          test "$(grep -c '^watchdog_hand_over$' init)" -eq 2
+          grep -q 'watchdog -F -T 15 -t 5 /dev/watchdog' init
+          sh -n init
+          echo "init carries the 15 s watchdog, four progress marks (the package install gets 120 s) and two hand-overs"
+
+  stage-firewall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Over Wi-Fi a phone reaches neither SSH nor the reboot port; over the wire the lab reaches both; Link, telemetry and the token-gated tcp/9401 stay open
+        run: |
+          sudo apt-get install -y nftables >/dev/null
+          sudo sh test/stage-firewall/run.sh
+
+  stage-tools:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: nft and amixer, vendored the way the image does it, run on a bare Alpine with only their copied libraries
+        run: |
+          set -eu
+          ROOT="$PWD"
+          . image/lib-boot-tree.sh
+          OVL="$RUNNER_TEMP/ovl"
+          mkdir -p "$OVL/usr/lib"
+          cp vendor/lib-aarch64/*.so* "$OVL/usr/lib/"
+          boot_tree_stage_tools "$OVL" "$RUNNER_TEMP/work"
+          ls -la "$OVL/usr/sbin/nft" "$OVL/usr/bin/amixer"
+          docker run --rm -v "$OVL":/o alpine:3.20 sh -c '
+            set -e
+            export LD_LIBRARY_PATH=/o/usr/lib:/o/lib
+            /o/usr/sbin/nft --version
+            /o/usr/bin/amixer --version
+          '
+
+  service-respawn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: aloop under supervise-daemon respawns after kill -9 and after a hang, in an Alpine 3.20 container with OpenRC
+        run: |
+          docker run --rm --ulimit rtprio=95:95 --ulimit memlock=-1:-1 -v "$PWD":/w -w /w alpine:3.20 sh test/service-respawn/run.sh

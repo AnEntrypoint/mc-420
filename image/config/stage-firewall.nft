@@ -1,0 +1,7 @@
+table inet aloop_stage {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname "wlan0" tcp dport 22 drop
+		iifname "wlan0" udp dport 4446 drop
+	}
+}

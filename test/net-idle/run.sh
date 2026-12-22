@@ -1,0 +1,72 @@
+#!/bin/sh
+set -u
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+REPO="$(CDPATH= cd -- "$HERE/../.." && pwd)"
+T=$(mktemp -d)
+FAILED=0
+pass() { echo "PASS $*"; }
+fail() { echo "FAIL $*"; FAILED=1; }
+WATCHER=""
+cleanup() { [ -z "$WATCHER" ] || kill "$WATCHER" 2>/dev/null; rm -rf "$T"; }
+trap cleanup EXIT
+
+mkdir -p "$T/bin" "$T/net/wlan0/device/driver" "$T/net/eth0" "$T/rfkill/rfkill0" "$T/run" "$T/modules/brcmfmac"
+ln -s "$T/modules/brcmfmac" "$T/net/wlan0/device/driver/module"
+echo wlan > "$T/rfkill/rfkill0/type"
+echo 0 > "$T/rfkill/rfkill0/soft"
+echo 0 > "$T/net/eth0/carrier"
+printf 'console=serial0,115200\n' > "$T/cmdline"
+printf '[wifi]\nradio_idle_seconds = 3\nwired_carrier_seconds = 2\n' > "$T/aloop.conf"
+printf '{"link":{"peers":0}}' > "$T/run/status.json"
+: > "$T/calls"
+for tool in ip rc-service pkill; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$T" > "$T/bin/$tool"
+done
+printf '#!/bin/sh\necho "modprobe $*" >> "%s/calls"\ncase "$1" in -r) mv "%s/net/wlan0" "%s/wlan0.gone" ;; *) mv "%s/wlan0.gone" "%s/net/wlan0" ;; esac\n' "$T" "$T" "$T" "$T" "$T" > "$T/bin/modprobe"
+printf '#!/bin/sh\ncat "%s/stations" 2>/dev/null\n' "$T" > "$T/bin/iw"
+chmod +x "$T/bin/"*
+
+idle_env() {
+  env PATH="$T/bin:$PATH" CONF="$T/aloop.conf" RUN_DIR="$T/run" CMDLINE="$T/cmdline" SYS_NET="$T/net" SYS_RFKILL="$T/rfkill" POLL=1 WAKE_POLL=1 "$@"
+}
+wait_for() {
+  _n=0
+  while [ "$_n" -lt "$2" ]; do
+    eval "$1" && return 0
+    sleep 0.2
+    _n=$((_n + 1))
+  done
+  return 1
+}
+
+echo "aa:bb:cc:dd:ee:ff" > "$T/stations"
+idle_env sh "$REPO/image/net-idle.sh" run > "$T/log" 2>&1 &
+WATCHER=$!
+sleep 5
+grep -q "modprobe -r" "$T/calls" && fail "the radio went off while a station was attached" || pass "a station on the AP keeps the radio on"
+
+: > "$T/stations"
+printf '{"link":{"peers":2}}' > "$T/run/status.json"
+sleep 5
+grep -q "modprobe -r" "$T/calls" && fail "the radio went off with two Link peers" || pass "Link peers keep the radio on"
+
+printf '{"link":{"peers":0}}' > "$T/run/status.json"
+wait_for 'grep -q "modprobe -r brcmfmac" "$T/calls"' 40 && pass "no peer and no station for the idle time: the driver is unloaded" || fail "the radio stayed on with nothing using it"
+grep -q "rc-service autoap stop" "$T/calls" && pass "autoap is stopped before the radio goes off" || fail "autoap was not stopped"
+[ "$(cat "$T/rfkill/rfkill0/soft")" = 1 ] && pass "rfkill blocks the radio" || fail "rfkill left the radio unblocked"
+[ "$(cat "$T/run/wifi_role")" = off ] && pass "telemetry's wifi_role reads off" || fail "wifi_role is '$(cat "$T/run/wifi_role" 2>/dev/null)'"
+grep -q "ip link set eth0 down" "$T/calls" && pass "Ethernet with no cable is powered down" || fail "Ethernet with no cable stayed up"
+
+idle_env sh "$REPO/image/net-idle.sh" wake
+wait_for 'grep -q "rc-service autoap start" "$T/calls"' 25 && pass "the wake brings the radio back and starts autoap" || fail "the wake did not bring the radio back"
+grep -q "^modprobe brcmfmac" "$T/calls" && pass "the driver is loaded again" || fail "the driver was not loaded again"
+[ "$(cat "$T/rfkill/rfkill0/soft")" = 0 ] && pass "rfkill unblocks the radio" || fail "rfkill still blocks the radio"
+
+kill "$WATCHER" 2>/dev/null; WATCHER=""
+printf 'console=serial0 ip=10.0.0.2::10.0.0.1:255.255.255.0\n' > "$T/cmdline"
+: > "$T/calls"
+idle_env sh "$REPO/image/net-idle.sh" run > "$T/log2" 2>&1 &
+WATCHER=$!
+sleep 4
+grep -q "ip link set eth0 down" "$T/calls" && fail "a netbooted board powered down its boot link" || pass "a netbooted board keeps Ethernet up"
+exit $FAILED

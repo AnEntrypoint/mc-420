@@ -8,3 +8,12 @@ initial_turbo=60
 temp_soft_limit=70
 dtoverlay=disable-bt
 dtparam=i2c_arm=on
+dtparam=eth_led0=4
+dtparam=eth_led1=4
+dtparam=eth_max_speed=100
+include audio.txt
+
+[pi5]
+kernel=kernel_2712.img
+initramfs boot/initramfs-rpi-2712
+[all]
