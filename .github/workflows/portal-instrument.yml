@@ -1,0 +1,43 @@
+name: portal-instrument
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'portal/**'
+      - 'src/portal/**'
+      - 'test/portal/instrument.*'
+      - '.github/workflows/portal-instrument.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: portal-instrument-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrument:
+    name: the shipped portal drives the real aloop binary
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Newest green aloop binary on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          for workflow in pipeline.yml build-binary.yml; do
+            run=$(gh run list --workflow "$workflow" --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId // empty' 2>/dev/null || true)
+            [ -n "$run" ] || continue
+            if gh run download "$run" --name aloop-aarch64-musl --dir dl; then echo "aloop from $workflow run $run" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          done
+          exit 1
+      - name: Press, turn, hold and pair through the portal
+        run: sh test/portal/instrument.sh "$(find dl -type f -name aloop | head -1)" "$RUNNER_TEMP/portal"
