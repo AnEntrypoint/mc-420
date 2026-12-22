@@ -9,6 +9,10 @@ on:
       fault:
         type: string
         default: none
+      sounding:
+        description: 'run, or passed when this content already passed with sound'
+        type: string
+        default: passed
   workflow_dispatch:
     inputs:
       artifact-run:
@@ -45,31 +49,89 @@ jobs:
 
   sounding:
     name: with sound, the portal records a loop, keeps the beat and teaches a wired keyboard
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || inputs.sounding == 'run'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Content keys
+        id: keys
+        run: node tools/ci/plan.cjs keys | grep -E '^(aloop_host|portal_sound)=' | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: aloop
+        with:
+          path: dl
+          key: aloop-host-${{ steps.keys.outputs.aloop_host }}
+      - uses: ./.github/actions/ci-image
+        if: steps.aloop.outputs.cache-hit != 'true'
+        with:
+          flavor: ubuntu
+      - uses: actions/cache/restore@v4
+        id: ccache
+        if: steps.aloop.outputs.cache-hit != 'true'
+        with:
+          path: .ccache
+          key: ccache-portal-sound-none
+          restore-keys: |
+            ccache-portal-sound-
+            ccache-glibc-aloop-
+      - name: Build x86-64 aloop from this commit
+        if: steps.aloop.outputs.cache-hit != 'true'
+        env:
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+        run: |
+          tools/ci-image/run.sh -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_C_COMPILER_LAUNCHER "ccache -z > /dev/null; bash tools/host-build/build-device.sh $RUNNER_TEMP/build $RUNNER_TEMP/deps; ccache --print-stats > $RUNNER_TEMP/ccache-stats.txt; ccache -s"
+          mkdir -p dl
+          cp "$RUNNER_TEMP/build/aloop" dl/aloop
+      - name: Decide whether this compile cache replaces the stored one
+        id: keep
+        if: steps.aloop.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        env:
+          RESTORED: ${{ steps.ccache.outputs.cache-matched-key }}
+        run: |
+          case "$RESTORED" in ccache-portal-sound-*) ;; *) RESTORED= ;; esac
+          sh tools/ci/ccache-keep.sh "$RUNNER_TEMP/ccache-stats.txt" "$RESTORED" 24 | tee -a "$GITHUB_OUTPUT"
+          echo "now=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.keep.outputs.save == 'true'
+        with:
+          path: .ccache
+          key: ccache-portal-sound-${{ steps.keep.outputs.now }}
+      - uses: actions/cache/save@v4
+        if: steps.aloop.outputs.cache-hit != 'true'
+        with:
+          path: dl
+          key: aloop-host-${{ steps.keys.outputs.aloop_host }}
       - uses: actions/cache@v4
         with:
           path: .apt-debs
           key: apt-debs-device-shapes-vm-v1
-      - name: Newest x86-64 aloop that device-shapes built on main
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eu
-          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=aloop-x86_64-glibc-shapes&per_page=20" \
-            -q '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0] | "\(.workflow_run.id) \(.workflow_run.head_sha)"')
-          gh run download "${found%% *}" --name aloop-x86_64-glibc-shapes --dir dl
-          chmod 755 dl/aloop
-          echo "aloop built from ${found##* }" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Guest tools and kernel
         run: |
           sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
           echo "GUEST_KERNEL=$(sh test/device-shapes/guest-kernel.sh .apt-debs)" >> "$GITHUB_ENV"
       - name: Drive the sounding instrument
         run: sh test/portal/sounding.sh dl/aloop "$RUNNER_TEMP/sounding" "${{ inputs.fault || 'none' }}"
+      - name: Record that this content passed, only when a guest could judge it
+        id: judged
+        if: inputs.fault == 'none'
+        run: |
+          [ "$(cat "$RUNNER_TEMP/sounding/exit")" = 0 ] || exit 0
+          mkdir -p portal-sound-passed
+          echo "$GITHUB_SHA" > portal-sound-passed/commit
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.judged.outputs.passed == 'true' && inputs.sounding == 'run'
+        with:
+          path: portal-sound-passed
+          key: portal-sound-${{ steps.keys.outputs.portal_sound }}

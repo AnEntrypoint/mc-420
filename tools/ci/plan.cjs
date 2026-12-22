@@ -11,6 +11,8 @@ const TOOLCHAIN_PATHS = ['tools/ci-image', '.github/actions/ci-image'];
 const ALOOP_PATHS = ['src', 'effects/home/faust', 'tools/surge', 'tools/surge-bench', 'tools/ko-sync', 'tools/host-build', 'tools/pi-lane', 'tools/pi-window/power-sampler.c', 'tools/ci/build-aloop.sh', 'tools/ci/provenance.py', 'config/aloop.conf'];
 const CCACHE_FLAG_PATHS = ['src/CMakeLists.txt', 'src/faust_stages.cmake', 'tools/ci/build-aloop.sh'];
 const IMAGE_PATHS = ['image', 'kernel', 'tools/ci/build-board.sh', 'tools/ci/release-body.md', '.github/workflows/pipeline.yml'];
+const HOST_ALOOP_PATHS = ['src', 'effects/home/faust', 'tools/surge', 'tools/host-build'];
+const PORTAL_SOUND_PATHS = ['src/portal', 'portal', 'web', 'src/dsp', 'image', 'test/portal', 'config/aloop.conf', '.github/workflows/portal-instrument.yml'];
 const LV2_RECIPE_PATHS = ['tools/faust-pinned'];
 const REPO_REFERENCE = /\$\{?(?:ROOT|REPO)\}?\/([A-Za-z0-9_.\/-]+)/g;
 
@@ -54,6 +56,8 @@ function keys() {
     fetchcontent: linkFetchKey(),
     surge_source: keyOf('surge-source', ['tools/surge']),
     image: keyOf('image', imageInputs(), aloop, ...shippedBundles, salt),
+    aloop_host: keyOf('aloop-host', HOST_ALOOP_PATHS, toolchain.ubuntu),
+    portal_sound: keyOf('portal-sound', PORTAL_SOUND_PATHS),
     opi_base_sha256: opiPin.OPI_ARMBIAN_SHA256,
   };
   for (const b of bundles) out['lv2-' + b.artifact] = b.key;
@@ -84,6 +88,7 @@ function decide() {
     aloop: hit('aloop') ? 'cached' : 'build',
     lv2: matrixOf(k.bundles.filter((b) => b.shipped)),
     lv2dev: matrixOf(k.bundles.filter((b) => !b.shipped)),
+    sounding: cacheExists('portal-sound-' + k.portal_sound) ? 'passed' : 'run',
     image: buildsImages && !cacheExists('image-' + k.image) ? 'build' : 'skip',
   };
 }
