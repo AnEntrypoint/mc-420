@@ -1,0 +1,384 @@
+{
+  "kit": "psytrance",
+  "title": "Psytrance",
+  "tempo_bpm": 145,
+  "key": "F# minor (Phrygian)",
+  "sample_rate": 48000,
+  "bits": 16,
+  "channels": 1,
+  "base_note": 48,
+  "levels": "baked into each file; gain is a linear playback multiplier and 1.0 plays the file as stored",
+  "slots": {
+    "0": {
+      "file": "00-kick.wav",
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "gain": 1.0,
+      "sound": "tight psy kick tuned to F#1 (46 Hz): fast 1.5 kHz sweep, hard click, short tail",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#1",
+      "seconds": 0.344,
+      "peak_dbfs": -1.0,
+      "loudness_lufs": -8.5
+    },
+    "1": {
+      "file": "01-tick.wav",
+      "note": 49,
+      "key": "C#3",
+      "role": "rim",
+      "gain": 1.0,
+      "sound": "metallic tick rim",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.054,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -15.81
+    },
+    "2": {
+      "file": "02-snare.wav",
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "gain": 1.0,
+      "sound": "bright tight snare with plate",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.287,
+      "peak_dbfs": -3.53,
+      "loudness_lufs": -7.5
+    },
+    "3": {
+      "file": "03-clap.wav",
+      "note": 51,
+      "key": "D#3",
+      "role": "clap",
+      "gain": 1.0,
+      "sound": "five-burst crisp clap with long room",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.328,
+      "peak_dbfs": -3.1,
+      "loudness_lufs": -8.5
+    },
+    "4": {
+      "file": "04-snare-verb.wav",
+      "note": 52,
+      "key": "E3",
+      "role": "snare-alt",
+      "gain": 1.0,
+      "sound": "breakdown snare through a large reverb, tail cut short",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.328,
+      "peak_dbfs": -3.38,
+      "loudness_lufs": -7.5
+    },
+    "5": {
+      "file": "05-tom-fs2.wav",
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "gain": 1.0,
+      "sound": "FM tribal tom on F#2",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#2",
+      "seconds": 0.271,
+      "peak_dbfs": -3.23,
+      "loudness_lufs": -9.5
+    },
+    "6": {
+      "file": "06-hat-closed.wav",
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "gain": 1.0,
+      "sound": "crisp closed hat",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.08,
+      "peak_dbfs": -3.34,
+      "loudness_lufs": -18.5
+    },
+    "7": {
+      "file": "07-tom-a2.wav",
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "gain": 1.0,
+      "sound": "FM tribal tom on A2",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "A2",
+      "seconds": 0.246,
+      "peak_dbfs": -3.39,
+      "loudness_lufs": -9.5
+    },
+    "8": {
+      "file": "08-hat-tick.wav",
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "gain": 1.0,
+      "sound": "ultra-short noise tick",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.05,
+      "peak_dbfs": -2.67,
+      "loudness_lufs": -20.5
+    },
+    "9": {
+      "file": "09-tom-cs3.wav",
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "gain": 1.0,
+      "sound": "FM tribal tom on C#3",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "C#3",
+      "seconds": 0.221,
+      "peak_dbfs": -3.68,
+      "loudness_lufs": -9.5
+    },
+    "10": {
+      "file": "10-hat-open.wav",
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "gain": 1.0,
+      "sound": "short offbeat open hat",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.328,
+      "peak_dbfs": -5.78,
+      "loudness_lufs": -16.5
+    },
+    "11": {
+      "file": "11-kick-boom.wav",
+      "note": 59,
+      "key": "B3",
+      "role": "kick-alt",
+      "gain": 1.0,
+      "sound": "full-on boomy kick on F#1 for breakdowns",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#1",
+      "seconds": 0.328,
+      "peak_dbfs": -3.31,
+      "loudness_lufs": -8.5
+    },
+    "12": {
+      "file": "12-china.wav",
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "gain": 1.0,
+      "sound": "18-inch china cymbal, high-passed and driven",
+      "sources": [
+        "brd-china"
+      ],
+      "seconds": 0.656,
+      "peak_dbfs": -5.42,
+      "loudness_lufs": -14.5
+    },
+    "13": {
+      "file": "13-ride-bell.wav",
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "gain": 1.0,
+      "sound": "22-inch ride bell, high-passed",
+      "sources": [
+        "brd-ride-bell"
+      ],
+      "seconds": 0.41,
+      "peak_dbfs": -1.19,
+      "loudness_lufs": -17.5
+    },
+    "14": {
+      "file": "14-shaker.wav",
+      "note": 62,
+      "key": "D4",
+      "role": "shaker",
+      "gain": 1.0,
+      "sound": "tight synth shaker",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.1,
+      "peak_dbfs": -6.54,
+      "loudness_lufs": -20.5
+    },
+    "15": {
+      "file": "15-acid-blip.wav",
+      "note": 63,
+      "key": "D#4",
+      "role": "perc-1",
+      "gain": 1.0,
+      "sound": "303-style acid blip on F#3",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#3",
+      "seconds": 0.2,
+      "peak_dbfs": -5.97,
+      "loudness_lufs": -14.5
+    },
+    "16": {
+      "file": "16-fm-metal.wav",
+      "note": 64,
+      "key": "E4",
+      "role": "perc-2",
+      "gain": 1.0,
+      "sound": "inharmonic FM metal perc",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.23,
+      "peak_dbfs": -10.5,
+      "loudness_lufs": -14.5
+    },
+    "17": {
+      "file": "17-pew.wav",
+      "note": 65,
+      "key": "F4",
+      "role": "perc-3",
+      "gain": 1.0,
+      "sound": "pitch-dive pew tom",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.23,
+      "peak_dbfs": -9.28,
+      "loudness_lufs": -14.5
+    },
+    "18": {
+      "file": "18-glitch.wav",
+      "note": 66,
+      "key": "F#4",
+      "role": "perc-4",
+      "gain": 1.0,
+      "sound": "gated 6-bit noise glitch",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.12,
+      "peak_dbfs": -1.22,
+      "loudness_lufs": -14.5
+    },
+    "19": {
+      "file": "19-bass-fs1.wav",
+      "note": 67,
+      "key": "G4",
+      "role": "bass",
+      "gain": 1.0,
+      "sound": "rolling psy bass note on F#1, one sixteenth long",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#1",
+      "seconds": 0.17,
+      "peak_dbfs": -1.07,
+      "loudness_lufs": -9.5
+    },
+    "20": {
+      "file": "20-acid-stab.wav",
+      "note": 68,
+      "key": "G#4",
+      "role": "stab",
+      "gain": 1.0,
+      "sound": "screaming acid squelch on F#2",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "F#2",
+      "seconds": 0.451,
+      "peak_dbfs": -5.26,
+      "loudness_lufs": -12.5
+    },
+    "21": {
+      "file": "21-alien-sweep.wav",
+      "note": 69,
+      "key": "A4",
+      "role": "fx-1",
+      "gain": 1.0,
+      "sound": "FM sweep with rising modulator ratio",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.533,
+      "peak_dbfs": -9.94,
+      "loudness_lufs": -15.5
+    },
+    "22": {
+      "file": "22-zap.wav",
+      "note": 70,
+      "key": "A#4",
+      "role": "fx-2",
+      "gain": 1.0,
+      "sound": "long FM laser zap",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.4,
+      "peak_dbfs": -15.08,
+      "loudness_lufs": -14.5
+    },
+    "23": {
+      "file": "23-riser-1bar.wav",
+      "note": 71,
+      "key": "B4",
+      "role": "riser",
+      "gain": 1.0,
+      "sound": "one bar at 145 BPM noise and saw riser",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 1.655,
+      "peak_dbfs": -3.77,
+      "loudness_lufs": -13.5
+    },
+    "24": {
+      "file": "24-impact.wav",
+      "note": 72,
+      "key": "C5",
+      "role": "impact",
+      "gain": 1.0,
+      "sound": "sub-drop impact with reverb",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.738,
+      "peak_dbfs": -1.51,
+      "loudness_lufs": -8.5
+    }
+  },
+  "keys": {
+    "file": "keys.wav",
+    "root_note": 60,
+    "root_key": "C4",
+    "gain": 1.0,
+    "sound": "acid lead: saw through a resonant ladder filter with envelope and drive (C4)",
+    "sources": [
+      "synth"
+    ],
+    "seconds": 1.8,
+    "peak_dbfs": -11.66,
+    "loudness_lufs": -16.5
+  }
+}

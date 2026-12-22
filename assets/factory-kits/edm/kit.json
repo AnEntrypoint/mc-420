@@ -1,0 +1,384 @@
+{
+  "kit": "edm",
+  "title": "EDM",
+  "tempo_bpm": 126,
+  "key": "A minor",
+  "sample_rate": 48000,
+  "bits": 16,
+  "channels": 1,
+  "base_note": 48,
+  "levels": "baked into each file; gain is a linear playback multiplier and 1.0 plays the file as stored",
+  "slots": {
+    "0": {
+      "file": "00-kick.wav",
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "gain": 1.0,
+      "sound": "house kick tuned to A1 (55 Hz): sine sweep 900 to 170 to 55 Hz, beater click, tanh drive",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "A1",
+      "seconds": 0.37,
+      "peak_dbfs": -1.0,
+      "loudness_lufs": -6.9
+    },
+    "1": {
+      "file": "01-rim.wav",
+      "note": 49,
+      "key": "C#3",
+      "role": "rim",
+      "gain": 1.0,
+      "sound": "808-style rim: 1.72 kHz and 495 Hz partials with a noise click",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.132,
+      "peak_dbfs": -1.06,
+      "loudness_lufs": -12.37
+    },
+    "2": {
+      "file": "02-snare.wav",
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "gain": 1.0,
+      "sound": "tonal snare (195 Hz body, band noise) layered with a synth clap, short plate",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.308,
+      "peak_dbfs": -1.0,
+      "loudness_lufs": -6.37
+    },
+    "3": {
+      "file": "03-clap.wav",
+      "note": 51,
+      "key": "D#3",
+      "role": "clap",
+      "gain": 1.0,
+      "sound": "four-burst analog-style clap, 1.25 kHz band, room tail",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.352,
+      "peak_dbfs": -2.35,
+      "loudness_lufs": -7.37
+    },
+    "4": {
+      "file": "04-snare-room.wav",
+      "note": 52,
+      "key": "E3",
+      "role": "snare-alt",
+      "gain": 1.0,
+      "sound": "big-room snare: synth snare plus a real handclap through a large plate, tail cut short",
+      "sources": [
+        "synth",
+        "bp-handclap-vl2-rr1"
+      ],
+      "seconds": 0.352,
+      "peak_dbfs": -2.4,
+      "loudness_lufs": -6.37
+    },
+    "5": {
+      "file": "05-tom-a2.wav",
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "gain": 1.0,
+      "sound": "synth tom on A2",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "A2",
+      "seconds": 0.29,
+      "peak_dbfs": -2.48,
+      "loudness_lufs": -8.37
+    },
+    "6": {
+      "file": "06-hat-closed.wav",
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "gain": 1.0,
+      "sound": "808-style closed hat: six square oscillators plus noise, high-passed",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.088,
+      "peak_dbfs": -4.39,
+      "loudness_lufs": -16.9
+    },
+    "7": {
+      "file": "07-tom-c3.wav",
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "gain": 1.0,
+      "sound": "synth tom on C3",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "C3",
+      "seconds": 0.264,
+      "peak_dbfs": -2.52,
+      "loudness_lufs": -8.37
+    },
+    "8": {
+      "file": "08-hat-tick.wav",
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "gain": 1.0,
+      "sound": "very short tick hat",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.09,
+      "peak_dbfs": -3.02,
+      "loudness_lufs": -18.9
+    },
+    "9": {
+      "file": "09-tom-e3.wav",
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "gain": 1.0,
+      "sound": "synth tom on E3",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "E3",
+      "seconds": 0.238,
+      "peak_dbfs": -2.82,
+      "loudness_lufs": -8.37
+    },
+    "10": {
+      "file": "10-hat-open.wav",
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "gain": 1.0,
+      "sound": "808-style open hat",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.352,
+      "peak_dbfs": -5.64,
+      "loudness_lufs": -14.9
+    },
+    "11": {
+      "file": "11-kick-punch.wav",
+      "note": 59,
+      "key": "B3",
+      "role": "kick-alt",
+      "gain": 1.0,
+      "sound": "short punchy kick on A1 for doubles and fills",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "A1",
+      "seconds": 0.352,
+      "peak_dbfs": -1.88,
+      "loudness_lufs": -6.9
+    },
+    "12": {
+      "file": "12-crash.wav",
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "gain": 1.0,
+      "sound": "orchestral crash cymbal, high-passed and brightened",
+      "sources": [
+        "vsco-crash-ff"
+      ],
+      "seconds": 0.704,
+      "peak_dbfs": -4.08,
+      "loudness_lufs": -12.9
+    },
+    "13": {
+      "file": "13-ride.wav",
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "gain": 1.0,
+      "sound": "ride cymbal (overhead mic), high-passed",
+      "sources": [
+        "vd-oh-ride"
+      ],
+      "seconds": 0.44,
+      "peak_dbfs": -1.07,
+      "loudness_lufs": -15.9
+    },
+    "14": {
+      "file": "14-shaker.wav",
+      "note": 62,
+      "key": "D4",
+      "role": "shaker",
+      "gain": 1.0,
+      "sound": "synth shaker: grainy band-passed noise",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.14,
+      "peak_dbfs": -5.59,
+      "loudness_lufs": -18.9
+    },
+    "15": {
+      "file": "15-cowbell.wav",
+      "note": 63,
+      "key": "D#4",
+      "role": "perc-1",
+      "gain": 1.0,
+      "sound": "808 cowbell (540 and 800 Hz squares)",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.246,
+      "peak_dbfs": -1.44,
+      "loudness_lufs": -12.9
+    },
+    "16": {
+      "file": "16-blip.wav",
+      "note": 64,
+      "key": "E4",
+      "role": "perc-2",
+      "gain": 1.0,
+      "sound": "FM tech-house blip perc",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.246,
+      "peak_dbfs": -5.73,
+      "loudness_lufs": -12.9
+    },
+    "17": {
+      "file": "17-woodblock.wav",
+      "note": 65,
+      "key": "F4",
+      "role": "perc-3",
+      "gain": 1.0,
+      "sound": "modal synth wood block",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.246,
+      "peak_dbfs": -2.57,
+      "loudness_lufs": -12.9
+    },
+    "18": {
+      "file": "18-snap.wav",
+      "note": 66,
+      "key": "F#4",
+      "role": "perc-4",
+      "gain": 1.0,
+      "sound": "finger snap with a short plate",
+      "sources": [
+        "bp-snap-r-rr1"
+      ],
+      "seconds": 0.246,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -17.87
+    },
+    "19": {
+      "file": "19-bass-a1.wav",
+      "note": 67,
+      "key": "G4",
+      "role": "bass",
+      "gain": 1.0,
+      "sound": "plucked saw bass on A1 with sub sine, ladder filter envelope",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "A1",
+      "seconds": 0.44,
+      "peak_dbfs": -1.09,
+      "loudness_lufs": -7.9
+    },
+    "20": {
+      "file": "20-stab-am7.wav",
+      "note": 68,
+      "key": "G#4",
+      "role": "stab",
+      "gain": 1.0,
+      "sound": "supersaw chord stab, A minor 7 (A3 C4 E4 G4)",
+      "sources": [
+        "synth"
+      ],
+      "pitch": "Am7",
+      "seconds": 0.484,
+      "peak_dbfs": -2.55,
+      "loudness_lufs": -10.9
+    },
+    "21": {
+      "file": "21-downlifter.wav",
+      "note": 69,
+      "key": "A4",
+      "role": "fx-1",
+      "gain": 1.0,
+      "sound": "noise downlifter: band-pass sweep 9 kHz to 180 Hz with reverb",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.572,
+      "peak_dbfs": -4.24,
+      "loudness_lufs": -13.9
+    },
+    "22": {
+      "file": "22-zap.wav",
+      "note": 70,
+      "key": "A#4",
+      "role": "fx-2",
+      "gain": 1.0,
+      "sound": "laser zap, 4.2 kHz to 70 Hz",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.35,
+      "peak_dbfs": -12.49,
+      "loudness_lufs": -12.9
+    },
+    "23": {
+      "file": "23-riser-1bar.wav",
+      "note": 71,
+      "key": "B4",
+      "role": "riser",
+      "gain": 1.0,
+      "sound": "one bar at 126 BPM noise and saw riser, ends on the drop",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 1.905,
+      "peak_dbfs": -3.12,
+      "loudness_lufs": -11.9
+    },
+    "24": {
+      "file": "24-impact.wav",
+      "note": 72,
+      "key": "C5",
+      "role": "impact",
+      "gain": 1.0,
+      "sound": "sub-drop impact with noise burst and reverb",
+      "sources": [
+        "synth"
+      ],
+      "seconds": 0.792,
+      "peak_dbfs": -1.13,
+      "loudness_lufs": -6.9
+    }
+  },
+  "keys": {
+    "file": "keys.wav",
+    "root_note": 60,
+    "root_key": "C4",
+    "gain": 1.0,
+    "sound": "supersaw pluck, 7 detuned saws with a sine at the root, filter envelope, small room (C4)",
+    "sources": [
+      "synth"
+    ],
+    "seconds": 1.8,
+    "peak_dbfs": -8.82,
+    "loudness_lufs": -14.9
+  }
+}
