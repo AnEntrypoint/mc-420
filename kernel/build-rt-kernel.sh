@@ -23,7 +23,7 @@ grep -q 'housekeeping_cpu(irq_route, HK_TYPE_DOMAIN)' "$IRQCHIP_SRC"
 make $MAKE_ARGS bcm2711_defconfig
 ./scripts/kconfig/merge_config.sh -m .config "$HERE/rt.fragment"
 make $MAKE_ARGS olddefconfig
-for opt in CONFIG_PREEMPT_RT CONFIG_HZ_1000 CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP; do
+for opt in CONFIG_PREEMPT_RT CONFIG_HZ_250 CONFIG_RCU_LAZY CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP; do
   grep -q "^$opt=y" .config || { echo "[rt-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
 done
 make $MAKE_ARGS -j"$(nproc)" Image modules dtbs
