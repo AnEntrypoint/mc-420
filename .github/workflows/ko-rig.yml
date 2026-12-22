@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       seconds:
-        description: 'length of each jam'
-        default: '900'
+        description: 'length of each jam in seconds of the jam'
+        default: '3600'
       seeds:
         description: 'JSON list of jam seeds'
         default: '[1, 2]'
@@ -15,34 +15,50 @@ on:
       settings:
         description: 'KO_NAME=value settings for the rig'
         default: ''
-  push:
-    paths:
-      - 'tools/ko-sync/**'
-      - 'tools/host-build/**'
-      - '.github/workflows/ko-rig.yml'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+      clock:
+        description: 'virtual (deterministic, as fast as the runner computes) or real-time (the jam takes its length in wall time)'
+        type: choice
+        options: [virtual, real-time]
+        default: virtual
+  workflow_call:
+    inputs:
+      seconds:
+        type: string
+        default: '3600'
+      seeds:
+        type: string
+        default: '[1]'
+      baseline:
+        type: string
+        default: ''
+      settings:
+        type: string
+        default: ''
+      clock:
+        type: string
+        default: virtual
 
 jobs:
-  host-build:
+  glibc-aloop:
+    name: aloop for an x86_64 glibc host, for tools/audio/host-soak/direct-soak.sh
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        build: ${{ fromJSON(inputs.baseline && '["head", "baseline"]' || '["head"]') }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
         with:
-          ref: ${{ matrix.build == 'baseline' && inputs.baseline || github.sha }}
+          flavor: ubuntu
 
       - uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-host-${{ github.sha }}-${{ matrix.build }}
-          restore-keys: ccache-host-
+          key: ccache-glibc-aloop-${{ github.sha }}
+          restore-keys: ccache-glibc-aloop-
 
       - name: Build aloop for a glibc host
         env:
@@ -51,57 +67,86 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           ALOOP_JOBS: 4
           ALOOP_LTO: 'OFF'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev
-          git fetch -q --depth 1 origin "$GITHUB_SHA"
-          git checkout -q "$GITHUB_SHA" -- tools/host-build
-          bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+        run: tools/ci-image/run.sh -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_C_COMPILER_LAUNCHER "bash tools/host-build/build-device.sh $RUNNER_TEMP/build $RUNNER_TEMP/deps"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: aloop-x86_64-glibc-${{ matrix.build }}
+          name: aloop-x86_64-glibc-head
           path: ${{ runner.temp }}/build/aloop
           if-no-files-found: error
           retention-days: 14
 
   jam:
-    needs: host-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    name: jam ${{ matrix.build }} seed ${{ matrix.seed }} (${{ inputs.clock || 'virtual' }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         build: ${{ fromJSON(inputs.baseline && '["head", "baseline"]' || '["head"]') }}
         seed: ${{ fromJSON(inputs.seeds || '[1]') }}
+    concurrency:
+      group: ko-rig-${{ github.run_id }}-${{ matrix.build }}-${{ matrix.seed }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
         with:
-          name: aloop-x86_64-glibc-${{ matrix.build }}
-          path: bin
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - name: Take the pipeline's aloop-aarch64-musl of the ${{ matrix.build }} commit
+        env:
+          COMMIT: ${{ matrix.build == 'baseline' && inputs.baseline || github.sha }}
+        run: |
+          found=$(bash tools/ko-sync/fetch-binary.sh "$COMMIT" bin)
+          echo "Binary of $COMMIT: built at $found" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Address randomisation off, so a seed plays the same jam every time
+        run: sudo sysctl -w kernel.randomize_va_space=0
 
       - name: Play the jam on the KO rig
         env:
-          SECONDS_TO_PLAY: ${{ inputs.seconds || '120' }}
+          SECONDS_TO_PLAY: ${{ inputs.seconds || '3600' }}
           SETTINGS: ${{ inputs.settings }}
           SEED: ${{ matrix.seed }}
+          KO_VIRTUAL: ${{ (inputs.clock || 'virtual') == 'virtual' && '1' || '' }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev python3-numpy
-          chmod 755 bin/aloop
-          sudo env KO_AUDIO_CORE=2 KO_USER_CORE=3 $SETTINGS sh tools/ko-sync/jam.sh "$PWD/bin/aloop" "$RUNNER_TEMP/jam" "$SECONDS_TO_PLAY" "$SEED" $SETTINGS
-          sudo chown -R "$(id -u)" "$RUNNER_TEMP/jam"
-          test -s "$RUNNER_TEMP/jam/jam-report.json"
+          started=$(date +%s)
+          tools/ci-image/run.sh "env $SETTINGS sh tools/ko-sync/jam.sh $PWD/bin/aloop $PWD/build/jam $SECONDS_TO_PLAY $SEED $SETTINGS"
+          test -s build/jam/jam-report.json
+          {
+            echo "### Jam ${{ matrix.build }} seed $SEED, $SECONDS_TO_PLAY s, clock ${{ inputs.clock || 'virtual' }}"
+            echo
+            echo "Wall time $(( $(date +%s) - started )) s"
+            [ ! -f build/jam/out.wav ] || echo "out.wav sha256 $(sha256sum < build/jam/out.wav | cut -c1-64)"
+            grep -h '\[vclock\]' build/jam/aloop.log | tail -3 | sed 's/^/    /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Kick grid over the jam
+        if: always() && hashFiles('build/jam/out.wav') != ''
+        run: |
+          tools/ci-image/run.sh 'python3 tools/ko-sync/kick-grid.py build/jam/out.wav --seconds 600' > build/jam/kick-grid.txt 2>&1 || true
+          { echo; echo "Kick grid, first 600 s:"; echo; sed 's/^/    /' build/jam/kick-grid.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: jam-${{ matrix.build }}-${{ matrix.seed }}
           path: |
-            ${{ runner.temp }}/jam/jam-report.json
-            ${{ runner.temp }}/jam/play-report.json
-            ${{ runner.temp }}/jam/jam.jsonl
-            ${{ runner.temp }}/jam/aloop.log
+            build/jam/jam-report.json
+            build/jam/play-report.json
+            build/jam/jam.jsonl
+            build/jam/aloop.log
+            build/jam/bytes.log
+            build/jam/kick-grid.txt
           retention-days: 14
