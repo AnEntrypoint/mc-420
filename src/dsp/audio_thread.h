@@ -175,6 +175,7 @@ public:
         uint64_t synthArenaFallbacks = 0;
     };
     Telemetry snapshotTelemetry() const;
+    Telemetry snapshotTelemetryWithoutBeatMark() const;
     int blockSizeSamples() const;
 
     static void triggerClipExport();
