@@ -358,7 +358,7 @@ error_log="/var/log/aloop.log"
 respawn_delay=2
 respawn_max=0
 rc_ulimit="-l unlimited -r 95"
-depend() { after local; need localmount; before autoap sshd; }
+depend() { need localmount; before autoap networking sshd; }
 SVC
   cat > "$OVL/etc/init.d/autoap" <<'SVC'
 #!/sbin/openrc-run
@@ -369,7 +369,7 @@ command_background=true
 pidfile="/run/autoap.pid"
 respawn_delay=2
 respawn_max=0
-depend() { after local; }
+depend() { need localmount; before networking sshd; }
 SVC
   chmod +x "$OVL/etc/local.d/"*.start "$OVL/opt/aloop/"*.sh "$OVL/etc/init.d/aloop" "$OVL/etc/init.d/autoap"
 

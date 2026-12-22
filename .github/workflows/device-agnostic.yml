@@ -113,6 +113,9 @@ jobs:
       - name: The netboot fetch keeps the GitHub token off curl's command line
         run: sh test/netboot-fetch/run.sh
 
+      - name: Sound starts before networking and sshd in the image
+        run: sh test/sound-first/run.sh
+
       - name: Remembered math equals libm and fmod bit for bit
         run: sh test/remembered-math/run.sh
 

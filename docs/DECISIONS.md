@@ -1612,3 +1612,21 @@ An xrun or discarded capture also paused every loop while the KO played on. `Los
 CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for the sound. `ko2_device_match` takes a comma-separated list: the owner's KO is an EP-133.
 
 **Witness.** `test/loop-slip` runs the real engine. Before: shuffle moved a 4-beat loop over a 1-beat first loop by 2 beats (net) and a 16-beat loop over a 4-beat one by 4; a 100-sample step back moved it by exactly +1.000 beat. After: 0.000 in all eight cases, with stalls of 5000 and 60000 samples and one inside a take.
+
+**Hour run, same scenario as ADR-091's matrix.** 61 minutes, 175,671 clock ticks: the KO stayed within 0.82 ms of the loop in every minute (median error per minute), 0 bursts, 0 position changes while it played, latency 4.7 to 5.7 ms with no trend. The largest single error, 125.8 ms, is the clock-thread freeze the test injects.
+
+## ADR-095 — Sound starts before networking and sshd (2026-12-22, specs/mc-420-efficiency.md stage 6)
+
+**Context.** ADR-041 says no network on the way to the first audio block, but aloop's service said `after local`, and Alpine's `local` says `after *`. OpenRC therefore started every other service first and dropped aloop's own `before sshd` without a message. The netboot image also had networking in the boot runlevel. Sound waited for eth0's DHCP and for sshd to make its host key.
+
+**Decision.** aloop is `need localmount; before autoap networking sshd`, autoap is `need localmount; before networking sshd`, and networking is in the default runlevel on every image. The boot runlevel, with `local` and the RT tuning in it, still ends before the default one starts, so nothing is lost. Adding `before networking` alone was tried first and changed nothing. `image/sound-first.sh` checks it in both image validators and in `test/sound-first`.
+
+**Witness.** `tools/efficiency/boot-vm.sh`: Alpine 3.20.3's own packages and our netboot overlay in an emulated 4-core Cortex-A53. Seconds of VM time until the aloop process exists (emulated CPU, so compare the columns, not a Pi). The runs shared the host with others, so 1 to 3 s of each figure is load.
+
+| | before | after |
+| --- | ---: | ---: |
+| no DHCP server answers | 47.5 | 26.0 |
+| end of `local` to aloop, no DHCP | 2.9 | 1.3 |
+| DHCP server answers | 25.9 (run alone) | 26.0 (three at once) |
+
+DHCP without an answer costs about 18 s, a real-time timeout, so a Pi loses the same. With an answer, networking and sshd now start after aloop, but the two runs are not comparable enough to give a gain. Not yet timed on a board.

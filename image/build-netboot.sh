@@ -23,7 +23,7 @@ boot_tree_config "$BOOT"
 NBOVL="$WORK/nbovl"
 mkdir -p "$NBOVL"
 tar -xzf "$BOOT/aloop.apkovl.tar.gz" -C "$NBOVL"
-mkdir -p "$NBOVL/etc/network" "$NBOVL/etc/runlevels/boot"
+mkdir -p "$NBOVL/etc/network" "$NBOVL/etc/runlevels/default"
 cat > "$NBOVL/etc/network/interfaces" <<'IFACE'
 auto lo
 iface lo inet loopback
@@ -31,8 +31,8 @@ iface lo inet loopback
 auto eth0
 iface eth0 inet dhcp
 IFACE
-ln -sf /etc/init.d/networking "$NBOVL/etc/runlevels/boot/networking" 2>/dev/null \
-  || : > "$NBOVL/etc/runlevels/boot/networking"
+ln -sf /etc/init.d/networking "$NBOVL/etc/runlevels/default/networking" 2>/dev/null \
+  || : > "$NBOVL/etc/runlevels/default/networking"
 NBOVL_TAR="$WORK/nbovl.tar"
 ( cd "$NBOVL" && tar -cf "$NBOVL_TAR" . )
 _nb_exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \

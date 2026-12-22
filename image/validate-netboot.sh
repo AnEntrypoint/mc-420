@@ -5,6 +5,7 @@ DIR="${1:?usage: validate-netboot.sh <netboot-root-dir>}"
 BOARD="${BOARD:-pi4}"
 FAIL=0
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/lib-boot-tree.sh"
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/sound-first.sh"
 note() { echo "[validate-netboot] $*"; }
 ok()   { echo "  OK   $*"; }
 bad()  { echo "  FAIL $*"; FAIL=1; }
@@ -88,6 +89,7 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
            effects/home effects/user etc/runlevels/default/aloop; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
+  _wait=$(sound_waits_for_network "$DIR/aloop.apkovl.tar.gz") && bad "apkovl: $_wait" || ok "apkovl: aloop starts before networking and sshd"
   echo "$INV" | grep -q 'opt/aloop/aloop$' \
     && ok "apkovl: aloop binary present" \
     || echo "  WARN apkovl has NO aloop binary (layout-only build — set ALOOP_BIN)"
