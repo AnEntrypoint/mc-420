@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
     float sr = argc > 3 ? (float)atof(argv[3]) : 48000.0f;
     aloop::rtarena::init((size_t)(argc > 4 ? atoi(argv[4]) : 16) << 20);
     aloop::SurgeSynth s;
-    s.setRandomSeed(1);
+    s.setRandomSeed(argc > 8 ? (uint32_t)atoi(argv[8]) : 1);
     if (!s.init(sr, voices)) {
         fprintf(stderr, "init failed\n");
         return 1;

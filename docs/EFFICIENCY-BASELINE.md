@@ -129,3 +129,5 @@ Three of these did work whose result is thrown away or known in advance. `tools/
 | `halfband-kept-half` | the 96 to 48 kHz filter no longer computes the half of its output that it drops | 578 to 253 ns per 64 samples |
 
 The output is the same to the last bit: 70 s of all sixteen engines with four voices and every dial swept have one SHA-256 before and after (`surge_bench 4 64 48000 16 0 0 <file>` writes the render). Four voices cost 9 to 19 % less on the host, by engine.
+
+A fourth patch, `twist-longer-chunks`, renders engines 1 to 5, 7, 8 and 13 in chunks of 8 samples instead of 4 (the voice was written for 12). That is not bit-identical. Over six random seeds the level of those engines moves by at most 0.10 dB, and the largest change in any third-octave band is 0.65 dB (engine 8, 159 Hz). Additive goes from 71.7 to 55.9 us and swarm from 69.8 to 52.1 us per block with four voices; they were the two dearest engines, so the worst engine goes from 70 to 59 us. The other engines stay at 4: the default one gained 3.7 dB at 8 kHz, and engines 10 and 12 moved by 2 to 3 dB in one band.
