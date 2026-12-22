@@ -65,3 +65,5 @@ against a virtual sound card, APC25 and KO (`shim.c`, preloaded) and prints a ve
 thread, `leds.py <out>` the metronome flash timing, and `KO_PROFILE=<file>` with `profile.py`
 ranks the audio thread's functions. `KO_CFLAGS=-I<dir>` points at the ALSA headers. A host run
 has no real-time priority, so `KO_HOST_SLACK_FRAMES` keeps scheduler noise from counting as an xrun.
+That slack and the default 256-frame ring also hide every latency rise: to test one, set `KO_PERIODS=16`
+in the environment and pass `KO_HOST_SLACK_FRAMES=0` with `KO_AUDIO_STALL_EVERY_S` and `KO_AUDIO_STALL_MS`.

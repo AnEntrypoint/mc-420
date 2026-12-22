@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Hardware test runbook","url":"https://anentrypoint.github.io/mc-420/HARDWARE-TESTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=355d2e27aca7abd9724e6114b385ce70e5cd54c7">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e3647623a02b46fe18a78216ac19f806879e2330">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -157,7 +157,9 @@ against a virtual sound card, APC25 and KO (<code class="language-plaintext high
 <code class="language-plaintext highlighter-rouge">run.sh</code> runs one with its own <code class="language-plaintext highlighter-rouge">KO_*</code> settings. <code class="language-plaintext highlighter-rouge">threads.py &lt;pid&gt; &lt;seconds&gt;</code> gives CPU per
 thread, <code class="language-plaintext highlighter-rouge">leds.py &lt;out&gt;</code> the metronome flash timing, and <code class="language-plaintext highlighter-rouge">KO_PROFILE=&lt;file&gt;</code> with <code class="language-plaintext highlighter-rouge">profile.py</code>
 ranks the audio thread’s functions. <code class="language-plaintext highlighter-rouge">KO_CFLAGS=-I&lt;dir&gt;</code> points at the ALSA headers. A host run
-has no real-time priority, so <code class="language-plaintext highlighter-rouge">KO_HOST_SLACK_FRAMES</code> keeps scheduler noise from counting as an xrun.</p>
+has no real-time priority, so <code class="language-plaintext highlighter-rouge">KO_HOST_SLACK_FRAMES</code> keeps scheduler noise from counting as an xrun.
+That slack and the default 256-frame ring also hide every latency rise: to test one, set <code class="language-plaintext highlighter-rouge">KO_PERIODS=16</code>
+in the environment and pass <code class="language-plaintext highlighter-rouge">KO_HOST_SLACK_FRAMES=0</code> with <code class="language-plaintext highlighter-rouge">KO_AUDIO_STALL_EVERY_S</code> and <code class="language-plaintext highlighter-rouge">KO_AUDIO_STALL_MS</code>.</p>
 
 
       </section>
