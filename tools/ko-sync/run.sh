@@ -40,11 +40,12 @@ printf '%s {\n  global: pthread_cond_init; pthread_cond_wait; pthread_cond_timed
 cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -Wl,--version-script="$OUT/shim.map" -o "$OUT/shim.so" "$HERE/shim.c" "$HERE/vclock.c" -ldl -lm -lpthread || exit 2
 sed -e 's/^instrument_device = .*/instrument_device = hw:Virtual,0/' -e 's/^audio_device = .*/audio_device = none_here/' \
     -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
-printf 'iface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
+printf '\niface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
 [ -z "${KO_GATE:-}" ] || sed -i "s/^playback_gate_frames = .*/playback_gate_frames = $KO_GATE/" "$OUT/aloop.conf"
 [ -z "${KO_GATE_CEILING:-}" ] || sed -i "s/^playback_gate_ceiling_frames = .*/playback_gate_ceiling_frames = $KO_GATE_CEILING/" "$OUT/aloop.conf"
 [ -z "${KO_PERIODS:-}" ] || sed -i "s/^\[inputs\]/instrument_periods = $KO_PERIODS\n&/" "$OUT/aloop.conf"
 [ "${KO_VIRTUAL:-}" != 1 ] || sed -i "s|^usb_mount_point = .*|usb_mount_point = $OUT/usb|" "$OUT/aloop.conf"
+grep -qx 'iface_wait_sec = 0' "$OUT/aloop.conf" || { echo "the rig's settings did not reach $OUT/aloop.conf: Link would wait 60 s and the KO would get no clock" >&2; exit 2; }
 env "$@" KO_LOG="$OUT/bytes.log" KO_ASOUND="$A" timeout -k 30 -s INT "$WALL" env LD_PRELOAD="$OUT/shim.so" "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1
 [ -z "$MADE_KITS" ] || [ "$RUN_DIR" != /run/aloop ] || rm -rf "$MADE_KITS"
 python3 "$HERE/${KO_REPORT:-analyze.py}" "$OUT"
