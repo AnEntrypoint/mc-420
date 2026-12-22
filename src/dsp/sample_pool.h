@@ -2,6 +2,7 @@
 #define ALOOP_SAMPLE_POOL_H
 
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -125,7 +126,8 @@ public:
 
     bool write(int idx, float v) {
         if ((unsigned)idx >= (unsigned)m_maxSamples) return false;
-        uint32_t& c = m_map[idx >> SamplePool::kChunkShift];
+        const int slot = idx >> SamplePool::kChunkShift;
+        uint32_t& c = m_map[slot];
         if (c == SamplePool::kNone) {
             if (v == 0.0f) return true;
             c = m_pool->acquire();
@@ -144,22 +146,64 @@ public:
         m_held = 0;
     }
 
-    void releaseFrom(int firstSample) {
+    void releaseOutside(int firstSample, int endSample) {
         if (!m_map || m_held == 0) return;
-        int first = (firstSample + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
-        if (first < 0) first = 0;
-        for (int i = first; i < m_slots; i++) {
+        const int keepFirst = firstSample < 0 ? 0 : firstSample >> SamplePool::kChunkShift;
+        const int keepEnd = endSample < 0 ? 0 : (endSample + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
+        for (int i = 0; i < m_slots; i++) {
+            if (i >= keepFirst && i < keepEnd) continue;
             if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; m_held--; }
         }
     }
 
-    bool copyChunkFrom(const PoolTrack& src, int slot) {
-        if (!m_map || !src.m_map || slot < 0 || slot >= m_slots || slot >= src.m_slots) return false;
-        if (src.m_map[slot] == SamplePool::kNone) return true;
+    int firstMagnitudeAtLeast(int from, int to, float magnitude) const {
+        if (from < 0) from = 0;
+        if (to > m_maxSamples) to = m_maxSamples;
+        for (int idx = from; idx < to;) {
+            const int slot = idx >> SamplePool::kChunkShift;
+            const int slotEnd = (slot + 1) << SamplePool::kChunkShift;
+            const int runEnd = to < slotEnd ? to : slotEnd;
+            const uint32_t c = m_map[slot];
+            if (c != SamplePool::kNone) {
+                const float* run = m_pool->chunk(c) + (idx & SamplePool::kChunkMask);
+                const int found = firstMagnitudeAtLeastIn(run, runEnd - idx, magnitude);
+                if (found >= 0) return idx + found;
+            }
+            idx = runEnd;
+        }
+        return -1;
+    }
+
+    int lastMagnitudeAtLeast(int to, float magnitude) const {
+        if (to > m_maxSamples) to = m_maxSamples;
+        for (int end = to; end > 0;) {
+            const int slot = (end - 1) >> SamplePool::kChunkShift;
+            const int slotStart = slot << SamplePool::kChunkShift;
+            const uint32_t c = m_map[slot];
+            if (c != SamplePool::kNone) {
+                const float* run = m_pool->chunk(c);
+                const int found = lastMagnitudeAtLeastIn(run, end - slotStart, magnitude);
+                if (found >= 0) return slotStart + found;
+            }
+            end = slotStart;
+        }
+        return -1;
+    }
+
+    bool copyChunkFrom(const PoolTrack& src, int srcFirstSample, int dstSlot) {
+        if (!m_map || !src.m_map || srcFirstSample < 0 || dstSlot < 0 || dstSlot >= m_slots) return false;
+        const int headSlot = srcFirstSample >> SamplePool::kChunkShift;
+        const int within = srcFirstSample & SamplePool::kChunkMask;
+        const uint32_t head = headSlot < src.m_slots ? src.m_map[headSlot] : SamplePool::kNone;
+        const uint32_t tail = within != 0 && headSlot + 1 < src.m_slots ? src.m_map[headSlot + 1] : SamplePool::kNone;
+        if (head == SamplePool::kNone && tail == SamplePool::kNone) return true;
         const uint32_t dst = m_pool->acquire();
         if (dst == SamplePool::kNone) return false;
-        std::memcpy(m_pool->chunk(dst), src.m_pool->chunk(src.m_map[slot]), sizeof(float) * SamplePool::kChunkSamples);
-        m_map[slot] = dst;
+        float* out = m_pool->chunk(dst);
+        const int headCount = SamplePool::kChunkSamples - within;
+        if (head != SamplePool::kNone) std::memcpy(out, src.m_pool->chunk(head) + within, sizeof(float) * (size_t)headCount);
+        if (tail != SamplePool::kNone) std::memcpy(out + headCount, src.m_pool->chunk(tail), sizeof(float) * (size_t)within);
+        m_map[dstSlot] = dst;
         m_held++;
         return true;
     }
@@ -173,6 +217,30 @@ public:
     }
 
 private:
+    static constexpr int kScanGroup = 16;
+
+    static int firstMagnitudeAtLeastIn(const float* run, int count, float magnitude) {
+        int k = 0;
+        for (; k + kScanGroup <= count; k += kScanGroup) {
+            int hit = 0;
+            for (int j = 0; j < kScanGroup; j++) hit |= std::fabs(run[k + j]) >= magnitude;
+            if (hit) break;
+        }
+        for (; k < count; k++) if (std::fabs(run[k]) >= magnitude) return k;
+        return -1;
+    }
+
+    static int lastMagnitudeAtLeastIn(const float* run, int count, float magnitude) {
+        int k = count;
+        for (; k - kScanGroup >= 0; k -= kScanGroup) {
+            int hit = 0;
+            for (int j = 0; j < kScanGroup; j++) hit |= std::fabs(run[k - kScanGroup + j]) >= magnitude;
+            if (hit) break;
+        }
+        for (k--; k >= 0; k--) if (std::fabs(run[k]) >= magnitude) return k;
+        return -1;
+    }
+
     SamplePool* m_pool = nullptr;
     uint32_t* m_map = nullptr;
     int m_slots = 0;

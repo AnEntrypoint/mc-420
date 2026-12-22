@@ -51,7 +51,8 @@ public:
     struct SampleSrc {
         const short* flat = nullptr;
         const PoolTrack* track = nullptr;
-        float at(int i) const { return flat ? (float)flat[i] : track->read(i); }
+        int origin = 0;
+        float at(int i) const { return flat ? (float)flat[i] : track->read(origin + i); }
         bool operator==(const SampleSrc& o) const { return flat == o.flat && track == o.track; }
     };
 
@@ -59,11 +60,13 @@ public:
     {
         m_chromM.reserve(&samplePool(), CHROM_MAX);
         m_chromLen = 0;
+        m_chromOrigin = 0;
         m_chromLoaded = false;
 
         for (int k = 0; k < NUM_DRUM; k++) {
             m_drumM[k].reserve(&samplePool(), DRUM_MAX);
             m_drumLen[k] = 0;
+            m_drumOrigin[k] = 0;
             m_drumLoaded[k] = false;
         }
 
@@ -829,10 +832,16 @@ private:
 
     bool _recBuffers(PoolTrack *&dm, int &maxLen, int *&lenp)
     {
-        if (m_recTarget == -1) { dm = &m_chromM; maxLen = CHROM_MAX; lenp = &m_chromLen; return true; }
+        int *originp;
+        return _recBuffers(dm, maxLen, lenp, originp);
+    }
+
+    bool _recBuffers(PoolTrack *&dm, int &maxLen, int *&lenp, int *&originp)
+    {
+        if (m_recTarget == -1) { dm = &m_chromM; maxLen = CHROM_MAX; lenp = &m_chromLen; originp = &m_chromOrigin; return true; }
         if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) {
             dm = &m_drumM[m_recTarget];
-            maxLen = DRUM_MAX; lenp = &m_drumLen[m_recTarget]; return true;
+            maxLen = DRUM_MAX; lenp = &m_drumLen[m_recTarget]; originp = &m_drumOrigin[m_recTarget]; return true;
         }
         return false;
     }
@@ -843,11 +852,13 @@ private:
             _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_drumM[target] });
             m_drumLoaded[target] = false;
             m_drumLen[target] = 0;
+            m_drumOrigin[target] = 0;
             m_drumM[target].clear();
         } else if (target == -1) {
             _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_chromM });
             m_chromLoaded = false;
             m_chromLen = 0;
+            m_chromOrigin = 0;
             m_chromM.clear();
         }
         m_recActive = true;
@@ -859,41 +870,40 @@ private:
     {
         if (m_recTarget == -2) return;
         m_recActive = false;
-        PoolTrack *dm; int maxLen; int *lenp;
-        if (!_recBuffers(dm, maxLen, lenp)) { m_recTarget = -2; return; }
+        PoolTrack *dm; int maxLen; int *lenp; int *originp;
+        if (!_recBuffers(dm, maxLen, lenp, originp)) { m_recTarget = -2; return; }
         int len = *lenp;
-        int trimmed = _autoTrim(*dm, len);
+        int trimmed = _autoTrim(*dm, len, *originp);
         *lenp = trimmed;
         if (m_recTarget == -1) m_chromLoaded = (trimmed > 0);
         else if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) m_drumLoaded[m_recTarget] = (trimmed > 0);
         m_recTarget = -2;
     }
 
-    static int _autoTrim(PoolTrack &M, int len)
+    static constexpr float kTrimLoudMagnitude = (float)(TRIM_THRESH + 1);
+    static constexpr float kTrimNonzeroMagnitude = 1.0f;
+
+    static int _autoTrim(PoolTrack &M, int len, int &origin)
     {
+        origin = 0;
         if (len <= 0) { M.clear(); return 0; }
-        int start = -1, end = -1;
-        for (int i = 0; i < len; i++) {
-            int a = (int)M.read(i); if (a < 0) a = -a;
-            if (a > TRIM_THRESH && start < 0) start = i;
-            if (a > 0) end = i;
-        }
-        if (start < 0 || end < start) { M.clear(); return 0; }
-        if (start > PREROLL) start -= PREROLL; else start = 0;
+        const int loud = M.firstMagnitudeAtLeast(0, len, kTrimLoudMagnitude);
+        if (loud < 0) { M.clear(); return 0; }
+        const int end = M.lastMagnitudeAtLeast(len, kTrimNonzeroMagnitude);
+        if (end < loud) { M.clear(); return 0; }
+        const int start = loud > PREROLL ? loud - PREROLL : 0;
         int newLen = end - start + 1;
-        if (start > 0) {
-            for (int i = 0; i < newLen; i++) M.write(i, M.read(i + start));
-        }
-        M.releaseFrom(newLen);
+        M.releaseOutside(start, start + newLen);
+        origin = start;
         int fin = newLen < LEAD_DECLICK ? newLen : LEAD_DECLICK;
         for (int i = 0; i < fin; i++) {
             float g = (float)i / (float)fin;
-            M.write(i, (float)(short)(M.read(i) * g));
+            M.write(start + i, (float)(short)(M.read(start + i) * g));
         }
         int fout = newLen < EDGE_FADE ? newLen : EDGE_FADE;
         for (int i = 0; i < fout; i++) {
             float g = (float)i / (float)fout;
-            int j = newLen - 1 - i;
+            int j = start + newLen - 1 - i;
             M.write(j, (float)(short)(M.read(j) * g));
         }
         return newLen;
@@ -989,14 +999,14 @@ private:
         int k = keyIndex(note);
         if (k >= 0 && m_drumLoaded[k]) {
             if (m_granOn) _releaseNote(note);
-            int slot = _spawnVoice(SampleSrc{ nullptr, &m_drumM[k] }, m_drumLen[k], 1.0, false, -1, false, velGain);
+            int slot = _spawnVoice(SampleSrc{ nullptr, &m_drumM[k], m_drumOrigin[k] }, m_drumLen[k], 1.0, false, -1, false, velGain);
             if (m_granOn) _makeGranular(slot, note);
             return;
         }
         if (m_chromLoaded) {
             _releaseNote(note);
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
-            int slot = _spawnVoice(SampleSrc{ nullptr, &m_chromM }, m_chromLen, rate, true, note, true, velGain);
+            int slot = _spawnVoice(SampleSrc{ nullptr, &m_chromM, m_chromOrigin }, m_chromLen, rate, true, note, true, velGain);
             if (m_granOn) _makeGranular(slot, note);
         } else if (m_granOn) {
             _releaseNote(note);
@@ -1045,6 +1055,7 @@ private:
         m_presetJobKey = key;
         m_presetJobChunk = 0;
         m_presetJobLen = m_drumLen[key];
+        m_presetJobOrigin = m_drumOrigin[key];
         m_presetJobUsTotal = 0;
         m_presetJobUsMax = 0;
     }
@@ -1055,7 +1066,8 @@ private:
         const int key = m_presetJobKey;
         if (m_recActive && m_recTarget == key) { _abortPresetStore(); return; }
         const auto t0 = std::chrono::steady_clock::now();
-        const bool copied = m_presetStage.copyChunkFrom(m_drumM[key], m_presetJobChunk);
+        const int srcFirst = m_presetJobOrigin + (m_presetJobChunk << SamplePool::kChunkShift);
+        const bool copied = m_presetStage.copyChunkFrom(m_drumM[key], srcFirst, m_presetJobChunk);
         const auto t1 = std::chrono::steady_clock::now();
         const uint32_t us = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
         m_presetJobUsTotal += us;
@@ -1136,10 +1148,12 @@ private:
     float m_sr = (float)SR;
     PoolTrack m_chromM;
     int    m_chromLen;
+    int    m_chromOrigin;
     volatile bool m_chromLoaded;
 
     PoolTrack m_drumM[NUM_DRUM];
     int    m_drumLen[NUM_DRUM];
+    int    m_drumOrigin[NUM_DRUM];
     volatile bool m_drumLoaded[NUM_DRUM];
 
     PoolTrack m_presetM[PRESET_COPIES];
@@ -1155,6 +1169,7 @@ private:
     int      m_presetJobKey = -1;
     int      m_presetJobChunk = 0;
     int      m_presetJobLen = 0;
+    int      m_presetJobOrigin = 0;
     uint32_t m_presetJobUsTotal = 0;
     uint32_t m_presetJobUsMax = 0;
 
