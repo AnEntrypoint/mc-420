@@ -57,10 +57,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The KMS overlay of usercfg.txt and the hdmi audio setup's copy of it give one tree
+      - uses: actions/checkout@v4
+        with:
+          repository: raspberrypi/utils
+          ref: c766eb31efe79da8ad9043ca058351f3811f0382
+          path: raspberrypi-utils
+
+      - name: The hdmi audio setup's tree is unchanged by the KMS overlay of usercfg.txt
         run: |
-          sudo apt-get -q update && sudo apt-get -q install -y device-tree-compiler
-          sh test/display-beat/overlay-twice.sh
+          sudo apt-get -q update && sudo apt-get -q install -y device-tree-compiler libfdt-dev
+          cmake -S raspberrypi-utils/dtmerge -B "$RUNNER_TEMP/dtmerge"
+          cmake --build "$RUNNER_TEMP/dtmerge" --target dtmerge
+          sh test/display-beat/overlay-twice.sh "$RUNNER_TEMP/dtmerge/dtmerge"
 
   hdmi:
     runs-on: ubuntu-24.04

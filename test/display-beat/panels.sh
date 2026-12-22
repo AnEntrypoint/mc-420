@@ -15,5 +15,6 @@ for panel in matrix crystalfontz hd44780 oled; do
     for version in before after; do
         "$BUILD/rig-$version" "$panel" "$SECS" | tee -a "$BUILD/$version.jsonl"
     done
+    rm -f /dev/ttyUSB9
 done
 "$BUILD/rig-after" matrix "$SECS" "matrix_orbital_baud = 115200" | sed 's/"matrix"/"matrix at 115200"/' | tee -a "$BUILD/after.jsonl"
