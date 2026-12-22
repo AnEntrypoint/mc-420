@@ -2005,17 +2005,18 @@ dcb00366 (ADR-140), 2 x 128, 40 first loops of 0.5, 0.73, 1 and 2 s, presses sen
 <a id="display-beat-2026-12-22"></a>
 ## Beat to screen, before and after the beat line, 2026-12-22 (archive#display-beat-2026-12-22)
 
-`.github/workflows/display-beat.yml`, before 970a0929 and after c13caafb: panels on an arm64 runner (run 51167865014), HDMI on `vkms` at 60 Hz in an x86-64 VM (run 51171445454, 4b599309). 40 s at 127.3 bpm, 84 beats. The error is the time a beat is shown minus the time it is heard; the press is a recording start until the screen shows it. Emulated wire and refresh times, no real glass; CPU and wakeups are those of the display threads.
+`.github/workflows/display-beat.yml` run 51175758493 (d9725199), before 970a0929: panels on an arm64 runner, HDMI on `vkms` at 60 Hz in an x86-64 VM. 40 s at 127.3 bpm, 83 or 84 beats. The error is the time a beat is shown minus the time it is heard; the press is a recording start until the screen shows it. Emulated wire and refresh times, no real glass; CPU and wakeups are those of the display threads.
 
-| path | version | median error, ms | 95 % within, ms | largest, ms | beats missed | press median, ms | CPU, us per s | wakeups per s |
+| path | version | median error, ms | 95 % within, ms | latest, ms | beats missed | press median, ms | CPU, us per s | wakeups per s |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| HDMI | before, fbdev | 269.2 | 462.1 | 470.9 | 18 | 528.1 | 762 | 2.2 |
-| HDMI | after, KMS | -0.2 | 7.9 | 8.3 | 0 | 18.1 | 4037 | 32.2 |
-| Matrix Orbital, 19200 | before | 222.2 | 450.0 | 463.9 | 5 | 277.5 | 163 | 2.4 |
-| Matrix Orbital, 19200 | after | 0.17 | 0.28 | 2.8 | 0 | 19.6 | 718 | 23.6 |
-| Crystalfontz | before | 239.3 | 442.3 | 461.1 | 5 | 288.4 | 184 | 6.3 |
-| Crystalfontz | after | -0.47 | 0.57 | 0.6 | 0 | 27.1 | 1043 | 35.5 |
-| HD44780 | before | 244.4 | 447.8 | 464.8 | 4 | 274.7 | 163 | 6.3 |
-| HD44780 | after | -0.07 | 0.08 | 1.7 | 0 | 29.1 | 906 | 35.5 |
-| OLED | before | 97.5 | 188.4 | 198.9 | 0 | not read | 385 | 26.4 |
-| OLED | after | 0.04 | 0.07 | 14.7 | 0 | not read | 893 | 65.2 |
+| HDMI | before, fbdev | 275.8 | 452.0 | 460.9 | 18 | 296.4 | 574 | 2.2 |
+| HDMI | after, KMS | -0.32 | 7.8 | 8.0 | 0 | 17.1 | 3043 | 32.2 |
+| Matrix Orbital, 19200 | before | 243.7 | 457.2 | 465.6 | 5 | 234.9 | 238 | 2.4 |
+| Matrix Orbital, 19200 | after | 0.15 | 0.27 | 0.7 | 0 | 27.0 | 945 | 23.6 |
+| Matrix Orbital, 115200 | after | 0.15 | 0.24 | 0.3 | 0 | 25.6 | 1021 | 23.7 |
+| Crystalfontz | before | 224.4 | 446.2 | 465.2 | 5 | 275.5 | 255 | 6.3 |
+| Crystalfontz | after | -0.44 | 0.57 | -0.3 | 0 | 34.2 | 1033 | 35.6 |
+| HD44780 | before | 222.7 | 450.6 | 463.0 | 5 | 263.6 | 183 | 6.3 |
+| HD44780 | after | -0.07 | 0.07 | -0.1 | 0 | 27.3 | 898 | 35.5 |
+| OLED | before | 97.4 | 188.2 | 192.9 | 0 | not read | 498 | 26.6 |
+| OLED | after | 0.04 | 0.44 | 14.7 | 0 | not read | 1250 | 64.6 |
