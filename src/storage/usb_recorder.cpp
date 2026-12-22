@@ -1,6 +1,8 @@
 #include "usb_recorder.h"
 
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
 #include <fcntl.h>
@@ -69,22 +71,53 @@ UsbRecorder::UsbRecorder(std::string mountPoint, int sampleRate, int chunkMinute
 }
 
 UsbRecorder::~UsbRecorder() {
-    if (m_recording.load(std::memory_order_relaxed)) endRecording("shutdown");
+    {
+        std::lock_guard<std::mutex> hold(m_wakeLock);
+        m_stopping = true;
+    }
+    m_wake.notify_all();
+    if (m_drainer.joinable()) m_drainer.join();
+    if (m_recording.load(std::memory_order_relaxed)) {
+        drainToFile();
+        endRecording("shutdown");
+    }
     delete[] m_ring;
+}
+
+void UsbRecorder::start() {
+    std::call_once(m_started, [this] { m_drainer = std::thread([this] { drainLoop(); }); });
+}
+
+void UsbRecorder::drainLoop() {
+    setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), kDrainNice);
+    std::unique_lock<std::mutex> hold(m_wakeLock);
+    while (!m_stopping) {
+        hold.unlock();
+        serviceDrive();
+        m_drains.fetch_add(1, std::memory_order_relaxed);
+        hold.lock();
+        m_wake.wait_for(hold, kDrainPeriod, [this] { return m_stopping || m_drainRequested; });
+        m_drainRequested = false;
+    }
+}
+
+void UsbRecorder::requestDrain() {
+    {
+        std::lock_guard<std::mutex> hold(m_wakeLock);
+        m_drainRequested = true;
+    }
+    m_wake.notify_all();
 }
 
 void UsbRecorder::pushBlock(const float* samples, int n) {
     if (n <= 0) return;
     if (!m_recording.load(std::memory_order_relaxed)) return;
-    uint64_t w = m_writeCount.load(std::memory_order_relaxed);
-    uint64_t r = m_readCount.load(std::memory_order_acquire);
-    uint64_t used = w - r;
-    uint64_t freeSpace = m_ringCapacity - used;
-    if ((uint64_t)n > freeSpace) {
-        uint64_t drop = (uint64_t)n - freeSpace;
-        r += drop;
-        m_readCount.store(r, std::memory_order_release);
-        m_overruns.fetch_add(1, std::memory_order_relaxed);
+    const uint64_t w = m_writeCount.load(std::memory_order_relaxed);
+    const uint64_t r = m_readCount.load(std::memory_order_acquire);
+    if ((uint64_t)n > m_ringCapacity - (w - r)) {
+        m_droppedBlocks.fetch_add(1, std::memory_order_relaxed);
+        m_droppedSamples.fetch_add((uint64_t)n, std::memory_order_relaxed);
+        return;
     }
     uint64_t start = w % m_ringCapacity;
     uint64_t firstPiece = std::min((uint64_t)n, m_ringCapacity - start);
@@ -183,13 +216,8 @@ void UsbRecorder::endRecording(const char* reason) {
 
 bool UsbRecorder::drainToFile() {
     if (m_fd < 0) return false;
-    uint64_t w = m_writeCount.load(std::memory_order_acquire);
+    const uint64_t w = m_writeCount.load(std::memory_order_acquire);
     uint64_t r = m_readCount.load(std::memory_order_relaxed);
-    if (w - r > m_ringCapacity) {
-        r = w - m_ringCapacity;
-        m_readCount.store(r, std::memory_order_release);
-        m_overruns.fetch_add(1, std::memory_order_relaxed);
-    }
     uint64_t avail = w - r;
     while (avail > 0) {
         if (m_chunkSamplesWritten > m_chunkMaxSamples) m_chunkSamplesWritten = m_chunkMaxSamples;
@@ -207,6 +235,7 @@ bool UsbRecorder::drainToFile() {
         r += take;
         avail -= take;
         m_chunkSamplesWritten += take;
+        m_readCount.store(r, std::memory_order_release);
         if (m_chunkSamplesWritten >= m_chunkMaxSamples) {
             finalizeChunk();
             m_effectiveChunkCount = effectiveChunkCount();
@@ -227,11 +256,12 @@ bool UsbRecorder::mountedNow() {
     return m_mounted;
 }
 
-void UsbRecorder::poll() {
+void UsbRecorder::serviceDrive() {
     bool mounted = mountedNow();
     bool wasRecording = m_recording.load(std::memory_order_relaxed);
     if (mounted && !wasRecording) {
-        if (beginRecording()) m_recording.store(true, std::memory_order_relaxed);
+        m_readCount.store(m_writeCount.load(std::memory_order_acquire), std::memory_order_release);
+        if (beginRecording()) m_recording.store(true, std::memory_order_release);
     } else if (!mounted && wasRecording) {
         endRecording("drive unmounted");
         m_recording.store(false, std::memory_order_relaxed);

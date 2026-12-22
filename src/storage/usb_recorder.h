@@ -3,14 +3,20 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <string>
+#include <thread>
 
 namespace aloop {
 
 class UsbRecorder {
 public:
+    static constexpr std::chrono::milliseconds kDrainPeriod{1000};
+    static constexpr int kDrainNice = 10;
+
     UsbRecorder(std::string mountPoint, int sampleRate, int chunkMinutes, int chunkCount);
     ~UsbRecorder();
 
@@ -18,10 +24,18 @@ public:
     UsbRecorder& operator=(const UsbRecorder&) = delete;
 
     void pushBlock(const float* samples, int n);
-    void poll();
+    void start();
+    void poll() { start(); }
+    void requestDrain();
 
     bool recording() const { return m_recording.load(std::memory_order_relaxed); }
-    uint64_t overruns() const { return m_overruns.load(std::memory_order_relaxed); }
+    uint64_t overruns() const { return m_droppedBlocks.load(std::memory_order_relaxed); }
+    uint64_t droppedSamples() const { return m_droppedSamples.load(std::memory_order_relaxed); }
+    uint64_t drains() const { return m_drains.load(std::memory_order_relaxed); }
+    uint64_t bufferedSamples() const {
+        return m_writeCount.load(std::memory_order_acquire) - m_readCount.load(std::memory_order_acquire);
+    }
+    uint64_t ringCapacity() const { return m_ringCapacity; }
 
 private:
     static constexpr std::chrono::milliseconds kMountCheckPeriod{1000};
@@ -33,6 +47,8 @@ private:
     bool openChunk(int index);
     void finalizeChunk();
     bool drainToFile();
+    void serviceDrive();
+    void drainLoop();
     void writeWavHeader(int fd, uint32_t dataBytes) const;
 
     std::string m_mountPoint;
@@ -45,7 +61,9 @@ private:
     uint64_t m_ringCapacity;
     std::atomic<uint64_t> m_writeCount{0};
     std::atomic<uint64_t> m_readCount{0};
-    std::atomic<uint64_t> m_overruns{0};
+    std::atomic<uint64_t> m_droppedBlocks{0};
+    std::atomic<uint64_t> m_droppedSamples{0};
+    std::atomic<uint64_t> m_drains{0};
 
     std::atomic<bool> m_recording{false};
     bool m_mounted = false;
@@ -54,6 +72,13 @@ private:
     int m_chunkIndex = 0;
     int m_effectiveChunkCount = 0;
     uint64_t m_chunkSamplesWritten = 0;
+
+    std::mutex m_wakeLock;
+    std::condition_variable m_wake;
+    bool m_stopping = false;
+    bool m_drainRequested = false;
+    std::once_flag m_started;
+    std::thread m_drainer;
 };
 
 }
