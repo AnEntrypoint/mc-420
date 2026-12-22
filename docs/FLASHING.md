@@ -179,6 +179,22 @@ per-image sshd host key.
   drops them (`wifi_control_ports = open` under `[wifi]` reopens them); `tcp/9401`
   asks a Wi-Fi client for the remote token.
 
+## Optional: the boot watchdog on a Pi 4 or Pi 5
+
+The board's own bootloader can reset a boot that hangs before Linux starts. That setting lives in
+the board's EEPROM, so the image never writes it by itself. On a board booted from the SD card:
+
+```
+/opt/aloop/bootloader-update.sh status
+/opt/aloop/bootloader-update.sh stage
+reboot
+```
+
+`stage` refuses a newer bootloader, another board, and settings of your own that it would replace
+(`stage --replace-config` accepts losing them). Keep the power on until the board is up again: a
+power cut while it writes needs a bootloader rescue card made with Raspberry Pi Imager. The setting
+stays in the board, also with another card. `unstage` takes it back before the reboot.
+
 ## Verify it's alive
 
 Over the serial console or (if networked) from another machine:

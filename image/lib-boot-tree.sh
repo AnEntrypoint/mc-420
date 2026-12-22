@@ -51,6 +51,10 @@ audio_setup_tool() {
   TABLE="$ROOT/config/audio-setups.conf" sh "$ROOT/image/audio-setup.sh" "$@"
 }
 
+board_offers_bootloader_update() {
+  case "$1" in pi4|pi5) return 0 ;; *) return 1 ;; esac
+}
+
 PREBUILT_ROOT_NAME=aloop-root.sqfs
 PREBUILT_ROOT_ARG="aloop_root=$PREBUILT_ROOT_NAME"
 
@@ -398,6 +402,7 @@ BOOTDONE
   echo "$BOARD" > "$OVL/etc/aloop-board"
   cp "$ROOT/image/audio-setup.sh" "$OVL/opt/aloop/audio-setup.sh"
   cp "$ROOT/image/net-idle.sh" "$OVL/opt/aloop/net-idle.sh"
+  if board_offers_bootloader_update "$BOARD"; then cp "$ROOT/image/bootloader-update.sh" "$OVL/opt/aloop/bootloader-update.sh"; fi
   cp "$ROOT/image/config/stage-firewall.nft" "$OVL/etc/aloop-stage-firewall.nft"
   if [ -d "$ROOT/test/hardware" ]; then
     mkdir -p "$OVL/opt/aloop/test"

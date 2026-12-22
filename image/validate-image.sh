@@ -305,6 +305,17 @@ else
   mcopy z:aloop.apkovl.tar.gz "$OVLTMP/o.tar.gz" 2>/dev/null || true
   validate_apkovl "$OVLTMP/o.tar.gz"
   mcopy z:$PREBUILT_ROOT_NAME "$OVLTMP/$PREBUILT_ROOT_NAME" 2>/dev/null || true
+  if mtype z:pieeprom.sig >/dev/null 2>&1 || mtype z:pieeprom.upd >/dev/null 2>&1 || mtype z:recovery.bin >/dev/null 2>&1; then
+    bad "the image would flash the bootloader EEPROM without being asked"
+  else
+    ok "the image flashes no bootloader EEPROM by itself"
+  fi
+  if board_offers_bootloader_update "$BOARD"; then
+    mcopy -n -s z:/bootloader-update "$OVLTMP/" 2>/dev/null || true
+    [ -s "$OVLTMP/bootloader-update/replaces.conf" ] && [ "$(sha256sum "$OVLTMP/bootloader-update/pieeprom.upd" 2>/dev/null | cut -d' ' -f1)" = "$(head -n1 "$OVLTMP/bootloader-update/pieeprom.sig" 2>/dev/null)" ] \
+      && ok "bootloader-update/ offers a boot watchdog bootloader that matches its signature" || bad "bootloader-update/ is missing or does not match its signature"
+    tar -tzf "$OVLTMP/o.tar.gz" 2>/dev/null | grep -q 'opt/aloop/bootloader-update.sh$' && ok "apkovl has bootloader-update.sh" || bad "apkovl lacks bootloader-update.sh"
+  fi
   check_prebuilt_root "$OVLTMP/$PREBUILT_ROOT_NAME" "$OVLTMP/o.tar.gz" "this image's overlay"
   rm -f "$MT"; rm -rf "$OVLTMP"
 fi

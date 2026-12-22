@@ -20,6 +20,7 @@ boot_tree_fetch  "$WORK" "$BOOT"
 boot_tree_apkovl "$WORK" "$BOOT"
 boot_tree_config "$BOOT"
 boot_tree_root   "$BOOT"
+if board_offers_bootloader_update "$BOARD"; then sh "$HERE/eeprom-update.sh" "$BOARD" "$BOOT/bootloader-update"; fi
 
 BOOT_TREE_MB=$(du -sm "$BOOT" | cut -f1)
 IMG_MB="${IMG_MB:-$(( (BOOT_TREE_MB * 5 / 4 + 32 + 63) / 64 * 64 ))}"

@@ -2287,3 +2287,21 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Witness.** test/prebuilt-root/run.sh (every choice and fallback), test/prebuilt-root/mount.sh (real squashfs, overlay and HTTP mounts), the patch on Alpine 3.20's real `initramfs-rpi` (test-image-services.yml), test/netboot-fetch (the validator refuses a missing or foreign root), validate-image.sh and validate-netboot.sh on every board, and boot-qemu.yml, which boots the Pi 3 image to aloop with `REQUIRE_PREBUILT_ROOT=1`.
 
 **Not measured on hardware.** Kernel start to `[boot] first audio block` on the netbooted Pi 4 with the prebuilt root, and with `aloop_root=` removed from the command line (the old boot, 16.3 s in the survey).
+
+## ADR-149 — The Pi 4 and Pi 5 images offer a bootloader with a boot watchdog, and flash it only when asked (2026-12-22, specs/mc-420-better-platform.md item 6)
+
+**Context.** The initramfs watchdog (ADR-119) starts with Linux. A hang in the board's own bootloader before that waits for a power cycle. The bootloader's `BOOT_WATCHDOG_TIMEOUT` covers it, but it lives in the board's EEPROM.
+
+**Decision.**
+
+- `image/eeprom-update.sh` takes the pinned official bootloader (`image/eeprom.pin`, commit and sha256), keeps its default settings, and sets `BOOT_WATCHDOG_TIMEOUT=120`, self-update on, and network boot as the last boot mode. The SD image carries it in `bootloader-update/`, where the bootloader does not look.
+- `/opt/aloop/bootloader-update.sh stage` copies it to where the bootloader does look. It refuses another board, a bootloader or update that is not older, and settings of the owner's that it would replace (`--replace-config` accepts that).
+- The netboot root carries none of it, because the bootloader also updates itself over TFTP.
+
+**Why not on every boot by itself.** The bootloader compares only timestamps and replaces the whole configuration, so it could undo the owner's settings, and a power cut during the write leaves a board that needs a rescue card. A flash that outlives the SD card is the owner's choice.
+
+**Why 120 s.** A board without a card searches USB and then waits up to 45 s for DHCP before TFTP starts; 45 s could reset it in a loop.
+
+**Witness.** test-image-services.yml, job bootloader-update: the written image differs from the official one only in its settings and timestamp, and the device script refuses each case above. validate-image.sh fails an image that would flash by itself.
+
+**Not measured on hardware.** One staged update on a Pi 4: the settings read back, a normal boot afterwards, and that the bootloader's watchdog does not reset a boot that is going well.

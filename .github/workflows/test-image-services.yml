@@ -11,6 +11,10 @@ on:
       - 'image/patch-initramfs-init.sh'
       - 'image/config/init-prebuilt-root.sh'
       - 'test/prebuilt-root/**'
+      - 'image/eeprom.pin'
+      - 'image/eeprom-update.sh'
+      - 'image/bootloader-update.sh'
+      - 'test/eeprom-update/**'
       - 'image/config/init-self-recovery.sh'
       - 'tools/netboot/etc/init.d/aloop'
       - 'test/audio-setup-script/**'
@@ -72,6 +76,18 @@ jobs:
         run: sh test/prebuilt-root/run.sh
       - name: The prebuilt root mounts for real (squashfs read-only under a tmpfs overlay, the netboot root over HTTP) and every failure leaves nothing mounted
         run: sudo sh test/prebuilt-root/mount.sh
+
+  bootloader-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: The offered bootloader carries the boot watchdog and otherwise its default settings, from fresh pinned downloads
+        run: sh test/eeprom-update/run.sh
+      - name: The device stages it only when asked, on the right board, over an older bootloader with default settings
+        run: |
+          command -v busybox >/dev/null || sudo apt-get install -y busybox >/dev/null
+          sh test/eeprom-update/stage.sh
 
   stage-firewall:
     runs-on: ubuntu-latest
