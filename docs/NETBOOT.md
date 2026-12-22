@@ -28,12 +28,18 @@ On any Linux/Alpine host with `curl tar` (no `mtools`/FAT tooling needed — the
 netboot root is a plain directory):
 
 ```sh
-ALOOP_BIN=build/aloop LV2_DIR=effects/home image/build-netboot.sh   # -> aloop-netboot/
+image/fetch-rt-boot.sh pi "$PWD/rt-boot"                             # the pinned PREEMPT_RT kernels
+RT_BOOT_DIR="$PWD/rt-boot" ALOOP_BIN=build/aloop LV2_DIR=effects/home image/build-netboot.sh   # -> aloop-netboot/
 image/validate-netboot.sh aloop-netboot                              # structural check
 ```
 
+The kernel is always the pinned PREEMPT_RT boot set from its permanent release
+(`kernel/rpi.commit`, tag `rt-boot-pi-<commit12>-<inputs8>`, ADR-121); without
+`RT_BOOT_DIR` the build stops. `STOCK_KERNEL=layout-only` builds a tree on Alpine's
+stock kernel for checking the layout only: it has no PREEMPT_RT and is never played.
 A build with no `ALOOP_BIN`/`LV2_DIR` still produces a valid, bootable layout
 (it just warns and has no binary/effects yet) — good for validating the boot path.
+A Pi 5 root boots `kernel_2712.img` and fetches `boot/modloop-rpi-2712`.
 
 The result is a directory containing the Pi 4 firmware chain (`bootcode.bin`,
 `start4.elf`, `fixup4.dat`, `bcm2711-rpi-4-b.dtb`), the kernel payload

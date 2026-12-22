@@ -1920,3 +1920,117 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Decision.** The sequencer writes an eventfd when it pushes sound points, finishes a copy or takes a load, and the reader polls it instead of a timer, so replayed moves land within a wake of their block and the loop sleeps otherwise. A software-blink surface wakes at its 250 ms blink edges only while some light blinks. The pattern is re-sorted only when sequence length, grid, quantise or swing change or a pattern loads (item 27).
 
 **Witness.** `test/note-sequencer` (0 re-sorts over 100 replayed passes, 1 after a swing change). On the Pi: `tools/ko-sync/threads.py` wakes a second with a recorded sound lane, and power-sampler context switches (pending).
+
+## ADR-116 — A dead or hung aloop is started again within a second and keeps its samples (2026-12-22, specs/mc-420-better-platform.md items 1 and 3)
+
+**Context.** ADR-101 brought a dead aloop back by resetting the whole board: 53 s of silence for a `kill -9`. The service file said `respawn_delay=2 respawn_max=0`, but those are supervise-daemon settings and the service ran under start-stop-daemon, which never restarts anything. The sample pool lived in the process, so any restart lost every loop.
+
+**Decision.** Four tiers, each the shortest silence for what it can see:
+
+| what stops | who sees it | after | what happens |
+| --- | --- | ---: | --- |
+| one stream stalls | the audio thread's stall watcher | 250 ms | the same devices are reopened in process (audio thread, b5e8c969) |
+| the audio loop stops | the watchdog feeder thread in aloop | 2 s | aloop ends itself with SIGKILL; supervise-daemon starts it again at once |
+| aloop dies | supervise-daemon | at once | started again; 5 starts in 60 s and it gives up, so the hardware watchdog resets the board |
+| the whole process hangs (SIGSTOP, a control deadlock) | the service health check every 5 s | 10 s | status.json older than 10 s: stopped and started again |
+| the kernel or everything | the hardware watchdog | 15 s | board reset (ADR-101) |
+
+- `tools/netboot/etc/init.d/aloop` is the one service file for SD images, netboot roots and `refresh-apkovl.sh`: `supervisor=supervise-daemon`, `retry="SIGTERM/2/SIGKILL/2"`, `healthcheck_delay=10`, `healthcheck_timer=5`. `respawn_delay` stays unset: supervise-daemon refuses 0 and its default is 0.
+- The service sets `ALOOP_SHARED_POOL=/dev/shm/aloop-pool`. The pool and a two-slot journal live in that tmpfs file, locked by one owner, and a respawned aloop adopts every chunk the journal names (`src/dsp/sample_pool.*`, `test/pool-restart`). `rc-service aloop stop` and `restart` delete the file, so a deliberate restart starts clean, as the lab's scenarios need; only a crash keeps state.
+- autoap and the new net-idle watcher run under supervise-daemon too.
+- The RT arena stays private: it holds Surge objects whose vtables and heap pointers belong to the dead process.
+
+**Replaced.** The spec asked for a supervise-daemon health check every second for the 2 s tier. supervise-daemon runs each check through a full `openrc-run`, a shell and several processes, once a second for the life of the set. The feeder thread already wakes to compare the audio loop counter, so the 2 s kill there costs nothing and reacts within 2.5 s. The service check stays, at 5 s, for what the thread cannot see: the whole process stopped.
+
+**Witness.** `test/hardware-watchdog` (device-agnostic.yml): a stalled audio loop is ended between 1.5 and 2.5 s, before the board reset, a running or not yet started one never. `test/service-respawn` (test-image-services.yml): the real service file under OpenRC in Alpine 3.20, `kill -9` replaced within 1 s, `kill -STOP` replaced by the health check, the child's environment carries the pool path, a stop deletes the pool. `test/pool-restart` (test-pool-restart.yml): 100 checks under ASan and UBSan, SIGKILL mid-publish and at random, every recovery the last whole publish.
+
+**Not measured on hardware.** The silence after `kill -9` and `kill -STOP` on a Pi, and loops surviving a crash: the engine's journal publish and adopt are still to be wired by the loop engine (handoff).
+
+## ADR-117 — Wi-Fi does not reach SSH or the UDP control port; the lab uses the wire (2026-12-22, specs/mc-420-better-platform.md item 5)
+
+**Context.** The ticker AP is open. Anyone in the audience who joins it could log in as root by password, or send `REBOOT`, `LOGTAIL` and `MIDI` verbs to `udp/4446` with the token every unit shares. `tcp/9401` already asks a Wi-Fi client for the token (ADR-113).
+
+**Decision.**
+
+- `image/config/stage-firewall.nft`, loaded by the `stage-firewall` service after aloop and before autoap, networking and sshd, drops `tcp/22` and `udp/4446` arriving on `wlan0`. Link (`udp/20808` and its unicast ports), DHCP, DNS, the read-only status on `udp/4445` and the token-gated `tcp/9401` stay open, so the host can still watch and inject over ticker. The table needs only nf_tables, no connection tracking.
+- sshd also refuses every user arriving on the AP address (`Match LocalAddress 192.168.4.0/24`, `DenyUsers *`), in case the table is not loaded.
+- eth0 and lo are untouched: root password SSH and `udp/4446` work over the netboot wire as before.
+- `wifi_control_ports = open` under `[wifi]` in `aloop.conf` skips the table, for a rig reached only over ticker.
+- `nft` and `amixer` come from Alpine's aarch64 `nftables` and `alsa-utils` packages at build time (`image/fetch-alpine-tools.sh`), copied into the overlay with every library they need, because a diskless Pi has no package source at boot.
+
+**Replaced.** The spec offered a per-image reboot token. The token stays static: with `udp/4446` closed on Wi-Fi it can only be used from the wire, where root SSH already reaches everything, and a per-unit token would break `image/aloop-reboot.js` and the lab scripts without protecting anything more.
+
+**Witness.** `test/stage-firewall` (test-image-services.yml): two network namespaces, the real ruleset, a "phone" on wlan0 and a "lab" on eth0. Over Wi-Fi `tcp/22` is dropped and `udp/4446` gets no answer; over the wire both answer; `udp/4445`, `udp/20808` and `tcp/9401` answer over Wi-Fi; a connection the Pi opens over Wi-Fi gets its answer. The stage-tools job runs the vendored `nft` and `amixer` on a bare arm64 Alpine. validate-image.sh checks the table, the sshd block and both tools' libraries.
+
+**Not measured on hardware.** A phone on ticker against a Pi: SSH and `aloop-reboot.js` refused, a Link peer still counted in `peers`.
+
+## ADR-118 — Wi-Fi switches off when nothing uses it, a gesture brings it back; Ethernet powers down without a cable (2026-12-22, specs/mc-420-better-platform.md item 8)
+
+**Context.** The radio beaconed and scanned for the whole set, even with no Link peer and nobody joined. A Pi 4 or Pi 5 also kept its gigabit PHY powered with no cable plugged in.
+
+**Decision.**
+
+- The `net-idle` service watches every 5 s. With no Link peer in `status.json` and no station on the AP for `radio_idle_seconds` (120 by default; 0 keeps the radio on), it stops autoap, hostapd, dnsmasq and wpa_supplicant, takes `wlan0` down, blocks it with rfkill, unloads its driver, and sets `wifi_role` to `off`. Being joined to another AP does not count as use: only peers and stations do.
+- The radio comes back when `/run/aloop/radio-wake` appears: the controller gesture writes it (instrument implementer's handoff), and `rc-service net-idle wake` or `/opt/aloop/net-idle.sh wake` over SSH does the same. Then the driver loads, rfkill is cleared and autoap starts.
+- A watcher that is started again while the radio is off waits for the wake, rather than counting a missing `wlan0` as no Wi-Fi.
+- Ethernet: on an SD boot, `eth0` without a cable for `wired_carrier_seconds` (30) goes down, which powers off its PHY. A netbooted board, recognised by `ip=` on the kernel command line, never touches its boot link. The wake brings `eth0` up again. SD images link at 100 Mb/s (`dtparam=eth_max_speed=100`) and turn the Ethernet LEDs off; netboot roots keep gigabit, because the whole system comes over that link.
+
+**Witness.** `test/net-idle` (test-image-services.yml): with stand-in tools and sysfs, a station or Link peers keep the radio on, nothing for the idle time unloads the driver, stops autoap, sets rfkill and `wifi_role`, the wake reverses each step, and a cable-less Ethernet goes down except on a netbooted board.
+
+**Not measured on hardware.** Battery current and SoC temperature with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down, and how long brcmfmac takes to come back after the wake.
+
+## ADR-119 — The initramfs watchdog resets a boot step that stops making progress (2026-12-22, specs/mc-420-better-platform.md item 6)
+
+**Context.** ADR-101's initramfs armed the watchdog with a single 180 s deadline plus 60 s, which is why an init that hangs took 303 s to come back. The Orange Pi fed its watchdog from a busybox service that kept feeding while aloop was hung.
+
+**Decision.**
+
+- `image/initramfs-self-recovery.sh` puts a progress mark before each of Alpine's four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an `/init` where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.
+- At `switch_root` the feeder keeps running for 45 s, so the watchdog stays fed until aloop opens it.
+- The Orange Pi's initramfs gets the same patch, its busybox `aloop-wdt` service is gone, and aloop feeds its watchdog with the same health rule as on the Pi.
+
+**Witness.** test-image-services.yml patches Alpine 3.20's real `initramfs-rpi`: four progress marks (one at 120 s), two hand-overs, the 15 s feeder, and `sh -n` passes on the result. validate-image.sh checks that `initramfs-opi` is patched and that no `aloop-wdt` service is left.
+
+**Not measured on hardware.** The time back from an endless sleep in `/init` (expected about 115 s against 303 s: 60 s to the deadline, 15 s of watchdog, then a normal 40 s boot), and the Pi 4/5 EEPROM `BOOT_WATCHDOG_TIMEOUT` for the stretch before the kernel.
+
+## ADR-120 — USB host interrupts run on the control core above every other interrupt; network and storage move to core 0 (2026-12-22, specs/mc-420-better-platform.md item 13)
+
+**Context.** `kernel/rt-tune.sh` put every network, storage and USB interrupt on the control core at the default threaded-IRQ priority of 50. A Wi-Fi burst or an SD write then competed with the USB audio and MIDI interrupts on one core, at one priority.
+
+**Decision.** On boards with four cores the Wi-Fi, Ethernet and SD/MMC interrupts go to core 0, which runs no aloop thread. The USB host controller interrupts (dwc2, xhci, ehci, ohci, musb) stay on the control core, and their interrupt threads run at SCHED_FIFO 90: under the audio thread (95), over MIDI (40, 41) and every other interrupt thread (50). Two- and three-core boards keep every interrupt on the control core, as before. The rule in ADR-062 still holds: no FIFO thread on the control cores outranks the USB interrupt threads.
+
+**Witness.** test-image-services.yml parses `rt-tune.sh` under busybox ash; the steering and priority are read on the board.
+
+**Not measured on hardware.** `/proc/interrupts` counts per core and `chrt -p` of each `irq/*xhci*`/`irq/*dwc2*` thread after boot, the Pi 5's RP1 interrupts (MSI, which may refuse affinity), and xruns under Wi-Fi load before and after.
+
+## ADR-121 — Every image boots a pinned PREEMPT_RT kernel from a permanent release (2026-12-22, specs/mc-420-better-build.md item 5; specs/mc-420-better-platform.md items 6 and 9)
+
+**Context.** The Pi kernel was built from whatever rpi-6.12.y held that day and handed over as a 3-day workflow artifact. When the artifact had expired, `build-image.yml`, `lib-boot-tree.sh` and `serve-netboot-win.js` each fell back to Alpine's stock kernel without failing, so an image could ship without PREEMPT_RT and nobody would know. The Pi kernel had no lockup detectors, and the Pi 5 ran the bcm2711 kernel.
+
+**Decision.**
+
+- `kernel/rpi.commit` pins raspberrypi/linux (73f9ff1d, 6.12.123); `kernel/opi.pin` pins the Orange Pi kernel tarball and the Armbian base image by sha256. The Armbian image is mirrored to a release here, because armbian/community prunes old builds.
+- `build-rt-kernel.yml` and `build-rt-kernel-opi.yml` publish each boot set once as the release `rt-boot-pi-<commit12>-<inputs8>` / `rt-boot-opi-<version>-<inputs8>`, with a sha256. `<inputs8>` hashes the fragments, scripts, patches and the boards, overlay and kconfig columns of `config/audio-setups.conf`, so any change to what the kernel must contain names a new release. A tag already published is not built again.
+- `image/fetch-rt-boot.sh pi|opi <dir>` downloads the tag the checkout names, checks the sha256 and runs `image/check-rt-kernel.sh`, which refuses a kernel without `CONFIG_PREEMPT_RT=y`, the lockup panics, nf_tables, or the `-aloop-rt` release. `build-image.yml` waits for a kernel build of the same commit, then fetches; `lib-boot-tree.sh` stops without `RT_BOOT_DIR` (`STOCK_KERNEL=layout-only` for a tree that is never played); `serve-netboot-win.js` keeps the root it serves rather than build one on a stock kernel; `validate-image.sh` runs the check on the image's own boot files.
+- The Pi boot set holds two kernels: bcm2711 (`boot/vmlinuz-rpi`, 4K pages, every Pi) and bcm2712 (`kernel_2712.img`, 16K pages), each with its own initramfs and modloop; `usercfg.txt`'s `[pi5]` block picks the second. The Pi 5's RP1 interrupt-affinity fix (raspberrypi/linux PR 7302) is carried as two patches on 6.12.
+- Lockups: soft-lockup and hung-task detectors with panic, the buddy hard-lockup detector (no Pi has GICv3 pseudo-NMI), `panic=10`.
+- `kernel-upstream-report.yml` reports every Monday how far the pins are behind upstream; moving a pin stays a reviewed commit.
+
+**Witness.** `check-rt-kernel.sh` against fake boot sets (a stock config, a stock image, a swapped image, no release, no nf_tables: all refused), `fetch-rt-boot.sh` with a tampered asset (refused), `git apply --check` of the Pi patches at the pinned commit. The first kernel runs and `build-image.yml` are the CI witnesses.
+
+**Not measured on hardware.** `uname -v` naming the tag on a Pi 4, a soft lockup on a housekeeping core rebooting the board, and on a Pi 5 `uname -r` ending in `-aloop-rt-2712`, `effective_affinity` of the RP1 interrupts, and a 20-minute pi-jam with 0 xruns.
+
+## ADR-122 — One table of audio setups drives the image, the kernel and aloop; the Zero 2 W is a Codec Zero board (2026-12-22, specs/mc-420-better-platform.md items 10 and 12)
+
+**Context.** Sound cards were USB only, chosen by aloop at run time. The Zero 2 W image was a Pi 4 image, although the Zero's sound is the Codec Zero HAT on I2S and its one USB port is the UAC2 gadget. I2S DACs, codecs, microphones, S/PDIF, HDMI and the onboard jack had no way in, and adding one meant code in the image, the kernel config and aloop.
+
+**Decision.**
+
+- `config/audio-setups.conf` has one row per setup: `name|boards|overlay|dtparams|card|hat|capture|playback|formats|rates|mixer|kconfig`. 22 rows: `usb`; output only `pcm5102` (also the pHAT DAC), `hifiberry-dacplus`, `hifiberry-dacpro`, `hifiberry-amp` (Amp2/Amp4), `rpi-dacplus`, `rpi-dacpro`, `rpi-digiampplus`, `max98357a`, `hifiberry-digi`, `hdmi`, `onboard-jack` (Pi 3/4); codecs `codec-zero`, `hifiberry-dacplusadc`, `hifiberry-dacplusadcpro`, `wm8960`, `fe-pi`, `audioinjector-stereo`, `audioinjector-octo`, `pisound`, `opi-codec`; input only `i2s-mic` (INMP441/SPH0645). Rates start at 48000.
+- The image reads it at build time (`audio.txt` with the row's overlays, included by `usercfg.txt`; `audio-setup.txt` naming the row) and at boot (`image/audio-setup.sh`: the row named on the boot partition, else the image's own, else `usb`; a changed overlay rewrites `audio.txt` and reboots once; the card goes to `instrument_device_match`; the mixer is set once the card appears). The kernel build fails unless every row's kconfig symbols and overlays are in the boot set, and the release tag hashes those columns (ADR-121). `src/dsp/audio_setups.h` parses the same table for aloop.
+- pi-zero2 is its own board and image: Zero 2 W firmware and `bcm2710-rpi-zero-2-w.dtb`, setup `codec-zero` (`dtoverlay=rpi-codeczero`, the DA7213 routed AUX in to ADC and DAC to headphone at 48 kHz), USB a peripheral. The `usb` row does not list it.
+- Choices made against the request: `hifiberry-dacplus` uses `hifiberry-dacplus-std` (the Pi drives the clock, works on the Pi 5, where the auto overlay needs `,slave`); `hifiberry-amp` is the current Amp2/Amp4 on that overlay, not the old TAS5713 one; `hifiberry-dacpro` was added. No Orange Pi I2S row: no H5 overlay exists and I2S0's data-in pin is the Prime's USB-ID pin. No ReSpeaker row: its overlay is not in the Raspberry Pi tree. The Orange Pi kernel gains `CONFIG_SND_SUN4I_CODEC` for its analog codec.
+
+**Witness.** `test/audio-setups` (test-audio-setups.yml): the table's shape, card lines from real `/proc/asound/cards` output, HAT names, 16 broken tables refused, under ASan and UBSan, and `check-kernel.sh` for every Pi board against the pinned bcm2711 and bcm2712 configs. `test/audio-setup-script` (test-image-services.yml): every row gives clean `config.txt` lines and suits its boards, a setup named on the boot medium rewrites `audio.txt` and reboots once, a HAT EEPROM picks its row, the 27 Codec Zero controls reach `amixer`, an unsuited name falls back to the image's own row. validate-image.sh checks `audio.txt`, `audio-setup.txt` and each overlay's `.dtbo`.
+
+**Not measured on hardware.** Every row needs a bench check; the list is in the 2026-12-22 handover. The HAT product strings of the Raspberry Pi boards, the Codec Zero and pisound are unverified, so `auto` does not detect them yet.

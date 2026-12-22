@@ -16,6 +16,13 @@ looper's UDP `REBOOT` (port 4444) and syslog capture (port 514) are:
   Linux: `reboot(2)` is a real syscall, and aloop's log is already a real file
   (`/var/log/aloop.log`, via OpenRC's `output_log`/`error_log`).
 
+## Wire only
+
+The image's stage firewall drops `udp/4446` and SSH arriving on `wlan0` (ADR-117).
+The verbs work over Ethernet and loopback; a phone on the open ticker AP cannot reboot
+the instrument or inject MIDI through them (`tcp/9401` asks a Wi-Fi client for the
+token instead). `wifi_control_ports = open` under `[wifi]` in `aloop.conf` reopens them.
+
 ## Enabling it
 
 An empty `token` disables the listener: `RemoteControl::start()` returns before
@@ -99,9 +106,11 @@ Or via env vars: `PI_HOST`, `PI_PORT`, `PI_TOKEN`, `PI_LOGTAIL_INTERVAL`
 ## What was already there — no new mechanism needed
 
 - **Crash-loop recovery** (looper's `dev-server.js` restarts a crashed child
-  2s after exit, forever): aloop's `etc/init.d/aloop` OpenRC service already
-  has `respawn_delay=2 respawn_max=0` (unlimited respawns) — the same
-  guarantee, at the OS/service-supervisor level instead of a Node wrapper.
+  2s after exit, forever): aloop's `etc/init.d/aloop` OpenRC service runs under
+  supervise-daemon, which starts a dead aloop again at once (5 starts in 60 s,
+  then the hardware watchdog resets the board), and aloop ends itself when its
+  audio loop stops for 2 s (ADR-116) — the same guarantee, at the
+  service-supervisor level instead of a Node wrapper.
 - **Status query** (looper's `pi-debug.js` sends `STATUS` to udp/4445):
   `src/control/telemetry.cpp`'s `Telemetry::publish()` already answers *any*
   UDP packet on `udp/4445` with the full status JSON, and also writes
