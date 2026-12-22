@@ -5,6 +5,7 @@
 #include "../host/lv2_host.h"
 #include "../link/link_bridge.h"
 #include "looper_commands.h"
+#include "../dsp/arm_lead.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -402,7 +403,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             long lenSamples;
             if (audio) {
                 auto t = audio->snapshotTelemetryWithoutBeatMark();
-                lenSamples = (long)t.looperWriteIdx[looper];
+                lenSamples = (long)t.looperWriteIdx[looper] + samplesFromMarkToPress(t.writeIdxMicros, currentPressMicros(), (double)activeSampleRate());
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
                 lenSamples = (long)elapsedMs * activeSampleRate() / 1000;
@@ -452,7 +453,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             long rawSamples;
             if (audio) {
                 auto t = audio->snapshotTelemetryWithoutBeatMark();
-                rawSamples = (long)t.looperWriteIdx[looper];
+                rawSamples = (long)t.looperWriteIdx[looper] + samplesFromMarkToPress(t.writeIdxMicros, currentPressMicros(), (double)activeSampleRate());
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
                 rawSamples = (long)elapsedMs * activeSampleRate() / 1000;

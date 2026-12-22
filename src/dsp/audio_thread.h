@@ -147,6 +147,9 @@ public:
         int      loopActiveLoopers = 0;
         uint64_t audioSampleCount = 0;
         uint64_t lastTakeArmSample = 0;
+        double   writeIdxMicros = 0.0;
+        int32_t  armLeadSamples = 0;
+        uint64_t armLeadsClamped = 0;
         double   lastTakeSpanSamples = 0.0;
         double   masterPhaseSamples = 0.0;
         double   linkTargetSamples = -1.0;
