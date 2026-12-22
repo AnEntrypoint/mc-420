@@ -12,6 +12,13 @@
 #include <string>
 #include <vector>
 
+#if __has_include(<valgrind/callgrind.h>)
+#include <valgrind/callgrind.h>
+#define FAUST_SPEED_TOGGLE_COLLECT() CALLGRIND_TOGGLE_COLLECT
+#else
+#define FAUST_SPEED_TOGGLE_COLLECT() ((void)0)
+#endif
+
 #define FAUSTFLOAT float
 struct FaustMeta { void declare(const char*, const char*) {} };
 struct FaustUI {
@@ -144,7 +151,10 @@ int main(int argc, char** argv) {
     if (!scenarioNamed(argv[1], sc)) { std::fprintf(stderr, "stage: unknown scenario %s\n", argv[1]); return 2; }
     const int frames = std::atoi(argv[2]);
     const int blocks = std::atoi(argv[3]);
-    std::FILE* dump = argc > 4 ? std::fopen(argv[4], "wb") : nullptr;
+    std::FILE* dump = argc > 4 && std::strcmp(argv[4], "-") != 0 ? std::fopen(argv[4], "wb") : nullptr;
+    const char* collected = std::getenv("FAUST_SPEED_COLLECT");
+    const bool collectPre = collected && std::strcmp(collected, "pre") == 0;
+    const bool collectPost = collected && std::strcmp(collected, "post") == 0;
 
     auto pre = std::make_unique<PreDsp>();
     auto post = std::make_unique<PostDsp>();
@@ -218,7 +228,9 @@ int main(int argc, char** argv) {
                 postIn.at(postVoiceBase + 2 * v + 1)[i] = gate;
             }
         }
+        if (collectPre) FAUST_SPEED_TOGGLE_COLLECT();
         measure_pre(pre.get(), frames, preIn.ptrs.data(), preOut.ptrs.data());
+        if (collectPre) FAUST_SPEED_TOGGLE_COLLECT();
         for (int i = 0; i < frames; i++) {
             postIn.at(0)[i] = preOut.at(0)[i];
             postIn.at(1)[i] = preOut.at(2)[i];
@@ -226,7 +238,9 @@ int main(int argc, char** argv) {
             postIn.at(3)[i] = preOut.at(1)[i];
             postIn.at(4)[i] = freeXpose;
         }
+        if (collectPost) FAUST_SPEED_TOGGLE_COLLECT();
         measure_post(post.get(), frames, postIn.ptrs.data(), postOut.ptrs.data());
+        if (collectPost) FAUST_SPEED_TOGGLE_COLLECT();
         for (int c = 0; c < pre->getNumOutputs(); c++) {
             preHash = fold(preHash, preOut.at(c), frames);
             if (dump) std::fwrite(preOut.at(c), sizeof(float), (size_t)frames, dump);
