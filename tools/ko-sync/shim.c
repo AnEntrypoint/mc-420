@@ -488,6 +488,7 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
         if (next_stall == 0.0) next_stall = t + 30.0;
         if (t >= next_stall) {
             next_stall = t + every;
+            record('z', now_ns(), (long)env_num("KO_AUDIO_STALL_MS", 0));
             nap_ns((int64_t)(env_num("KO_AUDIO_STALL_MS", 0) * 1e6));
         }
     }
