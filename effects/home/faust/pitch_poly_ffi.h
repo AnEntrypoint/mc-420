@@ -85,7 +85,10 @@ static inline void dubfx_poly_apply(DubfxPolyVoice& v, float scale, float forman
         v.formant.setFormantOctaves(formantDepth);
     }
     bool eng = engaged >= 0.5f;
-    if (eng && !v.lastEngaged) dubfx_poly_reengage(v);
+    if (eng && !v.lastEngaged) {
+        v.pendingScale = scale;
+        dubfx_poly_reengage(v);
+    }
     v.lastEngaged = eng;
 }
 
