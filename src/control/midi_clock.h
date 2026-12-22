@@ -23,6 +23,8 @@ struct MidiClockStats {
 
 MidiClockStats midiClockStats();
 
+void wakeClockPorts();
+
 class MidiClock {
 public:
     void start(LinkBridge* link, int audioPriority);

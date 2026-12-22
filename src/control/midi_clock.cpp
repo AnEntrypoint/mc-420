@@ -6,10 +6,14 @@
 
 #include <algorithm>
 #include <alsa/asoundlib.h>
+#include <climits>
 #include <cstdio>
+#include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 namespace aloop {
 
@@ -38,10 +42,42 @@ int64_t monotonicMicros() {
     return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 }
 
+timespec monotonicTimespec(int64_t micros) {
+    return timespec{ (time_t)(micros / 1000000), (long)(micros % 1000000) * 1000 };
+}
+
 void sleepUntil(int64_t micros) {
-    const timespec t{ (time_t)(micros / 1000000), (long)(micros % 1000000) * 1000 };
+    const timespec t = monotonicTimespec(micros);
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr);
 }
+
+static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<uint32_t>::is_always_lock_free,
+              "a wake generation doubles as a futex word");
+
+constexpr int64_t kSleepUntilWoken = -1;
+
+class WakeGeneration {
+public:
+    uint32_t seen() const { return generation_.load(std::memory_order_acquire); }
+
+    void wake() {
+        generation_.fetch_add(1, std::memory_order_release);
+        syscall(SYS_futex, futexWord(), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+    }
+
+    void sleepWhileUnchanged(uint32_t seenGeneration, int64_t untilMicros) {
+        const timespec until = monotonicTimespec(untilMicros);
+        syscall(SYS_futex, futexWord(), FUTEX_WAIT_BITSET_PRIVATE, seenGeneration,
+                untilMicros == kSleepUntilWoken ? nullptr : &until, nullptr, FUTEX_BITSET_MATCH_ANY);
+    }
+
+private:
+    uint32_t* futexWord() { return reinterpret_cast<uint32_t*>(&generation_); }
+    std::atomic<uint32_t> generation_{0};
+};
+
+WakeGeneration g_clockThreadWake;
+WakeGeneration g_portsThreadWake;
 
 size_t roomIn(snd_rawmidi_t* port) {
     snd_rawmidi_status_t* st;
@@ -73,6 +109,8 @@ void raiseClockPriority(int audioPriority) {
 
 }
 
+void wakeClockPorts() { g_portsThreadWake.wake(); }
+
 MidiClockStats midiClockStats() {
     MidiClockStats s;
     s.outputs = g_outputs.load(std::memory_order_relaxed);
@@ -100,6 +138,8 @@ void MidiClock::start(LinkBridge* link, int audioPriority) {
 
 void MidiClock::stop() {
     run_.store(false, std::memory_order_release);
+    g_clockThreadWake.wake();
+    g_portsThreadWake.wake();
     if (clockStarted_) pthread_join(clockThread_, nullptr);
     if (portsStarted_) pthread_join(portsThread_, nullptr);
     clockStarted_ = portsStarted_ = false;
@@ -142,6 +182,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     }
     if (wrote < 0) {
         out.state.store(Slot::Gone, std::memory_order_release);
+        g_portsThreadWake.wake();
         return now + kLookAgainMicros;
     }
     const int64_t sentAt = monotonicMicros();
@@ -155,15 +196,25 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
 
 void MidiClock::runClock() {
     raiseClockPriority(audioPriority_);
-    while (run_.load(std::memory_order_acquire)) {
+    for (;;) {
+        const uint32_t seen = g_clockThreadWake.seen();
+        if (!run_.load(std::memory_order_acquire)) break;
         const int64_t now = monotonicMicros();
         int64_t next = now + kLookAgainMicros;
+        bool anyLive = false;
         for (Output& out : outputs_) {
             const Slot state = out.state.load(std::memory_order_acquire);
-            if (state == Slot::Retire) out.state.store(Slot::Gone, std::memory_order_release);
-            if (state == Slot::Live) next = std::min(next, serve(out, now));
+            if (state == Slot::Retire) {
+                out.state.store(Slot::Gone, std::memory_order_release);
+                g_portsThreadWake.wake();
+            }
+            if (state == Slot::Live) {
+                anyLive = true;
+                next = std::min(next, serve(out, now));
+            }
         }
-        sleepUntil(next);
+        if (anyLive) sleepUntil(next);
+        else g_clockThreadWake.sleepWhileUnchanged(seen, kSleepUntilWoken);
     }
     for (Output& out : outputs_) {
         if (out.state.load(std::memory_order_acquire) == Slot::Live && out.follower.playing())
@@ -195,6 +246,7 @@ void MidiClock::followPorts(int surfaceCard, int ko2Card) {
         slot->state.store(Slot::Live, std::memory_order_release);
         live++;
         fprintf(stderr, "[midi-clock] sending clock to %s, transport starts on the next loop top\n", name);
+        g_clockThreadWake.wake();
     }
     g_outputs.store(live, std::memory_order_relaxed);
 }
@@ -203,14 +255,18 @@ void MidiClock::runPorts() {
     const int64_t startedAt = monotonicMicros();
     int64_t nextScan = 0;
     uint64_t loggedRestarts = 0, loggedFull = 0;
-    while (run_.load(std::memory_order_acquire)) {
+    for (;;) {
+        const uint32_t seen = g_portsThreadWake.seen();
+        if (!run_.load(std::memory_order_acquire)) break;
         const int64_t now = monotonicMicros();
         const int surfaceCard = controlSurfaceCard();
         for (Output& out : outputs_) {
             const Slot state = out.state.load(std::memory_order_acquire);
             const bool isSurface = surfaceCard >= 0 && out.card == surfaceCard;
-            if (state == Slot::Live && isSurface && out.card != cardIndexNamed(ko2DeviceMatchConfig()))
+            if (state == Slot::Live && isSurface && out.card != cardIndexNamed(ko2DeviceMatchConfig())) {
                 out.state.store(Slot::Retire, std::memory_order_release);
+                g_clockThreadWake.wake();
+            }
             if (state != Slot::Gone) continue;
             snd_rawmidi_close(out.port);
             out.port = nullptr;
@@ -233,7 +289,9 @@ void MidiClock::runPorts() {
             fprintf(stderr, "[midi-clock] a port was full, its pulse was held and sent later (%llu so far)\n", (unsigned long long)s.portFull);
             loggedFull = s.portFull;
         }
-        sleepUntil(now + kPortPollMicros);
+        const int64_t graceEnd = startedAt + kSurfaceGraceMicros;
+        const int64_t wakeAt = settled ? nextScan : std::min(graceEnd, now + kPortPollMicros);
+        g_portsThreadWake.sleepWhileUnchanged(seen, wakeAt);
     }
 }
 
