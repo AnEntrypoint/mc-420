@@ -1,0 +1,160 @@
+import bisect
+import json
+import sys
+from statistics import median
+
+import numpy as np
+
+d = sys.argv[1]
+rows = [json.loads(l) for l in open(d + '/jam.jsonl') if l.endswith('}\n')]
+polls = [r for r in rows if 'n' in r]
+acts = [r for r in rows if 'did' in r]
+t0 = polls[0]['t']
+minute = lambda t: (t - t0) / 6e10
+wrap = lambda x, m: (x + m / 2) % m - m / 2
+
+slips, seen, epoch, epochs = [], {}, 0, []
+calm = 0
+prev = None
+for r in polls:
+    before, prev = prev, r
+    if before is None or r['ml'] != before['ml']:
+        epoch += 1
+        seen = {}
+        if r['ml'] > 0:
+            epochs.append((r['t'], r['ml'], r['rb']))
+    if r['ml'] <= 0 or r['rb'] < 1:
+        continue
+    if r['sp'] != 1.0:
+        calm = r['t'] + 3e9
+    if r['t'] < calm:
+        continue
+    beat = r['ml'] / r['rb']
+    for i in range(20):
+        w = r['wl'][i]
+        frozen = before is not None and before['rp'][i] == r['rp'][i]
+        if w <= 1 or frozen or r['sf'][i] >= 8 or r['rec'] >> i & 1:
+            seen.pop(i, None)
+            continue
+        off = (r['rp'][i] - r['lb'][i] - r['n']) % w
+        key = (w, r['wi'][i])
+        s = seen.get(i)
+        if s is None or s['key'] != key:
+            seen[i] = {'key': key, 'off': off, 'pending': 0, 'since': r['t']}
+            continue
+        moved = wrap(off - s['off'], w)
+        if abs(moved) > 0.2 * beat:
+            s['pending'] += 1
+            if s['pending'] == 3:
+                slips.append({'minute': round(minute(r['t']), 2), 'looper': i, 'beats': round(moved / beat, 3), 'loop_beats': round(w / beat, 2), 'first_loop_beats': r['rb'], 'shuffle': r['sh']})
+                s.update(off=off, pending=0)
+        else:
+            s['pending'] = 0
+
+ev = [(k, int(t), int(v)) for k, t, v in (l.split() for l in open(d + '/bytes.log') if len(l.split()) == 3)]
+ticks, starts, count, base, running = [], [], 0, 0, False
+skip = 0
+for k, t, v in ev:
+    if k != 'k':
+        continue
+    if skip:
+        skip -= 1
+        continue
+    if v == 0xF2:
+        skip = 2
+    elif v == 0xFA:
+        running, count = True, -1
+        starts.append(t)
+    elif v == 0xFC:
+        running = False
+    elif v == 0xF8 and running:
+        count += 1
+        ticks.append((t, count, len(starts)))
+tt = [t for t, _, _ in ticks]
+ko, ref = [], None
+for r in polls:
+    if r['ml'] <= 0 or r['rb'] < 1:
+        ref = None
+        continue
+    j = bisect.bisect_right(tt, r['t']) - 1
+    if j < 1 or j + 1 >= len(tt):
+        continue
+    beat = r['ml'] / r['rb']
+    pos = (ticks[j][1] + min(1.5, (r['t'] - tt[j]) / max(1, tt[j] - tt[j - 1]))) / 24
+    lead = pos - r['n'] / beat
+    key = (r['ml'], ticks[j][2])
+    if ref is None or ref[0] != key:
+        ref = [key, r['t'], [], None]
+    if r['t'] - ref[1] < 8e9:
+        continue
+    if r['t'] - ref[1] < 11e9:
+        ref[2].append(lead)
+        continue
+    if ref[3] is None:
+        if not ref[2]:
+            continue
+        ref[3] = median(ref[2])
+        ko.append((r['t'], None, wrap(pos - r['mp'] / beat, r['rb'])))
+    ko.append((r['t'], (lead - ref[3]) * beat / 48.0, None))
+raw_moves = [(t, m) for t, m, _ in ko if m is not None]
+moves = [(b[0], median((a[1], b[1], c[1]))) for a, b, c in zip(raw_moves, raw_moves[1:], raw_moves[2:]) if c[0] - a[0] < 1e9]
+by_minute = {}
+for t, m in moves:
+    by_minute.setdefault(int(minute(t)), []).append(m)
+ko_minute = {k: round(max(v, key=abs), 1) for k, v in by_minute.items()}
+
+windows = [(t, v) for k, t, v in ev if k == 'w']
+raw = np.fromfile(d + '/bytes.log.windows', dtype=np.float32) if windows else np.zeros(0, np.float32)
+live, sampled = [], []
+c = np.arange(480) / 48000.0
+chirp = np.sin(2 * np.pi * (1000.0 * c + 250000.0 * c * c))
+for (t, kind), a in zip(windows, raw[:len(raw) // 9600 * 9600].reshape(-1, 9600)):
+    if kind == 1:
+        m = np.abs(np.correlate(a[:4800], chirp, 'valid'))
+        if m.max() > 6 * np.median(m):
+            live.append((minute(t), float(m.argmax()) / 48.0))
+    else:
+        quiet = np.abs(a[:48]).max()
+        loud = np.nonzero(np.abs(a) > max(0.003, 3 * quiet))[0]
+        sampled.append((minute(t), float(loud[0]) / 48.0 if len(loud) else None))
+
+
+def tenths(v):
+    v = [x for x in v if x[1] is not None]
+    if not v:
+        return None
+    parts = {}
+    for m, x in v:
+        parts.setdefault(int(m // 5), []).append(x)
+    return {'median_per_5_min': [round(median(p), 2) for _, p in sorted(parts.items())], 'max': round(max(x for _, x in v), 2), 'n': len(v)}
+
+
+def growth(name, get):
+    v = [(minute(r['t']), get(r)) for r in polls]
+    parts = {}
+    for m, x in v:
+        parts.setdefault(int(m // 5), []).append(x)
+    return [round(max(p), 1) for _, p in sorted(parts.items())]
+
+
+res = {
+    'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
+    'slips': len(slips), 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
+    'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
+    'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
+    'growth_per_5_min': {n: growth(n, g) for n, g in {
+        'gate_frames': lambda r: r['gate'], 'round_trip_frames': lambda r: r['rt'], 'servo_frames': lambda r: r['servo'], 'xruns': lambda r: r['xr'],
+        'skipped_frames': lambda r: r['skip'], 'pool_chunks_used': lambda r: -r['free'], 'rss_kb': lambda r: r['rss'], 'midi_max_us': lambda r: r['midi_us'],
+        'led_max_us': lambda r: r['led_us'], 'led_deferred': lambda r: r['led_def'], 'clock_max_late_us': lambda r: (r['clk'] or {}).get('max_late_us', 0),
+        'loops': lambda r: sum(w > 1 for w in r['wl'])}.items()},
+}
+fails = []
+if slips:
+    fails.append('loop_slip')
+if any(abs(v) > 5.0 for v in ko_minute.values()):
+    fails.append('ko_displaced')
+if live and res['live_latency_ms']['median_per_5_min'][-1] - res['live_latency_ms']['median_per_5_min'][0] > 1.4:
+    fails.append('live_latency_growth')
+res['verdict'] = 'INVALID' if len(live) < 3 or not moves else 'FAIL ' + ' '.join(fails) if fails else 'PASS'
+json.dump(res, open(d + '/jam-report.json', 'w'))
+print(json.dumps(res))

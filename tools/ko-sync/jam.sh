@@ -1,0 +1,21 @@
+#!/bin/sh
+set -u
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+[ $# -ge 4 ] || { echo "usage: tools/ko-sync/jam.sh <aloop> <out-dir> <seconds> <seed> [KO_NAME=value ...]"; exit 2; }
+ALOOP=$1; OUT=$2; SECS=$3; SEED=$4; shift 4
+OFFSET=${KO_PORT_OFFSET:-10000}
+mkdir -p "$OUT"
+OUT=$(CDPATH= cd -- "$OUT" && pwd)
+rm -f "$OUT/apc.fifo" "$OUT/bytes.log.windows" "$OUT/jam.jsonl"
+mkfifo "$OUT/apc.fifo"
+KO_REPORT=jam-report.py sh "$HERE/run.sh" "$ALOOP" "$OUT" $((SECS + 30)) KO_PORT_OFFSET="$OFFSET" KO_APC_FIFO="$OUT/apc.fifo" "$@" &
+RUN=$!
+PID=
+for _ in $(seq 1 50); do
+  sleep 0.2
+  PID=$(pgrep -xf "$ALOOP --config $OUT/aloop.conf") && break
+done
+[ -n "$PID" ] || { echo "aloop did not start"; exit 1; }
+python3 "$HERE/jam.py" "$OUT" $((4445 + OFFSET)) "$SECS" "$SEED" "$PID"
+kill -INT "$PID"
+wait "$RUN"

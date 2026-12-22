@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+import json
+import os
+import random
+import socket
+import sys
+import threading
+import time
+
+out, port, seconds, seed = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
+rng = random.Random(seed)
+fifo = os.open(out + '/apc.fifo', os.O_RDWR | os.O_NONBLOCK)
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.settimeout(0.5)
+log = open(out + '/jam.jsonl', 'w')
+lock = threading.Lock()
+latest = {}
+stopping = threading.Event()
+PADS = [r * 8 + 2 + c for r in range(5) for c in range(4)]
+KNOBS = [48, 49, 50, 51, 53, 54, 55, 57]
+
+
+def note(row):
+    with lock:
+        log.write(json.dumps(row) + '\n')
+
+
+def poll():
+    while not stopping.is_set():
+        begun = time.monotonic_ns()
+        try:
+            sock.sendto(b'status', ('127.0.0.1', port))
+            s = json.loads(sock.recv(65535))
+        except (OSError, ValueError):
+            continue
+        t = time.monotonic_ns()
+        latest.update(s)
+        lp, ck = s['loopers'], s['sample_clock']
+        rss = 0
+        with open('/proc/%d/statm' % pid) as f:
+            rss = int(f.read().split()[1]) * 4
+        note({'t': t, 'n': ck['audio_samples'], 'mp': ck['master_phase_samples'], 'ml': s['master_len_samples'],
+              'rb': s['recorded_beats'], 'wl': lp['wraplen'], 'rp': lp['readpos'], 'wi': lp['writeidx'], 'sf': lp['stateflags'], 'lb': lp['latencybias'],
+              'rec': lp['rec'], 'play': lp['play'], 'sp': s['eff_speed'], 'sh': s['groove']['shuffle'], 'gate': s['playback_gate_samples'],
+              'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
+              'skip': s.get('skipped_frames', 0), 'free': s['pool']['free'], 'midi_us': s['midi']['max_input_us'], 'led_us': s['midi']['max_led_us'],
+              'led_def': s['midi']['led_deferred'], 'ev': s['midi']['events'], 'clk': s.get('midi_clock'), 'busy': s['core_busy'], 'bpm': s['link']['bpm'],
+              'drops': s['pool']['exhausted'], 'rss': rss})
+        time.sleep(max(0.0, 0.1 - (time.monotonic_ns() - begun) * 1e-9))
+
+
+def send(*b):
+    os.write(fifo, bytes(b))
+
+
+def did(what, **more):
+    note({'t': time.monotonic_ns(), 'did': what, **more})
+
+
+def tap(n, hold=0.03, ch=0):
+    send(0x90 | ch, n, 127)
+    time.sleep(hold)
+    send(0x80 | ch, n, 0)
+
+
+def until(t):
+    time.sleep(max(0.0, t - time.monotonic()))
+
+
+def content():
+    return [i for i in range(20) if latest['loopers']['wraplen'][i] > 1 and latest['loopers']['stateflags'][i] < 8 and i in owned]
+
+
+owned = set()
+beat_s = 0.5
+
+
+def record(slot, beats):
+    did('record', slot=slot, beats=beats)
+    start = time.monotonic()
+    tap(PADS[slot])
+    until(start + beats * beat_s + rng.uniform(-0.04, 0.04))
+    tap(PADS[slot])
+    owned.add(slot)
+
+
+def first_loop():
+    global beat_s
+    beats = rng.choice([1, 2, 4, 4, 8])
+    beat_s = 60.0 / rng.uniform(92, 138)
+    did('first', beats=beats, bpm=60.0 / beat_s)
+    record(rng.randrange(20), beats)
+    time.sleep(0.5)
+
+
+def clear():
+    did('clear')
+    tap(0x5B, 0.1)
+    owned.clear()
+    time.sleep(0.6)
+    first_loop()
+
+
+def overdub():
+    free = [i for i in range(20) if i not in owned]
+    if len(free) < 4:
+        return erase()
+    record(rng.choice(free), rng.choice([1, 2, 4, 4, 8, 8, 16]))
+
+
+def mute():
+    if content():
+        slot = rng.choice(content())
+        did('mute', slot=slot)
+        tap(PADS[slot])
+
+
+def erase():
+    if len(content()) > 1:
+        slot = rng.choice(content())
+        did('erase', slot=slot)
+        owned.discard(slot)
+        tap(PADS[slot], 1.2)
+
+
+def knobs():
+    k = rng.choice(KNOBS)
+    did('knob', cc=k)
+    for v in list(range(0, 127, 3)) + list(range(126, -1, -3)):
+        send(0xB0, k, v)
+        time.sleep(0.004)
+    if k in (50, 51):
+        send(0xB0, k, 127)
+
+
+def keys():
+    did('keys')
+    for _ in range(rng.randrange(3, 16)):
+        n = rng.randrange(48, 73)
+        send(0x91, n, rng.randrange(40, 127))
+        time.sleep(rng.uniform(0.03, 0.2))
+        send(0x81, n, 0)
+
+
+def shuffle():
+    pad = rng.choice([15, 23, 31, 39])
+    did('shuffle', pad=pad)
+    tap(pad)
+
+
+def shuffle_brushed():
+    shuffle()
+    time.sleep(rng.uniform(0.5, 6.0))
+    if latest['groove']['shuffle']:
+        tap([15, 23, 31, 39][latest['groove']['shuffle'] - 1])
+
+
+def punch():
+    n = rng.choice([70, 71])
+    did('punch', pad=n)
+    tap(n, rng.uniform(0.2, 1.5))
+
+
+def bank():
+    n = rng.choice([67, 68])
+    did('bank', pad=n)
+    tap(n)
+
+
+def repeat():
+    n = rng.randrange(82, 87)
+    did('repeat', pad=n)
+    tap(n, rng.uniform(0.2, 1.0))
+
+
+def resample():
+    free = [i for i in range(20) if i not in owned]
+    if len(free) < 4:
+        return
+    did('resample')
+    send(0x90, 0x62, 127)
+    time.sleep(0.1)
+    record(rng.choice(free), rng.choice([2, 4]))
+    send(0x80, 0x62, 0)
+
+
+def sampler_note():
+    did('sampler_note')
+    playing = [i for i in content() if latest['loopers']['play'] >> i & 1]
+    for i in playing:
+        tap(PADS[i], 0.02)
+    send(0xF9)
+    time.sleep(1.2)
+    send(0xF5)
+    send(0x91, 60, 110)
+    time.sleep(0.3)
+    send(0x81, 60, 0)
+    send(0xFD)
+    time.sleep(0.2)
+    for i in playing:
+        tap(PADS[i], 0.02)
+
+
+pid = int(sys.argv[5])
+threading.Thread(target=poll, daemon=True).start()
+while 'loopers' not in latest:
+    time.sleep(0.1)
+time.sleep(4)
+did('sampler_take')
+tap(65, 0.8)
+first_loop()
+end = time.monotonic() + seconds
+moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
+next_note = time.monotonic() + 30
+next_clear = time.monotonic() + rng.uniform(240, 420)
+while time.monotonic() < end:
+    if time.monotonic() > next_clear:
+        next_clear = time.monotonic() + rng.uniform(240, 420)
+        clear()
+    elif time.monotonic() > next_note:
+        next_note = time.monotonic() + 45
+        sampler_note()
+    else:
+        rng.choices([m for m, _ in moves], [w for _, w in moves])[0]()
+    time.sleep(rng.uniform(0.1, 1.5))
+stopping.set()
+time.sleep(0.6)
+log.close()

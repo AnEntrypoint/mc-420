@@ -92,6 +92,7 @@ public:
     }
 
     void compute(int n, const Inputs& in, float* loopSum, float* const* solos);
+    void skip(int64_t frames, const Inputs& in);
 
     int activeLoopers() const { return m_activeLoopers; }
     int chunksHeld(int looper) const { return m_loopers[looper].track.chunksHeld(); }
@@ -103,7 +104,7 @@ private:
 
     Looper m_loopers[kLoopers];
     float m_masterPhasePrev = 0.0f;
-    unsigned char m_wrapped[4096];
+    signed char m_turns[4096];
     int m_activeLoopers = 0;
     uint64_t m_droppedWrites = 0;
     float m_levelDecay = 0.0f;

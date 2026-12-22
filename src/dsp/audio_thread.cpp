@@ -19,6 +19,7 @@
 #include "surge_synth.h"
 #include "cpu_class.h"
 #include "debug_tap.h"
+#include "lost_time.h"
 #include "remembered_math.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
@@ -937,6 +938,7 @@ static void* worker(void*) {
         g_debugTap.configure(&samplePool(), g_cfg.debugTapSeconds * g_cfg.sampleRate / N * N);
         uint64_t tapLateSeen = 0;
         bool captureXrunLastBlock = false;
+        aloop::LostTime lostTime;
         auto primePlayback = [&]() {
             int primed = 0;
             while (primed < pacing.gate) {
@@ -988,6 +990,7 @@ static void* worker(void*) {
                 const snd_pcm_sframes_t d = snd_pcm_readi(cap, capRaw.data(), (snd_pcm_uframes_t)n);
                 if (d <= 0) return;
                 excess -= (int)d;
+                lostTime.discarded((int)d);
             }
         };
         auto observeGate = [&](int lateFrames, bool xrun) {
@@ -1010,6 +1013,7 @@ static void* worker(void*) {
                     adaptiveGate = adaptiveGateFor(pacing);
                     g_telem.playbackGateSamples = (float)pacing.gate;
                     restartDuplex();
+                    lostTime.streamBroke();
                 }
             }
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
@@ -1044,6 +1048,7 @@ static void* worker(void*) {
                 g_telem.xruns++;
                 g_telem.xrunsCapture++;
                 captureXrunLastBlock = true;
+                lostTime.streamBroke();
                 duplexServo.reset();
                 g_debugTap.mark(DebugTap::kCaptureXrun);
                 if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
@@ -1061,6 +1066,10 @@ static void* worker(void*) {
                 continue;
             }
             const int capBacklog = captureBacklogFrames();
+            timespec backlogTs; clock_gettime(CLOCK_MONOTONIC, &backlogTs);
+            const int64_t lostFrames = lostTime.settle(((double)backlogTs.tv_sec + (double)backlogTs.tv_nsec * 1e-9) * g_cfg.sampleRate - capBacklog, audioSampleCount);
+            audioSampleCount += lostFrames;
+            g_telem.skippedFrames += (uint64_t)lostFrames;
             snd_pcm_sframes_t capDelayFrames = 0;
             if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
             if (dropCap > 0) {
@@ -1339,6 +1348,12 @@ static void* worker(void*) {
                         g_telem.imposeAudioSamples = (double)audioSampleCount;
                         g_telem.imposeTargetSamples = (double)g_telem.lastTakeArmSample - (double)masterLen;
                     }
+                }
+
+                if (lostFrames > 0) {
+                    const LoopEngine::Inputs held{ nullptr, nullptr, 0.0f, effSpeedNow, g_manualSpeedMul, masterLen, 0.0f, recordedBeatsShared, 0.0f };
+                    loopEngine.skip(lostFrames, held);
+                    if (!masterJustCreated) masterPhaseSamples += (double)lostFrames * (double)linkSpeedRatio;
                 }
 
                 if (masterLen > 0.0f) {

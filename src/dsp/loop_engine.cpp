@@ -46,11 +46,13 @@ bool LoopEngine::dormant(const Looper& L) const {
 }
 
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
-    if (n > (int)sizeof m_wrapped) n = (int)sizeof m_wrapped;
+    if (n > (int)sizeof m_turns) n = (int)sizeof m_turns;
+    const float halfMaster = in.masterLen * 0.5f;
     float prev = m_masterPhasePrev;
     for (int i = 0; i < n; i++) {
         float p = in.masterPhase[i];
-        m_wrapped[i] = p < prev ? 1 : 0;
+        const float step = p - prev;
+        m_turns[i] = (signed char)((step < -halfMaster ? 1 : 0) - (step > halfMaster ? 1 : 0));
         prev = p;
     }
     m_masterPhasePrev = prev;
@@ -82,6 +84,31 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
         runLooper(L, n, in, solo, loopSum);
     }
     m_activeLoopers = active;
+}
+
+void LoopEngine::skip(int64_t frames, const Inputs& in) {
+    if (frames <= 0) return;
+    const double masterLen = in.masterLen;
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    double turns = 0.0;
+    if (masterLen >= 0.5) {
+        const double position = (double)m_masterPhasePrev + (double)frames * (double)in.effSpeed / manualSafe;
+        turns = std::floor(position / masterLen);
+        m_masterPhasePrev = (float)(position - turns * masterLen);
+    }
+    for (Looper& L : m_loopers) {
+        if (dormant(L)) continue;
+        if (L.gate > 0.5) {
+            L.widx = (int)std::min<int64_t>(L.widx + frames, kMaxLen - 1);
+            L.coff += turns * masterLen;
+            continue;
+        }
+        const double wrapLen = std::max(1.0, L.wlen);
+        const double speedForTake = L.v != 1.0 ? L.v / manualSafe : 1.0;
+        L.coff = wrapAbs(L.coff + turns * L.s * masterLen, wrapLen);
+        L.rpos = wrapAbs(L.rpos + (double)frames * clampd(in.effSpeed, 0.1, 8.0) * L.s * speedForTake, wrapLen);
+        L.audible = 0.0;
+    }
 }
 
 void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum) {
@@ -128,7 +155,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
     for (int i = 0; i < n; i++) {
         const double masterPhase = in.masterPhase[i];
-        const bool wrapped = m_wrapped[i] != 0;
+        const double turns = (double)m_turns[i];
         const bool armEdge = recHigh && recPrev < 0.5f;
         recPrev = L.rec;
 
@@ -177,9 +204,9 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
         }
         if (armEdge) coff = 0.0;
-        else if (finishEdge) coff = wrapAbs(s * (coff + (wrapped ? masterLen : 0.0)), wrapLenCur);
-        else if (gateCur > 0.5) { if (wrapped) coff = coff + masterLen; }
-        else if (wrapped) coff = wrapAbs(coff + cycleInc, wrapLenCur);
+        else if (finishEdge) coff = wrapAbs(s * (coff + turns * masterLen), wrapLenCur);
+        else if (gateCur > 0.5) coff = coff + turns * masterLen;
+        else if (turns != 0.0) coff = wrapAbs(coff + turns * cycleInc, wrapLenCur);
 
         const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
         if (armEdge || finishEdge || !varispeedActive) {

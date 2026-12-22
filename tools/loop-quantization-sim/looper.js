@@ -30,7 +30,8 @@ function stepSample(s, inp) {
   const ratioClamped = legacyBake
     ? speedClamped
     : Math.max(0.1, Math.min(8.0, effSpeed / manualSafe));
-  const masterPhaseWrapped = masterLen >= 0.5 && masterPhase < masterPhasePrev;
+  const masterStep = masterPhase - masterPhasePrev;
+  const masterTurns = masterLen < 0.5 ? 0 : (masterStep < -masterLen * 0.5) - (masterStep > masterLen * 0.5);
 
   const armPulse = recN > 0.5 && s.recPrevEdge < 0.5;
   const armEdge = armPulse;
@@ -84,10 +85,10 @@ function stepSample(s, inp) {
   const coffNext = armEdge
     ? 0.0
     : (finishEdge
-      ? wrapAbs(beatScaleNext * (s.coff + (masterPhaseWrapped ? masterLen : 0)), wrapLenCur)
+      ? wrapAbs(beatScaleNext * (s.coff + masterTurns * masterLen), wrapLenCur)
       : (gateCur > 0.5
-        ? (masterPhaseWrapped ? s.coff + masterLen : s.coff)
-        : (masterPhaseWrapped ? wrapAbs(s.coff + cycleInc, wrapLenCur) : s.coff)));
+        ? s.coff + masterTurns * masterLen
+        : (masterTurns !== 0 ? wrapAbs(s.coff + masterTurns * cycleInc, wrapLenCur) : s.coff)));
   const absPos = wrapAbs(beatScaleNext * (masterPhase - rsmNext) + inp.latencyBiasN + coffNext, wrapLenCur);
   const varispeedActive = (inp.legacyLinkVarispeed === true ? effSpeed !== 1.0 : manualSafe !== 1.0) || bakedActive;
   const manualPunchActive = Math.abs(effSpeed - 1.0) > 0.3;

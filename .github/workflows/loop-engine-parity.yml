@@ -5,6 +5,7 @@ on:
     paths:
       - 'dsp/loop.dsp'
       - 'src/dsp/loop_engine.*'
+      - 'test/loop-slip/**'
       - 'src/dsp/sample_pool.*'
       - 'tools/loop-engine-parity/**'
       - '.github/workflows/loop-engine-parity.yml'
@@ -12,6 +13,7 @@ on:
     paths:
       - 'dsp/loop.dsp'
       - 'src/dsp/loop_engine.*'
+      - 'test/loop-slip/**'
       - 'src/dsp/sample_pool.*'
       - 'tools/loop-engine-parity/**'
       - '.github/workflows/loop-engine-parity.yml'
@@ -33,3 +35,6 @@ jobs:
 
       - name: C++ loop engine on the shared pool matches dsp/loop.dsp
         run: sh tools/loop-engine-parity/run.sh
+
+      - name: No loop slips when the master phase steps back or time is lost
+        run: sh test/loop-slip/run.sh

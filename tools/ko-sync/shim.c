@@ -109,6 +109,33 @@ static struct _snd_rawmidi ko = { kKoCard, { -1, -1 }, 0, 0.0 };
 static _Atomic int64_t loop_started_ns;
 static _Thread_local size_t last_room;
 
+enum { kChirp = 480, kWindow = 9600 };
+static _Atomic int64_t window_at;
+static _Atomic int bass_on = 1;
+static float window_audio[kWindow];
+
+static void open_window(int64_t at, long kind) {
+    if (atomic_load(&window_at)) return;
+    memset(window_audio, 0, sizeof window_audio);
+    record('w', at, kind);
+    atomic_store(&window_at, at);
+}
+
+static void keep_window(int64_t at, float v) {
+    const int64_t from = atomic_load(&window_at);
+    if (!from || at < from) return;
+    const long i = (long)((double)(at - from) * 1e-9 * kRate + 0.5);
+    if (i < kWindow) { window_audio[i] = v; return; }
+    char path[512];
+    snprintf(path, sizeof path, "%s.windows", getenv("KO_LOG"));
+    static FILE *(*open_file)(const char *, const char *);
+    if (!open_file) open_file = dlsym(RTLD_NEXT, "fopen");
+    FILE *f = open_file(path, "a");
+    fwrite(window_audio, sizeof(float), kWindow, f);
+    fclose(f);
+    atomic_store(&window_at, 0);
+}
+
 static void apc_send(uint8_t a, uint8_t b, uint8_t c) {
     const uint8_t m[3] = { a, b, c };
     if (write(apc.fds[1], m, 3) != 3) record('d', now_ns(), 1);
@@ -154,9 +181,15 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
     sscanf(name, "hw:%d", &card);
     if (card == kApcCard) {
         if (apc.fds[0] < 0) {
-            if (pipe2(apc.fds, O_NONBLOCK) != 0) return -errno;
-            pthread_t t;
-            pthread_create(&t, NULL, apc_player, NULL);
+            const char *fifo = getenv("KO_APC_FIFO");
+            if (fifo) {
+                apc.fds[0] = open(fifo, O_RDWR | O_NONBLOCK);
+                if (apc.fds[0] < 0) return -errno;
+            } else {
+                if (pipe2(apc.fds, O_NONBLOCK) != 0) return -errno;
+                pthread_t t;
+                pthread_create(&t, NULL, apc_player, NULL);
+            }
         }
         if (in) *in = &apc;
         if (out) *out = &apc;
@@ -212,7 +245,16 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
 
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
     const ssize_t r = read(m->fds[0], data, n);
-    return r < 0 ? -errno : r;
+    if (r < 0) return -errno;
+    uint8_t *b = data;
+    ssize_t kept = 0;
+    for (ssize_t i = 0; i < r; i++) {
+        if (b[i] == 0xF9) atomic_store(&bass_on, 0);
+        else if (b[i] == 0xFD) atomic_store(&bass_on, 1);
+        else if (b[i] == 0xF5) open_window(now_ns(), 2);
+        else b[kept++] = b[i];
+    }
+    return kept ? kept : -EAGAIN;
 }
 
 int snd_rawmidi_poll_descriptors_count(snd_rawmidi_t *m) { (void)m; return 1; }
@@ -416,12 +458,30 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
     int32_t *x = data;
     const int64_t loop_at = atomic_load(&loop_started_ns);
     const double probe_every = env_num("KO_PROBE_EVERY_S", 5.0);
-    static int64_t next_probe;
+    static int64_t next_probe, jam_probe;
     static int took_click;
+    static long chirp = kChirp;
+    const int jam = getenv("KO_APC_FIFO") != NULL;
     for (snd_pcm_uframes_t i = 0; i < n; i++) {
         const int64_t at = p->started + (int64_t)((double)(p->appl + (long long)i) / card_rate() * 1e9);
         x[2 * i] = 0;
         x[2 * i + 1] = 0;
+        if (jam) {
+            const double t = (double)(p->base + p->appl + (long long)i) / kRate;
+            const double bar = fmod(t, 2.0);
+            if (atomic_load(&bass_on)) x[2 * i] = (int32_t)(2.0e8 * exp(-3.0 * fmod(t, 0.5)) * sin(2.0 * M_PI * (55.0 + 13.75 * floor(bar * 2.0)) * t));
+            if (!jam_probe) jam_probe = at + 20000000000LL;
+            if (at >= jam_probe) {
+                jam_probe += 10000000000LL;
+                chirp = 0;
+                open_window(at, 1);
+            }
+            if (chirp < kChirp) {
+                const double c = (double)chirp++ / kRate;
+                x[2 * i + 1] = (int32_t)(3.0e8 * sin(2.0 * M_PI * (1000.0 * c + 250000.0 * c * c)));
+            }
+            continue;
+        }
         if (loop_at && !took_click && at >= loop_at + 500000000LL) {
             took_click = 1;
             next_probe = at + 20000000000LL;
@@ -442,10 +502,12 @@ snd_pcm_sframes_t snd_pcm_writei(snd_pcm_t *p, const void *data, snd_pcm_uframes
     if (a < 0) return a;
     const int32_t *x = data;
     if (!p->running) p->started = now_ns();
+    const int jam = getenv("KO_APC_FIFO") != NULL;
     for (snd_pcm_uframes_t i = 0; i < n; i++) {
         const double v = fabs((double)x[2 * i]) / 2147483648.0;
-        if (v < 0.02) continue;
         const int64_t at = p->started + (int64_t)((double)(p->appl + (long long)i) / card_rate() * 1e9);
+        if (jam) { keep_window(at, (float)((double)x[2 * i] / 2147483648.0)); continue; }
+        if (v < 0.02) continue;
         if (at < p->quiet_until) continue;
         p->quiet_until = at + 30000000;
         record('a', at, (long)(v * 10000.0));
