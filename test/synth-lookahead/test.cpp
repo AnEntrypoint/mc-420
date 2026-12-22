@@ -249,6 +249,7 @@ int fallbackCheck() {
     Options inlineRun;
     inlineRun.inlineRender = true;
     inlineRun.space = kDefaultSpace;
+    const Run firstInProcess = run(inlineRun);
     Run ref = run(inlineRun);
     Options falling = inlineRun;
     falling.fallbackAtCall = kFallbackCall;
