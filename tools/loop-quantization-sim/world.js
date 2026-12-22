@@ -69,6 +69,7 @@ function abandonTake(w, lp) {
   lp.finishTargetPending = 0;
   lp.pauseOthersOnFinish = false;
   lp.ps_finishtarget = snapshotWriteIdx(w, w.loopers.indexOf(lp));
+  lp.wrapLenStaleAfterWipe = true;
   lp.ps_erase = 1;
   lp.eraseReleaseAtT = w.t + msToSimSamples(50);
   lp.ps_finishreq = 1;
