@@ -66,6 +66,17 @@ wait_for 'grep -q "rc-service autoap start" "$T/calls"' 25 && pass "the wake bri
 grep -q "^modprobe brcmfmac" "$T/calls" && pass "the driver is loaded again" || fail "the driver was not loaded again"
 [ "$(cat "$T/rfkill/rfkill0/soft")" = 0 ] && pass "rfkill unblocks the radio" || fail "rfkill still blocks the radio"
 
+: > "$T/calls"
+: > "$T/run/wifi-always-on"
+sleep 5
+grep -q "modprobe -r" "$T/calls" && fail "the radio went off with always-on set" || pass "always-on keeps the radio on with nobody joined"
+rm -f "$T/run/wifi-always-on"
+wait_for 'grep -q "modprobe -r brcmfmac" "$T/calls"' 40 && pass "without always-on the radio goes off again" || fail "the radio stayed on after always-on was cleared"
+: > "$T/run/wifi-always-on"
+wait_for 'grep -q "rc-service autoap start" "$T/calls"' 25 && pass "setting always-on brings the radio back" || fail "always-on did not bring the radio back"
+rm -f "$T/run/wifi-always-on"
+grep -q 'conf_value radio_idle_seconds 300' "$REPO/image/net-idle.sh" && pass "the default window is five minutes" || fail "the default window is not five minutes"
+
 kill "$WATCHER" 2>/dev/null; WATCHER=""
 printf 'console=serial0 ip=10.0.0.2::10.0.0.1:255.255.255.0\n' > "$T/cmdline"
 : > "$T/calls"

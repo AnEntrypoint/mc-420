@@ -112,6 +112,7 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
            etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh \
            effects/home effects/user etc/runlevels/default/aloop \
            etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle \
+           etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv \
            etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done

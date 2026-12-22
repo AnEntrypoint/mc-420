@@ -79,12 +79,22 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 # Mesh networking
 
 - aloop + `../esp-idf-link` form ONE ad-hoc single-AP mesh for Link multicast discovery (`224.76.78.75:20808`); change BOTH sides or the mesh splits. Invariants (aloop / esp): SSID `ticker`, open auth (`key_mgmt=NONE`), AP/DHCP `192.168.4.1/24` (dnsmasq `.2-.20`), ch 6, quantum 16.0.
-- `net-idle` (ADR-118) turns Wi-Fi off (autoap stopped, rfkill, driver unloaded, `wifi_role` = `off`) after `radio_idle_seconds` (120) with no Link peer in `status.json` and no station on the AP; being a station elsewhere does not count. `/run/aloop/radio-wake` (the controller's wake gesture) or `rc-service net-idle wake` brings it back. A lab watching a Pi over ticker keeps it on by being an associated station. An SD-booted Pi without a cable for 30 s takes `eth0` down; a netbooted one (`ip=` on the cmdline) never does. It blocks only rfkill type `wlan` and unloads only the Wi-Fi driver: Bluetooth (shared chip, own power line and UART) and so Bluetooth MIDI stay up with Wi-Fi off.
+- `net-idle` (ADR-118) turns Wi-Fi off (autoap stopped, rfkill, driver unloaded, `wifi_role` = `off`) after `radio_idle_seconds` (300) with no Link peer in `status.json` and no station on the AP; being a station elsewhere does not count. `/run/aloop/radio-wake` (the controller's wake gesture) or `rc-service net-idle wake` brings it back. A lab watching a Pi over ticker keeps it on by being an associated station. An SD-booted Pi without a cable for 30 s takes `eth0` down; a netbooted one (`ip=` on the cmdline) never does. It blocks only rfkill type `wlan` and unloads only the Wi-Fi driver: Bluetooth (shared chip, own power line and UART) and so Bluetooth MIDI stay up with Wi-Fi off.
 - brcmfmac: `iw dev wlan0 scan` while hostapd beacons knocks wlan0 off AP mode; hostapd survives with NO BSS -> no peer associates. `iw dev wlan0 info` `type AP` is the ONLY truth; `autoap.sh` gates `scan_mesh_bssid` behind `AP_SCAN_IDLE=90` s, doubling after each empty scan to `AP_SCAN_IDLE_MAX=900` s (a station, a host seen or a role change resets it); every `iw` scan runs under `timeout -s KILL $SCAN_TIMEOUT` (20 s), so a hung scan returns and the loop moves on.
 - Link multicast needs the ROUTE, not just the join: without `224.0.0.0/4 dev wlan0`, `ip route get 224.76.78.75` = unreachable while `/proc/net/igmp` shows membership; install in `start_ap()`/`join_sta()` + re-add every tick.
 - TWO-DEVICE LINK SYNC UP: `verify-two-device-sync.js <pi-ip> 600000`; FAIL on peer <95% post-acquisition, bpm spread >0.05, |phase_err_beats| >0.03, eff_speed spread >0.005, gaps >10%. Post-acquisition = t > +60 s from cold boot (opening the ESP's USB serial reboots it); ~1% ICMP loss on the mesh is NOT a fault. (archive#two-device-sync-acceptance)
 - `peers` 1->0 WHILE associated is esp-side IP loss, never Wi-Fi. Route flap drops the Link peer: restart it within 45 s or it self-heals only in ~1 h. (archive#soaks-and-route-flap)
 - aloop binds 20808 + 4445/4446 ONLY (never 20810/20812/20813; the esp-idf-link status responder is 20813). `/var/log/messages` is the association authority.
+
+## Browser portal (`portal/`, `web/`, `src/portal/`)
+
+- `aloop-portal` is its own process on tcp/80; it reaches aloop only through the datagram socket `/run/aloop/portal.sock`, answered on the control loop. Nothing under `portal/` or `web/` is linked into aloop, so changing them does not rebuild it. `PortalFrame` in `src/portal/portal_frame.h` is read by byte offset in `web/src/link.js`: change both together.
+- With no visible page the server blocks in `epoll_wait(-1)` with its timer disarmed, and aloop publishes nothing (`PortalSurface::watched`).
+- Every page is plain http on 192.168.4.1, which browsers do not call a secure context: no service worker, `crypto.subtle` or wake lock there. Requests are signed with the script's own SHA-256.
+- dnsmasq answers every name with 192.168.4.1. A request for another host gets the welcome page until that address presses Continue; then the phone's own check gets the answer it expects.
+- Settings, the learned map, paired browsers and layouts live in `aloop-portal/` on the boot media; `aloop-portal restore` in the audio-setup service writes them into `/etc` before aloop starts. A netbooted board has no boot media and forgets them at power off. The page offers exactly the keys in `web/settings.json`.
+- `web/build.mjs` joins the modules into one scope: a top-level name must be unique across `web/src`, and imports take one line each.
+- `/run/aloop/wifi-always-on` stops `net-idle` from turning Wi-Fi off.
 
 ## Ableton Link checklist
 

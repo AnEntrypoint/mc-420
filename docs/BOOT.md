@@ -112,7 +112,7 @@ power on
   │      · try to join a known network (STA)
   │      · if none: host the 'ticker' AP so peers can Link (ap_isolate=0)
   │      · stage-firewall: on wlan0 no SSH and no udp/4446 (ADR-117)
-  │      · net-idle: no Link peer and no station for 120 s turns the radio off;
+  │      · net-idle: no Link peer and no station for 300 s turns the radio off;
   │        the wake gesture turns it on; an SD-booted Pi with no cable powers its
   │        Ethernet PHY down after 30 s (ADR-118)
   │
@@ -128,7 +128,7 @@ None of these crash the device — every failure path is explicit (see
 | Situation | Behavior |
 |-----------|----------|
 | aloop crashes or its audio loop stops for 2 s | supervise-daemon starts it again at once; the sample pool survives in /dev/shm (ADR-116). |
-| Wi-Fi unused for 120 s | Radio off until the wake gesture (ADR-118). |
+| Wi-Fi unused for 5 minutes | Radio off until the wake gesture (ADR-118). |
 | No user LV2 present | Home-FX only. Normal. |
 | A user LV2 crashes/hangs | Watchdog disables it; home chain + audio continue (ADR-002). |
 | No external WiFi network | Host the AP; peers still Link. |
