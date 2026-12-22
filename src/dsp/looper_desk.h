@@ -37,18 +37,31 @@ public:
     void bind(int looper, const Zones& zones) { m_zones[looper] = zones; }
 
     void beginBlock(LoopEngine& engine, int frames, LooperCommandQueue& queue = looperCommands()) {
+        beginBlock(engine, frames, queue, [](int64_t) { return false; });
+    }
+
+    template <class PressedAfterBlock>
+    void beginBlock(LoopEngine& engine, int frames, LooperCommandQueue& queue, PressedAfterBlock pressedAfterBlock) {
         bool touched[kLoopers] = {};
         bool everyTouched = false;
+        const auto waits = [&](const LooperCommand& c) {
+            if (collides(c, touched, everyTouched)) return true;
+            if (c.kind != LooperCommand::Kind::Arm || c.pressMicros == 0 || c.looper < 0 || c.looper >= kLoopers) return false;
+            if (!pressedAfterBlock(c.pressMicros)) return false;
+            touched[c.looper] = true;
+            m_armsHeldBack++;
+            return true;
+        };
         int stillDeferred = 0;
         for (int i = 0; i < m_deferredCount; i++) {
-            const LooperCommand& c = m_deferred[i];
-            if (collides(c, touched, everyTouched)) m_deferred[stillDeferred++] = c;
+            const LooperCommand c = m_deferred[i];
+            if (waits(c)) m_deferred[stillDeferred++] = c;
             else apply(c, engine, touched, everyTouched);
         }
         m_deferredCount = stillDeferred;
         LooperCommand c;
         while (m_deferredCount < kDeferredCapacity && queue.pop(c)) {
-            if (m_deferredCount > 0 || collides(c, touched, everyTouched)) m_deferred[m_deferredCount++] = c;
+            if (m_deferredCount > 0 || waits(c)) m_deferred[m_deferredCount++] = c;
             else apply(c, engine, touched, everyTouched);
         }
         releaseKeptBelowReserve();
@@ -74,6 +87,7 @@ public:
     }
 
     void noteMasterPhase(double masterPhase) { m_lastMasterPhase = masterPhase; }
+    uint64_t armsHeldBack() const { return m_armsHeldBack; }
     float clearAll() const { return m_clearingSamples >= 0 ? 1.0f : 0.0f; }
     int64_t armPressMicros(int looper) const { return m_armPressMicros[looper]; }
     int64_t takeArmPressMicros(int looper) {
@@ -246,6 +260,7 @@ private:
     double m_lastMasterPhase = 0.0;
     LooperCommand m_deferred[kDeferredCapacity];
     int m_deferredCount = 0;
+    uint64_t m_armsHeldBack = 0;
     KeptLoops& m_published;
 };
 

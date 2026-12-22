@@ -317,6 +317,8 @@ private:
     unsigned m_failedLoads = 0;
     bool m_saveWaitsForPattern = false;
     bool m_looperKeepsBias[kLooperCount] = {};
+    uint32_t m_returnedLoopsSeen = 0;
+    void followReturnedLoops(LinkBridge* link);
     void followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio, bool finishRecordings);

@@ -51,6 +51,14 @@ public:
         return lead;
     }
 
+    static constexpr int kLongestHoldBackSamples = 1024;
+
+    static bool pressedAfterBlock(double recordFirstMicros, double pressMonotonicMicros, double sampleRate, int blockFrames) {
+        if (!(recordFirstMicros > 0.0)) return false;
+        const double samplesPastFirst = (pressMonotonicMicros - recordFirstMicros) * sampleRate * 1e-6;
+        return samplesPastFirst > (double)blockFrames - 0.5 && samplesPastFirst < (double)(blockFrames + kLongestHoldBackSamples);
+    }
+
     template <class ClockOffset>
     void take(LooperDesk& desk, double recordFirstMicros, double sampleRate, int blockFrames, ClockOffset monotonicMinusRaw) {
         int64_t pressRaw[kLoopers];

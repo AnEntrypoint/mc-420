@@ -281,7 +281,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
         "\"usb_recording\":%s,\"usb_rec_overruns\":%llu,"
-        "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d,\"whole_sample_renders\":%llu},"
+        "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d,\"whole_sample_renders\":%llu,\"loop_journals\":%llu,\"loops_returned\":%d,\"frames_away\":%lld},"
         "\"audio_peak\":{\"in\":%s,\"out\":%s,\"master\":%s},"
         "\"stage_peak\":{\"fin\":%s,\"fin_fx\":%s,\"dry_gate\":%s,\"pre\":%s,\"post\":%s},"
         "\"flags\":{\"keys_multimode\":%s},"
@@ -299,7 +299,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%s,\"age_ms\":%lld,\"bpm\":%s},"
         "\"groove\":{\"shuffle\":%d,\"gate\":%d,\"beat_len_samples\":%s,\"gate_min\":%s,\"gate_max\":%s,\"swing_offset_samples\":%s,\"swing_grid_beats\":%s},"
-        "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"write_idx_us\":%s,\"arm_lead_samples\":%d,\"arm_leads_clamped\":%llu,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
+        "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"write_idx_us\":%s,\"arm_lead_samples\":%d,\"arm_leads_clamped\":%llu,\"arms_held_back\":%llu,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
         decimals.fixed(t.coreBusyPct[0], 0), decimals.fixed(t.coreBusyPct[1], 0), decimals.fixed(t.coreBusyPct[2], 0), decimals.fixed(t.coreBusyPct[3], 0),
         (unsigned long long)t.xruns,
         (unsigned long long)t.xrunsCapture,
@@ -327,6 +327,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         t.usbRecording ? "true" : "false", (unsigned long long)t.usbRecOverruns,
         (unsigned)t.poolChunks, (unsigned)t.poolFreeChunks, (unsigned long long)t.poolExhausted,
         t.poolLocked ? "true" : "false", t.loopActiveLoopers, (unsigned long long)t.loopWholeSampleRenders,
+        (unsigned long long)t.loopJournals, __builtin_popcount(t.loopsReturned), (long long)t.framesAway,
         decimals.fixed(t.inPeak, 4), decimals.fixed(t.outPeak, 4), decimals.fixed(t.masterPeak, 4),
         decimals.fixed(t.stageFin, 4), decimals.fixed(t.stageFinFx, 4), decimals.fixed(t.stageDryGate, 4), decimals.fixed(t.stagePre, 4), decimals.fixed(t.stagePost, 4),
         decimals.fixed(t.keysMultimode, 0), decimals.fixed(t.effSpeed, 4),
@@ -353,7 +354,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed(t.grooveSwingOffsetSamples, 1), decimals.fixed(t.grooveSwingGridBeats, 3),
         recBits, playBits, decimals.fixedList(t.looperVol, 2), decimals.fixedList(t.looperLevel, 4), decimals.fixedList(t.looperWrapLen, 0), decimals.fixedList(t.looperReadPos, 0), decimals.fixedList(t.looperWriteIdx, 0), decimals.fixedList(t.looperStateFlags, 0), decimals.fixedList(t.looperLatencyBias, 1),
         (unsigned long long)t.audioSampleCount, (unsigned long long)t.lastTakeArmSample,
-        decimals.fixed(t.lastTakeSpanSamples, 1), decimals.fixed(t.writeIdxMicros, 0), (int)t.armLeadSamples, (unsigned long long)t.armLeadsClamped, decimals.fixed(t.masterPhaseSamples, 1),
+        decimals.fixed(t.lastTakeSpanSamples, 1), decimals.fixed(t.writeIdxMicros, 0), (int)t.armLeadSamples, (unsigned long long)t.armLeadsClamped, (unsigned long long)t.armsHeldBack, decimals.fixed(t.masterPhaseSamples, 1),
         decimals.fixed(t.linkTargetSamples, 1), decimals.fixed(t.linkCaptureUs, 0), decimals.fixed(t.linkNowUs, 0), decimals.fixed(t.linkLoopPhaseBeats, 4),
         decimals.fixed(t.createAudioSamples, 1), decimals.fixed(t.createSpanSamples, 1), decimals.fixed(t.createMasterLen, 1), decimals.fixed(t.createPhaseSamples, 1),
         decimals.fixed(t.imposeAudioSamples, 1), decimals.fixed(t.imposeTargetSamples, 1));

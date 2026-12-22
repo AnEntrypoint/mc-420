@@ -216,6 +216,40 @@ static void leadOfCases() {
     leads.take(desk, 5000000.0 + 2000.0, 48000.0, kN, [] { return 0.0; });
     expect("a press is taken once", leads.pendingLead(3) == 0);
 
+    const double firstSampleMicros = 7000000.0;
+    const double microsPerBlock = kN * 1e6 / 48000.0;
+    const auto beginHolding = [&](double recordFirst) {
+        desk.beginBlock(engine, kN, queue, [&](int64_t press) { return ArmLeads::pressedAfterBlock(recordFirst, (double)press, 48000.0, kN); });
+        leads.take(desk, recordFirst, 48000.0, kN, [] { return 0.0; });
+    };
+    const uint64_t clampedBefore = leads.clamped();
+    arm.looper = 5;
+    arm.pressMicros = (int64_t)(firstSampleMicros + 1.5 * microsPerBlock);
+    queue.push(arm);
+    LooperCommand finish;
+    finish.kind = LooperCommand::Kind::Finish;
+    finish.looper = 5;
+    finish.target = 4800.0f;
+    queue.push(finish);
+    const float* const rec5 = ui.zones.at("looper 5/rec");
+    const float* const finish5 = ui.zones.at("looper 5/finishreq");
+    beginHolding(firstSampleMicros);
+    expect("a press after the block's last sample waits for its own block, and the finish behind it waits too",
+           *rec5 < 0.5f && *finish5 < 0.5f && leads.pendingLead(5) == 0 && desk.armsHeldBack() == 1);
+    beginHolding(firstSampleMicros + microsPerBlock);
+    expect("the held press arms at its own sample in the next block, not clamped",
+           *rec5 > 0.5f && *finish5 < 0.5f && leads.pendingLead(5) == -32 && leads.clamped() == clampedBefore);
+    leads.leadArms(engine, 1.0);
+    beginHolding(firstSampleMicros + 2.0 * microsPerBlock);
+    expect("the finish follows its arm one block later with its target", *finish5 > 0.5f && *ui.zones.at("looper 5/finishtarget") == 4800.0f);
+
+    arm.looper = 6;
+    arm.pressMicros = (int64_t)(firstSampleMicros + 60e6);
+    queue.push(arm);
+    beginHolding(firstSampleMicros + 3.0 * microsPerBlock);
+    expect("a press stamped a minute ahead is not held back", *ui.zones.at("looper 6/rec") > 0.5f && desk.armsHeldBack() == 1);
+    expect("without a record clock nothing is held back", !ArmLeads::pressedAfterBlock(0.0, 1e6, 48000.0, kN));
+
     const double monotonicNow = aloop::microsOfClock(CLOCK_MONOTONIC);
     const int64_t rawNow = (int64_t)aloop::microsOfClock(CLOCK_MONOTONIC_RAW);
     const long sinceMark = aloop::samplesFromMarkToPress(monotonicNow, rawNow - 1000, 48000.0);

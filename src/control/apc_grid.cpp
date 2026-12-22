@@ -6,6 +6,7 @@
 #include "../link/link_bridge.h"
 #include "looper_commands.h"
 #include "../dsp/arm_lead.h"
+#include "../dsp/loop_journal.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -610,6 +611,7 @@ void ApcGrid::interruptHolds(int note, bool keepsPerformanceArm) {
 }
 
 void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    followReturnedLoops(link);
     followPerformances(now_ms, ps, link, audio);
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
@@ -892,6 +894,26 @@ void ApcGrid::placeFactoryKits(PerformanceStore& store, Sampler* sampler) {
         m_stateSound[button] = store.kit(k).sound;
         sampler->offerState(button, store.kit(k).bank);
     }
+}
+
+void ApcGrid::followReturnedLoops(LinkBridge* link) {
+    const RestoredLoops& back = restoredLoops();
+    const uint32_t generation = back.generation.load(std::memory_order_acquire);
+    if (generation == m_returnedLoopsSeen) return;
+    m_returnedLoopsSeen = generation;
+    const uint32_t loops = back.loops.load(std::memory_order_relaxed);
+    const uint32_t playing = back.playing.load(std::memory_order_relaxed);
+    const uint32_t sidechain = back.sidechain.load(std::memory_order_relaxed);
+    m_masterLenSamples = back.masterLen.load(std::memory_order_relaxed);
+    for (int lp = 0; lp < kLooperCount; lp++) {
+        const uint32_t bit = 1u << lp;
+        m_looperHasContent[lp] = (loops & bit) != 0;
+        m_looperPlaying[lp] = (playing & loops & bit) != 0;
+        m_looperWrapLenStaleAfterWipe[lp] = !m_looperHasContent[lp];
+        m_looperIsSidechainSource[lp] = (sidechain & bit) != 0;
+        m_looperKeepsBias[lp] = m_looperHasContent[lp];
+    }
+    if (loops) updateLocalTransport(link);
 }
 
 void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
