@@ -116,6 +116,15 @@ constexpr float relativeKnobValue(float v, uint8_t d2) {
     const float r = v + (float)delta / 127.0f;
     return r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
 }
+constexpr float takeoverKnobValue(float held, int lastRaw, uint8_t data2) {
+    const float now = (float)data2 / 127.0f;
+    if (lastRaw < 0) return now;
+    const float last = (float)lastRaw / 127.0f;
+    float v = held;
+    if (now > last) v += (now - last) * (1.0f - held) / (1.0f - last > 1e-3f ? 1.0f - last : 1e-3f);
+    else if (now < last) v -= (last - now) * held / (last > 1e-3f ? last : 1e-3f);
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
 constexpr int kGranPitchContinuousSprayMode = 0;
 
 enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
@@ -253,6 +262,7 @@ private:
     void loadSynthDialDefaults();
     SoundBank activeSoundBank() const;
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx);
     PlayPads m_play;
     DoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
