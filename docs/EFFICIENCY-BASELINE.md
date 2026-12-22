@@ -69,3 +69,21 @@ The shifter's FFT (`SnacFft::autocorr`) is already a real transform with precomp
 - Stage 3, allocation on the real-time path: `src/dsp/loop_engine.cpp` has no `new`, `std::vector`, `push_back` or string work on its per-block path (grep, same file set). The sample pool allocates in `samplePoolConfigure`, before audio starts. The only string work in `sample_pool.cpp` is `samplePoolDefaultBytes`, which reads `/proc/meminfo` once at start-up. No allocation is left to remove from the loop engine's audio path.
 - Stage 4, logic: `LoopEngine::compute` already skips idle loopers through `dormant(L)`. A dormant looper updates its level and state fields and does no per-sample work, and it zeroes its solo buffer only when that buffer is not already silent. The SOLAD tracker returns early below its absolute and relative gates in `detect()`, before the FFT.
 - Both stages are therefore already in place in the code. Any further gain would change output, which the -80 dBFS and 1-cent gate did not permit for the shifter, so no change was made.
+
+
+## Stage 6: a Pi 3 class budget (2026-12-22)
+
+One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At an assumed 0.7 instructions per cycle that is about 1.3 M instructions; the ratio is an estimate until `core_busy` is read on a Pi. Host counts per block:
+
+| stage | before | now | share of 1.3 M |
+| --- | ---: | ---: | ---: |
+| Faust home stage, pre and post, idle | 121.6 k | 105.9 k | 8 % |
+| Faust home stage, pre and post, noise input | 172.4 k | 157.2 k | 12 % |
+| loop engine, two loopers playing | 31.6 k | 31.6 k | 2 % |
+| pitch shifter, one engine | about 60 k | about 60 k | 5 % |
+
+Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (`KO_PROFILE`, before this change; libc and libm names are approximate and the shim's own cost is included): Faust pre stage 24.5 %, `worker()` itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.
+
+Control threads, share of one host core, before and now: MIDI clock 1.10 to 0.20 %, MIDI input 1.13 to 0.20 % quiet and 3.87 to 2.43 % at 1000 messages a second (ADR-091, ADR-092).
+
+Open: the LV2 effect bundles and the Surge synth are not in the host process, so they have no row; memory, boot time and image services are not measured yet.

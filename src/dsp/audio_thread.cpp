@@ -19,6 +19,7 @@
 #include "surge_synth.h"
 #include "cpu_class.h"
 #include "debug_tap.h"
+#include "remembered_math.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "../storage/usb_recorder.h"
@@ -102,9 +103,11 @@ struct FaustUI {
 struct FaustDspBase { virtual ~FaustDspBase(){} };
 #include "pitch_ffi.h"
 namespace aloopfaustpre {
+ALOOP_REMEMBER_FAUST_MATH
 #include "loop_pre.cpp"
 }
 namespace aloopfaustpost {
+ALOOP_REMEMBER_FAUST_MATH
 #include "loop_post.cpp"
 }
 #undef dsp
@@ -1494,8 +1497,7 @@ static void* worker(void*) {
                             inPeriod -= std::floor(inPeriod);
                             gateGain = grooveGateGain(gateModeNow, inPeriod, gateRamp01);
                         }
-                        double pr = std::fmod(p + offset, lenD);
-                        if (pr < 0.0) pr += lenD;
+                        const double pr = foldOnce(p + offset, lenD);
                         masterPhaseBuf[(size_t)i] = (float)pr;
                         grooveGateBuf[(size_t)i] = gateGain;
                         if (gateGain < gateMin) gateMin = gateGain;
