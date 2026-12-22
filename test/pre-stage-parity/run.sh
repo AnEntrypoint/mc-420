@@ -51,8 +51,8 @@ awk -F '\t' 'NR > 1 { ir[$1 "/" $2] = $3; d1[$1 "/" $2] = $4 }
     }
   }' "$OUT/cost.tsv" | tee "$OUT/summary.txt"
 if grep -q "$(printf 'steady-verdict\tFAIL')" "$OUT/parity.tsv"; then
-  echo "pre-stage level: FAIL, a scenario's steady 1024-sample frames differ by more than 1 dB at p99 or sound in one path only:"
+  echo "pre-stage level: FAIL, a scenario's RMS differs by more than 0.25 dB, its steady 1024-sample frames by more than 0.75 dB at the median, or a steady frame sounds in one path only:"
   grep "$(printf '\tsteady-')" "$OUT/parity.tsv"
   exit 1
 fi
-echo "pre-stage level: PASS, steady frames within 1 dB at p99 in every scenario"
+echo "pre-stage level: PASS, every scenario within 0.25 dB RMS and 0.75 dB at the steady median, no steady frame in one path only; the steady p99 and max lines are stated, not bounded: the Pi listening check judges them"
