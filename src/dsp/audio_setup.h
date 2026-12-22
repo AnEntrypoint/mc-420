@@ -222,16 +222,21 @@ inline AudioSetup chooseAudioSetup(const std::string& configured, const std::str
                                    const std::string& ko2Match, const std::string& excludeDevice,
                                    const std::string& procRoot = procAsoundRoot()) {
     std::vector<SoundCard> cards = soundCards(procRoot);
+    AudioSetup split;
+    if (configured.find(kSplitDeviceSeparator) != std::string::npos) {
+        std::vector<SoundCard> nameable = cards;
+        nameable.erase(std::remove_if(nameable.begin(), nameable.end(), [&](const SoundCard& c) { return c.id == cardIdOfDevice(excludeDevice); }), nameable.end());
+        if (splitSetupNamed(nameable, configured, procRoot, split)) return split;
+    }
+    const std::string single = configured.find(kSplitDeviceSeparator) == std::string::npos ? configuredByName(configured) : std::string();
     const std::string excludeId = cardIdOfDevice(excludeDevice);
     cards.erase(std::remove_if(cards.begin(), cards.end(), [&](const SoundCard& c) {
-                    return (!excludeId.empty() && c.id == excludeId) || (!c.streams.capture && !c.streams.playback);
+                    return isUnnamedKeyboard(c.text.substr(0, c.text.find('\n')), c.index, { single, instrumentMatch }, procRoot) ||
+                           (!excludeId.empty() && c.id == excludeId) || (!c.streams.capture && !c.streams.playback);
                 }), cards.end());
-    AudioSetup split;
-    if (splitSetupNamed(cards, configured, procRoot, split)) return split;
-    const std::string single = configured.find(kSplitDeviceSeparator) == std::string::npos ? configuredByName(configured) : std::string();
     const SoundCard* named = namedCard(cards, single, procRoot);
     if (named && !isFullDuplexCard(named->index, procRoot)) return setupAround(cards, openingConfiguredDevice(*named, single, procRoot));
-    if (!audioInterfaceCards(excludeDevice, procRoot).empty()) {
+    if (!audioInterfaceCards(excludeDevice, procRoot, { single, instrumentMatch }).empty()) {
         const std::string dev = selectAudioInterface(single, instrumentMatch, ko2Match, excludeDevice, false, procRoot);
         if (const SoundCard* chosen = namedCard(cards, dev, procRoot))
             return setupAround(cards, openingConfiguredDevice(*chosen, dev, procRoot));

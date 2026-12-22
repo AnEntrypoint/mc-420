@@ -20,6 +20,18 @@ inline std::string& audioDeviceConfig() {
     return device;
 }
 
+struct InstrumentNames {
+    std::string device;
+    std::string match;
+};
+
+inline InstrumentNames& instrumentNamesConfig() {
+    static InstrumentNames names;
+    return names;
+}
+
+constexpr const char* kKeyboardsWithAudio = "SMK-37,SMK37";
+
 inline std::string readFirstLine(const std::string& path) {
     std::ifstream f(path);
     std::string line;
@@ -89,6 +101,10 @@ inline bool lineNamesAny(const std::string& line, const std::string& names) {
     return false;
 }
 
+inline bool isUnnamedKeyboard(const std::string& cardLine, int index, const InstrumentNames& names, const std::string& procRoot) {
+    return lineNamesAny(cardLine, kKeyboardsWithAudio) && !lineNamesAny(cardLine, names.match) && cardIndexOfDevice(names.device, procRoot) != index;
+}
+
 inline int cardIndexNamed(const std::string& name, const std::string& procRoot = "/proc/asound") {
     if (name.empty()) return -1;
     std::ifstream cards(procRoot + "/cards");
@@ -117,7 +133,8 @@ inline bool isFullDuplexCard(int index, const std::string& procRoot = "/proc/aso
     return pathExists(dir + "/pcm0c/info") && pathExists(dir + "/pcm0p/info");
 }
 
-inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound") {
+inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound",
+                                            const InstrumentNames& names = instrumentNamesConfig()) {
     std::vector<int> out;
     std::ifstream cards(procRoot + "/cards");
     const std::string excludeId = cardIdOfDevice(excludeDevice);
@@ -127,6 +144,7 @@ inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, co
         int index = -1;
         iss >> index;
         if (iss.fail() || index < 0) continue;
+        if (isUnnamedKeyboard(line, index, names, procRoot)) continue;
         const std::string dir = procRoot + "/card" + std::to_string(index);
         if (!excludeId.empty() && readFirstLine(dir + "/id") == excludeId) continue;
         if (isFullDuplexCard(index, procRoot)) out.push_back(index);
@@ -134,9 +152,10 @@ inline std::vector<int> audioInterfaceCards(const std::string& excludeDevice, co
     return out;
 }
 
-inline std::vector<int> pluggedAudioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound") {
+inline std::vector<int> pluggedAudioInterfaceCards(const std::string& excludeDevice, const std::string& procRoot = "/proc/asound",
+                                                   const InstrumentNames& names = instrumentNamesConfig()) {
     std::vector<int> out;
-    for (int card : audioInterfaceCards(excludeDevice, procRoot))
+    for (int card : audioInterfaceCards(excludeDevice, procRoot, names))
         if (pathExists(procRoot + "/card" + std::to_string(card) + "/usbid")) out.push_back(card);
     return out;
 }
@@ -165,6 +184,7 @@ inline std::string resolveInstrumentDeviceSkipping(const std::string& configured
         iss >> index;
         if (iss.fail() || index < 0) continue;
         if (lineNamesAny(line, skipName)) continue;
+        if (isUnnamedKeyboard(line, index, { configured, matchName }, procRoot)) continue;
         if (matched < 0 && lineNamesAny(line, matchName)) matched = index;
         const std::string dir = procRoot + "/card" + std::to_string(index);
         if (!excludeId.empty() && readFirstLine(dir + "/id") == excludeId) continue;
@@ -199,8 +219,9 @@ inline std::string resolveInstrumentDevice(const std::string& configured, const 
 inline std::string selectAudioInterface(const std::string& configured, const std::string& instrumentMatch,
                                         const std::string& ko2Match, const std::string& excludeDevice,
                                         bool logMiss, const std::string& procRoot = "/proc/asound") {
-    const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot);
-    const std::vector<int> plugged = pluggedAudioInterfaceCards(excludeDevice, procRoot);
+    const InstrumentNames names{ configured, instrumentMatch };
+    const std::vector<int> audio = audioInterfaceCards(excludeDevice, procRoot, names);
+    const std::vector<int> plugged = pluggedAudioInterfaceCards(excludeDevice, procRoot, names);
     const int ko2 = cardIndexNamed(ko2Match, procRoot);
     bool otherAudio = false;
     for (int card : plugged)
