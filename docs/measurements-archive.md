@@ -1990,3 +1990,8 @@ Kits, kick, snare and bass at velocity 127 every 0.3 s, at aloop's output:
 | lo-fi | -0.69 | -1.56 | 0, 0 |
 | boom bap | 0.00 | -1.15 | 191, 0 |
 | percussive | -0.58 | -1.13 | 0, 0 |
+
+<a id="playback-only-pi4-2026-12-22"></a>
+## Playback-only on the Pi 4, 2026-12-22 (archive#playback-only-pi4-2026-12-22)
+
+51b85f67 on the netbooted Pi 4 with the playback side of the AIR 192 alone (`ALOOP_PROC_ROOT` pointing at a card tree without the capture direction, `instrument_device = hw:Unset,0`), 2 x 128 at 48 kHz, APC Key 25 in use. The log reads `playback: capture none, playback hw:A4,0`, the first block came 34 ms after the control thread was ready. Ten minutes (609 s) with 20 loops, synth chords and dial sweeps: 0 xruns, 0 late synth blocks, 0 skipped frames, output latency 5.0 to 5.3 ms, audio core at most 4 % busy by telemetry, 47998.5 samples a second by the host's clock (-31 ppm). The five kits peak at the Scarlett within 0.2 dB of the duplex run except psytrance, 0.7 dB louder. A PCM5102 and a Codec Zero were not on the bench.
