@@ -19,17 +19,29 @@ jobs:
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
             patch: base
             faust-seconds: 1500
-          - build: nodemote
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_nodemote.dsp
+          - build: base-tau02
+            dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
+            patch: corr-tau-0.02
+            faust-seconds: 1500
+          - build: floorgateprim
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
             patch: base
             faust-seconds: 1500
-          - build: symdemote
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_symdemote.dsp
-            patch: base
+          - build: floorgateprim-tau02
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
+            patch: corr-tau-0.02
             faust-seconds: 1500
-          - build: amdemote
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_amdemote.dsp
-            patch: base
+          - build: floorgateprim-coarse-gate
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
+            patch: coarse-gate
+            faust-seconds: 1500
+          - build: floorgateprim-floor-50
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
+            patch: floor-50
+            faust-seconds: 1500
+          - build: floorgateprim-tau02-thr080
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
+            patch: corr-tau-0.02-thr-0.80
             faust-seconds: 1500
     steps:
       - uses: actions/checkout@v4
@@ -63,15 +75,13 @@ jobs:
         timeout-minutes: 45
         run: |
           mkdir -p work/codegen work/timing
-          start=$(date +%s)
-          faust -i -a tools/pitchtracker-render/pt_arch.cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -t ${{ matrix.faust-seconds }} -cn pitchtracker work/variant.dsp -o work/codegen/pt_dsp.cpp
-          echo "${{ matrix.build }} $(( $(date +%s) - start ))" > work/timing/codegen-${{ matrix.build }}.txt
-          cat work/timing/codegen-${{ matrix.build }}.txt
+          export TIMED_FAUST_LEG="arm-${{ matrix.patch }}" TIMED_FAUST_LOG="work/timing/leg-${{ matrix.build }}.txt"
+          sh tools/pitch-ranks/timed-faust.sh -i -a tools/pitchtracker-render/pt_arch.cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -t ${{ matrix.faust-seconds }} -cn pitchtracker work/variant.dsp -o work/codegen/pt_dsp.cpp
 
       - uses: actions/upload-artifact@v4
-        if: steps.codegen.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.codegen.outputs.cache-hit != 'true' }}
         with:
-          name: pitch-ranks-out-codegen-${{ matrix.build }}
+          name: pitch-ranks-out-leg-${{ matrix.build }}
           path: work/timing
           if-no-files-found: error
           retention-days: 14
@@ -98,14 +108,14 @@ jobs:
           - variant: base-norm
             build: base
             inputs: normalised
-          - variant: nodemote-norm
-            build: nodemote
+          - variant: base-norm-tau02
+            build: base-tau02
             inputs: normalised
-          - variant: symdemote-norm
-            build: symdemote
+          - variant: floorgateprim-norm
+            build: floorgateprim
             inputs: normalised
-          - variant: amdemote-norm
-            build: amdemote
+          - variant: floorgateprim-norm-tau02
+            build: floorgateprim-tau02
             inputs: normalised
     steps:
       - uses: actions/checkout@v4
@@ -143,12 +153,12 @@ jobs:
           retention-days: 14
 
   native:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        candidate: [symdemote, amdemote]
+        candidate: [floorgateprim]
     steps:
       - uses: actions/checkout@v4
 
@@ -168,7 +178,10 @@ jobs:
           cp docs/witness/pitch-ranks/pitchtracker_ac_${{ matrix.candidate }}.dsp effects/pitchtracker-src/pitchtracker_ac.dsp
           sed -i 's/"-t", "600"/"-t", "1500"/' test/pitch-tracker-transient/pt_render.py
           grep -n '"-t"' test/pitch-tracker-transient/pt_render.py
-          mkdir -p native-out
+          mkdir -p native-out work/bin
+          printf '#!/bin/sh\nexec sh %s/tools/pitch-ranks/timed-faust.sh "$@"\n' "$PWD" > work/bin/faust
+          chmod +x work/bin/faust
+          export PATH="$PWD/work/bin:$PATH" TIMED_FAUST_LEG=x86-native TIMED_FAUST_LOG="$PWD/native-out/leg-${{ matrix.candidate }}-native.txt"
           python3 test/pitch-tracker-transient/verify_ac_tracker_timbre_shift.py > native-out/timbre_shift-${{ matrix.candidate }}.log 2>&1
           echo "timbre_shift $?" >> native-out/native-${{ matrix.candidate }}.txt
           python3 test/pitch-tracker-transient/verify_ac_tracker_steadystate_bias.py > native-out/steadystate-${{ matrix.candidate }}.log 2>&1
@@ -182,8 +195,55 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  lv2-codegen:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Faust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust
+
+      - name: Time the LV2 bundle codegen of the candidate
+        run: |
+          mkdir -p leg-out work
+          export TIMED_FAUST_LEG=arm-lv2 TIMED_FAUST_LOG=leg-out/leg-floorgateprim-lv2.txt
+          sh tools/pitch-ranks/timed-faust.sh -i -a /usr/share/faust/lv2.cpp -vec -fun -dfs -vs 32 -nvi -ct 0 -t 1500 -cn pitchtracker docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp -o work/pitchtracker.cpp
+          cat leg-out/*
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pitch-ranks-out-leg-lv2
+          path: leg-out
+          if-no-files-found: error
+          retention-days: 14
+
+  codegen-time:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Faust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust
+
+      - name: Time the base and the candidate codegen alternately on one runner
+        run: sh tools/pitch-ranks/codegen-time.sh effects/pitchtracker-src/pitchtracker_ac.dsp docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp floorgateprim codegen-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitch-ranks-out-codegen-floorgateprim
+          path: codegen-out
+          if-no-files-found: error
+          retention-days: 14
+
   judge:
-    needs: [render, native]
+    needs: [build, render, native, lv2-codegen, codegen-time]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -204,7 +264,7 @@ jobs:
           merge-multiple: true
 
       - name: Judge each rank
-        run: sh tools/pitch-ranks/judge-all.sh art verdicts 13:symdemote 13:amdemote
+        run: sh tools/pitch-ranks/judge-all.sh art verdicts 11
 
       - uses: actions/upload-artifact@v4
         if: always()
