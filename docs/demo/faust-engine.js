@@ -101,7 +101,8 @@ async function mirrorRepoTreeIntoCompilerFs(compiler, repoRootUrl, fs) {
     "filters.dsp", "delay.dsp", "reverb.dsp", "microrepeat.dsp",
     "multitranspose.dsp", "guitar_lofi_fx.dsp",
     "flanger.dsp", "tremolo.dsp", "phaser.dsp", "compressor.dsp",
-    "bitcrush.dsp", "vinyl.dsp", "flutter.dsp",
+    "bitcrush.dsp", "vinyl.dsp", "flutter.dsp", "distortion.dsp",
+    "tanh_rational.lib",
     "chain.dsp",
   ];
   fs.mkdirTree("/aloop-src/dsp");
