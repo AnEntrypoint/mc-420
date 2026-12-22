@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=15fbbee719eb8a4c0931d2d32c3f8f0cf80bfab8">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a0da289d7e7ba495eeb227dff9b2d179c30ee3a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2827,7 +2827,7 @@ rule is live on the device only after a hardware witness.</p>
 
 <p><strong>Not measured on hardware.</strong> A REC save to a real FAT stick during a KO jam: duration, block writes, xruns and recorder overruns while syncfs runs; the recorder thread’s nice and core.</p>
 
-<h2 id="adr-130--the-pi-4-keeps-its-full-clock-and-stock-voltage-rcu-polling-goes-2026-12-22-specsqueuemc-420md-item-02">ADR-130 — The Pi 4 keeps its full clock and stock voltage; RCU polling goes (2026-12-22, specs/queue/mc-420.md item 02)</h2>
+<h2 id="adr-139--the-pi-4-keeps-its-full-clock-and-stock-voltage-rcu-polling-goes-2026-12-22-specsqueuemc-420md-item-02">ADR-139 — The Pi 4 keeps its full clock and stock voltage; RCU polling goes (2026-12-22, specs/queue/mc-420.md item 02)</h2>
 
 <p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">rcu_nocb_poll</code> leaves the kernel command line. The Pi 4 stays at 1500 MHz with the firmware’s own voltage. No undervolt goes below <code class="language-plaintext highlighter-rouge">dvfs=1</code>, and <code class="language-plaintext highlighter-rouge">dvfs=1</code> itself is not used.</p>
 
