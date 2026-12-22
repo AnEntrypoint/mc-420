@@ -59,7 +59,8 @@ jobs:
           FAUSTLIB=$(dirname "$(ls -f /usr/share/faust/lv2ui.cpp /usr/local/share/faust/lv2ui.cpp 2>/dev/null | tail -1)")
           mkdir -p /tmp/homestack
           cp dsp/loop.dsp dsp/aloop.dsp dsp/effects_runtime.dsp /tmp/homestack/
-          cp effects/home/faust/*.dsp effects/home/faust/*.h effects/home/faust/*.lib /tmp/homestack/
+          cp effects/home/faust/*.dsp effects/home/faust/*.h /tmp/homestack/
+          for lib in effects/home/faust/*.lib; do [ ! -e "$lib" ] || cp "$lib" /tmp/homestack/; done
           sed -i 's#effects/home/faust/##g' /tmp/homestack/effects_runtime.dsp
           sed -i 's#\.\./effects/home/faust/chain\.dsp#chain.dsp#' /tmp/homestack/aloop.dsp
           cd /tmp/homestack
@@ -400,7 +401,8 @@ jobs:
           FAUSTLIB=$(dirname "$(ls -f /usr/share/faust/lv2ui.cpp /usr/local/share/faust/lv2ui.cpp 2>/dev/null | tail -1)")
           mkdir -p /tmp/homestack-x64
           cp dsp/loop.dsp dsp/aloop.dsp dsp/effects_runtime.dsp /tmp/homestack-x64/
-          cp effects/home/faust/*.dsp effects/home/faust/*.h effects/home/faust/*.lib /tmp/homestack-x64/
+          cp effects/home/faust/*.dsp effects/home/faust/*.h /tmp/homestack-x64/
+          for lib in effects/home/faust/*.lib; do [ ! -e "$lib" ] || cp "$lib" /tmp/homestack-x64/; done
           sed -i 's#effects/home/faust/##g' /tmp/homestack-x64/effects_runtime.dsp
           sed -i 's#\.\./effects/home/faust/chain\.dsp#chain.dsp#' /tmp/homestack-x64/aloop.dsp
           cd /tmp/homestack-x64

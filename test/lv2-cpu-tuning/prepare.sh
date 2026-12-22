@@ -13,6 +13,7 @@ case $BUNDLE in
     mkdir -p "$SRC"
     cp dsp/loop.dsp dsp/aloop.dsp dsp/effects_runtime.dsp "$SRC/"
     cp effects/home/faust/*.dsp effects/home/faust/*.h "$SRC/"
+    for lib in effects/home/faust/*.lib; do [ ! -e "$lib" ] || cp "$lib" "$SRC/"; done
     sed -i 's#effects/home/faust/##g' "$SRC/effects_runtime.dsp"
     sed -i 's#\.\./effects/home/faust/chain\.dsp#chain.dsp#' "$SRC/aloop.dsp"
     CLSNAME=aloop
