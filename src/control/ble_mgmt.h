@@ -20,6 +20,7 @@ constexpr uint16_t kMgmtSetLe = 0x000D;
 constexpr uint16_t kMgmtLoadLongTermKeys = 0x0013;
 constexpr uint16_t kMgmtSetIoCapability = 0x0018;
 constexpr uint16_t kMgmtPairDevice = 0x0019;
+constexpr uint16_t kMgmtCancelPairDevice = 0x001A;
 constexpr uint16_t kMgmtUnpairDevice = 0x001B;
 constexpr uint16_t kMgmtUserConfirmReply = 0x001C;
 constexpr uint16_t kMgmtUserConfirmRefuse = 0x001D;
