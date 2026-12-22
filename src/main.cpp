@@ -233,6 +233,7 @@ int main(int argc, char** argv) {
     aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
     aloop::midiInjectTokenConfig() = cfg.remoteToken;
     aloop::audioDeviceConfig() = cfg.audioDevice;
+    aloop::instrumentNamesConfig() = { cfg.instrumentDevice, cfg.instrumentDeviceMatch };
     {
         const int cores = aloop::configuredCpuCount();
         const CoreLayout layout = defaultCoreLayout(cores);

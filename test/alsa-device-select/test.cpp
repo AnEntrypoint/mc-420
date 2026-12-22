@@ -365,6 +365,35 @@ int main() {
     expect("named device absent with the KO2 and AIR 192: auto skips the KO2",
            aloop::selectAudioInterface("hw:Gone,0", "", "KO2", "hw:UAC2Gadget,0", false, kAir), "hw:3,0");
 
+    const Card ko2WithKeyboard[] = {
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "PRO", "USB-Audio - SMK-37 PRO", true, true, true },
+        { 3, "EP40", "USB-Audio - EP-40", true, true, true },
+    };
+    const std::string kKeyboard = makeTree(base + "/ko2-keyboard", ko2WithKeyboard, 3);
+    const std::string gadgetDevice = "hw:UAC2Gadget,0";
+    expect("an SMK-37 keyboard beside the KO2: the KO2 stays the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("EP40", gadgetDevice, kKeyboard) ? "yes" : "no", "yes");
+    expect("an SMK-37 keyboard beside the KO2: the KO2 is the instrument",
+           aloop::selectAudioInterface("hw:Unset,0", "AIR 192", "EP40", gadgetDevice, false, kKeyboard), "hw:3,0");
+    expect("an SMK-37 keyboard beside the KO2: the setup opens the KO2",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40", gadgetDevice, kKeyboard)), "duplex capture=hw:EP40,0 playback=hw:EP40,0");
+    expect("a keyboard named by instrument_device is opened beside the KO2",
+           shapeOf(aloop::chooseAudioSetup("hw:PRO,0", "", "EP40", gadgetDevice, kKeyboard)), "duplex capture=hw:PRO,0 playback=hw:PRO,0");
+    expect("a keyboard named by instrument_device_match is opened beside the KO2",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "SMK-37", "EP40", gadgetDevice, kKeyboard)), "duplex capture=hw:PRO,0 playback=hw:PRO,0");
+    expect("a keyboard named in a split pair is opened",
+           shapeOf(aloop::chooseAudioSetup("hw:PRO,0|hw:EP40,0", "", "EP40", gadgetDevice, kKeyboard)), "split capture=hw:PRO,0 playback=hw:EP40,0");
+    aloop::instrumentNamesConfig() = { "", "SMK-37" };
+    expect("with the keyboard named, the KO2 beside it is not the sole audio interface",
+           aloop::ko2IsSoleAudioInterface("EP40", gadgetDevice, kKeyboard) ? "yes" : "no", "no");
+    aloop::instrumentNamesConfig() = {};
+    const std::string rKeyboard = makeTree(base + "/keyboard-alone", ko2WithKeyboard, 2);
+    expect("an unnamed keyboard alone is not an audio interface",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40", gadgetDevice, rKeyboard)), "none capture= playback=");
+    expect("an unnamed keyboard alone keeps the configured device",
+           aloop::resolveInstrumentDevice("hw:Unset,0", "", gadgetDevice, false, rKeyboard), "hw:Unset,0");
+
     const Card onboardKo2[] = {
         { 0, "Codec", "H3 Audio Codec", true, true, false },
         { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },

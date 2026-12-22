@@ -24,7 +24,7 @@ inline bool cardIdPresent(const std::string& id, const std::string& procRoot = "
 inline std::string desiredInstrumentCardId(const std::string& configured, const std::string& instrumentMatch,
                                            const std::string& ko2Match, const std::string& excludeDevice,
                                            const std::string& procRoot = "/proc/asound") {
-    if (audioInterfaceCards(excludeDevice, procRoot).empty()) return "";
+    if (audioInterfaceCards(excludeDevice, procRoot, { configured, instrumentMatch }).empty()) return "";
     const std::string dev = selectAudioInterface(configured, instrumentMatch, ko2Match, excludeDevice, false, procRoot);
     return cardIdAtIndex(cardIndexOfDevice(dev, procRoot), procRoot);
 }
