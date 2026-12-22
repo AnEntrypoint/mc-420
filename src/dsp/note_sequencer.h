@@ -91,7 +91,7 @@ public:
         Command c;
         while (m_commands.pop(c)) apply(c, sink);
         const double from = m_cursor;
-        const double to = std::max(from, span.end());
+        const double to = std::max(from, lastOnsetBound(span));
         const double playFrom = std::max(from, span.start - blockBeats(span));
         if (playFrom > from) m_skipsNow++;
         if (patternPlays()) {
@@ -123,6 +123,7 @@ private:
     static constexpr double kTouchBeats = 0.5;
     static constexpr double kNever = -1.0e18;
     static constexpr double kOnBeatTolerance = 1.0 / 64.0;
+    static constexpr double kOnsetRoundingSamples = 1.0e-6;
 
     struct Command { uint8_t type; uint8_t a; uint8_t b; uint16_t value; };
     struct Held { uint8_t note; uint8_t velocity; bool down; };
@@ -137,6 +138,7 @@ private:
     }
 
     static double blockBeats(const BeatSpan& span) { return (double)span.frames * span.beatsPerSample; }
+    static double lastOnsetBound(const BeatSpan& span) { return span.start + ((double)span.frames - 1.0 + kOnsetRoundingSamples) * span.beatsPerSample; }
 
     void moveBeatOrigin(double beats) {
         m_arpOriginBeat += beats;
@@ -205,7 +207,7 @@ private:
 
     int offsetOf(double beat) {
         const double exact = (beat - m_span.start) / m_span.beatsPerSample;
-        const int offset = std::clamp((int)std::ceil(exact - 1.0e-6), 0, m_span.frames - 1);
+        const int offset = std::clamp((int)std::ceil(exact - kOnsetRoundingSamples), 0, m_span.frames - 1);
         const float late = (float)((double)offset - exact);
         if (late > m_worstLateNow) m_worstLateNow = late;
         return offset;
