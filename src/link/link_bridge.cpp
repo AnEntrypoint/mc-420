@@ -1,5 +1,6 @@
 #include "link_bridge.h"
 
+#include "../dsp/event_wake.h"
 #include "loop_steering.h"
 
 #include <sys/eventfd.h>
@@ -147,10 +148,7 @@ LinkBridge::~LinkBridge() {
 }
 
 void LinkBridge::signalWake() const {
-    if (wakeFd_ < 0) return;
-    const uint64_t one = 1;
-    const ssize_t written = write(wakeFd_, &one, sizeof one);
-    (void)written;
+    wakeEventFd(wakeFd_);
 }
 
 void LinkBridge::drainWake() const {
