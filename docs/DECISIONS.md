@@ -1719,3 +1719,34 @@ The same line, 531 times in one jam whose audio card never opened, was a real fa
 | --- | ---: | ---: |
 | bounces that changed the session tempo | 10 of 10, to 999 bpm | 0 of 10 |
 | KO off the loop, worst | 3,603 ms | 0.4 ms |
+
+## ADR-099 — One stall costs its own dropout, and the gate stays under 15 ms unless stalls come in a storm (2026-12-22, specs/queue/mc-420.md item 1)
+
+**Context.** After ADR-096 every stall over 96 frames still raised the gate for 20 s or more, by twice its lateness, and an underrun doubled it. One stall of 10 ms took the round trip to about 21 ms, and an hour of jam spent 11 to 47 % of its time above 15 ms.
+
+**Decision.** The gate covers what recurs, not what happened once.
+
+- A stall the floor already covers is ignored. Stalls within 50 ms count as one. A stall needs its lateness plus 2.5 periods.
+- The gate covers the second-largest stall of the last 180 s, and at most 640 frames (round trip 14.7 ms). One stall therefore changes nothing.
+- Four stalls within 20 s that each need 576 frames or more are a storm: the gate goes to `playback_gate_ceiling_frames` (960), as before. That is the EP-133 as the instrument, with 3.6 such stalls a second. It never happened in the four jam hours.
+- It steps down one period every 2 s, as before.
+
+**How the numbers were chosen.** A replay of the stalls of four recorded hours, checked against the gate and the dropouts those hours really had (gate within 3 %, dropouts 16, 15, 51 and 50 against 20, 18, 61 and 59). A first version, the second-largest stall of 60 s, ran for two of those hours: 10.5 ms mean delay against 13.2, but 64 and 66 dropouts against 24 and 24, so it was not shipped.
+
+**Witness.** `test/playback-pacing`: one 10 ms stall in 900 s leaves the gate at 192 and costs one xrun; the EP-133 pattern costs 41 xruns over ten runs (28 before, 24 with the gate fixed at 960; the difference falls in the first minute); 0.5 to 1 ms jitter never leaves the floor.
+
+KO rig, 60 minutes of jam, ring 1024, no slack, both builds at the same time on their own cores:
+
+| | before, seed 1 | now, seed 1 | before, seed 2, with a 10 ms stall every 400 s | now, seed 2, same stalls |
+| --- | ---: | ---: | ---: | ---: |
+| dropouts in the hour | 26 | 19 | 34 | 31 |
+| time with a round trip over 15 ms | 23 % | 0 % | 47 % | 2 % |
+| monitoring latency, mean | 12.4 ms | 11.3 ms | 15.3 ms | 11.4 ms |
+| monitoring latency, 95th percentile | 21.8 ms | 14.7 ms | 22.3 ms | 14.7 ms |
+| gate changes a minute | 6.5 | 0.9 | 8.7 | 1.0 |
+| KO off the loop, worst | 5.2 ms | 4.6 ms | 5.2 ms | 4.4 ms |
+| loop slips | 0 | 0 | 0 | 0 |
+
+The stalls are this desktop's own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.
+
+**Also seen.** A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; `jam-report.py` lists such takes as `takes_ended_in_a_punch` instead of counting 127 slips.

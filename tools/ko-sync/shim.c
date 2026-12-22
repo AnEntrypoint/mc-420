@@ -472,6 +472,8 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
         }
     }
     snd_pcm_start(p);
+    const long late = avail(p) - (long)n;
+    if (late > 64) record('L', now_ns(), late);
     const long a = wait_for(p, (long)n);
     if (a < 0) return a;
     int32_t *x = data;

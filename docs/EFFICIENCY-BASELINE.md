@@ -113,6 +113,7 @@ Pitch tracker, `tick` and `autocorr` together (they were 20.5 % of that thread):
 
 Left alone, with the reason:
 
+- Skipping `guitar_lofi_fx.lv2` while every effect is off: its output then equals its input except for 24-bit rounding, so 26.7 k instructions could go. The budget is set by the worst case, 35.5 k with all ten effects on, which stays. Waking it again after a pause would replay up to 8 ms of old delay memory or leave a gap of that length.
 - Image services: the only loop is `autoap`, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.
 
 Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.

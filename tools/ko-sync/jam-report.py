@@ -11,9 +11,35 @@ polls = [r for r in rows if 'n' in r]
 acts = [r for r in rows if 'did' in r]
 t0 = polls[0]['t']
 minute = lambda t: (t - t0) / 6e10
+PUNCH_SPEEDS = (0.5, 2.0)
+PUNCH_POLLS = 5
 wrap = lambda x, m: (x + m / 2) % m - m / 2
 
+def steady_punch_takes(polls):
+    takes, spans, runs = [], [], {}
+    for a, b in zip(polls, polls[1:]):
+        step = b['n'] - a['n']
+        for i in range(20):
+            w = b['wl'][i]
+            same_take = a['wl'][i] == w and a['wi'][i] == b['wi'][i] and a['ml'] == b['ml'] > 0 and b['rb'] >= 1
+            ran = (b['rp'][i] - a['rp'][i]) % w if w > 1 else 0
+            steady = same_take and a['sp'] == b['sp'] == 1.0 and not (a['rec'] | b['rec']) >> i & 1 and 0 < 2.2 * step < w and any(abs(ran - v * step) < 0.03 * step for v in PUNCH_SPEEDS)
+            if not steady:
+                runs.pop(i, None)
+                continue
+            run = runs.setdefault(i, {'n': 0, 'since': a['t']})
+            run['n'] += 1
+            if run['n'] < PUNCH_POLLS:
+                continue
+            if run['n'] == PUNCH_POLLS:
+                spans.append([i, run['since'], b['t']])
+                takes.append({'minute': round(minute(run['since']), 2), 'looper': i, 'speed': round(ran / step, 1), 'loop_beats': round(w * b['rb'] / b['ml'], 2)})
+                run['span'] = spans[-1]
+            run['span'][2] = b['t']
+    return takes, spans
+
 slips, seen, epoch, epochs = [], {}, 0, []
+punched_takes, punched = steady_punch_takes(polls)
 calm = 0
 prev = None
 for r in polls:
@@ -27,13 +53,16 @@ for r in polls:
         continue
     if r['sp'] != 1.0:
         calm = r['t'] + 3e9
-    if r['t'] < calm:
-        continue
     beat = r['ml'] / r['rb']
     for i in range(20):
         w = r['wl'][i]
         frozen = before is not None and before['rp'][i] == r['rp'][i]
         if w <= 1 or frozen or r['sf'][i] >= 8 or r['rec'] >> i & 1:
+            seen.pop(i, None)
+            continue
+        if r['t'] < calm:
+            continue
+        if any(since <= r['t'] <= until and i == looper for looper, since, until in punched):
             seen.pop(i, None)
             continue
         off = (r['rp'][i] - r['lb'][i] - r['n']) % w
@@ -142,7 +171,7 @@ def growth(name, get):
 
 res = {
     'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
-    'slips': len(slips), 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
+    'slips': len(slips), 'takes_ended_in_a_punch': punched_takes, 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
     'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
