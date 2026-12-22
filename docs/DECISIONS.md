@@ -2360,7 +2360,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Rejected.** A held page pad (costs a pad on each page, and nothing shows the page); Mackie Control on its third USB port (absent over Bluetooth, notes undocumented).
 
-## ADR-152 — Screens draw on the heard beat, through KMS page flips on HDMI (2026-12-22, replaces the frame rates of c257b169, the idle rate of ADR-054 and ADR-053's rejection of KMS)
+## ADR-154 — Screens draw on the heard beat, through KMS page flips on HDMI (2026-12-22, replaces the frame rates of c257b169, the idle rate of ADR-054 and ADR-053's rejection of KMS)
 
 **Asked.** Earlier, the owner asked for the displays to run at a quarter of their rate, to spend less CPU (c257b169). On 2026-12-22 the owner reported that beat and metronome feedback was very slow on HDMI and on the Matrix Orbital, on every version, and wanted it on screen when it is heard. Both hold: a screen draws only when something it shows changed or a beat lands, on the control core, with nothing on the audio thread.
 
