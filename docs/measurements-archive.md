@@ -2034,3 +2034,10 @@ MC-420 (AIR 192 4) at 64 x 2, kernel 6.12.121-aloop-rt, dcb00366. ALSA round tri
 | after 120 stops of a few microseconds, 80 min later still | 4 | 297.9 | |
 
 Six restarts started at 164, 177, 180, 190, 190 and 233 frames. In the raised state the playback ring held 98 to 128 frames and the USB transfers 126 more. Changing the CPU clock and switching the kernel trace did not move a level that was already full. Before the fix, stops of 0.5 to 6 ms each gave a counted capture xrun, and its refill left the round trip anywhere from 121 to 234 frames.
+
+<a id="pi4-usb-irq-and-leds-2026-12-23"></a>
+## USB interrupt placement and board loads on the Pi 4, 2026-12-23 (archive#pi4-usb-irq-and-leds-2026-12-23)
+
+- The USB interrupt cannot go to the audio core. The Pi 4's xHCI sits behind the "BRCM STB PCIe MSI" controller, which has no affinity: writing `/proc/irq/29/smp_affinity_list` answers "Operation not permitted", and all 9.4 million interrupts so far were on core 0. Only its handler thread moves (cores 0 and 2 allowed). A 4-minute 20-loop jam with the interrupt "steered" to core 1 therefore equals its control: 8424 against 8388 interrupts a second, 15106 against 15129 context switches, 59.1 against 58.8 C.
+- The onboard audio is already off (no bcm2835 card). The PWR and ACT LEDs are on; their saving needs a power meter, and the PWR light is the only sign of power on a headless box, so they stay. `gpu_mem` stays at the firmware's default: 3.9 GB is free for aloop's pool, and the smaller firmware has no KMS for the HDMI screen.
+- The 20-minute jam after the September to December efficiency work against the one before it, both at 1500 MHz, 850 mV, 0 xruns: interrupts 10168 to 7594 a second, context switches 19435 to 12752, audio thread 11.2 to 6.8 % of its core, audio core busy 11.0 to 6.7 %, block compute median 14 us and longest 65 us of 1333. Temperature 59.3 C both times.
