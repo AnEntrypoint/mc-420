@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=39a898b2e1dd7dbc9638158de829926dfaa6791f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7528c1eedfd1d4cdd7b2f90ebe375a65714e06f3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -202,6 +202,37 @@ loop is never cut: it sets the tempo, and its beat count is the power of two
 </code></pre></div></div>
 
 <p>A loop played at another speed than it was recorded at also gets <code class="language-plaintext highlighter-rouge">looperNN-take.wav</code>, the take as recorded. The date comes from the device clock, which is not set without a network; the four digits at the end count the saves, so they always sort in order. The folder is written under a hidden name and renamed when it is complete, so pulling the drive or the power halfway leaves every earlier save intact.</p>
+
+<h2 id="shift-and-the-arrangement-buttons-load-or-delete-a-saved-performance">SHIFT and the arrangement buttons: load or delete a saved performance</h2>
+
+<p>While SHIFT is held, the ten arrangement buttons show the performances on the USB drive instead of their own contents (ADR-109).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>gesture</th>
+      <th>what it does</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>SHIFT</strong> held</td>
+      <td>saved performances light <strong>yellow</strong>; the drive is read again at each press of SHIFT</td>
+    </tr>
+    <tr>
+      <td>SHIFT and a short press</td>
+      <td>loads that performance; the button blinks yellow until it plays</td>
+    </tr>
+    <tr>
+      <td>SHIFT and a hold of 1 s</td>
+      <td>deletes that performance from the drive; the button goes dark</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>What is playing carries on while the files are read. Then it fades out over a few milliseconds and the loaded performance starts at the top of its phrase, with its own tempo, loops, volumes, sampler, patterns and arrangement buttons. Loops that were paused when it was saved stay paused. The effect dials stay where they are. If a file is missing or damaged the whole grid flashes red and nothing changes.</p>
+
+<p>A new save takes the lowest free button. With all ten taken it takes the button of the oldest one shown; the older performance stays on the drive and appears again when the newer one is deleted.</p>
 
 <h2 id="quant-pad-6-exponent-list-or-accept-all-beats">Quant pad 6: exponent list or accept all beats</h2>
 

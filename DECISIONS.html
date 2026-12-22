@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=39a898b2e1dd7dbc9638158de829926dfaa6791f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7528c1eedfd1d4cdd7b2f90ebe375a65714e06f3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2433,6 +2433,16 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Decision.</strong> Two presses within 400 ms, the window of the arrangement buttons, clear all 25 slots. A drum recorded between them cancels the double tap, so two quick takes in a row never erase the kit. The clear moves the keys sample to a silent bank as a state switch does (ADR-103): sounding drums fade over 10 ms, held keys play on unchanged, and every drum chunk returns to the pool.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/sequencer-voices</code>: 25 drums cleared, a held key identical sample for sample through the clear, no chunk lost.</p>
+
+<h2 id="adr-109--saved-performances-load-and-delete-with-shift-and-the-arrangement-buttons-2026-12-22-specsmc-420-performance-savemd-stage-3">ADR-109 — Saved performances load and delete with SHIFT and the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 3)</h2>
+
+<p><strong>Context.</strong> The owner wants saved performances to light the arrangement buttons while SHIFT is held, a press to load one and a hold to delete it.</p>
+
+<p><strong>Decision.</strong> A load happens on the release, because a press may still become the 1 s hold that deletes. A worker reads the whole performance into pool chunks while the current one plays on; any missing, damaged or foreign file refuses the load before anything changes. This is the one place that takes pool chunks outside the audio thread. The current loops and voices then fade (at most 20 ms), and in one block the audio thread swaps every loop, sampler bank and stored drum by exchanging chunk maps. That block is also the press of a first loop at the saved tempo, so the master phase starts at zero and Link gets tempo and phase the way it does for a recording (ADR-034). The old chunks are released by the worker, not by the audio thread.</p>
+
+<p>A loaded loop keeps the latency offset it was saved with, folded into its position; the running latency correction leaves it alone until the looper records again. A delete renames the folder to a hidden name first, so an interrupted delete never leaves half a performance on offer.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/performance-save</code>: after a restart, 20 loops including one at double speed play sample for sample as the saved ones over two turns, and so do the live sampler and all ten states; a performance with a cut-off file is refused; no chunk is lost; a delete removes only its folder. It drives the loop engine, the sampler and the store. The audio thread’s own part, the lights and Link are not covered by it and wait for the Pi (stage 4).</p>
 
 
       </section>

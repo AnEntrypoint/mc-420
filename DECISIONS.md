@@ -1856,3 +1856,13 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 **Decision.** Two presses within 400 ms, the window of the arrangement buttons, clear all 25 slots. A drum recorded between them cancels the double tap, so two quick takes in a row never erase the kit. The clear moves the keys sample to a silent bank as a state switch does (ADR-103): sounding drums fade over 10 ms, held keys play on unchanged, and every drum chunk returns to the pool.
 
 **Witness.** `test/sequencer-voices`: 25 drums cleared, a held key identical sample for sample through the clear, no chunk lost.
+
+## ADR-109 — Saved performances load and delete with SHIFT and the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 3)
+
+**Context.** The owner wants saved performances to light the arrangement buttons while SHIFT is held, a press to load one and a hold to delete it.
+
+**Decision.** A load happens on the release, because a press may still become the 1 s hold that deletes. A worker reads the whole performance into pool chunks while the current one plays on; any missing, damaged or foreign file refuses the load before anything changes. This is the one place that takes pool chunks outside the audio thread. The current loops and voices then fade (at most 20 ms), and in one block the audio thread swaps every loop, sampler bank and stored drum by exchanging chunk maps. That block is also the press of a first loop at the saved tempo, so the master phase starts at zero and Link gets tempo and phase the way it does for a recording (ADR-034). The old chunks are released by the worker, not by the audio thread.
+
+A loaded loop keeps the latency offset it was saved with, folded into its position; the running latency correction leaves it alone until the looper records again. A delete renames the folder to a hidden name first, so an interrupted delete never leaves half a performance on offer.
+
+**Witness.** `test/performance-save`: after a restart, 20 loops including one at double speed play sample for sample as the saved ones over two turns, and so do the live sampler and all ten states; a performance with a cut-off file is refused; no chunk is lost; a delete removes only its folder. It drives the loop engine, the sampler and the store. The audio thread's own part, the lights and Link are not covered by it and wait for the Pi (stage 4).
