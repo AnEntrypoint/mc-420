@@ -45,7 +45,8 @@ def poll():
               'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
               'skip': s.get('skipped_frames', 0), 'free': s['pool']['free'], 'midi_us': s['midi']['max_input_us'], 'led_us': s['midi']['max_led_us'],
               'led_def': s['midi']['led_deferred'], 'ev': s['midi']['events'], 'clk': s.get('midi_clock'), 'busy': s['core_busy'], 'bpm': s['link']['bpm'],
-              'drops': s['pool']['exhausted'], 'rss': rss, 'pl': s.get('play')})
+              'drops': s['pool']['exhausted'], 'rss': rss, 'pl': s.get('play'), 'shape': s.get('instrument_shape'), 'cap': s.get('instrument_capture'),
+              'pb': s.get('instrument_playback'), 'states': s.get('sampler_states')})
         time.sleep(max(0.0, 0.1 - (time.monotonic_ns() - begun) * 1e-9))
 
 
@@ -240,6 +241,32 @@ def sampler_note():
 
 PLAY_MODE = 30
 playing_pattern = False
+PLAYBACK_ONLY = os.environ.get('KO_SHAPE') == 'playback'
+KIT_BUTTON = 4 * 8 + 1
+KIT_STATE = 1 << (4 * 2 + 1)
+
+
+def load_kit():
+    limit = time.monotonic() + 30
+    while time.monotonic() < limit and not latest['sampler_states']['filled'] & KIT_STATE:
+        time.sleep(0.2)
+    placed = bool(latest['sampler_states']['filled'] & KIT_STATE)
+    switches = latest['sampler_states']['switches']
+    tap(KIT_BUTTON)
+    time.sleep(0.5)
+    did('kit_loaded', placed=placed, switches=latest['sampler_states']['switches'] - switches)
+
+
+def take_sample_from_input():
+    did('sampler_take')
+    send(0xF9)
+    time.sleep(1.2)
+    send(0x90, 65, 127)
+    time.sleep(0.05)
+    send(0xF6)
+    time.sleep(0.75)
+    send(0x80, 65, 0)
+    send(0xFD)
 
 
 def wait_for(ok, seconds):
@@ -294,15 +321,10 @@ threading.Thread(target=poll, daemon=True).start()
 while 'loopers' not in latest:
     time.sleep(0.1)
 time.sleep(4)
-did('sampler_take')
-send(0xF9)
-time.sleep(1.2)
-send(0x90, 65, 127)
-time.sleep(0.05)
-send(0xF6)
-time.sleep(0.75)
-send(0x80, 65, 0)
-send(0xFD)
+if PLAYBACK_ONLY:
+    load_kit()
+else:
+    take_sample_from_input()
 first_loop()
 end = time.monotonic() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
