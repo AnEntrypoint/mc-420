@@ -1807,10 +1807,13 @@ static void* worker(void*) {
             const int playFillBefore = playFillFrames();
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
             if (signalReportBlocks > 0) {
-                for (int i = 0; i < N * playCh; i++) {
-                    float a = std::fabs(playFloat[(size_t)i]);
-                    float& pk = signalPlayPeak[i % playCh < 2 ? i % playCh : 1];
-                    if (a > pk) pk = a;
+                for (int i = 0; i < N; i++) {
+                    const float* frame = playFloat.data() + (size_t)i * playCh;
+                    for (int c = 0; c < playCh; c++) {
+                        float a = std::fabs(frame[c]);
+                        float& pk = signalPlayPeak[c < 2 ? c : 1];
+                        if (a > pk) pk = a;
+                    }
                 }
                 if (--signalReportBlocks == 0)
                     fprintf(stderr, "[audio] first 3 s: capture peak ch1 %.4f ch2 %.4f, playback peak ch1 %.4f ch2 %.4f, xruns %llu\n",
@@ -1981,7 +1984,7 @@ void AudioThread::stop() {
     pthread_join(g_worker, nullptr);
 }
 
-AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
+AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
     Telemetry t;
     for (;;) {
         const uint32_t before = g_telemSeq.load(std::memory_order_acquire);
@@ -1990,6 +1993,17 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
         std::atomic_thread_fence(std::memory_order_acquire);
         if (g_telemSeq.load(std::memory_order_relaxed) == before) break;
     }
+    if (g_sampler) {
+        t.presetStores        = g_sampler->presetStoreCount();
+        t.presetStoreFailures = g_sampler->presetStoreFailures();
+        t.presetStoreLastUs   = g_sampler->presetStoreLastUs();
+        t.presetStoreMaxBlockUs = g_sampler->presetStoreMaxBlockUs();
+    }
+    return t;
+}
+
+AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
+    Telemetry t = snapshotTelemetryWithoutBeatMark();
     if (g_link) {
         const LinkBridge::BeatMark bm = g_link->beatMarkNow();
         t.beatMarkValid    = bm.valid;
@@ -1997,12 +2011,6 @@ AudioThread::Telemetry AudioThread::snapshotTelemetry() const {
         t.beatMarkIndex    = bm.index;
         t.beatMarkMsToNext = bm.valid ? (double)(bm.nextBeatMicros - bm.nowMicros) / 1000.0 : 0.0;
         t.beatMarkLateMs   = bm.valid ? (double)(bm.nowMicros - bm.curBeatMicros) / 1000.0 : 0.0;
-    }
-    if (g_sampler) {
-        t.presetStores        = g_sampler->presetStoreCount();
-        t.presetStoreFailures = g_sampler->presetStoreFailures();
-        t.presetStoreLastUs   = g_sampler->presetStoreLastUs();
-        t.presetStoreMaxBlockUs = g_sampler->presetStoreMaxBlockUs();
     }
     return t;
 }
