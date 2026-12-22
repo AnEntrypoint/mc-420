@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <numeric>
 #include <string>
 #include <thread>
 #include <vector>
@@ -168,6 +169,17 @@ public:
     uint32_t frames() const { return m_dataBytes / (m_bits / 8u); }
 
     bool readInto(PoolTrack& track, float gain) {
+        return readEach(gain, [&](uint32_t at, const float* run, uint32_t n) { return track.writeRange((int)at, run, (int)n) == 0; });
+    }
+
+    bool readInto(std::vector<float>& samples) {
+        samples.resize(frames());
+        return readEach(1.0f, [&](uint32_t at, const float* run, uint32_t n) { std::copy_n(run, n, samples.data() + at); return true; });
+    }
+
+private:
+    template <typename Keep>
+    bool readEach(float gain, Keep keep) {
         uint8_t raw[4096];
         float samples[sizeof raw / 2];
         const uint32_t width = m_bits / 8u, total = frames();
@@ -184,13 +196,12 @@ public:
                     samples[i] = gain == 1.0f ? v : std::clamp(std::round(v * gain), -32768.0f, 32767.0f);
                 }
             }
-            if (track.writeRange((int)done, samples, (int)run) != 0) return false;
+            if (!keep(done, samples, run)) return false;
             done += run;
         }
         return true;
     }
 
-private:
     uint32_t little(const uint8_t* p, int bytes) const {
         uint32_t v = 0;
         for (int i = 0; i < bytes; i++) v |= (uint32_t)p[i] << (8 * i);
@@ -225,11 +236,82 @@ private:
     uint32_t m_format = 0, m_channels = 0, m_rate = 0, m_bits = 16, m_dataBytes = 0;
 };
 
+constexpr int kLowestClipRate = 8000;
+constexpr int kHighestClipRate = 192000;
+constexpr uint32_t kLongestClipSeconds = 5;
+
+class RateConverter {
+public:
+    RateConverter(int from, int to) {
+        const int common = std::gcd(from, to);
+        m_up = to / common;
+        m_down = from / common;
+        const double pass = kPassband * std::min(1.0, (double)to / from);
+        m_taps.resize((size_t)m_up * kTaps);
+        for (int phase = 0; phase < m_up; phase++) {
+            float* const taps = &m_taps[(size_t)phase * kTaps];
+            double sum = 0.0;
+            for (int t = 0; t < kTaps; t++) {
+                const double x = (double)(t - kTaps / 2 + 1) - (double)phase / m_up;
+                const double turn = M_PI * x / (kTaps / 2);
+                const double window = std::fabs(x) >= kTaps / 2 ? 0.0 : 0.42 + 0.5 * std::cos(turn) + 0.08 * std::cos(2.0 * turn);
+                const double tap = window * (x == 0.0 ? pass : std::sin(M_PI * pass * x) / (M_PI * x));
+                taps[t] = (float)tap;
+                sum += tap;
+            }
+            for (int t = 0; t < kTaps; t++) taps[t] = (float)(taps[t] / sum);
+        }
+    }
+
+    size_t framesFor(size_t in) const { return (in * (size_t)m_up + (size_t)m_down - 1) / (size_t)m_down; }
+
+    float at(const std::vector<float>& in, size_t frame) const {
+        const size_t position = frame * (size_t)m_down;
+        const long first = (long)(position / (size_t)m_up) - kTaps / 2 + 1;
+        const float* const taps = &m_taps[position % (size_t)m_up * kTaps];
+        const long from = std::max(0L, -first), to = std::min<long>(kTaps, (long)in.size() - first);
+        float sum = 0.0f;
+        for (long t = from; t < to; t++) sum += in[(size_t)(first + t)] * taps[t];
+        return sum;
+    }
+
+private:
+    static constexpr int kTaps = 96;
+    static constexpr double kPassband = 0.94;
+    int m_up, m_down;
+    std::vector<float> m_taps;
+};
+
+inline bool readClipAtOtherRate(WavReader& in, int sampleRate, float gain, Sampler::Clip& out) {
+    if (in.sampleRate() < kLowestClipRate || in.sampleRate() > kHighestClipRate || sampleRate < kLowestClipRate
+        || in.frames() > kLongestClipSeconds * (uint32_t)in.sampleRate()) return false;
+    std::vector<float> source;
+    if (!in.readInto(source)) return false;
+    const RateConverter convert(in.sampleRate(), sampleRate);
+    const size_t frames = convert.framesFor(source.size());
+    if (frames > (size_t)out.track.maxSamples()) return false;
+    float run[1024];
+    for (size_t done = 0; done < frames;) {
+        const size_t n = std::min(frames - done, sizeof run / sizeof run[0]);
+        for (size_t i = 0; i < n; i++) run[i] = std::clamp(std::round(convert.at(source, done + i) * gain), -32768.0f, 32767.0f);
+        if (out.track.writeRange((int)done, run, (int)n) != 0) return false;
+        done += n;
+    }
+    out.len = (int)frames;
+    out.loaded = true;
+    return true;
+}
+
 inline bool readClip(const std::string& path, int sampleRate, float gain, Sampler::Clip& out) {
     out.clear();
     WavReader in(path);
-    if (!in.ok() || !in.integers() || in.sampleRate() != sampleRate) return false;
-    if (in.frames() < 1 || in.frames() > (uint32_t)out.track.maxSamples()) return false;
+    if (!in.ok() || !in.integers() || in.frames() < 1) return false;
+    if (in.sampleRate() != sampleRate) {
+        if (readClipAtOtherRate(in, sampleRate, gain, out)) return true;
+        out.clear();
+        return false;
+    }
+    if (in.frames() > (uint32_t)out.track.maxSamples()) return false;
     if (!in.readInto(out.track, gain)) {
         out.clear();
         return false;
