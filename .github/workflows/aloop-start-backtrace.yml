@@ -1,0 +1,67 @@
+name: aloop-start-backtrace
+
+on:
+  workflow_dispatch:
+    inputs:
+      settings:
+        description: 'KO_NAME=value settings for the rig'
+        default: ''
+  push:
+    paths:
+      - '.github/workflows/aloop-start-backtrace.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: ['duplex', 'playback']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-host-debuginfo-${{ github.sha }}
+          restore-keys: ccache-host-debuginfo-
+
+      - name: Build aloop for a glibc host with debug information
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+          ALOOP_BUILD_TYPE: RelWithDebInfo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev python3-numpy gdb
+          bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+
+      - name: Start aloop on the KO rig and keep the core of any crash
+        env:
+          SHAPE_SETTING: ${{ matrix.shape == 'playback' && 'KO_SHAPE=playback' || '' }}
+          SETTINGS: ${{ inputs.settings }}
+        run: |
+          sudo mkdir -p /var/tmp/cores && sudo chmod 1777 /var/tmp/cores
+          sudo sysctl -w kernel.core_pattern=/var/tmp/cores/core.%e.%p
+          sudo sh -c "ulimit -c unlimited; exec timeout -k 10 240 env KO_AUDIO_CORE=2 KO_USER_CORE=3 $SHAPE_SETTING $SETTINGS sh tools/ko-sync/jam.sh '$RUNNER_TEMP/build/aloop' '$RUNNER_TEMP/jam' 40 1 $SHAPE_SETTING $SETTINGS" || echo "jam ended with $?"
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/jam" /var/tmp/cores || true
+          tail -30 "$RUNNER_TEMP/jam/aloop.log" || true
+
+      - name: Backtrace every thread of each core
+        run: |
+          found=0
+          for core in /var/tmp/cores/core.*; do
+            [ -e "$core" ] || continue
+            found=1
+            echo "== $core"
+            gdb -q -batch -ex "info threads" -ex "thread apply all bt 30" "$RUNNER_TEMP/build/aloop" "$core" 2>&1 | grep -v "^\[New LWP" | head -400
+          done
+          [ "$found" = 1 ] || echo "no core: aloop did not crash in this shape"
