@@ -54,6 +54,7 @@ public:
         v01 = unpackUnit(p.value);
         return true;
     }
+    uint32_t orderSorts() const { return m_orderSorts; }
     bool replaysSoundDials() const { return m_replaysSound.load(std::memory_order_relaxed); }
     int publishedMode() const { return m_publishedMode.load(std::memory_order_relaxed); }
     int publishedNotes() const { return m_publishedNotes.load(std::memory_order_relaxed); }
@@ -161,13 +162,19 @@ private:
         for (int page = 0; page < kPlayPages; page++)
             for (int d = 0; d < kPlayDials; d++) m_dial[page][d] = unpackUnit(m_pattern.dial[page][d]);
         decodeDials();
+        m_orderStale = true;
         countSoundPoints();
+    }
+
+    static bool reordersNotes(const SequenceSettings& was, const SequenceSettings& now) {
+        return was.lengthTicks != now.lengthTicks || was.gridTicks != now.gridTicks || was.quantize != now.quantize || was.swing != now.swing;
     }
 
     void decodeDials() {
         m_arp = arpSettings(m_dial[kArpPage]);
+        const SequenceSettings was = m_seq;
         m_seq = sequenceSettings(m_dial[kSequencePage]);
-        m_orderStale = true;
+        if (reordersNotes(was, m_seq)) m_orderStale = true;
     }
 
     bool patternPlays() const { return !m_stopped && !m_pattern.empty(); }
@@ -314,6 +321,7 @@ private:
 
     void orderNotes() {
         m_orderStale = false;
+        m_orderSorts++;
         m_orderCount = 0;
         for (int i = 0; i < m_pattern.noteCount; i++) {
             if (m_pattern.notes[i].tick >= m_seq.lengthTicks) continue;
@@ -576,6 +584,7 @@ private:
     Play m_order[kMaxPatternNotes] = {};
     int m_orderCount = 0;
     bool m_orderStale = true;
+    uint32_t m_orderSorts = 0;
     int m_soundPoints = 0;
 
     float m_dial[kPlayPages][kPlayDials] = {};

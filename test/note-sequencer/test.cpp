@@ -223,6 +223,8 @@ static void sequenceRepeatsForAHundredPasses() {
     check(played.size() == presses.size(), "every press sounds once while it is captured (" + std::to_string(played.size()) + " of " + std::to_string(presses.size()) + ")");
     r.seq->setMode(PlayMode::Free);
     r.sound.clear();
+    r.block();
+    const uint32_t sortsBeforePasses = r.seq->orderSorts();
     double worstNote = 0.0, worstLength = 0.0, worstDial = 0.0;
     bool same = true, sameDial = true;
     for (int pass = 2; pass < 102; pass++) {
@@ -254,6 +256,12 @@ static void sequenceRepeatsForAHundredPasses() {
     check(same && worstNote < 1.2 && worstLength < 4.5, what);
     std::snprintf(what, sizeof what, "the cutoff curve replays its %zu points on every pass, at most %.2f thousandths of a beat off", cutoffCurve.size(), worstDial);
     check(sameDial && worstDial < 6.0, what);
+    const uint32_t sortsDuringPasses = r.seq->orderSorts() - sortsBeforePasses;
+    std::snprintf(what, sizeof what, "replaying %zu accent points a pass for 100 passes re-sorts the notes %u times: accent cannot change their order", gateCurve.size(), sortsDuringPasses);
+    check(sortsDuringPasses == 0, what);
+    r.dial(kSequencePage, kSeqSwing, 0.9f);
+    r.block();
+    check(r.seq->orderSorts() - sortsBeforePasses == 1, "a swing change re-sorts the notes once");
 }
 
 static void quantizedNotesDoNotDouble() {
