@@ -96,7 +96,7 @@ Run run(const Options& o) {
     s.setWaitForWorker(o.waitForWorker);
     if (o.workerStallNs > 0) s.setWorkerStall(kStallJob, o.workerStallNs);
     if (!s.startWorker(-1, 0, kBlock)) return r;
-    if (o.inlineRender) s.forceInline();
+    if (o.inlineRender) s.pinInline();
     std::atomic<bool> stop{false};
     std::thread neighbour;
     if (o.neighbourStall) {
@@ -180,7 +180,7 @@ long onsetOf(int offset, Path path, bool timedNote) {
     s.setDial(0, 7, kSilentSends);
     s.setWaitForWorker(true);
     if (path != Path::Direct && !s.startWorker(-1, 0, kBlock)) return -1;
-    if (path == Path::Inline) s.forceInline();
+    if (path == Path::Inline) s.pinInline();
     std::vector<float> out((size_t)kBlock * 80, 0.0f);
     for (int c = 0; c < 80; c++) {
         if (c == kNoteCall && timedNote) s.scheduleNoteOn(offset, 60, 100);

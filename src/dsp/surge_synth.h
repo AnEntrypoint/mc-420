@@ -56,7 +56,10 @@ public:
     void noteGraphWork(double graphNs, double periodNs);
 
     void setInlineProbe(bool on) { m_inlineProbe = on; }
-    void forceInline() { m_inlineForced = true; }
+    void pinInline() {
+        m_inlineForced = true;
+        m_inlinePinned = true;
+    }
     void forceInlineFallback() { m_fallbackForced = true; }
     bool inlineRender() const { return m_inlinePublished.load(std::memory_order_relaxed); }
     double probeP999Ns() const { return m_probeP999Ns.load(std::memory_order_acquire); }
@@ -164,6 +167,7 @@ private:
     bool m_inlineWanted = false;
     bool m_inlineForced = false;
     bool m_fallbackForced = false;
+    bool m_inlinePinned = false;
     bool m_fallenBack = false;
     bool m_inlineDecided = false;
     bool m_inlineProbe = true;
