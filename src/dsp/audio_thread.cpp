@@ -1849,6 +1849,9 @@ static void* worker(void*) {
             g_sampler->renderInto(fin.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
             g_telem.granulatorOn = g_sampler->granulatorEnabled();
             g_telem.samplerDroppedEvents = g_sampler->droppedEvents();
+            g_telem.samplerVoiceSteals = g_sampler->voiceSteals();
+            g_telem.samplerVoiceCuts = g_sampler->voiceCuts();
+            g_telem.samplerRefusedNotes = g_sampler->refusedNotes();
             if (g_params) {
                 static float foldGain = 0.0f;
                 bool anyXposeVoiceGatedNow = false;

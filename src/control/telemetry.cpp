@@ -272,7 +272,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"audio_device\":{\"linked_start\":%s,\"stall_reopens\":%llu,\"reopen_failures\":%llu,\"reprimes\":%llu,\"output_latency_us\":%s,\"mirror_backing_off\":%s},"
         "\"knee\":{\"master_samples\":%llu,\"master_full_scale\":%llu,\"cue_full_scale\":%llu,\"record_full_scale\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
-        "\"sampler_states\":{\"filled\":%u,\"switches\":%u,\"max_us\":%u,\"dropped_events\":%u},"
+        "\"sampler_states\":{\"filled\":%u,\"switches\":%u,\"max_us\":%u,\"dropped_events\":%u,\"voice_steals\":%u,\"voice_cuts\":%u,\"refused_notes\":%u},"
         "\"performance_save\":{\"state\":\"%s\",\"permille\":%d,\"attempts\":%u},"
         "\"link\":{\"synced\":%s,\"bpm\":%s,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%s},"
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
@@ -313,7 +313,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         (unsigned long long)t.presetStoreFailures,
         (unsigned long long)t.presetStoreLastUs,
         (unsigned long long)t.presetStoreMaxBlockUs,
-        t.samplerStatesFilled, t.samplerStateSwitches, t.samplerStateMaxUs, (unsigned)t.samplerDroppedEvents,
+        t.samplerStatesFilled, t.samplerStateSwitches, t.samplerStateMaxUs, (unsigned)t.samplerDroppedEvents, (unsigned)t.samplerVoiceSteals, (unsigned)t.samplerVoiceCuts, (unsigned)t.samplerRefusedNotes,
         saveStateName(t.save.state), t.save.permille, t.save.attempts,
         t.linkSynced ? "true" : "false", decimals.fixed(t.bpm, 1),
         t.linkPeers, t.linkPlaying ? "true" : "false",

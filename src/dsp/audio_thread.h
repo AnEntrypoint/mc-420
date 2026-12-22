@@ -209,6 +209,9 @@ public:
         uint32_t patternStacked = 0;
         uint64_t loopWholeSampleRenders = 0;
         uint32_t samplerDroppedEvents = 0;
+        uint32_t samplerVoiceSteals = 0;
+        uint32_t samplerVoiceCuts = 0;
+        uint32_t samplerRefusedNotes = 0;
     };
     Telemetry snapshotTelemetry() const;
     Telemetry snapshotTelemetryWithoutBeatMark() const;
