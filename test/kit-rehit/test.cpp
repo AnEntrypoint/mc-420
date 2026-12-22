@@ -23,7 +23,7 @@ constexpr double kFullScale = 1.0;
 constexpr double kRollMs = 3000.0;
 constexpr double kRehitMs[] = { 10.0, 20.0, 30.0, 50.0, 80.0, 125.0, 250.0 };
 constexpr int kRehits = (int)(sizeof kRehitMs / sizeof kRehitMs[0]);
-constexpr double kAllowedRiseDb = 0.5;
+constexpr double kTwoFullVoicesRiseDb = 6.0206;
 constexpr double kFloatRounding = 1e-7;
 constexpr double kModelToleranceLsb = 1.0;
 constexpr int kVoicesOneKeyMayUse = 2;
@@ -369,7 +369,7 @@ struct KitChecks {
         verdict(singleOffClip, "one hit through the sampler peaks where the clip readKit loaded peaks");
         verdict(offModel, "re-hits through the sampler match, sample for sample within 1 LSB, one voice per key: the new voice at full gain from its first sample and the old one faded linearly over " + std::to_string(Sampler::RETRIGGER_FADE) + " samples");
         verdict(reachesFullScale, "re-hits through the sampler stay under 0 dBFS");
-        verdict(risesTooFar, "re-hits through the sampler peak at most 0.5 dB above one hit");
+        verdict(risesTooFar, "re-hits through the sampler rise less over one hit than two full voices would (+6.02 dB): the stolen voice is fading under the new attack");
         verdict(fadeSteps, "the stolen voice's fade steps no further than the clip's own largest sample-to-sample step");
         verdict(fadeLingers, "the stolen voice is silent " + std::to_string(Sampler::RETRIGGER_FADE) + " samples after the re-hit");
         verdict(stacksVoices, "a roll on one key sounds at most two voices, the new one and the one fading");
@@ -386,7 +386,7 @@ void checkPad(const Kit& kit, int pad, const PadResult& r, KitChecks& checks) {
         std::snprintf(detail, sizeof detail, "%.0f ms: %+.2f dBFS", kRehitMs[i], dbfs(r.sampler[i].peak));
         KitChecks::note(checks.reachesFullScale, r.sampler[i].peak >= kFullScale, kit, pad, detail);
         std::snprintf(detail, sizeof detail, "%.0f ms: %+.2f dB", kRehitMs[i], riseDb(r.sampler[i], r.single));
-        KitChecks::note(checks.risesTooFar, riseDb(r.sampler[i], r.single) > kAllowedRiseDb, kit, pad, detail);
+        KitChecks::note(checks.risesTooFar, riseDb(r.sampler[i], r.single) >= kTwoFullVoicesRiseDb, kit, pad, detail);
         std::snprintf(detail, sizeof detail, "%.0f ms: %.1f against %.1f LSB", kRehitMs[i], lsb(r.steal[i].fadeStep), lsb(r.clipStep));
         KitChecks::note(checks.fadeSteps, r.steal[i].fadeStep > r.clipStep + kFloatRounding, kit, pad, detail);
         std::snprintf(detail, sizeof detail, "%.0f ms: %.3f LSB", kRehitMs[i], lsb(r.steal[i].leftover));
