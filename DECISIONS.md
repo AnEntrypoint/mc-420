@@ -1988,7 +1988,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Witness.** `test/net-idle` (test-image-services.yml): with stand-in tools and sysfs, a station or Link peers keep the radio on, nothing for the idle time unloads the driver, stops autoap, sets rfkill and `wifi_role`, the wake reverses each step, and a cable-less Ethernet goes down except on a netbooted board.
 
-**Not measured on hardware.** Battery current and SoC temperature with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down, and how long brcmfmac takes to come back after the wake.
+**Not measured on hardware.** There is no inline power meter, so efficiency is judged by battery runtime from a full charge and by SoC temperature and clock (`vcgencmd measure_temp`, `measure_clock arm`) with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down, and how long brcmfmac takes to come back after the wake.
 
 ## ADR-119 — The initramfs watchdog resets a boot step that stops making progress (2026-12-22, specs/mc-420-better-platform.md item 6)
 
