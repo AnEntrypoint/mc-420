@@ -45,10 +45,19 @@ class Browser {
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const nowUs = () => Number(process.hrtime.bigint() / 1000n);
 
-function instrumentStatus() {
-  const udp = createSocket('udp4');
-  return new Promise((done) => { udp.once('message', (data) => { udp.close(); done(JSON.parse(data)); }); udp.send('status', 4445, '127.0.0.1'); });
+async function askStatus() {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const udp = createSocket('udp4');
+    const asked = nowUs();
+    const reply = new Promise((done) => udp.once('message', (data) => done({ asked, at: nowUs(), status: JSON.parse(data) })));
+    udp.send('status', 4445, '127.0.0.1');
+    const answer = await Promise.race([reply, pause(500)]);
+    udp.close();
+    if (answer) return answer;
+  }
+  throw new Error('the instrument answered none of 40 status requests');
 }
+const instrumentStatus = async () => (await askStatus()).status;
 
 function fieldsNamed(value, pattern, path = '') {
   if (value === null || typeof value !== 'object') return [];
@@ -56,19 +65,14 @@ function fieldsNamed(value, pattern, path = '') {
 }
 
 async function clockDistancesMs(one) {
-  const udp = createSocket('udp4');
   const distances = [];
   for (let i = 0; i < 200; i++) {
-    const reply = new Promise((done) => udp.once('message', (data) => done([nowUs(), JSON.parse(data)])));
-    const asked = nowUs();
-    udp.send('status', 4445, '127.0.0.1');
-    const [at, status] = await reply;
+    const { asked, at, status } = await askStatus();
     const bpm = one.bytes.readDoubleLE(32), beat = status.sample_clock.master_phase_samples * bpm / 60 / 48000;
     const apart = beat - one.beatAt((asked + at) / 2);
     distances.push((apart - Math.round(apart)) * 60000 / bpm);
     await pause(30);
   }
-  udp.close();
   return distances;
 }
 
@@ -102,8 +106,7 @@ async function judgeDropouts(one) {
       await visible(true);
       await pause(300);
       const stop = fault === 'portal' ? starve() : null;
-      working.push(await dropoutsWhile(async (until) => { for (let step = 0; performance.now() < until; step++) { one.dial(1, 0.5 + 0.4 * Math.sin(step / 20)); await pause(16); } }));
-      stop?.();
+      try { working.push(await dropoutsWhile(async (until) => { for (let step = 0; performance.now() < until; step++) { one.dial(1, 0.5 + 0.4 * Math.sin(step / 20)); await pause(16); } })); } finally { stop?.(); }
     };
     for (const measure of pair % 2 ? [measureWorking, measureAsleep] : [measureAsleep, measureWorking]) await measure();
   }
