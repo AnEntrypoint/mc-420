@@ -44,7 +44,7 @@ if [ "$BOARD" = "opi-prime" ]; then
   sudo mount "$LOOP" "$MNT"
   sudo mkdir -p "$MNT/boot"
   sudo cp -r "$BOOT/opi-boot/." "$MNT/boot/"
-  sudo cp -r "$BOOT/apks" "$BOOT/.alpine-release" "$BOOT/.boot_repository" "$MNT/"
+  sudo cp -r "$BOOT/apks" "$BOOT/.alpine-release" "$BOOT/.boot_repository" "$BOOT/factory-kits" "$MNT/"
   sudo cp "$BOOT/aloop.apkovl.tar.gz" "$MNT/"
   sudo umount "$MNT"
   sudo losetup -d "$LOOP"

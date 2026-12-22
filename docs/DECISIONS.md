@@ -1866,3 +1866,15 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 A loaded loop keeps the latency offset it was saved with, folded into its position; the running latency correction leaves it alone until the looper records again. A delete renames the folder to a hidden name first, so an interrupted delete never leaves half a performance on offer.
 
 **Witness.** `test/performance-save`: after a restart, 20 loops including one at double speed play sample for sample as the saved ones over two turns, and so do the live sampler and all ten states; a performance with a cut-off file is refused; no chunk is lost; a delete removes only its folder. It drives the loop engine, the sampler and the store. The audio thread's own part, the lights and Link are not covered by it and wait for the Pi (stage 4).
+
+## ADR-110 — Factory kits lie on the boot medium and load one second after the sound starts (2026-12-22, specs/mc-420-performance-save.md stage 5)
+
+**Context.** Five drum kits (10.3 MB of WAV) must fill one column of the arrangement buttons at every power-on without delaying the first sound.
+
+**Decision.** The kits are plain files beside the overlay on the boot medium, not inside it: Alpine unpacks the overlay into RAM before anything starts, so 10 MB there would delay every boot. A netbooted Pi has no boot medium; there a service ordered after aloop and networking fetches `factory-kits.tar` from the server that gave it its overlay. The performance store's worker (nice 10) looks for the kits once the audio thread has run for one second, then once a second for a minute, and reads them into the sample pool. Each kit is handed to the audio thread as an exchange of chunk maps, in order with the other button events. A button the player has already used keeps what it has, and a performance loaded meanwhile is not filled up with kits. A damaged kit leaves its button dark and a line in the log.
+
+**Headroom.** The sampler's mix is a wide integer sum that nothing clips until the end of the master chain, so each kit needs only its own gain, which kit.json carries and the loader applies once.
+
+**Cost.** 21.6 MB of the sample pool. The Orange Pi's pool grows from 64 to 88 MB so that the loops keep what they had.
+
+**Witness.** `test/performance-save`: all 25 drums and the keys of every kit sound, and every pairing of kick, snare and bass at velocity 127 peaks between -1.7 and -1.0 dBFS. Boot time with the kits and the capture through the Scarlett wait for the Pi. At an interface rate other than 48 kHz the kits are refused rather than played at the wrong pitch.

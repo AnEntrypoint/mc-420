@@ -32,6 +32,23 @@ iface lo inet loopback
 auto eth0
 iface eth0 inet dhcp
 IFACE
+cp "$ROOT/src/storage/fetch-factory-kits.sh" "$NBOVL/opt/aloop/fetch-factory-kits.sh"
+chmod +x "$NBOVL/opt/aloop/fetch-factory-kits.sh"
+cat > "$NBOVL/etc/init.d/factory-kits" <<'SVC'
+#!/sbin/openrc-run
+name="factory-kits"
+description="fetch the factory drum kits from the netboot server once the sound runs"
+command="/opt/aloop/fetch-factory-kits.sh"
+command_background=true
+pidfile="/run/factory-kits.pid"
+output_log="/var/log/factory-kits.log"
+error_log="/var/log/factory-kits.log"
+depend() { after aloop networking; }
+SVC
+chmod +x "$NBOVL/etc/init.d/factory-kits"
+ln -sf /etc/init.d/factory-kits "$NBOVL/etc/runlevels/default/factory-kits"
+tar -C "$BOOT" --owner=0 --group=0 -cf "$BOOT/factory-kits.tar" factory-kits
+rm -rf "$BOOT/factory-kits"
 ln -sf /etc/init.d/networking "$NBOVL/etc/runlevels/default/networking" 2>/dev/null \
   || : > "$NBOVL/etc/runlevels/default/networking"
 NBOVL_TAR="$WORK/nbovl.tar"

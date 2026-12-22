@@ -59,6 +59,10 @@ Each button can hold a pause arrangement (which loops play), a stored drum, or a
 
 Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. Holding a button to clear it also switches to its state first, because the switch happens on the press.
 
+### Factory kits
+
+The right-hand column starts with five drum kits as sampler states, from top to bottom: EDM, psytrance, lo-fi, boom bap, percussive (ADR-110). They light up green a moment after the sound starts; a press on one makes the keybed play it, with 25 drums on the low keys and a keys sound above. The left column stays free. A kit's button can be cleared or stored over like any other, and the kit is back at the next power-on. Sources and licences: `assets/factory-kits/CREDITS.md`.
+
 Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.
 
 ## REC: save the whole performance to USB

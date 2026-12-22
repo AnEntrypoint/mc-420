@@ -2,6 +2,7 @@
 
 #include "daw_projects.h"
 
+#include <glob.h>
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
@@ -22,8 +23,9 @@ static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<u
 
 uint32_t* futexWord(std::atomic<uint32_t>& word) { return reinterpret_cast<uint32_t*>(&word); }
 
-void sleepWhileUnchanged(std::atomic<uint32_t>& word, uint32_t seen) {
-    syscall(SYS_futex, futexWord(word), FUTEX_WAIT_PRIVATE, seen, nullptr, nullptr, 0);
+void sleepWhileUnchanged(std::atomic<uint32_t>& word, uint32_t seen, bool atMostOneSecond) {
+    const timespec second{ 1, 0 };
+    syscall(SYS_futex, futexWord(word), FUTEX_WAIT_PRIVATE, seen, atMostOneSecond ? &second : nullptr, nullptr, 0);
 }
 
 void wakeOneSleeper(std::atomic<uint32_t>& word) {
@@ -175,8 +177,9 @@ bool PerformanceStore::Snapshot::empty() const {
     return true;
 }
 
-PerformanceStore::PerformanceStore(std::string mountPoint, int sampleRate)
-    : m_mountPoint(std::move(mountPoint)), m_sampleRate(sampleRate), m_snapshot(std::make_unique<Snapshot>()) {
+PerformanceStore::PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders)
+    : m_mountPoint(std::move(mountPoint)), m_sampleRate(sampleRate), m_snapshot(std::make_unique<Snapshot>()), m_kitFolders(std::move(kitFolders)) {
+    for (FactoryKit& k : m_kits) k.bank.reserve(&samplePool());
     for (LoopEngine::StoredTake& t : m_snapshot->take) t.track.reserve(&samplePool(), LoopEngine::kMaxLen);
     m_snapshot->live.reserve(&samplePool());
     for (Sampler::Bank& b : m_snapshot->state) b.reserve(&samplePool());
@@ -215,7 +218,36 @@ bool PerformanceStore::beginCapture(const LoopEngine& loops, double masterPhase)
     return true;
 }
 
+void PerformanceStore::requestKitsOnceAudioRuns() {
+    if (m_kitDelayFrames >= kKitDelayFrames) return;
+    m_kitDelayFrames += LoopEngine::kSteadyBlock / 2;
+    if (m_kitDelayFrames >= kKitDelayFrames && !m_kitFolders.empty()) signalWorker(kKitsRequested);
+}
+
+void PerformanceStore::searchKits() {
+    m_kitSearchesLeft--;
+    for (const std::string& pattern : m_kitFolders) {
+        glob_t found{};
+        std::string root;
+        if (glob(pattern.c_str(), GLOB_ONLYDIR, nullptr, &found) == 0 && found.gl_pathc > 0) root = found.gl_pathv[0];
+        globfree(&found);
+        if (root.empty()) continue;
+        m_kitSearchesLeft = 0;
+        for (int k = 0; k < kFactoryKits; k++) {
+            FactoryKit& kit = m_kits[k];
+            if (readKit(root + "/" + kFactoryKitNames[k], m_sampleRate, kit.bank, kit.sound)) {
+                m_kitsReady.fetch_or(1u << k, std::memory_order_release);
+            } else {
+                kit.bank.clear();
+                fprintf(stderr, "[kits] %s/%s could not be read at %d Hz; its button stays empty\n", root.c_str(), kFactoryKitNames[k], m_sampleRate);
+            }
+        }
+        return;
+    }
+}
+
 void PerformanceStore::captureBlock(const LoopEngine& loops, const Sampler* sampler, double masterPhase) {
+    requestKitsOnceAudioRuns();
     if (state() != PerformanceSave::Capturing) return;
     Snapshot& snap = *m_snapshot;
     if (m_step < 0) {
@@ -251,7 +283,8 @@ void PerformanceStore::workerLoop() {
     for (;;) {
         const uint32_t signal = m_workerSignal.load(std::memory_order_acquire);
         if (signal == 0) {
-            sleepWhileUnchanged(m_workerSignal, 0);
+            if (m_kitSearchesLeft > 0) searchKits();
+            sleepWhileUnchanged(m_workerSignal, 0, m_kitSearchesLeft > 0);
             continue;
         }
         if (signal & kStopRequested) return;
@@ -262,6 +295,7 @@ void PerformanceStore::workerLoop() {
             listSaved();
             m_state.store(ok ? PerformanceSave::Done : PerformanceSave::Failed, std::memory_order_release);
         }
+        if (signal & kKitsRequested) m_kitSearchesLeft = kKitSearches;
         if (signal & kReleaseRequested) {
             m_snapshot->clear();
             m_load.store(PerformanceLoad::Idle, std::memory_order_release);
