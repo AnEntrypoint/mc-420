@@ -1,0 +1,352 @@
+#pragma once
+
+#include "bytes.h"
+#include "storage/performance_files.h"
+
+#include <spawn.h>
+#include <sys/eventfd.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <deque>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+extern char** environ;
+
+namespace portal {
+
+struct Places {
+    std::string etc = "/etc";
+    std::string run = "/run/aloop";
+    std::string drive = "/media/aloop-usb";
+    std::string web = "/opt/aloop/web";
+    std::vector<std::string> bootMedia = { "/media/mmcblk0p1", "/media/mmcblk1p1", "/media/sda1" };
+
+    std::string mediaDir() const {
+        for (const std::string& dir : bootMedia)
+            if (access((dir + "/aloop.apkovl.tar.gz").c_str(), F_OK) == 0 || access((dir + "/audio-setup.txt").c_str(), F_OK) == 0) return dir;
+        return {};
+    }
+    std::string kitsDir() const {
+        const std::string media = mediaDir();
+        if (!media.empty() && access((media + "/factory-kits").c_str(), F_OK) == 0) return media + "/factory-kits";
+        const std::string fetched = run + "/factory-kits";
+        return access(fetched.c_str(), F_OK) == 0 ? fetched : std::string();
+    }
+};
+
+inline int runTool(const std::vector<std::string>& args) {
+    std::vector<char*> argv;
+    for (const std::string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ) != 0) return -1;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+class WritableMedia {
+public:
+    explicit WritableMedia(const std::string& dir) : dir_(dir) {
+        if (dir_.empty()) return;
+        ready_ = access(dir_.c_str(), W_OK) == 0;
+        if (ready_) return;
+        remounted_ = runTool({ "mount", "-o", "remount,rw", dir_ }) == 0;
+        ready_ = remounted_;
+    }
+    ~WritableMedia() {
+        if (!remounted_) return;
+        sync();
+        runTool({ "mount", "-o", "remount,ro", dir_ });
+    }
+    WritableMedia(const WritableMedia&) = delete;
+    WritableMedia& operator=(const WritableMedia&) = delete;
+    bool ready() const { return ready_; }
+
+private:
+    std::string dir_;
+    bool ready_ = false, remounted_ = false;
+};
+
+class Jobs {
+public:
+    Jobs() : wake_(eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) {}
+    ~Jobs() { if (worker_.joinable()) worker_.join(); close(wake_); }
+
+    int fd() const { return wake_; }
+
+    void run(std::function<void()> work, std::function<void()> done = {}) {
+        waiting_.push_back({ std::move(work), std::move(done) });
+        startNext();
+    }
+
+    void collect() {
+        uint64_t count = 0;
+        const ssize_t got = read(wake_, &count, sizeof count);
+        (void)got;
+        if (!running_ || !finished_.load(std::memory_order_acquire)) return;
+        worker_.join();
+        running_ = false;
+        const std::function<void()> done = std::move(current_.done);
+        startNext();
+        if (done) done();
+    }
+
+    bool idle() const { return !running_ && waiting_.empty(); }
+
+private:
+    struct Job { std::function<void()> work, done; };
+
+    void startNext() {
+        if (running_ || waiting_.empty()) return;
+        current_ = std::move(waiting_.front());
+        waiting_.pop_front();
+        running_ = true;
+        finished_.store(false, std::memory_order_relaxed);
+        worker_ = std::thread([this] {
+            current_.work();
+            finished_.store(true, std::memory_order_release);
+            const uint64_t one = 1;
+            const ssize_t put = write(wake_, &one, sizeof one);
+            (void)put;
+        });
+    }
+
+    int wake_;
+    std::deque<Job> waiting_;
+    Job current_;
+    std::thread worker_;
+    std::atomic<bool> finished_{false};
+    bool running_ = false;
+};
+
+struct ConfLine { std::string key, value; bool commented = false; };
+
+inline bool parseConfLine(const std::string& line, ConfLine& out) {
+    std::string text = trimmed(line);
+    out.commented = !text.empty() && text[0] == '#';
+    if (out.commented) text = trimmed(text.substr(1));
+    const size_t eq = text.find('=');
+    if (eq == std::string::npos) return false;
+    out.key = trimmed(text.substr(0, eq));
+    out.value = trimmed(text.substr(eq + 1));
+    return !out.key.empty() && out.key.find(' ') == std::string::npos;
+}
+
+class Conf {
+public:
+    explicit Conf(const std::string& text = "") : lines_(linesOf(text)) {}
+
+    bool has(const std::string& key) const { return find(key, false) >= 0; }
+    std::string get(const std::string& key) const {
+        const int at = find(key, false);
+        ConfLine l;
+        if (at < 0 || !parseConfLine(lines_[(size_t)at], l)) return {};
+        return l.value;
+    }
+
+    void set(const std::string& section, const std::string& key, const std::string& value) {
+        const std::string line = key + " = " + value;
+        int at = find(key, false);
+        if (at < 0) at = find(key, true);
+        if (at >= 0) { lines_[(size_t)at] = line; return; }
+        const std::string head = "[" + section + "]";
+        for (size_t i = 0; i < lines_.size(); i++)
+            if (trimmed(lines_[i]) == head) { lines_.insert(lines_.begin() + (long)i + 1, line); return; }
+        lines_.push_back("");
+        lines_.push_back(head);
+        lines_.push_back(line);
+    }
+
+    void unset(const std::string& key) {
+        const int at = find(key, false);
+        if (at >= 0) lines_[(size_t)at] = "# " + lines_[(size_t)at];
+    }
+
+    std::string text() const {
+        std::string out;
+        for (const std::string& l : lines_) out += l + "\n";
+        return out;
+    }
+
+private:
+    int find(const std::string& key, bool commented) const {
+        int found = -1;
+        ConfLine l;
+        for (size_t i = 0; i < lines_.size(); i++)
+            if (parseConfLine(lines_[i], l) && l.key == key && l.commented == commented) found = (int)i;
+        return found;
+    }
+
+    std::vector<std::string> lines_;
+};
+
+struct Change {
+    int id = 0;
+    int64_t atUs = 0;
+    std::string label;
+    std::string by;
+    std::function<bool()> undo;
+};
+
+class Documents {
+public:
+    static constexpr size_t kLongestHistory = 60;
+
+    Documents(const Places& places, Jobs& jobs) : places_(places), jobs_(jobs) {
+        aloop::readTextFile(kept("settings.conf"), settings_);
+        aloop::readTextFile(kept("access.conf"), access_);
+        aloop::readTextFile(kept("layouts.json"), layouts_);
+        if (!aloop::readTextFile(places_.etc + "/aloop-midimap.conf", midimap_)) aloop::readTextFile(kept("midimap.conf"), midimap_);
+    }
+
+    static void restoreAtBoot(const Places& places) {
+        const std::string media = places.mediaDir();
+        if (media.empty()) return;
+        std::string settings, map, conf;
+        if (aloop::readTextFile(media + "/aloop-portal/settings.conf", settings) && aloop::readTextFile(places.etc + "/aloop.conf", conf))
+            writeFileWhole(places.etc + "/aloop.conf", applied(settings, conf));
+        if (aloop::readTextFile(media + "/aloop-portal/midimap.conf", map)) writeFileWhole(places.etc + "/aloop-midimap.conf", map);
+        publishRadioChoice(places, settings);
+    }
+
+    std::string confText() const {
+        std::string text;
+        aloop::readTextFile(places_.etc + "/aloop.conf", text);
+        return text;
+    }
+
+    const std::string& settings() const { return settings_; }
+    const std::string& midimap() const { return midimap_; }
+    const std::string& access() const { return access_; }
+    const std::string& layouts() const { return layouts_; }
+    bool keepsAcrossPower() const { return !places_.mediaDir().empty(); }
+
+    bool putSettings(const std::map<std::string, std::string>& values, const std::map<std::string, std::string>& sectionOf) {
+        Conf conf(confText());
+        std::map<std::string, std::vector<std::string>> rows = overrides(settings_);
+        for (const auto& [key, value] : values) {
+            const auto section = sectionOf.find(key);
+            if (section == sectionOf.end()) continue;
+            auto row = rows.find(key);
+            if (row == rows.end()) row = rows.emplace(key, std::vector<std::string>{ section->second, "", conf.has(key) ? conf.get(key) : "" }).first;
+            if (value.empty()) {
+                if (row->second[2].empty()) conf.unset(key); else conf.set(section->second, key, row->second[2]);
+                rows.erase(row);
+            } else {
+                row->second[1] = value;
+                conf.set(section->second, key, value);
+            }
+        }
+        if (!writeFileWhole(places_.etc + "/aloop.conf", conf.text())) return false;
+        settings_.clear();
+        for (const auto& [key, row] : rows) settings_ += key + "\t" + row[0] + "\t" + row[1] + "\t" + row[2] + "\n";
+        publishRadioChoice(places_, settings_);
+        keep("settings.conf", settings_);
+        return true;
+    }
+
+    bool putMidimap(const std::string& text) {
+        if (!writeFileWhole(places_.etc + "/aloop-midimap.conf", text)) return false;
+        midimap_ = text;
+        keep("midimap.conf", text);
+        return true;
+    }
+    void putAccess(const std::string& text) { access_ = text; keep("access.conf", text, 0600); }
+    void putLayouts(const std::string& text) { layouts_ = text; keep("layouts.json", text); }
+
+    std::string audioSetup() const {
+        std::string text;
+        const std::string media = places_.mediaDir();
+        if (media.empty() || !aloop::readTextFile(media + "/audio-setup.txt", text)) aloop::readTextFile(places_.etc + "/aloop-audio-setup", text);
+        return trimmed(text);
+    }
+    void putAudioSetup(const std::string& name) {
+        writeFileWhole(places_.etc + "/aloop-audio-setup", name + "\n");
+        const std::string media = places_.mediaDir();
+        jobs_.run([media, name] {
+            WritableMedia card(media);
+            if (card.ready()) writeFileWhole(media + "/audio-setup.txt", name + "\n", 0644, true);
+        });
+    }
+
+    int remember(const std::string& label, const std::string& by, std::function<bool()> undo) {
+        history_.push_back({ ++lastChange_, monotonicUs(), label, by, std::move(undo) });
+        if (history_.size() > kLongestHistory) history_.pop_front();
+        return lastChange_;
+    }
+    const std::deque<Change>& history() const { return history_; }
+    bool undo(int id, std::string& label) {
+        for (size_t i = 0; i < history_.size(); i++) {
+            if (history_[i].id != id) continue;
+            const Change change = history_[i];
+            history_.erase(history_.begin() + (long)i);
+            label = change.label;
+            return change.undo && change.undo();
+        }
+        return false;
+    }
+
+    static std::map<std::string, std::vector<std::string>> overrides(const std::string& text) {
+        std::map<std::string, std::vector<std::string>> rows;
+        for (const std::string& line : linesOf(text)) {
+            std::vector<std::string> cell;
+            size_t at = 0;
+            for (;;) {
+                const size_t tab = line.find('\t', at);
+                cell.push_back(line.substr(at, tab == std::string::npos ? tab : tab - at));
+                if (tab == std::string::npos) break;
+                at = tab + 1;
+            }
+            if (cell.size() == 4) rows[cell[0]] = { cell[1], cell[2], cell[3] };
+        }
+        return rows;
+    }
+
+private:
+    static std::string applied(const std::string& settings, const std::string& confText) {
+        Conf conf(confText);
+        for (const auto& [key, row] : overrides(settings)) conf.set(row[0], key, row[1]);
+        return conf.text();
+    }
+
+    static void publishRadioChoice(const Places& places, const std::string& settings) {
+        const auto rows = overrides(settings);
+        const auto row = rows.find("wifi_always_on");
+        const std::string flag = places.run + "/wifi-always-on";
+        if (row != rows.end() && row->second[1] == "1") { mkdir(places.run.c_str(), 0755); writeFileWhole(flag, ""); }
+        else unlink(flag.c_str());
+    }
+
+    std::string kept(const std::string& name) const {
+        const std::string media = places_.mediaDir();
+        return (media.empty() ? places_.run : media) + "/aloop-portal/" + name;
+    }
+
+    void keep(const std::string& name, const std::string& text, mode_t mode = 0644) {
+        const std::string media = places_.mediaDir(), runDir = places_.run;
+        jobs_.run([=] {
+            const std::string root = media.empty() ? runDir : media;
+            WritableMedia card(media);
+            if (!media.empty() && !card.ready()) { fprintf(stderr, "[portal] cannot write %s: %s lasts until power off\n", media.c_str(), name.c_str()); return; }
+            mkdir((root + "/aloop-portal").c_str(), 0700);
+            if (!writeFileWhole(root + "/aloop-portal/" + name, text, mode, true)) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
+        });
+    }
+
+    Places places_;
+    Jobs& jobs_;
+    std::string settings_, midimap_, access_, layouts_;
+    std::deque<Change> history_;
+    int lastChange_ = 0;
+};
+
+}

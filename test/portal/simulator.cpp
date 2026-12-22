@@ -1,0 +1,187 @@
+#include "portal/portal_hook.h"
+#include "control/controller_profile.h"
+
+#include <arpa/inet.h>
+#include <poll.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <thread>
+
+namespace {
+constexpr double kBpm = 120.0;
+constexpr double kSampleRate = 48000.0;
+constexpr double kBeatSamples = kSampleRate * 60.0 / kBpm;
+constexpr double kPhraseBeats = 16.0;
+constexpr double kLatencyUs = 7000.0;
+constexpr int kApprovePad = 7;
+constexpr int kShift = 0x62;
+
+struct Loop { bool recording = false, playing = false, content = false; double beats = 4.0; };
+std::mutex g_lock;
+Loop g_loop[20];
+bool g_shift = false, g_sustain = false;
+int g_bank = 0;
+float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
+std::atomic<bool> g_keep{true};
+std::atomic<uint32_t> g_messages{0};
+
+double beatAt(double us) { return us * kBpm / 60e6; }
+int looperOfPad(int note) { return note < 40 && note % 8 >= 2 && note % 8 <= 5 ? note / 8 * 4 + note % 8 - 2 : -1; }
+}
+
+namespace aloop {
+BleMidiStatus bleMidiStatus() {
+    static BleMidiStatus s = [] {
+        BleMidiStatus first;
+        if (!getenv("SIM_BLUETOOTH")) return first;
+        first.radio = BleRadio::Idle;
+        first.bonds = 1;
+        snprintf(first.keyboards[0].name, sizeof first.keyboards[0].name, "SMK-37 Pro");
+        return first;
+    }();
+    if (s.radio == BleRadio::Unsupported) return s;
+    bleRequests().take([] { s.pairing = BlePairing::NeedsPasskey; }, [] { s.pairing = BlePairing::Idle; },
+                       [](uint32_t digits) { s.pairing = digits == 123456 ? BlePairing::Paired : BlePairing::Failed; }, [](const BleKeyboard&) { s.bonds = 0; });
+    return s;
+}
+AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
+    Telemetry t;
+    std::lock_guard<std::mutex> hold(g_lock);
+    const double now = (double)PortalSurface::nowUs();
+    t.blockOutputUs = now + kLatencyUs;
+    t.outputLatencyUs = kLatencyUs + 200.0 * std::sin(now / 1e5);
+    const double beat = beatAt(t.blockOutputUs);
+    t.recordedBeats = (float)kPhraseBeats;
+    t.masterLenSamples = (float)(kPhraseBeats * kBeatSamples);
+    t.masterPhaseSamples = std::fmod(beat, kPhraseBeats) * kBeatSamples;
+    t.bpm = kBpm;
+    t.linkPeers = 1;
+    t.linkSynced = true;
+    t.poolChunks = 1000;
+    t.poolFreeChunks = 720;
+    t.poolLocked = true;
+    t.servoRoundTripSamples = 256.0f;
+    t.quantAllBeats = 0.0f;
+    t.fxBank = (float)g_bank;
+    t.sustainCmd = g_sustain ? 1.0f : 0.0f;
+    t.synthReady = true;
+    const double pulse = std::exp(-4.0 * std::fmod(beat, 1.0));
+    t.inPeak = (float)(0.2 + 0.3 * pulse);
+    t.outPeak = (float)(0.1 + 0.6 * pulse);
+    t.masterPeak = t.outPeak;
+    for (int c = 0; c < 4; c++) t.coreBusyPct[c] = (float)(18 + 9 * c + 4 * std::sin(now / 1e6 + c));
+    for (int lp = 0; lp < Telemetry::kLoopers; lp++) {
+        const Loop& l = g_loop[lp];
+        t.looperRec[lp] = l.recording;
+        t.looperPlay[lp] = l.playing;
+        t.looperHasContent[lp] = l.content;
+        t.looperVol[lp] = 1.0f;
+        t.looperWrapLen[lp] = l.content ? (float)(l.beats * kBeatSamples) : 0.0f;
+        t.looperReadPos[lp] = (float)(std::fmod(beat, l.beats) * kBeatSamples);
+        t.looperLevel[lp] = l.playing ? (float)(0.05 + 0.5 * std::exp(-3.0 * std::fmod(beat * (1 + lp % 3), 1.0))) : 0.0f;
+    }
+    return t;
+}
+LinkBridge::LinkBridge() {}
+LinkBridge::~LinkBridge() {}
+LinkSnapshot LinkBridge::audioRead() const {
+    LinkSnapshot s;
+    s.phaseValid = true;
+    s.synced = true;
+    s.bpm = kBpm;
+    s.captureMicros = PortalSurface::nowUs();
+    s.beat = beatAt((double)s.captureMicros);
+    return s;
+}
+}
+
+namespace {
+void press(int note) {
+    const int lp = looperOfPad(note);
+    if (note == kShift) g_shift = true;
+    if (note >= 67 && note <= 69) g_bank = note - 67;
+    if (lp < 0) return;
+    Loop& l = g_loop[lp];
+    if (!l.content && !l.recording) l.recording = true;
+    else if (l.recording) { l.recording = false; l.content = l.playing = true; }
+    else l.playing = !l.playing;
+}
+
+void surfaceThread() {
+    using namespace aloop;
+    PortalSurface& s = portalSurface();
+    s.attach();
+    while (g_keep) {
+        pollfd wait{ remoteMidiQueue().wakeFd(), POLLIN, 0 };
+        poll(&wait, 1, 33);
+        if (wait.revents) remoteMidiQueue().clearWake();
+        std::lock_guard<std::mutex> hold(g_lock);
+        s.drain([&](const PortalControl& c) {
+            g_messages++;
+            if (c.kind == PortalControl::Kind::Dial) { g_dial[c.bytes[0]] = (float)c.dial / 65535.0f; return; }
+            if (c.kind == PortalControl::Kind::ReleaseAll) { g_shift = false; return; }
+            const uint8_t type = c.bytes[0] & 0xF0, channel = c.bytes[0] & 15;
+            MidiMsg mapped[2];
+            s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
+            if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad)) return;
+            const bool on = type == 0x90 && c.bytes[2];
+            if (type == 0xB0 && c.bytes[1] == 64) g_sustain = c.bytes[2] >= 64;
+            else if (channel == 0 && on) press(c.bytes[1]);
+            else if (channel == 0 && c.bytes[1] == kShift) g_shift = false;
+        });
+        for (int n = 0; n < 40; n++) {
+            const int lp = looperOfPad(n);
+            const Loop* l = lp >= 0 ? &g_loop[lp] : nullptr;
+            s.noteLed(n, !l ? (n == 6 || n == 14 || n == 22 ? 1 : 0) : l->recording ? 3 : l->playing ? 1 : l->content ? 5 : 0);
+        }
+        s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
+        for (int d = 0; d < 8; d++) s.publishDial(d, g_dial[d]);
+        s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
+    }
+}
+}
+
+int main(int argc, char** argv) {
+    const std::string run = argc > 1 ? argv[1] : "/tmp/aloop-sim";
+    const int statusPort = argc > 2 ? atoi(argv[2]) : 14445;
+    signal(SIGTERM, [](int) { g_keep = false; });
+    signal(SIGINT, [](int) { g_keep = false; });
+    for (int i : { 0, 1, 4, 9 }) { g_loop[i].content = g_loop[i].playing = true; g_loop[i].beats = i == 4 ? 8 : i == 9 ? 16 : 4; }
+    g_loop[5].content = true;
+    aloop::AudioThread audio;
+    aloop::LinkBridge link;
+    aloop::PortalHook hook;
+    hook.start(&audio, &link, (int)kSampleRate, [](int64_t us) { printf("clock lead %lld us\n", (long long)us); fflush(stdout); }, run + "/portal.sock");
+    const int status = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+    sockaddr_in at{};
+    at.sin_family = AF_INET;
+    at.sin_port = htons((uint16_t)statusPort);
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (hook.fd() < 0 || bind(status, (sockaddr*)&at, sizeof at) != 0) return 1;
+    std::thread surface(surfaceThread);
+    printf("simulator ready\n");
+    fflush(stdout);
+    while (g_keep) {
+        pollfd wait[2] = { { hook.fd(), POLLIN, 0 }, { status, POLLIN, 0 } };
+        if (poll(wait, 2, 200) <= 0) continue;
+        if (wait[0].revents) hook.serve();
+        if (wait[1].revents) {
+            char ask[64];
+            sockaddr_in from{};
+            socklen_t length = sizeof from;
+            if (recvfrom(status, ask, sizeof ask, 0, (sockaddr*)&from, &length) < 0) continue;
+            char json[200];
+            const int n = snprintf(json, sizeof json, "{\"wifi\":\"ap\",\"xruns\":0,\"link\":{\"synced\":true,\"bpm\":120.0,\"peers\":1},\"midi\":{\"events\":%u}}", g_messages.load());
+            sendto(status, json, (size_t)n, 0, (sockaddr*)&from, length);
+        }
+    }
+    surface.join();
+    hook.stop();
+    return 0;
+}

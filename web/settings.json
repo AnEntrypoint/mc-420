@@ -1,0 +1,763 @@
+{
+ "groups": [
+  {
+   "id": "sound",
+   "title": "Sound",
+   "items": [
+    {
+     "key": "sample_rate",
+     "section": "audio",
+     "type": "choice",
+     "label": "Sample rate",
+     "help": "How many times a second sound is measured. 48 kHz is what the effects are tuned for.",
+     "default": "48000",
+     "apply": "sound",
+     "choices": [
+      [
+       "48000",
+       "48 kHz"
+      ],
+      [
+       "44100",
+       "44.1 kHz"
+      ]
+     ]
+    },
+    {
+     "key": "block_size",
+     "section": "audio",
+     "type": "choice",
+     "label": "Block size",
+     "help": "Samples handled at once. 64 gives the shortest delay; go higher only if you hear dropouts.",
+     "default": "64",
+     "apply": "sound",
+     "choices": [
+      [
+       "32",
+       "32"
+      ],
+      [
+       "64",
+       "64"
+      ],
+      [
+       "128",
+       "128"
+      ],
+      [
+       "256",
+       "256"
+      ]
+     ]
+    },
+    {
+     "key": "stereo_out",
+     "section": "audio",
+     "type": "choice",
+     "label": "Stereo output",
+     "help": "Off sends cue left and master right. On sends the same mix to both.",
+     "default": "0",
+     "apply": "sound",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "instrument_device_match",
+     "section": "audio",
+     "type": "text",
+     "label": "Preferred interface",
+     "help": "Part of the name of the audio interface to use when several are plugged in.",
+     "default": "",
+     "apply": "sound"
+    },
+    {
+     "key": "instrument_periods",
+     "section": "audio",
+     "type": "int",
+     "label": "Buffer periods",
+     "help": "0 lets the instrument choose.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 32
+    },
+    {
+     "key": "latency_trim_samples",
+     "section": "audio",
+     "type": "int",
+     "label": "Latency trim",
+     "help": "Moves recordings against the grid. Positive pulls them earlier.",
+     "default": "0",
+     "apply": "sound",
+     "min": -4096,
+     "max": 4096,
+     "unit": "samples"
+    },
+    {
+     "key": "playback_gate_frames",
+     "section": "audio",
+     "type": "int",
+     "label": "Playback safety margin",
+     "help": "Sound kept ready ahead of the output. It rises by itself when dropouts repeat.",
+     "default": "192",
+     "apply": "sound",
+     "min": 64,
+     "max": 4096,
+     "unit": "samples"
+    },
+    {
+     "key": "playback_gate_ceiling_frames",
+     "section": "audio",
+     "type": "int",
+     "label": "Largest safety margin",
+     "help": "The margin never grows past this.",
+     "default": "960",
+     "apply": "sound",
+     "min": 64,
+     "max": 8192,
+     "unit": "samples"
+    },
+    {
+     "key": "playback_refill",
+     "section": "storage",
+     "type": "choice",
+     "label": "Refill after a dropout",
+     "help": "Rebuilds the margin at once so one dropout does not become several.",
+     "default": "1",
+     "apply": "sound",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "duplex_restart",
+     "section": "storage",
+     "type": "choice",
+     "label": "Restart input with output",
+     "help": "Restarts both directions together after a dropout.",
+     "default": "0",
+     "apply": "sound",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "inputs",
+   "title": "Inputs",
+   "items": [
+    {
+     "key": "input1_mode",
+     "section": "inputs",
+     "type": "choice",
+     "label": "Input 1 at power on",
+     "help": "Processed inputs go through the effects and can be looped. Passthrough is only heard.",
+     "default": "processed",
+     "apply": "sound",
+     "choices": [
+      [
+       "processed",
+       "Processed and looped"
+      ],
+      [
+       "passthrough",
+       "Passthrough"
+      ]
+     ]
+    },
+    {
+     "key": "input2_mode",
+     "section": "inputs",
+     "type": "choice",
+     "label": "Input 2 at power on",
+     "help": "Pads 14 and 22 change this while playing.",
+     "default": "processed",
+     "apply": "sound",
+     "choices": [
+      [
+       "processed",
+       "Processed and looped"
+      ],
+      [
+       "passthrough",
+       "Passthrough"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sync",
+   "title": "Sync and MIDI",
+   "items": [
+    {
+     "key": "enabled",
+     "section": "link",
+     "type": "choice",
+     "label": "Ableton Link",
+     "help": "Shares tempo and phase with other devices on the same Wi-Fi.",
+     "default": "true",
+     "apply": "sound",
+     "choices": [
+      [
+       "true",
+       "On"
+      ],
+      [
+       "false",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "midi_clock",
+     "section": "midi",
+     "type": "choice",
+     "label": "Send MIDI clock",
+     "help": "Keeps the KO II and other gear in time.",
+     "default": "1",
+     "apply": "sound",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "midi_clock_lead_us",
+     "section": "midi",
+     "type": "int",
+     "label": "KO clock lead",
+     "help": "Sends the clock this much early so the KO lands on the beat. Turn it while listening: it changes at once.",
+     "default": "24000",
+     "apply": "live",
+     "min": -50000,
+     "max": 80000,
+     "step": 500,
+     "unit": "µs",
+     "slider": true
+    },
+    {
+     "key": "midi_device",
+     "section": "midi",
+     "type": "text",
+     "label": "MIDI controller",
+     "help": "auto reads every controller it knows. hw:1 reads only card 1.",
+     "default": "auto",
+     "apply": "sound"
+    },
+    {
+     "key": "ko2_device_match",
+     "section": "audio",
+     "type": "text",
+     "label": "KO names",
+     "help": "Names that mark a KO II as the clock receiver.",
+     "default": "EP40,EP133",
+     "apply": "sound"
+    },
+    {
+     "key": "ko2_period_frames",
+     "section": "audio",
+     "type": "choice",
+     "label": "KO block size",
+     "help": "Used only when the KO is also the audio interface.",
+     "default": "64",
+     "apply": "sound",
+     "choices": [
+      [
+       "64",
+       "64"
+      ],
+      [
+       "128",
+       "128"
+      ],
+      [
+       "256",
+       "256"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "synth",
+   "title": "Synth",
+   "items": [
+    {
+     "key": "synth_voices",
+     "section": "synth",
+     "type": "int",
+     "label": "Voices",
+     "help": "0 lets the instrument choose for this board.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 16
+    },
+    {
+     "key": "synth_space",
+     "section": "synth",
+     "type": "float",
+     "label": "Space at power on",
+     "help": "Reverb and delay before the dial is touched.",
+     "default": "0.3",
+     "apply": "sound",
+     "min": 0,
+     "max": 1,
+     "step": 0.01
+    },
+    {
+     "key": "synth_core",
+     "section": "synth",
+     "type": "int",
+     "label": "Processor core",
+     "help": "Leave this alone unless you are measuring.",
+     "default": "-2",
+     "apply": "sound",
+     "min": -2,
+     "max": 3,
+     "expert": true
+    },
+    {
+     "key": "synth_arena_mb",
+     "section": "synth",
+     "type": "int",
+     "label": "Synth memory",
+     "help": "Memory set aside for the synth.",
+     "default": "8",
+     "apply": "sound",
+     "min": 0,
+     "max": 64,
+     "unit": "MB",
+     "expert": true
+    }
+   ]
+  },
+  {
+   "id": "bluetooth",
+   "title": "Bluetooth",
+   "needs": "bluetooth",
+   "items": [
+    {
+     "key": "ble_midi",
+     "section": "bluetooth",
+     "type": "choice",
+     "label": "Bluetooth keyboards",
+     "help": "Turns the Bluetooth radio on for MIDI keyboards.",
+     "default": "on",
+     "apply": "sound",
+     "choices": [
+      [
+       "on",
+       "On"
+      ],
+      [
+       "off",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "ble_midi_dejitter",
+     "section": "bluetooth",
+     "type": "choice",
+     "label": "Even timing",
+     "help": "Plays Bluetooth notes with their original spacing at the cost of a few milliseconds.",
+     "default": "on",
+     "apply": "sound",
+     "choices": [
+      [
+       "on",
+       "On"
+      ],
+      [
+       "off",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "ble_midi_interval_ms",
+     "section": "bluetooth",
+     "type": "float",
+     "label": "Radio interval",
+     "help": "Shorter answers sooner and uses more battery in the keyboard.",
+     "default": "7.5",
+     "apply": "sound",
+     "min": 7.5,
+     "max": 15,
+     "step": 1.25,
+     "unit": "ms"
+    }
+   ]
+  },
+  {
+   "id": "wifi",
+   "title": "Wi-Fi",
+   "items": [
+    {
+     "key": "wifi_always_on",
+     "section": "wifi",
+     "type": "choice",
+     "label": "Keep Wi-Fi on",
+     "help": "Off saves battery: Wi-Fi stays on while anyone is joined, for 5 minutes after power on and for 5 minutes after the last one leaves. Hold the bottom right grid pad for a second to bring it back.",
+     "default": "0",
+     "apply": "radio",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "radio_idle_seconds",
+     "section": "wifi",
+     "type": "int",
+     "label": "Wi-Fi off after",
+     "help": "Seconds with nobody joined before Wi-Fi turns off.",
+     "default": "300",
+     "apply": "radio",
+     "min": 0,
+     "max": 86400,
+     "unit": "s"
+    },
+    {
+     "key": "radio_unload",
+     "section": "wifi",
+     "type": "choice",
+     "label": "Power the radio down fully",
+     "help": "Unloads its driver as well. Saves a little more and wakes a little slower.",
+     "default": "1",
+     "apply": "radio",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "wired_carrier_seconds",
+     "section": "wifi",
+     "type": "int",
+     "label": "Ethernet off after",
+     "help": "Seconds without a cable before Ethernet powers down.",
+     "default": "30",
+     "apply": "radio",
+     "min": 1,
+     "max": 600,
+     "unit": "s"
+    }
+   ]
+  },
+  {
+   "id": "storage",
+   "title": "Recording and storage",
+   "items": [
+    {
+     "key": "usb_record",
+     "section": "storage",
+     "type": "choice",
+     "label": "Record everything to USB",
+     "help": "Keeps a rolling recording on the USB drive.",
+     "default": "true",
+     "apply": "sound",
+     "choices": [
+      [
+       "true",
+       "On"
+      ],
+      [
+       "false",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "usb_chunk_minutes",
+     "section": "storage",
+     "type": "int",
+     "label": "Length of each file",
+     "help": "",
+     "default": "10",
+     "apply": "sound",
+     "min": 1,
+     "max": 120,
+     "unit": "min"
+    },
+    {
+     "key": "usb_chunk_count",
+     "section": "storage",
+     "type": "int",
+     "label": "Files to keep",
+     "help": "The oldest file is replaced.",
+     "default": "6",
+     "apply": "sound",
+     "min": 1,
+     "max": 500
+    },
+    {
+     "key": "pool_mb",
+     "section": "storage",
+     "type": "int",
+     "label": "Loop memory",
+     "help": "0 uses what this board can spare.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 4096,
+     "unit": "MB"
+    }
+   ]
+  },
+  {
+   "id": "display",
+   "title": "Displays",
+   "items": [
+    {
+     "key": "display",
+     "section": "display",
+     "type": "text",
+     "label": "Displays",
+     "help": "auto finds them. off turns them all off.",
+     "default": "auto",
+     "apply": "sound"
+    },
+    {
+     "key": "display_fb",
+     "section": "display",
+     "type": "choice",
+     "label": "HDMI screen",
+     "help": "",
+     "default": "on",
+     "apply": "sound",
+     "choices": [
+      [
+       "on",
+       "On"
+      ],
+      [
+       "off",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "lcd_size",
+     "section": "display",
+     "type": "choice",
+     "label": "Character LCD size",
+     "help": "",
+     "default": "16x2",
+     "apply": "sound",
+     "choices": [
+      [
+       "16x2",
+       "16 × 2"
+      ],
+      [
+       "20x4",
+       "20 × 4"
+      ]
+     ]
+    },
+    {
+     "key": "oled",
+     "section": "display",
+     "type": "choice",
+     "label": "OLED type",
+     "help": "",
+     "default": "ssd1306",
+     "apply": "sound",
+     "choices": [
+      [
+       "ssd1306",
+       "SSD1306"
+      ],
+      [
+       "sh1106",
+       "SH1106"
+      ]
+     ]
+    },
+    {
+     "key": "oled_height",
+     "section": "display",
+     "type": "choice",
+     "label": "OLED height",
+     "help": "",
+     "default": "64",
+     "apply": "sound",
+     "choices": [
+      [
+       "64",
+       "64"
+      ],
+      [
+       "32",
+       "32"
+      ]
+     ]
+    },
+    {
+     "key": "matrix_orbital",
+     "section": "display",
+     "type": "text",
+     "label": "Matrix Orbital port",
+     "help": "For example /dev/ttyUSB0.",
+     "default": "",
+     "apply": "sound"
+    },
+    {
+     "key": "matrix_orbital_baud",
+     "section": "display",
+     "type": "choice",
+     "label": "Matrix Orbital speed",
+     "help": "",
+     "default": "19200",
+     "apply": "sound",
+     "choices": [
+      [
+       "19200",
+       "19200"
+      ],
+      [
+       "38400",
+       "38400"
+      ],
+      [
+       "57600",
+       "57600"
+      ],
+      [
+       "115200",
+       "115200"
+      ]
+     ]
+    },
+    {
+     "key": "display_lag_ms",
+     "section": "display",
+     "type": "float",
+     "label": "Screen delay",
+     "help": "How late your screen shows a picture. Raise it if beats on the screen look behind the sound.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 200,
+     "step": 0.5,
+     "unit": "ms"
+    }
+   ]
+  },
+  {
+   "id": "expert",
+   "title": "Expert",
+   "expert": true,
+   "items": [
+    {
+     "key": "home_fx",
+     "section": "cores",
+     "type": "int",
+     "label": "Audio core",
+     "help": "",
+     "default": "-1",
+     "apply": "sound",
+     "min": -1,
+     "max": 7
+    },
+    {
+     "key": "user_fx",
+     "section": "cores",
+     "type": "int",
+     "label": "User effects core",
+     "help": "",
+     "default": "-1",
+     "apply": "sound",
+     "min": -1,
+     "max": 7
+    },
+    {
+     "key": "audio_priority",
+     "section": "rt",
+     "type": "int",
+     "label": "Audio priority",
+     "help": "",
+     "default": "95",
+     "apply": "sound",
+     "min": 1,
+     "max": 98
+    },
+    {
+     "key": "disable_core3_lv2",
+     "section": "effects",
+     "type": "choice",
+     "label": "Bypass the LV2 effects",
+     "help": "Everything on the Guitar and Lofi pages goes silent.",
+     "default": "0",
+     "apply": "sound",
+     "choices": [
+      [
+       "1",
+       "On"
+      ],
+      [
+       "0",
+       "Off"
+      ]
+     ]
+    },
+    {
+     "key": "debug_tap_seconds",
+     "section": "storage",
+     "type": "int",
+     "label": "Debug tap",
+     "help": "Keeps this many seconds of internal signals.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 120,
+     "unit": "s"
+    }
+   ]
+  }
+ ]
+}

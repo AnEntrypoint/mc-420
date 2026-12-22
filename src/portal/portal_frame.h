@@ -24,6 +24,8 @@ enum class PortalOp : uint8_t {
     CancelApproval = 'a',
     ReloadMap = 'U',
     ClockLead = 'L',
+    Bluetooth = 'B',
+    Keyboards = 'K',
 };
 
 enum PortalFlag : uint32_t {
@@ -46,6 +48,8 @@ enum PortalFlag : uint32_t {
     kPortalPhraseValid    = 1u << 16,
     kPortalPoolLocked     = 1u << 17,
 };
+
+enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', Forget = 'f' };
 
 enum class PortalApproval : uint8_t { None, Pending, Approved, Expired };
 enum class PortalDialPage : uint8_t { Dub, DubShift, Guitar, GuitarShift, Lofi, Synth, SynthShift, Play };
@@ -112,6 +116,13 @@ struct PortalFrame {
     PortalLooper looper[kPortalLoopers];
     uint8_t led[kPortalLeds];
     char bleName[32];
+};
+
+struct PortalKeyboard {
+    uint8_t address[6];
+    uint8_t addressType;
+    uint8_t connected;
+    char name[48];
 };
 
 struct PortalMidiEvent {
