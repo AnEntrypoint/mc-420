@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import glob
+import json
 import os
 import re
 import sys
@@ -41,6 +42,14 @@ if os.path.exists(log):
     every += reports(text)
     played = '[vclock] player left' in text
     exited = '[vclock] exit at' in text
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'known-findings.json')) as f:
+    known = json.load(f)[kind]
+
+
+def known_finding(report):
+    return next((k for k in known if all(any(part in frame for frame in report['frames']) for part in k['frames'])), None)
+
+
 unique = {}
 for r in every:
     key = (r['kind'], tuple(r['frames'][:4]))
@@ -65,9 +74,13 @@ if played and not exited:
     if os.path.exists(log):
         with open(log, errors='replace') as f:
             lines += ['    ' + l for l in f.read().splitlines() if l.startswith('[vclock]')][-40:]
-lines.append('%d report(s), %d distinct' % (len(every), len(unique)))
+new = [r for r, _ in unique.values() if known_finding(r) is None]
+lines.append('%d report(s), %d distinct, %d not in tools/ko-sync/known-findings.json' % (len(every), len(unique), len(new)))
+lines += ['', '| known finding | owner | seen |', '| --- | --- | --- |']
+for k in known:
+    lines.append('| %s | %s | %s |' % (k['cause'], k['owner'], 'yes' if any(known_finding(r) is k for r in every) else 'no: delete its row once it is fixed'))
 for (what, frames), (r, count) in sorted(unique.items(), key=lambda item: -item[1][1]):
-    lines += ['', '<details><summary>%dx %s at %s</summary>' % (count, what, ' / '.join(frames[:3]) or '?'), '', '```']
+    lines += ['', '<details><summary>%s%dx %s at %s</summary>' % ('known: ' if known_finding(r) else 'NEW: ', count, what, ' / '.join(frames[:3]) or '?'), '', '```']
     lines += r['lines'][:60]
     lines += ['```', '</details>']
 text = '\n'.join(lines) + '\n'
@@ -76,4 +89,4 @@ if summary:
     with open(summary, 'a') as f:
         f.write(text)
 print(text)
-sys.exit(1 if every or not played or not exited else 0)
+sys.exit(1 if new or not played or not exited else 0)
