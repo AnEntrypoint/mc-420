@@ -19,7 +19,9 @@ const cycles = Number(opts.cycles || 6);
 const probeSeconds = Number(opts.probe || 20);
 const RATE = 48000;
 const FRAME_BYTES = 8;
+const WAV_HEADER_BYTES = 44;
 const CLOCK_SLOT_MS = 5000;
+const CLOCK_POLL_MS = 4;
 const SHIFT = 0x62;
 const LOFI_FX = 69;
 const CLEAR_ALL = 0x5b;
@@ -37,7 +39,7 @@ const now = () => Date.now();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 function wavHeader(dataBytes) {
-  const h = Buffer.alloc(44);
+  const h = Buffer.alloc(WAV_HEADER_BYTES);
   h.write('RIFF', 0);
   h.writeUInt32LE(36 + dataBytes, 4);
   h.write('WAVEfmt ', 8);
@@ -91,23 +93,25 @@ function connectInjector() {
   const tele = fs.createWriteStream(path.join(out, 'tele.jsonl'));
   const log = fs.createWriteStream(path.join(out, 'log.txt'));
   const source = scarlettSource();
-  const cap = spawn('pw-record', ['--target', source, '--rate', String(RATE), '--format', 's32', '--channels', '2', '--raw', '-'], { env: pwEnv, stdio: ['ignore', 'pipe', 'ignore'] });
-  const capStart = now();
   const wavPath = path.join(out, 'cap.wav');
-  const wav = fs.createWriteStream(wavPath);
-  wav.write(wavHeader(0));
+  const captureFile = fs.openSync(wavPath, 'w+');
+  fs.writeSync(captureFile, wavHeader(0));
+  const cap = spawn('pw-record', ['--target', source, '--rate', String(RATE), '--format', 's32', '--channels', '2', '--raw', '-'], { env: pwEnv, stdio: ['ignore', captureFile, 'ignore'] });
+  const captureEnded = new Promise((r) => cap.on('close', r));
+  const capStart = now();
   const captureClock = [];
   let captured = 0;
-  cap.stdout.on('data', (chunk) => {
-    captured += chunk.length;
-    wav.write(chunk);
+  const readClock = setInterval(() => {
+    const size = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
+    if (size <= captured) return;
+    captured = size;
     const t = performance.timeOrigin + performance.now();
     const origin = t - (captured / FRAME_BYTES / RATE) * 1000;
     const slot = Math.floor((t - capStart) / CLOCK_SLOT_MS);
     const last = captureClock[captureClock.length - 1];
     if (!last || last.slot !== slot) captureClock.push({ slot, t, origin });
     else if (origin < last.origin) Object.assign(last, { t, origin });
-  });
+  }, CLOCK_POLL_MS);
   let running = true;
   const telePoll = (async () => {
     while (running) {
@@ -185,11 +189,11 @@ function connectInjector() {
   sock.end();
   await Promise.all([telePoll, logPoll]);
   cap.kill('SIGINT');
-  await new Promise((r) => cap.on('close', r));
-  await new Promise((r) => wav.end(r));
-  const fd = fs.openSync(wavPath, 'r+');
-  fs.writeSync(fd, wavHeader(captured - (captured % FRAME_BYTES)), 0, 44, 0);
-  fs.closeSync(fd);
+  await captureEnded;
+  clearInterval(readClock);
+  const recorded = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
+  fs.writeSync(captureFile, wavHeader(recorded - (recorded % FRAME_BYTES)), 0, WAV_HEADER_BYTES, 0);
+  fs.closeSync(captureFile);
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, host, cycles, probeSeconds, captureClock }));
   events.end(); tele.end(); log.end();
   console.log('SESSION_DONE ' + out + ' ' + ((now() - capStart) / 1000).toFixed(1) + ' s');
