@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f62268c1c99a9de81a2e03375a459d1fdf8eeee0">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=048abf7421cf0df4fe94b7ec4857455d2a366bd0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2137,6 +2137,44 @@ rule is live on the device only after a hardware witness.</p>
   <li>Step times on 4d771ac2, codegen plus C++ build, each under <code class="language-plaintext highlighter-rouge">-t 600</code>: test-pitch-tracker base 40 s, corr-tau-0.02 58 s, coarse-gate 57 s, floor-50 58 s, corr-tau-0.02-thr-0.80 59 s; pitch-2093-render base 57 s; build-lv2 pitchtracker-lv2 82 s including the bundle.</li>
   <li>The row is closed: the reference tracker publishes nothing for piano_low_A1 at either tau. It still does not track 55.69 Hz, which is below its 60 Hz grid.</li>
 </ul>
+
+<h2 id="adr-098--a-first-press-shorter-than-one-beat-at-999-bpm-sets-no-tempo-and-a-take-that-never-ran-frees-its-pad-2026-12-22-specsqueuemc-420md-item-3">ADR-098 — A first press shorter than one beat at 999 bpm sets no tempo, and a take that never ran frees its pad (2026-12-22, specs/queue/mc-420.md item 3)</h2>
+
+<p><strong>Context.</strong> The first direct soak logged 25 <code class="language-plaintext highlighter-rouge">[diag-finish-stuck]</code> lines, “finish pending about 500 ms, 3,600 to 12,000 frames short”. All 25 are takes stopped early that the quant list extends (6.4 beats to 8, for example). At about 505 ms they had recorded the press length plus 503 ms at full speed, and they went on to their target. The path cannot move a loop by a beat: the length is fixed at the press. The line fired after 500 ms whatever the wait was.</p>
+
+<p>The same line, 531 times in one jam whose audio card never opened, was a real fault. A first loop stopped before audio reached it was rounded up to 64 samples, set the session to 45,000 bpm, and its pad then refused every press. A bounced pad does the same to the tempo with audio running.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li>A first loop shorter than one beat at 999 bpm (60 ms, the fastest tempo Link carries) is dropped and erased. Tempo, phrase and Link stay as they were, and the next press records.</li>
+  <li>A pending finish counts as overdue only after four times its remaining length plus 500 ms (varispeed slows the write head). If the engine then shows no take running, the pad is freed; otherwise the line is logged.</li>
+  <li><code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim</code> has the same rule; <code class="language-plaintext highlighter-rouge">exponent-quantize.js</code> checks bounces of 0, 20 and 50 ms.</li>
+</ul>
+
+<p><strong>Witness.</strong> KO rig, 2 minutes, a 20 ms double press before each of ten first loops (<code class="language-plaintext highlighter-rouge">KO_BOUNCE_MS=20 KO_CLEAR_EVERY=9,14 tools/ko-sync/jam.sh</code>):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th style="text-align: right">before</th>
+      <th style="text-align: right">after</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>bounces that changed the session tempo</td>
+      <td style="text-align: right">10 of 10, to 999 bpm</td>
+      <td style="text-align: right">0 of 10</td>
+    </tr>
+    <tr>
+      <td>KO off the loop, worst</td>
+      <td style="text-align: right">3,603 ms</td>
+      <td style="text-align: right">0.4 ms</td>
+    </tr>
+  </tbody>
+</table>
 
 
       </section>
