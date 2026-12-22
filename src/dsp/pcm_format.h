@@ -210,13 +210,15 @@ inline int writeS24Packed(const float* in, uint8_t* out, int n) {
     int i = 0;
     for (; i + 16 <= n; i += 16) {
         uint8_t* p = out + (size_t)i * 3;
-        const uint8x16_t a = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i)));
-        const uint8x16_t b = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 4)));
-        const uint8x16_t c = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 8)));
-        const uint8x16_t d = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 12)));
-        vst1q_u8(p, vqtbl2q_u8(uint8x16x2_t{{a, b}}, bytes0));
-        vst1q_u8(p + 16, vqtbx1q_u8(vqtbl1q_u8(b, bytes1FromSecond), c, bytes1FromThird));
-        vst1q_u8(p + 32, vqtbl2q_u8(uint8x16x2_t{{c, d}}, bytes2));
+        uint8x16x2_t firstEight, lastEight;
+        firstEight.val[0] = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i)));
+        firstEight.val[1] = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 4)));
+        lastEight.val[0] = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 8)));
+        lastEight.val[1] = vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i + 12)));
+        const uint8x16_t middle = vqtbx1q_u8(vqtbl1q_u8(firstEight.val[1], bytes1FromSecond), lastEight.val[0], bytes1FromThird);
+        vst1q_u8(p, vqtbl2q_u8(firstEight, bytes0));
+        vst1q_u8(p + 16, middle);
+        vst1q_u8(p + 32, vqtbl2q_u8(lastEight, bytes2));
     }
     for (; i + 4 <= n; i += 4)
         storeTwelveBytes(out + (size_t)i * 3, vqtbl1q_u8(vreinterpretq_u8_s32(s24FromFloat(vld1q_f32(in + i))), bytes0));
