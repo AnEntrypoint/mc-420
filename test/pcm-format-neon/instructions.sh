@@ -26,4 +26,4 @@ for format in S32 S24In32 S24Packed S16 Float32; do
 done
 echo
 echo "Disassembly of the conversions after:" >&2
-objdump -d --no-show-raw-insn "$OUT/bench" | awk '/^[0-9a-f]+ <(readAfter|writeAfter)>:/ { show = 1 } /^$/ { show = 0 } show' >&2
+objdump -d --no-show-raw-insn "$OUT/bench" | awk '/^[0-9a-f]+ <(readAfter|writeAfter|_ZN5aloop[^>]*)>:/ { show = 1 } /^$/ { show = 0 } show' >&2
