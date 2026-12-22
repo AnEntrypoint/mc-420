@@ -22,15 +22,16 @@ for frames in 64 128; do
     POST_HASH=$8
     POST_CH=$9
     for stage in pre post; do
-      valgrind --tool=callgrind --callgrind-out-file=/dev/null --collect-atstart=no --toggle-collect="measure_$stage" $CACHE \
+      valgrind --tool=callgrind --callgrind-out-file="$OUT/callgrind-$stage.out" --collect-atstart=no --toggle-collect="measure_$stage" $CACHE \
         "$OUT/stage" "$scenario" "$frames" "$blocks" > /dev/null 2> "$OUT/vg-$stage.txt"
       COUNTS=$(awk -v blocks="$blocks" '
-        /Events *:/ { sub(/.*Events *: */, ""); n = split($0, names, " ") }
-        /Collected *:/ { sub(/.*Collected *: */, ""); split($0, values, " ") }
+        /^events:/ { sub(/^events: */, ""); n = split($0, names, " ") }
+        /^(summary|totals):/ { sub(/^[a-z]+: */, ""); split($0, values, " ") }
         END {
           for (i = 1; i <= n; i++) v[names[i]] = values[i]
           printf "%.1f\t%.1f\t%.1f", v["Ir"] / blocks, (v["D1mr"] + v["D1mw"]) / blocks, v["I1mr"] / blocks
-        }' "$OUT/vg-$stage.txt")
+        }' "$OUT/callgrind-$stage.out")
+      rm -f "$OUT/callgrind-$stage.out"
       if [ "$stage" = pre ]; then HASH=$PRE_HASH; CH=$PRE_CH; else HASH=$POST_HASH; CH=$POST_CH; fi
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$VARIANT" "$frames" "$scenario" "$stage" "$HASH" "$CH" "$COUNTS" "$TLS_GUARDS" >> "$OUT/results.tsv"
     done
