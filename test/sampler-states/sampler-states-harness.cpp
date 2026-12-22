@@ -31,8 +31,9 @@ double toneHz(int state, int voice) { return 110.0 * (state + 1) + 37.0 * voice;
 
 void render(Sampler& s, std::vector<int>& out, int blocks) {
     for (int b = 0; b < blocks; b++) {
-        out.resize(out.size() + kFrames, 0);
-        s.renderInto(out.data() + out.size() - kFrames, kFrames);
+        float block[kFrames] = {};
+        s.renderInto(block, kFrames);
+        for (const float v : block) out.push_back((int)std::lround(v * 32768.0f));
     }
 }
 
@@ -144,8 +145,7 @@ void heldKeysNeverFireADrumOfTheNewState() {
     auto s = std::make_unique<Sampler>();
     recordTone(*s, 0, 200.0, 9000);
     send(*s, Sampler::EV_STATE_STORE, 0);
-    send(*s, Sampler::EV_REC_START, 0);
-    send(*s, Sampler::EV_REC_STOP, 0);
+    send(*s, Sampler::EV_CLEAR_DRUMS, 0);
     recordTone(*s, -1, 300.0, 48000);
     std::vector<int> out;
     s->pushEvent(Sampler::EV_NOTE_ON, kKick, 127);
@@ -173,12 +173,25 @@ void storedDrumsOutliveASwitch() {
     expect(alone == across, "a drum played from the arrangement bank rings through a switch unchanged");
 }
 
+struct EmptyPerformance {
+    Sampler::Bank live;
+    Sampler::Bank states[Sampler::STATE_SLOTS];
+    Sampler::Clip drums[Sampler::PRESET_COPIES];
+
+    EmptyPerformance() {
+        live.reserve(&samplePool());
+        for (Sampler::Bank& b : states) b.reserve(&samplePool());
+        for (Sampler::Clip& d : drums) d.track.reserve(&samplePool(), Sampler::DRUM_MAX);
+    }
+};
+
 void randomPlayLeaksNothing() {
     const uint32_t freeAtStart = samplePool().freeChunks();
     {
         auto s = std::make_unique<Sampler>();
         std::mt19937 rng(20261222);
-        std::vector<int> out(kFrames), in(kFrames);
+        std::vector<float> out(kFrames);
+        std::vector<int> in(kFrames);
         for (int b = 0; b < 200000; b++) {
             const int slot = (int)(rng() % Sampler::STATE_SLOTS);
             const int note = Sampler::BASE_NOTE + (int)(rng() % 40);
@@ -195,7 +208,7 @@ void randomPlayLeaksNothing() {
                 case 12: case 13: case 14: s->pushEvent(Sampler::EV_NOTE_ON, note, 100); break;
                 default: break;
             }
-            std::fill(out.begin(), out.end(), 0);
+            std::fill(out.begin(), out.end(), 0.0f);
             s->renderInto(out.data(), kFrames);
             for (int& v : in) v = (int)(rng() % 16000) - 8000;
             s->captureBlock(in.data(), kFrames);
@@ -207,14 +220,27 @@ void randomPlayLeaksNothing() {
             send(*s, Sampler::EV_STATE_CLEAR, slot);
             send(*s, Sampler::EV_PRESET_CLEAR, slot);
         }
+        send(*s, Sampler::EV_REC_STOP, 0);
+        const bool keysBefore = s->chromaticLoaded();
+        const int drumsBefore = s->drumLoadedCount();
         for (int target = -1; target < Sampler::NUM_DRUM; target++) {
             send(*s, Sampler::EV_REC_START, target);
             send(*s, Sampler::EV_REC_STOP, 0);
         }
+        expect(s->chromaticLoaded() == keysBefore && s->drumLoadedCount() == drumsBefore, "26 silent takes erase nothing");
+        send(*s, Sampler::EV_CLEAR_DRUMS, 0);
         s->setGranulatorEnabled(false);
         std::vector<int> tail;
         render(*s, tail, 4000);
-        expect(samplePool().freeChunks() == freeAtStart, "clearing every slot returns every chunk while the sampler lives");
+        {
+            auto empty = std::make_unique<EmptyPerformance>();
+            s->adoptPerformance(empty->live, empty->states, 0u, empty->drums);
+            render(*s, tail, 4000);
+        }
+        expect(s->empty() && samplePool().freeChunks() == freeAtStart, "clearing every slot returns every chunk while the sampler lives");
+        std::printf("INFO %u events handled, %u dropped, %u steals, %u fades cut short, %u notes refused\n",
+                    s->handledEvents(), s->droppedEvents(), s->voiceSteals(), s->voiceCuts(), s->refusedNotes());
+        expect(s->droppedEvents() == 0, "no event was dropped");
     }
     expect(samplePool().freeChunks() == freeAtStart, "no chunk is lost or freed twice");
 }

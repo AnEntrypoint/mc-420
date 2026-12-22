@@ -4,10 +4,16 @@
 #include "../../src/dsp/sampler/sampler.h"
 #include "../../src/dsp/seam_correction.h"
 
+#include <dirent.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
@@ -154,7 +160,7 @@ struct Run {
 Run recordAndPlay(const std::vector<float>& phys, const Schedule& sc, int b0) {
     Run run;
     Sampler sampler;
-    std::vector<int> scratch(kBlock, 0);
+    std::vector<float> scratch(kBlock, 0.0f);
     sampler.pushEvent(Sampler::EV_REC_START, -1, 0);
     sampler.renderInto(scratch.data(), kBlock);
 
@@ -217,9 +223,9 @@ Run recordAndPlay(const std::vector<float>& phys, const Schedule& sc, int b0) {
         std::vector<int> pb;
         sampler.pushEvent(Sampler::EV_NOTE_ON, 60, 127);
         for (int blk = 0; blk < 4000 && (blk == 0 || sampler.activeVoices() > 0); blk++) {
-            std::fill(scratch.begin(), scratch.end(), 0);
+            std::fill(scratch.begin(), scratch.end(), 0.0f);
             sampler.renderInto(scratch.data(), kBlock);
-            pb.insert(pb.end(), scratch.begin(), scratch.end());
+            for (const float v : scratch) pb.push_back((int)std::lround(v * 32768.0f));
         }
         return pb;
     };
@@ -315,6 +321,171 @@ bool conversionWithinHalfLsb() {
     return maxErr <= 0.5 + 1e-9;
 }
 
+constexpr int kOldAttackFrames = 48;
+constexpr int kFirstMs = 48;
+
+float oldOneShotGain(int k, float target) {
+    const float ramped = (float)(k + 1) / (float)kOldAttackFrames;
+    return ramped < target ? ramped : target;
+}
+
+bool drumSlotsPlayTheTakeTimesTheGain() {
+    constexpr int kKey = 5;
+    constexpr int kHitFrames = 6400;
+    Sampler sampler;
+    std::vector<float> scratch(kBlock, 0.0f);
+    std::vector<int> in(kBlock), captured;
+    sampler.pushEvent(Sampler::EV_REC_START, kKey, 0);
+    sampler.renderInto(scratch.data(), kBlock);
+    for (int b = 0; b * kBlock < kHitFrames; b++) {
+        for (int i = 0; i < kBlock; i++) {
+            const int n = b * kBlock + i - 300;
+            const double hit = n < 0 ? 0.0 : 0.8 * 32767.0 * std::exp(-(double)n / 900.0) * std::cos(2.0 * kPi * 180.0 * n / kRate);
+            in[(size_t)i] = (int)std::lround(hit);
+        }
+        sampler.captureBlock(in.data(), kBlock);
+        captured.insert(captured.end(), in.begin(), in.end());
+    }
+    sampler.pushEvent(Sampler::EV_REC_STOP, 0, 0);
+    sampler.renderInto(scratch.data(), kBlock);
+    const std::vector<int> stored = expectedStored(captured);
+    bool exact = sampler.drumLoaded(kKey) && !stored.empty();
+    for (const int vel : { 127, 96, 40 }) {
+        const float target = (float)vel / 127.0f;
+        const float perInt = target * (1.0f / 32768.0f);
+        std::vector<float> pb;
+        sampler.pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + kKey, vel);
+        for (int blk = 0; blk < 400 && (blk == 0 || sampler.activeVoices() > 0); blk++) {
+            std::fill(scratch.begin(), scratch.end(), 0.0f);
+            sampler.renderInto(scratch.data(), kBlock);
+            pb.insert(pb.end(), scratch.begin(), scratch.end());
+        }
+        long differ = 0;
+        double worst = 0.0, newPeak = 0.0, oldPeak = 0.0;
+        for (size_t k = 0; k < stored.size(); k++) {
+            const float want = (float)stored[k] * perInt;
+            const float got = k < pb.size() ? pb[k] : 0.0f;
+            if (got != want) differ++;
+            worst = std::max(worst, 32768.0 * std::fabs((double)got - (double)want));
+            if (k < (size_t)kFirstMs) {
+                newPeak = std::max(newPeak, std::fabs((double)got));
+                oldPeak = std::max(oldPeak, std::fabs((double)stored[k] * oldOneShotGain((int)k, target) / 32768.0));
+            }
+        }
+        for (size_t k = stored.size(); k < pb.size(); k++) if (pb[k] != 0.0f) differ++;
+        printf("sample-path: drum slot at velocity %d: %ld of %zu frames differ from the take times the gain, max %.3g LSB; first-millisecond peak %+.2f dB against the old 1 ms fade-in\n",
+               vel, differ, stored.size(), worst, 20.0 * std::log10(newPeak / oldPeak));
+        exact = exact && differ == 0;
+    }
+    return exact;
+}
+
+bool readWav16(const std::string& path, std::vector<int>& out) {
+    std::ifstream f(path, std::ios::binary);
+    const std::vector<unsigned char> b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (b.size() < 12 || std::string(b.begin(), b.begin() + 4) != "RIFF") return false;
+    size_t at = 12;
+    while (at + 8 <= b.size()) {
+        const std::string id(b.begin() + (long)at, b.begin() + (long)at + 4);
+        const size_t size = (size_t)b[at + 4] | (size_t)b[at + 5] << 8 | (size_t)b[at + 6] << 16 | (size_t)b[at + 7] << 24;
+        if (id == "data") {
+            const size_t end = std::min(b.size(), at + 8 + size);
+            out.clear();
+            for (size_t i = at + 8; i + 1 < end; i += 2) out.push_back((int)(int16_t)(uint16_t)(b[i] | b[i + 1] << 8));
+            return true;
+        }
+        at += 8 + size + (size & 1);
+    }
+    return false;
+}
+
+double kitGain(const std::string& kitDir) {
+    std::ifstream f(kitDir + "/kit.json");
+    const std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const size_t headroom = json.find("\"headroom\"");
+    const size_t gain = headroom == std::string::npos ? std::string::npos : json.find("\"gain\"", headroom);
+    const size_t colon = gain == std::string::npos ? std::string::npos : json.find(':', gain);
+    return colon == std::string::npos ? 1.0 : std::strtod(json.c_str() + colon + 1, nullptr);
+}
+
+std::vector<std::vector<int>> kitDrums(const std::string& kitDir) {
+    std::vector<std::vector<int>> drums((size_t)Sampler::NUM_DRUM);
+    DIR* dir = opendir(kitDir.c_str());
+    if (!dir) return {};
+    while (dirent* e = readdir(dir)) {
+        const std::string name = e->d_name;
+        if (name.size() < 7 || name.compare(name.size() - 4, 4, ".wav") != 0 || name[2] != '-') continue;
+        const int slot = std::atoi(name.substr(0, 2).c_str());
+        if (slot >= 0 && slot < Sampler::NUM_DRUM) readWav16(kitDir + "/" + name, drums[(size_t)slot]);
+    }
+    closedir(dir);
+    return drums;
+}
+
+double firstMsPeak(const std::vector<int>& x, bool oldFadeIn) {
+    double peak = 0.0;
+    for (int k = 0; k < kFirstMs && k < (int)x.size(); k++)
+        peak = std::max(peak, std::fabs((double)x[(size_t)k] * (oldFadeIn ? oldOneShotGain(k, 1.0f) : 1.0f)));
+    return peak;
+}
+
+double struckTogetherPeak(const std::vector<int>& a, const std::vector<int>& b, const std::vector<int>& c, bool oldFadeIn) {
+    double peak = 0.0;
+    const size_t n = std::max(a.size(), std::max(b.size(), c.size()));
+    for (size_t k = 0; k < n; k++) {
+        const double g = oldFadeIn ? (double)oldOneShotGain((int)std::min<size_t>(k, 1000), 1.0f) : 1.0;
+        double sum = 0.0;
+        for (const std::vector<int>* x : { &a, &b, &c }) if (k < x->size()) sum += (double)(*x)[k];
+        peak = std::max(peak, std::fabs(sum * g));
+    }
+    return peak;
+}
+
+bool factoryKitsKeepTheirHeadroom() {
+    const char* kits[] = { "boombap", "edm", "lofi", "percussive", "psytrance" };
+    bool ok = true;
+    int measured = 0;
+    double worstRise = 0.0;
+    for (const char* kit : kits) {
+        const std::string dir = std::string("assets/factory-kits/") + kit;
+        const std::vector<std::vector<int>> drums = kitDrums(dir);
+        if (drums.empty()) continue;
+        measured++;
+        const double gain = kitGain(dir);
+        double rise = 0.0, kickRise = 0.0, snareRise = 0.0;
+        int riseSlot = -1;
+        for (int slot = 0; slot < Sampler::NUM_DRUM; slot++) {
+            const double before = firstMsPeak(drums[(size_t)slot], true);
+            const double after = firstMsPeak(drums[(size_t)slot], false);
+            if (before <= 0.0) continue;
+            const double db = 20.0 * std::log10(after / before);
+            if (db > rise) { rise = db; riseSlot = slot; }
+            if (slot == 0) kickRise = db;
+            if (slot == 2) snareRise = db;
+        }
+        double loudest = 0.0, loudestBefore = 0.0;
+        for (const int kick : { 0, 11 }) for (const int snare : { 2, 3, 14, 16 }) for (const int bass : { 22, 23 }) {
+            const std::vector<int>& k = drums[(size_t)kick];
+            const std::vector<int>& s = drums[(size_t)snare];
+            const std::vector<int>& b = drums[(size_t)bass];
+            loudest = std::max(loudest, struckTogetherPeak(k, s, b, false) * gain);
+            loudestBefore = std::max(loudestBefore, struckTogetherPeak(k, s, b, true) * gain);
+        }
+        const double dbfs = 20.0 * std::log10(loudest / 32768.0);
+        const double dbfsBefore = 20.0 * std::log10(loudestBefore / 32768.0);
+        printf("sample-path: kit %s: first-millisecond peak rises up to %+.2f dB (slot %02d), kick %+.2f dB, snare %+.2f dB; kick, snare and bass struck together peak at %.2f dBFS (%.2f with the old fade-in)\n",
+               kit, rise, riseSlot, kickRise, snareRise, dbfs, dbfsBefore);
+        worstRise = std::max(worstRise, rise);
+        ok = ok && dbfs <= -0.99;
+    }
+    if (measured == 0) {
+        printf("sample-path: factory kits NOT_MEASURED: assets/factory-kits not found\n");
+        return true;
+    }
+    printf("sample-path: %d factory kits, first-millisecond peaks rise at most %+.2f dB without the 1 ms fade-in\n", measured, worstRise);
+    return ok;
+}
+
 int main() {
     const std::vector<float> src = makeSource();
     const long srcFrames = (long)src.size();
@@ -337,6 +508,8 @@ int main() {
     check(quiet.mirrorBad[0] + quiet.mirrorBad[1] + quiet.mirrorBad[2] == 0 && servo.mirrorBad[0] + servo.mirrorBad[1] + servo.mirrorBad[2] == 0, "root playback equals the stored sample in both windows");
     check(quiet.outsideEdge == 0 && servo.outsideEdge == 0, "source differs only in the declick and edge fade");
     check(conversionWithinHalfLsb(), "float to int16 record conversion within half an LSB");
+    check(drumSlotsPlayTheTakeTimesTheGain(), "a drum slot plays its take times the velocity gain from the first sample");
+    check(factoryKitsKeepTheirHeadroom(), "kick, snare and bass of every factory kit struck together stay at or under -1 dBFS");
     printf("sample-path: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
