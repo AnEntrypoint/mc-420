@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/dsp/output_mix.h'
       - 'src/dsp/capture_route.h'
+      - 'src/dsp/groove_gate.h'
+      - 'test/groove-gate/**'
       - 'test/output-mix/**'
       - '.github/workflows/audio-kernels.yml'
   workflow_dispatch:
@@ -27,6 +29,24 @@ jobs:
           for opt in -O2 -O3 "-O3 -mcpu=cortex-a53" "-O3 -mcpu=cortex-a76"; do
             g++ -std=c++17 -Wall -Wextra -Werror $opt -o output-mix test/output-mix/test.cpp
             echo "$opt: $(./output-mix)"
+          done
+
+      - name: Groove block matches the per-sample groove loop (phase bit for bit, gate gain within -120 dB)
+        run: |
+          for opt in -O2 "-O3 -mcpu=cortex-a53"; do
+            g++ -std=c++17 -Wall -Wextra -Werror $opt -o groove-gate test/groove-gate/test.cpp
+            echo "$opt:"; ./groove-gate
+          done
+
+      - name: Instructions per 128-frame groove block, per-sample loop against block helper
+        run: |
+          g++ -std=c++17 -O3 -mcpu=cortex-a53 -o groove-gate test/groove-gate/test.cpp
+          for setting in "0 0" "2 0" "0 1" "2 3" "4 4"; do
+            set -- $setting
+            for mode in per-sample block; do
+              refs=$(valgrind --tool=callgrind --callgrind-out-file=/dev/null ./groove-gate "$mode" "$1" "$2" 20000 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g')
+              echo "shuffle $1 gate $2 $mode: $(( refs / 20000 )) instructions per block"
+            done
           done
 
       - name: Instructions per 128-frame block, per-sample loops against block kernels

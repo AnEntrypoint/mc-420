@@ -12,6 +12,7 @@
 #include "instrument_route.h"
 #include "capture_route.h"
 #include "output_mix.h"
+#include "groove_gate.h"
 #include "duplex_servo.h"
 #include "playback_pacing.h"
 #include "../control/hardware_watchdog.h"
@@ -246,53 +247,6 @@ static constexpr GrooveSwing kGrooveSwings[5] = {
 static constexpr double kGrooveSwingMaxSeconds = 0.040;
 
 static constexpr double kGrooveGatePeriodBeats[5] = { 1.0, 1.0, 0.5, 1.0, 1.0 };
-
-static double grooveWrapSigned(double d) {
-    if (d > 0.5) return d - 1.0;
-    if (d < -0.5) return d + 1.0;
-    return d;
-}
-
-static double grooveRaisedCosine(double x) {
-    if (x <= 0.0) return 0.0;
-    if (x >= 1.0) return 1.0;
-    return 0.5 - 0.5 * std::cos(3.14159265358979323846 * x);
-}
-
-static float grooveGateGain(int mode, double phase01, double ramp01) {
-    switch (mode) {
-    case 1:
-    case 2: {
-        const double duty = 0.5;
-        const double rise = grooveRaisedCosine(0.5 + grooveWrapSigned(phase01) / ramp01);
-        const double fall = grooveRaisedCosine(0.5 - grooveWrapSigned(phase01 - duty) / ramp01);
-        return (float)(rise < fall ? rise : fall);
-    }
-    case 3: {
-        const double duckFloor = 0.12;
-        const double releaseFrac = 0.18;
-        if (phase01 >= 1.0 - ramp01) {
-            return (float)(1.0 + (duckFloor - 1.0) *
-                           grooveRaisedCosine((phase01 - (1.0 - ramp01)) / ramp01));
-        }
-        const double releaseSpan = 1.0 - ramp01;
-        const double recovered = 1.0 - std::exp(-phase01 / releaseFrac);
-        const double recoveredFull = 1.0 - std::exp(-releaseSpan / releaseFrac);
-        return (float)(duckFloor + (1.0 - duckFloor) * (recovered / recoveredFull));
-    }
-    case 4: {
-        const double swellRiseFrac = 0.7;
-        if (phase01 < swellRiseFrac) {
-            const double x = phase01 / swellRiseFrac;
-            return (float)(x * x * (3.0 - 2.0 * x));
-        }
-        const double x = (phase01 - swellRiseFrac) / (1.0 - swellRiseFrac);
-        return (float)(1.0 - x * x * (3.0 - 2.0 * x));
-    }
-    default:
-        return 1.0f;
-    }
-}
 
 static bool diagRateAllow(timespec& lastTs, bool& haveLast, double minIntervalS = 1.0) {
     timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
@@ -1527,35 +1481,15 @@ static void* worker(void*) {
                 const double gatePeriodBeats = kGrooveGatePeriodBeats[gateModeNow];
                 const double gateRamp01 = std::min(0.25,
                                                   ((0.003 * (double)g_cfg.sampleRate) / grooveBeatLen) / gatePeriodBeats);
-                const double lenD = (double)masterLen;
                 float gateMin = 1.0f;
-                float gateMax = 0.0f;
+                float gateMax = 1.0f;
                 if (masterLen > 0.0f) {
-                    for (int i = 0; i < N; i++) {
-                        double p = masterPhaseSamples + (double)i * masterPhaseSlope;
-                        double offset = 0.0;
-                        float gateGain = 1.0f;
-                        double beatPos = p / grooveBeatLen;
-                        if (swingDelaySamples > 0.0) {
-                            double cellIndex = std::floor(beatPos / swingGridBeats);
-                            if (std::fmod(cellIndex, 2.0) != 0.0) offset = -swingDelaySamples;
-                        }
-                        if (gateModeNow > 0) {
-                            double inPeriod = beatPos / gatePeriodBeats;
-                            inPeriod -= std::floor(inPeriod);
-                            gateGain = grooveGateGain(gateModeNow, inPeriod, gateRamp01);
-                        }
-                        const double pr = foldOnce(p + offset, lenD);
-                        masterPhaseBuf[(size_t)i] = (float)pr;
-                        grooveGateBuf[(size_t)i] = gateGain;
-                        if (gateGain < gateMin) gateMin = gateGain;
-                        if (gateGain > gateMax) gateMax = gateGain;
-                    }
+                    const aloop::GrooveBlock groove{ masterPhaseSamples, masterPhaseSlope, grooveBeatLen, swingGridBeats, swingDelaySamples,
+                                                     gateModeNow, gatePeriodBeats, gateRamp01, (double)masterLen };
+                    aloop::fillGrooveBlock(groove, N, masterPhaseBuf.data(), grooveGateBuf.data(), gateMin, gateMax);
                 } else {
                     std::fill(masterPhaseBuf.begin(), masterPhaseBuf.end(), 0.0f);
                     std::fill(grooveGateBuf.begin(), grooveGateBuf.end(), 1.0f);
-                    gateMin = 1.0f;
-                    gateMax = 1.0f;
                 }
                 g_telem.grooveGateMin = gateMin;
                 g_telem.grooveGateMax = gateMax;
