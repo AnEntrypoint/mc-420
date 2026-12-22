@@ -2,383 +2,546 @@
   "kit": "psytrance",
   "title": "Psytrance",
   "tempo_bpm": 145,
-  "key": "F# minor (Phrygian)",
+  "key": "F# minor",
   "sample_rate": 48000,
   "bits": 16,
   "channels": 1,
   "base_note": 48,
-  "levels": "baked into each file; gain is a linear playback multiplier and 1.0 plays the file as stored",
+  "levels": "baked into each file: kicks and snares peak near -1 dBFS and every other slot sits at a loudness offset from them; gain is the linear playback multiplier the sampler applies",
+  "headroom": {
+    "gain": 0.348,
+    "gain_db": -9.17,
+    "worst_kick_snare_bass_peak": 2.559,
+    "rule": "kick, snare and bass slots struck together at velocity 127 (onsets up to 25 ms apart) sum to at most -1.0 dBFS after gain"
+  },
+  "layout": [
+    {
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "use": "main kick (the cajon bass tone in the percussive kit)"
+    },
+    {
+      "note": 49,
+      "key": "C#3",
+      "role": "cross-stick",
+      "use": "cross-stick, or the kit's click: woodblock or claves"
+    },
+    {
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "use": "main backbeat snare (the cajon slap in the percussive kit)"
+    },
+    {
+      "note": 51,
+      "key": "D#3",
+      "role": "snare-2",
+      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+    },
+    {
+      "note": 52,
+      "key": "E3",
+      "role": "ghost-snare",
+      "use": "soft snare stroke for ghost notes"
+    },
+    {
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "use": "low tom or low hand drum"
+    },
+    {
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "use": "closed hi-hat (egg shaker in the percussive kit)"
+    },
+    {
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "use": "mid tom or mid hand drum"
+    },
+    {
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "use": "hi-hat foot chick or the shortest hat"
+    },
+    {
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "use": "high tom or high hand drum"
+    },
+    {
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "use": "open hi-hat"
+    },
+    {
+      "note": 59,
+      "key": "B3",
+      "role": "kick-2",
+      "use": "second kick: a longer, rounder or deeper bass drum"
+    },
+    {
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "use": "crash cymbal (gong in the percussive kit)"
+    },
+    {
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "use": "ride cymbal bow (low agogo in the percussive kit)"
+    },
+    {
+      "note": 62,
+      "key": "D4",
+      "role": "rimshot",
+      "use": "rimshot or rim-stroke accent"
+    },
+    {
+      "note": 63,
+      "key": "D#4",
+      "role": "ride-bell",
+      "use": "ride bell (high agogo in the percussive kit)"
+    },
+    {
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "use": "flam, brush sweep or other alternate snare stroke"
+    },
+    {
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "use": "half-open hi-hat or a short scrape"
+    },
+    {
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "use": "shaker or maracas"
+    },
+    {
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "use": "percussion: hand drum, conga or tambourine"
+    },
+    {
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "use": "percussion: tuned log drum, tambourine or snap"
+    },
+    {
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "use": "percussion: clave, cabasa, triangle or another colour"
+    },
+    {
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "use": "bass note on the kit's root (a tuned hang note in the percussive kit)"
+    },
+    {
+      "note": 71,
+      "key": "B4",
+      "role": "bass-2",
+      "use": "bass note on the fifth"
+    },
+    {
+      "note": 72,
+      "key": "C5",
+      "role": "tonal",
+      "use": "one chord voicing or a third tuned note"
+    }
+  ],
   "slots": {
     "0": {
       "file": "00-kick.wav",
       "note": 48,
       "key": "C3",
       "role": "kick",
-      "gain": 1.0,
-      "sound": "tight psy kick tuned to F#1 (46 Hz): fast 1.5 kHz sweep, hard click, short tail",
+      "gain": 0.348,
+      "sound": "tight kick tuned to F#1 (46 Hz): fast sine sweep from 1.5 kHz, hard click, short tail",
       "sources": [
-        "synth"
+        "made"
       ],
       "pitch": "F#1",
-      "seconds": 0.344,
+      "seconds": 0.45,
       "peak_dbfs": -1.0,
-      "loudness_lufs": -8.5
+      "loudness_lufs": -8.47
     },
     "1": {
-      "file": "01-tick.wav",
+      "file": "01-woodblock.wav",
       "note": 49,
       "key": "C#3",
-      "role": "rim",
-      "gain": 1.0,
-      "sound": "metallic tick rim",
+      "role": "cross-stick",
+      "gain": 0.348,
+      "sound": "woodblock click in place of a cross-stick",
       "sources": [
-        "synth"
+        "vcsl-woodblock-click3"
       ],
-      "seconds": 0.054,
-      "peak_dbfs": -1.03,
-      "loudness_lufs": -15.81
+      "seconds": 0.25,
+      "peak_dbfs": -3.32,
+      "loudness_lufs": -18.21
     },
     "2": {
       "file": "02-snare.wav",
       "note": 50,
       "key": "D3",
       "role": "snare",
-      "gain": 1.0,
-      "sound": "bright tight snare with plate",
+      "gain": 0.348,
+      "sound": "20x12 alder snare struck over tightly sprung microsnare wires (top and overhead), gated short with the attack lifted",
       "sources": [
-        "synth"
+        "fs-20m_tight-top",
+        "fs-20m_tight-oh"
       ],
-      "seconds": 0.287,
-      "peak_dbfs": -3.53,
-      "loudness_lufs": -7.5
+      "seconds": 0.169,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -11.21
     },
     "3": {
       "file": "03-clap.wav",
       "note": 51,
       "key": "D#3",
-      "role": "clap",
-      "gain": 1.0,
-      "sound": "five-burst crisp clap with long room",
+      "role": "snare-2",
+      "gain": 0.348,
+      "sound": "two real handclaps 6 ms apart, short room",
       "sources": [
-        "synth"
+        "vcsl-claps-rr1",
+        "vcsl-claps-rr3"
       ],
-      "seconds": 0.328,
-      "peak_dbfs": -3.1,
-      "loudness_lufs": -8.5
+      "seconds": 0.188,
+      "peak_dbfs": -1.07,
+      "loudness_lufs": -12.21
     },
     "4": {
-      "file": "04-snare-verb.wav",
+      "file": "04-ghost-snare.wav",
       "note": 52,
       "key": "E3",
-      "role": "snare-alt",
-      "gain": 1.0,
-      "sound": "breakdown snare through a large reverb, tail cut short",
+      "role": "ghost-snare",
+      "gain": 0.348,
+      "sound": "the same alder snare played softly",
       "sources": [
-        "synth"
+        "fs-20m_tight-top-low",
+        "fs-20m_tight-oh-low"
       ],
-      "seconds": 0.328,
-      "peak_dbfs": -3.38,
-      "loudness_lufs": -7.5
+      "seconds": 0.156,
+      "peak_dbfs": -5.93,
+      "loudness_lufs": -22.21
     },
     "5": {
-      "file": "05-tom-fs2.wav",
+      "file": "05-frame-drum.wav",
       "note": 53,
       "key": "F3",
       "role": "tom-low",
-      "gain": 1.0,
-      "sound": "FM tribal tom on F#2",
+      "gain": 0.348,
+      "sound": "large frame drum tuned to F#2",
       "sources": [
-        "synth"
+        "vcsl-framedrum-l-hit"
       ],
       "pitch": "F#2",
-      "seconds": 0.271,
-      "peak_dbfs": -3.23,
-      "loudness_lufs": -9.5
+      "seconds": 0.466,
+      "peak_dbfs": -2.81,
+      "loudness_lufs": -13.21
     },
     "6": {
       "file": "06-hat-closed.wav",
       "note": 54,
       "key": "F#3",
       "role": "hat-closed",
-      "gain": 1.0,
-      "sound": "crisp closed hat",
+      "gain": 0.348,
+      "sound": "14-inch hi-hat, tight, stick tip",
       "sources": [
-        "synth"
+        "un-hh-tight_tip"
       ],
-      "seconds": 0.08,
-      "peak_dbfs": -3.34,
-      "loudness_lufs": -18.5
+      "seconds": 0.2,
+      "peak_dbfs": -8.16,
+      "loudness_lufs": -18.47
     },
     "7": {
-      "file": "07-tom-a2.wav",
+      "file": "07-darbuka-doum.wav",
       "note": 55,
       "key": "G3",
       "role": "tom-mid",
-      "gain": 1.0,
-      "sound": "FM tribal tom on A2",
+      "gain": 0.348,
+      "sound": "darbuka doum tuned to C#3",
       "sources": [
-        "synth"
+        "vcsl-darbuka1"
       ],
-      "pitch": "A2",
-      "seconds": 0.246,
-      "peak_dbfs": -3.39,
-      "loudness_lufs": -9.5
+      "pitch": "C#3",
+      "seconds": 0.393,
+      "peak_dbfs": -2.87,
+      "loudness_lufs": -13.21
     },
     "8": {
-      "file": "08-hat-tick.wav",
+      "file": "08-hat-pedal.wav",
       "note": 56,
       "key": "G#3",
       "role": "hat-pedal",
-      "gain": 1.0,
-      "sound": "ultra-short noise tick",
+      "gain": 0.348,
+      "sound": "hi-hat foot chick (close mic)",
       "sources": [
-        "synth"
+        "brd-hh-chik-cl"
       ],
-      "seconds": 0.05,
-      "peak_dbfs": -2.67,
-      "loudness_lufs": -20.5
+      "seconds": 0.2,
+      "peak_dbfs": -7.17,
+      "loudness_lufs": -20.47
     },
     "9": {
-      "file": "09-tom-cs3.wav",
+      "file": "09-bongo.wav",
       "note": 57,
       "key": "A3",
       "role": "tom-high",
-      "gain": 1.0,
-      "sound": "FM tribal tom on C#3",
+      "gain": 0.348,
+      "sound": "low bongo open hit",
       "sources": [
-        "synth"
+        "vcsl-bongo-l"
       ],
-      "pitch": "C#3",
-      "seconds": 0.221,
-      "peak_dbfs": -3.68,
-      "loudness_lufs": -9.5
+      "seconds": 0.5,
+      "peak_dbfs": -1.22,
+      "loudness_lufs": -13.21
     },
     "10": {
       "file": "10-hat-open.wav",
       "note": 58,
       "key": "A#3",
       "role": "hat-open",
-      "gain": 1.0,
-      "sound": "short offbeat open hat",
+      "gain": 0.348,
+      "sound": "open hi-hat choked short for off-beats",
       "sources": [
-        "synth"
+        "un-hh-open_tip"
       ],
-      "seconds": 0.328,
-      "peak_dbfs": -5.78,
-      "loudness_lufs": -16.5
+      "seconds": 0.584,
+      "peak_dbfs": -4.05,
+      "loudness_lufs": -16.47
     },
     "11": {
-      "file": "11-kick-boom.wav",
+      "file": "11-kick-deep.wav",
       "note": 59,
       "key": "B3",
-      "role": "kick-alt",
-      "gain": 1.0,
-      "sound": "full-on boomy kick on F#1 for breakdowns",
+      "role": "kick-2",
+      "gain": 0.348,
+      "sound": "longer, deeper kick on F#1 for breakdowns",
       "sources": [
-        "synth"
+        "made"
       ],
       "pitch": "F#1",
-      "seconds": 0.328,
-      "peak_dbfs": -3.31,
-      "loudness_lufs": -8.5
+      "seconds": 0.6,
+      "peak_dbfs": -2.38,
+      "loudness_lufs": -8.47
     },
     "12": {
-      "file": "12-china.wav",
+      "file": "12-crash.wav",
       "note": 60,
       "key": "C4",
       "role": "crash",
-      "gain": 1.0,
-      "sound": "18-inch china cymbal, high-passed and driven",
+      "gain": 0.348,
+      "sound": "16-inch crash bow (close and overhead)",
       "sources": [
-        "brd-china"
+        "un-crash-bow",
+        "un-crash-oh"
       ],
-      "seconds": 0.656,
-      "peak_dbfs": -5.42,
-      "loudness_lufs": -14.5
+      "seconds": 2.0,
+      "peak_dbfs": -2.68,
+      "loudness_lufs": -13.47
     },
     "13": {
-      "file": "13-ride-bell.wav",
+      "file": "13-ride.wav",
       "note": 61,
       "key": "C#4",
       "role": "ride",
-      "gain": 1.0,
-      "sound": "22-inch ride bell, high-passed",
+      "gain": 0.348,
+      "sound": "20-inch ride bow",
       "sources": [
-        "brd-ride-bell"
+        "un-ride-bow"
       ],
-      "seconds": 0.41,
-      "peak_dbfs": -1.19,
-      "loudness_lufs": -17.5
+      "seconds": 2.0,
+      "peak_dbfs": -4.18,
+      "loudness_lufs": -17.47
     },
     "14": {
-      "file": "14-shaker.wav",
+      "file": "14-darbuka-tak.wav",
       "note": 62,
       "key": "D4",
-      "role": "shaker",
-      "gain": 1.0,
-      "sound": "tight synth shaker",
+      "role": "rimshot",
+      "gain": 0.348,
+      "sound": "darbuka tak (rim stroke)",
       "sources": [
-        "synth"
+        "fp-darbuka-tak"
       ],
-      "seconds": 0.1,
-      "peak_dbfs": -6.54,
-      "loudness_lufs": -20.5
+      "seconds": 0.334,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -11.21
     },
     "15": {
-      "file": "15-acid-blip.wav",
+      "file": "15-ride-bell.wav",
       "note": 63,
       "key": "D#4",
-      "role": "perc-1",
-      "gain": 1.0,
-      "sound": "303-style acid blip on F#3",
+      "role": "ride-bell",
+      "gain": 0.348,
+      "sound": "20-inch ride bell",
       "sources": [
-        "synth"
+        "un-ride-bell"
       ],
-      "pitch": "F#3",
-      "seconds": 0.2,
-      "peak_dbfs": -5.97,
-      "loudness_lufs": -14.5
+      "seconds": 1.5,
+      "peak_dbfs": -2.55,
+      "loudness_lufs": -17.47
     },
     "16": {
-      "file": "16-fm-metal.wav",
+      "file": "16-snare-flam.wav",
       "note": 64,
       "key": "E4",
-      "role": "perc-2",
-      "gain": 1.0,
-      "sound": "inharmonic FM metal perc",
+      "role": "snare-3",
+      "gain": 0.348,
+      "sound": "flam of the alder snare: soft grace note 18 ms ahead",
       "sources": [
-        "synth"
+        "fs-20m_tight-top",
+        "fs-20m_tight-oh"
       ],
-      "seconds": 0.23,
-      "peak_dbfs": -10.5,
-      "loudness_lufs": -14.5
+      "seconds": 0.188,
+      "peak_dbfs": -1.05,
+      "loudness_lufs": -11.21
     },
     "17": {
-      "file": "17-pew.wav",
+      "file": "17-hat-half.wav",
       "note": 65,
       "key": "F4",
-      "role": "perc-3",
-      "gain": 1.0,
-      "sound": "pitch-dive pew tom",
+      "role": "hat-half",
+      "gain": 0.348,
+      "sound": "quarter-open hi-hat",
       "sources": [
-        "synth"
+        "un-hh-quarter_tip"
       ],
-      "seconds": 0.23,
-      "peak_dbfs": -9.28,
-      "loudness_lufs": -14.5
+      "seconds": 0.6,
+      "peak_dbfs": -7.31,
+      "loudness_lufs": -17.47
     },
     "18": {
-      "file": "18-glitch.wav",
+      "file": "18-shaker.wav",
       "note": 66,
       "key": "F#4",
-      "role": "perc-4",
-      "gain": 1.0,
-      "sound": "gated 6-bit noise glitch",
+      "role": "shaker",
+      "gain": 0.348,
+      "sound": "large shaker, single hit",
       "sources": [
-        "synth"
+        "vcsl-shaker-large-hit"
       ],
-      "seconds": 0.12,
-      "peak_dbfs": -1.22,
-      "loudness_lufs": -14.5
+      "seconds": 0.196,
+      "peak_dbfs": -8.13,
+      "loudness_lufs": -21.47
     },
     "19": {
-      "file": "19-bass-fs1.wav",
+      "file": "19-darbouka-tek.wav",
       "note": 67,
       "key": "G4",
-      "role": "bass",
-      "gain": 1.0,
-      "sound": "rolling psy bass note on F#1, one sixteenth long",
+      "role": "perc-1",
+      "gain": 0.348,
+      "sound": "high darbuka tek",
       "sources": [
-        "synth"
+        "sw-darbouka-hi"
       ],
-      "pitch": "F#1",
-      "seconds": 0.17,
-      "peak_dbfs": -1.07,
-      "loudness_lufs": -9.5
+      "seconds": 0.296,
+      "peak_dbfs": -2.82,
+      "loudness_lufs": -16.47
     },
     "20": {
-      "file": "20-acid-stab.wav",
+      "file": "20-log-drum.wav",
       "note": 68,
       "key": "G#4",
-      "role": "stab",
-      "gain": 1.0,
-      "sound": "screaming acid squelch on F#2",
+      "role": "perc-2",
+      "gain": 0.348,
+      "sound": "slit log drum tuned to F#3",
       "sources": [
-        "synth"
+        "vcsl-slit-hi"
       ],
-      "pitch": "F#2",
-      "seconds": 0.451,
-      "peak_dbfs": -5.26,
-      "loudness_lufs": -12.5
+      "pitch": "F#3",
+      "seconds": 0.6,
+      "peak_dbfs": -4.54,
+      "loudness_lufs": -16.47
     },
     "21": {
-      "file": "21-alien-sweep.wav",
+      "file": "21-cabasa.wav",
       "note": 69,
       "key": "A4",
-      "role": "fx-1",
-      "gain": 1.0,
-      "sound": "FM sweep with rising modulator ratio",
+      "role": "perc-3",
+      "gain": 0.348,
+      "sound": "cabasa hit",
       "sources": [
-        "synth"
+        "vcsl-cabasa-hit"
       ],
-      "seconds": 0.533,
-      "peak_dbfs": -9.94,
-      "loudness_lufs": -15.5
+      "seconds": 0.314,
+      "peak_dbfs": -1.33,
+      "loudness_lufs": -16.47
     },
     "22": {
-      "file": "22-zap.wav",
+      "file": "22-bass-fs1.wav",
       "note": 70,
       "key": "A#4",
-      "role": "fx-2",
-      "gain": 1.0,
-      "sound": "long FM laser zap",
+      "role": "bass-1",
+      "gain": 0.348,
+      "sound": "tight rolling bass on F#1: saw through a ladder filter with a fast envelope, sine sub",
       "sources": [
-        "synth"
+        "made"
       ],
-      "seconds": 0.4,
-      "peak_dbfs": -15.08,
-      "loudness_lufs": -14.5
+      "pitch": "F#1",
+      "seconds": 0.22,
+      "peak_dbfs": -1.31,
+      "loudness_lufs": -10.47
     },
     "23": {
-      "file": "23-riser-1bar.wav",
+      "file": "23-bass-cs2.wav",
       "note": 71,
       "key": "B4",
-      "role": "riser",
-      "gain": 1.0,
-      "sound": "one bar at 145 BPM noise and saw riser",
+      "role": "bass-2",
+      "gain": 0.348,
+      "sound": "tight bass on C#2, the fifth",
       "sources": [
-        "synth"
+        "made"
       ],
-      "seconds": 1.655,
-      "peak_dbfs": -3.77,
-      "loudness_lufs": -13.5
+      "pitch": "C#2",
+      "seconds": 0.22,
+      "peak_dbfs": -2.05,
+      "loudness_lufs": -10.47
     },
     "24": {
-      "file": "24-impact.wav",
+      "file": "24-bass-fs2.wav",
       "note": 72,
       "key": "C5",
-      "role": "impact",
-      "gain": 1.0,
-      "sound": "sub-drop impact with reverb",
+      "role": "tonal",
+      "gain": 0.348,
+      "sound": "tight bass on F#2, the octave",
       "sources": [
-        "synth"
+        "made"
       ],
-      "seconds": 0.738,
-      "peak_dbfs": -1.51,
-      "loudness_lufs": -8.5
+      "pitch": "F#2",
+      "seconds": 0.22,
+      "peak_dbfs": -3.61,
+      "loudness_lufs": -11.47
     }
   },
   "keys": {
     "file": "keys.wav",
     "root_note": 60,
     "root_key": "C4",
-    "gain": 1.0,
-    "sound": "acid lead: saw through a resonant ladder filter with envelope and drive (C4)",
+    "gain": 0.348,
+    "sound": "warm analog-style pad: three drifting saws and a slow-PWM pulse through a soft low-pass, chorus, small hall (C4)",
     "sources": [
-      "synth"
+      "made"
     ],
-    "seconds": 1.8,
-    "peak_dbfs": -11.66,
-    "loudness_lufs": -16.5
+    "seconds": 5.0,
+    "peak_dbfs": -9.48,
+    "loudness_lufs": -16.47
   }
 }

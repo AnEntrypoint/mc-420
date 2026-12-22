@@ -1,59 +1,4 @@
 {
-  "bp-cheek-rout-rr1": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 268976,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/cheek_rout_rr1.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "2d80ed63ed325144413360105f9a9564385956380425ff10a34180be8a4de1cd",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/cheek_rout_rr1.wav"
-  },
-  "bp-fingerclap-vl2-rr1": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 511338,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/fingerclap_vl2_rr1.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "911cbfa9fd643d3af7b4cd65724202799689d6d748d5eccc0cef2193db85d4e7",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/fingerclap_vl2_rr1.wav"
-  },
-  "bp-handclap-vl2-rr1": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 573514,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/handclap_vl2_rr1.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "7dd4e67b8061cebffd4d606979c7cac6bf4fcb79ab8f1e0d5cd7e0e31792bbf4",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl2_rr1.wav"
-  },
-  "bp-handclap-vl2-rr2": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 574738,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/handclap_vl2_rr2.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "2a063946e8ea5680b4d3da807439e33653bc1c4a04e161d8734b85637172ef75",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl2_rr2.wav"
-  },
-  "bp-handclap-vl2-rr3": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 554994,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/handclap_vl2_rr3.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "7855a2cfacdc7e7149dbee7ed0c58c90037fd75d0b6a524ad4d65e254955c8e5",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl2_rr3.wav"
-  },
   "bp-snap-r-rr1": {
     "author": "body_percussion contributors (sfzinstruments)",
     "bytes": 368818,
@@ -65,18 +10,238 @@
     "sha256": "8ec0819c920c152e950a7ff097b8632b3d7e518d475c4f6b99d7d8a5a7a4cb1f",
     "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_r_rr1.wav"
   },
-  "bp-stomp-r-vl2-rr1": {
-    "author": "body_percussion contributors (sfzinstruments)",
-    "bytes": 286976,
-    "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
+  "brd-crash-brush-cl-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 198034,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/body/stomp_r_vl2_rr1.wav",
-    "repo": "sfzinstruments/body_percussion",
-    "sha256": "be4e3583102c9ffce1dc3bfeee8f7682357f161a6e3911d7a6fe461db59054c1",
-    "url": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/stomp_r_vl2_rr1.wav"
+    "path": "Samples/crash_17/brush/cl/cr_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "92354ade7f27a7a2e36e961ef7df58d36341cab3d62d139bf3ce3ae6da75b888",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/brush/cl/cr_b_vl4_rr1.flac"
   },
-  "brd-brush-top": {
+  "brd-crash-brush-oh-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 392782,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/crash_17/brush/oh/cr_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "be7f7679491769bac37b068a294637457856cc6e906314983a43379375405704",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/brush/oh/cr_b_vl4_rr1.flac"
+  },
+  "brd-crash-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 325235,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/crash_17/cr/cl/cr_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "051688364f5676960f1721853345ab04b4b0edbc58d399c385979c433170e35c",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/cr/cl/cr_vl3_rr1.flac"
+  },
+  "brd-crash-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 651467,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/crash_17/cr/oh/cr_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "f6beb5f29038df2d21059ccd706d8dce3b2d259f048f95bb3d8282086f392292",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/cr/oh/cr_vl3_rr1.flac"
+  },
+  "brd-hh-chik-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 45029,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/chik/cl/ht_chik_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "4b9d338991e950e36d6f8de26a345e6ec34c76f2e308db7daed8f60609cdddd0",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/cl/ht_chik_vl3_rr1.flac"
+  },
+  "brd-hh-chik-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 93791,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/chik/oh/ht_chik_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "2714c7674c3e6d5d8bc3b9ecbab794d7bd26d97c85d478090d730a57f073825c",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/oh/ht_chik_vl3_rr1.flac"
+  },
+  "brd-hh-open_brush-cl-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 212515,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/open_brush/cl/ht_open_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "1cf78cfabf7ace4cf96fe6c84956f61c323040f3c84a7ae811bc522d15a4ea60",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open_brush/cl/ht_open_b_vl4_rr1.flac"
+  },
+  "brd-hh-open_brush-oh-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 435451,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/open_brush/oh/ht_open_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "81fe6001377d31b20ed43f6ab5910ec843f8ab104cc203c370ae5e4c69f56aec",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open_brush/oh/ht_open_b_vl4_rr1.flac"
+  },
+  "brd-hh-qo_brush-cl-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 89795,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/qo_brush/cl/ht_qo_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "b0ddf0fd17e29904ffe97c735dc8ded538c78decc481defef75e43b25a2a5435",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo_brush/cl/ht_qo_b_vl4_rr1.flac"
+  },
+  "brd-hh-qo_brush-oh-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 176965,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/qo_brush/oh/ht_qo_b_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "3915752c8eda46bc353403191c48cc22f5f956dbadbcb5cb20afe13144f5900e",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo_brush/oh/ht_qo_b_vl4_rr1.flac"
+  },
+  "brd-hh-tc-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 30697,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/tc/cl/ht_tc_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "79f35988417de359a9664a32186cdcd1ae5fac5c3a391c8c25240b1f6778b9fc",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/tc/cl/ht_tc_vl4_rr1.flac"
+  },
+  "brd-hh-tc-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 61129,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/tc/oh/ht_tc_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "3296b1951cc3a411e83c54ed165c82ee8e1442c90a91b9ff557435fe2289b10b",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/tc/oh/ht_tc_vl4_rr1.flac"
+  },
+  "brd-kick-cl-mid": {
+    "author": "Karoryfer Samples",
+    "bytes": 39220,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/kick_24/kick/kick/k_vl8_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "6ceac70ec47243b86201889371724315336937ad5c11b2380ccad3f686ea60de",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/kick_24/kick/kick/k_vl8_rr1.flac"
+  },
+  "brd-kick-oh-mid": {
+    "author": "Karoryfer Samples",
+    "bytes": 68939,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/kick_24/kick/oh/k_vl8_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "c5578143ed73133bd7fd920712b1fc7fd95a9fc8df7d1657563322d0e36b5cc0",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/kick_24/kick/oh/k_vl8_rr1.flac"
+  },
+  "brd-ride-bell-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 206986,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/ride_22/bl/cl/rd_bl_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "53ecee1d14df1ff9f3abaf383d743308194fa6a0bab45acdf088a48d89cee06a",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/bl/cl/rd_bl_vl2_rr1.flac"
+  },
+  "brd-ride-bell-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 404395,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/ride_22/bl/oh/rd_bl_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "bed76fe63376c5e9e21169f664d0e9ed350d81c29368620d60b473860fc032b4",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/bl/oh/rd_bl_vl2_rr1.flac"
+  },
+  "brd-ride-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 323914,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/ride_22/rd/cl/rd_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "0370a712af800ec5a2bc6f3d6490ba82eaa4ca64cc81db612718a0a2745fed3a",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/rd/cl/rd_vl5_rr1.flac"
+  },
+  "brd-ride-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 641723,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/ride_22/rd/oh/rd_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "ded108cf09901f9b5590066a5d5d7a506fdedda415c4bd773b2fa4fd3f7e23a5",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/rd/oh/rd_vl5_rr1.flac"
+  },
+  "brd-sn-brush-oh-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 62431,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/snare_14/brush/oh/sn_b_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "4bf0921cef2dedcb248ec62f74c3f5a150b443c5079f40a8887c7233c0bf7107",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/brush/oh/sn_b_vl2_rr1.flac"
+  },
+  "brd-sn-brush-oh-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 77108,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/snare_14/brush/oh/sn_b_vl8_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "08badcffcda2f80327d332f274c7dd9f3f922d7681fce670bd4c2a77aa99328c",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/brush/oh/sn_b_vl8_rr1.flac"
+  },
+  "brd-sn-brush-top-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 31470,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/snare_14/brush/top/sn_b_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "5c1c6453986944f5f0c9d8773c6882ffc37e4be91f17213a066c34ea4cd0fc48",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/brush/top/sn_b_vl2_rr1.flac"
+  },
+  "brd-sn-brush-top-max": {
     "author": "Karoryfer Samples",
     "bytes": 36261,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
@@ -87,239 +252,436 @@
     "sha256": "58ed675752b9529d87754e1f8af529d545a5d0d1d70ee1539e895b3450bcc450",
     "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/brush/top/sn_b_vl8_rr1.flac"
   },
-  "brd-china": {
+  "brd-sn-center-oh-low": {
     "author": "Karoryfer Samples",
-    "bytes": 216562,
+    "bytes": 83814,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/china_18/cn/cl/cn_vl5_rr1.flac",
+    "path": "Samples/snare_14/center/oh/sn_center_vl2_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "674c8305ea21a8ca1aafd6515148b1f6191b40609254f1a6d9b995b087b4f1f4",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/china_18/cn/cl/cn_vl5_rr1.flac"
+    "sha256": "e32fb2bce2f6319b11a2b3f70e1336efe7e37a004942d98abbbb22157e79e2ac",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/center/oh/sn_center_vl2_rr1.flac"
   },
-  "brd-crash": {
+  "brd-sn-center-top-low": {
     "author": "Karoryfer Samples",
-    "bytes": 351033,
+    "bytes": 42477,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/crash_17/cr/cl/cr_vl5_rr1.flac",
+    "path": "Samples/snare_14/center/top/sn_center_vl2_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "b9205bc10e508eec7c38f031b666bda00268ea7b68fcbc5b8a584de44ec3a1d3",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/cr/cl/cr_vl5_rr1.flac"
+    "sha256": "2de28cea7b3ed523c1fb2f268ea5de891571add0a7666c5e86bda34beb740628",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/center/top/sn_center_vl2_rr1.flac"
   },
-  "brd-hh-chik": {
+  "brd-sn-rimshot-oh-low": {
     "author": "Karoryfer Samples",
-    "bytes": 46287,
+    "bytes": 80431,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/hihat_14/chik/cl/ht_chik_vl5_rr1.flac",
+    "path": "Samples/snare_14/rimshot/oh/sn_rims_vl3_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "392467ae61eb072360cd357d3aad5b37a61d8875ee5eefa5b8318b6d3a1453be",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/cl/ht_chik_vl5_rr1.flac"
+    "sha256": "2a399ff0f286ba209ec414ceb1100ca0ae928249e309a854a00f2f0503883862",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/rimshot/oh/sn_rims_vl3_rr1.flac"
   },
-  "brd-hh-quarter": {
+  "brd-sn-rimshot-top-low": {
     "author": "Karoryfer Samples",
-    "bytes": 84032,
+    "bytes": 39738,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/hihat_14/qo/cl/ht_qo_vl4_rr1.flac",
+    "path": "Samples/snare_14/rimshot/top/sn_rims_vl3_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "061aca7d140a0b7c90a8ab7606436b38160ed16dfc366fda2bbc2f246d6cde51",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo/cl/ht_qo_vl4_rr1.flac"
+    "sha256": "db6c208aa4bdb51cee22e23ba3f64ca5c1218c353f805c7ad9c8e421a26959b5",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/rimshot/top/sn_rims_vl3_rr1.flac"
   },
-  "brd-hh-tight": {
+  "brd-sn-sidestick-oh-hi": {
     "author": "Karoryfer Samples",
-    "bytes": 34072,
+    "bytes": 85028,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/hihat_14/tc/cl/ht_tc_vl7_rr1.flac",
+    "path": "Samples/snare_14/sidestick/oh/sn_ss_vl3_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "e7bf4251a14a4f420dc2243466cf1eabdc43e9ac9984ff65d40eab5d010e548d",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/tc/cl/ht_tc_vl7_rr1.flac"
+    "sha256": "f14dd19c397d66d3af23aaf5346c7ba9354738b107c89a8609fac464908fd458",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/sidestick/oh/sn_ss_vl3_rr1.flac"
   },
-  "brd-kick-close": {
+  "brd-sn-sidestick-top-hi": {
     "author": "Karoryfer Samples",
-    "bytes": 41674,
+    "bytes": 42503,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/kick_24/kick/kick/k_vl14_rr1.flac",
+    "path": "Samples/snare_14/sidestick/top/sn_ss_vl3_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "3b2a6a82ab1faa9ef97f87fbc4f9dcbace81ea18149f6d7c1438da8b64f20ec3",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/kick_24/kick/kick/k_vl14_rr1.flac"
+    "sha256": "c968109e92644a97445ebbefe179f76c87c892fe3c4581adca6240ccb26967d9",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/sidestick/top/sn_ss_vl3_rr1.flac"
   },
-  "brd-kick-oh": {
+  "brd-sn-stir-btm": {
     "author": "Karoryfer Samples",
-    "bytes": 82366,
+    "bytes": 793988,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/kick_24/kick/oh/k_vl14_rr1.flac",
+    "path": "Samples/snare_14/bstir/btm/sn_stir_dl2_rr1.wav",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "b0bf6e73594b9fab70c744fc12d5195b1850ae0fb8d3b6458dba550dd23dafdd",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/kick_24/kick/oh/k_vl14_rr1.flac"
+    "sha256": "5bdcaea1757f99f9693712e8d84a1f4390507aea099e65eddfeb9e175a31c429",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/bstir/btm/sn_stir_dl2_rr1.wav"
   },
-  "brd-ride": {
+  "brd-sn-stir-oh": {
     "author": "Karoryfer Samples",
-    "bytes": 333198,
+    "bytes": 1587788,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/ride_22/rd/cl/rd_vl8_rr1.flac",
+    "path": "Samples/snare_14/bstir/oh/sn_stir_dl2_rr1.wav",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "7a1c6722de9e8cbf5fb16e6431803f8353dc5e8595cc2c5a9ddf7b6b3c809a72",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/rd/cl/rd_vl8_rr1.flac"
+    "sha256": "5e38f8e625d92f7f5ee4aa32bc41c3ecf208e94a4815e372761ef518633694e6",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/bstir/oh/sn_stir_dl2_rr1.wav"
   },
-  "brd-ride-bell": {
+  "brd-t14-brush-cl": {
     "author": "Karoryfer Samples",
-    "bytes": 213528,
+    "bytes": 40661,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/ride_22/bl/cl/rd_bl_vl4_rr1.flac",
+    "path": "Samples/tom_14/brush/cl/t14_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "db0f09bb4272c3533ca5e3235b80f5577d787aa8cd6ef23f5142d0e2f7467ff6",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/ride_22/bl/cl/rd_bl_vl4_rr1.flac"
+    "sha256": "32bc881f8de1de2628e0ca5dbe21f5edbf045504f2fd9027e2b01bf48a941aad",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_14/brush/cl/t14_b_vl4_rr1.flac"
   },
-  "brd-rimshot-oh": {
+  "brd-t14-brush-oh": {
     "author": "Karoryfer Samples",
-    "bytes": 85945,
+    "bytes": 79499,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/rimshot/oh/sn_rims_vl6_rr1.flac",
+    "path": "Samples/tom_14/brush/oh/t14_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "c69206fa16183379091fd55751692a6ad405dd9cbed8034f54eb24a8c5997cd1",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/rimshot/oh/sn_rims_vl6_rr1.flac"
+    "sha256": "943a5f153289387cddd2d2808c75874e277454aefcfcc941df3d428f0983756d",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_14/brush/oh/t14_b_vl4_rr1.flac"
   },
-  "brd-rimshot-top": {
+  "brd-t15-brush-cl": {
     "author": "Karoryfer Samples",
-    "bytes": 41601,
+    "bytes": 40746,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/rimshot/top/sn_rims_vl6_rr1.flac",
+    "path": "Samples/tom_15/brush/cl/t15_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "8e6bc770239c31e4c0545ae6147abf2cf396923283ff5ebeecaf02318cf3c1c8",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/rimshot/top/sn_rims_vl6_rr1.flac"
+    "sha256": "33c0e9c8bae3e4799c3989b34a690c3b4b52e07c99df0a300b66a5558741484e",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_15/brush/cl/t15_b_vl4_rr1.flac"
   },
-  "brd-sidestick-top": {
+  "brd-t15-brush-oh": {
     "author": "Karoryfer Samples",
-    "bytes": 43056,
+    "bytes": 78329,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/sidestick/top/sn_ss_vl4_rr1.flac",
+    "path": "Samples/tom_15/brush/oh/t15_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "b81e2102701952ed73eb8fcdb08d9e3ad5c055b822bd360e8b345f181436ad73",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/sidestick/top/sn_ss_vl4_rr1.flac"
+    "sha256": "9a347c06d64afeabe112f7d974be833c7cf226f2a545b42cef8be67ac010c511",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_15/brush/oh/t15_b_vl4_rr1.flac"
   },
-  "brd-snare-btm": {
+  "brd-t22-brush-cl": {
     "author": "Karoryfer Samples",
-    "bytes": 47692,
+    "bytes": 48270,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/center/btm/sn_center_vl10_rr1.flac",
+    "path": "Samples/tom_22/brush/cl/t22_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "d6e9b2276a5c06513fccfc22f8584c910979077792edd191ef467c6ae1ef41f5",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/center/btm/sn_center_vl10_rr1.flac"
+    "sha256": "d9d6c9ec3f24f4aebc423786d4d7b66739f03b9440424c72a3c8ac72a77f62af",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_22/brush/cl/t22_b_vl4_rr1.flac"
   },
-  "brd-snare-oh": {
+  "brd-t22-brush-oh": {
     "author": "Karoryfer Samples",
-    "bytes": 96160,
+    "bytes": 89361,
     "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/center/oh/sn_center_vl10_rr1.flac",
+    "path": "Samples/tom_22/brush/oh/t22_b_vl4_rr1.flac",
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "1ab31b465245225e0ec16bacedecd34f1bed1a57b2360dd0666fbefafb361525",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/center/oh/sn_center_vl10_rr1.flac"
+    "sha256": "b72d2958059130f435325786b85355581124c7ace58a79d15f8335a6b22bce22",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_22/brush/oh/t22_b_vl4_rr1.flac"
   },
-  "brd-snare-top": {
-    "author": "Karoryfer Samples",
-    "bytes": 46798,
-    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+  "dsm-a2_fa": {
+    "author": "D. Smolken (1958 Otto Rubner double bass)",
+    "bytes": 1135154,
+    "commit": "c2985eb647109d2a8f30a70071e3e163339d7396",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snare_14/center/top/sn_center_vl10_rr1.flac",
-    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "9b13c55f8804ec5d14a6a84c4f9fb47aaee2a83a546ae5b1914a8fdd858e05f5",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/snare_14/center/top/sn_center_vl10_rr1.flac"
+    "path": "pizz/pizz_a2_fa.wav",
+    "repo": "sfzinstruments/dsmolken.double-bass",
+    "sha256": "5ebd55859f7829d7d948fe8907bc48d3fb70b7af7fe9ba62870c51cf9e51e29f",
+    "url": "https://github.com/sfzinstruments/dsmolken.double-bass/blob/c2985eb647109d2a8f30a70071e3e163339d7396/pizz/pizz_a2_fa.wav"
   },
-  "brd-tom15": {
-    "author": "Karoryfer Samples",
-    "bytes": 49892,
-    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+  "dsm-d2_fa": {
+    "author": "D. Smolken (1958 Otto Rubner double bass)",
+    "bytes": 2016600,
+    "commit": "c2985eb647109d2a8f30a70071e3e163339d7396",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/tom_15/center/cl/t15_vl7_rr1.flac",
-    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "abb1d7d04d4d1641eb0839ea908ee0bccfbdf77c62e0239bdc47ab21d83ad463",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_15/center/cl/t15_vl7_rr1.flac"
+    "path": "pizz/pizz_d2_fa.wav",
+    "repo": "sfzinstruments/dsmolken.double-bass",
+    "sha256": "02404501bb3d561b6c67e4f3d993573729fbf0f6db40c8970c8cb0f8ce434704",
+    "url": "https://github.com/sfzinstruments/dsmolken.double-bass/blob/c2985eb647109d2a8f30a70071e3e163339d7396/pizz/pizz_d2_fa.wav"
   },
-  "brd-tom18": {
-    "author": "Karoryfer Samples",
-    "bytes": 51674,
-    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+  "fp-cajon-101": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 41371,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/tom_18/center/cl/t18_vl8_rr1.flac",
-    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "5ea672c055632d3aa3f7b9100477db64d95653960fd63985083b236b3e22ef18",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_18/center/cl/t18_vl8_rr1.flac"
+    "path": "samples/CajonFlamenco/101.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "c3fc40f9952aee1dbf9ca9e4ca2e716481df5a45cb97c08942363264d84a72fe",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/CajonFlamenco/101.flac"
   },
-  "brd-tom22": {
-    "author": "Karoryfer Samples",
-    "bytes": 63754,
-    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+  "fp-cajon-217": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 35681,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/tom_22/center/cl/t22_vl7_rr1.flac",
-    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
-    "sha256": "f6d79d3308ddcc994c17fe520dca9e2bba73838753bdb84c83bcc6e5d2613786",
-    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/tom_22/center/cl/t22_vl7_rr1.flac"
+    "path": "samples/CajonFlamenco/217.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "00bb55717050d68e2bda28dd5613c4a4af429565ecc3c026980789dcac48e1c9",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/CajonFlamenco/217.flac"
   },
-  "ggp-bobobo-bass": {
-    "author": "Karoryfer Samples",
-    "bytes": 162074,
-    "commit": "7452f62060cd3a468c78bc361d96a4dfb30879c9",
+  "fp-castanets": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 33134,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/bobobo/bobobo_bass_vl4_rr1.wav",
-    "repo": "sfzinstruments/karoryfer.gogodze-phu-vol-i",
-    "sha256": "d38de60a4d27bf9ce7fd8657d30a1f3da8a34a2c13f56222467ec93014bea776",
-    "url": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/blob/7452f62060cd3a468c78bc361d96a4dfb30879c9/Samples/bobobo/bobobo_bass_vl4_rr1.wav"
+    "path": "samples/Castanets/01.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "7350a715e632e4e2c6e1fd669d2dede1d65d9aa40fab333c1d51c13bd8cf9bb2",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Castanets/01.flac"
   },
-  "ggp-cajon-sl3": {
-    "author": "Karoryfer Samples",
-    "bytes": 163452,
-    "commit": "7452f62060cd3a468c78bc361d96a4dfb30879c9",
+  "fp-darbuka-pa": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 51947,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/cajon/dyn/cajon_sl3_vl3_rr1_dyn.wav",
-    "repo": "sfzinstruments/karoryfer.gogodze-phu-vol-i",
-    "sha256": "f784041f25047004b2a63eece7871c52ac5608d3a4afde504e1ceb959c83e06f",
-    "url": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/blob/7452f62060cd3a468c78bc361d96a4dfb30879c9/Samples/cajon/dyn/cajon_sl3_vl3_rr1_dyn.wav"
+    "path": "samples/Darbuka/pa_03_01.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "37a67a8a56003d65dacdbdacea3063134ef945d68a81aa64abeb0f704ac5f998",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Darbuka/pa_03_01.flac"
   },
-  "ggp-cajon-sr1": {
-    "author": "Karoryfer Samples",
-    "bytes": 122880,
-    "commit": "7452f62060cd3a468c78bc361d96a4dfb30879c9",
+  "fp-darbuka-tak": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 49634,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/cajon/dyn/cajon_sr1_vl3_rr1_dyn.wav",
-    "repo": "sfzinstruments/karoryfer.gogodze-phu-vol-i",
-    "sha256": "71b2904bdeb61ea2ac1a4fd1c6fe949750e8d5bd7556bb18af6666315ad43393",
-    "url": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/blob/7452f62060cd3a468c78bc361d96a4dfb30879c9/Samples/cajon/dyn/cajon_sr1_vl3_rr1_dyn.wav"
+    "path": "samples/Darbuka/tak_02_01.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "f0cd311bc94c5508330712f6e8153496a5a4c5e1d0cd0143b52bcfcfd9d9d37d",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Darbuka/tak_02_01.flac"
   },
-  "jr-b3": {
-    "attribution": "Samples based on jRhodes3d - https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "fp-eggshaker-fast": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 36280,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/EggShaker/fast_01.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "fbcca3c038ce2fd2cd8f8d051b696c3cfa76ee10696bfef4bb8fa099ef9527e2",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/EggShaker/fast_01.flac"
+  },
+  "fp-handclap": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 36466,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/HandClap/01_02.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "7250c9c9cadadbd77550ae1067b3966a914b1c8c19d64b520b9a04040f20fb7d",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/HandClap/01_02.flac"
+  },
+  "fp-maracas": {
+    "author": "FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL)",
+    "bytes": 44402,
+    "commit": "e54eb2912a0d6d4444ab205d52f778e27da0fc96",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/Maracas/01_01.flac",
+    "repo": "freepats/world-percussion",
+    "sha256": "d6b97acc149e0fc9b9113ad72b80798412e59ae193c1517a4150ef9160a914ad",
+    "url": "https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Maracas/01_01.flac"
+  },
+  "fs-13b_rimshot-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 81235,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/13b_rimshot/oh/sn_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "2453ce3e9c5fbb69b5e28dc416b5e26f55ec658028ef0296934b7ffc2e337826",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/13b_rimshot/oh/sn_vl5_rr1.flac"
+  },
+  "fs-13b_rimshot-top": {
+    "author": "Karoryfer Samples",
+    "bytes": 38735,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/13b_rimshot/top/sn_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "d638e1944d408699ec293ba842513d3b6a5bbe62dc30b4fec2865414623e763e",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/13b_rimshot/top/sn_vl5_rr1.flac"
+  },
+  "fs-14s_basic-oh-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 82056,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/14s_basic/oh/sn_vl1_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "4404b1ee571d0ace731bc799890928862034ce27b58126a7326bdc2ef63a998d",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/14s_basic/oh/sn_vl1_rr1.flac"
+  },
+  "fs-14s_basic-oh-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 99865,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/14s_basic/oh/sn_vl9_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "7f007d57a096475d471101ed5dbd0701c5c9222de6f766685afb4dd3862bdbe8",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/14s_basic/oh/sn_vl9_rr1.flac"
+  },
+  "fs-14s_basic-top-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 42094,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/14s_basic/top/sn_vl1_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "0ec6ee033c2d83b7cd20700cc6afc87341ea58f734bbdedf8f48108417bd3693",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/14s_basic/top/sn_vl1_rr1.flac"
+  },
+  "fs-14s_basic-top-max": {
+    "author": "Karoryfer Samples",
+    "bytes": 49188,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/14s_basic/top/sn_vl9_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "597f87d99299c0af8024bded1aa14aaad4d5cdc23b6dce91ce10a268c949c801",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/14s_basic/top/sn_vl9_rr1.flac"
+  },
+  "fs-20m_tight-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 226913,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/20m_tight/oh/sn_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "423b94744ce4af9e003acb1fc967695fbe239df658f8519b18981a7cff2e56dd",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/oh/sn_vl5_rr1.flac"
+  },
+  "fs-20m_tight-oh-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 218408,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/20m_tight/oh/sn_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "89a365f2526543ceae1b928755d481607467ec5cdd675df13a9562935b0266e5",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/oh/sn_vl2_rr1.flac"
+  },
+  "fs-20m_tight-top": {
+    "author": "Karoryfer Samples",
+    "bytes": 115640,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/20m_tight/top/sn_vl5_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "74efc89042508ee68349f87d911857a75c2fdd846b1640731ce752e3d076754d",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/top/sn_vl5_rr1.flac"
+  },
+  "fs-20m_tight-top-low": {
+    "author": "Karoryfer Samples",
+    "bytes": 112219,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/20m_tight/top/sn_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "f5845e89a7ee495afb50422781f35fb4a2a86ad464b974918479ad0de09e2846",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/top/sn_vl2_rr1.flac"
+  },
+  "fs-clap-stack": {
+    "author": "Karoryfer Samples",
+    "bytes": 99778,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/xtra_claps/clap_stack_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "605ccc83f371308abf697732257c34acc72a80b8330d2f2a0434ec70d1426020",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/xtra_claps/clap_stack_rr1.flac"
+  },
+  "fs-tamb": {
+    "author": "Karoryfer Samples",
+    "bytes": 81565,
+    "commit": "9151c2d79fcbb73c65d63f78918d4ba7abc91a81",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/xtra_tamb/tamb_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.frankensnare",
+    "sha256": "291898bbebedba3e0b1e219af3798278828edef6c5c2866231b7fc2ee5dcb5bb",
+    "url": "https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/xtra_tamb/tamb_vl4_rr1.flac"
+  },
+  "hang-a3": {
+    "author": "FreePats project (Gonzalo and Roberto; performed by Mar)",
+    "bytes": 208473,
+    "commit": "fdeca2ec981ab374607f250bccb1452b531ac13a",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/A3_01.flac",
+    "repo": "freepats/hang-D-minor",
+    "sha256": "38e5ec3b11718bebd6c97b8793d61e37b978b46bf43b67dd8bb268bc55f07942",
+    "url": "https://github.com/freepats/hang-D-minor/blob/fdeca2ec981ab374607f250bccb1452b531ac13a/samples/A3_01.flac"
+  },
+  "hang-d4": {
+    "author": "FreePats project (Gonzalo and Roberto; performed by Mar)",
+    "bytes": 357647,
+    "commit": "fdeca2ec981ab374607f250bccb1452b531ac13a",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/D4_01.flac",
+    "repo": "freepats/hang-D-minor",
+    "sha256": "cb1567a9083c62ea68b9684ae1f3207b410f5cf87b8d2de11c5297edf1f50dd7",
+    "url": "https://github.com/freepats/hang-D-minor/blob/fdeca2ec981ab374607f250bccb1452b531ac13a/samples/D4_01.flac"
+  },
+  "hang-f4": {
+    "author": "FreePats project (Gonzalo and Roberto; performed by Mar)",
+    "bytes": 336219,
+    "commit": "fdeca2ec981ab374607f250bccb1452b531ac13a",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "samples/F4_01.flac",
+    "repo": "freepats/hang-D-minor",
+    "sha256": "911fb657b02f306f6e90602a1a8f8ac498cd8437b61ae74042e7e66b68500bac",
+    "url": "https://github.com/freepats/hang-D-minor/blob/fdeca2ec981ab374607f250bccb1452b531ac13a/samples/F4_01.flac"
+  },
+  "jr-b3-v3": {
     "author": "Jeffrey Learman",
     "bytes": 312602,
     "commit": "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0",
@@ -330,8 +692,7 @@
     "sha256": "2179456a26e63bcb85ecbf41dc66fbc70fa0f9f403903862a4d0c674b4f8f9c0",
     "url": "https://github.com/sfzinstruments/jlearman.jRhodes3d/blob/4508215a0ec6613a2af19d6f4dc7b329e0e7bba0/jRhodes3d-mono/A_059__B3_3.flac"
   },
-  "jr-d3": {
-    "attribution": "Samples based on jRhodes3d - https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "jr-d3-v3": {
     "author": "Jeffrey Learman",
     "bytes": 453110,
     "commit": "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0",
@@ -342,8 +703,7 @@
     "sha256": "4a53ea8d27ff13ab851d52ed47f4653332c8b58127566816ca66638035e3bdcf",
     "url": "https://github.com/sfzinstruments/jlearman.jRhodes3d/blob/4508215a0ec6613a2af19d6f4dc7b329e0e7bba0/jRhodes3d-mono/A_050__D3_3.flac"
   },
-  "jr-d4": {
-    "attribution": "Samples based on jRhodes3d - https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "jr-d4-v3": {
     "author": "Jeffrey Learman",
     "bytes": 408189,
     "commit": "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0",
@@ -354,8 +714,7 @@
     "sha256": "80526fdb708accd386699e1cc9201a2103dbc3bf1e58bf12e27d8c8073645037",
     "url": "https://github.com/sfzinstruments/jlearman.jRhodes3d/blob/4508215a0ec6613a2af19d6f4dc7b329e0e7bba0/jRhodes3d-mono/A_062__D4_3.flac"
   },
-  "jr-g3": {
-    "attribution": "Samples based on jRhodes3d - https://github.com/sfzinstruments/jlearman.jRhodes3d",
+  "jr-g3-v3": {
     "author": "Jeffrey Learman",
     "bytes": 487949,
     "commit": "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0",
@@ -377,60 +736,610 @@
     "sha256": "2475b600fae4653310a7c9da3313c333cb9733a5b508e3b8708d0bd78f839c22",
     "url": "https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/blob/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples/darkblack/reg/darkblack_c3_f_rr1.wav"
   },
-  "vd-agogo": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 98708,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+  "kbb-bass-g2": {
+    "author": "Karoryfer Samples",
+    "bytes": 661580,
+    "commit": "6e7d674cdb41be7a54dbccb15472401ad01099b9",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/agogo/Agogo_High_v3_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "69793df5cdce715beee6367d1b45658c34671658435f155937947c1abc3f0fb1",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/agogo/Agogo_High_v3_rr1_Close.wav"
+    "path": "Samples/darkblack/reg/darkblack_g3_f_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.black-and-blue-basses",
+    "sha256": "018376f19d3c68ad4530eebcc0f54dce79dfdd877532abe16fd84472d0c93462",
+    "url": "https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/blob/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples/darkblack/reg/darkblack_g3_f_rr1.wav"
   },
-  "vd-bongo-hi": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 102656,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+  "sw-cajon-front": {
+    "author": "Karoryfer Samples",
+    "bytes": 88276,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/bongoh/BongoH_Hit1_v3_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "880e607f7e2c62c9f0bd362259c990114165791ff08b99185c6d68acc54713d2",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/bongoh/BongoH_Hit1_v3_rr1_Close.wav"
+    "path": "Samples/cajon_kick/cajon_kick_vl12_rr1_front.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "45e19b9f5117ebca8292a4f2a191d453a8b80dfdf0636cd2afb8358713e9ee61",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/cajon_kick/cajon_kick_vl12_rr1_front.wav"
   },
-  "vd-cabasa": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 86900,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+  "sw-cajon-rear": {
+    "author": "Karoryfer Samples",
+    "bytes": 88276,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/cabasa/Cabasa1_Rub_v2_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "9d3b32fb741cc27eb4df59c8588ec9ea900440bddd2f3248d65a172af7a63e05",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/cabasa/Cabasa1_Rub_v2_rr1_Close.wav"
+    "path": "Samples/cajon_kick/cajon_kick_vl12_rr1_rear.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "b40225f45911470958d30d3062ae93a79ee57253e5239e32faa8ce5daa7ce173",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/cajon_kick/cajon_kick_vl12_rr1_rear.wav"
   },
-  "vd-conga": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 115558,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+  "sw-crash": {
+    "author": "Karoryfer Samples",
+    "bytes": 352876,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/conga/Conga_22_HitN_101_127_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "eb64d3feb973a8d704b4d7c5a19898807bd0754239edbec0ba1fddeb8f60e158",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/conga/Conga_22_HitN_101_127_rr1_Close.wav"
+    "path": "Samples/crash/crash_vl7_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "032148e2623acb34ca25d7a7569abe4258c3dd05543bbe0b1a9e0ca3adfe77b4",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/crash/crash_vl7_rr1.wav"
   },
-  "vd-cowbell": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 83002,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+  "sw-darbouka-hi": {
+    "author": "Karoryfer Samples",
+    "bytes": 132376,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
     "licence": "CC0-1.0",
     "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/cowbell/Cowbell1_Normal_v3_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "da608770ee5ef4dc17e9527b7b69254024e601bfa7745a7f97c33001dd163e47",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/cowbell/Cowbell1_Normal_v3_rr1_Close.wav"
+    "path": "Samples/darbouka/darbouka_vl12_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "6f24d6aa9f6846199746a5df4369b594e7e957cc3e83c93512309d2b2a369cbb",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/darbouka/darbouka_vl12_rr1.wav"
+  },
+  "sw-djembe-hi": {
+    "author": "Karoryfer Samples",
+    "bytes": 176476,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/djembe/djembe_vl12_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "2ad1af94f007beffc6c46377027e1114720bcc39018534351e389e9a546abf32",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/djembe/djembe_vl12_rr1.wav"
+  },
+  "sw-hat_foot": {
+    "author": "Karoryfer Samples",
+    "bytes": 88434,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hat_foot/hh_foot_vl5_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "b07a97ba0afe294450724cd09696becb26b9b90de7884cc352bedf0ae60b7570",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_foot/hh_foot_vl5_rr1.wav"
+  },
+  "sw-hat_half": {
+    "author": "Karoryfer Samples",
+    "bytes": 264742,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hat_half/hh_half_vl5_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "2d3ad28561f45dff7bc5b51ac7ccd2c51474eaef9690dde2736fd8c39d433694",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_half/hh_half_vl5_rr1.wav"
+  },
+  "sw-hat_open": {
+    "author": "Karoryfer Samples",
+    "bytes": 300022,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hat_open/hh_open_vl8_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "a65388325cb14f6e757dae101debaeae7cf2536ed3de494741a9444a4f6435c8",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_open/hh_open_vl8_rr1.wav"
+  },
+  "sw-hat_tight": {
+    "author": "Karoryfer Samples",
+    "bytes": 88244,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hat_tight/hh_tight_vl8_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "7a7a6858afc9e476a1d3a78c1e49f9a8df379edf6a8ca89f1a95b55f185b081b",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_tight/hh_tight_vl8_rr1.wav"
+  },
+  "sw-ride": {
+    "author": "Karoryfer Samples",
+    "bytes": 617712,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/ride/ride_vl8_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "e1dc40ba3c4b799b9a8f3267175472435ed435ac242c2a6a8d7af1756b2b44bb",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/ride/ride_vl8_rr1.wav"
+  },
+  "sw-snare-edge-top": {
+    "author": "Karoryfer Samples",
+    "bytes": 143922,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/snare_edge/snare_edge_vl9_rr1_top.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "c608ee9e307b4555e1a07f75017920858e6c1ab7f7219fbdd53eba599ddab7e3",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/snare_edge/snare_edge_vl9_rr1_top.wav"
+  },
+  "sw-tom_floor": {
+    "author": "Karoryfer Samples",
+    "bytes": 176476,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/tom_floor/tom_floor_vl7_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "38dd25c71adcd49295b26605ae8ee1d025ce8870065b7ddc2ce019035b2c2ccb",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/tom_floor/tom_floor_vl7_rr1.wav"
+  },
+  "sw-tom_mhi": {
+    "author": "Karoryfer Samples",
+    "bytes": 176476,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/tom_mhi/tom_mhi_vl5_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "75234d3c3e5477018bd8931ddb894a032da7d1dcaf3bff5a911b741e4ad5970a",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/tom_mhi/tom_mhi_vl5_rr1.wav"
+  },
+  "sw-tom_mlow": {
+    "author": "Karoryfer Samples",
+    "bytes": 176476,
+    "commit": "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/tom_mlow/tom_mlow_vl7_rr1.wav",
+    "repo": "sfzinstruments/karoryfer.swirly-drums",
+    "sha256": "2d8e55009a1b9284e6ea3a61419509a5f8ad9fb35c8b10bcc6eef17e0b1efb9a",
+    "url": "https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/tom_mlow/tom_mlow_vl7_rr1.wav"
+  },
+  "un-crash-bow": {
+    "author": "Karoryfer Samples",
+    "bytes": 221684,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/c16/cl/rr1/cr_bow_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "4dddf377dd92b846152164f2f181c0d975d2ed05e3d468658e60fd82030a7b0d",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/c16/cl/rr1/cr_bow_vl3_rr1.flac"
+  },
+  "un-crash-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 442708,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/c16/oh/rr1/cr_bow_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "e272ba8d32be4d397110c9d8cb6bbf928314a5badeaef7925d9034e87acb0613",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/c16/oh/rr1/cr_bow_vl3_rr1.flac"
+  },
+  "un-hh-open_tip": {
+    "author": "Karoryfer Samples",
+    "bytes": 245087,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/h14/cl/rr1/hh_open_tip_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "0251bce7c76e1de34eba863a47cbe5d2c543b226083ee71fed60cf7cc8cb214a",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/h14/cl/rr1/hh_open_tip_vl4_rr1.flac"
+  },
+  "un-hh-quarter_tip": {
+    "author": "Karoryfer Samples",
+    "bytes": 146808,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/h14/cl/rr1/hh_quarter_tip_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "350facde03ee3131dd5bb30d615220b00c6fa6848ce627343e1da44d0f096ae8",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/h14/cl/rr1/hh_quarter_tip_vl3_rr1.flac"
+  },
+  "un-hh-tight_tip": {
+    "author": "Karoryfer Samples",
+    "bytes": 42249,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/h14/cl/rr1/hh_tight_tip_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "03c2f315b5edea5e1437d6df57f9458e8e21fa441a85ad712fe2de500617dd80",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/h14/cl/rr1/hh_tight_tip_vl3_rr1.flac"
+  },
+  "un-k20-clean-in": {
+    "author": "Karoryfer Samples",
+    "bytes": 44139,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/in/rr1/kick_clean_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "680de4fcac92e3710aca0d0f43bf13d491757666d6ab5dc27d22e995c1908abc",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/in/rr1/kick_clean_vl7_rr1.flac"
+  },
+  "un-k20-clean-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 90867,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/oh/rr1/kick_clean_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "ca0f00788088ce4fb1fc86a2dab2c7d8dcccd9191521f0bd3909aee44d74c659",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/oh/rr1/kick_clean_vl7_rr1.flac"
+  },
+  "un-k20-clean-out": {
+    "author": "Karoryfer Samples",
+    "bytes": 48658,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/out/rr1/kick_clean_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "5e7dd81b3b21d9d0c02ef20ca592544e45de322e26b248e42962000efdaeae03",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/out/rr1/kick_clean_vl7_rr1.flac"
+  },
+  "un-k20-dirty-in": {
+    "author": "Karoryfer Samples",
+    "bytes": 47846,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/in/rr1/kick_dirty_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "551fdcbedd288fbc2e19c93b303820ae94201c0340cc92ec41f938eaa0bb65f5",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/in/rr1/kick_dirty_vl7_rr1.flac"
+  },
+  "un-k20-dirty-oh": {
+    "author": "Karoryfer Samples",
+    "bytes": 97742,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/oh/rr1/kick_dirty_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "2b63a4db425243e73dec82c47fed773a40cd922cfd087a9f3322d58e0ca02dbe",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/oh/rr1/kick_dirty_vl7_rr1.flac"
+  },
+  "un-k20-dirty-out": {
+    "author": "Karoryfer Samples",
+    "bytes": 50409,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/k20/out/rr1/kick_dirty_vl7_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "2e7a2d25fc78e0b3f20582925b59b1ee8ce95554f720c4408393db90aa5f4d0c",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/k20/out/rr1/kick_dirty_vl7_rr1.flac"
+  },
+  "un-ride-bell": {
+    "author": "Karoryfer Samples",
+    "bytes": 216917,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/r20/cl/rr1/ride_bell_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "13b069bc514578ea85a6a410c10dd275f21e59fed886b5f5ae0911f201a6b17c",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/r20/cl/rr1/ride_bell_vl3_rr1.flac"
+  },
+  "un-ride-bow": {
+    "author": "Karoryfer Samples",
+    "bytes": 366480,
+    "commit": "9bf75c2a1392f190cd1c264645653629f0b3a097",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/r20/cl/rr1/ride_bow_vl4_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.unruly-drums",
+    "sha256": "c7cc8348b27a6d93e40a0a2968d38e0f129583a1dff0c538939942ed0c9563e1",
+    "url": "https://github.com/sfzinstruments/karoryfer.unruly-drums/blob/9bf75c2a1392f190cd1c264645653629f0b3a097/Samples/r20/cl/rr1/ride_bow_vl4_rr1.flac"
+  },
+  "vcsl-agogo-high": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 200936,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Agogo Bells/Agogo_High_v2_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "f74a3100634a4372f2e2f81adf2f6a7839861ec4dcf13291001a3268e37806de",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Agogo%20Bells/Agogo_High_v2_rr1_Mid.wav"
+  },
+  "vcsl-agogo-low": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 431804,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Agogo Bells/Agogo_Low_v2_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "36fb0e28c0ba39336082902d299a5b2d20b9f5f0cb448cb64e4b13837b896eea",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Agogo%20Bells/Agogo_Low_v2_rr1_Mid.wav"
+  },
+  "vcsl-bongo-h": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 205208,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Bongos/BongoH_Hit1_v3_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "e93ed5c0fbafc3f122ced7c56c3f08021d8616e96c81c42aa62c5f368111d001",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Bongos/BongoH_Hit1_v3_rr1_Mid.wav"
+  },
+  "vcsl-bongo-l": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 209224,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Bongos/BongoL_Hit1_v3_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "07986a1bc54b31dafd9c7dc250e42a613977b320b33b2e4652d21332064de4eb",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Bongos/BongoL_Hit1_v3_rr1_Mid.wav"
+  },
+  "vcsl-cabasa-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 143312,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "0290fec6f2e39d3757c6d69562ef50d47c4ec7da2e2947110e7738896b4f378d",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav"
+  },
+  "vcsl-claps-rr1": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 141974,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "4c9f3fe4a34733b9be6ed9ce5e5aad48b19c1029ae9c6dd1b96294a847539e3f",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav"
+  },
+  "vcsl-claps-rr3": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 132222,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Claps/Clap_rr3.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "e8c13dc41f31b479f8e3ec49e9dfc49c17d299cce36eedb657fe170f0e6fcb44",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claps/Clap_rr3.wav"
+  },
+  "vcsl-claves1": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 228764,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "12285f65ed125f4140d1e8a86b2d6a08bf3283b7bf30c10d68290b8e8230a927",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav"
+  },
+  "vcsl-conga-fm": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 159004,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Conga/Conga_HitFM_v2_rr1_Sum.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "1a24a11a7dae6fdc05405a706768a5b6d96ad534c95bee5d451aa49eedd84855",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Conga/Conga_HitFM_v2_rr1_Sum.wav"
+  },
+  "vcsl-conga-n": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 231124,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Conga/Conga_HitN_v3_rr1_Sum.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "664365ac735d819c69cabbbae8a78d225fa73059e698ad8ca292c46cc03c6961",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Conga/Conga_HitN_v3_rr1_Sum.wav"
+  },
+  "vcsl-darbuka1": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 221192,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "9775c01e17a2713c239c552b63c3b6e9068f782c70128737390f8508f14cffb0",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav"
+  },
+  "vcsl-framedrum-l-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 637712,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "e0fa5a60d459df12fa2e79080fc2db514e58a70a47d3300c5363d6ad113dfd0c",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Frame%20Drum/HDrumL_Hit_v3_rr1_Sum.wav"
+  },
+  "vcsl-gong1-2-mp": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 3436622,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Gong 1/gong_2_mp.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "8539b652ff19860549b705535ef7535e8255a675abf2f5a2429fc9eea59fb96e",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Gong%201/gong_2_mp.wav"
+  },
+  "vcsl-guiro-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 226344,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Guiro/Guiro_Hit_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "e7d4bf1c28521e3410d710688a576f2fe5f6c5339e754417ae3c1a46a386cf42",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Guiro/Guiro_Hit_rr1_Mid.wav"
+  },
+  "vcsl-kalimba-tz-cs3": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 925192,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Plucked Idiophones/Kalimba, Tanzania/MBira3_pluck_Main_C#3_k16_50_100_rr2.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "8bf3cbb5812176bd37529babb994123667fa410a837159549795e573e59b8906",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Plucked%20Idiophones/Kalimba%2C%20Tanzania/MBira3_pluck_Main_C%233_k16_50_100_rr2.wav"
+  },
+  "vcsl-shaker-large-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 230676,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Shaker, Large/LShaker_Hit_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "0d3d62742a6c01ec8b8812faee945eaa2e75bfe02f83df3cc622ba7f00213ddf",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Hit_rr1_Mid.wav"
+  },
+  "vcsl-slit-hi": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 267984,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Slit Drum/LogDrumHi_MedM_v3_rr1_Sum.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "e56b10659b821bbf4eeb3cc371f42ea60414adcbd66ad0ead9e7a62cdd11fe3f",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Slit%20Drum/LogDrumHi_MedM_v3_rr1_Sum.wav"
+  },
+  "vcsl-tamb1-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 293256,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "885ebf1d70f8e888f576682e4e4112b92b69649162f392c83b3379c91a09cf41",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Tambourine%201/Tamb1_Hit_v2_rr1_Mid.wav"
+  },
+  "vcsl-tamb2-hit": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 257716,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Tambourine 2/Tamb2_Hit_v2_rr2_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "b9bb7020852c91add8bb12754c8e71e231e5e7d8dd6553face1fc60c689187ff",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Tambourine%202/Tamb2_Hit_v2_rr2_Mid.wav"
+  },
+  "vcsl-tamb2-shake": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 186804,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Tambourine 2/Tamb2_Shake_rr3_Mid.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "af9eb210ae8a8e8a6af9e65253e04e65c5c55ab8858b09d89d995527f36423c1",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Tambourine%202/Tamb2_Shake_rr3_Mid.wav"
+  },
+  "vcsl-triangle-p": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 1778866,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Triangles/Legacy/2/triangle2_hit_p.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "53749d16d1428f5e4720b87417534071494a7afabb6bc9c174f238d39940a788",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Triangles/Legacy/2/triangle2_hit_p.wav"
+  },
+  "vcsl-tx-fmpiano-c4-vl2": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 941536,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Electrophones/TX81Z/FM Piano/FMPiano_C4_vl2.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "7578fbb7b8203d1cfdcff1f3cbb74f158e183d810faa52dfb3656114e33fa595",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Electrophones/TX81Z/FM%20Piano/FMPiano_C4_vl2.wav"
+  },
+  "vcsl-tx-fmpiano-c5-vl2": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 664615,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Electrophones/TX81Z/FM Piano/FMPiano_C5_vl2.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "b5d604f62d61b427214a34bef34974a9cb0bc3ac216b16f1e7ebf6ab27969d40",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Electrophones/TX81Z/FM%20Piano/FMPiano_C5_vl2.wav"
+  },
+  "vcsl-upright-yamaha-c3-vl1": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 3458012,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Chordophones/Zithers/Upright Piano, Yamaha/Sustains/Upright1_Sus_C3_vl1_rr1.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "a22976e015b2a4826bd67512eb9b62cc734cc6ef790255f37b683bf56cfe0256",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_C3_vl1_rr1.wav"
+  },
+  "vcsl-upright-yamaha-g2-vl1": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 2953694,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Chordophones/Zithers/Upright Piano, Yamaha/Sustains/Upright1_Sus_G2_vl1_rr1.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "9205ca35e2da43b3957b01c437294a24ab3c062ed9b58203b63ad95f4e15461f",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_G2_vl1_rr1.wav"
+  },
+  "vcsl-woodblock-click3": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 244570,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Woodblock/wood_click3_vl2.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "eb93ee3fa02d66588a48b34d8b686638dd4e90433c8c75f2397a3dbc35c61d10",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Woodblock/wood_click3_vl2.wav"
+  },
+  "vcsl-woodblock-f": {
+    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
+    "bytes": 497338,
+    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr1.wav",
+    "repo": "sgossner/VCSL",
+    "sha256": "86b690a393ad62d65dc6832948adb0cc164fe22f544a8065809f000c65d615fc",
+    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Woodblock/wood_click_f_rr1.wav"
   },
   "vd-kickmic-kick": {
     "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
@@ -442,434 +1351,5 @@
     "repo": "sfzinstruments/virtuosity_drums",
     "sha256": "27b2a5a46b0c361f5712c76f577076270edbb019c9c9df5b4de2d25e853ed52d",
     "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl4_rr1.flac"
-  },
-  "vd-lofi-crash": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 840839,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/crash/lofi_crash_crash_vl2_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "915edbe3736d05964ca14fd25d5a05ca59c92ad8b517b570a9ff6d312c197a7c",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/crash/lofi_crash_crash_vl2_rr1.flac"
-  },
-  "vd-lofi-crossstick": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 178426,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/snare/lofi_snare_crossstick_vl12.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "7e51820d757dea7f450257be248f8999dd1080e126fa7e84d2d053156b68d457",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/snare/lofi_snare_crossstick_vl12.flac"
-  },
-  "vd-lofi-hh-closed": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 48573,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/hh/lofi_hh_closed_vl3_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "8c30254d1257b07f5964a48ad6b7f3605d6ad52c5ca12d182c1f42c20ae6eb96",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/hh/lofi_hh_closed_vl3_rr1.flac"
-  },
-  "vd-lofi-hh-half": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 139674,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/hh/lofi_hh_half_vl3_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "85c8c489c4690f71b41ca7d7f8105f4cc13d87114922680fdc4ca6113114c197",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/hh/lofi_hh_half_vl3_rr1.flac"
-  },
-  "vd-lofi-hh-pedal": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 147480,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/hh/lofi_hh_pedal_vl3_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "38ebf6726476bf179f9cc1820a5424faabde77296349d50a3189cadfc34112bc",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/hh/lofi_hh_pedal_vl3_rr1.flac"
-  },
-  "vd-lofi-htom": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 115691,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/htom/lofi_htom_center_vl12.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "fdae86be40e90e584bb135bbebac82c9090cac3e56ad64f47b22e6d0dcae8681",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/htom/lofi_htom_center_vl12.flac"
-  },
-  "vd-lofi-kick": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 191251,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/kick/lofi_kick_snoff_vl4_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "7bfeb2c52182375a5530c138a9612289b909e163d3e05e85cf39fd369c2cb632",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/kick/lofi_kick_snoff_vl4_rr1.flac"
-  },
-  "vd-lofi-ltom": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 294282,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/ltom/lofi_ltom_center_vl12.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "7cfce772b6a3cd0854f92418701acfd87c836f0c662735a382a7d8c34d733415",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/ltom/lofi_ltom_center_vl12.flac"
-  },
-  "vd-lofi-ride": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 529795,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/ride/lofi_ride_ride_vl3_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "06712de1d9b6294e53c1ca1b7d032a4481994dda9aff42be2a6a6cd1bbe492b1",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/ride/lofi_ride_ride_vl3_rr1.flac"
-  },
-  "vd-lofi-snare": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 133909,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/lofi/snare/lofi_snare_center_vl30.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "c52976116b906105df82b4fbd3ebafc1d1ab9617d9d1b34555bb2782dbda6db5",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/snare/lofi_snare_center_vl30.flac"
-  },
-  "vd-oh-ride": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 945050,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/oh/ride/oh_ride_ride_vl3_rr1.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "855f22d2408439f7944c056dab306003b8fc172310c92b37b63a6aef21aa4f5c",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/oh/ride/oh_ride_ride_vl3_rr1.flac"
-  },
-  "vd-shaker": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 138788,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/shaker/LShaker_Shake1D_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "b3aa3914ef344f3f4fffedb1aa7ccaae20db2d43a8386848c7944fadfed73e63",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1D_rr1_Close.wav"
-  },
-  "vd-snaremic-snare": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 103494,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/snaremic/snare/snaremic_snare_center_vl30.flac",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "1cce17dabeb1654657ef3426686e8445967285689de32aec803eceda2bbb455a",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_center_vl30.flac"
-  },
-  "vd-tambourine": {
-    "author": "Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston)",
-    "bytes": 127086,
-    "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Samples/perc/close/tambourine/Tamb1_Shake_rr1_Close.wav",
-    "repo": "sfzinstruments/virtuosity_drums",
-    "sha256": "14f76ae3873d766b9f0632e8bca5ce106f94515d070def4d7c1bf24836ddd83d",
-    "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/tambourine/Tamb1_Shake_rr1_Close.wav"
-  },
-  "vsco-bassdrum": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 947896,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/BDrumNewhit_v6_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "bb8966b0478cf77e3ed7e484fcfb212c1b9df356cc9a56017e1d3b4c5f6341bc",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/BDrumNewhit_v6_rr1_Sum.wav"
-  },
-  "vsco-brakedrum": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 299416,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/BrakeDrum1_Hammer_v3_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "612fe89b182a6c6b7754d8788c7a0b6b97b585ab49b16bb89065c1f3a22b98c5",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/BrakeDrum1_Hammer_v3_Sum.wav"
-  },
-  "vsco-claves": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 228764,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Claves1_Hit_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "5561306630b21fd9c0bfaf843c36bff29c90ea1bf84ee03c95b8996af24c0a4b",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Claves1_Hit_v3_rr1_Sum.wav"
-  },
-  "vsco-conga": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 231124,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Conga-HitN_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "664365ac735d819c69cabbbae8a78d225fa73059e698ad8ca292c46cc03c6961",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Conga-HitN_v3_rr1_Sum.wav"
-  },
-  "vsco-cowbell": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 204528,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Cowbell1_Hit_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "9904e9c62e9a15258742095d1c48f0fac7d13ce3bcf242823912b17f3fabd7b7",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Cowbell1_Hit_v3_rr1_Sum.wav"
-  },
-  "vsco-crash-ff": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 1772758,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/cymbal-crash1_ff_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "3b848fe459fcb398a78d77fe6c3f78e6b693bedeaeecbd029eeff6799452b98f",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/cymbal-crash1_ff_rr1.wav"
-  },
-  "vsco-gong": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 5433094,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/gongHit_f.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "348226a7aceea02fa2d508f329283ea0329d76d21afa6f5a56af95bfaa037048",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/gongHit_f.wav"
-  },
-  "vsco-guiro": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 234316,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Guiro-Hit_v1_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "9416a82940edb5bb966f38508d3b8cd5d07392759e4eaa88c6b050fe4b9ab23c",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Guiro-Hit_v1_rr1_Sum.wav"
-  },
-  "vsco-horn-c3": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 280932,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Brass/F Horn/stac/MOHorn_stac_C3_v3_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "7ea5a48590310d32b29aa3046f7ca2708b8f233067352001e6043095d6dac1b6",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/F%20Horn/stac/MOHorn_stac_C3_v3_rr1.wav"
-  },
-  "vsco-logdrum-hi": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 267984,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/LogDrumHi_MedM_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "e56b10659b821bbf4eeb3cc371f42ea60414adcbd66ad0ead9e7a62cdd11fe3f",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/LogDrumHi_MedM_v3_rr1_Sum.wav"
-  },
-  "vsco-maraca": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 140170,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "VSCO 1 Percussion/varWood/maraca1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "330d01743fa4069a4544b2665bd87f5d468d4d4c55572880b9c744cd1dc12fbc",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/maraca1.wav"
-  },
-  "vsco-marimba-b3": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 1585778,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "a329138008daae1c03652822d7079c0e1e9941071b8c22195e1985f0c685fdeb",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav"
-  },
-  "vsco-quinto": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 207412,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Quinto-HitN_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "07fe0922f97a57969a3cbb706126de2d09d23f42f6390a9a9adac027d7741c7e",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Quinto-HitN_v3_rr1_Sum.wav"
-  },
-  "vsco-slapstick": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 346222,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "VSCO 1 Percussion/varWood/slapstick1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "e73b38bf43b385d95e2c790e7424526a91af8d1cdf484002912a4a8eabe73300",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/slapstick1.wav"
-  },
-  "vsco-suscymbal-cresc": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 2121550,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/susCymb1-cresc-Short_v1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "69be3ba323fffc6d012602274f61dfd40519ca9b908a1bfe0926bbd0dd526983",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/susCymb1-cresc-Short_v1.wav"
-  },
-  "vsco-suscymbal-hit": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 2046894,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/susCymb1-hit_f_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "42a8ece91eccec9b7063793e6644d037a9005c01d5b76f6bec358e8d53fb92a5",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/susCymb1-hit_f_rr1.wav"
-  },
-  "vsco-tambourine": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 293256,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Tamb1-Hit_v2_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "7bfc01a7d8b51bcc0a2e3dab986de8e06980d136f0ad645b798820d8ecd5eb37",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Tamb1-Hit_v2_rr1_Sum.wav"
-  },
-  "vsco-timpani": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 1813928,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Timpani/Timpani3_Hit_v4_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "59a58eb828dc109e3cc7b7744a0f84e47182cadf2cf548a0c0b94ae5581cdc60",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Timpani/Timpani3_Hit_v4_rr1_Sum.wav"
-  },
-  "vsco-trombone-f3": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 198704,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Brass/Tenor Trombone/stac/tenortbn_stac_F3_v3_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "98d9751f85c1a5d9107d47cb608068ec30f42992e6a5177acc0765f65811a93b",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Tenor%20Trombone/stac/tenortbn_stac_F3_v3_rr1.wav"
-  },
-  "vsco-trumpet-as3": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 270432,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v3_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "24860bfae8f7825130698c1ea73e129c63d8c817edf59c57c99a9116fe11f024",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/stac/Sum_SHTrumpet_stac_A%233_v3_rr1.wav"
-  },
-  "vsco-trumpet-d4": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 309472,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v3_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "7dcf2aec74e544c9cd139e2713c8a8bf358c26633b2fb3be254e998a0b010df9",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v3_rr1.wav"
-  },
-  "vsco-trumpet-g3": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 226840,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v3_rr1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "fc88e87885839b5fb45e2fb63cc70afef0b3c0f13c129c7d0ee4aee3458f293d",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v3_rr1.wav"
-  },
-  "vsco-tumba": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 129160,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Percussion/Tumba-HitN_v3_rr1_Sum.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "ac94b311b5e0f5cfbb27bda691cde3ef5bb8afb1b7c7bf5b7c736e6a1714f411",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Tumba-HitN_v3_rr1_Sum.wav"
-  },
-  "vsco-upright-c4-mf": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 2495426,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Keys/Upright Nr1/UR1_C4_mf_RR1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "9f3a820c2ccbfb60209ff21ab8e80082d6bb7f09f7ff29027380d6cc43c69997",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Keys/Upright%20Nr1/UR1_C4_mf_RR1.wav"
-  },
-  "vsco-vibraslap": {
-    "author": "Versilian Studios (Sam Gossner, Simon Dalzell; sample cutting Elan Hickler)",
-    "bytes": 761098,
-    "commit": "440300901dfe9275fd84e0b7763af1f8443ae62e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "VSCO 1 Percussion/varWood/vibraslap1.wav",
-    "repo": "sgossner/VSCO-2-CE",
-    "sha256": "e7d6c27383fd7b4ea732f1dea53c0beef709ec26e714d838f2dd04bf2f390a67",
-    "url": "https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/vibraslap1.wav"
   }
 }
