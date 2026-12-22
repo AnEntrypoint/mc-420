@@ -220,12 +220,18 @@ bool idle(const DisplayStatus& s) {
 template <typename Frame, typename Attached>
 void runFrames(int periodMs, Frame frame, Attached attached) {
     StatusTracker tracker;
+    DisplayStatus shown;
+    bool drawnOnce = false;
     while (g_run.load(std::memory_order_relaxed) == kRunning && attached()) {
         const int64_t start = nowMs();
         const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetry() : AudioThread::Telemetry{};
         const int sr = activeSampleRate();
-        const DisplayStatus s = tracker.update(t, sr > 0 ? sr : 48000, start);
-        if (!frame(s)) return;
+        const DisplayStatus s = onScreen(tracker.update(t, sr > 0 ? sr : 48000, start));
+        if (!drawnOnce || s != shown) {
+            if (!frame(s)) return;
+            shown = s;
+            drawnOnce = true;
+        }
         const int64_t target = idle(s) ? (int64_t)periodMs * kIdleFrameFactor : periodMs;
         const int64_t spent = nowMs() - start;
         if (spent < target) sleepWhileRunning((int)(target - spent));

@@ -3,6 +3,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace aloop {
@@ -39,6 +41,8 @@ float meterNorm(float peak) {
     const float v = (db + 48.0f) / 48.0f;
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
+
+float silentBelowMeter(float level) { return meterNorm(level) == 0.0f ? 0.0f : level; }
 
 void positionText(const DisplayStatus& s, char* buf, size_t len) {
     buf[0] = 0;
@@ -181,6 +185,30 @@ void footer(const DisplayStatus& s, Canvas& c) {
     c.text(kGuiWidth - 6 - Canvas::textWidth(buf, S, 1), 168, buf, S, 1, kGrey);
 }
 
+}
+
+DisplayStatus onScreen(const DisplayStatus& s) {
+    DisplayStatus v = s;
+    bool anyRecording = false;
+    for (LooperCell& l : v.loopers) {
+        if (l.state == LooperState::Recording) anyRecording = true;
+        l.level = l.state == LooperState::Playing ? silentBelowMeter(l.level) : 0.0f;
+        if (l.state != LooperState::Playing && l.state != LooperState::Stopped) l.progress = 0.0f;
+    }
+    v.blink = anyRecording && s.blink;
+    if (!(v.transport == Transport::Recording && v.phraseBeats == 0)) v.recSeconds = 0.0f;
+    if (v.bpm > 0.0) {
+        char shown[32];
+        snprintf(shown, sizeof shown, "%.1f", v.bpm);
+        v.bpm = std::strtod(shown, nullptr);
+    }
+    v.inLevel = silentBelowMeter(v.inLevel);
+    v.outLevel = silentBelowMeter(v.outLevel);
+    v.cpuPct = std::trunc(v.cpuPct);
+    v.poolFreePct = std::trunc(v.poolFreePct);
+    const size_t alertLen = strnlen(v.alert, sizeof v.alert);
+    std::memset(v.alert + alertLen, 0, sizeof v.alert - alertLen);
+    return v;
 }
 
 void drawGui(const DisplayStatus& s, Canvas& c) {

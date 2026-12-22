@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace aloop {
 
@@ -21,6 +22,27 @@ void setAlert(DisplayStatus& s, AlertLevel level, const char* text) {
     s.alertLevel = level;
     snprintf(s.alert, sizeof s.alert, "%s", text);
 }
+}
+
+constexpr size_t kDisplayStatusBytesCompared = 344;
+static_assert(sizeof(DisplayStatus) == kDisplayStatusBytesCompared,
+              "a DisplayStatus field was added or changed: compare it in operator== and reduce it in onScreen()");
+
+bool operator==(const LooperCell& a, const LooperCell& b) {
+    return a.state == b.state && a.level == b.level && a.progress == b.progress;
+}
+
+bool operator==(const DisplayStatus& a, const DisplayStatus& b) {
+    for (int i = 0; i < DisplayStatus::kLoopers; i++)
+        if (!(a.loopers[i] == b.loopers[i])) return false;
+    return a.transport == b.transport && a.recLooper == b.recLooper && a.recSeconds == b.recSeconds &&
+           a.loopsWithContent == b.loopsWithContent && a.bpm == b.bpm && a.beat == b.beat && a.phraseBeats == b.phraseBeats &&
+           a.phrase01 == b.phrase01 && a.fxBank == b.fxBank && a.granulator == b.granulator && a.synth == b.synth &&
+           a.shift == b.shift && a.muted == b.muted && a.usbRec == b.usbRec && a.quantAll == b.quantAll &&
+           a.inputRec[0] == b.inputRec[0] && a.inputRec[1] == b.inputRec[1] && a.linkPeers == b.linkPeers &&
+           a.inLevel == b.inLevel && a.outLevel == b.outLevel && a.cpuPct == b.cpuPct && a.xruns == b.xruns &&
+           a.poolFreePct == b.poolFreePct && a.alertLevel == b.alertLevel &&
+           std::strncmp(a.alert, b.alert, sizeof a.alert) == 0 && a.blink == b.blink;
 }
 
 const char* fxBankName(int bank) {
