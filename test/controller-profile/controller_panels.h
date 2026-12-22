@@ -146,6 +146,26 @@ inline Panel smk37Panel() {
     return Panel{ views, "SMK-37 PRO and ELITE, over USB and Bluetooth, on the factory preset. The position of fader 4 is the page of the pads, so the keyboard itself shows it; move it once after switching on. Player's card: docs/SMK-37.md." };
 }
 
+inline Panel smk37OpenPanel() {
+    struct PadLayer { const char* title; uint8_t channel; uint8_t firstNote; };
+    const PadLayer layers[] = {
+        { "Pads on track 8, as after switching on: loopers 1-16", (uint8_t)kSmk37OpenPadChannels[kSmk37OpenLoopers], kSmk37OpenFirstPadNote },
+        { "Pads on track 7: perform", (uint8_t)kSmk37OpenPadChannels[kSmk37OpenPerform], kSmk37OpenFirstPadNote },
+        { "Pads on track 6: arrange", (uint8_t)kSmk37OpenPadChannels[kSmk37OpenArrange], kSmk37OpenFirstPadNote },
+        { "Pads on track 6, 7 or 8 with OCT + twice: sound", (uint8_t)kSmk37OpenPadChannels[kSmk37OpenLoopers], kSmk37OpenFirstSoundPadNote },
+    };
+    std::vector<View> views;
+    for (const PadLayer& layer : layers) {
+        PanelBuilder b;
+        b.strip(0, 0, 1, 2, kPitchBend, (uint8_t)kSmk37OpenKeysChannel, 0, "pitch").strip(1, 0, 1, 2, kControlChange, (uint8_t)kSmk37OpenKeysChannel, 1, "mod");
+        b.grid(2.5f, 0, 2, 8, kNoteOn, layer.channel, [&layer](int r, int c) { return layer.firstNote + (r == 0 ? 8 + c : c); });
+        for (int k = 0; k < kSmk37OpenFaderCount; k++) b.one(11 + (float)k, 0, kControlChange, (uint8_t)kSmk37OpenFaderChannels[k], kSmk37OpenTrackVolumeCc, Shape::Fader);
+        b.keys(0, 2.6f, 15, (uint8_t)kSmk37OpenKeysChannel, "37 keys + sustain pedal, KEY on track 5");
+        views.push_back(View{ layer.title, 0, b.take() });
+    }
+    return Panel{ views, "SMK-37 PRO and ELITE on M-VAVE's open firmware (SMK37 OPEN), over USB and Bluetooth. Tracks 1 to 4 stay the keyboard's own instrument. SHIFT + pad 5 gives the keys to the MC-420, SHIFT + pad 1 takes them back; FADER BANK does the same for the faders. Its knobs and buttons send no MIDI. Player's card: docs/SMK-37.md." };
+}
+
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
     PanelBuilder b;
     b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch");
@@ -573,6 +593,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "MPK Mini mk2") return keyboardPanel("25 keys + sustain", true, 1, 8);
     if (device == "MPD218") return mpd218Panel();
     if (device == "M-VAVE SMK-37 PRO") return smk37Panel();
+    if (device == "M-VAVE SMK37 OPEN") return smk37OpenPanel();
     if (device == "LPD8") return lpd8Panel(false);
     if (device == "LPD8 mk2") return lpd8Panel(true);
     if (device == "Launchpad") return launchpadPanel(0);

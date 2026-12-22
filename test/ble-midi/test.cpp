@@ -266,6 +266,9 @@ static void testPacketReader() {
     read({ 0x80, 0x81, 0xB0, 7, 100, 0x82, 0xF8, 8, 50 });
     expect("a real-time byte between messages keeps running status", got.size() == 2 && got[1].bytes[0] == 0xB0 && got[1].bytes[1] == 8);
     got.clear();
+    read({ 0x80, 0x81, 0xF8, 0x82, 0xFA, 0x83, 0x90, 60, 1, 0x84, 0xFC, 0x85, 0xFB, 0x86, 0xF2, 0, 0, 0x87, 0xFE });
+    expect("start, stop and continue come through in order, clock and song position do not", got.size() == 4 && got[0].bytes[0] == 0xFA && got[0].size == 1 && got[1].bytes[0] == 0x90 && got[2].bytes[0] == 0xFC && got[3].bytes[0] == 0xFB);
+    got.clear();
     read({ 0x80, 0x81, 0x90, 60 });
     read({ 0x80, 61, 1 });
     expect("a packet end cancels running status and a cut message", got.empty());

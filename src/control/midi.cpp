@@ -555,6 +555,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (!b.logic) return;
+            if (isTransportByte(bytes[0])) { b.logic->noteItsTransport(bytes[0]); return; }
             currentPressMicros() = pressUs;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             MidiMsg mapped[ControllerSurface::kMaxOut];
@@ -845,6 +846,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
+                    if (isTransportByte(buf[i])) { s->logic->noteItsTransport(buf[i]); continue; }
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
                     const uint8_t* sx = nullptr;

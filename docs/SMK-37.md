@@ -1,7 +1,95 @@
 # SMK-37: player's card
 
-M-VAVE SMK-37 PRO and ELITE, by USB or Bluetooth, on the keyboard's **factory preset**. No APC needed.
-Not yet checked on a real keyboard: the numbers come from the sources at the end.
+M-VAVE SMK-37 PRO and ELITE, by USB or Bluetooth. The MC-420 recognises which firmware is on it by its name:
+
+- **SMK37 OPEN**, M-VAVE's open firmware: the next section.
+- **Factory firmware**, on its factory preset: [further down](#factory-firmware).
+
+Neither is checked on a real keyboard yet: the numbers come from the sources at the end.
+
+# SMK37 OPEN
+
+The keyboard stays its own eight-track instrument. **Tracks 1 to 4 are the keyboard. Tracks 5 to 8 are the MC-420.** What you play goes to the track it is on, so moving to a track is the switch.
+
+## Bluetooth, first time
+
+1. Switch the keyboard on. Press **BT**. The page should say BLUETOOTH ON, BLE ROLE DEVICE and WAITING FOR DEVICE; those are its defaults. K1 and K3 change them. Turn K2 to switch **BT AUDIO OFF**: it shares the radio.
+2. If it was paired with a phone or computer, switch Bluetooth off there: the keyboard takes one connection.
+3. Press **HOME** to leave the page. While it is open the pads are menu keys.
+4. On the MC-420 hold the gate pad (bottom right of the grid) for 3 s; it blinks yellow. The portal page has the same button.
+5. Steady green: paired. No passkey is expected. The BT page now says MIDI READY. After that it reconnects by itself.
+
+Red: press BT, turn PRESET to FORGET MIDI PAIRS, press SAVE twice, press HOME, then hold the gate pad again. By USB there is nothing to pair: plug it in.
+
+ELITE: SHIFT is KNOB BANK, HOME is the left arrow, SAVE the right arrow, MIX is GLOBE.
+
+## Once
+
+- **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 so **SEQ OUT is OFF**. Leave KEY OUT ON. The keyboard keeps this. Its patterns then stay inside it, and it can play them while you control the MC-420. While it is ON, everything still works until you press PLAY on the keyboard; from then until it stops, the MC-420 ignores its keys and pads, because its patterns arrive on the same channels.
+- Mute tracks 5 to 8 with **SHIFT + pads 13 to 16**, so the keyboard does not sound along. A muted track still sends. While SHIFT is held, a muted track's pad glows reddish and an open one greenish; its factory projects start with the empty tracks muted. Do this in each project of your own.
+- Leave the sound source of tracks 6 to 8 on anything but 808 or Sampler. Those two have only 11 or 8 pads, on other notes.
+
+## Switching
+
+| do | get |
+| --- | --- |
+| **SHIFT + pad 5** | the keys, wheels and pedal play the **MC-420** |
+| **SHIFT + pad 1** (or 2, 3, 4) | they play the **keyboard** |
+| **FADER BANK** | the faders are the keyboard's volumes 1 to 4, or the MC-420's dials 1 to 4 |
+
+After switching on, the keys are on track 1 (keyboard) and the pads on track 8 (MC-420 loopers), so both are under your hands at once. The bottom line of its home screen shows where they are: `KEY T5 CH05  PAD T8 CH10`. A key held while you switch ends where it began.
+
+SHIFT + pad moves the keys, unless you pressed **PAD / STEP**: then it moves the pads, until you press PAD / STEP again.
+
+**Do not put the keys on tracks 6 to 8:** there they press the MC-420's pads. SHIFT + pad 5 puts it right.
+
+## Pads
+
+Press PAD / STEP once, then:
+
+**SHIFT + pad 8: loopers** (as after switching on)
+
+| L9 | L10 | L11 | L12 | L13 | L14 | L15 | L16 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
+
+**SHIFT + pad 7: perform**
+
+| repeat 1/1 | 1/2 | 1/4 | 1/8 | 1/16 | half speed | double speed | SAVE to USB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L17** | **L18** | **L19** | **L20** | **STOP ALL** | **LIVE** | **PLAY (clear all)** | **SHIFT** |
+
+**SHIFT + pad 6: arrange**
+
+| A2 | A4 | A6 | A8 | A10 | DRUM REC | TAP tempo | KO start/stop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **A1** | **A3** | **A5** | **A7** | **A9** | **SAMPLE REC** | **PLAY (clear all)** | **SHIFT** |
+
+**OCT + twice, on any of the three: sound.** OCT - twice goes back. Always two presses: one press is between the pages.
+
+| play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
+
+The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too.
+
+SHIFT + pad 1 to 4 gives the pads to the keyboard's own tracks.
+
+## Everything else
+
+| control | does |
+| --- | --- |
+| keys on track 5 | the synth, the keys sample, or the live pitch; at octave 0 the lowest 25 keys are the drums |
+| pitch wheel, mod wheel, pedal | bend, synth modulation, sustain, with the keys on track 5. The mod wheel sends only once it is calibrated: SHIFT + MIX on the home screen |
+| faders, FADER BANK on 5-8 | dials 1 to 4. A fader takes hold after it passes the level on the keyboard's screen |
+
+**Stays on the APC or the portal page:** dials 5 to 8, the low-pass slope and all lights. The open firmware sends nothing from its eight knobs and its buttons, and has no message for its pad lights. No setting changes that.
+
+**Tempo.** The MC-420 ignores the keyboard's clock, start and stop: they cannot move the tempo or start the KO. The MC-420 sends the keyboard no clock yet, so the two tempos are separate.
+
+# Factory firmware
+
+On the keyboard's **factory preset**. No APC needed.
 
 **After switching on, move fader 4 once.** The keyboard only reports a fader when it moves; until then the pads are drums.
 
@@ -78,7 +166,7 @@ The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, l
 
 A pad held while fader 4 moves still releases what it pressed. PLAY and SHIFT are always the last two pads of the bottom row on pages 3 to 5.
 
-## Bluetooth, first time
+## Factory Bluetooth, first time
 
 1. On the keyboard hold BT until its light flashes. If it was paired with a phone or computer, forget it there first.
 2. On the grid hold the gate pad (bottom right) for 3 s; it blinks yellow. The portal page has the same button. With the SMK-37 plugged in by USB: fader 4 at the top, pad 4 of the bottom row.
@@ -98,3 +186,4 @@ Not used: pad bank 2, knob bank 2, fader bank 2, the `<` and `>` buttons (their 
 - USB id 4353:B64B, read from the firmware: [fm1-to-smk37](https://github.com/genkigenki/fm1-to-smk37/blob/main/docs/01-hardware.md).
 - Passkey 123456: [smk37-firmware-custom-mod](https://github.com/amalahama/smk37-firmware-custom-mod).
 - Mod wheel as CC 1 is assumed: only M-VAVE's open firmware documents it.
+- SMK37 OPEN: its source and guide, [m-vave/smk37_open](https://github.com/m-vave/smk37_open) V01. USB id, names and "no passkey" are read from its prebuilt library, not from a keyboard.

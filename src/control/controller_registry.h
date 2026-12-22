@@ -20,6 +20,13 @@ constexpr ControllerProfile makeProfile(const char* name, const char* usbIds, co
     return ControllerProfile{ name, usbIds, cardNames, subdevice, rows, rowCount, led, init, initLen, exit, exitLen, passthrough, witnessed, layout, sysexReply };
 }
 
+constexpr ControllerProfile withItsOwnSequencer(ControllerProfile p) {
+    p.playsItsOwnSequence = true;
+    return p;
+}
+
+constexpr const char* kSmk37OpenNames = "SMK37 Open|SMK37 Pro Open|SMK37 Elite Open";
+
 #define ALOOP_ROWS(t) (t).rows, (t).n
 #define ALOOP_ARR(a) (a), sizeof(a) / sizeof((a)[0])
 #define ALOOP_NONE nullptr, 0
@@ -47,6 +54,8 @@ inline constexpr ControllerProfile kProfiles[] = {
         "bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets"),
     makeProfile("M-VAVE SMK-37 PRO", "4353:b64b", "SMK-37|SMK37", 0, ALOOP_ROWS(kSmk37Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "SMK-37 PRO and ELITE over USB and Bluetooth, factory preset: keys, knobs = FX slots, fader 4 picks what the pads do (drums, loopers 1-16, perform, arrange, sound)"),
+    withItsOwnSequencer(makeProfile("M-VAVE SMK37 OPEN", "3654:7756", kSmk37OpenNames, 0, ALOOP_ROWS(kSmk37OpenRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "SMK-37 PRO and ELITE on M-VAVE's open firmware, over USB and Bluetooth: tracks 1 to 4 stay the keyboard's own; track 5 keys, wheels and pedal; the pads on track 8 loopers 1-16, 7 perform, 6 arrange, OCT + twice sound; faders of tracks 5-8 = FX slots 1-4")),
     makeProfile("LPD8", "09e8:0075", "LPD8|LPD8 MIDI", 0, ALOOP_ROWS(kLpd8Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "pads loopers 1-8, knobs FX slots"),
     makeProfile("LPD8 mk2", "09e8:004c", "LPD8 mk2", 0, ALOOP_ROWS(kLpd8Mk2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
@@ -310,7 +319,8 @@ inline const ControllerProfile& bleProfileFor(const char* advertised) {
 }
 
 inline int blePasskeyByName(const char* advertised) {
-    return nameMatchLength("SMK-37|SMK37", advertised) > 0 ? 123456 : -1;
+    const bool pairsWithoutPasskey = nameMatchLength(kSmk37OpenNames, advertised) > 0;
+    return !pairsWithoutPasskey && nameMatchLength("SMK-37|SMK37", advertised) > 0 ? 123456 : -1;
 }
 
 inline bool bleNameHasProfile(const char* advertised) { return &bleProfileFor(advertised) != &bluetoothMidiProfile(); }

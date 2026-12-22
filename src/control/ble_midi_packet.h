@@ -12,6 +12,8 @@ constexpr int bleMidiDataBytes(uint8_t status) {
     return status < 0xC0 ? 2 : status < 0xE0 ? 1 : status < 0xF0 ? 2 : status == 0xF2 ? 2 : status == 0xF1 || status == 0xF3 ? 1 : 0;
 }
 
+constexpr bool bleMidiIsTransport(uint8_t status) { return status >= 0xFA && status <= 0xFC; }
+
 struct BleMidiEvent {
     uint16_t stampMs;
     uint8_t bytes[3];
@@ -48,7 +50,10 @@ public:
             const uint8_t s = p[i];
             if (!(s & 0x80)) continue;
             i++;
-            if (s >= 0xF8) continue;
+            if (s >= 0xF8) {
+                if (bleMidiIsTransport(s)) emit(BleMidiEvent{ stamp, { s, 0, 0 }, 1 });
+                continue;
+            }
             if (inSysex_) {
                 inSysex_ = false;
                 if (s == 0xF7) {

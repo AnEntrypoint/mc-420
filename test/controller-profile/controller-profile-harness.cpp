@@ -595,6 +595,73 @@ static void smk37() {
     expect(again.page() == 4, "a keyboard that comes back keeps its pad page");
 }
 
+static void smk37Open() {
+    const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
+    struct Layer { uint8_t channel, firstNote; int wanted[16]; };
+    const Layer loopers{ 9, 48, { 2, 3, 4, 5, 10, 11, 12, 13, 18, 19, 20, 21, 26, 27, 28, 29 } };
+    const Layer perform{ 6, 48, { 34, 35, 36, 37, 81, 64, 91, 98, 82, 83, 84, 85, 86, 70, 71, 93 } };
+    const Layer arrange{ 5, 48, { 0, 8, 16, 24, 32, 65, 91, 98, 1, 9, 17, 25, 33, 66, 88, 87 } };
+    Layer sound{ 9, 72, { 67, 68, 69, 7, 81, 6, 91, 98, 30, 38, 14, 22, 15, 23, 31, 39 } };
+    std::vector<Layer> layers{ loopers, perform, arrange, sound };
+    for (uint8_t ch : { 6, 5 }) { sound.channel = ch; layers.push_back(sound); }
+    ControllerSurface s(p);
+    MidiMsg out{};
+    bool reached[128] = {};
+    for (size_t l = 0; l < layers.size(); l++) for (int pad = 0; pad < 16; pad++) {
+        const Layer& layer = layers[l];
+        const uint8_t note = (uint8_t)(layer.firstNote + pad);
+        expect(mapOne(s, { kNoteOn, layer.channel, note, 33 }, out) == 1 && out.type == kNoteOn && out.channel == kApcPadChannel && out.d1 == layer.wanted[pad] && out.d2 == (l ? 127 : 33), "SMK37 OPEN pad press", (int)l, pad + 1);
+        expect(mapOne(s, { kNoteOff, layer.channel, note, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == layer.wanted[pad], "SMK37 OPEN pad release", (int)l, pad + 1);
+        reached[layer.wanted[pad]] = true;
+    }
+    for (int note = 0; note < 128; note++) {
+        const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
+        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK37 OPEN pad", note);
+    }
+    for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 4, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMK37 OPEN keys on track 5 play their own notes at every octave", k);
+    const uint8_t faderChannel[4] = { 4, 5, 6, 9 };
+    for (int k = 0; k < 4; k++) expect(mapOne(s, { kControlChange, faderChannel[k], 7, 99 }, out) == 1 && out.channel == 0 && out.d1 == fxSlot(k) && out.d2 == 99, "SMK37 OPEN fader of tracks 5 to 8 is its dial", k);
+    expect(mapOne(s, { kControlChange, 4, 64, 127 }, out) == 1 && out.d1 == kSustainCc && out.d2 == 127, "SMK37 OPEN pedal is sustain");
+    expect(mapOne(s, { kPitchBend, 4, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc && out.d2 == 64, "SMK37 OPEN pitch wheel bends");
+    expect(mapOne(s, { kControlChange, 4, 1, 0 }, out) == 1 && out.d1 == kApcSynthModulationCc, "SMK37 OPEN mod wheel at rest never bends the pitch");
+    for (uint8_t ch = 0; ch < 16; ch++) {
+        expect(mapOne(s, { kChannelPressure, ch, 80, 0 }, out) == 0, "SMK37 OPEN pad pressure is dropped", ch);
+        expect(mapOne(s, { kControlChange, ch, 120, 0 }, out) == 0, "SMK37 OPEN all-sound-off on a port recovery is dropped", ch);
+        const bool given = ch == 4 || ch == 5 || ch == 6 || ch == 9;
+        if (given) continue;
+        for (uint8_t d = 0; d < 128; d++) for (uint8_t type : { kNoteOn, kNoteOff, kControlChange, kPitchBend })
+            expect(mapOne(s, { type, ch, d, 90 }, out) == 0, "tracks 1 to 4 are the keyboard's own and reach nothing here", ch, d);
+    }
+
+    expect(mapOne(s, { kNoteOn, 6, 55, 90 }, out) == 1 && out.d1 == kApcBtnShift, "SHIFT is held");
+    s.noteItsTransport(kTransportStart);
+    for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t note = 0; note < 128; note++) if (ch != 6 || note != 55)
+        expect(mapOne(s, { kNoteOn, ch, note, 90 }, out) == 0 && (ch == 4 || mapOne(s, { kNoteOff, ch, note, 0 }, out) == 0), "its running sequencer plays and presses nothing", ch, note);
+    expect(mapOne(s, { kNoteOff, 6, 55, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnShift, "a pad held before its sequencer started still releases");
+    expect(mapOne(s, { kControlChange, 4, 7, 50 }, out) == 1, "the faders work while its sequencer runs");
+    s.noteItsTransport(kTransportStop);
+    expect(mapOne(s, { kNoteOn, 9, 48, 90 }, out) == 1 && out.d1 == apcLooper(0), "the pads are back once it stops");
+    s.noteItsTransport(kTransportContinue);
+    expect(mapOne(s, { kNoteOn, 9, 49, 90 }, out) == 0, "continue counts as running");
+    ControllerSurface factory(byName("M-VAVE SMK-37 PRO"));
+    factory.noteItsTransport(kTransportStart);
+    mapOne(factory, { kControlChange, 0, 67, 40 }, out);
+    expect(mapOne(factory, { kNoteOn, 9, 36, 90 }, out) == 1, "a controller without its own sequencer ignores transport bytes");
+
+    MidiParser parser;
+    int messages = 0;
+    for (uint8_t b : { 0xF8, 0xFA, 0xF8, 0xF8, 0xFB, 0xF2, 0x10, 0x20, 0xF8, 0xFC, 0xFE }) { MidiMsg m{}; if (parser.feed((uint8_t)b, m)) messages++; }
+    expect(messages == 0, "its clock, start, continue, stop and song position never become a message", messages);
+
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    for (const char* name : { "SMK37 Open", "SMK37 Pro Open", "SMK37 Elite Open" }) expect(profilesForIdentity("ffff:0001", name, found, kMaxProfilesPerCard) == 1 && found[0] == &p, "open firmware found by card name", 0, 0, name);
+    expect(profilesForIdentity("3654:7756", "", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "open firmware found by USB id");
+    for (const char* name : { "SMK37 Pro Open_BLE", "SMK37 Elite Open_BLE" })
+        expect(&bleProfileFor(name) == &p && bleNameHasProfile(name) && blePasskeyByName(name) < 0, "open firmware found by Bluetooth name, no passkey guessed", 0, 0, name);
+    for (const char* name : { "SMK-37 Pro_BLE", "SMK-37 Elite_BLE" }) expect(&bleProfileFor(name) != &p, "the factory firmware keeps its own profile", 0, 0, name);
+    for (const char* line : { " 2 [Open           ]: USB-Audio - SMK37 Open" }) expect(lineNamesAny(line, kKeyboardsWithAudio), "its USB sound card is left out of the audio choice", 0, 0, line);
+}
+
 static void printLayouts() {
     std::printf("# Controller layouts\n\n"
         "Generated by `controller-profile-harness --layouts` from `src/control/controller_tables.h` and `src/control/controller_registry.h`; CI fails if this file drifts from the tables.\n\n"
@@ -638,7 +705,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smk37Open();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
