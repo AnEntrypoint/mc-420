@@ -53,14 +53,15 @@ LPSLOPE = 0.0;
 hpStage(x) = select2(HPCUT > 0.01, x, svfHPf(HPCUT, x));
 
 lpCutS   = 1.0 - ((1.0 - LPCUT) : si.smoo);
-lpResS   = LPRES : si.smoo;
 lpSlopeS = LPSLOPE : si.smoo;
+lpGS     = lpG(LPCUT) : si.smoo;
+lpK12S   = (1.0/lpQ12(LPRES)) : si.smoo;
+lpK24bS  = (1.0/lpQ24b(LPRES)) : si.smoo;
 lpStage(x) = x + lpWet*(lpMix - x)
 with {
-    g     = lpG(lpCutS);
-    lp12  = svfLP(g, 1.0/lpQ12(lpResS), x);
-    lpA   = svfLP(g, 1.0/lpQ24a, x);
-    lp24  = svfLP(g, 1.0/lpQ24b(lpResS), lpA);
+    lp12  = svfLP(lpGS, lpK12S, x);
+    lpA   = svfLP(lpGS, 1.0/lpQ24a, x);
+    lp24  = svfLP(lpGS, lpK24bS, lpA);
     lpMix = lp12 + lpSlopeS*(lp24 - lp12);
     lpWet = min(1.0, max(0.0, (0.995 - lpCutS)*100.0));
 };
