@@ -1,5 +1,6 @@
 import bisect
 import json
+import os
 import sys
 from statistics import median
 
@@ -242,7 +243,43 @@ res = {
         'led_max_us': lambda r: r['led_us'], 'led_deferred': lambda r: r['led_def'], 'clock_max_late_us': lambda r: (r['clk'] or {}).get('max_late_us', 0),
         'loops': lambda r: sum(w > 1 for w in r['wl'])}.items()},
 }
+SHAPE = os.environ.get('KO_SHAPE') or 'duplex'
+RATE_TOLERANCE = 0.01
+NOMINAL_RATE = 48000.0
+SILENT_DBFS = -40.0
+
+
+def samples_per_second(polls):
+    ts = [r['t'] * 1e-9 for r in polls]
+    ns = [r['n'] for r in polls]
+    mt, mn = sum(ts) / len(ts), sum(ns) / len(ns)
+    spread = sum((t - mt) ** 2 for t in ts)
+    return sum((t - mt) * (n - mn) for t, n in zip(ts, ns)) / spread if spread else 0.0
+
+
+def playback_only_reading():
+    settled = [r for r in polls if r['t'] - t0 > 2e9] or polls
+    note_windows = [a for (t, kind), a in zip(windows, raw[:len(raw) // 9600 * 9600].reshape(-1, 9600)) if kind == 2]
+    peaks = [round(float(20 * np.log10(np.abs(a).max() + 1e-12)), 1) for a in note_windows]
+    kit = next((a for a in acts if a['did'] == 'kit_loaded'), None)
+    rate = samples_per_second(settled)
+    return {
+        'shapes': sorted({str(r.get('shape')) for r in settled}), 'captures': sorted({str(r.get('cap')) for r in settled}),
+        'playback_device': settled[-1].get('pb'), 'samples_per_second': round(rate, 1),
+        'rate_off_percent': round(100.0 * (rate / NOMINAL_RATE - 1.0), 3), 'xruns': settled[-1]['xr'] - settled[0]['xr'],
+        'kit': kit, 'note_windows': len(note_windows), 'notes_heard': len(sampled), 'note_peaks_dbfs': peaks,
+    }
+
+
 fails = []
+if SHAPE == 'playback':
+    playback = res['playback_only'] = playback_only_reading()
+    if playback['shapes'] != ['playback'] or playback['captures'] != ['']:
+        fails.append('shape_not_playback')
+    if abs(playback['rate_off_percent']) > 100.0 * RATE_TOLERANCE:
+        fails.append('rate_off')
+    if not playback['note_windows'] or not any(p > SILENT_DBFS for p in playback['note_peaks_dbfs']) or 2 * playback['notes_heard'] < playback['note_windows']:
+        fails.append('output_silent')
 if wrong_punch:
     fails.append('punch_not_as_at_stop')
 if slips:
@@ -253,6 +290,7 @@ if any(abs(v) > 5.0 for v in ko_minute.values()):
     fails.append('ko_displaced')
 if live and res['live_latency_ms']['median_per_5_min'][-1] - res['live_latency_ms']['median_per_5_min'][0] > 1.4:
     fails.append('live_latency_growth')
-res['verdict'] = 'INVALID' if len(live) < 3 or not moves else 'FAIL ' + ' '.join(fails) if fails else 'PASS'
+measured = (res['playback_only']['note_windows'] >= 3) if SHAPE == 'playback' else len(live) >= 3
+res['verdict'] = 'INVALID' if not measured or not moves else 'FAIL ' + ' '.join(fails) if fails else 'PASS'
 json.dump(res, open(d + '/jam-report.json', 'w'))
 print(json.dumps(res))

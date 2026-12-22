@@ -10,7 +10,15 @@ A="$OUT/asound"
 printf ' 1 [Key25          ]: USB-Audio - APC Key 25\n                      AKAI professional LLC APC Key 25\n 2 [EP40           ]: USB-Audio - EP-40\n                      teenage engineering EP-40\n 5 [Virtual        ]: Virtual - Virtual\n                      Virtual card\n' > "$A/cards"
 printf ' 10: [ 1- 0]: raw midi\n 11: [ 2- 0]: raw midi\n' > "$A/devices"
 for c in 1:Key25 2:EP40 5:Virtual; do echo "${c#*:}" > "$A/card${c%%:*}/id"; done
-mkdir -p "$A/card5/pcm0c" "$A/card5/pcm0p"; echo card: 5 > "$A/card5/pcm0c/info"; echo card: 5 > "$A/card5/pcm0p/info"; echo 1234:0001 > "$A/card5/usbid"
+mkdir -p "$A/card5/pcm0p"; echo card: 5 > "$A/card5/pcm0p/info"
+if [ "${KO_SHAPE:-}" != playback ]; then
+  mkdir -p "$A/card5/pcm0c"; echo card: 5 > "$A/card5/pcm0c/info"; echo 1234:0001 > "$A/card5/usbid"
+fi
+KITS=/run/aloop/factory-kits
+MADE_KITS=
+if [ "${KO_SHAPE:-}" = playback ] && [ ! -e "$KITS" ]; then
+  mkdir -p "$KITS" && python3 "$HERE/playback-kit.py" "$KITS/edm" && MADE_KITS=$KITS
+fi
 : > "$A/card1/midi0"; : > "$A/card2/midi0"
 echo 09e8:0027 > "$A/card1/usbid"; echo 2367:0011 > "$A/card2/usbid"
 cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -o "$OUT/shim.so" "$HERE/shim.c" -ldl -lm -lpthread || exit 2
@@ -21,4 +29,5 @@ printf 'iface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %
 [ -z "${KO_GATE_CEILING:-}" ] || sed -i "s/^playback_gate_ceiling_frames = .*/playback_gate_ceiling_frames = $KO_GATE_CEILING/" "$OUT/aloop.conf"
 [ -z "${KO_PERIODS:-}" ] || sed -i "s/^\[inputs\]/instrument_periods = $KO_PERIODS\n&/" "$OUT/aloop.conf"
 env "$@" KO_LOG="$OUT/bytes.log" KO_ASOUND="$A" LD_PRELOAD="$OUT/shim.so" timeout -s INT "$SECS" "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1
+[ -z "$MADE_KITS" ] || rm -rf "$MADE_KITS"
 python3 "$HERE/${KO_REPORT:-analyze.py}" "$OUT"
