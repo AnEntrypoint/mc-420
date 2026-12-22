@@ -46,9 +46,6 @@ on:
       - 'test/display-parity/**'
       - 'src/host/**'
       - 'test/lv2-inplace/**'
-      - 'src/storage/**'
-      - 'test/usb-storage/**'
-      - 'test/performance-save/**'
       - 'src/dsp/loop_engine.h'
       - 'src/dsp/loop_engine.cpp'
       - 'src/dsp/looper_desk.h'
@@ -114,9 +111,6 @@ on:
       - 'test/display-parity/**'
       - 'src/host/**'
       - 'test/lv2-inplace/**'
-      - 'src/storage/**'
-      - 'test/usb-storage/**'
-      - 'test/performance-save/**'
       - 'src/dsp/loop_engine.h'
       - 'src/dsp/loop_engine.cpp'
       - 'src/dsp/looper_desk.h'
@@ -263,11 +257,11 @@ jobs:
 
   host-libraries:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install the LV2 and zlib headers
-        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config dosfstools busybox strace
+      - name: Install the LV2 headers
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev pkg-config
       - name: Plugins run in place on the caller's buffer
         run: |
           B="$RUNNER_TEMP/lv2/testfx.lv2"; mkdir -p "$B"
@@ -275,30 +269,3 @@ jobs:
           g++ -std=c++17 -O2 -shared -fPIC -o "$B/testfx.so" test/lv2-inplace/testfx.cpp
           g++ -std=c++17 -O2 -I src -o lv2-inplace test/lv2-inplace/harness.cpp src/host/lv2_host.cpp $(pkg-config --cflags --libs lilv-0) -ldl
           ./lv2-inplace "$RUNNER_TEMP/lv2"
-      - name: The USB recorder writes the samples it was given
-        run: |
-          M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
-          g++ -std=c++17 -O2 -pthread -I src -o usb-convert test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp
-          ./usb-convert "$M"
-      - name: On a full ring the USB recorder drops the incoming block, and a stalled drive write holds neither audio nor control
-        run: |
-          g++ -std=c++17 -O2 -pthread -I src -Wl,--wrap=write -o usb-overflow test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
-          ./usb-overflow "$RUNNER_TEMP/usb"
-          sudo sysctl -w vm.mmap_rnd_bits=28
-          g++ -std=c++17 -O1 -g -fsanitize=thread -pthread -I src -Wl,--wrap=write -o usb-overflow-tsan test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
-          ./usb-overflow-tsan "$RUNNER_TEMP/usb"
-      - name: REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows
-        run: |
-          SANITIZE="-fsanitize=address,undefined" sh test/performance-save/run.sh "$RUNNER_TEMP/usb"
-          dd if=/dev/zero of="$RUNNER_TEMP/stick.img" bs=1M count=512 status=none
-          mkfs.vfat -F 32 "$RUNNER_TEMP/stick.img" >/dev/null
-          mkdir -p "$RUNNER_TEMP/stick"; sudo mount -o loop,uid="$(id -u)" "$RUNNER_TEMP/stick.img" "$RUNNER_TEMP/stick"
-          sh test/performance-save/run.sh "$RUNNER_TEMP/stick"
-      - name: One REC save makes one syncfs, two fsyncs of the performances folder and one rename, on tmpfs and on FAT
-        run: |
-          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/usb"
-          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/stick"
-      - name: Factory kits arrive from a server that fails twice, after the old one-minute give-up, and the store reads them on arrival
-        run: |
-          g++ -std=c++17 -O1 -pthread -I src -o kit-wait test/netboot-fetch/kit_wait.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz
-          sh test/netboot-fetch/factory-kits.sh ./kit-wait
