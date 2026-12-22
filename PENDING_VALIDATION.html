@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Pending validation","url":"https://anentrypoint.github.io/mc-420/PENDING_VALIDATION.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=64da0bdd9696712e9f1fa400385ab4fe127f5945">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=6b49ce515ddd8c3b82cf9939b5298a0890ec8ce9">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -159,6 +159,7 @@
   <li>Link one writer (ADR-145) — witness: a ko-sync jam measuring the first-loop impose delay on the device; a first take with a peer present (the peer adopts the tempo, the take is not doubled); <code class="language-plaintext highlighter-rouge">link</code> telemetry steady across peer join and leave. Red check: an impose later than 1 ms, or a doubled take.</li>
   <li>Groove gate modes 1 and 2 (ADR-146) — witness: a sustained 220 Hz sine loop at 120 bpm, gate mode 1 then 2, 16 beats on Scarlett ch1. Red check: the largest sample step above 1.05 x the ungated tone’s plus 0.011 x its peak. Optional: audio-thread time per block with mode 3 against gate off, red above 1 us apart.</li>
   <li>Sampler clips int16 (ADR-147) — witness: after boot with the five kits, status <code class="language-plaintext highlighter-rouge">pool.chunks - pool.free</code> about 619 chunks lower than the previous image; a null test of one kit pattern on Scarlett ch1 between the images. Red check: less than 600 lower, or a difference above the capture noise floor.</li>
+  <li>src/dsp/arm_lead.h, looper_desk.h (ADR-140) — OPEN: an ARM whose press is later than the last record sample of the block is clamped to -63 samples and starts up to 1.4 ms early (archive#arm-lead-pi4-2026-12-22). <code class="language-plaintext highlighter-rouge">LooperDesk::beginBlock</code> should hold such an ARM back until the block that contains its press. Witness: 40 first loops on the Pi within 0.2 ms of the press-to-press time, <code class="language-plaintext highlighter-rouge">arm_leads_clamped</code> 0.</li>
 </ul>
 
 
