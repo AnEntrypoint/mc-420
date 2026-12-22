@@ -1833,7 +1833,7 @@ A save is written to `.saving-<name>`, every file and folder is synced, and the 
 
 **Decision.** The free pads of the same column take them: 30 and 38. Every controller that maps the 5 by 8 grid gets them without a change; nanoPAD2, X-TOUCH MINI and Mackie-style surfaces get them on spare buttons. A controller with no spare button that we know the number of is left alone rather than given a guess, so on those the feature is not reachable. The pattern plays on in red and yellow, because the owner's green is "play a sequence then it repeats" and an arp over a running pattern needs both.
 
-**Witness.** `test/play-mode`; `controller-profile-harness`, 36,464 checks over 73 profiles.
+**Witness.** `test/play-grid` presses the real grid's pads, keys and dials and reads its lights; `test/play-mode`; `controller-profile-harness`, 36,464 checks over 73 profiles.
 
 ## ADR-106 — Notes are scheduled on the audio thread from the loops' own phase (2026-12-22, specs/mc-420-arp-sequencer.md)
 
@@ -1841,7 +1841,7 @@ A save is written to `.saving-<name>`, every file and folder is synced, and the 
 
 The sampler splits its render at each offset. The synth renders three blocks ahead (ADR-078), so its notes are asked for that much earlier; Surge starts notes only at its 32-sample blocks, so they land up to 16 samples away. Nothing is added to the audio path, and with red and no pattern the sequencer costs one check per block.
 
-**Witness.** `test/note-sequencer`: 30 minutes per rate with tempo changes, every step struck once, within one sample of the loop clock. `test/sequencer-voices`: a drum at each of the 64 offsets of a block, sample for sample; synth notes at most 16 samples off, against a stand-in synth.
+**Witness.** `test/note-sequencer`: 30 minutes per rate with tempo changes, every step struck once, within one sample of the loop clock. `test/sequencer-voices`: a drum at each of the 64 offsets of a block, sample for sample; synth notes at most 16 samples off. `surge_lookahead timed` (CI `test-synth-timing`) on the real Surge engine: 15 samples early to 16 late over the 64 offsets.
 
 ## ADR-107 — A pattern is a plain value with dial moves as results (2026-12-22, specs/mc-420-arp-sequencer.md)
 
