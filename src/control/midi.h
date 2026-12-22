@@ -40,7 +40,7 @@ struct ParamStore {
     }
     void setByName(const std::string& name, float v) {
         auto it = slot.find(name);
-        if (it != slot.end()) value[it->second].store(v, std::memory_order_relaxed);
+        if (it != slot.end()) value[it->second].store(v, std::memory_order_release);
     }
     float get(const std::string& name, float def = 0.0f) const {
         auto it = slot.find(name);

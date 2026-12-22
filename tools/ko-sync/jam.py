@@ -39,7 +39,7 @@ def poll():
         rss = 0
         with open('/proc/%d/statm' % pid) as f:
             rss = int(f.read().split()[1]) * 4
-        note({'t': t, 'n': ck['audio_samples'], 'mp': ck['master_phase_samples'], 'ml': s['master_len_samples'],
+        note({'t': t, 'n': ck['audio_samples'], 'mp': ck['master_phase_samples'], 'arm': ck['last_take_arm_sample'], 'ml': s['master_len_samples'],
               'rb': s['recorded_beats'], 'wl': lp['wraplen'], 'rp': lp['readpos'], 'wi': lp['writeidx'], 'sf': lp['stateflags'], 'lb': lp['latencybias'],
               'rec': lp['rec'], 'play': lp['play'], 'sp': s['eff_speed'], 'sh': s['groove']['shuffle'], 'gate': s['playback_gate_samples'],
               'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
@@ -219,10 +219,11 @@ first_loop()
 end = time.monotonic() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
 next_note = time.monotonic() + 30
-next_clear = time.monotonic() + rng.uniform(240, 420)
+clear_every = [float(v) for v in os.environ.get('KO_CLEAR_EVERY', '240,420').split(',')]
+next_clear = time.monotonic() + rng.uniform(*clear_every)
 while time.monotonic() < end:
     if time.monotonic() > next_clear:
-        next_clear = time.monotonic() + rng.uniform(240, 420)
+        next_clear = time.monotonic() + rng.uniform(*clear_every)
         clear()
     elif time.monotonic() > next_note:
         next_note = time.monotonic() + 45

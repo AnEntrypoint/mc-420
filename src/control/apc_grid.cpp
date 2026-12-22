@@ -43,6 +43,7 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("fx/shuffle/mode", 0.0f);
     ps.bind("fx/gate/mode", 0.0f);
     ps.bind("cmd/master_len", 0.0f);
+    ps.bind("cmd/master_looper", 0.0f);
     ps.bind("cmd/recorded_bpm", 0.0f);
     ps.bind("cmd/recorded_beats", 0.0f);
     ps.bind("cmd/clearall", 0.0f);
@@ -273,6 +274,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     solved.bpm, solved.beats, m_masterLenSamples);
             ps.setByName("cmd/recorded_bpm", (float)solved.bpm);
             ps.setByName("cmd/recorded_beats", (float)solved.beats);
+            ps.setByName("cmd/master_looper", (float)looper);
             ps.setByName("cmd/master_len", (float)m_masterLenSamples);
             if (link && setsSessionTempo) link->imposeTempo(solved.bpm);
             setLooper(ps, looper, "finishtarget", (float)m_masterLenSamples);

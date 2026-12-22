@@ -592,7 +592,6 @@ static void* worker(void*) {
     bool recWasOnLooper[AudioThread::Telemetry::kLoopers] = {};
     double lastTakeSpanSamples = 0.0;
     uint64_t lastTakeArmLocal = 0;
-    int64_t lastTakeArmMono = 0;
 
     const int wireCh = (ch < 2) ? 2 : ch;
 #ifdef ALOOP_HAVE_ALSA
@@ -718,6 +717,7 @@ static void* worker(void*) {
     int pitchbendSlot = -1;
     int microrepeatDivSlot = -1;
     int masterLenSlot = -1;
+    int masterLooperSlot = -1;
     int recordedBpmSlot = -1;
     int recordedBeatsSlot = -1;
     int slotProbeEpoch = -1;
@@ -1093,6 +1093,7 @@ static void* worker(void*) {
             float monitorFoldVal = 0.0f;
             float microrepeatDivVal = 0.0f;
             float masterLenVal = 0.0f;
+            int masterLooper = 0;
             float recordedBpmVal = 0.0f;
             if (g_params) {
                 if (resolvedControlsForCount != g_params->count) {
@@ -1147,6 +1148,7 @@ static void* worker(void*) {
                     if (pitchbendSlot < 0) pitchbendSlot = g_params->getSlot("fx/pitchbend");
                     if (microrepeatDivSlot < 0) microrepeatDivSlot = g_params->getSlot("fx/microrepeat_div");
                     if (masterLenSlot < 0) masterLenSlot = g_params->getSlot("cmd/master_len");
+                    if (masterLooperSlot < 0) masterLooperSlot = g_params->getSlot("cmd/master_looper");
                     if (recordedBpmSlot < 0) recordedBpmSlot = g_params->getSlot("cmd/recorded_bpm");
                     if (recordedBeatsSlot < 0) recordedBeatsSlot = g_params->getSlot("cmd/recorded_beats");
                     for (int c = 0; c < kApcInputRouteCount; c++) {
@@ -1165,6 +1167,8 @@ static void* worker(void*) {
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);
+                std::atomic_thread_fence(std::memory_order_acquire);
+                masterLooper = std::clamp((int)g_params->getBySlot(masterLooperSlot), 0, AudioThread::Telemetry::kLoopers - 1);
                 recordedBpmVal = g_params->getBySlot(recordedBpmSlot);
                 float manualSpeedMul = 1.0f;
                 if (g_params->getBySlot(halfSpeedSlot)   > 0.5f) manualSpeedMul = 0.5f;
@@ -1206,7 +1210,6 @@ static void* worker(void*) {
                     if (!recNow && recWasOnLooper[lp]) {
                         lastTakeSpanSamples = (double)(audioSampleCount - armSampleOfLooper[lp]);
                         lastTakeArmLocal = (uint64_t)armSampleOfLooper[lp];
-                        lastTakeArmMono = armMonoOfLooper[lp];
                         g_telem.lastTakeSpanSamples = lastTakeSpanSamples;
                         g_telem.lastTakeArmSample = lastTakeArmLocal;
                     }
@@ -1330,24 +1333,21 @@ static void* worker(void*) {
                 bool masterJustCreated = (prevMasterLen <= 0.0f && masterLen > 0.0f);
                 prevMasterLen = masterLen;
                 if (masterJustCreated) {
-                    masterPhaseSamples = (lastTakeSpanSamples > 0.0 && masterLen > 0.0f)
-                        ? std::fmod(lastTakeSpanSamples, (double)masterLen) : 0.0;
+                    const int64_t pressSample = armSampleOfLooper[masterLooper];
+                    const double samplesSincePress = (double)(audioSampleCount - pressSample);
+                    masterPhaseSamples = std::fmod(samplesSincePress, (double)masterLen);
                     g_telem.createAudioSamples = (double)audioSampleCount;
-                    g_telem.createSpanSamples = lastTakeSpanSamples;
+                    g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;
                     g_telem.createPhaseSamples = masterPhaseSamples;
                     linkPhaseTrim = 0.0;
                     if (g_link) {
-                        timespec imposeTs{};
-                        clock_gettime(CLOCK_MONOTONIC_RAW, &imposeTs);
-                        const int64_t imposeMicros = (int64_t)imposeTs.tv_sec * 1000000 + imposeTs.tv_nsec / 1000;
                         const int64_t loopMicros = (int64_t)((double)masterLen / g_cfg.sampleRate * 1e6);
-                        const int64_t pressMicros = lastTakeArmMono > 0 ? lastTakeArmMono : imposeMicros - loopMicros;
-                        g_link->requestPhaseImpose(0.0, pressMicros - loopMicros, (double)recordedBeatsShared);
+                        g_link->requestPhaseImpose(0.0, armMonoOfLooper[masterLooper] - loopMicros, (double)recordedBeatsShared);
                         awaitingImposeRebase = true;
                         imposeRebaseSeqAtRequest = linkSnap.rebaseSeq;
                         g_telem.imposeAudioSamples = (double)audioSampleCount;
-                        g_telem.imposeTargetSamples = (double)g_telem.lastTakeArmSample - (double)masterLen;
+                        g_telem.imposeTargetSamples = (double)pressSample - (double)masterLen;
                     }
                 }
 

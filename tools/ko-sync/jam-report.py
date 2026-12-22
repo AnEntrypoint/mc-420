@@ -51,6 +51,14 @@ for r in polls:
         else:
             s['pending'] = 0
 
+press_errors, since = [], 0
+for before, r in zip(polls, polls[1:]):
+    since = 0 if r['ml'] != before['ml'] else since + 1
+    if since != 2 or r['ml'] <= 0 or r['rb'] < 1 or 'arm' not in r:
+        continue
+    press_errors.append((minute(r['t']), wrap(r['n'] - r['arm'] - r['mp'], r['ml']) / 48.0, r['sp'] == 1.0 and r['sh'] == 0))
+press_errors = [(round(m, 2), round(e, 2)) for m, e, plain in press_errors if plain]
+
 ev = [(k, int(t), int(v)) for k, t, v in (l.split() for l in open(d + '/bytes.log') if len(l.split()) == 3)]
 ticks, starts, count, base, running = [], [], 0, 0, False
 skip = 0
@@ -135,6 +143,7 @@ def growth(name, get):
 res = {
     'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
     'slips': len(slips), 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
+    'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
     'growth_per_5_min': {n: growth(n, g) for n, g in {
@@ -146,6 +155,8 @@ res = {
 fails = []
 if slips:
     fails.append('loop_slip')
+if res['first_loop_off_press_ms']:
+    fails.append('first_loop_off_press')
 if any(abs(v) > 5.0 for v in ko_minute.values()):
     fails.append('ko_displaced')
 if live and res['live_latency_ms']['median_per_5_min'][-1] - res['live_latency_ms']['median_per_5_min'][0] > 1.4:
