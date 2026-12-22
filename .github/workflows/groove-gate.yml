@@ -1,0 +1,75 @@
+name: groove-gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/dsp/groove_gate.h'
+      - 'src/dsp/remembered_math.h'
+      - 'test/groove-gate/**'
+      - '.github/workflows/groove-gate.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: commit whose fillGrooveBlock is counted beside the per-sample loop and this tree
+        required: false
+        default: e3c95d89c4af3ab172bc0ebefe8d6f4500f41136
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GROOVE_BASE: ${{ inputs.base || 'e3c95d89c4af3ab172bc0ebefe8d6f4500f41136' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  groove-gate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind
+
+      - name: Gate gain against the per-sample exp and cos loop at every mode, 60 to 200 bpm, every swing, blocks of 32 to 256 (largest difference in dBFS, bound 1e-6), loop phase bit for bit
+        run: |
+          status=0
+          for flags in "-O2 -march=armv8-a -mtune=cortex-a76" "-O2 -march=armv8-a -mtune=cortex-a53" "-O3 -fno-math-errno -fno-trapping-math -mtune=cortex-a53"; do
+            echo "== g++ $flags" | tee -a equivalence.txt
+            if ! g++ -std=c++17 -Wall -Wextra -Werror $flags -o groove-gate test/groove-gate/test.cpp 2>&1 | tee -a equivalence.txt; then
+              status=1
+              continue
+            fi
+            ./groove-gate > run.txt || status=1
+            tee -a equivalence.txt < run.txt
+          done
+          exit $status
+
+      - name: Instructions per 64-frame block, per-sample exp and cos against the base commit and this tree (callgrind)
+        run: |
+          git fetch -q --no-tags --depth=1 origin "$GROOVE_BASE"
+          sh test/groove-gate/ab.sh "$GROOVE_BASE" 64 12000 | tee counts.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### groove gate against the per-sample loop'
+            echo '```'
+            cat equivalence.txt 2> /dev/null || true
+            echo '```'
+            echo '### instructions per 64-frame block'
+            echo '```'
+            cat counts.txt 2> /dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

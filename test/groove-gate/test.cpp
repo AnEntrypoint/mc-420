@@ -10,6 +10,9 @@
 struct GrooveSwing { double gridBeats; double ratio; };
 static constexpr GrooveSwing kGrooveSwings[5] = { { 0.5, 0.50 }, { 0.5, 0.54 }, { 0.5, 0.58 }, { 0.25, 0.58 }, { 0.25, 0.66 } };
 static constexpr double kGrooveGatePeriodBeats[5] = { 1.0, 1.0, 0.5, 1.0, 1.0 };
+static constexpr double kSampleRate = 48000.0;
+static constexpr double kGainBound = 1e-6;
+static constexpr float kTelemetryBound = 1e-6f;
 
 static double grooveWrapSigned(double d) {
     if (d > 0.5) return d - 1.0;
@@ -86,85 +89,156 @@ static void perSample(const aloop::GrooveBlock& g, int N, double* masterPhaseBuf
     }
 }
 
-__attribute__((noinline)) static void oldBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
+static aloop::GrooveBlock grooveBlockAt(double phase, double slope, double bpm, int shuffle, int gateMode, double loopLen) {
+    const double beatLen = kSampleRate * 60.0 / bpm;
+    const double swingDelay = std::min((kGrooveSwings[shuffle].ratio - 0.5) * 2.0 * kGrooveSwings[shuffle].gridBeats * beatLen, 0.040 * kSampleRate);
+    const double ramp = std::min(0.25, ((0.003 * kSampleRate) / beatLen) / kGrooveGatePeriodBeats[gateMode]);
+    return { phase, slope, beatLen, kGrooveSwings[shuffle].gridBeats, swingDelay, gateMode, kGrooveGatePeriodBeats[gateMode], ramp, loopLen };
+}
+
+using GrooveFill = void (*)(const aloop::GrooveBlock&, int, double*, float*, float&, float&);
+
+__attribute__((noinline)) static void referenceBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
     perSample(g, n, phase, gate, lo, hi);
 }
 
-__attribute__((noinline)) static void newBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
+__attribute__((noinline)) static void recurrenceBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
     aloop::fillGrooveBlock(g, n, phase, gate, lo, hi);
 }
 
-static int bench(bool blockwise, int shuffle, int gateMode, int blocks) {
-    const double sr = 48000.0, beatLen = sr * 60.0 / 120.0, loopLen = beatLen * 8.0;
-    const double swingDelay = std::min((kGrooveSwings[shuffle].ratio - 0.5) * 2.0 * kGrooveSwings[shuffle].gridBeats * beatLen, 0.040 * sr);
-    const double ramp = std::min(0.25, ((0.003 * sr) / beatLen) / kGrooveGatePeriodBeats[gateMode]);
-    std::vector<double> phase(128);
-    std::vector<float> gate(128);
-    double at = 0.0;
+static int bench(GrooveFill fill, int shuffle, int gateMode, int frames, int blocks) {
+    const double beatLen = kSampleRate * 60.0 / 120.0;
+    const double loopLen = beatLen * 8.0;
+    aloop::GrooveBlock g = grooveBlockAt(0.0, 1.0, 120.0, shuffle, gateMode, loopLen);
+    std::vector<double> phase((size_t)frames);
+    std::vector<float> gate((size_t)frames);
     float sink = 0.0f;
     for (int b = 0; b < blocks; b++) {
-        const aloop::GrooveBlock g{ at, 1.0, beatLen, kGrooveSwings[shuffle].gridBeats, swingDelay, gateMode, kGrooveGatePeriodBeats[gateMode], ramp, loopLen };
         float lo, hi;
-        if (blockwise) newBlock(g, 128, phase.data(), gate.data(), lo, hi);
-        else oldBlock(g, 128, phase.data(), gate.data(), lo, hi);
-        sink += lo + hi + (float)phase[127];
-        at = std::fmod(at + 128.0, loopLen);
+        fill(g, frames, phase.data(), gate.data(), lo, hi);
+        sink += lo + hi + gate[(size_t)frames / 2] + (float)phase[(size_t)frames - 1];
+        g.phaseSamples += (double)frames;
+        if (g.phaseSamples >= loopLen) g.phaseSamples -= loopLen;
     }
     std::printf("sink %g\n", (double)sink);
     return 0;
 }
 
-int main(int argc, char** argv) {
-    if (argc == 5) return bench(argv[1][0] == 'b', std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]));
-    const double sr = 48000.0;
-    int phaseMismatches = 0, minMaxMismatches = 0;
-    long long gateSamples = 0, gateDiffering = 0;
-    double worstGateDiff = 0.0, sumSq = 0.0;
-    double worstByMode[5] = { 0, 0, 0, 0, 0 };
-    for (double bpm : { 60.0, 87.5, 120.0, 133.0, 174.0, 200.0 }) {
-        for (double slope : { 1.0, 1.0001, 0.99993 }) {
-            for (int N : { 32, 64, 128, 256 }) {
+struct GainDifference {
+    double largest = 0.0;
+    double sumSquares = 0.0;
+    long long samples = 0;
+    long long differing = 0;
+    double bpm = 0.0;
+    double slope = 0.0;
+    int frames = 0;
+    int shuffle = 0;
+    int gateMode = 0;
+
+    void add(double difference, double atBpm, double atSlope, int atFrames, int atShuffle, int atGateMode) {
+        samples++;
+        sumSquares += difference * difference;
+        if (difference != 0.0) differing++;
+        if (difference > largest) {
+            largest = difference;
+            bpm = atBpm;
+            slope = atSlope;
+            frames = atFrames;
+            shuffle = atShuffle;
+            gateMode = atGateMode;
+        }
+    }
+
+    void merge(const GainDifference& other) {
+        samples += other.samples;
+        sumSquares += other.sumSquares;
+        differing += other.differing;
+        if (other.largest > largest) {
+            largest = other.largest;
+            bpm = other.bpm;
+            slope = other.slope;
+            frames = other.frames;
+            shuffle = other.shuffle;
+            gateMode = other.gateMode;
+        }
+    }
+};
+
+static double dbfs(double magnitude) {
+    return 20.0 * std::log10(magnitude > 0.0 ? magnitude : 1e-30);
+}
+
+static void printDifference(const char* label, const GainDifference& d) {
+    const double rms = d.samples > 0 ? std::sqrt(d.sumSquares / (double)d.samples) : 0.0;
+    if (d.largest == 0.0) {
+        std::printf("%s: largest gain difference 0 (bit-exact) over %lld samples\n", label, d.samples);
+        return;
+    }
+    std::printf("%s: largest gain difference %.3g = %.1f dBFS (at %.1f bpm, slope %.5f, %d-frame blocks, shuffle %d, gate mode %d); rms %.1f dBFS; %lld of %lld samples differ\n",
+                label, d.largest, dbfs(d.largest), d.bpm, d.slope, d.frames, d.shuffle, d.gateMode, dbfs(rms), d.differing, d.samples);
+}
+
+static int sweep() {
+    const double bpms[] = { 60.0, 67.3, 75.0, 87.5, 96.1, 110.0, 120.0, 133.0, 145.7, 160.0, 174.0, 186.9, 200.0 };
+    const double slopes[] = { 1.0, 1.0001, 0.99993 };
+    const int frameCounts[] = { 32, 64, 128, 256 };
+    long long blocksCompared = 0;
+    int phaseMismatches = 0, telemetryMismatches = 0;
+    GainDifference byMode[5];
+    for (double bpm : bpms) {
+        for (double slope : slopes) {
+            for (int frames : frameCounts) {
                 for (int shuffle = 0; shuffle < 5; shuffle++) {
                     for (int gateMode = 0; gateMode < 5; gateMode++) {
-                        const double beatLen = sr * 60.0 / bpm;
-                        const double loopLen = std::floor(beatLen * 8.0);
-                        double swingDelay = (kGrooveSwings[shuffle].ratio - 0.5) * 2.0 * kGrooveSwings[shuffle].gridBeats * beatLen;
-                        swingDelay = std::min(swingDelay, 0.040 * sr);
-                        const double gatePeriodBeats = kGrooveGatePeriodBeats[gateMode];
-                        const double ramp = std::min(0.25, ((0.003 * sr) / beatLen) / gatePeriodBeats);
-                        std::vector<double> phaseA((size_t)N), phaseB((size_t)N);
-                        std::vector<float> gateA((size_t)N), gateB((size_t)N);
-                        double phase = 0.0;
-                        const int blocks = (int)(loopLen * 2.0 / N);
+                        const double loopLen = std::floor(kSampleRate * 60.0 / bpm * 8.0);
+                        aloop::GrooveBlock g = grooveBlockAt(0.0, slope, bpm, shuffle, gateMode, loopLen);
+                        std::vector<double> phaseA((size_t)frames), phaseB((size_t)frames);
+                        std::vector<float> gateA((size_t)frames), gateB((size_t)frames);
+                        const int blocks = (int)(loopLen / ((double)frames * slope)) + 2;
                         for (int b = 0; b < blocks; b++) {
-                            const aloop::GrooveBlock g{ phase, slope, beatLen, kGrooveSwings[shuffle].gridBeats, swingDelay, gateMode, gatePeriodBeats, ramp, loopLen };
                             float minA, maxA, minB, maxB;
-                            perSample(g, N, phaseA.data(), gateA.data(), minA, maxA);
-                            aloop::fillGrooveBlock(g, N, phaseB.data(), gateB.data(), minB, maxB);
-                            if (std::memcmp(phaseA.data(), phaseB.data(), sizeof(double) * (size_t)N) != 0) phaseMismatches++;
-                            if (std::fabs(minA - minB) > 1e-6f || std::fabs(maxA - maxB) > 1e-6f) minMaxMismatches++;
-                            for (int i = 0; i < N; i++) {
+                            perSample(g, frames, phaseA.data(), gateA.data(), minA, maxA);
+                            aloop::fillGrooveBlock(g, frames, phaseB.data(), gateB.data(), minB, maxB);
+                            blocksCompared++;
+                            if (std::memcmp(phaseA.data(), phaseB.data(), sizeof(double) * (size_t)frames) != 0) phaseMismatches++;
+                            if (std::fabs(minA - minB) > kTelemetryBound || std::fabs(maxA - maxB) > kTelemetryBound) telemetryMismatches++;
+                            for (int i = 0; i < frames; i++) {
                                 const double d = std::fabs((double)gateA[(size_t)i] - (double)gateB[(size_t)i]);
-                                gateSamples++;
-                                if (d != 0.0) gateDiffering++;
-                                sumSq += d * d;
-                                worstGateDiff = std::max(worstGateDiff, d);
-                                worstByMode[gateMode] = std::max(worstByMode[gateMode], d);
+                                byMode[gateMode].add(d, bpm, slope, frames, shuffle, gateMode);
                             }
-                            phase = std::fmod(phase + (double)N * slope, loopLen);
+                            g.phaseSamples = std::fmod(g.phaseSamples + (double)frames * slope, loopLen);
                         }
                     }
                 }
             }
         }
     }
-    const double peakDb = 20.0 * std::log10(worstGateDiff + 1e-30);
-    const double rmsDb = 20.0 * std::log10(std::sqrt(sumSq / (double)gateSamples) + 1e-30);
-    std::printf("loop phase: %d blocks differ from the per-sample loop\n", phaseMismatches);
-    std::printf("gate gain: %lld of %lld samples differ, peak difference %.1f dB, rms %.1f dB of full scale\n", gateDiffering, gateSamples, peakDb, rmsDb);
-    for (int m = 1; m < 5; m++) std::printf("gate mode %d: peak difference %.1f dB\n", m, 20.0 * std::log10(worstByMode[m] + 1e-30));
-    std::printf("gate min/max telemetry: %d blocks differ by more than 1e-6\n", minMaxMismatches);
-    const bool ok = phaseMismatches == 0 && peakDb < -120.0 && minMaxMismatches == 0;
+    std::printf("tempos 60 to 200 bpm (13), Link slopes 1, 1.0001, 0.99993, blocks of 32, 64, 128 and 256 frames, shuffle 0 to 4, gate modes 0 to 4, one loop of 8 beats each: %lld blocks\n", blocksCompared);
+    std::printf("loop phase: %d blocks differ from the per-sample loop (compared bit for bit)\n", phaseMismatches);
+    GainDifference everyMode;
+    for (int m = 0; m < 5; m++) {
+        char label[32];
+        std::snprintf(label, sizeof label, "gate mode %d", m);
+        printDifference(label, byMode[m]);
+        everyMode.merge(byMode[m]);
+    }
+    printDifference("every gate mode", everyMode);
+    std::printf("bound: %.0e absolute = %.1f dBFS\n", kGainBound, dbfs(kGainBound));
+    std::printf("gate min/max telemetry: %d blocks differ by more than %.0e\n", telemetryMismatches, (double)kTelemetryBound);
+    const bool ok = phaseMismatches == 0 && everyMode.largest <= kGainBound && telemetryMismatches == 0;
     std::printf("%s\n", ok ? "ok" : "FAIL");
     return ok ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 7 && std::strcmp(argv[1], "bench") == 0) {
+        const GrooveFill fill = std::strcmp(argv[2], "reference") == 0 ? referenceBlock : recurrenceBlock;
+        return bench(fill, std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5]), std::atoi(argv[6]));
+    }
+    if (argc == 5) return bench(argv[1][0] == 'b' ? recurrenceBlock : referenceBlock, std::atoi(argv[2]), std::atoi(argv[3]), 128, std::atoi(argv[4]));
+    if (argc != 1) {
+        std::fprintf(stderr, "usage: %s | %s bench <reference|block> <shuffle> <gate mode> <frames> <blocks> | %s <per-sample|block> <shuffle> <gate mode> <blocks>\n", argv[0], argv[0], argv[0]);
+        return 2;
+    }
+    return sweep();
 }
