@@ -186,6 +186,31 @@ def growth(name, get):
     return [round(max(p), 1) for _, p in sorted(parts.items())]
 
 
+usual_servo = median(r['servo'] for r in polls)
+first_gate = polls[0]['gate']
+
+
+def share_of_time(over):
+    spans = [(b['t'] - a['t'], over(a)) for a, b in zip(polls, polls[1:])]
+    return round(100.0 * sum(d for d, high in spans if high) / max(1, sum(d for d, _ in spans)), 2)
+
+
+def stall_recoveries():
+    floor = min(r['gate'] for r in polls)
+    out = []
+    for at in (t for k, t, _ in ev if k == 'z'):
+        before = next((r for r in reversed(polls) if r['t'] <= at), None)
+        after = [r for r in polls if at < r['t'] <= at + 120e9]
+        if before is None or not after or after[-1]['t'] < at + 20e9:
+            continue
+        usual = median(r['servo'] for r in polls if at - 10e9 <= r['t'] <= at)
+        high = [r['t'] for r in after if r['gate'] > before['gate'] or r['servo'] > usual + 64]
+        soon = next((r for r in after if r['t'] >= at + 2e9), after[-1])
+        out.append({'minute': round(minute(at), 2), 'gate_before': before['gate'], 'gate_floor': floor, 'highest_gate_after': max(r['gate'] for r in after), 'highest_servo_rise_frames': round(max(r['servo'] for r in after) - usual, 1),
+                    'seconds_until_back': round((high[-1] - at) * 1e-9, 1) if high else 0.0, 'xruns_within_2_s': soon['xr'] - before['xr']})
+    return out
+
+
 res = {
     'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
     'slips': len(slips), 'takes_ended_in_a_punch': punched_takes, 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
@@ -193,6 +218,8 @@ res = {
     'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
+    'percent_of_time': {'gate_above_floor': share_of_time(lambda r: r['gate'] > first_gate), 'round_trip_over_15_ms': share_of_time(lambda r: r['rt'] > 720), 'servo_64_over_the_usual': share_of_time(lambda r: r['servo'] > usual_servo + 64)},
+    'injected_stalls': stall_recoveries(),
     'growth_per_5_min': {n: growth(n, g) for n, g in {
         'gate_frames': lambda r: r['gate'], 'round_trip_frames': lambda r: r['rt'], 'servo_frames': lambda r: r['servo'], 'xruns': lambda r: r['xr'],
         'skipped_frames': lambda r: r['skip'], 'pool_chunks_used': lambda r: -r['free'], 'rss_kb': lambda r: r['rss'], 'midi_max_us': lambda r: r['midi_us'],
