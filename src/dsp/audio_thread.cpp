@@ -28,6 +28,7 @@
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "block_clock.h"
+#include "audio_setup.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
 
@@ -291,7 +292,7 @@ enum class InstrumentShape { Duplex = 0, Split = 1, PlaybackOnly = 2, CaptureOnl
 static InstrumentShape shapeOf(const InstrumentPcm& in) {
     if (!in.cap) return InstrumentShape::PlaybackOnly;
     if (!in.play) return InstrumentShape::CaptureOnly;
-    return in.capDev == in.playDev ? InstrumentShape::Duplex : InstrumentShape::Split;
+    return aloop::cardIdOfDevice(in.capDev) == aloop::cardIdOfDevice(in.playDev) ? InstrumentShape::Duplex : InstrumentShape::Split;
 }
 
 static bool directionAbsent(int err) {
@@ -522,13 +523,14 @@ static bool openInstrumentDirections(InstrumentPcm& in) {
     return false;
 }
 
-static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
+static InstrumentPcm* openStandbyInstrument(const std::string& routeKey) {
     const InstrumentPcm* act = g_instrumentRoute.active();
+    const aloop::AudioSetup setup = aloop::audioSetupOfRouteKey(routeKey);
     InstrumentPcm* in = new InstrumentPcm;
-    in->dev = "hw:" + cardId + ",0";
-    in->capDev = in->dev;
-    in->playDev = in->dev;
-    in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch);
+    in->capDev = setup.captureDev;
+    in->playDev = setup.playbackDev;
+    in->dev = setup.hasPlayback() ? setup.playbackDev : setup.captureDev;
+    in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch, aloop::procAsoundRoot());
     const int period = aloop::instrumentPeriodFrames(in->ko2, g_cfg.ko2PeriodFrames, g_cfg.blockSize);
     bool ok = openInstrumentDirections(*in);
     if (ok && act) {
@@ -546,7 +548,7 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
         closeInstrumentPcm(in);
         return nullptr;
     }
-    in->cardId = cardId;
+    in->cardId = routeKey;
     return in;
 }
 
@@ -605,14 +607,14 @@ static void awaitInstrumentRoute() {
     bool announced = false;
     int waitMs = 500;
     while (g_running.load()) {
-        const std::string want = aloop::desiredInstrumentCardId(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
+        const std::string want = aloop::desiredAudioSetupKey(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
         if (want.empty()) {
             if (!announced) {
                 fprintf(stderr, "[audio] no audio interface yet -- retrying the card list until one opens\n");
                 announced = true;
             }
             waitMs = 500;
-        } else if (aloop::adoptRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm)) {
+        } else if (aloop::adoptRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm, aloop::procAsoundRoot())) {
             break;
         } else {
             waitMs = std::min(waitMs * 2, 30000);
@@ -634,10 +636,10 @@ void AudioThread::followInstrumentRoute() {
         backoffFollows--;
         return;
     }
-    const std::string want = aloop::desiredInstrumentCardId(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
+    const std::string want = aloop::desiredAudioSetupKey(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
     const bool wantsSwitch = !want.empty() && (want != g_instrumentRoute.active()->cardId || g_instrumentRoute.failed());
-    if (aloop::followRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm)) {
-        fprintf(stderr, "[audio] standby hw:%s,0 opened -- the audio thread switches at its next block\n", want.c_str());
+    if (aloop::followRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm, aloop::procAsoundRoot())) {
+        fprintf(stderr, "[audio] standby %s opened (capture|playback) -- the audio thread switches at its next block\n", want.c_str());
     } else if (wantsSwitch && !g_instrumentRoute.hasStaged()) {
         backoffFollows = kStandbyRetryFollows;
     }

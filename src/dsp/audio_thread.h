@@ -194,8 +194,8 @@ public:
         bool     mirrorBackingOff = false;
         bool     streamsLinked = false;
         int      instrumentShape = 0;
-        char     instrumentCapture[24] = {};
-        char     instrumentPlayback[24] = {};
+        char     instrumentCapture[32] = {};
+        char     instrumentPlayback[32] = {};
         double   blockOutputUs = 0.0;
         double   outputLatencyUs = 0.0;
         uint64_t stallReopens = 0;

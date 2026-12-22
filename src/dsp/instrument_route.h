@@ -5,6 +5,7 @@
 #include <string>
 
 #include "alsa_device_select.h"
+#include "audio_setup.h"
 
 namespace aloop {
 
@@ -72,7 +73,9 @@ inline bool followRoute(InstrumentRoute<Device>& route, const std::string& desir
     if (Device* old = route.reap()) close(old);
     if (desiredCardId.empty() || route.hasStaged()) return false;
     const Device* cur = route.active();
-    if (cur && cur->cardId == desiredCardId && cardIdPresent(cur->cardId, procRoot) && !route.failed()) return false;
+    const bool present = cur && (cur->cardId.find(kSplitDeviceSeparator) == std::string::npos ? cardIdPresent(cur->cardId, procRoot)
+                                                                                             : routeKeyPresent(cur->cardId, procRoot));
+    if (cur && cur->cardId == desiredCardId && present && !route.failed()) return false;
     Device* next = open(desiredCardId);
     if (!next) return false;
     if (!route.stage(next)) {
