@@ -13,6 +13,7 @@ public:
     static constexpr int kLoopers = 20;
     static constexpr int kMaxLen = 48000 * 60;
     static constexpr int kSeam = 240;
+    static constexpr int kSteadyBlock = 128;
     static constexpr double kStopFadeStep = 1.0 / kSeam;
 
     struct Inputs {
@@ -101,10 +102,12 @@ public:
 private:
     bool dormant(const Looper& L) const;
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
 
     Looper m_loopers[kLoopers];
     float m_masterPhasePrev = 0.0f;
     signed char m_turns[4096];
+    bool m_anyTurn = false;
     int m_activeLoopers = 0;
     uint64_t m_droppedWrites = 0;
     float m_levelDecay = 0.0f;

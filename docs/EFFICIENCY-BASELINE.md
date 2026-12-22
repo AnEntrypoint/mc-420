@@ -79,10 +79,14 @@ One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At
 | --- | ---: | ---: | ---: |
 | Faust home stage, pre and post, idle | 121.6 k | 105.9 k | 8 % |
 | Faust home stage, pre and post, noise input | 172.4 k | 157.2 k | 12 % |
-| loop engine, two loopers playing | 31.6 k | 31.6 k | 2 % |
+| loop engine, all twenty loops playing | 234.6 k | 78.6 k | 6 % |
+| loop engine, twenty loops with shuffle | 235.8 k | 80.4 k | 6 % |
+| loop engine, twenty loops, mutes, erases, re-records, tempo and speed changes | 221.3 k | 110.1 k | 8 % |
 | pitch shifter, one engine | about 60 k | about 60 k | 5 % |
 | `guitar_lofi_fx.lv2`, idle / noise / all ten effects on | 26.7 k / 34.1 k / 35.5 k | unchanged | 2 to 3 % |
 | `delayverb.lv2`, one instance, idle / both effects on (two instances run, and only while it is engaged) | 14.6 k / 14.6 k | unchanged | 1 % each |
+
+The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. `tools/efficiency/loops-bench.sh` prints the counts and a hash of every output sample, solo and meter; all three hashes are the same before and after.
 
 The LV2 rows are ARM instructions of the shipped CI bundles, not host counts: `tools/efficiency/arm/count.sh` traces them under `qemu-aarch64` with `lv2-run.c` as the host. They are 1 to 3 % each, so no change to them is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
 
