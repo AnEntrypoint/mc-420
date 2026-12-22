@@ -14,7 +14,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages
@@ -22,7 +24,11 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,14 +36,14 @@ jobs:
         run: |
           rm -rf _site_src
           mkdir -p _site_src
-          cp -r docs/. _site_src/
+          cp -R docs/. _site_src/
           cp AGENTS.md _site_src/AGENTS.md
           cp docs/manual.html _site_src/index.html
           mkdir -p _site_src/demo
-          cp -r docs/demo/. _site_src/demo/
+          cp -R docs/demo/. _site_src/demo/
           mkdir -p _site_src/dsp _site_src/effects
-          cp -r dsp/. _site_src/dsp/
-          cp -r effects/. _site_src/effects/
+          cp -R dsp/. _site_src/dsp/
+          cp -R effects/. _site_src/effects/
           cat > _site_src/docs.md << 'DOCSEOF'
           ---
           title: aloop — design record
@@ -77,9 +83,10 @@ jobs:
           source: _site_src
           destination: _site
 
-      - name: Deploy to gh-pages branch
-        uses: peaceiris/actions-gh-pages@v4
+      - uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: _site
-          publish_branch: gh-pages
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
