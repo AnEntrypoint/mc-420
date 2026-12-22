@@ -32,6 +32,7 @@
 #include "audio_setup.h"
 #include "post_stage.h"
 #include "lofi_chain.h"
+#include "pre_stage.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
 
@@ -64,9 +65,6 @@
 #include <string>
 
 
-#if __has_include("loop_pre.cpp")
-#define FAUSTFLOAT float
-struct FaustMeta { void declare(const char*, const char*) {} };
 #include <map>
 #include <string>
 struct FaustUI {
@@ -107,18 +105,6 @@ struct FaustUI {
         return def;
     }
 };
-#define Meta FaustMeta
-#define UI FaustUI
-#define dsp FaustDspBase
-struct FaustDspBase { virtual ~FaustDspBase(){} };
-#include "pitch_ffi.h"
-namespace aloopfaustpre {
-ALOOP_REMEMBER_FAUST_MATH
-#include "loop_pre.cpp"
-}
-#undef dsp
-#define ALOOP_HAVE_FAUST_LOOP 1
-#endif
 
 namespace aloop {
 
@@ -174,9 +160,7 @@ uint64_t g_resampleChainSamples = 0;
 double g_prevBlockChainLatency = 0.0;
 
 constexpr size_t kWorkerStackBytes = 1024u * 1024u;
-constexpr int kPitchFfiBlockSamples = 16;
-constexpr int kPitchEngineReadOffsetSamples = 64;
-constexpr int kPitchStageLatencySamples = kPitchFfiBlockSamples + kPitchEngineReadOffsetSamples;
+constexpr int kPitchStageLatencySamples = aloop::PreStage::kPitchStageLatencySamples;
 constexpr int kPitchShiftLatencySamples = 128;
 constexpr float kPitchShiftSemisFloor = 0.01f;
 constexpr int kMicrorepeatBlockSamples = 64;
@@ -698,11 +682,10 @@ static void* worker(void*) {
     std::vector<float> prevLoopSum((size_t)N, 0.0f);
     std::vector<float> prevFiltOut((size_t)N, 0.0f);
 
-#ifdef ALOOP_HAVE_FAUST_LOOP
-    auto faustPrePtr = std::make_unique<aloopfaustpre::AloopPreDsp>();
-    aloopfaustpre::AloopPreDsp& faustPre = *faustPrePtr;
-    faustPre.init((int)g_cfg.sampleRate);
-    FaustUI fuiPre; faustPre.buildUserInterface(&fuiPre);
+    auto preStagePtr = std::make_unique<aloop::PreStage>();
+    aloop::PreStage& preStage = *preStagePtr;
+    preStage.init((int)g_cfg.sampleRate, N);
+    FaustUI fuiPre; preStage.buildUserInterface(&fuiPre);
     auto faustPostPtr = std::make_unique<aloop::PostStage>();
     aloop::PostStage& faustPost = *faustPostPtr;
     faustPost.init((int)g_cfg.sampleRate, N);
@@ -742,14 +725,6 @@ static void* worker(void*) {
         xposeNoteBuf[v].assign((size_t)N, 0.0f);
         xposeGateBuf[v].assign((size_t)N, 0.0f);
     }
-    auto pitchLockTrackerPtr = std::make_unique<SnacPeriodTracker>();
-    SnacPeriodTracker& pitchLockTracker = *pitchLockTrackerPtr;
-    pitchLockTracker.setSampleRate((float)g_cfg.sampleRate);
-    PitchLockGuard pitchLockGuard;
-    pitchLockGuard.setUpdateInterval(blockSeconds);
-    float extFreqGuardAnchor = 0.0f;
-    float extFreqTraceRaw = 0.0f;
-    constexpr float kExtFreqDetMaxHz = 1500.0f;
     std::vector<float> preFilterOutBuf((size_t)N, 0.0f);
     std::vector<float> loopHarmonyWetBuf((size_t)N, 0.0f);
     std::vector<float> masterInBuf((size_t)N, 0.0f);
@@ -822,7 +797,6 @@ static void* worker(void*) {
     float* monitorFoldFaustZone = nullptr;
     float* glitchFoldFaustZone = nullptr;
     float* sustainGateFaustZone = nullptr;
-    float* extFreqDetZone = nullptr;
     {
         char z[32];
         auto resolveZone = [&]() -> float* {
@@ -867,7 +841,6 @@ static void* worker(void*) {
         snprintf(z, sizeof z, "MONITORFOLD");          monitorFoldFaustZone = resolveZone();
         snprintf(z, sizeof z, "GLITCHFOLD");           glitchFoldFaustZone  = resolveZone();
         snprintf(z, sizeof z, "SUSTAINGATE");          sustainGateFaustZone = resolveZone();
-        snprintf(z, sizeof z, "fx/extfreqdet");        extFreqDetZone       = resolveZone();
     }
     int xposeNoteSlot[kTransposeVoices];
     int xposeGateSlot[kTransposeVoices];
@@ -894,9 +867,7 @@ static void* worker(void*) {
     int sustainLatchSlot = -1;
     int fxBankSlot = -1;
     int quantAllBeatsSlot = -1;
-#endif
 
-#ifdef ALOOP_HAVE_FAUST_LOOP
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
     g_sampler->setSampleRate((float)g_cfg.sampleRate);
@@ -905,7 +876,6 @@ static void* worker(void*) {
     g_sequencer.store(sequencerVoices, std::memory_order_release);
     std::vector<int32_t> samplerBuf((size_t)N + 1, 0);
     std::vector<int32_t> samplerLiveBuf((size_t)N, 0);
-#endif
     std::vector<float> synthBuf((size_t)N, 0.0f);
     std::thread([N] {
         sched_param normal{};
@@ -1317,7 +1287,6 @@ static void* worker(void*) {
                 }
             }
 
-#ifdef ALOOP_HAVE_FAUST_LOOP
             float monitorFoldVal = 0.0f;
             float microrepeatDivVal = 0.0f;
             float masterLenVal = 0.0f;
@@ -1997,26 +1966,6 @@ static void* worker(void*) {
                 }
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
-            {
-                aloopfaustpre::dubfx_poly_lead_shared_tracker(pitchLockTracker, fin.data(), N, freeXposeBuf[0] != 0.0f);
-                float rawFreq = pitchLockTracker.frequencyHz((float)g_cfg.sampleRate);
-                extFreqTraceRaw = rawFreq;
-                extFreqGuardAnchor = pitchLockGuard.update(rawFreq);
-            }
-            if (extFreqDetZone) {
-                float extHz = extFreqGuardAnchor;
-                if (extHz > kExtFreqDetMaxHz) extHz = kExtFreqDetMaxHz;
-                *extFreqDetZone = extHz;
-                if (g_cfg.diagExtFreqTrace) {
-                    static timespec extTraceLastTs{};
-                    static bool extTraceHave = false;
-                    if (diagRateAllow(extTraceLastTs, extTraceHave)) {
-                        fprintf(stderr, "[diag-extfreq] t=%ld.%03ld raw=%.2f anchor=%.2f zone=%.2f\n",
-                                (long)extTraceLastTs.tv_sec, extTraceLastTs.tv_nsec / 1000000,
-                                extFreqTraceRaw, extFreqGuardAnchor, extHz);
-                    }
-                }
-            }
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;
             {
                 float anyVoice = 0.0f;
@@ -2039,7 +1988,16 @@ static void* worker(void*) {
                 g_telem.loopActiveLoopers = loopEngine.activeLoopers();
                 g_telem.loopWholeSampleRenders = loopEngine.wholeSampleRenders();
             }
-            faustPre.compute(N, fins, preOuts);
+            preStage.compute(N, fins, preOuts);
+            if (g_cfg.diagExtFreqTrace) {
+                static timespec extTraceLastTs{};
+                static bool extTraceHave = false;
+                if (diagRateAllow(extTraceLastTs, extTraceHave)) {
+                    fprintf(stderr, "[diag-extfreq] t=%ld.%03ld raw=%.2f anchor=%.2f zone=%.2f\n",
+                            (long)extTraceLastTs.tv_sec, extTraceLastTs.tv_nsec / 1000000,
+                            preStage.leadRawHz(), preStage.leadAnchorHz(), preStage.extFreqDetHz());
+                }
+            }
             g_telem.stagePre = stagePeakOf(preFilterOutBuf.data(), N);
             if (g_telem.gateMode > 0) {
                 for (int i = 0; i < N; i++) {
@@ -2112,7 +2070,6 @@ static void* worker(void*) {
                 g_debugTap.mark(DebugTap::kLateSynth);
             }
             g_debugTap.endBlock();
-#endif
 
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
                 timespec graphEndTs; clock_gettime(CLOCK_MONOTONIC, &graphEndTs);
@@ -2195,12 +2152,10 @@ static void* worker(void*) {
                 if (w > 0) framesTimed += w;
             }
             std::swap(playFloat, playLast);
-#ifdef ALOOP_HAVE_FAUST_LOOP
             std::swap(prevLoopSum, rawLoopSum);
             std::swap(prevFiltOut, rawFiltTap);
             postOuts[1] = rawLoopSum.data();
             postOuts[2] = rawFiltTap.data();
-#endif
             captureXrunLastBlock = false;
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
