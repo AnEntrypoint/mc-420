@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'src/dsp/surge_synth.*'
+      - 'src/dsp/surge_synth_stub.cpp'
+      - 'src/dsp/rt_arena.*'
+      - 'src/dsp/seam_correction.h'
       - 'test/synth-lookahead/**'
       - 'tools/surge/**'
       - '.github/workflows/test-synth-timing.yml'
@@ -15,7 +18,11 @@ concurrency:
 
 jobs:
   synth-timing:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +30,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-synth-timing-${{ github.sha }}
-          restore-keys: ccache-synth-timing-
+          key: ccache-synth-timing-${{ matrix.runner }}-${{ github.sha }}
+          restore-keys: ccache-synth-timing-${{ matrix.runner }}-
+
+      - name: The no-Surge stub still compiles against the header
+        run: g++ -std=c++17 -Wall -Wextra -Werror -c -I src -o "$RUNNER_TEMP/surge_synth_stub.o" src/dsp/surge_synth_stub.cpp
 
       - name: Build the lookahead test on the real Surge engine
         env:
@@ -38,5 +48,6 @@ jobs:
           cmake -S src -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_LTO=OFF -DALOOP_SURGE_SOURCE="$RUNNER_TEMP/surge-src"
           cmake --build "$RUNNER_TEMP/build" --target surge_lookahead -j4
 
-      - name: A timed note starts within 16 samples of the sample asked for, at all 64 offsets of a block
-        run: HOME=/tmp "$RUNNER_TEMP/build/surge_lookahead" timed
+      - name: Inline equals depth 1 one block early and depth 3 three blocks early bit-exact; timed notes at depth 3 and inline; keybed onset; fallback in a chord; the start-up decision; worker stalls
+        timeout-minutes: 20
+        run: HOME=/tmp sh test/synth-lookahead/run.sh "$RUNNER_TEMP/build/surge_lookahead"

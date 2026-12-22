@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 bin=${1:?usage: run.sh <surge_lookahead binary>}
-dir=$(mktemp -d)
+dir=$(cd "$(dirname "$bin")" && pwd)/synth-lookahead-dumps
+mkdir -p "$dir"
 trap 'rm -rf "$dir"' EXIT
 block_bytes=256
 stream_bytes=$((64 * 480 * 4))
@@ -21,17 +22,19 @@ report() {
     lag=$3
     blocks=$4
     if shifted_by_blocks "$dir/$lead" "$dir/$lag" "$blocks"; then
-        echo "synth-lookahead: $label: depth shifted by $blocks block(s) is bit-exact over the stream"
+        echo "synth-lookahead: $label: shifted by $blocks block(s) is bit-exact over the stream"
     else
         echo "synth-lookahead: $label: NOT bit-exact at $blocks block(s) shift"
         status=1
     fi
 }
 
+"$bin" dump 0 "$dir/s0.bin" 0 > /dev/null
 "$bin" dump 1 "$dir/s1.bin" 0 > /dev/null
 "$bin" dump 1 "$dir/s1b.bin" 0 > /dev/null
 "$bin" dump 2 "$dir/s2.bin" 0 > /dev/null
 "$bin" dump 3 "$dir/s3.bin" 0 > /dev/null
+"$bin" dump 0 "$dir/r0.bin" -1 > /dev/null
 "$bin" dump 1 "$dir/r1.bin" -1 > /dev/null
 "$bin" dump 1 "$dir/r1b.bin" -1 > /dev/null
 "$bin" dump 2 "$dir/r2.bin" -1 > /dev/null
@@ -45,6 +48,8 @@ else
 fi
 report "send reverb silent, depth 2" s1.bin s2.bin 1
 report "send reverb silent, depth 3" s1.bin s3.bin 2
+report "send reverb silent, inline against depth 1" s0.bin s1.bin 1
+report "send reverb silent, inline against depth 3" s0.bin s3.bin 3
 
 if cmp -s "$dir/r1.bin" "$dir/r1b.bin"; then
     echo "synth-lookahead: default space 0.3: depth-1 control in a separate process identical"
@@ -54,7 +59,14 @@ else
 fi
 report "default space 0.3, depth 2" r1.bin r2.bin 1
 report "default space 0.3, depth 3" r1.bin r3.bin 2
+report "default space 0.3, inline against depth 1" r0.bin r1.bin 1
+report "default space 0.3, inline against depth 3" r0.bin r3.bin 3
 
-echo "synth-lookahead: added latency depth 3 = 2 blocks = 128 samples = 2.667 ms at 48000 Hz (depth 2 = 1.333 ms)"
-if ! "$bin"; then status=1; fi
+echo "synth-lookahead: latency against inline: depth 1 = 1 block = 1.333 ms, depth 2 = 2.667 ms, depth 3 = 3 blocks = 192 samples = 4.000 ms at 48000 Hz"
+for check in timed timed-inline keybed fallback decide; do
+    if ! "$bin" "$check"; then status=1; fi
+done
+if [ "${SYNTH_LOOKAHEAD_PACED:-1}" = 1 ]; then
+    if ! "$bin"; then status=1; fi
+fi
 exit "$status"

@@ -5,6 +5,7 @@
 #include <memory>
 #include <pthread.h>
 #include <semaphore.h>
+#include <thread>
 #include <vector>
 
 namespace aloop {
@@ -16,13 +17,16 @@ public:
     static constexpr int kEngines = 16;
     static constexpr int kFilterModels = 8;
     static constexpr int kMaxDepth = 3;
+    static constexpr int kProbeVoices = 8;
+    static constexpr int kProbeBlocks = 200;
+    static constexpr double kInlineShareOfPeriod = 0.5;
 
     SurgeSynth();
     ~SurgeSynth();
 
     bool init(float sampleRate, int maxVoices);
     bool startWorker(int core, int priority, int blockFrames);
-    bool threaded() const { return m_threaded; }
+    bool threaded() const { return m_threaded && !m_inline; }
     bool ready() const { return m_impl != nullptr; }
     void setDepth(int depth) {
         if (!m_threaded) m_depth = depth < 1 ? 1 : (depth > kMaxDepth ? kMaxDepth : depth);
@@ -45,10 +49,19 @@ public:
     void scheduleNoteOn(int offset, int note, int velocity);
     void scheduleNoteOff(int offset, int note);
     int scheduleLeadSamples(int blockFrames) const {
-        return (m_threaded && blockFrames == m_workFrames ? m_depth * blockFrames : 0) - m_blockSize / 2;
+        return (blockFrames == m_workFrames ? m_timedLagBlocks * blockFrames : 0) - m_blockSize / 2;
     }
 
     void render(float* out, int n);
+    void noteGraphWork(double graphNs, double periodNs);
+
+    void setInlineProbe(bool on) { m_inlineProbe = on; }
+    void forceInline() { m_inlineForced = true; }
+    void forceInlineFallback() { m_fallbackForced = true; }
+    bool inlineRender() const { return m_inlinePublished.load(std::memory_order_relaxed); }
+    double probeP999Ns() const { return m_probeP999Ns.load(std::memory_order_acquire); }
+    double graphP999Ns() const { return m_graphP999Published.load(std::memory_order_relaxed); }
+    uint64_t inlineFallbacks() const { return m_inlineFallbacks.load(std::memory_order_relaxed); }
 
     bool engaged() const { return m_engaged.load(std::memory_order_relaxed); }
     float peak() const { return m_peak.load(std::memory_order_relaxed); }
@@ -68,6 +81,8 @@ public:
 private:
     struct Event { uint8_t type; uint8_t a; uint8_t b; float v; };
     static constexpr uint32_t kQueue = 512;
+    static constexpr int kGraphBins = 256;
+    static constexpr double kGraphWindowSeconds = 3.0;
     struct TimedEvent { int offset; Event event; };
     struct QueueEnds { uint32_t untimed; uint32_t timed; };
     bool push(const Event& e);
@@ -78,6 +93,16 @@ private:
     void applyTimed(uint32_t end);
     void apply(const Event& e);
     void renderDirect(float* out, int n, QueueEnds ends);
+    void renderInline(float* out, int n, QueueEnds due);
+    bool quiescentForInline(QueueEnds now) const;
+    void enterInline();
+    void fallBackToWorker(const float* lastOut, int n);
+    void postNextJob();
+    void refillGap(float* out, int n);
+    void decideInline();
+    double inlineLoadLimit() const;
+    double graphWindowP999Ns() const;
+    void probeInlineHeadroom(int core, int blockFrames);
     bool skipsWithoutRender(QueueEnds ends) const;
     static float absPeak(const float* x, int n);
     void govern(double seconds, int n);
@@ -135,6 +160,33 @@ private:
     std::vector<float> m_work[kMaxDepth];
     std::vector<float> m_delivered;
     bool m_concealed = false;
+    bool m_inline = false;
+    bool m_inlineWanted = false;
+    bool m_inlineForced = false;
+    bool m_fallbackForced = false;
+    bool m_fallenBack = false;
+    bool m_inlineDecided = false;
+    bool m_inlineProbe = true;
+    bool m_announces = true;
+    bool m_governs = true;
+    bool m_arenaRender = true;
+    int m_timedLagBlocks = 0;
+    int m_refillBlocks = 0;
+    int m_refilled = 0;
+    uint32_t m_renderCalls = 0;
+    uint32_t m_timedSeen[kMaxDepth + 1] = {};
+    double m_lastRenderNs = 0.0;
+    double m_periodNs = 0.0;
+    double m_inlineLimit = 0.0;
+    uint32_t m_graphBins[kGraphBins] = {};
+    uint32_t m_graphCount = 0;
+    double m_graphPrevWindowNs = -1.0;
+    double m_graphP999Ns = -1.0;
+    std::atomic<bool> m_inlinePublished{false};
+    std::atomic<double> m_probeP999Ns{-1.0};
+    std::atomic<double> m_graphP999Published{-1.0};
+    std::atomic<uint64_t> m_inlineFallbacks{0};
+    std::thread m_probe;
     void deliver(float* out, int n, const float* src);
     void conceal(float* out, int n);
 };
