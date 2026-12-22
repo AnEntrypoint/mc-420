@@ -92,6 +92,13 @@ struct FaustUI {
     void addVerticalBargraph(const char* l, float* z, float, float){ zones[full(l)]=z; }
     void addSoundfile(const char*, const char*, void**){}
     void declare(float*, const char*, const char*){}
+    float* cellNamed(const std::string& name) const {
+        const auto exact = zones.find(name);
+        if (exact != zones.end()) return exact->second;
+        for (const auto& kv : zones)
+            if (kv.first.size() >= name.size() && kv.first.compare(kv.first.size() - name.size(), name.size(), name) == 0) return kv.second;
+        return nullptr;
+    }
     void set(const char* name, float v){
         auto it=zones.find(name);
         if(it!=zones.end()){ *it->second=v; return; }
@@ -117,13 +124,16 @@ std::atomic<bool> g_workerExited{false};
 pthread_t g_worker;
 AudioThread::Telemetry g_telem{};
 std::atomic<uint32_t> g_telemSeq{0};
-AudioThread::Telemetry g_telemPublished{};
+constexpr size_t kTelemetryWords = (sizeof(AudioThread::Telemetry) + sizeof(uint64_t) - 1) / sizeof(uint64_t);
+std::atomic<uint64_t> g_telemPublished[kTelemetryWords]{};
 
 void publishTelemetry() {
+    static uint64_t staged[kTelemetryWords] = {};
+    std::memcpy(staged, &g_telem, sizeof g_telem);
     const uint32_t seq = g_telemSeq.load(std::memory_order_relaxed);
     g_telemSeq.store(seq + 1, std::memory_order_relaxed);
     std::atomic_thread_fence(std::memory_order_release);
-    std::memcpy(&g_telemPublished, &g_telem, sizeof g_telem);
+    for (size_t w = 0; w < kTelemetryWords; w++) g_telemPublished[w].store(staged[w], std::memory_order_relaxed);
     g_telemSeq.store(seq + 2, std::memory_order_release);
 }
 std::atomic<int> g_activeSampleRate{48000};
@@ -138,7 +148,6 @@ aloop::UsbRecorder* g_usbRecorder = nullptr;
 std::atomic<aloop::PerformanceStore*> g_performanceStore{nullptr};
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
 std::unique_ptr<aloop::SequencerVoices> g_sequencerOwner;
-std::atomic<aloop::SequencerVoices*> g_sequencer{nullptr};
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
@@ -799,25 +808,37 @@ static void* worker(void*) {
         xposeNoteBuf[4].data(), xposeGateBuf[4].data(),
         xposeNoteBuf[5].data(), xposeGateBuf[5].data(),
     };
+    const auto slotNamed = [](const char* name) { return g_params ? g_params->getSlot(name) : -1; };
     int sidechainSrcSlot[AudioThread::Telemetry::kLoopers];
-    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) sidechainSrcSlot[lp] = -1;
     int hasContentSlot[AudioThread::Telemetry::kLoopers];
-    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) hasContentSlot[lp] = -1;
-    int halfSpeedSlot = -1;
-    int doubleSpeedSlot = -1;
-    int stopAllSlot = -1;
-    int monitorFoldSlot = -1;
-    int keysMultimodeSlot = -1;
-    int pitchSlot = -1;
-    int pitchbendEngagedSlot = -1;
-    int pitchbendSlot = -1;
-    int microrepeatDivSlot = -1;
-    int masterLenSlot = -1;
-    int masterLooperSlot = -1;
-    int recordedBpmSlot = -1;
-    int recordedBeatsSlot = -1;
-    int slotProbeEpoch = -1;
-    int inputRecordableSlot[kApcInputRouteCount] = { -1, -1 };
+    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
+        char name[32];
+        snprintf(name, sizeof name, "looper%d/sidechainsrc", lp);
+        sidechainSrcSlot[lp] = slotNamed(name);
+        snprintf(name, sizeof name, "looper%d/hascontent", lp);
+        hasContentSlot[lp] = slotNamed(name);
+    }
+    const int halfSpeedSlot = slotNamed("cmd/halfspeed");
+    const int doubleSpeedSlot = slotNamed("cmd/doublespeed");
+    const int stopAllSlot = slotNamed("cmd/stopall");
+    const int monitorFoldSlot = slotNamed("fx/monitorfold");
+    const int keysMultimodeSlot = slotNamed("fx/keys/multimode");
+    const int pitchSlot = slotNamed("fx/pitch");
+    const int pitchbendEngagedSlot = slotNamed("fx/pitchbend_engaged");
+    const int pitchbendSlot = slotNamed("fx/pitchbend");
+    const int microrepeatDivSlot = slotNamed("fx/microrepeat_div");
+    const int masterLenSlot = slotNamed("cmd/master_len");
+    const int masterLooperSlot = slotNamed("cmd/master_looper");
+    const int recordedBpmSlot = slotNamed("cmd/recorded_bpm");
+    const int recordedBeatsSlot = slotNamed("cmd/recorded_beats");
+    const int shuffleModeSlot = slotNamed("fx/shuffle/mode");
+    const int gateModeSlot = slotNamed("fx/gate/mode");
+    const int sustainSlot = slotNamed("cmd/sustain");
+    const int sustainLatchSlot = slotNamed("cmd/sustain_latch");
+    const int fxBankSlot = slotNamed("cmd/fx_bank");
+    const int quantAllBeatsSlot = slotNamed(kQuantAllBeatsParam);
+    int inputRecordableSlot[kApcInputRouteCount];
+    for (int c = 0; c < kApcInputRouteCount; c++) inputRecordableSlot[c] = slotNamed(inputRecordableParamName(c));
     const float kFoldStepPerSample = 1.0f / (kFoldRampSeconds * (float)g_cfg.sampleRate);
     const float kLoopDirectPole = powf(kLoopDirectPolePerReferenceBlock, blockSeconds / kReferenceBlockSeconds);
     float inputRecGain[kApcInputRouteCount] = { 1.0f, 1.0f };
@@ -826,7 +847,15 @@ static void* worker(void*) {
     constexpr float kAudStepPerSample = 1.0f / 256.0f;
     struct ResolvedControl { int slot; float* zone; };
     std::vector<ResolvedControl> resolvedControls;
-    int resolvedControlsForCount = -1;
+    if (g_params) g_params->forEach([&](const std::string& target, int slotIdx) {
+        const std::string zone = targetToZone(target);
+        if (zone.empty()) return;
+        for (FaustUI* ui : { &fuiLoop, &fuiPre, &fuiPost })
+            if (float* cell = ui->cellNamed(zone)) {
+                resolvedControls.push_back({ slotIdx, cell });
+                return;
+            }
+    });
     struct LooperTelemetryZones { float* rec=nullptr; float* play=nullptr; float* vol=nullptr; float* level=nullptr; float* writeidx=nullptr; float* wraplen=nullptr; float* readpos=nullptr; float* stateflags=nullptr; float* bias=nullptr; };
     LooperTelemetryZones looperTelemetryZones[AudioThread::Telemetry::kLoopers];
     float* looperLenZone[AudioThread::Telemetry::kLoopers] = {nullptr};
@@ -841,15 +870,8 @@ static void* worker(void*) {
     {
         char z[32];
         auto resolveZone = [&]() -> float* {
-            std::string suf(z);
-            for (FaustUI* ui : { &fuiLoop, &fuiPre, &fuiPost }) {
-                auto it = ui->zones.find(z);
-                if (it != ui->zones.end()) return it->second;
-                for (auto& kv : ui->zones) {
-                    const std::string& k = kv.first;
-                    if (k.size() >= suf.size() && k.compare(k.size() - suf.size(), suf.size(), suf) == 0) return kv.second;
-                }
-            }
+            for (const FaustUI* ui : { &fuiLoop, &fuiPre, &fuiPost })
+                if (float* cell = ui->cellNamed(z)) return cell;
             return nullptr;
         };
         for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
@@ -894,27 +916,19 @@ static void* worker(void*) {
             xposeGateSlot[v] = g_params ? g_params->getSlot(z) : -1;
         }
     }
-    struct DelayVerbParamSlot { int slot; const char* target; float lastValue; bool hasValue; };
+    struct DelayVerbParamSlot { int slot; float lastValue; bool hasValue; };
     DelayVerbParamSlot delayVerbParamSlots[kDelayVerbControls] = {
-        { -1, "fx/delay",  0.0f, false },
-        { -1, "fx/reverb", 0.0f, false },
-        { -1, "fx/time",   0.5f, false },
+        { slotNamed("fx/delay"),  0.0f, false },
+        { slotNamed("fx/reverb"), 0.0f, false },
+        { slotNamed("fx/time"),   0.5f, false },
     };
     std::vector<float> rawLoopSum((size_t)N, 0.0f);
     std::vector<float> rawFiltTap((size_t)N, 0.0f);
     std::vector<float> inputFxOut((size_t)N, 0.0f);
     float* postOuts[4] = { fout.data(), rawLoopSum.data(), rawFiltTap.data(), inputFxOut.data() };
-    int sustainSlot = -1;
-    int sustainLatchSlot = -1;
-    int fxBankSlot = -1;
-    int quantAllBeatsSlot = -1;
 
-    g_samplerOwner = std::make_unique<Sampler>();
-    g_sampler = g_samplerOwner.get();
     g_sampler->setSampleRate((float)g_cfg.sampleRate);
-    g_sequencerOwner = std::make_unique<SequencerVoices>();
     SequencerVoices* const sequencerVoices = g_sequencerOwner.get();
-    g_sequencer.store(sequencerVoices, std::memory_order_release);
     std::vector<int32_t> samplerBuf((size_t)N + 1, 0);
     std::vector<int32_t> samplerLiveBuf((size_t)N, 0);
     std::vector<float> synthBuf((size_t)N, 0.0f);
@@ -967,7 +981,10 @@ static void* worker(void*) {
     }).detach();
 
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
-    if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
+    if (g_cfg.usbRecordEnabled) {
+        g_usbRecorder = g_usbRecorderOwner.get();
+        g_usbRecorder->start();
+    }
 
     g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate,
         std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" });
@@ -1396,34 +1413,6 @@ static void* worker(void*) {
                         store->releaseAdopted();
                     }
                 }
-                if (resolvedControlsForCount != g_params->count) {
-                    resolvedControls.clear();
-                    g_params->forEach([&](const std::string& target, int slotIdx){
-                        std::string zone = targetToZone(target);
-                        if (zone.empty()) return;
-                        auto findIn = [&](FaustUI& ui) -> std::map<std::string, float*>::iterator {
-                            auto it = ui.zones.find(zone);
-                            if (it != ui.zones.end()) return it;
-                            for (auto kv = ui.zones.begin(); kv != ui.zones.end(); ++kv) {
-                                const std::string& k = kv->first;
-                                if (k.size() >= zone.size() && k.compare(k.size() - zone.size(), zone.size(), zone) == 0)
-                                    return kv;
-                            }
-                            return ui.zones.end();
-                        };
-                        float* zonePtr = nullptr;
-                        auto lt = findIn(fuiLoop);
-                        auto it = findIn(fuiPre);
-                        if (lt != fuiLoop.zones.end()) zonePtr = lt->second;
-                        else if (it != fuiPre.zones.end()) zonePtr = it->second;
-                        else {
-                            auto jt = findIn(fuiPost);
-                            if (jt != fuiPost.zones.end()) zonePtr = jt->second;
-                        }
-                        if (zonePtr) resolvedControls.push_back({slotIdx, zonePtr});
-                    });
-                    resolvedControlsForCount = g_params->count;
-                }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
                 looperDesk.beginBlock(loopEngine, N, looperCommands(), [&](int64_t pressRawMicros) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
@@ -1437,28 +1426,6 @@ static void* worker(void*) {
                         Lv2Host::setControlFast(g_delayVerbHandles[k], v);
                         dp.lastValue = v;
                         dp.hasValue = true;
-                    }
-                }
-                if (slotProbeEpoch != g_params->count) {
-                    slotProbeEpoch = g_params->count;
-                    if (halfSpeedSlot < 0) halfSpeedSlot = g_params->getSlot("cmd/halfspeed");
-                    if (doubleSpeedSlot < 0) doubleSpeedSlot = g_params->getSlot("cmd/doublespeed");
-                    if (stopAllSlot < 0) stopAllSlot = g_params->getSlot("cmd/stopall");
-                    if (monitorFoldSlot < 0) monitorFoldSlot = g_params->getSlot("fx/monitorfold");
-                    if (keysMultimodeSlot < 0) keysMultimodeSlot = g_params->getSlot("fx/keys/multimode");
-                    if (pitchSlot < 0) pitchSlot = g_params->getSlot("fx/pitch");
-                    if (pitchbendEngagedSlot < 0) pitchbendEngagedSlot = g_params->getSlot("fx/pitchbend_engaged");
-                    if (pitchbendSlot < 0) pitchbendSlot = g_params->getSlot("fx/pitchbend");
-                    if (microrepeatDivSlot < 0) microrepeatDivSlot = g_params->getSlot("fx/microrepeat_div");
-                    if (masterLenSlot < 0) masterLenSlot = g_params->getSlot("cmd/master_len");
-                    if (masterLooperSlot < 0) masterLooperSlot = g_params->getSlot("cmd/master_looper");
-                    if (recordedBpmSlot < 0) recordedBpmSlot = g_params->getSlot("cmd/recorded_bpm");
-                    if (recordedBeatsSlot < 0) recordedBeatsSlot = g_params->getSlot("cmd/recorded_beats");
-                    for (int c = 0; c < kApcInputRouteCount; c++) {
-                        if (inputRecordableSlot[c] < 0) inputRecordableSlot[c] = g_params->getSlot(inputRecordableParamName(c));
-                    }
-                    for (auto& dp : delayVerbParamSlots) {
-                        if (dp.slot < 0) dp.slot = g_params->getSlot(dp.target);
                     }
                 }
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
@@ -1525,11 +1492,6 @@ static void* worker(void*) {
                     g_telem.looperStateFlags[lp] = tz.stateflags ? *tz.stateflags : -1.0f;
                     g_telem.looperLatencyBias[lp] = tz.bias ? *tz.bias : -1.0f;
                     if (g_params) {
-                        if (hasContentSlot[lp] < 0) {
-                            char z[32];
-                            snprintf(z, sizeof z, "looper%d/hascontent", lp);
-                            hasContentSlot[lp] = g_params->getSlot(z);
-                        }
                         g_telem.looperHasContent[lp] = g_params->getBySlot(hasContentSlot[lp]) > 0.5f;
                     } else {
                         g_telem.looperHasContent[lp] = false;
@@ -1601,10 +1563,6 @@ static void* worker(void*) {
                 static int tempoStableBlocks = 0;
                 double masterPhaseSlope = 1.0;
                 static double grooveFreeBeatPos = 0.0;
-                static int shuffleModeSlot = -1;
-                static int gateModeSlot = -1;
-                if (shuffleModeSlot < 0 && g_params) shuffleModeSlot = g_params->getSlot("fx/shuffle/mode");
-                if (gateModeSlot < 0 && g_params) gateModeSlot = g_params->getSlot("fx/gate/mode");
                 int shuffleModeNow = shuffleModeSlot >= 0 && g_params
                     ? (int)g_params->getBySlot(shuffleModeSlot) : 0;
                 int gateModeNow = gateModeSlot >= 0 && g_params
@@ -1985,16 +1943,12 @@ static void* worker(void*) {
                                                             (anyXposeVoiceGatedNow ? 1.0f : 0.0f) * (shiftHeldNow ? 1.0f : 0.0f));
                     loopDirectGateNow = loopDirectGateNow * kLoopDirectPole + loopDirectRaw * (1.0f - kLoopDirectPole);
                 }
-                if (sustainSlot < 0) sustainSlot = g_params->getSlot("cmd/sustain");
                 float sustainCmdRaw = sustainSlot >= 0 ? g_params->getBySlot(sustainSlot) : 0.0f;
-                if (sustainLatchSlot < 0) sustainLatchSlot = g_params->getSlot("cmd/sustain_latch");
                 float sustainGateNow = (sustainLatchSlot >= 0 && g_params->getBySlot(sustainLatchSlot) > 0.5f) ? 1.0f : 0.0f;
                 if (sustainGateFaustZone) *sustainGateFaustZone = sustainGateNow;
                 g_telem.sustainCmd = sustainCmdRaw;
                 g_telem.sustainGate = sustainGateNow;
-                if (fxBankSlot < 0 && g_params) fxBankSlot = g_params->getSlot("cmd/fx_bank");
                 if (fxBankSlot >= 0 && g_params) g_telem.fxBank = g_params->getBySlot(fxBankSlot);
-                if (quantAllBeatsSlot < 0 && g_params) quantAllBeatsSlot = g_params->getSlot(kQuantAllBeatsParam);
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
             }
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
@@ -2032,11 +1986,6 @@ static void* worker(void*) {
                 float sidechainEnv = 0.0f;
                 if (g_params) {
                     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
-                        if (sidechainSrcSlot[lp] < 0) {
-                            char z[32];
-                            snprintf(z, sizeof z, "looper%d/sidechainsrc", lp);
-                            sidechainSrcSlot[lp] = g_params->getSlot(z);
-                        }
                         if (g_params->getBySlot(sidechainSrcSlot[lp]) > 0.5f) {
                             float lvl = g_telem.looperLevel[lp];
                             if (lvl > sidechainEnv) sidechainEnv = lvl;
@@ -2322,6 +2271,12 @@ static void* worker(void*) {
     return nullptr;
 }
 
+static void createEnginesOtherThreadsReach() {
+    g_samplerOwner = std::make_unique<Sampler>();
+    g_sampler = g_samplerOwner.get();
+    g_sequencerOwner = std::make_unique<SequencerVoices>();
+}
+
 bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* link) {
     cfg_ = cfg; g_cfg = cfg; g_params = params; g_link = link;
     {
@@ -2340,6 +2295,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
             aloop::bootMark(samplePool().locked() ? "sample pool locked" : "sample pool NOT locked");
         }).detach();
     }
+    createEnginesOtherThreadsReach();
     g_running.store(true);
     g_workerExited.store(false);
     pthread_attr_t attr;
@@ -2388,13 +2344,15 @@ void AudioThread::stop() {
 
 AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
     Telemetry t;
+    uint64_t staged[kTelemetryWords];
     for (;;) {
         const uint32_t before = g_telemSeq.load(std::memory_order_acquire);
         if (before & 1u) { sched_yield(); continue; }
-        std::memcpy(&t, &g_telemPublished, sizeof t);
+        for (size_t w = 0; w < kTelemetryWords; w++) staged[w] = g_telemPublished[w].load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (g_telemSeq.load(std::memory_order_relaxed) == before) break;
     }
+    std::memcpy(&t, staged, sizeof t);
     if (g_sampler) {
         t.presetStores        = g_sampler->presetStoreCount();
         t.presetStoreFailures = g_sampler->presetStoreFailures();
@@ -2424,11 +2382,9 @@ int activeSampleRate() { return g_activeSampleRate.load(std::memory_order_acquir
 Sampler* AudioThread::sampler() const { return g_sampler; }
 SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_acquire); }
 NoteSequencer* AudioThread::sequencer() const {
-    SequencerVoices* voices = g_sequencer.load(std::memory_order_acquire);
-    return voices ? &voices->sequencer() : nullptr;
+    return g_sequencerOwner ? &g_sequencerOwner->sequencer() : nullptr;
 }
 Lv2Host* AudioThread::homeFx() const { return g_homeFx.load(std::memory_order_acquire); }
-UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
 PerformanceStore* AudioThread::performances() { return g_performanceStore.load(std::memory_order_acquire); }
 void AudioThread::setLatencyTrim(int samples) { g_liveLatencyTrimSamples.store(samples, std::memory_order_relaxed); }

@@ -7,7 +7,9 @@
 #include <atomic>
 #include <chrono>
 
+#include "../relaxed_cell.h"
 #include "../sample_pool.h"
+#include "../seqlock_cell.h"
 #include "../spsc_ring.h"
 
 namespace aloop {
@@ -80,7 +82,7 @@ public:
         ClipTrack track;
         int len = 0;
         int origin = 0;
-        volatile bool loaded = false;
+        RelaxedCell<bool> loaded{false};
 
         void clear()
         {
@@ -427,13 +429,12 @@ public:
 
     void _rebuildGrainWindowLut()
     {
-        float (&dst)[129] = m_grainWinLutBuf[1 - m_grainWinLutLive.load(std::memory_order_relaxed)];
+        GrainWindow window;
         for (int i = 0; i < Grain::kWindowLutSize; i++) {
             float winPhase = (float)i / (float)(Grain::kWindowLutSize - 1);
-            dst[i] = _grainWindow(winPhase, m_envShape);
+            window.at[i] = _grainWindow(winPhase, m_envShape);
         }
-        m_grainWinLutLive.store(1 - m_grainWinLutLive.load(std::memory_order_relaxed), std::memory_order_release);
-        m_grainWinLutVersion.fetch_add(1, std::memory_order_release);
+        m_grainWindow.writeExclusive(window);
     }
 
     void captureBlock(const int *in, int n)
@@ -774,6 +775,7 @@ private:
         const double last = (double)(vo.len - 1);
         const bool unitRate = vo.rate == 1.0;
         const float outScale = vo.velGain * kFullScalePerInt;
+        const bool filtered = m_filterEngaged;
         for (int i = 0; i < n; i++) {
             if (vo.pos >= last && vo.ampPhase != kAdsrRelease && vo.ampPhase != kAdsrIdle) {
                 vo.ampPhase = kAdsrRelease;
@@ -783,7 +785,7 @@ private:
             float sm = unitRate ? reader.linear(vo.pos) : reader.cubic(vo.pos);
 
             _advanceEnv(vo.ampPhase, vo.ampLevel, vo.ampAttackStep, vo.ampDecayStep, vo.ampSustainLevel, vo.ampReleaseStep);
-            if (m_filterEngaged) {
+            if (filtered) {
                 _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
                 if (vo.filterLevel != vo.filterAlphaLevel) {
                     vo.filterAlpha = _filterAlphaAt(vo.filterLevel);
@@ -1010,11 +1012,11 @@ private:
 
     int _currentGrainWindowSlot()
     {
-        const uint32_t version = m_grainWinLutVersion.load(std::memory_order_acquire);
-        if (m_grainWinCurrent >= 0 && version == m_grainWinSeen) return m_grainWinCurrent;
+        const uint32_t version = m_grainWindow.publishedWrites();
+        if (version == m_grainWinSeen) return m_grainWinCurrent;
         int slot = 0;
         while (slot < kGrainWindowSnapshots - 1 && m_grainWinRefs[slot] > 0) slot++;
-        memcpy(m_grainWinSnapshots[slot], m_grainWinLutBuf[m_grainWinLutLive.load(std::memory_order_acquire)], sizeof(m_grainWinSnapshots[slot]));
+        if (!m_grainWindow.tryRead(m_grainWinSnapshots[slot])) return m_grainWinCurrent;
         m_grainWinCurrent = slot;
         m_grainWinSeen = version;
         return slot;
@@ -1189,7 +1191,7 @@ private:
 
     bool _renderGrain(Grain &gr, float *acc, int from, int to)
     {
-        const float *win = m_grainWinSnapshots[gr.winSlot];
+        const float *win = m_grainWinSnapshots[gr.winSlot].at;
         const int life = gr.lifeSamples;
         const float invLife = 1.0f / (float)life;
         const double rate = gr.rate;
@@ -1260,6 +1262,7 @@ private:
         int end = n;
         bool finished = false;
         int rendered = 0;
+        const double scanStep = vo.rate * (double)m_scanRate;
         for (int k = 0; k < n; k++) {
             bool sounding;
             if (chrom) {
@@ -1287,7 +1290,7 @@ private:
                 vo.grainNextPeriod = spawnPeriod * (double)jitter;
                 if (vo.grainNextPeriod < spawnPeriodFloor) vo.grainNextPeriod = spawnPeriodFloor;
             }
-            vo.pos += vo.rate * (double)m_scanRate;
+            vo.pos += scanStep;
             if (vo.pos >= (double)(vo.len - 1)) vo.pos = 0.0;
         }
         _renderVoiceGrains(vSlot, acc, rendered, end);
@@ -1866,15 +1869,15 @@ private:
     std::atomic<uint32_t> m_droppedEvents{0};
     std::atomic<uint32_t> m_handledEvents{0};
 
-    float m_ampAttackMs;
-    float m_ampDecayMs;
-    float m_ampSustainLevel;
-    float m_ampReleaseMs;
-    float m_filterAttackMs;
-    float m_filterDecayMs;
-    float m_filterSustainLevel;
-    float m_filterReleaseMs;
-    bool  m_filterEngaged = true;
+    RelaxedCell<float> m_ampAttackMs;
+    RelaxedCell<float> m_ampDecayMs;
+    RelaxedCell<float> m_ampSustainLevel;
+    RelaxedCell<float> m_ampReleaseMs;
+    RelaxedCell<float> m_filterAttackMs;
+    RelaxedCell<float> m_filterDecayMs;
+    RelaxedCell<float> m_filterSustainLevel;
+    RelaxedCell<float> m_filterReleaseMs;
+    RelaxedCell<bool> m_filterEngaged{true};
     float m_filterAlphaTable[kFilterAlphaSteps + 1] = {};
 
     void _recomputeFilterEngaged()
@@ -1896,23 +1899,22 @@ private:
     }
 
     Grain    m_grains[MAX_GRAINS];
-    bool     m_granOn;
+    RelaxedCell<bool> m_granOn;
     bool     m_sustainDown = false;
-    float    m_grainMs;
-    float    m_grainRateHz;
-    float    m_pitchSprayCents;
-    float    m_grainTransposeCents = 0.0f;
-    float    m_posJitterMs;
-    float    m_scanRate;
-    float    m_reverseProb = 0.0f;
-    float    m_envShape = 0.0f;
-    float    m_grainWinLutBuf[2][129] = {{0.0f}, {0.0f}};
-    std::atomic<int> m_grainWinLutLive{0};
-    std::atomic<uint32_t> m_grainWinLutVersion{0};
+    RelaxedCell<float> m_grainMs;
+    RelaxedCell<float> m_grainRateHz;
+    RelaxedCell<float> m_pitchSprayCents;
+    RelaxedCell<float> m_grainTransposeCents{0.0f};
+    RelaxedCell<float> m_posJitterMs;
+    RelaxedCell<float> m_scanRate;
+    RelaxedCell<float> m_reverseProb{0.0f};
+    RelaxedCell<float> m_envShape{0.0f};
+    struct GrainWindow { float at[Grain::kWindowLutSize] = {}; };
+    SeqlockCell<GrainWindow> m_grainWindow;
     static const int kGrainWindowSnapshots = MAX_GRAINS + 1;
-    float    m_grainWinSnapshots[kGrainWindowSnapshots][Grain::kWindowLutSize] = {};
+    GrainWindow m_grainWinSnapshots[kGrainWindowSnapshots];
     int      m_grainWinRefs[kGrainWindowSnapshots] = {};
-    int      m_grainWinCurrent = -1;
+    int      m_grainWinCurrent = 0;
     uint32_t m_grainWinSeen = 0;
     float    m_grainToneAlphaNorm = -1.0f;
     float    m_grainToneAlphaSr = 0.0f;
@@ -1921,13 +1923,13 @@ private:
     float    m_grainRatiosTranspose = 0.0f;
     double   m_grainTransposeRatio = 1.0;
     double   m_grainDegreeRatio[kGrainPitchQuantizeCount][kMaxGrainPitchDegrees] = {};
-    float    m_grainGainComp = 1.0f;
+    RelaxedCell<float> m_grainGainComp{1.0f};
     std::atomic<int> m_grainPitchQuantize{kGrainPitchContinuousSpray};
     int      m_perVoiceGrainBudget = MAX_GRAINS;
     uint32_t m_grainRngState = 2463534242u;
-    float    m_grainLiveMix = 0.5f;
-    float    m_grainToneNorm = 1.0f;
-    float    m_grainFreeze = 0.0f;
+    RelaxedCell<float> m_grainLiveMix{0.5f};
+    RelaxedCell<float> m_grainToneNorm{1.0f};
+    RelaxedCell<float> m_grainFreeze{0.0f};
     int      m_grainLiveWrite = 0;
     short    m_grainLiveRing[kGrainLiveRingLen] = {0};
 };
