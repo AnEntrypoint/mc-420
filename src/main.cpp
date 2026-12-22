@@ -314,6 +314,7 @@ int main(int argc, char** argv) {
     });
     control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
     control.onReadable(remote.fd(), [&remote] { remote.poll(); });
+    control.onReadable(link.wakeFd(), [&link] { link.applyPending(); });
     control.runWhile(g_run);
 
     printf("[aloop] shutting down.\n");
