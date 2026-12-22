@@ -105,4 +105,11 @@ Memory that `mlockall` pins, besides the sample pool:
 
 Boot: aloop no longer waits for DHCP or sshd's host key (ADR-095). Without a DHCP server that was about 18 s.
 
+Audio thread of a real 200 s jam that fills up to 19 loops (`KO_PROFILE`, share of its CPU time): the loop engine went from 20.5 % to 10.2 % with the steady path. What is left: Faust pre stage 18.9 %, pitch tracker `tick` 10.3 % and `autocorr` 10.2 %, `worker()` 9.8 %.
+
+Left alone, with the reason:
+
+- Pitch tracker `tick`: updating its 9 to 33 lags once per block instead of per sample would keep the result and save about a third of it, an estimated 0.7 % of a Pi 3 core. Any edit there needs the whole pitch corpus gate, so it is not worth it now.
+- Image services: the only loop is `autoap`, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.
+
 Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.
