@@ -106,14 +106,17 @@ Run run(const Options& o) {
         });
     }
     r.out.assign((size_t)kBlock * kCalls, 0.0f);
-    timespec next{};
-    clock_gettime(CLOCK_MONOTONIC, &next);
-    for (int c = 0; c < kCalls; c++) {
-        scriptEvents(s, c);
-        if (c == o.fallbackAtCall) s.forceInlineFallback();
-        s.render(&r.out[(size_t)c * kBlock], kBlock);
-        waitNextPeriod(next);
-    }
+    std::thread audioThread([&s, &r, &o] {
+        timespec next{};
+        clock_gettime(CLOCK_MONOTONIC, &next);
+        for (int c = 0; c < kCalls; c++) {
+            scriptEvents(s, c);
+            if (c == o.fallbackAtCall) s.forceInlineFallback();
+            s.render(&r.out[(size_t)c * kBlock], kBlock);
+            waitNextPeriod(next);
+        }
+    });
+    audioThread.join();
     stop.store(true, std::memory_order_relaxed);
     if (neighbour.joinable()) neighbour.join();
     r.late = s.lateBlocks();
@@ -224,6 +227,22 @@ bool sameBlocks(const std::vector<float>& a, int aFrom, const std::vector<float>
     return std::memcmp(&a[(size_t)aFrom * kBlock], &b[(size_t)bFrom * kBlock], sizeof(float) * (size_t)kBlock * (size_t)blocks) == 0;
 }
 
+struct BlockDifference {
+    long firstSample = -1;
+    double largest = 0.0;
+};
+
+BlockDifference differenceOf(const std::vector<float>& a, int aFrom, const std::vector<float>& b, int bFrom, int blocks) {
+    BlockDifference d;
+    for (size_t i = 0; i < (size_t)kBlock * (size_t)blocks; i++) {
+        const float x = a[(size_t)aFrom * kBlock + i], y = b[(size_t)bFrom * kBlock + i];
+        if (x == y) continue;
+        if (d.firstSample < 0) d.firstSample = (long)i;
+        d.largest = std::max(d.largest, (double)std::fabs(x - y));
+    }
+    return d;
+}
+
 int fallbackCheck() {
     Options inlineRun;
     inlineRun.inlineRender = true;
@@ -254,6 +273,12 @@ int fallbackCheck() {
     const bool smooth = lastInlineRms > 0.0 && silentBlocks == 0 && transitionStep <= stepBound;
     const bool counted = f.fallbacks == 1 && !f.inlineAtEnd && f.threadedAtEnd && ref.fallbacks == 0 && ref.inlineAtEnd;
     const bool ok = before && after && smooth && counted;
+    if (!before || !after) {
+        const BlockDifference b = differenceOf(f.out, 0, ref.out, 0, kFallbackCall + 1);
+        const BlockDifference a = differenceOf(f.out, exactFrom, ref.out, exactFrom - gapBlocks, kCalls - exactFrom);
+        printf("synth-lookahead: fallback differences: before from sample %ld (block %ld), largest %.3g; after from sample %ld, largest %.3g\n",
+               b.firstSample, b.firstSample < 0 ? -1L : b.firstSample / kBlock, b.largest, a.firstSample, a.largest);
+    }
     printf("synth-lookahead: fallback in a chord at call %d: inline blocks up to it bit-exact %s; worker blocks from call %d equal the inline run %d blocks earlier bit-exact %s; "
            "%d-block gap faded out (quietest gap block rms %.5f, last inline %.5f, %d silent blocks), largest step %.5f against %.5f steady (bound %.5f); "
            "fallbacks %llu, threaded after %d, timed notes due in the gap sound up to %d blocks late: %s\n",

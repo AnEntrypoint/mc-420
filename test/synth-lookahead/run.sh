@@ -24,7 +24,8 @@ report() {
     if shifted_by_blocks "$dir/$lead" "$dir/$lag" "$blocks"; then
         echo "synth-lookahead: $label: shifted by $blocks block(s) is bit-exact over the stream"
     else
-        echo "synth-lookahead: $label: NOT bit-exact at $blocks block(s) shift"
+        first=$(cmp "$dir/lead" "$dir/lag" 2>/dev/null | sed -n 's/.*byte \([0-9]*\).*/\1/p')
+        echo "synth-lookahead: $label: NOT bit-exact at $blocks block(s) shift, first difference in block $(( (${first:-1} - 1) / block_bytes ))"
         status=1
     fi
 }
