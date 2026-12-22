@@ -1,6 +1,7 @@
 #ifndef ALOOP_PRESET_BUTTONS_H
 #define ALOOP_PRESET_BUTTONS_H
 
+#include <climits>
 #include <cstdint>
 
 namespace aloop {
@@ -86,6 +87,17 @@ public:
             cleared |= 1u << p;
         }
         return cleared;
+    }
+
+    unsigned msUntilHoldClear(unsigned now_ms) const {
+        unsigned soonest = UINT_MAX;
+        for (const Slot& s : m_slot) {
+            if (!s.held || s.cleared) continue;
+            const unsigned held = now_ms - s.pressMs;
+            const unsigned left = held < kPresetClearHoldMs ? kPresetClearHoldMs - held : 0;
+            if (left < soonest) soonest = left;
+        }
+        return soonest;
     }
 
     void forgetLooper(int looper) {

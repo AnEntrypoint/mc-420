@@ -1,6 +1,7 @@
 #ifndef ALOOP_APC_GRID_H
 #define ALOOP_APC_GRID_H
 
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include "midi.h"
@@ -145,6 +146,16 @@ struct GridTelemetry {
     float latencyBiasSamples;
 };
 
+int readRuntimeLatencyTrim();
+
+constexpr int kDeadlineStaleMs = 100;
+
+inline unsigned msUntilPendingDeadline(unsigned deadline, unsigned now_ms) {
+    const int left = (int)(deadline - now_ms);
+    if (left < -kDeadlineStaleMs) return UINT_MAX;
+    return left > 0 ? (unsigned)left : 0;
+}
+
 class ApcGrid {
 public:
     static void bindAll(ParamStore& ps);
@@ -152,7 +163,9 @@ public:
     void onPadPress(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void onPadRelease(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
-    void followInputRoutes(unsigned now_ms, ParamStore& ps);
+    void followInputRoutes(ParamStore& ps);
+    unsigned msUntilNextDeadline(unsigned now_ms) const;
+    bool changesWithoutInput() const;
 
     void onModWheel(uint8_t data2, ParamStore& ps);
     void onAbsolutePitch(uint8_t data2, ParamStore& ps);
@@ -266,7 +279,6 @@ private:
     bool m_sustainHeld = false;
     bool m_sustainLatched = loadSustainLatch();
     bool m_inputsForced = false;
-    unsigned m_inputFollowMs = 0;
     bool m_drumRecordMode = false;
     static constexpr int kHeldDrumKeyCap = 25;
     int m_heldDrumKeys[kHeldDrumKeyCap] = {};
@@ -306,8 +318,6 @@ private:
 
     bool m_granulatorHeld = false;
     bool m_granulatorLatched = false;
-    unsigned m_latencyTrimReadMs = 0;
-    static constexpr unsigned kLatencyTrimReadMs = 250;
     float m_granDirectScanRate = 1.0f;
     float m_granFreeze = 0.0f;
     float m_granTransposeCents = 0.0f;

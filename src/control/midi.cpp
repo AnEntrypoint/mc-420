@@ -2,6 +2,7 @@
 #include "remote_midi.h"
 #include "controller_registry.h"
 #include "control_bind.h"
+#include "control_file_watch.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -52,6 +53,11 @@ static bool parseMidiKey(const std::string& s, bool& isNote, int& num, int& ch) 
 }
 
 static uint32_t midiKey(bool isNote, int num) { return ((uint32_t)isNote << 8) | (uint32_t)(num & 0xFF); }
+
+static unsigned msUntil(unsigned deadline, unsigned now) {
+    const int left = (int)(deadline - now);
+    return left > 0 ? (unsigned)left : 0;
+}
 
 static unsigned nowMs() {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -259,6 +265,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     uint8_t ledShadow[128] = {};
     bool ledShadowValid[128] = {};
     uint64_t ledShadowGeneration = 1;
+    bool fullRefreshOwed = true;
+    bool pollSetStale = true;
     auto ledWrite = [&](int note, uint8_t vel) -> bool {
         if (note < 0 || note > 127) return false;
         if (!ledShadowValid[note] || ledShadow[note] != vel) ledShadowGeneration++;
@@ -338,6 +346,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 out ? (profile.led.proto == LedProto::None ? " + MIDI OUT (this profile drives no LEDs)" : " + LED feedback")
                     : " (no MIDI OUT on this port: no LED feedback)");
         surfaces.push_back(std::move(s));
+        pollSetStale = true;
+        return true;
+    };
+    auto eraseClosedSurfaces = [&]() {
+        const size_t before = surfaces.size();
+        surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
+        if (surfaces.size() == before) return false;
+        pollSetStale = true;
         return true;
     };
     auto cardOpen = [&](int card) {
@@ -350,7 +366,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         g_controlSurfaceCard.store(card, std::memory_order_relaxed);
     };
     auto scan = [&]() {
-        surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
+        eraseClosedSurfaces();
         std::vector<int> cards = apcKey25Cards();
         int wantSub = -1;
         if (!autoDevice) {
@@ -389,6 +405,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         uint8_t d1 = msg.d1;
         uint8_t d2 = msg.d2;
         unsigned now = nowMs();
+        fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         if (audio) grid.attachSynth(audio->synth());
 
@@ -481,32 +498,102 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     constexpr unsigned kRescanMs = 2000;
     constexpr unsigned kLivenessProbeMs = 1000;
     constexpr unsigned kHousekeepingMs = 10;
+    constexpr unsigned kHotplugSettleMs = 100;
+    constexpr unsigned kHotplugFollowMs = 500;
+    constexpr unsigned kHotplugWindowMs = 3000;
+    constexpr unsigned kRescanBackstopMs = 10000;
+    constexpr unsigned kLatencyTrimPollMs = 250;
     unsigned lastHousekeepingMs = nowMs() - kHousekeepingMs;
     bool housekeepingOwed = false;
     MidiParser injectParser;
     MidiParser remoteParser;
-    unsigned lastScanMs = nowMs() - kRescanMs;
+    std::vector<uint8_t> remoteBytes;
+    remoteBytes.reserve(RemoteMidiQueue::kCapacity);
+    ControlFileWatch fileWatch;
+    unsigned nextScanMs = nowMs();
+    unsigned hotplugWindowEndMs = nowMs();
     unsigned lastLivenessProbeMs = nowMs();
+    unsigned nextLatencyTrimMs = nowMs() + kLatencyTrimPollMs;
+    AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
+    int lastClipExportState = 0;
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
+    size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0;
+    bool anySoftwareLedSurface = false;
+    auto rebuildPollSet = [&]() {
+        size_t total = 4;
+        anySoftwareLedSurface = false;
+        for (auto& s : surfaces) {
+            total += (size_t)s->nfds;
+            const LedProto proto = s->profile->led.proto;
+            if (s->out && proto != LedProto::None && proto != LedProto::ApcRaw) anySoftwareLedSurface = true;
+        }
+        pfds.assign(total, pollfd{-1, 0, 0});
+        size_t at = 0;
+        for (auto& s : surfaces) {
+            if (s->nfds > 0) snd_rawmidi_poll_descriptors(s->in, &pfds[at], (unsigned)s->nfds);
+            at += (size_t)s->nfds;
+        }
+        listenSlot = at;
+        connSlot = at + 1;
+        remoteSlot = at + 2;
+        watchSlot = at + 3;
+        pfds[listenSlot] = pollfd{injectListenFd, POLLIN, 0};
+        pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
+        pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
+        pollSetStale = false;
+    };
+    auto soundScanIntervalMs = [&](unsigned n) -> unsigned {
+        if (!fileWatch.soundDevicesWatched()) return kRescanMs;
+        return msUntil(hotplugWindowEndMs, n) > 0 ? kHotplugFollowMs : kRescanBackstopMs;
+    };
+    auto probeLiveness = [&](unsigned n) {
+        lastLivenessProbeMs = n;
+        for (auto& s : surfaces) {
+            if (!s->in || !s->statPath[0] || s->probeFd < 0) continue;
+            struct stat fdStat{}, pathStat{};
+            const bool stillThere = fstat(s->probeFd, &fdStat) == 0
+                && stat(s->statPath, &pathStat) == 0
+                && fdStat.st_ino == pathStat.st_ino
+                && fdStat.st_dev == pathStat.st_dev;
+            if (!stillThere) closeSurface(*s, "disconnected -- will keep rescanning until a controller reappears");
+        }
+    };
     while (run.load()) {
         {
             const unsigned n = nowMs();
-            if (n - lastScanMs >= kRescanMs) { lastScanMs = n; scan(); }
+            if (msUntil(nextScanMs, n) == 0) {
+                if (fileWatch.soundDevicesWatched()) probeLiveness(n);
+                scan();
+                grid.followInputRoutes(ps);
+                nextScanMs = n + soundScanIntervalMs(n);
+            }
         }
         if (surfaces.empty() && !warnedNoDevice) {
-            fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) -- params hold, will keep rescanning every 2s until one appears\n");
+            fprintf(stderr, "[midi] no MIDI input found (probed hw:0..7) -- params hold, will keep rescanning until one appears\n");
             warnedNoDevice = true;
         }
         if (!surfaces.empty()) warnedNoDevice = false;
+        if (pollSetStale) rebuildPollSet();
 
+        const unsigned waitFromMs = nowMs();
         int64_t waitUs = (surfaces.empty() ? (int64_t)kRescanMs : (int64_t)kPollTimeoutMs) * 1000;
+        auto wakeWithinMs = [&](unsigned ms) { waitUs = std::min<int64_t>(waitUs, (int64_t)ms * 1000); };
+        wakeWithinMs(msUntil(nextScanMs, waitFromMs));
+        if (!fileWatch.soundDevicesWatched()) wakeWithinMs(msUntil(lastLivenessProbeMs + kLivenessProbeMs, waitFromMs));
+        if (!fileWatch.runtimeDirWatched()) wakeWithinMs(msUntil(nextLatencyTrimMs, waitFromMs));
+        wakeWithinMs(grid.msUntilNextDeadline(waitFromMs));
+        wakeWithinMs(leds.msUntilClipFlashEnds(waitFromMs));
+        if (fullRefreshOwed) wakeWithinMs(leds.msUntilNextRefresh(waitFromMs));
         int64_t flashAtUs = INT64_MAX;
         const BeatPadClock waitClock = beatPadClockFrom(link);
         if (waitClock.live) {
             const int64_t untilUs = std::max<int64_t>(0, beatPadNextChangeMicros(waitClock) - waitClock.nowMicros);
             flashAtUs = monotonicMicros() + untilUs;
-            waitUs = std::min<int64_t>(untilUs, kBeatPadWakeMaxMs * 1000);
+            waitUs = std::min<int64_t>(waitUs, untilUs);
+            const bool exportRunning = lastClipExportState == static_cast<int>(ClipExportState::Capturing)
+                                    || lastClipExportState == static_cast<int>(ClipExportState::Writing);
+            if (grid.changesWithoutInput() || exportRunning || anySoftwareLedSurface) wakeWithinMs(kBeatPadWakeMaxMs);
         }
 
         if (housekeepingOwed) {
@@ -515,26 +602,35 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             waitUs = std::min<int64_t>(waitUs, (int64_t)owedMs * 1000);
         }
 
-        size_t total = 2;
-        for (auto& s : surfaces) total += (size_t)s->nfds;
-        pfds.assign(total, pollfd{-1, 0, 0});
-        size_t at = 0;
-        for (auto& s : surfaces) {
-            if (s->nfds > 0) snd_rawmidi_poll_descriptors(s->in, &pfds[at], (unsigned)s->nfds);
-            at += (size_t)s->nfds;
-        }
-        const size_t listenSlot = at, connSlot = at + 1;
-        pfds[listenSlot].fd = injectListenFd;
-        pfds[listenSlot].events = POLLIN;
-        pfds[connSlot].fd = injectConnFd;
-        pfds[connSlot].events = POLLIN;
+        pfds[connSlot] = pollfd{injectConnFd, POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
         const bool housekeeping = pr <= 0 || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        {
+            const unsigned n = nowMs();
+            if (grid.msUntilNextDeadline(n) == 0 || leds.msUntilClipFlashEnds(n) == 0) fullRefreshOwed = true;
+        }
         if (pr > 0 && housekeeping) {
             const AudioThread::Telemetry beforeInput = telemetryOf(audio);
             grid.pollHolds(nowMs(), gridTelemetryOf(beforeInput), ps, link, audio);
+        }
+        if (pr > 0 && (pfds[watchSlot].revents & POLLIN)) {
+            const ControlFileChanges changed = fileWatch.drain();
+            const unsigned n = nowMs();
+            if (changed.soundDevices) {
+                hotplugWindowEndMs = n + kHotplugWindowMs;
+                if (msUntil(nextScanMs, n) > kHotplugSettleMs) nextScanMs = n + kHotplugSettleMs;
+                probeLiveness(n);
+            }
+            if (changed.latencyTrim) AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
+        }
+        if (!fileWatch.runtimeDirWatched()) {
+            const unsigned n = nowMs();
+            if (msUntil(nextLatencyTrimMs, n) == 0) {
+                nextLatencyTrimMs = n + kLatencyTrimPollMs;
+                AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
+            }
         }
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
@@ -554,22 +650,24 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 }
             } else { close(injectConnFd); injectConnFd = -1; }
         }
-        for (uint8_t remoteByte : remoteMidiQueue().drain()) {
+        if (pr > 0 && (pfds[remoteSlot].revents & POLLIN)) remoteMidiQueue().clearWake();
+        remoteMidiQueue().drainInto(remoteBytes);
+        for (uint8_t remoteByte : remoteBytes) {
             MidiMsg m;
             if (remoteParser.feed(remoteByte, m)) dispatch(m);
         }
 
-        at = 0;
+        size_t at = 0;
         for (auto& s : surfaces) {
             bool ready = false;
             for (int i = 0; i < s->nfds; i++) if (pfds[at + (size_t)i].revents & (POLLIN | POLLERR | POLLHUP)) ready = true;
             at += (size_t)s->nfds;
-            if (!ready) continue;
+            if (!ready || !s->in) continue;
             uint8_t buf[64];
             for (;;) {
                 ssize_t got = snd_rawmidi_read(s->in, buf, sizeof buf);
                 if (got == -EAGAIN || got == 0) break;
-                if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning every 2s"); break; }
+                if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
@@ -592,20 +690,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
 
-        {
+        if (!fileWatch.soundDevicesWatched()) {
             const unsigned n = nowMs();
-            if (n - lastLivenessProbeMs >= kLivenessProbeMs) {
-                lastLivenessProbeMs = n;
-                for (auto& s : surfaces) {
-                    if (!s->in || !s->statPath[0] || s->probeFd < 0) continue;
-                    struct stat fdStat{}, pathStat{};
-                    const bool stillThere = fstat(s->probeFd, &fdStat) == 0
-                        && stat(s->statPath, &pathStat) == 0
-                        && fdStat.st_ino == pathStat.st_ino
-                        && fdStat.st_dev == pathStat.st_dev;
-                    if (!stillThere) closeSurface(*s, "disconnected -- will keep rescanning every 2s until a controller reappears");
-                }
-            }
+            if (n - lastLivenessProbeMs >= kLivenessProbeMs) probeLiveness(n);
         }
         if (pr > 0) {
             const uint32_t us = (uint32_t)(monotonicMicros() - serviceStartUs);
@@ -626,18 +713,18 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
 
-        const size_t before = surfaces.size();
-        surfaces.erase(std::remove_if(surfaces.begin(), surfaces.end(), [](const std::unique_ptr<Surface>& s) { return !s->in; }), surfaces.end());
-        if (surfaces.size() != before) { publishSurfaceCard(); lastScanMs = nowMs() - kRescanMs; }
+        if (eraseClosedSurfaces()) { publishSurfaceCard(); nextScanMs = nowMs(); }
 
         housekeepingOwed = !housekeeping;
         if (housekeeping) {
             unsigned now = nowMs();
             lastHousekeepingMs = now;
             const AudioThread::Telemetry t = telemetryOf(audio);
+            lastClipExportState = audio ? t.clipExportState : 0;
             grid.pollHolds(now, gridTelemetryOf(t), ps, link, audio);
             leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
             if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
+            else fullRefreshOwed = false;
             const int64_t ledStartUs = monotonicMicros();
             flushLeds(now);
             const uint32_t ledUs = (uint32_t)(monotonicMicros() - ledStartUs);
