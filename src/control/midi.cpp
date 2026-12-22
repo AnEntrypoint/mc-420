@@ -135,6 +135,60 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
 
 constexpr size_t kMidiKeyCount = 512;
 
+#ifdef ALOOP_HAVE_ALSA
+class LedBatch {
+public:
+    explicit LedBatch(snd_rawmidi_t* out) : out_(out) {}
+
+    bool add(const uint8_t* bytes, size_t len) {
+        if (!roomKnown_) {
+            room_ = roomIn(out_);
+            roomKnown_ = true;
+        }
+        if (len > room_ || writeFailed_ || (used_ + len > sizeof pending_ && !drain())) {
+            room_ = 0;
+            deferred_ = true;
+            g_midiLedDeferred.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        memcpy(pending_ + used_, bytes, len);
+        used_ += len;
+        room_ -= len;
+        return true;
+    }
+
+    bool finish() {
+        drain();
+        return !deferred_ && !writeFailed_;
+    }
+
+    bool writeFailed() const { return writeFailed_; }
+
+private:
+    static size_t roomIn(snd_rawmidi_t* out) {
+        snd_rawmidi_status_t* st;
+        snd_rawmidi_status_alloca(&st);
+        if (snd_rawmidi_status(out, st) < 0) return 0;
+        return snd_rawmidi_status_get_avail(st);
+    }
+
+    bool drain() {
+        if (!used_) return true;
+        if (snd_rawmidi_write(out_, pending_, used_) != (ssize_t)used_) writeFailed_ = true;
+        used_ = 0;
+        return !writeFailed_;
+    }
+
+    snd_rawmidi_t* out_;
+    size_t room_ = 0;
+    bool roomKnown_ = false;
+    bool deferred_ = false;
+    bool writeFailed_ = false;
+    size_t used_ = 0;
+    uint8_t pending_[512];
+};
+#endif
+
 static std::unordered_map<uint32_t, std::string>& controlMap() {
     static std::unordered_map<uint32_t, std::string> map;
     return map;
@@ -204,8 +258,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     ApcLeds leds;
     uint8_t ledShadow[128] = {};
     bool ledShadowValid[128] = {};
+    uint64_t ledShadowGeneration = 1;
     auto ledWrite = [&](int note, uint8_t vel) -> bool {
         if (note < 0 || note > 127) return false;
+        if (!ledShadowValid[note] || ledShadow[note] != vel) ledShadowGeneration++;
         ledShadow[note] = vel;
         ledShadowValid[note] = true;
         return true;
@@ -237,6 +293,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         char statPath[32] = {0};
         int nfds = 0;
         int probeFd = -1;
+        uint64_t settledLedGeneration = 0;
         bool known = false;
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
@@ -248,12 +305,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
 
     auto sendTo = [](snd_rawmidi_t* out, const uint8_t* bytes, size_t n) -> bool {
         return out && snd_rawmidi_write(out, bytes, n) == (ssize_t)n;
-    };
-    auto outRoom = [](snd_rawmidi_t* out) -> size_t {
-        snd_rawmidi_status_t* st;
-        snd_rawmidi_status_alloca(&st);
-        if (snd_rawmidi_status(out, st) < 0) return 0;
-        return snd_rawmidi_status_get_avail(st);
     };
     auto closeSurface = [&](Surface& s, const char* why) {
         fprintf(stderr, "[midi] %s (%s) %s\n", s.dev, s.profile->name, why);
@@ -410,17 +461,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto flushLeds = [&](unsigned n) {
         for (auto& s : surfaces) {
             if (!s->out) continue;
-            snd_rawmidi_t* out = s->out;
-            size_t room = outRoom(out);
-            s->logic->flush(ledShadow, ledShadowValid, n, [&](const uint8_t* b, size_t len) {
-                if (len > room || !sendTo(out, b, len)) {
-                    room = 0;
-                    g_midiLedDeferred.fetch_add(1, std::memory_order_relaxed);
-                    return false;
-                }
-                room -= len;
-                return true;
-            });
+            const LedProto proto = s->profile->led.proto;
+            if (proto == LedProto::None) continue;
+            const bool drawnOnlyFromShadow = proto == LedProto::ApcRaw;
+            if (drawnOnlyFromShadow && s->settledLedGeneration == ledShadowGeneration) continue;
+            LedBatch batch(s->out);
+            s->logic->flush(ledShadow, ledShadowValid, n, [&](const uint8_t* b, size_t len) { return batch.add(b, len); });
+            const bool complete = batch.finish();
+            if (batch.writeFailed()) s->logic->invalidate();
+            s->settledLedGeneration = complete ? ledShadowGeneration : 0;
         }
     };
     uint32_t windowInputMaxUs = 0, windowLedMaxUs = 0;
