@@ -31,6 +31,21 @@ on:
       - 'src/control/hardware_watchdog.h'
       - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
+      - 'src/control/control_file_watch.h'
+      - 'test/control-file-watch/**'
+      - 'src/net/autoap.sh'
+      - 'test/autoap/**'
+      - 'src/display/**'
+      - 'test/display-parity/**'
+      - 'src/host/**'
+      - 'test/lv2-inplace/**'
+      - 'src/storage/**'
+      - 'test/usb-storage/**'
+      - 'test/telemetry-json/**'
+      - 'image/validate-netboot.sh'
+      - 'image/config/init-self-recovery.sh'
+      - 'tools/netboot/**'
+      - 'test/netboot-fetch/**'
       - 'kernel/rt-tune.sh'
       - 'image/sound-first.sh'
       - 'image/pack-apkovl.sh'
@@ -68,6 +83,21 @@ on:
       - 'src/control/hardware_watchdog.h'
       - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
+      - 'src/control/control_file_watch.h'
+      - 'test/control-file-watch/**'
+      - 'src/net/autoap.sh'
+      - 'test/autoap/**'
+      - 'src/display/**'
+      - 'test/display-parity/**'
+      - 'src/host/**'
+      - 'test/lv2-inplace/**'
+      - 'src/storage/**'
+      - 'test/usb-storage/**'
+      - 'test/telemetry-json/**'
+      - 'image/validate-netboot.sh'
+      - 'image/config/init-self-recovery.sh'
+      - 'tools/netboot/**'
+      - 'test/netboot-fetch/**'
       - 'kernel/rt-tune.sh'
       - 'image/sound-first.sh'
       - 'image/pack-apkovl.sh'
@@ -167,3 +197,48 @@ jobs:
 
       - name: rt-tune core layout script parses
         run: sh -n kernel/rt-tune.sh
+
+      - name: Device hot-plug and runtime file changes reach the control thread by inotify
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I src/control -o cfw test/control-file-watch/test.cpp
+          ./cfw "$RUNNER_TEMP/cfw"
+
+      - name: Wi-Fi role election and the scan back-off
+        run: sh test/autoap/election-test.sh
+
+      - name: Telemetry number formatting equals snprintf under musl
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w alpine:3.21 sh -c '
+            timeout 300 apk add --no-cache build-base >/dev/null
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -o /tmp/ff test/telemetry-json/fixed-format-harness.cpp
+            /tmp/ff'
+
+      - name: Screens draw the same pixels as before the row-span blit and the change filter
+        run: |
+          D="src/display/canvas.cpp src/display/gui.cpp src/display/status.cpp src/display/text_layout.cpp"
+          g++ -std=c++17 -O2 -Wall -Wextra -I src -o fb-parity test/display-parity/fb_blit_parity.cpp $D
+          ./fb-parity
+          g++ -std=c++17 -O2 -Wall -Wextra -I src -o on-screen-parity test/display-parity/on_screen_parity.cpp $D
+          ./on-screen-parity
+
+  host-libraries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the LV2 and zlib headers
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends liblilv-dev lv2-dev zlib1g-dev pkg-config
+      - name: Plugins run in place on the caller's buffer
+        run: |
+          B="$RUNNER_TEMP/lv2/testfx.lv2"; mkdir -p "$B"
+          cp test/lv2-inplace/manifest.ttl test/lv2-inplace/testfx.ttl "$B/"
+          g++ -std=c++17 -O2 -shared -fPIC -o "$B/testfx.so" test/lv2-inplace/testfx.cpp
+          g++ -std=c++17 -O2 -I src -o lv2-inplace test/lv2-inplace/harness.cpp src/host/lv2_host.cpp $(pkg-config --cflags --libs lilv-0) -ldl
+          ./lv2-inplace "$RUNNER_TEMP/lv2"
+      - name: The USB recorder and the clip export write the samples they were given
+        run: |
+          M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
+          g++ -std=c++17 -O2 -pthread -I src -o usb-convert test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp
+          ./usb-convert "$M"
+          g++ -std=c++17 -O2 -pthread -I src -o clip-export test/usb-storage/clip_exporter_wake.cpp src/storage/clip_exporter.cpp src/dsp/sample_pool.cpp -lz
+          ./clip-export "$M"

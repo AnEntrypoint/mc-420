@@ -118,7 +118,7 @@ static int millisToNextBeat(const LinkBridge::BeatMark& bm, int capMs) {
 }
 
 static AudioThread::Telemetry telemetryOf(const AudioThread* audio) {
-    return audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
+    return audio ? audio->snapshotTelemetryWithoutBeatMark() : AudioThread::Telemetry{};
 }
 
 static GridTelemetry gridTelemetryOf(const AudioThread::Telemetry& t) {

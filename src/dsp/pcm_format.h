@@ -70,7 +70,7 @@ inline void pcmWrite(uint8_t* p, PcmFormat f, float v) {
     case PcmFormat::S32: {
         int32_t s;
         float x = v * 2147483648.0f;
-        if (x > 2147483647.0f) s = 2147483647;
+        if (x >= 2147483648.0f) s = 2147483647;
         else if (x < -2147483648.0f) s = (int32_t)0x80000000u;
         else s = (int32_t)x;
         uint32_t u = (uint32_t)s;
@@ -288,7 +288,7 @@ inline void floatToPcm(const float* __restrict in, PcmFormat f, uint8_t* __restr
     case PcmFormat::S32:
         for (int i = 0; i < n; i++) {
             float x = in[i] * 2147483648.0f;
-            int32_t v = x > 2147483647.0f ? 2147483647 : (x < -2147483648.0f ? (int32_t)0x80000000u : (int32_t)x);
+            int32_t v = x >= 2147483648.0f ? 2147483647 : (x < -2147483648.0f ? (int32_t)0x80000000u : (int32_t)x);
             memcpy(out + 4 * i, &v, 4);
         }
         return;
