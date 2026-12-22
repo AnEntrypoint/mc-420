@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=df322380f0a017d1d7775e9bce27059e9f551c77">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=566b2440433a7a8d04e59b86897c1742894519b0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -56,6 +56,8 @@
       <section>
 
       <h1 id="efficiency-baseline-stage-1">Efficiency baseline (stage 1)</h1>
+
+<p>The standard for every stage since 2026-12-22 (ADR-111): nothing audible at loud playback, with the measured difference stated. Earlier stages below were held to an exact match; where one reports “bit-identical” or “the same to the last bit”, that is what it measured, not what the next change must reach.</p>
 
 <p>Measured on the host (x86_64, 16 cores) with callgrind instruction counts (<code class="language-plaintext highlighter-rouge">valgrind --tool=callgrind</code>, the <code class="language-plaintext highlighter-rouge">I refs</code> total). Reproduce with:</p>
 
