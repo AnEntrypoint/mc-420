@@ -49,6 +49,13 @@ inline aloop::JsonValue jsonNumberValue(double n) {
     return v;
 }
 
+inline aloop::JsonValue jsonTrue() {
+    aloop::JsonValue v;
+    v.kind = aloop::JsonValue::Kind::Bool;
+    v.truth = true;
+    return v;
+}
+
 inline std::vector<std::string> entriesOf(const std::string& dir) {
     std::vector<std::string> names;
     DIR* d = opendir(dir.c_str());
@@ -186,6 +193,7 @@ public:
 
     std::string downloadPath(const std::string& kind, const std::string& name) const {
         if (kind == "performance") return aloop::plainFileName(name) ? root() + "/" + name : "";
+        if (kind == "kit") return isKit(name) && !places_.kitsDir().empty() ? places_.kitsDir() + "/" + name : "";
         if (kind == "recording") return !name.empty() && name[0] != '.' && name[0] != '/' && name.find("..") == std::string::npos ? places_.drive + "/aloop-rec/" + name : "";
         return "";
     }
@@ -217,6 +225,7 @@ public:
         if (slot < 0 || slot >= kSlots || !isKit(kit)) return false;
         WritableMedia card(onMedia(dir) ? places_.mediaDir() : "");
         if (!readKit(dir, kit, k) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        if (!keepFactory(dir, kit, before)) return false;
         const std::string file = "user-" + std::to_string(slot) + "-" + randomHex(4) + ".wav";
         if (runTool({ "cp", from, dir + "/" + kit + "/" + file }) != 0) return false;
         aloop::JsonValue entry;
@@ -226,11 +235,28 @@ public:
         entry.fields["gain"] = jsonNumberValue(k["slots"][std::to_string(slot).c_str()]["gain"].number(1));
         k.fields["slots"].kind = aloop::JsonValue::Kind::Object;
         k.fields["slots"].fields[std::to_string(slot)] = entry;
-        aloop::JsonValue changed;
-        changed.kind = aloop::JsonValue::Kind::Bool;
-        changed.truth = true;
-        k.fields["portal_changed"] = changed;
+        k.fields["portal_changed"] = jsonTrue();
         return writeFileWhole(dir + "/" + kit + "/kit.json", jsonOf(k) + "\n", 0644, true);
+    }
+
+    bool resetKit(const std::string& kit, std::string& before) const {
+        const std::string dir = places_.kitsDir();
+        std::string factory;
+        if (!isKit(kit) || !aloop::readTextFile(dir + "/" + kit + "/kit.json.factory", factory) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        return putKitText(kit, factory);
+    }
+
+    bool retitleKit(const std::string& kit, const std::string& title, std::string& before) const {
+        const std::string dir = places_.kitsDir();
+        aloop::JsonValue k;
+        if (!isKit(kit) || !readKit(dir, kit, k) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        {
+            WritableMedia card(onMedia(dir) ? places_.mediaDir() : "");
+            if (!keepFactory(dir, kit, before)) return false;
+        }
+        k.fields["title"] = jsonString(title);
+        k.fields["portal_changed"] = jsonTrue();
+        return putKitText(kit, jsonOf(k) + "\n");
     }
 
     bool putKitText(const std::string& kit, const std::string& text) const {
@@ -245,6 +271,11 @@ private:
     static constexpr const char* kKitNames[] = { "edm", "psytrance", "lofi", "boombap", "percussive" };
 
     bool onMedia(const std::string& dir) const { return dir.rfind(places_.run, 0) != 0; }
+
+    static bool keepFactory(const std::string& dir, const std::string& kit, const std::string& text) {
+        const std::string path = dir + "/" + kit + "/kit.json.factory";
+        return access(path.c_str(), F_OK) == 0 || writeFileWhole(path, text, 0644, true);
+    }
 
     static bool readKit(const std::string& dir, const std::string& kit, aloop::JsonValue& k) {
         std::string text;

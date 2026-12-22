@@ -573,6 +573,8 @@ private:
             { "drive.title", false, &Server::callDriveTitle },
             { "drive.delete", false, &Server::callDriveDelete },
             { "kits.list", false, &Server::callKitsList },
+            { "kits.title", false, &Server::callKitTitle },
+            { "kits.reset", false, &Server::callKitReset },
             { "ticket", false, &Server::callTicket },
             { "history", false, &Server::callHistory },
             { "undo", false, &Server::callUndo },
@@ -875,6 +877,23 @@ private:
         changeLater(s, "Deleted " + name, [=, this] { return drive_.discard(name); }, undoLater([=, this] { return drive_.bringBack(name); }), answer);
     }
 
+    std::function<bool()> undoKit(const std::string& kit, std::shared_ptr<std::string> before) {
+        return undoLater([=, this] { return drive_.putKitText(kit, *before); });
+    }
+    void callKitTitle(Session& s, const JsonValue& p, const Answer& answer) {
+        const std::string kit = p["kit"].str, title = trimmed(p["title"].str).substr(0, 40);
+        auto before = std::make_shared<std::string>();
+        changeLater(s, "Renamed the kit " + kit + " to " + title, [=, this] { return drive_.retitleKit(kit, title, *before); }, undoKit(kit, before), answer);
+    }
+    void callKitReset(Session& s, const JsonValue& p, const Answer& answer) {
+        const std::string kit = p["kit"].str;
+        auto before = std::make_shared<std::string>();
+        changeLater(s, "Factory sounds in " + kit, [=, this] { const bool ok = drive_.resetKit(kit, *before); if (ok) kitsStale_ = true; return ok; }, undoKit(kit, before), [=, this](bool ok, const std::string& json) {
+            answer(ok, json);
+            if (ok) tellPaired("{\"ev\":\"settings\",\"stale\":true}");
+        });
+    }
+
     void callTicket(Session& s, const JsonValue& p, const Answer& answer) {
         const int64_t now = monotonicUs();
         for (auto it = tickets_.begin(); it != tickets_.end();) it = it->second.untilUs < now ? tickets_.erase(it) : std::next(it);
@@ -1091,7 +1110,7 @@ private:
     bool online_ = false;
     bool ticking_ = false;
     bool slowTick_ = false;
-    bool kitsStale_ = false;
+    std::atomic<bool> kitsStale_{false};
     std::string playingConf_;
     char chunk_[16384];
 };
