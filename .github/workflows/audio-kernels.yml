@@ -12,6 +12,13 @@ on:
       - '.github/workflows/audio-kernels.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GROOVE_BASE: 1d81df450ccf6b5b8fdc3f85aabc55f0153a5cfc
+
 jobs:
   kernels:
     runs-on: ubuntu-24.04-arm
@@ -31,7 +38,7 @@ jobs:
             echo "$opt: $(./output-mix)"
           done
 
-      - name: Groove block matches the per-sample groove loop (phase bit for bit, gate gain within -120 dB)
+      - name: Groove block matches the per-sample exp and cos groove loop (phase bit for bit, recurrence gate gain within -120 dBFS, peak difference printed)
         run: |
           for opt in -O2 "-O3 -mcpu=cortex-a53"; do
             g++ -std=c++17 -Wall -Wextra -Werror $opt -o groove-gate test/groove-gate/test.cpp
@@ -48,6 +55,11 @@ jobs:
               echo "shuffle $1 gate $2 $mode: $(( refs / 20000 )) instructions per block"
             done
           done
+
+      - name: Instructions per 128-frame groove block, exp and cos per sample before against recurrence after
+        run: |
+          git fetch -q --depth=1 origin "$GROOVE_BASE"
+          sh test/groove-gate/ab.sh "$GROOVE_BASE"
 
       - name: Instructions per 128-frame block, per-sample loops against block kernels
         run: |
