@@ -88,7 +88,7 @@ async function withSound(one) {
   console.log('beat: ' + fieldsNamed(await instrumentStatus(), /latency|xruns|bpm|phase/).join(' '));
   console.log('beat: the instrument clock is ' + early.toFixed(2) + ' then ' + late.toFixed(2) + ' ms ahead of the heard beat, output latency ' + latency.toFixed(2) + ' ms');
   check('the timeline keeps time with the sample clock', Math.abs(late - early) < 3);
-  check('and is behind it by the output latency', Math.abs(median(distances) - latency) < 5);
+  check('and sits within 5 ms of where the output latency puts it', Math.abs(median(distances) - latency) < 5);
 
   const wire = openSync(midiOut, 'w'), play = async (...bytes) => { writeSync(wire, Buffer.from(bytes)); await pause(300); };
   one.midi.length = 0;
