@@ -102,9 +102,7 @@ inline void pcmWrite(uint8_t* p, PcmFormat f, float v) {
 namespace pcm_neon {
 
 alignas(16) inline constexpr uint8_t kTop24FromBytes0To11[16] = {255, 0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11};
-alignas(16) inline constexpr uint8_t kTop24FromBytes12To23[16] = {255, 12, 13, 14, 255, 15, 16, 17, 255, 18, 19, 20, 255, 21, 22, 23};
-alignas(16) inline constexpr uint8_t kTop24FromBytes24To35[16] = {255, 8, 9, 10, 255, 11, 12, 13, 255, 14, 15, 16, 255, 17, 18, 19};
-alignas(16) inline constexpr uint8_t kTop24FromBytes36To47[16] = {255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255, 13, 14, 15};
+alignas(16) inline constexpr uint8_t kTop24FromBytes4To15[16] = {255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255, 13, 14, 15};
 alignas(16) inline constexpr uint8_t kPackedBytes0To15[16] = {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20};
 alignas(16) inline constexpr uint8_t kPackedBytes16To31[16] = {5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25};
 alignas(16) inline constexpr uint8_t kPackedBytes32To47[16] = {10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25, 26, 28, 29, 30};
@@ -158,22 +156,20 @@ inline int readS16(const uint8_t* in, float* out, int n) {
 }
 
 inline int readS24Packed(const uint8_t* in, float* out, int n) {
-    const uint8x16_t lanes0 = vld1q_u8(kTop24FromBytes0To11), lanes1 = vld1q_u8(kTop24FromBytes12To23);
-    const uint8x16_t lanes2 = vld1q_u8(kTop24FromBytes24To35), lanes3 = vld1q_u8(kTop24FromBytes36To47);
+    const uint8x16_t firstTwelve = vld1q_u8(kTop24FromBytes0To11), lastTwelve = vld1q_u8(kTop24FromBytes4To15);
     int i = 0;
     for (; i + 16 <= n; i += 16) {
         const uint8_t* p = in + (size_t)i * 3;
-        const uint8x16_t r0 = vld1q_u8(p), r1 = vld1q_u8(p + 16), r2 = vld1q_u8(p + 32);
-        const float32x4_t a = floatFromTopAligned(vqtbl1q_u8(r0, lanes0));
-        const float32x4_t b = floatFromTopAligned(vqtbl2q_u8(uint8x16x2_t{{r0, r1}}, lanes1));
-        const float32x4_t c = floatFromTopAligned(vqtbl2q_u8(uint8x16x2_t{{r1, r2}}, lanes2));
-        const float32x4_t d = floatFromTopAligned(vqtbl1q_u8(r2, lanes3));
+        const float32x4_t a = floatFromTopAligned(vqtbl1q_u8(vld1q_u8(p), firstTwelve));
+        const float32x4_t b = floatFromTopAligned(vqtbl1q_u8(vld1q_u8(p + 12), firstTwelve));
+        const float32x4_t c = floatFromTopAligned(vqtbl1q_u8(vld1q_u8(p + 24), firstTwelve));
+        const float32x4_t d = floatFromTopAligned(vqtbl1q_u8(vld1q_u8(p + 32), lastTwelve));
         vst1q_f32(out + i, a);
         vst1q_f32(out + i + 4, b);
         vst1q_f32(out + i + 8, c);
         vst1q_f32(out + i + 12, d);
     }
-    for (; i + 4 <= n; i += 4) vst1q_f32(out + i, floatFromTopAligned(vqtbl1q_u8(loadTwelveBytes(in + (size_t)i * 3), lanes0)));
+    for (; i + 4 <= n; i += 4) vst1q_f32(out + i, floatFromTopAligned(vqtbl1q_u8(loadTwelveBytes(in + (size_t)i * 3), firstTwelve)));
     return i;
 }
 
