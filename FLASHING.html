@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=fba13c30de01de96bd527faf71292344f415a54d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d6642447640d649efdc84e47c6c4a86280497092">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -320,6 +320,21 @@ controller’s wake gesture, or <code class="language-plaintext highlighter-roug
 drops them (<code class="language-plaintext highlighter-rouge">wifi_control_ports = open</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> reopens them); <code class="language-plaintext highlighter-rouge">tcp/9401</code>
 asks a Wi-Fi client for the remote token.</li>
 </ul>
+
+<h2 id="optional-the-boot-watchdog-on-a-pi-4-or-pi-5">Optional: the boot watchdog on a Pi 4 or Pi 5</h2>
+
+<p>The board’s own bootloader can reset a boot that hangs before Linux starts. That setting lives in
+the board’s EEPROM, so the image never writes it by itself. On a board booted from the SD card:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>/opt/aloop/bootloader-update.sh status
+/opt/aloop/bootloader-update.sh stage
+reboot
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">stage</code> refuses a newer bootloader, another board, and settings of your own that it would replace
+(<code class="language-plaintext highlighter-rouge">stage --replace-config</code> accepts losing them). Keep the power on until the board is up again: a
+power cut while it writes needs a bootloader rescue card made with Raspberry Pi Imager. The setting
+stays in the board, also with another card. <code class="language-plaintext highlighter-rouge">unstage</code> takes it back before the reboot.</p>
 
 <h2 id="verify-its-alive">Verify it’s alive</h2>
 

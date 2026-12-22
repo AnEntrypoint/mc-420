@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=fba13c30de01de96bd527faf71292344f415a54d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d6642447640d649efdc84e47c6c4a86280497092">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2933,6 +2933,26 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Witness.</strong> test/prebuilt-root/run.sh (every choice and fallback), test/prebuilt-root/mount.sh (real squashfs, overlay and HTTP mounts), the patch on Alpine 3.20’s real <code class="language-plaintext highlighter-rouge">initramfs-rpi</code> (test-image-services.yml), test/netboot-fetch (the validator refuses a missing or foreign root), validate-image.sh and validate-netboot.sh on every board, and boot-qemu.yml, which boots the Pi 3 image to aloop with <code class="language-plaintext highlighter-rouge">REQUIRE_PREBUILT_ROOT=1</code>.</p>
 
 <p><strong>Not measured on hardware.</strong> Kernel start to <code class="language-plaintext highlighter-rouge">[boot] first audio block</code> on the netbooted Pi 4 with the prebuilt root, and with <code class="language-plaintext highlighter-rouge">aloop_root=</code> removed from the command line (the old boot, 16.3 s in the survey).</p>
+
+<h2 id="adr-149--the-pi-4-and-pi-5-images-offer-a-bootloader-with-a-boot-watchdog-and-flash-it-only-when-asked-2026-12-22-specsmc-420-better-platformmd-item-6">ADR-149 — The Pi 4 and Pi 5 images offer a bootloader with a boot watchdog, and flash it only when asked (2026-12-22, specs/mc-420-better-platform.md item 6)</h2>
+
+<p><strong>Context.</strong> The initramfs watchdog (ADR-119) starts with Linux. A hang in the board’s own bootloader before that waits for a power cycle. The bootloader’s <code class="language-plaintext highlighter-rouge">BOOT_WATCHDOG_TIMEOUT</code> covers it, but it lives in the board’s EEPROM.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">image/eeprom-update.sh</code> takes the pinned official bootloader (<code class="language-plaintext highlighter-rouge">image/eeprom.pin</code>, commit and sha256), keeps its default settings, and sets <code class="language-plaintext highlighter-rouge">BOOT_WATCHDOG_TIMEOUT=120</code>, self-update on, and network boot as the last boot mode. The SD image carries it in <code class="language-plaintext highlighter-rouge">bootloader-update/</code>, where the bootloader does not look.</li>
+  <li><code class="language-plaintext highlighter-rouge">/opt/aloop/bootloader-update.sh stage</code> copies it to where the bootloader does look. It refuses another board, a bootloader or update that is not older, and settings of the owner’s that it would replace (<code class="language-plaintext highlighter-rouge">--replace-config</code> accepts that).</li>
+  <li>The netboot root carries none of it, because the bootloader also updates itself over TFTP.</li>
+</ul>
+
+<p><strong>Why not on every boot by itself.</strong> The bootloader compares only timestamps and replaces the whole configuration, so it could undo the owner’s settings, and a power cut during the write leaves a board that needs a rescue card. A flash that outlives the SD card is the owner’s choice.</p>
+
+<p><strong>Why 120 s.</strong> A board without a card searches USB and then waits up to 45 s for DHCP before TFTP starts; 45 s could reset it in a loop.</p>
+
+<p><strong>Witness.</strong> test-image-services.yml, job bootloader-update: the written image differs from the official one only in its settings and timestamp, and the device script refuses each case above. validate-image.sh fails an image that would flash by itself.</p>
+
+<p><strong>Not measured on hardware.</strong> One staged update on a Pi 4: the settings read back, a normal boot afterwards, and that the bootloader’s watchdog does not reset a boot that is going well.</p>
 
 
       </section>
