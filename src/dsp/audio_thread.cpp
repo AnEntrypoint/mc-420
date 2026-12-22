@@ -1734,7 +1734,7 @@ static void* worker(void*) {
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
             {
-                for (int i = 0; i < N; i++) pitchLockTracker.tick(fin[(size_t)i]);
+                aloopfaustpre::dubfx_poly_lead_shared_tracker(pitchLockTracker, fin.data(), N, freeXposeBuf[0] != 0.0f);
                 float rawFreq = pitchLockTracker.frequencyHz((float)g_cfg.sampleRate);
                 extFreqTraceRaw = rawFreq;
                 extFreqGuardAnchor = pitchLockGuard.update(rawFreq);

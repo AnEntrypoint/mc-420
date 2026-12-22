@@ -1,0 +1,38 @@
+name: shared-tracker-follow
+
+on:
+  push:
+    paths:
+      - 'effects/home/faust/pitch_poly_ffi.h'
+      - 'effects/home/faust/snacPeriodTracker.h'
+      - 'effects/home/faust/soladSnacOctaver.h'
+      - 'effects/home/faust/vowelFormant.h'
+      - 'test/shared-tracker-follow/**'
+      - '.github/workflows/shared-tracker-follow.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: commit whose effects/home/faust headers are the reference
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  follow:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install faust, numpy and valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust python3-numpy valgrind
+
+      - name: The poly bank follows the audio-thread tracker and renders what it rendered before
+        run: sh test/shared-tracker-follow/run.sh "${{ inputs.base }}"
