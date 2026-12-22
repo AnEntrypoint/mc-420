@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f04c7e9a310a88c4c7e7c6c907fcf773d2a7e33f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d7d4bf37447680645e2c0e6283a20e638ac647f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2391,6 +2391,18 @@ rule is live on the device only after a hardware witness.</p>
 <p>The sampler plays from one of three banks. A switch shares the slot into a silent bank and makes it live at a block boundary; voices of the old bank fade over 10 ms while it stays alive under them, and it is released when the last one ends. A key held on the keys sample starts again in the new sound, unless the new state has a drum on that key. Drums played from the arrangement bank belong to no state and ring on.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/sampler-states</code>: 100 switches between four states each play sample for sample as recorded; the largest step across a switch is 1944 against 2015 allowed by the two sounds and the fade, and 15177 with the fade removed; 13,835 switches in 200,000 random blocks lose no chunk, under the address and undefined-behaviour sanitizers. <code class="language-plaintext highlighter-rouge">test/preset-buttons</code> covers the gestures and both clearing rules. Telemetry <code class="language-plaintext highlighter-rouge">sampler_states</code> gives the filled slots, the switches and the longest store or switch. The Pi 4 witness is stage 4 of the spec.</p>
+
+<h2 id="adr-104--rec-saves-the-whole-performance-from-shared-snapshots-2026-12-22-specsmc-420-performance-savemd-stage-2">ADR-104 — REC saves the whole performance from shared snapshots (2026-12-22, specs/mc-420-performance-save.md stage 2)</h2>
+
+<p><strong>Context.</strong> The clip export recorded each looper’s output for one full pass before writing. That took up to a minute, needed as much free pool memory as the loops themselves, saved a paused loop as silence, and knew nothing of the sampler.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">PerformanceStore</code> (<code class="language-plaintext highlighter-rouge">src/storage/performance_store.*</code>) replaces it. The control thread hands over the button and tempo state. The audio thread shares the pool chunks of each settled loop and each sampler bank, one per block, and copies no audio. A take is settled when its length and the 243 samples after it are written; from then on the engine does not change it, and erasing or recording again takes new chunks. Each take carries a serial number, so a loop recorded again during those blocks is left out, never mixed. A worker at nice 10 writes the files and gives the chunks back.</p>
+
+<p>The files hold what the looper plays: one cycle with the seam crossfade applied, at full level. Loop volume is in <code class="language-plaintext highlighter-rouge">performance.json</code>. The old export had the volume, the sidechain and any punch of the moment in the audio. The positions of the loops against each other are saved as well, which stage 3 needs to load them.</p>
+
+<p>A save is written to <code class="language-plaintext highlighter-rouge">.saving-&lt;name&gt;</code>, every file and folder is synced, and the folder is renamed last. The next save removes what an interrupted one left. A performance takes the free arrangement button with the lowest number for stage 3, or the button of the oldest one shown when all ten are taken; nothing is deleted from the drive.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/performance-save</code> (CI, on tmpfs under the address and undefined-behaviour sanitizers, and on a loop-mounted FAT32 image): 20 loops and 10 sampler states; every loop file equals what the engine plays and every sample file equals the sampler’s audio, sample for sample; a save killed halfway leaves the earlier one readable; the pool gets every chunk back; the REC light is logged. The snapshot takes 32 blocks, the longest 3.1 µs on the x86 host. The cost on a Pi is not measured yet (stage 4).</p>
 
 
       </section>

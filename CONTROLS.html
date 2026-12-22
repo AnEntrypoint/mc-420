@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=f04c7e9a310a88c4c7e7c6c907fcf773d2a7e33f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d7d4bf37447680645e2c0e6283a20e638ac647f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -164,6 +164,44 @@ loop is never cut: it sets the tempo, and its beat count is the power of two
 <p>Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. Holding a button to clear it also switches to its state first, because the switch happens on the press.</p>
 
 <p>Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.</p>
+
+<h2 id="rec-save-the-whole-performance-to-usb">REC: save the whole performance to USB</h2>
+
+<p>A press of REC with a USB drive fitted saves everything that can be played: the loops, the current sampler, and every sampler state, drum and pause arrangement on the arrangement buttons (ADR-104). Playing goes on as before. A paused loop is saved too. A loop still running on to its length after its stop press is waited for; a loop still being recorded is left out.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>REC light</th>
+      <th>meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>blinking red, once a second</td>
+      <td>saving: the longer it stays lit in each second, the further the save is, in seven steps</td>
+    </tr>
+    <tr>
+      <td>steady red for 3 s, and the whole grid green for 1.2 s</td>
+      <td>saved</td>
+    </tr>
+    <tr>
+      <td>fast red blinking for 3 s, and the whole grid red for 1.2 s</td>
+      <td>failed: no drive, a drive more than half full, nothing to save, or a write error</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A second press during a save does nothing. Each save gets its own folder on the drive:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>aloop-performances/20261222-153000-0007/
+  performance.json        tempo, loop positions, buttons
+  loops/                  looperNN.wav (32-bit float, one full cycle at full level), aloop-clips.als, aloop-clips.flp
+  sampler/current/        kit.json, keys.wav, drum-00.wav to drum-24.wav (16-bit)
+  sampler/slot-00/ ...    the same for each arrangement button with a sampler state, or drum.wav for a stored drum
+</code></pre></div></div>
+
+<p>A loop played at another speed than it was recorded at also gets <code class="language-plaintext highlighter-rouge">looperNN-take.wav</code>, the take as recorded. The date comes from the device clock, which is not set without a network; the four digits at the end count the saves, so they always sort in order. The folder is written under a hidden name and renamed when it is complete, so pulling the drive or the power halfway leaves every earlier save intact.</p>
 
 <h2 id="quant-pad-6-exponent-list-or-accept-all-beats">Quant pad 6: exponent list or accept all beats</h2>
 
