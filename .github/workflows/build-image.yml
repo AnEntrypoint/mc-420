@@ -54,7 +54,7 @@ jobs:
               [ -n "$id" ] && break
               sleep 5
             done
-            [ -n "$id" ] && gh run watch "$id" >/dev/null 2>&1
+            [ -n "$id" ] && gh run watch "$id" --interval 30 >/dev/null 2>&1
             gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null || true
           }
           BIN_RUN=$(pick build-binary.yml)
@@ -209,7 +209,7 @@ jobs:
               sleep 5
             done
             [ -n "$id" ] || gh run list --workflow "$1" --limit 1 >/dev/null || true
-            [ -n "$id" ] && gh run watch "$id" >/dev/null 2>&1 || true
+            [ -n "$id" ] && gh run watch "$id" --interval 30 >/dev/null 2>&1 || true
             gh run list --workflow "$1" --limit 15 --json databaseId,headSha,conclusion --jq "([.[] | select(.headSha == \"$SHA\" and .conclusion == \"success\")][0].databaseId) // ([.[] | select(.conclusion == \"success\")][0].databaseId)" 2>/dev/null || true
           }
           BIN_RUN=$(pick build-binary.yml)

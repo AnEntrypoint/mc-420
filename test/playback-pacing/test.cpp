@@ -28,11 +28,16 @@ constexpr double kStressMaxMs = 13.8;
 constexpr long long kXrunBudget = 1;
 constexpr double kLatencyBudgetFrames = 256.0 + kPeriod;
 
-enum class Stalls { None, Light, Histogram, Stress, Burst };
+enum class Stalls { None, Light, Histogram, Stress, Burst, Residual };
 constexpr double kLightPerSecond = 1.0;
 constexpr double kLightMinMs = 0.5;
 constexpr double kLightMaxMs = 1.0;
 constexpr double kBurstSeconds = 300.0;
+constexpr double kResidualEverySeconds = 10.0;
+constexpr double kResidualMinMs = 5.0;
+constexpr double kResidualMaxMs = 6.0;
+constexpr double kResidualBigAtSeconds = 117.0;
+constexpr double kResidualBigMs = 30.0;
 
 struct Drift {
     const char* label;
@@ -99,7 +104,7 @@ Result run(const Scenario& s, unsigned seed) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     const double capRate = 1.0 + s.drift.capSkew;
     const double playRate = 1.0 + s.drift.playSkew;
-    const double stallsPerSecond = s.stalls == Stalls::None ? 0.0 : s.stalls == Stalls::Light ? kLightPerSecond : kStallsPerSecond;
+    const double stallsPerSecond = s.stalls == Stalls::None || s.stalls == Stalls::Residual ? 0.0 : s.stalls == Stalls::Light ? kLightPerSecond : kStallsPerSecond;
     const double stallProbability = stallsPerSecond * kBlock / kRate;
     const long long iterations = (long long)(kSeconds * kRate / kBlock);
     const double compute = s.computeFrames;
@@ -113,8 +118,16 @@ Result run(const Scenario& s, unsigned seed) {
     auto availCap = [&]() { return capHw(t) - capApp; };
     auto fillNow = [&]() { return playApp - playHw(t); };
 
+    double nextResidual = kResidualEverySeconds;
+    bool residualBigDone = false;
     for (long long it = 0; it < iterations; ++it) {
         bool xrunThisBlock = false;
+        if (s.stalls == Stalls::Residual && t >= nextResidual * kRate) {
+            const bool big = !residualBigDone && t >= kResidualBigAtSeconds * kRate;
+            residualBigDone = residualBigDone || big;
+            t += (big ? kResidualBigMs : kResidualMinMs + (kResidualMaxMs - kResidualMinMs) * unit(rng)) * kRate / 1000.0;
+            nextResidual += kResidualEverySeconds;
+        }
         const bool stallsOn = s.stalls != Stalls::Burst || t < kBurstSeconds * kRate;
         if (stallsOn && unit(rng) < stallProbability) t += stallLengthMs(s.stalls, rng) * kRate / 1000.0;
         int pacedFrames = 0;
@@ -302,6 +315,12 @@ int main(int argc, char** argv) {
     const Scenario burst{shipped, 32, kDrifts[0], Stalls::Burst, primeToGate, true};
     const Result burstRun = run(burst, 9000u);
     const Settled burstTail = settleFrom(burstRun, kMinutes - 5);
+    const Scenario residual{shipped, 16, kDrifts[0], Stalls::Residual, primeToGate, true};
+    const Result residualRun = run(residual, 9500u);
+    const Settled residualTail = settleFrom(residualRun, kMinutes - 5);
+    const int residualLate = aloop::captureLateFrames((int)(kResidualMaxMs * kRate / 1000.0) + residual.computeFrames + kPeriod - 1, kBlock, kPeriod, 0);
+    const int residualCover = ((int)(aloop::kGateCoverFactor * residualLate) + 2 * kPeriod - 1) / kPeriod * kPeriod;
+    const bool residualDecayed = residualRun.maxGate > residualCover && residualRun.finalGate <= residualCover;
     const bool adaptiveNearCeiling = fixedCeilingTotal >= 0 && adaptiveTotal <= 2 * fixedCeilingTotal;
     const bool lightAtFloor = lightMaxGate == shipped && lightWorstRt <= kLatencyBudgetFrames;
     const bool burstDecayed = burstRun.finalGate == shipped && burstTail.max <= kLatencyBudgetFrames;
@@ -312,6 +331,9 @@ int main(int argc, char** argv) {
                 kLightPerSecond, kLightMinMs, kLightMaxMs, lightMaxGate, lightWorstRt, lightWorstRt * 1000.0 / kRate, lightAtFloor ? "stays at the floor" : "LEFT THE FLOOR");
     std::printf("adaptive gate, stalls for %.0f s then none: max gate %d, final gate %d, last 5 min round trip %.0f..%.0f frames: %s\n",
                 kBurstSeconds, burstRun.maxGate, burstRun.finalGate, burstTail.min, burstTail.max, burstDecayed ? "decayed to the floor" : "DID NOT DECAY");
+    std::printf("adaptive gate, one %.0f ms stall, then %.1f-%.1f ms every %.0f s: max gate %d, final gate %d (cover needs %d), last 5 min round trip %.0f..%.0f frames, xruns %lld: %s\n",
+                kResidualBigMs, kResidualMinMs, kResidualMaxMs, kResidualEverySeconds, residualRun.maxGate, residualRun.finalGate, residualCover,
+                residualTail.min, residualTail.max, residualRun.playXruns + residualRun.capXruns, residualDecayed ? "came back down" : "STUCK HIGH");
     const bool zeroMet = shippedWorst <= kXrunBudget;
     const bool shippedBest = shipped == best;
     std::printf("best measured gate: %d (total %lld xruns)\n", best, bestTotal);
@@ -319,5 +341,5 @@ int main(int argc, char** argv) {
                 shipped, shippedTotal, shippedWorst, shippedRt, shippedRt * 1000.0 / kRate, kLatencyBudgetFrames, shippedRtOk ? "yes" : "no");
     std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
     std::printf("shipped gate is the fewest-xrun gate of the sweep: %s\n", shippedBest ? "yes" : "no");
-    return (shippedRtOk && adaptiveNearCeiling && lightAtFloor && burstDecayed) ? 0 : 1;
+    return (shippedRtOk && adaptiveNearCeiling && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
 }

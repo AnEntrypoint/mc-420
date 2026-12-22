@@ -112,7 +112,13 @@ static _Thread_local size_t last_room;
 enum { kChirp = 480, kWindow = 9600 };
 static _Atomic int64_t window_at;
 static _Atomic int bass_on = 1;
+static _Atomic int sample_chirp;
 static float window_audio[kWindow];
+
+static int32_t chirp_at(long frame) {
+    const double c = (double)frame / kRate;
+    return (int32_t)(3.0e8 * sin(2.0 * M_PI * (1000.0 * c + 250000.0 * c * c)));
+}
 
 static void open_window(int64_t at, long kind) {
     if (atomic_load(&window_at)) return;
@@ -252,6 +258,7 @@ ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
         if (b[i] == 0xF9) atomic_store(&bass_on, 0);
         else if (b[i] == 0xFD) atomic_store(&bass_on, 1);
         else if (b[i] == 0xF5) open_window(now_ns(), 2);
+        else if (b[i] == 0xF6) atomic_store(&sample_chirp, 1);
         else b[kept++] = b[i];
     }
     return kept ? kept : -EAGAIN;
@@ -460,7 +467,7 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
     const double probe_every = env_num("KO_PROBE_EVERY_S", 5.0);
     static int64_t next_probe, jam_probe;
     static int took_click;
-    static long chirp = kChirp;
+    static long chirp = kChirp, sampled = kChirp;
     const int jam = getenv("KO_APC_FIFO") != NULL;
     for (snd_pcm_uframes_t i = 0; i < n; i++) {
         const int64_t at = p->started + (int64_t)((double)(p->appl + (long long)i) / card_rate() * 1e9);
@@ -471,15 +478,14 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
             const double bar = fmod(t, 2.0);
             if (atomic_load(&bass_on)) x[2 * i] = (int32_t)(2.0e8 * exp(-3.0 * fmod(t, 0.5)) * sin(2.0 * M_PI * (55.0 + 13.75 * floor(bar * 2.0)) * t));
             if (!jam_probe) jam_probe = at + 20000000000LL;
-            if (at >= jam_probe) {
+            if (atomic_exchange(&sample_chirp, 0)) sampled = 0;
+            if (sampled < kChirp) x[2 * i] = chirp_at(sampled++);
+            if (at >= jam_probe && !atomic_load(&window_at)) {
                 jam_probe += 10000000000LL;
                 chirp = 0;
                 open_window(at, 1);
             }
-            if (chirp < kChirp) {
-                const double c = (double)chirp++ / kRate;
-                x[2 * i + 1] = (int32_t)(3.0e8 * sin(2.0 * M_PI * (1000.0 * c + 250000.0 * c * c)));
-            }
+            if (chirp < kChirp) x[2 * i + 1] = chirp_at(chirp++);
             continue;
         }
         if (loop_at && !took_click && at >= loop_at + 500000000LL) {

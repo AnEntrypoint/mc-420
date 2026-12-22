@@ -17,5 +17,6 @@ cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -o "$OUT/shim.so" "$HERE/shim.
 sed -e 's/^instrument_device = .*/instrument_device = hw:Virtual,0/' -e 's/^audio_device = .*/audio_device = none_here/' \
     -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
 printf 'iface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
+[ -z "${KO_PERIODS:-}" ] || sed -i "s/^\[inputs\]/instrument_periods = $KO_PERIODS\n&/" "$OUT/aloop.conf"
 env "$@" KO_LOG="$OUT/bytes.log" KO_ASOUND="$A" LD_PRELOAD="$OUT/shim.so" timeout -s INT "$SECS" "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1
 python3 "$HERE/${KO_REPORT:-analyze.py}" "$OUT"

@@ -207,7 +207,14 @@ while 'loopers' not in latest:
     time.sleep(0.1)
 time.sleep(4)
 did('sampler_take')
-tap(65, 0.8)
+send(0xF9)
+time.sleep(1.2)
+send(0x90, 65, 127)
+time.sleep(0.05)
+send(0xF6)
+time.sleep(0.75)
+send(0x80, 65, 0)
+send(0xFD)
 first_loop()
 end = time.monotonic() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
