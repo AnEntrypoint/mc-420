@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a54e8e406d61a792c4bffc42874c6b0e75b32bb5">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c066174b02a365bd26e593e1c6d87c8524dd914d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -313,6 +313,7 @@
 <p>Left alone, with the reason:</p>
 
 <ul>
+  <li>Skipping <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code> while every effect is off: its output then equals its input except for 24-bit rounding, so 26.7 k instructions could go. The budget is set by the worst case, 35.5 k with all ten effects on, which stays. Waking it again after a pause would replay up to 8 ms of old delay memory or leave a gap of that length.</li>
   <li>Image services: the only loop is <code class="language-plaintext highlighter-rouge">autoap</code>, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.</li>
 </ul>
 

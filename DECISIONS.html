@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a54e8e406d61a792c4bffc42874c6b0e75b32bb5">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c066174b02a365bd26e593e1c6d87c8524dd914d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2175,6 +2175,92 @@ rule is live on the device only after a hardware witness.</p>
     </tr>
   </tbody>
 </table>
+
+<h2 id="adr-099--one-stall-costs-its-own-dropout-and-the-gate-stays-under-15-ms-unless-stalls-come-in-a-storm-2026-12-22-specsqueuemc-420md-item-1">ADR-099 — One stall costs its own dropout, and the gate stays under 15 ms unless stalls come in a storm (2026-12-22, specs/queue/mc-420.md item 1)</h2>
+
+<p><strong>Context.</strong> After ADR-096 every stall over 96 frames still raised the gate for 20 s or more, by twice its lateness, and an underrun doubled it. One stall of 10 ms took the round trip to about 21 ms, and an hour of jam spent 11 to 47 % of its time above 15 ms.</p>
+
+<p><strong>Decision.</strong> The gate covers what recurs, not what happened once.</p>
+
+<ul>
+  <li>A stall the floor already covers is ignored. Stalls within 50 ms count as one. A stall needs its lateness plus 2.5 periods.</li>
+  <li>The gate covers the second-largest stall of the last 180 s, and at most 640 frames (round trip 14.7 ms). One stall therefore changes nothing.</li>
+  <li>Four stalls within 20 s that each need 576 frames or more are a storm: the gate goes to <code class="language-plaintext highlighter-rouge">playback_gate_ceiling_frames</code> (960), as before. That is the EP-133 as the instrument, with 3.6 such stalls a second. It never happened in the four jam hours.</li>
+  <li>It steps down one period every 2 s, as before.</li>
+</ul>
+
+<p><strong>How the numbers were chosen.</strong> A replay of the stalls of four recorded hours, checked against the gate and the dropouts those hours really had (gate within 3 %, dropouts 16, 15, 51 and 50 against 20, 18, 61 and 59). A first version, the second-largest stall of 60 s, ran for two of those hours: 10.5 ms mean delay against 13.2, but 64 and 66 dropouts against 24 and 24, so it was not shipped.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/playback-pacing</code>: one 10 ms stall in 900 s leaves the gate at 192 and costs one xrun; the EP-133 pattern costs 41 xruns over ten runs (28 before, 24 with the gate fixed at 960; the difference falls in the first minute); 0.5 to 1 ms jitter never leaves the floor.</p>
+
+<p>KO rig, 60 minutes of jam, ring 1024, no slack, both builds at the same time on their own cores:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th style="text-align: right">before, seed 1</th>
+      <th style="text-align: right">now, seed 1</th>
+      <th style="text-align: right">before, seed 2, with a 10 ms stall every 400 s</th>
+      <th style="text-align: right">now, seed 2, same stalls</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>dropouts in the hour</td>
+      <td style="text-align: right">26</td>
+      <td style="text-align: right">19</td>
+      <td style="text-align: right">34</td>
+      <td style="text-align: right">31</td>
+    </tr>
+    <tr>
+      <td>time with a round trip over 15 ms</td>
+      <td style="text-align: right">23 %</td>
+      <td style="text-align: right">0 %</td>
+      <td style="text-align: right">47 %</td>
+      <td style="text-align: right">2 %</td>
+    </tr>
+    <tr>
+      <td>monitoring latency, mean</td>
+      <td style="text-align: right">12.4 ms</td>
+      <td style="text-align: right">11.3 ms</td>
+      <td style="text-align: right">15.3 ms</td>
+      <td style="text-align: right">11.4 ms</td>
+    </tr>
+    <tr>
+      <td>monitoring latency, 95th percentile</td>
+      <td style="text-align: right">21.8 ms</td>
+      <td style="text-align: right">14.7 ms</td>
+      <td style="text-align: right">22.3 ms</td>
+      <td style="text-align: right">14.7 ms</td>
+    </tr>
+    <tr>
+      <td>gate changes a minute</td>
+      <td style="text-align: right">6.5</td>
+      <td style="text-align: right">0.9</td>
+      <td style="text-align: right">8.7</td>
+      <td style="text-align: right">1.0</td>
+    </tr>
+    <tr>
+      <td>KO off the loop, worst</td>
+      <td style="text-align: right">5.2 ms</td>
+      <td style="text-align: right">4.6 ms</td>
+      <td style="text-align: right">5.2 ms</td>
+      <td style="text-align: right">4.4 ms</td>
+    </tr>
+    <tr>
+      <td>loop slips</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">0</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The stalls are this desktop’s own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.</p>
+
+<p><strong>Also seen.</strong> A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; <code class="language-plaintext highlighter-rouge">jam-report.py</code> lists such takes as <code class="language-plaintext highlighter-rouge">takes_ended_in_a_punch</code> instead of counting 127 slips.</p>
 
 
       </section>
