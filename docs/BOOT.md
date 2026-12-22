@@ -78,8 +78,8 @@ power on
   ├─ 4. aloop process starts under supervise-daemon (ADR-116)
   │      (/opt/aloop/aloop --config /etc/aloop.conf, ALOOP_SHARED_POOL=/dev/shm/aloop-pool)
   │      · a crash is restarted at once and keeps its sample pool; an audio loop
-  │        stuck for 2 s ends the process so it restarts; status.json older than 10 s
-  │        fails the health check
+  │        stuck for 2 s ends the process so it restarts; a stopped process or a
+  │        status.json older than 10 s fails the health check (every 3 s)
   │      · reads aloop.conf (cores, RT priority, effect dirs, topology)
   │      · mlockall(); the sample pool is mapped lock-on-fault (a short MCL_ONFAULT
   │        window around its mmap) and locked on a background thread
