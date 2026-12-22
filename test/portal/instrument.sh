@@ -23,5 +23,5 @@ _waited=0
 while [ ! -S "$ROOT_DIR/run/portal.sock" ] && [ "$_waited" -lt 60 ]; do sleep 0.5; _waited=$((_waited + 1)); done
 RESULT=0
 node "$REPO/test/portal/instrument.mjs" 18420 "$TOKEN" || RESULT=$?
-if [ "$RESULT" -ne 0 ]; then tail -40 "$ROOT_DIR/aloop.log" "$ROOT_DIR/portal.log"; fi
+if [ "$RESULT" -ne 0 ]; then for _log in "$ROOT_DIR/aloop.log" "$ROOT_DIR/portal.log"; do echo "== $_log"; tail -n 40 "$_log"; done; fi
 exit "$RESULT"

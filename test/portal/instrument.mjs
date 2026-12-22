@@ -1,13 +1,15 @@
 import { createHmac } from 'node:crypto';
+import { createSocket } from 'node:dgram';
+import { openSync, writeSync } from 'node:fs';
 
-const [port, token] = process.argv.slice(2);
-if (!token) { console.error('usage: node test/portal/instrument.mjs <port> <token of browser aa11>'); process.exit(2); }
+const [port, token, midiOut] = process.argv.slice(2);
+if (!token) { console.error('usage: node test/portal/instrument.mjs <port> <token of browser aa11> [raw MIDI device wired to the instrument, when it has sound]'); process.exit(2); }
 let failures = 0;
 const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL ') + name + (good || detail === '' ? '' : ': ' + detail)); if (!good) failures++; };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 class Browser {
-  bytes = Buffer.alloc(440); frames = 0; events = []; midi = 0; waiting = new Map(); next = 1;
+  bytes = Buffer.alloc(440); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
   constructor() {
     this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
     this.socket.binaryType = 'arraybuffer';
@@ -23,7 +25,7 @@ class Browser {
       if (b[0] === 0) b.copy(this.bytes, 0, 1);
       if (b[0] === 1) for (let at = 1; at < b.length; at += 3 + b[at + 2]) b.copy(this.bytes, b.readUInt16LE(at), at + 3, at + 3 + b[at + 2]);
       if (b[0] < 2) this.frames++;
-      if (b[0] === 5) this.midi++;
+      if (b[0] === 5) for (let at = 1; at + 48 <= b.length; at += 48) this.midi.push({ mapped: b[at + 9], in: [...b.subarray(at + 10, at + 13)], out: [...b.subarray(at + 13, at + 16)], controller: b.toString('utf8', at + 16, at + 48).replace(/\0.*$/s, '') });
     };
   }
   call(m, p = {}) { const id = this.next++; return new Promise((done, fail) => { this.waiting.set(id, [done, fail]); this.socket.send(JSON.stringify({ id, m, p })); }); }
@@ -33,7 +35,65 @@ class Browser {
   dial(index, value) { const raw = Math.round(value * 65535); this.socket.send(new Uint8Array([4, index, raw & 255, raw >> 8])); }
   led(note) { return this.bytes[280 + note]; }
   dialAt(index) { return this.bytes.readUInt16LE(104 + index * 2) / 65535; }
+  loop(index) { return this.bytes[120 + index * 8 + 2]; }
+  beatAt(us) { return this.bytes.readDoubleLE(24) + (us - Number(this.bytes.readBigInt64LE(16))) * this.bytes.readDoubleLE(32) / 6e7; }
   flag(bit) { return (this.bytes.readUInt32LE(56) >>> bit & 1) === 1; }
+}
+
+const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+const nowUs = () => Number(process.hrtime.bigint() / 1000n);
+
+async function clockDistancesMs(one) {
+  const udp = createSocket('udp4');
+  const distances = [];
+  for (let i = 0; i < 200; i++) {
+    const reply = new Promise((done) => udp.once('message', (data) => done([nowUs(), JSON.parse(data)])));
+    const asked = nowUs();
+    udp.send('status', 4445, '127.0.0.1');
+    const [at, status] = await reply;
+    const bpm = one.bytes.readDoubleLE(32), beat = status.sample_clock.master_phase_samples * bpm / 60 / 48000;
+    const apart = beat - one.beatAt((asked + at) / 2);
+    distances.push((apart - Math.round(apart)) * 60000 / bpm);
+    await pause(30);
+  }
+  udp.close();
+  return distances;
+}
+
+async function withSound(one) {
+  const modes = [one.bytes[87]];
+  for (let i = 0; i < 3; i++) { await one.tap(30); await pause(200); modes.push(one.bytes[87]); }
+  check('the play mode pad goes round its three modes', modes.join() === '0,1,2,0', modes.join());
+
+  await one.tap(2);
+  await pause(400);
+  check('a loop pad starts recording', (one.loop(0) & 1) === 1, String(one.loop(0)));
+  await pause(1300);
+  await one.tap(2);
+  await pause(2500);
+  check('and a second press plays the loop', (one.loop(0) & 7) === 6, String(one.loop(0)));
+  check('the beat timeline is valid', one.flag(15) && one.bytes.readDoubleLE(32) > 0);
+  const distances = await clockDistancesMs(one), early = median(distances.slice(0, 100)), late = median(distances.slice(100));
+  const latency = one.bytes.readFloatLE(52) / 1000;
+  console.log('beat: the instrument clock is ' + early.toFixed(2) + ' then ' + late.toFixed(2) + ' ms ahead of the heard beat, output latency ' + latency.toFixed(2) + ' ms');
+  check('the timeline keeps time with the sample clock', Math.abs(late - early) < 3);
+  check('and is behind it by the output latency', Math.abs(median(distances) - latency) < 5);
+
+  const wire = openSync(midiOut, 'w'), play = async (...bytes) => { writeSync(wire, Buffer.from(bytes)); await pause(300); };
+  one.midi.length = 0;
+  await play(0x90, 36, 100, 0x80, 36, 0);
+  check('a key on a wired keyboard reaches the live view', one.midi.some((e) => e.in[0] === 0x90 && e.in[1] === 36), JSON.stringify(one.midi));
+  const name = one.midi[0]?.controller;
+  await one.call('map.set', { text: name + '|note 0 36 note 0 98 direct\n' + name + '|note 9 36 note 0 6 direct\n' });
+  await pause(500);
+  await play(0x90, 36, 100);
+  check('a learned key does its new job', one.flag(5));
+  await play(0x99, 36, 100);
+  await play(0x80, 36, 0);
+  check('and lets go while a pad on the same note is held', !one.flag(5));
+  await play(0x89, 36, 0);
+  await one.call('map.set', { text: '' });
+  await one.tap(81);
 }
 
 try {
@@ -44,11 +104,6 @@ try {
   for (let i = 0; i < 200 && !one.frames; i++) await pause(50);
   check('the real instrument answers with a frame', one.frames > 0 && one.bytes.readUInt32LE(0) === 0x3032344D);
   await pause(1500);
-  const playMode = one.bytes[87], light = one.led(30);
-  await one.tap(30);
-  check('the play mode pad changes its mode or light', one.bytes[87] !== playMode || one.led(30) !== light, playMode + '/' + light);
-  await one.tap(30);
-  await one.tap(30);
   await one.tap(68);
   check('the guitar bank takes the dials', one.bytes[91] === 2, String(one.bytes[91]));
   await one.tap(67);
@@ -73,7 +128,7 @@ try {
   await one.call('view', { visible: true, monitor: true });
   await pause(400);
   check('a page that goes away lets go of its keys', !one.flag(5));
-  check('incoming MIDI reaches the live view', one.midi > 0);
+  if (midiOut) await withSound(one);
   const two = new Browser();
   await two.event('hello');
   await two.call('view', { visible: true, monitor: false });

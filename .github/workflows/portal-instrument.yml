@@ -34,3 +34,46 @@ jobs:
           github-token: ${{ inputs.artifact-run && github.token || '' }}
       - name: Press, turn, hold and pair through the portal
         run: sh test/portal/instrument.sh "$(find dl -type f -name aloop | head -1)" "$RUNNER_TEMP/portal"
+
+  sounding:
+    name: with sound, the portal records a loop, keeps the beat and teaches a wired keyboard
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-vm-v1
+      - name: Newest x86-64 aloop that device-shapes built on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=aloop-x86_64-glibc-shapes&per_page=20" \
+            -q '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0] | "\(.workflow_run.id) \(.workflow_run.head_sha)"')
+          gh run download "${found%% *}" --name aloop-x86_64-glibc-shapes --dir dl
+          chmod 755 dl/aloop
+          echo "aloop built from ${found##* }" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Guest tools and kernel
+        run: |
+          sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
+          echo "GUEST_KERNEL=$(sh test/device-shapes/guest-kernel.sh .apt-debs)" >> "$GITHUB_ENV"
+      - name: Drive the sounding instrument
+        run: |
+          OUT="$RUNNER_TEMP/sounding"
+          mkdir -p "$OUT"
+          sh portal/build.sh "$OUT/aloop-portal" -static -s
+          node web/build.mjs "$OUT/web" > /dev/null
+          timeout 600 sudo vng --run "$GUEST_KERNEL" --disable-microvm --cpus 4 --memory 4G --verbose --rwdir "$OUT" \
+            --exec "sh $PWD/test/portal/sounding-guest.sh $PWD/dl/aloop $OUT/aloop-portal $(command -v node) $OUT" > "$OUT/console.log" 2>&1 || true
+          sudo chown -R "$(id -u)" "$OUT"
+          cat "$OUT/guest.log" || true
+          [ -s "$OUT/exit" ] || { tail -n 60 "$OUT/console.log"; exit 1; }
+          result=$(cat "$OUT/exit")
+          [ "$result" = 0 ] || for log in aloop portal feeder sink; do echo "== $log"; tail -n 50 "$OUT/$log.log"; done
+          exit "$result"
