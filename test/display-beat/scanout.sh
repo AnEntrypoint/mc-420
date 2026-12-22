@@ -1,0 +1,17 @@
+#!/bin/sh
+set -u
+[ $# -eq 2 ] || { echo "usage: test/display-beat/scanout.sh <build-dir> <seconds>, as root with vkms"; exit 2; }
+BUILD=$1; SECS=$2
+rm -f "$BUILD/scanout-done"
+{
+    modprobe vkms || { echo "no vkms module"; exit 3; }
+    udevadm settle 2>/dev/null || sleep 2
+    ls -l /dev/dri /dev/fb0
+    cat /proc/fb /sys/class/drm/*/status
+    for version in before after; do
+        "$BUILD/rig-$version" kms "$SECS" > "$BUILD/kms-$version.jsonl"
+        cat "$BUILD/kms-$version.jsonl"
+    done
+    echo done > "$BUILD/scanout-done"
+} > "$BUILD/scanout.log" 2>&1
+dmesg | tail -n 60 > "$BUILD/dmesg.log" 2>&1
