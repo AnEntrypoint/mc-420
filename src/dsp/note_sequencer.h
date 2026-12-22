@@ -2,6 +2,7 @@
 #define ALOOP_NOTE_SEQUENCER_H
 
 #include "beat_timeline.h"
+#include "event_wake.h"
 #include "note_pattern.h"
 #include "spsc_ring.h"
 
@@ -169,11 +170,7 @@ private:
     void wakeFollowerIfOwed() {
         if (!m_followerWakeOwed) return;
         m_followerWakeOwed = false;
-        const int fd = m_followerWakeFd.load(std::memory_order_relaxed);
-        if (fd < 0) return;
-        const uint64_t one = 1;
-        const ssize_t wrote = ::write(fd, &one, sizeof one);
-        (void)wrote;
+        wakeEventFd(m_followerWakeFd.load(std::memory_order_relaxed));
     }
 
     void loadDials() {

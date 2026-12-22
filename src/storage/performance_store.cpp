@@ -1,5 +1,6 @@
 #include "performance_store.h"
 
+#include "../dsp/event_wake.h"
 #include "daw_projects.h"
 #include "sha256.h"
 
@@ -338,8 +339,7 @@ void PerformanceStore::captureBlock(const LoopEngine& loops, const Sampler* samp
 
 void PerformanceStore::signalWorker(uint32_t flag) {
     m_workerSignal.fetch_or(flag, std::memory_order_release);
-    const uint64_t one = 1;
-    if (m_wakeFd >= 0 && write(m_wakeFd, &one, sizeof one) < 0) return;
+    wakeEventFd(m_wakeFd);
 }
 
 void PerformanceStore::waitForWork() {

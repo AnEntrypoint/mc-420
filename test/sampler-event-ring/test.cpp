@@ -103,12 +103,54 @@ void notesFromAnotherThreadNeverStick(uint32_t pairs) {
     expect(s->activeVoices() == 0, "no note sticks after its note-off");
 }
 
+void dialsTurnWhileNotesSound(int blocks) {
+    auto s = std::make_unique<Sampler>();
+    std::vector<int> in(kFrames);
+    std::vector<float> out(kFrames, 0.0f);
+    std::atomic<bool> done{false};
+    std::thread midi([&] {
+        uint32_t turn = 0;
+        uint32_t loaded = 0;
+        while (!done.load(std::memory_order_acquire)) {
+            const float v = (float)(turn++ % 128u) / 127.0f;
+            s->setGrainPatch(5.0f + 200.0f * v, 1.0f + 60.0f * v, 1200.0f * v, 100.0f * v, 2.0f * v, v, v, v, v);
+            s->setGrainFreeze(v);
+            s->setGrainTransposeCents(1200.0f * v);
+            s->setGranulatorEnabled(turn % 64u != 0);
+            s->setEnvelopes(Sampler::Envelopes{ 20.0f * v, 50.0f, v, 40.0f * v, 20.0f * v, 50.0f, v, 40.0f * v });
+            s->pushEvent(turn % 2u ? Sampler::EV_NOTE_ON : Sampler::EV_NOTE_OFF, 60 + (int)(turn / 2u % 12u), 100);
+            if (turn % 512u == 0) s->pushEvent(turn / 512u % 2u ? Sampler::EV_REC_START : Sampler::EV_REC_STOP, -1, 0);
+            loaded += s->chromaticLoaded() + (uint32_t)s->drumLoadedCount() + s->presetFilled(0) + s->granulatorEnabled();
+            std::this_thread::yield();
+        }
+        std::printf("INFO %u dial turns, the loaded lights read true %u times\n", turn, loaded);
+    });
+    long notFinite = 0;
+    double loudest = 0.0;
+    for (int b = 0; b < blocks; b++) {
+        for (int i = 0; i < kFrames; i++) in[(size_t)i] = (int)(8000.0 * std::sin(0.03 * (double)(b % 4096 * kFrames + i)));
+        s->captureBlock(in.data(), kFrames);
+        s->feedLiveGrainSource(in.data(), kFrames);
+        std::fill(out.begin(), out.end(), 0.0f);
+        s->renderInto(out.data(), kFrames);
+        for (float x : out) {
+            if (!std::isfinite(x)) notFinite++;
+            loudest = std::fmax(loudest, std::fabs((double)x));
+        }
+    }
+    done.store(true, std::memory_order_release);
+    midi.join();
+    std::printf("INFO %d blocks rendered while another thread turned every sampler dial, loudest sample %.3f\n", blocks, loudest);
+    expect(notFinite == 0 && loudest > 0.0, "dials turned from another thread keep the voices sounding and finite");
+}
+
 }
 
 int main(int argc, char** argv) {
     const uint32_t scale = argc > 1 ? (uint32_t)std::strtoul(argv[1], nullptr, 10) : 1u;
     numberedEventsArriveInOrder(10000000u * scale);
     notesFromAnotherThreadNeverStick(200000u * scale);
+    dialsTurnWhileNotesSound(20000 * (int)scale);
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

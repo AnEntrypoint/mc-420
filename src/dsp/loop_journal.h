@@ -1,6 +1,7 @@
 #ifndef ALOOP_LOOP_JOURNAL_H
 #define ALOOP_LOOP_JOURNAL_H
 
+#include "event_wake.h"
 #include "loop_engine.h"
 #include "sample_pool.h"
 
@@ -579,10 +580,7 @@ private:
     }
 
     void wake() {
-        if (m_wakeFd < 0) return;
-        const uint64_t one = 1;
-        const ssize_t written = write(m_wakeFd, &one, sizeof one);
-        (void)written;
+        wakeEventFd(m_wakeFd);
     }
 
     void releaseRetired(uint64_t mask) {

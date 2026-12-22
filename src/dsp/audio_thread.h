@@ -15,7 +15,6 @@ class  Sampler;
 class  SurgeSynth;
 class  NoteSequencer;
 class  Lv2Host;
-class  UsbRecorder;
 class  PerformanceStore;
 
 struct AudioConfig {
@@ -236,8 +235,6 @@ public:
     NoteSequencer* sequencer() const;
 
     Lv2Host* homeFx() const;
-
-    UsbRecorder* usbRecorder() const;
 
 private:
     AudioConfig cfg_;

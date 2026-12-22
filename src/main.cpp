@@ -16,7 +16,6 @@
 #include "control/inject_gate.h"
 #include "display/display.h"
 #include "portal/portal_hook.h"
-#include "storage/usb_recorder.h"
 
 #include <sys/mman.h>
 #include <ifaddrs.h>
@@ -258,15 +257,11 @@ int main(int argc, char** argv) {
 
     aloop::ParamStore params;
     aloop::bindControlParams(params);
-    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
-
     if (!audio.start(cfg, &params, &link)) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
-        g_run.store(false);
-        midiThread.join();
         return 1;
     }
-    if (audio.usbRecorder()) audio.usbRecorder()->start();
+    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
 
     std::thread linkStarter([&link, &cfg] {
         if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
