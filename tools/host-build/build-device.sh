@@ -24,7 +24,7 @@ fi
 export LIBRARY_PATH=$LIBDIR
 cd "$ROOT"
 configure() {
-  cmake -S src -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_FAUST_GENERATE=ON -DALOOP_MCPU="${ALOOP_MCPU:-}" -DALOOP_ARM_TUNE="${ALOOP_ARM_TUNE-cortex-a53}" -DALOOP_LTO="${ALOOP_LTO:-ON}" -DALOOP_PGO="$1" -DALOOP_SURGE_SOURCE="${ALOOP_SURGE_SOURCE:-}" -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" -DFETCHCONTENT_BASE_DIR="$DEPS/fetchcontent" > "$OUT/configure.log" || { tail -20 "$OUT/configure.log"; exit 1; }
+  cmake -S src -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_MCPU="${ALOOP_MCPU:-}" -DALOOP_ARM_TUNE="${ALOOP_ARM_TUNE-cortex-a53}" -DALOOP_LTO="${ALOOP_LTO:-ON}" -DALOOP_PGO="$1" -DALOOP_SURGE_SOURCE="${ALOOP_SURGE_SOURCE:-}" -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG" -DFETCHCONTENT_BASE_DIR="$DEPS/fetchcontent" > "$OUT/configure.log" || { tail -20 "$OUT/configure.log"; exit 1; }
 }
 build() {
   cmake --build "$OUT" -j"${ALOOP_JOBS:-2}" -- -k 0 > "$OUT/build.log" || { grep -m20 -E "error|Error" "$OUT/build.log"; exit 1; }
