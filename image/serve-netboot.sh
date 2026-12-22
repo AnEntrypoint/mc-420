@@ -48,6 +48,11 @@ command -v python3 >/dev/null || { echo "python3 needed for the HTTP root server
 mkdir -p "$LOGS"
 LOG_DNS="$LOGS/aloop-dnsmasq.log"
 LOG_HTTP="$LOGS/aloop-http.log"
+NIC_POWER="${ALOOP_SYS_NET:-/sys/class/net}/$IFACE/device/power/control"
+if [ -w "$NIC_POWER" ]; then
+  echo on > "$NIC_POWER"
+  echo "[serve] $IFACE runtime power management off, so a cable plugged in later raises carrier"
+fi
 ip link set "$IFACE" up
 ip -4 addr show dev "$IFACE" | grep -q "inet $SERVER/" || ip addr add "$SERVER/24" dev "$IFACE"
 echo "[serve] $IFACE carries $SERVER/24 (carrier: $(cat /sys/class/net/$IFACE/carrier 2>/dev/null || echo unknown))"
@@ -74,7 +79,7 @@ echo "[serve] HTTP root  http://$SERVER:8080/  (apks / modloop-rpi / apkovl)"
 
 start_dhcp_and_tftp() {
   # shellcheck disable=SC2086
-  dnsmasq --keep-in-foreground --log-dhcp \
+  dnsmasq --keep-in-foreground --log-facility=- --log-dhcp \
     --interface="$IFACE" --bind-interfaces --except-interface=lo \
     --dhcp-authoritative \
     $DHCP \

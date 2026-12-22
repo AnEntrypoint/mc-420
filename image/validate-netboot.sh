@@ -67,6 +67,9 @@ if [ -f "$DIR/cmdline.txt" ]; then
     || bad "cmdline.txt missing isolcpus tuning"
   if echo "$CMD" | grep -qE 'ip=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'; then
     ok "cmdline.txt pins a static ip= (initramfs NIC bring-up without userspace udhcpc)"
+    echo "$CMD" | grep -qE 'ip=[0-9.]+:[0-9.]*:[0-9.]+:' \
+      && bad "cmdline.txt ip= names a gateway: a kernel with IP_PNP sets that route first, then Alpine init's own 'ip route add' fails with 'File exists' and waits in its emergency shell" \
+      || ok "cmdline.txt ip= names no gateway (init's route add cannot collide with the kernel's)"
   elif echo "$CMD" | grep -q 'ip=dhcp'; then
     ok "cmdline.txt has ip=dhcp (initramfs NIC bring-up for netboot)"
   else
