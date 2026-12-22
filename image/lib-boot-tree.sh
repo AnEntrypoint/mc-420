@@ -22,8 +22,7 @@ board_needs_dwc2_host() {
 
 board_wifi_irq_name() {
   case "$1" in
-    pi3|pi4) echo "brcmfmac" ;;
-    pi5) echo "brcmfmac" ;;
+    pi3|pi4|pi5|pi-zero2) echo "brcmfmac" ;;
     *) echo "" ;;
   esac
 }
@@ -31,9 +30,59 @@ board_wifi_irq_name() {
 board_firmware_names() {
   case "$1" in
     pi3) echo "bootcode.bin start.elf fixup.dat bcm2837-rpi-3-b-plus.dtb" ;;
-    pi5) echo "bcm2712-rpi-5-b.dtb" ;;
+    pi-zero2) echo "bootcode.bin start.elf fixup.dat bcm2710-rpi-zero-2-w.dtb" ;;
+    pi5) echo "bcm2712-rpi-5-b.dtb kernel_2712.img boot/initramfs-rpi-2712 boot/modloop-rpi-2712" ;;
     *)   echo "bootcode.bin start4.elf fixup4.dat bcm2711-rpi-4-b.dtb" ;;
   esac
+}
+
+board_default_audio_setup() {
+  case "$1" in
+    pi-zero2) echo "codec-zero" ;;
+    *) echo "usb" ;;
+  esac
+}
+
+audio_setup_of_build() {
+  echo "${AUDIO_SETUP:-$(board_default_audio_setup "$BOARD")}"
+}
+
+audio_setup_tool() {
+  TABLE="$ROOT/config/audio-setups.conf" sh "$ROOT/image/audio-setup.sh" "$@"
+}
+
+STAGE_TOOLS_PACKAGES="nftables alsa-utils"
+STAGE_TOOLS="usr/sbin/nft usr/bin/amixer"
+
+vendor_elf_closure() {
+  _from="$1"; _into="$2"; shift 2
+  _todo="$*"
+  _seen=" "
+  while [ -n "$_todo" ]; do
+    set -- $_todo
+    _f="$1"; shift
+    _todo="$*"
+    case "$_seen" in *" $_f "*) continue ;; esac
+    _seen="$_seen$_f "
+    [ -e "$_from/$_f" ] || { echo "[boot-tree] ERROR: $_f is not in the fetched Alpine root" >&2; return 1; }
+    mkdir -p "$_into/$(dirname "$_f")"
+    cp -L "$_from/$_f" "$_into/$_f"
+    for _need in $(readelf -d "$_from/$_f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+      case "$_need" in libc.musl-*|ld-musl-*) continue ;; esac
+      [ -e "$_into/usr/lib/$_need" ] && continue
+      [ -e "$_into/lib/$_need" ] && continue
+      for _dir in usr/lib lib; do
+        if [ -e "$_from/$_dir/$_need" ]; then _todo="$_todo $_dir/$_need"; break; fi
+      done
+    done
+  done
+}
+
+boot_tree_stage_tools() {
+  _ovl="$1"; _work="$2"
+  sh "$ROOT/image/fetch-alpine-tools.sh" "$_work/alpine-tools" $STAGE_TOOLS_PACKAGES
+  vendor_elf_closure "$_work/alpine-tools" "$_ovl" $STAGE_TOOLS
+  echo "[boot-tree] stage tools from Alpine $ALPINE_BRANCH $ARCH: $STAGE_TOOLS (with their libraries)"
 }
 
 boot_tree_fetch() {
@@ -59,8 +108,11 @@ boot_tree_fetch_rpi() {
   if [ -n "${RT_BOOT_DIR:-}" ] && [ -f "$RT_BOOT_DIR/boot/vmlinuz-rpi" ]; then
     cp -a "$RT_BOOT_DIR"/. "$_boot"/
     echo "[boot-tree] PREEMPT_RT kernel $(cat "$RT_BOOT_DIR/boot/aloop-rt-kernel.release" 2>/dev/null) replaces the stock kernel, initramfs, modloop and device trees"
+  elif [ "${STOCK_KERNEL:-}" = "layout-only" ]; then
+    echo "[boot-tree] STOCK_KERNEL=layout-only: the stock Alpine kernel stays, so this tree checks layout and never plays (no PREEMPT_RT)"
   else
-    echo "[boot-tree] no RT_BOOT_DIR boot set -- keeping the stock Alpine kernel"
+    echo "[boot-tree] ERROR: RT_BOOT_DIR has no boot/vmlinuz-rpi. Fetch the pinned PREEMPT_RT boot set with image/fetch-rt-boot.sh pi <dir>, or set STOCK_KERNEL=layout-only for a tree that is never played" >&2
+    return 1
   fi
   echo "[boot-tree] extracted boot files:"; ls "$_boot" | head
 }
@@ -137,6 +189,11 @@ boot_tree_fetch_opi() {
     mkdir -p "$_work/modloop/lib/modules"
     cp -a "$OPI_RT_KERNEL_DIR/root/lib/modules/$_rtk" "$_work/modloop/lib/modules/"
     echo "[boot-tree] using the PREEMPT_RT kernel $_rtk from $OPI_RT_KERNEL_DIR (kernel and modloop; the Armbian dtb stays, the mainline dtb lacks the CPU regulator, operating points and thermal zone)"
+  elif [ "${STOCK_KERNEL:-}" = "layout-only" ]; then
+    echo "[boot-tree] STOCK_KERNEL=layout-only: Armbian's own kernel stays, so this image checks layout and never plays (no PREEMPT_RT)"
+  else
+    echo "[boot-tree] ERROR: no OPI_RT_KERNEL_DIR. Fetch the pinned PREEMPT_RT boot set with image/fetch-rt-boot.sh opi <dir>, or set STOCK_KERNEL=layout-only for an image that is never played" >&2
+    return 1
   fi
 
   if [ -z "$(find "$_boot/opi-boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null)" ]; then
@@ -233,16 +290,6 @@ DAD
   fi
   mkdir -p "$_ovl/etc"
   echo 'rc_logger="YES"' >> "$_ovl/etc/rc.conf"
-  cat > "$_ovl/etc/init.d/aloop-wdt" <<'SVC'
-#!/sbin/openrc-run
-name="aloop-wdt"
-description="arm the Sunxi watchdog: a stopped system reboots itself"
-command="/bin/busybox"
-command_args="watchdog -F -t 4 -T 15 /dev/watchdog"
-command_background=true
-pidfile="/run/aloop-wdt.pid"
-depend() { after aloop; }
-SVC
   cat > "$_ovl/etc/local.d/05-pstore.start" <<'PSTORE'
 #!/bin/sh
 mountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null
@@ -257,8 +304,7 @@ if ls /sys/fs/pstore/* >/dev/null 2>&1; then
     mount -o remount,ro "$P" 2>/dev/null
 fi
 PSTORE
-  chmod +x "$_ovl/etc/init.d/aloop-wdt" "$_ovl/etc/local.d/05-pstore.start"
-  ln -sf /etc/init.d/aloop-wdt "$_ovl/etc/runlevels/default/aloop-wdt"
+  chmod +x "$_ovl/etc/local.d/05-pstore.start"
   sed -i -e 's/^# synth_voices = 8/synth_voices = 2/' -e 's/^# pool_mb = 0/pool_mb = 88/' "$_ovl/etc/aloop.conf"
   sed -i -e 's/SCAN_INTERVAL:-15}/SCAN_INTERVAL:-60}/' -e 's/AP_SCAN_IDLE:-90}/AP_SCAN_IDLE:-300}/' "$_ovl/opt/aloop/autoap.sh"
   sed -i 's/lowlatency=1/lowlatency=0/' "$_ovl/etc/modprobe.d/aloop-usb-audio.conf"
@@ -289,12 +335,22 @@ boot_tree_apkovl() {
     cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
   fi
   cp "$ROOT/src/usb/usb-automount-setup.sh" "$OVL/etc/local.d/25-usb-automount.start"
+  cat > "$OVL/etc/local.d/90-boot-done.start" <<'BOOTDONE'
+#!/bin/sh
+mkdir -p /run/aloop && : > /run/aloop/boot-done
+BOOTDONE
   cp "$ROOT/src/usb/usb-automount.sh" "$OVL/opt/aloop/usb-automount.sh"
   cp "$ROOT/src/net/autoap.sh"        "$OVL/opt/aloop/autoap.sh"
   cp -r "$ROOT/src/net/config"        "$OVL/etc/aloop-net"
   cp "$ROOT/config/aloop.conf"        "$OVL/etc/aloop.conf"
   cp "$ROOT/config/controls.conf"     "$OVL/etc/aloop-controls.conf"
-  [ "$BOARD" = opi-prime ] || sed -i 's/^# hardware_watchdog = /hardware_watchdog = /' "$OVL/etc/aloop.conf"
+  sed -i 's/^# hardware_watchdog = /hardware_watchdog = /' "$OVL/etc/aloop.conf"
+  cp "$ROOT/config/audio-setups.conf" "$OVL/etc/aloop-audio-setups.conf"
+  audio_setup_of_build > "$OVL/etc/aloop-audio-setup"
+  echo "$BOARD" > "$OVL/etc/aloop-board"
+  cp "$ROOT/image/audio-setup.sh" "$OVL/opt/aloop/audio-setup.sh"
+  cp "$ROOT/image/net-idle.sh" "$OVL/opt/aloop/net-idle.sh"
+  cp "$ROOT/image/config/stage-firewall.nft" "$OVL/etc/aloop-stage-firewall.nft"
   if [ -d "$ROOT/test/hardware" ]; then
     mkdir -p "$OVL/opt/aloop/test"
     cp -r "$ROOT/test/hardware" "$OVL/opt/aloop/test/hardware"
@@ -325,6 +381,7 @@ boot_tree_apkovl() {
   else
     echo "[boot-tree] WARNING: no vendor/share-alsa — aloop will SEGFAULT opening the default PCM (alsa-lib needs alsa.conf to resolve device names)"
   fi
+  boot_tree_stage_tools "$OVL" "$_work"
 
   if [ -n "${ALOOP_BIN:-}" ] && [ -f "${ALOOP_BIN}" ]; then
     cp "${ALOOP_BIN}" "$OVL/opt/aloop/aloop"; chmod +x "$OVL/opt/aloop/aloop"
@@ -345,33 +402,74 @@ boot_tree_apkovl() {
     echo "[boot-tree] WARNING: no DELAYVERB_LV2_DIR — boot tree has no DelayVerb bundle, delay/reverb will be silent no-ops"
   fi
 
-  cat > "$OVL/etc/init.d/aloop" <<'SVC'
-#!/sbin/openrc-run
-name="aloop"
-description="aloop RT audio looper + effects"
-command="/opt/aloop/aloop"
-command_args="--config /etc/aloop.conf"
-command_background=true
-pidfile="/run/aloop.pid"
-output_log="/var/log/aloop.log"
-error_log="/var/log/aloop.log"
-respawn_delay=2
-respawn_max=0
-rc_ulimit="-l unlimited -r 95"
-depend() { need localmount; before autoap networking sshd; }
-SVC
+  cp "$ROOT/tools/netboot/etc/init.d/aloop" "$OVL/etc/init.d/aloop"
   cat > "$OVL/etc/init.d/autoap" <<'SVC'
 #!/sbin/openrc-run
 name="autoap"
 description="aloop WiFi: join known net, else host an AP (for Ableton Link)"
+supervisor=supervise-daemon
 command="/opt/aloop/autoap.sh"
-command_background=true
-pidfile="/run/autoap.pid"
+output_log="/var/log/autoap.log"
+error_log="/var/log/autoap.log"
 respawn_delay=2
-respawn_max=0
+respawn_max=10
+respawn_period=120
 depend() { need localmount; before networking sshd; }
 SVC
-  chmod +x "$OVL/etc/local.d/"*.start "$OVL/opt/aloop/"*.sh "$OVL/etc/init.d/aloop" "$OVL/etc/init.d/autoap"
+  cat > "$OVL/etc/init.d/audio-setup" <<'SVC'
+#!/sbin/openrc-run
+name="audio-setup"
+description="pick the audio setup row, point aloop at its card, set its mixer"
+depend() { need localmount; before aloop; }
+start() {
+	ebegin "Choosing the audio setup"
+	/opt/aloop/audio-setup.sh prepare >> /var/log/audio-setup.log 2>&1
+	eend $?
+	/opt/aloop/audio-setup.sh mixer >> /var/log/audio-setup.log 2>&1 &
+}
+SVC
+  cat > "$OVL/etc/init.d/stage-firewall" <<'SVC'
+#!/sbin/openrc-run
+name="stage-firewall"
+description="drop SSH and the UDP control port (reboot, log tail, MIDI verb) on the Wi-Fi interface"
+depend() { after aloop; before autoap networking sshd; }
+start() {
+	if grep -Eq '^[[:space:]]*wifi_control_ports[[:space:]]*=[[:space:]]*open' /etc/aloop.conf; then
+		ewarn "wifi_control_ports = open in /etc/aloop.conf: SSH and the UDP control port stay reachable over Wi-Fi"
+		return 0
+	fi
+	ebegin "Closing SSH and the UDP control port on wlan0"
+	nft -f /etc/aloop-stage-firewall.nft
+	eend $?
+}
+stop() {
+	ebegin "Opening SSH and the UDP control port on wlan0"
+	nft delete table inet aloop_stage 2>/dev/null
+	eend 0
+}
+SVC
+  cat > "$OVL/etc/init.d/net-idle" <<'SVC'
+#!/sbin/openrc-run
+name="net-idle"
+description="power down Ethernet with no cable and Wi-Fi with no Link peer; the wake gesture brings Wi-Fi back"
+supervisor=supervise-daemon
+command="/opt/aloop/net-idle.sh"
+command_args="run"
+output_log="/var/log/net-idle.log"
+error_log="/var/log/net-idle.log"
+respawn_delay=5
+respawn_max=5
+respawn_period=300
+extra_started_commands="wake"
+depend() { after aloop autoap; }
+wake() {
+	ebegin "Waking the radio"
+	/opt/aloop/net-idle.sh wake
+	eend $?
+}
+SVC
+  chmod +x "$OVL/etc/local.d/"*.start "$OVL/opt/aloop/"*.sh "$OVL/etc/init.d/aloop" "$OVL/etc/init.d/autoap" \
+    "$OVL/etc/init.d/audio-setup" "$OVL/etc/init.d/stage-firewall" "$OVL/etc/init.d/net-idle"
 
   rl_enable() {
     ln -sf "$1" "$2" 2>/dev/null || : > "$2"
@@ -389,6 +487,9 @@ SVC
   rl_enable /etc/init.d/loopback "$OVL/etc/runlevels/boot/loopback"
   rl_enable /etc/init.d/aloop  "$OVL/etc/runlevels/default/aloop"
   rl_enable /etc/init.d/autoap "$OVL/etc/runlevels/default/autoap"
+  rl_enable /etc/init.d/audio-setup "$OVL/etc/runlevels/default/audio-setup"
+  rl_enable /etc/init.d/stage-firewall "$OVL/etc/runlevels/default/stage-firewall"
+  rl_enable /etc/init.d/net-idle "$OVL/etc/runlevels/default/net-idle"
 
   mkdir -p "$OVL/etc/apk"
   for _pkg in openssh-server wpa_supplicant iw; do
@@ -402,6 +503,8 @@ SVC
   cat > "$OVL/etc/ssh/sshd_config.d/aloop-debug.conf" <<'SSHCFG'
 PermitRootLogin yes
 PasswordAuthentication yes
+Match LocalAddress 192.168.4.0/24
+	DenyUsers *
 SSHCFG
   ROOT_HASH='$6$aloopsalt$i04EKIjxwdgD/p9iL0xV3/CLICkXbLaNXTwXpGr6oUhl7wd4qykFz2aKRNl81GHzl8b/CL3NTIzBFNx2GOWxj0'
   mkdir -p "$OVL/etc"
@@ -451,6 +554,15 @@ INITTAB
   done
 }
 
+boot_tree_audio_files() {
+  _boot="$1"
+  _setup="$(audio_setup_of_build)"
+  audio_setup_tool suits "$_setup" "$BOARD" || { echo "[boot-tree] ERROR: audio setup '$_setup' is not in config/audio-setups.conf for BOARD=$BOARD" >&2; return 1; }
+  audio_setup_tool config-lines "$_setup" > "$_boot/audio.txt"
+  echo "$_setup" > "$_boot/audio-setup.txt"
+  echo "[boot-tree] audio setup $_setup: audio.txt has $(wc -l < "$_boot/audio.txt") line(s)"
+}
+
 boot_tree_config() {
   _boot="$1"
   cp -r "$ROOT/assets/factory-kits" "$_boot/factory-kits"
@@ -471,6 +583,7 @@ boot_tree_config() {
   if [ -f "$_boot/config.txt" ] && ! grep -q 'include usercfg.txt' "$_boot/config.txt"; then
     echo "include usercfg.txt" >> "$_boot/config.txt"
   fi
+  boot_tree_audio_files "$_boot"
   _existing=""
   [ -f "$_boot/cmdline.txt" ] && _existing="$(tr '\n' ' ' < "$_boot/cmdline.txt")"
   _rt="$(tr '\n' ' ' < "$ROOT/kernel/cmdline.txt")"
@@ -478,6 +591,7 @@ boot_tree_config() {
     > "$_boot/cmdline.txt"
   echo "[boot-tree] boot config merged, cmdline.txt collapsed to a single line (dwc2 + serial + isolcpus)"
   sh "$ROOT/image/initramfs-self-recovery.sh" "$_boot/boot/initramfs-rpi"
+  [ ! -f "$_boot/boot/initramfs-rpi-2712" ] || sh "$ROOT/image/initramfs-self-recovery.sh" "$_boot/boot/initramfs-rpi-2712"
 }
 
 boot_tree_config_opi() {
@@ -491,6 +605,7 @@ boot_tree_config_opi() {
   _console="earlycon=uart8250,mmio32,0x01c28000 console=ttyS0,115200"
 
   boot_tree_write_boot_scr_opi "$_boot" "$(basename "$_kernel")" "$(basename "$_dtb")" "$( [ -n "$_initrd" ] && basename "$_initrd")" "$_rt" "$_console"
+  [ -z "$_initrd" ] || sh "$ROOT/image/initramfs-self-recovery.sh" "$_initrd"
 }
 
 boot_tree_write_boot_scr_opi() {

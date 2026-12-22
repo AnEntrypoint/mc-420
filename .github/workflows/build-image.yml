@@ -29,11 +29,11 @@ concurrency:
 jobs:
   alpine-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        board: [pi3, pi4, pi5]
+        board: [pi3, pi4, pi5, pi-zero2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,11 +66,16 @@ jobs:
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2 || echo "no guitar-lofi-fx-lv2 artifact yet"
           mkdir -p dl/delayverb
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb || echo "no delayverb-lv2 artifact yet"
-          RT_RUN=$(gh run list --workflow build-rt-kernel.yml --branch main --status success \
-                    --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
-          mkdir -p dl/rt-boot
-          [ -n "$RT_RUN" ] && gh run download "$RT_RUN" -n rt-boot-rpi -D dl/rt-boot || echo "no rt-boot-rpi artifact yet -- stock kernel"
           find dl -type f | head -20
+
+      - name: Fetch the pinned PREEMPT_RT boot set from its release (no stock-kernel fallback)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          KERNEL_RUN=$(gh run list --workflow build-rt-kernel.yml --commit "$SHA" --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty' 2>/dev/null || true)
+          [ -z "$KERNEL_RUN" ] || { echo "waiting for build-rt-kernel run $KERNEL_RUN to publish this commit's kernel"; gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true; }
+          sh image/fetch-rt-boot.sh pi "$PWD/dl/rt-boot"
 
       - name: Locate payload
         id: payload
@@ -81,8 +86,7 @@ jobs:
           echo "bin=$BIN"   >> "$GITHUB_OUTPUT"
           echo "lv2dir=$LV2DIR" >> "$GITHUB_OUTPUT"
           echo "delayverbdir=$DELAYVERBDIR" >> "$GITHUB_OUTPUT"
-          RTBOOTDIR=""; [ -f dl/rt-boot/boot/vmlinuz-rpi ] && RTBOOTDIR="$PWD/dl/rt-boot"
-          echo "rtbootdir=$RTBOOTDIR" >> "$GITHUB_OUTPUT"
+          echo "rtbootdir=$PWD/dl/rt-boot" >> "$GITHUB_OUTPUT"
           echo "found binary: '${BIN:-<none>}'  lv2 dir: '${LV2DIR:-<none>}'  delayverb dir: '${DELAYVERBDIR:-<none>}'"
           find dl/lv2 -maxdepth 2 -name '*.lv2' -type d 2>/dev/null
           find dl/delayverb -maxdepth 2 -name 'delayverb.lv2' -type d 2>/dev/null
@@ -109,7 +113,7 @@ jobs:
           image/validate-image.sh aloop-${{ matrix.board }}.img
 
       - name: Build + validate the TFTP netboot root
-        if: matrix.board != 'opi-prime'
+        if: matrix.board != 'opi-prime' && matrix.board != 'pi-zero2'
         env:
           ALOOP_BIN: ${{ steps.payload.outputs.bin }}
           LV2_DIR: ${{ steps.payload.outputs.lv2dir }}
@@ -133,7 +137,7 @@ jobs:
           retention-days: 3
 
       - name: Upload netboot root
-        if: matrix.board != 'opi-prime'
+        if: matrix.board != 'opi-prime' && matrix.board != 'pi-zero2'
         uses: actions/upload-artifact@v4
         with:
           name: aloop-${{ matrix.board }}-netboot-root
@@ -179,7 +183,7 @@ jobs:
 
   opi-prime-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
@@ -195,7 +199,7 @@ jobs:
           path: dl/armbian
           key: armbian-opi-prime-trixie-v1
 
-      - name: Download the payload (aloop, LV2 bundles, Armbian base image, PREEMPT_RT kernel)
+      - name: Download the payload (aloop, LV2 bundles, Armbian base image, the pinned PREEMPT_RT kernel release)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
@@ -227,7 +231,9 @@ jobs:
             ARM_RUN=$(art armbian-opi-prime-pre618-image)
             if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else curl -fsSL "$OPI_ARMBIAN_URL" -o dl/armbian/armbian-opi-prime.img.xz; fi
           fi
-          fetch opi-rt-kernel dl/rt
+          KERNEL_RUN=$(gh run list --workflow build-rt-kernel-opi.yml --commit "$SHA" --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty' 2>/dev/null || true)
+          [ -z "$KERNEL_RUN" ] || { echo "waiting for build-rt-kernel-opi run $KERNEL_RUN to publish this commit's kernel"; gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true; }
+          sh image/fetch-rt-boot.sh opi "$PWD/dl/rt"
           find dl -maxdepth 3 -type f | head -30
 
       - name: Build the Orange Pi Prime image (image/build-image.sh, PREEMPT_RT kernel)
@@ -290,7 +296,8 @@ jobs:
 
             | Board | Raw image (write with a flasher) | SD-card zip (format + extract) |
             |-------|----------------------------------|--------------------------------|
-            | pi4 (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+            | pi4 (also CM4) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+            | pi-zero2 (Zero 2 W with the Codec Zero HAT) | `aloop-pi-zero2.img.gz` | `aloop-pi-zero2-sdcard.zip` |
             | pi3 | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
             | pi5 | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
 
@@ -310,7 +317,11 @@ jobs:
             Check the device with `lsblk` first — `dd` erases it. Raspberry Pi
             Imager ("Use custom image") and balenaEtcher work too.
 
-            ### SD-card zip (pi3 / pi4 / pi5)
+            Each image picks its sound card from `audio-setup.txt` on the boot
+            partition (`auto`, `usb`, `codec-zero`, `pcm5102` and the other rows
+            of `config/audio-setups.conf`); see `docs/FLASHING.md`.
+
+            ### SD-card zip (pi3 / pi4 / pi5 / pi-zero2)
 
             Format the card **FAT32**, then extract the zip's contents into its
             root. The zip is the complete boot partition (firmware + kernel +

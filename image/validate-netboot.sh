@@ -55,6 +55,8 @@ if [ -f "$DIR/usercfg.txt" ]; then
   fi
   echo "$CFG" | grep -q 'enable_uart=1' && ok "usercfg.txt keeps serial console (enable_uart=1)" \
     || bad "usercfg.txt missing enable_uart=1 (serial debug parity)"
+  echo "$CFG" | grep -q '^include audio.txt$' && [ -f "$DIR/audio.txt" ] && ok "usercfg.txt includes audio.txt, which is present" || bad "audio.txt is missing or not included"
+  echo "$CFG" | grep -q 'eth_max_speed' && bad "the netboot root slows Ethernet, which carries its whole boot" || ok "the netboot root keeps Ethernet at full speed"
 else bad "missing usercfg.txt"; fi
 
 if [ -f "$DIR/cmdline.txt" ]; then
@@ -67,6 +69,12 @@ if [ -f "$DIR/cmdline.txt" ]; then
   fi
   echo "$CMD" | grep -q 'panic=10' && ok "cmdline.txt reboots after a kernel panic" \
     || bad "cmdline.txt has no panic= -- a panic would wait for a power cycle"
+  if [ "$BOARD" = pi5 ]; then
+    echo "$CMD" | grep -q 'modloop=[^ ]*/boot/modloop-rpi-2712' && [ -f "$DIR/boot/modloop-rpi-2712" ] && [ -f "$DIR/kernel_2712.img" ] \
+      && ok "a netbooted Pi 5 boots kernel_2712.img and fetches its own modloop" || bad "the Pi 5 root lacks kernel_2712.img or its modloop-rpi-2712 cmdline"
+    gzip -dc "$DIR/boot/initramfs-rpi-2712" 2>/dev/null | grep -aq '^self_recover() {' \
+      && ok "initramfs-rpi-2712 reboots on a failed boot step" || bad "initramfs-rpi-2712 still ends in a shell on a failed boot step"
+  fi
   gzip -dc "$DIR/boot/initramfs-rpi" 2>/dev/null | grep -aq '^self_recover() {' \
     && ok "initramfs reboots on a failed boot step" || bad "initramfs still ends in a shell on a failed boot step"
   echo "$CMD" | grep -q 'isolcpus' && ok "cmdline.txt has isolcpus (RT core isolation)" \
@@ -94,7 +102,9 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap etc/aloop.conf \
            etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh \
-           effects/home effects/user etc/runlevels/default/aloop; do
+           effects/home effects/user etc/runlevels/default/aloop \
+           etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle \
+           etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
   apkovl_packed_twice "$DIR/aloop.apkovl.tar.gz" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"

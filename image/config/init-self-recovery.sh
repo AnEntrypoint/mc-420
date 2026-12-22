@@ -11,15 +11,24 @@ self_recover() {
 	sleep 60
 	echo b > /proc/sysrq-trigger
 }
-watchdog_begin() {
-	[ -c /dev/watchdog ] || return 0
-	watchdog -F -T 60 -t 5 /dev/watchdog &
-	watchdog_feeder=$!
-	(sleep 180; kill -9 $watchdog_feeder) &
+watchdog_starve_after() {
+	[ -n "$watchdog_feeder" ] || return 0
+	[ -z "$watchdog_deadline" ] || kill -9 $watchdog_deadline 2>/dev/null
+	(sleep "$1"; kill -9 $watchdog_feeder) &
 	watchdog_deadline=$!
 }
-watchdog_hand_over() {
-	[ -n "$watchdog_feeder" ] || return 0
-	kill -9 $watchdog_deadline $watchdog_feeder
+watchdog_begin() {
+	[ -c /dev/watchdog ] || return 0
+	watchdog -F -T 15 -t 5 /dev/watchdog &
+	watchdog_feeder=$!
+	watchdog_starve_after 60
 }
-
+watchdog_progress() {
+	watchdog_starve_after 60
+}
+watchdog_progress_slow() {
+	watchdog_starve_after 120
+}
+watchdog_hand_over() {
+	watchdog_starve_after 45
+}
