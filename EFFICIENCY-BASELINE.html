@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e13157026208beb4e0d7e66c04f9b45478e07a68">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a1a64381b744e65dd165c69b8e2dee9e587298e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -189,6 +189,53 @@
   <li>Stage 4, logic: <code class="language-plaintext highlighter-rouge">LoopEngine::compute</code> already skips idle loopers through <code class="language-plaintext highlighter-rouge">dormant(L)</code>. A dormant looper updates its level and state fields and does no per-sample work, and it zeroes its solo buffer only when that buffer is not already silent. The SOLAD tracker returns early below its absolute and relative gates in <code class="language-plaintext highlighter-rouge">detect()</code>, before the FFT.</li>
   <li>Both stages are therefore already in place in the code. Any further gain would change output, which the -80 dBFS and 1-cent gate did not permit for the shifter, so no change was made.</li>
 </ul>
+
+<h2 id="stage-6-a-pi-3-class-budget-2026-12-22">Stage 6: a Pi 3 class budget (2026-12-22)</h2>
+
+<p>One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At an assumed 0.7 instructions per cycle that is about 1.3 M instructions; the ratio is an estimate until <code class="language-plaintext highlighter-rouge">core_busy</code> is read on a Pi. Host counts per block:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>stage</th>
+      <th style="text-align: right">before</th>
+      <th style="text-align: right">now</th>
+      <th style="text-align: right">share of 1.3 M</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Faust home stage, pre and post, idle</td>
+      <td style="text-align: right">121.6 k</td>
+      <td style="text-align: right">105.9 k</td>
+      <td style="text-align: right">8 %</td>
+    </tr>
+    <tr>
+      <td>Faust home stage, pre and post, noise input</td>
+      <td style="text-align: right">172.4 k</td>
+      <td style="text-align: right">157.2 k</td>
+      <td style="text-align: right">12 %</td>
+    </tr>
+    <tr>
+      <td>loop engine, two loopers playing</td>
+      <td style="text-align: right">31.6 k</td>
+      <td style="text-align: right">31.6 k</td>
+      <td style="text-align: right">2 %</td>
+    </tr>
+    <tr>
+      <td>pitch shifter, one engine</td>
+      <td style="text-align: right">about 60 k</td>
+      <td style="text-align: right">about 60 k</td>
+      <td style="text-align: right">5 %</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (<code class="language-plaintext highlighter-rouge">KO_PROFILE</code>, before this change; libc and libm names are approximate and the shim’s own cost is included): Faust pre stage 24.5 %, <code class="language-plaintext highlighter-rouge">worker()</code> itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.</p>
+
+<p>Control threads, share of one host core, before and now: MIDI clock 1.10 to 0.20 %, MIDI input 1.13 to 0.20 % quiet and 3.87 to 2.43 % at 1000 messages a second (ADR-091, ADR-092).</p>
+
+<p>Open: the LV2 effect bundles and the Surge synth are not in the host process, so they have no row; memory, boot time and image services are not measured yet.</p>
 
 
       </section>

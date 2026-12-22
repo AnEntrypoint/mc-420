@@ -1564,3 +1564,11 @@ In that run the clock-stall case still failed on 48 pulses sent right after a st
 **Decision.** `ppoll` with a microsecond timeout to the next change; a wake at or past a due flash runs housekeeping at once.
 
 **Witness.** `tools/ko-sync`, 30 s windows, old then new: thread CPU 1.13 to 0.20 % quiet, 3.87 to 2.43 % at 1000 messages a second. Flash lateness (`leds.py`, 95th percentile) 0.02 to 0.22 ms quiet, 8.28 to 0.18 ms under flood; 134 of 134 beats flashed in each run.
+
+## ADR-093 — The audio thread remembers its last tan, pow and log (2026-12-22, specs/mc-420-efficiency.md stage 6)
+
+**Context.** The generated Faust stages compute `tan(pow(...))`, `log`, `pow` and `tanhf` per sample from controls and pitch values that hold still for thousands of samples. The per-sample loop phase took a double `fmod` whose result is the input, or the input less one loop length.
+
+**Decision.** `src/dsp/remembered_math.h`: inside the two Faust namespaces those functions return their last result while the argument's bits are unchanged, and `foldOnce` replaces the `fmod` (a compare, a subtraction below two lengths, `fmod` beyond). The .dsp files and the Faust flags are unchanged.
+
+**Witness.** `tools/efficiency/faust-stage.cpp`, pre plus post stage, callgrind instructions per audio second less set-up: idle 91.2 M to 79.4 M (-12.9 %), noise input 129.3 M to 117.9 M (-8.8 %). Output hashes over 10 s of each are identical with and without it. `test/remembered-math` (CI): 12 million results equal to libm and `fmod` bit for bit. CPU of the whole audio thread did not separate the builds: this host's noise is larger than the gain.

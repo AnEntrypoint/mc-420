@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e13157026208beb4e0d7e66c04f9b45478e07a68">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a1a64381b744e65dd165c69b8e2dee9e587298e">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1847,6 +1847,14 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">ppoll</code> with a microsecond timeout to the next change; a wake at or past a due flash runs housekeeping at once.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/ko-sync</code>, 30 s windows, old then new: thread CPU 1.13 to 0.20 % quiet, 3.87 to 2.43 % at 1000 messages a second. Flash lateness (<code class="language-plaintext highlighter-rouge">leds.py</code>, 95th percentile) 0.02 to 0.22 ms quiet, 8.28 to 0.18 ms under flood; 134 of 134 beats flashed in each run.</p>
+
+<h2 id="adr-093--the-audio-thread-remembers-its-last-tan-pow-and-log-2026-12-22-specsmc-420-efficiencymd-stage-6">ADR-093 — The audio thread remembers its last tan, pow and log (2026-12-22, specs/mc-420-efficiency.md stage 6)</h2>
+
+<p><strong>Context.</strong> The generated Faust stages compute <code class="language-plaintext highlighter-rouge">tan(pow(...))</code>, <code class="language-plaintext highlighter-rouge">log</code>, <code class="language-plaintext highlighter-rouge">pow</code> and <code class="language-plaintext highlighter-rouge">tanhf</code> per sample from controls and pitch values that hold still for thousands of samples. The per-sample loop phase took a double <code class="language-plaintext highlighter-rouge">fmod</code> whose result is the input, or the input less one loop length.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">src/dsp/remembered_math.h</code>: inside the two Faust namespaces those functions return their last result while the argument’s bits are unchanged, and <code class="language-plaintext highlighter-rouge">foldOnce</code> replaces the <code class="language-plaintext highlighter-rouge">fmod</code> (a compare, a subtraction below two lengths, <code class="language-plaintext highlighter-rouge">fmod</code> beyond). The .dsp files and the Faust flags are unchanged.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/efficiency/faust-stage.cpp</code>, pre plus post stage, callgrind instructions per audio second less set-up: idle 91.2 M to 79.4 M (-12.9 %), noise input 129.3 M to 117.9 M (-8.8 %). Output hashes over 10 s of each are identical with and without it. <code class="language-plaintext highlighter-rouge">test/remembered-math</code> (CI): 12 million results equal to libm and <code class="language-plaintext highlighter-rouge">fmod</code> bit for bit. CPU of the whole audio thread did not separate the builds: this host’s noise is larger than the gain.</p>
 
 
       </section>
