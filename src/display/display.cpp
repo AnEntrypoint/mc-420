@@ -224,7 +224,7 @@ void runFrames(int periodMs, Frame frame, Attached attached) {
     bool drawnOnce = false;
     while (g_run.load(std::memory_order_relaxed) == kRunning && attached()) {
         const int64_t start = nowMs();
-        const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetry() : AudioThread::Telemetry{};
+        const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetryWithoutBeatMark() : AudioThread::Telemetry{};
         const int sr = activeSampleRate();
         const DisplayStatus s = onScreen(tracker.update(t, sr > 0 ? sr : 48000, start));
         if (!drawnOnce || s != shown) {

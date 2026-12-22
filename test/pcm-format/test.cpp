@@ -16,7 +16,7 @@ static void check(bool ok, const char* what) {
 
 static int32_t legacyS32(float v) {
     float x = v * 2147483648.0f;
-    return (int32_t)(x > 2147483647.0f ? 2147483647 : (x < -2147483648.0f ? -2147483648.0f : x));
+    return x >= 2147483648.0f ? 2147483647 : (int32_t)(x < -2147483648.0f ? -2147483648.0f : x);
 }
 
 int main() {

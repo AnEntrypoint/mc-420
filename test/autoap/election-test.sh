@@ -96,7 +96,7 @@ case "$*" in
         n=$(( $(cat "$D/scan_index") + 1 ))
         echo "$n" > "$D/scan_index"
         if [ -f "$D/ap" ]; then ap_state=up; else ap_state=down; fi
-        echo "scan $n ap=$ap_state" >> "$D/events"
+        echo "scan $n ap=$ap_state t=$(cat "$D/clock")" >> "$D/events"
         if [ -f "$D/scan_hangs" ]; then
             exec sleep 120
         fi
@@ -120,6 +120,11 @@ case "$*" in
         ;;
     "dev wlan0 station dump")
         if [ -f "$D/stations" ]; then cat "$D/stations"; fi
+        if [ -f "$D/stations_window" ]; then
+            read -r from until < "$D/stations_window"
+            now=$(cat "$D/clock")
+            if [ "$now" -ge "$from" ] && [ "$now" -lt "$until" ]; then printf 'Station 02:00:00:00:00:09 (on wlan0)\n'; fi
+        fi
         ;;
 esac
 exit 0
@@ -308,6 +313,34 @@ case_idle_scan_hang_restarts_hosting() {
     expect 1 "$(count_events "scan 3 ap=down")" "the idle scan ran with hostapd down and timed out"
 }
 
+scan_times() {
+    awk '/^scan / { for (i = 1; i <= NF; i++) if ($i ~ /^t=/) { sub(/^t=/, "", $i); printf "%s%s", sep, $i; sep = " " } } END { print "" }' "$D/events"
+}
+
+case_empty_scans_back_off() {
+    END_T=2300
+    run_child
+    expect ap "$(role_now)" "role while hosting alone"
+    expect "0 1 91 271 631 1351 2251" "$(scan_times)" "scan times while alone: 90 s, then doubling to the 900 s cap"
+}
+
+case_clients_reset_the_back_off() {
+    END_T=700
+    printf '300 400\n' > "$D/stations_window"
+    run_child
+    expect ap "$(role_now)" "role after a station came and went"
+    expect "0 1 91 271 481 661" "$(scan_times)" "a station resets the wait to 90 s"
+}
+
+case_role_change_resets_the_back_off() {
+    END_T=1000
+    scan_at 1 "$HIGHER"
+    printf '30' > "$D/drop_at"
+    run_child
+    expect ap "$(role_now)" "role after the host vanished"
+    expect 1 "$(count_events "wpa join $HIGHER")" "joined the boot host first"
+}
+
 run_case() {
     name=$1
     D="$ROOT/$name"
@@ -354,6 +387,8 @@ run_case ticker-visible-only-with-ap-down-joins case_ticker_visible_only_with_ap
 run_case scan-empty-knocks-ap-restarts-hosting case_scan_empty_knocks_ap_restarts_hosting
 run_case boot-scan-hang-moves-on case_boot_scan_hang_moves_on
 run_case idle-scan-hang-restarts-hosting case_idle_scan_hang_restarts_hosting
+run_case empty-scans-back-off case_empty_scans_back_off
+run_case clients-reset-the-back-off case_clients_reset_the_back_off
 
 rm -rf "$ROOT"
 if [ "$FAILS" -eq 0 ]; then

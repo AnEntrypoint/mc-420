@@ -290,7 +290,7 @@ static long latencyBiasOf(float latencyBiasSamples) {
 }
 
 long measuredLatencyBias(AudioThread* audio) {
-    return latencyBiasOf(audio ? audio->snapshotTelemetry().latencyBiasSamples : 0.0f);
+    return latencyBiasOf(audio ? audio->snapshotTelemetryWithoutBeatMark().latencyBiasSamples : 0.0f);
 }
 
 void ApcGrid::updateLocalTransport(LinkBridge* link) {
@@ -308,7 +308,7 @@ void ApcGrid::armResampleFoldWindow(int looper, AudioThread* audio) {
     m_looperFoldFraction[looper] = 0.0f;
     m_looperChainLatency[looper] = 0.0;
     if (!audio) return;
-    const AudioThread::Telemetry t = audio->snapshotTelemetry();
+    const AudioThread::Telemetry t = audio->snapshotTelemetryWithoutBeatMark();
     m_looperFoldSumStart[looper] = t.resampleFoldSum;
     m_looperFoldSamplesStart[looper] = t.resampleFoldSamples;
     m_looperChainSumStart[looper] = t.resampleChainSum;
@@ -318,7 +318,7 @@ void ApcGrid::armResampleFoldWindow(int looper, AudioThread* audio) {
 float ApcGrid::takeResampleFoldFraction(int looper, AudioThread* audio) const {
     const bool shift = m_looperShiftHeldDuringTake[looper];
     if (!audio || m_looperFoldSamplesStart[looper] == 0) return shift ? 1.0f : 0.0f;
-    const AudioThread::Telemetry t = audio->snapshotTelemetry();
+    const AudioThread::Telemetry t = audio->snapshotTelemetryWithoutBeatMark();
     const long long samples = (long long)t.resampleFoldSamples
                             - (long long)m_looperFoldSamplesStart[looper];
     if (samples <= 0) return shift ? 1.0f : 0.0f;
@@ -330,7 +330,7 @@ float ApcGrid::takeResampleFoldFraction(int looper, AudioThread* audio) const {
 
 double ApcGrid::takeResampleChainLatency(int looper, AudioThread* audio) const {
     if (!audio || m_looperChainSamplesStart[looper] == 0) return 0.0;
-    const AudioThread::Telemetry t = audio->snapshotTelemetry();
+    const AudioThread::Telemetry t = audio->snapshotTelemetryWithoutBeatMark();
     const long long samples = (long long)t.resampleChainSamples
                             - (long long)m_looperChainSamplesStart[looper];
     if (samples <= 0) return 0.0;
@@ -359,7 +359,7 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
 }
 
 void ApcGrid::abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio) {
-    const float written = audio ? audio->snapshotTelemetry().looperWriteIdx[looper] : 0.0f;
+    const float written = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[looper] : 0.0f;
     setLooper(ps, looper, LooperField::FinishTarget, written);
     setLooper(ps, looper, LooperField::FinishReq, 1.0f);
     m_looperFinishReqReleaseAt[looper] = now_ms + 50;
@@ -405,7 +405,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             }
             long lenSamples;
             if (audio) {
-                auto t = audio->snapshotTelemetry();
+                auto t = audio->snapshotTelemetryWithoutBeatMark();
                 lenSamples = (long)t.looperWriteIdx[looper];
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
@@ -458,7 +458,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         } else {
             long rawSamples;
             if (audio) {
-                auto t = audio->snapshotTelemetry();
+                auto t = audio->snapshotTelemetryWithoutBeatMark();
                 rawSamples = (long)t.looperWriteIdx[looper];
             } else {
                 unsigned elapsedMs = now_ms - m_recordStartMs[looper];
@@ -875,7 +875,7 @@ void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
 void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     for (int lp = 0; lp < kLooperCount; lp++) {
         if (m_looperRecording[lp]) {
-            float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[lp] : 0.0f;
+            float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
             setLooper(ps, lp, LooperField::Rec, 0.0f);
             setLooper(ps, lp, LooperField::FinishTarget, widxNow);
             setLooper(ps, lp, LooperField::FinishReq, 1.0f);
@@ -916,7 +916,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         setLooper(ps, lp, LooperField::Play, 0.0f);
         setLooper(ps, lp, LooperField::Rec, 0.0f);
         if (wasRecording) {
-            float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[lp] : 0.0f;
+            float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
             setLooper(ps, lp, LooperField::FinishTarget, widxNow);
             setLooper(ps, lp, LooperField::FinishReq, 1.0f);
             m_looperFinishReqReleaseAt[lp] = now_ms + 50;
