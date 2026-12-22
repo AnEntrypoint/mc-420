@@ -1848,6 +1848,8 @@ static void* worker(void*) {
                 g_telem.patternStopped = pattern.publishedStopped();
                 g_telem.patternOnsets = pattern.onsets();
                 g_telem.patternDropped = pattern.dropped();
+                g_telem.patternSkips = pattern.skips();
+                g_telem.patternStacked = pattern.stacked();
                 g_telem.patternWorstLateSamples = pattern.worstLateSamples();
             } else {
                 sequencerVoices->idle();
@@ -2017,6 +2019,7 @@ static void* worker(void*) {
                 g_telem.poolExhausted = pool.exhaustedCount();
                 g_telem.poolLocked = pool.locked();
                 g_telem.loopActiveLoopers = loopEngine.activeLoopers();
+                g_telem.loopWholeSampleRenders = loopEngine.wholeSampleRenders();
             }
             faustPre.compute(N, fins, preOuts);
             g_telem.stagePre = stagePeakOf(preFilterOutBuf.data(), N);
