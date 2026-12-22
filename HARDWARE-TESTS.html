@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Hardware test runbook","url":"https://anentrypoint.github.io/mc-420/HARDWARE-TESTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=59df7814a865f9850f6c6abd0a3d1f7fa6dd07c7">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c89aa65afb8280e57dafa1ddfcf9c99aece771ee">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -139,6 +139,16 @@ captures a WAV slice). Compare to looper’s baseline.</p>
 <code class="language-plaintext highlighter-rouge">docs/measurements-archive.md</code> (numbers), <code class="language-plaintext highlighter-rouge">docs/DECISIONS.md</code> (decisions) and
 <code class="language-plaintext highlighter-rouge">docs/plans.md</code> (rows), with the raw output in <code class="language-plaintext highlighter-rouge">.gm/witness-out/</code>, so the tested
 state is witnessed with real output, not asserted.</p>
+
+<h2 id="latency-soak-on-snd-aloop-no-pi">Latency soak on snd-aloop, no Pi</h2>
+
+<p><code class="language-plaintext highlighter-rouge">tools/audio/host-soak/direct-soak.sh [out-dir] [seconds] [aloop]</code> runs a host build of
+aloop on <code class="language-plaintext highlighter-rouge">hw:Loopback,0</code> and times one click a second through it from linked streams on
+<code class="language-plaintext highlighter-rouge">hw:Loopback,1</code>, while the driver records, folds and clears loops. It needs a login that
+can open <code class="language-plaintext highlighter-rouge">/dev/snd/*C10*</code> (snd-aloop as card 10, <code class="language-plaintext highlighter-rouge">pcm_substreams=2</code>). <code class="language-plaintext highlighter-rouge">report.json</code> has
+click latency, servo round trip, <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code>, gate and xruns per minute, and a
+verdict: <code class="language-plaintext highlighter-rouge">FLAT</code>, <code class="language-plaintext highlighter-rouge">GROWS</code>, <code class="language-plaintext highlighter-rouge">SHRINKS</code>, or <code class="language-plaintext highlighter-rouge">INVALID</code> below 600 clicks or 95 % heard. It is a
+latency witness only; clicks heard through snd-aloop say nothing about pops.</p>
 
 
       </section>
