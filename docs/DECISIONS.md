@@ -1653,6 +1653,33 @@ KO rig, 4.7 minutes of the jam, ring 1024, a 6 ms stall every 8 s and one 45 ms 
 
 Earlier jams showed no growth because the rig's host slack hid late blocks and its ring was 256 frames; `KO_PERIODS` is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.
 
+## ADR-097 — The first loop is timed from its own press (2026-12-22, specs/mc-420-ko-sync.md)
+
+**Context.** An hour jam put the KO 512 ms away from the loops from minute 16 to minute 23. When the first loop ends, the control thread writes `cmd/master_len`, prints the tempo line to the log, and only then writes `rec` 0. An audio block that ran in between created the master with the press and the length of the take before it. The loops then went on from a wrong position and Link, and with it the KO, was set to an old press. A slow log write makes the gap longer, and one in the field goes to an SD card.
+
+**Decision.** The control thread names the looper in `cmd/master_looper` before it writes `cmd/master_len` (release and acquire), and the audio thread takes the phase and the Link origin from that looper's own press, whether its take has already stopped or not. This is thread order only: `dsp/loop.dsp` and the simulator have no such gap and stay as they are.
+
+**Witness.** KO rig, 7 minutes, a first loop about every 10 s, distance between the loop phase and the samples counted since the press (more than 1.5 ms is a miss):
+
+| | before | after |
+| --- | ---: | ---: |
+| 3 ms stall in the log line (`KO_TEMPO_LOG_STALL_MS=3`) | 38 of 39 missed, up to 2317 ms | 0 of 39 |
+| no stall | 0 of 39 | 0 of 39 |
+
+Without a stall it is rare: 1 of 44 first loops in four hours of jams.
+
+**Hour jams, the build before ADR-091 against ADR-094.** Two seeds, 60 minutes each, about 1,800 actions: record, overdub, erase, clear, mute, tempo changes, knobs, keys, shuffle, sampler notes.
+
+| | before | ADR-094 |
+| --- | ---: | ---: |
+| loops first move by whole beats | minute 2.85 and minute 0.30 | never |
+| moves counted over all loops | 1727 and 1686 | 0 and 0 |
+| KO off the loop, worst per minute, median | 114 and 73 ms | 1.9 and 1.7 ms |
+| KO off the loop, worst | 247 and 186 ms | 4.4 ms, and 513 ms from the fault above |
+| monitoring latency, 5-minute medians | 5.3 to 5.7 ms | 5.3 to 5.8 ms |
+
+Gate, round trip, memory, pool, MIDI and LED times did not grow in any of the four. These runs had a 256-frame ring and host slack, so they cannot show the latency growth of ADR-096.
+
 ## Landing of rank 11 v5 confirmed, row closed, 2026-12-22 (row defect-piano-low-a1-tau-sensitive)
 
 - On 4d771ac2 all four landing workflows are green: test-pitch-tracker 50952559215, build-lv2 50952559262, pitch-2093-render 50952559240 (all five legs) and ceiling-dedup 50952559426. ceiling-dedup issues no verdict: its baseline is anchored to an older tracker, so it compiles nothing and only records the stale baseline.

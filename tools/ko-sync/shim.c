@@ -9,6 +9,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -70,6 +71,17 @@ FILE *fopen(const char *path, const char *mode) {
 }
 
 FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
+
+int __fprintf_chk(FILE *f, int flag, const char *format, ...) {
+    static const char kTempoLine[] = "[link] first loop owns the tempo";
+    (void)flag;
+    if (strncmp(format, kTempoLine, sizeof kTempoLine - 1) == 0) nap_ns((int64_t)(env_num("KO_TEMPO_LOG_STALL_MS", 0.0) * 1e6));
+    va_list args;
+    va_start(args, format);
+    const int n = vfprintf(f, format, args);
+    va_end(args);
+    return n;
+}
 
 DIR *opendir(const char *path) {
     static DIR *(*real)(const char *);
