@@ -94,7 +94,9 @@ with {
                           wrapAbs(rposPrev + speedClamped * sNext * speedForTake + wrapDelta(rposPrev) * resyncCoeff, wrapLenCur),
                           absPos));
         tailLimit = min(int(wrapLenCur) + KSEAM + 3, MAXLEN - 1);
-        tailKept = ba.if(armEdge | (wipe >= 0.5), -1, ba.if(finishEdge & (widxNext + 1 >= wrapLenCur), widxNext, tailPrev));
+        tailStillWritingOrGone = tailPrev < tailLimit;
+        wipeDropsTail = (wipe >= 0.5) & (tailStillWritingOrGone | (audible' <= 0.0));
+        tailKept = ba.if(armEdge | wipeDropsTail, -1, ba.if(finishEdge & (widxNext + 1 >= wrapLenCur), widxNext, tailPrev));
         tailNext = ba.if((gateCur < 0.5) & (tailKept >= 0) & (tailKept < tailLimit), tailKept + 1, tailKept);
     };
 
