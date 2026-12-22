@@ -31,6 +31,12 @@ for frames in 64 128; do
           for (i = 1; i <= n; i++) v[names[i]] = values[i]
           printf "%.1f\t%.1f\t%.1f", v["Ir"] / blocks, (v["D1mr"] + v["D1mw"]) / blocks, v["I1mr"] / blocks
         }' "$OUT/callgrind-$stage.out")
+      if [ "$scenario" = controls ] && [ "$frames" = 64 ]; then
+        awk -f test/faust-speed/self-cost.awk "$OUT/callgrind-$stage.out" | sort -rn | head -n 25 |
+          awk -F '\t' -v blocks="$blocks" '{ printf "%.1f\t%s\n", $1 / blocks, $2 }' > "$OUT/self-cost-$stage.tsv"
+        echo "self cost per block, $stage stage, controls at 64 frames:"
+        cat "$OUT/self-cost-$stage.tsv"
+      fi
       rm -f "$OUT/callgrind-$stage.out"
       if [ "$stage" = pre ]; then HASH=$PRE_HASH; CH=$PRE_CH; else HASH=$POST_HASH; CH=$POST_CH; fi
       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$VARIANT" "$frames" "$scenario" "$stage" "$HASH" "$CH" "$COUNTS" "$TLS_GUARDS" >> "$OUT/results.tsv"
