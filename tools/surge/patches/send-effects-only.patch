@@ -1,0 +1,28 @@
+--- a/src/common/dsp/Effect.cpp
++++ b/src/common/dsp/Effect.cpp
+@@ -62,6 +62,17 @@
+ {
+     // std::cout << "Spawn Effect " << _D(id) << std::endl;
+     // Surge::Debug::stackTraceToStdout(7);
++#if defined(ALOOP_SURGE_SEND_EFFECTS_ONLY)
++    switch (id)
++    {
++    case fxt_delay:
++        return new DelayEffect(storage, fxdata, pd);
++    case fxt_reverb2:
++        return new Reverb2Effect(storage, fxdata, pd);
++    default:
++        return 0;
++    }
++#else
+     switch (id)
+     {
+     case fxt_delay:
+@@ -134,6 +145,7 @@
+     default:
+         return 0;
+     };
++#endif
+ }
+ 
+ Effect::Effect(SurgeStorage *storage, FxStorage *fxdata, pdata *pd)
