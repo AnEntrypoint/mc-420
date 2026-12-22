@@ -99,6 +99,7 @@ public:
         const bool follows = m_cursorValid && !span.jumped && std::fabs(span.start - m_cursor) < kTimelineJumpBeats;
         if (!follows) {
             releaseSounding(0);
+            moveBeatOrigin(span.start - m_cursor);
             m_cursor = span.start;
             m_chase = true;
         }
@@ -147,6 +148,12 @@ private:
     bool hand(uint8_t from, uint8_t to) {
         uint8_t expected = from;
         return m_mailbox.compare_exchange_strong(expected, to, std::memory_order_acq_rel);
+    }
+
+    void moveBeatOrigin(double beats) {
+        std::fill(m_notBefore, m_notBefore + kMaxPatternNotes, kNever);
+        for (double& at : m_touchedAt) at += beats;
+        for (double& at : m_takenAt) at += beats;
     }
 
     void serveMailbox() {

@@ -336,6 +336,40 @@ static void everyDialReachesItsParameter() {
         }
 }
 
+static void aNewFirstLoopPlaysThePatternAtOnce() {
+    Rig r;
+    r.block();
+    r.seq->setMode(PlayMode::Sequence);
+    const int lane = soundLane(SoundBank::Dub, 1);
+    for (double at : { 100.0, 106.0 }) {
+        r.untilBeat(at);
+        r.seq->keyDown(60, 100);
+        r.seq->moveDial(lane, at == 100.0 ? 0.25f : 0.75f);
+        r.untilBeat(at + 0.5);
+        r.seq->keyUp(60);
+    }
+    r.untilBeat(108.0);
+    r.seq->keyDown(62, 100);
+    r.untilBeat(109.0);
+    r.created = true;
+    r.phase = 0.0;
+    r.loopBeats = 2.0;
+    r.block();
+    r.untilBeat(3.0);
+    r.seq->keyUp(62);
+    r.block();
+    r.heard.clear();
+    r.sound.clear();
+    r.untilBeat(31.9);
+    int notes = 0;
+    for (auto& h : r.onsets()) notes += h.note == 60 ? 1 : 0;
+    check(notes == 4 && r.sound.size() == 4, "a pattern recorded at beat 100 plays from the first pass after a new first loop restarts the beat count");
+    const NotePattern& p = r.seq->pattern();
+    bool whole = false;
+    for (int i = 0; i < p.noteCount; i++) whole = whole || (p.notes[i].note == 62 && std::abs((int)p.notes[i].lengthTicks - 2 * kTicksPerBeat) < 8);
+    check(whole, "a key held across the restart keeps its length");
+}
+
 static void fuzz() {
     int stuck = 0, badOffsets = 0;
     for (int seed = 0; seed < 300; seed++) {
@@ -381,6 +415,7 @@ int main() {
     stopAndClear();
     patternsAreHandedOverAndStored();
     everyDialReachesItsParameter();
+    aNewFirstLoopPlaysThePatternAtOnce();
     fuzz();
     std::printf("note-sequencer: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
