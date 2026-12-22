@@ -168,7 +168,7 @@ if [ "$BOARD" = "opi-prime" ]; then
       grep -q 'isolcpus' "$MNT/boot/boot.cmd" 2>/dev/null && ok "boot.cmd sets isolcpus (RT core isolation)" \
         || bad "boot.cmd missing or without isolcpus tuning"
       [ -f "$MNT/boot/initramfs-opi" ] && ok "boot file: initramfs-opi (Alpine diskless initramfs)" || bad "missing boot file: initramfs-opi"
-      gzip -dc "$MNT/boot/initramfs-opi" 2>/dev/null | grep -aq '^self_recover() {' && ok "initramfs-opi reboots on a failed boot step" || bad "initramfs-opi still ends in a shell on a failed boot step"
+      sudo cat "$MNT/boot/initramfs-opi" | gzip -dc 2>/dev/null | grep -aq '^self_recover() {' && ok "initramfs-opi reboots on a failed boot step" || bad "initramfs-opi still ends in a shell on a failed boot step"
       [ "$(dd if="$MNT/boot/modloop-opi" bs=1 count=4 2>/dev/null)" = "hsqs" ] && ok "boot file: modloop-opi is squashfs (kernel modules)" \
         || bad "missing or non-squashfs boot file: modloop-opi"
       unsquashfs -l "$MNT/boot/modloop-opi" 2>/dev/null | grep -q '^squashfs-root/modules/[^/]*/modules.dep$' \
@@ -258,8 +258,7 @@ else
   done
   if [ -f "$HERE_DIR/check-rt-kernel.sh" ]; then
     RTK="$(mktemp -d)"
-    mkdir -p "$RTK/boot"
-    mcopy -n -s z:/boot/. "$RTK/boot/" 2>/dev/null || true
+    mcopy -n -s z:/boot "$RTK/" 2>/dev/null || true
     mcopy -n z:/kernel_2712.img "$RTK/" 2>/dev/null || true
     if _rt=$(sh "$HERE_DIR/check-rt-kernel.sh" "$RTK" 2>&1); then
       echo "$_rt" | while read -r _l; do ok "PREEMPT_RT boot set: $_l"; done
