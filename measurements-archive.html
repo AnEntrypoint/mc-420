@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5bff4fdfbf634a7ef54958f24571e29100eff222">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3996,6 +3996,139 @@ duplex-period: PASS
 <h2 id="first-loop-length-and-the-arm-lead-on-the-pi-4-2026-12-22-archivearm-lead-pi4-2026-12-22">First loop length and the arm lead on the Pi 4, 2026-12-22 (archive#arm-lead-pi4-2026-12-22)</h2>
 
 <p>dcb00366 (ADR-140), 2 x 128, 40 first loops of 0.5, 0.73, 1 and 2 s, presses sent over the wired link and timed at the sender. Loop length minus the time between the two presses: median 0.12 ms, lowest -0.10 ms, highest 1.37 ms. <code class="language-plaintext highlighter-rouge">arm_lead</code> read -63 samples, the clamp, in 25 of the 40; every take off by more than 0.2 ms is one of them, and the takes with a free lead are within 0.1 ms. The capture reaches the block about a millisecond after it was sampled, so a press handled at the top of a block often belongs after that block’s last sample. Arming such a take one or two blocks later, by its press time, would remove the error without adding delay. On the same build: round trip by sound 8.71 ms, all 14 early and late stops at the right length, a loop erased by a 1.3 s hold plays again after SHIFT+PLAY, 0 xruns.</p>
+
+<p><a id="display-beat-2026-12-22"></a></p>
+<h2 id="beat-to-screen-before-and-after-the-beat-line-2026-12-22-archivedisplay-beat-2026-12-22">Beat to screen, before and after the beat line, 2026-12-22 (archive#display-beat-2026-12-22)</h2>
+
+<p><code class="language-plaintext highlighter-rouge">.github/workflows/display-beat.yml</code>, before 970a0929 and after c13caafb: panels on an arm64 runner (run 51167865014), HDMI on <code class="language-plaintext highlighter-rouge">vkms</code> at 60 Hz in an x86-64 VM (run 51171445454, 4b599309). 40 s at 127.3 bpm, 84 beats. The error is the time a beat is shown minus the time it is heard; the press is a recording start until the screen shows it. Emulated wire and refresh times, no real glass; CPU and wakeups are those of the display threads.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>path</th>
+      <th>version</th>
+      <th style="text-align: right">median error, ms</th>
+      <th style="text-align: right">95 % within, ms</th>
+      <th style="text-align: right">largest, ms</th>
+      <th style="text-align: right">beats missed</th>
+      <th style="text-align: right">press median, ms</th>
+      <th style="text-align: right">CPU, us per s</th>
+      <th style="text-align: right">wakeups per s</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>HDMI</td>
+      <td>before, fbdev</td>
+      <td style="text-align: right">269.2</td>
+      <td style="text-align: right">462.1</td>
+      <td style="text-align: right">470.9</td>
+      <td style="text-align: right">18</td>
+      <td style="text-align: right">528.1</td>
+      <td style="text-align: right">762</td>
+      <td style="text-align: right">2.2</td>
+    </tr>
+    <tr>
+      <td>HDMI</td>
+      <td>after, KMS</td>
+      <td style="text-align: right">-0.2</td>
+      <td style="text-align: right">7.9</td>
+      <td style="text-align: right">8.3</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">18.1</td>
+      <td style="text-align: right">4037</td>
+      <td style="text-align: right">32.2</td>
+    </tr>
+    <tr>
+      <td>Matrix Orbital, 19200</td>
+      <td>before</td>
+      <td style="text-align: right">222.2</td>
+      <td style="text-align: right">450.0</td>
+      <td style="text-align: right">463.9</td>
+      <td style="text-align: right">5</td>
+      <td style="text-align: right">277.5</td>
+      <td style="text-align: right">163</td>
+      <td style="text-align: right">2.4</td>
+    </tr>
+    <tr>
+      <td>Matrix Orbital, 19200</td>
+      <td>after</td>
+      <td style="text-align: right">0.17</td>
+      <td style="text-align: right">0.28</td>
+      <td style="text-align: right">2.8</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">19.6</td>
+      <td style="text-align: right">718</td>
+      <td style="text-align: right">23.6</td>
+    </tr>
+    <tr>
+      <td>Crystalfontz</td>
+      <td>before</td>
+      <td style="text-align: right">239.3</td>
+      <td style="text-align: right">442.3</td>
+      <td style="text-align: right">461.1</td>
+      <td style="text-align: right">5</td>
+      <td style="text-align: right">288.4</td>
+      <td style="text-align: right">184</td>
+      <td style="text-align: right">6.3</td>
+    </tr>
+    <tr>
+      <td>Crystalfontz</td>
+      <td>after</td>
+      <td style="text-align: right">-0.47</td>
+      <td style="text-align: right">0.57</td>
+      <td style="text-align: right">0.6</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">27.1</td>
+      <td style="text-align: right">1043</td>
+      <td style="text-align: right">35.5</td>
+    </tr>
+    <tr>
+      <td>HD44780</td>
+      <td>before</td>
+      <td style="text-align: right">244.4</td>
+      <td style="text-align: right">447.8</td>
+      <td style="text-align: right">464.8</td>
+      <td style="text-align: right">4</td>
+      <td style="text-align: right">274.7</td>
+      <td style="text-align: right">163</td>
+      <td style="text-align: right">6.3</td>
+    </tr>
+    <tr>
+      <td>HD44780</td>
+      <td>after</td>
+      <td style="text-align: right">-0.07</td>
+      <td style="text-align: right">0.08</td>
+      <td style="text-align: right">1.7</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">29.1</td>
+      <td style="text-align: right">906</td>
+      <td style="text-align: right">35.5</td>
+    </tr>
+    <tr>
+      <td>OLED</td>
+      <td>before</td>
+      <td style="text-align: right">97.5</td>
+      <td style="text-align: right">188.4</td>
+      <td style="text-align: right">198.9</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">not read</td>
+      <td style="text-align: right">385</td>
+      <td style="text-align: right">26.4</td>
+    </tr>
+    <tr>
+      <td>OLED</td>
+      <td>after</td>
+      <td style="text-align: right">0.04</td>
+      <td style="text-align: right">0.07</td>
+      <td style="text-align: right">14.7</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">not read</td>
+      <td style="text-align: right">893</td>
+      <td style="text-align: right">65.2</td>
+    </tr>
+  </tbody>
+</table>
 
 
       </section>

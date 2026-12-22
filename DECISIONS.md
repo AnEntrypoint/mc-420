@@ -2359,3 +2359,19 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Limits.** The keyboard reports a fader only when it moves, so the pads are drums until fader 4 is touched after switching on. It is also a USB sound card; device selection leaves it out (c9f3446f).
 
 **Rejected.** A held page pad (costs a pad on each page, and nothing shows the page); Mackie Control on its third USB port (absent over Bluetooth, notes undocumented).
+
+## ADR-154 — Screens draw on the heard beat, through KMS page flips on HDMI (2026-12-22, replaces the frame rates of c257b169, the idle rate of ADR-054 and ADR-053's rejection of KMS)
+
+**Asked.** Earlier, the owner asked for the displays to run at a quarter of their rate, to spend less CPU (c257b169). On 2026-12-22 the owner reported that beat and metronome feedback was very slow on HDMI and on the Matrix Orbital, on every version, and wanted it on screen when it is heard. Both hold: a screen draws only when something it shows changed or a beat lands, on the control core, with nothing on the audio thread.
+
+**Cause.** The quarter rate left 528 ms between HDMI frames, 500 ms on text panels and 200 ms on OLEDs, and ADR-054 made that three times longer while idle. Free timers knew nothing of the heard time in the telemetry, so a beat showed anywhere inside a frame and some beats never showed. The framebuffer has no refresh time and no flip. The Pi images loaded no KMS driver. The Matrix Orbital got a beat only when its frame came round, then waited for the wire.
+
+**Decision.** `BeatLine` (`src/display/beat_line.h`) turns the telemetry's `blockOutputUs` and `masterPhaseBeats` (Link's beat with peers and no loop) into the time of every coming beat. `KmsScreen` sets the mode, draws for the refresh a frame will be lit in and flips; `VblankClock` predicts refreshes from the flip events, `CommitLead` learns how late a flip can be committed. A beat goes to the refresh nearest to it. Text panels and OLEDs send a beat's cells ahead by their wire time and hold other updates clear of it. `GuiPainter` redraws only regions whose content changed. Display threads run at `SCHED_FIFO` 5 on the control core once their first picture is up, below MIDI, the clock and audio, since at nice 10 any control work delayed a beat. The Pi images load `vc4-kms-v3d,cma-64`; without DRM the framebuffer path stays. A Matrix Orbital stays at 19200 baud unless `matrix_orbital_baud` is set, because the module remembers the change after power-off.
+
+**Evidence.** archive#display-beat-2026-12-22: emulated panels and a `vkms` display, the display code before and after under one rig. Median beat error 222 to 269 ms before (OLED 97 ms), under 0.5 ms after; on HDMI 95 % of beats within half a refresh; no beat missed. `test/display-beat/units.cpp`: the partial painter equals a full redraw over 100000 random changes. `overlay-twice.sh`: with the `hdmi` audio setup, which names the overlay again, the device tree is the one it had before.
+
+**Cost.** More CPU than the quarter rate: 0.07 to 0.13 % of a CI core per panel instead of 0.02 to 0.04 %, 0.3 to 0.4 % on HDMI instead of 0.08 %, and 24 to 65 wakeups a second instead of 2 to 26.
+
+**Not measured on hardware.** Beat to light on a real monitor and panel, the CPU on a Pi and on the Orange Pi Prime, boot time and power with vc4 loaded, and xruns with a screen in use. Steps in `docs/DISPLAYS.md`.
+
+**Rejected.** A higher fixed frame rate (still up to a frame late, and it draws when nothing changed); the `noaudio` parameter on the overlay (it could remove the sound card the `hdmi` audio setup uses); raising the Matrix Orbital's speed by default.

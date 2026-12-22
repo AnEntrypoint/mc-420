@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Pending validation","url":"https://anentrypoint.github.io/mc-420/PENDING_VALIDATION.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=5bff4fdfbf634a7ef54958f24571e29100eff222">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -166,6 +166,7 @@
   <li>Bluetooth MIDI (src/control/ble_*.h, image/config/usercfg.txt, kernel/rt-tune.sh, ADR-152) — witness on the Pi 4: <code class="language-plaintext highlighter-rouge">dmesg | grep -i hci</code> shows the BCM4345C0 patch loaded; <code class="language-plaintext highlighter-rouge">grep -E 'uart-pl011|ttyS' /proc/interrupts</code> counts on core 2 only; pair an SMK-37 from the grid and read <code class="language-plaintext highlighter-rouge">ble_midi</code> in status: <code class="language-plaintext highlighter-rouge">interval_us</code> 7500 to 15000, <code class="language-plaintext highlighter-rouge">stamps_trusted</code> true, <code class="language-plaintext highlighter-rouge">late</code> under 2 % of <code class="language-plaintext highlighter-rouge">on_time</code> over 5 min of playing, with Wi-Fi on and off. Key to sound over USB and Bluetooth on Scarlett ch1. Hold a chord and switch the keyboard off: silent within 1.5 s. Switch it on: plays again untouched. Repeat on a Pi 5, 3 and Zero 2 W. Red check: a hanging note, <code class="language-plaintext highlighter-rouge">xruns</code> rising, or no reconnect after a reboot.</li>
   <li>SMK-37 profile (controller_tables.h buildSmk37, ADR-153) — witness: <code class="language-plaintext highlighter-rouge">amidi -p hw:N,0,0 -d</code> while every pad, knob, fader, wheel and the pedal is moved, against docs/SMK-37.md; <code class="language-plaintext highlighter-rouge">lsusb</code> and /proc/asound/cards for the id and name; the KO stays the audio interface with the keyboard on USB. Red check: any control that sends another number; correct the table.</li>
   <li>KO start/stop and tap tempo (receiver_transport.h, tap_tempo.h, ADR-153) — witness: note 87 stops an EP-133 at once and starts it on the bar of a playing loop; four taps with no loops set <code class="language-plaintext highlighter-rouge">link.bpm</code>; taps with a loop change nothing.</li>
+  <li>Screens on the heard beat (src/display, image/config/usercfg.txt vc4-kms-v3d, ADR-154) — witness on the Pi 4 with an HDMI monitor, then the Orange Pi Prime with HDMI and the Matrix Orbital: the light-sensor steps in docs/DISPLAYS.md, the <code class="language-plaintext highlighter-rouge">aloop-display</code> threads’ CPU, boot time with and without the overlay, and 10 min of playing with five HDMI replugs. Red check: beat offsets spread over more than one refresh, a <code class="language-plaintext highlighter-rouge">[display]</code> line naming <code class="language-plaintext highlighter-rouge">/dev/fb0</code> on a Pi, or any new xrun.</li>
 </ul>
 
 
