@@ -43,6 +43,16 @@ class Browser {
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const nowUs = () => Number(process.hrtime.bigint() / 1000n);
 
+function instrumentStatus() {
+  const udp = createSocket('udp4');
+  return new Promise((done) => { udp.once('message', (data) => { udp.close(); done(JSON.parse(data)); }); udp.send('status', 4445, '127.0.0.1'); });
+}
+
+function fieldsNamed(value, pattern, path = '') {
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, inner]) => (pattern.test(key) && typeof inner !== 'object' ? [path + key + '=' + inner] : fieldsNamed(inner, pattern, path + key + '.')));
+}
+
 async function clockDistancesMs(one) {
   const udp = createSocket('udp4');
   const distances = [];
@@ -62,7 +72,7 @@ async function clockDistancesMs(one) {
 
 async function withSound(one) {
   const modes = [one.bytes[87]];
-  for (let i = 0; i < 3; i++) { await one.tap(30); await pause(200); modes.push(one.bytes[87]); }
+  for (let i = 0; i < 3; i++) { await one.tap(30); await pause(500); modes.push(one.bytes[87]); console.log('press ' + (i + 1) + ': portal mode ' + one.bytes[87] + ', light ' + one.led(30) + '; instrument ' + fieldsNamed(await instrumentStatus(), /pattern|play_mode|mode$/).join(' ')); }
   check('the play mode pad goes round its three modes', modes.join() === '0,1,2,0', modes.join());
 
   await one.tap(2);
@@ -75,6 +85,7 @@ async function withSound(one) {
   check('the beat timeline is valid', one.flag(15) && one.bytes.readDoubleLE(32) > 0);
   const distances = await clockDistancesMs(one), early = median(distances.slice(0, 100)), late = median(distances.slice(100));
   const latency = one.bytes.readFloatLE(52) / 1000;
+  console.log('beat: ' + fieldsNamed(await instrumentStatus(), /latency|xruns|bpm|phase/).join(' '));
   console.log('beat: the instrument clock is ' + early.toFixed(2) + ' then ' + late.toFixed(2) + ' ms ahead of the heard beat, output latency ' + latency.toFixed(2) + ' ms');
   check('the timeline keeps time with the sample clock', Math.abs(late - early) < 3);
   check('and is behind it by the output latency', Math.abs(median(distances) - latency) < 5);
