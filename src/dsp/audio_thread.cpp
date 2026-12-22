@@ -934,6 +934,23 @@ static void* worker(void*) {
             if (avail < 0) return 0;
             return pacing.ring - (int)std::min<snd_pcm_sframes_t>(avail, pacing.ring);
         };
+        struct QueueNow {
+            int frames = 0;
+            snd_pcm_sframes_t delay = 0;
+        };
+        std::vector<uint8_t> pcmStatusStorage(snd_pcm_status_sizeof(), 0);
+        snd_pcm_status_t* const pcmStatus = reinterpret_cast<snd_pcm_status_t*>(pcmStatusStorage.data());
+        auto queueNow = [&](snd_pcm_t* pcm) {
+            QueueNow now;
+            if (snd_pcm_status(pcm, pcmStatus) < 0) return now;
+            const snd_pcm_state_t state = snd_pcm_status_get_state(pcmStatus);
+            if (state != SND_PCM_STATE_RUNNING && state != SND_PCM_STATE_PREPARED) return now;
+            const snd_pcm_sframes_t avail = (snd_pcm_sframes_t)snd_pcm_status_get_avail(pcmStatus);
+            const snd_pcm_sframes_t queued = pcm == play ? pacing.ring - avail : avail;
+            now.frames = (int)std::max<snd_pcm_sframes_t>(0, queued);
+            now.delay = state == SND_PCM_STATE_RUNNING ? snd_pcm_status_get_delay(pcmStatus) : queued;
+            return now;
+        };
         auto captureBacklogFrames = [&]() {
             const snd_pcm_sframes_t avail = snd_pcm_avail_update(cap);
             return avail < 0 ? 0 : (int)avail;
@@ -1046,13 +1063,13 @@ static void* worker(void*) {
                 observeGate(lateFrames, true);
                 continue;
             }
-            const int capBacklog = captureBacklogFrames();
+            const QueueNow capNow = queueNow(cap);
+            const int capBacklog = capNow.frames;
             timespec backlogTs; clock_gettime(CLOCK_MONOTONIC, &backlogTs);
             const int64_t lostFrames = lostTime.settle(((double)backlogTs.tv_sec + (double)backlogTs.tv_nsec * 1e-9) * g_cfg.sampleRate - capBacklog, audioSampleCount);
             audioSampleCount += lostFrames;
             g_telem.skippedFrames += (uint64_t)lostFrames;
-            snd_pcm_sframes_t capDelayFrames = 0;
-            if (snd_pcm_delay(cap, &capDelayFrames) < 0) capDelayFrames = 0;
+            const snd_pcm_sframes_t capDelayFrames = capNow.delay;
             if (dropCap > 0) {
                 pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
                 aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), N, capCh);
@@ -1802,9 +1819,9 @@ static void* worker(void*) {
             g_debugTap.endBlock();
 #endif
 
-            snd_pcm_sframes_t playDelayFrames = 0;
-            if (snd_pcm_delay(play, &playDelayFrames) < 0) playDelayFrames = 0;
-            const int playFillBefore = playFillFrames();
+            const QueueNow playNow = queueNow(play);
+            const snd_pcm_sframes_t playDelayFrames = playNow.delay;
+            const int playFillBefore = playNow.frames;
             timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N; i++) {
