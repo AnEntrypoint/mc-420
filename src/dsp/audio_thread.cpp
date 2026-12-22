@@ -27,6 +27,7 @@
 #include "remembered_math.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
+#include "block_clock.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
 
@@ -279,9 +280,23 @@ struct InstrumentPcm {
     int periods = 2;
     int periodFrames = 0;
     std::string dev;
+    std::string capDev;
+    std::string playDev;
     std::string cardId;
     bool ko2 = false;
 };
+
+enum class InstrumentShape { Duplex = 0, Split = 1, PlaybackOnly = 2, CaptureOnly = 3 };
+
+static InstrumentShape shapeOf(const InstrumentPcm& in) {
+    if (!in.cap) return InstrumentShape::PlaybackOnly;
+    if (!in.play) return InstrumentShape::CaptureOnly;
+    return in.capDev == in.playDev ? InstrumentShape::Duplex : InstrumentShape::Split;
+}
+
+static bool directionAbsent(int err) {
+    return err == -ENOENT || err == -ENODEV || err == -ENXIO;
+}
 static InstrumentPcm g_instrument;
 
 static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, int period, int periods,
@@ -326,6 +341,8 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
     snd_pcm_sw_params_current(pcm, sw);
     snd_pcm_sw_params_set_start_threshold(pcm, sw, (snd_pcm_uframes_t)g_cfg.blockSize);
     snd_pcm_sw_params_set_avail_min(pcm, sw, periodFrames);
+    snd_pcm_sw_params_set_tstamp_mode(pcm, sw, SND_PCM_TSTAMP_ENABLE);
+    snd_pcm_sw_params_set_tstamp_type(pcm, sw, SND_PCM_TSTAMP_TYPE_MONOTONIC);
     if (snd_pcm_sw_params(pcm, sw) < 0)
         fprintf(stderr, "[audio] warning: sw_params (start_threshold) rejected — playback may not auto-start\n");
     fprintf(stderr, "[audio] %s %s: %u ch %s (device range %u-%u ch), period %lu, buffer %lu frames\n",
@@ -340,8 +357,8 @@ static bool configureInstrumentPcm(snd_pcm_t* pcm, unsigned rate, int wantCh, in
 static bool configureInstrumentPair(InstrumentPcm& in, unsigned rate, int capWant, int playWant, int period) {
     const int firstPeriods = g_cfg.instrumentPeriods >= 2 ? g_cfg.instrumentPeriods : aloop::instrumentFirstPeriods(in.ko2, g_cfg.ko2PeriodFrames, in.dev);
     for (int periods = firstPeriods; periods <= std::max(firstPeriods, 4); periods++) {
-        if (!configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh, in.periodFrames)) continue;
-        if (!configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh, in.periodFrames)) continue;
+        if (in.cap && !configureInstrumentPcm(in.cap, rate, capWant, period, periods, in.capFmt, in.capCh, in.periodFrames)) continue;
+        if (in.play && !configureInstrumentPcm(in.play, rate, playWant, period, periods, in.playFmt, in.playCh, in.periodFrames)) continue;
         in.periods = periods;
         in.rate = rate;
         return true;
@@ -355,28 +372,83 @@ static bool configureInstrument(InstrumentPcm& in, int period, int capWant, int 
         if (r > 0 && rates[r] == rates[0]) continue;
         if (configureInstrumentPair(in, rates[r], capWant, playWant, period)) return true;
     }
-    if (in.dev.rfind("hw:", 0) != 0) return false;
-    const std::string plugDev = "plug" + in.dev;
+    const bool capHw = !in.cap || in.capDev.rfind("hw:", 0) == 0;
+    const bool playHw = !in.play || in.playDev.rfind("hw:", 0) == 0;
+    if (!capHw || !playHw) return false;
+    const std::string plugCapDev = in.cap ? "plug" + in.capDev : std::string();
+    const std::string plugPlayDev = in.play ? "plug" + in.playDev : std::string();
     snd_pcm_t* plugCap = nullptr;
     snd_pcm_t* plugPlay = nullptr;
-    if (snd_pcm_open(&plugCap, plugDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) != 0 ||
-        snd_pcm_open(&plugPlay, plugDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) != 0) {
+    if ((in.cap && snd_pcm_open(&plugCap, plugCapDev.c_str(), SND_PCM_STREAM_CAPTURE, 0) != 0) ||
+        (in.play && snd_pcm_open(&plugPlay, plugPlayDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) != 0)) {
         if (plugCap) snd_pcm_close(plugCap);
         if (plugPlay) snd_pcm_close(plugPlay);
         return false;
     }
-    snd_pcm_close(in.cap);
-    snd_pcm_close(in.play);
+    if (in.cap) snd_pcm_close(in.cap);
+    if (in.play) snd_pcm_close(in.play);
     in.cap = plugCap;
     in.play = plugPlay;
     if (!configureInstrumentPair(in, (unsigned)g_cfg.sampleRate, capWant, playWant, period)) return false;
-    fprintf(stderr, "[audio] %s runs neither %d nor 44100 Hz natively -- using %s, ALSA resamples\n",
-            in.dev.c_str(), g_cfg.sampleRate, plugDev.c_str());
-    in.dev = plugDev;
+    fprintf(stderr, "[audio] %s runs neither %d nor 44100 Hz natively -- using plug devices, ALSA resamples\n",
+            in.dev.c_str(), g_cfg.sampleRate);
+    if (in.cap) in.capDev = plugCapDev;
+    if (in.play) in.playDev = plugPlayDev;
+    in.dev = in.play ? in.playDev : in.capDev;
     return true;
 }
 
 static aloop::InstrumentRoute<InstrumentPcm> g_instrumentRoute{nullptr};
+
+static std::atomic<bool> g_inAlsaWait{false};
+static std::atomic<bool> g_droppingStalledStreams{false};
+static std::atomic<bool> g_reopenRequested{false};
+static std::atomic<bool> g_bootQuiet{false};
+static constexpr int kStallReopenMs = 250;
+static constexpr int kStallWatchStepMs = 50;
+static constexpr int kBootDoneCheckMs = 1000;
+static constexpr const char* kBootDonePath = "/run/aloop/boot-done";
+static constexpr float kReprimeQuietPeak = 3.1622777e-5f;
+static constexpr double kReprimeQuietSeconds = 0.5;
+static constexpr double kDacShareOfLatencyTrim = 0.5;
+static constexpr int kPlaybackRoomWaitMs = 100;
+
+static void watchAudioStalls() {
+    uint64_t lastCount = audioLoopCount().load(std::memory_order_relaxed);
+    int stuckMs = 0;
+    int bootCheckMs = 0;
+    while (g_running.load()) {
+        struct timespec step{0, (long)kStallWatchStepMs * 1000000L};
+        nanosleep(&step, nullptr);
+        if (!g_bootQuiet.load(std::memory_order_relaxed) && (bootCheckMs += kStallWatchStepMs) >= kBootDoneCheckMs) {
+            bootCheckMs = 0;
+            if (access(kBootDonePath, F_OK) == 0) g_bootQuiet.store(true, std::memory_order_release);
+        }
+        const uint64_t count = audioLoopCount().load(std::memory_order_relaxed);
+        if (count != lastCount || g_reopenRequested.load(std::memory_order_acquire)) {
+            lastCount = count;
+            stuckMs = 0;
+            continue;
+        }
+        if ((stuckMs += kStallWatchStepMs) < kStallReopenMs) continue;
+        stuckMs = 0;
+        g_droppingStalledStreams.store(true);
+        g_reopenRequested.store(true);
+        if (g_inAlsaWait.load()) {
+            if (const InstrumentPcm* act = g_instrumentRoute.active()) {
+                if (act->cap) snd_pcm_drop(act->cap);
+                if (act->play) snd_pcm_drop(act->play);
+            }
+        }
+        g_droppingStalledStreams.store(false);
+    }
+}
+
+static void noteInstrumentShape(const InstrumentPcm& in) {
+    g_telem.instrumentShape = (int)shapeOf(in);
+    snprintf(g_telem.instrumentCapture, sizeof g_telem.instrumentCapture, "%s", in.cap ? in.capDev.c_str() : "");
+    snprintf(g_telem.instrumentPlayback, sizeof g_telem.instrumentPlayback, "%s", in.play ? in.playDev.c_str() : "");
+}
 
 struct PlaybackPacing {
     int ring = 0;
@@ -387,6 +459,11 @@ struct PlaybackPacing {
 };
 
 static PlaybackPacing playbackPacingOf(const InstrumentPcm& in, int block, int gateConfig) {
+    if (!in.play) {
+        PlaybackPacing none;
+        none.paced = false;
+        return none;
+    }
     snd_pcm_uframes_t ringFrames = 0;
     snd_pcm_uframes_t periodFrames = 0;
     if (snd_pcm_get_params(in.play, &ringFrames, &periodFrames) < 0 || ringFrames == 0) {
@@ -414,7 +491,7 @@ static constexpr int kStandbyRetryFollows = 5;
 
 static bool sameInstrumentShape(const InstrumentPcm& a, const InstrumentPcm& b) {
     return a.rate == b.rate && a.periods == b.periods && a.capCh == b.capCh && a.playCh == b.playCh &&
-           a.capFmt == b.capFmt && a.playFmt == b.playFmt;
+           a.capFmt == b.capFmt && a.playFmt == b.playFmt && shapeOf(a) == shapeOf(b);
 }
 
 static void closeInstrumentPcm(InstrumentPcm* in) {
@@ -429,14 +506,31 @@ static void instrumentChannelWants(int& capWant, int& playWant) {
     playWant = g_cfg.stereoOut && capWant < 4 ? 4 : capWant;
 }
 
+static bool openInstrumentDirections(InstrumentPcm& in) {
+    in.cap = nullptr;
+    in.play = nullptr;
+    const int capErr = in.capDev.empty() ? -ENOENT : snd_pcm_open(&in.cap, in.capDev.c_str(), SND_PCM_STREAM_CAPTURE, 0);
+    if (capErr < 0) in.cap = nullptr;
+    const int playErr = in.playDev.empty() ? -ENOENT : snd_pcm_open(&in.play, in.playDev.c_str(), SND_PCM_STREAM_PLAYBACK, 0);
+    if (playErr < 0) in.play = nullptr;
+    const bool usable = (in.cap || in.play) && (capErr >= 0 || directionAbsent(capErr)) && (playErr >= 0 || directionAbsent(playErr));
+    if (usable) return true;
+    if (in.cap) snd_pcm_close(in.cap);
+    if (in.play) snd_pcm_close(in.play);
+    in.cap = nullptr;
+    in.play = nullptr;
+    return false;
+}
+
 static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
     const InstrumentPcm* act = g_instrumentRoute.active();
     InstrumentPcm* in = new InstrumentPcm;
     in->dev = "hw:" + cardId + ",0";
+    in->capDev = in->dev;
+    in->playDev = in->dev;
     in->ko2 = aloop::deviceIsKo2(in->dev, g_cfg.ko2DeviceMatch);
     const int period = aloop::instrumentPeriodFrames(in->ko2, g_cfg.ko2PeriodFrames, g_cfg.blockSize);
-    bool ok = snd_pcm_open(&in->cap, in->dev.c_str(), SND_PCM_STREAM_CAPTURE, 0) == 0 &&
-              snd_pcm_open(&in->play, in->dev.c_str(), SND_PCM_STREAM_PLAYBACK, 0) == 0;
+    bool ok = openInstrumentDirections(*in);
     if (ok && act) {
         ok = configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, period) && sameInstrumentShape(*in, *act);
         if (!ok)
@@ -454,6 +548,22 @@ static InstrumentPcm* openStandbyInstrument(const std::string& cardId) {
     }
     in->cardId = cardId;
     return in;
+}
+
+static bool reopenInstrument(InstrumentPcm& in) {
+    const InstrumentPcm was = in;
+    if (in.cap) snd_pcm_close(in.cap);
+    if (in.play) snd_pcm_close(in.play);
+    in.cap = nullptr;
+    in.play = nullptr;
+    if (!openInstrumentDirections(in)) return false;
+    const int period = aloop::instrumentPeriodFrames(in.ko2, g_cfg.ko2PeriodFrames, g_cfg.blockSize);
+    if (configureInstrumentPair(in, was.rate, was.capCh, was.playCh, period) && sameInstrumentShape(in, was)) return true;
+    if (in.cap) snd_pcm_close(in.cap);
+    if (in.play) snd_pcm_close(in.play);
+    in.cap = nullptr;
+    in.play = nullptr;
+    return false;
 }
 
 static void raiseKo2IrqThread(const InstrumentPcm& route) {
@@ -482,8 +592,11 @@ static void raiseKo2IrqThread(const InstrumentPcm& route) {
     fprintf(stderr, "[irq] ohci usb%d host IRQ thread -> SCHED_FIFO 90\n", bus);
 }
 
+static const char* const kShapeNames[] = { "duplex", "split", "playback", "capture" };
+
 static void announceInstrumentRoute(const InstrumentPcm& route) {
-    fprintf(stderr, "[audio] instrument route: %s\n", route.dev.c_str());
+    fprintf(stderr, "[audio] instrument route: %s (%s: capture %s, playback %s)\n", route.dev.c_str(), kShapeNames[(int)shapeOf(route)],
+            route.cap ? route.capDev.c_str() : "none", route.play ? route.playDev.c_str() : "none");
     if (route.ko2) fprintf(stderr, "[input] KO2 is the instrument: its capture is kept out of the master and cue mix\n");
     raiseKo2IrqThread(route);
 }
@@ -616,7 +729,7 @@ static void* worker(void*) {
     bool rawFeedWide = false;
     std::vector<float> loopRecordBuf((size_t)N, 0.0f);
     std::vector<float> recordTapBuf((size_t)N, 0.0f);
-    std::vector<float> masterPhaseBuf((size_t)N, 0.0f);
+    std::vector<double> masterPhaseBuf((size_t)N, 0.0);
     std::vector<float> freeXposeBuf((size_t)N, 0.0f);
     std::vector<float> xposeNoteBuf[kTransposeVoices];
     std::vector<float> xposeGateBuf[kTransposeVoices];
@@ -839,11 +952,10 @@ static void* worker(void*) {
 #ifdef ALOOP_HAVE_ALSA
     snd_pcm_t* cap = g_instrument.cap;
     snd_pcm_t* play = g_instrument.play;
-    if (!cap || !play) {
+    if (!cap && !play) {
         fprintf(stderr, "[audio] shut down before an instrument interface opened\n");
     } else {
-        snd_pcm_prepare(cap);
-        snd_pcm_prepare(play);
+        noteInstrumentShape(g_instrument);
 
         snd_pcm_t* otgPlay = nullptr;
         bool otgReady = false;
@@ -917,21 +1029,33 @@ static void* worker(void*) {
             return primed;
         };
         auto startFillFrames = [&]() { return pacing.paced ? pacing.gate : pacing.ring; };
-        auto restartDuplex = [&]() {
-            snd_pcm_drop(cap);
-            snd_pcm_drop(play);
-            snd_pcm_prepare(cap);
-            snd_pcm_prepare(play);
-            snd_pcm_start(cap);
-            primePlayback(startFillFrames());
+        aloop::BlockClock blockClock;
+        blockClock.configure((double)g_cfg.sampleRate);
+        int64_t framesTimed = 0;
+        struct StreamStart { int prepCap; int prepPlay; int primed; bool linked; };
+        auto startStreams = [&](bool dropFirst) {
+            if (dropFirst) {
+                if (cap) snd_pcm_drop(cap);
+                if (play) snd_pcm_drop(play);
+            }
+            StreamStart s{ cap ? snd_pcm_prepare(cap) : 0, play ? snd_pcm_prepare(play) : 0, 0, false };
+            s.linked = cap && play && snd_pcm_link(cap, play) == 0;
+            if (cap && !s.linked) snd_pcm_start(cap);
+            if (play) s.primed = primePlayback(startFillFrames());
+            if (s.linked) {
+                if (snd_pcm_state(cap) != SND_PCM_STATE_RUNNING) snd_pcm_start(cap);
+                snd_pcm_unlink(cap);
+            }
+            g_telem.streamsLinked = s.linked;
+            blockClock.restart();
+            return s;
         };
+        auto restartDuplex = [&]() { startStreams(true); };
         auto startDuplex = [&]() {
-            const int prepCap = snd_pcm_prepare(cap);
-            const int prepPlay = snd_pcm_prepare(play);
-            const int startCap = snd_pcm_start(cap);
-            const int primed = primePlayback(startFillFrames());
-            fprintf(stderr, "[audio] instrument start: %d of %d frames primed, %s (ring %d, period %d, gate %d, setpoint %d; prepare %d %d, capture start %d)\n",
-                    primed, startFillFrames(), pacing.paced ? "paced to the gate" : "held by the ring", pacing.ring, pacing.period, pacing.gate, pacing.setpoint, prepCap, prepPlay, startCap);
+            const StreamStart s = startStreams(false);
+            fprintf(stderr, "[audio] instrument start: %d of %d frames primed, %s (ring %d, period %d, gate %d, setpoint %d; prepare %d %d, streams %s)\n",
+                    s.primed, startFillFrames(), pacing.paced ? "paced to the gate" : "held by the ring", pacing.ring, pacing.period, pacing.gate, pacing.setpoint,
+                    s.prepCap, s.prepPlay, s.linked ? "started together" : "started apart");
         };
         auto playFillFrames = [&]() {
             const snd_pcm_sframes_t avail = snd_pcm_avail_update(play);
@@ -941,6 +1065,8 @@ static void* worker(void*) {
         struct QueueNow {
             int frames = 0;
             snd_pcm_sframes_t delay = 0;
+            double micros = 0.0;
+            bool running = false;
         };
         std::vector<uint8_t> pcmStatusStorage(snd_pcm_status_sizeof(), 0);
         snd_pcm_status_t* const pcmStatus = reinterpret_cast<snd_pcm_status_t*>(pcmStatusStorage.data());
@@ -952,7 +1078,12 @@ static void* worker(void*) {
             const snd_pcm_sframes_t avail = (snd_pcm_sframes_t)snd_pcm_status_get_avail(pcmStatus);
             const snd_pcm_sframes_t queued = pcm == play ? pacing.ring - avail : avail;
             now.frames = (int)std::max<snd_pcm_sframes_t>(0, queued);
-            now.delay = state == SND_PCM_STATE_RUNNING ? snd_pcm_status_get_delay(pcmStatus) : queued;
+            now.running = state == SND_PCM_STATE_RUNNING;
+            now.delay = now.running ? snd_pcm_status_get_delay(pcmStatus) : queued;
+            snd_htimestamp_t stamp{};
+            snd_pcm_status_get_htstamp(pcmStatus, &stamp);
+            if (stamp.tv_sec == 0 && stamp.tv_nsec == 0) clock_gettime(CLOCK_MONOTONIC, &stamp);
+            now.micros = (double)stamp.tv_sec * 1e6 + (double)stamp.tv_nsec * 1e-3;
             return now;
         };
         auto captureBacklogFrames = [&]() {
@@ -987,6 +1118,10 @@ static void* worker(void*) {
                 primePlayback(pacing.gate);
                 return;
             }
+            if (!cap) {
+                primePlayback(std::max(0, pacing.ring - N - playFillFrames()));
+                return;
+            }
             const int backlog = captureBacklogFrames();
             dropCaptureFrames(aloop::ringOverflowFrames(pacing.ring, N, backlog));
             primePlayback(aloop::ringRefillFrames(pacing.ring, N, backlog));
@@ -1000,6 +1135,14 @@ static void* worker(void*) {
         };
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
+        std::thread(watchAudioStalls).detach();
+        bool reprimeDue = false;
+        bool reprimeAllowed = true;
+        int quietBlocks = 0;
+        const int quietBlocksForReprime = (int)(kReprimeQuietSeconds * g_cfg.sampleRate / N);
+        aloop::SoftKneeCounts masterKnee;
+        aloop::SoftKneeCounts cueKnee;
+        aloop::MirrorWriteBackoff mirrorBackoff;
         while (g_running.load()) {
             std::atomic<uint64_t>& loopCount = audioLoopCount();
             loopCount.store(loopCount.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
@@ -1013,12 +1156,44 @@ static void* worker(void*) {
                     adaptiveGate = adaptiveGateFor(pacing);
                     gateFixed = gateFixedFor(pacing);
                     g_telem.playbackGateSamples = (float)pacing.gate;
+                    noteInstrumentShape(*next);
                     restartDuplex();
                     lostTime.streamBroke();
                 }
             }
+            if (g_reopenRequested.load(std::memory_order_acquire)) {
+                while (g_droppingStalledStreams.load()) {}
+                InstrumentPcm* stalled = g_instrumentRoute.active();
+                const bool reopened = stalled && reopenInstrument(*stalled);
+                cap = stalled ? stalled->cap : nullptr;
+                play = stalled ? stalled->play : nullptr;
+                if (reopened) {
+                    g_telem.stallReopens++;
+                    restartDuplex();
+                } else {
+                    g_telem.reopenFailures++;
+                    g_instrumentRoute.markFailed();
+                }
+                duplexServo.reset();
+                lostTime.streamBroke();
+                g_debugTap.mark(DebugTap::kCaptureXrun);
+                g_reopenRequested.store(false, std::memory_order_release);
+            }
+            if (!cap && !play) {
+                sleepFrames(N, g_cfg.sampleRate);
+                continue;
+            }
+            if (reprimeDue) {
+                reprimeDue = false;
+                reprimeAllowed = false;
+                restartDuplex();
+                duplexServo.reset();
+                lostTime.streamBroke();
+                g_telem.reprimes++;
+            }
+            const bool duplex = cap && play;
             const bool fxLoaded = g_fxLoaded.load(std::memory_order_acquire);
-            pacePlayback();
+            if (duplex) pacePlayback();
             timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
             if (haveLastReadTs) {
                 double gapMs = (nowTs.tv_sec - lastReadTs.tv_sec) * 1000.0 + (nowTs.tv_nsec - lastReadTs.tv_nsec) / 1e6 - pacedMs;
@@ -1030,58 +1205,92 @@ static void* worker(void*) {
             lastReadTs = nowTs;
             haveLastReadTs = true;
             pacedMs = 0.0;
-            const int lateFrames = gateFixed ? 0 : aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
-            pacedFrames = 0;
-            discardCapture();
-            timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
-            const int dropCap = pacing.paced ? duplexServo.captureDrop() : 0;
-            snd_pcm_sframes_t r = snd_pcm_readi(cap, capRaw.data(), N + dropCap);
-            timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
-            {
-                double readMs = (readEndTs.tv_sec - readStartTs.tv_sec) * 1000.0 + (readEndTs.tv_nsec - readStartTs.tv_nsec) / 1e6;
-                if (readMs > kStallMs) g_telem.stallReadi++;
-                if (readMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
-                    fprintf(stderr, "[diag-gap] t=%ld.%03ld readi ITSELF took=%.3fms (expected ~%.3fms)\n",
-                            (long)readEndTs.tv_sec, readEndTs.tv_nsec / 1000000, readMs, kExpectedPeriodMs);
+            int lateFrames = 0;
+            int dropCap = 0;
+            snd_pcm_sframes_t r = N;
+            int capBacklog = 0;
+            snd_pcm_sframes_t capDelayFrames = 0;
+            int64_t lostFrames = 0;
+            double blockOutputMicros = (double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec * 1e-3;
+            if (cap) {
+                lateFrames = gateFixed || !duplex ? 0 : aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
+                pacedFrames = 0;
+                if (duplex) discardCapture();
+                timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
+                dropCap = duplex && pacing.paced ? duplexServo.captureDrop() : 0;
+                g_inAlsaWait.store(true);
+                r = snd_pcm_readi(cap, capRaw.data(), N + dropCap);
+                g_inAlsaWait.store(false);
+                timespec readEndTs; clock_gettime(CLOCK_MONOTONIC, &readEndTs);
+                {
+                    double readMs = (readEndTs.tv_sec - readStartTs.tv_sec) * 1000.0 + (readEndTs.tv_nsec - readStartTs.tv_nsec) / 1e6;
+                    if (readMs > kStallMs) g_telem.stallReadi++;
+                    if (readMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
+                        fprintf(stderr, "[diag-gap] t=%ld.%03ld readi ITSELF took=%.3fms (expected ~%.3fms)\n",
+                                (long)readEndTs.tv_sec, readEndTs.tv_nsec / 1000000, readMs, kExpectedPeriodMs);
+                    }
                 }
-            }
-            if (r < 0) {
-                g_telem.xruns++;
-                g_telem.xrunsCapture++;
-                captureXrunLastBlock = true;
-                lostTime.streamBroke();
-                duplexServo.reset();
-                g_debugTap.mark(DebugTap::kCaptureXrun);
-                if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
-                if (g_cfg.duplexRestart) {
-                    restartDuplex();
+                if (r < 0) {
+                    g_telem.xruns++;
+                    g_telem.xrunsCapture++;
+                    captureXrunLastBlock = true;
+                    if (quietBlocks > 0) reprimeAllowed = true;
+                    lostTime.streamBroke();
+                    duplexServo.reset();
+                    blockClock.restart();
+                    g_debugTap.mark(DebugTap::kCaptureXrun);
+                    if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
+                    if (g_cfg.duplexRestart) {
+                        restartDuplex();
+                    } else if (play) {
+                        if (playConcealed) std::fill(playFloat.begin(), playFloat.end(), 0.0f);
+                        else aloop::concealMirror(playFloat.data(), playLast.data(), N, playCh);
+                        playConcealed = true;
+                        floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+                        const snd_pcm_sframes_t cw = snd_pcm_writei(play, playRaw.data(), N);
+                        if (cw < 0) snd_pcm_recover(play, (int)cw, 1);
+                        if (!pacing.paced) primePlayback(pacing.ring - playFillFrames());
+                    }
+                    observeGate(lateFrames, true);
+                    continue;
+                }
+                const QueueNow capNow = queueNow(cap);
+                capBacklog = capNow.frames;
+                capDelayFrames = capNow.delay;
+                lostFrames = lostTime.settle(capNow.micros * 1e-6 * g_cfg.sampleRate - capBacklog, audioSampleCount);
+                if (!play && capNow.running) {
+                    blockClock.observe(framesTimed, capNow.micros - (double)(capBacklog + r) * 1e6 / g_cfg.sampleRate);
+                    blockOutputMicros = blockClock.microsAt(framesTimed);
+                    framesTimed += r;
+                }
+                if (dropCap > 0) {
+                    pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
+                    aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), N, capCh);
                 } else {
-                    if (playConcealed) std::fill(playFloat.begin(), playFloat.end(), 0.0f);
-                    else aloop::concealMirror(playFloat.data(), playLast.data(), N, playCh);
-                    playConcealed = true;
-                    floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
-                    const snd_pcm_sframes_t cw = snd_pcm_writei(play, playRaw.data(), N);
-                    if (cw < 0) snd_pcm_recover(play, (int)cw, 1);
-                    if (!pacing.paced) primePlayback(pacing.ring - playFillFrames());
+                    pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
                 }
-                observeGate(lateFrames, true);
-                continue;
+            } else {
+                if (pacing.paced) {
+                    pacePlayback();
+                } else {
+                    g_inAlsaWait.store(true);
+                    const int waited = snd_pcm_wait(play, kPlaybackRoomWaitMs);
+                    g_inAlsaWait.store(false);
+                    if (waited < 0 && snd_pcm_recover(play, waited, 1) < 0) g_instrumentRoute.markFailed();
+                }
+                const QueueNow room = queueNow(play);
+                lostFrames = lostTime.settle(room.micros * 1e-6 * g_cfg.sampleRate + room.frames, audioSampleCount);
             }
-            const QueueNow capNow = queueNow(cap);
-            const int capBacklog = capNow.frames;
-            timespec backlogTs; clock_gettime(CLOCK_MONOTONIC, &backlogTs);
-            const int64_t lostFrames = lostTime.settle(((double)backlogTs.tv_sec + (double)backlogTs.tv_nsec * 1e-9) * g_cfg.sampleRate - capBacklog, audioSampleCount);
             audioSampleCount += lostFrames;
             g_telem.skippedFrames += (uint64_t)lostFrames;
-            const snd_pcm_sframes_t capDelayFrames = capNow.delay;
-            if (dropCap > 0) {
-                pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
-                aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), N, capCh);
-            } else {
-                pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
-            }
             rawFeedLen = N + dropCap;
             rawFeedWide = dropCap > 0;
+            if (play && blockClock.primed()) {
+                const int trimSamples = g_cfg.latencyTrimSamples + g_liveLatencyTrimSamples.load(std::memory_order_relaxed);
+                blockOutputMicros = blockClock.microsAt(framesTimed) + kDacShareOfLatencyTrim * (double)trimSamples * 1e6 / g_cfg.sampleRate;
+            }
+            g_telem.blockOutputUs = blockOutputMicros;
+            g_telem.outputLatencyUs = blockOutputMicros - ((double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec * 1e-3);
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N; i++) {
                     const float* frame = capFloat.data() + (size_t)i * capCh;
@@ -1398,9 +1607,7 @@ static void* worker(void*) {
                         tempoStableBlocks = bpmChanged ? 0 : (tempoStableBlocks + 1);
                         const int kTempoStableBlocksThreshold = (int)(g_cfg.sampleRate / (double)N);
 
-                        timespec nowTs{};
-                        clock_gettime(CLOCK_MONOTONIC, &nowTs);
-                        const double nowMicros = (double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec / 1e3;
+                        const double nowMicros = blockOutputMicros;
                         bool haveLinkTarget = false;
                         double linkTargetSamples = 0.0;
                         if (awaitingImposeRebase && linkSnap.rebaseSeq != imposeRebaseSeqAtRequest) awaitingImposeRebase = false;
@@ -1482,10 +1689,7 @@ static void* worker(void*) {
                     g_telem.masterPhaseBeats = (float)(masterPhaseSamples / beatLenSamplesShared);
                     g_telem.masterPhaseSamples = masterPhaseSamples;
                     if (g_link && recordedBeatsValid) {
-                        timespec phaseTs{};
-                        clock_gettime(CLOCK_MONOTONIC, &phaseTs);
-                        g_link->publishLoopPhase((int64_t)phaseTs.tv_sec * 1000000 + phaseTs.tv_nsec / 1000,
-                                                 masterPhaseSamples / beatLenSamplesShared, (double)recordedBeatsShared);
+                        g_link->publishLoopPhase((int64_t)blockOutputMicros, masterPhaseSamples / beatLenSamplesShared, (double)recordedBeatsShared);
                     }
 
                     float recordedBpmForQuantum = recordedBpmVal;
@@ -1535,7 +1739,7 @@ static void* worker(void*) {
                                                      gateModeNow, gatePeriodBeats, gateRamp01, (double)masterLen };
                     aloop::fillGrooveBlock(groove, N, masterPhaseBuf.data(), grooveGateBuf.data(), gateMin, gateMax);
                 } else {
-                    std::fill(masterPhaseBuf.begin(), masterPhaseBuf.end(), 0.0f);
+                    std::fill(masterPhaseBuf.begin(), masterPhaseBuf.end(), 0.0);
                     std::fill(grooveGateBuf.begin(), grooveGateBuf.end(), 1.0f);
                 }
                 g_telem.grooveGateMin = gateMin;
@@ -1551,12 +1755,10 @@ static void* worker(void*) {
                     beatNow.loopPhaseBeats = masterPhaseSamples / beatLenSamplesShared;
                     beatNow.loopBeats = (double)recordedBeatsShared;
                     beatNow.loopBeatsPerSample = masterPhaseSlope / beatLenSamplesShared;
-                    beatNow.haveLink = linkDrivingLength && linkSnap.captureMicros > 0;
+                    beatNow.haveLink = g_link && linkSnap.phaseValid && linkSnap.bpm > 1.0 && linkSnap.captureMicros > 0;
                     beatNow.freeBeatsPerSample = 1.0 / grooveBeatLen;
                     if (beatNow.haveLink) {
-                        timespec beatTs{};
-                        clock_gettime(CLOCK_MONOTONIC, &beatTs);
-                        const double sinceCapture = (double)beatTs.tv_sec + (double)beatTs.tv_nsec / 1e9 - (double)linkSnap.captureMicros / 1e6;
+                        const double sinceCapture = (blockOutputMicros - (double)linkSnap.captureMicros) * 1e-6;
                         beatNow.linkBeat = linkSnap.beat + sinceCapture * linkSnap.bpm / 60.0;
                         beatNow.linkBeatsPerSample = linkSnap.bpm / 60.0 / (double)g_cfg.sampleRate;
                     }
@@ -1735,7 +1937,11 @@ static void* worker(void*) {
             aloop::sumRecordTap(prevFiltOut.data(), prevKo2RecordBuf.data(), N, recordTapBuf.data());
             aloop::sumRecordTap(prevFiltOut.data(), prevLoopKo2Buf.data(), N, loopRecordBuf.data());
             const int samplerN = ko2Instrument ? aloop::recordFeedFrames(prevFiltOut.data(), N, rawKo2Prev.data(), rawKo2PrevLen, recordFeedBuf.data()) : N;
-            for (int i = 0; i < samplerN; i++) samplerBuf[(size_t)i] = aloop::sampleInt(ko2Instrument ? recordFeedBuf[(size_t)i] : recordTapBuf[(size_t)i]);
+            for (int i = 0; i < samplerN; i++) {
+                const float recorded = ko2Instrument ? recordFeedBuf[(size_t)i] : recordTapBuf[(size_t)i];
+                if (std::fabs(recorded) >= 1.0f) g_telem.recordFullScaleSamples++;
+                samplerBuf[(size_t)i] = aloop::sampleInt(aloop::softKneeOf(recorded));
+            }
             g_sampler->captureBlock(samplerBuf.data(), samplerN);
             for (int i = 0; i < N; i++) samplerLiveBuf[(size_t)i] = (int32_t)(prevFiltOut[(size_t)i] * 32768.0f);
             g_sampler->feedLiveGrainSource(samplerLiveBuf.data(), N);
@@ -1853,14 +2059,27 @@ static void* worker(void*) {
                 aloop::rampGainBlock(audGainNow, g_telem.sustainGate, kAudStepPerSample, gain, N);
                 aloop::mixMasterBlock(rawLoopSum.data(), loopDirectGateNow, inputFxOut.data(), mixOnlyBuf.data(), gain, master, N);
                 aloop::sumBlock(fout.data(), mixOnlyBuf.data(), cue, N);
+                const float cuePeak = aloop::absPeakBlock(cue, N);
+                const float masterPeak = aloop::absPeakBlock(master, N);
+                aloop::softKneeBlock(master, N, masterPeak, masterKnee);
+                aloop::softKneeBlock(cue, N, cuePeak, cueKnee);
+                g_telem.masterKneeSamples = masterKnee.kneeSamples;
+                g_telem.masterFullScaleSamples = masterKnee.fullScaleSamples;
+                g_telem.cueFullScaleSamples = cueKnee.fullScaleSamples;
                 if (g_debugTap.recording()) {
                     for (int i = 0; i < N; i++)
                         g_debugTap.push(master[i], synthBuf[(size_t)i], rawLoopSum[(size_t)i] * loopDirectGateNow * gain[i], inputFxOut[(size_t)i] * gain[i]);
                 }
                 aloop::interleaveOutput(master, stereoOut ? master : cue, cue, playFloat.data(), N, playCh);
                 if (otgReady) aloop::mirrorToInt16(master, otgBuf.data(), N, wireCh);
-                g_telem.outPeak = aloop::absPeakBlock(cue, N);
-                g_telem.masterPeak = aloop::absPeakBlock(master, N);
+                g_telem.outPeak = cuePeak;
+                g_telem.masterPeak = masterPeak;
+                bool playing = false;
+                for (int lp = 0; lp < AudioThread::Telemetry::kLoopers && !playing; lp++) playing = g_telem.looperPlay[lp] || g_telem.looperRec[lp];
+                const bool quiet = !playing && cuePeak < kReprimeQuietPeak && masterPeak < kReprimeQuietPeak &&
+                                   g_telem.synthVoices == 0 && g_sampler->activeVoices() == 0;
+                quietBlocks = quiet ? quietBlocks + 1 : 0;
+                if (quietBlocks >= quietBlocksForReprime && reprimeAllowed && play && g_bootQuiet.load(std::memory_order_acquire)) reprimeDue = true;
             }
             if (g_telem.synthLate != tapLateSeen) {
                 tapLateSeen = g_telem.synthLate;
@@ -1869,10 +2088,9 @@ static void* worker(void*) {
             g_debugTap.endBlock();
 #endif
 
-            const QueueNow playNow = queueNow(play);
-            const snd_pcm_sframes_t playDelayFrames = playNow.delay;
-            const int playFillBefore = playNow.frames;
-            timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
+            snd_pcm_sframes_t w = N;
+            snd_pcm_sframes_t playDelayFrames = 0;
+            int playFillBefore = 0;
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N; i++) {
                     const float* frame = playFloat.data() + (size_t)i * playCh;
@@ -1887,47 +2105,60 @@ static void* worker(void*) {
                             signalCapPeak[0], signalCapPeak[1], signalPlayPeak[0], signalPlayPeak[1],
                             (unsigned long long)g_telem.xruns);
             }
-            if (playConcealed) {
-                aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
-                playConcealed = false;
-            }
-            const bool seamInsert = pacing.paced && duplexServo.playbackInsert() > 0;
-            if (seamInsert) {
-                aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);
-                floatToPcm(playFloatWide.data(), playFmt, playRawWide.data(), (N + 1) * playCh);
-            } else {
-                floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
-            }
-            snd_pcm_sframes_t w = seamInsert ? snd_pcm_writei(play, playRawWide.data(), N + 1) : snd_pcm_writei(play, playRaw.data(), N);
-            timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
-            {
-                double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
-                if (writeMs > kStallMs) g_telem.stallWritei++;
-                if (writeMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
-                    fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
-                }
-            }
-            if (w < 0) {
-                if (captureXrunLastBlock) {
-                    g_telem.xrunsPlaybackFollow++;
-                } else {
-                    g_telem.xruns++;
-                    g_telem.xrunsPlayback++;
-                }
-                g_debugTap.mark(DebugTap::kPlaybackXrun);
-                duplexServo.reset();
-                observeGate(lateFrames, true);
-                if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
-                if (g_cfg.duplexRestart) {
-                    restartDuplex();
-                } else if (g_cfg.playbackRefill) {
-                    refillAfterUnderrun();
+            if (play) {
+                const QueueNow playNow = queueNow(play);
+                playDelayFrames = playNow.delay;
+                playFillBefore = playNow.frames;
+                if (playNow.running) blockClock.observe(framesTimed, playNow.micros + (double)playDelayFrames * 1e6 / g_cfg.sampleRate);
+                timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
+                if (playConcealed) {
                     aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
-                    floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
-                    snd_pcm_writei(play, playRaw.data(), N);
+                    playConcealed = false;
                 }
+                const bool seamInsert = duplex && pacing.paced && duplexServo.playbackInsert() > 0;
+                if (seamInsert) {
+                    aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);
+                    floatToPcm(playFloatWide.data(), playFmt, playRawWide.data(), (N + 1) * playCh);
+                } else {
+                    floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+                }
+                g_inAlsaWait.store(true);
+                w = seamInsert ? snd_pcm_writei(play, playRawWide.data(), N + 1) : snd_pcm_writei(play, playRaw.data(), N);
+                g_inAlsaWait.store(false);
+                timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
+                {
+                    double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
+                    if (writeMs > kStallMs) g_telem.stallWritei++;
+                    if (writeMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
+                        fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
+                    }
+                }
+                if (w < 0) {
+                    if (captureXrunLastBlock) {
+                        g_telem.xrunsPlaybackFollow++;
+                    } else {
+                        g_telem.xruns++;
+                        g_telem.xrunsPlayback++;
+                    }
+                    if (quietBlocks > 0) reprimeAllowed = true;
+                    if (!cap) lostTime.streamBroke();
+                    blockClock.restart();
+                    g_debugTap.mark(DebugTap::kPlaybackXrun);
+                    duplexServo.reset();
+                    observeGate(lateFrames, true);
+                    if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
+                    if (g_cfg.duplexRestart) {
+                        restartDuplex();
+                    } else if (g_cfg.playbackRefill) {
+                        refillAfterUnderrun();
+                        aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
+                        floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
+                        snd_pcm_writei(play, playRaw.data(), N);
+                    }
+                }
+                if (w >= 0 && duplex) observeGate(lateFrames, false);
+                if (w > 0) framesTimed += w;
             }
-            if (w >= 0) observeGate(lateFrames, false);
             std::swap(playFloat, playLast);
 #ifdef ALOOP_HAVE_FAUST_LOOP
             std::swap(prevLoopSum, rawLoopSum);
@@ -1938,7 +2169,7 @@ static void* worker(void*) {
             captureXrunLastBlock = false;
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 
-            if (r > 0 && w > 0) {
+            if (duplex && r > 0 && w > 0) {
                 duplexServo.observe(capBacklog, playFillBefore);
                 g_telem.servoRoundTripSamples = (float)duplexServo.roundTripFrames();
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
@@ -1971,9 +2202,12 @@ static void* worker(void*) {
                 }
             }
 
-            if (otgReady) {
-                snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), N);
-                if (ow < 0 && ow != -EAGAIN) snd_pcm_recover(otgPlay, (int)ow, 1);
+            if (otgReady && mirrorBackoff.shouldWrite()) {
+                const snd_pcm_sframes_t ow = snd_pcm_writei(otgPlay, otgBuf.data(), N);
+                if (ow >= 0) mirrorBackoff.wrote();
+                else if (ow == -EAGAIN) mirrorBackoff.refused();
+                else snd_pcm_recover(otgPlay, (int)ow, 1);
+                g_telem.mirrorBackingOff = mirrorBackoff.backingOff();
             }
             publishTelemetry();
         }
