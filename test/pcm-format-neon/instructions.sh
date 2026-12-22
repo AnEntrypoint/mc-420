@@ -5,7 +5,7 @@ OUT=build/pcm-format-neon
 BLOCKS=1000
 mkdir -p "$OUT"
 g++ -std=c++17 -O3 -DNDEBUG -fno-math-errno -fno-trapping-math -Wall -Wextra -Werror -o "$OUT/bench" test/pcm-format-neon/bench.cpp
-echo "Instructions per 128-frame stereo block (256 samples), callgrind Ir inside one conversion call, $(g++ --version | head -n 1), $(uname -m)"
+echo "Instructions per 128-frame stereo block (256 samples), callgrind Ir inside one call of the conversion compiled on its own for a format known only at run time, $(g++ --version | head -n 1), $(uname -m)"
 echo
 echo "| format | direction | before | after |"
 echo "|---|---|---|---|"
@@ -24,3 +24,6 @@ for format in S32 S24In32 S24Packed S16 Float32; do
         echo "$row |"
     done
 done
+echo
+echo "Disassembly of the conversions after:" >&2
+objdump -d --no-show-raw-insn "$OUT/bench" | awk '/^[0-9a-f]+ <(readAfter|writeAfter)>:/ { show = 1 } /^$/ { show = 0 } show' >&2
