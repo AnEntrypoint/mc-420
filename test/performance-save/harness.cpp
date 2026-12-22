@@ -1,13 +1,16 @@
 #include "control/apc_leds.h"
 #include "storage/performance_files.h"
 #include "storage/performance_store.h"
+#include "storage/sha256.h"
 
 #include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <vector>
 
@@ -18,6 +21,10 @@ namespace {
 constexpr int kFrames = 64;
 constexpr int kBeat = 24000;
 constexpr int kPunchedLooper = LoopEngine::kLoopers - 1;
+constexpr int kDrumOnlyButton = 7;
+constexpr int kStoredDrumKey = 2;
+constexpr int kRecordedStates = kPerformanceButtons - 1;
+constexpr int kClipsPerState = 7;
 constexpr double kPi = 3.14159265358979323846;
 
 int failures = 0;
@@ -142,13 +149,138 @@ JsonValue manifestOf(const std::string& folder) {
     return v;
 }
 
-int unfinishedFolders(const std::string& mount) {
+int foldersStartingWith(const std::string& folder, const char* prefix) {
     int found = 0;
-    if (DIR* d = opendir((mount + "/" + kPerformancesFolder).c_str())) {
-        while (const dirent* e = readdir(d)) found += std::strncmp(e->d_name, ".saving-", 8) == 0;
+    if (DIR* d = opendir(folder.c_str())) {
+        while (const dirent* e = readdir(d)) found += std::strncmp(e->d_name, prefix, std::strlen(prefix)) == 0;
         closedir(d);
     }
     return found;
+}
+
+int unfinishedFolders(const std::string& mount) { return foldersStartingWith(mount + "/" + kPerformancesFolder, ".saving-"); }
+
+int removedFolders(const std::string& mount) { return foldersStartingWith(mount + "/" + kPerformancesFolder, kRemovedPrefix); }
+
+int filesIn(const std::string& folder) {
+    int found = 0;
+    if (DIR* d = opendir(folder.c_str())) {
+        while (const dirent* e = readdir(d)) found += e->d_name[0] != '.';
+        closedir(d);
+    }
+    return found;
+}
+
+JsonValue jsonFile(const std::string& path) {
+    std::string text;
+    JsonValue v;
+    if (!readTextFile(path, text) || !JsonValue::parse(text, v)) v = JsonValue{};
+    return v;
+}
+
+bool writeWhole(const std::string& path, const std::string& bytes) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    return std::fclose(f) == 0 && ok;
+}
+
+bool copyFile(const std::string& from, const std::string& to) {
+    std::string bytes;
+    return readTextFile(from, bytes, 64u << 20) && writeWhole(to, bytes);
+}
+
+std::string jsonText(const JsonValue& v) {
+    switch (v.kind) {
+        case JsonValue::Kind::Null: return "null";
+        case JsonValue::Kind::Bool: return v.truth ? "true" : "false";
+        case JsonValue::Kind::Number: return jsonNumber(v.num);
+        case JsonValue::Kind::String: return "\"" + v.str + "\"";
+        case JsonValue::Kind::Array: {
+            std::string out = "[";
+            for (size_t i = 0; i < v.items.size(); i++) out += (i ? ", " : "") + jsonText(v.items[i]);
+            return out + "]";
+        }
+        case JsonValue::Kind::Object: {
+            std::string out = "{";
+            bool first = true;
+            for (const auto& [key, value] : v.fields) {
+                out += (first ? "\"" : ", \"") + key + "\": " + jsonText(value);
+                first = false;
+            }
+            return out + "}";
+        }
+    }
+    return "null";
+}
+
+JsonValue textValue(const std::string& s) {
+    JsonValue v;
+    v.kind = JsonValue::Kind::String;
+    v.str = s;
+    return v;
+}
+
+bool rewriteAsFormat1(const std::string& from, const std::string& to, int button) {
+    if (std::system(("rm -rf '" + to + "' && cp -r '" + from + "' '" + to + "'").c_str()) != 0) return false;
+    const std::string clips = to + "/" + kClipsFolder;
+    auto rewriteKit = [&](const std::string& kitFolder) {
+        JsonValue kit = jsonFile(kitFolder + "/kit.json");
+        if (!kit.isObject() || kit.fields.count("factory")) return false;
+        auto toFile = [&](JsonValue& entry, const std::string& name) {
+            const std::string clip = entry["clip"].str;
+            entry.fields.erase("clip");
+            entry.fields["file"] = textValue(name);
+            return copyFile(clips + "/" + clip, kitFolder + "/" + name);
+        };
+        if (kit.fields.count("keys") && !toFile(kit.fields["keys"], "keys.wav")) return false;
+        for (auto& [slot, entry] : kit.fields["slots"].fields) {
+            char name[24];
+            std::snprintf(name, sizeof name, "drum-%02d.wav", std::atoi(slot.c_str()));
+            if (!toFile(entry, name)) return false;
+        }
+        return writeWhole(kitFolder + "/kit.json", jsonText(kit));
+    };
+    JsonValue manifest = jsonFile(to + "/performance.json");
+    manifest.fields["format"].num = 1;
+    manifest.fields["button"].num = button;
+    manifest.fields["order"].num = 0;
+    bool ok = rewriteKit(to + "/sampler/current");
+    for (JsonValue& entry : manifest.fields["buttons"].items) {
+        char slot[48];
+        std::snprintf(slot, sizeof slot, "/sampler/slot-%02d", (int)entry["button"].number());
+        if (entry["state"].boolean()) ok = ok && rewriteKit(to + slot);
+        if (!entry.fields.count("drum_clip")) continue;
+        mkdir((to + slot).c_str(), 0755);
+        ok = ok && copyFile(clips + "/" + entry["drum_clip"].str, to + slot + "/drum.wav");
+        entry.fields.erase("drum_clip");
+    }
+    return ok && removeTree(clips) && writeWhole(to + "/performance.json", jsonText(manifest));
+}
+
+bool sha256KnownAnswers() {
+    const std::pair<std::string, const char*> cases[] = {
+        { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+        { "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+        { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" },
+        { std::string(1000000, 'a'), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0" } };
+    for (const auto& [text, digest] : cases) {
+        Sha256 h;
+        h.add(text.data(), text.size());
+        if (h.hex() != digest) return false;
+    }
+    return true;
+}
+
+bool sameChunks(const Sampler::Clip& a, const Sampler::Clip& b) {
+    return a.loaded && b.loaded && a.origin == b.origin && a.len == b.len
+        && a.track.chunkAt(a.origin >> SamplePool::kChunkShift) == b.track.chunkAt(b.origin >> SamplePool::kChunkShift);
+}
+
+template <typename Done>
+bool waitFor(Done done) {
+    for (int i = 0; i < 5000 && !done(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return done();
 }
 
 NotePattern patternOf(int notes) {
@@ -185,6 +317,34 @@ bool startLoaded(PerformanceStore& store, Rig& rig) {
         for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.zones.looper(lp, "play") = c.playing >> lp & 1u ? 1.0f : 0.0f;
         store.releaseAdopted();
         return step == AdoptStep::Adopted;
+    }
+    return false;
+}
+
+bool adoptsOnPhraseTop(PerformanceStore& store, Rig& rig, double phaseShift) {
+    store.adopt(LooperParamSlots{});
+    int faded = 0, waited = 0;
+    bool silentBeforeTop = false;
+    for (int blocks = 0; blocks < 20000; blocks++) {
+        const PhrasePosition phrase{ rig.masterPhase + phaseShift, (double)rig.masterLen, 1.0 };
+        const AdoptStep step = store.adoptBlock(*rig.loops, rig.sampler.get(), kFrames, phrase);
+        if (step == AdoptStep::None) {
+            if (faded) return false;
+            waited++;
+            rig.block(0);
+            continue;
+        }
+        if (step == AdoptStep::Fading) {
+            faded += kFrames;
+            rig.block(0, true);
+            silentBeforeTop = rig.loops->silent();
+            continue;
+        }
+        const double top = std::fmod(phrase.phase + store.adoptedAtFrame(), phrase.length);
+        store.releaseAdopted();
+        std::printf("phrase-timed adoption: waited %d blocks, faded %d frames, top %d frames into the adopting block, phase there %g\n",
+                    waited, faded, store.adoptedAtFrame(), top);
+        return top == 0.0 && silentBeforeTop && faded >= 960 && faded < 960 + kFrames;
     }
     return false;
 }
@@ -226,9 +386,10 @@ PerformanceControls controlsOf(const Rig& rig) {
     for (float& v : c.volume) v = 0.75f;
     c.sound.envelopes = rig.sampler->envelopes();
     for (int b = 0; b < kPerformanceButtons; b++) {
-        c.button[b].hasState = true;
+        c.button[b].hasState = b != kDrumOnlyButton;
         c.button[b].sound.dials[1] = 0.1f * (float)b;
     }
+    c.button[kDrumOnlyButton].drumKey = kStoredDrumKey;
     c.patterns.resize(kPerformanceButtons + 1);
     for (NotePattern& p : c.patterns) resetPattern(p);
     c.patterns[2] = patternOf(5);
@@ -269,8 +430,10 @@ void logRecLight(const std::vector<std::pair<unsigned, uint8_t>>& changes) {
 
 int main(int argc, char** argv) {
     const std::string mount = argc > 1 ? argv[1] : "/dev/shm";
+    const bool oneSave = argc > 2 && std::string(argv[2]) == "one-save";
     samplePoolConfigure(256u << 20);
     removeTree(mount + "/" + kPerformancesFolder);
+    expect(sha256KnownAnswers(), "SHA-256 gives the published digests");
 
     Rig rig;
     PerformanceStore store(mount, 48000);
@@ -289,6 +452,9 @@ int main(int argc, char** argv) {
         rig.sampler->pushEvent(Sampler::EV_STATE_STORE, b, 0);
         rig.block(0);
     }
+    rig.sampler->pushEvent(Sampler::EV_STATE_CLEAR, kDrumOnlyButton, 0);
+    rig.sampler->pushEvent(Sampler::EV_PRESET_STORE, kDrumOnlyButton, kStoredDrumKey);
+    rig.block(0);
     const uint32_t freeBefore = samplePool().freeChunks();
 
     ApcGrid grid;
@@ -331,10 +497,11 @@ int main(int argc, char** argv) {
     const unsigned savedAt = lightClock;
     for (; lightClock < savedAt + 3500; lightClock += 33) drawLights(store.status());
     logRecLight(recLight);
-    expect(store.state() == PerformanceSave::Done, "20 loops and 10 sampler states are saved");
+    expect(store.state() == PerformanceSave::Done, "20 loops, nine sampler states and a stored drum are saved");
     expect(rising && lastPermille == 1000, "progress only rises and ends at 1000 permille");
     expect(recLight.size() > 3 && recLight.back().second == kLedOff, "the REC light blinks while saving and goes dark afterwards");
     expect(samplePool().freeChunks() == freeBefore, "the save gives back every chunk it held");
+    if (oneSave) return failures ? 1 : 0;
 
     std::vector<SavedPerformance> saved = listPerformances(mount);
     expect(saved.size() == 1 && saved[0].button == 0, "the first performance takes button 0");
@@ -346,28 +513,44 @@ int main(int argc, char** argv) {
     for (int lp = 0; lp < kPunchedLooper; lp++) loopsSame = loopFileMatchesEngine(rig, first, lp) && loopsSame;
     expect(loopsSame, "every loop file holds what the looper plays, sample for sample");
 
+    expect((int)manifest["format"].number() == kManifestFormat, "the manifest says which format it is");
+    const std::string clipFolder = first + "/" + kClipsFolder + "/";
+    auto clipFileHolds = [&](const std::string& name, const Sampler::Clip& clip) {
+        Wav wav;
+        bool same = !name.empty() && readWav(clipFolder + name, wav) && wav.bits == 16 && (int)wav.data.size() == 2 * clip.len;
+        for (int i = 0; same && i < clip.len; i++) {
+            int16_t v = 0;
+            std::memcpy(&v, &wav.data[(size_t)i * 2], 2);
+            same = (float)v == clip.track.read(clip.origin + i);
+        }
+        return same;
+    };
     bool clipsSame = true;
     for (int b = 0; b < kPerformanceButtons; b++) {
+        if (b == kDrumOnlyButton) continue;
         Sampler::Bank bank;
         bank.reserve(&samplePool());
         rig.sampler->shareStateBank(b, bank);
-        char folder[32];
-        std::snprintf(folder, sizeof folder, "/sampler/slot-%02d/", b);
-        for (int k = -1; k < 6; k++) {
-            const Sampler::Clip& clip = k < 0 ? bank.chrom : bank.drum[k];
-            char name[24];
-            if (k < 0) std::snprintf(name, sizeof name, "keys.wav");
-            else std::snprintf(name, sizeof name, "drum-%02d.wav", k);
-            Wav wav;
-            clipsSame = clipsSame && readWav(first + folder + name, wav) && wav.bits == 16 && (int)wav.data.size() == 2 * clip.len;
-            for (int i = 0; clipsSame && i < clip.len; i++) {
-                int16_t v = 0;
-                std::memcpy(&v, &wav.data[(size_t)i * 2], 2);
-                clipsSame = (float)v == clip.track.read(clip.origin + i);
-            }
-        }
+        char kitFile[48];
+        std::snprintf(kitFile, sizeof kitFile, "/sampler/slot-%02d/kit.json", b);
+        const JsonValue kit = jsonFile(first + kitFile);
+        clipsSame = clipsSame && clipFileHolds(kit["keys"]["clip"].str, bank.chrom);
+        for (int k = 0; k < 6; k++) clipsSame = clipsSame && clipFileHolds(kit["slots"][std::to_string(k).c_str()]["clip"].str, bank.drum[k]);
     }
     expect(clipsSame, "every sampler state's keys and drums are saved bit for bit");
+    const JsonValue currentKit = jsonFile(first + "/sampler/current/kit.json");
+    char lastSlot[48];
+    std::snprintf(lastSlot, sizeof lastSlot, "/sampler/slot-%02d/kit.json", kPerformanceButtons - 1);
+    const JsonValue lastStateKit = jsonFile(first + lastSlot);
+    std::string drumOnlyClip;
+    for (const JsonValue& entry : manifest["buttons"].items)
+        if ((int)entry["button"].number() == kDrumOnlyButton) drumOnlyClip = entry["drum_clip"].str;
+    std::printf("%d clip files for %d sampler states, the live bank and a stored drum\n", filesIn(clipFolder), kRecordedStates);
+    expect(filesIn(clipFolder) == kRecordedStates * kClipsPerState, "each distinct clip is written once");
+    expect(jsonText(currentKit["keys"]) == jsonText(lastStateKit["keys"]) && jsonText(currentKit["slots"]) == jsonText(lastStateKit["slots"]),
+           "the live bank names the files of the state it equals");
+    expect(!drumOnlyClip.empty() && drumOnlyClip == currentKit["slots"][std::to_string(kStoredDrumKey).c_str()]["clip"].str,
+           "a stored drum names the file of the drum it was stored from");
 
     {
         PerformanceStore restarted(mount, 48000);
@@ -395,8 +578,39 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 16; i++) { rig.block(0); loaded.block(0); }
         expect(worstLoopDifference(rig, loaded, 2 * 4 * kBeat) == 0.0f, "the other 19 loops play sample for sample as before the restart");
         expect(samplersSoundAlike(rig, loaded), "the live sampler and all ten states sound sample for sample as before the restart");
+        {
+            Sampler::Bank live;
+            live.reserve(&samplePool());
+            loaded.sampler->shareLiveBank(live);
+            Sampler::Clip stored;
+            stored.track.reserve(&samplePool(), Sampler::DRUM_MAX);
+            loaded.sampler->shareStoredDrum(kDrumOnlyButton, stored);
+            expect(restarted.loadedControls().button[kDrumOnlyButton].drumKey == kStoredDrumKey && sameChunks(stored, live.drum[kStoredDrumKey]),
+                   "a clip saved once loads once, and the stored drum shares the live drum's audio");
+        }
 
         waitForLoad(restarted, PerformanceLoad::Adopted);
+        const std::string formatOne = mount + "/" + kPerformancesFolder + "/format-one";
+        expect(rewriteAsFormat1(first, formatOne, 2), "a format 1 copy of the performance is laid out");
+        restarted.refreshList();
+        waitFor([&] { return (restarted.savedButtons() & 4u) != 0; });
+        Rig older, newer;
+        expect(restarted.load(2) && waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(restarted, older),
+               "a format 1 performance still loads");
+        waitForLoad(restarted, PerformanceLoad::Adopted);
+        expect(restarted.load(0) && waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(restarted, newer),
+               "the format 2 original loads beside it");
+        waitForLoad(restarted, PerformanceLoad::Adopted);
+        expect(samplersSoundAlike(newer, older), "and both sound sample for sample alike");
+        removeTree(formatOne);
+        restarted.refreshList();
+        waitFor([&] { return restarted.savedButtons() == 1u; });
+
+        for (const double shift : { 0.0, 17.0 }) {
+            expect(restarted.load(0) && waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Ready && adoptsOnPhraseTop(restarted, loaded, shift),
+                   "a load given the phrase fades from 960 frames before the top and lands on it");
+            waitForLoad(restarted, PerformanceLoad::Adopted);
+        }
         const std::string damaged = first + "/loops/looper04.wav";
         expect(truncate(damaged.c_str(), 1000) == 0 && restarted.load(0) && waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Failed,
                "a performance with a damaged file is refused and nothing playing changes");
@@ -443,6 +657,70 @@ int main(int argc, char** argv) {
             expect(silent == 0, "all 25 drums and the keys sound");
             expect(loudest > 8000 && loudest <= 32767, "kick, snare and bass at full velocity stay under full scale");
         }
+
+        PerformanceControls kits;
+        kits.patterns.resize(kPerformanceButtons + 1);
+        for (NotePattern& p : kits.patterns) resetPattern(p);
+        for (int k = 0; k < kFactoryKits; k++) kits.button[2 * (4 - k) + 1].hasState = true;
+        auto saveKits = [&] {
+            if (!atBoot.save(kits)) return false;
+            while (atBoot.state() == PerformanceSave::Capturing) { rig2.block(0); atBoot.captureBlock(*rig2.loops, rig2.sampler.get(), 0.0, kFrames); }
+            return waitForSave(atBoot).state == PerformanceSave::Done;
+        };
+        const std::string copies = mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder;
+        expect(saveKits(), "a performance holding the five factory kits is saved");
+        std::vector<SavedPerformance> withKits = listPerformances(mount);
+        const std::string kitPerformance = withKits.empty() ? "" : withKits.front().folder;
+        bool referenced = true;
+        std::vector<std::string> digests;
+        for (int k = 0; k < kFactoryKits; k++) {
+            char slot[48];
+            std::snprintf(slot, sizeof slot, "/sampler/slot-%02d/kit.json", 2 * (4 - k) + 1);
+            const JsonValue kit = jsonFile(kitPerformance + slot);
+            const std::string digest = kit["sha256"].str;
+            referenced = referenced && kit["factory"].str == kFactoryKitNames[k] && digest.size() == 64 && !kit["keys"].isObject();
+            digests.push_back(digest);
+            referenced = referenced && access((copies + "/" + kFactoryKitNames[k] + "-" + digest.substr(0, 16) + "/kit.json").c_str(), F_OK) == 0;
+        }
+        const JsonValue liveKit = jsonFile(kitPerformance + "/sampler/current/kit.json");
+        expect(referenced && liveKit["factory"].str == kFactoryKitNames[kFactoryKits - 1] && filesIn(kitPerformance + "/" + kClipsFolder) == 0,
+               "untouched factory kits are saved as references with their digest, and the drive keeps one copy of each");
+        struct stat copyBefore {}, copyAfter {};
+        const std::string edmCopy = copies + "/" + kFactoryKitNames[0] + "-" + (digests.empty() ? std::string() : digests[0].substr(0, 16)) + "/kit.json";
+        stat(edmCopy.c_str(), &copyBefore);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        expect(saveKits() && stat(edmCopy.c_str(), &copyAfter) == 0 && copyAfter.st_ino == copyBefore.st_ino
+               && copyAfter.st_mtim.tv_nsec == copyBefore.st_mtim.tv_nsec && copyAfter.st_mtim.tv_sec == copyBefore.st_mtim.tv_sec,
+               "a second save leaves the kept copies alone");
+        withKits = listPerformances(mount);
+        atBoot.refreshList();
+        const int kitButton = withKits.empty() ? -1 : withKits.front().button;
+        waitFor([&] { return (atBoot.savedButtons() >> kitButton & 1u) != 0; });
+        Rig rig3;
+        expect(atBoot.load(kitButton) && waitForLoad(atBoot, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(atBoot, rig3),
+               "with the kits resident the performance loads");
+        Sampler::Bank resident, loadedKit;
+        resident.reserve(&samplePool());
+        loadedKit.reserve(&samplePool());
+        rig2.sampler->shareStateBank(9, resident);
+        rig3.sampler->shareStateBank(9, loadedKit);
+        expect(sameChunks(resident.drum[0], loadedKit.drum[0]) && sameChunks(resident.chrom, loadedKit.chrom), "and its kits share the resident kits' audio");
+        waitForLoad(atBoot, PerformanceLoad::Adopted);
+        {
+            PerformanceStore noKits(mount, 48000);
+            noKits.refreshList();
+            waitFor([&] { return (noKits.savedButtons() >> kitButton & 1u) != 0; });
+            Rig rig4;
+            expect(noKits.load(kitButton) && waitForLoad(noKits, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(noKits, rig4),
+                   "without resident kits the performance loads from the drive's copies");
+            Sampler::Bank fromCopy;
+            fromCopy.reserve(&samplePool());
+            rig4.sampler->shareStateBank(9, fromCopy);
+            expect(fromCopy.drum[0].loaded && bankDigest(fromCopy) == digests[0], "and the copy holds the same audio");
+            waitForLoad(noKits, PerformanceLoad::Adopted);
+        }
+        for (const SavedPerformance& p : withKits) if (p.folder != first) removeTree(p.folder);
+        removeTree(copies);
     }
     expect(samplePool().freeChunks() == freeBefore, "the kits' chunks all come back");
     {
@@ -497,11 +775,23 @@ int main(int argc, char** argv) {
     saved = listPerformances(mount);
     expect(saved.size() == 2 && saved[0].button == 1 && saved[1].folder == first, "the second performance takes button 1");
 
-    expect(store.remove(0), "the first performance is deleted");
-    while (store.savedButtons() & 1u) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    auto settled = [&] { return waitFor([&] { return !store.busy(); }); };
+    expect(store.remove(0) && settled(), "the first performance is deleted");
     saved = listPerformances(mount);
-    std::string gone;
-    expect(saved.size() == 1 && saved[0].button == 1 && access(first.c_str(), F_OK) != 0 && unfinishedFolders(mount) == 0, "only that folder is gone");
+    const std::string second = saved.empty() ? "" : saved[0].folder;
+    expect(saved.size() == 1 && saved[0].button == 1 && access(first.c_str(), F_OK) != 0 && unfinishedFolders(mount) == 0
+           && removedFolders(mount) == 1 && store.canRestoreRemoved(), "only that folder is gone, kept hidden for an undo");
+    expect(store.restoreRemoved() && settled() && access(first.c_str(), F_OK) == 0 && removedFolders(mount) == 0 && store.savedButtons() == 3u
+           && !store.canRestoreRemoved() && !store.restoreRemoved(), "an undo brings it back on its button, and then there is nothing to undo");
+    expect(store.remove(0) && settled() && store.remove(1) && settled() && removedFolders(mount) == 1 && store.savedButtons() == 0u,
+           "after two deletes only the newer one is kept");
+    expect(store.restoreRemoved() && settled() && access(second.c_str(), F_OK) == 0 && access(first.c_str(), F_OK) != 0 && store.savedButtons() == 2u,
+           "an undo then brings back the newer delete only");
+    expect(store.remove(1) && settled() && store.canRestoreRemoved(), "a delete before a save can still be undone");
+    store.save(controlsOf(rig));
+    while (store.state() == PerformanceSave::Capturing) { rig.block(0); store.captureBlock(*rig.loops, rig.sampler.get(), (double)rig.phase[kFrames - 1], kFrames); }
+    expect(waitForSave(store).state == PerformanceSave::Done && removedFolders(mount) == 0 && !store.canRestoreRemoved() && settled() && !store.restoreRemoved(),
+           "the next save empties the trash");
 
     std::vector<SavedPerformance> full;
     for (int i = 0; i < 12; i++) full.insert(full.begin(), SavedPerformance{ "", i + 1, buttonForNewPerformance(full) });
