@@ -1,0 +1,80 @@
+name: storage
+
+on:
+  push:
+    paths:
+      - 'src/storage/**'
+      - 'test/usb-storage/**'
+      - 'test/performance-save/**'
+      - 'test/netboot-fetch/factory-kits.sh'
+      - 'test/netboot-fetch/kit_wait.cpp'
+      - 'test/netboot-fetch/flaky_server.py'
+      - 'src/dsp/loop_engine.h'
+      - 'src/dsp/loop_engine.cpp'
+      - 'src/dsp/sample_pool.h'
+      - 'src/dsp/sample_pool.cpp'
+      - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/note_pattern.h'
+      - 'src/control/sampler_sound.h'
+      - 'src/control/apc_leds.h'
+      - 'src/control/apc_leds.cpp'
+      - 'assets/factory-kits/**'
+      - '.github/workflows/storage.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: storage-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  usb-recorder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mount a tmpfs drive
+        run: M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
+      - name: The USB recorder writes the samples it was given
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src -o usb-convert test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp
+          ./usb-convert "$RUNNER_TEMP/usb"
+      - name: On a full ring the USB recorder drops the incoming block, and a stalled drive write holds neither audio nor control
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src -Wl,--wrap=write -o usb-overflow test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
+          ./usb-overflow "$RUNNER_TEMP/usb"
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          g++ -std=c++17 -O1 -g -fsanitize=thread -pthread -I src -Wl,--wrap=write -o usb-overflow-tsan test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
+          ./usb-overflow-tsan "$RUNNER_TEMP/usb"
+
+  performance-save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zlib, dosfstools and strace
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends zlib1g-dev dosfstools strace
+      - name: Mount a tmpfs drive
+        run: M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
+      - name: REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows
+        run: |
+          SANITIZE="-fsanitize=address,undefined" sh test/performance-save/run.sh "$RUNNER_TEMP/usb"
+          dd if=/dev/zero of="$RUNNER_TEMP/stick.img" bs=1M count=512 status=none
+          mkfs.vfat -F 32 "$RUNNER_TEMP/stick.img" >/dev/null
+          mkdir -p "$RUNNER_TEMP/stick"; sudo mount -o loop,uid="$(id -u)" "$RUNNER_TEMP/stick.img" "$RUNNER_TEMP/stick"
+          sh test/performance-save/run.sh "$RUNNER_TEMP/stick"
+      - name: One REC save makes one syncfs, two fsyncs of the performances folder and one rename, on tmpfs and on FAT
+        run: |
+          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/usb"
+          sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/stick"
+
+  factory-kits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zlib and busybox
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends zlib1g-dev busybox
+      - name: Factory kits arrive from a server that fails twice, after the old one-minute give-up, and the store reads them on arrival
+        run: |
+          g++ -std=c++17 -O1 -pthread -I src -o kit-wait test/netboot-fetch/kit_wait.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz
+          sh test/netboot-fetch/factory-kits.sh ./kit-wait
