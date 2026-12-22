@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=995866d2203424f8dfbf681e770408d5ff64b300">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=355d2e27aca7abd9724e6114b385ce70e5cd54c7">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -228,14 +228,69 @@
       <td style="text-align: right">about 60 k</td>
       <td style="text-align: right">5 %</td>
     </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code>, idle / noise / all ten effects on</td>
+      <td style="text-align: right">26.7 k / 34.1 k / 35.5 k</td>
+      <td style="text-align: right">unchanged</td>
+      <td style="text-align: right">2 to 3 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>, one instance, idle / both effects on (two instances run, and only while it is engaged)</td>
+      <td style="text-align: right">14.6 k / 14.6 k</td>
+      <td style="text-align: right">unchanged</td>
+      <td style="text-align: right">1 % each</td>
+    </tr>
   </tbody>
 </table>
+
+<p>The LV2 rows are ARM instructions of the shipped CI bundles, not host counts: <code class="language-plaintext highlighter-rouge">tools/efficiency/arm/count.sh</code> traces them under <code class="language-plaintext highlighter-rouge">qemu-aarch64</code> with <code class="language-plaintext highlighter-rouge">lv2-run.c</code> as the host. They are 1 to 3 % each, so no change to them is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).</p>
 
 <p>Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (<code class="language-plaintext highlighter-rouge">KO_PROFILE</code>, before this change; libc and libm names are approximate and the shim’s own cost is included): Faust pre stage 24.5 %, <code class="language-plaintext highlighter-rouge">worker()</code> itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.</p>
 
 <p>Control threads, share of one host core, before and now: MIDI clock 1.10 to 0.20 %, MIDI input 1.13 to 0.20 % quiet and 3.87 to 2.43 % at 1000 messages a second (ADR-091, ADR-092).</p>
 
-<p>Open: the LV2 effect bundles and the Surge synth are not in the host process, so they have no row; memory, boot time and image services are not measured yet.</p>
+<p>Memory that <code class="language-plaintext highlighter-rouge">mlockall</code> pins, besides the sample pool:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>what</th>
+      <th style="text-align: right">before</th>
+      <th style="text-align: right">now</th>
+      <th>how it was read</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>waveshaper and sinc tables in the binary’s <code class="language-plaintext highlighter-rouge">.bss</code></td>
+      <td style="text-align: right">17.0 MB</td>
+      <td style="text-align: right">2.9 MB</td>
+      <td><code class="language-plaintext highlighter-rouge">size</code> on the shipped aarch64 binaries before and after c7f44b3a</td>
+    </tr>
+    <tr>
+      <td>audio thread stack</td>
+      <td style="text-align: right">16 MB</td>
+      <td style="text-align: right">1 MB</td>
+      <td>the deepest thread of five long jams touched 44 KB; no shipped ARM function has a 4 KB frame</td>
+    </tr>
+    <tr>
+      <td>synth note arena (8 MB on the Orange Pi already)</td>
+      <td style="text-align: right">16 MB</td>
+      <td style="text-align: right">8 MB</td>
+      <td>CI’s ARM bench holds 8 voices on every engine in 4 MB and fails on one fallback</td>
+    </tr>
+    <tr>
+      <td>aloop’s own heap</td>
+      <td style="text-align: right">1.6 MB</td>
+      <td style="text-align: right">1.6 MB</td>
+      <td>massif, no synth in that build</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Boot: aloop no longer waits for DHCP or sshd’s host key (ADR-095). Without a DHCP server that was about 18 s.</p>
+
+<p>Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.</p>
 
 
       </section>

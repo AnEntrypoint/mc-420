@@ -81,9 +81,24 @@ One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At
 | Faust home stage, pre and post, noise input | 172.4 k | 157.2 k | 12 % |
 | loop engine, two loopers playing | 31.6 k | 31.6 k | 2 % |
 | pitch shifter, one engine | about 60 k | about 60 k | 5 % |
+| `guitar_lofi_fx.lv2`, idle / noise / all ten effects on | 26.7 k / 34.1 k / 35.5 k | unchanged | 2 to 3 % |
+| `delayverb.lv2`, one instance, idle / both effects on (two instances run, and only while it is engaged) | 14.6 k / 14.6 k | unchanged | 1 % each |
+
+The LV2 rows are ARM instructions of the shipped CI bundles, not host counts: `tools/efficiency/arm/count.sh` traces them under `qemu-aarch64` with `lv2-run.c` as the host. They are 1 to 3 % each, so no change to them is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
 
 Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (`KO_PROFILE`, before this change; libc and libm names are approximate and the shim's own cost is included): Faust pre stage 24.5 %, `worker()` itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.
 
 Control threads, share of one host core, before and now: MIDI clock 1.10 to 0.20 %, MIDI input 1.13 to 0.20 % quiet and 3.87 to 2.43 % at 1000 messages a second (ADR-091, ADR-092).
 
-Open: the LV2 effect bundles and the Surge synth are not in the host process, so they have no row; memory, boot time and image services are not measured yet.
+Memory that `mlockall` pins, besides the sample pool:
+
+| what | before | now | how it was read |
+| --- | ---: | ---: | --- |
+| waveshaper and sinc tables in the binary's `.bss` | 17.0 MB | 2.9 MB | `size` on the shipped aarch64 binaries before and after c7f44b3a |
+| audio thread stack | 16 MB | 1 MB | the deepest thread of five long jams touched 44 KB; no shipped ARM function has a 4 KB frame |
+| synth note arena (8 MB on the Orange Pi already) | 16 MB | 8 MB | CI's ARM bench holds 8 voices on every engine in 4 MB and fails on one fallback |
+| aloop's own heap | 1.6 MB | 1.6 MB | massif, no synth in that build |
+
+Boot: aloop no longer waits for DHCP or sshd's host key (ADR-095). Without a DHCP server that was about 18 s.
+
+Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.
