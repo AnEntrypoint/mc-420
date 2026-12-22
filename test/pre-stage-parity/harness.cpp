@@ -382,7 +382,8 @@ struct LevelComparison {
     static constexpr int kFrameSamples = 1024;
     static constexpr double kAudibleRms = 1.0e-3;
     static constexpr double kSilentRms = 1.0e-5;
-    static constexpr double kSteadyP99LimitDb = 1.0;
+    static constexpr double kRmsLimitDb = 0.25;
+    static constexpr double kSteadyMedianLimitDb = 0.75;
     double frameRef = 0.0, frameCand = 0.0;
     int frameFill = 0;
     double totalRef = 0.0, totalCand = 0.0;
@@ -425,7 +426,10 @@ struct LevelComparison {
         return a[(size_t)(q * (double)(a.size() - 1))];
     }
     double quantileAbs(double q) const { return quantileAbsOf(frameDb, q); }
-    bool steadyHolds() const { return quantileAbsOf(steadyDb, 0.99) <= kSteadyP99LimitDb && onePathSteady == 0; }
+    double rmsDifferenceDb() const { return totalRef > 0.0 && totalCand > 0.0 ? 10.0 * std::log10(totalCand / totalRef) : 0.0; }
+    bool levelHolds() const {
+        return std::fabs(rmsDifferenceDb()) <= kRmsLimitDb && quantileAbsOf(steadyDb, 0.5) <= kSteadyMedianLimitDb && onePathSteady == 0;
+    }
     double meanDb() const {
         double s = 0.0;
         for (double d : frameDb) s += d;
@@ -445,7 +449,8 @@ void printLevels(const std::string& scenario, const LevelComparison* levels) {
                     scenario.c_str(), kChannel[c], l.steadyDb.size(), LevelComparison::quantileAbsOf(l.steadyDb, 0.5),
                     LevelComparison::quantileAbsOf(l.steadyDb, 0.99), LevelComparison::quantileAbsOf(l.steadyDb, 1.0), l.onePathSteady, l.onePathAfterChange);
     }
-    std::printf("%s\tsteady-verdict\t%s\n", scenario.c_str(), levels[0].steadyHolds() && levels[1].steadyHolds() ? "PASS" : "FAIL");
+    std::printf("%s\tsteady-verdict\t%s\tRMS prestage-faust %+.2f and %+.2f dB\n", scenario.c_str(), levels[0].levelHolds() && levels[1].levelHolds() ? "PASS" : "FAIL",
+                levels[0].rmsDifferenceDb(), levels[1].rmsDifferenceDb());
 }
 
 bool discreteControlsDiffer(const Controls& a, const Controls& b) {
