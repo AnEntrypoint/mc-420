@@ -150,6 +150,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " instrument_device_match = %199[^\n\r]", s) == 1) cfg.instrumentDeviceMatch = aloop::cleanMatchValue(s);
         else if (sscanf(line, " ko2_device_match = %199[^\n\r]", s) == 1) cfg.ko2DeviceMatch = aloop::cleanMatchValue(s);
         else if (sscanf(line, " ko2_period_frames = %d", &v) == 1) cfg.ko2PeriodFrames = v;
+        else if (sscanf(line, " instrument_periods = %d", &v) == 1) cfg.instrumentPeriods = v;
         else if (sscanf(line, " midi_clock = %d", &v) == 1) cfg.midiClockOut = (v != 0);
         else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
