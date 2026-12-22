@@ -106,6 +106,7 @@ private:
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runPlayingLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    bool runRecordingLooper(Looper& L, int n, const Inputs& in, float* solo);
     void finishPlayingBlock(Looper& L, int n, bool silent, const float* out, float* solo, float* loopSum);
     static bool renderPositions(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
     static bool anySounding(const float* out, int n);
