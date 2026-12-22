@@ -94,6 +94,47 @@ phrase. Each press toggles the mode. The mode is written to
 `/run/aloop/quant_mode`, so it survives a service restart and CLEAR_ALL; a
 reboot returns to the exponent list. Telemetry reports `quant_all_beats`.
 
+## Pad 30: free play, note repeat and arp, or sequence
+
+Pads 30 and 38 are in the same column as the quant pad, above input pad 22 (ADR-105). Each press of pad 30 steps to the next mode:
+
+| light | mode | what the keys do |
+| --- | --- | --- |
+| red | free play | play as always |
+| yellow | note repeat and arp | held drum keys strike together on every step; held keys of the keys sample, the granulator or the synth are played one after another |
+| green | sequence | play at once and are recorded into a 16-beat pattern, which then repeats; more keys add to it |
+
+The pattern goes on playing in red and yellow, so an arp can be played over it. Only green records keys and sound dials. While the pattern is stopped the light blinks, and the next press starts the pattern again without changing the mode.
+
+Steps and patterns follow the first loop, as every other loop does. Before there is a loop they follow the Link beat. Drums, the keys sample and the granulator start on the exact sample; the synth starts within 16 samples (0.3 ms), because it renders in blocks of 32. Keys that would drive pitch-lock (no synth, no sample on the key, granulator off) are not repeated or recorded.
+
+STOP ALL and CLEAR ALL stop the pattern and keep it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
+
+## Pad 38: the dials set the arp and the pattern
+
+A tap puts the eight dials on the parameters below, and another tap gives them back; so does any FX bank pad or the synth gesture. A **double tap** (within 0.4 s) stops the arp, empties the pattern and sets every parameter back to its default. The dials stay where they were before the first tap.
+
+| dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
+| --- | --- | --- |
+| 1 (48) | rate: 4, 2, 1, 2/3, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 beat; starts at 1/4 beat (sixteenths) | length: 1, 2, 3, 4, 6, 8, 12, 16 beats; starts at 16 |
+| 2 (49) | gate: how much of the step a note lasts, 5 to 100%; starts at half | note length: a quarter to four times as played; the centre is as played |
+| 3 (50) | swing: every second step later, up to full triplet swing | swing |
+| 4 (51) | octaves, 1 to 4 | quantise strength, from as played to exactly on the grid; starts at as played |
+| 5 (54) | direction: up, down, up and down, random, as played | quantise grid: 1, 1/2, 1/3, 1/4, 1/6, 1/8 beat; starts at 1/4 |
+| 6 (55) | latch (upper half): released keys go on until the next chord | record on (upper half) or off |
+| 7 (57) | accent: notes off the beat get quieter | accent |
+| 8 (53) | transpose, 24 semitones down to 24 up; the centre is none | transpose |
+
+Drum keys ignore octaves and transpose. Quantise, swing, note length and transpose change how the pattern plays and never what was recorded, so turning them back restores it.
+
+Dial moves are recorded too, and repeat with the pattern. In green that is every sound dial of every FX bank and of the synth. On the parameters page it is every dial except latch, length and record, whenever a pattern plays. Turning a dial that has a recorded move replaces the move from there on, for as long as the dial is turned. A pattern holds 512 notes and 1024 dial positions.
+
+Light: yellow while the dials are on this page. While a pattern plays it also flashes red on the pattern's first beat and green on every fourth beat after it.
+
+## Drum button: a double tap clears all 25 drums
+
+Two presses of the drum button (note 66) within 0.4 s, with no drum recorded in between, empty all 25 drum slots. A drum that is sounding fades out over 10 ms. The keys sample, stored sampler states and stored drums stay.
+
 ## Input pads 14 and 22: processed-and-looped or passthrough-only
 
 Pads 14 (input 1, the beeper) and 22 (input 2) sit immediately left of the beat pads, beside the metronome at 15. Each press toggles that input between:

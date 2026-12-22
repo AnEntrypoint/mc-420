@@ -302,7 +302,7 @@ void Telemetry::publish() {
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
         t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate,
         (unsigned long long)t.synthArenaFallbacks,
-        t.playMode, t.patternNotes, t.patternPoints, decimals.fixed(t.patternBeat, 3), t.patternStopped ? "true" : "false",
+        t.playMode, t.patternNotes, t.patternPoints, decimals.fixed(t.patternBeat, 5), t.patternStopped ? "true" : "false",
         (unsigned)t.patternOnsets, (unsigned)t.patternDropped, decimals.fixed(t.patternWorstLateSamples, 3),
         t.gridBeatIndex, decimals.fixed(t.masterPhaseBeats, 5),
         decimals.fixed(t.masterLenSamples, 1), decimals.fixed(t.recordedBeats, 3),

@@ -45,7 +45,7 @@ def poll():
               'rt': s['alsa_roundtrip_samples'], 'servo': s['servo_roundtrip_samples'], 'bias': s['latency_bias_samples'], 'xr': s['xruns'],
               'skip': s.get('skipped_frames', 0), 'free': s['pool']['free'], 'midi_us': s['midi']['max_input_us'], 'led_us': s['midi']['max_led_us'],
               'led_def': s['midi']['led_deferred'], 'ev': s['midi']['events'], 'clk': s.get('midi_clock'), 'busy': s['core_busy'], 'bpm': s['link']['bpm'],
-              'drops': s['pool']['exhausted'], 'rss': rss})
+              'drops': s['pool']['exhausted'], 'rss': rss, 'pl': s.get('play')})
         time.sleep(max(0.0, 0.1 - (time.monotonic_ns() - begun) * 1e-9))
 
 
@@ -108,6 +108,9 @@ def clear():
     owned.clear()
     time.sleep(0.6)
     first_loop()
+    if playing_pattern:
+        tap(PLAY_MODE)
+        did('pattern_resumed')
 
 
 def overdub():
@@ -236,6 +239,57 @@ def sampler_note():
         tap(PADS[i], 0.02)
 
 
+PLAY_MODE = 30
+playing_pattern = False
+
+
+def wait_for(ok, seconds):
+    limit = time.monotonic() + seconds
+    while time.monotonic() < limit and not ok(latest['play']):
+        time.sleep(0.02)
+
+
+def record_pattern():
+    global playing_pattern
+    tap(PLAY_MODE)
+    tap(PLAY_MODE)
+    wait_for(lambda p: p['mode'] == 2, 1)
+    wait_for(lambda p: 0.5 < p['beat'] < 1.5, 20)
+    did('pattern_take')
+    struck = 0
+    while latest['play']['beat'] < 14.0:
+        send(0x91, 48 + rng.randrange(25), rng.randrange(40, 127))
+        struck += 1
+        send(0xB0, 48, rng.randrange(0, 60))
+        time.sleep(beat_s * rng.uniform(0.3, 0.7))
+        for n in range(48, 73):
+            send(0x81, n, 0)
+        time.sleep(beat_s * rng.uniform(0.2, 0.6))
+    tap(PLAY_MODE)
+    playing_pattern = True
+    time.sleep(0.3)
+    did('pattern_ready', struck=struck, notes=latest['play']['notes'], points=latest['play']['points'])
+
+
+def arp():
+    tap(PLAY_MODE)
+    wait_for(lambda p: p['mode'] == 1, 1)
+    chord = rng.sample(range(48, 73), rng.randrange(1, 5))
+    for n in chord:
+        send(0x91, n, 100)
+    time.sleep(0.25)
+    did('arp_down', keys=len(chord))
+    time.sleep(rng.uniform(6.0, 14.0))
+    did('arp_up')
+    time.sleep(0.05)
+    for n in chord:
+        send(0x81, n, 0)
+    tap(PLAY_MODE)
+    tap(PLAY_MODE)
+    wait_for(lambda p: p['mode'] == 0, 1)
+    time.sleep(0.3)
+
+
 pid = int(sys.argv[5])
 threading.Thread(target=poll, daemon=True).start()
 while 'loopers' not in latest:
@@ -255,6 +309,9 @@ end = time.monotonic() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
 if os.environ.get('KO_PUNCH_AROUND_STOP') == '1':
     moves.append((punch_around_stop, 40))
+if os.environ.get('KO_PLAY') == '1':
+    record_pattern()
+    moves.append((arp, 14))
 next_note = time.monotonic() + 30
 clear_every = [float(v) for v in os.environ.get('KO_CLEAR_EVERY', '240,420').split(',')]
 next_clear = time.monotonic() + rng.uniform(*clear_every)
