@@ -18,6 +18,7 @@ void SurgeSynth::modWheel(int) {}
 void SurgeSynth::sustain(bool) {}
 void SurgeSynth::setDial(int, int, float) {}
 void SurgeSynth::setEngaged(bool) {}
+void SurgeSynth::noteGraphWork(double, double) {}
 void SurgeSynth::render(float* out, int n) {
     for (int i = 0; i < n; i++) out[i] = 0.0f;
 }

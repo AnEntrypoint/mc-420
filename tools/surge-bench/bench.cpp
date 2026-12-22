@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     g_buf.assign((size_t)block, 0.0f);
+    s.setInlineProbe(false);
     if (argc > 5 && atoi(argv[5]) > 0) s.startWorker(-1, 0, block);
     s.setWaitForWorker(true);
     s.setEngaged(true);

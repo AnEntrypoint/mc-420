@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <optional>
+#include <sched.h>
 #if defined(__SSE2__)
 #include <xmmintrin.h>
 #endif
@@ -60,6 +62,16 @@ constexpr float kQuietSkipSeconds = 1.0f;
 constexpr float kQuietPeak = 1e-5f;
 constexpr float kSendTailSeconds = 12.0f;
 constexpr double kLateGraceFraction = 0.15;
+constexpr double kInlineLimitMargin = 0.9;
+constexpr double kInlineLimitFloor = 0.05;
+constexpr double kP999 = 0.999;
+constexpr int kProbeChord[SurgeSynth::kProbeVoices] = {48, 55, 60, 64, 67, 71, 74, 79};
+
+double threadCpuNs() {
+    timespec t{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double)t.tv_sec * 1e9 + (double)t.tv_nsec;
+}
 
 float logLerp(float lo, float hi, float t) { return lo * std::pow(hi / lo, t); }
 
@@ -232,8 +244,9 @@ struct SurgeSynth::Impl {
 SurgeSynth::SurgeSynth() = default;
 
 SurgeSynth::~SurgeSynth() {
+    m_stop.store(true, std::memory_order_release);
+    if (m_probe.joinable()) m_probe.join();
     if (m_threaded) {
-        m_stop.store(true, std::memory_order_release);
         sem_post(&m_go);
         pthread_join(m_thread, nullptr);
         sem_destroy(&m_go);
@@ -307,7 +320,9 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
         return false;
     }
     m_threaded = true;
+    m_timedLagBlocks = m_depth;
     fprintf(stderr, "[synth] rendering on core %d, %d blocks ahead of %d-sample blocks\n", core, m_depth, blockFrames);
+    if (m_inlineProbe) m_probe = std::thread([this, core, blockFrames] { probeInlineHeadroom(core, blockFrames); });
     return true;
 }
 
@@ -346,7 +361,7 @@ bool SurgeSynth::init(float sampleRate, int maxVoices) {
     m_pos = m_blockSize;
     m_gainStep = 1.0f / (0.01f * sampleRate);
     m_impl = std::move(impl);
-    fprintf(stderr, "[synth] surge engine ready: %d-sample blocks, %d voices, %.0f Hz\n", m_blockSize, maxVoices, sampleRate);
+    if (m_announces) fprintf(stderr, "[synth] surge engine ready: %d-sample blocks, %d voices, %.0f Hz\n", m_blockSize, maxVoices, sampleRate);
     return true;
 }
 
@@ -442,6 +457,15 @@ void SurgeSynth::render(float* out, int n) {
         renderDirect(out, n, queueEnds());
         return;
     }
+    const QueueEnds now = queueEnds();
+    const uint32_t lagRing = (uint32_t)m_timedLagBlocks + 1;
+    m_timedSeen[m_renderCalls % lagRing] = now.timed;
+    m_renderCalls++;
+    if (!m_inline && (m_inlineWanted || m_inlineForced) && !m_fallenBack && quiescentForInline(now)) enterInline();
+    if (m_inline) {
+        renderInline(out, n, QueueEnds{ now.untimed, m_timedSeen[m_renderCalls % lagRing] });
+        return;
+    }
     const int slot = m_callSlot;
     if (m_pending[slot]) {
         bool done;
@@ -468,9 +492,16 @@ void SurgeSynth::render(float* out, int n) {
         m_pending[slot] = false;
         deliver(out, n, m_work[m_consumeSeq % m_depth].data());
         m_consumeSeq++;
+    } else if (m_refilled < m_refillBlocks) {
+        refillGap(out, n);
     } else {
         for (int i = 0; i < n; i++) out[i] = m_delivered[(size_t)i] = 0.0f;
     }
+    postNextJob();
+}
+
+void SurgeSynth::postNextJob() {
+    const int slot = m_callSlot;
     m_callSlot = (m_callSlot + 1) % m_depth;
     const QueueEnds ends = queueEnds();
     const bool queued = ends.untimed != m_tail.load(std::memory_order_relaxed) || ends.timed != m_timedTail.load(std::memory_order_relaxed);
@@ -479,6 +510,18 @@ void SurgeSynth::render(float* out, int n) {
     m_postSeq++;
     m_pending[slot] = true;
     sem_post(&m_go);
+}
+
+void SurgeSynth::refillGap(float* out, int n) {
+    const int gapSamples = m_refillBlocks * n;
+    const bool reversed = m_refilled % 2 == 0;
+    for (int i = 0; i < n; i++) {
+        const int src = reversed ? n - 1 - i : i;
+        const int remaining = gapSamples - 1 - (m_refilled * n + i);
+        out[i] = m_delivered[(size_t)src] * (float)remaining / (float)gapSamples;
+    }
+    m_refilled++;
+    m_concealed = true;
 }
 
 void SurgeSynth::deliver(float* out, int n, const float* src) {
@@ -499,7 +542,7 @@ void SurgeSynth::govern(double seconds, int n) {
     m_loadAvg += 0.05 * (load - m_loadAvg);
     m_loadFast += 0.25 * (load - m_loadFast);
     m_loadPublished.store((float)m_loadAvg, std::memory_order_relaxed);
-    double limit = m_threaded ? kThreadedLoadLimit : kInlineLoadLimit;
+    double limit = m_inline ? m_inlineLimit : (m_threaded ? kThreadedLoadLimit : kInlineLoadLimit);
     SurgeSynthesizer* s = m_impl->surge.get();
     if (m_cooldown > 0) {
         m_cooldown--;
@@ -551,9 +594,11 @@ bool SurgeSynth::skipsWithoutRender(QueueEnds ends) const {
 
 void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
     const bool timed = !skipsWithoutRender(ends);
+    m_lastRenderNs = 0.0;
     std::chrono::steady_clock::time_point started{};
     if (timed) started = std::chrono::steady_clock::now();
-    rtarena::Scope arenaScope;
+    std::optional<rtarena::Scope> arenaScope;
+    if (m_arenaRender) arenaScope.emplace();
     drain(ends.untimed);
     SurgeSynthesizer* s = m_impl->surge.get();
     bool idle = m_gain == 0.0f && m_gainTarget == 0.0f;
@@ -609,7 +654,127 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
     if (!voicesSounding && !notesScheduled && pk < kQuietPeak) m_quietSamples += n;
     else m_quietSamples = 0;
     m_voices.store(s->getNonUltrareleaseVoices(0), std::memory_order_relaxed);
-    if (timed) govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
+    if (!timed) return;
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    m_lastRenderNs = seconds * 1e9;
+    if (m_governs) govern(seconds, n);
+}
+
+bool SurgeSynth::quiescentForInline(QueueEnds now) const {
+    for (int k = 0; k < m_depth; k++) if (m_pending[k]) return false;
+    if (m_inlineForced) return true;
+    const bool queued = now.untimed != m_tail.load(std::memory_order_relaxed) || now.timed != m_timedTail.load(std::memory_order_relaxed);
+    return !queued && m_workerIdle.load(std::memory_order_acquire);
+}
+
+double SurgeSynth::inlineLoadLimit() const {
+    if (m_graphP999Ns < 0.0 || m_periodNs <= 0.0) return kInlineLoadLimit;
+    const double share = kInlineLimitMargin * (kInlineShareOfPeriod - m_graphP999Ns / m_periodNs);
+    return std::clamp(share, kInlineLimitFloor, kThreadedLoadLimit);
+}
+
+void SurgeSynth::enterInline() {
+    m_inline = true;
+    m_inlineForced = false;
+    m_concealed = false;
+    m_inlineLimit = inlineLoadLimit();
+    m_inlinePublished.store(true, std::memory_order_relaxed);
+}
+
+void SurgeSynth::renderInline(float* out, int n, QueueEnds due) {
+    const uint32_t timedTail = m_timedTail.load(std::memory_order_relaxed);
+    if ((int32_t)(due.timed - timedTail) < 0) due.timed = timedTail;
+    renderDirect(out, n, due);
+    const double graphNs = m_graphP999Ns > 0.0 ? m_graphP999Ns : 0.0;
+    const bool overBudget = m_lastRenderNs > 0.0 && m_periodNs > 0.0 && m_lastRenderNs + graphNs > kInlineShareOfPeriod * m_periodNs;
+    if (overBudget || m_fallbackForced) fallBackToWorker(out, n);
+}
+
+void SurgeSynth::fallBackToWorker(const float* lastOut, int n) {
+    std::copy(lastOut, lastOut + n, m_delivered.begin());
+    m_concealed = false;
+    m_inline = false;
+    m_inlineWanted = false;
+    m_fallbackForced = false;
+    m_fallenBack = true;
+    m_refillBlocks = m_depth - 1;
+    m_refilled = 0;
+    m_inlinePublished.store(false, std::memory_order_relaxed);
+    m_inlineFallbacks.fetch_add(1, std::memory_order_relaxed);
+    postNextJob();
+}
+
+double SurgeSynth::graphWindowP999Ns() const {
+    const uint32_t rank = (uint32_t)std::ceil(kP999 * (double)m_graphCount);
+    uint32_t below = 0;
+    for (int b = 0; b < kGraphBins; b++) {
+        below += m_graphBins[b];
+        if (below >= rank) return (double)(b + 1) * m_periodNs / (double)kGraphBins;
+    }
+    return m_periodNs;
+}
+
+void SurgeSynth::noteGraphWork(double graphNs, double periodNs) {
+    if (periodNs <= 0.0) return;
+    m_periodNs = periodNs;
+    const int bin = std::clamp((int)(graphNs / periodNs * (double)kGraphBins), 0, kGraphBins - 1);
+    m_graphBins[bin]++;
+    if (++m_graphCount < (uint32_t)std::ceil(kGraphWindowSeconds * 1e9 / periodNs)) return;
+    const double windowNs = graphWindowP999Ns();
+    std::fill(m_graphBins, m_graphBins + kGraphBins, 0u);
+    m_graphCount = 0;
+    m_graphP999Ns = std::max(windowNs, m_graphPrevWindowNs);
+    m_graphPrevWindowNs = windowNs;
+    m_graphP999Published.store(m_graphP999Ns, std::memory_order_relaxed);
+    if (m_inline) m_inlineLimit = inlineLoadLimit();
+    decideInline();
+}
+
+void SurgeSynth::decideInline() {
+    if (m_inlineDecided || !m_threaded) return;
+    const double probeNs = m_probeP999Ns.load(std::memory_order_acquire);
+    if (probeNs < 0.0) return;
+    m_inlineDecided = true;
+    m_inlineWanted = probeNs + m_graphP999Ns < kInlineShareOfPeriod * m_periodNs;
+}
+
+void SurgeSynth::probeInlineHeadroom(int core, int blockFrames) {
+    sched_param normal{};
+    pthread_setschedparam(pthread_self(), SCHED_OTHER, &normal);
+    if (core >= 0) {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(core, &set);
+        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    }
+    flushDenormals();
+    auto probe = std::make_unique<SurgeSynth>();
+    probe->m_announces = false;
+    probe->m_governs = false;
+    probe->m_arenaRender = false;
+    probe->m_inlineProbe = false;
+    probe->setRandomSeed(m_seed);
+    if (!probe->init(m_sampleRate, m_maxVoices)) {
+        m_probeP999Ns.store(HUGE_VAL, std::memory_order_release);
+        return;
+    }
+    probe->setEngaged(true);
+    for (int note : kProbeChord) probe->noteOn(note, 100);
+    std::vector<float> block((size_t)blockFrames, 0.0f);
+    std::vector<double> blockNs;
+    blockNs.reserve(kProbeBlocks);
+    for (int b = 0; b < kProbeBlocks; b++) {
+        if (m_stop.load(std::memory_order_acquire)) return;
+        const double started = threadCpuNs();
+        probe->render(block.data(), blockFrames);
+        blockNs.push_back(threadCpuNs() - started);
+    }
+    std::sort(blockNs.begin(), blockNs.end());
+    const size_t rank = (size_t)std::ceil(kP999 * (double)blockNs.size());
+    const double p999 = blockNs[rank > 0 ? rank - 1 : 0];
+    m_probeP999Ns.store(p999, std::memory_order_release);
+    fprintf(stderr, "[synth] inline probe: %d-note chord, %d voices, p99.9 %.1f us per %d-sample block on core %d\n",
+            kProbeVoices, m_maxVoices, p999 / 1000.0, blockFrames, core);
 }
 
 float SurgeSynth::absPeak(const float* x, int n) {

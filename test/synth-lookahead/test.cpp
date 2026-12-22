@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +11,9 @@
 #include <ctime>
 #include <thread>
 #include <vector>
+#if defined(__SSE2__)
+#include <xmmintrin.h>
+#endif
 
 namespace {
 
@@ -22,6 +26,28 @@ constexpr uint32_t kStallJob = 10;
 constexpr uint32_t kSeed = 7570;
 constexpr float kSilentSends = 0.0f;
 constexpr float kDefaultSpace = -1.0f;
+constexpr int kDepth = aloop::SurgeSynth::kMaxDepth;
+constexpr int kFallbackCall = 200;
+constexpr int kNoteCall = 40;
+constexpr double kLightGraphShare = 0.05;
+constexpr double kHeavyGraphShare = 0.49;
+constexpr double kOverloadGraphShare = 0.6;
+constexpr int kProbeWaitSeconds = 120;
+
+enum class Path { Direct, Worker, Inline };
+
+const char* nameOf(Path p) { return p == Path::Direct ? "direct" : (p == Path::Worker ? "worker depth 3" : "inline"); }
+
+void flushDenormalsLikeTheAudioThread() {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24);
+    __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+#elif defined(__SSE2__)
+    _mm_setcsr(_mm_getcsr() | 0x8040);
+#endif
+}
 
 void scriptEvents(aloop::SurgeSynth& s, int call) {
     if (call == 0) { s.noteOn(60, 100); s.noteOn(67, 100); }
@@ -30,9 +56,22 @@ void scriptEvents(aloop::SurgeSynth& s, int call) {
     if (call == 300) s.noteOn(55, 110);
 }
 
+struct Options {
+    int depth = kDepth;
+    bool waitForWorker = true;
+    long workerStallNs = 0;
+    float space = kSilentSends;
+    bool neighbourStall = false;
+    bool inlineRender = false;
+    int fallbackAtCall = -1;
+};
+
 struct Run {
     std::vector<float> out;
     uint32_t late = 0;
+    uint64_t fallbacks = 0;
+    bool inlineAtEnd = false;
+    bool threadedAtEnd = false;
     bool ready = false;
 };
 
@@ -45,20 +84,22 @@ void waitNextPeriod(timespec& next) {
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 }
 
-Run run(int depth, bool waitForWorker, long workerStallNs, float space, bool neighbourStall) {
+Run run(const Options& o) {
     Run r;
     aloop::SurgeSynth s;
-    s.setDepth(depth);
+    s.setDepth(o.depth);
     s.setRandomSeed(kSeed);
+    s.setInlineProbe(false);
     if (!s.init(kRate, 4)) return r;
     s.setEngaged(true);
-    if (space >= 0.0f) s.setDial(0, 7, space);
-    s.setWaitForWorker(waitForWorker);
-    if (workerStallNs > 0) s.setWorkerStall(kStallJob, workerStallNs);
+    if (o.space >= 0.0f) s.setDial(0, 7, o.space);
+    s.setWaitForWorker(o.waitForWorker);
+    if (o.workerStallNs > 0) s.setWorkerStall(kStallJob, o.workerStallNs);
     if (!s.startWorker(-1, 0, kBlock)) return r;
+    if (o.inlineRender) s.forceInline();
     std::atomic<bool> stop{false};
     std::thread neighbour;
-    if (neighbourStall) {
+    if (o.neighbourStall) {
         neighbour = std::thread([&stop] {
             timespec sleep3ms{0, 3000000};
             while (!stop.load(std::memory_order_relaxed)) nanosleep(&sleep3ms, nullptr);
@@ -69,31 +110,60 @@ Run run(int depth, bool waitForWorker, long workerStallNs, float space, bool nei
     clock_gettime(CLOCK_MONOTONIC, &next);
     for (int c = 0; c < kCalls; c++) {
         scriptEvents(s, c);
+        if (c == o.fallbackAtCall) s.forceInlineFallback();
         s.render(&r.out[(size_t)c * kBlock], kBlock);
         waitNextPeriod(next);
     }
     stop.store(true, std::memory_order_relaxed);
     if (neighbour.joinable()) neighbour.join();
     r.late = s.lateBlocks();
+    r.fallbacks = s.inlineFallbacks();
+    r.inlineAtEnd = s.inlineRender();
+    r.threadedAtEnd = s.threaded();
     r.ready = true;
     return r;
 }
 
-double rmsOf(const std::vector<float>& v) {
+Options paced(int depth, bool waitForWorker, long workerStallNs, float space, bool neighbourStall) {
+    Options o;
+    o.depth = depth;
+    o.waitForWorker = waitForWorker;
+    o.workerStallNs = workerStallNs;
+    o.space = space;
+    o.neighbourStall = neighbourStall;
+    return o;
+}
+
+double rmsOf(const float* v, size_t n) {
     double acc = 0.0;
-    for (float x : v) acc += (double)x * x;
-    return std::sqrt(acc / (double)v.size());
+    for (size_t i = 0; i < n; i++) acc += (double)v[i] * v[i];
+    return std::sqrt(acc / (double)(n ? n : 1));
+}
+
+double peakOf(const std::vector<float>& v) {
+    double p = 0.0;
+    for (float x : v) p = std::max(p, (double)std::fabs(x));
+    return p;
+}
+
+double largestStep(const std::vector<float>& v, size_t from, size_t to) {
+    double step = 0.0;
+    for (size_t i = std::max<size_t>(from, 1); i < to && i < v.size(); i++) step = std::max(step, (double)std::fabs(v[i] - v[i - 1]));
+    return step;
 }
 
 int dump(int depth, const char* path, float space) {
-    Run r = run(depth, true, 0, space, false);
+    Options o = paced(depth > 0 ? depth : kDepth, true, 0, space, false);
+    o.inlineRender = depth == 0;
+    Run r = run(o);
     if (!r.ready) return 1;
     FILE* f = std::fopen(path, "wb");
     if (!f) return 1;
     const size_t written = std::fwrite(r.out.data(), sizeof(float), r.out.size(), f);
     std::fclose(f);
-    printf("synth-lookahead: dump depth %d rms %.5f late %u -> %s\n", depth, rmsOf(r.out), r.late, path);
-    return written == r.out.size() ? 0 : 1;
+    printf("synth-lookahead: dump %s rms %.5f late %u -> %s\n", depth == 0 ? "inline" : (depth == 1 ? "depth 1" : (depth == 2 ? "depth 2" : "depth 3")),
+           rmsOf(r.out.data(), r.out.size()), r.late, path);
+    return written == r.out.size() && (depth != 0 || r.inlineAtEnd) ? 0 : 1;
 }
 
 long firstSound(const std::vector<float>& out) {
@@ -101,47 +171,167 @@ long firstSound(const std::vector<float>& out) {
     return -1;
 }
 
-long onsetOf(int offset, bool threaded) {
-    constexpr int kNoteCall = 40;
+long onsetOf(int offset, Path path, bool timedNote) {
     aloop::SurgeSynth s;
     s.setRandomSeed(kSeed);
+    s.setInlineProbe(false);
     if (!s.init(kRate, 4)) return -1;
     s.setEngaged(true);
     s.setDial(0, 7, kSilentSends);
     s.setWaitForWorker(true);
-    if (threaded && !s.startWorker(-1, 0, kBlock)) return -1;
+    if (path != Path::Direct && !s.startWorker(-1, 0, kBlock)) return -1;
+    if (path == Path::Inline) s.forceInline();
     std::vector<float> out((size_t)kBlock * 80, 0.0f);
     for (int c = 0; c < 80; c++) {
-        if (c == kNoteCall && threaded) s.scheduleNoteOn(offset, 60, 100);
-        if (c == kNoteCall && !threaded) s.noteOn(60, 100);
+        if (c == kNoteCall && timedNote) s.scheduleNoteOn(offset, 60, 100);
+        if (c == kNoteCall && !timedNote) s.noteOn(60, 100);
         s.render(&out[(size_t)c * kBlock], kBlock);
     }
+    if (path == Path::Inline && !s.inlineRender()) return -1;
     const long at = firstSound(out);
-    return at < 0 ? -1 : at - (long)kNoteCall * kBlock - (threaded ? s.scheduleLeadSamples(kBlock) : 0);
+    return at < 0 ? -1 : at - (long)kNoteCall * kBlock - (timedNote ? s.scheduleLeadSamples(kBlock) : 0);
 }
 
-int timedCheck() {
-    const long attack = onsetOf(0, false);
+int timedCheck(Path path) {
+    const long attack = onsetOf(0, Path::Direct, false);
     long earliest = 1000000, latest = -1000000;
     bool heard = attack >= 0;
     for (int offset = 0; offset < kBlock; offset++) {
-        const long at = onsetOf(offset, true);
+        const long at = onsetOf(offset, path, true);
         heard = heard && at != -1;
         const long error = at - offset - attack;
         earliest = std::min(earliest, error);
         latest = std::max(latest, error);
     }
     const bool ok = heard && earliest >= -16 && latest <= 16;
-    printf("synth-lookahead: timed notes at 64 offsets on Surge: %ld to %ld samples from the asked sample, sound starts %ld samples into a note: %s\n", earliest, latest, attack, ok ? "PASS" : "FAIL");
+    printf("synth-lookahead: timed notes at 64 offsets on Surge, %s: %ld to %ld samples from the asked sample, sound starts %ld samples into a note: %s\n",
+           nameOf(path), earliest, latest, attack, ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
+int keybedCheck() {
+    const long direct = onsetOf(0, Path::Direct, false);
+    const long worker = onsetOf(0, Path::Worker, false);
+    const long inlined = onsetOf(0, Path::Inline, false);
+    const long saved = worker - inlined;
+    const bool ok = direct >= 0 && inlined == direct && saved == (long)kDepth * kBlock;
+    printf("synth-lookahead: keybed note-on to first sound: direct %ld, inline %ld, worker depth 3 %ld samples; inline is %ld samples (%.3f ms) earlier than the worker: %s\n",
+           direct, inlined, worker, saved, saved * 1000.0 / kRate, ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
+bool sameBlocks(const std::vector<float>& a, int aFrom, const std::vector<float>& b, int bFrom, int blocks) {
+    return std::memcmp(&a[(size_t)aFrom * kBlock], &b[(size_t)bFrom * kBlock], sizeof(float) * (size_t)kBlock * (size_t)blocks) == 0;
+}
+
+int fallbackCheck() {
+    Options inlineRun;
+    inlineRun.inlineRender = true;
+    Run ref = run(inlineRun);
+    Options falling = inlineRun;
+    falling.fallbackAtCall = kFallbackCall;
+    Run f = run(falling);
+    if (!ref.ready || !f.ready) {
+        printf("synth-lookahead: fallback: FAIL could not start the runs\n");
+        return 1;
+    }
+    const int gapBlocks = kDepth - 1;
+    const int firstWorkerCall = kFallbackCall + 1 + gapBlocks;
+    const int exactFrom = firstWorkerCall + 1;
+    const bool before = sameBlocks(f.out, 0, ref.out, 0, kFallbackCall + 1);
+    const bool after = sameBlocks(f.out, exactFrom, ref.out, exactFrom - gapBlocks, kCalls - exactFrom);
+    const double lastInlineRms = rmsOf(&ref.out[(size_t)kFallbackCall * kBlock], kBlock);
+    int silentBlocks = 0;
+    double quietestGapRms = 1e9;
+    for (int c = kFallbackCall + 1; c < firstWorkerCall; c++) {
+        const double gapRms = rmsOf(&f.out[(size_t)c * kBlock], kBlock);
+        quietestGapRms = std::min(quietestGapRms, gapRms);
+        silentBlocks += gapRms == 0.0 ? 1 : 0;
+    }
+    const double steadyStep = largestStep(ref.out, 0, ref.out.size());
+    const double transitionStep = largestStep(f.out, (size_t)(kFallbackCall - 1) * kBlock, (size_t)(exactFrom + 1) * kBlock);
+    const double stepBound = steadyStep + peakOf(ref.out) / kBlock;
+    const bool smooth = lastInlineRms > 0.0 && silentBlocks == 0 && transitionStep <= stepBound;
+    const bool counted = f.fallbacks == 1 && !f.inlineAtEnd && f.threadedAtEnd && ref.fallbacks == 0 && ref.inlineAtEnd;
+    const bool ok = before && after && smooth && counted;
+    printf("synth-lookahead: fallback in a chord at call %d: inline blocks up to it bit-exact %s; worker blocks from call %d equal the inline run %d blocks earlier bit-exact %s; "
+           "%d-block gap faded out (quietest gap block rms %.5f, last inline %.5f, %d silent blocks), largest step %.5f against %.5f steady (bound %.5f); "
+           "fallbacks %llu, threaded after %d, timed notes due in the gap sound up to %d blocks late: %s\n",
+           kFallbackCall, before ? "yes" : "NO", exactFrom, gapBlocks, after ? "yes" : "NO", gapBlocks, quietestGapRms, lastInlineRms, silentBlocks,
+           transitionStep, steadyStep, stepBound, (unsigned long long)f.fallbacks, f.threadedAtEnd ? 1 : 0, gapBlocks, ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
+struct Decision {
+    bool ready = false;
+    bool inlineNow = false;
+    bool fellBack = false;
+    double probeNs = -1.0;
+    double graphNs = -1.0;
+};
+
+Decision decide(double graphShare, bool overloadAfter) {
+    Decision d;
+    aloop::SurgeSynth s;
+    s.setRandomSeed(kSeed);
+    if (!s.init(kRate, aloop::SurgeSynth::kProbeVoices)) return d;
+    s.setEngaged(true);
+    s.setDial(0, 7, kSilentSends);
+    s.setWaitForWorker(true);
+    if (!s.startWorker(-1, 0, kBlock)) return d;
+    const double periodNs = 1e9 * kBlock / kRate;
+    std::vector<float> out((size_t)kBlock, 0.0f);
+    auto block = [&](double share) {
+        s.render(out.data(), kBlock);
+        s.noteGraphWork(share * periodNs, periodNs);
+    };
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kProbeWaitSeconds);
+    while (s.probeP999Ns() < 0.0 && std::chrono::steady_clock::now() < deadline) {
+        block(graphShare);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (s.probeP999Ns() < 0.0) return d;
+    const int windowBlocks = (int)std::ceil(3e9 / periodNs);
+    for (int b = 0; b < 3 * windowBlocks; b++) block(graphShare);
+    d.inlineNow = s.inlineRender();
+    d.probeNs = s.probeP999Ns();
+    d.graphNs = s.graphP999Ns();
+    if (overloadAfter && d.inlineNow) {
+        for (int b = 0; b < 2 * windowBlocks; b++) block(kOverloadGraphShare);
+        s.noteOn(60, 100);
+        for (int b = 0; b < 8; b++) block(kOverloadGraphShare);
+        d.fellBack = s.inlineFallbacks() == 1 && !s.inlineRender() && s.threaded();
+    }
+    d.ready = true;
+    return d;
+}
+
+int decideCheck() {
+    const double periodNs = 1e9 * kBlock / kRate;
+    const Decision light = decide(kLightGraphShare, true);
+    const Decision heavy = decide(kHeavyGraphShare, false);
+    if (!light.ready || !heavy.ready) {
+        printf("synth-lookahead: decide: FAIL the probe did not finish within %d s\n", kProbeWaitSeconds);
+        return 1;
+    }
+    const bool lightRule = light.probeNs + light.graphNs < 0.5 * periodNs;
+    const bool heavyRule = heavy.probeNs + heavy.graphNs < 0.5 * periodNs;
+    const bool ok = light.inlineNow == lightRule && heavy.inlineNow == heavyRule && (!light.inlineNow || light.fellBack);
+    printf("synth-lookahead: inline probe p99.9 %.1f us per %d-sample block (%.1f %% of the period) for an %d-note chord\n",
+           light.probeNs / 1000.0, kBlock, 100.0 * light.probeNs / periodNs, aloop::SurgeSynth::kProbeVoices);
+    printf("synth-lookahead: graph p99.9 %.1f us: inline %d (rule says %d); graph p99.9 %.1f us: inline %d (rule says %d); "
+           "a graph grown to %.0f %% of the period sends the next sounding inline block back to the worker: %s: %s\n",
+           light.graphNs / 1000.0, light.inlineNow ? 1 : 0, lightRule ? 1 : 0, heavy.graphNs / 1000.0, heavy.inlineNow ? 1 : 0, heavyRule ? 1 : 0,
+           100.0 * kOverloadGraphShare, light.inlineNow ? (light.fellBack ? "yes" : "NO") : "not reached", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
 
 int stallCheck() {
-    Run s1 = run(1, false, kStallNs, kDefaultSpace, false);
-    Run s2 = run(2, false, kStallNs, kDefaultSpace, false);
-    Run s3 = run(3, false, kStallNs, kDefaultSpace, false);
-    Run base3 = run(3, false, 0, kDefaultSpace, false);
-    Run n3 = run(3, false, 0, kDefaultSpace, true);
+    Run s1 = run(paced(1, false, kStallNs, kDefaultSpace, false));
+    Run s2 = run(paced(2, false, kStallNs, kDefaultSpace, false));
+    Run s3 = run(paced(3, false, kStallNs, kDefaultSpace, false));
+    Run base3 = run(paced(3, false, 0, kDefaultSpace, false));
+    Run n3 = run(paced(3, false, 0, kDefaultSpace, true));
     if (!s1.ready || !s2.ready || !s3.ready || !base3.ready || !n3.ready) {
         printf("synth-lookahead: FAIL could not start the paced runs\n");
         return 1;
@@ -158,13 +348,18 @@ int stallCheck() {
 
 int main(int argc, char** argv) {
     aloop::rtarena::init((size_t)16 << 20);
+    flushDenormalsLikeTheAudioThread();
     if ((argc == 4 || argc == 5) && std::strcmp(argv[1], "dump") == 0) {
         const float space = argc == 5 ? (float)std::atof(argv[4]) : kSilentSends;
         return dump(std::atoi(argv[2]), argv[3], space);
     }
-    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck();
+    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker);
+    if (argc == 2 && std::strcmp(argv[1], "timed-inline") == 0) return timedCheck(Path::Inline);
+    if (argc == 2 && std::strcmp(argv[1], "keybed") == 0) return keybedCheck();
+    if (argc == 2 && std::strcmp(argv[1], "fallback") == 0) return fallbackCheck();
+    if (argc == 2 && std::strcmp(argv[1], "decide") == 0) return decideCheck();
     if (argc != 1) {
-        printf("usage: surge_lookahead | surge_lookahead timed | surge_lookahead dump <depth> <file> [space]\n");
+        printf("usage: surge_lookahead | surge_lookahead timed | timed-inline | keybed | fallback | decide | surge_lookahead dump <depth, 0 = inline> <file> [space]\n");
         return 2;
     }
     return stallCheck();
