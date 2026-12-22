@@ -1849,7 +1849,7 @@ The sampler splits its render at each offset. The synth renders three blocks ahe
 
 Stop all and clear all stop the pattern and keep it, because it belongs to the sampler state and the owner wants clear all to keep samples. Only the double tap on pad 38 empties it. Latch, length and record are settings and are not recorded as moves: a pattern that changes its own length or stops its own recording cannot be followed by a player.
 
-**Witness.** `test/note-sequencer`: 100 passes through tempo changes and 10 ms stalls repeat the same 40 notes and 160 dial points; 300 random sessions leave no note hanging.
+**Witness.** `test/note-sequencer`: 100 passes through tempo changes and 10 ms stalls repeat the same 40 notes and 160 dial points; 300 random sessions leave no note hanging. The beat count restarts with each new first loop, so times kept in beats move with it: before that fix (found by a 30-minute rig jam, run 51076496411) a pattern recorded at beat 100 stayed silent until beat 100 came round again.
 
 ## ADR-108 — A double tap on the drum button clears the drums (2026-12-22, specs/mc-420-arp-sequencer.md)
 
