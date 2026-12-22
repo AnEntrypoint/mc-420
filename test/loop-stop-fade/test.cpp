@@ -26,7 +26,8 @@ int main() {
     auto zone = [&](int lp, const char* f) { char k[32]; snprintf(k, sizeof k, "looper%2d/%s", lp, f); return ui.zones.at(k); };
     const int kN = 64;
     const long take = 48000, eraseAt = 160000, clearAt = 220000, total = 260000;
-    std::vector<float> in(kN), phase(kN), sum(kN);
+    std::vector<float> in(kN), sum(kN);
+    std::vector<double> phase(kN);
     double masterLen = 0.0, ph = 0.0, eraseStep = 0.0, clearStep = 0.0, toneStep = 0.0;
     float prevSum = 0.0f, prevIn = 0.0f, clearAll = 0.0f;
     for (long base = 0; base < total; base += kN) {
@@ -41,7 +42,7 @@ int main() {
             if (std::fabs(in[i] - prevIn) > toneStep) toneStep = std::fabs(in[i] - prevIn);
             prevIn = in[i];
             if (masterLen > 0.0) { ph += 1.0; if (ph >= masterLen) ph -= masterLen; }
-            phase[i] = (float)ph;
+            phase[i] = ph;
         }
         aloop::LoopEngine::Inputs li{ in.data(), phase.data(), clearAll, 1.0f, 1.0f, (float)masterLen, 0.0f, 4.0f, 0.0f };
         engine.compute(kN, li, sum.data(), nullptr);

@@ -44,7 +44,8 @@ std::vector<float> playTake(float chainLevel, float ko2Level, float shiftGain) {
     auto engine = std::make_unique<aloop::LoopEngine>(&aloop::samplePool());
     UI ui;
     engine->buildUserInterface(&ui);
-    std::vector<float> chain(kN), ko2(kN), loopKo2(kN), record(kN, 0.0f), masterPhase(kN, 0.0f), clearAll(kN, 0.0f);
+    std::vector<float> chain(kN), ko2(kN), loopKo2(kN), record(kN, 0.0f), clearAll(kN, 0.0f);
+    std::vector<double> masterPhase(kN, 0.0);
     std::vector<float> loopSum(kN, 0.0f);
     std::vector<std::vector<float>> soloBuf(aloop::LoopEngine::kLoopers, std::vector<float>(kN, 0.0f));
     std::vector<float*> solos;
@@ -53,7 +54,7 @@ std::vector<float> playTake(float chainLevel, float ko2Level, float shiftGain) {
     aloop::LoopEngine::Inputs in{ record.data(), masterPhase.data(), 0.0f, 1.0f, 1.0f, (float)kMaster, 0.0f, 8.0f, foldNow };
     long sample = 0;
     auto advanceMaster = [&]() {
-        for (int i = 0; i < kN; i++) masterPhase[i] = (float)((sample + i) % kMaster);
+        for (int i = 0; i < kN; i++) masterPhase[i] = (double)((sample + i) % kMaster);
         sample += kN;
     };
     *ui.find("looper 0/rec") = 1.0f;

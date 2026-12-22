@@ -48,7 +48,8 @@ struct Rig {
     std::unique_ptr<LoopEngine> loops = std::make_unique<LoopEngine>(&samplePool());
     std::unique_ptr<Sampler> sampler = std::make_unique<Sampler>();
     Zones zones;
-    std::vector<float> in = std::vector<float>(kFrames), phase = in, sum = in;
+    std::vector<float> in = std::vector<float>(kFrames), sum = in;
+    std::vector<double> phase = std::vector<double>(kFrames);
     std::vector<int> samplerOut = std::vector<int>(kFrames);
     double masterPhase = 0.0;
     float masterLen = 0.0f;
@@ -67,7 +68,7 @@ struct Rig {
     void block(int looper, bool clearing = false) {
         for (int i = 0; i < kFrames; i++, clock++) {
             in[(size_t)i] = input(looper);
-            phase[(size_t)i] = masterLen > 0.0f ? (float)std::fmod(masterPhase + i, masterLen) : 0.0f;
+            phase[(size_t)i] = masterLen > 0.0f ? std::fmod(masterPhase + i, (double)masterLen) : 0.0;
         }
         masterPhase += kFrames;
         if (masterLen > 0.0f && masterPhase >= masterLen) {
