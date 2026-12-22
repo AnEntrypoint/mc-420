@@ -162,6 +162,7 @@ double g_resampleChainSum = 0.0;
 uint64_t g_resampleChainSamples = 0;
 double g_prevBlockChainLatency = 0.0;
 
+constexpr size_t kWorkerStackBytes = 1024u * 1024u;
 constexpr int kPitchFfiBlockSamples = 16;
 constexpr int kPitchEngineReadOffsetSamples = 64;
 constexpr int kPitchStageLatencySamples = kPitchFfiBlockSamples + kPitchEngineReadOffsetSamples;
@@ -1970,7 +1971,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
     g_workerExited.store(false);
     pthread_attr_t attr;
     pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, 16u * 1024u * 1024u);
+    pthread_attr_setstacksize(&attr, kWorkerStackBytes);
     int rc = pthread_create(&g_worker, &attr, worker, nullptr);
     pthread_attr_destroy(&attr);
     if (rc != 0) {
