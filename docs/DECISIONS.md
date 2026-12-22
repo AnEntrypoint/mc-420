@@ -1888,3 +1888,35 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Decision.** A change may alter the sound as long as nothing is audible at loud playback. Its commit states the measured peak and RMS difference in dBFS and the material it was measured on; a change of character, such as a filter's jump, is also listened to through the Scarlett. Any part may be rewritten, including Faust stages by hand-written C++. This replaces the exact-match requirement wherever an earlier decision or a baseline names one.
 
 **What stays exact.** Recorded takes and saved files, sample-format conversions, the loop grid, and the round trip, which must not grow.
+
+## ADR-112 — One input-edge layer per source, and a lost source lets go of everything (2026-12-22, specs/mc-420-better-instrument.md item 1)
+
+**Context.** A controller unplugged or reset mid-press left its keys held: PLAY kept CLEAR_ALL high and wiped every loop on every block, SHIFT stayed on, a held loop pad erased its loop at 1 s, button 66 stayed in drum-record mode. The APC Key 25 also re-sends note-on for a held pad, and only two handlers guarded against it, so a repeat cleared the drums (66), the pattern (38) or restarted a sampler take (65).
+
+**Decision.** Every message passes `InputEdges` (`input_edges.h`) before the grid. Each source (each surface, each tcp/9401 client, the remote queue) has its own held set over 16 channels x 128 notes and a pedal flag. A repeated note-on and a note-off for a note not held are dropped; when two sources hold one note, its press passes on the first and its release on the last; CC64 passes only its down and up edges. When a source that holds anything closes, the grid first abandons its gestures (`ApcGrid::abandonGestures`) so the releases that follow complete none, then the layer sends a note-off for every note the source held and lifts the pedal. The dispatch lives in `grid_dispatch.h` so the tests drive the real path. Raw MIDI is read with kernel timestamps on CLOCK_MONOTONIC_RAW (`rawmidi_stamps.h`), and each message's stamp travels with the looper commands it causes.
+
+**Witness.** `test/input-edges` (test-controller-profile.yml); `test/play-grid` cases routed through the layer; `test/din-virmidi` on the host (repeat and clock byte dropped, half-pedal dropped, stamps 16-24 us after the write).
+
+## ADR-113 — tcp/9401 asks a Wi-Fi client for the remote token (2026-12-22, specs/mc-420-better-platform.md item 5, specs/mc-420-better-instrument.md item 21)
+
+**Context.** tcp/9401 accepted raw MIDI from anyone, and the ticker AP is open, so a phone on the stage Wi-Fi could send CLEAR_ALL or a SHIFT hold that deletes a saved performance.
+
+**Decision.** A connection whose local address is on a wireless interface (`/sys/class/net/<if>/wireless` or `phy80211`) must send the `[remote] token` as its first line; until then nothing it sends is read, and a wrong token, a line over 256 bytes or an empty configured token closes it. Loopback and wired links (eth0, the USB gadget) pass as before, and a token line sent over them is skipped. The comparison takes constant time. Network tools send `PI_TOKEN` as their first line when it is set. Binding to lo and eth0 only was not chosen: the host reaches the Pi over the ticker AP, and the witnesses need to inject there.
+
+**Witness.** `test/inject-gate` (device-agnostic.yml). On the Pi: `nc` over Wi-Fi without the token leaves telemetry `midi.events` unchanged (pending, docs/PENDING_VALIDATION.md).
+
+## ADR-114 — Looper commands are queued, applied once per block in order, and every wipe keeps one undo step (2026-12-22, specs/mc-420-better-instrument.md items 5 and 8)
+
+**Context.** ARM, FINISH and ERASE were float levels in ParamStore, with FINISH and ERASE as 50 ms pulses released on a wall-clock timer. An audio stall of 50 ms or more (the KO rig injects 70 ms) swallowed a pulse: a lost FINISH left the pad a no-op until CLEAR_ALL, a lost ERASE left audio the grid showed as gone. A wipe needed its level held until the 5 ms fade ended, and a single press destroyed a loop for good.
+
+**Decision.** The grid pushes typed commands (`looper_commands.h`: Arm, Finish with its target, Erase, ClearAll, Restore, Forget) onto one single-producer queue, each with the kernel stamp of the press. The audio thread's `LooperDesk` (`looper_desk.h`) drains it at the top of each block and applies at most one command per looper per block, deferring the rest in order, so a stall neither loses nor merges commands. Arm holds rec until Finish; Finish raises finishreq for one block (the engine latches it); Erase and ClearAll hold the wipe until the tracks are empty. Before a wipe each settled take is shared into an undo slot through the pool's owner counts, so nothing is copied; Restore adopts the takes back, in phase with the master, also over a take still fading. A slot is dropped by the next ARM of that looper, the next action of the same kind, Forget, or the pool falling below an eighth free. The engine still sees edges, so `dsp/loop.dsp` parity holds. Backdating the take to the press sample needs a pre-roll in the loop engine and is left to the audio side; the stamp is kept for it.
+
+**Witness.** `test/loop-undo` under ASan, UBSan and TSan (device-agnostic.yml).
+
+## ADR-115 — The control loop wakes on events while patterns replay and lights blink (2026-12-22, specs/mc-420-better-instrument.md items 13 and 14)
+
+**Context.** While a recorded sound dial replayed, the control loop woke every 5 ms (every 2 ms during a pattern store or load), and each wake ran full housekeeping; a surface that blinks its lights in software held the loop at 33 ms wakes whenever Link ran.
+
+**Decision.** The sequencer writes an eventfd when it pushes sound points, finishes a copy or takes a load, and the reader polls it instead of a timer, so replayed moves land within a wake of their block and the loop sleeps otherwise. A software-blink surface wakes at its 250 ms blink edges only while some light blinks. The pattern is re-sorted only when sequence length, grid, quantise or swing change or a pattern loads (item 27).
+
+**Witness.** `test/note-sequencer` (0 re-sorts over 100 replayed passes, 1 after a swing change). On the Pi: `tools/ko-sync/threads.py` wakes a second with a recorded sound lane, and power-sampler context switches (pending).
