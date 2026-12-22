@@ -280,3 +280,7 @@ jobs:
         run: |
           sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/usb"
           sh test/performance-save/one-save-syncs.sh "$RUNNER_TEMP/stick"
+      - name: Factory kits arrive from a server that fails twice, after the old one-minute give-up, and the store reads them on arrival
+        run: |
+          g++ -std=c++17 -O1 -pthread -I src -o kit-wait test/netboot-fetch/kit_wait.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz
+          sh test/netboot-fetch/factory-kits.sh ./kit-wait
