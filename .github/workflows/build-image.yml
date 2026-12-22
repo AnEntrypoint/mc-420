@@ -72,9 +72,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
-          KERNEL_RUN=$(gh run list --workflow build-rt-kernel.yml --commit "$SHA" --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty' 2>/dev/null || true)
-          [ -z "$KERNEL_RUN" ] || { echo "waiting for build-rt-kernel run $KERNEL_RUN to publish this commit's kernel"; gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true; }
+          for KERNEL_RUN in $(gh run list --workflow build-rt-kernel.yml --branch main --limit 20 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null || true); do
+            echo "waiting for build-rt-kernel run $KERNEL_RUN, which may publish the kernel this commit pins"
+            gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true
+          done
           sh image/fetch-rt-boot.sh pi "$PWD/dl/rt-boot"
 
       - name: Locate payload
@@ -231,8 +232,10 @@ jobs:
             ARM_RUN=$(art armbian-opi-prime-pre618-image)
             if [ -n "$ARM_RUN" ] && [ "$ARM_RUN" != null ]; then gh run download "$ARM_RUN" -n armbian-opi-prime-pre618-image -D dl/armbian; else curl -fsSL "$OPI_ARMBIAN_URL" -o dl/armbian/armbian-opi-prime.img.xz; fi
           fi
-          KERNEL_RUN=$(gh run list --workflow build-rt-kernel-opi.yml --commit "$SHA" --json databaseId,status --jq '[.[] | select(.status != "completed")][0].databaseId // empty' 2>/dev/null || true)
-          [ -z "$KERNEL_RUN" ] || { echo "waiting for build-rt-kernel-opi run $KERNEL_RUN to publish this commit's kernel"; gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true; }
+          for KERNEL_RUN in $(gh run list --workflow build-rt-kernel-opi.yml --branch main --limit 20 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null || true); do
+            echo "waiting for build-rt-kernel-opi run $KERNEL_RUN, which may publish the kernel this commit pins"
+            gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true
+          done
           sh image/fetch-rt-boot.sh opi "$PWD/dl/rt"
           find dl -maxdepth 3 -type f | head -30
 
