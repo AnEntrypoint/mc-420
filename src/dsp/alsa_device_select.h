@@ -79,6 +79,14 @@ inline int instrumentFirstPeriods(bool ko2, int ko2Frames, const std::string& de
     return ko2 && ko2Frames > 0 ? std::max(2, kKo2RingFrames / ko2Frames) : instrumentBufferPeriods(dev, procRoot);
 }
 
+inline bool lineNamesAny(const std::string& line, const std::string& names) {
+    std::istringstream each(names);
+    std::string name;
+    while (std::getline(each, name, ','))
+        if (!name.empty() && line.find(name) != std::string::npos) return true;
+    return false;
+}
+
 inline int cardIndexNamed(const std::string& name, const std::string& procRoot = "/proc/asound") {
     if (name.empty()) return -1;
     std::ifstream cards(procRoot + "/cards");
@@ -88,7 +96,7 @@ inline int cardIndexNamed(const std::string& name, const std::string& procRoot =
         int index = -1;
         iss >> index;
         if (iss.fail() || index < 0) continue;
-        if (line.find(name) != std::string::npos) return index;
+        if (lineNamesAny(line, name)) return index;
     }
     return -1;
 }
@@ -154,8 +162,8 @@ inline std::string resolveInstrumentDeviceSkipping(const std::string& configured
         int index = -1;
         iss >> index;
         if (iss.fail() || index < 0) continue;
-        if (!skipName.empty() && line.find(skipName) != std::string::npos) continue;
-        if (!matchName.empty() && matched < 0 && line.find(matchName) != std::string::npos) matched = index;
+        if (lineNamesAny(line, skipName)) continue;
+        if (matched < 0 && lineNamesAny(line, matchName)) matched = index;
         const std::string dir = procRoot + "/card" + std::to_string(index);
         if (!excludeId.empty() && readFirstLine(dir + "/id") == excludeId) continue;
         if (!isFullDuplexCard(index, procRoot)) continue;

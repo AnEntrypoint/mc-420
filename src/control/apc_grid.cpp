@@ -707,6 +707,8 @@ void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link,
 void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     if (held) {
         ps.resetToDefaults();
+        m_shuffleMode = 0;
+        m_gateMode = 0;
         applySustainLatch(ps);
         for (int c = 0; c < kApcInputRouteCount; c++) ps.setByName(inputRecordableParamName(c), m_inputRecordable[c] ? 1.0f : 0.0f);
         ps.setByName("cmd/fx_bank", (float)m_activeBank);

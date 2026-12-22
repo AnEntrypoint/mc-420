@@ -5,7 +5,7 @@ MAXLEN   = 48000 * 60;
 KSEAM    = 240;
 NLOOPERS = 20;
 
-oneLooper(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterPhaseWrapped) = out : attachLevel
+oneLooper(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterTurns) = out : attachLevel
 with {
     recN  = button("rec");
     playN = checkbox("play");
@@ -76,9 +76,9 @@ with {
         wrapLenCur = max(1, wlenNext);
         cycleInc = ba.if(masterLen < 0.5, wrapLenCur, sNext * masterLen);
         coffNext = ba.if(armEdge, 0.0,
-                    ba.if(finishEdge, wrapAbs(sNext * (coffPrev + ba.if(masterPhaseWrapped, masterLen, 0.0)), wrapLenCur),
-                    ba.if(gateCur > 0.5, ba.if(masterPhaseWrapped, coffPrev + masterLen, coffPrev),
-                    ba.if(masterPhaseWrapped, wrapAbs(coffPrev + cycleInc, wrapLenCur), coffPrev))));
+                    ba.if(finishEdge, wrapAbs(sNext * (coffPrev + masterTurns * masterLen), wrapLenCur),
+                    ba.if(gateCur > 0.5, coffPrev + masterTurns * masterLen,
+                    ba.if(masterTurns != 0, wrapAbs(coffPrev + masterTurns * cycleInc, wrapLenCur), coffPrev))));
         absPos = wrapAbs(sNext * (masterPhase - rsmNext) + latencyBiasN + coffNext, wrapLenCur);
         speedClamped = max(0.1, min(8.0, effSpeed));
         manualSafe = max(0.1, abs(manualSpeed));
@@ -156,16 +156,17 @@ with {
     attachLevel(x) = attach(x, levelPeakFollow(x) : levelMeter) : attachWriteIdx : attachWrapLen : attachReadPos : attachStateFlags;
 };
 
-looperOuts(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterPhaseWrapped) =
-    par(i, NLOOPERS, vgroup("looper%2i", oneLooper(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterPhaseWrapped)));
+looperOuts(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterTurns) =
+    par(i, NLOOPERS, vgroup("looper%2i", oneLooper(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterTurns)));
 
 loopEngine(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow) =
     in, loopSum, loopSolos
 with {
     masterPhasePrev = masterPhase : mem;
-    masterPhaseWrapped = masterPhase < masterPhasePrev;
+    masterStep = masterPhase - masterPhasePrev;
+    masterTurns = (masterStep < 0.0 - masterLen * 0.5) - (masterStep > masterLen * 0.5);
 
-    outs = looperOuts(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterPhaseWrapped);
+    outs = looperOuts(in, prevFiltIn, clearAll, effSpeed, manualSpeed, masterPhase, masterLen, sidechainEnv, recordedBeats, foldNow, masterTurns);
     loopSum = outs :> _;
     loopSolos = outs;
 };

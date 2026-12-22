@@ -1600,3 +1600,15 @@ In that run the clock-stall case still failed on 48 pulses sent right after a st
 - Profile leg finished after the pre-registration (run 50948508230): v4 floorpass prints 19.59 GB of argument text against the base's 10.09 GB, 1.94 times, which matches its 1.872 codegen ratio.
 - The hosted arm runners are not all the same CPU (Neoverse-N2 and Neoverse-V3 were seen), so one source's codegen time differs between runs. Compare two sources on one runner only.
 - Landed: `effects/pitchtracker-src/pitchtracker_ac.dsp` is v5, sha256 8c1af935ddf4aa02380a9c394d7fccab1fb2a742c7e6cf28eb428d0b5afb9ca0. The landing witness is test-pitch-tracker, build-lv2, pitch-2093-render and ceiling-dedup on this commit; any red reverts it.
+
+## ADR-094 — A step back in the master phase is not a turn, and lost time is skipped (2026-12-22, specs/mc-420-ko-sync.md)
+
+**Context.** The owner heard the bassline loop move by exactly one beat, several times, after a while of playing. The loop engine counted a turn of the first loop whenever its phase was lower than one sample before. Shuffle moves that phase back by up to 40 ms at every off-beat cell, and its four pads are the flashing metronome pads. Every loop longer than the first one then moved by a whole first loop: one beat when the first loop is one beat long. Loops as long as the first one, or shorter, never moved.
+
+**Decision.** A step counts as a turn only when it is longer than half the first loop, and it has a direction: down is one turn on, up is one turn back. `dsp/loop.dsp` and `tools/loop-quantization-sim/looper.js` carry the same rule.
+
+An xrun or discarded capture also paused every loop while the KO played on. `LostTime` (`src/dsp/lost_time.h`) counts those frames, exactly for a discard and from the clock after an xrun, and `LoopEngine::skip` moves the loops, the running takes and the sample count over them. Playing loops fade back in over 5 ms. The KO is no longer pulled back to late loops. Telemetry: `skipped_frames`.
+
+CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for the sound. `ko2_device_match` takes a comma-separated list: the owner's KO is an EP-133.
+
+**Witness.** `test/loop-slip` runs the real engine. Before: shuffle moved a 4-beat loop over a 1-beat first loop by 2 beats (net) and a 16-beat loop over a 4-beat one by 4; a 100-sample step back moved it by exactly +1.000 beat. After: 0.000 in all eight cases, with stalls of 5000 and 60000 samples and one inside a take.

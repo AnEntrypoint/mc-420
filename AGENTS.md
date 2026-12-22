@@ -135,6 +135,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 
 ## Content phase-anchor
 
+- The loop engine counts a turn only when the master phase steps by more than half its length, with a direction; lost capture time goes through `LostTime` and `LoopEngine::skip`, never a pause (ADR-094). Witness: `test/loop-slip`, `tools/ko-sync/jam.sh`.
 - ARM anchors a take at the master phase it was armed at, NOT a grid node: `rsmNext = ba.if(armEdge, masterPhase, rsmPrev)`; read-head drift off grid IFF per-loop scale `s != 1`. (archive#arm-anchor)
 - FINISH length is near-cut/far-extend, capped at 1 phrase; `cmd/master_len` fallback must run whenever Link is not the length driver (NULL Link case). (archive#finish-length)
 - First (master-establishing) take OWNS tempo: integer beat counts via `deriveTempoQuant`; the master branch passes `120.0` LITERALLY, NEVER inherited Link session tempo; Link-driven length must not pin `recorded_beats` over an existing take. (archive#first-take-owns-tempo)

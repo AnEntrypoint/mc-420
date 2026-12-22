@@ -134,7 +134,7 @@ void Telemetry::publish() {
     char json[8192];
     int n = snprintf(json, sizeof json,
         "{\"core_busy\":[%.0f,%.0f,%.0f,%.0f],\"xruns\":%llu,"
-        "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,"
+        "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
         "\"link\":{\"synced\":%s,\"bpm\":%.1f,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%.3f},"
@@ -164,6 +164,7 @@ void Telemetry::publish() {
         (unsigned long long)t.xrunsCapture,
         (unsigned long long)t.xrunsPlayback,
         (unsigned long long)t.xrunsPlaybackFollow,
+        (unsigned long long)t.skippedFrames,
         (unsigned long long)t.stallReadi,
         (unsigned long long)t.stallWritei,
         (unsigned long long)t.presetStores,

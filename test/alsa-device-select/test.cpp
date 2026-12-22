@@ -170,6 +170,15 @@ int main() {
     std::string rOnboardAir = makeTree(base + "/onboard-ko2-air", onboardKo2Air, 4);
     expect("the KO2 beside the onboard codec and an AIR 192: the AIR 192 is the audio interface",
            aloop::selectAudioInterface("hw:Unset,0", "AIR 192", "EP40", "hw:UAC2Gadget,0", false, rOnboardAir), "hw:3,0");
+    const Card ko133Air[] = {
+        { 2, "EP133", "USB-Audio - EP-133", true, true, true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    std::string r133 = makeTree(base + "/ko133-air", ko133Air, 2);
+    expect("an EP-133 is a KO2 when the match lists both names",
+           std::to_string(aloop::cardIndexNamed("EP40,EP133", r133)), "2");
+    expect("an EP-133 beside an AIR 192: the AIR 192 is the audio interface",
+           aloop::selectAudioInterface("hw:Unset,0", "", "EP40,EP133", "hw:UAC2Gadget,0", false, r133), "hw:3,0");
     expect("the KO2 beside an AIR 192 is not the sole audio interface",
            aloop::ko2IsSoleAudioInterface("EP40", "hw:UAC2Gadget,0", rOnboardAir) ? "yes" : "no", "no");
 
