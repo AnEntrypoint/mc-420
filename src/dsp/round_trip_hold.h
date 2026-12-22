@@ -15,6 +15,7 @@ public:
     static constexpr int kTrimsPerWindow = 32;
     static constexpr int kCrowdedRises = 3;
     static constexpr int kCrowdedWindows = 60;
+    static constexpr int kSameStallWindows = 10;
     static constexpr int kCalmWindows = 600;
     static constexpr int kLongestCalmWindows = 1 << 20;
     static constexpr double kGiveFrames = 8.0;
@@ -73,7 +74,7 @@ public:
         m_toDrop = trims ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : 0;
     }
 
-    double target() const { return std::max(m_held, std::min(m_started, m_held + m_give)); }
+    double target() const { return m_haveStarted ? std::min(m_started, m_held) + m_give : m_held; }
     uint64_t silentGaps() const { return m_gaps; }
     double silentGapFrames() const { return m_gapFrames; }
     uint64_t droppedFrames() const { return m_dropped; }
@@ -82,11 +83,14 @@ private:
     void noteRise(double rise) {
         ++m_windowsSinceCrowd;
         ++m_windowsSinceRise;
+        ++m_windowsSinceCounted;
+        ++m_windowsSinceLowered;
         if (rise < kRiseFrames) {
             m_rising = false;
             if (m_give > 0.0 && m_windowsSinceRise >= m_calmWindows) {
                 m_give = std::max(0.0, m_give - kGiveFrames);
                 m_windowsSinceRise = 0;
+                m_windowsSinceLowered = 0;
             }
             return;
         }
@@ -96,14 +100,22 @@ private:
         m_rising = true;
         ++m_gaps;
         if (!m_trimming && m_level > target() + kStartTrimFrames) return;
+        const bool lowerWasTooLow = m_windowsSinceLowered <= kCrowdedWindows;
+        if (!lowerWasTooLow && !crowded()) return;
+        m_rises = 0;
+        m_windowsSinceLowered = kCrowdedWindows + 1;
+        m_calmWindows = std::min(m_calmWindows * 2, kLongestCalmWindows);
+        m_give = std::min(m_give + kGiveFrames, std::fabs(m_started - m_held));
+    }
+
+    bool crowded() {
+        if (m_rises > 0 && m_windowsSinceCounted < kSameStallWindows) return false;
         if (m_rises == 0 || m_windowsSinceCrowd > kCrowdedWindows) {
             m_rises = 0;
             m_windowsSinceCrowd = 0;
         }
-        if (++m_rises < kCrowdedRises) return;
-        m_rises = 0;
-        m_calmWindows = std::min(m_calmWindows * 2, kLongestCalmWindows);
-        m_give = std::min(m_give + kGiveFrames, std::max(0.0, m_started - m_held));
+        m_windowsSinceCounted = 0;
+        return ++m_rises >= kCrowdedRises;
     }
 
     int m_windowBlocks;
@@ -123,6 +135,8 @@ private:
     int m_calmWindows = kCalmWindows;
     int m_windowsSinceCrowd = 0;
     int m_windowsSinceRise = 0;
+    int m_windowsSinceCounted = 0;
+    int m_windowsSinceLowered = kCrowdedWindows + 1;
     uint64_t m_gaps = 0;
     double m_gapFrames = 0.0;
     uint64_t m_dropped = 0;
