@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=b24e85d18c36373b757f1665cfce32d8c661fabc">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=fe230bccbad6938ff5b60d54c8e890d48fc7bec0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2261,6 +2261,53 @@ rule is live on the device only after a hardware witness.</p>
 <p>The stalls are this desktop’s own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.</p>
 
 <p><strong>Also seen.</strong> A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; <code class="language-plaintext highlighter-rouge">jam-report.py</code> lists such takes as <code class="language-plaintext highlighter-rouge">takes_ended_in_a_punch</code> instead of counting 127 slips.</p>
+
+<h2 id="adr-100--a-two-period-ring-paces-itself-the-capture-ring-stays-two-periods-2026-12-22-specsqueuemc-420md-item-00">ADR-100 — A two-period ring paces itself; the capture ring stays two periods (2026-12-22, specs/queue/mc-420.md item 00)</h2>
+
+<p><strong>Context.</strong> Since ADR-087 (8f70538b, 2026-12-19) the audio thread slept whole periods before each capture read, to hold playback at the gate. On a ring of two 64-frame periods (128 frames) there is no room for that sleep: 3 frames (60 us) of oversleep overrun the capture ring. The Pi 4 overran it 149 times a second and lost about 80 % of the audio. 99015bbf answered with a 1024-frame ring; the owner rejected the added latency and f927371e withdrew it.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li>The ring stays two periods. No fix deepens it.</li>
+  <li>Where the ring is shorter than one block plus two periods, the blocking capture read is the only clock: no pacing sleep, no capture discard, no servo step. After an xrun, playback is refilled to exactly one ring.</li>
+  <li>Rings of three or more periods keep the pacer, the gate and the servo.</li>
+</ul>
+
+<p><strong>Witness.</strong> Pi 4, MC-420 (<code class="language-plaintext highlighter-rouge">hw:A4</code>) at 64 x 2, buffer 128 frames in both logs, 2.6-minute sessions with loops, played notes and 82 probes, round trip by sound from the injected note to the Scarlett (synth included). Medians of the three probe blocks of each session, valid captures only:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>build</th>
+      <th style="text-align: right">sessions</th>
+      <th style="text-align: right">dropouts a minute</th>
+      <th style="text-align: right">round trip by sound</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>7b6029f1, before 2026-12-19</td>
+      <td style="text-align: right">1</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">10.1 to 10.8 ms</td>
+    </tr>
+    <tr>
+      <td>c066174b, paced</td>
+      <td style="text-align: right">1</td>
+      <td style="text-align: right">8,859</td>
+      <td style="text-align: right">28.9 to 29.1 ms</td>
+    </tr>
+    <tr>
+      <td>0a85024e, this rule</td>
+      <td style="text-align: right">4</td>
+      <td style="text-align: right">0</td>
+      <td style="text-align: right">8.8 to 9.1 ms</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 1.5 dropouts a minute. Two more sessions of the fix and four of the old build also had 0 dropouts, but the host lost capture audio during them, so their latency is not used. <code class="language-plaintext highlighter-rouge">test/playback-pacing</code>: 0 xruns held by the ring against 135,206 paced.</p>
 
 
       </section>
