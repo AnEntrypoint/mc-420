@@ -132,4 +132,17 @@ Three of these did work whose result is thrown away or known in advance. `tools/
 
 The output is the same to the last bit: 70 s of all sixteen engines with four voices and every dial swept have one SHA-256 before and after (`surge_bench 4 64 48000 16 0 0 <file>` writes the render). Four voices cost 9 to 19 % less on the host, by engine.
 
+ARM instructions for one held voice of the default patch, 64-sample block, before (048abf74) and with the four patches (80a82b01):
+
+| part | before | now |
+| --- | ---: | ---: |
+| reverb | 35.4 k | 14.0 k |
+| engine `process()` with the halfband filters | 19.1 k | 14.1 k |
+| oscillator resampler | 12.7 k | 7.2 k |
+| ladder filter | 20.5 k | 20.5 k |
+| oscillator | 18.2 k | 18.2 k |
+| whole synth | 169.3 k | 137.2 k |
+
+Averaged over the sixteen engines on the host, 64-sample block: one voice 28.9 to 24.0 us, four 59.0 to 47.8 us, eight 82.0 to 64.0 us.
+
 A fourth patch, `twist-longer-chunks`, renders engines 1 to 5, 7, 8 and 13 in chunks of 8 samples instead of 4 (the voice was written for 12). That is not bit-identical. Over six random seeds the level of those engines moves by at most 0.10 dB, and the largest change in any third-octave band is 0.65 dB (engine 8, 159 Hz). Additive goes from 71.7 to 55.9 us and swarm from 69.8 to 52.1 us per block with four voices; they were the two dearest engines, so the worst engine goes from 70 to 59 us. The other engines stay at 4: the default one gained 3.7 dB at 8 kHz, and engines 10 and 12 moved by 2 to 3 dB in one band.
