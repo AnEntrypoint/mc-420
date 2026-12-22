@@ -79,7 +79,7 @@ function udp(port, payload, waitMs) {
 
 function connectInjector() {
   return new Promise((resolve, reject) => {
-    const sock = net.connect({ host, port: 9401 }, () => resolve(sock));
+    const sock = net.connect({ host, port: 9401 }, () => { sock.write(Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : '')); resolve(sock); });
     sock.setNoDelay(true);
     sock.setTimeout(15000);
     sock.on('timeout', () => { sock.destroy(); reject(new Error('tcp/9401 timed out')); });

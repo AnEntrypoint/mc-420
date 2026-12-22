@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function sendBytes(bytes) {
   return new Promise((resolve, reject) => {
     const sock = net.connect({ host: HOST, port: 9401 }, () => {
-      sock.write(Buffer.from(bytes), (err) => { if (err) reject(err); sock.end(); });
+      sock.write(Buffer.concat([Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''), Buffer.from(bytes)]), (err) => { if (err) reject(err); sock.end(); });
     });
     sock.setTimeout(5000);
     sock.on('timeout', () => { sock.destroy(); reject(new Error('midi timeout')); });

@@ -9,7 +9,7 @@ const RATE = 48000;
 const CH = 20;
 const env = Object.assign({}, process.env, { SSH_ASKPASS: ASK, SSH_ASKPASS_REQUIRE: "force" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const send = (b) => new Promise((res, rej) => { const s = net.connect(9401, HOST, () => s.write(Buffer.from(b), (e) => { if (e) rej(e); s.end(); })); s.on("close", res); s.on("error", rej); });
+const send = (b) => new Promise((res, rej) => { const s = net.connect(9401, HOST, () => s.write(Buffer.concat([Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''), Buffer.from(b)]), (e) => { if (e) rej(e); s.end(); })); s.on("close", res); s.on("error", rej); });
 const tele = () => new Promise((res, rej) => { const s = dgram.createSocket("udp4"); const t = setTimeout(() => { s.close(); rej(new Error("tele timeout")); }, 4000); s.on("message", (m) => { clearTimeout(t); s.close(); try { res(JSON.parse(m.toString().replace(/(?<=[\[,:])(-?nan|-?inf)(?=[,\]}])/gi, "null"))); } catch (e) { rej(e); } }); s.on("error", rej); s.send("status", 4445, HOST); });
 const snap = (j) => ({ sustain_cmd: j.sustain_cmd, sustain_gate: j.sustain_gate, input_recordable: j.input_recordable, fx_bank: j.fx_bank, audio_peak: j.audio_peak, link: j.link, play: j.loopers.play, rec: j.loopers.rec, level0: j.loopers.level[0], wraplen0: j.loopers.wraplen[0], master_len: j.master_len_samples, recorded_beats: j.recorded_beats, beat_index: j.beat_mark.index, beat_valid: j.beat_mark.valid, beat_len_samples: j.groove.beat_len_samples });
 const state = async () => snap(await tele());

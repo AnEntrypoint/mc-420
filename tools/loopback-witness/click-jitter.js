@@ -239,7 +239,7 @@ function selfTest() {
 
 function sendMidi(bytes) {
   return new Promise((resolve, reject) => {
-    const sock = net.connect({ host: kHost, port: kMidiPort }, () => sock.end(Buffer.from(bytes)));
+    const sock = net.connect({ host: kHost, port: kMidiPort }, () => sock.end(Buffer.concat([Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''), Buffer.from(bytes)])));
     sock.setTimeout(5000);
     sock.on('timeout', () => { sock.destroy(); reject(new Error(`midi write to ${kHost}:${kMidiPort} timed out`)); });
     sock.on('close', resolve);

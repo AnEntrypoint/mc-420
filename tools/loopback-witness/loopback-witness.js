@@ -77,7 +77,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function sendBytes(bytes) {
   return new Promise((resolve, reject) => {
     const sock = net.connect({ host: opts.host, port: kMidiPort }, () => {
-      sock.write(Buffer.from(bytes), (err) => {
+      sock.write(Buffer.concat([Buffer.from(process.env.PI_TOKEN ? process.env.PI_TOKEN + '\n' : ''), Buffer.from(bytes)]), (err) => {
         if (err) return reject(err);
         sock.end();
       });
