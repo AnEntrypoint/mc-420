@@ -38,7 +38,7 @@ function kitSheet(kit) {
     el('div.grid.c5.kit', {
       ondragover: (e) => e.preventDefault(),
       ondrop: async (e) => { e.preventDefault(); const files = [...e.dataTransfer.files], first = +(e.target.closest('[data-slot]')?.dataset.slot ?? 0); close(); try { for (let i = 0; i < files.length && first + i < 25; i++) await putSample(kit.kit, first + i, files[i]); } catch (x) { trouble(x); } },
-    }, kit.slots.map((s, slot) => el('button.pad', { 'data-slot': slot, onclick: async () => { const [file] = await pickFile('audio/*'); if (file) { close(); putSample(kit.kit, slot, file).catch(trouble); } } }, el('span.pad-label', {}, s.name || (s.file || 'Empty').replace(/\.wav$/, '')))))));
+    }, kit.slots.map((s, slot) => el('button.pad', { 'data-slot': slot, onclick: async () => { const [file] = await pickFile('audio/*'); if (file) { close(); putSample(kit.kit, slot, file).catch(trouble); } } }, el('span.pad-label', {}, s.name || (s.file || 'Empty').replace(/\.wav$/, '').replace(/^\d+-/, '').replaceAll('-', ' ')))))));
 }
 
 export function libraryView() {

@@ -69,39 +69,84 @@ export function computerKeys() {
 }
 
 export function playView() {
-  let shape = shapeNow(), page = 0, live = [], editing = false;
+  let shape = shapeNow(), page = 0, live = [], editing = false, chosen = -1;
   const tabs = el('div.page-tabs', { role: 'tablist' }), board = el('div.board');
-  const root = el('section.play', {}, board, tabs);
+  const bar = el('div.edit-bar', { hidden: true }), root = el('section.play', {}, board, bar, tabs);
   const pages = () => pagesOf(shape);
   const own = () => { if (!usable(mine[shape])) mine[shape] = copy(STANDARD[shape]); return mine[shape]; };
 
   const stopBlocks = () => { releaseAll(); for (const b of live) b.stop?.(); live = []; };
   function place(node, b) { node.style.gridColumn = 'span ' + b.w; node.style.gridRow = 'span ' + b.h; }
 
-  function editTools(node, b, at) {
-    const change = (run) => () => { run(own()[page].blocks); keepLayouts().catch(trouble); build(); };
-    const step = (key, by) => change((list) => { list[at][key] = Math.max(key === 'w' ? 2 : 1, Math.min(12, list[at][key] + by)); });
-    node.append(el('div.edit-tools', {},
+  const change = (run) => { run(own()[page].blocks); keepLayouts().catch(trouble); build(); };
+  const chosenBlock = () => pages()[page].blocks[chosen];
+  const resize = (key, by) => change((list) => { list[chosen][key] = Math.max(key === 'w' ? 2 : 1, Math.min(12, list[chosen][key] + by)); });
+  const moveTo = (to) => { if (to < 0 || to >= pages()[page].blocks.length || to === chosen) return; const from = chosen; chosen = to; change((list) => { list.splice(to, 0, list.splice(from, 1)[0]); }); };
+
+  function editCover(node, at) {
+    const corner = el('i.edit-corner'), cover = el('button.edit-cover', { type: 'button', ariaPressed: String(at === chosen) }, el('strong', {}, BLOCKS[pages()[page].blocks[at].id].title), corner);
+    let hold = null;
+    cover.addEventListener('pointerdown', (e) => {
+      cover.setPointerCapture(e.pointerId);
+      const cell = { w: (board.clientWidth - 20 + 10) / 12, h: (board.clientHeight - 12 + 10) / Math.max(12, getComputedStyle(board).gridTemplateRows.split(' ').length) };
+      hold = { corner: e.target === corner, x: e.clientX, y: e.clientY, cell, b: { ...pages()[page].blocks[at] }, moved: false };
+    });
+    cover.addEventListener('pointermove', (e) => {
+      if (!hold) return;
+      const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
+      if (Math.hypot(dx, dy) > 8) hold.moved = true;
+      if (!hold.moved) return;
+      if (hold.corner) {
+        hold.next = { w: Math.max(2, Math.min(12, hold.b.w + Math.round(dx / hold.cell.w))), h: Math.max(1, Math.min(12, hold.b.h + Math.round(dy / hold.cell.h))) };
+        place(node, hold.next);
+      } else node.style.translate = dx + 'px ' + dy + 'px';
+    });
+    cover.addEventListener('pointerup', (e) => {
+      const done = hold;
+      hold = null;
+      chosen = at;
+      if (done?.next) { change((list) => Object.assign(list[at], done.next)); return; }
+      if (done?.moved && !done.corner) {
+        cover.style.pointerEvents = node.style.pointerEvents = 'none';
+        corner.style.pointerEvents = 'none';
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.block');
+        const to = [...board.children].indexOf(over);
+        if (to >= 0 && to !== at) { moveTo(to); return; }
+      }
+      build();
+    });
+    cover.addEventListener('pointercancel', () => { hold = null; build(); });
+    cover.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chosen = at; build(); board.children[at].querySelector('.edit-cover')?.focus(); } });
+    node.append(cover);
+  }
+
+  function editBar() {
+    const b = chosenBlock();
+    const step = (label, name, run) => el('button', { type: 'button', ariaLabel: name, onclick: run }, label);
+    bar.hidden = !editing;
+    bar.replaceChildren(...(b ? [
       el('strong', {}, BLOCKS[b.id].title),
-      el('div', {}, el('button', { onclick: step('w', -1), ariaLabel: 'Narrower' }, '−'), el('span', {}, 'Width ' + b.w), el('button', { onclick: step('w', 1), ariaLabel: 'Wider' }, '+')),
-      el('div', {}, el('button', { onclick: step('h', -1), ariaLabel: 'Shorter' }, '−'), el('span', {}, 'Height ' + b.h), el('button', { onclick: step('h', 1), ariaLabel: 'Taller' }, '+')),
-      el('div', {}, el('button', { onclick: change((list) => { if (at) list.splice(at - 1, 0, list.splice(at, 1)[0]); }) }, 'Earlier'), el('button', { onclick: change((list) => { list.splice(at + 1, 0, list.splice(at, 1)[0]); }) }, 'Later'), el('button.danger', { onclick: change((list) => list.splice(at, 1)) }, 'Remove'))));
+      el('span.stepper', {}, step('−', 'Narrower', () => resize('w', -1)), 'Width ' + b.w, step('+', 'Wider', () => resize('w', 1))),
+      el('span.stepper', {}, step('−', 'Shorter', () => resize('h', -1)), 'Height ' + b.h, step('+', 'Taller', () => resize('h', 1))),
+      el('span.stepper', {}, step('Earlier', 'Move earlier', () => moveTo(chosen - 1)), step('Later', 'Move later', () => moveTo(chosen + 1))),
+      el('button.danger', { type: 'button', onclick: () => { const at = chosen; chosen = -1; change((list) => list.splice(at, 1)); } }, 'Remove'),
+    ] : [el('span', {}, 'Choose a block to change it. Drag it to move it, drag its corner to resize it.')]));
   }
 
   function addBlock() {
-    sheet('Add to this page', (close) => el('div.choices', {}, Object.entries(BLOCKS).map(([id, b]) => el('button', { onclick: () => { own()[page].blocks.push(block(id, 6, 4)); keepLayouts().catch(trouble); close(); build(); } }, b.title))));
+    sheet('Add to this page', (close) => el('div.choices', {}, Object.entries(BLOCKS).map(([id, b]) => el('button', { onclick: () => { chosen = own()[page].blocks.length; close(); change((list) => list.push(block(id, 6, 4))); } }, b.title))));
   }
 
   function showTabs() {
     const list = pages();
-    tabs.replaceChildren(...list.map((p, i) => el('button', { role: 'tab', ariaSelected: String(i === page), onclick: () => { page = i; build(); } }, p.name)),
+    tabs.replaceChildren(...list.map((p, i) => el('button', { role: 'tab', ariaSelected: String(i === page), onclick: () => { page = i; chosen = -1; build(); } }, p.name)),
       ...(editing ? [
         el('button.quiet', { onclick: () => { own().push({ name: 'Page ' + (own().length + 1), blocks: [] }); page = own().length - 1; keepLayouts().catch(trouble); build(); } }, 'Add page'),
         list.length > 1 ? el('button.quiet', { onclick: () => { own().splice(page, 1); page = 0; keepLayouts().catch(trouble); build(); } }, 'Remove page') : null,
         el('button.quiet', { onclick: addBlock }, 'Add controls'),
         el('button.quiet', { onclick: () => { delete mine[shape]; page = 0; keepLayouts().catch(trouble); build(); toast('Standard layout restored'); } }, 'Standard layout'),
       ].filter(Boolean) : []),
-      el('button.quiet.edit', { onclick: () => { editing = !editing; document.body.classList.toggle('editing', editing); build(); } }, editing ? 'Done' : 'Edit layout'));
+      el('button.quiet.edit', { onclick: () => { editing = !editing; chosen = -1; document.body.classList.toggle('editing', editing); build(); } }, editing ? 'Done' : 'Edit layout'));
   }
 
   function build() {
@@ -113,11 +158,12 @@ export function playView() {
       live.push(made);
       const node = el('div.block.b-' + b.id, { ariaLabel: BLOCKS[b.id].title, role: 'group' }, made.node);
       place(node, b);
-      if (editing) editTools(node, b, at);
+      if (editing) editCover(node, at);
       return node;
     }));
     if (!blocks.length) board.append(el('p.hint', {}, 'This page is empty. Choose Edit layout, then Add controls.'));
     showTabs();
+    editBar();
     if (frame.arrived) for (const b of live) b.frame?.();
   }
 

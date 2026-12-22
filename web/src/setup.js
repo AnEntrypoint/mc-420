@@ -43,7 +43,7 @@ function field(item, now, save) {
 function settingRow(item, now, refresh) {
   const save = async (value, quiet = false) => {
     try {
-      const { change } = await call('settings.set', { values: { [item.key]: value } });
+      const { change } = await call('settings.set', { values: { [item.key]: value }, label: 'Changed ' + item.label });
       if (!quiet) toast(item.label + ' saved', undoAction(change));
     } catch (e) { trouble(e); refresh(); }
   };
@@ -51,12 +51,13 @@ function settingRow(item, now, refresh) {
     now.changed ? el('button.link', { onclick: () => save('').then(refresh) }, 'Back to standard') : null), field(item, now, save));
 }
 
+const rateText = (rates) => { const top = Math.max(...rates.split(',').map(Number)); return top > 0 ? 'up to ' + top / 1000 + ' kHz' : ''; };
 async function audioSetups() {
   const { chosen, setups, cards } = await call('audio.list');
   const list = el('div.choices', {}, setups.map((s) => el('button', { ariaPressed: String(s.name === chosen), onclick: async () => {
     if (s.name === chosen || !(await ask('Use ' + s.name + '?', 'The device has to restart to change its audio hardware. Save your performance first: loops are lost.', 'Use and restart', true))) return;
     try { await call('audio.set', { name: s.name }); await call('device.reboot'); toast('Restarting the device'); } catch (e) { trouble(e); }
-  } }, s.name, el('small', {}, [s.hat, s.rates].filter(Boolean).join(', ')))));
+  } }, s.name, el('small', {}, [s.hat === '-' ? '' : s.hat, rateText(s.rates)].filter(Boolean).join(', ')))));
   const found = cards.split('\n').filter((l) => /^\s*\d+ \[/.test(l)).map((l) => l.split(' - ')[1] ?? l.trim());
   return el('div', {}, list, el('p.hint', {}, found.length ? 'Plugged in now: ' + found.join(', ') : 'No sound hardware is plugged in.'));
 }

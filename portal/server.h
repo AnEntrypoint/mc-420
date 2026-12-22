@@ -59,13 +59,13 @@ public:
     explicit Server(Options options) : options_(std::move(options)), documents_(options_.places, jobs_), drive_(options_.places) {
         loadAssets();
         loadRules();
-        JsonValue unused;
         std::string text;
         aloop::readTextFile(options_.places.etc + "/aloop-board", text);
         board_ = trimmed(text);
         text.clear();
         aloop::readTextFile(options_.places.etc + "/hostname", text);
         name_ = trimmed(text);
+        playingConf_ = documents_.confText();
     }
 
     bool start() {
@@ -454,7 +454,7 @@ private:
             memcpy(&f, datagram, sizeof f);
             if (f.magic != aloop::kPortalMagic || f.version != aloop::kPortalVersion || f.size != sizeof f) continue;
             unanswered_ = 0;
-            if (!online_) { online_ = true; soundStale_ = false; tellAll("{\"ev\":\"sound\",\"online\":true}"); }
+            if (!online_) { online_ = true; tellAll("{\"ev\":\"sound\",\"online\":true}"); }
             steady(f);
             watchApproval(f);
             sendFrames(f);
@@ -607,7 +607,7 @@ private:
         s.nonce = randomHex(16);
         if (!good) return answer(false, s.nonce);
         s.browser = row->first;
-        answer(true, "{\"name\":" + jsonText(row->second[1]) + ",\"stale\":" + (soundStale_ ? "true" : "false") + "}");
+        answer(true, "{\"name\":" + jsonText(row->second[1]) + ",\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
     struct Pairing { int session = -1; uint8_t serial = 0; std::string name; Answer answer; };
@@ -707,13 +707,21 @@ private:
         for (auto& [fd, other] : sessions_) if (other.browser == p["id"].str) { releaseHeld(other); other.browser.clear(); tell(other, "{\"ev\":\"revoked\"}"); }
     }
 
+    bool soundIsStale() const {
+        if (kitsStale_) return true;
+        const Conf playing(playingConf_), wanted(documents_.confText());
+        for (const auto& [key, rule] : rules_)
+            if (rule.apply == "sound" && (playing.has(key) != wanted.has(key) || playing.get(key) != wanted.get(key))) return true;
+        return false;
+    }
+
     void callSettingsGet(Session&, const JsonValue&, const Answer& answer) {
         const Conf conf(documents_.confText());
         const auto changed = Documents::overrides(documents_.settings());
         std::string out;
         for (const auto& [key, rule] : rules_)
             out += (out.empty() ? "" : ",") + jsonText(key) + ":{\"value\":" + (conf.has(key) ? jsonText(conf.get(key)) : "null") + ",\"changed\":" + (changed.count(key) ? "true" : "false") + "}";
-        answer(true, "{\"values\":{" + out + "},\"stale\":" + (soundStale_ ? "true" : "false") + "}");
+        answer(true, "{\"values\":{" + out + "},\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
     bool settingFits(const std::string& key, const std::string& value, std::string& why) const {
@@ -738,14 +746,13 @@ private:
         const Conf conf(documents_.confText());
         for (const auto& [key, value] : values) {
             const std::string& apply = rules_[key].apply;
-            if (apply == "sound") soundStale_ = true;
             if (key == "midi_clock_lead_us") {
                 const int32_t us = atoi(conf.get(key).c_str());
                 askRaw(std::string(1, (char)PortalOp::ClockLead) + std::string((const char*)&us, sizeof us));
             }
             if (apply == "radio") jobs_.run([] { runTool({ "rc-service", "net-idle", "restart" }); });
         }
-        tellPaired("{\"ev\":\"settings\",\"stale\":" + std::string(soundStale_ ? "true" : "false") + "}");
+        tellPaired("{\"ev\":\"settings\",\"stale\":" + std::string(soundIsStale() ? "true" : "false") + "}");
         return true;
     }
 
@@ -760,9 +767,11 @@ private:
             before[key] = was == changed.end() ? "" : was->second[1];
             label += (label.empty() ? "" : ", ") + key;
         }
+        if (!p["label"].str.empty()) label = p["label"].str.substr(0, 80);
+        else label = "Changed " + label;
         if (values.empty() || !storeSettings(values)) return answer(false, "the settings could not be written");
-        const int id = remember(s, "Changed " + label, [this, before] { return storeSettings(before); });
-        answer(true, "{\"change\":" + std::to_string(id) + ",\"stale\":" + (soundStale_ ? "true" : "false") + "}");
+        const int id = remember(s, label, [this, before] { return storeSettings(before); });
+        answer(true, "{\"change\":" + std::to_string(id) + ",\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
     int remember(Session& s, const std::string& label, std::function<bool()> undo) {
@@ -774,7 +783,8 @@ private:
     }
 
     void callSoundRestart(Session&, const JsonValue&, const Answer& answer) {
-        soundStale_ = false;
+        kitsStale_ = false;
+        playingConf_ = documents_.confText();
         const std::string command = options_.restartSound;
         jobs_.run([command] { runTool({ "sh", "-c", command }); }, [answer] { answer(true, ""); });
     }
@@ -916,7 +926,7 @@ private:
             auto before = std::make_shared<std::string>();
             jobs_.run([=, this] { *ok = looksLikeWav(path) && drive_.putSample(t.kit, t.slot, path, t.name, *before); unlink(path.c_str()); }, [=, this] {
                 if (*ok) {
-                    soundStale_ = true;
+                    kitsStale_ = true;
                     documents_.remember("Sample " + t.name + " in " + t.kit, "", undoLater([=, this] { return drive_.putKitText(t.kit, *before); }));
                     tellPaired("{\"ev\":\"history\"}");
                     tellPaired("{\"ev\":\"settings\",\"stale\":true}");
@@ -1081,7 +1091,8 @@ private:
     bool online_ = false;
     bool ticking_ = false;
     bool slowTick_ = false;
-    bool soundStale_ = false;
+    bool kitsStale_ = false;
+    std::string playingConf_;
     char chunk_[16384];
 };
 

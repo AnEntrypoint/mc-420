@@ -6,6 +6,20 @@ import { el, setText, setFlag, trouble, toast } from './dom.js';
 
 const lamp = (node, velocity) => { setFlag(node, 'led', ledColour(velocity)); setFlag(node, 'blink', ledBlinks(velocity)); };
 const lamps = (pads) => () => { for (const p of pads) lamp(p, frame.led(+p.dataset.note)); };
+function flow(...pads) {
+  const node = el('div.flow', {}, pads), sizes = new ResizeObserver(() => {
+    const { width, height } = node.getBoundingClientRect(), count = pads.length;
+    if (!width || !height) return;
+    let best = 1, least = Infinity;
+    for (let columns = 1; columns <= count; columns++) {
+      const rows = Math.ceil(count / columns), shape = width / columns / (height / rows), cost = Math.abs(Math.log(shape / 1.5)) + (columns * rows - count) * 0.35 + (width / columns < 62 ? 3 : 0);
+      if (cost < least) { least = cost; best = columns; }
+    }
+    node.style.setProperty('--columns', best);
+  });
+  sizes.observe(node);
+  return { node, stop: () => sizes.disconnect() };
+}
 const beatsText = (beats) => (beats >= 4 && beats % 4 === 0 ? beats / 4 + (beats === 4 ? ' bar' : ' bars') : beats + (beats === 1 ? ' beat' : ' beats'));
 
 function loops() {
@@ -57,7 +71,7 @@ function dials() {
       const page = frame.dialPage(), sequence = frame.flag('pattern');
       const labels = dialLabels(page, sequence);
       knobs.forEach((k, i) => k.update(labels[i]));
-      setText(title, dialPageName(page, sequence));
+      setText(title, page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
       banks.forEach((b, i) => { setFlag(b, 'chosen', page >> 1 === i && page < 5); });
       setFlag(synth, 'chosen', page === 5 || page === 6);
       setFlag(pattern, 'chosen', page === 7);
@@ -72,15 +86,17 @@ function transport() {
   const sustain = holdOrLatch('Sustain', setSustain);
   const button = (label, run) => { const b = el('button.pad', { type: 'button' }, el('span.pad-label', {}, label)); pressable(b, { start: run }); return b; };
   const save = notePad(NOTE.save, 'Save'), undo = button('Undo', undoOnInstrument), stop = button('Stop all', () => withShift(() => tapNote(NOTE.stopAll))), clear = notePad(NOTE.clear, 'Clear all'), latch = button('Audience', toggleLatch);
+  const tap = notePad(NOTE.tap, 'Tap tempo');
   save.append(el('i.progress'));
   clear.classList.add('careful');
   return {
-    node: el('div.flow', {}, shift, sustain, undo, stop, clear, save, latch),
+    ...flow(shift, sustain, undo, stop, clear, save, latch, tap),
     frame() {
       setFlag(shift, 'on', frame.flag('shift'));
       lamp(save, frame.led(NOTE.save));
       setFlag(undo, 'ready', frame.flag('undo'));
       setFlag(latch, 'on', frame.flag('latch'));
+      setText(latch.firstChild, frame.flag('latch') ? 'Audience on' : 'Audience off');
       const saving = frame.savePercent();
       save.lastChild.style.transform = 'scaleX(' + (frame.saveState() && saving < 100 ? saving / 100 : 0) + ')';
     },
@@ -91,7 +107,7 @@ function modes() {
   const pads = [notePad(NOTE.playMode, 'Play'), notePad(NOTE.quant, 'Loop lengths'), notePad(NOTE.input1, 'Input 1'), notePad(NOTE.input2, 'Input 2'), notePad(NOTE.gate, 'Gate'), notePad(39, 'Shuffle 3'), notePad(31, 'Shuffle 2'), notePad(23, 'Shuffle 1'), notePad(15, 'Beat')];
   const light = lamps(pads), names = ['Free play', 'Arp', 'Sequence'];
   return {
-    node: el('div.flow', {}, pads),
+    ...flow(...pads),
     frame() {
       light();
       setText(pads[0].firstChild, names[frame.playMode()] ?? 'Play');
@@ -103,13 +119,13 @@ function modes() {
 }
 
 function time() {
-  const pads = [notePad(NOTE.tap, 'Tap tempo'), notePad(NOTE.half, 'Half'), notePad(NOTE.double, 'Double'), ...REPEAT_NOTES.map((n, i) => notePad(n, 'Repeat ' + (i + 1)))];
-  return { node: el('div.flow', {}, pads), frame: lamps(pads) };
+  const pads = [notePad(NOTE.receivers, 'Drum machine'), notePad(NOTE.half, 'Half'), notePad(NOTE.double, 'Double'), ...REPEAT_NOTES.map((n, i) => notePad(n, 'Repeat ' + (i + 1)))];
+  return { ...flow(...pads), frame: lamps(pads) };
 }
 
 function sampler() {
   const pads = [notePad(NOTE.live, 'Live'), notePad(NOTE.keysRecord, 'Record keys'), notePad(NOTE.drumRecord, 'Record drum')];
-  return { node: el('div.flow', {}, pads), frame: lamps(pads) };
+  return { ...flow(...pads), frame: lamps(pads) };
 }
 
 function arrangements() {
