@@ -46,3 +46,13 @@ Each test prints PASS/FAIL + the measured value. Record numbers in
 `docs/measurements-archive.md` (numbers), `docs/DECISIONS.md` (decisions) and
 `docs/plans.md` (rows), with the raw output in `.gm/witness-out/`, so the tested
 state is witnessed with real output, not asserted.
+
+## Latency soak on snd-aloop, no Pi
+
+`tools/audio/host-soak/direct-soak.sh [out-dir] [seconds] [aloop]` runs a host build of
+aloop on `hw:Loopback,0` and times one click a second through it from linked streams on
+`hw:Loopback,1`, while the driver records, folds and clears loops. It needs a login that
+can open `/dev/snd/*C10*` (snd-aloop as card 10, `pcm_substreams=2`). `report.json` has
+click latency, servo round trip, `snd_pcm_delay`, gate and xruns per minute, and a
+verdict: `FLAT`, `GROWS`, `SHRINKS`, or `INVALID` below 600 clicks or 95 % heard. It is a
+latency witness only; clicks heard through snd-aloop say nothing about pops.
