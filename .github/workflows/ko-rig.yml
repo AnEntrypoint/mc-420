@@ -1,0 +1,103 @@
+name: ko-rig
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'length of each jam'
+        default: '900'
+      seeds:
+        description: 'JSON list of jam seeds'
+        default: '[1, 2]'
+      baseline:
+        description: 'commit to run beside this one, empty for none'
+        default: ''
+      settings:
+        description: 'KO_NAME=value settings for the rig'
+        default: ''
+  push:
+    paths:
+      - 'tools/ko-sync/**'
+      - 'tools/host-build/**'
+      - '.github/workflows/ko-rig.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  host-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(inputs.baseline && '["head", "baseline"]' || '["head"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.build == 'baseline' && inputs.baseline || github.sha }}
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-host-${{ github.sha }}-${{ matrix.build }}
+          restore-keys: ccache-host-
+
+      - name: Build aloop for a glibc host
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust ninja-build ccache libasound2t64
+          bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-${{ matrix.build }}
+          path: ${{ runner.temp }}/build/aloop
+          if-no-files-found: error
+          retention-days: 14
+
+  jam:
+    needs: host-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(inputs.baseline && '["head", "baseline"]' || '["head"]') }}
+        seed: ${{ fromJSON(inputs.seeds || '[1]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-${{ matrix.build }}
+          path: bin
+
+      - name: Play the jam on the KO rig
+        env:
+          SECONDS_TO_PLAY: ${{ inputs.seconds || '120' }}
+          SETTINGS: ${{ inputs.settings }}
+          SEED: ${{ matrix.seed }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev python3-numpy
+          chmod 755 bin/aloop
+          sudo env KO_AUDIO_CORE=2 KO_USER_CORE=3 $SETTINGS sh tools/ko-sync/jam.sh "$PWD/bin/aloop" "$RUNNER_TEMP/jam" "$SECONDS_TO_PLAY" "$SEED" $SETTINGS
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/jam"
+          test -s "$RUNNER_TEMP/jam/jam-report.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jam-${{ matrix.build }}-${{ matrix.seed }}
+          path: |
+            ${{ runner.temp }}/jam/jam-report.json
+            ${{ runner.temp }}/jam/aloop.log
+          retention-days: 14
