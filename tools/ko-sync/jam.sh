@@ -19,3 +19,4 @@ done
 python3 "$HERE/jam.py" "$OUT" $((4445 + OFFSET)) "$SECS" "$SEED" "$PID"
 kill -INT "$PID"
 wait "$RUN"
+[ "${KO_PLAY:-}" != 1 ] || python3 "$HERE/play-report.py" "$OUT"
