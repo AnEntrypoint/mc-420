@@ -126,6 +126,19 @@ inline int64_t beatPadNextChangeMicros(const BeatPadClock& c) {
     return next;
 }
 
+constexpr uint8_t playLedColor(PlayLight light) {
+    switch (light) {
+        case PlayLight::Red:         return kLedRed;
+        case PlayLight::Yellow:      return kLedYellow;
+        case PlayLight::Green:       return kLedGreen;
+        case PlayLight::RedBlink:    return kLedRedBlink;
+        case PlayLight::YellowBlink: return kLedYellowBlink;
+        case PlayLight::GreenBlink:  return kLedGreenBlink;
+        case PlayLight::Off:         break;
+    }
+    return kLedOff;
+}
+
 class ApcLeds {
 public:
     template <typename WriteFn>
@@ -166,13 +179,16 @@ public:
         for (int row = 0; row < kApcRows; row++) {
             for (int col = 0; col < kApcCols; col++) {
                 int note = row * kApcCols + col;
-                if (isBeatPadNote(note) || isInputRoutePadNote(note) || note == kApcQuantModePadNote) continue;
+                if (isBeatPadNote(note) || isInputRoutePadNote(note) || note == kApcQuantModePadNote
+                    || note == kApcPlayModePadNote || note == kApcParametersPadNote) continue;
                 sendCoalesced(note, gridColor(row, col, grid, looperLevels), write);
             }
         }
         drawBeatPads(grid, clock, write);
         drawInputRoutePads(grid, write);
         sendCoalesced(kApcQuantModePadNote, grid.quantAllBeats() ? kLedYellow : kLedGreen, write);
+        sendCoalesced(kApcPlayModePadNote, playLedColor(grid.play().modeLight()), write);
+        sendCoalesced(kApcParametersPadNote, playLedColor(grid.play().parametersLight()), write);
         sendCoalesced(kApcPadGateMod, grid.gateModHeld() ? kLedYellow :
                                       grid.gateMode() > 0 ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcBtnPlay, grid.shiftHeld() ? kLedYellow : kLedOff, write);

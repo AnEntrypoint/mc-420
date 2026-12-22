@@ -78,6 +78,25 @@ public:
         m_state[(size_t)slot] = pattern;
     }
 
+    void requestLivePattern() {
+        if (!m_sequencer) return;
+        m_liveReady = false;
+        if (m_loading >= 0) {
+            m_live[0] = m_state[(size_t)m_loading];
+            m_liveReady = true;
+            return;
+        }
+        takeWaitingSnapshot();
+        m_storing |= kLiveBit;
+        m_sequencer->requestSnapshot();
+    }
+    bool takeLivePattern(NotePattern& out) {
+        if (!m_liveReady) return false;
+        out = m_live[0];
+        m_liveReady = false;
+        return true;
+    }
+
     template <typename ApplySoundDial>
     void follow(ApplySoundDial apply) {
         if (!m_sequencer) return;
@@ -103,6 +122,7 @@ public:
     bool dialsOnPage() const { return m_controls.dialsOnPage(); }
 
 private:
+    static constexpr uint32_t kLiveBit = 1u << kStates;
     static bool valid(int slot) { return slot >= 0 && slot < kStates; }
     static std::vector<NotePattern> emptyStates() {
         std::vector<NotePattern> states((size_t)kStates);
@@ -112,6 +132,10 @@ private:
     bool takeWaitingSnapshot() {
         if (m_storing == 0 || !m_sequencer->takeSnapshot(m_taken[0])) return false;
         for (int slot = 0; slot < kStates; slot++) if (m_storing & (1u << slot)) m_state[(size_t)slot] = m_taken[0];
+        if (m_storing & kLiveBit) {
+            m_live[0] = m_taken[0];
+            m_liveReady = true;
+        }
         m_storing = 0;
         return true;
     }
@@ -121,6 +145,8 @@ private:
     std::bitset<128> m_routed;
     std::vector<NotePattern> m_state = emptyStates();
     std::vector<NotePattern> m_taken = std::vector<NotePattern>(1);
+    std::vector<NotePattern> m_live = std::vector<NotePattern>(1);
+    bool m_liveReady = false;
     uint32_t m_storing = 0;
     int m_loading = -1;
 };

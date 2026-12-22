@@ -551,6 +551,14 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         onQuantModePadPress(ps);
         return;
     }
+    if (note == kApcPlayModePadNote) {
+        m_play.pressMode();
+        return;
+    }
+    if (note == kApcParametersPadNote) {
+        m_play.pressParameters(now_ms);
+        return;
+    }
 
     int looper = gridLooperIndex(row, col);
     if (looper >= 0) {
@@ -735,12 +743,13 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         if (!(clearedPresets & (1u << p))) continue;
         pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, p);
         pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, p);
+        m_play.clearState(p);
     }
     settlePresetDrumStores(sampler);
 }
 
 unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
-    unsigned soonest = m_presets.msUntilHoldClear(now_ms);
+    unsigned soonest = std::min(m_presets.msUntilHoldClear(now_ms), m_play.msUntilNextFollow());
     auto consider = [&](unsigned deadline) { soonest = std::min(soonest, msUntilPendingDeadline(deadline, now_ms)); };
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
     for (int looper = 0; looper < kLooperCount; looper++) {
@@ -752,7 +761,7 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
 }
 
 bool ApcGrid::changesWithoutInput() const {
-    if (playingLooperMask() != 0) return true;
+    if (playingLooperMask() != 0 || m_play.patternRuns()) return true;
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperRecording[looper] || m_looperFinishTargetPending[looper] > 0.0f) return true;
     for (int p = 0; p < kPresetCount; p++)
@@ -810,17 +819,19 @@ void ApcGrid::settlePresetDrumStores(Sampler* sampler) {
 
 void ApcGrid::onPresetPress(int preset, unsigned now_ms, Sampler* sampler) {
     const bool hadDrum = m_presets.drum(preset) >= 0;
-    const bool samplerHasSound = sampler && (!sampler->empty() || sampler->granulatorEnabled());
+    const bool samplerHasSound = sampler && (!sampler->empty() || sampler->granulatorEnabled() || m_play.hasPattern());
     switch (m_presets.press(preset, now_ms, m_sustainHeld, samplerHasSound)) {
         case PresetPress::StoreState:
             m_stateSound[preset] = samplerSound(*sampler);
             if (hadDrum) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, preset);
             pushSamplerEvent(sampler, Sampler::EV_STATE_STORE, preset);
+            m_play.storeState(preset);
             break;
         case PresetPress::SwitchState:
             if (!sampler) break;
             applySamplerSound(m_stateSound[preset], *sampler);
             pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
+            m_play.loadState(preset);
             break;
         case PresetPress::None:
             break;
@@ -938,6 +949,7 @@ void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
     }
 }
 void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    m_play.stopPattern();
     for (int lp = 0; lp < kLooperCount; lp++) {
         if (m_looperRecording[lp]) {
             float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
@@ -966,6 +978,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     }
     setParam(ps, GridParam::ClearAll, held ? 1.0f : 0.0f);
     if (!held) return;
+    m_play.stopPattern();
     for (int lp = 0; lp < kLooperCount; lp++) {
         bool wasRecording = m_looperRecording[lp];
         m_looperHeld[lp] = false;
@@ -1032,16 +1045,19 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
 void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyDown(Sampler::keyIndex(note));
     if (m_synthEngaged && m_synth && !m_drumRecordMode) {
+        if (m_play.keyDown(note, vel, true)) return;
         m_synth->noteOn(note, vel);
         return;
     }
     if (sampler) {
         int keyIdx = Sampler::keyIndex(note);
         if (m_drumRecordMode) {
+            m_drumTap.forget();
             if (keyIdx >= 0) sampler->pushEvent(Sampler::EV_REC_START, keyIdx, 0);
             return;
         }
-        if (sampler->chromaticLoaded() || sampler->drumLoaded(keyIdx) || sampler->granulatorEnabled()) {
+        if (sampler->playsNote(note)) {
+            if (m_play.keyDown(note, vel, true)) return;
             sampler->pushEvent(Sampler::EV_NOTE_ON, note, vel);
             return;
         }
@@ -1056,6 +1072,7 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyUp(Sampler::keyIndex(note));
+    if (m_play.keyUp(note)) return;
     if (m_synth) m_synth->noteOff(note);
     if (m_drumRecordMode) {
         if (sampler) {
@@ -1073,8 +1090,9 @@ void ApcGrid::onSamplerBtn65Press(Sampler* sampler) {
 void ApcGrid::onSamplerBtn65Release(Sampler* sampler) {
     if (sampler) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
 }
-void ApcGrid::onSamplerBtn66Press() {
+void ApcGrid::onSamplerBtn66Press(unsigned now_ms, Sampler* sampler) {
     m_drumRecordMode = true;
+    if (m_drumTap.press(now_ms)) pushSamplerEvent(sampler, Sampler::EV_CLEAR_DRUMS, 0);
 }
 void ApcGrid::onSamplerBtn66Release(Sampler* sampler) {
     m_drumRecordMode = false;
@@ -1328,12 +1346,16 @@ static void applyFxKnobTarget(const FxKnobTarget& t, float v01, ParamStore& ps, 
     }
 }
 
+void ApcGrid::loadSynthDialDefaults() {
+    if (m_synthDialsLoaded) return;
+    for (int l = 0; l < SurgeSynth::kLayers; l++)
+        for (int d = 0; d < SurgeSynth::kDials; d++) m_synthDial[l][d] = SurgeSynth::defaultDial(l, d);
+    m_synthDialsLoaded = true;
+}
+
 void ApcGrid::onSynthGesture() {
-    if (!m_synthDialsLoaded) {
-        for (int l = 0; l < SurgeSynth::kLayers; l++)
-            for (int d = 0; d < SurgeSynth::kDials; d++) m_synthDial[l][d] = SurgeSynth::defaultDial(l, d);
-        m_synthDialsLoaded = true;
-    }
+    loadSynthDialDefaults();
+    m_play.releaseDials();
     if (!m_synthEngaged) {
         m_synthEngaged = true;
         m_synthKnobs = true;
@@ -1366,49 +1388,82 @@ void ApcGrid::applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore
     m_synth->setDial(layer, knobIdx, v);
 }
 
-void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    int synthKnob = -1;
-    for (int k = 0; k < kFxKnobCount; k++)
-        if (kFxKnobCcNumbers[k] == ccNumber) synthKnob = k;
-    int lastRaw = synthKnob >= 0 ? m_knobRaw[synthKnob] : -1;
-    if (synthKnob >= 0) m_knobRaw[synthKnob] = data2;
-    if (m_synthKnobs && m_synth && synthKnob >= 0) {
-        applySynthKnob(synthKnob, data2, lastRaw, ps);
-        return;
-    }
-    if (ccNumber == kApcKey25LpSlopeKnobCc && m_activeBank == FxBank::LofiFx) {
-        m_lpSlopeValue = relativeKnobValue(m_lpSlopeValue, data2);
-        setParam(ps, GridParam::LpSlope, m_lpSlopeValue);
-        return;
-    }
-    if (ccNumber == 53 && m_activeBank == FxBank::Dub) {
-        applyFormantCC(data2, ps);
-        return;
-    }
-    static const std::array<int8_t, 128> ccToKnobIdx = [] {
-        std::array<int8_t, 128> t{};
-        t.fill(-1);
-        for (int k = 0; k < kFxKnobCount; k++) {
-            if (kFxKnobCcNumbers[k] >= 0 && kFxKnobCcNumbers[k] < 128) t[kFxKnobCcNumbers[k]] = (int8_t)k;
+SoundBank ApcGrid::activeSoundBank() const {
+    if (m_activeBank == FxBank::LofiFx) return SoundBank::Lofi;
+    if (m_activeBank == FxBank::Guitar) return m_guitarShiftMode ? SoundBank::GuitarShift : SoundBank::Guitar;
+    return m_dubShiftMode ? SoundBank::DubShift : SoundBank::Dub;
+}
+
+void ApcGrid::applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    const int cc = kFxKnobCcNumbers[knobIdx];
+    const FxKnobTarget* targets = kLofiFxTargets;
+    FxBank values = FxBank::LofiFx;
+    switch (bank) {
+        case SoundBank::Synth:
+        case SoundBank::SynthShift: {
+            if (!m_synth) return;
+            loadSynthDialDefaults();
+            const int layer = bank == SoundBank::SynthShift ? 1 : 0;
+            m_synthDial[layer][knobIdx] = v;
+            m_synth->setDial(layer, knobIdx, v);
+            return;
         }
-        return t;
-    }();
-    int knobIdx = (ccNumber >= 0 && ccNumber < 128) ? ccToKnobIdx[ccNumber] : -1;
+        case SoundBank::Dub:
+        case SoundBank::DubShift:
+            if (cc == 53) {
+                applyFormantCC((uint8_t)lroundf(v * 127.0f), ps);
+                return;
+            }
+            values = FxBank::Dub;
+            targets = bank == SoundBank::DubShift ? kDubShiftTargets : kDubTargets;
+            break;
+        case SoundBank::Guitar:
+        case SoundBank::GuitarShift:
+            values = FxBank::Guitar;
+            targets = bank == SoundBank::GuitarShift ? kGuitarShiftTargets : kGuitarTargets;
+            break;
+        case SoundBank::Lofi:
+            if (cc == kApcKey25LpSlopeKnobCc) {
+                m_lpSlopeValue = v;
+                setParam(ps, GridParam::LpSlope, m_lpSlopeValue);
+                return;
+            }
+            if (knobIdx == 0) break;
+            if (m_granular.dialTouched[knobIdx] && m_fxBankValues[(int)values][knobIdx] == v) return;
+            m_granular.dialTouched[knobIdx] = true;
+            m_fxBankValues[(int)values][knobIdx] = v;
+            if (knobIdx <= kGranPatchCount) applyGranulatorMorph(sampler);
+            else applyGranulatorDirectKnob(knobIdx, v, sampler);
+            return;
+    }
+    m_fxBankValues[(int)values][knobIdx] = v;
+    applyFxKnobTarget(targets[knobIdx], v, ps, sampler, homeFx);
+}
+
+void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    int knobIdx = -1;
+    for (int k = 0; k < kFxKnobCount; k++)
+        if (kFxKnobCcNumbers[k] == ccNumber) knobIdx = k;
     if (knobIdx < 0) return;
-    float v = (float)data2 / 127.0f;
-    if (m_activeBank == FxBank::LofiFx && knobIdx > 0) {
-        if (m_granular.dialTouched[knobIdx] && m_fxBankValues[(int)m_activeBank][knobIdx] == v) return;
-        m_granular.dialTouched[knobIdx] = true;
-        m_fxBankValues[(int)m_activeBank][knobIdx] = v;
-        if (knobIdx <= kGranPatchCount) applyGranulatorMorph(sampler);
-        else applyGranulatorDirectKnob(knobIdx, v, sampler);
+    const int lastRaw = m_knobRaw[knobIdx];
+    m_knobRaw[knobIdx] = data2;
+    const float absolute = (float)data2 / 127.0f;
+    if (m_play.turnDial(knobIdx, absolute)) return;
+    if (m_synthKnobs && m_synth) {
+        applySynthKnob(knobIdx, data2, lastRaw, ps);
+        m_play.soundDialTurned(soundLane(m_shift ? SoundBank::SynthShift : SoundBank::Synth, knobIdx), m_synthDial[m_shift ? 1 : 0][knobIdx]);
         return;
     }
-    m_fxBankValues[(int)m_activeBank][knobIdx] = v;
-    const FxKnobTarget* targets =
-        m_activeBank == FxBank::Dub ? (m_dubShiftMode ? kDubShiftTargets : kDubTargets) :
-        m_activeBank == FxBank::Guitar ? (m_guitarShiftMode ? kGuitarShiftTargets : kGuitarTargets) : kLofiFxTargets;
-    applyFxKnobTarget(targets[knobIdx], v, ps, sampler, homeFx);
+    const SoundBank bank = activeSoundBank();
+    const bool relative = bank == SoundBank::Lofi && ccNumber == kApcKey25LpSlopeKnobCc;
+    const float v = relative ? relativeKnobValue(m_lpSlopeValue, data2) : absolute;
+    applyBankDial(bank, knobIdx, v, ps, sampler, homeFx);
+    m_play.soundDialTurned(soundLane(bank, knobIdx), v);
+}
+
+void ApcGrid::followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    m_play.attach(sequencer);
+    m_play.follow([&](int lane, float v) { applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, homeFx); });
 }
 
 static unsigned nonZeroDeadline(unsigned now_ms, unsigned windowMs) {
@@ -1417,6 +1472,7 @@ static unsigned nonZeroDeadline(unsigned now_ms, unsigned windowMs) {
 }
 
 void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
+    m_play.releaseDials();
     m_synthKnobs = false;
     m_activeBank = FxBank::Dub;
     setParam(ps, GridParam::FxBank, (float)m_activeBank);
@@ -1431,6 +1487,7 @@ void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
         return;
     }
     if (m_granulatorHeld) return;
+    m_play.releaseDials();
     m_synthKnobs = false;
     m_activeBank = FxBank::LofiFx;
     setParam(ps, GridParam::FxBank, (float)m_activeBank);
@@ -1444,6 +1501,7 @@ void ApcGrid::onLofiFxRelease(unsigned, ParamStore&, Sampler*) {
     m_granulatorHeld = false;
 }
 void ApcGrid::onGuitarFxPress(unsigned now_ms, ParamStore& ps) {
+    m_play.releaseDials();
     m_synthKnobs = false;
     m_activeBank = FxBank::Guitar;
     setParam(ps, GridParam::FxBank, (float)m_activeBank);

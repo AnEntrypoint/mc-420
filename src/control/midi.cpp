@@ -441,7 +441,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn65Release(audio ? audio->sampler() : nullptr); return; }
                 }
                 if (d1 == 66) {
-                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(); return; }
+                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(now, audio ? audio->sampler() : nullptr); return; }
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(audio ? audio->sampler() : nullptr); return; }
                 }
                 if (d1 == kApcPadGateMod) {
@@ -560,6 +560,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
     };
     while (run.load()) {
+        if (audio) grid.followPattern(audio->sequencer(), ps, audio->sampler(), audio->homeFx());
         {
             const unsigned n = nowMs();
             if (msUntil(nextScanMs, n) == 0) {

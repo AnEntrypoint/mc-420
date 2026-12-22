@@ -20,6 +20,7 @@
 #include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
+#include "sequencer_voices.h"
 #include "cpu_class.h"
 #include "debug_tap.h"
 #include "lost_time.h"
@@ -146,6 +147,8 @@ std::atomic<aloop::Lv2Host*> g_homeFx{nullptr};
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 std::atomic<aloop::PerformanceStore*> g_performanceStore{nullptr};
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
+std::unique_ptr<aloop::SequencerVoices> g_sequencerOwner;
+std::atomic<aloop::SequencerVoices*> g_sequencer{nullptr};
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
@@ -596,6 +599,8 @@ static void* worker(void*) {
     float masterLenNow = 0.0f;
     float sidechainEnvNow = 0.0f;
     float recordedBeatsNow = 16.0f;
+    BeatSource beatNow;
+    bool sequencerRuns = false;
     std::vector<float> engineLoopSum((size_t)N, 0.0f);
     std::vector<float> mixOnlyBuf((size_t)N, 0.0f);
     std::vector<float> ko2RecordBuf((size_t)N, 0.0f);
@@ -773,6 +778,9 @@ static void* worker(void*) {
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
     g_sampler->setSampleRate((float)g_cfg.sampleRate);
+    g_sequencerOwner = std::make_unique<SequencerVoices>();
+    SequencerVoices* const sequencerVoices = g_sequencerOwner.get();
+    g_sequencer.store(sequencerVoices, std::memory_order_release);
     std::vector<int32_t> samplerBuf((size_t)N + 1, 0);
     std::vector<int32_t> samplerLiveBuf((size_t)N, 0);
 #endif
@@ -1509,6 +1517,23 @@ static void* worker(void*) {
                 g_telem.grooveSwingGridBeats = (float)swingGridBeats;
                 masterLenNow = masterLen;
                 recordedBeatsNow = recordedBeatsShared;
+                sequencerRuns = sequencerVoices->sequencer().needsRun();
+                if (sequencerRuns) {
+                    beatNow.haveLoop = masterLen > 0.0f;
+                    beatNow.loopJustCreated = masterJustCreated;
+                    beatNow.loopPhaseBeats = masterPhaseSamples / beatLenSamplesShared;
+                    beatNow.loopBeats = (double)recordedBeatsShared;
+                    beatNow.loopBeatsPerSample = masterPhaseSlope / beatLenSamplesShared;
+                    beatNow.haveLink = linkDrivingLength && linkSnap.captureMicros > 0;
+                    beatNow.freeBeatsPerSample = 1.0 / grooveBeatLen;
+                    if (beatNow.haveLink) {
+                        timespec beatTs{};
+                        clock_gettime(CLOCK_MONOTONIC, &beatTs);
+                        const double sinceCapture = (double)beatTs.tv_sec + (double)beatTs.tv_nsec / 1e9 - (double)linkSnap.captureMicros / 1e6;
+                        beatNow.linkBeat = linkSnap.beat + sinceCapture * linkSnap.bpm / 60.0;
+                        beatNow.linkBeatsPerSample = linkSnap.bpm / 60.0 / (double)g_cfg.sampleRate;
+                    }
+                }
                 if (linkDrivingLength && g_link) {
                     if (linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0) {
                         double frac = (double)linkSnap.beatPhaseMicroBeats / (double)linkSnap.quantumMicroBeats;
@@ -1582,7 +1607,21 @@ static void* worker(void*) {
             }
             g_telem.inPeak = inPeak;
             for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = 0;
-            g_sampler->renderInto(samplerBuf.data(), N);
+            if (sequencerRuns) {
+                sequencerVoices->run(beatNow, N, *g_sampler, g_synth.load(std::memory_order_acquire));
+                const NoteSequencer& pattern = sequencerVoices->sequencer();
+                g_telem.playMode = pattern.publishedMode();
+                g_telem.patternNotes = pattern.publishedNotes();
+                g_telem.patternPoints = pattern.publishedPoints();
+                g_telem.patternBeat = pattern.publishedBeat();
+                g_telem.patternStopped = pattern.publishedStopped();
+                g_telem.patternOnsets = pattern.onsets();
+                g_telem.patternDropped = pattern.dropped();
+                g_telem.patternWorstLateSamples = pattern.worstLateSamples();
+            } else {
+                sequencerVoices->idle();
+            }
+            g_sampler->renderInto(samplerBuf.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
             g_telem.granulatorOn = g_sampler->granulatorEnabled();
             for (int i = 0; i < N; i++) fin[i] += (float)samplerBuf[(size_t)i] / 32768.0f;
             if (g_params) {
@@ -2022,6 +2061,10 @@ int AudioThread::blockSizeSamples() const { return cfg_.blockSize; }
 int activeSampleRate() { return g_activeSampleRate.load(std::memory_order_acquire); }
 Sampler* AudioThread::sampler() const { return g_sampler; }
 SurgeSynth* AudioThread::synth() const { return g_synth.load(std::memory_order_acquire); }
+NoteSequencer* AudioThread::sequencer() const {
+    SequencerVoices* voices = g_sequencer.load(std::memory_order_acquire);
+    return voices ? &voices->sequencer() : nullptr;
+}
 Lv2Host* AudioThread::homeFx() const { return g_homeFx.load(std::memory_order_acquire); }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
