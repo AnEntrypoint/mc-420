@@ -10,6 +10,7 @@ apk add --no-cache openrc >/dev/null
 sed -i 's/^#*rc_sys=.*/rc_sys="docker"/' /etc/rc.conf
 mkdir -p /run/openrc /opt/aloop /run/aloop /var/log
 touch /run/openrc/softlevel
+openrc default >/dev/null 2>&1 || true
 
 cat > /opt/aloop/aloop <<'FAKE'
 #!/bin/sh
@@ -36,7 +37,11 @@ wait_for_new_pid() {
   return 1
 }
 
-rc-service aloop start >/dev/null 2>&1 || fail "rc-service aloop start"
+if ! rc-service aloop start > /tmp/start.log 2>&1; then
+  fail "rc-service aloop start"
+  cat /tmp/start.log
+  cat /var/log/aloop.log 2>/dev/null
+fi
 sleep 1
 first=$(newest_fake)
 [ -n "$first" ] && pass "aloop runs under supervise-daemon (pid $first)" || fail "aloop did not start"
@@ -57,7 +62,7 @@ else
 fi
 
 : > /dev/shm/aloop-pool
-rc-service aloop stop >/dev/null 2>&1 || fail "rc-service aloop stop"
+rc-service aloop stop > /tmp/stop.log 2>&1 || { fail "rc-service aloop stop"; cat /tmp/stop.log; }
 sleep 1
 [ -z "$(newest_fake)" ] && pass "rc-service aloop stop ends aloop" || fail "aloop survived rc-service aloop stop"
 [ ! -e /dev/shm/aloop-pool ] && pass "a deliberate stop clears the shared pool, a respawn keeps it" || fail "the shared pool survived a deliberate stop"
