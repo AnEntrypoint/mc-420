@@ -1700,3 +1700,22 @@ Gate, round trip, memory, pool, MIDI and LED times did not grow in any of the fo
 - On 4d771ac2 all four landing workflows are green: test-pitch-tracker 50952559215, build-lv2 50952559262, pitch-2093-render 50952559240 (all five legs) and ceiling-dedup 50952559426. ceiling-dedup issues no verdict: its baseline is anchored to an older tracker, so it compiles nothing and only records the stale baseline.
 - Step times on 4d771ac2, codegen plus C++ build, each under `-t 600`: test-pitch-tracker base 40 s, corr-tau-0.02 58 s, coarse-gate 57 s, floor-50 58 s, corr-tau-0.02-thr-0.80 59 s; pitch-2093-render base 57 s; build-lv2 pitchtracker-lv2 82 s including the bundle.
 - The row is closed: the reference tracker publishes nothing for piano_low_A1 at either tau. It still does not track 55.69 Hz, which is below its 60 Hz grid.
+
+## ADR-098 — A first press shorter than one beat at 999 bpm sets no tempo, and a take that never ran frees its pad (2026-12-22, specs/queue/mc-420.md item 3)
+
+**Context.** The first direct soak logged 25 `[diag-finish-stuck]` lines, "finish pending about 500 ms, 3,600 to 12,000 frames short". All 25 are takes stopped early that the quant list extends (6.4 beats to 8, for example). At about 505 ms they had recorded the press length plus 503 ms at full speed, and they went on to their target. The path cannot move a loop by a beat: the length is fixed at the press. The line fired after 500 ms whatever the wait was.
+
+The same line, 531 times in one jam whose audio card never opened, was a real fault. A first loop stopped before audio reached it was rounded up to 64 samples, set the session to 45,000 bpm, and its pad then refused every press. A bounced pad does the same to the tempo with audio running.
+
+**Decision.**
+
+- A first loop shorter than one beat at 999 bpm (60 ms, the fastest tempo Link carries) is dropped and erased. Tempo, phrase and Link stay as they were, and the next press records.
+- A pending finish counts as overdue only after four times its remaining length plus 500 ms (varispeed slows the write head). If the engine then shows no take running, the pad is freed; otherwise the line is logged.
+- `tools/loop-quantization-sim` has the same rule; `exponent-quantize.js` checks bounces of 0, 20 and 50 ms.
+
+**Witness.** KO rig, 2 minutes, a 20 ms double press before each of ten first loops (`KO_BOUNCE_MS=20 KO_CLEAR_EVERY=9,14 tools/ko-sync/jam.sh`):
+
+| | before | after |
+| --- | ---: | ---: |
+| bounces that changed the session tempo | 10 of 10, to 999 bpm | 0 of 10 |
+| KO off the loop, worst | 3,603 ms | 0.4 ms |
