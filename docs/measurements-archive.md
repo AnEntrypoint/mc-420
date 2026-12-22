@@ -1856,3 +1856,45 @@ The same run on the CI netboot overlay of 334660ac (the day's efficiency commits
 | synth load, 8 notes | 0.243 | 0.183 |
 
 Round trip by sound on 334660ac 9.8 to 9.9 ms at an ALSA level of 198 frames, against 8.8 to 9.1 ms at 148 to 170. The level is set at start-up: over fifteen boots it was 147 to 191 with one or two playback xruns while starting, 233 with more. It then holds, and the ring caps it at 256, where the build before 2026-12-19 always sat.
+
+<a id="performance-save-pi4-2026-12-22"></a>
+## Performance save, load and delete on the Pi 4 2026-12-22 (archive#performance-save-pi4-2026-12-22)
+
+Netbooted 91a593fb, 2 x 128, the user's USB drive, 20 loops, a pattern of 176 notes, seven filled sampler states, synth off. The longest block is the audio thread's run time per wake from the kernel's scheduler trace; the budget is 1333 us.
+
+| step | result | longest block, us | xruns |
+| --- | --- | ---: | ---: |
+| 12 s before a save | telemetry `core_busy` at most 10 % | 453 | 0 |
+| save, 26.5 MB | 7.5, 5.6 and 11.6 s | 462 | 0 |
+| 12 s after a save | `core_busy` at most 10 % | 474 | 0 |
+| load over another loop at 139.6 bpm | new loops in telemetry 268 ms after the release | 641 | 0 |
+| the same after an aloop restart | 261 ms | 906 | 0 |
+| delete | only that folder went, the other three kept their checksums | 844 | 0 |
+
+The load times are upper bounds, telemetry ticks every 200 ms. After a load: 120.1 bpm, 20 of 20 loops playing, the pattern back, Link phase error 0.000 beats without a peer. The Scarlett capture shows no gap at the switch and no sample step above the music's own; a small click under a drum hit would not show, and nobody listened. The REC light's lit share grew with the progress. A load does not bring back the play mode. The median block was 173 us after the restart against 148 us before it, not explained.
+
+<a id="factory-kit-overlap-2026-12-22"></a>
+## Factory kits hit again before they fade 2026-12-22 (archive#factory-kit-overlap-2026-12-22)
+
+On the Pi 4 (kits of ea358e85) the first sound came after 16.92 and 16.78 s with kits, 16.95 and 16.92 s without; the kits were in place at most 1.2 s after the audio started, 1 s of it deliberate. Kick, snare and bass at velocity 127 every 0.3 s peaked at the output tap at -0.01 dBFS (EDM), -2.4 (psytrance), -0.7 (lo-fi), -0.6 (percussive); boom bap reached the ceiling for 191 samples.
+
+The headroom rule in kit.json covers one strike of the three. A pad struck again plays over its own tail. Summed offline from the files of 0e969d59 with their gain, at intervals of 125, 187.5, 300 and 500 ms, each hit up to 5 ms early or late, 24 runs a kit:
+
+| kit | worst peak, tails overlapping, dBFS | worst peak, a new hit fades its own tail in 5 ms, dBFS |
+| --- | ---: | ---: |
+| EDM | +5.08 | -0.26 |
+| psytrance | +0.81 | -1.36 |
+| lo-fi | +2.78 | -1.23 |
+| boom bap | +3.13 | -0.59 |
+| percussive | +0.76 | -0.82 |
+
+The remedy is in the sampler, not in the kits: lowering EDM enough would cost 5 dB on every hit.
+
+<a id="stall-and-pattern-rig-hours-2026-12-22"></a>
+## Stall and pattern rig hours 2026-12-22 (archive#stall-and-pattern-rig-hours-2026-12-22)
+
+KO rig on Actions, simulated interface, daa0ac0f, two seeds of 60 minutes with a 10 ms stall every 400 s (run 51075538526): 18 stalls, playback gate 192 frames before and after each, servo at most 46 frames higher, 0 xruns, 0 s above the floor, 0 % of the hour above 15 ms, mic-through at most 5.92 ms, no slips, the KO within 2.6 ms.
+
+Patterns, 67d8c775, five seeds of 30 minutes (run 51084927773): all 335 pattern passes played every note, no note dropped, no slips. Three seeds on the code before the fix (run 51084023681) also passed, so these runs do not show the fix; `test/note-sequencer` does, it fails without it. One mic-through reading of 54 ms in seed 5 is unexplained; the medians are the other runs'.
+
+Sampler notes read 13 ms instead of 4 in some minutes of a jam. In the recordings of two earlier jams (sv-1, sv-2) every such note is one that sounded only through an effect, more than 60 dB below the direct note: the effect's own delay, not a rise in latency.
