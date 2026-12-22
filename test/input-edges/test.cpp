@@ -40,6 +40,9 @@ int main() {
     expect("the first release of two holders is dropped", !edges.admit(apc, off(0, 7)));
     expect("the last release passes", edges.admit(mini, off(0, 7)));
 
+    expect("a drum key held on the keybed and struck on a pad of the same keyboard plays again", edges.admit(apc, on(1, 48)) && edges.retriggersKey(apc, on(1, 48), InputEdges::kPadLane) && edges.admit(apc, on(1, 48), InputEdges::kPadLane));
+    expect("the pad's release leaves the key down and the key's release ends it", !edges.admit(apc, off(1, 48), InputEdges::kPadLane) && edges.admit(apc, off(1, 48)) && !edges.holdsAnything(apc));
+
     expect("pedal down passes", edges.admit(apc, pedal(127)));
     expect("half-pedal values while down are dropped", !edges.admit(apc, pedal(90)) && !edges.admit(apc, pedal(64)));
     expect("pedal up passes once", edges.admit(apc, pedal(0)) && !edges.admit(apc, pedal(10)));

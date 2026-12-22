@@ -562,7 +562,42 @@ void knobsPickUpWhereTheyStand() {
     check(clockwiseRises && anticlockwiseFalls && worstStep <= 1.0f / 127.0f + 1e-5f, "the LP slope follows each detent by one CC step in its direction");
 }
 
+void theSurfaceShowsWhatItDoes() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    check(d.grid->looperPlaying(0), "a loop plays before stop all");
+    d.tap(kApcBtnStopAll);
+    check(!d.grid->looperPlaying(0) && d.grid->looperHasContent(0), "stop all without SHIFT stops the loops, keeps them and says so");
+
+    Desk dials;
+    dials.makePattern();
+    dials.tap(kApcParametersPadNote);
+    dials.wait(600);
+    dials.knob(1, 0);
+    dials.knob(1, 127);
+    const float turned = dials.grid->dialValue(1, *dials.params, dials.sampler.get(), nullptr);
+    dials.tapsAt(kApcParametersPadNote, { 0, 200 });
+    dials.wait(700);
+    if (!dials.grid->play().dialsOnPage()) dials.tap(kApcParametersPadNote);
+    dials.wait(600);
+    const float cleared = dials.grid->dialValue(1, *dials.params, dials.sampler.get(), nullptr);
+    check(turned > 0.99f && cleared < 0.99f, "clearing the pattern puts the shown dials back too");
+
+    Desk sound;
+    sound.down(kApcBtnShift);
+    sound.tap(kApcBtnGuitarFx);
+    sound.up(kApcBtnShift);
+    Sampler::Envelopes e;
+    e.filterAttackMs = 500.0f;
+    e.ampSustain = 0.25f;
+    sound.sampler->setEnvelopes(e);
+    check(std::fabs(sound.grid->dialValue(0, *sound.params, sound.sampler.get(), nullptr) - 0.25f) < 1e-4f
+          && std::fabs(sound.grid->dialValue(6, *sound.params, sound.sampler.get(), nullptr) - 0.25f) < 1e-4f, "the envelope page shows the sampler's envelopes");
+}
+
 int main() {
+    theSurfaceShowsWhatItDoes();
     samplePoolConfigure(256u << 20);
     knobsPickUpWhereTheyStand();
     theDrumButtonClearsOnADoubleTap();

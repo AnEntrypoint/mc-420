@@ -209,6 +209,23 @@ int main() {
               && starts.size() == 2 && starts[1] > 21 * kSecond && starts[1] <= 23 * kSecond && onLinkBar(s.line(starts[1]), starts[1]) && v.longest < 1.51 && v.worstBeats < 0.001, v);
     }
     {
+        Session s{[](int64_t) { return steady(120, 0.0); }};
+        s.stopped = [](int64_t t) { return t < 5 * kSecond; };
+        const auto p = s.run(20 * kSecond);
+        int stops = 0;
+        for (const Pulse& x : p) if (x.stop) stops++;
+        const Verdict v = judge(p, s, 10 * kSecond);
+        check("a KO plugged in while the receivers are stopped is told to stop once, then starts on a bar", stops == 1 && p.front().stop && v.restarts == 1 && v.worstBeats < 0.001, v);
+    }
+    {
+        aloop::TapTempo slow, fast;
+        double slowest = 0.0, fastest = 0.0;
+        for (int i = 0; i < 5; i++) { slowest = slow.tap(kSecond + i * 1500000 + (i % 2 ? 9000 : 0)); fastest = fast.tap(kSecond + i * 250000 + (i % 2 ? 4000 : 0)); }
+        const bool ok = std::fabs(slowest - 40.0) < 0.3 && std::fabs(fastest - 240.0) < 3.0;
+        printf("clock-follower: jittery taps at the limits still set %.2f and %.2f bpm: %s\n", slowest, fastest, ok ? "ok" : "FAIL");
+        if (!ok) failures++;
+    }
+    {
         aloop::TapTempo t;
         double bpm = 0.0;
         bool early = false;

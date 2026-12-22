@@ -240,6 +240,7 @@ void MidiClock::followPorts(int surfaceCard, int ko2Card) {
         g_clockThreadWake.wake();
     }
     g_outputs.store(live, std::memory_order_relaxed);
+    clockReceiverCount().store(live, std::memory_order_relaxed);
 }
 
 void MidiClock::runPorts() {

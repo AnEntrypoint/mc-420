@@ -238,7 +238,7 @@ public:
     float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
     static constexpr int kPlayDialPage = kSoundBanks;
     int dialPage() const;
-    float dialValue(int dial, ParamStore& ps, Lv2Host* homeFx);
+    float dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
     void onShuffleButtonPress(int note, ParamStore& ps);
@@ -276,13 +276,14 @@ public:
 private:
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
-    void onSynthGesture();
+    void onSynthGesture(ParamStore& ps);
     void loadSynthDialDefaults();
     SoundBank activeSoundBank() const;
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx);
+    float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     PlayPads m_play;
     TapTempo m_tapTempo;
+    double m_tappedBpm = 0.0;
     DeliberateDoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;

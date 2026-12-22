@@ -2338,7 +2338,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Decision.** `BleMidiCentral` (`src/control/ble_midi_central.h`) runs in the control loop: the kernel management socket, an L2CAP socket on the attribute channel that accepts the kernel's own reconnections, and a raw HCI socket that reads the interval the link got. It asks for 7.5 ms, latency 0, a 1 s timeout, and steps to at most 15 ms after two early drops. Packets are placed by the keyboard's own timestamps: the smallest arrival delay seen is the offset, and each note plays at its stamp plus that offset plus one interval and 1 ms. A dropped link closes its input source, so the unplug path (ADR-112) releases its keys. The scan runs only while pairing or while a remembered keyboard is away: fast for 30 s, then under 5 % of the time. With nothing remembered the controller is not powered. Raspberry Pi boards only.
 
-**Pairing.** The radio offers a keyboard-only input, so a keyboard that wants a passkey can ask. Ordinary security is asked for first; protection against eavesdropping only when the keyboard refuses that. A passkey request outside pairing is refused, so nobody in the room can take the grid.
+**Pairing.** The radio offers a keyboard-only input, so a keyboard that wants a passkey can ask. Ordinary security is asked for first; protection against eavesdropping only when the keyboard refuses that. Outside the pairing gesture a keyboard with a saved key must encrypt with it before anything it sends is read, and passkey requests, confirmations and new keys are refused. After three refused keys it is left alone until the player pairs it again; a keyboard that never encrypts has no such proof, and a device copying its address could play.
 
 **Why.** BlueZ's MIDI plugin hands notes to the ALSA sequencer, which this image does not have, drops the packet timestamps, sets no interval and runs outside the realtime threads.
 
@@ -2350,7 +2350,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 ## ADR-153 — The SMK-37 plays everything; fader 4 is the page (2026-12-22)
 
-**Decision.** One profile for the SMK-37 PRO and ELITE over USB and Bluetooth, on the factory preset. The position of fader 4 picks one of five pad pages, with three steps of hysteresis, and the page survives a reconnect. Fader 1 sends CC 64, the same as a pedal, so both are sustain. The pitch wheel goes to the absolute bend, and a wheel at 64 releases it. The mod wheel has no centre spring, so it drives only the synth's modulation. New actions: note 88 taps the tempo while there is no loop, note 87 stops and starts the clocked receivers. Neither touches Link's transport.
+**Decision.** One profile for the SMK-37 PRO and ELITE over USB and Bluetooth, on the factory preset. The position of fader 4 picks one of five pad pages, with three steps of hysteresis, and the page survives a reconnect. Fader 1 sends CC 64, the same as a pedal, so both are sustain. The pitch wheel goes to the absolute bend, and a wheel at 64 releases it. A tapped tempo anchors the first loop's tempo solve in place of 120, while the session still has it, and never takes Link tempo ownership. The mod wheel has no centre spring, so it drives only the synth's modulation. New actions: note 88 taps the tempo while there is no loop, note 87 stops and starts the clocked receivers. Neither touches Link's transport.
 
 **Why.** The keyboard shows none of our lights, so the page must be visible on the keyboard itself, and its other buttons send undocumented messages.
 

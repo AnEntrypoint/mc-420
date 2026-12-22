@@ -502,9 +502,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
 
     auto passkeyPadTakes = [&](const MidiMsg& m) {
-        if (!passkeyPad.active() || m.channel != 0 || !isNoteType(m.type) || !PasskeyPad::covers(m.d1)) return false;
+        if (m.channel != 0 || !isNoteType(m.type) || !PasskeyPad::covers(m.d1)) return false;
+        const bool pressed = messagePressed(m);
+        if (pressed ? !passkeyPad.active() : !passkeyPad.takesRelease(m.d1)) return false;
         uint32_t passkey = 0;
-        if (m.type == kNoteOn && m.d2 > 0 && passkeyPad.press(m.d1, passkey)) ble.enterPasskey(passkey, monotonicRawMicros());
+        if (pressed && passkeyPad.press(m.d1, passkey)) ble.enterPasskey(passkey, monotonicRawMicros());
         leds.invalidate();
         fullRefreshOwed = true;
         return true;
@@ -518,8 +520,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
     };
-    auto deliver = [&](int source, const MidiMsg& msg) {
-        if (edges.admit(source, msg)) dispatch(msg);
+    auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
+        const bool again = edges.retriggersKey(source, msg, lane);
+        if (!edges.admit(source, msg, lane)) return;
+        if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
+        dispatch(msg);
     };
     auto releaseSource = [&](int source) {
         currentPressMicros() = monotonicRawMicros();
@@ -553,7 +558,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             MidiMsg mapped[ControllerSurface::kMaxOut];
             const int count = portal.mapInput(b.source, b.profile->name, raw, mapped, [&] { return b.logic->map(raw, mapped); });
-            for (int k = 0; k < count; k++) deliver(b.source, mapped[k]);
+            for (int k = 0; k < count; k++) deliver(b.source, mapped[k], InputEdges::laneOf(raw));
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
@@ -577,7 +582,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         });
         if (!portal.watched()) return;
-        for (int d = 0; d < kPortalDials; d++) portal.publishDial(d, grid.dialValue(d, ps, audio ? audio->homeFx() : nullptr));
+        for (int d = 0; d < kPortalDials; d++) portal.publishDial(d, grid.dialValue(d, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
         uint8_t controllers = (uint8_t)surfaces.size();
         for (const BleSurface& b : bleSurfaces) if (b.logic) controllers++;
         portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
@@ -854,7 +859,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (!complete) continue;
                     MidiMsg mapped[ControllerSurface::kMaxOut];
                     const int count = portal.mapInput(s->source, s->profile->name, raw, mapped, [&] { return s->logic->map(raw, mapped); });
-                    for (int k = 0; k < count; k++) deliver(s->source, mapped[k]);
+                    for (int k = 0; k < count; k++) deliver(s->source, mapped[k], InputEdges::laneOf(raw));
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
             }

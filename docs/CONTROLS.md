@@ -167,7 +167,7 @@ The pattern goes on playing in red and yellow, so an arp can be played over it. 
 
 Steps and patterns follow the first loop, as every other loop does. Before there is a loop they follow the Link beat. Drums, the keys sample and the granulator start on the exact sample; the synth starts within 16 samples (0.3 ms), because it renders in blocks of 32. Keys that would drive pitch-lock (no synth, no sample on the key, granulator off) are not repeated or recorded.
 
-STOP ALL and CLEAR ALL stop the pattern and keep it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
+STOP ALL, with or without SHIFT, stops every loop and the pattern at once and keeps them. CLEAR ALL stops the pattern and keeps it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
 
 ## Pad 38: the dials set the arp and the pattern
 
@@ -437,7 +437,7 @@ A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same prof
 | 3 s | blinking yellow | pairs: looks for a keyboard for up to 30 s and takes the strongest one |
 | press while it blinks yellow | | cancels |
 
-Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held.
+Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held. A remembered keyboard must prove itself with its saved key; one that has lost it (a factory reset) is left alone after three tries until it is paired again with the 3 s hold.
 
 **Passkey.** An SMK-37 is tried with 123456. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
 
@@ -457,5 +457,5 @@ Settings in `/etc/aloop.conf`: `ble_midi = off` switches it off, `ble_midi_dejit
 
 Two actions that the APC grid has no pad for; the SMK-37 profile has them ([SMK-37.md](SMK-37.md)), and the portal can assign notes 88 and 87 to any pad (ADR-153).
 
-- **Tap tempo (88):** from the fourth steady tap the session tempo follows the taps, 40 to 240 BPM. It does nothing while a loop exists or records, because the first loop owns the tempo.
-- **KO start/stop (87):** every device that receives MIDI clock stops at the next clock pulse, and starts from the top on the next bar at the next press. The clock keeps running in between. Link and the loops are not touched.
+- **Tap tempo (88):** from the fourth steady tap the session tempo follows the taps, 40 to 240 BPM. It does nothing while a loop exists or records, because the first loop owns the tempo. The first loop recorded after tapping is read as beats near the tapped tempo instead of near 120.
+- **KO start/stop (87):** every device that receives MIDI clock stops at the next clock pulse, and starts from the top on the next bar at the next press. With no such device plugged in the pad does nothing. The clock keeps running in between. Link and the loops are not touched.

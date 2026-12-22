@@ -11,7 +11,7 @@ Not yet checked on a real keyboard: the numbers come from the sources at the end
 | --- | --- |
 | keys | the synth, the keys sample, or the live pitch; at octave 0 the lowest 25 keys are the drums. OCTAVE -/+ on the keyboard shifts them |
 | knobs 1-8 | the eight dials: the sound of the chosen effect bank, or the play parameters |
-| fader 1, or the pedal | sustain; the top half is on |
+| fader 1, or the pedal | sustain; the top half is on. Both send the same message, so letting go of the pedal ends the sustain even with the fader up |
 | fader 2, or the mod wheel | synth modulation |
 | fader 3 | low-pass slope |
 | **fader 4** | **what the pads do** |
@@ -53,7 +53,7 @@ The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, l
 
 **5. Top: sound**
 
-| play mode | parameters | input 1 | input 2 | metronome | shuffle 2 | shuffle 3 | shuffle 4 |
+| play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
@@ -62,13 +62,14 @@ The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, l
 | do | get |
 | --- | --- |
 | **SHIFT + PLAY** | **undo** the last clear or erase |
-| SHIFT + STOP ALL | stop at once |
+| STOP ALL | stops every loop and the pattern at once and keeps them |
+| hold GATE + a shuffle pad | gate mode 1 to 4 |
 | SHIFT + LOFI | the synth on the keys and knobs |
 | SHIFT + A button, then the same button again | load that saved performance |
 | SHIFT + hold A button 1 s | delete that saved performance (undo brings it back) |
 | fader 1 up, then an A button | store the sampler on that button |
 | double tap an A button | store which loops play |
-| hold an A button 1 s | clear it |
+| tap an A button, then hold it 1 s | clear it (the tap switches to it first) |
 | hold DRUM REC and a drum key; double tap DRUM REC | record a drum; clear all drums |
 | play mode | free, then repeat and arp, then sequence |
 | parameters; double tap | knobs set the arp or pattern; clears the pattern |
@@ -82,7 +83,8 @@ A pad held while fader 4 moves still releases what it pressed. PLAY and SHIFT ar
 1. On the keyboard hold BT until its light flashes. If it was paired with a phone or computer, forget it there first.
 2. On the grid hold the gate pad (bottom right) for 3 s; it blinks yellow. The portal page has the same button. With the SMK-37 plugged in by USB: fader 4 at the top, pad 4 of the bottom row.
 3. Steady green: paired. After that it reconnects by itself.
-4. If the grid asks for a passkey, see "Bluetooth keyboards" in [CONTROLS.md](CONTROLS.md).
+4. A passkey is only asked for if 123456 is refused. Type it on the APC grid or the portal page ([CONTROLS.md](CONTROLS.md), "Bluetooth keyboards"); the SMK-37's own pads have the digits on two pages and show nothing.
+5. If it stops reconnecting, for example after a factory reset, pair it again the same way.
 
 ## If a control does something else
 

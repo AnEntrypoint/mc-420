@@ -13,6 +13,13 @@ public:
     static constexpr int kSources = 32;
     static constexpr int kKeys = 16 * 128;
     static constexpr int kNoSource = -1;
+    static constexpr int kLanes = 2;
+    static constexpr int kKeyLane = 0;
+    static constexpr int kPadLane = 1;
+    static constexpr uint8_t kKeybedChannel = 1;
+    static constexpr uint8_t kPadChannel = 9;
+
+    static int laneOf(const MidiMsg& raw) { return raw.channel == kPadChannel ? kPadLane : kKeyLane; }
 
     int open() {
         for (int s = 0; s < kSources; s++) {
@@ -23,7 +30,11 @@ public:
         return kNoSource;
     }
 
-    bool admit(int source, const MidiMsg& m) {
+    bool retriggersKey(int source, const MidiMsg& m, int lane = kKeyLane) const {
+        return valid(source) && m.type == kNoteOn && m.d2 > 0 && m.channel == kKeybedChannel && m_holders[keyOf(m)] > 0 && !m_held[source][lane].test((size_t)keyOf(m));
+    }
+
+    bool admit(int source, const MidiMsg& m, int lane = kKeyLane) {
         if (!valid(source)) return true;
         if (m.type == kControlChange && m.d1 == kSustainCc) return admitSustain(source, m.d2 >= 64);
         const bool on = m.type == kNoteOn && m.d2 > 0;
@@ -31,21 +42,22 @@ public:
         if (!on && !off) return true;
         const int key = keyOf(m);
         if (on) {
-            if (m_held[source].test((size_t)key)) return false;
-            m_held[source].set((size_t)key);
-            return ++m_holders[key] == 1;
+            if (m_held[source][lane].test((size_t)key)) return false;
+            m_held[source][lane].set((size_t)key);
+            return ++m_holders[key] == 1 || m.channel == kKeybedChannel;
         }
-        if (!m_held[source].test((size_t)key)) return false;
-        m_held[source].reset((size_t)key);
+        if (!m_held[source][lane].test((size_t)key)) return false;
+        m_held[source][lane].reset((size_t)key);
         return --m_holders[key] == 0;
     }
 
     template <class Emit>
     void close(int source, Emit&& emit) {
         if (!valid(source)) return;
-        for (int key = 0; key < kKeys; key++) {
-            if (!m_held[source].test((size_t)key)) continue;
-            m_held[source].reset((size_t)key);
+        for (int at = 0; at < kKeys * kLanes; at++) {
+            const int key = at % kKeys, lane = at / kKeys;
+            if (!m_held[source][lane].test((size_t)key)) continue;
+            m_held[source][lane].reset((size_t)key);
             if (--m_holders[key] == 0) emit(MidiMsg{ kNoteOff, (uint8_t)(key >> 7), (uint8_t)(key & 127), 0 });
         }
         if (m_sustain[source]) {
@@ -56,7 +68,7 @@ public:
     }
 
     bool holdsAnything(int source) const {
-        return valid(source) && (m_held[source].any() || m_sustain[source]);
+        return valid(source) && (m_held[source][kKeyLane].any() || m_held[source][kPadLane].any() || m_sustain[source]);
     }
 
 private:
@@ -69,7 +81,7 @@ private:
         return down ? ++m_sustainHolders == 1 : --m_sustainHolders == 0;
     }
 
-    std::bitset<kKeys> m_held[kSources];
+    std::bitset<kKeys> m_held[kSources][kLanes];
     uint8_t m_holders[kKeys] = {};
     bool m_sustain[kSources] = {};
     bool m_open[kSources] = {};

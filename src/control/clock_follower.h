@@ -48,18 +48,22 @@ public:
     }
 
     Send due(bool receiversStopped = false) const {
-        if (receiversStopped) return m_playing ? Send::StopAndTick : Send::Tick;
+        if (receiversStopped) return m_playing || !m_toldToStop ? Send::StopAndTick : Send::Tick;
         return (!m_playing || !m_aligned) && floorMod(m_next, kBarPulses) == 0 ? Send::RestartAndTick : Send::Tick;
     }
 
     void sent(Send what, int64_t now) {
         if (what == Send::RestartAndTick) {
             m_playing = true;
+            m_toldToStop = false;
             m_aligned = true;
             m_startPulse = m_next;
             m_restarts++;
         }
-        if (what == Send::StopAndTick) m_playing = false;
+        if (what == Send::StopAndTick) {
+            m_playing = false;
+            m_toldToStop = true;
+        }
         m_next++;
         m_lastMicros = now;
     }
@@ -83,6 +87,7 @@ private:
 
     bool     m_primed = false;
     bool     m_playing = false;
+    bool     m_toldToStop = false;
     bool     m_aligned = true;
     int64_t  m_next = 0;
     int64_t  m_startPulse = 0;

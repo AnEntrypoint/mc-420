@@ -430,7 +430,9 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             if (link && linkNow.bpm > 1.0) sessionBpm = linkNow.bpm;
             TempoSolveResult solved;
             if (setsSessionTempo) {
-                solved = deriveTempoQuant(recordedSeconds, !m_quantAllBeats, 120.0);
+                const bool tapStillHolds = m_tappedBpm > 0.0 && std::fabs(sessionBpm - m_tappedBpm) < 0.5;
+                solved = deriveTempoQuant(recordedSeconds, !m_quantAllBeats, tapStillHolds ? m_tappedBpm : 120.0);
+                m_tappedBpm = 0.0;
             } else {
                 solved.bpm = sessionBpm;
                 const double sessionBeats = recordedSeconds * sessionBpm / 60.0;
@@ -569,7 +571,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         return;
     }
     int preset = gridPresetIndex(row, col);
-    if (preset >= 0 && m_shift) {
+    if (preset >= 0 && (m_shift || m_performanceButtons.armed(now_ms) == preset)) {
         PerformanceStore* const store = AudioThread::performances();
         const bool saved = store && (store->savedButtons() >> preset & 1u);
         if (m_performanceButtons.press(preset, now_ms, saved) == PerformancePress::Load && store) {
@@ -1058,7 +1060,10 @@ void ApcGrid::onTapTempo(int64_t pressMicros, LinkBridge* link) {
     interruptHolds(-1);
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp] || m_looperRecording[lp]) return;
     const double bpm = m_tapTempo.tap(pressMicros);
-    if (bpm > 0.0 && link) link->imposeTempo(bpm);
+    if (bpm <= 0.0 || !link) return;
+    m_tappedBpm = bpm;
+    link->imposeTempo(bpm);
+    link->resetTempoAuthority();
 }
 void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
     interruptHolds(-1);
@@ -1770,6 +1775,20 @@ static void applySamplerFxKnob(FxKnobKind kind, float v01, Sampler* sampler) {
     }
 }
 
+static float samplerDialPosition(FxKnobKind kind, const Sampler::Envelopes& e, float otherwise) {
+    switch (kind) {
+        case FxKnobKind::SamplerAttackMs:         return e.ampAttackMs / 2000.0f;
+        case FxKnobKind::SamplerReleaseMs:        return e.ampReleaseMs / 2000.0f;
+        case FxKnobKind::SamplerAmpDecayMs:       return e.ampDecayMs / 2000.0f;
+        case FxKnobKind::SamplerAmpSustain:       return e.ampSustain;
+        case FxKnobKind::SamplerFilterAttackMs:   return e.filterAttackMs / 2000.0f;
+        case FxKnobKind::SamplerFilterDecayMs:    return e.filterDecayMs / 2000.0f;
+        case FxKnobKind::SamplerFilterSustain:    return e.filterSustain;
+        case FxKnobKind::SamplerFilterReleaseMs:  return e.filterReleaseMs / 2000.0f;
+        default:                                  return otherwise;
+    }
+}
+
 static void applyFxKnobTarget(const FxKnobTarget& t, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (t.kind == FxKnobKind::Unused) return;
     float v = v01 * t.scale;
@@ -1787,7 +1806,10 @@ void ApcGrid::loadSynthDialDefaults() {
     m_synthDialsLoaded = true;
 }
 
-void ApcGrid::onSynthGesture() {
+void ApcGrid::onSynthGesture(ParamStore& ps) {
+    m_synth->pitchBend(0);
+    setParam(ps, GridParam::PitchBend, 0.0f);
+    setParam(ps, GridParam::PitchBendEngaged, 0.0f);
     loadSynthDialDefaults();
     m_play.releaseDials();
     if (!m_synthEngaged) {
@@ -1866,7 +1888,7 @@ void ApcGrid::applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps
     applyFxKnobTarget(targets[knobIdx], v, ps, sampler, homeFx);
 }
 
-float ApcGrid::heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx) {
+float ApcGrid::heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     const int cc = kFxKnobCcNumbers[knobIdx];
     const FxKnobTarget* targets = kLofiFxTargets;
     FxBank values = FxBank::LofiFx;
@@ -1899,7 +1921,8 @@ float ApcGrid::heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Hos
         const Lv2Host::ControlHandle& h = lv2KnobHandles().of(*homeFx, t.name);
         if (!h.cells.empty()) return std::clamp(*h.cells.front() / scale, 0.0f, 1.0f);
     }
-    return m_fxBankValues[(int)values][knobIdx];
+    const float turned = m_fxBankValues[(int)values][knobIdx];
+    return sampler ? std::clamp(samplerDialPosition(t.kind, sampler->envelopes(), turned), 0.0f, 1.0f) : turned;
 }
 
 void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
@@ -1917,7 +1940,7 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
         return;
     }
     const SoundBank bank = activeSoundBank();
-    const float v = takeoverKnobValue(heldDialValue(bank, knobIdx, ps, homeFx), lastRaw, data2);
+    const float v = takeoverKnobValue(heldDialValue(bank, knobIdx, ps, sampler, homeFx), lastRaw, data2);
     applyBankDial(bank, knobIdx, v, ps, sampler, homeFx);
     m_play.soundDialTurned(soundLane(bank, knobIdx), v);
 }
@@ -1928,9 +1951,9 @@ int ApcGrid::dialPage() const {
     return (int)activeSoundBank();
 }
 
-float ApcGrid::dialValue(int dial, ParamStore& ps, Lv2Host* homeFx) {
+float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     const int page = dialPage();
-    return page == kPlayDialPage ? m_play.dialValue(dial) : heldDialValue((SoundBank)page, dial, ps, homeFx);
+    return page == kPlayDialPage ? m_play.dialValue(dial) : heldDialValue((SoundBank)page, dial, ps, sampler, homeFx);
 }
 
 void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
@@ -1970,7 +1993,7 @@ void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
 void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
     interruptHolds(-1);
     if (m_shift && m_synth && m_synth->ready()) {
-        onSynthGesture();
+        onSynthGesture(ps);
         return;
     }
     if (m_granulatorHeld) return;
