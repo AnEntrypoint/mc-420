@@ -1,0 +1,5 @@
+OPI_KERNEL_VERSION=6.18.64
+OPI_KERNEL_SHA256=020d45510c539972e6f14c5c71566878d3b7ef56fb082b3e09134f2ebaade562
+OPI_ARMBIAN_IMAGE=Armbian_community_26.11.0-trunk.137_Orangepiprime_trixie_current_6.18.64_minimal.img.xz
+OPI_ARMBIAN_URL=https://github.com/armbian/community/releases/download/26.11.0-trunk.137/Armbian_community_26.11.0-trunk.137_Orangepiprime_trixie_current_6.18.64_minimal.img.xz
+OPI_ARMBIAN_SHA256=08cfd8a9743307e4edc3209fdff2529d3a3c456aa576b644ef5cc59191928c98

@@ -1,0 +1,65 @@
+name: kernel-upstream-report
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Raspberry Pi kernel against kernel/rpi.commit
+        run: |
+          set -eu
+          PIN=$(tr -d '[:space:]' < kernel/rpi.commit)
+          BRANCH=rpi-6.12.y
+          TIP=$(git ls-remote https://github.com/raspberrypi/linux.git "refs/heads/$BRANCH" | cut -f1)
+          NEWEST=$(git ls-remote --heads https://github.com/raspberrypi/linux.git 'rpi-*.y' | sed 's|.*refs/heads/||' | grep -E '^rpi-[0-9]+\.[0-9]+\.y$' | sort -V | tail -n1)
+          if [ -z "$TIP" ]; then
+            echo "::warning title=raspberrypi/linux $BRANCH::the branch is gone upstream; kernel/rpi.commit pins $PIN"
+            echo "raspberrypi/linux $BRANCH is gone upstream; kernel/rpi.commit pins $PIN" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$TIP" != "$PIN" ]; then
+            AHEAD=$(gh api "repos/raspberrypi/linux/compare/$PIN...$TIP" --jq .ahead_by 2>/dev/null || echo "?")
+            echo "::warning title=raspberrypi/linux $BRANCH moved::$AHEAD commits past kernel/rpi.commit $PIN (tip $TIP); bump the pin and run build-rt-kernel.yml"
+            {
+              echo "### raspberrypi/linux $BRANCH moved past the pin"
+              echo "- pinned: $PIN"
+              echo "- tip: $TIP ($AHEAD commits ahead)"
+              echo "- compare: https://github.com/raspberrypi/linux/compare/$PIN...$TIP"
+              echo "- newest branch upstream: $NEWEST"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "raspberrypi/linux $BRANCH is at the pin $PIN; newest branch upstream: $NEWEST" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Orange Pi kernel and Armbian image against kernel/opi.pin
+        run: |
+          set -eu
+          . kernel/opi.pin
+          SERIES=$(echo "$OPI_KERNEL_VERSION" | cut -d. -f1-2)
+          MAJOR=$(echo "$OPI_KERNEL_VERSION" | cut -d. -f1)
+          LATEST=$(curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v$MAJOR.x/sha256sums.asc" \
+            | sed -n "s/.* linux-\($SERIES\.[0-9]*\)\.tar\.xz$/\1/p" | sort -V | tail -n1)
+          if [ -n "$LATEST" ] && [ "$LATEST" != "$OPI_KERNEL_VERSION" ]; then
+            echo "::warning title=linux $SERIES moved::$LATEST is out; kernel/opi.pin pins $OPI_KERNEL_VERSION"
+            echo "- linux $SERIES: $LATEST is out, kernel/opi.pin pins $OPI_KERNEL_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- linux $SERIES: the pin $OPI_KERNEL_VERSION is the newest" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          CURRENT=$(curl -fsSI https://dl.armbian.com/orangepiprime/Trixie_current_minimal | sed -n 's/^[Ll]ocation: //p' | head -n1 | tr -d '\r')
+          CURRENT_IMAGE=$(basename "$CURRENT")
+          if [ -n "$CURRENT_IMAGE" ] && [ "$CURRENT_IMAGE" != "$OPI_ARMBIAN_IMAGE" ]; then
+            echo "::warning title=Armbian Orange Pi Prime image moved::$CURRENT_IMAGE is current; kernel/opi.pin pins $OPI_ARMBIAN_IMAGE"
+            echo "- Armbian: $CURRENT_IMAGE is current, kernel/opi.pin pins $OPI_ARMBIAN_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Armbian: the pin $OPI_ARMBIAN_IMAGE is current" >> "$GITHUB_STEP_SUMMARY"
+          fi
