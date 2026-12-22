@@ -18,7 +18,6 @@ enum class ClipExportState : uint8_t { Idle, Capturing, Done, Failed, Writing };
 
 class ClipExporter {
 public:
-    static constexpr int kWorkerIdlePollMs = 50;
     ClipExporter(std::string mountPoint, int sampleRate);
     ~ClipExporter();
 
@@ -42,9 +41,11 @@ private:
     PoolTrack m_looperCapture[kClipExporterMaxLoopers];
     std::atomic<uint64_t> m_poolDrops{0};
     std::string m_saveDir;
-    std::atomic<bool> m_writeRequested{false};
-    std::atomic<bool> m_stopWorker{false};
+    static constexpr uint32_t kWriteRequested = 1u;
+    static constexpr uint32_t kStopRequested = 2u;
+    std::atomic<uint32_t> m_workerSignal{0};
     std::thread m_worker;
+    void signalWorker(uint32_t flag);
     void workerLoop();
 
     bool driveHasHeadroom(uint64_t bytesNeeded) const;
