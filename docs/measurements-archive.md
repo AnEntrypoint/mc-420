@@ -1918,3 +1918,21 @@ Netbooted 91a593fb, 2 x 128, 1500 MHz. The KO's own sequencer (kick on every bea
 `kick-grid.py` failed seven of the nine cycles. It flagged 79 hits away from their place; at each the low band at the usual place held at least half its usual level, so they are put down to low notes in the other loops. Marker steps of 5 to 138 ms in cycles 0, 2, 6 and 8 were not traced. The snare could not be read in cycles 3, 4 and 8, and a KO that lost clock ticks worth exactly 2 or 4 beats would not show.
 
 Levels with the gains set that day, peak in dBFS at aloop's input, aloop's output and Scarlett input 1: rest -59.2, -59.2, -48.7; four KO pads -6.0, -6.0, -8.2; a loop of pads and four pads -6.0, 0.0, 0.0. The -6.0 is one input at full scale, halved in the mono sum: a recorded loop of struck pads has 5403 flat runs there, up to 69 samples long, so struck pads clip before aloop. The KO's own pattern peaked at 0.41 to 0.44 of 0.5, below it.
+
+<a id="pi4-clock-and-voltage-2026-12-22"></a>
+## Pi 4 clock and voltage 2026-12-22 (archive#pi4-clock-and-voltage-2026-12-22)
+
+Netbooted 91a593fb, 2 x 128, 20 loops with sampler and synth, about 4 minutes a step, clock pinned by `scaling_min_freq` = `scaling_max_freq`, without `rcu_nocb_poll`. Longest block from the kernel's scheduler trace, budget 1333 us. Every step had 0 xruns and 0 late synth blocks.
+
+| MHz | voltage setting | longest block, us | p99.9, us | synth load, max | ALSA round trip, frames | mean temperature | core, mV |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1500 | stock | 582 | 441 | 0.191 | 220.8 | 59.9 | 850 |
+| 1000 | stock | 821 | 587 | 0.270 | 220.3 | 59.0 | 850 |
+| 800 | stock | 834 | 700 | 0.337 | 219.2 | 58.7 | 850 |
+| 700 | stock | 960 | 787 | 0.372 | 219.1 | 58.2 | 850 |
+| 600 | stock | 1457 | 882 | 0.445 | 271.2 | 57.6 | 850 |
+| 1500 | `dvfs=1` | 599 | 474 | 0.251 | 224.7 | 58.7 | 850 |
+| 1000 | `dvfs=1` | 745 | 599 | 0.302 | 273.2 | 59.2 | 850 |
+| 800 | `dvfs=1` | 866 | 716 | 0.429 | 263.4 | 59.0 | 850 |
+
+The round trip in the two lower `dvfs=1` rows rose when the clock was changed under running audio; why was not looked into. RCU polling: 10,167 interrupts and 19,430 context switches a second with it over 20 minutes (8,769 and 14,997 over 4), 7,482 and 13,485 without. Hiding the console cursor (`vt.global_cursor_default=0`) gained nothing.
