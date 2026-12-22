@@ -50,3 +50,9 @@ awk -F '\t' 'NR > 1 { ir[$1 "/" $2] = $3; d1[$1 "/" $2] = $4 }
       if (f > 0) printf "%s: PreStage %.0f instructions per block against Faust %.0f (%.1f%%), D1 misses %.1f against %.1f\n", s[k], p, f, 100 * (p - f) / f, d1[s[k] "/prestage"], d1[s[k] "/faust"]
     }
   }' "$OUT/cost.tsv" | tee "$OUT/summary.txt"
+if grep -q "$(printf 'steady-verdict\tFAIL')" "$OUT/parity.tsv"; then
+  echo "pre-stage level: FAIL, a scenario's steady 1024-sample frames differ by more than 1 dB at p99 or sound in one path only:"
+  grep "$(printf '\tsteady-')" "$OUT/parity.tsv"
+  exit 1
+fi
+echo "pre-stage level: PASS, steady frames within 1 dB at p99 in every scenario"

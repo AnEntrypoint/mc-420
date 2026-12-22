@@ -381,13 +381,23 @@ struct AlignedComparison {
 struct LevelComparison {
     static constexpr int kFrameSamples = 1024;
     static constexpr double kAudibleRms = 1.0e-3;
+    static constexpr double kSilentRms = 1.0e-5;
+    static constexpr double kSteadyP99LimitDb = 1.0;
     double frameRef = 0.0, frameCand = 0.0;
     int frameFill = 0;
     double totalRef = 0.0, totalCand = 0.0;
     uint64_t samples = 0;
-    std::vector<double> frameDb;
+    int samplesSinceChange = 0;
+    bool frameSteady = true;
+    int onePathSteady = 0, onePathAfterChange = 0;
+    std::vector<double> frameDb, steadyDb;
+    void controlsChanged() { samplesSinceChange = 0; }
     void add(const float* ref, const float* cand, int n) {
         for (int i = 0; i < n; i++) {
+            if (samplesSinceChange < kFirstWindowSamples) {
+                frameSteady = false;
+                samplesSinceChange++;
+            }
             const double r = ref[i], c = cand[i];
             frameRef += r * r;
             frameCand += c * c;
@@ -396,18 +406,26 @@ struct LevelComparison {
             samples++;
             if (++frameFill < kFrameSamples) continue;
             const double rr = std::sqrt(frameRef / kFrameSamples), cr = std::sqrt(frameCand / kFrameSamples);
-            if (rr > kAudibleRms || cr > kAudibleRms) frameDb.push_back(20.0 * std::log10((cr + 1.0e-9) / (rr + 1.0e-9)));
+            if (rr > kAudibleRms || cr > kAudibleRms) {
+                const double db = 20.0 * std::log10((cr + 1.0e-9) / (rr + 1.0e-9));
+                frameDb.push_back(db);
+                if (frameSteady) steadyDb.push_back(db);
+                if (std::min(rr, cr) < kSilentRms) (frameSteady ? onePathSteady : onePathAfterChange)++;
+            }
             frameRef = frameCand = 0.0;
             frameFill = 0;
+            frameSteady = true;
         }
     }
-    double quantileAbs(double q) const {
-        if (frameDb.empty()) return 0.0;
+    static double quantileAbsOf(const std::vector<double>& db, double q) {
+        if (db.empty()) return 0.0;
         std::vector<double> a;
-        for (double d : frameDb) a.push_back(std::fabs(d));
+        for (double d : db) a.push_back(std::fabs(d));
         std::sort(a.begin(), a.end());
         return a[(size_t)(q * (double)(a.size() - 1))];
     }
+    double quantileAbs(double q) const { return quantileAbsOf(frameDb, q); }
+    bool steadyHolds() const { return quantileAbsOf(steadyDb, 0.99) <= kSteadyP99LimitDb && onePathSteady == 0; }
     double meanDb() const {
         double s = 0.0;
         for (double d : frameDb) s += d;
@@ -423,7 +441,18 @@ void printLevels(const std::string& scenario, const LevelComparison* levels) {
         std::printf("%s\tlevel\t%s\tfaust rms %.1f dBFS\tprestage rms %.1f dBFS\t1024-sample frame level prestage-faust mean %+.2f dB\t|median| %.2f dB\t|p99| %.2f dB\t|max| %.2f dB\tframes %zu\n",
                     scenario.c_str(), kChannel[c], Difference::dbfs(std::sqrt(l.totalRef / n)), Difference::dbfs(std::sqrt(l.totalCand / n)),
                     l.meanDb(), l.quantileAbs(0.5), l.quantileAbs(0.99), l.quantileAbs(1.0), l.frameDb.size());
+        std::printf("%s\tsteady-level\t%s\tframes from 200 ms after the last key, engage or pitch change %zu\t|median| %.2f dB\t|p99| %.2f dB\t|max| %.2f dB\tframes sounding in one path only: steady %d, within 200 ms of a change %d\n",
+                    scenario.c_str(), kChannel[c], l.steadyDb.size(), LevelComparison::quantileAbsOf(l.steadyDb, 0.5),
+                    LevelComparison::quantileAbsOf(l.steadyDb, 0.99), LevelComparison::quantileAbsOf(l.steadyDb, 1.0), l.onePathSteady, l.onePathAfterChange);
     }
+    std::printf("%s\tsteady-verdict\t%s\n", scenario.c_str(), levels[0].steadyHolds() && levels[1].steadyHolds() ? "PASS" : "FAIL");
+}
+
+bool discreteControlsDiffer(const Controls& a, const Controls& b) {
+    for (int v = 0; v < kVoices; v++)
+        if (a.gates[v] != b.gates[v] || a.notes[v] != b.notes[v]) return true;
+    return a.free != b.free || a.semis != b.semis || a.engaged != b.engaged || a.formant != b.formant || a.div != b.div || a.mlb != b.mlb ||
+           a.beats != b.beats || a.multimode != b.multimode;
 }
 
 void printComparison(const std::string& scenario, const char* what, const AlignedComparison& cmp) {
@@ -467,6 +496,8 @@ int compare(const std::string& scenario, const std::vector<float>& corpus) {
         onDemand->run(c, ins, demandOut);
         always->run(c, ins, alwaysOut);
         faustVsDemand.add(faustOut, demandOut);
+        if (b > 0 && discreteControlsDiffer(c, timeline[(size_t)b - 1]))
+            for (LevelComparison& l : levels) l.controlsChanged();
         for (int ch = 0; ch < 2; ch++) levels[ch].add(faustOut.ptrs[(size_t)ch], demandOut.ptrs[(size_t)ch], kBlock);
         faustVsAlways.add(faustOut, alwaysOut);
         if (onDemand->stage->analysing()) analysingBlocks++;
