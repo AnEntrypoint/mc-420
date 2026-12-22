@@ -19,15 +19,32 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 
 - **ARM and FINISH fire on press**, not release — both are instants that must
   land precisely.
-- **Long-hold erases** a looper's content and, if it was the last looper still
-  holding content, resets the shared master phrase length so the next
-  recording re-establishes it from scratch.
-- **CLEAR_ALL** zeroes every looper's `play` and `rec` in one gesture. Every
-  loop fades out over 240 samples (5 ms) before its content is freed, as a stop or a
-  long-hold erase does (ADR-088).
-- Real APC Key25 hardware re-sends note-on for an already-held pad; a press
-  guard treats the repeat as a no-op so it can't reset a hold timer or
-  re-trigger ARM/FINISH mid-recording.
+- **A press on a loop with content mutes or unmutes it on the press.**
+- **Long-hold erases** a looper's content after 1 s, and only when the press
+  was a plain mute press: never after an ARM or FINISH press. Any other
+  control press (grid pads, arrangement buttons, SHIFT, 65, 66, the FX banks,
+  REC, PLAY), letting go of the pad, or the controller going away cancels it;
+  keybed keys do not, so a loop can be erased while playing. If it was the last
+  looper still holding content, the erase resets the shared master phrase
+  length so the next recording re-establishes it from scratch (ADR-133).
+- **CLEAR_ALL** (PLAY) acts on the press and zeroes every looper's `play` and
+  `rec` in one gesture. Every loop fades out over 240 samples (5 ms) before its
+  content is freed, as a stop or a long-hold erase does (ADR-088). Its release
+  does nothing; SHIFT+PLAY is undo (below).
+- Every take action (ARM, FINISH with its length, erase, CLEAR_ALL) is one
+  command on a queue the audio thread reads at the top of its next block, so
+  an audio stall delays it but never loses or merges it (ADR-114). A take that
+  never reaches its length is given up 5 s after it is due, and the pad
+  answers again.
+- A controller that re-sends note-on for a held pad (real APC Key25 hardware
+  does) has the repeat dropped before the grid sees it, so it cannot restart a
+  hold or re-trigger ARM/FINISH. When a controller is unplugged or a network
+  client drops, every key it held is let go and any hold or double tap it
+  started is abandoned: nothing is erased or cleared by a lost cable (ADR-112).
+- **Lights:** a loop with content is steady green while it plays and blinks
+  yellow while paused; a recording blinks red and a take running on to its
+  length blinks green. The level colours show only while SHIFT is held, so
+  playing loops send no light traffic (ADR-136).
 - **Every loop lands on a power-of-two length.** When a recording stops, its
   length goes to the nearest value in 0.25, 0.5, 1, 2, 4, 8, 16, 32 and 64
   beats (a 16th up to 16 bars) of the first loop's tempo, measured from live
@@ -37,6 +54,28 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
   loop is never cut: it sets the tempo, and its beat count is the power of two
   (1 to 64 beats) that puts the tempo nearest 120 BPM.
 
+## Undo: SHIFT+PLAY
+
+SHIFT+PLAY undoes the newest destructive action, one step per kind; the newest
+step of any kind is the one undone (ADR-134):
+
+| undone | it brings back | until |
+| --- | --- | --- |
+| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
+| a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
+| a pattern clear (pad 38 double tap) | the pattern | the next pattern clear or a load |
+| a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
+| an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
+| a performance delete | the performance on its button | the next save |
+
+Restored loops share the recorded audio they had, so nothing is copied, and
+they land on the beat they would have been on had they never stopped. Loops
+kept for undo give their memory back if fewer than an eighth of the loop
+memory stays free. The drum undo keeps the drums in a free hidden state slot of
+the left column; with all five of those holding states, a drum clear has no
+undo. While SHIFT is held the PLAY light is green when there is something to
+undo, and dark otherwise.
+
 ## Arrangement bank (the ten buttons left of the loopers)
 
 Each button can hold a pause arrangement (which loops play), a stored drum, or a sampler state (ADR-103).
@@ -44,10 +83,11 @@ Each button can hold a pause arrangement (which loops play), a stored drum, or a
 | gesture | what it does |
 | --- | --- |
 | **sustain** held, press | stores the sampler as it is now: the keys sample, all 25 drums, the envelopes and the granulator settings |
-| press on a stored sampler state | switches to it at once; sounding voices fade over 10 ms and held keys carry on in the new sound |
-| double tap | stores which loops are playing; a later tap applies it |
-| double tap with a loaded drum key held | stores that drum; a later tap plays it |
-| hold for 1 s | clears everything on the button |
+| press on a stored sampler state | switches to it on the press; sounding voices fade over 10 ms and held keys carry on in the new sound |
+| press on a pause arrangement | applies it on the press |
+| double tap | exactly two taps within 0.4 s and no third: 0.4 s after the second tap it stores the loops that were playing before the first tap, and puts that mix back |
+| double tap with a loaded drum key held at the second tap | stores that drum; a later tap plays it on the press |
+| hold for 1 s | clears everything on the button, but only when the press changed nothing (no switch to another state, no change to the playing loops); any other press cancels it. A drum button is the exception: its press plays the drum, and its hold still clears |
 
 | light | what the button holds |
 | --- | --- |
@@ -55,9 +95,9 @@ Each button can hold a pause arrangement (which loops play), a stored drum, or a
 | yellow | tapped once, nothing stored |
 | red | a pause arrangement or a drum |
 | green | a sampler state |
-| blinking green | a sampler state and a pause arrangement: the press switches the sampler, the release applies the arrangement |
+| blinking green | a sampler state and a pause arrangement: the press switches the sampler and applies the arrangement |
 
-Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. Holding a button to clear it also switches to its state first, because the switch happens on the press.
+Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. A drum button never takes the double-tap store: to put an arrangement there, hold it to clear it first. To clear a button whose state or arrangement is not the one playing, tap it once (it applies), then hold it. Three or more taps at musical rates store nothing (ADR-135).
 
 ### Factory kits
 
@@ -94,8 +134,9 @@ While SHIFT is held, the ten arrangement buttons show the performances on the US
 | gesture | what it does |
 | --- | --- |
 | **SHIFT** held | saved performances light **yellow**; the drive is read again at each press of SHIFT |
-| SHIFT and a short press | loads that performance; the button blinks yellow until it plays |
-| SHIFT and a hold of 1 s | deletes that performance from the drive; the button goes dark |
+| SHIFT and a press on a saved performance | arms it: the button blinks green for 3 s; SHIFT may be let go |
+| a second press of the same button within 3 s | loads that performance on the press; the button blinks yellow until it plays. Any other press disarms it |
+| SHIFT and a hold of 1 s | deletes that performance from the drive; the button goes dark. Letting go of SHIFT, any other press or the controller going away cancels the hold. SHIFT+PLAY brings it back on its button until the next save |
 
 What is playing carries on while the files are read. Then it fades out over a few milliseconds and the loaded performance starts at the top of its phrase, with its own tempo, loops, volumes, sampler, patterns and arrangement buttons. Loops that were paused when it was saved stay paused. The effect dials stay where they are. If a file is missing or damaged the whole grid flashes red and nothing changes.
 
@@ -130,7 +171,7 @@ STOP ALL and CLEAR ALL stop the pattern and keep it. A sampler state stores the 
 
 ## Pad 38: the dials set the arp and the pattern
 
-A tap puts the eight dials on the parameters below, and another tap gives them back; so does any FX bank pad or the synth gesture. A **double tap** (within 0.4 s) stops the arp, empties the pattern and sets every parameter back to its default. The dials stay where they were before the first tap.
+A tap puts the eight dials on the parameters below, and another tap gives them back; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
 
 | dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
 | --- | --- | --- |
@@ -151,7 +192,7 @@ Light: yellow while the dials are on this page. While a pattern plays it also fl
 
 ## Drum button: a double tap clears all 25 drums
 
-Two presses of the drum button (note 66) within 0.4 s, with no drum recorded in between, empty all 25 drum slots. A drum that is sounding fades out over 10 ms. The keys sample, stored sampler states and stored drums stay.
+Exactly two presses of the drum button (note 66) within 0.4 s, with no drum recorded in between and no third press, empty all 25 drum slots 0.4 s after the second press. Three or more taps at musical rates, or a controller's repeated note-on, clear nothing. A drum that is sounding fades out over 10 ms. The keys sample, stored sampler states and stored drums stay. SHIFT+PLAY brings the drums back.
 
 ## Input pads 14 and 22: processed-and-looped or passthrough-only
 

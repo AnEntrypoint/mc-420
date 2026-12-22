@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Boot sequence — from power-on to making sound","url":"https://anentrypoint.github.io/mc-420/BOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e506eb46255ea46f811123c63c2ada91f25e857c">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=239d9be8d3dc01adc839e25350d2e0ba6979cedf">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -171,8 +171,8 @@ audio-I/O implications on those boards.</p>
   ├─ 4. aloop process starts under supervise-daemon (ADR-116)
   │      (/opt/aloop/aloop --config /etc/aloop.conf, ALOOP_SHARED_POOL=/dev/shm/aloop-pool)
   │      · a crash is restarted at once and keeps its sample pool; an audio loop
-  │        stuck for 2 s ends the process so it restarts; status.json older than 10 s
-  │        fails the health check
+  │        stuck for 2 s ends the process so it restarts; a stopped process or a
+  │        status.json older than 10 s fails the health check (every 3 s)
   │      · reads aloop.conf (cores, RT priority, effect dirs, topology)
   │      · mlockall(); the sample pool is mapped lock-on-fault (a short MCL_ONFAULT
   │        window around its mmap) and locked on a background thread
