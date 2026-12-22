@@ -127,12 +127,20 @@ static void audioSetupCases(const std::string& base) {
     const std::string rHdmi = makeTree(base + "/hdmi-only", hdmiOnly, 4);
     expect("HDMI and the headphone jack are never chosen automatically: aloop waits for an interface",
            shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rHdmi)), "none capture= playback=");
-    expect("a named HDMI output is a playback-only instrument",
+    expect("a named HDMI output is a playback-only instrument opened through the hdmi plugin, which turns linear samples into the IEC958 subframes vc4-hdmi takes",
            shapeOf(aloop::chooseAudioSetup("hw:vc4hdmi1,0", "", "EP40,EP133", gadget, rHdmi)),
-           "playback capture= playback=hw:vc4hdmi1,0");
-    expect("HDMI named by instrument_device_match is a playback-only instrument",
+           "playback capture= playback=hdmi:CARD=vc4hdmi1,DEV=0");
+    expect("HDMI named by instrument_device_match is a playback-only instrument through the hdmi plugin",
            shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "vc4-hdmi-0", "EP40,EP133", gadget, rHdmi)),
-           "playback capture= playback=hw:vc4hdmi0,0");
+           "playback capture= playback=hdmi:CARD=vc4hdmi0,DEV=0");
+    expect("HDMI named as the hdmi plugin opens the same output",
+           shapeOf(aloop::chooseAudioSetup("hdmi:CARD=vc4hdmi1,DEV=0", "", "EP40,EP133", gadget, rHdmi)),
+           "playback capture= playback=hdmi:CARD=vc4hdmi1,DEV=0");
+    expect("an hdmi plugin route key names its card", aloop::cardIdOfDevice("hdmi:CARD=vc4hdmi1,DEV=0"), "vc4hdmi1");
+    expect("an hdmi plugin route key is present while its card is",
+           aloop::routeKeyPresent("|hdmi:CARD=vc4hdmi1,DEV=0", rHdmi) ? "present" : "absent", "present");
+    expect("an hdmi plugin route key is a playback-only setup",
+           aloop::shapeName(aloop::audioSetupOfRouteKey("|hdmi:CARD=vc4hdmi1,DEV=0").shape), "playback");
     expect("an output named by card index is ignored, as instrument_device = hw:N is",
            shapeOf(aloop::chooseAudioSetup("hw:2,0", "", "EP40,EP133", gadget, rHdmi)), "none capture= playback=");
     expect("a pair naming a card by index is ignored",
