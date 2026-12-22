@@ -1242,7 +1242,7 @@ static void* worker(void*) {
                 const QueueNow capNow = queueNow(cap);
                 capBacklog = capNow.frames;
                 capDelayFrames = capNow.delay;
-                lostFrames = lostTime.settle(capNow.micros * 1e-6 * g_cfg.sampleRate - capBacklog, audioSampleCount);
+                if (capNow.micros > 0.0) lostFrames = lostTime.settle(capNow.micros * 1e-6 * g_cfg.sampleRate - capBacklog, audioSampleCount);
                 if (!play && capNow.running) {
                     blockClock.observe(framesTimed, capNow.micros - (double)(capBacklog + r) * 1e6 / g_cfg.sampleRate);
                     blockOutputMicros = blockClock.microsAt(framesTimed);
@@ -1261,11 +1261,19 @@ static void* worker(void*) {
                     g_inAlsaWait.store(true);
                     const int waited = snd_pcm_wait(play, kPlaybackRoomWaitMs);
                     g_inAlsaWait.store(false);
-                    if (waited < 0 && !g_reopenRequested.load(std::memory_order_acquire) && snd_pcm_recover(play, waited, 1) < 0)
-                        g_instrumentRoute.markFailed();
+                    if (waited < 0 && !g_reopenRequested.load(std::memory_order_acquire)) {
+                        g_telem.xruns++;
+                        g_telem.xrunsPlayback++;
+                        lostTime.streamBroke();
+                        blockClock.restart();
+                        g_debugTap.mark(DebugTap::kPlaybackXrun);
+                        if (quietBlocks > 0) reprimeAllowed = true;
+                        if (snd_pcm_recover(play, waited, 1) < 0) g_instrumentRoute.markFailed();
+                        else refillAfterUnderrun();
+                    }
                 }
                 const QueueNow room = queueNow(play);
-                lostFrames = lostTime.settle(room.micros * 1e-6 * g_cfg.sampleRate + room.frames, audioSampleCount);
+                if (room.micros > 0.0) lostFrames = lostTime.settle(room.micros * 1e-6 * g_cfg.sampleRate + room.frames, audioSampleCount);
             }
             audioSampleCount += lostFrames;
             g_telem.skippedFrames += (uint64_t)lostFrames;
