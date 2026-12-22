@@ -1,4 +1,4 @@
-variant	header	rewrite	flags
+variant	header	rewrite	flags	post_flags
 base	baseline	no	-vec -fun -dfs -vs 32 -nvi -ct 0
 constinit	current	no	-vec -fun -dfs -vs 32 -nvi -ct 0
 sites	current	yes	-vec -fun -dfs -vs 32 -nvi -ct 0
@@ -11,11 +11,7 @@ scal	current	yes	-nvi -ct 0
 scal-shared	current	no	-nvi -ct 0
 mcd0	current	yes	-vec -fun -dfs -vs 32 -nvi -ct 0 -mcd 0
 scal-mcd0	current	yes	-nvi -ct 0 -mcd 0
-scal-mcd1	current	yes	-nvi -ct 0 -mcd 1
-scal-mcd2	current	yes	-nvi -ct 0 -mcd 2
-scal-mcd4	current	yes	-nvi -ct 0 -mcd 4
-scal-mcd8	current	yes	-nvi -ct 0 -mcd 8
-scal-mcd64	current	yes	-nvi -ct 0 -mcd 64
 scal-fmdef	current	no	-nvi -ct 0 -fm def
 fmdef	current	no	-vec -fun -dfs -vs 32 -nvi -ct 0 -fm def
-shipped	current	shipped	shipped
+mixed	current	yes	-scal -mcd 0 -nvi -ct 0	-vec -fun -dfs -vs 32 -nvi -ct 0
+shipped	current	shipped	shipped	shipped
