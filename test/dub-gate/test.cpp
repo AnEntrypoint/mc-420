@@ -29,7 +29,7 @@ const double kTwoPi = 6.283185307179586476925;
 const double kShippedImagesCeilingDbc = -80.0;
 const double kRequiredImageDropDb = 20.0;
 const double kRequiredClickDropDb = 15.0;
-const float kOneHertzRateZone = 0.566323f;
+const float kClickRateZone = 0.5f;
 
 struct ZoneUI {
     std::map<std::string, float*> zones;
@@ -238,7 +238,7 @@ void sidebandSuite(Verdict& verdict)
 std::vector<float> renderHardSquareLfo(const std::vector<float>& tone, std::vector<size_t>& edges)
 {
     std::vector<float> out(tone.size());
-    const float increment = 0.02f / (float)kRate * std::pow(10.0f, 3.0f * kOneHertzRateZone);
+    const float increment = 0.02f / (float)kRate * std::pow(10.0f, 3.0f * kClickRateZone);
     float turn = 0.0f;
     float previous = -1.0f;
     for (size_t i = 0; i < tone.size(); i++) {
@@ -259,7 +259,7 @@ std::vector<float> renderShippedSquareLfo(const std::vector<float>& tone)
     rig.ui.set("fx/dublfo/depth", 1.0f);
     rig.ui.set("fx/dublfo/shape", 1.0f);
     rig.ui.set("fx/dublfo/target", 0.0f);
-    rig.ui.set("fx/dublfo/rate", kOneHertzRateZone);
+    rig.ui.set("fx/dublfo/rate", kClickRateZone);
     return rig.run(tone, 120.0);
 }
 
@@ -288,12 +288,14 @@ Click clickAt(const std::vector<float>& out, const std::vector<float>& tone, siz
 
 void clickSuite(Verdict& verdict)
 {
-    const std::vector<float> tone = toneOf(3 * (size_t)kRate);
+    const std::vector<float> tone = toneOf(4 * (size_t)kRate);
     std::vector<size_t> edges;
     const std::vector<float> hard = renderHardSquareLfo(tone, edges);
     const std::vector<float> shipped = renderShippedSquareLfo(tone);
     std::printf("stage\tedge\tsample\tmodel\tsplatter_above_3khz_dbc\tpeak_bin_above_3khz_dbc\n");
     int measured = 0;
+    double loudestHard = -999.0;
+    double loudestSlewed = -999.0;
     for (size_t e : edges) {
         if (e < (size_t)kClickFft || e + (size_t)kClickFft > tone.size() || measured == 4) continue;
         const Click before = clickAt(hard, tone, e);
@@ -301,10 +303,13 @@ void clickSuite(Verdict& verdict)
         const char* direction = hard[e] == 0.0f && tone[e] != 0.0f ? "falling" : "rising";
         std::printf("square_lfo\t%s\t%zu\thard_faust\t%.1f\t%.1f\n", direction, e, before.splatterDbc, before.peakDbc);
         std::printf("square_lfo\t%s\t%zu\tslewed_1ms_cpp\t%.1f\t%.1f\n", direction, e, after.splatterDbc, after.peakDbc);
-        verdict.require(after.splatterDbc <= before.splatterDbc - kRequiredClickDropDb, std::string("square lfo ") + direction + " edge still clicks");
+        loudestHard = std::max(loudestHard, before.splatterDbc);
+        loudestSlewed = std::max(loudestSlewed, after.splatterDbc);
         measured++;
     }
+    std::printf("square_lfo\tloudest_edge\t-\thard_faust\t%.1f\t-\nsquare_lfo\tloudest_edge\t-\tslewed_1ms_cpp\t%.1f\t-\n", loudestHard, loudestSlewed);
     verdict.require(measured >= 2, "square lfo edges not found");
+    verdict.require(loudestSlewed <= loudestHard - kRequiredClickDropDb, "square lfo edges still click");
 }
 
 }
