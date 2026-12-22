@@ -123,6 +123,18 @@ int main() {
     float s1 = 0.0f, s2 = 0.0f;
     long metaMismatch = 0;
     size_t evi = 0;
+    const long kRateSpan = 100 * kN;
+    double rateAfterLatePunch = 0.0, rateAfterReleasedPunch = 0.0;
+    double readFrom[2] = {};
+    auto playedRate = [&](int lp, long since, long base, double& rate) {
+        char z[48];
+        snprintf(z, sizeof z, "looper%2d/readposdiag2", lp);
+        const double at = *eui.find(z);
+        snprintf(z, sizeof z, "looper%2d/wraplen", lp);
+        const double len = *eui.find(z);
+        if (base >= since && base < since + kN) readFrom[lp] = at;
+        if (base >= since + kRateSpan && base < since + kRateSpan + kN) rate = std::fmod(at - readFrom[lp] + len, len) / (double)kRateSpan;
+    };
     for (long base = 0; base < total; base += kN) {
         while (evi < ev.size() && ev[evi].at <= base) {
             if (ev[evi].looper < 0) clearAllNow = ev[evi].value;
@@ -130,8 +142,10 @@ int main() {
             evi++;
         }
         if (masterLen == 0.0 && base >= 1000 + take0 + 64) masterLen = (double)take0;
-        double link = 1.0000017;
+        double link = base < t1 + 410000 ? 1.0000017 : 1.0;
         double manual = 1.0;
+        if (base > t1 + 52000 && base < t1 + 58000) manual = 0.5;
+        if (base > t1 + 440000 && base < t1 + 464000) manual = 2.0;
         if (base > t1 + 200000 && base < t1 + 260000) manual = 0.5;
         if (base > t1 + 300000 && base < t1 + 330000) manual = 2.0;
         double eff = manual * link;
@@ -172,6 +186,8 @@ int main() {
             if (std::fabs(a - b) > 1e-3 && maxDiff == std::fabs(a - b) && std::getenv("PARITY_TRACE"))
                 fprintf(stderr, "t=%ld diff %f faust %f engine %f\n", base + i, a - b, a, b);
         }
+        playedRate(1, t1 + 80000, base, rateAfterLatePunch);
+        playedRate(0, t1 + 480000, base, rateAfterReleasedPunch);
         for (int lp = 0; lp < kParityLoopers; lp++) {
             char z[48];
             const char* exact[] = { "writeidx", "wraplen", "stateflagsdiag" };
@@ -195,6 +211,7 @@ int main() {
             if (*eui.find(pz) > 0.5f && d > worstRead) worstRead = d;
         }
     }
+    const bool punchLatched = std::fabs(rateAfterLatePunch - 1.0) < 0.01 && std::fabs(rateAfterReleasedPunch - 2.0) < 0.01;
     double rel = sumSq > 0 ? 10.0 * std::log10(diffSq / sumSq + 1e-30) : 0.0;
     printf("loop engine parity vs dsp/loop.dsp over %ld samples\n", total);
     printf("  signal energy %.3f, diff/signal %.1f dB, max |diff| %.6f\n", sumSq, rel, maxDiff);
@@ -203,7 +220,8 @@ int main() {
            engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
     printf("  largest second difference of a playing loop across its wraps %.5f\n", seamStep);
     printf("  largest sample step of the loop sum at erase and CLEAR_ALL %.5f (limit 0.05)\n", stopStep);
-    bool ok = sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01 && stopStep < 0.05;
+    printf("  a punch pressed after the stop press leaves the take at %.4f, one released after it at %.4f\n", rateAfterLatePunch, rateAfterReleasedPunch);
+    bool ok = punchLatched && sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01 && stopStep < 0.05;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }

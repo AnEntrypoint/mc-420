@@ -251,6 +251,8 @@ bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* s
     const double fin = L.finishReq > 0.5f ? 1.0 : L.fin;
     const double act = (recHigh || fin != 0.0) ? L.act : 0.0;
     if (act <= 0.5) return false;
+    const bool stopPressed = fin != 0.0 && L.fin == 0.0;
+    if (stopPressed) return false;
     const int widxStart = L.widx;
     if (fin != 0.0 && (double)(widxStart + n - 1) >= (double)L.finishTarget) return false;
     if (widxStart + n >= kMaxLen - 1) return false;
@@ -451,9 +453,11 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             L.track.clear();
             tailEnd = -1;
         }
+        const double finBefore = fin;
         fin = armEdge ? 0.0 : (finishReqHigh ? 1.0 : fin);
         const bool keepAlive = recHigh || fin != 0.0;
         act = armEdge ? 1.0 : (keepAlive ? act : 0.0);
+        const bool stopPressed = act > 0.5 && fin != 0.0 && finBefore == 0.0;
 
         const double gateCur = (act > 0.5 ? 1.0 : 0.0) * (1.0 - fin * ((double)widx >= finishTarget ? 1.0 : 0.0));
         if (armEdge) widx = 0;
@@ -480,8 +484,9 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         else if (finishEdge) s = masterLen < 0.5 ? 1.0 : 1.0 / ratioClamped;
         fold = armEdge ? foldNow : (foldNow > 0.5 ? 1.0 : fold);
         if (armEdge) v = 1.0;
-        else if (finishEdge) v = fold > 0.5 ? 1.0 : manualSafe;
-        if (armEdge || finishEdge) {
+        else if (stopPressed || (finishEdge && fin == 0.0)) v = manualSafe;
+        if (finishEdge && fold > 0.5) v = 1.0;
+        if (armEdge || finishEdge || stopPressed) {
             wrapLenCur = std::max(1.0, wlen);
             cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
             vBaked = v != 1.0;

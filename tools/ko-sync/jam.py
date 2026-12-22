@@ -170,6 +170,32 @@ def punch():
     tap(n, rng.uniform(0.2, 1.5))
 
 
+def punch_around_stop():
+    free = [i for i in range(20) if i not in owned]
+    if len(free) < 4 or latest['master_len_samples'] <= 0:
+        return erase()
+    slot, pad, held_at_stop = rng.choice(free), rng.choice([70, 71]), rng.random() < 0.5
+    beat = latest['master_len_samples'] / max(1, latest['recorded_beats']) / 48000.0
+    beats = next(b for b in (2, 4, 8, 16) if b * beat * 0.2 > 0.35)
+    tap(PADS[slot])
+    time.sleep(beats * beat * 0.8 - 0.15)
+    if held_at_stop:
+        send(0x90, pad, 127)
+    time.sleep(0.12)
+    tap(PADS[slot])
+    owned.add(slot)
+    time.sleep(0.08)
+    if held_at_stop:
+        send(0x80, pad, 0)
+    else:
+        send(0x90, pad, 127)
+    time.sleep(beats * beat * 0.2 + 0.2)
+    send(0x80, pad, 0)
+    time.sleep(0.2)
+    did('punch_around_stop', slot=slot, held_at_stop=held_at_stop, wanted=(0.5 if pad == 70 else 2.0) if held_at_stop else 1.0)
+    time.sleep(1.5)
+
+
 def bank():
     n = rng.choice([67, 68])
     did('bank', pad=n)
@@ -227,6 +253,8 @@ send(0xFD)
 first_loop()
 end = time.monotonic() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
+if os.environ.get('KO_PUNCH_AROUND_STOP') == '1':
+    moves.append((punch_around_stop, 40))
 next_note = time.monotonic() + 30
 clear_every = [float(v) for v in os.environ.get('KO_CLEAR_EVERY', '240,420').split(',')]
 next_clear = time.monotonic() + rng.uniform(*clear_every)

@@ -1749,7 +1749,7 @@ KO rig, 60 minutes of jam, ring 1024, no slack, both builds at the same time on 
 
 The stalls are this desktop's own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.
 
-**Also seen.** A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; `jam-report.py` lists such takes as `takes_ended_in_a_punch` instead of counting 127 slips.
+**Also seen.** A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That was the rule until ADR-102; `jam-report.py` lists such takes as `takes_ended_in_a_punch` instead of counting 127 slips.
 
 ## ADR-100 — A two-period ring paces itself; the capture ring stays two periods (2026-12-22, specs/queue/mc-420.md item 00)
 
@@ -1794,3 +1794,11 @@ A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 
 | init hangs | endless sleep in `/init` | 303 s |
 
 **Not covered.** The stretch from power-on to the kernel belongs to the firmware: a TFTP transfer that stalls there is not watched. The rule that a stuck audio thread alone starves the watchdog is checked by `test/hardware-watchdog` only. The Orange Pi keeps its own watchdog service, which does not watch aloop. SD-card boots, the Pi 3 and the Pi 5 use the same patched `/init` and watchdog driver but were not run.
+
+## ADR-102 — A take keeps the punch held at the stop press (2026-12-22, specs/queue/mc-420.md item 08)
+
+**Context.** The quant list lets a take run on after the stop press, up to the beat value it is nearest to. The engine read the half-speed or double-speed punch when that run ended, so a punch pressed after stop left the loop at half or double speed, and one released after stop was lost.
+
+**Decision.** The punch is latched when stop is pressed (the rising edge of the finish request while a take runs). Pressing or releasing it afterwards changes the live sound and nothing in the take. A take that ends without a stop press keeps the punch at its end. A SHIFT resample still bakes no punch, because it is already in the captured audio. `src/dsp/loop_engine.cpp`, `dsp/loop.dsp` and `tools/loop-quantization-sim` carry the same rule.
+
+**Witness.** `tools/loop-quantization-sim/punch-after-stop.js`: six cases pass, and four of them fail with `--legacy`, the old rule. `tools/loop-engine-parity/run.sh` checks both directions in the engine against `loop.dsp`. On the KO rig, `KO_PUNCH_AROUND_STOP=1` makes the jam press or release a punch about 0.1 s after stop, and `jam-report.py` fails a loop that does not play at the speed held at the stop.
