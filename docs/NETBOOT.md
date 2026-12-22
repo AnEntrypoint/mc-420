@@ -199,11 +199,19 @@ These are the actual problems a live netboot surfaced (Pi 4, board serial
   packet at all, so there is nothing whatsoever on the wire and the boot dies silently
   right after `vmlinuz-rpi` is delivered — no initramfs DHCP round, no HTTP GET, Pi
   unreachable. **Fix:** the netboot cmdline pins a static
-  `ip=<client>::<server>:255.255.255.0:aloop:eth0:off`, which the kernel autoconfigures
+  `ip=<client>:::255.255.255.0:aloop:eth0:off`, which the kernel autoconfigures
   without udhcpc. `build-netboot.sh` derives `<client>` as `NETBOOT_SERVER` with its
   last octet replaced by `.100` (`NETBOOT_CLIENT_IP` overrides it). Userspace DHCP
   still comes up afterwards from the injected `/etc/network/interfaces`, so the Pi
   stays reachable and takes a normal lease.
+- **Pi answers ping at `.100`, but makes no HTTP request** (Pi 4 `7bec0617`, 2026-12-22) —
+  the PREEMPT_RT kernel has `CONFIG_IP_PNP=y` with the NIC built in, so it applies
+  `ip=` itself, default route included. Alpine's `configure_ip()` then runs the same
+  `ip route add`, gets `File exists`, and `eend` opens the emergency shell, which waits
+  on the console for ever. The stock Alpine kernel has no `IP_PNP` and never showed it.
+  **Fix:** the gateway field of `ip=` is empty; everything is fetched from the on-link
+  server. `validate-netboot.sh` rejects a gateway there. Ping `.100` (the pinned
+  address), not the DHCP lease, to tell this state from a dead kernel.
 - **Pi drops off the wired LAN after boot** — the kernel `ip=` brings `eth0` up only inside
   the *initramfs*; the aloop overlay manages `wlan0` (autoap) but nothing brings
   `eth0` back up once userspace starts, so a netbooted Pi became unreachable right

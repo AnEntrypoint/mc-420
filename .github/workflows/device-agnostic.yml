@@ -116,6 +116,9 @@ jobs:
       - name: apkovl-swap rewrites config keys and the binary, keeping modes and owners
         run: sh test/apkovl-swap/run.sh
 
+      - name: serve-netboot logs dnsmasq to its file, links the board serial and keeps the NIC awake
+        run: sh test/netboot-serve/run.sh
+
       - name: Adaptive playback gate - KO2 stalls near the fixed 960 xruns, Pi 5 pattern at the 192 floor, decay after stalls
         run: sh test/playback-pacing/run.sh
 
