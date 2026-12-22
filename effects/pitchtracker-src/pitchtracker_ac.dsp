@@ -6,6 +6,7 @@ declare description "Normalized-autocorrelation pitch tracker, packaged as its o
 import("stdfaust.lib");
 
 minTrackHz = 60.0;
+floorToleranceHz = 0.001;
 maxTrackHz = 1500.0;
 maxRawHz = 4200.0;
 corrThresh = 0.85;
@@ -138,9 +139,9 @@ with {
     cMid = corrAtLagVar(x, w, L0);
     cHi  = corrAtLagVar(x, w, L0 + K);
     denom = cLo - 2.0*cMid + cHi;
-    safeDenom = ba.if(abs(denom) < 1e-6, 1e-6, denom);
+    safeDenom = select2(abs(denom) < 1e-6, denom, 1e-6);
     delta = 0.5 * (cLo - cHi) / safeDenom : max(-1.0) : min(1.0);
-    delta2 = ba.if(abs(denom) < 1e-6, 0.0, delta);
+    delta2 = select2(abs(denom) < 1e-6, delta, 0.0);
     refinedLag = float(L0) + delta2 * float(K);
     refinedFreq = ma.SR / max(1.0, refinedLag);
 };
@@ -154,7 +155,7 @@ with {
     cMid = corrAtLagVar(x, w, L0);
     cHi  = corrAtLagVar(x, w, L0 + peakSpreadK);
     denom = cLo - 2.0*cMid + cHi;
-    safeDenom = ba.if(denom > -1e-9, -1e-9, denom);
+    safeDenom = select2(denom > -1e-9, denom, -1e-9);
     vertex = (cMid - (cLo - cHi)*(cLo - cHi) / (8.0 * safeDenom)) : max(-1.0) : min(1.0);
 };
 
@@ -185,14 +186,14 @@ with {
     raw1 = corrRawAt(x, w, coarseFreq);
     raw2 = corrRawAt(x, w, freq2);
     raw3 = corrRawAt(x, w, freq3);
-    pBase = ba.if(demoteNow, rawH, raw1);
+    pBase = select2(demoteNow, raw1, rawH);
     reachable2 = freq2 <= maxTrackHz;
     reachable3 = freq3 <= maxTrackHz;
     notDemoted = 1.0 - demoteNow;
     dominant3 = reachable3 & (raw3 >= corrThresh) & (raw3 > pBase + subharmDominanceMargin) & (raw3 >= raw2) & (notDemoted > 0.5);
     dominant2 = reachable2 & (raw2 >= corrThresh) & (raw2 > pBase + subharmDominanceMargin) & (notDemoted > 0.5);
-    promotedRatio = ba.if(dominant3, 3.0, ba.if(dominant2, 2.0, ba.if(demoteNow, 0.5, 1.0)));
-    promotedConfidence = ba.if(dominant3, raw3, ba.if(dominant2, raw2, pBase));
+    promotedRatio = select2(dominant3, select2(dominant2, select2(demoteNow, 1.0, 0.5), 2.0), 3.0);
+    promotedConfidence = select2(dominant3, select2(dominant2, pBase, raw2), raw3);
 };
 
 detectedFreq(x) = heldFreq, confident
@@ -210,16 +211,14 @@ with {
     refined1 = refineFreq(xh, w, coarseFreq);
     refined2 = refineFreq(xh, w, coarseFreq * 2.0);
     refined3 = refineFreq(xh, w, coarseFreq * 3.0);
-    refinedNow = ba.if(dominant3, refined3,
-               ba.if(dominant2, refined2,
-               ba.if(demoteNow, refinedH, refined1)));
+    refinedNow = select2(dominant3, select2(dominant2, select2(demoteNow, refined1, refinedH), refined2), refined3);
     coarsePrev = coarseFreq : mem;
     coarseMove = abs(coarseFreq - coarsePrev) > max(0.5, octaveSemitone * coarsePrev);
     coarseStill = 1.0 - coarseMove;
     countStable(prev) = min(confirmSamples, prev + 1.0);
-    stableRun = ba.if(coarseStill, countStable, 0.0) ~ _;
+    stableRun = select2(coarseStill, 0.0, countStable) ~ _;
     takeNew = (stableRun >= confirmSamples) & ((demoteNow > 0.5) | (demoteDuty <= 0.5));
-    holdStep(prev) = ba.if(takeNew, refinedNow, prev);
+    holdStep(prev) = select2(takeNew, prev, refinedNow);
     heldFreq = holdStep ~ _;
     confident = finalConfidence >= corrThresh;
 };
@@ -234,7 +233,7 @@ with {
     env = x*x : *(1.0-envPole) : + ~ *(envPole);
     aboveFloor = env > 1e-6;
     countUp(prev) = min(onsetHoldSamples, prev + 1);
-    holdCount = ba.if(aboveFloor, countUp, 0) ~ _;
+    holdCount = select2(aboveFloor, 0, countUp) ~ _;
     ready = holdCount >= onsetHoldSamples;
 };
 
@@ -242,12 +241,13 @@ holdLastGood(freqHz, ready, confident) = out
 with {
     fallingEdge = (ready:mem) * (1.0 - ready);
     accept = ready & confident;
-    heldStep(prev) = ba.if(accept, freqHz, ba.if(fallingEdge > 0.5, 0.0, prev));
+    heldStep(prev) = select2(accept, select2(fallingEdge > 0.5, prev, 0.0), freqHz);
     out = heldStep ~ _;
 };
 
-process(sig) = holdLastGood(rawFreq, ready, confident)
+process(sig) = select2(heldHz > minTrackHz + floorToleranceHz, 0.0, heldHz)
 with {
+    heldHz = holdLastGood(rawFreq, ready, confident);
     detected = detectedFreq(sig);
     rawFreqUnclamped = detected : (_, !);
     confident = detected : (!, _);

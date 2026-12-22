@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d6f2e39a3de49c1ef667e798ae8205b6ad62e12a">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d771ac22a8b4e6e8d772c4c5a7afc85ace59a9d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1880,6 +1880,17 @@ rule is live on the device only after a hardware witness.</p>
   <li>Regression list on landing: test-pitch-tracker, build-lv2, pitch-2093-render and ceiling-dedup green on the landing commit; any red reverts it.</li>
   <li>Verdict: ADMIT when T0, T1 and R1 to R6 pass; T0 failing is NOT-REPRODUCED; otherwise REJECTED with the failing rule names. The judge is read once.</li>
   <li>Run: pitch-ranks-render.yml sha256 c8bbc45cfde85cff3b256a70dba147a7f4d16669d2d9175b68554f835996aa12 by workflow_dispatch on the commit carrying this text, timings through <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/timed-faust.sh</code> sha256 0dd5a3d014d67a692903728828adf811f5ea0e667ec2465a1e8284538de94e9a and <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/codegen-time.sh</code> sha256 d899e2fc003ce1737c800a6b6c7e0e74fc697760f82768d4d3874daa7782ac2a. Judge v5: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank11.py</code> sha256 3ff569d419c077ced9d4495726c7ff200e41f3cf0e3756ea12b2788398ebca98; self-test on synthetic tables: ADMIT for consistent tables; REJECTED T1,R2,R6 with the clamp left in, R6 for one changed block, R4 for ratio 1.11, R5 for a 541 s leg; REFUSED for a missing leg and for an absent root.</li>
+</ul>
+
+<h2 id="verdict-v5-rank-11-admit-landed-2026-12-22-row-defect-piano-low-a1-tau-sensitive">Verdict v5: rank 11 ADMIT, landed, 2026-12-22 (row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>Run 50950509222 on d6f2e39a (judge rank 11 only, read once): RESULT ADMIT. T0 PASS: 5251 raw voiced blocks of piano_low_A1 in the base at tau 0.01, all the 60.0 Hz clamp, none at 0.02. T1 PASS: v5 publishes none at either tau. R1 PASS. R2 PASS: all 33 input and tau rows with floor blocks keep settled_hz and voiced_blocks and carry no floor block. R3 PASS: timbre shift and steady state exit 0. R6 PASS: every block end is the base’s, with values at or under 60.001 Hz replaced by 0.</li>
+  <li>R4 PASS: on one runner, alternated, base 290.8 s and 291.4 s, v5 36.3 s and 36.4 s, ratio 0.125.</li>
+  <li>R5 PASS, limit 540 s. ubuntu-24.04-arm (Neoverse-N2): shipped source 52.6 s, corr-tau-0.02 52.2 s, coarse-gate 52.2 s, floor-50 52.5 s, corr-tau-0.02-thr-0.80 52.5 s, lv2.cpp 52.8 s. ubuntu-latest (Xeon 8573C): 51.9 s and 9.9 s.</li>
+  <li>Profile leg finished after the pre-registration (run 50948508230): v4 floorpass prints 19.59 GB of argument text against the base’s 10.09 GB, 1.94 times, which matches its 1.872 codegen ratio.</li>
+  <li>The hosted arm runners are not all the same CPU (Neoverse-N2 and Neoverse-V3 were seen), so one source’s codegen time differs between runs. Compare two sources on one runner only.</li>
+  <li>Landed: <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> is v5, sha256 8c1af935ddf4aa02380a9c394d7fccab1fb2a742c7e6cf28eb428d0b5afb9ca0. The landing witness is test-pitch-tracker, build-lv2, pitch-2093-render and ceiling-dedup on this commit; any red reverts it.</li>
 </ul>
 
 

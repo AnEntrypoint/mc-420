@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d6f2e39a3de49c1ef667e798ae8205b6ad62e12a">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d771ac22a8b4e6e8d772c4c5a7afc85ace59a9d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -156,8 +156,8 @@
     <tr>
       <td>11</td>
       <td>defect-piano-low-a1-tau-sensitive</td>
-      <td>open 2026-12-21: the flip is the 60.0 Hz clamp alone (5251 of 5251 raw voiced blocks at tau 0.01, none at 0.02) and is invisible under the pin rule; v3 floorband ADMIT (CI 50877688063) but its landing 65dcb789 overran faust -t 600 in 4 CI compiles and was reverted (0810c71b); v4 floorpass REJECTED R4 (CI 50883730109: codegen 832 s against base 445 s on one runner); v1, v2 REJECTED R2</td>
-      <td>a floor rule whose codegen stays inside -t 600, new pre-registration</td>
+      <td>v5 floorgateprim ADMIT 2026-12-22 (CI 50950509222) and landed: the tracker publishes 0 instead of the 60.0 Hz floor clamp, so piano_low_A1 is silent at both taus; codegen 52.6 s on arm. Closes when the four landing workflows are green</td>
+      <td>landing workflows</td>
       <td>yes</td>
       <td>piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input</td>
     </tr>
