@@ -26,7 +26,7 @@ public:
     static const int BASE_NOTE      = 48;
     static const int ROOT_NOTE      = 60;
     static const int VOICES         = 16;
-    static const int TAIL_SLOTS     = 2;
+    static const int TAIL_SLOTS     = VOICES;
     static const int VOICE_SLOTS    = VOICES + TAIL_SLOTS;
     static const int RETRIGGER_FADE = 48;
     static const uint32_t HAT_CHOKE_KEYS = (1u << 6) | (1u << 8) | (1u << 10) | (1u << 17);
@@ -1852,7 +1852,7 @@ private:
     std::atomic<uint32_t> m_refusedNotes{0};
 
     static const int kRetiredDrumClips = VOICE_SLOTS;
-    static const int kRetiredClips = kRetiredDrumClips + 2;
+    static const int kRetiredClips = kRetiredDrumClips + BANKS + 1;
     Clip     m_retired[kRetiredClips];
     bool     m_retiredHeld[kRetiredClips];
     bool     m_anyRetiredHeld = false;
