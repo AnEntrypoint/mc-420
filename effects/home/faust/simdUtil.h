@@ -10,6 +10,30 @@ static inline AloopV4f aloopLoad4(const float* p) {
     return v;
 }
 
+static inline void aloopStore4(float* p, AloopV4f v) {
+    memcpy(p, &v, sizeof v);
+}
+
+static inline AloopV4f aloopReverse4(const float* p) {
+    const AloopV4f v = aloopLoad4(p);
+    return __builtin_shufflevector(v, v, 3, 2, 1, 0);
+}
+
+static inline AloopV4f aloopSplat4(float x) {
+    return AloopV4f{x, x, x, x};
+}
+
+static inline void aloopTranspose4(AloopV4f& a, AloopV4f& b, AloopV4f& c, AloopV4f& d) {
+    const AloopV4f ab0 = __builtin_shufflevector(a, b, 0, 4, 1, 5);
+    const AloopV4f ab1 = __builtin_shufflevector(a, b, 2, 6, 3, 7);
+    const AloopV4f cd0 = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+    const AloopV4f cd1 = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+    a = __builtin_shufflevector(ab0, cd0, 0, 1, 4, 5);
+    b = __builtin_shufflevector(ab0, cd0, 2, 3, 6, 7);
+    c = __builtin_shufflevector(ab1, cd1, 0, 1, 4, 5);
+    d = __builtin_shufflevector(ab1, cd1, 2, 3, 6, 7);
+}
+
 static inline float aloopSum4(AloopV4f v) {
     return (v[0] + v[1]) + (v[2] + v[3]);
 }
