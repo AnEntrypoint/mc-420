@@ -13,6 +13,7 @@
 #include "control/clock_routing.h"
 #include "control/controller_registry.h"
 #include "control/control_loop.h"
+#include "control/inject_gate.h"
 #include "display/display.h"
 #include "storage/usb_recorder.h"
 
@@ -228,6 +229,7 @@ int main(int argc, char** argv) {
     aloop::rejectCardIndexConfig(cfg.audioDevice, "audio_device", "hw:UAC2Gadget,0",
                                  "the gadget must stay a named card so it is excluded from the instrument choice", stderr);
     aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
+    aloop::midiInjectTokenConfig() = cfg.remoteToken;
     aloop::audioDeviceConfig() = cfg.audioDevice;
     {
         const int cores = aloop::configuredCpuCount();
