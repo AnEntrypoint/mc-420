@@ -71,7 +71,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 
 ## Ableton Link checklist
 
-- MIDI clock Song Position (`midi_clock.cpp`, 4 units/beat from Link beat 0): a receiver that resets on Start instead of honouring SPP will not follow relocations; verify each receiver.
+- MIDI clock (ADR-091, `clock_follower.h`): every pulse once and in order, never a burst (2/3 to 3/2 of nominal while catching up), never Song Position while a receiver plays; a jump over a beat restarts it (FC, SPP 0, FA) on the next loop top. With no peer `LinkBridge::followLoops` steers Link to the loops (audio crystal, xruns): never remove it, or the KO and the loops part. Witness: `tools/ko-sync/matrix.sh`.
 - `commitAppSessionState()` is our only commit and runs off the audio thread, which only calls `LinkBridge::audioRead()`, a lock-free double-buffered `LinkSnapshot` stamped `CLOCK_MONOTONIC`, extrapolated at session tempo.
 - `setTempo` rewrites EVERY peer; `imposeTempo(bpm)` is the only writer of `weOwnTempo`; never gate `linkSpeedRatio` on it; `imposeTempo()` republishes in the same call or the finish edge doubles the take. (archive#link-tempo-authority)
 - CLOCK-ONLY FOREVER (user decision: stop stays local): `enableStartStopSync(false)`, never `setIsPlaying`; tempo + phase shared, transport NEVER. `setIsPlaying*` exists ONLY in `tools/loop-quantization-sim/` -> peer `isPlaying()` ALWAYS false.

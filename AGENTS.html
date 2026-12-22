@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c89aa65afb8280e57dafa1ddfcf9c99aece771ee">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=588e2615f70f6ec381f7d31d8f9bd62d5b260b91">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -152,7 +152,7 @@
 <h2 id="ableton-link-checklist">Ableton Link checklist</h2>
 
 <ul>
-  <li>MIDI clock Song Position (<code class="language-plaintext highlighter-rouge">midi_clock.cpp</code>, 4 units/beat from Link beat 0): a receiver that resets on Start instead of honouring SPP will not follow relocations; verify each receiver.</li>
+  <li>MIDI clock (ADR-091, <code class="language-plaintext highlighter-rouge">clock_follower.h</code>): every pulse once and in order, never a burst (2/3 to 3/2 of nominal while catching up), never Song Position while a receiver plays; a jump over a beat restarts it (FC, SPP 0, FA) on the next loop top. With no peer <code class="language-plaintext highlighter-rouge">LinkBridge::followLoops</code> steers Link to the loops (audio crystal, xruns): never remove it, or the KO and the loops part. Witness: <code class="language-plaintext highlighter-rouge">tools/ko-sync/matrix.sh</code>.</li>
   <li><code class="language-plaintext highlighter-rouge">commitAppSessionState()</code> is our only commit and runs off the audio thread, which only calls <code class="language-plaintext highlighter-rouge">LinkBridge::audioRead()</code>, a lock-free double-buffered <code class="language-plaintext highlighter-rouge">LinkSnapshot</code> stamped <code class="language-plaintext highlighter-rouge">CLOCK_MONOTONIC</code>, extrapolated at session tempo.</li>
   <li><code class="language-plaintext highlighter-rouge">setTempo</code> rewrites EVERY peer; <code class="language-plaintext highlighter-rouge">imposeTempo(bpm)</code> is the only writer of <code class="language-plaintext highlighter-rouge">weOwnTempo</code>; never gate <code class="language-plaintext highlighter-rouge">linkSpeedRatio</code> on it; <code class="language-plaintext highlighter-rouge">imposeTempo()</code> republishes in the same call or the finish edge doubles the take. (archive#link-tempo-authority)</li>
   <li>CLOCK-ONLY FOREVER (user decision: stop stays local): <code class="language-plaintext highlighter-rouge">enableStartStopSync(false)</code>, never <code class="language-plaintext highlighter-rouge">setIsPlaying</code>; tempo + phase shared, transport NEVER. <code class="language-plaintext highlighter-rouge">setIsPlaying*</code> exists ONLY in <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim/</code> -&gt; peer <code class="language-plaintext highlighter-rouge">isPlaying()</code> ALWAYS false.</li>

@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Hardware test runbook","url":"https://anentrypoint.github.io/mc-420/HARDWARE-TESTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c89aa65afb8280e57dafa1ddfcf9c99aece771ee">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=588e2615f70f6ec381f7d31d8f9bd62d5b260b91">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -149,6 +149,15 @@ can open <code class="language-plaintext highlighter-rouge">/dev/snd/*C10*</code
 click latency, servo round trip, <code class="language-plaintext highlighter-rouge">snd_pcm_delay</code>, gate and xruns per minute, and a
 verdict: <code class="language-plaintext highlighter-rouge">FLAT</code>, <code class="language-plaintext highlighter-rouge">GROWS</code>, <code class="language-plaintext highlighter-rouge">SHRINKS</code>, or <code class="language-plaintext highlighter-rouge">INVALID</code> below 600 clicks or 95 % heard. It is a
 latency witness only; clicks heard through snd-aloop say nothing about pops.</p>
+
+<h2 id="ko-sync-and-control-path-rig-no-pi">KO sync and control-path rig, no Pi</h2>
+
+<p><code class="language-plaintext highlighter-rouge">tools/ko-sync/matrix.sh &lt;aloop&gt; &lt;out-dir&gt; &lt;seconds&gt;</code> runs six scenarios of a host-built aloop
+against a virtual sound card, APC25 and KO (<code class="language-plaintext highlighter-rouge">shim.c</code>, preloaded) and prints a verdict for each;
+<code class="language-plaintext highlighter-rouge">run.sh</code> runs one with its own <code class="language-plaintext highlighter-rouge">KO_*</code> settings. <code class="language-plaintext highlighter-rouge">threads.py &lt;pid&gt; &lt;seconds&gt;</code> gives CPU per
+thread, <code class="language-plaintext highlighter-rouge">leds.py &lt;out&gt;</code> the metronome flash timing, and <code class="language-plaintext highlighter-rouge">KO_PROFILE=&lt;file&gt;</code> with <code class="language-plaintext highlighter-rouge">profile.py</code>
+ranks the audio thread’s functions. <code class="language-plaintext highlighter-rouge">KO_CFLAGS=-I&lt;dir&gt;</code> points at the ALSA headers. A host run
+has no real-time priority, so <code class="language-plaintext highlighter-rouge">KO_HOST_SLACK_FRAMES</code> keeps scheduler noise from counting as an xrun.</p>
 
 
       </section>

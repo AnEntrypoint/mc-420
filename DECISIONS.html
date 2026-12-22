@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c89aa65afb8280e57dafa1ddfcf9c99aece771ee">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=588e2615f70f6ec381f7d31d8f9bd62d5b260b91">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1772,6 +1772,81 @@ rule is live on the device only after a hardware witness.</p>
   <li>Premise refuted, from the base render (run 50866016823) and the input analysis in the pre-registration: vocal_tenor_operatic_PD is three sung notes of about 255 Hz (0.25-1.75 s), 233 Hz (1.75-3.25 s) and 273 Hz (3.25-4.5 s). The tracker reads the first two within about 30 to 55 c (medians 263.5 and 237.5 Hz) and never tracks the third: over 3.25-4.5 s it holds the second note’s reading, an octave down while demoted (115.4 Hz), and 232.4 Hz without demotion (nodemote). The 137.5 Hz settled median mixes those holds with the first two notes. The comb’s 114.18 Hz is no reference for this file: on its 0.5 s windows the comb certifies a different value in every window, from 101.8 to 154.0 Hz, and its whole-file value lies within about 20 c of the held sub-octave. “137.5 Hz is 321.7 c from a certified 114.18 Hz” therefore compares two artefacts and names no defect of its own.</li>
   <li>Closed. The remaining tracker behaviour, holding the second note through the third, is the stale-hold class already on record (archive#energy-floor-sweep, the hold that never releases on a note change); a candidate for it needs its own row and pre-registration, and any change to corrPeakAt’s denominator is outside the codegen budget.</li>
 </ul>
+
+<h2 id="adr-091--the-ko-follows-the-loops-link-is-steered-to-them-and-the-clock-never-bursts-or-jumps-2026-12-22-specsmc-420-ko-syncmd">ADR-091 — The KO follows the loops: Link is steered to them, and the clock never bursts or jumps (2026-12-22, specs/mc-420-ko-sync.md)</h2>
+
+<p><strong>Context.</strong> On a field trip heavy APC25 use seemed to displace the KO’s position. <code class="language-plaintext highlighter-rouge">tools/ko-sync</code> runs the real aloop on a virtual sound card with a fake APC25 (1000 messages a second) and a fake KO port, timestamps every clock byte and the instant every loop click is heard, and replays the bytes into two model receivers: one that applies Song Position while playing and one that ignores it. The old build failed all six 10-minute scenarios, the one without any APC traffic included. Live latency stayed at about 5.5 ms in all of them: position moved, latency did not.</p>
+
+<p><strong>Causes.</strong></p>
+<ol>
+  <li>With no Link peer nothing tied the loops to Link. Loops advance by audio samples, the clock by the system clock, so crystal mismatch accumulated and every xrun shifted the loops for good. Telemetry’s phase error read 0 because that branch wrote 0.</li>
+  <li>Every 64 beats the clock sent Song Position in place of a pulse: a receiver that ignores it lost a pulse, one that applies it jumped to Link’s absolute beat, although it had been started at an arbitrary one.</li>
+  <li>A deadline that landed a microsecond early was read as unknown and waited a quarter pulse: ticks were 15.7 to 25.9 ms apart (nominal 20.8).</li>
+  <li>After a delay up to 24 pulses went out back to back.</li>
+  <li>A full MIDI port (EAGAIN) was taken for an unplugged one: closed, reopened up to 2 s later and started again.</li>
+</ol>
+
+<p><strong>Decision.</strong> With no peer <code class="language-plaintext highlighter-rouge">LinkBridge::followLoops</code> (<code class="language-plaintext highlighter-rouge">src/link/loop_steering.h</code>) moves the Link beat to the loops, at most 2 ms per 200 ms, so the KO, the metronome and any later peer share the loops’ timeline; with peers the loops still trim to Link. <code class="language-plaintext highlighter-rouge">ClockFollower</code> (<code class="language-plaintext highlighter-rouge">src/control/clock_follower.h</code>), one per output, sends every pulse once and in order, at 2/3 to 3/2 of the nominal spacing while it catches up. A jump of over a beat, or a new loop length the receiver is not aligned to, restarts it on the next loop top (Stop, Song Position 0, Start, tick; the top is the loop length rounded up to whole bars, at most 16 beats). Song Position is never sent while a receiver plays. The first Start also waits for a loop top; ticks run before it. The clock thread only reads the lock-free Link snapshot, sleeps to absolute deadlines and writes; another thread scans cards, opens and closes ports and logs. Telemetry <code class="language-plaintext highlighter-rouge">midi_clock</code>: <code class="language-plaintext highlighter-rouge">outputs</code>, <code class="language-plaintext highlighter-rouge">ticks</code>, <code class="language-plaintext highlighter-rouge">restarts</code>, <code class="language-plaintext highlighter-rouge">port_full</code>, <code class="language-plaintext highlighter-rouge">max_late_us</code>.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/ko-sync/matrix.sh &lt;aloop&gt; &lt;out&gt; 600</code>, worst per-minute displacement of the KO against the loops (receiver ignoring / applying Song Position), old build then new:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>scenario</th>
+      <th>old, ms</th>
+      <th>new, ms</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>no APC traffic</td>
+      <td>208 / 149</td>
+      <td>0.5</td>
+    </tr>
+    <tr>
+      <td>APC flood</td>
+      <td>95 / 318</td>
+      <td>0.2</td>
+    </tr>
+    <tr>
+      <td>flood, card +100 ppm</td>
+      <td>84 / 295</td>
+      <td>0.5</td>
+    </tr>
+    <tr>
+      <td>flood, 70 ms audio stall every 20 s</td>
+      <td>937 / 879</td>
+      <td>1.3</td>
+    </tr>
+    <tr>
+      <td>flood, 180 ms clock stall every 600 writes</td>
+      <td>284 / 238</td>
+      <td>0.2</td>
+    </tr>
+    <tr>
+      <td>flood, port full every 1500 writes</td>
+      <td>945 / 315</td>
+      <td>0.4</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In that run the clock-stall case still failed on 48 pulses sent right after a stall inside the port write; pulses are now stamped after the write. The final build passes all six (240 s each, no short interval, per-minute displacement at most 1.4 ms). An xrun or stall still displaces the KO at that instant (69 ms and 117 ms worst in the final run); it is steered back within seconds instead of staying. <code class="language-plaintext highlighter-rouge">test/clock-follower</code> runs the follower and the steering in CI (red check: without the shortest spacing the stall case fails). It replaces <code class="language-plaintext highlighter-rouge">midi-clock-pulse-resync.js</code>, a model of the old code whose receiver obeyed Song Position mid-play and so passed.</p>
+
+<p><strong>Clock thread.</strong> 1.10 % CPU and 237 wakes a second before, 0.20 % and 95 after (host, <code class="language-plaintext highlighter-rouge">tools/ko-sync/threads.py</code>).</p>
+
+<p><strong>Not measured on hardware.</strong> The host has no real-time priority and no real KO. How an EP-40 takes Stop and Start within a millisecond, and its phase against aloop’s audio over an hour with the real APC25, is stage 3.</p>
+
+<p><strong>Supersedes</strong> the phrase-turn relocation and the 24-pulse burst.</p>
+
+<h2 id="adr-092--the-midi-thread-sleeps-to-the-metronome-flash-instead-of-spinning-2026-12-22-specsmc-420-efficiencymd-stage-6">ADR-092 — The MIDI thread sleeps to the metronome flash instead of spinning (2026-12-22, specs/mc-420-efficiency.md stage 6)</h2>
+
+<p><strong>Context.</strong> The MIDI thread, SCHED_FIFO on the shared control core, busy-waited up to 2 ms before every beat-pad change, and under controller traffic a flash waited for the next 10 ms housekeeping pass.</p>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">ppoll</code> with a microsecond timeout to the next change; a wake at or past a due flash runs housekeeping at once.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/ko-sync</code>, 30 s windows, old then new: thread CPU 1.13 to 0.20 % quiet, 3.87 to 2.43 % at 1000 messages a second. Flash lateness (<code class="language-plaintext highlighter-rouge">leds.py</code>, 95th percentile) 0.02 to 0.22 ms quiet, 8.28 to 0.18 ms under flood; 134 of 134 beats flashed in each run.</p>
 
 
       </section>
