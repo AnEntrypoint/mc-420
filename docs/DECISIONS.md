@@ -1652,3 +1652,9 @@ KO rig, 4.7 minutes of the jam, ring 1024, a 6 ms stall every 8 s and one 45 ms 
 | xruns | 6 | 3 |
 
 Earlier jams showed no growth because the rig's host slack hid late blocks and its ring was 256 frames; `KO_PERIODS` is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.
+
+## Landing of rank 11 v5 confirmed, row closed, 2026-12-22 (row defect-piano-low-a1-tau-sensitive)
+
+- On 4d771ac2 all four landing workflows are green: test-pitch-tracker 50952559215, build-lv2 50952559262, pitch-2093-render 50952559240 (all five legs) and ceiling-dedup 50952559426. ceiling-dedup issues no verdict: its baseline is anchored to an older tracker, so it compiles nothing and only records the stale baseline.
+- Step times on 4d771ac2, codegen plus C++ build, each under `-t 600`: test-pitch-tracker base 40 s, corr-tau-0.02 58 s, coarse-gate 57 s, floor-50 58 s, corr-tau-0.02-thr-0.80 59 s; pitch-2093-render base 57 s; build-lv2 pitchtracker-lv2 82 s including the bundle.
+- The row is closed: the reference tracker publishes nothing for piano_low_A1 at either tau. It still does not track 55.69 Hz, which is below its 60 Hz grid.
