@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -356,7 +356,7 @@ unreachable from the Pi, or the URLs in <code class="language-plaintext highligh
 
 <p><code class="language-plaintext highlighter-rouge">image/serve-netboot-win.js</code> (the native Windows DHCP+TFTP+HTTP server, §3’s
 Windows path) polls GitHub Actions every 30 seconds for a newer green
-<code class="language-plaintext highlighter-rouge">build-binary</code>/<code class="language-plaintext highlighter-rouge">build-lv2</code> run and, when one appears, downloads the artifacts,
+<code class="language-plaintext highlighter-rouge">pipeline.yml</code> run and, when one appears, downloads its artifacts,
 rebuilds the served netboot root <strong>in place</strong> (<code class="language-plaintext highlighter-rouge">image/build-netboot.sh</code>), and
 sends <code class="language-plaintext highlighter-rouge">REBOOT</code> to the already-running Pi (<code class="language-plaintext highlighter-rouge">src/control/remote_control.cpp</code>,
 udp/4446) so it picks up the fresh build on its next boot — no manual re-serve,
@@ -373,13 +373,13 @@ no manual re-flash, matching looper’s <code class="language-plaintext highligh
 <p>What it does each poll tick:</p>
 
 <ol>
-  <li>Lists the latest successful run of <code class="language-plaintext highlighter-rouge">build-binary.yml</code> and <code class="language-plaintext highlighter-rouge">build-lv2.yml</code> on
+  <li>Lists the latest successful <code class="language-plaintext highlighter-rouge">pipeline.yml</code> run on
 <code class="language-plaintext highlighter-rouge">main</code> via the Actions API (no <code class="language-plaintext highlighter-rouge">gh</code> CLI dependency — raw <code class="language-plaintext highlighter-rouge">https.get</code>, same
 shape as looper’s <code class="language-plaintext highlighter-rouge">httpsGet</code>/<code class="language-plaintext highlighter-rouge">downloadFile</code>).</li>
-  <li>Compares the pair of <code class="language-plaintext highlighter-rouge">head_sha</code>s against <code class="language-plaintext highlighter-rouge">.netboot-update-sha</code> (sibling of
+  <li>Compares its <code class="language-plaintext highlighter-rouge">head_sha</code> against <code class="language-plaintext highlighter-rouge">.netboot-update-sha</code> (sibling of
 the netboot root) — matches looper’s <code class="language-plaintext highlighter-rouge">.tftp-sha</code> tracking file.</li>
-  <li>On a new sha: downloads both artifacts (<code class="language-plaintext highlighter-rouge">aloop-aarch64-musl</code>,
-<code class="language-plaintext highlighter-rouge">home-fx-lv2</code>), unzips them (PowerShell <code class="language-plaintext highlighter-rouge">Expand-Archive</code> — no extra
+  <li>On a new sha: downloads that run’s <code class="language-plaintext highlighter-rouge">aloop-aarch64-musl</code>, <code class="language-plaintext highlighter-rouge">guitar-lofi-fx-lv2</code>
+and <code class="language-plaintext highlighter-rouge">delayverb-lv2</code> artifacts, unzips them (PowerShell <code class="language-plaintext highlighter-rouge">Expand-Archive</code> — no extra
 dependency), and re-runs <code class="language-plaintext highlighter-rouge">build-netboot.sh</code> with <code class="language-plaintext highlighter-rouge">ALOOP_BIN</code>/<code class="language-plaintext highlighter-rouge">LV2_DIR</code>
 pointed at them and <code class="language-plaintext highlighter-rouge">OUT</code> pointed at the live-served root.</li>
   <li>Sends <code class="language-plaintext highlighter-rouge">REBOOT:&lt;token&gt;</code> to <code class="language-plaintext highlighter-rouge">--pi</code>/<code class="language-plaintext highlighter-rouge">--pi-token</code> so a Pi that’s already running
@@ -411,8 +411,8 @@ fresh binary+LV2 (grew from a smaller layout-only size to a real payload).</p>
 
 <h2 id="refreshing-the-served-payload">Refreshing the served payload</h2>
 
-<p><code class="language-plaintext highlighter-rouge">tools/netboot/refresh-apkovl.sh</code> takes the <code class="language-plaintext highlighter-rouge">build-binary</code> artifact of the pinned commit (<code class="language-plaintext highlighter-rouge">NETBOOT_PIN</code>, default
-<code class="language-plaintext highlighter-rouge">7b6ca242</code>: the build without the modal-resonator synth and with the MPK Mini mk3 profile, green <code class="language-plaintext highlighter-rouge">build-binary</code> and <code class="language-plaintext highlighter-rouge">build-lv2</code>; its on-device boot with the MPK attached is still unwitnessed, see docs/PENDING_VALIDATION.md), or a binary path
+<p><code class="language-plaintext highlighter-rouge">tools/netboot/refresh-apkovl.sh</code> takes the aloop and shipped LV2 artifacts of the green <code class="language-plaintext highlighter-rouge">pipeline.yml</code> run of the pinned commit (<code class="language-plaintext highlighter-rouge">NETBOOT_PIN</code>, default
+<code class="language-plaintext highlighter-rouge">7b6ca242</code>: the build without the modal-resonator synth and with the MPK Mini mk3 profile, green <code class="language-plaintext highlighter-rouge">build-binary</code> and <code class="language-plaintext highlighter-rouge">build-lv2</code> before <code class="language-plaintext highlighter-rouge">pipeline.yml</code> replaced them, so a pin older than <code class="language-plaintext highlighter-rouge">pipeline.yml</code> needs <code class="language-plaintext highlighter-rouge">refresh-apkovl.sh &lt;binary&gt; &lt;lv2 dir&gt;</code>; its on-device boot with the MPK attached is still unwitnessed, see docs/PENDING_VALIDATION.md), or a binary path
 if given, never the newest build on <code class="language-plaintext highlighter-rouge">main</code>; it repacks <code class="language-plaintext highlighter-rouge">/srv/tftp/aloop-netboot/aloop.apkovl.tar.gz</code> with the same 212 entries and that binary,
 checks the binary’s sha256 inside the archive, and keeps a dated backup of the archive it replaces. Move
 <code class="language-plaintext highlighter-rouge">NETBOOT_PIN</code> to a newer green commit only after its hardware witness passes; then confirm <code class="language-plaintext highlighter-rouge">tar -xzOf &lt;archive&gt; ./opt/aloop/aloop | sha256sum</code> equals the artifact.</p>

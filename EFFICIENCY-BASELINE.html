@@ -6,21 +6,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <!-- Begin Jekyll SEO tag v2.8.0 -->
-<title>Efficiency baseline (stage 1) | aloop</title>
+<title>Efficiency baseline | aloop</title>
 <meta name="generator" content="Jekyll v3.10.0" />
-<meta property="og:title" content="Efficiency baseline (stage 1)" />
+<meta property="og:title" content="Efficiency baseline" />
 <meta property="og:locale" content="en_US" />
 <link rel="canonical" href="https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html" />
 <meta property="og:url" content="https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html" />
 <meta property="og:site_name" content="aloop" />
 <meta property="og:type" content="website" />
 <meta name="twitter:card" content="summary" />
-<meta property="twitter:title" content="Efficiency baseline (stage 1)" />
+<meta property="twitter:title" content="Efficiency baseline" />
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
+{"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -55,84 +55,268 @@
       </header>
       <section>
 
-      <h1 id="efficiency-baseline-stage-1">Efficiency baseline (stage 1)</h1>
+      <h1 id="efficiency-baseline">Efficiency baseline</h1>
 
 <p>The standard for every stage since 2026-12-22 (ADR-111): nothing audible at loud playback, with the measured difference stated. Earlier stages below were held to an exact match; where one reports “bit-identical” or “the same to the last bit”, that is what it measured, not what the next change must reach.</p>
 
-<p>Measured on the host (x86_64, 16 cores) with callgrind instruction counts (<code class="language-plaintext highlighter-rouge">valgrind --tool=callgrind</code>, the <code class="language-plaintext highlighter-rouge">I refs</code> total). Reproduce with:</p>
+<h2 id="instructions-per-64-frame-block-on-aarch64-budgetyml">Instructions per 64-frame block on aarch64 (budget.yml)</h2>
 
-<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>VALGRIND=valgrind FAUST=faust sh tools/efficiency/measure-stages.sh
-</code></pre></div></div>
+<p><code class="language-plaintext highlighter-rouge">.github/workflows/budget.yml</code> counts every audio stage the device runs on an <code class="language-plaintext highlighter-rouge">ubuntu-24.04-arm</code> runner, inside the Alpine CI image, under <code class="language-plaintext highlighter-rouge">valgrind --tool=callgrind</code>. Each harness is compiled with the flags the <code class="language-plaintext highlighter-rouge">aloop</code> target compiles <code class="language-plaintext highlighter-rouge">src/dsp/audio_thread.cpp</code> with, read from CMake’s <code class="language-plaintext highlighter-rouge">compile_commands.json</code> (profile flags left out), so the counts are the device’s ARM instruction stream, not a host proxy, and a change to those flags shows up in them. They are instructions, not time.</p>
 
-<p>The script builds each stage the way CI does, runs it under callgrind and prints <code class="language-plaintext highlighter-rouge">stage&lt;TAB&gt;instructions&lt;TAB&gt;audio_seconds</code>. Its outputs go under <code class="language-plaintext highlighter-rouge">build/efficiency</code>. Host instruction counts are the portable proxy for the Pi until the device witness (core_busy and xruns) runs, which is deferred to hardware time.</p>
+<p><code class="language-plaintext highlighter-rouge">tools/efficiency/budget.json</code> holds each stage’s budget. The job fails when a stage measures more than 1 % over what is allowed: its budget, times every <code class="language-plaintext highlighter-rouge">Budget: &lt;stage&gt; &lt;+x %&gt;</code> line in the commit messages since <code class="language-plaintext highlighter-rouge">budget.json</code> last changed. A stage name covers every row under it (<code class="language-plaintext highlighter-rouge">Budget: pre +3 %</code> covers <code class="language-plaintext highlighter-rouge">pre/idle</code> to <code class="language-plaintext highlighter-rouge">pre/controls</code>). A new stage, or a budgeted stage no longer measured, also fails. The job summary prints every delta, a ready <code class="language-plaintext highlighter-rouge">Budget:</code> line for each stage over, the self cost per block of its hottest functions, and a proposed budget for each stage more than 1 % under what is allowed. <code class="language-plaintext highlighter-rouge">budget-proposed.json</code> in the job’s <code class="language-plaintext highlighter-rouge">budget</code> artifact is <code class="language-plaintext highlighter-rouge">budget.json</code> with those proposals, ready to commit.</p>
 
-<h2 id="table">Table</h2>
+<p>Reproduce: run the workflow by hand with <code class="language-plaintext highlighter-rouge">artifact-run</code> set to a run that has the <code class="language-plaintext highlighter-rouge">surge-bench-aarch64-musl</code> and <code class="language-plaintext highlighter-rouge">delayverb-lv2</code> artifacts, or, inside the Alpine CI image with those unpacked under <code class="language-plaintext highlighter-rouge">&lt;inputs&gt;/surge</code> and <code class="language-plaintext highlighter-rouge">&lt;inputs&gt;/lv2</code>, <code class="language-plaintext highlighter-rouge">python3 tools/efficiency/budget.py count &lt;inputs&gt; &lt;out&gt;</code>, then <code class="language-plaintext highlighter-rouge">python3 tools/efficiency/budget.py check &lt;out&gt;/measured.tsv &lt;summary.md&gt; &lt;proposed.json&gt;</code>.</p>
+
+<p>Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions a 1.4 GHz Cortex-A53 core has per block at an assumed 0.7 instructions per cycle (see stage 6 below).</p>
 
 <table>
   <thead>
     <tr>
       <th>stage</th>
       <th>workload</th>
-      <th style="text-align: right">instructions</th>
-      <th style="text-align: right">audio seconds</th>
-      <th style="text-align: right">instructions per audio second</th>
+      <th style="text-align: right">instructions per block</th>
+      <th style="text-align: right">share of 1.3 M</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td>pitch tracker (<code class="language-plaintext highlighter-rouge">snacPeriodTracker.h</code> via <code class="language-plaintext highlighter-rouge">bench</code>)</td>
-      <td><code class="language-plaintext highlighter-rouge">piano_mid_C4</code>, normalised, one file</td>
-      <td style="text-align: right">1,156,037,397</td>
-      <td style="text-align: right">8.000</td>
-      <td style="text-align: right">144.5 M</td>
+      <td><code class="language-plaintext highlighter-rouge">lofi/controls</code></td>
+      <td><code class="language-plaintext highlighter-rouge">LofiChain</code>, saw plus noise, every control at 0.5</td>
+      <td style="text-align: right">23.0 k</td>
+      <td style="text-align: right">2 %</td>
     </tr>
     <tr>
-      <td>SOLAD shifter (<code class="language-plaintext highlighter-rouge">soladSnacOctaver.h</code> via <code class="language-plaintext highlighter-rouge">shift</code>)</td>
-      <td>84 renders of 2.5 s through both engines, plus the bench’s analysis</td>
-      <td style="text-align: right">38,814,023,595</td>
-      <td style="text-align: right">420 (84 x 2.5 s, both engines)</td>
-      <td style="text-align: right">92.4 M per engine-second, about 184.8 M counting both engines</td>
+      <td><code class="language-plaintext highlighter-rouge">lofi/idle</code></td>
+      <td><code class="language-plaintext highlighter-rouge">LofiChain</code>, silent input, every effect at its default (off)</td>
+      <td style="text-align: right">1.2 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
     </tr>
     <tr>
-      <td>loop engine and sample pool (<code class="language-plaintext highlighter-rouge">loop_engine.cpp</code> via <code class="language-plaintext highlighter-rouge">parity</code>)</td>
-      <td>the loop.dsp parity run, 800,000 samples, two loopers</td>
-      <td style="text-align: right">3,077,762,988</td>
-      <td style="text-align: right">16.667</td>
-      <td style="text-align: right">184.7 M</td>
+      <td><code class="language-plaintext highlighter-rouge">lofi/sound</code></td>
+      <td><code class="language-plaintext highlighter-rouge">LofiChain</code>, saw plus noise, every effect off</td>
+      <td style="text-align: right">1.2 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
     </tr>
     <tr>
-      <td>granulator (<code class="language-plaintext highlighter-rouge">Sampler</code> via <code class="language-plaintext highlighter-rouge">render_playability</code>)</td>
-      <td>the fixed playability cases</td>
-      <td style="text-align: right">215,625,307</td>
-      <td style="text-align: right">not reported by the harness</td>
-      <td style="text-align: right">not computed</td>
+      <td><code class="language-plaintext highlighter-rouge">loops/busy</code></td>
+      <td>twenty loops with mutes, erases, re-records, tempo and speed changes</td>
+      <td style="text-align: right">79.5 k</td>
+      <td style="text-align: right">6 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">loops/shuffle</code></td>
+      <td>twenty loops with shuffle</td>
+      <td style="text-align: right">67.4 k</td>
+      <td style="text-align: right">5 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">loops/steady</code></td>
+      <td>twenty loops playing</td>
+      <td style="text-align: right">63.2 k</td>
+      <td style="text-align: right">5 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">lv2/delayverb/half</code></td>
+      <td><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>, noise input, every control at 0.5</td>
+      <td style="text-align: right">12.7 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">lv2/delayverb/idle</code></td>
+      <td><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>, silent input</td>
+      <td style="text-align: right">12.5 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">lv2/delayverb/sound</code></td>
+      <td><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>, noise input</td>
+      <td style="text-align: right">12.7 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">post/controls</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PostStage</code>, input, voices and every control changing</td>
+      <td style="text-align: right">8.9 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">post/idle</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PostStage</code>, silent input</td>
+      <td style="text-align: right">2.4 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">post/sound</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PostStage</code>, saw plus noise on the dry input, sine plus noise on the loop input</td>
+      <td style="text-align: right">2.4 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">post/voices</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PostStage</code>, that input and six gated voices</td>
+      <td style="text-align: right">2.4 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pre/controls</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PreStage</code>, input, voices and every control changing</td>
+      <td style="text-align: right">461.5 k</td>
+      <td style="text-align: right">35 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pre/idle</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PreStage</code>, silent input</td>
+      <td style="text-align: right">3.2 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pre/sound</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PreStage</code>, saw plus noise on the dry input, sine plus noise on the loop input</td>
+      <td style="text-align: right">3.2 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">pre/voices</code></td>
+      <td><code class="language-plaintext highlighter-rouge">PreStage</code>, that input and six gated voices</td>
+      <td style="text-align: right">210.2 k</td>
+      <td style="text-align: right">16 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">sampler/drums</code></td>
+      <td>25 drum clips, a 16-step pattern with hat choke</td>
+      <td style="text-align: right">1.2 k</td>
+      <td style="text-align: right">&lt; 1 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">sampler/grains</code></td>
+      <td>the granulator on the live input, 3-note chords every 0.5 s</td>
+      <td style="text-align: right">59.9 k</td>
+      <td style="text-align: right">5 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">sampler/keys</code></td>
+      <td>a chromatic clip, 8-note chords every 0.25 s</td>
+      <td style="text-align: right">48.8 k</td>
+      <td style="text-align: right">4 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-00</code></td>
+      <td>engine 0: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">193.9 k</td>
+      <td style="text-align: right">15 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-01</code></td>
+      <td>engine 1: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">166.7 k</td>
+      <td style="text-align: right">13 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-02</code></td>
+      <td>engine 2: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">181.5 k</td>
+      <td style="text-align: right">14 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-03</code></td>
+      <td>engine 3: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">188.4 k</td>
+      <td style="text-align: right">14 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-04</code></td>
+      <td>engine 4: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">209.9 k</td>
+      <td style="text-align: right">16 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-05</code></td>
+      <td>engine 5: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">185.1 k</td>
+      <td style="text-align: right">14 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-06</code></td>
+      <td>engine 6: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">215.7 k</td>
+      <td style="text-align: right">17 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-07</code></td>
+      <td>engine 7: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">140.5 k</td>
+      <td style="text-align: right">11 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-08</code></td>
+      <td>engine 8: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">181.6 k</td>
+      <td style="text-align: right">14 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-09</code></td>
+      <td>engine 9: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">172.8 k</td>
+      <td style="text-align: right">13 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-10</code></td>
+      <td>engine 10: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">206.3 k</td>
+      <td style="text-align: right">16 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-11</code></td>
+      <td>engine 11: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">239.5 k</td>
+      <td style="text-align: right">18 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-12</code></td>
+      <td>engine 12: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">253.6 k</td>
+      <td style="text-align: right">20 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-13</code></td>
+      <td>engine 13: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">154.2 k</td>
+      <td style="text-align: right">12 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-14</code></td>
+      <td>engine 14: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">190.1 k</td>
+      <td style="text-align: right">15 %</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">surge/engine-15</code></td>
+      <td>engine 15: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release</td>
+      <td style="text-align: right">205.3 k</td>
+      <td style="text-align: right">16 %</td>
     </tr>
   </tbody>
 </table>
 
-<h2 id="ranking-by-share-of-the-block-budget">Ranking by share of the block budget</h2>
-
-<ol>
-  <li>Loop engine and sample pool, 184.7 M per audio second, measured over 16.7 s of two loopers.</li>
-  <li>SOLAD shifter, about 184.8 M per audio second across both engines (92.4 M per engine), including the bench’s analysis, so its engine share is an upper bound.</li>
-  <li>Pitch tracker, 144.5 M per audio second on one 8 s file.</li>
-  <li>Granulator, 0.22 G instructions for its fixed case set. Its audio duration is not reported by the harness, so it is not ranked per second.</li>
-</ol>
-
-<h2 id="stages-not-in-the-table">Stages not in the table</h2>
+<p>How each row is counted:</p>
 
 <ul>
-  <li>Faust home effects chain (<code class="language-plaintext highlighter-rouge">effects_runtime.dsp</code> and the home FX bundles): no fixed-input renderer for the chain exists in this repo, so it has no cost row. Open: a renderer is needed before it can be ranked.</li>
-  <li>Surge synth (<code class="language-plaintext highlighter-rouge">surge_synth.cpp</code> and <code class="language-plaintext highlighter-rouge">tools/surge-bench</code>): needs <code class="language-plaintext highlighter-rouge">tools/surge/fetch-surge.sh</code>, a git fetch of the Surge tree and its submodules, plus a Surge build. Not fetched on this host, so no row. Open.</li>
-  <li>Device core_busy and xruns on the Pi rig: deferred to hardware time and does not block done.</li>
+  <li><code class="language-plaintext highlighter-rouge">LofiChain</code> (the guitar lofi chain that runs in place of <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code>), <code class="language-plaintext highlighter-rouge">PreStage</code> and <code class="language-plaintext highlighter-rouge">PostStage</code> (<code class="language-plaintext highlighter-rouge">src/dsp/lofi_chain.h</code>, <code class="language-plaintext highlighter-rouge">pre_stage.h</code>, <code class="language-plaintext highlighter-rouge">post_stage.h</code>): <code class="language-plaintext highlighter-rouge">tools/efficiency/stages-bench.cpp</code> chains them per block as <code class="language-plaintext highlighter-rouge">audio_thread.cpp</code> does (the lofi chain in place on the dry input, the pre stage, the post stage fed from the pre stage’s outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.</li>
+  <li>Loop engine: <code class="language-plaintext highlighter-rouge">tools/efficiency/loops-bench.cpp</code> with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench’s hash of every output sample, solo and meter.</li>
+  <li>Sampler: <code class="language-plaintext highlighter-rouge">tools/efficiency/sampler-bench.cpp</code>, 1500 blocks after 200 warm-up blocks, collected between client requests around <code class="language-plaintext highlighter-rouge">Sampler::renderInto</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>: the shipped bundle through <code class="language-plaintext highlighter-rouge">tools/efficiency/arm/lv2-run.c</code>, 2000 blocks minus 1000.</li>
+  <li>Surge: the shipped <code class="language-plaintext highlighter-rouge">surge_bench 4 64 48000 16 0</code>, split into one callgrind dump per engine at <code class="language-plaintext highlighter-rouge">SurgeSynth::setDial</code>, 1762 blocks each, without the bench’s own functions; the engine switch and the note events stay in. <code class="language-plaintext highlighter-rouge">tools/efficiency/stepped-clock.c</code> is preloaded and advances the clock by 1 us per read: under valgrind every block looks 50 times too slow, and without it the synth’s load governor sheds voices (the first runs counted 91 to 120 k per block where four voices cost 141 to 254 k).</li>
 </ul>
 
-<h2 id="method-notes">Method notes</h2>
+<p>Run to run: three runs of the same commit and inputs on three runners (two in run 51116155328, one in run 51124137894) give the same count for every row of the stages, the sampler and <code class="language-plaintext highlighter-rouge">delayverb.lv2</code>; the loop rows, counted as the difference of two runs, agree within 2.5 ppm, and Surge within 3.4 ppm, except three engines of one run at up to 14.2 ppm, about two instructions per block.</p>
 
-<ul>
-  <li>callgrind reports the total instructions of each run, including process setup, so the tracker and shifter rows include their file reads and trace writes.</li>
-  <li>The shifter’s per-engine split is approximate: the bench runs the legacy and new engines and the analysis in one process, and the callgrind total does not separate them.</li>
-</ul>
+<p>Red check: the same commit with <code class="language-plaintext highlighter-rouge">-fno-tree-vectorize</code> added to the aloop flags in <code class="language-plaintext highlighter-rouge">src/CMakeLists.txt</code> measures loops +54 to +72 %, sampler drums +77 %, grains +7.7 %, pre controls +21.8 %, pre voices +3.2 % and lofi controls +4.8 %, and the job fails on eight stages.</p>
+
+<p>Not in the table: the whole binary’s audio thread over the seeded virtual KO jam, added once <code class="language-plaintext highlighter-rouge">tools/ko-sync</code> runs a jam with <code class="language-plaintext highlighter-rouge">KO_VIRTUAL=1</code> on main; and the device’s <code class="language-plaintext highlighter-rouge">core_busy</code> and xruns on a Pi, which wait for hardware time.</p>
+
+<h2 id="stage-1-x86-host">Stage 1, x86 host</h2>
+
+<p>The first baseline counted whole runs on the x86 host with callgrind, setup and bench code included. Its rows (pitch tracker, SOLAD shifter, loop engine with two loopers, granulator) are replaced by the aarch64 rows above, where the tracker and the shifter are inside the pre stage. What it found about harness cost, and the state of stages 2 to 4, stays below.</p>
 
 <h2 id="correction-stage-2-start-harness-cost-removed-from-the-loop-engine-row">Correction (stage 2 start): harness cost removed from the loop-engine row</h2>
 
@@ -194,72 +378,11 @@
 
 <h2 id="stage-6-a-pi-3-class-budget-2026-12-22">Stage 6: a Pi 3 class budget (2026-12-22)</h2>
 
-<p>One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At an assumed 0.7 instructions per cycle that is about 1.3 M instructions; the ratio is an estimate until <code class="language-plaintext highlighter-rouge">core_busy</code> is read on a Pi. Host counts per block:</p>
+<p>One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At an assumed 0.7 instructions per cycle that is about 1.3 M instructions; the ratio is an estimate until <code class="language-plaintext highlighter-rouge">core_busy</code> is read on a Pi. The counts per block are in the aarch64 table at the top.</p>
 
-<table>
-  <thead>
-    <tr>
-      <th>stage</th>
-      <th style="text-align: right">before</th>
-      <th style="text-align: right">now</th>
-      <th style="text-align: right">share of 1.3 M</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Faust home stage, pre and post, idle</td>
-      <td style="text-align: right">121.6 k</td>
-      <td style="text-align: right">105.9 k</td>
-      <td style="text-align: right">8 %</td>
-    </tr>
-    <tr>
-      <td>Faust home stage, pre and post, noise input</td>
-      <td style="text-align: right">172.4 k</td>
-      <td style="text-align: right">157.2 k</td>
-      <td style="text-align: right">12 %</td>
-    </tr>
-    <tr>
-      <td>loop engine, all twenty loops playing</td>
-      <td style="text-align: right">234.6 k</td>
-      <td style="text-align: right">78.6 k</td>
-      <td style="text-align: right">6 %</td>
-    </tr>
-    <tr>
-      <td>loop engine, twenty loops with shuffle</td>
-      <td style="text-align: right">235.8 k</td>
-      <td style="text-align: right">80.4 k</td>
-      <td style="text-align: right">6 %</td>
-    </tr>
-    <tr>
-      <td>loop engine, twenty loops, mutes, erases, re-records, tempo and speed changes</td>
-      <td style="text-align: right">221.3 k</td>
-      <td style="text-align: right">110.1 k</td>
-      <td style="text-align: right">8 %</td>
-    </tr>
-    <tr>
-      <td>pitch shifter, one engine</td>
-      <td style="text-align: right">about 60 k</td>
-      <td style="text-align: right">about 60 k</td>
-      <td style="text-align: right">5 %</td>
-    </tr>
-    <tr>
-      <td><code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code>, idle / noise / all ten effects on</td>
-      <td style="text-align: right">26.7 k / 34.1 k / 35.5 k</td>
-      <td style="text-align: right">unchanged</td>
-      <td style="text-align: right">2 to 3 %</td>
-    </tr>
-    <tr>
-      <td><code class="language-plaintext highlighter-rouge">delayverb.lv2</code>, one instance, idle / both effects on (two instances run, and only while it is engaged)</td>
-      <td style="text-align: right">14.6 k / 14.6 k</td>
-      <td style="text-align: right">unchanged</td>
-      <td style="text-align: right">1 % each</td>
-    </tr>
-  </tbody>
-</table>
+<p>The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. On the host that took twenty playing loops from 234.6 k to 78.6 k instructions per block, with shuffle from 235.8 k to 80.4 k, and the busy scene from 221.3 k to 110.1 k; the bench’s hash of every output sample, solo and meter is the same before and after. In the same stage the Faust pre and post stages together went from 121.6 k to 105.9 k host instructions per block idle and from 172.4 k to 157.2 k with noise input.</p>
 
-<p>The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. <code class="language-plaintext highlighter-rouge">tools/efficiency/loops-bench.sh</code> prints the counts and a hash of every output sample, solo and meter; all three hashes are the same before and after.</p>
-
-<p>The LV2 rows are ARM instructions of the shipped CI bundles, not host counts: <code class="language-plaintext highlighter-rouge">tools/efficiency/arm/count.sh</code> traces them under <code class="language-plaintext highlighter-rouge">qemu-aarch64</code> with <code class="language-plaintext highlighter-rouge">lv2-run.c</code> as the host. They are 1 to 3 % each, so no change to them is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).</p>
+<p><code class="language-plaintext highlighter-rouge">delayverb.lv2</code> is 1 % (rows above), so no change to it is worth its risk. Traced under <code class="language-plaintext highlighter-rouge">qemu-aarch64</code> before, it read 14.6 k and <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code> 26.7 k to 35.5 k; the native counts above replace those, and <code class="language-plaintext highlighter-rouge">LofiChain</code> now runs in place of that bundle. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).</p>
 
 <p>Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (<code class="language-plaintext highlighter-rouge">KO_PROFILE</code>, before this change; libc and libm names are approximate and the shim’s own cost is included): Faust pre stage 24.5 %, <code class="language-plaintext highlighter-rouge">worker()</code> itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.</p>
 
@@ -315,7 +438,7 @@
 <p>Left alone, with the reason:</p>
 
 <ul>
-  <li>Skipping <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code> while every effect is off: its output then equals its input except for 24-bit rounding, so 26.7 k instructions could go. The budget is set by the worst case, 35.5 k with all ten effects on, which stays. Waking it again after a pause would replay up to 8 ms of old delay memory or leave a gap of that length.</li>
+  <li>Skipping the guitar lofi chain while every effect is off: <code class="language-plaintext highlighter-rouge">LofiChain</code>, which replaced <code class="language-plaintext highlighter-rouge">guitar_lofi_fx.lv2</code>, costs 1.2 k instructions per block then (<code class="language-plaintext highlighter-rouge">lofi/idle</code>, <code class="language-plaintext highlighter-rouge">lofi/sound</code>) against 23.0 k with every control at 0.5, so little is left to skip.</li>
   <li>Image services: the only loop is <code class="language-plaintext highlighter-rouge">autoap</code>, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.</li>
 </ul>
 

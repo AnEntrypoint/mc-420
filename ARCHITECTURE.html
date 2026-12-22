@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop architecture","url":"https://anentrypoint.github.io/mc-420/ARCHITECTURE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -166,7 +166,7 @@ inversion. There is no <code class="language-plaintext highlighter-rouge">paramS
 them. Home LV2 bundles ARE loaded at boot, by directory: <code class="language-plaintext highlighter-rouge">homeFx</code> from
 <code class="language-plaintext highlighter-rouge">/effects/home</code>, <code class="language-plaintext highlighter-rouge">userFx</code> from <code class="language-plaintext highlighter-rouge">/effects/user</code>, plus
 <code class="language-plaintext highlighter-rouge">pitchTrackerFx</code> and two <code class="language-plaintext highlighter-rouge">delayVerbFx</code> instances
-(<code class="language-plaintext highlighter-rouge">src/dsp/audio_thread.cpp:497-521</code>). <code class="language-plaintext highlighter-rouge">dsp/aloop.dsp</code> is packaged by <code class="language-plaintext highlighter-rouge">build-lv2</code>
+(<code class="language-plaintext highlighter-rouge">src/dsp/audio_thread.cpp:497-521</code>). <code class="language-plaintext highlighter-rouge">dsp/aloop.dsp</code> is packaged by <code class="language-plaintext highlighter-rouge">pipeline.yml</code>’s <code class="language-plaintext highlighter-rouge">lv2-dev</code> job
 as an <code class="language-plaintext highlighter-rouge">aloop.lv2</code> bundle — the alternative, drop-into-another-host packaging and
 the A/B artifact, <strong>not</strong> what the aloop binary loads.</p>
 

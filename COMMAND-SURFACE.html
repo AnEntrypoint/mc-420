@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Command surface — the looper control behavior aloop clones","url":"https://anentrypoint.github.io/mc-420/COMMAND-SURFACE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -427,7 +427,7 @@ pre-feature dub-only chain (<code class="language-plaintext highlighter-rouge">p
 microStage &lt;: (filterStage, _)</code>) — Core 1’s cost is back to its original
 budget. Guitar+lofi-fx’s 8 effects moved to their own standalone Faust
 program, <code class="language-plaintext highlighter-rouge">effects/home/faust/guitar_lofi_fx.dsp</code>, compiled by CI
-(<code class="language-plaintext highlighter-rouge">.github/workflows/build-lv2.yml</code>’s <code class="language-plaintext highlighter-rouge">guitar-lofi-fx-lv2</code> job) into its own
+(<code class="language-plaintext highlighter-rouge">.github/workflows/pipeline.yml</code>’s <code class="language-plaintext highlighter-rouge">lv2</code> job, bundle <code class="language-plaintext highlighter-rouge">guitar-lofi-fx-lv2</code> of <code class="language-plaintext highlighter-rouge">tools/faust-pinned/bundles.json</code>) into its own
 LV2 bundle under <code class="language-plaintext highlighter-rouge">/effects/home</code>, and hosted in-process on Core 3 (previously
 fully idle) via a SECOND, PERMANENT <code class="language-plaintext highlighter-rouge">Lv2Host</code> instance (<code class="language-plaintext highlighter-rouge">audio_thread.cpp</code>’s
 <code class="language-plaintext highlighter-rouge">homeFx</code>, distinct from the existing swappable <code class="language-plaintext highlighter-rouge">userFx</code>) — running in series

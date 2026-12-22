@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -80,11 +80,10 @@ and starts the <code class="language-plaintext highlighter-rouge">aloop</code> +
 <p>The worked steps below use the Pi 4 (the best-supported, gadget-capable board);
 the same steps apply to pi3/pi5/opi-prime with the board’s own image filename
 substituted. See <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board matrix for what differs per board
-(USB-audio gadget availability, WiFi chip). The CI <code class="language-plaintext highlighter-rouge">build-image</code> workflow matrix
-is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5, pi-zero2]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
-the Orange Pi Prime image comes from the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code>
-workflow (artifact <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>); its <code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code>
-release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.</p>
+(USB-audio gadget availability, WiFi chip). The <code class="language-plaintext highlighter-rouge">image</code> job of the CI <code class="language-plaintext highlighter-rouge">pipeline</code> workflow
+builds <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5, pi-zero2]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
+its <code class="language-plaintext highlighter-rouge">opi-prime-image</code> job builds <code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code> in the same run from the Armbian
+base <code class="language-plaintext highlighter-rouge">kernel/opi.pin</code> names (sha256 checked, taken from the repository’s mirror release).</p>
 
 <h2 id="route-a--from-a-release-no-build">Route A — from a release (no build)</h2>
 
@@ -143,7 +142,7 @@ workflow for the current build.</p>
 <h2 id="route-b--from-a-build-ci-or-local">Route B — from a build (CI or local)</h2>
 
 <p><strong>From CI:</strong> open the latest green
-<a href="https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml"><code class="language-plaintext highlighter-rouge">build-image</code></a>
+<a href="https://github.com/AnEntrypoint/mc-420/actions/workflows/pipeline.yml"><code class="language-plaintext highlighter-rouge">pipeline</code></a>
 run and download the <strong><code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code></strong> artifact for your board (e.g.
 <code class="language-plaintext highlighter-rouge">aloop-pi4-image</code> contains <code class="language-plaintext highlighter-rouge">aloop-pi4.img.gz</code>).</p>
 

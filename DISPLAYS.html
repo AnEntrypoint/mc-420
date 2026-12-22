@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Status displays (ADR-053)","url":"https://anentrypoint.github.io/mc-420/DISPLAYS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=909542bad49cefd424763997d256241d6d073c08">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=605de19f06205f51d9f5f27c6e6490c6854070aa">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -305,7 +305,7 @@ plugged in, nor while it is unplugged and plugged in again five times.</li>
 
 <h2 id="checking-the-layouts-without-hardware">Checking the layouts without hardware</h2>
 
-<p><code class="language-plaintext highlighter-rouge">.github/workflows/display-render.yml</code> renders every layout for four scenarios
+<p>The <code class="language-plaintext highlighter-rouge">display</code> checks in <code class="language-plaintext highlighter-rouge">test/CMakeLists.txt</code> render every layout for four scenarios
 (empty, first take, performing, xrun alert) and checks the byte streams each
 protocol sends (<code class="language-plaintext highlighter-rouge">tools/display-render/</code>). The font is X11 misc-fixed 5x7 and 6x13
 bold (public domain), regenerated with <code class="language-plaintext highlighter-rouge">tools/display-render/gen_font.py</code>.</p>

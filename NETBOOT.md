@@ -290,7 +290,7 @@ Where it stops tells you the layer:
 
 `image/serve-netboot-win.js` (the native Windows DHCP+TFTP+HTTP server, §3's
 Windows path) polls GitHub Actions every 30 seconds for a newer green
-`build-binary`/`build-lv2` run and, when one appears, downloads the artifacts,
+`pipeline.yml` run and, when one appears, downloads its artifacts,
 rebuilds the served netboot root **in place** (`image/build-netboot.sh`), and
 sends `REBOOT` to the already-running Pi (`src/control/remote_control.cpp`,
 udp/4446) so it picks up the fresh build on its next boot — no manual re-serve,
@@ -307,13 +307,13 @@ GITHUB_TOKEN=$(gh auth token) node image/serve-netboot-win.js \
 
 What it does each poll tick:
 
-1. Lists the latest successful run of `build-binary.yml` and `build-lv2.yml` on
+1. Lists the latest successful `pipeline.yml` run on
    `main` via the Actions API (no `gh` CLI dependency — raw `https.get`, same
    shape as looper's `httpsGet`/`downloadFile`).
-2. Compares the pair of `head_sha`s against `.netboot-update-sha` (sibling of
+2. Compares its `head_sha` against `.netboot-update-sha` (sibling of
    the netboot root) — matches looper's `.tftp-sha` tracking file.
-3. On a new sha: downloads both artifacts (`aloop-aarch64-musl`,
-   `home-fx-lv2`), unzips them (PowerShell `Expand-Archive` — no extra
+3. On a new sha: downloads that run's `aloop-aarch64-musl`, `guitar-lofi-fx-lv2`
+   and `delayverb-lv2` artifacts, unzips them (PowerShell `Expand-Archive` — no extra
    dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`LV2_DIR`
    pointed at them and `OUT` pointed at the live-served root.
 4. Sends `REBOOT:<token>` to `--pi`/`--pi-token` so a Pi that's already running
@@ -344,8 +344,8 @@ fresh binary+LV2 (grew from a smaller layout-only size to a real payload).
 
 ## Refreshing the served payload
 
-`tools/netboot/refresh-apkovl.sh` takes the `build-binary` artifact of the pinned commit (`NETBOOT_PIN`, default
-`7b6ca242`: the build without the modal-resonator synth and with the MPK Mini mk3 profile, green `build-binary` and `build-lv2`; its on-device boot with the MPK attached is still unwitnessed, see docs/PENDING_VALIDATION.md), or a binary path
+`tools/netboot/refresh-apkovl.sh` takes the aloop and shipped LV2 artifacts of the green `pipeline.yml` run of the pinned commit (`NETBOOT_PIN`, default
+`7b6ca242`: the build without the modal-resonator synth and with the MPK Mini mk3 profile, green `build-binary` and `build-lv2` before `pipeline.yml` replaced them, so a pin older than `pipeline.yml` needs `refresh-apkovl.sh <binary> <lv2 dir>`; its on-device boot with the MPK attached is still unwitnessed, see docs/PENDING_VALIDATION.md), or a binary path
 if given, never the newest build on `main`; it repacks `/srv/tftp/aloop-netboot/aloop.apkovl.tar.gz` with the same 212 entries and that binary,
 checks the binary's sha256 inside the archive, and keeps a dated backup of the archive it replaces. Move
 `NETBOOT_PIN` to a newer green commit only after its hardware witness passes; then confirm `tar -xzOf <archive> ./opt/aloop/aloop | sha256sum` equals the artifact.

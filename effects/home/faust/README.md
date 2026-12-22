@@ -3,7 +3,7 @@
 This is the verified dubfx Faust chain — the exact reproduction of the bare-metal
 looper's effects, A/B-tested sample-for-sample (see `../../../docs/FEASIBILITY.md`
 and the dubfx repo). It is vendored here unchanged (ADR-003) and packaged as the
-home-FX LV2 bundle by CI (`.github/workflows/build-lv2.yml`).
+home-FX LV2 bundle by CI (`tools/faust-pinned/bundles.json`, built by `.github/workflows/pipeline.yml`).
 
 - `chain.dsp` — the full chain: pitch → delay → reverb → microrepeat → HP/LP filters.
 - `filters.dsp`, `delay.dsp`, `reverb.dsp`, `microrepeat.dsp` — the stages. The final
