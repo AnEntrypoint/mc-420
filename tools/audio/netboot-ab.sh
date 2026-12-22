@@ -2,7 +2,7 @@
 set -u
 ROOT=""
 OUT=""
-HOST=192.168.137.100
+HOST=192.168.137.132
 VARIANTS="960 192 adaptive"
 CYCLES=4
 PROBE=15
@@ -19,7 +19,7 @@ for a in "$@"; do
     *) echo "unknown arg $a"; exit 2 ;;
   esac
 done
-[ -n "$ROOT" ] && [ -n "$OUT" ] || { echo "usage: tools/audio/netboot-ab.sh --root=<served netboot root> --out=<dir> [--host=192.168.137.100] [--variants=960,192,adaptive] [--cycles=4] [--probe=15] [--last-cycles=N]"; exit 2; }
+[ -n "$ROOT" ] && [ -n "$OUT" ] || { echo "usage: tools/audio/netboot-ab.sh --root=<served netboot root> --out=<dir> [--host=192.168.137.132] [--variants=960,192,adaptive] [--cycles=4] [--probe=15] [--last-cycles=N]"; exit 2; }
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 PYTHON=${PYTHON:-python3}
 PI_TOKEN=$(sed -n 's/^[[:space:]]*token[[:space:]]*=[[:space:]]*//p' "$REPO/config/aloop.conf" | head -n1)

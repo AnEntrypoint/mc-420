@@ -294,6 +294,7 @@ boot_tree_apkovl() {
   cp -r "$ROOT/src/net/config"        "$OVL/etc/aloop-net"
   cp "$ROOT/config/aloop.conf"        "$OVL/etc/aloop.conf"
   cp "$ROOT/config/controls.conf"     "$OVL/etc/aloop-controls.conf"
+  [ "$BOARD" = opi-prime ] || sed -i 's/^# hardware_watchdog = /hardware_watchdog = /' "$OVL/etc/aloop.conf"
   if [ -d "$ROOT/test/hardware" ]; then
     mkdir -p "$OVL/opt/aloop/test"
     cp -r "$ROOT/test/hardware" "$OVL/opt/aloop/test/hardware"
@@ -475,6 +476,7 @@ boot_tree_config() {
   printf '%s\n' "$(printf '%s %s' "$_existing" "$_rt" | tr -s ' ' | sed 's/^ //;s/ $//')" \
     > "$_boot/cmdline.txt"
   echo "[boot-tree] boot config merged, cmdline.txt collapsed to a single line (dwc2 + serial + isolcpus)"
+  sh "$ROOT/image/initramfs-self-recovery.sh" "$_boot/boot/initramfs-rpi"
 }
 
 boot_tree_config_opi() {

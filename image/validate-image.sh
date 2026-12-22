@@ -195,6 +195,10 @@ else
   else
     bad "cmdline.txt has $CMDNL newlines — embedded newline truncates the kernel cmdline (isolcpus etc. dropped)"
   fi
+  echo "$CMD" | grep -q 'panic=10' && ok "cmdline.txt reboots after a kernel panic" \
+    || bad "cmdline.txt has no panic= -- a panic would wait for a power cycle"
+  mtype z:boot/initramfs-rpi 2>/dev/null | gzip -dc 2>/dev/null | grep -aq '^self_recover() {' \
+    && ok "initramfs reboots on a failed boot step" || bad "initramfs still ends in a shell on a failed boot step"
   echo "$CMD" | grep -q 'isolcpus' && ok "cmdline.txt has isolcpus (RT core isolation)" \
     || bad "cmdline.txt missing isolcpus tuning"
 

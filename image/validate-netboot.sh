@@ -65,6 +65,10 @@ if [ -f "$DIR/cmdline.txt" ]; then
   else
     bad "cmdline.txt has $NL newlines — embedded newline truncates the kernel cmdline (ip=dhcp etc. dropped)"
   fi
+  echo "$CMD" | grep -q 'panic=10' && ok "cmdline.txt reboots after a kernel panic" \
+    || bad "cmdline.txt has no panic= -- a panic would wait for a power cycle"
+  gzip -dc "$DIR/boot/initramfs-rpi" 2>/dev/null | grep -aq '^self_recover() {' \
+    && ok "initramfs reboots on a failed boot step" || bad "initramfs still ends in a shell on a failed boot step"
   echo "$CMD" | grep -q 'isolcpus' && ok "cmdline.txt has isolcpus (RT core isolation)" \
     || bad "cmdline.txt missing isolcpus tuning"
   if echo "$CMD" | grep -qE 'ip=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'; then
