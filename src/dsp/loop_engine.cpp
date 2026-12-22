@@ -126,6 +126,25 @@ void LoopEngine::adoptTake(int looper, StoredTake& take) {
     L.fin = L.act = L.gate = L.audible = L.fold = 0.0;
 }
 
+void LoopEngine::leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample) {
+    if (looper < 0 || looper >= kLoopers) return;
+    Looper& L = m_loopers[looper];
+    L.armLead = std::clamp(samplesBeforeBlock, -(kMaxBlock - 1), kArmLeadSamples);
+    L.armLeadPhasePerSample = masterPhasePerSample;
+}
+
+void LoopEngine::keepPreRoll(const float* in, int n) {
+    for (int i = 0; i < n; i++) {
+        m_preRoll[m_preRollEnd] = in ? in[i] : 0.0f;
+        m_preRollEnd = m_preRollEnd + 1 == kArmLeadSamples ? 0 : m_preRollEnd + 1;
+    }
+}
+
+float LoopEngine::preRollBefore(int samplesBack) const {
+    const int at = m_preRollEnd - samplesBack;
+    return m_preRoll[at < 0 ? at + kArmLeadSamples : at];
+}
+
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
     if (n > kMaxBlock) n = kMaxBlock;
     const double halfMaster = (double)in.masterLen * 0.5;
@@ -163,19 +182,21 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             L.readPos = (float)L.rpos;
             if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
             L.soloSilent = true;
+            L.armLead = 0;
             continue;
         }
         active++;
-        if (runSteadyLooper(L, n, in, solo, loopSum)) continue;
-        if (runPlayingLooper(L, n, in, solo, loopSum)) continue;
-        if (runRecordingLooper(L, n, in, solo)) continue;
-        runLooper(L, n, in, solo, loopSum);
+        if (!runSteadyLooper(L, n, in, solo, loopSum) && !runPlayingLooper(L, n, in, solo, loopSum) && !runRecordingLooper(L, n, in, solo))
+            runLooper(L, n, in, solo, loopSum);
+        L.armLead = 0;
     }
     m_activeLoopers = active;
+    keepPreRoll(in.prevFiltIn, n);
 }
 
 void LoopEngine::skip(int64_t frames, const Inputs& in) {
     if (frames <= 0) return;
+    keepPreRoll(nullptr, (int)std::min<int64_t>(frames, kArmLeadSamples));
     const double masterLen = in.masterLen;
     const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
     double turns = 0.0;
@@ -495,6 +516,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     bool varispeedActive = manualSafe != 1.0 || vBaked;
     double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
     int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
+    const int armAt = L.armLead < 0 ? std::min(-L.armLead, n - 1) : 0;
+    const int preRoll = std::max(0, L.armLead);
 
     if (wipe >= 0.5) {
         const bool tailStillWriting = tailEnd >= 0 && tailEnd < tailLimit;
@@ -505,14 +528,16 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     for (int i = 0; i < n; i++) {
         const double masterPhase = in.masterPhase[i];
         const double turns = (double)m_turns[i];
-        const bool armEdge = recHigh && recPrev < 0.5f;
-        recPrev = L.rec;
+        const bool armEdge = i >= armAt && recHigh && recPrev < 0.5f;
+        if (i >= armAt) recPrev = L.rec;
 
         if (armEdge) {
-            rsm = masterPhase;
+            rsm = masterPhase - (double)preRoll * L.armLeadPhasePerSample;
             L.takeSerial++;
             L.track.clear();
             tailEnd = -1;
+            for (int k = 0; k < preRoll; k++)
+                if (!L.track.write(k, preRollBefore(preRoll - k) * (float)(1.0 - wipe))) m_droppedWrites++;
         }
         const double finBefore = fin;
         fin = armEdge ? 0.0 : (finishReqHigh ? 1.0 : fin);
@@ -521,7 +546,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         const bool stopPressed = act > 0.5 && fin != 0.0 && finBefore == 0.0;
 
         const double gateCur = (act > 0.5 ? 1.0 : 0.0) * (1.0 - fin * ((double)widx >= finishTarget ? 1.0 : 0.0));
-        if (armEdge) widx = 0;
+        if (armEdge) widx = preRoll;
         else if (gateCur != 0.0) widx = std::min(widx + 1, kMaxLen - 1);
 
         const bool finishEdge = gateCur < 0.5 && gatePrev > 0.5;

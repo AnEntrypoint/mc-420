@@ -1,0 +1,39 @@
+name: test-loop-arm-lead
+
+on:
+  push:
+    paths:
+      - 'src/dsp/loop_engine.*'
+      - 'src/dsp/arm_lead.h'
+      - 'src/dsp/looper_desk.h'
+      - 'src/dsp/sample_pool.*'
+      - 'src/control/looper_commands.h'
+      - 'test/loop-arm-lead/**'
+      - 'test/loop-undo/**'
+      - 'test/loop-slip/**'
+      - '.github/workflows/test-loop-arm-lead.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm-lead:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it
+        run: sh test/loop-arm-lead/run.sh
+
+      - name: Undo and wipe fades are unchanged under ASan, UBSan and TSan
+        run: sh test/loop-undo/run.sh
+
+      - name: No loop slips when the master phase steps back or time is lost
+        run: sh test/loop-slip/run.sh
