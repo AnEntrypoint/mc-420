@@ -2195,3 +2195,76 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Rejected.** A negative `over_voltage` or `over_voltage_delta`: too low a voltage can stop the board before Linux, where no watchdog of ours runs, and only a hand on the power brings it back. Raspberry Pi also warns that an undervolted Pi 4 can lose PCIe, which carries its USB ports.
 
 **Not measured.** Supply current: the board has no meter. The Pi 3B+ and Pi 5 were not on the bench; the Pi 3B+ still needs its 1.2 GHz pin against the thermal limit.
+
+
+## ADR-140 — A take arms at the press sample (2026-12-22, specs/mc-420-better-instrument.md, the instrument implementer's arm handoff)
+
+**Decision.** The audio thread turns each arm press (`LooperDesk::takeArmPressMicros`, CLOCK_MONOTONIC_RAW from the kernel-stamped MIDI read) into a lead in samples against the capture time of the block's first record sample: the capture htstamp (CLOCK_MONOTONIC) minus the capture backlog, or `blockOutputMicros` when nothing captures. The offset between the two clocks is read around the arm, only when a press is pending. A positive lead backdates the arm through a 4096-sample pre-roll that `LoopEngine` keeps of its record input; a negative lead arms inside the block at that sample. The press phase is the master phase at the arm sample (`masterPhase - lead x phasePerSample`), and `armSampleOfLooper` is the sample count minus the lead. A finish's length is corrected in `apc_grid` by the samples from the published write-index time to the press.
+
+**Why.** An arm used to land on the first sample of the next block after the control thread read the press: 0 to 1.3 ms late plus the read delay, different on every take. The press is the musician's moment; the lead puts the take's first sample there to the sample, at no latency.
+
+**Evidence.** test-loop-arm-lead.yml run 51144521655 (x86 and arm): a lead of 0 renders bit-identically to an arm without a lead; every lead from -63 to +4096 keeps the loop length at its target, the press phase equal to the phase at the arm sample, and nothing of the take before the arm sample; a press 1 ms before the block leads by 48, 0.5 ms into it arms 24 in, later than the block arms on its last sample, 200 ms back clamps at the pre-roll, an unreadable time does not lead; the mark-to-press correction is within 2 samples of -48. Clamped leads are counted (`arm_leads_clamped`).
+
+**Rejected.** Moving the press stamp onto the audio clock in the control thread (it does not know the capture backlog); a pre-roll in the pool (a lead never exceeds 85 ms, and the engine already holds the input).
+
+## ADR-141 — A loaded performance starts on the phrase top (2026-12-22, specs/mc-420-better-instrument.md item 17)
+
+**Decision.** The audio thread passes `adoptBlock` the phrase position of the next block's start (master phase, master length, phase slope), so a loaded performance's loops start on the frame of that block where the phrase top falls, and `armSampleOfLooper[0]` is the sample count plus that frame. `captureBlock` takes N. The leftover `cmd/clearall` read went (nothing writes it).
+
+**Why.** A load landed on the next block's first sample wherever the phrase was, so with Link peers or a running master it started up to a phrase off.
+
+**Evidence.** syntax and build on Actions (build-binary on 53c4c4d7). Needs the Pi: a load with Link peers landing on the phrase top.
+
+## ADR-142 — A re-hit keeps its attack over the stolen voice's fade (2026-12-22, specs/mc-420-better-instrument.md item 10; the Pi's clipping re-hits)
+
+**Decision.** One voice per drum key with a 48-sample linear fade of the stolen voice stays; the new voice starts at full gain from its first sample. The re-hit test judges re-hits under 0 dBFS, sample for sample against that model, and rising less over one hit than two full voices would (+6.02 dB).
+
+**Why.** Independent voices reached +2.47 to +5.80 dBFS with 15316 to 85297 samples at or above full scale per factory kit; through the sampler the worst re-hit is -5.41 dBFS with none. The 1 ms overlap still lifts a re-hit by up to +3.83 dB over one hit (edm +3.42, psytrance +1.63, lofi +3.83, boombap +2.05, percussive +0.25). Every fade step stays below the clip's own largest step (8335 against 8866 LSB at worst).
+
+**Rejected.** Ramping the new voice in over the same 48 samples when it steals a sounding one: it holds re-hits to one hit's peak but takes up to 2.97 dB off a re-hit's attack, the softening instrument item 24 removed from one-shots. A shorter fade: the fade step would pass the clip's own steps and click.
+
+**Evidence.** test-kit-rehit.yml run 51143612600 (figures above) and its pass on f93cd46d (run 51146973736); the groove (8 bars of all 25 pads, 360 hits) peaks -2.67 to +1.13 dBFS before the knee and -2.67 to -0.26 dBFS after it.
+
+## ADR-143 — The USB gadget mirror runs only while a host listens; a stream start is not a stall (2026-12-22, specs/mc-420-better-platform.md items 3 and 14)
+
+**Decision.** The stall watcher thread reads `/sys/class/udc/*/state` once a second (`usb_host_state.h`); the audio thread converts the master to int16 and writes the f_uac2 PCM only while a port reports `configured`. With no UDC class at all the mirror behaves as before. From each stream start until its first block has run, the watcher allows 1.5 s instead of 250 ms before the in-process reopen.
+
+**Why.** With no host attached the mirror wrote every 64th block into a PCM that refused (-EAGAIN), and converted every block for nothing. The Codec Zero takes about 1 s to start each stream, so a 250 ms watch over a start would reopen it in a loop. The 2 s abort is the platform watchdog's; a second one here would race it.
+
+**Evidence.** test-usb-host-state.yml (fake UDC trees: none, empty, not attached, suspended, configured, two ports, default, a near-miss state); status field `audio_device.mirror_host_listening`. Needs the Pi: `strace -c` of the audio thread with and without a host, and a Codec Zero boot without a stall reopen.
+
+## ADR-144 — vc4 HDMI opens through the hdmi plugin (2026-12-22, specs/mc-420-better-platform.md, the platform implementer's handoff)
+
+**Decision.** A card whose id or name says vc4hdmi or vc4-hdmi, and is not on USB, becomes `hdmi:CARD=<id>,DEV=<n>` in the route key; `cardIdOfDevice` reads the card of a `CARD=` name, so route presence, KO detection and the period choice work on it. HDMI is still chosen only when named.
+
+**Why.** vc4-hdmi takes only IEC958_SUBFRAME_LE, so `hw:` refuses every linear format aloop offers; the hdmi plugin wraps the samples into subframes.
+
+**Evidence.** device-agnostic.yml run 51148306755 (test/alsa-device-select: named, matched and plugin-named HDMI, the route key's card, presence and shape). Needs the Pi: HDMI playback-only at 64 frames, round trip and xruns.
+
+## ADR-145 — Link has one writer, a seqlock snapshot and a wake fd (2026-12-22, specs/mc-420-better-instrument.md items 12 and 20)
+
+**Decision.** Only the control thread commits Link session state: `imposeTempo` posts to a mailbox with a sequence number and signals an eventfd that `ControlLoop` runs `applyPending()` on; `controlTick` drains it too. The published snapshot and the beat reads include the pending tempo at once. `audioRead` is a seqlock over the snapshot (release stores, acquire loads), at most 8 attempts, then the thread's last consistent snapshot.
+
+**Why.** The MIDI thread and the control thread both committed, so a steering commit held across an impose could revert the tempo, and the double-buffered snapshot could be read torn. A first-loop impose waited for the 200 ms tick.
+
+**Evidence.** link-bridge.yml run 51146710028: under TSan 2,048,849 reads against 47,412 ticks and 82,217 imposes, 0 torn (the old double buffer: 10,373 torn); an impose reaches the snapshot in 0.047 to 0.101 ms instead of 35.8 to 180.1 ms (mean 101.8); red check on afbaaa5a fails four tempo checks, 5 torn snapshots and 20 TSan races. Cost: `audioRead` 15 to about 100 instructions, once per block.
+
+**Rejected.** Running `controlTick` on the wake (it steers and shortens the peer settle); fences as in `LoopPhaseCell` (TSan cannot check them).
+
+## ADR-146 — The groove gate and loop phase are written in runs (2026-12-22, specs/mc-420-better-instrument.md item 29)
+
+**Decision.** `fillGrooveBlock` splits each block at gate piece edges, period wraps and swing-cell edges, placed with the per-sample expressions, and writes each run by a recurrence seeded at its first frame: mode 3's release as E0 r^i, ramps by rotation, the swell as a cubic in the frame index, flat stretches by fill, the loop phase by copy or one compare-and-select. The piece table and steps are cached per thread while mode, ramp, tempo and slope hold. Modes 1 and 2 now wrap at 0.75 of the period, so both 3 ms raised-cosine ramps are whole.
+
+**Why.** Per-sample libm cost 1162 to 11896 instructions per 64-frame block; the shipped modes 1 and 2 wrapped both ramps at their centres and stepped the gain by 0.5 twice or four times a beat, a click.
+
+**Evidence.** groove-gate.yml run 51149342171: the loop phase bit-exact against the per-sample loop in 12.2M blocks; gate modes 0 and 3 bit-exact, 1, 2 and 4 within 2.98e-8 (-150.5 dBFS); no step steeper than the ramp; per block at -O3 a53: 405 (off) to 1022 (mode 3 with swing) instructions against 1162 to 11896. Modes 1 and 2 differ from the old shape inside the half-ramps it cut, by up to 0.5 in 132,859 of 16.7M samples.
+
+**Rejected.** Recurrences carried across blocks (the error grows over a set); float recurrences (1.5e-5 after 256 steps); placing samples by the reciprocal (run 51144869300 put 435 samples across the old steps).
+
+## ADR-147 — Sampler clips are int16 in the pool (2026-12-22, specs/mc-420-better-instrument.md item 25)
+
+**Decision.** `ClipTrack` stores sampler clips as int16 in the same pool, 8192 samples per 16 KiB chunk; loop takes stay float in `PoolTrack`.
+
+**Why.** Every clip value was already an integer in [-32768, 32767] (record clamp, rounding on read, (short) trim fades), so float storage doubled the bytes for nothing.
+
+**Evidence.** sampler-int16-clips.yml run 51141487911: sampler-states and sequencer-voices digests identical before and after; the five factory kits take 685 chunks (11.2 MB) instead of 1,304 (21.4 MB); bytes read per voice sample and reference-count operations on a state switch halve; the kit digest hashes the same bytes. The Orange Pi pool was raised from 64 to 88 MB for the kits (ADR-110) and could come back down.
