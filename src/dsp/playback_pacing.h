@@ -8,8 +8,14 @@ namespace aloop {
 
 constexpr int kPlaybackGateFrames = 192;
 constexpr int kPlaybackGateCeilingFrames = 960;
-constexpr double kGateCoverFactor = 2.0;
-constexpr double kGateHoldSeconds = 20.0;
+constexpr int kComfortGateFrames = 640;
+constexpr int kComfortRecurrences = 2;
+constexpr double kComfortHoldSeconds = 180.0;
+constexpr int kStormStallFrames = 576;
+constexpr int kStormRecurrences = 4;
+constexpr double kStormHoldSeconds = 20.0;
+constexpr double kGateMarginPeriods = 2.5;
+constexpr double kSameStallSeconds = 0.05;
 constexpr double kGateDecayStepSeconds = 2.0;
 
 constexpr int kPlaybackPaceAttempts = 8;
@@ -35,30 +41,35 @@ public:
         : m_floor(floorFrames),
           m_ceiling(std::max(floorFrames, ceilingFrames)),
           m_period(std::max(1, periodFrames)),
-          m_stallFrames(std::max(1, floorFrames / 2)),
-          m_holdBlocks((long long)(kGateHoldSeconds * blocksPerSecond)),
+          m_comfort(std::clamp(kComfortGateFrames, m_floor, m_ceiling)),
+          m_comfortBlocks((long long)(kComfortHoldSeconds * blocksPerSecond)),
+          m_stormBlocks((long long)(kStormHoldSeconds * blocksPerSecond)),
           m_stepBlocks(std::max(1LL, (long long)(kGateDecayStepSeconds * blocksPerSecond))),
+          m_sameStallBlocks(std::max(1LL, (long long)(kSameStallSeconds * blocksPerSecond))),
           m_levelFrames(std::max(m_period, (m_ceiling + kLevels - 1) / kLevels)),
           m_gate(floorFrames) {
-        m_neededUntil.fill(0);
+        m_levels.fill(kQuiet);
     }
 
     int gate() const { return m_gate; }
-    int stallFrames() const { return m_stallFrames; }
+
+    int coverFrames(int lateFrames) const {
+        const int need = std::min(m_ceiling, lateFrames + (int)(kGateMarginPeriods * m_period));
+        return std::min(m_ceiling, ((need + m_period - 1) / m_period) * m_period);
+    }
 
     bool observe(int lateFrames, bool xrun) {
         const int before = m_gate;
         ++m_block;
-        if (xrun || lateFrames > m_stallFrames) {
-            const double need = xrun ? 2.0 * m_gate : kGateCoverFactor * lateFrames + m_period;
-            const int covered = std::min(m_ceiling, roundUpToPeriod((int)std::min(need, (double)m_ceiling)));
-            m_neededUntil[levelOf(covered)] = m_block + m_holdBlocks;
-            m_gate = std::max(m_gate, covered);
-        }
-        const int needed = m_gate > m_floor ? recentNeedFrames() : m_floor;
-        if (m_gate <= needed) {
+        const int stall = xrun ? std::max(lateFrames, m_gate) : lateFrames;
+        if (stall + m_period > m_floor) noteStall(levelOf(coverFrames(stall)));
+        const int needed = storming() ? m_ceiling : std::min(m_comfort, recurringNeedFrames(kComfortRecurrences, m_comfortBlocks));
+        if (m_gate < needed) {
+            m_gate = needed;
             m_blocksAbove = 0;
-        } else if (m_blocksAbove++ % m_stepBlocks == 0) {
+        } else if (m_gate == needed) {
+            m_blocksAbove = 0;
+        } else if (++m_blocksAbove % m_stepBlocks == 0) {
             m_gate = std::max(needed, m_gate - m_period);
         }
         return m_gate != before;
@@ -66,13 +77,38 @@ public:
 
 private:
     static constexpr int kLevels = 32;
+    static constexpr long long kNever = -(1LL << 60);
 
-    int roundUpToPeriod(int frames) const { return ((frames + m_period - 1) / m_period) * m_period; }
+    using Level = std::array<long long, kStormRecurrences>;
+    static constexpr Level kQuiet{kNever, kNever, kNever, kNever};
+
     int levelOf(int frames) const { return std::min(kLevels - 1, std::max(0, (frames - 1) / m_levelFrames)); }
 
-    int recentNeedFrames() const {
+    void noteStall(int level) {
+        if (m_block - m_stallBlock <= m_sameStallBlocks) {
+            if (level <= m_stallLevel) return;
+            m_levels[m_stallLevel] = m_levelBeforeStall;
+        } else {
+            m_stallBlock = m_block;
+        }
+        m_stallLevel = level;
+        m_levelBeforeStall = m_levels[level];
+        m_levels[level] = Level{m_block, m_levelBeforeStall[0], m_levelBeforeStall[1], m_levelBeforeStall[2]};
+    }
+
+    bool storming() const {
+        int stalls = 0;
+        for (int level = levelOf(std::min(kStormStallFrames, m_ceiling)); level < kLevels; ++level) {
+            for (const long long at : m_levels[level]) stalls += m_block - at < m_stormBlocks;
+        }
+        return stalls >= kStormRecurrences;
+    }
+
+    int recurringNeedFrames(int recurrences, long long holdBlocks) const {
+        int stalls = 0;
         for (int level = kLevels - 1; level >= 0; --level) {
-            if (m_neededUntil[level] > m_block) return std::max(m_floor, std::min(m_ceiling, (level + 1) * m_levelFrames));
+            for (const long long at : m_levels[level]) stalls += m_block - at < holdBlocks;
+            if (stalls >= recurrences) return std::max(m_floor, std::min(m_ceiling, (level + 1) * m_levelFrames));
         }
         return m_floor;
     }
@@ -80,12 +116,17 @@ private:
     int m_floor;
     int m_ceiling;
     int m_period;
-    int m_stallFrames;
-    long long m_holdBlocks;
+    int m_comfort;
+    long long m_comfortBlocks;
+    long long m_stormBlocks;
     long long m_stepBlocks;
+    long long m_sameStallBlocks;
     int m_levelFrames;
     int m_gate;
-    std::array<long long, kLevels> m_neededUntil;
+    std::array<Level, kLevels> m_levels;
+    Level m_levelBeforeStall = kQuiet;
+    int m_stallLevel = 0;
+    long long m_stallBlock = kNever;
     long long m_block = 0;
     long long m_blocksAbove = 0;
 };

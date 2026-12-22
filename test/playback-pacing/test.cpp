@@ -28,7 +28,7 @@ constexpr double kStressMaxMs = 13.8;
 constexpr long long kXrunBudget = 1;
 constexpr double kLatencyBudgetFrames = 256.0 + kPeriod;
 
-enum class Stalls { None, Light, Histogram, Stress, Burst, Residual };
+enum class Stalls { None, Light, Histogram, Stress, Burst, Residual, Single };
 constexpr double kLightPerSecond = 1.0;
 constexpr double kLightMinMs = 0.5;
 constexpr double kLightMaxMs = 1.0;
@@ -38,6 +38,7 @@ constexpr double kResidualMinMs = 5.0;
 constexpr double kResidualMaxMs = 6.0;
 constexpr double kResidualBigAtSeconds = 117.0;
 constexpr double kResidualBigMs = 30.0;
+constexpr double kSingleMs = 10.0;
 
 struct Drift {
     const char* label;
@@ -104,7 +105,7 @@ Result run(const Scenario& s, unsigned seed) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     const double capRate = 1.0 + s.drift.capSkew;
     const double playRate = 1.0 + s.drift.playSkew;
-    const double stallsPerSecond = s.stalls == Stalls::None || s.stalls == Stalls::Residual ? 0.0 : s.stalls == Stalls::Light ? kLightPerSecond : kStallsPerSecond;
+    const double stallsPerSecond = s.stalls == Stalls::None || s.stalls == Stalls::Residual || s.stalls == Stalls::Single ? 0.0 : s.stalls == Stalls::Light ? kLightPerSecond : kStallsPerSecond;
     const double stallProbability = stallsPerSecond * kBlock / kRate;
     const long long iterations = (long long)(kSeconds * kRate / kBlock);
     const double compute = s.computeFrames;
@@ -118,10 +119,15 @@ Result run(const Scenario& s, unsigned seed) {
     auto availCap = [&]() { return capHw(t) - capApp; };
     auto fillNow = [&]() { return playApp - playHw(t); };
 
+    bool singleDone = false;
     double nextResidual = kResidualEverySeconds;
     bool residualBigDone = false;
     for (long long it = 0; it < iterations; ++it) {
         bool xrunThisBlock = false;
+        if (s.stalls == Stalls::Single && !singleDone && t >= kResidualBigAtSeconds * kRate) {
+            singleDone = true;
+            t += kSingleMs * kRate / 1000.0;
+        }
         if (s.stalls == Stalls::Residual && t >= nextResidual * kRate) {
             const bool big = !residualBigDone && t >= kResidualBigAtSeconds * kRate;
             residualBigDone = residualBigDone || big;
@@ -319,11 +325,23 @@ int main(int argc, char** argv) {
     const Result residualRun = run(residual, 9500u);
     const Settled residualTail = settleFrom(residualRun, kMinutes - 5);
     const int residualLate = aloop::captureLateFrames((int)(kResidualMaxMs * kRate / 1000.0) + residual.computeFrames + kPeriod - 1, kBlock, kPeriod, 0);
-    const int residualCover = ((int)(aloop::kGateCoverFactor * residualLate) + 2 * kPeriod - 1) / kPeriod * kPeriod;
-    const bool residualDecayed = residualRun.maxGate > residualCover && residualRun.finalGate <= residualCover;
+    const int residualCover = aloop::AdaptivePlaybackGate(shipped, aloop::kPlaybackGateCeilingFrames, kPeriod, kRate / kBlock).coverFrames(residualLate);
+    const bool residualDecayed = residualRun.maxGate > shipped && residualRun.maxGate <= residualCover && residualRun.finalGate <= residualCover;
+    long long singleWorst = 0;
+    int singleMaxGate = 0;
+    double singleRt = 0.0;
+    for (int di = 0; di < kDriftCount; ++di) {
+        const Result r = run(Scenario{shipped, 16, kDrifts[di], Stalls::Single, primeToGate, true}, 9700u + (unsigned)di);
+        singleWorst = std::max(singleWorst, r.playXruns + r.capXruns);
+        singleMaxGate = std::max(singleMaxGate, r.maxGate);
+        singleRt = std::max(singleRt, settleFrom(r, 2).max);
+    }
+    const bool singleCostsOnlyItself = singleWorst <= 1 && singleMaxGate == shipped && singleRt <= kLatencyBudgetFrames;
     const bool adaptiveNearCeiling = fixedCeilingTotal >= 0 && adaptiveTotal <= 2 * fixedCeilingTotal;
     const bool lightAtFloor = lightMaxGate == shipped && lightWorstRt <= kLatencyBudgetFrames;
     const bool burstDecayed = burstRun.finalGate == shipped && burstTail.max <= kLatencyBudgetFrames;
+    std::printf("adaptive gate, one %.0f ms stall in %.0f s: max gate %d, worst minute from then on %.0f frames, xruns %lld: %s\n",
+                kSingleMs, kSeconds, singleMaxGate, singleRt, singleWorst, singleCostsOnlyItself ? "costs only its own dropout" : "COSTS MORE THAN ITS OWN DROPOUT");
     std::printf("adaptive gate, KO2 stall histogram: total %lld xruns over %d runs (fixed %d: %lld), worst run %lld, mean gate %.0f frames (%.1f ms): %s\n",
                 adaptiveTotal, adaptiveRuns, aloop::kPlaybackGateCeilingFrames, fixedCeilingTotal, adaptiveWorst, adaptiveGateMean, adaptiveGateMean * 1000.0 / kRate,
                 adaptiveNearCeiling ? "within 2x of the fixed ceiling" : "NOT within 2x of the fixed ceiling");
@@ -341,5 +359,5 @@ int main(int argc, char** argv) {
                 shipped, shippedTotal, shippedWorst, shippedRt, shippedRt * 1000.0 / kRate, kLatencyBudgetFrames, shippedRtOk ? "yes" : "no");
     std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
     std::printf("shipped gate is the fewest-xrun gate of the sweep: %s\n", shippedBest ? "yes" : "no");
-    return (shippedRtOk && adaptiveNearCeiling && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
+    return (shippedRtOk && adaptiveNearCeiling && singleCostsOnlyItself && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
 }
