@@ -36,6 +36,7 @@
 #if __has_include(<alsa/asoundlib.h>)
 #include <alsa/asoundlib.h>
 #include <poll.h>
+#include "rawmidi_stamps.h"
 #define ALOOP_HAVE_ALSA 1
 #endif
 
@@ -114,46 +115,6 @@ static int64_t monotonicMicros() {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
-static int64_t monotonicRawMicros() {
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
-    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
-}
-
-#if defined(ALOOP_HAVE_ALSA) && defined(SND_LIB_VERSION) && SND_LIB_VERSION >= 0x010206
-static bool readsKernelStamps(snd_rawmidi_t* in) {
-    if (!in) return false;
-    snd_rawmidi_params_t* params = nullptr;
-    if (snd_rawmidi_params_malloc(&params) < 0) return false;
-    const bool stamped = snd_rawmidi_params_current(in, params) == 0
-        && snd_rawmidi_params_set_read_mode(in, params, SND_RAWMIDI_READ_TSTAMP) == 0
-        && snd_rawmidi_params_set_clock_type(in, params, SND_RAWMIDI_CLOCK_MONOTONIC_RAW) == 0
-        && snd_rawmidi_params(in, params) == 0;
-    snd_rawmidi_params_free(params);
-    return stamped;
-}
-
-static ssize_t readWithStamp(snd_rawmidi_t* in, bool stamped, uint8_t* buf, size_t len) {
-    if (!stamped) {
-        const ssize_t got = snd_rawmidi_read(in, buf, len);
-        if (got > 0) currentPressMicros() = monotonicRawMicros();
-        return got;
-    }
-    timespec ts{};
-    const ssize_t got = snd_rawmidi_tread(in, &ts, buf, len);
-    if (got > 0) currentPressMicros() = ts.tv_sec || ts.tv_nsec ? (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000 : monotonicRawMicros();
-    return got;
-}
-#elif defined(ALOOP_HAVE_ALSA)
-static bool readsKernelStamps(snd_rawmidi_t*) { return false; }
-
-static ssize_t readWithStamp(snd_rawmidi_t* in, bool, uint8_t* buf, size_t len) {
-    const ssize_t got = snd_rawmidi_read(in, buf, len);
-    if (got > 0) currentPressMicros() = monotonicRawMicros();
-    return got;
-}
-#endif
-
 static int millisToNextBeat(const LinkBridge::BeatMark& bm, int capMs) {
     long ms = (long)((bm.nextBeatMicros - bm.nowMicros + 999) / 1000);
     if (ms < 1) ms = 1;
