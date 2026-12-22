@@ -11,6 +11,9 @@ on:
       - 'src/dsp/sample_pool.*'
       - 'src/control/play_mode.h'
       - 'src/control/play_pads.h'
+      - 'src/control/apc_grid.*'
+      - 'src/control/apc_leds.*'
+      - 'test/play-grid/**'
       - 'test/note-sequencer/**'
       - 'test/play-mode/**'
       - 'test/sequencer-voices/**'
@@ -41,6 +44,11 @@ jobs:
         run: |
           g++ $FLAGS test/play-mode/test.cpp -o "$RUNNER_TEMP/play-mode"
           "$RUNNER_TEMP/play-mode"
+
+      - name: Real pads, keys and dials through the grid, the sampler and the lights
+        run: |
+          g++ $FLAGS -Wno-format-truncation -I src/control -I src/storage test/play-grid/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/play-grid"
+          "$RUNNER_TEMP/play-grid"
 
       - name: Sampler and synth notes land on their sample, a drum clear keeps the keys
         run: |

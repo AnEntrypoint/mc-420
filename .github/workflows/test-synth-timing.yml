@@ -1,0 +1,42 @@
+name: test-synth-timing
+
+on:
+  push:
+    paths:
+      - 'src/dsp/surge_synth.*'
+      - 'test/synth-lookahead/**'
+      - 'tools/surge/**'
+      - '.github/workflows/test-synth-timing.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synth-timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-synth-timing-${{ github.sha }}
+          restore-keys: ccache-synth-timing-
+
+      - name: Build the lookahead test on the real Surge engine
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache pkg-config libasound2-dev
+          sh tools/surge/fetch-surge.sh "$RUNNER_TEMP/surge-src"
+          cmake -S src -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_LTO=OFF -DALOOP_SURGE_SOURCE="$RUNNER_TEMP/surge-src"
+          cmake --build "$RUNNER_TEMP/build" --target surge_lookahead -j4
+
+      - name: A timed note starts within 16 samples of the sample asked for, at all 64 offsets of a block
+        run: HOME=/tmp "$RUNNER_TEMP/build/surge_lookahead" timed
