@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Remote control — reboot + log-tail over the network","url":"https://anentrypoint.github.io/mc-420/REMOTE-CONTROL.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3fed1791b2ee6c4b9ba8cf1011af1f194cee6965">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cc373ad7d18a9d88289d41f63bd202d61efa80e3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -74,6 +74,13 @@ UDP protocol because there’s no real filesystem to log to. aloop <strong>is</s
 Linux: <code class="language-plaintext highlighter-rouge">reboot(2)</code> is a real syscall, and aloop’s log is already a real file
 (<code class="language-plaintext highlighter-rouge">/var/log/aloop.log</code>, via OpenRC’s <code class="language-plaintext highlighter-rouge">output_log</code>/<code class="language-plaintext highlighter-rouge">error_log</code>).</li>
 </ul>
+
+<h2 id="wire-only">Wire only</h2>
+
+<p>The image’s stage firewall drops <code class="language-plaintext highlighter-rouge">udp/4446</code> and SSH arriving on <code class="language-plaintext highlighter-rouge">wlan0</code> (ADR-117).
+The verbs work over Ethernet and loopback; a phone on the open ticker AP cannot reboot
+the instrument or inject MIDI through them (<code class="language-plaintext highlighter-rouge">tcp/9401</code> asks a Wi-Fi client for the
+token instead). <code class="language-plaintext highlighter-rouge">wifi_control_ports = open</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code> reopens them.</p>
 
 <h2 id="enabling-it">Enabling it</h2>
 
@@ -157,9 +164,11 @@ node image/aloop-midi.js  <span class="nt">--host</span> 192.168.137.132 <span c
 
 <ul>
   <li><strong>Crash-loop recovery</strong> (looper’s <code class="language-plaintext highlighter-rouge">dev-server.js</code> restarts a crashed child
-2s after exit, forever): aloop’s <code class="language-plaintext highlighter-rouge">etc/init.d/aloop</code> OpenRC service already
-has <code class="language-plaintext highlighter-rouge">respawn_delay=2 respawn_max=0</code> (unlimited respawns) — the same
-guarantee, at the OS/service-supervisor level instead of a Node wrapper.</li>
+2s after exit, forever): aloop’s <code class="language-plaintext highlighter-rouge">etc/init.d/aloop</code> OpenRC service runs under
+supervise-daemon, which starts a dead aloop again at once (5 starts in 60 s,
+then the hardware watchdog resets the board), and aloop ends itself when its
+audio loop stops for 2 s (ADR-116) — the same guarantee, at the
+service-supervisor level instead of a Node wrapper.</li>
   <li><strong>Status query</strong> (looper’s <code class="language-plaintext highlighter-rouge">pi-debug.js</code> sends <code class="language-plaintext highlighter-rouge">STATUS</code> to udp/4445):
 <code class="language-plaintext highlighter-rouge">src/control/telemetry.cpp</code>’s <code class="language-plaintext highlighter-rouge">Telemetry::publish()</code> already answers <em>any</em>
 UDP packet on <code class="language-plaintext highlighter-rouge">udp/4445</code> with the full status JSON, and also writes

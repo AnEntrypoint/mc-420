@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3fed1791b2ee6c4b9ba8cf1011af1f194cee6965">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cc373ad7d18a9d88289d41f63bd202d61efa80e3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2497,6 +2497,167 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Decision.</strong> The sequencer writes an eventfd when it pushes sound points, finishes a copy or takes a load, and the reader polls it instead of a timer, so replayed moves land within a wake of their block and the loop sleeps otherwise. A software-blink surface wakes at its 250 ms blink edges only while some light blinks. The pattern is re-sorted only when sequence length, grid, quantise or swing change or a pattern loads (item 27).</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/note-sequencer</code> (0 re-sorts over 100 replayed passes, 1 after a swing change). On the Pi: <code class="language-plaintext highlighter-rouge">tools/ko-sync/threads.py</code> wakes a second with a recorded sound lane, and power-sampler context switches (pending).</p>
+
+<h2 id="adr-116--a-dead-or-hung-aloop-is-started-again-within-a-second-and-keeps-its-samples-2026-12-22-specsmc-420-better-platformmd-items-1-and-3">ADR-116 — A dead or hung aloop is started again within a second and keeps its samples (2026-12-22, specs/mc-420-better-platform.md items 1 and 3)</h2>
+
+<p><strong>Context.</strong> ADR-101 brought a dead aloop back by resetting the whole board: 53 s of silence for a <code class="language-plaintext highlighter-rouge">kill -9</code>. The service file said <code class="language-plaintext highlighter-rouge">respawn_delay=2 respawn_max=0</code>, but those are supervise-daemon settings and the service ran under start-stop-daemon, which never restarts anything. The sample pool lived in the process, so any restart lost every loop.</p>
+
+<p><strong>Decision.</strong> Four tiers, each the shortest silence for what it can see:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>what stops</th>
+      <th>who sees it</th>
+      <th style="text-align: right">after</th>
+      <th>what happens</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>one stream stalls</td>
+      <td>the audio thread’s stall watcher</td>
+      <td style="text-align: right">250 ms</td>
+      <td>the same devices are reopened in process (audio thread, b5e8c969)</td>
+    </tr>
+    <tr>
+      <td>the audio loop stops</td>
+      <td>the watchdog feeder thread in aloop</td>
+      <td style="text-align: right">2 s</td>
+      <td>aloop ends itself with SIGKILL; supervise-daemon starts it again at once</td>
+    </tr>
+    <tr>
+      <td>aloop dies</td>
+      <td>supervise-daemon</td>
+      <td style="text-align: right">at once</td>
+      <td>started again; 5 starts in 60 s and it gives up, so the hardware watchdog resets the board</td>
+    </tr>
+    <tr>
+      <td>the whole process hangs (SIGSTOP, a control deadlock)</td>
+      <td>the service health check every 5 s</td>
+      <td style="text-align: right">10 s</td>
+      <td>status.json older than 10 s: stopped and started again</td>
+    </tr>
+    <tr>
+      <td>the kernel or everything</td>
+      <td>the hardware watchdog</td>
+      <td style="text-align: right">15 s</td>
+      <td>board reset (ADR-101)</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">tools/netboot/etc/init.d/aloop</code> is the one service file for SD images, netboot roots and <code class="language-plaintext highlighter-rouge">refresh-apkovl.sh</code>: <code class="language-plaintext highlighter-rouge">supervisor=supervise-daemon</code>, <code class="language-plaintext highlighter-rouge">retry="SIGTERM/2/SIGKILL/2"</code>, <code class="language-plaintext highlighter-rouge">healthcheck_delay=10</code>, <code class="language-plaintext highlighter-rouge">healthcheck_timer=5</code>. <code class="language-plaintext highlighter-rouge">respawn_delay</code> stays unset: supervise-daemon refuses 0 and its default is 0.</li>
+  <li>The service sets <code class="language-plaintext highlighter-rouge">ALOOP_SHARED_POOL=/dev/shm/aloop-pool</code>. The pool and a two-slot journal live in that tmpfs file, locked by one owner, and a respawned aloop adopts every chunk the journal names (<code class="language-plaintext highlighter-rouge">src/dsp/sample_pool.*</code>, <code class="language-plaintext highlighter-rouge">test/pool-restart</code>). <code class="language-plaintext highlighter-rouge">rc-service aloop stop</code> and <code class="language-plaintext highlighter-rouge">restart</code> delete the file, so a deliberate restart starts clean, as the lab’s scenarios need; only a crash keeps state.</li>
+  <li>autoap and the new net-idle watcher run under supervise-daemon too.</li>
+  <li>The RT arena stays private: it holds Surge objects whose vtables and heap pointers belong to the dead process.</li>
+</ul>
+
+<p><strong>Replaced.</strong> The spec asked for a supervise-daemon health check every second for the 2 s tier. supervise-daemon runs each check through a full <code class="language-plaintext highlighter-rouge">openrc-run</code>, a shell and several processes, once a second for the life of the set. The feeder thread already wakes to compare the audio loop counter, so the 2 s kill there costs nothing and reacts within 2.5 s. The service check stays, at 5 s, for what the thread cannot see: the whole process stopped.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/hardware-watchdog</code> (device-agnostic.yml): a stalled audio loop is ended between 1.5 and 2.5 s, before the board reset, a running or not yet started one never. <code class="language-plaintext highlighter-rouge">test/service-respawn</code> (test-image-services.yml): the real service file under OpenRC in Alpine 3.20, <code class="language-plaintext highlighter-rouge">kill -9</code> replaced within 1 s, <code class="language-plaintext highlighter-rouge">kill -STOP</code> replaced by the health check, the child’s environment carries the pool path, a stop deletes the pool. <code class="language-plaintext highlighter-rouge">test/pool-restart</code> (test-pool-restart.yml): 100 checks under ASan and UBSan, SIGKILL mid-publish and at random, every recovery the last whole publish.</p>
+
+<p><strong>Not measured on hardware.</strong> The silence after <code class="language-plaintext highlighter-rouge">kill -9</code> and <code class="language-plaintext highlighter-rouge">kill -STOP</code> on a Pi, and loops surviving a crash: the engine’s journal publish and adopt are still to be wired by the loop engine (handoff).</p>
+
+<h2 id="adr-117--wi-fi-does-not-reach-ssh-or-the-udp-control-port-the-lab-uses-the-wire-2026-12-22-specsmc-420-better-platformmd-item-5">ADR-117 — Wi-Fi does not reach SSH or the UDP control port; the lab uses the wire (2026-12-22, specs/mc-420-better-platform.md item 5)</h2>
+
+<p><strong>Context.</strong> The ticker AP is open. Anyone in the audience who joins it could log in as root by password, or send <code class="language-plaintext highlighter-rouge">REBOOT</code>, <code class="language-plaintext highlighter-rouge">LOGTAIL</code> and <code class="language-plaintext highlighter-rouge">MIDI</code> verbs to <code class="language-plaintext highlighter-rouge">udp/4446</code> with the token every unit shares. <code class="language-plaintext highlighter-rouge">tcp/9401</code> already asks a Wi-Fi client for the token (ADR-113).</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">image/config/stage-firewall.nft</code>, loaded by the <code class="language-plaintext highlighter-rouge">stage-firewall</code> service after aloop and before autoap, networking and sshd, drops <code class="language-plaintext highlighter-rouge">tcp/22</code> and <code class="language-plaintext highlighter-rouge">udp/4446</code> arriving on <code class="language-plaintext highlighter-rouge">wlan0</code>. Link (<code class="language-plaintext highlighter-rouge">udp/20808</code> and its unicast ports), DHCP, DNS, the read-only status on <code class="language-plaintext highlighter-rouge">udp/4445</code> and the token-gated <code class="language-plaintext highlighter-rouge">tcp/9401</code> stay open, so the host can still watch and inject over ticker. The table needs only nf_tables, no connection tracking.</li>
+  <li>sshd also refuses every user arriving on the AP address (<code class="language-plaintext highlighter-rouge">Match LocalAddress 192.168.4.0/24</code>, <code class="language-plaintext highlighter-rouge">DenyUsers *</code>), in case the table is not loaded.</li>
+  <li>eth0 and lo are untouched: root password SSH and <code class="language-plaintext highlighter-rouge">udp/4446</code> work over the netboot wire as before.</li>
+  <li><code class="language-plaintext highlighter-rouge">wifi_control_ports = open</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code> skips the table, for a rig reached only over ticker.</li>
+  <li><code class="language-plaintext highlighter-rouge">nft</code> and <code class="language-plaintext highlighter-rouge">amixer</code> come from Alpine’s aarch64 <code class="language-plaintext highlighter-rouge">nftables</code> and <code class="language-plaintext highlighter-rouge">alsa-utils</code> packages at build time (<code class="language-plaintext highlighter-rouge">image/fetch-alpine-tools.sh</code>), copied into the overlay with every library they need, because a diskless Pi has no package source at boot.</li>
+</ul>
+
+<p><strong>Replaced.</strong> The spec offered a per-image reboot token. The token stays static: with <code class="language-plaintext highlighter-rouge">udp/4446</code> closed on Wi-Fi it can only be used from the wire, where root SSH already reaches everything, and a per-unit token would break <code class="language-plaintext highlighter-rouge">image/aloop-reboot.js</code> and the lab scripts without protecting anything more.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/stage-firewall</code> (test-image-services.yml): two network namespaces, the real ruleset, a “phone” on wlan0 and a “lab” on eth0. Over Wi-Fi <code class="language-plaintext highlighter-rouge">tcp/22</code> is dropped and <code class="language-plaintext highlighter-rouge">udp/4446</code> gets no answer; over the wire both answer; <code class="language-plaintext highlighter-rouge">udp/4445</code>, <code class="language-plaintext highlighter-rouge">udp/20808</code> and <code class="language-plaintext highlighter-rouge">tcp/9401</code> answer over Wi-Fi; a connection the Pi opens over Wi-Fi gets its answer. The stage-tools job runs the vendored <code class="language-plaintext highlighter-rouge">nft</code> and <code class="language-plaintext highlighter-rouge">amixer</code> on a bare arm64 Alpine. validate-image.sh checks the table, the sshd block and both tools’ libraries.</p>
+
+<p><strong>Not measured on hardware.</strong> A phone on ticker against a Pi: SSH and <code class="language-plaintext highlighter-rouge">aloop-reboot.js</code> refused, a Link peer still counted in <code class="language-plaintext highlighter-rouge">peers</code>.</p>
+
+<h2 id="adr-118--wi-fi-switches-off-when-nothing-uses-it-a-gesture-brings-it-back-ethernet-powers-down-without-a-cable-2026-12-22-specsmc-420-better-platformmd-item-8">ADR-118 — Wi-Fi switches off when nothing uses it, a gesture brings it back; Ethernet powers down without a cable (2026-12-22, specs/mc-420-better-platform.md item 8)</h2>
+
+<p><strong>Context.</strong> The radio beaconed and scanned for the whole set, even with no Link peer and nobody joined. A Pi 4 or Pi 5 also kept its gigabit PHY powered with no cable plugged in.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li>The <code class="language-plaintext highlighter-rouge">net-idle</code> service watches every 5 s. With no Link peer in <code class="language-plaintext highlighter-rouge">status.json</code> and no station on the AP for <code class="language-plaintext highlighter-rouge">radio_idle_seconds</code> (120 by default; 0 keeps the radio on), it stops autoap, hostapd, dnsmasq and wpa_supplicant, takes <code class="language-plaintext highlighter-rouge">wlan0</code> down, blocks it with rfkill, unloads its driver, and sets <code class="language-plaintext highlighter-rouge">wifi_role</code> to <code class="language-plaintext highlighter-rouge">off</code>. Being joined to another AP does not count as use: only peers and stations do.</li>
+  <li>The radio comes back when <code class="language-plaintext highlighter-rouge">/run/aloop/radio-wake</code> appears: the controller gesture writes it (instrument implementer’s handoff), and <code class="language-plaintext highlighter-rouge">rc-service net-idle wake</code> or <code class="language-plaintext highlighter-rouge">/opt/aloop/net-idle.sh wake</code> over SSH does the same. Then the driver loads, rfkill is cleared and autoap starts.</li>
+  <li>A watcher that is started again while the radio is off waits for the wake, rather than counting a missing <code class="language-plaintext highlighter-rouge">wlan0</code> as no Wi-Fi.</li>
+  <li>Ethernet: on an SD boot, <code class="language-plaintext highlighter-rouge">eth0</code> without a cable for <code class="language-plaintext highlighter-rouge">wired_carrier_seconds</code> (30) goes down, which powers off its PHY. A netbooted board, recognised by <code class="language-plaintext highlighter-rouge">ip=</code> on the kernel command line, never touches its boot link. The wake brings <code class="language-plaintext highlighter-rouge">eth0</code> up again. SD images link at 100 Mb/s (<code class="language-plaintext highlighter-rouge">dtparam=eth_max_speed=100</code>) and turn the Ethernet LEDs off; netboot roots keep gigabit, because the whole system comes over that link.</li>
+</ul>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/net-idle</code> (test-image-services.yml): with stand-in tools and sysfs, a station or Link peers keep the radio on, nothing for the idle time unloads the driver, stops autoap, sets rfkill and <code class="language-plaintext highlighter-rouge">wifi_role</code>, the wake reverses each step, and a cable-less Ethernet goes down except on a netbooted board.</p>
+
+<p><strong>Not measured on hardware.</strong> Battery current and SoC temperature with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down, and how long brcmfmac takes to come back after the wake.</p>
+
+<h2 id="adr-119--the-initramfs-watchdog-resets-a-boot-step-that-stops-making-progress-2026-12-22-specsmc-420-better-platformmd-item-6">ADR-119 — The initramfs watchdog resets a boot step that stops making progress (2026-12-22, specs/mc-420-better-platform.md item 6)</h2>
+
+<p><strong>Context.</strong> ADR-101’s initramfs armed the watchdog with a single 180 s deadline plus 60 s, which is why an init that hangs took 303 s to come back. The Orange Pi fed its watchdog from a busybox service that kept feeding while aloop was hung.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">image/initramfs-self-recovery.sh</code> puts a progress mark before each of Alpine’s four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an <code class="language-plaintext highlighter-rouge">/init</code> where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.</li>
+  <li>At <code class="language-plaintext highlighter-rouge">switch_root</code> the feeder keeps running for 45 s, so the watchdog stays fed until aloop opens it.</li>
+  <li>The Orange Pi’s initramfs gets the same patch, its busybox <code class="language-plaintext highlighter-rouge">aloop-wdt</code> service is gone, and aloop feeds its watchdog with the same health rule as on the Pi.</li>
+</ul>
+
+<p><strong>Witness.</strong> test-image-services.yml patches Alpine 3.20’s real <code class="language-plaintext highlighter-rouge">initramfs-rpi</code>: four progress marks (one at 120 s), two hand-overs, the 15 s feeder, and <code class="language-plaintext highlighter-rouge">sh -n</code> passes on the result. validate-image.sh checks that <code class="language-plaintext highlighter-rouge">initramfs-opi</code> is patched and that no <code class="language-plaintext highlighter-rouge">aloop-wdt</code> service is left.</p>
+
+<p><strong>Not measured on hardware.</strong> The time back from an endless sleep in <code class="language-plaintext highlighter-rouge">/init</code> (expected about 115 s against 303 s: 60 s to the deadline, 15 s of watchdog, then a normal 40 s boot), and the Pi 4/5 EEPROM <code class="language-plaintext highlighter-rouge">BOOT_WATCHDOG_TIMEOUT</code> for the stretch before the kernel.</p>
+
+<h2 id="adr-120--usb-host-interrupts-run-on-the-control-core-above-every-other-interrupt-network-and-storage-move-to-core-0-2026-12-22-specsmc-420-better-platformmd-item-13">ADR-120 — USB host interrupts run on the control core above every other interrupt; network and storage move to core 0 (2026-12-22, specs/mc-420-better-platform.md item 13)</h2>
+
+<p><strong>Context.</strong> <code class="language-plaintext highlighter-rouge">kernel/rt-tune.sh</code> put every network, storage and USB interrupt on the control core at the default threaded-IRQ priority of 50. A Wi-Fi burst or an SD write then competed with the USB audio and MIDI interrupts on one core, at one priority.</p>
+
+<p><strong>Decision.</strong> On boards with four cores the Wi-Fi, Ethernet and SD/MMC interrupts go to core 0, which runs no aloop thread. The USB host controller interrupts (dwc2, xhci, ehci, ohci, musb) stay on the control core, and their interrupt threads run at SCHED_FIFO 90: under the audio thread (95), over MIDI (40, 41) and every other interrupt thread (50). Two- and three-core boards keep every interrupt on the control core, as before. The rule in ADR-062 still holds: no FIFO thread on the control cores outranks the USB interrupt threads.</p>
+
+<p><strong>Witness.</strong> test-image-services.yml parses <code class="language-plaintext highlighter-rouge">rt-tune.sh</code> under busybox ash; the steering and priority are read on the board.</p>
+
+<p><strong>Not measured on hardware.</strong> <code class="language-plaintext highlighter-rouge">/proc/interrupts</code> counts per core and <code class="language-plaintext highlighter-rouge">chrt -p</code> of each <code class="language-plaintext highlighter-rouge">irq/*xhci*</code>/<code class="language-plaintext highlighter-rouge">irq/*dwc2*</code> thread after boot, the Pi 5’s RP1 interrupts (MSI, which may refuse affinity), and xruns under Wi-Fi load before and after.</p>
+
+<h2 id="adr-121--every-image-boots-a-pinned-preempt_rt-kernel-from-a-permanent-release-2026-12-22-specsmc-420-better-buildmd-item-5-specsmc-420-better-platformmd-items-6-and-9">ADR-121 — Every image boots a pinned PREEMPT_RT kernel from a permanent release (2026-12-22, specs/mc-420-better-build.md item 5; specs/mc-420-better-platform.md items 6 and 9)</h2>
+
+<p><strong>Context.</strong> The Pi kernel was built from whatever rpi-6.12.y held that day and handed over as a 3-day workflow artifact. When the artifact had expired, <code class="language-plaintext highlighter-rouge">build-image.yml</code>, <code class="language-plaintext highlighter-rouge">lib-boot-tree.sh</code> and <code class="language-plaintext highlighter-rouge">serve-netboot-win.js</code> each fell back to Alpine’s stock kernel without failing, so an image could ship without PREEMPT_RT and nobody would know. The Pi kernel had no lockup detectors, and the Pi 5 ran the bcm2711 kernel.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">kernel/rpi.commit</code> pins raspberrypi/linux (73f9ff1d, 6.12.123); <code class="language-plaintext highlighter-rouge">kernel/opi.pin</code> pins the Orange Pi kernel tarball and the Armbian base image by sha256. The Armbian image is mirrored to a release here, because armbian/community prunes old builds.</li>
+  <li><code class="language-plaintext highlighter-rouge">build-rt-kernel.yml</code> and <code class="language-plaintext highlighter-rouge">build-rt-kernel-opi.yml</code> publish each boot set once as the release <code class="language-plaintext highlighter-rouge">rt-boot-pi-&lt;commit12&gt;-&lt;inputs8&gt;</code> / <code class="language-plaintext highlighter-rouge">rt-boot-opi-&lt;version&gt;-&lt;inputs8&gt;</code>, with a sha256. <code class="language-plaintext highlighter-rouge">&lt;inputs8&gt;</code> hashes the fragments, scripts, patches and the boards, overlay and kconfig columns of <code class="language-plaintext highlighter-rouge">config/audio-setups.conf</code>, so any change to what the kernel must contain names a new release. A tag already published is not built again.</li>
+  <li><code class="language-plaintext highlighter-rouge">image/fetch-rt-boot.sh pi|opi &lt;dir&gt;</code> downloads the tag the checkout names, checks the sha256 and runs <code class="language-plaintext highlighter-rouge">image/check-rt-kernel.sh</code>, which refuses a kernel without <code class="language-plaintext highlighter-rouge">CONFIG_PREEMPT_RT=y</code>, the lockup panics, nf_tables, or the <code class="language-plaintext highlighter-rouge">-aloop-rt</code> release. <code class="language-plaintext highlighter-rouge">build-image.yml</code> waits for a kernel build of the same commit, then fetches; <code class="language-plaintext highlighter-rouge">lib-boot-tree.sh</code> stops without <code class="language-plaintext highlighter-rouge">RT_BOOT_DIR</code> (<code class="language-plaintext highlighter-rouge">STOCK_KERNEL=layout-only</code> for a tree that is never played); <code class="language-plaintext highlighter-rouge">serve-netboot-win.js</code> keeps the root it serves rather than build one on a stock kernel; <code class="language-plaintext highlighter-rouge">validate-image.sh</code> runs the check on the image’s own boot files.</li>
+  <li>The Pi boot set holds two kernels: bcm2711 (<code class="language-plaintext highlighter-rouge">boot/vmlinuz-rpi</code>, 4K pages, every Pi) and bcm2712 (<code class="language-plaintext highlighter-rouge">kernel_2712.img</code>, 16K pages), each with its own initramfs and modloop; <code class="language-plaintext highlighter-rouge">usercfg.txt</code>’s <code class="language-plaintext highlighter-rouge">[pi5]</code> block picks the second. The Pi 5’s RP1 interrupt-affinity fix (raspberrypi/linux PR 7302) is carried as two patches on 6.12.</li>
+  <li>Lockups: soft-lockup and hung-task detectors with panic, the buddy hard-lockup detector (no Pi has GICv3 pseudo-NMI), <code class="language-plaintext highlighter-rouge">panic=10</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">kernel-upstream-report.yml</code> reports every Monday how far the pins are behind upstream; moving a pin stays a reviewed commit.</li>
+</ul>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">check-rt-kernel.sh</code> against fake boot sets (a stock config, a stock image, a swapped image, no release, no nf_tables: all refused), <code class="language-plaintext highlighter-rouge">fetch-rt-boot.sh</code> with a tampered asset (refused), <code class="language-plaintext highlighter-rouge">git apply --check</code> of the Pi patches at the pinned commit. The first kernel runs and <code class="language-plaintext highlighter-rouge">build-image.yml</code> are the CI witnesses.</p>
+
+<p><strong>Not measured on hardware.</strong> <code class="language-plaintext highlighter-rouge">uname -v</code> naming the tag on a Pi 4, a soft lockup on a housekeeping core rebooting the board, and on a Pi 5 <code class="language-plaintext highlighter-rouge">uname -r</code> ending in <code class="language-plaintext highlighter-rouge">-aloop-rt-2712</code>, <code class="language-plaintext highlighter-rouge">effective_affinity</code> of the RP1 interrupts, and a 20-minute pi-jam with 0 xruns.</p>
+
+<h2 id="adr-122--one-table-of-audio-setups-drives-the-image-the-kernel-and-aloop-the-zero-2-w-is-a-codec-zero-board-2026-12-22-specsmc-420-better-platformmd-items-10-and-12">ADR-122 — One table of audio setups drives the image, the kernel and aloop; the Zero 2 W is a Codec Zero board (2026-12-22, specs/mc-420-better-platform.md items 10 and 12)</h2>
+
+<p><strong>Context.</strong> Sound cards were USB only, chosen by aloop at run time. The Zero 2 W image was a Pi 4 image, although the Zero’s sound is the Codec Zero HAT on I2S and its one USB port is the UAC2 gadget. I2S DACs, codecs, microphones, S/PDIF, HDMI and the onboard jack had no way in, and adding one meant code in the image, the kernel config and aloop.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">config/audio-setups.conf</code> has one row per setup: <code class="language-plaintext highlighter-rouge">name|boards|overlay|dtparams|card|hat|capture|playback|formats|rates|mixer|kconfig</code>. 22 rows: <code class="language-plaintext highlighter-rouge">usb</code>; output only <code class="language-plaintext highlighter-rouge">pcm5102</code> (also the pHAT DAC), <code class="language-plaintext highlighter-rouge">hifiberry-dacplus</code>, <code class="language-plaintext highlighter-rouge">hifiberry-dacpro</code>, <code class="language-plaintext highlighter-rouge">hifiberry-amp</code> (Amp2/Amp4), <code class="language-plaintext highlighter-rouge">rpi-dacplus</code>, <code class="language-plaintext highlighter-rouge">rpi-dacpro</code>, <code class="language-plaintext highlighter-rouge">rpi-digiampplus</code>, <code class="language-plaintext highlighter-rouge">max98357a</code>, <code class="language-plaintext highlighter-rouge">hifiberry-digi</code>, <code class="language-plaintext highlighter-rouge">hdmi</code>, <code class="language-plaintext highlighter-rouge">onboard-jack</code> (Pi 3/4); codecs <code class="language-plaintext highlighter-rouge">codec-zero</code>, <code class="language-plaintext highlighter-rouge">hifiberry-dacplusadc</code>, <code class="language-plaintext highlighter-rouge">hifiberry-dacplusadcpro</code>, <code class="language-plaintext highlighter-rouge">wm8960</code>, <code class="language-plaintext highlighter-rouge">fe-pi</code>, <code class="language-plaintext highlighter-rouge">audioinjector-stereo</code>, <code class="language-plaintext highlighter-rouge">audioinjector-octo</code>, <code class="language-plaintext highlighter-rouge">pisound</code>, <code class="language-plaintext highlighter-rouge">opi-codec</code>; input only <code class="language-plaintext highlighter-rouge">i2s-mic</code> (INMP441/SPH0645). Rates start at 48000.</li>
+  <li>The image reads it at build time (<code class="language-plaintext highlighter-rouge">audio.txt</code> with the row’s overlays, included by <code class="language-plaintext highlighter-rouge">usercfg.txt</code>; <code class="language-plaintext highlighter-rouge">audio-setup.txt</code> naming the row) and at boot (<code class="language-plaintext highlighter-rouge">image/audio-setup.sh</code>: the row named on the boot partition, else the image’s own, else <code class="language-plaintext highlighter-rouge">usb</code>; a changed overlay rewrites <code class="language-plaintext highlighter-rouge">audio.txt</code> and reboots once; the card goes to <code class="language-plaintext highlighter-rouge">instrument_device_match</code>; the mixer is set once the card appears). The kernel build fails unless every row’s kconfig symbols and overlays are in the boot set, and the release tag hashes those columns (ADR-121). <code class="language-plaintext highlighter-rouge">src/dsp/audio_setups.h</code> parses the same table for aloop.</li>
+  <li>pi-zero2 is its own board and image: Zero 2 W firmware and <code class="language-plaintext highlighter-rouge">bcm2710-rpi-zero-2-w.dtb</code>, setup <code class="language-plaintext highlighter-rouge">codec-zero</code> (<code class="language-plaintext highlighter-rouge">dtoverlay=rpi-codeczero</code>, the DA7213 routed AUX in to ADC and DAC to headphone at 48 kHz), USB a peripheral. The <code class="language-plaintext highlighter-rouge">usb</code> row does not list it.</li>
+  <li>Choices made against the request: <code class="language-plaintext highlighter-rouge">hifiberry-dacplus</code> uses <code class="language-plaintext highlighter-rouge">hifiberry-dacplus-std</code> (the Pi drives the clock, works on the Pi 5, where the auto overlay needs <code class="language-plaintext highlighter-rouge">,slave</code>); <code class="language-plaintext highlighter-rouge">hifiberry-amp</code> is the current Amp2/Amp4 on that overlay, not the old TAS5713 one; <code class="language-plaintext highlighter-rouge">hifiberry-dacpro</code> was added. No Orange Pi I2S row: no H5 overlay exists and I2S0’s data-in pin is the Prime’s USB-ID pin. No ReSpeaker row: its overlay is not in the Raspberry Pi tree. The Orange Pi kernel gains <code class="language-plaintext highlighter-rouge">CONFIG_SND_SUN4I_CODEC</code> for its analog codec.</li>
+</ul>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/audio-setups</code> (test-audio-setups.yml): the table’s shape, card lines from real <code class="language-plaintext highlighter-rouge">/proc/asound/cards</code> output, HAT names, 16 broken tables refused, under ASan and UBSan, and <code class="language-plaintext highlighter-rouge">check-kernel.sh</code> for every Pi board against the pinned bcm2711 and bcm2712 configs. <code class="language-plaintext highlighter-rouge">test/audio-setup-script</code> (test-image-services.yml): every row gives clean <code class="language-plaintext highlighter-rouge">config.txt</code> lines and suits its boards, a setup named on the boot medium rewrites <code class="language-plaintext highlighter-rouge">audio.txt</code> and reboots once, a HAT EEPROM picks its row, the 27 Codec Zero controls reach <code class="language-plaintext highlighter-rouge">amixer</code>, an unsuited name falls back to the image’s own row. validate-image.sh checks <code class="language-plaintext highlighter-rouge">audio.txt</code>, <code class="language-plaintext highlighter-rouge">audio-setup.txt</code> and each overlay’s <code class="language-plaintext highlighter-rouge">.dtbo</code>.</p>
+
+<p><strong>Not measured on hardware.</strong> Every row needs a bench check; the list is in the 2026-12-22 handover. The HAT product strings of the Raspberry Pi boards, the Codec Zero and pisound are unverified, so <code class="language-plaintext highlighter-rouge">auto</code> does not detect them yet.</p>
 
 
       </section>

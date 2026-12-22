@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3fed1791b2ee6c4b9ba8cf1011af1f194cee6965">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=cc373ad7d18a9d88289d41f63bd202d61efa80e3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -81,7 +81,7 @@ and starts the <code class="language-plaintext highlighter-rouge">aloop</code> +
 the same steps apply to pi3/pi5/opi-prime with the board’s own image filename
 substituted. See <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board matrix for what differs per board
 (USB-audio gadget availability, WiFi chip). The CI <code class="language-plaintext highlighter-rouge">build-image</code> workflow matrix
-is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
+is <code class="language-plaintext highlighter-rouge">[pi3, pi4, pi5, pi-zero2]</code> and uploads one <code class="language-plaintext highlighter-rouge">aloop-&lt;board&gt;-image</code> artifact per board;
 the Orange Pi Prime image comes from the separate <code class="language-plaintext highlighter-rouge">build-opi-armbian-source</code>
 workflow (artifact <code class="language-plaintext highlighter-rouge">armbian-opi-prime-pre618-image</code>); its <code class="language-plaintext highlighter-rouge">aloop-opi-prime.img.gz</code>
 release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.</p>
@@ -104,9 +104,14 @@ It is rebuilt automatically on every green push to <code class="language-plainte
       </thead>
       <tbody>
         <tr>
-          <td><strong>pi4</strong> (also CM4 / Zero2)</td>
+          <td><strong>pi4</strong> (also CM4)</td>
           <td><code class="language-plaintext highlighter-rouge">aloop-pi4.img.gz</code></td>
           <td><code class="language-plaintext highlighter-rouge">aloop-pi4-sdcard.zip</code></td>
+        </tr>
+        <tr>
+          <td><strong>pi-zero2</strong> (Zero 2 W + Codec Zero HAT)</td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi-zero2.img.gz</code></td>
+          <td><code class="language-plaintext highlighter-rouge">aloop-pi-zero2-sdcard.zip</code></td>
         </tr>
         <tr>
           <td><strong>pi3</strong></td>
@@ -185,7 +190,72 @@ instructions use the portable <code class="language-plaintext highlighter-rouge"
   </li>
 </ul>
 
-<h2 id="use-the-sd-card-zip-instead-pi3--pi4--pi5">Use the SD-card zip instead (pi3 / pi4 / pi5)</h2>
+<h2 id="pick-the-sound-card">Pick the sound card</h2>
+
+<p>Open <code class="language-plaintext highlighter-rouge">audio-setup.txt</code> on the card’s boot partition (FAT, readable on any computer)
+and write one row name from <code class="language-plaintext highlighter-rouge">config/audio-setups.conf</code> on its first line:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>You have</th>
+      <th>Write</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>a USB class-compliant interface (default on pi3/pi4/pi5)</td>
+      <td><code class="language-plaintext highlighter-rouge">usb</code></td>
+    </tr>
+    <tr>
+      <td>Raspberry Pi / IQaudio Codec Zero (default on pi-zero2)</td>
+      <td><code class="language-plaintext highlighter-rouge">codec-zero</code></td>
+    </tr>
+    <tr>
+      <td>a PCM5102A DAC board, pHAT DAC or HiFiBerry DAC (output only)</td>
+      <td><code class="language-plaintext highlighter-rouge">pcm5102</code></td>
+    </tr>
+    <tr>
+      <td>HiFiBerry DAC+ / Amp2 / Amp4, or DAC+ Pro / DAC2 Pro</td>
+      <td><code class="language-plaintext highlighter-rouge">hifiberry-dacplus</code>, <code class="language-plaintext highlighter-rouge">hifiberry-amp</code>, <code class="language-plaintext highlighter-rouge">hifiberry-dacpro</code></td>
+    </tr>
+    <tr>
+      <td>Raspberry Pi DAC+, DAC Pro, DigiAMP+</td>
+      <td><code class="language-plaintext highlighter-rouge">rpi-dacplus</code>, <code class="language-plaintext highlighter-rouge">rpi-dacpro</code>, <code class="language-plaintext highlighter-rouge">rpi-digiampplus</code></td>
+    </tr>
+    <tr>
+      <td>MAX98357A amplifier board</td>
+      <td><code class="language-plaintext highlighter-rouge">max98357a</code></td>
+    </tr>
+    <tr>
+      <td>HiFiBerry DAC+ ADC / DAC+ ADC Pro</td>
+      <td><code class="language-plaintext highlighter-rouge">hifiberry-dacplusadc</code>, <code class="language-plaintext highlighter-rouge">hifiberry-dacplusadcpro</code></td>
+    </tr>
+    <tr>
+      <td>a WM8960 HAT (Waveshare WM8960 Audio HAT), Fe-Pi</td>
+      <td><code class="language-plaintext highlighter-rouge">wm8960</code>, <code class="language-plaintext highlighter-rouge">fe-pi</code></td>
+    </tr>
+    <tr>
+      <td>Audio Injector stereo / Octo, Pisound</td>
+      <td><code class="language-plaintext highlighter-rouge">audioinjector-stereo</code>, <code class="language-plaintext highlighter-rouge">audioinjector-octo</code>, <code class="language-plaintext highlighter-rouge">pisound</code></td>
+    </tr>
+    <tr>
+      <td>an INMP441 / SPH0645 I2S microphone (input only)</td>
+      <td><code class="language-plaintext highlighter-rouge">i2s-mic</code></td>
+    </tr>
+    <tr>
+      <td>HiFiBerry Digi (S/PDIF out), HDMI, the Pi 3/4 headphone jack</td>
+      <td><code class="language-plaintext highlighter-rouge">hifiberry-digi</code>, <code class="language-plaintext highlighter-rouge">hdmi</code>, <code class="language-plaintext highlighter-rouge">onboard-jack</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The first boot after a change writes the row’s overlays to <code class="language-plaintext highlighter-rouge">audio.txt</code> and reboots once;
+<code class="language-plaintext highlighter-rouge">/run/aloop/audio-setup</code> on the device shows the row it chose and <code class="language-plaintext highlighter-rouge">/var/log/audio-setup.log</code>
+the mixer settings. A name the table does not have, or one not made for the board, falls
+back to <code class="language-plaintext highlighter-rouge">usb</code>. Output-only rows run aloop playback-only (no inputs to loop).</p>
+
+<h2 id="use-the-sd-card-zip-instead-pi3--pi4--pi5--pi-zero2">Use the SD-card zip instead (pi3 / pi4 / pi5 / pi-zero2)</h2>
 
 <p>The zip holds the complete FAT boot partition — firmware, kernel, DTBs,
 <code class="language-plaintext highlighter-rouge">aloop.apkovl.tar.gz</code> and config — so there is no image to write:</p>
@@ -207,7 +277,7 @@ per-image sshd host key.</p>
 
 <ul>
   <li><strong>SD card</strong> → the board’s SD slot.</li>
-  <li><strong>USB audio to the host (pi4/CM4/Zero2 only — see <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board
+  <li><strong>USB audio to the host (pi4/CM4/pi-zero2 only — see <code class="language-plaintext highlighter-rouge">docs/BOOT.md</code>’s board
 matrix):</strong> connect the Pi 4’s <strong>USB-C power/OTG port</strong> to the computer you want
 it to be a soundcard for. The port is in peripheral mode
 (<code class="language-plaintext highlighter-rouge">dtoverlay=dwc2,dr_mode=peripheral</code>), so the host sees a <strong>UAC2 mono 48 kHz
@@ -243,6 +313,12 @@ first come (joins any visible host; AP only when none is seen, lowest MAC
 first when two boot together; <code class="language-plaintext highlighter-rouge">ap_isolate=0</code>), and installs the <code class="language-plaintext highlighter-rouge">224.0.0.0/4 dev wlan0</code> route Link multicast
 needs. Put a Link-enabled app on the same network and it should sync tempo;
 transport is never shared.</li>
+  <li><strong>Wi-Fi switches itself off</strong> when no Link peer and no station has used it for
+120 s (<code class="language-plaintext highlighter-rouge">radio_idle_seconds</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code>; 0 keeps it on). The
+controller’s wake gesture, or <code class="language-plaintext highlighter-rouge">rc-service net-idle wake</code> over the wire, brings it back.</li>
+  <li><strong>SSH and the reboot port answer only over Ethernet</strong>: on Wi-Fi the stage firewall
+drops them (<code class="language-plaintext highlighter-rouge">wifi_control_ports = open</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> reopens them); <code class="language-plaintext highlighter-rouge">tcp/9401</code>
+asks a Wi-Fi client for the remote token.</li>
 </ul>
 
 <h2 id="verify-its-alive">Verify it’s alive</h2>

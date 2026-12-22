@@ -20,7 +20,7 @@ The worked steps below use the Pi 4 (the best-supported, gadget-capable board);
 the same steps apply to pi3/pi5/opi-prime with the board's own image filename
 substituted. See `docs/BOOT.md`'s board matrix for what differs per board
 (USB-audio gadget availability, WiFi chip). The CI `build-image` workflow matrix
-is `[pi3, pi4, pi5]` and uploads one `aloop-<board>-image` artifact per board;
+is `[pi3, pi4, pi5, pi-zero2]` and uploads one `aloop-<board>-image` artifact per board;
 the Orange Pi Prime image comes from the separate `build-opi-armbian-source`
 workflow (artifact `armbian-opi-prime-pre618-image`); its `aloop-opi-prime.img.gz`
 release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.
@@ -33,7 +33,8 @@ release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.
 
    | Board | Raw image (write with a flasher) | SD-card zip (format + extract) |
    |-------|----------------------------------|--------------------------------|
-   | **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+   | **pi4** (also CM4) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+   | **pi-zero2** (Zero 2 W + Codec Zero HAT) | `aloop-pi-zero2.img.gz` | `aloop-pi-zero2-sdcard.zip` |
    | **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
    | **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
    | **opi-prime** | `aloop-opi-prime.img.gz` | — (raw image only) |
@@ -97,7 +98,31 @@ Pick one way to write it to the card:
   `status=progress` is GNU `dd`-only; macOS `dd` rejects it. The CI
   instructions use the portable `bs=4M conv=fsync` form.
 
-## Use the SD-card zip instead (pi3 / pi4 / pi5)
+## Pick the sound card
+
+Open `audio-setup.txt` on the card's boot partition (FAT, readable on any computer)
+and write one row name from `config/audio-setups.conf` on its first line:
+
+| You have | Write |
+|----------|-------|
+| a USB class-compliant interface (default on pi3/pi4/pi5) | `usb` |
+| Raspberry Pi / IQaudio Codec Zero (default on pi-zero2) | `codec-zero` |
+| a PCM5102A DAC board, pHAT DAC or HiFiBerry DAC (output only) | `pcm5102` |
+| HiFiBerry DAC+ / Amp2 / Amp4, or DAC+ Pro / DAC2 Pro | `hifiberry-dacplus`, `hifiberry-amp`, `hifiberry-dacpro` |
+| Raspberry Pi DAC+, DAC Pro, DigiAMP+ | `rpi-dacplus`, `rpi-dacpro`, `rpi-digiampplus` |
+| MAX98357A amplifier board | `max98357a` |
+| HiFiBerry DAC+ ADC / DAC+ ADC Pro | `hifiberry-dacplusadc`, `hifiberry-dacplusadcpro` |
+| a WM8960 HAT (Waveshare WM8960 Audio HAT), Fe-Pi | `wm8960`, `fe-pi` |
+| Audio Injector stereo / Octo, Pisound | `audioinjector-stereo`, `audioinjector-octo`, `pisound` |
+| an INMP441 / SPH0645 I2S microphone (input only) | `i2s-mic` |
+| HiFiBerry Digi (S/PDIF out), HDMI, the Pi 3/4 headphone jack | `hifiberry-digi`, `hdmi`, `onboard-jack` |
+
+The first boot after a change writes the row's overlays to `audio.txt` and reboots once;
+`/run/aloop/audio-setup` on the device shows the row it chose and `/var/log/audio-setup.log`
+the mixer settings. A name the table does not have, or one not made for the board, falls
+back to `usb`. Output-only rows run aloop playback-only (no inputs to loop).
+
+## Use the SD-card zip instead (pi3 / pi4 / pi5 / pi-zero2)
 
 The zip holds the complete FAT boot partition — firmware, kernel, DTBs,
 `aloop.apkovl.tar.gz` and config — so there is no image to write:
@@ -116,7 +141,7 @@ per-image sshd host key.
 ## Wire it up
 
 - **SD card** → the board's SD slot.
-- **USB audio to the host (pi4/CM4/Zero2 only — see `docs/BOOT.md`'s board
+- **USB audio to the host (pi4/CM4/pi-zero2 only — see `docs/BOOT.md`'s board
   matrix):** connect the Pi 4's **USB-C power/OTG port** to the computer you want
   it to be a soundcard for. The port is in peripheral mode
   (`dtoverlay=dwc2,dr_mode=peripheral`), so the host sees a **UAC2 mono 48 kHz
@@ -147,6 +172,12 @@ per-image sshd host key.
   first when two boot together; `ap_isolate=0`), and installs the `224.0.0.0/4 dev wlan0` route Link multicast
   needs. Put a Link-enabled app on the same network and it should sync tempo;
   transport is never shared.
+- **Wi-Fi switches itself off** when no Link peer and no station has used it for
+  120 s (`radio_idle_seconds` under `[wifi]` in `aloop.conf`; 0 keeps it on). The
+  controller's wake gesture, or `rc-service net-idle wake` over the wire, brings it back.
+- **SSH and the reboot port answer only over Ethernet**: on Wi-Fi the stage firewall
+  drops them (`wifi_control_ports = open` under `[wifi]` reopens them); `tcp/9401`
+  asks a Wi-Fi client for the remote token.
 
 ## Verify it's alive
 
