@@ -1,6 +1,8 @@
 #include "../../src/control/ble_midi_central.h"
 #include "../../src/control/input_edges.h"
 #include "../../src/control/ble_board.h"
+#include "../../src/control/ble_requests.h"
+#include "../../src/control/passkey_pad.h"
 #include "../../src/control/radio_pad.h"
 
 #include <algorithm>
@@ -52,7 +54,8 @@ struct FakeKernel final : BleKernel {
         accepts.pop_front();
         return fd;
     }
-    bool raiseSecurity(int fd) override { fds[fd].securityPending = true; return true; }
+    std::vector<bool> raised;
+    bool raiseSecurity(int fd, bool againstEavesdroppers) override { raised.push_back(againstEavesdroppers); fds[fd].securityPending = true; return true; }
     int connectionHandle(int, const BleAddress&) override { return -ENOTCONN; }
     long send(int fd, const uint8_t* p, size_t n) override {
         Endpoint& e = fds[fd];
@@ -549,6 +552,191 @@ static void testCentral() {
     expect("with no Bluetooth the pairing gesture fails at once and nothing else happens", absent.pairing() == BlePairing::Failed && absent.status().radio == BleRadio::NoController);
 }
 
+static int defaultPasskey(const char* name) { return std::strstr(name, "SMK-37") ? 123456 : -1; }
+
+struct PairingBench {
+    FakeKernel k;
+    Sink s;
+    BleMidiSettings settings;
+    BleMidiCentral c;
+    int64_t now = 1000000;
+    BleAddress kb = keyboardAddress();
+    std::vector<std::vector<uint8_t>> sentPasskeys;
+    std::vector<uint16_t> seen;
+
+    static BleMidiSettings make() {
+        BleMidiSettings m;
+        m.recognisesName = recognises;
+        m.defaultPasskey = defaultPasskey;
+        return m;
+    }
+
+    PairingBench() : settings(make()), c(k, settings) { c.start(now); run(); }
+
+    void run() {
+        for (int round = 0; round < 64; round++) {
+            drive(c, k, s, now);
+            for (auto& cmd : k.fds[k.mgmt].sent) {
+                if (opcodeOf(cmd) == kMgmtUserPasskeyReply) sentPasskeys.push_back(cmd);
+            }
+            const std::vector<uint16_t> ops = answerMgmt(k, 0);
+            seen.insert(seen.end(), ops.begin(), ops.end());
+            if (ops.empty() && k.fds[k.mgmt].inbound.empty()) break;
+            now += 100;
+        }
+    }
+
+    void event(uint16_t code, std::vector<uint8_t> tail = {}) {
+        std::vector<uint8_t> p = addressBytes(kb);
+        p.insert(p.end(), tail.begin(), tail.end());
+        k.inject(k.mgmt, mgmtEvent(code, 0, p));
+        run();
+    }
+
+    void choose(const std::string& name) {
+        c.requestPairing(now);
+        run();
+        std::vector<uint8_t> found = addressBytes(kb);
+        found.push_back((uint8_t)(int8_t)-48);
+        found.insert(found.end(), { 0, 0, 0, 0 });
+        std::vector<uint8_t> eir = { 17, 0x07 };
+        eir.insert(eir.end(), kMidiServiceUuid, kMidiServiceUuid + 16);
+        eir.push_back((uint8_t)(name.size() + 1));
+        eir.push_back(0x09);
+        eir.insert(eir.end(), name.begin(), name.end());
+        found.push_back((uint8_t)eir.size());
+        found.push_back(0);
+        found.insert(found.end(), eir.begin(), eir.end());
+        k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, found));
+        run();
+        now += kBlePairPickUs + 1000;
+        run();
+    }
+
+    int connect(Peripheral& p, int rounds = 40) {
+        const int fd = k.make();
+        k.accepts.push_back({ fd, kb });
+        converse(c, k, s, p, fd, now, rounds);
+        return fd;
+    }
+
+    uint32_t passkeySent(size_t i) const { return i < sentPasskeys.size() ? readLe32(sentPasskeys[i].data() + 13) : UINT32_MAX; }
+};
+
+static void testPasskeys() {
+    {
+        PairingBench b;
+        b.choose("SMK-37 Pro_BLE");
+        Peripheral p;
+        p.name = "SMK-37 Pro_BLE";
+        p.requireEncryption = true;
+        const int fd = b.connect(p, 10);
+        expect("a first encryption request asks for ordinary security, which lets the keyboard choose a passkey", b.k.raised.size() == 1 && !b.k.raised[0]);
+        b.event(kMgmtEvUserPasskeyRequest);
+        expect("an SMK-37 is tried with 123456 first", b.passkeySent(0) == 123456 && b.c.pairing() == BlePairing::Connecting);
+        b.event(kMgmtEvAuthFailed, { 5 });
+        expect("a refused passkey asks the player for one", b.c.pairing() == BlePairing::NeedsPasskey);
+        b.k.fds[fd].hangup = true;
+        b.run();
+        expect("the dropped link keeps waiting for the passkey", b.c.pairing() == BlePairing::NeedsPasskey && b.c.bonds().size() == 0);
+        PasskeyPad pad;
+        pad.show(true);
+        uint32_t passkey = 0;
+        bool whole = false;
+        for (int digit : { 0, 4, 2, 4, 2, 7 }) whole = pad.press(kPasskeyPadNotes[digit], passkey);
+        expect("six pads enter a passkey with its leading zero", whole && passkey == 42427);
+        b.c.enterPasskey(passkey, b.now);
+        Peripheral again = p;
+        const int second = b.connect(again, 10);
+        b.event(kMgmtEvUserPasskeyRequest);
+        expect("the entered passkey answers the next request", b.passkeySent(1) == 42427 && b.c.pairing() == BlePairing::Connecting);
+        b.k.fds[second].securityPending = false;
+        again.encrypted = true;
+        converse(b.c, b.k, b.s, again, second, b.now);
+        expect("the keyboard plays once its own passkey is accepted", b.c.pairing() == BlePairing::Paired && b.s.ups == 1);
+        const BleMidiStatus st = b.c.status();
+        expect("status lists the remembered keyboard as connected", st.bonds == 1 && st.keyboards[0].connected && !std::strcmp(st.keyboards[0].name, "SMK-37 Pro_BLE"));
+
+        b.event(kMgmtEvUserPasskeyRequest);
+        b.event(kMgmtEvUserPasskeyRequest);
+        expect("a passkey request outside pairing never takes the grid", b.c.pairing() == BlePairing::Paired && contains(b.seen, kMgmtUserPasskeyRefuse));
+
+        bleRequests().forget(st.keyboards[0]);
+        b.seen.clear();
+        bleRequests().take([] {}, [] {}, [](uint32_t) {}, [&](const BleKeyboard& k) {
+            BleAddress a;
+            std::memcpy(a.b, k.address, 6);
+            a.type = k.addressType;
+            b.c.forget(a, b.now, b.s);
+        });
+        b.run();
+        expect("forgetting a keyboard drops its link, its keys and the radio's power", b.s.downs == 1 && b.c.bonds().size() == 0 && contains(b.seen, kMgmtUnpairDevice)
+               && contains(b.seen, kMgmtRemoveDevice) && contains(b.seen, kMgmtSetPowered) && b.c.status().radio == BleRadio::Unpowered);
+    }
+    {
+        PairingBench b;
+        b.choose("Some Keyboard");
+        Peripheral p;
+        p.name = "Some Keyboard";
+        p.requireEncryption = true;
+        b.connect(p, 10);
+        b.event(kMgmtEvUserPasskeyRequest);
+        expect("an unknown keyboard's passkey is never guessed", b.sentPasskeys.empty() && b.c.pairing() == BlePairing::NeedsPasskey);
+        b.c.cancelPairing();
+        b.run();
+        expect("cancelling refuses the waiting request and forgets the keyboard", b.c.pairing() == BlePairing::Idle && contains(b.seen, kMgmtUserPasskeyRefuse) && contains(b.seen, kMgmtUnpairDevice));
+    }
+    {
+        PairingBench b;
+        b.choose("Some Keyboard");
+        b.event(kMgmtEvUserPasskeyRequest);
+        b.now += kBlePasskeyWaitUs + 1000;
+        b.run();
+        expect("an unanswered passkey request gives up after 90 s", b.c.pairing() == BlePairing::Failed);
+    }
+    {
+        PairingBench b;
+        b.choose("SMK-37 Pro_BLE");
+        Peripheral p;
+        b.connect(p);
+        std::vector<uint8_t> ltk = { 1 };
+        const auto kbBytes = addressBytes(b.kb);
+        ltk.insert(ltk.end(), kbBytes.begin(), kbBytes.end());
+        ltk.resize(1 + kMgmtLtkRecordBytes, 7);
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, ltk));
+        b.run();
+        b.seen.clear();
+        const bool keyed = b.c.bonds().at(0).hasLtk;
+        b.event(kMgmtEvDeviceDisconnected, { kMgmtDisconnectAuthFailure });
+        expect("a keyboard that lost our key is paired again by itself", keyed && b.c.bonds().size() == 1 && !b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtAddDevice));
+    }
+    BleRequests r;
+    int pairs = 0, cancels = 0;
+    uint32_t got = 0;
+    r.requestPairing();
+    const bool refused = !r.enterPasskey(1000000);
+    r.enterPasskey(7);
+    for (int i = 0; i < 2; i++) r.take([&] { pairs++; }, [&] { cancels++; }, [&](uint32_t v) { got += v; }, [](const BleKeyboard&) {});
+    expect("each page request is taken once, and a seven-digit passkey is refused", pairs == 1 && cancels == 0 && got == 7 && refused);
+}
+
+static void testStatusAndConfig() {
+    BleMidiStatus s;
+    char out[448] = "x";
+    writeBleStatusField(s, out, sizeof out);
+    expect("a board without Bluetooth reports no Bluetooth status", !out[0]);
+    s.radio = BleRadio::Connected;
+    s.intervalUs = 7500;
+    s.late = s.onTime = s.packets = s.reconnects = s.maxHeldUs = UINT32_MAX;
+    std::memset(s.name, 'n', sizeof s.name - 1);
+    writeBleStatusField(s, out, sizeof out);
+    const std::string text = out;
+    expect("the longest status field is whole", text.rfind("\"ble_midi\":{", 0) == 0 && text.size() < sizeof out - 1 && text.substr(text.size() - 3) == "\"},");
+    BleMidiConfig c;
+    expect("the settings read on, off and the interval", parseBleMidiConfigLine("ble_midi = off\n", c) && !c.enabled && parseBleMidiConfigLine("ble_midi_dejitter = off\n", c) && !c.dejitter
+           && parseBleMidiConfigLine(" ble_midi_interval_ms = 11.25\n", c) && c.intervalFloorUnits == 9 && !parseBleMidiConfigLine("# ble_midi = on\n", c));
+}
+
 static void testBoards(const char* folder) {
     const std::string path = std::string(folder) + "/ble-board-compatible";
     auto boardSays = [&](const std::string& compatible) {
@@ -600,6 +788,8 @@ int main(int argc, char** argv) {
     testTimeline();
     testStore();
     testCentral();
+    testPasskeys();
+    testStatusAndConfig();
     testBoards(argc > 1 && argv[1][0] != '-' ? argv[1] : ".");
     measureCost();
     std::printf("\n%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);

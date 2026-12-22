@@ -1891,6 +1891,30 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     m_play.soundDialTurned(soundLane(bank, knobIdx), v);
 }
 
+int ApcGrid::dialPage() const {
+    if (m_play.dialsOnPage()) return kPlayDialPage;
+    if (m_synthKnobs && m_synth) return (int)(m_shift ? SoundBank::SynthShift : SoundBank::Synth);
+    return (int)activeSoundBank();
+}
+
+float ApcGrid::dialValue(int dial, ParamStore& ps, Lv2Host* homeFx) {
+    const int page = dialPage();
+    return page == kPlayDialPage ? m_play.dialValue(dial) : heldDialValue((SoundBank)page, dial, ps, homeFx);
+}
+
+void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (dial < 0 || dial >= kFxKnobCount) return;
+    const float v = std::clamp(v01, 0.0f, 1.0f);
+    const int page = dialPage();
+    if (m_play.turnDial(dial, v)) return;
+    if (page == (int)SoundBank::SynthShift && !m_shiftUsedForSynthLayer) {
+        m_shiftUsedForSynthLayer = true;
+        setParam(ps, GridParam::MonitorFold, 0.0f);
+    }
+    applyBankDial((SoundBank)page, dial, v, ps, sampler, homeFx);
+    m_play.soundDialTurned(soundLane((SoundBank)page, dial), v);
+}
+
 void ApcGrid::followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     m_play.attach(sequencer);
     m_play.follow([&](int lane, float v) { applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, homeFx); });

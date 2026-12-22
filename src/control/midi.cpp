@@ -2,8 +2,11 @@
 #include "remote_midi.h"
 #include "ble_board.h"
 #include "ble_midi_central.h"
+#include "ble_requests.h"
 #include "controller_registry.h"
+#include "passkey_pad.h"
 #include "radio_pad.h"
+#include "../portal/portal_surface.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
 #include "grid_dispatch.h"
@@ -104,7 +107,9 @@ static void publishBleStatus(const BleMidiStatus& s) {
     std::unique_lock<std::mutex> lock(g_bleStatusLock, std::try_to_lock);
     if (!lock.owns_lock()) return;
     g_bleStatus = s;
-    for (char* c = g_bleStatus.name; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 0x20) *c = '_';
+    auto plain = [](char* c) { for (; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 0x20) *c = '_'; };
+    plain(g_bleStatus.name);
+    for (BleKeyboard& k : g_bleStatus.keyboards) plain(k.name);
 }
 
 MidiStats midiStats() {
@@ -292,8 +297,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     uint64_t ledShadowGeneration = 1;
     bool fullRefreshOwed = true;
     bool pollSetStale = true;
+    PasskeyPad passkeyPad;
+    PortalSurface& portal = portalSurface();
     auto ledWrite = [&](int note, uint8_t vel) -> bool {
         if (note < 0 || note > 127) return false;
+        if (passkeyPad.active() && PasskeyPad::covers(note)) vel = passkeyPad.light(note);
+        portal.noteLed(note, vel);
         if (!ledShadowValid[note] || ledShadow[note] != vel) ledShadowGeneration++;
         ledShadow[note] = vel;
         ledShadowValid[note] = true;
@@ -439,7 +448,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     bleConfig.enabled = bleConfig.enabled && bluetoothBoard;
     RadioPad radio(bleConfig.enabled);
     LinuxBleKernel bleKernel;
-    BleMidiCentral ble(bleKernel, bleSettingsOf(bleConfig, bleNameHasProfile));
+    BleMidiCentral ble(bleKernel, bleSettingsOf(bleConfig, bleNameHasProfile, blePasskeyByName));
     BleBondWriter bleWriter;
     ble.attachWriter(&bleWriter);
     if (bleConfig.enabled) {
@@ -449,12 +458,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     } else if (bluetoothBoard) {
         fprintf(stderr, "[ble-midi] off: [bluetooth] ble_midi = off\n");
     }
-    auto pairingUnderway = [&]() { return ble.pairing() == BlePairing::Searching || ble.pairing() == BlePairing::Connecting; };
     auto observeRadioPad = [&](const MidiMsg& m) {
         const bool press = m.type == kNoteOn && m.d2 > 0;
         const bool release = m.type == kNoteOff || (m.type == kNoteOn && m.d2 == 0);
         const bool radioPadNote = m.channel == 0 && m.d1 == kApcPadGateMod;
-        if (radioPadNote && press) radio.press(nowMs(), pairingUnderway());
+        if (radioPadNote && press) radio.press(nowMs(), blePairingUnderway(ble.pairing()));
         else if (radioPadNote && release) radio.release();
         else if (press) radio.interrupt();
     };
@@ -475,9 +483,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         if (ble.pairingChanges() != blePairingSeen) {
             blePairingSeen = ble.pairingChanges();
+            passkeyPad.show(ble.pairing() == BlePairing::NeedsPasskey);
+            leds.invalidate();
+            fullRefreshOwed = true;
+            publishBleStatus(ble.status());
             if (ble.pairing() == BlePairing::Paired || ble.pairing() == BlePairing::Failed) radio.showResult(ble.pairing() == BlePairing::Paired, n);
         }
-        const int light = radio.light(n, ble.pairing());
+        const int light = portal.approval() == PortalApproval::Pending ? (int)kLedGreenBlink : radio.light(n, ble.pairing());
         if (light != radioLightShown) {
             radioLightShown = light;
             leds.showRadioLight(light);
@@ -485,7 +497,18 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
     };
 
+    auto passkeyPadTakes = [&](const MidiMsg& m) {
+        if (!passkeyPad.active() || m.channel != 0 || !isNoteType(m.type) || !PasskeyPad::covers(m.d1)) return false;
+        uint32_t passkey = 0;
+        if (m.type == kNoteOn && m.d2 > 0 && passkeyPad.press(m.d1, passkey)) ble.enterPasskey(passkey, monotonicRawMicros());
+        leds.invalidate();
+        fullRefreshOwed = true;
+        return true;
+    };
+
     auto dispatch = [&](const MidiMsg& msg) {
+        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadGateMod)) { fullRefreshOwed = true; return; }
+        if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
@@ -524,7 +547,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             currentPressMicros() = pressUs;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             MidiMsg mapped[ControllerSurface::kMaxOut];
-            const int count = b.logic->map(raw, mapped);
+            const int count = portal.mapInput(b.source, b.profile->name, raw, mapped, [&] { return b.logic->map(raw, mapped); });
             for (int k = 0; k < count; k++) deliver(b.source, mapped[k]);
         },
         [&](int link) {
@@ -533,6 +556,39 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b = BleSurface{};
         });
     const int remoteSource = edges.open();
+    int portalSource = edges.open();
+    auto servePortal = [&]() {
+        portal.drain([&](const PortalControl& c) {
+            currentPressMicros() = monotonicRawMicros();
+            if (c.kind == PortalControl::Kind::ReleaseAll) {
+                releaseSource(portalSource);
+                portalSource = edges.open();
+            } else if (c.kind == PortalControl::Kind::Dial) {
+                grid.setDial(c.bytes[0], (float)c.dial / 65535.0f, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+                fullRefreshOwed = true;
+            } else {
+                deliver(portalSource, MidiMsg{ (uint8_t)(c.bytes[0] & 0xF0), (uint8_t)(c.bytes[0] & 0x0F), c.bytes[1], c.bytes[2] });
+            }
+        });
+        if (!portal.watched()) return;
+        for (int d = 0; d < kPortalDials; d++) portal.publishDial(d, grid.dialValue(d, ps, audio ? audio->homeFx() : nullptr));
+        uint8_t controllers = (uint8_t)surfaces.size();
+        for (const BleSurface& b : bleSurfaces) if (b.logic) controllers++;
+        portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
+    };
+    auto serveBleRequests = [&]() {
+        bleRequests().take([&] { ble.requestPairing(monotonicRawMicros()); },
+                           [&] { ble.cancelPairing(); },
+                           [&](uint32_t passkey) { ble.enterPasskey(passkey, monotonicRawMicros()); },
+                           [&](const BleKeyboard& k) {
+                               BleAddress a;
+                               memcpy(a.b, k.address, sizeof a.b);
+                               a.type = k.addressType;
+                               ble.forget(a, monotonicRawMicros(), bleSink);
+                               publishBleStatus(ble.status());
+                           });
+    };
+    portal.attach();
     int injectSource = InputEdges::kNoSource;
     InjectGate injectGate;
     auto flushLeds = [&](unsigned n) {
@@ -667,6 +723,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (leds.saveLightMoves()) wakeWithinMs(kBeatPadWakeMaxMs);
         wakeWithinMs(radio.msUntilNextStage(waitFromMs));
         wakeWithinMs(radio.msUntilLightChange(waitFromMs));
+        if (portal.approval() == PortalApproval::Pending) wakeWithinMs(kSoftBlinkHalfPeriodMs);
         {
             const int64_t bleDueUs = ble.nextWakeUs();
             if (bleDueUs != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, bleDueUs - monotonicRawMicros()));
@@ -754,6 +811,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             (void)got;
         }
         ble.service(pfds.data() + basePollCount, pfds.size() - basePollCount, monotonicRawMicros(), bleSink);
+        serveBleRequests();
+        servePortal();
         serviceRadio(nowMs());
         remoteMidiQueue().drainInto(remoteBytes);
         if (!remoteBytes.empty()) currentPressMicros() = monotonicRawMicros();
@@ -788,7 +847,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     }
                     if (!complete) continue;
                     MidiMsg mapped[ControllerSurface::kMaxOut];
-                    const int count = s->logic->map(raw, mapped);
+                    const int count = portal.mapInput(s->source, s->profile->name, raw, mapped, [&] { return s->logic->map(raw, mapped); });
                     for (int k = 0; k < count; k++) deliver(s->source, mapped[k]);
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;

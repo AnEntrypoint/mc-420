@@ -329,6 +329,10 @@ inline const ControllerProfile& bleProfileFor(const char* advertised) {
     return found ? *found : bluetoothMidiProfile();
 }
 
+inline int blePasskeyByName(const char* advertised) {
+    return nameMatchLength("SMK-37|SMK37", advertised) > 0 ? 123456 : -1;
+}
+
 inline bool bleNameHasProfile(const char* advertised) { return &bleProfileFor(advertised) != &bluetoothMidiProfile(); }
 
 inline bool identityIsMidiInterface(const char* usbId, const char* cardName) {

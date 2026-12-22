@@ -19,9 +19,13 @@ constexpr uint16_t kMgmtSetLe = 0x000D;
 constexpr uint16_t kMgmtLoadLongTermKeys = 0x0013;
 constexpr uint16_t kMgmtSetIoCapability = 0x0018;
 constexpr uint16_t kMgmtPairDevice = 0x0019;
+constexpr uint16_t kMgmtUnpairDevice = 0x001B;
 constexpr uint16_t kMgmtUserConfirmReply = 0x001C;
+constexpr uint16_t kMgmtUserPasskeyReply = 0x001E;
+constexpr uint16_t kMgmtUserPasskeyRefuse = 0x001F;
 constexpr uint16_t kMgmtStartDiscovery = 0x0023;
 constexpr uint16_t kMgmtStopDiscovery = 0x0024;
+constexpr uint16_t kMgmtSetSecureConnections = 0x002D;
 constexpr uint16_t kMgmtLoadIrks = 0x0030;
 constexpr uint16_t kMgmtAddDevice = 0x0033;
 constexpr uint16_t kMgmtRemoveDevice = 0x0034;
@@ -37,6 +41,8 @@ constexpr uint16_t kMgmtEvDeviceConnected = 0x000B;
 constexpr uint16_t kMgmtEvDeviceDisconnected = 0x000C;
 constexpr uint16_t kMgmtEvConnectFailed = 0x000D;
 constexpr uint16_t kMgmtEvUserConfirmRequest = 0x000F;
+constexpr uint16_t kMgmtEvUserPasskeyRequest = 0x0010;
+constexpr uint16_t kMgmtEvAuthFailed = 0x0011;
 constexpr uint16_t kMgmtEvDeviceFound = 0x0012;
 constexpr uint16_t kMgmtEvDiscovering = 0x0013;
 constexpr uint16_t kMgmtEvNewIrk = 0x0018;
@@ -45,7 +51,8 @@ constexpr uint16_t kMgmtEvNewConnParam = 0x001C;
 constexpr uint8_t kMgmtAddressLePublic = 1;
 constexpr uint8_t kMgmtAddressLeRandom = 2;
 constexpr uint8_t kMgmtDiscoverLe = 0x06;
-constexpr uint8_t kMgmtIoNoInputNoOutput = 0x03;
+constexpr uint8_t kMgmtIoKeyboardOnly = 0x02;
+constexpr uint8_t kMgmtDisconnectAuthFailure = 0x04;
 constexpr uint8_t kMgmtAutoConnect = 0x02;
 constexpr uint32_t kMgmtSettingLe = 1u << 9;
 constexpr uint32_t kMgmtSettingPowered = 1u << 0;
@@ -86,6 +93,7 @@ public:
     }
     MgmtPacket& u8(uint8_t v) { if (length_ < kCapacity) bytes_[length_++] = v; else overflow_ = true; return *this; }
     MgmtPacket& u16(uint16_t v) { return u8((uint8_t)v).u8((uint8_t)(v >> 8)); }
+    MgmtPacket& u32(uint32_t v) { return u16((uint16_t)v).u16((uint16_t)(v >> 16)); }
     MgmtPacket& raw(const uint8_t* p, size_t n) { for (size_t i = 0; i < n; i++) u8(p[i]); return *this; }
     MgmtPacket& address(const BleAddress& a) { return raw(a.b, 6).u8(a.type); }
     MgmtPacket& config(uint16_t type, uint16_t value) { return u16(type).u8(2).u16(value); }

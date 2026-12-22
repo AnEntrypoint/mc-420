@@ -71,7 +71,7 @@ public:
     int light(unsigned nowMs, BlePairing pairing) const {
         if (held_ && !interrupted_ && stage_ == 1) return kLedGreen;
         if (held_ && !interrupted_ && stage_ == 2) return kLedYellowBlink;
-        if (pairing == BlePairing::Searching || pairing == BlePairing::Connecting) return kLedYellowBlink;
+        if (blePairingUnderway(pairing)) return kLedYellowBlink;
         if (resultUntilMs_ && (int)(resultUntilMs_ - nowMs) > 0) return resultPaired_ ? kLedGreen : kLedRed;
         return kRadioLightNone;
     }

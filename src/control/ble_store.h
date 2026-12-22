@@ -2,6 +2,7 @@
 #define ALOOP_BLE_STORE_H
 
 #include "ble_mgmt.h"
+#include "ble_midi_status.h"
 
 #include <fcntl.h>
 #include <sched.h>
@@ -23,7 +24,6 @@ extern char** environ;
 
 namespace aloop {
 
-constexpr int kMaxBleBonds = 8;
 constexpr uint16_t kBleFastestIntervalUnits = 6;
 constexpr uint16_t kBleSlowestMidiIntervalUnits = 12;
 constexpr uint16_t kBleSupervisionTimeoutUnits = 100;
@@ -38,6 +38,7 @@ struct BleBond {
     uint16_t latency = 0;
     uint16_t timeoutUnits = kBleSupervisionTimeoutUnits;
     uint32_t lastUsed = 0;
+    uint8_t earlyDrops = 0;
     bool hasLtk = false;
     uint8_t ltk[kMgmtLtkRecordBytes - 7] = {};
     bool hasIrk = false;
@@ -71,6 +72,11 @@ public:
         bonds_[(size_t)slot].address = a;
         bonds_[(size_t)slot].lastUsed = ++clock_;
         return bonds_[(size_t)slot];
+    }
+
+    void forget(int i) {
+        for (int k = i; k + 1 < count_; k++) bonds_[(size_t)k] = bonds_[(size_t)k + 1];
+        count_--;
     }
 
     void touch(int i) { bonds_[(size_t)i].lastUsed = ++clock_; }
