@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d7d4bf37447680645e2c0e6283a20e638ac647f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=39a898b2e1dd7dbc9638158de829926dfaa6791f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -213,6 +213,109 @@ phrases are possible) and later loops fold to halves and quarters of that
 phrase. Each press toggles the mode. The mode is written to
 <code class="language-plaintext highlighter-rouge">/run/aloop/quant_mode</code>, so it survives a service restart and CLEAR_ALL; a
 reboot returns to the exponent list. Telemetry reports <code class="language-plaintext highlighter-rouge">quant_all_beats</code>.</p>
+
+<h2 id="pad-30-free-play-note-repeat-and-arp-or-sequence">Pad 30: free play, note repeat and arp, or sequence</h2>
+
+<p>Pads 30 and 38 are in the same column as the quant pad, above input pad 22 (ADR-105). Each press of pad 30 steps to the next mode:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>light</th>
+      <th>mode</th>
+      <th>what the keys do</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>red</td>
+      <td>free play</td>
+      <td>play as always</td>
+    </tr>
+    <tr>
+      <td>yellow</td>
+      <td>note repeat and arp</td>
+      <td>held drum keys strike together on every step; held keys of the keys sample, the granulator or the synth are played one after another</td>
+    </tr>
+    <tr>
+      <td>green</td>
+      <td>sequence</td>
+      <td>play at once and are recorded into a 16-beat pattern, which then repeats; more keys add to it</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The pattern goes on playing in red and yellow, so an arp can be played over it. Only green records keys and sound dials. While the pattern is stopped the light blinks, and the next press starts the pattern again without changing the mode.</p>
+
+<p>Steps and patterns follow the first loop, as every other loop does. Before there is a loop they follow the Link beat. Drums, the keys sample and the granulator start on the exact sample; the synth starts within 16 samples (0.3 ms), because it renders in blocks of 32. Keys that would drive pitch-lock (no synth, no sample on the key, granulator off) are not repeated or recorded.</p>
+
+<p>STOP ALL and CLEAR ALL stop the pattern and keep it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.</p>
+
+<h2 id="pad-38-the-dials-set-the-arp-and-the-pattern">Pad 38: the dials set the arp and the pattern</h2>
+
+<p>A tap puts the eight dials on the parameters below, and another tap gives them back; so does any FX bank pad or the synth gesture. A <strong>double tap</strong> (within 0.4 s) stops the arp, empties the pattern and sets every parameter back to its default. The dials stay where they were before the first tap.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>dial (CC)</th>
+      <th>in yellow, and in red with no pattern</th>
+      <th>in green, and in red with a pattern</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1 (48)</td>
+      <td>rate: 4, 2, 1, 2/3, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 beat; starts at 1/4 beat (sixteenths)</td>
+      <td>length: 1, 2, 3, 4, 6, 8, 12, 16 beats; starts at 16</td>
+    </tr>
+    <tr>
+      <td>2 (49)</td>
+      <td>gate: how much of the step a note lasts, 5 to 100%; starts at half</td>
+      <td>note length: a quarter to four times as played; the centre is as played</td>
+    </tr>
+    <tr>
+      <td>3 (50)</td>
+      <td>swing: every second step later, up to full triplet swing</td>
+      <td>swing</td>
+    </tr>
+    <tr>
+      <td>4 (51)</td>
+      <td>octaves, 1 to 4</td>
+      <td>quantise strength, from as played to exactly on the grid; starts at as played</td>
+    </tr>
+    <tr>
+      <td>5 (54)</td>
+      <td>direction: up, down, up and down, random, as played</td>
+      <td>quantise grid: 1, 1/2, 1/3, 1/4, 1/6, 1/8 beat; starts at 1/4</td>
+    </tr>
+    <tr>
+      <td>6 (55)</td>
+      <td>latch (upper half): released keys go on until the next chord</td>
+      <td>record on (upper half) or off</td>
+    </tr>
+    <tr>
+      <td>7 (57)</td>
+      <td>accent: notes off the beat get quieter</td>
+      <td>accent</td>
+    </tr>
+    <tr>
+      <td>8 (53)</td>
+      <td>transpose, 24 semitones down to 24 up; the centre is none</td>
+      <td>transpose</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Drum keys ignore octaves and transpose. Quantise, swing, note length and transpose change how the pattern plays and never what was recorded, so turning them back restores it.</p>
+
+<p>Dial moves are recorded too, and repeat with the pattern. In green that is every sound dial of every FX bank and of the synth. On the parameters page it is every dial except latch, length and record, whenever a pattern plays. Turning a dial that has a recorded move replaces the move from there on, for as long as the dial is turned. A pattern holds 512 notes and 1024 dial positions.</p>
+
+<p>Light: yellow while the dials are on this page. While a pattern plays it also flashes red on the pattern’s first beat and green on every fourth beat after it.</p>
+
+<h2 id="drum-button-a-double-tap-clears-all-25-drums">Drum button: a double tap clears all 25 drums</h2>
+
+<p>Two presses of the drum button (note 66) within 0.4 s, with no drum recorded in between, empty all 25 drum slots. A drum that is sounding fades out over 10 ms. The keys sample, stored sampler states and stored drums stay.</p>
 
 <h2 id="input-pads-14-and-22-processed-and-looped-or-passthrough-only">Input pads 14 and 22: processed-and-looped or passthrough-only</h2>
 

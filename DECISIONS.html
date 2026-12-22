@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d7d4bf37447680645e2c0e6283a20e638ac647f">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=39a898b2e1dd7dbc9638158de829926dfaa6791f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2403,6 +2403,36 @@ rule is live on the device only after a hardware witness.</p>
 <p>A save is written to <code class="language-plaintext highlighter-rouge">.saving-&lt;name&gt;</code>, every file and folder is synced, and the folder is renamed last. The next save removes what an interrupted one left. A performance takes the free arrangement button with the lowest number for stage 3, or the button of the oldest one shown when all ten are taken; nothing is deleted from the drive.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/performance-save</code> (CI, on tmpfs under the address and undefined-behaviour sanitizers, and on a loop-mounted FAT32 image): 20 loops and 10 sampler states; every loop file equals what the engine plays and every sample file equals the sampler’s audio, sample for sample; a save killed halfway leaves the earlier one readable; the pool gets every chunk back; the REC light is logged. The snapshot takes 32 blocks, the longest 3.1 µs on the x86 host. The cost on a Pi is not measured yet (stage 4).</p>
+
+<h2 id="adr-105--play-mode-on-pad-30-parameters-on-pad-38-2026-12-22-specsmc-420-arp-sequencermd">ADR-105 — Play mode on pad 30, parameters on pad 38 (2026-12-22, specs/mc-420-arp-sequencer.md)</h2>
+
+<p><strong>Context.</strong> The owner asked for a play-mode button beside the beat-quantise button and a parameters button next to that. All pads that touch pad 6 have a job: 5 is a looper, 7 the gate modifier, 14 an input, and the owner fixed 14 and 22.</p>
+
+<p><strong>Decision.</strong> The free pads of the same column take them: 30 and 38. Every controller that maps the 5 by 8 grid gets them without a change; nanoPAD2, X-TOUCH MINI and Mackie-style surfaces get them on spare buttons. A controller with no spare button that we know the number of is left alone rather than given a guess, so on those the feature is not reachable. The pattern plays on in red and yellow, because the owner’s green is “play a sequence then it repeats” and an arp over a running pattern needs both.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/play-mode</code>; <code class="language-plaintext highlighter-rouge">controller-profile-harness</code>, 36,464 checks over 73 profiles.</p>
+
+<h2 id="adr-106--notes-are-scheduled-on-the-audio-thread-from-the-loops-own-phase-2026-12-22-specsmc-420-arp-sequencermd">ADR-106 — Notes are scheduled on the audio thread from the loops’ own phase (2026-12-22, specs/mc-420-arp-sequencer.md)</h2>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">NoteSequencer</code> runs once per block on the audio thread and gives each note a sample offset. Its beat position is the master phase the loops read, so there is no second clock to drift. Before the first loop it follows the Link beat, and with no Link the groove tempo. A cursor marks how far it has played: a small step back repeats nothing, a small step forward plays what it passed at once, and a jump of a quarter beat or more lets go of what sounds and continues from the new place.</p>
+
+<p>The sampler splits its render at each offset. The synth renders three blocks ahead (ADR-078), so its notes are asked for that much earlier; Surge starts notes only at its 32-sample blocks, so they land up to 16 samples away. Nothing is added to the audio path, and with red and no pattern the sequencer costs one check per block.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/note-sequencer</code>: 30 minutes per rate with tempo changes, every step struck once, within one sample of the loop clock. <code class="language-plaintext highlighter-rouge">test/sequencer-voices</code>: a drum at each of the 64 offsets of a block, sample for sample; synth notes at most 16 samples off, against a stand-in synth.</p>
+
+<h2 id="adr-107--a-pattern-is-a-plain-value-with-dial-moves-as-results-2026-12-22-specsmc-420-arp-sequencermd">ADR-107 — A pattern is a plain value with dial moves as results (2026-12-22, specs/mc-420-arp-sequencer.md)</h2>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">NotePattern</code> (<code class="language-plaintext highlighter-rouge">src/dsp/note_pattern.h</code>) is about 9 KB with no pointers: 512 notes and 1024 dial points at 960 ticks per beat, and the 16 parameters. Copying it is storing it; <code class="language-plaintext highlighter-rouge">writePattern</code> and <code class="language-plaintext highlighter-rouge">readPattern</code> give the versioned bytes for a saved performance. Recorded dials hold the value the dial produced, not the turn, so a replay does not depend on where the knob stands. Notes are kept as played, and quantise, swing and length apply on playback.</p>
+
+<p>Stop all and clear all stop the pattern and keep it, because it belongs to the sampler state and the owner wants clear all to keep samples. Only the double tap on pad 38 empties it. Latch, length and record are settings and are not recorded as moves: a pattern that changes its own length or stops its own recording cannot be followed by a player.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/note-sequencer</code>: 100 passes through tempo changes and 10 ms stalls repeat the same 40 notes and 160 dial points; 300 random sessions leave no note hanging.</p>
+
+<h2 id="adr-108--a-double-tap-on-the-drum-button-clears-the-drums-2026-12-22-specsmc-420-arp-sequencermd">ADR-108 — A double tap on the drum button clears the drums (2026-12-22, specs/mc-420-arp-sequencer.md)</h2>
+
+<p><strong>Decision.</strong> Two presses within 400 ms, the window of the arrangement buttons, clear all 25 slots. A drum recorded between them cancels the double tap, so two quick takes in a row never erase the kit. The clear moves the keys sample to a silent bank as a state switch does (ADR-103): sounding drums fade over 10 ms, held keys play on unchanged, and every drum chunk returns to the pool.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/sequencer-voices</code>: 25 drums cleared, a held key identical sample for sample through the clear, no chunk lost.</p>
 
 
       </section>
