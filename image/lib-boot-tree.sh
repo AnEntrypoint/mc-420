@@ -92,7 +92,7 @@ boot_tree_fetch() {
   esac
 }
 
-boot_tree_fetch_rpi() {
+boot_tree_extract_alpine_rpi() {
   _work="$1"; _boot="$2"
   _tarball="alpine-rpi-${ALPINE_VERSION}-${ARCH}.tar.gz"
   _url="https://dl-cdn.alpinelinux.org/alpine/${ALPINE_BRANCH}/releases/${ARCH}/${_tarball}"
@@ -105,6 +105,11 @@ boot_tree_fetch_rpi() {
   fi
   mkdir -p "$_boot"
   tar -xzf "$_work/$_tarball" -C "$_boot"
+}
+
+boot_tree_fetch_rpi() {
+  _work="$1"; _boot="$2"
+  boot_tree_extract_alpine_rpi "$_work" "$_boot"
   if [ -n "${RT_BOOT_DIR:-}" ] && [ -f "$RT_BOOT_DIR/boot/vmlinuz-rpi" ]; then
     cp -a "$RT_BOOT_DIR"/. "$_boot"/
     echo "[boot-tree] PREEMPT_RT kernel $(cat "$RT_BOOT_DIR/boot/aloop-rt-kernel.release" 2>/dev/null) replaces the stock kernel, initramfs, modloop and device trees"
@@ -250,7 +255,7 @@ boot_tree_fix_opi_display() {
 
 boot_tree_fetch_alpine_opi() {
   _aw="$1"; _ab="$2"
-  boot_tree_fetch_rpi "$_aw" "$_aw/alpine-rpi" >/dev/null
+  boot_tree_extract_alpine_rpi "$_aw" "$_aw/alpine-rpi" >/dev/null
   mkdir -p "$_ab/opi-boot"
   cp "$_aw/alpine-rpi/boot/initramfs-rpi" "$_ab/opi-boot/initramfs-opi"
   cp -r "$_aw/alpine-rpi/apks" "$_ab/apks"

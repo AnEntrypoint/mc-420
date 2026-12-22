@@ -6,6 +6,7 @@ command="/opt/aloop/aloop"
 command_args="--config /etc/aloop.conf"
 output_log="/var/log/aloop.log"
 error_log="/var/log/aloop.log"
+respawn_delay=
 respawn_max=5
 respawn_period=60
 retry="SIGTERM/2/SIGKILL/2"
@@ -15,8 +16,11 @@ shared_pool="/dev/shm/aloop-pool"
 supervise_daemon_args="--env ALOOP_SHARED_POOL=$shared_pool"
 rc_ulimit="-l unlimited -r 95"
 depend() { need localmount; before autoap networking sshd; }
+aloop_pid() {
+	service_get_value child_pid
+}
 healthcheck() {
-	aloop_pid=$(service_get_value child_pid)
+	aloop_pid=$(aloop_pid)
 	if [ -n "$aloop_pid" ] && [ -r "/proc/$aloop_pid/stat" ]; then
 		case "$(sed 's/.*) //' "/proc/$aloop_pid/stat" | cut -c1)" in
 			T|t) return 1 ;;
@@ -25,6 +29,10 @@ healthcheck() {
 	status_file=/run/aloop/status.json
 	[ -f "$status_file" ] || return 0
 	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -lt 10 ]
+}
+unhealthy() {
+	aloop_pid=$(aloop_pid)
+	[ -z "$aloop_pid" ] || kill -CONT "$aloop_pid" 2>/dev/null || true
 }
 stop_post() {
 	rm -f "$shared_pool"
