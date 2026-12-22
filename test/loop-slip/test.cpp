@@ -73,6 +73,53 @@ double slipBeats(const Case& c) {
     const double half = loopLen * 0.5;
     return (folded(last - first + half, loopLen) - half) / kBeat;
 }
+
+struct EarlyStop { bool lengthExact; double worstSampleOffset; };
+
+EarlyStop stoppedEarly(double masterBeats, double loopBeats, double framesShort) {
+    auto pool = std::make_unique<aloop::SamplePool>();
+    pool->init(64u << 20);
+    auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
+    const double masterLen = masterBeats * kBeat, loopLen = loopBeats * kBeat;
+    const double kRamp = 4194304.0;
+    std::vector<float> phase(kN), in(kN), out(kN);
+    aloop::LoopEngine::Inputs inputs{};
+    inputs.masterPhase = phase.data();
+    inputs.prevFiltIn = in.data();
+    inputs.masterLen = (float)masterLen;
+    inputs.recordedBeats = (float)masterBeats;
+    inputs.effSpeed = 1.0f;
+    inputs.manualSpeed = 1.0f;
+    Controls ui;
+    engine->buildUserInterface(&ui);
+    auto set = [&](const char* name, double v) { *ui.zones.at(name) = (float)v; };
+    set("play", 1.0);
+    const long recordFrom = 1000, stopPress = recordFrom + (long)((loopLen - framesShort) / kN);
+    const long takeEnd = recordFrom + (long)(loopLen / kN) + 1;
+    const long blocks = takeEnd + (long)(3.0 * loopLen / kN);
+    const double armed = (double)recordFrom * kN;
+    EarlyStop result{false, 0.0};
+    for (long b = 0; b < blocks; b++) {
+        if (b == recordFrom) { set("finishreq", 0.0); set("rec", 1.0); }
+        if (b == stopPress) { set("finishtarget", loopLen); set("finishreq", 1.0); set("rec", 0.0); }
+        if (b == stopPress + 40) set("finishreq", 0.0);
+        const double at = (double)b * kN;
+        for (int i = 0; i < kN; i++) {
+            phase[(size_t)i] = (float)folded(at + i, masterLen);
+            in[(size_t)i] = (float)((at + i) / kRamp);
+        }
+        engine->compute(kN, inputs, out.data(), nullptr);
+        if (b < takeEnd + 10) continue;
+        for (int i = 0; i < kN; i++) {
+            const double intoLoop = folded(at + i - armed, loopLen);
+            if (intoLoop < 300.0) continue;
+            const double offset = std::fabs((double)out[(size_t)i] * kRamp - (armed + intoLoop));
+            if (offset > result.worstSampleOffset) result.worstSampleOffset = offset;
+        }
+    }
+    result.lengthExact = *ui.zones.at("writeidx") == (float)loopLen && *ui.zones.at("wraplen") == (float)loopLen;
+    return result;
+}
 }
 
 int main() {
@@ -92,6 +139,14 @@ int main() {
         const bool ok = std::fabs(slip) < 0.01;
         if (!ok) failed++;
         printf("%-52s slip %+.3f beats %s\n", c.name, slip, ok ? "ok" : "SLIPPED");
+    }
+    const double shortBy[] = {0.0, 3600.0, 12000.0, 38400.0, 90000.0};
+    for (const double framesShort : shortBy) {
+        const EarlyStop take = stoppedEarly(4, 8, framesShort);
+        const bool ok = take.lengthExact && take.worstSampleOffset <= 2.0;
+        if (!ok) failed++;
+        printf("8-beat take, stop pressed %5.0f frames early          length %s, worst sample %.2f off its place %s\n",
+               framesShort, take.lengthExact ? "exact" : "WRONG", take.worstSampleOffset, ok ? "ok" : "MOVED");
     }
     printf("loop-slip: %s\n", failed ? "FAIL" : "PASS");
     return failed ? 1 : 0;
