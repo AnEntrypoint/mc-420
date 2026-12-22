@@ -8,6 +8,7 @@ on:
       - 'src/dsp/note_sequencer.h'
       - 'src/dsp/sequencer_voices.h'
       - 'src/dsp/sampler/sampler.h'
+      - 'src/dsp/spsc_ring.h'
       - 'src/dsp/sample_pool.*'
       - 'src/control/play_mode.h'
       - 'src/control/play_pads.h'
