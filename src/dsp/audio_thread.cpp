@@ -11,6 +11,7 @@
 #include "alsa_device_select.h"
 #include "instrument_route.h"
 #include "capture_route.h"
+#include "output_mix.h"
 #include "duplex_servo.h"
 #include "playback_pacing.h"
 #include "../control/hardware_watchdog.h"
@@ -681,6 +682,9 @@ static void* worker(void*) {
     std::vector<float> looperSoloBuf[AudioThread::Telemetry::kLoopers];
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
+    std::vector<float> audGainBlock((size_t)N, 0.0f);
+    std::vector<float> masterBlock((size_t)N, 0.0f);
+    std::vector<float> cueBlock((size_t)N, 0.0f);
     float* fins[15] = {
         fin.data(), engineLoopSum.data(),
         freeXposeBuf.data(),
@@ -928,6 +932,10 @@ static void* worker(void*) {
                                                p.period, (double)g_cfg.sampleRate / N);
         };
         aloop::AdaptivePlaybackGate adaptiveGate = adaptiveGateFor(pacing);
+        auto gateFixedFor = [&](const PlaybackPacing& p) {
+            return p.gate >= aloop::playbackGateFrames(p.ring, N, g_cfg.playbackGateCeilingFrames);
+        };
+        bool gateFixed = gateFixedFor(pacing);
         g_telem.playbackGateSamples = (float)pacing.gate;
         const double kExpectedPeriodMs = (double)N / g_cfg.sampleRate * 1000.0;
         const double kStallMs = 5.0;
@@ -1009,7 +1017,7 @@ static void* worker(void*) {
             primePlayback(aloop::ringRefillFrames(pacing.ring, N, backlog));
         };
         auto observeGate = [&](int lateFrames, bool xrun) {
-            if (!adaptiveGate.observe(lateFrames, xrun)) return;
+            if (gateFixed || !adaptiveGate.observe(lateFrames, xrun)) return;
             pacing.gate = adaptiveGate.gate();
             pacing.setpoint = aloop::pacedSetpointFrames(pacing.gate, N);
             duplexServo.setSetpoint(pacing.setpoint);
@@ -1018,7 +1026,8 @@ static void* worker(void*) {
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
         while (g_running.load()) {
-            audioLoopCount().fetch_add(1, std::memory_order_relaxed);
+            std::atomic<uint64_t>& loopCount = audioLoopCount();
+            loopCount.store(loopCount.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
             if (g_instrumentRoute.hasStaged()) {
                 if (const InstrumentPcm* next = g_instrumentRoute.swapIfStaged()) {
                     cap = next->cap;
@@ -1027,6 +1036,7 @@ static void* worker(void*) {
                     duplexServo.setSetpoint(pacing.setpoint);
                     duplexServo.reset();
                     adaptiveGate = adaptiveGateFor(pacing);
+                    gateFixed = gateFixedFor(pacing);
                     g_telem.playbackGateSamples = (float)pacing.gate;
                     restartDuplex();
                     lostTime.streamBroke();
@@ -1045,7 +1055,7 @@ static void* worker(void*) {
             lastReadTs = nowTs;
             haveLastReadTs = true;
             pacedMs = 0.0;
-            const int lateFrames = aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
+            const int lateFrames = gateFixed ? 0 : aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
             pacedFrames = 0;
             discardCapture();
             timespec readStartTs; clock_gettime(CLOCK_MONOTONIC, &readStartTs);
@@ -1098,10 +1108,13 @@ static void* worker(void*) {
             rawFeedLen = N + dropCap;
             rawFeedWide = dropCap > 0;
             if (signalReportBlocks > 0) {
-                for (int i = 0; i < N * capCh; i++) {
-                    float a = std::fabs(capFloat[(size_t)i]);
-                    float& pk = signalCapPeak[i % capCh < 2 ? i % capCh : 1];
-                    if (a > pk) pk = a;
+                for (int i = 0; i < N; i++) {
+                    const float* frame = capFloat.data() + (size_t)i * capCh;
+                    for (int c = 0; c < capCh; c++) {
+                        float a = std::fabs(frame[c]);
+                        float& pk = signalCapPeak[c < 2 ? c : 1];
+                        if (a > pk) pk = a;
+                    }
                 }
             }
 
@@ -1195,11 +1208,14 @@ static void* worker(void*) {
                         if (looperTelemetryZones[lp].play) *looperTelemetryZones[lp].play = 0.0f;
                     }
                 }
+                auto holdConstant = [](std::vector<float>& buf, float value) {
+                    if (buf[0] != value) std::fill(buf.begin(), buf.end(), value);
+                };
                 for (int v = 0; v < kTransposeVoices; v++) {
-                    std::fill(xposeNoteBuf[v].begin(), xposeNoteBuf[v].end(), g_params->getBySlot(xposeNoteSlot[v]));
-                    std::fill(xposeGateBuf[v].begin(), xposeGateBuf[v].end(), g_params->getBySlot(xposeGateSlot[v]));
+                    holdConstant(xposeNoteBuf[v], g_params->getBySlot(xposeNoteSlot[v]));
+                    holdConstant(xposeGateBuf[v], g_params->getBySlot(xposeGateSlot[v]));
                 }
-                std::fill(freeXposeBuf.begin(), freeXposeBuf.end(), monitorFoldVal > 0.5f ? 1.0f : 0.0f);
+                holdConstant(freeXposeBuf, monitorFoldVal > 0.5f ? 1.0f : 0.0f);
                 float staticSemis = g_params->getBySlot(pitchSlot);
                 if (g_params->getBySlot(pitchbendEngagedSlot) > 0.5f) {
                     if (semisZone) *semisZone = staticSemis + g_params->getBySlot(pitchbendSlot);
@@ -1589,23 +1605,25 @@ static void* worker(void*) {
             float inPeak = 0.0f;
             const InstrumentPcm* routeNow = g_instrumentRoute.active();
             const bool ko2Instrument = routeNow && routeNow->ko2;
-            for (int i = 0; i < N; i++) {
-                if (inputRouteRamping) {
+            if (inputRouteRamping) {
+                for (int i = 0; i < N; i++) {
                     for (int c = 0; c < kApcInputRouteCount; c++) {
                         float& g = inputRecGain[c];
                         if (g < inputRecTarget[c])      { g += kFoldStepPerSample; if (g > inputRecTarget[c]) g = inputRecTarget[c]; }
                         else if (g > inputRecTarget[c]) { g -= kFoldStepPerSample; if (g < inputRecTarget[c]) g = inputRecTarget[c]; }
                     }
+                    const float* frame = capFloat.data() + (size_t)i * capCh;
+                    aloop::splitCaptureFrame(frame, capCh, kApcInputRouteCount, inputRecGain, ko2Instrument, fin[i], mixOnlyBuf[i], ko2RecordBuf[i]);
                 }
-                float fullAcc = 0.0f;
-                const float* frame = capFloat.data() + (size_t)i * capCh;
-                for (int c = 0; c < capCh; c++) fullAcc += frame[c];
-                float fullNorm = fullAcc / (float)capCh;
-                aloop::splitCaptureFrame(frame, capCh, kApcInputRouteCount, inputRecGain, ko2Instrument, fin[i], mixOnlyBuf[i], ko2RecordBuf[i]);
-                float a = fullNorm < 0 ? -fullNorm : fullNorm;
-                if (a > inPeak) inPeak = a;
+            } else {
+                aloop::splitCaptureBlock(capFloat.data(), N, capCh, kApcInputRouteCount, inputRecGain, ko2Instrument,
+                                         fin.data(), mixOnlyBuf.data(), ko2RecordBuf.data());
             }
-            if (ko2Instrument) {
+            inPeak = aloop::captureMeanPeak(capFloat.data(), N, capCh);
+            if (ko2Instrument && !inputRouteRamping && !rawFeedWide) {
+                std::copy(ko2RecordBuf.begin(), ko2RecordBuf.end(), rawKo2Cur.begin());
+                rawKo2CurLen = N;
+            } else if (ko2Instrument) {
                 const float* rawFrames = rawFeedWide ? capFloatWide.data() : capFloat.data();
                 for (int i = 0; i < rawFeedLen; i++) {
                     float rawFin = 0.0f, rawMix = 0.0f;
@@ -1632,7 +1650,15 @@ static void* worker(void*) {
                 static float glitchFoldGain = 0.0f;
                 float glitchFoldTarget = microrepeatDivVal > 0.5f ? 1.0f : 0.0f;
                 double blockFoldSum = 0.0;
-                for (int i = 0; i < N; i++) {
+                if (foldGain == foldTarget && glitchFoldGain == glitchFoldTarget) {
+                    const float combinedFold = std::min(1.0f, foldGain + glitchFoldGain);
+                    const float keep = 1.0f - combinedFold;
+                    for (int i = 0; i < N; i++) {
+                        fin[i] = fin[i] * keep + prevLoopSum[i] * combinedFold;
+                        loopKo2Buf[(size_t)i] = aloop::ko2LoopFeed(ko2RecordBuf[(size_t)i], foldGain);
+                    }
+                    blockFoldSum = (double)combinedFold * (double)N;
+                } else for (int i = 0; i < N; i++) {
                     if (foldGain < foldTarget)      { foldGain += kFoldStepPerSample; if (foldGain > foldTarget) foldGain = foldTarget; }
                     else if (foldGain > foldTarget) { foldGain -= kFoldStepPerSample; if (foldGain < foldTarget) foldGain = foldTarget; }
                     if (glitchFoldGain < glitchFoldTarget)      { glitchFoldGain += kFoldStepPerSample; if (glitchFoldGain > glitchFoldTarget) glitchFoldGain = glitchFoldTarget; }
@@ -1751,15 +1777,12 @@ static void* worker(void*) {
                 }
             }
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;
-            float stageDryMax = 0.0f;
-            for (int i = 0; i < N; i++) {
+            {
                 float anyVoice = 0.0f;
-                for (int v = 0; v < kTransposeVoices; v++) anyVoice += xposeGateBuf[v][(size_t)i];
+                for (int v = 0; v < kTransposeVoices; v++) anyVoice += xposeGateBuf[v][0];
                 if (anyVoice > 1.0f) anyVoice = 1.0f;
-                float dg = (1.0f - anyVoice) * (1.0f - g_telem.keysMultimode);
-                if (dg > stageDryMax) stageDryMax = dg;
+                g_telem.stageDryGate = std::max(0.0f, (1.0f - anyVoice) * (1.0f - g_telem.keysMultimode));
             }
-            g_telem.stageDryGate = stageDryMax;
             {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
@@ -1783,30 +1806,37 @@ static void* worker(void*) {
                 }
             }
             if (g_clipExporter) {
-                timespec clipTs; clock_gettime(CLOCK_MONOTONIC, &clipTs);
-                unsigned clipNowMs = (unsigned)(clipTs.tv_sec * 1000u + clipTs.tv_nsec / 1000000u);
-                if (g_clipExportTriggerPending.exchange(false, std::memory_order_relaxed)) {
+                if (g_clipExportTriggerPending.load(std::memory_order_relaxed) &&
+                    g_clipExportTriggerPending.exchange(false, std::memory_order_relaxed)) {
+                    timespec clipTs; clock_gettime(CLOCK_MONOTONIC, &clipTs);
+                    const unsigned clipNowMs = (unsigned)(clipTs.tv_sec * 1000u + clipTs.tv_nsec / 1000000u);
                     g_clipExporter->trigger(g_telem.looperHasContent, g_telem.looperWrapLen, clipNowMs);
                 }
-                for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
-                    g_clipExporter->pushBlock(lp, looperSoloBuf[lp].data(), N);
+                if (g_clipExporter->state() == ClipExportState::Capturing) {
+                    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
+                        g_clipExporter->pushBlock(lp, looperSoloBuf[lp].data(), N);
+                    }
+                    g_clipExporter->poll(0);
                 }
-                g_clipExporter->poll(clipNowMs);
                 g_telem.clipExportState = (int)g_clipExporter->state();
             }
-            std::copy(preFilterOutBuf.begin(), preFilterOutBuf.end(), cueWetBuf.begin());
             bool delayVerbActive = fxLoaded && delayVerbFx.hasPlugins() &&
                                    (delayVerbParamSlots[0].lastValue > 1e-4f ||
                                     delayVerbParamSlots[1].lastValue > 1e-4f);
-            if (delayVerbActive) delayVerbFx.process(cueWetBuf.data(), N);
+            if (delayVerbActive) {
+                std::copy(preFilterOutBuf.begin(), preFilterOutBuf.end(), cueWetBuf.begin());
+                delayVerbFx.process(cueWetBuf.data(), N);
+            }
+            float* const wetForPost = delayVerbActive ? cueWetBuf.data() : preFilterOutBuf.data();
+            postIns[0] = wetForPost;
+            postIns[1] = wetForPost;
             faustPost.compute(N, postIns, postOuts);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);
-            prevLoopSum = rawLoopSum;
-            prevFiltOut = rawFiltTap;
-            std::copy(ko2RecordBuf.begin(), ko2RecordBuf.end(), prevKo2RecordBuf.begin());
+            std::swap(prevKo2RecordBuf, ko2RecordBuf);
             std::swap(rawKo2Prev, rawKo2Cur);
             rawKo2PrevLen = rawKo2CurLen;
-            std::copy(loopKo2Buf.begin(), loopKo2Buf.end(), prevLoopKo2Buf.begin());
+            if (g_params) std::swap(prevLoopKo2Buf, loopKo2Buf);
+            else std::copy(loopKo2Buf.begin(), loopKo2Buf.end(), prevLoopKo2Buf.begin());
             clock_gettime(CLOCK_MONOTONIC, &t1);
             {
                 double workNs = (t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec);
@@ -1815,40 +1845,27 @@ static void* worker(void*) {
                 float& slot = g_telem.coreBusyPct[g_cfg.homeFxCore & 3];
                 slot = slot * 0.9f + (float)pct * 0.1f;
             }
-            float outPeak = 0.0f, masterPeak = 0.0f;
-            for (int i = 0; i < N; i++) {
-                if (audGainNow < g_telem.sustainGate) { audGainNow += kAudStepPerSample; if (audGainNow > g_telem.sustainGate) audGainNow = g_telem.sustainGate; }
-                else if (audGainNow > g_telem.sustainGate) { audGainNow -= kAudStepPerSample; if (audGainNow < g_telem.sustainGate) audGainNow = g_telem.sustainGate; }
-                float masterSample = (rawLoopSum[i] * loopDirectGateNow + inputFxOut[i] + mixOnlyBuf[i]) * audGainNow;
-                float cueSample = fout[i] + mixOnlyBuf[i];
-
-                float* outFrame = playFloat.data() + (size_t)i * playCh;
-                outFrame[0] = masterSample;
-                g_debugTap.push(masterSample, synthBuf[(size_t)i], rawLoopSum[i] * loopDirectGateNow * audGainNow, inputFxOut[i] * audGainNow);
-                if (playCh > 1) outFrame[1] = stereoOut ? masterSample : cueSample;
-                for (int c = 2; c < playCh; c++) outFrame[c] = cueSample;
-
-                if (otgReady) {
-                    float mv16 = masterSample * 32768.0f;
-                    int16_t ms16 = (int16_t)(mv16 > 32767 ? 32767 : (mv16 < -32768 ? -32768 : mv16));
-                    otgBuf[(size_t)i * wireCh + 0] = ms16;
-                    otgBuf[(size_t)i * wireCh + 1] = ms16;
-                    for (int c = 2; c < wireCh; c++) {
-                        otgBuf[(size_t)i * wireCh + c] = ms16;
-                    }
+            {
+                float* const gain = audGainBlock.data();
+                float* const master = masterBlock.data();
+                float* const cue = cueBlock.data();
+                aloop::rampGainBlock(audGainNow, g_telem.sustainGate, kAudStepPerSample, gain, N);
+                aloop::mixMasterBlock(rawLoopSum.data(), loopDirectGateNow, inputFxOut.data(), mixOnlyBuf.data(), gain, master, N);
+                aloop::sumBlock(fout.data(), mixOnlyBuf.data(), cue, N);
+                if (g_debugTap.recording()) {
+                    for (int i = 0; i < N; i++)
+                        g_debugTap.push(master[i], synthBuf[(size_t)i], rawLoopSum[(size_t)i] * loopDirectGateNow * gain[i], inputFxOut[(size_t)i] * gain[i]);
                 }
-                float a = cueSample < 0 ? -cueSample : cueSample;
-                float b = masterSample < 0 ? -masterSample : masterSample;
-                if (a > outPeak) outPeak = a;
-                if (b > masterPeak) masterPeak = b;
+                aloop::interleaveOutput(master, stereoOut ? master : cue, cue, playFloat.data(), N, playCh);
+                if (otgReady) aloop::mirrorToInt16(master, otgBuf.data(), N, wireCh);
+                g_telem.outPeak = aloop::absPeakBlock(cue, N);
+                g_telem.masterPeak = aloop::absPeakBlock(master, N);
             }
             if (g_telem.synthLate != tapLateSeen) {
                 tapLateSeen = g_telem.synthLate;
                 g_debugTap.mark(DebugTap::kLateSynth);
             }
             g_debugTap.endBlock();
-            g_telem.outPeak = outPeak;
-            g_telem.masterPeak = masterPeak;
 #endif
 
             snd_pcm_sframes_t playDelayFrames = 0;
@@ -1907,7 +1924,13 @@ static void* worker(void*) {
                 }
             }
             if (w >= 0) observeGate(lateFrames, false);
-            std::copy(playFloat.begin(), playFloat.end(), playLast.begin());
+            std::swap(playFloat, playLast);
+#ifdef ALOOP_HAVE_FAUST_LOOP
+            std::swap(prevLoopSum, rawLoopSum);
+            std::swap(prevFiltOut, rawFiltTap);
+            postOuts[1] = rawLoopSum.data();
+            postOuts[2] = rawFiltTap.data();
+#endif
             captureXrunLastBlock = false;
             if (w >= 0 && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) == 0) aloop::firstAudioBlockNs().store(aloop::bootMarkNs(), std::memory_order_relaxed);
 

@@ -1,0 +1,38 @@
+name: audio-kernels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/dsp/output_mix.h'
+      - 'src/dsp/capture_route.h'
+      - 'test/output-mix/**'
+      - '.github/workflows/audio-kernels.yml'
+  workflow_dispatch:
+
+jobs:
+  kernels:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y valgrind
+
+      - name: Block output and capture kernels match the per-sample loops
+        run: |
+          for opt in -O2 -O3 "-O3 -mcpu=cortex-a53" "-O3 -mcpu=cortex-a76"; do
+            g++ -std=c++17 -Wall -Wextra -Werror $opt -o output-mix test/output-mix/test.cpp
+            echo "$opt: $(./output-mix)"
+          done
+
+      - name: Instructions per 128-frame block, per-sample loops against block kernels
+        run: |
+          g++ -std=c++17 -O3 -mcpu=cortex-a53 -o output-mix-bench test/output-mix/bench.cpp
+          for mode in per-sample block; do
+            refs=$(valgrind --tool=callgrind --callgrind-out-file=/dev/null ./output-mix-bench "$mode" 20000 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g')
+            echo "$mode: $(( refs / 20000 )) instructions per block"
+          done
