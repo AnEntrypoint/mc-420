@@ -889,6 +889,20 @@ void ApcGrid::savePerformance(ParamStore& ps, AudioThread* audio, const NotePatt
     store->save(c);
 }
 
+void ApcGrid::placeFactoryKits(PerformanceStore& store, Sampler* sampler) {
+    const uint32_t fresh = store.kitsReady() & ~m_kitsPlaced;
+    if (fresh == 0 || !sampler) return;
+    for (int k = 0; k < kFactoryKits; k++) {
+        if (!(fresh >> k & 1u)) continue;
+        m_kitsPlaced |= 1u << k;
+        const int button = gridPresetIndex(kApcRows - 1 - k, kKitColumn);
+        if (m_presets.hasArrangement(button) || m_presets.hasState(button) || m_presets.drum(button) >= 0) continue;
+        m_presets.restore(button, false, 0, true, -1);
+        m_stateSound[button] = store.kit(k).sound;
+        sampler->offerState(button, store.kit(k).bank);
+    }
+}
+
 void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     PerformanceStore* const store = AudioThread::performances();
     if (!store) return;
@@ -902,6 +916,7 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
     const int doomed = m_performanceButtons.heldLongEnoughToRemove(now_ms);
     if (doomed >= 0 && (store->savedButtons() >> doomed & 1u)) store->remove(doomed);
     m_savedPerformances = store->savedButtons();
+    placeFactoryKits(*store, audio ? audio->sampler() : nullptr);
     const PerformanceLoad load = store->loadState();
     if (load == PerformanceLoad::Failed) {
         m_failedLoads++;
@@ -914,6 +929,7 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
 void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
+    m_kitsPlaced = ~0u;
     dropLoops(now_ms, ps, audio);
     for (int lp = 0; lp < kLooperCount; lp++) {
         setLooper(ps, lp, LooperField::Erase, 0.0f);

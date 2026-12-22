@@ -51,7 +51,7 @@ public:
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
                   EV_REC_START, EV_REC_STOP, EV_SUSTAIN,
                   EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR,
-                  EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR,
+                  EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR, EV_STATE_ADOPT,
                   EV_CLEAR_DRUMS };
 
     struct TimedNote {
@@ -159,14 +159,15 @@ public:
         m_evHead = 0;
         m_evTail = 0;
 
-        m_ampAttackMs     = 0.0f;
-        m_ampDecayMs      = 50.0f;
-        m_ampSustainLevel = 1.0f;
-        m_ampReleaseMs    = 1000.0f / 48.0f;
-        m_filterAttackMs     = 0.0f;
-        m_filterDecayMs      = 0.0f;
-        m_filterSustainLevel = 1.0f;
-        m_filterReleaseMs    = 0.0f;
+        const Envelopes usual;
+        m_ampAttackMs     = usual.ampAttackMs;
+        m_ampDecayMs      = usual.ampDecayMs;
+        m_ampSustainLevel = usual.ampSustain;
+        m_ampReleaseMs    = usual.ampReleaseMs;
+        m_filterAttackMs     = usual.filterAttackMs;
+        m_filterDecayMs      = usual.filterDecayMs;
+        m_filterSustainLevel = usual.filterSustain;
+        m_filterReleaseMs    = usual.filterReleaseMs;
         _recomputeFilterEngaged();
         _rebuildFilterAlphaTable();
 
@@ -244,6 +245,13 @@ public:
         m_fadingBanks = true;
     }
 
+    void offerState(int slot, Bank &bank)
+    {
+        if (!_validStateSlot(slot)) return;
+        m_offered[slot].store(&bank, std::memory_order_release);
+        pushEvent(EV_STATE_ADOPT, slot, 0);
+    }
+
     void shareStoredDrum(int slot, Clip &out) const { if (_validPresetSlot(slot)) out.shareFrom(m_preset[slot]); }
     bool stateFilled(int slot) const { return _validStateSlot(slot) && (m_stateFilled.load(std::memory_order_acquire) >> slot & 1u); }
     uint32_t stateFilledMask() const { return m_stateFilled.load(std::memory_order_relaxed); }
@@ -266,8 +274,8 @@ public:
     void setAmpReleaseMs(float ms) { m_ampReleaseMs = _clampMs(ms); }
 
     struct Envelopes {
-        float ampAttackMs, ampDecayMs, ampSustain, ampReleaseMs;
-        float filterAttackMs, filterDecayMs, filterSustain, filterReleaseMs;
+        float ampAttackMs = 0.0f, ampDecayMs = 50.0f, ampSustain = 1.0f, ampReleaseMs = 1000.0f / 48.0f;
+        float filterAttackMs = 0.0f, filterDecayMs = 0.0f, filterSustain = 1.0f, filterReleaseMs = 0.0f;
     };
 
     Envelopes envelopes() const
@@ -1456,6 +1464,15 @@ private:
         m_stateFilled.fetch_or(1u << slot, std::memory_order_release);
     }
 
+    void _adoptState(int slot)
+    {
+        if (!_validStateSlot(slot)) return;
+        Bank *offered = m_offered[slot].exchange(nullptr, std::memory_order_acquire);
+        if (!offered) return;
+        m_state[slot].swap(*offered);
+        m_stateFilled.fetch_or(1u << slot, std::memory_order_release);
+    }
+
     void _clearState(int slot)
     {
         if (!_validStateSlot(slot)) return;
@@ -1578,6 +1595,7 @@ private:
                 case EV_STATE_STORE:  _storeState(note);   break;
                 case EV_STATE_APPLY:  _applyState(note);   break;
                 case EV_STATE_CLEAR:  _clearState(note);   break;
+                case EV_STATE_ADOPT:  _adoptState(note);   break;
                 case EV_CLEAR_DRUMS:  _clearDrums();       break;
                 default: break;
             }
@@ -1590,6 +1608,7 @@ private:
     bool     m_fadingBanks = false;
     Bank     m_state[STATE_SLOTS];
     std::atomic<uint32_t> m_stateFilled{0};
+    std::atomic<Bank *> m_offered[STATE_SLOTS] = {};
     std::atomic<uint32_t> m_stateSwitches{0};
     std::atomic<uint32_t> m_stateMaxUs{0};
 

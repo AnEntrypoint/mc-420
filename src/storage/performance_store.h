@@ -19,6 +19,13 @@ namespace aloop {
 
 constexpr int kPerformanceButtons = 10;
 constexpr const char* kPerformancesFolder = "aloop-performances";
+constexpr int kFactoryKits = 5;
+constexpr const char* kFactoryKitNames[kFactoryKits] = { "edm", "psytrance", "lofi", "boombap", "percussive" };
+
+struct FactoryKit {
+    Sampler::Bank bank;
+    SamplerSound sound;
+};
 
 struct ButtonContent {
     bool hasArrangement = false;
@@ -64,7 +71,7 @@ int buttonForNewPerformance(const std::vector<SavedPerformance>& saved);
 
 class PerformanceStore {
 public:
-    PerformanceStore(std::string mountPoint, int sampleRate);
+    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {});
     ~PerformanceStore();
 
     bool save(const PerformanceControls& controls);
@@ -80,6 +87,8 @@ public:
     const PerformanceControls& loadedControls() const { return m_snapshot->controls; }
     void adopt(const LooperParamSlots& slots);
     const LooperParamSlots& looperSlots() const { return m_looperSlots; }
+    uint32_t kitsReady() const { return m_kitsReady.load(std::memory_order_acquire); }
+    FactoryKit& kit(int k) { return m_kits[k]; }
     void acknowledgeFailedLoad();
     void releaseAdopted();
     AdoptStep adoptBlock(LoopEngine& loops, Sampler* sampler, int frames);
@@ -113,10 +122,15 @@ private:
     static constexpr uint32_t kLoadRequested = 8u;
     static constexpr uint32_t kRemoveRequested = 16u;
     static constexpr uint32_t kReleaseRequested = 32u;
+    static constexpr uint32_t kKitsRequested = 64u;
     static constexpr int kLongestFadeFrames = 960;
+    static constexpr int kKitDelayFrames = 48000;
+    static constexpr int kKitSearches = 60;
 
     bool busy() const { return status().running() || loadState() != PerformanceLoad::Idle || m_removing.load(std::memory_order_acquire); }
     void listSaved();
+    void searchKits();
+    void requestKitsOnceAudioRuns();
     std::string folderOnButton(int button) const;
     bool readPerformance(const std::string& folder);
     bool readTake(const std::string& folder, const JsonValue& entry);
@@ -136,6 +150,11 @@ private:
     std::string m_mountPoint;
     int m_sampleRate;
     std::unique_ptr<Snapshot> m_snapshot;
+    std::vector<std::string> m_kitFolders;
+    FactoryKit m_kits[kFactoryKits];
+    std::atomic<uint32_t> m_kitsReady{0};
+    int m_kitSearchesLeft = 0;
+    int m_kitDelayFrames = 0;
     std::vector<SavedPerformance> m_saved;
     std::atomic<uint32_t> m_savedButtons{0};
     std::atomic<PerformanceLoad> m_load{PerformanceLoad::Idle};

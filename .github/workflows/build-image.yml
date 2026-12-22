@@ -11,6 +11,7 @@ on:
       - 'src/**'
       - 'dsp/**'
       - 'config/**'
+      - 'assets/factory-kits/**'
       - '.github/workflows/build-image.yml'
       - '!docs/**'
       - '!**/*.md'

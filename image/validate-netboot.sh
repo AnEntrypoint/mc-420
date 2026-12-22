@@ -83,6 +83,9 @@ if [ -f "$DIR/cmdline.txt" ]; then
   fi
 else bad "missing cmdline.txt"; fi
 
+_kits=$(tar -tf "$DIR/factory-kits.tar" 2>/dev/null | grep -c '/kit.json$' || true)
+[ "$_kits" = 5 ] && ok "factory-kits.tar holds the five drum kits" || bad "factory-kits.tar holds $_kits of the five drum kits"
+
 if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   ok "apkovl present in netboot root (fetchable over TFTP)"
   INV=$(tar -tzf "$DIR/aloop.apkovl.tar.gz" 2>/dev/null || true)

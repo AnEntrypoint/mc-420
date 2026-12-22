@@ -832,7 +832,8 @@ static void* worker(void*) {
     g_usbRecorderOwner = std::make_unique<UsbRecorder>(g_cfg.usbMountPoint, g_cfg.sampleRate, g_cfg.usbChunkMinutes, g_cfg.usbChunkCount);
     if (g_cfg.usbRecordEnabled) g_usbRecorder = g_usbRecorderOwner.get();
 
-    g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate);
+    g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate,
+        std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" });
     g_performanceStore.store(g_performanceStoreOwner.get(), std::memory_order_release);
 
 #ifdef ALOOP_HAVE_ALSA

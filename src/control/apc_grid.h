@@ -300,6 +300,9 @@ private:
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void savePerformance(ParamStore& ps, AudioThread* audio, const NotePattern* livePattern);
+    static constexpr int kKitColumn = 1;
+    uint32_t m_kitsPlaced = 0;
+    void placeFactoryKits(PerformanceStore& store, Sampler* sampler);
 
     uint8_t m_microRepeatDiv = 0;
     bool m_shift = false;

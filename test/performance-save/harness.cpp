@@ -403,6 +403,48 @@ int main(int argc, char** argv) {
     }
     expect(samplePool().freeChunks() == freeBefore, "loading and leaving a performance loses no chunk");
 
+    {
+        const std::string kitRoot = "assets/factory-kits";
+        PerformanceStore atBoot(mount, 48000, { "/nowhere/*/factory-kits", kitRoot });
+        Rig rig2;
+        while (atBoot.kitsReady() != (1u << kFactoryKits) - 1u && rig2.clock < 48000L * 120) {
+            rig2.block(0);
+            atBoot.captureBlock(*rig2.loops, rig2.sampler.get(), rig2.masterPhase);
+            if (rig2.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        expect(atBoot.kitsReady() == (1u << kFactoryKits) - 1u, "all five factory kits are read once the audio has run for a second");
+        std::printf("the five kits hold %.1f MB of the sample pool\n", (double)(freeBefore - samplePool().freeChunks()) * SamplePool::kChunkSamples * 4.0 / 1e6);
+        for (int k = 0; k < kFactoryKits; k++) {
+            const int button = 2 * (4 - k) + 1;
+            rig2.sampler->offerState(button, atBoot.kit(k).bank);
+            rig2.sampler->setEnvelopes(atBoot.kit(k).sound.envelopes);
+            rig2.sampler->pushEvent(Sampler::EV_STATE_APPLY, button, 0);
+            for (int i = 0; i < 40; i++) rig2.block(0);
+            int silent = 0, loudest = 0;
+            auto play = [&](std::vector<int> notes, int blocks) {
+                int peak = 0;
+                for (const int n : notes) rig2.sampler->pushEvent(Sampler::EV_NOTE_ON, n, 127);
+                for (int i = 0; i < blocks; i++) {
+                    rig2.block(0);
+                    for (const int v : rig2.samplerOut) peak = std::max(peak, std::abs(v));
+                }
+                for (const int n : notes) rig2.sampler->pushEvent(Sampler::EV_NOTE_OFF, n, 0);
+                return peak;
+            };
+            for (int key = 0; key < Sampler::NUM_DRUM; key++) silent += play({ Sampler::BASE_NOTE + key }, 100) < 300;
+            silent += play({ 84 }, 200) < 300;
+            for (int i = 0; i < 2000; i++) rig2.block(0);
+            for (const int kick : { 48, 59 }) for (const int snare : { 50, 51, 62, 64 }) for (const int bass : { 70, 71 }) {
+                loudest = std::max(loudest, play({ kick, snare, bass }, 400));
+                for (int i = 0; i < 1600; i++) rig2.block(0);
+            }
+            std::printf("%s: kick, snare and bass at full velocity peak at %.2f dBFS\n", kFactoryKitNames[k], 20.0 * std::log10(loudest / 32768.0));
+            expect(silent == 0, "all 25 drums and the keys sound");
+            expect(loudest > 8000 && loudest <= 32767, "kick, snare and bass at full velocity stay under full scale");
+        }
+    }
+    expect(samplePool().freeChunks() == freeBefore, "the kits' chunks all come back");
+
     const pid_t victim = fork();
     if (victim == 0) {
         PerformanceStore dying(mount, 48000);
