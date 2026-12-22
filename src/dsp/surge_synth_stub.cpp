@@ -10,6 +10,8 @@ bool SurgeSynth::init(float, int) { return false; }
 bool SurgeSynth::startWorker(int, int, int) { return false; }
 void SurgeSynth::noteOn(int, int) {}
 void SurgeSynth::noteOff(int) {}
+void SurgeSynth::scheduleNoteOn(int, int, int) {}
+void SurgeSynth::scheduleNoteOff(int, int) {}
 void SurgeSynth::allNotesOff() {}
 void SurgeSynth::pitchBend(int) {}
 void SurgeSynth::modWheel(int) {}
