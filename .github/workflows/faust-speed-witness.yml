@@ -7,6 +7,7 @@ on:
       - 'tools/faust-sites/**'
       - 'test/faust-speed/**'
       - '.github/workflows/faust-speed-witness.yml'
+      - '.github/workflows/build-binary.yml'
   workflow_dispatch:
     inputs:
       baseline:
