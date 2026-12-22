@@ -1,7 +1,9 @@
 #ifndef ALOOP_TELEMETRY_H
 #define ALOOP_TELEMETRY_H
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace aloop {
 
@@ -22,13 +24,18 @@ BeatPadMark beatPadMark();
 
 class Telemetry {
 public:
-    void start(int udpPort = 4445, const AudioThread* audioOrNull = nullptr);
+    void start(int udpPort = 4445, const AudioThread* audioOrNull = nullptr, const std::string& runDir = "/run/aloop");
     void stop();
 
-    void publish();
+    int queryFd() const;
+    void answerQueries();
+    void refreshStatusFile();
 
 private:
+    size_t buildStatus(char* json, size_t jsonCapacity) const;
+
     const AudioThread* audio_ = nullptr;
+    int64_t lastStatusFileMs_ = -1;
 };
 
 }

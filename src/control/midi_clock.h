@@ -2,16 +2,17 @@
 #define ALOOP_MIDI_CLOCK_H
 
 #include "clock_follower.h"
+#include "clock_routing.h"
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <pthread.h>
+#include <vector>
 
 struct _snd_rawmidi;
 
 namespace aloop {
-
-class LinkBridge;
 
 struct MidiClockStats {
     int      outputs = 0;
@@ -25,10 +26,19 @@ MidiClockStats midiClockStats();
 
 void wakeClockPorts();
 
+struct MidiClockWiring {
+    std::function<ClockTimeline()> timeline;
+    std::function<int()> controlSurfaceCard;
+    std::function<int()> ko2Card;
+    std::function<std::vector<ClockPort>(int surfaceCard, int ko2Card)> outputs;
+};
+
 class MidiClock {
 public:
-    void start(LinkBridge* link, int audioPriority);
+    void start(MidiClockWiring wiring, int audioPriority);
     void stop();
+
+    void setLeadMicros(int64_t leadMicros) { leadMicros_.store(leadMicros, std::memory_order_relaxed); }
 
 private:
     static constexpr int kMaxOutputs = 8;
@@ -38,6 +48,7 @@ private:
         std::atomic<Slot> state{Slot::Empty};
         _snd_rawmidi*     port = nullptr;
         int               card = -1;
+        int               subdevice = 0;
         ClockFollower     follower;
         int64_t           retryAt = 0;
     };
@@ -49,7 +60,8 @@ private:
     void followPorts(int surfaceCard, int ko2Card);
     int64_t serve(Output& out, int64_t now);
 
-    LinkBridge*       link_ = nullptr;
+    MidiClockWiring   wiring_;
+    std::atomic<int64_t> leadMicros_{0};
     int               audioPriority_ = 0;
     pthread_t         clockThread_{};
     pthread_t         portsThread_{};

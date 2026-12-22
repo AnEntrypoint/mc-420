@@ -51,6 +51,8 @@ void RemoteControl::start(int udpPort, const std::string& token) {
 
 void RemoteControl::stop() { if (g_sock >= 0) { close(g_sock); g_sock = -1; } }
 
+int RemoteControl::fd() const { return g_sock; }
+
 namespace {
 
 size_t readLogBytesSinceLastPoll(char* buf, size_t maxBytes) {

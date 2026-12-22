@@ -10,6 +10,7 @@ public:
     void start(int udpPort, const std::string& tokenOrEmptyToDisable);
     void stop();
 
+    int fd() const;
     void poll();
 
 private:
