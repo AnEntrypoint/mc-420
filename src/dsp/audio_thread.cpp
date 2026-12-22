@@ -8,6 +8,7 @@
 #include "boot_marks.h"
 #include "loop_engine.h"
 #include "looper_desk.h"
+#include "arm_lead.h"
 #include "pitch_lock_guard.h"
 #include "alsa_device_select.h"
 #include "instrument_route.h"
@@ -651,6 +652,9 @@ static void* worker(void*) {
     const float blockSeconds = (float)N / (float)g_cfg.sampleRate;
     int64_t audioSampleCount = 0;
     int64_t armSampleOfLooper[AudioThread::Telemetry::kLoopers] = {};
+    ArmLeads armLeads;
+    double recordEndOfComputedBlockMicros = 0.0;
+    PhrasePosition nextBlockPhrase{};
     bool recWasOnLooper[AudioThread::Telemetry::kLoopers] = {};
     double lastTakeSpanSamples = 0.0;
     uint64_t lastTakeArmLocal = 0;
@@ -761,7 +765,6 @@ static void* worker(void*) {
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) sidechainSrcSlot[lp] = -1;
     int hasContentSlot[AudioThread::Telemetry::kLoopers];
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) hasContentSlot[lp] = -1;
-    int clearAllSlot = -1;
     int halfSpeedSlot = -1;
     int doubleSpeedSlot = -1;
     int stopAllSlot = -1;
@@ -1196,6 +1199,7 @@ static void* worker(void*) {
             snd_pcm_sframes_t capDelayFrames = 0;
             int64_t lostFrames = 0;
             double blockOutputMicros = (double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec * 1e-3;
+            double recordFirstMicros = 0.0;
             if (cap) {
                 lateFrames = gateFixed || !duplex ? 0 : aloop::captureLateFrames(captureBacklogFrames(), N, pacing.period, pacedFrames);
                 pacedFrames = 0;
@@ -1242,6 +1246,7 @@ static void* worker(void*) {
                 const QueueNow capNow = queueNow(cap);
                 capBacklog = capNow.frames;
                 capDelayFrames = capNow.delay;
+                if (capNow.micros > 0.0) recordFirstMicros = capNow.micros - (double)(capBacklog + r) * 1e6 / g_cfg.sampleRate;
                 if (capNow.micros > 0.0) lostFrames = lostTime.settle(capNow.micros * 1e-6 * g_cfg.sampleRate - capBacklog, audioSampleCount);
                 if (!play && capNow.running) {
                     blockClock.observe(framesTimed, capNow.micros - (double)(capBacklog + r) * 1e6 / g_cfg.sampleRate);
@@ -1285,6 +1290,7 @@ static void* worker(void*) {
                 const int trimSamples = g_cfg.latencyTrimSamples + g_liveLatencyTrimSamples.load(std::memory_order_relaxed);
                 blockOutputMicros = blockClock.microsAt(framesTimed) + kDacShareOfLatencyTrim * (double)trimSamples * 1e6 / g_cfg.sampleRate;
             }
+            if (!cap) recordFirstMicros = blockOutputMicros;
             g_telem.blockOutputUs = blockOutputMicros;
             g_telem.outputLatencyUs = blockOutputMicros - ((double)nowTs.tv_sec * 1e6 + (double)nowTs.tv_nsec * 1e-3);
             if (signalReportBlocks > 0) {
@@ -1304,10 +1310,12 @@ static void* worker(void*) {
             int masterLooper = 0;
             float recordedBpmVal = 0.0f;
             AdoptStep adoption = AdoptStep::None;
+            int adoptedAtFrame = 0;
             if (g_params) {
                 if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
-                    adoption = store->adoptBlock(loopEngine, g_sampler, N);
+                    adoption = store->adoptBlock(loopEngine, g_sampler, N, nextBlockPhrase);
                     if (adoption == AdoptStep::Adopted) {
+                        adoptedAtFrame = store->adoptedAtFrame();
                         const PerformanceControls& loaded = store->loadedControls();
                         const LooperParamSlots& slots = store->looperSlots();
                         for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
@@ -1354,6 +1362,7 @@ static void* worker(void*) {
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
                 looperDesk.beginBlock(loopEngine, N);
+                armLeads.take(looperDesk, recordFirstMicros, g_cfg.sampleRate, N);
                 if (fxLoaded) for (int k = 0; k < kDelayVerbControls; k++) {
                     DelayVerbParamSlot& dp = delayVerbParamSlots[k];
                     if (dp.slot < 0) continue;
@@ -1366,7 +1375,6 @@ static void* worker(void*) {
                 }
                 if (slotProbeEpoch != g_params->count) {
                     slotProbeEpoch = g_params->count;
-                    if (clearAllSlot < 0) clearAllSlot = g_params->getSlot("cmd/clearall");
                     if (halfSpeedSlot < 0) halfSpeedSlot = g_params->getSlot("cmd/halfspeed");
                     if (doubleSpeedSlot < 0) doubleSpeedSlot = g_params->getSlot("cmd/doublespeed");
                     if (stopAllSlot < 0) stopAllSlot = g_params->getSlot("cmd/stopall");
@@ -1387,12 +1395,7 @@ static void* worker(void*) {
                         if (dp.slot < 0) dp.slot = g_params->getSlot(dp.target);
                     }
                 }
-                bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
-                clearAllNow = clearAllHeld || adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
-                if (clearAllHeld) {
-                    g_params->setBySlot(masterLenSlot, 0.0f);
-                    g_params->setBySlot(recordedBpmSlot, 0.0f);
-                }
+                clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);
@@ -1429,12 +1432,15 @@ static void* worker(void*) {
             {
                 audioSampleCount += N;
                 g_telem.audioSampleCount = (uint64_t)audioSampleCount;
+                g_telem.writeIdxMicros = recordEndOfComputedBlockMicros;
+                g_telem.armLeadSamples = armLeads.last();
+                g_telem.armLeadsClamped = armLeads.clamped();
                 for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
                     auto& tz = looperTelemetryZones[lp];
                     g_telem.looperRec[lp]      = tz.rec      && *tz.rec > 0.5f;
                     const bool recNow = g_telem.looperRec[lp];
                     if (recNow && !recWasOnLooper[lp]) {
-                        armSampleOfLooper[lp] = audioSampleCount;
+                        armSampleOfLooper[lp] = audioSampleCount - armLeads.pendingLead(lp);
                     }
                     if (!recNow && recWasOnLooper[lp]) {
                         lastTakeSpanSamples = (double)(audioSampleCount - armSampleOfLooper[lp]);
@@ -1464,7 +1470,7 @@ static void* worker(void*) {
                 }
             }
             if (adoption == AdoptStep::Adopted) {
-                armSampleOfLooper[0] = audioSampleCount;
+                armSampleOfLooper[0] = audioSampleCount + adoptedAtFrame;
             }
             g_telem.monitorMode = g_params && monitorFoldVal > 0.5f;
             g_telem.glitchEngaged = g_params && microrepeatDivVal > 0.5f;
@@ -1568,6 +1574,7 @@ static void* worker(void*) {
                     const int64_t pressSample = armSampleOfLooper[masterLooper];
                     const double samplesSincePress = (double)(audioSampleCount - pressSample);
                     masterPhaseSamples = std::fmod(samplesSincePress, (double)masterLen);
+                    if (masterPhaseSamples < 0.0) masterPhaseSamples += (double)masterLen;
                     g_telem.createAudioSamples = (double)audioSampleCount;
                     g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;
@@ -1703,6 +1710,9 @@ static void* worker(void*) {
                     g_telem.masterPhaseSamples = 0.0;
                     g_telem.linkPhaseErrBeats = 0.0f;
                 }
+                nextBlockPhrase = masterLen > 0.0f
+                    ? PhrasePosition{ masterPhaseSamples + (double)N * masterPhaseSlope, (double)masterLen, masterPhaseSlope }
+                    : PhrasePosition{};
 
                 grooveFreeBeatPos += (double)N / grooveBeatLen;
                 if (grooveFreeBeatPos > 1.0e9) grooveFreeBeatPos = std::fmod(grooveFreeBeatPos, 4.0);
@@ -1991,7 +2001,9 @@ static void* worker(void*) {
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f };
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
+                armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
+                recordEndOfComputedBlockMicros = recordFirstMicros > 0.0 ? recordFirstMicros + (double)(N - 1) * 1e6 / g_cfg.sampleRate : 0.0;
                 looperDesk.noteMasterPhase(masterPhaseBuf[(size_t)N - 1]);
                 const SamplePool& pool = samplePool();
                 g_telem.poolChunks = pool.totalChunks();
@@ -2021,7 +2033,7 @@ static void* worker(void*) {
                 }
             }
             if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
-                store->captureBlock(loopEngine, g_sampler, (double)masterPhaseBuf[(size_t)N - 1]);
+                store->captureBlock(loopEngine, g_sampler, (double)masterPhaseBuf[(size_t)N - 1], N);
                 g_telem.save = store->status();
             }
             bool delayVerbActive = fxLoaded && delayVerbFx.hasPlugins() &&
