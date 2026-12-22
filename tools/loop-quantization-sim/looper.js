@@ -74,7 +74,9 @@ function stepSample(s, inp) {
   const beatScaleNext = armEdge
     ? 1.0
     : (finishEdge ? (masterLen < 0.5 ? 1.0 : 1.0 / ratioClamped) : s.beatScale);
-  const bakedSpeedNext = armEdge ? 1.0 : (finishEdge ? manualSafe : s.bakedSpeed);
+  const stopPressed = actNext > 0.5 && finNext > 0.5 && s.fin < 0.5;
+  const punchLatchNow = inp.legacyPunchAtTakeEnd === true ? finishEdge : (stopPressed || (finishEdge && finNext < 0.5));
+  const bakedSpeedNext = armEdge ? 1.0 : (punchLatchNow ? manualSafe : s.bakedSpeed);
   const bakedActive = !legacyBake && bakedSpeedNext !== 1.0;
   const speedForTake = bakedActive ? bakedSpeedNext / manualSafe : 1.0;
 

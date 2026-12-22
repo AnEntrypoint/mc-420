@@ -103,4 +103,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { run };
+module.exports = { run, measureRate };

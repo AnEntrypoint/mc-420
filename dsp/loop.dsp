@@ -69,7 +69,9 @@ with {
         sNext = ba.if(armEdge, 1.0,
                  ba.if(finishEdge, ba.if(masterLen < 0.5, 1.0, 1.0 / ratioClamped), sPrev));
         foldNext = ba.if(armEdge, foldNow, ba.if(foldNow > 0.5, 1.0, foldPrev));
-        vNext = ba.if(armEdge, 1.0, ba.if(finishEdge, ba.if(foldNext > 0.5, 1.0, manualSafe), vPrev));
+        stopPressed = (actNext > 0.5) & (finNext > 0.5) & (finPrev < 0.5);
+        punchLatched = ba.if(stopPressed | (finishEdge & (finNext < 0.5)), manualSafe, vPrev);
+        vNext = ba.if(armEdge | (finishEdge & (foldNext > 0.5)), 1.0, punchLatched);
         vBaked = vNext != 1.0;
         speedForTake = ba.if(vBaked, vNext / manualSafe, 1.0);
 

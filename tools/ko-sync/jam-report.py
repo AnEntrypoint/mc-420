@@ -38,8 +38,25 @@ def steady_punch_takes(polls):
             run['span'][2] = b['t']
     return takes, spans
 
+def punches_around_stop(polls, acts):
+    checked = []
+    for act in acts:
+        if act['did'] != 'punch_around_stop':
+            continue
+        i, speeds = act['slot'], []
+        after = [r for r in polls if act['t'] <= r['t'] <= act['t'] + 1.3e9]
+        for a, b in zip(after, after[1:]):
+            w, step = b['wl'][i], b['n'] - a['n']
+            if a['wl'][i] == w and w > 1 and a['sp'] == b['sp'] == 1.0 and a['ml'] == b['ml'] and 0 < 2.2 * step < w:
+                speeds.append(((b['rp'][i] - a['rp'][i]) % w) / step)
+        if len(speeds) >= 3:
+            checked.append({'minute': round(minute(act['t']), 2), 'looper': i, 'held_at_stop': act['held_at_stop'], 'wanted': act['wanted'], 'plays_at': round(median(speeds), 2)})
+    return checked
+
 slips, seen, epoch, epochs = [], {}, 0, []
 punched_takes, punched = steady_punch_takes(polls)
+around_stop = punches_around_stop(polls, acts)
+wrong_punch = [p for p in around_stop if abs(p['plays_at'] - p['wanted']) > 0.05]
 calm = 0
 prev = None
 for r in polls:
@@ -172,6 +189,7 @@ def growth(name, get):
 res = {
     'minutes': round(minute(polls[-1]['t']), 1), 'actions': len(acts), 'first_loops': len(epochs),
     'slips': len(slips), 'takes_ended_in_a_punch': punched_takes, 'first_slip': slips[0] if slips else None, 'slips_without_shuffle': sum(s['shuffle'] == 0 for s in slips), 'slip_examples': slips[:12],
+    'punches_around_stop': len(around_stop), 'punch_not_as_at_stop': wrong_punch,
     'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled),
@@ -182,6 +200,8 @@ res = {
         'loops': lambda r: sum(w > 1 for w in r['wl'])}.items()},
 }
 fails = []
+if wrong_punch:
+    fails.append('punch_not_as_at_stop')
 if slips:
     fails.append('loop_slip')
 if res['first_loop_off_press_ms']:

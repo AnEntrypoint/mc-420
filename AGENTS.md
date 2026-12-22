@@ -148,5 +148,5 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 ## Varispeed punch: BAKED into the dry take, REPLAYED out of the SHIFT resample
 
 - `cmd/halfspeed`/`cmd/doublespeed` are APC notes 70/71 (never cc); beat lengths use `ratioClamped`, NEVER `speedClamped`, or the take doubles; release returns to the UN-PUNCHED playhead. (archive#varispeed-ratio)
-- Dry take bakes the punch (`vBaked = v != 1.0`); the SHIFT-resample take has the punch IN the captured audio and is NEVER divided back out. (archive#dry-vs-shift-resample-take-punch)
+- Dry take bakes the punch held at the stop press (`vBaked = v != 1.0`, ADR-102): a punch pressed or released while the quantised take runs on changes nothing; the SHIFT-resample take has the punch IN the captured audio and is NEVER divided back out. (archive#dry-vs-shift-resample-take-punch)
 - Passthrough hiss (#4) is UPSTREAM of `fin`; the only inharmonic residue is ENGAGED=1 + FORMANT>0. (archive#passthrough-hiss-4)
