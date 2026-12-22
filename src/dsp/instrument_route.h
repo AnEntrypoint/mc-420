@@ -42,6 +42,8 @@ public:
 
     void markFailed() { failed_.store(true, std::memory_order_release); }
 
+    void markHealthy() { failed_.store(false, std::memory_order_release); }
+
     bool stage(Device* next) {
         if (hasStaged() || retired_.load(std::memory_order_acquire) != nullptr) return false;
         staged_.store(next, std::memory_order_release);

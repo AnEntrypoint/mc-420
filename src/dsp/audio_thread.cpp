@@ -1152,6 +1152,7 @@ static void* worker(void*) {
                 play = stalled ? stalled->play : nullptr;
                 if (reopened) {
                     g_telem.stallReopens++;
+                    g_instrumentRoute.markHealthy();
                     restartDuplex();
                 } else {
                     g_telem.reopenFailures++;
@@ -1213,6 +1214,7 @@ static void* worker(void*) {
                                 (long)readEndTs.tv_sec, readEndTs.tv_nsec / 1000000, readMs, kExpectedPeriodMs);
                     }
                 }
+                if (r < 0 && g_reopenRequested.load(std::memory_order_acquire)) continue;
                 if (r < 0) {
                     g_telem.xruns++;
                     g_telem.xrunsCapture++;
@@ -1259,7 +1261,8 @@ static void* worker(void*) {
                     g_inAlsaWait.store(true);
                     const int waited = snd_pcm_wait(play, kPlaybackRoomWaitMs);
                     g_inAlsaWait.store(false);
-                    if (waited < 0 && snd_pcm_recover(play, waited, 1) < 0) g_instrumentRoute.markFailed();
+                    if (waited < 0 && !g_reopenRequested.load(std::memory_order_acquire) && snd_pcm_recover(play, waited, 1) < 0)
+                        g_instrumentRoute.markFailed();
                 }
                 const QueueNow room = queueNow(play);
                 lostFrames = lostTime.settle(room.micros * 1e-6 * g_cfg.sampleRate + room.frames, audioSampleCount);
@@ -2124,6 +2127,7 @@ static void* worker(void*) {
                         fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
                     }
                 }
+                if (w < 0 && g_reopenRequested.load(std::memory_order_acquire)) w = 0;
                 if (w < 0) {
                     if (captureXrunLastBlock) {
                         g_telem.xrunsPlaybackFollow++;
