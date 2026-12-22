@@ -94,6 +94,26 @@ public:
     void adoptTake(int looper, StoredTake& take);
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
+    struct LooperControls {
+        float play;
+        float vol;
+        float sidechainSrc;
+        float latencyBias;
+    };
+
+    uint32_t takeSerial(int looper) const { return m_loopers[looper].takeSerial; }
+    LooperControls controlsOf(int looper) const {
+        const Looper& L = m_loopers[looper];
+        return LooperControls{ L.play, L.vol, L.sidechainSrc, L.latencyBias };
+    }
+    double readPosition(int looper) const { return m_loopers[looper].rpos; }
+    void resumeTake(int looper, StoredTake& take, double readPosition) {
+        adoptTake(looper, take);
+        m_loopers[looper].rpos = readPosition;
+        m_loopers[looper].latencyBias = take.latencyBias;
+    }
+    void resumeMasterPhase(double masterPhase) { m_masterPhasePrev = masterPhase; }
+
     template <class UI>
     void buildUserInterface(UI* ui) {
         ui->openVerticalBox("loop");
