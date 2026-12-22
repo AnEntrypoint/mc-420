@@ -12,6 +12,7 @@ if [ $# -ge 2 ]; then LV2_SOURCE=$2; fi
 WORK=$(mktemp -d "$SERVED_DIR/.refresh-apkovl.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
+BINARY_COMMIT=""
 PIPELINE_RUN=""
 pipeline_run() {
   if [ -z "$PIPELINE_RUN" ]; then
@@ -46,6 +47,7 @@ else
   pipeline_run
   fetch_artifact "$PIPELINE_RUN" aloop-aarch64-musl "$WORK/artifacts/bin"
   BINARY="$WORK/artifacts/bin/aloop"
+  BINARY_COMMIT=$PIN
   [ -f "$BINARY" ] || { echo "aloop binary missing in pipeline run $PIPELINE_RUN" >&2; exit 5; }
   echo "fetched aloop from pipeline run $PIPELINE_RUN (pin $PIN)"
 fi
@@ -137,7 +139,9 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 BACKUP="$ARCHIVE.bak-$STAMP"
 cp -p "$ARCHIVE" "$BACKUP"
 chmod 644 "$NEW"
+rm -f "$SERVED_DIR/aloop.served"
 mv -f "$NEW" "$ARCHIVE"
+[ -z "$BINARY_COMMIT" ] || printf '{"commit":"%s"}\n' "$BINARY_COMMIT" > "$SERVED_DIR/aloop.served"
 printf 'NETBOOT_PIN=%s\nBINARY_SHA256=%s\nLV2_BUNDLES=%s\n' "$PIN" "$WANT_SHA" "$STAGED" > "$WORK/aloop.apkovl.pin"
 chmod 644 "$WORK/aloop.apkovl.pin"
 mv -f "$WORK/aloop.apkovl.pin" "$ARCHIVE.pin"

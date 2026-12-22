@@ -137,6 +137,11 @@ sh test/portal/run.sh "$PORTAL_DIR"
   aloop_check("Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan" "sh test/loop-undo/run.sh" TSAN)
   aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
+  aloop_check("The served payload names its build, a pinned build is never replaced by another, and a reboot waits for the Pi lock" [==[
+node tools/netboot/check-refresh-pinning.cjs
+node tools/netboot/check-pinned-decision.cjs
+node tools/netboot/check-reboot-waits.cjs
+]==])
   aloop_check("Sound starts before networking and sshd in the image" "sh test/sound-first/run.sh")
   aloop_check("The overlay holds every file once, with programs executable" "sh test/pack-apkovl/run.sh")
   aloop_check("Remembered math equals libm and fmod bit for bit" "sh test/remembered-math/run.sh")

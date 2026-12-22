@@ -5,6 +5,7 @@ REPO=$PWD
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 TOKEN=ghs_fakeTokenForTheNetbootFetchWitness0123
+COMMIT=0123456789abcdef0123456789abcdef01234567
 mkdir -p "$T/bin" "$T/root/aloop-netboot-pi5/boot" "$T/ovl/usr/sbin" "$T/ovl/usr/bin" "$T/ovl/etc/local.d" "$T/ovl/etc/runlevels/sysinit" "$T/ovl/etc/runlevels/default" "$T/ovl/etc/init.d" "$T/ovl/etc/aloop-net" "$T/ovl/opt/aloop" "$T/ovl/effects/home" "$T/ovl/effects/user"
 R5="$T/root/aloop-netboot-pi5"
 touch "$R5/bcm2712-rpi-5-b.dtb" "$R5/kernel_2712.img" "$R5/boot/vmlinuz-rpi" "$R5/boot/modloop-rpi" "$R5/boot/modloop-rpi-2712"
@@ -29,6 +30,7 @@ cat > "$T/bin/gh" <<EOF
 #!/bin/sh
 case "\$1 \$2" in
   "auth token") echo "$TOKEN" ;;
+  "api "*/runs\?*) echo "7:$COMMIT" ;;
   api*) echo "https://api.github.com/repos/o/r/actions/artifacts/1/zip" ;;
 esac
 EOF
@@ -56,6 +58,7 @@ check "curl read the token from a header file" '[ -f "$T/hdr.used" ]'
 check "the header file was mode 600" '[ "$(cat "$T/hdr.mode")" = 600 ]'
 check "the header file is gone afterwards" '[ ! -e "$T/out/.auth-header" ]'
 check "the root unpacked and validated (FETCH_DONE 0)" 'echo "$out" | grep -q "FETCH_DONE 0"'
+check "aloop.served names the run's commit" 'grep -qx "{\"commit\":\"$COMMIT\"}" "$T/out/aloop-netboot-pi5/aloop.served"'
 echo 0000 > "$T/rootfs/usr/share/aloop/root-apkovl.sha256"
 mksquashfs "$T/rootfs" "$T/out/aloop-netboot-pi5/aloop-root.sqfs" -comp zstd -noappend -quiet >/dev/null
 stale=$(BOARD=pi5 sh image/validate-netboot.sh "$T/out/aloop-netboot-pi5" 2>&1; echo "exit $?")

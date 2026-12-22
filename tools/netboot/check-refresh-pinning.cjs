@@ -4,7 +4,8 @@ const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 const root = process.argv[2] || path.resolve(__dirname, "../..");
 const script = path.join(root, "tools/netboot/refresh-apkovl.sh");
-const base = fs.mkdtempSync(path.join(root, ".gm/witness-out/netboot-refresh-regression", "reg-"));
+const base = fs.mkdtempSync(path.join(require("os").tmpdir(), "netboot-refresh-"));
+process.on("exit", () => fs.rmSync(base, { recursive: true, force: true }));
 const served = path.join(base, "served");
 const oldDir = path.join(base, "old");
 const newDir = path.join(base, "new");
@@ -37,6 +38,8 @@ const oneRun = (scriptText.match(/workflows\/pipeline\.yml\/runs/g) || []).lengt
   && !/build-binary|build-lv2|home-fx-lv2/.test(scriptText)
   && /fetch_artifact "\$PIPELINE_RUN" aloop-aarch64-musl/.test(scriptText)
   && /fetch_artifact "\$PIPELINE_RUN" "\$name"/.test(scriptText);
+write(binary + ".build", JSON.stringify({ commit: pin }));
+write(path.join(served, "aloop.served"), JSON.stringify({ commit: "2".repeat(40) }));
 const env = Object.assign({}, process.env, { SERVED_DIR: served, NETBOOT_PIN: pin, NETBOOT_LV2_DIR: lv2Src });
 const run = execFileSync("bash", [script, binary, lv2Src], { env, encoding: "utf8", cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 const entries = tarList(archive);
@@ -54,6 +57,8 @@ const sidecarOk = sidecarText.includes(`NETBOOT_PIN=${pin}\n`) && sidecarText.in
 const withoutEnvPin = Object.assign({}, process.env);
 delete withoutEnvPin.PIN_BINARY_SHA256;
 const servedPass = JSON.parse(execFileSync("node", [path.join(root, "tools/netboot/check-served-pin.cjs"), archive], { env: withoutEnvPin, encoding: "utf8" })).pass === true;
-const pass = oneRun && unshippedServed.length === 0 && servedPass && sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
-console.log(JSON.stringify({ pass, oneRun, unshippedServed: unshippedServed.length, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk, servedPass }));
+const recordShipped = tarRead(archive, "./opt/aloop/aloop.build").equals(fs.readFileSync(binary + ".build"));
+const staleServedGone = !fs.existsSync(path.join(served, "aloop.served"));
+const pass = recordShipped && staleServedGone && oneRun && unshippedServed.length === 0 && servedPass && sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
+console.log(JSON.stringify({ pass, recordShipped, staleServedGone, oneRun, unshippedServed: unshippedServed.length, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk, servedPass }));
 if (!pass) process.exitCode = 1;
