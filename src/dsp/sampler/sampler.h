@@ -18,6 +18,10 @@ public:
     static const int DRUM_MAX       = 2 * SR;
     static const int NUM_DRUM       = 25;
     static const int PRESET_COPIES  = 10;
+    static const int STATE_SLOTS    = 10;
+    static const int BANKS          = 3;
+    static constexpr float SWITCH_FADE_MS = 10.0f;
+    static const int kNoBank = -1;
     static const int BASE_NOTE      = 48;
     static const int ROOT_NOTE      = 60;
     static const int VOICES         = 16;
@@ -46,35 +50,78 @@ public:
 
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
                   EV_REC_START, EV_REC_STOP, EV_SUSTAIN,
-                  EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR };
+                  EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR,
+                  EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR };
 
     struct SampleSrc {
         const short* flat = nullptr;
         const PoolTrack* track = nullptr;
         int origin = 0;
         float at(int i) const { return flat ? (float)flat[i] : track->read(origin + i); }
-        bool operator==(const SampleSrc& o) const { return flat == o.flat && track == o.track; }
+    };
+
+    struct Clip {
+        PoolTrack track;
+        int len = 0;
+        int origin = 0;
+        volatile bool loaded = false;
+
+        void clear()
+        {
+            loaded = false;
+            len = 0;
+            origin = 0;
+            track.clear();
+        }
+
+        void shareFrom(const Clip &other)
+        {
+            if (!other.loaded) { clear(); return; }
+            track.shareFrom(other.track);
+            len = other.len;
+            origin = other.origin;
+            loaded = true;
+        }
+
+        SampleSrc source() const { return SampleSrc{ nullptr, &track, origin }; }
+    };
+
+    struct Bank {
+        Clip chrom;
+        Clip drum[NUM_DRUM];
+
+        void reserve(SamplePool *pool)
+        {
+            chrom.track.reserve(pool, CHROM_MAX);
+            for (Clip &d : drum) d.track.reserve(pool, DRUM_MAX);
+        }
+
+        void clear()
+        {
+            chrom.clear();
+            for (Clip &d : drum) d.clear();
+        }
+
+        void shareFrom(const Bank &other)
+        {
+            chrom.shareFrom(other.chrom);
+            for (int k = 0; k < NUM_DRUM; k++) drum[k].shareFrom(other.drum[k]);
+        }
+
+        bool empty() const
+        {
+            if (chrom.loaded) return false;
+            for (const Clip &d : drum) if (d.loaded) return false;
+            return true;
+        }
     };
 
     Sampler()
     {
-        m_chromM.reserve(&samplePool(), CHROM_MAX);
-        m_chromLen = 0;
-        m_chromOrigin = 0;
-        m_chromLoaded = false;
-
-        for (int k = 0; k < NUM_DRUM; k++) {
-            m_drumM[k].reserve(&samplePool(), DRUM_MAX);
-            m_drumLen[k] = 0;
-            m_drumOrigin[k] = 0;
-            m_drumLoaded[k] = false;
-        }
-
-        m_presetStage.reserve(&samplePool(), DRUM_MAX);
+        for (Bank &b : m_bank) b.reserve(&samplePool());
+        for (Bank &b : m_state) b.reserve(&samplePool());
         for (int s = 0; s < PRESET_COPIES; s++) {
-            m_presetM[s].reserve(&samplePool(), DRUM_MAX);
-            m_presetLen[s] = 0;
-            m_presetFilled[s] = false;
+            m_preset[s].track.reserve(&samplePool(), DRUM_MAX);
             m_presetStoreResult[s].store(0, std::memory_order_relaxed);
         }
 
@@ -129,7 +176,7 @@ public:
         return true;
     }
 
-    bool presetFilled(int slot) const { return _validPresetSlot(slot) && m_presetFilled[slot]; }
+    bool presetFilled(int slot) const { return _validPresetSlot(slot) && m_preset[slot].loaded; }
     int takePresetStoreResult(int slot)
     {
         return _validPresetSlot(slot) ? m_presetStoreResult[slot].exchange(0, std::memory_order_acq_rel) : 0;
@@ -146,10 +193,16 @@ public:
         _rebuildFilterAlphaTable();
     }
 
-    bool chromaticLoaded() const { return m_chromLoaded; }
+    bool empty() const { return _live().empty(); }
+    bool stateFilled(int slot) const { return _validStateSlot(slot) && (m_stateFilled.load(std::memory_order_acquire) >> slot & 1u); }
+    uint32_t stateFilledMask() const { return m_stateFilled.load(std::memory_order_relaxed); }
+    uint32_t stateSwitchCount() const { return m_stateSwitches.load(std::memory_order_relaxed); }
+    uint32_t stateMaxUs() const { return m_stateMaxUs.load(std::memory_order_relaxed); }
+
+    bool chromaticLoaded() const { return _live().chrom.loaded; }
     bool drumLoaded(int keyIdx) const
     {
-        return (keyIdx >= 0 && keyIdx < NUM_DRUM) ? m_drumLoaded[keyIdx] : false;
+        return (keyIdx >= 0 && keyIdx < NUM_DRUM) ? _live().drum[keyIdx].loaded : false;
     }
     static int keyIndex(int note)
     {
@@ -160,6 +213,29 @@ public:
     void setAmpDecayMs(float ms)   { m_ampDecayMs   = _clampMs(ms); }
     void setAmpSustain(float v01)  { m_ampSustainLevel = _clamp01(v01); }
     void setAmpReleaseMs(float ms) { m_ampReleaseMs = _clampMs(ms); }
+
+    struct Envelopes {
+        float ampAttackMs, ampDecayMs, ampSustain, ampReleaseMs;
+        float filterAttackMs, filterDecayMs, filterSustain, filterReleaseMs;
+    };
+
+    Envelopes envelopes() const
+    {
+        return Envelopes{ m_ampAttackMs, m_ampDecayMs, m_ampSustainLevel, m_ampReleaseMs,
+                          m_filterAttackMs, m_filterDecayMs, m_filterSustainLevel, m_filterReleaseMs };
+    }
+
+    void setEnvelopes(const Envelopes &e)
+    {
+        setAmpAttackMs(e.ampAttackMs);
+        setAmpDecayMs(e.ampDecayMs);
+        setAmpSustain(e.ampSustain);
+        setAmpReleaseMs(e.ampReleaseMs);
+        setFilterAttackMs(e.filterAttackMs);
+        setFilterDecayMs(e.filterDecayMs);
+        setFilterSustain(e.filterSustain);
+        setFilterReleaseMs(e.filterReleaseMs);
+    }
 
     void setFilterAttackMs(float ms)  { m_filterAttackMs  = _clampMs(ms); _recomputeFilterEngaged(); }
     void setFilterDecayMs(float ms)   { m_filterDecayMs   = _clampMs(ms); _recomputeFilterEngaged(); }
@@ -292,9 +368,9 @@ public:
     void captureBlock(const int *in, int n)
     {
         if (!m_recActive) return;
-        PoolTrack *dm; int maxLen; int *lenp;
-        if (!_recBuffers(dm, maxLen, lenp)) return;
-        const int storable = maxLen < dm->maxSamples() ? maxLen : dm->maxSamples();
+        Clip *clip = _recClip();
+        if (!clip) return;
+        const int storable = clip->track.maxSamples();
         float converted[kCaptureRun];
         for (int i = 0; i < n;) {
             if (m_recPos >= storable) { m_recActive = false; break; }
@@ -304,7 +380,7 @@ public:
             if (run > storable - m_recPos) run = storable - m_recPos;
             if (run > kCaptureRun) run = kCaptureRun;
             for (int k = 0; k < run; k++) converted[k] = (float)_clip16(in[i + k]);
-            if (dm->writeRange(m_recPos, converted, run) != 0) {
+            if (clip->track.writeRange(m_recPos, converted, run) != 0) {
                 int stored = 0;
                 while (converted[stored] == 0.0f) stored++;
                 m_recPos += stored;
@@ -314,13 +390,12 @@ public:
             m_recPos += run;
             i += run;
         }
-        *lenp = m_recPos;
+        clip->len = m_recPos;
     }
 
     void renderInto(int *inout, int n)
     {
         _drainEvents();
-        _pumpPresetStore();
         _recomputePerVoiceGrainBudget();
 
         for (int v = 0; v < VOICES; v++) {
@@ -339,13 +414,14 @@ public:
 
             _renderOneShotVoice(vo, inout, n);
         }
+        if (m_fadingBanks) _releaseSilentBanks();
     }
 
     bool recording() const   { return m_recActive; }
     int  recLen() const      { return m_recPos; }
     int  drumLoadedCount() const
     {
-        int c = 0; for (int k = 0; k < NUM_DRUM; k++) if (m_drumLoaded[k]) c++;
+        int c = 0; for (const Clip &d : _live().drum) if (d.loaded) c++;
         return c;
     }
     int  activeVoices() const
@@ -431,6 +507,7 @@ private:
         float grainLpState2 = 0.0f;
         bool   active;
         SampleSrc M;
+        int    bank;
         int    len;
         double pos;
         double rate;
@@ -833,10 +910,10 @@ private:
         }
     }
 
-    void _releaseVoicesUsingBuffer(const SampleSrc &buf)
+    void _releaseVoicesUsingBuffer(const PoolTrack &track)
     {
         for (int v = 0; v < VOICES; v++) {
-            if (m_voice[v].active && m_voice[v].M == buf) {
+            if (m_voice[v].active && m_voice[v].M.track == &track) {
                 m_voice[v].active = false;
                 _killGrainsOwnedByVoice(v);
             }
@@ -1064,39 +1141,21 @@ private:
         }
     }
 
-    bool _recBuffers(PoolTrack *&dm, int &maxLen, int *&lenp)
+    Clip *_recClip()
     {
-        int *originp;
-        return _recBuffers(dm, maxLen, lenp, originp);
-    }
-
-    bool _recBuffers(PoolTrack *&dm, int &maxLen, int *&lenp, int *&originp)
-    {
-        if (m_recTarget == -1) { dm = &m_chromM; maxLen = CHROM_MAX; lenp = &m_chromLen; originp = &m_chromOrigin; return true; }
-        if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) {
-            dm = &m_drumM[m_recTarget];
-            maxLen = DRUM_MAX; lenp = &m_drumLen[m_recTarget]; originp = &m_drumOrigin[m_recTarget]; return true;
-        }
-        return false;
+        if (m_recTarget == -1) return &_live().chrom;
+        if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) return &_live().drum[m_recTarget];
+        return nullptr;
     }
 
     void _startRecord(int target)
     {
-        if (target >= 0 && target < NUM_DRUM) {
-            _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_drumM[target] });
-            m_drumLoaded[target] = false;
-            m_drumLen[target] = 0;
-            m_drumOrigin[target] = 0;
-            m_drumM[target].clear();
-        } else if (target == -1) {
-            _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_chromM });
-            m_chromLoaded = false;
-            m_chromLen = 0;
-            m_chromOrigin = 0;
-            m_chromM.clear();
+        m_recTarget = target;
+        if (Clip *clip = _recClip()) {
+            _releaseVoicesUsingBuffer(clip->track);
+            clip->clear();
         }
         m_recActive = true;
-        m_recTarget = target;
         m_recPos    = 0;
     }
 
@@ -1104,13 +1163,10 @@ private:
     {
         if (m_recTarget == -2) return;
         m_recActive = false;
-        PoolTrack *dm; int maxLen; int *lenp; int *originp;
-        if (!_recBuffers(dm, maxLen, lenp, originp)) { m_recTarget = -2; return; }
-        int len = *lenp;
-        int trimmed = _autoTrim(*dm, len, *originp);
-        *lenp = trimmed;
-        if (m_recTarget == -1) m_chromLoaded = (trimmed > 0);
-        else if (m_recTarget >= 0 && m_recTarget < NUM_DRUM) m_drumLoaded[m_recTarget] = (trimmed > 0);
+        if (Clip *clip = _recClip()) {
+            clip->len = _autoTrim(clip->track, clip->len, clip->origin);
+            clip->loaded = clip->len > 0;
+        }
         m_recTarget = -2;
     }
 
@@ -1153,7 +1209,7 @@ private:
             if (m_voice[v].age < oldest) { oldest = m_voice[v].age; slot = v; }
         }
         Voice &vo = m_voice[slot];
-        vo.active = true; vo.M = M; vo.len = len;
+        vo.active = true; vo.M = M; vo.bank = m_live.load(std::memory_order_relaxed); vo.len = len;
         vo.pos = 0.0; vo.rate = rate; vo.sustain = sustain; vo.pedalHeld = false; vo.note = note;
         vo.gain = 0.0f; vo.target = velGain; vo.age = ++m_ageCtr;
         vo.isChrom = isChrom;
@@ -1232,16 +1288,17 @@ private:
     {
         float velGain = (float)(vel < 1 ? 1 : (vel > 127 ? 127 : vel)) / 127.0f;
         int k = keyIndex(note);
-        if (k >= 0 && m_drumLoaded[k]) {
+        const Bank &bank = _live();
+        if (k >= 0 && bank.drum[k].loaded) {
             if (m_granOn) _releaseNote(note);
-            int slot = _spawnVoice(SampleSrc{ nullptr, &m_drumM[k], m_drumOrigin[k] }, m_drumLen[k], 1.0, false, -1, false, velGain);
+            int slot = _spawnVoice(bank.drum[k].source(), bank.drum[k].len, 1.0, false, -1, false, velGain);
             if (m_granOn) _makeGranular(slot, note);
             return;
         }
-        if (m_chromLoaded) {
+        if (bank.chrom.loaded) {
             _releaseNote(note);
             double rate = pow(2.0, (double)(note - ROOT_NOTE) / 12.0);
-            int slot = _spawnVoice(SampleSrc{ nullptr, &m_chromM, m_chromOrigin }, m_chromLen, rate, true, note, true, velGain);
+            int slot = _spawnVoice(bank.chrom.source(), bank.chrom.len, rate, true, note, true, velGain);
             if (m_granOn) _makeGranular(slot, note);
         } else if (m_granOn) {
             _releaseNote(note);
@@ -1271,92 +1328,145 @@ private:
 
     static bool _validPresetSlot(int slot) { return slot >= 0 && slot < PRESET_COPIES; }
 
-    void _countPresetStoreFailure(int slot)
+    static bool _validStateSlot(int slot) { return slot >= 0 && slot < STATE_SLOTS; }
+
+    const Bank &_live() const { return m_bank[m_live.load(std::memory_order_acquire)]; }
+    Bank &_live() { return m_bank[m_live.load(std::memory_order_relaxed)]; }
+
+    template <typename Work>
+    static uint32_t _microsecondsOf(Work &&work)
     {
-        m_presetStoreFailures.fetch_add(1, std::memory_order_relaxed);
-        m_presetStoreResult[slot].store(-1, std::memory_order_release);
+        const auto t0 = std::chrono::steady_clock::now();
+        work();
+        return (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
     }
 
-    void _startPresetStore(int slot, int key)
+    static void _raiseTo(std::atomic<uint32_t> &peak, uint32_t value)
+    {
+        if (value > peak.load(std::memory_order_relaxed)) peak.store(value, std::memory_order_relaxed);
+    }
+
+    void _storePreset(int slot, int key)
     {
         if (!_validPresetSlot(slot)) return;
-        const bool recordingThisDrum = m_recActive && m_recTarget == key;
-        if (m_presetJobSlot >= 0 || key < 0 || key >= NUM_DRUM || !m_drumLoaded[key] || recordingThisDrum) {
-            _countPresetStoreFailure(slot);
+        if (key < 0 || key >= NUM_DRUM || !_live().drum[key].loaded) {
+            m_presetStoreFailures.fetch_add(1, std::memory_order_relaxed);
+            m_presetStoreResult[slot].store(-1, std::memory_order_release);
             return;
         }
-        m_presetStage.clear();
-        m_presetJobSlot = slot;
-        m_presetJobKey = key;
-        m_presetJobChunk = 0;
-        m_presetJobLen = m_drumLen[key];
-        m_presetJobOrigin = m_drumOrigin[key];
-        m_presetJobUsTotal = 0;
-        m_presetJobUsMax = 0;
-    }
-
-    void _pumpPresetStore()
-    {
-        if (m_presetJobSlot < 0) return;
-        const int key = m_presetJobKey;
-        if (m_recActive && m_recTarget == key) { _abortPresetStore(); return; }
-        const auto t0 = std::chrono::steady_clock::now();
-        const int srcFirst = m_presetJobOrigin + (m_presetJobChunk << SamplePool::kChunkShift);
-        const bool copied = m_presetStage.copyChunkFrom(m_drumM[key], srcFirst, m_presetJobChunk);
-        const auto t1 = std::chrono::steady_clock::now();
-        const uint32_t us = (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
-        m_presetJobUsTotal += us;
-        if (us > m_presetJobUsMax) m_presetJobUsMax = us;
-        if (!copied) { _abortPresetStore(); return; }
-        m_presetJobChunk++;
-        const int chunks = (m_presetJobLen + SamplePool::kChunkMask) >> SamplePool::kChunkShift;
-        if (m_presetJobChunk >= chunks) _finishPresetStore();
-    }
-
-    void _finishPresetStore()
-    {
-        const int slot = m_presetJobSlot;
-        _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_presetM[slot] });
-        m_presetM[slot].swapStorage(m_presetStage);
-        m_presetStage.clear();
-        m_presetLen[slot] = m_presetJobLen;
-        m_presetFilled[slot] = true;
-        m_presetStoreLastUs.store(m_presetJobUsTotal, std::memory_order_relaxed);
-        m_presetStoreMaxBlockUs.store(m_presetJobUsMax, std::memory_order_relaxed);
+        const uint32_t us = _microsecondsOf([&] {
+            _releaseVoicesUsingBuffer(m_preset[slot].track);
+            m_preset[slot].shareFrom(_live().drum[key]);
+        });
+        m_presetStoreLastUs.store(us, std::memory_order_relaxed);
+        _raiseTo(m_presetStoreMaxBlockUs, us);
         m_presetStoreCount.fetch_add(1, std::memory_order_relaxed);
-        m_presetJobSlot = -1;
         m_presetStoreResult[slot].store(1, std::memory_order_release);
-    }
-
-    void _abortPresetStore()
-    {
-        const int slot = m_presetJobSlot;
-        m_presetStage.clear();
-        m_presetJobSlot = -1;
-        _countPresetStoreFailure(slot);
-    }
-
-    void _cancelPresetStore(int slot)
-    {
-        m_presetStage.clear();
-        m_presetJobSlot = -1;
-        m_presetStoreResult[slot].store(-1, std::memory_order_release);
     }
 
     void _playPreset(int slot)
     {
-        if (!_validPresetSlot(slot) || !m_presetFilled[slot]) return;
-        _spawnVoice(SampleSrc{ nullptr, &m_presetM[slot] }, m_presetLen[slot], 1.0, false, -1, false, 1.0f);
+        if (!_validPresetSlot(slot) || !m_preset[slot].loaded) return;
+        const int v = _spawnVoice(m_preset[slot].source(), m_preset[slot].len, 1.0, false, -1, false, 1.0f);
+        if (v >= 0) m_voice[v].bank = kNoBank;
     }
 
     void _clearPreset(int slot)
     {
         if (!_validPresetSlot(slot)) return;
-        if (m_presetJobSlot == slot) _cancelPresetStore(slot);
-        _releaseVoicesUsingBuffer(SampleSrc{ nullptr, &m_presetM[slot] });
-        m_presetM[slot].clear();
-        m_presetLen[slot] = 0;
-        m_presetFilled[slot] = false;
+        _releaseVoicesUsingBuffer(m_preset[slot].track);
+        m_preset[slot].clear();
+    }
+
+    void _storeState(int slot)
+    {
+        if (!_validStateSlot(slot)) return;
+        _raiseTo(m_stateMaxUs, _microsecondsOf([&] { m_state[slot].shareFrom(_live()); }));
+        m_stateFilled.fetch_or(1u << slot, std::memory_order_release);
+    }
+
+    void _clearState(int slot)
+    {
+        if (!_validStateSlot(slot)) return;
+        m_stateFilled.fetch_and(~(1u << slot), std::memory_order_release);
+        m_state[slot].clear();
+    }
+
+    bool _bankSounds(int bank) const
+    {
+        for (const Voice &vo : m_voice) if (vo.active && vo.bank == bank) return true;
+        return false;
+    }
+
+    int _bankToSwitchTo()
+    {
+        const int live = m_live.load(std::memory_order_relaxed);
+        for (int b = 0; b < BANKS; b++) if (b != live && !_bankSounds(b)) return b;
+        const int oldest = (live + 1) % BANKS;
+        for (int v = 0; v < VOICES; v++) {
+            if (!m_voice[v].active || m_voice[v].bank != oldest) continue;
+            m_voice[v].active = false;
+            _killGrainsOwnedByVoice(v);
+        }
+        return oldest;
+    }
+
+    void _fadeOutForSwitch(Voice &vo)
+    {
+        const float step = _msToStep(SWITCH_FADE_MS);
+        vo.sustain = false;
+        vo.pedalHeld = false;
+        if (vo.isChrom) {
+            vo.ampPhase = kAdsrRelease;
+            vo.ampReleaseStep = vo.ampLevel * step > 0.0f ? vo.ampLevel * step : 1.0f;
+        } else {
+            vo.target = 0.0f;
+            vo.releaseStep = vo.gain * step > 0.0f ? vo.gain * step : 1.0f;
+        }
+    }
+
+    bool _playsAsKeys(int note) const
+    {
+        const int k = keyIndex(note);
+        const Bank &bank = _live();
+        return !(k >= 0 && bank.drum[k].loaded) && (bank.chrom.loaded || m_granOn);
+    }
+
+    void _applyState(int slot)
+    {
+        if (!stateFilled(slot)) return;
+        const uint32_t us = _microsecondsOf([&] {
+            _stopRecord();
+            struct HeldKey { int note; int vel; };
+            HeldKey held[VOICES];
+            int heldCount = 0;
+            for (Voice &vo : m_voice) {
+                if (!vo.active || vo.bank != m_live.load(std::memory_order_relaxed)) continue;
+                const bool keyDown = vo.isChrom && vo.sustain && !vo.pedalHeld && vo.ampPhase < kAdsrRelease;
+                if (keyDown) held[heldCount++] = HeldKey{ vo.note, (int)lroundf(vo.velGain * 127.0f) };
+                _fadeOutForSwitch(vo);
+            }
+            const int bank = _bankToSwitchTo();
+            m_bank[bank].shareFrom(m_state[slot]);
+            m_live.store(bank, std::memory_order_release);
+            m_fadingBanks = true;
+            for (int h = 0; h < heldCount; h++)
+                if (_playsAsKeys(held[h].note)) _noteOn(held[h].note, held[h].vel);
+        });
+        _raiseTo(m_stateMaxUs, us);
+        m_stateSwitches.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void _releaseSilentBanks()
+    {
+        const int live = m_live.load(std::memory_order_relaxed);
+        bool fading = false;
+        for (int b = 0; b < BANKS; b++) {
+            if (b == live) continue;
+            if (_bankSounds(b)) fading = true;
+            else m_bank[b].clear();
+        }
+        m_fadingBanks = fading;
     }
 
     void _drainEvents()
@@ -1372,41 +1482,32 @@ private:
                 case EV_REC_START:    _startRecord(note);  break;
                 case EV_REC_STOP:     _stopRecord();       break;
                 case EV_SUSTAIN:      _sustain(note != 0); break;
-                case EV_PRESET_STORE: _startPresetStore(note, vel); break;
+                case EV_PRESET_STORE: _storePreset(note, vel); break;
                 case EV_PRESET_PLAY:  _playPreset(note);   break;
                 case EV_PRESET_CLEAR: _clearPreset(note);  break;
+                case EV_STATE_STORE:  _storeState(note);   break;
+                case EV_STATE_APPLY:  _applyState(note);   break;
+                case EV_STATE_CLEAR:  _clearState(note);   break;
                 default: break;
             }
         }
     }
 
     float m_sr = (float)SR;
-    PoolTrack m_chromM;
-    int    m_chromLen;
-    int    m_chromOrigin;
-    volatile bool m_chromLoaded;
+    Bank     m_bank[BANKS];
+    std::atomic<int> m_live{0};
+    bool     m_fadingBanks = false;
+    Bank     m_state[STATE_SLOTS];
+    std::atomic<uint32_t> m_stateFilled{0};
+    std::atomic<uint32_t> m_stateSwitches{0};
+    std::atomic<uint32_t> m_stateMaxUs{0};
 
-    PoolTrack m_drumM[NUM_DRUM];
-    int    m_drumLen[NUM_DRUM];
-    int    m_drumOrigin[NUM_DRUM];
-    volatile bool m_drumLoaded[NUM_DRUM];
-
-    PoolTrack m_presetM[PRESET_COPIES];
-    PoolTrack m_presetStage;
-    int    m_presetLen[PRESET_COPIES];
-    volatile bool m_presetFilled[PRESET_COPIES];
+    Clip     m_preset[PRESET_COPIES];
     std::atomic<int> m_presetStoreResult[PRESET_COPIES];
     std::atomic<uint32_t> m_presetStoreCount{0};
     std::atomic<uint32_t> m_presetStoreFailures{0};
     std::atomic<uint32_t> m_presetStoreLastUs{0};
     std::atomic<uint32_t> m_presetStoreMaxBlockUs{0};
-    int      m_presetJobSlot = -1;
-    int      m_presetJobKey = -1;
-    int      m_presetJobChunk = 0;
-    int      m_presetJobLen = 0;
-    int      m_presetJobOrigin = 0;
-    uint32_t m_presetJobUsTotal = 0;
-    uint32_t m_presetJobUsMax = 0;
 
     Voice    m_voice[VOICES];
     unsigned m_ageCtr;

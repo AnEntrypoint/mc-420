@@ -1998,6 +1998,9 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
         t.presetStoreFailures = g_sampler->presetStoreFailures();
         t.presetStoreLastUs   = g_sampler->presetStoreLastUs();
         t.presetStoreMaxBlockUs = g_sampler->presetStoreMaxBlockUs();
+        t.samplerStatesFilled  = g_sampler->stateFilledMask();
+        t.samplerStateSwitches = g_sampler->stateSwitchCount();
+        t.samplerStateMaxUs    = g_sampler->stateMaxUs();
     }
     return t;
 }

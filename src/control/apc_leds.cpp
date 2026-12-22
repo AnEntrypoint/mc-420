@@ -23,6 +23,8 @@ uint8_t ApcLeds::gridColor(int row, int col, const ApcGrid& grid, const float* l
         switch (presetLedColor(grid.presetLight(preset))) {
             case PresetLedColor::Red:    return kLedRed;
             case PresetLedColor::Yellow: return kLedYellow;
+            case PresetLedColor::Green:  return kLedGreen;
+            case PresetLedColor::GreenBlink: return kLedGreenBlink;
             case PresetLedColor::Off:    break;
         }
         return kLedOff;

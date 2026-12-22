@@ -9,6 +9,7 @@ on:
       - 'src/dsp/sampler/sampler.h'
       - 'test/preset-buttons/**'
       - 'test/drum-store/**'
+      - 'test/sampler-states/**'
       - '.github/workflows/test-preset-buttons.yml'
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - 'src/dsp/sampler/sampler.h'
       - 'test/preset-buttons/**'
       - 'test/drum-store/**'
+      - 'test/sampler-states/**'
       - '.github/workflows/test-preset-buttons.yml'
   workflow_dispatch:
 
@@ -35,11 +37,16 @@ jobs:
       - name: Build the preset button harness against the real preset_buttons.h
         run: g++ -std=c++17 -Wall -Wextra -Werror -I src/control test/preset-buttons/preset-buttons-harness.cpp -o "$RUNNER_TEMP/preset-buttons-harness"
 
-      - name: One tap yellow, two taps green, a drum store reads red, a hold clears and frees
+      - name: Taps, stores, sampler states, clears and their lights
         run: "$RUNNER_TEMP/preset-buttons-harness"
 
       - name: Build the drum store harness against the real sampler and sample pool
         run: g++ -std=c++17 -O1 -Wall -Wextra -Werror -I src/dsp test/drum-store/drum-store-harness.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/drum-store-harness"
 
-      - name: A stored drum copies its audio, a failed store keeps the previous copy, a clear frees its chunks
+      - name: A stored drum keeps its audio, a failed store keeps the previous drum, a clear frees its chunks
         run: "$RUNNER_TEMP/drum-store-harness"
+
+      - name: Sampler states switch without a click, a leak or a changed sound
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src/dsp test/sampler-states/sampler-states-harness.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/sampler-states"
+          "$RUNNER_TEMP/sampler-states"

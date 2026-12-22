@@ -529,8 +529,8 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
     updateLocalTransport(link);
 }
 
-static void pushPresetClear(Sampler* sampler, int preset) {
-    if (sampler) sampler->pushEvent(Sampler::EV_PRESET_CLEAR, preset, 0);
+static void pushSamplerEvent(Sampler* sampler, Sampler::EvType type, int slot) {
+    if (sampler) sampler->pushEvent(type, slot, 0);
 }
 
 void ApcGrid::forgetLooperFromPresets(int looper) {
@@ -575,7 +575,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0) {
-        m_presets.press(preset, now_ms);
+        onPresetPress(preset, now_ms, audio ? audio->sampler() : nullptr);
         return;
     }
 }
@@ -603,10 +603,10 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
         switch (m_presets.release(preset, playingLooperMask(), heldLoadedDrumKey(sampler))) {
             case PresetRelease::Apply:     applyPreset(preset, ps); break;
             case PresetRelease::StoreDrum: requestPresetDrumStore(preset, sampler); break;
-            case PresetRelease::PlayDrum:  if (sampler) sampler->pushEvent(Sampler::EV_PRESET_PLAY, preset, 0); break;
+            case PresetRelease::PlayDrum:  pushSamplerEvent(sampler, Sampler::EV_PRESET_PLAY, preset); break;
             case PresetRelease::None:      break;
         }
-        if (hadDrum && m_presets.drum(preset) < 0) pushPresetClear(sampler, preset);
+        if (hadDrum && m_presets.drum(preset) < 0) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, preset);
         return;
     }
 }
@@ -731,8 +731,11 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     }
     Sampler* sampler = audio ? audio->sampler() : nullptr;
     const uint32_t clearedPresets = m_presets.pollHold(now_ms);
-    for (int p = 0; p < kPresetCount; p++)
-        if (clearedPresets & (1u << p)) pushPresetClear(sampler, p);
+    for (int p = 0; p < kPresetCount; p++) {
+        if (!(clearedPresets & (1u << p))) continue;
+        pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, p);
+        pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, p);
+    }
     settlePresetDrumStores(sampler);
 }
 
@@ -805,8 +808,46 @@ void ApcGrid::settlePresetDrumStores(Sampler* sampler) {
     }
 }
 
+void ApcGrid::onPresetPress(int preset, unsigned now_ms, Sampler* sampler) {
+    const bool hadDrum = m_presets.drum(preset) >= 0;
+    const bool samplerHasSound = sampler && (!sampler->empty() || sampler->granulatorEnabled());
+    switch (m_presets.press(preset, now_ms, m_sustainHeld, samplerHasSound)) {
+        case PresetPress::StoreState:
+            m_stateSound[preset] = samplerSound(*sampler);
+            if (hadDrum) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, preset);
+            pushSamplerEvent(sampler, Sampler::EV_STATE_STORE, preset);
+            break;
+        case PresetPress::SwitchState:
+            if (!sampler) break;
+            applySamplerSound(m_stateSound[preset], *sampler);
+            pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
+            break;
+        case PresetPress::None:
+            break;
+    }
+}
+
+ApcGrid::SamplerSound ApcGrid::samplerSound(const Sampler& sampler) const {
+    SamplerSound sound;
+    sound.envelopes = sampler.envelopes();
+    sound.granulator = m_granulatorLatched;
+    sound.granular = m_granular;
+    std::copy_n(m_fxBankValues[(int)FxBank::LofiFx], kFxKnobCount, sound.dials);
+    return sound;
+}
+
+void ApcGrid::applySamplerSound(const SamplerSound& sound, Sampler& sampler) {
+    sampler.setEnvelopes(sound.envelopes);
+    m_granulatorLatched = sound.granulator;
+    m_granular = sound.granular;
+    float* const dials = m_fxBankValues[(int)FxBank::LofiFx];
+    std::copy(sound.dials + 1, sound.dials + kFxKnobCount, dials + 1);
+    applyGranulatorMorph(&sampler);
+    sampler.setGranulatorEnabled(m_granulatorLatched);
+}
+
 void ApcGrid::applyPreset(int p, ParamStore& ps) {
-    if (p < 0 || p >= kPresetCount || m_presets.light(p) != PresetLight::Green) return;
+    if (!m_presets.hasArrangement(p)) return;
     uint32_t mask = m_presets.mask(p);
     for (int n = 0; n < kLooperCount; n++) {
         if (!m_looperHasContent[n]) continue;
@@ -927,9 +968,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
     }
-    Sampler* sampler = audio ? audio->sampler() : nullptr;
-    for (int p = 0; p < kPresetCount; p++) pushPresetClear(sampler, p);
-    m_presets.reset();
+    m_presets.clearArrangements();
     m_masterLenSamples = 0;
     setParam(ps, GridParam::MasterLen, 0.0f);
     setParam(ps, GridParam::RecordedBpm, 0.0f);
@@ -1197,13 +1236,13 @@ void ApcGrid::applyGranulatorMorph(Sampler* sampler) {
             blend.toneNorm        += wn * kGranPatches[p].toneNorm;
         }
     }
-    if (m_lofiFxKnobTouched[1 + kGranPatchCount])     blend.scanRate        = m_granDirectScanRate;
-    sampler->setGrainFreeze(m_granFreeze);
-    sampler->setGrainTransposeCents(m_granTransposeCents);
-    if (m_lofiFxKnobTouched[2 + kGranPatchCount])     blend.grainRateHz     = m_granDirectDensityHz;
-    if (m_lofiFxKnobTouched[3 + kGranPatchCount])     blend.pitchSprayCents = m_granDirectSprayCents;
-    sampler->setGrainPitchQuantize(m_lofiFxKnobTouched[3 + kGranPatchCount]
-                                   ? m_granPitchQuantize
+    if (m_granular.dialTouched[1 + kGranPatchCount])     blend.scanRate        = m_granular.scanRate;
+    sampler->setGrainFreeze(m_granular.freeze);
+    sampler->setGrainTransposeCents(m_granular.transposeCents);
+    if (m_granular.dialTouched[2 + kGranPatchCount])     blend.grainRateHz     = m_granular.densityHz;
+    if (m_granular.dialTouched[3 + kGranPatchCount])     blend.pitchSprayCents = m_granular.sprayCents;
+    sampler->setGrainPitchQuantize(m_granular.dialTouched[3 + kGranPatchCount]
+                                   ? m_granular.pitchQuantize
                                    : kGranPitchContinuousSprayMode);
     sampler->setGrainPatch(blend.grainMs, blend.grainRateHz, blend.pitchSprayCents,
                             blend.posJitterMs, blend.scanRate, blend.reverseProb, blend.envShape,
@@ -1216,23 +1255,23 @@ void ApcGrid::applyGranulatorDirectKnob(int knobIdx, float v01, Sampler* sampler
     const GranDirectKnobRange& r = kGranDirectKnobRanges[i];
     float v = r.logTaper ? r.lo * std::pow(r.hi / r.lo, v01) : r.lo + v01 * (r.hi - r.lo);
     switch (i) {
-        case 0: m_granDirectScanRate = v;
-                m_granFreeze = (v01 <= kGranFreezeKnobSpan) ? 1.0f : 0.0f;
+        case 0: m_granular.scanRate = v;
+                m_granular.freeze = (v01 <= kGranFreezeKnobSpan) ? 1.0f : 0.0f;
                 break;
-        case 1: m_granDirectDensityHz  = v; break;
+        case 1: m_granular.densityHz  = v; break;
         case 2:
             if (v01 <= kGranPitchSprayKnobSpan) {
-                m_granDirectSprayCents = (v01 / kGranPitchSprayKnobSpan) * r.hi;
-                m_granPitchQuantize = kGranPitchContinuousSprayMode;
-                m_granTransposeCents = 0.0f;
+                m_granular.sprayCents = (v01 / kGranPitchSprayKnobSpan) * r.hi;
+                m_granular.pitchQuantize = kGranPitchContinuousSprayMode;
+                m_granular.transposeCents = 0.0f;
             } else if (v01 <= kGranTransposeKnobHi) {
-                m_granDirectSprayCents = 0.0f;
-                m_granPitchQuantize = kGranPitchContinuousSprayMode;
-                m_granTransposeCents = 100.0f * (float)granTransposeSemisFromKnob(v01);
+                m_granular.sprayCents = 0.0f;
+                m_granular.pitchQuantize = kGranPitchContinuousSprayMode;
+                m_granular.transposeCents = 100.0f * (float)granTransposeSemisFromKnob(v01);
             } else {
-                m_granDirectSprayCents = 0.0f;
-                m_granPitchQuantize = granPitchIntervalSetFromKnob(v01);
-                m_granTransposeCents = 0.0f;
+                m_granular.sprayCents = 0.0f;
+                m_granular.pitchQuantize = granPitchIntervalSetFromKnob(v01);
+                m_granular.transposeCents = 0.0f;
             }
             break;
         default: break;
@@ -1334,8 +1373,8 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     if (knobIdx < 0) return;
     float v = (float)data2 / 127.0f;
     if (m_activeBank == FxBank::LofiFx && knobIdx > 0) {
-        if (m_lofiFxKnobTouched[knobIdx] && m_fxBankValues[(int)m_activeBank][knobIdx] == v) return;
-        m_lofiFxKnobTouched[knobIdx] = true;
+        if (m_granular.dialTouched[knobIdx] && m_fxBankValues[(int)m_activeBank][knobIdx] == v) return;
+        m_granular.dialTouched[knobIdx] = true;
         m_fxBankValues[(int)m_activeBank][knobIdx] = v;
         if (knobIdx <= kGranPatchCount) applyGranulatorMorph(sampler);
         else applyGranulatorDirectKnob(knobIdx, v, sampler);
