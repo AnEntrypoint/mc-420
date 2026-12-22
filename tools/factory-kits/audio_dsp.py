@@ -309,7 +309,8 @@ def peak_loudness(x, window_s=0.1):
     window = seconds(window_s)
     if len(weighted) < window:
         weighted = pad_to(weighted, window)
-    power = np.convolve(weighted ** 2, np.ones(window) / window, mode="valid")
+    running = np.concatenate([[0.0], np.cumsum(weighted ** 2)])
+    power = (running[window:] - running[:-window]) / window
     return -0.691 + 10 * math.log10(float(np.max(power)) + 1e-12)
 
 
