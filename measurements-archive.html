@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f63d9cda86ecfdd80e6dc8d31238425d2fe8d0">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=9070424aa0071d5db1356f66438fef957999bf16">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3978,6 +3978,11 @@ duplex-period: PASS
     </tr>
   </tbody>
 </table>
+
+<p><a id="playback-only-pi4-2026-12-22"></a></p>
+<h2 id="playback-only-on-the-pi-4-2026-12-22-archiveplayback-only-pi4-2026-12-22">Playback-only on the Pi 4, 2026-12-22 (archive#playback-only-pi4-2026-12-22)</h2>
+
+<p>51b85f67 on the netbooted Pi 4 with the playback side of the AIR 192 alone (<code class="language-plaintext highlighter-rouge">ALOOP_PROC_ROOT</code> pointing at a card tree without the capture direction, <code class="language-plaintext highlighter-rouge">instrument_device = hw:Unset,0</code>), 2 x 128 at 48 kHz, APC Key 25 in use. The log reads <code class="language-plaintext highlighter-rouge">playback: capture none, playback hw:A4,0</code>, the first block came 34 ms after the control thread was ready. Ten minutes (609 s) with 20 loops, synth chords and dial sweeps: 0 xruns, 0 late synth blocks, 0 skipped frames, output latency 5.0 to 5.3 ms, audio core at most 4 % busy by telemetry, 47998.5 samples a second by the host’s clock (-31 ppm). The five kits peak at the Scarlett within 0.2 dB of the duplex run except psytrance, 0.7 dB louder. A PCM5102 and a Codec Zero were not on the bench.</p>
 
 
       </section>
