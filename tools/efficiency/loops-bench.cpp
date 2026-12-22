@@ -43,12 +43,14 @@ int main(int argc, char** argv) {
     const std::string scene = argc > 1 ? argv[1] : "steady";
     const int playBlocks = argc > 2 ? std::atoi(argv[2]) : 3000;
     const bool hashing = argc > 3;
+    const bool floatPhase = std::getenv("LOOPS_BENCH_FLOAT_PHASE") != nullptr;
     auto pool = std::make_unique<aloop::SamplePool>();
     pool->init(256u << 20);
     auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
     Controls ui;
     engine->buildUserInterface(&ui);
-    std::vector<float> phase(kN), in(kN), out(kN), soloData((size_t)kLoops * kN);
+    std::vector<double> phase(kN);
+    std::vector<float> in(kN), out(kN), soloData((size_t)kLoops * kN);
     std::vector<float*> solos;
     for (int i = 0; i < kLoops; i++) solos.push_back(soloData.data() + (size_t)i * kN);
     aloop::LoopEngine::Inputs inputs{};
@@ -95,7 +97,8 @@ int main(int argc, char** argv) {
             const double x = std::fmod(at, kFirst);
             const bool odd = swung && std::fmod(std::floor(x / kBeat / 0.25), 2.0) != 0.0;
             double y = x - (odd ? 960.0 : 0.0);
-            phase[(size_t)i] = (float)(y < 0 ? y + kFirst : y);
+            const double folded = y < 0 ? y + kFirst : y;
+            phase[(size_t)i] = floatPhase ? (double)(float)folded : folded;
             rng = rng * 1664525u + 1013904223u;
             in[(size_t)i] = (float)((double)rng / 4294967296.0 - 0.5);
             at += inputs.effSpeed;
@@ -107,6 +110,7 @@ int main(int argc, char** argv) {
             for (auto& z : ui.zones) for (auto& [name, v] : z) hash.take(v, 1);
         }
     }
-    printf("%s %d blocks %016llx\n", scene.c_str(), playBlocks, (unsigned long long)hash.h);
+    printf("%s %d blocks %016llx, whole-sample copy renders %llu\n", scene.c_str(), playBlocks, (unsigned long long)hash.h,
+           (unsigned long long)engine->wholeSampleRenders());
     return 0;
 }

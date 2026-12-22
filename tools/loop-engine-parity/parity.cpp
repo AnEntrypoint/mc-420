@@ -50,23 +50,47 @@ static const int kParityLoopers = 2;
 
 struct Event { long at; int looper; const char* field; float value; };
 
+struct Follower {
+    const char* phaseKind;
+    std::unique_ptr<aloop::LoopEngine> engine = std::make_unique<aloop::LoopEngine>(&aloop::samplePool());
+    UI ui;
+    std::vector<double> phase = std::vector<double>(kN);
+    std::vector<float> sum = std::vector<float>(kN);
+    std::vector<std::vector<float>> solo = std::vector<std::vector<float>>(aloop::LoopEngine::kLoopers, std::vector<float>(kN));
+    std::vector<float*> solos;
+    double diffSq = 0.0, maxDiff = 0.0, worstRead = 0.0;
+    long metaMismatch = 0;
+
+    explicit Follower(const char* kind) : phaseKind(kind) {
+        engine->buildUserInterface(&ui);
+        for (auto& v : solo) solos.push_back(v.data());
+    }
+};
+
 int main() {
     aloop::samplePoolConfigure(64u * 1024u * 1024u);
     auto faust = std::make_unique<LoopRef>();
     faust->init(48000);
     UI fui;
     faust->buildUserInterface(&fui);
-    auto engine = std::make_unique<aloop::LoopEngine>(&aloop::samplePool());
-    UI eui;
-    engine->buildUserInterface(&eui);
+    Follower viaDouble("double"), viaFloat("float");
+    Follower* followers[2] = { &viaDouble, &viaFloat };
+    auto& engine = viaDouble.engine;
+    UI& eui = viaDouble.ui;
+    std::vector<float>& eSum = viaDouble.sum;
+    std::vector<std::vector<float>>& eSolo = viaDouble.solo;
 
     auto setBoth = [&](int lp, const char* field, float v) {
         char z[48];
         snprintf(z, sizeof z, "looper%2d/%s", lp, field);
         float* a = fui.find(z);
-        float* b = eui.find(z);
-        if (!a || !b) { fprintf(stderr, "missing zone %s\n", z); exit(2); }
-        *a = v; *b = v;
+        if (!a) { fprintf(stderr, "missing zone %s\n", z); exit(2); }
+        *a = v;
+        for (Follower* f : followers) {
+            float* b = f->ui.find(z);
+            if (!b) { fprintf(stderr, "missing zone %s\n", z); exit(2); }
+            *b = v;
+        }
     };
 
     const long take0 = 96000;
@@ -106,22 +130,16 @@ int main() {
     std::vector<float> in(kN), prevFilt(kN), masterPhase(kN), clearAll(kN, 0.0f), effSpeed(kN), manualSpeed(kN);
     std::vector<float> masterLenB(kN), sidechain(kN, 0.0f), recordedBeats(kN), foldNow(kN, 0.0f);
     std::vector<std::vector<float>> fout(2 + kParityLoopers, std::vector<float>(kN));
-    std::vector<float> eSum(kN);
-    std::vector<std::vector<float>> eSolo(aloop::LoopEngine::kLoopers, std::vector<float>(kN));
     float* fins[10] = { in.data(), prevFilt.data(), clearAll.data(), effSpeed.data(), manualSpeed.data(),
                         masterPhase.data(), masterLenB.data(), sidechain.data(), recordedBeats.data(), foldNow.data() };
     std::vector<float*> fouts;
     for (auto& v : fout) fouts.push_back(v.data());
-    std::vector<float*> esolos;
-    for (auto& v : eSolo) esolos.push_back(v.data());
 
     double phase = 0.0;
     double masterLen = 0.0;
-    double sumSq = 0.0, diffSq = 0.0, maxDiff = 0.0;
-    double worstRead = 0.0;
+    double sumSq = 0.0;
     double seamStep = 0.0;
     float s1 = 0.0f, s2 = 0.0f;
-    long metaMismatch = 0;
     size_t evi = 0;
     const long kRateSpan = 100 * kN;
     double rateAfterLatePunch = 0.0, rateAfterReleasedPunch = 0.0;
@@ -166,11 +184,22 @@ int main() {
                 if (phase >= masterLen) phase -= masterLen;
             }
             masterPhase[i] = (float)phase;
+            viaDouble.phase[i] = phase;
+            viaFloat.phase[i] = (double)masterPhase[i];
         }
         faust->compute(kN, fins, fouts.data());
-        aloop::LoopEngine::Inputs ein{ prevFilt.data(), masterPhase.data(), clearAllNow, (float)eff, (float)manual,
-                                       (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
-        engine->compute(kN, ein, eSum.data(), esolos.data());
+        for (Follower* f : followers) {
+            aloop::LoopEngine::Inputs ein{ prevFilt.data(), f->phase.data(), clearAllNow, (float)eff, (float)manual,
+                                           (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
+            f->engine->compute(kN, ein, f->sum.data(), f->solos.data());
+            for (int i = 0; i < kN; i++) {
+                const double a = fout[1][i], b = f->sum[i];
+                f->diffSq += (a - b) * (a - b);
+                if (std::fabs(a - b) > f->maxDiff) f->maxDiff = std::fabs(a - b);
+                if (std::fabs(a - b) > 1e-3 && f->maxDiff == std::fabs(a - b) && std::getenv("PARITY_TRACE"))
+                    fprintf(stderr, "%s phase t=%ld diff %f faust %f engine %f\n", f->phaseKind, base + i, a - b, a, b);
+            }
+        }
         for (int i = 0; i < kN; i++) {
             const float s0 = eSolo[0][i];
             if (base + i >= 200000 && base + i < t1 + 200000 && std::fabs(s0 - 2.0f * s1 + s2) > seamStep) seamStep = std::fabs(s0 - 2.0f * s1 + s2);
@@ -179,49 +208,53 @@ int main() {
             const bool nearStop = (t >= kEraseAt - 64 && t < kEraseAt + 1024) || (t >= kClearAt - 64 && t < kClearAt + 1024);
             if (nearStop && std::fabs(eSum[i] - prevSum) > stopStep) stopStep = std::fabs(eSum[i] - prevSum);
             prevSum = eSum[i];
-            double a = fout[1][i], b = eSum[i];
+            const double a = fout[1][i];
             sumSq += a * a;
-            diffSq += (a - b) * (a - b);
-            if (std::fabs(a - b) > maxDiff) maxDiff = std::fabs(a - b);
-            if (std::fabs(a - b) > 1e-3 && maxDiff == std::fabs(a - b) && std::getenv("PARITY_TRACE"))
-                fprintf(stderr, "t=%ld diff %f faust %f engine %f\n", base + i, a - b, a, b);
         }
         playedRate(1, t1 + 80000, base, rateAfterLatePunch);
         playedRate(0, t1 + 480000, base, rateAfterReleasedPunch);
-        for (int lp = 0; lp < kParityLoopers; lp++) {
-            char z[48];
-            const char* exact[] = { "writeidx", "wraplen", "stateflagsdiag" };
-            for (const char* f : exact) {
-                snprintf(z, sizeof z, "looper%2d/%s", lp, f);
-                float a = *fui.find(z), b = *eui.find(z);
-                if (std::fabs(a - b) > 0.5f) {
-                    if (metaMismatch < 5) fprintf(stderr, "t=%ld %s faust=%f engine=%f\n", base, z, a, b);
-                    metaMismatch++;
+        for (Follower* fo : followers) {
+            for (int lp = 0; lp < kParityLoopers; lp++) {
+                char z[48];
+                const char* exact[] = { "writeidx", "wraplen", "stateflagsdiag" };
+                for (const char* f : exact) {
+                    snprintf(z, sizeof z, "looper%2d/%s", lp, f);
+                    float a = *fui.find(z), b = *fo->ui.find(z);
+                    if (std::fabs(a - b) > 0.5f) {
+                        if (fo->metaMismatch < 5) fprintf(stderr, "%s phase t=%ld %s faust=%f engine=%f\n", fo->phaseKind, base, z, a, b);
+                        fo->metaMismatch++;
+                    }
                 }
+                snprintf(z, sizeof z, "looper%2d/readposdiag2", lp);
+                float ra = *fui.find(z), rb = *fo->ui.find(z);
+                char wz[48];
+                snprintf(wz, sizeof wz, "looper%2d/wraplen", lp);
+                double wl = std::max(1.0f, *fo->ui.find(wz));
+                double d = std::fabs(ra - rb);
+                d = std::min(d, wl - d);
+                char pz[48];
+                snprintf(pz, sizeof pz, "looper%2d/play", lp);
+                if (*fo->ui.find(pz) > 0.5f && d > fo->worstRead) fo->worstRead = d;
             }
-            snprintf(z, sizeof z, "looper%2d/readposdiag2", lp);
-            float ra = *fui.find(z), rb = *eui.find(z);
-            char wz[48];
-            snprintf(wz, sizeof wz, "looper%2d/wraplen", lp);
-            double wl = std::max(1.0f, *eui.find(wz));
-            double d = std::fabs(ra - rb);
-            d = std::min(d, wl - d);
-            char pz[48];
-            snprintf(pz, sizeof pz, "looper%2d/play", lp);
-            if (*eui.find(pz) > 0.5f && d > worstRead) worstRead = d;
         }
     }
     const bool punchLatched = std::fabs(rateAfterLatePunch - 1.0) < 0.01 && std::fabs(rateAfterReleasedPunch - 2.0) < 0.01;
-    double rel = sumSq > 0 ? 10.0 * std::log10(diffSq / sumSq + 1e-30) : 0.0;
-    printf("loop engine parity vs dsp/loop.dsp over %ld samples\n", total);
-    printf("  signal energy %.3f, diff/signal %.1f dB, max |diff| %.6f\n", sumSq, rel, maxDiff);
-    printf("  worst read-head offset %.4f samples, meter mismatches %ld\n", worstRead, metaMismatch);
+    printf("loop engine parity vs dsp/loop.dsp over %ld samples, signal energy %.3f\n", total, sumSq);
+    bool followersOk = sumSq > 1.0;
+    for (Follower* f : followers) {
+        const double rel = sumSq > 0 ? 10.0 * std::log10(f->diffSq / sumSq + 1e-30) : 0.0;
+        const double peakDb = 20.0 * std::log10(f->maxDiff + 1e-30);
+        printf("  engine fed the %s master phase: diff/signal %.1f dB (limit -60), peak diff %.1f dBFS, worst read-head offset %.4f samples (limit 0.5), meter mismatches %ld\n",
+               f->phaseKind, rel, peakDb, f->worstRead, f->metaMismatch);
+        followersOk = followersOk && rel < -60.0 && f->worstRead < 0.5 && f->metaMismatch == 0;
+    }
     printf("  pool chunks held: looper0 %d looper1 %d, dropped writes %llu\n",
            engine->chunksHeld(0), engine->chunksHeld(1), (unsigned long long)engine->droppedWrites());
     printf("  largest second difference of a playing loop across its wraps %.5f\n", seamStep);
     printf("  largest sample step of the loop sum at erase and CLEAR_ALL %.5f (limit 0.05)\n", stopStep);
     printf("  a punch pressed after the stop press leaves the take at %.4f, one released after it at %.4f\n", rateAfterLatePunch, rateAfterReleasedPunch);
-    bool ok = punchLatched && sumSq > 1.0 && rel < -60.0 && worstRead < 0.5 && metaMismatch == 0 && seamStep < 0.01 && stopStep < 0.05;
+    printf("  whole-sample copy renders %llu\n", (unsigned long long)engine->wholeSampleRenders());
+    bool ok = punchLatched && followersOk && seamStep < 0.01 && stopStep < 0.05;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }

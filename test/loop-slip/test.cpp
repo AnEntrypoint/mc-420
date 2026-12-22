@@ -34,7 +34,8 @@ double slipBeats(const Case& c) {
     pool->init(64u << 20);
     auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
     const double masterLen = c.masterBeats * kBeat, loopLen = c.loopBeats * kBeat;
-    std::vector<float> phase(kN), in(kN, 0.5f), out(kN);
+    std::vector<double> phase(kN);
+    std::vector<float> in(kN, 0.5f), out(kN);
     aloop::LoopEngine::Inputs inputs{};
     inputs.masterPhase = phase.data();
     inputs.prevFiltIn = in.data();
@@ -62,7 +63,7 @@ double slipBeats(const Case& c) {
         for (int i = 0; i < kN; i++) {
             const double p = folded(at + i, masterLen);
             const bool odd = swing && std::fmod(std::floor(p / kBeat / c.gridBeats), 2.0) != 0.0;
-            phase[(size_t)i] = (float)folded(p - (odd ? c.swingSamples : 0.0), masterLen);
+            phase[(size_t)i] = folded(p - (odd ? c.swingSamples : 0.0), masterLen);
         }
         engine->compute(kN, inputs, out.data(), nullptr);
         at += kN;
@@ -82,7 +83,8 @@ EarlyStop stoppedEarly(double masterBeats, double loopBeats, double framesShort)
     auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
     const double masterLen = masterBeats * kBeat, loopLen = loopBeats * kBeat;
     const double kRamp = 4194304.0;
-    std::vector<float> phase(kN), in(kN), out(kN);
+    std::vector<double> phase(kN);
+    std::vector<float> in(kN), out(kN);
     aloop::LoopEngine::Inputs inputs{};
     inputs.masterPhase = phase.data();
     inputs.prevFiltIn = in.data();
@@ -105,7 +107,7 @@ EarlyStop stoppedEarly(double masterBeats, double loopBeats, double framesShort)
         if (b == stopPress + 40) set("finishreq", 0.0);
         const double at = (double)b * kN;
         for (int i = 0; i < kN; i++) {
-            phase[(size_t)i] = (float)folded(at + i, masterLen);
+            phase[(size_t)i] = folded(at + i, masterLen);
             in[(size_t)i] = (float)((at + i) / kRamp);
         }
         engine->compute(kN, inputs, out.data(), nullptr);

@@ -128,12 +128,12 @@ void LoopEngine::adoptTake(int looper, StoredTake& take) {
 
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
     if (n > kMaxBlock) n = kMaxBlock;
-    const float halfMaster = in.masterLen * 0.5f;
-    float prev = m_masterPhasePrev;
+    const double halfMaster = (double)in.masterLen * 0.5;
+    double prev = m_masterPhasePrev;
     int turned = 0;
     for (int i = 0; i < n; i++) {
-        float p = in.masterPhase[i];
-        const float step = p - prev;
+        const double p = in.masterPhase[i];
+        const double step = p - prev;
         m_turns[i] = (signed char)((step < -halfMaster ? 1 : 0) - (step > halfMaster ? 1 : 0));
         turned |= m_turns[i];
         prev = p;
@@ -180,9 +180,9 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
     const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
     double turns = 0.0;
     if (masterLen >= 0.5) {
-        const double position = (double)m_masterPhasePrev + (double)frames * (double)in.effSpeed / manualSafe;
+        const double position = m_masterPhasePrev + (double)frames * (double)in.effSpeed / manualSafe;
         turns = std::floor(position / masterLen);
-        m_masterPhasePrev = (float)(position - turns * masterLen);
+        m_masterPhasePrev = position - turns * masterLen;
     }
     for (Looper& L : m_loopers) {
         if (dormant(L)) continue;
@@ -220,12 +220,12 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
     bool silent = true;
     double lastPos;
     if (audible == 0.0 || levelGain == 0.0 || L.track.empty()) {
-        lastPos = wrapAbs(s * ((double)in.masterPhase[n - 1] - rsm) + bias + coff, wrapLen);
+        lastPos = wrapAbs(s * (in.masterPhase[n - 1] - rsm) + bias + coff, wrapLen);
     } else {
         double at[kSteadyBlock];
-        const double firstAt = s * ((double)in.masterPhase[0] - rsm) + bias + coff;
+        const double firstAt = s * (in.masterPhase[0] - rsm) + bias + coff;
         const double lapStart = std::floor(firstAt / wrapLen) * wrapLen;
-        for (int i = 0; i < n; i++) at[i] = s * ((double)in.masterPhase[i] - rsm) + bias + coff - lapStart;
+        for (int i = 0; i < n; i++) at[i] = s * (in.masterPhase[i] - rsm) + bias + coff - lapStart;
         silent = !renderPositions(L, at, n, wrapLen, (float)(audible * levelGain), out);
         lastPos = at[n - 1];
     }
@@ -316,7 +316,7 @@ bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* s
     const bool varispeedActive = manualSafe != 1.0 || vBaked;
     double rpos = L.rpos;
     if (!varispeedActive) {
-        rpos = wrapAbs(s * ((double)in.masterPhase[n - 1] - rsm) + latencyBias + coff, wrapLen);
+        rpos = wrapAbs(s * (in.masterPhase[n - 1] - rsm) + latencyBias + coff, wrapLen);
     } else {
         const double effSpeed = in.effSpeed;
         const double speedClamped = clampd(effSpeed, 0.1, 8.0);
@@ -325,7 +325,7 @@ bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* s
         const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
         const double half = wrapLen * 0.5;
         for (int i = 0; i < n; i++) {
-            const double absPos = wrapAbs(s * ((double)in.masterPhase[i] - rsm) + latencyBias + coff, wrapLen);
+            const double absPos = wrapAbs(s * (in.masterPhase[i] - rsm) + latencyBias + coff, wrapLen);
             const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
             rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
         }
@@ -394,7 +394,7 @@ bool LoopEngine::renderPositions(const Looper& L, double* at, int n, double wrap
             taps = gathered;
         }
         if (!taps) return false;
-        renderClearOfSeam(taps, from, at, n, gain, out);
+        if (renderClearOfSeam(taps, from, at, n, gain, out)) m_wholeSampleRenders++;
     } else {
         renderAcrossSeam(L, at, n, wrapLen, gain, out);
     }
@@ -407,26 +407,33 @@ bool LoopEngine::anySounding(const float* out, int n) {
     return sounding != 0;
 }
 
-void LoopEngine::renderClearOfSeam(const float* taps, int from, const double* at, int n, float gain, float* out) {
+bool LoopEngine::renderClearOfSeam(const float* taps, int from, const double* at, int n, float gain, float* out) {
     const int lead = (int)at[0] - 1 - from;
     int base[kSteadyBlock];
     float fraction[kSteadyBlock];
     int scattered = 0;
+    uint32_t fractionBits = 0;
     for (int i = 0; i < n; i++) {
         base[i] = (int)at[i] - 1 - from;
         fraction[i] = (float)(at[i] - (double)(int)at[i]);
         scattered |= base[i] ^ (lead + i);
+        fractionBits |= floatBits(fraction[i]);
     }
     if (scattered) {
         for (int i = 0; i < n; i++) {
             const float* t = taps + base[i];
             out[i] = catmullRom(fraction[i], t[0], t[1], t[2], t[3]) * gain;
         }
-    } else {
-        const float* t = taps + lead;
-        for (int i = 0; i < n; i++)
-            out[i] = catmullRom(fraction[i], t[i], t[i + 1], t[i + 2], t[i + 3]) * gain;
+        return false;
     }
+    const float* t = taps + lead;
+    if (fractionBits == 0) {
+        for (int i = 0; i < n; i++) out[i] = t[i + 1] * gain;
+        return true;
+    }
+    for (int i = 0; i < n; i++)
+        out[i] = catmullRom(fraction[i], t[i], t[i + 1], t[i + 2], t[i + 3]) * gain;
+    return false;
 }
 
 void LoopEngine::renderAcrossSeam(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {

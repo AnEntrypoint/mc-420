@@ -6,22 +6,29 @@ on:
       - 'dsp/loop.dsp'
       - 'src/dsp/loop_engine.*'
       - 'test/loop-slip/**'
+      - 'test/ko2-loop-feed/**'
       - 'src/dsp/sample_pool.*'
       - 'tools/loop-engine-parity/**'
+      - 'tools/efficiency/loops-bench*'
       - '.github/workflows/loop-engine-parity.yml'
   pull_request:
     paths:
       - 'dsp/loop.dsp'
       - 'src/dsp/loop_engine.*'
       - 'test/loop-slip/**'
+      - 'test/ko2-loop-feed/**'
       - 'src/dsp/sample_pool.*'
       - 'tools/loop-engine-parity/**'
+      - 'tools/efficiency/loops-bench*'
       - '.github/workflows/loop-engine-parity.yml'
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  LOOPS_BASE: 1d81df450ccf6b5b8fdc3f85aabc55f0153a5cfc
 
 jobs:
   parity:
@@ -33,8 +40,26 @@ jobs:
       - name: Install faust
         run: sudo apt-get update && sudo apt-get install -y faust
 
-      - name: C++ loop engine on the shared pool matches dsp/loop.dsp
+      - name: C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops
         run: sh tools/loop-engine-parity/run.sh
 
       - name: No loop slips when the master phase steps back or time is lost
         run: sh test/loop-slip/run.sh
+
+      - name: KO2 loop feed records and plays the routed take
+        run: sh test/ko2-loop-feed/run.sh
+
+  loops-bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the commit before the double master phase and the whole-sample copy path
+        run: git fetch -q --depth=1 origin "$LOOPS_BASE"
+
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+
+      - name: Loop engine instructions per 64-frame block before and after, output hash identical on the float-rounded phase
+        run: sh tools/efficiency/loops-bench-ab.sh "$LOOPS_BASE"
