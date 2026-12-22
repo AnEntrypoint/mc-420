@@ -10,10 +10,12 @@ WATCHER=""
 cleanup() { [ -z "$WATCHER" ] || kill "$WATCHER" 2>/dev/null; rm -rf "$T"; }
 trap cleanup EXIT
 
-mkdir -p "$T/bin" "$T/net/wlan0/device/driver" "$T/net/eth0" "$T/rfkill/rfkill0" "$T/run" "$T/modules/brcmfmac"
+mkdir -p "$T/bin" "$T/net/wlan0/device/driver" "$T/net/eth0" "$T/rfkill/rfkill0" "$T/rfkill/rfkill1" "$T/run" "$T/modules/brcmfmac"
 ln -s "$T/modules/brcmfmac" "$T/net/wlan0/device/driver/module"
 echo wlan > "$T/rfkill/rfkill0/type"
 echo 0 > "$T/rfkill/rfkill0/soft"
+echo bluetooth > "$T/rfkill/rfkill1/type"
+echo 0 > "$T/rfkill/rfkill1/soft"
 echo 0 > "$T/net/eth0/carrier"
 printf 'console=serial0,115200\n' > "$T/cmdline"
 printf '[wifi]\nradio_idle_seconds = 3\nwired_carrier_seconds = 2\n' > "$T/aloop.conf"
@@ -54,6 +56,8 @@ printf '{"link":{"peers":0}}' > "$T/run/status.json"
 wait_for 'grep -q "modprobe -r brcmfmac" "$T/calls"' 40 && pass "no peer and no station for the idle time: the driver is unloaded" || fail "the radio stayed on with nothing using it"
 grep -q "rc-service autoap stop" "$T/calls" && pass "autoap is stopped before the radio goes off" || fail "autoap was not stopped"
 [ "$(cat "$T/rfkill/rfkill0/soft")" = 1 ] && pass "rfkill blocks the radio" || fail "rfkill left the radio unblocked"
+[ "$(cat "$T/rfkill/rfkill1/soft")" = 0 ] && pass "Bluetooth stays unblocked with Wi-Fi off, so Bluetooth MIDI keeps playing" || fail "Wi-Fi off blocked Bluetooth too"
+grep -Eq "modprobe -r (bluetooth|btbcm|hci_uart|btsdio)" "$T/calls" && fail "Wi-Fi off unloaded a Bluetooth driver" || pass "Wi-Fi off unloads only the Wi-Fi driver"
 [ "$(cat "$T/run/wifi_role")" = off ] && pass "telemetry's wifi_role reads off" || fail "wifi_role is '$(cat "$T/run/wifi_role" 2>/dev/null)'"
 grep -q "ip link set eth0 down" "$T/calls" && pass "Ethernet with no cable is powered down" || fail "Ethernet with no cable stayed up"
 
