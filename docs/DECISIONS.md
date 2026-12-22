@@ -1801,7 +1801,7 @@ A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 
 
 **Decision.** The punch is latched when stop is pressed (the rising edge of the finish request while a take runs). Pressing or releasing it afterwards changes the live sound and nothing in the take. A take that ends without a stop press keeps the punch at its end. A SHIFT resample still bakes no punch, because it is already in the captured audio. `src/dsp/loop_engine.cpp`, `dsp/loop.dsp` and `tools/loop-quantization-sim` carry the same rule.
 
-**Witness.** `tools/loop-quantization-sim/punch-after-stop.js`: six cases pass, and four of them fail with `--legacy`, the old rule. `tools/loop-engine-parity/run.sh` checks both directions in the engine against `loop.dsp`. On the KO rig, `KO_PUNCH_AROUND_STOP=1` makes the jam press or release a punch about 0.1 s after stop, and `jam-report.py` fails a loop that does not play at the speed held at the stop.
+**Witness.** `tools/loop-quantization-sim/punch-after-stop.js`: six cases pass, and four of them fail with `--legacy`, the old rule. `tools/loop-engine-parity/run.sh` checks both directions in the engine against `loop.dsp`. On the KO rig, `KO_PUNCH_AROUND_STOP=1` makes the jam press or release a punch about 0.1 s after stop, and `jam-report.py` fails a loop that does not play at the speed held at the stop: over two 10-minute jams (run 51068449771) 79 of 79 takes play at that speed, 0 of 79 before.
 
 ## ADR-103 — Sampler states on the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 1)
 
