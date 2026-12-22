@@ -148,9 +148,11 @@ std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
-std::unique_ptr<aloop::Lv2Host> g_delayVerbCueOwner;
-std::unique_ptr<aloop::Lv2Host> g_delayVerbMasterOwner;
+std::unique_ptr<aloop::Lv2Host> g_delayVerbOwner;
 aloop::Lv2Host::ControlHandle g_gatePhaseHandle;
+constexpr int kDelayVerbControls = 3;
+constexpr const char* kDelayVerbControlLabels[kDelayVerbControls] = { "DELAYAMT", "REVAMT", "TIME" };
+aloop::Lv2Host::ControlHandle g_delayVerbHandles[kDelayVerbControls];
 std::atomic<bool> g_fxLoaded{false};
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
 std::unique_ptr<aloop::ClipExporter> g_clipExporterOwner;
@@ -679,7 +681,6 @@ static void* worker(void*) {
     std::vector<float> looperSoloBuf[AudioThread::Telemetry::kLoopers];
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSoloBuf[lp].assign((size_t)N, 0.0f);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
-    std::vector<float> masterWetBuf((size_t)N, 0.0f);
     float* fins[15] = {
         fin.data(), engineLoopSum.data(),
         freeXposeBuf.data(),
@@ -696,7 +697,7 @@ static void* worker(void*) {
     float* looperSolos[AudioThread::Telemetry::kLoopers];
     for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) looperSolos[lp] = looperSoloBuf[lp].data();
     float* postIns[18] = {
-        cueWetBuf.data(), masterWetBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(),
+        cueWetBuf.data(), cueWetBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(),
         freeXposeBuf.data(),
         xposeNoteBuf[0].data(), xposeGateBuf[0].data(),
         xposeNoteBuf[1].data(), xposeGateBuf[1].data(),
@@ -799,11 +800,11 @@ static void* worker(void*) {
             xposeGateSlot[v] = g_params ? g_params->getSlot(z) : -1;
         }
     }
-    struct DelayVerbParamSlot { int slot; const char* target; const char* lv2Label; float lastValue; bool hasValue; };
-    DelayVerbParamSlot delayVerbParamSlots[3] = {
-        { -1, "fx/delay",  "DELAYAMT", 0.0f, false },
-        { -1, "fx/reverb", "REVAMT",   0.0f, false },
-        { -1, "fx/time",   "TIME",     0.5f, false },
+    struct DelayVerbParamSlot { int slot; const char* target; float lastValue; bool hasValue; };
+    DelayVerbParamSlot delayVerbParamSlots[kDelayVerbControls] = {
+        { -1, "fx/delay",  0.0f, false },
+        { -1, "fx/reverb", 0.0f, false },
+        { -1, "fx/time",   0.5f, false },
     };
     std::vector<float> rawLoopSum((size_t)N, 0.0f);
     std::vector<float> rawFiltTap((size_t)N, 0.0f);
@@ -846,12 +847,10 @@ static void* worker(void*) {
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
     g_userFxOwner = std::make_unique<Lv2Host>();
-    g_delayVerbCueOwner = std::make_unique<Lv2Host>();
-    g_delayVerbMasterOwner = std::make_unique<Lv2Host>();
+    g_delayVerbOwner = std::make_unique<Lv2Host>();
     Lv2Host& homeFx = *g_homeFxOwner;
     Lv2Host& userFx = *g_userFxOwner;
-    Lv2Host& delayVerbFxCue = *g_delayVerbCueOwner;
-    Lv2Host& delayVerbFxMaster = *g_delayVerbMasterOwner;
+    Lv2Host& delayVerbFx = *g_delayVerbOwner;
     std::thread([N, ch] {
         Lv2Host& homeFxLoad = *g_homeFxOwner;
         homeFxLoad.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
@@ -861,12 +860,10 @@ static void* worker(void*) {
         Lv2Host& userFxLoad = *g_userFxOwner;
         userFxLoad.loadDir(g_cfg.userDir, g_cfg.userFxCore);
         userFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
-        Lv2Host& dvCueLoad = *g_delayVerbCueOwner;
-        dvCueLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-        dvCueLoad.connect(N, ch, (double)g_cfg.sampleRate);
-        Lv2Host& dvMasterLoad = *g_delayVerbMasterOwner;
-        dvMasterLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-        dvMasterLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        Lv2Host& delayVerbLoad = *g_delayVerbOwner;
+        delayVerbLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
+        delayVerbLoad.connect(N, ch, (double)g_cfg.sampleRate);
+        for (int k = 0; k < kDelayVerbControls; k++) g_delayVerbHandles[k] = delayVerbLoad.resolveControl(kDelayVerbControlLabels[k]);
         aloop::bootMark("effects loaded");
         g_fxLoaded.store(true, std::memory_order_release);
     }).detach();
@@ -1144,12 +1141,12 @@ static void* worker(void*) {
                     resolvedControlsForCount = g_params->count;
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
-                if (fxLoaded) for (auto& dp : delayVerbParamSlots) {
+                if (fxLoaded) for (int k = 0; k < kDelayVerbControls; k++) {
+                    DelayVerbParamSlot& dp = delayVerbParamSlots[k];
                     if (dp.slot < 0) continue;
                     float v = g_params->getBySlot(dp.slot);
                     if (!dp.hasValue || v != dp.lastValue) {
-                        delayVerbFxCue.setControl(dp.lv2Label, v);
-                        delayVerbFxMaster.setControl(dp.lv2Label, v);
+                        Lv2Host::setControlFast(g_delayVerbHandles[k], v);
                         dp.lastValue = v;
                         dp.hasValue = true;
                     }
@@ -1783,7 +1780,6 @@ static void* worker(void*) {
                     loopSumPreBuf[(size_t)i] *= grooveGate;
                     loopHarmonyWetBuf[(size_t)i] *= grooveGate;
                     preFilterOutBuf[(size_t)i] *= grooveGate;
-                    masterInBuf[(size_t)i] *= grooveGate;
                 }
             }
             if (g_clipExporter) {
@@ -1799,14 +1795,10 @@ static void* worker(void*) {
                 g_telem.clipExportState = (int)g_clipExporter->state();
             }
             std::copy(preFilterOutBuf.begin(), preFilterOutBuf.end(), cueWetBuf.begin());
-            std::copy(masterInBuf.begin(), masterInBuf.end(), masterWetBuf.begin());
-            bool delayVerbActive = fxLoaded && delayVerbFxCue.hasPlugins() && delayVerbFxMaster.hasPlugins() &&
+            bool delayVerbActive = fxLoaded && delayVerbFx.hasPlugins() &&
                                    (delayVerbParamSlots[0].lastValue > 1e-4f ||
                                     delayVerbParamSlots[1].lastValue > 1e-4f);
-            if (delayVerbActive) {
-                delayVerbFxCue.process(cueWetBuf.data(), N);
-                delayVerbFxMaster.process(masterWetBuf.data(), N);
-            }
+            if (delayVerbActive) delayVerbFx.process(cueWetBuf.data(), N);
             faustPost.compute(N, postIns, postOuts);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);
             prevLoopSum = rawLoopSum;

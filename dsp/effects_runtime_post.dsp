@@ -64,5 +64,5 @@ with {
 
     filtOut = mainOut + loopSumIn*loopDirectGate + loopHarmonyWet;
     recordTap = mainOut + loopHarmonyWet;
-    inputFxOut = (masterWet : dubGateLfoStage) * audienceGate + loopHarmonyWet;
+    inputFxOut = mainOut * audienceGate + loopHarmonyWet;
 };
