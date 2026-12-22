@@ -1651,6 +1651,21 @@ KO rig, 4.7 minutes of the jam, ring 1024, a 6 ms stall every 8 s and one 45 ms 
 | sampler note, median (holds a fixed lead-in of the test sample) | 27.3 ms | 20.6 ms |
 | xruns | 6 | 3 |
 
+**An hour of jam with ring 1024 and no slack.** About 1,775 actions per run; the stalls are this desktop's own. Old is the build before ADR-091, stuck is ADR-094 with ADR-090's gate rule, now is 1e9ec63b.
+
+| | old, seed 1 | now, seed 1 | stuck, seed 2 | now, seed 2 |
+| --- | ---: | ---: | ---: | ---: |
+| dropouts in the hour | 8337 | 15 | 9 | 12 |
+| whole-beat loop moves | 1298, from minute 2.87 | 0 | 0 | 0 |
+| KO off the loop, worst minute | 11 s | 3.9 ms | 3.9 ms | 3.8 ms |
+| monitoring latency, mean | 5.7 ms | 10.3 ms | 12.8 ms | 10.7 ms |
+| monitoring latency, 95th percentile | 6.3 ms | 18.2 ms | 21.4 ms | 18.4 ms |
+| time with a round trip over 15 ms | 0 % | 11 % | 28 % | 12 % |
+
+The old build keeps its latency by dropping out 2.3 times a second. The gate now returns after each stall instead of staying up, and no run ends higher than it began. It still rises for 20 s or more after a stall of 10 ms or longer, which this desktop has and a Pi with the RT kernel should not; that reading is open.
+
+**The owner's direct soak** (70 minutes, snd-aloop, a build before this change): click round trip 13.4 ms, then 21.0 ms from minute 2 to the end, gate 960, 4 xruns, no trend after the step. Its report said `FLAT`, because it compared the last five minutes with the first five. It now says `STAYS_UP` (`floor_rise_ms`).
+
 Earlier jams showed no growth because the rig's host slack hid late blocks and its ring was 256 frames; `KO_PERIODS` is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.
 
 ## ADR-097 — The first loop is timed from its own press (2026-12-22, specs/mc-420-ko-sync.md)

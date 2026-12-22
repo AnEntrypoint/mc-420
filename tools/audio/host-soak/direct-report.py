@@ -22,15 +22,16 @@ if heard:
     v = np.array([p[1] for p in per])
     k = np.polyfit([p[0] for p in per], v, 1)[0] if len(per) > 1 else 0.0
     late = float(np.median(v[-5:]) - np.median(v[:5]))
+    floor_rise = float(min(v[-15:]) - min(v[:5]))
     allv = np.array([r['frames'] for r in heard])
     res.update({
         'per_minute_columns': ['minute', 'click_frames', 'servo', 'alsa', 'gate', 'xruns'], 'per_minute': per,
         'click_ms': {'min': round(allv.min() / 48.0, 2), 'median': round(float(np.median(allv)) / 48.0, 2), 'max': round(allv.max() / 48.0, 2)},
-        'slope_ms_per_hour': round(k * 60 / 48.0, 3), 'last5_minus_first5_ms': round(late / 48.0, 3),
+        'slope_ms_per_hour': round(k * 60 / 48.0, 3), 'last5_minus_first5_ms': round(late / 48.0, 3), 'floor_rise_ms': round(floor_rise / 48.0, 3),
         'steps_over_half_block': [[per[i + 1][0], per[i][1], per[i + 1][1]] for i in range(len(per) - 1) if abs(per[i + 1][1] - per[i][1]) > 32],
     })
 xruns = tele[-1]['xruns'] if tele else 0
 res['xruns'] = xruns
 valid = len(clicks) >= 600 and len(heard) >= 0.95 * len(clicks) and xruns < len(clicks) / 10
-res['verdict'] = 'INVALID' if not valid else 'FLAT' if abs(res['last5_minus_first5_ms']) <= 64 / 48.0 else 'GROWS' if res['last5_minus_first5_ms'] > 0 else 'SHRINKS'
+res['verdict'] = 'INVALID' if not valid else 'STAYS_UP' if res['floor_rise_ms'] > 64 / 48.0 else 'FLAT' if abs(res['last5_minus_first5_ms']) <= 64 / 48.0 else 'GROWS' if res['last5_minus_first5_ms'] > 0 else 'SHRINKS'
 print(json.dumps(res))
