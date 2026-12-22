@@ -2,70 +2,189 @@ name: build-rt-kernel-opi
 
 on:
   push:
+    branches: [main]
     paths:
+      - 'kernel/opi.pin'
       - 'kernel/opi-rt.fragment'
       - 'kernel/opi-reliability.fragment'
       - 'kernel/opi-lean.fragment'
       - 'kernel/build-rt-kernel-opi.sh'
-      - 'kernel/patches/**'
+      - 'kernel/build-rt-kernel.sh'
+      - 'kernel/patches/opi/**'
+      - 'config/audio-setups.conf'
+      - 'image/fetch-rt-boot.sh'
+      - 'image/check-rt-kernel.sh'
       - '.github/workflows/build-rt-kernel-opi.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      build: ${{ steps.release.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Name the release after the pinned sources and the kernel inputs
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(image/fetch-rt-boot.sh --tag opi)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          MISSING=0
+          for a in "$TAG.tar.gz" "$TAG.tar.gz.sha256" "$TAG-base.tar.gz" "$TAG-base.tar.gz.sha256"; do
+            grep -qx "$a" <<< "$ASSETS" || MISSING=1
+          done
+          if [ "$MISSING" = 0 ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "$TAG is already published: nothing to build" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG is not published yet: building" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  armbian:
+    needs: release
+    if: needs.release.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the pinned Armbian image from this repository's mirror release, mirroring it on first use
+        run: |
+          set -eu
+          . kernel/opi.pin
+          MIRROR="armbian-opi-prime-$(echo "$OPI_ARMBIAN_SHA256" | cut -c1-12)"
+          mkdir -p armbian
+          if ! gh release download "$MIRROR" --pattern "$OPI_ARMBIAN_IMAGE" --dir armbian 2>/dev/null; then
+            curl -fsSL -o "armbian/$OPI_ARMBIAN_IMAGE" "$OPI_ARMBIAN_URL"
+            echo "$OPI_ARMBIAN_SHA256  armbian/$OPI_ARMBIAN_IMAGE" | sha256sum -c -
+            gh release view "$MIRROR" >/dev/null 2>&1 || gh release create "$MIRROR" --target "$GITHUB_SHA" --latest=false \
+              --title "Armbian Orange Pi Prime base image $OPI_ARMBIAN_IMAGE" \
+              --notes "Mirror of $OPI_ARMBIAN_URL (sha256 $OPI_ARMBIAN_SHA256), the image kernel/opi.pin names. The Orange Pi kernel takes its base config and the base variant's r8723bs.ko from it."
+            gh release upload "$MIRROR" "armbian/$OPI_ARMBIAN_IMAGE" --clobber
+          fi
+          echo "$OPI_ARMBIAN_SHA256  armbian/$OPI_ARMBIAN_IMAGE" | sha256sum -c -
+          echo "Armbian image $OPI_ARMBIAN_IMAGE from release $MIRROR" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Take the Armbian base config and Wi-Fi module from the image
+        run: |
+          set -eu
+          . kernel/opi.pin
+          cd armbian
+          xz -d "$OPI_ARMBIAN_IMAGE"
+          IMG="${OPI_ARMBIAN_IMAGE%.xz}"
+          LOOP=$(sudo losetup --show -fP "$IMG")
+          mkdir -p mnt && sudo mount -o ro "${LOOP}p1" mnt
+          sudo cp mnt/lib/modules/*/kernel/drivers/staging/rtl8723bs/r8723bs.ko r8723bs.ko
+          sudo chown "$(id -u):$(id -g)" r8723bs.ko
+          CFG=$(find mnt/boot -maxdepth 1 -name 'config-*' | head -n1)
+          echo "base config: $CFG"
+          cp "$CFG" base.config
+          sudo umount mnt && sudo losetup -d "$LOOP" && rm -f "$IMG"
+          grep '^CONFIG_PREEMPT=' base.config
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opi-armbian-inputs
+          path: |
+            armbian/base.config
+            armbian/r8723bs.ko
+          if-no-files-found: error
+          retention-days: 1
+
   opi-kernel:
+    needs: [release, armbian]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         variant: [rt, base]
     env:
-      OPI_KERNEL_VERSION: "6.18.64"
-      OPI_ARMBIAN_URL: https://dl.armbian.com/orangepiprime/Trixie_current_minimal
       OPI_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opi-armbian-inputs
+          path: armbian
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex libssl-dev libelf-dev make gcc kmod curl xz-utils
 
-      - name: Take the Armbian base config from the Armbian image
-        run: |
-          mkdir -p armbian && cd armbian
-          curl -fsSL -o opi.img.xz "$OPI_ARMBIAN_URL"
-          xz -dk opi.img.xz && rm opi.img.xz
-          LOOP=$(sudo losetup --show -fP opi.img)
-          mkdir -p mnt && sudo mount -o ro "${LOOP}p1" mnt
-          sudo cp mnt/lib/modules/*/kernel/drivers/staging/rtl8723bs/r8723bs.ko r8723bs.ko
-          sudo chown "$(id -u):$(id -g)" r8723bs.ko
-          CFG=$(ls mnt/boot/config-* | head -n1)
-          echo "base config: $CFG"
-          cp "$CFG" base.config
-          sudo umount mnt && sudo losetup -d "$LOOP" && rm -f opi.img
-          grep '^CONFIG_PREEMPT=' base.config
-
-      - name: Restore the built kernel
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: kernel-out
-          key: opi-${{ matrix.variant }}-kernel-${{ env.OPI_KERNEL_VERSION }}-${{ hashFiles('kernel/opi-rt.fragment', 'kernel/opi-reliability.fragment', 'kernel/opi-lean.fragment', 'kernel/build-rt-kernel-opi.sh', 'kernel/patches/*.patch', 'armbian/base.config', 'armbian/r8723bs.ko') }}
-
       - name: Build the kernel
-        if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 200
-        run: OPI_EXTRA_MODULE="$PWD/armbian/r8723bs.ko" sh kernel/build-rt-kernel-opi.sh "$PWD/kernel-out" "$PWD/armbian/base.config"
+        env:
+          RT_BOOT_BUILD_ID: ${{ needs.release.outputs.tag }}
+        run: OPI_EXTRA_MODULE="$PWD/armbian/r8723bs.ko" kernel/build-rt-kernel-opi.sh "$PWD/kernel-out" "$PWD/armbian/base.config"
 
-      - name: Upload the kernel
+      - name: Hand the kernel to the publishing job
         uses: actions/upload-artifact@v4
         with:
           name: opi-${{ matrix.variant }}-kernel
           path: kernel-out
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
+
+  publish:
+    needs: [release, opi-kernel]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opi-rt-kernel
+          path: opi-rt
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opi-base-kernel
+          path: opi-base
+
+      - name: Publish both kernels as permanent release assets
+        run: |
+          set -eu
+          . kernel/opi.pin
+          image/check-rt-kernel.sh opi-rt
+          tar -C opi-rt --sort=name --owner=0 --group=0 --numeric-owner -czf "$TAG.tar.gz" .
+          tar -C opi-base --sort=name --owner=0 --group=0 --numeric-owner -czf "$TAG-base.tar.gz" .
+          sha256sum "$TAG.tar.gz" > "$TAG.tar.gz.sha256"
+          sha256sum "$TAG-base.tar.gz" > "$TAG-base.tar.gz.sha256"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
+              --title "Orange Pi Prime kernels $TAG" \
+              --notes "linux-$OPI_KERNEL_VERSION (sha256 $OPI_KERNEL_SHA256) with the base config of $OPI_ARMBIAN_IMAGE. $TAG.tar.gz is the PREEMPT_RT kernel $(cat opi-rt/kernel.release) the image ships (image/fetch-rt-boot.sh opi); $TAG-base.tar.gz is the non-RT $(cat opi-base/kernel.release) comparison kernel. Built from $GITHUB_SHA."
+          fi
+          gh release upload "$TAG" "$TAG.tar.gz" "$TAG.tar.gz.sha256" "$TAG-base.tar.gz" "$TAG-base.tar.gz.sha256" --clobber
+
+      - name: Fetch it back the way the image build does
+        run: |
+          image/fetch-rt-boot.sh opi "$PWD/fetched"
+          {
+            echo "### $TAG"
+            image/check-rt-kernel.sh fetched | sed 's/^/- /'
+            echo "- asset sha256 $(cut -d' ' -f1 "$TAG.tar.gz.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -10,6 +10,7 @@ const { execFileSync, execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const extractZip = require('extract-zip');
+const crypto = require('crypto');
 
 function arg(name, def) { const i = process.argv.indexOf(name); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : def; }
 
@@ -383,13 +384,14 @@ function ghGet(apiPath) {
     }).on('error', reject);
   });
 }
-function downloadArtifactZip(archiveUrl, destZip) {
+function downloadArtifactZip(archiveUrl, destZip, accept) {
   return new Promise((resolve, reject) => {
     const originalHost = new URL(archiveUrl).host;
     const follow = u => {
       const sameHost = new URL(u).host === originalHost;
       const headers = { 'User-Agent': 'aloop-netboot-serve/1.0' };
       if (sameHost) headers['Authorization'] = 'token ' + GITHUB_TOKEN;
+      if (sameHost && accept) headers['Accept'] = accept;
       https.get(u, { headers }, res => {
         if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 303) return follow(res.headers.location);
         if (res.statusCode !== 200) return reject(new Error('artifact download HTTP ' + res.statusCode));
@@ -445,6 +447,47 @@ async function downloadRunArtifact(runId, artifactName, destDir) {
   await downloadArtifactZip(art.archive_download_url, zipPath);
   await extractZip(zipPath, { dir: destDir });
   return destDir;
+}
+function sha256OfFile(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    fs.createReadStream(file).on('error', reject).on('data', c => hash.update(c)).on('end', () => resolve(hash.digest('hex')));
+  });
+}
+async function fetchPinnedRtBoot(bashExe, work) {
+  const repoDir = path.join(__dirname, '..');
+  const bashPath = p => p.replace(/\\/g, '/');
+  let tag;
+  try {
+    tag = (await execFileAsync(bashExe, [bashPath(path.join(__dirname, 'fetch-rt-boot.sh')), '--tag', 'pi'], { cwd: repoDir })).stdout.trim();
+  } catch (e) {
+    throw new Error('cannot name the pinned PREEMPT_RT boot set (' + String(e.stderr || e.message).trim() + ') -- refusing to serve the stock kernel');
+  }
+  const r = await ghGet('/repos/' + REPO + '/releases/tags/' + encodeURIComponent(tag));
+  if (r.status !== 200) throw new Error('PREEMPT_RT boot set ' + tag + ' is not published (GitHub status ' + r.status + '; run build-rt-kernel.yml) -- refusing to serve the stock kernel');
+  const assets = JSON.parse(r.body).assets || [];
+  const tarball = assets.find(a => a.name === tag + '.tar.gz');
+  const digest = assets.find(a => a.name === tag + '.tar.gz.sha256');
+  if (!tarball || !digest) throw new Error('release ' + tag + ' has no ' + tag + '.tar.gz with its .sha256 -- refusing to serve the stock kernel');
+  fs.mkdirSync(work, { recursive: true });
+  const tarPath = path.join(work, tarball.name);
+  await downloadArtifactZip(tarball.url, tarPath, 'application/octet-stream');
+  await downloadArtifactZip(digest.url, tarPath + '.sha256', 'application/octet-stream');
+  const want = fs.readFileSync(tarPath + '.sha256', 'utf8').trim().split(/\s+/)[0];
+  const got = await sha256OfFile(tarPath);
+  if (want !== got) throw new Error(tarball.name + ' has sha256 ' + got + ', the release publishes ' + want + ' -- refusing to serve it');
+  const rtBootDir = path.join(work, 'rt-boot');
+  fs.rmSync(rtBootDir, { recursive: true, force: true });
+  fs.mkdirSync(rtBootDir, { recursive: true });
+  await execFileAsync(bashExe, ['-c', 'tar -xzf "$1" -C "$2"', 'untar', tarball.name, 'rt-boot'], { cwd: work });
+  let check;
+  try {
+    check = await execFileAsync(bashExe, [bashPath(path.join(__dirname, 'check-rt-kernel.sh')), 'rt-boot'], { cwd: work });
+  } catch (e) {
+    throw new Error(tag + ' is not a PREEMPT_RT boot set (' + String(e.stderr || e.message).trim() + ') -- refusing to serve it');
+  }
+  console.log('[update] PREEMPT_RT boot set ' + tag + ': ' + check.stdout.trim().split('\n').join('; '));
+  return rtBootDir;
 }
 function sendPiReboot() {
   if (!PI_TOKEN) { console.log('[update] no --pi-token/PI_TOKEN set — skipping REBOOT (Pi will pick up the new build on its NEXT power-cycle anyway)'); return; }
@@ -526,23 +569,17 @@ async function checkAndUpdate() {
     const lv2Dir = await downloadRunArtifact(lv2Run.id, 'home-fx-lv2', path.join(work, 'lv2'));
     await downloadRunArtifact(lv2Run.id, 'guitar-lofi-fx-lv2', lv2Dir);
     const delayVerbDir = await downloadRunArtifact(lv2Run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
-    let rtBootDir = '';
-    try {
-      const rtRun = await latestGreenRun('build-rt-kernel.yml');
-      if (rtRun) rtBootDir = await downloadRunArtifact(rtRun.id, 'rt-boot-rpi', path.join(work, 'rt-boot'));
-    } catch (e) {
-      console.log('[update] no PREEMPT_RT boot set (' + e.message + ') -- keeping the stock Alpine kernel');
-    }
-    const aloopBin = path.join(binDir, 'aloop');
-    if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
-
-    console.log('[update] rebuilding netboot root -> ' + ROOT);
     const gitBashCandidates = [
       'C:\\Program Files\\Git\\bin\\bash.exe',
       'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
       'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
     ];
     const bashExe = gitBashCandidates.find(p => fs.existsSync(p)) || 'bash';
+    const rtBootDir = await fetchPinnedRtBoot(bashExe, path.join(work, 'rt-boot-release'));
+    const aloopBin = path.join(binDir, 'aloop');
+    if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
+
+    console.log('[update] rebuilding netboot root -> ' + ROOT);
     const buildScript = path.join(__dirname, 'build-netboot.sh').replace(/\\/g, '/');
     const REBUILD_TIMEOUT_MS = CHILD_REBUILD_TIMEOUT_MS;
     const alpineVersion = process.env.ALPINE_VERSION || '3.20.3';

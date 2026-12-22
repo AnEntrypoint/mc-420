@@ -2,72 +2,143 @@ name: build-rt-kernel
 
 on:
   push:
+    branches: [main]
     paths:
+      - 'kernel/rpi.commit'
       - 'kernel/rt.fragment'
       - 'kernel/build-rt-kernel.sh'
       - 'kernel/package-rt-boot.sh'
+      - 'kernel/patches/rpi/**'
+      - 'config/audio-setups.conf'
+      - 'image/fetch-rt-boot.sh'
+      - 'image/check-rt-kernel.sh'
       - '.github/workflows/build-rt-kernel.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  ALPINE_RPI_TARBALL_URL: https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-rpi-3.20.3-aarch64.tar.gz
+  ALPINE_PACKAGER_IMAGE: alpine:3.20.3
 
 jobs:
-  rt-kernel:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 150
-    env:
-      RPI_KERNEL_BRANCH: rpi-6.12.y
-      ALPINE_TARBALL_URL: https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-rpi-3.20.3-aarch64.tar.gz
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Resolve the kernel commit
-        id: src
-        run: echo "commit=$(git ls-remote https://github.com/raspberrypi/linux.git refs/heads/$RPI_KERNEL_BRANCH | cut -f1)" >> "$GITHUB_OUTPUT"
+      - name: Name the release after the pinned commit and the kernel inputs
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(image/fetch-rt-boot.sh --tag pi)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if grep -qx "$TAG.tar.gz" <<< "$ASSETS" && grep -qx "$TAG.tar.gz.sha256" <<< "$ASSETS"; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "$TAG is already published: nothing to build" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG is not published yet: building raspberrypi/linux $(cat kernel/rpi.commit)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Restore the built kernel
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: kernel-out
-          key: rt-kernel-${{ steps.src.outputs.commit }}-${{ hashFiles('kernel/rt.fragment', 'kernel/build-rt-kernel.sh') }}
+  kernel:
+    needs: release
+    if: needs.release.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: true
+      matrix:
+        flavor: ['2711', '2712']
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Build the PREEMPT_RT kernel (bcm2711_defconfig, every 64-bit Pi)
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Build the PREEMPT_RT kernel for bcm${{ matrix.flavor }} at the pinned commit
         timeout-minutes: 140
+        env:
+          RPI_KERNEL_FLAVOR: ${{ matrix.flavor }}
+          RT_BOOT_BUILD_ID: ${{ needs.release.outputs.tag }}
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex libssl-dev make gcc git kmod
-          git clone --depth 1 --branch "$RPI_KERNEL_BRANCH" https://github.com/raspberrypi/linux.git linux-rpi
-          test "$(git -C linux-rpi rev-parse HEAD)" = "${{ steps.src.outputs.commit }}"
-          RPI_KERNEL_SRC="$PWD/linux-rpi" sh kernel/build-rt-kernel.sh "$PWD/kernel-out"
+          kernel/build-rt-kernel.sh "$PWD/kernel-out"
 
-      - name: Pull the base image (retried)
+      - name: Hand the kernel to the packaging job
+        uses: actions/upload-artifact@v4
+        with:
+          name: rt-kernel-bcm${{ matrix.flavor }}
+          path: kernel-out
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [release, kernel]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rt-kernel-bcm2711
+          path: kernel-2711
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rt-kernel-bcm2712
+          path: kernel-2712
+
+      - name: Pull the packaging image (retried)
         run: |
           for i in 1 2 3 4 5; do
-            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            if docker pull --platform linux/arm64 "$ALPINE_PACKAGER_IMAGE"; then exit 0; fi
             sleep $((i * 30))
           done
           exit 1
 
-      - name: Package the Alpine boot set (kernel, initramfs, modloop, device trees)
+      - name: Package the Alpine boot set (both kernels, their initramfs and modloops, device trees)
         run: |
-          curl -fsSL -o alpine-rpi.tar.gz "$ALPINE_TARBALL_URL"
-          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w alpine:3.20 sh -c '
+          curl -fsSL -o alpine-rpi.tar.gz "$ALPINE_RPI_TARBALL_URL"
+          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w "$ALPINE_PACKAGER_IMAGE" sh -c '
             set -e
             apk add --no-cache mkinitfs squashfs-tools kmod cpio
-            sh kernel/package-rt-boot.sh /w/kernel-out /w/alpine-rpi.tar.gz /w/rt-boot
+            sh kernel/package-rt-boot.sh /w/kernel-2711 /w/alpine-rpi.tar.gz /w/rt-boot /w/kernel-2712
           '
           sudo chown -R "$(id -u):$(id -g)" rt-boot
           chmod -R a+rX rt-boot
+          image/check-rt-kernel.sh rt-boot
           ls -la rt-boot rt-boot/boot
 
-      - name: Upload the boot set
-        uses: actions/upload-artifact@v4
-        with:
-          name: rt-boot-rpi
-          path: rt-boot
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish the boot set as a permanent release asset
+        run: |
+          tar -C rt-boot --sort=name --owner=0 --group=0 --numeric-owner -czf "$TAG.tar.gz" .
+          sha256sum "$TAG.tar.gz" > "$TAG.tar.gz.sha256"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
+              --title "PREEMPT_RT boot set $TAG" \
+              --notes "Raspberry Pi boot set for every 64-bit Pi: raspberrypi/linux $(cat kernel/rpi.commit), kernels $(cat rt-boot/boot/aloop-rt-kernel.release) (bcm2711_defconfig, boot/vmlinuz-rpi) and $(cat rt-boot/boot/aloop-rt-kernel-2712.release) (bcm2712_defconfig, 16K pages, kernel_2712.img), built from $GITHUB_SHA. Fetched by image/fetch-rt-boot.sh pi."
+          fi
+          gh release upload "$TAG" "$TAG.tar.gz" "$TAG.tar.gz.sha256" --clobber
+
+      - name: Fetch it back the way the image build does
+        run: |
+          image/fetch-rt-boot.sh pi "$PWD/fetched"
+          {
+            echo "### $TAG"
+            image/check-rt-kernel.sh fetched | sed 's/^/- /'
+            echo "- asset sha256 $(cut -d' ' -f1 "$TAG.tar.gz.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
