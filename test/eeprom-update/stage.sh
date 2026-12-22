@@ -31,10 +31,11 @@ board() {
   chmod 755 "$T/bin/mount"
   : > "$T/mounts"
 }
-run() { PATH="$T/bin:$PATH" MEDIA_ROOT="$T/media" FIRMWARE_TREE="$T/dt" NVMEM_DEVICES="$T/nvmem" BOARD_FILE="$T/board" busybox sh "$SCRIPT" "$@" > "$T/out" 2>&1; }
+run() { PATH="$T/bin:$PATH" MEDIA_ROOT="$T/media" FIRMWARE_TREE="$T/dt" NVMEM_DEVICES="$T/nvmem" BOARD_FILE="$T/board" sh "$SCRIPT" "$@" > "$T/out" 2>&1; }
 staged() { [ -f "$M/pieeprom.upd" ] && [ -f "$M/pieeprom.sig" ]; }
 untouched() { [ ! -e "$M/pieeprom.upd" ] && [ ! -e "$M/pieeprom.sig" ] && [ ! -s "$T/mounts" ]; }
 
+expect "the script parses under busybox ash" 'busybox sh -n "$SCRIPT" 2> "$T/out"'
 board 1000 1000 "$DEFAULTS"
 run status
 expect "status reads the board and changes nothing" 'untouched && grep -q "built at 1000" "$T/out" && grep -q "watchdog is not set" "$T/out"'
