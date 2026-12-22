@@ -12,7 +12,7 @@ i2s_controller_rows() {
 
 audio_rows_without_setups_table() {
   cat <<'ROWS'
-pi|hifiberry-dac|SND_BCM2708_SOC_HIFIBERRY_DAC
+pi|hifiberry-dac|SND_RPI_SIMPLE_SOUNDCARD SND_SOC_PCM5102A
 pi|hifiberry-dacplus|SND_BCM2708_SOC_HIFIBERRY_DACPLUS SND_SOC_PCM512x_I2C
 pi|hifiberry-dacplusadc|SND_BCM2708_SOC_HIFIBERRY_DACPLUSADC
 pi|hifiberry-dacplusadcpro|SND_BCM2708_SOC_HIFIBERRY_DACPLUSADCPRO
