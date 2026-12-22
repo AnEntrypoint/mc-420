@@ -56,6 +56,7 @@ struct AudioConfig {
     bool duplexRestart = false;
     int debugTapSeconds = 0;
     bool playbackRefill = true;
+    int instrumentPeriods = 0;
     int playbackGateFrames = kPlaybackGateFrames;
     int playbackGateCeilingFrames = kPlaybackGateCeilingFrames;
 };

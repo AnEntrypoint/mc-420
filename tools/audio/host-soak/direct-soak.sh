@@ -4,7 +4,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 OUT="${1:-$REPO/../tmp/mc-420/hostsoak/direct}"
 SECS="${2:-4200}"
-ALOOP="${3:-$REPO/../tmp/mc-420/hostbuild/build/aloop}"
+ALOOP="${3:-$REPO/../tmp/mc-420/hostbuild/build-ko-ko/aloop}"
 PY="${PYTHON:-/data/cache/venvs/ml/bin/python3}"
 [ -x "$PY" ] || PY=python3
 mkdir -p "$OUT"
@@ -32,6 +32,7 @@ trap cleanup EXIT
 trap 'exit 143' INT TERM
 sleep 2
 sed -e 's/^instrument_device = .*/instrument_device = hw:Loopback,0/' -e 's/^audio_device = .*/audio_device = no_usb_gadget_on_this_host/' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
+printf 'instrument_periods = 16\n' >> "$OUT/aloop.conf"
 "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1 &
 APID=$!
 sleep 6

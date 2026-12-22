@@ -29,6 +29,8 @@ if heard:
         'slope_ms_per_hour': round(k * 60 / 48.0, 3), 'last5_minus_first5_ms': round(late / 48.0, 3),
         'steps_over_half_block': [[per[i + 1][0], per[i][1], per[i + 1][1]] for i in range(len(per) - 1) if abs(per[i + 1][1] - per[i][1]) > 32],
     })
-valid = len(clicks) >= 600 and len(heard) >= 0.95 * len(clicks)
+xruns = tele[-1]['xruns'] if tele else 0
+res['xruns'] = xruns
+valid = len(clicks) >= 600 and len(heard) >= 0.95 * len(clicks) and xruns < len(clicks) / 10
 res['verdict'] = 'INVALID' if not valid else 'FLAT' if abs(res['last5_minus_first5_ms']) <= 64 / 48.0 else 'GROWS' if res['last5_minus_first5_ms'] > 0 else 'SHRINKS'
 print(json.dumps(res))
