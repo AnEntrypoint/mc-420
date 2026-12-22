@@ -1,0 +1,87 @@
+name: lv2-cpu-tuning-witness
+
+on:
+  push:
+    paths:
+      - 'test/lv2-cpu-tuning/**'
+      - '.github/workflows/lv2-cpu-tuning-witness.yml'
+      - '.github/workflows/build-lv2.yml'
+  workflow_dispatch:
+    inputs:
+      blocks:
+        description: 'blocks of 64 frames per callgrind run'
+        default: '1000'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLOCKS: ${{ inputs.blocks || '1000' }}
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        bundle: [home, guitar_lofi_fx, pitchtracker, delayverb]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Faust and the LV2 headers (the packages build-lv2 uses)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust lv2-dev pkg-config build-essential libboost-dev
+
+      - name: Restore the pitchtracker Faust output build-lv2 caches
+        if: matrix.bundle == 'pitchtracker'
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/faustcache
+          key: faust-pitchtracker-v1-${{ hashFiles('effects/pitchtracker-src/pitchtracker_ac.dsp') }}
+
+      - name: Generate the plugin C++ and its ports
+        timeout-minutes: 25
+        run: FAUST_CACHE=/tmp/faustcache sh test/lv2-cpu-tuning/prepare.sh ${{ matrix.bundle }} build/lv2-cpu-tuning/${{ matrix.bundle }}
+
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
+      - name: Build generic, -mcpu=cortex-a53 and -mtune=cortex-a53 and render each
+        timeout-minutes: 45
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w -e BUNDLE="${{ matrix.bundle }}" -e BLOCKS="$BLOCKS" alpine:3.20 sh -c '
+            set -e
+            timeout 300 apk add --no-cache build-base lv2-dev boost-dev valgrind
+            sh test/lv2-cpu-tuning/measure.sh "build/lv2-cpu-tuning/$BUNDLE" "$BLOCKS"
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lv2-cpu-tuning-${{ matrix.bundle }}
+          path: build/lv2-cpu-tuning/${{ matrix.bundle }}/results.tsv
+          retention-days: 3
+
+  report:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lv2-cpu-tuning-*
+          path: build/lv2-cpu-tuning
+
+      - name: Compare every tuned build with the generic one
+        run: python3 test/lv2-cpu-tuning/report.py build/lv2-cpu-tuning .github/workflows/build-lv2.yml
