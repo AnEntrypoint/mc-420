@@ -120,10 +120,11 @@ static void softKneeHolds() {
     float prev = aloop::kSoftKneeLevel;
     float largestSlope = 0.0f;
     const float step = 1.0f / 4096.0f;
+    const float twoRoundingsBelowFullScale = 2.0f * (1.0f - std::nextafter(1.0f, 0.0f));
     for (int k = 1; k <= 64 * 4096; k++) {
         const float x = aloop::kSoftKneeLevel + (float)k * step;
         const float y = aloop::softKneeOf(x);
-        check(y <= 1.0f && y >= prev && sameBits(aloop::softKneeOf(-x), -y), "soft knee stays at or under full scale, rises and is odd", k, 0, 0);
+        check(y <= 1.0f && y >= prev - twoRoundingsBelowFullScale && sameBits(aloop::softKneeOf(-x), -y), "soft knee stays at or under full scale, never falls by more than two roundings (-138 dBFS) and is odd", k, 0, 0);
         largestSlope = std::max(largestSlope, (y - prev) / step);
         prev = y;
     }

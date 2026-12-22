@@ -19,7 +19,7 @@ runtime either. Both classes of missing dependency are now vendored here.
 
 Fetched from the official Alpine 3.20 CDN (`dl-cdn.alpinelinux.org`), the same
 Alpine version the `alpine:3.20` aarch64 container in
-`.github/workflows/build-binary.yml` builds `aloop` against, so the ABI
+CI image (`tools/ci-image/alpine`) builds `aloop` in, so the ABI
 matches exactly:
 
 | File | Source package | Version |

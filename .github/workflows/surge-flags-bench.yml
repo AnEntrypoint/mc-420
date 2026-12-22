@@ -1,9 +1,6 @@
 name: surge-flags-bench
 
 on:
-  push:
-    paths:
-      - '.github/workflows/surge-flags-bench.yml'
   workflow_dispatch:
 
 jobs:

@@ -1,15 +1,15 @@
 # Boot sequence — from power-on to making sound
 
 The whole runtime, in order, so the device is legible. Configured by
-`config/aloop.conf` and the overlay laid down by `.github/workflows/build-image.yml`.
+`config/aloop.conf` and the overlay laid down by the image jobs of `.github/workflows/pipeline.yml`.
 
 ## When CI rebuilds the image
 
-`build-image.yml` runs on a push to `main` that touches `image/`, `kernel/`, `src/`, `dsp/`, `config/` or the workflow itself, and after each completed `build-binary` run. That `workflow_run` build checks out the commit that produced the binary. Docs (`docs/**`, `*.md`) and witness directories (`**/witness/**`) are excluded from the push trigger, so a docs-only push does not start an image build.
+`pipeline.yml` runs on every push to `main`; its image jobs build from the aloop binary and LV2 bundles of the same run, and only when the image key (the image scripts, `kernel/`, the payload and the CI image, `tools/ci/plan.cjs`) has not been released yet. Docs (`docs/**`, `*.md`) and witness directories (`**/witness/**`) are excluded from the push trigger, so a docs-only push starts no run. A newer push cancels an older run's image job for the same board.
 
 ## Board support matrix
 
-`build-image.yml` builds one image per board via `image/build-image.sh BOARD=<x>`
+The `image` job of `pipeline.yml` builds one image per board via `image/build-image.sh BOARD=<x>`
 (see `image/lib-boot-tree.sh`'s `board_supports_usb_gadget`/`board_wifi_irq_name`
 for the authoritative capability table):
 

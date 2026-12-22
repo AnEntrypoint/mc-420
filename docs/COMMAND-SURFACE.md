@@ -237,7 +237,7 @@ pre-feature dub-only chain (`pitchStage : delayStage : reverbStage :
 microStage <: (filterStage, _)`) — Core 1's cost is back to its original
 budget. Guitar+lofi-fx's 8 effects moved to their own standalone Faust
 program, `effects/home/faust/guitar_lofi_fx.dsp`, compiled by CI
-(`.github/workflows/build-lv2.yml`'s `guitar-lofi-fx-lv2` job) into its own
+(`.github/workflows/pipeline.yml`'s `lv2` job, bundle `guitar-lofi-fx-lv2` of `tools/faust-pinned/bundles.json`) into its own
 LV2 bundle under `/effects/home`, and hosted in-process on Core 3 (previously
 fully idle) via a SECOND, PERMANENT `Lv2Host` instance (`audio_thread.cpp`'s
 `homeFx`, distinct from the existing swappable `userFx`) — running in series

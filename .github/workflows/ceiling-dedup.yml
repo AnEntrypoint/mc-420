@@ -1,12 +1,6 @@
 name: ceiling-dedup
 
 on:
-  push:
-    paths:
-      - 'tools/ceiling-dedup/**'
-      - 'docs/witness/pitch-ceiling/pitchtracker_ac_ceiling_dedup.dsp'
-      - 'effects/pitchtracker-src/pitchtracker_ac.dsp'
-      - '.github/workflows/ceiling-dedup.yml'
   workflow_dispatch:
 
 concurrency:

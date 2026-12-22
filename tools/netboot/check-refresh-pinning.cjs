@@ -25,18 +25,25 @@ execFileSync("tar", ["--numeric-owner", "-czf", archive, "-C", oldDir, "."]);
 const pin = "1111111111111111111111111111111111111111";
 const binary = path.join(newDir, "aloop");
 write(binary, "PINNED_BINARY");
-const names = ["home-fx-lv2", "guitar-lofi-fx-lv2", "delayverb-lv2"];
-for (const n of names) {
+const names = ["guitar_lofi_fx", "delayverb"];
+const unshipped = ["aloop", "pitchtracker"];
+for (const n of [...names, ...unshipped]) {
   const b = path.join(lv2Src, n + ".lv2");
   write(path.join(b, n + ".ttl"), n + "_TTL");
   write(path.join(b, n + ".so"), n + "_SO");
 }
+const scriptText = fs.readFileSync(script, "utf8");
+const oneRun = (scriptText.match(/workflows\/pipeline\.yml\/runs/g) || []).length === 1
+  && !/build-binary|build-lv2|home-fx-lv2/.test(scriptText)
+  && /fetch_artifact "\$PIPELINE_RUN" aloop-aarch64-musl/.test(scriptText)
+  && /fetch_artifact "\$PIPELINE_RUN" "\$name"/.test(scriptText);
 const env = Object.assign({}, process.env, { SERVED_DIR: served, NETBOOT_PIN: pin, NETBOOT_LV2_DIR: lv2Src });
 const run = execFileSync("bash", [script, binary, lv2Src], { env, encoding: "utf8", cwd: root, stdio: ["ignore", "pipe", "pipe"] });
 const entries = tarList(archive);
 const newBinarySha = sha(tarRead(archive, "./opt/aloop/aloop"));
 const wantBinarySha = sha(fs.readFileSync(binary));
 const stale = entries.filter((x) => x.includes("stale.lv2"));
+const unshippedServed = entries.filter((x) => unshipped.some((n) => x.includes(n + ".lv2")));
 const newTtl = entries.filter((x) => x.endsWith(".ttl") && !x.includes("stale.lv2"));
 const newSo = entries.filter((x) => x.endsWith(".so") && !x.includes("stale.lv2"));
 const ttlMatch = newTtl.every((entry) => sha(tarRead(archive, entry)) === sha(fs.readFileSync(path.join(base, "lv2Src", path.basename(path.dirname(entry)), path.basename(entry)))));
@@ -47,6 +54,6 @@ const sidecarOk = sidecarText.includes(`NETBOOT_PIN=${pin}\n`) && sidecarText.in
 const withoutEnvPin = Object.assign({}, process.env);
 delete withoutEnvPin.PIN_BINARY_SHA256;
 const servedPass = JSON.parse(execFileSync("node", [path.join(root, "tools/netboot/check-served-pin.cjs"), archive], { env: withoutEnvPin, encoding: "utf8" })).pass === true;
-const pass = servedPass && sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
-console.log(JSON.stringify({ pass, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk, servedPass }));
+const pass = oneRun && unshippedServed.length === 0 && servedPass && sidecarOk && droppedGone && newBinarySha === wantBinarySha && stale.length === 0 && newTtl.length === names.length && newSo.length === names.length && ttlMatch && preserved;
+console.log(JSON.stringify({ pass, oneRun, unshippedServed: unshippedServed.length, droppedGone, pin, archive, run: run.trim().split("\n").slice(0, 6), newBinarySha, wantBinarySha, staleCount: stale.length, newTtlCount: newTtl.length, newSoCount: newSo.length, ttlMatch, preserved, sidecarOk, servedPass }));
 if (!pass) process.exitCode = 1;

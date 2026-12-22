@@ -151,7 +151,7 @@ let it play for a minute, and measure from each click to the light's edge:
 
 ## Checking the layouts without hardware
 
-`.github/workflows/display-render.yml` renders every layout for four scenarios
+The `display` checks in `test/CMakeLists.txt` render every layout for four scenarios
 (empty, first take, performing, xrun alert) and checks the byte streams each
 protocol sends (`tools/display-render/`). The font is X11 misc-fixed 5x7 and 6x13
 bold (public domain), regenerated with `tools/display-render/gen_font.py`.

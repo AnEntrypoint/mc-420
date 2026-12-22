@@ -1,28 +1,38 @@
-# build-lv2 workflow targets
+# Workflows
 
-`build-lv2.yml` builds the Faust LV2 bundles. Every Faust step and every C++ step uses the pinned recipe in `tools/faust-pinned/` (flags and the local-only noalarm shim are documented there).
+`pipeline.yml` is the one build of the device payload. Every push to `main` or `ci-test/**` (docs, `*.md` and witness records excepted), every pull request and every dispatch runs it, and every payload it ships comes from that one run.
 
-## Targets
+## pipeline.yml
 
-| Job | Runner | Architecture | Output artifact |
+| Job | Runner | Runs when | Output artifacts |
 | --- | --- | --- | --- |
-| `home-fx-lv2` | `ubuntu-24.04-arm` | aarch64, musl via alpine docker | `home-fx-lv2` (effects/home) |
-| `guitar-lofi-fx-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `guitar-lofi-fx-lv2` |
-| `pitchtracker-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `pitchtracker-lv2` |
-| `delayverb-lv2` | `ubuntu-24.04-arm` | aarch64 (alpine docker) | `delayverb-lv2` |
-| `home-fx-lv2-x64` | `ubuntu-24.04` | x86_64, native (no docker) | `home-fx-lv2-x64` (effects/home-x64) |
+| `plan` | `ubuntu-24.04-arm`, no container | always | the content keys and the job plan; cached `aloop-aarch64-musl`, `surge-bench-aarch64-musl`, `aloop-pgo-profile`, `pi-lane-helpers` and shipped bundles re-uploaded on a key hit |
+| `aloop` | `ubuntu-24.04-arm`, alpine CI image | the aloop key missed, or `rebuild-aloop` was dispatched | `aloop-aarch64-musl` (aloop, aloop.build), `surge-bench-aarch64-musl`, `aloop-pgo-profile` |
+| `lv2` | per bundle | a shipped bundle's key missed | `guitar-lofi-fx-lv2`, `delayverb-lv2` |
+| `lv2-dev` | per bundle, never fails the run | an unshipped bundle's key has no cache | `home-fx-lv2`, `home-fx-lv2-x64`, `pitchtracker-lv2` |
+| `image` | `ubuntu-24.04-arm` | not a pull request and the image key was never released | `aloop-<board>-image`, `-sdcard`, `-netboot-root`, `-root` (pi3, pi4, pi5, pi-zero2; no netboot root or lone prebuilt root for pi-zero2) |
+| `opi-prime-image` | `ubuntu-24.04-arm` | as `image` | `aloop-opi-prime-image` |
+| `release` | `ubuntu-24.04-arm` | `main`, every image green | the `latest` release at this run's commit, with aloop.build in its notes |
+| `host-tests`, `rig`, `budget` | reusable workflows | `host-tests` at once (it generates its own Faust C++ in the ubuntu image); `rig` after `aloop-aarch64-musl`; `budget` after `surge-bench-aarch64-musl` and `delayverb-lv2` | their own reports |
 
-The arm64 jobs are the device builds (one generic aarch64 binary, no `-mcpu`). The x64 target is the same home stack built from the same flags on an x86_64 runner, so both architectures compile from one recipe. Only the C++ step differs: the x64 job links natively with `g++` and does not use alpine.
+`tools/ci/plan.cjs keys` hashes the git tree entries of each part's inputs with the CI image tag, so a key changes exactly when an input does. `plan.cjs decide` turns the cache hits into the job outputs above.
 
-## Running the x64 target
+aloop is one whole-binary PGO build (`tools/ci/build-aloop.sh`): instrumented, trained by the KO rig jam (`aloop_pgo_train`, `KO_VIRTUAL=1` set by `build-aloop.sh`, with `kernel.randomize_va_space=0` on the runner for the virtual clock), rebuilt from the profile. The profile and the binary are stored under the aloop key; a rebuild of the same key reads the stored profile and fails unless the binary is byte-identical (dispatch with `rebuild-aloop`, or rerun the `aloop` job), printing the ELF sections that differ. Surge stamps its build date and build host into its version string, so `build-aloop.sh` sets `SOURCE_DATE_EPOCH` to the Surge commit time and `tools/ci-image/run.sh` gives every container the same hostname. `tools/ci/provenance.py` writes `aloop.build` beside it: commit, dirty flag, compiler, flag hash, profile hash, binary hash, CI image and run.
 
-Trigger with `workflow_dispatch` (Actions tab, build-lv2, Run workflow), or push a change under `effects/**`, `dsp/**`, `src/dsp/**`, `tools/faust-pinned/**` or this workflow. The bundle is the `home-fx-lv2-x64` artifact (retention 3 days).
+ccache is restored by prefix (`ccache-aloop-<CI image>-<flag hash>-`). `main` saves a new entry only when the instrumented pass hit under 90 % or the entry it restored is 6 hours old (`tools/ci/ccache-keep.sh`), then drops every other `ccache-aloop-` entry (`tools/ci/drop-superseded-caches.sh`).
 
-## Local equivalent
+The image jobs cancel an older run's image job for the same ref and board, so a burst of pushes yields one image. The Pi RT kernel is the boot set `image/fetch-rt-boot.sh pi` pins; the OPi base is the Armbian image `kernel/opi.pin` names with its sha256, downloaded from the mirror release `armbian-opi-prime-<first 12 hex of the sha256>`, checked, and cached by that hash.
+
+## Other build workflows
+
+`build-rt-kernel.yml`, `build-rt-kernel-opi.yml` and `build-opi-armbian-source.yml` build the kernels and the Armbian base. `build-audio-injector.yml`, `build-dsp-cli-aarch64.yml` and `build-link-probe.yml` run only when their own sources change; `build-mcast-sniff.yml` only on dispatch. `pages.yml` publishes the site through `actions/deploy-pages`.
+
+## LV2 bundles
+
+`tools/faust-pinned/bundles.json` lists every bundle with its class, source, Faust mode and whether the device ships it; `tools/faust-pinned/build-bundle.sh` builds one: `generate` runs Faust (in CI, always in the ubuntu image, whose apt faust 2.70.3 is the one codegen of the repo), `compile` builds the plugin (alpine image for the device bundles). Local equivalent of a CI bundle:
 
 ```
-sh tools/faust-pinned/compile.sh faust -i -a "$FAUSTLIB/lv2.cpp" -cn aloop -o aloop.cpp aloop.dsp
-sh tools/faust-pinned/compile.sh cxx -shared -DDLLEXT='".so"' -DPLUGIN_URI='"https://faustlv2.bitbucket.io/aloop"' -DFAUST_META=1 -DFAUST_MIDICC=1 -DFAUST_MTS=1 -DFAUST_UI=0 -DVOICE_CTRLS=1 -DNVOICES=-1 -I. aloop.cpp -o aloop.so
+sh tools/faust-pinned/build-bundle.sh all guitar_lofi_fx effects/home/faust guitar_lofi_fx.dsp faust out
 ```
 
 Local runs are for measurement only; the CI artifact is the release build.

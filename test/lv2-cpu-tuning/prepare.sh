@@ -18,28 +18,24 @@ case $BUNDLE in
     sed -i 's#\.\./effects/home/faust/chain\.dsp#chain.dsp#' "$SRC/aloop.dsp"
     CLSNAME=aloop
     DSP=aloop.dsp
-    WORKFLOW_LINE='aloop\.dsp -o'
     LIMIT="-t 900"
     ;;
   guitar_lofi_fx)
     SRC="$ROOT/effects/home/faust"
     CLSNAME=guitar_lofi_fx
     DSP=guitar_lofi_fx.dsp
-    WORKFLOW_LINE='"\$CLSNAME\.dsp" -o'
     LIMIT="-t 900"
     ;;
   pitchtracker)
     SRC="$ROOT/effects/pitchtracker-src"
     CLSNAME=pitchtracker
     DSP=pitchtracker_ac.dsp
-    WORKFLOW_LINE='pitchtracker_ac\.dsp -o'
     LIMIT="-t 600"
     ;;
   delayverb)
     SRC="$ROOT/effects/delayverb-src"
     CLSNAME=delayverb
     DSP=delayverb.dsp
-    WORKFLOW_LINE='delayverb\.dsp -o'
     LIMIT="-t 900"
     ;;
   *)
@@ -47,15 +43,11 @@ case $BUNDLE in
     exit 2
     ;;
 esac
-SHIPPED_FLAGS=$(grep -E "$WORKFLOW_LINE" .github/workflows/build-lv2.yml | grep -v compile.sh | head -n 1 | sed -E 's/.*lv2\.cpp" //; s/ -cn .*//; s/-t [0-9]+//g; s/  +/ /g; s/^ //; s/ $//')
-[ -n "$SHIPPED_FLAGS" ] || { echo "prepare.sh: no faust line for $BUNDLE in build-lv2.yml" >&2; exit 1; }
-if grep 'g++ -shared' .github/workflows/build-lv2.yml | grep -v x86-64 | grep -q -- '-mcpu=cortex-a53'; then
-  SHIPPED_CPU=-mcpu=cortex-a53
-elif grep 'g++ -shared' .github/workflows/build-lv2.yml | grep -v x86-64 | grep -q -- '-mtune=cortex-a53'; then
-  SHIPPED_CPU=-mtune=cortex-a53
-else
-  SHIPPED_CPU=none
-fi
+CODEGEN=$(sed -n "/\"class\": \"$CLSNAME\"/,/}/s/.*\"faust\": \"\([a-z-]*\)\".*/\1/p" tools/faust-pinned/bundles.json | head -n 1)
+SHIPPED_FLAGS=$(sed -n "s/^$CODEGEN) shift; exec faust \(.*\) \"\$@\";;$/\1/p" tools/faust-pinned/compile.sh)
+[ -n "$SHIPPED_FLAGS" ] || { echo "prepare.sh: no faust flags for $BUNDLE in tools/faust-pinned" >&2; exit 1; }
+SHIPPED_CPU=$(grep -o -- '-m\(cpu\|tune\)=cortex-a53' tools/faust-pinned/build-bundle.sh | head -n 1)
+[ -n "$SHIPPED_CPU" ] || SHIPPED_CPU=none
 CPPFLAGS="-DPLUGIN_URI=\"https://faustlv2.bitbucket.io/$CLSNAME\" -DFAUST_META=1 -DFAUST_MIDICC=1 -DFAUST_MTS=1 -DFAUST_UI=0 -DVOICE_CTRLS=1 -DNVOICES=-1"
 : > "$WORK/codegens"
 generate() {

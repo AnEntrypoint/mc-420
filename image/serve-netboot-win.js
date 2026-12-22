@@ -406,6 +406,7 @@ function downloadArtifactZip(archiveUrl, destZip, accept) {
     follow(archiveUrl);
   });
 }
+const PIPELINE_WORKFLOW = 'pipeline.yml';
 async function latestGreenRun(workflowFile, headSha) {
   const query = headSha
     ? 'status=success&head_sha=' + encodeURIComponent(headSha) + '&per_page=1'
@@ -426,11 +427,11 @@ async function resolvePinSha(pin) {
   if (!/^[0-9a-f]{40}$/i.test(full || '')) { console.error('[update] pin ' + pin + ' did not resolve to a full sha -- refusing to serve the newest main build'); return null; }
   return full.toLowerCase();
 }
-async function reportNewerMain(pinnedPair) {
-  const [binRun, lv2Run] = await Promise.all([latestGreenRun('build-binary.yml'), latestGreenRun('build-lv2.yml')]);
-  if (!binRun || !lv2Run) return;
-  const newer = binRun.head_sha + ':' + lv2Run.head_sha;
-  if (newer === pinnedPair || newer === lastNewerNotice) return;
+async function reportNewerMain(pinnedSha) {
+  const run = await latestGreenRun(PIPELINE_WORKFLOW);
+  if (!run) return;
+  const newer = run.head_sha.toLowerCase();
+  if (newer === pinnedSha || newer === lastNewerNotice) return;
   lastNewerNotice = newer;
   console.log('[update] newer green main ' + newer.slice(0, 16) + '... available; pin ' + resolvedPin.slice(0, 7) +
               ' holds, served payload unchanged');
@@ -451,7 +452,7 @@ async function downloadRunArtifact(runId, artifactName, destDir) {
 async function fetchPrebuiltRoot(bashExe, work, headSha) {
   const dest = path.join(work, 'prebuilt-root');
   const rootFile = path.join(dest, 'aloop-root.sqfs');
-  for (const workflowFile of ['pipeline.yml', 'build-image.yml']) {
+  for (const workflowFile of [PIPELINE_WORKFLOW]) {
     const run = (headSha && await latestGreenRun(workflowFile, headSha)) || await latestGreenRun(workflowFile);
     if (!run) continue;
     try {
@@ -521,12 +522,11 @@ function sendPiReboot() {
   const msg = Buffer.from('REBOOT:' + PI_TOKEN);
   sock.send(msg, 4446, PI_HOST, err => { sock.close(); console.log(err ? '[update] REBOOT send failed: ' + err.message : '[update] REBOOT sent to ' + PI_HOST + ':4446'); });
 }
-function pinnedDecision(resolvedPin, binRun, lv2Run) {
-  if (!binRun || !lv2Run) return { refuse: 'pin ' + resolvedPin + ' has no green build-binary/build-lv2 run' };
-  const bin = binRun.head_sha.toLowerCase();
-  const lv2 = lv2Run.head_sha.toLowerCase();
-  if (bin !== resolvedPin || lv2 !== resolvedPin) return { refuse: 'pin ' + resolvedPin + ' run head_sha mismatch (' + binRun.head_sha + ':' + lv2Run.head_sha + ')' };
-  return { sha: bin + ':' + lv2 };
+function pinnedDecision(resolvedPin, run) {
+  if (!run) return { refuse: 'pin ' + resolvedPin + ' has no green pipeline run' };
+  const built = run.head_sha.toLowerCase();
+  if (built !== resolvedPin) return { refuse: 'pin ' + resolvedPin + ' run head_sha mismatch (' + run.head_sha + ')' };
+  return { sha: built };
 }
 let updateInFlight = false;
 let updateInFlightSince = 0;
@@ -549,7 +549,7 @@ async function checkAndUpdate() {
   updateInFlight = true;
   updateInFlightSince = Date.now();
   let sha = null;
-  let binRun = null, lv2Run = null;
+  let run = null;
   try {
     if (Date.now() < rateLimitedUntil) { console.log('[update] rate-limited, skipping this tick'); return; }
     if (PIN) {
@@ -558,14 +558,10 @@ async function checkAndUpdate() {
         if (!resolvedPin) return;
         console.log('[update] pin resolved to ' + resolvedPin);
       }
-      const pinnedPair = resolvedPin + ':' + resolvedPin;
-      await reportNewerMain(pinnedPair);
-      if (currentSha === pinnedPair) { console.log('[update] pinned build already served (' + pinnedPair.slice(0, 16) + '...)'); return; }
-      [binRun, lv2Run] = await Promise.all([
-        latestGreenRun('build-binary.yml', resolvedPin),
-        latestGreenRun('build-lv2.yml', resolvedPin)
-      ]);
-      const decision = pinnedDecision(resolvedPin, binRun, lv2Run);
+      await reportNewerMain(resolvedPin);
+      if (currentSha === resolvedPin) { console.log('[update] pinned build already served (' + resolvedPin.slice(0, 16) + '...)'); return; }
+      run = await latestGreenRun(PIPELINE_WORKFLOW, resolvedPin);
+      const decision = pinnedDecision(resolvedPin, run);
       if (decision.refuse) {
         console.error('[update] ' + decision.refuse + ' -- refusing to serve the newest main build');
         return;
@@ -573,9 +569,9 @@ async function checkAndUpdate() {
       sha = decision.sha;
       console.log('[update] rebuilding pinned build ' + sha.slice(0, 16) + '... (was ' + (currentSha ? currentSha.slice(0, 16) + '...' : 'none') + ')');
     } else {
-      [binRun, lv2Run] = await Promise.all([latestGreenRun('build-binary.yml'), latestGreenRun('build-lv2.yml')]);
-      if (!binRun || !lv2Run) { console.log('[update] no green build-binary/build-lv2 run found yet'); return; }
-      sha = binRun.head_sha + ':' + lv2Run.head_sha;
+      run = await latestGreenRun(PIPELINE_WORKFLOW);
+      if (!run) { console.log('[update] no green pipeline run found yet'); return; }
+      sha = run.head_sha.toLowerCase();
       if (sha === currentSha) { console.log('[update] up to date (sha ' + sha.slice(0, 16) + '...)'); return; }
       console.log('[update] new build found: ' + sha.slice(0, 16) + '... (was ' + (currentSha ? currentSha.slice(0, 16) + '...' : 'none') + ')');
     }
@@ -591,10 +587,9 @@ async function checkAndUpdate() {
 
     const work = path.join(path.dirname(ROOT), '.netboot-update-work');
     fs.rmSync(work, { recursive: true, force: true });
-    const binDir = await downloadRunArtifact(binRun.id, 'aloop-aarch64-musl', path.join(work, 'bin'));
-    const lv2Dir = await downloadRunArtifact(lv2Run.id, 'home-fx-lv2', path.join(work, 'lv2'));
-    await downloadRunArtifact(lv2Run.id, 'guitar-lofi-fx-lv2', lv2Dir);
-    const delayVerbDir = await downloadRunArtifact(lv2Run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
+    const binDir = await downloadRunArtifact(run.id, 'aloop-aarch64-musl', path.join(work, 'bin'));
+    const lv2Dir = await downloadRunArtifact(run.id, 'guitar-lofi-fx-lv2', path.join(work, 'lv2'));
+    const delayVerbDir = await downloadRunArtifact(run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
     const gitBashCandidates = [
       'C:\\Program Files\\Git\\bin\\bash.exe',
       'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
@@ -602,7 +597,7 @@ async function checkAndUpdate() {
     ];
     const bashExe = gitBashCandidates.find(p => fs.existsSync(p)) || 'bash';
     const rtBootDir = await fetchPinnedRtBoot(bashExe, path.join(work, 'rt-boot-release'));
-    const prebuiltRoot = await fetchPrebuiltRoot(bashExe, work, binRun.head_sha);
+    const prebuiltRoot = await fetchPrebuiltRoot(bashExe, work, run.head_sha);
     const aloopBin = path.join(binDir, 'aloop');
     if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
 
@@ -658,7 +653,7 @@ async function checkAndUpdate() {
 if (AUTO_UPDATE && !GITHUB_TOKEN) {
   console.error('[update] AUTO-UPDATE DISABLED: no GitHub token available (set GITHUB_TOKEN or --token, or ALOOP_NO_AUTO_UPDATE=1 to silence this warning)');
 } else if (AUTO_UPDATE) {
-  console.log('[update] self-update ENABLED — polling build-binary/build-lv2 every ' + (UPDATE_INTERVAL_MS / 1000) + 's');
+  console.log('[update] self-update ENABLED — polling ' + PIPELINE_WORKFLOW + ' every ' + (UPDATE_INTERVAL_MS / 1000) + 's');
   checkAndUpdate();
   setInterval(checkAndUpdate, UPDATE_INTERVAL_MS);
 } else {

@@ -19,11 +19,10 @@ and starts the `aloop` + `autoap` OpenRC services.
 The worked steps below use the Pi 4 (the best-supported, gadget-capable board);
 the same steps apply to pi3/pi5/opi-prime with the board's own image filename
 substituted. See `docs/BOOT.md`'s board matrix for what differs per board
-(USB-audio gadget availability, WiFi chip). The CI `build-image` workflow matrix
-is `[pi3, pi4, pi5, pi-zero2]` and uploads one `aloop-<board>-image` artifact per board;
-the Orange Pi Prime image comes from the separate `build-opi-armbian-source`
-workflow (artifact `armbian-opi-prime-pre618-image`); its `aloop-opi-prime.img.gz`
-release asset is not rebuilt by the pi3/pi4/pi5 matrix, so check its date.
+(USB-audio gadget availability, WiFi chip). The `image` job of the CI `pipeline` workflow
+builds `[pi3, pi4, pi5, pi-zero2]` and uploads one `aloop-<board>-image` artifact per board;
+its `opi-prime-image` job builds `aloop-opi-prime.img.gz` in the same run from the Armbian
+base `kernel/opi.pin` names (sha256 checked, taken from the repository's mirror release).
 
 ## Route A — from a release (no build)
 
@@ -50,7 +49,7 @@ workflow for the current build.
 ## Route B — from a build (CI or local)
 
 **From CI:** open the latest green
-[`build-image`](https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml)
+[`pipeline`](https://github.com/AnEntrypoint/mc-420/actions/workflows/pipeline.yml)
 run and download the **`aloop-<board>-image`** artifact for your board (e.g.
 `aloop-pi4-image` contains `aloop-pi4.img.gz`).
 

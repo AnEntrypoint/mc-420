@@ -5,7 +5,7 @@ OUT=${OUT:-build/lofi-math}
 PART=${1:-all}
 BLOCKS=${BLOCKS:-1500}
 if command -v apk > /dev/null; then
-  apk add --no-cache build-base valgrind perl > /dev/null || exit 1
+  command -v valgrind > /dev/null || apk add --no-cache build-base valgrind perl > /dev/null || exit 1
   LIBC=musl
 else
   LIBC=glibc

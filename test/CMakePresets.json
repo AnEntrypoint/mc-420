@@ -1,0 +1,98 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "lane",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../build/host-tests/${presetName}",
+      "cacheVariables": {
+        "ALOOP_TEST_LANE": "${presetName}",
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+      }
+    },
+    {
+      "name": "glibc",
+      "inherits": "lane",
+      "displayName": "Host checks on glibc (ubuntu CI image)"
+    },
+    {
+      "name": "device",
+      "inherits": "lane",
+      "displayName": "Checks on the shipped toolchain with the aloop flags (alpine CI image)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "FETCHCONTENT_BASE_DIR": "${sourceDir}/../.host-tests/deps"
+      }
+    },
+    {
+      "name": "slow",
+      "inherits": "lane",
+      "displayName": "Checks that take minutes (ubuntu CI image)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "FETCHCONTENT_BASE_DIR": "${sourceDir}/../.host-tests/deps",
+        "ALOOP_LTO": "OFF",
+        "ALOOP_SURGE_SOURCE": "${sourceDir}/../.host-tests/surge"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "glibc",
+      "configurePreset": "glibc"
+    },
+    {
+      "name": "device",
+      "configurePreset": "device"
+    },
+    {
+      "name": "slow",
+      "configurePreset": "slow"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "glibc",
+      "configurePreset": "glibc",
+      "output": {
+        "outputOnFailure": true,
+        "outputJUnitFile": "${sourceDir}/../build/host-tests/glibc/junit.xml"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 900
+      }
+    },
+    {
+      "name": "device",
+      "configurePreset": "device",
+      "output": {
+        "outputOnFailure": true,
+        "outputJUnitFile": "${sourceDir}/../build/host-tests/device/junit.xml"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 900
+      }
+    },
+    {
+      "name": "slow",
+      "configurePreset": "slow",
+      "output": {
+        "outputOnFailure": true,
+        "outputJUnitFile": "${sourceDir}/../build/host-tests/slow/junit.xml"
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 900
+      }
+    }
+  ]
+}

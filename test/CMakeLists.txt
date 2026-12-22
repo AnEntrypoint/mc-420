@@ -1,0 +1,763 @@
+cmake_minimum_required(VERSION 3.22)
+project(mc420_host_tests C CXX)
+
+get_filename_component(ALOOP_REPO ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+set(ALOOP_TEST_LANE glibc CACHE STRING "the host-test lane this build defines: glibc (ubuntu CI image), device (alpine CI image, the aloop flags) or slow")
+set_property(CACHE ALOOP_TEST_LANE PROPERTY STRINGS glibc device slow)
+set(ALOOP_TEST_TMPFS ${ALOOP_REPO}/.host-tests/usb CACHE PATH "tmpfs the USB recorder and REC checks write to; they skip when it is not mounted")
+set(ALOOP_TEST_VFAT ${ALOOP_REPO}/.host-tests/stick CACHE PATH "FAT32 loop mount the REC checks write to; they skip when it is not mounted")
+set(ALOOP_TEST_OUT ${CMAKE_BINARY_DIR}/out)
+set(ALOOP_COMPILER_SHIMS ${CMAKE_BINARY_DIR}/compiler-shims)
+file(MAKE_DIRECTORY ${ALOOP_TEST_OUT})
+include(${CMAKE_CURRENT_SOURCE_DIR}/host-tests/checks.cmake)
+aloop_compiler_shims()
+aloop_read_bases(ALOOP_TEST_BASES)
+list(APPEND ALOOP_TEST_BASES "ALOOP_TEST_TMPFS=${ALOOP_TEST_TMPFS}" "ALOOP_TEST_VFAT=${ALOOP_TEST_VFAT}")
+set(ALOOP_ARM FALSE)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+  set(ALOOP_ARM TRUE)
+endif()
+enable_testing()
+
+if(NOT ALOOP_TEST_LANE STREQUAL "glibc")
+  add_subdirectory(${ALOOP_REPO}/src aloop EXCLUDE_FROM_ALL)
+  foreach(target aloop_surge surge_bench surge_lookahead)
+    if(TARGET ${target})
+      target_include_directories(${target} BEFORE PRIVATE ${ALOOP_REPO}/src)
+    endif()
+  endforeach()
+endif()
+set(CMAKE_CXX_FLAGS "")
+set(CMAKE_C_FLAGS "")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  set(CMAKE_CXX_FLAGS_${config} "")
+  set(CMAKE_C_FLAGS_${config} "")
+endforeach()
+
+if(ALOOP_TEST_LANE STREQUAL "glibc")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(LILV REQUIRED IMPORTED_TARGET lilv-0)
+
+  aloop_area(kernels)
+  set(kernel_levels O2 "-O2")
+  if(ALOOP_ARM)
+    list(APPEND kernel_levels O3 "-O3" O3_a53 "-O3 -mcpu=cortex-a53" O3_a76 "-O3 -mcpu=cortex-a76")
+  else()
+    list(APPEND kernel_levels O3 "-O3")
+  endif()
+  while(kernel_levels)
+    list(POP_FRONT kernel_levels suffix level)
+    aloop_cxx(output_mix_${suffix} "-std=c++17 -Wall -Wextra -Werror ${level} test/output-mix/test.cpp")
+    aloop_check("Block output and capture kernels match the per-sample loops [${level}]" "\"$<TARGET_FILE:output_mix_${suffix}>\"")
+    if(suffix STREQUAL "O2" OR suffix STREQUAL "O3_a53")
+      aloop_cxx(block_clock_${suffix} "-std=c++17 -Wall -Wextra -Werror ${level} test/block-clock/test.cpp")
+      aloop_check("One output time per block from the playback status, filtered against read-time jitter [${level}]" "\"$<TARGET_FILE:block_clock_${suffix}>\"")
+    endif()
+  endwhile()
+  if(ALOOP_ARM)
+    aloop_cxx(output_mix_bench "-std=c++17 -O3 -mcpu=cortex-a53 test/output-mix/bench.cpp")
+    aloop_check("Instructions per 128-frame block, per-sample loops against block kernels" [==[
+for mode in per-sample block; do
+  refs=$(valgrind --tool=callgrind --callgrind-out-file=/dev/null "$<TARGET_FILE:output_mix_bench>" "$mode" 20000 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g')
+  echo "$mode: $(( refs / 20000 )) instructions per block"
+done
+]==] LABELS counts)
+  endif()
+
+  set(groove_levels O3 "-O3 -fno-math-errno -fno-trapping-math")
+  if(ALOOP_ARM)
+    set(groove_levels O2_a76 "-O2 -march=armv8-a -mtune=cortex-a76" O2_a53 "-O2 -march=armv8-a -mtune=cortex-a53" O3_a53 "-O3 -fno-math-errno -fno-trapping-math -mtune=cortex-a53")
+  endif()
+  while(groove_levels)
+    list(POP_FRONT groove_levels suffix level)
+    aloop_cxx(groove_gate_${suffix} "-std=c++17 -Wall -Wextra -Werror ${level} test/groove-gate/test.cpp")
+    aloop_check("Gate gain against the per-sample exp and cos loop at every mode, 60 to 200 bpm, every swing, blocks of 32 to 256 (largest difference in dBFS, bound 1e-6), loop phase bit for bit, and continuity against the shape shipped before [${level}]" "\"$<TARGET_FILE:groove_gate_${suffix}>\"")
+  endwhile()
+
+  aloop_area(chain)
+  aloop_check("generate faust cpp" [==[
+sh tools/chain-render/gen.sh
+]==] SETUP chain-faust-cpp)
+  aloop_check("build chain_render" [==[
+g++ -O2 -std=c++17 -I tools/chain-render -I build/chain-render -I effects/home/faust -I dsp -o build/chain-render/chain_render tools/chain-render/chain_render.cpp
+]==] SETUP chain-render NEEDS chain-faust-cpp)
+  aloop_check("ensure audio corpus" [==[
+if [ ! -f test-audio-corpus/instruments/piano_mid_C4.wav ]; then
+  python3 tools/chain-render/make_corpus.py test-audio-corpus/instruments
+fi
+]==] SETUP corpus)
+  aloop_check("dump neutral control zones" [==[
+build/chain-render/chain_render in=test-audio-corpus/instruments/piano_mid_C4.wav out="$T/zone-dump.wav" mode=full dump=1
+]==] NEEDS chain-render corpus)
+  aloop_check("dump post zones" [==[
+build/chain-render/chain_render in=test-audio-corpus/instruments/piano_mid_C4.wav out="$T/zone-dump.wav" mode=faust dump=1
+]==] NEEDS chain-render corpus)
+  aloop_check("render corpus" [==[
+sh tools/chain-render/run.sh
+]==] SETUP chain-rendered NEEDS chain-render corpus)
+  aloop_check("analyze null residuals" [==[
+sh tools/chain-render/report.sh
+]==] NEEDS chain-rendered)
+  aloop_check("render and check tap parity" [==[
+sh tools/chain-render/parity.sh
+]==] NEEDS chain-render corpus)
+
+  aloop_area(io)
+  aloop_cxx(alsa_device_select "-std=c++17 -Wall -Wextra -Werror test/alsa-device-select/test.cpp")
+  aloop_check("Instrument interface auto-selection on fake sound-card trees" "\"$<TARGET_FILE:alsa_device_select>\"")
+  aloop_cxx(hardware_watchdog "-std=c++17 -Wall -Wextra -Werror -pthread test/hardware-watchdog/test.cpp")
+  aloop_check("The hardware watchdog is fed only while the engine advances" "\"$<TARGET_FILE:hardware_watchdog>\"")
+  aloop_cxx(inject_gate "-std=c++17 -Wall -Wextra -Werror test/inject-gate/test.cpp")
+  aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes" "\"$<TARGET_FILE:inject_gate>\"")
+  aloop_cxx(control_bind "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/control-bind/test.cpp")
+  aloop_check("Control reader binds every profiled controller and MIDI interface, never the clock receiver, on fake sound-card trees" "\"$<TARGET_FILE:control_bind>\"")
+  aloop_cxx(input_routing "-std=c++17 -Wall -Wextra -Werror test/input-routing/test.cpp")
+  aloop_check("KO2 interface forces processed-looped inputs" "\"$<TARGET_FILE:input_routing>\"")
+  aloop_cxx(clock_routing "-std=c++17 -Wall -Wextra -Werror test/clock-routing/test.cpp")
+  aloop_check("KO2 and DIN MIDI interfaces receive MIDI clock on fake card lists" "\"$<TARGET_FILE:clock_routing>\"")
+  aloop_cxx(route_follow "-std=c++17 -Wall -Wextra -Werror test/route-follow/test.cpp")
+  aloop_check("Instrument route follows plug and unplug while live" "\"$<TARGET_FILE:route_follow>\"")
+  aloop_cxx(pcm_format "-std=c++17 -Wall -Wextra -Werror test/pcm-format/test.cpp")
+  aloop_check("Native sample format conversion, on the NEON path" "\"$<TARGET_FILE:pcm_format>\"")
+  aloop_cxx(control_file_watch "-std=c++17 -Wall -Wextra -Werror -I src/control test/control-file-watch/test.cpp")
+  aloop_check("BLE-MIDI packets, the de-jitter timeline, the GATT client and pairing, with a negative control" "RUNNER_TEMP=\"$T\" sh test/ble-midi/run.sh")
+  aloop_check("The portal server speaks its protocol against a simulated instrument" "sh test/portal/run.sh \"$T\"")
+  aloop_check("Device hot-plug and runtime file changes reach the control thread by inotify" "\"$<TARGET_FILE:control_file_watch>\" \"$T/cfw\"")
+  aloop_check("Duplex clock servo holds the round trip flat" "sh test/duplex-drift/run.sh")
+  aloop_check("Duplex servo holds 256 at 64-frame KO2 periods over a 1024-frame ring" "sh test/duplex-period/run.sh")
+  aloop_check("Remote MIDI verb turns UDP datagrams into controller bytes, answered when they arrive" "sh test/remote-midi/run.sh")
+  aloop_check("Click-free seams stay within the tone step" "sh test/click-free/run.sh")
+  aloop_check("Sample record and playback match the source, on the NEON path" "sh test/sample-path/run.sh")
+  aloop_check("A stopped, erased or cleared loop fades out over 240 samples" "sh test/loop-stop-fade/run.sh")
+  aloop_check("Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan" "sh test/loop-undo/run.sh" TSAN)
+  aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")
+  aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
+  aloop_check("Sound starts before networking and sshd in the image" "sh test/sound-first/run.sh")
+  aloop_check("The overlay holds every file once, with programs executable" "sh test/pack-apkovl/run.sh")
+  aloop_check("Remembered math equals libm and fmod bit for bit" "sh test/remembered-math/run.sh")
+  aloop_check("apkovl-swap rewrites config keys and the binary, keeping modes and owners" "sh test/apkovl-swap/run.sh")
+  aloop_check("serve-netboot logs dnsmasq to its file, links the board serial and keeps the NIC awake" "sh test/netboot-serve/run.sh")
+  aloop_check("Adaptive playback gate - KO2 stalls near the fixed 960 xruns, Pi 5 pattern at the 192 floor, decay after stalls" "sh test/playback-pacing/run.sh")
+  aloop_check("rt-tune core layout script parses" "sh -n kernel/rt-tune.sh")
+  aloop_check("Wi-Fi role election and the scan back-off" "sh test/autoap/election-test.sh")
+  aloop_cxx(fb_parity "-std=c++17 -O2 -Wall -Wextra -I src test/display-parity/fb_blit_parity.cpp src/display/canvas.cpp src/display/gui.cpp src/display/status.cpp src/display/text_layout.cpp")
+  aloop_check("Screens draw the same pixels as before the row-span blit and the change filter [fb_blit_parity]" "\"$<TARGET_FILE:fb_parity>\"")
+  aloop_cxx(on_screen_parity "-std=c++17 -O2 -Wall -Wextra -I src test/display-parity/on_screen_parity.cpp src/display/canvas.cpp src/display/gui.cpp src/display/status.cpp src/display/text_layout.cpp")
+  aloop_check("Screens draw the same pixels as before the row-span blit and the change filter [on_screen_parity]" "\"$<TARGET_FILE:on_screen_parity>\"")
+  aloop_check("The gadget mirror is wanted only while a UDC reports a configured host, or when there is no gadget port at all" "sh test/usb-host-state/run.sh")
+  aloop_cxx(sampler_event_ring_tsan "-std=c++17 -O1 -g -fsanitize=thread -Wall -Wextra -Werror -Wno-tsan -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp")
+
+  aloop_area(storage)
+  aloop_check("sample_pool.cpp still builds alone with the flags the other workflows use"
+    "g++ -std=c++17 -O1 -Wall -Wextra -Werror -c src/dsp/sample_pool.cpp -o \"$T/sample_pool.o\"")
+  aloop_check("Loops survive SIGKILL, a torn or corrupt journal falls back, a resize re-creates, a live owner keeps the file, unset keeps today's pool (ASan and UBSan)"
+    "sh test/pool-restart/run.sh")
+  add_library(testfx MODULE ${ALOOP_REPO}/test/lv2-inplace/testfx.cpp)
+  target_compile_options(testfx PRIVATE -std=c++17 -O2)
+  set_target_properties(testfx PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lv2/testfx.lv2)
+  foreach(ttl manifest.ttl testfx.ttl)
+    configure_file(${ALOOP_REPO}/test/lv2-inplace/${ttl} ${CMAKE_BINARY_DIR}/lv2/testfx.lv2/${ttl} COPYONLY)
+  endforeach()
+  aloop_cxx(lv2_inplace "-std=c++17 -O2 -I src test/lv2-inplace/harness.cpp src/host/lv2_host.cpp -ldl" PkgConfig::LILV)
+  add_dependencies(lv2_inplace testfx)
+  aloop_check("Plugins run in place on the caller's buffer" "\"$<TARGET_FILE:lv2_inplace>\" \"$<TARGET_FILE_DIR:testfx>/..\"")
+  aloop_cxx(usb_convert "-std=c++17 -O2 -pthread -I src test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp")
+  aloop_check("The USB recorder writes the samples it was given" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+"$<TARGET_FILE:usb_convert>" "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs)
+  aloop_cxx(usb_overflow "-std=c++17 -O2 -pthread -I src -Wl,--wrap=write test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp")
+  aloop_cxx(usb_overflow_tsan "-std=c++17 -O1 -g -fsanitize=thread -pthread -I src -Wl,--wrap=write test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp")
+  aloop_check("On a full ring the USB recorder drops the incoming block, and a stalled drive write holds neither audio nor control" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+"$<TARGET_FILE:usb_overflow>" "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs)
+  aloop_check("On a full ring the USB recorder drops the incoming block, and a stalled drive write holds neither audio nor control [ThreadSanitizer]" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+"$<TARGET_FILE:usb_overflow_tsan>" "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs TSAN)
+  aloop_check("REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows [tmpfs, ASan and UBSan]" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+SANITIZE="-fsanitize=address,undefined" sh test/performance-save/run.sh "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs SERIAL)
+  aloop_check("REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows [FAT]" [==[
+grep -qs " $ALOOP_TEST_VFAT " /proc/mounts || { echo "$ALOOP_TEST_VFAT is not a mount point: skipped"; exit 77; }
+sh test/performance-save/run.sh "$ALOOP_TEST_VFAT"
+]==] LOCK usb-vfat SERIAL)
+  aloop_check("One REC save makes one syncfs, two fsyncs of the performances folder and one rename, on tmpfs and on FAT [tmpfs]" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+sh test/performance-save/one-save-syncs.sh "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs SERIAL)
+  aloop_check("One REC save makes one syncfs, two fsyncs of the performances folder and one rename, on tmpfs and on FAT [FAT]" [==[
+grep -qs " $ALOOP_TEST_VFAT " /proc/mounts || { echo "$ALOOP_TEST_VFAT is not a mount point: skipped"; exit 77; }
+sh test/performance-save/one-save-syncs.sh "$ALOOP_TEST_VFAT"
+]==] LOCK usb-vfat SERIAL)
+  aloop_cxx(kit_wait "-std=c++17 -O1 -pthread -I src test/netboot-fetch/kit_wait.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
+  aloop_check("Factory kits arrive from a server that fails twice, after the old one-minute give-up, and the store reads them on arrival" "sh test/netboot-fetch/factory-kits.sh \"$<TARGET_FILE:kit_wait>\"")
+
+  aloop_check("loop_journal.h builds alone at the shipped warning level" [==[
+printf '#include "loop_journal.h"\nint main() { aloop::SamplePool pool; aloop::LoopJournal journal(pool, 48000); return journal.enabled() ? 1 : 0; }\n' > "$T/alone.cpp"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp -c "$T/alone.cpp" -o "$T/alone.o"
+]==])
+  aloop_check("Loops recorded, published, SIGKILLed at random and inside a publish, restored in a fresh process and rendered bit for bit; no journal names a reused chunk; unset or fresh pools change nothing (ASan and UBSan)" "sh test/loop-journal/run.sh asan")
+  aloop_check("The publisher thread against the audio thread, through stop, start, kills and restores (TSan)" "sh test/loop-journal/run.sh tsan" TSAN)
+
+  aloop_area(link)
+  aloop_check("Single writer, torn-free snapshot and wake fd under TSan; impose delay with and without the wake fd" "sh test/link-bridge/run.sh" TSAN SERIAL)
+  aloop_check("Red check, the same single-writer test fails on the bridge before the change" "sh test/link-bridge/red-check.sh \"$ALOOP_LINK_BRIDGE_BASE\"" TSAN)
+  if(ALOOP_ARM)
+    aloop_check("audioRead instructions per call on ARM, before and after the seqlock" "sh test/link-bridge/arm-count.sh \"$ALOOP_LINK_BRIDGE_BASE\"" LABELS counts)
+  endif()
+
+  aloop_area(platform)
+  set(audio_setups_flags "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror")
+  aloop_cxx(audio_setups "${audio_setups_flags} test/audio-setups/test.cpp")
+  aloop_cxx(audio_setups_alsa "${audio_setups_flags} -DALOOP_HAVE_ALSA test/audio-setups/test.cpp -lasound")
+  aloop_check("Every row is well formed, and real /proc/asound/cards lines and HAT products find their rows"
+    "\"$<TARGET_FILE:audio_setups>\" config/audio-setups.conf")
+  aloop_check("The mixer writer builds against alsa-lib and reports a card that is not there"
+    "\"$<TARGET_FILE:audio_setups_alsa>\" config/audio-setups.conf")
+  aloop_check("The audio setup row picks the card, the overlay and the mixer" "sh test/audio-setup-script/run.sh")
+  aloop_check("Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down" "sh test/net-idle/run.sh")
+  aloop_check("The device scripts parse under busybox ash" [==[
+for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
+  busybox sh -n "$f"
+  echo "ok $f"
+done
+]==])
+
+  aloop_area(display)
+  aloop_cxx(render_display "-O2 -std=c++17 -Wall -Wextra -Werror -I src tools/display-render/render_display.cpp src/display/status.cpp src/display/text_layout.cpp src/display/canvas.cpp src/display/gui.cpp")
+  aloop_cxx(test_drivers "-O2 -std=c++17 -Wall -Wextra -Werror -I src tools/display-render/test_drivers.cpp src/display/drivers.cpp src/display/text_layout.cpp src/display/status.cpp src/display/canvas.cpp")
+  aloop_check("Build the renderer and the protocol tests [display.cpp compiles]" "g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -I src src/display/display.cpp")
+  aloop_check("Protocol byte streams" "\"$<TARGET_FILE:test_drivers>\"")
+  aloop_check("Render every layout for every scenario" [==[
+mkdir -p "$ALOOP_TEST_OUT/display-render"
+"$<TARGET_FILE:render_display>" "$ALOOP_TEST_OUT/display-render"
+]==])
+
+  aloop_area(sampler)
+  set(granulator_flags "-O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler")
+  aloop_cxx(render_controls "${granulator_flags} tools/granulator-controls/render_controls.cpp src/dsp/sample_pool.cpp")
+  aloop_cxx(render_playability "${granulator_flags} tools/granulator-playability/render_playability.cpp src/dsp/sample_pool.cpp")
+  aloop_cxx(render_transpose "${granulator_flags} tools/granulator-transpose/render_transpose.cpp src/dsp/sample_pool.cpp")
+  aloop_cxx(render_scan_reverse_size "${granulator_flags} tools/granulator-controls/render_scan_reverse_size.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Render the control cases and measure" "\"$<TARGET_FILE:render_controls>\" \"$ALOOP_TEST_OUT/granulator-controls.tsv\"")
+  aloop_check("Render the playability cases and measure" "\"$<TARGET_FILE:render_playability>\" \"$ALOOP_TEST_OUT/granulator-playability.tsv\"")
+  aloop_check("Render the transposition cases and measure" "\"$<TARGET_FILE:render_transpose>\" \"$ALOOP_TEST_OUT/granulator-transpose.tsv\"")
+  aloop_check("Render the scan, reverse and grain-size cases and measure" "\"$<TARGET_FILE:render_scan_reverse_size>\" \"$ALOOP_TEST_OUT/granulator-scan-reverse-size.tsv\"")
+  aloop_cxx(render_patches "-O2 -std=c++17 -Wall -Wextra -I src/dsp/sampler tools/granulator-patches/render_patches.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Generate the patch table from kGranPatches" "python3 tools/granulator-patches/generate_patches.py src/control/apc_grid.cpp \"$ALOOP_TEST_OUT/patches.tsv\"" SETUP granulator-patches)
+  aloop_check("Render the held chord for each patch and measure" "\"$<TARGET_FILE:render_patches>\" \"$ALOOP_TEST_OUT/patches.tsv\" \"$ALOOP_TEST_OUT/granulator-patches.tsv\"" NEEDS granulator-patches)
+  aloop_check("10^7 numbered events through the sampler ring and 400000 notes from a second thread, under ThreadSanitizer" "\"$<TARGET_FILE:sampler_event_ring_tsan>\"" TSAN)
+  aloop_cxx(sampler_event_ring "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp test/sampler-event-ring/test.cpp src/dsp/sample_pool.cpp")
+  aloop_check("The same ring as a stress run on Armv8, 10^8 numbered events and 4x10^6 notes" "\"$<TARGET_FILE:sampler_event_ring>\" 10")
+  aloop_cxx(sampler_interp "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src/dsp test/sampler-interp/test.cpp src/dsp/sample_pool.cpp")
+  aloop_check("White noise at +7 and -5 semitones, droop and images against linear, the root key bit for bit" "\"$<TARGET_FILE:sampler_interp>\"")
+  if(ALOOP_ARM)
+    aloop_check("Instructions per 64-frame block before and after 5ea5ad6d, drums, transposed keys and 1/32 repeats" [==[
+before="$T/before"
+mkdir -p "$before/sampler"
+git show "$ALOOP_SAMPLER_BASE":src/dsp/sampler/sampler.h > "$before/sampler/sampler.h"
+git show "$ALOOP_SAMPLER_BASE":src/dsp/sample_pool.h > "$before/sample_pool.h"
+git show "$ALOOP_SAMPLER_BASE":src/dsp/sample_pool.cpp > "$before/sample_pool.cpp"
+for cpu in cortex-a53 cortex-a76; do
+  g++ -std=c++17 -O3 -march=armv8-a -mtune=$cpu -I "$before" tools/sampler-bench/bench.cpp "$before/sample_pool.cpp" -o "$T/bench-before-$cpu"
+  g++ -std=c++17 -O3 -march=armv8-a -mtune=$cpu -I src/dsp tools/sampler-bench/bench.cpp src/dsp/sample_pool.cpp -o "$T/bench-after-$cpu"
+done
+blocks=7500
+printf '%-10s %-8s %14s %14s %8s\n' cpu scenario before after ratio
+for cpu in cortex-a53 cortex-a76; do
+  for scenario in drums keys repeat; do
+    refs() { valgrind --tool=callgrind --toggle-collect='measured_*' --callgrind-out-file=/dev/null "$1" "$scenario" "$blocks" 2>&1 | grep 'refs:' | tail -1 | sed 's/.*refs: *//; s/,//g'; }
+    b=$(refs "$T/bench-before-$cpu")
+    a=$(refs "$T/bench-after-$cpu")
+    test -n "$b" && test -n "$a" || { echo "valgrind counted nothing for $cpu $scenario" >&2; exit 1; }
+    awk -v cpu="$cpu" -v s="$scenario" -v b="$b" -v a="$a" -v n="$blocks" 'BEGIN { printf "%-10s %-8s %14.0f %14.0f %8.3f\n", cpu, s, b / n, a / n, a / b }'
+  done
+done
+]==] LABELS counts TIMEOUT 1500)
+  endif()
+
+  set(clip_sources "ALOOP_CLIP_SOURCES=src/dsp/sample_pool.h src/dsp/sampler/sampler.h src/storage/performance_audio.h src/storage/performance_store.h src/storage/performance_store.cpp")
+  aloop_check("Every rendered sample is the same, bit for bit" [==[
+tree="$T/before"
+mkdir -p "$tree"
+cp -r src "$tree/src"
+for source in $ALOOP_CLIP_SOURCES; do git show "$ALOOP_CLIP_BASE:$source" > "$tree/$source"; done
+for side in before after; do
+  [ "$side" = before ] || tree=$PWD
+  for harness in sampler-states/sampler-states-harness sequencer-voices/test; do
+    g++ -std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I "$tree/src/dsp" "test/$harness.cpp" "$tree/src/dsp/sample_pool.cpp" -o "$T/${harness%%/*}-$side"
+  done
+done
+for harness in sampler-states sequencer-voices; do
+  for side in before after; do
+    "$T/$harness-$side" > "$T/$harness-$side.log"
+    grep '^DIGEST' "$T/$harness-$side.log" > "$T/$harness-$side.digest"
+    echo "$harness $side: $(cat "$T/$harness-$side.digest")"
+  done
+  cmp "$T/$harness-before.digest" "$T/$harness-after.digest"
+done
+]==] ENV ${clip_sources} TIMEOUT 1500)
+  aloop_check("Count the chunks" [==[
+tree="$T/before"
+mkdir -p "$tree"
+cp -r src "$tree/src"
+for source in $ALOOP_CLIP_SOURCES; do git show "$ALOOP_CLIP_BASE:$source" > "$tree/$source"; done
+for side in before after; do
+  [ "$side" = before ] || tree=$PWD
+  g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I "$tree/src" tools/sampler-kit-chunks/kit_chunks.cpp "$tree/src/storage/performance_store.cpp" "$tree/src/storage/daw_projects.cpp" "$tree/src/dsp/loop_engine.cpp" "$tree/src/dsp/sample_pool.cpp" -lz -o "$T/kit-chunks-$side"
+  "$T/kit-chunks-$side" assets/factory-kits > "$T/kit-chunks-$side.txt"
+done
+b=$(awk '/^TOTAL/ { print $2 }' "$T/kit-chunks-before.txt")
+a=$(awk '/^TOTAL/ { print $2 }' "$T/kit-chunks-after.txt")
+test -n "$b" && test -n "$a"
+echo "factory kits: $b chunks with float clips, $a with int16 clips"
+test $((a * 100)) -le $((b * 55))
+]==] ENV ${clip_sources} LABELS counts)
+  aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
+  aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
+
+  aloop_area(effects)
+  aloop_check("Generate the before and after stages" [==[
+sh test/lofi-math/gen.sh "${ALOOP_TEST_BEFORE:-HEAD^}"
+]==] SETUP lofi-stages)
+  aloop_check("Phaser all-pass coefficient fit" "python3 test/lofi-math/fit_phaser_allpass_coeff.py")
+  aloop_check("Instruction counts on glibc" "sh test/lofi-math/measure.sh counts" NEEDS lofi-stages LABELS counts)
+  aloop_check("Render the pre and post stages before and after, and measure the difference" [==[
+sh test/faust-stage-diff/run.sh "${ALOOP_TEST_BEFORE:-HEAD^}" 0
+]==] TIMEOUT 1200)
+  aloop_check("Gate sidebands and square LFO click" [==[
+sh test/dub-gate/run.sh
+cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
+]==] LABELS counts)
+  if(ALOOP_ARM)
+    aloop_check("Every float bit pattern and every sample word converts byte for byte as before, through the 16-wide, 4-wide and tail paths, on unaligned buffers between guard pages [glibc]" "sh test/pcm-format-neon/run.sh host")
+    aloop_check("Instructions per 128-frame stereo block, before and after" "sh test/pcm-format-neon/instructions.sh" LABELS counts)
+  endif()
+  aloop_check("The cached gate decides exactly as the full scan over 24 million random observes" "sh test/playback-pacing-cache/run.sh")
+  aloop_check("Instructions per observe, before and after" "sh test/playback-pacing-cache/instructions.sh" LABELS counts)
+
+  aloop_area(loop)
+  aloop_check("C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops" "sh tools/loop-engine-parity/run.sh")
+  aloop_check("No loop slips when the master phase steps back or time is lost" "sh test/loop-slip/run.sh")
+  aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
+  aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
+  aloop_check("Loop engine instructions per 64-frame block before and after, output hash identical on the float-rounded phase" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
+  aloop_check("Smoketest" [==[
+node tools/loop-quantization-sim/smoketest.js
+]==])
+  aloop_check("Two-device Link sync" [==[
+node tools/loop-quantization-sim/two-device-sync.js
+]==])
+  aloop_check("Remote transport join" [==[
+node tools/loop-quantization-sim/remote-join.js
+]==])
+  aloop_check("Late join after standalone take" [==[
+node tools/loop-quantization-sim/join-late.js
+]==])
+  aloop_check("Master length lands before beat count" [==[
+node tools/loop-quantization-sim/beat-count-race.js
+]==])
+  aloop_check("Read head tracks the shared grid" [==[
+node tools/loop-quantization-sim/read-head-lineup.js
+]==])
+  aloop_check("Non-divisor take wraps seamlessly at the master downbeat" [==[
+node tools/loop-quantization-sim/non-divisor-wrap.js
+]==])
+  aloop_check("Clear resets the device to startup defaults" [==[
+node tools/loop-quantization-sim/clear-reset-defaults.js
+]==])
+  aloop_check("Retune after recording" [==[
+node tools/loop-quantization-sim/tempo-change.js
+]==])
+  aloop_check("Link dropout and reconnect" [==[
+node tools/loop-quantization-sim/dropout.js
+]==])
+  aloop_check("Arm on a fine-grid boundary" [==[
+node tools/loop-quantization-sim/arm-boundary.js
+]==])
+  aloop_check("Mismatched master lengths" [==[
+node tools/loop-quantization-sim/mismatched-masters.js
+]==])
+  aloop_check("Take recorded at a drifted tempo" [==[
+node tools/loop-quantization-sim/tempo-drift-take.js
+]==])
+  aloop_check("Long take lands on the phrase grid with accept-all-beats" [==[
+node tools/loop-quantization-sim/long-take-quantize.js
+]==])
+  aloop_check("Takes cut to the nearest exponent-list quant and land without a shift" [==[
+node tools/loop-quantization-sim/exponent-quantize.js
+]==])
+  aloop_check("Accept-all-beats control must fail the exponent-list quant check" [==[
+if node tools/loop-quantization-sim/exponent-quantize.js --all-beats; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
+  aloop_check("Varispeed punch stays baked in the take" [==[
+node tools/loop-quantization-sim/varispeed-record.js
+]==])
+  aloop_check("The punch of a take is the one held at the stop press" [==[
+node tools/loop-quantization-sim/punch-after-stop.js
+]==])
+  aloop_check("Latching the punch at the take's end must fail" [==[
+if node tools/loop-quantization-sim/punch-after-stop.js --legacy; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
+  aloop_check("Varispeed release under Link snaps the read head back to the grid" [==[
+node tools/loop-quantization-sim/varispeed-release-link.js
+]==])
+  aloop_check("Varispeed release legacy effSpeed rule must fail under Link" [==[
+if node tools/loop-quantization-sim/varispeed-release-link.js --legacy; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
+  aloop_check("First take owns the session tempo" [==[
+node tools/loop-quantization-sim/first-loop-tempo-owner.js
+]==])
+  aloop_check("Takes latch the tempo ratio, never the phase trim" [==[
+node tools/loop-quantization-sim/two-take-rate-lock.js
+]==])
+  aloop_check("First take phrase turnaround sits one loop before the press" [==[
+node tools/loop-quantization-sim/first-take-phrase-offset.js
+]==])
+  aloop_check("First take peer-gate control must fail the tempo owner check" [==[
+if node tools/loop-quantization-sim/first-take-phrase-offset.js --legacy-peer-gate; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
+  aloop_check("First take origin on the record-press sample" [==[
+node tools/loop-quantization-sim/first-take-origin.js
+]==])
+  aloop_check("Join race holds a stale peer count at the tempo gate" [==[
+node tools/loop-quantization-sim/join-race-tempo-authority.js
+]==])
+  aloop_check("CI workflow contract" [==[
+node tools/ci-contract-check.js
+]==])
+  aloop_check("Empty slave adopts the peer origin and keeps it" [==[
+node tools/loop-quantization-sim/empty-slave-adopt.js
+]==])
+  aloop_check("Resample backdate tracks the measured fold latency" [==[
+node tools/loop-quantization-sim/resample-backdate.js
+]==])
+  aloop_check("Resample impulse lands on the master grid" [==[
+node tools/loop-quantization-sim/resample-impulse-landing.js
+]==])
+  aloop_check("Fold error on the 128-quantum capture" [==[
+node tools/loop-quantization-sim/loop-quantum-fold.js
+]==])
+  aloop_check("128-beat phase capture folds at the loop quantum for rb=3/5/6/7" [==[
+node tools/loop-quantization-sim/phase-capture-128-fold.js
+]==])
+  aloop_check("Rebase keeps the 128-beat phase capture on the loop grid at rb=3/5/6/7" [==[
+node tools/loop-quantization-sim/phase-capture-128-rebase.js
+]==])
+  aloop_check("Shipped C++ captures phase at the loop quantum" [==[
+node tools/loop-quantization-sim/device-loop-quantum-capture.js
+]==])
+  aloop_check("Visual beat cue software send stays on the Link beat grid" [==[
+node tools/loop-quantization-sim/visual-beat-cue.js
+]==])
+  aloop_check("Visual beat cue +20 ms negative control must fail" [==[
+if node tools/loop-quantization-sim/visual-beat-cue.js --control; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/visual-beat-cue.js --assert-control
+]==])
+  aloop_check("First-take metronome beat index locks to the take grid" [==[
+node tools/loop-quantization-sim/first-take-beat-index.js
+]==])
+  aloop_check("First-take metronome shared-grid control must fail" [==[
+if node tools/loop-quantization-sim/first-take-beat-index.js --no-fix; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/first-take-beat-index.js --assert-no-fix
+]==])
+  aloop_check("MIDI clock follower keeps every pulse through stalls, jumps and full ports" [==[
+sh test/clock-follower/run.sh
+]==])
+  aloop_check("Metronome flash starts and ends on the Link timeline with a bar colour" [==[
+node tools/loop-quantization-sim/led-flash-schedule.js
+]==])
+  aloop_check("Metronome refresh-cadence control must fail" [==[
+if node tools/loop-quantization-sim/led-flash-schedule.js --no-fix; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/led-flash-schedule.js --assert-no-fix
+]==])
+  aloop_check("Visual beat cue one-step-behind LED index control must fail" [==[
+if node tools/loop-quantization-sim/visual-beat-cue.js --no-index-fix; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/visual-beat-cue.js --assert-no-index-fix
+]==])
+  aloop_check("Backwards phrase rebase does not emit a false boundary under the shipped ESP guard" [==[
+node tools/loop-quantization-sim/phrase-rebase-backwards.js
+]==])
+  aloop_check("Backwards phrase rebase no-fix control must fail" [==[
+if node tools/loop-quantization-sim/phrase-rebase-backwards.js --no-fix; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/phrase-rebase-backwards.js --no-fix --assert-control
+]==])
+  aloop_check("Backwards phrase rebase stale-hold one-step control must fail" [==[
+if node tools/loop-quantization-sim/phrase-rebase-backwards.js --stale-hold; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+node tools/loop-quantization-sim/phrase-rebase-backwards.js --stale-hold --assert-stale-hold
+]==])
+  aloop_check("Fuzz" [==[
+node tools/loop-quantization-sim/fuzz.js --trials=3000 --events=50
+]==])
+
+  aloop_area(pitch)
+  aloop_cxx(pitch_bench "-O3 -std=c++17 -Wall -I effects/home/faust -I tools/pitch-tracker-bench tools/pitch-tracker-bench/bench.cpp")
+  aloop_cxx(pitch_shift "-O3 -std=c++17 -Wall -I effects/home/faust -I tools/pitch-tracker-bench tools/pitch-tracker-bench/shift.cpp")
+  aloop_check("Level-normalise the corpus and render the synthetic note changes" [==[
+work="$ALOOP_TEST_OUT/pitch-tracker-bench"
+rm -rf "$work"
+node tools/corpus-level/normalise-corpus.mjs --src test-audio-corpus/instruments --out "$work/normalised" --rms 0.1
+mkdir -p "$work/traces"
+"$<TARGET_FILE:pitch_bench>" synth "$work"
+]==] SETUP pitch-bench-corpus)
+  aloop_check("Track the corpus with the legacy and new trackers and run the pitch-lock guard" [==[
+work="$ALOOP_TEST_OUT/pitch-tracker-bench"
+"$<TARGET_FILE:pitch_bench>" "$work/traces" "$work"/normalised/*.wav "$work/synth_leaps.f32" "$work/synth_vibrato.f32"
+args=""
+for f in "$work"/traces/*.new.f32; do args="$args $f ${f%.new.f32}.newg.f32"; done
+"$<TARGET_FILE:pitch_bench>" guard $args
+]==] SETUP pitch-bench-traces NEEDS pitch-bench-corpus)
+  aloop_check("Tracker gate" [==[
+work="$ALOOP_TEST_OUT/pitch-tracker-bench"
+python3 tools/pitch-tracker-bench/score.py --traces "$work/traces" --trackers legacy,new,newg --truth "$work/synth_truth.f32" --out "$ALOOP_TEST_OUT/pitch-tracker-bench.json" --assert
+]==] NEEDS pitch-bench-traces)
+  aloop_check("Shifter gate" "\"$<TARGET_FILE:pitch_shift>\"")
+  aloop_cxx(dsp_cli "-O2 -std=c++17 -I tools/dsp-cli -I effects/home/faust tools/dsp-cli/dsp_cli.cpp -lm -lpthread")
+  aloop_cxx(formant_meter "-O2 -std=c++17 tools/formant-lab/formant_meter.cpp -lm")
+  set(dsp_cli_env "DSP_CLI=$<TARGET_FILE:dsp_cli>")
+  aloop_check("Build dsp_cli from the committed Faust codegen" "\"$<TARGET_FILE:dsp_cli>\" --list-zones")
+  aloop_check("Measure the vocoder/formant layer over the corpus" [==[
+python3 tools/formant-lab/measure-formant.py \
+  --dsp-cli "$<TARGET_FILE:dsp_cli>" --meter "$<TARGET_FILE:formant_meter>" \
+  --enforce authority,am,see,ripple,lmedian
+]==] NEEDS corpus)
+  aloop_check("Run interval-harmonizer onset accuracy check" "python3 test/pitch-tracker-transient/verify_highoctave_transient.py" ENV ${dsp_cli_env})
+  aloop_check("Run plosive/mid-sustain-burst regression check" "python3 test/pitch-tracker-transient/verify_plosive_transient.py" ENV ${dsp_cli_env})
+  aloop_check("Run chord correctness + voice-steal click-safety check" "python3 test/pitch-tracker-transient/verify_chord_and_voice_steal.py" ENV ${dsp_cli_env})
+  aloop_check("Run formant vocal-morph control check" "python3 test/pitch-tracker-transient/verify_formant_morph.py" ENV ${dsp_cli_env})
+  aloop_check("Run voice-as-bass diagnostic (non-blocking)" "python3 test/pitch-tracker-transient/verify_voice_as_bass.py" ENV ${dsp_cli_env})
+  aloop_check("Without thresholds no number is printed" [==[
+set +e
+out=$(node tools/corpus-pitch-metric/measure.mjs --corpus test-audio-corpus/instruments --dsp-cli "$<TARGET_FILE:dsp_cli>" 2>&1)
+rc=$?
+set -e
+if [ "$rc" -ne 2 ]; then printf '%s\n' "$out"; exit 1; fi
+if printf '%s' "$out" | grep -Eq '[0-9]+\.[0-9]+'; then
+  printf '%s\n' "$out"
+  echo "a measurement was printed before thresholds were supplied"
+  exit 1
+fi
+echo "refused with exit 2 and no measurement printed"
+]==])
+  aloop_check("Measure the corpus against its measured peaks" [==[
+node tools/corpus-pitch-metric/measure.mjs \
+  --corpus test-audio-corpus/instruments \
+  --dsp-cli "$<TARGET_FILE:dsp_cli>" \
+  --thresholds tools/corpus-pitch-metric/thresholds.json \
+  --baseline tools/corpus-pitch-metric/baseline.json \
+  --out "$ALOOP_TEST_OUT/corpus-pitch-metric.json"
+]==])
+  aloop_check("Known offsets, tempo changes, drift, missing kicks and beat slips are read back" "python3 test/kick-grid/test.py")
+
+  aloop_area(control)
+  aloop_cxx(controller_profile_harness "-std=c++17 -Wall -Wextra -I src/control -I src/storage test/controller-profile/controller-profile-harness.cpp")
+  aloop_check("Every profile routes to a handled APC message, LEDs render, APC passes through unchanged" "\"$<TARGET_FILE:controller_profile_harness>\"")
+  aloop_check("docs/CONTROLLERS.md matches the tables" [==[
+"$<TARGET_FILE:controller_profile_harness>" --layouts > "$T/CONTROLLERS.md"
+diff -u docs/CONTROLLERS.md "$T/CONTROLLERS.md"
+]==])
+  aloop_cxx(controller_site "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/controller-profile/controller-site.cpp")
+  aloop_check("docs/controllers/ pages match the tables" [==[
+mkdir -p "$T/controllers"
+"$<TARGET_FILE:controller_site>" "$T/controllers"
+diff -r docs/controllers "$T/controllers"
+]==])
+  aloop_check("The MIDI loop and clock compile against ALSA with every profile" [==[
+for f in midi midi_clock; do g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -I src/control -I src src/control/$f.cpp; done
+]==])
+  aloop_cxx(input_edges "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/input-edges/test.cpp")
+  aloop_check("Repeated note-ons and stray note-offs are dropped per source, and a closed source releases what it held" "\"$<TARGET_FILE:input_edges>\"")
+  aloop_check("Wrong-expectation control must fail" [==[
+if "$<TARGET_FILE:controller_profile_harness>" --wrong-expectation; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==] LABELS negative-control)
+  aloop_cxx(led_beat_pad_harness "-std=c++17 -Wall -Wextra -I src/control -I src/storage test/led-beat-pad/led-beat-pad-harness.cpp src/control/apc_leds.cpp")
+  aloop_check("Every beat is a visible change, every flash and background is sent, join and leave keep flashing" "\"$<TARGET_FILE:led_beat_pad_harness>\"")
+  aloop_check("Pre-gap control must fail the visibility check" [==[
+if "$<TARGET_FILE:led_beat_pad_harness>" --no-gap; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==] LABELS negative-control)
+  set(play_flags "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror")
+  aloop_cxx(play_mode "${play_flags} test/play-mode/test.cpp")
+  aloop_check("The play-mode and parameters buttons, stored patterns and their lights" "\"$<TARGET_FILE:play_mode>\"")
+  aloop_cxx(play_grid "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/play-grid/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Real pads, keys and dials through the grid, the sampler and the lights" "\"$<TARGET_FILE:play_grid>\"")
+  aloop_cxx(sequencer_voices "${play_flags} -I src/dsp test/sequencer-voices/test.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Sampler and synth notes land on their sample, a drum clear keeps the keys, repeats keep two voices, hats choke, held keys are never stolen" "\"$<TARGET_FILE:sequencer_voices>\"")
+  aloop_cxx(preset_buttons_harness "-std=c++17 -Wall -Wextra -Werror -I src/control test/preset-buttons/preset-buttons-harness.cpp")
+  aloop_check("Taps, stores, sampler states, clears and their lights" "\"$<TARGET_FILE:preset_buttons_harness>\"")
+  aloop_cxx(drum_store_harness "-std=c++17 -O1 -Wall -Wextra -Werror -I src/dsp test/drum-store/drum-store-harness.cpp src/dsp/sample_pool.cpp")
+  aloop_check("A stored drum keeps its audio, a failed store keeps the previous drum, a clear frees its chunks" "\"$<TARGET_FILE:drum_store_harness>\"")
+  aloop_check("The no-Surge stub still compiles against the header" "g++ -std=c++17 -Wall -Wextra -Werror -c -I src -o \"$T/surge_synth_stub.o\" src/dsp/surge_synth_stub.cpp")
+
+  aloop_area(telemetry)
+  aloop_check("Recorded status replies, positive control" "node test/status-fields-verify/verify-status-fields.js")
+  aloop_check("Positive and negative controls" "node test/status-fields-verify/run-controls.js")
+  aloop_cxx(nonfinite_harness "-std=c++17 -Wall -Wextra -Werror test/telemetry-json/nonfinite-harness.cpp")
+  aloop_check("Non-finite telemetry numbers print as JSON null" [==[
+set -o pipefail
+"$<TARGET_FILE:nonfinite_harness>" | node test/telemetry-json/verify-nonfinite.js
+]==])
+  aloop_cxx(query_harness "-std=c++17 -O2 -Wall -Wextra -Werror -pthread test/telemetry-json/query-harness.cpp src/control/telemetry.cpp")
+  aloop_check("Status queries are answered when they arrive, status.json is written at most once a second" "\"$<TARGET_FILE:query_harness>\"")
+  aloop_check("Four device-only verifier names and gate" "node test/status-fields-verify/check-hardware-verifier-names.js")
+
+  aloop_area(ci)
+  aloop_check("Archive anchors resolve" "node tools/check-archive-anchors.js")
+  aloop_check("Every script the docs run directly is 100755 in git with a #! line" "node tools/check-script-modes.cjs")
+  aloop_check("Syntax" "node --check tools/witness-summary/summarise.mjs")
+  aloop_check("NOT DETECTED keeps its own verdict" [==[
+printf '%s\n' '[loopback-witness] LOCK note=60 expect 261.63 Hz measured NOT DETECTED (seg rms 0.012000 silent rms 0.000100 peak 0.030000)' > "$T/nd.txt"
+node tools/witness-summary/summarise.mjs --json "$T/nd.txt" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.verdict!=="NOT_DETECTED"){console.error("verdict "+r.verdict);process.exit(1)}console.log("verdict "+r.verdict)})'
+]==])
+  aloop_check("INVALID keeps its own verdict" [==[
+printf '%s\n' '[loopback-witness] LOCK note=62 expect 293.66 Hz INVALID (seg rms 0.000100 silent rms 0.000090 0.9 dB over silent, need 10 dB, 3 valid hops): no measurement' > "$T/inv.txt"
+node tools/witness-summary/summarise.mjs --json "$T/inv.txt" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.verdict!=="INVALID"){console.error("verdict "+r.verdict);process.exit(1)}console.log("verdict "+r.verdict)})'
+]==])
+  aloop_check("Octave jump count is parsed" [==[
+printf '%s\n' '[loopback-witness] octave jumps in first 2s: 2 [t=300ms 500ms] of 20 valid hops' > "$T/jumps.txt"
+node tools/witness-summary/summarise.mjs --json "$T/jumps.txt" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.octave_jumps!==2||r.valid_hops!==20){console.error(JSON.stringify(r));process.exit(1)}console.log("octave_jumps "+r.octave_jumps)})'
+]==])
+  aloop_check("A one-sample phase spike is not a persistent excursion" [==[
+printf '%s\n' '1792768968000 1 true 120 0 1' '1792768969000 1 true 120 0 1' '1792768970000 1 true 120 0.151 1' '1792768971000 1 true 120 0 1' > "$T/spike.txt"
+printf '%s\n' '1792768968000 1 true 120 0 1' '1792768969000 1 true 120 0.151 1' '1792768970000 1 true 120 0.160 1' '1792768971000 1 true 120 0 1' > "$T/run2.txt"
+node tools/witness-summary/summarise.mjs --json "$T/spike.txt" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.phase_err_max!==0.151||r.phase_err_persistent!==0){console.error(JSON.stringify(r));process.exit(1)}console.log("spike max "+r.phase_err_max+" persistent "+r.phase_err_persistent)})'
+node tools/witness-summary/summarise.mjs --json "$T/run2.txt" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.phase_err_max!==0.16||r.phase_err_persistent!==1){console.error(JSON.stringify(r));process.exit(1)}console.log("run max "+r.phase_err_max+" persistent "+r.phase_err_persistent)})'
+]==])
+endif()
+
+if(ALOOP_TEST_LANE STREQUAL "device")
+  aloop_area(io)
+  aloop_cxx(fixed_format_harness "-std=c++17 -O2 -Wall -Wextra -Werror test/telemetry-json/fixed-format-harness.cpp")
+  aloop_check("Telemetry number formatting equals snprintf under musl" "\"$<TARGET_FILE:fixed_format_harness>\"")
+  aloop_check("Remembered math equals libm and fmod bit for bit [musl]" "sh test/remembered-math/run.sh")
+  aloop_check("Every float bit pattern and every sample word converts byte for byte as before, through the 16-wide, 4-wide and tail paths, on unaligned buffers between guard pages [musl]" "sh test/pcm-format-neon/run.sh host")
+  aloop_device_cxx(pcm_format_aloop_flags "-Wall -Wextra -Werror test/pcm-format/test.cpp")
+  aloop_check("Native sample format conversion, on the NEON path [aloop flags]" "\"$<TARGET_FILE:pcm_format_aloop_flags>\"" LABELS aloop-flags)
+
+  aloop_area(effects)
+  aloop_check("Errors, microrepeat witnesses, instruction counts and timing on musl" "sh test/lofi-math/measure.sh all" LABELS counts TIMEOUT 1200)
+
+  aloop_area(loop)
+  set(ALOOP_FAUST_PREGENERATED ${ALOOP_REPO}/build/host-tests/faust CACHE PATH "Faust C++ that test/host-tests/codegen.sh wrote in the ubuntu CI image; Faust runs only there")
+  if(NOT EXISTS ${ALOOP_FAUST_PREGENERATED}/gen_loop.cpp)
+    message(FATAL_ERROR "${ALOOP_FAUST_PREGENERATED}/gen_loop.cpp is missing: run sh test/host-tests/codegen.sh in the ubuntu CI image first")
+  endif()
+  aloop_device_cxx(loop_parity_aloop_flags "-I ${ALOOP_FAUST_PREGENERATED} tools/loop-engine-parity/parity.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp")
+  aloop_check("C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops [aloop flags]" "\"$<TARGET_FILE:loop_parity_aloop_flags>\"" LABELS aloop-flags)
+  aloop_device_cxx(phase_precision_aloop_flags "tools/loop-engine-parity/phase-precision.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp")
+  aloop_check("C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops [aloop flags, phase precision]" "\"$<TARGET_FILE:phase_precision_aloop_flags>\"" LABELS aloop-flags)
+  aloop_device_cxx(loop_slip_aloop_flags "test/loop-slip/test.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp")
+  aloop_check("No loop slips when the master phase steps back or time is lost [aloop flags]" "\"$<TARGET_FILE:loop_slip_aloop_flags>\"" LABELS aloop-flags)
+  aloop_device_cxx(phrase_anchor "test/phrase-anchor/phrase_anchor.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Take speed survives tempo drift" "\"$<TARGET_FILE:phrase_anchor>\" take-speed" LABELS aloop-flags)
+  aloop_check("Grid snap never drops recorded content" "\"$<TARGET_FILE:phrase_anchor>\" content" LABELS aloop-flags)
+  aloop_check("Content phase anchor" "\"$<TARGET_FILE:phrase_anchor>\" phase-anchor" LABELS aloop-flags)
+  aloop_check("Master length jitter" "\"$<TARGET_FILE:phrase_anchor>\" jitter" LABELS aloop-flags)
+  foreach(contraction off fast)
+    aloop_device_cxx(phrase_anchor_contract_${contraction} "test/phrase-anchor/phrase_anchor.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp")
+    target_compile_options(phrase_anchor_contract_${contraction} PRIVATE -ffp-contract=${contraction})
+  endforeach()
+  aloop_check("Fused multiply-adds change the loop engine's samples on the shipped ISA, so its checks build with the aloop flags" [==[
+"$<TARGET_FILE:phrase_anchor_contract_off>" dump "$T/contract-off.f32"
+"$<TARGET_FILE:phrase_anchor_contract_fast>" dump "$T/contract-fast.f32"
+if cmp -s "$T/contract-off.f32" "$T/contract-fast.f32"; then
+  echo "-ffp-contract=off and -ffp-contract=fast rendered the drifted takes bit for bit alike"
+  exit 1
+fi
+echo "-ffp-contract=off and =fast differ in $(cmp -l "$T/contract-off.f32" "$T/contract-fast.f32" | wc -l) bytes of the drifted takes"
+]==] LABELS aloop-flags)
+endif()
+
+if(ALOOP_TEST_LANE STREQUAL "slow")
+  aloop_area(kernels)
+  if(ALOOP_ARM)
+    aloop_check("Instructions per 64-frame block, per-sample exp and cos against the base commit and this tree (callgrind)" "sh test/groove-gate/ab.sh \"$ALOOP_GROOVE_BASE\" 64 12000" LABELS counts TIMEOUT 1500)
+  endif()
+
+  aloop_area(link)
+  aloop_check("The bridge builds warning-free against Link and wakes, publishes and applies through it" "sh test/link-bridge/real-link.sh \"${FETCHCONTENT_BASE_DIR}/abletonlink-src\"")
+
+  aloop_area(control)
+  aloop_cxx(note_sequencer "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror test/note-sequencer/test.cpp")
+  aloop_check("Note repeat, arp and pattern stay on the loop clock, 30 minutes per rate and 100 passes" "\"$<TARGET_FILE:note_sequencer>\"")
+
+  aloop_area(sampler)
+  aloop_cxx(sampler_states "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src/dsp test/sampler-states/sampler-states-harness.cpp src/dsp/sample_pool.cpp")
+  aloop_check("Sampler states switch without a click, a leak or a changed sound" "\"$<TARGET_FILE:sampler_states>\"")
+
+  aloop_area(synth)
+  if(TARGET surge_lookahead)
+    add_custom_target(surge_lookahead_for_checks ALL DEPENDS surge_lookahead)
+    aloop_check("Inline equals depth 1 one block early and depth 3 three blocks early bit-exact; timed notes at depth 3 and inline; keybed onset; fallback in a chord; the start-up decision; worker stalls" "HOME=/tmp sh test/synth-lookahead/run.sh \"$<TARGET_FILE:surge_lookahead>\"" TIMEOUT 1200)
+  endif()
+
+  aloop_area(effects)
+  aloop_check("The poly bank follows the audio-thread tracker and renders what it rendered before" "sh test/shared-tracker-follow/run.sh \"$ALOOP_STF_BASE\"" TIMEOUT 1500)
+  aloop_check("PreStage against the Faust pre stage, output difference and callgrind cost per 64-frame block" [==[
+sh test/pre-stage-parity/run.sh
+cat build/pre-stage-parity/cost.tsv build/pre-stage-parity/summary.txt 2>/dev/null || true
+]==] LABELS counts TIMEOUT 2700)
+  aloop_check("Parity on the corpus and instructions per 64-frame block" [==[
+sh test/lofi-math/native.sh
+cat build/lofi-math/native/lofi-parity.tsv build/lofi-math/native/post-parity.tsv build/lofi-math/native/instructions.tsv 2>/dev/null || true
+]==] LABELS counts TIMEOUT 1800)
+
+  aloop_area(pitch)
+  aloop_check("Run pitchtracker_ac.dsp steady-state accuracy check" "python3 test/pitch-tracker-transient/verify_ac_tracker_steadystate_bias.py" LOCK pitchtracker-render TIMEOUT 1500)
+  aloop_check("Measure octave stability under a timbre shift" "python3 test/pitch-tracker-transient/verify_ac_tracker_timbre_shift.py" LOCK pitchtracker-render TIMEOUT 1500)
+  aloop_check("Diagnose isolated floor-estimator convergence (no main lowpass loop)" "python3 test/pitch-tracker-transient/diag_isolate_floor.py" LOCK pitchtracker-render TIMEOUT 1500)
+  aloop_check("Trace main-loop y trajectory (baseline vs frequency-scaled main tracker)" "python3 test/pitch-tracker-transient/diag_trace_main_loop.py" LOCK pitchtracker-render TIMEOUT 1500)
+
+  aloop_area(loop)
+  aloop_check("Phrase-anchor scenarios on dsp/loop.dsp under the pinned DawDreamer, the reference the C++ phrase-anchor checks port" [==[
+if [ ! -d "${ALOOP_DAWDREAMER:-}" ]; then
+  echo "dsp/loop.dsp and the phrase-anchor scripts already passed under DawDreamer at this content hash: skipped"
+  exit 77
+fi
+export PYTHONPATH="$ALOOP_DAWDREAMER"
+python3 test/phrase-anchor/verify_take_speed_at_drift.py
+python3 test/phrase-anchor/verify_take_content_integrity.py
+python3 test/phrase-anchor/verify_phase_anchor.py
+python3 test/phrase-anchor/verify_masterlen_jitter.py
+mkdir -p .host-tests/reference-passed
+sha256sum dsp/loop.dsp test/phrase-anchor/*.py > .host-tests/reference-passed/loop-dsp.sha256
+]==] LABELS reference TIMEOUT 1800)
+endif()

@@ -2,7 +2,8 @@
 
 Renders a held C major triad through `aloop::Sampler` for each granulator
 patch in `patches.tsv` and writes `granulator-patches.tsv`. It runs as the
-CI job `granulator-patches` (`.github/workflows/granulator-patches.yml`).
+host checks `Generate the patch table from kGranPatches` and
+`Render the held chord for each patch and measure` in `test/CMakeLists.txt`, on every push through `host-tests.yml`.
 Nothing here runs on a device and nothing sends MIDI.
 
 usage: `render_patches <patches.tsv> <out.tsv>`

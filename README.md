@@ -74,7 +74,7 @@ workflow for the current build.
 ### Route B — from a build (CI or local)
 
 - **From CI:** open the latest green
-  [`build-image`](https://github.com/AnEntrypoint/mc-420/actions/workflows/build-image.yml)
+  [`pipeline`](https://github.com/AnEntrypoint/mc-420/actions/workflows/pipeline.yml)
   run and download the `aloop-<board>-image` artifact (e.g. `aloop-pi4-image`
   contains `aloop-pi4.img.gz`).
 - **Locally** (Linux/Alpine host with `mtools dosfstools fdisk curl`):
