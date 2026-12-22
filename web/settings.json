@@ -126,6 +126,18 @@
      "unit": "samples"
     },
     {
+     "key": "round_trip_frames",
+     "section": "audio",
+     "type": "int",
+     "label": "Input to output delay",
+     "help": "The delay kept on cards with a two-period buffer. 0 lets aloop choose it.",
+     "default": "0",
+     "apply": "sound",
+     "min": 0,
+     "max": 1024,
+     "unit": "samples"
+    },
+    {
      "key": "playback_refill",
      "section": "storage",
      "type": "choice",

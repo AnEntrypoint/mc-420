@@ -61,6 +61,7 @@ struct AudioConfig {
     int instrumentPeriods = 0;
     std::string hardwareWatchdog;
     int playbackGateFrames = kPlaybackGateFrames;
+    int roundTripFrames = 0;
     int playbackGateCeilingFrames = kPlaybackGateCeilingFrames;
 };
 
@@ -112,6 +113,10 @@ public:
         float    quantAllBeats = 0.0f;
         float    alsaRoundTripSamples = 0.0f;
         float    servoRoundTripSamples = 0.0f;
+        float    roundTripTargetSamples = 0.0f;
+        uint64_t silentGaps = 0;
+        float    silentGapFrames = 0.0f;
+        uint64_t roundTripDroppedFrames = 0;
         float    playbackGateSamples = 0.0f;
         float    latencyTrimSamples = 0.0f;
         float    latencyBiasSamples = 0.0f;

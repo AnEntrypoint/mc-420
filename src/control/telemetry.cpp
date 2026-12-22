@@ -287,6 +287,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"flags\":{\"keys_multimode\":%s},"
         "\"eff_speed\":%s,"
         "\"alsa_roundtrip_samples\":%s,\"servo_roundtrip_samples\":%s,\"playback_gate_samples\":%s,\"latency_bias_samples\":%s,\"latency_trim_samples\":%s,"
+        "\"round_trip_hold\":{\"target_samples\":%s,\"silent_gaps\":%llu,\"gap_frames\":%s,\"dropped_frames\":%llu},"
         "\"resample_fold\":{\"sum\":%s,\"samples\":%llu},"
         "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
         "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
@@ -332,6 +333,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed(t.stageFin, 4), decimals.fixed(t.stageFinFx, 4), decimals.fixed(t.stageDryGate, 4), decimals.fixed(t.stagePre, 4), decimals.fixed(t.stagePost, 4),
         decimals.fixed(t.keysMultimode, 0), decimals.fixed(t.effSpeed, 4),
         decimals.fixed(t.alsaRoundTripSamples, 1), decimals.fixed(t.servoRoundTripSamples, 1), decimals.fixed(t.playbackGateSamples, 1), decimals.fixed(t.latencyBiasSamples, 1), decimals.fixed(t.latencyTrimSamples, 1),
+        decimals.fixed(t.roundTripTargetSamples, 1), (unsigned long long)t.silentGaps, decimals.fixed(t.silentGapFrames, 1), (unsigned long long)t.roundTripDroppedFrames,
         decimals.fixed(t.resampleFoldSum, 1), (unsigned long long)t.resampleFoldSamples,
         decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
         decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),
