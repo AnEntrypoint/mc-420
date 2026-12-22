@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <unistd.h>
 
 namespace aloop {
 
@@ -55,6 +56,8 @@ public:
         return true;
     }
     uint32_t orderSorts() const { return m_orderSorts; }
+    void attachFollowerWake(int eventFd) { m_followerWakeFd.store(eventFd, std::memory_order_release); }
+    bool wakesFollower() const { return m_followerWakeFd.load(std::memory_order_acquire) >= 0; }
     bool replaysSoundDials() const { return m_replaysSound.load(std::memory_order_relaxed); }
     int publishedMode() const { return m_publishedMode.load(std::memory_order_relaxed); }
     int publishedNotes() const { return m_publishedNotes.load(std::memory_order_relaxed); }
@@ -105,6 +108,7 @@ public:
         m_running = m_mode != PlayMode::Free || !m_pattern.empty() || m_soundingCount > 0 || m_liveCount > 0;
         if (!m_running) m_cursorValid = false;
         publish();
+        wakeFollowerIfOwed();
     }
 
     PlayMode mode() const { return m_mode; }
@@ -146,16 +150,28 @@ private:
         if (state == kCopyWanted) {
             m_mail = m_pattern;
             m_mailbox.store(kCopyReady, std::memory_order_release);
+            m_followerWakeOwed = true;
         } else if (state == kLoadReady) {
             releaseSounding(0);
             m_pattern = m_mail;
             m_mailbox.store(kIdle, std::memory_order_release);
+            m_followerWakeOwed = true;
             std::fill(m_notBefore, m_notBefore + kMaxPatternNotes, kNever);
             std::fill(m_touchedAt, m_touchedAt + kAutomationLanes, kNever);
             loadDials();
             m_stopped = false;
             m_chase = true;
         }
+    }
+
+    void wakeFollowerIfOwed() {
+        if (!m_followerWakeOwed) return;
+        m_followerWakeOwed = false;
+        const int fd = m_followerWakeFd.load(std::memory_order_relaxed);
+        if (fd < 0) return;
+        const uint64_t one = 1;
+        const ssize_t wrote = ::write(fd, &one, sizeof one);
+        (void)wrote;
     }
 
     void loadDials() {
@@ -384,6 +400,7 @@ private:
     void replay(const PatternPoint& p) {
         if (isSoundLane(p.lane)) {
             if (!m_sound.push(SoundPoint{ p.lane, p.value })) m_droppedNow++;
+            m_followerWakeOwed = true;
             return;
         }
         m_dial[p.lane / kPlayDials][p.lane % kPlayDials] = unpackUnit(p.value);
@@ -585,6 +602,8 @@ private:
     int m_orderCount = 0;
     bool m_orderStale = true;
     uint32_t m_orderSorts = 0;
+    bool m_followerWakeOwed = false;
+    std::atomic<int> m_followerWakeFd{-1};
     int m_soundPoints = 0;
 
     float m_dial[kPlayPages][kPlayDials] = {};
