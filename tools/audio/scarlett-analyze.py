@@ -11,7 +11,14 @@ sr = w.getframerate()
 x = np.frombuffer(w.readframes(w.getnframes()), np.int32).reshape(-1, w.getnchannels())[:, 0].astype(np.float64) / 2 ** 31
 cap0 = meta['capStart']
 events = [json.loads(line) for line in open(d + '/events.jsonl') if line.strip()]
-at = lambda e: (e['t'] - cap0) / 1000.0
+clock = meta.get('captureClock') or [{'t': cap0, 'origin': cap0}]
+clock_t = np.array([c['t'] for c in clock]) - cap0
+clock_origin = np.array([c['origin'] for c in clock]) - cap0
+i, j = np.triu_indices(len(clock_t), 1)
+clock_drift = float(np.median((clock_origin[j] - clock_origin[i]) / (clock_t[j] - clock_t[i]))) if len(clock_t) > 1 else 0.0
+clock_offset = float(np.median(clock_origin - clock_drift * clock_t))
+capture_clock_spread = float(np.ptp(clock_origin - clock_drift * clock_t))
+at = lambda e: ((e['t'] - cap0) * (1.0 - clock_drift) - clock_offset) / 1000.0
 
 rms1ms = np.sqrt(np.convolve(x * x, np.ones(48) / 48, 'same'))
 probes = [e for e in events if e.get('tag') == 'probe']
@@ -72,6 +79,8 @@ if rows:
 
 out = {
     'seconds': round(len(x) / sr, 1),
+    'capture_clock_spread_ms': round(capture_clock_spread, 2),
+    'capture_lost_audio': capture_clock_spread > 3.0,
     'probe_latency_by_phase': phases,
     'probes_sent': len(probes),
     'probes_skipped_not_12db_over_floor': skipped,
