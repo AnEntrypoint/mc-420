@@ -20,31 +20,53 @@ most important first:
    list (`ALL` = accept-all-beats), USB recording, Link peers.
 
 Everything comes from the same telemetry snapshot the UDP status reply uses. Each
-screen runs on its own low-priority thread on the control core. A screen that
+screen runs on its own thread on the control core, below the MIDI, clock and audio
+threads (`SCHED_FIFO` 5; nice 10 until its first picture is up). A screen that
 fails or is unplugged stops its thread, and the next scan (every 3 s) picks it up
-again. While nothing is recorded or playing, no alert is up and the meters are
-quiet, every screen refreshes at a third of its rate. Nothing runs on the audio
-thread and no audio latency is added.
+again; HDMI plugs are also seen from the kernel's own event, so a monitor can be
+plugged in after boot. Nothing runs on the audio thread and no audio latency is
+added.
+
+## When a beat reaches the screen (ADR-152)
+
+A screen has no frame rate. It draws when something it shows changed, and for the
+beat it knows the time in advance: the telemetry carries the moment the listener
+hears a block, and the master phase at that moment, so the time of every coming beat
+is known.
+
+- **HDMI**: the picture is drawn for the refresh it will be lit in and swapped with a
+  page flip, so a beat is on screen at the refresh nearest to the sound: within half a
+  refresh, 8.3 ms at 60 Hz. Only the regions that changed are drawn, and a still
+  picture is not sent again.
+- **Character LCDs and OLEDs**: the beat's few bytes are sent ahead by the time they
+  take on the wire, and slower updates wait until the beat is out.
+- **The beat flash**: each beat lights its segment white for up to 120 ms (a lamp
+  character or box on the small screens).
+- **With Link peers and no loop** the screens show Link's beat, as a metronome.
+
+Monitors and televisions add a delay of their own that Linux cannot read. Set
+`display_lag_ms` to it and the picture is drawn that much earlier; "game mode" on a
+television makes the delay small in the first place.
 
 ## Supported screens
 
 | Screen | Connection | Detected by | Size | Refresh |
 |---|---|---|---|---|
-| HDMI monitor or any Linux framebuffer screen | `/dev/fb0` | the device exists and a DRM connector reads `connected` (or there are no DRM connectors) | 320x180 GUI scaled up by a whole number (x4 at 720p, x6 at 1080p, x12 at 4K, x2 on an 800x480 panel) and centred | 30 fps, changed 16x12 tiles only |
-| SSD1306 OLED | I2C `0x3C`/`0x3D` | answers on `/dev/i2c-1` | 128x64, or 128x32 with `oled_height = 32` | 20 fps, changed columns only |
-| SH1106 OLED (most 1.3" modules) | I2C `0x3C`/`0x3D` | as above, with `oled = sh1106` | 128x64 | 20 fps |
-| HD44780 character LCD with a PCF8574 I2C backpack | I2C `0x27`/`0x3F` | answers on `/dev/i2c-1` | 16x2 default, `lcd_size = 20x4` (also 20x2, 16x4, 40x2) | 8 fps, changed characters only |
-| Crystalfontz CFA533, CFA631, CFA633, CFA635 (and the packet-protocol CFA735/835 in text) | USB (`ttyACM`/`ttyUSB`) | USB vendor `223b`; size read from the module's version reply | 16x2, 20x2, 20x4 | 8 fps, one packet per changed span, each acknowledged |
-| Matrix Orbital LK/VK series and compatible USB/serial LCDs | serial, 19200 baud | `matrix_orbital = /dev/ttyUSB0` | `lcd_size` | 8 fps |
+| HDMI monitor or any Linux framebuffer screen | KMS (`/dev/dri/card*`), else `/dev/fb0` | a DRM connector reads `connected`, or there is only a framebuffer | 320x180 GUI scaled up by a whole number (x4 at 720p, x6 at 1080p, x2 on an 800x480 panel) and centred; a 4K monitor is driven at 1080p60 | page flip at the refresh of the beat; other changes within two refreshes; changed regions only |
+| SSD1306 OLED | I2C `0x3C`/`0x3D` | answers on `/dev/i2c-1` | 128x64, or 128x32 with `oled_height = 32` | beat on time, other changes looked for every 50 ms, changed columns only |
+| SH1106 OLED (most 1.3" modules) | I2C `0x3C`/`0x3D` | as above, with `oled = sh1106` | 128x64 | as above |
+| HD44780 character LCD with a PCF8574 I2C backpack | I2C `0x27`/`0x3F` | answers on `/dev/i2c-1` | 16x2 default, `lcd_size = 20x4` (also 20x2, 16x4, 40x2) | as above, changed characters only |
+| Crystalfontz CFA533, CFA631, CFA633, CFA635 (and the packet-protocol CFA735/835 in text) | USB (`ttyACM`/`ttyUSB`) | USB vendor `223b`; size read from the module's version reply | 16x2, 20x2, 20x4 | as above, one packet per changed span, each acknowledged |
+| Matrix Orbital LK/VK series and compatible USB/serial LCDs | serial, 19200 baud (`matrix_orbital_baud` raises it) | `matrix_orbital = /dev/ttyUSB0` | `lcd_size` | as above, changed characters only |
 
 The Pi's I2C bus is on GPIO 2 (SDA, pin 3) and GPIO 3 (SCL, pin 5) and is
 enabled by the image (`dtparam=i2c_arm=on`, `i2c-dev` loaded at boot). Power OLEDs
 from 3.3 V. Many PCF8574 LCD backpacks pull SDA/SCL up to 5 V. Power those from
 5 V only if the backpack's pull-ups are removed or a level shifter is fitted.
 
-Plug an HDMI monitor in before boot: the framebuffer is sized when the Pi
-starts. The GUI switches the console to graphics mode, so the login prompt does
-not draw over it.
+The Pi images load `vc4-kms-v3d`, which gives the GUI refresh times and page flips.
+Without a DRM driver the GUI uses `/dev/fb0`, which has neither. The GUI takes the
+screen from the console, so the login prompt does not draw over it.
 
 ## What each screen looks like
 
@@ -88,11 +110,44 @@ On a 20x4 the third line has one character per looper (1-20): `R` recording
 | `oled_height` | `64` | `32` for 128x32 modules |
 | `matrix_orbital` | unset | serial device of a Matrix Orbital-compatible LCD |
 | `display_i2c_bus` | `/dev/i2c-1` | I2C bus to scan |
-| `display_fb` | `/dev/fb0` | framebuffer for the GUI, `off` to skip it |
+| `display_fb` | `/dev/fb0` | the GUI: KMS first, then this framebuffer; another path uses only that framebuffer; `off` skips it |
+| `display_lag_ms` | `0` | the monitor's own delay; the picture is drawn this much earlier |
+| `matrix_orbital_baud` | unset | `38400`, `57600` or `115200`: raise a Matrix Orbital from 19200 |
+
+`matrix_orbital_baud` writes to the module: Matrix Orbital's VK162-12 manual says the
+speed is remembered after power-off, so other software must then open it at the new
+speed. The codes for 19200, 38400 and 57600 are from the LK202-25 datasheet; the one
+for 115200 (`0x08`) is not confirmed by a manual we have. aloop asks the module for
+its type to find its speed, which the LK204-25 manual says that model does not answer;
+such a module stays at 19200. Without the key aloop sends no speed query and no speed change. Beats
+are on time at 19200 too; a higher speed only shortens the other updates.
 
 Only the four I2C addresses above are probed, so GPIO expanders at
 `0x20`-`0x26` are never written to. Only USB serial devices with the Crystalfontz
 vendor id are opened without a setting.
+
+## Measuring beat to screen
+
+`.github/workflows/display-beat.yml` runs the display code against emulated panels (a
+pty that takes 10 bits a byte at the set speed, an I2C bus at 100 kHz) and against a
+virtual KMS display (`vkms`) in a VM, and compares the time each beat is shown with the
+time it is heard, before and after ADR-152. It measures aloop, not the glass.
+
+On hardware, put a light sensor (a small solar cell or a photodiode on a jack plug) on
+the beat strip or the panel's beat digit and record it on one input of an interface,
+with aloop's output on the other. Record two bars of a loop with a click on every beat,
+let it play for a minute, and measure from each click to the light's edge:
+
+1. Read the `[display]` line in `/var/log/aloop.log`: on HDMI it must name
+   `/dev/dri/card*`, a refresh rate and `page flips`.
+2. The spread of the offsets is aloop's: at most one refresh (16.7 ms at 60 Hz) on
+   HDMI. A constant offset is the screen's own delay; put it in `display_lag_ms` and
+   measure again.
+3. Cost: read `schedstat` and `voluntary_ctxt_switches` of the `aloop-display` threads
+   (`grep -l aloop-display /proc/$(pidof aloop | cut -d' ' -f1)/task/*/comm`) a minute
+   apart.
+4. Audio: `xruns` in the status reply must not rise over ten minutes with the screen
+   plugged in, nor while it is unplugged and plugged in again five times.
 
 ## Checking the layouts without hardware
 
