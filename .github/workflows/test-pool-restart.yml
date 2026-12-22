@@ -1,0 +1,38 @@
+name: test-pool-restart
+
+on:
+  push:
+    paths:
+      - 'src/dsp/sample_pool.*'
+      - 'src/dsp/rt_arena.*'
+      - 'src/dsp/loop_engine.h'
+      - 'src/dsp/sampler/sampler.h'
+      - 'test/pool-restart/**'
+      - '.github/workflows/test-pool-restart.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitized:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: sample_pool.cpp still builds alone with the flags the other workflows use
+        run: g++ -std=c++17 -O1 -Wall -Wextra -Werror -c src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/sample_pool.o"
+
+      - name: Loops survive SIGKILL, a torn or corrupt journal falls back, a resize re-creates, a live owner keeps the file, unset keeps today's pool (ASan and UBSan)
+        run: sh test/pool-restart/run.sh
+
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The same witness built and run once on arm64 (ASan and UBSan)
+        run: sh test/pool-restart/run.sh
