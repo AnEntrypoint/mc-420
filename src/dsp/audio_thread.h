@@ -201,6 +201,10 @@ public:
         uint64_t stallReopens = 0;
         uint64_t reopenFailures = 0;
         uint64_t reprimes = 0;
+        bool     synthInline = false;
+        float    synthProbeP999Us = -1.0f;
+        float    synthGraphP999Us = -1.0f;
+        uint64_t synthInlineFallbacks = 0;
     };
     Telemetry snapshotTelemetry() const;
     Telemetry snapshotTelemetryWithoutBeatMark() const;

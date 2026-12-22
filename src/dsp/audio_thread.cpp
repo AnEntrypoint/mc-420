@@ -1285,6 +1285,8 @@ static void* worker(void*) {
             g_telem.skippedFrames += (uint64_t)lostFrames;
             rawFeedLen = N + dropCap;
             rawFeedWide = dropCap > 0;
+            timespec graphStartTs; clock_gettime(CLOCK_MONOTONIC, &graphStartTs);
+            double synthRenderNs = 0.0;
             if (play && blockClock.primed()) {
                 const int trimSamples = g_cfg.latencyTrimSamples + g_liveLatencyTrimSamples.load(std::memory_order_relaxed);
                 blockOutputMicros = blockClock.microsAt(framesTimed) + kDacShareOfLatencyTrim * (double)trimSamples * 1e6 / g_cfg.sampleRate;
@@ -1921,7 +1923,10 @@ static void* worker(void*) {
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
             }
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
+                timespec synthStartTs; clock_gettime(CLOCK_MONOTONIC, &synthStartTs);
                 synth->render(synthBuf.data(), N);
+                timespec synthEndTs; clock_gettime(CLOCK_MONOTONIC, &synthEndTs);
+                synthRenderNs = (double)(synthEndTs.tv_sec - synthStartTs.tv_sec) * 1e9 + (double)(synthEndTs.tv_nsec - synthStartTs.tv_nsec);
                 for (int i = 0; i < N; i++) fin[i] += synthBuf[(size_t)i];
                 g_telem.synthReady = true;
                 g_telem.synthEngaged = synth->engaged();
@@ -2088,6 +2093,15 @@ static void* worker(void*) {
             g_debugTap.endBlock();
 #endif
 
+            if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
+                timespec graphEndTs; clock_gettime(CLOCK_MONOTONIC, &graphEndTs);
+                const double blockNs = (double)(graphEndTs.tv_sec - graphStartTs.tv_sec) * 1e9 + (double)(graphEndTs.tv_nsec - graphStartTs.tv_nsec);
+                synth->noteGraphWork(std::max(0.0, blockNs - synthRenderNs), (double)N / g_cfg.sampleRate * 1e9);
+                g_telem.synthInline = synth->inlineRender();
+                g_telem.synthProbeP999Us = (float)(synth->probeP999Ns() / 1000.0);
+                g_telem.synthGraphP999Us = (float)(synth->graphP999Ns() / 1000.0);
+                g_telem.synthInlineFallbacks = synth->inlineFallbacks();
+            }
             snd_pcm_sframes_t w = N;
             snd_pcm_sframes_t playDelayFrames = 0;
             int playFillBefore = 0;

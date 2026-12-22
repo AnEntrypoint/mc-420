@@ -59,6 +59,8 @@ void ensureStatusDirExists() {
         fprintf(stderr, "[telem] warning: could not create /run/aloop (%s)\n", strerror(errno));
 }
 
+constexpr const char* kInstrumentShapeNames[] = { "duplex", "split", "playback", "capture" };
+
 class DecimalArena {
 public:
     const char* fixed(double value, int places) {
@@ -234,12 +236,15 @@ void Telemetry::publish() {
     followRunDir();
 
     DecimalArena decimals;
-    char json[8192];
+    char json[12288];
     char unsanitized[sizeof json];
     int n = snprintf(unsanitized, sizeof unsanitized,
         "{\"core_busy\":[%s,%s,%s,%s],\"xruns\":%llu,"
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
+        "\"instrument_shape\":\"%s\",\"instrument_capture\":\"%s\",\"instrument_playback\":\"%s\","
+        "\"audio_device\":{\"linked_start\":%s,\"stall_reopens\":%llu,\"reopen_failures\":%llu,\"reprimes\":%llu,\"output_latency_us\":%s,\"mirror_backing_off\":%s},"
+        "\"knee\":{\"master_samples\":%llu,\"master_full_scale\":%llu,\"cue_full_scale\":%llu,\"record_full_scale\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
         "\"sampler_states\":{\"filled\":%u,\"switches\":%u,\"max_us\":%u},"
         "\"performance_save\":{\"state\":\"%s\",\"permille\":%d,\"attempts\":%u},"
@@ -259,7 +264,7 @@ void Telemetry::publish() {
         "\"input_recordable\":[%s,%s],\"fx_bank\":%s,\"quant_all_beats\":%s,\"granulator\":%s,"
         "\"midi\":{\"events\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},"
         "\"midi_clock\":{\"outputs\":%d,\"ticks\":%llu,\"restarts\":%llu,\"port_full\":%llu,\"max_late_us\":%u},"
-        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu},"
+        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu,\"inline\":%s,\"probe_p999_us\":%s,\"graph_p999_us\":%s,\"inline_fallbacks\":%llu},"
         "\"play\":{\"mode\":%d,\"notes\":%d,\"points\":%d,\"beat\":%s,\"stopped\":%s,\"onsets\":%u,\"dropped\":%u,\"worst_late_samples\":%s},"
         "\"grid_beat_index\":%d,\"master_phase_beats\":%s,\"master_len_samples\":%s,\"recorded_beats\":%s,"
         "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
@@ -274,6 +279,10 @@ void Telemetry::publish() {
         (unsigned long long)t.skippedFrames,
         (unsigned long long)t.stallReadi,
         (unsigned long long)t.stallWritei,
+        kInstrumentShapeNames[t.instrumentShape >= 0 && t.instrumentShape < 4 ? t.instrumentShape : 0], t.instrumentCapture, t.instrumentPlayback,
+        t.streamsLinked ? "true" : "false", (unsigned long long)t.stallReopens, (unsigned long long)t.reopenFailures, (unsigned long long)t.reprimes,
+        decimals.fixed(t.outputLatencyUs, 0), t.mirrorBackingOff ? "true" : "false",
+        (unsigned long long)t.masterKneeSamples, (unsigned long long)t.masterFullScaleSamples, (unsigned long long)t.cueFullScaleSamples, (unsigned long long)t.recordFullScaleSamples,
         (unsigned long long)t.presetStores,
         (unsigned long long)t.presetStoreFailures,
         (unsigned long long)t.presetStoreLastUs,
@@ -302,6 +311,7 @@ void Telemetry::publish() {
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
         t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate,
         (unsigned long long)t.synthArenaFallbacks,
+        t.synthInline ? "true" : "false", decimals.fixed(t.synthProbeP999Us, 1), decimals.fixed(t.synthGraphP999Us, 1), (unsigned long long)t.synthInlineFallbacks,
         t.playMode, t.patternNotes, t.patternPoints, decimals.fixed(t.patternBeat, 5), t.patternStopped ? "true" : "false",
         (unsigned)t.patternOnsets, (unsigned)t.patternDropped, decimals.fixed(t.patternWorstLateSamples, 3),
         t.gridBeatIndex, decimals.fixed(t.masterPhaseBeats, 5),
