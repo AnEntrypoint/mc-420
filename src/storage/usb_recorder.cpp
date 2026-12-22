@@ -10,10 +10,6 @@
 #include <cstring>
 #include <algorithm>
 
-#if defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
-
 namespace aloop {
 
 namespace {
@@ -21,18 +17,7 @@ namespace {
 constexpr float kInt16FullScale = 32767.0f;
 
 void clampToInt16(const float* src, int16_t* dst, size_t n) {
-    size_t i = 0;
-#if defined(__ARM_NEON)
-    const float32x4_t floor = vdupq_n_f32(-1.0f), ceiling = vdupq_n_f32(1.0f);
-    for (; i + 8 <= n; i += 8) {
-        const float32x4_t a = vminq_f32(vmaxq_f32(vld1q_f32(src + i), floor), ceiling);
-        const float32x4_t b = vminq_f32(vmaxq_f32(vld1q_f32(src + i + 4), floor), ceiling);
-        const int16x4_t lo = vmovn_s32(vcvtq_s32_f32(vmulq_n_f32(a, kInt16FullScale)));
-        const int16x4_t hi = vmovn_s32(vcvtq_s32_f32(vmulq_n_f32(b, kInt16FullScale)));
-        vst1q_s16(dst + i, vcombine_s16(lo, hi));
-    }
-#endif
-    for (; i < n; i++) {
+    for (size_t i = 0; i < n; i++) {
         float s = src[i];
         if (s > 1.0f) s = 1.0f;
         else if (s < -1.0f) s = -1.0f;
