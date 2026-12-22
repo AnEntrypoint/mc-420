@@ -93,7 +93,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -mcpu=cortex-a53 -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -176,7 +176,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -mcpu=cortex-a53 -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -271,7 +271,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -mcpu=cortex-a53 -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
@@ -354,7 +354,7 @@ jobs:
             alpine:3.20 sh -c '
               set -e
               apk add --no-cache build-base lv2-dev boost-dev
-              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -DDLLEXT="\".so\"" $CPPFLAGS \
+              g++ -shared -std=c++11 -fvisibility=hidden -O3 -fno-math-errno -fno-trapping-math -fPIC -mcpu=cortex-a53 -DDLLEXT="\".so\"" $CPPFLAGS \
                 -I. "$CLSNAME.cpp" -o "$CLSNAME.so"
               file "$CLSNAME.so"
             '
