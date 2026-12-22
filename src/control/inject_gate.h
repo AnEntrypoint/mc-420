@@ -73,8 +73,11 @@ public:
     Verdict feed(const uint8_t* bytes, size_t n, Pass&& pass) {
         size_t i = 0;
         while (m_verdict == Verdict::Waiting && i < n) {
-            const char c = (char)bytes[i++];
-            if (c == '\n') {
+            const uint8_t raw = bytes[i++];
+            const char c = (char)raw;
+            if (raw >= 0x80) {
+                m_verdict = Verdict::Refused;
+            } else if (c == '\n') {
                 if (!m_line.empty() && m_line.back() == '\r') m_line.pop_back();
                 m_verdict = sameSecret(m_line, m_token) ? Verdict::Open : Verdict::Refused;
                 m_line.clear();
