@@ -102,5 +102,6 @@ jobs:
           path: |
             ${{ runner.temp }}/jam/jam-report.json
             ${{ runner.temp }}/jam/play-report.json
+            ${{ runner.temp }}/jam/jam.jsonl
             ${{ runner.temp }}/jam/aloop.log
           retention-days: 14

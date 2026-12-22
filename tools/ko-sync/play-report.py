@@ -59,8 +59,8 @@ for down, up in arps:
     struck = inside[-1]['pl']['onsets'] - inside[0]['pl']['onsets']
     held.append({'minute': minute(down), 'beats': round(beats, 2), 'steps': steps, 'strikes_with_the_pattern': struck})
 
-passes, at_wrap, wrong = 0, None, []
-for a, b in zip(polls, polls[1:]):
+passes, at_wrap, wrong, silent_polls = 0, None, [], []
+for i, (a, b) in enumerate(zip(polls, polls[1:])):
     in_free = a['pl']['mode'] == b['pl']['mode'] == 0
     if not same_run(a, b) or not in_free:
         at_wrap = None
@@ -70,15 +70,17 @@ for a, b in zip(polls, polls[1:]):
             passes += 1
             got = b['pl']['onsets'] - at_wrap
             if got != b['pl']['notes']:
-                wrong.append([minute(b['t']), got, b['pl']['notes'], b['skip']])
-        at_wrap = b['pl']['onsets']
+                wrong.append([minute(b['t']), got, b['pl']['notes'], b['skip'], round((b['t'] - wrapped_at) * 1e-9, 2)])
+                if len(silent_polls) < 5:
+                    silent_polls.append([[round((r['t'] - b['t']) * 1e-9, 2), r['pl']['beat'], r['pl']['onsets'], r['mp'], r['n'] - b['n'], r['ml'], r['rb'], r['sp'], r['skip'], r['play']] for r in polls[max(0, i - 12):i + 6]])
+        at_wrap, wrapped_at = b['pl']['onsets'], b['t']
 
 late = [(minute(b['t']), b['pl']['worst_late_samples'], b['skip'] - a['skip']) for a, b in zip(polls, polls[1:]) if b['pl']['worst_late_samples'] > a['pl']['worst_late_samples'] >= 0 and b['pl']['worst_late_samples'] > 1.0]
 notes = ready['notes'] if ready else 0
 res = {
     'minutes': minute(polls[-1]['t']), 'pattern_notes': notes, 'keys_struck': ready['struck'] if ready else 0, 'pattern_points': ready['points'] if ready else 0,
     'position_checks': len(offs), 'pattern_off_the_loops_samples': {'median': round(sorted(offs)[len(offs) // 2], 2) if offs else None, 'worst': worst, 'over_3': moments[:20]},
-    'passes': passes, 'passes_with_other_note_counts': wrong[:20], 'arp_holds': held, 'onsets': polls[-1]['pl']['onsets'], 'dropped': polls[-1]['pl']['dropped'],
+    'passes': passes, 'passes_with_other_note_counts': wrong[:20], 'polls_at_such_passes': silent_polls, 'arp_holds': held, 'onsets': polls[-1]['pl']['onsets'], 'dropped': polls[-1]['pl']['dropped'],
     'onset_later_than_a_sample': late[:20], 'tempos': len({r['ml'] / r['rb'] for r in polls if r['ml'] > 0 and r['rb'] >= 1}), 'skipped_frames': polls[-1]['skip'], 'xruns': polls[-1]['xr'],
 }
 fails = []
