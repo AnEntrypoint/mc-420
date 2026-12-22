@@ -9,7 +9,9 @@ namespace aloop {
 
 class RoundTripHold {
 public:
-    static constexpr double kRiseFrames = 10.0;
+    static constexpr double kReadingSwingFrames = 32.0;
+    static constexpr double kRiseFrames = 16.0;
+    static constexpr int kWindowsPerMean = 4;
     static constexpr double kStartTrimFrames = 8.0;
     static constexpr double kStopTrimFrames = 1.0;
     static constexpr int kTrimsPerWindow = 32;
@@ -39,9 +41,13 @@ public:
     void streamBroke() {
         m_sum = 0.0;
         m_blocks = 0;
+        m_meanSum = 0.0;
+        m_meanWindows = 0;
         m_droppedInWindow = 0;
-        m_haveLevel = false;
+        m_droppedSinceBreak = 0.0;
+        m_haveUndrained = false;
         m_rising = false;
+        m_trimming = false;
         m_toDrop = 0;
     }
 
@@ -56,22 +62,13 @@ public:
     void observe(double roundTripFrames) {
         m_sum += roundTripFrames;
         if (++m_blocks < m_windowBlocks) return;
-        const double level = m_sum / (double)m_blocks - 0.5 * (double)m_droppedInWindow;
-        const double rise = m_haveLevel ? level - (m_level - (double)m_droppedInWindow) : 0.0;
+        const double undrained = m_sum / (double)m_blocks + 0.5 * (double)m_droppedInWindow + m_droppedSinceBreak;
+        m_droppedSinceBreak += (double)m_droppedInWindow;
         m_sum = 0.0;
         m_blocks = 0;
         m_droppedInWindow = 0;
-        noteRise(rise);
-        if (!m_haveStarted) {
-            m_haveStarted = true;
-            m_started = level;
-        }
-        m_level = level;
-        m_haveLevel = true;
-        const double excess = level - target();
-        const bool trims = excess >= (m_trimming ? kStopTrimFrames : kStartTrimFrames);
-        m_trimming = trims;
-        m_toDrop = trims ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : 0;
+        followUndrained(undrained);
+        planDrops();
     }
 
     double target() const { return m_haveStarted ? std::min(m_started, m_held) + m_give : m_held; }
@@ -80,26 +77,50 @@ public:
     uint64_t droppedFrames() const { return m_dropped; }
 
 private:
-    void noteRise(double rise) {
+    double level() const { return m_undrained - m_droppedSinceBreak; }
+
+    void followUndrained(double undrained) {
         ++m_windowsSinceCrowd;
         ++m_windowsSinceRise;
         ++m_windowsSinceCounted;
         ++m_windowsSinceLowered;
-        if (rise < kRiseFrames) {
-            m_rising = false;
-            if (m_give > 0.0 && m_windowsSinceRise >= m_calmWindows) {
-                m_give = std::max(0.0, m_give - kGiveFrames);
-                m_windowsSinceRise = 0;
-                m_windowsSinceLowered = 0;
-            }
+        if (m_haveUndrained && undrained - m_undrained > kReadingSwingFrames) {
+            const double least = undrained - 0.5 * kReadingSwingFrames;
+            noteRise(least - m_undrained);
+            m_rising = true;
+            m_undrained = least;
+            m_meanSum = 0.0;
+            m_meanWindows = 0;
             return;
         }
-        m_gapFrames += rise;
-        m_windowsSinceRise = 0;
+        m_meanSum += undrained;
+        if (++m_meanWindows < kWindowsPerMean) return;
+        const double mean = m_meanSum / (double)kWindowsPerMean;
+        m_meanSum = 0.0;
+        m_meanWindows = 0;
+        if (m_haveUndrained && (m_rising || mean - m_undrained > kRiseFrames)) noteRise(mean - m_undrained);
+        m_rising = false;
+        m_undrained = mean;
+        m_haveUndrained = true;
+        if (!m_haveStarted) {
+            m_haveStarted = true;
+            m_started = level();
+        }
+        tryLower();
+    }
+
+    void planDrops() {
+        const double excess = m_haveUndrained ? level() - target() : 0.0;
+        m_trimming = excess >= (m_trimming ? kStopTrimFrames : kStartTrimFrames);
+        m_toDrop = m_trimming ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : 0;
+    }
+
+    void noteRise(double rise) {
+        m_gapFrames = std::max(0.0, m_gapFrames + rise);
         if (m_rising) return;
-        m_rising = true;
         ++m_gaps;
-        if (!m_trimming && m_level > target() + kStartTrimFrames) return;
+        m_windowsSinceRise = 0;
+        if (!m_trimming && level() > target() + kStartTrimFrames) return;
         const bool lowerWasTooLow = m_windowsSinceLowered <= kCrowdedWindows;
         if (!lowerWasTooLow && !crowded()) return;
         m_rises = 0;
@@ -118,6 +139,13 @@ private:
         return ++m_rises >= kCrowdedRises;
     }
 
+    void tryLower() {
+        if (!(m_give > 0.0) || m_windowsSinceRise < m_calmWindows) return;
+        m_give = std::max(0.0, m_give - kGiveFrames);
+        m_windowsSinceRise = 0;
+        m_windowsSinceLowered = 0;
+    }
+
     int m_windowBlocks;
     double m_held;
     double m_give = 0.0;
@@ -125,10 +153,13 @@ private:
     bool m_haveStarted = false;
     double m_sum = 0.0;
     int m_blocks = 0;
+    double m_meanSum = 0.0;
+    int m_meanWindows = 0;
     int m_droppedInWindow = 0;
+    double m_droppedSinceBreak = 0.0;
     int m_toDrop = 0;
-    double m_level = 0.0;
-    bool m_haveLevel = false;
+    double m_undrained = 0.0;
+    bool m_haveUndrained = false;
     bool m_trimming = false;
     bool m_rising = false;
     int m_rises = 0;
