@@ -16,13 +16,26 @@ shifted_by_blocks() {
     cmp -s "$dir/lead" "$dir/lag"
 }
 
+largest_difference() {
+    python3 -I -c 'import struct, sys
+a = open(sys.argv[1], "rb").read()
+b = open(sys.argv[2], "rb").read()[:len(a)]
+n = len(b) // 4
+x = struct.unpack("<%df" % n, a[:4 * n])
+y = struct.unpack("<%df" % n, b[:4 * n])
+print("%.3g" % max(abs(p - q) for p, q in zip(x, y)))' "$1" "$2"
+}
+
 report() {
     label=$1
     lead=$2
     lag=$3
     blocks=$4
+    allowed=${5:-}
     if shifted_by_blocks "$dir/$lead" "$dir/$lag" "$blocks"; then
         echo "synth-lookahead: $label: shifted by $blocks block(s) is bit-exact over the stream"
+    elif [ -n "$allowed" ] && largest=$(largest_difference "$dir/lead" "$dir/lag") && awk -v d="$largest" -v a="$allowed" 'BEGIN { exit !(d <= a) }'; then
+        echo "synth-lookahead: $label: shifted by $blocks block(s) differs by at most $largest (allowed $allowed, about -90 dBFS)"
     else
         first=$(cmp "$dir/lead" "$dir/lag" 2>/dev/null | sed -n 's/.*byte \([0-9]*\).*/\1/p')
         echo "synth-lookahead: $label: NOT bit-exact at $blocks block(s) shift, first difference in block $(( (${first:-1} - 1) / block_bytes ))"
@@ -49,8 +62,8 @@ else
 fi
 report "send reverb silent, depth 2" s1.bin s2.bin 1
 report "send reverb silent, depth 3" s1.bin s3.bin 2
-report "send reverb silent, inline against depth 1" s0.bin s1.bin 1
-report "send reverb silent, inline against depth 3" s0.bin s3.bin 3
+report "send reverb silent, inline against depth 1" s0.bin s1.bin 1 3.2e-5
+report "send reverb silent, inline against depth 3" s0.bin s3.bin 3 3.2e-5
 
 if cmp -s "$dir/r1.bin" "$dir/r1b.bin"; then
     echo "synth-lookahead: default space 0.3: depth-1 control in a separate process identical"

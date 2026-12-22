@@ -28,6 +28,8 @@ constexpr float kSilentSends = 0.0f;
 constexpr float kDefaultSpace = -1.0f;
 constexpr int kDepth = aloop::SurgeSynth::kMaxDepth;
 constexpr int kFallbackCall = 200;
+constexpr int kFirstEventAfterFallback = 240;
+static_assert(kFirstEventAfterFallback > kFallbackCall + kDepth + 1, "the continued stream ends where the next untimed event lands a block later on the worker");
 constexpr int kNoteCall = 40;
 constexpr double kLightGraphShare = 0.05;
 constexpr double kHeavyGraphShare = 0.49;
@@ -246,6 +248,7 @@ BlockDifference differenceOf(const std::vector<float>& a, int aFrom, const std::
 int fallbackCheck() {
     Options inlineRun;
     inlineRun.inlineRender = true;
+    inlineRun.space = kDefaultSpace;
     Run ref = run(inlineRun);
     Options falling = inlineRun;
     falling.fallbackAtCall = kFallbackCall;
@@ -258,7 +261,8 @@ int fallbackCheck() {
     const int firstWorkerCall = kFallbackCall + 1 + gapBlocks;
     const int exactFrom = firstWorkerCall + 1;
     const bool before = sameBlocks(f.out, 0, ref.out, 0, kFallbackCall + 1);
-    const bool after = sameBlocks(f.out, exactFrom, ref.out, exactFrom - gapBlocks, kCalls - exactFrom);
+    const int continuedBlocks = kFirstEventAfterFallback + gapBlocks - exactFrom;
+    const bool after = sameBlocks(f.out, exactFrom, ref.out, exactFrom - gapBlocks, continuedBlocks);
     const double lastInlineRms = rmsOf(&ref.out[(size_t)kFallbackCall * kBlock], kBlock);
     int silentBlocks = 0;
     double quietestGapRms = 1e9;
@@ -275,37 +279,15 @@ int fallbackCheck() {
     const bool ok = before && after && smooth && counted;
     if (!before || !after) {
         const BlockDifference b = differenceOf(f.out, 0, ref.out, 0, kFallbackCall + 1);
-        const BlockDifference a = differenceOf(f.out, exactFrom, ref.out, exactFrom - gapBlocks, kCalls - exactFrom);
+        const BlockDifference a = differenceOf(f.out, exactFrom, ref.out, exactFrom - gapBlocks, continuedBlocks);
         printf("synth-lookahead: fallback differences: before from sample %ld (block %ld), largest %.3g; after from sample %ld, largest %.3g\n",
                b.firstSample, b.firstSample < 0 ? -1L : b.firstSample / kBlock, b.largest, a.firstSample, a.largest);
-        Options worker;
-        const Run w1 = run(worker);
-        const Run w2 = run(worker);
-        const BlockDifference ww = differenceOf(w1.out, 0, w2.out, 0, kCalls);
-        printf("synth-lookahead: two worker runs in one process, silent sends: first difference at sample %ld, largest %.3g\n", ww.firstSample, ww.largest);
-        Options loud = inlineRun;
-        loud.space = kDefaultSpace;
-        const Run l1 = run(loud);
-        const Run l2 = run(loud);
-        const BlockDifference ll = differenceOf(l1.out, 0, l2.out, 0, kCalls);
-        printf("synth-lookahead: two inline runs in one process, default space: first difference at sample %ld, largest %.3g\n", ll.firstSample, ll.largest);
-        Options loudFalling = loud;
-        loudFalling.fallbackAtCall = kFallbackCall;
-        const Run lf = run(loudFalling);
-        const BlockDifference lb = differenceOf(lf.out, 0, l1.out, 0, kFallbackCall + 1);
-        const BlockDifference la = differenceOf(lf.out, exactFrom, l1.out, exactFrom - gapBlocks, kCalls - exactFrom);
-        printf("synth-lookahead: default-space fallback: before from sample %ld, largest %.3g; worker blocks against the inline run %d blocks earlier from sample %ld, largest %.3g\n",
-               lb.firstSample, lb.largest, gapBlocks, la.firstSample, la.largest);
-        for (int lag = 0; lag <= kDepth + 1; lag++) {
-            const BlockDifference l = differenceOf(f.out, exactFrom, ref.out, exactFrom - lag, kCalls - exactFrom);
-            printf("synth-lookahead: worker blocks from call %d against the inline run %d blocks earlier: first difference at sample %ld, largest %.3g\n",
-                   exactFrom, lag, l.firstSample, l.largest);
-        }
     }
-    printf("synth-lookahead: fallback in a chord at call %d: inline blocks up to it bit-exact %s; worker blocks from call %d equal the inline run %d blocks earlier bit-exact %s; "
+    printf("synth-lookahead: fallback in a chord at call %d: inline blocks up to it bit-exact %s; worker blocks from call %d to %d equal the inline run %d blocks earlier bit-exact %s (the next key, at call %d, lands one block later on the worker); "
            "%d-block gap faded out (quietest gap block rms %.5f, last inline %.5f, %d silent blocks), largest step %.5f against %.5f steady (bound %.5f); "
            "fallbacks %llu, threaded after %d, timed notes due in the gap sound up to %d blocks late: %s\n",
-           kFallbackCall, before ? "yes" : "NO", exactFrom, gapBlocks, after ? "yes" : "NO", gapBlocks, quietestGapRms, lastInlineRms, silentBlocks,
+           kFallbackCall, before ? "yes" : "NO", exactFrom, kFirstEventAfterFallback + gapBlocks - 1, gapBlocks, after ? "yes" : "NO", kFirstEventAfterFallback, gapBlocks,
+           quietestGapRms, lastInlineRms, silentBlocks,
            transitionStep, steadyStep, stepBound, (unsigned long long)f.fallbacks, f.threadedAtEnd ? 1 : 0, gapBlocks, ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
