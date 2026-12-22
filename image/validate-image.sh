@@ -62,13 +62,14 @@ validate_apkovl() {
            etc/aloop-audio-setups.conf etc/aloop-audio-setup etc/aloop-board \
            etc/init.d/stage-firewall etc/runlevels/default/stage-firewall etc/aloop-stage-firewall.nft \
            etc/init.d/net-idle etc/runlevels/default/net-idle opt/aloop/net-idle.sh \
+           etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv \
            usr/sbin/nft usr/bin/amixer etc/local.d/90-boot-done.start; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
   echo "$INV" | grep -q 'etc/init.d/aloop-wdt' && bad "apkovl still carries the busybox aloop-wdt service, which feeds while aloop hangs" || ok "apkovl: no blind watchdog feeder service"
   SVC="$(mktemp -d)"
   tar -xzf "$APKOVL_PATH" -C "$SVC" 2>/dev/null || true
-  for _s in aloop autoap net-idle; do
+  for _s in aloop autoap net-idle aloop-portal; do
     grep -q '^supervisor=supervise-daemon$' "$SVC/etc/init.d/$_s" 2>/dev/null && ok "service $_s is supervised (respawned when it dies)" \
       || bad "service $_s is not supervised: OpenRC's default start-stop-daemon never respawns it"
   done
@@ -86,6 +87,13 @@ validate_apkovl() {
   done
   [ "$(cat "$SVC/etc/aloop-board" 2>/dev/null)" = "$BOARD" ] && ok "apkovl names its board ($BOARD)" || bad "etc/aloop-board is not $BOARD"
   [ "$(cat "$SVC/etc/aloop-audio-setup" 2>/dev/null)" = "$SETUP" ] && ok "apkovl audio setup is $SETUP" || bad "etc/aloop-audio-setup is not $SETUP"
+  grep -q '^address=/#/192.168.4.1$' "$SVC/etc/aloop-net/dnsmasq.conf" 2>/dev/null && ok "every name on the access point leads to the portal" || bad "dnsmasq does not answer every name with the portal"
+  if command -v file >/dev/null; then
+    case "$(file -b "$SVC/opt/aloop/aloop-portal" 2>/dev/null)" in
+      *aarch64*"statically linked"*) ok "aloop-portal is a static aarch64 ELF" ;;
+      *) bad "aloop-portal is not a static aarch64 ELF: $(file -b "$SVC/opt/aloop/aloop-portal" 2>&1)" ;;
+    esac
+  fi
   TABLE="$SVC/etc/aloop-audio-setups.conf" sh "$HERE_DIR/audio-setup.sh" suits "$SETUP" "$BOARD" && ok "audio setup $SETUP is a row for $BOARD in the shipped table" \
     || bad "audio setup $SETUP has no row for $BOARD in the shipped table"
   rm -rf "$SVC"

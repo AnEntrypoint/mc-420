@@ -2321,3 +2321,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Limits.** `rc-service aloop stop` and `restart` still start clean. Kept undo takes, sampler clips, patterns and dial positions do not return. If Link starts late and the session tempo differed from the recorded one, loops play at the recorded tempo until Link is up.
 
 **Rejected.** Publishing on the audio thread (a checksum and copy of up to a full chunk map); restoring on the very first block (its output time is not yet measured).
+
+## ADR-151 — The browser portal is a separate process, and Wi-Fi stays up five minutes (2026-12-22, specs/mc-420-portal.md)
+
+**Decision.** `aloop-portal` serves the pages on the access point and exchanges datagrams with aloop's control loop. It runs at nice 10 on core 0 of a four-core board and is the first process the kernel gives up when memory runs out. aloop knows nothing of HTTP.
+
+- The page gets one binary frame when it opens and byte deltas after that: 30 a second while something changes or is touched, 10 otherwise, none while no page is visible.
+- Beats are not sent. The frame carries the beat line (a beat, the time it is heard, the tempo), the page keeps its clock in step by an exchange over the socket, and each screen refresh draws the beat that is heard while it shows. Wi-Fi jitter moves neither.
+- Anyone on the Wi-Fi may watch. Control needs a browser approved by the blinking gate-mod pad or three keys. With no controller attached and no browser paired yet, the first browser is accepted.
+- A service worker was specified and cannot exist: 192.168.4.1 over plain http is not a secure context. Files are named by content and kept by the browser for a year instead, and the open page reconnects by itself.
+- Wi-Fi goes off after 300 s without a station or a Link peer (120 s before), and `wifi_always_on` keeps it on.
+
+**Witness.** `test/portal/run.sh` against a simulated instrument, on the server built the way the image builds it; `test/net-idle/run.sh`. On the device: docs/PENDING_VALIDATION.md.

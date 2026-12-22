@@ -6,6 +6,7 @@ CONF="${CONF:-/etc/aloop.conf}"
 RUN_DIR="${RUN_DIR:-/run/aloop}"
 STATUS="${STATUS:-$RUN_DIR/status.json}"
 WAKE="${WAKE:-$RUN_DIR/radio-wake}"
+ALWAYS_ON="${ALWAYS_ON:-$RUN_DIR/wifi-always-on}"
 CMDLINE="${CMDLINE:-/proc/cmdline}"
 POLL="${POLL:-5}"
 SYS_NET="${SYS_NET:-/sys/class/net}"
@@ -19,7 +20,7 @@ conf_value() {
     echo "${_v:-$2}"
 }
 
-RADIO_IDLE=$(conf_value radio_idle_seconds 120)
+RADIO_IDLE=$(conf_value radio_idle_seconds 300)
 WIRED_WAIT=$(conf_value wired_carrier_seconds 30)
 RADIO_UNLOAD=$(conf_value radio_unload 1)
 
@@ -107,7 +108,7 @@ radio_on() {
 }
 
 wait_for_wake() {
-    while [ ! -e "$WAKE" ]; do sleep "$WAKE_POLL"; done
+    while [ ! -e "$WAKE" ] && [ ! -e "$ALWAYS_ON" ]; do sleep "$WAKE_POLL"; done
     rm -f "$WAKE"
 }
 
@@ -133,6 +134,10 @@ watch_radio() {
         if [ -e "$WAKE" ]; then
             rm -f "$WAKE"
             idle=0
+        fi
+        if [ -e "$ALWAYS_ON" ]; then
+            idle=0
+            continue
         fi
         if radio_in_use; then
             idle=0

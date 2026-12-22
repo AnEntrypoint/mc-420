@@ -373,6 +373,39 @@ IRQ
   echo "[boot-tree] opi-prime overlay: eth0 DHCP, AIR 192 instrument, RTL8723BS firmware and regdb, per-image sshd host key"
 }
 
+boot_tree_portal() {
+  _ovl="$1"; _build="$2/portal-build"
+  mkdir -p "$_ovl/opt/aloop" "$_build/src"
+  cp -r "$ROOT/portal" "$ROOT/web" "$_build/"
+  cp -r "$ROOT/src/portal" "$ROOT/src/storage" "$_build/src/"
+  if [ -n "${PORTAL_BIN:-}" ]; then
+    cp "$PORTAL_BIN" "$_ovl/opt/aloop/aloop-portal"
+  elif [ "$(uname -m)" = aarch64 ] || [ -n "${PORTAL_CXX:-}" ]; then
+    sh "$_build/portal/build.sh" "$_ovl/opt/aloop/aloop-portal" -static -s
+  else
+    echo "[boot-tree] WARNING: this $(uname -m) host builds no aarch64 portal, set PORTAL_BIN or PORTAL_CXX: the image has no browser portal"
+    return 0
+  fi
+  chmod 755 "$_ovl/opt/aloop/aloop-portal"
+  node "$_build/web/build.mjs" "$_ovl/opt/aloop/web" | tail -1
+  cat > "$_ovl/etc/init.d/aloop-portal" <<'SVC'
+#!/sbin/openrc-run
+name="aloop-portal"
+description="the browser portal on the Wi-Fi access point"
+supervisor=supervise-daemon
+command="/opt/aloop/aloop-portal"
+command_args="--background yes"
+output_log="/var/log/aloop-portal.log"
+error_log="/var/log/aloop-portal.log"
+respawn_delay=2
+respawn_max=10
+respawn_period=120
+depend() { after aloop autoap; }
+SVC
+  chmod 755 "$_ovl/etc/init.d/aloop-portal"
+  echo "[boot-tree] laid in the browser portal ($(du -h "$_ovl/opt/aloop/aloop-portal" | cut -f1) server)"
+}
+
 boot_tree_apkovl() {
   _work="$1"; _boot="$2"
   OVL="$_work/ovl"
@@ -444,6 +477,7 @@ BOOTDONE
   else
     echo "[boot-tree] WARNING: no ALOOP_BIN — boot tree has no aloop binary"
   fi
+  boot_tree_portal "$OVL" "$_work"
   if [ -n "${LV2_DIR:-}" ] && [ -d "${LV2_DIR}" ]; then
     find "${LV2_DIR}" -maxdepth 2 -name '*.lv2' ! -name 'aloop.lv2' ! -name 'pitchtracker.lv2' ! -name 'delayverb.lv2' -exec cp -r {} "$OVL/effects/home/" \;
     echo "[boot-tree] laid in home-FX LV2: $(ls "$OVL/effects/home")"
@@ -477,6 +511,7 @@ name="audio-setup"
 description="pick the audio setup row, point aloop at its card, set its mixer"
 depend() { need localmount; before aloop; }
 start() {
+	[ ! -x /opt/aloop/aloop-portal ] || /opt/aloop/aloop-portal restore
 	ebegin "Choosing the audio setup"
 	/opt/aloop/audio-setup.sh prepare >> /var/log/audio-setup.log 2>&1
 	eend $?
@@ -506,7 +541,7 @@ SVC
   cat > "$OVL/etc/init.d/net-idle" <<'SVC'
 #!/sbin/openrc-run
 name="net-idle"
-description="power down Ethernet with no cable and Wi-Fi with no Link peer; the wake gesture brings Wi-Fi back"
+description="power down Ethernet with no cable and Wi-Fi with nobody joined; the wake gesture brings Wi-Fi back"
 supervisor=supervise-daemon
 command="/opt/aloop/net-idle.sh"
 command_args="run"
@@ -545,6 +580,7 @@ SVC
   rl_enable /etc/init.d/audio-setup "$OVL/etc/runlevels/default/audio-setup"
   rl_enable /etc/init.d/stage-firewall "$OVL/etc/runlevels/default/stage-firewall"
   rl_enable /etc/init.d/net-idle "$OVL/etc/runlevels/default/net-idle"
+  [ ! -f "$OVL/etc/init.d/aloop-portal" ] || rl_enable /etc/init.d/aloop-portal "$OVL/etc/runlevels/default/aloop-portal"
 
   mkdir -p "$OVL/etc/apk"
   for _pkg in openssh-server wpa_supplicant iw; do
