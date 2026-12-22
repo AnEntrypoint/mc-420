@@ -222,11 +222,12 @@ int main(int argc, char** argv) {
 
     aloop::ParamStore params;
     aloop::bindControlParams(params);
-    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link); });
-    midiThread.detach();
+    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
 
     if (!audio.start(cfg, &params, &link)) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
+        g_run.store(false);
+        midiThread.join();
         return 1;
     }
 
@@ -277,6 +278,7 @@ int main(int argc, char** argv) {
 
     printf("[aloop] shutting down.\n");
     if (linkStarter.joinable()) linkStarter.join();
+    midiThread.join();
     displays.stop();
     audio.stop();
     telem.stop();

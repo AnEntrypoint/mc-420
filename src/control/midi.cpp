@@ -173,7 +173,7 @@ void bindControlParams(ParamStore& ps) {
     g_paramsBound.store(true, std::memory_order_release);
 }
 
-void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBridge* link) {
+void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBridge* link, const std::atomic<bool>& run) {
     if (!g_paramsBound.load(std::memory_order_acquire)) bindControlParams(ps);
     const std::unordered_map<uint32_t, std::string>& map = controlMap();
 
@@ -419,7 +419,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     unsigned lastLivenessProbeMs = nowMs();
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
-    for (;;) {
+    while (run.load()) {
         {
             const unsigned n = nowMs();
             if (n - lastScanMs >= kRescanMs) { lastScanMs = n; scan(); }
