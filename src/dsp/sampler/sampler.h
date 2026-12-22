@@ -71,13 +71,13 @@ public:
 
     struct SampleSrc {
         const short* flat = nullptr;
-        const PoolTrack* track = nullptr;
+        const ClipTrack* track = nullptr;
         int origin = 0;
         float at(int i) const { return flat ? (float)flat[i] : track->read(origin + i); }
     };
 
     struct Clip {
-        PoolTrack track;
+        ClipTrack track;
         int len = 0;
         int origin = 0;
         volatile bool loaded = false;
@@ -442,18 +442,18 @@ public:
         Clip *clip = _take();
         if (!clip) return;
         const int storable = clip->track.maxSamples();
-        float converted[kCaptureRun];
+        int16_t converted[kCaptureRun];
         for (int i = 0; i < n;) {
             if (m_recPos >= storable) { m_recActive.store(false, std::memory_order_relaxed); break; }
             int run = n - i;
-            const int chunkRoom = SamplePool::kChunkSamples - (m_recPos & SamplePool::kChunkMask);
+            const int chunkRoom = ClipTrack::kChunkSamples - (m_recPos & ClipTrack::kChunkMask);
             if (run > chunkRoom) run = chunkRoom;
             if (run > storable - m_recPos) run = storable - m_recPos;
             if (run > kCaptureRun) run = kCaptureRun;
-            for (int k = 0; k < run; k++) converted[k] = (float)_clip16(in[i + k]);
+            for (int k = 0; k < run; k++) converted[k] = _clip16(in[i + k]);
             if (clip->track.writeRange(m_recPos, converted, run) != 0) {
                 int stored = 0;
-                while (converted[stored] == 0.0f) stored++;
+                while (converted[stored] == 0) stored++;
                 m_recPos += stored;
                 m_recActive.store(false, std::memory_order_relaxed);
                 break;
@@ -687,11 +687,11 @@ private:
 
     struct SourceReader {
         const short *flat;
-        const PoolTrack *track;
+        const ClipTrack *track;
         int origin;
         int len;
         int slot = -1;
-        const float *chunk = nullptr;
+        const PooledInt16 *chunk = nullptr;
 
         SourceReader(const SampleSrc &src, int length) : flat(src.flat), track(src.track), origin(src.origin), len(length) {}
 
@@ -700,24 +700,24 @@ private:
         bool chunkTaps(int first, float *out)
         {
             const int phys = origin + first;
-            const int sl = phys >> SamplePool::kChunkShift;
-            if (sl != ((phys + 3) >> SamplePool::kChunkShift)) return false;
+            const int sl = phys >> ClipTrack::kChunkShift;
+            if (sl != ((phys + 3) >> ClipTrack::kChunkShift)) return false;
             if (sl != slot) { slot = sl; chunk = track->chunkAt(sl); }
             if (!chunk) { out[0] = out[1] = out[2] = out[3] = 0.0f; return true; }
-            const float *p = chunk + (phys & SamplePool::kChunkMask);
-            out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; out[3] = p[3];
+            const PooledInt16 *p = chunk + (phys & ClipTrack::kChunkMask);
+            out[0] = (float)p[0]; out[1] = (float)p[1]; out[2] = (float)p[2]; out[3] = (float)p[3];
             return true;
         }
 
         bool chunkPair(int first, float &a, float &b)
         {
             const int phys = origin + first;
-            const int sl = phys >> SamplePool::kChunkShift;
-            if (sl != ((phys + 1) >> SamplePool::kChunkShift)) return false;
+            const int sl = phys >> ClipTrack::kChunkShift;
+            if (sl != ((phys + 1) >> ClipTrack::kChunkShift)) return false;
             if (sl != slot) { slot = sl; chunk = track->chunkAt(sl); }
             if (!chunk) { a = b = 0.0f; return true; }
-            const float *p = chunk + (phys & SamplePool::kChunkMask);
-            a = p[0]; b = p[1];
+            const PooledInt16 *p = chunk + (phys & ClipTrack::kChunkMask);
+            a = (float)p[0]; b = (float)p[1];
             return true;
         }
 
@@ -808,7 +808,7 @@ private:
         if (run > remaining) run = remaining;
         if (run <= 0) return 0;
         const int phys = vo.M.origin + idx;
-        const int chunkLeft = SamplePool::kChunkSamples - (phys & SamplePool::kChunkMask);
+        const int chunkLeft = ClipTrack::kChunkSamples - (phys & ClipTrack::kChunkMask);
         return run < chunkLeft ? run : chunkLeft;
     }
 
@@ -820,12 +820,12 @@ private:
             const int run = _steadyOneShotRun(vo, n - i);
             if (run > 0) {
                 const int phys = vo.M.origin + (int)vo.pos;
-                const float *chunk = vo.M.track->chunkAt(phys >> SamplePool::kChunkShift);
+                const PooledInt16 *chunk = vo.M.track->chunkAt(phys >> ClipTrack::kChunkShift);
                 if (chunk) {
-                    const float *src = chunk + (phys & SamplePool::kChunkMask);
+                    const PooledInt16 *src = chunk + (phys & ClipTrack::kChunkMask);
                     const float g = vo.gain * kFullScalePerInt;
                     float *out = mix + i;
-                    for (int k = 0; k < run; k++) out[k] += src[k] * g;
+                    for (int k = 0; k < run; k++) out[k] += (float)src[k] * g;
                 }
                 vo.pos += (double)run;
                 i += run;
@@ -1044,14 +1044,14 @@ private:
         _killGrainsOwnedByVoice(vSlot);
     }
 
-    bool _trackRead(const PoolTrack *track) const
+    bool _trackRead(const ClipTrack *track) const
     {
         for (const Voice &vo : m_voice) if (vo.active && vo.M.track == track) return true;
         for (const Grain &gr : m_grains) if (gr.active && gr.M.track == track) return true;
         return false;
     }
 
-    void _silenceReadersOf(const PoolTrack *track)
+    void _silenceReadersOf(const ClipTrack *track)
     {
         for (int v = 0; v < VOICE_SLOTS; v++) if (m_voice[v].active && m_voice[v].M.track == track) _silence(v);
         for (int g = 0; g < MAX_GRAINS; g++) {
@@ -1369,10 +1369,10 @@ private:
     }
 
     static constexpr int kCaptureRun = 256;
-    static constexpr float kTrimLoudMagnitude = (float)(TRIM_THRESH + 1);
-    static constexpr float kTrimNonzeroMagnitude = 1.0f;
+    static constexpr int kTrimLoudMagnitude = TRIM_THRESH + 1;
+    static constexpr int kTrimNonzeroMagnitude = 1;
 
-    static int _autoTrim(PoolTrack &M, int len, int &origin)
+    static int _autoTrim(ClipTrack &M, int len, int &origin)
     {
         origin = 0;
         if (len <= 0) { M.clear(); return 0; }
@@ -1387,13 +1387,13 @@ private:
         int fin = newLen < LEAD_DECLICK ? newLen : LEAD_DECLICK;
         for (int i = 0; i < fin; i++) {
             float g = (float)i / (float)fin;
-            M.write(start + i, (float)(short)(M.read(start + i) * g));
+            M.write(start + i, (int16_t)(M.read(start + i) * g));
         }
         int fout = newLen < EDGE_FADE ? newLen : EDGE_FADE;
         for (int i = 0; i < fout; i++) {
             float g = (float)i / (float)fout;
             int j = start + newLen - 1 - i;
-            M.write(j, (float)(short)(M.read(j) * g));
+            M.write(j, (int16_t)(M.read(j) * g));
         }
         return newLen;
     }
@@ -1688,7 +1688,7 @@ private:
         return oldest;
     }
 
-    Clip *_clipReadAs(Bank &bank, const PoolTrack *track)
+    Clip *_clipReadAs(Bank &bank, const ClipTrack *track)
     {
         if (track == &bank.chrom.track) return &bank.chrom;
         for (Clip &d : bank.drum) if (track == &d.track) return &d;

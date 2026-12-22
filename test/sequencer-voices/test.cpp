@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -15,6 +17,28 @@ static void expect(bool ok, const char* what) {
 }
 
 constexpr int kFrames = 64;
+
+struct RenderDigest {
+    uint64_t hash = 1469598103934665603ull;
+    unsigned long long samples = 0;
+
+    void add(const float* block, int n) {
+        for (int i = 0; i < n; i++) {
+            uint32_t bits;
+            std::memcpy(&bits, &block[i], sizeof bits);
+            for (int b = 0; b < 4; b++) {
+                hash ^= (bits >> (8 * b)) & 0xFFu;
+                hash *= 1099511628211ull;
+            }
+        }
+        samples += (unsigned long long)n;
+    }
+
+    void print() const { std::printf("DIGEST %016llx over %llu rendered samples\n", (unsigned long long)hash, samples); }
+};
+
+static RenderDigest rendered;
+
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kKick = Sampler::BASE_NOTE;
 constexpr int kKeyC5 = 84;
@@ -22,6 +46,7 @@ constexpr int kKeyC5 = 84;
 static void renderBlock(Sampler& s, std::vector<int>& out, const Sampler::TimedNote* notes, int count) {
     float block[kFrames] = {};
     s.renderInto(block, kFrames, notes, count);
+    rendered.add(block, kFrames);
     for (const float v : block) out.push_back((int)std::lround(v * 32768.0f));
 }
 
@@ -269,6 +294,7 @@ int main() {
     repeatsOfALongDrumKeepTwoVoices();
     hatsChokeEachOther();
     heldKeysAreNeverStolen();
+    rendered.print();
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

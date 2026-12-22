@@ -135,13 +135,13 @@ void addClipToDigest(Sha256& digest, const Sampler::Clip& clip) {
     if (!clip.loaded) return;
     const uint8_t length[4] = { (uint8_t)clip.len, (uint8_t)(clip.len >> 8), (uint8_t)(clip.len >> 16), (uint8_t)(clip.len >> 24) };
     digest.add(length, sizeof length);
-    float run[1024];
-    uint8_t bytes[2 * sizeof run / sizeof run[0]];
+    int16_t run[1024];
+    uint8_t bytes[sizeof run];
     for (int done = 0; done < clip.len;) {
         const int n = std::min(clip.len - done, (int)(sizeof run / sizeof run[0]));
         clip.track.copyRange(clip.origin + done, n, run);
         for (int i = 0; i < n; i++) {
-            const long whole = std::lround(std::clamp(run[i], -32768.0f, 32767.0f));
+            const uint16_t whole = (uint16_t)run[i];
             bytes[2 * i] = (uint8_t)whole;
             bytes[2 * i + 1] = (uint8_t)(whole >> 8);
         }
@@ -633,7 +633,7 @@ PerformanceStore::ClipIdentity PerformanceStore::identityOf(const Sampler::Clip&
     id.origin = clip.origin;
     id.len = clip.len;
     if (!clip.loaded || clip.len <= 0) return id;
-    const int first = clip.origin >> SamplePool::kChunkShift, last = (clip.origin + clip.len - 1) >> SamplePool::kChunkShift;
+    const int first = clip.origin >> ClipTrack::kChunkShift, last = (clip.origin + clip.len - 1) >> ClipTrack::kChunkShift;
     for (int slot = first; slot <= last; slot++) id.chunks.push_back(clip.track.chunkAt(slot));
     return id;
 }

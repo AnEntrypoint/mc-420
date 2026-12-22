@@ -156,7 +156,7 @@ private:
     static constexpr size_t kFactoryCopyDigestChars = 16;
 
     struct ClipIdentity {
-        std::vector<const float*> chunks;
+        std::vector<const void*> chunks;
         int origin = 0;
         int len = 0;
         bool operator<(const ClipIdentity& other) const {

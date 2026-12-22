@@ -363,6 +363,226 @@ private:
     int m_top = 0;
 };
 
+typedef int16_t __attribute__((__may_alias__)) PooledInt16;
+
+class ClipTrack {
+public:
+    static constexpr int kChunkShift = SamplePool::kChunkShift + 1;
+    static constexpr int kChunkSamples = 1 << kChunkShift;
+    static constexpr int kChunkMask = kChunkSamples - 1;
+    static_assert(sizeof(PooledInt16) * kChunkSamples == sizeof(float) * SamplePool::kChunkSamples,
+                  "one clip chunk fills one pool chunk");
+
+    ClipTrack() = default;
+    ClipTrack(const ClipTrack&) = delete;
+    ClipTrack& operator=(const ClipTrack&) = delete;
+    ~ClipTrack() { clear(); delete[] m_map; }
+
+    void reserve(SamplePool* pool, int maxSamples) {
+        clear();
+        delete[] m_map;
+        m_pool = pool;
+        m_maxSamples = maxSamples;
+        m_slots = (maxSamples + kChunkMask) >> kChunkShift;
+        m_map = new uint32_t[(size_t)m_slots];
+        for (int i = 0; i < m_slots; i++) m_map[i] = SamplePool::kNone;
+        m_held = 0;
+        m_top = 0;
+    }
+
+    int maxSamples() const { return m_maxSamples; }
+    int chunksHeld() const { return m_held; }
+    bool empty() const { return m_held == 0; }
+
+    float read(int idx) const {
+        if ((unsigned)idx >= (unsigned)m_maxSamples) return 0.0f;
+        const uint32_t c = m_map[idx >> kChunkShift];
+        return c == SamplePool::kNone ? 0.0f : (float)chunk(c)[idx & kChunkMask];
+    }
+
+    const PooledInt16* chunkAt(int slot) const {
+        const uint32_t c = m_map[slot];
+        return c == SamplePool::kNone ? nullptr : chunk(c);
+    }
+
+    template <typename Sample>
+    void copyRange(int first, int count, Sample* out) const {
+        for (int k = 0; k < count;) {
+            const int idx = first + k;
+            if ((unsigned)idx >= (unsigned)m_maxSamples) { out[k++] = 0; continue; }
+            const int within = idx & kChunkMask;
+            int run = kChunkSamples - within;
+            if (run > count - k) run = count - k;
+            if (idx + run > m_maxSamples) run = m_maxSamples - idx;
+            const uint32_t c = m_map[idx >> kChunkShift];
+            if (c == SamplePool::kNone) {
+                for (int j = 0; j < run; j++) out[k + j] = 0;
+            } else {
+                const PooledInt16* in = chunk(c) + within;
+                for (int j = 0; j < run; j++) out[k + j] = (Sample)in[j];
+            }
+            k += run;
+        }
+    }
+
+    bool write(int idx, int16_t v) {
+        if ((unsigned)idx >= (unsigned)m_maxSamples) return false;
+        const int slot = idx >> kChunkShift;
+        uint32_t& c = m_map[slot];
+        if (c == SamplePool::kNone) {
+            if (v == 0) return true;
+            c = m_pool->acquire();
+            if (c == SamplePool::kNone) return false;
+            m_held++;
+            if (slot >= m_top) m_top = slot + 1;
+        }
+        chunk(c)[idx & kChunkMask] = v;
+        return true;
+    }
+
+    int writeRange(int first, const int16_t* src, int count) {
+        if (count <= 0) return 0;
+        const int lo = first < 0 ? 0 : first;
+        const long long wantedEnd = (long long)first + count;
+        const int hi = wantedEnd < (long long)m_maxSamples ? (int)wantedEnd : m_maxSamples;
+        int dropped = count - (hi > lo ? hi - lo : 0);
+        for (int idx = lo; idx < hi;) {
+            const int slot = idx >> kChunkShift;
+            const int within = idx & kChunkMask;
+            const int room = kChunkSamples - within;
+            const int run = hi - idx < room ? hi - idx : room;
+            const int16_t* in = src + (idx - first);
+            uint32_t& c = m_map[slot];
+            int leadingZeros = 0;
+            if (c == SamplePool::kNone) {
+                while (leadingZeros < run && in[leadingZeros] == 0) leadingZeros++;
+                if (leadingZeros < run) {
+                    c = m_pool->acquire();
+                    if (c == SamplePool::kNone) {
+                        for (int k = leadingZeros; k < run; k++) dropped += in[k] != 0;
+                        leadingZeros = run;
+                    } else {
+                        m_held++;
+                        if (slot >= m_top) m_top = slot + 1;
+                    }
+                }
+            }
+            if (leadingZeros < run)
+                std::memcpy(chunk(c) + within + leadingZeros, in + leadingZeros, sizeof(int16_t) * (size_t)(run - leadingZeros));
+            idx += run;
+        }
+        return dropped;
+    }
+
+    void clear() {
+        if (!m_map || m_held == 0) return;
+        for (int i = 0; i < m_top; i++) {
+            if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; }
+        }
+        m_held = 0;
+        m_top = 0;
+    }
+
+    void shareFrom(const ClipTrack& src) {
+        clear();
+        if (!m_map || src.m_pool != m_pool || src.m_top > m_slots) return;
+        for (int i = 0; i < src.m_top; i++) {
+            m_map[i] = src.m_map[i];
+            if (m_map[i] != SamplePool::kNone) m_pool->share(m_map[i]);
+        }
+        m_held = src.m_held;
+        m_top = src.m_top;
+    }
+
+    void swap(ClipTrack& other) {
+        std::swap(m_pool, other.m_pool);
+        std::swap(m_map, other.m_map);
+        std::swap(m_maxSamples, other.m_maxSamples);
+        std::swap(m_slots, other.m_slots);
+        std::swap(m_held, other.m_held);
+        std::swap(m_top, other.m_top);
+    }
+
+    void releaseOutside(int firstSample, int endSample) {
+        if (!m_map || m_held == 0) return;
+        const int keepFirst = firstSample < 0 ? 0 : firstSample >> kChunkShift;
+        const int keepEnd = endSample < 0 ? 0 : (endSample + kChunkMask) >> kChunkShift;
+        for (int i = 0; i < m_top; i++) {
+            if (i >= keepFirst && i < keepEnd) continue;
+            if (m_map[i] != SamplePool::kNone) { m_pool->release(m_map[i]); m_map[i] = SamplePool::kNone; m_held--; }
+        }
+        if (m_top > keepEnd) m_top = keepEnd;
+    }
+
+    int firstMagnitudeAtLeast(int from, int to, int magnitude) const {
+        if (from < 0) from = 0;
+        if (to > m_maxSamples) to = m_maxSamples;
+        for (int idx = from; idx < to;) {
+            const int slot = idx >> kChunkShift;
+            const int slotEnd = (slot + 1) << kChunkShift;
+            const int runEnd = to < slotEnd ? to : slotEnd;
+            const uint32_t c = m_map[slot];
+            if (c != SamplePool::kNone) {
+                const int found = firstMagnitudeAtLeastIn(chunk(c) + (idx & kChunkMask), runEnd - idx, magnitude);
+                if (found >= 0) return idx + found;
+            }
+            idx = runEnd;
+        }
+        return -1;
+    }
+
+    int lastMagnitudeAtLeast(int to, int magnitude) const {
+        if (to > m_maxSamples) to = m_maxSamples;
+        for (int end = to; end > 0;) {
+            const int slot = (end - 1) >> kChunkShift;
+            const int slotStart = slot << kChunkShift;
+            const uint32_t c = m_map[slot];
+            if (c != SamplePool::kNone) {
+                const int found = lastMagnitudeAtLeastIn(chunk(c), end - slotStart, magnitude);
+                if (found >= 0) return slotStart + found;
+            }
+            end = slotStart;
+        }
+        return -1;
+    }
+
+private:
+    static constexpr int kScanGroup = 16;
+
+    PooledInt16* chunk(uint32_t c) const { return reinterpret_cast<PooledInt16*>(m_pool->chunk(c)); }
+
+    static int magnitudeOf(PooledInt16 v) { return v < 0 ? -(int)v : (int)v; }
+
+    static int firstMagnitudeAtLeastIn(const PooledInt16* run, int count, int magnitude) {
+        int k = 0;
+        for (; k + kScanGroup <= count; k += kScanGroup) {
+            int hit = 0;
+            for (int j = 0; j < kScanGroup; j++) hit |= magnitudeOf(run[k + j]) >= magnitude;
+            if (hit) break;
+        }
+        for (; k < count; k++) if (magnitudeOf(run[k]) >= magnitude) return k;
+        return -1;
+    }
+
+    static int lastMagnitudeAtLeastIn(const PooledInt16* run, int count, int magnitude) {
+        int k = count;
+        for (; k - kScanGroup >= 0; k -= kScanGroup) {
+            int hit = 0;
+            for (int j = 0; j < kScanGroup; j++) hit |= magnitudeOf(run[k - kScanGroup + j]) >= magnitude;
+            if (hit) break;
+        }
+        for (k--; k >= 0; k--) if (magnitudeOf(run[k]) >= magnitude) return k;
+        return -1;
+    }
+
+    SamplePool* m_pool = nullptr;
+    uint32_t* m_map = nullptr;
+    int m_slots = 0;
+    int m_maxSamples = 0;
+    int m_held = 0;
+    int m_top = 0;
+};
+
 }
 
 #endif
