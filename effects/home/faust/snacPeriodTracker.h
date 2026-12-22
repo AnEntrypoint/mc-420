@@ -2,6 +2,8 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
+#include <type_traits>
 
 #include "simdUtil.h"
 
@@ -196,7 +198,7 @@ public:
     static const int CONT_WIN_PAD = 128;
     static const int CONT_MAX_LAGS = 36;
 
-    SnacPeriodTracker() : m_fft(SnacFft::instance()) { reset(); }
+    SnacPeriodTracker() : m_fft(&SnacFft::instance()) { reset(); }
 
     void reset() {
         for (int i = 0; i < 2 * HIST; i++) m_hist[i] = 0.0f;
@@ -261,6 +263,39 @@ public:
     void setSampleRate(float sr) { if (sr > 0.0f) m_sampleRate = sr; }
     float frequencyHz(float sampleRate) const { return m_periodValid && m_periodF > 0.0f ? sampleRate / m_periodF : 0.0f; }
 
+    struct Published {
+        int   period;
+        float periodF;
+        bool  periodValid;
+        int   lockMiss;
+        float dbgPeakVal;
+        int   dbgPeakTau;
+        float confidence;
+        float continuity;
+        int   detectCount;
+    };
+
+    bool analysesOnNextTick() const { return m_sinceBlock == 0; }
+    int  ticksIntoBlock() const { return m_sinceBlock; }
+    bool sameSettingsAs(const SnacPeriodTracker& o) const {
+        return m_sampleRate == o.m_sampleRate && m_fidelityThresh == o.m_fidelityThresh;
+    }
+    Published published() const {
+        return { m_period, m_periodF, m_periodValid, m_lockMiss, m_dbgPeakVal, m_dbgPeakTau, m_confidence, m_continuity, m_detectCount };
+    }
+    void adopt(const Published& p) {
+        m_period = p.period;
+        m_periodF = p.periodF;
+        m_periodValid = p.periodValid;
+        m_lockMiss = p.lockMiss;
+        m_dbgPeakVal = p.dbgPeakVal;
+        m_dbgPeakTau = p.dbgPeakTau;
+        m_confidence = p.confidence;
+        m_continuity = p.continuity;
+        m_detectCount = p.detectCount;
+    }
+    void copyStateFrom(const SnacPeriodTracker& o) { memcpy((void*)this, (const void*)&o, sizeof *this); }
+
     int   m_period = 256;
     float m_periodF = 256.0f;
     bool  m_periodValid = false;
@@ -273,7 +308,7 @@ public:
     int   m_detectCount = 0;
 
 private:
-    const SnacFft& m_fft;
+    const SnacFft* m_fft;
     float m_hist[2 * HIST];
     uint32_t m_wr = 0;
     float m_snacWin[SNAC_WIN];
@@ -471,7 +506,7 @@ private:
         m_snacPre[W] = acc;
         m_snacMaxTau = MAX_PERIOD; if (m_snacMaxTau > W - 32) m_snacMaxTau = W - 32;
         const int maxTau = m_snacMaxTau;
-        m_fft.autocorr(m_snacWin, W, m_fftRe, m_fftIm, m_r, maxTau);
+        m_fft->autocorr(m_snacWin, W, m_fftRe, m_fftIm, m_r, maxTau);
         m_r[0] = acc;
         m_normK[0] = 2.0f * acc;
         for (int k = 1; k <= maxTau; k++) {
@@ -598,4 +633,6 @@ private:
         m_periodValid = true;
     }
 };
+
+static_assert(std::is_trivially_copyable<SnacPeriodTracker>::value, "copyStateFrom copies a tracker byte for byte");
 
