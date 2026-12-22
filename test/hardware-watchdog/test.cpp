@@ -23,6 +23,17 @@ double fedUntil(double controlStops, double audioStarts, double audioStops, doub
     return seconds;
 }
 
+double restartAfter(double audioStarts, double audioStops, double seconds) {
+    aloop::EngineHealth health;
+    uint64_t audio = 0;
+    const double step = aloop::kHealthPollMillis / 1000.0;
+    for (double t = 0.0; t < seconds; t += step) {
+        if (t >= audioStarts && t < audioStops) ++audio;
+        if (health.audioStalledPastRestart(t, audio)) return t;
+    }
+    return seconds;
+}
+
 }
 
 int main() {
@@ -35,6 +46,13 @@ int main() {
     expect("a hung audio thread is starved after the stall limit", audioHung > 200.0 && audioHung <= 200.0 + aloop::kWatchdogStallSeconds);
     const double neverStarted = fedUntil(0.0, hour, hour, hour);
     expect("an engine that never reaches its control loop is starved after the start limit", neverStarted == aloop::kWatchdogStartSeconds);
+    expect("a running audio thread is never restarted", restartAfter(5.0, hour, hour) == hour);
+    expect("an audio thread waiting for its first interface is never restarted", restartAfter(hour, hour, hour) == hour);
+    const double audioStalled = restartAfter(5.0, 200.0, hour);
+    expect("an audio thread stalled past the restart limit ends the process within one poll of it",
+           audioStalled >= 200.0 - aloop::kHealthPollMillis / 1000.0 + aloop::kProcessRestartStallSeconds &&
+           audioStalled <= 200.0 + aloop::kProcessRestartStallSeconds + aloop::kHealthPollMillis / 1000.0 + 1e-9);
+    expect("the process restart comes long before the board reset", aloop::kProcessRestartStallSeconds + aloop::kHealthPollMillis / 1000.0 < aloop::kWatchdogStallSeconds);
     std::printf(failures ? "hardware-watchdog: FAIL\n" : "hardware-watchdog: PASS\n");
     return failures ? 1 : 0;
 }

@@ -1,13 +1,25 @@
 #!/sbin/openrc-run
 name="aloop"
 description="aloop RT audio looper + effects"
+supervisor=supervise-daemon
 command="/opt/aloop/aloop"
 command_args="--config /etc/aloop.conf"
-command_background=true
-pidfile="/run/aloop.pid"
 output_log="/var/log/aloop.log"
 error_log="/var/log/aloop.log"
-respawn_delay=2
-respawn_max=0
+respawn_max=5
+respawn_period=60
+retry="SIGTERM/2/SIGKILL/2"
+healthcheck_delay=10
+healthcheck_timer=5
+shared_pool="/dev/shm/aloop-pool"
+supervise_daemon_args="--env ALOOP_SHARED_POOL=$shared_pool"
 rc_ulimit="-l unlimited -r 95"
-depend() { after local; need localmount; before autoap sshd; }
+depend() { need localmount; before autoap networking sshd; }
+healthcheck() {
+	status_file=/run/aloop/status.json
+	[ -f "$status_file" ] || return 0
+	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -lt 10 ]
+}
+stop_post() {
+	rm -f "$shared_pool"
+}

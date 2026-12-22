@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <linux/watchdog.h>
+#include <csignal>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #endif
@@ -21,6 +22,9 @@ constexpr int kWatchdogTimeoutSeconds = 15;
 constexpr int kWatchdogCleanStopSeconds = 120;
 constexpr double kWatchdogStartSeconds = 60.0;
 constexpr double kWatchdogStallSeconds = 30.0;
+constexpr double kProcessRestartStallSeconds = 2.0;
+constexpr double kNeverStartedSeconds = 1e18;
+constexpr int kHealthPollMillis = 500;
 
 inline std::atomic<uint64_t>& audioLoopCount() {
     static std::atomic<uint64_t> count{0};
@@ -54,9 +58,14 @@ public:
         return control && audio;
     }
 
+    bool audioStalledPastRestart(double now, uint64_t audioLoops) {
+        return audioLoops != 0 && !m_restart.alive(now, audioLoops);
+    }
+
 private:
     ProgressWatch m_control{kWatchdogStartSeconds, kWatchdogStallSeconds};
     ProgressWatch m_audio{kWatchdogStallSeconds, kWatchdogStallSeconds};
+    ProgressWatch m_restart{kNeverStartedSeconds, kProcessRestartStallSeconds};
 };
 
 class HardwareWatchdog {
@@ -112,11 +121,17 @@ private:
                 }
             }
             const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            const bool alive = health.alive(now, m_controlTicks.load(std::memory_order_relaxed), audioLoopCount().load(std::memory_order_relaxed));
+            const uint64_t audioLoops = audioLoopCount().load(std::memory_order_relaxed);
+            if (health.audioStalledPastRestart(now, audioLoops)) {
+                fprintf(stderr, "[watchdog] the audio thread has not advanced for %.0f s: the process ends so its supervisor starts it again\n", kProcessRestartStallSeconds);
+                fflush(stderr);
+                kill(getpid(), SIGKILL);
+            }
+            const bool alive = health.alive(now, m_controlTicks.load(std::memory_order_relaxed), audioLoops);
             if (!alive && !starved) fprintf(stderr, "[watchdog] the engine stopped advancing, the board resets in %d s\n", kWatchdogTimeoutSeconds);
             starved = !alive;
             if (alive && m_fd >= 0) ioctl(m_fd, WDIOC_KEEPALIVE, 0);
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+            std::this_thread::sleep_for(std::chrono::milliseconds(kHealthPollMillis));
         }
     }
 #endif
