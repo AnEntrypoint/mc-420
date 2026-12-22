@@ -43,7 +43,8 @@ int main() {
     writeState(udc, "fe980000.usb", "configuredx\n");
     expect("a state that only starts with configured is away", aloop::usbHostState(udc) == UsbHostState::Away);
 
-    std::system(("rm -rf '" + root + "'").c_str());
+    const int removed = std::system(("rm -rf '" + root + "'").c_str());
+    expect("the fake udc tree is removed", removed == 0);
     std::printf("usb-host-state: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }
