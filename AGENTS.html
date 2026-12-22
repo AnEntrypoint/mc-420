@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d771ac22a8b4e6e8d772c4c5a7afc85ace59a9d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=acc148ae9dffb392f142aee9e21e3056ad3af54f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -230,6 +230,7 @@
 <h2 id="content-phase-anchor">Content phase-anchor</h2>
 
 <ul>
+  <li>The loop engine counts a turn only when the master phase steps by more than half its length, with a direction; lost capture time goes through <code class="language-plaintext highlighter-rouge">LostTime</code> and <code class="language-plaintext highlighter-rouge">LoopEngine::skip</code>, never a pause (ADR-094). Witness: <code class="language-plaintext highlighter-rouge">test/loop-slip</code>, <code class="language-plaintext highlighter-rouge">tools/ko-sync/jam.sh</code>.</li>
   <li>ARM anchors a take at the master phase it was armed at, NOT a grid node: <code class="language-plaintext highlighter-rouge">rsmNext = ba.if(armEdge, masterPhase, rsmPrev)</code>; read-head drift off grid IFF per-loop scale <code class="language-plaintext highlighter-rouge">s != 1</code>. (archive#arm-anchor)</li>
   <li>FINISH length is near-cut/far-extend, capped at 1 phrase; <code class="language-plaintext highlighter-rouge">cmd/master_len</code> fallback must run whenever Link is not the length driver (NULL Link case). (archive#finish-length)</li>
   <li>First (master-establishing) take OWNS tempo: integer beat counts via <code class="language-plaintext highlighter-rouge">deriveTempoQuant</code>; the master branch passes <code class="language-plaintext highlighter-rouge">120.0</code> LITERALLY, NEVER inherited Link session tempo; Link-driven length must not pin <code class="language-plaintext highlighter-rouge">recorded_beats</code> over an existing take. (archive#first-take-owns-tempo)</li>

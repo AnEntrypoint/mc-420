@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4d771ac22a8b4e6e8d772c4c5a7afc85ace59a9d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=acc148ae9dffb392f142aee9e21e3056ad3af54f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1892,6 +1892,18 @@ rule is live on the device only after a hardware witness.</p>
   <li>The hosted arm runners are not all the same CPU (Neoverse-N2 and Neoverse-V3 were seen), so one source’s codegen time differs between runs. Compare two sources on one runner only.</li>
   <li>Landed: <code class="language-plaintext highlighter-rouge">effects/pitchtracker-src/pitchtracker_ac.dsp</code> is v5, sha256 8c1af935ddf4aa02380a9c394d7fccab1fb2a742c7e6cf28eb428d0b5afb9ca0. The landing witness is test-pitch-tracker, build-lv2, pitch-2093-render and ceiling-dedup on this commit; any red reverts it.</li>
 </ul>
+
+<h2 id="adr-094--a-step-back-in-the-master-phase-is-not-a-turn-and-lost-time-is-skipped-2026-12-22-specsmc-420-ko-syncmd">ADR-094 — A step back in the master phase is not a turn, and lost time is skipped (2026-12-22, specs/mc-420-ko-sync.md)</h2>
+
+<p><strong>Context.</strong> The owner heard the bassline loop move by exactly one beat, several times, after a while of playing. The loop engine counted a turn of the first loop whenever its phase was lower than one sample before. Shuffle moves that phase back by up to 40 ms at every off-beat cell, and its four pads are the flashing metronome pads. Every loop longer than the first one then moved by a whole first loop: one beat when the first loop is one beat long. Loops as long as the first one, or shorter, never moved.</p>
+
+<p><strong>Decision.</strong> A step counts as a turn only when it is longer than half the first loop, and it has a direction: down is one turn on, up is one turn back. <code class="language-plaintext highlighter-rouge">dsp/loop.dsp</code> and <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim/looper.js</code> carry the same rule.</p>
+
+<p>An xrun or discarded capture also paused every loop while the KO played on. <code class="language-plaintext highlighter-rouge">LostTime</code> (<code class="language-plaintext highlighter-rouge">src/dsp/lost_time.h</code>) counts those frames, exactly for a discard and from the clock after an xrun, and <code class="language-plaintext highlighter-rouge">LoopEngine::skip</code> moves the loops, the running takes and the sample count over them. Playing loops fade back in over 5 ms. The KO is no longer pulled back to late loops. Telemetry: <code class="language-plaintext highlighter-rouge">skipped_frames</code>.</p>
+
+<p>CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for the sound. <code class="language-plaintext highlighter-rouge">ko2_device_match</code> takes a comma-separated list: the owner’s KO is an EP-133.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/loop-slip</code> runs the real engine. Before: shuffle moved a 4-beat loop over a 1-beat first loop by 2 beats (net) and a 16-beat loop over a 4-beat one by 4; a 100-sample step back moved it by exactly +1.000 beat. After: 0.000 in all eight cases, with stalls of 5000 and 60000 samples and one inside a take.</p>
 
 
       </section>
