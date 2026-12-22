@@ -1,6 +1,7 @@
 #ifndef ALOOP_APC_LEDS_H
 #define ALOOP_APC_LEDS_H
 
+#include <climits>
 #include <cstdint>
 #include <array>
 #include "apc_grid.h"
@@ -181,6 +182,19 @@ public:
     void invalidate() { cacheValid_.fill(false); }
 
     bool drewLastRefresh() const { return drewLastRefresh_; }
+
+    unsigned msUntilNextRefresh(unsigned now_ms) const {
+        if (!bootMs_) return 0;
+        const unsigned sinceBoot = now_ms - bootMs_;
+        if (sinceBoot < kBootDelayMs) return kBootDelayMs - sinceBoot;
+        const unsigned sinceDraw = now_ms - lastMs_;
+        return sinceDraw < kRefreshMs ? kRefreshMs - sinceDraw : 0;
+    }
+
+    unsigned msUntilClipFlashEnds(unsigned now_ms) const {
+        if (clipFlashReleaseAt_ == 0) return UINT_MAX;
+        return msUntilPendingDeadline(clipFlashReleaseAt_, now_ms);
+    }
 
     template <typename WriteFn>
     void refreshBeatPads(unsigned now_ms, const ApcGrid& grid, const BeatPadClock& clock, WriteFn&& write) {

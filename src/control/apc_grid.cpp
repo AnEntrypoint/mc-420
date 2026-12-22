@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cmath>
 #include <array>
+#include <algorithm>
 
 namespace aloop {
 
@@ -610,8 +611,7 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
     }
 }
 
-void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
-    followInputRoutes(now_ms, ps);
+void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge*, AudioThread* audio) {
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
     }
@@ -619,10 +619,6 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         GridParamSlots& slots = slotsOf(ps);
         for (int looper = 0; looper < kLooperCount; looper++)
             ps.publishBySlotIfChanged(slots.looper(looper, LooperField::HasContent), m_looperHasContent[looper] ? 1.0f : 0.0f);
-    }
-    if (now_ms - m_latencyTrimReadMs >= kLatencyTrimReadMs) {
-        m_latencyTrimReadMs = now_ms;
-        AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
     }
     {
         const long bias = audio ? latencyBiasOf(telemetry.latencyBiasSamples) : kBlockSize;
@@ -661,7 +657,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
                 m_looperFinishOverduePolls[looper] = 0;
             }
             m_looperRecording[looper] = false;
-                m_looperFinishTargetPending[looper] = 0.0f;
+            m_looperFinishTargetPending[looper] = 0.0f;
             if (m_looperPauseOthersOnFinish[looper]) {
                 m_looperPauseOthersOnFinish[looper] = false;
                 for (int src = 0; src < kLooperCount; src++) {
@@ -738,6 +734,27 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     for (int p = 0; p < kPresetCount; p++)
         if (clearedPresets & (1u << p)) pushPresetClear(sampler, p);
     settlePresetDrumStores(sampler);
+}
+
+unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
+    unsigned soonest = m_presets.msUntilHoldClear(now_ms);
+    auto consider = [&](unsigned deadline) { soonest = std::min(soonest, msUntilPendingDeadline(deadline, now_ms)); };
+    if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
+    for (int looper = 0; looper < kLooperCount; looper++) {
+        if (m_looperEraseReleaseAt[looper] != 0) consider(m_looperEraseReleaseAt[looper]);
+        if (m_looperFinishReqReleaseAt[looper] != 0) consider(m_looperFinishReqReleaseAt[looper]);
+        if (m_looperHeld[looper] && !m_looperErased[looper]) consider(m_looperHoldStart[looper] + kHoldEraseMs);
+    }
+    return soonest;
+}
+
+bool ApcGrid::changesWithoutInput() const {
+    if (playingLooperMask() != 0) return true;
+    for (int looper = 0; looper < kLooperCount; looper++)
+        if (m_looperRecording[looper] || m_looperFinishTargetPending[looper] > 0.0f) return true;
+    for (int p = 0; p < kPresetCount; p++)
+        if (m_presets.pendingDrum(p) >= 0) return true;
+    return false;
 }
 
 uint32_t ApcGrid::playingLooperMask() const {
@@ -1414,10 +1431,7 @@ void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
             forced ? " (KO2 is the audio interface)" : "");
 }
 
-void ApcGrid::followInputRoutes(unsigned now_ms, ParamStore& ps) {
-    constexpr unsigned kInputFollowMs = 2000;
-    if (now_ms - m_inputFollowMs < kInputFollowMs) return;
-    m_inputFollowMs = now_ms;
+void ApcGrid::followInputRoutes(ParamStore& ps) {
     const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig(), audioDeviceConfig());
     if (forced == m_inputsForced) return;
     m_inputsForced = forced;
