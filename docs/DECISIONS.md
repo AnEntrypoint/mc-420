@@ -2316,7 +2316,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Why.** The pool survived a crash (e8516fd6), but nothing named the loops in it, so a crash on stage still emptied the set.
 
-**Evidence.** test-loop-journal.yml run 51155478736 (ASan with UBSan, and TSan, on x86-64 and arm64): killed at random times and inside a publish, restored takes equal the uninterrupted render bit for bit. The wiring in the audio thread and the grid is covered by build and syntax only until the Pi witness in PENDING_VALIDATION.
+**Evidence.** test-loop-journal.yml run 51155478736 (ASan with UBSan, and TSan, on x86-64 and arm64): killed at random times and inside a publish, restored takes equal the uninterrupted render bit for bit. The whole instrument (device-shapes.yml job crash-return, run 51189287548, x86-64 in a KVM guest with `snd-aloop`): three loops, two playing and one paused, came back after each of two `kill -9`, playing 0.56 s and 0.55 s later, with the same lengths, latency biases, master and play states, the same peak level (0.4444 before and after), and the phrase top 1.12 and 1.43 ms from its old line (bound 3 ms); a press on the paused pad played its loop. The Pi witness is in PENDING_VALIDATION.
 
 **Limits.** `rc-service aloop stop` and `restart` still start clean. Kept undo takes, sampler clips, patterns and dial positions do not return. If Link starts late and the session tempo differed from the recorded one, loops play at the recorded tempo until Link is up.
 
