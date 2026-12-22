@@ -26,7 +26,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bundle: [home, guitar_lofi_fx, pitchtracker, delayverb]
+        include:
+          - bundle: home
+            extra: ''
+          - bundle: guitar_lofi_fx
+            extra: '"scal=-nvi -ct 0" "vs64=-vec -fun -dfs -vs 64 -nvi -ct 0" "nofun=-vec -dfs -vs 32 -nvi -ct 0"'
+          - bundle: pitchtracker
+            extra: ''
+          - bundle: delayverb
+            extra: '"scal=-nvi -ct 0" "vs64=-vec -fun -dfs -vs 64 -nvi -ct 0" "nofun=-vec -dfs -vs 32 -nvi -ct 0"'
     steps:
       - uses: actions/checkout@v4
 
@@ -45,7 +53,7 @@ jobs:
 
       - name: Generate the plugin C++ and its ports
         timeout-minutes: 25
-        run: FAUST_CACHE=/tmp/faustcache sh test/lv2-cpu-tuning/prepare.sh ${{ matrix.bundle }} build/lv2-cpu-tuning/${{ matrix.bundle }}
+        run: FAUST_CACHE=/tmp/faustcache sh test/lv2-cpu-tuning/prepare.sh ${{ matrix.bundle }} build/lv2-cpu-tuning/${{ matrix.bundle }} ${{ matrix.extra }}
 
       - name: Pull the base image (retried)
         run: |
@@ -55,7 +63,7 @@ jobs:
           done
           exit 1
 
-      - name: Build generic, -mcpu=cortex-a53 and -mtune=cortex-a53 and render each
+      - name: Build each Faust and CPU flag variant and render it
         timeout-minutes: 45
         run: |
           docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w -e BUNDLE="${{ matrix.bundle }}" -e BLOCKS="$BLOCKS" alpine:3.20 sh -c '
@@ -83,5 +91,5 @@ jobs:
           pattern: lv2-cpu-tuning-*
           path: build/lv2-cpu-tuning
 
-      - name: Compare every tuned build with the generic one
-        run: python3 test/lv2-cpu-tuning/report.py build/lv2-cpu-tuning .github/workflows/build-lv2.yml
+      - name: Compare every variant with the current generic build
+        run: python3 test/lv2-cpu-tuning/report.py build/lv2-cpu-tuning
