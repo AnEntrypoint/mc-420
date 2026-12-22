@@ -3,6 +3,7 @@
 #include "controller_registry.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
+#include "midi_clock.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -363,7 +364,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto publishSurfaceCard = [&]() {
         int card = -1;
         for (auto& s : surfaces) if (s->known || card < 0) { card = s->card; if (s->known) break; }
-        g_controlSurfaceCard.store(card, std::memory_order_relaxed);
+        if (g_controlSurfaceCard.exchange(card, std::memory_order_relaxed) != card) wakeClockPorts();
     };
     auto scan = [&]() {
         eraseClosedSurfaces();
