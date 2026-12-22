@@ -6,7 +6,7 @@ const path = require('path');
 const kRepoRoot = path.resolve(__dirname, '..', '..');
 const kPositiveDir = path.join(__dirname, 'fixtures', 'positive');
 const kMaxEspReplyBytes = 1024;
-const kMaxAloopReplyBytes = 8192;
+const kMaxAloopReplyBytes = 12288;
 const kForbiddenPollTokens = [
   'commitAppSessionState', 'setIsPlaying', 'setTempo', 'forceBeatAtTime',
   'enableStartStopSync', 'requestPhaseImpose', 'writeFile', 'unlink',
@@ -96,7 +96,7 @@ check('esp-reply-bounded-length', () => {
 });
 check('aloop-reply-bounded-length', () => {
   const bytes = Buffer.byteLength(aloopRaw);
-  need(bytes <= kMaxAloopReplyBytes, 'aloop status reply is ' + bytes + ' bytes, bound is ' + kMaxAloopReplyBytes + ' from char json[8192]');
+  need(bytes <= kMaxAloopReplyBytes, 'aloop status reply is ' + bytes + ' bytes, bound is ' + kMaxAloopReplyBytes + ' from char json[12288]');
   need(!aloopRaw.includes('\n'), 'aloop status reply is not a single JSON payload');
   parseJson(aloopRaw, 'aloop status reply');
   return bytes + ' <= ' + kMaxAloopReplyBytes;
@@ -133,7 +133,7 @@ check('aloop-playing-semantics-source', () => {
   need(telemetrySrc.includes('t.linkPlaying'), 'src/control/telemetry.cpp:143 no longer publishes t.linkPlaying');
   const formatLine = telemetrySrc.split('\n').find(l => l.includes('link') && l.includes('playing') && l.includes('%s'));
   need(formatLine, 'src/control/telemetry.cpp:126 no longer formats playing inside the link object');
-  need(telemetrySrc.includes('char json[8192]'), 'src/control/telemetry.cpp lost the 8192 byte reply bound');
+  need(telemetrySrc.includes('char json[12288]'), 'src/control/telemetry.cpp lost the 12288 byte reply bound');
   need(audioSrc.includes('g_telem.linkPlaying = linkSnap.isPlaying'), 'src/dsp/audio_thread.cpp:816 no longer copies the local transport flag');
   need(linkSrc.includes('enableStartStopSync(false)'), 'src/link/link_bridge.cpp:59 no longer keeps Link clock-only');
   need(linkSrc.includes('s.isPlaying') && linkSrc.includes('b.isPlaying') && linkSrc.includes('g_localTransportRunning'), 'src/link/link_bridge.cpp:160,213 no longer derive isPlaying from g_localTransportRunning');
