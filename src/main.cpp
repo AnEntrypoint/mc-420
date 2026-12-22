@@ -206,6 +206,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " debug_tap_seconds = %d", &v) == 1) cfg.debugTapSeconds = v;
         else if (sscanf(line, " playback_refill = %d", &v) == 1) cfg.playbackRefill = v != 0;
         else if (sscanf(line, " playback_gate_frames = %d", &v) == 1) cfg.playbackGateFrames = v;
+        else if (sscanf(line, " round_trip_frames = %d", &v) == 1) cfg.roundTripFrames = v;
         else if (sscanf(line, " playback_gate_ceiling_frames = %d", &v) == 1) cfg.playbackGateCeilingFrames = v;
     }
     fclose(f);

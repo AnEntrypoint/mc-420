@@ -2375,3 +2375,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Not measured on hardware.** Beat to light on a real monitor and panel, the CPU on a Pi and on the Orange Pi Prime, boot time and power with vc4 loaded, and xruns with a screen in use. Steps in `docs/DISPLAYS.md`.
 
 **Rejected.** A higher fixed frame rate (still up to a frame late, and it draws when nothing changed); the `noaudio` parameter on the overlay (it could remove the sound card the `hdmi` audio setup uses); raising the Matrix Orbital's speed by default.
+
+## ADR-155 — The two-period ring returns to a held round trip (2026-12-22, owner: no latency creep; amends ADR-100)
+
+**Context.** On the Pi 4 the round trip by sound rose from 8.71 ms after boot to 11.32 ms and stayed there, with no xrun counted. snd-usb-audio sends no transfer when the ring holds less than one packet (6 frames at 48 kHz): `prepare_playback_urb` returns `-EAGAIN`. The ring still holds 1 to 5 frames, so ALSA sees no underrun. The card plays a gap, and everything after it is late by the length of the gap. Short stalls add up until the ring and the transfers are full, near 298 frames. ADR-100 rightly took the pacing sleep out of this ring, but the servo went with it, so nothing took the delay back.
+
+**Decision.** `RoundTripHold` (`src/dsp/round_trip_hold.h`) reads the capture and playback delay every block and averages it over a second. Above the held level by 8 frames, playback writes N-1 frames with a crossfade (`dropFrameSeam`), at most 32 times a second (0.07 % fast), until it is back. The held level is the ring plus three quarters of a period, 176 frames at 64 x 2; `round_trip_frames` sets another. It never adds a frame and never waits for capture, so ADR-100's overruns cannot return. Dropping on the playback side puts the loops back where they were heard against Link and the KO. A card whose own floor is higher shows three gaps in a minute while it is drained; the hold then gives 8 frames, never above the level the streams started at, and tries lower again after 10 minutes, then half as often each time.
+
+**Telemetry.** `round_trip_hold`: `target_samples`, `silent_gaps` (dropouts ALSA never counted), `gap_frames`, `dropped_frames`.
+
+**Evidence.** `test/round-trip-hold`; archive#silent-usb-gaps-2026-12-22.
+
+**Rejected.** Leaving the delay as a cushion against the next stall (the owner wants the delay flat). Dropping capture frames (the loops would stay late against real time). A deeper ring (ADR-100).

@@ -2020,3 +2020,17 @@ dcb00366 (ADR-140), 2 x 128, 40 first loops of 0.5, 0.73, 1 and 2 s, presses sen
 | HD44780 | after | -0.07 | 0.07 | -0.1 | 0 | 27.3 | 898 | 35.5 |
 | OLED | before | 97.4 | 188.2 | 192.9 | 0 | not read | 498 | 26.6 |
 | OLED | after | 0.04 | 0.44 | 14.7 | 0 | not read | 1250 | 64.6 |
+
+<a id="silent-usb-gaps-2026-12-22"></a>
+## Silent USB gaps raise the round trip on the Pi 4, 2026-12-22 (archive#silent-usb-gaps-2026-12-22)
+
+MC-420 (AIR 192 4) at 64 x 2, kernel 6.12.121-aloop-rt, dcb00366. ALSA round trip in frames; "by sound" is note to Scarlett.
+
+| state | xruns | ALSA round trip | by sound |
+| --- | ---: | ---: | ---: |
+| 20-minute jam, earlier build | 0 | 163 to 170 | |
+| after boot | 0 | 168 to 173 | 8.71 ms |
+| after the 20-minute jam and a trace, 40 min up | 1 | 294 to 299 | 11.32 ms |
+| after 120 stops of a few microseconds, 80 min later still | 4 | 297.9 | |
+
+Six restarts started at 164, 177, 180, 190, 190 and 233 frames. In the raised state the playback ring held 98 to 128 frames and the USB transfers 126 more. Changing the CPU clock and switching the kernel trace did not move a level that was already full. Before the fix, stops of 0.5 to 6 ms each gave a counted capture xrun, and its refill left the round trip anywhere from 121 to 234 frames.

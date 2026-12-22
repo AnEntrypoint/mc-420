@@ -18,6 +18,7 @@
 #include "output_mix.h"
 #include "groove_gate.h"
 #include "duplex_servo.h"
+#include "round_trip_hold.h"
 #include "playback_pacing.h"
 #include "../control/hardware_watchdog.h"
 #include "seam_correction.h"
@@ -1036,6 +1037,8 @@ static void* worker(void*) {
         int    roundTripUpdates = 0;
         PlaybackPacing pacing = playbackPacingOf(g_instrument, N, g_cfg.playbackGateFrames);
         aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, pacing.setpoint);
+        auto heldRoundTripFrames = [&]() { return aloop::RoundTripHold::heldFrames(pacing.ring, pacing.period, g_cfg.roundTripFrames); };
+        aloop::RoundTripHold roundTripHold(g_cfg.sampleRate / N, heldRoundTripFrames());
         double pacedMs = 0.0;
         int pacedFrames = 0;
         auto adaptiveGateFor = [&](const PlaybackPacing& p) {
@@ -1090,6 +1093,7 @@ static void* worker(void*) {
             }
             g_telem.streamsLinked = s.linked;
             blockClock.restart();
+            roundTripHold.streamsStarted(heldRoundTripFrames());
             return s;
         };
         auto restartDuplex = [&]() { startStreams(true); };
@@ -1284,6 +1288,7 @@ static void* worker(void*) {
                     if (quietBlocks > 0) reprimeAllowed = true;
                     lostTime.streamBroke();
                     duplexServo.reset();
+                    roundTripHold.streamBroke();
                     blockClock.restart();
                     g_debugTap.mark(DebugTap::kCaptureXrun);
                     if (snd_pcm_recover(cap, (int)r, 1) < 0) g_instrumentRoute.markFailed();
@@ -2166,14 +2171,19 @@ static void* worker(void*) {
                     playConcealed = false;
                 }
                 const bool seamInsert = duplex && pacing.paced && duplexServo.playbackInsert() > 0;
+                const bool seamDrop = duplex && !pacing.paced && playNow.running && roundTripHold.dropsFrame();
+                const int writeFrames = seamDrop ? N - 1 : N;
                 if (seamInsert) {
                     aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);
                     floatToPcm(playFloatWide.data(), playFmt, playRawWide.data(), (N + 1) * playCh);
+                } else if (seamDrop) {
+                    aloop::dropFrameSeam(playFloat.data(), playFloatWide.data(), writeFrames, playCh);
+                    floatToPcm(playFloatWide.data(), playFmt, playRaw.data(), writeFrames * playCh);
                 } else {
                     floatToPcm(playFloat.data(), playFmt, playRaw.data(), N * playCh);
                 }
                 g_inAlsaWait.store(true);
-                w = seamInsert ? snd_pcm_writei(play, playRawWide.data(), N + 1) : snd_pcm_writei(play, playRaw.data(), N);
+                w = seamInsert ? snd_pcm_writei(play, playRawWide.data(), N + 1) : snd_pcm_writei(play, playRaw.data(), writeFrames);
                 g_inAlsaWait.store(false);
                 timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
                 {
@@ -2196,6 +2206,7 @@ static void* worker(void*) {
                     blockClock.restart();
                     g_debugTap.mark(DebugTap::kPlaybackXrun);
                     duplexServo.reset();
+                    roundTripHold.streamBroke();
                     observeGate(lateFrames, true);
                     if (snd_pcm_recover(play, (int)w, 1) < 0) g_instrumentRoute.markFailed();
                     if (g_cfg.duplexRestart) {
@@ -2223,6 +2234,13 @@ static void* worker(void*) {
                 g_telem.servoRoundTripSamples = (float)duplexServo.roundTripFrames();
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
                 if (roundTripNow >= 0.0 && roundTripNow < 16384.0) {
+                    if (!pacing.paced) {
+                        roundTripHold.observe(roundTripNow);
+                        g_telem.roundTripTargetSamples = (float)roundTripHold.target();
+                        g_telem.silentGaps = roundTripHold.silentGaps();
+                        g_telem.silentGapFrames = (float)roundTripHold.silentGapFrames();
+                        g_telem.roundTripDroppedFrames = roundTripHold.droppedFrames();
+                    }
                     if (roundTripEstSamples < 0.0) {
                         roundTripEstSamples = roundTripNow;
                         roundTripWindowSum = roundTripNow;
