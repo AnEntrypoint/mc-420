@@ -15,6 +15,7 @@
 #include "control/control_loop.h"
 #include "control/inject_gate.h"
 #include "display/display.h"
+#include "portal/portal_hook.h"
 #include "storage/usb_recorder.h"
 
 #include <sys/mman.h>
@@ -282,6 +283,9 @@ int main(int argc, char** argv) {
     midiClock.setLeadMicros(g_midiClockLeadMicros);
     if (cfg.midiClockOut) midiClock.start(clockWiringFor(link), cfg.rtPriority);
 
+    aloop::PortalHook portal;
+    portal.start(&audio, &link, cfg.sampleRate, [&midiClock](int64_t leadMicros) { midiClock.setLeadMicros(leadMicros); });
+
     aloop::Displays displays;
     g_displayCfg.core = g_controlCore;
     displays.start(g_displayCfg, &audio);
@@ -314,6 +318,7 @@ int main(int argc, char** argv) {
     });
     control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
     control.onReadable(remote.fd(), [&remote] { remote.poll(); });
+    control.onReadable(portal.fd(), [&portal] { portal.serve(); });
     control.onReadable(link.wakeFd(), [&link] { link.applyPending(); });
     control.runWhile(g_run);
 
@@ -324,6 +329,7 @@ int main(int argc, char** argv) {
     displays.stop();
     audio.stop();
     telem.stop();
+    portal.stop();
     remote.stop();
     midiClock.stop();
     link.stop();
