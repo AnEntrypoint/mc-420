@@ -138,13 +138,20 @@ inline int gridPresetIndex(int row, int col) {
     return (idx >= 0 && idx < kPresetCount) ? idx : -1;
 }
 
+struct GridTelemetry {
+    const float* looperWriteIdx;
+    const float* looperStateFlags;
+    const float* looperWrapLen;
+    float latencyBiasSamples;
+};
+
 class ApcGrid {
 public:
     static void bindAll(ParamStore& ps);
 
     void onPadPress(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void onPadRelease(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
-    void pollHolds(unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
+    void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void followInputRoutes(unsigned now_ms, ParamStore& ps);
 
     void onModWheel(uint8_t data2, ParamStore& ps);
@@ -238,6 +245,7 @@ private:
     float m_looperFinishTargetPending[kLooperCount] = {};
     unsigned m_looperFinishPendingSinceMs[kLooperCount] = {};
     unsigned m_looperFinishOverdueMs[kLooperCount] = {};
+    unsigned m_looperFinishOverduePolls[kLooperCount] = {};
     unsigned m_recordStartMs[kLooperCount] = {};
     bool m_looperShiftHeldDuringTake[kLooperCount] = {};
     double m_looperFoldSumStart[kLooperCount] = {};
@@ -279,6 +287,7 @@ private:
     float takeResampleFoldFraction(int looper, class AudioThread* audio) const;
     double takeResampleChainLatency(int looper, class AudioThread* audio) const;
     long takeLatencyBias(int looper, class AudioThread* audio) const;
+    long takeLatencyBias(int looper, long dryBias, class AudioThread* audio) const;
 
     float m_fxBankValues[kFxBankCount][kFxKnobCount] = {
         {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f},

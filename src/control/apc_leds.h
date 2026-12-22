@@ -116,6 +116,7 @@ class ApcLeds {
 public:
     template <typename WriteFn>
     void refresh(unsigned now_ms, const ApcGrid& grid, bool liveEngaged, WriteFn&& write, const float* looperLevels = nullptr, const BeatPadClock& clock = BeatPadClock{}, int clipExportState = 0, bool samplePrepped = false, bool drumsLoaded = false) {
+        drewLastRefresh_ = false;
         if (!bootMs_) bootMs_ = now_ms ? now_ms : 1;
         if (now_ms - bootMs_ < kBootDelayMs) return;
 
@@ -133,6 +134,7 @@ public:
 
         if (now_ms - lastMs_ < kRefreshMs) return;
         lastMs_ = now_ms;
+        drewLastRefresh_ = true;
 
         if (clipFlashActive) {
             uint8_t flashColor = clipFlashIsError_ ? kLedRed : kLedGreen;
@@ -178,6 +180,8 @@ public:
 
     void invalidate() { cacheValid_.fill(false); }
 
+    bool drewLastRefresh() const { return drewLastRefresh_; }
+
     template <typename WriteFn>
     void refreshBeatPads(unsigned now_ms, const ApcGrid& grid, const BeatPadClock& clock, WriteFn&& write) {
         if (!bootMs_) bootMs_ = now_ms ? now_ms : 1;
@@ -198,6 +202,7 @@ private:
     int lastClipExportState_ = 0;
     unsigned clipFlashReleaseAt_ = 0;
     bool clipFlashIsError_ = false;
+    bool drewLastRefresh_ = false;
 
     static bool isBeatPadNote(int note) {
         for (int g = 0; g < 4; g++) if (note == kApcBeatPadNotes[g]) return true;

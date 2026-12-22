@@ -110,6 +110,14 @@ static int millisToNextBeat(const LinkBridge::BeatMark& bm, int capMs) {
     return (int)ms;
 }
 
+static AudioThread::Telemetry telemetryOf(const AudioThread* audio) {
+    return audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
+}
+
+static GridTelemetry gridTelemetryOf(const AudioThread::Telemetry& t) {
+    return GridTelemetry{ t.looperWriteIdx, t.looperStateFlags, t.looperWrapLen, t.latencyBiasSamples };
+}
+
 static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
     BeatPadClock c;
     if (!link) return c;
@@ -475,7 +483,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
         const bool housekeeping = pr <= 0 || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
-        if (pr > 0 && housekeeping) grid.pollHolds(nowMs(), ps, link, audio);
+        if (pr > 0 && housekeeping) {
+            const AudioThread::Telemetry beforeInput = telemetryOf(audio);
+            grid.pollHolds(nowMs(), gridTelemetryOf(beforeInput), ps, link, audio);
+        }
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
             if (c >= 0) {
@@ -574,10 +585,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (housekeeping) {
             unsigned now = nowMs();
             lastHousekeepingMs = now;
-            grid.pollHolds(now, ps, link, audio);
-            auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, beatPadClockFrom(link), audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
-            leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
+            const AudioThread::Telemetry t = telemetryOf(audio);
+            grid.pollHolds(now, gridTelemetryOf(t), ps, link, audio);
+            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.clipExportState : 0, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
             const int64_t ledStartUs = monotonicMicros();
             flushLeds(now);
             const uint32_t ledUs = (uint32_t)(monotonicMicros() - ledStartUs);
