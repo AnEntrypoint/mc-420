@@ -13,8 +13,8 @@ git archive HEAD dsp effects/home/faust src/dsp/remembered_math.h | tar -x -C "$
 cp test/faust-stage-diff/harness.cpp "$OUT/harness.cpp"
 for side in before after; do
   T="$OUT/$side"
-  faust -lang cpp $FLAGS_FAUST -cn AloopPreDsp -I "$T/dsp" -I "$T/effects/home/faust" "$T/dsp/aloop_pre.dsp" -o "$T/loop_pre.cpp"
-  faust -lang cpp $FLAGS_FAUST -cn AloopPostDsp -I "$T/dsp" -I "$T/effects/home/faust" "$T/dsp/aloop_post.dsp" -o "$T/loop_post.cpp"
+  (cd "$T" && faust -lang cpp $FLAGS_FAUST -cn AloopPreDsp -I dsp -I effects/home/faust dsp/aloop_pre.dsp -o loop_pre.cpp)
+  (cd "$T" && faust -lang cpp $FLAGS_FAUST -cn AloopPostDsp -I dsp -I effects/home/faust dsp/aloop_post.dsp -o loop_post.cpp)
   g++ $FLAGS_CXX -I "$T/src/dsp" -I "$T/effects/home/faust" -I "$T" -o "$T/render" "$OUT/harness.cpp"
 done
 C=test-audio-corpus/instruments
