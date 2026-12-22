@@ -67,13 +67,13 @@ export function statusView() {
   thisPage();
   detail().catch(() => null);
   return {
-    node: el('section.page', {},
+    node: el('section.page.status', {},
       el('div.status-beat', {}, beat.node),
       el('div.columns', {},
         el('section', {}, el('h2', {}, 'Levels'), Object.values(levels)),
         el('section', {}, el('h2', {}, 'Instrument'), el('dl', {}, Object.values(facts))),
         el('section', {}, el('h2', {}, 'Load'), cores, loopRoom, synth),
-        el('section', {}, el('h2', {}, 'This page'), el('dl', {}, Object.values(page)), el('label.setting-line', {}, el('span', {}, 'Move the beat on this screen'), el('span.slider', {}, trim, trimText)), el('p.hint', {}, 'If the beat here looks early or late against what you hear, move it until they meet.')))),
+        el('section', {}, el('h2', {}, 'This page'), el('dl', {}, Object.values(page)), el('label.stacked', {}, 'Move the beat on this screen', el('span.slider', {}, trim, trimText)), el('p.hint', {}, 'If the beat here looks early or late against what you hear, move it until they meet.')))),
     stop: () => stops.forEach((s) => s()),
   };
 }

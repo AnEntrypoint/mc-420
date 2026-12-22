@@ -34,7 +34,10 @@ async function putSample(kit, slot, file) {
 }
 
 function kitSheet(kit) {
-  sheet(kit.title + ' samples', (close) => el('div', {}, el('p.hint', {}, 'Choose a pad to put your own sound on it, or drop files here to fill pads in order. Any audio file the browser can play will do.'),
+  sheet(kit.title + ' samples', (close) => el('div', {}, el('div.row', {},
+    el('button', { onclick: async () => { close(); const title = await askText('Rename kit', kit.title, 'Rename'); if (title) call('kits.title', { kit: kit.kit, title }).then(() => toast('Renamed', undoAction())).catch(trouble); } }, 'Rename'),
+    el('button', { onclick: () => download('kit', kit.kit).catch(trouble) }, 'Download'),
+    kit.changed ? el('button', { onclick: () => { close(); call('kits.reset', { kit: kit.kit }).then(() => toast('Factory sounds are back. They play after the sound restarts.', undoAction())).catch(trouble); } }, 'Back to factory') : null), el('p.hint', {}, 'Choose a pad to put your own sound on it, or drop files here to fill pads in order. Any audio file the browser can play will do.'),
     el('div.grid.c5.kit', {
       ondragover: (e) => e.preventDefault(),
       ondrop: async (e) => { e.preventDefault(); const files = [...e.dataTransfer.files], first = +(e.target.closest('[data-slot]')?.dataset.slot ?? 0); close(); try { for (let i = 0; i < files.length && first + i < 25; i++) await putSample(kit.kit, first + i, files[i]); } catch (x) { trouble(x); } },

@@ -181,6 +181,16 @@ try {
   const sent = await get(up, { method: 'POST', body: wav(30000), headers: { 'content-length': 60044 } });
   const kit = JSON.parse(readFileSync(join(media, 'factory-kits/edm/kit.json'), 'utf8'));
   check('a sample lands in its slot', sent.status === 204 && kit.slots[3].name === 'My snare' && kit.slots[0].gain === 0.5, String(sent.status));
+  await three.call('kits.title', { kit: 'edm', title: 'My kit' });
+  check('a kit is renamed', (await three.call('kits.list'))[0].title === 'My kit');
+  const kitTar = await get(await three.call('ticket', { kind: 'kit', name: 'edm' }));
+  check('a kit downloads', kitTar.status === 200 && kitTar.body.includes('edm/kick.wav'));
+  await three.call('kits.reset', { kit: 'edm' });
+  const factory = (await three.call('kits.list'))[0];
+  check('a kit goes back to factory', factory.title === 'EDM' && factory.changed === false && factory.slots[3].file === '');
+  await three.call('undo');
+  await pause(200);
+  check('undo brings the changed kit back', (await three.call('kits.list'))[0].slots[3].name === 'My snare');
   const junk = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'junk' });
   check('a file that is not sound is refused', (await get(junk, { method: 'POST', body: 'not a wave file', headers: { 'content-length': 15 } })).status === 400);
   check('no upload is left behind', !readdirSync(run).some((n) => n.startsWith('portal-upload')));
