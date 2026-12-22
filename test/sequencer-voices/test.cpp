@@ -19,11 +19,14 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr int kKick = Sampler::BASE_NOTE;
 constexpr int kKeyC5 = 84;
 
+static void renderBlock(Sampler& s, std::vector<int>& out, const Sampler::TimedNote* notes, int count) {
+    float block[kFrames] = {};
+    s.renderInto(block, kFrames, notes, count);
+    for (const float v : block) out.push_back((int)std::lround(v * 32768.0f));
+}
+
 static void render(Sampler& s, std::vector<int>& out, int blocks) {
-    for (int b = 0; b < blocks; b++) {
-        out.resize(out.size() + kFrames, 0);
-        s.renderInto(out.data() + out.size() - kFrames, kFrames);
-    }
+    for (int b = 0; b < blocks; b++) renderBlock(s, out, nullptr, 0);
 }
 
 static void record(Sampler& s, int target, double hz, int frames, double phase) {
@@ -58,9 +61,9 @@ static void aTimedNoteStartsAtItsSample() {
     const int start = firstSound(reference);
     bool exact = start >= 0;
     for (int offset = 0; offset < kFrames; offset++) {
-        std::vector<int> out(kFrames, 0);
+        std::vector<int> out;
         const Sampler::TimedNote note{ offset, true, (uint8_t)kKick, 100 };
-        s->renderInto(out.data(), kFrames, &note, 1);
+        renderBlock(*s, out, &note, 1);
         render(*s, out, 200);
         exact = exact && firstSound(out) == start + offset;
         for (size_t i = 0; i + (size_t)offset < reference.size() && exact; i++) exact = std::abs(out[i + (size_t)offset] - reference[i]) <= 1;
@@ -174,6 +177,82 @@ static void synthNotesLeadByTheLookAhead() {
     expect(released, "a note begun on the synth ends on the synth after it is released");
 }
 
+static void repeatsOfALongDrumKeepTwoVoices() {
+    auto s = std::make_unique<Sampler>();
+    auto voices = std::make_unique<SequencerVoices>();
+    const int crash = Sampler::BASE_NOTE + 12;
+    record(*s, 12, 440.0, Sampler::DRUM_MAX, 0.0);
+    std::vector<int> alone;
+    s->pushEvent(Sampler::EV_NOTE_ON, crash, 127);
+    render(*s, alone, Sampler::DRUM_MAX / kFrames + 100);
+    const int natural = largestStep(alone);
+    int peak = 0;
+    for (const int v : alone) peak = std::max(peak, std::abs(v));
+
+    const double perSample = 140.0 / 60.0 / 48000.0;
+    voices->sequencer().setMode(PlayMode::Repeat);
+    voices->sequencer().moveDial(playLane(kArpPage, kArpRate), choiceCentre(8, kArpRates));
+    voices->sequencer().keyDown(crash, 127);
+    std::vector<int> out;
+    int most = 0, strikes = 0;
+    for (long long sample = 0; sample < 48000LL * 10; sample += kFrames) {
+        voices->run(loopAt((double)sample * perSample, perSample, sample == 0), kFrames, *s, (FakeSynth*)nullptr);
+        for (int i = 0; i < voices->noteCount(); i++) strikes += voices->notes()[i].on ? 1 : 0;
+        renderBlock(*s, out, voices->notes(), voices->noteCount());
+        most = std::max(most, s->activeVoices());
+    }
+    const int bound = 2 * natural + peak / Sampler::RETRIGGER_FADE + 2;
+    const int step = largestStep(out);
+    std::printf("INFO 1/32 repeats of a 2 s drum at 140 bpm for 10 s: %d strikes, at most %d voices, largest step %d (one hit alone %d, fade bound %d), %u steals\n",
+                strikes, most, step, natural, bound, s->voiceSteals());
+    expect(strikes >= 180 && most <= 2, "1/32 repeats of a 2 s drum for 10 s keep at most 2 voices");
+    expect(step <= bound, "the largest step at a retrigger stays within the 48-sample fade");
+}
+
+static void hatsChokeEachOther() {
+    auto s = std::make_unique<Sampler>();
+    record(*s, 10, 3000.0, 48000, 0.0);
+    record(*s, 6, 5000.0, 4800, 0.0);
+    std::vector<int> out;
+    s->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + 10, 127);
+    render(*s, out, 20);
+    s->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + 6, 127);
+    render(*s, out, 2);
+    const int both = s->activeVoices();
+    render(*s, out, 120);
+    expect(both == 1 && s->activeVoices() == 0, "a closed hat chokes the open hat within 48 samples");
+
+    s->setChokeKeys(0);
+    s->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + 10, 127);
+    render(*s, out, 20);
+    s->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + 6, 127);
+    render(*s, out, 2);
+    expect(s->activeVoices() == 2, "with the choke group off both hats ring");
+}
+
+static void heldKeysAreNeverStolen() {
+    auto s = std::make_unique<Sampler>();
+    record(*s, -1, 220.0, 96000, 0.0);
+    record(*s, 0, 300.0, 9000, 0.0);
+    std::vector<int> out;
+    for (int k = 0; k < Sampler::VOICES; k++) s->pushEvent(Sampler::EV_NOTE_ON, 60 + k, 100);
+    render(*s, out, 4);
+    const int held = s->activeVoices();
+    s->pushEvent(Sampler::EV_NOTE_ON, kKick, 100);
+    render(*s, out, 4);
+    expect(held == Sampler::VOICES && s->activeVoices() == Sampler::VOICES && s->refusedNotes() == 1,
+           "with every voice a held key a new note is refused, not stolen");
+    s->pushEvent(Sampler::EV_NOTE_OFF, 60, 0);
+    render(*s, out, 1);
+    s->pushEvent(Sampler::EV_NOTE_ON, kKick, 100);
+    render(*s, out, 1);
+    expect(s->voiceSteals() == 1 && s->voiceCuts() == 0 && s->activeVoices() == Sampler::VOICES,
+           "a released key is stolen first and fades out in a tail slot");
+    for (int k = 1; k < Sampler::VOICES; k++) s->pushEvent(Sampler::EV_NOTE_OFF, 60 + k, 0);
+    render(*s, out, 400);
+    expect(s->activeVoices() == 0, "every voice ends after its release");
+}
+
 static void freePlayRunsNothing() {
     auto s = std::make_unique<Sampler>();
     auto voices = std::make_unique<SequencerVoices>();
@@ -187,6 +266,9 @@ int main() {
     clearingDrumsUnderGrainsIsSafe();
     synthNotesLeadByTheLookAhead();
     freePlayRunsNothing();
+    repeatsOfALongDrumKeepTwoVoices();
+    hatsChokeEachOther();
+    heldKeysAreNeverStolen();
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

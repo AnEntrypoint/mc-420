@@ -50,7 +50,7 @@ struct Rig {
     Zones zones;
     std::vector<float> in = std::vector<float>(kFrames), sum = in;
     std::vector<double> phase = std::vector<double>(kFrames);
-    std::vector<int> samplerOut = std::vector<int>(kFrames);
+    std::vector<float> samplerOut = std::vector<float>(kFrames);
     double masterPhase = 0.0;
     float masterLen = 0.0f;
     long clock = 0;
@@ -77,7 +77,7 @@ struct Rig {
         }
         const LoopEngine::Inputs inputs{ in.data(), phase.data(), clearing ? 1.0f : 0.0f, punch, punch, masterLen, 0.0f, masterLen > 0.0f ? 4.0f : 16.0f, 0.0f };
         loops->compute(kFrames, inputs, sum.data(), nullptr);
-        std::fill(samplerOut.begin(), samplerOut.end(), 0);
+        std::fill(samplerOut.begin(), samplerOut.end(), 0.0f);
         sampler->renderInto(samplerOut.data(), kFrames);
     }
 
@@ -211,7 +211,7 @@ bool samplersSoundAlike(Rig& a, Rig& b) {
                 rig->block(0);
             }
             if (a.samplerOut != b.samplerOut) return false;
-            for (const int v : a.samplerOut) sounded = sounded || v != 0;
+            for (const float v : a.samplerOut) sounded = sounded || v != 0.0f;
         }
     }
     return sounded;
@@ -427,7 +427,7 @@ int main(int argc, char** argv) {
                 for (const int n : notes) rig2.sampler->pushEvent(Sampler::EV_NOTE_ON, n, 127);
                 for (int i = 0; i < blocks; i++) {
                     rig2.block(0);
-                    for (const int v : rig2.samplerOut) peak = std::max(peak, std::abs(v));
+                    for (const float v : rig2.samplerOut) peak = std::max(peak, (int)std::lround(32768.0f * std::fabs(v)));
                 }
                 for (const int n : notes) rig2.sampler->pushEvent(Sampler::EV_NOTE_OFF, n, 0);
                 return peak;

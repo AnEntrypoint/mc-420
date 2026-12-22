@@ -27,7 +27,7 @@ int sineSample(long n) {
 }
 
 void settle(Sampler& s) {
-    std::vector<int> scratch(kBlock, 0);
+    std::vector<float> scratch(kBlock, 0.0f);
     s.renderInto(scratch.data(), kBlock);
 }
 
@@ -64,16 +64,16 @@ struct Event { double at; Sampler::EvType type; int note; int vel; };
 std::vector<double> render(Sampler& s, double seconds, const std::vector<Event>& events) {
     const int frames = static_cast<int>(seconds * kSR);
     std::vector<double> y(frames, 0.0);
-    std::vector<int> buf(kBlock, 0);
+    std::vector<float> buf(kBlock, 0.0f);
     size_t next = 0;
     for (int pos = 0; pos + kBlock <= frames; pos += kBlock) {
         while (next < events.size() && events[next].at * kSR <= pos) {
             s.pushEvent(events[next].type, events[next].note, events[next].vel);
             next++;
         }
-        std::fill(buf.begin(), buf.end(), 0);
+        std::fill(buf.begin(), buf.end(), 0.0f);
         s.renderInto(buf.data(), kBlock);
-        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i] / 32768.0;
+        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i];
     }
     return y;
 }

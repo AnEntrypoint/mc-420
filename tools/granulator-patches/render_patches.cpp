@@ -110,7 +110,7 @@ void chordBlock(int pos, std::vector<int>& out) {
 }
 
 void loadChord(aloop::Sampler& s) {
-    std::vector<int> scratch(kBlock, 0);
+    std::vector<float> scratch(kBlock, 0.0f);
     std::vector<int> in(kBlock);
     s.pushEvent(aloop::Sampler::EV_REC_START, -1, 0);
     s.renderInto(scratch.data(), kBlock);
@@ -164,7 +164,7 @@ Metrics renderPatch(const Patch& p) {
     const int freezeAt = p.freeze ? kSnapshotFrames : kHeldFrames;
     bool frozen = false;
     std::vector<double> y(kHeldFrames, 0.0);
-    std::vector<int> buf(kBlock, 0);
+    std::vector<float> buf(kBlock, 0.0f);
     std::vector<int> in(kBlock, 0);
     for (int pos = 0; pos < kHeldFrames; pos += kBlock) {
         if (!frozen && pos >= freezeAt) {
@@ -175,9 +175,9 @@ Metrics renderPatch(const Patch& p) {
             chordBlock(pos, in);
             s.feedLiveGrainSource(in.data(), kBlock);
         }
-        std::fill(buf.begin(), buf.end(), 0);
+        std::fill(buf.begin(), buf.end(), 0.0f);
         s.renderInto(buf.data(), kBlock);
-        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i] / 32768.0;
+        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i];
     }
 
     const size_t winStart = p.freeze ? static_cast<size_t>(freezeAt) : 0;

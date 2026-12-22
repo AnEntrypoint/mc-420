@@ -78,7 +78,7 @@ struct Desk {
     }
     void step() {
         grid->followPattern(&voices->sequencer(), *params, sampler.get(), nullptr);
-        int out[kFrames] = {};
+        float out[kFrames] = {};
         BeatSource now;
         now.haveLoop = true;
         now.loopJustCreated = block == 0;
@@ -88,7 +88,7 @@ struct Desk {
         voices->run(now, kFrames, *sampler, (SurgeSynth*)nullptr);
         for (int i = 0; i < voices->noteCount(); i++) (voices->notes()[i].on ? strikes : endings)++;
         sampler->renderInto(out, kFrames, voices->notes(), voices->noteCount());
-        for (int v : out) loudest = std::max(loudest, std::fabs((double)v));
+        for (const float v : out) loudest = std::max(loudest, 32768.0 * std::fabs((double)v));
         block++;
     }
     void wait(unsigned milliseconds) { run((double)milliseconds * 48.0 / kBeatFrames); }

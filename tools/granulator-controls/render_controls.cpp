@@ -59,7 +59,7 @@ void fft(std::vector<std::complex<double>>& a) {
 }
 
 void loadSource(aloop::Sampler& s) {
-    std::vector<int> scratch(kBlock, 0);
+    std::vector<float> scratch(kBlock, 0.0f);
     std::vector<int> in(kBlock);
     s.pushEvent(aloop::Sampler::EV_REC_START, -1, 0);
     s.renderInto(scratch.data(), kBlock);
@@ -86,11 +86,11 @@ std::vector<double> render(const Setting& st, float transposeCents) {
     s.setGrainPitchQuantize(0);
     s.pushEvent(aloop::Sampler::EV_NOTE_ON, 60, 127);
     std::vector<double> y(kHeldFrames, 0.0);
-    std::vector<int> buf(kBlock, 0);
+    std::vector<float> buf(kBlock, 0.0f);
     for (int pos = 0; pos < kHeldFrames; pos += kBlock) {
-        std::fill(buf.begin(), buf.end(), 0);
+        std::fill(buf.begin(), buf.end(), 0.0f);
         s.renderInto(buf.data(), kBlock);
-        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i] / 32768.0;
+        for (int i = 0; i < kBlock; i++) y[pos + i] = buf[i];
     }
     return std::vector<double>(y.begin() + kSettleFrames, y.end());
 }
