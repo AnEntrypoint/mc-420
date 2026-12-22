@@ -3,6 +3,7 @@
 
 #include "apc_leds.h"
 
+#include <bitset>
 #include <cstdint>
 
 namespace aloop {
@@ -21,7 +22,14 @@ public:
 
     static bool covers(int note) { return note >= 0 && note < kApcRows * kApcCols && note != kApcPadGateMod; }
 
+    bool takesRelease(int note) {
+        const bool taken = covers(note) && pressed_.test((size_t)note);
+        if (taken) pressed_.reset((size_t)note);
+        return taken;
+    }
+
     bool press(int note, uint32_t& passkey) {
+        if (covers(note)) pressed_.set((size_t)note);
         for (int digit = 0; digit < 10; digit++) {
             if (kPasskeyPadNotes[digit] != note) continue;
             entered_ = entered_ * 10 + (uint32_t)digit;
@@ -43,6 +51,7 @@ private:
     bool active_ = false;
     uint32_t entered_ = 0;
     int count_ = 0;
+    std::bitset<kApcRows * kApcCols> pressed_;
 };
 
 }

@@ -55,7 +55,9 @@ struct FakeKernel final : BleKernel {
         return fd;
     }
     std::vector<bool> raised;
-    bool raiseSecurity(int fd, bool againstEavesdroppers) override { raised.push_back(againstEavesdroppers); fds[fd].securityPending = true; return true; }
+    bool raiseSecurity(int fd, bool againstEavesdroppers) override { raised.push_back(againstEavesdroppers); fds[fd].securityPending = !savedKeysWork; return true; }
+    bool savedKeysWork = false;
+    bool linkEncrypted(int fd) override { return fds[fd].open && !fds[fd].securityPending; }
     int connectionHandle(int, const BleAddress&) override { return -ENOTCONN; }
     long send(int fd, const uint8_t* p, size_t n) override {
         Endpoint& e = fds[fd];
@@ -524,6 +526,7 @@ static void testCentral() {
     settle(c, k, s, now);
     expect("the keyboard's long-term key is kept for the next boot", c.bonds().at(c.bonds().find(kb)).hasLtk);
 
+    k.savedKeysWork = true;
     for (int drop = 0; drop < 2; drop++) {
         k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceDisconnected, 0, gone));
         settle(c, k, s, now);
@@ -705,10 +708,92 @@ static void testPasskeys() {
         ltk.resize(1 + kMgmtLtkRecordBytes, 7);
         b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, ltk));
         b.run();
-        b.seen.clear();
         const bool keyed = b.c.bonds().at(0).hasLtk;
-        b.event(kMgmtEvDeviceDisconnected, { kMgmtDisconnectAuthFailure });
-        expect("a keyboard that lost our key is paired again by itself", keyed && b.c.bonds().size() == 1 && !b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtAddDevice));
+        const uint8_t firstByte = b.c.bonds().at(0).ltk[8];
+        std::vector<uint8_t> forged = ltk;
+        forged[8] = 2;
+        for (size_t i = 16; i < forged.size(); i++) forged[i] = 9;
+        b.seen.clear();
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, forged));
+        b.run();
+        expect("a new key for a remembered keyboard outside pairing is refused, its link closed and the saved key kept", keyed && b.c.bonds().at(0).ltk[8] == firstByte && b.s.downs == 1 && contains(b.seen, kMgmtLoadLongTermKeys));
+        const int impostor = b.k.make();
+        b.k.accepts.push_back({ impostor, b.kb });
+        b.k.inject(impostor, { kAttMtuResponse, 185, 0 });
+        b.k.inject(impostor, notification(blePacket(10, { 0x90, 60, 100 })));
+        b.run();
+        expect("a remembered keyboard must encrypt with its saved key before anything it sends is read", b.k.raised.size() == 1 && b.k.fds[impostor].sent.empty() && b.s.ups == 1 && b.s.delivered.empty());
+        b.seen.clear();
+        for (int refusal = 0; refusal < kBleKeyRefusalsBeforeGivingUp; refusal++) b.event(kMgmtEvDeviceDisconnected, { kMgmtDisconnectAuthFailure });
+        expect("a keyboard that lost our key is never paired without the player: it is left alone after three refusals", b.c.bonds().size() == 1 && b.c.bonds().at(0).hasLtk && !contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtRemoveDevice));
+        b.seen.clear();
+        b.choose("SMK-37 Pro_BLE");
+        expect("the pairing gesture drops the old key and pairs it again", !b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtAddDevice) && b.c.pairing() == BlePairing::Connecting);
+        std::vector<uint8_t> legacyTheirs = ltk, legacyOurs = ltk;
+        legacyTheirs[8] = 0; legacyTheirs[9] = 1; legacyTheirs[20] = 0x55;
+        legacyOurs[8] = 0; legacyOurs[9] = 0; legacyOurs[20] = 0x66;
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, legacyTheirs));
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvNewLongTermKey, 0, legacyOurs));
+        b.run();
+        expect("of the two keys of an older keyboard the one we connect with is kept", b.c.bonds().at(0).hasLtk && b.c.bonds().at(0).ltk[12] == 0x55);
+    }
+    {
+        PairingBench b;
+        b.choose("Some Keyboard");
+        Peripheral p;
+        const int fd = b.connect(p, 2);
+        b.seen.clear();
+        b.c.cancelPairing();
+        b.run();
+        const bool dropped = !b.k.fds[fd].open && contains(b.seen, kMgmtRemoveDevice) && contains(b.seen, kMgmtUnpairDevice) && b.c.status().radio == BleRadio::Unpowered;
+        const int later = b.k.make();
+        b.k.accepts.push_back({ later, b.kb });
+        b.run();
+        expect("a cancelled keyboard is dropped, removed and not let back in", dropped && !b.k.fds[later].open && b.c.bonds().size() == 0 && b.s.ups == 0);
+    }
+    {
+        PairingBench b;
+        b.choose("Some Keyboard");
+        b.event(kMgmtEvUserPasskeyRequest);
+        for (int again = 0; again < 4; again++) {
+            b.now += 25 * kBleSecond;
+            b.event(kMgmtEvUserPasskeyRequest);
+        }
+        expect("a keyboard that keeps asking cannot hold the grid past 90 s", b.c.pairing() == BlePairing::Failed);
+    }
+    {
+        PairingBench b;
+        parseBleAddress("5A:11:22:33:44:55", kMgmtAddressLeRandom, b.kb);
+        b.choose("Some Keyboard");
+        expect("a keyboard with a changing address is connected by pairing it", isResolvablePrivateAddress(b.kb) && contains(b.seen, kMgmtPairDevice) && !contains(b.seen, kMgmtAddDevice));
+        b.k.inject(b.k.mgmt, complete(kMgmtPairDevice, 0, addressBytes(b.kb), 0x04));
+        b.run();
+        expect("a refused connection fails the pairing at once", b.c.pairing() == BlePairing::Failed);
+    }
+    {
+        PairingBench b;
+        b.choose("SMK-37 Pro_BLE");
+        Peripheral p;
+        b.connect(p);
+        b.event(kMgmtEvDeviceDisconnected, { 1 });
+        const bool scanning = b.c.nextWakeUs() < INT64_MAX;
+        bleRequests().forget(b.c.status().keyboards[0]);
+        BleAddress gone = b.kb;
+        b.c.forget(gone, b.now, b.s);
+        b.run();
+        b.now += kBleFastReconnectUs + kBleSecond;
+        b.run();
+        expect("an unpowered radio leaves no deadline behind, so the control loop sleeps", scanning && b.c.nextWakeUs() == INT64_MAX);
+        RadioPad pad(true);
+        pad.showResult(true, 1000);
+        expect("the pairing result light is timed once and then sleeps", pad.msUntilLightChange(2000) == 2000 && pad.msUntilLightChange(4000) == UINT_MAX);
+        PasskeyPad keys;
+        keys.show(true);
+        uint32_t passkey = 0;
+        const bool before = keys.takesRelease(34);
+        keys.press(34, passkey);
+        keys.show(false);
+        expect("the passkey pads take only the releases of their own presses", !before && keys.takesRelease(34) && !keys.takesRelease(34));
     }
     BleRequests r;
     int pairs = 0, cancels = 0;

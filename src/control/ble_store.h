@@ -39,6 +39,7 @@ struct BleBond {
     uint16_t timeoutUnits = kBleSupervisionTimeoutUnits;
     uint32_t lastUsed = 0;
     uint8_t earlyDrops = 0;
+    uint8_t keyRefusals = 0;
     bool hasLtk = false;
     uint8_t ltk[kMgmtLtkRecordBytes - 7] = {};
     bool hasIrk = false;
