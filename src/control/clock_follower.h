@@ -4,18 +4,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <numeric>
 
 namespace aloop {
 
 constexpr int kClockPulsesPerBeat = 24;
+constexpr int kBarBeats = 4;
+constexpr int64_t kBarPulses = (int64_t)kBarBeats * kClockPulsesPerBeat;
 
 struct ClockTimeline {
     bool    valid     = false;
     double  beat      = 0.0;
     int64_t atMicros  = 0;
     double  bpm       = 120.0;
-    double  loopBeats = 16.0;
 
     double pulseAt(int64_t micros) const {
         return (beat + (double)(micros - atMicros) * 1e-6 * bpm / 60.0) * kClockPulsesPerBeat;
@@ -26,13 +26,6 @@ struct ClockTimeline {
     double pulseMicros() const { return 60.0e6 / bpm / kClockPulsesPerBeat; }
 };
 
-inline int64_t restartPulses(double loopBeats) {
-    constexpr int kBar = 4, kLongest = 16;
-    const int beats = std::max(1, (int)std::lround(loopBeats));
-    if (beats >= kLongest && beats % kLongest == 0) return (int64_t)kLongest * kClockPulsesPerBeat;
-    return (int64_t)std::lcm(beats, kBar) * kClockPulsesPerBeat;
-}
-
 class ClockFollower {
 public:
     enum class Send { Nothing, Tick, RestartAndTick };
@@ -41,15 +34,12 @@ public:
     static constexpr double kSlowestInterval = 3.0 / 2.0;
     static constexpr double kSteerablePulses = kClockPulsesPerBeat;
 
+    void setLeadMicros(int64_t leadMicros) { m_leadMicros = leadMicros; }
+
     int64_t deadline(const ClockTimeline& line, int64_t now) {
         if (!m_primed) prime(line, now);
         if (std::fabs(line.pulseAt(now) - (double)m_next) > kSteerablePulses + 1.0) relocate(line, now);
-        const int64_t top = restartPulses(line.loopBeats);
-        if (top != m_top) {
-            m_top = top;
-            if (m_playing && floorMod(m_startPulse, m_top) != 0) m_aligned = false;
-        }
-        const double due = line.microsOfPulse((double)m_next);
+        const double due = line.microsOfPulse((double)m_next) - (double)m_leadMicros;
         if (m_lastMicros < 0) return (int64_t)std::ceil(due);
         const double interval = line.pulseMicros();
         const double soonest = (double)m_lastMicros + interval * kFastestInterval;
@@ -58,7 +48,7 @@ public:
     }
 
     Send due() const {
-        return (!m_playing || !m_aligned) && floorMod(m_next, m_top) == 0 ? Send::RestartAndTick : Send::Tick;
+        return (!m_playing || !m_aligned) && floorMod(m_next, kBarPulses) == 0 ? Send::RestartAndTick : Send::Tick;
     }
 
     void sent(Send what, int64_t now) {
@@ -74,12 +64,12 @@ public:
 
     bool playing() const { return m_playing; }
     uint32_t restarts() const { return m_restarts; }
+    int64_t startPulse() const { return m_startPulse; }
 
 private:
     static int64_t floorMod(int64_t a, int64_t b) { return ((a % b) + b) % b; }
 
     void prime(const ClockTimeline& line, int64_t now) {
-        m_top = restartPulses(line.loopBeats);
         m_next = (int64_t)std::floor(line.pulseAt(now)) + 1;
         m_primed = true;
     }
@@ -94,8 +84,8 @@ private:
     bool     m_aligned = true;
     int64_t  m_next = 0;
     int64_t  m_startPulse = 0;
-    int64_t  m_top = 16 * kClockPulsesPerBeat;
     int64_t  m_lastMicros = -1;
+    int64_t  m_leadMicros = 0;
     uint32_t m_restarts = 0;
 };
 

@@ -16,6 +16,9 @@ on:
       - 'test/remote-midi/**'
       - 'src/control/remote_midi.h'
       - 'src/control/remote_control.cpp'
+      - 'src/control/remote_control.h'
+      - 'src/control/control_loop.h'
+      - 'src/control/controller_registry.h'
       - 'src/dsp/seam_correction.h'
       - 'src/dsp/playback_pacing.h'
       - 'src/dsp/duplex_servo.h'
@@ -76,6 +79,9 @@ on:
       - 'test/remote-midi/**'
       - 'src/control/remote_midi.h'
       - 'src/control/remote_control.cpp'
+      - 'src/control/remote_control.h'
+      - 'src/control/control_loop.h'
+      - 'src/control/controller_registry.h'
       - 'src/dsp/seam_correction.h'
       - 'src/dsp/playback_pacing.h'
       - 'src/dsp/duplex_servo.h'
@@ -160,7 +166,7 @@ jobs:
       - name: Duplex servo holds 256 at 64-frame KO2 periods over a 1024-frame ring
         run: sh test/duplex-period/run.sh
 
-      - name: Remote MIDI verb turns UDP datagrams into controller bytes
+      - name: Remote MIDI verb turns UDP datagrams into controller bytes, answered when they arrive
         run: sh test/remote-midi/run.sh
 
       - name: Click-free seams stay within the tone step
@@ -196,7 +202,7 @@ jobs:
       - name: Adaptive playback gate - KO2 stalls near the fixed 960 xruns, Pi 5 pattern at the 192 floor, decay after stalls
         run: sh test/playback-pacing/run.sh
 
-      - name: KO2 receives MIDI clock on fake card lists
+      - name: KO2 and DIN MIDI interfaces receive MIDI clock on fake card lists
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o clock-routing test/clock-routing/test.cpp
           ./clock-routing

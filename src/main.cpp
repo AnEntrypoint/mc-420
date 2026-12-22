@@ -10,6 +10,9 @@
 #include "control/apc_grid.h"
 #include "control/remote_control.h"
 #include "control/midi_clock.h"
+#include "control/clock_routing.h"
+#include "control/controller_registry.h"
+#include "control/control_loop.h"
 #include "display/display.h"
 #include "storage/usb_recorder.h"
 
@@ -47,7 +50,28 @@ CoreLayout defaultCoreLayout(int cores) {
 }
 
 int g_controlCore = 0;
-constexpr int kControlLoopHz = 5;
+constexpr int64_t kControlTickMicros = 200000;
+constexpr uint64_t kTicksPerRouteFollow = 10;
+int64_t g_midiClockLeadMicros = 0;
+
+aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
+    aloop::MidiClockWiring wiring;
+    wiring.timeline = [&link] {
+        const aloop::LinkSnapshot s = link.audioRead();
+        aloop::ClockTimeline line;
+        line.valid = s.phaseValid;
+        line.beat = s.beat;
+        line.atMicros = s.captureMicros;
+        line.bpm = s.bpm;
+        return line;
+    };
+    wiring.controlSurfaceCard = aloop::controlSurfaceCard;
+    wiring.ko2Card = [] { return aloop::cardIndexNamed(aloop::ko2DeviceMatchConfig()); };
+    wiring.outputs = [](int surfaceCard, int ko2Card) {
+        return aloop::clockOutputPorts(aloop::clockOutputCards(ko2Card, surfaceCard, 8, aloop::cardIsKnownController));
+    };
+    return wiring;
+}
 
 bool linkMulticastRouted() {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -154,6 +178,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " instrument_periods = %d", &v) == 1) cfg.instrumentPeriods = v;
         else if (sscanf(line, " hardware_watchdog = %199s", s) == 1) cfg.hardwareWatchdog = s;
         else if (sscanf(line, " midi_clock = %d", &v) == 1) cfg.midiClockOut = (v != 0);
+        else if (sscanf(line, " midi_clock_lead_us = %d", &v) == 1) g_midiClockLeadMicros = v;
         else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
             cfg.linkEnabled = (strcmp(s, "true") == 0 || strcmp(s, "1") == 0 ||
@@ -236,6 +261,7 @@ int main(int argc, char** argv) {
         midiThread.join();
         return 1;
     }
+    if (audio.usbRecorder()) audio.usbRecorder()->start();
 
     std::thread linkStarter([&link, &cfg] {
         if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
@@ -251,7 +277,8 @@ int main(int argc, char** argv) {
     remote.start(4446, cfg.remoteToken);
 
     aloop::MidiClock midiClock;
-    if (cfg.midiClockOut) midiClock.start(&link, cfg.rtPriority);
+    midiClock.setLeadMicros(g_midiClockLeadMicros);
+    if (cfg.midiClockOut) midiClock.start(clockWiringFor(link), cfg.rtPriority);
 
     aloop::Displays displays;
     g_displayCfg.core = g_controlCore;
@@ -260,10 +287,11 @@ int main(int argc, char** argv) {
     printf("[aloop] ready.\n");
     aloop::bootMark("control ready");
     bool firstAudioReported = false;
-    int routeFollowLoops = 0;
+    uint64_t ticksSinceRouteFollow = 0;
     int recordedBeatsSlot = -1;
 
-    while (g_run.load()) {
+    aloop::ControlLoop control(kControlTickMicros);
+    control.onTick([&](uint64_t ticks) {
         if (!firstAudioReported && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) != 0) {
             firstAudioReported = true;
             aloop::bootMark("first audio block", aloop::firstAudioBlockNs().load());
@@ -273,17 +301,18 @@ int main(int argc, char** argv) {
         link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
         link.controlTick();
         watchdog.controlTick();
-        telem.publish();
-        remote.poll();
+        telem.refreshStatusFile();
         if (g_tapDumpRequested.exchange(false))
             fprintf(stderr, "[tap] %s %s\n", kDebugTapPath, aloop::AudioThread::dumpDebugTap(kDebugTapPath) ? "written" : "not written");
-        if (audio.usbRecorder()) audio.usbRecorder()->poll();
-        if (++routeFollowLoops >= 2 * kControlLoopHz) {
-            routeFollowLoops = 0;
+        ticksSinceRouteFollow += ticks;
+        if (ticksSinceRouteFollow >= kTicksPerRouteFollow) {
+            ticksSinceRouteFollow = 0;
             audio.followInstrumentRoute();
         }
-        usleep(1000000 / kControlLoopHz);
-    }
+    });
+    control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
+    control.onReadable(remote.fd(), [&remote] { remote.poll(); });
+    control.runWhile(g_run);
 
     printf("[aloop] shutting down.\n");
     watchdog.stopCleanly();

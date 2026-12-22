@@ -10,6 +10,8 @@ on:
       - 'test/hardware/verify-transport-stays-running.js'
       - 'test/hardware/verify-peer-follows-loop.js'
       - 'src/control/telemetry.cpp'
+      - 'src/control/telemetry.h'
+      - 'src/control/control_loop.h'
       - 'src/control/json_number.h'
       - 'test/telemetry-json/**'
       - 'src/link/link_bridge.cpp'
@@ -50,6 +52,10 @@ jobs:
           set -o pipefail
           g++ -std=c++17 -Wall -Wextra -Werror -o "$RUNNER_TEMP/nonfinite-harness" test/telemetry-json/nonfinite-harness.cpp
           "$RUNNER_TEMP/nonfinite-harness" | node test/telemetry-json/verify-nonfinite.js
+      - name: Status queries are answered when they arrive, status.json is written at most once a second
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -o "$RUNNER_TEMP/query-harness" test/telemetry-json/query-harness.cpp src/control/telemetry.cpp
+          "$RUNNER_TEMP/query-harness"
 
   hardware-verifiers:
     runs-on: ubuntu-latest

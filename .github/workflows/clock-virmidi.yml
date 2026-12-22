@@ -1,0 +1,30 @@
+name: clock-virmidi
+
+on:
+  push:
+    paths:
+      - 'src/control/midi_clock.cpp'
+      - 'src/control/midi_clock.h'
+      - 'src/control/clock_follower.h'
+      - 'src/control/clock_routing.h'
+      - 'src/control/controller_registry.h'
+      - 'test/clock-virmidi/**'
+      - '.github/workflows/clock-virmidi.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  virmidi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ALSA headers, aconnect and the virtual MIDI module
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libasound2-dev alsa-utils "linux-modules-extra-$(uname -r)"
+      - name: Clock and transport from MidiClock arrive through a virtual rawmidi port
+        run: sh test/clock-virmidi/run.sh
