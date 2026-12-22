@@ -2,6 +2,7 @@
 #define ALOOP_USB_RECORDER_H
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -23,7 +24,9 @@ public:
     uint64_t overruns() const { return m_overruns.load(std::memory_order_relaxed); }
 
 private:
+    static constexpr std::chrono::milliseconds kMountCheckPeriod{1000};
     bool isMounted() const;
+    bool mountedNow();
     int effectiveChunkCount() const;
     bool beginRecording();
     void endRecording(const char* reason);
@@ -45,6 +48,8 @@ private:
     std::atomic<uint64_t> m_overruns{0};
 
     std::atomic<bool> m_recording{false};
+    bool m_mounted = false;
+    std::chrono::steady_clock::time_point m_nextMountCheck{};
     int m_fd = -1;
     int m_chunkIndex = 0;
     int m_effectiveChunkCount = 0;

@@ -10,9 +10,35 @@
 #include <cstring>
 #include <algorithm>
 
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 namespace aloop {
 
 namespace {
+
+constexpr float kInt16FullScale = 32767.0f;
+
+void clampToInt16(const float* src, int16_t* dst, size_t n) {
+    size_t i = 0;
+#if defined(__ARM_NEON)
+    const float32x4_t floor = vdupq_n_f32(-1.0f), ceiling = vdupq_n_f32(1.0f);
+    for (; i + 8 <= n; i += 8) {
+        const float32x4_t a = vminq_f32(vmaxq_f32(vld1q_f32(src + i), floor), ceiling);
+        const float32x4_t b = vminq_f32(vmaxq_f32(vld1q_f32(src + i + 4), floor), ceiling);
+        const int16x4_t lo = vmovn_s32(vcvtq_s32_f32(vmulq_n_f32(a, kInt16FullScale)));
+        const int16x4_t hi = vmovn_s32(vcvtq_s32_f32(vmulq_n_f32(b, kInt16FullScale)));
+        vst1q_s16(dst + i, vcombine_s16(lo, hi));
+    }
+#endif
+    for (; i < n; i++) {
+        float s = src[i];
+        if (s > 1.0f) s = 1.0f;
+        else if (s < -1.0f) s = -1.0f;
+        dst[i] = (int16_t)(s * kInt16FullScale);
+    }
+}
 
 bool mkdirRecursive(const std::string& path) {
     std::string cur;
@@ -77,19 +103,8 @@ void UsbRecorder::pushBlock(const float* samples, int n) {
     }
     uint64_t start = w % m_ringCapacity;
     uint64_t firstPiece = std::min((uint64_t)n, m_ringCapacity - start);
-    for (uint64_t i = 0; i < firstPiece; i++) {
-        float s = samples[i];
-        if (s > 1.0f) s = 1.0f;
-        else if (s < -1.0f) s = -1.0f;
-        m_ring[(size_t)(start + i)] = (int16_t)(s * 32767.0f);
-    }
-    uint64_t secondPiece = (uint64_t)n - firstPiece;
-    for (uint64_t i = 0; i < secondPiece; i++) {
-        float s = samples[firstPiece + i];
-        if (s > 1.0f) s = 1.0f;
-        else if (s < -1.0f) s = -1.0f;
-        m_ring[(size_t)i] = (int16_t)(s * 32767.0f);
-    }
+    clampToInt16(samples, &m_ring[(size_t)start], (size_t)firstPiece);
+    clampToInt16(samples + firstPiece, m_ring, (size_t)((uint64_t)n - firstPiece));
     m_writeCount.store(w + (uint64_t)n, std::memory_order_release);
 }
 
@@ -218,8 +233,17 @@ bool UsbRecorder::drainToFile() {
     return true;
 }
 
+bool UsbRecorder::mountedNow() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= m_nextMountCheck) {
+        m_mounted = isMounted();
+        m_nextMountCheck = now + kMountCheckPeriod;
+    }
+    return m_mounted;
+}
+
 void UsbRecorder::poll() {
-    bool mounted = isMounted();
+    bool mounted = mountedNow();
     bool wasRecording = m_recording.load(std::memory_order_relaxed);
     if (mounted && !wasRecording) {
         if (beginRecording()) m_recording.store(true, std::memory_order_relaxed);
@@ -230,6 +254,7 @@ void UsbRecorder::poll() {
     }
     if (m_recording.load(std::memory_order_relaxed)) {
         if (!drainToFile()) {
+            m_nextMountCheck = {};
             endRecording("write failed");
             m_recording.store(false, std::memory_order_relaxed);
             m_readCount.store(m_writeCount.load(std::memory_order_acquire), std::memory_order_release);
