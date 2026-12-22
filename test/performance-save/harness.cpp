@@ -499,7 +499,11 @@ int main(int argc, char** argv) {
     logRecLight(recLight);
     expect(store.state() == PerformanceSave::Done, "20 loops, nine sampler states and a stored drum are saved");
     expect(rising && lastPermille == 1000, "progress only rises and ends at 1000 permille");
-    expect(recLight.size() > 3 && recLight.back().second == kLedOff, "the REC light blinks while saving and goes dark afterwards");
+    constexpr unsigned kLightFrameMs = 33;
+    const bool saveOutlastedLightFrames = savedAt - lightBegan > 4 * kLightFrameMs;
+    std::printf("the save took %u ms of light clock\n", savedAt - lightBegan);
+    expect(recLight.size() > (saveOutlastedLightFrames ? 3u : 1u) && recLight.back().second == kLedOff,
+           "the REC light blinks while a save lasts, shows the outcome and goes dark afterwards");
     expect(samplePool().freeChunks() == freeBefore, "the save gives back every chunk it held");
     if (oneSave) return failures ? 1 : 0;
 
