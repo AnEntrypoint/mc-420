@@ -110,7 +110,7 @@ fat_get() {
 }
 
 default_runlevel_regex() {
-  local ovl_dir=$work_dir/apkovl svc_path svc declared names=()
+  local ovl_dir=$work_dir/apkovl svc_path svc declared announced messages=() names=()
   [ -f "$work_dir/aloop.apkovl.tar.gz" ] || return 0
   mkdir -p "$ovl_dir"
   tar -xzf "$work_dir/aloop.apkovl.tar.gz" -C "$ovl_dir" --no-same-owner --no-same-permissions 2>/dev/null
@@ -119,10 +119,13 @@ default_runlevel_regex() {
     svc=${svc_path##*/}
     declared=$(sed -n "s/^name=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" "$ovl_dir/etc/init.d/$svc" 2>/dev/null | head -n 1)
     names+=("${declared:-$svc}")
+    messages+=("Starting ${declared:-$svc}")
+    announced=$(sed -n 's/^[[:space:]]*ebegin "\([^"$]*\)".*/\1/p' "$ovl_dir/etc/init.d/$svc" 2>/dev/null | grep -v '^Stopping' | head -n 1)
+    [ -z "$announced" ] || messages+=("$(printf '%s' "$announced" | sed 's/[][\.*^$+?(){}|]/\\&/g')")
   done
   [ "${#names[@]}" -gt 0 ] || return 0
   printf '%s\n' "${names[@]}" > "$log_dir/default-runlevel-services.txt"
-  printf '\\* Starting (%s)( |\\.|$)' "$(IFS='|'; printf '%s' "${names[*]}")"
+  printf '\\* (%s)( |\\.|$)' "$(IFS='|'; printf '%s' "${messages[*]}")"
 }
 
 reached_label="nothing"
