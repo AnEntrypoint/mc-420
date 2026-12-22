@@ -1770,3 +1770,27 @@ The stalls are this desktop's own; how many a Pi has is still to be read there. 
 | 0a85024e, this rule | 4 | 0 | 8.8 to 9.1 ms |
 
 A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 1.5 dropouts a minute. Two more sessions of the fix and four of the old build also had 0 dropouts, but the host lost capture audio during them, so their latency is not used. `test/playback-pacing`: 0 xruns held by the ring against 135,206 paced.
+
+## ADR-101 — No state of a Pi waits for a hand on its power (2026-12-22, specs/queue/mc-420.md item 0)
+
+**Context.** A panic, a hung kernel, a dead aloop or a failed boot step left the Pi stopped or in a shell nobody could reach, until someone cut the power.
+
+**Decision.**
+
+- `kernel/cmdline.txt` carries `panic=10 oops=panic`.
+- aloop feeds the hardware watchdog (`hardware_watchdog` in `aloop.conf`; the Pi images set it, host rigs do not) once a second, 15 s timeout, and only while its control loop and, once it has started, its audio loop advance within 30 s. A control loop that never starts has 60 s. A clean stop leaves 120 s to start again.
+- `image/initramfs-self-recovery.sh` patches `/init` in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. `debug_init` on the kernel command line keeps the shells. The build stops if `/init` is not the one the patch knows.
+
+**Witness.** Netbooted Pi 4, each failure caused on purpose, no hand on the power. A normal reboot takes 40 s, before and after.
+
+| failure | how | aloop answers again after |
+| --- | --- | ---: |
+| aloop dead | `kill -9` | 53.7 s |
+| aloop hung | `kill -STOP` | 52.8 s |
+| kernel hung | panic with `kernel.panic=0` | 53.9 s |
+| kernel panic | sysrq c, `panic=10` | 49.0 s |
+| overlay missing on the server | file moved away | retries every 38 s, up 23 s after the file was put back |
+| package repository missing | wrong `alpine_repo` | retries every 38 s, up 62 s after it was put back |
+| init hangs | endless sleep in `/init` | 303 s |
+
+**Not covered.** The stretch from power-on to the kernel belongs to the firmware: a TFTP transfer that stalls there is not watched. The rule that a stuck audio thread alone starves the watchdog is checked by `test/hardware-watchdog` only. The Orange Pi keeps its own watchdog service, which does not watch aloop. SD-card boots, the Pi 3 and the Pi 5 use the same patched `/init` and watchdog driver but were not run.

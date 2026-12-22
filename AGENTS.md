@@ -57,6 +57,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 
 # Deploy, netboot, CI
 
+- A Pi restarts itself from every failure after the firmware (ADR-101): `panic=10 oops=panic`, an initramfs that reboots instead of opening a shell (`debug_init` keeps it), and a hardware watchdog aloop feeds only while it advances. `rc-service aloop stop` on a Pi therefore resets the board after 120 s: work that needs aloop down for longer feeds `/dev/watchdog` itself (`tools/pi-window/surge-flags.sh`). Restart it with `image/aloop-reboot.js`.
 - `REBOOT:<token>` (`udp/4446`) is served INSIDE aloop: after a crash, SSH `reboot` is the fallback.
 - Netboot: `serve-netboot-win.js` polls green `main` builds every 30 s. TFTP ok + ZERO HTTP = hung till a power cycle (the only reliable recovery from a stalled TFTP). A wrong /16 mask gives endless re-DISCOVER and zero TFTP reads. Served payload can be STALE: check apkovl mtime/md5 against the latest CI build. `/var/lib/misc/dnsmasq.leases` is the address authority; never restart dnsmasq mid-TFTP.
 
