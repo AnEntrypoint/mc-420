@@ -47,6 +47,10 @@ struct DisplayStatus {
     bool blink = false;
 };
 
+bool operator==(const LooperCell& a, const LooperCell& b);
+bool operator==(const DisplayStatus& a, const DisplayStatus& b);
+inline bool operator!=(const DisplayStatus& a, const DisplayStatus& b) { return !(a == b); }
+
 const char* fxBankName(int bank);
 const char* transportWord(const DisplayStatus& s, char* buf, int len);
 
