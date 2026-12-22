@@ -3,6 +3,10 @@
 #include "controller_registry.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
+#include "grid_dispatch.h"
+#include "input_edges.h"
+#include "inject_gate.h"
+#include "looper_commands.h"
 #include "midi_clock.h"
 
 #include <atomic>
@@ -35,6 +39,7 @@
 #define ALOOP_HAVE_ALSA 1
 #endif
 
+#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
@@ -53,7 +58,6 @@ static bool parseMidiKey(const std::string& s, bool& isNote, int& num, int& ch) 
     return false;
 }
 
-static uint32_t midiKey(bool isNote, int num) { return ((uint32_t)isNote << 8) | (uint32_t)(num & 0xFF); }
 
 static unsigned msUntil(unsigned deadline, unsigned now) {
     const int left = (int)(deadline - now);
@@ -110,6 +114,46 @@ static int64_t monotonicMicros() {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
+static int64_t monotonicRawMicros() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+#if defined(ALOOP_HAVE_ALSA) && defined(SND_LIB_VERSION) && SND_LIB_VERSION >= 0x010206
+static bool readsKernelStamps(snd_rawmidi_t* in) {
+    if (!in) return false;
+    snd_rawmidi_params_t* params = nullptr;
+    if (snd_rawmidi_params_malloc(&params) < 0) return false;
+    const bool stamped = snd_rawmidi_params_current(in, params) == 0
+        && snd_rawmidi_params_set_read_mode(in, params, SND_RAWMIDI_READ_TSTAMP) == 0
+        && snd_rawmidi_params_set_clock_type(in, params, SND_RAWMIDI_CLOCK_MONOTONIC_RAW) == 0
+        && snd_rawmidi_params(in, params) == 0;
+    snd_rawmidi_params_free(params);
+    return stamped;
+}
+
+static ssize_t readWithStamp(snd_rawmidi_t* in, bool stamped, uint8_t* buf, size_t len) {
+    if (!stamped) {
+        const ssize_t got = snd_rawmidi_read(in, buf, len);
+        if (got > 0) currentPressMicros() = monotonicRawMicros();
+        return got;
+    }
+    timespec ts{};
+    const ssize_t got = snd_rawmidi_tread(in, &ts, buf, len);
+    if (got > 0) currentPressMicros() = ts.tv_sec || ts.tv_nsec ? (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000 : monotonicRawMicros();
+    return got;
+}
+#elif defined(ALOOP_HAVE_ALSA)
+static bool readsKernelStamps(snd_rawmidi_t*) { return false; }
+
+static ssize_t readWithStamp(snd_rawmidi_t* in, bool, uint8_t* buf, size_t len) {
+    const ssize_t got = snd_rawmidi_read(in, buf, len);
+    if (got > 0) currentPressMicros() = monotonicRawMicros();
+    return got;
+}
+#endif
+
 static int millisToNextBeat(const LinkBridge::BeatMark& bm, int capMs) {
     long ms = (long)((bm.nextBeatMicros - bm.nowMicros + 999) / 1000);
     if (ms < 1) ms = 1;
@@ -226,7 +270,7 @@ void bindControlParams(ParamStore& ps) {
             if (sscanf(line, " %63s %127s", midi, target) == 2) {
                 bool isNote; int num, ch;
                 if (parseMidiKey(midi, isNote, num, ch))
-                    map[midiKey(isNote, num)] = target;
+                    map[controlMapKey(isNote, num)] = target;
             }
         }
         fclose(mf);
@@ -287,7 +331,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             addr.sin_port = htons(9401);
             if (bind(fd, (sockaddr*)&addr, sizeof addr) == 0 && listen(fd, 1) == 0) {
                 injectListenFd = fd;
-                fprintf(stderr, "[midi] injection socket listening on tcp/9401 (synthetic MIDI bytes for scripted reproduction)\n");
+                fprintf(stderr, "[midi] injection socket listening on tcp/9401 (synthetic MIDI bytes for scripted reproduction; loopback and wired links as before, a Wi-Fi link must send the [remote] token as its first line%s)\n",
+                        midiInjectTokenConfig().empty() ? ", and no token is configured so Wi-Fi links are refused" : "");
             } else {
                 close(fd);
             }
@@ -304,11 +349,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         int probeFd = -1;
         uint64_t settledLedGeneration = 0;
         bool known = false;
+        bool stamped = false;
+        int source = InputEdges::kNoSource;
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
         MidiParser parser;
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
+    InputEdges edges;
+    std::vector<int> closedSources;
     const bool autoDevice = !device || !strcmp(device, "auto");
     bool idleLogged = false;
 
@@ -321,6 +370,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (s.in) snd_rawmidi_close(s.in);
         if (s.out) snd_rawmidi_close(s.out);
         s.in = nullptr; s.out = nullptr;
+        if (s.source != InputEdges::kNoSource) closedSources.push_back(s.source);
+        s.source = InputEdges::kNoSource;
     };
     auto openSurface = [&](const char* dev, int card, const ControllerProfile& profile, bool known) -> bool {
         snd_rawmidi_t* in = nullptr;
@@ -332,6 +383,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         auto s = std::make_unique<Surface>();
         s->in = in; s->out = out; s->card = card; s->known = known; s->profile = &profile;
+        s->stamped = readsKernelStamps(in);
+        s->source = edges.open();
         snprintf(s->dev, sizeof s->dev, "%s", dev);
         if (card >= 0) snprintf(s->statPath, sizeof s->statPath, "/dev/snd/midiC%dD0", card);
         s->logic = std::make_unique<ControllerSurface>(profile);
@@ -402,81 +455,25 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
 
     auto dispatch = [&](const MidiMsg& msg) {
-        uint8_t type = msg.type;
-        uint8_t channel = msg.channel;
-        uint8_t d1 = msg.d1;
-        uint8_t d2 = msg.d2;
-        unsigned now = nowMs();
         fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
-        if (audio) grid.attachSynth(audio->synth());
-
-            if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps, audio ? audio->sampler() : nullptr); return; }
-            if (channel == 0) {
-                if (d1 == kApcBtnShift) {
-                    if (type == 0x90 && d2 > 0) { grid.onShiftPress(ps); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShiftRelease(ps); return; }
-                }
-                if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
-                if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
-                if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }
-                if (type == 0xB0 && (d1 == 48 || d1 == 49 || d1 == 50 || d1 == 51 || d1 == 53 || d1 == 54 || d1 == 55 || d1 == 57)) {
-                    grid.onFxKnobCC((int)d1, d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
-                    return;
-                }
-                if (d1 >= 82 && d1 <= 86) {
-                    if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
-                }
-                if (d1 == kApcBtnDubFx    && type == 0x90 && d2 > 0) { grid.onDubFxPress(now, ps); return; }
-                if (d1 == kApcBtnLofiFx) {
-                    if (type == 0x90 && d2 > 0) { grid.onLofiFxPress(now, ps, audio ? audio->sampler() : nullptr); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onLofiFxRelease(now, ps, audio ? audio->sampler() : nullptr); return; }
-                }
-                if (d1 == kApcBtnGuitarFx) {
-                    if (type == 0x90 && d2 > 0) { grid.onGuitarFxPress(now, ps); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGuitarFxRelease(ps); return; }
-                }
-                if (d1 == 65) {
-                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn65Press(audio ? audio->sampler() : nullptr); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn65Release(audio ? audio->sampler() : nullptr); return; }
-                }
-                if (d1 == 66) {
-                    if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(now, audio ? audio->sampler() : nullptr); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(audio ? audio->sampler() : nullptr); return; }
-                }
-                if (d1 == kApcPadGateMod) {
-                    if (type == 0x90 && d2 > 0) { grid.onGateModPress(); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGateModRelease(); return; }
-                }
-                if (d1 == 15 || d1 == 23 || d1 == 31 || d1 == 39) {
-                    if (type == 0x90 && d2 > 0) { grid.onShuffleButtonPress((int)d1, ps); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShuffleButtonRelease((int)d1, ps); return; }
-                }
-                if (d1 < kApcRows * kApcCols) {
-                    if (type == 0x90 && d2 > 0) { grid.onPadPress((int)d1, now, ps, link, audio); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); return; }
-                }
-                if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); return; }
-                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { grid.onRecPress(ps, audio); return; }
-                if (d1 == 0x5B) {
-                    if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }
-                    if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); return; }
-                }
-            }
-
-            if (channel == 1) {
-                if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr); return; }
-                if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr); return; }
-            }
-
-            uint32_t key = 0; float val = 0;
-            if (type == 0xB0) { key = midiKey(false, d1); val = d2 / 127.0f; }
-            else if (type == 0x90 && d2 > 0) { key = midiKey(true, d1); val = 1.0f; }
-            else if (type == 0x80 || (type == 0x90 && d2 == 0)) { key = midiKey(true, d1); val = 0.0f; }
-            else return;
-            ps.publishBySlot(slotOfKey[key], val);
+        dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
     };
+    auto deliver = [&](int source, const MidiMsg& msg) {
+        if (edges.admit(source, msg)) dispatch(msg);
+    };
+    auto releaseSource = [&](int source) {
+        currentPressMicros() = monotonicRawMicros();
+        if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
+        edges.close(source, dispatch);
+    };
+    auto releaseClosedSources = [&]() {
+        for (int source : closedSources) releaseSource(source);
+        closedSources.clear();
+    };
+    const int remoteSource = edges.open();
+    int injectSource = InputEdges::kNoSource;
+    InjectGate injectGate;
     auto flushLeds = [&](unsigned n) {
         for (auto& s : surfaces) {
             if (!s->out) continue;
@@ -519,10 +516,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
-    size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0;
+    size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
+    const int sequencerWakeFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (audio && audio->sequencer() && sequencerWakeFd >= 0) audio->sequencer()->attachFollowerWake(sequencerWakeFd);
     bool anySoftwareLedSurface = false;
     auto rebuildPollSet = [&]() {
-        size_t total = 4;
+        size_t total = 5;
         anySoftwareLedSurface = false;
         for (auto& s : surfaces) {
             total += (size_t)s->nfds;
@@ -539,10 +538,16 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         connSlot = at + 1;
         remoteSlot = at + 2;
         watchSlot = at + 3;
+        sequencerSlot = at + 4;
         pfds[listenSlot] = pollfd{injectListenFd, POLLIN, 0};
         pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
         pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
+        pfds[sequencerSlot] = pollfd{sequencerWakeFd, POLLIN, 0};
         pollSetStale = false;
+    };
+    auto shadowBlinks = [&]() {
+        for (int n = 0; n < 128; n++) if (ledShadowValid[n] && apcLedState(ledShadow[n]).blink) return true;
+        return false;
     };
     auto soundScanIntervalMs = [&](unsigned n) -> unsigned {
         if (!fileWatch.soundDevicesWatched()) return kRescanMs;
@@ -593,8 +598,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const int64_t untilUs = std::max<int64_t>(0, beatPadNextChangeMicros(waitClock) - waitClock.nowMicros);
             flashAtUs = monotonicMicros() + untilUs;
             waitUs = std::min<int64_t>(waitUs, untilUs);
-            if (grid.changesWithoutInput() || anySoftwareLedSurface) wakeWithinMs(kBeatPadWakeMaxMs);
+            if (grid.changesWithoutInput()) wakeWithinMs(kBeatPadWakeMaxMs);
         }
+        if (anySoftwareLedSurface && shadowBlinks()) wakeWithinMs(kSoftBlinkHalfPeriodMs - waitFromMs % kSoftBlinkHalfPeriodMs);
         if (leds.saveLightMoves()) wakeWithinMs(kBeatPadWakeMaxMs);
 
         if (housekeepingOwed) {
@@ -636,26 +642,51 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
             if (c >= 0) {
-                if (injectConnFd >= 0) close(injectConnFd);
+                if (injectConnFd >= 0) {
+                    close(injectConnFd);
+                    releaseSource(injectSource);
+                }
                 injectConnFd = c;
                 injectParser = MidiParser{};
+                injectSource = edges.open();
+                injectGate.reset(connectionNeedsToken(c), midiInjectTokenConfig());
+                if (injectGate.verdict() == InjectGate::Verdict::Refused) {
+                    fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: no [remote] token is configured\n");
+                    close(injectConnFd); injectConnFd = -1;
+                    releaseSource(injectSource); injectSource = InputEdges::kNoSource;
+                }
             }
         }
         if (pr > 0 && injectConnFd >= 0 && (pfds[connSlot].revents & (POLLIN | POLLHUP))) {
             uint8_t ib[64];
             ssize_t rr = read(injectConnFd, ib, sizeof ib);
+            InjectGate::Verdict verdict = InjectGate::Verdict::Refused;
             if (rr > 0) {
-                for (ssize_t i = 0; i < rr; i++) {
-                    MidiMsg m;
-                    if (injectParser.feed(ib[i], m)) dispatch(m);
-                }
-            } else { close(injectConnFd); injectConnFd = -1; }
+                currentPressMicros() = monotonicRawMicros();
+                verdict = injectGate.feed(ib, (size_t)rr, [&](const uint8_t* bytes, size_t n) {
+                    for (size_t i = 0; i < n; i++) {
+                        MidiMsg m;
+                        if (injectParser.feed(bytes[i], m)) deliver(injectSource, m);
+                    }
+                });
+                if (verdict == InjectGate::Verdict::Refused) fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: wrong [remote] token\n");
+            }
+            if (rr <= 0 || verdict == InjectGate::Verdict::Refused) {
+                close(injectConnFd); injectConnFd = -1;
+                releaseSource(injectSource); injectSource = InputEdges::kNoSource;
+            }
         }
         if (pr > 0 && (pfds[remoteSlot].revents & POLLIN)) remoteMidiQueue().clearWake();
+        if (pr > 0 && (pfds[sequencerSlot].revents & POLLIN)) {
+            uint64_t wakes = 0;
+            const ssize_t got = read(sequencerWakeFd, &wakes, sizeof wakes);
+            (void)got;
+        }
         remoteMidiQueue().drainInto(remoteBytes);
+        if (!remoteBytes.empty()) currentPressMicros() = monotonicRawMicros();
         for (uint8_t remoteByte : remoteBytes) {
             MidiMsg m;
-            if (remoteParser.feed(remoteByte, m)) dispatch(m);
+            if (remoteParser.feed(remoteByte, m)) deliver(remoteSource, m);
         }
 
         size_t at = 0;
@@ -666,7 +697,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (!ready || !s->in) continue;
             uint8_t buf[64];
             for (;;) {
-                ssize_t got = snd_rawmidi_read(s->in, buf, sizeof buf);
+                ssize_t got = readWithStamp(s->in, s->stamped, buf, sizeof buf);
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
@@ -685,9 +716,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (!complete) continue;
                     MidiMsg mapped[ControllerSurface::kMaxOut];
                     const int count = s->logic->map(raw, mapped);
-                    for (int k = 0; k < count; k++) dispatch(mapped[k]);
+                    for (int k = 0; k < count; k++) deliver(s->source, mapped[k]);
                 }
-                if (got < (ssize_t)sizeof buf) break;
+                if (!s->stamped && got < (ssize_t)sizeof buf) break;
             }
         }
 
@@ -714,6 +745,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
 
+        releaseClosedSources();
         if (eraseClosedSurfaces()) { publishSurfaceCard(); nextScanMs = nowMs(); }
 
         housekeepingOwed = !housekeeping;

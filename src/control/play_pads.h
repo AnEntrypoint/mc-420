@@ -112,6 +112,7 @@ public:
         while (m_sequencer->nextSoundPoint(lane, v01)) apply(lane, v01);
     }
     unsigned msUntilNextFollow() const {
+        if (m_sequencer && m_sequencer->wakesFollower()) return UINT_MAX;
         if (m_storing != 0 || m_loading >= 0) return kHandoverMs;
         return m_sequencer && m_sequencer->replaysSoundDials() ? kSoundReplayMs : UINT_MAX;
     }

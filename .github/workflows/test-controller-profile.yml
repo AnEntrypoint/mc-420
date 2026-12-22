@@ -16,6 +16,11 @@ on:
       - 'src/control/midi.cpp'
       - 'src/control/midi_clock.cpp'
       - 'test/controller-profile/**'
+      - 'src/control/input_edges.h'
+      - 'src/control/grid_dispatch.h'
+      - 'src/control/inject_gate.h'
+      - 'src/control/looper_commands.h'
+      - 'test/input-edges/**'
       - '.github/workflows/test-controller-profile.yml'
   pull_request:
     paths:
@@ -32,6 +37,11 @@ on:
       - 'src/control/midi.cpp'
       - 'src/control/midi_clock.cpp'
       - 'test/controller-profile/**'
+      - 'src/control/input_edges.h'
+      - 'src/control/grid_dispatch.h'
+      - 'src/control/inject_gate.h'
+      - 'src/control/looper_commands.h'
+      - 'test/input-edges/**'
       - '.github/workflows/test-controller-profile.yml'
   workflow_dispatch:
 
@@ -63,6 +73,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/controllers"
           "$RUNNER_TEMP/controller-site" "$RUNNER_TEMP/controllers"
           diff -r docs/controllers "$RUNNER_TEMP/controllers"
+
+      - name: Repeated note-ons and stray note-offs are dropped per source, and a closed source releases what it held
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/input-edges/test.cpp -o "$RUNNER_TEMP/input-edges"
+          "$RUNNER_TEMP/input-edges"
 
       - name: The MIDI loop and clock compile against ALSA with every profile
         run: |
