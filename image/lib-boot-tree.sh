@@ -51,6 +51,49 @@ audio_setup_tool() {
   TABLE="$ROOT/config/audio-setups.conf" sh "$ROOT/image/audio-setup.sh" "$@"
 }
 
+PREBUILT_ROOT_NAME=aloop-root.sqfs
+PREBUILT_ROOT_ARG="aloop_root=$PREBUILT_ROOT_NAME"
+
+boot_tree_root() {
+  case "${PREBUILT_ROOT:-build}" in
+    build) sh "$ROOT/image/build-root.sh" "$1" "$1/$PREBUILT_ROOT_NAME" ;;
+    none)
+      rm -f "$1/$PREBUILT_ROOT_NAME"
+      echo "[boot-tree] PREBUILT_ROOT=none: no prebuilt root, the initramfs installs the packages at every boot" ;;
+    *)
+      cp "$PREBUILT_ROOT" "$1/$PREBUILT_ROOT_NAME"
+      echo "[boot-tree] prebuilt root from $PREBUILT_ROOT; an overlay other than the one inside it is unpacked over it at boot" ;;
+  esac
+}
+
+prebuilt_root_problems() {
+  _sqfs="$1"; _ovl="$2"
+  [ -f "$_sqfs" ] || { echo "no $PREBUILT_ROOT_NAME"; return; }
+  [ "$(head -c 4 "$_sqfs")" = hsqs ] || { echo "$PREBUILT_ROOT_NAME is not a squashfs"; return; }
+  unsquashfs -s "$_sqfs" 2>/dev/null | grep -q 'Compression zstd' || echo "$PREBUILT_ROOT_NAME is not zstd-compressed"
+  _listing=$(unsquashfs -l "$_sqfs" 2>/dev/null)
+  for _p in sbin/openrc sbin/init bin/busybox usr/sbin/sshd sbin/apk lib/apk/db/installed etc/inittab; do
+    echo "$_listing" | grep -qx "squashfs-root/$_p" || echo "$PREBUILT_ROOT_NAME lacks /$_p"
+  done
+  [ "$(unsquashfs -cat "$_sqfs" usr/share/aloop/root-apkovl.sha256 2>/dev/null)" = "$(sha256sum "$_ovl" | cut -d' ' -f1)" ] \
+    || echo "$PREBUILT_ROOT_NAME was built from another overlay than $(basename "$_ovl")"
+  _installed=$(unsquashfs -cat "$_sqfs" usr/share/aloop/root-packages 2>/dev/null)
+  for _pkg in alpine-base $(tar -xzOf "$_ovl" --wildcards '*etc/apk/world' 2>/dev/null); do
+    echo "$_installed" | grep -qx "${_pkg%%[<>=~@]*}" || echo "$PREBUILT_ROOT_NAME lacks the world package $_pkg"
+  done
+}
+
+check_prebuilt_root() {
+  _problems=$(prebuilt_root_problems "$1" "$2")
+  if [ -z "$_problems" ]; then
+    ok "$PREBUILT_ROOT_NAME is a zstd squashfs with OpenRC, sshd, apk's database, every world package and $3"
+    return 0
+  fi
+  while IFS= read -r _p; do bad "$_p"; done <<EOF
+$_problems
+EOF
+}
+
 STAGE_TOOLS_PACKAGES="nftables alsa-utils"
 STAGE_TOOLS="usr/sbin/nft usr/bin/amixer"
 
@@ -592,16 +635,16 @@ boot_tree_config() {
   _existing=""
   [ -f "$_boot/cmdline.txt" ] && _existing="$(tr '\n' ' ' < "$_boot/cmdline.txt")"
   _rt="$(tr '\n' ' ' < "$ROOT/kernel/cmdline.txt")"
-  printf '%s\n' "$(printf '%s %s' "$_existing" "$_rt" | tr -s ' ' | sed 's/^ //;s/ $//')" \
+  printf '%s\n' "$(printf '%s %s %s' "$_existing" "$_rt" "$PREBUILT_ROOT_ARG" | tr -s ' ' | sed 's/^ //;s/ $//')" \
     > "$_boot/cmdline.txt"
   echo "[boot-tree] boot config merged, cmdline.txt collapsed to a single line (dwc2 + serial + isolcpus)"
-  sh "$ROOT/image/initramfs-self-recovery.sh" "$_boot/boot/initramfs-rpi"
-  [ ! -f "$_boot/boot/initramfs-rpi-2712" ] || sh "$ROOT/image/initramfs-self-recovery.sh" "$_boot/boot/initramfs-rpi-2712"
+  sh "$ROOT/image/patch-initramfs-init.sh" "$_boot/boot/initramfs-rpi"
+  [ ! -f "$_boot/boot/initramfs-rpi-2712" ] || sh "$ROOT/image/patch-initramfs-init.sh" "$_boot/boot/initramfs-rpi-2712"
 }
 
 boot_tree_config_opi() {
   _boot="$1"
-  _rt="$(tr '\n' ' ' < "$ROOT/kernel/cmdline.txt" | tr -s ' ' | sed 's/^ //;s/ $//')"
+  _rt="$(printf '%s %s' "$(tr '\n' ' ' < "$ROOT/kernel/cmdline.txt")" "$PREBUILT_ROOT_ARG" | tr -s ' ' | sed 's/^ //;s/ $//')"
   _kernel=$(find "$_boot/opi-boot" -iname 'vmlinuz-*' -o -iname 'Image*' 2>/dev/null | head -n1)
   _dtb=$(find "$_boot/opi-boot" -iname 'sun50i-h5-orangepi-prime.dtb' 2>/dev/null | head -n1)
   _initrd=$(find "$_boot/opi-boot" -name 'initramfs-opi' 2>/dev/null | head -n1)
@@ -610,7 +653,7 @@ boot_tree_config_opi() {
   _console="earlycon=uart8250,mmio32,0x01c28000 console=ttyS0,115200"
 
   boot_tree_write_boot_scr_opi "$_boot" "$(basename "$_kernel")" "$(basename "$_dtb")" "$( [ -n "$_initrd" ] && basename "$_initrd")" "$_rt" "$_console"
-  [ -z "$_initrd" ] || sh "$ROOT/image/initramfs-self-recovery.sh" "$_initrd"
+  [ -z "$_initrd" ] || sh "$ROOT/image/patch-initramfs-init.sh" "$_initrd"
 }
 
 boot_tree_write_boot_scr_opi() {

@@ -94,6 +94,14 @@ else bad "missing cmdline.txt"; fi
 _kits=$(tar -tf "$DIR/factory-kits.tar" 2>/dev/null | grep -c '/kit.json$' || true)
 [ "$_kits" = 5 ] && ok "factory-kits.tar holds the five drum kits" || bad "factory-kits.tar holds $_kits of the five drum kits"
 
+if [ -f "$DIR/cmdline.txt" ]; then
+  grep -q "aloop_root=http://[^ ]*/$PREBUILT_ROOT_NAME" "$DIR/cmdline.txt" && ok "cmdline.txt fetches the prebuilt root over HTTP" || bad "cmdline.txt has no aloop_root=http://.../$PREBUILT_ROOT_NAME"
+  [ "$(grep -o 'aloop_root=' "$DIR/cmdline.txt" | wc -l)" = 1 ] && ok "cmdline.txt names one root" || bad "cmdline.txt names more than one aloop_root"
+fi
+gzip -dc "$DIR/boot/initramfs-rpi" 2>/dev/null | grep -aq '^aloop_mount_prebuilt_root() {' \
+  && ok "initramfs mounts the prebuilt root instead of installing packages" || bad "initramfs cannot mount the prebuilt root"
+check_prebuilt_root "$DIR/$PREBUILT_ROOT_NAME" "$DIR/aloop.apkovl.tar.gz" "the served overlay"
+
 if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   ok "apkovl present in netboot root (fetchable over TFTP)"
   INV=$(tar -tzf "$DIR/aloop.apkovl.tar.gz" 2>/dev/null || true)

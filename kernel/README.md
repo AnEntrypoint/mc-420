@@ -74,6 +74,13 @@ and, when netbooted, `modloop=…/boot/modloop-rpi-2712` on its command line.
   the Pi 5's RP1 Ethernet, USB and GPIO interrupts can be kept off the audio cores. Both
   apply to the pinned 6.12 commit; a pin that already contains them reports "already applied".
 
+### The prebuilt root
+
+`rt.fragment` and `opi-rt.fragment` build in `SQUASHFS_ZSTD` and `OVERLAY_FS`: the
+initramfs mounts the image's prebuilt root (`aloop-root.sqfs`, zstd) read-only under a tmpfs
+overlay before any module can load (ADR-148). Both builds fail without them, and
+`image/check-rt-kernel.sh` refuses a boot set that lacks them.
+
 ### Lockup detectors
 
 `rt.fragment` adds the soft-lockup detector, the buddy hard-lockup detector, hung-task

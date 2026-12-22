@@ -8,7 +8,9 @@ on:
       - 'image/net-idle.sh'
       - 'image/fetch-alpine-tools.sh'
       - 'image/lib-boot-tree.sh'
-      - 'image/initramfs-self-recovery.sh'
+      - 'image/patch-initramfs-init.sh'
+      - 'image/config/init-prebuilt-root.sh'
+      - 'test/prebuilt-root/**'
       - 'image/config/init-self-recovery.sh'
       - 'tools/netboot/etc/init.d/aloop'
       - 'test/audio-setup-script/**'
@@ -45,12 +47,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: The self-recovery patch fits Alpine's init and marks four boot steps
+      - name: The init patch fits Alpine's init, marks four boot steps and mounts the prebuilt root before any package install
         run: |
-          sudo apt-get install -y cpio >/dev/null
+          sudo apt-get install -y cpio busybox squashfs-tools >/dev/null
           curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-rpi-3.20.3-aarch64.tar.gz -o rpi.tar.gz
           mkdir boot && tar -xzf rpi.tar.gz -C boot ./boot/initramfs-rpi
-          sh image/initramfs-self-recovery.sh boot/boot/initramfs-rpi
+          sh image/patch-initramfs-init.sh boot/boot/initramfs-rpi
           mkdir patched && cd patched
           gzip -dc ../boot/boot/initramfs-rpi | python3 -I -c "import sys; d=sys.stdin.buffer.read(); sys.stdout.buffer.write(d[d.rfind(b'init' + bytes(1)) - 110:])" | cpio -id --quiet 2>/dev/null || true
           ls -la
@@ -58,8 +60,18 @@ jobs:
           test "$(grep -c '^watchdog_progress_slow$' init)" -eq 1
           test "$(grep -c '^watchdog_hand_over$' init)" -eq 2
           grep -q 'watchdog -F -T 15 -t 5 /dev/watchdog' init
+          test "$(grep -c '^aloop_mount_prebuilt_root ||$' init)" -eq 1
+          grep -A1 '^aloop_mount_prebuilt_root ||$' init | grep -q 'mount -t tmpfs -o $rootflags tmpfs $sysroot'
+          test "$(grep -c 'aloop_root_is_prebuilt || apk add --root $sysroot --initdb --quiet' init)" -eq 1
+          test "$(grep -c 'aloop_unpack_apkovl "$ovl" $sysroot' init)" -eq 1
+          test "$(grep -c 'aloop_apk_add --root $sysroot $repo_opt $apkflags $pkgs' init)" -eq 2
           sh -n init
-          echo "init carries the 15 s watchdog, four progress marks (the package install gets 120 s) and two hand-overs"
+          busybox sh -n init
+          echo "init carries the 15 s watchdog, four progress marks (the package install gets 120 s), two hand-overs, and the prebuilt root ahead of the tmpfs root, the apk database, the overlay unpack and both package installs"
+      - name: The prebuilt root's init helpers pick the root, fall back to the package install, skip the built-in overlay and keep the root's accounts
+        run: sh test/prebuilt-root/run.sh
+      - name: The prebuilt root mounts for real (squashfs read-only under a tmpfs overlay, the netboot root over HTTP) and every failure leaves nothing mounted
+        run: sudo sh test/prebuilt-root/mount.sh
 
   stage-firewall:
     runs-on: ubuntu-latest

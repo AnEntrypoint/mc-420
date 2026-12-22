@@ -4,6 +4,7 @@ set -eu
 IMG="${1:?usage: validate-image.sh <image>}"
 BOARD="${BOARD:-pi4}"
 FAIL=0
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/lib-boot-tree.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/sound-first.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/pack-apkovl.sh"
 board_supports_usb_gadget() {
@@ -169,6 +170,9 @@ if [ "$BOARD" = "opi-prime" ]; then
         || bad "boot.cmd missing or without isolcpus tuning"
       [ -f "$MNT/boot/initramfs-opi" ] && ok "boot file: initramfs-opi (Alpine diskless initramfs)" || bad "missing boot file: initramfs-opi"
       sudo cat "$MNT/boot/initramfs-opi" | gzip -dc 2>/dev/null | grep -aq '^self_recover() {' && ok "initramfs-opi reboots on a failed boot step" || bad "initramfs-opi still ends in a shell on a failed boot step"
+      sudo cat "$MNT/boot/initramfs-opi" | gzip -dc 2>/dev/null | grep -aq '^aloop_mount_prebuilt_root() {' && ok "initramfs-opi mounts the prebuilt root instead of installing packages" || bad "initramfs-opi cannot mount the prebuilt root"
+      grep -qw "$PREBUILT_ROOT_ARG" "$MNT/boot/boot.cmd" 2>/dev/null && ok "boot.cmd boots the prebuilt root ($PREBUILT_ROOT_ARG)" || bad "boot.cmd has no $PREBUILT_ROOT_ARG"
+      check_prebuilt_root "$MNT/$PREBUILT_ROOT_NAME" "$MNT/aloop.apkovl.tar.gz" "this image's overlay"
       [ "$(dd if="$MNT/boot/modloop-opi" bs=1 count=4 2>/dev/null)" = "hsqs" ] && ok "boot file: modloop-opi is squashfs (kernel modules)" \
         || bad "missing or non-squashfs boot file: modloop-opi"
       unsquashfs -l "$MNT/boot/modloop-opi" 2>/dev/null | grep -q '^squashfs-root/modules/[^/]*/modules.dep$' \
@@ -293,9 +297,15 @@ else
   echo "$CMD" | grep -q 'isolcpus' && ok "cmdline.txt has isolcpus (RT core isolation)" \
     || bad "cmdline.txt missing isolcpus tuning"
 
+  echo "$CMD" | grep -qw "$PREBUILT_ROOT_ARG" && ok "cmdline.txt boots the prebuilt root ($PREBUILT_ROOT_ARG)" || bad "cmdline.txt has no $PREBUILT_ROOT_ARG"
+  mtype z:boot/initramfs-rpi 2>/dev/null | gzip -dc 2>/dev/null | grep -aq '^aloop_mount_prebuilt_root() {' \
+    && ok "initramfs mounts the prebuilt root instead of installing packages" || bad "initramfs cannot mount the prebuilt root"
+
   OVLTMP="$(mktemp -d)"
   mcopy z:aloop.apkovl.tar.gz "$OVLTMP/o.tar.gz" 2>/dev/null || true
   validate_apkovl "$OVLTMP/o.tar.gz"
+  mcopy z:$PREBUILT_ROOT_NAME "$OVLTMP/$PREBUILT_ROOT_NAME" 2>/dev/null || true
+  check_prebuilt_root "$OVLTMP/$PREBUILT_ROOT_NAME" "$OVLTMP/o.tar.gz" "this image's overlay"
   rm -f "$MT"; rm -rf "$OVLTMP"
 fi
 

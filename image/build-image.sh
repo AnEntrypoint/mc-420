@@ -7,7 +7,6 @@ OUT="${OUT:-aloop-$BOARD.img}"
 ALPINE_VERSION="${ALPINE_VERSION:-3.20.3}"
 ALPINE_BRANCH="${ALPINE_BRANCH:-v3.20}"
 ARCH="aarch64"
-IMG_MB="${IMG_MB:-256}"
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(CDPATH= cd -- "$HERE/.." && pwd)"
 WORK="$(mktemp -d)"
@@ -16,12 +15,16 @@ trap 'sudo umount "$WORK/opi-root-mnt" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 . "$HERE/lib-boot-tree.sh"
 . "$HERE/pack-apkovl.sh"
 
-echo "[image] aloop Alpine $ALPINE_VERSION $ARCH BOARD=$BOARD -> $OUT (${IMG_MB} MiB, diskless FAT32)"
-
 BOOT="$WORK/boot"
 boot_tree_fetch  "$WORK" "$BOOT"
 boot_tree_apkovl "$WORK" "$BOOT"
 boot_tree_config "$BOOT"
+boot_tree_root   "$BOOT"
+
+BOOT_TREE_MB=$(du -sm "$BOOT" | cut -f1)
+IMG_MB="${IMG_MB:-$(( (BOOT_TREE_MB * 5 / 4 + 32 + 63) / 64 * 64 ))}"
+[ "$IMG_MB" -ge 256 ] || IMG_MB=256
+echo "[image] aloop Alpine $ALPINE_VERSION $ARCH BOARD=$BOARD -> $OUT (${IMG_MB} MiB for a ${BOOT_TREE_MB} MiB boot tree)"
 
 if [ "$BOARD" = "opi-prime" ]; then
   if ! command -v mkfs.ext4 >/dev/null 2>&1 || ! command -v losetup >/dev/null 2>&1; then
@@ -45,7 +48,7 @@ if [ "$BOARD" = "opi-prime" ]; then
   sudo mkdir -p "$MNT/boot"
   sudo cp -r "$BOOT/opi-boot/." "$MNT/boot/"
   sudo cp -r "$BOOT/apks" "$BOOT/.alpine-release" "$BOOT/.boot_repository" "$BOOT/factory-kits" "$MNT/"
-  sudo cp "$BOOT/aloop.apkovl.tar.gz" "$MNT/"
+  sudo cp "$BOOT/aloop.apkovl.tar.gz" "$BOOT/$PREBUILT_ROOT_NAME" "$MNT/"
   sudo umount "$MNT"
   sudo losetup -d "$LOOP"
 
