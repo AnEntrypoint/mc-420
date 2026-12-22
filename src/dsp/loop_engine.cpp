@@ -114,7 +114,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             continue;
         }
         active++;
-        if (!runSteadyLooper(L, n, in, solo, loopSum)) runLooper(L, n, in, solo, loopSum);
+        if (!runSteadyLooper(L, n, in, solo, loopSum) && !runPlayingLooper(L, n, in, solo, loopSum)) runLooper(L, n, in, solo, loopSum);
     }
     m_activeLoopers = active;
 }
@@ -170,38 +170,77 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
         double at[kSteadyBlock];
         const double firstAt = s * ((double)in.masterPhase[0] - rsm) + bias + coff;
         const double lapStart = std::floor(firstAt / wrapLen) * wrapLen;
-        double lowest = wrapLen, highest = 0.0;
-        for (int i = 0; i < n; i++) {
-            at[i] = s * ((double)in.masterPhase[i] - rsm) + bias + coff - lapStart;
-            lowest = at[i] < lowest ? at[i] : lowest;
-            highest = at[i] > highest ? at[i] : highest;
-        }
-        const float gain = (float)(audible * levelGain);
-        const bool clearOfSeam = lowest >= (double)kSeam && highest + 3.0 < wrapLen && highest + 3.0 < (double)kMaxLen;
-        const int from = (int)lowest - 1, to = (int)highest + 2;
-        const bool gatherable = clearOfSeam && to - from + 1 <= kGatherTaps;
-        if (gatherable) {
-            float gathered[kGatherTaps];
-            const float* taps = nullptr;
-            if (((from ^ to) >> SamplePool::kChunkShift) == 0) {
-                const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
-                if (chunk) taps = chunk + (from & SamplePool::kChunkMask);
-            } else {
-                L.track.copyRange(from, to - from + 1, gathered);
-                taps = gathered;
-            }
-            if (taps) {
-                renderClearOfSeam(taps, from, at, n, gain, out);
-                silent = !anySounding(out, n);
-            }
-            lastPos = at[n - 1];
-        } else {
-            renderAcrossSeam(L, at, n, wrapLen, gain, out);
-            silent = !anySounding(out, n);
-            lastPos = at[n - 1];
-        }
+        for (int i = 0; i < n; i++) at[i] = s * ((double)in.masterPhase[i] - rsm) + bias + coff - lapStart;
+        silent = !renderPositions(L, at, n, wrapLen, (float)(audible * levelGain), out);
+        lastPos = at[n - 1];
     }
 
+    L.fin = fin;
+    L.act = act;
+    L.fold = in.foldNow > 0.5f ? 1.0 : L.fold;
+    L.rpos = lastPos;
+    L.wrapLen = (float)wrapLen;
+    finishPlayingBlock(L, n, silent, out, solo, loopSum);
+    return true;
+}
+
+bool LoopEngine::runPlayingLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum) {
+    if (n < 1 || n > kSteadyBlock || m_anyTurn || L.rec > 0.5f || L.gate != 0.0) return false;
+    const double wipe = std::max(in.clearAll, L.erase);
+    if (wipe >= 0.5) return false;
+    const double audible = L.audible;
+    if (audible != (double)L.play * (1.0 - wipe)) return false;
+    const double fin = L.finishReq > 0.5f ? 1.0 : L.fin;
+    const double act = fin != 0.0 ? L.act : 0.0;
+    const double gateCur = (act > 0.5 ? 1.0 : 0.0) * (1.0 - fin * ((double)L.widx >= (double)L.finishTarget ? 1.0 : 0.0));
+    if (gateCur != 0.0) return false;
+    const double wrapLen = std::max(1.0, L.wlen);
+    const int tailLimit = std::min((int)wrapLen + kSeam + 3, kMaxLen - 1);
+    const bool tailWriting = L.tailEnd >= 0 && L.tailEnd < tailLimit;
+    if (tailWriting) return false;
+    if (L.tailEnd < 0 && !L.track.empty()) L.track.write(L.widx, 0.0f);
+
+    const double effSpeed = in.effSpeed;
+    const double speedClamped = clampd(effSpeed, 0.1, 8.0);
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    const bool manualPunchActive = std::fabs(effSpeed - 1.0) > 0.3;
+    const double s = L.s, v = L.v, rsm = L.rsm, coff = L.coff, latencyBias = L.latencyBias;
+    const bool vBaked = v != 1.0;
+    const double speedForTake = vBaked ? v / manualSafe : 1.0;
+    const bool varispeedActive = manualSafe != 1.0 || vBaked;
+    const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
+    const double half = wrapLen * 0.5;
+
+    double at[kSteadyBlock];
+    double rpos = L.rpos;
+    for (int i = 0; i < n; i++) {
+        const double masterPhase = in.masterPhase[i];
+        const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLen);
+        if (!varispeedActive) {
+            rpos = absPos;
+        } else {
+            const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
+            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
+        }
+        at[i] = rpos;
+    }
+
+    const double levelGain = (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
+    float out[kSteadyBlock];
+    bool silent = true;
+    if (audible != 0.0 && levelGain != 0.0 && !L.track.empty())
+        silent = !renderPositions(L, at, n, wrapLen, (float)(audible * levelGain), out);
+
+    L.fin = fin;
+    L.act = act;
+    L.fold = in.foldNow > 0.5f ? 1.0 : L.fold;
+    L.rpos = rpos;
+    L.wrapLen = (float)wrapLen;
+    finishPlayingBlock(L, n, silent, out, solo, loopSum);
+    return true;
+}
+
+void LoopEngine::finishPlayingBlock(Looper& L, int n, bool silent, const float* out, float* solo, float* loopSum) {
     float peak = L.levelPeak;
     if (silent) {
         if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
@@ -211,20 +250,39 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
         if (solo) std::memcpy(solo, out, sizeof(float) * (size_t)n);
         peak = decayedPeak(peak, out, n);
     }
-
     L.recPrev = L.rec;
-    L.fin = fin;
-    L.act = act;
-    L.fold = in.foldNow > 0.5f ? 1.0 : L.fold;
-    L.rpos = lastPos;
     L.soloSilent = solo ? silent : false;
     L.levelPeak = peak;
     L.level = peak;
     L.writeIdx = (float)L.widx;
-    L.wrapLen = (float)wrapLen;
     L.readPos = (float)L.rpos;
-    L.stateFlags = (float)(fin * 2.0 + act * 4.0);
-    return true;
+    L.stateFlags = (float)(L.fin * 2.0 + L.act * 4.0);
+}
+
+bool LoopEngine::renderPositions(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
+    double lowest = at[0], highest = at[0];
+    for (int i = 1; i < n; i++) {
+        lowest = at[i] < lowest ? at[i] : lowest;
+        highest = at[i] > highest ? at[i] : highest;
+    }
+    const bool clearOfSeam = lowest >= (double)kSeam && highest + 3.0 < wrapLen && highest + 3.0 < (double)kMaxLen;
+    const int from = (int)lowest - 1, to = (int)highest + 2;
+    if (clearOfSeam && to - from + 1 <= kGatherTaps) {
+        float gathered[kGatherTaps];
+        const float* taps = nullptr;
+        if (((from ^ to) >> SamplePool::kChunkShift) == 0) {
+            const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
+            if (chunk) taps = chunk + (from & SamplePool::kChunkMask);
+        } else {
+            L.track.copyRange(from, to - from + 1, gathered);
+            taps = gathered;
+        }
+        if (!taps) return false;
+        renderClearOfSeam(taps, from, at, n, gain, out);
+    } else {
+        renderAcrossSeam(L, at, n, wrapLen, gain, out);
+    }
+    return anySounding(out, n);
 }
 
 bool LoopEngine::anySounding(const float* out, int n) {
