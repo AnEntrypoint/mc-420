@@ -9,10 +9,14 @@ loaded_here=no
 if [ -z "$(virmidi_card)" ]; then
     sudo modprobe snd-virmidi midi_devs=2
     loaded_here=yes
+    udevadm settle
 fi
-unload() { if [ "$loaded_here" = yes ]; then sudo modprobe -r snd-virmidi snd-seq-virmidi; fi; }
-trap unload EXIT
 card=$(virmidi_card)
+unload() {
+    aconnect -d "Virtual Raw MIDI $card-0:0" "Virtual Raw MIDI $card-1:0" 2>/dev/null || true
+    if [ "$loaded_here" = yes ]; then sudo modprobe -r snd-virmidi; fi
+}
+trap unload EXIT
 aconnect "Virtual Raw MIDI $card-0:0" "Virtual Raw MIDI $card-1:0"
 aconnect -l | grep -A2 "Virtual Raw MIDI $card-0" || true
 "$OUT/clock-virmidi" "$card"
