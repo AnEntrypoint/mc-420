@@ -1,0 +1,41 @@
+name: faust-stage-diff
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dsp/**'
+      - 'effects/home/faust/**'
+      - 'src/dsp/remembered_math.h'
+      - 'test/faust-stage-diff/**'
+      - '.github/workflows/faust-stage-diff.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: commit to render against
+        required: true
+      ceiling:
+        description: largest allowed peak difference in dBFS
+        required: false
+        default: '0'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  diff:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install faust, numpy and valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust python3-numpy valgrind
+
+      - name: Render the pre and post stages before and after, and measure the difference
+        run: sh test/faust-stage-diff/run.sh "${{ inputs.base || github.event.before }}" "${{ inputs.ceiling || '0' }}"
