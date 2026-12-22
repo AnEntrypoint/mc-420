@@ -70,7 +70,7 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x90 && d2 > 0) { grid.onPadPress((int)d1, now, ps, link, audio); return; }
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); return; }
         }
-        if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); return; }
+        if (type == 0x90 && d2 > 0 && d1 == kApcBtnStopAll) { grid.onStopImmediate(now, ps, link, audio); return; }
         if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { grid.onRecPress(ps, audio); return; }
         if (d1 == 0x5B) {
             if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }

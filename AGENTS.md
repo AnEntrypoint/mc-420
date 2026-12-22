@@ -183,7 +183,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - ARM anchors a take at the master phase it was armed at, NOT a grid node: `rsmNext = ba.if(armEdge, masterPhase, rsmPrev)`; read-head drift off grid IFF per-loop scale `s != 1`. (archive#arm-anchor)
 - The control thread writes `cmd/master_looper` before `cmd/master_len`, and the audio thread times the first loop from that looper's press, never from the last finished take (ADR-097). Witness: `KO_CLEAR_EVERY=7,12 tools/ko-sync/jam.sh ... KO_TEMPO_LOG_STALL_MS=3`.
 - FINISH length is near-cut/far-extend, capped at 1 phrase; `cmd/master_len` fallback must run whenever Link is not the length driver (NULL Link case). (archive#finish-length)
-- First (master-establishing) take OWNS tempo: integer beat counts via `deriveTempoQuant`; the master branch passes `120.0` LITERALLY, NEVER inherited Link session tempo; Link-driven length must not pin `recorded_beats` over an existing take. (archive#first-take-owns-tempo)
+- First (master-establishing) take OWNS tempo: integer beat counts via `deriveTempoQuant`; the master branch passes `120.0`, or the tapped tempo while the session still has it (ADR-153), NEVER inherited Link session tempo; Link-driven length must not pin `recorded_beats` over an existing take. (archive#first-take-owns-tempo)
 - Only `MLB` of the 3 recorded-beats pins is live; `looperN/len` and `RECORDEDBEATS` are INERT. (archive#live-recorded-beats-pin)
 
 ## Varispeed punch: BAKED into the dry take, REPLAYED out of the SHIFT resample

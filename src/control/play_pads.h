@@ -172,18 +172,27 @@ private:
         m_storing = 0;
         if (m_clearAfterSnapshot) {
             m_clearAfterSnapshot = false;
-            m_sequencer->clear();
-            m_hasCleared = true;
+            clearSequencer();
         }
         return true;
+    }
+    void clearSequencer() {
+        m_sequencer->clear();
+        m_dial = defaultDials();
+        m_hasCleared = true;
+    }
+    static std::array<std::array<float, kPlayDials>, kPlayPages> defaultDials() {
+        std::array<std::array<float, kPlayDials>, kPlayPages> d{};
+        for (int page = 0; page < kPlayPages; page++)
+            for (int i = 0; i < kPlayDials; i++) d[page][i] = kPlayDialDefaults[page][i];
+        return d;
     }
     void clearKeepingUndo() {
         m_hasCleared = false;
         if (m_loading >= 0) {
             m_state[(size_t)kCleared] = m_state[(size_t)m_loading];
             m_loading = -1;
-            m_sequencer->clear();
-            m_hasCleared = true;
+            clearSequencer();
             return;
         }
         takeWaitingSnapshot();
@@ -202,12 +211,7 @@ private:
     bool m_clearAfterSnapshot = false;
     bool m_hasCleared = false;
     uint32_t m_storing = 0;
-    std::array<std::array<float, kPlayDials>, kPlayPages> m_dial = [] {
-        std::array<std::array<float, kPlayDials>, kPlayPages> d{};
-        for (int page = 0; page < kPlayPages; page++)
-            for (int i = 0; i < kPlayDials; i++) d[page][i] = kPlayDialDefaults[page][i];
-        return d;
-    }();
+    std::array<std::array<float, kPlayDials>, kPlayPages> m_dial = defaultDials();
     int m_loading = -1;
 };
 

@@ -10,7 +10,14 @@ inline std::atomic<bool>& clockReceiversStopped() {
     return stopped;
 }
 
+inline std::atomic<int>& clockReceiverCount() {
+    static std::atomic<int> count{0};
+    return count;
+}
+
 inline void toggleClockReceivers() {
+    const bool nothingToStop = !clockReceiversStopped().load(std::memory_order_relaxed) && clockReceiverCount().load(std::memory_order_relaxed) == 0;
+    if (nothingToStop) return;
     clockReceiversStopped().store(!clockReceiversStopped().load(std::memory_order_relaxed), std::memory_order_relaxed);
 }
 
