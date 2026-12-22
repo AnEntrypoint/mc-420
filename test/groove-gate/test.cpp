@@ -57,7 +57,7 @@ static float grooveGateGain(int mode, double phase01, double ramp01) {
     }
 }
 
-static void perSample(const aloop::GrooveBlock& g, int N, float* masterPhaseBuf, float* grooveGateBuf, float& gateMin, float& gateMax) {
+static void perSample(const aloop::GrooveBlock& g, int N, double* masterPhaseBuf, float* grooveGateBuf, float& gateMin, float& gateMax) {
     const double masterPhaseSamples = g.phaseSamples, masterPhaseSlope = g.phaseSlope, grooveBeatLen = g.beatLenSamples;
     const double swingGridBeats = g.swingGridBeats, swingDelaySamples = g.swingDelaySamples, gatePeriodBeats = g.gatePeriodBeats;
     const double gateRamp01 = g.gateRamp01, lenD = g.loopLenSamples;
@@ -79,18 +79,18 @@ static void perSample(const aloop::GrooveBlock& g, int N, float* masterPhaseBuf,
             gateGain = grooveGateGain(gateModeNow, inPeriod, gateRamp01);
         }
         const double pr = aloop::foldOnce(p + offset, lenD);
-        masterPhaseBuf[(size_t)i] = (float)pr;
+        masterPhaseBuf[(size_t)i] = pr;
         grooveGateBuf[(size_t)i] = gateGain;
         if (gateGain < gateMin) gateMin = gateGain;
         if (gateGain > gateMax) gateMax = gateGain;
     }
 }
 
-__attribute__((noinline)) static void oldBlock(const aloop::GrooveBlock& g, int n, float* phase, float* gate, float& lo, float& hi) {
+__attribute__((noinline)) static void oldBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
     perSample(g, n, phase, gate, lo, hi);
 }
 
-__attribute__((noinline)) static void newBlock(const aloop::GrooveBlock& g, int n, float* phase, float* gate, float& lo, float& hi) {
+__attribute__((noinline)) static void newBlock(const aloop::GrooveBlock& g, int n, double* phase, float* gate, float& lo, float& hi) {
     aloop::fillGrooveBlock(g, n, phase, gate, lo, hi);
 }
 
@@ -98,7 +98,8 @@ static int bench(bool blockwise, int shuffle, int gateMode, int blocks) {
     const double sr = 48000.0, beatLen = sr * 60.0 / 120.0, loopLen = beatLen * 8.0;
     const double swingDelay = std::min((kGrooveSwings[shuffle].ratio - 0.5) * 2.0 * kGrooveSwings[shuffle].gridBeats * beatLen, 0.040 * sr);
     const double ramp = std::min(0.25, ((0.003 * sr) / beatLen) / kGrooveGatePeriodBeats[gateMode]);
-    std::vector<float> phase(128), gate(128);
+    std::vector<double> phase(128);
+    std::vector<float> gate(128);
     double at = 0.0;
     float sink = 0.0f;
     for (int b = 0; b < blocks; b++) {
@@ -106,7 +107,7 @@ static int bench(bool blockwise, int shuffle, int gateMode, int blocks) {
         float lo, hi;
         if (blockwise) newBlock(g, 128, phase.data(), gate.data(), lo, hi);
         else oldBlock(g, 128, phase.data(), gate.data(), lo, hi);
-        sink += lo + hi + phase[127];
+        sink += lo + hi + (float)phase[127];
         at = std::fmod(at + 128.0, loopLen);
     }
     std::printf("sink %g\n", (double)sink);
@@ -131,7 +132,8 @@ int main(int argc, char** argv) {
                         swingDelay = std::min(swingDelay, 0.040 * sr);
                         const double gatePeriodBeats = kGrooveGatePeriodBeats[gateMode];
                         const double ramp = std::min(0.25, ((0.003 * sr) / beatLen) / gatePeriodBeats);
-                        std::vector<float> phaseA((size_t)N), gateA((size_t)N), phaseB((size_t)N), gateB((size_t)N);
+                        std::vector<double> phaseA((size_t)N), phaseB((size_t)N);
+                        std::vector<float> gateA((size_t)N), gateB((size_t)N);
                         double phase = 0.0;
                         const int blocks = (int)(loopLen * 2.0 / N);
                         for (int b = 0; b < blocks; b++) {
@@ -139,7 +141,7 @@ int main(int argc, char** argv) {
                             float minA, maxA, minB, maxB;
                             perSample(g, N, phaseA.data(), gateA.data(), minA, maxA);
                             aloop::fillGrooveBlock(g, N, phaseB.data(), gateB.data(), minB, maxB);
-                            if (std::memcmp(phaseA.data(), phaseB.data(), sizeof(float) * (size_t)N) != 0) phaseMismatches++;
+                            if (std::memcmp(phaseA.data(), phaseB.data(), sizeof(double) * (size_t)N) != 0) phaseMismatches++;
                             if (std::fabs(minA - minB) > 1e-6f || std::fabs(maxA - maxB) > 1e-6f) minMaxMismatches++;
                             for (int i = 0; i < N; i++) {
                                 const double d = std::fabs((double)gateA[(size_t)i] - (double)gateB[(size_t)i]);
