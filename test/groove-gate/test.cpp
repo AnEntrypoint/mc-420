@@ -26,13 +26,22 @@ static double grooveRaisedCosine(double x) {
     return 0.5 - 0.5 * std::cos(3.14159265358979323846 * x);
 }
 
+static float shippedChopGain(double phase01, double ramp01) {
+    const double duty = 0.5;
+    const double rise = grooveRaisedCosine(0.5 + grooveWrapSigned(phase01) / ramp01);
+    const double fall = grooveRaisedCosine(0.5 - grooveWrapSigned(phase01 - duty) / ramp01);
+    return (float)(rise < fall ? rise : fall);
+}
+
 static float grooveGateGain(int mode, double phase01, double ramp01) {
     switch (mode) {
     case 1:
     case 2: {
         const double duty = 0.5;
-        const double rise = grooveRaisedCosine(0.5 + grooveWrapSigned(phase01) / ramp01);
-        const double fall = grooveRaisedCosine(0.5 - grooveWrapSigned(phase01 - duty) / ramp01);
+        const double closedMiddle = 0.75;
+        const double fromOpening = phase01 < closedMiddle ? phase01 : phase01 - 1.0;
+        const double rise = grooveRaisedCosine(0.5 + fromOpening / ramp01);
+        const double fall = grooveRaisedCosine(0.5 - (fromOpening - duty) / ramp01);
         return (float)(rise < fall ? rise : fall);
     }
     case 3: {
@@ -230,6 +239,96 @@ static int sweep() {
     return ok ? 0 : 1;
 }
 
+static double steepestGateSlope(int gateMode, double ramp01) {
+    const double halfTurn = 3.14159265358979323846;
+    switch (gateMode) {
+    case 1:
+    case 2:
+        return 0.5 * halfTurn / ramp01;
+    case 3: {
+        const double releaseStart = (1.0 - 0.12) / (0.18 * (1.0 - std::exp(-(1.0 - ramp01) / 0.18)));
+        const double duck = (1.0 - 0.12) * 0.5 * halfTurn / ramp01;
+        return std::max(releaseStart, duck);
+    }
+    case 4:
+        return 1.5 / (1.0 - 0.7);
+    default:
+        return 0.0;
+    }
+}
+
+static int continuity() {
+    const double bpms[] = { 60.0, 67.3, 75.0, 87.5, 96.1, 110.0, 120.0, 133.0, 145.7, 160.0, 174.0, 186.9, 200.0 };
+    const double slopes[] = { 1.0, 1.0001, 0.99993 };
+    const int frames = 64;
+    double treeShare[5] = { 0, 0, 0, 0, 0 }, treeStepAtShare[5] = { 0, 0, 0, 0, 0 };
+    double shippedShare[5] = { 0, 0, 0, 0, 0 }, shippedStepAtShare[5] = { 0, 0, 0, 0, 0 };
+    double chopOutsideCut = 0.0, chopInsideCut = 0.0;
+    long long chopSamples = 0, cutSamples = 0;
+    std::vector<double> phase((size_t)frames);
+    std::vector<float> gate((size_t)frames);
+    for (int gateMode = 1; gateMode < 5; gateMode++) {
+        for (double bpm : bpms) {
+            for (double slope : slopes) {
+                const double beatLen = kSampleRate * 60.0 / bpm;
+                aloop::GrooveBlock g = grooveBlockAt(0.0, slope, bpm, 0, gateMode, 1e12);
+                const double allowedStep = steepestGateSlope(gateMode, g.gateRamp01) * slope / (beatLen * g.gatePeriodBeats) + 0x1p-23;
+                const double halfRamp = 0.5 * g.gateRamp01;
+                const int blocks = (int)(beatLen * 8.0 / frames);
+                double treeStep = 0.0, shippedStep = 0.0;
+                float lastTree = 0.0f, lastShipped = 0.0f;
+                for (int b = 0; b < blocks; b++) {
+                    float lo, hi;
+                    aloop::fillGrooveBlock(g, frames, phase.data(), gate.data(), lo, hi);
+                    for (int i = 0; i < frames; i++) {
+                        double inPeriod = (g.phaseSamples + (double)i * slope) / beatLen / g.gatePeriodBeats;
+                        inPeriod -= std::floor(inPeriod);
+                        const float shipped = gateMode <= 2 ? shippedChopGain(inPeriod, g.gateRamp01) : grooveGateGain(gateMode, inPeriod, g.gateRamp01);
+                        const float tree = gate[(size_t)i];
+                        if (b > 0 || i > 0) {
+                            treeStep = std::max(treeStep, (double)std::fabs(tree - lastTree));
+                            shippedStep = std::max(shippedStep, (double)std::fabs(shipped - lastShipped));
+                        }
+                        lastTree = tree;
+                        lastShipped = shipped;
+                        if (gateMode <= 2) {
+                            const bool inCut = (inPeriod > 0.5 && inPeriod < 0.5 + halfRamp) || inPeriod > 1.0 - halfRamp;
+                            const double d = std::fabs((double)tree - (double)shipped);
+                            chopSamples++;
+                            if (inCut) {
+                                cutSamples++;
+                                chopInsideCut = std::max(chopInsideCut, d);
+                            } else {
+                                chopOutsideCut = std::max(chopOutsideCut, d);
+                            }
+                        }
+                    }
+                    g.phaseSamples += (double)frames * slope;
+                }
+                if (treeStep / allowedStep > treeShare[gateMode]) {
+                    treeShare[gateMode] = treeStep / allowedStep;
+                    treeStepAtShare[gateMode] = treeStep;
+                }
+                if (shippedStep / allowedStep > shippedShare[gateMode]) {
+                    shippedShare[gateMode] = shippedStep / allowedStep;
+                    shippedStepAtShare[gateMode] = shippedStep;
+                }
+            }
+        }
+    }
+    std::printf("continuity over 8 beats at each tempo and slope in %d-frame blocks: the largest step between adjacent gate samples as a share of the shape's steepest slope times the phase step (1 or less is continuous)\n", frames);
+    bool continuous = true;
+    for (int m = 1; m < 5; m++) {
+        std::printf("gate mode %d: this tree %.3f (step %.4f), shape shipped before %.3f (step %.4f)\n", m, treeShare[m], treeStepAtShare[m], shippedShare[m], shippedStepAtShare[m]);
+        if (treeShare[m] > 1.0) continuous = false;
+    }
+    std::printf("gate modes 1 and 2 against the shape shipped before: largest difference outside its cut half-ramps %.3g (%.1f dBFS); inside them %.3g (%.1f dBFS), %lld of %lld samples\n",
+                chopOutsideCut, dbfs(chopOutsideCut), chopInsideCut, dbfs(chopInsideCut), cutSamples, chopSamples);
+    const bool ok = continuous && chopOutsideCut <= kGainBound;
+    std::printf("%s\n", ok ? "ok" : "FAIL");
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     if (argc == 7 && std::strcmp(argv[1], "bench") == 0) {
         const GrooveFill fill = std::strcmp(argv[2], "reference") == 0 ? referenceBlock : recurrenceBlock;
@@ -240,5 +339,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: %s | %s bench <reference|block> <shuffle> <gate mode> <frames> <blocks> | %s <per-sample|block> <shuffle> <gate mode> <blocks>\n", argv[0], argv[0], argv[0]);
         return 2;
     }
-    return sweep();
+    const int sweepStatus = sweep();
+    const int continuityStatus = continuity();
+    return sweepStatus != 0 ? sweepStatus : continuityStatus;
 }

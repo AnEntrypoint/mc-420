@@ -63,7 +63,6 @@ struct GatePiece {
 class GateShape {
 public:
     static constexpr double kDuty = 0.5;
-    static constexpr double kFirstPastDuty = 0.5 + 0x1p-53;
     static constexpr double kDuckFloor = 0.12;
     static constexpr double kReleaseFrac = 0.18;
     static constexpr double kSwellRiseFrac = 0.7;
@@ -122,7 +121,8 @@ private:
         add(GateCurve::Sine, 0.0, 0.5, 0.5, 0.0, anglePerPhase);
         add(GateCurve::Level, halfRamp, 1.0, 0.0, 0.0, 0.0);
         add(GateCurve::Sine, kDuty - halfRamp, 0.5, -0.5, kDuty, anglePerPhase);
-        add(GateCurve::Level, kFirstPastDuty, 0.0, 0.0, 0.0, 0.0);
+        add(GateCurve::Level, kDuty + halfRamp, 0.0, 0.0, 0.0, 0.0);
+        add(GateCurve::Sine, 1.0 - halfRamp, 0.5, 0.5, 1.0, anglePerPhase);
     }
 
     void buildDuck(double ramp01) {
