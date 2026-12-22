@@ -663,7 +663,6 @@ static void* worker(void*) {
     const float blockSeconds = (float)N / (float)g_cfg.sampleRate;
     int64_t audioSampleCount = 0;
     int64_t armSampleOfLooper[AudioThread::Telemetry::kLoopers] = {};
-    int64_t armMonoOfLooper[AudioThread::Telemetry::kLoopers] = {};
     bool recWasOnLooper[AudioThread::Telemetry::kLoopers] = {};
     double lastTakeSpanSamples = 0.0;
     uint64_t lastTakeArmLocal = 0;
@@ -1441,9 +1440,6 @@ static void* worker(void*) {
                     const bool recNow = g_telem.looperRec[lp];
                     if (recNow && !recWasOnLooper[lp]) {
                         armSampleOfLooper[lp] = audioSampleCount;
-                        timespec armTs{};
-                        clock_gettime(CLOCK_MONOTONIC_RAW, &armTs);
-                        armMonoOfLooper[lp] = (int64_t)armTs.tv_sec * 1000000 + armTs.tv_nsec / 1000;
                     }
                     if (!recNow && recWasOnLooper[lp]) {
                         lastTakeSpanSamples = (double)(audioSampleCount - armSampleOfLooper[lp]);
@@ -1474,9 +1470,6 @@ static void* worker(void*) {
             }
             if (adoption == AdoptStep::Adopted) {
                 armSampleOfLooper[0] = audioSampleCount;
-                timespec startTs{};
-                clock_gettime(CLOCK_MONOTONIC_RAW, &startTs);
-                armMonoOfLooper[0] = (int64_t)startTs.tv_sec * 1000000 + startTs.tv_nsec / 1000;
             }
             g_telem.monitorMode = g_params && monitorFoldVal > 0.5f;
             g_telem.glitchEngaged = g_params && microrepeatDivVal > 0.5f;
@@ -1587,7 +1580,9 @@ static void* worker(void*) {
                     linkPhaseTrim = 0.0;
                     if (g_link) {
                         const int64_t loopMicros = (int64_t)((double)masterLen / g_cfg.sampleRate * 1e6);
-                        g_link->requestPhaseImpose(0.0, armMonoOfLooper[masterLooper] - loopMicros, (double)recordedBeatsShared);
+                        const double phaseZeroHeardMicros = blockOutputMicros -
+                            ((double)N + masterPhaseSamples / std::max(1e-6, (double)linkSpeedRatio)) * 1e6 / g_cfg.sampleRate;
+                        g_link->requestPhaseImpose(0.0, (int64_t)phaseZeroHeardMicros - loopMicros, (double)recordedBeatsShared);
                         awaitingImposeRebase = true;
                         imposeRebaseSeqAtRequest = linkSnap.rebaseSeq;
                         g_telem.imposeAudioSamples = (double)audioSampleCount;

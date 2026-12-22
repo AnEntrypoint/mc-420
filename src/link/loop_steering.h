@@ -13,7 +13,8 @@ struct LoopPhase {
     double  phaseBeats = 0.0;
     double  loopBeats  = 0.0;
 
-    bool fresh(int64_t now) const { return loopBeats >= 1.0 && now - atMicros >= 0 && now - atMicros < 100000; }
+    static constexpr int64_t kFreshMicros = 100000;
+    bool fresh(int64_t now) const { return loopBeats >= 1.0 && now - atMicros > -kFreshMicros && now - atMicros < kFreshMicros; }
 
     double errorBeats(int64_t now, double bpm, double linkPhaseBeats) const {
         const double heard = phaseBeats + (double)(now - atMicros) * 1e-6 * bpm / 60.0;

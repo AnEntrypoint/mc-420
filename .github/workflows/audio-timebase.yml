@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/dsp/block_clock.h'
+      - 'src/link/loop_steering.h'
       - 'test/block-clock/**'
       - '.github/workflows/audio-timebase.yml'
   workflow_dispatch:
