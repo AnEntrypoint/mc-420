@@ -1,17 +1,28 @@
 #include "storage/usb_recorder.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <random>
+#include <thread>
 #include <vector>
 
 static int16_t reference(float s) {
     if (s > 1.0f) s = 1.0f;
     else if (s < -1.0f) s = -1.0f;
     return (int16_t)(s * 32767.0f);
+}
+
+template <typename Done>
+static bool waitUntil(Done done) {
+    for (int tries = 0; tries < 2000; tries++) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return done();
 }
 
 int main(int argc, char** argv) {
@@ -26,16 +37,22 @@ int main(int argc, char** argv) {
     while (in.size() % 128) in.push_back(0.25f);
     {
         aloop::UsbRecorder rec(mount, 48000, 60, 2);
-        rec.poll();
-        if (!rec.recording()) { printf("not recording\n"); return 1; }
-        for (size_t at = 0, b = 0; at < in.size(); at += 128, b++) {
+        rec.start();
+        if (!waitUntil([&] { return rec.recording(); })) { printf("not recording\n"); return 1; }
+        for (size_t at = 0; at < in.size(); at += 128) {
+            if (rec.bufferedSamples() + 128 > rec.ringCapacity() / 2) {
+                rec.requestDrain();
+                waitUntil([&] { return rec.bufferedSamples() + 128 <= rec.ringCapacity() / 2; });
+            }
             rec.pushBlock(in.data() + at, 128);
-            if (b % 50 == 49) rec.poll();
         }
-        rec.poll();
-        printf("overruns %llu\n", (unsigned long long)rec.overruns());
+        rec.requestDrain();
+        if (!waitUntil([&] { return rec.bufferedSamples() == 0; })) { printf("the drain thread never emptied the ring\n"); return 1; }
+        printf("overruns %llu drains %llu\n", (unsigned long long)rec.overruns(), (unsigned long long)rec.drains());
+        if (rec.overruns() != 0) return 1;
     }
     FILE* f = fopen((mount + "/aloop-rec/aloop_chunk_00.wav").c_str(), "rb");
+    if (!f) { printf("no chunk file\n"); return 1; }
     std::vector<int16_t> got(in.size());
     fseek(f, 44, SEEK_SET);
     const size_t n = fread(got.data(), sizeof(int16_t), got.size(), f);

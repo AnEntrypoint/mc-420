@@ -252,6 +252,13 @@ jobs:
           M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
           g++ -std=c++17 -O2 -pthread -I src -o usb-convert test/usb-storage/usb_recorder_convert.cpp src/storage/usb_recorder.cpp
           ./usb-convert "$M"
+      - name: On a full ring the USB recorder drops the incoming block, and a stalled drive write holds neither audio nor control
+        run: |
+          g++ -std=c++17 -O2 -pthread -I src -Wl,--wrap=write -o usb-overflow test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
+          ./usb-overflow "$RUNNER_TEMP/usb"
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          g++ -std=c++17 -O1 -g -fsanitize=thread -pthread -I src -Wl,--wrap=write -o usb-overflow-tsan test/usb-storage/usb_recorder_overflow.cpp src/storage/usb_recorder.cpp
+          ./usb-overflow-tsan "$RUNNER_TEMP/usb"
       - name: REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows
         run: |
           SANITIZE="-fsanitize=address,undefined" sh test/performance-save/run.sh "$RUNNER_TEMP/usb"
