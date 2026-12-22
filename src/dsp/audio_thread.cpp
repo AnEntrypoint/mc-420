@@ -13,6 +13,7 @@
 #include "capture_route.h"
 #include "duplex_servo.h"
 #include "playback_pacing.h"
+#include "../control/hardware_watchdog.h"
 #include "seam_correction.h"
 #include "usb_irq.h"
 #include "pcm_format.h"
@@ -1020,6 +1021,7 @@ static void* worker(void*) {
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
         while (g_running.load()) {
+            audioLoopCount().fetch_add(1, std::memory_order_relaxed);
             if (g_instrumentRoute.hasStaged()) {
                 if (const InstrumentPcm* next = g_instrumentRoute.swapIfStaged()) {
                     cap = next->cap;
