@@ -1,0 +1,23 @@
+name: test-kick-grid
+
+on:
+  push:
+    paths:
+      - 'tools/ko-sync/kick-grid.py'
+      - 'test/kick-grid/**'
+      - '.github/workflows/test-kick-grid.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kick-grid:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install numpy and scipy
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends python3-numpy python3-scipy
+      - name: Known offsets, tempo changes, drift, missing kicks and beat slips are read back
+        run: python3 test/kick-grid/test.py
