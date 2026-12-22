@@ -112,7 +112,57 @@ static void captureMatches(std::mt19937& rng, int n, int capCh, bool ko2, bool e
     check(ok, exact ? "capture block split matches the per-frame split bit for bit" : "capture block split matches the per-frame split within 2e-7", n, capCh, ko2);
 }
 
+static void softKneeHolds() {
+    for (int k = 0; k <= 1000000; k++) {
+        const float x = (float)k / 1000000.0f * aloop::kSoftKneeLevel;
+        check(sameBits(aloop::softKneeOf(x), x) && sameBits(aloop::softKneeOf(-x), -x), "soft knee is the identity at and below -3 dBFS", k, 0, 0);
+    }
+    float prev = aloop::kSoftKneeLevel;
+    float largestSlope = 0.0f;
+    const float step = 1.0f / 4096.0f;
+    for (int k = 1; k <= 64 * 4096; k++) {
+        const float x = aloop::kSoftKneeLevel + (float)k * step;
+        const float y = aloop::softKneeOf(x);
+        check(y <= 1.0f && y >= prev && sameBits(aloop::softKneeOf(-x), -y), "soft knee stays at or under full scale, rises and is odd", k, 0, 0);
+        largestSlope = std::max(largestSlope, (y - prev) / step);
+        prev = y;
+    }
+    check(largestSlope <= 1.001f, "soft knee slope never exceeds one, so the knee has no slope jump", (int)(largestSlope * 1e6f), 0, 0);
+    const float justAbove = aloop::softKneeOf(aloop::kSoftKneeLevel + step) - aloop::kSoftKneeLevel;
+    check(std::fabs(justAbove / step - 1.0f) < 1e-3f, "soft knee slope is one just above the knee", (int)(justAbove / step * 1e6f), 0, 0);
+    std::vector<float> block(64);
+    for (int i = 0; i < 64; i++) block[i] = 0.6f * std::sin((float)i);
+    std::vector<float> before = block;
+    aloop::SoftKneeCounts counts;
+    aloop::softKneeBlock(block.data(), 64, aloop::absPeakBlock(block.data(), 64), counts);
+    bool same = counts.kneeSamples == 0 && counts.fullScaleSamples == 0;
+    for (int i = 0; i < 64; i++) same = same && sameBits(block[i], before[i]);
+    check(same, "a quiet block passes the knee untouched", 0, 0, 0);
+    for (int i = 0; i < 64; i++) block[i] = 1.5f * std::sin((float)i * 0.3f);
+    aloop::softKneeBlock(block.data(), 64, aloop::absPeakBlock(block.data(), 64), counts);
+    check(aloop::absPeakBlock(block.data(), 64) <= 1.0f && counts.fullScaleSamples > 0 && counts.kneeSamples >= counts.fullScaleSamples,
+          "a hot block is bounded by full scale and its overs are counted", (int)counts.kneeSamples, (int)counts.fullScaleSamples, 0);
+}
+
+static void mirrorBackoffHolds() {
+    aloop::MirrorWriteBackoff backoff;
+    int writes = 0;
+    for (int block = 0; block < 64 * 10; block++) {
+        if (!backoff.shouldWrite()) continue;
+        writes++;
+        backoff.refused();
+    }
+    check(writes == aloop::MirrorWriteBackoff::kRefusalsBeforeBackoff + 9, "a refused mirror is retried every 64th block", writes, 0, 0);
+    while (!backoff.shouldWrite()) {}
+    backoff.wrote();
+    int resumed = 0;
+    for (int block = 0; block < 100; block++) if (backoff.shouldWrite()) { resumed++; backoff.wrote(); }
+    check(resumed == 100 && !backoff.backingOff(), "a mirror that takes a write again is written every block", resumed, 0, 0);
+}
+
 int main() {
+    softKneeHolds();
+    mirrorBackoffHolds();
     std::mt19937 rng(420);
     const int sizes[] = { 32, 64, 128, 129, 256 };
     for (int n : sizes) {
