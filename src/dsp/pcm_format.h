@@ -252,10 +252,12 @@ inline int fromFloat(const float* in, PcmFormat f, uint8_t* out, int n) {
 
 inline void pcmToFloat(const uint8_t* __restrict in, PcmFormat f, float* __restrict out, int n) {
 #if defined(__aarch64__)
-    const int vectored = pcm_neon::toFloat(in, f, out, n);
-    in += (size_t)vectored * pcmBytes(f);
-    out += vectored;
-    n -= vectored;
+    if (f != PcmFormat::Float32) {
+        const int vectored = pcm_neon::toFloat(in, f, out, n);
+        in += (size_t)vectored * pcmBytes(f);
+        out += vectored;
+        n -= vectored;
+    }
 #endif
     switch (f) {
     case PcmFormat::S32:
@@ -275,10 +277,12 @@ inline void pcmToFloat(const uint8_t* __restrict in, PcmFormat f, float* __restr
 
 inline void floatToPcm(const float* __restrict in, PcmFormat f, uint8_t* __restrict out, int n) {
 #if defined(__aarch64__)
-    const int vectored = pcm_neon::fromFloat(in, f, out, n);
-    in += vectored;
-    out += (size_t)vectored * pcmBytes(f);
-    n -= vectored;
+    if (f != PcmFormat::Float32) {
+        const int vectored = pcm_neon::fromFloat(in, f, out, n);
+        in += vectored;
+        out += (size_t)vectored * pcmBytes(f);
+        n -= vectored;
+    }
 #endif
     switch (f) {
     case PcmFormat::S32:
