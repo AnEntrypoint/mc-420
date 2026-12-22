@@ -20,15 +20,21 @@ void TextDisplay::resetShadow() {
 
 bool TextDisplay::show(const std::vector<std::string>& rows) {
     for (int r = 0; r < m_rows && r < (int)rows.size(); r++) {
-        std::string line = rows[(size_t)r];
-        line.resize((size_t)m_cols, ' ');
-        const std::string& old = m_shadow[(size_t)r];
+        const std::string& line = rows[(size_t)r];
+        std::string& old = m_shadow[(size_t)r];
+        const auto shown = [&](int i) { return i < (int)line.size() ? line[(size_t)i] : ' '; };
         int a = 0, b = m_cols - 1;
-        while (a < m_cols && line[(size_t)a] == old[(size_t)a]) a++;
+        while (a < m_cols && shown(a) == old[(size_t)a]) a++;
         if (a == m_cols) continue;
-        while (b > a && line[(size_t)b] == old[(size_t)b]) b--;
-        if (!writeSpan(a, r, line.data() + a, b - a + 1)) return false;
-        m_shadow[(size_t)r] = line;
+        while (b > a && shown(b) == old[(size_t)b]) b--;
+        if (b < (int)line.size()) {
+            if (!writeSpan(a, r, line.data() + a, b - a + 1)) return false;
+        } else {
+            std::string padded = line;
+            padded.resize((size_t)m_cols, ' ');
+            if (!writeSpan(a, r, padded.data() + a, b - a + 1)) return false;
+        }
+        for (int i = a; i <= b; i++) old[(size_t)i] = shown(i);
     }
     return true;
 }
@@ -212,15 +218,13 @@ bool MonoOled::show(const Canvas& c) {
     const int pages = m_height / 8;
     const bool fresh = m_shadow.empty();
     if (fresh) m_shadow.assign((size_t)(128 * pages), 0);
+    const int litWidth = c.width() < 128 ? c.width() : 128;
     for (int p = 0; p < pages; p++) {
-        uint8_t page[128];
-        for (int x = 0; x < 128; x++) {
-            uint8_t bits = 0;
-            for (int b = 0; b < 8; b++) {
-                const int y = p * 8 + b;
-                if (x < c.width() && y < c.height() && c.at(x, y) != kBlack) bits |= (uint8_t)(1 << b);
-            }
-            page[x] = bits;
+        uint8_t page[128] = {};
+        for (int b = 0; b < 8 && p * 8 + b < c.height(); b++) {
+            const uint8_t* row = c.pixels() + (size_t)(p * 8 + b) * (size_t)c.width();
+            const uint8_t bit = (uint8_t)(1u << b);
+            for (int x = 0; x < litWidth; x++) page[x] |= row[x] != kBlack ? bit : 0;
         }
         uint8_t* old = &m_shadow[(size_t)(p * 128)];
         int a = 0, z = 127;
