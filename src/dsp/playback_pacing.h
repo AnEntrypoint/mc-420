@@ -28,6 +28,18 @@ inline int pacedSetpointFrames(int gateFrames, int blockFrames) {
     return gateFrames + blockFrames;
 }
 
+inline bool ringBoundsPlayback(int ringFrames, int blockFrames, int periodFrames) {
+    return ringFrames < blockFrames + 2 * periodFrames;
+}
+
+inline int ringRefillFrames(int ringFrames, int blockFrames, int captureBacklogFrames) {
+    return std::max(0, ringFrames - blockFrames - std::max(0, captureBacklogFrames));
+}
+
+inline int ringOverflowFrames(int ringFrames, int blockFrames, int captureBacklogFrames) {
+    return std::max(0, captureBacklogFrames - (ringFrames - blockFrames));
+}
+
 inline int playbackWaitFrames(int fillFrames, int gateFrames, int periodFrames) {
     const int over = fillFrames - gateFrames;
     if (over <= 0) return 0;

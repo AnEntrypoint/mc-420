@@ -12,6 +12,8 @@ namespace {
 constexpr int kBlock = 64;
 constexpr int kPeriod = 64;
 constexpr int kRing = 1024;
+constexpr int kShortRing = 2 * kPeriod;
+constexpr double kSleepOvershootFrames = 3.0;
 constexpr double kRate = 48000.0;
 constexpr double kSeconds = 900.0;
 constexpr double kSettleSeconds = 180.0;
@@ -61,6 +63,10 @@ struct Scenario {
     Stalls stalls;
     bool primeToGate;
     bool adaptive = false;
+    int ring = kRing;
+    bool alwaysPaced = false;
+    int playPhaseFrames = 0;
+    double sleepOvershootFrames = 0.0;
 };
 
 struct Result {
@@ -97,8 +103,9 @@ double stallLengthMs(Stalls mode, std::mt19937& rng) {
 }
 
 Result run(const Scenario& s, unsigned seed) {
-    const int fixedGate = aloop::playbackGateFrames(kRing, kBlock, s.gateFrames);
-    aloop::AdaptivePlaybackGate adaptiveGate(fixedGate, aloop::playbackGateFrames(kRing, kBlock, aloop::kPlaybackGateCeilingFrames), kPeriod, kRate / kBlock);
+    const int fixedGate = aloop::playbackGateFrames(s.ring, kBlock, s.gateFrames);
+    const bool paced = s.alwaysPaced || !aloop::ringBoundsPlayback(s.ring, kBlock, kPeriod);
+    aloop::AdaptivePlaybackGate adaptiveGate(fixedGate, aloop::playbackGateFrames(s.ring, kBlock, aloop::kPlaybackGateCeilingFrames), kPeriod, kRate / kBlock);
     int gate = s.adaptive ? adaptiveGate.gate() : fixedGate;
     aloop::DuplexRateServo servo(kBlock, kWindowBlocks, aloop::pacedSetpointFrames(gate, kBlock));
     std::mt19937 rng(seed);
@@ -113,9 +120,9 @@ Result run(const Scenario& s, unsigned seed) {
     Result r;
     double t = 0.0;
     long long capApp = 0;
-    long long playApp = s.primeToGate ? gate : 2 * kBlock;
+    long long playApp = !paced ? s.ring : s.primeToGate ? gate : 2 * kBlock;
     auto capHw = [&](double at) { return (long long)std::floor(at * capRate / kPeriod) * kPeriod; };
-    auto playHw = [&](double at) { return (long long)std::floor(at * playRate / kPeriod) * kPeriod; };
+    auto playHw = [&](double at) { return (long long)std::floor((at * playRate + s.playPhaseFrames) / kPeriod) * kPeriod; };
     auto availCap = [&]() { return capHw(t) - capApp; };
     auto fillNow = [&]() { return playApp - playHw(t); };
 
@@ -137,28 +144,28 @@ Result run(const Scenario& s, unsigned seed) {
         const bool stallsOn = s.stalls != Stalls::Burst || t < kBurstSeconds * kRate;
         if (stallsOn && unit(rng) < stallProbability) t += stallLengthMs(s.stalls, rng) * kRate / 1000.0;
         int pacedFrames = 0;
-        for (int attempt = 0; attempt < kPacingAttempts; ++attempt) {
+        for (int attempt = 0; paced && attempt < kPacingAttempts; ++attempt) {
             const int wait = aloop::playbackWaitFrames((int)fillNow(), gate, kPeriod);
             if (wait == 0) break;
-            t += wait;
+            t += wait + s.sleepOvershootFrames;
             pacedFrames += wait;
         }
         const int lateFrames = aloop::captureLateFrames((int)availCap(), kBlock, kPeriod, pacedFrames);
         const int room = aloop::playbackRoomFrames((int)fillNow(), gate);
-        const int excess = aloop::captureDiscardFrames((int)availCap(), kBlock, kPeriod, room);
+        const int excess = paced ? aloop::captureDiscardFrames((int)availCap(), kBlock, kPeriod, room) : 0;
         if (excess > 0) {
             capApp += excess;
             r.discardedFrames += excess;
             r.discardEvents++;
         }
-        if (availCap() > kRing) {
+        if (availCap() >= s.ring) {
             r.capXruns++;
             if (t < kEarlySeconds * kRate) r.earlyXruns++;
             capApp = capHw(t);
             servo.reset();
             xrunThisBlock = true;
         }
-        const int drop = servo.captureDrop();
+        const int drop = paced ? servo.captureDrop() : 0;
         const long long need = kBlock + drop;
         while (availCap() < need) t += kPeriod;
         capApp += need;
@@ -167,16 +174,21 @@ Result run(const Scenario& s, unsigned seed) {
         const int fillBeforeWrite = (int)fillNow();
         if (fillBeforeWrite > r.maxFillAtWrite) r.maxFillAtWrite = fillBeforeWrite;
         if (fillBeforeWrite > gate) r.fillOverGate++;
-        const bool insert = servo.playbackInsert() > 0;
+        const bool insert = paced && servo.playbackInsert() > 0;
         const int n = insert ? kBlock + 1 : kBlock;
         if (fillNow() < 0) {
             r.playXruns++;
             if (t < kEarlySeconds * kRate) r.earlyXruns++;
-            playApp = playHw(t) + (s.adaptive ? gate : kBlock);
+            if (!paced) {
+                const int overflow = aloop::ringOverflowFrames(s.ring, kBlock, (int)availCap());
+                capApp += overflow;
+                r.discardedFrames += overflow;
+            }
+            playApp = playHw(t) + (!paced ? aloop::ringRefillFrames(s.ring, kBlock, (int)availCap()) : s.adaptive ? gate : kBlock);
             servo.reset();
             xrunThisBlock = true;
         }
-        while (kRing - fillNow() < n) {
+        while (s.ring - fillNow() < n) {
             r.writeWaits++;
             t += kPeriod;
         }
@@ -352,6 +364,25 @@ int main(int argc, char** argv) {
     std::printf("adaptive gate, one %.0f ms stall, then %.1f-%.1f ms every %.0f s: max gate %d, final gate %d (cover needs %d), last 5 min round trip %.0f..%.0f frames, xruns %lld: %s\n",
                 kResidualBigMs, kResidualMinMs, kResidualMaxMs, kResidualEverySeconds, residualRun.maxGate, residualRun.finalGate, residualCover,
                 residualTail.min, residualTail.max, residualRun.playXruns + residualRun.capXruns, residualDecayed ? "came back down" : "STUCK HIGH");
+    long long shortRingXruns = 0;
+    long long shortRingPacedXruns = 0;
+    double shortRingRt = 0.0;
+    for (int phase = 0; phase < kPeriod; phase += 16) {
+        for (const int compute : kComputes) {
+            Scenario s{shipped, compute, kDrifts[0], Stalls::None, primeToGate, true, kShortRing};
+            s.playPhaseFrames = phase;
+            s.sleepOvershootFrames = kSleepOvershootFrames;
+            const Result held = run(s, 9900u);
+            shortRingXruns += held.playXruns + held.capXruns;
+            shortRingRt = std::max(shortRingRt, settle(held).max);
+            s.alwaysPaced = true;
+            const Result forced = run(s, 9900u);
+            shortRingPacedXruns += forced.playXruns + forced.capXruns;
+        }
+    }
+    const bool shortRingClean = shortRingXruns == 0 && shortRingRt <= kShortRing && shortRingPacedXruns > 0;
+    std::printf("two periods of %d frames, a %.0f-frame sleep overshoot: %lld xruns held by the ring, worst round trip %.0f frames; %lld when paced: %s\n",
+                kPeriod, kSleepOvershootFrames, shortRingXruns, shortRingRt, shortRingPacedXruns, shortRingClean ? "clean" : "NOT CLEAN");
     const bool zeroMet = shippedWorst <= kXrunBudget;
     const bool shippedBest = shipped == best;
     std::printf("best measured gate: %d (total %lld xruns)\n", best, bestTotal);
@@ -359,5 +390,5 @@ int main(int argc, char** argv) {
                 shipped, shippedTotal, shippedWorst, shippedRt, shippedRt * 1000.0 / kRate, kLatencyBudgetFrames, shippedRtOk ? "yes" : "no");
     std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
     std::printf("shipped gate is the fewest-xrun gate of the sweep: %s\n", shippedBest ? "yes" : "no");
-    return (shippedRtOk && adaptiveNearCeiling && singleCostsOnlyItself && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
+    return (shortRingClean && shippedRtOk && adaptiveNearCeiling && singleCostsOnlyItself && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
 }
