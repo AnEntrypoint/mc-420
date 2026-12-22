@@ -11,10 +11,6 @@
 
 namespace aloop {
 
-inline bool namesApcKey25(std::string_view text) {
-    return text.find("APC Key 25") != std::string_view::npos || text.find("APCKey25") != std::string_view::npos;
-}
-
 inline std::string readSmallFile(const std::string& path) {
     std::string text;
     FILE* f = fopen(path.c_str(), "rb");
@@ -69,29 +65,6 @@ inline std::vector<int> rawMidiCards(const std::string& procRoot = "/proc/asound
         int card = -1;
         if (leadingInt(line.substr(open + 1), card) && card >= 0) out.push_back(card);
     });
-    return out;
-}
-
-inline std::vector<int> apcKey25Cards(const std::string& procRoot = "/proc/asound") {
-    const std::vector<int> midi = rawMidiCards(procRoot);
-    const std::string cardsText = readSmallFile(procRoot + "/cards");
-    std::vector<int> out;
-    int candidate = -1;
-    bool candidateNamed = false;
-    auto settleCandidate = [&](bool nextLineNames) {
-        if (candidate < 0) return;
-        if ((candidateNamed || nextLineNames) && std::find(midi.begin(), midi.end(), candidate) != midi.end()) out.push_back(candidate);
-        candidate = -1;
-    };
-    forEachLine(cardsText, [&](std::string_view line) {
-        settleCandidate(namesApcKey25(line));
-        if (line.find('[') == std::string_view::npos) return;
-        int index = -1;
-        if (!leadingInt(line, index) || index < 0) return;
-        candidate = index;
-        candidateNamed = namesApcKey25(line);
-    });
-    settleCandidate(false);
     return out;
 }
 
