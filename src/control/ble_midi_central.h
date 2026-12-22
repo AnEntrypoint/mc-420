@@ -1,0 +1,945 @@
+#ifndef ALOOP_BLE_MIDI_CENTRAL_H
+#define ALOOP_BLE_MIDI_CENTRAL_H
+
+#include "ble_gatt.h"
+#include "ble_midi_packet.h"
+#include "ble_midi_status.h"
+#include "ble_midi_timeline.h"
+#include "ble_mgmt.h"
+#include "ble_socket.h"
+#include "ble_store.h"
+
+#include <poll.h>
+
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace aloop {
+
+constexpr int kMaxBleLinks = 4;
+constexpr size_t kBleQueueDepth = 256;
+constexpr int64_t kBleUs = 1;
+constexpr int64_t kBleMs = 1000 * kBleUs;
+constexpr int64_t kBleSecond = 1000 * kBleMs;
+constexpr int64_t kBleGattTimeoutUs = 5 * kBleSecond;
+constexpr int64_t kBleSecurityTimeoutUs = 20 * kBleSecond;
+constexpr int64_t kBleSecurityRetryUs = 1 * kBleSecond;
+constexpr int64_t kBleMgmtTimeoutUs = 3 * kBleSecond;
+constexpr int64_t kBleMgmtRetryUs = 10 * kBleSecond;
+constexpr int64_t kBlePairSearchUs = 30 * kBleSecond;
+constexpr int64_t kBlePairPickUs = 1200 * kBleMs;
+constexpr int64_t kBlePairConnectUs = 15 * kBleSecond;
+constexpr int64_t kBleFastReconnectUs = 30 * kBleSecond;
+constexpr int64_t kBleEarlyDropUs = 10 * kBleSecond;
+constexpr int kBleEarlyDropsBeforeSlower = 2;
+constexpr uint16_t kBleIntervalStepUnits = 3;
+constexpr uint16_t kBleFastScanInterval = 0x0060;
+constexpr uint16_t kBleFastScanWindow = 0x0030;
+constexpr uint16_t kBleSlowScanInterval = 0x0400;
+constexpr uint16_t kBleSlowScanWindow = 0x0030;
+constexpr int64_t kBleIntervalUnitUs = 1250;
+constexpr uint16_t kHciLeConnectionUpdate = 0x2013;
+
+constexpr int64_t bleIntervalUs(uint16_t units) { return (int64_t)units * kBleIntervalUnitUs; }
+
+struct BleMidiSettings {
+    bool enabled = true;
+    bool dejitter = true;
+    uint16_t intervalFloorUnits = kBleFastestIntervalUnits;
+    bool (*recognisesName)(const char*) = nullptr;
+};
+
+inline BleMidiSettings bleSettingsOf(const BleMidiConfig& c, bool (*recognisesName)(const char*)) {
+    BleMidiSettings s;
+    s.enabled = c.enabled;
+    s.dejitter = c.dejitter;
+    s.intervalFloorUnits = c.intervalFloorUnits < kBleFastestIntervalUnits ? kBleFastestIntervalUnits : c.intervalFloorUnits;
+    s.recognisesName = recognisesName;
+    return s;
+}
+
+template <class Up, class Midi, class Down>
+struct BleSinkOf {
+    Up up;
+    Midi play;
+    Down down;
+    void linkUp(int link, const char* name) { up(link, name); }
+    void midi(int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) { play(link, bytes, size, pressUs); }
+    void linkDown(int link) { down(link); }
+};
+
+template <class Up, class Midi, class Down>
+BleSinkOf<Up, Midi, Down> makeBleSink(Up up, Midi play, Down down) { return BleSinkOf<Up, Midi, Down>{ up, play, down }; }
+
+class BleMidiCentral {
+public:
+    BleMidiCentral(BleKernel& kernel, BleMidiSettings settings) : kernel_(kernel), settings_(settings) {}
+
+    BleBondBook& bonds() { return book_; }
+    void attachWriter(BleBondWriter* writer) { writer_ = writer; }
+
+    void start(int64_t nowUs) {
+        if (!settings_.enabled) return;
+        openSockets(nowUs);
+    }
+
+    void appendPollFds(std::vector<pollfd>& fds) {
+        roles_.clear();
+        auto add = [&](int fd, short events, int role) {
+            if (fd < 0) return;
+            fds.push_back(pollfd{ fd, events, 0 });
+            roles_.push_back(role);
+        };
+        add(mgmtFd_, POLLIN, kRoleMgmt);
+        add(hciFd_, POLLIN, kRoleHci);
+        add(listenFd_, POLLIN, kRoleListen);
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            const Link& l = links_[(size_t)i];
+            if (l.fd >= 0) add(l.fd, (short)(POLLIN | (l.wantsWritable ? POLLOUT : 0)), i);
+        }
+    }
+
+    template <class Sink>
+    void service(const pollfd* fds, size_t n, int64_t nowUs, Sink& sink) {
+        for (size_t k = 0; k < n && k < roles_.size(); k++) {
+            const short ev = fds[k].revents;
+            if (!ev) continue;
+            const int role = roles_[k];
+            if (role == kRoleMgmt) readMgmt(nowUs, sink);
+            else if (role == kRoleHci) readHci(nowUs);
+            else if (role == kRoleListen) acceptLinks(nowUs);
+            else if (links_[(size_t)role].fd == fds[k].fd) serviceLink(role, ev, nowUs, sink);
+        }
+        tick(nowUs, sink);
+    }
+
+    template <class Sink>
+    void deliverDue(int64_t nowUs, Sink& sink) {
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            Link& l = links_[(size_t)i];
+            while (!l.queue.empty() && l.queue.front().dueUs <= nowUs) {
+                const BleTimedEvent& e = l.queue.front();
+                sink.midi(i, e.bytes, e.size, e.pressUs);
+                l.queue.pop();
+            }
+        }
+    }
+
+    int64_t nextWakeUs() const {
+        int64_t soonest = INT64_MAX;
+        auto consider = [&](int64_t t) { if (t > 0 && t < soonest) soonest = t; };
+        for (const Link& l : links_) {
+            if (l.fd < 0) continue;
+            consider(l.queue.nextDueUs());
+            if (l.gatt.awaitingResponse()) consider(l.gatt.sentUs() + (l.gatt.unsent() ? kBleSecurityRetryUs : kBleGattTimeoutUs));
+        }
+        if (commandInFlight_) consider(commandSentUs_ + kBleMgmtTimeoutUs);
+        if (mgmtFd_ < 0 && settings_.enabled) consider(reopenAtUs_);
+        if (pairing_ == BlePairing::Searching) { consider(pairDeadlineUs_); if (pickAtUs_) consider(pickAtUs_); }
+        if (pairing_ == BlePairing::Connecting) consider(pairDeadlineUs_);
+        if (scanFast_ && slowScanAtUs_) consider(slowScanAtUs_);
+        return soonest;
+    }
+
+    void requestPairing(int64_t nowUs) {
+        if (!settings_.enabled || mgmtFd_ < 0 || index_ == kMgmtNoIndex || !leCapable_) {
+            setPairing(BlePairing::Failed, "no Bluetooth LE controller");
+            return;
+        }
+        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) return;
+        best_ = Candidate{};
+        pickAtUs_ = 0;
+        pairDeadlineUs_ = nowUs + kBlePairSearchUs;
+        pairTarget_ = BleAddress{};
+        if (!powered_) powerOn();
+        queue(MgmtPacket(kMgmtStartDiscovery, index_).u8(kMgmtDiscoverLe));
+        setPairing(BlePairing::Searching, "searching for a Bluetooth MIDI keyboard");
+    }
+
+    void cancelPairing() {
+        if (pairing_ == BlePairing::Searching) queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
+        if (pairing_ == BlePairing::Connecting && book_.find(pairTarget_) < 0) queue(MgmtPacket(kMgmtRemoveDevice, index_).address(pairTarget_));
+        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) setPairing(BlePairing::Idle, "pairing cancelled");
+        pickAtUs_ = 0;
+        powerDownIfUnused();
+    }
+
+    BlePairing pairing() const { return pairing_; }
+    unsigned pairingChanges() const { return pairingChanges_; }
+
+    BleMidiStatus status() const {
+        BleMidiStatus s;
+        s.pairing = pairing_;
+        s.bonds = (uint8_t)book_.size();
+        s.reconnects = reconnects_;
+        if (!settings_.enabled) s.radio = BleRadio::Disabled;
+        else if (mgmtFd_ < 0 || index_ == kMgmtNoIndex || !leCapable_) s.radio = BleRadio::NoController;
+        else if (!powered_) s.radio = BleRadio::Unpowered;
+        else s.radio = BleRadio::Idle;
+        for (const Link& l : links_) {
+            if (l.fd < 0 || !l.announced) continue;
+            s.links++;
+            s.intervalUs = (uint32_t)bleIntervalUs(l.intervalUnits);
+            s.holdUs = (uint32_t)l.timeline.holdUs();
+            s.maxHeldUs = (uint32_t)l.timeline.maxHeldUs();
+            s.late += l.timeline.late();
+            s.onTime += l.timeline.onTime();
+            s.packets += l.packets;
+            s.stampsTrusted = s.stampsTrusted && l.timeline.stampsTrusted();
+            copyText(s.name, sizeof s.name, l.name);
+        }
+        if (s.radio == BleRadio::Idle) {
+            if (s.links) s.radio = BleRadio::Connected;
+            if (disconnectedBonds() > 0) s.radio = BleRadio::Reconnecting;
+        }
+        return s;
+    }
+
+    int linkIdOf(const BleAddress& a) const {
+        for (int i = 0; i < kMaxBleLinks; i++) if (links_[(size_t)i].fd >= 0 && links_[(size_t)i].address == a) return i;
+        return -1;
+    }
+
+private:
+    static constexpr int kRoleMgmt = -1;
+    static constexpr int kRoleHci = -2;
+    static constexpr int kRoleListen = -3;
+    static constexpr size_t kCommandQueueDepth = 24;
+
+    struct Link {
+        int fd = -1;
+        BleAddress address;
+        GattMidiClient gatt;
+        BleMidiPacketReader reader;
+        BleMidiTimeline timeline;
+        BleEventQueue<kBleQueueDepth> queue;
+        uint16_t hciHandle = 0;
+        bool hciHandleKnown = false;
+        uint16_t intervalUnits = 0;
+        bool announced = false;
+        bool wantsWritable = false;
+        int64_t acceptedUs = 0;
+        int64_t streamingUs = 0;
+        int64_t securitySinceUs = 0;
+        uint32_t packets = 0;
+        char name[48] = {};
+    };
+
+    struct Candidate {
+        BleAddress address;
+        int rssi = -128;
+        bool found = false;
+        char name[48] = {};
+    };
+
+    struct KnownConnection {
+        BleAddress address;
+        uint16_t handle = 0;
+        uint16_t intervalUnits = 0;
+        bool valid = false;
+    };
+
+    BleKernel& kernel_;
+    BleMidiSettings settings_;
+    BleBondBook book_;
+    BleBondWriter* writer_ = nullptr;
+    int mgmtFd_ = -1;
+    int hciFd_ = -1;
+    int listenFd_ = -1;
+    uint16_t index_ = kMgmtNoIndex;
+    bool leCapable_ = false;
+    bool powered_ = false;
+    bool loggedMissing_ = false;
+    int64_t reopenAtUs_ = 0;
+    std::vector<int> roles_;
+    std::array<Link, kMaxBleLinks> links_{};
+    std::array<KnownConnection, kMaxBleLinks * 2> connections_{};
+    std::array<int, kMaxBleBonds> earlyDrops_{};
+    std::array<MgmtPacket, kCommandQueueDepth> commands_{};
+    size_t commandHead_ = 0;
+    size_t commandCount_ = 0;
+    bool commandInFlight_ = false;
+    uint16_t commandOpcode_ = 0;
+    int64_t commandSentUs_ = 0;
+    BlePairing pairing_ = BlePairing::Idle;
+    unsigned pairingChanges_ = 0;
+    int64_t pairDeadlineUs_ = 0;
+    int64_t pickAtUs_ = 0;
+    Candidate best_;
+    BleAddress pairTarget_;
+    bool scanFast_ = false;
+    int64_t slowScanAtUs_ = 0;
+    uint32_t reconnects_ = 0;
+
+    void openSockets(int64_t nowUs) {
+        mgmtFd_ = kernel_.openMgmt();
+        if (mgmtFd_ < 0) {
+            if (!loggedMissing_) std::fprintf(stderr, "[ble-midi] no Bluetooth management socket (%s): Bluetooth MIDI waits for a controller\n", std::strerror(-mgmtFd_));
+            loggedMissing_ = true;
+            mgmtFd_ = -1;
+            reopenAtUs_ = nowUs + kBleMgmtRetryUs;
+            return;
+        }
+        listenFd_ = kernel_.listenAtt();
+        if (listenFd_ < 0) {
+            std::fprintf(stderr, "[ble-midi] cannot listen for ATT links (%s)\n", std::strerror(-listenFd_));
+            listenFd_ = -1;
+        }
+        queue(MgmtPacket(kMgmtReadIndexList, kMgmtNoIndex));
+        pump(nowUs);
+    }
+
+    void setPairing(BlePairing p, const char* why) {
+        if (p == pairing_) return;
+        pairing_ = p;
+        pairingChanges_++;
+        std::fprintf(stderr, "[ble-midi] pairing %s: %s\n", blePairingName(p), why);
+    }
+
+    void queue(MgmtPacket p) {
+        if (mgmtFd_ < 0 || commandCount_ == kCommandQueueDepth) return;
+        commands_[(commandHead_ + commandCount_) % kCommandQueueDepth] = p;
+        commandCount_++;
+    }
+
+    void pump(int64_t nowUs) {
+        while (!commandInFlight_ && commandCount_ > 0 && mgmtFd_ >= 0) {
+            MgmtPacket& p = commands_[commandHead_];
+            commandHead_ = (commandHead_ + 1) % kCommandQueueDepth;
+            commandCount_--;
+            const uint8_t* bytes = p.data();
+            if (kernel_.send(mgmtFd_, bytes, p.size()) != (long)p.size()) continue;
+            commandInFlight_ = true;
+            commandOpcode_ = p.opcode();
+            commandSentUs_ = nowUs;
+        }
+    }
+
+    void powerOn() {
+        queue(MgmtPacket(kMgmtSetPowered, index_).u8(1));
+        powered_ = true;
+    }
+
+    void loadConnectionParameters(const BleBond* only) {
+        MgmtPacket p(kMgmtLoadConnParams, index_);
+        p.u16((uint16_t)(only ? 1 : book_.size()));
+        auto add = [&](const BleBond& b) {
+            const uint16_t units = b.intervalUnits < settings_.intervalFloorUnits ? settings_.intervalFloorUnits : b.intervalUnits;
+            p.address(b.address).u16(units).u16(units).u16(b.latency).u16(b.timeoutUnits);
+        };
+        if (only) add(*only);
+        else for (int i = 0; i < book_.size(); i++) add(book_.at(i));
+        queue(p);
+    }
+
+    void loadKeys() {
+        MgmtPacket ltks(kMgmtLoadLongTermKeys, index_);
+        uint16_t nLtk = 0;
+        for (int i = 0; i < book_.size(); i++) if (book_.at(i).hasLtk) nLtk++;
+        ltks.u16(nLtk);
+        for (int i = 0; i < book_.size(); i++) {
+            const BleBond& b = book_.at(i);
+            if (b.hasLtk) ltks.address(b.address).raw(b.ltk, sizeof b.ltk);
+        }
+        queue(ltks);
+        MgmtPacket irks(kMgmtLoadIrks, index_);
+        uint16_t nIrk = 0;
+        for (int i = 0; i < book_.size(); i++) if (book_.at(i).hasIrk) nIrk++;
+        irks.u16(nIrk);
+        for (int i = 0; i < book_.size(); i++) {
+            const BleBond& b = book_.at(i);
+            if (b.hasIrk) irks.address(b.address).raw(b.irk, sizeof b.irk);
+        }
+        queue(irks);
+    }
+
+    void setScanDuty(bool fast, int64_t nowUs) {
+        scanFast_ = fast;
+        slowScanAtUs_ = fast ? nowUs + kBleFastReconnectUs : 0;
+        queue(MgmtPacket(kMgmtSetSystemConfig, index_)
+            .config(kSystemConfigAutoConnectScanInterval, fast ? kBleFastScanInterval : kBleSlowScanInterval)
+            .config(kSystemConfigAutoConnectScanWindow, fast ? kBleFastScanWindow : kBleSlowScanWindow));
+        for (int i = 0; i < book_.size(); i++)
+            if (linkIdOf(book_.at(i).address) < 0) queue(MgmtPacket(kMgmtAddDevice, index_).address(book_.at(i).address).u8(kMgmtAutoConnect));
+    }
+
+    void configureController(int64_t nowUs) {
+        queue(MgmtPacket(kMgmtSetLe, index_).u8(1));
+        queue(MgmtPacket(kMgmtSetBondable, index_).u8(1));
+        queue(MgmtPacket(kMgmtSetIoCapability, index_).u8(kMgmtIoNoInputNoOutput));
+        queue(MgmtPacket(kMgmtSetSystemConfig, index_)
+            .config(kSystemConfigConnMinInterval, settings_.intervalFloorUnits)
+            .config(kSystemConfigConnMaxInterval, settings_.intervalFloorUnits)
+            .config(kSystemConfigConnLatency, 0)
+            .config(kSystemConfigSupervisionTimeout, kBleSupervisionTimeoutUnits));
+        loadKeys();
+        loadConnectionParameters(nullptr);
+        if (book_.size() > 0) {
+            powerOn();
+            setScanDuty(true, nowUs);
+        }
+        char line[96];
+        std::snprintf(line, sizeof line, "controller hci%u ready, %d remembered keyboard(s)%s", index_, book_.size(), book_.size() ? ", reconnecting" : ", radio left off until pairing");
+        std::fprintf(stderr, "[ble-midi] %s\n", line);
+    }
+
+    void persist() {
+        if (writer_) writer_->save(book_.serialize());
+    }
+
+    int disconnectedBonds() const {
+        int n = 0;
+        for (int i = 0; i < book_.size(); i++) if (linkIdOf(book_.at(i).address) < 0) n++;
+        return n;
+    }
+
+    template <class Sink>
+    void readMgmt(int64_t nowUs, Sink& sink) {
+        uint8_t buf[1024];
+        for (;;) {
+            const long got = kernel_.receive(mgmtFd_, buf, sizeof buf);
+            if (got == -EAGAIN || got == -EINTR) break;
+            if (got <= 0) {
+                std::fprintf(stderr, "[ble-midi] management socket closed\n");
+                dropController(nowUs, sink);
+                kernel_.closeFd(mgmtFd_);
+                kernel_.closeFd(listenFd_);
+                kernel_.closeFd(hciFd_);
+                mgmtFd_ = listenFd_ = hciFd_ = -1;
+                reopenAtUs_ = nowUs + kBleMgmtRetryUs;
+                return;
+            }
+            MgmtEvent e;
+            if (readMgmtEvent(buf, (size_t)got, e)) onMgmtEvent(e, nowUs, sink);
+        }
+        pump(nowUs);
+    }
+
+    template <class Sink>
+    void onMgmtEvent(const MgmtEvent& e, int64_t nowUs, Sink& sink) {
+        const uint8_t* p = e.params;
+        if (e.code == kMgmtEvCommandComplete || e.code == kMgmtEvCommandStatus) {
+            if (e.length < 3) return;
+            const uint16_t opcode = readLe16(p);
+            const uint8_t status = p[2];
+            if (commandInFlight_ && opcode == commandOpcode_) commandInFlight_ = false;
+            onCommandDone(opcode, status, p + 3, e.length - 3, e.code == kMgmtEvCommandComplete, nowUs);
+            return;
+        }
+        if (e.index != index_ && e.code != kMgmtEvIndexAdded) return;
+        switch (e.code) {
+        case kMgmtEvIndexAdded:
+            if (index_ == kMgmtNoIndex) { index_ = e.index; queue(MgmtPacket(kMgmtReadInfo, index_)); }
+            break;
+        case kMgmtEvIndexRemoved:
+            std::fprintf(stderr, "[ble-midi] controller hci%u removed\n", index_);
+            dropController(nowUs, sink);
+            break;
+        case kMgmtEvDeviceDisconnected:
+            if (e.length >= 8) onDisconnected(readMgmtAddress(p), p[7], nowUs, sink);
+            break;
+        case kMgmtEvConnectFailed:
+            if (e.length >= 7 && pairing_ == BlePairing::Connecting && readMgmtAddress(p) == pairTarget_)
+                std::fprintf(stderr, "[ble-midi] connecting to the keyboard failed (status %u), the kernel keeps trying\n", e.length >= 8 ? p[7] : 0);
+            break;
+        case kMgmtEvUserConfirmRequest:
+            if (e.length >= 7) {
+                const BleAddress a = readMgmtAddress(p);
+                if (book_.find(a) >= 0 || a == pairTarget_ || linkIdOf(a) >= 0) queue(MgmtPacket(kMgmtUserConfirmReply, index_).address(a));
+            }
+            break;
+        case kMgmtEvNewLongTermKey:
+            if (e.length >= 1 + kMgmtLtkRecordBytes && p[0]) {
+                const BleAddress a = readMgmtAddress(p + 1);
+                const int i = book_.find(a);
+                if (i >= 0 || a == pairTarget_ || linkIdOf(a) >= 0) {
+                    BleBond& b = book_.remember(a);
+                    std::memcpy(b.ltk, p + 8, sizeof b.ltk);
+                    b.hasLtk = true;
+                    forgetEvicted();
+                    persist();
+                }
+            }
+            break;
+        case kMgmtEvNewIrk:
+            if (e.length >= 1 + 6 + 7 + kMgmtIrkBytes) onNewIrk(p, nowUs);
+            break;
+        case kMgmtEvNewConnParam:
+            if (e.length >= 7 + 1 + 8) onPeerParameters(readMgmtAddress(p), readLe16(p + 8), readLe16(p + 12), readLe16(p + 14));
+            break;
+        case kMgmtEvDeviceFound:
+            if (e.length >= 14 && pairing_ == BlePairing::Searching) onDeviceFound(p, e.length, nowUs);
+            break;
+        case kMgmtEvDiscovering:
+            if (e.length >= 2 && !p[1] && pairing_ == BlePairing::Searching && !pickAtUs_ && nowUs < pairDeadlineUs_)
+                queue(MgmtPacket(kMgmtStartDiscovery, index_).u8(kMgmtDiscoverLe));
+            break;
+        default:
+            break;
+        }
+    }
+
+    void onCommandDone(uint16_t opcode, uint8_t status, const uint8_t* r, size_t n, bool complete, int64_t nowUs) {
+        if (opcode == kMgmtReadIndexList && complete && status == 0) {
+            if (n >= 4 && readLe16(r) > 0) {
+                index_ = readLe16(r + 2);
+                queue(MgmtPacket(kMgmtReadInfo, index_));
+            } else if (!loggedMissing_) {
+                std::fprintf(stderr, "[ble-midi] no Bluetooth controller yet: Bluetooth MIDI waits for one\n");
+                loggedMissing_ = true;
+            }
+            return;
+        }
+        if (opcode == kMgmtReadInfo && complete && status == 0 && n >= 6 + 1 + 2 + 4 + 4) {
+            const uint32_t supported = readLe32(r + 9);
+            const uint32_t current = readLe32(r + 13);
+            leCapable_ = (supported & kMgmtSettingLe) != 0;
+            powered_ = (current & kMgmtSettingPowered) != 0;
+            if (!leCapable_) {
+                std::fprintf(stderr, "[ble-midi] controller hci%u has no Bluetooth LE: Bluetooth MIDI stays off\n", index_);
+                return;
+            }
+            openLeEvents();
+            configureController(nowUs);
+            return;
+        }
+        if (opcode == kMgmtStartDiscovery && status != 0 && pairing_ == BlePairing::Searching) {
+            std::fprintf(stderr, "[ble-midi] discovery refused (status 0x%02x)\n", status);
+            setPairing(BlePairing::Failed, "the controller refused to search");
+        }
+        if (opcode == kMgmtSetPowered && status != 0) {
+            powered_ = false;
+            std::fprintf(stderr, "[ble-midi] power on refused (status 0x%02x)\n", status);
+        }
+    }
+
+    void openLeEvents() {
+        if (hciFd_ >= 0) return;
+        const int fd = kernel_.openLeEvents(index_);
+        if (fd < 0) {
+            std::fprintf(stderr, "[ble-midi] no raw HCI events (%s): the connection interval is taken as requested\n", std::strerror(-fd));
+            return;
+        }
+        hciFd_ = fd;
+    }
+
+    void forgetEvicted() {
+        BleAddress gone;
+        if (book_.takeEvicted(gone)) queue(MgmtPacket(kMgmtRemoveDevice, index_).address(gone));
+    }
+
+    void onDeviceFound(const uint8_t* p, size_t n, int64_t nowUs) {
+        const BleAddress a = readMgmtAddress(p);
+        const int rssi = (int8_t)p[7];
+        const uint32_t flags = readLe32(p + 8);
+        const size_t eirLength = readLe16(p + 12);
+        if (14 + eirLength > n) return;
+        AdvertisedIdentity id;
+        readAdvertisement(p + 14, eirLength, id);
+        if (flags & kMgmtFoundNotConnectable) return;
+        const bool recognised = id.midiService || (id.name[0] && settings_.recognisesName && settings_.recognisesName(id.name));
+        if (!recognised || linkIdOf(a) >= 0) return;
+        if (!best_.found || rssi > best_.rssi || a == best_.address) {
+            const bool sameDevice = best_.found && a == best_.address;
+            if (!sameDevice || rssi > best_.rssi) best_.rssi = rssi;
+            best_.address = a;
+            best_.found = true;
+            if (id.name[0]) copyText(best_.name, sizeof best_.name, id.name);
+        }
+        if (!pickAtUs_) pickAtUs_ = nowUs + kBlePairPickUs;
+    }
+
+    void connectChosen(int64_t nowUs) {
+        pickAtUs_ = 0;
+        queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
+        pairTarget_ = best_.address;
+        BleBond scratch;
+        const int known = book_.find(pairTarget_);
+        if (known >= 0) scratch = book_.at(known);
+        else { scratch.address = pairTarget_; scratch.intervalUnits = settings_.intervalFloorUnits; }
+        loadConnectionParameters(&scratch);
+        queue(MgmtPacket(kMgmtAddDevice, index_).address(pairTarget_).u8(kMgmtAutoConnect));
+        pairDeadlineUs_ = nowUs + kBlePairConnectUs;
+        char addr[18];
+        formatBleAddress(pairTarget_, addr, sizeof addr);
+        std::fprintf(stderr, "[ble-midi] chose %s \"%s\" (RSSI %d dBm), connecting\n", addr, best_.name, best_.rssi);
+        setPairing(BlePairing::Connecting, "connecting to the chosen keyboard");
+    }
+
+    void failPairing(const char* why) {
+        if (pairing_ == BlePairing::Searching) queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
+        if (pairing_ == BlePairing::Connecting && book_.find(pairTarget_) < 0 && linkIdOf(pairTarget_) < 0)
+            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(pairTarget_));
+        pickAtUs_ = 0;
+        setPairing(BlePairing::Failed, why);
+        powerDownIfUnused();
+    }
+
+    void powerDownIfUnused() {
+        if (book_.size() > 0 || !powered_ || anyLink()) return;
+        queue(MgmtPacket(kMgmtSetPowered, index_).u8(0));
+        powered_ = false;
+    }
+
+    bool anyLink() const {
+        for (const Link& l : links_) if (l.fd >= 0) return true;
+        return false;
+    }
+
+    void onNewIrk(const uint8_t* p, int64_t nowUs) {
+        if (!p[0]) return;
+        BleAddress rpa;
+        std::memcpy(rpa.b, p + 1, 6);
+        rpa.type = kMgmtAddressLeRandom;
+        const BleAddress identity = readMgmtAddress(p + 7);
+        const int i = book_.find(rpa);
+        const bool ours = i >= 0 || rpa == pairTarget_ || identity == pairTarget_ || book_.find(identity) >= 0;
+        if (!ours) return;
+        if (i >= 0 && book_.find(identity) < 0) {
+            book_.at(i).address = identity;
+            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(rpa));
+            queue(MgmtPacket(kMgmtAddDevice, index_).address(identity).u8(kMgmtAutoConnect));
+        }
+        BleBond& b = book_.remember(identity);
+        std::memcpy(b.irk, p + 14, sizeof b.irk);
+        b.hasIrk = true;
+        for (Link& l : links_) if (l.fd >= 0 && l.address == rpa) l.address = identity;
+        if (pairTarget_ == rpa) pairTarget_ = identity;
+        forgetEvicted();
+        persist();
+        (void)nowUs;
+    }
+
+    void onPeerParameters(const BleAddress& a, uint16_t minUnits, uint16_t latency, uint16_t timeout) {
+        const int i = book_.find(a);
+        const int link = linkIdOf(a);
+        if (i < 0 && link < 0) return;
+        uint16_t floor = settings_.intervalFloorUnits;
+        if (i >= 0 && book_.at(i).intervalUnits > floor) floor = book_.at(i).intervalUnits;
+        if (minUnits > floor) floor = minUnits > kBleSlowestMidiIntervalUnits ? kBleSlowestMidiIntervalUnits : minUnits;
+        const uint16_t safeLatency = latency > 30 ? 30 : latency;
+        const uint16_t safeTimeout = timeout < 10 || timeout > 3200 ? kBleSupervisionTimeoutUnits : timeout;
+        char addr[18];
+        formatBleAddress(a, addr, sizeof addr);
+        std::fprintf(stderr, "[ble-midi] %s asked for a %.2f ms connection interval; pinning it to %.2f ms (latency %u, timeout %u0 ms)\n",
+                     addr, minUnits * 1.25, floor * 1.25, safeLatency, safeTimeout);
+        BleBond pinned;
+        if (i >= 0) {
+            BleBond& b = book_.at(i);
+            const bool changed = b.intervalUnits != floor || b.latency != safeLatency || b.timeoutUnits != safeTimeout;
+            b.intervalUnits = floor;
+            b.latency = safeLatency;
+            b.timeoutUnits = safeTimeout;
+            pinned = b;
+            if (changed) persist();
+        } else {
+            pinned.address = a;
+            pinned.intervalUnits = floor;
+            pinned.latency = safeLatency;
+            pinned.timeoutUnits = safeTimeout;
+        }
+        loadConnectionParameters(&pinned);
+        if (link >= 0) requestInterval(links_[(size_t)link], floor, safeLatency, safeTimeout);
+    }
+
+    void requestInterval(Link& l, uint16_t units, uint16_t latency, uint16_t timeout) {
+        if (hciFd_ < 0 || !l.hciHandleKnown) return;
+        uint8_t cmd[4 + 14] = { kHciCommandPacket, (uint8_t)(kHciLeConnectionUpdate & 0xFF), (uint8_t)(kHciLeConnectionUpdate >> 8), 14 };
+        writeLe16(cmd + 4, l.hciHandle);
+        writeLe16(cmd + 6, units);
+        writeLe16(cmd + 8, units);
+        writeLe16(cmd + 10, latency);
+        writeLe16(cmd + 12, timeout);
+        kernel_.send(hciFd_, cmd, sizeof cmd);
+    }
+
+    void readHci(int64_t nowUs) {
+        uint8_t buf[300];
+        for (;;) {
+            const long got = kernel_.receive(hciFd_, buf, sizeof buf);
+            if (got == -EAGAIN || got == -EINTR) return;
+            if (got <= 0) { kernel_.closeFd(hciFd_); hciFd_ = -1; return; }
+            if (got < 4 || buf[0] != kHciEventPacket) continue;
+            if (buf[1] == kHciEncryptionChangeEvent && got >= 7) { onEncryptionChange(readLe16(buf + 4), buf[3], buf[6], nowUs); continue; }
+            if (buf[1] != kHciLeMetaEvent || got < 5) continue;
+            onLeEvent(buf + 3, (size_t)got - 3);
+        }
+    }
+
+    static uint8_t mgmtTypeOfHci(uint8_t hciType) { return (hciType & 1) ? kMgmtAddressLeRandom : kMgmtAddressLePublic; }
+
+    void onLeEvent(const uint8_t* p, size_t n) {
+        const uint8_t sub = p[0];
+        if ((sub == 0x01 || sub == 0x0A || sub == 0x29) && n >= 19 && p[1] == 0) {
+            KnownConnection c;
+            c.handle = (uint16_t)(readLe16(p + 2) & 0x0FFF);
+            c.address.type = mgmtTypeOfHci(p[5]);
+            std::memcpy(c.address.b, p + 6, 6);
+            const size_t intervalAt = sub == 0x01 ? 12 : 24;
+            if (n < intervalAt + 2) return;
+            c.intervalUnits = readLe16(p + intervalAt);
+            c.valid = true;
+            remember(c);
+            return;
+        }
+        if (sub == 0x03 && n >= 10 && p[1] == 0) {
+            const uint16_t handle = (uint16_t)(readLe16(p + 2) & 0x0FFF);
+            const uint16_t units = readLe16(p + 4);
+            for (KnownConnection& c : connections_) if (c.valid && c.handle == handle) c.intervalUnits = units;
+            for (Link& l : links_) {
+                if (l.fd < 0 || !l.hciHandleKnown || l.hciHandle != handle) continue;
+                l.intervalUnits = units;
+                l.timeline.setHold(bleIntervalUs(units) + kBleStampQuantumUs);
+                std::fprintf(stderr, "[ble-midi] %s connection interval now %.2f ms, de-jitter hold %.2f ms\n", l.name, units * 1.25, (bleIntervalUs(units) + kBleStampQuantumUs) / 1000.0);
+            }
+        }
+    }
+
+    void remember(const KnownConnection& c) {
+        KnownConnection* slot = &connections_[0];
+        for (KnownConnection& k : connections_) {
+            if (k.valid && k.address == c.address) { slot = &k; break; }
+            if (!k.valid) slot = &k;
+        }
+        *slot = c;
+        for (Link& l : links_) if (l.fd >= 0 && sameDevice(l.address, c.address)) adoptConnection(l, c);
+    }
+
+    static bool sameDevice(const BleAddress& a, const BleAddress& b) { return std::memcmp(a.b, b.b, 6) == 0; }
+
+    void adoptConnection(Link& l, const KnownConnection& c) {
+        l.hciHandle = c.handle;
+        l.hciHandleKnown = true;
+        l.intervalUnits = c.intervalUnits;
+        l.timeline.setHold(bleIntervalUs(c.intervalUnits) + kBleStampQuantumUs);
+    }
+
+    void onEncryptionChange(uint16_t handle, uint8_t status, uint8_t enabled, int64_t nowUs) {
+        handle &= 0x0FFF;
+        for (Link& l : links_) {
+            if (l.fd < 0 || !l.hciHandleKnown || l.hciHandle != handle || !l.wantsWritable) continue;
+            if (status == 0 && enabled) retrySecured(l, nowUs);
+        }
+    }
+
+    void acceptLinks(int64_t nowUs) {
+        for (;;) {
+            BleAddress peer;
+            const int fd = kernel_.acceptAtt(listenFd_, peer);
+            if (fd == -EAGAIN || fd == -EINTR) return;
+            if (fd < 0) return;
+            const bool expected = book_.find(peer) >= 0 || (pairing_ == BlePairing::Connecting && sameDevice(peer, pairTarget_));
+            int slot = -1;
+            for (int i = 0; i < kMaxBleLinks; i++) if (links_[(size_t)i].fd < 0) { slot = i; break; }
+            if (!expected || slot < 0) {
+                kernel_.closeFd(fd);
+                continue;
+            }
+            Link& l = links_[(size_t)slot];
+            l = Link{};
+            l.fd = fd;
+            l.address = peer;
+            l.acceptedUs = nowUs;
+            l.intervalUnits = settings_.intervalFloorUnits;
+            const int bond = book_.find(peer);
+            if (bond >= 0) {
+                copyText(l.name, sizeof l.name, book_.at(bond).name);
+                if (book_.at(bond).intervalUnits > l.intervalUnits) l.intervalUnits = book_.at(bond).intervalUnits;
+            }
+            l.timeline.reset(bleIntervalUs(l.intervalUnits) + kBleStampQuantumUs, settings_.dejitter);
+            for (const KnownConnection& c : connections_) if (c.valid && sameDevice(c.address, peer)) adoptConnection(l, c);
+            if (!l.hciHandleKnown && hciFd_ >= 0) {
+                const int handle = kernel_.connectionHandle(hciFd_, peer);
+                if (handle >= 0) { l.hciHandle = (uint16_t)handle; l.hciHandleKnown = true; }
+            }
+            char addr[18];
+            formatBleAddress(peer, addr, sizeof addr);
+            std::fprintf(stderr, "[ble-midi] link from %s, reading its MIDI service\n", addr);
+            l.gatt.begin(nowUs, sender(l));
+        }
+    }
+
+    struct LinkSender {
+        BleKernel* kernel;
+        int fd;
+        bool operator()(const uint8_t* p, size_t n) const { return kernel->send(fd, p, n) == (long)n; }
+    };
+
+    LinkSender sender(const Link& l) { return LinkSender{ &kernel_, l.fd }; }
+
+    template <class Sink>
+    void serviceLink(int i, short ev, int64_t nowUs, Sink& sink) {
+        Link& l = links_[(size_t)i];
+        if (l.fd < 0) return;
+        if ((ev & POLLOUT) && l.wantsWritable) retrySecured(l, nowUs);
+        if (ev & POLLIN) {
+            uint8_t pdu[kAttMaxPdu];
+            for (;;) {
+                const long got = kernel_.receive(l.fd, pdu, sizeof pdu);
+                if (got == -EAGAIN || got == -EINTR) break;
+                if (got <= 0) { closeLink(i, got == 0 ? "link closed" : "link lost", nowUs, sink); return; }
+                onAttPdu(i, pdu, (size_t)got, nowUs, sink);
+                if (l.fd < 0) return;
+            }
+        }
+        if (ev & (POLLHUP | POLLERR)) closeLink(i, "link dropped", nowUs, sink);
+    }
+
+    template <class Sink>
+    void onAttPdu(int i, const uint8_t* pdu, size_t n, int64_t nowUs, Sink& sink) {
+        Link& l = links_[(size_t)i];
+        const GattEvent e = l.gatt.onPdu(pdu, n, nowUs, sender(l), [&](const uint8_t* packet, size_t len) {
+            if (!l.announced) becomeReady(i, nowUs, sink);
+            l.packets++;
+            l.reader.read(packet, len, [&](const BleMidiEvent& m) {
+                const BleTimedEvent t = l.timeline.place(m, nowUs);
+                if (t.dueUs <= nowUs && l.queue.empty()) sink.midi(i, t.bytes, t.size, t.pressUs);
+                else if (!l.queue.push(t)) { deliverDue(INT64_MAX, sink); sink.midi(i, t.bytes, t.size, t.pressUs); }
+            }, [](uint16_t, const uint8_t*, size_t) {});
+        });
+        if (e == GattEvent::Ready && !l.announced) becomeReady(i, nowUs, sink);
+        else if (e == GattEvent::NeedSecurity) askForSecurity(l, nowUs);
+        else if (e == GattEvent::Failed) closeLink(i, "offers no usable MIDI service", nowUs, sink);
+    }
+
+    void askForSecurity(Link& l, int64_t nowUs) {
+        l.wantsWritable = true;
+        l.securitySinceUs = nowUs;
+        if (!kernel_.raiseSecurity(l.fd)) std::fprintf(stderr, "[ble-midi] %s: raising link security failed\n", l.name);
+        else std::fprintf(stderr, "[ble-midi] keyboard wants an encrypted link: encrypting (pairing it the first time)\n");
+    }
+
+    void retrySecured(Link& l, int64_t nowUs) {
+        if (l.gatt.resend(nowUs, sender(l))) l.wantsWritable = false;
+    }
+
+    template <class Sink>
+    void becomeReady(int i, int64_t nowUs, Sink& sink) {
+        Link& l = links_[(size_t)i];
+        if (l.gatt.name()[0]) copyText(l.name, sizeof l.name, l.gatt.name());
+        if (!l.name[0] && best_.found && sameDevice(best_.address, l.address)) copyText(l.name, sizeof l.name, best_.name);
+        if (!l.name[0]) std::snprintf(l.name, sizeof l.name, "Bluetooth MIDI");
+        l.streamingUs = nowUs;
+        l.announced = true;
+        l.timeline.reset(bleIntervalUs(l.intervalUnits) + kBleStampQuantumUs, settings_.dejitter);
+        const bool newBond = book_.find(l.address) < 0;
+        BleBond& b = book_.remember(l.address);
+        const bool renamed = std::strcmp(b.name, l.name) != 0;
+        copyText(b.name, sizeof b.name, l.name);
+        if (b.intervalUnits < settings_.intervalFloorUnits) b.intervalUnits = settings_.intervalFloorUnits;
+        book_.touch(book_.find(l.address));
+        forgetEvicted();
+        if (newBond || renamed) persist();
+        std::fprintf(stderr, "[ble-midi] \"%s\" playing: MTU %u, interval %.2f ms, de-jitter %s (hold %.2f ms)\n", l.name, l.gatt.mtu(),
+                     l.intervalUnits * 1.25, settings_.dejitter ? "on" : "off", l.timeline.holdUs() / 1000.0);
+        sink.linkUp(i, l.name);
+        if (pairing_ == BlePairing::Connecting && sameDevice(l.address, pairTarget_)) {
+            if (isResolvablePrivateAddress(l.address)) queue(MgmtPacket(kMgmtPairDevice, index_).address(l.address).u8(kMgmtIoNoInputNoOutput));
+            setPairing(BlePairing::Paired, l.name);
+        }
+        if (disconnectedBonds() == 0) { scanFast_ = false; slowScanAtUs_ = 0; }
+        pump(nowUs);
+    }
+
+    template <class Sink>
+    void closeLink(int i, const char* why, int64_t nowUs, Sink& sink) {
+        Link& l = links_[(size_t)i];
+        if (l.fd < 0) return;
+        std::fprintf(stderr, "[ble-midi] \"%s\" %s\n", l.name[0] ? l.name : "keyboard", why);
+        const bool wasPlaying = l.announced;
+        const BleAddress address = l.address;
+        const int64_t playedUs = l.streamingUs ? nowUs - l.streamingUs : 0;
+        l.queue.clear();
+        kernel_.closeFd(l.fd);
+        l.fd = -1;
+        l.announced = false;
+        if (wasPlaying) sink.linkDown(i);
+        if (pairing_ == BlePairing::Connecting && sameDevice(address, pairTarget_) && !wasPlaying) failPairing(why);
+        const int bond = book_.find(address);
+        if (bond >= 0 && wasPlaying) {
+            reconnects_++;
+            noteSessionLength(bond, playedUs);
+        }
+        if (book_.size() > 0 && powered_) setScanDuty(true, nowUs);
+        pump(nowUs);
+    }
+
+    void noteSessionLength(int bond, int64_t playedUs) {
+        if (playedUs >= kBleEarlyDropUs) { earlyDrops_[(size_t)bond] = 0; return; }
+        if (++earlyDrops_[(size_t)bond] < kBleEarlyDropsBeforeSlower) return;
+        earlyDrops_[(size_t)bond] = 0;
+        BleBond& b = book_.at(bond);
+        if (b.intervalUnits >= kBleSlowestMidiIntervalUnits) return;
+        b.intervalUnits = (uint16_t)(b.intervalUnits + kBleIntervalStepUnits);
+        if (b.intervalUnits > kBleSlowestMidiIntervalUnits) b.intervalUnits = kBleSlowestMidiIntervalUnits;
+        std::fprintf(stderr, "[ble-midi] \"%s\" dropped twice within 10 s: next connections use %.2f ms\n", b.name, b.intervalUnits * 1.25);
+        loadConnectionParameters(&b);
+        persist();
+    }
+
+    template <class Sink>
+    void onDisconnected(const BleAddress& a, uint8_t reason, int64_t nowUs, Sink& sink) {
+        for (KnownConnection& c : connections_) if (c.valid && sameDevice(c.address, a)) c.valid = false;
+        const int link = linkIdOf(a);
+        if (link < 0) return;
+        static const char* reasons[] = { "disconnected", "lost (supervision timeout)", "disconnected here", "turned off or disconnected", "refused the encryption", "disconnected for suspend" };
+        closeLink(link, reasons[reason < 6 ? reason : 0], nowUs, sink);
+    }
+
+    template <class Sink>
+    void dropController(int64_t nowUs, Sink& sink) {
+        for (int i = 0; i < kMaxBleLinks; i++) closeLink(i, "lost with its controller", nowUs, sink);
+        for (KnownConnection& c : connections_) c.valid = false;
+        kernel_.closeFd(hciFd_);
+        hciFd_ = -1;
+        index_ = kMgmtNoIndex;
+        leCapable_ = false;
+        powered_ = false;
+        commandCount_ = 0;
+        commandInFlight_ = false;
+        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) setPairing(BlePairing::Failed, "controller removed");
+    }
+
+    template <class Sink>
+    void tick(int64_t nowUs, Sink& sink) {
+        if (mgmtFd_ < 0 && settings_.enabled && reopenAtUs_ && nowUs >= reopenAtUs_) {
+            reopenAtUs_ = 0;
+            openSockets(nowUs);
+        }
+        if (commandInFlight_ && nowUs - commandSentUs_ > kBleMgmtTimeoutUs) {
+            std::fprintf(stderr, "[ble-midi] management command 0x%04x got no answer\n", commandOpcode_);
+            commandInFlight_ = false;
+        }
+        if (pairing_ == BlePairing::Searching) {
+            if (pickAtUs_ && nowUs >= pickAtUs_) connectChosen(nowUs);
+            else if (nowUs >= pairDeadlineUs_) failPairing("no Bluetooth MIDI keyboard found in 30 s");
+        } else if (pairing_ == BlePairing::Connecting && nowUs >= pairDeadlineUs_) {
+            failPairing("the keyboard did not answer within 15 s");
+        }
+        if (scanFast_ && slowScanAtUs_ && nowUs >= slowScanAtUs_ && powered_) {
+            if (disconnectedBonds() > 0) setScanDuty(false, nowUs);
+            else { scanFast_ = false; slowScanAtUs_ = 0; }
+        }
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            Link& l = links_[(size_t)i];
+            if (l.fd < 0 || !l.gatt.awaitingResponse()) continue;
+            if (l.gatt.unsent()) {
+                if (nowUs - l.securitySinceUs > kBleSecurityTimeoutUs) closeLink(i, "never finished encrypting", nowUs, sink);
+                else if (nowUs - l.gatt.sentUs() >= kBleSecurityRetryUs) retrySecured(l, nowUs);
+            } else if (nowUs - l.gatt.sentUs() > kBleGattTimeoutUs) {
+                std::fprintf(stderr, "[ble-midi] no answer while reading the %s step\n", gattStepName(l.gatt.step()));
+                closeLink(i, "stopped answering", nowUs, sink);
+            }
+        }
+        deliverDue(nowUs, sink);
+        pump(nowUs);
+    }
+};
+
+}
+
+#endif
