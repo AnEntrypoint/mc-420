@@ -2280,11 +2280,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - The overlay keeps its role. One that matches the root's sha256 is already inside it and is not unpacked; any other (an `lbu commit`, `refresh-apkovl.sh`, a hot deploy) is unpacked on top, keeping the accounts the root's packages created. A package the root lacks is installed from the repository.
 - Every failure (no file, a failed download, a kernel without squashfs or overlayfs) unmounts what was mounted and runs the old package install, so the repository stays in the boot tree. `/etc/aloop-boot-root` and the console line `aloop-root:` say which one booted.
 - The kernels build in `SQUASHFS_ZSTD` and `OVERLAY_FS`; `check-rt-kernel.sh` refuses a boot set without them.
+- The overlay ships `/etc/conf.d/modloop` with `overlay_size=` empty. Alpine's default of 0 counts as set, so once overlayfs is built in its modloop service overlays `/lib/modules` and runs `depmod` over every module at each boot.
+- `kernel/rpi-lean.fragment` drops the drivers nothing on the instrument uses and `kernel/select-firmware.sh` the firmware nothing declares: fewer modules to probe, less to fetch when netbooted. A driver missing from it comes back by deleting its line.
 - The lab server cannot run Docker, so it serves the prebuilt root of the newest green image build with the overlay it assembles itself.
 
 **Why not the spec's shapes.** One root inside the initramfs would be unpacked into RAM whole at each boot and could not fall back. A kernel without modules would need a build per board and would drop USB devices nobody listed.
 
 **Witness.** test/prebuilt-root/run.sh (every choice and fallback), test/prebuilt-root/mount.sh (real squashfs, overlay and HTTP mounts), the patch on Alpine 3.20's real `initramfs-rpi` (test-image-services.yml), test/netboot-fetch (the validator refuses a missing or foreign root), validate-image.sh and validate-netboot.sh on every board, and boot-qemu.yml, which boots the Pi 3 image to aloop with `REQUIRE_PREBUILT_ROOT=1`.
+
+**Evidence.** In QEMU (order only, the runner's speed varies) the package install reached aloop at 48.4 s (run 51162619463) and the first prebuilt root at 84.9 s (run 51165604821), 42.6 s of it in the modloop service's overlay step, which is why `overlay_size=` is empty. The generated configs keep every symbol of the audio table; loadable modules fall from 1914 to about 890.
 
 **Not measured on hardware.** Kernel start to `[boot] first audio block` on the netbooted Pi 4 with the prebuilt root, and with `aloop_root=` removed from the command line (the old boot, 16.3 s in the survey).
 
