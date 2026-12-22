@@ -21,6 +21,8 @@ aloop is one whole-binary PGO build (`tools/ci/build-aloop.sh`): instrumented, t
 
 ccache is restored by prefix (`ccache-aloop-<CI image>-<flag hash>-`). `main` saves a new entry only when the instrumented pass hit under 90 % or the entry it restored is 6 hours old (`tools/ci/ccache-keep.sh`), then drops every other `ccache-aloop-` entry (`tools/ci/drop-superseded-caches.sh`).
 
+On `main` one pipeline run is in progress and one waits: a newer push replaces the waiting one, so a burst of pushes is checked as one batch and the runner queue stays short. The sound ledger compares with the nearest earlier render and reads the messages of every commit since it.
+
 The image jobs cancel an older run's image job for the same ref and board, so a burst of pushes yields one image. The Pi RT kernel is the boot set `image/fetch-rt-boot.sh pi` pins; the OPi base is the Armbian image `kernel/opi.pin` names with its sha256, downloaded from the mirror release `armbian-opi-prime-<first 12 hex of the sha256>`, checked, and cached by that hash.
 
 ## Other build workflows

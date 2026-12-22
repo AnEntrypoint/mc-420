@@ -19,8 +19,8 @@ permissions:
   packages: write
 
 concurrency:
-  group: pipeline-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: true
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   plan:
@@ -548,6 +548,16 @@ jobs:
       contents: write
       actions: read
       packages: write
+
+  portal-instrument:
+    needs: [plan, aloop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+    uses: ./.github/workflows/portal-instrument.yml
+    permissions:
+      contents: read
+      actions: read
 
   budget:
     needs: [plan, aloop, lv2]

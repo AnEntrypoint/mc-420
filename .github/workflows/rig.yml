@@ -60,7 +60,6 @@ jobs:
           sha=$GITHUB_SHA
           [ -z "$GIVEN_RUN" ] || sha=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GIVEN_RUN" -q .head_sha)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          git log -1 --format=%B "$sha" > build/rig/message.txt
           chmod +x build/rig/bin/aloop
           echo "Binary from $sha (run $ARTIFACT_RUN)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -149,6 +148,7 @@ jobs:
         env:
           BASE_COMMIT: ${{ steps.base.outputs.commit }}
         run: |
+          git log --format=%B "$BASE_COMMIT..${{ steps.head.outputs.sha }}" > build/rig/message.txt
           tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/base build/rig/first --gate --message build/rig/message.txt --result build/rig/ledger-result.json --summary '$GITHUB_STEP_SUMMARY' --title 'Sound ledger: ${{ steps.head.outputs.sha }} against $BASE_COMMIT'"
 
       - name: Cumulative difference from the reference
@@ -169,8 +169,8 @@ jobs:
           BASE_COMMIT: ${{ steps.base.outputs.commit }}
           HEAD_COMMIT: ${{ steps.head.outputs.sha }}
         run: |
-          git diff --quiet "$HEAD_COMMIT~1" "$HEAD_COMMIT" -- tools/sound-ledger/ledger.json && exit 0
-          old=$(git show "$HEAD_COMMIT~1:tools/sound-ledger/ledger.json" | jq -r '.reference // empty')
+          git diff --quiet "$BASE_COMMIT" "$HEAD_COMMIT" -- tools/sound-ledger/ledger.json && exit 0
+          old=$(git show "$BASE_COMMIT:tools/sound-ledger/ledger.json" | jq -r '.reference // empty')
           new=$(jq -r '.reference // empty' tools/sound-ledger/ledger.json)
           [ "$old" != "$new" ] || exit 0
           result=
