@@ -1,0 +1,94 @@
+name: boot-qemu
+
+on:
+  workflow_run:
+    workflows: [pipeline]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_asset_tag:
+        description: Release whose aloop-pi3.img.gz is booted
+        default: latest
+      require_prebuilt_root:
+        description: '1 fails the boot unless the initramfs printed "aloop-root: prebuilt" and apk installed no package'
+        default: '0'
+        type: choice
+        options: ['0', '1']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: boot-qemu-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  pi3:
+    name: Pi 3 image boots in QEMU raspi3b
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_branch == 'main'
+          && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: test/qemu-boot
+
+      - name: Find the image to boot
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_run ]; then
+            echo "boot=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=aloop-pi3-image" --jq .total_count)
+          if [ "$count" -gt 0 ]; then
+            echo "boot=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "boot=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::pipeline run $RUN_ID uploaded no aloop-pi3-image (its image key was already released), so there is no new image to boot"
+          fi
+
+      - name: QEMU, mtools and fdtget
+        if: steps.source.outputs.boot == 'yes'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-arm mtools device-tree-compiler > /dev/null
+
+      - name: Download the pipeline run's Pi 3 image
+        if: steps.source.outputs.boot == 'yes' && github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: aloop-pi3-image
+          path: dl
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the release's Pi 3 image
+        if: steps.source.outputs.boot == 'yes' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_asset_tag }}
+        run: gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" -p aloop-pi3.img.gz -D dl
+
+      - name: Boot the image until OpenRC starts aloop
+        if: steps.source.outputs.boot == 'yes'
+        env:
+          REQUIRE_PREBUILT_ROOT: ${{ github.event_name == 'workflow_run' && '1' || inputs.require_prebuilt_root }}
+        run: test/qemu-boot/run.sh dl/aloop-pi3.img.gz boot-logs
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.source.outputs.boot == 'yes'
+        with:
+          name: qemu-boot-pi3-logs
+          path: boot-logs
+          if-no-files-found: warn
+          retention-days: 7
