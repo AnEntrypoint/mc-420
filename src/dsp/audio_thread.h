@@ -205,6 +205,10 @@ public:
         float    synthProbeP999Us = -1.0f;
         float    synthGraphP999Us = -1.0f;
         uint64_t synthInlineFallbacks = 0;
+        uint32_t patternSkips = 0;
+        uint32_t patternStacked = 0;
+        uint64_t loopWholeSampleRenders = 0;
+        uint32_t samplerDroppedEvents = 0;
     };
     Telemetry snapshotTelemetry() const;
     Telemetry snapshotTelemetryWithoutBeatMark() const;

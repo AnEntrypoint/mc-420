@@ -19,6 +19,7 @@
 #include <cstring>
 #include <cstdint>
 #include <ctime>
+#include <string>
 #include <system_error>
 
 namespace aloop {
@@ -27,11 +28,13 @@ namespace {
 int g_sock = -1;
 int g_port = 4445;
 
-constexpr const char* kRunDir = "/run/aloop";
-constexpr const char* kStatusPath = "/run/aloop/status.json";
+std::string g_runDir = "/run/aloop";
 constexpr const char* kStatusName = "status.json";
-constexpr const char* kWifiRolePath = "/run/aloop/wifi_role";
 constexpr const char* kWifiRoleName = "wifi_role";
+constexpr int64_t kStatusFileEveryMs = 1000;
+constexpr int kQueriesPerWake = 16;
+
+std::string runDirFile(const char* name) { return g_runDir + "/" + name; }
 constexpr uint32_t kRunDirEvents = IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
 constexpr uint32_t kRunDirGone = IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF;
 constexpr uint32_t kStatusReplaced = IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;
@@ -55,8 +58,8 @@ std::atomic<int64_t>  g_padAtMonoMs{0};
 std::atomic<uint64_t> g_padSeq{0};
 
 void ensureStatusDirExists() {
-    if (mkdir(kRunDir, 0755) != 0 && errno != EEXIST)
-        fprintf(stderr, "[telem] warning: could not create /run/aloop (%s)\n", strerror(errno));
+    if (mkdir(g_runDir.c_str(), 0755) != 0 && errno != EEXIST)
+        fprintf(stderr, "[telem] warning: could not create %s (%s)\n", g_runDir.c_str(), strerror(errno));
 }
 
 constexpr const char* kInstrumentShapeNames[] = { "duplex", "split", "playback", "capture" };
@@ -110,7 +113,7 @@ private:
 
 void readWifiRole() {
     char role[sizeof g_wifiRole] = "sta";
-    FILE* rf = fopen(kWifiRolePath, "r");
+    FILE* rf = fopen(runDirFile(kWifiRoleName).c_str(), "r");
     if (rf) {
         size_t rn = fread(role, 1, sizeof role - 1, rf);
         role[rn] = 0;
@@ -122,7 +125,7 @@ void readWifiRole() {
 
 void watchRunDir() {
     g_runDirWatch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (g_runDirWatch >= 0 && inotify_add_watch(g_runDirWatch, kRunDir, kRunDirEvents) < 0) {
+    if (g_runDirWatch >= 0 && inotify_add_watch(g_runDirWatch, g_runDir.c_str(), kRunDirEvents) < 0) {
         close(g_runDirWatch);
         g_runDirWatch = -1;
     }
@@ -160,7 +163,7 @@ void followRunDir() {
 
 void writeStatusFile(const char* json, size_t len) {
     if (!g_statusFile) {
-        g_statusFile = fopen(kStatusPath, "a");
+        g_statusFile = fopen(runDirFile(kStatusName).c_str(), "a");
         if (!g_statusFile) return;
         setvbuf(g_statusFile, nullptr, _IONBF, 0);
     }
@@ -192,9 +195,10 @@ BeatPadMark beatPadMark() {
     return m;
 }
 
-void Telemetry::start(int udpPort, const AudioThread* audio) {
+void Telemetry::start(int udpPort, const AudioThread* audio, const std::string& runDir) {
     g_port = udpPort;
     audio_ = audio;
+    g_runDir = runDir;
     ensureStatusDirExists();
     watchRunDir();
     readWifiRole();
@@ -218,9 +222,32 @@ void Telemetry::stop() {
     closeStatusFile();
 }
 
-void Telemetry::publish() {
-    if (g_sock < 0) return;
+int Telemetry::queryFd() const { return g_sock; }
 
+void Telemetry::answerQueries() {
+    if (g_sock < 0) return;
+    char json[12288];
+    size_t jsonLen = 0;
+    for (int i = 0; i < kQueriesPerWake; i++) {
+        char req[64]; sockaddr_in from{}; socklen_t fl = sizeof from;
+        const ssize_t r = recvfrom(g_sock, req, sizeof req - 1, 0, (sockaddr*)&from, &fl);
+        if (r < 0) break;
+        if (r == 0) continue;
+        if (jsonLen == 0) jsonLen = buildStatus(json, sizeof json);
+        if (jsonLen) sendto(g_sock, json, jsonLen, 0, (sockaddr*)&from, fl);
+    }
+}
+
+void Telemetry::refreshStatusFile() {
+    const int64_t now = monoMs();
+    if (lastStatusFileMs_ >= 0 && now - lastStatusFileMs_ < kStatusFileEveryMs) return;
+    lastStatusFileMs_ = now;
+    char json[12288];
+    const size_t jsonLen = buildStatus(json, sizeof json);
+    if (jsonLen) writeStatusFile(json, jsonLen);
+}
+
+size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
     AudioThread::Telemetry t{};
     if (audio_) t = audio_->snapshotTelemetry();
     const BeatPadMark padMark = beatPadMark();
@@ -236,8 +263,7 @@ void Telemetry::publish() {
     followRunDir();
 
     DecimalArena decimals;
-    char json[12288];
-    char unsanitized[sizeof json];
+    char unsanitized[12288];
     int n = snprintf(unsanitized, sizeof unsanitized,
         "{\"core_busy\":[%s,%s,%s,%s],\"xruns\":%llu,"
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
@@ -252,7 +278,7 @@ void Telemetry::publish() {
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
         "\"usb_recording\":%s,\"usb_rec_overruns\":%llu,"
-        "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d},"
+        "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d,\"whole_sample_renders\":%llu},"
         "\"audio_peak\":{\"in\":%s,\"out\":%s,\"master\":%s},"
         "\"stage_peak\":{\"fin\":%s,\"fin_fx\":%s,\"dry_gate\":%s,\"pre\":%s,\"post\":%s},"
         "\"flags\":{\"keys_multimode\":%s},"
@@ -265,7 +291,7 @@ void Telemetry::publish() {
         "\"midi\":{\"events\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},"
         "\"midi_clock\":{\"outputs\":%d,\"ticks\":%llu,\"restarts\":%llu,\"port_full\":%llu,\"max_late_us\":%u},"
         "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu,\"inline\":%s,\"probe_p999_us\":%s,\"graph_p999_us\":%s,\"inline_fallbacks\":%llu},"
-        "\"play\":{\"mode\":%d,\"notes\":%d,\"points\":%d,\"beat\":%s,\"stopped\":%s,\"onsets\":%u,\"dropped\":%u,\"worst_late_samples\":%s},"
+        "\"play\":{\"mode\":%d,\"notes\":%d,\"points\":%d,\"beat\":%s,\"stopped\":%s,\"onsets\":%u,\"dropped\":%u,\"skips\":%u,\"stacked\":%u,\"worst_late_samples\":%s},"
         "\"grid_beat_index\":%d,\"master_phase_beats\":%s,\"master_len_samples\":%s,\"recorded_beats\":%s,"
         "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%s,\"age_ms\":%lld,\"bpm\":%s},"
@@ -297,7 +323,7 @@ void Telemetry::publish() {
         t.glitchEngaged ? "true" : "false",
         t.usbRecording ? "true" : "false", (unsigned long long)t.usbRecOverruns,
         (unsigned)t.poolChunks, (unsigned)t.poolFreeChunks, (unsigned long long)t.poolExhausted,
-        t.poolLocked ? "true" : "false", t.loopActiveLoopers,
+        t.poolLocked ? "true" : "false", t.loopActiveLoopers, (unsigned long long)t.loopWholeSampleRenders,
         decimals.fixed(t.inPeak, 4), decimals.fixed(t.outPeak, 4), decimals.fixed(t.masterPeak, 4),
         decimals.fixed(t.stageFin, 4), decimals.fixed(t.stageFinFx, 4), decimals.fixed(t.stageDryGate, 4), decimals.fixed(t.stagePre, 4), decimals.fixed(t.stagePost, 4),
         decimals.fixed(t.keysMultimode, 0), decimals.fixed(t.effSpeed, 4),
@@ -313,7 +339,7 @@ void Telemetry::publish() {
         (unsigned long long)t.synthArenaFallbacks,
         t.synthInline ? "true" : "false", decimals.fixed(t.synthProbeP999Us, 1), decimals.fixed(t.synthGraphP999Us, 1), (unsigned long long)t.synthInlineFallbacks,
         t.playMode, t.patternNotes, t.patternPoints, decimals.fixed(t.patternBeat, 5), t.patternStopped ? "true" : "false",
-        (unsigned)t.patternOnsets, (unsigned)t.patternDropped, decimals.fixed(t.patternWorstLateSamples, 3),
+        (unsigned)t.patternOnsets, (unsigned)t.patternDropped, (unsigned)t.patternSkips, (unsigned)t.patternStacked, decimals.fixed(t.patternWorstLateSamples, 3),
         t.gridBeatIndex, decimals.fixed(t.masterPhaseBeats, 5),
         decimals.fixed(t.masterLenSamples, 1), decimals.fixed(t.recordedBeats, 3),
         t.beatMarkValid ? "true" : "false", decimals.fixed(t.beatMarkBeat, 5), t.beatMarkIndex,
@@ -328,19 +354,8 @@ void Telemetry::publish() {
         decimals.fixed(t.linkTargetSamples, 1), decimals.fixed(t.linkCaptureUs, 0), decimals.fixed(t.linkNowUs, 0), decimals.fixed(t.linkLoopPhaseBeats, 4),
         decimals.fixed(t.createAudioSamples, 1), decimals.fixed(t.createSpanSamples, 1), decimals.fixed(t.createMasterLen, 1), decimals.fixed(t.createPhaseSamples, 1),
         decimals.fixed(t.imposeAudioSamples, 1), decimals.fixed(t.imposeTargetSamples, 1));
-    if (decimals.overflowed() || n < 0 || (size_t)n >= sizeof unsanitized) return;
-
-    const size_t jsonLen = aloop::sanitizeJsonNonFinite(unsanitized, (size_t)n, json, sizeof json);
-    if (jsonLen == 0) return;
-
-    writeStatusFile(json, jsonLen);
-
-    char req[64]; sockaddr_in from{}; socklen_t fl = sizeof from;
-    ssize_t r = recvfrom(g_sock, req, sizeof req - 1, 0, (sockaddr*)&from, &fl);
-    if (r > 0) {
-        req[r] = 0;
-        sendto(g_sock, json, jsonLen, 0, (sockaddr*)&from, fl);
-    }
+    if (decimals.overflowed() || n < 0 || (size_t)n >= sizeof unsanitized) return 0;
+    return aloop::sanitizeJsonNonFinite(unsanitized, (size_t)n, json, jsonCapacity);
 }
 
 }
