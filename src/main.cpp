@@ -158,6 +158,7 @@ aloop::AudioConfig loadConfig(const char* path) {
     while (fgets(line, sizeof line, f)) {
         int v; float sv; char s[200];
         if (aloop::parseDisplayConfigLine(line, g_displayCfg)) continue;
+        if (aloop::parseBleMidiConfigLine(line, aloop::bleMidiConfig())) continue;
         if (sscanf(line, " home_fx = %d", &v) == 1) cfg.homeFxCore = v;
         else if (sscanf(line, " user_fx = %d", &v) == 1) cfg.userFxCore = v;
         else if (sscanf(line, " audio_priority = %d", &v) == 1) cfg.rtPriority = v;

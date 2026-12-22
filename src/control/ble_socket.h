@@ -19,6 +19,7 @@ constexpr int kBtProtoL2cap = 0;
 constexpr int kBtProtoHci = 1;
 constexpr int kBtSecurityOption = 4;
 constexpr uint8_t kBtSecurityMedium = 2;
+constexpr uint8_t kBtSecurityHigh = 3;
 constexpr uint16_t kHciChannelRaw = 0;
 constexpr uint16_t kHciChannelControl = 3;
 constexpr uint16_t kHciNoDevice = 0xFFFF;
@@ -99,7 +100,7 @@ public:
     virtual int openLeEvents(uint16_t index) = 0;
     virtual int listenAtt() = 0;
     virtual int acceptAtt(int listenFd, BleAddress& peer) = 0;
-    virtual bool raiseSecurity(int attFd) = 0;
+    virtual bool raiseSecurity(int attFd, bool againstEavesdroppers) = 0;
     virtual int connectionHandle(int hciFd, const BleAddress& peer) = 0;
     virtual long send(int fd, const uint8_t* bytes, size_t n) = 0;
     virtual long receive(int fd, uint8_t* bytes, size_t cap) = 0;
@@ -153,8 +154,8 @@ public:
         return fd;
     }
 
-    bool raiseSecurity(int attFd) override {
-        BtSecurity s{ kBtSecurityMedium, 0 };
+    bool raiseSecurity(int attFd, bool againstEavesdroppers) override {
+        BtSecurity s{ againstEavesdroppers ? kBtSecurityHigh : kBtSecurityMedium, 0 };
         return setsockopt(attFd, kSolBluetooth, kBtSecurityOption, &s, sizeof s) == 0;
     }
 

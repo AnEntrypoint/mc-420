@@ -25,6 +25,7 @@
 
 namespace aloop {
 MidiStats midiStats() { return {}; }
+BleMidiStatus bleMidiStatus() { return {}; }
 MidiClockStats midiClockStats() { return {}; }
 AudioThread::Telemetry AudioThread::snapshotTelemetry() const { return {}; }
 }

@@ -33,6 +33,9 @@ constexpr int64_t kBleMgmtRetryUs = 10 * kBleSecond;
 constexpr int64_t kBlePairSearchUs = 30 * kBleSecond;
 constexpr int64_t kBlePairPickUs = 1200 * kBleMs;
 constexpr int64_t kBlePairConnectUs = 15 * kBleSecond;
+constexpr int64_t kBlePasskeyWaitUs = 90 * kBleSecond;
+constexpr int64_t kBlePasskeyCheckUs = 30 * kBleSecond;
+constexpr int kBleNoDefaultPasskey = -1;
 constexpr int64_t kBleFastReconnectUs = 30 * kBleSecond;
 constexpr int64_t kBleEarlyDropUs = 10 * kBleSecond;
 constexpr int kBleEarlyDropsBeforeSlower = 2;
@@ -51,14 +54,16 @@ struct BleMidiSettings {
     bool dejitter = true;
     uint16_t intervalFloorUnits = kBleFastestIntervalUnits;
     bool (*recognisesName)(const char*) = nullptr;
+    int (*defaultPasskey)(const char*) = nullptr;
 };
 
-inline BleMidiSettings bleSettingsOf(const BleMidiConfig& c, bool (*recognisesName)(const char*)) {
+inline BleMidiSettings bleSettingsOf(const BleMidiConfig& c, bool (*recognisesName)(const char*), int (*defaultPasskey)(const char*)) {
     BleMidiSettings s;
     s.enabled = c.enabled;
     s.dejitter = c.dejitter;
     s.intervalFloorUnits = c.intervalFloorUnits < kBleFastestIntervalUnits ? kBleFastestIntervalUnits : c.intervalFloorUnits;
     s.recognisesName = recognisesName;
+    s.defaultPasskey = defaultPasskey;
     return s;
 }
 
@@ -140,7 +145,7 @@ public:
         if (commandInFlight_) consider(commandSentUs_ + kBleMgmtTimeoutUs);
         if (mgmtFd_ < 0 && settings_.enabled) consider(reopenAtUs_);
         if (pairing_ == BlePairing::Searching) { consider(pairDeadlineUs_); if (pickAtUs_) consider(pickAtUs_); }
-        if (pairing_ == BlePairing::Connecting) consider(pairDeadlineUs_);
+        if (pairing_ == BlePairing::Connecting || pairing_ == BlePairing::NeedsPasskey) consider(pairDeadlineUs_);
         if (scanFast_ && slowScanAtUs_) consider(slowScanAtUs_);
         return soonest;
     }
@@ -150,7 +155,8 @@ public:
             setPairing(BlePairing::Failed, "no Bluetooth LE controller");
             return;
         }
-        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) return;
+        if (blePairingUnderway(pairing_)) return;
+        forgetPasskeyAttempts();
         best_ = Candidate{};
         pickAtUs_ = 0;
         pairDeadlineUs_ = nowUs + kBlePairSearchUs;
@@ -162,10 +168,40 @@ public:
 
     void cancelPairing() {
         if (pairing_ == BlePairing::Searching) queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
-        if (pairing_ == BlePairing::Connecting && book_.find(pairTarget_) < 0) queue(MgmtPacket(kMgmtRemoveDevice, index_).address(pairTarget_));
-        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) setPairing(BlePairing::Idle, "pairing cancelled");
+        refuseWaitingPasskey();
+        if (awaitsTarget() && book_.find(pairTarget_) < 0) queue(MgmtPacket(kMgmtUnpairDevice, index_).address(pairTarget_).u8(1));
+        if (blePairingUnderway(pairing_)) setPairing(BlePairing::Idle, "pairing cancelled");
         pickAtUs_ = 0;
         powerDownIfUnused();
+    }
+
+    void enterPasskey(uint32_t sixDigits, int64_t nowUs) {
+        if (pairing_ != BlePairing::NeedsPasskey) return;
+        enteredPasskey_ = sixDigits;
+        passkeyEntered_ = true;
+        pairDeadlineUs_ = nowUs + kBlePasskeyCheckUs;
+        if (passkeyRequestWaits_) answerPasskey(pairTarget_, sixDigits);
+        else {
+            const int link = linkIdOf(pairTarget_);
+            if (link >= 0 && links_[(size_t)link].wantsWritable) askForSecurity(links_[(size_t)link], nowUs);
+        }
+        setPairing(BlePairing::Connecting, "trying the passkey that was entered");
+        pump(nowUs);
+    }
+
+    template <class Sink>
+    void forget(const BleAddress& a, int64_t nowUs, Sink& sink) {
+        const int i = book_.find(a);
+        if (i < 0) return;
+        std::fprintf(stderr, "[ble-midi] forgetting \"%s\"\n", book_.at(i).name);
+        book_.forget(i);
+        queue(MgmtPacket(kMgmtRemoveDevice, index_).address(a));
+        queue(MgmtPacket(kMgmtUnpairDevice, index_).address(a).u8(1));
+        const int link = linkIdOf(a);
+        if (link >= 0) closeLink(link, "forgotten", nowUs, sink);
+        persist();
+        powerDownIfUnused();
+        pump(nowUs);
     }
 
     BlePairing pairing() const { return pairing_; }
@@ -191,6 +227,13 @@ public:
             s.packets += l.packets;
             s.stampsTrusted = s.stampsTrusted && l.timeline.stampsTrusted();
             copyText(s.name, sizeof s.name, l.name);
+        }
+        for (int i = 0; i < book_.size(); i++) {
+            const BleBond& b = book_.at(i);
+            std::memcpy(s.keyboards[i].address, b.address.b, 6);
+            s.keyboards[i].addressType = b.address.type;
+            s.keyboards[i].connected = linkIdOf(b.address) >= 0;
+            copyText(s.keyboards[i].name, sizeof s.keyboards[i].name, b.name);
         }
         if (s.radio == BleRadio::Idle) {
             if (s.links) s.radio = BleRadio::Connected;
@@ -258,7 +301,6 @@ private:
     std::vector<int> roles_;
     std::array<Link, kMaxBleLinks> links_{};
     std::array<KnownConnection, kMaxBleLinks * 2> connections_{};
-    std::array<int, kMaxBleBonds> earlyDrops_{};
     std::array<MgmtPacket, kCommandQueueDepth> commands_{};
     size_t commandHead_ = 0;
     size_t commandCount_ = 0;
@@ -271,6 +313,11 @@ private:
     int64_t pickAtUs_ = 0;
     Candidate best_;
     BleAddress pairTarget_;
+    uint32_t enteredPasskey_ = 0;
+    bool passkeyEntered_ = false;
+    bool passkeyRequestWaits_ = false;
+    bool passkeyAnswered_ = false;
+    bool defaultPasskeyTried_ = false;
     bool scanFast_ = false;
     int64_t slowScanAtUs_ = 0;
     uint32_t reconnects_ = 0;
@@ -370,7 +417,8 @@ private:
     void configureController(int64_t nowUs) {
         queue(MgmtPacket(kMgmtSetLe, index_).u8(1));
         queue(MgmtPacket(kMgmtSetBondable, index_).u8(1));
-        queue(MgmtPacket(kMgmtSetIoCapability, index_).u8(kMgmtIoNoInputNoOutput));
+        queue(MgmtPacket(kMgmtSetIoCapability, index_).u8(kMgmtIoKeyboardOnly));
+        queue(MgmtPacket(kMgmtSetSecureConnections, index_).u8(1));
         queue(MgmtPacket(kMgmtSetSystemConfig, index_)
             .config(kSystemConfigConnMinInterval, settings_.intervalFloorUnits)
             .config(kSystemConfigConnMaxInterval, settings_.intervalFloorUnits)
@@ -451,6 +499,12 @@ private:
                 const BleAddress a = readMgmtAddress(p);
                 if (book_.find(a) >= 0 || a == pairTarget_ || linkIdOf(a) >= 0) queue(MgmtPacket(kMgmtUserConfirmReply, index_).address(a));
             }
+            break;
+        case kMgmtEvUserPasskeyRequest:
+            if (e.length >= 7) onPasskeyRequest(readMgmtAddress(p), nowUs);
+            break;
+        case kMgmtEvAuthFailed:
+            if (e.length >= 7) onAuthFailed(readMgmtAddress(p), nowUs);
             break;
         case kMgmtEvNewLongTermKey:
             if (e.length >= 1 + kMgmtLtkRecordBytes && p[0]) {
@@ -553,6 +607,82 @@ private:
         if (!pickAtUs_) pickAtUs_ = nowUs + kBlePairPickUs;
     }
 
+    bool awaitsTarget() const { return pairing_ == BlePairing::Connecting || pairing_ == BlePairing::NeedsPasskey; }
+
+    void forgetPasskeyAttempts() {
+        passkeyEntered_ = false;
+        passkeyRequestWaits_ = false;
+        passkeyAnswered_ = false;
+        defaultPasskeyTried_ = false;
+    }
+
+    void answerPasskey(const BleAddress& a, uint32_t passkey) {
+        queue(MgmtPacket(kMgmtUserPasskeyReply, index_).address(a).u32(passkey));
+        passkeyRequestWaits_ = false;
+        passkeyAnswered_ = true;
+    }
+
+    void refuseWaitingPasskey() {
+        if (passkeyRequestWaits_) queue(MgmtPacket(kMgmtUserPasskeyRefuse, index_).address(pairTarget_));
+        passkeyRequestWaits_ = false;
+    }
+
+    const char* nameOf(const BleAddress& a) const {
+        const int bond = book_.find(a);
+        if (bond >= 0) return book_.at(bond).name;
+        const int link = linkIdOf(a);
+        if (link >= 0 && links_[(size_t)link].gatt.name()[0]) return links_[(size_t)link].gatt.name();
+        return best_.found && best_.address == a ? best_.name : "";
+    }
+
+    void askForPasskey(const char* why, int64_t nowUs) {
+        passkeyEntered_ = false;
+        passkeyAnswered_ = false;
+        pairDeadlineUs_ = nowUs + kBlePasskeyWaitUs;
+        setPairing(BlePairing::NeedsPasskey, why);
+    }
+
+    void onPasskeyRequest(const BleAddress& a, int64_t nowUs) {
+        const bool ours = book_.find(a) >= 0 || a == pairTarget_ || linkIdOf(a) >= 0;
+        const bool busyWithAnother = blePairingUnderway(pairing_) && !(a == pairTarget_);
+        if (!ours || busyWithAnother) {
+            queue(MgmtPacket(kMgmtUserPasskeyRefuse, index_).address(a));
+            return;
+        }
+        pairTarget_ = a;
+        if (passkeyEntered_) { answerPasskey(a, enteredPasskey_); return; }
+        const int byDefault = settings_.defaultPasskey ? settings_.defaultPasskey(nameOf(a)) : kBleNoDefaultPasskey;
+        if (byDefault >= 0 && !defaultPasskeyTried_) {
+            defaultPasskeyTried_ = true;
+            if (pairing_ == BlePairing::Connecting) pairDeadlineUs_ = nowUs + kBlePasskeyCheckUs;
+            answerPasskey(a, (uint32_t)byDefault);
+            return;
+        }
+        if (!blePairingUnderway(pairing_)) {
+            std::fprintf(stderr, "[ble-midi] \"%s\" wants a passkey outside pairing: refused, pair it again to enter one\n", nameOf(a));
+            queue(MgmtPacket(kMgmtUserPasskeyRefuse, index_).address(a));
+            return;
+        }
+        passkeyRequestWaits_ = true;
+        askForPasskey("the keyboard wants its six-digit passkey", nowUs);
+    }
+
+    void onAuthFailed(const BleAddress& a, int64_t nowUs) {
+        if (!passkeyAnswered_ || !(a == pairTarget_) || !blePairingUnderway(pairing_)) return;
+        passkeyRequestWaits_ = false;
+        askForPasskey("the keyboard refused the passkey, enter its own", nowUs);
+    }
+
+    void dropStaleKeys(int bond) {
+        BleBond& b = book_.at(bond);
+        std::fprintf(stderr, "[ble-midi] \"%s\" no longer accepts its saved key: pairing it again\n", b.name);
+        b.hasLtk = false;
+        defaultPasskeyTried_ = false;
+        queue(MgmtPacket(kMgmtUnpairDevice, index_).address(b.address).u8(1));
+        loadConnectionParameters(&b);
+        persist();
+    }
+
     void connectChosen(int64_t nowUs) {
         pickAtUs_ = 0;
         queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
@@ -572,8 +702,8 @@ private:
 
     void failPairing(const char* why) {
         if (pairing_ == BlePairing::Searching) queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
-        if (pairing_ == BlePairing::Connecting && book_.find(pairTarget_) < 0 && linkIdOf(pairTarget_) < 0)
-            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(pairTarget_));
+        refuseWaitingPasskey();
+        if (awaitsTarget() && book_.find(pairTarget_) < 0) queue(MgmtPacket(kMgmtUnpairDevice, index_).address(pairTarget_).u8(1));
         pickAtUs_ = 0;
         setPairing(BlePairing::Failed, why);
         powerDownIfUnused();
@@ -732,7 +862,7 @@ private:
             const int fd = kernel_.acceptAtt(listenFd_, peer);
             if (fd == -EAGAIN || fd == -EINTR) return;
             if (fd < 0) return;
-            const bool expected = book_.find(peer) >= 0 || (pairing_ == BlePairing::Connecting && sameDevice(peer, pairTarget_));
+            const bool expected = book_.find(peer) >= 0 || (awaitsTarget() && sameDevice(peer, pairTarget_));
             int slot = -1;
             for (int i = 0; i < kMaxBleLinks; i++) if (links_[(size_t)i].fd < 0) { slot = i; break; }
             if (!expected || slot < 0) {
@@ -809,7 +939,7 @@ private:
     void askForSecurity(Link& l, int64_t nowUs) {
         l.wantsWritable = true;
         l.securitySinceUs = nowUs;
-        if (!kernel_.raiseSecurity(l.fd)) std::fprintf(stderr, "[ble-midi] %s: raising link security failed\n", l.name);
+        if (!kernel_.raiseSecurity(l.fd, l.gatt.securityRequests() > 1)) std::fprintf(stderr, "[ble-midi] %s: raising link security failed\n", l.name);
         else std::fprintf(stderr, "[ble-midi] keyboard wants an encrypted link: encrypting (pairing it the first time)\n");
     }
 
@@ -837,8 +967,9 @@ private:
         std::fprintf(stderr, "[ble-midi] \"%s\" playing: MTU %u, interval %.2f ms, de-jitter %s (hold %.2f ms)\n", l.name, l.gatt.mtu(),
                      l.intervalUnits * 1.25, settings_.dejitter ? "on" : "off", l.timeline.holdUs() / 1000.0);
         sink.linkUp(i, l.name);
-        if (pairing_ == BlePairing::Connecting && sameDevice(l.address, pairTarget_)) {
-            if (isResolvablePrivateAddress(l.address)) queue(MgmtPacket(kMgmtPairDevice, index_).address(l.address).u8(kMgmtIoNoInputNoOutput));
+        if (awaitsTarget() && sameDevice(l.address, pairTarget_)) {
+            forgetPasskeyAttempts();
+            if (isResolvablePrivateAddress(l.address)) queue(MgmtPacket(kMgmtPairDevice, index_).address(l.address).u8(kMgmtIoKeyboardOnly));
             setPairing(BlePairing::Paired, l.name);
         }
         if (disconnectedBonds() == 0) { scanFast_ = false; slowScanAtUs_ = 0; }
@@ -858,7 +989,11 @@ private:
         l.fd = -1;
         l.announced = false;
         if (wasPlaying) sink.linkDown(i);
-        if (pairing_ == BlePairing::Connecting && sameDevice(address, pairTarget_) && !wasPlaying) failPairing(why);
+        if (sameDevice(address, pairTarget_) && !wasPlaying) {
+            passkeyRequestWaits_ = false;
+            if (passkeyAnswered_ && blePairingUnderway(pairing_)) askForPasskey("the keyboard closed the link after the passkey, enter its own", nowUs);
+            else if (pairing_ == BlePairing::Connecting && !passkeyEntered_) failPairing(why);
+        }
         const int bond = book_.find(address);
         if (bond >= 0 && wasPlaying) {
             reconnects_++;
@@ -869,10 +1004,10 @@ private:
     }
 
     void noteSessionLength(int bond, int64_t playedUs) {
-        if (playedUs >= kBleEarlyDropUs) { earlyDrops_[(size_t)bond] = 0; return; }
-        if (++earlyDrops_[(size_t)bond] < kBleEarlyDropsBeforeSlower) return;
-        earlyDrops_[(size_t)bond] = 0;
         BleBond& b = book_.at(bond);
+        if (playedUs >= kBleEarlyDropUs) { b.earlyDrops = 0; return; }
+        if (++b.earlyDrops < kBleEarlyDropsBeforeSlower) return;
+        b.earlyDrops = 0;
         if (b.intervalUnits >= kBleSlowestMidiIntervalUnits) return;
         b.intervalUnits = (uint16_t)(b.intervalUnits + kBleIntervalStepUnits);
         if (b.intervalUnits > kBleSlowestMidiIntervalUnits) b.intervalUnits = kBleSlowestMidiIntervalUnits;
@@ -884,6 +1019,8 @@ private:
     template <class Sink>
     void onDisconnected(const BleAddress& a, uint8_t reason, int64_t nowUs, Sink& sink) {
         for (KnownConnection& c : connections_) if (c.valid && sameDevice(c.address, a)) c.valid = false;
+        const int bond = book_.find(a);
+        if (reason == kMgmtDisconnectAuthFailure && bond >= 0 && book_.at(bond).hasLtk) dropStaleKeys(bond);
         const int link = linkIdOf(a);
         if (link < 0) return;
         static const char* reasons[] = { "disconnected", "lost (supervision timeout)", "disconnected here", "turned off or disconnected", "refused the encryption", "disconnected for suspend" };
@@ -901,7 +1038,8 @@ private:
         powered_ = false;
         commandCount_ = 0;
         commandInFlight_ = false;
-        if (pairing_ == BlePairing::Searching || pairing_ == BlePairing::Connecting) setPairing(BlePairing::Failed, "controller removed");
+        forgetPasskeyAttempts();
+        if (blePairingUnderway(pairing_)) setPairing(BlePairing::Failed, "controller removed");
     }
 
     template <class Sink>
@@ -918,7 +1056,9 @@ private:
             if (pickAtUs_ && nowUs >= pickAtUs_) connectChosen(nowUs);
             else if (nowUs >= pairDeadlineUs_) failPairing("no Bluetooth MIDI keyboard found in 30 s");
         } else if (pairing_ == BlePairing::Connecting && nowUs >= pairDeadlineUs_) {
-            failPairing("the keyboard did not answer within 15 s");
+            failPairing("the keyboard did not answer in time");
+        } else if (pairing_ == BlePairing::NeedsPasskey && nowUs >= pairDeadlineUs_) {
+            failPairing("no passkey was entered within 90 s");
         }
         if (scanFast_ && slowScanAtUs_ && nowUs >= slowScanAtUs_ && powered_) {
             if (disconnectedBonds() > 0) setScanDuty(false, nowUs);
@@ -928,7 +1068,7 @@ private:
             Link& l = links_[(size_t)i];
             if (l.fd < 0 || !l.gatt.awaitingResponse()) continue;
             if (l.gatt.unsent()) {
-                if (nowUs - l.securitySinceUs > kBleSecurityTimeoutUs) closeLink(i, "never finished encrypting", nowUs, sink);
+                if (nowUs - l.securitySinceUs > kBleSecurityTimeoutUs && !awaitsTarget()) closeLink(i, "never finished encrypting", nowUs, sink);
                 else if (nowUs - l.gatt.sentUs() >= kBleSecurityRetryUs) retrySecured(l, nowUs);
             } else if (nowUs - l.gatt.sentUs() > kBleGattTimeoutUs) {
                 std::fprintf(stderr, "[ble-midi] no answer while reading the %s step\n", gattStepName(l.gatt.step()));

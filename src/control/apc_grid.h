@@ -231,6 +231,10 @@ public:
     bool synthEngaged() const { return m_synthEngaged; }
     bool synthKnobs() const { return m_synthKnobs; }
     float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
+    static constexpr int kPlayDialPage = kSoundBanks;
+    int dialPage() const;
+    float dialValue(int dial, ParamStore& ps, Lv2Host* homeFx);
+    void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
     void onShuffleButtonPress(int note, ParamStore& ps);
     void onShuffleButtonRelease(int note, ParamStore& ps);

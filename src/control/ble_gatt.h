@@ -119,7 +119,7 @@ public:
     uint16_t midiHandle() const { return midiHandle_; }
     uint16_t cccdHandle() const { return cccdHandle_; }
     uint16_t mtu() const { return mtu_; }
-    bool securityRequested() const { return securityRequested_; }
+    int securityRequests() const { return securityRequests_; }
 
 private:
     GattStep step_ = GattStep::Idle;
@@ -128,7 +128,7 @@ private:
     int64_t sentUs_ = 0;
     bool awaiting_ = false;
     bool unsent_ = false;
-    bool securityRequested_ = false;
+    int securityRequests_ = 0;
     uint16_t mtu_ = 23;
     uint16_t serviceStart_ = 0;
     uint16_t serviceEnd_ = 0;
@@ -253,8 +253,8 @@ private:
     template <class Send>
     GattEvent onError(uint8_t code, int64_t nowUs, Send& send) {
         const bool security = code == kAttInsufficientAuthentication || code == kAttInsufficientEncryption || code == kAttInsufficientKeySize;
-        if (security && !securityRequested_) {
-            securityRequested_ = true;
+        if (security && securityRequests_ < 2) {
+            securityRequests_++;
             awaiting_ = true;
             unsent_ = true;
             sentUs_ = nowUs;

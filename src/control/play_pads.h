@@ -4,6 +4,7 @@
 #include "play_mode.h"
 #include "../dsp/note_sequencer.h"
 
+#include <array>
 #include <bitset>
 #include <climits>
 #include <cstdint>
@@ -57,9 +58,12 @@ public:
     void resumePattern() { if (m_sequencer) m_sequencer->resume(); }
     bool turnDial(int dial, float v01) {
         if (!m_controls.dialsOnPage() || !m_sequencer) return false;
-        m_sequencer->moveDial(playLane(m_controls.page(hasPattern()), dial), v01);
+        const int page = m_controls.page(hasPattern());
+        m_dial[page][dial] = v01;
+        m_sequencer->moveDial(playLane(page, dial), v01);
         return true;
     }
+    float dialValue(int dial) const { return m_dial[m_controls.page(hasPattern())][dial]; }
     void soundDialTurned(int lane, float v01) {
         if (m_sequencer && m_controls.mode() == PlayMode::Sequence) m_sequencer->moveDial(lane, v01);
     }
@@ -121,7 +125,11 @@ public:
     void follow(ApplySoundDial apply) {
         if (!m_sequencer) return;
         if (m_storing != 0 && !takeWaitingSnapshot()) m_sequencer->requestSnapshot();
-        if (m_storing == 0 && m_loading >= 0 && m_sequencer->loadPattern(m_state[(size_t)m_loading])) m_loading = -1;
+        if (m_storing == 0 && m_loading >= 0 && m_sequencer->loadPattern(m_state[(size_t)m_loading])) {
+            for (int page = 0; page < kPlayPages; page++)
+                for (int d = 0; d < kPlayDials; d++) m_dial[page][d] = unpackUnit(m_state[(size_t)m_loading].dial[page][d]);
+            m_loading = -1;
+        }
         int lane;
         float v01;
         while (m_sequencer->nextSoundPoint(lane, v01)) apply(lane, v01);
@@ -194,6 +202,12 @@ private:
     bool m_clearAfterSnapshot = false;
     bool m_hasCleared = false;
     uint32_t m_storing = 0;
+    std::array<std::array<float, kPlayDials>, kPlayPages> m_dial = [] {
+        std::array<std::array<float, kPlayDials>, kPlayPages> d{};
+        for (int page = 0; page < kPlayPages; page++)
+            for (int i = 0; i < kPlayDials; i++) d[page][i] = kPlayDialDefaults[page][i];
+        return d;
+    }();
     int m_loading = -1;
 };
 

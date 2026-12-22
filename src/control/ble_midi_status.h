@@ -1,22 +1,37 @@
 #ifndef ALOOP_BLE_MIDI_STATUS_H
 #define ALOOP_BLE_MIDI_STATUS_H
 
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 
 namespace aloop {
 
-enum class BlePairing : uint8_t { Idle, Searching, Connecting, Paired, Failed };
+enum class BlePairing : uint8_t { Idle, Searching, Connecting, Paired, Failed, NeedsPasskey };
 enum class BleRadio : uint8_t { Unsupported, Disabled, NoController, Unpowered, Idle, Reconnecting, Connected };
 
 constexpr const char* blePairingName(BlePairing p) {
     return p == BlePairing::Idle ? "idle" : p == BlePairing::Searching ? "searching" : p == BlePairing::Connecting ? "connecting"
-         : p == BlePairing::Paired ? "paired" : "failed";
+         : p == BlePairing::Paired ? "paired" : p == BlePairing::NeedsPasskey ? "needs-passkey" : "failed";
 }
 
 constexpr const char* bleRadioName(BleRadio r) {
     return r == BleRadio::Unsupported ? "unsupported" : r == BleRadio::Disabled ? "disabled" : r == BleRadio::NoController ? "no-controller" : r == BleRadio::Unpowered ? "unpowered"
          : r == BleRadio::Idle ? "idle" : r == BleRadio::Reconnecting ? "reconnecting" : "connected";
 }
+
+constexpr bool blePairingUnderway(BlePairing p) {
+    return p == BlePairing::Searching || p == BlePairing::Connecting || p == BlePairing::NeedsPasskey;
+}
+
+constexpr int kMaxBleBonds = 8;
+
+struct BleKeyboard {
+    uint8_t address[6] = {};
+    uint8_t addressType = 0;
+    bool connected = false;
+    char name[48] = {};
+};
 
 struct BleMidiStatus {
     BleRadio radio = BleRadio::Unsupported;
@@ -32,7 +47,18 @@ struct BleMidiStatus {
     uint32_t reconnects = 0;
     bool stampsTrusted = true;
     char name[48] = {};
+    BleKeyboard keyboards[kMaxBleBonds];
 };
+
+inline void writeBleStatusField(const BleMidiStatus& s, char* out, size_t capacity) {
+    out[0] = 0;
+    if (s.radio == BleRadio::Unsupported) return;
+    std::snprintf(out, capacity,
+        "\"ble_midi\":{\"radio\":\"%s\",\"pairing\":\"%s\",\"links\":%u,\"remembered\":%u,\"interval_us\":%u,\"hold_us\":%u,\"max_held_us\":%u,"
+        "\"late\":%u,\"on_time\":%u,\"packets\":%u,\"reconnects\":%u,\"stamps_trusted\":%s,\"name\":\"%s\"},",
+        bleRadioName(s.radio), blePairingName(s.pairing), s.links, s.bonds, s.intervalUs, s.holdUs, s.maxHeldUs,
+        s.late, s.onTime, s.packets, s.reconnects, s.stampsTrusted ? "true" : "false", s.name);
+}
 
 struct BleMidiConfig {
     bool enabled = true;
