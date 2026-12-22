@@ -261,13 +261,15 @@ int main(int argc, char** argv) {
     aloop::bootMark("control ready");
     bool firstAudioReported = false;
     int routeFollowLoops = 0;
+    int recordedBeatsSlot = -1;
 
     while (g_run.load()) {
         if (!firstAudioReported && aloop::firstAudioBlockNs().load(std::memory_order_relaxed) != 0) {
             firstAudioReported = true;
             aloop::bootMark("first audio block", aloop::firstAudioBlockNs().load());
         }
-        const float beatsForPhaseQuantum = params.get("cmd/recorded_beats", 0.0f);
+        if (recordedBeatsSlot < 0) recordedBeatsSlot = params.getSlot("cmd/recorded_beats");
+        const float beatsForPhaseQuantum = params.getBySlot(recordedBeatsSlot, 0.0f);
         link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
         link.controlTick();
         watchdog.controlTick();
