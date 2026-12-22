@@ -150,6 +150,10 @@ public:
         double   writeIdxMicros = 0.0;
         int32_t  armLeadSamples = 0;
         uint64_t armLeadsClamped = 0;
+        uint64_t armsHeldBack = 0;
+        uint64_t loopJournals = 0;
+        uint32_t loopsReturned = 0;
+        int64_t  framesAway = 0;
         double   lastTakeSpanSamples = 0.0;
         double   masterPhaseSamples = 0.0;
         double   linkTargetSamples = -1.0;

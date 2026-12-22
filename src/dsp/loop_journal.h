@@ -175,6 +175,9 @@ public:
     uint64_t recoveredSequence() const { return m_recoveredSequence; }
     bool restorePending() const { return m_restorePending; }
     const Controls& restoredControls() const { return m_restoredControls; }
+    double restoredSessionBpm() const {
+        return (double)m_restored.head.recordedBpm * (double)m_restored.head.effSpeed / manualSafe(m_restored.head.manualSpeed);
+    }
     const PayloadHead& restoredHead() const { return m_restored.head; }
     bool restoredSettled(int looper) const { return m_restored.looper[looper].settled != 0; }
     const LoopEngine::StoredTake& restoredTake(int looper) const { return m_restore[looper]; }
