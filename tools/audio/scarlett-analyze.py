@@ -14,11 +14,28 @@ events = [json.loads(line) for line in open(d + '/events.jsonl') if line.strip()
 clock = meta.get('captureClock') or [{'t': cap0, 'origin': cap0}]
 clock_t = np.array([c['t'] for c in clock]) - cap0
 clock_origin = np.array([c['origin'] for c in clock]) - cap0
+LOST_BUFFER_MS = 2.0
+lost_buffers = np.diff(clock_origin, prepend=clock_origin[0])
+lost_buffers[np.abs(lost_buffers) <= LOST_BUFFER_MS] = 0.0
+lost_before = np.cumsum(lost_buffers)
+losses = [(clock_t[k - 1], clock_t[k]) for k in np.flatnonzero(lost_buffers)]
+unbroken = clock_origin - lost_before
 i, j = np.triu_indices(len(clock_t), 1)
-clock_drift = float(np.median((clock_origin[j] - clock_origin[i]) / (clock_t[j] - clock_t[i]))) if len(clock_t) > 1 else 0.0
-clock_offset = float(np.median(clock_origin - clock_drift * clock_t))
-capture_clock_spread = float(np.ptp(clock_origin - clock_drift * clock_t))
-at = lambda e: ((e['t'] - cap0) * (1.0 - clock_drift) - clock_offset) / 1000.0
+clock_drift = float(np.median((unbroken[j] - unbroken[i]) / (clock_t[j] - clock_t[i]))) if len(clock_t) > 1 else 0.0
+clock_offset = float(np.median(unbroken - clock_drift * clock_t))
+capture_clock_spread = float(np.ptp(unbroken - clock_drift * clock_t))
+
+
+def at(e):
+    t = e['t'] - cap0
+    slot = max(0, int(np.searchsorted(clock_t, t, side='right')) - 1)
+    return (t * (1.0 - clock_drift) - clock_offset - lost_before[slot]) / 1000.0
+
+
+def beside_a_loss(e):
+    t = e['t'] - cap0
+    return any(a - 1000.0 <= t <= b + 1000.0 for a, b in losses)
+
 
 rms1ms = np.sqrt(np.convolve(x * x, np.ones(48) / 48, 'same'))
 probes = [e for e in events if e.get('tag') == 'probe']
@@ -28,6 +45,9 @@ for e in probes:
     c = at(e)
     a, b = int((c - 0.15) * sr), int((c + 0.5) * sr)
     if a < 0 or b > len(x):
+        continue
+    if beside_a_loss(e):
+        skipped += 1
         continue
     floor = np.percentile(rms1ms[a:int((c - 0.02) * sr)], 99)
     seg = rms1ms[int((c - 0.02) * sr):b]
@@ -81,6 +101,7 @@ out = {
     'seconds': round(len(x) / sr, 1),
     'capture_clock_spread_ms': round(capture_clock_spread, 2),
     'capture_lost_audio': capture_clock_spread > 3.0,
+    'capture_lost_buffers_ms': [round(float(s), 2) for s in lost_buffers if s],
     'probe_latency_by_phase': phases,
     'probes_sent': len(probes),
     'probes_skipped_not_12db_over_floor': skipped,
