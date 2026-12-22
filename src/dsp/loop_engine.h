@@ -17,6 +17,7 @@ public:
     static constexpr double kStopFadeStep = 1.0 / kSeam;
     static constexpr int kMaxBlock = 4096;
     static constexpr int kGatherTaps = 4 * kSteadyBlock;
+    static constexpr int kArmLeadSamples = 4096;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -63,6 +64,8 @@ public:
         double audible = 0.0;
         bool soloSilent = false;
         uint32_t takeSerial = 0;
+        int armLead = 0;
+        double armLeadPhasePerSample = 0.0;
 
         PoolTrack track;
     };
@@ -89,6 +92,7 @@ public:
     bool shareTake(int looper, StoredTake& out) const;
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
+    void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
     template <class UI>
     void buildUserInterface(UI* ui) {
@@ -138,6 +142,8 @@ private:
     static void renderAcrossSeam(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
     float decayedPeak(float peak, const float* out, int n) const;
     float silentPeak(float peak) const;
+    void keepPreRoll(const float* in, int n);
+    float preRollBefore(int samplesBack) const;
 
     Looper m_loopers[kLoopers];
     double m_masterPhasePrev = 0.0;
@@ -151,6 +157,8 @@ private:
     float m_levelDecayPow = 0.0f;
     float m_levelWeights[kMaxBlock] = {};
     float m_blockOut[kMaxBlock] = {};
+    float m_preRoll[kArmLeadSamples] = {};
+    int m_preRollEnd = 0;
 };
 
 }
