@@ -12,13 +12,18 @@ public:
     const Sampler::TimedNote* notes() const { return m_notes; }
     int noteCount() const { return m_count; }
 
+    void idle() {
+        m_count = 0;
+        m_timeline.forget();
+    }
+
     template <typename Synth>
     void run(const BeatSource& source, int frames, const Sampler& sampler, Synth* synth) {
-        m_count = 0;
         if (!m_sequencer.needsRun()) {
-            m_timeline.forget();
+            idle();
             return;
         }
+        m_count = 0;
         const bool synthPlays = synth && synth->engaged();
         const BeatSpan span = m_timeline.advance(source, frames);
         Sink<Synth> sink{ *this, sampler, synth, synthPlays };

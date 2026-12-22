@@ -7,6 +7,7 @@
 #include "midi.h"
 #include "preset_buttons.h"
 #include "input_routing.h"
+#include "play_pads.h"
 #include "../dsp/sampler/sampler.h"
 #include "sampler_sound.h"
 #include "../storage/performance_store.h"
@@ -183,7 +184,7 @@ public:
 
     void onSamplerBtn65Press(Sampler* sampler);
     void onSamplerBtn65Release(Sampler* sampler);
-    void onSamplerBtn66Press();
+    void onSamplerBtn66Press(unsigned now_ms, Sampler* sampler);
     void onSamplerBtn66Release(Sampler* sampler);
     bool drumRecordMode() const { return m_drumRecordMode; }
 
@@ -206,6 +207,9 @@ public:
     void onGuitarFxRelease(ParamStore& ps);
     void onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void attachSynth(SurgeSynth* synth) { m_synth = synth; }
+    void followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    const PlayPads& play() const { return m_play; }
+    PlayPads& play() { return m_play; }
     bool synthEngaged() const { return m_synthEngaged; }
     bool synthKnobs() const { return m_synthKnobs; }
     float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
@@ -241,6 +245,11 @@ private:
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void onSynthGesture();
+    void loadSynthDialDefaults();
+    SoundBank activeSoundBank() const;
+    void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    PlayPads m_play;
+    DoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;
     bool m_synthEngaged = false;

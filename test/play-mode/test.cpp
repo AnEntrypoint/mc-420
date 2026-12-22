@@ -68,6 +68,11 @@ static void padsDriveTheSequencer() {
     d.run(0.1);
     check(d.pads.statePattern(4).noteCount == 2, "a store right before a switch keeps the pattern from before the switch");
     check(d.sequencer->publishedNotes() == 1 && d.pads.statePattern(5).noteCount == 1, "a switch brings back its pattern, and a store right after it stores that one");
+    NotePattern live;
+    d.pads.requestLivePattern();
+    check(!d.pads.takeLivePattern(live), "the live pattern waits for the audio block");
+    d.run(0.1);
+    check(d.pads.takeLivePattern(live) && live.noteCount == 1 && !d.pads.takeLivePattern(live), "the live pattern can be read for a save");
     d.lanes.clear();
     d.run(16.0);
     check(d.lanes.size() == 1 && d.lanes[0] == soundLane(SoundBank::Dub, 1), "a recorded sound dial comes back once each pass");

@@ -13,6 +13,7 @@ struct ParamStore;
 class  LinkBridge;
 class  Sampler;
 class  SurgeSynth;
+class  NoteSequencer;
 class  Lv2Host;
 class  UsbRecorder;
 struct PerformanceControls;
@@ -178,6 +179,14 @@ public:
         uint32_t synthShed = 0;
         uint32_t synthLate = 0;
         uint64_t synthArenaFallbacks = 0;
+        int      playMode = 0;
+        int      patternNotes = 0;
+        int      patternPoints = 0;
+        float    patternBeat = 0.0f;
+        bool     patternStopped = false;
+        uint32_t patternOnsets = 0;
+        uint32_t patternDropped = 0;
+        float    patternWorstLateSamples = 0.0f;
     };
     Telemetry snapshotTelemetry() const;
     Telemetry snapshotTelemetryWithoutBeatMark() const;
@@ -190,6 +199,8 @@ public:
     Sampler* sampler() const;
 
     SurgeSynth* synth() const;
+
+    NoteSequencer* sequencer() const;
 
     Lv2Host* homeFx() const;
 

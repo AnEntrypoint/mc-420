@@ -79,6 +79,7 @@ public:
         return true;
     }
     bool replaysSoundDials() const { return m_replaysSound.load(std::memory_order_relaxed); }
+    int publishedMode() const { return m_publishedMode.load(std::memory_order_relaxed); }
     int publishedNotes() const { return m_publishedNotes.load(std::memory_order_relaxed); }
     int publishedPoints() const { return m_publishedPoints.load(std::memory_order_relaxed); }
     float publishedBeat() const { return m_publishedBeat.load(std::memory_order_relaxed); }
@@ -540,6 +541,7 @@ private:
     }
 
     void publish() {
+        m_publishedMode.store((int)m_mode, std::memory_order_relaxed);
         m_publishedNotes.store(m_pattern.noteCount, std::memory_order_relaxed);
         m_publishedPoints.store(m_pattern.pointCount, std::memory_order_relaxed);
         m_publishedStopped.store(m_stopped, std::memory_order_relaxed);
@@ -596,6 +598,7 @@ private:
     float m_worstLateNow = 0.0f;
     uint32_t m_onsetsNow = 0;
     uint32_t m_droppedNow = 0;
+    std::atomic<int> m_publishedMode{0};
     std::atomic<int> m_publishedNotes{0};
     std::atomic<int> m_publishedPoints{0};
     std::atomic<float> m_publishedBeat{0.0f};
