@@ -17,6 +17,7 @@ echo "output difference, Faust pre stage against PreStage, per scenario"
 for scenario in idle noise voices mono micro filters fold controls; do
   "$OUT/harness" compare "$scenario" "$@" | tee -a "$OUT/parity.tsv"
 done
+test -f /usr/include/valgrind/callgrind.h || { echo "valgrind/callgrind.h is missing: the cost run would collect nothing" >&2; exit 1; }
 CACHE="--cache-sim=yes --D1=32768,4,64 --I1=32768,2,64 --LL=524288,16,64"
 printf 'scenario\timplementation\tinstructions_per_block\td1_misses_per_block\tll_misses_per_block\n' > "$OUT/cost.tsv"
 for scenario in idle noise voices controls; do
