@@ -19,6 +19,7 @@ PAUSED = 2
 LOOP_SECONDS = 2.0
 PHASE_TOLERANCE_MS = 3.0
 FEED_BLOCK = 480
+FEED_BUFFERED_SECONDS = 1.0
 failures = []
 
 
@@ -119,7 +120,7 @@ def distance_ms(a, b, length):
 def picture(s):
     held = [n for n in range(20) if s['loopers']['wraplen'][n] > 1]
     return {'held': held, 'play': s['loopers']['play'], 'wraplen': [s['loopers']['wraplen'][n] for n in held],
-            'master_len': s['master_len_samples'], 'beats': s['recorded_beats']}
+            'latencybias': [s['loopers']['latencybias'][n] for n in held], 'master_len': s['master_len_samples'], 'beats': s['recorded_beats']}
 
 
 def playing_loops_are(s, mask):
@@ -147,7 +148,7 @@ def main():
     before = wait_for(sock, 10, lambda s: playing_loops_are(s, wanted_mask))
     expect(before is not None and playing_loops_are(before, wanted_mask) and picture(before)['held'] == sorted(PADS),
            'three loops are recorded, two play and one is paused: %s' % (picture(before) if before else None))
-    time.sleep(2.5)
+    time.sleep(FEED_BUFFERED_SECONDS + LOOP_SECONDS + 1.0)
     loudness = output_peak(sink_path, LOOP_SECONDS)
     expect(loudness > 0.01, 'the loops sound with the input silent: peak %.4f' % loudness)
     for run in (1, 2):
