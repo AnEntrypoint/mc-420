@@ -19,8 +19,6 @@ enum ApcLedVel : uint8_t {
     kLedYellowBlink = 6,
 };
 
-constexpr int kApcBtnStopAll = 0x51;
-constexpr int kApcBtnPlay    = 0x5B;
 constexpr int kApcLiveLedNote = 0x40;
 constexpr int kApcBtnSampleRec = 65;
 constexpr int kApcBtnDrumRec   = 66;
@@ -186,7 +184,7 @@ public:
                 int note = row * kApcCols + col;
                 if (isBeatPadNote(note) || isInputRoutePadNote(note) || note == kApcQuantModePadNote
                     || note == kApcPlayModePadNote || note == kApcParametersPadNote) continue;
-                sendCoalesced(note, gridColor(row, col, grid, looperLevels), write);
+                sendCoalesced(note, gridColor(row, col, now_ms, grid, looperLevels), write);
             }
         }
         drawBeatPads(grid, clock, write);
@@ -196,7 +194,7 @@ public:
         sendCoalesced(kApcParametersPadNote, playLedColor(grid.play().parametersLight()), write);
         sendCoalesced(kApcPadGateMod, grid.gateModHeld() ? kLedYellow :
                                       grid.gateMode() > 0 ? kLedGreen : kLedOff, write);
-        sendCoalesced(kApcBtnPlay, grid.shiftHeld() ? kLedYellow : kLedOff, write);
+        sendCoalesced(kApcBtnPlay, grid.shiftHeld() && grid.undoAvailable() ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcLiveLedNote,
             grid.keysMultiMode() ? kLedYellowBlink :
             liveEngaged          ? 127 :
@@ -303,7 +301,7 @@ private:
         if (write(note, velocity)) { cache_[note] = velocity; cacheValid_[note] = true; }
     }
 
-    uint8_t gridColor(int row, int col, const ApcGrid& grid, const float* looperLevels) const;
+    uint8_t gridColor(int row, int col, unsigned now_ms, const ApcGrid& grid, const float* looperLevels) const;
 };
 
 }

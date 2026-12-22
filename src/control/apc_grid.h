@@ -4,6 +4,8 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
+#include <vector>
 #include "midi.h"
 #include "preset_buttons.h"
 #include "performance_buttons.h"
@@ -18,6 +20,7 @@ namespace aloop {
 class SurgeSynth;
 class AudioThread;
 class Lv2Host;
+class LinkBridge;
 
 constexpr int kApcRows = 5;
 constexpr int kApcCols = 8;
@@ -29,6 +32,8 @@ constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60;
 constexpr int kApcBtnShift = 0x62;
 constexpr int kApcBtnRec = 0x5D;
+constexpr int kApcBtnStopAll = 0x51;
+constexpr int kApcBtnPlay = 0x5B;
 constexpr int kApcPadGateMod = 7;
 constexpr int kApcBeatPadNotes[4] = { 15, 23, 31, 39 };
 constexpr int kApcInputRoutePadNotes[2] = { 14, 22 };
@@ -177,6 +182,8 @@ public:
     void onPadRelease(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void abandonGestures(unsigned now_ms);
+    bool undoAvailable() const { return m_undoAvailable; }
+    int armedPerformance(unsigned now_ms) const { return m_performanceButtons.armed(now_ms); }
     void followInputRoutes(ParamStore& ps);
     unsigned msUntilNextDeadline(unsigned now_ms) const;
     bool changesWithoutInput() const;
@@ -253,6 +260,7 @@ public:
     bool looperHasContent(int looper) const { return m_looperHasContent[looper]; }
     bool looperPlaying(int looper) const { return m_looperPlaying[looper]; }
     bool looperRecording(int looper) const { return m_looperRecording[looper]; }
+    bool looperFinishing(int looper) const { return m_looperFinishTargetPending[looper] != 0.0f; }
     PresetLight presetLight(int preset) const { return m_presets.light(preset); }
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
@@ -265,7 +273,7 @@ private:
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx);
     PlayPads m_play;
-    DoubleTap m_drumTap;
+    DeliberateDoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;
     bool m_synthEngaged = false;
@@ -276,10 +284,8 @@ private:
     int m_knobRaw[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool m_looperHeld[kLooperCount] = {};
     unsigned m_looperHoldStart[kLooperCount] = {};
-    bool m_looperErased[kLooperCount] = {};
-    unsigned m_looperEraseReleaseAt[kLooperCount] = {};
-    unsigned m_looperFinishReqReleaseAt[kLooperCount] = {};
-    bool m_looperArmedOnPress[kLooperCount] = {};
+    bool m_looperHoldErasable[kLooperCount] = {};
+    bool m_looperPlayingBeforePress[kLooperCount] = {};
     bool m_looperPlaying[kLooperCount] = {};
     bool m_looperHasContent[kLooperCount] = {};
     bool m_looperWrapLenStaleAfterWipe[kLooperCount] = {};
@@ -309,7 +315,7 @@ private:
     bool m_looperKeepsBias[kLooperCount] = {};
     void followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
-    void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio);
+    void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio, bool finishRecordings);
     void savePerformance(ParamStore& ps, AudioThread* audio, const NotePattern* livePattern);
     static constexpr int kKitColumn = 1;
     uint32_t m_kitsPlaced = 0;
@@ -357,13 +363,12 @@ private:
     bool m_dubShiftMode = false;
     bool m_guitarShiftMode = false;
 
-    bool m_granulatorHeld = false;
     bool m_granulatorLatched = false;
     GranularDials m_granular;
     SamplerSound m_stateSound[kPresetCount];
     SamplerSound samplerSound(const Sampler& sampler) const;
     void applySamplerSound(const SamplerSound& sound, Sampler& sampler);
-    void onPresetPress(int preset, unsigned now_ms, Sampler* sampler);
+    void onPresetPress(int preset, unsigned now_ms, ParamStore& ps, Sampler* sampler);
     void applyGranulatorMorph(Sampler* sampler);
     void applyGranulatorDirectKnob(int knobIdx, float v01, Sampler* sampler);
 
@@ -380,7 +385,78 @@ private:
 
     void applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio = nullptr);
     uint32_t playingLooperMask() const;
+    bool m_granulatorHeld = false;
     void applyPreset(int p, ParamStore& ps);
+    void applyPresetOnPress(int p, ParamStore& ps);
+    void applyMask(uint32_t mask, ParamStore& ps);
+    void interruptHolds(int note, bool keepsPerformanceArm = false);
+    void eraseLooper(int looper, ParamStore& ps);
+    void expireLoopUndoOnArm(int looper);
+
+    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear };
+    static constexpr int kUndoKinds = 6;
+    uint32_t m_undoSerial[kUndoKinds] = {};
+    uint32_t m_undoCounter = 0;
+    void noteUndoable(UndoKind kind) { m_undoSerial[(int)kind] = ++m_undoCounter; }
+    void forgetUndo(UndoKind kind) { m_undoSerial[(int)kind] = 0; }
+    bool undoValid(UndoKind kind) const;
+    void undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    bool m_undoAvailable = false;
+    void refreshUndoAvailable();
+    void forgetUndoForLoad();
+
+    struct ClearedSet {
+        std::vector<std::pair<int, float>> params;
+        uint32_t content = 0;
+        uint32_t playing = 0;
+        uint32_t sidechain = 0;
+        long masterLen = 0;
+        float bpm = 0.0f;
+        int shuffleMode = 0;
+        int gateMode = 0;
+        bool patternRan = false;
+        PresetButtons presets;
+    };
+    ClearedSet m_clearedSet;
+    void keepClearedSet(ParamStore& ps);
+    void restoreClearedSet(ParamStore& ps, LinkBridge* link);
+
+    struct ErasedLoop {
+        int looper = -1;
+        bool playing = false;
+        bool sidechain = false;
+        bool emptiedTheSet = false;
+        uint32_t presetSlots = 0;
+        float masterLen = 0.0f;
+        float bpm = 0.0f;
+        float beats = 0.0f;
+        float masterLooper = 0.0f;
+    };
+    ErasedLoop m_erasedLoop;
+    void restoreErasedLoop(ParamStore& ps, LinkBridge* link);
+
+    struct ClearedPreset {
+        int slot = -1;
+        bool overwritten = false;
+        bool owesStateClear = false;
+        bool owesPresetClear = false;
+        PresetButtons::Slot before;
+        SamplerSound sound;
+    };
+    ClearedPreset m_clearedPreset;
+    std::vector<NotePattern> m_clearedPresetPattern = std::vector<NotePattern>(1);
+    void keepPresetSlot(int slot, const PresetButtons::Slot& before, bool overwritten, Sampler* sampler);
+    void expirePresetUndo(Sampler* sampler, bool sendDeferredClears);
+    bool presetSlotRestorable() const;
+    void restorePresetSlot(Sampler* sampler);
+
+    int m_drumUndoSlot = -1;
+    int freeStateSlotForUndo() const;
+    void clearDrumsKeepingUndo(Sampler* sampler);
+    void expireDrumUndo(Sampler* sampler);
+
+    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose };
+    KeyRoute m_keyRoute[128] = {};
     void forgetLooperFromPresets(int looper);
     void noteDrumKeyDown(int keyIdx);
     void noteDrumKeyUp(int keyIdx);

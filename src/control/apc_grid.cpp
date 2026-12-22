@@ -4,6 +4,7 @@
 #include "../dsp/audio_thread.h"
 #include "../host/lv2_host.h"
 #include "../link/link_bridge.h"
+#include "looper_commands.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -262,6 +263,7 @@ static constexpr double kLinkFastestBpm = 999.0;
 static constexpr double kShortestFirstLoopSeconds = 60.0 / kLinkFastestBpm;
 static constexpr long kSlowestTakeRateDivisor = 4;
 static constexpr unsigned kFinishOverdueGraceMs = 500;
+static constexpr unsigned kFinishGiveUpMs = 5000;
 
 static constexpr double kNearCutBeats = 1.0;
 static constexpr double kWholeBeatSnapBeats = 0.4;
@@ -358,15 +360,9 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
     m_looperFinishOverdueMs[looper] = kFinishOverdueGraceMs + (unsigned)(kSlowestTakeRateDivisor * remaining * 1000 / activeSampleRate());
 }
 
-void ApcGrid::abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio) {
-    const float written = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[looper] : 0.0f;
-    setLooper(ps, looper, LooperField::FinishTarget, written);
-    setLooper(ps, looper, LooperField::FinishReq, 1.0f);
-    m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-    setLooper(ps, looper, LooperField::Rec, 0.0f);
+void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*) {
+    pushLooperCommand(LooperCommand::Kind::Erase, looper);
     setLooper(ps, looper, LooperField::Play, 0.0f);
-    setLooper(ps, looper, LooperField::Erase, 1.0f);
-    m_looperEraseReleaseAt[looper] = now_ms + 50;
     m_looperRecording[looper] = false;
     m_looperHasContent[looper] = false;
     m_looperPlaying[looper] = false;
@@ -449,10 +445,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             setParam(ps, GridParam::MasterLooper, (float)looper);
             setParam(ps, GridParam::MasterLen, (float)m_masterLenSamples);
             if (link && setsSessionTempo) link->imposeTempo(solved.bpm);
-            setLooper(ps, looper, LooperField::FinishTarget, (float)m_masterLenSamples);
-            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
-            setLooper(ps, looper, LooperField::Rec, 0.0f);
-            m_looperFinishReqReleaseAt[looper] = now_ms + 50;
+            pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)m_masterLenSamples);
             expectFinish(looper, m_masterLenSamples, lenSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = false;
         } else {
@@ -506,15 +499,13 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     takeLenBeats, anchorGridBeats, phraseBeats,
                     pastNodeBeats, futureNodeBeats, overshootBeats, cutToleranceBeats,
                     finalBeats, quantized);
-            setLooper(ps, looper, LooperField::FinishTarget, (float)quantized);
-            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
-            setLooper(ps, looper, LooperField::Rec, 0.0f);
-            m_looperFinishReqReleaseAt[looper] = now_ms + 50;
+            pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)quantized);
             expectFinish(looper, quantized, rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
-        setLooper(ps, looper, LooperField::Rec, 1.0f);
+        expireLoopUndoOnArm(looper);
+        pushLooperCommand(LooperCommand::Kind::Arm, looper);
         m_looperRecording[looper] = true;
         m_looperKeepsBias[looper] = false;
         m_recordStartMs[looper] = now_ms;
@@ -540,6 +531,7 @@ void ApcGrid::forgetLooperFromPresets(int looper) {
 
 void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     int row = note / kApcCols, col = note % kApcCols;
+    interruptHolds(note);
 
     for (int c = 0; c < kApcInputRouteCount; c++) {
         if (note == kApcInputRoutePadNotes[c]) {
@@ -567,66 +559,55 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
             onSidechainLooperToggle(looper, ps);
             return;
         }
-        bool alreadyHeld = m_looperHeld[looper];
+        if (m_looperHeld[looper]) return;
+        const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
-        if (alreadyHeld) {
-            return;
-        }
-        m_looperErased[looper] = false;
         m_looperHoldStart[looper] = now_ms;
-        if (!m_looperHasContent[looper] || m_looperRecording[looper]) {
-            applyRecPlayCycle(looper, now_ms, ps, link, audio);
-            m_looperArmedOnPress[looper] = true;
-        } else {
-            m_looperArmedOnPress[looper] = false;
-        }
+        m_looperPlayingBeforePress[looper] = m_looperPlaying[looper];
+        applyRecPlayCycle(looper, now_ms, ps, link, audio);
+        m_looperHoldErasable[looper] = plainToggle;
         return;
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0 && m_shift) {
-        m_performanceButtons.press(preset, now_ms);
+        PerformanceStore* const store = AudioThread::performances();
+        const bool saved = store && (store->savedButtons() >> preset & 1u);
+        if (m_performanceButtons.press(preset, now_ms, saved) == PerformancePress::Load && store) {
+            forgetUndoForLoad();
+            store->load(preset);
+        }
         return;
     }
     if (preset >= 0) {
-        onPresetPress(preset, now_ms, audio ? audio->sampler() : nullptr);
+        onPresetPress(preset, now_ms, ps, audio ? audio->sampler() : nullptr);
         return;
     }
 }
 
-void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+void ApcGrid::onPadRelease(int note, unsigned, ParamStore&, LinkBridge*, AudioThread*) {
     int row = note / kApcCols, col = note % kApcCols;
 
     int looper = gridLooperIndex(row, col);
     if (looper >= 0) {
-        if (m_looperArmedOnPress[looper]) {
-            m_looperArmedOnPress[looper] = false;
-            m_looperHeld[looper] = false;
-            return;
-        }
-        if (m_looperHeld[looper] && !m_looperErased[looper]) {
-            applyRecPlayCycle(looper, now_ms, ps, link, audio);
-        }
         m_looperHeld[looper] = false;
+        m_looperHoldErasable[looper] = false;
         return;
     }
     int preset = gridPresetIndex(row, col);
     if (preset >= 0 && m_performanceButtons.holds(preset)) {
-        PerformanceStore* const store = AudioThread::performances();
-        if (m_performanceButtons.releaseLoads(preset) && store && (store->savedButtons() >> preset & 1u)) store->load(preset);
+        m_performanceButtons.release(preset);
         return;
     }
-    if (preset >= 0) {
-        Sampler* sampler = audio ? audio->sampler() : nullptr;
-        const bool hadDrum = m_presets.drum(preset) >= 0;
-        switch (m_presets.release(preset, playingLooperMask(), heldLoadedDrumKey(sampler))) {
-            case PresetRelease::Apply:     applyPreset(preset, ps); break;
-            case PresetRelease::StoreDrum: requestPresetDrumStore(preset, sampler); break;
-            case PresetRelease::PlayDrum:  pushSamplerEvent(sampler, Sampler::EV_PRESET_PLAY, preset); break;
-            case PresetRelease::None:      break;
-        }
-        if (hadDrum && m_presets.drum(preset) < 0) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, preset);
-        return;
-    }
+    if (preset >= 0) m_presets.release(preset);
+}
+
+void ApcGrid::interruptHolds(int note, bool keepsPerformanceArm) {
+    for (int looper = 0; looper < kLooperCount; looper++)
+        if (kApcLooperNote(looper) != note) m_looperHoldErasable[looper] = false;
+    const int slot = note >= 0 && note < kApcRows * kApcCols ? gridPresetIndex(note / kApcCols, note % kApcCols) : -1;
+    m_presets.interruptHolds(slot);
+    if (keepsPerformanceArm) m_performanceButtons.cancelHold();
+    else m_performanceButtons.interruptHold(slot);
 }
 
 void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
@@ -669,7 +650,9 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
                 continue;
             }
         }
-        if (reached) {
+        const bool givenUp = !reached && pendingMs > m_looperFinishOverdueMs[looper] + kFinishGiveUpMs;
+        if (givenUp) fprintf(stderr, "[diag-finish-stuck] looper=%d gave up waiting after %u ms: the pad answers again\n", looper, pendingMs);
+        if (reached || givenUp) {
             if (m_looperFinishOverduePolls[looper] != 0) {
                 fprintf(stderr, "[diag-finish-stuck] looper=%d finished %u ms after its request, overdue for %u polls\n",
                         looper, pendingMs, m_looperFinishOverduePolls[looper]);
@@ -696,41 +679,10 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         }
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
-        if (m_looperEraseReleaseAt[looper] != 0 && now_ms >= m_looperEraseReleaseAt[looper]) {
-            setLooper(ps, looper, LooperField::Erase, 0.0f);
-            m_looperEraseReleaseAt[looper] = 0;
-        }
-    }
-    for (int looper = 0; looper < kLooperCount; looper++) {
-        if (m_looperFinishReqReleaseAt[looper] != 0 && now_ms >= m_looperFinishReqReleaseAt[looper]) {
-            setLooper(ps, looper, LooperField::FinishReq, 0.0f);
-            m_looperFinishReqReleaseAt[looper] = 0;
-        }
-    }
-    for (int looper = 0; looper < kLooperCount; looper++) {
-        if (!m_looperHeld[looper] || m_looperErased[looper]) continue;
+        if (!m_looperHeld[looper] || !m_looperHoldErasable[looper]) continue;
         if (now_ms - m_looperHoldStart[looper] < kHoldEraseMs) continue;
-        setLooper(ps, looper, LooperField::Erase, 1.0f);
-        m_looperEraseReleaseAt[looper] = now_ms + 50;
-        if (m_looperRecording[looper]) {
-            float widxNow = audio ? telemetry.looperWriteIdx[looper] : 0.0f;
-            setLooper(ps, looper, LooperField::Rec, 0.0f);
-            setLooper(ps, looper, LooperField::FinishTarget, widxNow);
-            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
-            m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-            m_looperRecording[looper] = false;
-        }
-        m_looperFinishTargetPending[looper] = 0.0f;
-        m_looperPauseOthersOnFinish[looper] = false;
-        m_looperErased[looper] = true;
-        m_looperArmedOnPress[looper] = false;
-        m_looperHasContent[looper] = false;
-        m_looperWrapLenStaleAfterWipe[looper] = true;
-        m_looperPlaying[looper] = false;
-        setLooper(ps, looper, LooperField::Play, 0.0f);
-        forgetLooperFromPresets(looper);
-        m_looperIsSidechainSource[looper] = false;
-        setLooper(ps, looper, LooperField::SidechainSrc, 0.0f);
+        m_looperHoldErasable[looper] = false;
+        if (m_looperHasContent[looper] && !m_looperRecording[looper]) eraseLooper(looper, ps);
     }
     bool anyHasContent = false;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) { anyHasContent = true; break; }
@@ -752,36 +704,51 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     const uint32_t clearedPresets = m_presets.pollHold(now_ms);
     for (int p = 0; p < kPresetCount; p++) {
         if (!(clearedPresets & (1u << p))) continue;
-        pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, p);
-        pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, p);
-        m_play.clearState(p);
+        const PresetButtons::Slot& was = m_presets.clearedSlot(p);
+        if (was.hasState || was.hasArrangement || was.drum >= 0 || was.pendingDrum >= 0) keepPresetSlot(p, was, false, sampler);
     }
+    for (PresetButtons::DueStore due = m_presets.takeDueStore(now_ms); due.slot >= 0; due = m_presets.takeDueStore(now_ms)) {
+        if (due.kind == PresetStore::Drum) {
+            if (due.before.hasArrangement) keepPresetSlot(due.slot, due.before, true, sampler);
+            requestPresetDrumStore(due.slot, sampler);
+            continue;
+        }
+        if (due.before.hasArrangement) keepPresetSlot(due.slot, due.before, true, sampler);
+        applyMask(due.mask, ps);
+    }
+    if (m_drumTap.due(now_ms)) clearDrumsKeepingUndo(sampler);
+    if (m_play.followParameters(now_ms)) noteUndoable(UndoKind::PatternClear);
     settlePresetDrumStores(sampler);
+    refreshUndoAvailable();
 }
 
 void ApcGrid::abandonGestures(unsigned) {
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
-        m_looperArmedOnPress[looper] = false;
+        m_looperHoldErasable[looper] = false;
     }
+    m_presets.abandonPresses();
+    m_performanceButtons.abandon();
     m_drumTap.forget();
+    m_play.forgetParametersTaps();
 }
 
 unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     unsigned soonest = std::min(m_presets.msUntilHoldClear(now_ms), m_play.msUntilNextFollow());
     soonest = std::min(soonest, m_performanceButtons.msUntilRemove(now_ms));
+    soonest = std::min(soonest, m_performanceButtons.msUntilDisarm(now_ms));
+    soonest = std::min(soonest, m_presets.msUntilDueStore(now_ms));
+    soonest = std::min(soonest, m_drumTap.msUntilDue(now_ms));
+    soonest = std::min(soonest, m_play.msUntilParametersClear(now_ms));
     auto consider = [&](unsigned deadline) { soonest = std::min(soonest, msUntilPendingDeadline(deadline, now_ms)); };
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
-    for (int looper = 0; looper < kLooperCount; looper++) {
-        if (m_looperEraseReleaseAt[looper] != 0) consider(m_looperEraseReleaseAt[looper]);
-        if (m_looperFinishReqReleaseAt[looper] != 0) consider(m_looperFinishReqReleaseAt[looper]);
-        if (m_looperHeld[looper] && !m_looperErased[looper]) consider(m_looperHoldStart[looper] + kHoldEraseMs);
-    }
+    for (int looper = 0; looper < kLooperCount; looper++)
+        if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + kHoldEraseMs);
     return soonest;
 }
 
 bool ApcGrid::changesWithoutInput() const {
-    if (playingLooperMask() != 0 || m_play.patternRuns()) return true;
+    if (m_shift || m_play.patternRuns()) return true;
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperRecording[looper] || m_looperFinishTargetPending[looper] > 0.0f) return true;
     for (int p = 0; p < kPresetCount; p++)
@@ -837,21 +804,37 @@ void ApcGrid::settlePresetDrumStores(Sampler* sampler) {
     }
 }
 
-void ApcGrid::onPresetPress(int preset, unsigned now_ms, Sampler* sampler) {
+void ApcGrid::onPresetPress(int preset, unsigned now_ms, ParamStore& ps, Sampler* sampler) {
     const bool hadDrum = m_presets.drum(preset) >= 0;
     const bool samplerHasSound = sampler && (!sampler->empty() || sampler->granulatorEnabled() || m_play.hasPattern());
-    switch (m_presets.press(preset, now_ms, m_sustainHeld, samplerHasSound)) {
+    const PresetPress press = m_presets.press(preset, now_ms, m_sustainHeld, samplerHasSound, playingLooperMask(), heldLoadedDrumKey(sampler));
+    switch (press) {
         case PresetPress::StoreState:
+            if (preset == m_drumUndoSlot) {
+                m_drumUndoSlot = -1;
+                forgetUndo(UndoKind::DrumClear);
+            }
+            if (preset == m_clearedPreset.slot) m_clearedPreset.owesStateClear = false;
             m_stateSound[preset] = samplerSound(*sampler);
             if (hadDrum) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, preset);
             pushSamplerEvent(sampler, Sampler::EV_STATE_STORE, preset);
             m_play.storeState(preset);
             break;
         case PresetPress::SwitchState:
-            if (!sampler) break;
-            applySamplerSound(m_stateSound[preset], *sampler);
-            pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
-            m_play.loadState(preset);
+        case PresetPress::SwitchStateAndApply:
+            expireDrumUndo(sampler);
+            if (sampler) {
+                applySamplerSound(m_stateSound[preset], *sampler);
+                pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
+                m_play.loadState(preset);
+            }
+            if (press == PresetPress::SwitchStateAndApply) applyPresetOnPress(preset, ps);
+            break;
+        case PresetPress::Apply:
+            applyPresetOnPress(preset, ps);
+            break;
+        case PresetPress::PlayDrum:
+            pushSamplerEvent(sampler, Sampler::EV_PRESET_PLAY, preset);
             break;
         case PresetPress::None:
             break;
@@ -878,6 +861,7 @@ void ApcGrid::applySamplerSound(const SamplerSound& sound, Sampler& sampler) {
 }
 
 void ApcGrid::onRecPress(ParamStore& ps, AudioThread* audio) {
+    interruptHolds(-1);
     if (m_play.hasPattern()) {
         m_saveWaitsForPattern = true;
         m_play.requestLivePattern();
@@ -922,7 +906,7 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
         }
     }
     const int doomed = m_performanceButtons.heldLongEnoughToRemove(now_ms);
-    if (doomed >= 0 && (store->savedButtons() >> doomed & 1u)) store->remove(doomed);
+    if (doomed >= 0 && (store->savedButtons() >> doomed & 1u) && store->remove(doomed)) noteUndoable(UndoKind::PerformanceDelete);
     m_savedPerformances = store->savedButtons();
     placeFactoryKits(*store, audio ? audio->sampler() : nullptr);
     const PerformanceLoad load = store->loadState();
@@ -938,11 +922,9 @@ void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
     m_kitsPlaced = ~0u;
-    dropLoops(now_ms, ps, audio);
-    for (int lp = 0; lp < kLooperCount; lp++) {
-        setLooper(ps, lp, LooperField::Erase, 0.0f);
-        m_looperEraseReleaseAt[lp] = 0;
-    }
+    forgetUndoForLoad();
+    dropLoops(now_ms, ps, audio, true);
+    m_presets.forgetActiveState();
     m_masterLenSamples = c.masterLen;
     LooperParamSlots slots;
     for (int lp = 0; lp < kLooperCount; lp++) {
@@ -999,9 +981,17 @@ PerformanceControls ApcGrid::performanceControls(ParamStore& ps, const Sampler* 
     return c;
 }
 
+void ApcGrid::applyPresetOnPress(int p, ParamStore& ps) {
+    const uint32_t was = playingLooperMask();
+    applyPreset(p, ps);
+    if (playingLooperMask() != was) m_presets.markActed(p);
+}
+
 void ApcGrid::applyPreset(int p, ParamStore& ps) {
-    if (!m_presets.hasArrangement(p)) return;
-    uint32_t mask = m_presets.mask(p);
+    if (m_presets.hasArrangement(p)) applyMask(m_presets.mask(p), ps);
+}
+
+void ApcGrid::applyMask(uint32_t mask, ParamStore& ps) {
     for (int n = 0; n < kLooperCount; n++) {
         if (!m_looperHasContent[n]) continue;
         bool shouldPlay = (mask & (1u << n)) != 0;
@@ -1041,6 +1031,7 @@ void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
     setParam(ps, GridParam::PitchBendEngaged, 1.0f);
 }
 void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
+    interruptHolds(-1);
     if (m_shift) {
         m_keysMode = (m_keysMode == KeysMode::MultiKey) ? KeysMode::Normal : KeysMode::MultiKey;
         setParam(ps, GridParam::KeysMultimode, m_keysMode == KeysMode::MultiKey ? 1.0f : 0.0f);
@@ -1066,15 +1057,13 @@ void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
         }
     }
 }
-void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+void ApcGrid::onStopImmediate(unsigned, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    interruptHolds(kApcBtnStopAll);
     m_play.stopPattern();
     for (int lp = 0; lp < kLooperCount; lp++) {
         if (m_looperRecording[lp]) {
             float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
-            setLooper(ps, lp, LooperField::Rec, 0.0f);
-            setLooper(ps, lp, LooperField::FinishTarget, widxNow);
-            setLooper(ps, lp, LooperField::FinishReq, 1.0f);
-            m_looperFinishReqReleaseAt[lp] = now_ms + 50;
+            pushLooperCommand(LooperCommand::Kind::Finish, lp, widxNow);
             m_looperRecording[lp] = false;
         }
         m_looperFinishTargetPending[lp] = 0.0f;
@@ -1084,12 +1073,11 @@ void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link,
     }
     updateLocalTransport(link);
 }
-void ApcGrid::dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio) {
+void ApcGrid::dropLoops(unsigned, ParamStore& ps, AudioThread* audio, bool finishRecordings) {
     for (int lp = 0; lp < kLooperCount; lp++) {
         bool wasRecording = m_looperRecording[lp];
         m_looperHeld[lp] = false;
-        m_looperErased[lp] = false;
-        m_looperArmedOnPress[lp] = false;
+        m_looperHoldErasable[lp] = false;
         m_looperPlaying[lp] = false;
         m_looperHasContent[lp] = false;
         m_looperWrapLenStaleAfterWipe[lp] = true;
@@ -1098,15 +1086,9 @@ void ApcGrid::dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio) {
         m_looperIsSidechainSource[lp] = false;
         setLooper(ps, lp, LooperField::SidechainSrc, 0.0f);
         setLooper(ps, lp, LooperField::Play, 0.0f);
-        setLooper(ps, lp, LooperField::Rec, 0.0f);
-        if (wasRecording) {
+        if (wasRecording && finishRecordings) {
             float widxNow = audio ? audio->snapshotTelemetryWithoutBeatMark().looperWriteIdx[lp] : 0.0f;
-            setLooper(ps, lp, LooperField::FinishTarget, widxNow);
-            setLooper(ps, lp, LooperField::FinishReq, 1.0f);
-            m_looperFinishReqReleaseAt[lp] = now_ms + 50;
-        } else {
-            setLooper(ps, lp, LooperField::FinishReq, 0.0f);
-            m_looperFinishReqReleaseAt[lp] = 0;
+            pushLooperCommand(LooperCommand::Kind::Finish, lp, widxNow);
         }
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
@@ -1114,19 +1096,24 @@ void ApcGrid::dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio) {
 }
 
 void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
-    if (held) {
-        ps.resetToDefaults();
-        m_shuffleMode = 0;
-        m_gateMode = 0;
-        applySustainLatch(ps);
-        for (int c = 0; c < kApcInputRouteCount; c++) setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
-        setParam(ps, GridParam::FxBank, (float)m_activeBank);
-        setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
-    }
-    setParam(ps, GridParam::ClearAll, held ? 1.0f : 0.0f);
     if (!held) return;
+    interruptHolds(kApcBtnPlay);
+    if (m_shift) {
+        undoNewest(ps, link, audio);
+        refreshUndoAvailable();
+        return;
+    }
+    keepClearedSet(ps);
+    ps.resetToDefaults();
+    m_shuffleMode = 0;
+    m_gateMode = 0;
+    applySustainLatch(ps);
+    for (int c = 0; c < kApcInputRouteCount; c++) setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
+    setParam(ps, GridParam::FxBank, (float)m_activeBank);
+    setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
     m_play.stopPattern();
-    dropLoops(now_ms, ps, audio);
+    dropLoops(now_ms, ps, audio, false);
+    pushLooperCommand(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
     m_presets.clearArrangements();
     m_masterLenSamples = 0;
     setParam(ps, GridParam::MasterLen, 0.0f);
@@ -1139,7 +1126,270 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     }
     if (link) link->resetTempoAuthority();
     updateLocalTransport(link);
+    forgetUndo(UndoKind::LoopErase);
+    noteUndoable(UndoKind::ClearAll);
+    refreshUndoAvailable();
 }
+
+void ApcGrid::keepClearedSet(ParamStore& ps) {
+    ClearedSet& set = m_clearedSet;
+    set.params.clear();
+    ps.forEach([&](const std::string&, int slot) { set.params.emplace_back(slot, ps.getBySlot(slot)); });
+    set.content = 0;
+    set.playing = playingLooperMask();
+    set.sidechain = 0;
+    for (int lp = 0; lp < kLooperCount; lp++) {
+        if (m_looperHasContent[lp] && !m_looperRecording[lp]) set.content |= 1u << lp;
+        if (m_looperIsSidechainSource[lp]) set.sidechain |= 1u << lp;
+    }
+    set.masterLen = m_masterLenSamples;
+    set.bpm = getParam(ps, GridParam::RecordedBpm);
+    set.shuffleMode = m_shuffleMode;
+    set.gateMode = m_gateMode;
+    set.patternRan = m_play.patternRuns();
+    set.presets = m_presets;
+}
+
+void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
+    const ClearedSet& set = m_clearedSet;
+    const uint32_t kept = keptLoops().cleared.load(std::memory_order_acquire) & set.content;
+    GridParamSlots& slots = slotsOf(ps);
+    std::vector<std::pair<int, float>> live;
+    for (GridParam p : {GridParam::PitchBend, GridParam::PitchBendEngaged, GridParam::MonitorFold, GridParam::Sustain})
+        live.emplace_back(slots.named(p), getParam(ps, p));
+    for (int v = 0; v < kTransposeVoices; v++) {
+        live.emplace_back(slots.xposeNote(v), ps.getBySlot(slots.xposeNote(v)));
+        live.emplace_back(slots.xposeGate(v), ps.getBySlot(slots.xposeGate(v)));
+    }
+    for (const auto& [slot, value] : set.params) ps.publishBySlot(slot, value);
+    for (const auto& [slot, value] : live) ps.publishBySlot(slot, value);
+    applySustainLatch(ps);
+    for (int c = 0; c < kApcInputRouteCount; c++) setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
+    setParam(ps, GridParam::FxBank, (float)m_activeBank);
+    setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
+    m_shuffleMode = set.shuffleMode;
+    m_gateMode = set.gateMode;
+    for (int lp = 0; lp < kLooperCount; lp++) {
+        const uint32_t bit = 1u << lp;
+        const bool back = (kept & bit) != 0;
+        m_looperHasContent[lp] = back;
+        m_looperPlaying[lp] = back && (set.playing & bit);
+        m_looperWrapLenStaleAfterWipe[lp] = !back;
+        m_looperKeepsBias[lp] = back;
+        m_looperIsSidechainSource[lp] = back && (set.sidechain & bit);
+        setLooper(ps, lp, LooperField::Play, m_looperPlaying[lp] ? 1.0f : 0.0f);
+        setLooper(ps, lp, LooperField::SidechainSrc, m_looperIsSidechainSource[lp] ? 1.0f : 0.0f);
+    }
+    m_presets.adoptArrangements(set.presets);
+    for (int lp = 0; lp < kLooperCount; lp++) if (!(kept >> lp & 1u)) m_presets.forgetLooper(lp);
+    if (kept) {
+        m_masterLenSamples = set.masterLen;
+        if (link && set.bpm > 1.0f) link->imposeTempo(set.bpm);
+    } else {
+        m_masterLenSamples = 0;
+        setParam(ps, GridParam::MasterLen, 0.0f);
+        setParam(ps, GridParam::RecordedBpm, 0.0f);
+        setParam(ps, GridParam::RecordedBeats, 0.0f);
+    }
+    if (set.patternRan) m_play.resumePattern();
+    pushLooperCommand(LooperCommand::Kind::Restore, LooperCommand::kEveryLooper);
+    updateLocalTransport(link);
+}
+
+void ApcGrid::eraseLooper(int looper, ParamStore& ps) {
+    ErasedLoop& e = m_erasedLoop;
+    e.looper = looper;
+    e.playing = m_looperPlayingBeforePress[looper];
+    e.sidechain = m_looperIsSidechainSource[looper];
+    e.presetSlots = m_presets.slotsHolding(looper);
+    e.masterLen = getParam(ps, GridParam::MasterLen);
+    e.bpm = getParam(ps, GridParam::RecordedBpm);
+    e.beats = getParam(ps, GridParam::RecordedBeats);
+    e.masterLooper = getParam(ps, GridParam::MasterLooper);
+    pushLooperCommand(LooperCommand::Kind::Erase, looper);
+    m_looperFinishTargetPending[looper] = 0.0f;
+    m_looperPauseOthersOnFinish[looper] = false;
+    m_looperHasContent[looper] = false;
+    m_looperWrapLenStaleAfterWipe[looper] = true;
+    m_looperPlaying[looper] = false;
+    setLooper(ps, looper, LooperField::Play, 0.0f);
+    forgetLooperFromPresets(looper);
+    m_looperIsSidechainSource[looper] = false;
+    setLooper(ps, looper, LooperField::SidechainSrc, 0.0f);
+    e.emptiedTheSet = true;
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) e.emptiedTheSet = false;
+    noteUndoable(UndoKind::LoopErase);
+}
+
+void ApcGrid::restoreErasedLoop(ParamStore& ps, LinkBridge* link) {
+    const ErasedLoop& e = m_erasedLoop;
+    const int lp = e.looper;
+    if (m_masterLenSamples == 0 && e.masterLen > 0.0f) {
+        m_masterLenSamples = (long)e.masterLen;
+        setParam(ps, GridParam::RecordedBpm, e.bpm);
+        setParam(ps, GridParam::RecordedBeats, e.beats);
+        setParam(ps, GridParam::MasterLooper, e.masterLooper);
+        setParam(ps, GridParam::MasterLen, e.masterLen);
+        if (link && e.bpm > 1.0f) link->imposeTempo(e.bpm);
+    }
+    m_looperHasContent[lp] = true;
+    m_looperWrapLenStaleAfterWipe[lp] = false;
+    m_looperPlaying[lp] = e.playing;
+    setLooper(ps, lp, LooperField::Play, e.playing ? 1.0f : 0.0f);
+    m_looperIsSidechainSource[lp] = e.sidechain;
+    setLooper(ps, lp, LooperField::SidechainSrc, e.sidechain ? 1.0f : 0.0f);
+    m_presets.restoreLooper(lp, e.presetSlots);
+    pushLooperCommand(LooperCommand::Kind::Restore, lp);
+    updateLocalTransport(link);
+}
+
+void ApcGrid::expireLoopUndoOnArm(int looper) {
+    if (m_undoSerial[(int)UndoKind::ClearAll]) {
+        pushLooperCommand(LooperCommand::Kind::Forget, LooperCommand::kEveryLooper);
+        forgetUndo(UndoKind::ClearAll);
+    }
+    if (m_undoSerial[(int)UndoKind::LoopErase] && (m_erasedLoop.emptiedTheSet || m_erasedLoop.looper == looper)) {
+        pushLooperCommand(LooperCommand::Kind::Forget, m_erasedLoop.looper);
+        forgetUndo(UndoKind::LoopErase);
+    }
+}
+
+void ApcGrid::keepPresetSlot(int slot, const PresetButtons::Slot& before, bool overwritten, Sampler* sampler) {
+    expirePresetUndo(sampler, true);
+    ClearedPreset& k = m_clearedPreset;
+    k.slot = slot;
+    k.overwritten = overwritten;
+    k.before = before;
+    k.sound = m_stateSound[slot];
+    k.owesStateClear = !overwritten && before.hasState;
+    k.owesPresetClear = !overwritten && (before.drum >= 0 || before.pendingDrum >= 0);
+    if (!overwritten) {
+        m_clearedPresetPattern[0] = m_play.statePattern(slot);
+        m_play.clearState(slot);
+    }
+    noteUndoable(UndoKind::PresetSlot);
+}
+
+void ApcGrid::expirePresetUndo(Sampler* sampler, bool sendDeferredClears) {
+    ClearedPreset& k = m_clearedPreset;
+    if (k.slot < 0) return;
+    const int p = k.slot;
+    if (sendDeferredClears && k.owesStateClear && !m_presets.hasState(p) && p != m_drumUndoSlot)
+        pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, p);
+    if (sendDeferredClears && k.owesPresetClear && m_presets.drum(p) < 0 && m_presets.pendingDrum(p) < 0)
+        pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, p);
+    k.slot = -1;
+    forgetUndo(UndoKind::PresetSlot);
+}
+
+bool ApcGrid::presetSlotRestorable() const {
+    const ClearedPreset& k = m_clearedPreset;
+    if (k.slot < 0 || m_presets.pendingDrum(k.slot) >= 0) return false;
+    if (!k.overwritten) return m_presets.slotEmpty(k.slot);
+    return m_presets.hasState(k.slot) == k.before.hasState;
+}
+
+void ApcGrid::restorePresetSlot(Sampler* sampler) {
+    ClearedPreset& k = m_clearedPreset;
+    const int p = k.slot;
+    if (k.overwritten && m_presets.drum(p) >= 0 && k.before.drum < 0) pushSamplerEvent(sampler, Sampler::EV_PRESET_CLEAR, p);
+    m_presets.putBack(p, k.before);
+    m_stateSound[p] = k.sound;
+    if (!k.overwritten) m_play.setStatePattern(p, m_clearedPresetPattern[0]);
+    k.slot = -1;
+}
+
+int ApcGrid::freeStateSlotForUndo() const {
+    for (int row = kApcRows - 1; row >= 0; row--) {
+        const int p = gridPresetIndex(row, 1 - kKitColumn);
+        if (p < 0 || m_presets.hasState(p) || p == m_clearedPreset.slot) continue;
+        return p;
+    }
+    return -1;
+}
+
+void ApcGrid::clearDrumsKeepingUndo(Sampler* sampler) {
+    if (!sampler) return;
+    expireDrumUndo(sampler);
+    const int slot = freeStateSlotForUndo();
+    if (slot >= 0) {
+        pushSamplerEvent(sampler, Sampler::EV_STATE_STORE, slot);
+        m_drumUndoSlot = slot;
+        noteUndoable(UndoKind::DrumClear);
+    }
+    pushSamplerEvent(sampler, Sampler::EV_CLEAR_DRUMS, 0);
+}
+
+void ApcGrid::expireDrumUndo(Sampler* sampler) {
+    if (m_drumUndoSlot < 0) return;
+    if (!m_presets.hasState(m_drumUndoSlot)) pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, m_drumUndoSlot);
+    m_drumUndoSlot = -1;
+    forgetUndo(UndoKind::DrumClear);
+}
+
+void ApcGrid::forgetUndoForLoad() {
+    if (m_undoSerial[(int)UndoKind::ClearAll] || m_undoSerial[(int)UndoKind::LoopErase])
+        pushLooperCommand(LooperCommand::Kind::Forget, LooperCommand::kEveryLooper);
+    forgetUndo(UndoKind::ClearAll);
+    forgetUndo(UndoKind::LoopErase);
+    forgetUndo(UndoKind::PatternClear);
+    m_play.forgetClearedPattern();
+    m_clearedPreset.slot = -1;
+    forgetUndo(UndoKind::PresetSlot);
+    m_drumUndoSlot = -1;
+    forgetUndo(UndoKind::DrumClear);
+}
+
+bool ApcGrid::undoValid(UndoKind kind) const {
+    if (!m_undoSerial[(int)kind]) return false;
+    switch (kind) {
+        case UndoKind::ClearAll: return true;
+        case UndoKind::LoopErase:
+            return m_erasedLoop.looper >= 0 && (keptLoops().erased.load(std::memory_order_acquire) >> m_erasedLoop.looper & 1u)
+                && !m_looperHasContent[m_erasedLoop.looper] && !m_looperRecording[m_erasedLoop.looper];
+        case UndoKind::PatternClear: return m_play.hasClearedPattern();
+        case UndoKind::PresetSlot: return presetSlotRestorable();
+        case UndoKind::PerformanceDelete: {
+            PerformanceStore* const store = AudioThread::performances();
+            return store && store->canRestoreRemoved();
+        }
+        case UndoKind::DrumClear: return m_drumUndoSlot >= 0;
+    }
+    return false;
+}
+
+void ApcGrid::refreshUndoAvailable() {
+    m_undoAvailable = false;
+    for (int k = 0; k < kUndoKinds && !m_undoAvailable; k++) m_undoAvailable = undoValid((UndoKind)k);
+}
+
+void ApcGrid::undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    int newest = -1;
+    for (int k = 0; k < kUndoKinds; k++)
+        if (undoValid((UndoKind)k) && (newest < 0 || m_undoSerial[k] > m_undoSerial[newest])) newest = k;
+    if (newest < 0) return;
+    const UndoKind kind = (UndoKind)newest;
+    forgetUndo(kind);
+    Sampler* const sampler = audio ? audio->sampler() : nullptr;
+    switch (kind) {
+        case UndoKind::ClearAll: restoreClearedSet(ps, link); break;
+        case UndoKind::LoopErase: restoreErasedLoop(ps, link); break;
+        case UndoKind::PatternClear: m_play.restoreClearedPattern(); break;
+        case UndoKind::PresetSlot: restorePresetSlot(sampler); break;
+        case UndoKind::PerformanceDelete:
+            if (PerformanceStore* const store = AudioThread::performances()) store->restoreRemoved();
+            break;
+        case UndoKind::DrumClear:
+            pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, m_drumUndoSlot);
+            pushSamplerEvent(sampler, Sampler::EV_STATE_CLEAR, m_drumUndoSlot);
+            m_drumUndoSlot = -1;
+            break;
+    }
+    fprintf(stderr, "[undo] restored the newest %s\n",
+            kind == UndoKind::ClearAll ? "clear all" : kind == UndoKind::LoopErase ? "loop erase" : kind == UndoKind::PatternClear ? "pattern clear"
+            : kind == UndoKind::PresetSlot ? "arrangement button change" : kind == UndoKind::PerformanceDelete ? "performance delete" : "drum clear");
+}
+
 int ApcGrid::allocateTransposeVoice(int note) {
     for (int v = 0; v < kTransposeVoices; v++)
         if (m_transposeVoiceNote[v] == note) return v;
@@ -1166,21 +1416,32 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
 }
 void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyDown(Sampler::keyIndex(note));
+    KeyRoute& route = m_keyRoute[note & 127];
     if (m_synthEngaged && m_synth && !m_drumRecordMode) {
-        if (m_play.keyDown(note, vel, true)) return;
+        if (m_play.keyDown(note, vel, true)) {
+            route = KeyRoute::Pattern;
+            return;
+        }
         m_synth->noteOn(note, vel);
+        route = KeyRoute::Synth;
         return;
     }
     if (sampler) {
         int keyIdx = Sampler::keyIndex(note);
         if (m_drumRecordMode) {
             m_drumTap.forget();
+            expireDrumUndo(sampler);
+            route = KeyRoute::DrumRecord;
             if (keyIdx >= 0) sampler->pushEvent(Sampler::EV_REC_START, keyIdx, 0);
             return;
         }
         if (sampler->playsNote(note)) {
-            if (m_play.keyDown(note, vel, true)) return;
+            if (m_play.keyDown(note, vel, true)) {
+                route = KeyRoute::Pattern;
+                return;
+            }
             sampler->pushEvent(Sampler::EV_NOTE_ON, note, vel);
+            route = KeyRoute::Sampler;
             return;
         }
     }
@@ -1191,30 +1452,46 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
     GridParamSlots& slots = slotsOf(ps);
     ps.publishBySlot(slots.xposeNote(v), (float)note);
     ps.publishBySlot(slots.xposeGate(v), 1.0f);
+    route = KeyRoute::Transpose;
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyUp(Sampler::keyIndex(note));
-    if (m_play.keyUp(note)) return;
-    if (m_synth) m_synth->noteOff(note);
-    if (m_drumRecordMode) {
-        if (sampler) {
-            int keyIdx = Sampler::keyIndex(note);
-            if (keyIdx >= 0) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
-        }
-        return;
+    const KeyRoute route = m_keyRoute[note & 127];
+    m_keyRoute[note & 127] = KeyRoute::None;
+    switch (route) {
+        case KeyRoute::Pattern:
+            m_play.keyUp(note);
+            return;
+        case KeyRoute::Synth:
+            if (m_synth) m_synth->noteOff(note);
+            return;
+        case KeyRoute::DrumRecord:
+            if (sampler && Sampler::keyIndex(note) >= 0) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
+            return;
+        case KeyRoute::None:
+            if (m_play.keyUp(note)) return;
+            if (m_synth) m_synth->noteOff(note);
+            break;
+        case KeyRoute::Sampler:
+        case KeyRoute::Transpose:
+            break;
     }
     if (sampler) sampler->pushEvent(Sampler::EV_NOTE_OFF, note, 0);
     releaseTransposeVoice(note, ps);
 }
 void ApcGrid::onSamplerBtn65Press(Sampler* sampler) {
+    interruptHolds(-1);
+    expireDrumUndo(sampler);
     if (sampler) sampler->pushEvent(Sampler::EV_REC_START, -1, 0);
 }
 void ApcGrid::onSamplerBtn65Release(Sampler* sampler) {
     if (sampler) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
 }
 void ApcGrid::onSamplerBtn66Press(unsigned now_ms, Sampler* sampler) {
+    interruptHolds(-1);
     m_drumRecordMode = true;
-    if (m_drumTap.press(now_ms)) pushSamplerEvent(sampler, Sampler::EV_CLEAR_DRUMS, 0);
+    m_drumTap.press(now_ms);
+    if (m_drumTap.due(now_ms)) clearDrumsKeepingUndo(sampler);
 }
 void ApcGrid::onSamplerBtn66Release(Sampler* sampler) {
     m_drumRecordMode = false;
@@ -1222,6 +1499,7 @@ void ApcGrid::onSamplerBtn66Release(Sampler* sampler) {
 }
 
 void ApcGrid::onMicrorepeatOn(int note, ParamStore& ps) {
+    interruptHolds(-1);
     static const uint8_t div[5] = {1, 2, 4, 8, 16};
     if (note < 82 || note > 86) return;
     m_microRepeatDiv = div[note - 82];
@@ -1261,11 +1539,14 @@ void ApcGrid::applySustainLatch(ParamStore& ps) {
 }
 
 void ApcGrid::onShiftPress(ParamStore& ps) {
+    interruptHolds(-1, true);
+    refreshUndoAvailable();
     m_shift = true;
     if (PerformanceStore* const store = AudioThread::performances()) store->refreshList();
     setParam(ps, GridParam::MonitorFold, 1.0f);
 }
 void ApcGrid::onShiftRelease(ParamStore& ps) {
+    m_performanceButtons.cancelHold();
     m_shift = false;
     m_shiftUsedForSynthLayer = false;
     setParam(ps, GridParam::MonitorFold, 0.0f);
@@ -1622,6 +1903,7 @@ static unsigned nonZeroDeadline(unsigned now_ms, unsigned windowMs) {
 }
 
 void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
+    interruptHolds(-1);
     m_play.releaseDials();
     m_synthKnobs = false;
     m_activeBank = FxBank::Dub;
@@ -1632,6 +1914,7 @@ void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
 }
 
 void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
+    interruptHolds(-1);
     if (m_shift && m_synth && m_synth->ready()) {
         onSynthGesture();
         return;
@@ -1651,6 +1934,7 @@ void ApcGrid::onLofiFxRelease(unsigned, ParamStore&, Sampler*) {
     m_granulatorHeld = false;
 }
 void ApcGrid::onGuitarFxPress(unsigned now_ms, ParamStore& ps) {
+    interruptHolds(-1);
     m_play.releaseDials();
     m_synthKnobs = false;
     m_activeBank = FxBank::Guitar;
@@ -1672,6 +1956,7 @@ static int shuffleButtonIndex(int note) {
     return -1;
 }
 void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps) {
+    interruptHolds(note);
     int i = shuffleButtonIndex(note);
     if (i < 0) return;
     if (m_gateModHeld) {
@@ -1685,6 +1970,7 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps) {
 void ApcGrid::onShuffleButtonRelease(int, ParamStore&) {
 }
 void ApcGrid::onGateModPress() {
+    interruptHolds(-1);
     m_gateModHeld = true;
 }
 void ApcGrid::onGateModRelease() {
