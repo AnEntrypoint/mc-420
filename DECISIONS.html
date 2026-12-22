@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=4e64a14bdf5a199bb5dc676205c1b489dde02617">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=58f425b0324b573b8a24496167ca86311240175d">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2564,7 +2564,7 @@ rule is live on the device only after a hardware witness.</p>
 </table>
 
 <ul>
-  <li><code class="language-plaintext highlighter-rouge">tools/netboot/etc/init.d/aloop</code> is the one service file for SD images, netboot roots and <code class="language-plaintext highlighter-rouge">refresh-apkovl.sh</code>: <code class="language-plaintext highlighter-rouge">supervisor=supervise-daemon</code>, <code class="language-plaintext highlighter-rouge">retry="SIGTERM/2/SIGKILL/2"</code>, <code class="language-plaintext highlighter-rouge">healthcheck_delay=10</code>, <code class="language-plaintext highlighter-rouge">healthcheck_timer=3</code>. <code class="language-plaintext highlighter-rouge">respawn_delay</code> stays unset: supervise-daemon refuses 0 and its default is 0.</li>
+  <li><code class="language-plaintext highlighter-rouge">tools/netboot/etc/init.d/aloop</code> is the one service file for SD images, netboot roots and <code class="language-plaintext highlighter-rouge">refresh-apkovl.sh</code>: <code class="language-plaintext highlighter-rouge">supervisor=supervise-daemon</code>, <code class="language-plaintext highlighter-rouge">retry="SIGTERM/2/SIGKILL/2"</code>, <code class="language-plaintext highlighter-rouge">healthcheck_delay=10</code>, <code class="language-plaintext highlighter-rouge">healthcheck_timer=3</code>. <code class="language-plaintext highlighter-rouge">respawn_delay=</code> is set empty: Alpine’s <code class="language-plaintext highlighter-rouge">/etc/rc.conf</code> gives every supervised service <code class="language-plaintext highlighter-rouge">respawn_delay=2</code>, which added 2 s of silence to every crash (test/service-respawn measured 2030 ms), and supervise-daemon refuses <code class="language-plaintext highlighter-rouge">--respawn-delay 0</code>, so the empty value passes no flag and its own default of 0 applies. <code class="language-plaintext highlighter-rouge">unhealthy()</code> sends SIGCONT first, so the SIGTERM of the retry schedule reaches a stopped aloop and it shuts down cleanly (watchdog closed) instead of waiting out the 2 s for SIGKILL.</li>
   <li>The service sets <code class="language-plaintext highlighter-rouge">ALOOP_SHARED_POOL=/dev/shm/aloop-pool</code>. The pool and a two-slot journal live in that tmpfs file, locked by one owner, and a respawned aloop adopts every chunk the journal names (<code class="language-plaintext highlighter-rouge">src/dsp/sample_pool.*</code>, <code class="language-plaintext highlighter-rouge">test/pool-restart</code>). <code class="language-plaintext highlighter-rouge">rc-service aloop stop</code> and <code class="language-plaintext highlighter-rouge">restart</code> delete the file, so a deliberate restart starts clean, as the lab’s scenarios need; only a crash keeps state.</li>
   <li>autoap and the new net-idle watcher run under supervise-daemon too.</li>
   <li>The RT arena stays private: it holds Surge objects whose vtables and heap pointers belong to the dead process.</li>
