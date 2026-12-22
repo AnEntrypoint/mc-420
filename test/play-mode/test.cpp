@@ -161,7 +161,7 @@ int main() {
     DeliberateDoubleTap drums;
     drums.press(0);
     drums.press(400);
-    check(!drums.due(400) && drums.due(401), "two presses within 400 ms are a double tap, committed once the window passes");
+    check(!drums.due(800) && drums.due(801) && !drums.due(802), "two presses within 400 ms are a double tap, committed once 400 ms pass after the second");
     drums.press(1000);
     drums.press(1401);
     check(!drums.due(3000), "401 ms apart they are not");
