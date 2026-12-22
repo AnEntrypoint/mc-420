@@ -195,6 +195,7 @@ public:
         uint64_t cueFullScaleSamples = 0;
         uint64_t recordFullScaleSamples = 0;
         bool     mirrorBackingOff = false;
+        bool     mirrorHostListening = true;
         bool     streamsLinked = false;
         int      instrumentShape = 0;
         char     instrumentCapture[32] = {};
