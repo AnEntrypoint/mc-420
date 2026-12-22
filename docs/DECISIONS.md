@@ -1839,6 +1839,8 @@ A save is written to `.saving-<name>`, every file and folder is synced, and the 
 
 **Witness.** `test/play-grid` presses the real grid's pads, keys and dials and reads its lights; `test/play-mode`; `controller-profile-harness`, 36,464 checks over 73 profiles.
 
+**Revised by ADR-135.** The pad 38 double tap is exactly two taps within 400 ms with no third, committed 400 ms after the second; SHIFT+PLAY brings a cleared pattern back (ADR-134).
+
 ## ADR-106 — Notes are scheduled on the audio thread from the loops' own phase (2026-12-22, specs/mc-420-arp-sequencer.md)
 
 **Decision.** `NoteSequencer` runs once per block on the audio thread and gives each note a sample offset. Its beat position is the master phase the loops read, so there is no second clock to drift. Before the first loop it follows the Link beat, and with no Link the groove tempo. A cursor marks how far it has played: a small step back repeats nothing, a small step forward plays what it passed at once, and a jump of a quarter beat or more lets go of what sounds and continues from the new place.
@@ -1861,6 +1863,8 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 
 **Witness.** `test/sequencer-voices`: 25 drums cleared, a held key identical sample for sample through the clear, no chunk lost.
 
+**Revised by ADR-135.** Exactly two presses within 400 ms with no third, committed 400 ms after the second; repeated note-ons never count (ADR-112); SHIFT+PLAY brings the drums back (ADR-134).
+
 ## ADR-109 — Saved performances load and delete with SHIFT and the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 3)
 
 **Context.** The owner wants saved performances to light the arrangement buttons while SHIFT is held, a press to load one and a hold to delete it.
@@ -1870,6 +1874,8 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 A loaded loop keeps the latency offset it was saved with, folded into its position; the running latency correction leaves it alone until the looper records again. A delete renames the folder to a hidden name first, so an interrupted delete never leaves half a performance on offer.
 
 **Witness.** `test/performance-save`: after a restart, 20 loops including one at double speed play sample for sample as the saved ones over two turns, and so do the live sampler and all ten states; a performance with a cut-off file is refused; no chunk is lost; a delete removes only its folder. It drives the loop engine, the sampler and the store. On the Pi 4, with 20 loops, a pattern and the user's USB drive, saves, loads and a delete gave no xruns, a load shows within 268 ms, and tempo, pattern and Link phase are back (archive#performance-save-pi4-2026-12-22). The play mode is not part of a performance.
+
+**Revised by ADR-137.** A load needs a second press of the same button within 3 s; the hold delete is cancelled by SHIFT release, another press or a lost controller, and SHIFT+PLAY undoes it until the next save (ADR-134, ADR-138).
 
 ## ADR-110 — Factory kits lie on the boot medium and load one second after the sound starts (2026-12-22, specs/mc-420-performance-save.md stage 5)
 
@@ -2089,3 +2095,89 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 ## ADR-132 — One voice per drum key, a hat choke, takes that never erase, one-shots at full gain (2026-12-22, specs/mc-420-better-audio.md item 9; specs/mc-420-better-instrument.md items 2, 4, 10 and 24)
 
 **Decision.** The sampler renders in float at full scale straight into the audio thread's mix; voices at rate 1 play stored samples unchanged and transposed voices read Catmull-Rom (at -5 semitones 10 kHz droops 0.8 dB instead of 2.3 dB; in-band images 14 dB lower; near the transposed Nyquist images stay where they were). The event ring is the SpscRing (one producer, the control thread; one consumer, the audio thread; 256 deep, drained at most 256 a block, overflow counted). A retrigger of the same drum key fades the earlier hit over 48 samples, keys 6, 8, 10 and 17 choke one another, and a kit can list "ringing" keys that layer as before or replace the "choke" group (a musical change, so a kit option). Steals take released or fading voices first, then the oldest one-shot, never a held key (the note is refused and counted); a victim fades in one of 16 tail slots. A take records into a scratch clip: a silent take never replaces the loaded drum or keys sample; a take with sound fades the old voices and swaps in. One-shots start at their target gain (the old 1 ms fade-in blunted the first millisecond by 0.3 to 4.4 dB on the factory kits).
+
+## ADR-133 — Grid gestures act on the press; a hold acts only after a press that did nothing else (2026-12-22, specs/mc-420-better-instrument.md items 3, 4, 8 and 16)
+
+**Context.** Stage safety: nothing a performer does by accident may lose work. A loop pad muted on the release, so its 1 s hold timer started on a press that might also be an ARM or FINISH: holding FINISH a moment too long erased the take just finished. PLAY cleared on the release. An arrangement applied on the release, so a hold could not tell a deliberate clear from a slow tap. A preset hold-clear switched to the button's state first and then cleared it. A recording pad held 1 s killed the take as a self-heal for a FINISH lost in an audio stall.
+
+**Decision.**
+
+- The decisions already made stand: a 1 s hold clears an arrangement slot or erases a loop, SHIFT plus a 1 s hold deletes a saved performance, PLAY clears all. Each now acts on the press edge, and each hold fires only when its press did nothing else.
+- A loop pad with content mutes or unmutes on the press. Its 1 s hold erases only after such a plain press, never after ARM or FINISH. Any other control press (grid pads, arrangement buttons, SHIFT, 65, 66, the FX banks, REC, shuffle, gate mod, microrepeat, the live toggle, stop-all, PLAY), the pad's release, or its source closing (ADR-112) cancels it. Keybed keys do not, so a loop can be erased while playing.
+- PLAY pushes CLEAR_ALL on the press; its release does nothing. SHIFT+PLAY is undo (ADR-134).
+- An arrangement applies on the press. A preset hold clears only when the press neither switched to another sampler state nor changed which loops play; any other press cancels it. To clear a button whose contents are not what plays, tap it once and then hold it. A drum button plays on the press and its hold still clears, otherwise a drum slot could never be cleared.
+- Every take action is a looper command (ADR-114): ARM pushes Arm; every finish (first loop, later takes, stop-all, a load over a recording) pushes Finish with its target; a hold erase and an abandoned take push Erase; PLAY pushes ClearAll. The grid writes no `rec`, `finishreq`, `finishtarget`, `erase` or `cmd/clearall` zone and keeps no release deadlines.
+- A finish whose take never reaches its target is given up 5 s after it is due, so no path leaves a pad waiting. This replaces the hold-to-kill self-heal, which was an erase after ARM.
+- Each keybed note-off goes where its note-on went (pattern, synth, sampler, drum record or transpose, `m_keyRoute[128]`), so key down, 66 down, key up still ends the note and closes the transpose gate.
+- An abandoned source drops every held pad, preset hold, performance hold and arm, and every pending double tap (`ApcGrid::abandonGestures`) before its synthetic releases arrive.
+
+**Why not a confirmation step for every hold.** A press that changes nothing and is then held is already deliberate; a second confirmation would slow the one gesture players use mid-song. Two presses are used only where the action is large and rare (ADR-137).
+
+**Witness.** `test/play-grid` (test-play-sequencer.yml, run 51110504512 green): repeated note-ons at +150 ms on 66, 38 and 65 change nothing; a source closed while a loop pad, SHIFT or PLAY is held pushes no Erase and no further ClearAll, and the next loop stands at 1.2 s; FINISH held 1.2 s pushes no Erase; mute lands on the press; the keybed routing case. `test/preset-buttons` (run 51105372392 green): a hold after a switch clears nothing, a hold is cancelled by another press.
+
+**Not measured on hardware.** USB unplug of a real APC while a loop pad, PLAY or SHIFT is held.
+
+## ADR-134 — SHIFT+PLAY undoes the newest destructive action, sharing the audio it kept (2026-12-22, specs/mc-420-better-instrument.md item 5)
+
+**Context.** CLEAR_ALL, a loop erase, a pattern clear, a drum clear, an arrangement overwrite or hold-clear and a performance delete each lost work with no way back. Copying loops to keep them would cost memory and time on the audio thread.
+
+**Decision.**
+
+- SHIFT+PLAY undoes the newest destructive action, one step per kind; the newest valid step of any kind is the one undone.
+- PLAY is the clear-all button and SHIFT is a modifier that destroys nothing on its own, so the pair sits where the biggest loss happens and needs no free pad. A double tap of PLAY was rejected: PLAY clears on its press, so a second tap would be a second clear. While SHIFT is held the PLAY light is green when an undo exists and dark otherwise.
+- Loops: the audio thread keeps each erased or cleared take in an undo slot that shares the pool chunks by owner count (`LoopEngine::shareTake`, ADR-114). Nothing is copied. Restore adopts the take with its position from `rsm`/`coff`, so it lands in phase as if it had never stopped. Kept takes give their chunks back when fewer than an eighth of the pool is free.
+- CLEAR_ALL undo also brings back the params (not the live pitch bend, monitor fold, sustain or transpose voices), mutes, sidechains, master length, recorded tempo, the shuffle and gate modes, the arrangements and a running pattern, then pushes Restore(every); only takes still kept come back. It expires at the next ARM of any looper (Forget(every)), the next CLEAR_ALL or a load.
+- Loop erase undo pushes Restore(looper) and brings back the loop's mute from before the press, its sidechain and its arrangement bits. It expires at the next ARM of that looper (of any looper if the erase emptied the set), a CLEAR_ALL or a load. An erase of a take that never settled keeps the earlier erase's slot (49324e9b).
+- A pattern clear keeps a copy taken through the sequencer mailbox before the clear.
+- An arrangement overwrite or hold-clear keeps the old slot, sound and state pattern; the sampler's state and drum clears are deferred until the step expires and skipped if the slot was refilled.
+- A drum clear first stores the bank into a free hidden state slot of the left column (bottom row first, never the kit column) and applies it back on undo. No sampler hook is needed. With all five left-column slots holding states a drum clear has no undo.
+- A performance delete renames the folder to a hidden trash name; undo renames it back on the store's worker (ADR-138).
+
+**Witness.** `test/loop-undo` (device-agnostic.yml): four loops cleared with one CLEAR_ALL command keep the pool's free count unchanged, the wipe's largest step 0.0203 against 0.0326 while playing, and after 0.6 s every loop is restored sample for sample in phase over two turns (worst difference 0); erase, re-arm and forget return every chunk; under ASan, UBSan and TSan. `test/play-grid`: SHIFT+PLAY after PLAY pushes Restore(every), after a hold erase Restore(looper). `test/play-mode`: undo brings a cleared pattern back. `test/performance-save`: delete, undo, delete twice, the next save purges.
+
+**Engine fix found by the witness.** The wipe dropped a settled take's seam tail on its first sample, which lost the seam crossfade mid-fade (a 0.38 step, a click on any erase or clear within 240 samples after a loop top) and let the idle write head zero a sample of chunks an undo slot shares. The tail is now kept until the fade reaches silence (cb9d444a).
+
+**Not measured on hardware.** PLAY then SHIFT+PLAY, and a hold erase then SHIFT+PLAY, on the Pi.
+
+## ADR-135 — A double tap is exactly two taps within 400 ms, committed 400 ms after the second (2026-12-22, specs/mc-420-better-instrument.md items 3 and 16)
+
+**Context.** The drum button (66), pad 38 and the arrangement store acted on the second of any two presses within 400 ms. Taps at musical rates (sixteenths at 100 bpm are 150 ms apart), or an APC Key25 re-sending note-on for a held pad, cleared all 25 drums or the pattern mid-song.
+
+**Decision.** Repeated note-ons never reach the grid (ADR-112). A double tap counts presses and commits only when exactly two fell inside 400 ms and no third followed, 400 ms after the second. A clear therefore lands about 400 ms after the second tap. Pad 38 still turns its page on every tap, so a double tap leaves the page where it was. The arrangement double-tap store takes the loops that were playing before the first tap and puts that mix back, because the first tap already applied the button. A drum button never takes the double-tap store. The documented gestures are kept; only their accidental triggers are removed.
+
+**Witness.** `test/play-grid`: taps at 0, 150, 300 and 450 ms on 66 and 38 clear nothing, a clean double tap does. `test/play-mode`: pad 38 taps at 150, 300 and 450 ms keep the pattern; a double tap clears after its window (befbb17c fixed the check to wait from the second press). `test/preset-buttons`: two hits 125 ms apart keep a drum, an overwrite stores the pre-tap mask.
+
+## ADR-136 — Loop lights stay still while loops play (2026-12-22, specs/mc-420-better-instrument.md item 14)
+
+**Context.** Loop pads showed level colours, which changed every frame while loops played, so the control loop woke every 33 ms and wrote LEDs for as long as anything played: battery and heat for a display nobody reads mid-song.
+
+**Decision.** A loop with content is steady green while it plays, blinks yellow while paused and red while recording; a take running on to its length blinks green (new). The level colours show only while SHIFT is held. `changesWithoutInput` is true only while SHIFT is held, so playing loops no longer keep the grid awake. The software blink wakes on its own 250 ms half period only when a software-blink surface shows a blink (ADR-115).
+
+**Witness.** `test/play-grid` and `test/led-beat-pad` (run 51105372363 green).
+
+**Not measured on hardware.** LED writes per second with four loops playing and SHIFT up, which should be none.
+
+## ADR-137 — A saved performance loads on a second press (2026-12-22, specs/mc-420-better-instrument.md item 16; supersedes the load gesture of ADR-109)
+
+**Context.** SHIFT and one short press replaced everything playing with a saved performance. SHIFT is held for many other gestures, so a stray arrangement press while reaching for SHIFT+sustain or SHIFT+LofiFx loaded a performance over the live set.
+
+**Decision.** SHIFT and a press on a saved performance arm it (hardware green blink, shown with or without SHIFT). A second press of the same button within 3 s loads on the press. Any other press disarms; SHIFT press or release does not, so SHIFT can be let go between the presses. Unsaved buttons do nothing. The SHIFT plus 1 s hold delete is kept and is cancelled by releasing SHIFT, any other press or a lost controller; SHIFT+PLAY brings a deleted performance back until the next save (ADR-134).
+
+**Witness.** `test/preset-buttons`: performance arm, confirm and delete.
+
+## ADR-138 — Performance format 2: each clip once, factory kits by reference, one sync per save, a delete that can be undone (2026-12-22, specs/mc-420-better-instrument.md items 5, 17, 23 and 28; extends ADR-104 and ADR-109)
+
+**Decision.**
+
+- Sampler clips sit once in `clips/`, keyed by every pool chunk the clip uses plus origin and length (not the first chunk alone, so two clips can never share a file). kit.json names them with `"clip"`. A load reads each file once and shares it, so a loaded performance uses the pool memory it was saved with.
+- A bank equal chunk for chunk to a resident factory kit is saved as `{"factory", "sha256"}`; the digest is SHA-256 over the kit's audio as the store holds it. The drive keeps one copy per kit and digest under `aloop-performances/.factory-kits/<name>-<sha16>`, written once per drive, so a reference still loads when the kit is not resident or has changed.
+- A save writes without per-file fsync and without sleeps, then syncfs, fsync of `aloop-performances`, one rename and fsync. strace on tmpfs and FAT: 1 syncfs, 2 fsync, 1 rename.
+- A delete renames the folder to `.trash-<name>`; only the newest is kept, the next good save purges it, and `restoreRemoved()` runs on the store's worker so undo never touches the drive on the control thread.
+- Format 1 (`"file"` entries, `slot-NN/drum.wav`) still loads.
+- The kit wait sleeps on an eventfd, inotify on the kit folders and mount-table changes, with no give-up, and the fetch script retries with doubling waits up to 60 s.
+- The store side of phrase-timed adoption (`adoptBlock(..., PhrasePosition)`) starts the fade 960 frames before the phrase top and adopts in the block holding it; the audio thread does not call it yet.
+- `UsbRecorder` drains on its own nice-10 thread started once by `start()` after the audio starts; a full ring drops the incoming block and counts it.
+
+**Witness.** storage.yml run 51107142274, all three jobs green: `test/performance-save` (dedupe, format 1 load, factory references and drive copies, delete/undo/delete twice/save purges, adoption landing on the top at offsets 0 and 47, kill halfway, SHA-256 vectors), `one-save-syncs.sh`, `test/usb-storage` (one gap of 40 blocks with no repeats, 2000 control ticks completed while the drain was stalled, clean under TSan; 3,500,032 samples converted with none different), `test/netboot-fetch/factory-kits.sh` (the store still waiting at 65 s, all five kits read 68.1 s after two server failures).
+
+**Not measured on hardware.** A REC save to a real FAT stick during a KO jam: duration, block writes, xruns and recorder overruns while syncfs runs; the recorder thread's nice and core.
