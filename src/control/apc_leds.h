@@ -192,8 +192,9 @@ public:
         sendCoalesced(kApcQuantModePadNote, grid.quantAllBeats() ? kLedYellow : kLedGreen, write);
         sendCoalesced(kApcPlayModePadNote, playLedColor(grid.play().modeLight()), write);
         sendCoalesced(kApcParametersPadNote, playLedColor(grid.play().parametersLight()), write);
-        sendCoalesced(kApcPadGateMod, grid.gateModHeld() ? kLedYellow :
-                                      grid.gateMode() > 0 ? kLedGreen : kLedOff, write);
+        sendCoalesced(kApcPadGateMod, radioLight_ >= 0 ? (uint8_t)radioLight_ :
+                                      (uint8_t)(grid.gateModHeld() ? kLedYellow :
+                                                grid.gateMode() > 0 ? kLedGreen : kLedOff), write);
         sendCoalesced(kApcBtnPlay, grid.shiftHeld() && grid.undoAvailable() ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcLiveLedNote,
             grid.keysMultiMode() ? kLedYellowBlink :
@@ -215,6 +216,8 @@ public:
     }
 
     void invalidate() { cacheValid_.fill(false); }
+
+    void showRadioLight(int velocity) { radioLight_ = velocity; }
 
     bool drewLastRefresh() const { return drewLastRefresh_; }
 
@@ -256,6 +259,7 @@ private:
     unsigned clipFlashReleaseAt_ = 0;
     bool clipFlashIsError_ = false;
     bool drewLastRefresh_ = false;
+    int radioLight_ = -1;
 
     uint8_t saveLight(unsigned now_ms, const SaveStatus& save) const {
         if (save.running()) return saveRunningLight(now_ms, save.permille);

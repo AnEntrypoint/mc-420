@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <mutex>
 
+#include "ble_midi_status.h"
+
 namespace aloop {
 
 class AudioThread;
@@ -84,6 +86,8 @@ struct MidiStats {
 };
 
 MidiStats midiStats();
+
+BleMidiStatus bleMidiStatus();
 
 void raiseMidiInputPriority(int audioPriority);
 
