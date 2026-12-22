@@ -41,7 +41,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q valgrind
 
-      - name: Gate gain against the per-sample exp and cos loop at every mode, 60 to 200 bpm, every swing, blocks of 32 to 256 (largest difference in dBFS, bound 1e-6), loop phase bit for bit
+      - name: Gate gain against the per-sample exp and cos loop at every mode, 60 to 200 bpm, every swing, blocks of 32 to 256 (largest difference in dBFS, bound 1e-6), loop phase bit for bit, and continuity against the shape shipped before
         run: |
           status=0
           for flags in "-O2 -march=armv8-a -mtune=cortex-a76" "-O2 -march=armv8-a -mtune=cortex-a53" "-O3 -fno-math-errno -fno-trapping-math -mtune=cortex-a53"; do
