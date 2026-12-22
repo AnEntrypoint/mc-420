@@ -103,6 +103,8 @@ Memory that `mlockall` pins, besides the sample pool:
 | synth note arena (8 MB on the Orange Pi already) | 16 MB | 8 MB | CI's ARM bench holds 8 voices on every engine in 4 MB and fails on one fallback |
 | aloop's own heap | 1.6 MB | 1.6 MB | massif, no synth in that build |
 
+Overlay: fifteen files, the aloop binary among them, were packed twice, the second time only for the executable bit. `image/pack-apkovl.sh` packs each file once: 9.15 to 5.41 MB to fetch and 23.8 to 14.5 MB to unpack at every boot, with the same tree and the same executable files. Both validators now fail on a file packed twice.
+
 Boot: aloop no longer waits for DHCP or sshd's host key (ADR-095). Without a DHCP server that was about 18 s.
 
 Audio thread of a real 200 s jam that fills up to 19 loops (`KO_PROFILE`, share of its CPU time): the loop engine went from 20.5 % to 10.2 % with the steady path. What is left: Faust pre stage 18.9 %, pitch tracker `tick` 10.3 % and `autocorr` 10.2 %, `worker()` 9.8 %.

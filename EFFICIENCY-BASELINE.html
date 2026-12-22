@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c379a292dcdccccde3d2e10574dfd3854a7167f0">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3104bf19a06c08c216103a501756c7d38af25595">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -301,6 +301,8 @@
     </tr>
   </tbody>
 </table>
+
+<p>Overlay: fifteen files, the aloop binary among them, were packed twice, the second time only for the executable bit. <code class="language-plaintext highlighter-rouge">image/pack-apkovl.sh</code> packs each file once: 9.15 to 5.41 MB to fetch and 23.8 to 14.5 MB to unpack at every boot, with the same tree and the same executable files. Both validators now fail on a file packed twice.</p>
 
 <p>Boot: aloop no longer waits for DHCP or sshd’s host key (ADR-095). Without a DHCP server that was about 18 s.</p>
 
