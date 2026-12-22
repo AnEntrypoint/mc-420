@@ -444,6 +444,37 @@ int main(int argc, char** argv) {
         }
     }
     expect(samplePool().freeChunks() == freeBefore, "the kits' chunks all come back");
+    {
+        const std::string tone = mount + "/tone.wav";
+        double worstError = 0.0, leak = 0.0;
+        for (const double hz : { 60.0, 1000.0, 10000.0, 18000.0, 23500.0 }) {
+            Sampler::Clip clip;
+            clip.track.reserve(&samplePool(), Sampler::DRUM_MAX);
+            {
+                WavWriter out(tone, 48000, false, 48000, nullptr);
+                for (int i = 0; i < 48000; i++) out.put((float)(16000.0 * std::sin(2.0 * M_PI * hz * i / 48000.0)));
+                out.finish();
+            }
+            expect(readClip(tone, 44100, 1.0f, clip) && clip.len == 44100, "a 48 kHz clip loads at 44.1 kHz with its length in seconds kept");
+            for (int i = 200; i < 43900; i++) {
+                const double ideal = hz < 22050.0 ? 16000.0 * std::sin(2.0 * M_PI * hz * i / 44100.0) : 0.0;
+                double& worst = hz < 22050.0 ? worstError : leak;
+                worst = std::max(worst, std::fabs(clip.track.read(i) - ideal));
+            }
+        }
+        unlink(tone.c_str());
+        std::printf("48 to 44.1 kHz: worst error %.1f dB below the tone up to 18 kHz, folded 23.5 kHz %.1f dB below\n",
+                    20.0 * std::log10(16000.0 / worstError), 20.0 * std::log10(16000.0 / leak));
+        expect(worstError < 16.0 && leak < 16.0, "the converted tone is right and nothing folds back");
+        const auto before = std::chrono::steady_clock::now();
+        for (int k = 0; k < kFactoryKits; k++) {
+            FactoryKit kit;
+            kit.bank.reserve(&samplePool());
+            expect(readKit(std::string("assets/factory-kits/") + kFactoryKitNames[k], 44100, kit.bank, kit.sound), "a factory kit loads at 44.1 kHz");
+        }
+        std::printf("all five kits converted in %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count());
+    }
+    expect(samplePool().freeChunks() == freeBefore, "the converted clips' chunks all come back");
 
     const pid_t victim = fork();
     if (victim == 0) {
