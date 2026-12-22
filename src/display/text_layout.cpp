@@ -38,13 +38,15 @@ std::string bar(float v, int width) {
 
 std::string header(const DisplayStatus& s, int cols) {
     std::string line((size_t)cols, ' ');
-    char word[12], pos[16] = "", bpm[12] = "";
+    char word[12], pos[24] = "", bpm[12] = "";
     transportWord(s, word, sizeof word);
     put(line, 0, word);
     if (s.transport == Transport::Recording && s.phraseBeats == 0)
         snprintf(pos, sizeof pos, "%.1fs", s.recSeconds);
-    else if (s.phraseBeats > 0)
+    else if (s.phraseBeats > 0 && s.beat > 0)
         snprintf(pos, sizeof pos, "%d/%d", s.beat, s.phraseBeats);
+    else if (s.phraseBeats > 0)
+        snprintf(pos, sizeof pos, "-/%d", s.phraseBeats);
     if (s.bpm > 0.0) snprintf(bpm, sizeof bpm, "%.1f", s.bpm);
     const int posCol = (int)strlen(word) + 1 > 6 ? (int)strlen(word) + 1 : 6;
     const int bpmCol = cols - (int)strlen(bpm);

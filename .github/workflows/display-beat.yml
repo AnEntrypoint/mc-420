@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/display/**'
       - 'src/dsp/audio_thread.h'
+      - 'src/dsp/shown_state.h'
       - 'test/display-beat/**'
       - 'image/config/usercfg.txt'
       - '.github/workflows/display-beat.yml'
@@ -19,20 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BEFORE_BEAT_LINE: 970a0929
+  QUARTER_RATE: 970a0929
+  POLLED: d9725199
   SECONDS_PER_PATH: ${{ inputs.seconds || '40' }}
 
 jobs:
   panels:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Build the rig over the display code before and after, and the unit tests
-        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$BEFORE_BEAT_LINE"
+        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
 
       - name: Region repaint, beat line, vblank clock, mode choice, baud search and the KMS structures against the kernel headers
         run: '"$RUNNER_TEMP/beat/units"'
@@ -79,7 +81,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build the rig over the display code before and after
-        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$BEFORE_BEAT_LINE"
+        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
 
       - uses: actions/cache@v4
         with:

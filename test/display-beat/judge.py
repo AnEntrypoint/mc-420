@@ -6,11 +6,14 @@ ALLOWED_MEDIAN_MS = {"kms": 5.0}
 ALLOWED_P95_MS = {"kms": 12.0}
 PANEL_MEDIAN_MS = 2.0
 PANEL_P95_MS = 5.0
-SLOWEST_MEDIAN_PRESS_MS = 60.0
+SLOWEST_MEDIAN_PRESS_MS = 35.0
+PLAYING_WAKEUPS = {"kms": 8.0, "matrix": 8.0, "matrix at 115200": 8.0, "crystalfontz": 25.0, "hd44780": 18.0, "oled": 48.0}
+RESTING_WAKEUPS = 4.0
+VERSIONS = ["quarter", "polled", "after"]
 
 
-def rows(paths):
-    return [json.loads(line.replace(":nan", ":NaN")) for path in paths for line in pathlib.Path(path).read_text().splitlines() if line.startswith("{")]
+def rows(path):
+    return [json.loads(line.replace(":nan", ":NaN")) for line in path.read_text().splitlines() if line.startswith("{")]
 
 
 def nan_free(value):
@@ -18,17 +21,23 @@ def nan_free(value):
 
 
 build = pathlib.Path(sys.argv[1])
-before = {r["path"]: r for r in rows(sorted(build.glob("*before.jsonl")))}
-after = rows(sorted(build.glob("*after.jsonl")))
+seen = {(version, r["path"], r["scene"]): r for version in VERSIONS for path in build.glob(f"*{version}.jsonl") for r in rows(path)}
+after = [r for (version, _, _), r in seen.items() if version == "after"]
 columns = ["median_ms", "min_ms", "max_ms", "p95_abs_ms", "missed", "beats", "press_to_screen_median_ms", "cpu_us_per_s", "wakeups_per_s"]
-print("| path | version | " + " | ".join(columns) + " |")
-print("|---" * (len(columns) + 2) + "|")
+print("| path | scene | version | " + " | ".join(columns) + " |")
+print("|---" * (len(columns) + 3) + "|")
 problems = []
 for r in after:
-    for name, row in (("before", before.get(r["path"])), ("after", r)):
+    path, scene = r["path"], r["scene"]
+    for version in VERSIONS:
+        row = seen.get((version, path, scene))
         if row:
-            print(f"| {r['path']} | {name} | " + " | ".join(str(row[c]) for c in columns) + " |")
-    path = r["path"]
+            print(f"| {path} | {scene} | {version} | " + " | ".join(str(row[c]) for c in columns) + " |")
+    ceiling = PLAYING_WAKEUPS[path] if scene == "playing" else RESTING_WAKEUPS
+    if r["wakeups_per_s"] > ceiling:
+        problems.append(f"{path} {scene}: {r['wakeups_per_s']} wakeups a second, at most {ceiling}")
+    if scene != "playing":
+        continue
     if r["beats"] < 10:
         problems.append(f"{path}: only {r['beats']} beats seen")
     if r["missed"]:

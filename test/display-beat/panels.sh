@@ -9,12 +9,15 @@ FAKE_TTYS=$(mktemp -d)
 mkdir -p "$FAKE_TTYS/ttyUSB9/device"
 echo 223b > "$FAKE_TTYS/ttyUSB9/device/idVendor"
 mount --bind "$FAKE_TTYS" /sys/class/tty
-: > "$BUILD/before.jsonl"
-: > "$BUILD/after.jsonl"
+for version in quarter polled after; do : > "$BUILD/$version.jsonl"; done
+RESTING_SECS=20
 for panel in matrix crystalfontz hd44780 oled; do
-    for version in before after; do
-        "$BUILD/rig-$version" "$panel" "$SECS" | tee -a "$BUILD/$version.jsonl"
+    for version in quarter polled after; do
+        "$BUILD/rig-$version" "$panel" "$SECS" playing | tee -a "$BUILD/$version.jsonl"
+        for scene in stopped idle; do
+            "$BUILD/rig-$version" "$panel" "$RESTING_SECS" "$scene" | tee -a "$BUILD/$version.jsonl"
+        done
     done
     rm -f /dev/ttyUSB9
 done
-"$BUILD/rig-after" matrix "$SECS" "matrix_orbital_baud = 115200" | sed 's/"matrix"/"matrix at 115200"/' | tee -a "$BUILD/after.jsonl"
+"$BUILD/rig-after" matrix "$SECS" playing "matrix_orbital_baud = 115200" | sed 's/"matrix"/"matrix at 115200"/' | tee -a "$BUILD/after.jsonl"

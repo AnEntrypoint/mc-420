@@ -50,7 +50,8 @@ float silentBelowMeter(float level) { return meterNorm(level) == 0.0f ? 0.0f : l
 void positionText(const DisplayStatus& s, char* buf, size_t len) {
     buf[0] = 0;
     if (s.transport == Transport::Recording && s.phraseBeats == 0) snprintf(buf, len, "%.1fs", s.recSeconds);
-    else if (s.phraseBeats > 0) snprintf(buf, len, "%d/%d", s.beat, s.phraseBeats);
+    else if (s.phraseBeats > 0 && s.beat > 0) snprintf(buf, len, "%d/%d", s.beat, s.phraseBeats);
+    else if (s.phraseBeats > 0) snprintf(buf, len, "-/%d", s.phraseBeats);
 }
 
 template <size_t N>
@@ -122,7 +123,7 @@ void drawStrip(const StripLook& l, Canvas& c) {
         c.fill(a, y, b - a, h, col);
         if (i % 4 == 0) c.fill(a, y - 1, b - a, 1, kGrey);
     }
-    c.fill(x0 + l.playheadPx, y - 1, 1, h + 2, kWhite);
+    if (l.beat > 0) c.fill(x0 + l.playheadPx, y - 1, 1, h + 2, kWhite);
 }
 
 CellLook cellLook(const DisplayStatus& s, int i) {

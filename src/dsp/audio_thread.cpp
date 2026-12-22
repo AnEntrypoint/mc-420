@@ -30,6 +30,7 @@
 #include "debug_tap.h"
 #include "lost_time.h"
 #include "remembered_math.h"
+#include "shown_state.h"
 #include "rt_arena.h"
 #include "snacPeriodTracker.h"
 #include "block_clock.h"
@@ -127,6 +128,7 @@ AudioThread::Telemetry g_telem{};
 std::atomic<uint32_t> g_telemSeq{0};
 constexpr size_t kTelemetryWords = (sizeof(AudioThread::Telemetry) + sizeof(uint64_t) - 1) / sizeof(uint64_t);
 std::atomic<uint64_t> g_telemPublished[kTelemetryWords]{};
+std::atomic<int> g_activeSampleRate{48000};
 
 void publishTelemetry() {
     static uint64_t staged[kTelemetryWords] = {};
@@ -136,8 +138,8 @@ void publishTelemetry() {
     std::atomic_thread_fence(std::memory_order_release);
     for (size_t w = 0; w < kTelemetryWords; w++) g_telemPublished[w].store(staged[w], std::memory_order_relaxed);
     g_telemSeq.store(seq + 2, std::memory_order_release);
+    g_shownState.publish(g_telem, g_activeSampleRate.load(std::memory_order_relaxed));
 }
-std::atomic<int> g_activeSampleRate{48000};
 std::atomic<int> g_liveLatencyTrimSamples{0};
 DebugTap g_debugTap;
 AudioConfig g_cfg;
