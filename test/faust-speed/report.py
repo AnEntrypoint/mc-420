@@ -6,6 +6,8 @@ import sys
 
 results_dir, variants_file, compare_tool = sys.argv[1], sys.argv[2], sys.argv[3]
 must_match = [v for v in os.environ.get('MUST_MATCH', '').split(',') if v]
+tolerance = os.environ.get('MAX_PEAK_DBFS')
+tolerance = float(tolerance) if tolerance else None
 
 variants = {}
 with open(variants_file) as f:
@@ -24,6 +26,7 @@ def dump_of(variant, scenario, frames):
 
 
 def difference(variant, scenario, frames, pre_channels, post_channels):
+    peaks = []
     out = subprocess.run([compare_tool, dump_of('base', scenario, frames), dump_of(variant, scenario, frames), frames, pre_channels, post_channels],
                          capture_output=True, text=True).stdout.split('\n')
     figures = {}
@@ -31,7 +34,8 @@ def difference(variant, scenario, frames, pre_channels, post_channels):
         parts = line.split()
         if len(parts) >= 9 and parts[0] in ('pre', 'post'):
             figures[parts[0]] = 'peak %s dBFS, rms %s dBFS' % (parts[6], parts[8])
-    return figures
+            peaks.append(float(parts[6]))
+    return figures, (max(peaks) if len(peaks) == 2 else None)
 
 
 lines = []
@@ -62,9 +66,10 @@ for variant in variants:
                 if same:
                     output = 'bit-exact'
                 else:
-                    figures = difference(variant, scenario, frames, pre['channels'], post['channels'])
+                    figures, peak = difference(variant, scenario, frames, pre['channels'], post['channels'])
                     output = 'differs: pre %s; post %s' % (figures.get('pre', '?'), figures.get('post', '?'))
-                    if variant in must_match:
+                    within = tolerance is not None and peak is not None and peak <= tolerance
+                    if variant in must_match and not within:
                         failures.append('%s %s %s: %s' % (variant, frames, scenario, output))
             lines.append('| %s | %s | %s | %s | %s | %s | %.0f | %.0f | %.0f | %s | %.0f | %s |' % (
                 variant, meta['flags'], meta['rewrite'], meta['codegen_seconds'], frames, scenario,

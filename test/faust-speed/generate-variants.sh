@@ -43,8 +43,11 @@ tail -n +2 "$VARIANTS" | while IFS="$TAB" read -r name header rewrite flags post
       sed -i -E '/#include "[^"]*fastmath\.cpp"/d' "$OUT/$name/loop_pre.cpp" "$OUT/$name/loop_post.cpp"
     fi
   fi
-  if [ "$seconds" != failed ] && [ "$rewrite" = yes ]; then
+  if [ "$seconds" != failed ] && [ "$rewrite" != no ]; then
     sh tools/faust-sites/remember-per-site.sh "$OUT/$name/loop_pre.cpp" "$OUT/$name/loop_post.cpp"
+  fi
+  if [ "$seconds" != failed ] && [ "$rewrite" = rational-tanh ]; then
+    sed -i 's/::aloop::TanhOf,/::aloop::RationalTanhOf,/g' "$OUT/$name/loop_pre.cpp" "$OUT/$name/loop_post.cpp"
   fi
   shown=$flags
   if [ "$postFlags" != "$flags" ]; then shown="pre $flags, post $postFlags"; fi
