@@ -35,7 +35,9 @@ printf 'APC Key 25\nAPC Key 25 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n
 printf 'EP-40\nEP-40 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card2/midi0"
 echo 09e8:0027 > "$A/card1/usbid"; echo 2367:0011 > "$A/card2/usbid"
 # shellcheck disable=SC2086
-cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -o "$OUT/shim.so" "$HERE/shim.c" "$HERE/vclock.c" -ldl -lm -lpthread || exit 2
+case $(uname -m) in x86_64) COND_VERSION=GLIBC_2.3.2;; *) COND_VERSION=GLIBC_2.17;; esac
+printf '%s {\n  global: pthread_cond_init; pthread_cond_wait; pthread_cond_timedwait; pthread_cond_signal; pthread_cond_broadcast;\n};\n' "$COND_VERSION" > "$OUT/shim.map"
+cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -Wl,--version-script="$OUT/shim.map" -o "$OUT/shim.so" "$HERE/shim.c" "$HERE/vclock.c" -ldl -lm -lpthread || exit 2
 sed -e 's/^instrument_device = .*/instrument_device = hw:Virtual,0/' -e 's/^audio_device = .*/audio_device = none_here/' \
     -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
 printf 'iface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
