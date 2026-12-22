@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Controls — the real, current control surface","url":"https://anentrypoint.github.io/mc-420/CONTROLS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7a2c168fa7c748c0efef6bca23a4801d1bc5cbeb">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=77d01e9e70f6243d597c3ec59e146dd8eb26f0a3">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -94,6 +94,76 @@ takes the shorter value. Playback carries on without any shift. The first
 loop is never cut: it sets the tempo, and its beat count is the power of two
 (1 to 64 beats) that puts the tempo nearest 120 BPM.</li>
 </ul>
+
+<h2 id="arrangement-bank-the-ten-buttons-left-of-the-loopers">Arrangement bank (the ten buttons left of the loopers)</h2>
+
+<p>Each button can hold a pause arrangement (which loops play), a stored drum, or a sampler state (ADR-103).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>gesture</th>
+      <th>what it does</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>sustain</strong> held, press</td>
+      <td>stores the sampler as it is now: the keys sample, all 25 drums, the envelopes and the granulator settings</td>
+    </tr>
+    <tr>
+      <td>press on a stored sampler state</td>
+      <td>switches to it at once; sounding voices fade over 10 ms and held keys carry on in the new sound</td>
+    </tr>
+    <tr>
+      <td>double tap</td>
+      <td>stores which loops are playing; a later tap applies it</td>
+    </tr>
+    <tr>
+      <td>double tap with a loaded drum key held</td>
+      <td>stores that drum; a later tap plays it</td>
+    </tr>
+    <tr>
+      <td>hold for 1 s</td>
+      <td>clears everything on the button</td>
+    </tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr>
+      <th>light</th>
+      <th>what the button holds</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>dark</td>
+      <td>nothing</td>
+    </tr>
+    <tr>
+      <td>yellow</td>
+      <td>tapped once, nothing stored</td>
+    </tr>
+    <tr>
+      <td>red</td>
+      <td>a pause arrangement or a drum</td>
+    </tr>
+    <tr>
+      <td>green</td>
+      <td>a sampler state</td>
+    </tr>
+    <tr>
+      <td>blinking green</td>
+      <td>a sampler state and a pause arrangement: the press switches the sampler, the release applies the arrangement</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. Holding a button to clear it also switches to its state first, because the switch happens on the press.</p>
+
+<p>Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.</p>
 
 <h2 id="quant-pad-6-exponent-list-or-accept-all-beats">Quant pad 6: exponent list or accept all beats</h2>
 

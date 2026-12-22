@@ -37,6 +37,30 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
   loop is never cut: it sets the tempo, and its beat count is the power of two
   (1 to 64 beats) that puts the tempo nearest 120 BPM.
 
+## Arrangement bank (the ten buttons left of the loopers)
+
+Each button can hold a pause arrangement (which loops play), a stored drum, or a sampler state (ADR-103).
+
+| gesture | what it does |
+| --- | --- |
+| **sustain** held, press | stores the sampler as it is now: the keys sample, all 25 drums, the envelopes and the granulator settings |
+| press on a stored sampler state | switches to it at once; sounding voices fade over 10 ms and held keys carry on in the new sound |
+| double tap | stores which loops are playing; a later tap applies it |
+| double tap with a loaded drum key held | stores that drum; a later tap plays it |
+| hold for 1 s | clears everything on the button |
+
+| light | what the button holds |
+| --- | --- |
+| dark | nothing |
+| yellow | tapped once, nothing stored |
+| red | a pause arrangement or a drum |
+| green | a sampler state |
+| blinking green | a sampler state and a pause arrangement: the press switches the sampler, the release applies the arrangement |
+
+Storing a state on a button with a drum replaces the drum. A drum is never stored over a state. Storing with sustain while the sampler is empty and the granulator is off does nothing. Holding a button to clear it also switches to its state first, because the switch happens on the press.
+
+Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.
+
 ## Quant pad 6: exponent list or accept all beats
 
 Pad 6 sits in the bottom row directly under the input pads 14 and 22. It
