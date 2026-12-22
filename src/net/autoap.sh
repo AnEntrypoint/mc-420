@@ -11,7 +11,11 @@ STA_RETRY_LIMIT="${STA_RETRY_LIMIT:-6}"
 ASSOC_WAIT="${ASSOC_WAIT:-12}"
 HOLD_MAX="${HOLD_MAX:-6}"
 AP_SCAN_IDLE="${AP_SCAN_IDLE:-90}"
+AP_SCAN_IDLE_MAX="${AP_SCAN_IDLE_MAX:-900}"
 SCAN_TIMEOUT="${SCAN_TIMEOUT:-20}"
+
+NL='
+'
 
 log() { echo "[autoap] $*"; }
 
@@ -48,11 +52,17 @@ scan_with_ap_down() {
 }
 
 sta_associated() {
-    iw dev "$IFACE" link 2>/dev/null | grep -q "Connected to"
+    case "$(iw dev "$IFACE" link 2>/dev/null)" in
+        *"Connected to"*) return 0 ;;
+    esac
+    return 1
 }
 
 has_ip() {
-    ip -4 addr show dev "$IFACE" 2>/dev/null | grep -q "inet "
+    case "$(ip -4 addr show dev "$IFACE" 2>/dev/null)" in
+        *"inet "*) return 0 ;;
+    esac
+    return 1
 }
 
 write_role_state() {
@@ -140,7 +150,21 @@ ap_has_clients() {
 }
 
 ap_up() {
-    iw dev "$IFACE" info 2>/dev/null | awk '$1 == "type" { print $2 }' | grep -qx "AP"
+    case "$(iw dev "$IFACE" info 2>/dev/null)$NL" in
+        *"type AP$NL"*) return 0 ;;
+    esac
+    return 1
+}
+
+reset_ap_scan_backoff() {
+    ap_scan_wait="$AP_SCAN_IDLE"
+}
+
+back_off_ap_scan() {
+    ap_scan_wait=$((ap_scan_wait * 2))
+    if [ "$ap_scan_wait" -gt "$AP_SCAN_IDLE_MAX" ]; then
+        ap_scan_wait="$AP_SCAN_IDLE_MAX"
+    fi
 }
 
 startup() {
@@ -201,6 +225,8 @@ tick() {
                 start_ap
                 state="AP"
                 retries=0
+                idle=0
+                reset_ap_scan_backoff
             fi
             ;;
         AP)
@@ -212,19 +238,22 @@ tick() {
             fi
             if ap_has_clients; then
                 idle=0
+                reset_ap_scan_backoff
                 return 0
             fi
             idle=$((idle + SCAN_INTERVAL))
-            if [ "$idle" -lt "$AP_SCAN_IDLE" ]; then
+            if [ "$idle" -lt "$ap_scan_wait" ]; then
                 return 0
             fi
             other="$(scan_with_ap_down)"
             idle=0
             if [ -z "$other" ]; then
-                log "no '$MESH_SSID' host seen in the AP-down scan -- restarting hostapd"
+                back_off_ap_scan
+                log "no '$MESH_SSID' host seen in the AP-down scan -- restarting hostapd, next scan after ${ap_scan_wait}s alone"
                 start_ap
                 return 0
             fi
+            reset_ap_scan_backoff
             log "'$MESH_SSID' host $other seen with no stations attached — yielding AP and joining it"
             stop_ap
             if join_sta "$other"; then
@@ -246,6 +275,7 @@ init() {
     MACKEY="$(mac_key "$MAC")"
     retries=0
     idle=0
+    reset_ap_scan_backoff
     log "interface $IFACE mac=$MAC mesh_ssid=$MESH_SSID"
 }
 
