@@ -14,7 +14,10 @@ LEAD_WINDOW = 48
 LEAD_FLOOR_DBFS = -50.0
 TAIL_SAMPLES = 16
 TAIL_CEILING = 64
-SIZE_TARGET_BYTES = 6_000_000
+SIZE_TARGET_BYTES = 12_000_000
+HEADROOM_CEILING = 1.0
+HEADROOM_GROUPS = (("kick", "kick-2"), ("snare", "snare-2", "rimshot", "snare-3"), ("bass-1", "bass-2"))
+HEADROOM_OFFSETS = (0, 192, 576, 1200)
 
 
 def check_file(path, max_samples):
@@ -36,6 +39,25 @@ def check_file(path, max_samples):
     if np.max(np.abs(data.astype(np.int32))) >= 32767:
         problems.append("full-scale sample")
     return problems, 20 * np.log10(np.max(np.abs(data.astype(np.int32))) / 32768 + 1e-12)
+
+
+def headroom_peak(kit_dir, kit):
+    groups = []
+    for roles in HEADROOM_GROUPS:
+        groups.append([sf.read(os.path.join(kit_dir, entry["file"]), dtype="float64")[0] * entry["gain"] for entry in kit["slots"].values() if entry["role"] in roles])
+    worst = 0.0
+    length = max(len(audio) for group in groups for audio in group) + 2 * max(HEADROOM_OFFSETS)
+    for kick in groups[0]:
+        for snare in groups[1]:
+            for bass in groups[2]:
+                for snare_offset in HEADROOM_OFFSETS:
+                    for bass_offset in HEADROOM_OFFSETS:
+                        total = np.zeros(length)
+                        total[: len(kick)] += kick
+                        total[snare_offset: snare_offset + len(snare)] += snare
+                        total[bass_offset: bass_offset + len(bass)] += bass
+                        worst = max(worst, float(np.max(np.abs(total))))
+    return worst
 
 
 def main(assets_root):
@@ -61,8 +83,15 @@ def main(assets_root):
         size = sum(os.path.getsize(os.path.join(kit_dir, f)) for f in listed)
         total += size
         print("{:11s} {:2d} slots, keys root {}, {:.0f} KB".format(name, len(kit["slots"]), kit["keys"]["root_note"], size / 1024))
-        if len(kit["slots"]) < 12:
+        if len(kit["slots"]) != NUM_DRUM:
             failures.append("{} has {} slots".format(name, len(kit["slots"])))
+        gains = {entry["gain"] for entry in kit["slots"].values()} | {kit["keys"]["gain"]}
+        if len(gains) != 1 or not 0.0 < min(gains) <= 1.0:
+            failures.append("{} gains {}".format(name, sorted(gains)))
+        worst = headroom_peak(kit_dir, kit)
+        print("{:11s} kick + snare + bass at full velocity peak {:.3f} ({:+.1f} dBFS) after gain {}".format(name, worst, 20 * np.log10(worst), kit["keys"]["gain"]))
+        if worst >= HEADROOM_CEILING:
+            failures.append("{} kick, snare and bass together reach {:.3f} of full scale".format(name, worst))
     print("total {} bytes".format(total))
     if total > SIZE_TARGET_BYTES:
         failures.append("total {} bytes over {}".format(total, SIZE_TARGET_BYTES))

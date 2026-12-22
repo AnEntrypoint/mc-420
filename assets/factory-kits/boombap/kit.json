@@ -7,111 +7,267 @@
   "bits": 16,
   "channels": 1,
   "base_note": 48,
-  "levels": "baked into each file; gain is a linear playback multiplier and 1.0 plays the file as stored",
+  "levels": "baked into each file: kicks and snares peak near -1 dBFS and every other slot sits at a loudness offset from them; gain is the linear playback multiplier the sampler applies",
+  "headroom": {
+    "gain": 0.368,
+    "gain_db": -8.68,
+    "worst_kick_snare_bass_peak": 2.421,
+    "rule": "kick, snare and bass slots struck together at velocity 127 (onsets up to 25 ms apart) sum to at most -1.0 dBFS after gain"
+  },
+  "layout": [
+    {
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "use": "main kick (the cajon bass tone in the percussive kit)"
+    },
+    {
+      "note": 49,
+      "key": "C#3",
+      "role": "cross-stick",
+      "use": "cross-stick, or the kit's click: woodblock or claves"
+    },
+    {
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "use": "main backbeat snare (the cajon slap in the percussive kit)"
+    },
+    {
+      "note": 51,
+      "key": "D#3",
+      "role": "snare-2",
+      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+    },
+    {
+      "note": 52,
+      "key": "E3",
+      "role": "ghost-snare",
+      "use": "soft snare stroke for ghost notes"
+    },
+    {
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "use": "low tom or low hand drum"
+    },
+    {
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "use": "closed hi-hat (egg shaker in the percussive kit)"
+    },
+    {
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "use": "mid tom or mid hand drum"
+    },
+    {
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "use": "hi-hat foot chick or the shortest hat"
+    },
+    {
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "use": "high tom or high hand drum"
+    },
+    {
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "use": "open hi-hat"
+    },
+    {
+      "note": 59,
+      "key": "B3",
+      "role": "kick-2",
+      "use": "second kick: a longer, rounder or deeper bass drum"
+    },
+    {
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "use": "crash cymbal (gong in the percussive kit)"
+    },
+    {
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "use": "ride cymbal bow (low agogo in the percussive kit)"
+    },
+    {
+      "note": 62,
+      "key": "D4",
+      "role": "rimshot",
+      "use": "rimshot or rim-stroke accent"
+    },
+    {
+      "note": 63,
+      "key": "D#4",
+      "role": "ride-bell",
+      "use": "ride bell (high agogo in the percussive kit)"
+    },
+    {
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "use": "flam, brush sweep or other alternate snare stroke"
+    },
+    {
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "use": "half-open hi-hat or a short scrape"
+    },
+    {
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "use": "shaker or maracas"
+    },
+    {
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "use": "percussion: hand drum, conga or tambourine"
+    },
+    {
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "use": "percussion: tuned log drum, tambourine or snap"
+    },
+    {
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "use": "percussion: clave, cabasa, triangle or another colour"
+    },
+    {
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "use": "bass note on the kit's root (a tuned hang note in the percussive kit)"
+    },
+    {
+      "note": 71,
+      "key": "B4",
+      "role": "bass-2",
+      "use": "bass note on the fifth"
+    },
+    {
+      "note": 72,
+      "key": "C5",
+      "role": "tonal",
+      "use": "one chord voicing or a third tuned note"
+    }
+  ],
   "slots": {
     "0": {
       "file": "00-kick.wav",
       "note": 48,
       "key": "C3",
       "role": "kick",
-      "gain": 1.0,
-      "sound": "24-inch kick (close and overhead) with its beater spike tamed, a C2 (65 Hz) thump under it, SP-1200 style 12-bit 26 kHz",
+      "gain": 0.368,
+      "sound": "20-inch marching bass drum with its microsnare wires off (outside, inside and overhead mics) through compression, drive and a 12-bit 26 kHz sampler stage",
       "sources": [
-        "brd-kick-close",
-        "brd-kick-oh"
+        "un-k20-clean-out",
+        "un-k20-clean-in",
+        "un-k20-clean-oh"
       ],
-      "seconds": 0.42,
-      "peak_dbfs": -1.09,
+      "seconds": 0.5,
+      "peak_dbfs": -1.04,
       "loudness_lufs": -10.5
     },
     "1": {
-      "file": "01-rim.wav",
+      "file": "01-cross-stick.wav",
       "note": 49,
       "key": "C#3",
-      "role": "rim",
-      "gain": 1.0,
-      "sound": "side stick, 12-bit",
+      "role": "cross-stick",
+      "gain": 0.368,
+      "sound": "cross-stick, same sampler stage",
       "sources": [
-        "brd-sidestick-top"
+        "brd-sn-sidestick-top-hi",
+        "brd-sn-sidestick-oh-hi"
       ],
-      "seconds": 0.15,
-      "peak_dbfs": -1.83,
-      "loudness_lufs": -16.04
+      "seconds": 0.25,
+      "peak_dbfs": -3.01,
+      "loudness_lufs": -17.0
     },
     "2": {
       "file": "02-snare.wav",
       "note": 50,
       "key": "D3",
       "role": "snare",
-      "gain": 1.0,
-      "sound": "14-inch snare (top, bottom, overhead), cracked and 12-bit",
+      "gain": 0.368,
+      "sound": "14x8 birch snare hit hard (top and overhead) through the sampler stage",
       "sources": [
-        "brd-snare-top",
-        "brd-snare-btm",
-        "brd-snare-oh"
+        "fs-14s_basic-top-max",
+        "fs-14s_basic-oh-max"
       ],
-      "seconds": 0.35,
-      "peak_dbfs": -1.01,
-      "loudness_lufs": -10.04
+      "seconds": 0.5,
+      "peak_dbfs": -1.04,
+      "loudness_lufs": -10.0
     },
     "3": {
-      "file": "03-clap.wav",
+      "file": "03-claps.wav",
       "note": 51,
       "key": "D#3",
-      "role": "clap",
-      "gain": 1.0,
-      "sound": "three real handclaps over snare wires, 12-bit",
+      "role": "snare-2",
+      "gain": 0.368,
+      "sound": "group of real handclaps",
       "sources": [
-        "bp-handclap-vl2-rr1",
-        "bp-handclap-vl2-rr2",
-        "bp-handclap-vl2-rr3",
-        "brd-snare-btm"
+        "fs-clap-stack"
       ],
-      "seconds": 0.4,
-      "peak_dbfs": -1.19,
-      "loudness_lufs": -11.04
+      "seconds": 0.487,
+      "peak_dbfs": -1.44,
+      "loudness_lufs": -11.0
     },
     "4": {
-      "file": "04-snare-rimshot.wav",
+      "file": "04-ghost-snare.wav",
       "note": 52,
       "key": "E3",
-      "role": "snare-alt",
-      "gain": 1.0,
-      "sound": "rimshot snare, 12-bit",
+      "role": "ghost-snare",
+      "gain": 0.368,
+      "sound": "the same birch snare played softly",
       "sources": [
-        "brd-rimshot-top",
-        "brd-rimshot-oh"
+        "fs-14s_basic-top-low",
+        "fs-14s_basic-oh-low"
       ],
-      "seconds": 0.4,
-      "peak_dbfs": -1.03,
-      "loudness_lufs": -10.04
+      "seconds": 0.3,
+      "peak_dbfs": -7.79,
+      "loudness_lufs": -21.0
     },
     "5": {
-      "file": "05-tom-low.wav",
+      "file": "05-tom-floor.wav",
       "note": 53,
       "key": "F3",
       "role": "tom-low",
-      "gain": 1.0,
-      "sound": "22-inch floor tom",
+      "gain": 0.368,
+      "sound": "floor tom through the sampler stage",
       "sources": [
-        "brd-tom22"
+        "sw-tom_floor"
       ],
-      "seconds": 0.33,
-      "peak_dbfs": -1.21,
-      "loudness_lufs": -12.04
+      "seconds": 0.6,
+      "peak_dbfs": -2.19,
+      "loudness_lufs": -12.0
     },
     "6": {
       "file": "06-hat-closed.wav",
       "note": 54,
       "key": "F#3",
       "role": "hat-closed",
-      "gain": 1.0,
-      "sound": "tight closed hat",
+      "gain": 0.368,
+      "sound": "tight closed hi-hat",
       "sources": [
-        "brd-hh-tight"
+        "sw-hat_tight"
       ],
-      "seconds": 0.1,
-      "peak_dbfs": -3.65,
+      "seconds": 0.2,
+      "peak_dbfs": -8.65,
       "loudness_lufs": -20.5
     },
     "7": {
@@ -119,27 +275,27 @@
       "note": 55,
       "key": "G3",
       "role": "tom-mid",
-      "gain": 1.0,
-      "sound": "18-inch tom",
+      "gain": 0.368,
+      "sound": "mid tom through the sampler stage",
       "sources": [
-        "brd-tom18"
+        "sw-tom_mlow"
       ],
-      "seconds": 0.3,
-      "peak_dbfs": -1.28,
-      "loudness_lufs": -12.04
+      "seconds": 0.55,
+      "peak_dbfs": -2.0,
+      "loudness_lufs": -12.0
     },
     "8": {
       "file": "08-hat-pedal.wav",
       "note": 56,
       "key": "G#3",
       "role": "hat-pedal",
-      "gain": 1.0,
-      "sound": "foot chick",
+      "gain": 0.368,
+      "sound": "hi-hat foot chick",
       "sources": [
-        "brd-hh-chik"
+        "sw-hat_foot"
       ],
-      "seconds": 0.12,
-      "peak_dbfs": -9.49,
+      "seconds": 0.2,
+      "peak_dbfs": -9.56,
       "loudness_lufs": -22.5
     },
     "9": {
@@ -147,41 +303,43 @@
       "note": 57,
       "key": "A3",
       "role": "tom-high",
-      "gain": 1.0,
-      "sound": "15-inch tom",
+      "gain": 0.368,
+      "sound": "high tom through the sampler stage",
       "sources": [
-        "brd-tom15"
+        "sw-tom_mhi"
       ],
-      "seconds": 0.27,
-      "peak_dbfs": -1.67,
-      "loudness_lufs": -12.04
+      "seconds": 0.5,
+      "peak_dbfs": -2.02,
+      "loudness_lufs": -12.0
     },
     "10": {
       "file": "10-hat-open.wav",
       "note": 58,
       "key": "A#3",
       "role": "hat-open",
-      "gain": 1.0,
-      "sound": "quarter-open hat",
+      "gain": 0.368,
+      "sound": "open hi-hat",
       "sources": [
-        "brd-hh-quarter"
+        "sw-hat_open"
       ],
-      "seconds": 0.4,
-      "peak_dbfs": -6.04,
+      "seconds": 0.9,
+      "peak_dbfs": -9.16,
       "loudness_lufs": -18.5
     },
     "11": {
-      "file": "11-kick-round.wav",
+      "file": "11-kick-buzz.wav",
       "note": 59,
       "key": "B3",
-      "role": "kick-alt",
-      "gain": 1.0,
-      "sound": "round acoustic kick (close mic), 12-bit",
+      "role": "kick-2",
+      "gain": 0.368,
+      "sound": "the same marching bass drum with one set of microsnare wires on, a buzzier second kick, through the sampler stage",
       "sources": [
-        "vd-kickmic-kick"
+        "un-k20-dirty-out",
+        "un-k20-dirty-in",
+        "un-k20-dirty-oh"
       ],
-      "seconds": 0.4,
-      "peak_dbfs": -2.88,
+      "seconds": 0.524,
+      "peak_dbfs": -1.05,
       "loudness_lufs": -10.5
     },
     "12": {
@@ -189,208 +347,202 @@
       "note": 60,
       "key": "C4",
       "role": "crash",
-      "gain": 1.0,
-      "sound": "17-inch crash",
+      "gain": 0.368,
+      "sound": "crash cymbal",
       "sources": [
-        "brd-crash"
+        "sw-crash"
       ],
-      "seconds": 0.8,
-      "peak_dbfs": -2.35,
-      "loudness_lufs": -16.5
+      "seconds": 2.0,
+      "peak_dbfs": -5.56,
+      "loudness_lufs": -15.5
     },
     "13": {
       "file": "13-ride.wav",
       "note": 61,
       "key": "C#4",
       "role": "ride",
-      "gain": 1.0,
-      "sound": "22-inch ride",
+      "gain": 0.368,
+      "sound": "ride cymbal",
       "sources": [
-        "brd-ride"
+        "sw-ride"
       ],
-      "seconds": 0.5,
-      "peak_dbfs": -6.33,
+      "seconds": 2.0,
+      "peak_dbfs": -7.31,
       "loudness_lufs": -19.5
     },
     "14": {
-      "file": "14-maracas.wav",
+      "file": "14-rimshot.wav",
       "note": 62,
       "key": "D4",
-      "role": "shaker",
-      "gain": 1.0,
-      "sound": "maracas",
+      "role": "rimshot",
+      "gain": 0.368,
+      "sound": "13x9 birch snare rimshot (top and overhead)",
       "sources": [
-        "vsco-maraca"
+        "fs-13b_rimshot-top",
+        "fs-13b_rimshot-oh"
       ],
-      "seconds": 0.2,
-      "peak_dbfs": -5.38,
-      "loudness_lufs": -22.5
+      "seconds": 0.427,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -10.0
     },
     "15": {
-      "file": "15-tambourine.wav",
+      "file": "15-ride-bell.wav",
       "note": 63,
       "key": "D#4",
-      "role": "perc-1",
-      "gain": 1.0,
-      "sound": "tambourine hit",
+      "role": "ride-bell",
+      "gain": 0.368,
+      "sound": "ride bell",
       "sources": [
-        "vsco-tambourine"
+        "un-ride-bell"
       ],
-      "seconds": 0.28,
-      "peak_dbfs": -7.7,
-      "loudness_lufs": -16.5
+      "seconds": 1.5,
+      "peak_dbfs": -5.89,
+      "loudness_lufs": -19.5
     },
     "16": {
-      "file": "16-cowbell.wav",
+      "file": "16-snare-flam.wav",
       "note": 64,
       "key": "E4",
-      "role": "perc-2",
-      "gain": 1.0,
-      "sound": "cowbell",
+      "role": "snare-3",
+      "gain": 0.368,
+      "sound": "flam of the birch snare: soft grace note 21 ms ahead",
       "sources": [
-        "vd-cowbell"
+        "fs-14s_basic-top-max",
+        "fs-14s_basic-oh-max"
       ],
-      "seconds": 0.28,
-      "peak_dbfs": -6.48,
-      "loudness_lufs": -16.5
+      "seconds": 0.499,
+      "peak_dbfs": -1.12,
+      "loudness_lufs": -10.0
     },
     "17": {
-      "file": "17-conga.wav",
+      "file": "17-hat-half.wav",
       "note": 65,
       "key": "F4",
-      "role": "perc-3",
-      "gain": 1.0,
-      "sound": "conga open tone",
+      "role": "hat-half",
+      "gain": 0.368,
+      "sound": "half-open hi-hat",
       "sources": [
-        "vd-conga"
+        "sw-hat_half"
       ],
-      "seconds": 0.28,
-      "peak_dbfs": -7.98,
-      "loudness_lufs": -16.5
+      "seconds": 0.6,
+      "peak_dbfs": -8.37,
+      "loudness_lufs": -19.5
     },
     "18": {
-      "file": "18-claves.wav",
+      "file": "18-maracas.wav",
       "note": 66,
       "key": "F#4",
-      "role": "perc-4",
-      "gain": 1.0,
-      "sound": "claves",
+      "role": "shaker",
+      "gain": 0.368,
+      "sound": "maracas",
       "sources": [
-        "vsco-claves"
+        "fp-maracas"
       ],
-      "seconds": 0.28,
-      "peak_dbfs": -1.6,
-      "loudness_lufs": -16.5
+      "seconds": 0.3,
+      "peak_dbfs": -12.13,
+      "loudness_lufs": -23.5
     },
     "19": {
-      "file": "19-bass-c2.wav",
+      "file": "19-tambourine.wav",
       "note": 67,
       "key": "G4",
-      "role": "bass",
-      "gain": 1.0,
-      "sound": "fingered electric bass on C2, warm and 12-bit",
+      "role": "perc-1",
+      "gain": 0.368,
+      "sound": "tambourine hit",
+      "sources": [
+        "fs-tamb"
+      ],
+      "seconds": 0.448,
+      "peak_dbfs": -10.19,
+      "loudness_lufs": -18.5
+    },
+    "20": {
+      "file": "20-conga-slap.wav",
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "gain": 0.368,
+      "sound": "conga muted slap",
+      "sources": [
+        "vcsl-conga-fm"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -7.05,
+      "loudness_lufs": -18.5
+    },
+    "21": {
+      "file": "21-snare-edge.wav",
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "gain": 0.368,
+      "sound": "snare struck near the edge, ringing",
+      "sources": [
+        "sw-snare-edge-top"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -8.41,
+      "loudness_lufs": -18.5
+    },
+    "22": {
+      "file": "22-bass-c2.wav",
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "gain": 0.368,
+      "sound": "electric bass (Karoryfer Black and Blue Basses, dark black), fingered forte, C2, warmed",
       "sources": [
         "kbb-bass-c2"
       ],
       "pitch": "C2",
-      "seconds": 0.5,
-      "peak_dbfs": -1.39,
-      "loudness_lufs": -11.5
-    },
-    "20": {
-      "file": "20-horns-cm9.wav",
-      "note": 68,
-      "key": "G#4",
-      "role": "stab",
-      "gain": 1.0,
-      "sound": "brass stab, C minor 9 (horn C4, trombone Eb4, trumpets G4 Bb4 D5)",
-      "sources": [
-        "vsco-horn-c3",
-        "vsco-trombone-f3",
-        "vsco-trumpet-g3",
-        "vsco-trumpet-as3",
-        "vsco-trumpet-d4"
-      ],
-      "pitch": "Cm9",
-      "seconds": 0.55,
-      "peak_dbfs": -6.94,
-      "loudness_lufs": -14.5
-    },
-    "21": {
-      "file": "21-scratch.wav",
-      "note": 69,
-      "key": "A4",
-      "role": "fx-1",
-      "gain": 1.0,
-      "sound": "baby scratch on the horn stab",
-      "sources": [
-        "vsco-horn-c3",
-        "vsco-trombone-f3",
-        "vsco-trumpet-g3",
-        "vsco-trumpet-as3",
-        "vsco-trumpet-d4"
-      ],
-      "seconds": 0.65,
-      "peak_dbfs": -9.71,
-      "loudness_lufs": -17.5
-    },
-    "22": {
-      "file": "22-reverse-snare.wav",
-      "note": 70,
-      "key": "A#4",
-      "role": "fx-2",
-      "gain": 1.0,
-      "sound": "reversed rimshot reverb tail",
-      "sources": [
-        "brd-rimshot-top",
-        "brd-rimshot-oh"
-      ],
-      "seconds": 0.6,
-      "peak_dbfs": -5.85,
-      "loudness_lufs": -16.5
+      "seconds": 1.4,
+      "peak_dbfs": -1.97,
+      "loudness_lufs": -12.5
     },
     "23": {
-      "file": "23-reverse-crash.wav",
+      "file": "23-bass-g2.wav",
       "note": 71,
       "key": "B4",
-      "role": "riser",
-      "gain": 1.0,
-      "sound": "reversed crash, two beats at 90 BPM",
+      "role": "bass-2",
+      "gain": 0.368,
+      "sound": "the same electric bass on G2, the fifth",
       "sources": [
-        "brd-crash"
+        "kbb-bass-g2"
       ],
-      "seconds": 1.333,
-      "peak_dbfs": -5.41,
-      "loudness_lufs": -15.5
+      "pitch": "G2",
+      "seconds": 1.4,
+      "peak_dbfs": -2.24,
+      "loudness_lufs": -12.5
     },
     "24": {
-      "file": "24-boom.wav",
+      "file": "24-chord-cm9.wav",
       "note": 72,
       "key": "C5",
-      "role": "impact",
-      "gain": 1.0,
-      "sound": "kick, crash and C1 sub through a short hall",
+      "role": "tonal",
+      "gain": 0.368,
+      "sound": "Rhodes Mark I voiced Eb3 G3 Bb3 D4 (rootless C minor 9)",
       "sources": [
-        "brd-kick-close",
-        "brd-kick-oh",
-        "brd-crash"
+        "jr-d3-v3",
+        "jr-g3-v3",
+        "jr-b3-v3",
+        "jr-d4-v3"
       ],
-      "seconds": 0.9,
-      "peak_dbfs": -1.08,
-      "loudness_lufs": -10.5
+      "seconds": 2.0,
+      "peak_dbfs": -6.66,
+      "loudness_lufs": -15.5
     }
   },
   "keys": {
     "file": "keys.wav",
     "root_note": 60,
     "root_key": "C4",
-    "gain": 1.0,
-    "sound": "upright piano middle C, warmed, lightly driven and 12-bit blended",
+    "gain": 0.368,
+    "sound": "Rhodes Mark I Stage 73 (jRhodes3d), B3 at medium velocity raised a semitone to C4, lightly warmed",
     "sources": [
-      "vsco-upright-c4-mf"
+      "jr-b3-v3"
     ],
-    "seconds": 3.0,
-    "peak_dbfs": -13.28,
+    "seconds": 5.0,
+    "peak_dbfs": -11.71,
     "loudness_lufs": -18.5
   }
 }

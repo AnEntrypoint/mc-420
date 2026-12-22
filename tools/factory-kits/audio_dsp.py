@@ -150,16 +150,6 @@ def saturate(x, drive=2.0, asymmetry=0.0):
     return shaped / max(math.tanh(drive), 1e-9)
 
 
-def soft_clip(x, ceiling=0.98):
-    return ceiling * np.tanh(x / ceiling)
-
-
-def tape(x, drive=1.6, warmth_hz=9000.0):
-    x = saturate(x, drive, 0.04)
-    x = biquad(x, "lowshelf", 120.0, 0.7, 1.5)
-    return lp(x, warmth_hz, 2)
-
-
 def bitcrush(x, bits=12, rate=26040.0, wet=1.0):
     step = SR / rate
     held_index = (np.floor(np.arange(len(x)) / step) * step).astype(int)
@@ -223,16 +213,6 @@ def repitch(x, semitones):
     return signal.resample_poly(x, ratio.numerator, ratio.denominator)
 
 
-def varispeed(x, rate_curve):
-    position = np.cumsum(rate_curve)
-    position = position[position < len(x) - 2]
-    return np.interp(position, np.arange(len(x)), x)
-
-
-def reverse(x):
-    return x[::-1].copy()
-
-
 def reverb(x, decay_s=1.2, predelay_s=0.01, wet=0.25, low_cut=250.0, high_cut=7000.0, seed=7, width_s=None):
     tail_len = seconds(decay_s * 1.1)
     t = time_axis(tail_len)
@@ -272,28 +252,6 @@ def compress(x, threshold_db=-18.0, ratio=4.0, attack_s=0.005, release_s=0.08, m
     over = np.maximum(env - threshold_db, 0.0)
     gain_db = -over * (1 - 1 / ratio) + makeup_db
     return x * 10 ** (gain_db / 20)
-
-
-def vinyl_crackle(length, density_hz=9.0, level=0.03, hiss=0.004, seed=11):
-    rng = np.random.default_rng(seed)
-    out = np.zeros(length)
-    count = rng.poisson(density_hz * length / SR)
-    positions = rng.integers(0, length, count)
-    amplitudes = level * rng.pareto(2.2, count).clip(0, 8) * rng.choice([-1, 1], count)
-    out[positions] += amplitudes
-    pops = bp(out, 900.0, 9000.0, 2)
-    pops = pops + 0.6 * signal.lfilter([1.0], [1.0, -0.55], out) * 0.25
-    hiss_noise = lp(hp(rng.standard_normal(length), 2500.0, 2), 11000.0, 2) * hiss
-    rumble = lp(rng.standard_normal(length), 40.0, 2) * hiss * 2.0
-    return pops + hiss_noise + rumble
-
-
-def wow_flutter(x, wow_hz=0.55, wow_depth=0.0018, flutter_hz=9.0, flutter_depth=0.0003, seed=5):
-    t = time_axis(len(x))
-    rng = np.random.default_rng(seed)
-    phase = rng.uniform(0, 2 * np.pi, 2)
-    rate = 1.0 + wow_depth * np.sin(2 * np.pi * wow_hz * t + phase[0]) + flutter_depth * np.sin(2 * np.pi * flutter_hz * t + phase[1])
-    return varispeed(x, rate)
 
 
 def k_weight(x):
@@ -376,3 +334,38 @@ def read_wav(path):
     if rate != SR:
         raise ValueError("{} is {} Hz".format(path, rate))
     return data[:, 0]
+
+
+def measured_pitch_hz(x, guess_hz, start_s=0.08, length_s=0.5, search_semitones=2.0):
+    segment = x[seconds(start_s): seconds(start_s + length_s)]
+    segment = segment * np.hanning(len(segment))
+    size = 1 << int(np.ceil(np.log2(len(segment) * 8)))
+    spectrum = np.abs(np.fft.rfft(segment, size))
+    freqs = np.fft.rfftfreq(size, 1 / SR)
+    low, high = guess_hz * 2 ** (-search_semitones / 12), guess_hz * 2 ** (search_semitones / 12)
+    band = np.nonzero((freqs >= low) & (freqs <= high))[0]
+    peak = band[int(np.argmax(spectrum[band]))]
+    a, b, c = np.log(spectrum[peak - 1: peak + 2] + 1e-20)
+    offset = 0.5 * (a - c) / (a - 2 * b + c)
+    return float(freqs[peak] + offset * (freqs[1] - freqs[0]))
+
+
+def retune(x, target_hz, guess_hz, start_s=0.08, length_s=0.5):
+    return repitch(x, 12 * np.log2(target_hz / measured_pitch_hz(x, guess_hz, start_s, length_s)))
+
+
+def chorus(x, rates_hz=(0.43, 0.71), depth_s=0.0018, base_s=0.009, wet=0.5):
+    n = len(x)
+    t = time_axis(n)
+    index = np.arange(n)
+    out = x * (1 - wet * 0.5)
+    for i, rate in enumerate(rates_hz):
+        delay = (base_s + depth_s * np.sin(2 * np.pi * rate * t + i * 1.9)) * SR
+        out = out + wet / len(rates_hz) * np.interp(index - delay, index, x, left=0.0)
+    return out
+
+
+def decay_gate(x, hold_s, decay_s):
+    n = len(x)
+    t = time_axis(n)
+    return x * np.where(t < hold_s, 1.0, np.exp(-(t - hold_s) / decay_s))

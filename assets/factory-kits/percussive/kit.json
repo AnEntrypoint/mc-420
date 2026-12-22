@@ -2,380 +2,539 @@
   "kit": "percussive",
   "title": "Percussive",
   "tempo_bpm": 110,
-  "key": "any",
+  "key": "D minor",
   "sample_rate": 48000,
   "bits": 16,
   "channels": 1,
   "base_note": 48,
-  "levels": "baked into each file; gain is a linear playback multiplier and 1.0 plays the file as stored",
+  "levels": "baked into each file: kicks and snares peak near -1 dBFS and every other slot sits at a loudness offset from them; gain is the linear playback multiplier the sampler applies",
+  "headroom": {
+    "gain": 0.451,
+    "gain_db": -6.92,
+    "worst_kick_snare_bass_peak": 1.976,
+    "rule": "kick, snare and bass slots struck together at velocity 127 (onsets up to 25 ms apart) sum to at most -1.0 dBFS after gain"
+  },
+  "layout": [
+    {
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "use": "main kick (the cajon bass tone in the percussive kit)"
+    },
+    {
+      "note": 49,
+      "key": "C#3",
+      "role": "cross-stick",
+      "use": "cross-stick, or the kit's click: woodblock or claves"
+    },
+    {
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "use": "main backbeat snare (the cajon slap in the percussive kit)"
+    },
+    {
+      "note": 51,
+      "key": "D#3",
+      "role": "snare-2",
+      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+    },
+    {
+      "note": 52,
+      "key": "E3",
+      "role": "ghost-snare",
+      "use": "soft snare stroke for ghost notes"
+    },
+    {
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "use": "low tom or low hand drum"
+    },
+    {
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "use": "closed hi-hat (egg shaker in the percussive kit)"
+    },
+    {
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "use": "mid tom or mid hand drum"
+    },
+    {
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "use": "hi-hat foot chick or the shortest hat"
+    },
+    {
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "use": "high tom or high hand drum"
+    },
+    {
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "use": "open hi-hat"
+    },
+    {
+      "note": 59,
+      "key": "B3",
+      "role": "kick-2",
+      "use": "second kick: a longer, rounder or deeper bass drum"
+    },
+    {
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "use": "crash cymbal (gong in the percussive kit)"
+    },
+    {
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "use": "ride cymbal bow (low agogo in the percussive kit)"
+    },
+    {
+      "note": 62,
+      "key": "D4",
+      "role": "rimshot",
+      "use": "rimshot or rim-stroke accent"
+    },
+    {
+      "note": 63,
+      "key": "D#4",
+      "role": "ride-bell",
+      "use": "ride bell (high agogo in the percussive kit)"
+    },
+    {
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "use": "flam, brush sweep or other alternate snare stroke"
+    },
+    {
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "use": "half-open hi-hat or a short scrape"
+    },
+    {
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "use": "shaker or maracas"
+    },
+    {
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "use": "percussion: hand drum, conga or tambourine"
+    },
+    {
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "use": "percussion: tuned log drum, tambourine or snap"
+    },
+    {
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "use": "percussion: clave, cabasa, triangle or another colour"
+    },
+    {
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "use": "bass note on the kit's root (a tuned hang note in the percussive kit)"
+    },
+    {
+      "note": 71,
+      "key": "B4",
+      "role": "bass-2",
+      "use": "bass note on the fifth"
+    },
+    {
+      "note": 72,
+      "key": "C5",
+      "role": "tonal",
+      "use": "one chord voicing or a third tuned note"
+    }
+  ],
   "slots": {
     "0": {
       "file": "00-cajon-bass.wav",
       "note": 48,
       "key": "C3",
       "role": "kick",
-      "gain": 1.0,
-      "sound": "cajon bass stroke layered with a concert bass drum",
+      "gain": 0.451,
+      "sound": "cajon bass tone (rear and front mics)",
       "sources": [
-        "ggp-cajon-sr1",
-        "vsco-bassdrum"
+        "sw-cajon-rear",
+        "sw-cajon-front"
       ],
-      "seconds": 0.386,
+      "seconds": 0.265,
       "peak_dbfs": -1.01,
-      "loudness_lufs": -10.5
+      "loudness_lufs": -11.19
     },
     "1": {
       "file": "01-claves.wav",
       "note": 49,
       "key": "C#3",
-      "role": "rim",
-      "gain": 1.0,
+      "role": "cross-stick",
+      "gain": 0.451,
       "sound": "claves",
       "sources": [
-        "vsco-claves"
+        "vcsl-claves1"
       ],
-      "seconds": 0.138,
-      "peak_dbfs": -1.53,
-      "loudness_lufs": -16.03
+      "seconds": 0.25,
+      "peak_dbfs": -1.51,
+      "loudness_lufs": -18.3
     },
     "2": {
       "file": "02-cajon-slap.wav",
       "note": 50,
       "key": "D3",
       "role": "snare",
-      "gain": 1.0,
-      "sound": "cajon slap",
+      "gain": 0.451,
+      "sound": "flamenco cajon slap",
       "sources": [
-        "ggp-cajon-sl3"
+        "fp-cajon-101"
       ],
-      "seconds": 0.322,
+      "seconds": 0.298,
       "peak_dbfs": -1.01,
-      "loudness_lufs": -10.03
+      "loudness_lufs": -11.3
     },
     "3": {
-      "file": "03-handclaps.wav",
+      "file": "03-handclap.wav",
       "note": 51,
       "key": "D#3",
-      "role": "clap",
-      "gain": 1.0,
-      "sound": "three real handclaps stacked",
+      "role": "snare-2",
+      "gain": 0.451,
+      "sound": "handclap",
       "sources": [
-        "bp-handclap-vl2-rr1",
-        "bp-handclap-vl2-rr2",
-        "bp-handclap-vl2-rr3"
+        "fp-handclap"
       ],
-      "seconds": 0.368,
-      "peak_dbfs": -1.15,
-      "loudness_lufs": -11.03
+      "seconds": 0.222,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -14.57
     },
     "4": {
-      "file": "04-slapstick.wav",
+      "file": "04-cajon-ghost.wav",
       "note": 52,
       "key": "E3",
-      "role": "snare-alt",
-      "gain": 1.0,
-      "sound": "slapstick whip crack",
+      "role": "ghost-snare",
+      "gain": 0.451,
+      "sound": "flamenco cajon ghost tap",
       "sources": [
-        "vsco-slapstick"
+        "fp-cajon-217"
       ],
-      "seconds": 0.32,
-      "peak_dbfs": -1.01,
-      "loudness_lufs": -10.99
+      "seconds": 0.261,
+      "peak_dbfs": -8.13,
+      "loudness_lufs": -22.3
     },
     "5": {
-      "file": "05-tumba.wav",
+      "file": "05-frame-drum.wav",
       "note": 53,
       "key": "F3",
       "role": "tom-low",
-      "gain": 1.0,
-      "sound": "tumba (low conga)",
+      "gain": 0.451,
+      "sound": "large frame drum tuned to A2",
       "sources": [
-        "vsco-tumba"
+        "vcsl-framedrum-l-hit"
       ],
-      "seconds": 0.304,
-      "peak_dbfs": -1.51,
-      "loudness_lufs": -12.03
+      "pitch": "A2",
+      "seconds": 0.59,
+      "peak_dbfs": -3.05,
+      "loudness_lufs": -13.3
     },
     "6": {
-      "file": "06-shaker-short.wav",
+      "file": "06-egg-shaker.wav",
       "note": 54,
       "key": "F#3",
       "role": "hat-closed",
-      "gain": 1.0,
-      "sound": "short shaker",
+      "gain": 0.451,
+      "sound": "egg shaker",
       "sources": [
-        "vd-shaker"
+        "fp-eggshaker-fast"
       ],
-      "seconds": 0.092,
-      "peak_dbfs": -10.19,
-      "loudness_lufs": -20.5
+      "seconds": 0.2,
+      "peak_dbfs": -3.46,
+      "loudness_lufs": -21.19
     },
     "7": {
       "file": "07-conga.wav",
       "note": 55,
       "key": "G3",
       "role": "tom-mid",
-      "gain": 1.0,
+      "gain": 0.451,
       "sound": "conga open tone",
       "sources": [
-        "vsco-conga"
+        "vcsl-conga-n"
       ],
-      "seconds": 0.276,
-      "peak_dbfs": -1.94,
-      "loudness_lufs": -12.03
+      "seconds": 0.55,
+      "peak_dbfs": -2.37,
+      "loudness_lufs": -13.3
     },
     "8": {
       "file": "08-cabasa.wav",
       "note": 56,
       "key": "G#3",
       "role": "hat-pedal",
-      "gain": 1.0,
-      "sound": "cabasa rub",
+      "gain": 0.451,
+      "sound": "cabasa hit",
       "sources": [
-        "vd-cabasa"
+        "vcsl-cabasa-hit"
       ],
-      "seconds": 0.11,
-      "peak_dbfs": -15.77,
-      "loudness_lufs": -22.5
+      "seconds": 0.2,
+      "peak_dbfs": -5.51,
+      "loudness_lufs": -23.19
     },
     "9": {
-      "file": "09-quinto.wav",
+      "file": "09-bongo.wav",
       "note": 57,
       "key": "A3",
       "role": "tom-high",
-      "gain": 1.0,
-      "sound": "quinto (high conga)",
+      "gain": 0.451,
+      "sound": "high bongo open tone",
       "sources": [
-        "vsco-quinto"
+        "vcsl-bongo-h"
       ],
-      "seconds": 0.248,
-      "peak_dbfs": -1.55,
-      "loudness_lufs": -12.03
+      "seconds": 0.5,
+      "peak_dbfs": -1.25,
+      "loudness_lufs": -13.3
     },
     "10": {
-      "file": "10-tambourine.wav",
+      "file": "10-tambourine-shake.wav",
       "note": 58,
       "key": "A#3",
       "role": "hat-open",
-      "gain": 1.0,
-      "sound": "tambourine hit with jingle tail",
+      "gain": 0.451,
+      "sound": "tambourine shake",
       "sources": [
-        "vsco-tambourine"
+        "vcsl-tamb2-shake"
       ],
       "seconds": 0.368,
-      "peak_dbfs": -9.84,
-      "loudness_lufs": -18.5
+      "peak_dbfs": -7.98,
+      "loudness_lufs": -19.19
     },
     "11": {
-      "file": "11-stomp.wav",
+      "file": "11-djembe.wav",
       "note": 59,
       "key": "B3",
-      "role": "kick-alt",
-      "gain": 1.0,
-      "sound": "foot stomp on a wooden floor",
+      "role": "kick-2",
+      "gain": 0.451,
+      "sound": "djembe bass and tone",
       "sources": [
-        "bp-stomp-r-vl2-rr1"
+        "sw-djembe-hi"
       ],
-      "seconds": 0.368,
-      "peak_dbfs": -1.55,
-      "loudness_lufs": -10.5
+      "seconds": 0.6,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -11.19
     },
     "12": {
-      "file": "12-suspended-cymbal.wav",
+      "file": "12-gong.wav",
       "note": 60,
       "key": "C4",
       "role": "crash",
-      "gain": 1.0,
-      "sound": "suspended cymbal, mallet hit",
+      "gain": 0.451,
+      "sound": "gong, medium-soft stroke",
       "sources": [
-        "vsco-suscymbal-hit"
+        "vcsl-gong1-2-mp"
       ],
-      "seconds": 0.736,
-      "peak_dbfs": -8.42,
-      "loudness_lufs": -16.5
+      "seconds": 2.0,
+      "peak_dbfs": -7.29,
+      "loudness_lufs": -16.19
     },
     "13": {
-      "file": "13-agogo.wav",
+      "file": "13-agogo-low.wav",
       "note": 61,
       "key": "C#4",
       "role": "ride",
-      "gain": 1.0,
-      "sound": "agogo bell, high",
+      "gain": 0.451,
+      "sound": "agogo bell, low",
       "sources": [
-        "vd-agogo"
+        "vcsl-agogo-low"
       ],
-      "seconds": 0.398,
-      "peak_dbfs": -4.84,
-      "loudness_lufs": -19.5
+      "seconds": 1.278,
+      "peak_dbfs": -8.06,
+      "loudness_lufs": -20.19
     },
     "14": {
-      "file": "14-maracas.wav",
+      "file": "14-darbuka-tak.wav",
       "note": 62,
       "key": "D4",
-      "role": "shaker",
-      "gain": 1.0,
-      "sound": "maracas",
+      "role": "rimshot",
+      "gain": 0.451,
+      "sound": "darbuka tak",
       "sources": [
-        "vsco-maraca"
+        "fp-darbuka-tak"
       ],
-      "seconds": 0.184,
-      "peak_dbfs": -5.37,
-      "loudness_lufs": -22.5
+      "seconds": 0.334,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -11.3
     },
     "15": {
-      "file": "15-cowbell.wav",
+      "file": "15-agogo-high.wav",
       "note": 63,
       "key": "D#4",
-      "role": "perc-1",
-      "gain": 1.0,
-      "sound": "cowbell",
+      "role": "ride-bell",
+      "gain": 0.451,
+      "sound": "agogo bell, high",
       "sources": [
-        "vsco-cowbell"
-      ],
-      "seconds": 0.258,
-      "peak_dbfs": -2.92,
-      "loudness_lufs": -16.5
-    },
-    "16": {
-      "file": "16-bongo.wav",
-      "note": 64,
-      "key": "E4",
-      "role": "perc-2",
-      "gain": 1.0,
-      "sound": "high bongo",
-      "sources": [
-        "vd-bongo-hi"
-      ],
-      "seconds": 0.258,
-      "peak_dbfs": -2.85,
-      "loudness_lufs": -16.5
-    },
-    "17": {
-      "file": "17-log-drum.wav",
-      "note": 65,
-      "key": "F4",
-      "role": "perc-3",
-      "gain": 1.0,
-      "sound": "slit log drum",
-      "sources": [
-        "vsco-logdrum-hi"
-      ],
-      "seconds": 0.258,
-      "peak_dbfs": -4.36,
-      "loudness_lufs": -16.5
-    },
-    "18": {
-      "file": "18-cheek-pop.wav",
-      "note": 66,
-      "key": "F#4",
-      "role": "perc-4",
-      "gain": 1.0,
-      "sound": "mouth and cheek pop",
-      "sources": [
-        "bp-cheek-rout-rr1"
-      ],
-      "seconds": 0.258,
-      "peak_dbfs": -3.04,
-      "loudness_lufs": -16.5
-    },
-    "19": {
-      "file": "19-bobobo-bass.wav",
-      "note": 67,
-      "key": "G4",
-      "role": "bass",
-      "gain": 1.0,
-      "sound": "bobobo bass drum",
-      "sources": [
-        "ggp-bobobo-bass"
-      ],
-      "seconds": 0.46,
-      "peak_dbfs": -1.78,
-      "loudness_lufs": -11.5
-    },
-    "20": {
-      "file": "20-brake-drum.wav",
-      "note": 68,
-      "key": "G#4",
-      "role": "stab",
-      "gain": 1.0,
-      "sound": "brake drum struck with a hammer",
-      "sources": [
-        "vsco-brakedrum"
-      ],
-      "seconds": 0.506,
-      "peak_dbfs": -3.04,
-      "loudness_lufs": -14.5
-    },
-    "21": {
-      "file": "21-guiro.wav",
-      "note": 69,
-      "key": "A4",
-      "role": "fx-1",
-      "gain": 1.0,
-      "sound": "guiro scrape",
-      "sources": [
-        "vsco-guiro"
-      ],
-      "seconds": 0.598,
-      "peak_dbfs": -4.54,
-      "loudness_lufs": -17.5
-    },
-    "22": {
-      "file": "22-vibraslap.wav",
-      "note": 70,
-      "key": "A#4",
-      "role": "fx-2",
-      "gain": 1.0,
-      "sound": "vibraslap rattle",
-      "sources": [
-        "vsco-vibraslap"
+        "vcsl-agogo-high"
       ],
       "seconds": 0.552,
-      "peak_dbfs": -2.84,
-      "loudness_lufs": -16.5
+      "peak_dbfs": -6.28,
+      "loudness_lufs": -20.19
+    },
+    "16": {
+      "file": "16-darbuka-slap.wav",
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "gain": 0.451,
+      "sound": "darbuka slap",
+      "sources": [
+        "fp-darbuka-pa"
+      ],
+      "seconds": 0.253,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -12.51
+    },
+    "17": {
+      "file": "17-guiro.wav",
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "gain": 0.451,
+      "sound": "guiro short scrape",
+      "sources": [
+        "vcsl-guiro-hit"
+      ],
+      "seconds": 0.434,
+      "peak_dbfs": -4.75,
+      "loudness_lufs": -20.19
+    },
+    "18": {
+      "file": "18-maracas.wav",
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "gain": 0.451,
+      "sound": "maracas",
+      "sources": [
+        "fp-maracas"
+      ],
+      "seconds": 0.3,
+      "peak_dbfs": -9.32,
+      "loudness_lufs": -24.19
+    },
+    "19": {
+      "file": "19-log-drum.wav",
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "gain": 0.451,
+      "sound": "slit log drum tuned to D3",
+      "sources": [
+        "vcsl-slit-hi"
+      ],
+      "pitch": "D3",
+      "seconds": 0.6,
+      "peak_dbfs": -8.04,
+      "loudness_lufs": -19.19
+    },
+    "20": {
+      "file": "20-woodblock.wav",
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "gain": 0.451,
+      "sound": "woodblock",
+      "sources": [
+        "vcsl-woodblock-f"
+      ],
+      "seconds": 0.318,
+      "peak_dbfs": -5.78,
+      "loudness_lufs": -19.19
+    },
+    "21": {
+      "file": "21-castanets.wav",
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "gain": 0.451,
+      "sound": "castanets",
+      "sources": [
+        "fp-castanets"
+      ],
+      "seconds": 0.232,
+      "peak_dbfs": -1.15,
+      "loudness_lufs": -19.19
+    },
+    "22": {
+      "file": "22-hang-a3.wav",
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "gain": 0.451,
+      "sound": "hang (D minor), A3 tone field",
+      "sources": [
+        "hang-a3"
+      ],
+      "pitch": "A3",
+      "seconds": 1.4,
+      "peak_dbfs": -12.33,
+      "loudness_lufs": -17.19
     },
     "23": {
-      "file": "23-cymbal-swell.wav",
+      "file": "23-hang-d4.wav",
       "note": 71,
       "key": "B4",
-      "role": "riser",
-      "gain": 1.0,
-      "sound": "suspended cymbal crescendo cut to end on its peak",
+      "role": "bass-2",
+      "gain": 0.451,
+      "sound": "hang (D minor), D4 tone field",
       "sources": [
-        "vsco-suscymbal-cresc"
+        "hang-d4"
       ],
-      "seconds": 1.3,
-      "peak_dbfs": -7.1,
-      "loudness_lufs": -15.5
+      "pitch": "D4",
+      "seconds": 1.4,
+      "peak_dbfs": -10.17,
+      "loudness_lufs": -17.19
     },
     "24": {
-      "file": "24-gong-hit.wav",
+      "file": "24-hang-f4.wav",
       "note": 72,
       "key": "C5",
-      "role": "impact",
-      "gain": 1.0,
-      "sound": "gong, timpani and bass drum together",
+      "role": "tonal",
+      "gain": 0.451,
+      "sound": "hang (D minor), F4 tone field",
       "sources": [
-        "vsco-gong",
-        "vsco-timpani",
-        "vsco-bassdrum"
+        "hang-f4"
       ],
-      "seconds": 0.828,
-      "peak_dbfs": -1.53,
-      "loudness_lufs": -10.5
+      "pitch": "F4",
+      "seconds": 2.0,
+      "peak_dbfs": -6.49,
+      "loudness_lufs": -17.19
     }
   },
   "keys": {
     "file": "keys.wav",
     "root_note": 60,
     "root_key": "C4",
-    "gain": 1.0,
-    "sound": "concert marimba B3 (outrigger mallets, loud) raised a semitone to C4",
+    "gain": 0.451,
+    "sound": "Tanzanian kalimba (mbira), one plucked tine retuned to middle C",
     "sources": [
-      "vsco-marimba-b3"
+      "vcsl-kalimba-tz-cs3"
     ],
-    "seconds": 1.8,
-    "peak_dbfs": -11.37,
-    "loudness_lufs": -18.5
+    "seconds": 2.114,
+    "peak_dbfs": -13.0,
+    "loudness_lufs": -19.19
   }
 }
