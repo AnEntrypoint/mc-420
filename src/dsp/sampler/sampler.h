@@ -91,6 +91,16 @@ public:
             loaded = true;
         }
 
+        void swap(Clip &other)
+        {
+            track.swap(other.track);
+            std::swap(len, other.len);
+            std::swap(origin, other.origin);
+            const bool wasLoaded = loaded;
+            loaded = other.loaded;
+            other.loaded = wasLoaded;
+        }
+
         SampleSrc source() const { return SampleSrc{ nullptr, &track, origin }; }
     };
 
@@ -114,6 +124,12 @@ public:
         {
             chrom.shareFrom(other.chrom);
             for (int k = 0; k < NUM_DRUM; k++) drum[k].shareFrom(other.drum[k]);
+        }
+
+        void swap(Bank &other)
+        {
+            chrom.swap(other.chrom);
+            for (int k = 0; k < NUM_DRUM; k++) drum[k].swap(other.drum[k]);
         }
 
         bool empty() const
@@ -208,6 +224,26 @@ public:
         if (stateFilled(slot)) out.shareFrom(m_state[slot]);
         else out.clear();
     }
+    void fadeOutAll()
+    {
+        _stopRecord();
+        for (Voice &vo : m_voice) if (vo.active) _fadeOutForSwitch(vo);
+    }
+
+    void adoptPerformance(Bank &live, Bank (&states)[STATE_SLOTS], uint32_t filledStates, Clip (&drums)[PRESET_COPIES])
+    {
+        for (int v = 0; v < VOICES; v++) {
+            if (!m_voice[v].active) continue;
+            m_voice[v].active = false;
+            _killGrainsOwnedByVoice(v);
+        }
+        _live().swap(live);
+        for (int s = 0; s < STATE_SLOTS; s++) m_state[s].swap(states[s]);
+        for (int p = 0; p < PRESET_COPIES; p++) m_preset[p].swap(drums[p]);
+        m_stateFilled.store(filledStates, std::memory_order_release);
+        m_fadingBanks = true;
+    }
+
     void shareStoredDrum(int slot, Clip &out) const { if (_validPresetSlot(slot)) out.shareFrom(m_preset[slot]); }
     bool stateFilled(int slot) const { return _validStateSlot(slot) && (m_stateFilled.load(std::memory_order_acquire) >> slot & 1u); }
     uint32_t stateFilledMask() const { return m_stateFilled.load(std::memory_order_relaxed); }

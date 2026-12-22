@@ -78,6 +78,11 @@ public:
         m_state[(size_t)slot] = pattern;
     }
 
+    void setLivePattern(const NotePattern& pattern) {
+        m_state[(size_t)kIncoming] = pattern;
+        if (m_sequencer) m_loading = kIncoming;
+    }
+
     void requestLivePattern() {
         if (!m_sequencer) return;
         m_liveReady = false;
@@ -123,9 +128,10 @@ public:
 
 private:
     static constexpr uint32_t kLiveBit = 1u << kStates;
+    static constexpr int kIncoming = kStates;
     static bool valid(int slot) { return slot >= 0 && slot < kStates; }
     static std::vector<NotePattern> emptyStates() {
-        std::vector<NotePattern> states((size_t)kStates);
+        std::vector<NotePattern> states((size_t)kStates + 1);
         for (NotePattern& p : states) resetPattern(p);
         return states;
     }

@@ -106,6 +106,26 @@ bool LoopEngine::shareTake(int looper, StoredTake& out) const {
     return true;
 }
 
+bool LoopEngine::silent() const {
+    for (const Looper& L : m_loopers) if (L.gate > 0.5 || (L.audible != 0.0 && !L.track.empty())) return false;
+    return true;
+}
+
+void LoopEngine::adoptTake(int looper, StoredTake& take) {
+    Looper& L = m_loopers[looper];
+    L.track.swap(take.track);
+    L.takeSerial++;
+    L.tailEnd = take.tailEnd;
+    L.wlen = take.wlen;
+    L.rsm = take.rsm;
+    L.coff = take.coff;
+    L.rpos = wrapAbs(take.rposAtTop - take.s * take.v, take.wlen);
+    L.s = take.s;
+    L.v = take.v;
+    L.widx = (int)take.wlen;
+    L.fin = L.act = L.gate = L.audible = L.fold = 0.0;
+}
+
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
     if (n > kMaxBlock) n = kMaxBlock;
     const float halfMaster = in.masterLen * 0.5f;

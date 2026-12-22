@@ -157,6 +157,11 @@ public:
             }
             lastSave_ = save;
         }
+        if (grid.failedLoads() != failedLoads_) {
+            failedLoads_ = grid.failedLoads();
+            clipFlashReleaseAt_ = now_ms + kClipFlashMs;
+            clipFlashIsError_ = true;
+        }
         if (saveResultUntil_ != 0 && (int)(now_ms - saveResultUntil_) >= 0) saveResultUntil_ = 0;
         bool clipFlashActive = clipFlashReleaseAt_ != 0 && now_ms < clipFlashReleaseAt_;
         if (clipFlashReleaseAt_ != 0 && now_ms >= clipFlashReleaseAt_) clipFlashReleaseAt_ = 0;
@@ -248,6 +253,7 @@ private:
     std::array<uint8_t, 128> cache_{};
     std::array<bool, 128> cacheValid_{};
     SaveStatus lastSave_;
+    unsigned failedLoads_ = 0;
     unsigned saveResultUntil_ = 0;
     unsigned clipFlashReleaseAt_ = 0;
     bool clipFlashIsError_ = false;

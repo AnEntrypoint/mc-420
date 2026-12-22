@@ -19,6 +19,8 @@ uint8_t ApcLeds::gridColor(int row, int col, const ApcGrid& grid, const float* l
         return kLedYellowBlink;
     }
     int preset = gridPresetIndex(row, col);
+    if (preset >= 0 && preset == grid.loadingPerformance()) return kLedYellowBlink;
+    if (preset >= 0 && grid.shiftHeld()) return grid.savedPerformances() >> preset & 1u ? kLedYellow : kLedOff;
     if (preset >= 0) {
         switch (presetLedColor(grid.presetLight(preset))) {
             case PresetLedColor::Red:    return kLedRed;

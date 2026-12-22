@@ -457,7 +457,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onPadRelease((int)d1, now, ps, link, audio); return; }
                 }
                 if (type == 0x90 && d2 > 0 && d1 == 0x51 && grid.shiftHeld()) { grid.onStopImmediate(now, ps, link, audio); return; }
-                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { AudioThread::savePerformance(grid.performanceControls(ps, audio ? audio->sampler() : nullptr)); return; }
+                if (type == 0x90 && d2 > 0 && d1 == kApcBtnRec) { grid.onRecPress(ps, audio); return; }
                 if (d1 == 0x5B) {
                     if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }
                     if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); return; }

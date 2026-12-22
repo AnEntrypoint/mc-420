@@ -215,6 +215,15 @@ public:
         m_top = src.m_top;
     }
 
+    void swap(PoolTrack& other) {
+        std::swap(m_pool, other.m_pool);
+        std::swap(m_map, other.m_map);
+        std::swap(m_maxSamples, other.m_maxSamples);
+        std::swap(m_slots, other.m_slots);
+        std::swap(m_held, other.m_held);
+        std::swap(m_top, other.m_top);
+    }
+
     void releaseOutside(int firstSample, int endSample) {
         if (!m_map || m_held == 0) return;
         const int keepFirst = firstSample < 0 ? 0 : firstSample >> SamplePool::kChunkShift;

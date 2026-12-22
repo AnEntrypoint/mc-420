@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -151,6 +152,91 @@ private:
 
 inline uint32_t storedFrames(const LoopEngine::StoredTake& take) {
     return (uint32_t)std::max((int)take.wlen, take.tailEnd + 1);
+}
+
+class WavReader {
+public:
+    explicit WavReader(const std::string& path) : m_file(fopen(path.c_str(), "rb")) { m_ok = m_file && header(); }
+    WavReader(const WavReader&) = delete;
+    WavReader& operator=(const WavReader&) = delete;
+    ~WavReader() { if (m_file) fclose(m_file); }
+
+    bool ok() const { return m_ok; }
+    bool floats() const { return m_format == 3 && m_bits == 32; }
+    bool integers() const { return m_format == 1 && m_bits == 16; }
+    int sampleRate() const { return (int)m_rate; }
+    uint32_t frames() const { return m_dataBytes / (m_bits / 8u); }
+
+    bool readInto(PoolTrack& track, float gain) {
+        uint8_t raw[4096];
+        float samples[sizeof raw / 2];
+        const uint32_t width = m_bits / 8u, total = frames();
+        for (uint32_t done = 0; done < total;) {
+            const uint32_t run = std::min<uint32_t>(total - done, (uint32_t)sizeof raw / width);
+            if (fread(raw, width, run, m_file) != run) return false;
+            for (uint32_t i = 0; i < run; i++) {
+                if (floats()) {
+                    std::memcpy(&samples[i], raw + i * 4u, 4);
+                    if (!std::isfinite(samples[i])) return false;
+                    samples[i] *= gain;
+                } else {
+                    const float v = (float)(int16_t)(raw[i * 2u] | raw[i * 2u + 1u] << 8);
+                    samples[i] = gain == 1.0f ? v : std::clamp(std::round(v * gain), -32768.0f, 32767.0f);
+                }
+            }
+            if (track.writeRange((int)done, samples, (int)run) != 0) return false;
+            done += run;
+        }
+        return true;
+    }
+
+private:
+    uint32_t little(const uint8_t* p, int bytes) const {
+        uint32_t v = 0;
+        for (int i = 0; i < bytes; i++) v |= (uint32_t)p[i] << (8 * i);
+        return v;
+    }
+
+    bool header() {
+        uint8_t h[16];
+        if (fread(h, 1, 12, m_file) != 12 || std::memcmp(h, "RIFF", 4) != 0 || std::memcmp(h + 8, "WAVE", 4) != 0) return false;
+        while (fread(h, 1, 8, m_file) == 8) {
+            const uint32_t size = little(h + 4, 4);
+            if (std::memcmp(h, "data", 4) == 0) {
+                m_dataBytes = size;
+                return (floats() || integers()) && m_channels == 1;
+            }
+            uint32_t skip = size + (size & 1u);
+            if (std::memcmp(h, "fmt ", 4) == 0) {
+                if (size < 16 || fread(h, 1, 16, m_file) != 16) return false;
+                m_format = little(h, 2);
+                m_channels = little(h + 2, 2);
+                m_rate = little(h + 4, 4);
+                m_bits = little(h + 14, 2);
+                skip -= 16;
+            }
+            if (fseek(m_file, (long)skip, SEEK_CUR) != 0) return false;
+        }
+        return false;
+    }
+
+    FILE* m_file;
+    bool m_ok = false;
+    uint32_t m_format = 0, m_channels = 0, m_rate = 0, m_bits = 16, m_dataBytes = 0;
+};
+
+inline bool readClip(const std::string& path, int sampleRate, float gain, Sampler::Clip& out) {
+    out.clear();
+    WavReader in(path);
+    if (!in.ok() || !in.integers() || in.sampleRate() != sampleRate) return false;
+    if (in.frames() < 1 || in.frames() > (uint32_t)out.track.maxSamples()) return false;
+    if (!in.readInto(out.track, gain)) {
+        out.clear();
+        return false;
+    }
+    out.len = (int)in.frames();
+    out.loaded = true;
+    return true;
 }
 
 inline uint64_t clipFileBytes(const Sampler::Clip& clip) {

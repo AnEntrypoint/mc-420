@@ -1098,7 +1098,27 @@ static void* worker(void*) {
             float masterLenVal = 0.0f;
             int masterLooper = 0;
             float recordedBpmVal = 0.0f;
+            AdoptStep adoption = AdoptStep::None;
             if (g_params) {
+                if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
+                    adoption = store->adoptBlock(loopEngine, g_sampler, N);
+                    if (adoption == AdoptStep::Adopted) {
+                        const PerformanceControls& loaded = store->loadedControls();
+                        const LooperParamSlots& slots = store->looperSlots();
+                        for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
+                            const uint32_t bit = 1u << lp;
+                            g_params->setBySlot(slots.volume[lp], loaded.volume[lp]);
+                            g_params->setBySlot(slots.sidechain[lp], loaded.sidechain & bit ? 1.0f : 0.0f);
+                            g_params->setBySlot(slots.latencyBias[lp], 0.0f);
+                            g_params->setBySlot(slots.play[lp], loaded.playing & bit ? 1.0f : 0.0f);
+                        }
+                        g_params->setBySlot(recordedBpmSlot, (float)loaded.bpm);
+                        g_params->setBySlot(recordedBeatsSlot, (float)loaded.beats);
+                        g_params->setBySlot(masterLooperSlot, 0.0f);
+                        g_params->setBySlot(masterLenSlot, (float)loaded.masterLen);
+                        store->releaseAdopted();
+                    }
+                }
                 if (resolvedControlsForCount != g_params->count) {
                     resolvedControls.clear();
                     g_params->forEach([&](const std::string& target, int slotIdx){
@@ -1162,7 +1182,7 @@ static void* worker(void*) {
                     }
                 }
                 bool clearAllHeld = g_params->getBySlot(clearAllSlot) > 0.5f;
-                clearAllNow = clearAllHeld ? 1.0f : 0.0f;
+                clearAllNow = clearAllHeld || adoption == AdoptStep::Fading ? 1.0f : 0.0f;
                 if (clearAllHeld) {
                     g_params->setBySlot(masterLenSlot, 0.0f);
                     g_params->setBySlot(recordedBpmSlot, 0.0f);
@@ -1239,6 +1259,12 @@ static void* worker(void*) {
                         g_telem.looperHasContent[lp] = false;
                     }
                 }
+            }
+            if (adoption == AdoptStep::Adopted) {
+                armSampleOfLooper[0] = audioSampleCount;
+                timespec startTs{};
+                clock_gettime(CLOCK_MONOTONIC_RAW, &startTs);
+                armMonoOfLooper[0] = (int64_t)startTs.tv_sec * 1000000 + startTs.tv_nsec / 1000;
             }
             g_telem.monitorMode = g_params && monitorFoldVal > 0.5f;
             g_telem.glitchEngaged = g_params && microrepeatDivVal > 0.5f;
@@ -1336,7 +1362,7 @@ static void* worker(void*) {
                 static bool awaitingImposeRebase = false;
                 static int imposeRebaseSeqAtRequest = 0;
                 static double prevMasterLen = 0.0;
-                bool masterJustCreated = (prevMasterLen <= 0.0f && masterLen > 0.0f);
+                bool masterJustCreated = masterLen > 0.0f && (prevMasterLen <= 0.0f || adoption == AdoptStep::Adopted);
                 prevMasterLen = masterLen;
                 if (masterJustCreated) {
                     const int64_t pressSample = armSampleOfLooper[masterLooper];
@@ -2068,10 +2094,7 @@ NoteSequencer* AudioThread::sequencer() const {
 Lv2Host* AudioThread::homeFx() const { return g_homeFx.load(std::memory_order_acquire); }
 UsbRecorder* AudioThread::usbRecorder() const { return g_usbRecorder; }
 
-bool AudioThread::savePerformance(const PerformanceControls& controls) {
-    PerformanceStore* const store = g_performanceStore.load(std::memory_order_acquire);
-    return store && store->save(controls);
-}
+PerformanceStore* AudioThread::performances() { return g_performanceStore.load(std::memory_order_acquire); }
 void AudioThread::setLatencyTrim(int samples) { g_liveLatencyTrimSamples.store(samples, std::memory_order_relaxed); }
 bool AudioThread::dumpDebugTap(const char* path) { return g_debugTap.dump(path); }
 

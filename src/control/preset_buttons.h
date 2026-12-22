@@ -108,6 +108,18 @@ public:
         return soonest;
     }
 
+    void restore(int p, bool hasArrangement, uint32_t mask, bool hasState, int drum) {
+        if (!valid(p)) return;
+        Slot s;
+        s.held = m_slot[p].held;
+        s.spent = true;
+        s.hasArrangement = hasArrangement && mask != 0;
+        s.mask = s.hasArrangement ? mask : 0;
+        s.hasState = hasState;
+        s.drum = hasState ? -1 : drum;
+        m_slot[p] = s;
+    }
+
     void forgetLooper(int looper) {
         const uint32_t bit = 1u << looper;
         for (Slot& s : m_slot) {

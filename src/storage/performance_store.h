@@ -10,7 +10,9 @@
 
 #include "../control/sampler_sound.h"
 #include "../dsp/loop_engine.h"
+#include "../dsp/note_pattern.h"
 #include "performance_audio.h"
+#include "performance_files.h"
 #include "save_status.h"
 
 namespace aloop {
@@ -26,10 +28,20 @@ struct ButtonContent {
     SamplerSound sound;
 };
 
+struct LooperParamSlots {
+    int play[LoopEngine::kLoopers];
+    int volume[LoopEngine::kLoopers];
+    int sidechain[LoopEngine::kLoopers];
+    int latencyBias[LoopEngine::kLoopers];
+};
+
 struct PerformanceControls {
+    static constexpr int kCurrentPattern = kPerformanceButtons;
+    std::vector<NotePattern> patterns;
     double bpm = 0.0;
     double beats = 0.0;
     long masterLen = 0;
+    uint32_t loops = 0;
     uint32_t playing = 0;
     uint32_t sidechain = 0;
     float volume[LoopEngine::kLoopers] = {};
@@ -43,6 +55,10 @@ struct SavedPerformance {
     int button = -1;
 };
 
+enum class PerformanceLoad : uint8_t { Idle, Reading, Ready, Fading, Adopted, Failed };
+enum class AdoptStep : uint8_t { None, Fading, Adopted };
+
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound);
 std::vector<SavedPerformance> listPerformances(const std::string& mountPoint);
 int buttonForNewPerformance(const std::vector<SavedPerformance>& saved);
 
@@ -55,6 +71,19 @@ public:
     void captureBlock(const LoopEngine& loops, const Sampler* sampler, double masterPhase);
 
     PerformanceSave state() const { return m_state.load(std::memory_order_acquire); }
+    void refreshList();
+    uint32_t savedButtons() const { return m_savedButtons.load(std::memory_order_acquire); }
+    bool load(int button);
+    bool remove(int button);
+    PerformanceLoad loadState() const { return m_load.load(std::memory_order_acquire); }
+    int requestedButton() const { return m_requestedButton; }
+    const PerformanceControls& loadedControls() const { return m_snapshot->controls; }
+    void adopt(const LooperParamSlots& slots);
+    const LooperParamSlots& looperSlots() const { return m_looperSlots; }
+    void acknowledgeFailedLoad();
+    void releaseAdopted();
+    AdoptStep adoptBlock(LoopEngine& loops, Sampler* sampler, int frames);
+
     SaveStatus status() const { return SaveStatus{ state(), m_progress.permille(), m_attempts.load(std::memory_order_relaxed) }; }
 
 private:
@@ -80,6 +109,17 @@ private:
 
     static constexpr uint32_t kWriteRequested = 1u;
     static constexpr uint32_t kStopRequested = 2u;
+    static constexpr uint32_t kListRequested = 4u;
+    static constexpr uint32_t kLoadRequested = 8u;
+    static constexpr uint32_t kRemoveRequested = 16u;
+    static constexpr uint32_t kReleaseRequested = 32u;
+    static constexpr int kLongestFadeFrames = 960;
+
+    bool busy() const { return status().running() || loadState() != PerformanceLoad::Idle || m_removing.load(std::memory_order_acquire); }
+    void listSaved();
+    std::string folderOnButton(int button) const;
+    bool readPerformance(const std::string& folder);
+    bool readTake(const std::string& folder, const JsonValue& entry);
 
     bool beginCapture(const LoopEngine& loops, double masterPhase);
     void signalWorker(uint32_t flag);
@@ -89,12 +129,20 @@ private:
     uint64_t bytesToWrite() const;
     bool writePerformance();
     bool writeLoops(const std::string& folder, std::string& manifest);
-    bool writeKit(const std::string& folder, const Sampler::Bank& bank, const SamplerSound& sound);
+    bool writeKit(const std::string& folder, const Sampler::Bank& bank, const SamplerSound& sound, int pattern);
+    bool readPattern(const std::string& folder, int pattern);
     std::string manifestHead(long order, int button) const;
 
     std::string m_mountPoint;
     int m_sampleRate;
     std::unique_ptr<Snapshot> m_snapshot;
+    std::vector<SavedPerformance> m_saved;
+    std::atomic<uint32_t> m_savedButtons{0};
+    std::atomic<PerformanceLoad> m_load{PerformanceLoad::Idle};
+    std::atomic<bool> m_removing{false};
+    int m_requestedButton = -1;
+    LooperParamSlots m_looperSlots{};
+    int m_fadeFrames = 0;
     int m_step = -1;
     int64_t m_settleFramesLeft = 0;
     SaveProgress m_progress;

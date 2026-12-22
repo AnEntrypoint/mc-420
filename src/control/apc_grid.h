@@ -6,6 +6,7 @@
 #include <cstdio>
 #include "midi.h"
 #include "preset_buttons.h"
+#include "performance_buttons.h"
 #include "input_routing.h"
 #include "play_pads.h"
 #include "../dsp/sampler/sampler.h"
@@ -234,6 +235,10 @@ public:
     bool guitarFxHeldConsumedByLooper() const { return m_guitarFxConsumedByLooperPress; }
 
     PerformanceControls performanceControls(ParamStore& ps, const Sampler* sampler) const;
+    void onRecPress(ParamStore& ps, AudioThread* audio);
+    uint32_t savedPerformances() const { return m_savedPerformances; }
+    int loadingPerformance() const { return m_loadingPerformance; }
+    unsigned failedLoads() const { return m_failedLoads; }
 
     bool looperHasContent(int looper) const { return m_looperHasContent[looper]; }
     bool looperPlaying(int looper) const { return m_looperPlaying[looper]; }
@@ -285,6 +290,16 @@ private:
     bool m_localTransportRunning = false;
 
     PresetButtons m_presets;
+    PerformanceButtons m_performanceButtons;
+    uint32_t m_savedPerformances = 0;
+    int m_loadingPerformance = -1;
+    unsigned m_failedLoads = 0;
+    bool m_saveWaitsForPattern = false;
+    bool m_looperKeepsBias[kLooperCount] = {};
+    void followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio);
+    void savePerformance(ParamStore& ps, AudioThread* audio, const NotePattern* livePattern);
 
     uint8_t m_microRepeatDiv = 0;
     bool m_shift = false;
