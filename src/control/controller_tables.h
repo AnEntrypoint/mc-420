@@ -317,6 +317,34 @@ constexpr RowTable buildSmk37() {
 }
 inline constexpr RowTable kSmk37Rows = buildSmk37();
 
+enum Smk37OpenPads : uint8_t { kSmk37OpenLoopers, kSmk37OpenPerform, kSmk37OpenArrange, kSmk37OpenPadTracks };
+constexpr int8_t kSmk37OpenKeysChannel = 4;
+constexpr int8_t kSmk37OpenPadChannels[kSmk37OpenPadTracks] = { 9, 6, 5 };
+constexpr int kSmk37OpenFaderCount = 4;
+constexpr int8_t kSmk37OpenFaderChannels[kSmk37OpenFaderCount] = { 4, 5, 6, 9 };
+constexpr uint8_t kSmk37OpenFirstPadNote = 48;
+constexpr uint8_t kSmk37OpenFirstSoundPadNote = kSmk37OpenFirstPadNote + 2 * 12;
+constexpr uint8_t kSmk37OpenTrackVolumeCc = 7;
+
+constexpr RowTable buildSmk37Open() {
+    RowTable t{};
+    t.add(keys(kSmk37OpenKeysChannel));
+    for (int pad = 0; pad < kSmk37PadCount; pad++) {
+        const uint8_t note = (uint8_t)(kSmk37OpenFirstPadNote + pad);
+        t.add(padVel(kSmk37OpenPadChannels[kSmk37OpenLoopers], note, apcLooper(pad), Led::None));
+        t.add(padNote(kSmk37OpenPadChannels[kSmk37OpenPerform], note, kSmk37PadActions[kSmk37Perform - kSmk37Perform][pad], Led::None));
+        t.add(padNote(kSmk37OpenPadChannels[kSmk37OpenArrange], note, kSmk37PadActions[kSmk37Arrange - kSmk37Perform][pad], Led::None));
+        for (const int8_t channel : kSmk37OpenPadChannels)
+            t.add(padNote(channel, (uint8_t)(kSmk37OpenFirstSoundPadNote + pad), kSmk37PadActions[kSmk37Sound - kSmk37Perform][pad], Led::None));
+    }
+    for (int k = 0; k < kSmk37OpenFaderCount; k++) t.add(ccTo(kSmk37OpenFaderChannels[k], kSmk37OpenTrackVolumeCc, fxSlot(k)));
+    t.add(ccTo(kSmk37OpenKeysChannel, kSustainCc, kSustainCc));
+    t.add(bendTo(kSmk37OpenKeysChannel, kApcAbsolutePitchCc));
+    t.add(ccTo(kSmk37OpenKeysChannel, 1, kApcSynthModulationCc));
+    return t;
+}
+inline constexpr RowTable kSmk37OpenRows = buildSmk37Open();
+
 constexpr RowTable buildLpd8() {
     RowTable t{};
     t.add(padRange(0, 36, 39, apcLooper(0), Led::None));

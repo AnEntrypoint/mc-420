@@ -153,7 +153,13 @@ struct ControllerProfile {
     bool witnessed;
     const char* layout;
     size_t (*sysexReply)(const uint8_t* in, size_t n, uint8_t* out, size_t cap) = nullptr;
+    bool playsItsOwnSequence = false;
 };
+
+constexpr uint8_t kTransportStart = 0xFA;
+constexpr uint8_t kTransportContinue = 0xFB;
+constexpr uint8_t kTransportStop = 0xFC;
+constexpr bool isTransportByte(uint8_t b) { return b >= kTransportStart && b <= kTransportStop; }
 
 constexpr bool isNoteType(uint8_t t) { return t == kNoteOn || t == kNoteOff; }
 
@@ -211,6 +217,7 @@ public:
     int pageCount() const { return pageCount_; }
     void resumePage(int page) { if (page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
+    void noteItsTransport(uint8_t transportByte) { itsSequencePlays_ = transportByte != kTransportStop; }
     int slotCount() const { return slotCount_; }
 
     int map(const MidiMsg& in, MidiMsg* out) {
@@ -230,6 +237,7 @@ public:
             const bool rangeIsD1 = row.inType != kPitchBend && row.inType != kChannelPressure && row.inType != kProgramChange;
             if (rangeIsD1 && (in.d1 < row.inFirst || in.d1 > row.inLast)) continue;
             const int k = rangeIsD1 ? in.d1 - row.inFirst : 0;
+            if (mayBeItsSequence(row)) return 0;
             if (held) *held = (int16_t)(pressed && rowIsButton(row) ? (int)r : -1);
             return apply(row, r, k, in, out);
         }
@@ -297,9 +305,14 @@ private:
     uint8_t slotRow_[kMaxLedSlots] = {};
     uint8_t slotOffset_[kMaxLedSlots] = {};
     bool pressed_[kMaxLedSlots] = {};
+    bool itsSequencePlays_ = false;
     uint16_t sent_[kMaxLedSlots];
     uint16_t rawSent_[128];
     unsigned sysexBudget_ = 0xFFFF;
+
+    bool mayBeItsSequence(const ProfileRow& row) const {
+        return p_.playsItsOwnSequence && itsSequencePlays_ && isNoteType(row.inType);
+    }
 
     int slotFor(size_t r, int k) const {
         if (p_.rows[r].led == Led::None) return -1;

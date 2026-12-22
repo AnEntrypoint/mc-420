@@ -2387,3 +2387,17 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Evidence.** `test/round-trip-hold`; archive#silent-usb-gaps-2026-12-22.
 
 **Rejected.** Leaving the delay as a cushion against the next stall (the owner wants the delay flat). Dropping capture frames (the loops would stay late against real time). A deeper ring (ADR-100).
+
+## ADR-156 — On SMK37 OPEN the track is the switch between the keyboard and the MC-420 (2026-12-23)
+
+**Decision.** M-VAVE's open firmware gets its own profile beside the factory one, chosen by the names "SMK37 (Pro|Elite) Open" or USB id 3654:7756. Its tracks 1 to 4 stay its own and are ignored. Track 5 carries keys, wheels and pedal; pads on track 8 are loopers, 7 perform, 6 arrange, and two octaves up sound; the faders of tracks 5 to 8 are dials 1 to 4. No passkey is tried by default and nothing is sent to it.
+
+**Why.** Its knobs and buttons send no MIDI, and it has no message for its lights. SHIFT + a pad moves the keys to a track in one gesture, its screen shows the track, held notes end on their old channel, and its factory projects leave tracks 6 to 8 empty.
+
+**Its sequencer.** Pattern notes use the channels of the keys and pads, and SEQ OUT is on by default. Between its Start or Continue and its Stop the profile takes no new note from it (`ControllerSurface::noteItsTransport`); releases still pass. Clock, transport and song position never become a message, so they reach neither Link nor the KO.
+
+**No clock to it yet.** It follows a clock only in its MIDI clock mode, where it stops sending transport, so its pattern notes could no longer be told apart with SEQ OUT on. With SEQ OUT off and its own clock, a Start would run it at its own tempo. The clock comes with the MC-420 mode in its firmware.
+
+**Evidence.** controller-profile-harness `smk37Open`, test/ble-midi. Read from the source of V01; the USB id, names and pairing constants from its prebuilt library. Not checked on a keyboard.
+
+**Rejected.** The keys on track 1 (its patterns are there, and the keyboard would have no track to itself). Telling pattern notes by their place on the clock (it would drop a player who is on the beat).

@@ -552,6 +552,122 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | pitch bend ch any | absolute pitch |
 | all | cc 1 ch any | synth modulation |
 
+## M-VAVE SMK37 OPEN
+
+- USB id: 3654:7756
+- card name match: SMK37 Open|SMK37 Pro Open|SMK37 Elite Open
+- port: 0
+- layout: SMK-37 PRO and ELITE on M-VAVE's open firmware, over USB and Bluetooth: tracks 1 to 4 stay the keyboard's own; track 5 keys, wheels and pedal; the pads on track 8 loopers 1-16, 7 perform, 6 arrange, OCT + twice sound; faders of tracks 5-8 = FX slots 1-4
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 5 | keys 0-127 |
+| all | note 48 ch 10 | looper 1 |
+| all | note 48 ch 7 | looper 17 |
+| all | note 48 ch 6 | preset 1 |
+| all | note 72 ch 10 | Dub FX bank |
+| all | note 72 ch 7 | Dub FX bank |
+| all | note 72 ch 6 | Dub FX bank |
+| all | note 49 ch 10 | looper 2 |
+| all | note 49 ch 7 | looper 18 |
+| all | note 49 ch 6 | preset 3 |
+| all | note 73 ch 10 | Guitar FX bank |
+| all | note 73 ch 7 | Guitar FX bank |
+| all | note 73 ch 6 | Guitar FX bank |
+| all | note 50 ch 10 | looper 3 |
+| all | note 50 ch 7 | looper 19 |
+| all | note 50 ch 6 | preset 5 |
+| all | note 74 ch 10 | LofiFx / granulator |
+| all | note 74 ch 7 | LofiFx / granulator |
+| all | note 74 ch 6 | LofiFx / granulator |
+| all | note 51 ch 10 | looper 4 |
+| all | note 51 ch 7 | looper 20 |
+| all | note 51 ch 6 | preset 7 |
+| all | note 75 ch 10 | gate mod |
+| all | note 75 ch 7 | gate mod |
+| all | note 75 ch 6 | gate mod |
+| all | note 52 ch 10 | looper 5 |
+| all | note 52 ch 7 | stop all |
+| all | note 52 ch 6 | preset 9 |
+| all | note 76 ch 10 | stop all |
+| all | note 76 ch 7 | stop all |
+| all | note 76 ch 6 | stop all |
+| all | note 53 ch 10 | looper 6 |
+| all | note 53 ch 7 | live pitch engage |
+| all | note 53 ch 6 | sample rec |
+| all | note 77 ch 10 | quant mode |
+| all | note 77 ch 7 | quant mode |
+| all | note 77 ch 6 | quant mode |
+| all | note 54 ch 10 | looper 7 |
+| all | note 54 ch 7 | clear all |
+| all | note 54 ch 6 | clear all |
+| all | note 78 ch 10 | clear all |
+| all | note 78 ch 7 | clear all |
+| all | note 78 ch 6 | clear all |
+| all | note 55 ch 10 | looper 8 |
+| all | note 55 ch 7 | SHIFT |
+| all | note 55 ch 6 | SHIFT |
+| all | note 79 ch 10 | SHIFT |
+| all | note 79 ch 7 | SHIFT |
+| all | note 79 ch 6 | SHIFT |
+| all | note 56 ch 10 | looper 9 |
+| all | note 56 ch 7 | microrepeat 1/1 |
+| all | note 56 ch 6 | preset 2 |
+| all | note 80 ch 10 | play mode |
+| all | note 80 ch 7 | play mode |
+| all | note 80 ch 6 | play mode |
+| all | note 57 ch 10 | looper 10 |
+| all | note 57 ch 7 | microrepeat 1/2 |
+| all | note 57 ch 6 | preset 4 |
+| all | note 81 ch 10 | parameters |
+| all | note 81 ch 7 | parameters |
+| all | note 81 ch 6 | parameters |
+| all | note 58 ch 10 | looper 11 |
+| all | note 58 ch 7 | microrepeat 1/4 |
+| all | note 58 ch 6 | preset 6 |
+| all | note 82 ch 10 | input 1 route |
+| all | note 82 ch 7 | input 1 route |
+| all | note 82 ch 6 | input 1 route |
+| all | note 59 ch 10 | looper 12 |
+| all | note 59 ch 7 | microrepeat 1/8 |
+| all | note 59 ch 6 | preset 8 |
+| all | note 83 ch 10 | input 2 route |
+| all | note 83 ch 7 | input 2 route |
+| all | note 83 ch 6 | input 2 route |
+| all | note 60 ch 10 | looper 13 |
+| all | note 60 ch 7 | microrepeat 1/16 |
+| all | note 60 ch 6 | preset 10 |
+| all | note 84 ch 10 | metronome / shuffle 1 |
+| all | note 84 ch 7 | metronome / shuffle 1 |
+| all | note 84 ch 6 | metronome / shuffle 1 |
+| all | note 61 ch 10 | looper 14 |
+| all | note 61 ch 7 | half speed |
+| all | note 61 ch 6 | drum rec |
+| all | note 85 ch 10 | shuffle 2 |
+| all | note 85 ch 7 | shuffle 2 |
+| all | note 85 ch 6 | shuffle 2 |
+| all | note 62 ch 10 | looper 15 |
+| all | note 62 ch 7 | double speed |
+| all | note 62 ch 6 | tap tempo |
+| all | note 86 ch 10 | shuffle 3 |
+| all | note 86 ch 7 | shuffle 3 |
+| all | note 86 ch 6 | shuffle 3 |
+| all | note 63 ch 10 | looper 16 |
+| all | note 63 ch 7 | save to USB |
+| all | note 63 ch 6 | KO start/stop |
+| all | note 87 ch 10 | shuffle 4 |
+| all | note 87 ch 7 | shuffle 4 |
+| all | note 87 ch 6 | shuffle 4 |
+| all | cc 7 ch 5 | FX slot 1 |
+| all | cc 7 ch 6 | FX slot 2 |
+| all | cc 7 ch 7 | FX slot 3 |
+| all | cc 7 ch 10 | FX slot 4 |
+| all | cc 64 ch 5 | sustain |
+| all | pitch bend ch 5 | absolute pitch |
+| all | cc 1 ch 5 | synth modulation |
+
 ## LPD8
 
 - USB id: 09e8:0075
