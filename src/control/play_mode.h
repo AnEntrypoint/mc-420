@@ -3,6 +3,7 @@
 
 #include "../dsp/note_pattern.h"
 
+#include <climits>
 #include <cstdint>
 
 namespace aloop {
@@ -12,19 +13,40 @@ constexpr int kApcParametersPadNote = 38;
 constexpr unsigned kPlayDoubleTapMs = 400;
 constexpr float kPlayPositionLightBeats = 0.25f;
 
-class DoubleTap {
+class DeliberateDoubleTap {
 public:
-    bool press(unsigned nowMs) {
-        const bool second = m_armed && nowMs - m_lastMs <= kPlayDoubleTapMs;
-        m_armed = !second;
+    void press(unsigned nowMs) {
+        if (completedBy(nowMs)) m_owed = true;
+        m_taps = m_taps > 0 && nowMs - m_lastMs <= kPlayDoubleTapMs ? m_taps + 1 : 1;
         m_lastMs = nowMs;
-        return second;
     }
-    void forget() { m_armed = false; }
+    bool due(unsigned nowMs) {
+        if (completedBy(nowMs)) {
+            m_taps = 0;
+            m_owed = false;
+            return true;
+        }
+        const bool owed = m_owed;
+        m_owed = false;
+        return owed;
+    }
+    unsigned msUntilDue(unsigned nowMs) const {
+        if (m_owed) return 0;
+        if (m_taps != 2) return UINT_MAX;
+        const unsigned since = nowMs - m_lastMs;
+        return since <= kPlayDoubleTapMs ? kPlayDoubleTapMs + 1 - since : 0;
+    }
+    void forget() {
+        m_taps = 0;
+        m_owed = false;
+    }
 
 private:
+    bool completedBy(unsigned nowMs) const { return m_taps == 2 && nowMs - m_lastMs > kPlayDoubleTapMs; }
+
     unsigned m_lastMs = 0;
-    bool m_armed = false;
+    int m_taps = 0;
+    bool m_owed = false;
 };
 
 enum class PlayLight : uint8_t { Off, Red, Yellow, Green, RedBlink, YellowBlink, GreenBlink };
@@ -36,7 +58,6 @@ struct PatternView {
 };
 
 enum class PlayModePress : uint8_t { Resume, Change };
-enum class ParametersPress : uint8_t { TogglePage, Clear };
 
 class PlayControls {
 public:
@@ -50,15 +71,13 @@ public:
         return PlayModePress::Change;
     }
 
-    ParametersPress pressParameters(unsigned nowMs) {
-        if (m_parametersTap.press(nowMs)) {
-            m_page = m_pageBeforeTap;
-            return ParametersPress::Clear;
-        }
-        m_pageBeforeTap = m_page;
+    void pressParameters(unsigned nowMs) {
+        m_parametersTap.press(nowMs);
         m_page = !m_page;
-        return ParametersPress::TogglePage;
     }
+    bool parametersClearDue(unsigned nowMs) { return m_parametersTap.due(nowMs); }
+    unsigned msUntilParametersClear(unsigned nowMs) const { return m_parametersTap.msUntilDue(nowMs); }
+    void forgetParametersTaps() { m_parametersTap.forget(); }
 
     int page(bool patternExists) const {
         if (m_mode == PlayMode::Repeat) return kArpPage;
@@ -86,8 +105,7 @@ public:
 private:
     PlayMode m_mode = PlayMode::Free;
     bool m_page = false;
-    bool m_pageBeforeTap = false;
-    DoubleTap m_parametersTap;
+    DeliberateDoubleTap m_parametersTap;
 };
 
 }

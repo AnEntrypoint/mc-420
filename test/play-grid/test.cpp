@@ -1,4 +1,7 @@
 #include "apc_leds.h"
+#include "grid_dispatch.h"
+#include "input_edges.h"
+#include "looper_commands.h"
 #include "../../src/dsp/audio_thread.h"
 #include "../../src/dsp/sequencer_voices.h"
 #include "../../src/dsp/surge_synth.h"
@@ -10,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <initializer_list>
 #include <memory>
 #include <vector>
 
@@ -30,6 +34,8 @@ PerformanceStore* AudioThread::performances() { return nullptr; }
 int AudioThread::blockSizeSamples() const { return 64; }
 AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return {}; }
 Sampler* AudioThread::sampler() const { return g_testSampler; }
+SurgeSynth* AudioThread::synth() const { return nullptr; }
+Lv2Host* AudioThread::homeFx() const { return nullptr; }
 void LinkBridge::imposeTempo(double) {}
 void LinkBridge::resetTempoAuthority() {}
 void LinkBridge::setLocalTransportPlaying(bool) {}
@@ -39,6 +45,7 @@ bool PerformanceStore::save(const PerformanceControls&) { return false; }
 void PerformanceStore::refreshList() {}
 bool PerformanceStore::load(int) { return false; }
 bool PerformanceStore::remove(int) { return false; }
+bool PerformanceStore::restoreRemoved() { return false; }
 void PerformanceStore::adopt(const LooperParamSlots&) {}
 void PerformanceStore::acknowledgeFailedLoad() {}
 Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string&) const { return {}; }
@@ -51,8 +58,16 @@ constexpr int kStateButton = 0;
 constexpr int kKnobCc[8] = { 48, 49, 50, 51, 54, 55, 57, 53 };
 constexpr double kBeatFrames = 24000.0;
 
+constexpr int kPlayButton = 0x5B;
+constexpr int kSampleButton = 65;
+float g_noTelemetry[kLooperCount] = {};
+
 struct Desk {
     std::unique_ptr<ParamStore> params = std::make_unique<ParamStore>();
+    InputEdges edges;
+    int source = edges.open();
+    AudioThread* via = nullptr;
+    std::vector<LooperCommand> commands;
     std::unique_ptr<Sampler> sampler = std::make_unique<Sampler>();
     std::unique_ptr<SequencerVoices> voices = std::make_unique<SequencerVoices>();
     std::unique_ptr<ApcGrid> grid;
@@ -68,6 +83,11 @@ struct Desk {
         ApcGrid::bindAll(*params);
         grid = std::make_unique<ApcGrid>();
         g_testSampler = sampler.get();
+        via = &audio;
+        keptLoops().erased.store(0);
+        keptLoops().cleared.store(0);
+        collect();
+        commands.clear();
     }
     unsigned ms() const { return 10000u + (unsigned)(block * kFrames / 48); }
     double beat() const { return (double)block * kFrames / kBeatFrames; }
@@ -77,6 +97,8 @@ struct Desk {
         while (beat() < until - 1e-9) step();
     }
     void step() {
+        grid->pollHolds(ms(), GridTelemetry{ g_noTelemetry, g_noTelemetry, g_noTelemetry, 0.0f }, *params, nullptr, via);
+        collect();
         grid->followPattern(&voices->sequencer(), *params, sampler.get(), nullptr);
         float out[kFrames] = {};
         BeatSource now;
@@ -92,6 +114,69 @@ struct Desk {
         block++;
     }
     void wait(unsigned milliseconds) { run((double)milliseconds * 48.0 / kBeatFrames); }
+    void collect() {
+        LooperCommand c;
+        while (looperCommands().pop(c)) commands.push_back(c);
+    }
+    int sent(LooperCommand::Kind kind, int looper = -2) const {
+        int n = 0;
+        for (const LooperCommand& c : commands) n += c.kind == kind && (looper == -2 || c.looper == looper) ? 1 : 0;
+        return n;
+    }
+    void send(uint8_t type, uint8_t channel, int d1, int d2) {
+        const MidiMsg m{ type, channel, (uint8_t)d1, (uint8_t)d2 };
+        if (edges.admit(source, m)) dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, nullptr);
+        collect();
+        step();
+    }
+    void down(int note, uint8_t channel = 0) { send(kNoteOn, channel, note, 127); }
+    void up(int note, uint8_t channel = 0) { send(kNoteOff, channel, note, 0); }
+    void tap(int note) {
+        down(note);
+        wait(40);
+        up(note);
+    }
+    void tapsAt(int note, std::initializer_list<unsigned> offsets) {
+        const unsigned start = ms();
+        for (unsigned at : offsets) {
+            while (ms() < start + at) step();
+            tap(note);
+        }
+    }
+    void closeSource() {
+        grid->abandonGestures(ms());
+        edges.close(source, [this](const MidiMsg& m) { dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, nullptr); });
+        collect();
+        source = edges.open();
+    }
+    void recordLoop(int looper, unsigned lengthMs) {
+        tap(kApcLooperNote(looper));
+        wait(lengthMs);
+        tap(kApcLooperNote(looper));
+        wait(50);
+    }
+    bool loopsIntact(uint32_t mask) const {
+        for (int lp = 0; lp < kLooperCount; lp++)
+            if ((mask >> lp & 1u) && !grid->looperHasContent(lp)) return false;
+        return true;
+    }
+    float transposeGates() const {
+        float sum = 0.0f;
+        char name[24];
+        for (int v = 0; v < kTransposeVoices; v++) {
+            std::snprintf(name, sizeof name, "fx/xpose%d/gate", v);
+            sum += params->get(name);
+        }
+        return sum;
+    }
+    void makePattern() {
+        recordInto(0);
+        recordInto(-1);
+        pad(kApcPlayModePadNote);
+        pad(kApcPlayModePadNote);
+        key(48, 0.2);
+        run(1.0);
+    }
     void pad(int note) {
         grid->onPadPress(note, ms(), *params, nullptr, &audio);
         run(0.04);
@@ -161,6 +246,8 @@ void aDoubleTapEmptiesAllTwentyFive() {
     d.wait(100);
     d.drumButton();
     d.wait(50);
+    check(d.drums() == 25, "a double tap waits out its window before it clears");
+    d.wait(450);
     check(d.drums() == 0, "a double tap empties all 25 drums");
     check(d.sampler->playsNote(90), "the keys sample stays");
     d.loudest = 0.0;
@@ -210,7 +297,7 @@ void padsKeysAndDials() {
     d.pad(kApcParametersPadNote);
     d.wait(100);
     d.pad(kApcParametersPadNote);
-    d.wait(50);
+    d.wait(500);
     NotePattern defaults;
     resetPattern(defaults);
     check(std::memcmp(d.voices->sequencer().pattern().dial, defaults.dial, sizeof defaults.dial) == 0, "a double tap on the parameters pad restores all sixteen");
@@ -241,7 +328,7 @@ void padsKeysAndDials() {
     d.pad(kApcParametersPadNote);
     d.wait(100);
     d.pad(kApcParametersPadNote);
-    d.wait(50);
+    d.wait(500);
     d.strikes = 0;
     d.run(16.0);
     check(d.strikes == 0 && !d.grid->play().hasPattern(), "a double tap on the parameters pad empties the pattern");
@@ -255,6 +342,176 @@ void padsKeysAndDials() {
     d.strikes = 0;
     d.run(16.0);
     check(d.strikes == 0 && d.grid->play().hasPattern(), "stop all silences the pattern and keeps it");
+}
+
+void repeatedNoteOnsChangeNothing() {
+    Desk d;
+    d.makePattern();
+    for (int k = 0; k < Sampler::NUM_DRUM; k++) d.recordInto(k);
+    check(d.drums() == 25 && d.grid->play().hasPattern(), "repeats: 25 drums and a pattern to lose");
+    d.down(kDrumButton);
+    d.wait(150);
+    d.down(kDrumButton);
+    d.wait(60);
+    d.up(kDrumButton);
+    d.wait(600);
+    check(d.drums() == 25, "a repeated note-on 150 ms into a press of 66 clears no drum");
+    const bool pageBefore = d.grid->play().dialsOnPage();
+    d.down(kApcParametersPadNote);
+    d.wait(150);
+    d.down(kApcParametersPadNote);
+    d.wait(60);
+    d.up(kApcParametersPadNote);
+    d.wait(600);
+    d.run(2.0);
+    check(d.grid->play().hasPattern() && d.grid->play().dialsOnPage() != pageBefore, "a repeated note-on on pad 38 turns the page once and keeps the pattern");
+    d.down(kSampleButton);
+    d.step();
+    std::vector<int> in(kFrames, 4000);
+    for (int b = 0; b < 20; b++) d.sampler->captureBlock(in.data(), kFrames);
+    const int recorded = d.sampler->recLen();
+    d.wait(150);
+    d.down(kSampleButton);
+    d.step();
+    for (int b = 0; b < 20; b++) d.sampler->captureBlock(in.data(), kFrames);
+    check(d.sampler->recording() && d.sampler->recLen() == recorded + 20 * kFrames, "a repeated note-on on 65 does not restart the take");
+    d.up(kSampleButton);
+    d.wait(50);
+}
+
+void musicalRateTapsClearNothing() {
+    Desk d;
+    d.makePattern();
+    for (int k = 0; k < Sampler::NUM_DRUM; k++) d.recordInto(k);
+    d.tapsAt(kDrumButton, {0, 150, 300, 450});
+    d.wait(600);
+    check(d.drums() == 25, "taps on 66 at 0/150/300/450 ms clear no drum");
+    d.tapsAt(kApcParametersPadNote, {0, 150, 300, 450});
+    d.wait(600);
+    d.run(2.0);
+    check(d.grid->play().hasPattern(), "taps on pad 38 at 0/150/300/450 ms keep the pattern");
+    d.tapsAt(kDrumButton, {0, 150});
+    d.wait(600);
+    check(d.drums() == 0, "a clean double tap on 66 clears the drums");
+    d.tapsAt(kApcParametersPadNote, {0, 150});
+    d.wait(600);
+    d.run(2.0);
+    check(!d.grid->play().hasPattern(), "a clean double tap on pad 38 clears the pattern");
+    d.down(kApcBtnShift);
+    d.tap(kPlayButton);
+    d.up(kApcBtnShift);
+    d.run(2.0);
+    check(d.grid->play().hasPattern(), "SHIFT+PLAY brings the cleared pattern back");
+}
+
+void aClosedSourceLeavesNoGestureBehind() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    d.recordLoop(1, 2000);
+    check(d.loopsIntact(0b11), "two loops recorded");
+    d.commands.clear();
+    d.down(kApcLooperNote(0));
+    d.wait(200);
+    d.closeSource();
+    d.wait(1200);
+    check(d.sent(LooperCommand::Kind::Erase) == 0 && d.sent(LooperCommand::Kind::ClearAll) == 0 && d.loopsIntact(0b11),
+          "a source closed while a loop pad is held erases nothing by 1.2 s");
+    d.down(kApcBtnShift);
+    d.wait(200);
+    d.closeSource();
+    d.wait(1200);
+    check(!d.grid->shiftHeld() && d.commands.empty() && d.loopsIntact(0b11), "a source closed while SHIFT is held lets SHIFT go and pushes nothing");
+    d.down(kPlayButton);
+    check(d.sent(LooperCommand::Kind::ClearAll) == 1, "PLAY clears all on its press");
+    d.wait(200);
+    d.closeSource();
+    d.commands.clear();
+    d.recordLoop(2, 2000);
+    d.wait(1200);
+    check(d.sent(LooperCommand::Kind::Erase) == 0 && d.sent(LooperCommand::Kind::ClearAll) == 0 && d.loopsIntact(0b100)
+          && d.params->get("cmd/clearall") == 0.0f,
+          "a source closed while PLAY is held leaves no clear behind: the next loop stands at 1.2 s");
+}
+
+void loopPadGestures() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    d.commands.clear();
+    d.down(kApcLooperNote(0));
+    check(!d.grid->looperPlaying(0), "mute lands on the press");
+    d.wait(40);
+    d.up(kApcLooperNote(0));
+    d.down(kApcLooperNote(0));
+    check(d.grid->looperPlaying(0), "unmute lands on the press");
+    d.wait(40);
+    d.up(kApcLooperNote(0));
+    d.tap(kApcLooperNote(1));
+    d.wait(1500);
+    d.commands.clear();
+    d.down(kApcLooperNote(1));
+    d.wait(1200);
+    d.up(kApcLooperNote(1));
+    check(d.sent(LooperCommand::Kind::Erase) == 0 && d.sent(LooperCommand::Kind::Finish, 1) == 1 && d.loopsIntact(0b11),
+          "FINISH held for 1.2 s pushes no Erase");
+    d.down(kApcLooperNote(0));
+    d.wait(300);
+    d.tap(kApcLooperNote(1));
+    d.wait(900);
+    d.up(kApcLooperNote(0));
+    check(d.sent(LooperCommand::Kind::Erase) == 0 && d.loopsIntact(0b11), "another press during the hold cancels the erase");
+    const bool playingBefore = d.grid->looperPlaying(0);
+    d.down(kApcLooperNote(0));
+    d.wait(1100);
+    d.up(kApcLooperNote(0));
+    check(d.sent(LooperCommand::Kind::Erase, 0) == 1 && !d.grid->looperHasContent(0), "a plain mute press held 1 s erases the loop");
+    keptLoops().erased.store(1u);
+    d.down(kApcBtnShift);
+    d.down(kPlayButton);
+    check(d.sent(LooperCommand::Kind::Restore, 0) == 1 && d.grid->looperHasContent(0) && d.grid->looperPlaying(0) == playingBefore,
+          "SHIFT+PLAY after a hold erase restores that loop as it played before the press");
+    d.up(kPlayButton);
+    d.up(kApcBtnShift);
+    keptLoops().erased.store(0);
+}
+
+void shiftPlayUndoesClearAll() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    d.recordLoop(3, 2000);
+    d.tap(kApcLooperNote(3));
+    d.commands.clear();
+    d.tap(kPlayButton);
+    check(d.sent(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper) == 1 && !d.grid->looperHasContent(0) && !d.grid->looperHasContent(3),
+          "PLAY clears every loop");
+    keptLoops().cleared.store(0b1001u);
+    d.down(kApcBtnShift);
+    check(d.grid->undoAvailable() && d.padLight(kPlayButton) == kLedGreen, "under SHIFT the PLAY light shows an undo is there");
+    d.tap(kPlayButton);
+    check(d.sent(LooperCommand::Kind::Restore, LooperCommand::kEveryLooper) == 1, "SHIFT+PLAY after PLAY pushes Restore(every)");
+    check(d.loopsIntact(0b1001) && d.grid->looperPlaying(0) && !d.grid->looperPlaying(3) && d.params->get("cmd/master_len") > 0.0f,
+          "and the loops come back with their mutes and the master length");
+    d.up(kApcBtnShift);
+    keptLoops().cleared.store(0);
+    d.down(kApcBtnShift);
+    check(!d.grid->undoAvailable() && d.padLight(kPlayButton) == kLedOff, "the step is spent once used");
+    d.up(kApcBtnShift);
+}
+
+void keybedNoteOffsFollowTheirNoteOn() {
+    Desk d;
+    d.down(100, 1);
+    d.run(0.1);
+    check(d.transposeGates() == 1.0f, "a key with no sample opens a transpose gate");
+    d.down(kDrumButton);
+    d.run(0.1);
+    const uint32_t handled = d.sampler->handledEvents();
+    d.up(100, 1);
+    d.run(0.1);
+    check(d.transposeGates() == 0.0f && d.sampler->handledEvents() == handled + 1, "key down, 66 down, key up: EV_NOTE_OFF and the transpose gate closes");
+    d.up(kDrumButton);
 }
 
 }
@@ -311,6 +568,12 @@ int main() {
     theDrumButtonClearsOnADoubleTap();
     aDoubleTapEmptiesAllTwentyFive();
     padsKeysAndDials();
+    repeatedNoteOnsChangeNothing();
+    musicalRateTapsClearNothing();
+    aClosedSourceLeavesNoGestureBehind();
+    loopPadGestures();
+    shiftPlayUndoesClearAll();
+    keybedNoteOffsFollowTheirNoteOn();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
     return failures ? 1 : 0;
 }

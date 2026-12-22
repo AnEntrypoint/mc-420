@@ -37,9 +37,24 @@ public:
         else m_sequencer->setMode(m_controls.mode());
     }
     void pressParameters(unsigned nowMs) {
-        if (!m_sequencer) return;
-        if (m_controls.pressParameters(nowMs) == ParametersPress::Clear) m_sequencer->clear();
+        if (m_sequencer) m_controls.pressParameters(nowMs);
     }
+    bool followParameters(unsigned nowMs) {
+        if (!m_controls.parametersClearDue(nowMs) || !m_sequencer) return false;
+        clearKeepingUndo();
+        return true;
+    }
+    unsigned msUntilParametersClear(unsigned nowMs) const { return m_controls.msUntilParametersClear(nowMs); }
+    void forgetParametersTaps() { m_controls.forgetParametersTaps(); }
+    bool hasClearedPattern() const { return m_hasCleared; }
+    bool restoreClearedPattern() {
+        if (!m_hasCleared || !m_sequencer) return false;
+        m_hasCleared = false;
+        setLivePattern(m_state[(size_t)kCleared]);
+        return true;
+    }
+    void forgetClearedPattern() { m_hasCleared = false; }
+    void resumePattern() { if (m_sequencer) m_sequencer->resume(); }
     bool turnDial(int dial, float v01) {
         if (!m_controls.dialsOnPage() || !m_sequencer) return false;
         m_sequencer->moveDial(playLane(m_controls.page(hasPattern()), dial), v01);
@@ -129,10 +144,12 @@ public:
 
 private:
     static constexpr uint32_t kLiveBit = 1u << kStates;
+    static constexpr uint32_t kClearedBit = 1u << (kStates + 1);
     static constexpr int kIncoming = kStates;
+    static constexpr int kCleared = kStates + 1;
     static bool valid(int slot) { return slot >= 0 && slot < kStates; }
     static std::vector<NotePattern> emptyStates() {
-        std::vector<NotePattern> states((size_t)kStates + 1);
+        std::vector<NotePattern> states((size_t)kStates + 2);
         for (NotePattern& p : states) resetPattern(p);
         return states;
     }
@@ -143,8 +160,28 @@ private:
             m_live[0] = m_taken[0];
             m_liveReady = true;
         }
+        if (m_storing & kClearedBit) m_state[(size_t)kCleared] = m_taken[0];
         m_storing = 0;
+        if (m_clearAfterSnapshot) {
+            m_clearAfterSnapshot = false;
+            m_sequencer->clear();
+            m_hasCleared = true;
+        }
         return true;
+    }
+    void clearKeepingUndo() {
+        m_hasCleared = false;
+        if (m_loading >= 0) {
+            m_state[(size_t)kCleared] = m_state[(size_t)m_loading];
+            m_loading = -1;
+            m_sequencer->clear();
+            m_hasCleared = true;
+            return;
+        }
+        takeWaitingSnapshot();
+        m_storing |= kClearedBit;
+        m_clearAfterSnapshot = true;
+        m_sequencer->requestSnapshot();
     }
 
     NoteSequencer* m_sequencer = nullptr;
@@ -154,6 +191,8 @@ private:
     std::vector<NotePattern> m_taken = std::vector<NotePattern>(1);
     std::vector<NotePattern> m_live = std::vector<NotePattern>(1);
     bool m_liveReady = false;
+    bool m_clearAfterSnapshot = false;
+    bool m_hasCleared = false;
     uint32_t m_storing = 0;
     int m_loading = -1;
 };
