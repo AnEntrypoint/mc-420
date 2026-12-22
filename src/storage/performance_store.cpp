@@ -1,7 +1,6 @@
 #include "performance_store.h"
 
 #include "daw_projects.h"
-#include "performance_files.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -83,12 +82,58 @@ std::string soundJson(const SamplerSound& s) {
     return out;
 }
 
+float numberIn(const JsonValue& v, float fallback, float lo, float hi) { return std::clamp((float)v.number(fallback), lo, hi); }
+
+SamplerSound soundFrom(const JsonValue& v, const Sampler::Envelopes& usual) {
+    SamplerSound s;
+    s.envelopes = usual;
+    if (!v.isObject()) return s;
+    Sampler::Envelopes& e = s.envelopes;
+    float* const envelope[] = { &e.ampAttackMs, &e.ampDecayMs, &e.ampSustain, &e.ampReleaseMs,
+                                &e.filterAttackMs, &e.filterDecayMs, &e.filterSustain, &e.filterReleaseMs };
+    const std::vector<JsonValue>& saved = v["envelopes"].items;
+    for (size_t i = 0; i < 8 && i < saved.size(); i++) *envelope[i] = (float)saved[i].number(*envelope[i]);
+    const std::vector<JsonValue>& dials = v["dials"].items;
+    const std::vector<JsonValue>& touched = v["dials_touched"].items;
+    for (size_t i = 0; i < (size_t)kSoundDials; i++) {
+        if (i < dials.size()) s.dials[i] = numberIn(dials[i], 0.0f, 0.0f, 1.0f);
+        if (i < touched.size()) s.granular.dialTouched[i] = touched[i].boolean();
+    }
+    GranularDials& g = s.granular;
+    s.granulator = v["granulator"].boolean();
+    g.scanRate = numberIn(v["scan_rate"], g.scanRate, 0.0f, 8.0f);
+    g.freeze = numberIn(v["freeze"], g.freeze, 0.0f, 1.0f);
+    g.transposeCents = numberIn(v["transpose_cents"], g.transposeCents, -2400.0f, 2400.0f);
+    g.densityHz = numberIn(v["density_hz"], g.densityHz, 0.5f, 200.0f);
+    g.sprayCents = numberIn(v["spray_cents"], g.sprayCents, 0.0f, 1200.0f);
+    g.pitchQuantize = (int)numberIn(v["pitch_quantize"], (float)g.pitchQuantize, 0.0f, (float)Sampler::kGrainPitchQuantizeCount - 1.0f);
+    return s;
+}
+
 uint64_t bankBytes(const Sampler::Bank& bank) {
     uint64_t bytes = clipFileBytes(bank.chrom);
     for (const Sampler::Clip& d : bank.drum) bytes += clipFileBytes(d);
     return bytes;
 }
 
+}
+
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound) {
+    bank.clear();
+    std::string text;
+    JsonValue kit;
+    if (!readTextFile(folder + "/kit.json", text) || !JsonValue::parse(text, kit)) return false;
+    auto clip = [&](const JsonValue& entry, Sampler::Clip& out) {
+        const std::string& name = entry["file"].str;
+        return plainFileName(name) && readClip(folder + "/" + name, sampleRate, numberIn(entry["gain"], 1.0f, 0.0f, 4.0f), out);
+    };
+    if (kit["keys"].isObject() && !clip(kit["keys"], bank.chrom)) return false;
+    for (const auto& [slot, entry] : kit["slots"].fields) {
+        const int key = atoi(slot.c_str());
+        if (key < 0 || key >= Sampler::NUM_DRUM || !clip(entry, bank.drum[key])) return false;
+    }
+    sound = soundFrom(kit["sound"], sound.envelopes);
+    return true;
 }
 
 std::vector<SavedPerformance> listPerformances(const std::string& mountPoint) {
@@ -145,7 +190,7 @@ PerformanceStore::~PerformanceStore() {
 }
 
 bool PerformanceStore::save(const PerformanceControls& controls) {
-    if (status().running()) return false;
+    if (busy()) return false;
     m_attempts.fetch_add(1, std::memory_order_relaxed);
     if (!driveMounted()) {
         m_state.store(PerformanceSave::Failed, std::memory_order_release);
@@ -210,11 +255,174 @@ void PerformanceStore::workerLoop() {
             continue;
         }
         if (signal & kStopRequested) return;
-        m_workerSignal.fetch_and(~kWriteRequested, std::memory_order_acq_rel);
-        const bool ok = writePerformance();
-        m_snapshot->clear();
-        m_state.store(ok ? PerformanceSave::Done : PerformanceSave::Failed, std::memory_order_release);
+        m_workerSignal.fetch_and(~signal, std::memory_order_acq_rel);
+        if (signal & kWriteRequested) {
+            const bool ok = writePerformance();
+            m_snapshot->clear();
+            listSaved();
+            m_state.store(ok ? PerformanceSave::Done : PerformanceSave::Failed, std::memory_order_release);
+        }
+        if (signal & kReleaseRequested) {
+            m_snapshot->clear();
+            m_load.store(PerformanceLoad::Idle, std::memory_order_release);
+        }
+        if (signal & (kListRequested | kLoadRequested | kRemoveRequested)) listSaved();
+        if (signal & kLoadRequested) {
+            const std::string folder = folderOnButton(m_requestedButton);
+            const bool ok = !folder.empty() && readPerformance(folder);
+            if (!ok) m_snapshot->clear();
+            m_load.store(ok ? PerformanceLoad::Ready : PerformanceLoad::Failed, std::memory_order_release);
+        }
+        if (signal & kRemoveRequested) {
+            const std::string folder = folderOnButton(m_requestedButton);
+            const std::string root = m_mountPoint + "/" + kPerformancesFolder;
+            const std::string doomed = root + "/" + kUnfinishedPrefix + "removed";
+            if (!folder.empty() && removeTree(doomed) && rename(folder.c_str(), doomed.c_str()) == 0) {
+                syncFolder(root);
+                removeTree(doomed);
+                syncFolder(root);
+            }
+            listSaved();
+            m_removing.store(false, std::memory_order_release);
+        }
     }
+}
+
+void PerformanceStore::refreshList() { signalWorker(kListRequested); }
+
+void PerformanceStore::listSaved() {
+    m_saved = driveMounted() ? listPerformances(m_mountPoint) : std::vector<SavedPerformance>{};
+    uint32_t buttons = 0;
+    for (const SavedPerformance& p : m_saved)
+        if (p.button >= 0 && p.button < kPerformanceButtons) buttons |= 1u << p.button;
+    m_savedButtons.store(buttons, std::memory_order_release);
+}
+
+std::string PerformanceStore::folderOnButton(int button) const {
+    for (const SavedPerformance& p : m_saved) if (p.button == button) return p.folder;
+    return "";
+}
+
+bool PerformanceStore::load(int button) {
+    if (busy()) return false;
+    m_requestedButton = button;
+    m_load.store(PerformanceLoad::Reading, std::memory_order_release);
+    signalWorker(kLoadRequested);
+    return true;
+}
+
+bool PerformanceStore::remove(int button) {
+    if (busy()) return false;
+    m_requestedButton = button;
+    m_removing.store(true, std::memory_order_release);
+    signalWorker(kRemoveRequested);
+    return true;
+}
+
+void PerformanceStore::acknowledgeFailedLoad() {
+    PerformanceLoad failed = PerformanceLoad::Failed;
+    m_load.compare_exchange_strong(failed, PerformanceLoad::Idle, std::memory_order_acq_rel);
+}
+
+void PerformanceStore::adopt(const LooperParamSlots& slots) {
+    m_looperSlots = slots;
+    m_fadeFrames = 0;
+    m_load.store(PerformanceLoad::Fading, std::memory_order_release);
+}
+
+AdoptStep PerformanceStore::adoptBlock(LoopEngine& loops, Sampler* sampler, int frames) {
+    if (loadState() != PerformanceLoad::Fading) return AdoptStep::None;
+    if (m_fadeFrames == 0 && sampler) sampler->fadeOutAll();
+    const bool silent = m_fadeFrames > 0 && loops.silent() && (!sampler || sampler->activeVoices() == 0);
+    if (!silent && m_fadeFrames < kLongestFadeFrames) {
+        m_fadeFrames += frames;
+        return AdoptStep::Fading;
+    }
+    Snapshot& snap = *m_snapshot;
+    for (int lp = 0; lp < LoopEngine::kLoopers; lp++) loops.adoptTake(lp, snap.take[lp]);
+    uint32_t states = 0;
+    for (int b = 0; b < kPerformanceButtons; b++) if (snap.controls.button[b].hasState) states |= 1u << b;
+    if (sampler) sampler->adoptPerformance(snap.live, snap.state, states, snap.drum);
+    return AdoptStep::Adopted;
+}
+
+void PerformanceStore::releaseAdopted() {
+    m_load.store(PerformanceLoad::Adopted, std::memory_order_release);
+    signalWorker(kReleaseRequested);
+}
+
+bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entry) {
+    const int lp = (int)entry["looper"].number(-1);
+    const std::string& name = entry["take"].str;
+    const double length = entry["length"].number();
+    if (lp < 0 || lp >= LoopEngine::kLoopers || !plainFileName(name) || !(length >= 1.0 && length <= (double)LoopEngine::kMaxLen)) return false;
+    LoopEngine::StoredTake& take = m_snapshot->take[lp];
+    take.wlen = std::floor(length);
+    take.rsm = entry["press_phase"].number();
+    take.coff = entry["turn_offset"].number() + entry["latency_bias"].number();
+    take.latencyBias = 0.0f;
+    take.rposAtTop = entry["position_at_top"].number();
+    take.s = std::clamp(entry["tempo_scale"].number(1.0), 0.05, 20.0);
+    take.v = std::clamp(entry["punch_speed"].number(1.0), 0.1, 10.0);
+
+    WavReader in(folder + "/" + name);
+    const int wrap = (int)take.wlen;
+    if (!in.ok() || !in.floats() || in.sampleRate() != m_sampleRate || in.frames() > (uint32_t)LoopEngine::kMaxLen || (int)in.frames() < wrap) return false;
+    if (!in.readInto(take.track, 1.0f)) return false;
+    const int tailEnd = wrap + LoopEngine::kSeam + 3;
+    if ((int)in.frames() <= tailEnd && name == entry["file"].str)
+        for (int i = wrap; i <= std::min(tailEnd, LoopEngine::kMaxLen - 1); i++)
+            if (!take.track.write(i, take.track.read((i - wrap) % wrap))) return false;
+    take.tailEnd = name == entry["file"].str ? std::min(tailEnd, LoopEngine::kMaxLen - 1) : (int)in.frames() - 1;
+
+    const uint32_t bit = 1u << lp;
+    PerformanceControls& c = m_snapshot->controls;
+    m_snapshot->hasTake[lp] = true;
+    c.loops |= bit;
+    if (entry["playing"].boolean()) c.playing |= bit;
+    if (entry["sidechain"].boolean()) c.sidechain |= bit;
+    c.volume[lp] = numberIn(entry["volume"], 1.0f, 0.0f, 1.0f);
+    return true;
+}
+
+bool PerformanceStore::readPattern(const std::string& folder, int pattern) {
+    std::string bytes;
+    const std::string path = folder + "/pattern.bin";
+    if (access(path.c_str(), F_OK) != 0) return true;
+    return readTextFile(path, bytes, kMaxPatternBytes)
+        && aloop::readPattern(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), m_snapshot->controls.patterns[(size_t)pattern]);
+}
+
+bool PerformanceStore::readPerformance(const std::string& folder) {
+    m_snapshot->clear();
+    PerformanceControls& c = m_snapshot->controls;
+    c = PerformanceControls{};
+    c.patterns.resize(kPerformanceButtons + 1);
+    for (NotePattern& p : c.patterns) resetPattern(p);
+    std::string text;
+    JsonValue manifest;
+    if (!readTextFile(folder + "/performance.json", text) || !JsonValue::parse(text, manifest)) return false;
+    if ((int)manifest["sample_rate"].number() != m_sampleRate) return false;
+    c.bpm = std::clamp(manifest["tempo_bpm"].number(), 0.0, 999.0);
+    c.beats = std::clamp(manifest["beats"].number(), 0.0, 128.0);
+    c.masterLen = (long)std::clamp(manifest["master_length"].number(), 0.0, (double)LoopEngine::kMaxLen);
+    for (const JsonValue& entry : manifest["loops"].items) if (!readTake(folder + "/loops", entry)) return false;
+    if (c.loops && (c.masterLen < 1 || c.bpm <= 1.0 || c.beats < 1.0)) return false;
+    if (!readKit(folder + "/sampler/current", m_sampleRate, m_snapshot->live, c.sound)
+        || !readPattern(folder + "/sampler/current", PerformanceControls::kCurrentPattern)) return false;
+    for (const JsonValue& entry : manifest["buttons"].items) {
+        const int b = (int)entry["button"].number(-1);
+        if (b < 0 || b >= kPerformanceButtons) return false;
+        ButtonContent& content = c.button[b];
+        const std::string slot = folder + "/sampler/" + numbered("slot-%02d", b);
+        content.hasState = entry["state"].boolean();
+        content.hasArrangement = entry["arrangement"].kind == JsonValue::Kind::Number;
+        content.arrangement = (uint32_t)std::clamp(entry["arrangement"].number(), 0.0, 1048575.0);
+        content.drumKey = content.hasState ? -1 : (int)std::clamp(entry["drum_key"].number(-1), -1.0, (double)Sampler::NUM_DRUM - 1.0);
+        if (content.hasState && !(readKit(slot, m_sampleRate, m_snapshot->state[b], content.sound) && readPattern(slot, b))) return false;
+        if (content.drumKey >= 0 && !readClip(slot + "/drum.wav", m_sampleRate, 1.0f, m_snapshot->drum[b])) return false;
+    }
+    return true;
 }
 
 bool PerformanceStore::driveMounted() const {
@@ -281,8 +489,14 @@ bool PerformanceStore::writeLoops(const std::string& folder, std::string& manife
     return true;
 }
 
-bool PerformanceStore::writeKit(const std::string& folder, const Sampler::Bank& bank, const SamplerSound& sound) {
+bool PerformanceStore::writeKit(const std::string& folder, const Sampler::Bank& bank, const SamplerSound& sound, int pattern) {
     if (!makeFolder(folder)) return false;
+    const std::vector<NotePattern>& patterns = m_snapshot->controls.patterns;
+    if (pattern < (int)patterns.size() && !patterns[(size_t)pattern].empty()) {
+        std::string bytes(kMaxPatternBytes, '\0');
+        bytes.resize(writePattern(patterns[(size_t)pattern], reinterpret_cast<uint8_t*>(&bytes[0]), bytes.size()));
+        if (!writeTextFile(folder + "/pattern.bin", bytes)) return false;
+    }
     std::string kit = "{\n  \"sample_rate\": " + std::to_string(m_sampleRate) + ",\n  \"base_note\": " + std::to_string((int)Sampler::BASE_NOTE) + ",\n";
     if (bank.chrom.loaded) {
         if (!writeClip(folder + "/keys.wav", bank.chrom, m_sampleRate, m_progress)) return false;
@@ -328,13 +542,13 @@ bool PerformanceStore::writePerformance() {
     const std::string loops = unfinished + "/loops", samplers = unfinished + "/sampler";
     bool ok = makeFolder(unfinished) && makeFolder(loops) && makeFolder(samplers)
            && writeLoops(loops, manifest) && syncFolder(loops)
-           && writeKit(samplers + "/current", snap.live, snap.controls.sound);
+           && writeKit(samplers + "/current", snap.live, snap.controls.sound, PerformanceControls::kCurrentPattern);
     manifest += "  \"buttons\": [";
     bool first = true;
     for (int b = 0; ok && b < kPerformanceButtons; b++) {
         const ButtonContent& content = snap.controls.button[b];
         const std::string slot = samplers + "/" + numbered("slot-%02d", b);
-        if (content.hasState) ok = writeKit(slot, snap.state[b], content.sound);
+        if (content.hasState) ok = writeKit(slot, snap.state[b], content.sound, b);
         const bool hasDrum = snap.drum[b].loaded && content.drumKey >= 0;
         if (ok && hasDrum) ok = makeFolder(slot) && writeClip(slot + "/drum.wav", snap.drum[b], m_sampleRate, m_progress) && syncFolder(slot);
         if (!content.hasState && !content.hasArrangement && !hasDrum) continue;

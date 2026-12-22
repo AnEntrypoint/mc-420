@@ -87,6 +87,8 @@ public:
     TakeState takeState(int looper) const;
     void describeTake(int looper, double masterPhase, StoredTake& out) const;
     bool shareTake(int looper, StoredTake& out) const;
+    bool silent() const;
+    void adoptTake(int looper, StoredTake& take);
 
     template <class UI>
     void buildUserInterface(UI* ui) {

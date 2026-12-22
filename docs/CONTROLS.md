@@ -83,6 +83,20 @@ aloop-performances/20261222-153000-0007/
 
 A loop played at another speed than it was recorded at also gets `looperNN-take.wav`, the take as recorded. The date comes from the device clock, which is not set without a network; the four digits at the end count the saves, so they always sort in order. The folder is written under a hidden name and renamed when it is complete, so pulling the drive or the power halfway leaves every earlier save intact.
 
+## SHIFT and the arrangement buttons: load or delete a saved performance
+
+While SHIFT is held, the ten arrangement buttons show the performances on the USB drive instead of their own contents (ADR-109).
+
+| gesture | what it does |
+| --- | --- |
+| **SHIFT** held | saved performances light **yellow**; the drive is read again at each press of SHIFT |
+| SHIFT and a short press | loads that performance; the button blinks yellow until it plays |
+| SHIFT and a hold of 1 s | deletes that performance from the drive; the button goes dark |
+
+What is playing carries on while the files are read. Then it fades out over a few milliseconds and the loaded performance starts at the top of its phrase, with its own tempo, loops, volumes, sampler, patterns and arrangement buttons. Loops that were paused when it was saved stay paused. The effect dials stay where they are. If a file is missing or damaged the whole grid flashes red and nothing changes.
+
+A new save takes the lowest free button. With all ten taken it takes the button of the oldest one shown; the older performance stays on the drive and appears again when the newer one is deleted.
+
 ## Quant pad 6: exponent list or accept all beats
 
 Pad 6 sits in the bottom row directly under the input pads 14 and 22. It

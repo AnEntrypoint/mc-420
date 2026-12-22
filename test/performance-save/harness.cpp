@@ -17,6 +17,7 @@ namespace {
 
 constexpr int kFrames = 64;
 constexpr int kBeat = 24000;
+constexpr int kPunchedLooper = LoopEngine::kLoopers - 1;
 constexpr double kPi = 3.14159265358979323846;
 
 int failures = 0;
@@ -52,19 +53,28 @@ struct Rig {
     double masterPhase = 0.0;
     float masterLen = 0.0f;
     long clock = 0;
+    long turns = 0;
+    float punch = 1.0f;
 
     Rig() { loops->buildUserInterface(&zones); }
 
     float input(int looper) const { return 0.3f * (float)std::sin(2.0 * kPi * (110.0 + 13.0 * looper) * (double)clock / 48000.0); }
 
-    void block(int looper) {
+    void toTurn(long parity) {
+        while (masterPhase != 0.0 || turns % 2 != parity) block(0);
+    }
+
+    void block(int looper, bool clearing = false) {
         for (int i = 0; i < kFrames; i++, clock++) {
             in[(size_t)i] = input(looper);
             phase[(size_t)i] = masterLen > 0.0f ? (float)std::fmod(masterPhase + i, masterLen) : 0.0f;
         }
         masterPhase += kFrames;
-        if (masterLen > 0.0f) masterPhase = std::fmod(masterPhase, masterLen);
-        const LoopEngine::Inputs inputs{ in.data(), phase.data(), 0.0f, 1.0f, 1.0f, masterLen, 0.0f, masterLen > 0.0f ? 4.0f : 16.0f, 0.0f };
+        if (masterLen > 0.0f && masterPhase >= masterLen) {
+            masterPhase = std::fmod(masterPhase, masterLen);
+            turns++;
+        }
+        const LoopEngine::Inputs inputs{ in.data(), phase.data(), clearing ? 1.0f : 0.0f, punch, punch, masterLen, 0.0f, masterLen > 0.0f ? 4.0f : 16.0f, 0.0f };
         loops->compute(kFrames, inputs, sum.data(), nullptr);
         std::fill(samplerOut.begin(), samplerOut.end(), 0);
         sampler->renderInto(samplerOut.data(), kFrames);
@@ -77,16 +87,18 @@ struct Rig {
         zones.looper(lp, "play") = 1.0f;
     }
 
-    void record(int lp, int length) {
+    void record(int lp, int length, float punchAtStop = 1.0f) {
         zones.looper(lp, "rec") = 1.0f;
         for (int done = 0; done < length; done += kFrames) block(lp);
         if (masterLen == 0.0f) {
             masterLen = (float)length;
             masterPhase = 0.0;
         }
+        punch = punchAtStop;
         stopPress(lp, length);
         for (int i = 0; i < 8; i++) block(lp);
         zones.looper(lp, "finishreq") = 0.0f;
+        punch = 1.0f;
     }
 
     void recordSample(int target, double hz, int frames) {
@@ -138,6 +150,72 @@ int unfinishedFolders(const std::string& mount) {
     return found;
 }
 
+NotePattern patternOf(int notes) {
+    NotePattern p;
+    resetPattern(p);
+    p.noteCount = (uint16_t)notes;
+    for (int i = 0; i < notes; i++) p.notes[i] = PatternNote{ (uint16_t)(i * 200), 120, (uint8_t)(48 + i % 25), 100 };
+    return p;
+}
+
+bool samePattern(const NotePattern& a, const NotePattern& b) {
+    std::vector<uint8_t> x(kMaxPatternBytes), y(kMaxPatternBytes);
+    const size_t n = writePattern(a, x.data(), x.size());
+    return n == writePattern(b, y.data(), y.size()) && std::equal(x.begin(), x.begin() + (long)n, y.begin());
+}
+
+PerformanceLoad waitForLoad(const PerformanceStore& store, PerformanceLoad leaving) {
+    while (store.loadState() == leaving) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return store.loadState();
+}
+
+bool startLoaded(PerformanceStore& store, Rig& rig) {
+    store.adopt(LooperParamSlots{});
+    for (int blocks = 0; blocks < 100; blocks++) {
+        const AdoptStep step = store.adoptBlock(*rig.loops, rig.sampler.get(), kFrames);
+        if (step == AdoptStep::Fading) {
+            rig.block(0, true);
+            continue;
+        }
+        const PerformanceControls& c = store.loadedControls();
+        rig.masterLen = (float)c.masterLen;
+        rig.masterPhase = 0.0;
+        rig.turns = 0;
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.zones.looper(lp, "play") = c.playing >> lp & 1u ? 1.0f : 0.0f;
+        store.releaseAdopted();
+        return step == AdoptStep::Adopted;
+    }
+    return false;
+}
+
+float worstLoopDifference(Rig& a, Rig& b, int frames) {
+    float worst = 0.0f;
+    for (int done = 0; done < frames; done += kFrames) {
+        a.block(0);
+        b.block(0);
+        for (int i = 0; done >= 256 && i < kFrames; i++) worst = std::max(worst, std::fabs(a.sum[(size_t)i] - b.sum[(size_t)i]));
+    }
+    return worst;
+}
+
+bool samplersSoundAlike(Rig& a, Rig& b) {
+    bool sounded = false;
+    for (int state = -1; state < kPerformanceButtons; state++) {
+        for (int block = 0; block < 200; block++) {
+            for (Rig* rig : { &a, &b }) {
+                if (block == 0 && state >= 0) rig->sampler->pushEvent(Sampler::EV_STATE_APPLY, state, 0);
+                if (block == 1) for (int k = 0; k < 6; k++) rig->sampler->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + k, 90 + k);
+                if (block == 1) rig->sampler->pushEvent(Sampler::EV_NOTE_ON, 84, 100);
+                if (block == 100) rig->sampler->pushEvent(Sampler::EV_NOTE_OFF, 84, 0);
+                rig->block(0);
+            }
+            if (a.samplerOut != b.samplerOut) return false;
+            for (const int v : a.samplerOut) sounded = sounded || v != 0;
+        }
+    }
+    return sounded;
+}
+
 PerformanceControls controlsOf(const Rig& rig) {
     PerformanceControls c;
     c.bpm = 120.0;
@@ -150,6 +228,10 @@ PerformanceControls controlsOf(const Rig& rig) {
         c.button[b].hasState = true;
         c.button[b].sound.dials[1] = 0.1f * (float)b;
     }
+    c.patterns.resize(kPerformanceButtons + 1);
+    for (NotePattern& p : c.patterns) resetPattern(p);
+    c.patterns[2] = patternOf(5);
+    c.patterns[PerformanceControls::kCurrentPattern] = patternOf(40);
     c.button[3].hasArrangement = true;
     c.button[3].arrangement = 0x00F0Fu;
     return c;
@@ -199,7 +281,7 @@ int main(int argc, char** argv) {
     while (store.state() == PerformanceSave::Capturing) store.captureBlock(*rig.loops, rig.sampler.get(), 0.0);
     expect(waitForSave(store).state == PerformanceSave::Failed && listPerformances(mount).empty(), "and fails, leaving nothing on the drive");
 
-    for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.record(lp, lp % 3 == 1 ? 2 * 4 * kBeat : 4 * kBeat);
+    for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.record(lp, lp % 3 == 1 ? 2 * 4 * kBeat : 4 * kBeat, lp == kPunchedLooper ? 2.0f : 1.0f);
     for (int b = 0; b < kPerformanceButtons; b++) {
         rig.recordSample(-1, 220.0 + 20.0 * b, 48000);
         for (int k = 0; k < 6; k++) rig.recordSample(k, 90.0 + 30.0 * k + b, 9600);
@@ -221,6 +303,7 @@ int main(int argc, char** argv) {
     for (; lightClock < 2100; lightClock += 33) drawLights(store.status());
 
     store.save(controlsOf(rig));
+    const long parityAtSave = rig.turns % 2;
     int blocks = 0;
     double longestUs = 0.0;
     while (store.state() == PerformanceSave::Capturing) {
@@ -259,7 +342,7 @@ int main(int argc, char** argv) {
     expect(manifest["loops"].items.size() == LoopEngine::kLoopers && manifest["buttons"].items.size() == kPerformanceButtons, "the manifest lists every loop and button");
     expect(manifest["buttons"].items.size() > 3 && (uint32_t)manifest["buttons"].items[3]["arrangement"].number() == 0x00F0Fu, "a pause arrangement is in the manifest");
     bool loopsSame = true;
-    for (int lp = 0; lp < LoopEngine::kLoopers; lp++) loopsSame = loopFileMatchesEngine(rig, first, lp) && loopsSame;
+    for (int lp = 0; lp < kPunchedLooper; lp++) loopsSame = loopFileMatchesEngine(rig, first, lp) && loopsSame;
     expect(loopsSame, "every loop file holds what the looper plays, sample for sample");
 
     bool clipsSame = true;
@@ -285,6 +368,41 @@ int main(int argc, char** argv) {
     }
     expect(clipsSame, "every sampler state's keys and drums are saved bit for bit");
 
+    {
+        PerformanceStore restarted(mount, 48000);
+        restarted.refreshList();
+        while (restarted.savedButtons() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        expect(restarted.savedButtons() == 1u, "after a restart the saved performance is offered on its button");
+        Rig loaded;
+        loaded.record(5, 4 * kBeat);
+        loaded.recordSample(0, 500.0, 9600);
+        expect(restarted.load(0) && !restarted.load(0), "a load starts, and a second one is refused meanwhile");
+        expect(waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Ready, "every file is read back");
+        expect(samePattern(restarted.loadedControls().patterns[2], patternOf(5))
+               && samePattern(restarted.loadedControls().patterns[PerformanceControls::kCurrentPattern], patternOf(40))
+               && restarted.loadedControls().patterns[1].empty(), "the patterns come back, and a state without one has none");
+        expect(restarted.loadedControls().button[3].arrangement == 0x00F0Fu && restarted.loadedControls().button[4].sound.dials[1] == 0.4f
+               && restarted.loadedControls().volume[7] == 0.75f, "arrangements, dials and volumes come back");
+        expect(startLoaded(restarted, loaded), "the running performance fades and the loaded one takes over");
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.zones.looper(lp, "play") = 1.0f;
+        for (int i = 0; i < 16; i++) rig.block(0);
+        rig.toTurn(parityAtSave);
+        const float punched = worstLoopDifference(rig, loaded, 2 * 4 * kBeat);
+        std::printf("all 20 loops, two turns: worst difference %g\n", (double)punched);
+        expect(punched < 1e-4f, "with a loop at double speed the loaded mix is the saved mix");
+        rig.zones.looper(kPunchedLooper, "play") = loaded.zones.looper(kPunchedLooper, "play") = 0.0f;
+        for (int i = 0; i < 16; i++) { rig.block(0); loaded.block(0); }
+        expect(worstLoopDifference(rig, loaded, 2 * 4 * kBeat) == 0.0f, "the other 19 loops play sample for sample as before the restart");
+        expect(samplersSoundAlike(rig, loaded), "the live sampler and all ten states sound sample for sample as before the restart");
+
+        waitForLoad(restarted, PerformanceLoad::Adopted);
+        const std::string damaged = first + "/loops/looper04.wav";
+        expect(truncate(damaged.c_str(), 1000) == 0 && restarted.load(0) && waitForLoad(restarted, PerformanceLoad::Reading) == PerformanceLoad::Failed,
+               "a performance with a damaged file is refused and nothing playing changes");
+        restarted.acknowledgeFailedLoad();
+    }
+    expect(samplePool().freeChunks() == freeBefore, "loading and leaving a performance loses no chunk");
+
     const pid_t victim = fork();
     if (victim == 0) {
         PerformanceStore dying(mount, 48000);
@@ -304,6 +422,12 @@ int main(int argc, char** argv) {
     expect(waitForSave(store).state == PerformanceSave::Done && unfinishedFolders(mount) == 0, "the next save removes the unfinished folder");
     saved = listPerformances(mount);
     expect(saved.size() == 2 && saved[0].button == 1 && saved[1].folder == first, "the second performance takes button 1");
+
+    expect(store.remove(0), "the first performance is deleted");
+    while (store.savedButtons() & 1u) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    saved = listPerformances(mount);
+    std::string gone;
+    expect(saved.size() == 1 && saved[0].button == 1 && access(first.c_str(), F_OK) != 0 && unfinishedFolders(mount) == 0, "only that folder is gone");
 
     std::vector<SavedPerformance> full;
     for (int i = 0; i < 12; i++) full.insert(full.begin(), SavedPerformance{ "", i + 1, buttonForNewPerformance(full) });

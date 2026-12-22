@@ -16,7 +16,7 @@ class  SurgeSynth;
 class  NoteSequencer;
 class  Lv2Host;
 class  UsbRecorder;
-struct PerformanceControls;
+class  PerformanceStore;
 
 struct AudioConfig {
     int sampleRate = 48000;
@@ -192,7 +192,7 @@ public:
     Telemetry snapshotTelemetryWithoutBeatMark() const;
     int blockSizeSamples() const;
 
-    static bool savePerformance(const PerformanceControls& controls);
+    static PerformanceStore* performances();
     static void setLatencyTrim(int samples);
     static bool dumpDebugTap(const char* path);
 
