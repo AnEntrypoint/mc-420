@@ -2,6 +2,7 @@
 #define ALOOP_OUTPUT_MIX_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -56,6 +57,61 @@ inline void mirrorToInt16(const float* x, int16_t* out, int n, int ch) {
         for (int c = 0; c < ch; c++) out[(size_t)i * ch + c] = s;
     }
 }
+
+constexpr float kSoftKneeLevel = 0.70794578f;
+constexpr float kSoftKneeSpan = 1.0f - kSoftKneeLevel;
+constexpr float kPerSoftKneeSpan = 1.0f / kSoftKneeSpan;
+
+inline float tanhRationalOf(float x) {
+    constexpr float kSaturatesToUnityBeyond = 7.90531110763549805f;
+    const float c = x > kSaturatesToUnityBeyond ? kSaturatesToUnityBeyond : (x < -kSaturatesToUnityBeyond ? -kSaturatesToUnityBeyond : x);
+    const float sq = c * c;
+    const float numerator = 4.89352455891786e-03f + sq * (6.37261928875436e-04f + sq * (1.48572235717979e-05f + sq * (5.12229709037114e-08f
+                          + sq * (-8.60467152213735e-11f + sq * (2.00018790482477e-13f + sq * (-2.76076847742355e-16f))))));
+    const float denominator = 4.89352518554385e-03f + sq * (2.26843463243900e-03f + sq * (1.18534705686654e-04f + sq * 1.19825839466702e-06f));
+    return c * numerator / denominator;
+}
+
+inline float softKneeOf(float x) {
+    const float a = std::fabs(x);
+    if (a <= kSoftKneeLevel) return x;
+    const float shaped = kSoftKneeLevel + kSoftKneeSpan * tanhRationalOf((a - kSoftKneeLevel) * kPerSoftKneeSpan);
+    return x < 0.0f ? -shaped : shaped;
+}
+
+struct SoftKneeCounts {
+    uint64_t kneeSamples = 0;
+    uint64_t fullScaleSamples = 0;
+};
+
+inline void softKneeBlock(float* x, int n, float blockPeak, SoftKneeCounts& counts) {
+    if (blockPeak <= kSoftKneeLevel) return;
+    for (int i = 0; i < n; i++) {
+        const float a = std::fabs(x[i]);
+        if (a <= kSoftKneeLevel) continue;
+        counts.kneeSamples++;
+        if (a >= 1.0f) counts.fullScaleSamples++;
+        x[i] = softKneeOf(x[i]);
+    }
+}
+
+class MirrorWriteBackoff {
+public:
+    static constexpr int kRefusalsBeforeBackoff = 8;
+    static constexpr int kBlocksBetweenTries = 64;
+
+    bool shouldWrite() {
+        if (m_refusals < kRefusalsBeforeBackoff) return true;
+        return ++m_blocksSinceTry % kBlocksBetweenTries == 0;
+    }
+    void wrote() { m_refusals = 0; m_blocksSinceTry = 0; }
+    void refused() { if (m_refusals < kRefusalsBeforeBackoff) m_refusals++; }
+    bool backingOff() const { return m_refusals >= kRefusalsBeforeBackoff; }
+
+private:
+    int m_refusals = 0;
+    uint32_t m_blocksSinceTry = 0;
+};
 
 inline float absPeakBlock(const float* x, int n) {
     typedef float Lanes __attribute__((vector_size(16)));
