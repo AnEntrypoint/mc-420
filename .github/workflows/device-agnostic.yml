@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/dsp/alsa_device_select.h'
+      - 'src/dsp/audio_setup.h'
       - 'test/alsa-device-select/**'
       - 'src/control/input_routing.h'
       - 'test/input-routing/**'
@@ -63,6 +64,7 @@ on:
   pull_request:
     paths:
       - 'src/dsp/alsa_device_select.h'
+      - 'src/dsp/audio_setup.h'
       - 'test/alsa-device-select/**'
       - 'src/control/input_routing.h'
       - 'test/input-routing/**'

@@ -1,0 +1,106 @@
+name: device-shapes
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'seconds aloop runs per shape, rate and format'
+        default: '20'
+  push:
+    paths:
+      - 'src/dsp/audio_setup.h'
+      - 'src/dsp/alsa_device_select.h'
+      - 'src/dsp/instrument_route.h'
+      - 'src/dsp/audio_thread.cpp'
+      - 'src/dsp/audio_thread.h'
+      - 'src/control/telemetry.cpp'
+      - 'src/main.cpp'
+      - 'config/aloop.conf'
+      - 'test/device-shapes/**'
+      - 'tools/host-build/**'
+      - '.github/workflows/device-shapes.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  host-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-host-${{ github.sha }}-shapes
+          restore-keys: ccache-host-
+
+      - name: Build aloop for a glibc host
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+        run: |
+          timeout 300 sudo apt-get update
+          timeout 600 sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev
+          bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-shapes
+          path: ${{ runner.temp }}/build/aloop
+          if-no-files-found: error
+          retention-days: 7
+
+  shapes:
+    needs: host-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: [duplex, split, split-named, playback, capture]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-shapes
+          path: bin
+
+      - name: Load snd-aloop as two loopback cards, LoopA and LoopB
+        run: |
+          timeout 300 sudo apt-get update
+          timeout 600 sudo apt-get install -y alsa-utils libasound2-dev "linux-modules-extra-$(uname -r)"
+          timeout 60 sudo modprobe snd-aloop enable=1,1 index=0,1 id=LoopA,LoopB pcm_substreams=1
+          cat /proc/asound/cards
+          echo "kernel HZ $(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$(uname -r)")"
+
+      - name: aloop as ${{ matrix.shape }} at 48 and 44.1 kHz in S16_LE, S24_LE, S24_3LE, S32_LE and FLOAT_LE (red until the audio thread runs one-direction and split instruments)
+        env:
+          SECONDS_PER_RUN: ${{ inputs.seconds || '20' }}
+          SHAPE: ${{ matrix.shape }}
+        run: |
+          chmod 755 bin/aloop
+          sudo env SHAPES_AUDIO_CORE=2 SHAPES_USER_CORE=3 sh test/device-shapes/sweep.sh "$PWD/bin/aloop" "$RUNNER_TEMP/shapes" "$SHAPE" "$SECONDS_PER_RUN"
+
+      - name: Hand the reports and logs back to the runner user
+        if: always()
+        run: sudo chown -R "$(id -u)" "$RUNNER_TEMP/shapes" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-shapes-${{ matrix.shape }}
+          path: |
+            ${{ runner.temp }}/shapes/*.jsonl
+            ${{ runner.temp }}/shapes/*/shape-report.json
+            ${{ runner.temp }}/shapes/*/aloop.log
+            ${{ runner.temp }}/shapes/*/aloop.conf
+            ${{ runner.temp }}/shapes/*/format-holders.log
+          if-no-files-found: warn
+          retention-days: 14

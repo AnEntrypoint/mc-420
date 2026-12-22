@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 
 #include "../../src/dsp/alsa_device_select.h"
+#include "../../src/dsp/audio_setup.h"
 #include "../../src/dsp/usb_irq.h"
 
 static void mk(const std::string& p) { mkdir(p.c_str(), 0755); }
@@ -13,7 +14,7 @@ static void put(const std::string& p, const std::string& text) {
     fclose(f);
 }
 
-struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; const char* longname = nullptr; };
+struct Card { int index; const char* id; const char* name; bool capture; bool playback; bool usb; const char* longname = nullptr; int captureDevice = 0; int playbackDevice = 0; };
 
 static std::string makeTree(const std::string& root, const Card* cards, int n) {
     mk(root);
@@ -26,8 +27,10 @@ static std::string makeTree(const std::string& root, const Card* cards, int n) {
         std::string dir = root + "/card" + std::to_string(c.index);
         mk(dir);
         put(dir + "/id", std::string(c.id) + "\n");
-        if (c.capture) { mk(dir + "/pcm0c"); put(dir + "/pcm0c/info", "x\n"); }
-        if (c.playback) { mk(dir + "/pcm0p"); put(dir + "/pcm0p/info", "x\n"); }
+        const std::string capturePcm = dir + "/pcm" + std::to_string(c.captureDevice) + "c";
+        const std::string playbackPcm = dir + "/pcm" + std::to_string(c.playbackDevice) + "p";
+        if (c.capture) { mk(capturePcm); put(capturePcm + "/info", "x\n"); }
+        if (c.playback) { mk(playbackPcm); put(playbackPcm + "/info", "x\n"); }
         if (c.usb) put(dir + "/usbid", "0000:0000\n");
     }
     put(root + "/cards", list);
@@ -41,9 +44,218 @@ static void expect(const char* what, const std::string& got, const std::string& 
     if (!ok) failures++;
 }
 
+
+static std::string shapeOf(const aloop::AudioSetup& s) {
+    return std::string(aloop::shapeName(s.shape)) + " capture=" + s.captureDev + " playback=" + s.playbackDev;
+}
+
+static void audioSetupCases(const std::string& base) {
+    const std::string gadget = "hw:UAC2Gadget,0";
+
+    const Card dac[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "Key25", "APC Key 25", false, false, true },
+        { 3, "vc4hdmi0", "vc4-hdmi - vc4-hdmi-0", false, true, false },
+        { 4, "sndrpihifiberry", "snd_rpi_hifiberry_dac - snd_rpi_hifiberry_dac", false, true, false,
+          "snd_rpi_hifiberry_dac" },
+    };
+    const std::string rDac = makeTree(base + "/pcm5102", dac, 5);
+    expect("a PCM5102 alone is a playback-only instrument, not the headphones, HDMI or gadget",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rDac)),
+           "playback capture= playback=hw:sndrpihifiberry,0");
+    expect("the PCM5102 card has playback on device 0 and no capture",
+           std::string(aloop::cardStreamsOf(4, rDac).playback ? "p" : "") + (aloop::cardStreamsOf(4, rDac).capture ? "c" : ""), "p");
+    const std::string dacKey = aloop::desiredAudioSetupKey("", "", "", gadget, rDac);
+    expect("the route key of a playback-only setup is capture|playback with an empty capture", dacKey, "|hw:sndrpihifiberry,0");
+    expect("a route key reads back as the setup it names", shapeOf(aloop::audioSetupOfRouteKey(dacKey)),
+           "playback capture= playback=hw:sndrpihifiberry,0");
+    expect("a route key is present while its cards are", aloop::routeKeyPresent(dacKey, rDac) ? "present" : "gone", "present");
+    expect("a route key is gone once a card in it is", aloop::routeKeyPresent("hw:adau7002,0|hw:sndrpihifiberry,0", rDac) ? "present" : "gone", "gone");
+    expect("no setup has an empty route key, so the audio thread keeps waiting",
+           aloop::desiredAudioSetupKey("", "", "", gadget, makeTree(base + "/bare", dac, 1)), "");
+    expect("a capture|playback key on one card reads back as duplex",
+           shapeOf(aloop::audioSetupOfRouteKey("hw:USB,0|hw:USB,0")), "duplex capture=hw:USB,0 playback=hw:USB,0");
+    expect("a capture|playback key on two cards reads back as split",
+           aloop::shapeName(aloop::audioSetupOfRouteKey("plughw:Mic,0|hw:DAC,0").shape), std::string("split"));
+
+    const Card dacMic[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 3, "sndrpihifiberry", "snd_rpi_hifiberry_dac - snd_rpi_hifiberry_dac", false, true, false },
+        { 4, "adau7002", "adau7002-simple - adau7002-simple", true, false, false },
+    };
+    const std::string rSplit = makeTree(base + "/pcm5102-mic", dacMic, 4);
+    expect("an I2S mic beside the PCM5102 pairs into a split setup",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rSplit)),
+           "split capture=hw:adau7002,0 playback=hw:sndrpihifiberry,0");
+    expect("a named I2S mic alone picks the PCM5102 as its playback partner",
+           shapeOf(aloop::chooseAudioSetup("hw:adau7002,0", "", "EP40,EP133", gadget, rSplit)),
+           "split capture=hw:adau7002,0 playback=hw:sndrpihifiberry,0");
+
+    const Card micAlone[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 4, "adau7002", "adau7002-simple - adau7002-simple", true, false, false },
+    };
+    const std::string rMic = makeTree(base + "/mic-alone", micAlone, 2);
+    expect("an I2S mic alone is a capture-only instrument; the headphone jack is never its partner",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "", gadget, rMic)), "capture capture=hw:adau7002,0 playback=");
+
+    const Card dacUsb[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "sndrpihifiberry", "snd_rpi_hifiberry_dac - snd_rpi_hifiberry_dac", false, true, false },
+        { 3, "USB", "USB-Audio - Scarlett 2i2 USB", true, true, true },
+    };
+    const std::string rDacUsb = makeTree(base + "/pcm5102-usb", dacUsb, 4);
+    expect("a full-duplex USB interface beside a PCM5102 is the instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rDacUsb)),
+           "duplex capture=hw:USB,0 playback=hw:USB,0");
+    expect("a named PCM5102 wins over the USB interface",
+           shapeOf(aloop::chooseAudioSetup("hw:sndrpihifiberry,0", "", "EP40,EP133", gadget, rDacUsb)),
+           "playback capture= playback=hw:sndrpihifiberry,0");
+    expect("a PCM5102 named by instrument_device_match wins over the USB interface",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "snd_rpi_hifiberry_dac", "EP40,EP133", gadget, rDacUsb)),
+           "playback capture= playback=hw:sndrpihifiberry,0");
+
+    const Card hdmiOnly[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "vc4hdmi0", "vc4-hdmi - vc4-hdmi-0", false, true, false },
+        { 3, "vc4hdmi1", "vc4-hdmi - vc4-hdmi-1", false, true, false },
+    };
+    const std::string rHdmi = makeTree(base + "/hdmi-only", hdmiOnly, 4);
+    expect("HDMI and the headphone jack are never chosen automatically: aloop waits for an interface",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rHdmi)), "none capture= playback=");
+    expect("a named HDMI output is a playback-only instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:vc4hdmi1,0", "", "EP40,EP133", gadget, rHdmi)),
+           "playback capture= playback=hw:vc4hdmi1,0");
+    expect("HDMI named by instrument_device_match is a playback-only instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "vc4-hdmi-0", "EP40,EP133", gadget, rHdmi)),
+           "playback capture= playback=hw:vc4hdmi0,0");
+    expect("an output named by card index is ignored, as instrument_device = hw:N is",
+           shapeOf(aloop::chooseAudioSetup("hw:2,0", "", "EP40,EP133", gadget, rHdmi)), "none capture= playback=");
+    expect("a pair naming a card by index is ignored",
+           shapeOf(aloop::chooseAudioSetup("hw:Headphones,0|hw:2,0", "", "EP40,EP133", gadget, rHdmi)), "none capture= playback=");
+    expect("a named headphone jack is a playback-only instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:Headphones,0", "", "EP40,EP133", gadget, rHdmi)),
+           "playback capture= playback=hw:Headphones,0");
+
+    const Card opi[] = {
+        { 0, "Codec", "H3 Audio Codec", true, true, false },
+        { 1, "allwinnerhdmi", "allwinner-hdmi - allwinner,hdmi", false, true, false },
+        { 2, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+    };
+    const std::string rOpi = makeTree(base + "/orange-pi", opi, 3);
+    expect("the Orange Pi codec is a duplex instrument, its HDMI output is left alone",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rOpi)),
+           "duplex capture=hw:Codec,0 playback=hw:Codec,0");
+
+    const Card ko2Dac[] = {
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "EP40", "USB-Audio - EP-40", true, true, true },
+        { 3, "sndrpihifiberry", "snd_rpi_hifiberry_dac - snd_rpi_hifiberry_dac", false, true, false },
+    };
+    const std::string rKo2Dac = makeTree(base + "/ko2-pcm5102", ko2Dac, 3);
+    expect("the KO2 as the sole plugged-in duplex interface stays the instrument beside a PCM5102 (ADR-070)",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rKo2Dac)),
+           "duplex capture=hw:EP40,0 playback=hw:EP40,0");
+    const Card ko2Air[] = {
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "EP40", "USB-Audio - EP-40", true, true, true },
+        { 3, "AIR192", "M-Audio AIR 192|4", true, true, true },
+    };
+    const std::string rKo2Air = makeTree(base + "/ko2-air-setup", ko2Air, 3);
+    expect("the KO2 beside an AIR 192: the AIR 192 is the instrument (ADR-070)",
+           shapeOf(aloop::chooseAudioSetup("hw:EP40,0", "", "EP40,EP133", gadget, rKo2Air)),
+           "duplex capture=hw:AIR192,0 playback=hw:AIR192,0");
+
+    const Card twoUsb[] = {
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "Mic", "USB-Audio - Yeti Stereo Microphone", true, false, true },
+        { 3, "DAC", "USB-Audio - USB Audio DAC", false, true, true },
+        { 4, "Scarlett", "USB-Audio - Scarlett Solo USB", true, true, true },
+        { 5, "Mixer", "USB-Audio - Behringer UMC204HD", true, true, true },
+    };
+    const std::string rTwoUsb = makeTree(base + "/two-usb", twoUsb, 5);
+    expect("two named USB devices pair as capture|playback",
+           shapeOf(aloop::chooseAudioSetup("hw:Mic,0|hw:DAC,0", "", "EP40,EP133", gadget, rTwoUsb)),
+           "split capture=hw:Mic,0 playback=hw:DAC,0");
+    expect("two named full-duplex USB interfaces pair as capture|playback",
+           shapeOf(aloop::chooseAudioSetup("hw:Scarlett,0|hw:Mixer,0", "", "EP40,EP133", gadget, rTwoUsb)),
+           "split capture=hw:Scarlett,0 playback=hw:Mixer,0");
+    expect("capture|playback naming one card twice is duplex",
+           shapeOf(aloop::chooseAudioSetup("hw:Mixer,0|hw:Mixer,0", "", "EP40,EP133", gadget, rTwoUsb)),
+           "duplex capture=hw:Mixer,0 playback=hw:Mixer,0");
+    expect("a split naming a card without that direction falls back to auto",
+           shapeOf(aloop::chooseAudioSetup("hw:DAC,0|hw:Mic,0", "", "EP40,EP133", gadget, rTwoUsb)),
+           "duplex capture=hw:Scarlett,0 playback=hw:Scarlett,0");
+    const Card usbMicDac[] = {
+        { 2, "Mic", "USB-Audio - Yeti Stereo Microphone", true, false, true },
+        { 3, "DAC", "USB-Audio - USB Audio DAC", false, true, true },
+    };
+    const std::string rUsbMicDac = makeTree(base + "/usb-mic-dac", usbMicDac, 2);
+    expect("a USB mic and a USB DAC are not paired unless both are named",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rUsbMicDac)),
+           "playback capture= playback=hw:DAC,0");
+
+    Card spdif[] = {
+        { 0, "sndrpihifiberry", "snd_rpi_hifiberry_digi - snd_rpi_hifiberry_digi", false, true, false },
+        { 1, "Device", "USB-Audio - USB Audio Device", false, true, true },
+    };
+    spdif[0].playbackDevice = 1;
+    const std::string rSpdif = makeTree(base + "/spdif", spdif, 2);
+    expect("a playback device that is not device 0 is opened by its own number",
+           shapeOf(aloop::chooseAudioSetup("hw:sndrpihifiberry,0", "", "", gadget, rSpdif)),
+           "playback capture= playback=hw:sndrpihifiberry,1");
+    expect("a USB playback-only card is preferred over an onboard one when nothing is named",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "", gadget, rSpdif)),
+           "playback capture= playback=hw:Device,0");
+    mk(rSpdif + "/card1/pcm1p");
+    put(rSpdif + "/card1/pcm1p/info", "x\n");
+    expect("a configured device number that exists is opened",
+           shapeOf(aloop::chooseAudioSetup("hw:Device,1", "", "", gadget, rSpdif)), "playback capture= playback=hw:Device,1");
+    expect("a configured device number that does not exist falls back to the card's first device",
+           shapeOf(aloop::chooseAudioSetup("hw:Device,7", "", "", gadget, rSpdif)), "playback capture= playback=hw:Device,0");
+
+    Card captureOnOne[] = {
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "Codec", "USB-Audio - Codec With Capture On Device 1", true, true, true },
+    };
+    captureOnOne[1].captureDevice = 1;
+    const std::string rCaptureOnOne = makeTree(base + "/capture-on-1", captureOnOne, 2);
+    expect("a card whose capture is device 1 is still duplex, each direction on its own device",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rCaptureOnOne)),
+           "duplex capture=hw:Codec,1 playback=hw:Codec,0");
+    expect("cardStreamsOf reports the device number of a direction device 0 lacks",
+           std::to_string(aloop::cardStreamsOf(2, rCaptureOnOne).captureDevice) + "/" + std::to_string(aloop::cardStreamsOf(2, rCaptureOnOne).playbackDevice), "1/0");
+
+    const Card legacy[] = {
+        { 0, "Headphones", "bcm2835 Headphones", false, true, false },
+        { 1, "UAC2Gadget", "UAC2_Gadget", true, true, false },
+        { 2, "Key25", "APC Key 25", false, false, true },
+        { 3, "Interface", "Some USB Audio Interface", true, true, true },
+    };
+    const std::string rLegacy = makeTree(base + "/legacy", legacy, 4);
+    expect("the duplex choice is the card selectAudioInterface picks, named by id",
+           shapeOf(aloop::chooseAudioSetup("hw:Unset,0", "", "EP40,EP133", gadget, rLegacy)),
+           "duplex capture=hw:Interface,0 playback=hw:Interface,0");
+    expect("a named gadget is never the instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:UAC2Gadget,0", "", "EP40,EP133", gadget, rLegacy)),
+           "duplex capture=hw:Interface,0 playback=hw:Interface,0");
+    expect("a MIDI-only card is never the instrument",
+           shapeOf(aloop::chooseAudioSetup("hw:Key25,0", "", "", gadget, makeTree(base + "/midi-only", legacy + 2, 1))),
+           "none capture= playback=");
+}
+
 int main() {
     char tmpl[] = "/tmp/alsa-select-XXXXXX";
     std::string base = mkdtemp(tmpl);
+    setenv("ALOOP_PROC_ROOT", (base + "/env-root").c_str(), 1);
+    expect("ALOOP_PROC_ROOT points every /proc/asound read at a fake tree", aloop::procAsoundRoot(), base + "/env-root");
+    unsetenv("ALOOP_PROC_ROOT");
+    expect("the proc root is read once, at the first call", aloop::procAsoundRoot(), base + "/env-root");
+    audioSetupCases(base);
 
     const Card pi[] = {
         { 0, "Headphones", "bcm2835 Headphones", false, true, false },
