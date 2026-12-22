@@ -49,10 +49,26 @@ pgrep -f 'supervise-daemon aloop' >/dev/null && pass "a supervise-daemon process
 tr '\0' '\n' < "/proc/$first/environ" | grep -qx 'ALOOP_SHARED_POOL=/dev/shm/aloop-pool' \
   && pass "aloop gets ALOOP_SHARED_POOL=/dev/shm/aloop-pool" || fail "aloop's environment has no ALOOP_SHARED_POOL"
 
+uptime_ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
+supervised_child() { cat /run/openrc/options/aloop/child_pid 2>/dev/null; }
+
+killed_at=$(uptime_ms)
 kill -9 "$first"
-if second=$(wait_for_new_pid "$first" 10); then pass "kill -9: a new aloop (pid $second) within 1 s"; else fail "kill -9: no new aloop within 1 s"; fi
+if second=$(wait_for_new_pid "$first" 50); then
+  respawn_ms=$(( $(uptime_ms) - killed_at ))
+  if [ "$respawn_ms" -le 1000 ]; then
+    pass "kill -9: a new aloop (pid $second) after $respawn_ms ms"
+  else
+    fail "kill -9: the new aloop (pid $second) came after $respawn_ms ms, over 1 s"
+  fi
+else
+  fail "kill -9: no new aloop within 5 s; supervise-daemon's child_pid is $(supervised_child)"
+  ps -o pid,ppid,stat,args
+  second=$(newest_fake)
+fi
 
 sleep 12
+[ "$(supervised_child)" = "$second" ] || fail "supervise-daemon's child_pid $(supervised_child) is not the running aloop $second"
 kill -STOP "$second"
 stopped_at=$(date +%s)
 if third=$(wait_for_new_pid "$second" 100); then
