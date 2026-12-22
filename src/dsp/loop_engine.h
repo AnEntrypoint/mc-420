@@ -15,6 +15,8 @@ public:
     static constexpr int kSeam = 240;
     static constexpr int kSteadyBlock = 128;
     static constexpr double kStopFadeStep = 1.0 / kSeam;
+    static constexpr int kMaxBlock = 4096;
+    static constexpr int kGatherTaps = 4 * kSteadyBlock;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -103,16 +105,23 @@ private:
     bool dormant(const Looper& L) const;
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    static bool anySounding(const float* out, int n);
+    static void renderClearOfSeam(const float* taps, int from, const double* at, int n, float gain, float* out);
+    static void renderAcrossSeam(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
+    float decayedPeak(float peak, const float* out, int n) const;
+    float silentPeak(float peak) const;
 
     Looper m_loopers[kLoopers];
     float m_masterPhasePrev = 0.0f;
-    signed char m_turns[4096];
+    signed char m_turns[kMaxBlock];
     bool m_anyTurn = false;
     int m_activeLoopers = 0;
     uint64_t m_droppedWrites = 0;
     float m_levelDecay = 0.0f;
     int m_levelDecayN = -1;
     float m_levelDecayPow = 0.0f;
+    float m_levelWeights[kMaxBlock] = {};
+    float m_blockOut[kMaxBlock] = {};
 };
 
 }

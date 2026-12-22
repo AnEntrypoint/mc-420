@@ -9,7 +9,22 @@ namespace aloop {
 namespace {
 
 inline double wrapAbs(double p, double len) {
+    if (p >= 0.0 && p < len) return p + 0.0;
+    if (p >= len && p < len + len) return p - len;
+    if (p < 0.0 && p >= -len) return p + len;
     return p - std::floor(p / len) * len;
+}
+
+inline uint32_t floatBits(float x) {
+    uint32_t b;
+    std::memcpy(&b, &x, sizeof b);
+    return b;
+}
+
+inline float bitsFloat(uint32_t b) {
+    float x;
+    std::memcpy(&x, &b, sizeof x);
+    return x;
 }
 
 inline double clampd(double x, double lo, double hi) {
@@ -41,12 +56,26 @@ LoopEngine::LoopEngine(SamplePool* pool) {
     m_levelDecay = (float)std::pow(0.001, 1.0 / 4096.0);
 }
 
+float LoopEngine::decayedPeak(float peak, const float* out, int n) const {
+    uint32_t scaledBits[kMaxBlock];
+    for (int i = 0; i < n; i++) scaledBits[i] = floatBits(std::fabs(out[i]) * m_levelWeights[i]);
+    uint32_t best = floatBits(peak * m_levelDecayPow);
+    for (int i = 0; i < n; i++) best = scaledBits[i] > best ? scaledBits[i] : best;
+    return bitsFloat(best);
+}
+
+float LoopEngine::silentPeak(float peak) const {
+    if (peak == 0.0f) return 0.0f;
+    const float decayed = peak * m_levelDecayPow;
+    return decayed < 1e-30f ? 0.0f : decayed;
+}
+
 bool LoopEngine::dormant(const Looper& L) const {
     return L.track.empty() && L.gate < 0.5 && L.rec < 0.5f && L.recPrev < 0.5f;
 }
 
 void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* solos) {
-    if (n > (int)sizeof m_turns) n = (int)sizeof m_turns;
+    if (n > kMaxBlock) n = kMaxBlock;
     const float halfMaster = in.masterLen * 0.5f;
     float prev = m_masterPhasePrev;
     int turned = 0;
@@ -62,6 +91,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
+        for (int i = 0; i < n; i++) m_levelWeights[i] = (float)std::pow((double)m_levelDecay, (double)(n - 1 - i));
     }
 
     std::memset(loopSum, 0, sizeof(float) * (size_t)n);
@@ -129,72 +159,64 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
     const int tailLimit = std::min((int)wrapLen + kSeam + 3, kMaxLen - 1);
     if (recording || L.tailEnd < tailLimit) return false;
 
-    double at[kSteadyBlock];
     const double s = L.s, rsm = L.rsm, bias = L.latencyBias, coff = L.coff;
-    const double firstAt = s * ((double)in.masterPhase[0] - rsm) + bias + coff;
-    const double lapStart = std::floor(firstAt / wrapLen) * wrapLen;
-    double lowest = wrapLen, highest = 0.0;
-    for (int i = 0; i < n; i++) {
-        at[i] = s * ((double)in.masterPhase[i] - rsm) + bias + coff - lapStart;
-        lowest = at[i] < lowest ? at[i] : lowest;
-        highest = at[i] > highest ? at[i] : highest;
-    }
-    if (lowest < (double)kSeam || highest + 3.0 >= wrapLen || highest + 3.0 >= (double)kMaxLen) return false;
-
     const double levelGain = (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
     float out[kSteadyBlock];
     bool silent = true;
-    if (audible != 0.0 && levelGain != 0.0) {
+    double lastPos;
+    if (audible == 0.0 || levelGain == 0.0 || L.track.empty()) {
+        lastPos = wrapAbs(s * ((double)in.masterPhase[n - 1] - rsm) + bias + coff, wrapLen);
+    } else {
+        double at[kSteadyBlock];
+        const double firstAt = s * ((double)in.masterPhase[0] - rsm) + bias + coff;
+        const double lapStart = std::floor(firstAt / wrapLen) * wrapLen;
+        double lowest = wrapLen, highest = 0.0;
+        for (int i = 0; i < n; i++) {
+            at[i] = s * ((double)in.masterPhase[i] - rsm) + bias + coff - lapStart;
+            lowest = at[i] < lowest ? at[i] : lowest;
+            highest = at[i] > highest ? at[i] : highest;
+        }
+        const float gain = (float)(audible * levelGain);
+        const bool clearOfSeam = lowest >= (double)kSeam && highest + 3.0 < wrapLen && highest + 3.0 < (double)kMaxLen;
         const int from = (int)lowest - 1, to = (int)highest + 2;
-        if ((from ^ to) >> SamplePool::kChunkShift) return false;
-        const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
-        if (chunk) {
-            const float* taps = chunk + (from & SamplePool::kChunkMask);
-            const int lead = (int)at[0] - 1 - from;
-            int base[kSteadyBlock];
-            float fraction[kSteadyBlock];
-            int scattered = 0;
-            for (int i = 0; i < n; i++) {
-                base[i] = (int)at[i] - 1 - from;
-                fraction[i] = (float)(at[i] - (double)(int)at[i]);
-                scattered |= base[i] ^ (lead + i);
-            }
-            if (scattered) {
-                for (int i = 0; i < n; i++) {
-                    const float* t = taps + base[i];
-                    out[i] = (float)((double)catmullRom(fraction[i], t[0], t[1], t[2], t[3]) * audible * levelGain);
-                }
+        const bool gatherable = clearOfSeam && to - from + 1 <= kGatherTaps;
+        if (gatherable) {
+            float gathered[kGatherTaps];
+            const float* taps = nullptr;
+            if (((from ^ to) >> SamplePool::kChunkShift) == 0) {
+                const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
+                if (chunk) taps = chunk + (from & SamplePool::kChunkMask);
             } else {
-                const float* t = taps + lead;
-                for (int i = 0; i < n; i++)
-                    out[i] = (float)((double)catmullRom(fraction[i], t[i], t[i + 1], t[i + 2], t[i + 3]) * audible * levelGain);
+                L.track.copyRange(from, to - from + 1, gathered);
+                taps = gathered;
             }
-            int sounding = 0;
-            for (int i = 0; i < n; i++) sounding |= out[i] != 0.0f;
-            silent = sounding == 0;
+            if (taps) {
+                renderClearOfSeam(taps, from, at, n, gain, out);
+                silent = !anySounding(out, n);
+            }
+            lastPos = at[n - 1];
+        } else {
+            renderAcrossSeam(L, at, n, wrapLen, gain, out);
+            silent = !anySounding(out, n);
+            lastPos = at[n - 1];
         }
     }
 
     float peak = L.levelPeak;
-    const float decay = m_levelDecay;
     if (silent) {
         if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
-        for (int i = 0; i < n; i++) peak = peak * decay;
+        peak = silentPeak(peak);
     } else {
         for (int i = 0; i < n; i++) loopSum[i] += out[i];
         if (solo) std::memcpy(solo, out, sizeof(float) * (size_t)n);
-        for (int i = 0; i < n; i++) {
-            const float a = std::fabs(out[i]);
-            const float decayed = peak * decay;
-            peak = a > decayed ? a : decayed;
-        }
+        peak = decayedPeak(peak, out, n);
     }
 
     L.recPrev = L.rec;
     L.fin = fin;
     L.act = act;
     L.fold = in.foldNow > 0.5f ? 1.0 : L.fold;
-    L.rpos = at[n - 1];
+    L.rpos = lastPos;
     L.soloSilent = solo ? silent : false;
     L.levelPeak = peak;
     L.level = peak;
@@ -203,6 +225,58 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
     L.readPos = (float)L.rpos;
     L.stateFlags = (float)(fin * 2.0 + act * 4.0);
     return true;
+}
+
+bool LoopEngine::anySounding(const float* out, int n) {
+    int sounding = 0;
+    for (int i = 0; i < n; i++) sounding |= out[i] != 0.0f;
+    return sounding != 0;
+}
+
+void LoopEngine::renderClearOfSeam(const float* taps, int from, const double* at, int n, float gain, float* out) {
+    const int lead = (int)at[0] - 1 - from;
+    int base[kSteadyBlock];
+    float fraction[kSteadyBlock];
+    int scattered = 0;
+    for (int i = 0; i < n; i++) {
+        base[i] = (int)at[i] - 1 - from;
+        fraction[i] = (float)(at[i] - (double)(int)at[i]);
+        scattered |= base[i] ^ (lead + i);
+    }
+    if (scattered) {
+        for (int i = 0; i < n; i++) {
+            const float* t = taps + base[i];
+            out[i] = catmullRom(fraction[i], t[0], t[1], t[2], t[3]) * gain;
+        }
+    } else {
+        const float* t = taps + lead;
+        for (int i = 0; i < n; i++)
+            out[i] = catmullRom(fraction[i], t[i], t[i + 1], t[i + 2], t[i + 3]) * gain;
+    }
+}
+
+void LoopEngine::renderAcrossSeam(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
+    const bool tailReady = L.tailEnd >= (int)wrapLen + kSeam + 3;
+    for (int i = 0; i < n; i++) {
+        const double pos = at[i] < 0.0 || at[i] >= wrapLen ? wrapAbs(at[i], wrapLen) : at[i];
+        at[i] = pos;
+        const int base = (int)pos;
+        float tap[4];
+        if (base >= 1 && ((double)(base + 2) < wrapLen || tailReady) && base + 2 < kMaxLen) {
+            L.track.read4(base - 1, tap);
+        } else {
+            for (int k = 0; k < 4; k++)
+                tap[k] = L.track.read((int)wrapAbs((double)(base - 1 + k), wrapLen) % kMaxLen);
+        }
+        float d = catmullRom((float)(pos - std::floor(pos)), tap[0], tap[1], tap[2], tap[3]);
+        if (tailReady && pos < (double)kSeam) {
+            const double past = wrapLen + pos;
+            L.track.read4((int)past - 1, tap);
+            const float continuation = catmullRom((float)(past - std::floor(past)), tap[0], tap[1], tap[2], tap[3]);
+            d = continuation + (float)(pos / (double)kSeam) * (d - continuation);
+        }
+        out[i] = d * gain;
+    }
 }
 
 void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum) {
@@ -232,7 +306,6 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     int tailEnd = L.tailEnd;
     float recPrev = L.recPrev;
     float peak = L.levelPeak;
-    const float decay = m_levelDecay;
     bool soloSilent = true;
     double wrapLenCur = std::max(1.0, wlen);
     double cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
@@ -302,13 +375,16 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         else if (gateCur > 0.5) coff = coff + turns * masterLen;
         else if (turns != 0.0) coff = wrapAbs(coff + turns * cycleInc, wrapLenCur);
 
-        const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
-        if (armEdge || finishEdge || !varispeedActive) {
-            rpos = absPos;
-        } else {
-            const double half = wrapLenCur * 0.5;
-            const double delta = wrapAbs(absPos - rpos + half, wrapLenCur) - half;
-            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLenCur);
+        const bool positionUnread = gateCur != 0.0 && !varispeedActive && !armEdge && !finishEdge && i != n - 1;
+        if (!positionUnread) {
+            const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
+            if (armEdge || finishEdge || !varispeedActive) {
+                rpos = absPos;
+            } else {
+                const double half = wrapLenCur * 0.5;
+                const double delta = wrapAbs(absPos - rpos + half, wrapLenCur) - half;
+                rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLenCur);
+            }
         }
 
         const double gateNow = gateCur;
@@ -349,10 +425,9 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             soloSilent = false;
             loopSum[i] += out;
         }
-        const float a = std::fabs(out);
-        const float decayed = peak * decay;
-        peak = a > decayed ? a : decayed;
+        m_blockOut[i] = out;
     }
+    peak = soloSilent ? silentPeak(peak) : decayedPeak(peak, m_blockOut, n);
 
     if (wipe >= 0.5 && audible == 0.0) L.track.clear();
     L.audible = audible;
