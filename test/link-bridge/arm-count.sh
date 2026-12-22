@@ -14,11 +14,11 @@ instructions_per_call() {
     awk -v total="$total" 'BEGIN { printf "%.1f", total / 100000 }'
 }
 
-for cpu in cortex-a76 cortex-a72; do
-    FLAGS="-std=c++17 -O3 -fno-math-errno -fno-trapping-math -mno-outline-atomics -mcpu=$cpu -pthread"
-    g++ $FLAGS -Isrc -o "$OUT/after-$cpu" test/link-bridge/audio-read-bench.cpp src/link/link_bridge.cpp
-    g++ $FLAGS -I"$OUT/before" -o "$OUT/before-$cpu" test/link-bridge/audio-read-bench.cpp "$OUT/before/link/link_bridge.cpp"
-    before=$(instructions_per_call "$OUT/before-$cpu")
-    after=$(instructions_per_call "$OUT/after-$cpu")
-    echo "audioRead -mcpu=$cpu: $before instructions per call before ($BEFORE), $after after; one call per audio block"
+for tune in cortex-a76 cortex-a72; do
+    FLAGS="-std=c++17 -O3 -fno-math-errno -fno-trapping-math -mno-outline-atomics -mtune=$tune -pthread"
+    g++ $FLAGS -Isrc -o "$OUT/after-$tune" test/link-bridge/audio-read-bench.cpp src/link/link_bridge.cpp
+    g++ $FLAGS -I"$OUT/before" -o "$OUT/before-$tune" test/link-bridge/audio-read-bench.cpp "$OUT/before/link/link_bridge.cpp"
+    before=$(instructions_per_call "$OUT/before-$tune")
+    after=$(instructions_per_call "$OUT/after-$tune")
+    echo "audioRead armv8-a -mtune=$tune: $before instructions per call before ($BEFORE), $after after; one call per audio block"
 done
