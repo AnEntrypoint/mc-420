@@ -37,7 +37,7 @@ static void waitMs(int ms) {
 
 int main(int argc, char** argv) {
     if (argc < 5) {
-        fprintf(stderr, "usage: ko-play <aloop pid> <hold ms> <gap ms> <repeats> <channel:note[+channel:note...]>...\n");
+        fprintf(stderr, "usage: ko-play <aloop pid> <hold ms> <gap ms> <repeats> <channel:note[+channel:note...] | x:HEX>...\n");
         return 2;
     }
     const int pid = atoi(argv[1]), hold = atoi(argv[2]), gap = atoi(argv[3]), repeats = atoi(argv[4]);
@@ -51,6 +51,12 @@ int main(int argc, char** argv) {
     for (int r = 0; r < repeats; r++)
         for (int i = 5; i < argc; i++)
             for (int on = 1; on >= 0; on--) {
+                unsigned raw;
+                if (sscanf(argv[i], "x:%x", &raw) == 1) {
+                    const unsigned char byte = (unsigned char)raw;
+                    if (on && write(port, &byte, 1) != 1) { perror("ko-play"); return 1; }
+                    continue;
+                }
                 for (const char* p = argv[i]; p; p = strchr(p, '+') ? strchr(p, '+') + 1 : NULL) {
                     int channel, note;
                     if (sscanf(p, "%d:%d", &channel, &note) != 2) continue;
