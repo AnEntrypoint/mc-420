@@ -70,11 +70,6 @@ inline int instrumentBufferPeriods(const std::string& dev, const std::string& pr
 }
 
 constexpr int kKo2RingFrames = 1024;
-constexpr int kCaptureRingFrames = 1024;
-
-inline int instrumentCapturePeriods(int playbackPeriods, int periodFrames) {
-    return std::max(playbackPeriods, kCaptureRingFrames / std::max(1, periodFrames));
-}
 
 inline int instrumentPeriodFrames(bool ko2, int ko2Frames, int blockSize) {
     return ko2 && ko2Frames > 0 ? ko2Frames : blockSize;

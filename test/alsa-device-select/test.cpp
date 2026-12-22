@@ -238,11 +238,6 @@ int main() {
     expect("KO2 without the key: full-speed USB keeps three periods", std::to_string(aloop::instrumentFirstPeriods(true, 0, "hw:1,0", r4)), "3");
     expect("another full-speed instrument keeps three periods with the key", std::to_string(aloop::instrumentFirstPeriods(false, 256, "hw:1,0", r4)), "3");
 
-    expect("a two-period instrument captures into a deep ring", std::to_string(aloop::instrumentCapturePeriods(2, 64)), "16");
-    expect("a KO2 captures into the ring it plays from", std::to_string(aloop::instrumentCapturePeriods(16, 64)), "16");
-    expect("a longer playback ring is never above the capture ring", std::to_string(aloop::instrumentCapturePeriods(32, 64)), "32");
-    expect("a large period keeps at least the playback periods", std::to_string(aloop::instrumentCapturePeriods(3, 512)), "3");
-
     std::string cmd = "rm -rf " + base;
     if (system(cmd.c_str()) != 0) return 2;
     printf(failures ? "alsa-device-select: FAIL\n" : "alsa-device-select: PASS\n");
