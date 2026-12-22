@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=8a1a64381b744e65dd165c69b8e2dee9e587298e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d6f2e39a3de49c1ef667e798ae8205b6ad62e12a">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1855,6 +1855,32 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">src/dsp/remembered_math.h</code>: inside the two Faust namespaces those functions return their last result while the argument’s bits are unchanged, and <code class="language-plaintext highlighter-rouge">foldOnce</code> replaces the <code class="language-plaintext highlighter-rouge">fmod</code> (a compare, a subtraction below two lengths, <code class="language-plaintext highlighter-rouge">fmod</code> beyond). The .dsp files and the Faust flags are unchanged.</p>
 
 <p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/efficiency/faust-stage.cpp</code>, pre plus post stage, callgrind instructions per audio second less set-up: idle 91.2 M to 79.4 M (-12.9 %), noise input 129.3 M to 117.9 M (-8.8 %). Output hashes over 10 s of each are identical with and without it. <code class="language-plaintext highlighter-rouge">test/remembered-math</code> (CI): 12 million results equal to libm and <code class="language-plaintext highlighter-rouge">fmod</code> bit for bit. CPU of the whole audio thread did not separate the builds: this host’s noise is larger than the gain.</p>
+
+<h2 id="cause-of-the-trackers-codegen-time-2026-12-22-rank-11-row-defect-piano-low-a1-tau-sensitive">Cause of the tracker’s codegen time, 2026-12-22 (rank 11, row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>Measured with pitch-codegen-profile.yml, faust 2.70.3 built from its release source with counters, on ubuntu-24.04-arm (Neoverse-N2). No render and no rule of this row was read from it.</li>
+  <li>First hypothesis, refuted by run 50942520155: the vector compiler’s recursion walk (<code class="language-plaintext highlighter-rouge">generateCodeRecursions</code> re-walks shared signals). Remembering walked signals cuts the walk from 126990 to 5854 calls and leaves the time unchanged (base 497.0 s against 499.4 s). In every arm the time is block-diagram evaluation: base 487 of 497 s, floorband 474 of 483 s, floorconf 537 of 548 s, floorpass 921 of 941 s, floorzero 702 of 723 s; code generation itself takes 0.2 s.</li>
+  <li>Cause, run 50948508230: when a named function is applied, <code class="language-plaintext highlighter-rouge">applyList</code> in the evaluator prints each argument as unshared text to build a cosmetic name, then keeps at most 1023 characters of it. The tracker’s shared signals are small as a graph (about 2070 signals) and very large as text. In the base this prints 10.09 GB in 414 s: 8.78 GB inside <code class="language-plaintext highlighter-rouge">ba.if</code>, which is a library function, and 1.13 GB for the three arguments of <code class="language-plaintext highlighter-rouge">holdLastGood</code>. With <code class="language-plaintext highlighter-rouge">-sn</code> (simple names, no argument text) the base takes 76.0 s and the generated C++ is identical.</li>
+  <li>This is why v3 and v4 cost so much: they put new <code class="language-plaintext highlighter-rouge">ba.if</code> calls or new named arguments around the tracked frequency, so its text is printed again. The recursion is not the cause, and the record’s earlier suspicion of a term inside <code class="language-plaintext highlighter-rouge">holdLastGood</code>’s recursion is withdrawn. <code class="language-plaintext highlighter-rouge">select2</code> and the infix operators are primitives, not named functions, and print nothing.</li>
+</ul>
+
+<h2 id="pre-registration-v5-rank-11-one-gate-on-the-published-output-2026-12-22-row-defect-piano-low-a1-tau-sensitive">Pre-registration v5: rank 11, one gate on the published output, 2026-12-22 (row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>Candidate v5: <code class="language-plaintext highlighter-rouge">docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp</code>, sha256 8c1af935ddf4aa02380a9c394d7fccab1fb2a742c7e6cf28eb428d0b5afb9ca0. Two changes from the base. The output is <code class="language-plaintext highlighter-rouge">select2(heldHz &gt; minTrackHz + floorToleranceHz, 0.0, heldHz)</code> with floorToleranceHz 0.001 and heldHz the base’s holdLastGood, outside every recursion. Every <code class="language-plaintext highlighter-rouge">ba.if(c, t, e)</code> after pickFundamental is written as <code class="language-plaintext highlighter-rouge">select2(c, e, t)</code>, which is ba.if’s own definition.</li>
+  <li>Same behaviour as v3: v3 publishes and holds 0 where the base accepts a reading at or under 60.001 Hz; the base holds the clamped reading there, at most 60.001 Hz, until the next accepted reading or falling gate edge, and v5 publishes 0 for exactly that time. The gate could equally sit where a consumer reads the output (render_corpus.py’s pin rule already does this for the settled fields); it goes in the DSP because this row is about what the tracker publishes.</li>
+  <li>Known before this text, from the codegen profile only: the generated C++ of v5 differs from the base’s in one statement, the output, which becomes <code class="language-plaintext highlighter-rouge">((fRec0[i] &gt; 60.001f) ? fRec0[i] : 0.0f)</code>, apart from the declared file name; its instrumented codegen took 59.5 s against 492.2 s for the base. No v5 render exists.</li>
+  <li>Variants: base-norm, base-norm-tau02, floorgateprim-norm, floorgateprim-norm-tau02 (normalised gate). Rules T0, T1, R1, R2 and R3 unchanged, with floorgateprim as the candidate, and v4’s R4 unchanged (alternated twice on one runner, mean candidate time at most 1.10 times the mean base time). Added:
+    <ul>
+      <li>R5: every candidate codegen exits 0 in under 540 s: on ubuntu-24.04-arm the shipped source, corr-tau-0.02, coarse-gate, floor-50, corr-tau-0.02-thr-0.80 and the lv2.cpp architecture; on ubuntu-latest every faust call of the two native checks; and both alternated rounds. A missing leg is REFUSED. The limit applies whatever the runner; the CPU model of each leg is recorded.</li>
+      <li>R6: at both taus and for every input, each candidate block end equals the base block end with values at or under 60.001 Hz replaced by 0.</li>
+    </ul>
+  </li>
+  <li>Regression list on landing: test-pitch-tracker, build-lv2, pitch-2093-render and ceiling-dedup green on the landing commit; any red reverts it.</li>
+  <li>Verdict: ADMIT when T0, T1 and R1 to R6 pass; T0 failing is NOT-REPRODUCED; otherwise REJECTED with the failing rule names. The judge is read once.</li>
+  <li>Run: pitch-ranks-render.yml sha256 c8bbc45cfde85cff3b256a70dba147a7f4d16669d2d9175b68554f835996aa12 by workflow_dispatch on the commit carrying this text, timings through <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/timed-faust.sh</code> sha256 0dd5a3d014d67a692903728828adf811f5ea0e667ec2465a1e8284538de94e9a and <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/codegen-time.sh</code> sha256 d899e2fc003ce1737c800a6b6c7e0e74fc697760f82768d4d3874daa7782ac2a. Judge v5: <code class="language-plaintext highlighter-rouge">tools/pitch-ranks/judge_rank11.py</code> sha256 3ff569d419c077ced9d4495726c7ff200e41f3cf0e3756ea12b2788398ebca98; self-test on synthetic tables: ADMIT for consistent tables; REJECTED T1,R2,R6 with the clamp left in, R6 for one changed block, R4 for ratio 1.11, R5 for a 541 s leg; REFUSED for a missing leg and for an absent root.</li>
+</ul>
 
 
       </section>
