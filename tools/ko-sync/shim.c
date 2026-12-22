@@ -451,6 +451,26 @@ int snd_pcm_delay(snd_pcm_t *p, snd_pcm_sframes_t *d) {
     return 0;
 }
 
+struct status {
+    snd_pcm_state_t state;
+    snd_pcm_uframes_t avail;
+    snd_pcm_sframes_t delay;
+};
+#define STATUS(p) ((struct status *)(p))
+size_t snd_pcm_status_sizeof(void) { return sizeof(struct status); }
+int snd_pcm_status(snd_pcm_t *p, snd_pcm_status_t *s) {
+    const long a = avail(p);
+    memset(s, 0, sizeof(struct status));
+    STATUS(s)->state = a < 0 ? SND_PCM_STATE_XRUN : p->running ? SND_PCM_STATE_RUNNING : SND_PCM_STATE_PREPARED;
+    if (a < 0) return 0;
+    STATUS(s)->avail = (snd_pcm_uframes_t)a;
+    if (p->running) STATUS(s)->delay = p->playback ? (long)p->hw.ring - a : a;
+    return 0;
+}
+snd_pcm_state_t snd_pcm_status_get_state(const snd_pcm_status_t *s) { return ((const struct status *)s)->state; }
+snd_pcm_uframes_t snd_pcm_status_get_avail(const snd_pcm_status_t *s) { return ((const struct status *)s)->avail; }
+snd_pcm_sframes_t snd_pcm_status_get_delay(const snd_pcm_status_t *s) { return ((const struct status *)s)->delay; }
+
 static long wait_for(struct _snd_pcm *p, long want) {
     for (;;) {
         const long a = avail(p);
