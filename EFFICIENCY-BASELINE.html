@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Efficiency baseline (stage 1)","url":"https://anentrypoint.github.io/mc-420/EFFICIENCY-BASELINE.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1e9ec63bd932f3dff485b74960dfcd77f54f126c">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e120b0482d2f31f32d50ddbe3ed2fc475053036f">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -217,10 +217,22 @@
       <td style="text-align: right">12 %</td>
     </tr>
     <tr>
-      <td>loop engine, two loopers playing</td>
-      <td style="text-align: right">31.6 k</td>
-      <td style="text-align: right">31.6 k</td>
-      <td style="text-align: right">2 %</td>
+      <td>loop engine, all twenty loops playing</td>
+      <td style="text-align: right">234.6 k</td>
+      <td style="text-align: right">78.6 k</td>
+      <td style="text-align: right">6 %</td>
+    </tr>
+    <tr>
+      <td>loop engine, twenty loops with shuffle</td>
+      <td style="text-align: right">235.8 k</td>
+      <td style="text-align: right">80.4 k</td>
+      <td style="text-align: right">6 %</td>
+    </tr>
+    <tr>
+      <td>loop engine, twenty loops, mutes, erases, re-records, tempo and speed changes</td>
+      <td style="text-align: right">221.3 k</td>
+      <td style="text-align: right">110.1 k</td>
+      <td style="text-align: right">8 %</td>
     </tr>
     <tr>
       <td>pitch shifter, one engine</td>
@@ -242,6 +254,8 @@
     </tr>
   </tbody>
 </table>
+
+<p>The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. <code class="language-plaintext highlighter-rouge">tools/efficiency/loops-bench.sh</code> prints the counts and a hash of every output sample, solo and meter; all three hashes are the same before and after.</p>
 
 <p>The LV2 rows are ARM instructions of the shipped CI bundles, not host counts: <code class="language-plaintext highlighter-rouge">tools/efficiency/arm/count.sh</code> traces them under <code class="language-plaintext highlighter-rouge">qemu-aarch64</code> with <code class="language-plaintext highlighter-rouge">lv2-run.c</code> as the host. They are 1 to 3 % each, so no change to them is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).</p>
 
