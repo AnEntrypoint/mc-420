@@ -1,0 +1,112 @@
+#include "../../src/dsp/loop_engine.h"
+#include "../../src/dsp/sample_pool.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+constexpr int kN = 64, kLoops = aloop::LoopEngine::kLoopers;
+constexpr double kBeat = 24000.0, kFirst = 4 * kBeat;
+
+struct Controls {
+    std::map<std::string, float*> zones[kLoops];
+    int at = -1;
+    void openVerticalBox(const char* n) { if (std::strncmp(n, "looper", 6) == 0) at = std::atoi(n + 6); }
+    void closeBox() {}
+    void add(const char* n, float* z) { if (at >= 0) zones[at][n] = z; }
+    void addButton(const char* n, float* z) { add(n, z); }
+    void addCheckButton(const char* n, float* z) { add(n, z); }
+    void addHorizontalSlider(const char* n, float* z, float, float, float, float) { add(n, z); }
+    void addHorizontalBargraph(const char* n, float* z, float, float) { add(n, z); }
+};
+
+struct Hash {
+    uint64_t h = 1469598103934665603ull;
+    void take(const float* v, int n) {
+        for (int i = 0; i < n; i++) {
+            uint32_t b;
+            std::memcpy(&b, v + i, 4);
+            h = (h ^ b) * 1099511628211ull;
+        }
+    }
+};
+}
+
+int main(int argc, char** argv) {
+    const std::string scene = argc > 1 ? argv[1] : "steady";
+    const int playBlocks = argc > 2 ? std::atoi(argv[2]) : 3000;
+    const bool hashing = argc > 3;
+    auto pool = std::make_unique<aloop::SamplePool>();
+    pool->init(256u << 20);
+    auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
+    Controls ui;
+    engine->buildUserInterface(&ui);
+    std::vector<float> phase(kN), in(kN), out(kN), soloData((size_t)kLoops * kN);
+    std::vector<float*> solos;
+    for (int i = 0; i < kLoops; i++) solos.push_back(soloData.data() + (size_t)i * kN);
+    aloop::LoopEngine::Inputs inputs{};
+    inputs.masterPhase = phase.data();
+    inputs.prevFiltIn = in.data();
+    inputs.masterLen = (float)kFirst;
+    inputs.recordedBeats = 4.0f;
+    inputs.effSpeed = 1.0f;
+    inputs.manualSpeed = 1.0f;
+    auto set = [&](int lp, const char* name, double v) { *ui.zones[lp].at(name) = (float)v; };
+    const double beats[] = {4, 1, 2, 8, 0.5, 16, 4, 2, 1, 4};
+    const int recordBlocks = (int)(16 * kBeat / kN) + 16;
+    uint32_t rng = 1;
+    double at = 0.0;
+    Hash hash;
+    for (int b = 0; b < recordBlocks + playBlocks; b++) {
+        const int p = b - recordBlocks;
+        for (int lp = 0; lp < kLoops; lp++) {
+            const double len = beats[lp % 10] * kBeat;
+            if (b == 4 + lp % 5) { set(lp, "play", 1.0); set(lp, "latencybias", 100 + 13 * lp); set(lp, "finishreq", 0.0); set(lp, "rec", 1.0); }
+            if (b == 4 + lp % 5 + (int)(len / kN)) { set(lp, "finishtarget", len); set(lp, "finishreq", 1.0); set(lp, "rec", 0.0); }
+            if (scene == "busy" && p > 0) {
+                const int t = (p + lp * 37) % 900;
+                if (t == 100) set(lp, "play", 0.0);
+                if (t == 180) set(lp, "play", 1.0);
+                if (t == 300) set(lp, "vol", 0.4);
+                if (t == 420) set(lp, "vol", 1.0);
+                if (lp == 7 && p % 2000 == 500) { set(lp, "finishreq", 0.0); set(lp, "rec", 1.0); }
+                if (lp == 7 && p % 2000 == 500 + 750) { set(lp, "finishtarget", 750 * kN); set(lp, "finishreq", 1.0); set(lp, "rec", 0.0); }
+                if (lp == 3 && p % 2500 == 1200) set(lp, "erase", 1.0);
+                if (lp == 3 && p % 2500 == 1230) set(lp, "erase", 0.0);
+            }
+        }
+        double speed = 1.0;
+        if (scene == "busy" && p > 0) {
+            if (p % 1500 > 1300) speed = 0.5;
+            inputs.manualSpeed = (float)speed;
+            inputs.effSpeed = (float)(p % 1700 > 1600 ? speed * 1.003 : speed);
+            inputs.sidechainEnv = p % 60 < 20 ? 0.5f : 0.0f;
+            inputs.foldNow = p % 1100 > 1000 ? 1.0f : 0.0f;
+        }
+        const bool swung = scene != "steady" && p > 200;
+        for (int i = 0; i < kN; i++) {
+            const double x = std::fmod(at, kFirst);
+            const bool odd = swung && std::fmod(std::floor(x / kBeat / 0.25), 2.0) != 0.0;
+            double y = x - (odd ? 960.0 : 0.0);
+            phase[(size_t)i] = (float)(y < 0 ? y + kFirst : y);
+            rng = rng * 1664525u + 1013904223u;
+            in[(size_t)i] = (float)((double)rng / 4294967296.0 - 0.5);
+            at += inputs.effSpeed;
+        }
+        engine->compute(kN, inputs, out.data(), solos.data());
+        if (hashing) {
+            hash.take(out.data(), kN);
+            hash.take(soloData.data(), kLoops * kN);
+            for (auto& z : ui.zones) for (auto& [name, v] : z) hash.take(v, 1);
+        }
+    }
+    printf("%s %d blocks %016llx\n", scene.c_str(), playBlocks, (unsigned long long)hash.h);
+    return 0;
+}
