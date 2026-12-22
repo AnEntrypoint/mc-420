@@ -11,6 +11,7 @@ constexpr double kLinkPhaseQuantumBeats = 128.0;
 
 struct LinkSnapshot {
     double  bpm          = 120.0;
+    double  beat         = 0.0;
     bool    synced       = false;
     bool    phaseValid   = false;
     int64_t beatPhaseMicroBeats = 0;
@@ -40,6 +41,8 @@ public:
 
     void requestPhaseImpose(double beat, int64_t atMicros, double quantum);
 
+    void publishLoopPhase(int64_t atMicros, double phaseBeats, double loopBeats);
+
     void setLocalTransportPlaying(bool playing);
 
     struct BeatNow {
@@ -66,6 +69,7 @@ public:
 
 private:
     void publishSnapshot();
+    void followLoops();
 
     std::atomic<void*> link_{nullptr};
     LinkSnapshot buf_[2];

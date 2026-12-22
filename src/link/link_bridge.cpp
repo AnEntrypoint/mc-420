@@ -1,10 +1,13 @@
 #include "link_bridge.h"
 
+#include "loop_steering.h"
+
 #include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <ctime>
+#include <mutex>
 
 #if __has_include(<ableton/Link.hpp>)
 #include <ableton/Link.hpp>
@@ -37,6 +40,16 @@ std::atomic<int> g_rebaseSeq{0};
 std::atomic<double> g_imposeBeat{0.0};
 std::atomic<double> g_imposeQuantum{16.0};
 std::atomic<int64_t> g_imposeAtMicros{0};
+
+std::mutex g_publishMutex;
+LoopPhaseCell g_loopPhase;
+LoopSteering g_loopSteering;
+
+int64_t monotonicMicros() {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
 }
 
 void LinkBridge::start(double sampleRate, bool enabled) {
@@ -116,24 +129,58 @@ void LinkBridge::controlTick() {
         g_rebaseSeq.fetch_add(1, std::memory_order_release);
         fprintf(stderr, "[link] first loop owns the phase: session beat %.3f forced at t=%lldus (quantum %.3f), %u peer(s) follow\n",
                 beat, (long long)atMicros, quantum, (unsigned)l->numPeers());
+        g_loopSteering.reset();
+    } else {
+        followLoops();
     }
     publishSnapshot();
 #endif
 }
 
+void LinkBridge::followLoops() {
+#ifdef ALOOP_HAVE_LINK
+    auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
+    const LoopPhase loop = g_loopPhase.read();
+    if (l->numPeers() > 0 || !loop.fresh(monotonicMicros())) {
+        g_loopSteering.reset();
+        return;
+    }
+    auto state = l->captureAppSessionState();
+    const auto linkNow = l->clock().micros();
+    const int64_t now = monotonicMicros();
+    const double error = loop.errorBeats(now, state.tempo(), state.phaseAtTime(linkNow, loop.loopBeats));
+    const double step = g_loopSteering.stepBeats(error, loop.loopBeats, state.tempo());
+    if (step == 0.0) return;
+    state.forceBeatAtTime(state.beatAtTime(linkNow, kLinkQuantum) + step, linkNow, kLinkQuantum);
+    l->commitAppSessionState(state);
+#endif
+}
+
+void LinkBridge::publishLoopPhase(int64_t atMicros, double phaseBeats, double loopBeats) {
+    g_loopPhase.write({atMicros, phaseBeats, loopBeats});
+}
+
 void LinkBridge::publishSnapshot() {
 #ifdef ALOOP_HAVE_LINK
     if (!link_.load(std::memory_order_acquire)) return;
+    const std::lock_guard<std::mutex> onePublisher(g_publishMutex);
     auto* l = static_cast<ableton::Link*>(link_.load(std::memory_order_acquire));
     auto state = l->captureAppSessionState();
-    const auto now = l->clock().micros();
-    timespec capTs{};
-    clock_gettime(CLOCK_MONOTONIC, &capTs);
+    auto now = l->clock().micros();
+    int64_t capturedAt = 0;
+    for (int attempt = 0; attempt < 5; attempt++) {
+        const int64_t before = monotonicMicros();
+        now = l->clock().micros();
+        const int64_t after = monotonicMicros();
+        capturedAt = before + (after - before) / 2;
+        if (after - before <= 20) break;
+    }
 
     unsigned cur = g_active.load(std::memory_order_relaxed);
     unsigned nxt = cur ^ 1u;
     LinkSnapshot& s = buf_[nxt];
     s.bpm       = state.tempo();
+    s.beat      = state.beatAtTime(now, kLinkQuantum);
     s.peerCount = (int)l->numPeers();
     s.synced    = (s.peerCount > 0);
     const double phase = state.phaseAtTime(now, kLinkPhaseQuantumBeats);
@@ -144,7 +191,7 @@ void LinkBridge::publishSnapshot() {
     const double captureQuantum = loopQuantum >= 1.0 ? loopQuantum : kLinkQuantum;
     s.loopPhaseMicroBeats = (int64_t)(state.phaseAtTime(now, captureQuantum) * 1e6);
     s.loopQuantumBeats    = captureQuantum;
-    s.captureMicros       = (int64_t)capTs.tv_sec * 1000000 + capTs.tv_nsec / 1000;
+    s.captureMicros       = capturedAt;
     s.isPlaying           = g_localTransportRunning.load(std::memory_order_relaxed);
     s.weOwnTempo          = g_weSetTempo.load(std::memory_order_relaxed);
     s.rebaseSeq           = g_rebaseSeq.load(std::memory_order_relaxed);

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -u
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
+[ $# -ge 3 ] || { echo "usage: tools/ko-sync/run.sh <aloop> <out-dir> <seconds> [KO_NAME=value ...]"; exit 2; }
+ALOOP=$1; OUT=$2; SECS=$3; shift 3
+mkdir -p "$OUT/asound/card1" "$OUT/asound/card2" "$OUT/asound/card5"
+OUT=$(CDPATH= cd -- "$OUT" && pwd)
+A="$OUT/asound"
+printf ' 1 [Key25          ]: USB-Audio - APC Key 25\n                      AKAI professional LLC APC Key 25\n 2 [EP40           ]: USB-Audio - EP-40\n                      teenage engineering EP-40\n 5 [Virtual        ]: Virtual - Virtual\n                      Virtual card\n' > "$A/cards"
+printf ' 10: [ 1- 0]: raw midi\n 11: [ 2- 0]: raw midi\n' > "$A/devices"
+for c in 1:Key25 2:EP40 5:Virtual; do echo "${c#*:}" > "$A/card${c%%:*}/id"; done
+mkdir -p "$A/card5/pcm0c" "$A/card5/pcm0p"; echo card: 5 > "$A/card5/pcm0c/info"; echo card: 5 > "$A/card5/pcm0p/info"; echo 1234:0001 > "$A/card5/usbid"
+: > "$A/card1/midi0"; : > "$A/card2/midi0"
+echo 09e8:0027 > "$A/card1/usbid"; echo 2367:0011 > "$A/card2/usbid"
+cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -o "$OUT/shim.so" "$HERE/shim.c" -ldl -lm -lpthread || exit 2
+sed -e 's/^instrument_device = .*/instrument_device = hw:Virtual,0/' -e 's/^audio_device = .*/audio_device = none_here/' \
+    -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
+printf 'iface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
+env "$@" KO_LOG="$OUT/bytes.log" KO_ASOUND="$A" LD_PRELOAD="$OUT/shim.so" timeout -s INT "$SECS" "$ALOOP" --config "$OUT/aloop.conf" > "$OUT/aloop.log" 2>&1
+python3 "$HERE/analyze.py" "$OUT"

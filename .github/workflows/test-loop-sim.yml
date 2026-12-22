@@ -11,6 +11,9 @@ on:
       - 'src/control/apc_grid.h'
       - 'src/control/midi.cpp'
       - 'src/control/midi_clock.cpp'
+      - 'src/control/clock_follower.h'
+      - 'src/link/loop_steering.h'
+      - 'test/clock-follower/**'
       - 'src/control/midi_clock.h'
       - 'src/control/apc_leds.h'
       - 'src/link/**'
@@ -25,6 +28,9 @@ on:
       - 'src/control/apc_grid.h'
       - 'src/control/midi.cpp'
       - 'src/control/midi_clock.cpp'
+      - 'src/control/clock_follower.h'
+      - 'src/link/loop_steering.h'
+      - 'test/clock-follower/**'
       - 'src/control/midi_clock.h'
       - 'src/link/**'
       - '.github/workflows/test-loop-sim.yml'
@@ -176,16 +182,8 @@ jobs:
           fi
           node tools/loop-quantization-sim/first-take-beat-index.js --assert-no-fix
 
-      - name: MIDI clock resync holds every stall and jump on the Link grid
-        run: node tools/loop-quantization-sim/midi-clock-pulse-resync.js
-
-      - name: MIDI clock pre-fix pulse emission control must fail
-        run: |
-          if node tools/loop-quantization-sim/midi-clock-pulse-resync.js --no-fix; then
-            echo "negative control unexpectedly passed"
-            exit 1
-          fi
-          node tools/loop-quantization-sim/midi-clock-pulse-resync.js --assert-no-fix
+      - name: MIDI clock follower keeps every pulse through stalls, jumps and full ports
+        run: sh test/clock-follower/run.sh
 
       - name: Metronome flash starts and ends on the Link timeline with a bar colour
         run: node tools/loop-quantization-sim/led-flash-schedule.js

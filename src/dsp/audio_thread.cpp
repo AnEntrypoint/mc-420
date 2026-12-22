@@ -1429,6 +1429,12 @@ static void* worker(void*) {
                     if (masterPhaseSamples < 0.0) masterPhaseSamples += masterLen;
                     g_telem.masterPhaseBeats = (float)(masterPhaseSamples / beatLenSamplesShared);
                     g_telem.masterPhaseSamples = masterPhaseSamples;
+                    if (g_link && recordedBeatsValid) {
+                        timespec phaseTs{};
+                        clock_gettime(CLOCK_MONOTONIC, &phaseTs);
+                        g_link->publishLoopPhase((int64_t)phaseTs.tv_sec * 1000000 + phaseTs.tv_nsec / 1000,
+                                                 masterPhaseSamples / beatLenSamplesShared, (double)recordedBeatsShared);
+                    }
 
                     float recordedBpmForQuantum = recordedBpmVal;
                     if (recordedBpmForQuantum > 1.0f) {
