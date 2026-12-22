@@ -19,6 +19,7 @@
 #include <cmath>
 #include <string>
 #include <unordered_map>
+#include <array>
 #include <vector>
 #include <algorithm>
 #include <memory>
@@ -124,9 +125,20 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
     return c;
 }
 
+constexpr size_t kMidiKeyCount = 512;
+
 static std::unordered_map<uint32_t, std::string>& controlMap() {
     static std::unordered_map<uint32_t, std::string> map;
     return map;
+}
+
+static std::array<int16_t, kMidiKeyCount>& controlSlotOfKey() {
+    static std::array<int16_t, kMidiKeyCount> slots = [] {
+        std::array<int16_t, kMidiKeyCount> unbound{};
+        unbound.fill(-1);
+        return unbound;
+    }();
+    return slots;
 }
 
 static std::atomic<bool> g_paramsBound{false};
@@ -168,15 +180,18 @@ void bindControlParams(ParamStore& ps) {
         auto d = kFxDefaults.find(kv.second);
         ps.bind(kv.second, d != kFxDefaults.end() ? d->second : 0.0f);
     }
+    std::array<int16_t, kMidiKeyCount>& slotOfKey = controlSlotOfKey();
+    slotOfKey.fill(-1);
+    for (auto& kv : map) slotOfKey[kv.first % kMidiKeyCount] = (int16_t)ps.getSlot(kv.second);
     ApcGrid::bindAll(ps);
     g_paramsBound.store(true, std::memory_order_release);
 }
 
 void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBridge* link, const std::atomic<bool>& run) {
     if (!g_paramsBound.load(std::memory_order_acquire)) bindControlParams(ps);
-    const std::unordered_map<uint32_t, std::string>& map = controlMap();
 
 #ifdef ALOOP_HAVE_ALSA
+    const std::array<int16_t, kMidiKeyCount>& slotOfKey = controlSlotOfKey();
     ApcGrid grid;
     ApcLeds leds;
     uint8_t ledShadow[128] = {};
@@ -382,8 +397,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             else if (type == 0x90 && d2 > 0) { key = midiKey(true, d1); val = 1.0f; }
             else if (type == 0x80 || (type == 0x90 && d2 == 0)) { key = midiKey(true, d1); val = 0.0f; }
             else return;
-            auto it = map.find(key);
-            if (it != map.end()) ps.setByName(it->second, val);
+            ps.publishBySlot(slotOfKey[key], val);
     };
     auto flushLeds = [&](unsigned n) {
         for (auto& s : surfaces) {

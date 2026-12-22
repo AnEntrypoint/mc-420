@@ -11,21 +11,156 @@
 
 namespace aloop {
 
+enum class LooperField : uint8_t { Rec, Play, Erase, FinishReq, FinishTarget, LatencyBias, SidechainSrc, HasContent };
+constexpr int kLooperFieldCount = 8;
+constexpr const char* kLooperFieldNames[kLooperFieldCount] = {
+    "rec", "play", "erase", "finishreq", "finishtarget", "latencybias", "sidechainsrc", "hascontent",
+};
+
+enum class GridParam : uint8_t {
+    PitchBend, PitchBendEngaged, KeysMultimode, MicrorepeatDiv, MonitorFold, Formant, LpSlope,
+    ShuffleMode, GateMode, FxBank, ClearAll, MasterLen, MasterLooper, RecordedBpm, RecordedBeats,
+    Sustain, SustainLatch, QuantAllBeats, Input1Recordable, Input2Recordable,
+};
+constexpr int kGridParamCount = (int)GridParam::Input2Recordable + 1;
+constexpr const char* kGridParamNames[kGridParamCount] = {
+    "fx/pitchbend", "fx/pitchbend_engaged", "fx/keys/multimode", "fx/microrepeat_div", "fx/monitorfold", "fx/formant", "fx/lpslope",
+    "fx/shuffle/mode", "fx/gate/mode", "cmd/fx_bank", "cmd/clearall", "cmd/master_len", "cmd/master_looper", "cmd/recorded_bpm", "cmd/recorded_beats",
+    "cmd/sustain", "cmd/sustain_latch", kQuantAllBeatsParam, "cmd/input1_recordable", "cmd/input2_recordable",
+};
+
+static GridParam inputRecordableParam(int input) {
+    return input == 0 ? GridParam::Input1Recordable : GridParam::Input2Recordable;
+}
+
+class GridParamSlots {
+public:
+    GridParamSlots& of(ParamStore& ps) {
+        if (store_ != &ps) {
+            store_ = &ps;
+            forgetAll();
+        }
+        return *this;
+    }
+
+    int looper(int looper, LooperField field) {
+        int& s = looper_[looper][(int)field];
+        if (s < 0) {
+            char name[32];
+            snprintf(name, sizeof name, "looper%d/%s", looper, kLooperFieldNames[(int)field]);
+            s = store_->getSlot(name);
+        }
+        return s;
+    }
+
+    int named(GridParam p) {
+        int& s = named_[(int)p];
+        if (s < 0) s = store_->getSlot(kGridParamNames[(int)p]);
+        return s;
+    }
+
+    int xposeNote(int voice) { return xpose(xposeNote_[voice], voice, "note"); }
+    int xposeGate(int voice) { return xpose(xposeGate_[voice], voice, "gate"); }
+
+    int zone(const char* name) {
+        for (int i = 0; i < zoneCount_; i++) {
+            if (zoneName_[i] != name) continue;
+            if (zoneSlot_[i] < 0) zoneSlot_[i] = store_->getSlot(name);
+            return zoneSlot_[i];
+        }
+        const int s = store_->getSlot(name);
+        if (zoneCount_ < kZoneCapacity) {
+            zoneName_[zoneCount_] = name;
+            zoneSlot_[zoneCount_++] = s;
+        }
+        return s;
+    }
+
+private:
+    static constexpr int kZoneCapacity = 32;
+
+    int xpose(int& s, int voice, const char* field) {
+        if (s < 0) {
+            char name[24];
+            snprintf(name, sizeof name, "fx/xpose%d/%s", voice, field);
+            s = store_->getSlot(name);
+        }
+        return s;
+    }
+
+    void forgetAll() {
+        for (auto& row : looper_) for (int& s : row) s = -1;
+        for (int& s : named_) s = -1;
+        for (int& s : xposeNote_) s = -1;
+        for (int& s : xposeGate_) s = -1;
+        zoneCount_ = 0;
+    }
+
+    ParamStore* store_ = nullptr;
+    int looper_[kLooperCount][kLooperFieldCount];
+    int named_[kGridParamCount];
+    int xposeNote_[kTransposeVoices];
+    int xposeGate_[kTransposeVoices];
+    const char* zoneName_[kZoneCapacity];
+    int zoneSlot_[kZoneCapacity];
+    int zoneCount_ = 0;
+};
+
+static GridParamSlots& slotsOf(ParamStore& ps) {
+    static GridParamSlots slots;
+    return slots.of(ps);
+}
+
+static void setLooper(ParamStore& ps, int looper, LooperField field, float v) {
+    ps.publishBySlot(slotsOf(ps).looper(looper, field), v);
+}
+
+static void setParam(ParamStore& ps, GridParam p, float v) {
+    ps.publishBySlot(slotsOf(ps).named(p), v);
+}
+
+static float getParam(ParamStore& ps, GridParam p) {
+    return ps.getBySlot(slotsOf(ps).named(p), 0.0f);
+}
+
+class Lv2KnobHandles {
+public:
+    const Lv2Host::ControlHandle& of(Lv2Host& host, const char* symbol) {
+        if (host_ != &host) {
+            host_ = &host;
+            count_ = 0;
+        }
+        for (int i = 0; i < count_; i++) if (symbol_[i] == symbol) return handle_[i];
+        if (count_ == kCapacity) {
+            overflow_ = host.resolveControl(symbol);
+            return overflow_;
+        }
+        symbol_[count_] = symbol;
+        handle_[count_] = host.resolveControl(symbol);
+        return handle_[count_++];
+    }
+
+private:
+    static constexpr int kCapacity = 16;
+    const Lv2Host* host_ = nullptr;
+    const char* symbol_[kCapacity] = {};
+    Lv2Host::ControlHandle handle_[kCapacity];
+    Lv2Host::ControlHandle overflow_;
+    int count_ = 0;
+};
+
+static Lv2KnobHandles& lv2KnobHandles() {
+    static Lv2KnobHandles handles;
+    return handles;
+}
+
 void ApcGrid::bindAll(ParamStore& ps) {
     char name[32];
     for (int looper = 0; looper < kLooperCount; looper++) {
-        for (const char* field : {"rec", "play", "erase", "finishreq"}) {
+        for (const char* field : kLooperFieldNames) {
             snprintf(name, sizeof name, "looper%d/%s", looper, field);
-            ps.bind(name);
+            ps.bind(name, 0.0f);
         }
-        snprintf(name, sizeof name, "looper%d/finishtarget", looper);
-        ps.bind(name, 0.0f);
-        snprintf(name, sizeof name, "looper%d/latencybias", looper);
-        ps.bind(name, 0.0f);
-        snprintf(name, sizeof name, "looper%d/sidechainsrc", looper);
-        ps.bind(name, 0.0f);
-        snprintf(name, sizeof name, "looper%d/hascontent", looper);
-        ps.bind(name, 0.0f);
     }
     ps.bind("fx/pitchbend");
     ps.bind("fx/pitchbend_engaged");
@@ -76,12 +211,6 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("fx/dublfo/shape",    0.0f);
     ps.bind("fx/dublfo/target",   0.0f);
     ps.bind("fx/dublfo/phase",    0.0f);
-}
-
-static void setLooper(ParamStore& ps, int looper, const char* field, float v) {
-    char name[32];
-    snprintf(name, sizeof name, "looper%d/%s", looper, field);
-    ps.setByName(name, v);
 }
 
 struct TempoSolveResult {
@@ -222,12 +351,12 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
 
 void ApcGrid::abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio) {
     const float written = audio ? audio->snapshotTelemetry().looperWriteIdx[looper] : 0.0f;
-    setLooper(ps, looper, "finishtarget", written);
-    setLooper(ps, looper, "finishreq", 1.0f);
+    setLooper(ps, looper, LooperField::FinishTarget, written);
+    setLooper(ps, looper, LooperField::FinishReq, 1.0f);
     m_looperFinishReqReleaseAt[looper] = now_ms + 50;
-    setLooper(ps, looper, "rec", 0.0f);
-    setLooper(ps, looper, "play", 0.0f);
-    setLooper(ps, looper, "erase", 1.0f);
+    setLooper(ps, looper, LooperField::Rec, 0.0f);
+    setLooper(ps, looper, LooperField::Play, 0.0f);
+    setLooper(ps, looper, LooperField::Erase, 1.0f);
     m_looperEraseReleaseAt[looper] = now_ms + 50;
     m_looperRecording[looper] = false;
     m_looperHasContent[looper] = false;
@@ -243,7 +372,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         m_looperHasContent[looper] = true;
         m_looperWrapLenStaleAfterWipe[looper] = false;
         m_looperPlaying[looper] = true;
-        setLooper(ps, looper, "play", 1.0f);
+        setLooper(ps, looper, LooperField::Play, 1.0f);
         m_looperFoldFraction[looper] = takeResampleFoldFraction(looper, audio);
         m_looperChainLatency[looper] = takeResampleChainLatency(looper, audio);
         const long latencyBias = takeLatencyBias(looper, audio);
@@ -253,15 +382,15 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     measuredLatencyBias(audio), resampleLatencySamples(audio),
                     m_looperChainLatency[looper], latencyBias);
         }
-        setLooper(ps, looper, "latencybias", (float)latencyBias);
-        m_masterLenSamples = (long)ps.get("cmd/master_len", 0.0f);
+        setLooper(ps, looper, LooperField::LatencyBias, (float)latencyBias);
+        m_masterLenSamples = (long)getParam(ps, GridParam::MasterLen);
         if (m_masterLenSamples == 0) {
             if (m_looperShiftHeldDuringTake[looper]) {
                 for (int src = 0; src < kLooperCount; src++) {
                     if (src == looper) continue;
                     if (m_looperHasContent[src] && m_looperPlaying[src]) {
                         m_looperPlaying[src] = false;
-                        setLooper(ps, src, "play", 0.0f);
+                        setLooper(ps, src, LooperField::Play, 0.0f);
                     }
                 }
             }
@@ -306,14 +435,14 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             fprintf(stderr, "[diag-quant] looper=%d MASTER raw=%.0f sessionBpm=%.3f setsTempo=%d solvedBpm=%.3f solvedBeats=%.3f masterLen=%ld\n",
                     looper, recordedSeconds * activeSampleRate(), sessionBpm, setsSessionTempo ? 1 : 0,
                     solved.bpm, solved.beats, m_masterLenSamples);
-            ps.setByName("cmd/recorded_bpm", (float)solved.bpm);
-            ps.setByName("cmd/recorded_beats", (float)solved.beats);
-            ps.setByName("cmd/master_looper", (float)looper);
-            ps.setByName("cmd/master_len", (float)m_masterLenSamples);
+            setParam(ps, GridParam::RecordedBpm, (float)solved.bpm);
+            setParam(ps, GridParam::RecordedBeats, (float)solved.beats);
+            setParam(ps, GridParam::MasterLooper, (float)looper);
+            setParam(ps, GridParam::MasterLen, (float)m_masterLenSamples);
             if (link && setsSessionTempo) link->imposeTempo(solved.bpm);
-            setLooper(ps, looper, "finishtarget", (float)m_masterLenSamples);
-            setLooper(ps, looper, "finishreq", 1.0f);
-            setLooper(ps, looper, "rec", 0.0f);
+            setLooper(ps, looper, LooperField::FinishTarget, (float)m_masterLenSamples);
+            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
+            setLooper(ps, looper, LooperField::Rec, 0.0f);
             m_looperFinishReqReleaseAt[looper] = now_ms + 50;
             expectFinish(looper, m_masterLenSamples, lenSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = false;
@@ -332,14 +461,14 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             }
             double tempoScale = 1.0;
             if (link && link->audioRead().synced) {
-                float recordedBpm = ps.get("cmd/recorded_bpm", 0.0f);
+                float recordedBpm = getParam(ps, GridParam::RecordedBpm);
                 double curBpm = link->audioRead().bpm;
                 if (recordedBpm > 1.0f && curBpm > 1.0) {
                     tempoScale = (double)recordedBpm / curBpm;
                 }
             }
             double effectiveSamples = (double)rawSamples / tempoScale;
-            double beatsPerMasterLen = std::max(1.0f, ps.get("cmd/recorded_beats", 0.0f));
+            double beatsPerMasterLen = std::max(1.0f, getParam(ps, GridParam::RecordedBeats));
             double oneBeatSamples = std::max(1.0, (double)m_masterLenSamples / beatsPerMasterLen);
             double takeLenBeats = effectiveSamples / oneBeatSamples;
             double phraseBeats = std::max(1.0, beatsPerMasterLen);
@@ -362,30 +491,30 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             if (quantized > kMaxLoopSamples) quantized = kMaxLoopSamples;
             fprintf(stderr, "[diag-quant] looper=%d TAKE raw=%ld tempoScale=%.4f recBpm=%.1f curBpm=%.1f masterLen=%ld recBeats=%.3f oneBeat=%.1f takeBeats=%.4f anchor=%.3f phrase=%.3f past=%.3f future=%.3f over=%.3f tol=%.3f finalBeats=%.3f quantized=%ld\n",
                     looper, rawSamples, tempoScale,
-                    (double)ps.get("cmd/recorded_bpm", 0.0f),
+                    (double)getParam(ps, GridParam::RecordedBpm),
                     (link ? link->audioRead().bpm : 0.0),
                     m_masterLenSamples, beatsPerMasterLen, oneBeatSamples,
                     takeLenBeats, anchorGridBeats, phraseBeats,
                     pastNodeBeats, futureNodeBeats, overshootBeats, cutToleranceBeats,
                     finalBeats, quantized);
-            setLooper(ps, looper, "finishtarget", (float)quantized);
-            setLooper(ps, looper, "finishreq", 1.0f);
-            setLooper(ps, looper, "rec", 0.0f);
+            setLooper(ps, looper, LooperField::FinishTarget, (float)quantized);
+            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
+            setLooper(ps, looper, LooperField::Rec, 0.0f);
             m_looperFinishReqReleaseAt[looper] = now_ms + 50;
             expectFinish(looper, quantized, rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
-        setLooper(ps, looper, "rec", 1.0f);
+        setLooper(ps, looper, LooperField::Rec, 1.0f);
         m_looperRecording[looper] = true;
         m_recordStartMs[looper] = now_ms;
         m_looperShiftHeldDuringTake[looper] = ps.getBySlot(monitorFoldSlot(ps), 0.0f) > 0.5f;
         armResampleFoldWindow(looper, audio);
     } else if (m_looperPlaying[looper]) {
-        setLooper(ps, looper, "play", 0.0f);
+        setLooper(ps, looper, LooperField::Play, 0.0f);
         m_looperPlaying[looper] = false;
     } else {
-        setLooper(ps, looper, "play", 1.0f);
+        setLooper(ps, looper, LooperField::Play, 1.0f);
         m_looperPlaying[looper] = true;
     }
     updateLocalTransport(link);
@@ -478,10 +607,10 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
     }
-    for (int looper = 0; looper < kLooperCount; looper++) {
-        char name[32];
-        snprintf(name, sizeof name, "looper%d/hascontent", looper);
-        ps.setByName(name, m_looperHasContent[looper] ? 1.0f : 0.0f);
+    {
+        GridParamSlots& slots = slotsOf(ps);
+        for (int looper = 0; looper < kLooperCount; looper++)
+            ps.publishBySlotIfChanged(slots.looper(looper, LooperField::HasContent), m_looperHasContent[looper] ? 1.0f : 0.0f);
     }
     if (now_ms - m_latencyTrimReadMs >= kLatencyTrimReadMs) {
         m_latencyTrimReadMs = now_ms;
@@ -493,7 +622,7 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
             m_latencyBiasWritten = bias;
             for (int looper = 0; looper < kLooperCount; looper++) {
                 if (!m_looperHasContent[looper] || m_looperRecording[looper]) continue;
-                setLooper(ps, looper, "latencybias", (float)takeLatencyBias(looper, audio));
+                setLooper(ps, looper, LooperField::LatencyBias, (float)takeLatencyBias(looper, audio));
             }
         }
     }
@@ -529,7 +658,7 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
                         if (src == looper) continue;
                         if (m_looperHasContent[src] && m_looperPlaying[src]) {
                             m_looperPlaying[src] = false;
-                            setLooper(ps, src, "play", 0.0f);
+                            setLooper(ps, src, LooperField::Play, 0.0f);
                         }
                     }
                 }
@@ -544,26 +673,26 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
         if (m_looperEraseReleaseAt[looper] != 0 && now_ms >= m_looperEraseReleaseAt[looper]) {
-            setLooper(ps, looper, "erase", 0.0f);
+            setLooper(ps, looper, LooperField::Erase, 0.0f);
             m_looperEraseReleaseAt[looper] = 0;
         }
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
         if (m_looperFinishReqReleaseAt[looper] != 0 && now_ms >= m_looperFinishReqReleaseAt[looper]) {
-            setLooper(ps, looper, "finishreq", 0.0f);
+            setLooper(ps, looper, LooperField::FinishReq, 0.0f);
             m_looperFinishReqReleaseAt[looper] = 0;
         }
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
         if (!m_looperHeld[looper] || m_looperErased[looper]) continue;
         if (now_ms - m_looperHoldStart[looper] < kHoldEraseMs) continue;
-        setLooper(ps, looper, "erase", 1.0f);
+        setLooper(ps, looper, LooperField::Erase, 1.0f);
         m_looperEraseReleaseAt[looper] = now_ms + 50;
         if (m_looperRecording[looper]) {
             float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[looper] : 0.0f;
-            setLooper(ps, looper, "rec", 0.0f);
-            setLooper(ps, looper, "finishtarget", widxNow);
-            setLooper(ps, looper, "finishreq", 1.0f);
+            setLooper(ps, looper, LooperField::Rec, 0.0f);
+            setLooper(ps, looper, LooperField::FinishTarget, widxNow);
+            setLooper(ps, looper, LooperField::FinishReq, 1.0f);
             m_looperFinishReqReleaseAt[looper] = now_ms + 50;
             m_looperRecording[looper] = false;
         }
@@ -574,10 +703,10 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         m_looperHasContent[looper] = false;
         m_looperWrapLenStaleAfterWipe[looper] = true;
         m_looperPlaying[looper] = false;
-        setLooper(ps, looper, "play", 0.0f);
+        setLooper(ps, looper, LooperField::Play, 0.0f);
         forgetLooperFromPresets(looper);
         m_looperIsSidechainSource[looper] = false;
-        setLooper(ps, looper, "sidechainsrc", 0.0f);
+        setLooper(ps, looper, LooperField::SidechainSrc, 0.0f);
     }
     bool anyHasContent = false;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) { anyHasContent = true; break; }
@@ -592,9 +721,9 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
     }
     if (!anyHasContent && m_masterLenSamples != 0) {
         m_masterLenSamples = 0;
-        ps.setByName("cmd/master_len", 0.0f);
-        ps.setByName("cmd/recorded_bpm", 0.0f);
-        ps.setByName("cmd/recorded_beats", 0.0f);
+        setParam(ps, GridParam::MasterLen, 0.0f);
+        setParam(ps, GridParam::RecordedBpm, 0.0f);
+        setParam(ps, GridParam::RecordedBeats, 0.0f);
     }
     Sampler* sampler = audio ? audio->sampler() : nullptr;
     const uint32_t clearedPresets = m_presets.pollHold(now_ms);
@@ -658,7 +787,7 @@ void ApcGrid::applyPreset(int p, ParamStore& ps) {
         if (!m_looperHasContent[n]) continue;
         bool shouldPlay = (mask & (1u << n)) != 0;
         if (shouldPlay != m_looperPlaying[n]) {
-            setLooper(ps, n, "play", shouldPlay ? 1.0f : 0.0f);
+            setLooper(ps, n, LooperField::Play, shouldPlay ? 1.0f : 0.0f);
             m_looperPlaying[n] = shouldPlay;
         }
     }
@@ -671,14 +800,14 @@ void ApcGrid::onModWheel(uint8_t data2, ParamStore& ps) {
     }
     if (m_keysMode == KeysMode::MultiKey) return;
     bool inDeadzone = (data2 >= 59 && data2 <= 69);
-    if (!m_liveEngaged) { ps.setByName("fx/pitchbend_engaged", 0.0f); ps.setByName("fx/pitchbend", 0.0f); return; }
+    if (!m_liveEngaged) { setParam(ps, GridParam::PitchBendEngaged, 0.0f); setParam(ps, GridParam::PitchBend, 0.0f); return; }
     if (inDeadzone) {
-        ps.setByName("fx/pitchbend_engaged", 0.0f);
-        ps.setByName("fx/pitchbend", 0.0f);
+        setParam(ps, GridParam::PitchBendEngaged, 0.0f);
+        setParam(ps, GridParam::PitchBend, 0.0f);
     } else {
         float semis = ((float)((int)data2 - 64)) * 12.0f / 63.0f;
-        ps.setByName("fx/pitchbend", semis);
-        ps.setByName("fx/pitchbend_engaged", 1.0f);
+        setParam(ps, GridParam::PitchBend, semis);
+        setParam(ps, GridParam::PitchBendEngaged, 1.0f);
     }
 }
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
@@ -687,36 +816,34 @@ void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
         return;
     }
     if (m_keysMode == KeysMode::MultiKey) return;
-    if (!m_liveEngaged) { ps.setByName("fx/pitchbend_engaged", 0.0f); ps.setByName("fx/pitchbend", 0.0f); return; }
+    if (!m_liveEngaged) { setParam(ps, GridParam::PitchBendEngaged, 0.0f); setParam(ps, GridParam::PitchBend, 0.0f); return; }
     float semis = (data2 / 127.0f) * 24.0f - 12.0f;
-    ps.setByName("fx/pitchbend", semis);
-    ps.setByName("fx/pitchbend_engaged", 1.0f);
+    setParam(ps, GridParam::PitchBend, semis);
+    setParam(ps, GridParam::PitchBendEngaged, 1.0f);
 }
 void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
     if (m_shift) {
         m_keysMode = (m_keysMode == KeysMode::MultiKey) ? KeysMode::Normal : KeysMode::MultiKey;
-        ps.setByName("fx/keys/multimode", m_keysMode == KeysMode::MultiKey ? 1.0f : 0.0f);
+        setParam(ps, GridParam::KeysMultimode, m_keysMode == KeysMode::MultiKey ? 1.0f : 0.0f);
         if (m_liveEngaged) {
             m_liveEngaged = false;
-            ps.setByName("fx/pitchbend", 0.0f);
-            ps.setByName("fx/pitchbend_engaged", 0.0f);
+            setParam(ps, GridParam::PitchBend, 0.0f);
+            setParam(ps, GridParam::PitchBendEngaged, 0.0f);
         }
         return;
     }
     if (m_keysMode == KeysMode::MultiKey) {
         m_keysMode = KeysMode::Normal;
-        ps.setByName("fx/keys/multimode", 0.0f);
+        setParam(ps, GridParam::KeysMultimode, 0.0f);
     }
     m_liveEngaged = !m_liveEngaged;
     if (!m_liveEngaged) {
-        ps.setByName("fx/pitchbend", 0.0f);
-        ps.setByName("fx/pitchbend_engaged", 0.0f);
+        setParam(ps, GridParam::PitchBend, 0.0f);
+        setParam(ps, GridParam::PitchBendEngaged, 0.0f);
         for (int v = 0; v < kTransposeVoices; v++) {
             if (m_transposeVoiceNote[v] < 0) continue;
             m_transposeVoiceNote[v] = -1;
-            char gateName[24];
-            snprintf(gateName, sizeof gateName, "fx/xpose%d/gate", v);
-            ps.setByName(gateName, 0.0f);
+            ps.publishBySlot(slotsOf(ps).xposeGate(v), 0.0f);
         }
     }
 }
@@ -724,15 +851,15 @@ void ApcGrid::onStopImmediate(unsigned now_ms, ParamStore& ps, LinkBridge* link,
     for (int lp = 0; lp < kLooperCount; lp++) {
         if (m_looperRecording[lp]) {
             float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[lp] : 0.0f;
-            setLooper(ps, lp, "rec", 0.0f);
-            setLooper(ps, lp, "finishtarget", widxNow);
-            setLooper(ps, lp, "finishreq", 1.0f);
+            setLooper(ps, lp, LooperField::Rec, 0.0f);
+            setLooper(ps, lp, LooperField::FinishTarget, widxNow);
+            setLooper(ps, lp, LooperField::FinishReq, 1.0f);
             m_looperFinishReqReleaseAt[lp] = now_ms + 50;
             m_looperRecording[lp] = false;
         }
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
-        setLooper(ps, lp, "play", 0.0f);
+        setLooper(ps, lp, LooperField::Play, 0.0f);
         m_looperPlaying[lp] = false;
     }
     updateLocalTransport(link);
@@ -743,11 +870,11 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         m_shuffleMode = 0;
         m_gateMode = 0;
         applySustainLatch(ps);
-        for (int c = 0; c < kApcInputRouteCount; c++) ps.setByName(inputRecordableParamName(c), m_inputRecordable[c] ? 1.0f : 0.0f);
-        ps.setByName("cmd/fx_bank", (float)m_activeBank);
-        ps.setByName(kQuantAllBeatsParam, m_quantAllBeats ? 1.0f : 0.0f);
+        for (int c = 0; c < kApcInputRouteCount; c++) setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
+        setParam(ps, GridParam::FxBank, (float)m_activeBank);
+        setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
     }
-    ps.setByName("cmd/clearall", held ? 1.0f : 0.0f);
+    setParam(ps, GridParam::ClearAll, held ? 1.0f : 0.0f);
     if (!held) return;
     for (int lp = 0; lp < kLooperCount; lp++) {
         bool wasRecording = m_looperRecording[lp];
@@ -760,16 +887,16 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         m_looperRecording[lp] = false;
         m_recordStartMs[lp] = 0;
         m_looperIsSidechainSource[lp] = false;
-        setLooper(ps, lp, "sidechainsrc", 0.0f);
-        setLooper(ps, lp, "play", 0.0f);
-        setLooper(ps, lp, "rec", 0.0f);
+        setLooper(ps, lp, LooperField::SidechainSrc, 0.0f);
+        setLooper(ps, lp, LooperField::Play, 0.0f);
+        setLooper(ps, lp, LooperField::Rec, 0.0f);
         if (wasRecording) {
             float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[lp] : 0.0f;
-            setLooper(ps, lp, "finishtarget", widxNow);
-            setLooper(ps, lp, "finishreq", 1.0f);
+            setLooper(ps, lp, LooperField::FinishTarget, widxNow);
+            setLooper(ps, lp, LooperField::FinishReq, 1.0f);
             m_looperFinishReqReleaseAt[lp] = now_ms + 50;
         } else {
-            setLooper(ps, lp, "finishreq", 0.0f);
+            setLooper(ps, lp, LooperField::FinishReq, 0.0f);
             m_looperFinishReqReleaseAt[lp] = 0;
         }
         m_looperFinishTargetPending[lp] = 0.0f;
@@ -779,15 +906,13 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     for (int p = 0; p < kPresetCount; p++) pushPresetClear(sampler, p);
     m_presets.reset();
     m_masterLenSamples = 0;
-    ps.setByName("cmd/master_len", 0.0f);
-    ps.setByName("cmd/recorded_bpm", 0.0f);
-    ps.setByName("cmd/recorded_beats", 0.0f);
+    setParam(ps, GridParam::MasterLen, 0.0f);
+    setParam(ps, GridParam::RecordedBpm, 0.0f);
+    setParam(ps, GridParam::RecordedBeats, 0.0f);
     for (int v = 0; v < kTransposeVoices; v++) {
         if (m_transposeVoiceNote[v] < 0) continue;
         m_transposeVoiceNote[v] = -1;
-        char gateName[24];
-        snprintf(gateName, sizeof gateName, "fx/xpose%d/gate", v);
-        ps.setByName(gateName, 0.0f);
+        ps.publishBySlot(slotsOf(ps).xposeGate(v), 0.0f);
     }
     if (link) link->resetTempoAuthority();
     updateLocalTransport(link);
@@ -812,9 +937,7 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
     for (int v = 0; v < kTransposeVoices; v++) {
         if (m_transposeVoiceNote[v] != note) continue;
         m_transposeVoiceNote[v] = -1;
-        char gateName[24];
-        snprintf(gateName, sizeof gateName, "fx/xpose%d/gate", v);
-        ps.setByName(gateName, 0.0f);
+        ps.publishBySlot(slotsOf(ps).xposeGate(v), 0.0f);
         return;
     }
 }
@@ -839,11 +962,9 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
         m_liveEngaged = true;
     }
     int v = allocateTransposeVoice(note);
-    char noteName[24], gateName[24];
-    snprintf(noteName, sizeof noteName, "fx/xpose%d/note", v);
-    snprintf(gateName, sizeof gateName, "fx/xpose%d/gate", v);
-    ps.setByName(noteName, (float)note);
-    ps.setByName(gateName, 1.0f);
+    GridParamSlots& slots = slotsOf(ps);
+    ps.publishBySlot(slots.xposeNote(v), (float)note);
+    ps.publishBySlot(slots.xposeGate(v), 1.0f);
 }
 void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyUp(Sampler::keyIndex(note));
@@ -876,14 +997,14 @@ void ApcGrid::onMicrorepeatOn(int note, ParamStore& ps) {
     static const uint8_t div[5] = {1, 2, 4, 8, 16};
     if (note < 82 || note > 86) return;
     m_microRepeatDiv = div[note - 82];
-    ps.setByName("fx/microrepeat_div", (float)m_microRepeatDiv);
+    setParam(ps, GridParam::MicrorepeatDiv, (float)m_microRepeatDiv);
 }
 void ApcGrid::onMicrorepeatOff(int note, ParamStore& ps) {
     static const uint8_t div[5] = {1, 2, 4, 8, 16};
     if (note < 82 || note > 86) return;
     if (m_microRepeatDiv == div[note - 82]) {
         m_microRepeatDiv = 0;
-        ps.setByName("fx/microrepeat_div", 0.0f);
+        setParam(ps, GridParam::MicrorepeatDiv, 0.0f);
     }
 }
 
@@ -907,18 +1028,18 @@ void ApcGrid::onSustainPedal(bool down, ParamStore& ps, Sampler* sampler) {
 }
 
 void ApcGrid::applySustainLatch(ParamStore& ps) {
-    ps.setByName("cmd/sustain", (m_sustainHeld || m_sustainLatched) ? 1.0f : 0.0f);
-    ps.setByName("cmd/sustain_latch", m_sustainLatched ? 1.0f : 0.0f);
+    setParam(ps, GridParam::Sustain, (m_sustainHeld || m_sustainLatched) ? 1.0f : 0.0f);
+    setParam(ps, GridParam::SustainLatch, m_sustainLatched ? 1.0f : 0.0f);
 }
 
 void ApcGrid::onShiftPress(ParamStore& ps) {
     m_shift = true;
-    ps.setByName("fx/monitorfold", 1.0f);
+    setParam(ps, GridParam::MonitorFold, 1.0f);
 }
 void ApcGrid::onShiftRelease(ParamStore& ps) {
     m_shift = false;
     m_shiftUsedForSynthLayer = false;
-    ps.setByName("fx/monitorfold", 0.0f);
+    setParam(ps, GridParam::MonitorFold, 0.0f);
 }
 
 void ApcGrid::applyFormantCC(uint8_t data2, ParamStore& ps) {
@@ -928,10 +1049,10 @@ void ApcGrid::applyFormantCC(uint8_t data2, ParamStore& ps) {
     }
     if (!m_liveEngaged && m_keysMode != KeysMode::MultiKey && !anyTransposeVoiceHeld) return;
     const bool inDeadzone = (data2 >= 60 && data2 <= 68);
-    if (inDeadzone) { ps.setByName("fx/formant", 0.0f); return; }
+    if (inDeadzone) { setParam(ps, GridParam::Formant, 0.0f); return; }
     float v = (((float)(int)data2 - 64.0f) / 63.0f) * 1.5f;
     if (v > 3.0f) v = 3.0f; else if (v < -3.0f) v = -3.0f;
-    ps.setByName("fx/formant", v);
+    setParam(ps, GridParam::Formant, v);
 }
 
 static const FxKnobTarget kDubTargets[kFxKnobCount] = {
@@ -1113,8 +1234,8 @@ static void applyFxKnobTarget(const FxKnobTarget& t, float v01, ParamStore& ps, 
     if (t.kind == FxKnobKind::Unused) return;
     float v = v01 * t.scale;
     switch (t.kind) {
-        case FxKnobKind::FaustZone:  ps.setByName(t.name, v); break;
-        case FxKnobKind::Lv2Control: if (homeFx) homeFx->setControl(t.name, v); break;
+        case FxKnobKind::FaustZone:  ps.publishBySlot(slotsOf(ps).zone(t.name), v); break;
+        case FxKnobKind::Lv2Control: if (homeFx) Lv2Host::setControlFast(lv2KnobHandles().of(*homeFx, t.name), v); break;
         default: applySamplerFxKnob(t.kind, v, sampler); break;
     }
 }
@@ -1142,7 +1263,7 @@ void ApcGrid::applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore
     int layer = m_shift ? 1 : 0;
     if (m_shift && !m_shiftUsedForSynthLayer) {
         m_shiftUsedForSynthLayer = true;
-        ps.setByName("fx/monitorfold", 0.0f);
+        setParam(ps, GridParam::MonitorFold, 0.0f);
     }
     float& v = m_synthDial[layer][knobIdx];
     float now = (float)data2 / 127.0f;
@@ -1169,7 +1290,7 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     }
     if (ccNumber == kApcKey25LpSlopeKnobCc && m_activeBank == FxBank::LofiFx) {
         m_lpSlopeValue = relativeKnobValue(m_lpSlopeValue, data2);
-        ps.setByName("fx/lpslope", m_lpSlopeValue);
+        setParam(ps, GridParam::LpSlope, m_lpSlopeValue);
         return;
     }
     if (ccNumber == 53 && m_activeBank == FxBank::Dub) {
@@ -1210,7 +1331,7 @@ static unsigned nonZeroDeadline(unsigned now_ms, unsigned windowMs) {
 void ApcGrid::onDubFxPress(unsigned now_ms, ParamStore& ps) {
     m_synthKnobs = false;
     m_activeBank = FxBank::Dub;
-    ps.setByName("cmd/fx_bank", (float)m_activeBank);
+    setParam(ps, GridParam::FxBank, (float)m_activeBank);
     m_dubShiftMode = m_shift;
     m_bankFlashWhich = FxBank::Dub;
     m_bankFlashReleaseAt = nonZeroDeadline(now_ms, kBankFlashMs);
@@ -1224,7 +1345,7 @@ void ApcGrid::onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler) {
     if (m_granulatorHeld) return;
     m_synthKnobs = false;
     m_activeBank = FxBank::LofiFx;
-    ps.setByName("cmd/fx_bank", (float)m_activeBank);
+    setParam(ps, GridParam::FxBank, (float)m_activeBank);
     m_bankFlashWhich = FxBank::LofiFx;
     m_bankFlashReleaseAt = nonZeroDeadline(now_ms, kBankFlashMs);
     m_granulatorHeld = true;
@@ -1237,7 +1358,7 @@ void ApcGrid::onLofiFxRelease(unsigned, ParamStore&, Sampler*) {
 void ApcGrid::onGuitarFxPress(unsigned now_ms, ParamStore& ps) {
     m_synthKnobs = false;
     m_activeBank = FxBank::Guitar;
-    ps.setByName("cmd/fx_bank", (float)m_activeBank);
+    setParam(ps, GridParam::FxBank, (float)m_activeBank);
     m_guitarShiftMode = m_shift;
     m_bankFlashWhich = FxBank::Guitar;
     m_bankFlashReleaseAt = nonZeroDeadline(now_ms, kBankFlashMs);
@@ -1259,10 +1380,10 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps) {
     if (i < 0) return;
     if (m_gateModHeld) {
         m_gateMode = (m_gateMode == i + 1) ? 0 : i + 1;
-        ps.setByName("fx/gate/mode", (float)m_gateMode);
+        setParam(ps, GridParam::GateMode, (float)m_gateMode);
     } else {
         m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
-        ps.setByName("fx/shuffle/mode", (float)m_shuffleMode);
+        setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
     }
 }
 void ApcGrid::onShuffleButtonRelease(int, ParamStore&) {
@@ -1278,7 +1399,7 @@ void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
     if (input < 0 || input >= kApcInputRouteCount) return;
     const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig(), audioDeviceConfig());
     m_inputRecordable[input] = toggledInputRecordable(m_inputRecordable[input], forced);
-    ps.setByName(inputRecordableParamName(input), m_inputRecordable[input] ? 1.0f : 0.0f);
+    setParam(ps, inputRecordableParam(input), m_inputRecordable[input] ? 1.0f : 0.0f);
     if (!forced) storeInputRecordable(m_inputRecordable);
     fprintf(stderr, "[input-route] input%d %s%s\n", input + 1,
             m_inputRecordable[input] ? "recordable" : "passthrough-only",
@@ -1296,7 +1417,7 @@ void ApcGrid::followInputRoutes(unsigned now_ms, ParamStore& ps) {
     loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
     for (int c = 0; c < kApcInputRouteCount; c++) {
         m_inputRecordable[c] = modes[c];
-        ps.setByName(inputRecordableParamName(c), m_inputRecordable[c] ? 1.0f : 0.0f);
+        setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
     }
     fprintf(stderr, "[input] audio interface changed: %s\n",
             forced ? "KO2 is the audio interface, both inputs forced processed-looped" : "inputs restored to the stored modes");
@@ -1304,7 +1425,7 @@ void ApcGrid::followInputRoutes(unsigned now_ms, ParamStore& ps) {
 
 void ApcGrid::onQuantModePadPress(ParamStore& ps) {
     m_quantAllBeats = !m_quantAllBeats;
-    ps.setByName(kQuantAllBeatsParam, m_quantAllBeats ? 1.0f : 0.0f);
+    setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
     storeQuantAllBeats(m_quantAllBeats);
     fprintf(stderr, "[quant] %s\n", m_quantAllBeats ? "accept-all-beats" : "exponent-list");
 }
@@ -1312,7 +1433,7 @@ void ApcGrid::onQuantModePadPress(ParamStore& ps) {
 void ApcGrid::onSidechainLooperToggle(int looper, ParamStore& ps) {
     if (looper < 0 || looper >= kLooperCount) return;
     m_looperIsSidechainSource[looper] = !m_looperIsSidechainSource[looper];
-    setLooper(ps, looper, "sidechainsrc", m_looperIsSidechainSource[looper] ? 1.0f : 0.0f);
+    setLooper(ps, looper, LooperField::SidechainSrc, m_looperIsSidechainSource[looper] ? 1.0f : 0.0f);
     m_guitarFxConsumedByLooperPress = true;
 }
 
