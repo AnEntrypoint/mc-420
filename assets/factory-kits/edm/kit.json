@@ -9,9 +9,9 @@
   "base_note": 48,
   "levels": "baked into each file: kicks and snares peak near -1 dBFS and every other slot sits at a loudness offset from them; gain is the linear playback multiplier the sampler applies",
   "headroom": {
-    "gain": 0.39,
-    "gain_db": -8.18,
-    "worst_kick_snare_bass_peak": 2.281,
+    "gain": 0.37,
+    "gain_db": -8.64,
+    "worst_kick_snare_bass_peak": 2.405,
     "rule": "kick, snare and bass slots struck together at velocity 127 (onsets up to 25 ms apart) sum to at most -1.0 dBFS after gain"
   },
   "layout": [
@@ -172,22 +172,22 @@
       "note": 48,
       "key": "C3",
       "role": "kick",
-      "gain": 0.39,
-      "sound": "drum-machine kick modelled on the analog 909 circuit: triangle-sine VCO tuned to A1 (55 Hz) with a fast pitch sweep, click and noise attack",
+      "gain": 0.37,
+      "sound": "909-style kick: sine-triangle oscillator falling from 205 Hz to A1 (55 Hz) over 40 ms with a noise click, medium decay; pitch curve and click matched to a TR-909 recording",
       "sources": [
         "made"
       ],
       "pitch": "A1",
       "seconds": 0.5,
       "peak_dbfs": -1.0,
-      "loudness_lufs": -8.05
+      "loudness_lufs": -7.52
     },
     "1": {
       "file": "01-cross-stick.wav",
       "note": 49,
       "key": "C#3",
       "role": "cross-stick",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog rim shot: two bridged-T resonators at 1.67 kHz and 455 Hz",
       "sources": [
         "made"
@@ -201,7 +201,7 @@
       "note": 50,
       "key": "D3",
       "role": "snare",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "drum-machine snare: triangle tones at 190 and 338 Hz with a pitch blip, band-limited snappy noise decaying over 200 ms, short room",
       "sources": [
         "made"
@@ -215,13 +215,13 @@
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
-      "gain": 0.39,
-      "sound": "analog clap: four noise bursts through a 1.15 kHz band-pass with a short room",
+      "gain": 0.37,
+      "sound": "909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording",
       "sources": [
         "made"
       ],
-      "seconds": 0.5,
-      "peak_dbfs": -3.69,
+      "seconds": 0.451,
+      "peak_dbfs": -1.67,
       "loudness_lufs": -10.0
     },
     "4": {
@@ -229,7 +229,7 @@
       "note": 52,
       "key": "E3",
       "role": "ghost-snare",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "soft short drum-machine snare for ghost notes",
       "sources": [
         "made"
@@ -243,7 +243,7 @@
       "note": 53,
       "key": "F3",
       "role": "tom-low",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog tom on A2: sine with a pitch bend and a little pink noise",
       "sources": [
         "made"
@@ -258,21 +258,21 @@
       "note": 54,
       "key": "F#3",
       "role": "hat-closed",
-      "gain": 0.39,
-      "sound": "analog closed hat: six square oscillators through 3.4 and 7.1 kHz band-passes",
+      "gain": 0.37,
+      "sound": "909-style closed hat: a real 14-inch closed hi-hat, high-passed and blended with a 6-bit copy, as the 909 stores its cymbals, cut to a TR-909 recording's decay",
       "sources": [
-        "made"
+        "brd-hh-cl-cl"
       ],
-      "seconds": 0.196,
-      "peak_dbfs": -3.4,
-      "loudness_lufs": -18.05
+      "seconds": 0.17,
+      "peak_dbfs": -1.9,
+      "loudness_lufs": -17.52
     },
     "7": {
       "file": "07-tom-c3.wav",
       "note": 55,
       "key": "G3",
       "role": "tom-mid",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog tom on C3: sine with a pitch bend and a little pink noise",
       "sources": [
         "made"
@@ -287,21 +287,21 @@
       "note": 56,
       "key": "G#3",
       "role": "hat-pedal",
-      "gain": 0.39,
-      "sound": "very short analog hat chick",
+      "gain": 0.37,
+      "sound": "808-style hat chick: six square oscillators through 3.4 and 7.1 kHz band-passes, very short",
       "sources": [
         "made"
       ],
       "seconds": 0.102,
-      "peak_dbfs": -4.73,
-      "loudness_lufs": -20.05
+      "peak_dbfs": -4.2,
+      "loudness_lufs": -19.52
     },
     "9": {
       "file": "09-tom-e3.wav",
       "note": 57,
       "key": "A3",
       "role": "tom-high",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog tom on E3: sine with a pitch bend and a little pink noise",
       "sources": [
         "made"
@@ -316,72 +316,72 @@
       "note": 58,
       "key": "A#3",
       "role": "hat-open",
-      "gain": 0.39,
-      "sound": "analog open hat",
+      "gain": 0.37,
+      "sound": "909-style open hat: a real open hi-hat, high-passed, 6-bit blend, cut to the 909's two-stage decay",
       "sources": [
-        "made"
+        "brd-hh-open-cl"
       ],
-      "seconds": 0.9,
-      "peak_dbfs": -6.35,
-      "loudness_lufs": -16.05
+      "seconds": 0.519,
+      "peak_dbfs": -1.78,
+      "loudness_lufs": -15.52
     },
     "11": {
       "file": "11-kick-long.wav",
       "note": 59,
       "key": "B3",
       "role": "kick-2",
-      "gain": 0.39,
-      "sound": "long analog bass drum modelled on the 808 bridged-T, tuned to A1, for sparse low-end hits",
+      "gain": 0.37,
+      "sound": "808-style bass drum: bridged-T sine on A1 with the 808's pitch drop (from about 80 Hz over 40 ms) and its long decay, matched to a TR-808 recording",
       "sources": [
         "made"
       ],
       "pitch": "A1",
       "seconds": 0.6,
-      "peak_dbfs": -1.65,
-      "loudness_lufs": -8.05
+      "peak_dbfs": -1.6,
+      "loudness_lufs": -7.52
     },
     "12": {
       "file": "12-crash.wav",
       "note": 60,
       "key": "C4",
       "role": "crash",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "17-inch Sabian AAX crash (close and overhead), high-passed with a light 9-bit blend in the manner of sampled drum-machine cymbals",
       "sources": [
         "brd-crash-cl",
         "brd-crash-oh"
       ],
       "seconds": 2.0,
-      "peak_dbfs": -2.87,
-      "loudness_lufs": -13.05
+      "peak_dbfs": -2.13,
+      "loudness_lufs": -12.52
     },
     "13": {
       "file": "13-ride.wav",
       "note": 61,
       "key": "C#4",
       "role": "ride",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "22-inch Sabian ride, bow (close and overhead), with a light 9-bit blend",
       "sources": [
         "brd-ride-cl",
         "brd-ride-oh"
       ],
       "seconds": 2.0,
-      "peak_dbfs": -1.26,
-      "loudness_lufs": -17.05
+      "peak_dbfs": -1.18,
+      "loudness_lufs": -16.52
     },
     "14": {
       "file": "14-rimshot.wav",
       "note": 62,
       "key": "D4",
       "role": "rimshot",
-      "gain": 0.39,
-      "sound": "drum-machine snare tuned up with the analog rim layered on top",
+      "gain": 0.37,
+      "sound": "909-style rimshot: resonators at 1.55 and 8.04 kHz over a metallic cluster from 3.8 to 11 kHz, the partials measured from a TR-909 recording",
       "sources": [
         "made"
       ],
-      "seconds": 0.393,
-      "peak_dbfs": -1.37,
+      "seconds": 0.146,
+      "peak_dbfs": -1.14,
       "loudness_lufs": -9.0
     },
     "15": {
@@ -389,22 +389,22 @@
       "note": 63,
       "key": "D#4",
       "role": "ride-bell",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "22-inch Sabian ride, bell (close and overhead), with a light 10-bit blend",
       "sources": [
         "brd-ride-bell-cl",
         "brd-ride-bell-oh"
       ],
       "seconds": 1.5,
-      "peak_dbfs": -1.84,
-      "loudness_lufs": -17.05
+      "peak_dbfs": -1.7,
+      "loudness_lufs": -16.52
     },
     "16": {
       "file": "16-snare-flam.wav",
       "note": 64,
       "key": "E4",
       "role": "snare-3",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "flam of the drum-machine snare: soft grace note 18 ms ahead",
       "sources": [
         "made"
@@ -418,129 +418,129 @@
       "note": 65,
       "key": "F4",
       "role": "hat-half",
-      "gain": 0.39,
-      "sound": "analog half-open hat",
+      "gain": 0.37,
+      "sound": "909-style half-open hat from a real quarter-open hi-hat",
       "sources": [
-        "made"
+        "brd-hh-qo-cl"
       ],
-      "seconds": 0.564,
-      "peak_dbfs": -6.84,
-      "loudness_lufs": -17.05
+      "seconds": 0.24,
+      "peak_dbfs": -4.08,
+      "loudness_lufs": -16.52
     },
     "18": {
       "file": "18-shaker.wav",
       "note": 66,
       "key": "F#4",
       "role": "shaker",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "egg shaker, single forward stroke",
       "sources": [
         "fp-eggshaker-fast"
       ],
       "seconds": 0.244,
-      "peak_dbfs": -3.33,
-      "loudness_lufs": -21.05
+      "peak_dbfs": -2.94,
+      "loudness_lufs": -20.52
     },
     "19": {
       "file": "19-conga.wav",
       "note": 67,
       "key": "G4",
       "role": "perc-1",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog high conga on E4",
       "sources": [
         "made"
       ],
       "pitch": "E4",
       "seconds": 0.45,
-      "peak_dbfs": -9.72,
-      "loudness_lufs": -16.05
+      "peak_dbfs": -9.19,
+      "loudness_lufs": -15.52
     },
     "20": {
       "file": "20-tambourine.wav",
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "tambourine hit",
       "sources": [
         "vcsl-tamb2-hit"
       ],
       "seconds": 0.446,
-      "peak_dbfs": -3.3,
-      "loudness_lufs": -16.05
+      "peak_dbfs": -2.91,
+      "loudness_lufs": -15.52
     },
     "21": {
       "file": "21-clave.wav",
       "note": 69,
       "key": "A4",
       "role": "perc-3",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog clave: bridged-T resonator at 2.48 kHz",
       "sources": [
         "made"
       ],
       "seconds": 0.176,
-      "peak_dbfs": -8.88,
-      "loudness_lufs": -16.05
+      "peak_dbfs": -8.35,
+      "loudness_lufs": -15.52
     },
     "22": {
       "file": "22-bass-a1.wav",
       "note": 70,
       "key": "A#4",
       "role": "bass-1",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog mono bass on A1: saw and pulse through a ladder filter with a short envelope, sine sub",
       "sources": [
         "made"
       ],
       "pitch": "A1",
       "seconds": 0.9,
-      "peak_dbfs": -2.14,
-      "loudness_lufs": -10.05
+      "peak_dbfs": -1.9,
+      "loudness_lufs": -9.52
     },
     "23": {
       "file": "23-bass-e2.wav",
       "note": 71,
       "key": "B4",
       "role": "bass-2",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "analog mono bass on E2, the fifth",
       "sources": [
         "made"
       ],
       "pitch": "E2",
       "seconds": 0.9,
-      "peak_dbfs": -2.65,
-      "loudness_lufs": -10.05
+      "peak_dbfs": -2.34,
+      "loudness_lufs": -9.52
     },
     "24": {
       "file": "24-chord-am9.wav",
       "note": 72,
       "key": "C5",
       "role": "tonal",
-      "gain": 0.39,
+      "gain": 0.37,
       "sound": "Yamaha TX81Z FM electric piano voiced A3 E4 G4 B4 C5 (A minor 9)",
       "sources": [
         "vcsl-tx-fmpiano-c4-vl2",
         "vcsl-tx-fmpiano-c5-vl2"
       ],
       "seconds": 1.8,
-      "peak_dbfs": -4.32,
-      "loudness_lufs": -13.05
+      "peak_dbfs": -3.8,
+      "loudness_lufs": -12.52
     }
   },
   "keys": {
     "file": "keys.wav",
     "root_note": 60,
     "root_key": "C4",
-    "gain": 0.39,
+    "gain": 0.37,
     "sound": "Yamaha TX81Z FM electric piano, middle C, mid velocity",
     "sources": [
       "vcsl-tx-fmpiano-c4-vl2"
     ],
     "seconds": 5.0,
-    "peak_dbfs": -7.66,
-    "loudness_lufs": -16.05
+    "peak_dbfs": -7.13,
+    "loudness_lufs": -15.52
   }
 }

@@ -45,6 +45,8 @@ that keeps a kick, a snare and a bass note struck together at full velocity belo
 
 ## Attribution required
 
+- Wurlitzer EP200 samples from Greg Sullivan's E-Pianos by Greg Sullivan (sfz mapping by kinwie) - https://github.com/sfzinstruments/GregSullivan.E-Pianos - licensed under CC-BY-3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: trimmed to the transient, filtered, repitched or retuned, layered into chords, saturated and level-matched as each slot description says.
+  Used in lofi/24-chord-dm9.wav.
 - jRhodes3d, samples of a 1977 Rhodes Mark I Stage 73 by Jeffrey Learman - https://github.com/sfzinstruments/jlearman.jRhodes3d - licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: trimmed to the transient, filtered, repitched or retuned, layered into chords, saturated and level-matched as each slot description says.
   Used in boombap/24-chord-cm9.wav, boombap/keys.wav.
 
@@ -53,28 +55,35 @@ that keeps a kick, a snare and a bass note struck together at full velocity belo
 Sources marked `made` were synthesised here, with no recorded material: the voice models are in tools/factory-kits/synth_voices.py
 (drum-machine circuit models, analog bass and pad, psy kick) and each sound's settings are in tools/factory-kits/kit_designs.py.
 
-## EDM (126 BPM, A minor) - 2084 KB, slot gain 0.39
+## Reference recordings
+
+These recordings were listened to and measured to tune made sounds. No audio from them is in any kit file, so their licences do not pass on.
+
+- [808patterns 01.ogg](https://commons.wikimedia.org/wiki/File:808patterns_01.ogg) by Theofanis Siassios, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/): patterns played on a Roland TR-808; the EDM kick-long was matched to its bass drum's pitch and decay.
+- [909 house pattern.ogg](https://commons.wikimedia.org/wiki/File:909_house_pattern.ogg) by Christian Carville, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/): a house pattern played on a Roland TR-909; the EDM kick, clap, rimshot and hats were matched to its pitch curves, envelopes, spectra and partials.
+
+## EDM (126 BPM, A minor) - 1988 KB, slot gain 0.37
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
-| C3 | kick | 00-kick.wav | drum-machine kick modelled on the analog 909 circuit: triangle-sine VCO tuned to A1 (55 Hz) with a fast pitch sweep, click and noise attack | made |
+| C3 | kick | 00-kick.wav | 909-style kick: sine-triangle oscillator falling from 205 Hz to A1 (55 Hz) over 40 ms with a noise click, medium decay; pitch curve and click matched to a TR-909 recording | made |
 | C#3 | cross-stick | 01-cross-stick.wav | analog rim shot: two bridged-T resonators at 1.67 kHz and 455 Hz | made |
 | D3 | snare | 02-snare.wav | drum-machine snare: triangle tones at 190 and 338 Hz with a pitch blip, band-limited snappy noise decaying over 200 ms, short room | made |
-| D#3 | snare-2 | 03-clap.wav | analog clap: four noise bursts through a 1.15 kHz band-pass with a short room | made |
+| D#3 | snare-2 | 03-clap.wav | 909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording | made |
 | E3 | ghost-snare | 04-ghost-snare.wav | soft short drum-machine snare for ghost notes | made |
 | F3 | tom-low | 05-tom-a2.wav | analog tom on A2: sine with a pitch bend and a little pink noise | made |
-| F#3 | hat-closed | 06-hat-closed.wav | analog closed hat: six square oscillators through 3.4 and 7.1 kHz band-passes | made |
+| F#3 | hat-closed | 06-hat-closed.wav | 909-style closed hat: a real 14-inch closed hi-hat, high-passed and blended with a 6-bit copy, as the 909 stores its cymbals, cut to a TR-909 recording's decay | brd-hh-cl-cl |
 | G3 | tom-mid | 07-tom-c3.wav | analog tom on C3: sine with a pitch bend and a little pink noise | made |
-| G#3 | hat-pedal | 08-hat-pedal.wav | very short analog hat chick | made |
+| G#3 | hat-pedal | 08-hat-pedal.wav | 808-style hat chick: six square oscillators through 3.4 and 7.1 kHz band-passes, very short | made |
 | A3 | tom-high | 09-tom-e3.wav | analog tom on E3: sine with a pitch bend and a little pink noise | made |
-| A#3 | hat-open | 10-hat-open.wav | analog open hat | made |
-| B3 | kick-2 | 11-kick-long.wav | long analog bass drum modelled on the 808 bridged-T, tuned to A1, for sparse low-end hits | made |
+| A#3 | hat-open | 10-hat-open.wav | 909-style open hat: a real open hi-hat, high-passed, 6-bit blend, cut to the 909's two-stage decay | brd-hh-open-cl |
+| B3 | kick-2 | 11-kick-long.wav | 808-style bass drum: bridged-T sine on A1 with the 808's pitch drop (from about 80 Hz over 40 ms) and its long decay, matched to a TR-808 recording | made |
 | C4 | crash | 12-crash.wav | 17-inch Sabian AAX crash (close and overhead), high-passed with a light 9-bit blend in the manner of sampled drum-machine cymbals | brd-crash-cl, brd-crash-oh |
 | C#4 | ride | 13-ride.wav | 22-inch Sabian ride, bow (close and overhead), with a light 9-bit blend | brd-ride-cl, brd-ride-oh |
-| D4 | rimshot | 14-rimshot.wav | drum-machine snare tuned up with the analog rim layered on top | made |
+| D4 | rimshot | 14-rimshot.wav | 909-style rimshot: resonators at 1.55 and 8.04 kHz over a metallic cluster from 3.8 to 11 kHz, the partials measured from a TR-909 recording | made |
 | D#4 | ride-bell | 15-ride-bell.wav | 22-inch Sabian ride, bell (close and overhead), with a light 10-bit blend | brd-ride-bell-cl, brd-ride-bell-oh |
 | E4 | snare-3 | 16-snare-flam.wav | flam of the drum-machine snare: soft grace note 18 ms ahead | made |
-| F4 | hat-half | 17-hat-half.wav | analog half-open hat | made |
+| F4 | hat-half | 17-hat-half.wav | 909-style half-open hat from a real quarter-open hi-hat | brd-hh-qo-cl |
 | F#4 | shaker | 18-shaker.wav | egg shaker, single forward stroke | fp-eggshaker-fast |
 | G4 | perc-1 | 19-conga.wav | analog high conga on E4 | made |
 | G#4 | perc-2 | 20-tambourine.wav | tambourine hit | vcsl-tamb2-hit |
@@ -143,8 +152,8 @@ Sources marked `made` were synthesised here, with no recorded material: the voic
 | A4 | perc-3 | 21-triangle.wav | triangle struck softly, left to ring | vcsl-triangle-p |
 | A#4 | bass-1 | 22-bass-d2.wav | double bass pizzicato D2 (1958 Otto Rubner), warmed | dsm-d2_fa |
 | B4 | bass-2 | 23-bass-a2.wav | double bass pizzicato A2, the fifth | dsm-a2_fa |
-| C5 | tonal | 24-chord-dm9.wav | soft upright piano voiced F3 A3 C4 E4 (rootless D minor 9), mellowed | vcsl-upright-yamaha-g2-vl1, vcsl-upright-yamaha-c3-vl1 |
-| root C4 | keys | keys.wav | Yamaha upright piano, middle C, softest layer, low-passed for a felt-like tone | vcsl-upright-yamaha-c3-vl1 |
+| C5 | tonal | 24-chord-dm9.wav | Wurlitzer EP200 electric piano at mezzo-piano voiced F3 A3 C4 E4 (rootless D minor 9), each note a real recording tuned to pitch, its sustain continued past the end of the recording by additive resynthesis of its own harmonics at their measured decay rates, softly rolled | wurli-eb3mp, wurli-ab3mp, wurli-db4mp, wurli-gb4mp |
+| root C4 | keys | keys.wav | Osiris felt piano: a worn Yamaha C2 grand recorded at half-stick with the soft pedal and sustain pedal down, middle C at the louder of its two soft layers, edge and room mics blended, a little presence added | os-uc-sus-b-c3-vl2, os-uc-sus-c-c3-vl2 |
 
 ## Boom bap (90 BPM, C minor) - 2278 KB, slot gain 0.368
 
@@ -219,8 +228,11 @@ Sources marked `made` were synthesised here, with no recorded material: the voic
 | brd-crash-oh | [cr_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/cr/oh/cr_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | f6beb5f29038df2d |
 | brd-hh-chik-cl | [ht_chik_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/cl/ht_chik_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 4b9d338991e950e3 |
 | brd-hh-chik-oh | [ht_chik_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/oh/ht_chik_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2714c7674c3e6d5d |
+| brd-hh-cl-cl | [ht_cl_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/cl/cl/ht_cl_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | ce3d062d8de07cb3 |
+| brd-hh-open-cl | [ht_open_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open/cl/ht_open_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | d4a380fc54b9cc72 |
 | brd-hh-open_brush-cl-max | [ht_open_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open_brush/cl/ht_open_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 1cf78cfabf7ace4c |
 | brd-hh-open_brush-oh-max | [ht_open_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open_brush/oh/ht_open_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 81fe6001377d31b2 |
+| brd-hh-qo-cl | [ht_qo_vl2_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo/cl/ht_qo_vl2_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2dfaabea87f8bfea |
 | brd-hh-qo_brush-cl-max | [ht_qo_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo_brush/cl/ht_qo_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | b0ddf0fd17e29904 |
 | brd-hh-qo_brush-oh-max | [ht_qo_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo_brush/oh/ht_qo_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 3915752c8eda46bc |
 | brd-hh-tc-cl | [ht_tc_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/tc/cl/ht_tc_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 79f35988417de359 |
@@ -280,6 +292,8 @@ Sources marked `made` were synthesised here, with no recorded material: the voic
 | jr-g3-v3 | [A_055__G3_3.flac](https://github.com/sfzinstruments/jlearman.jRhodes3d/blob/4508215a0ec6613a2af19d6f4dc7b329e0e7bba0/jRhodes3d-mono/A_055__G3_3.flac) | Jeffrey Learman | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | d60baba22a8a1385 |
 | kbb-bass-c2 | [darkblack_c3_f_rr1.wav](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/blob/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples/darkblack/reg/darkblack_c3_f_rr1.wav) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2475b600fae46533 |
 | kbb-bass-g2 | [darkblack_g3_f_rr1.wav](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/blob/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples/darkblack/reg/darkblack_g3_f_rr1.wav) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 018376f19d3c68ad |
+| os-uc-sus-b-c3-vl2 | [Piano_UC-Sus_MicB_C3_vl2.flac](https://github.com/sfzinstruments/Osiris_Piano/blob/18c6afccb60cff458edbf7c394571783e074e1e9/UC-Sus/B/Piano_UC-Sus_MicB_C3_vl2.flac) | Versilian Studios and Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 73e42b6f5141cb1c |
+| os-uc-sus-c-c3-vl2 | [Piano_UC-Sus_MicC_C3_vl2.flac](https://github.com/sfzinstruments/Osiris_Piano/blob/18c6afccb60cff458edbf7c394571783e074e1e9/UC-Sus/C/Piano_UC-Sus_MicC_C3_vl2.flac) | Versilian Studios and Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 35b7246c67d6c866 |
 | sw-cajon-front | [cajon_kick_vl12_rr1_front.wav](https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/cajon_kick/cajon_kick_vl12_rr1_front.wav) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 45e19b9f5117ebca |
 | sw-cajon-rear | [cajon_kick_vl12_rr1_rear.wav](https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/cajon_kick/cajon_kick_vl12_rr1_rear.wav) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | b40225f459114709 |
 | sw-crash | [crash_vl7_rr1.wav](https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/crash/crash_vl7_rr1.wav) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 032148e2623acb34 |
@@ -330,10 +344,12 @@ Sources marked `made` were synthesised here, with no recorded material: the voic
 | vcsl-triangle-p | [triangle2_hit_p.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Triangles/Legacy/2/triangle2_hit_p.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 53749d16d1428f5e |
 | vcsl-tx-fmpiano-c4-vl2 | [FMPiano_C4_vl2.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Electrophones/TX81Z/FM%20Piano/FMPiano_C4_vl2.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 7578fbb7b8203d1c |
 | vcsl-tx-fmpiano-c5-vl2 | [FMPiano_C5_vl2.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Electrophones/TX81Z/FM%20Piano/FMPiano_C5_vl2.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | b5d604f62d61b427 |
-| vcsl-upright-yamaha-c3-vl1 | [Upright1_Sus_C3_vl1_rr1.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_C3_vl1_rr1.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | a22976e015b2a482 |
-| vcsl-upright-yamaha-g2-vl1 | [Upright1_Sus_G2_vl1_rr1.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_G2_vl1_rr1.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 9205ca35e2da43b3 |
 | vcsl-woodblock-click3 | [wood_click3_vl2.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Woodblock/wood_click3_vl2.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | eb93ee3fa02d6658 |
 | vcsl-woodblock-f | [wood_click_f_rr1.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Woodblock/wood_click_f_rr1.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 86b690a393ad62d6 |
 | vd-kickmic-kick | [kickmic_kick_snoff_vl4_rr1.flac](https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl4_rr1.flac) | Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments, Boston) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 27b2a5a46b0c361f |
+| wurli-ab3mp | [ab3mp.flac](https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/ab3mp.flac) | Greg Sullivan (sfz mapping by kinwie) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) | 874fd338ca6c0a0b |
+| wurli-db4mp | [db4mp.flac](https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/db4mp.flac) | Greg Sullivan (sfz mapping by kinwie) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) | fcf29c1dc18cf813 |
+| wurli-eb3mp | [eb3mp.flac](https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/eb3mp.flac) | Greg Sullivan (sfz mapping by kinwie) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) | c0004e303ebd64d4 |
+| wurli-gb4mp | [gb4mp.flac](https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/gb4mp.flac) | Greg Sullivan (sfz mapping by kinwie) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) | 8b9c4492d59e5fc1 |
 
 Rebuild: `python3 -I -B tools/factory-kits/fetch_sources.py tools/factory-kits/sources.json <downloads>`, then `python3 -I -B tools/factory-kits/build_factory_kits.py tools/factory-kits/sources.json <downloads> assets/factory-kits`. Check with `python3 -I -B tools/factory-kits/check_factory_kits.py assets/factory-kits`; render 8-bar demo grooves with `python3 -I -B tools/factory-kits/render_kit_previews.py assets/factory-kits <preview dir>`.

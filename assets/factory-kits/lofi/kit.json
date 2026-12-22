@@ -528,13 +528,15 @@
       "key": "C5",
       "role": "tonal",
       "gain": 0.388,
-      "sound": "soft upright piano voiced F3 A3 C4 E4 (rootless D minor 9), mellowed",
+      "sound": "Wurlitzer EP200 electric piano at mezzo-piano voiced F3 A3 C4 E4 (rootless D minor 9), each note a real recording tuned to pitch, its sustain continued past the end of the recording by additive resynthesis of its own harmonics at their measured decay rates, softly rolled",
       "sources": [
-        "vcsl-upright-yamaha-g2-vl1",
-        "vcsl-upright-yamaha-c3-vl1"
+        "wurli-eb3mp",
+        "wurli-ab3mp",
+        "wurli-db4mp",
+        "wurli-gb4mp"
       ],
       "seconds": 2.0,
-      "peak_dbfs": -6.88,
+      "peak_dbfs": -6.52,
       "loudness_lufs": -15.5
     }
   },
@@ -543,12 +545,13 @@
     "root_note": 60,
     "root_key": "C4",
     "gain": 0.388,
-    "sound": "Yamaha upright piano, middle C, softest layer, low-passed for a felt-like tone",
+    "sound": "Osiris felt piano: a worn Yamaha C2 grand recorded at half-stick with the soft pedal and sustain pedal down, middle C at the louder of its two soft layers, edge and room mics blended, a little presence added",
     "sources": [
-      "vcsl-upright-yamaha-c3-vl1"
+      "os-uc-sus-b-c3-vl2",
+      "os-uc-sus-c-c3-vl2"
     ],
     "seconds": 5.0,
-    "peak_dbfs": -11.58,
+    "peak_dbfs": -10.36,
     "loudness_lufs": -18.5
   }
 }

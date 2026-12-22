@@ -4,7 +4,7 @@ import numpy as np
 
 import synth_voices as sv
 from audio_dsp import (
-    bitcrush, compress, decay_gate, delayed, eq, fade_out, hp, load_mono, lp, midi_hz, mix, onset_index,
+    bitcrush, compress, decay_gate, delayed, eq, extend_note, fade_out, hp, load_mono, lp, midi_hz, mix, onset_index,
     repitch, retune, reverb, saturate, seconds, sp1200, transient_boost,
 )
 
@@ -138,10 +138,10 @@ def break_chain(x, drive=1.5, grit=0.45, glue_db=-14.0, lp_hz=None, low_cut_hz=3
     return hp(y, low_cut_hz, 2)
 
 
-def machine_cymbal(x, bits=9, wet=0.35, low_cut_hz=220.0):
+def machine_cymbal(x, bits=9, wet=0.35, low_cut_hz=400.0):
     y = hp(normalized(x), low_cut_hz, 2)
     y = bitcrush(y, bits, 32000.0, wet)
-    return eq(y, ("highshelf", 8000.0, 2.0, 0.7), ("peak", 450.0, -2.0, 1.0))
+    return eq(y, ("highshelf", 9000.0, 7.0, 0.7), ("peak", 1000.0, -4.0, 0.8))
 
 
 def tight(x, hold_s, decay_s):
@@ -154,24 +154,37 @@ def organic(x, room_wet=0.06, low_cut_hz=35.0, seed=31):
     return reverb(y, 0.35, 0.003, room_wet, 300.0, 9000.0, seed)
 
 
+def reshape_envelope(x, hold_s, decay_s, smooth_s=0.004, floor_db=-40.0):
+    width = max(1, seconds(smooth_s))
+    level = np.convolve(np.abs(x), np.ones(width) / width, mode="same")
+    level = np.maximum(level, np.max(level) * 10 ** (floor_db / 20))
+    flat = x / level
+    return decay_gate(flat / np.max(np.abs(flat)), hold_s, decay_s)
+
+
+def machine_hat(x, hold_s, decay_s, low_cut_hz=3000.0, bits=6, wet=0.45):
+    y = bitcrush(hp(normalized(x), low_cut_hz, 4), bits, 32000.0, wet)
+    return reshape_envelope(eq(y, ("highshelf", 8000.0, 5.0, 0.7)), hold_s, decay_s)
+
+
 def build_edm(library):
     s = {}
     snare = reverb(lp(sv.drum_machine_snare(0.5, 190.0, 0.08, 0.085, 0.72, 0.95, seed=102), 11000.0, 2), 0.25, 0.004, 0.06, seed=102)
-    s[0] = Slot("kick", sv.drum_machine_kick(0.6, midi_hz(33), 0.3, 240.0, 0.007, 0.04, 0.55, 1.7, seed=101), "drum-machine kick modelled on the analog 909 circuit: triangle-sine VCO tuned to A1 (55 Hz) with a fast pitch sweep, click and noise attack", pitch="A1")
+    s[0] = Slot("kick", sv.drum_machine_kick(0.6, midi_hz(33), 0.12, 150.0, 0.037, 0.35, 0.03, 1.9, seed=101), "909-style kick: sine-triangle oscillator falling from 205 Hz to A1 (55 Hz) over 40 ms with a noise click, medium decay; pitch curve and click matched to a TR-909 recording", pitch="A1")
     s[1] = Slot("cross-stick", sv.analog_rim(0.12), "analog rim shot: two bridged-T resonators at 1.67 kHz and 455 Hz")
     s[2] = Slot("snare", snare, "drum-machine snare: triangle tones at 190 and 338 Hz with a pitch blip, band-limited snappy noise decaying over 200 ms, short room")
-    s[3] = Slot("clap", sv.analog_clap(0.6, 4, 0.0105, 0.0045, 0.09, 1150.0, 1.2, seed=104, room_s=0.3, room_wet=0.14), "analog clap: four noise bursts through a 1.15 kHz band-pass with a short room")
+    s[3] = Slot("clap", sv.analog_clap(0.6, 4, 0.0115, 0.0035, 0.02, 1150.0, 1.2, seed=104, room_s=0.7, room_wet=0.35), "909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording")
     s[4] = Slot("ghost-snare", lp(sv.drum_machine_snare(0.3, 190.0, 0.05, 0.05, 0.6, 0.6, seed=105), 9000.0, 2), "soft short drum-machine snare for ghost notes")
     for index, note, label, decay in ((5, 45, "A2", 0.24), (7, 48, "C3", 0.2), (9, 52, "E3", 0.17)):
         s[index] = Slot("tom-" + label.lower(), sv.analog_tom(0.7, midi_hz(note), decay, seed=100 + index), "analog tom on " + label + ": sine with a pitch bend and a little pink noise", pitch=label)
-    s[6] = Slot("hat-closed", sv.analog_hat(0.25, 0.034, seed=106), "analog closed hat: six square oscillators through 3.4 and 7.1 kHz band-passes")
-    s[8] = Slot("hat-pedal", sv.analog_hat(0.15, 0.016, 0.97, noise_mix=0.08, seed=108), "very short analog hat chick")
-    s[10] = Slot("hat-open", sv.analog_hat(1.0, 0.3, seed=110), "analog open hat")
-    s[17] = Slot("hat-half", sv.analog_hat(0.6, 0.1, seed=117), "analog half-open hat")
-    s[11] = Slot("kick-long", sv.analog_bass_drum(1.0, midi_hz(33), 0.42), "long analog bass drum modelled on the 808 bridged-T, tuned to A1, for sparse low-end hits", pitch="A1")
+    s[6] = Slot("hat-closed", machine_hat(library.hit("brd-hh-cl-cl"), 0.006, 0.028), "909-style closed hat: a real 14-inch closed hi-hat, high-passed and blended with a 6-bit copy, as the 909 stores its cymbals, cut to a TR-909 recording's decay", ("brd-hh-cl-cl",))
+    s[8] = Slot("hat-pedal", sv.analog_hat(0.15, 0.016, 0.97, noise_mix=0.08, seed=108), "808-style hat chick: six square oscillators through 3.4 and 7.1 kHz band-passes, very short")
+    s[10] = Slot("hat-open", machine_hat(library.hit("brd-hh-open-cl"), 0.025, 0.09), "909-style open hat: a real open hi-hat, high-passed, 6-bit blend, cut to the 909's two-stage decay", ("brd-hh-open-cl",))
+    s[17] = Slot("hat-half", machine_hat(library.hit("brd-hh-qo-cl"), 0.012, 0.04), "909-style half-open hat from a real quarter-open hi-hat", ("brd-hh-qo-cl",))
+    s[11] = Slot("kick-long", sv.analog_bass_drum(1.0, midi_hz(33), 0.16, 0.8, 0.018, drive=1.6), "808-style bass drum: bridged-T sine on A1 with the 808's pitch drop (from about 80 Hz over 40 ms) and its long decay, matched to a TR-808 recording", pitch="A1")
     s[12] = Slot("crash", machine_cymbal(library.mics(("brd-crash-cl", 1.0), ("brd-crash-oh", 0.7))), "17-inch Sabian AAX crash (close and overhead), high-passed with a light 9-bit blend in the manner of sampled drum-machine cymbals", ("brd-crash-cl", "brd-crash-oh"))
     s[13] = Slot("ride", machine_cymbal(library.mics(("brd-ride-cl", 1.0), ("brd-ride-oh", 0.6))), "22-inch Sabian ride, bow (close and overhead), with a light 9-bit blend", ("brd-ride-cl", "brd-ride-oh"))
-    s[14] = Slot("rimshot", mix((sv.drum_machine_snare(0.45, 215.0, 0.06, 0.07, 0.6, 0.85, seed=114), 1.0), (sv.analog_rim(0.12), 0.55)), "drum-machine snare tuned up with the analog rim layered on top")
+    s[14] = Slot("rimshot", sv.drum_machine_rim(0.2), "909-style rimshot: resonators at 1.55 and 8.04 kHz over a metallic cluster from 3.8 to 11 kHz, the partials measured from a TR-909 recording")
     s[15] = Slot("ride-bell", machine_cymbal(library.mics(("brd-ride-bell-cl", 1.0), ("brd-ride-bell-oh", 0.6)), 10, 0.25), "22-inch Sabian ride, bell (close and overhead), with a light 10-bit blend", ("brd-ride-bell-cl", "brd-ride-bell-oh"))
     s[16] = Slot("snare-flam", flam(snare, 0.018), "flam of the drum-machine snare: soft grace note 18 ms ahead")
     s[18] = Slot("shaker", organic(library.hit("fp-eggshaker-fast", -14.0, 0.003), 0.03, 300.0), "egg shaker, single forward stroke", ("fp-eggshaker-fast",))
@@ -249,12 +262,12 @@ def build_lofi(library):
     s[21] = Slot("triangle", hp(library.hit("vcsl-triangle-p", -20.0, 0.002), 600.0, 2), "triangle struck softly, left to ring", ("vcsl-triangle-p",), max_s=2.0, level=("kick", -11.0))
     s[22] = Slot("bass-d2", warm(retune(library.hit("dsm-d2_fa"), midi_hz(38), 74.0, 0.1, 0.6), 4000.0, 1.2, 28.0), "double bass pizzicato D2 (1958 Otto Rubner), warmed", ("dsm-d2_fa",), pitch="D2")
     s[23] = Slot("bass-a2", warm(retune(library.hit("dsm-a2_fa"), midi_hz(45), 110.0, 0.1, 0.6), 4000.0, 1.2, 28.0), "double bass pizzicato A2, the fifth", ("dsm-a2_fa",), pitch="A2")
-    piano_g3 = library.hit("vcsl-upright-yamaha-g2-vl1")
-    piano_c4 = library.hit("vcsl-upright-yamaha-c3-vl1")
-    dm9 = chord((piano_g3, -2, 0.0, 0.85), (piano_g3, 2, 0.006, 0.8), (piano_c4, 0, 0.011, 0.8), (piano_c4, 4, 0.016, 0.75))
-    s[24] = Slot("chord-dm9", warm(dm9, 5200.0, 1.15, 70.0), "soft upright piano voiced F3 A3 C4 E4 (rootless D minor 9), mellowed", ("vcsl-upright-yamaha-g2-vl1", "vcsl-upright-yamaha-c3-vl1"))
-    keys = warm(library.hit("vcsl-upright-yamaha-c3-vl1"), 5200.0, 1.15, 45.0)
-    return KitDesign("lofi", "Lo-fi", 82, "D minor", s, keys, 60, "Yamaha upright piano, middle C, softest layer, low-passed for a felt-like tone", ("vcsl-upright-yamaha-c3-vl1",))
+    wurli = [extend_note(retune(library.hit(source), midi_hz(note), heard, 0.1, 0.6), midi_hz(note), 2.3) for source, note, heard in (("wurli-eb3mp", 53, 156.4), ("wurli-ab3mp", 57, 209.0), ("wurli-db4mp", 60, 277.3), ("wurli-gb4mp", 64, 369.5))]
+    dm9 = chord((wurli[0], 0, 0.0, 0.85), (wurli[1], 0, 0.007, 0.8), (wurli[2], 0, 0.013, 0.8), (wurli[3], 0, 0.019, 0.75))
+    s[24] = Slot("chord-dm9", warm(dm9, 7000.0, 1.1, 70.0), "Wurlitzer EP200 electric piano at mezzo-piano voiced F3 A3 C4 E4 (rootless D minor 9), each note a real recording tuned to pitch, its sustain continued past the end of the recording by additive resynthesis of its own harmonics at their measured decay rates, softly rolled", ("wurli-eb3mp", "wurli-ab3mp", "wurli-db4mp", "wurli-gb4mp"))
+    felt = library.mics(("os-uc-sus-b-c3-vl2", 1.0), ("os-uc-sus-c-c3-vl2", 0.7))
+    keys = eq(hp(retune(felt, midi_hz(60), 260.6, 0.1, 0.6), 45.0, 2), ("highshelf", 2500.0, 3.0, 0.7))
+    return KitDesign("lofi", "Lo-fi", 82, "D minor", s, keys, 60, "Osiris felt piano: a worn Yamaha C2 grand recorded at half-stick with the soft pedal and sustain pedal down, middle C at the louder of its two soft layers, edge and room mics blended, a little presence added", ("os-uc-sus-b-c3-vl2", "os-uc-sus-c-c3-vl2"))
 
 
 def build_boombap(library):

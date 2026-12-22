@@ -354,6 +354,41 @@ def retune(x, target_hz, guess_hz, start_s=0.08, length_s=0.5):
     return repitch(x, 12 * np.log2(target_hz / measured_pitch_hz(x, guess_hz, start_s, length_s)))
 
 
+def harmonic_coefficients(x, start, length, f0_hz, count):
+    t = np.arange(start, start + length) / SR
+    phase = 2 * np.pi * np.outer(t, f0_hz * np.arange(1, count + 1))
+    basis = np.hstack([np.cos(phase), np.sin(phase)])
+    coef, residual, _, _ = np.linalg.lstsq(basis, x[start:start + length], rcond=None)
+    error = float(residual[0]) if len(residual) else float(np.sum((basis @ coef - x[start:start + length]) ** 2))
+    return coef[:count] - 1j * coef[count:], error
+
+
+def extend_note(x, f0_hz, total_s, fit_s=0.08, gap_s=0.4, margin_s=0.01, crossfade_s=0.04, max_harmonics=40):
+    total = seconds(total_s)
+    if len(x) >= total:
+        return x[:total]
+    fit = seconds(fit_s)
+    late = len(x) - seconds(margin_s) - fit
+    early = late - seconds(gap_s)
+    count = max(1, min(max_harmonics, int(0.45 * SR / f0_hz)))
+    candidates = f0_hz * (1 + np.linspace(-0.006, 0.006, 61))
+    f0 = min(candidates, key=lambda f: harmonic_coefficients(x, late, fit, f, count)[1])
+    late_coef, _ = harmonic_coefficients(x, late, fit, f0, count)
+    early_coef, _ = harmonic_coefficients(x, early, fit, f0, count)
+    ratio = np.abs(early_coef) / (np.abs(late_coef) + 1e-12)
+    tau = np.clip(np.where(ratio > 1.0001, gap_s / np.log(np.maximum(ratio, 1.0001)), 8.0), 0.03, 8.0)
+    t = np.arange(late, total) / SR
+    t_ref = (late + fit / 2) / SR
+    omega = 2 * np.pi * f0 * np.arange(1, count + 1)
+    synth = np.real(np.exp(-np.outer(t - t_ref, 1 / tau)) * np.exp(1j * np.outer(t, omega)) @ late_coef)
+    fade = seconds(crossfade_s)
+    blend_start = late + (fit - fade) // 2
+    ramp = np.linspace(0.0, 1.0, fade)
+    offset = blend_start - late
+    blended = x[blend_start:blend_start + fade] * (1 - ramp) + synth[offset:offset + fade] * ramp
+    return np.concatenate([x[:blend_start], blended, synth[offset + fade:]])
+
+
 def chorus(x, rates_hz=(0.43, 0.71), depth_s=0.0018, base_s=0.009, wet=0.5):
     n = len(x)
     t = time_axis(n)

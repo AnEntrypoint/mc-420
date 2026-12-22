@@ -76,6 +76,28 @@
     "sha256": "2714c7674c3e6d5d8bc3b9ecbab794d7bd26d97c85d478090d730a57f073825c",
     "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/chik/oh/ht_chik_vl3_rr1.flac"
   },
+  "brd-hh-cl-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 37971,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/cl/cl/ht_cl_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "ce3d062d8de07cb3f273e84fbb8b9387fe951e21284cdceb8a0ec1e71cbc6bdc",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/cl/cl/ht_cl_vl3_rr1.flac"
+  },
+  "brd-hh-open-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 210497,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/open/cl/ht_open_vl3_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "d4a380fc54b9cc724fb567c7d5c3abb4dbd2999340367925f7b7e41100f6ed27",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open/cl/ht_open_vl3_rr1.flac"
+  },
   "brd-hh-open_brush-cl-max": {
     "author": "Karoryfer Samples",
     "bytes": 212515,
@@ -97,6 +119,17 @@
     "repo": "sfzinstruments/karoryfer.big-rusty-drums",
     "sha256": "81fe6001377d31b20ed43f6ab5910ec843f8ab104cc203c370ae5e4c69f56aec",
     "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/open_brush/oh/ht_open_b_vl4_rr1.flac"
+  },
+  "brd-hh-qo-cl": {
+    "author": "Karoryfer Samples",
+    "bytes": 79900,
+    "commit": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "Samples/hihat_14/qo/cl/ht_qo_vl2_rr1.flac",
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "sha256": "2dfaabea87f8bfea1a62f3052d1a90d326e0ddcaf66c401e2fccc05cf5f9abb1",
+    "url": "https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/hihat_14/qo/cl/ht_qo_vl2_rr1.flac"
   },
   "brd-hh-qo_brush-cl-max": {
     "author": "Karoryfer Samples",
@@ -747,6 +780,28 @@
     "sha256": "018376f19d3c68ad4530eebcc0f54dce79dfdd877532abe16fd84472d0c93462",
     "url": "https://github.com/sfzinstruments/karoryfer.black-and-blue-basses/blob/6e7d674cdb41be7a54dbccb15472401ad01099b9/Samples/darkblack/reg/darkblack_g3_f_rr1.wav"
   },
+  "os-uc-sus-b-c3-vl2": {
+    "author": "Versilian Studios and Karoryfer Samples",
+    "bytes": 451027,
+    "commit": "18c6afccb60cff458edbf7c394571783e074e1e9",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "UC-Sus/B/Piano_UC-Sus_MicB_C3_vl2.flac",
+    "repo": "sfzinstruments/Osiris_Piano",
+    "sha256": "73e42b6f5141cb1c9d95ec3defa1b096e7e4561a17506fa9738990da940d045f",
+    "url": "https://github.com/sfzinstruments/Osiris_Piano/blob/18c6afccb60cff458edbf7c394571783e074e1e9/UC-Sus/B/Piano_UC-Sus_MicB_C3_vl2.flac"
+  },
+  "os-uc-sus-c-c3-vl2": {
+    "author": "Versilian Studios and Karoryfer Samples",
+    "bytes": 419548,
+    "commit": "18c6afccb60cff458edbf7c394571783e074e1e9",
+    "licence": "CC0-1.0",
+    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "path": "UC-Sus/C/Piano_UC-Sus_MicC_C3_vl2.flac",
+    "repo": "sfzinstruments/Osiris_Piano",
+    "sha256": "35b7246c67d6c86667667f0a100b3ee7e541c1ef54939788fd679b0ca42aac94",
+    "url": "https://github.com/sfzinstruments/Osiris_Piano/blob/18c6afccb60cff458edbf7c394571783e074e1e9/UC-Sus/C/Piano_UC-Sus_MicC_C3_vl2.flac"
+  },
   "sw-cajon-front": {
     "author": "Karoryfer Samples",
     "bytes": 88276,
@@ -1297,28 +1352,6 @@
     "sha256": "b5d604f62d61b427214a34bef34974a9cb0bc3ac216b16f1e7ebf6ab27969d40",
     "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Electrophones/TX81Z/FM%20Piano/FMPiano_C5_vl2.wav"
   },
-  "vcsl-upright-yamaha-c3-vl1": {
-    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
-    "bytes": 3458012,
-    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Chordophones/Zithers/Upright Piano, Yamaha/Sustains/Upright1_Sus_C3_vl1_rr1.wav",
-    "repo": "sgossner/VCSL",
-    "sha256": "a22976e015b2a4826bd67512eb9b62cc734cc6ef790255f37b683bf56cfe0256",
-    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_C3_vl1_rr1.wav"
-  },
-  "vcsl-upright-yamaha-g2-vl1": {
-    "author": "Versilian Studios LLC (Versilian Community Sample Library)",
-    "bytes": 2953694,
-    "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
-    "licence": "CC0-1.0",
-    "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "path": "Chordophones/Zithers/Upright Piano, Yamaha/Sustains/Upright1_Sus_G2_vl1_rr1.wav",
-    "repo": "sgossner/VCSL",
-    "sha256": "9205ca35e2da43b3957b01c437294a24ab3c062ed9b58203b63ad95f4e15461f",
-    "url": "https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Yamaha/Sustains/Upright1_Sus_G2_vl1_rr1.wav"
-  },
   "vcsl-woodblock-click3": {
     "author": "Versilian Studios LLC (Versilian Community Sample Library)",
     "bytes": 244570,
@@ -1351,5 +1384,49 @@
     "repo": "sfzinstruments/virtuosity_drums",
     "sha256": "27b2a5a46b0c361f5712c76f577076270edbb019c9c9df5b4de2d25e853ed52d",
     "url": "https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl4_rr1.flac"
+  },
+  "wurli-ab3mp": {
+    "author": "Greg Sullivan (sfz mapping by kinwie)",
+    "bytes": 56479,
+    "commit": "8c3e581acda3594b553948ff0222d4f84a698376",
+    "licence": "CC-BY-3.0",
+    "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+    "path": "Wurlitzer EP200/Samples/ab3mp.flac",
+    "repo": "sfzinstruments/GregSullivan.E-Pianos",
+    "sha256": "874fd338ca6c0a0b51ff48dbcd6b1d627c598dcea1a1ae7190e0194fd144cb5f",
+    "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/ab3mp.flac"
+  },
+  "wurli-db4mp": {
+    "author": "Greg Sullivan (sfz mapping by kinwie)",
+    "bytes": 47182,
+    "commit": "8c3e581acda3594b553948ff0222d4f84a698376",
+    "licence": "CC-BY-3.0",
+    "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+    "path": "Wurlitzer EP200/Samples/db4mp.flac",
+    "repo": "sfzinstruments/GregSullivan.E-Pianos",
+    "sha256": "fcf29c1dc18cf813ebb67252bdcfe899001895161c0658c534e533c013fe1765",
+    "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/db4mp.flac"
+  },
+  "wurli-eb3mp": {
+    "author": "Greg Sullivan (sfz mapping by kinwie)",
+    "bytes": 45305,
+    "commit": "8c3e581acda3594b553948ff0222d4f84a698376",
+    "licence": "CC-BY-3.0",
+    "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+    "path": "Wurlitzer EP200/Samples/eb3mp.flac",
+    "repo": "sfzinstruments/GregSullivan.E-Pianos",
+    "sha256": "c0004e303ebd64d44390bff88c2b220afbea08319c79a68dd82e3072c09544cb",
+    "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/eb3mp.flac"
+  },
+  "wurli-gb4mp": {
+    "author": "Greg Sullivan (sfz mapping by kinwie)",
+    "bytes": 37773,
+    "commit": "8c3e581acda3594b553948ff0222d4f84a698376",
+    "licence": "CC-BY-3.0",
+    "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+    "path": "Wurlitzer EP200/Samples/gb4mp.flac",
+    "repo": "sfzinstruments/GregSullivan.E-Pianos",
+    "sha256": "8b9c4492d59e5fc1d6276b780698201b748763ba94b1b7837436c3e0f53f4831",
+    "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/blob/8c3e581acda3594b553948ff0222d4f84a698376/Wurlitzer%20EP200/Samples/gb4mp.flac"
   }
 }
