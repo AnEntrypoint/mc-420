@@ -18,6 +18,7 @@ struct Run {
 };
 
 static std::vector<float> g_buf;
+static FILE* g_dump = nullptr;
 
 static Run render(aloop::SurgeSynth& s, int block, int blocks) {
     std::vector<float>& buf = g_buf;
@@ -31,6 +32,7 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
         auto e = std::chrono::steady_clock::now();
         double us = std::chrono::duration<double, std::micro>(e - a).count();
         if (us > r.worstBlockUs) r.worstBlockUs = us;
+        if (g_dump) fwrite(buf.data(), sizeof(float), buf.size(), g_dump);
         for (float x : buf) {
             if (!std::isfinite(x)) r.finite = false;
             sum += (double)x * x;
@@ -75,6 +77,7 @@ int main(int argc, char** argv) {
     float sr = argc > 3 ? (float)atof(argv[3]) : 48000.0f;
     aloop::rtarena::init((size_t)(argc > 4 ? atoi(argv[4]) : 16) << 20);
     aloop::SurgeSynth s;
+    s.setRandomSeed(1);
     if (!s.init(sr, voices)) {
         fprintf(stderr, "init failed\n");
         return 1;
@@ -84,6 +87,7 @@ int main(int argc, char** argv) {
     s.setWaitForWorker(true);
     s.setEngaged(true);
     if (argc > 6 && atoi(argv[6]) > 0) return pacedRun(s, voices, block, sr, atoi(argv[6]));
+    if (argc > 7) g_dump = fopen(argv[7], "wb");
     int blocksPerSec = (int)(sr / (float)block);
     double budgetNs = 1e9 * block / sr;
     static const int chord[8] = {48, 55, 60, 64, 67, 71, 74, 79};
@@ -136,6 +140,7 @@ int main(int argc, char** argv) {
            aloop::rtarena::capacity(), (unsigned long long)aloop::rtarena::allocations(),
            (unsigned long long)aloop::rtarena::fallbacks());
     printf("governor shed %u voices\n", s.shedVoices());
+    if (g_dump) fclose(g_dump);
     printf("surge-bench: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }

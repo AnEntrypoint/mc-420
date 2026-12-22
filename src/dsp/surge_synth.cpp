@@ -202,6 +202,7 @@ struct SurgeSynth::Impl {
         sc.mute_o2.val.b = true;
         sc.mute_o3.val.b = true;
         sc.mute_noise.val.b = true;
+        surge->storage.sceneHardclipMode[1] = SurgeStorage::BYPASS_HARDCLIP;
         sc.filterblock_configuration.val.i = fc_serial1;
         setInt(sc.wsunit.type, (int)sst::waveshapers::WaveshaperType::wst_soft);
         setInt(sc.lfo[0].shape, lt_sine);

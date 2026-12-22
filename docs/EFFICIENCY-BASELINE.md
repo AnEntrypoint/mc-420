@@ -115,3 +115,17 @@ Left alone, with the reason:
 - Image services: the only loop is `autoap`, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.
 
 Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.
+
+## Stage 6, the synth on a device without a core for it (2026-12-22)
+
+One held voice of the default patch costs 169.3 k ARM instructions per 64-sample block (`surge_bench` of 048abf74 under `qemu-aarch64`): reverb 35.4 k, ladder filter 20.5 k, the engine's `process()` 19.1 k, the oscillator 18.2 k, delay 13.2 k (gated off 12 s after SPACE drops to half or below), the oscillator's resampler 12.7 k.
+
+Three of these did work whose result is thrown away or known in advance. `tools/surge/patches` removes it:
+
+| patch | what it does | host time, before and now |
+| --- | --- | ---: |
+| `reverb2-by-block` | every delay line of the reverb is longer than a block, so its loop runs line by line over whole blocks instead of sample by sample | 2.08 to 1.07 us per 32 samples |
+| `lanczos-two-kernels` | the oscillator goes from 48 to 96 kHz, a step of exactly one half, so two filter kernels serve the whole block instead of one computed per sample | 703 to 166 ns per 64 samples and voice |
+| `halfband-kept-half` | the 96 to 48 kHz filter no longer computes the half of its output that it drops | 578 to 253 ns per 64 samples |
+
+The output is the same to the last bit: 70 s of all sixteen engines with four voices and every dial swept have one SHA-256 before and after (`surge_bench 4 64 48000 16 0 0 <file>` writes the render). Four voices cost 9 to 19 % less on the host, by engine.

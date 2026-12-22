@@ -1,0 +1,78 @@
+--- a/libs/sst/sst-basic-blocks/include/sst/basic-blocks/dsp/LanczosResampler.h
++++ b/libs/sst/sst-basic-blocks/include/sst/basic-blocks/dsp/LanczosResampler.h
+@@ -214,6 +214,36 @@
+     void populateNextBlockSizeLin(float *fL, float *fR);
+     void populateNextBlockSizeZOH(float *fL, float *fR);
+     void populateNextBlockSizeOS(float *fL, float *fR);
++    void populateByHalfSteps(float *fL, float *fR, double r0);
++
++    struct Kernel
++    {
++        SIMD_M128 low, high;
++    };
++    static inline Kernel kernelAt(double off0)
++    {
++        const double off0byto = off0 * tableObs;
++        const int tidx = (int)(off0byto);
++        const auto fl = SIMD_MM(set1_ps)((float)(off0byto - tidx));
++        return {SIMD_MM(add_ps)(SIMD_MM(load_ps)(&lanczosTable[tidx][0]),
++                                SIMD_MM(mul_ps)(SIMD_MM(load_ps)(&lanczosTableDX[tidx][0]), fl)),
++                SIMD_MM(add_ps)(SIMD_MM(load_ps)(&lanczosTable[tidx][4]),
++                                SIMD_MM(mul_ps)(SIMD_MM(load_ps)(&lanczosTableDX[tidx][4]), fl))};
++    }
++    static inline SIMD_M128 taps(const Kernel &k, const float *at)
++    {
++        return SIMD_MM(add_ps)(SIMD_MM(mul_ps)(k.low, SIMD_MM(loadu_ps)(at - A)),
++                               SIMD_MM(mul_ps)(k.high, SIMD_MM(loadu_ps)(at)));
++    }
++    static inline SIMD_M128 pairSums(SIMD_M128 a, SIMD_M128 b)
++    {
++        return SIMD_MM(add_ps)(SIMD_MM(unpacklo_ps)(a, b), SIMD_MM(unpackhi_ps)(a, b));
++    }
++    static inline int wrapped(int idx)
++    {
++        idx = (idx + BUFFER_SZ) & (BUFFER_SZ - 1);
++        return idx + (idx <= (int)A) * BUFFER_SZ;
++    }
+ 
+     inline void advanceReadPointer(size_t n) { phaseO += n * dPhaseO; }
+     inline void snapOutToIn()
+@@ -279,9 +309,38 @@
+     }
+     phaseO += bs * dPhaseO;
+ }
++template <int bs>
++void LanczosResampler<bs>::populateByHalfSteps(float *fL, float *fR, double r0)
++{
++    const double p[2] = {wp - r0, wp - (r0 - 0.5)};
++    const int idx[2] = {(int)std::floor(p[0]), (int)std::floor(p[1])};
++    const Kernel k[2] = {kernelAt(1.0 - (p[0] - idx[0])), kernelAt(1.0 - (p[1] - idx[1]))};
++    for (int i = 0; i < bs << 1; i += 4)
++    {
++        const int at[4] = {wrapped(idx[0] + (i >> 1)), wrapped(idx[1] + (i >> 1)),
++                           wrapped(idx[0] + (i >> 1) + 1), wrapped(idx[1] + (i >> 1) + 1)};
++        for (int c = 0; c < 2; ++c)
++        {
++            const float *in = input[c];
++            const auto first = pairSums(taps(k[0], in + at[0]), taps(k[1], in + at[1]));
++            const auto second = pairSums(taps(k[0], in + at[2]), taps(k[1], in + at[3]));
++            SIMD_MM(storeu_ps)((c ? fR : fL) + i,
++                               SIMD_MM(add_ps)(SIMD_MM(movelh_ps)(first, second),
++                                               SIMD_MM(movehl_ps)(second, first)));
++        }
++    }
++}
++
+ template <int bs> void LanczosResampler<bs>::populateNextBlockSizeOS(float *fL, float *fR)
+ {
+     double r0 = phaseI - phaseO;
++    const bool everyPhaseIsExact = r0 * 1024.0 == std::floor(r0 * 1024.0);
++    if (dPhaseO == 0.5 && bs % 2 == 0 && everyPhaseIsExact)
++    {
++        populateByHalfSteps(fL, fR, r0);
++        phaseO += (bs << 1) * dPhaseO;
++        return;
++    }
+     for (int i = 0; i < bs << 1; ++i)
+     {
+         read(r0 - i * dPhaseO, fL[i], fR[i]);
