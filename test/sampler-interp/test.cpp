@@ -72,6 +72,19 @@ std::vector<int> bandNoise(double loHz, double hiHz, uint32_t seed) {
     return out;
 }
 
+constexpr double kToneHz[3] = { 1000.0, 3000.0, 5000.0 };
+
+std::vector<int> tones() {
+    std::vector<int> out((size_t)kNoiseFrames);
+    const double amplitude = kNoiseRms * std::sqrt(2.0 / 3.0);
+    for (int i = 0; i < kNoiseFrames; i++) {
+        double v = 0.0;
+        for (const double hz : kToneHz) v += amplitude * std::sin(2.0 * kPi * hz * i / kRate);
+        out[(size_t)i] = (int)std::lround(v);
+    }
+    return out;
+}
+
 std::vector<float> storedTake(const std::vector<int>& captured) {
     long start = -1, end = -1;
     for (long k = 0; k < (long)captured.size(); k++) {
@@ -214,7 +227,20 @@ Figures whiteFigures(const std::vector<double>& out, double rate) {
     return f;
 }
 
-void transposition(const std::vector<int>& white, const std::vector<int>& above, int semitones) {
+double spurs(const std::vector<double>& out, double rate) {
+    const std::vector<double> p = psd(out);
+    const double binHz = kRate / kFft;
+    double tone = 0.0, rest = 0.0;
+    for (int k = 1; k < kFft / 2; k++) {
+        const double hz = (double)k * binHz;
+        bool near = false;
+        for (const double t : kToneHz) near = near || std::fabs(hz - t * rate) <= 12.0 * binHz;
+        (near ? tone : rest) += p[(size_t)k];
+    }
+    return db(rest / tone);
+}
+
+void transposition(const std::vector<int>& white, const std::vector<int>& above, const std::vector<int>& sines, int semitones) {
     const int note = Sampler::ROOT_NOTE + semitones;
     const double rate = std::pow(2.0, semitones / 12.0);
     const int frames = kSkip + kSegments * kFft / 2 + kFft;
@@ -235,19 +261,22 @@ void transposition(const std::vector<int>& white, const std::vector<int>& above,
     expect(flatter, "cubic droops less than linear at 10, 12 and 15 kHz");
 
     if (rate < 1.0) {
-        std::printf("RESULT %+d semitones images above the transposed Nyquist %.0f Hz: %.1f -> %.1f dB against 1-4 kHz (linear -> cubic)\n",
+        std::printf("RESULT %+d semitones white noise images above the transposed Nyquist %.0f Hz: %.1f -> %.1f dB against 1-4 kHz (linear -> cubic)\n",
                     semitones, 0.5 * kRate * rate, before.beyond, after.beyond);
-        expect(after.beyond < before.beyond - 3.0, "images above the transposed Nyquist are at least 3 dB lower than linear's");
-        return;
+    } else {
+        const Played a = play(above, note, frames);
+        const std::vector<double> aboveLin = resample(a.stored, rate, frames, linearAt);
+        const double inPower = kNoiseRms * kNoiseRms;
+        std::printf("RESULT %+d semitones input above the transposed Nyquist %.0f Hz folds back at %.1f -> %.1f dB of its level (linear -> cubic)\n",
+                    semitones, 0.5 * kRate / rate, db(power(aboveLin) / inPower), db(power(a.lsb) / inPower));
     }
-    const Played a = play(above, note, frames);
-    const std::vector<double> aboveLin = resample(a.stored, rate, frames, linearAt);
-    const double inPower = (double)kNoiseRms * kNoiseRms;
-    const double aliasBefore = db(power(aboveLin) / inPower);
-    const double aliasAfter = db(power(a.lsb) / inPower);
-    std::printf("RESULT %+d semitones input above the transposed Nyquist %.0f Hz folds back at %.1f -> %.1f dB of its level (linear -> cubic)\n",
-                semitones, 0.5 * kRate / rate, aliasBefore, aliasAfter);
-    expect(aliasAfter < aliasBefore - 3.0, "aliasing of the band above the transposed Nyquist is at least 3 dB lower than linear's");
+
+    const Played t = play(sines, note, frames);
+    const double spursBefore = spurs(resample(t.stored, rate, frames, linearAt), rate);
+    const double spursAfter = spurs(t.lsb, rate);
+    std::printf("RESULT %+d semitones 1, 3 and 5 kHz tones: images and aliases away from the transposed tones %.1f -> %.1f dB against the tones (linear -> cubic)\n",
+                semitones, spursBefore, spursAfter);
+    expect(spursAfter < spursBefore - 10.0, "images of the tones are at least 10 dB lower than linear's");
 }
 
 void unitRateIsTheTake(const std::vector<int>& white) {
@@ -267,9 +296,10 @@ int main() {
     }
     const std::vector<int> white = bandNoise(20.0, 0.5 * kRate, 20261222u);
     const std::vector<int> above = bandNoise(0.5 * kRate / std::pow(2.0, 7.0 / 12.0) + 500.0, 0.5 * kRate - 500.0, 7u);
+    const std::vector<int> sines = tones();
     unitRateIsTheTake(white);
-    transposition(white, above, 7);
-    transposition(white, above, -5);
+    transposition(white, above, sines, 7);
+    transposition(white, above, sines, -5);
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }
