@@ -273,6 +273,50 @@ constexpr RowTable buildMpd218() {
 }
 inline constexpr RowTable kMpd218Rows = buildMpd218();
 
+enum Smk37Page : uint8_t { kSmk37Drums = 1, kSmk37Loopers, kSmk37Perform, kSmk37Arrange, kSmk37Sound, kSmk37PageEnd };
+constexpr uint8_t kSmk37Pages = kSmk37PageEnd - 1;
+constexpr int8_t kSmk37KeysChannel = 0;
+constexpr int8_t kSmk37KnobsChannel = 5;
+constexpr int8_t kSmk37PadsChannel = 9;
+constexpr uint8_t kSmk37KnobFirstCc = 48;
+constexpr uint8_t kSmk37Fader2Cc = 65;
+constexpr uint8_t kSmk37Fader3Cc = 66;
+constexpr uint8_t kSmk37Fader4Cc = 67;
+constexpr int kSmk37PadCount = 16;
+constexpr int kSmk37FirstDrumKey = 48;
+constexpr uint8_t kSmk37PadNotes[kSmk37PadCount] = { 36, 37, 38, 39, 44, 45, 46, 47, 40, 41, 42, 43, 48, 49, 50, 51 };
+constexpr uint8_t kSmk37PadActions[kSmk37PageEnd - kSmk37Perform][kSmk37PadCount] = {
+    { apcLooper(16), apcLooper(17), apcLooper(18), apcLooper(19), kApcBtnStopAllNote, kApcLiveLedNote, kApcBtnClearAllNote, kApcBtnShift,
+      kApcBtnMicrorepeatFirst, kApcBtnMicrorepeatFirst + 1, kApcBtnMicrorepeatFirst + 2, kApcBtnMicrorepeatFirst + 3, kApcBtnMicrorepeatFirst + 4,
+      kApcBtnHalfSpeed, kApcBtnDoubleSpeed, kApcBtnRec },
+    { apcPreset(0), apcPreset(2), apcPreset(4), apcPreset(6), apcPreset(8), kApcBtnSampleRec, kApcBtnClearAllNote, kApcBtnShift,
+      apcPreset(1), apcPreset(3), apcPreset(5), apcPreset(7), apcPreset(9), kApcBtnDrumRec, kApcTapTempoNote, kApcReceiverTransportNote },
+    { kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, kApcPadGateMod, kApcBtnStopAllNote, kApcQuantModePadNote, kApcBtnClearAllNote, kApcBtnShift,
+      kApcPlayModePadNote, kApcParametersPadNote, (uint8_t)kApcInputRoutePadNotes[0], (uint8_t)kApcInputRoutePadNotes[1],
+      (uint8_t)kApcBeatPadNotes[0], (uint8_t)kApcBeatPadNotes[1], (uint8_t)kApcBeatPadNotes[2], (uint8_t)kApcBeatPadNotes[3] },
+};
+
+constexpr RowTable buildSmk37() {
+    RowTable t{};
+    t.add(keys(kSmk37KeysChannel));
+    for (int pad = 0; pad < kSmk37PadCount; pad++) {
+        const uint8_t note = kSmk37PadNotes[pad];
+        t.add(keys(kSmk37PadsChannel, note, note, (uint8_t)(kSmk37FirstDrumKey + pad), Led::None, kSmk37Drums));
+        t.add(padVel(kSmk37PadsChannel, note, apcLooper(pad), Led::None, cOff, kSmk37Loopers));
+        for (int page = kSmk37Perform; page < kSmk37PageEnd; page++)
+            t.add(padNote(kSmk37PadsChannel, note, kSmk37PadActions[page - kSmk37Perform][pad], Led::None, cOff, (uint8_t)page));
+    }
+    for (int k = 0; k < 8; k++) t.add(ccTo(kSmk37KnobsChannel, (uint8_t)(kSmk37KnobFirstCc + k), fxSlot(k)));
+    t.add(ccTo(kAnyChannel, kSustainCc, kSustainCc));
+    t.add(ccTo(kSmk37KeysChannel, kSmk37Fader2Cc, kApcSynthModulationCc));
+    t.add(ccTo(kSmk37KeysChannel, kSmk37Fader3Cc, kApcLpSlopeCc));
+    t.add(pageFader(kSmk37KeysChannel, kSmk37Fader4Cc, kSmk37Pages));
+    t.add(bendTo(kAnyChannel, kApcAbsolutePitchCc));
+    t.add(ccTo(kAnyChannel, 1, kApcSynthModulationCc));
+    return t;
+}
+inline constexpr RowTable kSmk37Rows = buildSmk37();
+
 constexpr RowTable buildLpd8() {
     RowTable t{};
     t.add(padRange(0, 36, 39, apcLooper(0), Led::None));

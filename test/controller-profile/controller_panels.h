@@ -130,6 +130,22 @@ inline Panel mpkMiniMk3Panel() {
     return Panel{ { views[0], views[1] }, "No host LED control. Pad notes are 36-43 (bank A) and 44-51 (bank B) on channel 10, pads 1-4 the bottom row; this is the best-supported reading but is not yet captured from a real unit." };
 }
 
+inline Panel smk37Panel() {
+    const char* titles[kSmk37Pages] = { "Fader 4 at the bottom: drums", "Fader 4 a quarter up: loopers 1-16", "Fader 4 in the middle: perform",
+                                        "Fader 4 three quarters up: arrange", "Fader 4 at the top: sound" };
+    std::vector<View> views;
+    for (int page = 1; page <= kSmk37Pages; page++) {
+        PanelBuilder b;
+        b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch").strip(1, 0, 1, 2, kControlChange, 0, 1, "mod");
+        b.grid(2.5f, 0, 1, 8, kControlChange, (uint8_t)kSmk37KnobsChannel, [](int, int c) { return kSmk37KnobFirstCc + c; }, Shape::Knob);
+        b.grid(2.5f, 1.2f, 2, 8, kNoteOn, (uint8_t)kSmk37PadsChannel, [](int r, int c) { return kSmk37PadNotes[r == 0 ? 8 + c : c]; });
+        b.row(11, 0, 4, kControlChange, 0, [](int i) { return kSustainCc + i; }, Shape::Fader);
+        b.keys(0, 3.6f, 15, 0, "37 keys + sustain pedal");
+        views.push_back(View{ titles[page - 1], page, b.take() });
+    }
+    return Panel{ views, "SMK-37 PRO and ELITE, over USB and Bluetooth, on the factory preset. The position of fader 4 is the page of the pads, so the keyboard itself shows it; move it once after switching on. Player's card: docs/SMK-37.md." };
+}
+
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
     PanelBuilder b;
     b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch");
@@ -556,6 +572,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "MPK Mini Play mk3") return keyboardPanel("25 keys + sustain", true, 70, 8);
     if (device == "MPK Mini mk2") return keyboardPanel("25 keys + sustain", true, 1, 8);
     if (device == "MPD218") return mpd218Panel();
+    if (device == "M-VAVE SMK-37 PRO") return smk37Panel();
     if (device == "LPD8") return lpd8Panel(false);
     if (device == "LPD8 mk2") return lpd8Panel(true);
     if (device == "Launchpad") return launchpadPanel(0);

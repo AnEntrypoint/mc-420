@@ -46,6 +46,7 @@ std::string brandOf(const ControllerProfile& p) {
     if (id.rfind("1235", 0) == 0) return "Novation";
     if (id.rfind("0944", 0) == 0) return "Korg";
     if (id.rfind("1c75", 0) == 0) return "Arturia";
+    if (id.rfind("4353", 0) == 0) return "M-VAVE";
     if (id.rfind("1397", 0) == 0) return "Behringer";
     if (id.rfind("2982", 0) == 0) return "Ableton";
     if (id.rfind("13b2", 0) == 0) return "Alesis";
@@ -131,6 +132,7 @@ Rendered renderControl(const Device& d, const View& v, const Control& c) {
         const bool next = row->xform == Xform::PageNext;
         return { next ? "PAGE+" : "PAGE-", std::string(raw) + " -> " + (next ? "next" : "previous") + " page (cycles 1-" + std::to_string(pageCountOf(p)) + ")", Category::Internal };
     }
+    if (row->xform == Xform::PageFader) return { "PADS", std::string(raw) + " -> pad page 1-" + std::to_string(row->outFirst) + " by position", Category::Internal };
     if (row->xform == Xform::OctaveDown || row->xform == Xform::OctaveUp) {
         const bool up = row->xform == Xform::OctaveUp;
         return { up ? "OCT+" : "OCT-", std::string(raw) + " -> octave " + (up ? "up" : "down") + " (grid keys)", Category::Internal };

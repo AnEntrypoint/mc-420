@@ -26,6 +26,7 @@ constexpr uint8_t kSustainCc = 64;
 constexpr uint8_t kApcAbsolutePitchCc = 52;
 constexpr uint8_t kApcModWheelCc = 1;
 constexpr uint8_t kApcLpSlopeCc = 56;
+constexpr uint8_t kApcSynthModulationCc = 58;
 constexpr uint8_t kApcBtnStopAllNote = 0x51;
 constexpr uint8_t kApcBtnClearAllNote = 0x5B;
 constexpr uint8_t kApcBtnHalfSpeed = 70;
@@ -85,9 +86,17 @@ constexpr LedState apcLedState(uint8_t vel) {
          :                          LedState{ cGreen, false };
 }
 
-enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp, PageNext, PagePrev };
+enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp, PageNext, PagePrev, PageFader };
 
-constexpr bool isPageXform(Xform x) { return x == Xform::Page || x == Xform::PageNext || x == Xform::PagePrev; }
+constexpr bool isPageXform(Xform x) { return x == Xform::Page || x == Xform::PageNext || x == Xform::PagePrev || x == Xform::PageFader; }
+
+constexpr int kPageFaderHysteresis = 3;
+constexpr int pageFaderFirst(int page, int pages) { return ((page - 1) * 128 + pages - 1) / pages; }
+constexpr int pageAtFader(int value, int pages, int current) {
+    const bool stays = current >= 1 && current <= pages && value >= pageFaderFirst(current, pages) - kPageFaderHysteresis
+        && value < pageFaderFirst(current + 1, pages) + kPageFaderHysteresis;
+    return stays ? current : value * pages / 128 + 1;
+}
 constexpr bool isInternalXform(Xform x) { return isPageXform(x) || x == Xform::OctaveDown || x == Xform::OctaveUp; }
 enum class Led : uint8_t { None, Rgb, Single, Key };
 
@@ -181,7 +190,7 @@ public:
         for (size_t r = 0; r < p_.rowCount; r++) {
             const ProfileRow& row = p_.rows[r];
             if (row.page > pageCount_) pageCount_ = row.page;
-            if (row.xform == Xform::Page && row.outFirst > pageCount_) pageCount_ = row.outFirst;
+            if ((row.xform == Xform::Page || row.xform == Xform::PageFader) && row.outFirst > pageCount_) pageCount_ = row.outFirst;
         }
         for (size_t r = 0; r < p_.rowCount && slotCount_ < kMaxLedSlots; r++) {
             const ProfileRow& row = p_.rows[r];
@@ -200,6 +209,7 @@ public:
     const ControllerProfile& profile() const { return p_; }
     int page() const { return page_; }
     int pageCount() const { return pageCount_; }
+    void resumePage(int page) { if (page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
     int slotCount() const { return slotCount_; }
 
@@ -317,6 +327,11 @@ private:
                 invalidate();
             }
             return 0;
+        case Xform::PageFader: {
+            const int next = pageAtFader(in.d2, row.outFirst, page_);
+            if (next != page_) { page_ = next; invalidate(); }
+            return 0;
+        }
         case Xform::OctaveDown:
             if (pressed && octave_ > kMinOctave) octave_--;
             return 0;

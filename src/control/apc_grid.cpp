@@ -1047,9 +1047,18 @@ void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
     }
     if (m_keysMode == KeysMode::MultiKey) return;
     if (!m_liveEngaged) { setParam(ps, GridParam::PitchBendEngaged, 0.0f); setParam(ps, GridParam::PitchBend, 0.0f); return; }
-    float semis = (data2 / 127.0f) * 24.0f - 12.0f;
-    setParam(ps, GridParam::PitchBend, semis);
-    setParam(ps, GridParam::PitchBendEngaged, 1.0f);
+    const int fromCentre = (int)data2 - 64;
+    setParam(ps, GridParam::PitchBend, 12.0f * (float)fromCentre / (fromCentre > 0 ? 63.0f : 64.0f));
+    setParam(ps, GridParam::PitchBendEngaged, fromCentre ? 1.0f : 0.0f);
+}
+void ApcGrid::onSynthModulation(uint8_t data2) {
+    if (m_synthEngaged && m_synth) m_synth->modWheel(data2);
+}
+void ApcGrid::onTapTempo(int64_t pressMicros, LinkBridge* link) {
+    interruptHolds(-1);
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp] || m_looperRecording[lp]) return;
+    const double bpm = m_tapTempo.tap(pressMicros);
+    if (bpm > 0.0 && link) link->imposeTempo(bpm);
 }
 void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
     interruptHolds(-1);

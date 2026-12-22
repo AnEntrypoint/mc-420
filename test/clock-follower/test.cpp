@@ -1,4 +1,5 @@
 #include "../../src/control/clock_follower.h"
+#include "../../src/control/tap_tempo.h"
 #include "../../src/link/loop_steering.h"
 
 #include <algorithm>
@@ -14,12 +15,13 @@ namespace {
 constexpr int64_t kSecond = 1000000;
 constexpr double kBar = (double)aloop::kBarPulses;
 
-struct Pulse { int64_t at; bool restart; };
+struct Pulse { int64_t at; bool restart; bool stop; };
 
 struct Session {
     std::function<ClockTimeline(int64_t)> line;
     std::function<int64_t(int64_t)> wake = [](int64_t t) { return t; };
     std::function<int64_t(int64_t)> lead = [](int64_t) { return (int64_t)0; };
+    std::function<bool(int64_t)> stopped = [](int64_t) { return false; };
     int fullEvery = 0;
 
     std::vector<Pulse> run(int64_t micros) const {
@@ -31,9 +33,9 @@ struct Session {
             const int64_t at = f.deadline(line(now), now);
             if (at > now) { now = wake(std::min(at, now + 20000)); continue; }
             if (fullEvery && ++tries % fullEvery == 0) { now += 1000; continue; }
-            const ClockFollower::Send what = f.due();
+            const ClockFollower::Send what = f.due(stopped(now));
             f.sent(what, now);
-            out.push_back({now, what == ClockFollower::Send::RestartAndTick});
+            out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick});
         }
         return out;
     }
@@ -193,6 +195,30 @@ int main() {
         }
         printf("clock-follower: a 10 ms lead, then a 15 ms delay, held to within %.1f and %.1f us\n", worstLead, worstDelay);
         check("a lead step stays inside the 2/3..3/2 clamp and settles", all.shortest > 0.66 && all.longest < 1.51 && all.restarts == 1 && worstLead < 2.0 && worstDelay < 2.0, all);
+    }
+    {
+        Session s{[](int64_t) { return steady(120, 0.0); }};
+        s.stopped = [](int64_t t) { return t > 10 * kSecond && t < 21 * kSecond; };
+        const auto p = s.run(40 * kSecond);
+        int stops = 0;
+        int64_t stoppedAt = 0;
+        for (const Pulse& x : p) if (x.stop) { stops++; stoppedAt = x.at; }
+        const std::vector<int64_t> starts = restartTimes(p);
+        const Verdict v = judge(p, s, 25 * kSecond);
+        check("a stopped KO gets one stop within a pulse, keeps its clock, and starts on the next bar", stops == 1 && stoppedAt - 10 * kSecond < 21000
+              && starts.size() == 2 && starts[1] > 21 * kSecond && starts[1] <= 23 * kSecond && onLinkBar(s.line(starts[1]), starts[1]) && v.longest < 1.51 && v.worstBeats < 0.001, v);
+    }
+    {
+        aloop::TapTempo t;
+        double bpm = 0.0;
+        bool early = false;
+        for (int i = 0; i < 6; i++) { bpm = t.tap(kSecond + i * 600000 + (i % 2 ? 4000 : 0)); if (i < 3 && bpm > 0.0) early = true; }
+        double after = t.tap(20 * kSecond);
+        for (int i = 1; i < 3; i++) after = t.tap(20 * kSecond + i * 500000);
+        const double fresh = t.tap(20 * kSecond + 3 * 500000);
+        const bool ok = !early && std::fabs(bpm - 100.0) < 0.3 && after == 0.0 && std::fabs(fresh - 120.0) < 0.01;
+        printf("clock-follower: four steady taps set %.2f bpm, and a pause starts over at %.2f: %s\n", bpm, fresh, ok ? "ok" : "FAIL");
+        if (!ok) failures++;
     }
     {
         aloop::LoopSteering steer;

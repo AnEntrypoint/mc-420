@@ -34,6 +34,7 @@
 #include <array>
 #include <vector>
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <cerrno>
@@ -353,7 +354,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto sendTo = [](snd_rawmidi_t* out, const uint8_t* bytes, size_t n) -> bool {
         return out && snd_rawmidi_write(out, bytes, n) == (ssize_t)n;
     };
+    std::map<const ControllerProfile*, int> lastPageOf;
     auto closeSurface = [&](Surface& s, const char* why) {
+        lastPageOf[s.profile] = s.logic->page();
         fprintf(stderr, "[midi] %s (%s) %s\n", s.dev, s.profile->name, why);
         if (s.out && s.profile->exitLen) sendTo(s.out, s.profile->exit, s.profile->exitLen);
         if (s.in) snd_rawmidi_close(s.in);
@@ -377,6 +380,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         snprintf(s->dev, sizeof s->dev, "%s", dev);
         if (card >= 0) snprintf(s->statPath, sizeof s->statPath, "/dev/snd/midiC%dD0", card);
         s->logic = std::make_unique<ControllerSurface>(profile);
+        if (profile.led.proto == LedProto::None) s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
         if (s->nfds > 0) {
@@ -537,6 +541,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             BleSurface& b = bleSurfaces[(size_t)link];
             b.profile = &bleProfileFor(name);
             b.logic = std::make_unique<ControllerSurface>(*b.profile);
+            b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
@@ -552,6 +557,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
+            if (b.logic) lastPageOf[b.profile] = b.logic->page();
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
             b = BleSurface{};
         });

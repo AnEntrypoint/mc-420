@@ -11,6 +11,7 @@
 #include "performance_buttons.h"
 #include "input_routing.h"
 #include "play_pads.h"
+#include "tap_tempo.h"
 #include "../dsp/sampler/sampler.h"
 #include "sampler_sound.h"
 #include "../storage/performance_store.h"
@@ -32,6 +33,8 @@ constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60;
 constexpr int kApcBtnShift = 0x62;
 constexpr int kApcBtnRec = 0x5D;
+constexpr int kApcReceiverTransportNote = 87;
+constexpr int kApcTapTempoNote = 88;
 constexpr int kApcBtnStopAll = 0x51;
 constexpr int kApcBtnPlay = 0x5B;
 constexpr int kApcPadGateMod = 7;
@@ -190,6 +193,8 @@ public:
 
     void onModWheel(uint8_t data2, ParamStore& ps);
     void onAbsolutePitch(uint8_t data2, ParamStore& ps);
+    void onSynthModulation(uint8_t data2);
+    void onTapTempo(int64_t pressMicros, LinkBridge* link);
 
     void onLiveEngageToggle(ParamStore& ps);
     void onSustainPedal(bool down, ParamStore& ps, Sampler* sampler);
@@ -277,6 +282,7 @@ private:
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx);
     PlayPads m_play;
+    TapTempo m_tapTempo;
     DeliberateDoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;
