@@ -151,10 +151,16 @@ inline const GateShape& rememberedGateShape(int mode, double ramp01) {
 
 class GatePeriodClock {
 public:
-    GatePeriodClock(double phaseSamples, double phaseSlope, double periodsPerSample)
-        : m_phaseSamples(phaseSamples), m_phaseSlope(phaseSlope), m_periodsPerSample(periodsPerSample) {}
+    GatePeriodClock(double phaseSamples, double phaseSlope, double beatLenSamples, double periodBeats)
+        : m_phaseSamples(phaseSamples),
+          m_phaseSlope(phaseSlope),
+          m_beatLenSamples(beatLenSamples),
+          m_periodBeats(periodBeats),
+          m_periodsPerSample(1.0 / (beatLenSamples * periodBeats)) {}
 
-    double periodsAt(int frame) const { return (m_phaseSamples + (double)frame * m_phaseSlope) * m_periodsPerSample; }
+    double periodsAt(int frame) const { return (m_phaseSamples + (double)frame * m_phaseSlope) / m_beatLenSamples / m_periodBeats; }
+
+    double periodsByReciprocalAt(int frame) const { return (m_phaseSamples + (double)frame * m_phaseSlope) * m_periodsPerSample; }
 
     double periodsPerFrame() const { return m_phaseSlope * m_periodsPerSample; }
 
@@ -179,6 +185,8 @@ private:
 
     double m_phaseSamples;
     double m_phaseSlope;
+    double m_beatLenSamples;
+    double m_periodBeats;
     double m_periodsPerSample;
 };
 
@@ -205,7 +213,7 @@ inline void writeGateGeometric(float* out, int count, double offset, double scal
 
 inline void writeGateSmooth(float* out, int count, const GatePeriodClock& clock, int first, double period, const GatePiece& piece) {
     for (int k = 0; k < count; k++) {
-        const double x = (clock.periodsAt(first + k) - period - piece.centre) * piece.perSpan;
+        const double x = (clock.periodsByReciprocalAt(first + k) - period - piece.centre) * piece.perSpan;
         out[k] = (float)(piece.offset + piece.scale * (x * x * (3.0 - 2.0 * x)));
     }
 }
@@ -232,7 +240,7 @@ inline void writeGatePiece(const GatePiece& piece, const GatePeriodClock& clock,
 }
 
 inline void fillGateBlock(const GrooveBlock& g, int n, float* gateOut, float& gateMin, float& gateMax) {
-    const GatePeriodClock clock(g.phaseSamples, g.phaseSlope, 1.0 / (g.beatLenSamples * g.gatePeriodBeats));
+    const GatePeriodClock clock(g.phaseSamples, g.phaseSlope, g.beatLenSamples, g.gatePeriodBeats);
     const GateShape& shape = rememberedGateShape(g.gateMode, g.gateRamp01);
     float lo = 1.0f, hi = 0.0f;
     int first = 0;
