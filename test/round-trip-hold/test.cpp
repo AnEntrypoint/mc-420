@@ -62,6 +62,7 @@ int main() {
     check(unheld.level > held + 100.0, "without the hold the delay stays for good", unheld.level);
 
     Card jam(170.0);
+    jam.seconds(5);
     double worst = 0.0;
     for (int minute = 0; minute < 240; ++minute) {
         jam.level += 20.0 + 10.0 * (minute % 8);
@@ -69,7 +70,7 @@ int main() {
         worst = std::max(worst, jam.level);
         jam.seconds(48);
     }
-    check(worst <= 178.0, "four hours with a stall a minute never pile up", worst);
+    check(worst <= 174.0, "four hours with a stall a minute never pile up", worst);
 
     Card high(233.0);
     high.seconds(10);
