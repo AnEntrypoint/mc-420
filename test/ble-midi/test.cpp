@@ -746,6 +746,13 @@ static void testPasskeys() {
         b.c.cancelPairing();
         b.run();
         expect("a cancelled re-pairing puts the saved key back", b.c.bonds().size() == 1 && b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtLoadLongTermKeys) && !contains(b.seen, kMgmtRemoveDevice));
+        b.choose("SMK-37 Pro_BLE");
+        const bool rekeying = !b.c.bonds().at(0).hasLtk;
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvIndexRemoved, 0, {}));
+        b.run();
+        expect("losing the controller during a re-pairing keeps the saved key", rekeying && b.c.bonds().at(0).hasLtk && b.c.pairing() == BlePairing::Failed);
+        b.k.inject(b.k.mgmt, mgmtEvent(kMgmtEvIndexAdded, 0, {}));
+        b.run();
         b.seen.clear();
         b.choose("SMK-37 Pro_BLE");
         expect("the pairing gesture drops the old key and pairs it again", !b.c.bonds().at(0).hasLtk && contains(b.seen, kMgmtUnpairDevice) && contains(b.seen, kMgmtAddDevice) && b.c.pairing() == BlePairing::Connecting);
