@@ -49,7 +49,7 @@ with {
     shiftStep(prev) = ba.if(attackEdge, shiftTarget,
                        prev * normalGlidePole + shiftTarget * (1.0 - normalGlidePole));
     shiftAmount = shiftStep ~ _;
-    shiftRatio = pow(2.0, shiftAmount / 12.0);
+    shiftRatio = pow(2.0, select2(engaged, 0.0, shiftAmount) / 12.0);
     voiceEnv    = en.adsr(0.003, 0.03, 1, 0.05, gate);
     engageHoldStep(prev) = ba.if(gate > 0.5, 1.0,
                              max(0.0, prev - (1.0/(engageReleaseHoldS*ma.SR))));

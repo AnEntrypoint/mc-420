@@ -1,4 +1,5 @@
 import("stdfaust.lib");
+import("tanh_rational.lib");
 
 SR = 48000.0;
 
@@ -29,7 +30,7 @@ delaySamples = delayMs * SR / 1000.0;
 flangeFC(x) = (loop ~ _) : fracRead
 with {
     fracRead(w) = de.fdelay(MAXD, delaySamples, w);
-    loop(w) = (x + feedback * fracRead(w)) : ma.tanh;
+    loop(w) = (x + feedback * fracRead(w)) : tanhRational;
 };
 
 flangeMix(x) = x + FLANGEAMT * (flangeFC(x) - x);
