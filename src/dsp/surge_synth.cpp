@@ -49,6 +49,7 @@ const char* const kNames[SurgeSynth::kLayers][SurgeSynth::kDials] = {
 };
 
 constexpr float kOutputGain = 2.0f;
+constexpr float kMonoSumGain = 0.5f * kOutputGain;
 constexpr double kThreadedLoadLimit = 0.8;
 constexpr double kInlineLoadLimit = 0.3;
 constexpr int kOverBlocksToShed = 3;
@@ -71,6 +72,7 @@ int zone(float v01, int count) {
 struct SurgeSynth::Impl {
     NullLayer layer;
     std::unique_ptr<SurgeSynthesizer> surge;
+    Parameter* spaceDecay = nullptr;
     float dial[kLayers][kDials] = {};
     int sendSilentSamples[2] = {0, 0};
 
@@ -184,7 +186,7 @@ struct SurgeSynth::Impl {
         auto& sc = scene();
         set01(sc.send_level[0], std::pow(v, 1.2f));
         set01(sc.send_level[1], v > 0.5f ? (v - 0.5f) * 1.2f : 0.0f);
-        if (Parameter* p = fxParam(fxslot_send1, "Decay Time")) set01(*p, 0.35f + 0.5f * v);
+        if (spaceDecay) set01(*spaceDecay, 0.35f + 0.5f * v);
     }
 
     void setFxType(int slot, int type) {
@@ -214,6 +216,7 @@ struct SurgeSynth::Impl {
         if (Parameter* m = fxParam(fxslot_send1, "Mix")) set01(*m, 1.0f);
         if (Parameter* m = fxParam(fxslot_send2, "Mix")) set01(*m, 1.0f);
         if (Parameter* fb = fxParam(fxslot_send2, "Feedback")) set01(*fb, 0.55f);
+        spaceDecay = fxParam(fxslot_send1, "Decay Time");
         modDepth(sc.filterunit[0].cutoff, ms_modwheel, 0.3f);
         modDepth(sc.osc[0].p[TwistOscillator::twist_timbre], ms_modwheel, 0.4f);
         for (int l = 0; l < kLayers; l++)
@@ -513,8 +516,16 @@ void SurgeSynth::govern(double seconds, int n) {
     }
 }
 
+bool SurgeSynth::skipsWithoutRender(uint32_t end) const {
+    if (m_tail.load(std::memory_order_relaxed) != end) return false;
+    if (m_gain == 0.0f && m_gainTarget == 0.0f) return true;
+    return m_impl->surge->voices[0].empty() && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate);
+}
+
 void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
-    auto started = std::chrono::steady_clock::now();
+    const bool timed = !skipsWithoutRender(end);
+    std::chrono::steady_clock::time_point started{};
+    if (timed) started = std::chrono::steady_clock::now();
     rtarena::Scope arenaScope;
     drain(end);
     SurgeSynthesizer* s = m_impl->surge.get();
@@ -537,26 +548,50 @@ void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
         return;
     }
     m_workerIdle.store(false, std::memory_order_release);
-    float pk = 0.0f;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n;) {
         if (m_pos >= m_blockSize) {
             m_impl->gateSends(m_blockSize, m_sampleRate);
             s->process();
-            for (int k = 0; k < m_blockSize; k++) m_block[k] = 0.5f * (s->output[0][k] + s->output[1][k]);
+            const float* left = s->output[0];
+            const float* right = s->output[1];
+            for (int k = 0; k < m_blockSize; k++) m_block[k] = left[k] + right[k];
             m_pos = 0;
         }
-        if (m_gain < m_gainTarget) m_gain = std::min(m_gainTarget, m_gain + m_gainStep);
-        else if (m_gain > m_gainTarget) m_gain = std::max(m_gainTarget, m_gain - m_gainStep);
-        float y = m_block[m_pos++] * m_gain * kOutputGain;
-        out[i] = y;
-        float a = std::fabs(y);
-        if (a > pk) pk = a;
+        const int run = std::min(n - i, m_blockSize - m_pos);
+        const float* src = m_block + m_pos;
+        float* dst = out + i;
+        if (m_gain == m_gainTarget) {
+            const float g = m_gain * kMonoSumGain;
+            for (int k = 0; k < run; k++) dst[k] = src[k] * g;
+        } else {
+            for (int k = 0; k < run; k++) {
+                if (m_gain < m_gainTarget) m_gain = std::min(m_gainTarget, m_gain + m_gainStep);
+                else if (m_gain > m_gainTarget) m_gain = std::max(m_gainTarget, m_gain - m_gainStep);
+                dst[k] = src[k] * (m_gain * kMonoSumGain);
+            }
+        }
+        m_pos += run;
+        i += run;
     }
+    const float pk = absPeak(out, n);
     m_peak.store(pk, std::memory_order_relaxed);
     if (!voicesSounding && pk < kQuietPeak) m_quietSamples += n;
     else m_quietSamples = 0;
     m_voices.store(s->getNonUltrareleaseVoices(0), std::memory_order_relaxed);
-    govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
+    if (timed) govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
+}
+
+float SurgeSynth::absPeak(const float* x, int n) {
+    uint32_t best = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t bits;
+        std::memcpy(&bits, &x[i], sizeof bits);
+        bits &= 0x7fffffffu;
+        best = bits > best ? bits : best;
+    }
+    float peak;
+    std::memcpy(&peak, &best, sizeof peak);
+    return peak;
 }
 
 }

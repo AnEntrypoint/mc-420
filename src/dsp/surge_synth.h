@@ -66,6 +66,8 @@ private:
     void drain(uint32_t end);
     void apply(const Event& e);
     void renderDirect(float* out, int n, uint32_t end);
+    bool skipsWithoutRender(uint32_t end) const;
+    static float absPeak(const float* x, int n);
     void govern(double seconds, int n);
     static void* workerMain(void* self);
 
