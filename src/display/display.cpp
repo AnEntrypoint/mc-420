@@ -1,5 +1,6 @@
 #include "display.h"
 #include "drivers.h"
+#include "fb_blit.h"
 #include "gui.h"
 #include "status.h"
 #include "text_layout.h"
@@ -35,10 +36,10 @@ namespace aloop {
 namespace {
 
 constexpr int kScanMs = 3000;
-// Frame periods are 4x the earlier values (owner request: screen updates at 1/4 the rate).
-constexpr int kFbFrameMs = 528;
-constexpr int kOledFrameMs = 200;
-constexpr int kTextFrameMs = 500;
+constexpr int kOwnerRequestedRateDivisor = 4;
+constexpr int kFbFrameMs = 132 * kOwnerRequestedRateDivisor;
+constexpr int kOledFrameMs = 50 * kOwnerRequestedRateDivisor;
+constexpr int kTextFrameMs = 125 * kOwnerRequestedRateDivisor;
 constexpr int kIdleFrameFactor = 3;
 constexpr float kIdleLevel = 0.01f;
 constexpr size_t kThreadStack = 256 * 1024;
@@ -275,38 +276,12 @@ public:
         if (m_tty >= 0) ioctl(m_tty, KDSETMODE, KD_GRAPHICS);
         ioctl(m_fd, FBIOBLANK, FB_BLANK_UNBLANK);
         for (int y = 0; y < m_h; y++) memset(m_base + (size_t)y * m_stride, 0, (size_t)m_w * (size_t)m_bytes);
-        m_prev.assign((size_t)kGuiWidth * kGuiHeight, 0xFF);
-        m_row.assign((size_t)kTileW * (size_t)m_scale * 4, 0);
+        uint8_t* origin = m_base + (size_t)m_oy * m_stride + (size_t)m_ox * (size_t)m_bytes;
+        m_blit.configure(origin, m_stride, m_bytes, m_scale, kGuiWidth, kGuiHeight, m_px);
         return true;
     }
 
-    void show(const Canvas& c) {
-        for (int ty = 0; ty < kGuiHeight; ty += kTileH)
-            for (int tx = 0; tx < kGuiWidth; tx += kTileW) {
-                bool dirty = false;
-                for (int y = ty; y < ty + kTileH && !dirty; y++)
-                    dirty = memcmp(c.pixels() + (size_t)y * kGuiWidth + tx, &m_prev[(size_t)y * kGuiWidth + tx], kTileW) != 0;
-                if (!dirty) continue;
-                for (int y = ty; y < ty + kTileH; y++) {
-                    const uint8_t* src = c.pixels() + (size_t)y * kGuiWidth + tx;
-                    memcpy(&m_prev[(size_t)y * kGuiWidth + tx], src, kTileW);
-                    uint8_t* row = m_row.data();
-                    size_t o = 0;
-                    for (int x = 0; x < kTileW; x++) {
-                        const uint32_t px = m_px[src[x]];
-                        for (int k = 0; k < m_scale; k++) {
-                            if (m_bytes == 4) memcpy(&row[o], &px, 4);
-                            else { const uint16_t p16 = (uint16_t)px; memcpy(&row[o], &p16, 2); }
-                            o += (size_t)m_bytes;
-                        }
-                    }
-                    for (int k = 0; k < m_scale; k++) {
-                        uint8_t* dst = m_base + (size_t)(m_oy + y * m_scale + k) * m_stride + (size_t)(m_ox + tx * m_scale) * (size_t)m_bytes;
-                        memcpy(dst, row, o);
-                    }
-                }
-            }
-    }
+    void show(const Canvas& c) { m_blit.show(c); }
 
     int width() const { return m_w; }
     int height() const { return m_h; }
@@ -324,9 +299,7 @@ private:
     size_t m_stride = 0;
     int m_bytes = 4, m_w = 0, m_h = 0, m_scale = 1, m_ox = 0, m_oy = 0;
     uint32_t m_px[kColorCount] = {};
-    std::vector<uint8_t> m_prev;
-    std::vector<uint8_t> m_row;
-    static constexpr int kTileW = 16, kTileH = 12;
+    ScaledBlit m_blit;
 };
 
 void framebufferSink(const std::string& path) {
