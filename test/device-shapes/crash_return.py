@@ -1,4 +1,6 @@
+import array
 import json
+import math
 import os
 import re
 import signal
@@ -6,6 +8,7 @@ import socket
 import statistics
 import subprocess
 import sys
+import threading
 import time
 
 ALOOP, OUT, CONFIG = sys.argv[1:4]
@@ -15,7 +18,39 @@ PADS = {0: 2, 1: 3, 2: 4}
 PAUSED = 2
 LOOP_SECONDS = 2.0
 PHASE_TOLERANCE_MS = 3.0
+FEED_BLOCK = 480
 failures = []
+
+
+class Player:
+    def __init__(self):
+        self.sounding = True
+        self.aplay = subprocess.Popen(['aplay', '-q', '-D', 'hw:LoopA,1,0', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE), '-c', '2'],
+                                      stdin=subprocess.PIPE, stderr=open(OUT + '/feeder.log', 'w'))
+        self.thread = threading.Thread(target=self.feed, daemon=True)
+        self.thread.start()
+
+    def feed(self):
+        silence = bytes(4 * FEED_BLOCK)
+        at = 0
+        while True:
+            block = silence
+            if self.sounding:
+                block = array.array('h', [int(8000 * math.sin(2 * math.pi * 220 * n / RATE)) for n in range(at, at + FEED_BLOCK) for _ in (0, 1)]).tobytes()
+            at += FEED_BLOCK
+            try:
+                self.aplay.stdin.write(block)
+            except (BrokenPipeError, ValueError):
+                return
+
+
+def output_peak(path, seconds):
+    size = os.path.getsize(path)
+    wanted = int(seconds * RATE) * 4
+    with open(path, 'rb') as f:
+        f.seek(max(0, size - wanted) // 4 * 4)
+        heard = array.array('h', f.read(wanted))
+    return max((abs(x) for x in heard), default=0) / 32768.0
 
 
 def expect(ok, text):
@@ -94,6 +129,8 @@ def playing_loops_are(s, mask):
 def main():
     if os.path.exists(POOL):
         os.unlink(POOL)
+    sink_path = sys.argv[4]
+    player = Player()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(0.5)
     process = launch(0)
@@ -105,11 +142,14 @@ def main():
         tap(midi, PADS[looper])
         time.sleep(1.5)
     tap(midi, PADS[PAUSED])
+    player.sounding = False
     wanted_mask = sum(1 << n for n in PADS if n != PAUSED)
     before = wait_for(sock, 10, lambda s: playing_loops_are(s, wanted_mask))
     expect(before is not None and playing_loops_are(before, wanted_mask) and picture(before)['held'] == sorted(PADS),
            'three loops are recorded, two play and one is paused: %s' % (picture(before) if before else None))
-    time.sleep(1.5)
+    time.sleep(2.5)
+    loudness = output_peak(sink_path, LOOP_SECONDS)
+    expect(loudness > 0.01, 'the loops sound with the input silent: peak %.4f' % loudness)
     for run in (1, 2):
         was = status(sock)[1]
         length = was['master_len_samples']
@@ -127,6 +167,8 @@ def main():
         time.sleep(3.0)
         now = status(sock)[1]
         expect(picture(now) == picture(was), 'same loops, lengths, master and play states: %s' % picture(now))
+        heard = output_peak(sink_path, LOOP_SECONDS)
+        expect(abs(heard - loudness) < 0.1 * loudness, 'the returned loops sound as loud as before: peak %.4f against %.4f' % (heard, loudness))
         moved = distance_ms(top_of_phrase(sock, length), top_before, length)
         expect(abs(moved) <= PHASE_TOLERANCE_MS, 'the phrase top moved %.3f ms across the crash (at most %.1f)' % (moved, PHASE_TOLERANCE_MS))
         midi = connect_midi()
