@@ -1819,7 +1819,6 @@ static void* worker(void*) {
                 rawKo2CurLen = N;
             }
             g_telem.inPeak = inPeak;
-            for (int i = 0; i < N; i++) samplerBuf[(size_t)i] = 0;
             if (sequencerRuns) {
                 sequencerVoices->run(beatNow, N, *g_sampler, g_synth.load(std::memory_order_acquire));
                 const NoteSequencer& pattern = sequencerVoices->sequencer();
@@ -1836,9 +1835,9 @@ static void* worker(void*) {
             } else {
                 sequencerVoices->idle();
             }
-            g_sampler->renderInto(samplerBuf.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
+            g_sampler->renderInto(fin.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
             g_telem.granulatorOn = g_sampler->granulatorEnabled();
-            for (int i = 0; i < N; i++) fin[i] += (float)samplerBuf[(size_t)i] / 32768.0f;
+            g_telem.samplerDroppedEvents = g_sampler->droppedEvents();
             if (g_params) {
                 static float foldGain = 0.0f;
                 bool anyXposeVoiceGatedNow = false;
