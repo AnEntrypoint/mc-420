@@ -4,8 +4,7 @@ on:
   push:
     paths:
       - 'config/audio-setups.conf'
-      - 'src/dsp/audio_setups.h'
-      - 'test/audio-setups/**'
+      - 'test/audio-setups/check-kernel.sh'
       - 'kernel/rt.fragment'
       - 'kernel/rpi-lean.fragment'
       - 'kernel/rpi.commit'
@@ -20,26 +19,6 @@ permissions:
   contents: read
 
 jobs:
-  table:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      FLAGS: -std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Every row is well formed, and real /proc/asound/cards lines and HAT products find their rows
-        run: |
-          g++ $FLAGS test/audio-setups/test.cpp -o "$RUNNER_TEMP/audio-setups"
-          "$RUNNER_TEMP/audio-setups" config/audio-setups.conf
-
-      - name: The mixer writer builds against alsa-lib and reports a card that is not there
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libasound2-dev
-          g++ $FLAGS -DALOOP_HAVE_ALSA test/audio-setups/test.cpp -o "$RUNNER_TEMP/audio-setups-alsa" -lasound
-          "$RUNNER_TEMP/audio-setups-alsa" config/audio-setups.conf
-
   pi-kernel:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

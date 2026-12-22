@@ -14,10 +14,14 @@ header_of() {
     *) echo "$1" ;;
   esac
 }
-SHIPPED_FLAGS=$(sed -n -E 's/.*faust -lang cpp (.*) -cn AloopPreDsp .*/\1/p' .github/workflows/build-binary.yml | head -n 1)
-SHIPPED_POST_FLAGS=$(sed -n -E 's/.*faust -lang cpp (.*) -cn AloopPostDsp .*/\1/p' .github/workflows/build-binary.yml | head -n 1)
+stage_flags() {
+  flag_set=$(sed -n "s/^set(ALOOP_FAUST_$1_FLAGS \(.*\))$/\1/p" src/faust_stages.cmake)
+  sed -n "s/^set(ALOOP_FAUST_FLAGS_$flag_set \(.*\))$/\1/p" src/faust_stages.cmake
+}
+SHIPPED_FLAGS=$(stage_flags loop_pre)
+SHIPPED_POST_FLAGS=$(stage_flags loop_post)
 SHIPPED_REWRITE=no
-if grep -q remember-per-site.sh .github/workflows/build-binary.yml; then SHIPPED_REWRITE=yes; fi
+if grep -q remember-per-site.sh src/faust_stages.cmake; then SHIPPED_REWRITE=yes; fi
 printf 'variant\theader\trewrite\tflags\tcodegen_seconds\n' > "$OUT/variants.tsv"
 tail -n +2 "$VARIANTS" | while IFS="$TAB" read -r name header rewrite flags postFlags; do
   [ -n "$name" ] || continue

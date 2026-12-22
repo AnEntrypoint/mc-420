@@ -77,7 +77,7 @@ The loop engine is compiled into the `aloop` binary as TWO Faust instances —
 them. Home LV2 bundles ARE loaded at boot, by directory: `homeFx` from
 `/effects/home`, `userFx` from `/effects/user`, plus
 `pitchTrackerFx` and two `delayVerbFx` instances
-(`src/dsp/audio_thread.cpp:497-521`). `dsp/aloop.dsp` is packaged by `build-lv2`
+(`src/dsp/audio_thread.cpp:497-521`). `dsp/aloop.dsp` is packaged by `pipeline.yml`'s `lv2-dev` job
 as an `aloop.lv2` bundle — the alternative, drop-into-another-host packaging and
 the A/B artifact, **not** what the aloop binary loads.
 

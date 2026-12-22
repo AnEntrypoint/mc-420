@@ -1,13 +1,6 @@
 name: faust-speed-witness
 
 on:
-  push:
-    paths:
-      - 'src/dsp/remembered_math.h'
-      - 'tools/faust-sites/**'
-      - 'test/faust-speed/**'
-      - '.github/workflows/faust-speed-witness.yml'
-      - '.github/workflows/build-binary.yml'
   workflow_dispatch:
     inputs:
       baseline:
@@ -36,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Faust (the same apt package build-binary uses)
+      - name: Install Faust (the apt faust 2.70.3 the ubuntu CI image generates the shipped stages with)
         timeout-minutes: 8
         run: |
           sudo apt-get update

@@ -1,10 +1,10 @@
 # Pinned Faust compile recipe
 
-Single source of the compile flags for every Faust-to-LV2 build in this repo. CI (`.github/workflows/build-lv2.yml`) uses the same flags on `ubuntu-24.04-arm` (the arm64 jobs) and `ubuntu-24.04` (the x64 job `home-fx-lv2-x64`).
+Single source of the compile flags for every Faust-to-LV2 build in this repo. `bundles.json` lists the bundles (class, source, Faust mode, shipped or not, runner) and `build-bundle.sh` builds one of them (`generate` runs Faust, `compile` the C++, `all` both); the `lv2` and `lv2-dev` jobs of `.github/workflows/pipeline.yml` generate in the ubuntu CI image (apt faust 2.70.3, the only Faust codegen CI uses) and compile in the alpine image on `ubuntu-24.04-arm` (aarch64, `-mcpu=cortex-a53`) and `ubuntu-24.04` (`home-fx-lv2-x64`, `-march=x86-64-v2`).
 
 ## Flags
 
-- Faust step: `-vec -fun -dfs -vs 32 -nvi -ct 0`
+- Faust step: `faust` mode `-vec -fun -dfs -vs 32 -nvi -ct 0`; `faust-scalar` mode (delayverb) `-scal -mcd 0 -nvi -ct 0`
 - C++ step: `-std=c++11 -fvisibility=hidden -O3 -fPIC`
 - Not used, on purpose: `-mapp` (aarch64 SIGSEGV), `-Ofast`, `-march=native`, fast-math, `-mem`, `-vs 16`, `-omp`, `-sch`.
 
@@ -16,7 +16,7 @@ sh tools/faust-pinned/compile.sh faust -i -a "$FAUSTLIB/lv2.cpp" -cn pitchtracke
 sh tools/faust-pinned/compile.sh cxx -shared -DDLLEXT='".so"' -DPLUGIN_URI='"https://faustlv2.bitbucket.io/pitchtracker"' -DFAUST_META=1 -DFAUST_MIDICC=1 -DFAUST_MTS=1 -DFAUST_UI=0 -DVOICE_CTRLS=1 -DNVOICES=-1 -I. pitchtracker.cpp -o pitchtracker.so
 ```
 
-For the full CPPFLAGS and the arm64 `-mcpu=cortex-a72` step, read `build-lv2.yml`; the x64 job is the reference for a native build.
+`build-bundle.sh` holds the full CPPFLAGS, the per-architecture CPU flag, the meta binary that writes the .ttl, the manifest and the checks (target machine, exported `lv2_descriptor`, a described plugin).
 
 ## Local measurement shim (noalarm)
 

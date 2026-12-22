@@ -1,11 +1,6 @@
 name: lv2-cpu-tuning-witness
 
 on:
-  push:
-    paths:
-      - 'test/lv2-cpu-tuning/**'
-      - '.github/workflows/lv2-cpu-tuning-witness.yml'
-      - '.github/workflows/build-lv2.yml'
   workflow_dispatch:
     inputs:
       blocks:
@@ -38,18 +33,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Faust and the LV2 headers (the packages build-lv2 uses)
+      - name: Install Faust and the LV2 headers (the packages tools/faust-pinned builds with)
         timeout-minutes: 8
         run: |
           sudo apt-get update
           sudo apt-get install -y faust lv2-dev pkg-config build-essential libboost-dev
-
-      - name: Restore the pitchtracker Faust output build-lv2 caches
-        if: matrix.bundle == 'pitchtracker'
-        uses: actions/cache/restore@v4
-        with:
-          path: /tmp/faustcache
-          key: faust-pitchtracker-v1-${{ hashFiles('effects/pitchtracker-src/pitchtracker_ac.dsp') }}
 
       - name: Generate the plugin C++ and its ports
         timeout-minutes: 25

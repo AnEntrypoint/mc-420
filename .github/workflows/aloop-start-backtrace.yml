@@ -6,9 +6,6 @@ on:
       settings:
         description: 'KO_NAME=value settings for the rig'
         default: ''
-  push:
-    paths:
-      - '.github/workflows/aloop-start-backtrace.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

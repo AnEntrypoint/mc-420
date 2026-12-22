@@ -1,0 +1,73 @@
+[
+  {
+    "artifact": "guitar-lofi-fx-lv2",
+    "class": "guitar_lofi_fx",
+    "source": "effects/home/faust",
+    "dsp": "guitar_lofi_fx.dsp",
+    "faust": "faust",
+    "shipped": true,
+    "runner": "ubuntu-24.04-arm",
+    "flavor": "alpine",
+    "inputs": [
+      "effects/home/faust"
+    ]
+  },
+  {
+    "artifact": "delayverb-lv2",
+    "class": "delayverb",
+    "source": "effects/delayverb-src",
+    "dsp": "delayverb.dsp",
+    "faust": "faust-scalar",
+    "shipped": true,
+    "runner": "ubuntu-24.04-arm",
+    "flavor": "alpine",
+    "inputs": [
+      "effects/delayverb-src"
+    ]
+  },
+  {
+    "artifact": "home-fx-lv2",
+    "class": "aloop",
+    "source": "homestack",
+    "dsp": "aloop.dsp",
+    "faust": "faust",
+    "shipped": false,
+    "runner": "ubuntu-24.04-arm",
+    "flavor": "alpine",
+    "inputs": [
+      "dsp/loop.dsp",
+      "dsp/aloop.dsp",
+      "dsp/effects_runtime.dsp",
+      "effects/home/faust"
+    ]
+  },
+  {
+    "artifact": "home-fx-lv2-x64",
+    "class": "aloop",
+    "source": "homestack",
+    "dsp": "aloop.dsp",
+    "faust": "faust",
+    "shipped": false,
+    "runner": "ubuntu-24.04",
+    "flavor": "ubuntu",
+    "inputs": [
+      "dsp/loop.dsp",
+      "dsp/aloop.dsp",
+      "dsp/effects_runtime.dsp",
+      "effects/home/faust"
+    ]
+  },
+  {
+    "artifact": "pitchtracker-lv2",
+    "class": "pitchtracker",
+    "source": "effects/pitchtracker-src",
+    "dsp": "pitchtracker_ac.dsp",
+    "faust": "faust",
+    "shipped": false,
+    "runner": "ubuntu-24.04-arm",
+    "flavor": "alpine",
+    "inputs": [
+      "effects/pitchtracker-src"
+    ]
+  }
+]

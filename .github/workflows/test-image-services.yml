@@ -3,9 +3,6 @@ name: test-image-services
 on:
   push:
     paths:
-      - 'image/audio-setup.sh'
-      - 'config/audio-setups.conf'
-      - 'image/net-idle.sh'
       - 'image/fetch-alpine-tools.sh'
       - 'image/lib-boot-tree.sh'
       - 'image/patch-initramfs-init.sh'
@@ -19,10 +16,8 @@ on:
       - 'test/select-firmware/**'
       - 'image/config/init-self-recovery.sh'
       - 'tools/netboot/etc/init.d/aloop'
-      - 'test/audio-setup-script/**'
       - 'test/service-respawn/**'
       - 'test/stage-firewall/**'
-      - 'test/net-idle/**'
       - 'image/config/stage-firewall.nft'
       - '.github/workflows/test-image-services.yml'
   workflow_dispatch:
@@ -32,22 +27,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  audio-setup-script:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: The audio setup row picks the card, the overlay and the mixer
-        run: sh test/audio-setup-script/run.sh
-      - name: Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down
-        run: sh test/net-idle/run.sh
-      - name: The device scripts parse under busybox ash
-        run: |
-          sudo apt-get install -y busybox >/dev/null
-          for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
-            busybox sh -n "$f" && echo "ok $f"
-          done
-
   initramfs-watchdog:
     runs-on: ubuntu-latest
     timeout-minutes: 10

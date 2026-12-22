@@ -2,12 +2,16 @@
 set -u
 BOARD="${1:?usage: tools/netboot/fetch-ci-root.sh <board> <out-dir>}"
 OUT="${2:?usage: tools/netboot/fetch-ci-root.sh <board> <out-dir>}"
-REPO=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 NAME="aloop-$BOARD-netboot-root"
 cd "$REPO" || exit 2
-URL=$(gh api "repos/{owner}/{repo}/actions/artifacts?name=$NAME&per_page=20" \
-        --jq '[.artifacts[] | select(.expired == false)][0].archive_download_url // empty')
-[ -n "$URL" ] || { echo "no unexpired $NAME artifact"; echo "FETCH_DONE 2"; exit 2; }
+URL=""
+for RUN in $(gh api "repos/{owner}/{repo}/actions/workflows/pipeline.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[].id'); do
+  URL=$(gh api "repos/{owner}/{repo}/actions/runs/$RUN/artifacts?name=$NAME" \
+          --jq '[.artifacts[] | select(.expired == false)][0].archive_download_url // empty')
+  [ -z "$URL" ] || { echo "$NAME from green pipeline run $RUN"; break; }
+done
+[ -n "$URL" ] || { echo "no green pipeline run on main holds an unexpired $NAME"; echo "FETCH_DONE 2"; exit 2; }
 mkdir -p "$OUT"
 cd "$OUT" || exit 2
 HDR="$OUT/.auth-header"
@@ -25,7 +29,8 @@ rm -f "$HDR"
 python3 -c "import zipfile; zipfile.ZipFile('art.zip').extractall('.')" || { echo "FETCH_DONE 1"; exit 1; }
 rm -rf "aloop-netboot-$BOARD"
 tar -xzf "aloop-netboot-$BOARD.tar.gz" || { echo "FETCH_DONE 1"; exit 1; }
-BOARD="$BOARD" sh "$REPO/image/validate-netboot.sh" "$OUT/aloop-netboot-$BOARD"
+export BOARD
+sh "$REPO/image/validate-netboot.sh" "$OUT/aloop-netboot-$BOARD"
 rc=$?
 echo "FETCH_DONE $rc"
 exit "$rc"

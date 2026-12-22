@@ -1,0 +1,563 @@
+name: pipeline
+
+on:
+  push:
+    branches: [main, 'ci-test/**']
+    paths-ignore: ['docs/**', '**/*.md', '**/witness/**']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '**/witness/**']
+  workflow_dispatch:
+    inputs:
+      rebuild-aloop:
+        description: rebuild aloop from the stored profile of these sources and fail unless the binary is byte-identical to the stored one
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write
+  packages: write
+
+concurrency:
+  group: pipeline-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      aloop: ${{ steps.decide.outputs.aloop }}
+      lv2: ${{ steps.decide.outputs.lv2 }}
+      lv2dev: ${{ steps.decide.outputs.lv2dev }}
+      image: ${{ steps.decide.outputs.image }}
+      aloop-key: ${{ steps.keys.outputs.aloop }}
+      image-key: ${{ steps.keys.outputs.image }}
+      toolchain: ${{ steps.keys.outputs.toolchain_alpine }}
+      ccache-flags: ${{ steps.keys.outputs.ccache_flags }}
+      fetchcontent: ${{ steps.keys.outputs.fetchcontent }}
+      surge-source: ${{ steps.keys.outputs.surge_source }}
+      opi-base-sha256: ${{ steps.keys.outputs.opi_base_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Content keys
+        id: keys
+        run: node tools/ci/plan.cjs keys | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v4
+        id: aloop
+        with:
+          path: dist
+          key: aloop-${{ steps.keys.outputs.aloop }}
+
+      - uses: actions/upload-artifact@v4
+        if: steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop
+        with:
+          name: aloop-aarch64-musl
+          path: |
+            dist/aloop
+            dist/aloop.build
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop
+        with:
+          name: surge-bench-aarch64-musl
+          path: dist/surge_bench
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop
+        with:
+          name: aloop-pgo-profile
+          path: dist/aloop-pgo-profile.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop
+        with:
+          name: pi-lane-helpers
+          path: dist/pi-lane-helpers/
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/cache/restore@v4
+        id: guitar-lofi-fx-lv2
+        with:
+          path: out/guitar-lofi-fx-lv2
+          key: lv2-guitar-lofi-fx-lv2-${{ steps.keys.outputs.lv2-guitar-lofi-fx-lv2 }}
+      - uses: actions/upload-artifact@v4
+        if: steps.guitar-lofi-fx-lv2.outputs.cache-hit == 'true'
+        with:
+          name: guitar-lofi-fx-lv2
+          path: out/guitar-lofi-fx-lv2/
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/cache/restore@v4
+        id: delayverb-lv2
+        with:
+          path: out/delayverb-lv2
+          key: lv2-delayverb-lv2-${{ steps.keys.outputs.lv2-delayverb-lv2 }}
+      - uses: actions/upload-artifact@v4
+        if: steps.delayverb-lv2.outputs.cache-hit == 'true'
+        with:
+          name: delayverb-lv2
+          path: out/delayverb-lv2/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Plan the jobs this tree needs
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HIT_ALOOP: ${{ steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop }}
+          HIT_GUITAR_LOFI_FX_LV2: ${{ steps.guitar-lofi-fx-lv2.outputs.cache-hit }}
+          HIT_DELAYVERB_LV2: ${{ steps.delayverb-lv2.outputs.cache-hit }}
+        run: |
+          node tools/ci/plan.cjs decide > "$RUNNER_TEMP/plan.txt"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/plan.txt"
+          {
+            echo "### Plan"
+            sed 's/^/    /' "$RUNNER_TEMP/plan.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  aloop:
+    needs: plan
+    if: needs.plan.outputs.aloop == 'build'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      CCACHE_MAXSIZE: 4G
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - uses: actions/cache@v4
+        id: surge
+        with:
+          path: .deps/surge
+          key: surge-src-${{ needs.plan.outputs.surge-source }}
+
+      - name: Fetch the Surge sources
+        if: steps.surge.outputs.cache-hit != 'true'
+        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
+
+      - uses: actions/cache@v4
+        with:
+          path: .deps/fetchcontent
+          key: fetchcontent-${{ needs.plan.outputs.toolchain }}-${{ needs.plan.outputs.fetchcontent }}
+
+      - name: ccache key
+        id: ccache-key
+        run: echo "key=ccache-aloop-${{ needs.plan.outputs.toolchain }}-${{ needs.plan.outputs.ccache-flags }}-$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v4
+        id: ccache
+        with:
+          path: .ccache
+          key: ${{ steps.ccache-key.outputs.key }}
+          restore-keys: |
+            ccache-aloop-${{ needs.plan.outputs.toolchain }}-${{ needs.plan.outputs.ccache-flags }}-
+            ccache-aloop-${{ needs.plan.outputs.toolchain }}-
+
+      - uses: actions/cache/restore@v4
+        id: stored
+        with:
+          path: dist
+          key: aloop-${{ needs.plan.outputs.aloop-key }}
+
+      - name: Fixed address layout for the virtual-clock training jam
+        run: sudo sysctl -w kernel.randomize_va_space=0
+
+      - name: Build aloop with whole-binary PGO trained by the KO jam (tools/ci/build-aloop.sh)
+        run: tools/ci-image/run.sh 'sh tools/ci/build-aloop.sh'
+
+      - name: Write aloop.build
+        run: tools/ci-image/run.sh -e CI_IMAGE 'python3 tools/ci/provenance.py dist build'
+
+      - name: Report the build
+        run: |
+          {
+            echo "### aloop"
+            echo "sha256 \`$(sha256sum dist/aloop | cut -d' ' -f1)\`, $(tar tzf dist/aloop-pgo-profile.tar.gz | grep -c '\.gcda$') .gcda profiles"
+            echo "ccache restored from \`${{ steps.ccache.outputs.cache-matched-key || 'nothing' }}\`"
+            echo "<pre>"
+            cat build/comment.txt build/ccache-summary.txt
+            echo "</pre>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          sha256sum dist/aloop dist/surge_bench dist/aloop-pgo-profile.tar.gz
+
+      - name: Decide whether this ccache replaces the stored one
+        id: keep
+        if: github.ref == 'refs/heads/main'
+        run: sh tools/ci/ccache-keep.sh build/ccache-generate-stats.txt "${{ steps.ccache.outputs.cache-matched-key }}" 6 | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/save@v4
+        if: steps.keep.outputs.save == 'true'
+        with:
+          path: .ccache
+          key: ${{ steps.ccache-key.outputs.key }}
+
+      - name: Drop the ccache entries this one supersedes
+        if: steps.keep.outputs.save == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/ci/drop-superseded-caches.sh ccache-aloop- "${{ steps.ccache-key.outputs.key }}"
+
+      - name: Build the static pi-lane helpers (power-sampler, pmu-blocks)
+        run: tools/ci-image/run.sh 'sh tools/pi-lane/build-helpers.sh dist/pi-lane-helpers'
+
+      - uses: actions/cache/save@v4
+        if: steps.stored.outputs.cache-hit != 'true'
+        with:
+          path: dist
+          key: aloop-${{ needs.plan.outputs.aloop-key }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: |
+            dist/aloop
+            dist/aloop.build
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: surge-bench-aarch64-musl
+          path: dist/surge_bench
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-pgo-profile
+          path: dist/aloop-pgo-profile.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-lane-helpers
+          path: dist/pi-lane-helpers/
+          if-no-files-found: error
+          retention-days: 3
+
+  lv2:
+    name: lv2 ${{ matrix.artifact }}
+    needs: plan
+    if: needs.plan.outputs.lv2 != '[]' && needs.plan.outputs.lv2 != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.lv2) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lv2-bundle
+        with:
+          artifact: ${{ matrix.artifact }}
+          class: ${{ matrix.class }}
+          source: ${{ matrix.source }}
+          dsp: ${{ matrix.dsp }}
+          faust: ${{ matrix.faust }}
+          flavor: ${{ matrix.flavor }}
+          key: ${{ matrix.key }}
+
+  lv2-dev:
+    name: lv2-dev ${{ matrix.artifact }}
+    needs: plan
+    if: needs.plan.outputs.lv2dev != '[]' && needs.plan.outputs.lv2dev != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.lv2dev) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lv2-bundle
+        with:
+          artifact: ${{ matrix.artifact }}
+          class: ${{ matrix.class }}
+          source: ${{ matrix.source }}
+          dsp: ${{ matrix.dsp }}
+          faust: ${{ matrix.faust }}
+          flavor: ${{ matrix.flavor }}
+          key: ${{ matrix.key }}
+
+  image:
+    name: image ${{ matrix.board }}
+    needs: [plan, aloop, lv2]
+    if: >-
+      !cancelled() && needs.plan.outputs.image == 'build'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+      && contains(fromJSON('["success","skipped"]'), needs.lv2.result)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    concurrency:
+      group: pipeline-image-${{ github.ref }}-${{ matrix.board }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: pi3
+            netboot: 'yes'
+          - board: pi4
+            netboot: 'yes'
+          - board: pi5
+            netboot: 'yes'
+          - board: pi-zero2
+            netboot: 'no'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools gzip file zip squashfs-tools device-tree-compiler cpio > /dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: dl/bin
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: guitar-lofi-fx-lv2
+          path: dl/lv2/guitar-lofi-fx-lv2
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: delayverb-lv2
+          path: dl/delayverb
+
+      - name: Fetch the pinned PREEMPT_RT boot set from its release (no stock-kernel fallback)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for KERNEL_RUN in $(gh run list --workflow build-rt-kernel.yml --branch main --limit 20 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null || true); do
+            echo "waiting for build-rt-kernel run $KERNEL_RUN, which may publish the kernel this commit pins"
+            gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true
+          done
+          sh image/fetch-rt-boot.sh pi "$PWD/dl/rt-boot"
+
+      - name: Build and validate the image, netboot root and SD-card zip
+        run: sh tools/ci/build-board.sh ${{ matrix.board }} ${{ matrix.netboot }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-image
+          path: aloop-${{ matrix.board }}.img.gz
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.netboot == 'yes'
+        with:
+          name: aloop-${{ matrix.board }}-netboot-root
+          path: aloop-netboot-${{ matrix.board }}.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload the netboot prebuilt root alone (the lab server serves it beside the overlay it builds)
+        if: matrix.netboot == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-root
+          path: aloop-netboot-${{ matrix.board }}/aloop-root.sqfs
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-sdcard
+          path: aloop-${{ matrix.board }}-sdcard.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  opi-prime-image:
+    needs: [plan, aloop, lv2]
+    if: >-
+      !cancelled() && needs.plan.outputs.image == 'build'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+      && contains(fromJSON('["success","skipped"]'), needs.lv2.result)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    concurrency:
+      group: pipeline-image-${{ github.ref }}-opi-prime
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mtools dosfstools fdisk e2fsprogs xz-utils util-linux u-boot-tools gzip file zip squashfs-tools device-tree-compiler cpio > /dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: dl/bin
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: guitar-lofi-fx-lv2
+          path: dl/lv2/guitar-lofi-fx-lv2
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: delayverb-lv2
+          path: dl/delayverb
+
+      - uses: actions/cache@v4
+        id: armbian
+        with:
+          path: dl/armbian
+          key: armbian-opi-prime-${{ needs.plan.outputs.opi-base-sha256 }}
+
+      - name: Fetch the Armbian base kernel/opi.pin names from its mirror release
+        if: steps.armbian.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          . kernel/opi.pin
+          MIRROR="armbian-opi-prime-$(echo "$OPI_ARMBIAN_SHA256" | cut -c1-12)"
+          gh release download "$MIRROR" --pattern "$OPI_ARMBIAN_IMAGE" --dir dl/armbian \
+            || { echo "release $MIRROR is missing: build-rt-kernel-opi.yml mirrors the Armbian image kernel/opi.pin names" >&2; exit 1; }
+
+      - name: Check the Armbian base against kernel/opi.pin
+        run: |
+          . kernel/opi.pin
+          echo "$OPI_ARMBIAN_SHA256  dl/armbian/$OPI_ARMBIAN_IMAGE" | sha256sum -c -
+
+      - name: Fetch the pinned Orange Pi PREEMPT_RT kernel from its release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for KERNEL_RUN in $(gh run list --workflow build-rt-kernel-opi.yml --branch main --limit 20 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null || true); do
+            echo "waiting for build-rt-kernel-opi run $KERNEL_RUN, which may publish the kernel this commit pins"
+            gh run watch "$KERNEL_RUN" --interval 30 >/dev/null 2>&1 || true
+          done
+          sh image/fetch-rt-boot.sh opi "$PWD/dl/rt"
+
+      - name: Build and validate the Orange Pi Prime image
+        run: sh tools/ci/build-board.sh opi-prime no
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-opi-prime-image
+          path: aloop-opi-prime.img.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: [plan, image, opi-prime-image]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && needs.image.result == 'success' && needs.opi-prime-image.result == 'success'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: pipeline-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: aloop-*-image
+          path: dl
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: aloop-*-sdcard
+          path: dl
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: payload
+
+      - name: Release notes with this run's commit and aloop.build
+        run: |
+          awk -v sha="$GITHUB_SHA" -v record=payload/aloop.build '
+            $0 == "ALOOP_BUILD" { while ((getline line < record) > 0) print line; next }
+            { gsub("COMMIT_SHA", sha); print }
+          ' tools/ci/release-body.md > release-body.md
+          ls -la dl
+
+      - name: Point the latest tag at this run's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" > /dev/null
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: aloop latest (auto-updated on every green main build)
+          body_path: release-body.md
+          prerelease: true
+          make_latest: true
+          files: dl/*
+
+      - name: Mark these images released
+        run: echo "${{ needs.plan.outputs.image-key }} $GITHUB_SHA" > "$RUNNER_TEMP/image-released"
+
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/image-released
+          key: image-${{ needs.plan.outputs.image-key }}
+
+  host-tests:
+    uses: ./.github/workflows/host-tests.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+
+  rig:
+    needs: [plan, aloop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+    uses: ./.github/workflows/rig.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+
+  budget:
+    needs: [plan, aloop, lv2]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+      && contains(fromJSON('["success","skipped"]'), needs.lv2.result)
+    uses: ./.github/workflows/budget.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
+      packages: write

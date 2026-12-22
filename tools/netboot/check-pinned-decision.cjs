@@ -10,11 +10,10 @@ const P = "7b6ca2423ffc71fedef0b6f952fe3327f0f0682c";
 const M = "a3ddaa7ae95295dfed5fc067dff4e56668d334d5";
 const run = (sha) => ({ id: 1, head_sha: sha });
 const cases = [
-  { name: "pinned runs match the pin", got: pinnedDecision(P, run(P), run(P)), want: { sha: P + ":" + P } },
-  { name: "newer main on both workflows is refused", got: pinnedDecision(P, run(M), run(M)), refuse: true },
-  { name: "binary at pin, lv2 at newer main is refused", got: pinnedDecision(P, run(P), run(M)), refuse: true },
-  { name: "no green binary run is refused", got: pinnedDecision(P, null, run(P)), refuse: true },
-  { name: "no green lv2 run is refused", got: pinnedDecision(P, run(P), null), refuse: true },
+  { name: "the pipeline run at the pin is served", got: pinnedDecision(P, run(P)), want: { sha: P } },
+  { name: "a run reported in upper case still matches the pin", got: pinnedDecision(P, run(P.toUpperCase())), want: { sha: P } },
+  { name: "a run of newer main is refused", got: pinnedDecision(P, run(M)), refuse: true },
+  { name: "no green pipeline run is refused", got: pinnedDecision(P, null), refuse: true },
 ];
 const results = cases.map((c) => {
   const ok = c.refuse ? typeof c.got.refuse === "string" && c.got.sha === undefined : JSON.stringify(c.got) === JSON.stringify(c.want);

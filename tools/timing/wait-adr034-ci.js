@@ -2,7 +2,7 @@
 'use strict';
 const { execFileSync } = require('child_process');
 const sha = process.argv[2];
-const required = ['build-binary', 'test-loop-sim'];
+const required = ['pipeline', 'test-loop-sim'];
 for (let i = 1; i <= 60; i++) {
   let out = '';
   try {

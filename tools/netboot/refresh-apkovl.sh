@@ -12,9 +12,13 @@ if [ $# -ge 2 ]; then LV2_SOURCE=$2; fi
 WORK=$(mktemp -d "$SERVED_DIR/.refresh-apkovl.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
-green_run() {
-  gh api "/repos/$REPO/actions/workflows/$1/runs?head_sha=$PIN&status=success&per_page=1" \
-    -q '.workflow_runs[0].id // empty'
+PIPELINE_RUN=""
+pipeline_run() {
+  if [ -z "$PIPELINE_RUN" ]; then
+    PIPELINE_RUN=$(gh api "/repos/$REPO/actions/workflows/pipeline.yml/runs?head_sha=$PIN&status=success&per_page=1" \
+      -q '.workflow_runs[0].id // empty')
+    [ -n "$PIPELINE_RUN" ] || { echo "no green pipeline run for pin $PIN" >&2; exit 4; }
+  fi
 }
 fetch_artifact() {
   RUN=$1
@@ -39,12 +43,11 @@ for name in archive.namelist():
 if [ -n "$BINARY" ]; then
   echo "using binary $BINARY (pin $PIN unchanged)"
 else
-  BIN_RUN=$(green_run build-binary.yml)
-  [ -n "$BIN_RUN" ] || { echo "no green build-binary run for pin $PIN" >&2; exit 4; }
-  fetch_artifact "$BIN_RUN" aloop-aarch64-musl "$WORK/artifacts/bin"
+  pipeline_run
+  fetch_artifact "$PIPELINE_RUN" aloop-aarch64-musl "$WORK/artifacts/bin"
   BINARY="$WORK/artifacts/bin/aloop"
-  [ -f "$BINARY" ] || { echo "aloop binary missing in build-binary run $BIN_RUN" >&2; exit 5; }
-  echo "fetched aloop from build-binary run $BIN_RUN (pin $PIN)"
+  [ -f "$BINARY" ] || { echo "aloop binary missing in pipeline run $PIPELINE_RUN" >&2; exit 5; }
+  echo "fetched aloop from pipeline run $PIPELINE_RUN (pin $PIN)"
 fi
 
 mkdir -p "$WORK/ovl"
@@ -67,7 +70,7 @@ stage_bundles() {
       delayverb.lv2) dest="$WORK/ovl/effects/delayverb" ;;
       *) dest="$WORK/ovl/effects/home" ;;
     esac
-    rm -rf "$dest/$name"
+    rm -rf "${dest:?}/${name:?}"
     cp -a "$bundle" "$dest/"
     STAGED=$((STAGED+1))
   done
@@ -84,14 +87,13 @@ if [ -n "$LV2_SOURCE" ]; then
   stage_bundles "$LV2_SOURCE"
   echo "staged LV2 bundles from $LV2_SOURCE"
 else
-  LV2_RUN=$(green_run build-lv2.yml)
-  [ -n "$LV2_RUN" ] || { echo "no green build-lv2 run for pin $PIN" >&2; exit 4; }
-  for name in home-fx-lv2 guitar-lofi-fx-lv2 delayverb-lv2; do
+  pipeline_run
+  for name in guitar-lofi-fx-lv2 delayverb-lv2; do
     dest="$WORK/artifacts/$name"
-    fetch_artifact "$LV2_RUN" "$name" "$dest"
+    fetch_artifact "$PIPELINE_RUN" "$name" "$dest"
     stage_bundles "$dest"
   done
-  echo "fetched LV2 bundles from build-lv2 run $LV2_RUN (pin $PIN)"
+  echo "fetched LV2 bundles from pipeline run $PIPELINE_RUN (pin $PIN)"
 fi
 [ "$STAGED" -gt 0 ] || { echo "no LV2 bundles staged for pin $PIN" >&2; exit 6; }
 

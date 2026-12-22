@@ -1,0 +1,275 @@
+name: host-tests
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+concurrency:
+  group: host-tests-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  glibc:
+    name: host checks on glibc
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Fetch the commits the before-and-after checks compare against
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: sh test/host-tests/fetch-bases.sh "$BEFORE"
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - name: Restore the compiler cache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/glibc/Testing/Temporary/CTestCostData.txt
+          key: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}
+          restore-keys: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-
+
+      - name: Mount the tmpfs and the FAT stick, and give ThreadSanitizer the address layout it maps
+        run: sh test/host-tests/runner-setup.sh
+
+      - name: Configure, build and run the glibc checks
+        env:
+          CCACHE_MAXSIZE: 700M
+        run: tools/ci-image/run.sh 'sh test/host-tests/run.sh glibc'
+
+      - name: List every check that failed, was blocked or was skipped
+        if: always()
+        run: tools/ci-image/run.sh 'node test/host-tests/summary.mjs build/host-tests/glibc/junit.xml glibc build/host-tests/glibc/build.log' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports and the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-tests-glibc
+          path: |
+            build/host-tests/glibc/junit.xml
+            build/host-tests/glibc/build.log
+            build/host-tests/glibc/out
+            build/lofi-math
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload the chain renders of a failing run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-tests-glibc-chain-renders
+          path: |
+            out/chain-render
+            build/parity
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Save the compiler cache
+        if: always() && steps.ccache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci-test/'))
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/glibc/Testing/Temporary/CTestCostData.txt
+          key: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}
+
+  device:
+    name: checks on the shipped toolchain with the aloop flags
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Fetch the commits the before-and-after checks compare against
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: sh test/host-tests/fetch-bases.sh "$BEFORE"
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - name: Generate the Faust C++ in the ubuntu image, the one place Faust runs
+        run: tools/ci-image/run.sh 'sh test/host-tests/codegen.sh'
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - name: Restore the compiler cache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/device/Testing/Temporary/CTestCostData.txt
+          key: host-tests-device-ccache-${{ hashFiles('tools/ci-image/alpine/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}
+          restore-keys: host-tests-device-ccache-${{ hashFiles('tools/ci-image/alpine/**') }}-
+
+      - name: Restore Ableton Link for configuring src
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: .host-tests/deps
+          key: host-tests-deps-${{ hashFiles('src/CMakeLists.txt') }}
+
+      - name: Configure, build and run the device checks
+        env:
+          CCACHE_MAXSIZE: 500M
+        run: tools/ci-image/run.sh 'sh test/host-tests/run.sh device'
+
+      - name: List every check that failed, was blocked or was skipped
+        if: always()
+        run: tools/ci-image/run.sh 'node test/host-tests/summary.mjs build/host-tests/device/junit.xml device build/host-tests/device/build.log' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports and the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-tests-device
+          path: |
+            build/host-tests/device/junit.xml
+            build/host-tests/device/build.log
+            build/host-tests/device/out
+            build/lofi-math
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Save Ableton Link
+        if: always() && steps.deps.outputs.cache-hit != 'true' && hashFiles('.host-tests/deps/abletonlink-src/include/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .host-tests/deps
+          key: host-tests-deps-${{ hashFiles('src/CMakeLists.txt') }}
+
+      - name: Save the compiler cache
+        if: always() && steps.ccache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci-test/'))
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/device/Testing/Temporary/CTestCostData.txt
+          key: host-tests-device-ccache-${{ hashFiles('tools/ci-image/alpine/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}
+
+  slow:
+    name: checks that take minutes
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Fetch the commits the before-and-after checks compare against
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: sh test/host-tests/fetch-bases.sh "$BEFORE"
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - name: Restore the compiler cache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/slow/Testing/Temporary/CTestCostData.txt
+          key: host-tests-slow-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}
+          restore-keys: host-tests-slow-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-
+
+      - name: Restore Ableton Link for configuring src
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: .host-tests/deps
+          key: host-tests-deps-${{ hashFiles('src/CMakeLists.txt') }}
+
+      - name: Restore the Surge source
+        id: surge
+        uses: actions/cache/restore@v4
+        with:
+          path: .host-tests/surge
+          key: host-tests-surge-${{ hashFiles('tools/surge/**') }}
+
+      - name: Look up whether dsp/loop.dsp already passed the DawDreamer reference
+        id: reference
+        uses: actions/cache/restore@v4
+        with:
+          path: .host-tests/reference-passed
+          key: host-tests-dawdreamer-reference-${{ hashFiles('dsp/loop.dsp', 'test/phrase-anchor/*.py', 'test/host-tests/dawdreamer.sh') }}
+          lookup-only: true
+
+      - name: Fetch the pinned DawDreamer wheel for a loop.dsp the reference has not seen
+        if: steps.reference.outputs.cache-hit != 'true'
+        run: sh test/host-tests/dawdreamer.sh .host-tests/dawdreamer
+
+      - name: Configure, build and run the slow checks
+        env:
+          CCACHE_MAXSIZE: 2G
+        run: tools/ci-image/run.sh 'sh test/host-tests/run.sh slow'
+
+      - name: List every check that failed, was blocked or was skipped
+        if: always()
+        run: tools/ci-image/run.sh 'node test/host-tests/summary.mjs build/host-tests/slow/junit.xml slow build/host-tests/slow/build.log' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports and the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-tests-slow
+          path: |
+            build/host-tests/slow/junit.xml
+            build/host-tests/slow/build.log
+            build/host-tests/slow/out
+            build/lofi-math/native
+            build/pre-stage-parity
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Save Ableton Link
+        if: always() && steps.deps.outputs.cache-hit != 'true' && hashFiles('.host-tests/deps/abletonlink-src/include/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .host-tests/deps
+          key: host-tests-deps-${{ hashFiles('src/CMakeLists.txt') }}
+
+      - name: Save the Surge source
+        if: always() && steps.surge.outputs.cache-hit != 'true' && hashFiles('.host-tests/surge/.aloop-surge-commit') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .host-tests/surge
+          key: host-tests-surge-${{ hashFiles('tools/surge/**') }}
+
+      - name: Remember that this dsp/loop.dsp passed the DawDreamer reference
+        if: always() && steps.reference.outputs.cache-hit != 'true' && hashFiles('.host-tests/reference-passed/loop-dsp.sha256') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .host-tests/reference-passed
+          key: host-tests-dawdreamer-reference-${{ hashFiles('dsp/loop.dsp', 'test/phrase-anchor/*.py', 'test/host-tests/dawdreamer.sh') }}
+
+      - name: Save the compiler cache
+        if: always() && steps.ccache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci-test/'))
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .ccache
+            build/host-tests/slow/Testing/Temporary/CTestCostData.txt
+          key: host-tests-slow-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-${{ hashFiles('src/**', 'test/**', 'tools/**', 'effects/**', 'dsp/**') }}

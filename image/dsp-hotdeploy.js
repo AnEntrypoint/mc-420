@@ -29,20 +29,20 @@ function headSha() {
   return sh('git', ['rev-parse', 'HEAD']).trim();
 }
 
-function waitForRun(workflowFile, sha, deadline) {
+const PIPELINE_WORKFLOW = 'pipeline.yml';
+
+function waitForArtifact(sha, artifactName, deadline) {
   for (;;) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${workflowFile} run on ${sha}`);
-    const out = sh('gh', ['run', 'list', '--workflow', workflowFile, '--json', 'headSha,status,conclusion,databaseId', '--limit', '20']);
-    const runs = JSON.parse(out);
-    const run = runs.find(r => r.headSha === sha);
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${artifactName} from the ${PIPELINE_WORKFLOW} run on ${sha}`);
+    const out = sh('gh', ['run', 'list', '--workflow', PIPELINE_WORKFLOW, '--json', 'headSha,status,conclusion,databaseId', '--limit', '20']);
+    const run = JSON.parse(out).find(r => r.headSha === sha);
     if (run) {
-      if (run.status === 'completed') {
-        if (run.conclusion !== 'success') throw new Error(`${workflowFile} run ${run.databaseId} concluded ${run.conclusion} -- fix CI before hot-deploying`);
-        return run.databaseId;
-      }
-      console.log(`[dsp-hotdeploy] ${workflowFile} run ${run.databaseId} status=${run.status}, waiting...`);
+      const artifacts = JSON.parse(sh('gh', ['api', `repos/{owner}/{repo}/actions/runs/${run.databaseId}/artifacts?name=${artifactName}`])).artifacts;
+      if (artifacts.some(a => !a.expired)) return run.databaseId;
+      if (run.status === 'completed') throw new Error(`${PIPELINE_WORKFLOW} run ${run.databaseId} concluded ${run.conclusion} without ${artifactName} -- fix CI before hot-deploying`);
+      console.log(`[dsp-hotdeploy] ${PIPELINE_WORKFLOW} run ${run.databaseId} status=${run.status} has no ${artifactName} yet, waiting...`);
     } else {
-      console.log(`[dsp-hotdeploy] no ${workflowFile} run found yet for ${sha}, waiting...`);
+      console.log(`[dsp-hotdeploy] no ${PIPELINE_WORKFLOW} run found yet for ${sha}, waiting...`);
     }
     execFileSync('node', ['-e', `setTimeout(()=>{}, ${POLL_MS})`]);
   }
@@ -116,14 +116,14 @@ async function main() {
   const files = [];
 
   if (TARGET === 'home' || TARGET === 'both') {
-    const runId = waitForRun('build-binary.yml', sha, deadline);
+    const runId = waitForArtifact(sha, 'aloop-aarch64-musl', deadline);
     const dir = downloadArtifact(runId, 'aloop-aarch64-musl', path.join(workDir, 'bin'));
     const bin = path.join(dir, 'aloop');
     if (!fs.existsSync(bin)) throw new Error(`expected ${bin} in aloop-aarch64-musl artifact`);
     files.push({ local: bin, remote: '/opt/aloop/aloop', exec: true });
   }
   if (TARGET === 'guitar' || TARGET === 'both') {
-    const runId = waitForRun('build-lv2.yml', sha, deadline);
+    const runId = waitForArtifact(sha, 'guitar-lofi-fx-lv2', deadline);
     const dir = downloadArtifact(runId, 'guitar-lofi-fx-lv2', path.join(workDir, 'lv2'));
     const bundleName = fs.readdirSync(dir).find(n => n.endsWith('.lv2'));
     if (!bundleName) throw new Error('expected a *.lv2 dir in guitar-lofi-fx-lv2 artifact');
@@ -137,7 +137,7 @@ async function main() {
   }
 
   if (TARGET === 'delayverb') {
-    const runId = waitForRun('build-lv2.yml', sha, deadline);
+    const runId = waitForArtifact(sha, 'delayverb-lv2', deadline);
     const dir = downloadArtifact(runId, 'delayverb-lv2', path.join(workDir, 'lv2'));
     const bundleName = fs.readdirSync(dir).find(n => n.endsWith('.lv2'));
     if (!bundleName) throw new Error('expected a *.lv2 dir in delayverb-lv2 artifact');

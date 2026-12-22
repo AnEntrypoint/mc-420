@@ -6,7 +6,7 @@ reason about loop quantization before touching the device. `SCALE = 100` (sim ru
 device run.
 
 Run one case with `node tools/loop-quantization-sim/<case>.js`. There is no committed suite
-runner; `.github/workflows/test-loop-sim.yml` lists the cases CI runs, one step each.
+runner; `test/CMakeLists.txt` lists the cases CI runs, one CTest check each (area `loop`).
 
 ## Link model
 
