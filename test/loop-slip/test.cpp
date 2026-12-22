@@ -122,6 +122,49 @@ EarlyStop stoppedEarly(double masterBeats, double loopBeats, double framesShort)
     result.lengthExact = *ui.zones.at("writeidx") == (float)loopLen && *ui.zones.at("wraplen") == (float)loopLen;
     return result;
 }
+
+struct UnevenMaster { double driftSamples, worstError; };
+
+UnevenMaster laterLoopOn(double masterLen, double masterBeats, double loopBeats, double target, double minutes) {
+    auto pool = std::make_unique<aloop::SamplePool>();
+    pool->init(64u << 20);
+    auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
+    const double loopLen = masterLen / masterBeats * loopBeats;
+    const double cyclesPerSample = std::round(loopLen / 48.0) / loopLen;
+    std::vector<double> phase(kN);
+    std::vector<float> in(kN), out(kN);
+    aloop::LoopEngine::Inputs inputs{};
+    inputs.masterPhase = phase.data();
+    inputs.prevFiltIn = in.data();
+    inputs.masterLen = (float)masterLen;
+    inputs.recordedBeats = (float)masterBeats;
+    inputs.effSpeed = 1.0f;
+    inputs.manualSpeed = 1.0f;
+    Controls ui;
+    engine->buildUserInterface(&ui);
+    auto set = [&](const char* name, double v) { *ui.zones.at(name) = (float)v; };
+    set("play", 1.0);
+    const long recordFrom = 1000, stopPress = recordFrom + (long)(loopLen / kN) - 4;
+    const long takeEnd = recordFrom + (long)(loopLen / kN) + 8;
+    const long blocks = takeEnd + (long)(minutes * 60.0 * 48000.0 / kN);
+    UnevenMaster result{0.0, 0.0};
+    for (long b = 0; b < blocks; b++) {
+        if (b == recordFrom) { set("finishreq", 0.0); set("rec", 1.0); }
+        if (b == stopPress) { set("finishtarget", target); set("finishreq", 1.0); set("rec", 0.0); }
+        if (b == stopPress + 40) set("finishreq", 0.0);
+        const double at = (double)b * kN;
+        for (int i = 0; i < kN; i++) {
+            phase[(size_t)i] = folded(at + i, masterLen);
+            in[(size_t)i] = (float)std::sin(2.0 * M_PI * folded((at + i) * cyclesPerSample, 1.0));
+        }
+        engine->compute(kN, inputs, out.data(), nullptr);
+        if (b < takeEnd) continue;
+        for (int i = 0; i < kN; i++) result.worstError = std::max(result.worstError, std::fabs((double)out[(size_t)i] - (double)in[(size_t)i]));
+        const double lead = folded((double)*ui.zones.at("readposdiag2") - (at + kN - 1.0 - (double)recordFrom * kN) + loopLen * 0.5, loopLen) - loopLen * 0.5;
+        result.driftSamples = std::fabs(lead) > std::fabs(result.driftSamples) ? lead : result.driftSamples;
+    }
+    return result;
+}
 }
 
 int main() {
@@ -149,6 +192,17 @@ int main() {
         if (!ok) failed++;
         printf("8-beat take, stop pressed %5.0f frames early          length %s, worst sample %.2f off its place %s\n",
                framesShort, take.lengthExact ? "exact" : "WRONG", take.worstSampleOffset, ok ? "ok" : "MOVED");
+    }
+    struct Uneven { double masterLen, masterBeats, loopBeats, errorLimit; };
+    const Uneven unevens[] = {{108863, 4, 1, 0.0001}, {108863, 4, 0.25, 0.0001}, {93397, 4, 2, 0.0001}, {72001, 3, 1, 0.15}, {108863, 4, 8, 0.0001}};
+    for (const Uneven& u : unevens) {
+        const double exact = u.masterLen / u.masterBeats * u.loopBeats;
+        const UnevenMaster now = laterLoopOn(u.masterLen, u.masterBeats, u.loopBeats, exact, 10.0);
+        const UnevenMaster rounded = laterLoopOn(u.masterLen, u.masterBeats, u.loopBeats, std::floor(exact + 0.5), 10.0);
+        const bool ok = std::fabs(now.driftSamples) < 1.5 && now.worstError < u.errorLimit;
+        if (!ok) failed++;
+        printf("%g beats on %g samples of %g beats, 10 min: worst %.2f samples off the grid, error %.1f dBFS (whole-sample length: %.0f) %s\n",
+               u.loopBeats, u.masterLen, u.masterBeats, now.driftSamples, 20.0 * std::log10(now.worstError + 1e-12), rounded.driftSamples, ok ? "ok" : "DRIFTS");
     }
     printf("loop-slip: %s\n", failed ? "FAIL" : "PASS");
     return failed ? 1 : 0;
