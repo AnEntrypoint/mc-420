@@ -20,10 +20,28 @@ struct DubfxPolyVoice {
     float inBuf[DUBFX_POLY_BS] = {};
     float outBuf[DUBFX_POLY_BS] = {};
     int   pos = 0;
+    float pendingPeriodF = 0.0f;
+    float pendingScale = 1.0f;
+    bool  periodPending = false;
+};
+
+struct DubfxSharedTrackerFeed {
+    static const int kDepth = 64;
+    static const int64_t kFreeSmoothSilentSamples = 192000;
+    SnacPeriodTracker::Published published[kDepth];
+    uint32_t pushed = 0;
+    uint32_t taken = 0;
+    int  ticksIntoBlock = 0;
+    bool following = false;
+    bool started = false;
+    int64_t samplesSinceFree = 0;
+    uint64_t followedBlocks = 0;
+    uint64_t ownBlocks = 0;
 };
 
 struct DubfxPolyBank {
     SnacPeriodTracker shared;
+    DubfxSharedTrackerFeed feed;
     DubfxPolyVoice voices[DUBFX_POLY_VOICES];
     DubfxPolyBank() {
         for (int v = 0; v < DUBFX_POLY_VOICES; v++) {
@@ -57,8 +75,11 @@ static inline DubfxPolyVoice& dubfx_poly_voice(int idx) {
 static inline void dubfx_poly_apply(DubfxPolyVoice& v, float scale, float formantDepth, float engaged) {
     if (scale != v.lastScale) { v.eng.setPitchScale(scale); v.lastScale = scale; }
     const SnacPeriodTracker& snac = dubfx_poly_shared_snac();
-    if (snac.m_periodValid && snac.m_periodF > 0.0f && scale > 0.0f && dubfx_poly_confident())
-        v.formant.setOutputPeriodSamples(snac.m_periodF / scale);
+    if (snac.m_periodValid && snac.m_periodF > 0.0f && scale > 0.0f && dubfx_poly_confident()) {
+        v.pendingPeriodF = snac.m_periodF;
+        v.pendingScale = scale;
+        v.periodPending = true;
+    }
     if (formantDepth != v.lastFormant) {
         v.lastFormant = formantDepth;
         v.formant.setFormantOctaves(formantDepth);
@@ -83,15 +104,72 @@ static inline void dubfx_poly_shape_block(DubfxPolyVoice& v) {
     }
 }
 
+static inline void dubfx_poly_settle_output_period(DubfxPolyVoice& v) {
+    if (!v.periodPending) return;
+    v.formant.setOutputPeriodSamples(v.pendingPeriodF / v.pendingScale);
+    v.periodPending = false;
+}
+
 [[gnu::noinline]] static void dubfx_poly_run_block(DubfxPolyVoice& v) {
+    dubfx_poly_settle_output_period(v);
     v.eng.processBlock(v.inBuf, v.outBuf, DUBFX_POLY_BS);
     dubfx_poly_shape_block(v);
     v.pos = 0;
 }
 
+static inline void dubfx_poly_tick_shared(float x) {
+    DubfxPolyBank& b = dubfx_poly_bank;
+    DubfxSharedTrackerFeed& f = b.feed;
+    if (!f.following) {
+        b.shared.tick(x);
+        return;
+    }
+    if (f.ticksIntoBlock == 0) b.shared.adopt(f.published[f.taken++ % DubfxSharedTrackerFeed::kDepth]);
+    if (++f.ticksIntoBlock >= SnacPeriodTracker::BLOCK) f.ticksIntoBlock = 0;
+}
+
+static inline void dubfx_poly_follow(DubfxSharedTrackerFeed& f, const SnacPeriodTracker& leader) {
+    f.following = true;
+    f.pushed = 0;
+    f.taken = 0;
+    f.ticksIntoBlock = leader.ticksIntoBlock();
+}
+
+static inline void dubfx_poly_lead_shared_tracker(SnacPeriodTracker& leader, const float* dry, int n, bool loopSumMixedIn) {
+    DubfxPolyBank& b = dubfx_poly_bank;
+    DubfxSharedTrackerFeed& f = b.feed;
+    const bool queueHoldsBlock = n <= DubfxSharedTrackerFeed::kDepth * SnacPeriodTracker::BLOCK;
+    const bool twins = queueHoldsBlock && leader.sameSettingsAs(b.shared);
+    if (!f.started) {
+        f.started = true;
+        if (twins && !loopSumMixedIn) {
+            b.shared.copyStateFrom(leader);
+            f.samplesSinceFree = DubfxSharedTrackerFeed::kFreeSmoothSilentSamples;
+            dubfx_poly_follow(f, leader);
+        }
+    }
+    if (loopSumMixedIn) {
+        f.samplesSinceFree = 0;
+        if (f.following) {
+            b.shared.copyStateFrom(leader);
+            f.following = false;
+        }
+    } else if (!f.following && twins && f.samplesSinceFree >= DubfxSharedTrackerFeed::kFreeSmoothSilentSamples) {
+        dubfx_poly_follow(f, leader);
+    }
+    if (f.following) f.followedBlocks++;
+    else f.ownBlocks++;
+    for (int i = 0; i < n; i++) {
+        const bool analyzes = leader.analysesOnNextTick();
+        leader.tick(dry[i]);
+        if (analyzes && f.following) f.published[f.pushed++ % DubfxSharedTrackerFeed::kDepth] = leader.published();
+    }
+    if (!loopSumMixedIn && f.samplesSinceFree < DubfxSharedTrackerFeed::kFreeSmoothSilentSamples) f.samplesSinceFree += n;
+}
+
 extern "C" inline float dubfx_pitch_tick_poly(float x, float voiceIdx, float scale, float formant, float engaged) {
     DubfxPolyVoice& v = dubfx_poly_voice((int)(voiceIdx + 0.5f));
-    if (voiceIdx < 0.5f) dubfx_poly_shared_snac().tick(x);
+    if (voiceIdx < 0.5f) dubfx_poly_tick_shared(x);
     dubfx_poly_apply(v, scale, formant, engaged);
 
     if (!v.lastEngaged) return x;
