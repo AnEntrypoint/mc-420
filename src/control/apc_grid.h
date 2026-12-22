@@ -7,10 +7,10 @@
 #include "midi.h"
 #include "preset_buttons.h"
 #include "input_routing.h"
+#include "../dsp/sampler/sampler.h"
 
 namespace aloop {
 
-class Sampler;
 class SurgeSynth;
 class AudioThread;
 class Lv2Host;
@@ -234,6 +234,21 @@ public:
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
 private:
+    struct GranularDials {
+        bool dialTouched[kFxKnobCount] = {};
+        float scanRate = 1.0f;
+        float freeze = 0.0f;
+        float transposeCents = 0.0f;
+        float densityHz = 20.0f;
+        float sprayCents = 0.0f;
+        int pitchQuantize = kGranPitchContinuousSprayMode;
+    };
+    struct SamplerSound {
+        Sampler::Envelopes envelopes{};
+        GranularDials granular;
+        float dials[kFxKnobCount] = {};
+        bool granulator = false;
+    };
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void onSynthGesture();
@@ -306,7 +321,6 @@ private:
         {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
         {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
     };
-    bool m_lofiFxKnobTouched[kFxKnobCount] = {};
     float m_lpSlopeValue = 0.0f;
     void applyFormantCC(uint8_t data2, ParamStore& ps);
     FxBank m_activeBank = FxBank::Dub;
@@ -318,12 +332,11 @@ private:
 
     bool m_granulatorHeld = false;
     bool m_granulatorLatched = false;
-    float m_granDirectScanRate = 1.0f;
-    float m_granFreeze = 0.0f;
-    float m_granTransposeCents = 0.0f;
-    float m_granDirectDensityHz = 20.0f;
-    float m_granDirectSprayCents = 0.0f;
-    int   m_granPitchQuantize = kGranPitchContinuousSprayMode;
+    GranularDials m_granular;
+    SamplerSound m_stateSound[kPresetCount];
+    SamplerSound samplerSound(const Sampler& sampler) const;
+    void applySamplerSound(const SamplerSound& sound, Sampler& sampler);
+    void onPresetPress(int preset, unsigned now_ms, Sampler* sampler);
     void applyGranulatorMorph(Sampler* sampler);
     void applyGranulatorDirectKnob(int knobIdx, float v01, Sampler* sampler);
 

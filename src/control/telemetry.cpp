@@ -241,6 +241,7 @@ void Telemetry::publish() {
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
+        "\"sampler_states\":{\"filled\":%u,\"switches\":%u,\"max_us\":%u},"
         "\"link\":{\"synced\":%s,\"bpm\":%s,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%s},"
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
@@ -275,6 +276,7 @@ void Telemetry::publish() {
         (unsigned long long)t.presetStoreFailures,
         (unsigned long long)t.presetStoreLastUs,
         (unsigned long long)t.presetStoreMaxBlockUs,
+        t.samplerStatesFilled, t.samplerStateSwitches, t.samplerStateMaxUs,
         t.linkSynced ? "true" : "false", decimals.fixed(t.bpm, 1),
         t.linkPeers, t.linkPlaying ? "true" : "false",
         decimals.fixed(t.linkPhaseErrBeats, 3),

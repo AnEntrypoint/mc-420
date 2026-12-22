@@ -1802,3 +1802,15 @@ A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 
 **Decision.** The punch is latched when stop is pressed (the rising edge of the finish request while a take runs). Pressing or releasing it afterwards changes the live sound and nothing in the take. A take that ends without a stop press keeps the punch at its end. A SHIFT resample still bakes no punch, because it is already in the captured audio. `src/dsp/loop_engine.cpp`, `dsp/loop.dsp` and `tools/loop-quantization-sim` carry the same rule.
 
 **Witness.** `tools/loop-quantization-sim/punch-after-stop.js`: six cases pass, and four of them fail with `--legacy`, the old rule. `tools/loop-engine-parity/run.sh` checks both directions in the engine against `loop.dsp`. On the KO rig, `KO_PUNCH_AROUND_STOP=1` makes the jam press or release a punch about 0.1 s after stop, and `jam-report.py` fails a loop that does not play at the speed held at the stop.
+
+## ADR-103 — Sampler states on the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 1)
+
+**Context.** The owner wants to store the whole sampler on an arrangement button and switch between stored ones while playing, in a colour of its own, and wants clear-all to keep samples and drop only the arrangements.
+
+**Decision.** Sustain plus a press stores; a plain press switches, on the press and not on the release, because a performer places the switch in time. A slot may hold a state and a pause arrangement: the press switches the sampler and the release applies the arrangement. A state and a stored drum never share a slot. Gestures and lights are in `docs/CONTROLS.md`.
+
+Pool chunks count their owners. A stored state, a stored drum and the live sampler hold the same chunks, so storing copies no audio, takes nothing from the pool and cannot fail for lack of room. No copy-on-write is needed: only a loaded clip is shared, a recording clears its clip before it writes, and a loaded clip is never written. The block-by-block drum copy is gone with it.
+
+The sampler plays from one of three banks. A switch shares the slot into a silent bank and makes it live at a block boundary; voices of the old bank fade over 10 ms while it stays alive under them, and it is released when the last one ends. A key held on the keys sample starts again in the new sound, unless the new state has a drum on that key. Drums played from the arrangement bank belong to no state and ring on.
+
+**Witness.** `test/sampler-states`: 100 switches between four states each play sample for sample as recorded; the largest step across a switch is 1944 against 2015 allowed by the two sounds and the fade, and 15177 with the fade removed; 13,835 switches in 200,000 random blocks lose no chunk, under the address and undefined-behaviour sanitizers. `test/preset-buttons` covers the gestures and both clearing rules. Telemetry `sampler_states` gives the filled slots, the switches and the longest store or switch. The Pi 4 witness is stage 4 of the spec.

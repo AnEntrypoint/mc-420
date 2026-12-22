@@ -35,14 +35,18 @@ public:
             uint64_t want = ((head >> 32) + 1) << 32 | nxt;
             if (m_head.compare_exchange_weak(head, want, std::memory_order_acq_rel, std::memory_order_acquire)) {
                 m_free.fetch_sub(1, std::memory_order_relaxed);
+                m_owners[idx].store(1, std::memory_order_relaxed);
                 std::memset(chunk(idx), 0, sizeof(float) * kChunkSamples);
                 return idx;
             }
         }
     }
 
+    void share(uint32_t idx) { m_owners[idx].fetch_add(1, std::memory_order_relaxed); }
+
     void release(uint32_t idx) {
         if (idx >= m_count) return;
+        if (m_owners[idx].fetch_sub(1, std::memory_order_acq_rel) != 1) return;
         uint64_t head = m_head.load(std::memory_order_acquire);
         for (;;) {
             m_next[idx].store((uint32_t)head, std::memory_order_relaxed);
@@ -68,6 +72,7 @@ private:
     std::atomic<bool> m_locked{false};
     uint32_t m_count = 0;
     std::atomic<uint32_t>* m_next = nullptr;
+    std::atomic<uint32_t>* m_owners = nullptr;
     std::atomic<uint64_t> m_head{kNone};
     std::atomic<uint32_t> m_free{0};
     std::atomic<uint64_t> m_exhausted{0};
@@ -199,6 +204,17 @@ public:
         m_top = 0;
     }
 
+    void shareFrom(const PoolTrack& src) {
+        clear();
+        if (!m_map || src.m_pool != m_pool || src.m_top > m_slots) return;
+        for (int i = 0; i < src.m_top; i++) {
+            m_map[i] = src.m_map[i];
+            if (m_map[i] != SamplePool::kNone) m_pool->share(m_map[i]);
+        }
+        m_held = src.m_held;
+        m_top = src.m_top;
+    }
+
     void releaseOutside(int firstSample, int endSample) {
         if (!m_map || m_held == 0) return;
         const int keepFirst = firstSample < 0 ? 0 : firstSample >> SamplePool::kChunkShift;
@@ -242,34 +258,6 @@ public:
             end = slotStart;
         }
         return -1;
-    }
-
-    bool copyChunkFrom(const PoolTrack& src, int srcFirstSample, int dstSlot) {
-        if (!m_map || !src.m_map || srcFirstSample < 0 || dstSlot < 0 || dstSlot >= m_slots) return false;
-        const int headSlot = srcFirstSample >> SamplePool::kChunkShift;
-        const int within = srcFirstSample & SamplePool::kChunkMask;
-        const uint32_t head = headSlot < src.m_slots ? src.m_map[headSlot] : SamplePool::kNone;
-        const uint32_t tail = within != 0 && headSlot + 1 < src.m_slots ? src.m_map[headSlot + 1] : SamplePool::kNone;
-        if (head == SamplePool::kNone && tail == SamplePool::kNone) return true;
-        const uint32_t dst = m_pool->acquire();
-        if (dst == SamplePool::kNone) return false;
-        float* out = m_pool->chunk(dst);
-        const int headCount = SamplePool::kChunkSamples - within;
-        if (head != SamplePool::kNone) std::memcpy(out, src.m_pool->chunk(head) + within, sizeof(float) * (size_t)headCount);
-        if (tail != SamplePool::kNone) std::memcpy(out + headCount, src.m_pool->chunk(tail), sizeof(float) * (size_t)within);
-        m_map[dstSlot] = dst;
-        m_held++;
-        if (dstSlot >= m_top) m_top = dstSlot + 1;
-        return true;
-    }
-
-    void swapStorage(PoolTrack& other) {
-        std::swap(m_pool, other.m_pool);
-        std::swap(m_map, other.m_map);
-        std::swap(m_slots, other.m_slots);
-        std::swap(m_maxSamples, other.m_maxSamples);
-        std::swap(m_held, other.m_held);
-        std::swap(m_top, other.m_top);
     }
 
 private:

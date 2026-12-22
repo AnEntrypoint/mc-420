@@ -68,7 +68,7 @@ void storeCopiesAndPlaysBackTheRecording() {
     const uint32_t freeBefore = samplePool().freeChunks();
     expect(storePreset(s, 2, 0) == 1, "a store with a free pool reports success");
     expect(s.presetFilled(2), "a successful store fills the slot");
-    expect(samplePool().freeChunks() == freeBefore - kDrumChunks, "a stored copy takes its own chunks from the pool");
+    expect(samplePool().freeChunks() == freeBefore, "a store shares the drum's chunks and takes none from the pool");
     expect(s.presetStoreCount() == 1 && s.presetStoreFailures() == 0, "the store counts one success and no failure");
     std::printf("INFO store copy time total %u us, longest block %u us, %d chunks\n",
                 s.presetStoreLastUs(), s.presetStoreMaxBlockUs(), kDrumChunks);
@@ -81,57 +81,14 @@ void storeCopiesAndPlaysBackTheRecording() {
     expect(renderSum(s, kPlayBlocks) != first, "the live drum has changed while the copy did not");
 }
 
-void storeCopiesOneChunkPerBlock() {
-    Sampler s;
-    recordDrum(s, 0, 1000);
-    std::vector<int> out(kFrames, 0);
-    s.takePresetStoreResult(5);
-    s.pushEvent(Sampler::EV_PRESET_STORE, 5, 0);
-    s.renderInto(out.data(), kFrames);
-    s.renderInto(out.data(), kFrames);
-    expect(s.takePresetStoreResult(5) == 0, "a store is not finished after two blocks of a three-chunk drum");
-    s.renderInto(out.data(), kFrames);
-    expect(s.takePresetStoreResult(5) == 1, "the third block finishes the three-chunk store");
-    expect(s.presetStoreMaxBlockUs() <= s.presetStoreLastUs(), "the longest block copy is within the total copy time");
-}
-
-void secondStoreWaitsForTheFirst() {
-    Sampler s;
-    recordDrum(s, 0, 1000);
-    std::vector<int> out(kFrames, 0);
-    s.takePresetStoreResult(1);
-    s.takePresetStoreResult(2);
-    s.pushEvent(Sampler::EV_PRESET_STORE, 1, 0);
-    s.renderInto(out.data(), kFrames);
-    s.pushEvent(Sampler::EV_PRESET_STORE, 2, 0);
-    s.renderInto(out.data(), kFrames);
-    expect(s.takePresetStoreResult(2) == -1, "a store that arrives while another copies fails");
-    int first = 0;
-    for (int b = 0; b < kMaxStoreBlocks && first == 0; b++) {
-        s.renderInto(out.data(), kFrames);
-        first = s.takePresetStoreResult(1);
-    }
-    expect(first == 1, "the first store still completes");
-}
-
-void failedStoreKeepsPreviousCopy() {
+void failedStoreKeepsPreviousDrum() {
     Sampler s;
     recordDrum(s, 0, 2000);
-    expect(storePreset(s, 2, 0) == 1, "setup: slot 2 holds a copy");
+    expect(storePreset(s, 2, 0) == 1, "setup: slot 2 holds a drum");
     const long long kept = playPreset(s, 2);
-    int failedSlots = 0;
-    for (int slot : {0, 1, 3, 4, 5, 6, 7, 8, 9}) {
-        if (storePreset(s, slot, 0) == -1) failedSlots++;
-    }
-    expect(failedSlots == 1, "exactly one store in the sweep fails when the pool runs out");
+    expect(storePreset(s, 2, 9) == -1, "storing a key with no drum over a filled slot fails");
     expect(s.presetStoreFailures() == 1, "the failed store is counted in telemetry");
-    expect(samplePool().freeChunks() < (uint32_t)kDrumChunks, "a failed store leaves no partial copy in the pool");
-    expect(s.presetFilled(2), "a failed store leaves other filled slots alone");
-    expect(playPreset(s, 2) == kept, "the slot that held a copy plays the same audio after the failure");
-    expect(storePreset(s, 2, 0) == -1, "re-storing into a full pool fails");
-    expect(s.presetFilled(2), "a failed re-store keeps the previous copy");
-    expect(playPreset(s, 2) == kept, "a failed re-store keeps the previous audio");
-    expect(s.presetStoreFailures() == 2, "both failed stores are counted");
+    expect(s.presetFilled(2) && playPreset(s, 2) == kept, "a failed store keeps the previous drum");
 }
 
 void clearFreesChunks() {
@@ -145,22 +102,6 @@ void clearFreesChunks() {
     expect(!s.presetFilled(4), "a clear empties the slot");
     expect(samplePool().freeChunks() == freeBefore, "a clear returns the copy's chunks to the pool");
     expect(playPreset(s, 4) == 0, "a cleared slot plays nothing");
-}
-
-void clearDuringCopyCancelsIt() {
-    Sampler s;
-    recordDrum(s, 0, 1000);
-    const uint32_t freeBefore = samplePool().freeChunks();
-    std::vector<int> out(kFrames, 0);
-    s.takePresetStoreResult(6);
-    s.pushEvent(Sampler::EV_PRESET_STORE, 6, 0);
-    s.renderInto(out.data(), kFrames);
-    s.pushEvent(Sampler::EV_PRESET_CLEAR, 6, 0);
-    s.renderInto(out.data(), kFrames);
-    expect(!s.presetFilled(6), "a clear during a copy leaves the slot empty");
-    expect(samplePool().freeChunks() == freeBefore, "a clear during a copy frees the partial copy");
-    expect(s.takePresetStoreResult(6) == -1, "the cancelled copy reports no success");
-    expect(storePreset(s, 6, 0) == 1, "a cancelled copy frees the store job for the next store");
 }
 
 void storeOfEmptyDrumFails() {
@@ -177,11 +118,8 @@ int main() {
         return 1;
     }
     storeCopiesAndPlaysBackTheRecording();
-    storeCopiesOneChunkPerBlock();
-    secondStoreWaitsForTheFirst();
-    failedStoreKeepsPreviousCopy();
+    failedStoreKeepsPreviousDrum();
     clearFreesChunks();
-    clearDuringCopyCancelsIt();
     storeOfEmptyDrumFails();
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;

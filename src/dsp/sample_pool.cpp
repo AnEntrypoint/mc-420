@@ -36,6 +36,7 @@ bool SamplePool::init(size_t bytes, bool futureLocked) {
     }
     m_count = (uint32_t)count;
     m_next = new std::atomic<uint32_t>[count];
+    m_owners = new std::atomic<uint32_t>[count]();
     for (uint32_t i = 0; i < m_count; i++) m_next[i].store(i + 1 < m_count ? i + 1 : kNone, std::memory_order_relaxed);
     m_head.store(0, std::memory_order_release);
     m_free.store(m_count, std::memory_order_relaxed);
@@ -63,8 +64,10 @@ void SamplePool::destroy() {
 #endif
     }
     delete[] m_next;
+    delete[] m_owners;
     m_base = nullptr;
     m_next = nullptr;
+    m_owners = nullptr;
     m_mapBytes = 0;
     m_mapped = false;
     m_locked = false;
