@@ -2184,7 +2184,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Not measured on hardware.** A REC save to a real FAT stick during a KO jam: duration, block writes, xruns and recorder overruns while syncfs runs; the recorder thread's nice and core.
 
-## ADR-130 — The Pi 4 keeps its full clock and stock voltage; RCU polling goes (2026-12-22, specs/queue/mc-420.md item 02)
+## ADR-139 — The Pi 4 keeps its full clock and stock voltage; RCU polling goes (2026-12-22, specs/queue/mc-420.md item 02)
 
 **Decision.** `rcu_nocb_poll` leaves the kernel command line. The Pi 4 stays at 1500 MHz with the firmware's own voltage. No undervolt goes below `dvfs=1`, and `dvfs=1` itself is not used.
 
