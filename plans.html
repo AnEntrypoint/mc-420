@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a8175e807b045e6fa64cd577323f0e65d1cbf49d">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1c2c4b25718f2449a4647a018414460234879824">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -327,7 +327,7 @@
       <td>pending</td>
       <td>Pi 4 rig</td>
       <td>no</td>
-      <td>Time cold boot to first audio (ADR-041, ADR-048, ADR-049: read the <code class="language-plaintext highlighter-rouge">[boot]</code> lines and <code class="language-plaintext highlighter-rouge">[rt-tune]</code> governor wait) and check Link still joins once the AP is up</td>
+      <td>Time cold boot to first audio (ADR-041, ADR-048, ADR-049: read the <code class="language-plaintext highlighter-rouge">[boot]</code> lines and <code class="language-plaintext highlighter-rouge">[rt-tune]</code> governor wait) and check Link still joins once the AP is up Pi 4 2026-12-22 netboot: first audio 16.3 s after the kernel starts, 0.45 s after aloop starts; SD boot and Link after the AP open, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>36</td>
@@ -343,7 +343,7 @@
       <td>pending</td>
       <td>Pi 4 rig, Pi 3B+, Zero 2 W</td>
       <td>no</td>
-      <td>ADR-044: boot the PREEMPT_RT image, confirm <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and the latency bias Pi 3B 2026-12-04: <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT on 2b948ba9; the owner keeps 64-sample blocks, so the 32-sample run was not made</td>
+      <td>ADR-044: boot the PREEMPT_RT image, confirm <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT, run 32-sample blocks for 20 min with xrun rate under 1 per 5 min, read <code class="language-plaintext highlighter-rouge">alsa_roundtrip_samples</code> and the latency bias Pi 3B 2026-12-04: <code class="language-plaintext highlighter-rouge">uname -v</code> shows PREEMPT_RT on 2b948ba9; the owner keeps 64-sample blocks, so the 32-sample run was not made Pi 4 2026-12-22: PREEMPT_RT confirmed; the owner keeps 64-sample blocks, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>34</td>
@@ -375,7 +375,7 @@
       <td>pending</td>
       <td>Pi 4 rig, Pi 3B+</td>
       <td>no</td>
-      <td>ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry <code class="language-plaintext highlighter-rouge">synth</code> (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials Pi 3B 2026-12-04 on 565b2083: all 16 engines sound, arena 0, shed 0; red on xruns, archive#pi3-surge-engines-2026-12-04</td>
+      <td>ADR-046: engage with SHIFT+LofiFx, play every engine, read telemetry <code class="language-plaintext highlighter-rouge">synth</code> (load, voice_cap, shed, arena_fallbacks = 0) and xruns, sweep all 16 dials Pi 3B 2026-12-04 on 565b2083: all 16 engines sound, arena 0, shed 0; red on xruns, archive#pi3-surge-engines-2026-12-04 Pi 4 2026-12-22 green: all 16 engines sound, 0 xruns, shed 0, arena 0; the dial sweep is open, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>41</td>
@@ -415,7 +415,7 @@
       <td>pending</td>
       <td>Pi 4 rig with the APC Key25 and a key-LED controller</td>
       <td>no</td>
-      <td>ADR-054: play 6-10 note chords and fast pad rolls on each controller (or burst them through <code class="language-plaintext highlighter-rouge">tcp/9401</code>), read telemetry <code class="language-plaintext highlighter-rouge">midi.max_input_us</code>, <code class="language-plaintext highlighter-rouge">max_led_us</code> and <code class="language-plaintext highlighter-rouge">led_deferred</code>, check every note sounds and every LED settles, confirm <code class="language-plaintext highlighter-rouge">[midi] SCHED_FIFO</code> in the log and xruns do not change</td>
+      <td>ADR-054: play 6-10 note chords and fast pad rolls on each controller (or burst them through <code class="language-plaintext highlighter-rouge">tcp/9401</code>), read telemetry <code class="language-plaintext highlighter-rouge">midi.max_input_us</code>, <code class="language-plaintext highlighter-rouge">max_led_us</code> and <code class="language-plaintext highlighter-rouge">led_deferred</code>, check every note sounds and every LED settles, confirm <code class="language-plaintext highlighter-rouge">[midi] SCHED_FIFO</code> in the log and xruns do not change Pi 4 2026-12-22: injected 10-note chords and pad rolls, 0 xruns, input 753 us, LED 73 us at worst; other controllers open, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>46</td>
@@ -431,7 +431,7 @@
       <td>pending</td>
       <td>Pi 4 rig, Pi 3B+</td>
       <td>no</td>
-      <td>ADR-056: hot-deploy, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the audio thread with 6 transpose voices held against the previous build, check <code class="language-plaintext highlighter-rouge">chrt -p</code> and <code class="language-plaintext highlighter-rouge">taskset -p</code> for every aloop thread (only the worker on the audio core at FIFO), confirm no xrun while the boot effects load, export a clip, burst notes through <code class="language-plaintext highlighter-rouge">tcp/9401</code> with the controller unplugged</td>
+      <td>ADR-056: hot-deploy, read <code class="language-plaintext highlighter-rouge">core_busy</code> and <code class="language-plaintext highlighter-rouge">/proc/&lt;tid&gt;/stat</code> for the audio thread with 6 transpose voices held against the previous build, check <code class="language-plaintext highlighter-rouge">chrt -p</code> and <code class="language-plaintext highlighter-rouge">taskset -p</code> for every aloop thread (only the worker on the audio core at FIFO), confirm no xrun while the boot effects load, export a clip, burst notes through <code class="language-plaintext highlighter-rouge">tcp/9401</code> with the controller unplugged Pi 4 2026-12-22: thread priorities and cores as designed, 0 xruns; clip export and a live input open, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>48</td>
@@ -447,7 +447,7 @@
       <td>pending</td>
       <td>Pi 3B+, Pi 4 rig</td>
       <td>no</td>
-      <td>ADR-058: read the <code class="language-plaintext highlighter-rouge">[synth]</code> voice count at boot on each board, read the aarch64 <code class="language-plaintext highlighter-rouge">surge_bench</code> lines in CI, play 4- and 8-note chords on the ladder zone and read telemetry synth load and shed voices, and listen to the ladder at high resonance against the previous build Pi 3B 2026-12-04 on 565b2083: 4 voices at boot; 8-note chord 60 s 0 xruns, cap 3, shed 1; listening comparison open, archive#pi3-surge-efficiency-2026-12-04</td>
+      <td>ADR-058: read the <code class="language-plaintext highlighter-rouge">[synth]</code> voice count at boot on each board, read the aarch64 <code class="language-plaintext highlighter-rouge">surge_bench</code> lines in CI, play 4- and 8-note chords on the ladder zone and read telemetry synth load and shed voices, and listen to the ladder at high resonance against the previous build Pi 3B 2026-12-04 on 565b2083: 4 voices at boot; 8-note chord 60 s 0 xruns, cap 3, shed 1; listening comparison open, archive#pi3-surge-efficiency-2026-12-04 Pi 4 2026-12-22: 8 voices, 8-note chord 60 s, load 0.243, 0 xruns, shed 0; listening comparison open, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>50</td>
@@ -455,7 +455,7 @@
       <td>pending</td>
       <td>Pi 3B+, Pi 4 rig</td>
       <td>no</td>
-      <td>ADR-059: on the Pi 3B+ hot-deploy, hold 1, then 4 notes for 60 s each with loops playing, read <code class="language-plaintext highlighter-rouge">[diag-gap]</code>/xrun counts and telemetry <code class="language-plaintext highlighter-rouge">synth.late</code>, <code class="language-plaintext highlighter-rouge">synth.load</code>, <code class="language-plaintext highlighter-rouge">synth.shed</code>; confirm no whole-system xrun and <code class="language-plaintext highlighter-rouge">late</code> stays 0 or rare; repeat on the Pi 4 RED on Pi 3B 2026-12-04 on 565b2083: 1 note 60 s +2474 xruns (late 1); 4 notes +428 xruns, late 295, archive#pi3-surge-nonblocking-2026-12-04</td>
+      <td>ADR-059: on the Pi 3B+ hot-deploy, hold 1, then 4 notes for 60 s each with loops playing, read <code class="language-plaintext highlighter-rouge">[diag-gap]</code>/xrun counts and telemetry <code class="language-plaintext highlighter-rouge">synth.late</code>, <code class="language-plaintext highlighter-rouge">synth.load</code>, <code class="language-plaintext highlighter-rouge">synth.shed</code>; confirm no whole-system xrun and <code class="language-plaintext highlighter-rouge">late</code> stays 0 or rare; repeat on the Pi 4 RED on Pi 3B 2026-12-04 on 565b2083: 1 note 60 s +2474 xruns (late 1); 4 notes +428 xruns, late 295, archive#pi3-surge-nonblocking-2026-12-04 Pi 4 2026-12-22 green: 1, 4 and 8 notes 60 s each with loops, 0 xruns, late 0, archive#pi4-deferred-witnesses-2026-12-22</td>
     </tr>
     <tr>
       <td>51</td>
