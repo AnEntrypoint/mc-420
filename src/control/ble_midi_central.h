@@ -666,6 +666,7 @@ private:
             if (restoresKey) {
                 book_.at(bond).hasLtk = true;
                 loadKeys();
+                persist();
             } else {
                 queue(MgmtPacket(kMgmtRemoveDevice, index_).address(pairTarget_));
                 queue(MgmtPacket(kMgmtUnpairDevice, index_).address(pairTarget_).u8(1));
@@ -822,6 +823,7 @@ private:
         if (pairingIt && rpa == pairTarget_ && already >= 0) targetWasKnown_ = true;
         if (i >= 0 && already >= 0 && i != already) {
             queue(MgmtPacket(kMgmtRemoveDevice, index_).address(rpa));
+            book_.at(already).hasLtk = false;
             book_.forget(i);
         } else if (i >= 0 && already < 0) {
             book_.at(i).address = identity;
@@ -919,7 +921,9 @@ private:
                 l.intervalUnits = units;
                 if (readLe16(p + 8) > kBleSupervisionTimeoutUnits && l.timeoutCorrections < kBleTimeoutCorrections) {
                     l.timeoutCorrections++;
-                    requestInterval(l, units, readLe16(p + 6) > 30 ? 30 : readLe16(p + 6), kBleSupervisionTimeoutUnits);
+                    const int bond = book_.find(l.address);
+                    const uint16_t wanted = bond >= 0 ? book_.at(bond).intervalUnits : units;
+                    requestInterval(l, wanted > kBleSlowestMidiIntervalUnits ? kBleSlowestMidiIntervalUnits : wanted, readLe16(p + 6) > 30 ? 30 : readLe16(p + 6), kBleSupervisionTimeoutUnits);
                 }
                 l.timeline.setHold(bleIntervalUs(units) + kBleStampQuantumUs);
                 std::fprintf(stderr, "[ble-midi] %s connection interval now %.2f ms, de-jitter hold %.2f ms\n", l.name, units * 1.25, (bleIntervalUs(units) + kBleStampQuantumUs) / 1000.0);
@@ -1156,10 +1160,10 @@ private:
         for (KnownConnection& c : connections_) c.valid = false;
         kernel_.closeFd(hciFd_);
         hciFd_ = -1;
+        abandonTarget();
         index_ = kMgmtNoIndex;
         leCapable_ = false;
         powered_ = false;
-        refusedRetryAtUs_ = 0;
         commandCount_ = 0;
         commandInFlight_ = false;
         stopScanTimer();
