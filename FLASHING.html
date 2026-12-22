@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Flashing aloop to an SD card and testing from it","url":"https://anentrypoint.github.io/mc-420/FLASHING.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1f5a8a6ee2042b2880a2c7e8d2ad0bbd85dc9c79">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f3446fb3ef36ecb3289eb52539a2fde05e4e38">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -314,7 +314,7 @@ first when two boot together; <code class="language-plaintext highlighter-rouge"
 needs. Put a Link-enabled app on the same network and it should sync tempo;
 transport is never shared.</li>
   <li><strong>Wi-Fi switches itself off</strong> when no Link peer and no station has used it for
-120 s (<code class="language-plaintext highlighter-rouge">radio_idle_seconds</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code>; 0 keeps it on). The
+5 minutes (<code class="language-plaintext highlighter-rouge">radio_idle_seconds</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code>; 0 keeps it on). The
 controller’s wake gesture, or <code class="language-plaintext highlighter-rouge">rc-service net-idle wake</code> over the wire, brings it back.</li>
   <li><strong>SSH and the reboot port answer only over Ethernet</strong>: on Wi-Fi the stage firewall
 drops them (<code class="language-plaintext highlighter-rouge">wifi_control_ports = open</code> under <code class="language-plaintext highlighter-rouge">[wifi]</code> reopens them); <code class="language-plaintext highlighter-rouge">tcp/9401</code>

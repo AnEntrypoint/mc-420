@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Boot sequence — from power-on to making sound","url":"https://anentrypoint.github.io/mc-420/BOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1f5a8a6ee2042b2880a2c7e8d2ad0bbd85dc9c79">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f3446fb3ef36ecb3289eb52539a2fde05e4e38">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -205,7 +205,7 @@ audio-I/O implications on those boards.</p>
   │      · try to join a known network (STA)
   │      · if none: host the 'ticker' AP so peers can Link (ap_isolate=0)
   │      · stage-firewall: on wlan0 no SSH and no udp/4446 (ADR-117)
-  │      · net-idle: no Link peer and no station for 120 s turns the radio off;
+  │      · net-idle: no Link peer and no station for 300 s turns the radio off;
   │        the wake gesture turns it on; an SD-booted Pi with no cable powers its
   │        Ethernet PHY down after 30 s (ADR-118)
   │
@@ -231,7 +231,7 @@ audio-I/O implications on those boards.</p>
       <td>supervise-daemon starts it again at once; the sample pool survives in /dev/shm (ADR-116).</td>
     </tr>
     <tr>
-      <td>Wi-Fi unused for 120 s</td>
+      <td>Wi-Fi unused for 5 minutes</td>
       <td>Radio off until the wake gesture (ADR-118).</td>
     </tr>
     <tr>

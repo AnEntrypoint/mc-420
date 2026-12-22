@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=1f5a8a6ee2042b2880a2c7e8d2ad0bbd85dc9c79">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=c9f3446fb3ef36ecb3289eb52539a2fde05e4e38">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2969,6 +2969,20 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Limits.</strong> <code class="language-plaintext highlighter-rouge">rc-service aloop stop</code> and <code class="language-plaintext highlighter-rouge">restart</code> still start clean. Kept undo takes, sampler clips, patterns and dial positions do not return. If Link starts late and the session tempo differed from the recorded one, loops play at the recorded tempo until Link is up.</p>
 
 <p><strong>Rejected.</strong> Publishing on the audio thread (a checksum and copy of up to a full chunk map); restoring on the very first block (its output time is not yet measured).</p>
+
+<h2 id="adr-151--the-browser-portal-is-a-separate-process-and-wi-fi-stays-up-five-minutes-2026-12-22-specsmc-420-portalmd">ADR-151 — The browser portal is a separate process, and Wi-Fi stays up five minutes (2026-12-22, specs/mc-420-portal.md)</h2>
+
+<p><strong>Decision.</strong> <code class="language-plaintext highlighter-rouge">aloop-portal</code> serves the pages on the access point and exchanges datagrams with aloop’s control loop. It runs at nice 10 on core 0 of a four-core board and is the first process the kernel gives up when memory runs out. aloop knows nothing of HTTP.</p>
+
+<ul>
+  <li>The page gets one binary frame when it opens and byte deltas after that: 30 a second while something changes or is touched, 10 otherwise, none while no page is visible.</li>
+  <li>Beats are not sent. The frame carries the beat line (a beat, the time it is heard, the tempo), the page keeps its clock in step by an exchange over the socket, and each screen refresh draws the beat that is heard while it shows. Wi-Fi jitter moves neither.</li>
+  <li>Anyone on the Wi-Fi may watch. Control needs a browser approved by the blinking gate-mod pad or three keys. With no controller attached and no browser paired yet, the first browser is accepted.</li>
+  <li>A service worker was specified and cannot exist: 192.168.4.1 over plain http is not a secure context. Files are named by content and kept by the browser for a year instead, and the open page reconnects by itself.</li>
+  <li>Wi-Fi goes off after 300 s without a station or a Link peer (120 s before), and <code class="language-plaintext highlighter-rouge">wifi_always_on</code> keeps it on.</li>
+</ul>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">test/portal/run.sh</code> against a simulated instrument, on the server built the way the image builds it; <code class="language-plaintext highlighter-rouge">test/net-idle/run.sh</code>. On the device: docs/PENDING_VALIDATION.md.</p>
 
 
       </section>

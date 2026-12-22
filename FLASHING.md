@@ -173,7 +173,7 @@ per-image sshd host key.
   needs. Put a Link-enabled app on the same network and it should sync tempo;
   transport is never shared.
 - **Wi-Fi switches itself off** when no Link peer and no station has used it for
-  120 s (`radio_idle_seconds` under `[wifi]` in `aloop.conf`; 0 keeps it on). The
+  5 minutes (`radio_idle_seconds` under `[wifi]` in `aloop.conf`; 0 keeps it on). The
   controller's wake gesture, or `rc-service net-idle wake` over the wire, brings it back.
 - **SSH and the reboot port answer only over Ethernet**: on Wi-Fi the stage firewall
   drops them (`wifi_control_ports = open` under `[wifi]` reopens them); `tcp/9401`
