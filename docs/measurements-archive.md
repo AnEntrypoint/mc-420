@@ -1946,8 +1946,9 @@ EP-40 on USB taking MIDI clock, four-on-the-floor pattern into input 2, everythi
 | --- | ---: | ---: | --- | --- | ---: |
 | 3b05b00e | 0 | 8 (7 readable) | 105.8 to 137.5 | 24.35 to 24.67 | 0 |
 | 51b85f67 | 24400 | 6 | 105.9 to 137.5 | -0.35 to -0.16 | 0 |
+| dcb00366 | 24400 | 6 | 105.8 to 137.4 | -0.96 to -0.52 | 0 |
 
-The offset does not depend on the tempo or on the first loop's beat count. Around each cycle's usual place the kick spreads 0.35 ms at the median and 0.70 ms at the 95th percentile. Single kicks read 200 to 380 ms away in long jams while other loops sound; they come from the reader picking another sound's onset or are not explained.
+24000 suits both builds. The offset does not depend on the tempo or on the first loop's beat count. Around each cycle's usual place the kick spreads 0.35 ms at the median and 0.70 ms at the 95th percentile. Single kicks read 200 to 380 ms away in long jams while other loops sound; they come from the reader picking another sound's onset or are not explained.
 
 Drift: a one-beat loop on a four-beat first loop kept its place against the master phase within 0.04 samples over 400 s on both builds (beat lengths 21455.75 and 24735.75 samples), where the rounded length moved 30 to 38 ms an hour (archive#ko-hour-pi4-2026-12-22). Round trip by sound on 3b05b00e: 8.71 ms, 0 xruns.
 
@@ -1995,3 +1996,8 @@ Kits, kick, snare and bass at velocity 127 every 0.3 s, at aloop's output:
 ## Playback-only on the Pi 4, 2026-12-22 (archive#playback-only-pi4-2026-12-22)
 
 51b85f67 on the netbooted Pi 4 with the playback side of the AIR 192 alone (`ALOOP_PROC_ROOT` pointing at a card tree without the capture direction, `instrument_device = hw:Unset,0`), 2 x 128 at 48 kHz, APC Key 25 in use. The log reads `playback: capture none, playback hw:A4,0`, the first block came 34 ms after the control thread was ready. Ten minutes (609 s) with 20 loops, synth chords and dial sweeps: 0 xruns, 0 late synth blocks, 0 skipped frames, output latency 5.0 to 5.3 ms, audio core at most 4 % busy by telemetry, 47998.5 samples a second by the host's clock (-31 ppm). The five kits peak at the Scarlett within 0.2 dB of the duplex run except psytrance, 0.7 dB louder. A PCM5102 and a Codec Zero were not on the bench.
+
+<a id="arm-lead-pi4-2026-12-22"></a>
+## First loop length and the arm lead on the Pi 4, 2026-12-22 (archive#arm-lead-pi4-2026-12-22)
+
+dcb00366 (ADR-140), 2 x 128, 40 first loops of 0.5, 0.73, 1 and 2 s, presses sent over the wired link and timed at the sender. Loop length minus the time between the two presses: median 0.12 ms, lowest -0.10 ms, highest 1.37 ms. `arm_lead` read -63 samples, the clamp, in 25 of the 40; every take off by more than 0.2 ms is one of them, and the takes with a free lead are within 0.1 ms. The capture reaches the block about a millisecond after it was sampled, so a press handled at the top of a block often belongs after that block's last sample. Arming such a take one or two blocks later, by its press time, would remove the error without adding delay. On the same build: round trip by sound 8.71 ms, all 14 early and late stops at the right length, a loop erased by a 1.3 s hold plays again after SHIFT+PLAY, 0 xruns.
