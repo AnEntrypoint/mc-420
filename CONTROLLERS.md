@@ -445,6 +445,113 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 18 ch 1 | absolute pitch |
 | all | cc 19 ch 1 | LP slope |
 
+## M-VAVE SMK-37 PRO
+
+- USB id: 4353:b64b
+- card name match: SMK-37|SMK37
+- port: 0
+- layout: SMK-37 PRO and ELITE over USB and Bluetooth, factory preset: keys, knobs = FX slots, fader 4 picks what the pads do (drums, loopers 1-16, perform, arrange, sound)
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 0-127 ch 1 | keys 0-127 |
+| 1 | note 36 ch 10 | key 48 |
+| 2 | note 36 ch 10 | looper 1 |
+| 3 | note 36 ch 10 | looper 17 |
+| 4 | note 36 ch 10 | preset 1 |
+| 5 | note 36 ch 10 | Dub FX bank |
+| 1 | note 37 ch 10 | key 49 |
+| 2 | note 37 ch 10 | looper 2 |
+| 3 | note 37 ch 10 | looper 18 |
+| 4 | note 37 ch 10 | preset 3 |
+| 5 | note 37 ch 10 | Guitar FX bank |
+| 1 | note 38 ch 10 | key 50 |
+| 2 | note 38 ch 10 | looper 3 |
+| 3 | note 38 ch 10 | looper 19 |
+| 4 | note 38 ch 10 | preset 5 |
+| 5 | note 38 ch 10 | LofiFx / granulator |
+| 1 | note 39 ch 10 | key 51 |
+| 2 | note 39 ch 10 | looper 4 |
+| 3 | note 39 ch 10 | looper 20 |
+| 4 | note 39 ch 10 | preset 7 |
+| 5 | note 39 ch 10 | gate mod |
+| 1 | note 44 ch 10 | key 52 |
+| 2 | note 44 ch 10 | looper 5 |
+| 3 | note 44 ch 10 | stop all |
+| 4 | note 44 ch 10 | preset 9 |
+| 5 | note 44 ch 10 | stop all |
+| 1 | note 45 ch 10 | key 53 |
+| 2 | note 45 ch 10 | looper 6 |
+| 3 | note 45 ch 10 | live pitch engage |
+| 4 | note 45 ch 10 | sample rec |
+| 5 | note 45 ch 10 | quant mode |
+| 1 | note 46 ch 10 | key 54 |
+| 2 | note 46 ch 10 | looper 7 |
+| 3 | note 46 ch 10 | clear all |
+| 4 | note 46 ch 10 | clear all |
+| 5 | note 46 ch 10 | clear all |
+| 1 | note 47 ch 10 | key 55 |
+| 2 | note 47 ch 10 | looper 8 |
+| 3 | note 47 ch 10 | SHIFT |
+| 4 | note 47 ch 10 | SHIFT |
+| 5 | note 47 ch 10 | SHIFT |
+| 1 | note 40 ch 10 | key 56 |
+| 2 | note 40 ch 10 | looper 9 |
+| 3 | note 40 ch 10 | microrepeat 1/1 |
+| 4 | note 40 ch 10 | preset 2 |
+| 5 | note 40 ch 10 | play mode |
+| 1 | note 41 ch 10 | key 57 |
+| 2 | note 41 ch 10 | looper 10 |
+| 3 | note 41 ch 10 | microrepeat 1/2 |
+| 4 | note 41 ch 10 | preset 4 |
+| 5 | note 41 ch 10 | parameters |
+| 1 | note 42 ch 10 | key 58 |
+| 2 | note 42 ch 10 | looper 11 |
+| 3 | note 42 ch 10 | microrepeat 1/4 |
+| 4 | note 42 ch 10 | preset 6 |
+| 5 | note 42 ch 10 | input 1 route |
+| 1 | note 43 ch 10 | key 59 |
+| 2 | note 43 ch 10 | looper 12 |
+| 3 | note 43 ch 10 | microrepeat 1/8 |
+| 4 | note 43 ch 10 | preset 8 |
+| 5 | note 43 ch 10 | input 2 route |
+| 1 | note 48 ch 10 | key 60 |
+| 2 | note 48 ch 10 | looper 13 |
+| 3 | note 48 ch 10 | microrepeat 1/16 |
+| 4 | note 48 ch 10 | preset 10 |
+| 5 | note 48 ch 10 | metronome / shuffle 1 |
+| 1 | note 49 ch 10 | key 61 |
+| 2 | note 49 ch 10 | looper 14 |
+| 3 | note 49 ch 10 | half speed |
+| 4 | note 49 ch 10 | drum rec |
+| 5 | note 49 ch 10 | shuffle 2 |
+| 1 | note 50 ch 10 | key 62 |
+| 2 | note 50 ch 10 | looper 15 |
+| 3 | note 50 ch 10 | double speed |
+| 4 | note 50 ch 10 | tap tempo |
+| 5 | note 50 ch 10 | shuffle 3 |
+| 1 | note 51 ch 10 | key 63 |
+| 2 | note 51 ch 10 | looper 16 |
+| 3 | note 51 ch 10 | save to USB |
+| 4 | note 51 ch 10 | KO start/stop |
+| 5 | note 51 ch 10 | shuffle 4 |
+| all | cc 48 ch 6 | FX slot 1 |
+| all | cc 49 ch 6 | FX slot 2 |
+| all | cc 50 ch 6 | FX slot 3 |
+| all | cc 51 ch 6 | FX slot 4 |
+| all | cc 52 ch 6 | FX slot 5 |
+| all | cc 53 ch 6 | FX slot 6 |
+| all | cc 54 ch 6 | FX slot 7 |
+| all | cc 55 ch 6 | FX slot 8 |
+| all | cc 64 ch any | sustain |
+| all | cc 65 ch 1 | synth modulation |
+| all | cc 66 ch 1 | LP slope |
+| all | cc 67 ch 1 | pad page 1-5 by position |
+| all | pitch bend ch any | absolute pitch |
+| all | cc 1 ch any | synth modulation |
+
 ## LPD8
 
 - USB id: 09e8:0075
