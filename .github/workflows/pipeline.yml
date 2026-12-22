@@ -31,6 +31,7 @@ jobs:
       lv2: ${{ steps.decide.outputs.lv2 }}
       lv2dev: ${{ steps.decide.outputs.lv2dev }}
       image: ${{ steps.decide.outputs.image }}
+      sounding: ${{ steps.decide.outputs.sounding }}
       aloop-key: ${{ steps.keys.outputs.aloop }}
       image-key: ${{ steps.keys.outputs.image }}
       toolchain: ${{ steps.keys.outputs.toolchain_alpine }}
@@ -560,9 +561,12 @@ jobs:
       !cancelled() && needs.plan.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
     uses: ./.github/workflows/portal-instrument.yml
+    with:
+      sounding: ${{ needs.plan.outputs.sounding }}
     permissions:
       contents: read
       actions: read
+      packages: write
 
   budget:
     needs: [plan, aloop, lv2]
