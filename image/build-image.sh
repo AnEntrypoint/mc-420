@@ -14,6 +14,7 @@ WORK="$(mktemp -d)"
 trap 'sudo umount "$WORK/opi-root-mnt" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 . "$HERE/lib-boot-tree.sh"
+. "$HERE/pack-apkovl.sh"
 
 echo "[image] aloop Alpine $ALPINE_VERSION $ARCH BOARD=$BOARD -> $OUT (${IMG_MB} MiB, diskless FAT32)"
 

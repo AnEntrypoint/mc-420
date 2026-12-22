@@ -30,6 +30,11 @@ on:
       - 'src/control/control_bind.h'
       - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
+      - 'image/sound-first.sh'
+      - 'image/pack-apkovl.sh'
+      - 'image/lib-boot-tree.sh'
+      - 'test/sound-first/**'
+      - 'test/pack-apkovl/**'
       - '.github/workflows/device-agnostic.yml'
   pull_request:
     paths:
@@ -60,6 +65,11 @@ on:
       - 'src/control/control_bind.h'
       - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
+      - 'image/sound-first.sh'
+      - 'image/pack-apkovl.sh'
+      - 'image/lib-boot-tree.sh'
+      - 'test/sound-first/**'
+      - 'test/pack-apkovl/**'
       - '.github/workflows/device-agnostic.yml'
   workflow_dispatch:
 
@@ -115,6 +125,9 @@ jobs:
 
       - name: Sound starts before networking and sshd in the image
         run: sh test/sound-first/run.sh
+
+      - name: The overlay holds every file once, with programs executable
+        run: sh test/pack-apkovl/run.sh
 
       - name: Remembered math equals libm and fmod bit for bit
         run: sh test/remembered-math/run.sh

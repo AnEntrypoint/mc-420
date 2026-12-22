@@ -12,6 +12,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 . "$HERE/lib-boot-tree.sh"
+. "$HERE/pack-apkovl.sh"
 
 echo "[netboot] aloop Alpine $ALPINE_VERSION $ARCH -> $OUT/ (TFTP netboot root)"
 
@@ -34,16 +35,7 @@ IFACE
 ln -sf /etc/init.d/networking "$NBOVL/etc/runlevels/default/networking" 2>/dev/null \
   || : > "$NBOVL/etc/runlevels/default/networking"
 NBOVL_TAR="$WORK/nbovl.tar"
-( cd "$NBOVL" && tar -cf "$NBOVL_TAR" . )
-_nb_exec_paths="./opt/aloop/autoap.sh ./opt/aloop/usb-automount.sh \
-    $(cd "$NBOVL" && find etc/local.d -type f -name '*.start' | sed 's|^|./|') \
-    ./etc/init.d/aloop ./etc/init.d/autoap \
-    $(cd "$NBOVL" && find usr/sbin -type f 2>/dev/null | sed 's|^|./|') \
-    $(cd "$NBOVL" && find opt/aloop/test -type f -name '*.sh' 2>/dev/null | sed 's|^|./|')"
-if [ -f "$NBOVL/opt/aloop/aloop" ]; then
-  _nb_exec_paths="./opt/aloop/aloop $_nb_exec_paths"
-fi
-( cd "$NBOVL" && tar --mode='+x' -rf "$NBOVL_TAR" $_nb_exec_paths )
+pack_apkovl "$NBOVL" "$NBOVL_TAR"
 gzip -f "$NBOVL_TAR"
 mv "$NBOVL_TAR.gz" "$BOOT/aloop.apkovl.tar.gz"
 

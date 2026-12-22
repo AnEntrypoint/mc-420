@@ -5,6 +5,7 @@ IMG="${1:?usage: validate-image.sh <image>}"
 BOARD="${BOARD:-pi4}"
 FAIL=0
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/sound-first.sh"
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/pack-apkovl.sh"
 board_supports_usb_gadget() {
   case "$1" in
     pi4|pi-cm4|pi-zero2) return 0 ;;
@@ -37,6 +38,7 @@ validate_apkovl() {
            etc/runlevels/default/aloop etc/runlevels/boot/loopback; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
+  apkovl_packed_twice "$APKOVL_PATH" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"
   _wait=$(sound_waits_for_network "$APKOVL_PATH") && bad "apkovl: $_wait" || ok "apkovl: aloop starts before networking and sshd"
   if echo "$INV" | grep -q 'opt/aloop/aloop$'; then
     ok "apkovl: aloop binary present"
