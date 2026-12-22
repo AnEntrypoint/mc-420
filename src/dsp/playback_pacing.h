@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 namespace aloop {
 
@@ -75,7 +76,8 @@ public:
         ++m_block;
         const int stall = xrun ? std::max(lateFrames, m_gate) : lateFrames;
         if (stall + m_period > m_floor) noteStall(levelOf(coverFrames(stall)));
-        const int needed = storming() ? m_ceiling : std::min(m_comfort, recurringNeedFrames(kComfortRecurrences, m_comfortBlocks));
+        if (m_block >= m_rescanBlock) rescanNeeded();
+        const int needed = m_needed;
         if (m_gate < needed) {
             m_gate = needed;
             m_blocksAbove = 0;
@@ -90,6 +92,7 @@ public:
 private:
     static constexpr int kLevels = 32;
     static constexpr long long kNever = -(1LL << 60);
+    static constexpr long long kNoAgeOut = std::numeric_limits<long long>::max();
 
     using Level = std::array<long long, kStormRecurrences>;
     static constexpr Level kQuiet{kNever, kNever, kNever, kNever};
@@ -106,6 +109,24 @@ private:
         m_stallLevel = level;
         m_levelBeforeStall = m_levels[level];
         m_levels[level] = Level{m_block, m_levelBeforeStall[0], m_levelBeforeStall[1], m_levelBeforeStall[2]};
+        m_rescanBlock = m_block;
+    }
+
+    void rescanNeeded() {
+        m_needed = storming() ? m_ceiling : std::min(m_comfort, recurringNeedFrames(kComfortRecurrences, m_comfortBlocks));
+        m_rescanBlock = nextAgeOutBlock();
+    }
+
+    long long nextAgeOutBlock() const {
+        long long next = kNoAgeOut;
+        const int stormLevel = levelOf(std::min(kStormStallFrames, m_ceiling));
+        for (int level = 0; level < kLevels; ++level) {
+            for (const long long at : m_levels[level]) {
+                if (at + m_comfortBlocks > m_block) next = std::min(next, at + m_comfortBlocks);
+                if (level >= stormLevel && at + m_stormBlocks > m_block) next = std::min(next, at + m_stormBlocks);
+            }
+        }
+        return next;
     }
 
     bool storming() const {
@@ -141,6 +162,8 @@ private:
     long long m_stallBlock = kNever;
     long long m_block = 0;
     long long m_blocksAbove = 0;
+    int m_needed = 0;
+    long long m_rescanBlock = 0;
 };
 
 inline int captureLateFrames(int backlogFrames, int blockFrames, int periodFrames, int pacedFrames) {
