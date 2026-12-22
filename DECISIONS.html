@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e3647623a02b46fe18a78216ac19f806879e2330">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=11871d2b954b481a9d8c668e820d6a5110c66cbf">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -1994,6 +1994,14 @@ rule is live on the device only after a hardware witness.</p>
 </table>
 
 <p>Earlier jams showed no growth because the rig’s host slack hid late blocks and its ring was 256 frames; <code class="language-plaintext highlighter-rouge">KO_PERIODS</code> is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.</p>
+
+<h2 id="landing-of-rank-11-v5-confirmed-row-closed-2026-12-22-row-defect-piano-low-a1-tau-sensitive">Landing of rank 11 v5 confirmed, row closed, 2026-12-22 (row defect-piano-low-a1-tau-sensitive)</h2>
+
+<ul>
+  <li>On 4d771ac2 all four landing workflows are green: test-pitch-tracker 50952559215, build-lv2 50952559262, pitch-2093-render 50952559240 (all five legs) and ceiling-dedup 50952559426. ceiling-dedup issues no verdict: its baseline is anchored to an older tracker, so it compiles nothing and only records the stale baseline.</li>
+  <li>Step times on 4d771ac2, codegen plus C++ build, each under <code class="language-plaintext highlighter-rouge">-t 600</code>: test-pitch-tracker base 40 s, corr-tau-0.02 58 s, coarse-gate 57 s, floor-50 58 s, corr-tau-0.02-thr-0.80 59 s; pitch-2093-render base 57 s; build-lv2 pitchtracker-lv2 82 s including the bundle.</li>
+  <li>The row is closed: the reference tracker publishes nothing for piano_low_A1 at either tau. It still does not track 55.69 Hz, which is below its 60 Hz grid.</li>
+</ul>
 
 
       </section>

@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Open plans (mirror of gm PRD rows)","url":"https://anentrypoint.github.io/mc-420/plans.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=e3647623a02b46fe18a78216ac19f806879e2330">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=11871d2b954b481a9d8c668e820d6a5110c66cbf">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -152,14 +152,6 @@
       <td>code plus device listen check</td>
       <td>no</td>
       <td>swap filter chain order to low-pass then high-pass</td>
-    </tr>
-    <tr>
-      <td>11</td>
-      <td>defect-piano-low-a1-tau-sensitive</td>
-      <td>v5 floorgateprim ADMIT 2026-12-22 (CI 50950509222) and landed: the tracker publishes 0 instead of the 60.0 Hz floor clamp, so piano_low_A1 is silent at both taus; codegen 52.6 s on arm. Closes when the four landing workflows are green</td>
-      <td>landing workflows</td>
-      <td>yes</td>
-      <td>piano_low_A1 is voiced at corrAtLagVar tau 0.01 and silent at 0.02 on identical input</td>
     </tr>
     <tr>
       <td>12</td>
@@ -491,6 +483,7 @@
 <p>Rows that left the open list; the open rows are the ranked table above. Where a row has more detail, the named doc holds it; otherwise this line is its only record.</p>
 
 <ul>
+  <li><code class="language-plaintext highlighter-rouge">defect-piano-low-a1-tau-sensitive</code> (rank 11): closed 2026-12-22. The flip was the 60.0 Hz floor clamp published as a reading; the tracker now publishes 0 there through one gate on its output (v5, CI 50950509222, landed 4d771ac2, all four landing workflows green). v3 and v4 failed on codegen time because Faust prints the arguments of every named function as text; <code class="language-plaintext highlighter-rouge">select2</code> avoids it. Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">defect-pin-vocal-tenor-137-vs-certified-114</code> (rank 13): closed 2026-12-21, premise refuted. The file is three notes (about 255, 233 and 273 Hz); the 137.5 Hz median comes from the tracker holding the second note through the third (115.4 Hz demoted, 232.4 Hz without demotion); the comb certifies any value from 101.8 to 154.0 Hz on its 0.5 s windows, so 114.18 Hz is no reference. Neither demote candidate compiles: faust -t 600 alarm (CI 50857058505, 50866016823) and runner shutdown inside the 1500 s budget (CI 50900308357). Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">decision-7ms-invariant-peer-present-engaged-figure</code>: closed. Owner decision and live loopback witness for the ~7 ms invariant with a Link peer present. Detail: DECISIONS.md.</li>
   <li><code class="language-plaintext highlighter-rouge">docs-archive-anchor-references-unresolved</code>: closed. AGENTS.md references 58 archive# anchors but the measurements archive defines only 15.</li>
