@@ -22,15 +22,22 @@ struct Meta {
 struct UI {
     std::map<std::string, float*> zones;
     virtual ~UI() {}
+    void remember(const char* label, float* zone)
+    {
+        std::string full(label);
+        zones[full] = zone;
+        size_t slash = full.rfind('/');
+        if (slash != std::string::npos) zones[full.substr(slash + 1)] = zone;
+    }
     void openTabBox(const char*) {}
     void openHorizontalBox(const char*) {}
     void openVerticalBox(const char*) {}
     void closeBox() {}
-    void addButton(const char* label, float* zone) { zones[label] = zone; }
-    void addCheckButton(const char* label, float* zone) { zones[label] = zone; }
-    void addVerticalSlider(const char* label, float* zone, float, float, float, float) { zones[label] = zone; }
-    void addHorizontalSlider(const char* label, float* zone, float, float, float, float) { zones[label] = zone; }
-    void addNumEntry(const char* label, float* zone, float, float, float, float) { zones[label] = zone; }
+    void addButton(const char* label, float* zone) { remember(label, zone); }
+    void addCheckButton(const char* label, float* zone) { remember(label, zone); }
+    void addVerticalSlider(const char* label, float* zone, float, float, float, float) { remember(label, zone); }
+    void addHorizontalSlider(const char* label, float* zone, float, float, float, float) { remember(label, zone); }
+    void addNumEntry(const char* label, float* zone, float, float, float, float) { remember(label, zone); }
     void addHorizontalBargraph(const char*, float*, float, float) {}
     void addVerticalBargraph(const char*, float*, float, float) {}
     void addSoundfile(const char*, const char*, void**) {}
@@ -418,6 +425,11 @@ int microrepeatLongMode(const std::string& side, const std::string& scene)
     int slotInSlice = 0;
     long long mismatchBefore = 0, mismatchAfter = 0, nonFiniteBefore = 0, nonFiniteAfter = 0;
     for (unsigned long long base = 0; base < total; base += kBlock) {
+        if (base == oldWrapAt - kBlock) {
+            std::printf("microrepeat long %s %s: reached sample %llu, the last block before the old int wrap, mismatches %lld, nonfinite %lld\n",
+                        side.c_str(), scene.c_str(), base, mismatchBefore, nonFiniteBefore);
+            std::fflush(stdout);
+        }
         for (int i = 0; i < kBlock; i++) in[i] = 0.3f * (float)(int32_t)stepLcg(noise) / 2147483648.0f;
         float* ip = in;
         float* op = out;
