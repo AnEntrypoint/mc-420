@@ -65,7 +65,7 @@ jobs:
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n guitar-lofi-fx-lv2 -D dl/lv2/guitar-lofi-fx-lv2 || echo "no guitar-lofi-fx-lv2 artifact yet"
           mkdir -p dl/delayverb
           [ -n "$LV2_RUN" ] && gh run download "$LV2_RUN" -n delayverb-lv2 -D dl/delayverb || echo "no delayverb-lv2 artifact yet"
-          RT_RUN=$(gh run list --workflow build-rt-kernel.yml --status success \
+          RT_RUN=$(gh run list --workflow build-rt-kernel.yml --branch main --status success \
                     --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
           mkdir -p dl/rt-boot
           [ -n "$RT_RUN" ] && gh run download "$RT_RUN" -n rt-boot-rpi -D dl/rt-boot || echo "no rt-boot-rpi artifact yet -- stock kernel"
