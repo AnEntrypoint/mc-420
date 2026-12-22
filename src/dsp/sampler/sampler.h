@@ -97,6 +97,7 @@ public:
         m_filterSustainLevel = 1.0f;
         m_filterReleaseMs    = 0.0f;
         _recomputeFilterEngaged();
+        _rebuildFilterAlphaTable();
 
         m_granOn         = false;
         m_grainMs        = 60.0f;
@@ -108,7 +109,7 @@ public:
         m_envShape       = 0.0f;
         _recomputeGrainGainComp();
         _rebuildGrainWindowLut();
-        for (int g = 0; g < MAX_GRAINS; g++) m_grains[g].active = false;
+        for (int g = 0; g < MAX_GRAINS; g++) { m_grains[g].active = false; m_grains[g].winSlot = 0; }
         for (int v = 0; v < VOICES; v++) { m_voice[v].grainAccum = 0.0; m_voice[v].grainCount = 0; }
     }
 
@@ -138,7 +139,12 @@ public:
     uint32_t presetStoreLastUs() const { return m_presetStoreLastUs.load(std::memory_order_relaxed); }
     uint32_t presetStoreMaxBlockUs() const { return m_presetStoreMaxBlockUs.load(std::memory_order_relaxed); }
 
-    void setSampleRate(float sr) { if (sr > 0.0f) m_sr = sr; }
+    void setSampleRate(float sr)
+    {
+        if (sr <= 0.0f) return;
+        m_sr = sr;
+        _rebuildFilterAlphaTable();
+    }
 
     bool chromaticLoaded() const { return m_chromLoaded; }
     bool drumLoaded(int keyIdx) const
@@ -202,14 +208,31 @@ public:
     void feedLiveGrainSource(const int *in, int n)
     {
         if (m_grainFreeze > 0.5f) return;
-        for (int i = 0; i < n; i++) {
-            m_grainLiveRing[m_grainLiveWrite] = _clip16(in[i]);
-            m_grainLiveWrite = (m_grainLiveWrite + 1) & (kGrainLiveRingSpan - 1);
+        int write = m_grainLiveWrite;
+        for (int i = 0; i < n;) {
+            const int room = kGrainLiveRingSpan - write;
+            const int run = n - i < room ? n - i : room;
+            short *dst = m_grainLiveRing + write;
+            const int *src = in + i;
+            for (int k = 0; k < run; k++) dst[k] = _clip16(src[k]);
+            write = (write + run) & (kGrainLiveRingSpan - 1);
+            i += run;
         }
+        m_grainLiveWrite = write;
     }
 
     float grainLiveMix() const { return m_grainLiveMix; }
     float grainToneNorm() const { return m_grainToneNorm; }
+
+    float _cachedGrainToneAlpha()
+    {
+        if (m_grainToneAlphaNorm != m_grainToneNorm || m_grainToneAlphaSr != m_sr) {
+            m_grainToneAlphaNorm = m_grainToneNorm;
+            m_grainToneAlphaSr = m_sr;
+            m_grainToneAlpha = _grainToneAlpha();
+        }
+        return m_grainToneAlpha;
+    }
 
     float _grainToneAlpha() const
     {
@@ -263,6 +286,7 @@ public:
             dst[i] = _grainWindow(winPhase, m_envShape);
         }
         m_grainWinLutLive.store(1 - m_grainWinLutLive.load(std::memory_order_relaxed), std::memory_order_release);
+        m_grainWinLutVersion.fetch_add(1, std::memory_order_release);
     }
 
     void captureBlock(const int *in, int n)
@@ -294,47 +318,11 @@ public:
             }
 
             if (vo.isChrom) {
-                for (int i = 0; i < n; i++) {
-                    if (vo.pos >= (double)(vo.len - 1) && vo.ampPhase != kAdsrRelease && vo.ampPhase != kAdsrIdle) {
-                        vo.ampPhase = kAdsrRelease;
-                        vo.filterPhase = kAdsrRelease;
-                    }
-
-                    float sm = _readInterp(vo.M, vo.len, vo.pos);
-
-                    _advanceEnv(vo.ampPhase, vo.ampLevel, vo.ampAttackStep, vo.ampDecayStep, vo.ampSustainLevel, vo.ampReleaseStep);
-                    if (m_filterEngaged) {
-                        _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
-                        if (vo.filterLevel != vo.filterAlphaLevel) {
-                            vo.filterAlpha = _filterAlpha(_filterCutoffHz(vo.filterLevel));
-                            vo.filterAlphaLevel = vo.filterLevel;
-                        }
-                        float alpha = vo.filterAlpha;
-                        vo.lpState += alpha * (sm - vo.lpState);
-                        sm = vo.lpState;
-                    }
-
-                    inout[i] += (int)(sm * vo.ampLevel * vo.velGain);
-
-                    vo.pos += vo.rate;
-                    if (vo.ampPhase == kAdsrIdle) { vo.active = false; break; }
-                }
+                _renderChromaticVoice(vo, inout, n);
                 continue;
             }
 
-            for (int i = 0; i < n; i++) {
-                if (vo.pos >= (double)(vo.len - 1)) { vo.target = 0.0f; }
-
-                float sm = _readInterp(vo.M, vo.len, vo.pos);
-
-                if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
-                else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
-
-                inout[i] += (int)(sm * vo.gain);
-
-                vo.pos += vo.rate;
-                if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; break; }
-            }
+            _renderOneShotVoice(vo, inout, n);
         }
     }
 
@@ -404,6 +392,25 @@ private:
         return a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
     }
 
+    static const int kFilterAlphaSteps = 1024;
+
+    void _rebuildFilterAlphaTable()
+    {
+        for (int i = 0; i <= kFilterAlphaSteps; i++)
+            m_filterAlphaTable[i] = _filterAlpha(_filterCutoffHz((float)i / (float)kFilterAlphaSteps));
+    }
+
+    float _filterAlphaAt(float envLevel) const
+    {
+        float x = envLevel * (float)kFilterAlphaSteps;
+        if (x < 0.0f) x = 0.0f;
+        if (x > (float)kFilterAlphaSteps) x = (float)kFilterAlphaSteps;
+        int i = (int)x;
+        if (i > kFilterAlphaSteps - 1) i = kFilterAlphaSteps - 1;
+        const float frac = x - (float)i;
+        return m_filterAlphaTable[i] + frac * (m_filterAlphaTable[i + 1] - m_filterAlphaTable[i]);
+    }
+
     struct Voice {
         float grainLpState = 0.0f;
         float grainLpState2 = 0.0f;
@@ -458,54 +465,171 @@ private:
         double rate;
         int    lifeSamples;
         int    lifePos;
-        float  win[kWindowLutSize];
+        int    winSlot;
     };
+
+    struct SourceReader {
+        const short *flat;
+        const PoolTrack *track;
+        int origin;
+        int len;
+        int slot = -1;
+        const float *chunk = nullptr;
+
+        SourceReader(const SampleSrc &src, int length) : flat(src.flat), track(src.track), origin(src.origin), len(length) {}
+
+        float at(int i) { return flat ? (float)flat[i] : track->read(origin + i); }
+
+        bool chunkTaps(int first, float *out)
+        {
+            const int phys = origin + first;
+            const int sl = phys >> SamplePool::kChunkShift;
+            if (sl != ((phys + 3) >> SamplePool::kChunkShift)) return false;
+            if (sl != slot) { slot = sl; chunk = track->chunkAt(sl); }
+            if (!chunk) { out[0] = out[1] = out[2] = out[3] = 0.0f; return true; }
+            const float *p = chunk + (phys & SamplePool::kChunkMask);
+            out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; out[3] = p[3];
+            return true;
+        }
+
+        bool chunkPair(int first, float &a, float &b)
+        {
+            const int phys = origin + first;
+            const int sl = phys >> SamplePool::kChunkShift;
+            if (sl != ((phys + 1) >> SamplePool::kChunkShift)) return false;
+            if (sl != slot) { slot = sl; chunk = track->chunkAt(sl); }
+            if (!chunk) { a = b = 0.0f; return true; }
+            const float *p = chunk + (phys & SamplePool::kChunkMask);
+            a = p[0]; b = p[1];
+            return true;
+        }
+
+        float linear(double pos)
+        {
+            if (len <= 0) return 0.0f;
+            if (pos < 0.0) pos = 0.0;
+            const int i0 = (int)pos;
+            if (i0 >= len) return 0.0f;
+            float frac = (float)(pos - (double)i0);
+            if (frac < 0.0f) frac = 0.0f;
+            float a, b;
+            if (i0 + 1 < len) {
+                if (flat) { a = (float)flat[i0]; b = (float)flat[i0 + 1]; }
+                else if (!chunkPair(i0, a, b)) { a = at(i0); b = at(i0 + 1); }
+            } else {
+                a = b = at(i0);
+            }
+            return a * (1.0f - frac) + b * frac;
+        }
+
+        float cubic(double pos)
+        {
+            if (len <= 0) return 0.0f;
+            if (pos < 0.0) pos = 0.0;
+            const int i1 = (int)pos;
+            if (i1 >= len) return 0.0f;
+            float frac = (float)(pos - (double)i1);
+            if (frac < 0.0f) frac = 0.0f;
+            float s[4];
+            if (i1 >= 1 && i1 + 2 < len) {
+                if (flat) {
+                    const short *p = flat + i1 - 1;
+                    s[0] = (float)p[0]; s[1] = (float)p[1]; s[2] = (float)p[2]; s[3] = (float)p[3];
+                } else if (!chunkTaps(i1 - 1, s)) {
+                    s[0] = at(i1 - 1); s[1] = at(i1); s[2] = at(i1 + 1); s[3] = at(i1 + 2);
+                }
+            } else {
+                const int i0 = (i1 > 0) ? i1 - 1 : 0;
+                const int i2 = (i1 + 1 < len) ? i1 + 1 : i1;
+                const int i3 = (i1 + 2 < len) ? i1 + 2 : i2;
+                s[0] = at(i0); s[1] = at(i1); s[2] = at(i2); s[3] = at(i3);
+            }
+            const float c1 = frac * (-0.5f + frac * (1.0f - 0.5f * frac));
+            const float c2 = 1.0f + frac * frac * (1.5f * frac - 2.5f);
+            const float c3 = frac * (0.5f + frac * (2.0f - 1.5f * frac));
+            const float c4 = 0.5f * frac * frac * (frac - 1.0f);
+            return s[0] * c1 + s[1] * c2 + s[2] * c3 + s[3] * c4;
+        }
+    };
+
+    void _renderChromaticVoice(Voice &vo, int *inout, int n)
+    {
+        SourceReader reader(vo.M, vo.len);
+        const double last = (double)(vo.len - 1);
+        for (int i = 0; i < n; i++) {
+            if (vo.pos >= last && vo.ampPhase != kAdsrRelease && vo.ampPhase != kAdsrIdle) {
+                vo.ampPhase = kAdsrRelease;
+                vo.filterPhase = kAdsrRelease;
+            }
+
+            float sm = reader.linear(vo.pos);
+
+            _advanceEnv(vo.ampPhase, vo.ampLevel, vo.ampAttackStep, vo.ampDecayStep, vo.ampSustainLevel, vo.ampReleaseStep);
+            if (m_filterEngaged) {
+                _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
+                if (vo.filterLevel != vo.filterAlphaLevel) {
+                    vo.filterAlpha = _filterAlphaAt(vo.filterLevel);
+                    vo.filterAlphaLevel = vo.filterLevel;
+                }
+                vo.lpState += vo.filterAlpha * (sm - vo.lpState);
+                sm = vo.lpState;
+            }
+
+            inout[i] += (int)(sm * vo.ampLevel * vo.velGain);
+
+            vo.pos += vo.rate;
+            if (vo.ampPhase == kAdsrIdle) { vo.active = false; return; }
+        }
+    }
+
+    int _steadyOneShotRun(const Voice &vo, int remaining) const
+    {
+        if (vo.gain != vo.target || vo.target <= 0.0f || vo.rate != 1.0 || !vo.M.track) return 0;
+        const int idx = (int)vo.pos;
+        int run = vo.len - 1 - idx;
+        if (run > remaining) run = remaining;
+        if (run <= 0) return 0;
+        const int phys = vo.M.origin + idx;
+        const int chunkLeft = SamplePool::kChunkSamples - (phys & SamplePool::kChunkMask);
+        return run < chunkLeft ? run : chunkLeft;
+    }
+
+    void _renderOneShotVoice(Voice &vo, int *inout, int n)
+    {
+        SourceReader reader(vo.M, vo.len);
+        for (int i = 0; i < n;) {
+            const int run = _steadyOneShotRun(vo, n - i);
+            if (run > 0) {
+                const int phys = vo.M.origin + (int)vo.pos;
+                const float *chunk = vo.M.track->chunkAt(phys >> SamplePool::kChunkShift);
+                if (chunk) {
+                    const float *src = chunk + (phys & SamplePool::kChunkMask);
+                    const float g = vo.gain;
+                    for (int k = 0; k < run; k++) inout[i + k] += (int)(src[k] * g);
+                }
+                vo.pos += (double)run;
+                i += run;
+                continue;
+            }
+
+            if (vo.pos >= (double)(vo.len - 1)) { vo.target = 0.0f; }
+
+            float sm = reader.linear(vo.pos);
+
+            if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
+            else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
+
+            inout[i] += (int)(sm * vo.gain);
+
+            vo.pos += vo.rate;
+            if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
+            i++;
+        }
+    }
 
     static short _clip16(int v)
     {
         return v > 32767 ? 32767 : (v < -32768 ? -32768 : (short)v);
-    }
-
-    static float _readInterp(const SampleSrc &buf, int len, double pos)
-    {
-        if (len <= 0) return 0.0f;
-        if (pos < 0.0) pos = 0.0;
-        int i0 = (int)pos;
-        if (i0 >= len) return 0.0f;
-        int i1 = (i0 + 1 < len) ? i0 + 1 : i0;
-        float frac = (float)(pos - (double)i0);
-        if (frac < 0.0f) frac = 0.0f;
-        return buf.at(i0) * (1.0f - frac) + buf.at(i1) * frac;
-    }
-
-    static float _readInterpCubic(const SampleSrc &buf, int len, double pos)
-    {
-        if (len <= 0) return 0.0f;
-        if (pos < 0.0) pos = 0.0;
-        int i1 = (int)pos;
-        if (i1 >= len) return 0.0f;
-        int i0 = (i1 > 0) ? i1 - 1 : 0;
-        int i2 = (i1 + 1 < len) ? i1 + 1 : i1;
-        int i3 = (i1 + 2 < len) ? i1 + 2 : i2;
-        float frac = (float)(pos - (double)i1);
-        if (frac < 0.0f) frac = 0.0f;
-        float s0 = buf.at(i0), s1 = buf.at(i1), s2 = buf.at(i2), s3 = buf.at(i3);
-        float c1 = frac * (-0.5f + frac * (1.0f - 0.5f * frac));
-        float c2 = 1.0f + frac * frac * (1.5f * frac - 2.5f);
-        float c3 = frac * (0.5f + frac * (2.0f - 1.5f * frac));
-        float c4 = 0.5f * frac * frac * (frac - 1.0f);
-        return s0 * c1 + s1 * c2 + s2 * c3 + s3 * c4;
-    }
-
-    static float _lutLookup(const float *table, int size, float phase)
-    {
-        if (phase < 0.0f) phase = 0.0f;
-        if (phase > 1.0f) phase = 1.0f;
-        float idx = phase * (float)(size - 1);
-        int i0 = (int)idx;
-        int i1 = (i0 + 1 < size) ? i0 + 1 : i0;
-        float frac = idx - (float)i0;
-        return table[i0] * (1.0f - frac) + table[i1] * frac;
     }
 
     float _randBipolar()
@@ -543,20 +667,39 @@ private:
         { kGrainMinorPentatonicCents,  (int)(sizeof(kGrainMinorPentatonicCents) / sizeof(float)) },
     };
 
+    static const int kMaxGrainPitchDegrees = 7;
+
+    void _refreshGrainPitchRatios(float transposeCents)
+    {
+        if (m_grainRatiosValid && transposeCents == m_grainRatiosTranspose) return;
+        for (int mode = 0; mode < kGrainPitchQuantizeCount; mode++) {
+            const GrainPitchDegrees &degrees = kGrainPitchDegreeTable[mode];
+            for (int d = 0; d < degrees.count; d++)
+                m_grainDegreeRatio[mode][d] = pow(2.0, ((double)degrees.cents[d] + (double)transposeCents) / 1200.0);
+        }
+        m_grainTransposeRatio = pow(2.0, (double)transposeCents / 1200.0);
+        m_grainRatiosTranspose = transposeCents;
+        m_grainRatiosValid = true;
+    }
+
     double _grainPitchRatio()
     {
-        const GrainPitchDegrees &degrees =
-            kGrainPitchDegreeTable[m_grainPitchQuantize.load(std::memory_order_relaxed)];
+        const int mode = m_grainPitchQuantize.load(std::memory_order_relaxed);
+        const GrainPitchDegrees &degrees = kGrainPitchDegreeTable[mode];
+        const float transposeCents = m_grainTransposeCents;
         if (degrees.count > 0) {
             int pick = (int)(_randUnitInterval() * (float)degrees.count);
             if (pick < 0) pick = 0;
             if (pick >= degrees.count) pick = degrees.count - 1;
-            return pow(2.0, ((double)degrees.cents[pick] + (double)m_grainTransposeCents) / 1200.0);
+            _refreshGrainPitchRatios(transposeCents);
+            return m_grainDegreeRatio[mode][pick];
         }
         if (m_pitchSprayCents > 0.0f)
-            return pow(2.0, ((double)(_randTriangular() * m_pitchSprayCents) + (double)m_grainTransposeCents) / 1200.0);
-        if (m_grainTransposeCents != 0.0f)
-            return pow(2.0, (double)m_grainTransposeCents / 1200.0);
+            return pow(2.0, ((double)(_randTriangular() * m_pitchSprayCents) + (double)transposeCents) / 1200.0);
+        if (transposeCents != 0.0f) {
+            _refreshGrainPitchRatios(transposeCents);
+            return m_grainTransposeRatio;
+        }
         return 1.0;
     }
 
@@ -629,18 +772,38 @@ private:
     int _stealMostFinishedGrainSlot() const
     {
         int best = 0;
-        float bestFrac = -1.0f;
+        int64_t bestLived = -1, bestLife = 1;
         for (int g = 0; g < MAX_GRAINS; g++) {
-            float frac = (float)m_grains[g].lifePos / (float)(m_grains[g].lifeSamples > 0 ? m_grains[g].lifeSamples : 1);
-            if (frac > bestFrac) { bestFrac = frac; best = g; }
+            const int64_t lived = m_grains[g].lifePos;
+            const int64_t life = m_grains[g].lifeSamples > 0 ? m_grains[g].lifeSamples : 1;
+            if (lived * bestLife > bestLived * life) { bestLived = lived; bestLife = life; best = g; }
         }
         return best;
+    }
+
+    void _retireGrain(Grain &gr)
+    {
+        if (!gr.active) return;
+        gr.active = false;
+        m_grainWinRefs[gr.winSlot]--;
+    }
+
+    int _currentGrainWindowSlot()
+    {
+        const uint32_t version = m_grainWinLutVersion.load(std::memory_order_acquire);
+        if (m_grainWinCurrent >= 0 && version == m_grainWinSeen) return m_grainWinCurrent;
+        int slot = 0;
+        while (slot < kGrainWindowSnapshots - 1 && m_grainWinRefs[slot] > 0) slot++;
+        memcpy(m_grainWinSnapshots[slot], m_grainWinLutBuf[m_grainWinLutLive.load(std::memory_order_acquire)], sizeof(m_grainWinSnapshots[slot]));
+        m_grainWinCurrent = slot;
+        m_grainWinSeen = version;
+        return slot;
     }
 
     void _killGrainsOwnedByVoice(int vSlot)
     {
         for (int g = 0; g < MAX_GRAINS; g++)
-            if (m_grains[g].active && m_grains[g].voiceSlot == vSlot) m_grains[g].active = false;
+            if (m_grains[g].active && m_grains[g].voiceSlot == vSlot) _retireGrain(m_grains[g]);
         m_voice[vSlot].grainCount = 0;
     }
 
@@ -676,6 +839,7 @@ private:
         Grain &gr = m_grains[slot];
         bool wasActive = gr.active;
         int  oldOwner  = gr.voiceSlot;
+        _retireGrain(gr);
         gr.active = true;
         gr.voiceSlot = vSlot;
         gr.M = vo.M;
@@ -724,14 +888,80 @@ private:
         gr.lifeSamples = _clipGrainLifeToBuffer(gr.pos, gr.rate, gr.len, nominalLifeSamples);
         gr.lifePos = 0;
 
-        memcpy(gr.win, m_grainWinLutBuf[m_grainWinLutLive.load(std::memory_order_acquire)], sizeof(gr.win));
+        gr.winSlot = _currentGrainWindowSlot();
+        m_grainWinRefs[gr.winSlot]++;
     }
+
+    static const int kGranularSpan = 256;
 
     void _renderGranularVoice(int vSlot, int *inout, int n)
     {
+        for (int done = 0; done < n && m_voice[vSlot].active; done += kGranularSpan) {
+            const int span = n - done < kGranularSpan ? n - done : kGranularSpan;
+            _renderGranularSpan(vSlot, inout + done, span);
+        }
+    }
+
+    static float _windowAt(const float *table, float phase)
+    {
+        const float idx = phase * (float)(Grain::kWindowLutSize - 1);
+        int i0 = (int)idx;
+        if (i0 > Grain::kWindowLutSize - 2) i0 = Grain::kWindowLutSize - 2;
+        const float frac = idx - (float)i0;
+        return table[i0] * (1.0f - frac) + table[i0 + 1] * frac;
+    }
+
+    bool _renderGrain(Grain &gr, float *acc, int from, int to)
+    {
+        const float *win = m_grainWinSnapshots[gr.winSlot];
+        const int life = gr.lifeSamples;
+        const float invLife = 1.0f / (float)life;
+        const double rate = gr.rate;
+        const double lenD = (double)gr.len;
+        const double lastD = (double)(gr.len - 1);
+        const bool wrap = gr.wrap;
+        SourceReader reader(gr.M, gr.len);
+        double pos = gr.pos;
+        int lifePos = gr.lifePos;
+        bool alive = true;
+        for (int k = from; k < to; k++) {
+            const float sm = reader.cubic(pos);
+            acc[k] += sm * _windowAt(win, (float)lifePos * invLife);
+            pos += rate;
+            lifePos++;
+            if (wrap) {
+                if (pos < 0.0) pos += lenD;
+                else if (pos >= lenD) pos -= lenD;
+            }
+            if (lifePos >= life || (!wrap && (pos < 0.0 || pos >= lastD))) { alive = false; break; }
+        }
+        gr.pos = pos;
+        gr.lifePos = lifePos;
+        return alive;
+    }
+
+    void _renderVoiceGrains(int vSlot, float *acc, int from, int to)
+    {
+        if (from >= to) return;
         Voice &vo = m_voice[vSlot];
-        bool chrom = vo.isChrom;
-        const float ga = _grainToneAlpha();
+        int gi = 0;
+        while (gi < vo.grainCount) {
+            const int g = vo.grainIdx[gi];
+            if (_renderGrain(m_grains[g], acc, from, to)) {
+                gi++;
+            } else {
+                _retireGrain(m_grains[g]);
+                vo.grainIdx[gi] = vo.grainIdx[--vo.grainCount];
+            }
+        }
+    }
+
+    void _renderGranularSpan(int vSlot, int *inout, int n)
+    {
+        Voice &vo = m_voice[vSlot];
+        const bool chrom = vo.isChrom;
+        const bool filtered = chrom && m_filterEngaged;
+        const float ga = _cachedGrainToneAlpha();
 
         float densityFromVel = 0.4f + 0.6f * vo.velGain;
         double spawnPeriod = (double)m_sr / ((double)m_grainRateHz * (double)densityFromVel);
@@ -746,87 +976,76 @@ private:
         }
         if (vo.grainNextPeriod < 0.0) vo.grainNextPeriod = spawnPeriod;
 
-        for (int i = 0; i < n; i++) {
-            float envLevel;
-            bool  sounding;
+        float acc[kGranularSpan];
+        float envLevel[kGranularSpan];
+        float filterLevel[kGranularSpan];
+        for (int k = 0; k < n; k++) acc[k] = 0.0f;
+
+        int end = n;
+        bool finished = false;
+        int rendered = 0;
+        for (int k = 0; k < n; k++) {
+            bool sounding;
             if (chrom) {
                 _advanceEnv(vo.ampPhase, vo.ampLevel, vo.ampAttackStep, vo.ampDecayStep, vo.ampSustainLevel, vo.ampReleaseStep);
-                if (m_filterEngaged) _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
-                envLevel = vo.ampLevel;
+                if (filtered) _advanceEnv(vo.filterPhase, vo.filterLevel, vo.filterAttackStep, vo.filterDecayStep, vo.filterSustainLevel, vo.filterReleaseStep);
+                envLevel[k] = vo.ampLevel;
+                filterLevel[k] = vo.filterLevel;
                 sounding = (vo.ampPhase != kAdsrIdle);
             } else {
                 if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
                 else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
-                envLevel = vo.gain;
+                envLevel[k] = vo.gain;
+                filterLevel[k] = vo.filterLevel;
                 sounding = (vo.gain > 0.0f || vo.target > 0.0f);
             }
+            if (!sounding) { end = k + 1; finished = true; break; }
 
-            if (sounding) {
-                vo.grainAccum += 1.0;
-                if (vo.grainAccum >= vo.grainNextPeriod) {
-                    vo.grainAccum -= vo.grainNextPeriod;
-                    _spawnGrain(vSlot, vo.pos);
-                    float jitter = 1.0f + kGrainTimingJitterAmt * _randBipolar();
-                    vo.grainNextPeriod = spawnPeriod * (double)jitter;
-                    if (vo.grainNextPeriod < spawnPeriodFloor) vo.grainNextPeriod = spawnPeriodFloor;
-                }
-                vo.pos += vo.rate * (double)m_scanRate;
-                if (vo.pos >= (double)(vo.len - 1)) vo.pos = 0.0;
+            vo.grainAccum += 1.0;
+            if (vo.grainAccum >= vo.grainNextPeriod) {
+                _renderVoiceGrains(vSlot, acc, rendered, k);
+                rendered = k;
+                vo.grainAccum -= vo.grainNextPeriod;
+                _spawnGrain(vSlot, vo.pos);
+                float jitter = 1.0f + kGrainTimingJitterAmt * _randBipolar();
+                vo.grainNextPeriod = spawnPeriod * (double)jitter;
+                if (vo.grainNextPeriod < spawnPeriodFloor) vo.grainNextPeriod = spawnPeriodFloor;
             }
+            vo.pos += vo.rate * (double)m_scanRate;
+            if (vo.pos >= (double)(vo.len - 1)) vo.pos = 0.0;
+        }
+        _renderVoiceGrains(vSlot, acc, rendered, end);
 
-            float mixed = 0.0f;
-            int gi = 0;
-            while (gi < vo.grainCount) {
-                Grain &gr = m_grains[vo.grainIdx[gi]];
-
-                float sm = _readInterpCubic(gr.M, gr.len, gr.pos);
-
-                float phase = (float)gr.lifePos / (float)gr.lifeSamples;
-                float win = _lutLookup(gr.win, Grain::kWindowLutSize, phase);
-
-                mixed += sm * win;
-
-                gr.pos += gr.rate;
-                gr.lifePos++;
-
-                if (gr.wrap) {
-                    if (gr.pos < 0.0) gr.pos += (double)gr.len;
-                    else if (gr.pos >= (double)gr.len) gr.pos -= (double)gr.len;
+        if (filtered) {
+            for (int k = 0; k < end; k++) {
+                if (filterLevel[k] != vo.filterAlphaLevel) {
+                    vo.filterAlpha = _filterAlphaAt(filterLevel[k]);
+                    vo.filterAlphaLevel = filterLevel[k];
                 }
-
-                bool grainDone = (gr.lifePos >= gr.lifeSamples)
-                               || (!gr.wrap && (gr.pos < 0.0 || gr.pos >= (double)(gr.len - 1)));
-                if (grainDone) {
-                    gr.active = false;
-                    vo.grainIdx[gi] = vo.grainIdx[--vo.grainCount];
-                } else {
-                    gi++;
-                }
+                vo.lpState += vo.filterAlpha * (acc[k] - vo.lpState);
+                acc[k] = vo.lpState;
             }
+        }
 
-            if (chrom && m_filterEngaged) {
-                if (vo.filterLevel != vo.filterAlphaLevel) {
-                    vo.filterAlpha = _filterAlpha(_filterCutoffHz(vo.filterLevel));
-                    vo.filterAlphaLevel = vo.filterLevel;
-                }
-                float alpha = vo.filterAlpha;
-                vo.lpState += alpha * (mixed - vo.lpState);
-                mixed = vo.lpState;
+        if (ga >= 1.0f) {
+            if (end > 0) vo.grainLpState = vo.grainLpState2 = acc[end - 1];
+        } else {
+            float s1 = vo.grainLpState, s2 = vo.grainLpState2;
+            for (int k = 0; k < end; k++) {
+                s1 += ga * (acc[k] - s1);
+                s2 += ga * (s1 - s2);
+                acc[k] = s2;
             }
+            vo.grainLpState = s1;
+            vo.grainLpState2 = s2;
+        }
 
-            vo.grainLpState += ga * (mixed - vo.grainLpState);
-            vo.grainLpState2 += ga * (vo.grainLpState - vo.grainLpState2);
-            mixed = vo.grainLpState2;
+        const float outGain = chrom ? vo.velGain * grainGainComp : grainGainComp;
+        for (int k = 0; k < end; k++) inout[k] += (int)(acc[k] * envLevel[k] * outGain);
 
-            float finalGain = chrom ? (envLevel * vo.velGain) : envLevel;
-            inout[i] += (int)(mixed * finalGain * grainGainComp);
-
-            bool done = chrom ? (vo.ampPhase == kAdsrIdle) : (vo.gain <= 0.0f && vo.target == 0.0f);
-            if (done) {
-                _killGrainsOwnedByVoice(vSlot);
-                vo.active = false;
-                break;
-            }
+        if (finished) {
+            _killGrainsOwnedByVoice(vSlot);
+            vo.active = false;
         }
     }
 
@@ -1193,6 +1412,7 @@ private:
     float m_filterSustainLevel;
     float m_filterReleaseMs;
     bool  m_filterEngaged = true;
+    float m_filterAlphaTable[kFilterAlphaSteps + 1] = {};
 
     void _recomputeFilterEngaged()
     {
@@ -1225,6 +1445,19 @@ private:
     float    m_envShape = 0.0f;
     float    m_grainWinLutBuf[2][129] = {{0.0f}, {0.0f}};
     std::atomic<int> m_grainWinLutLive{0};
+    std::atomic<uint32_t> m_grainWinLutVersion{0};
+    static const int kGrainWindowSnapshots = MAX_GRAINS + 1;
+    float    m_grainWinSnapshots[kGrainWindowSnapshots][Grain::kWindowLutSize] = {};
+    int      m_grainWinRefs[kGrainWindowSnapshots] = {};
+    int      m_grainWinCurrent = -1;
+    uint32_t m_grainWinSeen = 0;
+    float    m_grainToneAlphaNorm = -1.0f;
+    float    m_grainToneAlphaSr = 0.0f;
+    float    m_grainToneAlpha = 1.0f;
+    bool     m_grainRatiosValid = false;
+    float    m_grainRatiosTranspose = 0.0f;
+    double   m_grainTransposeRatio = 1.0;
+    double   m_grainDegreeRatio[kGrainPitchQuantizeCount][kMaxGrainPitchDegrees] = {};
     float    m_grainGainComp = 1.0f;
     std::atomic<int> m_grainPitchQuantize{kGrainPitchContinuousSpray};
     int      m_perVoiceGrainBudget = MAX_GRAINS;
