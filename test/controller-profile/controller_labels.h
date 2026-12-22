@@ -16,6 +16,7 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcModWheelCc) return "pitch bend (centre-sprung)";
         if (d1 == kApcAbsolutePitchCc) return "absolute pitch";
         if (d1 == kApcLpSlopeCc) return "LP slope";
+        if (d1 == kApcSynthModulationCc) return "synth modulation";
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) { std::snprintf(buf, sizeof buf, "FX slot %d", k + 1); return buf; }
         std::snprintf(buf, sizeof buf, "cc%d", d1);
         return buf;
@@ -49,6 +50,8 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnStopAllNote: return "stop all";
     case kApcBtnClearAllNote: return "clear all";
     case kApcBtnRec: return "save to USB";
+    case kApcReceiverTransportNote: return "KO start/stop";
+    case kApcTapTempoNote: return "tap tempo";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) { std::snprintf(buf, sizeof buf, "microrepeat 1/%d", 1 << (d1 - 82)); return buf; }
@@ -70,6 +73,7 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcModWheelCc) return "BEND";
         if (d1 == kApcAbsolutePitchCc) return "PITCH";
         if (d1 == kApcLpSlopeCc) return "SLOPE";
+        if (d1 == kApcSynthModulationCc) return "MOD";
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) return "FX" + std::to_string(k + 1);
         return "cc" + std::to_string(d1);
     }
@@ -101,6 +105,8 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnStopAllNote: return "STOP";
     case kApcBtnClearAllNote: return "CLEAR";
     case kApcBtnRec: return "SAVE";
+    case kApcReceiverTransportNote: return "KO";
+    case kApcTapTempoNote: return "TAP";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) return "MR" + std::to_string(1 << (d1 - 82));
@@ -160,6 +166,7 @@ inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
         case Xform::Page: does = row.outFirst ? "page " + std::to_string(row.outFirst) : "toggle page 1/2"; break;
         case Xform::PageNext: does = "next page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
         case Xform::PagePrev: does = "previous page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
+        case Xform::PageFader: does = "pad page 1-" + std::to_string(row.outFirst) + " by position"; break;
         case Xform::OctaveDown: does = "octave down (grid keys)"; break;
         case Xform::OctaveUp: does = "octave up (grid keys)"; break;
         default:

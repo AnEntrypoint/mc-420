@@ -28,7 +28,7 @@ struct ClockTimeline {
 
 class ClockFollower {
 public:
-    enum class Send { Nothing, Tick, RestartAndTick };
+    enum class Send { Nothing, Tick, RestartAndTick, StopAndTick };
 
     static constexpr double kFastestInterval = 2.0 / 3.0;
     static constexpr double kSlowestInterval = 3.0 / 2.0;
@@ -47,7 +47,8 @@ public:
         return (int64_t)std::ceil(std::min(std::max(due, soonest), latest));
     }
 
-    Send due() const {
+    Send due(bool receiversStopped = false) const {
+        if (receiversStopped) return m_playing ? Send::StopAndTick : Send::Tick;
         return (!m_playing || !m_aligned) && floorMod(m_next, kBarPulses) == 0 ? Send::RestartAndTick : Send::Tick;
     }
 
@@ -58,6 +59,7 @@ public:
             m_startPulse = m_next;
             m_restarts++;
         }
+        if (what == Send::StopAndTick) m_playing = false;
         m_next++;
         m_lastMicros = now;
     }

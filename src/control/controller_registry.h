@@ -45,6 +45,8 @@ inline constexpr ControllerProfile kProfiles[] = {
         "keyboard companion: keys, knobs, joystick"),
     makeProfile("MPD218", "09e8:0034", "MPD218", 0, ALOOP_ROWS(kMpd218Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets"),
+    makeProfile("M-VAVE SMK-37 PRO", "4353:b64b", "SMK-37|SMK37", 0, ALOOP_ROWS(kSmk37Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "SMK-37 PRO and ELITE over USB and Bluetooth, factory preset: keys, knobs = FX slots, fader 4 picks what the pads do (drums, loopers 1-16, perform, arrange, sound)"),
     makeProfile("LPD8", "09e8:0075", "LPD8|LPD8 MIDI", 0, ALOOP_ROWS(kLpd8Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "pads loopers 1-8, knobs FX slots"),
     makeProfile("LPD8 mk2", "09e8:004c", "LPD8 mk2", 0, ALOOP_ROWS(kLpd8Mk2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
@@ -297,31 +299,9 @@ inline const ControllerProfile& bluetoothMidiProfile() {
     return p;
 }
 
-struct BleProfileName {
-    const char* advertised;
-    const char* profile;
-};
-
-inline constexpr BleProfileName kBleProfileNames[] = {
-    { "SMK-37 PRO|SMK37 PRO|SMK-37PRO|SMK37PRO", "M-VAVE SMK-37 PRO" },
-    { "SMK-37 MINI|SMK37 MINI|SMK-37MINI|SMK37MINI", "M-VAVE SMK-37 PRO" },
-    { "SMK-37|SMK37", "M-VAVE SMK-37 PRO" },
-};
-
-inline const ControllerProfile* profileNamed(const char* name) {
-    for (const ControllerProfile& p : kProfiles) if (strcmp(p.name, name) == 0) return &p;
-    return nullptr;
-}
-
 inline const ControllerProfile& bleProfileFor(const char* advertised) {
     size_t best = 0;
     const ControllerProfile* found = nullptr;
-    for (const BleProfileName& b : kBleProfileNames) {
-        const size_t len = nameMatchLength(b.advertised, advertised);
-        const ControllerProfile* p = len > best ? profileNamed(b.profile) : nullptr;
-        if (p) { best = len; found = p; }
-    }
-    if (found) return *found;
     for (const ControllerProfile& p : kProfiles) {
         const size_t len = nameMatchLength(p.cardNames, advertised);
         if (len > best) { best = len; found = &p; }

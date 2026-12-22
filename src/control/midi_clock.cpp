@@ -1,4 +1,5 @@
 #include "midi_clock.h"
+#include "receiver_transport.h"
 #include "midi.h"
 
 #include <algorithm>
@@ -156,11 +157,13 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     static constexpr unsigned char kTick[] = { kClockTick };
     static constexpr unsigned char kFirst[] = { kSongPosition, 0, 0, kClockStart, kClockTick };
     static constexpr unsigned char kAgain[] = { kClockStop, kSongPosition, 0, 0, kClockStart, kClockTick };
-    const ClockFollower::Send what = out.follower.due();
+    static constexpr unsigned char kStop[] = { kClockStop, kClockTick };
+    const ClockFollower::Send what = out.follower.due(clockReceiversStopped().load(std::memory_order_relaxed));
     const bool restart = what == ClockFollower::Send::RestartAndTick;
-    const unsigned char* bytes = !restart ? kTick : out.follower.playing() ? kAgain : kFirst;
-    const size_t count = !restart ? sizeof kTick : out.follower.playing() ? sizeof kAgain : sizeof kFirst;
-    const ssize_t wrote = restart && roomIn(out.port) < count ? -EAGAIN : snd_rawmidi_write(out.port, bytes, count);
+    const bool halt = what == ClockFollower::Send::StopAndTick;
+    const unsigned char* bytes = halt ? kStop : !restart ? kTick : out.follower.playing() ? kAgain : kFirst;
+    const size_t count = halt ? sizeof kStop : !restart ? sizeof kTick : out.follower.playing() ? sizeof kAgain : sizeof kFirst;
+    const ssize_t wrote = (restart || halt) && roomIn(out.port) < count ? -EAGAIN : snd_rawmidi_write(out.port, bytes, count);
     if (wrote == -EAGAIN || wrote == -EINTR) {
         g_portFull.fetch_add(1, std::memory_order_relaxed);
         out.retryAt = now + kPortFullRetryMicros;

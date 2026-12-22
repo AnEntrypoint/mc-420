@@ -3,6 +3,8 @@
 
 #include "apc_grid.h"
 #include "controller_profile.h"
+#include "looper_commands.h"
+#include "receiver_transport.h"
 #include "../dsp/audio_thread.h"
 
 #include <cstdint>
@@ -27,6 +29,9 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         }
         if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
         if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
+        if (type == 0xB0 && d1 == kApcSynthModulationCc) { grid.onSynthModulation(d2); return; }
+        if (d1 == kApcTapTempoNote && isNoteType(type)) { if (messagePressed(msg)) grid.onTapTempo(currentPressMicros(), link); return; }
+        if (d1 == kApcReceiverTransportNote && isNoteType(type)) { if (messagePressed(msg)) toggleClockReceivers(); return; }
         if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }
         if (type == 0xB0 && (d1 == 48 || d1 == 49 || d1 == 50 || d1 == 51 || d1 == 53 || d1 == 54 || d1 == 55 || d1 == 57)) {
             grid.onFxKnobCC((int)d1, d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);

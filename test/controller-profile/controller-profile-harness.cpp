@@ -36,7 +36,7 @@ static bool apcHandled(const MidiMsg& m) {
     if (m.channel == kApcKeybedChannel) return isNoteType(m.type);
     if (m.channel != kApcPadChannel) return false;
     if (m.type == kControlChange) {
-        if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc) return true;
+        if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc || m.d1 == kApcSynthModulationCc) return true;
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == m.d1) return true;
         return false;
     }
@@ -44,7 +44,8 @@ static bool apcHandled(const MidiMsg& m) {
     const int d = m.d1;
     if (d < kApcRows * kApcCols) return true;
     const int buttons[] = { kApcBtnShift, kApcLiveLedNote, kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, kApcBtnSampleRec, kApcBtnDrumRec,
-                            kApcBtnStopAllNote, kApcBtnClearAllNote, kApcBtnRec, kApcBtnHalfSpeed, kApcBtnDoubleSpeed, 82, 83, 84, 85, 86 };
+                            kApcBtnStopAllNote, kApcBtnClearAllNote, kApcBtnRec, kApcBtnHalfSpeed, kApcBtnDoubleSpeed, 82, 83, 84, 85, 86,
+                            kApcReceiverTransportNote, kApcTapTempoNote };
     for (int b : buttons) if (b == d) return true;
     return false;
 }
@@ -169,6 +170,9 @@ static MidiMsg releaseOf(const ProfileRow& row) {
 static bool goToPage(ControllerSurface& t, const ControllerProfile& p, int page) {
     MidiMsg o[2];
     for (int step = 0; step < (int)(2 * kMaxProfileRows) && t.page() != page; step++) {
+        for (size_t q = 0; q < p.rowCount; q++) if (p.rows[q].xform == Xform::PageFader)
+            t.map({ kControlChange, (uint8_t)p.rows[q].inChannel, p.rows[q].inFirst, (uint8_t)(pageFaderFirst(page, p.rows[q].outFirst) + kPageFaderHysteresis) }, o);
+        if (t.page() == page) break;
         const ProfileRow* use = nullptr;
         for (size_t q = 0; q < p.rowCount && !use; q++) if (p.rows[q].xform == Xform::Page && p.rows[q].outFirst == page) use = &p.rows[q];
         for (size_t q = 0; q < p.rowCount && !use; q++) {
@@ -252,7 +256,7 @@ static int loopersReachable(const ControllerProfile& p) {
 }
 
 static void gridLayouts() {
-    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW", "Launchkey MK4 DAW", "Launchkey Mini MK4 DAW", "Launchkey MK2 InControl", "Launchkey Mini mk1/mk2 InControl", "Launch Control XL 3 DAW", "FLkey DAW", "Fire", "APC64", "Oxygen Pro DAW", "Code series DAW", "KeyLab mkII DAW" })
+    for (const char* name : { "APC mini", "APC mini mk2", "Launchpad", "Launchpad MK2", "Launchpad X", "Launchpad Mini MK3", "Launchpad Pro", "Launchpad Pro MK3", "Push 2", "Push 1", "APC40 mkII", "APC Key 25 mk2 control", "M-VAVE SMK-37 PRO", "MPD218", "nanoPAD2", "nanoKONTROL2", "Launch Control XL", "X-TOUCH MINI", "Launchkey MK3 DAW", "Launchkey Mini MK3 DAW", "Launchkey MK4 DAW", "Launchkey Mini MK4 DAW", "Launchkey MK2 InControl", "Launchkey Mini mk1/mk2 InControl", "Launch Control XL 3 DAW", "FLkey DAW", "Fire", "APC64", "Oxygen Pro DAW", "Code series DAW", "KeyLab mkII DAW" })
         expect(loopersReachable(byName(name)) == kLooperCount, "all 20 loopers reachable", loopersReachable(byName(name)), 0, name);
     for (const char* name : { "MPK249 / MPK261", "MPD232", "MPD226", "Alesis VI", "MiniLab 3" })
         expect(loopersReachable(byName(name)) >= 8, "at least 8 loopers reachable", loopersReachable(byName(name)), 0, name);
@@ -530,6 +534,67 @@ static void triggerXform() {
     expect(s.map({ kControlChange, 0, 20, 0 }, o) == 0, "a toggle CC's off value is ignored");
 }
 
+static void smk37() {
+    const ControllerProfile& p = byName("M-VAVE SMK-37 PRO");
+    const uint8_t bottom[8] = { 36, 37, 38, 39, 44, 45, 46, 47 }, top[8] = { 40, 41, 42, 43, 48, 49, 50, 51 };
+    const uint8_t faderFor[5] = { 5, 40, 64, 90, 127 };
+    const int wanted[5][16] = {
+        { 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63 },
+        { 2, 3, 4, 5, 10, 11, 12, 13, 18, 19, 20, 21, 26, 27, 28, 29 },
+        { 34, 35, 36, 37, 81, 64, 91, 98, 82, 83, 84, 85, 86, 70, 71, 93 },
+        { 0, 8, 16, 24, 32, 65, 91, 98, 1, 9, 17, 25, 33, 66, 88, 87 },
+        { 67, 68, 69, 7, 81, 6, 91, 98, 30, 38, 14, 22, 15, 23, 31, 39 },
+    };
+    ControllerSurface s(p);
+    MidiMsg out{};
+    bool reached[128] = {};
+    for (int page = 0; page < 5; page++) {
+        expect(mapOne(s, { kControlChange, 0, 67, faderFor[page] }, out) == 0 && s.page() == page + 1, "SMK-37 fader 4 picks the pad page", page, s.page());
+        for (int pad = 0; pad < 16; pad++) {
+            const uint8_t note = pad < 8 ? bottom[pad] : top[pad - 8];
+            const uint8_t ch = page == 0 ? kApcKeybedChannel : kApcPadChannel;
+            const uint8_t velocity = page < 2 ? 33 : 127;
+            expect(mapOne(s, { kNoteOn, 9, note, 33 }, out) == 1 && out.type == kNoteOn && out.channel == ch && out.d1 == wanted[page][pad] && out.d2 == velocity, "SMK-37 pad press", page + 1, pad + 1);
+            expect(mapOne(s, { kNoteOff, 9, note, 0 }, out) == 1 && out.type == kNoteOff && out.channel == ch && out.d1 == wanted[page][pad], "SMK-37 pad release", page + 1, pad + 1);
+            if (page) reached[wanted[page][pad]] = true;
+        }
+    }
+    for (int note = 0; note < 128; note++) {
+        const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
+        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK-37 pad", note);
+    }
+    expect(mapOne(s, { kNoteOn, 9, 47, 100 }, out) == 1 && out.d1 == kApcBtnShift, "SHIFT is held on the sound page");
+    mapOne(s, { kControlChange, 0, 67, 90 }, out);
+    expect(mapOne(s, { kNoteOn, 9, 46, 100 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "PLAY is beside SHIFT on the next page too");
+    expect(mapOne(s, { kNoteOff, 9, 47, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnShift, "SHIFT releases after the page moved");
+    for (int page = 1; page < 5; page++) {
+        const uint8_t edge = (uint8_t)pageFaderFirst(page + 1, 5);
+        mapOne(s, { kControlChange, 0, 67, (uint8_t)(pageFaderFirst(page, 5) + 8) }, out);
+        mapOne(s, { kControlChange, 0, 67, edge }, out);
+        mapOne(s, { kControlChange, 0, 67, (uint8_t)(edge - 1) }, out);
+        mapOne(s, { kControlChange, 0, 67, (uint8_t)(edge + 1) }, out);
+        expect(s.page() == page, "a fader resting on a page edge does not flicker", page, s.page());
+        mapOne(s, { kControlChange, 0, 67, (uint8_t)(edge + kPageFaderHysteresis) }, out);
+        expect(s.page() == page + 1, "past the edge the page turns", page, s.page());
+    }
+    for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 0, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMK-37 keys play their own notes at every octave", k);
+    for (int k = 0; k < 8; k++) expect(mapOne(s, { kControlChange, 5, (uint8_t)(48 + k), 99 }, out) == 1 && out.channel == 0 && out.d1 == fxSlot(k) && out.d2 == 99, "SMK-37 knob is its dial", k);
+    expect(mapOne(s, { kControlChange, 0, 64, 127 }, out) == 1 && out.d1 == kSustainCc && out.d2 == 127, "fader 1 and the pedal are sustain");
+    expect(mapOne(s, { kControlChange, 0, 64, 40 }, out) == 1 && out.d2 == 40, "fader 1 below the middle lets go");
+    expect(mapOne(s, { kControlChange, 0, 65, 50 }, out) == 1 && out.d1 == kApcSynthModulationCc, "fader 2 is synth modulation");
+    expect(mapOne(s, { kControlChange, 0, 66, 50 }, out) == 1 && out.d1 == kApcLpSlopeCc, "fader 3 is LP slope");
+    expect(mapOne(s, { kPitchBend, 0, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc && out.d2 == 64, "pitch wheel bends");
+    expect(mapOne(s, { kControlChange, 0, 1, 0 }, out) == 1 && out.d1 == kApcSynthModulationCc, "the mod wheel at rest never bends the pitch");
+    expect(mapOne(s, { kChannelPressure, 9, 80, 0 }, out) == 0, "pad aftertouch is dropped");
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    expect(profilesForIdentity("4353:b64b", "", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "found by USB id");
+    expect(profilesForIdentity("4353:0001", "SMK-37 Elite", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "found by card name");
+    for (const char* name : { "SMK-37 Pro_BLE", "SMK-37 Elite_BLE" }) expect(&bleProfileFor(name) == &p && blePasskeyByName(name) == 123456, "found by Bluetooth name", 0, 0, name);
+    ControllerSurface again(p);
+    again.resumePage(4);
+    expect(again.page() == 4, "a keyboard that comes back keeps its pad page");
+}
+
 static void printLayouts() {
     std::printf("# Controller layouts\n\n"
         "Generated by `controller-profile-harness --layouts` from `src/control/controller_tables.h` and `src/control/controller_registry.h`; CI fails if this file drifts from the tables.\n\n"
@@ -573,7 +638,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
