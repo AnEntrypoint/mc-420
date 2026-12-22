@@ -42,16 +42,19 @@ jobs:
           "$RUNNER_TEMP/note-sequencer"
 
       - name: The play-mode and parameters buttons, stored patterns and their lights
+        if: ${{ !cancelled() }}
         run: |
           g++ $FLAGS test/play-mode/test.cpp -o "$RUNNER_TEMP/play-mode"
           "$RUNNER_TEMP/play-mode"
 
       - name: Real pads, keys and dials through the grid, the sampler and the lights
+        if: ${{ !cancelled() }}
         run: |
           g++ $FLAGS -Wno-format-truncation -I src/control -I src/storage test/play-grid/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/play-grid"
           "$RUNNER_TEMP/play-grid"
 
-      - name: Sampler and synth notes land on their sample, a drum clear keeps the keys
+      - name: Sampler and synth notes land on their sample, a drum clear keeps the keys, repeats keep two voices, hats choke, held keys are never stolen
+        if: ${{ !cancelled() }}
         run: |
           g++ $FLAGS -I src/dsp test/sequencer-voices/test.cpp src/dsp/sample_pool.cpp -o "$RUNNER_TEMP/sequencer-voices"
           "$RUNNER_TEMP/sequencer-voices"
