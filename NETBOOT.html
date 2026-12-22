@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=ef9abfda02348cd88b0bdc8a86bf27caa8e23fb3">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=59df7814a865f9850f6c6abd0a3d1f7fa6dd07c7">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -264,11 +264,19 @@ waits for <code class="language-plaintext highlighter-rouge">operstate</code> up
 packet at all, so there is nothing whatsoever on the wire and the boot dies silently
 right after <code class="language-plaintext highlighter-rouge">vmlinuz-rpi</code> is delivered — no initramfs DHCP round, no HTTP GET, Pi
 unreachable. <strong>Fix:</strong> the netboot cmdline pins a static
-<code class="language-plaintext highlighter-rouge">ip=&lt;client&gt;::&lt;server&gt;:255.255.255.0:aloop:eth0:off</code>, which the kernel autoconfigures
+<code class="language-plaintext highlighter-rouge">ip=&lt;client&gt;:::255.255.255.0:aloop:eth0:off</code>, which the kernel autoconfigures
 without udhcpc. <code class="language-plaintext highlighter-rouge">build-netboot.sh</code> derives <code class="language-plaintext highlighter-rouge">&lt;client&gt;</code> as <code class="language-plaintext highlighter-rouge">NETBOOT_SERVER</code> with its
 last octet replaced by <code class="language-plaintext highlighter-rouge">.100</code> (<code class="language-plaintext highlighter-rouge">NETBOOT_CLIENT_IP</code> overrides it). Userspace DHCP
 still comes up afterwards from the injected <code class="language-plaintext highlighter-rouge">/etc/network/interfaces</code>, so the Pi
 stays reachable and takes a normal lease.</li>
+  <li><strong>Pi answers ping at <code class="language-plaintext highlighter-rouge">.100</code>, but makes no HTTP request</strong> (Pi 4 <code class="language-plaintext highlighter-rouge">7bec0617</code>, 2026-12-22) —
+the PREEMPT_RT kernel has <code class="language-plaintext highlighter-rouge">CONFIG_IP_PNP=y</code> with the NIC built in, so it applies
+<code class="language-plaintext highlighter-rouge">ip=</code> itself, default route included. Alpine’s <code class="language-plaintext highlighter-rouge">configure_ip()</code> then runs the same
+<code class="language-plaintext highlighter-rouge">ip route add</code>, gets <code class="language-plaintext highlighter-rouge">File exists</code>, and <code class="language-plaintext highlighter-rouge">eend</code> opens the emergency shell, which waits
+on the console for ever. The stock Alpine kernel has no <code class="language-plaintext highlighter-rouge">IP_PNP</code> and never showed it.
+<strong>Fix:</strong> the gateway field of <code class="language-plaintext highlighter-rouge">ip=</code> is empty; everything is fetched from the on-link
+server. <code class="language-plaintext highlighter-rouge">validate-netboot.sh</code> rejects a gateway there. Ping <code class="language-plaintext highlighter-rouge">.100</code> (the pinned
+address), not the DHCP lease, to tell this state from a dead kernel.</li>
   <li><strong>Pi drops off the wired LAN after boot</strong> — the kernel <code class="language-plaintext highlighter-rouge">ip=</code> brings <code class="language-plaintext highlighter-rouge">eth0</code> up only inside
 the <em>initramfs</em>; the aloop overlay manages <code class="language-plaintext highlighter-rouge">wlan0</code> (autoap) but nothing brings
 <code class="language-plaintext highlighter-rouge">eth0</code> back up once userspace starts, so a netbooted Pi became unreachable right
