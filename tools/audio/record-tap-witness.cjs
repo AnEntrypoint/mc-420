@@ -20,7 +20,7 @@ const ensureMode = async (want) => { let s = await state(); if (s.input_recordab
 const clear0 = async () => { await press(2, 1500); await sleep(500); return state(); };
 const ssh = (cmd) => execFileSync("setsid", ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=10", "root@" + HOST, cmd], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const scp = (remote, dest) => execFileSync("setsid", ["scp", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=10", "root@" + HOST + ":" + remote, dest], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-const listClips = () => { try { return ssh("find /media/aloop-usb/aloop-clips -name looper00.wav -print").split("\n").filter(Boolean); } catch (e) { return []; } };
+const listClips = () => { try { return ssh("find /media/aloop-usb/aloop-performances -name looper00.wav -not -path '*/.saving-*' -print").split("\n").filter(Boolean); } catch (e) { return []; } };
 const waitForNewClip = async (before) => { const until = Date.now() + 15000; for (;;) { const now = listClips(); const fresh = now.filter((p) => !before.includes(p)); if (fresh.length) return fresh[fresh.length - 1]; if (Date.now() > until) throw new Error("clip export did not write a WAV"); await sleep(300); } };
 const triggerClip = async () => { await send([0x90, 0x5D, 127]); await sleep(80); await send([0x80, 0x5D, 0]); };
 const scarlettCard = () => { const row = require("fs").readFileSync("/proc/asound/cards", "utf8").split("\n").find((l) => /Scarlett/.test(l)); if (!row) throw new Error("no Scarlett card in /proc/asound/cards"); return row.trim().split(/\s+/)[0]; };

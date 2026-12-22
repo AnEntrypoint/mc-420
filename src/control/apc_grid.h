@@ -8,6 +8,8 @@
 #include "preset_buttons.h"
 #include "input_routing.h"
 #include "../dsp/sampler/sampler.h"
+#include "sampler_sound.h"
+#include "../storage/performance_store.h"
 
 namespace aloop {
 
@@ -104,7 +106,7 @@ constexpr int kFxBankCount = 3;
 constexpr int kApcBtnDubFx    = 67;
 constexpr int kApcBtnGuitarFx = 68;
 constexpr int kApcBtnLofiFx   = 69;
-constexpr int kFxKnobCount = 8;
+constexpr int kFxKnobCount = kSoundDials;
 constexpr int kFxKnobCcNumbers[kFxKnobCount] = { 48, 49, 50, 51, 54, 55, 57, 53 };
 constexpr uint8_t kApcKey25LpSlopeKnobCc = 55;
 constexpr float relativeKnobValue(float v, uint8_t d2) {
@@ -227,6 +229,8 @@ public:
     bool looperIsSidechainSource(int looper) const { return m_looperIsSidechainSource[looper]; }
     bool guitarFxHeldConsumedByLooper() const { return m_guitarFxConsumedByLooperPress; }
 
+    PerformanceControls performanceControls(ParamStore& ps, const Sampler* sampler) const;
+
     bool looperHasContent(int looper) const { return m_looperHasContent[looper]; }
     bool looperPlaying(int looper) const { return m_looperPlaying[looper]; }
     bool looperRecording(int looper) const { return m_looperRecording[looper]; }
@@ -234,21 +238,6 @@ public:
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
 
 private:
-    struct GranularDials {
-        bool dialTouched[kFxKnobCount] = {};
-        float scanRate = 1.0f;
-        float freeze = 0.0f;
-        float transposeCents = 0.0f;
-        float densityHz = 20.0f;
-        float sprayCents = 0.0f;
-        int pitchQuantize = kGranPitchContinuousSprayMode;
-    };
-    struct SamplerSound {
-        Sampler::Envelopes envelopes{};
-        GranularDials granular;
-        float dials[kFxKnobCount] = {};
-        bool granulator = false;
-    };
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void onSynthGesture();

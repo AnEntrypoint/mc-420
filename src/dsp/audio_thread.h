@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "../storage/save_status.h"
 #include "playback_pacing.h"
 
 namespace aloop {
@@ -14,6 +15,7 @@ class  Sampler;
 class  SurgeSynth;
 class  Lv2Host;
 class  UsbRecorder;
+struct PerformanceControls;
 
 struct AudioConfig {
     int sampleRate = 48000;
@@ -156,7 +158,7 @@ public:
         double   createPhaseSamples = 0.0;
         double   imposeAudioSamples = -1.0;
         double   imposeTargetSamples = -1.0;
-        int      clipExportState = 0;
+        SaveStatus save;
         int      gridBeatIndex = -1;
         float    masterLenSamples = 0.0f;
         float    recordedBeats = 0.0f;
@@ -181,7 +183,7 @@ public:
     Telemetry snapshotTelemetryWithoutBeatMark() const;
     int blockSizeSamples() const;
 
-    static void triggerClipExport();
+    static bool savePerformance(const PerformanceControls& controls);
     static void setLatencyTrim(int samples);
     static bool dumpDebugTap(const char* path);
 

@@ -202,6 +202,13 @@ public:
     }
 
     bool empty() const { return _live().empty(); }
+    void shareLiveBank(Bank &out) const { out.shareFrom(_live()); }
+    void shareStateBank(int slot, Bank &out) const
+    {
+        if (stateFilled(slot)) out.shareFrom(m_state[slot]);
+        else out.clear();
+    }
+    void shareStoredDrum(int slot, Clip &out) const { if (_validPresetSlot(slot)) out.shareFrom(m_preset[slot]); }
     bool stateFilled(int slot) const { return _validStateSlot(slot) && (m_stateFilled.load(std::memory_order_acquire) >> slot & 1u); }
     uint32_t stateFilledMask() const { return m_stateFilled.load(std::memory_order_relaxed); }
     uint32_t stateSwitchCount() const { return m_stateSwitches.load(std::memory_order_relaxed); }

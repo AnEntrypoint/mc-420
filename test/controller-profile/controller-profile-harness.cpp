@@ -273,7 +273,7 @@ static void launchpadX() {
     expect(mapOne(s, { kControlChange, 0, 91, 127 }, out) == 1 && out.type == kNoteOn && out.d1 == 64, "top row button 1 is track 1 (live)");
     expect(mapOne(s, { kControlChange, 0, 91, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == 64, "top row release");
     expect(mapOne(s, { kControlChange, 0, 89, 127 }, out) == 1 && out.d1 == 82, "right column top is microrepeat 1");
-    expect(mapOne(s, { kControlChange, 0, 19, 127 }, out) == 1 && out.d1 == kApcBtnRec, "right column bottom is clip export");
+    expect(mapOne(s, { kControlChange, 0, 19, 127 }, out) == 1 && out.d1 == kApcBtnRec, "right column bottom is save to USB");
     expect(mapOne(s, { kNoteOn, 0, 71, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60 && out.d2 == 100, "row 7 col 1 is middle C");
     expect(mapOne(s, { kNoteOn, 0, 81, 100 }, out) == 1 && out.d1 == 65, "row 8 is a fourth up");
     expect(mapOne(s, { kNoteOn, 0, 68, 127 }, out) == 0 && s.octave() == 1, "octave up is internal");
@@ -435,7 +435,7 @@ static void apc40Mk2() {
     expect(mapOne(s, { kNoteOn, 0, 0x60, 127 }, out) == 0 && s.octave() == 1, "APC40 bank right is octave up");
     expect(mapOne(s, { kNoteOn, 0, 0x30, 100 }, out) == 1 && out.d1 == 72, "APC40 keys follow the octave");
     expect(mapOne(s, { kNoteOn, 0, 0x5B, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "APC40 play is clear all, as on the APC Key 25");
-    expect(mapOne(s, { kNoteOn, 0, 0x5D, 127 }, out) == 1 && out.d1 == kApcBtnRec, "APC40 record is clip export");
+    expect(mapOne(s, { kNoteOn, 0, 0x5D, 127 }, out) == 1 && out.d1 == kApcBtnRec, "APC40 record is save to USB");
     expect(mapOne(s, { kNoteOn, 0, 0x66, 127 }, out) == 1 && out.d1 == kApcBtnSampleRec, "APC40 session is sample rec");
     expect(mapOne(s, { kNoteOn, 0, 0x58, 127 }, out) == 1 && out.d1 == kApcBtnGuitarFx, "APC40 sends is the Guitar bank");
     for (int i = 0; i < 8; i++) expect(mapOne(s, { kControlChange, (uint8_t)i, 7, 99 }, out) == 1 && out.d1 == fxSlot(i) && out.d2 == 99, "APC40 fader is its FX slot", i);
@@ -483,7 +483,7 @@ static void launchkeyMk2() {
     expect(mapOne(s, { kControlChange, 15, 102, 127 }, out) == 1 && out.d1 == kApcPadGateMod, "track left is gate mod, held over any page");
     expect(mapOne(s, { kControlChange, 15, 103, 127 }, out) == 1 && out.type == kControlChange && out.d1 == kSustainCc, "track right is sustain");
     expect(mapOne(s, { kControlChange, 15, 115, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "play is clear all");
-    expect(mapOne(s, { kControlChange, 15, 117, 127 }, out) == 1 && out.d1 == kApcBtnRec, "record is clip export");
+    expect(mapOne(s, { kControlChange, 15, 117, 127 }, out) == 1 && out.d1 == kApcBtnRec, "record is save to USB");
     expect(mapOne(s, { kControlChange, 15, 112, 127 }, out) == 1 && out.d1 == kApcBtnHalfSpeed, "rewind is half speed");
     for (int i = 0; i < 8; i++) {
         expect(mapOne(s, { kControlChange, 15, (uint8_t)(21 + i), 70 }, out) == 1 && out.d1 == apcKnob(i), "pot is the APC knob", i);

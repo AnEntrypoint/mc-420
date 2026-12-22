@@ -85,7 +85,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 # Audio thread and ALSA
 
 - `worker()` opens 2 PCMs: the instrument (blocking capture+playback, opened FIRST, ADR-043/044; the control thread reads `activeSampleRate()`, never 48000) and the OTG gadget (`f_uac2`), a PLAYBACK-ONLY best-effort NONBLOCK MIRROR of MASTER, never cue. `Sampler::captureBlock` reads `prevFiltOut`, never `fin`.
-- `Sampler`, `Lv2Host homeFx`, `UsbRecorder`, `ClipExporter` as `worker()` stack locals are used after unwind (SIGSEGV `outside-plugin`); keep them process-lifetime `std::unique_ptr` (`g_*Owner`). Control-written/RT-read buffers (`Sampler::setGrainPatch` 129-float LUT) must be double-buffered release/acquire, never rebuilt in place.
+- `Sampler`, `Lv2Host homeFx`, `UsbRecorder`, `PerformanceStore` as `worker()` stack locals are used after unwind (SIGSEGV `outside-plugin`); keep them process-lifetime `std::unique_ptr` (`g_*Owner`). Control-written/RT-read buffers (`Sampler::setGrainPatch` 129-float LUT) must be double-buffered release/acquire, never rebuilt in place.
 - ENGAGED latch: the `else` branch must write `engagedZone` 0.0, or one mod-wheel touch engages the pitch stage for process life. (archive#engaged-latch)
 - SHIFT (`fx/monitorfold`) fold crossfades `fin` toward `prevLoopSum`, ramped over `kFoldRampSeconds`; its three consumers differ: Faust zones ramped, `freeXposeBuf` RAW `monitorFoldVal > 0.5`, `loopDirectGateNow` one-pole 0.9355 per 64-sample reference block.
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)

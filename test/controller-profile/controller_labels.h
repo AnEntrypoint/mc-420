@@ -48,7 +48,7 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnDoubleSpeed: return "double speed";
     case kApcBtnStopAllNote: return "stop all";
     case kApcBtnClearAllNote: return "clear all";
-    case kApcBtnRec: return "clip export";
+    case kApcBtnRec: return "save to USB";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) { std::snprintf(buf, sizeof buf, "microrepeat 1/%d", 1 << (d1 - 82)); return buf; }
@@ -100,7 +100,7 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnDoubleSpeed: return "2x";
     case kApcBtnStopAllNote: return "STOP";
     case kApcBtnClearAllNote: return "CLEAR";
-    case kApcBtnRec: return "EXPORT";
+    case kApcBtnRec: return "SAVE";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) return "MR" + std::to_string(1 << (d1 - 82));

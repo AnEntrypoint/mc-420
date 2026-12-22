@@ -61,6 +61,28 @@ Storing a state on a button with a drum replaces the drum. A drum is never store
 
 Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.
 
+## REC: save the whole performance to USB
+
+A press of REC with a USB drive fitted saves everything that can be played: the loops, the current sampler, and every sampler state, drum and pause arrangement on the arrangement buttons (ADR-104). Playing goes on as before. A paused loop is saved too. A loop still running on to its length after its stop press is waited for; a loop still being recorded is left out.
+
+| REC light | meaning |
+| --- | --- |
+| blinking red, once a second | saving: the longer it stays lit in each second, the further the save is, in seven steps |
+| steady red for 3 s, and the whole grid green for 1.2 s | saved |
+| fast red blinking for 3 s, and the whole grid red for 1.2 s | failed: no drive, a drive more than half full, nothing to save, or a write error |
+
+A second press during a save does nothing. Each save gets its own folder on the drive:
+
+```
+aloop-performances/20261222-153000-0007/
+  performance.json        tempo, loop positions, buttons
+  loops/                  looperNN.wav (32-bit float, one full cycle at full level), aloop-clips.als, aloop-clips.flp
+  sampler/current/        kit.json, keys.wav, drum-00.wav to drum-24.wav (16-bit)
+  sampler/slot-00/ ...    the same for each arrangement button with a sampler state, or drum.wav for a stored drum
+```
+
+A loop played at another speed than it was recorded at also gets `looperNN-take.wav`, the take as recorded. The date comes from the device clock, which is not set without a network; the four digits at the end count the saves, so they always sort in order. The folder is written under a hidden name and renamed when it is complete, so pulling the drive or the power halfway leaves every earlier save intact.
+
 ## Quant pad 6: exponent list or accept all beats
 
 Pad 6 sits in the bottom row directly under the input pads 14 and 22. It

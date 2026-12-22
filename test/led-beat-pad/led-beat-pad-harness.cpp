@@ -105,7 +105,7 @@ void simulate(const std::vector<Segment>& segs, int64_t blackGapUs, int64_t endU
         const unsigned ms = static_cast<unsigned>(t / 1000);
         leds.refreshBeatPads(ms, grid, c, write);
         if (t >= nextRefresh) {
-            leds.refresh(ms, grid, false, write, nullptr, c, 0, false, false);
+            leds.refresh(ms, grid, false, write, nullptr, c, aloop::SaveStatus{}, false, false);
             nextRefresh = t + 33000;
         }
         const int64_t next = std::min(std::min(aloop::beatPadNextChangeMicros(c), nextRefresh), t + kPollWakeMaxUs);
