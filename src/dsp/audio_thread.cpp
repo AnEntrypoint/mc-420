@@ -2316,6 +2316,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
         }).detach();
     }
     createEnginesOtherThreadsReach();
+    publishTelemetry();
     g_running.store(true);
     g_workerExited.store(false);
     pthread_attr_t attr;
