@@ -6,10 +6,12 @@ REPO=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 NAME="aloop-$BOARD-netboot-root"
 cd "$REPO" || exit 2
 URL=""
-for RUN in $(gh api "repos/{owner}/{repo}/actions/workflows/pipeline.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[].id'); do
+SHA=""
+for GREEN in $(gh api "repos/{owner}/{repo}/actions/workflows/pipeline.yml/runs?branch=main&status=success&per_page=30" --jq '.workflow_runs[] | "\(.id):\(.head_sha)"'); do
+  RUN=${GREEN%%:*}
   URL=$(gh api "repos/{owner}/{repo}/actions/runs/$RUN/artifacts?name=$NAME" \
           --jq '[.artifacts[] | select(.expired == false)][0].archive_download_url // empty')
-  [ -z "$URL" ] || { echo "$NAME from green pipeline run $RUN"; break; }
+  [ -z "$URL" ] || { SHA=${GREEN#*:}; echo "$NAME from green pipeline run $RUN on $SHA"; break; }
 done
 [ -n "$URL" ] || { echo "no green pipeline run on main holds an unexpired $NAME"; echo "FETCH_DONE 2"; exit 2; }
 mkdir -p "$OUT"
@@ -32,5 +34,6 @@ tar -xzf "aloop-netboot-$BOARD.tar.gz" || { echo "FETCH_DONE 1"; exit 1; }
 export BOARD
 sh "$REPO/image/validate-netboot.sh" "$OUT/aloop-netboot-$BOARD"
 rc=$?
+[ "$rc" -ne 0 ] || printf '{"commit":"%s"}\n' "$SHA" > "$OUT/aloop-netboot-$BOARD/aloop.served"
 echo "FETCH_DONE $rc"
 exit "$rc"

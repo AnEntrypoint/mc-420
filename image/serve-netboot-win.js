@@ -11,6 +11,7 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const extractZip = require('extract-zip');
 const crypto = require('crypto');
+const piLock = require('../tools/pi-lane/lock');
 
 function arg(name, def) { const i = process.argv.indexOf(name); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : def; }
 
@@ -522,6 +523,22 @@ function sendPiReboot() {
   const msg = Buffer.from('REBOOT:' + PI_TOKEN);
   sock.send(msg, 4446, PI_HOST, err => { sock.close(); console.log(err ? '[update] REBOOT send failed: ' + err.message : '[update] REBOOT sent to ' + PI_HOST + ':4446'); });
 }
+const REBOOT_RETRY_MS = 15000;
+let rebootWaiting = null;
+function rebootPiWhenFree(holderOf = piLock.holderOf, reboot = sendPiReboot, later = setTimeout) {
+  const held = holderOf();
+  if (!held) {
+    rebootWaiting = null;
+    reboot();
+    return;
+  }
+  if (rebootWaiting !== held.holder) console.log('[update] REBOOT waits: ' + held.holder + ' holds the Pi lock');
+  rebootWaiting = held.holder;
+  later(() => rebootPiWhenFree(holderOf, reboot, later), REBOOT_RETRY_MS);
+}
+function requestPiReboot() {
+  if (rebootWaiting === null) rebootPiWhenFree();
+}
 function pinnedDecision(resolvedPin, run) {
   if (!run) return { refuse: 'pin ' + resolvedPin + ' has no green pipeline run' };
   const built = run.head_sha.toLowerCase();
@@ -635,8 +652,8 @@ async function checkAndUpdate() {
     }
     currentSha = sha;
     fs.writeFileSync(PIN ? BUILT_SHA_FILE : SHA_FILE, sha);
-    console.log('[update] netboot root rebuilt with the selected build; sending REBOOT so the Pi re-fetches it');
-    sendPiReboot();
+    console.log('[update] netboot root rebuilt with the selected build; asking the Pi to REBOOT and re-fetch it');
+    requestPiReboot();
   } catch (e) {
     if (e instanceof ArtifactExpiredError && sha) {
       knownExpiredShas.set(sha, Date.now());
