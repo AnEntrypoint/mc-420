@@ -1,0 +1,30 @@
+name: ci-image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci-test/**']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+        flavor: [alpine, ubuntu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ${{ matrix.flavor }}
+
