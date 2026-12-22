@@ -289,6 +289,13 @@ int fallbackCheck() {
         const Run l2 = run(loud);
         const BlockDifference ll = differenceOf(l1.out, 0, l2.out, 0, kCalls);
         printf("synth-lookahead: two inline runs in one process, default space: first difference at sample %ld, largest %.3g\n", ll.firstSample, ll.largest);
+        Options loudFalling = loud;
+        loudFalling.fallbackAtCall = kFallbackCall;
+        const Run lf = run(loudFalling);
+        const BlockDifference lb = differenceOf(lf.out, 0, l1.out, 0, kFallbackCall + 1);
+        const BlockDifference la = differenceOf(lf.out, exactFrom, l1.out, exactFrom - gapBlocks, kCalls - exactFrom);
+        printf("synth-lookahead: default-space fallback: before from sample %ld, largest %.3g; worker blocks against the inline run %d blocks earlier from sample %ld, largest %.3g\n",
+               lb.firstSample, lb.largest, gapBlocks, la.firstSample, la.largest);
         for (int lag = 0; lag <= kDepth + 1; lag++) {
             const BlockDifference l = differenceOf(f.out, exactFrom, ref.out, exactFrom - lag, kCalls - exactFrom);
             printf("synth-lookahead: worker blocks from call %d against the inline run %d blocks earlier: first difference at sample %ld, largest %.3g\n",
