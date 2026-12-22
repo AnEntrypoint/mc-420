@@ -17,7 +17,8 @@ expect() {
   if why=$(sound_waits_for_network "$T/o.tar.gz"); then got=waits; else got=first; fi
   if [ "$got" = "$1" ]; then echo "PASS $1: $4"; else echo "FAIL $4: expected $1, got $got ($why)"; FAILED=1; fi
 }
-shipped=$(grep -A14 'init.d/aloop" <<' image/lib-boot-tree.sh | grep '^depend()')
+grep -q 'tools/netboot/etc/init.d/aloop" "$OVL/etc/init.d/aloop"' image/lib-boot-tree.sh || { echo "FAIL the image no longer ships tools/netboot/etc/init.d/aloop"; exit 1; }
+shipped=$(grep '^depend()' tools/netboot/etc/init.d/aloop)
 level=$(grep -o 'runlevels/[a-z]*/networking' image/build-netboot.sh | head -1 | cut -d/ -f2)
 expect first "$shipped" "$level" "the netboot overlay as shipped"
 expect waits "$shipped" boot "networking in the boot runlevel"
