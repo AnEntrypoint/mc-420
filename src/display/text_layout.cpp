@@ -48,7 +48,10 @@ std::string header(const DisplayStatus& s, int cols) {
     if (s.bpm > 0.0) snprintf(bpm, sizeof bpm, "%.1f", s.bpm);
     const int posCol = (int)strlen(word) + 1 > 6 ? (int)strlen(word) + 1 : 6;
     const int bpmCol = cols - (int)strlen(bpm);
-    if (pos[0] && posCol + (int)strlen(pos) <= cols) put(line, posCol, pos);
+    if (pos[0] && posCol + (int)strlen(pos) <= cols) {
+        put(line, posCol, pos);
+        if (s.pulse) line[(size_t)posCol - 1] = (char)kGlyphFull;
+    }
     if (bpm[0] && bpmCol > posCol + (int)strlen(pos)) put(line, bpmCol, bpm);
     return line;
 }

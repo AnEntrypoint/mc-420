@@ -1,15 +1,22 @@
 #include "display.h"
+#include "beat_line.h"
 #include "drivers.h"
 #include "fb_blit.h"
 #include "gui.h"
+#include "hotplug.h"
+#include "kms_screen.h"
 #include "status.h"
+#include "vblank_clock.h"
 #include "text_layout.h"
 #include "../dsp/audio_thread.h"
 
+#include <algorithm>
 #include <atomic>
-#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -37,16 +44,23 @@ namespace aloop {
 namespace {
 
 constexpr int kScanMs = 3000;
-constexpr int kHdmiRecheckFrames = 4;
-constexpr int kOwnerRequestedRateDivisor = 4;
-constexpr int kFbFrameMs = 132 * kOwnerRequestedRateDivisor;
-constexpr int kOledFrameMs = 50 * kOwnerRequestedRateDivisor;
-constexpr int kTextFrameMs = 125 * kOwnerRequestedRateDivisor;
-constexpr int kIdleFrameFactor = 3;
-constexpr float kIdleLevel = 0.01f;
+constexpr int kSettledScanMs = 10000;
+constexpr int kEagerScans = 20;
+constexpr double kScreenLetGoUs = 300000.0;
+constexpr double kHdmiRecheckUs = 2e6;
+constexpr int kScreenLookVblanks = 2;
+constexpr double kFbDrawAheadUs = 2000.0;
+constexpr double kPanelLookUs = 50000.0;
+constexpr double kPanelBarUs = 125000.0;
+constexpr double kPanelWakeSlackUs = 300.0;
+constexpr int kStandardI2cHz = 100000;
+constexpr double kI2cBitsPerByte = 9.0;
+constexpr double kSerialBitsPerByte = 10.0;
 constexpr size_t kThreadStack = 256 * 1024;
 constexpr int kNice = 10;
+constexpr int kOnTimePriority = 5;
 constexpr const char* kCrystalfontzVid = "223b";
+constexpr const char* kConsoleFramebuffer = "/dev/fb0";
 const uint8_t kOledAddrs[] = {0x3C, 0x3D};
 const uint8_t kLcdAddrs[] = {0x27, 0x3F};
 
@@ -57,19 +71,26 @@ DisplayConfig g_cfg;
 const AudioThread* g_audio = nullptr;
 std::mutex g_mu;
 std::set<std::string> g_active;
+Hotplug g_hotplug;
+std::atomic<uint32_t> g_screenPlugs{0};
 
-int64_t nowMs() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+double nowUs() {
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1e6 + (double)ts.tv_nsec * 1e-3;
 }
 
 void sleepMs(int ms) { usleep((useconds_t)ms * 1000); }
 
+bool running() { return g_run.load(std::memory_order_relaxed) == kRunning; }
+
 static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<uint32_t>::is_always_lock_free,
               "g_run doubles as a futex word");
 
-void sleepWhileRunning(int ms) {
-    const timespec timeout{ms / 1000, (long)(ms % 1000) * 1000000L};
-    syscall(SYS_futex, reinterpret_cast<uint32_t*>(&g_run), FUTEX_WAIT_PRIVATE, kRunning, &timeout, nullptr, 0);
+void sleepUntil(double us) {
+    const int64_t ns = (int64_t)(us * 1000.0);
+    const timespec until{(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
+    syscall(SYS_futex, reinterpret_cast<uint32_t*>(&g_run), FUTEX_WAIT_BITSET_PRIVATE, kRunning, &until, nullptr, FUTEX_BITSET_MATCH_ANY);
 }
 
 void wakeRunSleepers() {
@@ -78,7 +99,7 @@ void wakeRunSleepers() {
 
 class FdLink : public ByteLink {
 public:
-    explicit FdLink(int fd) : m_fd(fd) {}
+    FdLink(int fd, double usPerByte) : m_fd(fd), m_usPerByte(usPerByte) {}
     ~FdLink() override { if (m_fd >= 0) close(m_fd); }
     bool write(const uint8_t* data, size_t n) override {
         while (n) {
@@ -99,9 +120,35 @@ public:
         return got < 0 ? -1 : (int)got;
     }
     void sleepUs(int us) override { usleep((useconds_t)us); }
+    double usPerByte() const override { return m_usPerByte; }
 
-private:
+protected:
     int m_fd;
+    double m_usPerByte;
+};
+
+speed_t speedOf(int baud) {
+    switch (baud) {
+        case 9600: return B9600;
+        case 38400: return B38400;
+        case 57600: return B57600;
+        case 115200: return B115200;
+        default: return B19200;
+    }
+}
+
+class SerialLink : public FdLink {
+public:
+    SerialLink(int fd, int baud) : FdLink(fd, kSerialBitsPerByte * 1e6 / baud) {}
+    bool setBaud(int baud) override {
+        termios tio{};
+        if (tcgetattr(m_fd, &tio) != 0) return false;
+        cfsetispeed(&tio, speedOf(baud));
+        cfsetospeed(&tio, speedOf(baud));
+        if (tcsetattr(m_fd, TCSADRAIN, &tio) != 0) return false;
+        m_usPerByte = kSerialBitsPerByte * 1e6 / baud;
+        return true;
+    }
 };
 
 int openI2c(const std::string& bus, uint8_t addr) {
@@ -118,6 +165,18 @@ bool probeI2c(const std::string& bus, uint8_t addr) {
     const bool ok = ::read(fd, &b, 1) == 1;
     close(fd);
     return ok;
+}
+
+double i2cUsPerByte(const std::string& bus) {
+    const size_t slash = bus.rfind('/');
+    const std::string node = "/sys/class/i2c-adapter/" + bus.substr(slash == std::string::npos ? 0 : slash + 1) + "/of_node/clock-frequency";
+    int hz = kStandardI2cHz;
+    if (FILE* f = fopen(node.c_str(), "rb")) {
+        uint8_t be[4];
+        if (fread(be, 1, 4, f) == 4) hz = (be[0] << 24) | (be[1] << 16) | (be[2] << 8) | be[3];
+        fclose(f);
+    }
+    return kI2cBitsPerByte * 1e6 / (double)(hz > 0 ? hz : kStandardI2cHz);
 }
 
 int openSerial(const std::string& path, speed_t baud) {
@@ -185,16 +244,19 @@ bool hdmiConnected() { return hdmiConnectedAmong(drmConnectorStatusFiles()); }
 
 class HdmiStillConnected {
 public:
-    HdmiStillConnected() : m_files(drmConnectorStatusFiles()) {}
+    HdmiStillConnected() : m_files(drmConnectorStatusFiles()), m_plugs(g_screenPlugs.load()), m_checkedUs(nowUs()) {}
     bool operator()() {
-        if (++m_frames < kHdmiRecheckFrames) return true;
-        m_frames = 0;
+        if (g_screenPlugs.load(std::memory_order_relaxed) != m_plugs) return false;
+        const double now = nowUs();
+        if (now - m_checkedUs < kHdmiRecheckUs) return true;
+        m_checkedUs = now;
         return hdmiConnectedAmong(m_files);
     }
 
 private:
     std::vector<std::string> m_files;
-    int m_frames = 0;
+    uint32_t m_plugs;
+    double m_checkedUs;
 };
 
 bool claim(const std::string& key) {
@@ -212,88 +274,170 @@ void release(const std::string& key) {
     g_active.erase(key);
 }
 
-bool idle(const DisplayStatus& s) {
-    return (s.transport == Transport::Empty || s.transport == Transport::Stopped) && s.alertLevel == AlertLevel::None &&
-           s.inLevel < kIdleLevel && s.outLevel < kIdleLevel;
+void keepThisThreadOnTime() {
+    sched_param param{};
+    param.sched_priority = kOnTimePriority;
+    if (sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK, &param) != 0)
+        setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 0);
 }
 
-template <typename Frame, typename Attached>
-void runFrames(int periodMs, Frame frame, Attached attached) {
-    StatusTracker tracker;
-    DisplayStatus shown;
-    bool drawnOnce = false;
-    while (g_run.load(std::memory_order_relaxed) == kRunning && attached()) {
-        const int64_t start = nowMs();
-        const AudioThread::Telemetry t = g_audio ? g_audio->snapshotTelemetryWithoutBeatMark() : AudioThread::Telemetry{};
-        const int sr = activeSampleRate();
-        const DisplayStatus s = onScreen(tracker.update(t, sr > 0 ? sr : 48000, start));
-        if (!drawnOnce || s != shown) {
-            if (!frame(s)) return;
-            shown = s;
-            drawnOnce = true;
+struct Look {
+    AudioThread::Telemetry t;
+    BeatLine line;
+    DisplayStatus status;
+    int sampleRate = 48000;
+
+    DisplayStatus heardAt(double us) const {
+        DisplayStatus s = status;
+        placeOnBeatLine(s, t, line, sampleRate, us);
+        return s;
+    }
+};
+
+class Watcher {
+public:
+    Look look(double now) {
+        Look l;
+        if (g_audio) {
+            l.t = g_audio->snapshotTelemetryWithoutBeatMark();
+            if (l.t.recordedBeats < 1.0f && l.t.linkPeers > 0) l.t = g_audio->snapshotTelemetry();
         }
-        const int64_t target = idle(s) ? (int64_t)periodMs * kIdleFrameFactor : periodMs;
-        const int64_t spent = nowMs() - start;
-        if (spent < target) sleepWhileRunning((int)(target - spent));
+        const int sr = activeSampleRate();
+        if (sr > 0) l.sampleRate = sr;
+        l.line = beatLineOf(l.t, l.sampleRate, now);
+        l.status = m_tracker.update(l.t, l.sampleRate, (int64_t)(now * 1e-3));
+        return l;
+    }
+
+private:
+    StatusTracker m_tracker;
+};
+
+template <typename Screen, typename Attached>
+void runScreen(Screen& screen, Attached attached) {
+    Watcher watcher;
+    GuiPainter painter;
+    Canvas canvas(kGuiWidth, kGuiHeight);
+    VblankClock& clock = screen.clock();
+    bool painted = false;
+    double target = clock.atOrAfter(nowUs() + screen.leadUs());
+    while (running() && attached()) {
+        const double now = nowUs();
+        const double period = clock.period();
+        if (now > target - screen.leadUs() * 0.5) target = clock.atOrAfter(now + screen.leadUs());
+        const Look l = watcher.look(now);
+        const double heardWhileShown = target + screen.lightAfterVblankUs() + g_cfg.screenLagMs * 1e3 + period * 0.5;
+        if (painter.paint(l.heardAt(heardWhileShown), canvas) && !screen.present(canvas, target)) return;
+        if (!painted) {
+            painted = true;
+            keepThisThreadOnTime();
+        }
+        const double untilEdge = l.line.nextEdgeAfter(heardWhileShown + kEdgeRoundingUs) - heardWhileShown;
+        const double edgeVblanks = untilEdge < period * kScreenLookVblanks ? std::max(1.0, std::ceil(untilEdge / period)) : (double)kScreenLookVblanks;
+        target = clock.atOrAfter(target + (edgeVblanks - 0.5) * period);
+        sleepUntil(target - screen.leadUs());
     }
 }
 
-template <typename Frame>
-void runFrames(int periodMs, Frame frame) {
-    runFrames(periodMs, frame, [] { return true; });
+struct Panel {
+    std::function<double(const DisplayStatus&)> beatUs;
+    std::function<double(const DisplayStatus&)> allUs;
+    std::function<bool(const DisplayStatus&)> show;
+};
+
+void runPanel(const Panel& panel) {
+    Watcher watcher;
+    double wireFreeUs = 0.0, edgeUs = BeatLine::kNever, barUs = 0.0, lookUs = 0.0;
+    float bar = 0.0f;
+    bool shownOnce = false;
+    while (running()) {
+        const double now = nowUs();
+        const Look l = watcher.look(now);
+        const auto edgeLead = [&](double edge) { return panel.beatUs(l.heardAt(edge)); };
+        double edge = l.line.nextEdgeAfter(std::max(now, edgeUs < now + kPanelLookUs ? edgeUs - 1.0 : now));
+        const bool onEdge = edge < BeatLine::kNever && now + kPanelWakeSlackUs >= edge - edgeLead(edge);
+        DisplayStatus s = l.heardAt(onEdge ? edge : now);
+        if (onEdge || now - barUs >= kPanelBarUs) {
+            barUs = now;
+            bar = s.phrase01;
+        }
+        s.phrase01 = bar;
+        const double cost = panel.allUs(s);
+        const bool clearOfEdge = onEdge || edge >= BeatLine::kNever || std::max(now, wireFreeUs) + cost < edge - edgeLead(edge);
+        if (cost > 0.0 && (clearOfEdge || !shownOnce)) {
+            if (!panel.show(s)) return;
+            wireFreeUs = std::max(now, wireFreeUs) + cost;
+        }
+        if (!shownOnce) {
+            shownOnce = true;
+            keepThisThreadOnTime();
+        }
+        if (onEdge) edge = l.line.nextEdgeAfter(edge + kEdgeRoundingUs);
+        edgeUs = edge;
+        lookUs = std::max(now + kPanelLookUs, wireFreeUs);
+        const double sendEdgeUs = edge < BeatLine::kNever ? edge - edgeLead(edge) : BeatLine::kNever;
+        sleepUntil(std::min(lookUs, sendEdgeUs));
+    }
 }
 
-void textLoop(TextDisplay& d) {
-    runFrames(kTextFrameMs, [&](const DisplayStatus& s) { return d.show(layoutText(s, d.cols(), d.rows())); });
+void runTextPanel(TextDisplay& d) {
+    const auto rows = [&](const DisplayStatus& s) { return layoutText(s, d.cols(), d.rows()); };
+    runPanel({[&](const DisplayStatus& s) { return d.pendingUs(rows(s), 1); },
+              [&](const DisplayStatus& s) { return d.pendingUs(rows(s)); },
+              [&](const DisplayStatus& s) { return d.show(rows(s)); }});
 }
 
 void lcdSink(uint8_t addr) {
     const int fd = openI2c(g_cfg.i2cBus, addr);
     if (fd < 0) return;
-    FdLink link(fd);
+    FdLink link(fd, i2cUsPerByte(g_cfg.i2cBus));
     Hd44780Pcf8574 lcd(link, g_cfg.lcdCols, g_cfg.lcdRows);
     if (!lcd.begin()) return;
     fprintf(stderr, "[display] HD44780 %dx%d on %s 0x%02x\n", g_cfg.lcdCols, g_cfg.lcdRows, g_cfg.i2cBus.c_str(), addr);
-    textLoop(lcd);
+    runTextPanel(lcd);
 }
 
 void oledSink(uint8_t addr) {
     const int fd = openI2c(g_cfg.i2cBus, addr);
     if (fd < 0) return;
-    FdLink link(fd);
+    FdLink link(fd, i2cUsPerByte(g_cfg.i2cBus));
     MonoOled oled(link, g_cfg.sh1106, g_cfg.oledHeight);
     if (!oled.begin()) return;
     fprintf(stderr, "[display] %s 128x%d on %s 0x%02x\n", g_cfg.sh1106 ? "SH1106" : "SSD1306", g_cfg.oledHeight, g_cfg.i2cBus.c_str(), addr);
+    constexpr int kPagesWithTheBeat = 2;
     Canvas canvas(oled.width(), oled.height());
-    runFrames(kOledFrameMs, [&](const DisplayStatus& s) {
+    const auto drawn = [&](const DisplayStatus& s) -> const Canvas& {
         drawCompact(s, canvas);
-        return oled.show(canvas);
-    });
+        return canvas;
+    };
+    runPanel({[&](const DisplayStatus& s) { return oled.pendingUs(drawn(s), kPagesWithTheBeat); },
+              [&](const DisplayStatus& s) { return oled.pendingUs(drawn(s)); },
+              [&](const DisplayStatus& s) { return oled.show(drawn(s)); }});
 }
 
 void crystalfontzSink(const std::string& path) {
-    const speed_t bauds[2] = {B115200, B19200};
-    for (speed_t baud : bauds) {
-        const int fd = openSerial(path, baud);
+    for (int baud : {115200, 19200}) {
+        const int fd = openSerial(path, speedOf(baud));
         if (fd < 0) return;
-        FdLink link(fd);
+        SerialLink link(fd, baud);
         Crystalfontz cfa(link);
         if (!cfa.begin()) continue;
-        fprintf(stderr, "[display] Crystalfontz %dx%d on %s\n", cfa.cols(), cfa.rows(), path.c_str());
-        textLoop(cfa);
+        fprintf(stderr, "[display] Crystalfontz %dx%d on %s at %d baud\n", cfa.cols(), cfa.rows(), path.c_str(), baud);
+        runTextPanel(cfa);
         return;
     }
     fprintf(stderr, "[display] Crystalfontz on %s did not answer\n", path.c_str());
 }
 
 void matrixOrbitalSink(const std::string& path) {
-    const int fd = openSerial(path, B19200);
+    const int fd = openSerial(path, speedOf(MatrixOrbital::kFactoryBaud));
     if (fd < 0) return;
-    FdLink link(fd);
+    SerialLink link(fd, MatrixOrbital::kFactoryBaud);
     MatrixOrbital mo(link, g_cfg.lcdCols, g_cfg.lcdRows);
+    const int baud = g_cfg.matrixOrbitalBaud > 0 ? mo.raiseBaud(g_cfg.matrixOrbitalBaud) : MatrixOrbital::kFactoryBaud;
     if (!mo.begin()) return;
-    fprintf(stderr, "[display] Matrix Orbital %dx%d on %s\n", g_cfg.lcdCols, g_cfg.lcdRows, path.c_str());
-    textLoop(mo);
+    fprintf(stderr, "[display] Matrix Orbital %dx%d on %s at %d baud\n", g_cfg.lcdCols, g_cfg.lcdRows, path.c_str(), baud);
+    runTextPanel(mo);
 }
 
 class Framebuffer {
@@ -334,10 +478,18 @@ public:
         for (int y = 0; y < m_h; y++) memset(m_base + (size_t)y * m_stride, 0, (size_t)m_w * (size_t)m_bytes);
         uint8_t* origin = m_base + (size_t)m_oy * m_stride + (size_t)m_ox * (size_t)m_bytes;
         m_blit.configure(origin, m_stride, m_bytes, m_scale, kGuiWidth, kGuiHeight, m_px);
+        m_clock.start(VblankClock::kFallbackPeriodUs, nowUs());
         return true;
     }
 
-    void show(const Canvas& c) { m_blit.show(c); }
+    bool present(const Canvas& c, double) {
+        m_blit.show(c);
+        return true;
+    }
+
+    VblankClock& clock() { return m_clock; }
+    double leadUs() const { return kFbDrawAheadUs; }
+    double lightAfterVblankUs() const { return m_clock.period() * 0.5 - kFbDrawAheadUs; }
 
     int width() const { return m_w; }
     int height() const { return m_h; }
@@ -356,18 +508,24 @@ private:
     int m_bytes = 4, m_w = 0, m_h = 0, m_scale = 1, m_ox = 0, m_oy = 0;
     uint32_t m_px[kColorCount] = {};
     ScaledBlit m_blit;
+    VblankClock m_clock;
 };
 
 void framebufferSink(const std::string& path) {
+    const HdmiStillConnected attached;
+    if (path == kConsoleFramebuffer) {
+        KmsScreen kms;
+        if (kms.open(nowUs())) {
+            fprintf(stderr, "[display] GUI on %s\n", kms.describe().c_str());
+            runScreen(kms, attached);
+            fprintf(stderr, "[display] GUI on HDMI stopped: the connector changed or a page flip failed\n");
+            return;
+        }
+    }
     Framebuffer fb;
     if (!fb.open(path)) return;
-    fprintf(stderr, "[display] GUI on %s %dx%d (x%d)\n", path.c_str(), fb.width(), fb.height(), fb.scale());
-    Canvas canvas(kGuiWidth, kGuiHeight);
-    runFrames(kFbFrameMs, [&](const DisplayStatus& s) {
-        drawGui(s, canvas);
-        fb.show(canvas);
-        return true;
-    }, HdmiStillConnected());
+    fprintf(stderr, "[display] GUI on %s %dx%d (x%d, no vblank)\n", path.c_str(), fb.width(), fb.height(), fb.scale());
+    runScreen(fb, attached);
     fprintf(stderr, "[display] GUI on %s stopped: HDMI disconnected\n", path.c_str());
 }
 
@@ -411,10 +569,14 @@ void spawn(const std::string& key, void (*fn)(const std::string&), const std::st
     pthread_attr_destroy(&attr);
 }
 
+bool screenDevicePresent() {
+    if (access(g_cfg.framebuffer.c_str(), W_OK) == 0) return true;
+    return g_cfg.framebuffer == kConsoleFramebuffer && access("/dev/dri", X_OK) == 0;
+}
+
 void scanOnce() {
     const std::string fbKey = "fb:" + g_cfg.framebuffer;
-    if (!g_cfg.framebuffer.empty() && g_cfg.framebuffer != "off" && !claimed(fbKey) && access(g_cfg.framebuffer.c_str(), W_OK) == 0 &&
-        hdmiConnected())
+    if (!g_cfg.framebuffer.empty() && g_cfg.framebuffer != "off" && !claimed(fbKey) && screenDevicePresent() && hdmiConnected())
         spawn(fbKey, framebufferSink, g_cfg.framebuffer);
     if (access(g_cfg.i2cBus.c_str(), R_OK | W_OK) == 0) {
         for (uint8_t a : kOledAddrs) {
@@ -440,9 +602,13 @@ void scanOnce() {
 }
 
 void scanLoop(const std::string&) {
-    while (g_run.load(std::memory_order_relaxed) == kRunning) {
+    for (int scans = 0; running(); scans++) {
         scanOnce();
-        sleepWhileRunning(kScanMs);
+        const Hotplug::Woken woken = g_hotplug.wait(scans < kEagerScans ? kScanMs : kSettledScanMs);
+        if (woken == Hotplug::Woken::Screen) {
+            g_screenPlugs.fetch_add(1);
+            sleepUntil(nowUs() + kScreenLetGoUs);
+        }
     }
 }
 
@@ -459,6 +625,7 @@ bool parseSize(const char* s, int& cols, int& rows) {
 bool parseDisplayConfigLine(const char* line, DisplayConfig& cfg) {
     char s[200];
     int v;
+    double lag;
     if (sscanf(line, " display = %199s", s) == 1) { cfg.enabled = strcmp(s, "off") != 0 && strcmp(s, "0") != 0; return true; }
     if (sscanf(line, " display_i2c_bus = %199s", s) == 1) { cfg.i2cBus = s; return true; }
     if (sscanf(line, " display_fb = %199s", s) == 1) { cfg.framebuffer = s; return true; }
@@ -466,6 +633,8 @@ bool parseDisplayConfigLine(const char* line, DisplayConfig& cfg) {
     if (sscanf(line, " oled = %199s", s) == 1) { cfg.sh1106 = strcmp(s, "sh1106") == 0; return true; }
     if (sscanf(line, " oled_height = %d", &v) == 1) { cfg.oledHeight = v == 32 ? 32 : 64; return true; }
     if (sscanf(line, " matrix_orbital = %199s", s) == 1) { cfg.matrixOrbital = s; return true; }
+    if (sscanf(line, " matrix_orbital_baud = %d", &v) == 1) { cfg.matrixOrbitalBaud = v; return true; }
+    if (sscanf(line, " display_lag_ms = %lf", &lag) == 1) { cfg.screenLagMs = lag; return true; }
     return false;
 }
 
@@ -473,12 +642,14 @@ void Displays::start(const DisplayConfig& cfg, const AudioThread* audio) {
     if (!cfg.enabled || g_run.exchange(kRunning) == kRunning) return;
     g_cfg = cfg;
     g_audio = audio;
+    g_hotplug.rearm();
     spawn("scan", scanLoop, "");
 }
 
 void Displays::stop() {
     if (g_run.exchange(kStopped) == kStopped) return;
     wakeRunSleepers();
+    g_hotplug.stop();
     for (int i = 0; i < 50; i++) {
         {
             std::lock_guard<std::mutex> lock(g_mu);

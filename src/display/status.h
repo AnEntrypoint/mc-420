@@ -45,6 +45,7 @@ struct DisplayStatus {
     AlertLevel alertLevel = AlertLevel::None;
     char alert[24] = {};
     bool blink = false;
+    bool pulse = false;
 };
 
 bool operator==(const LooperCell& a, const LooperCell& b);
