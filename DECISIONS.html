@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=239d9be8d3dc01adc839e25350d2e0ba6979cedf">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3b05b00e65aa1a18068564c9587cbc67d074e7fd">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -971,6 +971,8 @@ value (makes an exactly-on-midpoint late press extend).</p>
 <p>Witness: <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim/exponent-quantize.js</code> (cut-to-nearest,
 ties, first loop uncut, toggle) and its <code class="language-plaintext highlighter-rouge">--all-beats</code> negative control; the
 rule is live on the device only after a hardware witness.</p>
+
+<p><strong>Amended 2026-12-22 (specs/queue/mc-420.md item 5): a later loop has the exact length, not the nearest whole sample.</strong> One beat of a first loop of 4 beats on 108863 samples is 27215.75 samples; the control side rounded it to 27216, and the loop left the grid by a quarter sample per turn. In an hour on the Pi, four of nine first loops did this: 30 to 38 ms an hour, measured by sound (archive#ko-hour-pi4-2026-12-22). The engine always took a fractional length, so the finish command now carries beats times beat length unrounded, and a loaded performance keeps the fraction. Rejected: trimming the first loop to a multiple of its beats, because its length is the press-to-press length. Cost: such a loop is read between samples on the turns that start between samples (Catmull-Rom, at most 0.5 dB down at 10 kHz). A 3-beat first loop, possible only in accept-all mode, still moves 0.1 ms an hour, because the length is passed as a float. Witness: <code class="language-plaintext highlighter-rouge">test/loop-slip</code>, 10 minutes per case: 0.00 samples off for 0.25, 1, 2 and 8 beats, seam error at most -88.9 dBFS; with the old lengths 265 to 400 samples off, except for the 8-beat loop.</p>
 
 <h2 id="adr-038--the-modal-resonator-synth-is-removed-2026-11-28">ADR-038 — The modal-resonator synth is removed (2026-11-28)</h2>
 

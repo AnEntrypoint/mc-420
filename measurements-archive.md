@@ -1898,3 +1898,23 @@ KO rig on Actions, simulated interface, daa0ac0f, two seeds of 60 minutes with a
 Patterns, 67d8c775, five seeds of 30 minutes (run 51084927773): all 335 pattern passes played every note, no note dropped, no slips. Three seeds on the code before the fix (run 51084023681) also passed, so these runs do not show the fix; `test/note-sequencer` does, it fails without it. One mic-through reading of 54 ms in seed 5 is unexplained; the medians are the other runs'.
 
 Sampler notes read 13 ms instead of 4 in some minutes of a jam. In the recordings of two earlier jams (sv-1, sv-2) every such note is one that sounded only through an effect, more than 60 dB below the direct note: the effect's own delay, not a rise in latency.
+
+<a id="ko-hour-pi4-2026-12-22"></a>
+## KO against the loops for an hour on the Pi 4 2026-12-22 (archive#ko-hour-pi4-2026-12-22)
+
+Netbooted 91a593fb, 2 x 128, 1500 MHz. The KO's own sequencer (kick on every beat, hats, backbeat snare) on aloop's MIDI clock, against a blip loop, both in one Scarlett recording of 3524 s: nine first loops from 101 to 134 bpm, each after a clear, with loops, sampler and synth over them. 6058 beats, read by `tools/ko-sync/kick-grid.py`.
+
+| figure | result |
+| --- | --- |
+| kick after the loop beat, at the output | 21.8 ms (1-beat first loop), 21.7 ms (4-beat), from a separate calibrated run |
+| spread around the steady beat | p50 0.34, p95 0.66, worst 1.78 ms |
+| drift, five cycles with a 1-beat first loop | -1.6 to +1.6 ms an hour |
+| drift, four cycles with a 4-beat first loop | -30 to -38 ms an hour: the blip loop's length was rounded (ADR-037 amendment), not the KO |
+| beats until in place after a new first loop | at most 4; 24 kicks missing in those beats, none later |
+| clock ticks sent against beats elapsed | within 2 ticks in every cycle, no restart inside a cycle |
+| xruns, late synth blocks, added skipped frames | 0, 0, 0 |
+| round trip by sound | 10.21 ms before, 10.48 ms after |
+
+`kick-grid.py` failed seven of the nine cycles. It flagged 79 hits away from their place; at each the low band at the usual place held at least half its usual level, so they are put down to low notes in the other loops. Marker steps of 5 to 138 ms in cycles 0, 2, 6 and 8 were not traced. The snare could not be read in cycles 3, 4 and 8, and a KO that lost clock ticks worth exactly 2 or 4 beats would not show.
+
+Levels with the gains set that day, peak in dBFS at aloop's input, aloop's output and Scarlett input 1: rest -59.2, -59.2, -48.7; four KO pads -6.0, -6.0, -8.2; a loop of pads and four pads -6.0, 0.0, 0.0. The -6.0 is one input at full scale, halved in the mono sum: a recorded loop of struck pads has 5403 flat runs there, up to 69 samples long, so struck pads clip before aloop. The KO's own pattern peaked at 0.41 to 0.44 of 0.5, below it.
