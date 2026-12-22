@@ -2,7 +2,8 @@
 set -eu
 DEST="${1:?usage: fetch-surge.sh <dir>}"
 COMMIT=5bc43b6a4abaa4d132c71df3b7ea89b80777a14b
-STAMP="$COMMIT patch3"
+PATCHES="$(cd "$(dirname "$0")" && pwd)/patches"
+STAMP="$COMMIT patch4 $(cat "$PATCHES"/*.patch | cksum)"
 MODULES="libs/PEGTL libs/eurorack/eurorack libs/fmt libs/luajitlib/cmake libs/oddsound-mts/MTS-ESP libs/pffft libs/r8brain-free-src libs/simde libs/sst/sst-basic-blocks libs/sst/sst-cmake libs/sst/sst-cpputils libs/sst/sst-effects libs/sst/sst-filters libs/sst/sst-plugininfra libs/sst/sst-waveshapers libs/tuning-library libs/zstd"
 if [ -f "$DEST/.aloop-surge-commit" ] && [ "$(cat "$DEST/.aloop-surge-commit")" = "$STAMP" ]; then
   echo "surge $COMMIT already at $DEST"
@@ -26,5 +27,8 @@ share_table() {
 }
 share_table libs/sst/sst-waveshapers/include/sst/waveshapers/WaveshaperTables.h "WaveshaperTables globalWaveshaperTables"
 share_table libs/sst/sst-filters/include/sst/utilities/SincTable.h "SincTable globalSincTable"
+for p in "$PATCHES"/*.patch; do
+  git -C "$DEST" apply "$p" || { echo "surge patch: $p does not apply"; exit 1; }
+done
 echo "$STAMP" > "$DEST/.aloop-surge-commit"
 echo "surge $COMMIT fetched to $DEST"
