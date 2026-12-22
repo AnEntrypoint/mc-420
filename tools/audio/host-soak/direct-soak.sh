@@ -4,7 +4,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 OUT="${1:-$REPO/../tmp/mc-420/hostsoak/direct}"
 SECS="${2:-4200}"
-ALOOP="${3:-$REPO/../tmp/mc-420/hostbuild/build-ko-ko/aloop}"
+ALOOP="${3:-}"
 PY="${PYTHON:-/data/cache/venvs/ml/bin/python3}"
 [ -x "$PY" ] || PY=python3
 mkdir -p "$OUT"
@@ -15,6 +15,13 @@ for n in controlC10 pcmC10D0p pcmC10D0c pcmC10D1p pcmC10D1c; do
   [ -r "/dev/snd/$n" ] && [ -w "/dev/snd/$n" ] || { echo "no access to /dev/snd/$n"; finish 2; }
 done
 "$PY" -c 'import numpy' || finish 2
+if [ -z "$ALOOP" ]; then
+  RUN=$(cd "$REPO" && gh run list -w ko-rig -s success -L 1 --json databaseId --jq '.[0].databaseId')
+  rm -rf "$OUT/bin"
+  (cd "$REPO" && gh run download "$RUN" -n aloop-x86_64-glibc-head -D "$OUT/bin") || { echo "no hosted build to fetch"; finish 2; }
+  ALOOP="$OUT/bin/aloop"
+  chmod 755 "$ALOOP"
+fi
 if timeout 2 bash -c 'echo > /dev/tcp/127.0.0.1/9401' 2>/dev/null; then echo "another aloop already answers on tcp/9401"; finish 2; fi
 echo "rtprio limit $(ulimit -r), memlock limit $(ulimit -l)"
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
