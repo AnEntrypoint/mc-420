@@ -12,7 +12,7 @@ usage() {
 kernel_inputs() {
   case "$1" in
     pi)
-      printf '%s\n' kernel/rt.fragment kernel/build-rt-kernel.sh kernel/package-rt-boot.sh
+      printf '%s\n' kernel/rt.fragment kernel/rpi-lean.fragment kernel/build-rt-kernel.sh kernel/package-rt-boot.sh kernel/select-firmware.sh
       find kernel/patches/rpi -name '*.patch' 2>/dev/null || true
       ;;
     opi)

@@ -7,6 +7,7 @@ OUT="${3:?$USAGE}"
 KDIR_2712="${4:?$USAGE}"
 ALPINE_RPI_TARBALL_SHA256=077ac4604f8a5fc1be6bd3fbc8b0ca8afcec1c79c0a1e528e001677392c2745b
 INITFS_FEATURES="base kms mmc network squashfs usb"
+HERE=$(cd "$(dirname "$0")" && pwd)
 fail() { echo "[rt-boot] $*" >&2; exit 1; }
 
 TARBALL_SHA256=$(sha256sum "$TARBALL" | cut -d' ' -f1)
@@ -32,7 +33,7 @@ pack_modloop() {
   rm -rf "$WORK/modloop"
   mkdir -p "$WORK/modloop/modules"
   cp -a "/lib/modules/$1" "$WORK/modloop/modules/$1"
-  cp -a "$WORK/oldmodloop/modules/firmware" "$WORK/modloop/modules/firmware"
+  sh "$HERE/select-firmware.sh" "/lib/modules/$1" "$WORK/oldmodloop/modules/firmware" "$WORK/modloop/modules/firmware"
   mksquashfs "$WORK/modloop" "$2" -comp xz -all-root -noappend -quiet
 }
 

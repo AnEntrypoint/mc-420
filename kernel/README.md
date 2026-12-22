@@ -81,6 +81,15 @@ initramfs mounts the image's prebuilt root (`aloop-root.sqfs`, zstd) read-only u
 overlay before any module can load (ADR-148). Both builds fail without them, and
 `image/check-rt-kernel.sh` refuses a boot set that lacks them.
 
+### The lean fragment and the modloop's firmware
+
+`rpi-lean.fragment` turns off what nothing on the instrument uses (cameras and TV, virtual
+machines, network and cluster file systems, exotic network protocols, PCIe Wi-Fi and Ethernet
+cards, SATA, touchscreens, USB gamepads), which roughly halves the modules, and builds in ALSA's
+core, I2C and IPv6. Sound, USB audio and MIDI, USB serial, storage and network adapters, HDMI, SPI
+panels, Bluetooth and nftables with NAT stay. `select-firmware.sh` copies only the firmware the
+remaining modules declare into the modloop, plus `brcm/`, `cypress/` and the regulatory database.
+
 ### Lockup detectors
 
 `rt.fragment` adds the soft-lockup detector, the buddy hard-lockup detector, hung-task
