@@ -96,7 +96,6 @@ void raiseMidiInputPriority(int audioPriority) {
 }
 
 constexpr int kBeatLeadMs = 30;
-constexpr int64_t kFlashSpinUs = 2000;
 
 static int64_t monotonicMicros() {
     timespec ts{};
@@ -430,18 +429,19 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         if (!surfaces.empty()) warnedNoDevice = false;
 
-        int waitMs = surfaces.empty() ? (int)kRescanMs : kPollTimeoutMs;
+        int64_t waitUs = (surfaces.empty() ? (int64_t)kRescanMs : (int64_t)kPollTimeoutMs) * 1000;
+        int64_t flashAtUs = INT64_MAX;
         const BeatPadClock waitClock = beatPadClockFrom(link);
         if (waitClock.live) {
-            const int64_t untilUs = beatPadNextChangeMicros(waitClock) - waitClock.nowMicros - kFlashSpinUs;
-            waitMs = untilUs >= 1000 ? (int)(untilUs / 1000) : 1;
-            if (waitMs > kBeatPadWakeMaxMs) waitMs = kBeatPadWakeMaxMs;
+            const int64_t untilUs = std::max<int64_t>(0, beatPadNextChangeMicros(waitClock) - waitClock.nowMicros);
+            flashAtUs = monotonicMicros() + untilUs;
+            waitUs = std::min<int64_t>(untilUs, kBeatPadWakeMaxMs * 1000);
         }
 
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
             const int owedMs = since < kHousekeepingMs ? (int)(kHousekeepingMs - since) : 1;
-            if (waitMs > owedMs) waitMs = owedMs;
+            waitUs = std::min<int64_t>(waitUs, (int64_t)owedMs * 1000);
         }
 
         size_t total = 2;
@@ -457,9 +457,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         pfds[listenSlot].events = POLLIN;
         pfds[connSlot].fd = injectConnFd;
         pfds[connSlot].events = POLLIN;
-        int pr = poll(pfds.data(), (nfds_t)pfds.size(), waitMs);
+        const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
+        const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
-        const bool housekeeping = pr <= 0 || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        const bool housekeeping = pr <= 0 || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
         if (pr > 0 && housekeeping) grid.pollHolds(nowMs(), ps, link, audio);
         if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
             int c = accept(injectListenFd, nullptr, nullptr);
@@ -535,17 +536,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (pr > 0) {
             const uint32_t us = (uint32_t)(monotonicMicros() - serviceStartUs);
             if (us > windowInputMaxUs) windowInputMaxUs = us;
-        }
-
-        if (waitClock.live) {
-            const BeatPadClock spinClock = beatPadClockFrom(link);
-            if (spinClock.live) {
-                const int64_t remainUs = beatPadNextChangeMicros(spinClock) - spinClock.nowMicros;
-                if (remainUs > 0 && remainUs <= kFlashSpinUs) {
-                    const int64_t spinUntil = monotonicMicros() + remainUs;
-                    while (monotonicMicros() < spinUntil) {}
-                }
-            }
         }
 
         const BeatPadClock clock = beatPadClockFrom(link);
