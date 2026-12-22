@@ -42,6 +42,12 @@ public:
     void setDial(int layer, int dial, float v01);
     void setEngaged(bool on);
 
+    void scheduleNoteOn(int offset, int note, int velocity);
+    void scheduleNoteOff(int offset, int note);
+    int scheduleLeadSamples(int blockFrames) const {
+        return (m_threaded && blockFrames == m_workFrames ? m_depth * blockFrames : 0) - m_blockSize / 2;
+    }
+
     void render(float* out, int n);
 
     bool engaged() const { return m_engaged.load(std::memory_order_relaxed); }
@@ -62,11 +68,17 @@ public:
 private:
     struct Event { uint8_t type; uint8_t a; uint8_t b; float v; };
     static constexpr uint32_t kQueue = 512;
+    struct TimedEvent { int offset; Event event; };
+    struct QueueEnds { uint32_t untimed; uint32_t timed; };
     bool push(const Event& e);
+    void pushTimed(int offset, const Event& e);
+    QueueEnds queueEnds() const { return { m_head.load(std::memory_order_acquire), m_timedHead.load(std::memory_order_acquire) }; }
     void drain(uint32_t end);
+    void applyTimedBefore(int offset, uint32_t end);
+    void applyTimed(uint32_t end);
     void apply(const Event& e);
-    void renderDirect(float* out, int n, uint32_t end);
-    bool skipsWithoutRender(uint32_t end) const;
+    void renderDirect(float* out, int n, QueueEnds ends);
+    bool skipsWithoutRender(QueueEnds ends) const;
     static float absPeak(const float* x, int n);
     void govern(double seconds, int n);
     static void* workerMain(void* self);
@@ -75,6 +87,9 @@ private:
     Event m_queue[kQueue];
     std::atomic<uint32_t> m_head{0};
     std::atomic<uint32_t> m_tail{0};
+    TimedEvent m_timedQueue[kQueue];
+    std::atomic<uint32_t> m_timedHead{0};
+    std::atomic<uint32_t> m_timedTail{0};
     std::atomic<bool> m_engaged{false};
     std::atomic<float> m_peak{0.0f};
     std::atomic<int> m_voices{0};
@@ -93,7 +108,7 @@ private:
     uint32_t m_postSeq = 0;
     uint32_t m_consumeSeq = 0;
     uint32_t m_workSeq = 0;
-    uint32_t m_jobEnd[kMaxDepth] = {};
+    QueueEnds m_jobEnd[kMaxDepth] = {};
     bool m_waitForWorker = false;
     long m_graceNs = 0;
     std::atomic<bool> m_workerIdle{false};

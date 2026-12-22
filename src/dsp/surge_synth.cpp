@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -358,6 +359,31 @@ bool SurgeSynth::push(const Event& e) {
     return true;
 }
 
+void SurgeSynth::pushTimed(int offset, const Event& e) {
+    const uint32_t h = m_timedHead.load(std::memory_order_relaxed);
+    if (h - m_timedTail.load(std::memory_order_acquire) >= kQueue) return;
+    m_timedQueue[h % kQueue] = TimedEvent{ offset, e };
+    m_timedHead.store(h + 1, std::memory_order_release);
+}
+
+void SurgeSynth::scheduleNoteOn(int offset, int note, int velocity) {
+    pushTimed(offset, {EvNoteOn, (uint8_t)std::clamp(note, 0, 127), (uint8_t)std::clamp(velocity, 1, 127), 0.0f});
+}
+void SurgeSynth::scheduleNoteOff(int offset, int note) {
+    pushTimed(offset, {EvNoteOff, (uint8_t)std::clamp(note, 0, 127), 0, 0.0f});
+}
+
+void SurgeSynth::applyTimedBefore(int offset, uint32_t end) {
+    uint32_t t = m_timedTail.load(std::memory_order_relaxed);
+    while (t != end && m_timedQueue[t % kQueue].offset < offset) {
+        apply(m_timedQueue[t % kQueue].event);
+        t++;
+    }
+    m_timedTail.store(t, std::memory_order_release);
+}
+
+void SurgeSynth::applyTimed(uint32_t end) { applyTimedBefore(INT_MAX, end); }
+
 void SurgeSynth::noteOn(int note, int velocity) {
     push({EvNoteOn, (uint8_t)std::clamp(note, 0, 127), (uint8_t)std::clamp(velocity, 1, 127), 0.0f});
 }
@@ -413,7 +439,7 @@ void SurgeSynth::render(float* out, int n) {
         return;
     }
     if (!m_threaded || n != m_workFrames) {
-        renderDirect(out, n, m_head.load(std::memory_order_acquire));
+        renderDirect(out, n, queueEnds());
         return;
     }
     const int slot = m_callSlot;
@@ -446,9 +472,10 @@ void SurgeSynth::render(float* out, int n) {
         for (int i = 0; i < n; i++) out[i] = m_delivered[(size_t)i] = 0.0f;
     }
     m_callSlot = (m_callSlot + 1) % m_depth;
-    const bool queued = m_head.load(std::memory_order_acquire) != m_tail.load(std::memory_order_relaxed);
+    const QueueEnds ends = queueEnds();
+    const bool queued = ends.untimed != m_tail.load(std::memory_order_relaxed) || ends.timed != m_timedTail.load(std::memory_order_relaxed);
     if (!queued && m_workerIdle.load(std::memory_order_acquire)) return;
-    m_jobEnd[m_postSeq % m_depth] = m_head.load(std::memory_order_acquire);
+    m_jobEnd[m_postSeq % m_depth] = ends;
     m_postSeq++;
     m_pending[slot] = true;
     sem_post(&m_go);
@@ -516,21 +543,22 @@ void SurgeSynth::govern(double seconds, int n) {
     }
 }
 
-bool SurgeSynth::skipsWithoutRender(uint32_t end) const {
-    if (m_tail.load(std::memory_order_relaxed) != end) return false;
+bool SurgeSynth::skipsWithoutRender(QueueEnds ends) const {
+    if (m_tail.load(std::memory_order_relaxed) != ends.untimed || m_timedTail.load(std::memory_order_relaxed) != ends.timed) return false;
     if (m_gain == 0.0f && m_gainTarget == 0.0f) return true;
     return m_impl->surge->voices[0].empty() && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate);
 }
 
-void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
-    const bool timed = !skipsWithoutRender(end);
+void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
+    const bool timed = !skipsWithoutRender(ends);
     std::chrono::steady_clock::time_point started{};
     if (timed) started = std::chrono::steady_clock::now();
     rtarena::Scope arenaScope;
-    drain(end);
+    drain(ends.untimed);
     SurgeSynthesizer* s = m_impl->surge.get();
     bool idle = m_gain == 0.0f && m_gainTarget == 0.0f;
     if (idle) {
+        applyTimed(ends.timed);
         for (int i = 0; i < n; i++) out[i] = 0.0f;
         m_peak.store(0.0f, std::memory_order_relaxed);
         m_voices.store(0, std::memory_order_relaxed);
@@ -538,7 +566,8 @@ void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
         return;
     }
     const bool voicesSounding = !s->voices[0].empty();
-    if (!voicesSounding && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate)) {
+    const bool notesScheduled = m_timedTail.load(std::memory_order_relaxed) != ends.timed;
+    if (!voicesSounding && !notesScheduled && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate)) {
         for (int i = 0; i < n; i++) out[i] = 0.0f;
         m_pos = m_blockSize;
         m_loadPublished.store(0.0f, std::memory_order_relaxed);
@@ -550,6 +579,7 @@ void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
     m_workerIdle.store(false, std::memory_order_release);
     for (int i = 0; i < n;) {
         if (m_pos >= m_blockSize) {
+            applyTimedBefore(i + m_blockSize, ends.timed);
             m_impl->gateSends(m_blockSize, m_sampleRate);
             s->process();
             const float* left = s->output[0];
@@ -573,9 +603,10 @@ void SurgeSynth::renderDirect(float* out, int n, uint32_t end) {
         m_pos += run;
         i += run;
     }
+    applyTimed(ends.timed);
     const float pk = absPeak(out, n);
     m_peak.store(pk, std::memory_order_relaxed);
-    if (!voicesSounding && pk < kQuietPeak) m_quietSamples += n;
+    if (!voicesSounding && !notesScheduled && pk < kQuietPeak) m_quietSamples += n;
     else m_quietSamples = 0;
     m_voices.store(s->getNonUltrareleaseVoices(0), std::memory_order_relaxed);
     if (timed) govern(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(), n);
