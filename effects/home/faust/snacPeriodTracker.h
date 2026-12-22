@@ -24,39 +24,38 @@ public:
         }
         butterflies(re, im, false);
         float pr[M + 1];
-        for (int k = 0; k <= M; k++) {
-            int km = k == 0 ? 0 : M - k;
-            int kk = k == M ? 0 : k;
-            float zr = re[kk], zi = im[kk];
-            float cr = re[km], ci = -im[km];
-            float er = 0.5f * (zr + cr), ei = 0.5f * (zi + ci);
-            float dr = 0.5f * (zr - cr), di = 0.5f * (zi - ci);
-            float wr = m_cos[k], wi = -m_sin[k];
-            float orr = di * wr + dr * wi;
-            float oi = di * wi - dr * wr;
-            float xr = er + orr, xi = ei + oi;
-            pr[k] = xr * xr + xi * xi;
-        }
-        for (int k = 0; k < M; k++) {
-            float a = pr[k], c = pr[M - k];
-            float er = 0.5f * (a + c);
-            float dr = 0.5f * (a - c);
-            float wr = m_cos[k], wi = m_sin[k];
-            float fr = -dr * wi;
-            float fi = dr * wr;
-            int j = m_rev[k];
-            re[j] = er + fr;
-            im[j] = fi;
+        pr[0] = power(re[0], im[0], re[0], -im[0], m_cos[0], -m_sin[0]);
+        pr[M] = power(re[0], im[0], re[0], -im[0], m_cos[M], -m_sin[M]);
+        int k = 1;
+        for (; k + 4 <= M; k += 4)
+            aloopStore4(pr + k, power(aloopLoad4(re + k), aloopLoad4(im + k), aloopReverse4(re + M - k - 3),
+                                      -aloopReverse4(im + M - k - 3), aloopLoad4(m_cos + k), -aloopLoad4(m_sin + k)));
+        for (; k < M; k++) pr[k] = power(re[k], im[k], re[M - k], -im[M - k], m_cos[k], -m_sin[k]);
+        const AloopV4f halfOf = aloopSplat4(0.5f);
+        for (int n = 0; n < M; n += 4) {
+            const AloopV4f a = aloopLoad4(pr + n), c = aloopReverse4(pr + M - n - 3);
+            const AloopV4f d = halfOf * (a - c);
+            const AloopV4f fr = halfOf * (a + c) + -d * aloopLoad4(m_sin + n);
+            const AloopV4f fi = d * aloopLoad4(m_cos + n);
+            for (int i = 0; i < 4; i++) {
+                re[m_rev[n + i]] = fr[i];
+                im[m_rev[n + i]] = fi[i];
+            }
         }
         butterflies(re, im, true);
         const float scale = 1.0f / (float)M;
-        for (int k = 0; k <= maxLag; k++) {
-            int n = k >> 1;
-            r[k] = ((k & 1) ? im[n] : re[n]) * scale;
-        }
+        for (int lag = 0; lag <= maxLag; lag++) r[lag] = ((lag & 1) ? im[lag >> 1] : re[lag >> 1]) * scale;
     }
 
 private:
+    template <class V>
+    static V power(V zr, V zi, V cr, V ci, V wr, V wi) {
+        const V er = 0.5f * (zr + cr), ei = 0.5f * (zi + ci);
+        const V dr = 0.5f * (zr - cr), di = 0.5f * (zi - ci);
+        const V xr = er + (di * wr + dr * wi), xi = ei + (di * wi - dr * wr);
+        return xr * xr + xi * xi;
+    }
+
     float m_cos[M + 1];
     float m_sin[M + 1];
     float m_stageWr[M];
@@ -86,27 +85,78 @@ private:
         }
     }
 
-    void butterflies(float* re, float* im, bool inverse) const {
-        const float* wiTable = inverse ? m_stageWiInv : m_stageWi;
-        for (int size = 2; size <= M; size <<= 1) {
-            const int half = size >> 1;
-            const float* __restrict wr = m_stageWr + half - 1;
-            const float* __restrict wi = wiTable + half - 1;
-            for (int start = 0; start < M; start += size) {
-                float* __restrict ra = re + start;
-                float* __restrict ia = im + start;
-                float* __restrict rb = ra + half;
-                float* __restrict ib = ia + half;
-                for (int j = 0; j < half; j++) {
-                    const float tr = rb[j] * wr[j] - ib[j] * wi[j];
-                    const float ti = rb[j] * wi[j] + ib[j] * wr[j];
-                    rb[j] = ra[j] - tr;
-                    ib[j] = ia[j] - ti;
-                    ra[j] += tr;
-                    ia[j] += ti;
+    struct Lines {
+        AloopV4f ar, ai, br, bi, cr, ci, dr, di;
+    };
+    struct Turns {
+        AloopV4f firstR, firstI, nearR, nearI, farR, farI;
+    };
+
+    static void butterfly(AloopV4f& ar, AloopV4f& ai, AloopV4f& br, AloopV4f& bi, AloopV4f wr, AloopV4f wi) {
+        const AloopV4f tr = br * wr - bi * wi;
+        const AloopV4f ti = br * wi + bi * wr;
+        br = ar - tr;
+        bi = ai - ti;
+        ar += tr;
+        ai += ti;
+    }
+
+    static void twoStages(Lines& v, const Turns& w) {
+        butterfly(v.ar, v.ai, v.br, v.bi, w.firstR, w.firstI);
+        butterfly(v.cr, v.ci, v.dr, v.di, w.firstR, w.firstI);
+        butterfly(v.ar, v.ai, v.cr, v.ci, w.nearR, w.nearI);
+        butterfly(v.br, v.bi, v.dr, v.di, w.farR, w.farI);
+    }
+
+    void butterflies(float* __restrict re, float* __restrict im, bool inverse) const {
+        static_assert(LOG2M % 2 == 0 && M % 16 == 0, "stages run in pairs");
+        const float* __restrict wrTable = m_stageWr;
+        const float* __restrict wiTable = inverse ? m_stageWiInv : m_stageWi;
+        const Turns shortest = {aloopSplat4(wrTable[0]), aloopSplat4(wiTable[0]), aloopSplat4(wrTable[1]),
+                                aloopSplat4(wiTable[1]), aloopSplat4(wrTable[2]), aloopSplat4(wiTable[2])};
+        for (int n = 0; n < M; n += 16) {
+            float* r = re + n;
+            float* i = im + n;
+            Lines v = {aloopLoad4(r), aloopLoad4(i), aloopLoad4(r + 4), aloopLoad4(i + 4),
+                       aloopLoad4(r + 8), aloopLoad4(i + 8), aloopLoad4(r + 12), aloopLoad4(i + 12)};
+            aloopTranspose4(v.ar, v.br, v.cr, v.dr);
+            aloopTranspose4(v.ai, v.bi, v.ci, v.di);
+            twoStages(v, shortest);
+            aloopTranspose4(v.ar, v.br, v.cr, v.dr);
+            aloopTranspose4(v.ai, v.bi, v.ci, v.di);
+            storeLines(v, r, i, 4);
+        }
+        for (int half = 4; half < M; half <<= 2) {
+            const float* firstR = wrTable + half - 1;
+            const float* firstI = wiTable + half - 1;
+            const float* secondR = wrTable + 2 * half - 1;
+            const float* secondI = wiTable + 2 * half - 1;
+            for (int start = 0; start < M; start += 4 * half) {
+                for (int j = 0; j < half; j += 4) {
+                    float* r = re + start + j;
+                    float* i = im + start + j;
+                    Lines v = {aloopLoad4(r), aloopLoad4(i), aloopLoad4(r + half), aloopLoad4(i + half),
+                               aloopLoad4(r + 2 * half), aloopLoad4(i + 2 * half),
+                               aloopLoad4(r + 3 * half), aloopLoad4(i + 3 * half)};
+                    const Turns w = {aloopLoad4(firstR + j), aloopLoad4(firstI + j),
+                                     aloopLoad4(secondR + j), aloopLoad4(secondI + j),
+                                     aloopLoad4(secondR + half + j), aloopLoad4(secondI + half + j)};
+                    twoStages(v, w);
+                    storeLines(v, r, i, half);
                 }
             }
         }
+    }
+
+    static void storeLines(const Lines& v, float* r, float* i, int apart) {
+        aloopStore4(r, v.ar);
+        aloopStore4(i, v.ai);
+        aloopStore4(r + apart, v.br);
+        aloopStore4(i + apart, v.bi);
+        aloopStore4(r + 2 * apart, v.cr);
+        aloopStore4(i + 2 * apart, v.ci);
+        aloopStore4(r + 3 * apart, v.dr);
+        aloopStore4(i + 3 * apart, v.di);
     }
 };
 
@@ -144,7 +194,7 @@ public:
     static const int CONT_MIN_WIN = 256;
     static const int CONT_MAX_WIN = SNAC_WIN;
     static const int CONT_WIN_PAD = 128;
-    static const int CONT_MAX_LAGS = 33;
+    static const int CONT_MAX_LAGS = 36;
 
     SnacPeriodTracker() : m_fft(SnacFft::instance()) { reset(); }
 
@@ -165,6 +215,7 @@ public:
         m_pendingCount = -1;
         m_pendingF = 0.0f;
         m_contActive = false;
+        m_contBehind = 0;
         m_energyPeak = 0.0f;
     }
 
@@ -192,8 +243,12 @@ public:
     void tick(float x) {
         m_contEnabled = true;
         write(x);
-        if (m_contActive) advanceContinuity();
-        if (m_sinceBlock == 0) { stepSchedule(BLOCK); publishContinuity(); }
+        if (m_contActive) m_contBehind++;
+        if (m_sinceBlock == 0) {
+            catchUpContinuity();
+            stepSchedule(BLOCK);
+            publishContinuity();
+        }
         if (++m_sinceBlock >= BLOCK) m_sinceBlock = 0;
     }
 
@@ -243,6 +298,7 @@ private:
     int    m_contLo = 0;
     int    m_contHi = -1;
     int    m_contLen = 0;
+    int    m_contBehind = 0;
     float m_contNum[CONT_MAX_LAGS];
     float m_contEa[CONT_MAX_LAGS];
     float m_contEb = 0.0f;
@@ -252,6 +308,7 @@ private:
 
     void rebuildContinuity() {
         m_contActive = false;
+        m_contBehind = 0;
         if (!m_periodValid || m_periodF <= 0.0f) { m_continuity = 0.0f; return; }
         int lag = (int)(m_periodF + 0.5f);
         if (lag < MIN_PERIOD) lag = MIN_PERIOD;
@@ -274,6 +331,7 @@ private:
         const uint32_t t = m_wr - 1;
         const float* b = histSpan(t - (uint32_t)len + 1u);
         m_contEb = aloopDot(b, b, len);
+        for (int k = hi - lo + 1; k < CONT_MAX_LAGS; k++) m_contNum[k] = m_contEa[k] = 0.0f;
         for (int L = lo; L <= hi; L++) {
             const float* a = histSpan(t - (uint32_t)(L + len) + 1u);
             aloopDotAndEnergy(a, b, len, m_contNum[hi - L], m_contEa[hi - L]);
@@ -281,20 +339,29 @@ private:
         m_contActive = true;
     }
 
-    void advanceContinuity() {
-        const uint32_t t = m_wr - 1;
+    void catchUpContinuity() {
+        const int samples = m_contBehind;
+        m_contBehind = 0;
+        if (samples == 0) return;
+        const uint32_t first = m_wr - (uint32_t)samples;
         const uint32_t len = (uint32_t)m_contLen;
-        const float xin = histAt(t);
-        const float xout = histAt(t - len);
-        m_contEb += xin * xin - xout * xout;
-        const int n = m_contHi - m_contLo + 1;
-        const float* __restrict ain = histSpan(t - (uint32_t)m_contHi);
-        const float* __restrict aout = histSpan(t - len - (uint32_t)m_contHi);
-        float* __restrict num = m_contNum;
-        float* __restrict ea = m_contEa;
-        for (int k = 0; k < n; k++) {
-            num[k] += xin * ain[k] - xout * aout[k];
-            ea[k] += ain[k] * ain[k] - aout[k] * aout[k];
+        const float* in = histSpan(first);
+        const float* out = histSpan(first - len);
+        const float* lagIn = histSpan(first - (uint32_t)m_contHi);
+        const float* lagOut = histSpan(first - len - (uint32_t)m_contHi);
+        const int lags = m_contHi - m_contLo + 1;
+        float energyStep[BLOCK + CONT_MAX_LAGS];
+        for (int i = 0; i < samples; i++) m_contEb += in[i] * in[i] - out[i] * out[i];
+        for (int i = 0; i < samples + CONT_MAX_LAGS - 1; i++) energyStep[i] = lagIn[i] * lagIn[i] - lagOut[i] * lagOut[i];
+        for (int k = 0; k < lags; k += 4) {
+            AloopV4f num = aloopLoad4(m_contNum + k);
+            AloopV4f ea = aloopLoad4(m_contEa + k);
+            for (int i = 0; i < samples; i++) {
+                num += in[i] * aloopLoad4(lagIn + k + i) - out[i] * aloopLoad4(lagOut + k + i);
+                ea += aloopLoad4(energyStep + k + i);
+            }
+            aloopStore4(m_contNum + k, num);
+            aloopStore4(m_contEa + k, ea);
         }
     }
 
