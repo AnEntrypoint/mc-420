@@ -1,6 +1,8 @@
 #ifndef ALOOP_LINK_BRIDGE_H
 #define ALOOP_LINK_BRIDGE_H
 
+#include "link_snapshot.h"
+
 #include <atomic>
 #include <cstdint>
 
@@ -9,28 +11,19 @@ namespace aloop {
 constexpr double kLinkQuantum = 16.0;
 constexpr double kLinkPhaseQuantumBeats = 128.0;
 
-struct LinkSnapshot {
-    double  bpm          = 120.0;
-    double  beat         = 0.0;
-    bool    synced       = false;
-    bool    phaseValid   = false;
-    int64_t beatPhaseMicroBeats = 0;
-    int64_t quantumMicroBeats   = 0;
-    int64_t loopPhaseMicroBeats = 0;
-    double  loopQuantumBeats    = 0.0;
-    int64_t captureMicros       = 0;
-    bool    isPlaying    = false;
-    int     peerCount    = 0;
-    bool    weOwnTempo   = false;
-    int     rebaseSeq    = 0;
-};
-
 class LinkBridge {
 public:
+    LinkBridge();
+    ~LinkBridge();
+    LinkBridge(const LinkBridge&) = delete;
+    LinkBridge& operator=(const LinkBridge&) = delete;
+
     void start(double sampleRate, bool enabled);
     void stop();
 
     void controlTick();
+    void applyPending();
+    int wakeFd() const { return wakeFd_; }
 
     void setLoopPhaseQuantumBeats(double beats);
 
@@ -70,10 +63,12 @@ public:
 private:
     void publishSnapshot();
     void followLoops();
+    void signalWake() const;
+    void drainWake() const;
 
     std::atomic<void*> link_{nullptr};
-    LinkSnapshot buf_[2];
-    unsigned active_ = 0;
+    SeqlockCell<LinkSnapshot> snapshot_;
+    int wakeFd_ = -1;
 };
 
 }
