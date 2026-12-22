@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=80a82b01f86cef2d944a4581b41af02dba238d1b">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a54e8e406d61a792c4bffc42874c6b0e75b32bb5">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3347,6 +3347,58 @@ duplex-period: PASS
 
 <p>Stress (not the board profile): stalls uniform 5 to 13.8 ms at 3.61 a second, compute 32, nominal: 704 gives 93 playback and 14 capture xruns; 832 gives 95 and 21; 896 gives 57 and 15; 960 gives 57 and 19.</p>
 
+<h2 id="direct-soak-old-and-new-2026-12-22">direct-soak-old-and-new-2026-12-22</h2>
+
+<p>Two 71 minute soaks of the real binary on two <code class="language-plaintext highlighter-rouge">snd-aloop</code> loopbacks (<code class="language-plaintext highlighter-rouge">tools/audio/host-soak/direct-soak.sh</code>): a click every second is captured back and timed, while a driver plays, records and clears loops. Old is the gate that held its highest rise, new is the adaptive gate of ADR-096 (e120b048).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th style="text-align: right">old</th>
+      <th style="text-align: right">new</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>click delay, median</td>
+      <td style="text-align: right">21.40 ms</td>
+      <td style="text-align: right">10.65 ms</td>
+    </tr>
+    <tr>
+      <td>click delay, mean of the minutes</td>
+      <td style="text-align: right">21.24 ms</td>
+      <td style="text-align: right">11.03 ms</td>
+    </tr>
+    <tr>
+      <td>minutes above 15 ms</td>
+      <td style="text-align: right">97 %</td>
+      <td style="text-align: right">7 %</td>
+    </tr>
+    <tr>
+      <td>lowest minute late in the run against the first five</td>
+      <td style="text-align: right">+7.98 ms</td>
+      <td style="text-align: right">-1.72 ms</td>
+    </tr>
+    <tr>
+      <td>trend over the run</td>
+      <td style="text-align: right">+1.36 ms</td>
+      <td style="text-align: right">+0.41 ms</td>
+    </tr>
+    <tr>
+      <td>playback dropouts</td>
+      <td style="text-align: right">4</td>
+      <td style="text-align: right">8</td>
+    </tr>
+    <tr>
+      <td>verdict</td>
+      <td style="text-align: right">STAYS_UP</td>
+      <td style="text-align: right">WANDERS</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The old build went from 13 to 21 ms at minute 2 and stayed there. The new one rises to 17 to 19 ms for one or two minutes, four times in the run, and comes back each time. <code class="language-plaintext highlighter-rouge">WANDERS</code> is a new verdict: the last five minutes differ from the first five by more than a block (here +1.70 ms) while the trend over the whole run does not. A made-up run with 2.5 ms of creep still reads as a rise.</p>
 
 
       </section>
