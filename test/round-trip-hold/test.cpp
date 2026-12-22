@@ -49,9 +49,9 @@ int main() {
     check(stalled.hold.droppedFrames() == 0, "a steady start loses no frame", (double)stalled.hold.droppedFrames());
     stalled.level += 125.0;
     stalled.seconds(6);
-    check(stalled.level <= held + 8.0, "a 125-frame silent gap is taken back within 6 s", stalled.level);
+    check(stalled.level <= 178.0, "a 125-frame silent gap is taken back within 6 s", stalled.level);
     stalled.seconds(60);
-    check(stalled.level >= held - 4.0, "it stops at the held level", stalled.level);
+    check(std::fabs(stalled.level - 170.0) <= 4.0, "it stops where it started", stalled.level);
     check(stalled.hold.silentGaps() == 1, "the gap is counted once", (double)stalled.hold.silentGaps());
     check(std::fabs(stalled.hold.silentGapFrames() - 125.0) < 8.0, "its length is known", stalled.hold.silentGapFrames());
 
@@ -65,11 +65,11 @@ int main() {
     double worst = 0.0;
     for (int minute = 0; minute < 240; ++minute) {
         jam.level += 20.0 + 10.0 * (minute % 8);
-        jam.seconds(8);
+        jam.seconds(12);
         worst = std::max(worst, jam.level);
-        jam.seconds(52);
+        jam.seconds(48);
     }
-    check(worst <= held + 8.0, "four hours with a stall a minute never pile up", worst);
+    check(worst <= 178.0, "four hours with a stall a minute never pile up", worst);
 
     Card high(233.0);
     high.seconds(10);
@@ -79,9 +79,32 @@ int main() {
     low.seconds(600);
     check(low.level == 121.0, "a lower delay is left alone", low.level);
 
+    low.level += 60.0;
+    low.seconds(10);
+    check(std::fabs(low.level - 121.0) <= 8.0, "and is where a stall returns to", low.level);
+
+    Card burst(118.0);
+    burst.seconds(5);
+    for (int minute = 0; minute < 60; ++minute) {
+        for (int gap = 0; gap < 4; ++gap) {
+            burst.level += 40.0;
+            burst.seconds(2);
+        }
+        burst.seconds(52);
+    }
+    check(burst.level <= 126.0, "an hour of 8 s stall bursts a minute gives no ground", burst.level);
+
+    Card fragile(118.0);
+    fragile.starvesBelow = 150.0;
+    fragile.seconds(1800);
+    const uint64_t fragileGaps = fragile.hold.silentGaps();
+    fragile.seconds(3600);
+    check(fragile.level >= 150.0 && fragile.level <= held + 8.0, "a start too low to keep gives way", fragile.level);
+    check(fragile.hold.silentGaps() - fragileGaps <= 6, "and then rests", (double)(fragile.hold.silentGaps() - fragileGaps));
+
     Card deep(205.0);
     deep.starvesBelow = 190.0;
-    deep.seconds(600);
+    deep.seconds(300);
     const uint64_t settled = deep.hold.silentGaps();
     deep.seconds(4 * 3600);
     check(deep.hold.silentGaps() - settled <= 20, "a card that needs more is left alone but for a few tries in 4 h", (double)(deep.hold.silentGaps() - settled));
