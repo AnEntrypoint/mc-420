@@ -4,6 +4,7 @@ declare license "GPLv3";
 declare description "Polyphonic pitch-lock: each held voice's shift is derived from (targetNote - the live-tracked input pitch), continuously re-tracked for the whole sustain whenever the external autocorrelation tracker (fx/extfreqdet/pitchtracker.lv2) is trusted. The lock/attack/glide state machine (smoothedDetNote/heldDetNote/shiftAmount) is unchanged from the prior xpose()-based design -- what changed is the shifter itself: each of the 6 voices now runs its own EngineSoladSnac instance (pitch_poly.dsp/pitch_poly_ffi.h), the same SNAC-tracked splice-based PSOLA engine already proven on the mono free-transpose effect (pitch.dsp), instead of a two-tap delay-line interval shifter whose correctness depended on an externally-computed window matching the true input period. shiftAmount (semitones) converts to a ratio and drives the per-voice engine's own pitch tracking, transient-safe resplicing, and GrainFormant-based real formant preservation directly -- no separate window/crossfade computation or spectral-tilt formant hack needed in this file anymore.";
 
 import("stdfaust.lib");
+import("tanh_rational.lib");
 
 pitchPoly = component("pitch_poly.dsp");
 polyConfidence = ffunction(float dubfx_pitch_confidence_poly(float, float), "pitch_poly_ffi.h", "");
@@ -96,7 +97,7 @@ with {
     wetRaw = harmonySum(
         sigIn, freqDetDiag, trustedTracker, formant,
         n0,g0, n1,g1, n2,g2, n3,g3, n4,g4, n5,g5
-    ) : ma.tanh : *(voiceActive);
+    ) : tanhRational : *(voiceActive);
     wet = wetRaw;
     dryWet  = wet * (1.0-freeSmooth);
     loopWet = wet * freeSmooth;
