@@ -1,9 +1,9 @@
 import { sendBytes, wire, on, call } from './wire.js';
 import { frame, onDraw } from './link.js';
 import { NOTE, SUSTAIN } from './catalog.js';
-import { el, setText } from './dom.js';
+import { el, setText, toast } from './dom.js';
 
-const TAP_MS = 260;
+const TAP_MS = 260, HOLD_MS = 500;
 const down = new Map();
 export const touch = { echoes: [], pending: null };
 
@@ -28,6 +28,7 @@ export function releaseAll() {
   for (const key of [...down.keys()]) { down.set(key, 1); release(key & 127, key >> 7); }
   setSustain(false);
   for (const button of latches) button.reset();
+  for (const cancel of [...holding]) cancel();
 }
 on('frame', () => {
   const p = touch.pending;
@@ -65,11 +66,11 @@ export function sendDial(index, value) {
 
 const refuses = () => { if (!wire.paired) { document.dispatchEvent(new CustomEvent('needpair')); return true; } return false; };
 
-export function pressable(node, { start, end, move = null }) {
+export function pressable(node, { start, end, move = null, whileEditing = false }) {
   const active = new Set();
   const finish = (e) => { if (active.delete(e.pointerId)) { if (!active.size) node.classList.remove('down'); end?.(e); } };
   node.addEventListener('pointerdown', (e) => {
-    if (e.button || document.body.classList.contains('editing')) return;
+    if (e.button || (!whileEditing && document.body.classList.contains('editing'))) return;
     e.preventDefault();
     if (refuses()) return;
     node.setPointerCapture(e.pointerId);
@@ -91,6 +92,34 @@ export function pressable(node, { start, end, move = null }) {
   node.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') finish({ pointerId: 'key' }); });
   node.addEventListener('blur', () => finish({ pointerId: 'key' }));
   return node;
+}
+
+const holding = new Set();
+export function holdable(node, purpose, run, { end = null, whileEditing = false } = {}) {
+  let timer = 0, ran = false;
+  const cancel = () => { clearTimeout(timer); timer = 0; holding.delete(cancel); node.classList.remove('filling'); };
+  node.classList.add('hold');
+  node.style.setProperty('--hold', HOLD_MS + 'ms');
+  node.setAttribute('aria-description', 'Hold for half a second');
+  node.prepend(el('i.hold-fill'));
+  return pressable(node, {
+    whileEditing,
+    start() {
+      ran = false;
+      holding.add(cancel);
+      node.classList.add('filling');
+      timer = setTimeout(() => { cancel(); ran = true; run(); }, HOLD_MS);
+    },
+    move(e) {
+      const box = node.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) cancel();
+    },
+    end(e) {
+      if (timer && (e.type === 'pointerup' || e.pointerId === 'key')) toast('Keep holding to ' + purpose);
+      cancel();
+      if (ran) end?.();
+    },
+  });
 }
 
 export function notePad(note, label, more = {}) {
@@ -161,6 +190,6 @@ export function dial(index) {
 export const eachDraw = onDraw;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') releaseAll(); });
 addEventListener('blur', releaseAll);
-on('closed', () => { down.clear(); sustained = false; touch.pending = null; for (const button of latches) button.reset(); });
+on('closed', () => { down.clear(); sustained = false; touch.pending = null; for (const button of latches) button.reset(); for (const cancel of [...holding]) cancel(); });
 export const saveOnInstrument = () => tapNote(NOTE.save);
 export const listPerformances = () => call('drive.list');

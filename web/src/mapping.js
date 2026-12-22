@@ -1,6 +1,7 @@
 import { call, wire, on, onBinary, setMonitor, emit } from './wire.js';
 import { CONTROLS, controlAt, controlOf, noteName, pitchName } from './catalog.js';
 import { undoAction } from './setup.js';
+import { holdable } from './surface.js';
 import { el, toast, trouble, saveFile, pickFile, sheet } from './dom.js';
 
 const MODES = [['direct', 'Knob with an end stop, or a fader'], ['rel2s', 'Endless knob (1 up, 127 down)'], ['relsigned', 'Endless knob (1 up, 65 down)'], ['reloffset', 'Endless knob (65 up, 63 down)'], ['ignore', 'Do nothing']];
@@ -28,10 +29,10 @@ export function mappingView(wanted = '') {
 
   function show() {
     const by = Map.groupBy ? Map.groupBy(rows, (r) => r.controller) : rows.reduce((m, r) => m.set(r.controller, [...(m.get(r.controller) ?? []), r]), new Map());
-    list.replaceChildren(...(rows.length ? [...by].map(([controller, own]) => el('section', {}, el('header.section-head', {}, el('h3', {}, controller), el('button.danger', { onclick: () => save(rows.filter((r) => r.controller !== controller), 'Cleared the map of ' + controller).catch(trouble) }, 'Clear')),
+    list.replaceChildren(...(rows.length ? [...by].map(([controller, own]) => el('section', {}, el('header.section-head', {}, el('h3', {}, controller), holdable(el('button.danger', {}, 'Clear'), 'clear the map of ' + controller, () => save(rows.filter((r) => r.controller !== controller), 'Cleared the map of ' + controller).then(show).catch(trouble))),
       el('ul.rows', {}, own.map((r) => el('li', {}, el('span', {}, outputName(r.outType, r.outChannel, r.outNumber), el('small', {}, inputName(r))),
         r.type === 'cc' && r.outType === 'cc' ? el('select', { ariaLabel: 'How this knob turns', onchange: (e) => save(rows.map((x) => (x === r ? { ...r, mode: e.target.value } : x)), 'Changed ' + inputName(r)).catch(trouble) }, MODES.map(([v, t]) => el('option', { value: v, selected: v === r.mode }, t))) : null,
-        el('button.danger', { onclick: () => save(rows.filter((x) => x !== r), 'Removed ' + inputName(r)).catch(trouble) }, 'Remove')))))) : [el('p.hint', {}, 'Known controllers work without a map. Teach the MC-420 a key or knob to change what it does.')]));
+        holdable(el('button.danger', {}, 'Remove'), 'remove ' + inputName(r), () => save(rows.filter((x) => x !== r), 'Removed ' + inputName(r)).then(show).catch(trouble))))))) : [el('p.hint', {}, 'Known controllers work without a map. Teach the MC-420 a key or knob to change what it does.')]));
   }
 
   function learn(control) {

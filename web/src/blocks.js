@@ -1,7 +1,7 @@
 import { wire, on, kept } from './wire.js';
 import { frame, METRONOME } from './link.js';
 import { NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels, dialPageName, ledColour, ledBlinks, pitchName } from './catalog.js';
-import { press, release, pressable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
+import { press, release, pressable, holdable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
 import { el, setText, setFlag, trouble, toast } from './dom.js';
 
 const lamp = (node, velocity) => { setFlag(node, 'led', ledColour(velocity)); setFlag(node, 'blink', ledBlinks(velocity)); };
@@ -85,12 +85,11 @@ function transport() {
   const shift = holdOrLatch('Shift', (on) => (on ? press(NOTE.shift) : release(NOTE.shift)));
   const sustain = holdOrLatch('Sustain', setSustain);
   const button = (label, run) => { const b = el('button.pad', { type: 'button' }, el('span.pad-label', {}, label)); pressable(b, { start: run }); return b; };
-  const save = notePad(NOTE.save, 'Save'), undo = button('Undo', undoOnInstrument), stop = button('Stop all', () => withShift(() => tapNote(NOTE.stopAll))), clear = notePad(NOTE.clear, 'Clear all'), latch = button('Audience', toggleLatch);
+  const save = notePad(NOTE.save, 'Save'), undo = button('Undo', undoOnInstrument), stop = button('Stop all', () => withShift(() => tapNote(NOTE.stopAll))), clear = holdable(el('button.pad.careful', { type: 'button' }, el('span.pad-label', {}, 'Clear all'), el('span.hold-word', {}, 'Hold')), 'clear all', () => tapNote(NOTE.clear)), latch = button('Audience', toggleLatch);
   const tap = notePad(NOTE.tap, 'Tap tempo');
   save.append(el('i.progress'));
-  clear.classList.add('careful');
   return {
-    ...flow(shift, sustain, undo, stop, clear, save, latch, tap),
+    ...flow(clear, undo, shift, sustain, tap, latch, save, stop),
     frame() {
       setFlag(shift, 'on', frame.flag('shift'));
       lamp(save, frame.led(NOTE.save));
@@ -124,7 +123,9 @@ function time() {
 }
 
 function sampler() {
-  const pads = [notePad(NOTE.live, 'Live'), notePad(NOTE.keysRecord, 'Record keys'), notePad(NOTE.drumRecord, 'Record drum')];
+  const keysTake = holdable(el('button.pad', { type: 'button' }, el('span.pad-label', {}, 'Record keys'), el('span.hold-word', {}, 'Hold')), 'record the keys sample', () => press(NOTE.keysRecord), { end: () => release(NOTE.keysRecord) });
+  keysTake.dataset.note = NOTE.keysRecord;
+  const pads = [notePad(NOTE.live, 'Live'), keysTake, notePad(NOTE.drumRecord, 'Record drum')];
   return { ...flow(...pads), frame: lamps(pads) };
 }
 
@@ -142,8 +143,7 @@ function saved() {
     const rows = performances.filter((p) => p.button >= 0).sort((a, b) => b.order - a.order);
     list.replaceChildren(...(rows.length ? rows.map((p) => {
       const row = el('button.pad.wide', { type: 'button' }, el('span.pad-label', {}, p.title || p.name), el('span.loop-size', {}, p.bpm.toFixed(1) + ' BPM'));
-      row.addEventListener('click', () => { if (!wire.paired) return; toast('Loading ' + (p.title || p.name)); loadPerformance(p.button).catch(trouble); });
-      return row;
+      return holdable(row, 'load ' + (p.title || p.name), () => { toast('Loading ' + (p.title || p.name)); loadPerformance(p.button).catch(trouble); });
     }) : [el('p.hint', {}, mounted ? 'Nothing saved yet. Save keeps the whole performance on the USB drive.' : 'Plug in a USB drive to save performances.')]));
   };
   const later = () => refresh().catch(() => null);
