@@ -150,6 +150,7 @@ try {
   const sound = await three.call('settings.set', { values: { block_size: '128' } });
   check('a sound setting asks for a restart', sound.stale === true && readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('block_size = 128'));
   await three.call('undo');
+  check('undo clears the restart notice', (await three.call('settings.get')).stale === false);
   check('undo puts the old value back', readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('block_size = 64'));
   await three.call('sound.restart');
   check('restart runs', existsSync(join(root, 'restarted')));

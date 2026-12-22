@@ -29,7 +29,7 @@ export const trouble = (e) => toast(e.message.charAt(0).toUpperCase() + e.messag
 export function sheet(title, build) {
   const dialog = el('dialog.sheet', { onclose: () => dialog.remove(), onclick: (e) => { if (e.target === dialog) dialog.close(); } });
   const close = () => dialog.close();
-  dialog.append(el('div.sheet-body', {}, el('header.sheet-head', {}, el('h2', {}, title), el('button.quiet', { onclick: close, ariaLabel: 'Close' }, 'Close')), build(close)));
+  dialog.append(el('div.sheet-body', {}, el('header.sheet-head', {}, el('h2', { tabIndex: -1, autofocus: true }, title), el('button.quiet', { onclick: close, ariaLabel: 'Close' }, 'Close')), build(close)));
   document.body.append(dialog);
   dialog.showModal();
   return dialog;

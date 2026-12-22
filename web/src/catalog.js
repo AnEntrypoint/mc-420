@@ -34,7 +34,7 @@ export const CONTROLS = [
   { id: 'stop', group: 'Transport', label: 'Stop all', note: NOTE.stopAll },
   { id: 'sustain', group: 'Transport', label: 'Sustain', cc: SUSTAIN },
   { id: 'tap', group: 'Time', label: 'Tap tempo', note: NOTE.tap },
-  { id: 'receivers', group: 'Time', label: 'Start and stop receivers', note: NOTE.receivers },
+  { id: 'receivers', group: 'Time', label: 'Start and stop the drum machine', note: NOTE.receivers },
   { id: 'half', group: 'Time', label: 'Half speed', note: NOTE.half },
   { id: 'double', group: 'Time', label: 'Double speed', note: NOTE.double },
   ...REPEAT_NOTES.map((note, i) => ({ id: 'repeat' + i, group: 'Time', label: 'Repeat ' + (i + 1), note })),

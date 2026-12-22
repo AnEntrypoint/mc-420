@@ -62,7 +62,7 @@ export function statusView() {
     from = wire.bytesIn;
   }
   const timers = [setInterval(() => detail().catch(() => null), 2000), setInterval(thisPage, 1000)];
-  const stops = [on('frame', () => { show(); beat.frame(); }), on('sound', show), eachDraw(beat.draw), () => timers.forEach(clearInterval)];
+  const stops = [on('frame', () => { show(); beat.frame(); }), on('sound', show), eachDraw(beat.draw), on('access', () => detail().catch(() => null)), () => timers.forEach(clearInterval)];
   show();
   thisPage();
   detail().catch(() => null);
