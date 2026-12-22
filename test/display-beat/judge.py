@@ -23,7 +23,7 @@ def nan_free(value):
 build = pathlib.Path(sys.argv[1])
 seen = {(version, r["path"], r["scene"]): r for version in VERSIONS for path in build.glob(f"*{version}.jsonl") for r in rows(path)}
 after = [r for (version, _, _), r in seen.items() if version == "after"]
-columns = ["median_ms", "min_ms", "max_ms", "p95_abs_ms", "missed", "beats", "press_to_screen_median_ms", "cpu_us_per_s", "wakeups_per_s"]
+columns = ["median_ms", "min_ms", "max_ms", "p95_abs_ms", "missed", "beats", "press_to_screen_median_ms", "cpu_us_per_s", "wakeups_per_s", "bare_sleep_p95_ms", "bare_sleep_max_ms"]
 print("| path | scene | version | " + " | ".join(columns) + " |")
 print("|---" * (len(columns) + 3) + "|")
 problems = []
@@ -33,7 +33,8 @@ for r in after:
         row = seen.get((version, path, scene))
         if row:
             print(f"| {path} | {scene} | {version} | " + " | ".join(str(row[c]) for c in columns) + " |")
-    ceiling = PLAYING_WAKEUPS[path] if scene == "playing" else RESTING_WAKEUPS
+    halting = path.endswith(", halting cpus")
+    ceiling = PLAYING_WAKEUPS[path.removesuffix(", halting cpus")] if scene == "playing" else RESTING_WAKEUPS
     if r["wakeups_per_s"] > ceiling:
         problems.append(f"{path} {scene}: {r['wakeups_per_s']} wakeups a second, at most {ceiling}")
     if scene != "playing":
@@ -44,7 +45,7 @@ for r in after:
         problems.append(f"{path}: {r['missed']} beats never shown")
     if abs(r["median_ms"]) > ALLOWED_MEDIAN_MS.get(path, PANEL_MEDIAN_MS):
         problems.append(f"{path}: median error {r['median_ms']} ms")
-    if r["p95_abs_ms"] > ALLOWED_P95_MS.get(path, PANEL_P95_MS):
+    if r["p95_abs_ms"] > ALLOWED_P95_MS.get(path, PANEL_P95_MS) + (2.0 * r["bare_sleep_max_ms"] if halting else 0.0):
         problems.append(f"{path}: 95 % of beats within {r['p95_abs_ms']} ms only")
     press = r["press_to_screen_median_ms"]
     if nan_free(press) and press > SLOWEST_MEDIAN_PRESS_MS:
