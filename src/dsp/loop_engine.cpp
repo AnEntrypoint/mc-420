@@ -114,7 +114,10 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             continue;
         }
         active++;
-        if (!runSteadyLooper(L, n, in, solo, loopSum) && !runPlayingLooper(L, n, in, solo, loopSum)) runLooper(L, n, in, solo, loopSum);
+        if (runSteadyLooper(L, n, in, solo, loopSum)) continue;
+        if (runPlayingLooper(L, n, in, solo, loopSum)) continue;
+        if (runRecordingLooper(L, n, in, solo)) continue;
+        runLooper(L, n, in, solo, loopSum);
     }
     m_activeLoopers = active;
 }
@@ -237,6 +240,65 @@ bool LoopEngine::runPlayingLooper(Looper& L, int n, const Inputs& in, float* sol
     L.rpos = rpos;
     L.wrapLen = (float)wrapLen;
     finishPlayingBlock(L, n, silent, out, solo, loopSum);
+    return true;
+}
+
+bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* solo) {
+    if (n < 1 || n > kSteadyBlock || m_anyTurn) return false;
+    if (in.clearAll != 0.0f || L.erase != 0.0f) return false;
+    const bool recHigh = L.rec > 0.5f;
+    if (recHigh && L.recPrev < 0.5f) return false;
+    const double fin = L.finishReq > 0.5f ? 1.0 : L.fin;
+    const double act = (recHigh || fin != 0.0) ? L.act : 0.0;
+    if (act <= 0.5) return false;
+    const int widxStart = L.widx;
+    if (fin != 0.0 && (double)(widxStart + n - 1) >= (double)L.finishTarget) return false;
+    if (widxStart + n >= kMaxLen - 1) return false;
+
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    const double wrapLen = std::max(1.0, L.wlen);
+    const double s = L.s, v = L.v, rsm = L.rsm, coff = L.coff, latencyBias = L.latencyBias;
+    const bool vBaked = v != 1.0;
+    const bool varispeedActive = manualSafe != 1.0 || vBaked;
+    double rpos = L.rpos;
+    if (!varispeedActive) {
+        rpos = wrapAbs(s * ((double)in.masterPhase[n - 1] - rsm) + latencyBias + coff, wrapLen);
+    } else {
+        const double effSpeed = in.effSpeed;
+        const double speedClamped = clampd(effSpeed, 0.1, 8.0);
+        const bool manualPunchActive = std::fabs(effSpeed - 1.0) > 0.3;
+        const double speedForTake = vBaked ? v / manualSafe : 1.0;
+        const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
+        const double half = wrapLen * 0.5;
+        for (int i = 0; i < n; i++) {
+            const double absPos = wrapAbs(s * ((double)in.masterPhase[i] - rsm) + latencyBias + coff, wrapLen);
+            const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
+            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
+        }
+    }
+
+    m_droppedWrites += (uint64_t)L.track.writeRange(widxStart + 1, in.prevFiltIn, n);
+
+    const double audibleTarget = (double)L.play;
+    double audible = L.audible;
+    for (int i = 0; i < n; i++) audible += std::max(-kStopFadeStep, std::min(kStopFadeStep, audibleTarget - audible));
+
+    if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
+    L.audible = audible;
+    L.soloSilent = solo != nullptr;
+    L.fin = fin;
+    L.act = act;
+    L.rpos = rpos;
+    L.gate = 1.0;
+    L.fold = in.foldNow > 0.5f ? 1.0 : L.fold;
+    L.widx = widxStart + n;
+    L.recPrev = L.rec;
+    L.levelPeak = silentPeak(L.levelPeak);
+    L.level = L.levelPeak;
+    L.writeIdx = (float)L.widx;
+    L.wrapLen = (float)wrapLen;
+    L.readPos = (float)rpos;
+    L.stateFlags = (float)(fin * 2.0 + act * 4.0 + 8.0);
     return true;
 }
 
