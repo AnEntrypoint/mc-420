@@ -52,7 +52,7 @@ struct AudioConfig {
     int synthVoices = 0;
     float synthSpace = -1.0f;
     int synthCore = -2;
-    int synthArenaMb = 16;
+    int synthArenaMb = 8;
     bool duplexRestart = false;
     int debugTapSeconds = 0;
     bool playbackRefill = true;
