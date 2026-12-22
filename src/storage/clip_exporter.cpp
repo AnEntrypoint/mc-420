@@ -125,11 +125,9 @@ void ClipExporter::pushBlock(int looper, const float* samples, int n) {
     uint64_t remaining = m_looperTargetSamples[looper] - m_looperCapturedSamples[looper];
     if (remaining == 0) return;
     uint64_t take = std::min((uint64_t)n, remaining);
-    PoolTrack& dst = m_looperCapture[looper];
     const int at = (int)m_looperCapturedSamples[looper];
-    for (uint64_t i = 0; i < take; i++) {
-        if (!dst.write(at + (int)i, samples[i])) m_poolDrops.fetch_add(1, std::memory_order_relaxed);
-    }
+    const int dropped = m_looperCapture[looper].writeRange(at, samples, (int)take);
+    if (dropped) m_poolDrops.fetch_add((uint64_t)dropped, std::memory_order_relaxed);
     m_looperCapturedSamples[looper] += take;
 }
 

@@ -138,6 +138,39 @@ public:
         return true;
     }
 
+    int writeRange(int first, const float* src, int count) {
+        if (count <= 0) return 0;
+        const int lo = first < 0 ? 0 : first;
+        const long long wantedEnd = (long long)first + count;
+        const int hi = wantedEnd < (long long)m_maxSamples ? (int)wantedEnd : m_maxSamples;
+        int dropped = count - (hi > lo ? hi - lo : 0);
+        for (int idx = lo; idx < hi;) {
+            const int slot = idx >> SamplePool::kChunkShift;
+            const int within = idx & SamplePool::kChunkMask;
+            const int room = SamplePool::kChunkSamples - within;
+            const int run = hi - idx < room ? hi - idx : room;
+            const float* in = src + (idx - first);
+            uint32_t& c = m_map[slot];
+            int leadingZeros = 0;
+            if (c == SamplePool::kNone) {
+                while (leadingZeros < run && in[leadingZeros] == 0.0f) leadingZeros++;
+                if (leadingZeros < run) {
+                    c = m_pool->acquire();
+                    if (c == SamplePool::kNone) {
+                        for (int k = leadingZeros; k < run; k++) dropped += in[k] != 0.0f;
+                        leadingZeros = run;
+                    } else {
+                        m_held++;
+                    }
+                }
+            }
+            if (leadingZeros < run)
+                std::memcpy(m_pool->chunk(c) + within + leadingZeros, in + leadingZeros, sizeof(float) * (size_t)(run - leadingZeros));
+            idx += run;
+        }
+        return dropped;
+    }
+
     void clear() {
         if (!m_map || m_held == 0) return;
         for (int i = 0; i < m_slots; i++) {
