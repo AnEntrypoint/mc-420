@@ -24,8 +24,8 @@ screen runs on its own thread on the control core, below the MIDI, clock and aud
 threads (`SCHED_FIFO` 5; nice 10 until its first picture is up). A screen that
 fails or is unplugged stops its thread, and the next scan (every 3 s) picks it up
 again; HDMI plugs are also seen from the kernel's own event, so a monitor can be
-plugged in after boot. Nothing runs on the audio thread and no audio latency is
-added.
+plugged in after boot. The audio thread only compares a few values a block and wakes
+the screens when one changed; no audio latency is added.
 
 ## When a beat reaches the screen (ADR-154)
 
@@ -39,9 +39,15 @@ is known.
   refresh, 8.3 ms at 60 Hz. Only the regions that changed are drawn, and a still
   picture is not sent again.
 - **Character LCDs and OLEDs**: the beat's few bytes are sent ahead by the time they
-  take on the wire, and slower updates wait until the beat is out.
+  take on the wire, on their own; anything else that changed follows them.
 - **The beat flash**: each beat lights its segment white for up to 120 ms (a lamp
-  character or box on the small screens).
+  character or box on the small screens). Meters, loop progress, CPU and memory move
+  when the flash ends, so they never delay a beat.
+- **A press or any other change** (recording, play, mute, effects, peers, tempo) wakes
+  the screens at once. Between beats and changes they sleep.
+- **Stopped or empty**: a screen looks once a second, or four times a second while an
+  input or output meter is up. A stopped phrase shows its length without a running beat
+  (`-/8`), unless a Link peer is playing along.
 - **With Link peers and no loop** the screens show Link's beat, as a metronome.
 
 Monitors and televisions add a delay of their own that Linux cannot read. Set
@@ -52,8 +58,8 @@ television makes the delay small in the first place.
 
 | Screen | Connection | Detected by | Size | Refresh |
 |---|---|---|---|---|
-| HDMI monitor or any Linux framebuffer screen | KMS (`/dev/dri/card*`), else `/dev/fb0` | a DRM connector reads `connected`, or there is only a framebuffer | 320x180 GUI scaled up by a whole number (x4 at 720p, x6 at 1080p, x2 on an 800x480 panel) and centred; a 4K monitor is driven at 1080p60 | page flip at the refresh of the beat; other changes within two refreshes; changed regions only |
-| SSD1306 OLED | I2C `0x3C`/`0x3D` | answers on `/dev/i2c-1` | 128x64, or 128x32 with `oled_height = 32` | beat on time, other changes looked for every 50 ms, changed columns only |
+| HDMI monitor or any Linux framebuffer screen | KMS (`/dev/dri/card*`), else `/dev/fb0` | a DRM connector reads `connected`, or there is only a framebuffer | 320x180 GUI scaled up by a whole number (x4 at 720p, x6 at 1080p, x2 on an 800x480 panel) and centred; a 4K monitor is driven at 1080p60 | page flip at the refresh of the beat; other changes at the next refresh; changed regions only |
+| SSD1306 OLED | I2C `0x3C`/`0x3D` | answers on `/dev/i2c-1` | 128x64, or 128x32 with `oled_height = 32` | beat on time, other changes at once, changed columns only |
 | SH1106 OLED (most 1.3" modules) | I2C `0x3C`/`0x3D` | as above, with `oled = sh1106` | 128x64 | as above |
 | HD44780 character LCD with a PCF8574 I2C backpack | I2C `0x27`/`0x3F` | answers on `/dev/i2c-1` | 16x2 default, `lcd_size = 20x4` (also 20x2, 16x4, 40x2) | as above, changed characters only |
 | Crystalfontz CFA533, CFA631, CFA633, CFA635 (and the packet-protocol CFA735/835 in text) | USB (`ttyACM`/`ttyUSB`) | USB vendor `223b`; size read from the module's version reply | 16x2, 20x2, 20x4 | as above, one packet per changed span, each acknowledged |
@@ -131,9 +137,11 @@ vendor id are opened without a setting.
 `.github/workflows/display-beat.yml` runs the display code against emulated panels (a
 pty that takes 10 bits a byte at the set speed, an I2C bus at 100 kHz) and against a
 virtual KMS display (`vkms`) in a VM, and compares the time each beat is shown with the
-time it is heard, before and after ADR-154. It measures aloop, not the glass.
+time it is heard, with a loop playing, stopped and with nothing recorded, for the old
+quarter frame rate, the polling version and the current code. It measures aloop, not the
+glass.
 
-On hardware, put a light sensor (a small solar cell or a photodiode on a jack plug) on
+On hardware (a Pi 4 and a Pi 5 on HDMI, and a Matrix Orbital on either), put a light sensor (a small solar cell or a photodiode on a jack plug) on
 the beat strip or the panel's beat digit and record it on one input of an interface,
 with aloop's output on the other. Record two bars of a loop with a click on every beat,
 let it play for a minute, and measure from each click to the light's edge:
@@ -145,7 +153,8 @@ let it play for a minute, and measure from each click to the light's edge:
    measure again.
 3. Cost: read `schedstat` and `voluntary_ctxt_switches` of the `aloop-display` threads
    (`grep -l aloop-display /proc/$(pidof aloop | cut -d' ' -f1)/task/*/comm`) a minute
-   apart.
+   apart, playing, stopped and empty. At 127 bpm expect about 5 wakeups a second playing
+   and 1 to 2 otherwise, on HDMI and on the Matrix Orbital.
 4. Audio: `xruns` in the status reply must not rise over ten minutes with the screen
    plugged in, nor while it is unplugged and plugged in again five times.
 
