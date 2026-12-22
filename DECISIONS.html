@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=add88cb4cbcb0d6ceaa92845b9c42db99c0da55e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3f5218387c83f28f1ffe89962901f8d14a9812a8">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2308,6 +2308,69 @@ rule is live on the device only after a hardware witness.</p>
 </table>
 
 <p>A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 1.5 dropouts a minute. Two more sessions of the fix and four of the old build also had 0 dropouts, but the host lost capture audio during them, so their latency is not used. <code class="language-plaintext highlighter-rouge">test/playback-pacing</code>: 0 xruns held by the ring against 135,206 paced.</p>
+
+<h2 id="adr-101--no-state-of-a-pi-waits-for-a-hand-on-its-power-2026-12-22-specsqueuemc-420md-item-0">ADR-101 — No state of a Pi waits for a hand on its power (2026-12-22, specs/queue/mc-420.md item 0)</h2>
+
+<p><strong>Context.</strong> A panic, a hung kernel, a dead aloop or a failed boot step left the Pi stopped or in a shell nobody could reach, until someone cut the power.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">kernel/cmdline.txt</code> carries <code class="language-plaintext highlighter-rouge">panic=10 oops=panic</code>.</li>
+  <li>aloop feeds the hardware watchdog (<code class="language-plaintext highlighter-rouge">hardware_watchdog</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code>; the Pi images set it, host rigs do not) once a second, 15 s timeout, and only while its control loop and, once it has started, its audio loop advance within 30 s. A control loop that never starts has 60 s. A clean stop leaves 120 s to start again.</li>
+  <li><code class="language-plaintext highlighter-rouge">image/initramfs-self-recovery.sh</code> patches <code class="language-plaintext highlighter-rouge">/init</code> in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. <code class="language-plaintext highlighter-rouge">debug_init</code> on the kernel command line keeps the shells. The build stops if <code class="language-plaintext highlighter-rouge">/init</code> is not the one the patch knows.</li>
+</ul>
+
+<p><strong>Witness.</strong> Netbooted Pi 4, each failure caused on purpose, no hand on the power. A normal reboot takes 40 s, before and after.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>failure</th>
+      <th>how</th>
+      <th style="text-align: right">aloop answers again after</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>aloop dead</td>
+      <td><code class="language-plaintext highlighter-rouge">kill -9</code></td>
+      <td style="text-align: right">53.7 s</td>
+    </tr>
+    <tr>
+      <td>aloop hung</td>
+      <td><code class="language-plaintext highlighter-rouge">kill -STOP</code></td>
+      <td style="text-align: right">52.8 s</td>
+    </tr>
+    <tr>
+      <td>kernel hung</td>
+      <td>panic with <code class="language-plaintext highlighter-rouge">kernel.panic=0</code></td>
+      <td style="text-align: right">53.9 s</td>
+    </tr>
+    <tr>
+      <td>kernel panic</td>
+      <td>sysrq c, <code class="language-plaintext highlighter-rouge">panic=10</code></td>
+      <td style="text-align: right">49.0 s</td>
+    </tr>
+    <tr>
+      <td>overlay missing on the server</td>
+      <td>file moved away</td>
+      <td style="text-align: right">retries every 38 s, up 23 s after the file was put back</td>
+    </tr>
+    <tr>
+      <td>package repository missing</td>
+      <td>wrong <code class="language-plaintext highlighter-rouge">alpine_repo</code></td>
+      <td style="text-align: right">retries every 38 s, up 62 s after it was put back</td>
+    </tr>
+    <tr>
+      <td>init hangs</td>
+      <td>endless sleep in <code class="language-plaintext highlighter-rouge">/init</code></td>
+      <td style="text-align: right">303 s</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Not covered.</strong> The stretch from power-on to the kernel belongs to the firmware: a TFTP transfer that stalls there is not watched. The rule that a stuck audio thread alone starves the watchdog is checked by <code class="language-plaintext highlighter-rouge">test/hardware-watchdog</code> only. The Orange Pi keeps its own watchdog service, which does not watch aloop. SD-card boots, the Pi 3 and the Pi 5 use the same patched <code class="language-plaintext highlighter-rouge">/init</code> and watchdog driver but were not run.</p>
 
 
       </section>

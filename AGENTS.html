@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"aloop - current-state constraints","url":"https://anentrypoint.github.io/mc-420/AGENTS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=add88cb4cbcb0d6ceaa92845b9c42db99c0da55e">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=3f5218387c83f28f1ffe89962901f8d14a9812a8">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -124,6 +124,7 @@
 <h1 id="deploy-netboot-ci">Deploy, netboot, CI</h1>
 
 <ul>
+  <li>A Pi restarts itself from every failure after the firmware (ADR-101): <code class="language-plaintext highlighter-rouge">panic=10 oops=panic</code>, an initramfs that reboots instead of opening a shell (<code class="language-plaintext highlighter-rouge">debug_init</code> keeps it), and a hardware watchdog aloop feeds only while it advances. <code class="language-plaintext highlighter-rouge">rc-service aloop stop</code> on a Pi therefore resets the board after 120 s: work that needs aloop down for longer feeds <code class="language-plaintext highlighter-rouge">/dev/watchdog</code> itself (<code class="language-plaintext highlighter-rouge">tools/pi-window/surge-flags.sh</code>). Restart it with <code class="language-plaintext highlighter-rouge">image/aloop-reboot.js</code>.</li>
   <li><code class="language-plaintext highlighter-rouge">REBOOT:&lt;token&gt;</code> (<code class="language-plaintext highlighter-rouge">udp/4446</code>) is served INSIDE aloop: after a crash, SSH <code class="language-plaintext highlighter-rouge">reboot</code> is the fallback.</li>
   <li>Netboot: <code class="language-plaintext highlighter-rouge">serve-netboot-win.js</code> polls green <code class="language-plaintext highlighter-rouge">main</code> builds every 30 s. TFTP ok + ZERO HTTP = hung till a power cycle (the only reliable recovery from a stalled TFTP). A wrong /16 mask gives endless re-DISCOVER and zero TFTP reads. Served payload can be STALE: check apkovl mtime/md5 against the latest CI build. <code class="language-plaintext highlighter-rouge">/var/lib/misc/dnsmasq.leases</code> is the address authority; never restart dnsmasq mid-TFTP.</li>
 </ul>
