@@ -10,6 +10,12 @@ on:
       release_asset_tag:
         description: Release whose aloop-pi3.img.gz is booted
         default: latest
+      image_run_id:
+        description: Run of build-image.yml or pipeline.yml whose image artifact is booted instead of the release (empty boots the release)
+        default: ''
+      image_artifact_name:
+        description: Artifact of image_run_id that holds one .img.gz
+        default: aloop-pi3-image
       require_prebuilt_root:
         description: '1 fails the boot unless the initramfs printed "aloop-root: prebuilt" and apk installed no package'
         default: '0'
@@ -21,7 +27,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: boot-qemu-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  group: boot-qemu-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}-${{ inputs.image_run_id || inputs.release_asset_tag }}-${{ inputs.image_artifact_name }}-${{ inputs.require_prebuilt_root }}
   cancel-in-progress: true
 
 jobs:
@@ -43,15 +49,21 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.image_run_id }}
+          ARTIFACT: ${{ inputs.image_artifact_name || 'aloop-pi3-image' }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" != workflow_run ]; then
+          if [ -z "$RUN_ID" ]; then
             echo "boot=yes" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=aloop-pi3-image" --jq .total_count)
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+          count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" -f name="$ARTIFACT" --jq '[.artifacts[] | select(.expired | not)] | length')
           if [ "$count" -gt 0 ]; then
             echo "boot=yes" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::error::run $RUN_ID has no unexpired artifact $ARTIFACT"
+            exit 1
           else
             echo "boot=no" >> "$GITHUB_OUTPUT"
             echo "::notice::pipeline run $RUN_ID uploaded no aloop-pi3-image (its image key was already released), so there is no new image to boot"
@@ -63,17 +75,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends qemu-system-arm mtools device-tree-compiler > /dev/null
 
-      - name: Download the pipeline run's Pi 3 image
-        if: steps.source.outputs.boot == 'yes' && github.event_name == 'workflow_run'
+      - name: Download the image artifact of the run
+        if: steps.source.outputs.boot == 'yes' && steps.source.outputs.run_id != ''
         uses: actions/download-artifact@v4
         with:
-          name: aloop-pi3-image
+          name: ${{ steps.source.outputs.artifact }}
           path: dl
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.source.outputs.run_id }}
           github-token: ${{ github.token }}
 
       - name: Download the release's Pi 3 image
-        if: steps.source.outputs.boot == 'yes' && github.event_name == 'workflow_dispatch'
+        if: steps.source.outputs.boot == 'yes' && steps.source.outputs.run_id == ''
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_asset_tag }}
@@ -83,7 +95,13 @@ jobs:
         if: steps.source.outputs.boot == 'yes'
         env:
           REQUIRE_PREBUILT_ROOT: ${{ github.event_name == 'workflow_run' && '1' || inputs.require_prebuilt_root }}
-        run: test/qemu-boot/run.sh dl/aloop-pi3.img.gz boot-logs
+        run: |
+          images=(dl/*.img.gz)
+          if [ "${#images[@]}" -ne 1 ] || [ ! -f "${images[0]}" ]; then
+            echo "::error::expected one .img.gz in the download, found: ${images[*]}"
+            exit 1
+          fi
+          test/qemu-boot/run.sh "${images[0]}" boot-logs
 
       - uses: actions/upload-artifact@v4
         if: always() && steps.source.outputs.boot == 'yes'
