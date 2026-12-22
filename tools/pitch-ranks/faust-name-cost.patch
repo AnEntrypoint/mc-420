@@ -1,0 +1,57 @@
+--- a/compiler/evaluate/eval.cpp
++++ b/compiler/evaluate/eval.cpp
+@@ -32,0 +33,2 @@
++#include <algorithm>
++#include <chrono>
+@@ -33,0 +36,3 @@
++#include <iostream>
++#include <map>
++#include <vector>
+@@ -53,0 +59,31 @@
++struct NameCost {
++    unsigned long calls   = 0;
++    unsigned long bytes   = 0;
++    double        seconds = 0;
++};
++static map<string, NameCost> gNameCost;
++static double                gNumericSeconds = 0;
++
++static double secondsNow()
++{
++    return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++static void reportNameCost()
++{
++    vector<pair<string, NameCost>> rows(gNameCost.begin(), gNameCost.end());
++    sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
++    NameCost total;
++    for (const auto& r : rows) {
++        total.calls += r.second.calls;
++        total.bytes += r.second.bytes;
++        total.seconds += r.second.seconds;
++    }
++    cerr << "NAMES total calls " << total.calls << " bytes " << total.bytes << " seconds " << total.seconds
++         << " numeric_check_seconds " << gNumericSeconds << endl;
++    for (size_t i = 0; i < rows.size() && i < 25; i++) {
++        cerr << "NAME " << rows[i].first << " calls " << rows[i].second.calls << " bytes " << rows[i].second.bytes
++             << " seconds " << rows[i].second.seconds << endl;
++    }
++}
++
+@@ -108,0 +145 @@
++    reportNameCost();
+@@ -1251,0 +1289 @@
++        double numericStart = secondsNow();
+@@ -1252,0 +1291 @@
++        gNumericSeconds += secondsNow() - numericStart;
+@@ -1258,0 +1298,2 @@
++            double nameStart = secondsNow();
++            size_t nameBytes = s.str().size();
+@@ -1259,0 +1301,6 @@
++            string key = tree2str(fname);
++            key        = key.substr(0, key.find('('));
++            NameCost& cost = gNameCost[key];
++            cost.calls++;
++            cost.bytes += s.str().size() - nameBytes;
++            cost.seconds += secondsNow() - nameStart;

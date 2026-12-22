@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: work/faust
-          key: faust-walk-count-${{ env.FAUST_VERSION }}-${{ hashFiles('tools/pitch-ranks/faust-walk-count.patch') }}
+          key: faust-name-cost-${{ env.FAUST_VERSION }}-${{ hashFiles('tools/pitch-ranks/faust-name-cost.patch') }}
 
       - name: Build the instrumented compiler
         if: steps.compiler.outputs.cache-hit != 'true'
@@ -33,7 +33,7 @@ jobs:
           curl -fL --max-time 600 "https://github.com/grame-cncm/faust/archive/refs/tags/${FAUST_VERSION}.tar.gz" -o src/faust.tar.gz
           echo "${FAUST_SOURCE_SHA256}  src/faust.tar.gz" | sha256sum -c
           tar -xzf src/faust.tar.gz -C src
-          patch -d "src/faust-${FAUST_VERSION}" -p1 < tools/pitch-ranks/faust-walk-count.patch
+          patch -d "src/faust-${FAUST_VERSION}" -p1 < tools/pitch-ranks/faust-name-cost.patch
           cmake -S "src/faust-${FAUST_VERSION}/build" -B build-faust -C "src/faust-${FAUST_VERSION}/build/backends/light.cmake" -DCMAKE_BUILD_TYPE=Release -DINCLUDE_EXECUTABLE=ON -DINCLUDE_STATIC=OFF -DINCLUDE_DYNAMIC=OFF -DINCLUDE_OSC=OFF -DINCLUDE_HTTP=OFF
           cmake --build build-faust --target faust -j "$(nproc)"
           cp "$(find build-faust "src/faust-${FAUST_VERSION}/build/bin" -type f -name faust -perm -u+x | head -1)" work/faust
@@ -56,14 +56,12 @@ jobs:
         include:
           - arm: base
             dsp: effects/pitchtracker-src/pitchtracker_ac.dsp
-          - arm: floorconf
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorconf.dsp
-          - arm: floorzero
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorzero.dsp
-          - arm: floorband
-            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorband.dsp
           - arm: floorpass
             dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorpass.dsp
+          - arm: floorgate
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgate.dsp
+          - arm: floorgateprim
+            dsp: docs/witness/pitch-ranks/pitchtracker_ac_floorgateprim.dsp
     steps:
       - uses: actions/checkout@v4
 
@@ -77,7 +75,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y faust-common
 
-      - name: Count the recursion walk and time the codegen
+      - name: Measure the name text and time the codegen
         run: |
           chmod +x bin/faust
           sh tools/pitch-ranks/codegen-profile.sh "$PWD/bin/faust" ${{ matrix.arm }} ${{ matrix.dsp }} profile-out
