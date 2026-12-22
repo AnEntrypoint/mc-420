@@ -759,6 +759,14 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     settlePresetDrumStores(sampler);
 }
 
+void ApcGrid::abandonGestures(unsigned) {
+    for (int looper = 0; looper < kLooperCount; looper++) {
+        m_looperHeld[looper] = false;
+        m_looperArmedOnPress[looper] = false;
+    }
+    m_drumTap.forget();
+}
+
 unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     unsigned soonest = std::min(m_presets.msUntilHoldClear(now_ms), m_play.msUntilNextFollow());
     soonest = std::min(soonest, m_performanceButtons.msUntilRemove(now_ms));

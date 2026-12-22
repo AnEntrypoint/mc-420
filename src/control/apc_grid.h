@@ -176,6 +176,7 @@ public:
     void onPadPress(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void onPadRelease(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
+    void abandonGestures(unsigned now_ms);
     void followInputRoutes(ParamStore& ps);
     unsigned msUntilNextDeadline(unsigned now_ms) const;
     bool changesWithoutInput() const;
