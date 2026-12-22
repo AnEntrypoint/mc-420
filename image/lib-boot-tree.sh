@@ -478,6 +478,7 @@ BOOTDONE
 
   if [ -n "${ALOOP_BIN:-}" ] && [ -f "${ALOOP_BIN}" ]; then
     cp "${ALOOP_BIN}" "$OVL/opt/aloop/aloop"; chmod +x "$OVL/opt/aloop/aloop"
+    [ ! -f "${ALOOP_BIN}.build" ] || cp "${ALOOP_BIN}.build" "$OVL/opt/aloop/aloop.build"
     echo "[boot-tree] laid in aloop binary ($(du -h "${ALOOP_BIN}" | cut -f1))"
   else
     echo "[boot-tree] WARNING: no ALOOP_BIN — boot tree has no aloop binary"

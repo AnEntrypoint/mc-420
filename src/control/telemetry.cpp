@@ -1,4 +1,5 @@
 #include "telemetry.h"
+#include "build_identity.h"
 #include "json_number.h"
 #include "midi.h"
 #include "midi_clock.h"
@@ -33,6 +34,25 @@ constexpr const char* kStatusName = "status.json";
 constexpr const char* kWifiRoleName = "wifi_role";
 constexpr int64_t kStatusFileEveryMs = 1000;
 constexpr int kQueriesPerWake = 16;
+
+std::string g_buildId;
+std::string g_buildCommit;
+
+void identifyBuild() {
+    g_buildId = buildIdOfThisBinary();
+    char path[4096];
+    const ssize_t n = readlink("/proc/self/exe", path, sizeof path);
+    std::string record;
+    if (n > 0 && (size_t)n < sizeof path) {
+        if (FILE* f = std::fopen((std::string(path, (size_t)n) + ".build").c_str(), "rb")) {
+            char text[4096];
+            record.assign(text, std::fread(text, 1, sizeof text, f));
+            std::fclose(f);
+        }
+    }
+    g_buildCommit = commitOfBuild(record, g_buildId);
+    printf("[aloop] build %s commit %s\n", g_buildId.empty() ? "unknown" : g_buildId.c_str(), g_buildCommit.empty() ? "unknown" : g_buildCommit.c_str());
+}
 
 std::string runDirFile(const char* name) { return g_runDir + "/" + name; }
 constexpr uint32_t kRunDirEvents = IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
@@ -199,6 +219,7 @@ void Telemetry::start(int udpPort, const AudioThread* audio, const std::string& 
     g_port = udpPort;
     audio_ = audio;
     g_runDir = runDir;
+    identifyBuild();
     ensureStatusDirExists();
     watchRunDir();
     readWifiRole();
@@ -268,7 +289,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
     DecimalArena decimals;
     char unsanitized[12288];
     int n = snprintf(unsanitized, sizeof unsanitized,
-        "{\"core_busy\":[%s,%s,%s,%s],\"xruns\":%llu,"
+        "{\"build\":{\"id\":\"%s\",\"commit\":\"%s\"},\"core_busy\":[%s,%s,%s,%s],\"xruns\":%llu,"
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
         "\"instrument_shape\":\"%s\",\"instrument_capture\":\"%s\",\"instrument_playback\":\"%s\","
@@ -301,6 +322,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%s,\"age_ms\":%lld,\"bpm\":%s},"
         "\"groove\":{\"shuffle\":%d,\"gate\":%d,\"beat_len_samples\":%s,\"gate_min\":%s,\"gate_max\":%s,\"swing_offset_samples\":%s,\"swing_grid_beats\":%s},"
         "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"write_idx_us\":%s,\"arm_lead_samples\":%d,\"arm_leads_clamped\":%llu,\"arms_held_back\":%llu,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
+        g_buildId.c_str(), g_buildCommit.c_str(),
         decimals.fixed(t.coreBusyPct[0], 0), decimals.fixed(t.coreBusyPct[1], 0), decimals.fixed(t.coreBusyPct[2], 0), decimals.fixed(t.coreBusyPct[3], 0),
         (unsigned long long)t.xruns,
         (unsigned long long)t.xrunsCapture,
