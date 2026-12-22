@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Netbooting aloop over TFTP/DHCP — the pre-SD dry run","url":"https://anentrypoint.github.io/mc-420/NETBOOT.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=6b49ce515ddd8c3b82cf9939b5298a0890ec8ce9">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a638a9c6eb891ffe7180217099050b7c39ec2158">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -174,9 +174,11 @@ standalone is the working default.</li>
 <strong>board-serial</strong> subdir (<code class="language-plaintext highlighter-rouge">&lt;serial&gt;/start4.elf</code>, e.g. <code class="language-plaintext highlighter-rouge">7bec0617/</code>) — the serve
 script auto-creates <code class="language-plaintext highlighter-rouge">&lt;root&gt;/&lt;serial&gt;/</code> as symlinks to the root the first time it
 sees the serial in the log, so you don’t have to know it in advance.</li>
-  <li><strong>HTTP (:8080)</strong> serves the Alpine <em>root</em> (the apks repo, <code class="language-plaintext highlighter-rouge">modloop-rpi</code>, and the
-apkovl). The diskless initramfs fetches these over HTTP per the cmdline — this is
-what makes the whole thing work; see the panic note in §5.</li>
+  <li><strong>HTTP (:8080)</strong> serves the Alpine <em>root</em>: the prebuilt root <code class="language-plaintext highlighter-rouge">aloop-root.sqfs</code>,
+<code class="language-plaintext highlighter-rouge">modloop-rpi</code>, the apkovl, and the apks repo the initramfs falls back to when the
+prebuilt root cannot be fetched or mounted (ADR-148). The diskless initramfs fetches
+these over HTTP per the cmdline — this is what makes the whole thing work; see the
+panic note in §5.</li>
 </ol>
 
 <h3 id="running-it-on-windows-via-wsl2">Running it on Windows via WSL2</h3>
@@ -251,10 +253,11 @@ TFTP-loads config/kernel/initramfs fine, but the Alpine <em>diskless</em> initra
 has no block device to find the apks/modloop/apkovl on. <strong>Fix:</strong> the Alpine RPi
 initramfs honors HTTP boot params, so <code class="language-plaintext highlighter-rouge">build-netboot.sh</code> adds
 <code class="language-plaintext highlighter-rouge">alpine_repo=http://&lt;server&gt;:8080/apks modloop=…/boot/modloop-rpi
-apkovl=…/aloop.apkovl.tar.gz</code> to the cmdline, and <code class="language-plaintext highlighter-rouge">serve-netboot.sh</code> runs an HTTP
-server for the root. The initramfs then fetches the whole root over HTTP (watch
-for <code class="language-plaintext highlighter-rouge">GET /apks/aarch64/APKINDEX.tar.gz</code>, <code class="language-plaintext highlighter-rouge">GET /boot/modloop-rpi</code>,
-<code class="language-plaintext highlighter-rouge">GET /aloop.apkovl.tar.gz</code>, all <code class="language-plaintext highlighter-rouge">200</code>).</li>
+apkovl=…/aloop.apkovl.tar.gz aloop_root=…/aloop-root.sqfs</code> to the cmdline, and
+<code class="language-plaintext highlighter-rouge">serve-netboot.sh</code> runs an HTTP server for the root. The initramfs then fetches the
+whole root over HTTP (watch for <code class="language-plaintext highlighter-rouge">GET /aloop-root.sqfs</code>, <code class="language-plaintext highlighter-rouge">GET /aloop.apkovl.tar.gz</code>,
+<code class="language-plaintext highlighter-rouge">GET /boot/modloop-rpi</code>, all <code class="language-plaintext highlighter-rouge">200</code>; <code class="language-plaintext highlighter-rouge">GET /apks/aarch64/APKINDEX.tar.gz</code> appears
+only when the prebuilt root failed and the package install ran instead).</li>
   <li><strong>DHCP loops DISCOVER↔OFFER with only one server (missing option 66)</strong> — the Pi 4
 bootloader puts option 66 (TFTP server) in its parameter-request list and will not
 complete the handshake on option 67 (<code class="language-plaintext highlighter-rouge">bootfile-name</code>) + next-server alone: it keeps

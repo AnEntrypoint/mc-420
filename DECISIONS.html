@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=6b49ce515ddd8c3b82cf9939b5298a0890ec8ce9">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=a638a9c6eb891ffe7180217099050b7c39ec2158">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2324,7 +2324,7 @@ rule is live on the device only after a hardware witness.</p>
 <ul>
   <li><code class="language-plaintext highlighter-rouge">kernel/cmdline.txt</code> carries <code class="language-plaintext highlighter-rouge">panic=10 oops=panic</code>.</li>
   <li>aloop feeds the hardware watchdog (<code class="language-plaintext highlighter-rouge">hardware_watchdog</code> in <code class="language-plaintext highlighter-rouge">aloop.conf</code>; the Pi images set it, host rigs do not) once a second, 15 s timeout, and only while its control loop and, once it has started, its audio loop advance within 30 s. A control loop that never starts has 60 s. A clean stop leaves 120 s to start again.</li>
-  <li><code class="language-plaintext highlighter-rouge">image/initramfs-self-recovery.sh</code> patches <code class="language-plaintext highlighter-rouge">/init</code> in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. <code class="language-plaintext highlighter-rouge">debug_init</code> on the kernel command line keeps the shells. The build stops if <code class="language-plaintext highlighter-rouge">/init</code> is not the one the patch knows.</li>
+  <li><code class="language-plaintext highlighter-rouge">image/patch-initramfs-init.sh</code> patches <code class="language-plaintext highlighter-rouge">/init</code> in every Pi image: each emergency shell and a failed overlay download reboot after 5 s, and the watchdog covers the initramfs with a 180 s deadline plus 60 s. <code class="language-plaintext highlighter-rouge">debug_init</code> on the kernel command line keeps the shells. The build stops if <code class="language-plaintext highlighter-rouge">/init</code> is not the one the patch knows.</li>
 </ul>
 
 <p><strong>Witness.</strong> Netbooted Pi 4, each failure caused on purpose, no hand on the power. A normal reboot takes 40 s, before and after.</p>
@@ -2624,7 +2624,7 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Decision.</strong></p>
 
 <ul>
-  <li><code class="language-plaintext highlighter-rouge">image/initramfs-self-recovery.sh</code> puts a progress mark before each of Alpine’s four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an <code class="language-plaintext highlighter-rouge">/init</code> where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.</li>
+  <li><code class="language-plaintext highlighter-rouge">image/patch-initramfs-init.sh</code> puts a progress mark before each of Alpine’s four slow steps (loading boot drivers, mounting the boot medium, loading the overlay, installing packages). Each mark gives the step 60 s, the package install 120 s so a slow SD card cannot loop reboots; a step that takes longer stops the feeder and the 15 s watchdog resets the board. The patch refuses an <code class="language-plaintext highlighter-rouge">/init</code> where it does not find all four steps. A boot counter on the FAT partition, which the spec offered as the backoff, was not used: it would write the card on every boot from an initramfs that mounts it read-only.</li>
   <li>At <code class="language-plaintext highlighter-rouge">switch_root</code> the feeder keeps running for 45 s, so the watchdog stays fed until aloop opens it.</li>
   <li>The Orange Pi’s initramfs gets the same patch, its busybox <code class="language-plaintext highlighter-rouge">aloop-wdt</code> service is gone, and aloop feeds its watchdog with the same health rule as on the Pi.</li>
 </ul>
@@ -2912,6 +2912,27 @@ rule is live on the device only after a hardware witness.</p>
 <p><strong>Why.</strong> Every clip value was already an integer in [-32768, 32767] (record clamp, rounding on read, (short) trim fades), so float storage doubled the bytes for nothing.</p>
 
 <p><strong>Evidence.</strong> sampler-int16-clips.yml run 51141487911: sampler-states and sequencer-voices digests identical before and after; the five factory kits take 685 chunks (11.2 MB) instead of 1,304 (21.4 MB); bytes read per voice sample and reference-count operations on a state switch halve; the kit digest hashes the same bytes. The Orange Pi pool was raised from 64 to 88 MB for the kits (ADR-110) and could come back down.</p>
+
+<h2 id="adr-148--every-image-boots-a-prebuilt-read-only-root-the-package-install-is-the-fallback-2026-12-22-specsmc-420-better-platformmd-item-11">ADR-148 — Every image boots a prebuilt read-only root; the package install is the fallback (2026-12-22, specs/mc-420-better-platform.md item 11)</h2>
+
+<p><strong>Context.</strong> Alpine’s diskless boot unpacks the overlay and installs every package of its world into RAM at each boot: from the card on an SD image, from the lab server when netbooted. That is CPU and I/O between the kernel and the first sound, and a boot that depends on a package repository.</p>
+
+<p><strong>Decision.</strong></p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">image/build-root.sh</code> runs Alpine’s own aarch64 <code class="language-plaintext highlighter-rouge">apk</code> in CI over the image’s repository and its final overlay, with the options the initramfs uses, and packs the result as <code class="language-plaintext highlighter-rouge">aloop-root.sqfs</code> (zstd squashfs) beside the overlay. It carries the overlay’s sha256 and its package list.</li>
+  <li><code class="language-plaintext highlighter-rouge">aloop_root=</code> on the command line names it: a file on the boot medium, or an http URL on the lab server. The patched <code class="language-plaintext highlighter-rouge">/init</code> (<code class="language-plaintext highlighter-rouge">image/patch-initramfs-init.sh</code>, <code class="language-plaintext highlighter-rouge">image/config/init-prebuilt-root.sh</code>) mounts it read-only with a tmpfs overlay on top, so a boot starts clean every time and writes stay in RAM.</li>
+  <li>The overlay keeps its role. One that matches the root’s sha256 is already inside it and is not unpacked; any other (an <code class="language-plaintext highlighter-rouge">lbu commit</code>, <code class="language-plaintext highlighter-rouge">refresh-apkovl.sh</code>, a hot deploy) is unpacked on top, keeping the accounts the root’s packages created. A package the root lacks is installed from the repository.</li>
+  <li>Every failure (no file, a failed download, a kernel without squashfs or overlayfs) unmounts what was mounted and runs the old package install, so the repository stays in the boot tree. <code class="language-plaintext highlighter-rouge">/etc/aloop-boot-root</code> and the console line <code class="language-plaintext highlighter-rouge">aloop-root:</code> say which one booted.</li>
+  <li>The kernels build in <code class="language-plaintext highlighter-rouge">SQUASHFS_ZSTD</code> and <code class="language-plaintext highlighter-rouge">OVERLAY_FS</code>; <code class="language-plaintext highlighter-rouge">check-rt-kernel.sh</code> refuses a boot set without them.</li>
+  <li>The lab server cannot run Docker, so it serves the prebuilt root of the newest green image build with the overlay it assembles itself.</li>
+</ul>
+
+<p><strong>Why not the spec’s shapes.</strong> One root inside the initramfs would be unpacked into RAM whole at each boot and could not fall back. A kernel without modules would need a build per board and would drop USB devices nobody listed.</p>
+
+<p><strong>Witness.</strong> test/prebuilt-root/run.sh (every choice and fallback), test/prebuilt-root/mount.sh (real squashfs, overlay and HTTP mounts), the patch on Alpine 3.20’s real <code class="language-plaintext highlighter-rouge">initramfs-rpi</code> (test-image-services.yml), test/netboot-fetch (the validator refuses a missing or foreign root), validate-image.sh and validate-netboot.sh on every board, and boot-qemu.yml, which boots the Pi 3 image to aloop with <code class="language-plaintext highlighter-rouge">REQUIRE_PREBUILT_ROOT=1</code>.</p>
+
+<p><strong>Not measured on hardware.</strong> Kernel start to <code class="language-plaintext highlighter-rouge">[boot] first audio block</code> on the netbooted Pi 4 with the prebuilt root, and with <code class="language-plaintext highlighter-rouge">aloop_root=</code> removed from the command line (the old boot, 16.3 s in the survey).</p>
 
 
       </section>

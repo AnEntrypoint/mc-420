@@ -57,7 +57,14 @@ audio-I/O implications on those boards.
 ```
 power on
   │
-  ├─ 1. Alpine boots diskless from RAM (read-only root, OpenRC)
+  ├─ 1. Alpine boots diskless (OpenRC) from a prebuilt root (ADR-148)
+  │      · the initramfs mounts `aloop-root.sqfs` (read-only squashfs, zstd) from the
+  │        boot medium, or over HTTP when netbooted, under a tmpfs overlay; no package
+  │        is installed at boot
+  │      · the root already holds `aloop.apkovl.tar.gz`; a different overlay (an
+  │        `lbu commit`, a hot deploy) is unpacked on top of it
+  │      · a missing, unreadable or unmountable root falls back to Alpine's package
+  │        install, as before; `/etc/aloop-boot-root` says which one booted
   │      WHY: no disk writes, no background daemons — near-bare-metal determinism.
   │
   ├─ 2. RT tuning applied  (/etc/local.d/10-rt-tune.start → kernel/rt-tune.sh)
