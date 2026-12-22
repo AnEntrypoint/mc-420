@@ -3,6 +3,7 @@
 
 #include "beat_timeline.h"
 #include "note_pattern.h"
+#include "spsc_ring.h"
 
 #include <algorithm>
 #include <atomic>
@@ -12,31 +13,6 @@
 namespace aloop {
 
 enum class NoteTarget : uint8_t { None, Drum, Pitched };
-
-template <typename T, uint32_t kSize>
-class SpscRing {
-public:
-    bool push(const T& v) {
-        const uint32_t h = m_head.load(std::memory_order_relaxed);
-        if (h - m_tail.load(std::memory_order_acquire) >= kSize) return false;
-        m_slot[h % kSize] = v;
-        m_head.store(h + 1, std::memory_order_release);
-        return true;
-    }
-    bool pop(T& v) {
-        const uint32_t t = m_tail.load(std::memory_order_relaxed);
-        if (t == m_head.load(std::memory_order_acquire)) return false;
-        v = m_slot[t % kSize];
-        m_tail.store(t + 1, std::memory_order_release);
-        return true;
-    }
-    bool empty() const { return m_tail.load(std::memory_order_relaxed) == m_head.load(std::memory_order_acquire); }
-
-private:
-    T m_slot[kSize] = {};
-    std::atomic<uint32_t> m_head{0};
-    std::atomic<uint32_t> m_tail{0};
-};
 
 class NoteSequencer {
 public:
