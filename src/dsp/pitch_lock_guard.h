@@ -30,6 +30,15 @@ public:
 
     float anchor() const { return m_anchor; }
 
+    int warmUpdates() const { return m_t.silenceReset > m_t.octaveHardConfirm ? m_t.silenceReset : m_t.octaveHardConfirm; }
+
+    void forgetAnchor() {
+        m_anchor = 0.0f;
+        m_candidate = 0.0f;
+        m_streak = 0;
+        m_silence = 0;
+    }
+
     void setUpdateInterval(float seconds) {
         m_updateScale = seconds > 0.0f ? seconds / kReferenceUpdateSeconds : 1.0f;
         refreshThresholds();
