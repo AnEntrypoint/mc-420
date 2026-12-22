@@ -1630,3 +1630,25 @@ CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for
 | DHCP server answers | 25.9 (run alone) | 26.0 (three at once) |
 
 DHCP without an answer costs about 18 s, a real-time timeout, so a Pi loses the same. With an answer, networking and sshd now start after aloop, but the two runs are not comparable enough to give a gain. Not yet timed on a board.
+
+## ADR-096 — The playback gate comes down to what the last 20 seconds needed (2026-12-22, specs/mc-420-ko-sync.md)
+
+**Context.** ADR-090's gate decays after 20 s with no stall at all, and a stall is anything over 96 frames of lateness. The owner's direct soak (snd-aloop, no PipeWire, ring 1024) showed the result: one xrun at 117 s doubled the gate from 576 to 960, the round trip went from 640 to about 1015 frames (13 to 21 ms), and it stayed there, because a stall of 5 ms came about every 10 s. Such a stall needs about 300 frames. Monitoring and sampler notes go through the same buffer, so they become late together.
+
+**Decision.** The gate remembers, per level, until when that level is needed (20 s after the last stall that asked for it) and steps down, one period every 2 s, to the highest level still needed. Raising is unchanged. A large stall that returns after the gate has come down costs one more xrun; before, it was bought off with permanent delay.
+
+**Reach.** The gate can only rise when the ring holds more than the floor: a KO as the instrument (1024 frames) or `instrument_periods`. An interface with 2 to 4 periods cannot show this growth.
+
+**Witness.** `test/playback-pacing`, one 30 ms stall, then 5 to 6 ms every 10 s: before, final gate 960 and round trip 1024, 3 xruns; after, 576 and 624 to 640, 3 xruns. The other patterns are unchanged (28 xruns against 24 for the fixed ceiling, floor held, burst decays).
+
+KO rig, 4.7 minutes of the jam, ring 1024, a 6 ms stall every 8 s and one 45 ms freeze at 60 s:
+
+| | before | after |
+| --- | ---: | ---: |
+| gate at the end, frames | 960 | 640 |
+| round trip at the end, frames | 1024 | 757 |
+| monitoring latency, median | 21.4 ms | 15.9 ms |
+| sampler note, median (holds a fixed lead-in of the test sample) | 27.3 ms | 20.6 ms |
+| xruns | 6 | 3 |
+
+Earlier jams showed no growth because the rig's host slack hid late blocks and its ring was 256 frames; `KO_PERIODS` is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.

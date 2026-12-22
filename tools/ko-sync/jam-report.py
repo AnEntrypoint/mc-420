@@ -109,14 +109,9 @@ live, sampled = [], []
 c = np.arange(480) / 48000.0
 chirp = np.sin(2 * np.pi * (1000.0 * c + 250000.0 * c * c))
 for (t, kind), a in zip(windows, raw[:len(raw) // 9600 * 9600].reshape(-1, 9600)):
-    if kind == 1:
-        m = np.abs(np.correlate(a[:4800], chirp, 'valid'))
-        if m.max() > 6 * np.median(m):
-            live.append((minute(t), float(m.argmax()) / 48.0))
-    else:
-        quiet = np.abs(a[:48]).max()
-        loud = np.nonzero(np.abs(a) > max(0.003, 3 * quiet))[0]
-        sampled.append((minute(t), float(loud[0]) / 48.0 if len(loud) else None))
+    m = np.abs(np.correlate(a[:4800] if kind == 1 else a, chirp, 'valid'))
+    if m.max() > 6 * np.median(m):
+        (live if kind == 1 else sampled).append((minute(t), float(m.argmax()) / 48.0))
 
 
 def tenths(v):
