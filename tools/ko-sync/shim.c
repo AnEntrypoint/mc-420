@@ -365,11 +365,22 @@ struct _snd_pcm {
     int xrun;
     int64_t quiet_until;
     char name[32];
+    struct _snd_pcm *linked;
+    long avail_min;
 };
+
+static int card_lacks(snd_pcm_stream_t stream) {
+    const char *shape = getenv("KO_SHAPE");
+    if (!shape) return 0;
+    if (strcmp(shape, "playback") == 0) return stream == SND_PCM_STREAM_CAPTURE;
+    if (strcmp(shape, "capture") == 0) return stream == SND_PCM_STREAM_PLAYBACK;
+    return 0;
+}
 
 int snd_pcm_open(snd_pcm_t **out, const char *name, snd_pcm_stream_t stream, int mode) {
     (void)mode;
     if (strncmp(name, "hw:Virtual", 10) != 0) return -ENOENT;
+    if (card_lacks(stream)) return -ENOENT;
     struct _snd_pcm *p = calloc(1, sizeof *p);
     p->playback = stream == SND_PCM_STREAM_PLAYBACK;
     snprintf(p->name, sizeof p->name, "%s", name);
@@ -402,7 +413,9 @@ int snd_pcm_hw_params_set_buffer_size_near(snd_pcm_t *p, snd_pcm_hw_params_t *h,
 }
 int snd_pcm_hw_params(snd_pcm_t *p, snd_pcm_hw_params_t *h) { p->hw = *HW(h); return 0; }
 int snd_pcm_sw_params_current(snd_pcm_t *p, snd_pcm_sw_params_t *s) { (void)p; (void)s; return 0; }
-int snd_pcm_sw_params_set_avail_min(snd_pcm_t *p, snd_pcm_sw_params_t *s, snd_pcm_uframes_t v) { (void)p; (void)s; (void)v; return 0; }
+int snd_pcm_sw_params_set_avail_min(snd_pcm_t *p, snd_pcm_sw_params_t *s, snd_pcm_uframes_t v) { (void)s; p->avail_min = (long)v; return 0; }
+int snd_pcm_sw_params_set_tstamp_mode(snd_pcm_t *p, snd_pcm_sw_params_t *s, snd_pcm_tstamp_t v) { (void)p; (void)s; (void)v; return 0; }
+int snd_pcm_sw_params_set_tstamp_type(snd_pcm_t *p, snd_pcm_sw_params_t *s, snd_pcm_tstamp_type_t v) { (void)p; (void)s; (void)v; return 0; }
 int snd_pcm_sw_params_set_start_threshold(snd_pcm_t *p, snd_pcm_sw_params_t *s, snd_pcm_uframes_t v) { (void)p; (void)s; (void)v; return 0; }
 int snd_pcm_sw_params(snd_pcm_t *p, snd_pcm_sw_params_t *s) { (void)p; (void)s; return 0; }
 int snd_pcm_get_params(snd_pcm_t *p, snd_pcm_uframes_t *ring, snd_pcm_uframes_t *period) { *ring = p->hw.ring; *period = p->hw.period; return 0; }
@@ -441,8 +454,22 @@ int snd_pcm_prepare(snd_pcm_t *p) {
     return 0;
 }
 int snd_pcm_drop(snd_pcm_t *p) { p->running = 0; return 0; }
+static void start_together(struct _snd_pcm *p, int64_t at) {
+    if (!p->running) { p->started = at; p->running = 1; }
+    if (p->linked && !p->linked->running) { p->linked->started = p->started; p->linked->running = 1; }
+}
 int snd_pcm_start(snd_pcm_t *p) {
-    if (!p->running) { p->started = now_ns(); p->running = 1; }
+    start_together(p, now_ns());
+    return 0;
+}
+int snd_pcm_link(snd_pcm_t *a, snd_pcm_t *b) {
+    a->linked = b;
+    b->linked = a;
+    return 0;
+}
+int snd_pcm_unlink(snd_pcm_t *p) {
+    if (p->linked) p->linked->linked = NULL;
+    p->linked = NULL;
     return 0;
 }
 int snd_pcm_recover(snd_pcm_t *p, int err, int silent) { (void)silent; return err == -EPIPE ? snd_pcm_prepare(p) : err; }
@@ -458,12 +485,14 @@ struct status {
     snd_pcm_state_t state;
     snd_pcm_uframes_t avail;
     snd_pcm_sframes_t delay;
+    snd_htimestamp_t stamp;
 };
 #define STATUS(p) ((struct status *)(p))
 size_t snd_pcm_status_sizeof(void) { return sizeof(struct status); }
 int snd_pcm_status(snd_pcm_t *p, snd_pcm_status_t *s) {
     const long a = avail(p);
     memset(s, 0, sizeof(struct status));
+    clock_gettime(CLOCK_MONOTONIC, &STATUS(s)->stamp);
     STATUS(s)->state = a < 0 ? SND_PCM_STATE_XRUN : p->running ? SND_PCM_STATE_RUNNING : SND_PCM_STATE_PREPARED;
     if (a < 0) return 0;
     STATUS(s)->avail = (snd_pcm_uframes_t)a;
@@ -473,11 +502,28 @@ int snd_pcm_status(snd_pcm_t *p, snd_pcm_status_t *s) {
 snd_pcm_state_t snd_pcm_status_get_state(const snd_pcm_status_t *s) { return ((const struct status *)s)->state; }
 snd_pcm_uframes_t snd_pcm_status_get_avail(const snd_pcm_status_t *s) { return ((const struct status *)s)->avail; }
 snd_pcm_sframes_t snd_pcm_status_get_delay(const snd_pcm_status_t *s) { return ((const struct status *)s)->delay; }
+void snd_pcm_status_get_htstamp(const snd_pcm_status_t *s, snd_htimestamp_t *at) { *at = ((const struct status *)s)->stamp; }
+snd_pcm_state_t snd_pcm_state(snd_pcm_t *p) {
+    const long a = avail(p);
+    return a < 0 ? SND_PCM_STATE_XRUN : p->running ? SND_PCM_STATE_RUNNING : SND_PCM_STATE_PREPARED;
+}
 
 static long wait_for(struct _snd_pcm *p, long want) {
     for (;;) {
         const long a = avail(p);
         if (a < 0 || a >= want) return a;
+        nap_ns((int64_t)((double)(want - a) / kRate * 1e9 * 0.5) + 50000);
+    }
+}
+
+int snd_pcm_wait(snd_pcm_t *p, int timeout_ms) {
+    const long want = p->avail_min > 0 ? p->avail_min : 1;
+    const int64_t until = now_ns() + (int64_t)timeout_ms * 1000000LL;
+    for (;;) {
+        const long a = avail(p);
+        if (a < 0) return (int)a;
+        if (a >= want) return 1;
+        if (timeout_ms >= 0 && now_ns() >= until) return 0;
         nap_ns((int64_t)((double)(want - a) / kRate * 1e9 * 0.5) + 50000);
     }
 }
@@ -545,7 +591,7 @@ snd_pcm_sframes_t snd_pcm_writei(snd_pcm_t *p, const void *data, snd_pcm_uframes
     const long a = p->running ? wait_for(p, (long)n) : avail(p);
     if (a < 0) return a;
     const int32_t *x = data;
-    if (!p->running) p->started = now_ns();
+    if (!p->running) start_together(p, now_ns());
     const int jam = getenv("KO_APC_FIFO") != NULL;
     for (snd_pcm_uframes_t i = 0; i < n; i++) {
         const double v = fabs((double)x[2 * i]) / 2147483648.0;
