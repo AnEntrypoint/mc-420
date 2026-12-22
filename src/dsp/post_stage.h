@@ -19,7 +19,8 @@ public:
         m_sampleRate = (float)sampleRate;
         const int block = blockSize > 0 ? blockSize : 64;
         m_controlPole = blockRampPole(sampleRate, block, kControlSmoothingSeconds);
-        m_smooPole = 1.0f - 44.1f / m_sampleRate;
+        m_smooGain = 44.1f / m_sampleRate;
+        m_smooPole = 1.0f - m_smooGain;
         m_squareSlew = 1.0f - (float)std::exp(-1.0 / ((double)sampleRate * kSquareEdgeSeconds));
     }
 
@@ -205,8 +206,8 @@ private:
         return gain > 0.999f ? 1.0f : (gain < 0.001f ? 0.0f : gain);
     }
 
-    float smooStep(float state, float target) const {
-        const float next = (1.0f - m_smooPole) * target + m_smooPole * state;
+    float smooStep(float state, float target, float scaledTarget) const {
+        const float next = scaledTarget + m_smooPole * state;
         return std::fabs(next - target) <= kSettledGate ? target : next;
     }
 
@@ -226,9 +227,11 @@ private:
         }
         float loopDirect = m_loopDirect;
         float audience = m_audience;
+        const float scaledLoopDirectTarget = m_smooGain * loopDirectTarget;
+        const float scaledAudienceTarget = m_smooGain * audienceTarget;
         for (int i = 0; i < n; i++) {
-            loopDirect = smooStep(loopDirect, loopDirectTarget);
-            audience = smooStep(audience, audienceTarget);
+            loopDirect = smooStep(loopDirect, loopDirectTarget, scaledLoopDirectTarget);
+            audience = smooStep(audience, audienceTarget, scaledAudienceTarget);
             const float main = mainOutBecomesRecordTap[i];
             const float harmony = loopHarmonyWet[i];
             filtOut[i] = main + loopSum[i] * loopDirect + harmony;
@@ -241,6 +244,7 @@ private:
 
     float m_sampleRate = 48000.0f;
     float m_controlPole = 0.0f;
+    float m_smooGain = 44.1f / 48000.0f;
     float m_smooPole = 1.0f - 44.1f / 48000.0f;
     float m_squareSlew = 1.0f;
 
