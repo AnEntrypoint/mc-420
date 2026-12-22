@@ -1936,3 +1936,19 @@ Netbooted 91a593fb, 2 x 128, 20 loops with sampler and synth, about 4 minutes a 
 | 800 | `dvfs=1` | 866 | 716 | 0.429 | 263.4 | 59.0 | 850 |
 
 The round trip in the two lower `dvfs=1` rows rose when the clock was changed under running audio; why was not looked into. RCU polling: 10,167 interrupts and 19,430 context switches a second with it over 20 minutes (8,769 and 14,997 over 4), 7,482 and 13,485 without. Hiding the console cursor (`vt.global_cursor_default=0`) gained nothing.
+
+<a id="ko-clock-lead-pi4-2026-12-22"></a>
+## KO clock lead and exact loop length on the Pi 4, 2026-12-22 (archive#ko-clock-lead-pi4-2026-12-22)
+
+EP-40 on USB taking MIDI clock, four-on-the-floor pattern into input 2, everything heard at Scarlett input 1, 2 x 128 at 48 kHz. Each cycle records a new first loop; a 1318.5 Hz blip in a one-beat loop marks the grid, and the saved take gives the blip's place in the loop, so the figure is the KO's kick against the loop top as heard.
+
+| build | `midi_clock_lead_us` | first loops | tempos, bpm | kick after the loop top, ms | xruns |
+| --- | ---: | ---: | --- | --- | ---: |
+| 3b05b00e | 0 | 8 (7 readable) | 105.8 to 137.5 | 24.35 to 24.67 | 0 |
+| 51b85f67 | 24400 | 6 | 105.9 to 137.5 | -0.35 to -0.16 | 0 |
+
+The offset does not depend on the tempo or on the first loop's beat count. Around each cycle's usual place the kick spreads 0.35 ms at the median and 0.70 ms at the 95th percentile. Single kicks read 200 to 380 ms away in long jams while other loops sound; they come from the reader picking another sound's onset or are not explained.
+
+Drift: a one-beat loop on a four-beat first loop kept its place against the master phase within 0.04 samples over 400 s on both builds (beat lengths 21455.75 and 24735.75 samples), where the rounded length moved 30 to 38 ms an hour (archive#ko-hour-pi4-2026-12-22). Round trip by sound on 3b05b00e: 8.71 ms, 0 xruns.
+
+Early stops, first loop 4 beats of 500 ms, later takes of 1 and 4 beats stopped 250, 150, 100, 60 and 20 ms before the target and 20 and 100 ms after it: 3b05b00e gave 0.125 beat in 8 of the 10 early takes, 51b85f67 the right length in all 14. A one-beat take stopped 150 or 250 ms early is half a beat by the quantise list.
