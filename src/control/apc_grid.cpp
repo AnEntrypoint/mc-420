@@ -1491,15 +1491,7 @@ void ApcGrid::applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore
         setParam(ps, GridParam::MonitorFold, 0.0f);
     }
     float& v = m_synthDial[layer][knobIdx];
-    float now = (float)data2 / 127.0f;
-    if (lastRaw < 0) {
-        v = now;
-    } else {
-        float last = (float)lastRaw / 127.0f;
-        if (now > last) v += (now - last) * (1.0f - v) / std::max(1e-3f, 1.0f - last);
-        else if (now < last) v -= (last - now) * v / std::max(1e-3f, last);
-        v = std::min(1.0f, std::max(0.0f, v));
-    }
+    v = takeoverKnobValue(v, lastRaw, data2);
     m_synth->setDial(layer, knobIdx, v);
 }
 
@@ -1555,6 +1547,42 @@ void ApcGrid::applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps
     applyFxKnobTarget(targets[knobIdx], v, ps, sampler, homeFx);
 }
 
+float ApcGrid::heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Lv2Host* homeFx) {
+    const int cc = kFxKnobCcNumbers[knobIdx];
+    const FxKnobTarget* targets = kLofiFxTargets;
+    FxBank values = FxBank::LofiFx;
+    switch (bank) {
+        case SoundBank::Synth:
+        case SoundBank::SynthShift:
+            return m_synthDial[bank == SoundBank::SynthShift ? 1 : 0][knobIdx];
+        case SoundBank::Dub:
+        case SoundBank::DubShift:
+            if (cc == 53) return std::clamp((64.0f + getParam(ps, GridParam::Formant) / 1.5f * 63.0f) / 127.0f, 0.0f, 1.0f);
+            values = FxBank::Dub;
+            targets = bank == SoundBank::DubShift ? kDubShiftTargets : kDubTargets;
+            break;
+        case SoundBank::Guitar:
+        case SoundBank::GuitarShift:
+            values = FxBank::Guitar;
+            targets = bank == SoundBank::GuitarShift ? kGuitarShiftTargets : kGuitarTargets;
+            break;
+        case SoundBank::Lofi:
+            if (cc == kApcKey25LpSlopeKnobCc) return std::clamp(getParam(ps, GridParam::LpSlope), 0.0f, 1.0f);
+            return m_fxBankValues[(int)values][knobIdx];
+    }
+    const FxKnobTarget& t = targets[knobIdx];
+    const float scale = t.scale != 0.0f ? t.scale : 1.0f;
+    if (t.kind == FxKnobKind::FaustZone) {
+        const int slot = slotsOf(ps).zone(t.name);
+        if (slot >= 0) return std::clamp(ps.getBySlot(slot, 0.0f) / scale, 0.0f, 1.0f);
+    }
+    if (t.kind == FxKnobKind::Lv2Control && homeFx) {
+        const Lv2Host::ControlHandle& h = lv2KnobHandles().of(*homeFx, t.name);
+        if (!h.cells.empty()) return std::clamp(*h.cells.front() / scale, 0.0f, 1.0f);
+    }
+    return m_fxBankValues[(int)values][knobIdx];
+}
+
 void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     int knobIdx = -1;
     for (int k = 0; k < kFxKnobCount; k++)
@@ -1570,8 +1598,7 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
         return;
     }
     const SoundBank bank = activeSoundBank();
-    const bool relative = bank == SoundBank::Lofi && ccNumber == kApcKey25LpSlopeKnobCc;
-    const float v = relative ? relativeKnobValue(m_lpSlopeValue, data2) : absolute;
+    const float v = takeoverKnobValue(heldDialValue(bank, knobIdx, ps, homeFx), lastRaw, data2);
     applyBankDial(bank, knobIdx, v, ps, sampler, homeFx);
     m_play.soundDialTurned(soundLane(bank, knobIdx), v);
 }

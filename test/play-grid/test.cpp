@@ -259,8 +259,55 @@ void padsKeysAndDials() {
 
 }
 
+void knobsPickUpWhereTheyStand() {
+    Desk d;
+    d.grid->onGuitarFxPress(d.ms(), *d.params);
+    d.grid->onGuitarFxRelease(*d.params);
+    d.knob(5, 64);
+    d.knob(5, 0);
+    d.grid->onDubFxPress(d.ms(), *d.params);
+    const float lpBefore = d.params->get("fx/lp");
+    d.knob(5, 1);
+    const float lpAfter = d.params->get("fx/lp");
+    std::printf("knob 6 left at 0 in Guitar, then Dub and one step: fx/lp %.4f -> %.4f\n", lpBefore, lpAfter);
+    check(lpBefore > 0.99f && std::fabs(lpAfter - lpBefore) <= 1.0f / 127.0f + 1e-6f, "a bank switch with the knob at 0 and fx/lp at 1.0 moves fx/lp by at most one CC step");
+
+    d.knob(0, 90);
+    d.params->setByName("fx/reverb", 1.0f);
+    const float reverbHeld = d.params->get("fx/reverb");
+    d.knob(0, 91);
+    const float reverbStep = std::fabs(d.params->get("fx/reverb") - reverbHeld);
+    check(std::fabs(reverbHeld - 1.0f) < 0.05f && reverbStep <= 2.0f * 2.0f / 127.0f, "a store reset under a resting knob is picked up, not jumped to");
+
+    d.grid->onLofiFxPress(d.ms(), *d.params, d.sampler.get());
+    d.grid->onLofiFxRelease(d.ms(), *d.params, d.sampler.get());
+    int raw = 64;
+    d.knob(5, raw);
+    d.params->setByName("fx/lpslope", (float)raw / 127.0f);
+    float worstStep = 0.0f;
+    bool clockwiseRises = true;
+    for (int detent = 0; detent < 20; detent++) {
+        const float before = d.params->get("fx/lpslope");
+        d.knob(5, ++raw);
+        const float after = d.params->get("fx/lpslope");
+        clockwiseRises = clockwiseRises && after >= before;
+        worstStep = std::max(worstStep, std::fabs(after - before));
+    }
+    bool anticlockwiseFalls = true;
+    for (int detent = 0; detent < 20; detent++) {
+        const float before = d.params->get("fx/lpslope");
+        d.knob(5, --raw);
+        const float after = d.params->get("fx/lpslope");
+        anticlockwiseFalls = anticlockwiseFalls && after <= before;
+        worstStep = std::max(worstStep, std::fabs(after - before));
+    }
+    std::printf("LP slope over 40 mk2 detents from 64/127: worst step %.5f (one CC step %.5f)\n", worstStep, 1.0f / 127.0f);
+    check(clockwiseRises && anticlockwiseFalls && worstStep <= 1.0f / 127.0f + 1e-5f, "the LP slope follows each detent by one CC step in its direction");
+}
+
 int main() {
     samplePoolConfigure(256u << 20);
+    knobsPickUpWhereTheyStand();
     theDrumButtonClearsOnADoubleTap();
     aDoubleTapEmptiesAllTwentyFive();
     padsKeysAndDials();
