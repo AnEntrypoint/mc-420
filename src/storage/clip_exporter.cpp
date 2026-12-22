@@ -1,7 +1,9 @@
 #include "clip_exporter.h"
 
+#include <linux/futex.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -42,6 +44,19 @@ void writeU16LE(uint8_t* p, uint16_t v) {
     p[0] = (uint8_t)(v & 0xFF); p[1] = (uint8_t)((v >> 8) & 0xFF);
 }
 
+static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<uint32_t>::is_always_lock_free,
+              "the worker signal doubles as a futex word");
+
+uint32_t* futexWord(std::atomic<uint32_t>& word) { return reinterpret_cast<uint32_t*>(&word); }
+
+void sleepWhileUnchanged(std::atomic<uint32_t>& word, uint32_t seen) {
+    syscall(SYS_futex, futexWord(word), FUTEX_WAIT_PRIVATE, seen, nullptr, nullptr, 0);
+}
+
+void wakeOneSleeper(std::atomic<uint32_t>& word) {
+    syscall(SYS_futex, futexWord(word), FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+}
+
 }
 
 ClipExporter::ClipExporter(std::string mountPoint, int sampleRate)
@@ -53,7 +68,7 @@ ClipExporter::ClipExporter(std::string mountPoint, int sampleRate)
 }
 
 ClipExporter::~ClipExporter() {
-    m_stopWorker.store(true, std::memory_order_release);
+    signalWorker(kStopRequested);
     if (m_worker.joinable()) m_worker.join();
     releaseCaptures();
 }
@@ -153,17 +168,24 @@ bool ClipExporter::finalizeIfComplete() {
         if (m_looperCapturedSamples[lp] < m_looperTargetSamples[lp]) return false;
     }
     m_state.store(ClipExportState::Writing, std::memory_order_relaxed);
-    m_writeRequested.store(true, std::memory_order_release);
+    signalWorker(kWriteRequested);
     return true;
 }
 
+void ClipExporter::signalWorker(uint32_t flag) {
+    m_workerSignal.fetch_or(flag, std::memory_order_release);
+    wakeOneSleeper(m_workerSignal);
+}
+
 void ClipExporter::workerLoop() {
-    while (!m_stopWorker.load(std::memory_order_acquire)) {
-        if (!m_writeRequested.load(std::memory_order_acquire)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(kWorkerIdlePollMs));
+    for (;;) {
+        const uint32_t signal = m_workerSignal.load(std::memory_order_acquire);
+        if (signal == 0) {
+            sleepWhileUnchanged(m_workerSignal, 0);
             continue;
         }
-        m_writeRequested.store(false, std::memory_order_relaxed);
+        if (signal & kStopRequested) return;
+        m_workerSignal.fetch_and(~kWriteRequested, std::memory_order_acq_rel);
         bool ok = writeAllClips();
         releaseCaptures();
         m_state.store(ok ? ClipExportState::Done : ClipExportState::Failed, std::memory_order_release);
@@ -250,8 +272,10 @@ bool ClipExporter::writeAllClips() {
 
 namespace {
 
+constexpr const char* kFastestGzipMode = "wb1";
+
 bool gzipWriteFile(const std::string& path, const std::string& content) {
-    gzFile f = gzopen(path.c_str(), "wb9");
+    gzFile f = gzopen(path.c_str(), kFastestGzipMode);
     if (!f) return false;
     int written = gzwrite(f, content.data(), (unsigned)content.size());
     int rc = gzclose(f);
