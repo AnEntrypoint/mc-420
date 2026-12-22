@@ -47,17 +47,44 @@ for core in $AUDIO_CORES; do
 done
 log "governor=performance, deep C-states disabled on cores: $AUDIO_CORES"
 
-CONTROL_MASK=$(printf '%x' $((1 << CONTROL_CORE)))
-STEERED=0
-REFUSED=0
-for n in $(awk '/brcmfmac|rtl8723bs|dwc2|mmc|xhci|eth|wlan/{sub(":","",$1); print $1}' /proc/interrupts 2>/dev/null); do
-    if echo "$CONTROL_MASK" 2>/dev/null > "/proc/irq/$n/smp_affinity"; then
-        STEERED=$((STEERED + 1))
-    else
-        REFUSED=$((REFUSED + 1))
-    fi
-done
-log "network/USB IRQ affinity to control core $CONTROL_CORE (mask $CONTROL_MASK): $STEERED accepted, $REFUSED refused by the interrupt controller"
+USB_HOST_IRQS='dwc2|xhci|ehci|ohci|musb'
+NETWORK_AND_STORAGE_IRQS='brcmfmac|rtl8723bs|mmc|eth|wlan|genet|macb'
+USB_HOST_IRQ_PRIORITY=90
+NETWORK_CORE=$CONTROL_CORE
+[ "$CORES" -ge 4 ] && NETWORK_CORE=0
+
+steer_irqs() {
+    pattern="$1"; core="$2"; what="$3"
+    mask=$(printf '%x' $((1 << core)))
+    steered=0
+    refused=0
+    for n in $(awk -v want="$pattern" '$0 ~ want {sub(":","",$1); print $1}' /proc/interrupts 2>/dev/null); do
+        if echo "$mask" 2>/dev/null > "/proc/irq/$n/smp_affinity"; then
+            steered=$((steered + 1))
+        else
+            refused=$((refused + 1))
+        fi
+    done
+    log "$what IRQ affinity to core $core (mask $mask): $steered accepted, $refused refused by the interrupt controller"
+}
+
+raise_usb_host_irq_threads() {
+    raised=0
+    for task in /proc/[0-9]*; do
+        comm=$(cat "$task/comm" 2>/dev/null) || continue
+        case "$comm" in
+            irq/*)
+                echo "${comm#irq/}" | grep -Eq "$USB_HOST_IRQS" || continue
+                chrt -f -p "$USB_HOST_IRQ_PRIORITY" "${task#/proc/}" 2>/dev/null && raised=$((raised + 1))
+                ;;
+        esac
+    done
+    log "USB host IRQ threads -> SCHED_FIFO $USB_HOST_IRQ_PRIORITY (under audio 95, over MIDI 40/41 and the other IRQ threads at 50): $raised"
+}
+
+steer_irqs "$USB_HOST_IRQS" "$CONTROL_CORE" "USB host"
+steer_irqs "$NETWORK_AND_STORAGE_IRQS" "$NETWORK_CORE" "network and storage"
+raise_usb_host_irq_threads
 
 echo 1000000 > /proc/sys/kernel/sched_rt_period_us 2>/dev/null || true
 echo 950000 > /proc/sys/kernel/sched_rt_runtime_us 2>/dev/null \
