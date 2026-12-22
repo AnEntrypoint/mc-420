@@ -105,6 +105,9 @@ private:
     bool dormant(const Looper& L) const;
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    bool runPlayingLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    void finishPlayingBlock(Looper& L, int n, bool silent, const float* out, float* solo, float* loopSum);
+    static bool renderPositions(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
     static bool anySounding(const float* out, int n);
     static void renderClearOfSeam(const float* taps, int from, const double* at, int n, float gain, float* out);
     static void renderAcrossSeam(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
