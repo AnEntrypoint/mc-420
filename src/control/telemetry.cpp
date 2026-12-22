@@ -6,22 +6,39 @@
 
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/inotify.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <atomic>
 #include <cerrno>
+#include <charconv>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
 #include <ctime>
+#include <system_error>
 
 namespace aloop {
 
 namespace {
 int g_sock = -1;
 int g_port = 4445;
+
+constexpr const char* kRunDir = "/run/aloop";
+constexpr const char* kStatusPath = "/run/aloop/status.json";
+constexpr const char* kStatusName = "status.json";
+constexpr const char* kWifiRolePath = "/run/aloop/wifi_role";
+constexpr const char* kWifiRoleName = "wifi_role";
+constexpr uint32_t kRunDirEvents = IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF;
+constexpr uint32_t kRunDirGone = IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF;
+constexpr uint32_t kStatusReplaced = IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;
+
+int g_runDirWatch = -1;
+char g_wifiRole[8] = "sta";
+FILE* g_statusFile = nullptr;
 
 int64_t monoMs() {
     struct timespec ts;
@@ -38,8 +55,115 @@ std::atomic<int64_t>  g_padAtMonoMs{0};
 std::atomic<uint64_t> g_padSeq{0};
 
 void ensureStatusDirExists() {
-    if (mkdir("/run/aloop", 0755) != 0 && errno != EEXIST)
+    if (mkdir(kRunDir, 0755) != 0 && errno != EEXIST)
         fprintf(stderr, "[telem] warning: could not create /run/aloop (%s)\n", strerror(errno));
+}
+
+class DecimalArena {
+public:
+    const char* fixed(double value, int places) {
+        char* const first = text_ + used_;
+        if (!appendFixed(value, places)) return "";
+        return terminate(first);
+    }
+
+    template <size_t N>
+    const char* fixedList(const float (&values)[N], int places) {
+        char* const first = text_ + used_;
+        if (!appendChar('[')) return "";
+        for (size_t i = 0; i < N; i++) {
+            if (i && !appendChar(',')) return "";
+            if (!appendFixed(values[i], places)) return "";
+        }
+        if (!appendChar(']')) return "";
+        return terminate(first);
+    }
+
+    bool overflowed() const { return overflowed_; }
+
+private:
+    bool appendFixed(double value, int places) {
+        if (overflowed_) return false;
+        const std::to_chars_result r = std::to_chars(text_ + used_, text_ + sizeof text_, value, std::chars_format::fixed, places);
+        if (r.ec != std::errc()) { overflowed_ = true; return false; }
+        used_ = (size_t)(r.ptr - text_);
+        return true;
+    }
+
+    bool appendChar(char c) {
+        if (overflowed_ || used_ >= sizeof text_) { overflowed_ = true; return false; }
+        text_[used_++] = c;
+        return true;
+    }
+
+    const char* terminate(const char* first) {
+        if (!appendChar('\0')) return "";
+        return first;
+    }
+
+    char text_[16384];
+    size_t used_ = 0;
+    bool overflowed_ = false;
+};
+
+void readWifiRole() {
+    char role[sizeof g_wifiRole] = "sta";
+    FILE* rf = fopen(kWifiRolePath, "r");
+    if (rf) {
+        size_t rn = fread(role, 1, sizeof role - 1, rf);
+        role[rn] = 0;
+        fclose(rf);
+        if (rn == 0) { role[0] = 's'; role[1] = 't'; role[2] = 'a'; role[3] = 0; }
+    }
+    memcpy(g_wifiRole, role, sizeof role);
+}
+
+void watchRunDir() {
+    g_runDirWatch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (g_runDirWatch >= 0 && inotify_add_watch(g_runDirWatch, kRunDir, kRunDirEvents) < 0) {
+        close(g_runDirWatch);
+        g_runDirWatch = -1;
+    }
+    if (g_runDirWatch < 0) fprintf(stderr, "[telem] cannot watch /run/aloop, reading wifi_role on every publish\n");
+}
+
+void closeStatusFile() {
+    if (g_statusFile) fclose(g_statusFile);
+    g_statusFile = nullptr;
+}
+
+void followRunDir() {
+    if (g_runDirWatch < 0) { readWifiRole(); return; }
+    bool roleChanged = false, statusReplaced = false, watchLost = false;
+    alignas(struct inotify_event) char events[4096];
+    for (;;) {
+        const ssize_t got = read(g_runDirWatch, events, sizeof events);
+        if (got <= 0) break;
+        for (ssize_t at = 0; at + (ssize_t)sizeof(struct inotify_event) <= got;) {
+            const struct inotify_event* e = (const struct inotify_event*)(events + at);
+            if (e->mask & kRunDirGone) watchLost = true;
+            else if (e->len && !strcmp(e->name, kWifiRoleName)) roleChanged = true;
+            else if (e->len && (e->mask & kStatusReplaced) && !strcmp(e->name, kStatusName)) statusReplaced = true;
+            at += (ssize_t)(sizeof(struct inotify_event) + e->len);
+        }
+    }
+    if (watchLost) {
+        close(g_runDirWatch);
+        g_runDirWatch = -1;
+        fprintf(stderr, "[telem] lost the /run/aloop watch, reading wifi_role on every publish\n");
+    }
+    if (roleChanged || watchLost) readWifiRole();
+    if (statusReplaced || watchLost) closeStatusFile();
+}
+
+void writeStatusFile(const char* json, size_t len) {
+    if (!g_statusFile) {
+        g_statusFile = fopen(kStatusPath, "a");
+        if (!g_statusFile) return;
+        setvbuf(g_statusFile, nullptr, _IONBF, 0);
+    }
+    if (ftruncate(fileno(g_statusFile), 0) == 0) fwrite(json, 1, len, g_statusFile);
+    if (g_runDirWatch < 0) closeStatusFile();
 }
 }
 
@@ -70,6 +194,8 @@ void Telemetry::start(int udpPort, const AudioThread* audio) {
     g_port = udpPort;
     audio_ = audio;
     ensureStatusDirExists();
+    watchRunDir();
+    readWifiRole();
     g_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (g_sock < 0) { fprintf(stderr, "[telem] socket failed\n"); return; }
     int flags = fcntl(g_sock, F_GETFL, 0);
@@ -84,7 +210,11 @@ void Telemetry::start(int udpPort, const AudioThread* audio) {
         fprintf(stderr, "[telem] listening on udp/%d (query for status)\n", g_port);
 }
 
-void Telemetry::stop() { if (g_sock >= 0) { close(g_sock); g_sock = -1; } }
+void Telemetry::stop() {
+    if (g_sock >= 0) { close(g_sock); g_sock = -1; }
+    if (g_runDirWatch >= 0) { close(g_runDirWatch); g_runDirWatch = -1; }
+    closeStatusFile();
+}
 
 void Telemetry::publish() {
     if (g_sock < 0) return;
@@ -96,70 +226,44 @@ void Telemetry::publish() {
     const MidiClockStats mc = midiClockStats();
 
     uint32_t recBits = 0, playBits = 0;
-    char vols[20 * 5 + 2]; int vp = 0; vols[vp++] = '[';
-    char levels[20 * 7 + 2]; int lvp = 0; levels[lvp++] = '[';
-    char wraplens[20 * 9 + 2]; int wlp = 0; wraplens[wlp++] = '[';
-    char readposes[20 * 9 + 2]; int rpp = 0; readposes[rpp++] = '[';
-    char writeidxs[20 * 9 + 2]; int wip = 0; writeidxs[wip++] = '[';
-    char stateflags[20 * 6 + 2]; int sfp = 0; stateflags[sfp++] = '[';
-    char biases[20 * 9 + 2]; int bp = 0; biases[bp++] = '[';
     for (int i = 0; i < AudioThread::Telemetry::kLoopers; i++) {
         if (t.looperRec[i])  recBits  |= (1u << i);
         if (t.looperPlay[i]) playBits |= (1u << i);
-        vp += snprintf(vols + vp, sizeof vols - vp, i ? ",%.2f" : "%.2f", t.looperVol[i]);
-        lvp += snprintf(levels + lvp, sizeof levels - lvp, i ? ",%.4f" : "%.4f", t.looperLevel[i]);
-        wlp += snprintf(wraplens + wlp, sizeof wraplens - wlp, i ? ",%.0f" : "%.0f", t.looperWrapLen[i]);
-        rpp += snprintf(readposes + rpp, sizeof readposes - rpp, i ? ",%.0f" : "%.0f", t.looperReadPos[i]);
-        wip += snprintf(writeidxs + wip, sizeof writeidxs - wip, i ? ",%.0f" : "%.0f", t.looperWriteIdx[i]);
-        sfp += snprintf(stateflags + sfp, sizeof stateflags - sfp, i ? ",%.0f" : "%.0f", t.looperStateFlags[i]);
-        bp += snprintf(biases + bp, sizeof biases - bp, i ? ",%.1f" : "%.1f", t.looperLatencyBias[i]);
-    }
-    vols[vp++] = ']'; vols[vp] = 0;
-    levels[lvp++] = ']'; levels[lvp] = 0;
-    wraplens[wlp++] = ']'; wraplens[wlp] = 0;
-    readposes[rpp++] = ']'; readposes[rpp] = 0;
-    writeidxs[wip++] = ']'; writeidxs[wip] = 0;
-    stateflags[sfp++] = ']'; stateflags[sfp] = 0;
-    biases[bp++] = ']'; biases[bp] = 0;
-
-    char wifiRole[8] = "sta";
-    FILE* rf = fopen("/run/aloop/wifi_role", "r");
-    if (rf) {
-        size_t rn = fread(wifiRole, 1, sizeof wifiRole - 1, rf);
-        wifiRole[rn] = 0;
-        fclose(rf);
-        if (rn == 0) { wifiRole[0] = 's'; wifiRole[1] = 't'; wifiRole[2] = 'a'; wifiRole[3] = 0; }
     }
 
+    followRunDir();
+
+    DecimalArena decimals;
     char json[8192];
-    int n = snprintf(json, sizeof json,
-        "{\"core_busy\":[%.0f,%.0f,%.0f,%.0f],\"xruns\":%llu,"
+    char unsanitized[sizeof json];
+    int n = snprintf(unsanitized, sizeof unsanitized,
+        "{\"core_busy\":[%s,%s,%s,%s],\"xruns\":%llu,"
         "\"xruns_capture\":%llu,\"xruns_playback\":%llu,\"xruns_playback_follow\":%llu,\"skipped_frames\":%llu,"
         "\"stalls\":{\"readi\":%llu,\"writei\":%llu},"
         "\"preset_store\":{\"ok\":%llu,\"fail\":%llu,\"last_us\":%llu,\"max_block_us\":%llu},"
-        "\"link\":{\"synced\":%s,\"bpm\":%.1f,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%.3f},"
+        "\"link\":{\"synced\":%s,\"bpm\":%s,\"peers\":%d,\"playing\":%s,\"phase_err_beats\":%s},"
         "\"wifi\":\"%s\",\"monitor_mode\":%s,"
         "\"glitch_engaged\":%s,"
         "\"usb_recording\":%s,\"usb_rec_overruns\":%llu,"
         "\"pool\":{\"chunks\":%u,\"free\":%u,\"exhausted\":%llu,\"locked\":%s,\"active_loopers\":%d},"
-        "\"audio_peak\":{\"in\":%.4f,\"out\":%.4f,\"master\":%.4f},"
-        "\"stage_peak\":{\"fin\":%.4f,\"fin_fx\":%.4f,\"dry_gate\":%.4f,\"pre\":%.4f,\"post\":%.4f},"
-        "\"flags\":{\"keys_multimode\":%.0f},"
-        "\"eff_speed\":%.4f,"
-        "\"alsa_roundtrip_samples\":%.1f,\"servo_roundtrip_samples\":%.1f,\"playback_gate_samples\":%.1f,\"latency_bias_samples\":%.1f,\"latency_trim_samples\":%.1f,"
-        "\"resample_fold\":{\"sum\":%.1f,\"samples\":%llu},"
-        "\"resample_chain\":{\"sum\":%.1f,\"samples\":%llu},"
-        "\"sustain_cmd\":%.2f,\"sustain_gate\":%.2f,"
-        "\"input_recordable\":[%.0f,%.0f],\"fx_bank\":%.0f,\"quant_all_beats\":%.0f,\"granulator\":%s,"
+        "\"audio_peak\":{\"in\":%s,\"out\":%s,\"master\":%s},"
+        "\"stage_peak\":{\"fin\":%s,\"fin_fx\":%s,\"dry_gate\":%s,\"pre\":%s,\"post\":%s},"
+        "\"flags\":{\"keys_multimode\":%s},"
+        "\"eff_speed\":%s,"
+        "\"alsa_roundtrip_samples\":%s,\"servo_roundtrip_samples\":%s,\"playback_gate_samples\":%s,\"latency_bias_samples\":%s,\"latency_trim_samples\":%s,"
+        "\"resample_fold\":{\"sum\":%s,\"samples\":%llu},"
+        "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
+        "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
+        "\"input_recordable\":[%s,%s],\"fx_bank\":%s,\"quant_all_beats\":%s,\"granulator\":%s,"
         "\"midi\":{\"events\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},"
         "\"midi_clock\":{\"outputs\":%d,\"ticks\":%llu,\"restarts\":%llu,\"port_full\":%llu,\"max_late_us\":%u},"
-        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%.3f,\"peak\":%.4f,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu},"
-        "\"grid_beat_index\":%d,\"master_phase_beats\":%.5f,\"master_len_samples\":%.1f,\"recorded_beats\":%.3f,"
-        "\"beat_mark\":{\"valid\":%s,\"beat\":%.5f,\"index\":%d,\"ms_to_next\":%.1f,\"late_ms\":%.3f},"
-        "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%.3f,\"age_ms\":%lld,\"bpm\":%.3f},"
-        "\"groove\":{\"shuffle\":%d,\"gate\":%d,\"beat_len_samples\":%.1f,\"gate_min\":%.3f,\"gate_max\":%.3f,\"swing_offset_samples\":%.1f,\"swing_grid_beats\":%.3f},"
-        "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%.1f,\"master_phase_samples\":%.1f,\"link_target_samples\":%.1f,\"link_capture_us\":%.0f,\"link_now_us\":%.0f,\"link_loop_phase_beats\":%.4f,\"create_audio_samples\":%.1f,\"create_span_samples\":%.1f,\"create_master_len\":%.1f,\"create_phase_samples\":%.1f,\"impose_audio_samples\":%.1f,\"impose_target_samples\":%.1f}}",
-        t.coreBusyPct[0], t.coreBusyPct[1], t.coreBusyPct[2], t.coreBusyPct[3],
+        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu},"
+        "\"grid_beat_index\":%d,\"master_phase_beats\":%s,\"master_len_samples\":%s,\"recorded_beats\":%s,"
+        "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
+        "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%s,\"age_ms\":%lld,\"bpm\":%s},"
+        "\"groove\":{\"shuffle\":%d,\"gate\":%d,\"beat_len_samples\":%s,\"gate_min\":%s,\"gate_max\":%s,\"swing_offset_samples\":%s,\"swing_grid_beats\":%s},"
+        "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
+        decimals.fixed(t.coreBusyPct[0], 0), decimals.fixed(t.coreBusyPct[1], 0), decimals.fixed(t.coreBusyPct[2], 0), decimals.fixed(t.coreBusyPct[3], 0),
         (unsigned long long)t.xruns,
         (unsigned long long)t.xrunsCapture,
         (unsigned long long)t.xrunsPlayback,
@@ -171,58 +275,54 @@ void Telemetry::publish() {
         (unsigned long long)t.presetStoreFailures,
         (unsigned long long)t.presetStoreLastUs,
         (unsigned long long)t.presetStoreMaxBlockUs,
-        t.linkSynced ? "true" : "false", t.bpm,
+        t.linkSynced ? "true" : "false", decimals.fixed(t.bpm, 1),
         t.linkPeers, t.linkPlaying ? "true" : "false",
-        t.linkPhaseErrBeats,
-        wifiRole,
+        decimals.fixed(t.linkPhaseErrBeats, 3),
+        g_wifiRole,
         t.monitorMode ? "true" : "false",
         t.glitchEngaged ? "true" : "false",
         t.usbRecording ? "true" : "false", (unsigned long long)t.usbRecOverruns,
         (unsigned)t.poolChunks, (unsigned)t.poolFreeChunks, (unsigned long long)t.poolExhausted,
         t.poolLocked ? "true" : "false", t.loopActiveLoopers,
-        t.inPeak, t.outPeak, t.masterPeak,
-        t.stageFin, t.stageFinFx, t.stageDryGate, t.stagePre, t.stagePost,
-        t.keysMultimode, t.effSpeed,
-        t.alsaRoundTripSamples, t.servoRoundTripSamples, t.playbackGateSamples, t.latencyBiasSamples, t.latencyTrimSamples,
-        t.resampleFoldSum, (unsigned long long)t.resampleFoldSamples,
-        t.resampleChainSum, (unsigned long long)t.resampleChainSamples,
-        t.sustainCmd, t.sustainGate,
-        t.inputRecordable[0], t.inputRecordable[1], t.fxBank, t.quantAllBeats, t.granulatorOn ? "true" : "false",
+        decimals.fixed(t.inPeak, 4), decimals.fixed(t.outPeak, 4), decimals.fixed(t.masterPeak, 4),
+        decimals.fixed(t.stageFin, 4), decimals.fixed(t.stageFinFx, 4), decimals.fixed(t.stageDryGate, 4), decimals.fixed(t.stagePre, 4), decimals.fixed(t.stagePost, 4),
+        decimals.fixed(t.keysMultimode, 0), decimals.fixed(t.effSpeed, 4),
+        decimals.fixed(t.alsaRoundTripSamples, 1), decimals.fixed(t.servoRoundTripSamples, 1), decimals.fixed(t.playbackGateSamples, 1), decimals.fixed(t.latencyBiasSamples, 1), decimals.fixed(t.latencyTrimSamples, 1),
+        decimals.fixed(t.resampleFoldSum, 1), (unsigned long long)t.resampleFoldSamples,
+        decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
+        decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),
+        decimals.fixed(t.inputRecordable[0], 0), decimals.fixed(t.inputRecordable[1], 0), decimals.fixed(t.fxBank, 0), decimals.fixed(t.quantAllBeats, 0), t.granulatorOn ? "true" : "false",
         (unsigned long long)ms.events, (unsigned)ms.maxInputUs, (unsigned)ms.maxLedUs, (unsigned long long)ms.ledDeferred,
         mc.outputs, (unsigned long long)mc.ticks, (unsigned long long)mc.restarts, (unsigned long long)mc.portFull, (unsigned)mc.maxLateUs,
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
-        t.synthVoices, t.synthVoiceCap, t.synthLoad, t.synthPeak, (unsigned)t.synthShed, (unsigned)t.synthLate,
+        t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate,
         (unsigned long long)t.synthArenaFallbacks,
-        t.gridBeatIndex, t.masterPhaseBeats,
-        t.masterLenSamples, t.recordedBeats,
-        t.beatMarkValid ? "true" : "false", t.beatMarkBeat, t.beatMarkIndex,
-        t.beatMarkMsToNext, t.beatMarkLateMs,
+        t.gridBeatIndex, decimals.fixed(t.masterPhaseBeats, 5),
+        decimals.fixed(t.masterLenSamples, 1), decimals.fixed(t.recordedBeats, 3),
+        t.beatMarkValid ? "true" : "false", decimals.fixed(t.beatMarkBeat, 5), t.beatMarkIndex,
+        decimals.fixed(t.beatMarkMsToNext, 1), decimals.fixed(t.beatMarkLateMs, 3),
         (unsigned long long)padMark.seq, padMark.index, padMark.flash, padMark.background,
-        (double)padMark.lateMicros / 1000.0, (long long)padMark.ageMs, padMark.bpm,
-        t.shuffleMode, t.gateMode, t.grooveBeatLenSamples, t.grooveGateMin, t.grooveGateMax,
-        t.grooveSwingOffsetSamples, t.grooveSwingGridBeats,
-        recBits, playBits, vols, levels, wraplens, readposes, writeidxs, stateflags, biases,
+        decimals.fixed((double)padMark.lateMicros / 1000.0, 3), (long long)padMark.ageMs, decimals.fixed(padMark.bpm, 3),
+        t.shuffleMode, t.gateMode, decimals.fixed(t.grooveBeatLenSamples, 1), decimals.fixed(t.grooveGateMin, 3), decimals.fixed(t.grooveGateMax, 3),
+        decimals.fixed(t.grooveSwingOffsetSamples, 1), decimals.fixed(t.grooveSwingGridBeats, 3),
+        recBits, playBits, decimals.fixedList(t.looperVol, 2), decimals.fixedList(t.looperLevel, 4), decimals.fixedList(t.looperWrapLen, 0), decimals.fixedList(t.looperReadPos, 0), decimals.fixedList(t.looperWriteIdx, 0), decimals.fixedList(t.looperStateFlags, 0), decimals.fixedList(t.looperLatencyBias, 1),
         (unsigned long long)t.audioSampleCount, (unsigned long long)t.lastTakeArmSample,
-        t.lastTakeSpanSamples, t.masterPhaseSamples,
-        t.linkTargetSamples, t.linkCaptureUs, t.linkNowUs, t.linkLoopPhaseBeats,
-        t.createAudioSamples, t.createSpanSamples, t.createMasterLen, t.createPhaseSamples,
-        t.imposeAudioSamples, t.imposeTargetSamples);
-    if (n < 0 || (size_t)n >= sizeof json) return;
+        decimals.fixed(t.lastTakeSpanSamples, 1), decimals.fixed(t.masterPhaseSamples, 1),
+        decimals.fixed(t.linkTargetSamples, 1), decimals.fixed(t.linkCaptureUs, 0), decimals.fixed(t.linkNowUs, 0), decimals.fixed(t.linkLoopPhaseBeats, 4),
+        decimals.fixed(t.createAudioSamples, 1), decimals.fixed(t.createSpanSamples, 1), decimals.fixed(t.createMasterLen, 1), decimals.fixed(t.createPhaseSamples, 1),
+        decimals.fixed(t.imposeAudioSamples, 1), decimals.fixed(t.imposeTargetSamples, 1));
+    if (decimals.overflowed() || n < 0 || (size_t)n >= sizeof unsanitized) return;
 
-    char safe[sizeof json + 64];
-    const size_t safeN = aloop::sanitizeJsonNonFinite(json, (size_t)n, safe, sizeof safe);
-    if (safeN == 0 || safeN >= sizeof json) return;
-    memcpy(json, safe, safeN + 1);
-    n = (int)safeN;
+    const size_t jsonLen = aloop::sanitizeJsonNonFinite(unsanitized, (size_t)n, json, sizeof json);
+    if (jsonLen == 0) return;
 
-    FILE* statusFile = fopen("/run/aloop/status.json", "w");
-    if (statusFile) { fwrite(json, 1, (size_t)n, statusFile); fclose(statusFile); }
+    writeStatusFile(json, jsonLen);
 
     char req[64]; sockaddr_in from{}; socklen_t fl = sizeof from;
     ssize_t r = recvfrom(g_sock, req, sizeof req - 1, 0, (sockaddr*)&from, &fl);
     if (r > 0) {
         req[r] = 0;
-        sendto(g_sock, json, (size_t)n, 0, (sockaddr*)&from, fl);
+        sendto(g_sock, json, jsonLen, 0, (sockaddr*)&from, fl);
     }
 }
 
