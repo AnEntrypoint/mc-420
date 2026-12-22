@@ -378,6 +378,54 @@ struct AlignedComparison {
     }
 };
 
+struct LevelComparison {
+    static constexpr int kFrameSamples = 1024;
+    static constexpr double kAudibleRms = 1.0e-3;
+    double frameRef = 0.0, frameCand = 0.0;
+    int frameFill = 0;
+    double totalRef = 0.0, totalCand = 0.0;
+    uint64_t samples = 0;
+    std::vector<double> frameDb;
+    void add(const float* ref, const float* cand, int n) {
+        for (int i = 0; i < n; i++) {
+            const double r = ref[i], c = cand[i];
+            frameRef += r * r;
+            frameCand += c * c;
+            totalRef += r * r;
+            totalCand += c * c;
+            samples++;
+            if (++frameFill < kFrameSamples) continue;
+            const double rr = std::sqrt(frameRef / kFrameSamples), cr = std::sqrt(frameCand / kFrameSamples);
+            if (rr > kAudibleRms || cr > kAudibleRms) frameDb.push_back(20.0 * std::log10((cr + 1.0e-9) / (rr + 1.0e-9)));
+            frameRef = frameCand = 0.0;
+            frameFill = 0;
+        }
+    }
+    double quantileAbs(double q) const {
+        if (frameDb.empty()) return 0.0;
+        std::vector<double> a;
+        for (double d : frameDb) a.push_back(std::fabs(d));
+        std::sort(a.begin(), a.end());
+        return a[(size_t)(q * (double)(a.size() - 1))];
+    }
+    double meanDb() const {
+        double s = 0.0;
+        for (double d : frameDb) s += d;
+        return frameDb.empty() ? 0.0 : s / (double)frameDb.size();
+    }
+};
+
+void printLevels(const std::string& scenario, const LevelComparison* levels) {
+    static const char* kChannel[2] = {"preFilterOut", "loopHarmonyWet"};
+    for (int c = 0; c < 2; c++) {
+        const LevelComparison& l = levels[c];
+        const double n = l.samples ? (double)l.samples : 1.0;
+        std::printf("%s\tlevel\t%s\tfaust rms %.1f dBFS\tprestage rms %.1f dBFS\t1024-sample frame level prestage-faust mean %+.2f dB\t|median| %.2f dB\t|p99| %.2f dB\t|max| %.2f dB\tframes %zu\n",
+                    scenario.c_str(), kChannel[c], Difference::dbfs(std::sqrt(l.totalRef / n)), Difference::dbfs(std::sqrt(l.totalCand / n)),
+                    l.meanDb(), l.quantileAbs(0.5), l.quantileAbs(0.99), l.quantileAbs(1.0), l.frameDb.size());
+    }
+}
+
 void printComparison(const std::string& scenario, const char* what, const AlignedComparison& cmp) {
     static const char* kChannel[2] = {"preFilterOut", "loopHarmonyWet"};
     for (int c = 0; c < 2; c++) {
@@ -407,6 +455,7 @@ int compare(const std::string& scenario, const std::vector<float>& corpus) {
     std::unique_ptr<PrePath> always(new PrePath(true));
     Channels ins(15), faustOut(4), demandOut(4), alwaysOut(4);
     AlignedComparison faustVsDemand, faustVsAlways;
+    LevelComparison levels[2];
     Difference firstWindow[2];
     double anchorGapFaust = 0.0, anchorGapFirst = 0.0;
     int windowLeft = 0;
@@ -418,6 +467,7 @@ int compare(const std::string& scenario, const std::vector<float>& corpus) {
         onDemand->run(c, ins, demandOut);
         always->run(c, ins, alwaysOut);
         faustVsDemand.add(faustOut, demandOut);
+        for (int ch = 0; ch < 2; ch++) levels[ch].add(faustOut.ptrs[(size_t)ch], demandOut.ptrs[(size_t)ch], kBlock);
         faustVsAlways.add(faustOut, alwaysOut);
         if (onDemand->stage->analysing()) analysingBlocks++;
         if (anyGate(c)) {
@@ -436,6 +486,7 @@ int compare(const std::string& scenario, const std::vector<float>& corpus) {
     }
     printComparison(scenario, "faust-vs-prestage", faustVsDemand);
     printComparison(scenario, "faust-vs-prestage-always-analysing", faustVsAlways);
+    printLevels(scenario, levels);
     static const char* kChannel[2] = {"preFilterOut", "loopHarmonyWet"};
     for (int ch = 0; ch < 2; ch++) {
         std::printf("%s\tfirst-200ms-on-demand-vs-always\t%s\tpeak %.1f dBFS\trms %.1f dBFS\twindows %llu samples\n",
