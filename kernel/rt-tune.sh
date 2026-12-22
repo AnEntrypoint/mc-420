@@ -48,6 +48,7 @@ done
 log "governor=performance, deep C-states disabled on cores: $AUDIO_CORES"
 
 USB_HOST_IRQS='dwc2|xhci|ehci|ohci|musb'
+BLUETOOTH_UART_IRQS='uart-pl011|ttyS[0-9]'
 NETWORK_AND_STORAGE_IRQS='brcmfmac|rtl8723bs|mmc|eth|wlan|genet|macb'
 USB_HOST_IRQ_PRIORITY=90
 NETWORK_CORE=$CONTROL_CORE
@@ -68,23 +69,24 @@ steer_irqs() {
     log "$what IRQ affinity to core $core (mask $mask): $steered accepted, $refused refused by the interrupt controller"
 }
 
-raise_usb_host_irq_threads() {
+raise_controller_irq_threads() {
     raised=0
     for task in /proc/[0-9]*; do
         comm=$(cat "$task/comm" 2>/dev/null) || continue
         case "$comm" in
             irq/*)
-                echo "${comm#irq/}" | grep -Eq "$USB_HOST_IRQS" || continue
+                echo "${comm#irq/}" | grep -Eq "$USB_HOST_IRQS|$BLUETOOTH_UART_IRQS" || continue
                 chrt -f -p "$USB_HOST_IRQ_PRIORITY" "${task#/proc/}" 2>/dev/null && raised=$((raised + 1))
                 ;;
         esac
     done
-    log "USB host IRQ threads -> SCHED_FIFO $USB_HOST_IRQ_PRIORITY (under audio 95, over MIDI 40/41 and the other IRQ threads at 50): $raised"
+    log "USB host and Bluetooth UART IRQ threads -> SCHED_FIFO $USB_HOST_IRQ_PRIORITY (under audio 95, over MIDI 40/41 and the other IRQ threads at 50): $raised"
 }
 
 steer_irqs "$USB_HOST_IRQS" "$CONTROL_CORE" "USB host"
+steer_irqs "$BLUETOOTH_UART_IRQS" "$CONTROL_CORE" "Bluetooth UART"
 steer_irqs "$NETWORK_AND_STORAGE_IRQS" "$NETWORK_CORE" "network and storage"
-raise_usb_host_irq_threads
+raise_controller_irq_threads
 
 echo 1000000 > /proc/sys/kernel/sched_rt_period_us 2>/dev/null || true
 echo 950000 > /proc/sys/kernel/sched_rt_runtime_us 2>/dev/null \
