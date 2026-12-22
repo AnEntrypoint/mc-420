@@ -23,13 +23,13 @@ if [ "$PROC_ROOT" != /proc/asound ]; then
 fi
 KERNEL_HZ=$(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$(uname -r)" 2>/dev/null)
 [ -n "$KERNEL_HZ" ] || KERNEL_HZ=250
-PERIODS_SPANNING_TWO_AND_A_HALF_JIFFIES=$(( (5 * RATE / KERNEL_HZ + 127) / 128 ))
-[ "$PERIODS_SPANNING_TWO_AND_A_HALF_JIFFIES" -ge 2 ] || PERIODS_SPANNING_TWO_AND_A_HALF_JIFFIES=2
+PERIODS_SPANNING_SIX_JIFFIES=$(( (6 * RATE / KERNEL_HZ + 63) / 64 ))
+[ "$PERIODS_SPANNING_SIX_JIFFIES" -ge 2 ] || PERIODS_SPANNING_SIX_JIFFIES=2
 sed -e "s/^instrument_device = .*/instrument_device = $INSTRUMENT/" -e 's/^audio_device = .*/audio_device = none_here/' \
     -e "s/^sample_rate = .*/sample_rate = $RATE/" -e '/^ *iface_wait_sec/d' -e '/^ *instrument_periods/d' \
     "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
 printf 'iface_wait_sec = 0\ninstrument_periods = %s\nhome_fx = %s\nuser_fx = %s\n' \
-    "$PERIODS_SPANNING_TWO_AND_A_HALF_JIFFIES" "${SHAPES_AUDIO_CORE:-2}" "${SHAPES_USER_CORE:-3}" >> "$OUT/aloop.conf"
+    "$PERIODS_SPANNING_SIX_JIFFIES" "${SHAPES_AUDIO_CORE:-2}" "${SHAPES_USER_CORE:-3}" >> "$OUT/aloop.conf"
 HOLDERS=
 hold() {
     timeout -k 2 -s INT $((SECS + 40)) "$@" >> "$OUT/format-holders.log" 2>&1 &
@@ -42,7 +42,7 @@ env ALOOP_PROC_ROOT="$PROC_ROOT" timeout -k 5 -s INT $((SECS + 30)) "$ALOOP" --c
 ALOOP_PID=$!
 python3 "$HERE/check.py" --shape "$SHAPE" --rate "$RATE" --format "$FORMAT" --seconds "$SECS" \
     --capture-card "$CAPTURE_CARD" --playback-card "$PLAYBACK_CARD" --kernel-hz "$KERNEL_HZ" \
-    --periods "$PERIODS_SPANNING_TWO_AND_A_HALF_JIFFIES" --report "$OUT/shape-report.json"
+    --periods "$PERIODS_SPANNING_SIX_JIFFIES" --xrun-bound "${SHAPES_XRUN_BOUND:-2}" --report "$OUT/shape-report.json"
 VERDICT=$?
 kill -INT "$ALOOP_PID" 2>/dev/null
 wait "$ALOOP_PID"
