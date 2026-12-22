@@ -29,6 +29,8 @@ namespace aloop {
 namespace {
 sigjmp_buf   g_jmp;
 volatile sig_atomic_t g_inPlugin = 0;
+constexpr int kHandlerLeavesSignalMaskAlone = SA_NODEFER;
+constexpr int kSkipSignalMaskSave = 0;
 void faultHandler(int sig, siginfo_t* info, void*) {
     if (g_inPlugin) siglongjmp(g_jmp, sig);
     char buf[128];
@@ -51,7 +53,7 @@ void installWatchdog() {
     struct sigaction sa{};
     sa.sa_sigaction = faultHandler;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_NODEFER | SA_SIGINFO | SA_ONSTACK;
+    sa.sa_flags = kHandlerLeavesSignalMaskAlone | SA_SIGINFO | SA_ONSTACK;
     sigaction(SIGSEGV, &sa, nullptr);
     sigaction(SIGFPE,  &sa, nullptr);
 }
@@ -200,7 +202,7 @@ void Lv2Host::instantiate(Lv2Plugin& p, double sampleRate) {
     static const LV2_Feature* const kNoFeatures[] = { nullptr };
     Lv2Plugin* pp = &p;
     g_inPlugin = 1;
-    if (sigsetjmp(g_jmp, 1) == 0) {
+    if (sigsetjmp(g_jmp, kSkipSignalMaskSave) == 0) {
         p.instance = (void*)d->instantiate(d, sampleRate, p.bundlePath.c_str(), kNoFeatures);
         if (p.instance && d->activate) d->activate((LV2_Handle)p.instance);
     } else {
@@ -265,7 +267,7 @@ void Lv2Host::runOne(Lv2Plugin& p, int nframes) {
     const LV2_Descriptor* d = static_cast<const LV2_Descriptor*>(p.cachedDescriptor);
     if (!d) { p.enabled = false; return; }
     g_inPlugin = 1;
-    if (sigsetjmp(g_jmp, 1) == 0) {
+    if (sigsetjmp(g_jmp, kSkipSignalMaskSave) == 0) {
         d->run((LV2_Handle)p.instance, (uint32_t)nframes);
     } else {
         g_inPlugin = 0;
