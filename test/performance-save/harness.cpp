@@ -274,7 +274,7 @@ bool sha256KnownAnswers() {
 
 bool sameChunks(const Sampler::Clip& a, const Sampler::Clip& b) {
     return a.loaded && b.loaded && a.origin == b.origin && a.len == b.len
-        && a.track.chunkAt(a.origin >> SamplePool::kChunkShift) == b.track.chunkAt(b.origin >> SamplePool::kChunkShift);
+        && a.track.chunkAt(a.origin >> ClipTrack::kChunkShift) == b.track.chunkAt(b.origin >> ClipTrack::kChunkShift);
 }
 
 template <typename Done>

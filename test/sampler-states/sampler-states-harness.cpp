@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <random>
 #include <vector>
@@ -22,6 +24,27 @@ constexpr double kPi = 3.14159265358979323846;
 
 int failures = 0;
 
+struct RenderDigest {
+    uint64_t hash = 1469598103934665603ull;
+    unsigned long long samples = 0;
+
+    void add(const float* block, int n) {
+        for (int i = 0; i < n; i++) {
+            uint32_t bits;
+            std::memcpy(&bits, &block[i], sizeof bits);
+            for (int b = 0; b < 4; b++) {
+                hash ^= (bits >> (8 * b)) & 0xFFu;
+                hash *= 1099511628211ull;
+            }
+        }
+        samples += (unsigned long long)n;
+    }
+
+    void print() const { std::printf("DIGEST %016llx over %llu rendered samples\n", (unsigned long long)hash, samples); }
+};
+
+RenderDigest rendered;
+
 void expect(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) failures++;
@@ -33,6 +56,7 @@ void render(Sampler& s, std::vector<int>& out, int blocks) {
     for (int b = 0; b < blocks; b++) {
         float block[kFrames] = {};
         s.renderInto(block, kFrames);
+        rendered.add(block, kFrames);
         for (const float v : block) out.push_back((int)std::lround(v * 32768.0f));
     }
 }
@@ -210,6 +234,7 @@ void randomPlayLeaksNothing() {
             }
             std::fill(out.begin(), out.end(), 0.0f);
             s->renderInto(out.data(), kFrames);
+            rendered.add(out.data(), kFrames);
             for (int& v : in) v = (int)(rng() % 16000) - 8000;
             s->captureBlock(in.data(), kFrames);
             s->feedLiveGrainSource(in.data(), kFrames);
@@ -257,6 +282,7 @@ int main() {
     heldKeysNeverFireADrumOfTheNewState();
     storedDrumsOutliveASwitch();
     randomPlayLeaksNothing();
+    rendered.print();
     std::printf("%s: %d failure(s)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

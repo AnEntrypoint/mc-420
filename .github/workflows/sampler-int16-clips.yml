@@ -1,0 +1,130 @@
+name: sampler-int16-clips
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/dsp/sample_pool.h
+      - src/dsp/sample_pool.cpp
+      - src/dsp/sampler/**
+      - src/dsp/sequencer_voices.h
+      - src/storage/performance_audio.h
+      - src/storage/performance_store.h
+      - src/storage/performance_store.cpp
+      - test/sampler-states/**
+      - test/sequencer-voices/**
+      - test/performance-save/**
+      - tools/sampler-kit-chunks/**
+      - assets/factory-kits/**
+      - .github/workflows/sampler-int16-clips.yml
+  workflow_dispatch:
+    inputs:
+      before:
+        description: commit whose clip sources (pool, sampler, kit reading and saving) are the before side
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sampler-int16-clips-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BEFORE: ${{ inputs.before || '1ca9fba90cc44c9990d8c52e2d68659513d4ceb3' }}
+  CLIP_SOURCES: src/dsp/sample_pool.h src/dsp/sampler/sampler.h src/storage/performance_audio.h src/storage/performance_store.h src/storage/performance_store.cpp
+
+jobs:
+  identical-output:
+    name: sampler-states and sequencer-voices render the same samples with int16 clips
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The before tree is this commit with the clip sources of BEFORE
+        run: |
+          git worktree add -q --detach "$RUNNER_TEMP/before" HEAD
+          git -C "$RUNNER_TEMP/before" checkout -q "$BEFORE" -- $CLIP_SOURCES
+          git -C "$RUNNER_TEMP/before" diff --stat HEAD
+
+      - name: Build both sides with ASan and UBSan
+        run: |
+          for side in before after; do
+            if [ "$side" = before ]; then tree="$RUNNER_TEMP/before"; else tree="$PWD"; fi
+            g++ -std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I "$tree/src/dsp" \
+              test/sampler-states/sampler-states-harness.cpp "$tree/src/dsp/sample_pool.cpp" -o "$RUNNER_TEMP/states-$side"
+            g++ -std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I "$tree/src/dsp" \
+              test/sequencer-voices/test.cpp "$tree/src/dsp/sample_pool.cpp" -o "$RUNNER_TEMP/voices-$side"
+          done
+
+      - name: Every rendered sample is the same, bit for bit
+        run: |
+          set -o pipefail
+          same=0
+          for test in states voices; do
+            "$RUNNER_TEMP/$test-before" > "$RUNNER_TEMP/$test-before.log"
+            "$RUNNER_TEMP/$test-after" | tee "$RUNNER_TEMP/$test-after.log" | grep -E "^(FAIL|INFO|ALL|FAILED)"
+            b=$(grep '^DIGEST' "$RUNNER_TEMP/$test-before.log")
+            a=$(grep '^DIGEST' "$RUNNER_TEMP/$test-after.log")
+            echo "$test before: $b" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "$test after:  $a" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -z "$b" ] || [ "$b" != "$a" ]; then
+              again=$("$RUNNER_TEMP/$test-after" | grep '^DIGEST')
+              echo "$test after, run again: $again" | tee -a "$GITHUB_STEP_SUMMARY"
+              same=1
+            fi
+          done
+          exit $same
+
+  performance-save:
+    name: REC saves and loads performances and kits with int16 clips
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install zlib
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends zlib1g-dev
+
+      - name: Mount a tmpfs drive
+        run: M="$RUNNER_TEMP/usb"; mkdir -p "$M"; sudo mount -t tmpfs -o size=256m,mode=777 tmpfs "$M"
+
+      - name: The performance-save harness on tmpfs, ASan and UBSan
+        run: SANITIZE="-fsanitize=address,undefined" OUT="$RUNNER_TEMP/performance-save" sh test/performance-save/run.sh "$RUNNER_TEMP/usb"
+
+  kit-chunks:
+    name: Pool chunks the five factory kits take, float clips against int16 clips
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install zlib
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends zlib1g-dev
+
+      - name: The before tree is this commit with the clip sources of BEFORE
+        run: |
+          git worktree add -q --detach "$RUNNER_TEMP/before" HEAD
+          git -C "$RUNNER_TEMP/before" checkout -q "$BEFORE" -- $CLIP_SOURCES
+
+      - name: Count the chunks
+        run: |
+          set -o pipefail
+          for side in before after; do
+            if [ "$side" = before ]; then tree="$RUNNER_TEMP/before"; else tree="$PWD"; fi
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I "$tree/src" tools/sampler-kit-chunks/kit_chunks.cpp \
+              "$tree/src/storage/performance_store.cpp" "$tree/src/storage/daw_projects.cpp" "$tree/src/dsp/loop_engine.cpp" "$tree/src/dsp/sample_pool.cpp" \
+              -lz -o "$RUNNER_TEMP/kit-chunks-$side"
+            echo "$side" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/kit-chunks-$side" assets/factory-kits | tee "$RUNNER_TEMP/kit-chunks-$side.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          b=$(awk '/^TOTAL/ { print $2 }' "$RUNNER_TEMP/kit-chunks-before.txt")
+          a=$(awk '/^TOTAL/ { print $2 }' "$RUNNER_TEMP/kit-chunks-after.txt")
+          test -n "$b" && test -n "$a"
+          echo "factory kits: $b chunks with float clips, $a with int16 clips" | tee -a "$GITHUB_STEP_SUMMARY"
+          test $((a * 100)) -le $((b * 55))

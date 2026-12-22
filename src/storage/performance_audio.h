@@ -91,6 +91,20 @@ public:
         }
     }
 
+    void putRun(const int16_t* run, uint32_t n) {
+        if (m_floats) {
+            for (uint32_t i = 0; i < n; i++) put((float)run[i]);
+            return;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            if (m_filled + 2 > sizeof m_buffer) flush();
+            const uint16_t bits = (uint16_t)run[i];
+            m_buffer[m_filled++] = (uint8_t)bits;
+            m_buffer[m_filled++] = (uint8_t)(bits >> 8);
+        }
+        m_put += n;
+    }
+
     bool finish() {
         flush();
         if (m_fd >= 0 && close(m_fd) != 0) m_ok = false;
@@ -201,15 +215,26 @@ public:
         return readEach(gain, [&](uint32_t at, const float* run, uint32_t n) { return track.writeRange((int)at, run, (int)n) == 0; });
     }
 
+    bool readInto(ClipTrack& track, float gain) {
+        if (!integers()) return false;
+        return readEach(gain, [&](uint32_t at, const float* run, uint32_t n) {
+            int16_t whole[kReadBytes / sizeof(int16_t)];
+            for (uint32_t i = 0; i < n; i++) whole[i] = (int16_t)run[i];
+            return track.writeRange((int)at, whole, (int)n) == 0;
+        });
+    }
+
     bool readInto(std::vector<float>& samples) {
         samples.resize(frames());
         return readEach(1.0f, [&](uint32_t at, const float* run, uint32_t n) { std::copy_n(run, n, samples.data() + at); return true; });
     }
 
 private:
+    static constexpr size_t kReadBytes = 4096;
+
     template <typename Keep>
     bool readEach(float gain, Keep keep) {
-        uint8_t raw[4096];
+        uint8_t raw[kReadBytes];
         float samples[sizeof raw / 2];
         const uint32_t width = m_bits / 8u, total = frames();
         for (uint32_t done = 0; done < total;) {
@@ -319,10 +344,10 @@ inline bool readClipAtOtherRate(WavReader& in, int sampleRate, float gain, Sampl
     const RateConverter convert(in.sampleRate(), sampleRate);
     const size_t frames = convert.framesFor(source.size());
     if (frames > (size_t)out.track.maxSamples()) return false;
-    float run[1024];
+    int16_t run[1024];
     for (size_t done = 0; done < frames;) {
         const size_t n = std::min(frames - done, sizeof run / sizeof run[0]);
-        for (size_t i = 0; i < n; i++) run[i] = std::clamp(std::round(convert.at(source, done + i) * gain), -32768.0f, 32767.0f);
+        for (size_t i = 0; i < n; i++) run[i] = (int16_t)std::clamp(std::round(convert.at(source, done + i) * gain), -32768.0f, 32767.0f);
         if (out.track.writeRange((int)done, run, (int)n) != 0) return false;
         done += n;
     }
@@ -357,6 +382,17 @@ inline uint64_t clipFileBytes(const Sampler::Clip& clip) {
 template <typename Out>
 void copyTrack(const PoolTrack& track, int first, int count, Out& out) {
     float run[1024];
+    for (int done = 0; done < count;) {
+        const int n = std::min(count - done, (int)(sizeof run / sizeof run[0]));
+        track.copyRange(first + done, n, run);
+        out.putRun(run, (uint32_t)n);
+        done += n;
+    }
+}
+
+template <typename Out>
+void copyTrack(const ClipTrack& track, int first, int count, Out& out) {
+    int16_t run[1024];
     for (int done = 0; done < count;) {
         const int n = std::min(count - done, (int)(sizeof run / sizeof run[0]));
         track.copyRange(first + done, n, run);
