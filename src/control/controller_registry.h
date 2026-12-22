@@ -2,6 +2,11 @@
 #define ALOOP_CONTROLLER_REGISTRY_H
 
 #include "controller_tables.h"
+#include "control_bind.h"
+#include "../dsp/alsa_device_select.h"
+
+#include <string>
+#include <vector>
 
 namespace aloop {
 
@@ -250,10 +255,51 @@ inline size_t profilesForIdentity(const char* usbId, const char* cardName, const
     return n;
 }
 
-inline bool readCardUsbId(int card, char* id, size_t len) {
+struct MidiInterface {
+    const char* name;
+    const char* usbIds;
+    const char* cardNames;
+};
+
+inline constexpr MidiInterface kMidiInterfaces[] = {
+    { "Blokas Pisound", "", "pisound" },
+    { "Roland UM-ONE", "0582:012a", "UM-ONE" },
+    { "CH345 USB MIDI cable", "1a86:752d", "USB2.0-MIDI|CH345" },
+    { "M-Audio MIDISPORT and Uno", "", "MIDISPORT|USB Uno MIDI" },
+    { "iConnectivity mio", "", "iConnectivity|mioXM|mioXL|mio10" },
+    { "ESI M4U", "", "M4U eX|M4U XL" },
+    { "Yamaha UX16", "", "UX16" },
+    { "MOTU micro lite and MIDI Express", "", "micro lite|MIDI Express|FastLane" },
+    { "Class-compliant MIDI interface", "", "MIDI Interface" },
+    { "Focusrite Scarlett with DIN MIDI", "", "Scarlett 4i4|Scarlett 8i6|Scarlett 18i8|Scarlett 18i20|Scarlett 2i4" },
+    { "Behringer UMC with DIN MIDI", "", "UMC204HD|UMC404HD|UMC1820" },
+    { "Steinberg UR with DIN MIDI", "", "UR22|UR44|UR242|UR24C" },
+    { "ALSA virtual MIDI", "", "VirMIDI|Virtual MIDI" },
+};
+
+constexpr ProfileRow kMidiInterfaceRows[] = {
+    keys(kAnyChannel),
+    bendTo(kAnyChannel, kApcModWheelCc),
+    ccTo(kAnyChannel, kSustainCc, kSustainCc),
+};
+
+inline const ControllerProfile& midiInterfaceProfile() {
+    static const ControllerProfile p = makeProfile("MIDI interface (DIN in)", "", "", 0, kMidiInterfaceRows,
+        sizeof kMidiInterfaceRows / sizeof kMidiInterfaceRows[0], noLeds(), nullptr, 0, nullptr, 0, false, false,
+        "DIN in plays the keybed: notes on every channel, sustain, pitch bend as the mod wheel");
+    return p;
+}
+
+inline bool identityIsMidiInterface(const char* usbId, const char* cardName) {
+    for (const MidiInterface& m : kMidiInterfaces)
+        if (usbIdListed(m.usbIds, usbId) || nameMatchLength(m.cardNames, cardName) > 0) return true;
+    return false;
+}
+
+inline bool readCardUsbId(int card, char* id, size_t len, const std::string& procRoot = "/proc/asound") {
     char path[64];
-    snprintf(path, sizeof path, "/proc/asound/card%d/usbid", card);
-    FILE* f = fopen(path, "r");
+    snprintf(path, sizeof path, "/card%d/usbid", card);
+    FILE* f = fopen((procRoot + path).c_str(), "r");
     if (!f) return false;
     const bool got = fgets(id, (int)len, f) != nullptr;
     fclose(f);
@@ -262,8 +308,8 @@ inline bool readCardUsbId(int card, char* id, size_t len) {
     return true;
 }
 
-inline bool readCardName(int card, char* name, size_t len) {
-    FILE* f = fopen("/proc/asound/cards", "r");
+inline bool readCardName(int card, char* name, size_t len, const std::string& procRoot = "/proc/asound") {
+    FILE* f = fopen((procRoot + "/cards").c_str(), "r");
     if (!f) return false;
     char line[256];
     bool found = false;
@@ -271,8 +317,9 @@ inline bool readCardName(int card, char* name, size_t len) {
     while (fgets(line, sizeof line, f)) {
         int idx = -1;
         if (sscanf(line, " %d [", &idx) != 1 || idx != card) continue;
+        const char* open = strchr(line, '[');
         const char* colon = strstr(line, "]: ");
-        if (colon) snprintf(name, len, "%s", colon + 3);
+        if (open && colon) snprintf(name, len, "%.*s %s", (int)(colon - open - 1), open + 1, colon + 3);
         if (fgets(line, sizeof line, f)) {
             size_t have = strlen(name);
             if (have + 1 < len) name[have++] = ' ';
@@ -287,18 +334,40 @@ inline bool readCardName(int card, char* name, size_t len) {
     return found;
 }
 
-inline size_t profilesForCard(int card, const ControllerProfile** out, size_t max) {
+inline size_t profilesForCard(int card, const ControllerProfile** out, size_t max, const std::string& procRoot = "/proc/asound") {
     char id[32] = {0};
     char name[256] = {0};
-    const bool haveId = readCardUsbId(card, id, sizeof id);
-    const bool haveName = readCardName(card, name, sizeof name);
+    const bool haveId = readCardUsbId(card, id, sizeof id, procRoot);
+    const bool haveName = readCardName(card, name, sizeof name, procRoot);
     if (!haveId && !haveName) return 0;
-    return profilesForIdentity(id, name, out, max);
+    const size_t n = profilesForIdentity(id, name, out, max);
+    if (n || max == 0 || !identityIsMidiInterface(id, name)) return n;
+    out[0] = &midiInterfaceProfile();
+    return 1;
 }
 
-inline bool cardIsKnownController(int card) {
+inline bool cardIsMidiInterfaceIn(const std::string& procRoot, int card) {
     const ControllerProfile* found[kMaxProfilesPerCard] = {};
-    return profilesForCard(card, found, kMaxProfilesPerCard) > 0;
+    return profilesForCard(card, found, kMaxProfilesPerCard, procRoot) == 1 && found[0] == &midiInterfaceProfile();
+}
+
+inline bool cardIsKnownControllerIn(const std::string& procRoot, int card) {
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    return profilesForCard(card, found, kMaxProfilesPerCard, procRoot) > 0 && found[0] != &midiInterfaceProfile();
+}
+
+inline bool cardIsMidiInterface(int card) { return cardIsMidiInterfaceIn("/proc/asound", card); }
+inline bool cardIsKnownController(int card) { return cardIsKnownControllerIn("/proc/asound", card); }
+
+inline std::vector<int> controlCardsToBind(const std::string& clockReceiverMatch, const std::string& procRoot = "/proc/asound") {
+    const int clockReceiver = clockReceiverMatch.empty() ? -1 : cardIndexNamed(clockReceiverMatch, procRoot);
+    std::vector<int> out;
+    for (int card : rawMidiCards(procRoot)) {
+        if (card == clockReceiver || std::find(out.begin(), out.end(), card) != out.end()) continue;
+        const ControllerProfile* found[kMaxProfilesPerCard] = {};
+        if (profilesForCard(card, found, kMaxProfilesPerCard, procRoot) > 0) out.push_back(card);
+    }
+    return out;
 }
 
 }

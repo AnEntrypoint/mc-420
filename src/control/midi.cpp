@@ -325,7 +325,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto openSurface = [&](const char* dev, int card, const ControllerProfile& profile, bool known) -> bool {
         snd_rawmidi_t* in = nullptr;
         snd_rawmidi_t* out = nullptr;
-        if (snd_rawmidi_open(&in, &out, dev, SND_RAWMIDI_NONBLOCK) < 0) {
+        const bool outputLeftForClock = !known;
+        if (outputLeftForClock || snd_rawmidi_open(&in, &out, dev, SND_RAWMIDI_NONBLOCK) < 0) {
             in = nullptr; out = nullptr;
             if (snd_rawmidi_open(&in, nullptr, dev, SND_RAWMIDI_NONBLOCK) < 0) return false;
         }
@@ -363,12 +364,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     auto publishSurfaceCard = [&]() {
         int card = -1;
-        for (auto& s : surfaces) if (s->known || card < 0) { card = s->card; if (s->known) break; }
+        for (auto& s : surfaces) if (s->known) { card = s->card; break; }
         if (g_controlSurfaceCard.exchange(card, std::memory_order_relaxed) != card) wakeClockPorts();
     };
     auto scan = [&]() {
         eraseClosedSurfaces();
-        std::vector<int> cards = apcKey25Cards();
+        std::vector<int> cards = controlCardsToBind(ko2DeviceMatchConfig());
         int wantSub = -1;
         if (!autoDevice) {
             int want = -1;
@@ -378,8 +379,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         if (cards.empty()) {
             if (!idleLogged) {
-                if (autoDevice) fprintf(stderr, "[midi] no APC Key 25 present -- control reader idle, nothing read\n");
-                else fprintf(stderr, "[midi] midi_device %s is not an APC Key 25 -- control reader idle, nothing read\n", device);
+                if (autoDevice) fprintf(stderr, "[midi] no controller with a profile and no MIDI interface present -- control reader idle, nothing read\n");
+                else fprintf(stderr, "[midi] midi_device %s is not a controller with a profile or a MIDI interface -- control reader idle, nothing read\n", device);
                 idleLogged = true;
             }
             publishSurfaceCard();
@@ -394,7 +395,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (wantSub >= 0 && found[i]->subdevice != wantSub) continue;
                 char dev[24];
                 snprintf(dev, sizeof dev, "hw:%d,0,%d", card, found[i]->subdevice);
-                openSurface(dev, card, *found[i], true);
+                openSurface(dev, card, *found[i], found[i] != &midiInterfaceProfile());
             }
         }
         publishSurfaceCard();
