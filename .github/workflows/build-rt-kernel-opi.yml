@@ -73,7 +73,7 @@ jobs:
           if ! gh release download "$MIRROR" --pattern "$OPI_ARMBIAN_IMAGE" --dir armbian 2>/dev/null; then
             curl -fsSL -o "armbian/$OPI_ARMBIAN_IMAGE" "$OPI_ARMBIAN_URL"
             echo "$OPI_ARMBIAN_SHA256  armbian/$OPI_ARMBIAN_IMAGE" | sha256sum -c -
-            gh release view "$MIRROR" >/dev/null 2>&1 || gh release create "$MIRROR" --target "$GITHUB_SHA" --latest=false \
+            gh release view "$MIRROR" >/dev/null 2>&1 || gh release create "$MIRROR" --target "${{ github.event.repository.default_branch }}" --latest=false \
               --title "Armbian Orange Pi Prime base image $OPI_ARMBIAN_IMAGE" \
               --notes "Mirror of $OPI_ARMBIAN_URL (sha256 $OPI_ARMBIAN_SHA256), the image kernel/opi.pin names. The Orange Pi kernel takes its base config and the base variant's r8723bs.ko from it."
             gh release upload "$MIRROR" "armbian/$OPI_ARMBIAN_IMAGE" --clobber
@@ -174,7 +174,7 @@ jobs:
           sha256sum "$TAG.tar.gz" > "$TAG.tar.gz.sha256"
           sha256sum "$TAG-base.tar.gz" > "$TAG-base.tar.gz.sha256"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
+            gh release create "$TAG" --target "${{ github.event.repository.default_branch }}" --latest=false \
               --title "Orange Pi Prime kernels $TAG" \
               --notes "linux-$OPI_KERNEL_VERSION (sha256 $OPI_KERNEL_SHA256) with the base config of $OPI_ARMBIAN_IMAGE. $TAG.tar.gz is the PREEMPT_RT kernel $(cat opi-rt/kernel.release) the image ships (image/fetch-rt-boot.sh opi); $TAG-base.tar.gz is the non-RT $(cat opi-base/kernel.release) comparison kernel. Built from $GITHUB_SHA."
           fi

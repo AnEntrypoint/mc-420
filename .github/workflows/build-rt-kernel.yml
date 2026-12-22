@@ -128,7 +128,7 @@ jobs:
           tar -C rt-boot --sort=name --owner=0 --group=0 --numeric-owner -czf "$TAG.tar.gz" .
           sha256sum "$TAG.tar.gz" > "$TAG.tar.gz.sha256"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
+            gh release create "$TAG" --target "${{ github.event.repository.default_branch }}" --latest=false \
               --title "PREEMPT_RT boot set $TAG" \
               --notes "Raspberry Pi boot set for every 64-bit Pi: raspberrypi/linux $(cat kernel/rpi.commit), kernels $(cat rt-boot/boot/aloop-rt-kernel.release) (bcm2711_defconfig, boot/vmlinuz-rpi) and $(cat rt-boot/boot/aloop-rt-kernel-2712.release) (bcm2712_defconfig, 16K pages, kernel_2712.img), built from $GITHUB_SHA. Fetched by image/fetch-rt-boot.sh pi."
           fi
