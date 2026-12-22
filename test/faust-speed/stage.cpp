@@ -52,6 +52,9 @@ struct FaustUI {
 #define dsp FaustDspBase
 struct FaustDspBase { virtual ~FaustDspBase() {} };
 #include "pitch_ffi.h"
+#if __has_include("fastmath.cpp")
+#include "fastmath.cpp"
+#endif
 namespace aloopfaustpre {
 ALOOP_REMEMBER_FAUST_MATH
 #include "loop_pre.cpp"

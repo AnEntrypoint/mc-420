@@ -37,7 +37,7 @@ tail -n +2 "$VARIANTS" | while IFS="$TAB" read -r name header rewrite flags; do
     FASTMATH=$(find /usr/share/faust /usr/include/faust -name fastmath.cpp 2>/dev/null | head -n 1)
     if [ -n "$FASTMATH" ]; then
       cp "$FASTMATH" "$OUT/$name/fastmath.cpp"
-      sed -i -E 's#"[^"]*fastmath\.cpp"#"fastmath.cpp"#' "$OUT/$name/loop_pre.cpp" "$OUT/$name/loop_post.cpp"
+      sed -i -E '/#include "[^"]*fastmath\.cpp"/d' "$OUT/$name/loop_pre.cpp" "$OUT/$name/loop_post.cpp"
     fi
   fi
   if [ "$seconds" != failed ] && [ "$rewrite" = yes ]; then

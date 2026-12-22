@@ -8,6 +8,10 @@ nofun	test/faust-speed/candidate/remembered_math.h	yes	-vec -dfs -vs 32 -nvi -ct
 nofun-vs64	test/faust-speed/candidate/remembered_math.h	yes	-vec -dfs -vs 64 -nvi -ct 0
 nofun-vs128	test/faust-speed/candidate/remembered_math.h	yes	-vec -dfs -vs 128 -nvi -ct 0
 scal	test/faust-speed/candidate/remembered_math.h	yes	-nvi -ct 0
+scal-shared	test/faust-speed/candidate/remembered_math.h	no	-nvi -ct 0
 mcd0	test/faust-speed/candidate/remembered_math.h	yes	-vec -fun -dfs -vs 32 -nvi -ct 0 -mcd 0
+scal-mcd0	test/faust-speed/candidate/remembered_math.h	yes	-nvi -ct 0 -mcd 0
+scal-mcd64	test/faust-speed/candidate/remembered_math.h	yes	-nvi -ct 0 -mcd 64
+scal-fmdef	test/faust-speed/candidate/remembered_math.h	no	-nvi -ct 0 -fm def
 fmdef	test/faust-speed/candidate/remembered_math.h	no	-vec -fun -dfs -vs 32 -nvi -ct 0 -fm def
 shipped	current	shipped	shipped
