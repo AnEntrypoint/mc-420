@@ -1,6 +1,9 @@
 #include "midi.h"
 #include "remote_midi.h"
+#include "ble_board.h"
+#include "ble_midi_central.h"
 #include "controller_registry.h"
+#include "radio_pad.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
 #include "grid_dispatch.h"
@@ -29,6 +32,7 @@
 #include <vector>
 #include <algorithm>
 #include <memory>
+#include <mutex>
 #include <cerrno>
 #include <pthread.h>
 #include <sched.h>
@@ -87,6 +91,21 @@ static std::atomic<uint32_t> g_midiLedMaxUs{0};
 static std::atomic<uint64_t> g_midiLedDeferred{0};
 
 int controlSurfaceCard() { return g_controlSurfaceCard.load(std::memory_order_relaxed); }
+
+static std::mutex g_bleStatusLock;
+static BleMidiStatus g_bleStatus;
+
+BleMidiStatus bleMidiStatus() {
+    std::lock_guard<std::mutex> lock(g_bleStatusLock);
+    return g_bleStatus;
+}
+
+static void publishBleStatus(const BleMidiStatus& s) {
+    std::unique_lock<std::mutex> lock(g_bleStatusLock, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    g_bleStatus = s;
+    for (char* c = g_bleStatus.name; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 0x20) *c = '_';
+}
 
 MidiStats midiStats() {
     MidiStats m;
@@ -415,7 +434,59 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         publishSurfaceCard();
     };
 
+    const bool bluetoothBoard = boardHasBluetoothMidi();
+    BleMidiConfig bleConfig = bleMidiConfig();
+    bleConfig.enabled = bleConfig.enabled && bluetoothBoard;
+    RadioPad radio(bleConfig.enabled);
+    LinuxBleKernel bleKernel;
+    BleMidiCentral ble(bleKernel, bleSettingsOf(bleConfig, bleNameHasProfile));
+    BleBondWriter bleWriter;
+    ble.attachWriter(&bleWriter);
+    if (bleConfig.enabled) {
+        const char* from = nullptr;
+        if (loadBleBonds(ble.bonds(), &from)) fprintf(stderr, "[ble-midi] %d remembered keyboard(s) from %s\n", ble.bonds().size(), from);
+        ble.start(monotonicRawMicros());
+    } else if (bluetoothBoard) {
+        fprintf(stderr, "[ble-midi] off: [bluetooth] ble_midi = off\n");
+    }
+    auto pairingUnderway = [&]() { return ble.pairing() == BlePairing::Searching || ble.pairing() == BlePairing::Connecting; };
+    auto observeRadioPad = [&](const MidiMsg& m) {
+        const bool press = m.type == kNoteOn && m.d2 > 0;
+        const bool release = m.type == kNoteOff || (m.type == kNoteOn && m.d2 == 0);
+        const bool radioPadNote = m.channel == 0 && m.d1 == kApcPadGateMod;
+        if (radioPadNote && press) radio.press(nowMs(), pairingUnderway());
+        else if (radioPadNote && release) radio.release();
+        else if (press) radio.interrupt();
+    };
+    auto wakeWifi = [&]() {
+        mkdir("/run/aloop", 0755);
+        const int fd = open("/run/aloop/radio-wake", O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+        if (fd >= 0) close(fd);
+        fprintf(stderr, "[radio] radio pad held 1 s: Wi-Fi wake %s\n", fd >= 0 ? "asked for (/run/aloop/radio-wake)" : "could not be written");
+    };
+    unsigned blePairingSeen = 0;
+    int radioLightShown = kRadioLightNone;
+    auto serviceRadio = [&](unsigned n) {
+        switch (radio.poll(n)) {
+        case RadioRequest::WakeWifi: wakeWifi(); break;
+        case RadioRequest::PairBluetooth: ble.requestPairing(monotonicRawMicros()); break;
+        case RadioRequest::CancelPairing: ble.cancelPairing(); break;
+        case RadioRequest::None: break;
+        }
+        if (ble.pairingChanges() != blePairingSeen) {
+            blePairingSeen = ble.pairingChanges();
+            if (ble.pairing() == BlePairing::Paired || ble.pairing() == BlePairing::Failed) radio.showResult(ble.pairing() == BlePairing::Paired, n);
+        }
+        const int light = radio.light(n, ble.pairing());
+        if (light != radioLightShown) {
+            radioLightShown = light;
+            leds.showRadioLight(light);
+            fullRefreshOwed = true;
+        }
+    };
+
     auto dispatch = [&](const MidiMsg& msg) {
+        observeRadioPad(msg);
         fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
@@ -432,6 +503,35 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int source : closedSources) releaseSource(source);
         closedSources.clear();
     };
+    struct BleSurface {
+        int source = InputEdges::kNoSource;
+        const ControllerProfile* profile = nullptr;
+        std::unique_ptr<ControllerSurface> logic;
+    };
+    std::array<BleSurface, kMaxBleLinks> bleSurfaces;
+    auto bleSink = makeBleSink(
+        [&](int link, const char* name) {
+            BleSurface& b = bleSurfaces[(size_t)link];
+            b.profile = &bleProfileFor(name);
+            b.logic = std::make_unique<ControllerSurface>(*b.profile);
+            b.source = edges.open();
+            fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
+                    b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
+        },
+        [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
+            BleSurface& b = bleSurfaces[(size_t)link];
+            if (!b.logic) return;
+            currentPressMicros() = pressUs;
+            const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
+            MidiMsg mapped[ControllerSurface::kMaxOut];
+            const int count = b.logic->map(raw, mapped);
+            for (int k = 0; k < count; k++) deliver(b.source, mapped[k]);
+        },
+        [&](int link) {
+            BleSurface& b = bleSurfaces[(size_t)link];
+            if (b.source != InputEdges::kNoSource) releaseSource(b.source);
+            b = BleSurface{};
+        });
     const int remoteSource = edges.open();
     int injectSource = InputEdges::kNoSource;
     InjectGate injectGate;
@@ -477,6 +577,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
+    size_t basePollCount = 0;
     size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
     const int sequencerWakeFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (audio && audio->sequencer() && sequencerWakeFd >= 0) audio->sequencer()->attachFollowerWake(sequencerWakeFd);
@@ -504,6 +605,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
         pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
         pfds[sequencerSlot] = pollfd{sequencerWakeFd, POLLIN, 0};
+        basePollCount = pfds.size();
         pollSetStale = false;
     };
     auto shadowBlinks = [&]() {
@@ -563,6 +665,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         if (anySoftwareLedSurface && shadowBlinks()) wakeWithinMs(kSoftBlinkHalfPeriodMs - waitFromMs % kSoftBlinkHalfPeriodMs);
         if (leds.saveLightMoves()) wakeWithinMs(kBeatPadWakeMaxMs);
+        wakeWithinMs(radio.msUntilNextStage(waitFromMs));
+        wakeWithinMs(radio.msUntilLightChange(waitFromMs));
+        {
+            const int64_t bleDueUs = ble.nextWakeUs();
+            if (bleDueUs != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, bleDueUs - monotonicRawMicros()));
+        }
 
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
@@ -570,6 +678,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             waitUs = std::min<int64_t>(waitUs, (int64_t)owedMs * 1000);
         }
 
+        pfds.resize(basePollCount);
+        ble.appendPollFds(pfds);
         pfds[connSlot] = pollfd{injectConnFd, POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
@@ -643,6 +753,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const ssize_t got = read(sequencerWakeFd, &wakes, sizeof wakes);
             (void)got;
         }
+        ble.service(pfds.data() + basePollCount, pfds.size() - basePollCount, monotonicRawMicros(), bleSink);
+        serviceRadio(nowMs());
         remoteMidiQueue().drainInto(remoteBytes);
         if (!remoteBytes.empty()) currentPressMicros() = monotonicRawMicros();
         for (uint8_t remoteByte : remoteBytes) {
@@ -725,6 +837,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (now - windowStartMs >= 1000) {
                 g_midiInputMaxUs.store(windowInputMaxUs, std::memory_order_relaxed);
                 g_midiLedMaxUs.store(windowLedMaxUs, std::memory_order_relaxed);
+                if (bluetoothBoard) publishBleStatus(ble.status());
                 windowInputMaxUs = 0;
                 windowLedMaxUs = 0;
                 windowStartMs = now;

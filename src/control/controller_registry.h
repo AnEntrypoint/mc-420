@@ -290,6 +290,47 @@ inline const ControllerProfile& midiInterfaceProfile() {
     return p;
 }
 
+inline const ControllerProfile& bluetoothMidiProfile() {
+    static const ControllerProfile p = makeProfile("Bluetooth MIDI (no profile)", "", "", 0, kMidiInterfaceRows,
+        sizeof kMidiInterfaceRows / sizeof kMidiInterfaceRows[0], noLeds(), nullptr, 0, nullptr, 0, false, false,
+        "a Bluetooth MIDI keyboard without a profile plays the keybed: notes on every channel, sustain, pitch bend as the mod wheel");
+    return p;
+}
+
+struct BleProfileName {
+    const char* advertised;
+    const char* profile;
+};
+
+inline constexpr BleProfileName kBleProfileNames[] = {
+    { "SMK-37 PRO|SMK37 PRO|SMK-37PRO|SMK37PRO", "M-VAVE SMK-37 PRO" },
+    { "SMK-37 MINI|SMK37 MINI|SMK-37MINI|SMK37MINI", "M-VAVE SMK-37 PRO" },
+    { "SMK-37|SMK37", "M-VAVE SMK-37 PRO" },
+};
+
+inline const ControllerProfile* profileNamed(const char* name) {
+    for (const ControllerProfile& p : kProfiles) if (strcmp(p.name, name) == 0) return &p;
+    return nullptr;
+}
+
+inline const ControllerProfile& bleProfileFor(const char* advertised) {
+    size_t best = 0;
+    const ControllerProfile* found = nullptr;
+    for (const BleProfileName& b : kBleProfileNames) {
+        const size_t len = nameMatchLength(b.advertised, advertised);
+        const ControllerProfile* p = len > best ? profileNamed(b.profile) : nullptr;
+        if (p) { best = len; found = p; }
+    }
+    if (found) return *found;
+    for (const ControllerProfile& p : kProfiles) {
+        const size_t len = nameMatchLength(p.cardNames, advertised);
+        if (len > best) { best = len; found = &p; }
+    }
+    return found ? *found : bluetoothMidiProfile();
+}
+
+inline bool bleNameHasProfile(const char* advertised) { return &bleProfileFor(advertised) != &bluetoothMidiProfile(); }
+
 inline bool identityIsMidiInterface(const char* usbId, const char* cardName) {
     for (const MidiInterface& m : kMidiInterfaces)
         if (usbIdListed(m.usbIds, usbId) || nameMatchLength(m.cardNames, cardName) > 0) return true;
