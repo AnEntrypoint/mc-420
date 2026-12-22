@@ -2333,3 +2333,29 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - Wi-Fi goes off after 300 s without a station or a Link peer (120 s before), and `wifi_always_on` keeps it on.
 
 **Witness.** `test/portal/run.sh` against a simulated instrument, on the server built the way the image builds it; `test/net-idle/run.sh`. On the device: docs/PENDING_VALIDATION.md.
+
+## ADR-152 — Bluetooth MIDI is a small GATT client inside aloop (2026-12-22)
+
+**Decision.** `BleMidiCentral` (`src/control/ble_midi_central.h`) runs in the control loop: the kernel management socket, an L2CAP socket on the attribute channel that accepts the kernel's own reconnections, and a raw HCI socket that reads the interval the link got. It asks for 7.5 ms, latency 0, a 1 s timeout, and steps to at most 15 ms after two early drops. Packets are placed by the keyboard's own timestamps: the smallest arrival delay seen is the offset, and each note plays at its stamp plus that offset plus one interval and 1 ms. A dropped link closes its input source, so the unplug path (ADR-112) releases its keys. The scan runs only while pairing or while a remembered keyboard is away: fast for 30 s, then under 5 % of the time. With nothing remembered the controller is not powered. Raspberry Pi boards only.
+
+**Pairing.** The radio offers a keyboard-only input, so a keyboard that wants a passkey can ask. Ordinary security is asked for first; protection against eavesdropping only when the keyboard refuses that. A passkey request outside pairing is refused, so nobody in the room can take the grid.
+
+**Why.** BlueZ's MIDI plugin hands notes to the ALSA sequencer, which this image does not have, drops the packet timestamps, sets no interval and runs outside the realtime threads.
+
+**Evidence.** test/ble-midi/run.sh, simulated radio: at 7.5 ms raw notes arrive 4.6 ms late on average with 6.8 ms between-note jitter; placed by timestamp, 9.2 ms and 0.9 ms. At 15 ms, 17.1 ms and 0.9 ms. With 2 % retransmissions 64 of 4000 notes come late. No number is from a Pi yet.
+
+**Image.** `disable-bt` is gone. The Broadcom patch files were already in the modloop. The Pi 3 and Zero 2 W lose the serial console: the mini UART would hold their core clock at 250 MHz.
+
+**Rejected.** bluetoothd; no de-jitter (lower mean, but uneven notes); de-jitter shorter than one interval (late notes at random).
+
+## ADR-153 — The SMK-37 plays everything; fader 4 is the page (2026-12-22)
+
+**Decision.** One profile for the SMK-37 PRO and ELITE over USB and Bluetooth, on the factory preset. The position of fader 4 picks one of five pad pages, with three steps of hysteresis, and the page survives a reconnect. Fader 1 sends CC 64, the same as a pedal, so both are sustain. The pitch wheel goes to the absolute bend, and a wheel at 64 releases it. The mod wheel has no centre spring, so it drives only the synth's modulation. New actions: note 88 taps the tempo while there is no loop, note 87 stops and starts the clocked receivers. Neither touches Link's transport.
+
+**Why.** The keyboard shows none of our lights, so the page must be visible on the keyboard itself, and its other buttons send undocumented messages.
+
+**Evidence.** controller-profile-harness replays every pad on every page and checks that every grid action is reachable. test/clock-follower: one stop within a pulse, clock kept, start on the next bar. The table is not checked on a real keyboard.
+
+**Limits.** The keyboard reports a fader only when it moves, so the pads are drums until fader 4 is touched after switching on. It is also a USB sound card; device selection leaves it out (c9f3446f).
+
+**Rejected.** A held page pad (costs a pad on each page, and nothing shows the page); Mackie Control on its third USB port (absent over Bluetooth, notes undocumented).
