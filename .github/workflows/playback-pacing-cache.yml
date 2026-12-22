@@ -26,6 +26,9 @@ jobs:
       - name: The cached gate decides exactly as the full scan over 24 million random observes
         run: sh test/playback-pacing-cache/run.sh
 
+      - name: Adaptive playback gate model, also here while device-agnostic stops at an earlier step
+        run: sh test/playback-pacing/run.sh
+
   instructions:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
