@@ -2,7 +2,7 @@
 set -eu
 DEST="${1:?usage: fetch-surge.sh <dir>}"
 COMMIT=5bc43b6a4abaa4d132c71df3b7ea89b80777a14b
-STAMP="$COMMIT patch2"
+STAMP="$COMMIT patch3"
 MODULES="libs/PEGTL libs/eurorack/eurorack libs/fmt libs/luajitlib/cmake libs/oddsound-mts/MTS-ESP libs/pffft libs/r8brain-free-src libs/simde libs/sst/sst-basic-blocks libs/sst/sst-cmake libs/sst/sst-cpputils libs/sst/sst-effects libs/sst/sst-filters libs/sst/sst-plugininfra libs/sst/sst-waveshapers libs/tuning-library libs/zstd"
 if [ -f "$DEST/.aloop-surge-commit" ] && [ "$(cat "$DEST/.aloop-surge-commit")" = "$STAMP" ]; then
   echo "surge $COMMIT already at $DEST"
@@ -20,5 +20,11 @@ done
 sed -i -e 's#${CMAKE_SOURCE_DIR}/libs/r8brain-free-src#${SURGE_SOURCE_DIR}/libs/r8brain-free-src#g' \
   -e 's#=${CMAKE_PROJECT_VERSION_MAJOR}#=${Surge_VERSION_MAJOR}#' \
   -e 's#=${CMAKE_PROJECT_VERSION_MINOR}#=${Surge_VERSION_MINOR}#' "$DEST/src/common/CMakeLists.txt"
+share_table() {
+  grep -q "^const static $2;" "$DEST/$1" || { echo "surge patch: '$2' is not defined in $1 as expected"; exit 1; }
+  sed -i "s/^const static $2;/inline const $2;/" "$DEST/$1"
+}
+share_table libs/sst/sst-waveshapers/include/sst/waveshapers/WaveshaperTables.h "WaveshaperTables globalWaveshaperTables"
+share_table libs/sst/sst-filters/include/sst/utilities/SincTable.h "SincTable globalSincTable"
 echo "$STAMP" > "$DEST/.aloop-surge-commit"
 echo "surge $COMMIT fetched to $DEST"
