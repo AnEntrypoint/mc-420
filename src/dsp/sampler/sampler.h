@@ -51,7 +51,15 @@ public:
     enum EvType { EV_NONE = 0, EV_NOTE_ON, EV_NOTE_OFF,
                   EV_REC_START, EV_REC_STOP, EV_SUSTAIN,
                   EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR,
-                  EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR };
+                  EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR,
+                  EV_CLEAR_DRUMS };
+
+    struct TimedNote {
+        int offset;
+        bool on;
+        uint8_t note;
+        uint8_t velocity;
+    };
 
     struct SampleSrc {
         const short* flat = nullptr;
@@ -393,9 +401,44 @@ public:
         clip->len = m_recPos;
     }
 
-    void renderInto(int *inout, int n)
+    void renderInto(int *inout, int n, const TimedNote *notes = nullptr, int noteCount = 0)
     {
         _drainEvents();
+        int from = 0;
+        for (int i = 0; i < noteCount; i++) {
+            const int at = notes[i].offset < from ? from : notes[i].offset > n ? n : notes[i].offset;
+            if (at > from) _renderVoices(inout + from, at - from);
+            from = at;
+            if (notes[i].on) _noteOn(notes[i].note, notes[i].velocity);
+            else _noteOff(notes[i].note);
+        }
+        if (from < n) _renderVoices(inout + from, n - from);
+        if (m_fadingBanks) _releaseSilentBanks();
+    }
+
+    bool playsNote(int note) const
+    {
+        const int k = keyIndex(note);
+        const Bank &bank = _live();
+        return (k >= 0 && bank.drum[k].loaded) || bank.chrom.loaded || m_granOn;
+    }
+
+    bool recording() const   { return m_recActive; }
+    int  recLen() const      { return m_recPos; }
+    int  drumLoadedCount() const
+    {
+        int c = 0; for (const Clip &d : _live().drum) if (d.loaded) c++;
+        return c;
+    }
+    int  activeVoices() const
+    {
+        int c = 0; for (int v = 0; v < VOICES; v++) if (m_voice[v].active) c++;
+        return c;
+    }
+
+private:
+    void _renderVoices(int *inout, int n)
+    {
         _recomputePerVoiceGrainBudget();
 
         for (int v = 0; v < VOICES; v++) {
@@ -414,23 +457,8 @@ public:
 
             _renderOneShotVoice(vo, inout, n);
         }
-        if (m_fadingBanks) _releaseSilentBanks();
     }
 
-    bool recording() const   { return m_recActive; }
-    int  recLen() const      { return m_recPos; }
-    int  drumLoadedCount() const
-    {
-        int c = 0; for (const Clip &d : _live().drum) if (d.loaded) c++;
-        return c;
-    }
-    int  activeVoices() const
-    {
-        int c = 0; for (int v = 0; v < VOICES; v++) if (m_voice[v].active) c++;
-        return c;
-    }
-
-private:
     static constexpr float GAIN_STEP = 1.0f / 48.0f;
 
     enum AdsrPhase : uint8_t { kAdsrAttack, kAdsrDecay, kAdsrSustain, kAdsrRelease, kAdsrIdle };
@@ -1457,6 +1485,25 @@ private:
         m_stateSwitches.fetch_add(1, std::memory_order_relaxed);
     }
 
+    void _clearDrums()
+    {
+        _stopRecord();
+        const int live = m_live.load(std::memory_order_relaxed);
+        for (Voice &vo : m_voice) if (vo.active && vo.bank == live && !vo.isChrom) _fadeOutForSwitch(vo);
+        const int bank = _bankToSwitchTo();
+        m_bank[bank].clear();
+        m_bank[bank].chrom.shareFrom(m_bank[live].chrom);
+        for (Voice &vo : m_voice) {
+            if (!vo.active || vo.bank != live || vo.M.track != &m_bank[live].chrom.track) continue;
+            vo.M = m_bank[bank].chrom.source();
+            vo.bank = bank;
+        }
+        for (Grain &gr : m_grains)
+            if (gr.active && gr.M.track == &m_bank[live].chrom.track) gr.M = m_bank[bank].chrom.source();
+        m_live.store(bank, std::memory_order_release);
+        m_fadingBanks = true;
+    }
+
     void _releaseSilentBanks()
     {
         const int live = m_live.load(std::memory_order_relaxed);
@@ -1488,6 +1535,7 @@ private:
                 case EV_STATE_STORE:  _storeState(note);   break;
                 case EV_STATE_APPLY:  _applyState(note);   break;
                 case EV_STATE_CLEAR:  _clearState(note);   break;
+                case EV_CLEAR_DRUMS:  _clearDrums();       break;
                 default: break;
             }
         }
