@@ -1811,3 +1811,18 @@ Totals (10 histogram scenarios per gate): 704 gives 183 xruns (worst run 36); 83
 
 Stress (not the board profile): stalls uniform 5 to 13.8 ms at 3.61 a second, compute 32, nominal: 704 gives 93 playback and 14 capture xruns; 832 gives 95 and 21; 896 gives 57 and 15; 960 gives 57 and 19.
 
+## direct-soak-old-and-new-2026-12-22
+
+Two 71 minute soaks of the real binary on two `snd-aloop` loopbacks (`tools/audio/host-soak/direct-soak.sh`): a click every second is captured back and timed, while a driver plays, records and clears loops. Old is the gate that held its highest rise, new is the adaptive gate of ADR-096 (e120b048).
+
+| | old | new |
+| --- | ---: | ---: |
+| click delay, median | 21.40 ms | 10.65 ms |
+| click delay, mean of the minutes | 21.24 ms | 11.03 ms |
+| minutes above 15 ms | 97 % | 7 % |
+| lowest minute late in the run against the first five | +7.98 ms | -1.72 ms |
+| trend over the run | +1.36 ms | +0.41 ms |
+| playback dropouts | 4 | 8 |
+| verdict | STAYS_UP | WANDERS |
+
+The old build went from 13 to 21 ms at minute 2 and stayed there. The new one rises to 17 to 19 ms for one or two minutes, four times in the run, and comes back each time. `WANDERS` is a new verdict: the last five minutes differ from the first five by more than a block (here +1.70 ms) while the trend over the whole run does not. A made-up run with 2.5 ms of creep still reads as a rise.
