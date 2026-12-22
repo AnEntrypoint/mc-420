@@ -1750,3 +1750,23 @@ KO rig, 60 minutes of jam, ring 1024, no slack, both builds at the same time on 
 The stalls are this desktop's own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.
 
 **Also seen.** A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; `jam-report.py` lists such takes as `takes_ended_in_a_punch` instead of counting 127 slips.
+
+## ADR-100 — A two-period ring paces itself; the capture ring stays two periods (2026-12-22, specs/queue/mc-420.md item 00)
+
+**Context.** Since ADR-087 (8f70538b, 2026-12-19) the audio thread slept whole periods before each capture read, to hold playback at the gate. On a ring of two 64-frame periods (128 frames) there is no room for that sleep: 3 frames (60 us) of oversleep overrun the capture ring. The Pi 4 overran it 149 times a second and lost about 80 % of the audio. 99015bbf answered with a 1024-frame ring; the owner rejected the added latency and f927371e withdrew it.
+
+**Decision.**
+
+- The ring stays two periods. No fix deepens it.
+- Where the ring is shorter than one block plus two periods, the blocking capture read is the only clock: no pacing sleep, no capture discard, no servo step. After an xrun, playback is refilled to exactly one ring.
+- Rings of three or more periods keep the pacer, the gate and the servo.
+
+**Witness.** Pi 4, MC-420 (`hw:A4`) at 64 x 2, buffer 128 frames in both logs, 2.6-minute sessions with loops, played notes and 82 probes, round trip by sound from the injected note to the Scarlett (synth included). Medians of the three probe blocks of each session, valid captures only:
+
+| build | sessions | dropouts a minute | round trip by sound |
+| --- | ---: | ---: | ---: |
+| 7b6029f1, before 2026-12-19 | 1 | 0 | 10.1 to 10.8 ms |
+| c066174b, paced | 1 | 8,859 | 28.9 to 29.1 ms |
+| 0a85024e, this rule | 4 | 0 | 8.8 to 9.1 ms |
+
+A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 1.5 dropouts a minute. Two more sessions of the fix and four of the old build also had 0 dropouts, but the host lost capture audio during them, so their latency is not used. `test/playback-pacing`: 0 xruns held by the ring against 135,206 paced.

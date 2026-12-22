@@ -89,6 +89,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 - Latency bias is MEASURED (`snd_pcm_delay` after `readi`, before `writei`, averaged over 4 s, never a fast EMA) and the resample (SHIFT) bias is DERIVED from `combinedFold`: never guessed. (archive#latency-bias)
 - Status screens (ADR-053, `docs/DISPLAYS.md`) read ONLY `snapshotTelemetry()` (nice-10 control threads); no display call, lock or wait on the audio thread; new screen data goes into `AudioThread::Telemetry`.
 - Playback gate adapts (ADR-090, ADR-099): 192 frames (round trip 256) until a stall recurs, then the second-largest stall of 180 s, at most 640; only a storm (4 stalls of 576+ in 20 s) goes to 960. One stall never moves it; it can only rise where the ring is bigger than 4 periods (KO as the instrument, or `instrument_periods`); telemetry `playback_gate_samples` is the current gate, read it before judging a latency rise. EP-40 (KO2) runs 64 x 16 periods (ADR-084); duplex servo (ADR-080) keeps round trip flat (archive#duplex-drift-2026-12-17); click-free seams (ADR-082); xruns 0-1.3/s/120 s (archive#e7db-xrun-floor-2026-12-16).
+- A two-period ring paces itself (ADR-100): no pacing sleep, capture discard or servo step where the ring is shorter than a block plus two periods, or the Pi overruns 149 times a second. Never deepen the ring to cure a dropout; witness the round trip by sound with `tools/audio/scarlett-session.cjs` and discard a session whose report says `capture_lost_audio`.
 
 # LV2 bundles and the granulator
 
