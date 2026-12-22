@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Decision log (ADRs)","url":"https://anentrypoint.github.io/mc-420/DECISIONS.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=d295b39773b90a29f746ce53443c36bd71ef23a6">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=7a2c168fa7c748c0efef6bca23a4801d1bc5cbeb">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -2260,7 +2260,7 @@ rule is live on the device only after a hardware witness.</p>
 
 <p>The stalls are this desktop’s own; how many a Pi has is still to be read there. While stalls recur the gate sits at 384 to 640 frames, not at the floor.</p>
 
-<p><strong>Also seen.</strong> A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That is the documented rule; <code class="language-plaintext highlighter-rouge">jam-report.py</code> lists such takes as <code class="language-plaintext highlighter-rouge">takes_ended_in_a_punch</code> instead of counting 127 slips.</p>
+<p><strong>Also seen.</strong> A take keeps the punch speed that is held when it ends. In seed 1 a half-speed punch pressed 0.15 s after the stop press, while the take ran on to 16 beats, left that loop at half speed. That was the rule until ADR-102; <code class="language-plaintext highlighter-rouge">jam-report.py</code> lists such takes as <code class="language-plaintext highlighter-rouge">takes_ended_in_a_punch</code> instead of counting 127 slips.</p>
 
 <h2 id="adr-100--a-two-period-ring-paces-itself-the-capture-ring-stays-two-periods-2026-12-22-specsqueuemc-420md-item-00">ADR-100 — A two-period ring paces itself; the capture ring stays two periods (2026-12-22, specs/queue/mc-420.md item 00)</h2>
 
@@ -2371,6 +2371,14 @@ rule is live on the device only after a hardware witness.</p>
 </table>
 
 <p><strong>Not covered.</strong> The stretch from power-on to the kernel belongs to the firmware: a TFTP transfer that stalls there is not watched. The rule that a stuck audio thread alone starves the watchdog is checked by <code class="language-plaintext highlighter-rouge">test/hardware-watchdog</code> only. The Orange Pi keeps its own watchdog service, which does not watch aloop. SD-card boots, the Pi 3 and the Pi 5 use the same patched <code class="language-plaintext highlighter-rouge">/init</code> and watchdog driver but were not run.</p>
+
+<h2 id="adr-102--a-take-keeps-the-punch-held-at-the-stop-press-2026-12-22-specsqueuemc-420md-item-08">ADR-102 — A take keeps the punch held at the stop press (2026-12-22, specs/queue/mc-420.md item 08)</h2>
+
+<p><strong>Context.</strong> The quant list lets a take run on after the stop press, up to the beat value it is nearest to. The engine read the half-speed or double-speed punch when that run ended, so a punch pressed after stop left the loop at half or double speed, and one released after stop was lost.</p>
+
+<p><strong>Decision.</strong> The punch is latched when stop is pressed (the rising edge of the finish request while a take runs). Pressing or releasing it afterwards changes the live sound and nothing in the take. A take that ends without a stop press keeps the punch at its end. A SHIFT resample still bakes no punch, because it is already in the captured audio. <code class="language-plaintext highlighter-rouge">src/dsp/loop_engine.cpp</code>, <code class="language-plaintext highlighter-rouge">dsp/loop.dsp</code> and <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim</code> carry the same rule.</p>
+
+<p><strong>Witness.</strong> <code class="language-plaintext highlighter-rouge">tools/loop-quantization-sim/punch-after-stop.js</code>: six cases pass, and four of them fail with <code class="language-plaintext highlighter-rouge">--legacy</code>, the old rule. <code class="language-plaintext highlighter-rouge">tools/loop-engine-parity/run.sh</code> checks both directions in the engine against <code class="language-plaintext highlighter-rouge">loop.dsp</code>. On the KO rig, <code class="language-plaintext highlighter-rouge">KO_PUNCH_AROUND_STOP=1</code> makes the jam press or release a punch about 0.1 s after stop, and <code class="language-plaintext highlighter-rouge">jam-report.py</code> fails a loop that does not play at the speed held at the stop.</p>
 
 
       </section>
