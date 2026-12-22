@@ -37,6 +37,14 @@ jobs:
           key: ccache-host-${{ github.sha }}-shapes
           restore-keys: ccache-host-
 
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-build-v1
+
+      - name: Install faust and the build tools, retrying stalled mirrors
+        run: sh test/device-shapes/apt-install.sh .apt-debs faust ninja-build ccache pkg-config libasound2-dev
+
       - name: Build aloop for a glibc host
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -44,10 +52,7 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           ALOOP_JOBS: 4
           ALOOP_LTO: 'OFF'
-        run: |
-          timeout 300 sudo apt-get update
-          timeout 600 sudo apt-get install -y faust ninja-build ccache pkg-config libasound2-dev
-          bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+        run: bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -59,7 +64,7 @@ jobs:
   shapes:
     needs: host-build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -72,32 +77,41 @@ jobs:
           name: aloop-x86_64-glibc-shapes
           path: bin
 
-      - name: Load snd-aloop as two loopback cards, LoopA and LoopB
-        run: |
-          kernel=$(uname -r)
-          loopback="enable=1,1 index=0,1 id=LoopA,LoopB pcm_substreams=1"
-          timeout 300 sudo apt-get update
-          timeout 600 sudo apt-get install -y alsa-utils libasound2-dev
-          grep -E '^CONFIG_(SND|SND_PCM|SND_TIMER|SND_ALOOP|MODULE_SIG_FORCE)=' "/boot/config-$kernel" || true
-          if timeout 60 sudo modprobe snd-aloop $loopback; then
-            echo "snd-aloop from the running kernel's modules"
-          elif timeout 600 sudo apt-get install -y "linux-modules-extra-$kernel"; then
-            timeout 60 sudo modprobe snd-aloop $loopback
-            echo "snd-aloop from linux-modules-extra-$kernel"
-          else
-            echo "no snd-aloop for $kernel: its modules and the archive have none, and building one needs the ALSA core this kernel was built without (modpost: snd_pcm_set_ops, snd_timer_instance_new undefined)"
-            exit 1
-          fi
-          cat /proc/asound/cards
-          echo "kernel HZ $(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$(uname -r)")"
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-vm-v1
 
-      - name: aloop as ${{ matrix.shape }} at 48 and 44.1 kHz in S16_LE, S24_LE, S24_3LE, S32_LE and FLOAT_LE (red until the audio thread runs one-direction and split instruments)
+      - name: Install qemu, virtme-ng and alsa-utils, retrying stalled mirrors
+        run: sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
+
+      - name: Install an Ubuntu generic kernel with snd-aloop for the guest (the runner kernel has no ALSA core)
+        run: |
+          release=$(sh test/device-shapes/guest-kernel.sh .apt-debs)
+          echo "GUEST_KERNEL=$release" >> "$GITHUB_ENV"
+          echo "runner kernel $(uname -r); guest kernel $release, CONFIG_HZ=$(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$release")"
+          if [ -c /dev/kvm ]; then echo "guest accelerated by KVM"; else echo "no /dev/kvm: the guest runs under TCG"; fi
+
+      - name: aloop as ${{ matrix.shape }} at 48 and 44.1 kHz in S16_LE, S24_LE, S24_3LE, S32_LE and FLOAT_LE inside the guest, against snd-aloop LoopA and LoopB (red until the audio thread runs one-direction and split instruments)
         env:
           SECONDS_PER_RUN: ${{ inputs.seconds || '20' }}
           SHAPE: ${{ matrix.shape }}
         run: |
           chmod 755 bin/aloop
-          sudo env SHAPES_AUDIO_CORE=2 SHAPES_USER_CORE=3 sh test/device-shapes/sweep.sh "$PWD/bin/aloop" "$RUNNER_TEMP/shapes" "$SHAPE" "$SECONDS_PER_RUN"
+          mkdir -p "$RUNNER_TEMP/shapes"
+          vm_exit=0
+          timeout 1800 sudo vng --run "$GUEST_KERNEL" --disable-microvm --cpus 4 --memory 4G --verbose \
+            --rwdir "$RUNNER_TEMP/shapes" \
+            --exec "sh $PWD/test/device-shapes/vm-guest.sh $PWD/bin/aloop $RUNNER_TEMP/shapes $SHAPE $SECONDS_PER_RUN" \
+            > "$RUNNER_TEMP/shapes/vm-console.log" 2>&1 || vm_exit=$?
+          echo "vng exited $vm_exit"
+          cat "$RUNNER_TEMP/shapes/guest.log" || true
+          if [ ! -s "$RUNNER_TEMP/shapes/sweep-exit" ]; then
+            tail -n 120 "$RUNNER_TEMP/shapes/vm-console.log"
+            echo "the guest ended before the sweep reported"
+            exit 1
+          fi
+          exit "$(cat "$RUNNER_TEMP/shapes/sweep-exit")"
 
       - name: Hand the reports and logs back to the runner user
         if: always()
@@ -109,6 +123,7 @@ jobs:
           name: device-shapes-${{ matrix.shape }}
           path: |
             ${{ runner.temp }}/shapes/*.jsonl
+            ${{ runner.temp }}/shapes/*.log
             ${{ runner.temp }}/shapes/*/shape-report.json
             ${{ runner.temp }}/shapes/*/aloop.log
             ${{ runner.temp }}/shapes/*/aloop.conf
