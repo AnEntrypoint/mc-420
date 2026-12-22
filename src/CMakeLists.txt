@@ -55,39 +55,11 @@ set(DSP_SOURCES
   main.cpp
 )
 
-get_filename_component(ALOOP_REPO_DIR ${CMAKE_SOURCE_DIR}/.. ABSOLUTE)
-set(ALOOP_FAUST_SCALAR -scal -mcd 0 -nvi -ct 0)
-set(ALOOP_FAUST_VECTOR -vec -fun -dfs -vs 32 -nvi -ct 0)
-find_program(FAUST_BIN faust)
-set(ALOOP_FAUST_GENERATE_DEFAULT OFF)
-if(FAUST_BIN AND NOT (EXISTS ${CMAKE_BINARY_DIR}/loop_pre.cpp AND EXISTS ${CMAKE_BINARY_DIR}/loop_post.cpp))
-  set(ALOOP_FAUST_GENERATE_DEFAULT ON)
-endif()
-option(ALOOP_FAUST_GENERATE "generate every Faust stage with faust during the build; OFF takes the C++ that CI pre-generates into the build directory" ${ALOOP_FAUST_GENERATE_DEFAULT})
-file(GLOB ALOOP_FAUST_SOURCES CONFIGURE_DEPENDS ${ALOOP_REPO_DIR}/dsp/*.dsp ${ALOOP_REPO_DIR}/effects/home/faust/*.dsp ${ALOOP_REPO_DIR}/effects/home/faust/*.lib ${ALOOP_REPO_DIR}/effects/home/faust/*.h)
-set(ALOOP_FAUST_OUTPUTS "")
-function(aloop_faust_stage output class dsp)
-  set(generated ${CMAKE_BINARY_DIR}/${output})
-  if(ALOOP_FAUST_GENERATE)
-    if(NOT FAUST_BIN)
-      message(FATAL_ERROR "ALOOP_FAUST_GENERATE is ON but faust was not found")
-    endif()
-    add_custom_command(
-      OUTPUT ${generated}
-      COMMAND ${FAUST_BIN} -lang cpp ${ARGN} -cn ${class} -I dsp -I effects/home/faust ${dsp} -o ${generated}
-      COMMAND sh tools/faust-sites/remember-per-site.sh ${generated}
-      WORKING_DIRECTORY ${ALOOP_REPO_DIR}
-      DEPENDS ${ALOOP_FAUST_SOURCES} ${ALOOP_REPO_DIR}/tools/faust-sites/remember-per-site.sh
-      COMMENT "Generating ${output} (${class}) from ${dsp}"
-      VERBATIM)
-  elseif(NOT EXISTS ${generated})
-    message(FATAL_ERROR "${output} is not pre-generated in ${CMAKE_BINARY_DIR} and ALOOP_FAUST_GENERATE is OFF: pre-generate it or install faust")
-  endif()
-  set(ALOOP_FAUST_OUTPUTS ${ALOOP_FAUST_OUTPUTS} ${generated} PARENT_SCOPE)
-endfunction()
-aloop_faust_stage(loop_pre.cpp AloopPreDsp dsp/aloop_pre.dsp ${ALOOP_FAUST_SCALAR})
-aloop_faust_stage(loop_post.cpp AloopPostDsp dsp/aloop_post.dsp ${ALOOP_FAUST_VECTOR})
-add_custom_target(faust_loop DEPENDS ${ALOOP_FAUST_OUTPUTS})
+include(${CMAKE_CURRENT_SOURCE_DIR}/faust_stages.cmake)
+set(ALOOP_FAUST_VARIANT shipped CACHE STRING "Faust flag variant from src/faust_stages.cmake that the aloop_faust_stages target generates for the witnesses")
+add_custom_target(aloop_faust_stages
+  COMMAND ${CMAKE_COMMAND} -DALOOP_FAUST_OUT=${CMAKE_BINARY_DIR}/faust-stages -DALOOP_FAUST_VARIANT=${ALOOP_FAUST_VARIANT} -P ${CMAKE_CURRENT_SOURCE_DIR}/faust_stages.cmake
+  VERBATIM)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ALSA REQUIRED alsa)
@@ -123,7 +95,6 @@ if(LINK_INCLUDE)
   target_compile_options(aloop PRIVATE -include ${CMAKE_SOURCE_DIR}/compat/musl_compat.h)
 endif()
 target_link_libraries(aloop PRIVATE ${ALSA_LIBRARIES} ${LILV_LIBRARIES} pthread dl z)
-add_dependencies(aloop faust_loop)
 option(ALOOP_LTO "link-time optimisation across aloop's own sources, so calls between them can inline" ON)
 if(ALOOP_LTO)
   include(CheckIPOSupported)
