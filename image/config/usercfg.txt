@@ -6,7 +6,6 @@ boot_delay=0
 disable_splash=1
 initial_turbo=60
 temp_soft_limit=70
-dtoverlay=disable-bt
 dtoverlay=vc4-kms-v3d,cma-64
 dtparam=i2c_arm=on
 dtparam=eth_led0=4
@@ -14,6 +13,10 @@ dtparam=eth_led1=4
 dtparam=eth_max_speed=100
 include audio.txt
 
+[pi3]
+enable_uart=0
+[pi02]
+enable_uart=0
 [pi5]
 kernel=kernel_2712.img
 initramfs boot/initramfs-rpi-2712

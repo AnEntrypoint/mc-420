@@ -53,6 +53,7 @@ if [ -f "$DIR/usercfg.txt" ]; then
         || ok "usercfg.txt omits dwc2 (BOARD=$BOARD)"
     fi
   fi
+  echo "$CFG" | grep -q '^dtoverlay=disable-bt' && bad "usercfg.txt turns the Bluetooth radio off" || ok "usercfg.txt leaves the Bluetooth radio on"
   echo "$CFG" | grep -q 'enable_uart=1' && ok "usercfg.txt keeps serial console (enable_uart=1)" \
     || bad "usercfg.txt missing enable_uart=1 (serial debug parity)"
   echo "$CFG" | grep -q '^include audio.txt$' && [ -f "$DIR/audio.txt" ] && ok "usercfg.txt includes audio.txt, which is present" || bad "audio.txt is missing or not included"
