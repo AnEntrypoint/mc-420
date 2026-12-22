@@ -32,8 +32,13 @@ struct Rig {
     double phase = 0.0;
     double turnedBeats = 0.0;
     bool created = true;
+    bool link = false;
+    double linkJitterSamples = 0.0;
+    std::mt19937 jitter{ 11 };
     long long sample = 0;
     std::vector<Heard> heard;
+    struct SpanSeen { long long sample; double start; double perSample; int frames; };
+    std::vector<SpanSeen> spans;
     std::map<int, int> balance;
     std::vector<std::tuple<double, int, float>> sound;
 
@@ -50,14 +55,22 @@ struct Rig {
 
     void block() {
         BeatSource src;
-        src.haveLoop = true;
-        src.loopJustCreated = created;
-        src.loopPhaseBeats = phase;
-        src.loopBeats = loopBeats;
-        src.loopBeatsPerSample = perSample();
-        if (created) turnedBeats = loopBeats;
-        created = false;
+        if (link) {
+            const double offsetSamples = linkJitterSamples * (2.0 * (double)(jitter() % 1001) / 1000.0 - 1.0);
+            src.haveLink = true;
+            src.linkBeat = beat() + offsetSamples * perSample();
+            src.linkBeatsPerSample = perSample();
+        } else {
+            src.haveLoop = true;
+            src.loopJustCreated = created;
+            src.loopPhaseBeats = phase;
+            src.loopBeats = loopBeats;
+            src.loopBeatsPerSample = perSample();
+            if (created) turnedBeats = loopBeats;
+            created = false;
+        }
         const BeatSpan span = timeline.advance(src, kFrames);
+        spans.push_back({ sample, span.start, span.beatsPerSample, span.frames });
         Sink sink{ *this, beat(), perSample() };
         seq->run(span, sink);
         int lane; float v;
@@ -370,6 +383,141 @@ static void aNewFirstLoopPlaysThePatternAtOnce() {
     check(whole, "a key held across the restart keeps its length");
 }
 
+static Rig& onSoloLink(Rig& r, double startBeat) {
+    r.link = true;
+    r.loopBeats = 1.0e12;
+    r.turnedBeats = startBeat;
+    r.phase = 0.0;
+    return r;
+}
+
+static double worstTempoStep(const Rig& r) {
+    double worst = 0.0;
+    for (size_t i = 1; i < r.spans.size(); i++) {
+        const Rig::SpanSeen& a = r.spans[i - 1];
+        const Rig::SpanSeen& b = r.spans[i];
+        if (b.sample - a.sample != a.frames) continue;
+        worst = std::max(worst, std::fabs((b.start - a.start) / ((double)a.frames * a.perSample) - 1.0));
+    }
+    return worst;
+}
+
+static void soloLinkArpLandsOnLinkSixteenths() {
+    Rig r;
+    onSoloLink(r, 1234.371);
+    r.block();
+    r.seq->setMode(PlayMode::Repeat);
+    for (int n : { 60, 64 }) r.seq->keyDown(n, 100);
+    const long long end = r.sample + (long long)(20 * kRate);
+    while (r.sample < end) r.block();
+    std::map<long long, int> perStep;
+    double worst = 0.0;
+    for (auto& h : r.onsets()) {
+        const long long k = std::llround(h.beat / 0.25);
+        worst = std::max(worst, std::fabs(h.beat - (double)k * 0.25) / h.beatsPerSample);
+        perStep[k]++;
+    }
+    bool each = true;
+    for (auto& s : perStep) each = each && s.second == 1;
+    char what[200];
+    std::snprintf(what, sizeof what, "with no loop and no peer the arp follows the solo Link timeline: %zu sixteenths struck once, worst %.3f samples from the Link grid", perStep.size(), worst);
+    check(each && perStep.size() >= 159 && worst < 1.0, what);
+}
+
+static void subBlockLinkJitterIsPulledNotSkipped() {
+    Rig r;
+    onSoloLink(r, 40.0);
+    r.linkJitterSamples = 30.0;
+    r.block();
+    r.seq->setMode(PlayMode::Repeat);
+    r.seq->keyDown(60, 100);
+    const long long end = r.sample + (long long)(20 * kRate);
+    while (r.sample < end) r.block();
+    std::map<long long, int> perStep;
+    double worst = 0.0;
+    for (auto& h : r.onsets()) {
+        const long long k = std::llround(h.beat / 0.25);
+        worst = std::max(worst, std::fabs(h.beat - (double)k * 0.25) / h.beatsPerSample);
+        perStep[k]++;
+    }
+    bool each = true;
+    for (auto& s : perStep) each = each && s.second == 1;
+    char what[220];
+    std::snprintf(what, sizeof what, "Link reads jittering by 30 samples are pulled in at 1 %% a block: %u skips, every sixteenth struck once, worst %.2f samples off, tempo within %.3f %%", r.seq->skips(), worst, worstTempoStep(r) * 100.0);
+    check(r.seq->skips() == 0 && each && worst < 30.0 && worstTempoStep(r) < 0.01, what);
+}
+
+static void aStallSkipsLikeTheLoops(int rate, double stallMs, bool link) {
+    Rig r;
+    r.drums = { 48, 50, 52 };
+    if (link) onSoloLink(r, 77.0);
+    else r.loopBeats = 16.0;
+    r.block();
+    r.seq->setMode(PlayMode::Repeat);
+    r.dial(kArpPage, kArpRate, choiceCentre(rate, kArpRates));
+    for (int n : { 48, 50, 52, 60, 64 }) r.seq->keyDown(n, 100);
+    const double start = r.beat();
+    r.untilBeat(start + 2.0);
+    const int lost = (int)std::lround(stallMs * kRate / 1000.0);
+    r.stall(lost);
+    r.untilBeat(start + 6.0);
+    const double step = (double)kArpRateTicks[rate] / kTicksPerBeat;
+    std::map<std::pair<long long, int>, int> perStepNote, perSampleNote;
+    double worstLate = 0.0;
+    for (auto& h : r.onsets()) {
+        const long long k = (long long)std::floor(h.beat / step + 1.0e-9);
+        worstLate = std::max(worstLate, (h.beat - (double)k * step) / h.beatsPerSample);
+        perStepNote[{ k, h.note }]++;
+        perSampleNote[{ h.sample, h.note }]++;
+    }
+    int stackedOnSample = 0, twicePerStep = 0;
+    for (auto& s : perSampleNote) stackedOnSample += s.second > 1;
+    for (auto& s : perStepNote) twicePerStep += s.second > 1;
+    const double tempo = worstTempoStep(r);
+    char what[260];
+    std::snprintf(what, sizeof what, "a %.0f ms stall at 1/%d on the %s skips: %d notes stacked on a sample, %d steps struck twice, latest onset %.1f samples after its step, tempo within %.3f %%, %u skip",
+                  stallMs, (int)std::lround(4.0 / step), link ? "solo Link timeline" : "loop clock", stackedOnSample, twicePerStep, worstLate, tempo * 100.0, r.seq->skips());
+    check(stackedOnSample == 0 && twicePerStep == 0 && worstLate <= (double)kFrames + 1.0 && tempo < 0.01 && r.seq->skips() >= 1, what);
+}
+
+static std::map<long long, int> arpByStep(ArpDirection direction, bool link, bool stalled) {
+    Rig r;
+    if (link) onSoloLink(r, 50.0);
+    else r.loopBeats = 8.0;
+    r.block();
+    r.seq->setMode(PlayMode::Repeat);
+    r.dial(kArpPage, kArpDirection, choiceCentre((int)direction, kArpDirections));
+    r.dial(kArpPage, kArpOctaves, choiceCentre(1, kArpMaxOctaves));
+    for (int k : { 64, 60, 67, 71 }) r.seq->keyDown(k, 100);
+    const double start = r.beat();
+    r.untilBeat(start + 2.9);
+    if (stalled) r.stall(3360);
+    r.untilBeat(start + 10.0);
+    std::map<long long, int> byStep;
+    for (auto& h : r.onsets()) byStep[std::llround(h.beat / 0.25)] = h.note;
+    return byStep;
+}
+
+static void aStallKeepsTheArpOrder() {
+    for (bool link : { false, true })
+        for (ArpDirection direction : { ArpDirection::Up, ArpDirection::UpDown, ArpDirection::Random }) {
+            const std::map<long long, int> steady = arpByStep(direction, link, false);
+            const std::map<long long, int> stalled = arpByStep(direction, link, true);
+            int shared = 0, differ = 0;
+            for (auto& [k, note] : stalled) {
+                auto it = steady.find(k);
+                if (it == steady.end()) continue;
+                shared++;
+                differ += it->second != note;
+            }
+            char what[200];
+            std::snprintf(what, sizeof what, "%s arp on the %s plays the same note on each of %d steps after a 70 ms stall as without it (%d differ, %zu skipped)",
+                          direction == ArpDirection::Up ? "an up" : direction == ArpDirection::UpDown ? "an up-and-down" : "a random",
+                          link ? "solo Link timeline" : "loop clock", shared, differ, steady.size() - stalled.size());
+            check(differ == 0 && shared + 3 >= (int)steady.size() && stalled.size() < steady.size(), what);
+        }
+}
+
 static void fuzz() {
     int stuck = 0, badOffsets = 0;
     for (int seed = 0; seed < 300; seed++) {
@@ -416,6 +564,12 @@ int main() {
     patternsAreHandedOverAndStored();
     everyDialReachesItsParameter();
     aNewFirstLoopPlaysThePatternAtOnce();
+    soloLinkArpLandsOnLinkSixteenths();
+    subBlockLinkJitterIsPulledNotSkipped();
+    for (bool link : { false, true })
+        for (int rate : { 8, 10 })
+            for (double ms : { 70.0, 120.0 }) aStallSkipsLikeTheLoops(rate, ms, link);
+    aStallKeepsTheArpOrder();
     fuzz();
     std::printf("note-sequencer: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

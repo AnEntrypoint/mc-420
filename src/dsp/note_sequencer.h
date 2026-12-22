@@ -87,6 +87,8 @@ public:
     bool publishedStopped() const { return m_publishedStopped.load(std::memory_order_relaxed); }
     uint32_t onsets() const { return m_onsets.load(std::memory_order_relaxed); }
     uint32_t dropped() const { return m_dropped.load(std::memory_order_relaxed); }
+    uint32_t skips() const { return m_skips.load(std::memory_order_relaxed); }
+    uint32_t stacked() const { return m_stacked.load(std::memory_order_relaxed); }
     float worstLateSamples() const { return m_worstLate.load(std::memory_order_relaxed); }
 
     bool needsRun() const {
@@ -96,6 +98,7 @@ public:
     template <typename Sink>
     void run(const BeatSpan& span, Sink& sink) {
         m_eventCount = 0;
+        m_block++;
         const bool follows = m_cursorValid && !span.jumped && std::fabs(span.start - m_cursor) < kTimelineJumpBeats;
         if (!follows) {
             releaseSounding(0);
@@ -109,12 +112,14 @@ public:
         while (m_commands.pop(c)) apply(c, sink);
         const double from = m_cursor;
         const double to = std::max(from, span.end());
+        const double playFrom = std::max(from, span.start - blockBeats(span));
+        if (playFrom > from) m_skipsNow++;
         if (patternPlays()) {
             if (m_chase) chaseAutomation(from);
             replayPoints(from, to);
-            playNotes(from, to, sink);
+            playNotes(playFrom, to, sink);
         }
-        if (m_mode == PlayMode::Repeat && m_heldCount > 0) repeatHeld(from, to, sink);
+        if (m_mode == PlayMode::Repeat && m_heldCount > 0) repeatHeld(playFrom, to, sink);
         endDueNotes(to);
         m_cursor = to;
         m_cursorValid = true;
@@ -150,7 +155,10 @@ private:
         return m_mailbox.compare_exchange_strong(expected, to, std::memory_order_acq_rel);
     }
 
+    static double blockBeats(const BeatSpan& span) { return (double)span.frames * span.beatsPerSample; }
+
     void moveBeatOrigin(double beats) {
+        m_arpOriginBeat += beats;
         std::fill(m_notBefore, m_notBefore + kMaxPatternNotes, kNever);
         for (double& at : m_touchedAt) at += beats;
         for (double& at : m_takenAt) at += beats;
@@ -204,8 +212,14 @@ private:
         return offset;
     }
 
+    bool struckAt(int note, int offset) const { return m_onsetBlock[note] == m_block && m_onsetOffset[note] == offset; }
+
     void emit(int offset, bool on, int note, int velocity) {
         if (m_eventCount >= kMaxEvents) { m_droppedNow++; return; }
+        if (on) {
+            m_onsetBlock[note] = m_block;
+            m_onsetOffset[note] = offset;
+        }
         m_events[m_eventCount] = Event{ offset, on, (uint8_t)note, (uint8_t)velocity, (uint16_t)m_eventCount };
         m_eventCount++;
     }
@@ -226,6 +240,7 @@ private:
 
     void startNote(double beat, int note, int velocity, double lengthInBeats) {
         const int offset = offsetOf(beat);
+        if (struckAt(note, offset)) { m_stackedNow++; return; }
         for (int i = m_soundingCount - 1; i >= 0; i--)
             if (m_sounding[i].note == note) {
                 const double end = std::min(m_sounding[i].endBeat, beat);
@@ -253,17 +268,34 @@ private:
     template <typename Sink>
     void repeatHeld(double from, double to, Sink& sink) {
         const double step = (double)m_arp.stepTicks / kTicksPerBeat;
-        const double swingDelay = (double)m_arp.swing * step / 3.0;
         for (double k = std::floor(from / step) - 1.0; k * step < to; k += 1.0) {
-            const bool odd = std::fmod(std::fabs(k), 2.0) == 1.0;
-            const double beat = k * step + (odd ? swingDelay : 0.0);
+            const double beat = swungStepBeat(k, step);
             if (beat < from || beat >= to) continue;
-            strike(beat, k * step, step * (double)m_arp.gate, sink);
+            strike(beat, k, step, step * (double)m_arp.gate, sink);
         }
     }
 
+    double swungStepBeat(double k, double step) const {
+        const bool odd = std::fmod(std::fabs(k), 2.0) == 1.0;
+        return k * step + (odd ? (double)m_arp.swing * step / 3.0 : 0.0);
+    }
+
+    double firstStepFrom(double beat, double step) const {
+        double k = std::floor(beat / step) - 1.0;
+        while (swungStepBeat(k, step) < beat) k += 1.0;
+        return k;
+    }
+
+    static uint32_t hashOfStep(double k) {
+        uint64_t z = (uint64_t)(int64_t)k + 0x9e3779b97f4a7c15ull;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+        return (uint32_t)(z ^ (z >> 31));
+    }
+
     template <typename Sink>
-    void strike(double beat, double gridBeat, double length, Sink& sink) {
+    void strike(double beat, double k, double step, double length, Sink& sink) {
+        const double gridBeat = k * step;
         Held pitched[kMaxHeld];
         int n = 0;
         for (int i = 0; i < m_heldCount; i++) {
@@ -275,29 +307,25 @@ private:
         if (m_arp.direction != ArpDirection::AsPlayed)
             std::sort(pitched, pitched + n, [](const Held& a, const Held& b) { return a.note < b.note; });
         const int total = n * m_arp.octaves;
-        const int i = arpIndex(total);
-        m_arpStep++;
+        const double stepsIntoChord = std::max(0.0, k - firstStepFrom(m_arpOriginBeat, step));
+        const int i = arpIndex(total, (uint64_t)stepsIntoChord, hashOfStep(k));
         const Held& h = pitched[i % n];
         startNote(beat, transposed(h.note, 12 * (i / n) + m_arp.transpose), accented(h.velocity, m_arp.accent, gridBeat), length);
     }
 
-    int arpIndex(int total) {
+    int arpIndex(int total, uint64_t stepsIntoChord, uint32_t stepHash) const {
         switch (m_arp.direction) {
-            case ArpDirection::Down: return total - 1 - (int)(m_arpStep % (uint32_t)total);
+            case ArpDirection::Down: return total - 1 - (int)(stepsIntoChord % (uint64_t)total);
             case ArpDirection::UpDown: {
                 const int period = std::max(1, 2 * total - 2);
-                const int i = (int)(m_arpStep % (uint32_t)period);
+                const int i = (int)(stepsIntoChord % (uint64_t)period);
                 return i < total ? i : period - i;
             }
-            case ArpDirection::Random:
-                m_random ^= m_random << 13;
-                m_random ^= m_random >> 17;
-                m_random ^= m_random << 5;
-                return (int)(m_random % (uint32_t)total);
+            case ArpDirection::Random: return (int)(stepHash % (uint32_t)total);
             case ArpDirection::Up:
             case ArpDirection::AsPlayed: break;
         }
-        return (int)(m_arpStep % (uint32_t)total);
+        return (int)(stepsIntoChord % (uint64_t)total);
     }
 
     int playTickOf(int tick) const {
@@ -412,7 +440,7 @@ private:
     void hold(uint8_t note, uint8_t velocity) {
         if (!anyKeyDown()) {
             m_heldCount = 0;
-            m_arpStep = 0;
+            m_arpOriginBeat = m_span.start;
         }
         for (int i = 0; i < m_heldCount; i++) if (m_held[i].note == note) { dropHeld(i); break; }
         if (m_heldCount == kMaxHeld) dropHeld(0);
@@ -558,6 +586,8 @@ private:
         m_worstLate.store(m_worstLateNow, std::memory_order_relaxed);
         m_onsets.store(m_onsetsNow, std::memory_order_relaxed);
         m_dropped.store(m_droppedNow, std::memory_order_relaxed);
+        m_skips.store(m_skipsNow, std::memory_order_relaxed);
+        m_stacked.store(m_stackedNow, std::memory_order_relaxed);
     }
 
     SpscRing<Command, 256> m_commands;
@@ -586,8 +616,7 @@ private:
 
     Held m_held[kMaxHeld] = {};
     int m_heldCount = 0;
-    uint32_t m_arpStep = 0;
-    uint32_t m_random = 2463534242u;
+    double m_arpOriginBeat = 0.0;
 
     bool m_live[128] = {};
     int m_liveCount = 0;
@@ -601,10 +630,15 @@ private:
     int m_soundingCount = 0;
     Event m_events[kMaxEvents] = {};
     int m_eventCount = 0;
+    uint32_t m_block = 0;
+    uint32_t m_onsetBlock[128] = {};
+    int m_onsetOffset[128] = {};
 
     float m_worstLateNow = 0.0f;
     uint32_t m_onsetsNow = 0;
     uint32_t m_droppedNow = 0;
+    uint32_t m_skipsNow = 0;
+    uint32_t m_stackedNow = 0;
     std::atomic<int> m_publishedMode{0};
     std::atomic<int> m_publishedNotes{0};
     std::atomic<int> m_publishedPoints{0};
@@ -614,6 +648,8 @@ private:
     std::atomic<bool> m_replaysSound{false};
     std::atomic<uint32_t> m_onsets{0};
     std::atomic<uint32_t> m_dropped{0};
+    std::atomic<uint32_t> m_skips{0};
+    std::atomic<uint32_t> m_stacked{0};
     std::atomic<float> m_worstLate{0.0f};
 };
 
