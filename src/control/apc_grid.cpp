@@ -283,10 +283,13 @@ int readRuntimeLatencyTrim() {
     return v;
 }
 
-long measuredLatencyBias(AudioThread* audio) {
-    long bias = 0;
-    if (audio) bias = (long)(audio->snapshotTelemetry().latencyBiasSamples + 0.5f);
+static long latencyBiasOf(float latencyBiasSamples) {
+    const long bias = (long)(latencyBiasSamples + 0.5f);
     return bias > 0 ? bias : kBlockSize;
+}
+
+long measuredLatencyBias(AudioThread* audio) {
+    return latencyBiasOf(audio ? audio->snapshotTelemetry().latencyBiasSamples : 0.0f);
 }
 
 void ApcGrid::updateLocalTransport(LinkBridge* link) {
@@ -336,7 +339,11 @@ double ApcGrid::takeResampleChainLatency(int looper, AudioThread* audio) const {
 }
 
 long ApcGrid::takeLatencyBias(int looper, AudioThread* audio) const {
-    const double dry = (double)measuredLatencyBias(audio);
+    return takeLatencyBias(looper, measuredLatencyBias(audio), audio);
+}
+
+long ApcGrid::takeLatencyBias(int looper, long dryBias, AudioThread* audio) const {
+    const double dry = (double)dryBias;
     const double fold = (double)resampleLatencySamples(audio) + m_looperChainLatency[looper];
     const double f = (double)m_looperFoldFraction[looper];
     return (long)(dry * (1.0 - f) + fold * f + 0.5);
@@ -346,6 +353,7 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
     const long remaining = std::max(0L, targetSamples - writtenSamples);
     m_looperFinishTargetPending[looper] = (float)targetSamples;
     m_looperFinishPendingSinceMs[looper] = now_ms;
+    m_looperFinishOverduePolls[looper] = 0;
     m_looperFinishOverdueMs[looper] = kFinishOverdueGraceMs + (unsigned)(kSlowestTakeRateDivisor * remaining * 1000 / activeSampleRate());
 }
 
@@ -602,7 +610,7 @@ void ApcGrid::onPadRelease(int note, unsigned now_ms, ParamStore& ps, LinkBridge
     }
 }
 
-void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     followInputRoutes(now_ms, ps);
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
@@ -617,49 +625,50 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
     }
     {
-        const long bias = measuredLatencyBias(audio);
+        const long bias = audio ? latencyBiasOf(telemetry.latencyBiasSamples) : kBlockSize;
         if (bias != m_latencyBiasWritten) {
             m_latencyBiasWritten = bias;
             for (int looper = 0; looper < kLooperCount; looper++) {
                 if (!m_looperHasContent[looper] || m_looperRecording[looper]) continue;
-                setLooper(ps, looper, LooperField::LatencyBias, (float)takeLatencyBias(looper, audio));
+                setLooper(ps, looper, LooperField::LatencyBias, (float)takeLatencyBias(looper, bias, audio));
             }
         }
     }
-    {
-        auto t = audio ? audio->snapshotTelemetry() : AudioThread::Telemetry{};
-        for (int looper = 0; looper < kLooperCount; looper++) {
-            if (m_looperFinishTargetPending[looper] <= 0.0f) continue;
-            bool reached = audio
-                ? (double)t.looperWriteIdx[looper] >= (double)m_looperFinishTargetPending[looper]
-                : true;
-            if (!reached && now_ms - m_looperFinishPendingSinceMs[looper] > m_looperFinishOverdueMs[looper]) {
-                static unsigned lastStuckLogMs[kLooperCount] = {};
-                const int sf = (int)t.looperStateFlags[looper];
-                const bool takeNeverRan = (sf & 12) == 0;
-                if (takeNeverRan || now_ms - lastStuckLogMs[looper] > 500) {
-                    fprintf(stderr, "[diag-finish-stuck] looper=%d writeIdx=%.1f target=%.1f pendingMs=%u pend=%d fin=%d act=%d gate=%d\n",
-                            looper, (double)t.looperWriteIdx[looper], (double)m_looperFinishTargetPending[looper],
-                            now_ms - m_looperFinishPendingSinceMs[looper],
-                            sf & 1, (sf >> 1) & 1, (sf >> 2) & 1, (sf >> 3) & 1);
-                    lastStuckLogMs[looper] = now_ms;
-                }
-                if (takeNeverRan) {
-                    abandonTake(looper, now_ms, ps, audio);
-                    continue;
-                }
+    for (int looper = 0; looper < kLooperCount; looper++) {
+        if (m_looperFinishTargetPending[looper] <= 0.0f) continue;
+        const bool reached = audio
+            ? (double)telemetry.looperWriteIdx[looper] >= (double)m_looperFinishTargetPending[looper]
+            : true;
+        const unsigned pendingMs = now_ms - m_looperFinishPendingSinceMs[looper];
+        if (!reached && pendingMs > m_looperFinishOverdueMs[looper]) {
+            const int sf = (int)telemetry.looperStateFlags[looper];
+            const bool takeNeverRan = (sf & 12) == 0;
+            if (takeNeverRan || m_looperFinishOverduePolls[looper] == 0) {
+                fprintf(stderr, "[diag-finish-stuck] looper=%d writeIdx=%.1f target=%.1f pendingMs=%u pend=%d fin=%d act=%d gate=%d\n",
+                        looper, (double)telemetry.looperWriteIdx[looper], (double)m_looperFinishTargetPending[looper],
+                        pendingMs, sf & 1, (sf >> 1) & 1, (sf >> 2) & 1, (sf >> 3) & 1);
             }
-            if (reached) {
-                m_looperRecording[looper] = false;
+            m_looperFinishOverduePolls[looper]++;
+            if (takeNeverRan) {
+                abandonTake(looper, now_ms, ps, audio);
+                continue;
+            }
+        }
+        if (reached) {
+            if (m_looperFinishOverduePolls[looper] != 0) {
+                fprintf(stderr, "[diag-finish-stuck] looper=%d finished %u ms after its request, overdue for %u polls\n",
+                        looper, pendingMs, m_looperFinishOverduePolls[looper]);
+                m_looperFinishOverduePolls[looper] = 0;
+            }
+            m_looperRecording[looper] = false;
                 m_looperFinishTargetPending[looper] = 0.0f;
-                if (m_looperPauseOthersOnFinish[looper]) {
-                    m_looperPauseOthersOnFinish[looper] = false;
-                    for (int src = 0; src < kLooperCount; src++) {
-                        if (src == looper) continue;
-                        if (m_looperHasContent[src] && m_looperPlaying[src]) {
-                            m_looperPlaying[src] = false;
-                            setLooper(ps, src, LooperField::Play, 0.0f);
-                        }
+            if (m_looperPauseOthersOnFinish[looper]) {
+                m_looperPauseOthersOnFinish[looper] = false;
+                for (int src = 0; src < kLooperCount; src++) {
+                    if (src == looper) continue;
+                    if (m_looperHasContent[src] && m_looperPlaying[src]) {
+                        m_looperPlaying[src] = false;
+                        setLooper(ps, src, LooperField::Play, 0.0f);
                     }
                 }
             }
@@ -689,7 +698,7 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
         setLooper(ps, looper, LooperField::Erase, 1.0f);
         m_looperEraseReleaseAt[looper] = now_ms + 50;
         if (m_looperRecording[looper]) {
-            float widxNow = audio ? audio->snapshotTelemetry().looperWriteIdx[looper] : 0.0f;
+            float widxNow = audio ? telemetry.looperWriteIdx[looper] : 0.0f;
             setLooper(ps, looper, LooperField::Rec, 0.0f);
             setLooper(ps, looper, LooperField::FinishTarget, widxNow);
             setLooper(ps, looper, LooperField::FinishReq, 1.0f);
@@ -711,9 +720,8 @@ void ApcGrid::pollHolds(unsigned now_ms, ParamStore& ps, LinkBridge* link, Audio
     bool anyHasContent = false;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) { anyHasContent = true; break; }
     if (!anyHasContent && audio) {
-        auto realT = audio->snapshotTelemetry();
         for (int lp = 0; lp < kLooperCount; lp++) {
-            if (!m_looperWrapLenStaleAfterWipe[lp] && realT.looperWrapLen[lp] > 1.0f) {
+            if (!m_looperWrapLenStaleAfterWipe[lp] && telemetry.looperWrapLen[lp] > 1.0f) {
                 m_looperHasContent[lp] = true;
                 anyHasContent = true;
             }
