@@ -71,6 +71,7 @@ async function clockDistancesMs(one) {
 }
 
 async function withSound(one) {
+  const dropouts = async () => (await instrumentStatus()).xruns, dropoutsBefore = await dropouts();
   const modes = [one.bytes[87]];
   for (let i = 0; i < 3; i++) { await one.tap(30); await pause(500); modes.push(one.bytes[87]); console.log('press ' + (i + 1) + ': portal mode ' + one.bytes[87] + ', light ' + one.led(30) + '; instrument ' + fieldsNamed(await instrumentStatus(), /pattern|play_mode|mode$/).join(' ')); }
   check('the play mode pad goes round its three modes', modes.join() === '0,1,2,0', modes.join());
@@ -89,6 +90,9 @@ async function withSound(one) {
   console.log('beat: the instrument clock is ' + early.toFixed(2) + ' then ' + late.toFixed(2) + ' ms ahead of the heard beat, output latency ' + latency.toFixed(2) + ' ms');
   check('the timeline keeps time with the sample clock', Math.abs(late - early) < 3);
   check('and sits within 5 ms of where the output latency puts it', Math.abs(median(distances) - latency) < 5);
+
+  const dropped = await dropouts() - dropoutsBefore;
+  check('the guest gives the sound the time it needs', dropped < 50, dropped + ' dropouts');
 
   const wire = openSync(midiOut, 'w'), play = async (...bytes) => { writeSync(wire, Buffer.from(bytes)); await pause(300); };
   one.midi.length = 0;
