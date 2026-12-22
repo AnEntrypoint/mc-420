@@ -4,6 +4,7 @@
 #include "dsp/cpu_class.h"
 #include "dsp/surge_synth.h"
 #include "link/link_bridge.h"
+#include "control/hardware_watchdog.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
 #include "control/apc_grid.h"
@@ -151,6 +152,7 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " ko2_device_match = %199[^\n\r]", s) == 1) cfg.ko2DeviceMatch = aloop::cleanMatchValue(s);
         else if (sscanf(line, " ko2_period_frames = %d", &v) == 1) cfg.ko2PeriodFrames = v;
         else if (sscanf(line, " instrument_periods = %d", &v) == 1) cfg.instrumentPeriods = v;
+        else if (sscanf(line, " hardware_watchdog = %199s", s) == 1) cfg.hardwareWatchdog = s;
         else if (sscanf(line, " midi_clock = %d", &v) == 1) cfg.midiClockOut = (v != 0);
         else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
@@ -218,6 +220,9 @@ int main(int argc, char** argv) {
     if (!cfg.memoryLocked)
         fprintf(stderr, "[aloop] warning: mlockall failed (need CAP_IPC_LOCK / rtprio limits)\n");
 
+    aloop::HardwareWatchdog watchdog;
+    if (!cfg.hardwareWatchdog.empty()) watchdog.start(cfg.hardwareWatchdog.c_str());
+
     aloop::LinkBridge link;
     aloop::AudioThread audio;
 
@@ -265,6 +270,7 @@ int main(int argc, char** argv) {
         const float beatsForPhaseQuantum = params.get("cmd/recorded_beats", 0.0f);
         link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
         link.controlTick();
+        watchdog.controlTick();
         telem.publish();
         remote.poll();
         if (g_tapDumpRequested.exchange(false))
@@ -278,6 +284,7 @@ int main(int argc, char** argv) {
     }
 
     printf("[aloop] shutting down.\n");
+    watchdog.stopCleanly();
     if (linkStarter.joinable()) linkStarter.join();
     midiThread.join();
     displays.stop();

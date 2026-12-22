@@ -57,6 +57,7 @@ struct AudioConfig {
     int debugTapSeconds = 0;
     bool playbackRefill = true;
     int instrumentPeriods = 0;
+    std::string hardwareWatchdog;
     int playbackGateFrames = kPlaybackGateFrames;
     int playbackGateCeilingFrames = kPlaybackGateCeilingFrames;
 };

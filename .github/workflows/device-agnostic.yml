@@ -28,6 +28,8 @@ on:
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'src/control/control_bind.h'
+      - 'src/control/hardware_watchdog.h'
+      - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
       - 'image/sound-first.sh'
@@ -63,6 +65,8 @@ on:
       - 'src/dsp/pcm_format.h'
       - 'test/pcm-format/**'
       - 'src/control/control_bind.h'
+      - 'src/control/hardware_watchdog.h'
+      - 'test/hardware-watchdog/**'
       - 'test/control-bind/**'
       - 'kernel/rt-tune.sh'
       - 'image/sound-first.sh'
@@ -88,6 +92,11 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -o alsa-device-select test/alsa-device-select/test.cpp
           ./alsa-device-select
+
+      - name: The hardware watchdog is fed only while the engine advances
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pthread -o hardware-watchdog test/hardware-watchdog/test.cpp
+          ./hardware-watchdog
 
       - name: Control reader binds only the APC Key 25 by name, on fake sound-card trees
         run: |
