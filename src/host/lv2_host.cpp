@@ -69,6 +69,10 @@ int Lv2Host::loadDir(const std::string& dir, int coreAffinity) {
     while ((e = readdir(d))) {
         std::string name = e->d_name;
         if (name.size() > 4 && name.substr(name.size() - 4) == ".lv2") {
+            if (std::find(skippedBundles_.begin(), skippedBundles_.end(), name) != skippedBundles_.end()) {
+                fprintf(stderr, "[host] %s runs built in -- its bundle is not loaded\n", name.c_str());
+                continue;
+            }
             if (loadBundle(dir + "/" + name, coreAffinity)) n++;
         }
     }
@@ -321,8 +325,15 @@ static std::string mangleFaustLabel(const std::string& s) {
     return t;
 }
 
+void Lv2Host::bindInternalControl(const std::string& symbol, float* cell) {
+    if (cell) internalControls_.push_back(InternalControl{ mangleFaustLabel(symbol), cell });
+}
+
 void Lv2Host::setControl(const std::string& symbol, float value) {
-    std::string prefix = mangleFaustLabel(symbol) + "_";
+    const std::string mangled = mangleFaustLabel(symbol);
+    for (const InternalControl& c : internalControls_)
+        if (c.mangledSymbol == mangled) *c.cell = value;
+    std::string prefix = mangled + "_";
     for (auto& p : plugins_) {
         for (size_t i = 0; i < p.controlPortIdx.size(); i++) {
             size_t portIdx = p.controlPortIdx[i];
@@ -337,7 +348,10 @@ void Lv2Host::setControl(const std::string& symbol, float value) {
 
 Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string& symbol) const {
     ControlHandle h;
-    std::string prefix = mangleFaustLabel(symbol) + "_";
+    const std::string mangled = mangleFaustLabel(symbol);
+    for (const InternalControl& c : internalControls_)
+        if (c.mangledSymbol == mangled) h.cells.push_back(c.cell);
+    std::string prefix = mangled + "_";
     for (auto& p : plugins_) {
         for (size_t i = 0; i < p.controlPortIdx.size(); i++) {
             size_t portIdx = p.controlPortIdx[i];
