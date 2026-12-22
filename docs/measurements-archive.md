@@ -1826,3 +1826,21 @@ Two 71 minute soaks of the real binary on two `snd-aloop` loopbacks (`tools/audi
 | verdict | STAYS_UP | WANDERS |
 
 The old build went from 13 to 21 ms at minute 2 and stayed there. The new one rises to 17 to 19 ms for one or two minutes, four times in the run, and comes back each time. `WANDERS` is a new verdict: the last five minutes differ from the first five by more than a block (here +1.70 ms) while the trend over the whole run does not. A made-up run with 2.5 ms of creep still reads as a rise.
+
+<a id="pi4-deferred-witnesses-2026-12-22"></a>
+## Pi 4 deferred witnesses 2026-12-22 (archive#pi4-deferred-witnesses-2026-12-22)
+
+Netbooted Pi 4, CI binary of 77022fc4, MC-420 at 64 x 2 (128 frames), notes injected over `tcp/9401`, telemetry every 200 ms, one 6-minute run with three loops playing. No signal came in on either input (peak 0.001 or less), so input-driven load is not covered.
+
+| phase | xruns | audio core, % | synth load | voices | synth late | MIDI input worst, us |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| idle | 0 | 9 | 0 | 0 | 0 | 67 |
+| 16 engines, 2.8 s note each (peak 0.034 to 0.147) | 0 | 11 to 15 | 0.082 to 0.113 | 1 | 0 | 753 |
+| 1 note, 60 s | 0 | 15 | 0.114 | 1 | 0 | 675 |
+| 4 notes, 60 s | 0 | 16 | 0.137 | 4 | 0 | 97 |
+| 8 notes, 60 s | 0 | 16 | 0.243 | 8 | 0 | 97 |
+| twenty 10-note chords | 0 | 16 | 0.276 | 8 | 0 | 177 |
+| 60 pad presses at 50 ms | 0 | 9 | 0.033 | 0 | 0 | 670 |
+| 6 pitch-lock voices, 30 s | 0 | 14 | 0.042 | 0 | 0 | 89 |
+
+Shed and arena fallbacks 0, LED send 73 us at worst, ALSA round trip 170 to 176 frames throughout. `uname -v` shows PREEMPT_RT. Only the audio thread (core 1) and the synth worker (core 3) run at FIFO 95; MIDI input 40, MIDI clock 41, USB interrupt 50; Link threads on core 2. Process start to first audio block 0.45 s; kernel start to first audio 16.3 s on netboot; an `rc-service aloop` restart 0.33 s.
