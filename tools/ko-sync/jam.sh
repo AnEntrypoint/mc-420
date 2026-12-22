@@ -20,7 +20,7 @@ RUN=$!
 PID=
 for _ in $(seq 1 50); do
   sleep 0.2
-  PID=$(pgrep -xf "$ALOOP --config $OUT/aloop.conf") && break
+  PID=$(pgrep -xf "${KO_ALOOP_PROCESS:-$ALOOP} --config $OUT/aloop.conf") && break
 done
 [ -n "$PID" ] || { echo "aloop did not start"; exit 1; }
 python3 "$HERE/jam.py" "$OUT" $((4445 + OFFSET)) "$SECS" "$SEED" "$PID"

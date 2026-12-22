@@ -14,6 +14,6 @@ cat > "$OUT/bin/aloop" <<EOF
 exec valgrind --tool=callgrind --separate-threads=yes --callgrind-out-file=$OUT/callgrind.%p $REAL "\$@"
 EOF
 chmod 755 "$REAL" "$OUT/bin/aloop"
-KO_VIRTUAL=1 KO_WALL_SECONDS=${KO_WALL_SECONDS:-1500} KO_VIRTUAL_RUNNING_GRACE_MS=600000 KO_VIRTUAL_BLOCKED_GRACE_MS=2000 KO_PLAY=1 \
+KO_ALOOP_PROCESS=".*valgrind .*$REAL" KO_VIRTUAL=1 KO_WALL_SECONDS=${KO_WALL_SECONDS:-1500} KO_VIRTUAL_RUNNING_GRACE_MS=600000 KO_VIRTUAL_BLOCKED_GRACE_MS=2000 KO_PLAY=1 \
   sh "$REPO/tools/ko-sync/jam.sh" "$OUT/bin/aloop" "$OUT/jam" "$SECS" 1 > "$OUT/jam.txt" 2>&1 || true
 python3 "$HERE/whole_binary.py" "$OUT"
