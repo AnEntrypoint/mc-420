@@ -2183,3 +2183,13 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Witness.** storage.yml run 51107142274, all three jobs green: `test/performance-save` (dedupe, format 1 load, factory references and drive copies, delete/undo/delete twice/save purges, adoption landing on the top at offsets 0 and 47, kill halfway, SHA-256 vectors), `one-save-syncs.sh`, `test/usb-storage` (one gap of 40 blocks with no repeats, 2000 control ticks completed while the drain was stalled, clean under TSan; 3,500,032 samples converted with none different), `test/netboot-fetch/factory-kits.sh` (the store still waiting at 65 s, all five kits read 68.1 s after two server failures).
 
 **Not measured on hardware.** A REC save to a real FAT stick during a KO jam: duration, block writes, xruns and recorder overruns while syncfs runs; the recorder thread's nice and core.
+
+## ADR-130 — The Pi 4 keeps its full clock and stock voltage; RCU polling goes (2026-12-22, specs/queue/mc-420.md item 02)
+
+**Decision.** `rcu_nocb_poll` leaves the kernel command line. The Pi 4 stays at 1500 MHz with the firmware's own voltage. No undervolt goes below `dvfs=1`, and `dvfs=1` itself is not used.
+
+**Why.** Measured on the Pi 4 with 20 loops, sampler and synth playing (archive#pi4-clock-and-voltage-2026-12-22). Without polling there are 14 to 26 % fewer interrupts and nothing else changes. The core voltage reads 850 mV at 1500, 1000, 800, 700 and 600 MHz, and at 1500, 1000 and 800 MHz with `dvfs=1`, so a lower clock saves no voltage: 800 MHz ran 1.2 degrees cooler and took the longest block from 582 to 834 us of 1333. That headroom is worth more than a degree. 600 MHz overran a block (1457 us) and added 50 frames of round trip.
+
+**Rejected.** A negative `over_voltage` or `over_voltage_delta`: too low a voltage can stop the board before Linux, where no watchdog of ours runs, and only a hand on the power brings it back. Raspberry Pi also warns that an undervolted Pi 4 can lose PCIe, which carries its USB ports.
+
+**Not measured.** Supply current: the board has no meter. The Pi 3B+ and Pi 5 were not on the bench; the Pi 3B+ still needs its 1.2 GHz pin against the thermal limit.
