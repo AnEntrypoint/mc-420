@@ -20,7 +20,7 @@
 {"@context":"https://schema.org","@type":"WebPage","headline":"Measurement archive","url":"https://anentrypoint.github.io/mc-420/measurements-archive.html"}</script>
 <!-- End Jekyll SEO tag -->
 
-    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=67d8c77574f798edf447986c63255dbb3b6ea7c2">
+    <link rel="stylesheet" href="/mc-420/assets/css/style.css?v=843a2f60f6d83060c6c1985108371d99372283f0">
     <!--[if lt IE 9]>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
     <![endif]-->
@@ -3535,6 +3535,117 @@ duplex-period: PASS
 </table>
 
 <p>Round trip by sound on 334660ac 9.8 to 9.9 ms at an ALSA level of 198 frames, against 8.8 to 9.1 ms at 148 to 170. The level is set at start-up: over fifteen boots it was 147 to 191 with one or two playback xruns while starting, 233 with more. It then holds, and the ring caps it at 256, where the build before 2026-12-19 always sat.</p>
+
+<p><a id="performance-save-pi4-2026-12-22"></a></p>
+<h2 id="performance-save-load-and-delete-on-the-pi-4-2026-12-22-archiveperformance-save-pi4-2026-12-22">Performance save, load and delete on the Pi 4 2026-12-22 (archive#performance-save-pi4-2026-12-22)</h2>
+
+<p>Netbooted 91a593fb, 2 x 128, the user’s USB drive, 20 loops, a pattern of 176 notes, seven filled sampler states, synth off. The longest block is the audio thread’s run time per wake from the kernel’s scheduler trace; the budget is 1333 us.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>step</th>
+      <th>result</th>
+      <th style="text-align: right">longest block, us</th>
+      <th style="text-align: right">xruns</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>12 s before a save</td>
+      <td>telemetry <code class="language-plaintext highlighter-rouge">core_busy</code> at most 10 %</td>
+      <td style="text-align: right">453</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>save, 26.5 MB</td>
+      <td>7.5, 5.6 and 11.6 s</td>
+      <td style="text-align: right">462</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>12 s after a save</td>
+      <td><code class="language-plaintext highlighter-rouge">core_busy</code> at most 10 %</td>
+      <td style="text-align: right">474</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>load over another loop at 139.6 bpm</td>
+      <td>new loops in telemetry 268 ms after the release</td>
+      <td style="text-align: right">641</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>the same after an aloop restart</td>
+      <td>261 ms</td>
+      <td style="text-align: right">906</td>
+      <td style="text-align: right">0</td>
+    </tr>
+    <tr>
+      <td>delete</td>
+      <td>only that folder went, the other three kept their checksums</td>
+      <td style="text-align: right">844</td>
+      <td style="text-align: right">0</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The load times are upper bounds, telemetry ticks every 200 ms. After a load: 120.1 bpm, 20 of 20 loops playing, the pattern back, Link phase error 0.000 beats without a peer. The Scarlett capture shows no gap at the switch and no sample step above the music’s own; a small click under a drum hit would not show, and nobody listened. The REC light’s lit share grew with the progress. A load does not bring back the play mode. The median block was 173 us after the restart against 148 us before it, not explained.</p>
+
+<p><a id="factory-kit-overlap-2026-12-22"></a></p>
+<h2 id="factory-kits-hit-again-before-they-fade-2026-12-22-archivefactory-kit-overlap-2026-12-22">Factory kits hit again before they fade 2026-12-22 (archive#factory-kit-overlap-2026-12-22)</h2>
+
+<p>On the Pi 4 (kits of ea358e85) the first sound came after 16.92 and 16.78 s with kits, 16.95 and 16.92 s without; the kits were in place at most 1.2 s after the audio started, 1 s of it deliberate. Kick, snare and bass at velocity 127 every 0.3 s peaked at the output tap at -0.01 dBFS (EDM), -2.4 (psytrance), -0.7 (lo-fi), -0.6 (percussive); boom bap reached the ceiling for 191 samples.</p>
+
+<p>The headroom rule in kit.json covers one strike of the three. A pad struck again plays over its own tail. Summed offline from the files of 0e969d59 with their gain, at intervals of 125, 187.5, 300 and 500 ms, each hit up to 5 ms early or late, 24 runs a kit:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>kit</th>
+      <th style="text-align: right">worst peak, tails overlapping, dBFS</th>
+      <th style="text-align: right">worst peak, a new hit fades its own tail in 5 ms, dBFS</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>EDM</td>
+      <td style="text-align: right">+5.08</td>
+      <td style="text-align: right">-0.26</td>
+    </tr>
+    <tr>
+      <td>psytrance</td>
+      <td style="text-align: right">+0.81</td>
+      <td style="text-align: right">-1.36</td>
+    </tr>
+    <tr>
+      <td>lo-fi</td>
+      <td style="text-align: right">+2.78</td>
+      <td style="text-align: right">-1.23</td>
+    </tr>
+    <tr>
+      <td>boom bap</td>
+      <td style="text-align: right">+3.13</td>
+      <td style="text-align: right">-0.59</td>
+    </tr>
+    <tr>
+      <td>percussive</td>
+      <td style="text-align: right">+0.76</td>
+      <td style="text-align: right">-0.82</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The remedy is in the sampler, not in the kits: lowering EDM enough would cost 5 dB on every hit.</p>
+
+<p><a id="stall-and-pattern-rig-hours-2026-12-22"></a></p>
+<h2 id="stall-and-pattern-rig-hours-2026-12-22-archivestall-and-pattern-rig-hours-2026-12-22">Stall and pattern rig hours 2026-12-22 (archive#stall-and-pattern-rig-hours-2026-12-22)</h2>
+
+<p>KO rig on Actions, simulated interface, daa0ac0f, two seeds of 60 minutes with a 10 ms stall every 400 s (run 51075538526): 18 stalls, playback gate 192 frames before and after each, servo at most 46 frames higher, 0 xruns, 0 s above the floor, 0 % of the hour above 15 ms, mic-through at most 5.92 ms, no slips, the KO within 2.6 ms.</p>
+
+<p>Patterns, 67d8c775, five seeds of 30 minutes (run 51084927773): all 335 pattern passes played every note, no note dropped, no slips. Three seeds on the code before the fix (run 51084023681) also passed, so these runs do not show the fix; <code class="language-plaintext highlighter-rouge">test/note-sequencer</code> does, it fails without it. One mic-through reading of 54 ms in seed 5 is unexplained; the medians are the other runs’.</p>
+
+<p>Sampler notes read 13 ms instead of 4 in some minutes of a jam. In the recordings of two earlier jams (sv-1, sv-2) every such note is one that sounded only through an effect, more than 60 dB below the direct note: the effect’s own delay, not a rise in latency.</p>
 
 
       </section>
