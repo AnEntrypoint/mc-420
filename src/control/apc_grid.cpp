@@ -488,10 +488,8 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             if (takeLenBeats < 2.0 * phraseBeats && finalBeats > phraseBeats) finalBeats = phraseBeats;
             if (!m_quantAllBeats) finalBeats = nearestExponentQuantBeats(takeLenBeats);
             double beatLenSamplesNow = oneBeatSamples * tempoScale;
-            long quantized = (long)(finalBeats * beatLenSamplesNow + 0.5);
-            if (quantized < 64) quantized = 64;
-            if (quantized > kMaxLoopSamples) quantized = kMaxLoopSamples;
-            fprintf(stderr, "[diag-quant] looper=%d TAKE raw=%ld tempoScale=%.4f recBpm=%.1f curBpm=%.1f masterLen=%ld recBeats=%.3f oneBeat=%.1f takeBeats=%.4f anchor=%.3f phrase=%.3f past=%.3f future=%.3f over=%.3f tol=%.3f finalBeats=%.3f quantized=%ld\n",
+            const double quantized = std::clamp(finalBeats * beatLenSamplesNow, 64.0, (double)kMaxLoopSamples);
+            fprintf(stderr, "[diag-quant] looper=%d TAKE raw=%ld tempoScale=%.4f recBpm=%.1f curBpm=%.1f masterLen=%ld recBeats=%.3f oneBeat=%.1f takeBeats=%.4f anchor=%.3f phrase=%.3f past=%.3f future=%.3f over=%.3f tol=%.3f finalBeats=%.3f quantized=%.4f\n",
                     looper, rawSamples, tempoScale,
                     (double)getParam(ps, GridParam::RecordedBpm),
                     (link ? link->audioRead().bpm : 0.0),
@@ -500,7 +498,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     pastNodeBeats, futureNodeBeats, overshootBeats, cutToleranceBeats,
                     finalBeats, quantized);
             pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)quantized);
-            expectFinish(looper, quantized, rawSamples, now_ms);
+            expectFinish(looper, (long)std::ceil(quantized), rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {

@@ -384,10 +384,7 @@ function applyRecPlayCycle(w, looper) {
       if (!legacy && takeLenBeats < 2 * phraseBeats && finalBeats > phraseBeats) finalBeats = phraseBeats;
       if (!legacy && !w.quantAllBeats) finalBeats = nearestExponentQuantBeats(takeLenBeats);
       const beatLenSamplesNow = w.tempoScaleInverted ? oneBeat / tempoScale : oneBeat * tempoScale;
-      let quantized = Math.round(finalBeats * beatLenSamplesNow);
-      if (quantized < 1) quantized = 1;
-      if (quantized > SIM_MAXLEN) quantized = SIM_MAXLEN;
-      if (quantized > SIM_MAXLEN) quantized = SIM_MAXLEN;
+      const quantized = Math.min(Math.max(finalBeats * beatLenSamplesNow, 1), SIM_MAXLEN);
       lp.ps_finishtarget = quantized;
       lp.ps_finishreq = 1;
       lp.ps_rec = 0;

@@ -520,7 +520,7 @@ bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entr
     const double length = entry["length"].number();
     if (lp < 0 || lp >= LoopEngine::kLoopers || !plainFileName(name) || !(length >= 1.0 && length <= (double)LoopEngine::kMaxLen)) return false;
     LoopEngine::StoredTake& take = m_snapshot->take[lp];
-    take.wlen = std::floor(length);
+    take.wlen = length;
     take.rsm = entry["press_phase"].number();
     take.coff = entry["turn_offset"].number() + entry["latency_bias"].number();
     take.latencyBias = 0.0f;
