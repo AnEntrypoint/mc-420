@@ -2360,7 +2360,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Why.** BlueZ's MIDI plugin hands notes to the ALSA sequencer, which this image does not have, drops the packet timestamps, sets no interval and runs outside the realtime threads.
 
-**Evidence.** test/ble-midi/run.sh, simulated radio: at 7.5 ms raw notes arrive 4.6 ms late on average with 6.8 ms between-note jitter; placed by timestamp, 9.2 ms and 0.9 ms. At 15 ms, 17.1 ms and 0.9 ms. With 2 % retransmissions 64 of 4000 notes come late. No number is from a Pi yet.
+**Evidence.** test/ble-midi/run.sh, simulated radio: at 7.5 ms raw notes arrive 4.6 ms late on average with 6.8 ms between-note jitter; placed by timestamp, 9.2 ms and 0.9 ms. At 15 ms, 17.1 ms and 0.9 ms. With 2 % retransmissions 64 of 4000 notes come late. On a Pi 4 with an SMK-dee keyboard 15 to 29 % of packets came late, by whole connection events, depending on the Wi-Fi around it (archive#smk-dee-radio-2026-12-23).
 
 **Image.** `disable-bt` is gone. The Broadcom patch files were already in the modloop. The Pi 3 and Zero 2 W lose the serial console: the mini UART would hold their core clock at 250 MHz.
 
