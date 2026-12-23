@@ -44,7 +44,7 @@ achievable on Pi 4; see the Pi-5 caveat in `FEASIBILITY.md`.)
 
 The audio DSP — the loop engine (`dsp/loop.dsp`) and the effects (the dubfx Faust
 chain) — is **Faust**, compiled to allocation-free C++ as two halves
-(`dsp/aloop_pre.dsp` and `dsp/aloop_post.dsp`) around the `delayverb.lv2` split.
+(`dsp/aloop_pre.dsp` and `dsp/aloop_post.dsp`) around the delay and reverb.
 It contains no Circle/looper source; it reproduces the looper's behavior
 natively. (The paragraph below describes the lock-free control→audio handoff.)
 
@@ -73,9 +73,8 @@ This is the load-bearing decision, and it exists to satisfy two goals at once �
 
 The loop engine is compiled into the `aloop` binary as TWO Faust instances —
 `AloopPreDsp` from `dsp/aloop_pre.dsp` and `AloopPostDsp` from
-`dsp/aloop_post.dsp` (`src/CMakeLists.txt:32,37`) — with `delayverb.lv2` between
-them. LV2 bundles are loaded at boot, by directory: `delayVerbFx` from
-`/effects/delayverb` and `userFx` from `/effects/user`. `dsp/aloop.dsp` is packaged by `pipeline.yml`'s `lv2-dev` job
+`dsp/aloop_post.dsp` (`src/CMakeLists.txt:32,37`) — with `DubSpace` between
+them. Only the player's own LV2 bundles are loaded at boot, from `/effects/user`. `dsp/aloop.dsp` is packaged by `pipeline.yml`'s `lv2-dev` job
 as an `aloop.lv2` bundle — the alternative, drop-into-another-host packaging and
 the A/B artifact, **not** what the aloop binary loads.
 
@@ -87,7 +86,7 @@ at worker startup — no recompile, no firmware flash. A restart is required. Th
 moddability the whole project is for. LV2 gives the standard plugin ABI
 (`instantiate` / `connect_port` / `run`) + `.ttl` metadata. The effect dirs come
 from `aloop.conf [effects]` with hardcoded defaults in
-`src/dsp/audio_thread.h:22-26`; `delayverb_dir` has no shipped config key.
+`src/dsp/audio_thread.h`.
 
 ### Why *in-process*, and never a JACK/PipeWire graph
 
@@ -125,8 +124,8 @@ require a graph and its latency; that tradeoff is documented in `DECISIONS.md`.)
 
 The loop engine and effects chain are compiled Faust; the instrument layers below
 are a mix of LV2 bundles and C++. Faust stages have no runtime branching and are
-computed every block (see `AGENTS.md`), but the LV2 hosts are gated:
-`delayVerbFx*` runs only while `delayVerbActive`. All of them run on the one RT worker pinned to Core 1.
+computed every block (see `AGENTS.md`), but the C++ stages
+rest at almost no cost. All of them run on the one RT worker pinned to Core 1.
 
 - **6-voice polyphonic pitch-lock** (`effects/home/faust/multitranspose.dsp`) —
   a pitch tracker plus 6 `EngineSoladSnac` PSOLA shifter voices

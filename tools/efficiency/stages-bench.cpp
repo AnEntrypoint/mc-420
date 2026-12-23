@@ -2,6 +2,7 @@
 #include "post_stage.h"
 #include "build_station.h"
 #include "cloud_station.h"
+#include "dub_space.h"
 
 #include <cmath>
 #include <cstdint>
@@ -117,13 +118,14 @@ uint64_t fold(uint64_t hash, const float* x, int n) {
     return hash;
 }
 
-enum class Measured { Build, Cloud, Pre, Post };
+enum class Measured { Build, Cloud, Pre, Space, Post };
 
 bool measuredNamed(const char* name, Measured& m) {
     const std::string n = name;
     if (n == "build") m = Measured::Build;
     else if (n == "cloud") m = Measured::Cloud;
     else if (n == "pre") m = Measured::Pre;
+    else if (n == "space") m = Measured::Space;
     else if (n == "post") m = Measured::Post;
     else return false;
     return true;
@@ -135,7 +137,7 @@ int main(int argc, char** argv) {
     Scenario sc;
     Measured measured;
     if (argc != 4 || !measuredNamed(argv[1], measured) || !scenarioNamed(argv[2], sc)) {
-        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|post> <idle|sound|voices|controls> <blocks of 64 frames>\n");
+        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post> <idle|sound|voices|controls> <blocks of 64 frames>\n");
         return 2;
     }
     const int blocks = std::atoi(argv[3]);
@@ -143,16 +145,20 @@ int main(int argc, char** argv) {
     auto build = std::make_unique<aloop::BuildStation>();
     auto cloud = std::make_unique<aloop::CloudStation>();
     auto pre = std::make_unique<aloop::PreStage>();
+    auto space = std::make_unique<aloop::DubSpace>();
     auto post = std::make_unique<aloop::PostStage>();
     build->init(kRate, kBlock);
     cloud->init(kRate, kBlock);
     pre->init(kRate, kBlock);
+    space->init(kRate, kBlock);
     post->init(kRate, kBlock);
     Zones preZones, postZones;
     pre->buildUserInterface(&preZones);
     post->buildUserInterface(&postZones);
 
+    aloop::DubSpaceDials spaceDials;
     if (sc.controls) {
+        spaceDials.delay = spaceDials.reverb = spaceDials.throwDelay = spaceDials.throwReverb = 0.5f;
         for (const StationDial& d : kBuildDials) *build->controlCell(d.name) = d.value;
         for (const StationDial& d : kCloudDials) *cloud->controlCell(d.name) = d.value;
     }
@@ -161,7 +167,7 @@ int main(int argc, char** argv) {
     Channels postIn(aloop::PostStage::kInputs), postOut(aloop::PostStage::kOutputs);
     Source src;
     uint64_t buildHash = 1469598103934665603ull, cloudHash = buildHash, preHash = buildHash, postHash = buildHash;
-    float mix[kBlock];
+    float mix[kBlock], spaced[kBlock];
     for (int b = 0; b < blocks; b++) {
         const double u = (double)b / (double)blocks;
         const float freeXpose = sc.voices && u >= 0.5 ? 1.0f : 0.0f;
@@ -217,8 +223,11 @@ int main(int argc, char** argv) {
         if (measured == Measured::Pre) STAGES_BENCH_TOGGLE_COLLECT();
         for (int c = 0; c < aloop::PreStage::kOutputs; c++) preHash = fold(preHash, preOut.at(c), kBlock);
 
-        std::memcpy(postIn.at(0), preOut.at(0), sizeof(float) * kBlock);
-        std::memcpy(postIn.at(1), preOut.at(0), sizeof(float) * kBlock);
+        if (measured == Measured::Space) STAGES_BENCH_TOGGLE_COLLECT();
+        space->process(preOut.at(0), spaced, kBlock, spaceDials);
+        if (measured == Measured::Space) STAGES_BENCH_TOGGLE_COLLECT();
+        std::memcpy(postIn.at(0), spaced, sizeof spaced);
+        std::memcpy(postIn.at(1), spaced, sizeof spaced);
         std::memcpy(postIn.at(2), preOut.at(3), sizeof(float) * kBlock);
         std::memcpy(postIn.at(3), preOut.at(1), sizeof(float) * kBlock);
         for (int i = 0; i < kBlock; i++) postIn.at(4)[i] = freeXpose;

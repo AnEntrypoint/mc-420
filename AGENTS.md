@@ -161,7 +161,7 @@ Current device: a Pi 3B+ booting from its own SD card, `block_size = 64` (ADR-06
 # LV2 hosting
 
 - `Lv2Host::instantiate()` needs NULL-terminated `LV2_Feature* const*` (`kNoFeatures[] = {nullptr}`), never bare `nullptr`: Faust `lv2.cpp` loops `features[i]` unchecked. Wrap `instantiate()`/`activate()` in the sigsetjmp watchdog `runOne()` uses; its sigsetjmp saves no mask (the handler is `SA_NODEFER` with an empty `sa_mask`). Plugins run in place on the caller's buffer and audio ports are reconnected only when the buffer changes. `setControl` matches the Faust MANGLED port symbol (`fx2/FLANGEAMT` > `fx2_FLANGEAMT_3`).
-- delayverb: 2 halves, `.process()` only when `delayVerbActive`, one instance (`delayVerbFx`) processed once per block feeds cue and master; processing it twice per block corrupts its feedback. Microrepeat records through `loop.dsp`'s `glitchIn`, never a one-block feedback loop.
+- `DubSpace::process` (ADR-173) runs once per block and feeds cue and master; twice per block corrupts its feedback. The image still carries `delayverb.lv2`, which only builds before ADR-173 load; it goes once a later build is witnessed on the Pi. Microrepeat records through `loop.dsp`'s `glitchIn`, never a one-block feedback loop.
 
 # Control surface (`src/control/apc_grid.cpp`)
 

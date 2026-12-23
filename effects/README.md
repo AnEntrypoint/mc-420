@@ -5,7 +5,8 @@ the migration: **drop a `.lv2` bundle on flash and it loads — no recompile.**
 
 - `home/faust/` — the Faust sources the built-in stages are checked against, and the
   pitch engine headers. The home effects themselves are built into aloop.
-- `delayverb-src/` — DUB's delay and reverb, shipped as `delayverb.lv2`.
+- `delayverb-src/` — the Faust source of DUB's delay and reverb. The engine has its own
+  (`src/dsp/dub_space.h`); the bundle is only there for builds before ADR-173.
 - `user/` — **your** effects. Drop any LV2 bundle here and it loads on the free
   Core 3. Write one in [Faust](https://faust.grame.fr) (`faust2lv2 mything.dsp`)
   or use any existing LV2 plugin.
