@@ -1349,7 +1349,6 @@ static void* worker(void*) {
                 for (int c = 0; c < aloop::kLevelledInputs; c++) {
                     const float dial = g_params ? g_params->getBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
                     inputLevels.aimAt(c, dial);
-                    g_telem.inputLevel[c] = dial;
                 }
                 if (dropCap > 0) {
                     pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
@@ -1891,6 +1890,7 @@ static void* worker(void*) {
             for (int c = 0; c < kApcInputRouteCount; c++) {
                 if (inputRecGain[c] != inputRecTarget[c]) inputRouteRamping = true;
                 g_telem.inputRecordable[c] = inputRecTarget[c];
+                g_telem.inputLevel[c] = g_params ? g_params->getBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
             }
             float inPeak = 0.0f;
             const InstrumentPcm* routeNow = g_instrumentRoute.active();
