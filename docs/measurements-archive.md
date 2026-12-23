@@ -2041,3 +2041,28 @@ Six restarts started at 164, 177, 180, 190, 190 and 233 frames. In the raised st
 - The USB interrupt cannot go to the audio core. The Pi 4's xHCI sits behind the "BRCM STB PCIe MSI" controller, which has no affinity: writing `/proc/irq/29/smp_affinity_list` answers "Operation not permitted", and all 9.4 million interrupts so far were on core 0. Only its handler thread moves (cores 0 and 2 allowed). A 4-minute 20-loop jam with the interrupt "steered" to core 1 therefore equals its control: 8424 against 8388 interrupts a second, 15106 against 15129 context switches, 59.1 against 58.8 C.
 - The onboard audio is already off (no bcm2835 card). The PWR and ACT LEDs are on; their saving needs a power meter, and the PWR light is the only sign of power on a headless box, so they stay. `gpu_mem` stays at the firmware's default: 3.9 GB is free for aloop's pool, and the smaller firmware has no KMS for the HDMI screen.
 - The same 20-minute jam on two builds of 2026-12-22, the afternoon one (before 30620c12, with `rcu_nocb_poll`) and dcb00366 (without it), both at 1500 MHz, 850 mV, 0 xruns: interrupts 10168 to 7594 a second, context switches 19435 to 12752, audio thread 11.2 to 6.8 % of its core, audio core busy 11.0 to 6.7 %, block compute median 14 us and longest 65 us of 1333. Temperature 59.3 C both times.
+
+<a id="display-beat-2026-12-23"></a>
+## Screens that sleep between beats, 2026-12-23 (archive#display-beat-2026-12-23)
+
+`.github/workflows/display-beat.yml` run 51199972248 (23f1b1e5): the quarter frame rate (970a0929), the polling version (d9725199) and the event-driven one. Emulated panels on an arm64 runner with its CPUs kept from halting, HDMI on `vkms` at 60 Hz in an x86-64 VM; playing 40 s at 127.3 bpm, stopped and empty 20 s each. Each cell reads quarter rate / polling / event-driven.
+
+| path | scene | wakeups per s | CPU, us per s | median error, ms | 95 % within, ms | beats missed | press median, ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HDMI | playing | 2.2 / 32.2 / 5.1 | 588 / 3627 / 708 | 260 / -0.15 / -0.11 | 453 / 7.9 / 7.7 | 18 / 0 / 0 | 126 / 23.0 / 13.3 |
+| HDMI | stopped | 1.0 / 32.2 / 1.4 | 180 / 2204 / 158 | | | | |
+| HDMI | empty | 1.0 / 30.4 / 1.4 | 125 / 1581 / 135 | | | | |
+| Matrix Orbital | playing | 2.4 / 23.7 / 5.2 | 122 / 340 / 193 | 243 / 1.05 / 0.89 | 449 / 1.95 / 3.21 | 5 / 0 / 0 | 269 / 31.7 / 5.7 |
+| Matrix Orbital | stopped | 1.1 / 23.7 / 1.4 | 78 / 317 / 80 | | | | |
+| Matrix Orbital | empty | 1.1 / 20.4 / 1.4 | 65 / 179 / 75 | | | | |
+| Crystalfontz | playing | 6.3 / 36.1 / 13.8 | 125 / 434 / 250 | 242 / -1.44 / -1.33 | 447 / 2.35 / 2.13 | 5 / 0 / 0 | 255 / 34.9 / 2.9 |
+| Crystalfontz | stopped | 2.5 / 30.2 / 1.4 | 70 / 370 / 56 | | | | |
+| Crystalfontz | empty | 1.1 / 20.4 / 1.4 | 42 / 172 / 49 | | | | |
+| HD44780 | playing | 6.3 / 35.6 / 13.7 | 104 / 318 / 163 | 245 / -0.08 / -0.07 | 451 / 0.08 / 0.08 | 5 / 0 / 0 | 226 / 22.8 / 1.5 |
+| HD44780 | stopped | 2.5 / 30.0 / 1.4 | 78 / 278 / 85 | | | | |
+| HD44780 | empty | 1.1 / 20.4 / 1.4 | 68 / 186 / 77 | | | | |
+| OLED | playing | 28.8 / 66.6 / 41.2 | 214 / 742 / 356 | 99 / 0.03 / 0.04 | 183 / 0.03 / 0.06 | 0 / 0 / 0 | not read |
+| OLED | stopped | 10.6 / 46.9 / 2.8 | 133 / 663 / 108 | | | | |
+| OLED | empty | 3.6 / 22.2 / 2.6 | 92 / 346 / 102 | | | | |
+
+The pty's own kernel worker shares a CPU with the spinners, which adds 1 to 3 ms to both serial panels in either version. With halting CPUs the event-driven Matrix Orbital read 0.19 ms median and 0.39 ms at 95 %. Latest OLED beat: 12.9 ms polling, 0.06 ms event-driven.
