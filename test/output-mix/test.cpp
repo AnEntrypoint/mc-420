@@ -136,13 +136,13 @@ static void softKneeHolds() {
     std::vector<float> before = block;
     aloop::SoftKneeCounts counts;
     aloop::softKneeBlock(block.data(), 64, aloop::absPeakBlock(block.data(), 64), counts);
-    bool same = counts.kneeSamples == 0 && counts.fullScaleSamples == 0;
+    bool same = counts.playedSamples == 64 && counts.aboveKneeSamples == 0 && counts.wouldClipSamples == 0;
     for (int i = 0; i < 64; i++) same = same && sameBits(block[i], before[i]);
     check(same, "a quiet block passes the knee untouched", 0, 0, 0);
     for (int i = 0; i < 64; i++) block[i] = 1.5f * std::sin((float)i * 0.3f);
     aloop::softKneeBlock(block.data(), 64, aloop::absPeakBlock(block.data(), 64), counts);
-    check(aloop::absPeakBlock(block.data(), 64) <= 1.0f && counts.fullScaleSamples > 0 && counts.kneeSamples >= counts.fullScaleSamples,
-          "a hot block is bounded by full scale and its overs are counted", (int)counts.kneeSamples, (int)counts.fullScaleSamples, 0);
+    check(aloop::absPeakBlock(block.data(), 64) <= 1.0f && counts.wouldClipSamples > 0 && counts.aboveKneeSamples >= counts.wouldClipSamples && counts.playedSamples == 128,
+          "a hot block is bounded by full scale, its overs are counted, and every played sample is counted, quiet or hot", (int)counts.aboveKneeSamples, (int)counts.wouldClipSamples, 0);
 }
 
 static void mirrorBackoffHolds() {

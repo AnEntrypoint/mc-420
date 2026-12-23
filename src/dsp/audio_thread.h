@@ -198,10 +198,11 @@ public:
         uint32_t patternOnsets = 0;
         uint32_t patternDropped = 0;
         float    patternWorstLateSamples = 0.0f;
-        uint64_t masterKneeSamples = 0;
-        uint64_t masterFullScaleSamples = 0;
-        uint64_t cueFullScaleSamples = 0;
-        uint64_t recordFullScaleSamples = 0;
+        uint64_t playedSamples = 0;
+        uint64_t masterAboveKneeSamples = 0;
+        uint64_t masterWouldClipSamples = 0;
+        uint64_t cueWouldClipSamples = 0;
+        uint64_t recordWouldClipSamples = 0;
         bool     mirrorBackingOff = false;
         bool     mirrorHostListening = true;
         bool     streamsLinked = false;

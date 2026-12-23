@@ -1980,7 +1980,7 @@ static void* worker(void*) {
             const int samplerN = ko2Instrument ? aloop::recordFeedFrames(prevFiltOut.data(), N, rawKo2Prev.data(), rawKo2PrevLen, recordFeedBuf.data()) : N;
             for (int i = 0; i < samplerN; i++) {
                 const float recorded = ko2Instrument ? recordFeedBuf[(size_t)i] : recordTapBuf[(size_t)i];
-                if (std::fabs(recorded) >= 1.0f) g_telem.recordFullScaleSamples++;
+                if (std::fabs(recorded) >= 1.0f) g_telem.recordWouldClipSamples++;
                 samplerBuf[(size_t)i] = aloop::sampleInt(aloop::softKneeOf(recorded));
             }
             g_sampler->captureBlock(samplerBuf.data(), samplerN);
@@ -2112,9 +2112,10 @@ static void* worker(void*) {
                 const float masterPeak = aloop::absPeakBlock(master, N);
                 aloop::softKneeBlock(master, N, masterPeak, masterKnee);
                 aloop::softKneeBlock(cue, N, cuePeak, cueKnee);
-                g_telem.masterKneeSamples = masterKnee.kneeSamples;
-                g_telem.masterFullScaleSamples = masterKnee.fullScaleSamples;
-                g_telem.cueFullScaleSamples = cueKnee.fullScaleSamples;
+                g_telem.playedSamples = masterKnee.playedSamples;
+                g_telem.masterAboveKneeSamples = masterKnee.aboveKneeSamples;
+                g_telem.masterWouldClipSamples = masterKnee.wouldClipSamples;
+                g_telem.cueWouldClipSamples = cueKnee.wouldClipSamples;
                 if (g_debugTap.recording()) {
                     for (int i = 0; i < N; i++)
                         g_debugTap.push(master[i], synthBuf[(size_t)i], rawLoopSum[(size_t)i] * loopDirectGateNow * gain[i], inputFxOut[(size_t)i] * gain[i]);
