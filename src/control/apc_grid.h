@@ -13,7 +13,9 @@
 #include "preset_buttons.h"
 #include "performance_buttons.h"
 #include "input_routing.h"
+#include "key_harmony.h"
 #include "play_pads.h"
+#include "second_tap.h"
 #include "played_dials.h"
 #include "caught_moves.h"
 #include "../dsp/note_pattern.h"
@@ -58,6 +60,7 @@ constexpr int kApcInputRouteCount = 2;
 constexpr int kApcQuantModePadNote = 6;
 constexpr const char* kQuantModePath = "/run/aloop/quant_mode";
 constexpr const char* kQuantAllBeatsParam = "cmd/quant_all_beats";
+constexpr const char* kKeyHarmonyParam = "cmd/key_harmony";
 
 inline bool loadQuantAllBeats() {
     FILE* f = fopen(kQuantModePath, "r");
@@ -428,6 +431,17 @@ public:
     bool recordsDrumFrom(int note) const { return m_keyRoute[note & 127] == KeyRoute::DrumRecord; }
     PresetLight presetLight(int preset) const { return m_presets.light(preset); }
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
+    bool parametersPadTakesTurns() const { return (m_play.dialsOnPage() ? 1 : 0) + (m_harmony.chordIsOn() ? 1 : 0) + (m_harmony.scaleIsOn() ? 1 : 0) > 1; }
+    PlayLight parametersPadLight(unsigned turn) const {
+        if (!m_harmony.isOn()) return m_play.parametersLight();
+        PlayLight shown[3];
+        unsigned count = 0;
+        if (m_play.dialsOnPage()) shown[count++] = PlayLight::Yellow;
+        if (m_harmony.chordIsOn()) shown[count++] = PlayLight::Green;
+        if (m_harmony.scaleIsOn()) shown[count++] = PlayLight::Red;
+        return shown[turn % count];
+    }
+    const KeyHarmony& harmony() const { return m_harmony; }
     float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
 private:
@@ -719,7 +733,26 @@ private:
     void clearDrumsKeepingUndo(Sampler* sampler);
     void expireDrumUndo(Sampler* sampler);
 
-    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose, Moment };
+    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose, Moment, HarmonyChoice };
+    KeyHarmony m_harmony;
+    SecondTap m_harmonyTap;
+    struct HarmonyHold { bool held = false; bool isSecondTap = false; };
+    HarmonyHold m_harmonyHold;
+    bool m_scaleBeforeTheTap = false;
+    bool m_pageBeforeTheTap = false;
+    void pressParametersPad(unsigned now_ms, ParamStore& ps);
+    void emptyThePattern();
+    void chooseHarmony(int key, ParamStore& ps);
+    void chooseScale(float dial01, ParamStore& ps);
+    void publishHarmony(ParamStore& ps);
+    bool dialChoosesScale(int dial) const { return dial == 0 && m_harmonyHold.held && m_harmonyHold.isSecondTap && m_heldPage < 0; }
+    SoundingNotes notesOfKey(int key, const Sampler* sampler) const;
+    KeyRoute soundKey(int key, int vel, Sampler* sampler);
+    void silenceKey(int key, Sampler* sampler);
+    void endNote(int note, Sampler* sampler);
+    std::array<SoundingNotes, 128> m_notesOfKey;
+    std::array<uint8_t, 128> m_keysOnNote{};
+    std::bitset<128> m_noteOnSynth;
     void playMoment(int key, bool down, ParamStore& ps, class Lv2Host* homeFx, int holder);
     std::bitset<kHolders> m_effectHolders[kEffectKeys];
     std::bitset<kHolders> m_repeatHolders[5];
@@ -739,15 +772,18 @@ private:
     double m_nextLengthBeats = 0.0;
     void followNextLength(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     bool isEmptyBeside(int looper) const;
-    bool isMomentKey(int note, unsigned now_ms);
+    enum class LowKeyUse : uint8_t { Played, Moment, HarmonyChoice };
+    LowKeyUse useOfLowKey(int note, unsigned now_ms);
+    struct PadHold { int source = 0; unsigned sinceMs = 0; bool drumsComeFirst = false; };
+    PadHold padHoldFrom(unsigned now_ms) const;
+    bool lendsKeysTo(const PadHold& hold, unsigned now_ms) const;
     void holdStation(FxBank station, int page, unsigned now_ms);
     std::array<int8_t, kFaderSources> m_firstMomentKey = [] { std::array<int8_t, kFaderSources> keys{}; keys.fill(kFirstDrumKey); return keys; }();
     int8_t m_momentOfKey[128] = {};
-    int m_stationSource = 0;
+    PadHold m_stationHold;
+    PadHold m_parametersHold;
     bool m_stationHeldByRadio = false;
-    unsigned m_stationHeldAtMs = 0;
     std::optional<unsigned> m_drummedAtMs;
-    bool m_drumsComeFirst = false;
     bool m_cutByStopAll = false;
     bool m_stoppedPattern = false;
     unsigned m_stoppedAtMs = 0;

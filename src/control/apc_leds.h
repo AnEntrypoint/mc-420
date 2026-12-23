@@ -197,7 +197,7 @@ public:
         drawInputRoutePads(grid, write);
         sendCoalesced(kApcQuantModePadNote, grid.quantAllBeats() ? kLedYellow : kLedGreen, write);
         sendCoalesced(kApcPlayModePadNote, playLedColor(grid.play().modeLight()), write);
-        sendCoalesced(kApcParametersPadNote, playLedColor(grid.play().parametersLight()), write);
+        sendCoalesced(kApcParametersPadNote, playLedColor(grid.parametersPadLight(parametersPadTurn(now_ms, clock))), write);
         sendCoalesced(kApcPadGateMod, radioLight_ >= 0 ? (uint8_t)radioLight_ :
                                       (uint8_t)(grid.gateModHeld() ? kLedYellow :
                                                 grid.gateMode() > 0 ? kLedGreen : kLedOff), write);
@@ -247,7 +247,31 @@ public:
         drawBeatPads(grid, clock, write);
     }
 
+    unsigned msUntilParametersPadTurns(unsigned now_ms, const ApcGrid& grid, const BeatPadClock& clock) const {
+        if (!grid.parametersPadTakesTurns()) return UINT_MAX;
+        if (!clock.live) return kHalfBeatWithoutClockMs - now_ms % kHalfBeatWithoutClockMs;
+        const BeatPadPhase p = beatPadPhase(clock);
+        const int64_t halfUs = clock.beatLenMicros / 2;
+        const int64_t untilUs = p.sinceFlashUs < halfUs ? halfUs - p.sinceFlashUs : p.untilNextFlashUs;
+        return (unsigned)(untilUs / 1000) + 1;
+    }
+
 private:
+    static constexpr unsigned kHalfBeatWithoutClockMs = 250;
+    unsigned parametersPadTurn(unsigned now_ms, const BeatPadClock& clock) {
+        int half = (int)(now_ms / kHalfBeatWithoutClockMs);
+        if (clock.live) {
+            const BeatPadPhase p = beatPadPhase(clock);
+            half = p.litIndex * 2 + (p.sinceFlashUs * 2 >= clock.beatLenMicros ? 1 : 0);
+        }
+        if (half != lastHalfBeat_) {
+            lastHalfBeat_ = half;
+            parametersPadTurn_ = (parametersPadTurn_ + 1) % 6;
+        }
+        return parametersPadTurn_;
+    }
+    int lastHalfBeat_ = -1;
+    unsigned parametersPadTurn_ = 0;
     static constexpr unsigned kBootDelayMs = 2000;
     static constexpr unsigned kRefreshMs = 33;
     static constexpr unsigned kClipFlashMs = 1200;

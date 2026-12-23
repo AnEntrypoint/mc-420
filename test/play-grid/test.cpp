@@ -19,6 +19,7 @@
 #include <map>
 #include <initializer_list>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,7 @@ struct Desk {
     long block = 0;
     int strikes = 0;
     int endings = 0;
+    std::set<int> struck;
     double loudest = 0.0;
 
     Desk() {
@@ -117,7 +119,10 @@ struct Desk {
         now.loopPhaseBeats = std::fmod(beat(), 16.0);
         now.loopBeatsPerSample = 1.0 / kBeatFrames;
         voices->run(now, kFrames, *sampler, (SurgeSynth*)nullptr);
-        for (int i = 0; i < voices->noteCount(); i++) (voices->notes()[i].on ? strikes : endings)++;
+        for (int i = 0; i < voices->noteCount(); i++) {
+            (voices->notes()[i].on ? strikes : endings)++;
+            if (voices->notes()[i].on) struck.insert(voices->notes()[i].note);
+        }
         sampler->renderInto(out, kFrames, voices->notes(), voices->noteCount());
         for (const float v : out) loudest = std::max(loudest, 32768.0 * std::fabs((double)v));
         block++;
@@ -313,13 +318,13 @@ void padsKeysAndDials() {
     check(d.padLight(kApcPlayModePadNote) == kLedGreen && d.padLight(kApcParametersPadNote) != kLedOff, "the mode pad is green and the parameters pad lit");
 
     d.wait(600);
+    d.down(kApcBtnShift);
     d.pad(kApcParametersPadNote);
+    d.up(kApcBtnShift);
     d.wait(100);
-    d.pad(kApcParametersPadNote);
-    d.wait(500);
     NotePattern defaults;
     resetPattern(defaults);
-    check(std::memcmp(d.voices->sequencer().pattern().dial, defaults.dial, sizeof defaults.dial) == 0, "a double tap on the parameters pad restores all sixteen");
+    check(std::memcmp(d.voices->sequencer().pattern().dial, defaults.dial, sizeof defaults.dial) == 0, "SHIFT and the parameters pad restore all sixteen");
     if (d.grid->play().dialsOnPage()) {
         d.wait(600);
         d.pad(kApcParametersPadNote);
@@ -344,13 +349,13 @@ void padsKeysAndDials() {
     d.wait(50);
     check(d.grid->play().statePattern(0).noteCount == 1, "sustain and an arrangement button store the pattern with the sampler state");
     d.wait(600);
+    d.down(kApcBtnShift);
     d.pad(kApcParametersPadNote);
+    d.up(kApcBtnShift);
     d.wait(100);
-    d.pad(kApcParametersPadNote);
-    d.wait(500);
     d.strikes = 0;
     d.run(16.0);
-    check(d.strikes == 0 && !d.grid->play().hasPattern(), "a double tap on the parameters pad empties the pattern");
+    check(d.strikes == 0 && !d.grid->play().hasPattern(), "SHIFT and the parameters pad empty the pattern");
     d.pad(kStateButton);
     d.wait(50);
     d.strikes = 0;
@@ -459,7 +464,17 @@ void musicalRateTapsClearNothing() {
     d.tapsAt(kApcParametersPadNote, {0, 150});
     d.wait(600);
     d.run(2.0);
-    check(!d.grid->play().hasPattern(), "a clean double tap on pad 38 clears the pattern");
+    check(d.grid->play().hasPattern(), "a clean double tap on pad 38 keeps the pattern too");
+    d.down(kApcBtnShift);
+    d.pad(kApcParametersPadNote);
+    d.up(kApcBtnShift);
+    d.wait(100);
+    check(!d.grid->play().hasPattern(), "SHIFT and pad 38 clear it");
+    d.down(kApcBtnShift);
+    d.pad(kApcParametersPadNote);
+    d.up(kApcBtnShift);
+    d.wait(100);
+
     d.down(kApcBtnShift);
     d.tap(kPlayButton);
     d.up(kApcBtnShift);
@@ -649,7 +664,9 @@ void theSurfaceShowsWhatItDoes() {
     dials.knob(1, 0);
     dials.knob(1, 127);
     const float turned = dials.grid->dialValue(1, *dials.params, dials.sampler.get(), nullptr);
-    dials.tapsAt(kApcParametersPadNote, { 0, 200 });
+    dials.down(kApcBtnShift);
+    dials.pad(kApcParametersPadNote);
+    dials.up(kApcBtnShift);
     dials.wait(700);
     if (!dials.grid->play().dialsOnPage()) dials.tap(kApcParametersPadNote);
     dials.wait(600);
@@ -1644,6 +1661,164 @@ void oldPatternsTurnNoNewDial() {
     check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
 }
 
+struct Player : Desk {
+    void press(int note) { grid->onKeybedNoteOn(note, 100, *params, sampler.get(), nullptr, ms()); step(); }
+    void letGo(int note) { grid->onKeybedNoteOff(note, *params, sampler.get()); step(); }
+    std::set<int> soundOf(int note) {
+        struck.clear();
+        press(note);
+        run(1.6);
+        letGo(note);
+        run(0.5);
+        return struck;
+    }
+    void choose(int lowKey) {
+        wait(600);
+        down(kApcParametersPadNote);
+        press(lowKey);
+        letGo(lowKey);
+        up(kApcParametersPadNote);
+        wait(600);
+    }
+    void chooseOnTheSecondTap(int lowKey) {
+        wait(600);
+        tap(kApcParametersPadNote);
+        down(kApcParametersPadNote);
+        press(lowKey);
+        letGo(lowKey);
+        up(kApcParametersPadNote);
+        wait(600);
+    }
+    bool onThePage() { return grid->dialPage() == ApcGrid::kPlayDialPage; }
+};
+
+void aSecondTapIsTheScale() {
+    Player d;
+    d.wait(600);
+    const KeyHarmony& h = d.grid->harmony();
+    d.tap(kApcParametersPadNote);
+    check(d.onThePage() && !h.isOn(), "the first tap turns the page at once");
+    d.wait(100);
+    d.down(kApcParametersPadNote);
+    check(!d.onThePage() && h.scaleIsOn(), "the second within 0.4 s takes that back and switches the scale on, on the press");
+    d.up(kApcParametersPadNote);
+    check(d.padLight(kApcParametersPadNote) == kLedRed, "the pad is red");
+    d.wait(600);
+    d.tapsAt(kApcParametersPadNote, { 0, 150 });
+    check(!h.scaleIsOn() && !d.onThePage(), "two taps again and it is off");
+    d.wait(600);
+    d.tapsAt(kApcParametersPadNote, { 0, 150, 300 });
+    check(!h.scaleIsOn() && d.onThePage(), "three taps end where one ends");
+    d.wait(600);
+    d.tapsAt(kApcParametersPadNote, { 0, 150, 300, 450 });
+    check(h.scaleIsOn() && d.onThePage(), "four where two end");
+    d.wait(600);
+    d.tapsAt(kApcParametersPadNote, { 0, 150 });
+    d.wait(600);
+    d.tap(kApcParametersPadNote);
+    d.wait(600);
+    d.tap(kApcParametersPadNote);
+    d.tap(kApcPlayModePadNote);
+    d.tap(kApcParametersPadNote);
+    check(!h.scaleIsOn(), "a pad between two taps makes them two single ones");
+    d.wait(600);
+    d.down(kApcParametersPadNote);
+    d.turn(2, 5);
+    d.up(kApcParametersPadNote);
+    d.tap(kApcParametersPadNote);
+    check(!h.scaleIsOn(), "a used hold is no first tap");
+}
+
+void oneKeyPlaysAChord() {
+    Player d;
+    d.recordInto(-1);
+    d.wait(600);
+    d.press(72);
+    check(d.sampler->activeVoices() == 1, "a key is one note");
+    d.letGo(72);
+    d.wait(1500);
+    d.choose(48);
+    check(d.grid->harmony().chordIsOn() && std::string(d.grid->harmony().chordName()) == "MINOR" && !d.onThePage(), "pad 38 held and the lowest key choose the minor chord, and the page is as before");
+    check(d.padLight(kApcParametersPadNote) == kLedGreen, "the pad is green");
+    d.press(72);
+    check(d.sampler->activeVoices() == 3, "then a key sounds as three notes at once");
+    d.letGo(72);
+    d.wait(1500);
+    d.press(50);
+    check(d.sampler->activeVoices() == 1, "one of the lowest twelve stays one note");
+    d.letGo(50);
+    d.wait(1500);
+    d.tap(kApcPlayModePadNote);
+    check(d.soundOf(72) == std::set<int>({ 72, 75, 79 }), "with the repeat on it is the chord that repeats");
+    d.press(72);
+    d.press(75);
+    d.run(0.3);
+    d.letGo(72);
+    d.struck.clear();
+    d.run(1.0);
+    check(d.struck == std::set<int>({ 75, 78, 82 }), "a note two keys share sounds on until both are let go");
+    d.choose(50);
+    d.letGo(75);
+    d.run(1.0);
+    d.struck.clear();
+    d.run(1.0);
+    check(d.struck.empty(), "a chord changed under held keys leaves no note behind");
+    check(d.soundOf(72) == std::set<int>({ 72, 75, 79, 82 }), "and the next key plays the new one");
+    d.recordInto(75 - 48 < Sampler::NUM_DRUM ? 75 - 48 : 24);
+    d.choose(48);
+    check(d.soundOf(65) == std::set<int>({ 65, 68 }), "a chord leaves out the note that would strike a drum");
+    check(d.soundOf(72) == std::set<int>({ 72 }), "a drum is never a chord");
+    d.choose(48);
+    check(!d.grid->harmony().chordIsOn() && d.soundOf(65) == std::set<int>({ 65 }), "the same key again switches the chord off");
+}
+
+void aWrongKeySoundsAsTheNextRightOneBelow() {
+    Player d;
+    d.recordInto(-1);
+    d.tap(kApcPlayModePadNote);
+    d.wait(600);
+    d.tapsAt(kApcParametersPadNote, { 0, 150 });
+    d.wait(600);
+    check(d.soundOf(73) == std::set<int>({ 72 }) && d.soundOf(75) == std::set<int>({ 75 }) && d.soundOf(76) == std::set<int>({ 75 }), "C minor: C sharp is C, E flat stays, E is E flat");
+    d.chooseOnTheSecondTap(50);
+    check(d.grid->harmony().scaleIsOn() && d.grid->harmony().root() == 2, "the second press held and a low key choose the root, and the scale stays on");
+    check(d.soundOf(72) == std::set<int>({ 72 }) && d.soundOf(75) == std::set<int>({ 74 }), "D minor");
+    const float lengthBefore = d.grid->play().dialValue(0);
+    d.wait(600);
+    d.tap(kApcParametersPadNote);
+    d.down(kApcParametersPadNote);
+    d.turn(0, 20);
+    d.up(kApcParametersPadNote);
+    check(std::string(d.grid->harmony().scaleName()) == "PHRYGIAN" && d.grid->harmony().scaleIsOn(), "the second press held and dial 1 choose the scale");
+    check(d.grid->play().dialValue(0) == lengthBefore && !d.onThePage(), "the dial's own value and the page stay");
+    d.choose(50);
+    check(d.soundOf(74) == std::set<int>({ 74, 77, 81, 84 }), "the chord is built on the key of the scale");
+    check(d.padLight(kApcParametersPadNote) != kLedOff, "the pad is lit");
+    std::set<int> colours;
+    for (int i = 0; i < 12; i++) {
+        colours.insert(d.lightNow(kApcParametersPadNote));
+        d.wait(130);
+    }
+    check(colours == std::set<int>({ kLedGreen, kLedRed }), "green and red take turns");
+    const HarmonyNames names = harmonyNames((int)d.params->get("cmd/key_harmony"));
+    check(std::string(names.scale) == "D PHRYGIAN" && std::string(names.chord) == "MINOR 7", "the displays are told both names");
+    d.wait(600);
+    d.down(kApcParametersPadNote);
+    d.closeSource();
+    d.press(48);
+    d.letGo(48);
+    check(d.grid->harmony().chordIsOn(), "a controller pulled out while it held the pad chooses nothing more");
+    d.press(60);
+    d.press(48);
+    d.down(kApcParametersPadNote);
+    d.press(50);
+    check(std::string(d.grid->harmony().chordName()) == "MINOR 7", "whoever is drumming keeps the drums for the first fifth of a second");
+    d.wait(300);
+    d.letGo(50);
+    d.press(50);
+    check(!d.grid->harmony().chordIsOn(), "after it the low key chooses");
+}
+
 void fadersNeedNoCatch() {
     Desk d;
     d.via = nullptr;
@@ -2032,6 +2207,9 @@ int main() {
     dubIsAHoldLikeTheOthers();
     stopAllUnderAStationCutsAndAloneTakesItselfBack();
     aTapStaysAndAHoldVisits();
+    aSecondTapIsTheScale();
+    oneKeyPlaysAChord();
+    aWrongKeySoundsAsTheNextRightOneBelow();
     aTapDropsAndBringsBack();
     aHeldStationLendsItsSecondLayer();
     theBigMovesDropTogether();

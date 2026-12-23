@@ -70,7 +70,7 @@ A running take that was thrown away is gone.
 | a finished take | the loops as they were before it; its own pad, with SHIFT held, brings the take back | that looper is armed again, CLEAR_ALL or a load |
 | CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
 | a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
-| a pattern clear (pad 38 double tap) | the pattern | the next pattern clear or a load |
+| a pattern clear (SHIFT + pad 38) | the pattern | the next pattern clear or a load |
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
@@ -182,7 +182,7 @@ STOP ALL stops every loop and the pattern at once and keeps them; a loop still r
 
 ## Pad 38: the dials set the arp and the pattern
 
-A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
+A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture.
 
 | dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
 | --- | --- | --- |
@@ -201,7 +201,33 @@ Outside green, a sound dial turned while a loop plays is caught without a record
 
 Dial moves are recorded too, and repeat with the pattern. In green that is every sound dial of every FX bank and of the synth. On the parameters page it is every dial except latch, length and record, whenever a pattern plays. Turning a dial that has a recorded move replaces the move from there on, for as long as the dial is turned. A pattern holds 512 notes and 1024 dial positions.
 
-Light: yellow while the dials are on this page. While a pattern plays it also flashes red on the pattern's first beat and green on every fourth beat after it.
+**SHIFT + pad 38** stops the arp, empties the pattern and sets every parameter back to its default, at once. SHIFT+PLAY brings the pattern back. Pressed again with nothing left to empty, it does nothing, so the way back stays.
+
+Light: yellow while the dials are on this page, green while a chord is on, red while a scale is on. Two or three of them take turns, half a beat each. While neither chord nor scale is on and a pattern plays, it also flashes red on the pattern's first beat and green on every fourth beat after it.
+
+## Pad 38 also gives the keys chords and scales
+
+| on pad 38 | does |
+|---|---|
+| held + one of the twelve lowest keys | a chord on every key above them; the same low key again switches it off |
+| a second tap within 0.4 s | a scale, on or off; the first tap is taken back, so page and dials are as before |
+| the second press held + a low key | that key is the scale's root |
+| the second press held + dial 1 | one of the eight scales |
+
+Every press acts at once and none waits for a second. A third tap in time takes the second back, so three taps end where one ends. Holding the pad for a chord or a dial is no tap.
+
+| low key | chord | low key | chord |
+|---|---|---|---|
+| C | minor | F# | sus 4 |
+| C# | major | G | diminished |
+| D | minor 7 | G# | fifth |
+| D# | major 7 | A | octaves |
+| E | minor 9 | A# | fourths |
+| F | sus 2 | B | dub minor |
+
+Dial 1 from left to right: minor, phrygian, dorian, harmonic minor, pentatonic, major, blues, whole tone. A wrong key sounds as the next right one below. With both on, the key goes to the scale first and the chord is built on it. Both are off after switching on, with C minor chosen.
+
+They work for the synth and the keys sample, on the keys above the lowest twelve. Drums and pitch lock never change, and a chord leaves out a note that would strike a recorded drum. The arp and the pattern get the notes as they sound. A chord changed under held keys ends with those keys. An SMK-420 has its own chords and scales, so its keys are left as they come. The displays name both, for example `C PHRYGIAN + MINOR 7`; where that is too long for the line, they take turns on the beat.
 
 ## Drum button: a double tap clears all 25 drums
 

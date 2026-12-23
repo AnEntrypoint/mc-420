@@ -45,8 +45,9 @@ struct CellLook {
 
 struct PanelLook {
     int fxBank = 0, inPx = 0, outPx = 0;
+    int keyHarmony = 0;
     uint32_t flags = 0;
-    bool operator==(const PanelLook& o) const { return fxBank == o.fxBank && inPx == o.inPx && outPx == o.outPx && flags == o.flags; }
+    bool operator==(const PanelLook& o) const { return fxBank == o.fxBank && keyHarmony == o.keyHarmony && inPx == o.inPx && outPx == o.outPx && flags == o.flags; }
 };
 
 struct FooterLook {

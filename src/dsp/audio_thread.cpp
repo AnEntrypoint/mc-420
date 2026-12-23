@@ -844,6 +844,7 @@ static void* worker(void*) {
     const int sustainLatchSlot = slotNamed("cmd/sustain_latch");
     const int fxBankSlot = slotNamed("cmd/fx_bank");
     const int quantAllBeatsSlot = slotNamed(kQuantAllBeatsParam);
+    const int keyHarmonySlot = slotNamed(kKeyHarmonyParam);
     int inputRecordableSlot[kApcInputRouteCount];
     for (int c = 0; c < kApcInputRouteCount; c++) inputRecordableSlot[c] = slotNamed(inputRecordableParamName(c));
     const float kFoldStepPerSample = 1.0f / (kFoldRampSeconds * (float)g_cfg.sampleRate);
@@ -1996,6 +1997,7 @@ static void* worker(void*) {
                 g_telem.sustainGate = sustainGateNow;
                 if (fxBankSlot >= 0 && g_params) g_telem.fxBank = g_params->getBySlot(fxBankSlot);
                 if (quantAllBeatsSlot >= 0 && g_params) g_telem.quantAllBeats = g_params->getBySlot(quantAllBeatsSlot);
+                if (keyHarmonySlot >= 0 && g_params) g_telem.keyHarmony = g_params->getBySlot(keyHarmonySlot);
             }
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
                 timespec synthStartTs; clock_gettime(CLOCK_MONOTONIC, &synthStartTs);

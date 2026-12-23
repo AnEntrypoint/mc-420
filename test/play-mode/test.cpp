@@ -1,4 +1,5 @@
 #include "../../src/control/play_pads.h"
+#include "../../src/control/second_tap.h"
 
 #include <cstdio>
 #include <cstring>
@@ -85,7 +86,7 @@ static void padsDriveTheSequencer() {
     check(d.pads.modeLight() == PlayLight::Green && d.pads.mode() == PlayMode::Sequence, "the next press starts it again in the same mode");
 
     for (int dial = 0; dial < kPlayDials; dial++) check(!d.pads.turnDial(dial, 0.9f), "dials stay on the sound until the parameters button");
-    d.pads.pressParameters(1000);
+    d.pads.pressParameters();
     bool reached = true;
     for (int dial = 0; dial < kPlayDials; dial++) {
         reached = reached && d.pads.turnDial(dial, 0.9f);
@@ -93,27 +94,18 @@ static void padsDriveTheSequencer() {
         reached = reached && d.sequencer->pattern().dial[kSequencePage][dial] == packUnit(0.9f);
     }
     check(reached, "each of the eight dials reaches its sequence parameter");
-    const bool page = d.pads.dialsOnPage();
-    for (unsigned at : {2000u, 2150u, 2300u, 2450u}) d.pads.pressParameters(at);
-    check(!d.pads.followParameters(3000) && d.pads.dialsOnPage() == page, "taps on pad 38 at 0/150/300/450 ms clear nothing");
-    d.run(0.1);
-    check(d.pads.hasPattern(), "and keep the pattern");
-    d.pads.pressParameters(4000);
-    d.pads.pressParameters(4150);
-    check(!d.pads.followParameters(4550) && d.pads.hasPattern(), "a double tap waits out its window");
-    check(d.pads.followParameters(4551), "and clears once no third tap came");
+    check(d.pads.emptyPattern(), "the pattern is emptied at once");
     d.run(0.1);
     NotePattern defaults;
     resetPattern(defaults);
-    check(!d.pads.hasPattern() && std::memcmp(d.sequencer->pattern().dial, defaults.dial, sizeof defaults.dial) == 0, "a double tap empties the pattern and restores its parameters");
+    check(!d.pads.hasPattern() && std::memcmp(d.sequencer->pattern().dial, defaults.dial, sizeof defaults.dial) == 0, "with its parameters back to their defaults");
     check(d.pads.hasClearedPattern() && d.pads.restoreClearedPattern(), "the cleared pattern is kept for undo");
     d.run(0.1);
     check(d.pads.hasPattern() && d.sequencer->publishedNotes() == 1 && !d.pads.hasClearedPattern(), "undo brings the cleared pattern back once");
-    d.pads.pressParameters(5000);
-    d.pads.pressParameters(5150);
-    d.pads.followParameters(5600);
+    d.pads.emptyPattern();
     d.run(0.1);
-    check(!d.pads.hasPattern(), "a second double tap clears it again");
+    check(!d.pads.hasPattern(), "emptied again");
+    check(!d.pads.emptyPattern() && d.pads.hasClearedPattern(), "emptying what is empty keeps the way back");
     d.pads.clearState(3);
     check(d.pads.statePattern(3).empty(), "clearing a stored state drops its pattern");
 }
@@ -133,30 +125,21 @@ int main() {
     check(c.mode() == PlayMode::Free, "three presses: back to red");
 
     check(c.page(false) == kArpPage && c.page(true) == kSequencePage, "in free play the dials reach the pattern when there is one");
-    c.pressParameters(1000);
+    c.pressParameters();
     check(c.dialsOnPage(), "one tap puts the dials on the page");
     check(c.parametersLight(none) == PlayLight::Yellow, "the page light is yellow");
     check(c.parametersLight(first) == PlayLight::Red && c.parametersLight(bar) == PlayLight::Green && c.parametersLight(between) == PlayLight::Yellow, "a running pattern shows its first beat red and each bar green");
-    c.pressParameters(1500);
-    check(!c.dialsOnPage() && !c.parametersClearDue(3000), "a slow second tap takes them off and clears nothing");
-    c.pressParameters(3000);
-    c.pressParameters(3200);
-    check(!c.dialsOnPage() && !c.parametersClearDue(3600) && c.msUntilParametersClear(3600) == 1, "a quick second tap leaves the dials as they were and waits out the window");
-    check(c.parametersClearDue(3601) && !c.parametersClearDue(3602), "then clears once");
-    c.pressParameters(5000);
-    c.pressParameters(5150);
-    c.pressParameters(5300);
-    check(!c.parametersClearDue(6000), "a third tap inside the window cancels the clear");
-    c.pressParameters(9000);
-    c.pressParameters(9200);
-    c.pressParameters(9700);
-    check(c.parametersClearDue(9700) && !c.parametersClearDue(10200), "a finished double tap is not lost to a later press, which starts over");
-    c.pressParameters(11000);
-    c.pressParameters(11200);
-    c.forgetParametersTaps();
-    check(!c.parametersClearDue(12000), "a lost controller forgets a pending double tap");
+    c.pressParameters();
+    check(!c.dialsOnPage(), "the next takes them off");
+    c.pressParameters();
     c.releaseDials();
     check(!c.dialsOnPage() && c.parametersLight(between) == PlayLight::Off, "a bank press takes the dials back");
+
+    SecondTap pad;
+    check(pad.press(100) == TapTurn::First && pad.press(500) == TapTurn::Second && pad.press(900) == TapTurn::TakesTheSecondBack && pad.press(1300) == TapTurn::Second, "within 0.4 s the second press is the second, and the third is a first one again");
+    check(pad.press(1701) == TapTurn::First, "later it is a first one");
+    pad.forget();
+    check(pad.press(1800) == TapTurn::First, "a tap spoilt by something else counts for nothing");
 
     DeliberateDoubleTap drums;
     drums.press(0);

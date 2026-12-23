@@ -1,6 +1,8 @@
 #include "gui.h"
 #include "text_layout.h"
+#include "../control/key_harmony.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -198,6 +200,7 @@ void meter(Canvas& c, int y, const char* label, int fw) {
 PanelLook panelLook(const DisplayStatus& s) {
     PanelLook l;
     l.fxBank = s.fxBank;
+    l.keyHarmony = s.keyHarmony;
     const bool flags[] = {s.granulator, s.synth, s.shift, s.muted, s.inputRec[0], s.inputRec[1], s.quantAll, s.usbRec};
     for (size_t i = 0; i < sizeof flags / sizeof flags[0]; i++) l.flags |= flags[i] ? 1u << i : 0u;
     l.inPx = meterPx(s.inLevel);
@@ -208,7 +211,14 @@ PanelLook panelLook(const DisplayStatus& s) {
 void drawPanel(const DisplayStatus& s, const PanelLook& l, Canvas& c) {
     c.fill(kPanelX, kGridY, kPanelW, 110, kBlack);
     static const char* const kBanks[3] = {"DUB", "BUILD", "CLOUD"};
-    for (int b = 0; b < 3; b++) chip(c, kPanelX, kGridY + b * 12, kPanelW, kBanks[b], s.fxBank == b, kCyan);
+    const HarmonyNames harmony = harmonyNames(s.keyHarmony);
+    if (harmony.any()) {
+        chip(c, kPanelX, kGridY, kPanelW, kBanks[std::clamp(s.fxBank, 0, 2)], true, kCyan);
+        chip(c, kPanelX, kGridY + 12, kPanelW, harmony.scale[0] ? harmony.scale : "SCALE", harmony.scale[0], kRed);
+        chip(c, kPanelX, kGridY + 24, kPanelW, harmony.chord[0] ? harmony.chord : "CHORD", harmony.chord[0], kGreen);
+    } else {
+        for (int b = 0; b < 3; b++) chip(c, kPanelX, kGridY + b * 12, kPanelW, kBanks[b], s.fxBank == b, kCyan);
+    }
     const int cw = (kPanelW - 2) / 2, x2 = kPanelX + cw + 2;
     int y = kGridY + 40;
     chip(c, kPanelX, y, cw, "GRAN", s.granulator, kViolet);

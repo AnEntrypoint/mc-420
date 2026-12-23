@@ -1197,6 +1197,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (fullRefreshOwed) wakeWithinMs(leds.msUntilNextRefresh(waitFromMs));
         int64_t flashAtUs = INT64_MAX;
         const BeatPadClock waitClock = beatPadClockFrom(link);
+        wakeWithinMs(leds.msUntilParametersPadTurns(waitFromMs, grid, waitClock));
         if (waitClock.live) {
             const int64_t untilUs = std::max<int64_t>(0, beatPadNextChangeMicros(waitClock) - waitClock.nowMicros);
             flashAtUs = monotonicMicros() + untilUs;

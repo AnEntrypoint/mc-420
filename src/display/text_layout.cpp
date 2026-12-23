@@ -1,4 +1,5 @@
 #include "text_layout.h"
+#include "../control/key_harmony.h"
 
 #include <cstdio>
 #include <cstring>
@@ -60,6 +61,14 @@ std::string header(const DisplayStatus& s, int cols) {
 
 }
 
+static std::string harmonyToken(const DisplayStatus& s, int cols) {
+    const HarmonyNames names = harmonyNames(s.keyHarmony);
+    if (!names.scale[0] || !names.chord[0]) return names.scale[0] ? names.scale : names.chord;
+    const std::string both = std::string(names.scale) + " + " + names.chord;
+    if ((int)both.size() <= cols) return both;
+    return s.beat % 2 ? names.chord : names.scale;
+}
+
 std::string statusTokens(const DisplayStatus& s, int cols) {
     std::string out;
     auto add = [&](const char* t) {
@@ -70,6 +79,8 @@ std::string statusTokens(const DisplayStatus& s, int cols) {
         out = "! ";
         out += s.alert;
     } else {
+        const std::string harmony = harmonyToken(s, cols);
+        if (!harmony.empty()) add(harmony.c_str());
         add(fxBankName(s.fxBank));
         if (s.muted) add("MUTE");
         if (s.granulator) add("GRAN");

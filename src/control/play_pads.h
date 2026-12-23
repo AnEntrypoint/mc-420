@@ -37,22 +37,21 @@ public:
         if (m_controls.pressMode(view().stopped) == PlayModePress::Resume) m_sequencer->resume();
         else m_sequencer->setMode(m_controls.mode());
     }
-    void pressParameters(unsigned nowMs) {
-        if (m_sequencer) m_controls.pressParameters(nowMs);
+    void pressParameters() {
+        if (m_sequencer) m_controls.pressParameters();
     }
-    bool followParameters(unsigned nowMs) {
-        if (!m_controls.parametersClearDue(nowMs) || !m_sequencer) return false;
+    bool emptyPattern() {
+        const bool nothingToEmpty = m_storing == 0 && m_loading < 0 && !hasPattern() && m_dial == defaultDials();
+        if (!m_sequencer || m_clearAfterSnapshot || nothingToEmpty) return false;
         clearKeepingUndo();
         return true;
     }
-    unsigned msUntilParametersClear(unsigned nowMs) const { return m_controls.msUntilParametersClear(nowMs); }
     void returnTo(PlayMode mode) {
         if (!m_sequencer || m_controls.mode() == mode) return;
         m_controls.returnTo(mode);
         m_sequencer->setMode(mode);
     }
     void showDials(bool onPage) { m_controls.showDials(onPage); }
-    void forgetParametersTaps() { m_controls.forgetParametersTaps(); }
     bool hasClearedPattern() const { return m_hasCleared; }
     bool restoreClearedPattern() {
         if (!m_hasCleared || !m_sequencer) return false;

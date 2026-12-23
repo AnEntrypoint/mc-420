@@ -57,10 +57,10 @@ public:
 private:
     struct Discrete {
         uint32_t recording = 0, playing = 0, filled = 0, flags = 0;
-        int fxBank = 0, beats = 0, peers = 0;
+        int fxBank = 0, beats = 0, peers = 0, keyHarmony = 0;
         bool operator==(const Discrete& o) const {
             return recording == o.recording && playing == o.playing && filled == o.filled && flags == o.flags && fxBank == o.fxBank &&
-                   beats == o.beats && peers == o.peers;
+                   beats == o.beats && peers == o.peers && keyHarmony == o.keyHarmony;
         }
     };
 
@@ -77,6 +77,7 @@ private:
         d.fxBank = (int)(t.fxBank + 0.5f);
         d.beats = (int)(t.recordedBeats + 0.5f);
         d.peers = t.linkPeers;
+        d.keyHarmony = (int)t.keyHarmony;
         return d;
     }
 
