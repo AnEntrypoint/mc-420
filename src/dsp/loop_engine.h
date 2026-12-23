@@ -166,6 +166,7 @@ public:
 private:
     static int tailLimitOf(const Looper& L);
     bool dormant(const Looper& L) const;
+    void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);

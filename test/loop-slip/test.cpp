@@ -165,6 +165,58 @@ UnevenMaster laterLoopOn(double masterLen, double masterBeats, double loopBeats,
     }
     return result;
 }
+
+struct Journey { const char* name; double masterBeats, loopBeats, speed; bool stall, top; };
+
+std::vector<float> placesOf(const Journey& j, float recorded) {
+    auto pool = std::make_unique<aloop::SamplePool>();
+    pool->init(64u << 20);
+    auto engine = std::make_unique<aloop::LoopEngine>(pool.get());
+    const double masterLen = j.masterBeats * kBeat, loopLen = j.loopBeats * kBeat;
+    std::vector<double> phase(kN);
+    std::vector<float> in(kN, recorded), out(kN), places;
+    aloop::LoopEngine::Inputs inputs{};
+    inputs.masterPhase = phase.data();
+    inputs.prevFiltIn = in.data();
+    inputs.masterLen = (float)masterLen;
+    inputs.recordedBeats = (float)j.masterBeats;
+    inputs.effSpeed = inputs.manualSpeed = 1.0f;
+    Controls ui;
+    engine->buildUserInterface(&ui);
+    auto set = [&](const char* name, double v) { *ui.zones.at(name) = (float)v; };
+    set("play", 1.0);
+    const int recordFrom = 1000, recordTo = recordFrom + (int)(loopLen / kN), blocks = recordTo + 12000;
+    double at = 0.0;
+    for (int b = 0; b < blocks; b++) {
+        if (b == recordFrom) { set("finishreq", 0.0); set("rec", 1.0); }
+        if (b == recordTo) { set("finishtarget", loopLen); set("finishreq", 1.0); set("rec", 0.0); }
+        if (b == recordTo + 40) set("finishreq", 0.0);
+        if (b == recordTo + 500) inputs.effSpeed = inputs.manualSpeed = (float)j.speed;
+        if (j.stall && b == recordTo + 3000) { engine->skip(37000, inputs); at += 37000.0; }
+        if (j.top && b == recordTo + 5000) {
+            const double now = folded(at, masterLen);
+            engine->startEveryLoopAtTheTop({ now, now, now });
+        }
+        for (int i = 0; i < kN; i++) phase[(size_t)i] = folded(at + i, masterLen);
+        engine->compute(kN, inputs, out.data(), nullptr);
+        at += kN;
+        if (b > recordTo + 40) places.push_back(*ui.zones.at("readposdiag2"));
+    }
+    return places;
+}
+
+struct Apart { double worst; bool moves; };
+
+Apart soundlessAgainstSounding(const Journey& j) {
+    const std::vector<float> with = placesOf(j, 0.5f), without = placesOf(j, 0.0f);
+    const double loopLen = j.loopBeats * kBeat, half = loopLen * 0.5;
+    Apart result{ 0.0, false };
+    for (size_t k = 0; k < with.size(); k++) {
+        result.worst = std::max(result.worst, std::fabs(folded((double)with[k] - (double)without[k] + half, loopLen) - half));
+        result.moves = result.moves || without[k] != without[0];
+    }
+    return result;
+}
 }
 
 int main() {
@@ -203,6 +255,19 @@ int main() {
         if (!ok) failed++;
         printf("%g beats on %g samples of %g beats, 10 min: worst %.2f samples off the grid, error %.1f dBFS (whole-sample length: %.0f) %s\n",
                u.loopBeats, u.masterLen, u.masterBeats, now.driftSamples, 20.0 * std::log10(now.worstError + 1e-12), rounded.driftSamples, ok ? "ok" : "DRIFTS");
+    }
+    const Journey journeys[] = {
+        {"4-beat loop on 1 beat", 1, 4, 1.0, false, false},
+        {"1-beat loop on 4 beats, stalled for 37000 samples", 4, 1, 1.0, true, false},
+        {"8-beat loop on 4 beats, sent to the top", 4, 8, 1.0, true, true},
+        {"4-beat loop on 4 beats at speed 1.2", 4, 4, 1.2, true, false},
+        {"4-beat loop on 4 beats at speed 0.5", 4, 4, 0.5, true, true},
+    };
+    for (const Journey& j : journeys) {
+        const Apart apart = soundlessAgainstSounding(j);
+        const bool ok = apart.moves && apart.worst < 0.1;
+        if (!ok) failed++;
+        printf("a take without a sound keeps the place of one with sound: %s, %.3f samples apart%s %s\n", j.name, apart.worst, apart.moves ? "" : ", STANDS STILL", ok ? "ok" : "APART");
     }
     printf("loop-slip: %s\n", failed ? "FAIL" : "PASS");
     return failed ? 1 : 0;
