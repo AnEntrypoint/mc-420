@@ -40,6 +40,9 @@
 #include "cloud_station.h"
 #include "mix_controls.h"
 #include "pre_stage.h"
+#include "source_cut.h"
+#include "from_the_top.h"
+#include "../control/receiver_transport.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
 
@@ -964,6 +967,11 @@ static void* worker(void*) {
     g_mixPunchOwner->init((int)g_cfg.sampleRate, N);
     aloop::MixPunch& mixPunch = *g_mixPunchOwner;
     double samplesPerBeat = 0.5 * (double)g_cfg.sampleRate;
+    const int fromTopSlot = slotNamed("cmd/from_top");
+    aloop::FromTheTop fromTheTop;
+    aloop::JumpSmoother loopsAtTheTop;
+    aloop::SourceCut sourceCut;
+    sourceCut.init((int)g_cfg.sampleRate, N);
     Lv2Host& userFx = *g_userFxOwner;
     g_buildStationOwner = std::make_unique<aloop::BuildStation>();
     g_buildStationOwner->init((int)g_cfg.sampleRate, N);
@@ -1435,6 +1443,7 @@ static void* worker(void*) {
                 for (int k = 0; k < aloop::kMixControlCount; k++)
                     if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->getBySlot(mixControlSlot[k]);
                 g_sampler->setDrumLevel(mixDials.drums);
+                if (fromTopSlot >= 0) fromTheTop.hear(g_params->getBySlot(fromTopSlot));
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
@@ -1718,6 +1727,22 @@ static void* worker(void*) {
                     }
                     masterPhaseSamples = std::fmod(masterPhaseSamples, (double)masterLen);
                     if (masterPhaseSamples < 0.0) masterPhaseSamples += masterLen;
+                    const bool barIsShared = linkSnap.peerCount > 0 || aloop::clockReceiversRun();
+                    if (fromTheTop.beatIsInThisBlock({ masterPhaseSamples, masterPhaseSlope, beatLenSamplesShared, (double)masterLen, N }, barIsShared)) {
+                        loopEngine.startEveryLoopAtTheTop(fromTheTop.top());
+                        loopsAtTheTop.jump();
+                        if (!barIsShared) {
+                            masterPhaseSamples = fromTheTop.top().phaseNow;
+                            standaloneQuantumPhaseSamples = -fromTheTop.samplesToBeat() - (double)N;
+                            linkPhaseTrim = 0.0;
+                            if (g_link) {
+                                const double topHeardMicros = blockOutputMicros + fromTheTop.samplesToBeat() * 1e6 / g_cfg.sampleRate;
+                                g_link->requestPhaseImpose(0.0, (int64_t)topHeardMicros, (double)recordedBeatsShared);
+                                awaitingImposeRebase = true;
+                                imposeRebaseSeqAtRequest = linkSnap.rebaseSeq;
+                            }
+                        }
+                    }
                     g_telem.masterPhaseBeats = (float)(masterPhaseSamples / beatLenSamplesShared);
                     g_telem.masterPhaseSamples = masterPhaseSamples;
                     if (g_link && recordedBeatsValid) {
@@ -1734,6 +1759,7 @@ static void* worker(void*) {
                         standaloneQuantumPhaseSamples = masterPhaseSamples;
                     }
                 } else {
+                    fromTheTop.forget();
                     masterPhaseSamples = 0.0;
                     wasLinkDriving = false;
                     resnapAfterRebasePending = false;
@@ -2030,6 +2056,8 @@ static void* worker(void*) {
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
+                if (loopsAtTheTop.resting()) loopsAtTheTop.pass(engineLoopSum[(size_t)N - 1]);
+                else loopsAtTheTop.process(engineLoopSum.data(), engineLoopSum.data(), N);
                 recordEndOfComputedBlockMicros = recordFirstMicros > 0.0 ? recordFirstMicros + (double)(N - 1) * 1e6 / g_cfg.sampleRate : 0.0;
                 looperDesk.noteMasterPhase(masterPhaseBuf[(size_t)N - 1]);
                 if (g_params && !loopJournal.restorePending()) {
@@ -2082,8 +2110,11 @@ static void* worker(void*) {
                 g_telem.save = store->status();
             }
             swirl.process(mixDials.swirl, mixDials.modRate, samplesPerBeat, preFilterOutBuf.data(), N);
+            sourceCut.cutBeforeTheSends(mixDials.cut > 0.5f, preFilterOutBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(), N);
             dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, mixDials.space);
             faustPost.compute(N, postIns, postOuts);
+            sourceCut.giveBackToTheTake(rawFiltTap.data(), N);
+            sourceCut.silence(mixOnlyBuf.data(), N);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);
             std::swap(prevKo2RecordBuf, ko2RecordBuf);
             std::swap(rawKo2Prev, rawKo2Cur);
@@ -2230,6 +2261,7 @@ static void* worker(void*) {
                 if (w > 0) framesTimed += w;
             }
             std::swap(playFloat, playLast);
+            sourceCut.giveBackToTheResample(rawLoopSum.data(), N);
             std::swap(prevLoopSum, rawLoopSum);
             std::swap(prevFiltOut, rawFiltTap);
             postOuts[1] = rawLoopSum.data();

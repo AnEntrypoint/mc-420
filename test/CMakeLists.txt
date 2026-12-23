@@ -133,6 +133,7 @@ sh test/portal/run.sh "$PORTAL_DIR"
   aloop_check("Click-free seams stay within the tone step" "sh test/click-free/run.sh")
   aloop_check("Sample record and playback match the source, on the NEON path" "sh test/sample-path/run.sh")
   aloop_check("A stopped, erased or cleared loop fades out over 240 samples" "sh test/loop-stop-fade/run.sh")
+  aloop_check("FROM THE TOP: every loop at its beginning on the next beat, muted ones too, a running take goes on, a shared bar stays" "sh test/from-the-top/run.sh")
   aloop_check("A loop's volume moves without a click and changes no sample while it stands still" "sh test/loop-volume/run.sh")
   aloop_check("Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan" "sh test/loop-undo/run.sh" TSAN)
   aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")

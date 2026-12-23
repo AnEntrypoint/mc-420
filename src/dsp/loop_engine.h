@@ -99,6 +99,13 @@ public:
     void adoptTake(int looper, StoredTake& take);
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
+    struct Top {
+        double phaseBefore;
+        double phaseNow;
+        double phaseAtTop;
+    };
+    void startEveryLoopAtTheTop(const Top& top);
+
     struct LooperControls {
         float play;
         float vol;
