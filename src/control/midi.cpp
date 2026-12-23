@@ -425,7 +425,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
 
 #ifdef ALOOP_HAVE_ALSA
     const std::array<int16_t, kMidiKeyCount>& slotOfKey = controlSlotOfKey();
-    ApcGrid grid;
+    const auto gridOnHeap = std::make_unique<ApcGrid>();
+    ApcGrid& grid = *gridOnHeap;
     ApcLeds leds;
     uint8_t ledShadow[128] = {};
     bool ledShadowValid[128] = {};
@@ -484,7 +485,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         MidiParser parser;
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
-    InputEdges edges;
+    const auto edgesOnHeap = std::make_unique<InputEdges>();
+    InputEdges& edges = *edgesOnHeap;
     std::vector<int> closedSources;
     const bool autoDevice = !device || !strcmp(device, "auto");
     bool idleLogged = false;
@@ -510,7 +512,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         return false;
     };
     ModesAcrossLinks modesAcrossLinks;
-    std::array<BleSurface, kMaxBleLinks> bleSurfaces;
+    const auto bleSurfacesOnHeap = std::make_unique<std::array<BleSurface, kMaxBleLinks>>();
+    std::array<BleSurface, kMaxBleLinks>& bleSurfaces = *bleSurfacesOnHeap;
     auto resumeModes = [&](const ControllerProfile& profile, OwnSequencerGuard& guard) {
         if (!profile.hasItsOwnSynthMode) return;
         for (const auto& s : surfaces) if (s->in && s->profile == &profile) { guard.shareModes(s->guard->twoModes()); return; }
@@ -620,7 +623,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     bleConfig.enabled = bleConfig.enabled && bluetoothBoard;
     RadioPad radio(bleConfig.enabled);
     LinuxBleKernel bleKernel;
-    BleMidiCentral ble(bleKernel, bleSettingsOf(bleConfig, bleNameHasProfile, blePasskeyByName));
+    const auto bleOnHeap = std::make_unique<BleMidiCentral>(bleKernel, bleSettingsOf(bleConfig, bleNameHasProfile, blePasskeyByName));
+    BleMidiCentral& ble = *bleOnHeap;
     BleBondWriter bleWriter;
     ble.attachWriter(&bleWriter);
     if (bleConfig.enabled) {
@@ -882,7 +886,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         grid.forgetFaderPlaces(surface.source);
     };
     int64_t padColoursWakeAt = INT64_MAX;
-    PortalHook sharedFrames;
+    const auto sharedFramesOnHeap = std::make_unique<PortalHook>();
+    PortalHook& sharedFrames = *sharedFramesOnHeap;
     LinkBridge* const session = link;
     auto servePadColours = [&](bool mayHaveChanged) {
         const int64_t at = monotonicMicros();

@@ -92,6 +92,7 @@ if(abletonlink_SOURCE_DIR)
   set(LINK_INCLUDE ${abletonlink_SOURCE_DIR}/include ${abletonlink_SOURCE_DIR}/modules/asio-standalone/asio/include)
 endif()
 
+set_source_files_properties(control/midi.cpp PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=49152")
 set_source_files_properties(control/smk37_panel/smk37_panel.c PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-Wno-narrowing;-Wno-stringop-truncation;-Wno-unknown-warning-option")
 add_executable(aloop ${DSP_SOURCES})
 target_include_directories(aloop PRIVATE
