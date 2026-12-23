@@ -64,6 +64,8 @@ export function sendDial(index, value) {
   sendBytes(new Uint8Array([4, index, raw & 255, raw >> 8]));
 }
 
+export const FIRST_INPUT_DIAL = 8;
+
 const refuses = () => { if (!wire.paired) { document.dispatchEvent(new CustomEvent('needpair')); return true; } return false; };
 
 export function pressable(node, { start, end, move = null, whileEditing = false }) {
@@ -189,6 +191,12 @@ export function dial(index) {
     show();
   };
   return node;
+}
+
+export function setInputLevel(input, value) {
+  if (refuses()) return false;
+  sendDial(FIRST_INPUT_DIAL + input, value);
+  return true;
 }
 
 export const eachDraw = onDraw;

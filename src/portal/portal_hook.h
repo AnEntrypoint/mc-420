@@ -92,6 +92,8 @@ public:
         }
     }
 
+    void onInputLevel(std::function<void(int, float)> set) { setInputLevel_ = std::move(set); }
+
     PortalFrame frame() const {
         PortalFrame f{};
         f.magic = kPortalMagic;
@@ -132,7 +134,12 @@ private:
                 wakeSurface();
                 return;
             case PortalOp::Dial: {
-                if (size < 4 || bytes[1] >= kPortalDials) return;
+                if (size < 4) return;
+                if (const int input = bytes[1] - kPortalFirstInputDial; input >= 0 && input < kPortalInputs) {
+                    if (setInputLevel_) setInputLevel_(input, (float)(bytes[2] | bytes[3] << 8) / 65535.0f);
+                    return;
+                }
+                if (bytes[1] >= kPortalDials) return;
                 PortalControl c;
                 c.kind = PortalControl::Kind::Dial;
                 c.bytes[0] = bytes[1];
@@ -277,6 +284,10 @@ private:
         f.sampleRateDiv100 = (uint16_t)(sampleRate_ / 100);
         for (int i = 0; i < 4; i++) f.coreBusy[i] = (uint8_t)std::lround(t.coreBusyPct[i] < 0.0f ? 0.0f : t.coreBusyPct[i] > 255.0f ? 255.0f : t.coreBusyPct[i]);
         f.inPeak = portalLevel(t.inPeak);
+        for (int c = 0; c < kPortalInputs; c++) {
+            f.inputPeak[c] = portalLevel(t.inputPeak[c]);
+            f.inputDial[c] = (uint16_t)std::lround(t.inputLevel[c] * 65535.0f);
+        }
         f.outPeak = portalLevel(t.outPeak);
         f.masterPeak = portalLevel(t.masterPeak);
         f.poolFree = t.poolChunks ? (uint8_t)(100.0 * t.poolFreeChunks / t.poolChunks) : 100;
@@ -325,6 +336,7 @@ private:
     const LinkBridge* link_ = nullptr;
     int sampleRate_ = 48000;
     std::function<void(int64_t)> setClockLeadUs_;
+    std::function<void(int, float)> setInputLevel_;
     std::string path_;
     int fd_ = -1;
     uint8_t reply_[kPortalDatagramMax];
