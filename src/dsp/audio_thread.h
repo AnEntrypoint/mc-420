@@ -5,6 +5,7 @@
 #include <string>
 
 #include "../storage/save_status.h"
+#include "gap_witness.h"
 #include "playback_pacing.h"
 
 namespace aloop {
@@ -115,6 +116,7 @@ public:
         uint64_t silentGaps = 0;
         float    silentGapFrames = 0.0f;
         uint64_t roundTripDroppedFrames = 0;
+        aloop::GapReport lastGap;
         float    playbackGateSamples = 0.0f;
         float    latencyTrimSamples = 0.0f;
         float    latencyBiasSamples = 0.0f;

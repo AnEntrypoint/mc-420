@@ -2049,6 +2049,22 @@ The same 20-minute 20-loop jam on three builds, with 40 stops of a few microseco
 
 The 28 xruns came from a target of 129 to 161 frames: only two reads in that hour came more than 2.6 ms after the one before, so the playback ring ran dry without a long stall. With the target set by hand, one burst and five quiet minutes (one run each): 140 and 150 frames had 2 xruns each, 160 and 172 none. Hence the 160-frame floor. In the same hour the kernel logged "Undervoltage detected!" four times: the supply of this Pi dips.
 
+<a id="silent-gap-cause-2026-12-23"></a>
+## Two silent gaps of the 2026-12-23 session, a96cc7bc on the Pi 4 (archive#silent-gap-cause-2026-12-23)
+
+Both came to streams running below the 160 frames that ADR-155 holds as the lowest safe delay. Neither came with a take end or a journal.
+
+| gap | delay before | frames |
+| --- | ---: | ---: |
+| after the restart at 11:21 | started at 86 to 115 | 56 |
+| 11:28:16, 0 xruns | 118, after the one planned quiet restart of the streams | 50, then 21 more |
+
+- Recorded time by delay, all telemetry with these fields: below 130 frames 0.6 min with one gap; 130 to 150 5.9 min, 150 and more 7.1 min, none. The jam of ca66e9d5 that began at 131 had one in 55 min, three jams that began at 167, 172 and 163 had none noted. Consistent, too few for proof.
+- The planned restart after boot starts the delay anew by chance: 163 to 137 in one session, about 160 to 118 in the other.
+- The take had closed about 1.4 s before the gap. The journal publishes once a second (890 publishes recorded, 12 take ends, one gap), so one always falls in the same second.
+- Loop engine and journal on the desktop, thread CPU time, 64 frames, three loops playing, 3 x 40 takes: an ordinary block 3.3 us in the median, the block in which a take settles 23 us, at most 70 us of 1333.
+- Open: whether the block came late or the card asked early. `round_trip_hold.last_gap` in the status answers it at the next gap: `longest_interval_us` near 1333 means the block was on time; well above it, `work_in_it_us` tells our own work from waiting.
+
 <a id="pi4-usb-irq-and-leds-2026-12-23"></a>
 ## USB interrupt placement and board loads on the Pi 4, 2026-12-23 (archive#pi4-usb-irq-and-leds-2026-12-23)
 
