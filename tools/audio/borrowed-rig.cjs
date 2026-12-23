@@ -8,6 +8,8 @@ const SHIFT = 0x62;
 const SYNTH_BUTTON = 69;
 const INPUT_PADS = [14, 22];
 const LEVEL_KNOB = 48;
+const CLOCK_PLAYER_INPUT = 1;
+const QUARTER_LEVEL = [1, 0, 32];
 const LEVEL_AT_UNITY = 0.5;
 const FIRST_LOOP_PAD = 2;
 const ERASE_HOLD_MS = 1200;
@@ -456,4 +458,4 @@ if (require.main === module && process.argv[2] === '--put-back') {
   });
 }
 
-module.exports = { BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
+module.exports = { CLOCK_PLAYER_INPUT, QUARTER_LEVEL, BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
