@@ -120,6 +120,17 @@ int main() {
     low.seconds(20);
     check(std::fabs(low.level - landing) <= 9.0, "a stall on it is taken back to the same place", low.level);
 
+    double slowest = 999.0;
+    for (const double start : {104.0, 105.0, 106.0}) for (int phase = 0; phase < 16; ++phase) {
+        Card thin(start);
+        thin.blocks = (long)(phase / 16.0 * thin.swingSeconds * kWindow);
+        thin.seconds(1);
+        slowest = std::min(slowest, thin.level);
+        thin.seconds(19);
+        check(std::fabs(thin.level - landing) <= 10.0 && thin.hold.silentGaps() == 0, "a very thin start ends where the others do", thin.level);
+    }
+    check(slowest >= 115.0, "a start at 104 to 106 frames, as on 2026-12-24, is out of danger within a second", slowest);
+
     Card full(121.0);
     full.hold.streamsStarted(176, 140);
     int refusedMoves = 0;
