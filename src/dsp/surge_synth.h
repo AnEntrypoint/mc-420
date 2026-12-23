@@ -8,14 +8,17 @@
 #include <thread>
 #include <vector>
 
+#include "synth_patch.h"
+
 namespace aloop {
 
 class SurgeSynth {
 public:
-    static constexpr int kDials = 8;
-    static constexpr int kLayers = 2;
-    static constexpr int kEngines = 16;
-    static constexpr int kFilterModels = 8;
+    static constexpr int kDials = synthpatch::kLayerDials;
+    static constexpr int kLayers = synthpatch::kLayers;
+    static constexpr int kPatchDials = synthpatch::kDials;
+    static constexpr int kEngines = synthpatch::kEngines;
+    static constexpr int kFilterModels = synthpatch::kFilterTypes;
     static constexpr int kMaxDepth = 3;
     static constexpr int kProbeVoices = 8;
     static constexpr int kProbeBlocks = 200;
@@ -45,6 +48,26 @@ public:
     void sustain(bool down);
     void setDial(int layer, int dial, float v01);
     void setEngaged(bool on);
+    void setTempo(float bpm) { m_bpm.store(bpm, std::memory_order_relaxed); }
+
+    float dial(int layer, int dial) const;
+    static bool hasPatchDial(int n) { return synthpatch::Patch::has(n); }
+    static const char* patchDialName(int n) { return synthpatch::Patch::dialName(n); }
+    float patchDial(int n) const { return m_patch.value(n); }
+    float patchDialBase(int n) const { return m_patch.base(n); }
+    int patchDialText(int n, char* out, size_t room) const { return m_patch.text(n, out, room); }
+    void setPatchDial(int n, float v01);
+    void stepFamily(int by) { recallSound(m_patch.familyBy(by)); }
+    void stepSound(int by) { recallSound(m_patch.soundBy(by)); }
+    void soundAsItCame() { recallSound(m_patch.sound()); }
+    void recallSound(int index) { recallPatch(synthpatch::Patch::baseOf(index)); }
+    void recallPatch(const synthpatch::State& state);
+    synthpatch::State patchState() const { return m_patch.state(); }
+    int sound() const { return m_patch.sound(); }
+    static int soundCount() { return synthpatch::Patch::soundCount(); }
+    const char* soundName() const { return m_patch.soundName(); }
+    const char* familyName() const { return m_patch.familyName(); }
+    unsigned patchChanges() const { return m_patch.changes(); }
 
     void scheduleNoteOn(int offset, int note, int velocity);
     void scheduleNoteOff(int offset, int note);
@@ -90,6 +113,7 @@ private:
     struct TimedEvent { int offset; Event event; };
     struct QueueEnds { uint32_t untimed; uint32_t timed; };
     bool push(const Event& e);
+    void sendPatchDial(int n, float v01);
     void pushTimed(int offset, const Event& e);
     QueueEnds queueEnds() const { return { m_head.load(std::memory_order_acquire), m_timedHead.load(std::memory_order_acquire) }; }
     void drain(uint32_t end);
@@ -113,6 +137,8 @@ private:
     static void* workerMain(void* self);
 
     std::unique_ptr<Impl> m_impl;
+    synthpatch::Patch m_patch;
+    std::atomic<float> m_bpm{120.0f};
     Event m_queue[kQueue];
     std::atomic<uint32_t> m_head{0};
     std::atomic<uint32_t> m_tail{0};

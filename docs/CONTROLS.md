@@ -326,6 +326,46 @@ from where it is toward the end it is turned to, so switching layers never jumps
 | 7 (57) | Contour: pluck, then keys (full sustain from about a third), then pad with slow attack and long release (amp and filter envelopes together); starts at keys | Voice: poly below half, mono legato with rising glide above |
 | 8 (53) | Space: reverb, then delay past half | Octave -2 to +2 |
 
+### Inside the sound (ADR-167)
+
+The sixteen dials above are part of fifty, each with a number that never changes,
+a name and a value a screen can show (`src/dsp/synth_patch.h`). A keyboard reaches
+them by number; notes that sound keep sounding while any of them moves.
+
+| Number | Dial | Range |
+|---|---|---|
+| 0 WIDTH | detuned copies of the whole sound | 1 to 7 voices |
+| 1 MOTION, 2 SPEED | depth of the motion, and its length on the beat | 0 to 100 %; 8 bars to 1/32, or free |
+| 17 to 23 | where the motion goes: filter, shape, pitch, level, bite, width | on, off |
+| 24 to 28 | its wave: sine, saw down, saw up, square, random | one of them |
+| 3 ENVELOPE, 44 PITCH ENV | the filter's envelope on the cutoff and on the pitch | -100 to +100 % |
+| 4 BITE | the second oscillator multiplied into the first | 0 to 100 % |
+| 5 SUB NOISE | back a sine one octave down, forward noise | off in the middle |
+| 6 INTERVAL | a second oscillator with the same engine | -24 to +24 semitones, detuned beside the middle, off in it |
+| 7 GLIDE | back many notes, forward one note, further with glide | to 500 ms |
+| 8 to 11 | ATTACK, DECAY, SUSTAIN, RELEASE; the filter's envelope moves along | 4 ms to 4 s, 5 ms to 10 s |
+| 38 to 41 | the same four of the filter's envelope alone | the same |
+| 12 CUTOFF, 13 RESONANCE, 34 FILTER, 42 KEY TRACK | the filter | 42 Hz to 20 kHz, eight types |
+| 14 ENGINE, 35 HARMONIC, 29 SHAPE, 36 MORPH, 37 AUX | the oscillator | |
+| 15 DRIVE, 16 LEVEL | into the saturator, out of the synth | off to +5.8 dB |
+| 30 PITCH, 49 OCTAVE | | -24 to +24 semitones, -2 to +2 octaves |
+| 31 REVERB, 32 DELAY, 33 DLY TIME | the two sends one by one, the echo on the beat | 1/32 to 1/2 with dots and triplets, or 250 ms |
+| 43 VELOCITY | how much a harder key is louder and brighter | 0 to 100 % |
+| 45 LENGTH | decay and release of both envelopes together | an eighth to eight times |
+| 46 CONTOUR, 47 SPACE, 48 FREE RATE | the dials that set several of these at once, and the motion's own rate | |
+
+32 sounds in four families are called up by family and by sound. Switching on gives
+START, the sound the synth always had.
+
+| Family | Sounds |
+|---|---|
+| BASS | ROUND, ROLLER, ACID, REESE, DUB SUB, WOBBLE, FM BASS, GROWL |
+| LEAD | START, HOLLOW, SQUELCH, PSY SYNC, TWISTER, VOX, SIREN, DETUNED |
+| STAB | DUB CHORD, MINOR, WAREHOUSE, METAL, ZAP, PLUCK, ORGAN, TUNNEL |
+| PAD | DARK, DRONE, WARM, GLASS, CHOIR, WIND, FIFTHS, PULSE |
+
+DUB CHORD and MINOR hold a whole chord on one key.
+
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
 while SHIFT is held, records into loops like the instrument inputs, and goes
 through the input effects. Turning a synth knob while SHIFT is held cancels

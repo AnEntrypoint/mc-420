@@ -51,6 +51,7 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `surge/engine-13` | engine 13: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 154.2 k | 12 % |
 | `surge/engine-14` | engine 14: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 190.1 k | 15 % |
 | `surge/engine-15` | engine 15: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 205.3 k | 16 % |
+| `surge/patched` | engine 12 with width, motion, bite, sub, interval, both sends and every target up, the same notes | not counted yet, allowed 600 k | 46 % |
 
 How each row is counted:
 

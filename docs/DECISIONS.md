@@ -2599,3 +2599,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - **Loop lengths** are not touched by either station (owner).
 - **Measured.** At rest and after a drop the output is identical to the dry mix. No added latency. The cost is in docs/EFFICIENCY-BASELINE.md.
 - **Big moves.** Note 109 held lends the strongest dials of both stations at once; tapped it drops both and brings both back, without touching the filter. It is meant for one button of a keyboard that does not visit the stations.
+
+## ADR-167 — The synth opens fifty dials by number and carries 32 sounds (2026-12-23, extends ADR-046)
+- **Status:** accepted (2026-12-23, owner: the keyboard should allow in-depth patching of the synth on board).
+- **One model.** `synthpatch::Patch` holds every dial, the chosen sound and the text of each value on the control side; the sixteen dials of ADR-046 are sixteen of its fifty. A move travels to the rendering thread as one event, so nothing is read back from the engine and a build without Surge has the same model.
+- **Numbers, not pages.** A dial's number never changes and new ones go on the end. A keyboard that lost its link or was restarted cannot be on a wrong page.
+- **START stays the sound it was.** It is the first sound after switching on. At equal settings the engines without a random part are bit-identical to the synth before; the parts that were muted stay muted until their dial leaves its middle or zero.
+- **WIDTH is after the voices.** Six copies of the finished sound, each a few cents off through a short delay that glides, instead of more oscillators for each note: it works for all sixteen engines, costs the same for one note and for eight, and the dry sound keeps its place in time. The path to the loops is mono, so nothing is spread left and right and the motion has no pan.
+- **BITE is a multiplication.** Frequency modulation of the Twist oscillator renders one sample at a time and took 2.1 to 3.6 times the synth's time on a desktop; the product of the two oscillators needs only the second one, and INTERVAL then tunes the metal in it.
+- **ATTACK to RELEASE move both envelopes** by the same distance, so a filter that closes faster than the loudness still does. The filter's own four move it alone.
+- **On the beat.** SPEED and DLY TIME are lengths of the running tempo and follow it. Their first step is what the synth had: a free rate and 250 ms.
+- **Smooth.** While notes sound a dial glides to its value in about 40 ms, block by block, and a part that comes in or goes out fades over about 13 ms. With no note sounding it is there at once, so the first note never slides in.
+- **Cost.** Everything up at once takes about 2.2 times the plain synth on a desktop; the counted instructions are `surge/patched` in the budget. The voice governor of ADR-046 still watches over it.

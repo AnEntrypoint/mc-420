@@ -1965,6 +1965,7 @@ static void* worker(void*) {
             }
             if (SurgeSynth* synth = g_synth.load(std::memory_order_acquire)) {
                 timespec synthStartTs; clock_gettime(CLOCK_MONOTONIC, &synthStartTs);
+                synth->setTempo((float)g_telem.bpm);
                 synth->render(synthBuf.data(), N);
                 timespec synthEndTs; clock_gettime(CLOCK_MONOTONIC, &synthEndTs);
                 synthRenderNs = (double)(synthEndTs.tv_sec - synthStartTs.tv_sec) * 1e9 + (double)(synthEndTs.tv_nsec - synthStartTs.tv_nsec);
