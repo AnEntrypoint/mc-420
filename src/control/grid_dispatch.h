@@ -3,6 +3,7 @@
 
 #include "apc_grid.h"
 #include "controller_profile.h"
+#include "dial_turn.h"
 #include "looper_commands.h"
 #include "receiver_transport.h"
 #include "../dsp/audio_thread.h"
@@ -38,6 +39,32 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }
         if (type == 0xB0 && (d1 == 48 || d1 == 49 || d1 == 50 || d1 == 51 || d1 == 53 || d1 == 54 || d1 == 55 || d1 == 57)) {
             grid.onFxKnobCC((int)d1, d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+            return;
+        }
+        if (d1 == kApcUndoNote && isNoteType(type)) { if (messagePressed(msg)) grid.onUndo(ps, link, audio); return; }
+        if (d1 == kApcPunchNote && isNoteType(type)) {
+            if (messagePressed(msg)) grid.onPunchPress(now, ps, link, audio);
+            else grid.onPunchRelease(now, ps, link, audio);
+            return;
+        }
+        if (d1 >= kApcHoldPageFirstNote && d1 <= kApcHoldPageLastNote && isNoteType(type)) {
+            if (messagePressed(msg)) grid.holdPage(d1 - kApcHoldPageFirstNote);
+            else grid.letGoOfPage(d1 - kApcHoldPageFirstNote);
+            return;
+        }
+        if (d1 == kApcHoldStationNote && isNoteType(type)) {
+            if (messagePressed(msg)) grid.holdPage(grid.secondPageOfTheStation());
+            else grid.letGoOfPage(grid.secondPageOfTheStation());
+            return;
+        }
+        if (d1 == kApcStopOrPlayNote && isNoteType(type)) { if (messagePressed(msg)) grid.onStopOrPlay(now, ps, link, audio); return; }
+        if (d1 == kApcNextStationNote && isNoteType(type)) { if (messagePressed(msg)) grid.onNextStation(now, ps, audio ? audio->sampler() : nullptr); return; }
+        const DialTurn turn = dialTurnOf(msg);
+        if (turn.set == DialSet::Played || turn.set == DialSet::Station) {
+            Sampler* const sampler = audio ? audio->sampler() : nullptr;
+            Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;
+            if (turn.set == DialSet::Played) grid.turnPlayedDial(turn.dial, turn.by, ps, sampler, homeFx);
+            else grid.turnStationDial(turn.dial, turn.by, ps, sampler, homeFx);
             return;
         }
         if (type == kControlChange && d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) {

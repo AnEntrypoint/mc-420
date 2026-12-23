@@ -24,6 +24,8 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcTouchedLoopVolumeCc) return "LOOP";
         if (d1 == kApcAllLoopsVolumeCc) return "LOOPS";
         if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) return "FX" + std::to_string(d1 - kApcDialTurnFirstCc + 1);
+        if (d1 >= kApcStationDialTurnFirstCc && d1 < kApcStationDialTurnFirstCc + kFxKnobCount) return "STN" + std::to_string(d1 - kApcStationDialTurnFirstCc + 1);
+        if (d1 >= kApcPlayedDialTurnFirstCc && d1 < kApcPlayedDialTurnFirstCc + kPlayedDials) return playedDialName(d1 - kApcPlayedDialTurnFirstCc);
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) return "FX" + std::to_string(k + 1);
         return "cc" + std::to_string(d1);
     }

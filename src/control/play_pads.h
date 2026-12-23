@@ -63,6 +63,12 @@ public:
         m_sequencer->moveDial(playLane(page, dial), v01);
         return true;
     }
+    void turnDialHeld(int dial, float v01) {
+        if (!m_sequencer) return;
+        const int page = m_controls.page(hasPattern());
+        m_dial[page][dial] = v01;
+        m_sequencer->moveDial(playLane(page, dial), v01);
+    }
     float dialValue(int dial) const { return m_dial[m_controls.page(hasPattern())][dial]; }
     void soundDialTurned(int lane, float v01) {
         if (m_sequencer && m_controls.mode() == PlayMode::Sequence) m_sequencer->moveDial(lane, v01);

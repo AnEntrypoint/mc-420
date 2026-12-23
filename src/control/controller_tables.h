@@ -395,6 +395,7 @@ constexpr uint8_t kSmkDeeBankAPadNote = 36;
 constexpr uint8_t kSmkDeeBankBPadNote = 52;
 constexpr uint8_t kSmkDeeKnobFirstCc = 20;
 constexpr uint8_t kSmkDeeFaderFirstCc = 70;
+constexpr uint8_t kFaderLowBitsFirstCc = 102;
 constexpr int kSmkDeeKnobs = 16;
 constexpr int kSmkDeeFadersInABank = 4;
 constexpr int kSmkDeeSlopeFader = 0;
@@ -417,7 +418,7 @@ constexpr RowTable buildSmkDee() {
             t.add(padNote(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankBPadNote + pad), smkDeeBankBAction(page, smkDeePlaceFromBottomLeft(pad)), Led::None, cOff, (uint8_t)page));
     }
     for (int8_t channel = 0; channel < 16; channel++) if (channel != kSmkDeePadsChannel) t.add(keys(channel));
-    for (int k = 0; k < kSmkDeeKnobs; k++) t.add(relTo(kSmkDeeControlsChannel, (uint8_t)(kSmkDeeKnobFirstCc + k), (uint8_t)(kApcDialTurnFirstCc + k % kFxKnobCount), Xform::EndlessAbsolute));
+    for (int k = 0; k < kSmkDeeKnobs; k++) t.add(relTo(kSmkDeeControlsChannel, (uint8_t)(kSmkDeeKnobFirstCc + k), (uint8_t)(k < kFxKnobCount ? kApcPlayedDialTurnFirstCc + k : kApcStationDialTurnFirstCc + k - kFxKnobCount), Xform::EndlessAbsolute));
     for (int bank = 0; bank < 2; bank++) {
         const uint8_t first = (uint8_t)(kSmkDeeFaderFirstCc + bank * kSmkDeeFadersInABank);
         t.add(ccTo(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeeSlopeFader), kApcLpSlopeCc));

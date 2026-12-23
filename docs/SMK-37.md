@@ -40,6 +40,7 @@ If you were already in MIDI CTRL MODE when it connected, turn any knob a little:
 | **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
 
 Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad about 2 s: erase (by USB 1 s).
+**Hold a loop's pad and turn any knob: that loop's level.** Then it neither mutes nor erases.
 
 **Bank B: the rest. Fader 4 picks which**, and stays where you leave it. After connecting, move it once. **A short tap on SHIFT alone** also goes to the next one.
 
@@ -61,9 +62,20 @@ Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **its pattern** (see below) | **quantise** | **CLEAR ALL** | **SHIFT** |
 
-CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEAR ALL only works when held about 2 s**; a tap does nothing. SHIFT + CLEAR ALL undoes at once.
+CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEAR ALL clears when held about 2 s. A short tap on it is UNDO**: the last erase, clear or back to base. SHIFT + CLEAR ALL undoes too.
+
+**Back to base: hold CLEAR ALL and touch what went wrong.** It clears nothing then, and a tap on CLEAR ALL takes it back.
+
+| hold CLEAR ALL + | gets |
+| --- | --- |
+| turn a knob | that dial at its base |
+| DUB, GUITAR or LOFI | all dials of that station at their base |
+| STOP ALL | hanging notes end; loops play on |
+| TAP | 120 bpm, only without loops |
 
 ## If the connection drops
+
+It comes back by itself. **If it has not after a minute, hold BT twice** on the original SMK-dee: once is off, once more is on. It can believe that it is still connected and then does not look for us.
 
 A loop that records goes on recording, and all loops play on: radio off, out of range or switched off makes no difference. A pad you held at that moment does nothing more. Finish the loop with **the same pad** after it reconnects, or meanwhile with that loop's pad on the APC or the portal page. If the keyboard was switched off, go to MIDI CTRL MODE first (hold PATCH + PARA). After more than ten seconds away the other pads wait until you turn a knob; the pad of the recording loop does not.
 
@@ -71,17 +83,19 @@ A loop that records goes on recording, and all loops play on: radio off, out of 
 
 | control | does |
 | --- | --- |
-| knobs 1 to 8 | the eight dials of the chosen effect bank, or the play parameters. They turn on from where the sound is |
-| fader 1 | low-pass slope |
+| **knobs 1 to 8** (knob bank A) | **always** the MC-420's own DUB dials, place for place: REVERB, DELAY, DLY TIME, **HIGHPASS, RESONANCE, LOWPASS**, PITCH, FORMANT |
+| knob bank B | the station: the synth's eight dials, or GUITAR, LOFI or the play parameters once you chose them |
+| fader 1 | low-pass slope: how steep LOWPASS cuts |
 | **fader 2** | **volume of all loops together**, in their balance: play over them, fade them out and back in |
 | **fader 3** | **volume of one loop**: the one whose pad you pressed last |
 | fader 4 | what pad bank B does |
-| keys, pitch wheel, mod wheel | the synth, the keys sample or the live pitch; bend; synth modulation |
+| **keys**, pitch wheel, mod wheel | **the synth, at once.** A key that has a sample plays it; while LIVE is on they bend the live input |
 | OCTAVE, SCALE, ARP, NOTE REPEAT, CHORD | the keyboard's own: they shape the notes it sends |
 
-- KNOB BANK alone and FADER BANK alone do not matter: both banks do the same here.
+- FADER BANK alone does not matter: both banks do the same here.
+- Nothing has to be picked up: a knob goes on from the value the sound has. A fader moves it from the first step on and meets it on the way; its ends are always silence and full.
 - Let go of the keys before you press NOTE REPEAT: the keyboard forgets to release keys held at that moment. If a note hangs, **play the same key once more**; its STOP ends all of them.
-- Faders 2 and 3 never jump: the first touch after connecting only tells where the fader stands, then the volume moves from where it is. The bottom is silence, the top is full. A new take starts at full volume; made while the other loops are faded far down, it stays there until fader 2 has passed a quarter.
+- The very first step of a fader after connecting only tells where it stands. A new take starts at full volume; made while the other loops are faded far down, it stays there until fader 2 has passed a quarter.
 - This firmware does not send the sustain pedal.
 - SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420 (all eight in knob bank B).
 - Its lights and screen cannot be reached from outside: the loops show on the APC or the portal page.
@@ -95,6 +109,21 @@ This needs our changed SMK-dee on the keyboard. The pads and their banks stay as
 - Nothing jumps when you come back: knobs and faders go on from where the sound is.
 - **Tap SHIFT alone** to turn bank B: SHIFT is blue on perform, green-blue on arrange, violet on sound. This works on both sides; fader 4 only on the MC-420's.
 - **Its screen shows the MC-420** once the keyboard's version has it: the loops with their place and loudness, the length of a recording, tempo and beat, names and values of dials and faders, what bank B's pads do, how long to keep holding for an erase, and what undo brings back.
+
+- **Its buttons do what they say, on the MC-420's side** (once the keyboard's version has them):
+
+| button | does |
+| --- | --- |
+| SEQ REC | records into the first empty loop; pressed again finishes it |
+| SEQ PLAY | stops everything; pressed again brings back what was playing |
+| "<" | tap: undo. Hold and touch: back to base, like CLEAR ALL |
+| ">" | LIVE: the keys bend the live input |
+| GLOBE | tap tempo |
+| FX | tap: next station. Hold: the knobs are that station's second page |
+| PATCH | hold: the knobs are the synth |
+
+- Let go of a held button and every knob is what it was before.
+- **Switching one of the two on, off or losing the radio stops nothing.** If its patterns play and the MC-420 has no loop, the MC-420 takes its tempo and the first loop fits it. In every other case the MC-420's tempo stays and the keyboard glides to it.
 
 ## Its sequencer beside the loops
 

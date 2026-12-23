@@ -2,7 +2,7 @@
 #include "own_sequencer_guard.h"
 #include "ble_midi_outbox.h"
 #include "control_names.h"
-#include "smk_dee_link.h"
+#include "keyboard_link.h"
 
 #include <algorithm>
 #include <cmath>
@@ -41,10 +41,10 @@ std::vector<uint8_t> bytesOf(std::istringstream& in) {
     return bytes;
 }
 
-void letRun(SmkDeeView& v, double beats) {
+void letRun(KeyboardView& v, double beats) {
     if (v.phraseBeats > 0) v.phrasePosition = std::fmod(v.phrasePosition + beats, v.phraseBeats);
     for (auto& loop : v.loops) {
-        if (loop.state == SmkDeeLoop::Records) loop.position += beats;
+        if (loop.state == KeyboardLoop::Records) loop.position += beats;
         else if (loop.beats > 0.0) loop.position = std::fmod(loop.position + beats, loop.beats);
     }
 }
@@ -57,7 +57,7 @@ struct Replay {
         for (const auto& p : kProfiles) if (p.hasItsOwnSynthMode) return &p;
         return (const ControllerProfile*)nullptr;
     }();
-    SmkDeeLink link;
+    KeyboardLink link;
     OwnSequencerGuard guard{ profile };
     int64_t now = 1000000;
     unsigned sessions = kSession;
@@ -65,7 +65,7 @@ struct Replay {
     uint8_t shadow[128] = {};
     bool valid[128] = {};
     std::vector<std::string> sent;
-    SmkDeeView view;
+    KeyboardView view;
 
     void hear(const std::vector<uint8_t>& frame) {
         if (!link.receive(frame.data(), frame.size(), now, sessions)) return;
@@ -78,7 +78,7 @@ struct Replay {
             link.end();
             guard.keyboardStopsTelling();
         }
-        link.sendWhatChanged(smkDeeColours(page, shadow, valid, false), 4096, [&](const uint8_t* m, size_t n) { sent.push_back(hex(m, n)); });
+        link.sendWhatChanged(keyboardColours(page, shadow, valid, false), 4096, [&](const uint8_t* m, size_t n) { sent.push_back(hex(m, n)); });
         if (link.hasScreen()) link.sendScreen(view, now, kIntervalMicros, [&](const uint8_t* m, size_t n) { sent.push_back(hex(m, n)); });
     }
     void pass(int64_t micros) {
@@ -96,7 +96,7 @@ struct Replay {
             view.flags = (uint8_t)n;
         } else if (what == "loop") {
             in >> n >> a >> b >> x >> y;
-            view.loops[(size_t)n] = { (SmkDeeLoop)a, (uint8_t)b, view.loops[(size_t)n].loudness, x, y };
+            view.loops[(size_t)n] = { (KeyboardLoop)a, (uint8_t)b, view.loops[(size_t)n].loudness, x, y };
         } else if (what == "loud") {
             in >> n >> a;
             view.loops[(size_t)n].loudness = (uint8_t)a;
@@ -110,13 +110,13 @@ struct Replay {
             view.name(n, text.c_str());
         } else if (what == "hold") {
             in >> n >> a >> view.heldMicros >> view.holdNeedsMicros;
-            view.hold = (SmkDeeHold)n;
+            view.hold = (KeyboardHold)n;
             view.heldLoop = (uint8_t)a;
             view.heldMicros *= 1000;
             view.holdNeedsMicros *= 1000;
         } else if (what == "undo") {
             in >> n >> a;
-            view.undo = (SmkDeeUndo)n;
+            view.undo = (KeyboardUndo)n;
             view.undoLoop = (uint8_t)a;
         } else if (what == "save") {
             in >> n;
@@ -203,9 +203,9 @@ void aStockKeyboardGetsNothing() {
 void aFullRadioLosesNoColour() {
     Replay r;
     r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 0, 0xF7 });
-    const SmkDeeColours colours = smkDeeColours(r.page, r.shadow, r.valid, false);
+    const KeyboardColours colours = keyboardColours(r.page, r.shadow, r.valid, false);
     int turns = 0, frames = 0;
-    while (!r.link.sendWhatChanged(colours, turns % 3 ? 0 : SmkDeeLink::kLargestFrame, [&](const uint8_t* m, size_t n) { check(n <= SmkDeeLink::kLargestFrame && m[n - 1] == 0xF7, "a whole frame"); frames++; }) && turns < 100) turns++;
+    while (!r.link.sendWhatChanged(colours, turns % 3 ? 0 : KeyboardLink::kLargestFrame, [&](const uint8_t* m, size_t n) { check(n <= KeyboardLink::kLargestFrame && m[n - 1] == 0xF7, "a whole frame"); frames++; }) && turns < 100) turns++;
     check(frames == 9, "a crowded radio still gets the greeting and all eight frames, one at a time");
 }
 
@@ -213,26 +213,26 @@ void everyFunctionHasAColour() {
     uint8_t shadow[128] = {};
     bool valid[128] = {};
     for (int page = kSmkDeePerform; page < kSmkDeePageEnd; page++) {
-        for (const PadColour& c : smkDeeColours(page, shadow, valid, false)) check(c.red + c.green + c.blue > 0 && c.red < 64 && c.green < 64 && c.blue < 64, "every pad is lit");
-        for (int other = kSmkDeePerform; other < page; other++) check(!(smkDeePageColour(page) == smkDeePageColour(other)), "the SHIFT pad tells the pages apart");
+        for (const PadColour& c : keyboardColours(page, shadow, valid, false)) check(c.red + c.green + c.blue > 0 && c.red < 64 && c.green < 64 && c.blue < 64, "every pad is lit");
+        for (int other = kSmkDeePerform; other < page; other++) check(!(keyboardPageColour(page) == keyboardPageColour(other)), "the SHIFT pad tells the pages apart");
     }
     const uint8_t states[] = { kLedOff, kLedGreen, kLedGreenBlink, kLedRed, kLedRedBlink, kLedYellow, kLedYellowBlink };
     std::fill(std::begin(valid), std::end(valid), true);
     std::vector<PadColour> seen;
     for (const uint8_t state : states) {
         shadow[apcLooper(0)] = state;
-        const PadColour c = smkDeeColours(1, shadow, valid, false)[8];
+        const PadColour c = keyboardColours(1, shadow, valid, false)[8];
         for (const PadColour& before : seen) check(!(before == c), "every loop state has its own colour");
         seen.push_back(c);
     }
 }
 
-SmkDeeView aBusyView() {
-    SmkDeeView v;
-    v.flags = SmkDeeView::kTempoValid;
+KeyboardView aBusyView() {
+    KeyboardView v;
+    v.flags = KeyboardView::kTempoValid;
     v.bpm = 120.0;
     v.phraseBeats = 16;
-    for (int n = 0; n < SmkDeeView::kLoops; n++) v.loops[(size_t)n] = { SmkDeeLoop::Plays, 100, 0, 16.0, 0.0 };
+    for (int n = 0; n < KeyboardView::kLoops; n++) v.loops[(size_t)n] = { KeyboardLoop::Plays, 100, 0, 16.0, 0.0 };
     v.name(0, "REVERB");
     return v;
 }
@@ -240,8 +240,8 @@ SmkDeeView aBusyView() {
 int typeOf(const std::vector<uint8_t>& frame) { return frame[5]; }
 
 struct Screen {
-    SmkDeeScreen screen;
-    SmkDeeView view = aBusyView();
+    KeyboardScreen screen;
+    KeyboardView view = aBusyView();
     int64_t now = 1000000;
     std::vector<std::vector<uint8_t>> frames;
     void run(int64_t micros, bool ourSide = true) {
@@ -257,7 +257,7 @@ struct Screen {
 void aSteadyScreenIsSilent() {
     Screen s;
     s.run(2000000);
-    check(s.count(0x11) == SmkDeeView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 30 && s.count(0x13) == 1, "at first everything is told once");
+    check(s.count(0x11) == KeyboardView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 38 && s.count(0x13) == 2, "at first everything is told once");
     s.frames.clear();
     s.run(600000000);
     check(s.frames.empty(), "ten minutes of playing loops need no message: the keyboard's clock carries them, sent " + std::to_string(s.frames.size()));
@@ -277,8 +277,8 @@ void newsComeInOrder() {
     for (auto& loop : s.view.loops) loop.volume = 40;
     s.view.values[9] = 40;
     s.view.name(0, "FLANGER");
-    s.view.loops[7].state = SmkDeeLoop::Muted;
-    s.view.hold = SmkDeeHold::ErasesLoop;
+    s.view.loops[7].state = KeyboardLoop::Muted;
+    s.view.hold = KeyboardHold::ErasesLoop;
     s.view.heldMicros = 250000;
     s.view.holdNeedsMicros = 2000000;
     s.run(1000000);
@@ -319,7 +319,7 @@ void theScreenLeavesTheRadioToTheNotes() {
         r.now += kInterval;
         letRun(r.view, (double)kInterval * r.view.bpm / 60e6);
         if (event % 390 == 0) r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x42, 1, 0, 0, 0, 0xF7 });
-        for (int n = 0; n < SmkDeeView::kLoops; n++) {
+        for (int n = 0; n < KeyboardView::kLoops; n++) {
             r.view.loops[(size_t)n].volume = (uint8_t)((event / 2) % 128);
             r.view.loops[(size_t)n].loudness = (uint8_t)((event / 7 + n) & 7);
         }
@@ -336,7 +336,7 @@ void theScreenLeavesTheRadioToTheNotes() {
         };
         const bool free = outbox.waiting() == 0;
         bool sentLights = false;
-        const bool lightsDone = r.link.sendWhatChanged(smkDeeColours(r.page, r.shadow, r.valid, false), free ? 400 : 0, [&](const uint8_t* m, size_t n) { sentLights = true; send(m, n); });
+        const bool lightsDone = r.link.sendWhatChanged(keyboardColours(r.page, r.shadow, r.valid, false), free ? 400 : 0, [&](const uint8_t* m, size_t n) { sentLights = true; send(m, n); });
         if (free && lightsDone && !sentLights) r.link.sendScreen(r.view, r.now, kInterval, send);
         if (sentColour && colourAskedAt >= 0) {
             colourWaits = std::max(colourWaits, event - (int)colourAskedAt);
@@ -376,12 +376,62 @@ void theScreenLeavesTheRadioToTheNotes() {
     check(colourWaits <= 1, "a colour waits one event at most");
 }
 
+void anyKeyboardMaySayHello() {
+    const uint8_t hello[] = { 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 2, 0, 0, 5, 0xF7 }, open37[] = { 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 1, 0, 0, 1, 0xF7 };
+    check(KeyboardLink::isHello(hello, sizeof hello) && !KeyboardLink::isHello(open37, sizeof open37), "the hello alone makes a keyboard ours, not its name; SMK37 OPEN keeps its own link");
+    Replay r;
+    r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 1, 0xF7 });
+    check(!r.link.partnerPlays(), "no tempo was told yet");
+    check(!r.link.newFaderPlaces(), "nor where the faders stand");
+    r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x46, 10, 127, 0, 64, 0xF7 });
+    const uint8_t* const places = r.link.newFaderPlaces();
+    check(places && places[0] == 10 && places[1] == 127 && places[3] == 64 && !r.link.newFaderPlaces(), "it tells where its faders stand, once");
+    r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x43, 0x30, 0x09, 1, 0, 0xF7 });
+    check(r.link.partnerPlays() && std::fabs(r.link.partnerBpm() - 120.0) < 1e-9, "its tempo is heard while it plays");
+    check(r.takes({ 0x9F, 95, 100 }) && r.takes({ 0x8F, 95, 0 }), "its function buttons work on the MC-420's side");
+    check(r.takes({ 0x9F, 95, 100 }), "a button is down");
+    r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x42, 0, 0, 0, 0, 0xF7 });
+    check(r.takes({ 0x8F, 95, 0 }) && !r.takes({ 0x9F, 95, 100 }), "its release still counts on the SMK's side, a new press does not");
+    r.link.end();
+    check(!r.link.partnerPlays(), "a lost link holds no tempo");
+}
+
+void ourTimeArrivesSteady() {
+    double worst = 0.0;
+    for (const double bpm : { 61.7, 120.0, 173.25 }) {
+        Replay r;
+        r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 5, 0xF7 });
+        check(!r.link.passesTimeOn(), "a keyboard that doesn't ask for the beat gets none");
+        r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 13, 0xF7 });
+        check(r.link.passesTimeOn(), "one that passes our time on does");
+        std::vector<double> early;
+        unsigned random = 12345;
+        for (int64_t at = 5000000; at < 65000000; at += 1000) {
+            if (at < r.link.beatDueAt()) continue;
+            const double beat = (double)at * bpm / 60e6;
+            int read[6] = {};
+            r.link.sendBeat(beat, bpm, at, [&](const uint8_t* m, size_t n) { check(n == KeyboardLink::kBeatFrame, "the beat's length"); for (int k = 0; k < 6; k++) read[k] = m[6 + k]; });
+            const double toldBpm = (read[0] | read[1] << 7 | read[2] << 14) / 1000.0, told = (read[3] | read[4] << 7 | read[5] << 14) / 1024.0;
+            random = random * 1103515245u + 12345u;
+            const bool resent = (random >> 8) % 10 == 0;
+            const double arrives = std::ceil(((double)at + 1.0) / 7500.0) * 7500.0 + (resent ? 7500.0 : 0.0) + 200.0;
+            const double late = (std::remainder(arrives * toldBpm / 60e6 - told, 128.0)) * 60e6 / toldBpm;
+            early.push_back(late);
+            if (early.size() < 16) continue;
+            const double kept = *std::min_element(early.end() - 16, early.end());
+            worst = std::max(worst, std::fabs(kept));
+        }
+    }
+    std::printf("     our beat after the radio, 7.5 ms link, one packet in ten sent twice: the earliest of sixteen is at most %.2f ms late\n", worst / 1000.0);
+    check(worst < 2000.0, "our time arrives within 2 ms");
+}
+
 void padNamesAreTheCardsNames() {
     check(padNameOnAScreen(apcPreset(0)) == "A1" && padNameOnAScreen(kApcBtnMicrorepeatFirst + 2) == "1/4" && padNameOnAScreen(kApcBtnShift) == "SHIFT" && padNameOnAScreen(apcLooper(16)) == "L17", "bank B's names");
     for (int page = kSmkDeePerform; page < kSmkDeePageEnd; page++)
         for (int place = 0; place < kSmk37PadCount; place++) {
             const std::string name = padNameOnAScreen(smkDeeBankBAction(page, place));
-            check(name != "-" && !name.empty() && name.size() <= SmkDeeView::kLongestName, "every pad of bank B has a name that fits");
+            check(name != "-" && !name.empty() && name.size() <= KeyboardView::kLongestName, "every pad of bank B has a name that fits");
         }
 }
 
@@ -428,6 +478,8 @@ int main(int argc, char** argv) {
     newsComeInOrder();
     theScreenLeavesTheRadioToTheNotes();
     padNamesAreTheCardsNames();
+    anyKeyboardMaySayHello();
+    ourTimeArrivesSteady();
     onlyALoneTapTurnsThePage();
     controlsComeBackWithoutAJump();
     std::printf(g_failures ? "%d failed\n" : "ok   SMK-dee pad colours, sides and pick-up\n", g_failures);

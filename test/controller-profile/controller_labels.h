@@ -21,6 +21,8 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcTouchedLoopVolumeCc) return "volume of the last touched loop";
         if (d1 == kApcAllLoopsVolumeCc) return "volume of all loops";
         if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) { std::snprintf(buf, sizeof buf, "FX slot %d", d1 - kApcDialTurnFirstCc + 1); return buf; }
+        if (d1 >= kApcStationDialTurnFirstCc && d1 < kApcStationDialTurnFirstCc + kFxKnobCount) { std::snprintf(buf, sizeof buf, "station dial %d (synth, or the chosen bank)", d1 - kApcStationDialTurnFirstCc + 1); return buf; }
+        if (d1 >= kApcPlayedDialTurnFirstCc && d1 < kApcPlayedDialTurnFirstCc + kPlayedDials) { std::snprintf(buf, sizeof buf, "%s, always", playedDialName(d1 - kApcPlayedDialTurnFirstCc)); return buf; }
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) { std::snprintf(buf, sizeof buf, "FX slot %d", k + 1); return buf; }
         std::snprintf(buf, sizeof buf, "cc%d", d1);
         return buf;

@@ -860,22 +860,22 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 0-127 ch 14 | keys 0-127 |
 | all | note 0-127 ch 15 | keys 0-127 |
 | all | note 0-127 ch 16 | keys 0-127 |
-| all | cc 20 ch 1 | FX slot 1 (relative) |
-| all | cc 21 ch 1 | FX slot 2 (relative) |
-| all | cc 22 ch 1 | FX slot 3 (relative) |
-| all | cc 23 ch 1 | FX slot 4 (relative) |
-| all | cc 24 ch 1 | FX slot 5 (relative) |
-| all | cc 25 ch 1 | FX slot 6 (relative) |
-| all | cc 26 ch 1 | FX slot 7 (relative) |
-| all | cc 27 ch 1 | FX slot 8 (relative) |
-| all | cc 28 ch 1 | FX slot 1 (relative) |
-| all | cc 29 ch 1 | FX slot 2 (relative) |
-| all | cc 30 ch 1 | FX slot 3 (relative) |
-| all | cc 31 ch 1 | FX slot 4 (relative) |
-| all | cc 32 ch 1 | FX slot 5 (relative) |
-| all | cc 33 ch 1 | FX slot 6 (relative) |
-| all | cc 34 ch 1 | FX slot 7 (relative) |
-| all | cc 35 ch 1 | FX slot 8 (relative) |
+| all | cc 20 ch 1 | REVERB, always (relative) |
+| all | cc 21 ch 1 | DELAY, always (relative) |
+| all | cc 22 ch 1 | DLY TIME, always (relative) |
+| all | cc 23 ch 1 | HIGHPASS, always (relative) |
+| all | cc 24 ch 1 | RESONANCE, always (relative) |
+| all | cc 25 ch 1 | LOWPASS, always (relative) |
+| all | cc 26 ch 1 | PITCH, always (relative) |
+| all | cc 27 ch 1 | FORMANT, always (relative) |
+| all | cc 28 ch 1 | station dial 1 (synth, or the chosen bank) (relative) |
+| all | cc 29 ch 1 | station dial 2 (synth, or the chosen bank) (relative) |
+| all | cc 30 ch 1 | station dial 3 (synth, or the chosen bank) (relative) |
+| all | cc 31 ch 1 | station dial 4 (synth, or the chosen bank) (relative) |
+| all | cc 32 ch 1 | station dial 5 (synth, or the chosen bank) (relative) |
+| all | cc 33 ch 1 | station dial 6 (synth, or the chosen bank) (relative) |
+| all | cc 34 ch 1 | station dial 7 (synth, or the chosen bank) (relative) |
+| all | cc 35 ch 1 | station dial 8 (synth, or the chosen bank) (relative) |
 | all | cc 70 ch 1 | LP slope |
 | all | cc 71 ch 1 | volume of all loops |
 | all | cc 72 ch 1 | volume of the last touched loop |

@@ -241,6 +241,9 @@ void MidiClock::followPorts(int surfaceCard, int ko2Card) {
     }
     g_outputs.store(live, std::memory_order_relaxed);
     clockReceiverCount().store(live, std::memory_order_relaxed);
+    koGetsOurClock().store(ko2Card >= 0 && std::any_of(std::begin(outputs_), std::end(outputs_), [ko2Card](const Output& o) {
+        return o.state.load(std::memory_order_acquire) == Slot::Live && o.card == ko2Card;
+    }), std::memory_order_relaxed);
 }
 
 void MidiClock::runPorts() {
