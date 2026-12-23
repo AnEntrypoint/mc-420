@@ -192,6 +192,13 @@ private:
     std::vector<std::string> lines_;
 };
 
+constexpr const char* kSettingsUntilPowerOff[] = { "disable_core3_lv2", "debug_tap_seconds" };
+
+inline bool endsAtPowerOff(const std::string& key) {
+    for (const char* const name : kSettingsUntilPowerOff) if (key == name) return true;
+    return false;
+}
+
 struct Change {
     int id = 0;
     int64_t atUs = 0;
@@ -206,6 +213,7 @@ public:
 
     Documents(const Places& places, Jobs& jobs) : places_(places), jobs_(jobs) {
         aloop::readTextFile(kept("settings.conf"), settings_);
+        forgetSettingsAPowerOffEnded();
         aloop::readTextFile(kept("access.conf"), access_);
         aloop::readTextFile(kept("layouts.json"), layouts_);
         prepareRemoteToken();
@@ -267,8 +275,7 @@ public:
             }
         }
         if (!writeFileWhole(places_.etc + "/aloop.conf", conf.text())) return false;
-        settings_.clear();
-        for (const auto& [key, row] : rows) settings_ += key + "\t" + row[0] + "\t" + row[1] + "\t" + row[2] + "\n";
+        settings_ = settingsText(rows);
         publishRadioChoice(places_, settings_);
         keep("settings.conf", settings_);
         return true;
@@ -334,8 +341,20 @@ public:
 private:
     static std::string applied(const std::string& settings, const std::string& confText) {
         Conf conf(confText);
-        for (const auto& [key, row] : overrides(settings)) conf.set(row[0], key, row[1]);
+        for (const auto& [key, row] : overrides(settings)) if (!endsAtPowerOff(key)) conf.set(row[0], key, row[1]);
         return conf.text();
+    }
+
+    static std::string settingsText(const std::map<std::string, std::vector<std::string>>& rows) {
+        std::string text;
+        for (const auto& [key, row] : rows) text += key + "\t" + row[0] + "\t" + row[1] + "\t" + row[2] + "\n";
+        return text;
+    }
+
+    void forgetSettingsAPowerOffEnded() {
+        const Conf inUse(confText());
+        auto rows = overrides(settings_);
+        if (std::erase_if(rows, [&](const auto& row) { return endsAtPowerOff(row.first) && inUse.get(row.first) != row.second[1]; })) settings_ = settingsText(rows);
     }
 
     static void publishRadioChoice(const Places& places, const std::string& settings) {
