@@ -265,11 +265,119 @@ static void commandsFromAnotherThread() {
     expect("and nothing stays kept after forgetting", r.kept.any() == 0u);
 }
 
+static double largestStepOf(const std::vector<float>& loop) {
+    double step = std::fabs(loop.front() - loop.back());
+    for (size_t k = 1; k < loop.size(); k++) step = std::max(step, (double)std::fabs(loop[k] - loop[k - 1]));
+    return step;
+}
+
+static void aThrownTakeComesBackAsItWouldHaveBeen() {
+    const struct { const char* what; long thrownAt; float length; } cases[] = {
+        { "cut back to its length", 26880, 24000.0f }, { "thrown before its length was full", 38400, 48000.0f }, { "thrown right at its length", 24000, 24000.0f },
+    };
+    for (const auto& c : cases) {
+        Rig r;
+        recordFourLoops(r);
+        r.push(LooperCommand::Kind::Erase, 0);
+        r.blocks(4800);
+        r.push(LooperCommand::Kind::Arm, 1);
+        r.push(LooperCommand::Kind::Erase, 2);
+        r.push(LooperCommand::Kind::Erase, 3);
+        r.push(LooperCommand::Kind::Forget, LooperCommand::kEveryLooper);
+        r.push(LooperCommand::Kind::Erase, 1);
+        r.blocks(4800);
+        r.blocks(kN * 37);
+        r.push(LooperCommand::Kind::Arm, 1);
+        r.push(LooperCommand::Kind::Arm, 2);
+        r.blocks(c.thrownAt);
+        r.push(LooperCommand::Kind::Finish, 1, c.length);
+        const uint32_t free = aloop::samplePool().freeChunks();
+        r.push(LooperCommand::Kind::Erase, 2, c.length);
+        r.block();
+        expect(std::string(c.what) + ": the thrown take is kept and no audio is copied", (r.kept.erased.load() >> 2 & 1u) && aloop::samplePool().freeChunks() + 1 >= free);
+        for (int lp : { 1, 2 }) *r.zone(lp, "play") = 1.0f;
+        r.blocks(kTake + 77 * kN);
+        r.push(LooperCommand::Kind::Restore, 2);
+        r.blocks(LoopEngine::kSeam + 2 * kN);
+        const auto heard = r.turn();
+        const long length = (long)c.length, recorded = std::min(c.thrownAt, length);
+        double worst = 0.0;
+        for (long top = 0; top < kTake; top++) {
+            const long at = (long)(r.engine.readPosition(1) + 0.5) - (long)(r.phase[kN - 1] + 0.5) + top;
+            const long pos = ((at % length) + length) % length;
+            if (pos <= LoopEngine::kSeam || pos >= recorded - LoopEngine::kSeam - 8) continue;
+            worst = std::max(worst, (double)std::fabs(heard[1][(size_t)top] - heard[2][(size_t)top]));
+        }
+        char what[200];
+        std::snprintf(what, sizeof what, "%s: brought back, it plays as the same take finished by a press at that moment (worst difference %.3g)", c.what, worst);
+        expect(what, worst < 1e-6 && r.engine.takeState(2) == LoopEngine::TakeState::Settled && r.kept.any() == 0u);
+        std::snprintf(what, sizeof what, "%s: no step at its end or its start (largest %.4f, the finished one %.4f)", c.what, largestStepOf(heard[2]), largestStepOf(heard[1]));
+        expect(what, largestStepOf(heard[2]) <= largestStepOf(heard[1]) * 1.1);
+    }
+}
+
+static void aThrownFirstTakeComesBack() {
+    Rig r;
+    r.blocks(1024);
+    r.push(LooperCommand::Kind::Arm, 4);
+    r.blocks(kTake);
+    r.push(LooperCommand::Kind::Erase, 4, (float)kTake);
+    r.blocks(kTake / 2 + 19 * kN);
+    expect("a first take that is thrown is kept too", r.kept.erased.load() == (1u << 4) && r.engine.chunksHeld(4) == 0);
+    r.masterLen = (double)kTake;
+    r.ph = (double)(kTake / 2 + 19 * kN);
+    *r.zone(4, "play") = 1.0f;
+    r.push(LooperCommand::Kind::Restore, 4);
+    r.blocks(LoopEngine::kSeam + 2 * kN);
+    double worst = 0.0;
+    for (long k = LoopEngine::kSeam + 1; k < kTake - LoopEngine::kSeam - 8; k++) {
+        const double s = (double)(1024 + k);
+        worst = std::max(worst, std::fabs((double)r.engine.trackOf(4).read((int)k) - (0.3 * std::sin(2.0 * M_PI * 220.37 * s / 48000.0) + 0.2 * std::sin(2.0 * M_PI * 331.21 * s / 48000.0))));
+    }
+    expect("and brings its own sound back", worst < 1e-5 && std::fabs(r.engine.readPosition(4) - r.phase[kN - 1]) < 1.0);
+}
+
+static void whatEndsAThrownTake() {
+    Rig r;
+    recordFourLoops(r);
+    r.push(LooperCommand::Kind::Erase, 3);
+    r.blocks(4800);
+    r.push(LooperCommand::Kind::Arm, 5);
+    r.blocks(9600);
+    r.push(LooperCommand::Kind::Erase, 5, 12000.0f);
+    r.blocks(4800);
+    expect("a thrown take leaves the undo of an erased loop alone", r.kept.erased.load() == (1u << 3 | 1u << 5));
+    r.push(LooperCommand::Kind::Arm, 6);
+    r.blocks(9600);
+    r.push(LooperCommand::Kind::Erase, 6, 12000.0f);
+    r.blocks(4800);
+    expect("the next thrown take takes its place", r.kept.erased.load() == (1u << 3 | 1u << 6));
+    r.push(LooperCommand::Kind::Arm, 6);
+    r.block();
+    expect("arming its pad lets it go", r.kept.erased.load() == (1u << 3));
+    r.blocks(9600);
+    r.push(LooperCommand::Kind::Finish, 6, 9664.0f);
+    r.blocks(2 * kN);
+    while (!r.engine.writesItsTail(6) && r.engine.takeState(6) != LoopEngine::TakeState::Settled) r.block();
+    const bool caught = r.engine.writesItsTail(6);
+    r.push(LooperCommand::Kind::Erase, 6, 9664.0f);
+    r.blocks(4800);
+    expect("a take thrown while its last 5 ms are written is kept whole", caught && (r.kept.erased.load() >> 6 & 1u) && r.engine.chunksHeld(6) == 0);
+    std::vector<uint32_t> taken;
+    while (aloop::samplePool().freeChunks() >= aloop::samplePool().totalChunks() / LooperDesk::kReserveShareOfPool) taken.push_back(aloop::samplePool().acquire());
+    r.block();
+    expect("and it goes when the memory is needed", r.kept.any() == 0u);
+    for (uint32_t chunk : taken) aloop::samplePool().release(chunk);
+}
+
 int main() {
     aloop::samplePoolConfigure(64u * 1024u * 1024u);
     clearAllThenRestore();
     aStallLosesAndMergesNothing();
     aTakeStoppedEarlyRunsOnToItsTarget();
+    aThrownTakeComesBackAsItWouldHaveBeen();
+    aThrownFirstTakeComesBack();
+    whatEndsAThrownTake();
     commandsFromAnotherThread();
     std::printf("loop-undo: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

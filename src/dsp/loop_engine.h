@@ -90,6 +90,7 @@ public:
         double v = 1.0;
         float latencyBias = 0.0f;
         bool silent = false;
+        int stillWithoutItsEnd = -1;
     };
 
     explicit LoopEngine(SamplePool* pool);
@@ -97,6 +98,8 @@ public:
     TakeState takeState(int looper) const;
     void describeTake(int looper, double masterPhase, StoredTake& out) const;
     bool shareTake(int looper, StoredTake& out) const;
+    bool describeRunningTake(int looper, double length, double masterPhase, StoredTake& out) const;
+    bool writesItsTail(int looper) const;
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
@@ -159,12 +162,14 @@ public:
     void skip(int64_t frames, const Inputs& in);
 
     int activeLoopers() const { return m_activeLoopers; }
+    const PoolTrack& trackOf(int looper) const { return m_loopers[looper].track; }
     int chunksHeld(int looper) const { return m_loopers[looper].track.chunksHeld(); }
     uint64_t droppedWrites() const { return m_droppedWrites; }
     uint64_t wholeSampleRenders() const { return m_wholeSampleRenders; }
 
 private:
     static int tailLimitOf(const Looper& L);
+    static void fadeOutAt(PoolTrack& track, int last);
     bool dormant(const Looper& L) const;
     void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
@@ -185,6 +190,9 @@ private:
 
     Looper m_loopers[kLoopers];
     double m_masterPhasePrev = 0.0;
+    float m_effSpeed = 1.0f;
+    float m_manualSpeed = 1.0f;
+    float m_masterLen = 0.0f;
     signed char m_turns[kMaxBlock];
     bool m_anyTurn = false;
     int m_activeLoopers = 0;
