@@ -2049,7 +2049,7 @@ static const FxKnobTarget kDubTargets[kFxKnobCount] = {
     { FxKnobKind::FaustZone, "fx/hp"     },
     { FxKnobKind::FaustZone, "fx/lpres"  },
     { FxKnobKind::FaustZone, "fx/lp"     },
-    { FxKnobKind::FaustZone, "fx/pitch"  },
+    { FxKnobKind::Semitones, "fx/pitch"  },
     { FxKnobKind::Unused, nullptr },
 };
 static const FxKnobTarget kDubShiftTargets[kFxKnobCount] = {
@@ -2307,6 +2307,7 @@ static void applyFxKnobTarget(const FxKnobTarget& t, float v01, ParamStore& ps, 
     float v = v01 * t.scale;
     switch (t.kind) {
         case FxKnobKind::FaustZone:  ps.publishBySlot(slotsOf(ps).zone(t.name), v); break;
+        case FxKnobKind::Semitones:  ps.publishBySlot(slotsOf(ps).zone(t.name), semitonesAtDial(v01)); break;
         case FxKnobKind::Lv2Control: if (homeFx) Lv2Host::setControlFast(lv2KnobHandles().of(*homeFx, t.name), v); break;
         default: applySamplerFxKnob(t.kind, v, sampler); break;
     }
@@ -2421,6 +2422,10 @@ float ApcGrid::heldDialValue(SoundBank asked, int askedDial, ParamStore& ps, Sam
         const int slot = slotsOf(ps).zone(t.name);
         if (slot >= 0) return std::clamp(ps.getBySlot(slot, 0.0f) / scale, 0.0f, 1.0f);
     }
+    if (t.kind == FxKnobKind::Semitones) {
+        const float shown = m_dial[(size_t)bank][(size_t)dial], semitones = ps.getBySlot(slotsOf(ps).zone(t.name), 0.0f);
+        return semitones == semitonesAtDial(shown) ? shown : std::clamp(dialAtSemitones(semitones), 0.0f, 1.0f);
+    }
     if (t.kind == FxKnobKind::Lv2Control && homeFx) {
         const Lv2Host::ControlHandle& h = lv2KnobHandles().of(*homeFx, t.name);
         if (!h.cells.empty()) return std::clamp(*h.cells.front() / scale, 0.0f, 1.0f);
@@ -2474,11 +2479,6 @@ int ApcGrid::dialPage() const {
     return (int)activeSoundBank();
 }
 
-float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    if (heldInput() >= 0) return inputLevel(heldInput(), ps);
-    if (dialChoosesScale(dial)) return m_harmony.scaleDial();
-    return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
-}
 uint8_t ApcGrid::dialsWithAMoveOn(int page) const {
     if (page == kPlayDialPage) return 0;
     uint8_t dials = 0;
@@ -2503,6 +2503,11 @@ uint8_t ApcGrid::keyboardDialsWithAMove() const {
     return heldInput() >= 0 ? (uint8_t)(dials & ~1u) : dials;
 }
 
+float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (heldInput() >= 0) return inputLevel(heldInput(), ps);
+    if (dialChoosesScale(dial)) return m_harmony.scaleDial();
+    return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
+}
 
 void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (dial < 0 || dial >= kFxKnobCount) return;
@@ -2537,7 +2542,7 @@ float ApcGrid::baseOfDial(SoundBank asked, int askedDial) {
     const auto [bank, dial] = homeOf(asked, askedDial);
     if (bank == kMixBank) return kMixTargets[dial].name ? mixBase(kMixTargets[dial].name) : -1.0f;
     switch (bank) {
-        case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kFormantDial ? kFormantDialCentre : 0.0f;
+        case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kDubPitchDial ? kPitchDialCentre : dial == kFormantDial ? kFormantDialCentre : 0.0f;
         case SoundBank::DubShift: return dial == 2 ? 0.3f : 0.0f;
         case SoundBank::Synth: return SurgeSynth::defaultDial(0, dial);
         case SoundBank::SynthShift: return SurgeSynth::defaultDial(1, dial);
@@ -2840,14 +2845,14 @@ static SynthPlace synthPlaceOf(int parameter) {
     return {};
 }
 
-void ApcGrid::takeBackSynthMove(int parameter) {
-    const SynthPlace place = synthPlaceOf(parameter);
-    if (place.there()) m_moves.takeBack(place.lane(), m_synth->dial(place.layer, place.dial));
-}
-
 bool ApcGrid::synthParameterHasAMove(int parameter) const {
     const SynthPlace place = synthPlaceOf(parameter);
     return m_synth && place.there() && moveRuns(place.lane());
+}
+
+void ApcGrid::takeBackSynthMove(int parameter) {
+    const SynthPlace place = synthPlaceOf(parameter);
+    if (place.there()) m_moves.takeBack(place.lane(), m_synth->dial(place.layer, place.dial));
 }
 
 void ApcGrid::turnSynthParameter(int parameter, float by) {

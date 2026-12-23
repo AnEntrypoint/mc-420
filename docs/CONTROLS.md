@@ -285,7 +285,7 @@ A station is one job, complete under the eight dials. DUB (note 67) throws echoe
 | 4 (51) | High-pass | the same | the same |
 | 5 (54) | Resonance | the same | the same |
 | 6 (55) | Low-pass | the same | the same |
-| 7 (57) | Pitch | **Gate** on the beat grid | **Pitch**: -12 to +12 semitones, unison in the middle |
+| 7 (57) | **Pitch** of what is played live: -12 to +12 semitones, untouched in the middle; the pitch wheel bends from there | **Gate** on the beat grid | **Pitch**: -12 to +12 semitones, unison in the middle |
 | 8 (53) | Formant | **Pump**: everything dips after the kick and comes back | **Shimmer**: more and more grains an interval higher |
 
 **One filter.** Dials 4, 5 and 6 are DUB's filter on all three stations: the same filter, range, slope and value, so going to another station changes nothing in it. It works on what is played live and on the cloud, and with SHIFT held on the loops, as it always did on DUB.

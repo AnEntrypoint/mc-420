@@ -187,13 +187,20 @@ constexpr float dialAtFormant(float octaves) {
     const float dial = kFormantDialCentre + (octaves < 0.0f ? -away : away) / 127.0f;
     return dial < 0.0f ? 0.0f : dial > 1.0f ? 1.0f : dial;
 }
+constexpr float kPitchDialSemitones = 12.0f;
+constexpr float kPitchDialCentre = 0.5f;
+constexpr float semitonesAtDial(float v01) {
+    const float away = (v01 - kPitchDialCentre) * 2.0f * kPitchDialSemitones;
+    return away < 0.0f ? -(float)(int)(0.5f - away) : (float)(int)(away + 0.5f);
+}
+constexpr float dialAtSemitones(float semitones) { return kPitchDialCentre + semitones / (2.0f * kPitchDialSemitones); }
 constexpr int kGranPitchContinuousSprayMode = 0;
 
 enum class SynthFader : uint8_t { Level, Length };
 constexpr int kSynthFaders = 2;
 constexpr size_t kSynthTextRoom = 11;
 
-enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
+enum class FxKnobKind : uint8_t { FaustZone, Semitones, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
                                    SamplerGranPatchWeight, Unused,
                                    SamplerAmpDecayMs, SamplerAmpSustain,
                                    SamplerFilterAttackMs, SamplerFilterDecayMs,
@@ -398,6 +405,9 @@ public:
     static constexpr int kBigMovesPage = kSoundBanks;
     static constexpr int kEffectsPage = kSoundBanks + 1;
     int dialPage() const;
+    uint8_t dialsWithAMove() const;
+    uint8_t keyboardDialsWithAMove() const;
+    bool synthParameterHasAMove(int parameter) const;
     float dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void turnDialBy(int dial, int steps, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
@@ -405,9 +415,6 @@ public:
     void onShuffleButtonPress(int note, ParamStore& ps, class LinkBridge* link = nullptr);
     void onShuffleButtonRelease(int note, ParamStore& ps);
     void onInputPad(int input, bool down, ParamStore& ps);
-    uint8_t dialsWithAMove() const;
-    uint8_t keyboardDialsWithAMove() const;
-    bool synthParameterHasAMove(int parameter) const;
     int heldInput() const;
     float inputLevel(int input, ParamStore& ps) const;
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
@@ -605,6 +612,8 @@ private:
     CaughtMoves<kAutomationLanes + kFxKnobCount> m_moves;
     std::optional<unsigned> m_dubHeldSince;
     void catchTurn(int lane, float before, float now);
+    bool moveRuns(int lane) const { return m_moves.runs(lane) && !m_silentLanes.test((size_t)lane); }
+    uint8_t dialsWithAMoveOn(int page) const;
     void beginBaseUndo();
     void takeBackSynthMove(int parameter);
     void adoptLoopVolumes(ParamStore& ps);
@@ -612,8 +621,6 @@ private:
     bool mayBeHeard(int looper) const { return m_looperHasContent[looper] || (m_outgoingLoops >> looper & 1u); }
     LoopBalance m_balance;
     std::optional<LoopBalance> m_arrivingBalance;
-    bool moveRuns(int lane) const { return m_moves.runs(lane) && !m_silentLanes.test((size_t)lane); }
-    uint8_t dialsWithAMoveOn(int page) const;
     uint32_t m_outgoingLoops = 0;
     FxBank m_activeBank = FxBank::Dub;
     unsigned m_bankFlashReleaseAt = 0;
