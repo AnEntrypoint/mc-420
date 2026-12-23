@@ -30,6 +30,15 @@ constexpr uint8_t kApcSynthModulationCc = 58;
 constexpr uint8_t kApcTouchedLoopVolumeCc = 59;
 constexpr uint8_t kApcAllLoopsVolumeCc = 60;
 constexpr uint8_t kApcDialTurnFirstCc = 40;
+constexpr uint8_t kApcStationDialTurnFirstCc = 70;
+constexpr uint8_t kApcHoldPageFirstNote = 100;
+constexpr uint8_t kApcHoldPageLastNote = 107;
+constexpr uint8_t kApcHoldStationNote = 108;
+constexpr uint8_t kApcPlayedDialTurnFirstCc = 102;
+constexpr uint8_t kApcPlayedDialFineFirstCc = 110;
+constexpr uint8_t kApcStationDialFineFirstCc = 118;
+constexpr float kCoarseDialTurn = 1.0f / 127.0f;
+constexpr float kFineDialTurn = 1.0f / 1024.0f;
 constexpr int kDialTurnCentre = 64;
 constexpr uint8_t kAllSoundOffCc = 120;
 constexpr uint8_t kAllNotesOffCc = 123;
@@ -203,6 +212,9 @@ constexpr int kMaxOctave = 4;
 class ControllerSurface {
 public:
     static constexpr int kMaxOut = 2;
+    static constexpr int kFaders = 4;
+
+    uint8_t& faderLowBits(int fader) { return faderLowBits_[(size_t)fader % kFaders]; }
 
     explicit ControllerSurface(const ControllerProfile& p) : p_(p) {
         for (auto& c : rel_) for (auto& v : c) v = 64;
@@ -325,6 +337,7 @@ public:
     }
 
 private:
+    uint8_t faderLowBits_[kFaders] = {};
     const ControllerProfile& p_;
     static constexpr int kCcNumbers = 128;
     void letGo(uint8_t channel) {

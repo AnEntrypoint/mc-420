@@ -42,6 +42,8 @@ static bool apcHandled(const MidiMsg& m) {
     if (m.channel != kApcPadChannel) return false;
     if (m.type == kControlChange) {
         if (m.d1 >= kApcDialTurnFirstCc && m.d1 < kApcDialTurnFirstCc + kFxKnobCount) return true;
+        if (m.d1 >= kApcStationDialTurnFirstCc && m.d1 < kApcStationDialTurnFirstCc + kFxKnobCount) return true;
+        if (m.d1 >= kApcPlayedDialTurnFirstCc && m.d1 < kApcPlayedDialTurnFirstCc + kPlayedDials) return true;
         if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc || m.d1 == kApcSynthModulationCc || m.d1 == kApcTouchedLoopVolumeCc || m.d1 == kApcAllLoopsVolumeCc) return true;
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == m.d1) return true;
         return false;
@@ -677,6 +679,14 @@ static void smkSynth() {
     const MidiMsg play{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, playUp{ kNoteOff, kApcPadChannel, kApcBtnClearAllNote, 0 };
     expect(clear.swallows(4, play, false, 1000) && clear.swallows(4, playUp, false, 500000) && !clear.waits(), "a short press never clears all");
     expect(clear.swallows(4, play, false, 1000) && !clear.takeDue(1000 + DeliberateClear::kHoldMicros - 1) && clear.takeDue(1000 + DeliberateClear::kHoldMicros) && !clear.waits(), "a held one does, once");
+    expect(!clear.takeTap(), "a hold is no tap");
+    expect(clear.swallows(4, play, false, 5000000) && clear.swallows(4, { kNoteOff, play.channel, play.d1, 0 }, false, 5100000) && clear.takeTap() && !clear.takeTap() && !clear.waits(), "a short tap on CLEAR ALL is told apart, once");
+    expect(clear.swallows(4, play, false, 9000000) && clear.swallows(4, { kNoteOff, play.channel, play.d1, 0 }, false, 9900000) && !clear.takeTap(), "a hold let go early does nothing");
+    const MidiMsg turn{ kControlChange, kApcPadChannel, kApcPlayedDialTurnFirstCc, 70 }, stop{ kNoteOn, kApcPadChannel, kApcBtnStopAllNote, 100 };
+    expect(!clear.aimsAt(4, turn) && clear.swallows(4, play, false, 20000000) && clear.aimsAt(4, turn) && clear.aimsAt(4, turn) && !clear.waits() && !clear.takeDue(40000000), "a knob turned under CLEAR ALL goes back to base, and nothing is cleared");
+    expect(clear.aimsAt(4, stop) && clear.swallows(4, { kNoteOff, play.channel, play.d1, 0 }, false, 20200000) && !clear.takeTap() && clear.aimsAt(4, { kNoteOff, stop.channel, stop.d1, 0 }) && !clear.aimsAt(4, stop), "it ends with CLEAR ALL, and no release leaks");
+    const MidiMsg undo{ kNoteOn, kApcPadChannel, (uint8_t)kApcUndoNote, 100 };
+    expect(clear.swallows(4, undo, false, 50000000) && !clear.clearsWhenDue() && !clear.takeDue(60000000) && clear.aimsAt(4, turn) && clear.swallows(4, { kNoteOff, undo.channel, undo.d1, 0 }, false, 61000000) && !clear.takeTap(), "a held UNDO brings to base as well, however long, and never clears");
     expect(!clear.swallows(4, playUp, false, 2000000), "and its release passes");
     expect(!clear.swallows(4, play, true, 1000) && !clear.waits(), "with SHIFT it is undo, at once");
     clear.swallows(4, play, false, 1000);
@@ -836,7 +846,7 @@ static void smkDee() {
     for (int k = 0; k < 16; k++) {
         const uint8_t cc = (uint8_t)(20 + k);
         expect(mapOne(s, { kControlChange, 0, cc, 66 }, out) == 0, "the first message of an SMK-dee knob only tells where it stands", k);
-        expect(mapOne(s, { kControlChange, 0, cc, 68 }, out) == 1 && out.d1 == 40 + k % 8 && out.d2 == 66, "both knob banks turn the same eight dials", k, out.d2);
+        expect(mapOne(s, { kControlChange, 0, cc, 68 }, out) == 1 && out.d1 == (k < 8 ? 102 + k : 70 + k - 8) && out.d2 == 66, "knob bank A turns the eight fixed dials, bank B the station's", k, out.d2);
         for (uint8_t v : { 100, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
         expect(mapOne(s, { kControlChange, 0, cc, 127 }, out) == 1 && out.d2 > 64, "at its upper end it still turns up", k, out.d2);
     }

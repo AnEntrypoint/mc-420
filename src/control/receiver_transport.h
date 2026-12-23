@@ -15,6 +15,11 @@ inline std::atomic<int>& clockReceiverCount() {
     return count;
 }
 
+inline std::atomic<bool>& koGetsOurClock() {
+    static std::atomic<bool> gets{false};
+    return gets;
+}
+
 inline void toggleClockReceivers() {
     const bool nothingToStop = !clockReceiversStopped().load(std::memory_order_relaxed) && clockReceiverCount().load(std::memory_order_relaxed) == 0;
     if (nothingToStop) return;

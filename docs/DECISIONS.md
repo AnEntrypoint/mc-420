@@ -2565,3 +2565,23 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - At most every second connection event carries a screen frame, one at a time, after lights and never while anything waits. An original SMK-dee is sent nothing, one without the screen only colours.
 
 **Evidence.** test/smkdee-link: ten minutes of playing loops send nothing; with every fader and meter moving for 60 s on a simulated 7.5 ms link, half of the events carry the screen, the largest packet is 22 bytes, an event with five notes coming back lasts under 1 ms, no clock pulse and no colour waits an event. The air time is calculated from packet sizes at 1 Mbit/s, not measured on a radio.
+
+## ADR-165 — One press, fixed dials, holds instead of pages, and a link that belongs to no firmware (2026-12-23, changes ADR-159, ADR-163 and ADR-164)
+
+**Context.** The player wants hardware directness: what plays is there at once, controls keep their place, nothing waits to be picked up, a held button lends the knobs its controls, there is an easy way back, and the keyboard is a complete instrument with and without the MC-420. Its base firmware may still change.
+
+**Decision.**
+- On a keyboard of the SMK-dee kind, original or changed, the keys play the synth without switching it on, unless the key has a sample, LIVE or MULTI KEY is on or a drum is being recorded. The wheels follow the last key.
+- Knobs 1 to 8 are always DUB's own eight, place for place: REVERB, DELAY, DLY TIME, HIGHPASS, RESONANCE, LOWPASS, PITCH, FORMANT (`played_dials.h`). The owner chose three filter dials on every bank over one FILTER knob. The second knob bank is the chosen station, by default the synth.
+- No pick-up. Turns are relative and go on from the sound. Faders scale the way that is left, so the first step acts and both ends are reached.
+- A held loop pad lends all knobs to its level. Turning takes the press back and cancels the erase. A held page does the same for its dials.
+- CLEAR ALL: a tap up to 350 ms is undo; held, a touched control goes to its base and nothing is cleared. One gesture is one undo.
+- A keyboard is ours by its HELLO, not by its name.
+- The first loop fits the keyboard's tempo when its patterns play and we have nothing yet. The MC-420's tempo never follows it once a loop exists.
+- Bank A and the pads of bank B keep their places.
+- The keyboard learns whether a KO on USB has our clock (TIME, flag 16), so its MIDI jack never gives the KO a second one; otherwise it passes our time on from BEAT, steered by the earliest of sixteen messages instead of forwarding pulses that the radio delays by up to two intervals.
+- Nothing the MC-420 sends asks the keyboard to store anything. A keyboard that restarts gets the whole state with its new session and changes nothing here.
+
+**Rejected.** Loop length by hold and turn on the MC-420: it is for the keyboard's own patterns. Fader 3 with a fixed job: one loop's level is worth more, and it needs no pick-up.
+
+**Evidence.** test/play-grid, test/controller-profile, test/smkdee-link. Nothing of this has been played on a keyboard yet.

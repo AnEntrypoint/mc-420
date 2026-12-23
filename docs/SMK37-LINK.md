@@ -19,6 +19,8 @@ The keyboard sends raw controls and shows what it is told. What a control means 
 | 42 MODE | keyboard | mode, visiting |
 | 43 INPUT | keyboard | sequence, kind, id, value (dials: 64 plus steps) |
 | 44 RELEASE | keyboard | sequence: everything held is let go |
+| 43 TEMPO | keyboard | bpm × 10 (2), bit 0 its patterns or loops play, 0. On a change, with the first HELLO, each 10 s |
+| 46 PLACES | keyboard | places of faders 1 to 4. After HELLO and on each change to the MC-420's side. Moves nothing |
 | 45 REFRESH | keyboard | the state count did not match: send all state again |
 | 46 START | keyboard | 1: play from the next bar; 0: do not |
 
@@ -37,9 +39,9 @@ Keyboard frames always have four payload bytes, 11 bytes in all.
 
 `test/smk37-link/messages.txt` is a recorded conversation, copied unchanged from `test/mc420/messages.txt` there; so are `src/control/smk37_panel/smk37_panel.c` and `.h` (MIT) from `panel/`. Change them there, then copy. `test/smk37-link/run.sh` replays the keyboard's side and checks every action the MC-420 takes.
 
-## SMK-dee with the MC-420 link
+## A keyboard with the MC-420 link (first: our SMK-dee)
 
-The same frame, other rules. The controls stay ordinary MIDI; only colours and the side are messages. **The keyboard speaks first**, so an original SMK-dee never gets a byte of this.
+No part of this belongs to one firmware: whoever says HELLO with model 2 or 3 gets it, whatever its name is, and the layout below. The same frame, other rules. The controls stay ordinary MIDI; only colours and the side are messages. **The keyboard speaks first**, so an original SMK-dee never gets a byte of this.
 
 | type | from | payload |
 | --- | --- | --- |
@@ -53,7 +55,12 @@ The same frame, other rules. The controls stay ordinary MIDI; only colours and t
 - State: 0 the controls are the SMK's, 1 the MC-420's; bit 1: left for the untouched synth mode, which ends the session.
 - A HELLO with another session, or REFRESH, starts a new one: the count is 0 and all eight PADS frames follow. Otherwise only changed pads are sent, by radio one frame at a time and only when nothing else waits.
 - Pads are channel 10 on both sides. Keys, wheels and pedal are channel 13, knobs CC 20 to 35 and faders CC 70 to 77 channel 1, on the MC-420's side. A held key or a running arpeggio ends where it began, so channel 13 notes and pedal count on both sides.
-- Coming back, the first value of a knob or fader is only its place.
+- Coming back, the first value of a knob or fader is only its place, unless PLACES told it.
+- **Channel 16, on the MC-420's side only.** Notes, on and off: 64 LIVE, 67 68 69 the stations, 81 stop, or bring back what the last stop silenced, 88 tap tempo, 94 undo (held: back to base), 95 punch into the first empty loop or finish the one that records, 97 next station. A hold is 100 + page (101 DUB 2, 105 synth, 106 synth 2, 107 play dials) or 108, the station's second page: while it is down CC 20 to 35 turn that page.
+- Channel 16 CC 20 to 35: a turn, 64 + steps of 1/1024. CC 102 to 105 are a fader's low 7 bits, then CC 70 to 73 its high 7 bits. The pitch wheel counts with 14 bits. The channel 1 forms stay.
+- CC 20 to 27 are the eight fixed dials, 28 to 35 the station's.
+- TEMPO: the MC-420 takes it, silently, only while its keyboard plays, it has no loop, nobody shares its beat and nothing follows its clock; the first loop is then fitted to it. Otherwise the keyboard glides to TIME, at most 2 % a second.
+- BYE or silence releases everything held, with no action.
 - 3 s without the other's message, BYE or a lost link end the session. Without one the MC-420 treats the keyboard as an original SMK-dee.
 - Both sides replay `test/smkdee-link/messages.txt`.
 
@@ -63,14 +70,15 @@ HELLO state bit 2 says the keyboard has the screen: 4 on the SMK's side, 5 on th
 
 | type | payload |
 | --- | --- |
-| 10 TIME | flags (1 tempo valid, 2 beat shared with other devices, 4 a clock receiver such as the KO follows, 8 it runs), bpm × 10 (2), beats in the phrase (0 unknown), position in the phrase in 1/64 beat (2), save (0, 1 saving, 2 failed) |
+| 10 TIME | flags (1 tempo valid, 2 beat shared with other devices, 4 a clock receiver such as the KO follows, 8 it runs, 16 a KO on USB gets our clock: a jack to the same KO stays silent), bpm × 10 (2), beats in the phrase (0 unknown), position in the phrase in 1/64 beat (2), save (0, 1 saving, 2 failed) |
 | 11 LOOP | loop 0 to 19, state (0 empty, 1 records, 2 finishing, 3 plays, 4 muted), volume, length in 1/64 beat (2; 0 while recording), position in 1/64 beat (2; a recording's length so far) |
-| 12 NAME | slot, text. 0 to 7 dials, 8 to 10 faders 1 to 3, 16 to 31 the pads of bank B in note order, 32 the dials' page, 33 bank B's page, 34 the synth's sound |
-| 13 VALUES | first slot, then a value 0 to 127 for each slot from there |
+| 12 NAME | slot, text. 0 to 7 the fixed dials, or those of what is held; 40 to 47 the station's dials, 8 to 10 faders 1 to 3, 16 to 31 the pads of bank B in note order, 32 the dials' page, 33 bank B's page, 34 the synth's sound |
+| 13 VALUES | first slot, then a value 0 to 127 for each slot from there. Slot 7 (FORMANT) is neutral in the middle, slot 3 (HIGHPASS) is open at 0, slot 5 (LOWPASS) at 127 |
 | 14 HOLD | what (0 nothing, 1 erases a loop, 2 clears all), loop, held so far (2) and needed (2) in 10 ms. Said from 250 ms on, so a tap does not flash |
-| 15 UNDO | what SHIFT + CLEAR ALL brings back (0 nothing, 1 a loop, 2 clear all, 3 other), loop |
+| 15 UNDO | what undo brings back (0 nothing, 1 a loop, 2 clear all, 3 other), loop |
 | 16 METERS | first loop, then two loops a byte, loudness 0 to 7 each, low bits first |
 
+- 17 BEAT, only for a keyboard whose HELLO state has bit 3 (8: it passes our time on, for example by its jack): bpm × 1000 (3), beat mod 128 in 1/1024 beat (3) at the moment of sending, every 503 ms. Every message is late by up to one connection interval, or two when resent, never early: keep the earliest of the last sixteen and steer slowly towards it.
 - The keyboard carries beats and positions on with its own clock at the last bpm. A new TIME does not move the loops: they go on from where they were, at the new bpm. A position is said again only when the keyboard would be 1/32 beat off, at most four times a second.
 - Order: PADS, HOLD, a loop's new state, TIME, UNDO, VALUES, NAME, volumes and positions, METERS (at most five a second). By radio one frame in every second connection event at most, only when nothing else waits.
 - On the SMK's side VALUES, NAME and METERS wait and catch up on the MC-420's.

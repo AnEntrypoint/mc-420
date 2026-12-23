@@ -1,5 +1,5 @@
-#ifndef ALOOP_SMK_DEE_SCREEN_H
-#define ALOOP_SMK_DEE_SCREEN_H
+#ifndef ALOOP_KEYBOARD_SCREEN_H
+#define ALOOP_KEYBOARD_SCREEN_H
 
 #include <algorithm>
 #include <array>
@@ -11,23 +11,25 @@
 
 namespace aloop {
 
-enum class SmkDeeLoop : uint8_t { Empty, Records, Finishing, Plays, Muted };
-enum class SmkDeeHold : uint8_t { Nothing, ErasesLoop, ClearsAll };
-enum class SmkDeeUndo : uint8_t { Nothing, LoopErase, ClearAll, Other };
+enum class KeyboardLoop : uint8_t { Empty, Records, Finishing, Plays, Muted };
+enum class KeyboardHold : uint8_t { Nothing, ErasesLoop, ClearsAll };
+enum class KeyboardUndo : uint8_t { Nothing, LoopErase, ClearAll, Other };
 
-struct SmkDeeView {
+struct KeyboardView {
     static constexpr int kLoops = 20;
     static constexpr int kValues = 11;
+    static constexpr int kFirstStationDial = 40;
+    static constexpr int kStationDials = 8;
     static constexpr int kFirstPadName = 16;
     static constexpr int kDialPageName = 32;
     static constexpr int kPadPageName = 33;
     static constexpr int kSoundName = 34;
-    static constexpr int kNames = 35;
+    static constexpr int kNames = kFirstStationDial + kStationDials;
     static constexpr size_t kLongestName = 10;
-    enum Flag : uint8_t { kTempoValid = 1, kBeatShared = 2, kKoFollows = 4, kKoRuns = 8 };
+    enum Flag : uint8_t { kTempoValid = 1, kBeatShared = 2, kKoFollows = 4, kKoRuns = 8, kKoHasOurClock = 16 };
 
     struct Loop {
-        SmkDeeLoop state = SmkDeeLoop::Empty;
+        KeyboardLoop state = KeyboardLoop::Empty;
         uint8_t volume = 0;
         uint8_t loudness = 0;
         double beats = 0.0;
@@ -41,13 +43,14 @@ struct SmkDeeView {
     double phrasePosition = 0.0;
     uint8_t save = 0;
     std::array<Loop, kLoops> loops{};
-    std::array<uint8_t, kValues> values{};
+    std::array<uint8_t, kNames> values{};
     std::array<std::array<char, kLongestName + 1>, kNames> names{};
-    SmkDeeHold hold = SmkDeeHold::Nothing;
+    static constexpr bool isNamed(int slot) { return slot < kValues || (slot >= kFirstPadName && slot <= kSoundName) || slot >= kFirstStationDial; }
+    KeyboardHold hold = KeyboardHold::Nothing;
     uint8_t heldLoop = 0;
     int64_t heldMicros = 0;
     int64_t holdNeedsMicros = 0;
-    SmkDeeUndo undo = SmkDeeUndo::Nothing;
+    KeyboardUndo undo = KeyboardUndo::Nothing;
     uint8_t undoLoop = 0;
 
     void name(int slot, const char* text) {
@@ -58,7 +61,7 @@ struct SmkDeeView {
     }
 };
 
-class SmkDeeScreen {
+class KeyboardScreen {
 public:
     static constexpr double kMayBeOffBeats = 1.0 / 32.0;
     static constexpr int64_t kPositionRestsMicros = 250000;
@@ -68,11 +71,11 @@ public:
     static constexpr int kIntervalsPerFrame = 2;
     static constexpr size_t kLargestFrame = 28;
 
-    void forget() { *this = SmkDeeScreen(); }
+    void forget() { *this = KeyboardScreen(); }
     int64_t nextFrameAtMicros() const { return nextFrameAtMicros_; }
 
     template <class Send>
-    int64_t serve(const SmkDeeView& view, bool everything, int64_t nowMicros, int64_t intervalMicros, Send&& send) {
+    int64_t serve(const KeyboardView& view, bool everything, int64_t nowMicros, int64_t intervalMicros, Send&& send) {
         if (nowMicros < nextFrameAtMicros_) return nextFrameAtMicros_;
         Frame frame;
         if (!next(view, everything, nowMicros, frame)) return nowMicros + kLookAgainMicros;
@@ -110,15 +113,15 @@ private:
 
     double keyboardBeats(int64_t at) const { return beats_ + (double)(at - beatsAtMicros_) * (double)bpm10_ / 600e6; }
 
-    bool next(const SmkDeeView& v, bool everything, int64_t now, Frame& f) {
+    bool next(const KeyboardView& v, bool everything, int64_t now, Frame& f) {
         if (!timeKnown_) return timeChanged(v, now, f);
         if (holdChanged(v, f) || loopChanged(v, now, LoopNews::State, f) || timeChanged(v, now, f) || undoChanged(v, f)) return true;
         if (everything && (valuesChanged(v, now, f) || nameChanged(v, f))) return true;
         return loopChanged(v, now, LoopNews::Rest, f) || (everything && metersChanged(v, now, f));
     }
 
-    bool holdChanged(const SmkDeeView& v, Frame& f) {
-        if (holdKnown_ && hold_ == v.hold && (v.hold != SmkDeeHold::ErasesLoop || heldLoop_ == v.heldLoop)) return false;
+    bool holdChanged(const KeyboardView& v, Frame& f) {
+        if (holdKnown_ && hold_ == v.hold && (v.hold != KeyboardHold::ErasesLoop || heldLoop_ == v.heldLoop)) return false;
         holdKnown_ = true;
         hold_ = v.hold;
         heldLoop_ = v.heldLoop;
@@ -131,19 +134,19 @@ private:
     }
 
     enum class LoopNews : uint8_t { State, Rest };
-    bool loopChanged(const SmkDeeView& v, int64_t now, LoopNews news, Frame& f) {
-        for (int turn = 0; turn < SmkDeeView::kLoops; turn++) {
-            const int n = (nextLoop_ + turn) % SmkDeeView::kLoops;
-            const SmkDeeView::Loop& loop = v.loops[(size_t)n];
+    bool loopChanged(const KeyboardView& v, int64_t now, LoopNews news, Frame& f) {
+        for (int turn = 0; turn < KeyboardView::kLoops; turn++) {
+            const int n = (nextLoop_ + turn) % KeyboardView::kLoops;
+            const KeyboardView::Loop& loop = v.loops[(size_t)n];
             ShownLoop& shown = loops_[(size_t)n];
-            const bool runs = loop.state != SmkDeeLoop::Empty && (loop.beats > 0.0 || loop.state == SmkDeeLoop::Records);
+            const bool runs = loop.state != KeyboardLoop::Empty && (loop.beats > 0.0 || loop.state == KeyboardLoop::Records);
             const double shownAt = wrapped(shown.position + keyboardBeats(now) - shown.atBeats, loop.beats);
             const bool newState = !shown.known || shown.loop.state != loop.state;
             const bool differs = !(shown.loop == loop) && now - shown.atMicros >= kVolumeRestsMicros;
             const bool drifted = runs && bpm10_ > 0 && now - shown.atMicros >= kPositionRestsMicros && isOff(shownAt, loop.position, loop.beats);
             if (news == LoopNews::State ? !newState : !differs && !drifted) continue;
             shown = { true, loop, loop.position, keyboardBeats(now), now };
-            nextLoop_ = (n + 1) % SmkDeeView::kLoops;
+            nextLoop_ = (n + 1) % KeyboardView::kLoops;
             f.add(kLoop);
             f.add((uint8_t)n);
             f.add((uint8_t)loop.state);
@@ -155,8 +158,8 @@ private:
         return false;
     }
 
-    bool timeChanged(const SmkDeeView& v, int64_t now, Frame& f) {
-        const bool valid = v.flags & SmkDeeView::kTempoValid;
+    bool timeChanged(const KeyboardView& v, int64_t now, Frame& f) {
+        const bool valid = v.flags & KeyboardView::kTempoValid;
         const int beats = valid && v.phraseBeats <= 127 ? v.phraseBeats : 0;
         const double bpm10 = valid ? v.bpm * 10.0 : 0.0;
         const double shownAt = wrapped(phrasePosition_ + keyboardBeats(now) - phraseAtBeats_, beats);
@@ -181,7 +184,7 @@ private:
         return true;
     }
 
-    bool undoChanged(const SmkDeeView& v, Frame& f) {
+    bool undoChanged(const KeyboardView& v, Frame& f) {
         if (undoKnown_ && undo_ == v.undo && undoLoop_ == v.undoLoop) return false;
         undoKnown_ = true;
         undo_ = v.undo;
@@ -192,25 +195,27 @@ private:
         return true;
     }
 
-    bool valuesChanged(const SmkDeeView& v, int64_t now, Frame& f) {
+    bool valuesChanged(const KeyboardView& v, int64_t now, Frame& f) {
         if (now - valuesAtMicros_ < kValuesRestMicros) return false;
-        int first = 0, last = SmkDeeView::kValues - 1;
-        while (first <= last && valuesKnown_ && values_[(size_t)first] == v.values[(size_t)first]) first++;
-        while (last > first && valuesKnown_ && values_[(size_t)last] == v.values[(size_t)last]) last--;
+        return valueChanged(v, 0, KeyboardView::kValues, valuesKnown_, now, f) || valueChanged(v, KeyboardView::kFirstStationDial, KeyboardView::kStationDials, stationValuesKnown_, now, f);
+    }
+
+    bool valueChanged(const KeyboardView& v, int from, int count, bool& known, int64_t now, Frame& f) {
+        int first = from, last = from + count - 1;
+        while (first <= last && known && values_[(size_t)first] == v.values[(size_t)first]) first++;
+        while (last > first && known && values_[(size_t)last] == v.values[(size_t)last]) last--;
         if (first > last) return false;
         f.add(kValuesType);
         f.add((uint8_t)first);
-        for (int slot = first; slot <= last; slot++) f.add(v.values[(size_t)slot]);
-        values_ = v.values;
+        for (int slot = first; slot <= last; slot++) f.add(values_[(size_t)slot] = v.values[(size_t)slot]);
         valuesAtMicros_ = now;
-        valuesKnown_ = true;
+        known = true;
         return true;
     }
 
-    bool nameChanged(const SmkDeeView& v, Frame& f) {
+    bool nameChanged(const KeyboardView& v, Frame& f) {
         for (size_t slot = 0; slot < v.names.size(); slot++) {
-            const bool isUsed = slot < SmkDeeView::kValues || slot >= SmkDeeView::kFirstPadName;
-            if (!isUsed || (nameKnown_[slot] && names_[slot] == v.names[slot])) continue;
+            if (!KeyboardView::isNamed((int)slot) || (nameKnown_[slot] && names_[slot] == v.names[slot])) continue;
             nameKnown_[slot] = true;
             names_[slot] = v.names[slot];
             f.add(kName);
@@ -221,9 +226,9 @@ private:
         return false;
     }
 
-    bool metersChanged(const SmkDeeView& v, int64_t now, Frame& f) {
+    bool metersChanged(const KeyboardView& v, int64_t now, Frame& f) {
         if (now - metersAtMicros_ < kMetersRestMicros) return false;
-        std::array<uint8_t, SmkDeeView::kLoops / 2> pairs;
+        std::array<uint8_t, KeyboardView::kLoops / 2> pairs;
         for (size_t p = 0; p < pairs.size(); p++) pairs[p] = (uint8_t)((v.loops[2 * p].loudness & 7) | (v.loops[2 * p + 1].loudness & 7) << 3);
         if (metersKnown_ && pairs == meters_) return false;
         size_t first = 0, last = pairs.size() - 1;
@@ -240,7 +245,7 @@ private:
 
     struct ShownLoop {
         bool known = false;
-        SmkDeeView::Loop loop{};
+        KeyboardView::Loop loop{};
         double position = 0.0;
         double atBeats = 0.0;
         int64_t atMicros = kLongAgo;
@@ -257,22 +262,23 @@ private:
     int phraseBeats_ = 0;
     uint8_t flags_ = 0;
     uint8_t save_ = 0;
-    std::array<ShownLoop, SmkDeeView::kLoops> loops_{};
+    std::array<ShownLoop, KeyboardView::kLoops> loops_{};
     int nextLoop_ = 0;
     bool holdKnown_ = false;
-    SmkDeeHold hold_ = SmkDeeHold::Nothing;
+    KeyboardHold hold_ = KeyboardHold::Nothing;
     uint8_t heldLoop_ = 0;
     bool undoKnown_ = false;
-    SmkDeeUndo undo_ = SmkDeeUndo::Nothing;
+    KeyboardUndo undo_ = KeyboardUndo::Nothing;
     uint8_t undoLoop_ = 0;
     bool valuesKnown_ = false;
     int64_t valuesAtMicros_ = kLongAgo;
-    std::array<uint8_t, SmkDeeView::kValues> values_{};
-    std::array<bool, SmkDeeView::kNames> nameKnown_{};
-    std::array<std::array<char, SmkDeeView::kLongestName + 1>, SmkDeeView::kNames> names_{};
+    bool stationValuesKnown_ = false;
+    std::array<uint8_t, KeyboardView::kNames> values_{};
+    std::array<bool, KeyboardView::kNames> nameKnown_{};
+    std::array<std::array<char, KeyboardView::kLongestName + 1>, KeyboardView::kNames> names_{};
     bool metersKnown_ = false;
     int64_t metersAtMicros_ = kLongAgo;
-    std::array<uint8_t, SmkDeeView::kLoops / 2> meters_{};
+    std::array<uint8_t, KeyboardView::kLoops / 2> meters_{};
 };
 
 }

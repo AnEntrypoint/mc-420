@@ -23,6 +23,7 @@ public:
     static constexpr uint8_t kKeysChannelAtPowerOn = 0;
     static constexpr uint8_t kPadsChannel = 9;
     static constexpr uint8_t kFirstChannelOnlyKeysUse = 12;
+    static constexpr uint8_t kFunctionsChannel = 15;
     static constexpr uint8_t kFirstKnobCc = 20;
     static constexpr uint8_t kLastKnobCc = 35;
     static constexpr uint8_t kFirstFaderCc = 70;
@@ -139,7 +140,7 @@ private:
             m_held[channel].reset(note);
             return held;
         }
-        if (channel != kPadsChannel && channel != kFirstChannelOnlyKeysUse) return false;
+        if (channel == kFunctionsChannel ? !m_controlsPlayUs : channel != kPadsChannel && channel != kFirstChannelOnlyKeysUse) return false;
         m_held[channel].set(note);
         return true;
     }

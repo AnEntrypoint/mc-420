@@ -974,6 +974,142 @@ void aRecordingOutlivesTheKeyboard() {
     }
 }
 
+void onePressDoesIt() {
+    Desk d;
+    d.via = nullptr;
+    d.tap(kApcPunchNote);
+    d.wait(1900);
+    check(d.grid->looperRecording(0), "PUNCH records into the first empty loop at the press");
+    d.tap(kApcPunchNote);
+    d.wait(50);
+    check(!d.grid->looperRecording(0) && d.grid->looperHasContent(0), "and finishes it with the next");
+    d.tap(kApcPunchNote);
+    check(d.grid->looperRecording(1) && d.grid->looperPlaying(0), "the third punches into the next loop while the first plays on");
+    d.wait(1900);
+    d.tap(kApcLooperNote(1));
+    check(!d.grid->looperRecording(1), "the loop's own pad finishes it as well");
+    d.down(kApcLooperNote(0));
+    d.wait(1200);
+    d.up(kApcLooperNote(0));
+    keptLoops().erased.store(1u);
+    check(!d.grid->looperHasContent(0) && d.grid->newestUndo() == ApcGrid::Undoable::LoopErase && d.grid->erasedLooper() == 0, "a held pad erases");
+    d.tap(kApcUndoNote);
+    check(d.grid->looperHasContent(0) && d.grid->looperPlaying(0), "one press on UNDO brings the loop back as it was");
+    keptLoops().erased.store(0);
+}
+
+void aRunningPartnerKeepsItsTempo() {
+    for (const bool partner : { false, true }) {
+        Desk d;
+        d.via = nullptr;
+        d.grid->partnerKeepsTempo(partner);
+        d.recordLoop(0, 1900);
+        const float bpm = d.params->get("cmd/recorded_bpm"), beats = d.params->get("cmd/recorded_beats");
+        check(partner ? std::fabs(bpm - 120.0f) < 0.01f && beats == 4.0f : bpm > 122.0f, partner ? "a first loop fits the tempo of the keyboard that plays" : "without one the first loop sets the tempo");
+    }
+}
+
+void theFixedDialsNeverChangePlace() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const auto turn = [&](int first, int dial, int steps) { d.send(kControlChange, kApcPadChannel, first + dial, kDialTurnCentre + steps); };
+    for (const int bank : { kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx }) {
+        d.tap(bank);
+        const float before = ps.get("fx/reverb");
+        turn(kApcPlayedDialTurnFirstCc, 0, 5);
+        check(ps.get("fx/reverb") > before + 0.07f, "knob 1 is the reverb on every page");
+    }
+    turn(kApcPlayedDialFineFirstCc, 2, 1);
+    check(std::fabs(ps.get("fx/time") - 0.5f - kFineDialTurn) < 1e-5f, "a fine step moves the time by a 1024th");
+    turn(kApcPlayedDialTurnFirstCc, 3, 40);
+    check(ps.get("fx/hp") > 0.2f && ps.get("fx/lp") == 1.0f, "knob 4 is the high-pass");
+    turn(kApcPlayedDialTurnFirstCc, 4, 20);
+    check(ps.get("fx/lpres") > 0.1f, "knob 5 is the resonance");
+    turn(kApcPlayedDialTurnFirstCc, 5, -40);
+    check(ps.get("fx/lp") < 0.8f && ps.get("fx/hp") > 0.2f, "knob 6 is the low-pass and leaves the high-pass alone");
+    d.grid->beginBackToBase();
+    d.grid->playedDialToBase(3, ps, nullptr, nullptr);
+    d.grid->bankToBase(kApcBtnDubFx, ps, nullptr, nullptr);
+    check(ps.get("fx/hp") == 0.0f && ps.get("fx/reverb") == 0.0f && ps.get("fx/time") == 0.5f && ps.get("fx/lp") == 1.0f, "back to base");
+    d.tap(kApcUndoNote);
+    check(ps.get("fx/hp") > 0.2f && ps.get("fx/reverb") > 0.2f, "one undo brings all of them back");
+}
+
+void fadersNeedNoCatch() {
+    Desk d;
+    d.via = nullptr;
+    ParamStore& ps = *d.params;
+    d.recordLoop(0, 1900);
+    d.wait(100);
+    const uint8_t places[] = { 0, 40, 0, 0 };
+    d.grid->fadersAreOf(1);
+    d.grid->faderPlacesAre(1, places);
+    const auto volume = [&] { return ps.get("looper0/vol"); };
+    check(volume() == 1.0f, "telling where a fader stands moves nothing");
+    d.grid->onAllLoopsVolume(39, ps);
+    check(volume() < 0.99f && volume() > 0.95f, "the first move acts at once, without a jump");
+    float last = volume(), largest = 0.0f;
+    for (int v = 38; v >= 0; v--) {
+        d.grid->onAllLoopsVolume((uint8_t)v, ps);
+        largest = std::max(largest, last - volume());
+        last = volume();
+    }
+    check(last == 0.0f && largest < 0.03f, "it closes the difference on the way and reaches the end");
+    for (int v = 1; v < 128; v++) d.grid->onAllLoopsVolume((uint8_t)v, ps);
+    check(volume() == 1.0f, "and the other end");
+    d.grid->nextMoveIsFinerBy(64);
+    d.grid->onAllLoopsVolume(126, ps);
+    check(volume() < 1.0f && volume() > 126.0f / 127.0f, "a finer place lies between two steps");
+    d.grid->nextMoveIsFinerBy(0);
+    d.grid->fadersAreOf(0);
+}
+
+void aHoldLendsTheKnobsAndGivesThemBack() {
+    Desk d;
+    d.via = nullptr;
+    ParamStore& ps = *d.params;
+    const auto turn = [&](int dial, int steps) { d.send(kControlChange, kApcPadChannel, kApcPlayedDialTurnFirstCc + dial, kDialTurnCentre + steps); };
+    d.down(kApcHoldPageFirstNote + (int)SoundBank::DubShift);
+    turn(0, 30);
+    check(ps.get("fx/dubgate/amt") > 0.2f && ps.get("fx/reverb") == 0.0f, "a held page takes knob 1");
+    d.up(kApcHoldPageFirstNote + (int)SoundBank::DubShift);
+    turn(0, 30);
+    check(ps.get("fx/dubgate/amt") < 0.25f && ps.get("fx/reverb") > 0.2f, "let go, knob 1 is the reverb again and nothing jumped");
+    d.recordLoop(0, 1900);
+    d.wait(300);
+    d.down(kApcLooperNote(0));
+    check(!d.grid->looperPlaying(0), "a loop's pad mutes at the press");
+    turn(4, -20);
+    check(d.grid->looperPlaying(0) && ps.get("looper0/vol") < 0.86f, "a knob turned while it is held is that loop's level, and the press was no tap");
+    d.wait(2500);
+    turn(4, -5);
+    d.up(kApcLooperNote(0));
+    check(d.grid->looperHasContent(0) && d.grid->looperPlaying(0) && ps.get("fx/lpres") == 0.0f, "however long, it erases nothing and turns nothing else");
+    turn(4, 20);
+    check(ps.get("fx/lpres") > 0.1f, "afterwards the knob is the resonance again");
+}
+
+void stopAlsoBringsBack() {
+    Desk d;
+    d.via = nullptr;
+    for (int lp = 0; lp < 3; lp++) { d.recordLoop(lp, 1900); d.wait(300); }
+    d.tap(kApcLooperNote(1));
+    check(!d.grid->looperPlaying(1), "loop 2 is muted");
+    d.tap(kApcStopOrPlayNote);
+    check(!d.grid->looperPlaying(0) && !d.grid->looperPlaying(2) && d.loopsIntact(0b111), "stop silences all and keeps them");
+    d.tap(kApcStopOrPlayNote);
+    check(d.grid->looperPlaying(0) && !d.grid->looperPlaying(1) && d.grid->looperPlaying(2), "the next press brings back what was playing, not what was muted");
+}
+
+void theKeysSimplySound() {
+    using C = ApcGrid::KeyChoice;
+    check(ApcGrid::synthTakesKey(C{ false, true, true, false, false }), "keys of the SMK sound at once");
+    check(!ApcGrid::synthTakesKey(C{ false, true, true, false, true }), "a key with a sample plays the sample");
+    check(!ApcGrid::synthTakesKey(C{ false, true, true, true, false }), "LIVE makes keys bend the input");
+    check(!ApcGrid::synthTakesKey(C{ false, false, true, false, false }), "other keyboards stay as they are");
+    check(ApcGrid::synthTakesKey(C{ true, false, true, true, true }), "a synth that is switched on takes every key");
+}
+
 int main() {
     samplePoolConfigure(256u << 20);
     theSurfaceShowsWhatItDoes();
@@ -995,6 +1131,13 @@ int main() {
     keybedNoteOffsFollowTheirNoteOn();
     aLostKeyboardErasesNothing();
     aRecordingOutlivesTheKeyboard();
+    onePressDoesIt();
+    aRunningPartnerKeepsItsTempo();
+    theKeysSimplySound();
+    stopAlsoBringsBack();
+    aHoldLendsTheKnobsAndGivesThemBack();
+    theFixedDialsNeverChangePlace();
+    fadersNeedNoCatch();
     theBalanceOutlivesSilence();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
     return failures ? 1 : 0;
