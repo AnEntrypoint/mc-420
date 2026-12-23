@@ -1350,7 +1350,7 @@ static void* worker(void*) {
                     framesTimed += r;
                 }
                 for (int c = 0; c < aloop::kLevelledInputs; c++) {
-                    const float dial = g_params ? g_params->getBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
+                    const float dial = g_params ? g_params->heardBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
                     inputLevels.aimAt(c, dial);
                 }
                 if (dropCap > 0) {
@@ -1462,13 +1462,13 @@ static void* worker(void*) {
                         store->releaseAdopted();
                     }
                 }
-                for (auto& rc : resolvedControls) *rc.zone = g_params->getBySlot(rc.slot);
+                for (auto& rc : resolvedControls) *rc.zone = g_params->heardBySlot(rc.slot);
                 looperDesk.beginBlock(loopEngine, N, looperCommands(), [&](int64_t pressRawMicros) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
                 });
                 armLeads.take(looperDesk, recordFirstMicros, g_cfg.sampleRate, N);
                 for (int k = 0; k < aloop::kMixControlCount; k++)
-                    if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->getBySlot(mixControlSlot[k]);
+                    if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->heardBySlot(mixControlSlot[k]);
                 g_sampler->setDrumLevel(mixDials.drums);
                 if (fromTopSlot >= 0) fromTheTop.hear(g_params->getBySlot(fromTopSlot));
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
@@ -1495,7 +1495,7 @@ static void* worker(void*) {
                     holdConstant(xposeGateBuf[v], g_params->getBySlot(xposeGateSlot[v]));
                 }
                 holdConstant(freeXposeBuf, monitorFoldVal > 0.5f ? 1.0f : 0.0f);
-                const aloop::PitchDial::Shift shift = pitchDial.turn(g_params->getBySlot(pitchSlot), g_params->getBySlot(pitchbendEngagedSlot) > 0.5f, g_params->getBySlot(pitchbendSlot));
+                const aloop::PitchDial::Shift shift = pitchDial.turn(g_params->heardBySlot(pitchSlot), g_params->getBySlot(pitchbendEngagedSlot) > 0.5f, g_params->getBySlot(pitchbendSlot));
                 if (semisZone) *semisZone = shift.semitones;
                 if (engagedZone) *engagedZone = shift.runs ? 1.0f : 0.0f;
                 if (divZone) *divZone = microrepeatDivVal;
