@@ -79,6 +79,16 @@ setup nonsense pi4
 run prepare >/dev/null
 grep -qx 'name=usb' "$T/run/audio-setup" && pass "an unknown setup name falls back to usb" || fail "unknown name did not fall back"
 
+setup pcm5102 pi4
+printf 'token = kept' > "$T/aloop.conf"
+run prepare >/dev/null
+grep -qx 'token = kept' "$T/aloop.conf" && grep -qx '\[audio\]' "$T/aloop.conf" && grep -qx 'instrument_device_match = snd_rpi_hifiberry_dac' "$T/aloop.conf" \
+  && pass "a config without a final newline keeps its last setting and gets the new one" || fail "the last line and the new setting were joined"
+
+for conf in "$REPO"/config/*.conf; do
+  [ -z "$(tail -c 1 "$conf")" ] && pass "$(basename "$conf") ends with a newline, so a setting appended to it stands alone" || fail "$(basename "$conf") has no final newline"
+done
+
 [ "$(TABLE="$T/table" sh "$SCRIPT" config-lines onboard-jack)" = "dtparam=audio=on" ] && pass "config-lines gives dtparam lines" || fail "config-lines for onboard-jack"
 rows=0
 for name in $(awk -F'|' 'NR > 1 { print $1 }' "$REPO/config/audio-setups.conf"); do

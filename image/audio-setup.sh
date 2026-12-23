@@ -131,7 +131,7 @@ point_aloop_at_card() {
     elif grep -q '^\[audio\]' "$CONF"; then
         sed -i "/^\[audio\]/a instrument_device_match = $_card" "$CONF"
     else
-        printf '[audio]\ninstrument_device_match = %s\n' "$_card" >> "$CONF"
+        printf '\n[audio]\ninstrument_device_match = %s\n' "$_card" >> "$CONF"
     fi
     log "aloop opens the card matching '$_card'"
 }
