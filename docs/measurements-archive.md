@@ -2188,3 +2188,38 @@ Cause in the SMK-dee 1.6.1 source, by reading: `hw_rx_service` sets `rx_seen` be
 Later the same day on a96cc7bc: disconnected before the restart, the keyboard was back 1.4 s after the sound. After the Pi's radio was switched off without a goodbye for 5 s it was not: silent to the Pi for over 7 minutes, through a second radio-off of 30 s and a restart of the sound, and to a second listener for the last 3 of them. Nothing a normal controller can send ends that link: the keyboard takes only packets on its old access address, channel hops and encryption counter, and those went with the radio. A shorter supervision timeout does not help, since every event may count as heard, and makes our side leave sooner. Our timeout stays 1 s: 625c7662 raised it to 3 s, which was taken back the same day (owner), because no test shows a gap that 3 s saves and 1 s loses, while a held note would hang for up to 3 s. A keyboard that lengthens it is asked back to 1 s each time (test/ble-midi, simulated controller). In 58 minutes of play the longest pause between packets was 75 ms.
 
 The Scarlett session (clicks on erase, clear and undo, round trip by sound) stopped after 38 s, before its first erase, because real notes arrived. The radio-off takes have not run.
+
+<a id="ko-start-three-ways-pi4-2026-12-23"></a>
+## The KO starts with the first loop: three ways, netbooted Pi 4, 2026-12-23 (archive#ko-start-three-ways-pi4-2026-12-23)
+
+Image 7aeca76a (aloop binary acc80385), EP-40 on input 2, Scarlett input 1, nine first loops of 8 beats at 104, 118 and 131 bpm, `tools/audio/ko-start-take.cjs` and `ko-start-analyze.py`. Each kick is compared with the same kick one loop later. The pattern is a kick on every beat.
+
+| way | first kick late, ms (three takes) | kicks from the second beat, ms |
+| --- | --- | --- |
+| Start at the press, 24 ms made up over one beat | 39, 35, 59 | -1.9 to +2.3 |
+| Start at the press, made up in four pulses | 39, 63, 28 | -1.0 to +0.6 |
+| next beat, by Song Position and Continue | 37, 46, 24 | -2.1 to +2.0 |
+
+The scatter of 1 to 2 ms is there in every beat of the loop, long after each way has caught up, so it does not tell the ways apart.
+
+The KO stood still only before the first of the nine; in the others it was still playing from the loop before, so the first kick of those rows is partly the old pattern. 0 xruns, 0 silent gaps. `start_late_us` read 23.3 to 36.5 ms: the Start itself leaves that long after its planned place. The Song Position way is not proven, because every beat of the pattern sounds alike.
+
+<a id="pi4-clicks-load-heat-2026-12-23"></a>
+## Restart, clicks, load and heat, netbooted Pi 4, 2026-12-23 (archive#pi4-clicks-load-heat-2026-12-23)
+
+Same image. Restart: telemetry back 34.9 s after the command (a96cc7bc: 42.0 s), aloop started 10.1 s after the kernel (16.4 s), first audio block at 10.8 s (16.6 s), no failed firmware.
+
+Clicks with the synth at its defaults, loops at -20.3 dBFS RMS, silence at -62.9: 0 in 32 (8 each of erase, undo of erase, clear, undo of clear), 0 xruns.
+
+Load and heat: four loops, six held notes, every part of BUILD and CLOUD running (levels in docs/BENCH.md), five minutes.
+
+| read | idle median / 95th / worst | load median / 95th / worst |
+| --- | --- | --- |
+| core 1 busy, % | 4.0 / 4.0 / 5.0 | 8.9 / 9.9 / 10.9 |
+| core 3 busy, % | 0 / 0 / 0 | 17.8 / 19.0 / 20.0 |
+| temperature, C | 53.1 / 54.0 / 54.0 | 54.0 / 54.5 / 55.5 |
+| ARM clock measured, MHz | 1500 | 1500 |
+| late synth blocks, voices shed, xruns | 0 | 0 |
+| silent USB gaps | 0 | 1 |
+
+No throttling. The phase after the load was not measured: the put-back turned the dials of the wrong page and ended the run (fixed since).

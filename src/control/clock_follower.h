@@ -32,8 +32,7 @@ struct ClockTimeline {
 
 class ClockFollower {
 public:
-    enum class Send { Nothing, Tick, RestartAndTick, JoinAndTick, StopAndTick };
-    enum class Join { AtThePressThenFast, AtThePressThenOverABeat, OnTheNextBeatInPlace };
+    enum class Send { Nothing, Tick, RestartAndTick, StopAndTick };
     enum class Transport { Stopped, OnTheNextBar, WithTheFirstLoop };
 
     static constexpr double kFastestInterval = 2.0 / 3.0;
@@ -43,11 +42,9 @@ public:
     static constexpr double kSameGridPulses = 1.0;
     static constexpr double kSameTempoBpm = 0.02;
     static constexpr double kStillOnTheTopMicros = 15000.0;
-    static constexpr int kPulsesPerSixteenth = kClockPulsesPerBeat / 4;
     static constexpr int64_t kEchoOfOurStartMicros = 250000;
 
     void setLeadMicros(int64_t leadMicros) { m_leadMicros = leadMicros; }
-    void setJoin(Join join) { m_join = join; }
 
     int64_t deadline(const ClockTimeline& line, int64_t now) {
         if (!m_primed) prime(line, now);
@@ -72,10 +69,7 @@ public:
         const bool wantsStart = m_playing ? !m_aligned && !m_startedByHand : mayStart;
         if (!wantsStart) return Send::Tick;
         if (!m_playing && wanted == Transport::OnTheNextBar) return floorMod(m_next, kBarPulses) == 0 ? Send::RestartAndTick : Send::Tick;
-        const int64_t place = floorMod(m_next, m_line.topPulses());
-        if (place == 0) return Send::RestartAndTick;
-        if (m_join == Join::OnTheNextBeatInPlace) return place % kClockPulsesPerBeat == 0 ? Send::JoinAndTick : Send::Tick;
-        return place % kBarPulses == 0 ? Send::RestartAndTick : Send::Tick;
+        return floorMod(m_next, m_line.topPulses()) % kBarPulses == 0 ? Send::RestartAndTick : Send::Tick;
     }
 
     void startedOnTheDevice(int64_t now) {
@@ -86,17 +80,15 @@ public:
 
     void stoppedOnTheDevice() { m_startedByHand = false; }
 
-    int sixteenthsIntoTheLoop() const { return (int)(floorMod(m_next, m_line.topPulses()) / kPulsesPerSixteenth); }
-
     void sent(Send what, int64_t now) {
         const double late = (double)now - dueMicros(m_line, m_next);
         if (late < kCaughtUpMicros) m_fastest = kFastestInterval;
-        if (what == Send::RestartAndTick || what == Send::JoinAndTick) {
-            if (m_join == Join::AtThePressThenOverABeat) m_fastest = std::clamp(1.0 - late / m_line.pulseMicros() / kClockPulsesPerBeat, kFastestInterval, 1.0);
+        if (what == Send::RestartAndTick) {
+            m_fastest = std::clamp(1.0 - late / m_line.pulseMicros() / kClockPulsesPerBeat, kFastestInterval, 1.0);
             m_playing = true;
             m_aligned = true;
             m_startedByHand = false;
-            m_startPulse = what == Send::JoinAndTick ? m_next - floorMod(m_next, m_line.topPulses()) : m_next;
+            m_startPulse = m_next;
             m_startedMicros = now;
             m_startLateMicros = (int64_t)late;
             m_restarts++;
@@ -138,9 +130,8 @@ private:
         m_startPulse += wholeTops;
     }
 
-    bool startsAtOnce(const ClockTimeline& line, int64_t now, int64_t top) const {
-        const double from = m_join == Join::OnTheNextBeatInPlace ? dueMicros(line, top) : line.microsOfPulse((double)top);
-        return (double)now - from <= kStillOnTheTopMicros;
+    static bool startsAtOnce(const ClockTimeline& line, int64_t now, int64_t top) {
+        return (double)now - line.microsOfPulse((double)top) <= kStillOnTheTopMicros;
     }
 
     void relocate(const ClockTimeline& line, int64_t now) {
@@ -152,7 +143,6 @@ private:
     }
 
     ClockTimeline m_line;
-    Join     m_join = Join::AtThePressThenOverABeat;
     double   m_fastest = kFastestInterval;
     bool     m_primed = false;
     bool     m_startedByHand = false;
