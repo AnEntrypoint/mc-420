@@ -10,7 +10,10 @@ on:
       - 'src/control/clock_follower.h'
       - 'src/main.cpp'
       - 'src/control/midi.cpp'
+      - 'src/control/keyboard_*.h'
+      - 'src/control/apc_grid.*'
       - 'tools/ko-sync/**'
+      - 'tools/lab-keyboard/**'
       - 'test/link-bridge/**'
       - '.github/workflows/wifi-clock.yml'
 
@@ -73,6 +76,14 @@ jobs:
           { echo '### KO clock beside a linked keyboard'; echo; sed 's/^/    /' keyboard.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
+      - name: A keyboard made from the link's document plays this MC-420 over a good and a poor link, with drops and restarts
+        if: always()
+        run: |
+          code=0
+          tools/ci-image/run.sh "sh tools/lab-keyboard/joint.sh $RUNNER_TEMP/build/aloop $PWD/build/joint" > joint.txt 2>&1 || code=$?
+          { echo '### Both machines together'; echo; sed 's/^/    /' joint.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -80,6 +91,9 @@ jobs:
           path: |
             wifi.txt
             keyboard.txt
+            joint.txt
+            build/joint/*.txt
+            build/joint/*/aloop.log
             build/keyboard/*.txt
             build/keyboard/*/aloop.log
             build/keyboard/*/bytes.log

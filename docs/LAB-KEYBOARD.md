@@ -27,5 +27,10 @@ and a link can drop, but no single packet goes missing.
 
 It plays the same loops as the player's own keyboard. On a device somebody plays, it is not used.
 
+`joint.py` is a whole keyboard, `reference_keyboard.py`, written from docs/SMK37-LINK.md alone. It plays takes, mutes, erases, undo and random gestures over a
+good and a poor link, loses the link in a take, restarts the keyboard and the MC-420, and compares its screen with the engine's status. It prints the
+time from a press to its light. `joint.sh` runs it in Actions against the real program on simulated sound cards (`wifi-clock.yml`). On a device it
+stops at once if there are loops.
+
 `lab_link.py` plays lines of `milliseconds hex` and counts the messages, packets and bytes that come back, by kind, and the time from a message to
 the first light or screen message after it. `test/lab-keyboard` tests the door, the token, split frames and a lost link over real sockets.
