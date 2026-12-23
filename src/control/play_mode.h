@@ -73,13 +73,7 @@ public:
         return PlayModePress::Change;
     }
 
-    void pressParameters(unsigned nowMs) {
-        m_parametersTap.press(nowMs);
-        m_page = !m_page;
-    }
-    bool parametersClearDue(unsigned nowMs) { return m_parametersTap.due(nowMs); }
-    unsigned msUntilParametersClear(unsigned nowMs) const { return m_parametersTap.msUntilDue(nowMs); }
-    void forgetParametersTaps() { m_parametersTap.forget(); }
+    void pressParameters() { m_page = !m_page; }
 
     int page(bool patternExists) const {
         if (m_mode == PlayMode::Repeat) return kArpPage;
@@ -107,7 +101,6 @@ public:
 private:
     PlayMode m_mode = PlayMode::Free;
     bool m_page = false;
-    DeliberateDoubleTap m_parametersTap;
 };
 
 }

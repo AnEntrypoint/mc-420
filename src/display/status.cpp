@@ -24,7 +24,7 @@ void setAlert(DisplayStatus& s, AlertLevel level, const char* text) {
 }
 }
 
-constexpr size_t kDisplayStatusBytesCompared = 344;
+constexpr size_t kDisplayStatusBytesCompared = 352;
 static_assert(sizeof(DisplayStatus) == kDisplayStatusBytesCompared,
               "a DisplayStatus field was added or changed: compare it in operator== and reduce it in onScreen()");
 
@@ -37,7 +37,7 @@ bool operator==(const DisplayStatus& a, const DisplayStatus& b) {
         if (!(a.loopers[i] == b.loopers[i])) return false;
     return a.transport == b.transport && a.recLooper == b.recLooper && a.recSeconds == b.recSeconds &&
            a.loopsWithContent == b.loopsWithContent && a.bpm == b.bpm && a.beat == b.beat && a.phraseBeats == b.phraseBeats &&
-           a.phrase01 == b.phrase01 && a.fxBank == b.fxBank && a.granulator == b.granulator && a.synth == b.synth &&
+           a.phrase01 == b.phrase01 && a.fxBank == b.fxBank && a.granulator == b.granulator && a.synth == b.synth && a.keyHarmony == b.keyHarmony &&
            a.shift == b.shift && a.muted == b.muted && a.usbRec == b.usbRec && a.quantAll == b.quantAll &&
            a.inputRec[0] == b.inputRec[0] && a.inputRec[1] == b.inputRec[1] && a.linkPeers == b.linkPeers &&
            a.inLevel == b.inLevel && a.outLevel == b.outLevel && a.cpuPct == b.cpuPct && a.xruns == b.xruns &&
@@ -122,6 +122,7 @@ DisplayStatus StatusTracker::update(const AudioThread::Telemetry& t, int sampleR
     s.fxBank = (int)std::lround(t.fxBank);
     s.granulator = t.granulatorOn;
     s.synth = t.synthEngaged;
+    s.keyHarmony = (int)t.keyHarmony;
     s.shift = t.monitorMode;
     s.muted = t.sustainGate < 0.5f;
     s.usbRec = t.usbRecording;
