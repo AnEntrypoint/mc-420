@@ -205,7 +205,6 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("cmd/recorded_beats", 0.0f);
     ps.bind("cmd/clearall", 0.0f);
     ps.bind(kFromTheTop, 0.0f);
-    ps.bind("punch/cut", 0.0f);
     ps.bind("cmd/halfspeed", 0.0f);
     ps.bind("cmd/doublespeed", 0.0f);
     ps.bind("cmd/sustain", loadSustainLatch() ? 1.0f : 0.0f);

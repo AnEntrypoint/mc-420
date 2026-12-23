@@ -45,8 +45,8 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 18 PLACES IN USE | ten saved performances, one bit each (2) | on a change |
 | 21 MODES | gate mode (0 off, 1 half beat, 2 eighth, 3 duck, 4 swell), switches (1 a loop may be any whole beat, 2 input 1 and 4 input 2 through the effects and into takes) | once, then on a change |
 | 1B NOT THERE | knobs of KNOB BANK held (2), of FX held (2), then the synth's numbers, 7 a byte | once |
-| 13 VALUES | first slot, then values 0 to 127. 0 to 7 the knobs, 8 slope, 9 all loops, 10 the loop touched last | when a turn ends, or four times a second while it goes on |
-| 19 SYNTH | first number, up to 16 values | the same; a new sound comes whole and at once |
+| 13 VALUES | first slot, then values 0 to 127. 0 to 7 the knobs, 8 slope, 9 all loops, 10 the loop touched last, 11 the drums | when a turn ends, or four times a second while it goes on |
+| 19 SYNTH | first number, up to 16 values: 0 to 34, and 45, the length, alone | the same; a new sound comes whole and at once |
 | 1A SYNTH TEXT | number, text with unit | ten times a second at most |
 | 12 NAME | 32 the dials' page, 34 the sound, 35 its family; text | on a change |
 | 1E HOLDS | 10 bytes like STATES: 1 drums, 2 keys, 4 input; 0 not known | when a take ends |
@@ -79,8 +79,8 @@ Simulated on a 7.5 ms link by `test/keyboard-link`, which fails when a number gr
 
 | | before | now |
 | --- | --- | --- |
-| connecting is complete after | 960 ms | 195 ms |
-| connecting | 73 messages, 1284 bytes | 14, 246 |
+| connecting is complete after | 960 ms | 210 ms |
+| connecting | 73 messages, 1284 bytes | 15, 259 |
 | a minute of playing | 315, 3885 | 103, 1577 |
 | a minute of eight dials and eight synth numbers turning at once | 1601, 30988, the synth not included | 801, 14589 |
 | 16 loops change at once | 21, 382 | 20, 348 |

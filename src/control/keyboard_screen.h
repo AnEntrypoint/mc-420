@@ -20,10 +20,13 @@ enum class KeyboardUndo : uint8_t { Nothing, LoopErase, ClearAll, Other, Take };
 
 struct KeyboardView {
     static constexpr int kLoops = 20;
-    static constexpr int kValues = 11;
+    static constexpr int kValues = 12;
     enum Name : uint8_t { kDialPageName, kSoundName, kFamilyName, kNames };
     static constexpr std::array<uint8_t, kNames> kNameNumbers{ 32, 34, 35 };
     static constexpr int kSynthParameters = 35;
+    static constexpr int kSynthValues = kSynthParameters + 1;
+    static constexpr int kSynthLengthNumber = 45;
+    static constexpr int synthNumber(int value) { return value < kSynthParameters ? value : kSynthLengthNumber; }
     static constexpr int kHeldPages = 2;
     static constexpr size_t kLongestName = 10;
     enum Switch : uint8_t { kAnyWholeBeat = 1, kInput1Processed = 2, kInput2Processed = 4 };
@@ -61,7 +64,7 @@ struct KeyboardView {
     KeyboardPending pending = KeyboardPending::Nothing;
     uint8_t pendingLoop = 0;
     double pendingBeats = 0.0;
-    std::array<uint8_t, kSynthParameters> synth{};
+    std::array<uint8_t, kSynthValues> synth{};
     std::array<uint8_t, kHeldPages> heldDialsMissing{};
     uint64_t synthMissing = 0;
     int synthTurnedLast = -1;
@@ -227,12 +230,13 @@ private:
     bool synthChanged(const KeyboardView& v, Frame& f) {
         const auto differs = [&](int n) { return !(v.synthMissing >> n & 1u) && (!(synthKnown_ >> n & 1u) || synth_[(size_t)n] != v.synth[(size_t)n]); };
         int first = 0;
-        while (first < KeyboardView::kSynthParameters && !differs(first)) first++;
-        if (first == KeyboardView::kSynthParameters) return false;
-        int last = std::min(first + kSynthValuesInAFrame, KeyboardView::kSynthParameters) - 1;
+        while (first < KeyboardView::kSynthValues && !differs(first)) first++;
+        if (first == KeyboardView::kSynthValues) return false;
+        const int endsAt = first < KeyboardView::kSynthParameters ? KeyboardView::kSynthParameters : KeyboardView::kSynthValues;
+        int last = std::min(first + kSynthValuesInAFrame, endsAt) - 1;
         while (!differs(last)) last--;
         f.add(kSynth);
-        f.add((uint8_t)first);
+        f.add((uint8_t)KeyboardView::synthNumber(first));
         for (int n = first; n <= last; n++) {
             f.add(synth_[(size_t)n] = v.synth[(size_t)n]);
             synthKnown_ |= 1ull << n;
@@ -398,7 +402,7 @@ private:
     std::array<uint8_t, KeyboardView::kHeldPages> heldDialsMissing_{};
     uint64_t synthMissing_ = 0;
     uint64_t synthKnown_ = 0;
-    std::array<uint8_t, KeyboardView::kSynthParameters> synth_{};
+    std::array<uint8_t, KeyboardView::kSynthValues> synth_{};
     template <size_t N>
     struct Turn {
         std::array<uint8_t, N> seen{};
@@ -420,7 +424,7 @@ private:
         }
     };
     Turn<KeyboardView::kValues> valuesTurn_;
-    Turn<KeyboardView::kSynthParameters> synthTurn_;
+    Turn<KeyboardView::kSynthValues> synthTurn_;
     int synthTurnedLast_ = -1;
     std::array<char, KeyboardView::kLongestName + 1> synthText_{};
     int64_t synthTextAtMicros_ = kLongAgo;
