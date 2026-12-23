@@ -730,6 +730,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         else if (aimed.d1 == kApcBtnStopAllNote || aimed.d1 == kApcStopOrPlayNote) {
             edges.letGo(source, dispatch);
             grid.hushSynth();
+            grid.letCaughtMovesGo();
         } else grid.bankToBase(aimed.d1, ps, sampler, homeFx);
         fullRefreshOwed = true;
     };
@@ -1147,7 +1148,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
     };
     while (run.load()) {
-        if (audio) grid.followPattern(audio->sequencer(), ps, audio->sampler(), audio->homeFx());
+        if (audio) {
+            grid.followPattern(audio->sequencer(), ps, audio->sampler(), audio->homeFx());
+            const ClockTimeline line = clockTimelineOf(link);
+            const double beat = line.pulseAt(monotonicMicros()) / kClockPulsesPerBeat;
+            grid.followCaughtMoves({ line.valid && line.bpm > 1.0, beat, line.bpm, monotonicRawMicros() }, ps, audio->sampler(), audio->homeFx());
+        }
         {
             const unsigned n = nowMs();
             if (msUntil(nextScanMs, n) == 0) {

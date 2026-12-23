@@ -15,6 +15,7 @@
 #include "input_routing.h"
 #include "play_pads.h"
 #include "played_dials.h"
+#include "caught_moves.h"
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
 #include "loop_holds.h"
@@ -291,6 +292,7 @@ public:
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
     void onDubFxPress(unsigned now_ms, ParamStore& ps);
+    void onDubFxRelease() { m_dubHeldSince.reset(); }
     void onStationPress(FxBank station, unsigned now_ms, ParamStore& ps);
     void onStationRelease(FxBank station, unsigned now_ms, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void onBigMovesPress() { interruptHolds(-1); holdPage(kBigMovesPage); }
@@ -304,6 +306,11 @@ public:
     struct KeyChoice { bool synthOn, soundsAtOnce, synthReady, bendsTheInput, isSampled; };
     static constexpr bool synthTakesKey(const KeyChoice& c) { return c.synthOn || (c.soundsAtOnce && c.synthReady && !c.bendsTheInput && !c.isSampled); }
     void followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    struct BeatStand { bool valid; double beat; double bpm; int64_t atMicros; };
+    void followCaughtMoves(const BeatStand& now, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void letCaughtMovesGo();
+    void everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    int caughtMoves() const { return m_moves.count(); }
     const PlayPads& play() const { return m_play; }
     PlayPads& play() { return m_play; }
     bool synthEngaged() const { return m_synthEngaged; }
@@ -554,6 +561,11 @@ private:
     };
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
+    CaughtMoves<kAutomationLanes> m_moves;
+    std::optional<unsigned> m_dubHeldSince;
+    void catchTurn(int lane, float before, float now);
+    void beginBaseUndo();
+    void takeBackSynthMove(int parameter);
     void adoptLoopVolumes(ParamStore& ps);
     void takeLoopBalance(const LoopBalance& balance);
     bool mayBeHeard(int looper) const { return m_looperHasContent[looper] || (m_outgoingLoops >> looper & 1u); }
@@ -596,8 +608,8 @@ private:
     void eraseLooper(int looper, ParamStore& ps);
     void expireLoopUndoOnArm(int looper);
 
-    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound };
-    static constexpr int kUndoKinds = 9;
+    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, CaughtMove };
+    static constexpr int kUndoKinds = 10;
     struct DialBefore { bool known = false; float value = 0.0f; };
     DialBefore m_dialsBefore[kSoundBanks][kFxKnobCount];
     bool m_baseGestureHasUndo = false;

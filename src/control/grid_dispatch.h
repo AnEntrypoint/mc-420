@@ -116,7 +116,11 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); return; }
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
         }
-        if (d1 == kApcBtnDubFx    && type == 0x90 && d2 > 0) { grid.onDubFxPress(now, ps); return; }
+        if (d1 == kApcBtnDubFx && isNoteType(type)) {
+            if (messagePressed(msg)) grid.onDubFxPress(now, ps);
+            else grid.onDubFxRelease();
+            return;
+        }
         if ((d1 == kApcBtnBuild || d1 == kApcBtnCloud) && isNoteType(type)) {
             const FxBank station = d1 == kApcBtnBuild ? FxBank::Build : FxBank::Cloud;
             if (messagePressed(msg)) grid.onStationPress(station, now, ps);
