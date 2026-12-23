@@ -23,6 +23,7 @@
 #include "receiver_transport.h"
 #include "smk37_link.h"
 #include "keyboard_link.h"
+#include "lab_keyboard.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -1175,6 +1176,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     unsigned lastHousekeepingMs = nowMs() - kHousekeepingMs;
     bool housekeepingOwed = false;
     MidiParser injectParser;
+    LabKeyboardDoor labKeyboard;
     MidiParser remoteParser;
     std::vector<uint8_t> remoteBytes;
     remoteBytes.reserve(RemoteMidiQueue::kCapacity);
@@ -1296,6 +1298,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
 
         pfds.resize(basePollCount);
         ble.appendPollFds(pfds);
+        const size_t bleSlots = pfds.size() - basePollCount;
+        labKeyboard.appendPollFds(pfds);
         pfds[connSlot] = pollfd{injectConnFd, POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
@@ -1373,7 +1377,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const ssize_t got = read(sequencerWakeFd, &wakes, sizeof wakes);
             (void)got;
         }
-        ble.service(pfds.data() + basePollCount, pfds.size() - basePollCount, monotonicRawMicros(), bleSink);
+        ble.service(pfds.data() + basePollCount, bleSlots, monotonicRawMicros(), bleSink);
+        labKeyboard.service(monotonicRawMicros(), remoteToken().current(), [&](int fd, const LabKeyboardOffer& offer) {
+            ble.adoptLabLink(fd, offer.name.c_str(), (uint16_t)offer.intervalUnits, (uint16_t)offer.mtu, monotonicRawMicros(), bleSink);
+        });
         serveBleRequests();
         servePortal();
         serviceRadio(nowMs());
@@ -1471,6 +1478,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 windowInputMaxUs = 0;
                 windowLedMaxUs = 0;
                 windowStartMs = now;
+                if (labKeyboard.isOpen() && !labKeyboard.followSwitch()) ble.endLabLinks(monotonicRawMicros(), bleSink);
+                else labKeyboard.followSwitch();
             }
         }
         if (deliberateClear.takeDue(monotonicRawMicros())) {
