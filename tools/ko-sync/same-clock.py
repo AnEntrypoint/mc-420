@@ -5,6 +5,7 @@ import sys
 
 LARGEST_SHIFT_SAMPLES = 1
 FIRST_CLOCK_WITHIN_SAMPLES = 48000
+RUNS_END_WITHIN_SAMPLES = 9600
 JOINS_AND_LOSSES = {'ready': (1, 0), 'never': (0, 0), 'after-5': (1, 0), 'after-30': (1, 0), 'after-70': (1, 0), 'dropped': (2, 2)}
 
 
@@ -33,6 +34,10 @@ def network(render):
 def judge(ready, other):
     faults = []
     a, b = clock(ready), clock(other)
+    ends = [row[-1][0] if row else 0 for row in (a, b)]
+    if abs(ends[0] - ends[1]) > RUNS_END_WITHIN_SAMPLES:
+        faults.append('last clock byte at sample %d against %d' % (ends[1], ends[0]))
+    a, b = ([event for event in row if event[0] <= min(ends) + LARGEST_SHIFT_SAMPLES] for row in (a, b))
     if [byte for _, byte in a] != [byte for _, byte in b]:
         first = next((i for i, (x, y) in enumerate(zip(a, b)) if x[1] != y[1]), min(len(a), len(b)))
         faults.append('bytes differ from byte %d (%d against %d bytes)' % (first, len(b), len(a)))
