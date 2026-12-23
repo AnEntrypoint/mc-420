@@ -79,6 +79,7 @@ public:
     void noteGraphWork(double graphNs, double periodNs);
 
     void setInlineProbe(bool on) { m_inlineProbe = on; }
+    void keepEveryVoice() { m_governs = false; }
     void pinInline() {
         m_inlineForced = true;
         m_inlinePinned = true;
