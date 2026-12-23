@@ -30,7 +30,7 @@ if (process.argv[2] === '--borrow') {
   return;
 }
 
-const pi = { flags: Array(20).fill(0), inputs: [1, 1], synth: false, held: new Set(), events: 0, injected: 0, knowsInjected: true };
+const pi = { flags: Array(20).fill(0), inputs: [1, 1], synth: false, held: new Set(), events: 0, injected: 0 };
 let shift = false;
 const pressedAt = new Map();
 function message(a, note, velocity) {
@@ -49,10 +49,11 @@ function message(a, note, velocity) {
     pi.flags[loop] = pi.flags[loop] === 0 ? 12 : 6;
   } else if (pressedAt.get(note)?.settled && Date.now() - pressedAt.get(note).at >= 1000) pi.flags[loop] = 0;
 }
+const bits = (is) => pi.flags.reduce((set, f, loop) => set | (is(f) ? 1 << loop : 0), 0);
 const tele = dgram.createSocket('udp4');
 tele.on('message', (_, from) => tele.send(JSON.stringify({
-  loopers: { stateflags: pi.flags }, input_recordable: pi.inputs, synth: { engaged: pi.synth },
-  midi: { events: pi.events, ...(pi.knowsInjected ? { injected: pi.injected } : {}) },
+  loopers: { stateflags: pi.flags.map((f) => f || 6), rec: bits((f) => f === 12), content: bits((f) => f === 6) }, input_recordable: pi.inputs, synth: { engaged: pi.synth },
+  midi: { events: pi.events, injected: pi.injected },
 }), from.port, from.address));
 const inject = net.createServer((c) => {
   let rest = Buffer.alloc(0);
@@ -85,7 +86,7 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       said.includes('\nPUT BACK') && !loopsInUse(await status(HOST)).length && !pi.synth && pi.inputs.join() === '1,1' && !pi.held.size);
   }
   process.env.PI_TOKEN = '';
-  for (pi.knowsInjected of [true, false]) {
+  {
     let hands = 0;
     const rig = await BorrowedRig.open({ host: HOST, journal: path.join(folder, 'journal'), onHands: (n) => { hands = n; } });
     for (let n = 0; n < 30; n++) await rig.press(40 + n, 5);

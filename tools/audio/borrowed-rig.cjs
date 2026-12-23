@@ -7,8 +7,6 @@ const SHIFT = 0x62;
 const SYNTH_BUTTON = 69;
 const INPUT_PADS = [14, 22];
 const FIRST_LOOP_PAD = 2;
-const LOOP_HOLDS_AUDIO = 4;
-const LOOP_RECORDS = 8;
 const ERASE_HOLD_MS = 1200;
 const LOOK_EVERY_MS = 50;
 const ATTEMPTS = 5;
@@ -41,17 +39,18 @@ function connect(host) {
   });
 }
 
-const loopFlags = (s, loop) => s.loopers.stateflags[loop];
-const isEmpty = (s, loop) => !(loopFlags(s, loop) & (LOOP_HOLDS_AUDIO | LOOP_RECORDS));
+const records = (s, loop) => Boolean((s.loopers.rec >> loop) & 1);
+const isEmpty = (s, loop) => !(((s.loopers.rec | s.loopers.content) >> loop) & 1);
 const loopsInUse = (s) => s.loopers.stateflags.flatMap((_, loop) => (isEmpty(s, loop) ? [] : [loop]));
 
 class BorrowedRig {
   static async open({ host, journal, onHands = () => {} }) {
     const start = await status(host);
     if (!start) throw new Error('the MC-420 does not answer');
+    if (start.loopers.content === undefined || start.midi.injected === undefined) throw new Error('this MC-420 runs a build from before loopers.content and midi.injected');
     if (loopsInUse(start).length) throw new Error('there are loops on the MC-420: not touching them');
     const rig = new BorrowedRig();
-    Object.assign(rig, { host, onHands, sent: 0, hands: 0, latest: start, first: start, watching: true });
+    Object.assign(rig, { host, onHands, hands: 0, latest: start, first: start, watching: true });
     rig.journal = fs.openSync(journal, 'w');
     rig.note({ inputs: start.input_recordable, synth: start.synth.engaged });
     rig.keeper = spawn(process.execPath, [__filename, '--put-back', journal, host], { detached: true, stdio: ['pipe', 'inherit', 'inherit'] });
@@ -66,8 +65,7 @@ class BorrowedRig {
   note(entry) { fs.writeSync(this.journal, JSON.stringify(entry) + '\n'); }
 
   handsIn(s) {
-    if (s.midi.injected !== undefined) return s.midi.events - s.midi.injected - (this.first.midi.events - this.first.midi.injected);
-    return s.midi.events - this.first.midi.events - this.sent;
+    return s.midi.events - s.midi.injected - (this.first.midi.events - this.first.midi.injected);
   }
 
   async look() {
@@ -85,7 +83,6 @@ class BorrowedRig {
   send(bytes) {
     if (this.hands) throw new Error('somebody is playing: no more presses');
     this.note({ b: bytes });
-    this.sent++;
     this.sock.write(Buffer.from(bytes));
   }
 
@@ -170,9 +167,9 @@ async function putBack(journal, host) {
   const wrong = [];
   for (const loop of ownLoops(entries)) {
     for (let k = 0; k < ATTEMPTS && !isEmpty(s = (await status(host)) || s, loop); k++) {
-      if (loopFlags(s, loop) & LOOP_RECORDS) {
+      if (records(s, loop)) {
         await press(FIRST_LOOP_PAD + loop);
-        for (let w = 0; w < 100 && loopFlags((s = (await status(host)) || s), loop) & LOOP_RECORDS; w++) await sleep(100);
+        for (let w = 0; w < 100 && records((s = (await status(host)) || s), loop); w++) await sleep(100);
         await sleep(500);
       }
       if (!isEmpty(s, loop)) await press(FIRST_LOOP_PAD + loop, ERASE_HOLD_MS);
