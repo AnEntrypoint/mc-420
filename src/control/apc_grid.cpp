@@ -1518,6 +1518,14 @@ void ApcGrid::onSamplerBtn65Press(Sampler* sampler) {
 void ApcGrid::onSamplerBtn65Release(Sampler* sampler) {
     if (sampler) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
 }
+void ApcGrid::onKeysTakeOnTrial(Sampler* sampler) {
+    interruptHolds(-1);
+    if (sampler) sampler->pushEvent(Sampler::EV_KEYS_TRIAL, 0, 0);
+}
+void ApcGrid::onKeysTakeKept(Sampler* sampler) {
+    expireDrumUndo(sampler);
+    if (sampler) sampler->pushEvent(Sampler::EV_KEYS_KEEP, 0, 0);
+}
 void ApcGrid::onSamplerBtn66Press(unsigned now_ms, Sampler* sampler) {
     interruptHolds(-1);
     m_drumRecordMode = true;

@@ -207,6 +207,8 @@ public:
 
     void onSamplerBtn65Press(Sampler* sampler);
     void onSamplerBtn65Release(Sampler* sampler);
+    void onKeysTakeOnTrial(Sampler* sampler);
+    void onKeysTakeKept(Sampler* sampler);
     void onSamplerBtn66Press(unsigned now_ms, Sampler* sampler);
     void onSamplerBtn66Release(Sampler* sampler);
     bool drumRecordMode() const { return m_drumRecordMode; }

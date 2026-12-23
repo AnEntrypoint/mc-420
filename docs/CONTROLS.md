@@ -451,7 +451,7 @@ row 1  progress          gate pad: cancel
 
 **A browser asking to pair with the portal** makes the gate pad blink green: a press approves it.
 
-**In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. The controller's own buttons act as before.
+**In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 
 Settings in `/etc/aloop.conf`: `ble_midi = off` switches it off, `ble_midi_dejitter = off` plays notes as they arrive, `ble_midi_interval_ms` (7.5) is the shortest interval asked for. Status: `ble_midi`.
 

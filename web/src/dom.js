@@ -17,6 +17,10 @@ export const setText = (node, text) => { if (node.textContent !== text) node.tex
 export const setFlag = (node, name, value) => { const text = String(value); if (node.dataset[name] !== text) node.dataset[name] = text; };
 
 let toastTimer = 0;
+export function dropHint() {
+  const note = document.getElementById('toast');
+  if (!note.querySelector('button')) note.hidden = true;
+}
 export function toast(text, action = null) {
   const box = document.getElementById('toast');
   box.replaceChildren(el('span', {}, text), action ? el('button.link', { onclick: () => { box.hidden = true; action.run(); } }, action.label) : '');

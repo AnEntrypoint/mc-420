@@ -20,7 +20,6 @@ constexpr double kSettleSeconds = 180.0;
 constexpr double kEarlySeconds = 60.0;
 constexpr int kMinutes = 15;
 constexpr int kPacingAttempts = aloop::kPlaybackPaceAttempts;
-constexpr int kWindowBlocks = (int)(kRate / kBlock);
 constexpr double kStallsPerSecond = 815.0 / 226.0;
 constexpr double kTailShare = 1.0 / 815.0;
 constexpr double kBulkMinMs = 5.0;
@@ -67,6 +66,8 @@ struct Scenario {
     bool alwaysPaced = false;
     int playPhaseFrames = 0;
     double sleepOvershootFrames = 0.0;
+    int block = kBlock;
+    int period = kPeriod;
 };
 
 struct Result {
@@ -103,26 +104,27 @@ double stallLengthMs(Stalls mode, std::mt19937& rng) {
 }
 
 Result run(const Scenario& s, unsigned seed) {
-    const int fixedGate = aloop::playbackGateFrames(s.ring, kBlock, s.gateFrames);
-    const bool paced = s.alwaysPaced || !aloop::ringBoundsPlayback(s.ring, kBlock, kPeriod);
-    aloop::AdaptivePlaybackGate adaptiveGate(fixedGate, aloop::playbackGateFrames(s.ring, kBlock, aloop::kPlaybackGateCeilingFrames), kPeriod, kRate / kBlock);
+    const int block = s.block, period = s.period, windowBlocks = (int)(kRate / block);
+    const int fixedGate = aloop::playbackGateFrames(s.ring, block, s.gateFrames);
+    const bool paced = s.alwaysPaced || !aloop::ringBoundsPlayback(s.ring, block, period);
+    aloop::AdaptivePlaybackGate adaptiveGate(fixedGate, aloop::playbackGateFrames(s.ring, block, aloop::kPlaybackGateCeilingFrames), period, kRate / block);
     int gate = s.adaptive ? adaptiveGate.gate() : fixedGate;
-    aloop::DuplexRateServo servo(kBlock, kWindowBlocks, aloop::pacedSetpointFrames(gate, kBlock));
+    aloop::DuplexRateServo servo(block, windowBlocks, aloop::pacedSetpointFrames(gate, block));
     std::mt19937 rng(seed);
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     const double capRate = 1.0 + s.drift.capSkew;
     const double playRate = 1.0 + s.drift.playSkew;
     const double stallsPerSecond = s.stalls == Stalls::None || s.stalls == Stalls::Residual || s.stalls == Stalls::Single ? 0.0 : s.stalls == Stalls::Light ? kLightPerSecond : kStallsPerSecond;
-    const double stallProbability = stallsPerSecond * kBlock / kRate;
-    const long long iterations = (long long)(kSeconds * kRate / kBlock);
+    const double stallProbability = stallsPerSecond * block / kRate;
+    const long long iterations = (long long)(kSeconds * kRate / block);
     const double compute = s.computeFrames;
 
     Result r;
     double t = 0.0;
     long long capApp = 0;
-    long long playApp = !paced ? s.ring : s.primeToGate ? gate : 2 * kBlock;
-    auto capHw = [&](double at) { return (long long)std::floor(at * capRate / kPeriod) * kPeriod; };
-    auto playHw = [&](double at) { return (long long)std::floor((at * playRate + s.playPhaseFrames) / kPeriod) * kPeriod; };
+    long long playApp = !paced ? s.ring : s.primeToGate ? gate : 2 * block;
+    auto capHw = [&](double at) { return (long long)std::floor(at * capRate / period) * period; };
+    auto playHw = [&](double at) { return (long long)std::floor((at * playRate + s.playPhaseFrames) / period) * period; };
     auto availCap = [&]() { return capHw(t) - capApp; };
     auto fillNow = [&]() { return playApp - playHw(t); };
 
@@ -145,14 +147,14 @@ Result run(const Scenario& s, unsigned seed) {
         if (stallsOn && unit(rng) < stallProbability) t += stallLengthMs(s.stalls, rng) * kRate / 1000.0;
         int pacedFrames = 0;
         for (int attempt = 0; paced && attempt < kPacingAttempts; ++attempt) {
-            const int wait = aloop::playbackWaitFrames((int)fillNow(), gate, kPeriod);
+            const int wait = aloop::playbackWaitFrames((int)fillNow(), gate, period);
             if (wait == 0) break;
             t += wait + s.sleepOvershootFrames;
             pacedFrames += wait;
         }
-        const int lateFrames = aloop::captureLateFrames((int)availCap(), kBlock, kPeriod, pacedFrames);
+        const int lateFrames = aloop::captureLateFrames((int)availCap(), block, period, pacedFrames);
         const int room = aloop::playbackRoomFrames((int)fillNow(), gate);
-        const int excess = paced ? aloop::captureDiscardFrames((int)availCap(), kBlock, kPeriod, room) : 0;
+        const int excess = paced ? aloop::captureDiscardFrames((int)availCap(), block, period, room) : 0;
         if (excess > 0) {
             capApp += excess;
             r.discardedFrames += excess;
@@ -166,8 +168,8 @@ Result run(const Scenario& s, unsigned seed) {
             xrunThisBlock = true;
         }
         const int drop = paced ? servo.captureDrop() : 0;
-        const long long need = kBlock + drop;
-        while (availCap() < need) t += kPeriod;
+        const long long need = block + drop;
+        while (availCap() < need) t += period;
         capApp += need;
         const int capBacklog = (int)availCap();
 
@@ -175,27 +177,27 @@ Result run(const Scenario& s, unsigned seed) {
         if (fillBeforeWrite > r.maxFillAtWrite) r.maxFillAtWrite = fillBeforeWrite;
         if (fillBeforeWrite > gate) r.fillOverGate++;
         const bool insert = paced && servo.playbackInsert() > 0;
-        const int n = insert ? kBlock + 1 : kBlock;
+        const int n = insert ? block + 1 : block;
         if (fillNow() < 0) {
             r.playXruns++;
             if (t < kEarlySeconds * kRate) r.earlyXruns++;
             if (!paced) {
-                const int overflow = aloop::ringOverflowFrames(s.ring, kBlock, (int)availCap());
+                const int overflow = aloop::ringOverflowFrames(s.ring, block, (int)availCap());
                 capApp += overflow;
                 r.discardedFrames += overflow;
             }
-            playApp = playHw(t) + (!paced ? aloop::ringRefillFrames(s.ring, kBlock, (int)availCap()) : s.adaptive ? gate : kBlock);
+            playApp = playHw(t) + (!paced ? aloop::ringRefillFrames(s.ring, block, (int)availCap()) : s.adaptive ? gate : block);
             servo.reset();
             xrunThisBlock = true;
         }
         while (s.ring - fillNow() < n) {
             r.writeWaits++;
-            t += kPeriod;
+            t += period;
         }
         playApp += n;
         if (s.adaptive && adaptiveGate.observe(lateFrames, xrunThisBlock)) {
             gate = adaptiveGate.gate();
-            servo.setSetpoint(aloop::pacedSetpointFrames(gate, kBlock));
+            servo.setSetpoint(aloop::pacedSetpointFrames(gate, block));
         }
         r.gateSum += gate;
         r.gateBlocks++;
@@ -206,7 +208,7 @@ Result run(const Scenario& s, unsigned seed) {
             servo.observe(capBacklog, fillBeforeWrite);
             const int minute = (int)(t / kRate / 60.0);
             if (minute < kMinutes) {
-                r.minuteRoundTrip[minute] += (double)(capBacklog + fillBeforeWrite + kBlock);
+                r.minuteRoundTrip[minute] += (double)(capBacklog + fillBeforeWrite + block);
                 r.minuteCount[minute]++;
             }
         }
@@ -239,6 +241,30 @@ void report(const char* tag, int gate, int setpoint, int compute, const char* dr
                 tag, gate, setpoint, compute, drift, stalls == Stalls::Histogram ? "histogram" : "stress",
                 r.playXruns, r.capXruns, r.earlyXruns, r.discardEvents, r.discardedFrames,
                 r.maxFillAtWrite, st.mean, st.min, st.max, verdict);
+}
+
+
+bool twoPeriodRingsKeepTheirMargin() {
+    constexpr int kBlocks[] = {32, 64, 128, 256, 512};
+    constexpr int kMargins[] = {64, 192, 640};
+    bool all = true;
+    for (const int block : kBlocks) {
+        for (const int margin : kMargins) {
+            Scenario s{margin, block / 4, kDrifts[0], Stalls::None, true, true, 2 * block};
+            s.block = s.period = block;
+            const Settled quiet = settleFrom(run(s, 11000u), 0);
+            s.stalls = Stalls::Burst;
+            const Result storm = run(s, 11000u);
+            const Settled during = settleFrom(storm, 0), after = settleFrom(storm, (int)(kBurstSeconds / 60.0) + 1);
+            const int start = aloop::playbackGateFrames(s.ring, block, margin);
+            const bool kept = storm.maxGate == start && storm.finalGate == start;
+            const bool steady = during.max <= quiet.max + 0.5 && std::fabs(after.mean - quiet.mean) <= 0.5;
+            std::printf("two periods of %3d, margin %3d: starts at %3d, highest %3d after %5lld dropouts; round trip %.1f quiet, at most %.1f in the storm, %.1f after it: %s\n",
+                        block, margin, start, storm.maxGate, storm.playXruns + storm.capXruns, quiet.mean, during.max, after.mean, kept && steady ? "constant" : "CHANGED");
+            all = all && kept && steady && storm.playXruns + storm.capXruns > 0;
+        }
+    }
+    return all;
 }
 
 }
@@ -383,6 +409,7 @@ int main(int argc, char** argv) {
     const bool shortRingClean = shortRingXruns == 0 && shortRingRt <= kShortRing && shortRingPacedXruns > 0;
     std::printf("two periods of %d frames, a %.0f-frame sleep overshoot: %lld xruns held by the ring, worst round trip %.0f frames; %lld when paced: %s\n",
                 kPeriod, kSleepOvershootFrames, shortRingXruns, shortRingRt, shortRingPacedXruns, shortRingClean ? "clean" : "NOT CLEAN");
+    const bool twoPeriodsKept = twoPeriodRingsKeepTheirMargin();
     const bool zeroMet = shippedWorst <= kXrunBudget;
     const bool shippedBest = shipped == best;
     std::printf("best measured gate: %d (total %lld xruns)\n", best, bestTotal);
@@ -390,5 +417,5 @@ int main(int argc, char** argv) {
                 shipped, shippedTotal, shippedWorst, shippedRt, shippedRt * 1000.0 / kRate, kLatencyBudgetFrames, shippedRtOk ? "yes" : "no");
     std::printf("zero-xrun budget (<= %lld per 900 s in every run): %s\n", kXrunBudget, zeroMet ? "MET" : "NOT MET");
     std::printf("shipped gate is the fewest-xrun gate of the sweep: %s\n", shippedBest ? "yes" : "no");
-    return (shortRingClean && shippedRtOk && adaptiveNearCeiling && singleCostsOnlyItself && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
+    return (twoPeriodsKept && shortRingClean && shippedRtOk && adaptiveNearCeiling && singleCostsOnlyItself && lightAtFloor && burstDecayed && residualDecayed) ? 0 : 1;
 }

@@ -48,11 +48,15 @@ inline int playbackWaitFrames(int fillFrames, int gateFrames, int periodFrames) 
     return ((over + periodFrames - 1) / periodFrames) * periodFrames;
 }
 
+inline int risingCeilingFrames(int floorFrames, int ceilingFrames, int periodFrames) {
+    return ceilingFrames < 2 * periodFrames ? floorFrames : std::max(floorFrames, ceilingFrames);
+}
+
 class AdaptivePlaybackGate {
 public:
     AdaptivePlaybackGate(int floorFrames, int ceilingFrames, int periodFrames, double blocksPerSecond)
         : m_floor(floorFrames),
-          m_ceiling(std::max(floorFrames, ceilingFrames)),
+          m_ceiling(risingCeilingFrames(floorFrames, ceilingFrames, periodFrames)),
           m_period(std::max(1, periodFrames)),
           m_comfort(std::clamp(kComfortGateFrames, m_floor, m_ceiling)),
           m_comfortBlocks((long long)(kComfortHoldSeconds * blocksPerSecond)),
@@ -72,6 +76,7 @@ public:
     }
 
     bool observe(int lateFrames, bool xrun) {
+        if (m_ceiling == m_floor) return false;
         const int before = m_gate;
         ++m_block;
         const int stall = xrun ? std::max(lateFrames, m_gate) : lateFrames;

@@ -379,6 +379,50 @@ void repeatedNoteOnsChangeNothing() {
     d.wait(50);
 }
 
+void aTakeOnTrialKeepsTheOldSampleUntilItIsKept() {
+    constexpr int kTakeBlocks = 80;
+    Desk d;
+    d.recordInto(-1);
+    auto keysLength = [&d] { Sampler::Bank live; d.sampler->shareLiveBank(live); return live.chrom.len; };
+    auto feed = [&d](int blocks) {
+        std::vector<int> in(kFrames, 4000);
+        for (int b = 0; b < blocks; b++) d.sampler->captureBlock(in.data(), kFrames);
+    };
+    auto take = [&d](uint8_t type, uint8_t note) { d.send(type, kKeysTakeChannel, note, type == 0x90 ? 127 : 0); d.step(); };
+    const int old = keysLength();
+    for (int k = 0; k < Sampler::NUM_DRUM; k++) d.recordInto(k);
+    d.drumButton(); d.wait(100); d.drumButton(); d.wait(500);
+    check(d.drums() == 0 && d.grid->undoAvailable(), "trial: a drum clear can be undone");
+    take(0x90, kKeysTakeOnTrialNote);
+    check(d.sampler->recording(), "a press records at once");
+    feed(kTakeBlocks);
+    check(keysLength() == old, "the old keys sample stays while the take is on trial");
+    take(0x80, kKeysTakeOnTrialNote);
+    check(!d.sampler->recording() && keysLength() == old, "letting go early throws the take away and keeps the old sample");
+    check(d.grid->undoAvailable(), "and leaves the undo of the drum clear alone");
+    take(0x90, kKeysTakeOnTrialNote);
+    feed(kTakeBlocks);
+    take(0x90, kKeysTakeKeepNote);
+    feed(kTakeBlocks);
+    take(0x80, kKeysTakeKeepNote);
+    check(d.sampler->recording(), "a kept take records on until the press ends");
+    take(0x80, kKeysTakeOnTrialNote);
+    check(keysLength() == 2 * kTakeBlocks * kFrames, "a kept take holds the sound from the press on");
+    d.down(kSampleButton);
+    feed(kTakeBlocks);
+    take(0x90, kKeysTakeOnTrialNote);
+    feed(kTakeBlocks / 2);
+    take(0x80, kKeysTakeOnTrialNote);
+    d.up(kSampleButton);
+    d.step();
+    check(keysLength() == kTakeBlocks * kFrames * 3 / 2, "a take from the button itself is never put on trial");
+    d.down(kSampleButton);
+    feed(kTakeBlocks);
+    d.up(kSampleButton);
+    d.step();
+    check(keysLength() == kTakeBlocks * kFrames, "the button still replaces the sample on release");
+}
+
 void musicalRateTapsClearNothing() {
     Desk d;
     d.makePattern();
@@ -613,6 +657,7 @@ int main() {
     aDoubleTapEmptiesAllTwentyFive();
     padsKeysAndDials();
     repeatedNoteOnsChangeNothing();
+    aTakeOnTrialKeepsTheOldSampleUntilItIsKept();
     musicalRateTapsClearNothing();
     aClosedSourceLeavesNoGestureBehind();
     loopPadGestures();

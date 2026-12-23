@@ -1,6 +1,7 @@
 export const LOOPS = 20;
 export const loopNote = (i) => (i >> 2) * 8 + 2 + i % 4;
 export const arrangeNote = (i) => (i >> 1) * 8 + i % 2;
+export const KEYS_TAKE = { channel: 15, onTrial: 65, keep: 66 };
 export const NOTE = { shift: 98, save: 93, clear: 91, stopAll: 81, live: 64, keysRecord: 65, drumRecord: 66, dub: 67, guitar: 68, lofi: 69, half: 70, double: 71, quant: 6, gate: 7, beat: 15, input1: 14, input2: 22, playMode: 30, patternDials: 38, tap: 88, receivers: 87 };
 export const SUSTAIN = 64;
 export const DIAL_CC = [48, 49, 50, 51, 54, 55, 57, 53];

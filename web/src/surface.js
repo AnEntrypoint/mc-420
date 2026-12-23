@@ -1,7 +1,7 @@
 import { sendBytes, wire, on, call } from './wire.js';
 import { frame, onDraw } from './link.js';
 import { NOTE, SUSTAIN } from './catalog.js';
-import { el, setText, toast } from './dom.js';
+import { el, setText, toast, dropHint } from './dom.js';
 
 const TAP_MS = 260, HOLD_MS = 500;
 const down = new Map();
@@ -95,9 +95,11 @@ export function pressable(node, { start, end, move = null, whileEditing = false 
 }
 
 const holding = new Set();
-export function holdable(node, purpose, run, { end = null, whileEditing = false } = {}) {
-  let timer = 0, ran = false;
-  const cancel = () => { clearTimeout(timer); timer = 0; holding.delete(cancel); node.classList.remove('filling'); };
+export function holdable(node, purpose, run, { begin = null, end = null, whileEditing = false } = {}) {
+  let timer = 0, begun = false;
+  const stopFilling = () => { clearTimeout(timer); timer = 0; holding.delete(cancel); node.classList.remove('filling'); };
+  const finish = () => { if (begun) { begun = false; end?.(); } };
+  const cancel = () => { stopFilling(); finish(); };
   node.classList.add('hold');
   node.style.setProperty('--hold', HOLD_MS + 'ms');
   node.setAttribute('aria-description', 'Hold for half a second');
@@ -105,19 +107,21 @@ export function holdable(node, purpose, run, { end = null, whileEditing = false 
   return pressable(node, {
     whileEditing,
     start() {
-      ran = false;
+      begun = true;
+      dropHint();
       holding.add(cancel);
       node.classList.add('filling');
-      timer = setTimeout(() => { cancel(); ran = true; run(); }, HOLD_MS);
+      begin?.();
+      timer = setTimeout(() => { stopFilling(); run(); }, HOLD_MS);
     },
     move(e) {
+      if (!timer) return;
       const box = node.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) cancel();
     },
     end(e) {
       if (timer && (e.type === 'pointerup' || e.pointerId === 'key')) toast('Keep holding to ' + purpose);
       cancel();
-      if (ran) end?.();
     },
   });
 }

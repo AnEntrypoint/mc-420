@@ -59,7 +59,7 @@ public:
                   EV_REC_START, EV_REC_STOP, EV_SUSTAIN,
                   EV_PRESET_STORE, EV_PRESET_PLAY, EV_PRESET_CLEAR,
                   EV_STATE_STORE, EV_STATE_APPLY, EV_STATE_CLEAR, EV_STATE_ADOPT,
-                  EV_CLEAR_DRUMS };
+                  EV_CLEAR_DRUMS, EV_KEYS_TRIAL, EV_KEYS_KEEP };
 
     struct Ev { uint8_t type; int16_t note; int16_t vel; };
     using EventRing = SpscRing<Ev, EVENT_RING>;
@@ -1350,7 +1350,15 @@ private:
         if (!take) { m_recTarget = -2; return; }
         take->clear();
         m_recPos = 0;
+        m_takeOnTrial = false;
         m_recActive.store(true, std::memory_order_relaxed);
+    }
+
+    void _startKeysTrial()
+    {
+        if (m_recTarget != -2) return;
+        _startRecord(-1);
+        m_takeOnTrial = m_recTarget == -1;
     }
 
     void _stopRecord()
@@ -1359,7 +1367,9 @@ private:
         m_recActive.store(false, std::memory_order_relaxed);
         Clip *take = _take();
         Clip *target = _takeTarget();
-        if (take && target) {
+        if (take && m_takeOnTrial) {
+            take->clear();
+        } else if (take && target) {
             take->len = _autoTrim(take->track, take->len, take->origin);
             if (take->len > 0) {
                 take->loaded = true;
@@ -1368,6 +1378,7 @@ private:
             }
             take->clear();
         }
+        m_takeOnTrial = false;
         m_recTarget = -2;
     }
 
@@ -1822,6 +1833,8 @@ private:
                 case EV_STATE_CLEAR:  _clearState(note);   break;
                 case EV_STATE_ADOPT:  _adoptState(note);   break;
                 case EV_CLEAR_DRUMS:  _clearDrums();       break;
+                case EV_KEYS_TRIAL:   _startKeysTrial();   break;
+                case EV_KEYS_KEEP:    m_takeOnTrial = false; break;
                 default: break;
             }
         }
@@ -1862,6 +1875,7 @@ private:
     std::atomic<bool> m_recActive{false};
     int  m_recTarget;
     int  m_recPos;
+    bool m_takeOnTrial = false;
     Clip m_takeKeys;
     Clip m_takeDrum;
 

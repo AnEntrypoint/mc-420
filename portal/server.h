@@ -2,6 +2,7 @@
 
 #include "drive.h"
 #include "http.h"
+#include "portal/keys_take.h"
 #include "portal/portal_frame.h"
 #include "store.h"
 
@@ -28,6 +29,10 @@ using aloop::PortalApproval;
 using aloop::PortalFrame;
 using aloop::PortalOp;
 
+using aloop::isKeysTakeKey;
+
+constexpr size_t kMidiKeys = 16 * 128;
+
 struct Options {
     Places places;
     int port = 80;
@@ -48,7 +53,7 @@ struct Session {
     bool monitor = false;
     bool haveMirror = false;
     PortalFrame mirror{};
-    std::bitset<256> held;
+    std::bitset<kMidiKeys> held;
     bool sustain = false;
 };
 
@@ -373,7 +378,7 @@ private:
 
     void passMidi(Session& s, const char* bytes, std::string& out) {
         const uint8_t type = (uint8_t)bytes[0] & 0xF0, channel = (uint8_t)bytes[0] & 0x0F, number = (uint8_t)bytes[1] & 0x7F, value = (uint8_t)bytes[2] & 0x7F;
-        if (channel > 1) return;
+        if (channel > 1 && !isKeysTakeKey(channel, number)) return;
         if (type == 0xB0) {
             if (number == 64) {
                 const bool down = value >= 64;
@@ -396,7 +401,7 @@ private:
 
     void releaseHeld(Session& s) {
         std::string out(1, (char)PortalOp::Midi);
-        for (size_t key = 0; key < 256; key++) {
+        for (size_t key = 0; key < kMidiKeys; key++) {
             if (!s.held.test(key)) continue;
             const char off[3] = { (char)(0x80 | key >> 7), (char)(key & 127), 0 };
             passMidi(s, off, out);
@@ -1100,7 +1105,7 @@ private:
     std::map<std::string, Ticket> tickets_;
     std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_;
     Pairing pairing_;
-    uint8_t holders_[256] = {};
+    uint8_t holders_[kMidiKeys] = {};
     int sustainHolders_ = 0;
     PortalFrame last_{};
     int64_t slowFieldsUs_ = 0;

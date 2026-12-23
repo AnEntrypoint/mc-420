@@ -1,5 +1,6 @@
 #include "portal/portal_hook.h"
 #include "control/controller_profile.h"
+#include "portal/keys_take.h"
 
 #include <arpa/inet.h>
 #include <poll.h>
@@ -22,6 +23,9 @@ constexpr double kLatencyUs = 7000.0;
 constexpr int kApprovePad = 7;
 constexpr int kShift = 0x62;
 constexpr int kClearAll = 0x5B;
+constexpr int kTakeLight = 65;
+enum TakeLight : uint8_t { kNoTake = 0, kTakeOnTrial = 5, kTakeKept = 3, kSampleReplaced = 1 };
+TakeLight g_take = kNoTake;
 
 struct Loop { bool recording = false, playing = false, content = false; double beats = 4.0; };
 std::mutex g_lock;
@@ -139,6 +143,10 @@ void surfaceThread() {
             if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad)) return;
             const bool on = type == 0x90 && c.bytes[2];
             if (type == 0xB0 && c.bytes[1] == 64) g_sustain = c.bytes[2] >= 64;
+            else if (aloop::isKeysTakeKey(channel, c.bytes[1])) {
+                if (c.bytes[1] == aloop::kKeysTakeKeepNote) { if (on) g_take = kTakeKept; }
+                else g_take = on ? kTakeOnTrial : g_take == kTakeKept ? kSampleReplaced : kNoTake;
+            }
             else if (channel == 0 && on) press(c.bytes[1]);
             else if (channel == 0 && c.bytes[1] == kShift) g_shift = false;
         });
@@ -147,6 +155,7 @@ void surfaceThread() {
             const Loop* l = lp >= 0 ? &g_loop[lp] : nullptr;
             s.noteLed(n, !l ? (n == 6 || n == 14 || n == 22 ? 1 : 0) : l->recording ? 3 : l->playing ? 1 : l->content ? 5 : 0);
         }
+        s.noteLed(kTakeLight, g_take);
         s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
         for (int d = 0; d < 8; d++) s.publishDial(d, g_dial[d]);
         s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
