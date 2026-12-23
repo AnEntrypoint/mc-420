@@ -29,6 +29,7 @@ TakeLight g_take = kNoTake;
 
 struct Loop { bool recording = false, playing = false, content = false; double beats = 4.0; };
 std::mutex g_lock;
+float g_inputDial[2] = {0.5f, 0.5f};
 Loop g_loop[20], g_cleared[20];
 bool g_shift = false, g_sustain = false;
 int g_bank = 0;
@@ -84,6 +85,10 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
     t.synthReady = true;
     const double pulse = std::exp(-4.0 * std::fmod(beat, 1.0));
     t.inPeak = (float)(0.2 + 0.3 * pulse);
+    for (int c = 0; c < 2; c++) {
+        t.inputLevel[c] = g_inputDial[c];
+        t.inputPeak[c] = std::min(1.0f, t.inPeak * 4.0f * g_inputDial[c] * g_inputDial[c]);
+    }
     t.outPeak = (float)(0.1 + 0.6 * pulse);
     t.masterPeak = t.outPeak;
     for (int c = 0; c < 4; c++) t.coreBusyPct[c] = (float)(18 + 9 * c + 4 * std::sin(now / 1e6 + c));
@@ -182,6 +187,7 @@ int main(int argc, char** argv) {
     aloop::AudioThread audio;
     aloop::LinkBridge link;
     aloop::PortalHook hook;
+    hook.onInputLevel([](int input, float dial) { std::lock_guard<std::mutex> hold(g_lock); g_inputDial[input] = dial; });
     hook.start(&audio, &link, (int)kSampleRate, [](int64_t us) { printf("clock lead %lld us\n", (long long)us); fflush(stdout); }, run + "/portal.sock");
     const int status = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     sockaddr_in at{};

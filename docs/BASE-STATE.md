@@ -64,7 +64,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | Marks and sockets | `/run/aloop/boot-done`, `/run/aloop/radio-wake`, `/run/aloop/portal.sock`, `/run/aloop/wifi-always-on`, `/run/aloop/status.json`, `/run/aloop/lab-keyboard` (the switch for the lab keyboard, set by hand) | yes; made again |
 | Configuration in use | `/etc/aloop.conf`, `/etc/aloop-controls.conf` | yes; the image's own copy is back at power-on, plus the settings above |
 | Debug tap and logs | `/tmp/aloop-tap`, `/var/log/aloop.log` | yes |
-| Dials, caught dial moves, effects, FX bank, synth and its dials, play mode, live pattern, sampler clips, drum and preset buttons, tapped tempo, undo | aloop's own memory | no |
+| Dials, the level of each input (0 dB at every start), caught dial moves, effects, FX bank, synth and its dials, play mode, live pattern, sampler clips, drum and preset buttons, tapped tempo, undo | aloop's own memory | no |
 
 Link holds no state: with no loops, aloop takes the tempo of a session that is already running, else 120. A browser keeps its key, octave, own layouts and screen trim in its own storage; none of them reach the sound until somebody plays.
 

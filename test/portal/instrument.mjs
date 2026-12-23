@@ -11,7 +11,7 @@ const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 class Browser {
-  bytes = Buffer.alloc(440); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
+  bytes = Buffer.alloc(446); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
   constructor() {
     this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
     this.socket.binaryType = 'arraybuffer';
@@ -187,6 +187,12 @@ try {
   one.dial(1, 0.1);
   await pause(400);
   check('and follows without a pick-up', Math.abs(one.dialAt(1) - 0.1) < 0.02, String(one.dialAt(1)));
+  check('both inputs start at unity', [440, 442].every((at) => Math.abs(one.bytes.readUInt16LE(at) / 65535 - 0.5) < 0.001));
+  one.dial(9, 0.25);
+  await pause(400);
+  check('the level of input 2 is set from a page, and only that one', Math.abs(one.bytes.readUInt16LE(442) / 65535 - 0.25) < 0.001 && Math.abs(one.bytes.readUInt16LE(440) / 65535 - 0.5) < 0.001, one.bytes.readUInt16LE(440) + ' ' + one.bytes.readUInt16LE(442));
+  one.dial(9, 0.5);
+  await pause(400);
   one.note(98, true);
   await pause(300);
   check('shift is seen as held', one.flag(5));

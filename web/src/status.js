@@ -1,7 +1,7 @@
 import { wire, call, on } from './wire.js';
 import { clock } from './clock.js';
 import { frame, pace, setTrim } from './link.js';
-import { eachDraw, touch } from './surface.js';
+import { eachDraw, touch, setInputLevel } from './surface.js';
 import { BLOCKS } from './blocks.js';
 import { el, setText, setFlag } from './dom.js';
 
@@ -16,9 +16,28 @@ const decibels = (unit) => (unit <= 0 ? 'silent' : Math.round(unit * 60 - 60) + 
 const middle = (list) => (list.length ? [...list].sort((a, b) => a - b)[list.length >> 1] : null);
 const spread = (list, part) => (list.length ? [...list].map(Math.abs).sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] : null);
 
+const UNITY = 100, CATCHES_UNITY = 3;
+const levelText = (v) => { const db = 40 * Math.log10(v * 2); return v <= 0 ? 'Off' : (db > 0.05 ? '+' : '') + (Math.abs(db) < 0.05 ? '0' : db.toFixed(1)) + ' dB'; };
+const inputLevel = (input) => {
+  const bar = meter('Input ' + (input + 1)), text = el('span.value');
+  let mineUntil = 0, before = UNITY;
+  const far = (at) => Math.abs(at - UNITY) >= CATCHES_UNITY;
+  const show = (v) => { before = +level.value; setText(text, levelText(v)); level.setAttribute('aria-valuetext', levelText(v)); };
+  const put = (v) => { if (setInputLevel(input, v)) { mineUntil = performance.now() + 500; show(v); } else mineUntil = 0; };
+  const level = el('input', { type: 'range', min: 0, max: UNITY * 2, step: 1, value: UNITY, ariaLabel: 'Level of input ' + (input + 1), oninput: () => { if (far(before) && !far(+level.value)) level.value = UNITY; put(level.value / (UNITY * 2)); }, ondblclick: () => { level.value = UNITY; put(0.5); } });
+  const node = el('div.input-level', {}, bar, el('span.slider', {}, level, text));
+  node.show = () => {
+    bar.show(frame.inputPeak(input), decibels(frame.inputPeak(input)));
+    if (performance.now() < mineUntil) return;
+    level.value = Math.round(frame.inputDial(input) * UNITY * 2);
+    show(level.value / (UNITY * 2));
+  };
+  return node;
+};
+
 export function statusView() {
   const beat = BLOCKS.beat.build();
-  const levels = { in: meter('Input'), out: meter('Cue'), master: meter('Audience') };
+  const inputs = [inputLevel(0), inputLevel(1)], levels = { out: meter('Cue'), master: meter('Audience') };
   const cores = Array.from({ length: 4 }, (_, i) => meter('Core ' + (i + 1)));
   const loopRoom = meter('Loop memory'), synth = meter('Synth');
   const facts = { sound: fact('Sound'), delay: fact('Sound delay'), drops: fact('Dropouts'), sync: fact('Ableton Link'), wifi: fact('Wi-Fi'), usb: fact('USB recording'), controllers: fact('Controllers'), ble: fact('Bluetooth keyboard'), device: fact('Interface') };
@@ -28,7 +47,7 @@ export function statusView() {
 
   function show() {
     if (!frame.arrived) return;
-    levels.in.show(frame.inPeak(), decibels(frame.inPeak()));
+    inputs.forEach((i) => i.show());
     levels.out.show(frame.outPeak(), decibels(frame.outPeak()));
     levels.master.show(frame.masterPeak(), decibels(frame.masterPeak()));
     cores.forEach((c, i) => c.show(frame.core(i) / 100, frame.core(i) + '%'));
@@ -70,7 +89,7 @@ export function statusView() {
     node: el('section.page.status', {},
       el('div.status-beat', {}, beat.node),
       el('div.columns', {},
-        el('section', {}, el('h2', {}, 'Levels'), Object.values(levels)),
+        el('section', {}, el('h2', {}, 'Levels'), inputs, Object.values(levels)),
         el('section', {}, el('h2', {}, 'Instrument'), el('dl', {}, Object.values(facts))),
         el('section', {}, el('h2', {}, 'Load'), cores, loopRoom, synth),
         el('section', {}, el('h2', {}, 'This page'), el('dl', {}, Object.values(page)), el('label.stacked', {}, 'Move the beat on this screen', el('span.slider', {}, trim, trimText)), el('p.hint', {}, 'If the beat here looks early or late against what you hear, move it until they meet.')))),

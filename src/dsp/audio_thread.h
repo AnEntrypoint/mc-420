@@ -96,6 +96,8 @@ public:
         bool     usbRecording = false;
         uint64_t usbRecOverruns = 0;
         float    inPeak = 0.0f;
+        float    inputPeak[2] = {0.0f, 0.0f};
+        float    inputLevel[2] = {0.5f, 0.5f};
         float    outPeak = 0.0f;
         float    masterPeak = 0.0f;
         float    stageFin = 0.0f;

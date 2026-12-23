@@ -112,6 +112,8 @@ sh tools/chain-render/parity.sh
   aloop_check("Control reader binds every profiled controller and MIDI interface, never the clock receiver, on fake sound-card trees" "\"$<TARGET_FILE:control_bind>\"")
   aloop_cxx(input_routing "-std=c++17 -Wall -Wextra -Werror test/input-routing/test.cpp")
   aloop_check("KO2 interface forces processed-looped inputs" "\"$<TARGET_FILE:input_routing>\"")
+  aloop_cxx(input_level "-std=c++17 -O2 -Wall -Wextra -Werror test/input-level/test.cpp")
+  aloop_check("The level of each input: unity changes no bit, no step while it turns" "\"$<TARGET_FILE:input_level>\"")
   aloop_cxx(clock_routing "-std=c++17 -Wall -Wextra -Werror test/clock-routing/test.cpp")
   aloop_check("KO2 and DIN MIDI interfaces receive MIDI clock on fake card lists" "\"$<TARGET_FILE:clock_routing>\"")
   aloop_cxx(route_follow "-std=c++17 -Wall -Wextra -Werror test/route-follow/test.cpp")

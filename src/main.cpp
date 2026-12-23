@@ -2,6 +2,7 @@
 #include "dsp/audio_thread.h"
 #include "dsp/boot_marks.h"
 #include "dsp/cpu_class.h"
+#include "dsp/input_level.h"
 #include "dsp/surge_synth.h"
 #include "link/link_bridge.h"
 #include "link/link_network.h"
@@ -231,6 +232,7 @@ int main(int argc, char** argv) {
 
     aloop::ParamStore params;
     aloop::bindControlParams(params);
+    aloop::bindInputLevels(params);
     if (!audio.start(cfg, &params, &link)) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
         return 1;
@@ -257,6 +259,7 @@ int main(int argc, char** argv) {
     }
 
     aloop::PortalHook portal;
+    portal.onInputLevel([&params](int input, float dial) { params.setByName(aloop::kInputLevelParams[input], dial); });
     portal.start(&audio, &link, cfg.sampleRate, [&midiClock](int64_t leadMicros) { midiClock.setLeadMicros(leadMicros); });
 
     aloop::Displays displays;

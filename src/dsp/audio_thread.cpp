@@ -15,6 +15,7 @@
 #include "alsa_device_select.h"
 #include "instrument_route.h"
 #include "capture_route.h"
+#include "input_level.h"
 #include "output_mix.h"
 #include "groove_gate.h"
 #include "duplex_servo.h"
@@ -850,6 +851,9 @@ static void* worker(void*) {
     const float kFoldStepPerSample = 1.0f / (kFoldRampSeconds * (float)g_cfg.sampleRate);
     const float kLoopDirectPole = powf(kLoopDirectPolePerReferenceBlock, blockSeconds / kReferenceBlockSeconds);
     float inputRecGain[kApcInputRouteCount] = { 1.0f, 1.0f };
+    aloop::InputLevels inputLevels;
+    int inputLevelSlot[aloop::kLevelledInputs];
+    for (int c = 0; c < aloop::kLevelledInputs; c++) inputLevelSlot[c] = slotNamed(aloop::kInputLevelParams[c]);
     float loopDirectGateNow = 1.0f;
     float audGainNow = 0.0f;
     constexpr float kAudStepPerSample = 1.0f / 256.0f;
@@ -1342,11 +1346,18 @@ static void* worker(void*) {
                     blockOutputMicros = blockClock.microsAt(framesTimed);
                     framesTimed += r;
                 }
+                for (int c = 0; c < aloop::kLevelledInputs; c++) {
+                    const float dial = g_params ? g_params->getBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
+                    inputLevels.aimAt(c, dial);
+                    g_telem.inputLevel[c] = dial;
+                }
                 if (dropCap > 0) {
                     pcmToFloat(capRaw.data(), capFmt, capFloatWide.data(), (N + 1) * capCh);
+                    inputLevels.apply(capFloatWide.data(), N + 1, capCh);
                     aloop::dropFrameSeam(capFloatWide.data(), capFloat.data(), N, capCh);
                 } else {
                     pcmToFloat(capRaw.data(), capFmt, capFloat.data(), N * capCh);
+                    inputLevels.apply(capFloat.data(), N, capCh);
                 }
             } else {
                 if (pacing.paced) {
@@ -1914,6 +1925,7 @@ static void* worker(void*) {
                 rawKo2CurLen = N;
             }
             g_telem.inPeak = inPeak;
+            aloop::peaksOfInputs(capFloat.data(), N, capCh, g_telem.inputPeak);
             if (sequencerRuns) {
                 sequencerVoices->run(beatNow, N, *g_sampler, g_synth.load(std::memory_order_acquire));
                 const NoteSequencer& pattern = sequencerVoices->sequencer();
