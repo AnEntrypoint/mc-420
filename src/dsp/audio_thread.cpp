@@ -502,7 +502,6 @@ static double sleepFrames(int frames, int rate) {
     return frames * 1000.0 / rate;
 }
 
-static constexpr int kStandbyRetryFollows = 5;
 
 static bool sameInstrumentShape(const InstrumentPcm& a, const InstrumentPcm& b) {
     return a.rate == b.rate && a.periods == b.periods && a.capCh == b.capCh && a.playCh == b.playCh &&
@@ -642,20 +641,22 @@ static void awaitInstrumentRoute() {
     }
 }
 
+bool AudioThread::instrumentLost() const { return g_instrumentRoute.failed(); }
+
 void AudioThread::followInstrumentRoute() {
-    static unsigned backoffFollows = 0;
+    static aloop::StandbyRetry retry;
     static std::string announcedCard;
     if (!g_instrumentRoute.active() || !g_running.load()) return;
-    if (backoffFollows > 0) {
-        backoffFollows--;
-        return;
-    }
     const std::string want = aloop::desiredAudioSetupKey(g_cfg.instrumentDevice, g_cfg.instrumentDeviceMatch, g_cfg.ko2DeviceMatch, g_cfg.audioDevice);
     const bool wantsSwitch = !want.empty() && (want != g_instrumentRoute.active()->cardId || g_instrumentRoute.failed());
+    timespec nowTs;
+    clock_gettime(CLOCK_MONOTONIC, &nowTs);
+    const int64_t nowMicros = (int64_t)nowTs.tv_sec * 1000000 + nowTs.tv_nsec / 1000;
+    if (wantsSwitch && !retry.mayTry(want, nowMicros)) return;
     if (aloop::followRoute(g_instrumentRoute, want, openStandbyInstrument, closeInstrumentPcm, aloop::procAsoundRoot())) {
         fprintf(stderr, "[audio] standby %s opened (capture|playback) -- the audio thread switches at its next block\n", want.c_str());
     } else if (wantsSwitch && !g_instrumentRoute.hasStaged()) {
-        backoffFollows = kStandbyRetryFollows;
+        retry.refused(want, nowMicros);
     }
     const InstrumentPcm* cur = g_instrumentRoute.active();
     if (cur && cur->cardId != announcedCard) {
@@ -1297,6 +1298,11 @@ static void* worker(void*) {
                     }
                 }
                 if (r < 0 && g_reopenRequested.load(std::memory_order_acquire)) continue;
+                if (r < 0 && g_instrumentRoute.failed()) {
+                    sleepFrames(N, g_cfg.sampleRate);
+                    publishTelemetry();
+                    continue;
+                }
                 if (r < 0) {
                     g_telem.xruns++;
                     g_telem.xrunsCapture++;
@@ -1346,6 +1352,11 @@ static void* worker(void*) {
                     g_inAlsaWait.store(true);
                     const int waited = snd_pcm_wait(play, kPlaybackRoomWaitMs);
                     g_inAlsaWait.store(false);
+                    if (waited < 0 && g_instrumentRoute.failed()) {
+                        sleepFrames(N, g_cfg.sampleRate);
+                        publishTelemetry();
+                        continue;
+                    }
                     if (waited < 0 && !g_reopenRequested.load(std::memory_order_acquire)) {
                         g_telem.xruns++;
                         g_telem.xrunsPlayback++;
@@ -2375,6 +2386,7 @@ bool AudioThread::start(const AudioConfig& cfg, ParamStore* params, LinkBridge* 
 
 #ifndef ALOOP_HAVE_ALSA
 void AudioThread::followInstrumentRoute() {}
+bool AudioThread::instrumentLost() const { return false; }
 #endif
 
 namespace {

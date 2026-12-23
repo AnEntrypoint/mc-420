@@ -69,6 +69,7 @@ public:
                class LinkBridge* link = nullptr);
     void stop();
     void followInstrumentRoute();
+    bool instrumentLost() const;
 
     struct Telemetry {
         float    coreBusyPct[4] = {0,0,0,0};

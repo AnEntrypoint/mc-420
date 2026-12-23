@@ -2,6 +2,7 @@ import array
 import json
 import math
 import os
+import random
 import re
 import signal
 import socket
@@ -20,6 +21,10 @@ LOOP_SECONDS = 2.0
 PHASE_TOLERANCE_MS = 3.0
 FEED_BLOCK = 480
 FEED_BUFFERED_SECONDS = 1.0
+SPARE_PADS = {n: (n // 4) * 8 + 2 + n % 4 for n in range(8)}
+LOOPS_KEPT = 4
+RANDOM_KILLS = 24
+MOMENTS = ('playing', 'during a take', 'as a take ends', 'during an erase')
 failures = []
 
 
@@ -127,6 +132,70 @@ def playing_loops_are(s, mask):
     return s['loopers']['play'] == mask and s['loopers']['rec'] == 0
 
 
+def loops_in(s):
+    return {n for n in range(20) if s['loopers']['content'] >> n & 1}
+
+
+def record_loop(midi, player, looper, sounding, seconds):
+    player.sounding = sounding
+    time.sleep(FEED_BUFFERED_SECONDS + 0.2)
+    tap(midi, SPARE_PADS[looper])
+    time.sleep(seconds)
+    tap(midi, SPARE_PADS[looper])
+    time.sleep(seconds + 0.6)
+
+
+def kill_at_random_moments(sock, player, process, run):
+    rng = random.Random(420)
+    midi = connect_midi()
+    for round_number in range(RANDOM_KILLS):
+        there = loops_in(status(sock)[1])
+        for looper in sorted(set(SPARE_PADS) - there):
+            if len(loops_in(status(sock)[1])) >= LOOPS_KEPT:
+                break
+            record_loop(midi, player, looper, looper % 2 == 0, 1.0)
+        time.sleep(0.5)
+        before = status(sock)[1]
+        there = loops_in(before)
+        length = before['master_len_samples']
+        top_before = top_of_phrase(sock, length)
+        free = min(set(SPARE_PADS) - there)
+        doomed = rng.choice(sorted(there))
+        moment = MOMENTS[round_number % len(MOMENTS)]
+        may_go, may_come = set(), set()
+        if moment == 'playing':
+            time.sleep(rng.uniform(0.0, 1.2))
+        elif moment == 'during a take':
+            tap(midi, SPARE_PADS[free])
+            time.sleep(rng.uniform(0.0, 1.5))
+        elif moment == 'as a take ends':
+            tap(midi, SPARE_PADS[free])
+            time.sleep(1.0)
+            tap(midi, SPARE_PADS[free])
+            may_come = {free}
+            time.sleep(rng.uniform(0.0, 1.5))
+        else:
+            midi.sendall(bytes([0x90, SPARE_PADS[doomed], 127]))
+            may_go = {doomed}
+            time.sleep(rng.uniform(0.9, 1.4))
+        process.send_signal(signal.SIGKILL)
+        process.wait()
+        process = launch(run)
+        run += 1
+        back = wait_for(sock, 45, lambda s: s['pool'].get('loops_returned', 0) > 0)
+        time.sleep(1.0)
+        now = status(sock)[1]
+        kept = loops_in(now)
+        expect(there - may_go <= kept <= there | may_come and back['pool'].get('loops_returned') == len(kept),
+               'kill %d, %s: loops %s are back, there were %s' % (round_number + 1, moment, sorted(kept), sorted(there)))
+        same = [n for n in kept & there if now['loopers']['wraplen'][n] != before['loopers']['wraplen'][n]]
+        expect(not same and now['master_len_samples'] == length, 'kill %d: every loop has its length (changed: %s)' % (round_number + 1, same))
+        moved = distance_ms(top_of_phrase(sock, length), top_before, length)
+        expect(abs(moved) <= PHASE_TOLERANCE_MS, 'kill %d: the phrase top moved %.3f ms' % (round_number + 1, moved))
+        midi = connect_midi()
+    return process, run
+
+
 def main():
     if os.path.exists(POOL):
         os.unlink(POOL)
@@ -179,6 +248,7 @@ def main():
         tap(midi, PADS[PAUSED])
         wait_for(sock, 5, lambda s: playing_loops_are(s, wanted_mask))
         time.sleep(1.5)
+    process, runs = kill_at_random_moments(sock, player, process, 3)
     process.send_signal(signal.SIGINT)
     try:
         code = process.wait(timeout=20)
@@ -188,7 +258,7 @@ def main():
     expect(code == 0, 'a clean stop exits with %s' % code)
     if os.path.exists(POOL):
         os.unlink(POOL)
-    for run in range(3):
+    for run in range(runs):
         with open('%s/aloop-%d.log' % (OUT, run)) as f:
             for line in f:
                 if re.search(r'\[journal\]|fatal|Segmentation', line):

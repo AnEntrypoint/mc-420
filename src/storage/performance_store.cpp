@@ -273,7 +273,7 @@ bool PerformanceStore::beginCapture(const LoopEngine& loops, double masterPhase)
         for (int lp = 0; lp < LoopEngine::kLoopers; lp++)
             if (loops.takeState(lp) == LoopEngine::TakeState::Settling) return false;
     for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
-        m_snapshot->hasTake[lp] = loops.takeState(lp) == LoopEngine::TakeState::Settled;
+        m_snapshot->hasTake[lp] = loops.takeState(lp) == LoopEngine::TakeState::Settled && loops.chunksHeld(lp) > 0;
         if (m_snapshot->hasTake[lp]) loops.describeTake(lp, masterPhase, m_snapshot->take[lp]);
     }
     return true;

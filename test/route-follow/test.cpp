@@ -159,6 +159,13 @@ int main() {
     tick(route);
     expect("the retired handle is closed on the next tick", std::to_string(gCloses), "5");
 
+    aloop::StandbyRetry retry;
+    expect("nothing refused yet: any card may be tried", retry.mayTry("EP40", 0) ? "yes" : "no", "yes");
+    retry.refused("EP40", 1000000);
+    expect("a refused stand-in waits", retry.mayTry("EP40", 3000000) ? "yes" : "no", "no");
+    expect("the pulled card that is back does not wait for the refused stand-in", retry.mayTry("AIR192", 3000000) ? "yes" : "no", "yes");
+    expect("a refused stand-in is tried again after ten seconds", retry.mayTry("EP40", 11000000) ? "yes" : "no", "yes");
+
     const int kDecisions = 2000;
     auto d0 = std::chrono::steady_clock::now();
     for (int i = 0; i < kDecisions; i++) tick(route);

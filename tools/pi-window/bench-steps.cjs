@@ -316,7 +316,17 @@ async function hour(step) {
   const before = await step.answers();
   const minutes = HOUR_MINUTES - (step.run.facts.playedMinutes || 0);
   const trips = [];
-  const logging = (async () => { while (!step.over) { trips.push(rig.latest.alsa_roundtrip_samples); await step.wait(1000); } })();
+  const loudest = [];
+  const logging = (async () => {
+    for (let k = 0; !step.over; k++) {
+      const peak = rig.latest.audio_peak || {};
+      const minute = Math.floor(k / 60);
+      loudest[minute] = Math.max(loudest[minute] || 0, peak.master || 0);
+      trips.push(rig.latest.alsa_roundtrip_samples);
+      await step.wait(1000);
+    }
+  })();
+  step.onEnd(() => step.note('loudest output seen in each minute', loudest.map((v) => v.toFixed(3)).join(' ')));
   logging.catch(() => {});
   await chords(step, rig, step.seconds(minutes * 60));
   flat(step, before, await step.answers());
@@ -485,7 +495,8 @@ async function cycles(step) {
     const usual = await blocks(step, pid);
     step.expect('audio blocks a second', usual.audio.blocks_per_s, Math.abs(usual.audio.blocks_per_s / BLOCKS_PER_SECOND - 1) <= 0.05, '750 within 5 %');
     step.note('cycles a block, mean and p99', usual.audio.cycles.mean + ', ' + usual.audio.cycles.p99);
-    step.expect('instructions a cycle, audio', Number((usual.audio.instructions.mean / usual.audio.cycles.mean).toFixed(2)), usual.audio.instructions.mean / usual.audio.cycles.mean >= 0.7, 'at least 0.7');
+    step.expect('audio core, share of a block at the 99th percentile, %', Number((usual.audio.cycles.p99 / (usual.mhz * 1e6 / BLOCKS_PER_SECOND) * 100).toFixed(1)), usual.audio.cycles.p99 < 0.5 * usual.mhz * 1e6 / BLOCKS_PER_SECOND, 'under 50');
+    step.note('instructions a cycle, audio', Number((usual.audio.instructions.mean / usual.audio.cycles.mean).toFixed(2)));
     if (usual.synth) step.note('instructions a cycle, synth', Number((usual.synth.instructions.mean / usual.synth.cycles.mean).toFixed(2)));
     const governor = await step.guarded(step.run.shell.governor());
     const backBy = Math.ceil(step.seconds(PMU_SECONDS) / 1000) + 120;
@@ -543,8 +554,8 @@ async function crash(step) {
   step.expect('sound back after kill -9, s', Number(back.toFixed(2)), back > 0 && back <= 1.5, 'at most 1.5');
   const now = await step.answers();
   step.expect('loops that came back', now.pool.loops_returned, now.pool.loops_returned === 3, 3);
-  step.expect('places that hold a loop', now.loopers.content, now.loopers.content === before.loopers.content, before.loopers.content);
-  step.expect('loops that play', now.loopers.play, now.loopers.play === before.loopers.play, before.loopers.play);
+  step.expect('places that hold a loop, one bit each', now.loopers.content, now.loopers.content === before.loopers.content, before.loopers.content);
+  step.expect('loops that play, one bit each', now.loopers.play, now.loopers.play === before.loopers.play, before.loopers.play);
   step.expect('length of the first loop', now.master_len_samples, Math.abs(now.master_len_samples - before.master_len_samples) < 1, before.master_len_samples);
   step.note('build after the crash', after.build.commit);
 }
@@ -573,11 +584,21 @@ async function replug(step) {
   if (!card) step.notMeasured('the status names no instrument');
   const said = await step.detached('replug', [3, card], 30000);
   if (said.missing) step.notMeasured('the instrument ' + card + ' is not a USB card');
-  let after = before;
-  for (const end = Date.now() + 20000; Date.now() < end && !(after.instrument_playback === card && after.audio_device.stall_reopens > before.audio_device.stall_reopens);) { await step.wait(200); after = await step.answers(); }
+  const on = hostMs();
+  let after = await step.answers();
+  let earlier = after;
+  for (const end = Date.now() + 20000; Date.now() < end;) {
+    await step.wait(200);
+    earlier = after;
+    after = await step.answers();
+    if (after.sample_clock.audio_samples > earlier.sample_clock.audio_samples) break;
+  }
+  const back = (hostMs() - on) / 1000;
   step.expect('instrument again', after.instrument_playback, after.instrument_playback === card, card);
-  step.expect('stream reopens', after.audio_device.stall_reopens - before.audio_device.stall_reopens, after.audio_device.stall_reopens > before.audio_device.stall_reopens, 'at least 1');
-  step.expect('same aloop', (await step.ask('identity')).pid, (await step.ask('identity')).pid === pid, pid);
+  step.expect('sound runs again after the card is back, s', Number(back.toFixed(1)), after.sample_clock.audio_samples > earlier.sample_clock.audio_samples && back <= 2.5, 'at most 2.5');
+  step.expect('xruns for one pull', after.xruns - before.xruns, after.xruns - before.xruns <= 10, 'at most 10');
+  const pidNow = (await step.ask('identity')).pid;
+  step.expect('same aloop', pidNow, pidNow === pid, pid);
   step.note('ALSA round trip, frames, before and after', before.alsa_roundtrip_samples + ', ' + after.alsa_roundtrip_samples);
 }
 

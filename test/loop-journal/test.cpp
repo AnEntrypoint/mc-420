@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <csignal>
@@ -21,6 +22,7 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <thread>
+#include <tuple>
 #include <unistd.h>
 #include <vector>
 
@@ -155,6 +157,7 @@ struct Rig {
     std::vector<float> soloBuffer[LoopEngine::kLoopers];
     float* solos[LoopEngine::kLoopers];
     double ph = 0.0;
+    bool inputSilent = false;
     int64_t t = 0;
     size_t nextEvent = 0;
 
@@ -217,7 +220,7 @@ struct Rig {
 
     void render() {
         for (int i = 0; i < kBlock; i++) {
-            in[(size_t)i] = inputAt(t + i);
+            in[(size_t)i] = inputSilent ? 0.0f : inputAt(t + i);
             phase[(size_t)i] = ph;
             ph += 1.0;
             if (ph >= kMasterLen) ph -= kMasterLen;
@@ -950,6 +953,69 @@ void chainTrials(const Script& script, uint64_t publishedWhole) {
     }
 }
 
+int recordThenDie(const std::string& path, int silentBlocks, int blocks, const Script& script) {
+    setenv(SamplePool::kSharedPathVariable, path.c_str(), 1);
+    SamplePool pool;
+    pool.init(kPoolBytes);
+    LoopJournal journal(pool, kRate);
+    journal.recover();
+    journal.start();
+    Rig rig(&pool);
+    for (int b = 0; b < blocks; b++) {
+        rig.inputSilent = b < silentBlocks;
+        rig.applyEvents(script, b);
+        rig.render();
+        journal.afterBlock(*rig.engine, rig.master(), kBlock);
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    kill(getpid(), SIGKILL);
+    return 1;
+}
+
+int comeBackSilent(const std::string& path, uint32_t loops) {
+    setenv(SamplePool::kSharedPathVariable, path.c_str(), 1);
+    SamplePool pool;
+    pool.init(kPoolBytes);
+    LoopJournal journal(pool, kRate);
+    const LoopJournal::Recovery recovery = journal.recover();
+    expect(recovery == LoopJournal::Recovery::Restored && journal.restoredHead().settledLoopers == loops,
+           format("silent loops: after kill -9 loops %x of %x come back (recovery %d)", journal.restoredHead().settledLoopers, loops, (int)recovery));
+    if (recovery != LoopJournal::Recovery::Restored) return failures;
+    expect(journal.restoredControls().masterLen == (long)kMasterLen && journal.restoredControls().bpm == 120.0 && journal.restoredTake(0).wlen == 24000.0,
+           "silent loops: the first one brings its length and tempo back");
+    Rig rig(&pool);
+    rig.setControls(journal.restoredControls());
+    journal.applyRestore(*rig.engine, 0);
+    rig.ph = journal.firstBlockMasterPhase(0);
+    journal.start();
+    for (int b = 0; b < 20; b++) rig.render();
+    expect(rig.settledMask() == loops, format("silent loops: they stay loops while they play (%x)", rig.settledMask()));
+    rig.zone(0, "erase") = 1.0f;
+    for (int b = 0; b < 20; b++) rig.render();
+    rig.zone(0, "erase") = 0.0f;
+    rig.render();
+    expect(rig.settledMask() == (loops & ~1u), format("silent loops: an erase takes one away (%x)", rig.settledMask()));
+    return failures;
+}
+
+void silentLoopsComeBack() {
+    Script three;
+    addTake(three, 0, 4, 24000);
+    addTake(three, 1, 220, 12000);
+    addTake(three, 2, 400, 12000);
+    Script one;
+    addTake(one, 0, 4, 24000);
+    const std::string path = g_dir + "/silent.pool";
+    for (const auto& [script, silentBlocks, blocks, loops] : { std::tuple<Script, int, int, uint32_t>{ three, 380, 560, 7u }, { one, 400, 400, 1u } }) {
+        unlink(path.c_str());
+        const int died = inChild([&, s = &script, q = silentBlocks, n = blocks] { return recordThenDie(path, q, n, *s); });
+        const int after = inChild([&, l = loops] { return comeBackSilent(path, l); });
+        expect(died == 128 + SIGKILL && after == 0, "silent loops: a loop without a sound in it survives a kill -9 like any other");
+        unlink(path.c_str());
+    }
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -976,6 +1042,7 @@ int main(int argc, char** argv) {
     naiveJournalIsCaught(script);
     killTrials(script, ref, published, tsan ? 8 : 24, g_cutTrials ? 12 : 0);
     if (g_cutTrials) chainTrials(script, published);
+    silentLoopsComeBack();
     std::printf("%s: %d failures\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }
