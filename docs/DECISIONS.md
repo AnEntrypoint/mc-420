@@ -2542,7 +2542,8 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 
 **Decision.** `docs/SPECIAL-CASES.md` lists what is written for one device and why. Where the cause can occur elsewhere, the choice goes by what a device can do or how it behaves; a name stays only for a fault, or a wish, that is that device's alone.
 
-- Without a boot card, the page's settings, learned controls, layouts, paired browsers and the remote token go to `aloop-performances/.portal-<serial number>/` on the USB drive, as the Bluetooth pairings already did (ADR-152). A board reads only its own folder, so ADR-162 holds when a drive changes hands. A change made before the drive came wins over the drive.
+- Without a boot card, the page's settings, learned controls and layouts go to `aloop-performances/.portal-<serial number>/` on the USB drive, as the Bluetooth pairings already did (ADR-152). A board reads only its own folder.
+- Paired browsers, the remote token and any setting that holds a secret are neither written to the drive nor read from it (user decision): a drive gets lent and lost. Such a board makes a new token at each power-on and pairs browsers again. `access.conf` and `remote-token` left there by the first version are deleted when a drive is mounted. With a boot card both stay on the card. A change made before the drive came wins over the drive.
 - The boot medium is `mmcblk0p1`, `mmcblk1p1` or `sda1`, in that order, else any other SD card, USB disk or NVMe disk under `/media` that holds an MC-420 image. The portal, the pairings, `audio-setup.sh` and the crash records all use this.
 
 **Limit.** The sound does not wait for the USB drive, so on such a board a setting that needs the sound started again is in `/etc/aloop.conf` a moment too late: the page shows it as waiting for "restart the sound". Nothing restarts the sound by itself.
