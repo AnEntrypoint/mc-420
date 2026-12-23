@@ -38,6 +38,7 @@
 #include "post_stage.h"
 #include "build_station.h"
 #include "cloud_station.h"
+#include "dub_space.h"
 #include "pre_stage.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
@@ -156,12 +157,9 @@ std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
 std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
-std::unique_ptr<aloop::Lv2Host> g_delayVerbOwner;
+std::unique_ptr<aloop::DubSpace> g_dubSpaceOwner;
 std::unique_ptr<aloop::BuildStation> g_buildStationOwner;
 std::unique_ptr<aloop::CloudStation> g_cloudStationOwner;
-constexpr int kDelayVerbControls = 3;
-constexpr const char* kDelayVerbControlLabels[kDelayVerbControls] = { "DELAYAMT", "REVAMT", "TIME" };
-aloop::Lv2Host::ControlHandle g_delayVerbHandles[kDelayVerbControls];
 std::atomic<bool> g_fxLoaded{false};
 std::unique_ptr<aloop::UsbRecorder> g_usbRecorderOwner;
 std::unique_ptr<aloop::PerformanceStore> g_performanceStoreOwner;
@@ -918,12 +916,18 @@ static void* worker(void*) {
             xposeGateSlot[v] = g_params ? g_params->getSlot(z) : -1;
         }
     }
-    struct DelayVerbParamSlot { int slot; float lastValue; bool hasValue; };
-    DelayVerbParamSlot delayVerbParamSlots[kDelayVerbControls] = {
-        { slotNamed("fx/delay"),  0.0f, false },
-        { slotNamed("fx/reverb"), 0.0f, false },
-        { slotNamed("fx/time"),   0.5f, false },
+    struct DubSpaceSlot { int slot; float aloop::DubSpaceDials::*dial; };
+    const DubSpaceSlot dubSpaceSlots[] = {
+        { slotNamed("fx/delay"),     &aloop::DubSpaceDials::delay },
+        { slotNamed("fx/reverb"),    &aloop::DubSpaceDials::reverb },
+        { slotNamed("fx/time"),      &aloop::DubSpaceDials::time },
+        { slotNamed("throw/delay"),  &aloop::DubSpaceDials::throwDelay },
+        { slotNamed("throw/reverb"), &aloop::DubSpaceDials::throwReverb },
+        { slotNamed("throw/tail"),   &aloop::DubSpaceDials::throwTail },
+        { slotNamed("throw/tone"),   &aloop::DubSpaceDials::throwTone },
+        { slotNamed("punch/freeze"), &aloop::DubSpaceDials::freeze },
     };
+    aloop::DubSpaceDials dubSpaceDials;
     std::vector<float> rawLoopSum((size_t)N, 0.0f);
     std::vector<float> rawFiltTap((size_t)N, 0.0f);
     std::vector<float> inputFxOut((size_t)N, 0.0f);
@@ -957,9 +961,10 @@ static void* worker(void*) {
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
     g_userFxOwner = std::make_unique<Lv2Host>();
-    g_delayVerbOwner = std::make_unique<Lv2Host>();
+    g_dubSpaceOwner = std::make_unique<aloop::DubSpace>();
+    g_dubSpaceOwner->init((int)g_cfg.sampleRate, N);
+    aloop::DubSpace& dubSpace = *g_dubSpaceOwner;
     Lv2Host& userFx = *g_userFxOwner;
-    Lv2Host& delayVerbFx = *g_delayVerbOwner;
     g_buildStationOwner = std::make_unique<aloop::BuildStation>();
     g_buildStationOwner->init((int)g_cfg.sampleRate, N);
     aloop::BuildStation& buildStation = *g_buildStationOwner;
@@ -975,10 +980,6 @@ static void* worker(void*) {
         Lv2Host& userFxLoad = *g_userFxOwner;
         userFxLoad.loadDir(g_cfg.userDir, g_cfg.userFxCore);
         userFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
-        Lv2Host& delayVerbLoad = *g_delayVerbOwner;
-        delayVerbLoad.loadDir(g_cfg.delayVerbDir, g_cfg.homeFxCore);
-        delayVerbLoad.connect(N, ch, (double)g_cfg.sampleRate);
-        for (int k = 0; k < kDelayVerbControls; k++) g_delayVerbHandles[k] = delayVerbLoad.resolveControl(kDelayVerbControlLabels[k]);
         aloop::bootMark("effects loaded");
         g_fxLoaded.store(true, std::memory_order_release);
     }).detach();
@@ -1431,16 +1432,8 @@ static void* worker(void*) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
                 });
                 armLeads.take(looperDesk, recordFirstMicros, g_cfg.sampleRate, N);
-                if (fxLoaded) for (int k = 0; k < kDelayVerbControls; k++) {
-                    DelayVerbParamSlot& dp = delayVerbParamSlots[k];
-                    if (dp.slot < 0) continue;
-                    float v = g_params->getBySlot(dp.slot);
-                    if (!dp.hasValue || v != dp.lastValue) {
-                        Lv2Host::setControlFast(g_delayVerbHandles[k], v);
-                        dp.lastValue = v;
-                        dp.hasValue = true;
-                    }
-                }
+                for (const DubSpaceSlot& s : dubSpaceSlots)
+                    if (s.slot >= 0) dubSpaceDials.*s.dial = g_params->getBySlot(s.slot);
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
@@ -2086,16 +2079,7 @@ static void* worker(void*) {
                 store->captureBlock(loopEngine, g_sampler, (double)masterPhaseBuf[(size_t)N - 1], N);
                 g_telem.save = store->status();
             }
-            bool delayVerbActive = fxLoaded && delayVerbFx.hasPlugins() &&
-                                   (delayVerbParamSlots[0].lastValue > 1e-4f ||
-                                    delayVerbParamSlots[1].lastValue > 1e-4f);
-            if (delayVerbActive) {
-                std::copy(preFilterOutBuf.begin(), preFilterOutBuf.end(), cueWetBuf.begin());
-                delayVerbFx.process(cueWetBuf.data(), N);
-            }
-            float* const wetForPost = delayVerbActive ? cueWetBuf.data() : preFilterOutBuf.data();
-            postIns[0] = wetForPost;
-            postIns[1] = wetForPost;
+            dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, dubSpaceDials);
             faustPost.compute(N, postIns, postOuts);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);
             std::swap(prevKo2RecordBuf, ko2RecordBuf);

@@ -11,7 +11,7 @@ how ongoing work is tracked, rather than a pre-build task list.
 
 - **DSP core**: the loop engine (`dsp/loop.dsp`) and the [dubfx](../dubfx)-derived
   effects chain, compiled into the `aloop` binary as two Faust halves
-  (`dsp/aloop_pre.dsp` / `dsp/aloop_post.dsp`) around `delayverb.lv2` — no
+  (`dsp/aloop_pre.dsp` / `dsp/aloop_post.dsp`) around the delay and reverb — no
   Circle source anywhere in this tree.
 - **LV2 host**: an in-process host (`src/host/lv2_host.cpp`) that `dlopen`s LV2
   bundles and calls `run()` inside the audio callback directly — no JACK/PipeWire

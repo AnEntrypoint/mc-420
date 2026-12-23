@@ -14,12 +14,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 STAGE_BLOCKS = 750
-STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls')),
+STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')))
 SAMPLER_BLOCKS = 1500
 LOOPS_BLOCKS = (1000, 3000)
-LV2_BLOCKS = (1000, 2000)
-SHIPPED_BUNDLES = ('delayverb',)
 SURGE_STAGES = ['surge/engine-%02d' % engine for engine in range(16)] + ['surge/patched']
 SURGE_ARGS = ('4', '64', '48000', '16', '0')
 SURGE_DEADLINE_S = 600
@@ -86,7 +84,6 @@ def build_harnesses(out):
         'sampler': ['-I', 'src', 'tools/efficiency/sampler-bench.cpp', 'src/dsp/sample_pool.cpp'],
     }
     commands = {name: [compiler] + flags + sources + ['-o', os.path.join(bin_dir, name)] for name, sources in harnesses.items()}
-    commands['lv2-run'] = ['gcc', '-O2', '-nostartfiles', '-o', os.path.join(bin_dir, 'lv2-run'), 'tools/efficiency/arm/lv2-run.c']
     commands['stepped-clock'] = ['gcc', '-O2', '-shared', '-fPIC', '-o', os.path.join(bin_dir, 'stepped-clock.so'), 'tools/efficiency/stepped-clock.c']
     with concurrent.futures.ThreadPoolExecutor(len(commands)) as pool:
         for done in [pool.submit(run, c) for c in commands.values()]:
@@ -254,29 +251,6 @@ def surge_engines(out, bench, clock):
     return rows
 
 
-def bundle_dir(inputs, bundle):
-    found = glob.glob(os.path.join(inputs, 'lv2', '**', bundle + '.lv2', bundle + '.so'), recursive=True)
-    if not found:
-        raise BudgetError('no %s.lv2 bundle under %s' % (bundle, os.path.join(inputs, 'lv2')))
-    return os.path.dirname(found[0])
-
-
-def lv2_jobs(inputs, bin_dir):
-    jobs = []
-    for bundle in SHIPPED_BUNDLES:
-        where = bundle_dir(inputs, bundle)
-        kinds, *defaults = run(['python3', 'tools/efficiency/arm/lv2-ports.py', os.path.join(where, bundle + '.ttl')]).split()
-        half = ['%d=0.5' % i for i, kind in enumerate(kinds) if kind == 'c']
-        for config, mode, controls in (('idle', 'idle', defaults), ('sound', 'sound', defaults), ('half', 'sound', half)):
-            stage = 'lv2/%s/%s' % (bundle, config)
-            so = os.path.join(where, bundle + '.so')
-
-            def command_of(blocks, so=so, where=where, mode=mode, kinds=kinds, controls=controls):
-                return [os.path.join(bin_dir, 'lv2-run'), so, where + '/', str(blocks), mode, kinds] + controls
-            jobs.append((stage, lambda out, s=stage, c=command_of: difference(out, s, LV2_BLOCKS, c)))
-    return jobs
-
-
 def count_jobs(inputs, bin_dir):
     bench = os.path.join(inputs, 'surge', 'surge_bench')
     os.chmod(bench, 0o755)
@@ -296,7 +270,7 @@ def count_jobs(inputs, bin_dir):
         name = 'loops/' + scene
         jobs.append((name, lambda out, s=name, sc=scene: difference(
             out, s, LOOPS_BLOCKS, lambda blocks: [loops, sc, str(blocks)], [loops, sc, str(LOOPS_BLOCKS[1]), 'hash'])))
-    return jobs + lv2_jobs(inputs, bin_dir)
+    return jobs
 
 
 def count(args):
@@ -450,7 +424,7 @@ def main():
     parser = argparse.ArgumentParser(description='aarch64 instruction budget of the audio stages')
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('count', help='build each stage with the aloop target flags and count it under callgrind')
-    p.add_argument('inputs', help='dir with surge/surge_bench and the shipped LV2 bundles under lv2/')
+    p.add_argument('inputs', help='dir with surge/surge_bench')
     p.add_argument('out')
     p.set_defaults(handler=count)
     p = sub.add_parser('check', help='compare measured counts with budget.json and the stated Budget: lines')

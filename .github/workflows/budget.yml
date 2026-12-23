@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       artifact-run:
-        description: 'run id whose surge-bench-aarch64-musl and delayverb-lv2 artifacts are counted; empty takes them from this run'
+        description: 'run id whose surge-bench-aarch64-musl artifact is counted; empty takes it from this run'
         default: ''
 
 jobs:
@@ -37,13 +37,6 @@ jobs:
         with:
           name: surge-bench-aarch64-musl
           path: build/budget-inputs/surge
-          run-id: ${{ env.ARTIFACT_RUN }}
-          github-token: ${{ env.ARTIFACT_TOKEN }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: delayverb-lv2
-          path: build/budget-inputs/lv2/delayverb-lv2
           run-id: ${{ env.ARTIFACT_RUN }}
           github-token: ${{ env.ARTIFACT_TOKEN }}
 

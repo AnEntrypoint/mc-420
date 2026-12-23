@@ -8,7 +8,7 @@ The standard for every stage since 2026-12-22 (ADR-111): nothing audible at loud
 
 `tools/efficiency/budget.json` holds each stage's budget. The job fails when a stage measures more than 1 % over what is allowed: its budget, times every `Budget: <stage> <+x %>` line in the commit messages since `budget.json` last changed. A stage name covers every row under it (`Budget: pre +3 %` covers `pre/idle` to `pre/controls`). A new stage, or a budgeted stage no longer measured, also fails. The job summary prints every delta, a ready `Budget:` line for each stage over, the self cost per block of its hottest functions, and a proposed budget for each stage more than 1 % under what is allowed. `budget-proposed.json` in the job's `budget` artifact is `budget.json` with those proposals, ready to commit.
 
-Reproduce: run the workflow by hand with `artifact-run` set to a run that has the `surge-bench-aarch64-musl` and `delayverb-lv2` artifacts, or, inside the Alpine CI image with those unpacked under `<inputs>/surge` and `<inputs>/lv2`, `python3 tools/efficiency/budget.py count <inputs> <out>`, then `python3 tools/efficiency/budget.py check <out>/measured.tsv <summary.md> <proposed.json>`.
+Reproduce: run the workflow by hand with `artifact-run` set to a run that has the `surge-bench-aarch64-musl` artifact, or, inside the Alpine CI image with it unpacked under `<inputs>/surge`, `python3 tools/efficiency/budget.py count <inputs> <out>`, then `python3 tools/efficiency/budget.py check <out>/measured.tsv <summary.md> <proposed.json>`.
 
 Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions a 1.4 GHz Cortex-A53 core has per block at an assumed 0.7 instructions per cycle (see stage 6 below).
 
@@ -21,9 +21,6 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `loops/busy` | twenty loops with mutes, erases, re-records, tempo and speed changes | 79.5 k | 6 % |
 | `loops/shuffle` | twenty loops with shuffle | 67.4 k | 5 % |
 | `loops/steady` | twenty loops playing | 63.2 k | 5 % |
-| `lv2/delayverb/half` | `delayverb.lv2`, noise input, every control at 0.5 | 12.7 k | < 1 % |
-| `lv2/delayverb/idle` | `delayverb.lv2`, silent input | 12.5 k | < 1 % |
-| `lv2/delayverb/sound` | `delayverb.lv2`, noise input | 12.7 k | < 1 % |
 | `post/controls` | `PostStage`, input, voices and every control changing | 8.9 k | < 1 % |
 | `post/idle` | `PostStage`, silent input | 2.4 k | < 1 % |
 | `post/sound` | `PostStage`, saw plus noise on the dry input, sine plus noise on the loop input | 2.4 k | < 1 % |
@@ -55,13 +52,12 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 
 How each row is counted:
 
-- `BuildStation`, `CloudStation`, `PreStage` and `PostStage` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (CLOUD on the dry input, the pre stage, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
+- `BuildStation`, `CloudStation`, `PreStage`, `DubSpace` and `PostStage` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `dub_space.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (CLOUD on the dry input, the pre stage, the delay and reverb, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
 - Loop engine: `tools/efficiency/loops-bench.cpp` with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench's hash of every output sample, solo and meter.
 - Sampler: `tools/efficiency/sampler-bench.cpp`, 1500 blocks after 200 warm-up blocks, collected between client requests around `Sampler::renderInto`.
-- `delayverb.lv2`: the shipped bundle through `tools/efficiency/arm/lv2-run.c`, 2000 blocks minus 1000.
 - Surge: the shipped `surge_bench 4 64 48000 16 0`, split into one callgrind dump per engine at `SurgeSynth::setDial`, 1762 blocks each, without the bench's own functions; the engine switch and the note events stay in. `tools/efficiency/stepped-clock.c` is preloaded and advances the clock by 1 us per read: under valgrind every block looks 50 times too slow, and without it the synth's load governor sheds voices (the first runs counted 91 to 120 k per block where four voices cost 141 to 254 k).
 
-Run to run: three runs of the same commit and inputs on three runners (two in run 51116155328, one in run 51124137894) give the same count for every row of the stages, the sampler and `delayverb.lv2`; the loop rows, counted as the difference of two runs, agree within 2.5 ppm, and Surge within 3.4 ppm, except three engines of one run at up to 14.2 ppm, about two instructions per block.
+Run to run: three runs of the same commit and inputs on three runners (two in run 51116155328, one in run 51124137894) give the same count for every row of the stages and the sampler; the loop rows, counted as the difference of two runs, agree within 2.5 ppm, and Surge within 3.4 ppm, except three engines of one run at up to 14.2 ppm, about two instructions per block.
 
 Red check: the same commit with `-fno-tree-vectorize` added to the aloop flags in `src/CMakeLists.txt` measures loops +54 to +72 %, sampler drums +77 %, grains +7.7 %, pre controls +21.8 %, pre voices +3.2 %, and the job fails on eight stages.
 
@@ -112,7 +108,7 @@ One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At
 
 The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. On the host that took twenty playing loops from 234.6 k to 78.6 k instructions per block, with shuffle from 235.8 k to 80.4 k, and the busy scene from 221.3 k to 110.1 k; the bench's hash of every output sample, solo and meter is the same before and after. In the same stage the Faust pre and post stages together went from 121.6 k to 105.9 k host instructions per block idle and from 172.4 k to 157.2 k with noise input.
 
-`delayverb.lv2` is 1 % (rows above), so no change to it is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
+The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
 
 Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (`KO_PROFILE`, before this change; libc and libm names are approximate and the shim's own cost is included): Faust pre stage 24.5 %, `worker()` itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.
 
