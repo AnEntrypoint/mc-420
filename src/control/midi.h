@@ -19,6 +19,7 @@ struct ParamStore {
     static constexpr int MAX = 256;
     std::array<std::atomic<float>, MAX> value;
     std::array<float, MAX> defaultValue;
+    std::array<bool, MAX> belongsToWhoeverHoldsIt{};
     std::unordered_map<std::string, int> slot;
     std::mutex startupBindMtx;
     int count = 0;
@@ -37,8 +38,13 @@ struct ParamStore {
             value[idx].store(defaultVal, std::memory_order_relaxed);
         }
     }
+    void bindHeld(const std::string& name, float restingVal = 0.0f) {
+        bind(name, restingVal);
+        const int idx = getSlot(name);
+        if (idx >= 0) belongsToWhoeverHoldsIt[(size_t)idx] = true;
+    }
     void resetToDefaults() {
-        for (int i = 0; i < count; i++) value[i].store(defaultValue[i], std::memory_order_relaxed);
+        for (int i = 0; i < count; i++) if (!belongsToWhoeverHoldsIt[(size_t)i]) value[i].store(defaultValue[i], std::memory_order_relaxed);
     }
     void setByName(const std::string& name, float v) {
         auto it = slot.find(name);
@@ -65,6 +71,7 @@ struct ParamStore {
     float getBySlot(int slotIdx, float def = 0.0f) const {
         return slotIdx >= 0 ? value[(size_t)slotIdx].load(std::memory_order_relaxed) : def;
     }
+    template <typename F> void forEachKept(F&& f) const { for (auto& kv : slot) if (!belongsToWhoeverHoldsIt[(size_t)kv.second]) f(kv.first, kv.second); }
     template <typename F> void forEach(F&& f) const { for (auto& kv : slot) f(kv.first, kv.second); }
 };
 

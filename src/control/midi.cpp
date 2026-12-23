@@ -220,6 +220,8 @@ static void describeUndo(KeyboardView& v, const ApcGrid& grid) {
     v.undoLoop = (uint8_t)(v.undo == KeyboardUndo::LoopErase ? grid.erasedLooper() : v.undo == KeyboardUndo::Take ? grid.finishedTake() : 0);
 }
 
+static int momentKeysOn(const ControllerProfile& profile) { return &profile == &midiInterfaceProfile() ? kNoKeys : firstLowKeyOf(profile); }
+
 static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio, const PortalFrame& f, const AudioThread::Telemetry& t, const DeliberateClear& clear, const int* levelSlots, LoopOutlines<KeyboardView::kLoops>& outlines) {
     KeyboardView v;
     const bool valid = f.flags & kPortalTimelineValid, hasPhrase = f.flags & kPortalPhraseValid;
@@ -570,6 +572,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         resumeModes(profile, *s->guard);
         s->guard->finishesRecordings([&finishesARecording, logic = s->logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
         grid.firstMovesAreOnlyPlaces(s->source);
+        grid.momentKeysOf(s->source, momentKeysOn(profile));
         s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
@@ -842,6 +845,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         releaseSource(surface.source);
         surface.source = edges.open();
         grid.firstMovesAreOnlyPlaces(surface.source);
+        grid.momentKeysOf(surface.source, kNoKeys);
         surface.profile = &linkedKeyboardProfile();
         surface.logic = std::make_unique<ControllerSurface>(*surface.profile);
         surface.guard = std::make_unique<OwnSequencerGuard>(*surface.profile);
@@ -955,6 +959,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
             grid.firstMovesAreOnlyPlaces(b.source);
+            grid.momentKeysOf(b.source, momentKeysOn(*b.profile));
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
         },

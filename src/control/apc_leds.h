@@ -137,6 +137,12 @@ constexpr uint8_t playLedColor(PlayLight light) {
     return kLedOff;
 }
 
+constexpr uint8_t nextLengthLight(double beats, int padsUpTheColumn) {
+    constexpr double kLongestWithoutBlink = 32.0;
+    if (beats > kLongestWithoutBlink) return kLedRedBlink;
+    return beats > (double)(4 << padsUpTheColumn) ? kLedRed : kLedOff;
+}
+
 class ApcLeds {
 public:
     template <typename WriteFn>
@@ -184,7 +190,7 @@ public:
                 int note = row * kApcCols + col;
                 if (isBeatPadNote(note) || isInputRoutePadNote(note) || note == kApcQuantModePadNote
                     || note == kApcPlayModePadNote || note == kApcParametersPadNote) continue;
-                sendCoalesced(note, gridColor(row, col, now_ms, grid, looperLevels), write);
+                sendCoalesced(note, gridColor(row, col, now_ms, grid, looperLevels, clock.live ? beatPadPhase(clock).litIndex : -1), write);
             }
         }
         drawBeatPads(grid, clock, write);
@@ -290,7 +296,8 @@ private:
                 color = (grid.gateMode() == g + 1) ? kLedRed : kLedOff;
             } else {
                 if (g == 0 && clock.live) color = beatPadVelocity(clock);
-                if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
+                if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
+                else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
             }
             sendCoalesced(kApcBeatPadNotes[g], color, write);
         }
@@ -302,7 +309,7 @@ private:
         if (write(note, velocity)) { cache_[note] = velocity; cacheValid_[note] = true; }
     }
 
-    uint8_t gridColor(int row, int col, unsigned now_ms, const ApcGrid& grid, const float* looperLevels) const;
+    uint8_t gridColor(int row, int col, unsigned now_ms, const ApcGrid& grid, const float* looperLevels, int beat) const;
 };
 
 }

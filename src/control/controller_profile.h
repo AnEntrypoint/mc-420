@@ -182,6 +182,20 @@ struct ControllerProfile {
     bool hasItsOwnSynthMode = false;
 };
 
+inline int firstLowKeyOf(const ControllerProfile& profile) {
+    if (profile.followsTheMap) return kNoKeys;
+    if (profile.passthrough) return kApcFirstDrumKey;
+    int lowest = kNoKeys;
+    for (size_t n = 0; n < profile.rowCount; n++) {
+        const ProfileRow& row = profile.rows[n];
+        if (row.outChannel != kApcKeybedChannel || (row.outType != kNoteOn && row.outType != kNoteOff)) continue;
+        const int first = row.outFirst, last = row.outFixed ? first : first + row.inLast - row.inFirst;
+        if (first <= kApcFirstDrumKey && last >= kApcFirstDrumKey) return kApcFirstDrumKey;
+        if (lowest == kNoKeys || first < lowest) lowest = first;
+    }
+    return lowest;
+}
+
 constexpr uint8_t kTransportStart = 0xFA;
 constexpr uint8_t kTransportContinue = 0xFB;
 constexpr uint8_t kTransportStop = 0xFC;
