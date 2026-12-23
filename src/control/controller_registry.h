@@ -37,6 +37,7 @@ constexpr ControllerProfile withTheLink(ControllerProfile p) {
     return p;
 }
 
+constexpr const char* kSmk420Names = "SMK-420|SMK420|SMK37 Instrument";
 constexpr const char* kSmk37OpenNames = "SMK37 Open|SMK37 Pro Open|SMK37 Elite Open";
 
 #define ALOOP_ROWS(t) (t).rows, (t).n
@@ -66,7 +67,7 @@ inline constexpr ControllerProfile kProfiles[] = {
         "bank A loopers 1-16, bank B loopers 17-20 + functions, bank C presets"),
     makeProfile("M-VAVE SMK-37 PRO", "4353:b64b", "SMK-37|SMK37", 0, ALOOP_ROWS(kSmk37Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "SMK-37 PRO and ELITE over USB and Bluetooth, factory preset: keys, knobs = FX slots, fader 4 picks what the pads do (drums, loopers 1-16, perform, arrange, sound)"),
-    withTheLink(makeProfile("SMK37 Instrument", "", "SMK37 Instrument", 0, ALOOP_ROWS(kLinkedKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+    withTheLink(makeProfile("SMK-420", "", kSmk420Names, 0, ALOOP_ROWS(kLinkedKeyboardRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "our own firmware on the SMK-37, over USB and Bluetooth: pads loopers 1-16; every other control as in docs/SMK-37.md; lights and screen follow the MC-420")),
     withItsOwnSequencer(makeProfile("M-VAVE SMK37 OPEN", "3654:7756", kSmk37OpenNames, 0, ALOOP_ROWS(kSmk37OpenRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "SMK-37 PRO and ELITE on M-VAVE's open firmware, over USB and Bluetooth: tracks 1 to 4 stay the keyboard's own; track 5 keys, wheels and pedal; the pads on track 8 loopers 1-16, 7 perform, 6 arrange, OCT + twice sound; faders of tracks 5-8 = FX slots 1-4")),
@@ -347,7 +348,7 @@ inline std::string bleTaughtName(const ControllerProfile& profile, const char* a
 
 inline int blePasskeyByName(const char* advertised) {
     const bool pairsWithoutPasskey = nameMatchLength(kSmk37OpenNames, advertised) > 0;
-    return !pairsWithoutPasskey && nameMatchLength("SMK-37|SMK37", advertised) > 0 ? 123456 : -1;
+    return !pairsWithoutPasskey && (nameMatchLength("SMK-37|SMK37", advertised) > 0 || nameMatchLength(kSmk420Names, advertised) > 0) ? 123456 : -1;
 }
 
 inline const ControllerProfile& linkedKeyboardProfile() {

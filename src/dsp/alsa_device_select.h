@@ -30,7 +30,7 @@ inline InstrumentNames& instrumentNamesConfig() {
     return names;
 }
 
-constexpr const char* kKeyboardsWithAudio = "SMK-37,SMK37,Felucca,Melodee";
+constexpr const char* kKeyboardsWithAudio = "SMK-37,SMK37,SMK-420,SMK420,Felucca,Melodee";
 
 inline std::string readFirstLine(const std::string& path) {
     std::ifstream f(path);

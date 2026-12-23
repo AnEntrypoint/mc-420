@@ -552,10 +552,10 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | pitch bend ch any | absolute pitch |
 | all | cc 1 ch any | synth modulation |
 
-## SMK37 Instrument
+## SMK-420
 
 - USB id: (none)
-- card name match: SMK37 Instrument
+- card name match: SMK-420|SMK420|SMK37 Instrument
 - port: 0
 - layout: our own firmware on the SMK-37, over USB and Bluetooth: pads loopers 1-16; every other control as in docs/SMK-37.md; lights and screen follow the MC-420
 - LED feedback: none
