@@ -520,8 +520,9 @@ async function fetchPinnedRtBoot(bashExe, work) {
 const ASK_THE_DEVICE = 'device';
 function tokenReadFromDevice() {
   const { SshDevice } = require('../tools/pi-lane/device');
+  const { sayWhyNoToken } = require('../tools/pi-lane/device-token');
   const device = new SshDevice({ piHost: PI_HOST, sshPort: 22 });
-  return device.remoteToken().catch(() => null).finally(() => device.close());
+  return device.remoteToken().catch(sayWhyNoToken).finally(() => device.close());
 }
 async function sendPiReboot() {
   if (!PI_TOKEN) { console.log('[update] no --pi-token/PI_TOKEN set — skipping REBOOT (Pi will pick up the new build on its NEXT power-cycle anyway)'); return; }

@@ -317,7 +317,7 @@ What it does each poll tick:
    dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`LV2_DIR`
    pointed at them and `OUT` pointed at the live-served root.
 4. Sends `REBOOT:<token>` to `--pi` (`--pi-token device` reads the device's own token over SSH each time,
-   because a netbooted device makes a new one at every start; a token of your own in the served
+   because a netbooted device makes a new one at every start: run `npm ci` once in this repository for its SSH client; a token of your own in the served
    `aloop.conf` can be given instead) so a Pi that's already running
    picks up the change immediately; a Pi that's mid-boot or off just gets the
    new build on its next power-cycle regardless (the whole root is re-fetched
