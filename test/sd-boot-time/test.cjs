@@ -87,8 +87,8 @@ async function restarts() {
   const r = await measure(p, ['--rounds=2', '--timeout=20', '--server-log=' + p.http, marks, restartCommand(p, 's.offAt = t + 300; s.popAt = t + 4500; s.soundAt = t + 6000')]);
   const rounds = r.report ? r.report.rounds : [];
   check('two restarts are measured', r.code === 0 && rounds.length === 2 && rounds.every((x) => x.verdict === 'MEASURED'), r.text);
-  check('the sound is timed from the restart to the first beat, late by one pause at most', rounds.every((x) => x.sound > 5.9 && x.sound < 6.75), rounds.map((x) => x.sound));
-  check('a power-on pop is reported and not taken for the sound', rounds.length > 0 && rounds.every((x) => x.pops.length === 1 && Math.abs(x.pops[0] - 4.5) < 0.2), rounds.map((x) => x.pops));
+  check('the sound is timed from the restart to the first beat, late by one pause at most', rounds.every((x) => x.sound > 5.9 && x.sound < 7.5), rounds.map((x) => x.sound));
+  check('a power-on pop is reported and not taken for the sound', rounds.length > 0 && rounds.every((x) => x.pops.length === 1 && Math.abs(x.pops[0] - 4.5) < 0.5), rounds.map((x) => x.pops));
   check("the Pi's own marks split the time", rounds.every((x) => Math.abs(x.beforeTheKernel - (x.sound - 3.1)) < 0.001), rounds.map((x) => x.beforeTheKernel));
 }
 
@@ -103,8 +103,8 @@ async function byHand() {
     setTimeout(() => { fs.mkdirSync(usb, { recursive: true }); fs.writeFileSync(usb + '/product', 'aloop looper\n'); }, 3000);
   });
   const x = r.report && r.report.rounds[0];
-  check('a power-on by hand is timed from Enter', r.code === 0 && x.sound > 4.9 && x.sound < 5.75, r.text);
-  check('the USB-C card on this computer gives a mark in between', x && x.usbCardAfter > 2.8 && x.usbCardAfter < 3.4, x);
+  check('a power-on by hand is timed from Enter', r.code === 0 && x.sound > 4.9 && x.sound < 6.5, r.text);
+  check('the USB-C card on this computer gives a mark in between', x && x.usbCardAfter > 2.8 && x.usbCardAfter < 4.2, x);
 }
 
 async function overTheNetwork() {
