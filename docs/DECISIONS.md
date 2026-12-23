@@ -2776,9 +2776,10 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Decision.**
 - The dial goes through whole semitones from -12 to 12 like CLOUD's PITCH, with its rest in the middle. The middle is about five steps of a 127-step knob wide.
 - `fx/pitch` holds the semitones, 0 for untouched. Power-on and back to base therefore keep 0 there; only the dial's place has changed.
-- The pitch stage runs while the dial is off the middle or the wheel is bent, and not otherwise. The sound at rest is untouched to the last bit.
+- The pitch stage runs while the dial is off the middle or the wheel is bent, and not otherwise. The sound at rest is untouched to the last bit and has no added delay.
+- The dial's steps glide (`src/dsp/pitch_dial.h`, 6 ms, an octave within 50 ms), also into and out of the middle. Only the dial's part glides: the wheel on its own does what it did. Dial and wheel add up to two octaves each way; the stage holds pitch and level there.
 - Performances never stored this dial. Patterns can hold moves of it: moves from before are dropped on reading, because they were not heard, and new ones are written under a lane of their own (`kDubPitchFileLane`), which an older version reads and ignores.
 
 **Alternatives rejected.** Turning old moves into the middle: the dial would then jump back to the middle in every lap of an old pattern. Keeping the dial's place in `fx/pitch`: 0 would then mean an octave down, and every reader would need to know the middle.
 
-**Evidence.** `test/play-grid` (ends, whole semitones, the middle, old and new patterns). By ear: not yet.
+**Evidence.** `test/play-grid` (ends, whole semitones, the middle, old and new patterns), `test/pre-stage-seams/pitch-dial.cpp` (rest to the last bit, pitch, no click while it turns), `pre/turning` in `tools/efficiency/budget.json`. By ear: not yet.

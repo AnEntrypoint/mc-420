@@ -31,6 +31,7 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `pre/controls` | `PreStage`, input, voices and every control changing | 451.2 k | 35 % |
 | `pre/idle` | `PreStage`, silent input | 3.0 k | < 1 % |
 | `pre/sound` | `PreStage`, saw plus noise on the dry input, sine plus noise on the loop input | 3.0 k | < 1 % |
+| `pre/turning` | `PreStage`, that input and DUB's PITCH turning without a pause | 79.0 k | 6 % |
 | `pre/voices` | `PreStage`, that input and six gated voices | 210.2 k | 16 % |
 | `punch/controls` | `MixPunch`, the filter turned back, then low cut, sweep and tape stop held in turn | 4.0 k | < 1 % |
 | `punch/idle` | `MixPunch` at rest | 0.06 k | < 1 % |

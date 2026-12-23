@@ -40,6 +40,7 @@
 #include "build_station.h"
 #include "cloud_station.h"
 #include "mix_controls.h"
+#include "pitch_dial.h"
 #include "pre_stage.h"
 #include "source_cut.h"
 #include "from_the_top.h"
@@ -834,6 +835,8 @@ static void* worker(void*) {
     const int pitchSlot = slotNamed("fx/pitch");
     const int pitchbendEngagedSlot = slotNamed("fx/pitchbend_engaged");
     const int pitchbendSlot = slotNamed("fx/pitchbend");
+    aloop::PitchDial pitchDial;
+    pitchDial.init(g_cfg.sampleRate, N);
     const int microrepeatDivSlot = slotNamed("fx/microrepeat_div");
     const int masterLenSlot = slotNamed("cmd/master_len");
     const int masterLooperSlot = slotNamed("cmd/master_looper");
@@ -1492,14 +1495,9 @@ static void* worker(void*) {
                     holdConstant(xposeGateBuf[v], g_params->getBySlot(xposeGateSlot[v]));
                 }
                 holdConstant(freeXposeBuf, monitorFoldVal > 0.5f ? 1.0f : 0.0f);
-                float staticSemis = g_params->getBySlot(pitchSlot);
-                if (g_params->getBySlot(pitchbendEngagedSlot) > 0.5f) {
-                    if (semisZone) *semisZone = staticSemis + g_params->getBySlot(pitchbendSlot);
-                    if (engagedZone) *engagedZone = 1.0f;
-                } else {
-                    if (semisZone) *semisZone = staticSemis;
-                    if (engagedZone) *engagedZone = 0.0f;
-                }
+                const aloop::PitchDial::Shift shift = pitchDial.turn(g_params->getBySlot(pitchSlot), g_params->getBySlot(pitchbendEngagedSlot) > 0.5f, g_params->getBySlot(pitchbendSlot));
+                if (semisZone) *semisZone = shift.semitones;
+                if (engagedZone) *engagedZone = shift.runs ? 1.0f : 0.0f;
                 if (divZone) *divZone = microrepeatDivVal;
             }
             {

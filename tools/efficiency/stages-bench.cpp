@@ -1,3 +1,4 @@
+#include "pitch_dial.h"
 #include "pre_stage.h"
 #include "post_stage.h"
 #include "build_station.h"
@@ -69,6 +70,7 @@ struct Scenario {
     bool sound;
     bool voices;
     bool controls;
+    bool turningPitch = false;
 };
 
 bool scenarioNamed(const char* name, Scenario& s) {
@@ -77,6 +79,7 @@ bool scenarioNamed(const char* name, Scenario& s) {
     else if (n == "sound") s = {true, false, false};
     else if (n == "voices") s = {true, true, false};
     else if (n == "controls") s = {true, true, true};
+    else if (n == "turning") s = {true, false, false, true};
     else return false;
     return true;
 }
@@ -141,7 +144,7 @@ int main(int argc, char** argv) {
     Scenario sc;
     Measured measured;
     if (argc != 4 || !measuredNamed(argv[1], measured) || !scenarioNamed(argv[2], sc)) {
-        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post|swirl|punch|cut> <idle|sound|voices|controls> <blocks of 64 frames>\n");
+        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post|swirl|punch|cut> <idle|sound|voices|controls|turning> <blocks of 64 frames>\n");
         return 2;
     }
     const int blocks = std::atoi(argv[3]);
@@ -178,6 +181,8 @@ int main(int argc, char** argv) {
         for (const StationDial& d : kCloudDials) *cloud->controlCell(d.name) = d.value;
     }
 
+    aloop::PitchDial pitchDial;
+    pitchDial.init(kRate, kBlock);
     Channels dry(1), preIn(aloop::PreStage::kInputs), preOut(aloop::PreStage::kOutputs);
     Channels postIn(aloop::PostStage::kInputs), postOut(aloop::PostStage::kOutputs);
     Source src;
@@ -207,6 +212,11 @@ int main(int argc, char** argv) {
             mixDials.punch.lowCut = u > 0.2 && u < 0.5 ? 1.0f : 0.0f;
             mixDials.punch.sweep = u > 0.5 && u < 0.7 ? 1.0f : 0.0f;
             mixDials.punch.tapeStop = u > 0.8 ? 1.0f : 0.0f;
+        }
+        if (sc.turningPitch) {
+            const aloop::PitchDial::Shift shift = pitchDial.turn((float)std::round(12.0 * std::sin(kTwoPi * 3.0 * u)), false, 0.0f);
+            *preZones("SEMIS") = shift.semitones;
+            *preZones("ENGAGED") = shift.runs ? 1.0f : 0.0f;
         }
         const double beatStart = std::fmod((double)b * kBlock / kBeatFrames, 1.0);
         const double beatNext = std::fmod((double)(b + 1) * kBlock / kBeatFrames, 1.0);
