@@ -344,8 +344,7 @@ fresh binary+LV2 (grew from a smaller layout-only size to a real payload).
 
 ## Refreshing the served payload
 
-`tools/netboot/refresh-apkovl.sh` takes the aloop and shipped LV2 artifacts of the green `pipeline.yml` run of the pinned commit (`NETBOOT_PIN`, default
-`7b6ca242`: the build without the modal-resonator synth and with the MPK Mini mk3 profile, green `build-binary` and `build-lv2` before `pipeline.yml` replaced them, so a pin older than `pipeline.yml` needs `refresh-apkovl.sh <binary> <lv2 dir>`; its on-device boot with the MPK attached is still unwitnessed, see docs/PENDING_VALIDATION.md), or a binary path
-if given, never the newest build on `main`; it repacks `/srv/tftp/aloop-netboot/aloop.apkovl.tar.gz` with the same 212 entries and that binary,
-checks the binary's sha256 inside the archive, and keeps a dated backup of the archive it replaces. Move
-`NETBOOT_PIN` to a newer green commit only after its hardware witness passes; then confirm `tar -xzOf <archive> ./opt/aloop/aloop | sha256sum` equals the artifact.
+`tools/netboot/refresh-apkovl.sh` takes the aloop and shipped LV2 artifacts of the green `pipeline.yml` run of one commit, or a binary and a bundle directory if given, never the newest build on `main`.
+The commit is `NETBOOT_PIN`, else the last row of `tools/netboot/witnessed-builds.tsv`. After a build passes its hardware witness on the Pi, add a row there: full commit, pipeline run id, date and what was witnessed, separated by tabs.
+While the file names no build, the script refuses without `NETBOOT_PIN` and leaves the served payload alone. Pipeline artifacts expire after 3 days: rerun that pipeline, or pass the binary and bundles.
+The script repacks `/srv/tftp/aloop-netboot/aloop.apkovl.tar.gz` with the same entries and that binary, checks the binary's sha256 inside the archive, and keeps a dated backup of the archive it replaces. To check by hand, confirm `tar -xzOf <archive> ./opt/aloop/aloop | sha256sum` equals the artifact.

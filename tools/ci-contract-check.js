@@ -15,6 +15,7 @@ const kRunnerOnlyChecks = new Map([
   ['test-audio-setups.yml', 'checks the Pi rows against a sparse checkout of the pinned Raspberry Pi kernel'],
   ['build-audio-injector.yml', 'builds the rig audio injector from test/hardware, runs no check'],
   ['build-link-probe.yml', 'builds the rig Link peer from test/hardware, runs no check'],
+  ['wifi-clock.yml', 'turns address randomisation off on the runner and plays its own jams on an x86-64 aloop'],
   ['pages.yml', 'builds the controller site generator, runs no check'],
 ]);
 
