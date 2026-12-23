@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 
+#include "../level_line.h"
 #include "../relaxed_cell.h"
 #include "../sample_pool.h"
 #include "../seqlock_cell.h"
@@ -393,6 +394,7 @@ public:
         return a;
     }
 
+    void setDrumLevel(float level) { m_drumLevel.aimAt(level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level); }
     void setGrainFreeze(float f) { m_grainFreeze = f > 0.5f ? 1.0f : 0.0f; }
 
     void setGrainTransposeCents(float c)
@@ -512,6 +514,7 @@ public:
 private:
     static constexpr float kFullScalePerInt = 1.0f / 32768.0f;
     static const int kIntBridgeFrames = 256;
+    static constexpr int kDrumSpan = 64;
 
     void _renderTimed(float *mix, int base, int end, bool lastSpan, const TimedNote *notes, int noteCount, int &next)
     {
@@ -537,10 +540,25 @@ private:
     void _renderVoices(float *mix, int n)
     {
         _recomputePerVoiceGrainBudget();
+        if (m_drumLevel.restsAt(1.0f)) {
+            _renderVoicesOf([](const Voice &) { return true; }, mix, n);
+            return;
+        }
+        _renderVoicesOf([](const Voice &vo) { return vo.isChrom; }, mix, n);
+        for (int done = 0; done < n; done += kDrumSpan) {
+            const int span = n - done < kDrumSpan ? n - done : kDrumSpan;
+            float drums[kDrumSpan] = {};
+            _renderVoicesOf([](const Voice &vo) { return !vo.isChrom; }, drums, span);
+            for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
+        }
+    }
 
+    template <class Wanted>
+    void _renderVoicesOf(Wanted wanted, float *mix, int n)
+    {
         for (int v = 0; v < VOICE_SLOTS; v++) {
             Voice &vo = m_voice[v];
-            if (!vo.active) continue;
+            if (!vo.active || !wanted(vo)) continue;
 
             if (vo.granular) {
                 _renderGranularVoice(v, mix, n);
@@ -1943,6 +1961,7 @@ private:
     uint32_t m_grainRngState = 2463534242u;
     RelaxedCell<float> m_grainLiveMix{0.5f};
     RelaxedCell<float> m_grainToneNorm{1.0f};
+    aloop::LevelLine m_drumLevel{1.0f};
     RelaxedCell<float> m_grainFreeze{0.0f};
     int      m_grainLiveWrite = 0;
     short    m_grainLiveRing[kGrainLiveRingLen] = {0};
