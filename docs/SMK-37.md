@@ -94,7 +94,7 @@ Its patterns run on in MIDI CTRL MODE, silent, and still send their notes, on th
 
 **Playing in time together** is off by default, because **it can change your saved work on the keyboard: while it follows, the keyboard writes our tempo into its project, and its AUTOSAVE may store that.** Switch AUTOSAVE off in its settings first if you mind. To switch it on:
 
-1. In `/etc/aloop.conf` on the MC-420, under `[bluetooth]`: `keyboard_follows_our_clock = on`, then restart it.
+1. On the portal page: Setup, Bluetooth, **Keyboard plays in our tempo**. (Or in `/etc/aloop.conf` under `[bluetooth]`: `keyboard_follows_our_clock = on`, then restart it.)
 2. On the keyboard, in SMK-DEE MODE: tap **GLOBE** until the screen says GLOBAL, turn **K3** (CLK) to **BLE**, or to **USB** when it is plugged in. It remembers this. INT is its own tempo again.
 3. Move the keys with GLOBE + second C after each switch-on. In this setting they are silent until you do.
 
