@@ -2077,3 +2077,5 @@ The 28 xruns came from a target of 129 to 161 frames: only two reads in that hou
 | OLED | empty | 3.6 / 22.2 / 2.6 | 92 / 346 / 102 | | | | |
 
 The pty's own kernel worker shares a CPU with the spinners, which adds 1 to 3 ms to both serial panels in either version. With halting CPUs the event-driven Matrix Orbital read 0.19 ms median and 0.39 ms at 95 %. Latest OLED beat: 12.9 ms polling, 0.06 ms event-driven.
+
+Run 51204158996 (971edbf9) repeats it: event-driven wakeups 5.1 on HDMI, 5.2 on the Matrix Orbital, 13.6 on the HD44780, 41.1 on the OLED; no beat missed. With halting CPUs a bare sleeping thread was 2.1 and 3.4 ms late at 95 %, the Matrix Orbital 2.2 ms and the HD44780 3.5 ms.
