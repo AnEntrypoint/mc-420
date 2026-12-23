@@ -29,7 +29,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const tele = fs.createWriteStream(path.join(out, 'tele.jsonl'));
   const log = fs.createWriteStream(path.join(out, 'log.txt'));
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => console.log('SOMEBODY PLAYS (' + n + ')') });
-  await rig.quietInput().catch(async (e) => { await rig.giveBack(); throw e; });
+  await rig.quietInput().then(() => rig.stopClockPlayer()).catch(async (e) => { await rig.giveBack(); throw e; });
   const capture = record(out, opts.target);
   rig.startedProcess(capture.pid);
   let running = true;

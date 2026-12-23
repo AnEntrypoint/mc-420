@@ -54,6 +54,44 @@ const records = (s, loop) => Boolean((s.loopers.rec >> loop) & 1);
 const isEmpty = (s, loop) => !(((s.loopers.rec | s.loopers.content) >> loop) & 1);
 const loopsInUse = (s) => s.loopers.stateflags.flatMap((_, loop) => (isEmpty(s, loop) ? [] : [loop]));
 
+const START_STOP_PAD = 87;
+const NOT_STOPPED = 'the EP-40 does not stay stopped';
+
+async function tapStartStop(host, times) {
+  const sock = await connect(host);
+  sock.on('error', () => {});
+  for (let k = 0; k < times; k++) {
+    sock.write(Buffer.from([0x90, START_STOP_PAD, 127]));
+    await sleep(30);
+    sock.write(Buffer.from([0x80, START_STOP_PAD, 0]));
+    await sleep(60);
+  }
+  sock.end();
+}
+
+async function answering(host, ms = 90000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) {
+    const s = await status(host);
+    if (s) return s;
+  }
+  throw new Error('the MC-420 does not answer');
+}
+
+async function clockPlayerStill(host, { known = false, given = () => false } = {}) {
+  let s = await answering(host);
+  let sure = known;
+  for (let k = 0; k < 3 && !given() && s.midi_clock && s.midi_clock.outputs && (s.midi_clock.plays || !sure); k++) {
+    await tapStartStop(host, s.midi_clock.plays ? 1 : 2);
+    await sleep(1500);
+    s = await answering(host);
+    sure = !s.midi_clock.plays;
+  }
+  if (s.midi_clock && s.midi_clock.plays) return NOT_STOPPED;
+  let loudest = 0;
+  for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) loudest = Math.max(loudest, ((await answering(host)).audio_peak || {}).in || 0);
+  return loudest < QUIET_INPUT_PEAK ? null : 'something plays into the input with the EP-40 stopped, peak ' + loudest;
+}
+
 class BorrowedRig {
   static async open({ host, journal, onHands = () => {} }) {
     const start = await status(host);
@@ -93,6 +131,12 @@ class BorrowedRig {
       }
       await sleep(LOOK_EVERY_MS);
     }
+  }
+
+  async stopClockPlayer() {
+    const noisy = await clockPlayerStill(this.host, { given: () => this.hands });
+    if (noisy) throw Object.assign(new Error(noisy), { exitCode: INPUT_NOT_QUIET });
+    console.log('the EP-40 is held stopped until its start/stop pad is pressed or aloop starts again');
   }
 
   async quietInput(seconds = QUIET_INPUT_SECONDS) {
@@ -367,4 +411,4 @@ if (require.main === module && process.argv[2] === '--put-back') {
   });
 }
 
-module.exports = { BorrowedRig, ask, status, connect, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
+module.exports = { BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
