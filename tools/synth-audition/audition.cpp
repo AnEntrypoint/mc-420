@@ -1,5 +1,8 @@
+#include "dsp/from_the_top.h"
 #include "dsp/mix_controls.h"
 #include "dsp/rt_arena.h"
+#include "dsp/sample_pool.h"
+#include "dsp/source_cut.h"
 #include "dsp/surge_synth.h"
 #include "dsp/synth_sounds.h"
 
@@ -8,6 +11,7 @@
 #include <cstring>
 #include <functional>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -272,17 +276,23 @@ void addHeld(Recording& r, const Audio& bed, const Audio& live, const Held& h) {
     swirl->init(kRate, kBlock);
     space->init(kRate, kBlock);
     punch->init(kRate, kBlock);
+    aloop::SourceCut sourceCut;
+    sourceCut.init(kRate, kBlock);
     Audio out(blocks * kBlock);
     for (size_t b = 0; b < blocks; b++) {
         const double bar = (double)(b * kBlock) / (4.0 * kBeat);
         aloop::MixDials d;
         if (h.always) h.always(d);
         if (bar >= h.fromBar && bar < h.toBar) h.down(d, (bar - h.fromBar) / (h.toBar - h.fromBar));
-        float hand[kBlock], wet[kBlock];
-        for (int i = 0; i < kBlock; i++) hand[i] = live[(b * kBlock + (size_t)i) % live.size()];
+        float hand[kBlock], loops[kBlock], harmony[kBlock] = {}, wet[kBlock];
+        for (int i = 0; i < kBlock; i++) {
+            hand[i] = live[(b * kBlock + (size_t)i) % live.size()];
+            loops[i] = bed[(b * kBlock + (size_t)i) % bed.size()];
+        }
         swirl->process(d.swirl, d.modRate, kBeat, hand, kBlock);
+        sourceCut.cutBeforeTheSends(d.cut > 0.5f, hand, loops, harmony, kBlock);
         space->process(hand, wet, kBlock, d.space);
-        for (int i = 0; i < kBlock; i++) out[b * kBlock + (size_t)i] = wet[i] + bed[(b * kBlock + (size_t)i) % bed.size()];
+        for (int i = 0; i < kBlock; i++) out[b * kBlock + (size_t)i] = wet[i] + loops[i];
         punch->process(&out[b * kBlock], kBlock, d.punch, kBeat);
     }
     r.add(h.what, out);
@@ -295,6 +305,92 @@ Audio loopOf(Instrument& instrument, const char* sound) {
     Audio x = instrument.play(phrase, sixteenths, sixteenths, 0, [](double) {});
     x.resize((size_t)(sixteenths * kBeat / 4.0));
     return x;
+}
+
+struct LoopSession {
+    static constexpr long kBeatSamples = 346 * kBlock;
+    static constexpr long kBarSamples = 4 * kBeatSamples;
+
+    struct Zones {
+        std::map<std::string, float*> at;
+        std::string box;
+        void openVerticalBox(const char* l) { box = l; }
+        void closeBox() {}
+        void put(const char* l, float* z) { at[box + "/" + l] = z; }
+        void addButton(const char* l, float* z) { put(l, z); }
+        void addCheckButton(const char* l, float* z) { put(l, z); }
+        void addHorizontalSlider(const char* l, float* z, float, float, float, float) { put(l, z); }
+        void addHorizontalBargraph(const char* l, float* z, float, float) { put(l, z); }
+    };
+
+    std::unique_ptr<aloop::LoopEngine> engine = std::make_unique<aloop::LoopEngine>(&aloop::samplePool());
+    Zones zones;
+    aloop::FromTheTop top;
+    float presses = 0.0f;
+    double barLength = 0.0, phase = 0.0;
+    bool jumped = false;
+
+    LoopSession() { engine->buildUserInterface(&zones); }
+
+    float& zone(int looper, const char* what) {
+        char name[48];
+        std::snprintf(name, sizeof name, "looper%2d/%s", looper, what);
+        return *zones.at.at(name);
+    }
+
+    Audio run(long samples, const Audio* played = nullptr, size_t from = 0) {
+        Audio out((size_t)samples);
+        for (size_t at = 0; at < out.size(); at += kBlock) {
+            float in[kBlock] = {};
+            if (played) for (size_t i = 0; i < kBlock; i++) in[i] = (*played)[(from + at + i) % played->size()];
+            double phases[kBlock] = {};
+            top.hear(presses);
+            if (barLength > 0.0) {
+                if (top.beatIsInThisBlock({ phase, 1.0, (double)kBeatSamples, barLength, kBlock }, false)) {
+                    engine->startEveryLoopAtTheTop(top.top());
+                    phase = top.top().phaseNow;
+                    jumped = true;
+                }
+                for (int i = 0; i < kBlock; i++) phases[i] = std::fmod(phase + i, barLength);
+                phase = std::fmod(phase + kBlock, barLength);
+            }
+            const aloop::LoopEngine::Inputs inputs{ in, phases, 0.0f, 1.0f, 1.0f, (float)barLength, 0.0f, 4.0f, 0.0f };
+            engine->compute(kBlock, inputs, &out[at], nullptr);
+        }
+        return out;
+    }
+
+    void take(int looper, const Audio& played, long samples) {
+        zone(looper, "rec") = 1.0f;
+        run(kBlock, &played, 0);
+        zone(looper, "finishtarget") = (float)samples;
+        run(samples - kBlock, &played, kBlock);
+        zone(looper, "rec") = 0.0f;
+        zone(looper, "finishreq") = 1.0f;
+        run(kBlock, &played, 0);
+        if (barLength <= 0.0) barLength = (double)samples;
+        zone(looper, "finishreq") = 0.0f;
+        zone(looper, "play") = 1.0f;
+    }
+};
+
+void addFromTheTop(Recording& r, const Audio& beat, const Audio& bass, const Audio& chord) {
+    LoopSession s;
+    s.run(16 * kBlock);
+    s.take(0, beat, LoopSession::kBarSamples);
+    s.run(3 * LoopSession::kBeatSamples - kBlock);
+    s.take(1, bass, 2 * LoopSession::kBarSamples);
+    s.run(2 * LoopSession::kBeatSamples + LoopSession::kBeatSamples / 2 - 7 * kBlock);
+    s.take(2, chord, 2 * LoopSession::kBarSamples);
+    while (s.phase != 0.0) s.run(kBlock);
+    Audio out = s.run(4 * LoopSession::kBarSamples + 2 * LoopSession::kBeatSamples + LoopSession::kBeatSamples / 2 - 5 * kBlock);
+    const double pressedAt = (double)out.size() / kRate;
+    s.presses = 1.0f;
+    const Audio after = s.run(4 * LoopSession::kBarSamples);
+    if (!s.jumped) faults++;
+    out.insert(out.end(), after.begin(), after.end());
+    const double began = (double)r.sound.size() / kRate;
+    r.add("FROM THE TOP: bass and chord hang beside the beat, one press at 0:" + std::to_string((int)(began + pressedAt)) + " puts all three at their beginning", out);
 }
 
 void writeIndex(const std::string& dir, const std::vector<Recording>& all) {
@@ -388,6 +484,18 @@ int main(int argc, char** argv) {
              { "TAPE STOP", 3.5, 4, [](Dials& d, double) { d.punch.tapeStop = 1.0f; }, nullptr } })
         addHeld(whole, bed, live, h);
     all.push_back(std::move(whole));
+
+    Recording moments;
+    moments.file = "mix-cut-and-top";
+    moments.title = "Cut and from the top";
+    moments.about = "Cut: held for a beat, then for half a bar; the echo rings on alone and everything comes back in time.";
+    addHeld(moments, bed, live, { "CUT", 2.75, 4, [](Dials& d, double u) { d.cut = u < 0.2 || u >= 0.6 ? 1.0f : 0.0f; },
+                                 [](Dials& d) { d.space.delay = 0.6f; d.space.time = (float)(0.75 * kBeat / kRate); } });
+    Audio beat((size_t)(4.0 * kBeat)), bass = loopOf(*instrument, "ROLLER");
+    drums.play(beat, kBar, 0.4f);
+    for (float& v : bass) v *= 0.6f;
+    addFromTheTop(moments, beat, bass, live);
+    all.push_back(std::move(moments));
 
     Recording hand;
     hand.file = "mix-in-hand";

@@ -18,23 +18,26 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `build/idle`, `build/sound` | `BuildStation` at rest | 0.04 k | < 1 % |
 | `cloud/controls` | `CloudStation`, saw plus noise, every dial up, 16 grains | 28.4 k | 2 % |
 | `cloud/idle`, `cloud/sound` | `CloudStation` at rest: it keeps the last 2.7 s | 1.0 k | < 1 % |
-| `loops/busy` | twenty loops with mutes, erases, re-records, tempo and speed changes | 79.5 k | 6 % |
+| `cut/controls` | `SourceCut` held, and the post stage shaping what it takes out beside the main signal, every control changing | 17.3 k | 1 % |
+| `cut/idle` | `SourceCut` at rest, and the post stage | 2.7 k | < 1 % |
+| `loops/busy` | twenty loops with mutes, erases, re-records, tempo and speed changes | 79.3 k | 6 % |
 | `loops/shuffle` | twenty loops with shuffle | 67.4 k | 5 % |
 | `loops/steady` | twenty loops playing | 63.2 k | 5 % |
-| `post/controls` | `PostStage`, input, voices and every control changing | 8.9 k | < 1 % |
-| `post/idle` | `PostStage`, silent input | 2.4 k | < 1 % |
-| `post/sound` | `PostStage`, saw plus noise on the dry input, sine plus noise on the loop input | 2.4 k | < 1 % |
-| `post/voices` | `PostStage`, that input and six gated voices | 2.4 k | < 1 % |
-| `pre/controls` | `PreStage`, input, voices and every control changing | 461.5 k | 35 % |
-| `pre/idle` | `PreStage`, silent input | 3.2 k | < 1 % |
-| `pre/sound` | `PreStage`, saw plus noise on the dry input, sine plus noise on the loop input | 3.2 k | < 1 % |
+| `loops/top` | twenty loops, all sent back to the top every eighth block | 71.2 k | 5 % |
+| `post/controls` | `PostStage`, input, voices and every control changing | 9.1 k | < 1 % |
+| `post/idle` | `PostStage`, silent input | 2.6 k | < 1 % |
+| `post/sound` | `PostStage`, saw plus noise on the dry input, sine plus noise on the loop input | 2.6 k | < 1 % |
+| `post/voices` | `PostStage`, that input and six gated voices | 2.6 k | < 1 % |
+| `pre/controls` | `PreStage`, input, voices and every control changing | 451.2 k | 35 % |
+| `pre/idle` | `PreStage`, silent input | 3.0 k | < 1 % |
+| `pre/sound` | `PreStage`, saw plus noise on the dry input, sine plus noise on the loop input | 3.0 k | < 1 % |
 | `pre/voices` | `PreStage`, that input and six gated voices | 210.2 k | 16 % |
 | `punch/controls` | `MixPunch`, the filter turned back, then low cut, sweep and tape stop held in turn | 4.0 k | < 1 % |
 | `punch/idle` | `MixPunch` at rest | 0.06 k | < 1 % |
 | `sampler/drums` | 25 drum clips, a 16-step pattern with hat choke | 1.2 k | < 1 % |
-| `sampler/grains` | the granulator on the live input, 3-note chords every 0.5 s | 59.9 k | 5 % |
-| `sampler/keys` | a chromatic clip, 8-note chords every 0.25 s | 48.8 k | 4 % |
-| `space/controls` | `DubSpace`, delay, reverb, both throws, tone, warble and feedback up | 37.4 k | 3 % |
+| `sampler/grains` | the granulator on the live input, 3-note chords every 0.5 s | 59.0 k | 5 % |
+| `sampler/keys` | a chromatic clip, 8-note chords every 0.25 s | 49.0 k | 4 % |
+| `space/controls` | `DubSpace`, delay, reverb, both throws, tone, warble and feedback up | 38.3 k | 3 % |
 | `space/idle`, `space/sound` | `DubSpace` at rest: the delay keeps the last 1.4 s | 1.6 k | < 1 % |
 | `surge/engine-00` | engine 0: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 193.9 k | 15 % |
 | `surge/engine-01` | engine 1: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 166.7 k | 13 % |
@@ -53,12 +56,13 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `surge/engine-14` | engine 14: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 190.1 k | 15 % |
 | `surge/engine-15` | engine 15: 0.25 s silent, a four-note chord for 1.1 s, 1 s of release | 205.3 k | 16 % |
 | `surge/patched` | engine 12 with width, motion, bite, sub, interval, both sends and every target up, the same notes | 498.4 k | 38 % |
-| `swirl/controls` | `Swirl`, half phaser, half flanger | 2.9 k | < 1 % |
+| `swirl/controls` | `Swirl`, half phaser, half flanger | 3.3 k | < 1 % |
 | `swirl/idle` | `Swirl` at rest | 0.04 k | < 1 % |
 
 How each row is counted:
 
 - `BuildStation`, `CloudStation`, `PreStage`, `Swirl`, `DubSpace`, `PostStage` and `MixPunch` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `swirl.h`, `dub_space.h`, `post_stage.h`, `mix_punch.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (CLOUD on the dry input, the pre stage, the delay and reverb, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
+- Cut: the `cut` rows hold the whole post stage, because a held cut makes it shape a second signal. What the cut itself costs is the row minus the `post` row with the same workload: 0.06 k at rest, 8.2 k held.
 - Loop engine: `tools/efficiency/loops-bench.cpp` with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench's hash of every output sample, solo and meter.
 - Sampler: `tools/efficiency/sampler-bench.cpp`, 1500 blocks after 200 warm-up blocks, collected between client requests around `Sampler::renderInto`.
 - Surge: the shipped `surge_bench 4 64 48000 16 0`, split into one callgrind dump per engine at `SurgeSynth::setDial`, 1762 blocks each, without the bench's own functions; the engine switch and the note events stay in. `tools/efficiency/stepped-clock.c` is preloaded and advances the clock by 1 us per read: under valgrind every block looks 50 times too slow, and without it the synth's load governor sheds voices (the first runs counted 91 to 120 k per block where four voices cost 141 to 254 k).

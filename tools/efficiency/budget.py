@@ -15,7 +15,8 @@ BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 STAGE_BLOCKS = 750
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls')), ('space', ('idle', 'sound', 'controls')),
-                   ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')))
+                   ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
+                   ('cut', ('idle', 'controls')))
 SAMPLER_BLOCKS = 1500
 LOOPS_BLOCKS = (1000, 3000)
 SURGE_STAGES = ['surge/engine-%02d' % engine for engine in range(16)] + ['surge/patched']
@@ -266,7 +267,7 @@ def count_jobs(inputs, bin_dir):
         command = [os.path.join(bin_dir, 'sampler'), scene, str(SAMPLER_BLOCKS)]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
-    for scene in ('steady', 'shuffle', 'busy'):
+    for scene in ('steady', 'shuffle', 'busy', 'top'):
         name = 'loops/' + scene
         jobs.append((name, lambda out, s=name, sc=scene: difference(
             out, s, LOOPS_BLOCKS, lambda blocks: [loops, sc, str(blocks)], [loops, sc, str(LOOPS_BLOCKS[1]), 'hash'])))
