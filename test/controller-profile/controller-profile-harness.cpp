@@ -955,6 +955,40 @@ static void smkDeePlaysUsOnlyInItsControllerMode() {
     GuardedKeyboard again(p);
     entersControllerMode(again, 0);
     again.transport(kTransportStart);
+    GuardedKeyboard oneTrack(p);
+    oneTrack.now = again.now;
+    oneTrack.guard.resumeModes(again.guard.twoModes(), oneTrack.now);
+    for (int beat = 0; beat < 40; beat++) {
+        oneTrack.transport(kClockPulse);
+        expect(oneTrack.send(keyOnOne, 500000) == 0, "a one-track pattern that ran through the gap stays out", beat);
+    }
+    oneTrack.transport(kTransportStop);
+    expect(oneTrack.send(keyOnOne) == 1, "until it stops");
+    GuardedKeyboard onUsbToo(p);
+    onUsbToo.now = again.now;
+    onUsbToo.guard.shareModes(again.guard.twoModes());
+    onUsbToo.now += 6000000;
+    onUsbToo.transport(kClockPulse);
+    expect(onUsbToo.send(keyOnOne) == 0 && onUsbToo.send(loopPad) == 1, "plugged in by USB beside the radio, it is known to run");
+
+    GuardedKeyboard drums(p);
+    allNotesOff(drums, { 0, 1, 2, 9 });
+    entersControllerMode(drums, 0);
+    expect(drums.send(loopPad) == 1, "at rest the pads play");
+    drums.guard.toggleKeyboardPattern();
+    expect(drums.send(loopPad) == 0, "drums on the pads' channel stay out while they follow our clock");
+    GuardedKeyboard drumsBack(p);
+    drumsBack.now = drums.now;
+    drumsBack.guard.resumeModes(drums.guard.twoModes(), drumsBack.now);
+    for (int beat = 0; beat < 20; beat++) expect(drumsBack.send(loopPad, 500000) == 0, "and after a gap in the radio", beat);
+
+    GuardedKeyboard backOnOne(p);
+    entersControllerMode(backOnOne, 0);
+    backOnOne.transport(kClockPulse);
+    backOnOne.send(keyMoved);
+    backOnOne.send(release(keyMoved));
+    expect(backOnOne.send(keyOnOne) == 1, "keys moved away and back to channel 1 play");
+
     GuardedKeyboard returned(p);
     returned.now = again.now;
     returned.guard.resumeModes(again.guard.twoModes(), returned.now);
@@ -973,11 +1007,11 @@ static void keyboardFollowsOurClock() {
     line.beat = 0.3;
     KeyboardClock clock;
     std::vector<std::pair<int64_t, uint8_t>> sent;
-    bool wanted = false;
+    bool wanted = false, stoppedByItself = false;
     int64_t now = 0;
     auto runUntil = [&](int64_t end) {
         for (; now < end; now = std::max(now + 1, clock.nextWakeMicros()))
-            clock.serve(now, line, 5000, wanted, [&](const uint8_t* m, size_t n, int64_t late) {
+            clock.serve(now, line, 5000, wanted, stoppedByItself, [&](const uint8_t* m, size_t n, int64_t late) {
                 expect(late >= 0 && late < 1000 && m[n - 1] == 0xF8, "every message ends in a pulse and knows how late it is");
                 sent.push_back({ now, m[0] });
             });
@@ -997,9 +1031,20 @@ static void keyboardFollowsOurClock() {
     const int64_t asked = now;
     runUntil(9000000);
     expect(count(0xFC) == 2 && std::count_if(sent.begin(), sent.end(), [&](const auto& s) { return s.second == 0xFC && s.first >= asked && s.first < asked + 25000; }) == 1, "and stops it at once");
+    wanted = true;
+    runUntil(13000000);
+    wanted = false;
+    stoppedByItself = true;
+    sent.clear();
+    runUntil(14000000);
+    expect(count(0xFC) == 0 && sent.size() > 40, "stopped on the keyboard, it is not stopped again under the player's next chord");
+    wanted = true;
+    stoppedByItself = false;
+    runUntil(18000000);
+    expect(count(0xFA) == 1, "and the pad starts it with one press", count(0xFA));
     sent.clear();
     line.valid = false;
-    runUntil(9500000);
+    runUntil(18500000);
     expect(sent.empty(), "without a tempo it is sent nothing");
 }
 

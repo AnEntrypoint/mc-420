@@ -435,8 +435,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     auto resumeModes = [&](const ControllerProfile& profile, OwnSequencerGuard& guard) {
         if (!profile.hasItsOwnSynthMode) return;
-        for (const auto& s : surfaces) if (s->in && s->profile == &profile) rememberModes(profile, *s->guard);
-        for (const BleSurface& b : bleSurfaces) if (b.guard && b.guard.get() != &guard && b.profile == &profile) rememberModes(profile, *b.guard);
+        for (const auto& s : surfaces) if (s->in && s->profile == &profile) { guard.shareModes(s->guard->twoModes()); return; }
+        for (const BleSurface& b : bleSurfaces) if (b.guard && b.guard.get() != &guard && b.profile == &profile) { guard.shareModes(b.guard->twoModes()); return; }
         const auto left = modesLeftBy.find(&profile);
         const int64_t at = monotonicRawMicros();
         if (left != modesLeftBy.end() && at - left->second.atMicros < kKeyboardModeOutlivesLinkMicros) guard.resumeModes(left->second.modes, at);
@@ -769,7 +769,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (!bleConfig.clockToKeyboard) return;
         const int64_t at = monotonicMicros();
         auto serve = [&](KeyboardClock& clock, const OwnSequencerGuard& guard, int64_t leadMicros, auto&& send) {
-            if (at >= clock.nextWakeMicros()) clock.serve(at, clockTimelineOf(link), leadMicros, guard.twoModes().patternWanted(), send);
+            if (at >= clock.nextWakeMicros()) clock.serve(at, clockTimelineOf(link), leadMicros, guard.twoModes().patternWanted(), guard.twoModes().stoppedByItself(), send);
             keyboardClocksWakeAt = std::min(keyboardClocksWakeAt, clock.nextWakeMicros());
         };
         for (auto& s : surfaces) {
@@ -809,7 +809,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (playsAsPanel(radioPanelPort(link))) return;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
-            if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) { b.guard->onlyWatch(raw, pressUs); return; }
+            if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) {
+                MidiMsg playedByUsb[ControllerSurface::kMaxOut];
+                if (b.guard->wouldTake(raw, pressUs) && raw.type == kControlChange) b.logic->map(raw, playedByUsb);
+                return;
+            }
             takeGuarded(*b.guard, *b.logic, b.taughtAs.c_str(), b.source, raw, pressUs);
         },
         [&](int link) {
