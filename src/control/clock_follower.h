@@ -138,8 +138,10 @@ private:
         m_aligned = false;
         const int64_t passed = (int64_t)std::floor(line.pulseAt(now));
         const int64_t top = passed - floorMod(passed, line.topPulses());
-        m_nextIsAFreshTop = line.loopsPlay() && startsAtOnce(line, now, top);
-        m_next = m_nextIsAFreshTop ? top : passed + 1;
+        const bool onTheTop = startsAtOnce(line, now, top);
+        const bool topIsNext = floorMod(passed + 1, line.topPulses()) == 0;
+        m_nextIsAFreshTop = line.loopsPlay() && (onTheTop || topIsNext);
+        m_next = line.loopsPlay() && onTheTop ? top : passed + 1;
     }
 
     ClockTimeline m_line;

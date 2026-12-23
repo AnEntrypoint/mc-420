@@ -246,6 +246,27 @@ int main() {
         const std::vector<int64_t> starts = restartTimes(s.run(40 * kSecond));
         expect("a grid that arrives late, up to 30 ms after the press, still starts the KO at once and not on the next bar", starts.size() == 1 && starts[0] == seen);
     }
+    for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
+        const int64_t seen = 20 * kSecond + 33333, heard = seen + 2900;
+        const int64_t wanted = std::max(seen, heard - lead);
+        int64_t latest = 0;
+        int startsMissing = 0;
+        for (int phase = 0; phase < 48; phase++) {
+            Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3 + phase / 48.0 / 24.0) : loopOf(heard, 8.0, 8.0, 104.0, 1); }};
+            s.wanted = withLoops;
+            s.lead = [=](int64_t) { return lead; };
+            s.wake = [=, woken = false](int64_t t) mutable {
+                if (woken || t < seen) return t;
+                woken = true;
+                return seen;
+            };
+            const std::vector<int64_t> starts = restartTimes(s.run(24 * kSecond));
+            if (starts.size() != 1 || starts[0] < wanted) startsMissing++;
+            else latest = std::max(latest, starts[0] - wanted);
+        }
+        printf("clock-follower: a top that is heard 2.9 ms from now, lead %lld us: the latest of 48 Starts leaves %.2f ms after it could\n", (long long)lead, (double)latest / 1000.0);
+        expect("the Start of a top that is about to be heard never waits for the pulse before it", startsMissing == 0 && latest <= 1);
+    }
     constexpr int kExactAfterPulses = 30;
     constexpr double kShortestInterval = 0.93;
     for (const double loopBeats : {3.0, 4.0, 16.0, 64.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
