@@ -2260,3 +2260,21 @@ In the first seconds the error is only 1 to 9 ms and then jumps: that is the "lo
 | 2026-12-23 trip-after | 16.66 | 5.0 to 8.5 | 113 |
 
 The test note's attack is the same in all takes of the day: from 3 to 50 % in 0.1 ms. The recorder now takes its time from the card's counter: spread 0.13 ms over 25 s at a load of 26, and a recorder frozen for 1.5 s is reported as lost audio.
+
+<a id="stream-start-140-2026-12-23"></a>
+## How late a block may be, by the depth of the two-period ring (archive#stream-start-140-2026-12-23)
+
+Model, not yet the Pi: `test/round-trip-hold/late-block.cpp` with the real `RoundTripHold`, 64 x 2 at 48 kHz, 6-frame USB packets. Its one constant, the part of the round trip that is not in the playback queue (102.5 frames), comes from the gap recorded on the Pi on 2026-12-23: 115.2 frames, a block 0.24 ms late, queue down to 1. Worst case: a USB packet falls due just before the late block.
+
+```
+depth at the start, frames | as started: withstands a block late by | landed at | withstands
+                       115 |                                 0.13 ms |       140 | 0.66 ms
+                       125 |                                 0.34 ms |       140 | 0.65 ms
+                       137 |                                 0.59 ms |       137 | 0.59 ms
+                       140 |                                 0.65 ms |       140 | 0.65 ms
+                       150 |                                 0.86 ms |       140 | 0.65 ms
+                       160 |                                 1.07 ms |       140 | 0.65 ms
+                       172 |                                 1.32 ms |       140 | 0.65 ms
+```
+
+Every start from 110 to 233 frames lands within 132 to 146; over starts spread evenly from 115 to 172 the mean delay falls by 4.5 frames. Against 140 speaks the row of 2026-12-22 (archive#silent-usb-gaps-2026-12-22): with bursts of provoked stops 140 and 150 frames had 2 xruns each, 160 and 172 none.

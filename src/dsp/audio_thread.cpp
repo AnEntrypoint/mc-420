@@ -1052,7 +1052,8 @@ static void* worker(void*) {
         PlaybackPacing pacing = playbackPacingOf(g_instrument, N, g_cfg.playbackGateFrames);
         aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, pacing.setpoint);
         auto heldRoundTripFrames = [&]() { return aloop::RoundTripHold::heldFrames(pacing.ring, pacing.period, g_cfg.roundTripFrames); };
-        aloop::RoundTripHold roundTripHold(g_cfg.sampleRate / N, heldRoundTripFrames());
+        auto landingRoundTripFrames = [&]() { return aloop::RoundTripHold::landingFrames(pacing.ring, pacing.period, g_cfg.roundTripFrames); };
+        aloop::RoundTripHold roundTripHold(g_cfg.sampleRate / N, heldRoundTripFrames(), landingRoundTripFrames());
         aloop::GapWitness gapWitness(g_cfg.sampleRate / N);
         double pacedMs = 0.0;
         int pacedFrames = 0;
@@ -1108,7 +1109,7 @@ static void* worker(void*) {
             }
             g_telem.streamsLinked = s.linked;
             blockClock.restart();
-            roundTripHold.streamsStarted(heldRoundTripFrames());
+            roundTripHold.streamsStarted(heldRoundTripFrames(), landingRoundTripFrames());
             gapWitness.streamsStarted();
             return s;
         };
@@ -2224,8 +2225,9 @@ static void* worker(void*) {
                     aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
                     playConcealed = false;
                 }
-                const bool seamInsert = duplex && pacing.paced && duplexServo.playbackInsert() > 0;
-                const bool seamDrop = duplex && !pacing.paced && playNow.running && roundTripHold.dropsFrame();
+                const int move = duplex && !pacing.paced && playNow.running ? roundTripHold.nextMove(pacing.ring <= 2 * pacing.period && playFillBefore + N + 1 <= pacing.ring) : 0;
+                const bool seamInsert = move > 0 || (duplex && pacing.paced && duplexServo.playbackInsert() > 0);
+                const bool seamDrop = move < 0;
                 const int writeFrames = seamDrop ? N - 1 : N;
                 if (seamInsert) {
                     aloop::insertFrameSeam(playFloat.data(), playFloatWide.data(), N, playCh);

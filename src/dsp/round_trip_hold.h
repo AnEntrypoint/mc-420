@@ -21,20 +21,22 @@ public:
     static constexpr int kCalmWindows = 600;
     static constexpr int kLongestCalmWindows = 1 << 20;
     static constexpr double kGiveFrames = 8.0;
-    static constexpr double kLowestTargetFrames = 160.0;
 
     static int heldFrames(int ringFrames, int periodFrames, int configuredFrames) {
         return configuredFrames > 0 ? configuredFrames : ringFrames + periodFrames * 3 / 4;
     }
 
-    RoundTripHold(int windowBlocks, int heldFrames)
-        : m_windowBlocks(std::max(kTrimsPerWindow, windowBlocks)), m_held((double)heldFrames) {}
+    static int landingFrames(int ringFrames, int periodFrames, int configuredFrames) {
+        return configuredFrames > 0 ? configuredFrames : ringFrames + periodFrames * 3 / 16;
+    }
 
-    void streamsStarted(int heldFrames) {
+    RoundTripHold(int windowBlocks, int heldFrames, int landingFrames)
+        : m_windowBlocks(std::max(kTrimsPerWindow, windowBlocks)), m_held((double)heldFrames), m_landing((double)std::min(landingFrames, heldFrames)) {}
+
+    void streamsStarted(int heldFrames, int landingFrames) {
         m_held = (double)heldFrames;
+        m_landing = (double)std::min(landingFrames, heldFrames);
         m_give = 0.0;
-        m_started = 0.0;
-        m_haveStarted = false;
         m_rises = 0;
         forgetReadings();
     }
@@ -48,12 +50,19 @@ public:
         forgetReadings();
     }
 
-    bool dropsFrame() {
-        if (m_toDrop <= 0 || m_blocks % (m_windowBlocks / kTrimsPerWindow) != 0) return false;
-        --m_toDrop;
-        ++m_droppedInWindow;
-        ++m_dropped;
-        return true;
+    int nextMove(bool roomForOneMore) {
+        if (m_toMove == 0 || m_blocks % (m_windowBlocks / kTrimsPerWindow) != 0) return 0;
+        if (m_toMove > 0) {
+            --m_toMove;
+            ++m_droppedInWindow;
+            ++m_dropped;
+            return -1;
+        }
+        if (!roomForOneMore) return 0;
+        ++m_toMove;
+        --m_droppedInWindow;
+        ++m_added;
+        return 1;
     }
 
     void observe(double roundTripFrames) {
@@ -68,10 +77,11 @@ public:
         planDrops();
     }
 
-    double target() const { return m_haveStarted ? std::min(wanted(), m_held) + m_give : m_held; }
+    double target() const { return m_landing + m_give; }
     uint64_t silentGaps() const { return m_gaps; }
     double silentGapFrames() const { return m_gapFrames; }
     uint64_t droppedFrames() const { return m_dropped; }
+    uint64_t addedFrames() const { return m_added; }
 
 private:
     void forgetReadings() {
@@ -84,12 +94,12 @@ private:
         m_haveUndrained = false;
         m_rising = false;
         m_trimming = false;
-        m_toDrop = 0;
+        m_filling = false;
+        m_toMove = 0;
     }
 
     double level() const { return m_undrained - m_droppedSinceBreak; }
-    double wanted() const { return std::max(m_started, std::min(kLowestTargetFrames, m_held)); }
-    void give() { m_give = std::min(m_give + kGiveFrames, std::fabs(wanted() - m_held)); }
+    void give() { m_give = std::min(m_give + kGiveFrames, m_held - m_landing); }
 
     void followUndrained(double undrained) {
         ++m_windowsSinceCrowd;
@@ -114,17 +124,15 @@ private:
         m_rising = false;
         m_undrained = mean;
         m_haveUndrained = true;
-        if (!m_haveStarted) {
-            m_haveStarted = true;
-            m_started = level();
-        }
         tryLower();
     }
 
     void planDrops() {
         const double excess = m_haveUndrained ? level() - target() : 0.0;
         m_trimming = excess >= (m_trimming ? kStopTrimFrames : kStartTrimFrames);
-        m_toDrop = m_trimming ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : 0;
+        const double lacking = m_haveUndrained ? m_landing - level() : 0.0;
+        m_filling = lacking >= (m_filling ? kStopTrimFrames : kStartTrimFrames);
+        m_toMove = m_trimming ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : m_filling ? -std::min(kTrimsPerWindow, (int)std::lround(lacking)) : 0;
     }
 
     void noteRise(double rise) {
@@ -160,19 +168,19 @@ private:
 
     int m_windowBlocks;
     double m_held;
+    double m_landing;
     double m_give = 0.0;
-    double m_started = 0.0;
-    bool m_haveStarted = false;
     double m_sum = 0.0;
     int m_blocks = 0;
     double m_meanSum = 0.0;
     int m_meanWindows = 0;
     int m_droppedInWindow = 0;
     double m_droppedSinceBreak = 0.0;
-    int m_toDrop = 0;
+    int m_toMove = 0;
     double m_undrained = 0.0;
     bool m_haveUndrained = false;
     bool m_trimming = false;
+    bool m_filling = false;
     bool m_rising = false;
     int m_rises = 0;
     int m_calmWindows = kCalmWindows;
@@ -183,6 +191,7 @@ private:
     uint64_t m_gaps = 0;
     double m_gapFrames = 0.0;
     uint64_t m_dropped = 0;
+    uint64_t m_added = 0;
 };
 
 }
