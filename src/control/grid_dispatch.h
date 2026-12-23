@@ -4,6 +4,7 @@
 #include "apc_grid.h"
 #include "controller_profile.h"
 #include "dial_turn.h"
+#include "keyboard_map.h"
 #include "looper_commands.h"
 #include "receiver_transport.h"
 #include "../dsp/audio_thread.h"
@@ -15,6 +16,42 @@ namespace aloop {
 
 inline uint32_t controlMapKey(bool isNote, int num) { return ((uint32_t)isNote << 8) | (uint32_t)(num & 0xFF); }
 
+inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    if ((msg.channel != kMapChannel && msg.channel != kMapSynthChannel) || !(isNoteType(msg.type) || msg.type == kControlChange)) return false;
+    const bool isRelease = isNoteType(msg.type) && !messagePressed(msg);
+    if (!grid.followsTheMap() && !isRelease) return false;
+    Sampler* const sampler = audio ? audio->sampler() : nullptr;
+    Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;
+    const int steps = (int)msg.d2 - kDialTurnCentre;
+    if (msg.channel == kMapSynthChannel) {
+        if (isRelease) return true;
+        if (isNoteType(msg.type)) {
+            if (msg.d1 == kSynthNextSoundNote) grid.stepSynthSound(1);
+            else if (msg.d1 == kSynthAsItCameNote) grid.synthAsItCame();
+        } else if (msg.d1 == kSynthFamilyCc) grid.stepSynthFamily(steps);
+        else if (msg.d1 == kSynthSoundCc) grid.stepSynthSound(steps);
+        else if (msg.d1 == kSynthKitCc) grid.stepKit(steps, sampler);
+        else grid.turnSynthParameter(msg.d1, (float)steps * kFineDialTurn);
+        return true;
+    }
+    if (msg.type == kControlChange) {
+        if (within(msg.d1, kMapLoopLevelFirstCc, kMapLoops)) grid.turnLoopLevel(msg.d1 - kMapLoopLevelFirstCc, (float)steps * kFineDialTurn, ps);
+        else if (msg.d1 == kMapTempoCc) grid.turnTempo(steps, link);
+        else if (msg.d1 == kMapSynthLevelCc) grid.turnSynthFader(SynthFader::Level, msg.d2);
+        else if (msg.d1 == kMapSynthLengthCc) grid.turnSynthFader(SynthFader::Length, msg.d2);
+        return true;
+    }
+    if (within(msg.d1, kMapDrumFirstNote, kMapDrums)) {
+        if (isRelease) grid.onMapDrumRelease(msg.d1 - kMapDrumFirstNote, sampler);
+        else grid.onMapDrum(msg.d1 - kMapDrumFirstNote, msg.d2, sampler);
+    } else if (msg.d1 == kMapEffectsHeldNote) {
+        if (isRelease) grid.onEffectsRelease(ps, sampler, homeFx);
+        else grid.onEffectsPress();
+    } else if (!isRelease && msg.d1 == kMapDropTakeNote) grid.dropRunningTake(now, ps, link, audio);
+    else if (!isRelease && within(msg.d1, kMapLoadFirstNote, kMapPlaces)) grid.loadPlace(msg.d1 - kMapLoadFirstNote);
+    return true;
+}
+
 inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, ParamStore& ps, LinkBridge* link, AudioThread* audio,
                                 const int16_t* slotOfKey) {
     const uint8_t type = msg.type;
@@ -23,17 +60,20 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
     const uint8_t d2 = msg.d2;
     if (audio) grid.attachSynth(audio->synth());
 
+    if (dispatchMapMessage(grid, msg, now, ps, link, audio)) return;
     if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps, audio ? audio->sampler() : nullptr); return; }
     if (channel == 0) {
         if (d1 == kApcBtnShift) {
             if (type == 0x90 && d2 > 0) { grid.onShiftPress(ps); return; }
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShiftRelease(ps); return; }
         }
+        if (d1 == kApcLiveLedNote && isNoteType(type) && grid.followsTheMap()) { grid.setLive(messagePressed(msg), ps); return; }
         if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
         if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
         if (type == 0xB0 && d1 == kApcSynthModulationCc) { grid.onSynthModulation(d2); return; }
         if (type == kControlChange && d1 == kApcTouchedLoopVolumeCc) { grid.onTouchedLoopVolume(d2, ps); return; }
         if (type == kControlChange && d1 == kApcAllLoopsVolumeCc) { grid.onAllLoopsVolume(d2, ps); return; }
+        if (type == kControlChange && d1 == kApcLpSlopeCc) { grid.onSlopeFader(d2, ps); return; }
         if (d1 == kApcTapTempoNote && isNoteType(type)) { if (messagePressed(msg)) grid.onTapTempo(currentPressMicros(), link); return; }
         if (d1 == kApcReceiverTransportNote && isNoteType(type)) { if (messagePressed(msg)) toggleClockReceivers(); return; }
         if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }

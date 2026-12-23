@@ -349,14 +349,56 @@ static void launchpadMk1() {
     expect(sent.size() == 1 && sent[0] == std::vector<uint8_t>{ 0x90, 114, 12 }, "mk1 software blink turns the pad off in the second half period", (int)sent.size());
 }
 
+static void everyControllerLetsGo() {
+    for (const ControllerProfile& p : kProfiles) {
+        ControllerSurface s(p);
+        s.hears({ kNoteOn, 0, 60, 100 });
+        s.hears({ kNoteOn, 0, 64, 100 });
+        s.hears({ kNoteOff, 0, 64, 0 });
+        s.hears({ kNoteOn, 3, 70, 100 });
+        std::vector<MidiMsg> owed;
+        s.releasesOwedTo({ kControlChange, 0, kAllNotesOffCc, 0 }, [&](const MidiMsg& m) { owed.push_back(m); });
+        const bool onlyItsChannel = owed.size() == 1 && owed[0].type == kNoteOff && owed[0].d1 == 60 && !s.holdsAnythingOn(0) && s.holdsAnythingOn(3);
+        owed.clear();
+        s.releasesOwedTo({ kControlChange, 3, kAllSoundOffCc, 0 }, [&](const MidiMsg& m) { owed.push_back(m); });
+        const bool andThePedal = owed.size() == 2 && owed[0].d1 == 70 && owed[1].type == kControlChange && owed[1].d1 == kSustainCc && owed[1].d2 == 0;
+        expect(onlyItsChannel && andThePedal, p.name);
+    }
+}
+
+static void everyLightGoesOut() {
+    uint8_t shadow[128];
+    bool valid[128];
+    for (int n = 0; n < 128; n++) {
+        shadow[n] = kLedGreen;
+        valid[n] = true;
+    }
+    for (const ControllerProfile& p : kProfiles) {
+        if (p.led.proto == LedProto::None) continue;
+        ControllerSurface s(p);
+        std::map<std::vector<uint8_t>, uint8_t> lit;
+        const auto note = [&](const uint8_t* m, size_t n) {
+            if (n == 3) lit[{ m[0], m[1] }] = m[2];
+            return true;
+        };
+        for (int k = 0; k < 40; k++) s.flush(shadow, valid, (unsigned)k * 10, note);
+        s.goesDark();
+        for (int k = 0; k < 40; k++) s.flush(shadow, valid, 1000u + (unsigned)k * 10, note);
+        bool dark = true;
+        for (const auto& [where, value] : lit) dark = dark && (value == p.led.rgb[cOff] || value == p.led.singleOff || value == 0);
+        expect(dark, p.name);
+    }
+}
+
 static void relativeAndTrigger() {
     const ControllerProfile& p = byName("Push 2");
     ControllerSurface s(p);
     MidiMsg out{};
-    expect(mapOne(s, { kControlChange, 0, 71, 5 }, out) == 1 && out.d1 == 48 && out.d2 == 69, "relative encoder clockwise from the centre");
-    expect(mapOne(s, { kControlChange, 0, 71, 127 }, out) == 1 && out.d2 == 68, "relative encoder anticlockwise");
-    for (int i = 0; i < 40; i++) mapOne(s, { kControlChange, 0, 71, 120 }, out);
-    expect(out.d2 == 0, "relative encoder clamps at 0", out.d2);
+    expect(mapOne(s, { kControlChange, 0, 71, 5 }, out) == 1 && out.d1 == kApcDialTurnFirstCc && out.d2 == kDialTurnCentre + 5, "a relative encoder clockwise is a turn of its dial");
+    expect(mapOne(s, { kControlChange, 0, 71, 127 }, out) == 1 && out.d2 == kDialTurnCentre - 1, "relative encoder anticlockwise");
+    bool alwaysTurns = true;
+    for (int i = 0; i < 40; i++) alwaysTurns = mapOne(s, { kControlChange, 0, 71, 120 }, out) == 1 && out.d2 == kDialTurnCentre - 8 && alwaysTurns;
+    expect(alwaysTurns, "it never comes to an end of its own", out.d2);
     expect(mapOne(s, { kPitchBend, 0, 0, 64 }, out) == 1 && out.d1 == kApcModWheelCc && out.d2 == 64, "touch strip is the centre-sprung bend");
 }
 
@@ -381,7 +423,7 @@ static void fire() {
     expect(mapOne(s, { kNoteOn, 0, 110, 100 }, out) == 1 && out.d1 == 32, "Fire right half bottom row is APC grid row 5");
     expect(mapOne(s, { kNoteOn, 0, 94, 100 }, out) == 1 && out.d1 == kApcBtnShift, "Fire right half row 2 starts with SHIFT");
     expect(mapOne(s, { kNoteOn, 0, 78, 100 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60, "Fire right half row 3 is middle C");
-    expect(mapOne(s, { kControlChange, 0, 0x10, 0x7F }, out) == 1 && out.d1 == fxSlot(0) && out.d2 == 63, "Fire volume encoder is relative FX slot 1");
+    expect(mapOne(s, { kControlChange, 0, 0x10, 0x7F }, out) == 1 && out.d1 == kApcDialTurnFirstCc && out.d2 == kDialTurnCentre - 1, "Fire volume encoder turns dial 1");
     uint8_t shadow[128] = {};
     bool valid[128] = {};
     shadow[2] = kLedGreen; valid[2] = true;
@@ -1322,6 +1364,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--layouts")) { printLayouts(); return 0; }
         if (!std::strcmp(argv[i], "--wrong-expectation")) wrong = true;
     }
+    everyControllerLetsGo(); everyLightGoesOut();
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
     apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();

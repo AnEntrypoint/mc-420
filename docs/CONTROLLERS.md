@@ -552,6 +552,37 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | pitch bend ch any | absolute pitch |
 | all | cc 1 ch any | synth modulation |
 
+## SMK37 Instrument
+
+- USB id: (none)
+- card name match: SMK37 Instrument
+- port: 0
+- layout: our own firmware on the SMK-37, over USB and Bluetooth: pads loopers 1-16; every other control as in docs/SMK-37.md; lights and screen follow the MC-420
+- LED feedback: none
+- status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
+
+| page | message | does |
+| --- | --- | --- |
+| all | note 36 ch 10 | looper 1 |
+| all | note 37 ch 10 | looper 2 |
+| all | note 38 ch 10 | looper 3 |
+| all | note 39 ch 10 | looper 4 |
+| all | note 40 ch 10 | looper 5 |
+| all | note 41 ch 10 | looper 6 |
+| all | note 42 ch 10 | looper 7 |
+| all | note 43 ch 10 | looper 8 |
+| all | note 44 ch 10 | looper 9 |
+| all | note 45 ch 10 | looper 10 |
+| all | note 46 ch 10 | looper 11 |
+| all | note 47 ch 10 | looper 12 |
+| all | note 48 ch 10 | looper 13 |
+| all | note 49 ch 10 | looper 14 |
+| all | note 50 ch 10 | looper 15 |
+| all | note 51 ch 10 | looper 16 |
+| all | note 0-127 ch 13 | keys 0-127 |
+| all | pitch bend ch 13 | absolute pitch |
+| all | cc 1 ch 13 | synth modulation |
+
 ## M-VAVE SMK37 OPEN
 
 - USB id: 3654:7756

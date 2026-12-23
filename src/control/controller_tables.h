@@ -395,7 +395,6 @@ constexpr uint8_t kSmkDeeBankAPadNote = 36;
 constexpr uint8_t kSmkDeeBankBPadNote = 52;
 constexpr uint8_t kSmkDeeKnobFirstCc = 20;
 constexpr uint8_t kSmkDeeFaderFirstCc = 70;
-constexpr uint8_t kFaderLowBitsFirstCc = 102;
 constexpr int kSmkDeeKnobs = 16;
 constexpr int kSmkDeeFadersInABank = 4;
 constexpr int kSmkDeeSlopeFader = 0;
@@ -431,6 +430,21 @@ constexpr RowTable buildSmkDee() {
     return t;
 }
 inline constexpr RowTable kSmkDeeRows = buildSmkDee();
+
+constexpr int8_t kLinkedPadsChannel = 9;
+constexpr int8_t kLinkedKeysChannel = 12;
+constexpr uint8_t kLinkedLoopFirstNote = 36;
+constexpr int kLinkedLoopPads = 16;
+
+constexpr RowTable buildLinkedKeyboard() {
+    RowTable t{};
+    for (int loop = 0; loop < kLinkedLoopPads; loop++) t.add(padVel(kLinkedPadsChannel, (uint8_t)(kLinkedLoopFirstNote + loop), apcLooper(loop), Led::None));
+    t.add(keys(kLinkedKeysChannel));
+    t.add(bendTo(kLinkedKeysChannel, kApcAbsolutePitchCc));
+    t.add(ccTo(kLinkedKeysChannel, 1, kApcSynthModulationCc));
+    return t;
+}
+inline constexpr RowTable kLinkedKeyboardRows = buildLinkedKeyboard();
 
 constexpr RowTable buildLpd8() {
     RowTable t{};

@@ -38,10 +38,6 @@ public:
     }
     void wasAwayLong() { m_twoModes.wasAwayLong(); }
     void finishesRecordings(std::function<bool(const MidiMsg&)> finishes) { m_finishes = std::move(finishes); }
-    void keyboardTells(bool controlsPlayUs) { m_twoModes.tells(controlsPlayUs); }
-    void keyboardLeavesForItsSynth() { m_twoModes.leavesForItsSynth(); }
-    bool keyboardTellsUs() const { return m_hasTwoModes && m_twoModes.isTelling(); }
-    void keyboardStopsTelling() { m_twoModes.stopsTelling(); }
     void toggleKeyboardPattern() { if (m_hasTwoModes) m_twoModes.togglePattern(); }
     void shareModes(const TwoModeKeyboard& onTheOtherPort) {
         m_twoModes = onTheOtherPort;

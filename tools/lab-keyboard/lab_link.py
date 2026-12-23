@@ -8,7 +8,7 @@ import socket
 import sys
 import time
 
-KINDS = {0x01: "ANNOUNCE", 0x02: "PADS", 0x0F: "BYE", 0x10: "TIME", 0x11: "LOOP", 0x12: "NAME", 0x13: "VALUES", 0x14: "HOLD", 0x15: "UNDO", 0x16: "METERS", 0x17: "BEAT", 0x18: "PLACES", 0x19: "SYNTH", 0x1A: "SYNTHTEXT", 0x1B: "NOTTHERE"}
+KINDS = {0x01: "ANNOUNCE", 0x0F: "BYE", 0x10: "TIME", 0x11: "LOOP", 0x12: "NAME", 0x13: "VALUES", 0x14: "HOLD", 0x15: "UNDO", 0x16: "LEVEL", 0x17: "BEAT", 0x18: "PLACES", 0x19: "SYNTH", 0x1A: "SYNTHTEXT", 0x1B: "NOTTHERE", 0x1C: "STATES", 0x1D: "OUTLINE", 0x1E: "HOLDS", 0x1F: "PENDING"}
 OURS = bytes([0xF0, 0x7D, 0x4D, 0x34, 1])
 
 
@@ -119,7 +119,7 @@ def main():
     ask.add_argument("--name", default="SMK-37 Lab")
     ask.add_argument("--interval", type=int, default=6)
     ask.add_argument("--mtu", type=int, default=247)
-    ask.add_argument("--state", type=int, default=5, help="HELLO state bits, docs/SMK37-LINK.md")
+    ask.add_argument("--state", type=int, default=1, help="HELLO state bits, docs/SMK37-LINK.md")
     ask.add_argument("--seconds", type=float, default=10)
     ask.add_argument("--log", help="write every message as: microseconds, hex")
     ask.add_argument("script", nargs="?", help="lines of: milliseconds, hex bytes; - for standard input")
@@ -148,7 +148,7 @@ def main():
             kind = kind_of(message)
             counts[kind] += 1
             sizes[kind] += len(message)
-            if waits_for_answer and kind in ("PADS", "LOOP", "HOLD", "VALUES"):
+            if waits_for_answer and kind in ("STATES", "LOOP", "HOLD", "VALUES"):
                 first_answer.append(at - waits_for_answer)
                 waits_for_answer = None
             if log:

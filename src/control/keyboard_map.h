@@ -1,0 +1,83 @@
+#ifndef ALOOP_KEYBOARD_MAP_H
+#define ALOOP_KEYBOARD_MAP_H
+
+#include "controller_profile.h"
+#include "controller_registry.h"
+#include "dial_turn.h"
+
+#include <cstdint>
+
+namespace aloop {
+
+constexpr uint8_t kMapChannel = 14;
+constexpr uint8_t kMapSynthChannel = 13;
+
+constexpr uint8_t kRawSynthChannel = 14;
+constexpr uint8_t kRawFunctionsChannel = 15;
+
+constexpr uint8_t kMapDrumFirstNote = 52;
+constexpr int kMapDrums = 12;
+constexpr uint8_t kMapEffectsHeldNote = 110;
+constexpr uint8_t kMapDropTakeNote = 111;
+constexpr uint8_t kMapLoadFirstNote = 113;
+constexpr int kMapPlaces = 10;
+constexpr uint8_t kMapDialFirstCc = 20;
+constexpr int kMapDials = 16;
+constexpr uint8_t kMapLoopLevelFirstCc = 36;
+constexpr int kMapLoops = 20;
+constexpr uint8_t kMapTempoCc = 56;
+constexpr uint8_t kMapFaderFirstCc = 70;
+constexpr uint8_t kMapSynthLevelCc = 70;
+constexpr uint8_t kMapAllLoopsCc = 71;
+constexpr uint8_t kMapSynthLengthCc = 73;
+constexpr uint8_t kMapFaderLowBitsFirstCc = 102;
+constexpr int kMapFaders = 4;
+
+constexpr uint8_t kSynthNextSoundNote = 1;
+constexpr uint8_t kSynthAsItCameNote = 2;
+constexpr uint8_t kSynthFamilyCc = 112;
+constexpr uint8_t kSynthSoundCc = 113;
+constexpr uint8_t kSynthKitCc = 114;
+
+constexpr bool within(uint8_t v, int first, int count) { return v >= first && v < first + count; }
+
+constexpr bool isMapNote(uint8_t note) { return note == kMapEffectsHeldNote || note == kMapDropTakeNote || within(note, kMapLoadFirstNote, kMapPlaces); }
+
+enum class MapRoute : uint8_t { AsPlayed, Mapped, Nothing };
+
+inline MapRoute functionOnTheMap(const MidiMsg& raw, MidiMsg& out) {
+    out.channel = kApcPadChannel;
+    if (isNoteType(raw.type)) {
+        if (within(raw.d1, kMapDrumFirstNote, kMapDrums)) return MapRoute::Nothing;
+        if (isMapNote(raw.d1)) out.channel = kMapChannel;
+        else if (raw.d1 == kApcBtnStopAllNote) out.d1 = kApcStopOrPlayNote;
+        return MapRoute::Mapped;
+    }
+    if (raw.type != kControlChange) return MapRoute::Nothing;
+    if (within(raw.d1, kMapDialFirstCc, kMapDials)) out.d1 = (uint8_t)(kApcPlayedDialFineFirstCc + raw.d1 - kMapDialFirstCc);
+    else if (raw.d1 == kMapAllLoopsCc) out.d1 = kApcAllLoopsVolumeCc;
+    else if (within(raw.d1, kMapLoopLevelFirstCc, kMapLoops) || raw.d1 == kMapTempoCc || raw.d1 == kMapSynthLevelCc || raw.d1 == kMapSynthLengthCc) out.channel = kMapChannel;
+    else return MapRoute::Nothing;
+    return MapRoute::Mapped;
+}
+
+inline MapRoute routeOnTheMap(const MidiMsg& raw, MidiMsg& out) {
+    const bool note = isNoteType(raw.type);
+    out = raw;
+    switch (raw.channel) {
+        case kLinkedPadsChannel:
+            if (note && within(raw.d1, kLinkedLoopFirstNote, kLinkedLoopPads)) return MapRoute::AsPlayed;
+            out.channel = kMapChannel;
+            return note && within(raw.d1, kMapDrumFirstNote, kMapDrums) ? MapRoute::Mapped : MapRoute::Nothing;
+        case kLinkedKeysChannel: return MapRoute::AsPlayed;
+        case kRawSynthChannel:
+            out.channel = kMapSynthChannel;
+            return note || raw.type == kControlChange ? MapRoute::Mapped : MapRoute::Nothing;
+        case kRawFunctionsChannel: return functionOnTheMap(raw, out);
+        default: return MapRoute::Nothing;
+    }
+}
+
+}
+
+#endif

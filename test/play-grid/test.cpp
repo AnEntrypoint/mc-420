@@ -1,6 +1,7 @@
 #include "apc_leds.h"
 #include "grid_dispatch.h"
 #include "input_edges.h"
+#include "keyboard_map.h"
 #include "looper_commands.h"
 #include "../../src/dsp/audio_thread.h"
 #include "../../src/dsp/loop_journal.h"
@@ -16,12 +17,14 @@
 #include <map>
 #include <initializer_list>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace aloop;
 
 namespace {
 Sampler* g_testSampler = nullptr;
+SurgeSynth* g_testSynth = nullptr;
 int failures = 0;
 void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
@@ -35,7 +38,7 @@ PerformanceStore* AudioThread::performances() { return nullptr; }
 int AudioThread::blockSizeSamples() const { return 64; }
 AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return {}; }
 Sampler* AudioThread::sampler() const { return g_testSampler; }
-SurgeSynth* AudioThread::synth() const { return nullptr; }
+SurgeSynth* AudioThread::synth() const { return g_testSynth; }
 Lv2Host* AudioThread::homeFx() const { return nullptr; }
 void LinkBridge::imposeTempo(double) {}
 void LinkBridge::resetTempoAuthority() {}
@@ -292,6 +295,7 @@ void padsKeysAndDials() {
     d.pad(kApcPlayModePadNote);
     bool sequenceReached = true;
     for (int dial = 0; dial < kPlayDials; dial++) {
+        d.knob(dial, 0);
         d.knob(dial, 90);
         d.run(0.02);
         sequenceReached = sequenceReached && d.voices->sequencer().pattern().dial[kSequencePage][dial] == packUnit(90.0f / 127.0f);
@@ -1137,7 +1141,9 @@ void theBigMovesDropTogether() {
     d.tap(kApcHoldBigMovesNote);
     check(!d.grid->stationSounds(FxBank::Build) && !d.grid->stationSounds(FxBank::Cloud) && ps.get("fx/hp") == highpass, "a tap drops both and leaves the fixed filter dials");
     d.tap(kApcHoldBigMovesNote);
-    check(d.grid->stationSounds(FxBank::Build) && d.grid->stationSounds(FxBank::Cloud), "the next brings both back");
+    check(!d.grid->stationSounds(FxBank::Build) && !d.grid->stationSounds(FxBank::Cloud), "a second tap does no harm");
+    d.tap(kApcUndoNote);
+    check(d.grid->stationSounds(FxBank::Build) && d.grid->stationSounds(FxBank::Cloud), "undo brings both back");
 }
 
 void oldPatternsTurnNoNewDial() {
@@ -1232,8 +1238,188 @@ void theKeysSimplySound() {
     check(ApcGrid::synthTakesKey(C{ true, false, true, true, true }), "a synth that is switched on takes every key");
 }
 
+struct MapDesk : Desk {
+    MapDesk() { grid->followTheMap(true); }
+    void arrives(uint8_t type, uint8_t channel, int d1, int d2) {
+        const MidiMsg raw{ type, channel, (uint8_t)d1, (uint8_t)d2 };
+        MidiMsg out;
+        const MapRoute route = routeOnTheMap(raw, out);
+        if (route == MapRoute::Nothing) return;
+        if (route == MapRoute::AsPlayed) {
+            if (channel == kLinkedPadsChannel) out = { type, kApcPadChannel, (uint8_t)kApcLooperNote(d1 - kLinkedLoopFirstNote), (uint8_t)d2 };
+            else out.channel = kApcKeybedChannel;
+        }
+        send(out.type, out.channel, out.d1, out.d2);
+    }
+    void function(int note) {
+        arrives(kNoteOn, kRawFunctionsChannel, note, 127);
+        wait(40);
+        arrives(kNoteOff, kRawFunctionsChannel, note, 0);
+    }
+    void loopPad(int loop) {
+        arrives(kNoteOn, kLinkedPadsChannel, kLinkedLoopFirstNote + loop, 100);
+        wait(40);
+        arrives(kNoteOff, kLinkedPadsChannel, kLinkedLoopFirstNote + loop, 0);
+    }
+    void drum(int n) {
+        arrives(kNoteOn, kLinkedPadsChannel, kMapDrumFirstNote + n, 100);
+        wait(100);
+        arrives(kNoteOff, kLinkedPadsChannel, kMapDrumFirstNote + n, 0);
+    }
+    void synthTurn(int parameter, int steps) { arrives(kControlChange, kRawSynthChannel, parameter, kDialTurnCentre + steps); }
+};
+
+void theNextPadFinishesTheTake() {
+    MapDesk d;
+    d.via = nullptr;
+    d.loopPad(0);
+    d.wait(1900);
+    d.loopPad(1);
+    d.wait(100);
+    check(!d.grid->looperRecording(0) && d.grid->looperHasContent(0) && d.grid->looperRecording(1), "an empty pad finishes the running take and records at once");
+    d.wait(1800);
+    d.function(95);
+    d.wait(100);
+    check(!d.grid->looperRecording(1) && d.grid->looperHasContent(1), "REC finishes the running take");
+    d.function(kApcUndoNote);
+    check(d.grid->looperHasContent(0) && !d.grid->looperHasContent(1) && !d.grid->looperRecording(1), "undo takes back the finished take and nothing else");
+    keptLoops().erased.store(1u << 1);
+    d.function(kApcUndoNote);
+    check(d.grid->looperHasContent(1), "the next undo brings it back");
+    keptLoops().erased.store(0);
+    d.function(95);
+    check(d.grid->looperRecording(2), "REC records into the first empty loop after it");
+    d.wait(500);
+    d.function(kMapDropTakeNote);
+    check(!d.grid->looperRecording(2) && !d.grid->looperHasContent(2) && d.loopsIntact(3u), "a dropped take leaves nothing and touches no other loop");
+}
+
+void drumsOnTheMapAreOnlyDrums() {
+    MapDesk d;
+    ParamStore& ps = *d.params;
+    d.recordInto(3);
+    d.loudest = 0.0;
+    d.drum(3);
+    check(d.loudest > 100.0, "a drum key plays its drum");
+    d.run(4.0);
+    d.loudest = 0.0;
+    d.drum(7);
+    check(d.loudest == 0.0 && !d.grid->liveEngaged(), "an empty drum is silent and leaves LIVE off");
+    d.function(kApcLiveLedNote);
+    check(!d.grid->liveEngaged(), "LIVE ends with its key");
+    d.arrives(kNoteOn, kRawFunctionsChannel, kApcLiveLedNote, 127);
+    check(d.grid->liveEngaged(), "LIVE lasts while its key is down");
+    d.arrives(kNoteOff, kRawFunctionsChannel, kApcLiveLedNote, 0);
+    d.arrives(kNoteOn, kLinkedPadsChannel, 99, 100);
+    d.arrives(kControlChange, kRawFunctionsChannel, 72, 100);
+    check(ps.get("fx/reverb") == 0.0f && d.grid->isEmpty(), "numbers without a job do nothing");
+}
+
+void loopLevelsAndEffectsOnTheMap() {
+    MapDesk d;
+    d.via = nullptr;
+    ParamStore& ps = *d.params;
+    d.loopPad(0);
+    d.wait(1900);
+    d.loopPad(0);
+    d.wait(100);
+    d.arrives(kControlChange, kRawFunctionsChannel, kMapLoopLevelFirstCc, kDialTurnCentre - 63);
+    d.arrives(kControlChange, kRawFunctionsChannel, kMapLoopLevelFirstCc + 1, kDialTurnCentre - 63);
+    check(std::fabs(ps.get("looper0/vol") - (1.0f - 63.0f / 1024.0f)) < 1e-3f && ps.get("looper1/vol") == 1.0f, "a loop's level turns finely, an empty loop's not at all");
+    d.turn(0, 60);
+    const float reverb = ps.get("fx/reverb");
+    d.function(kMapEffectsHeldNote);
+    check(reverb > 0.3f && ps.get("fx/reverb") == 0.0f, "a tap on FX makes the effects clean");
+    d.function(kApcUndoNote);
+    check(ps.get("fx/reverb") == reverb, "and undo brings them back");
+    d.arrives(kNoteOn, kRawFunctionsChannel, kMapEffectsHeldNote, 127);
+    check(d.grid->dialPage() == ApcGrid::kEffectsPage, "FX held lends its own eight");
+    d.turn(5, 40);
+    d.turn(0, 40);
+    d.arrives(kNoteOff, kRawFunctionsChannel, kMapEffectsHeldNote, 0);
+    check(d.grid->dialPage() == (int)SoundBank::Dub && ps.get("fx/reverb") == reverb, "a used hold is no tap, and a dial without a job moves nothing");
+}
+
+void theSynthOpensFromTheMap() {
+    static SurgeSynth synth;
+    g_testSynth = &synth;
+    {
+        MapDesk d;
+        d.synthTurn(synthpatch::Cutoff, 0);
+        const float base = synth.patchDial(synthpatch::Cutoff);
+        d.synthTurn(synthpatch::Cutoff, 63);
+        check(std::fabs(synth.patchDial(synthpatch::Cutoff) - base - 63.0f / 1024.0f) < 1e-4f && d.grid->synthParameterTurnedLast() == synthpatch::Cutoff, "a turn moves one number of the patch");
+        check(d.grid->synthParameterText(synthpatch::Cutoff)[0] != 0 && !d.grid->synthThere(synthpatch::ToPan), "it has a text, and what isn't there says so");
+        const float turned = synth.patchDial(synthpatch::Cutoff);
+        const std::string sound = d.grid->synthSoundName();
+        d.arrives(kNoteOn, kRawSynthChannel, kSynthNextSoundNote, 127);
+        d.arrives(kNoteOff, kRawSynthChannel, kSynthNextSoundNote, 0);
+        check(sound != d.grid->synthSoundName(), "the next sound has another name");
+        d.function(kApcUndoNote);
+        check(sound == d.grid->synthSoundName() && std::fabs(synth.patchDial(synthpatch::Cutoff) - turned) < 1e-4f, "undo brings the sound back as it was turned");
+        d.arrives(kNoteOn, kRawSynthChannel, kSynthAsItCameNote, 127);
+        d.arrives(kNoteOff, kRawSynthChannel, kSynthAsItCameNote, 0);
+        check(std::fabs(synth.patchDial(synthpatch::Cutoff) - base) < 1e-4f, "the sound as it came");
+        d.arrives(kControlChange, kRawSynthChannel, kSynthFamilyCc, kDialTurnCentre + 1);
+        check(sound != d.grid->synthSoundName(), "the family steps");
+        d.grid->firstMovesAreOnlyPlaces(2);
+        d.grid->fadersAreOf(2);
+        const float level = synth.patchDial(synthpatch::Level);
+        d.arrives(kControlChange, kRawFunctionsChannel, kMapSynthLevelCc, 100);
+        const bool stayed = synth.patchDial(synthpatch::Level) == level;
+        for (int v = 99; v >= 0; v--) d.arrives(kControlChange, kRawFunctionsChannel, kMapSynthLevelCc, v);
+        check(stayed && synth.patchDial(synthpatch::Level) == 0.0f, "fader 1 is the synth's level, from where it stands to the end");
+    }
+    g_testSynth = nullptr;
+}
+
+void withoutTheMapItsNumbersDoNothing() {
+    MapDesk d;
+    d.grid->followTheMap(false);
+    d.recordInto(3);
+    d.loudest = 0.0;
+    d.drum(3);
+    d.function(kMapEffectsHeldNote);
+    check(d.loudest == 0.0 && d.grid->dialPage() == (int)SoundBank::Dub, "the map's numbers count only from a keyboard that follows it");
+}
+
+void noControllerJumps() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.grid->firstMovesAreOnlyPlaces(1);
+    d.grid->firstMovesAreOnlyPlaces(2);
+    d.grid->fadersAreOf(1);
+    ps.setByName("fx/reverb", 0.5f);
+    d.knob(0, 100);
+    check(ps.get("fx/reverb") == 0.5f, "a controller's first message only says where its knob stands");
+    d.knob(0, 101);
+    const float after = ps.get("fx/reverb");
+    check(after > 0.5f && after < 0.57f, "the next one turns from where the dial stands");
+    d.grid->fadersAreOf(2);
+    d.knob(0, 3);
+    check(ps.get("fx/reverb") == after, "a second controller has its own places");
+    d.grid->fadersAreOf(1);
+    d.knob(0, 102);
+    check(ps.get("fx/reverb") > after && ps.get("fx/reverb") < 0.62f, "and leaves the first one's alone");
+    d.grid->fadersAreOf(2);
+    ps.setByName("fx/lpslope", 0.5f);
+    d.grid->onSlopeFader(20, ps);
+    const bool waited = ps.get("fx/lpslope") == 0.5f;
+    d.grid->onSlopeFader(21, ps);
+    check(waited && std::fabs(ps.get("fx/lpslope") - 0.5f) < 0.02f, "the slope fader neither");
+    d.grid->fadersAreOf(0);
+    d.knob(1, 90);
+    check(std::fabs(ps.get("fx/delay") - 90.0f / 127.0f) < 0.01f, "a script's single value is taken as it is");
+}
+
 int main() {
     samplePoolConfigure(256u << 20);
+    theNextPadFinishesTheTake();
+    drumsOnTheMapAreOnlyDrums();
+    loopLevelsAndEffectsOnTheMap();
+    theSynthOpensFromTheMap();
+    withoutTheMapItsNumbersDoNothing();
+    noControllerJumps();
     theSurfaceShowsWhatItDoes();
     knobsPickUpWhereTheyStand();
     anEndlessKnobTurnsFromWhereTheDialStands();
