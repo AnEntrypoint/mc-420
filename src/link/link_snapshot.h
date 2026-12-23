@@ -21,6 +21,7 @@ struct LinkSnapshot {
     int     peerCount    = 0;
     bool    weOwnTempo   = false;
     int     rebaseSeq    = 0;
+    double  playedLoopBeats = 0.0;
 };
 
 }

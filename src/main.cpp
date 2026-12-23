@@ -65,7 +65,7 @@ int g_controlCore = 0;
 constexpr int64_t kControlTickMicros = 200000;
 constexpr uint64_t kTicksPerRouteFollow = 10;
 constexpr uint64_t kTicksPerNetworkPoll = 5;
-int64_t g_midiClockLeadMicros = 0;
+int64_t g_midiClockLeadMicros = aloop::kLeadOfTheDevice;
 
 aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
     aloop::MidiClockWiring wiring;
@@ -76,6 +76,8 @@ aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
         line.beat = s.beat;
         line.atMicros = s.captureMicros;
         line.bpm = s.bpm;
+        line.loopBeats = s.playedLoopBeats;
+        line.gridSeq = s.rebaseSeq;
         return line;
     };
     wiring.controlSurfaceCard = aloop::controlSurfaceCard;
@@ -298,7 +300,10 @@ int main(int argc, char** argv) {
     control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
     control.onReadable(remote.fd(), [&remote] { remote.poll(); });
     control.onReadable(portal.fd(), [&portal] { portal.serve(); });
-    control.onReadable(link.wakeFd(), [&link] { link.applyPending(); });
+    control.onReadable(link.wakeFd(), [&link, &midiClock] {
+        link.applyPending();
+        midiClock.timelineMoved();
+    });
     control.runWhile(g_run);
     aloop::remoteMidiQueue().push(nullptr, 0);
     if (rebootAsked) rebootOnceSaidGoodbye(midiSaidGoodbye);

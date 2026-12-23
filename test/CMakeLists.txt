@@ -509,6 +509,7 @@ node tools/loop-quantization-sim/first-take-beat-index.js --assert-no-fix
   aloop_check("MIDI clock follower keeps every pulse through stalls, jumps and full ports" [==[
 sh test/clock-follower/run.sh
 ]==])
+  aloop_check("The KO gets the clock at power-on and its Start only with the first loop, on that loop's top" "sh test/ko-start/run.sh")
   aloop_check("Metronome flash starts and ends on the Link timeline with a bar colour" [==[
 node tools/loop-quantization-sim/led-flash-schedule.js
 ]==])

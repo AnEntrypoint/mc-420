@@ -2611,3 +2611,20 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - **On the beat.** SPEED and DLY TIME are lengths of the running tempo and follow it. Their first step is what the synth had: a free rate and 250 ms.
 - **Smooth.** While notes sound a dial glides to its value in about 40 ms, block by block, and a part that comes in or goes out fades over about 13 ms. With no note sounding it is there at once, so the first note never slides in.
 - **Cost.** Everything up at once takes about 2.2 times the plain synth on a desktop; the counted instructions are `surge/patched` in the budget. The voice governor of ADR-046 still watches over it.
+
+## ADR-168 — The KO starts with the first loop, on that loop's top (2026-12-23, changes ADR-091)
+
+**Context.** Owner: "would be nice if it didn't play the KO2 every time it starts, but only when the first loop starts playing". Until now every clock receiver got a Start on the first bar after power-on, and again after each clear with undo, because the returning loops re-based the Link beat.
+
+**Decision.**
+- **Power-on:** every receiver has the clock and gets neither Start nor Stop.
+- **First loop:** one Start, whose first beat is heard on the top of that loop. A receiver that answers at once gets it with the press that ends the take, if it can go out within 5 ms of it. A receiver with a lead cannot: its Start would have to leave before the press. It gets the Start its lead ahead of the loop's next top, so it joins one pass later and exactly.
+- **The KO's lead** is 24 ms without any setting, because an EP-40 sounds that much after its pulse (archive#ko-clock-lead-pi4-2026-12-22). `midi_clock_lead_us` replaces it for every output.
+- **Further loops, undo, returning loops, a keyboard that reconnects:** nothing is sent. A grid that returns at the same tempo and the same place in the loop moves the count, not the receiver.
+- **Clearing the last loop leaves the KO playing.** On stage a clear is mostly the way into the next part, and the drums carry it; a wrong clear is undone within seconds and must not leave a hole; and the start/stop pad is there for a real end. The next first loop has its own tempo and top, so it takes the KO along with Stop, Start on its top.
+- **Play pressed on the device** is heard on its own MIDI output (Start or Continue more than 250 ms after ours): the first loop then sends no Start and no Stop. A device that does not report its play button gets the Start.
+- **The start/stop pad (87)** stops what plays and starts on the next bar what does not, with or without loops. After a stop by hand no loop starts it.
+
+**Rejected.** Starting on the next bar inside a long loop: a pattern of several bars would stay shifted against the loop. Song Position with Continue in the middle of the loop: whether a KO obeys it is not known. Predicting the end of the first take: its length is free until the press.
+
+**Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 16 beats with and without a lead, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Not heard on a KO yet; whether an EP-40 reports its play button is open.
