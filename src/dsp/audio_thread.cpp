@@ -1181,9 +1181,9 @@ static void* worker(void*) {
             duplexServo.setSetpoint(pacing.setpoint);
             g_telem.playbackGateSamples = (float)pacing.gate;
         };
+        std::thread(watchAudioStalls).detach();
         if (g_cfg.duplexRestart) restartDuplex();
         else startDuplex();
-        std::thread(watchAudioStalls).detach();
         bool reprimeDue = false;
         bool reprimeAllowed = true;
         int quietBlocks = 0;
