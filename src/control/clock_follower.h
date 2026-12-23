@@ -41,7 +41,7 @@ public:
     static constexpr double kSteerablePulses = kClockPulsesPerBeat;
     static constexpr double kSameGridPulses = 1.0;
     static constexpr double kSameTempoBpm = 0.02;
-    static constexpr double kStillOnTheTopMicros = 15000.0;
+    static constexpr double kStillOnTheTopMicros = 40000.0;
     static constexpr int64_t kEchoOfOurStartMicros = 250000;
 
     void setLeadMicros(int64_t leadMicros) { m_leadMicros = leadMicros; }

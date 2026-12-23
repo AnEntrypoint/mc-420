@@ -2202,7 +2202,7 @@ Image 7aeca76a (aloop binary acc80385), EP-40 on input 2, Scarlett input 1, nine
 
 The scatter of 1 to 2 ms is there in every beat of the loop, long after each way has caught up, so it does not tell the ways apart.
 
-The KO stood still only before the first of the nine; in the others it was still playing from the loop before, so the first kick of those rows is partly the old pattern. 0 xruns, 0 silent gaps. `start_late_us` read 23.3 to 36.5 ms: the Start itself leaves that long after its planned place. The Song Position way is not proven, because every beat of the pattern sounds alike.
+The KO stood still only before the first of the nine; in the others it was still playing from the loop before, so the first kick of those rows is partly the old pattern. 0 xruns, 0 silent gaps. `start_late_us` read 23.3 to 36.5 ms, of which 24 ms are the lead: seven Starts left within 1.1 ms of the press, two 8.7 and 12.5 ms after it, held up in the control thread (changed since, ADR-168). The 63 ms is a misreading: a kick of the old pattern hid the new one, whose second hit lies about 30 ms late. Counted from the Start the EP-40's first kick needs 28 to 59 ms, against 24 ms for every later one. The Song Position way is not proven, because every beat of the pattern sounds alike.
 
 <a id="pi4-clicks-load-heat-2026-12-23"></a>
 ## Restart, clicks, load and heat, netbooted Pi 4, 2026-12-23 (archive#pi4-clicks-load-heat-2026-12-23)

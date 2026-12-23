@@ -29,6 +29,8 @@ public:
     void setLoopPhaseQuantumBeats(double beats);
 
     LinkSnapshot audioRead() const;
+    LinkSnapshot clockRead() const;
+    void wakeOnANewGrid(int eventFd) { gridWakeFd_.store(eventFd, std::memory_order_release); }
 
     void imposeTempo(double bpm);
     void resetTempoAuthority();
@@ -69,6 +71,8 @@ private:
 
     std::atomic<void*> link_{nullptr};
     SeqlockCell<LinkSnapshot> snapshot_;
+    SeqlockCell<LinkSnapshot> askedGrid_;
+    std::atomic<int> gridWakeFd_{-1};
     int wakeFd_ = -1;
 };
 

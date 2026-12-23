@@ -43,6 +43,7 @@ public:
     void stop();
 
     void timelineMoved();
+    static int wakeFd();
 
     void setLeadMicros(int64_t leadMicros) { leadMicros_.store(leadMicros, std::memory_order_relaxed); }
 

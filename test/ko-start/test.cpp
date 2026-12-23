@@ -1,5 +1,6 @@
 #include "../../src/control/midi_clock.h"
 #include "../../src/control/receiver_transport.h"
+#include "../../src/dsp/event_wake.h"
 
 #include <alsa/asoundlib.h>
 
@@ -108,7 +109,7 @@ int main() {
     const int64_t press = monotonicMicros();
     grid.set(press, 2.0, 150.0, 2.0, 1);
     const aloop::ClockTimeline loops = grid.now();
-    clock.timelineMoved();
+    aloop::wakeEventFd(aloop::MidiClock::wakeFd());
     waitUntil(press + 2000000);
     const std::vector<int64_t> ko = timesOf(kKoCard, 0xFA), synth = timesOf(kSynthCard, 0xFA);
     const double koOff = ko.empty() ? 99.0 : (double)(ko[0] - press) / 1000.0, synthOff = synth.empty() ? 99.0 : (double)(synth[0] - press) / 1000.0;

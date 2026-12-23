@@ -1,6 +1,8 @@
 #include "link/link_bridge.h"
 
 #include <poll.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 #include <cmath>
 #include <cstdint>
@@ -25,6 +27,32 @@ int64_t monotonicMicros() {
     timespec t{};
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+void theClockReadsAnAskedGridBeforeItIsApplied(aloop::LinkBridge& bridge) {
+    const int clockFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    bridge.wakeOnANewGrid(clockFd);
+    for (const double loopBeats : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0}) {
+        bridge.imposeTempo(80.0 + loopBeats);
+        bridge.applyPending();
+        const int before = bridge.audioRead().rebaseSeq;
+        const int64_t top = monotonicMicros() - 3000;
+        std::thread audio([&bridge, top, loopBeats] { bridge.requestPhaseImpose(0.0, top, loopBeats); });
+        audio.join();
+        const aloop::LinkSnapshot asked = bridge.clockRead();
+        const bool woken = readable(clockFd);
+        uint64_t count = 0;
+        const bool drained = read(clockFd, &count, sizeof count) == (ssize_t)sizeof count;
+        const bool audioWaits = bridge.audioRead().rebaseSeq == before;
+        bridge.applyPending();
+        const aloop::LinkSnapshot applied = bridge.clockRead();
+        const double askedBeatThen = asked.beat + (double)(applied.captureMicros - asked.captureMicros) * 1e-6 * asked.bpm / 60.0;
+        const double apart = std::remainder(applied.beat - askedBeatThen, loopBeats);
+        std::printf("%.0f-beat loop: the asked and the applied grid are %.6f beats apart\n", loopBeats, apart);
+        check(woken && drained && audioWaits && asked.rebaseSeq == before + 1 && asked.playedLoopBeats == loopBeats, "the clock is woken and reads the asked grid before the control thread runs");
+        check(applied.rebaseSeq == asked.rebaseSeq && std::fabs(applied.bpm - asked.bpm) < 1e-6 && std::fabs(apart) < 0.0005, "the applied grid is the asked one: the clock does not move when it takes over");
+    }
+    bridge.wakeOnANewGrid(-1);
+    close(clockFd);
 }
 }
 
@@ -55,6 +83,7 @@ int main() {
     const double phase = beat - 4.0 * std::floor(beat / 4.0);
     check(phase >= 0.0 && phase < 0.1, "Link's phase in a 4-beat quantum starts again from the imposed beat 0");
 
+    theClockReadsAnAskedGridBeforeItIsApplied(bridge);
     bridge.stop();
     std::printf("%s\n", failures == 0 ? "real-link: PASS" : "real-link: FAIL");
     return failures == 0 ? 0 : 1;

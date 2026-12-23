@@ -368,6 +368,13 @@ LinkSnapshot LinkBridge::audioRead() const {
     return lastConsistent;
 }
 
+LinkSnapshot LinkBridge::clockRead() const {
+    thread_local LinkSnapshot asked;
+    const LinkSnapshot applied = audioRead();
+    askedGrid_.tryRead(asked);
+    return asked.phaseValid && asked.rebaseSeq == applied.rebaseSeq + 1 ? asked : applied;
+}
+
 void LinkBridge::imposeTempo(double bpm) {
 #ifdef ALOOP_HAVE_LINK
     g_ownedBpm.store(bpm);
@@ -387,10 +394,23 @@ void LinkBridge::setLoopPhaseQuantumBeats(double beats) {
 }
 
 void LinkBridge::requestPhaseImpose(double beat, int64_t atMonotonicMicros, double quantum) {
+#ifdef ALOOP_HAVE_LINK
+    if (linkOf(link_)) {
+        LinkSnapshot asked = audioRead();
+        if (g_weSetTempo.load(std::memory_order_relaxed)) asked.bpm = g_ownedBpm.load(std::memory_order_relaxed);
+        asked.beat = beat;
+        asked.captureMicros = atMonotonicMicros;
+        asked.playedLoopBeats = quantum > 0.0 ? quantum : kLinkQuantum;
+        asked.phaseValid = true;
+        asked.rebaseSeq++;
+        askedGrid_.writeExclusive(asked);
+    }
+#endif
     g_imposeBeat.store(beat, std::memory_order_relaxed);
     g_imposeQuantum.store(quantum > 0.0 ? quantum : kLinkQuantum, std::memory_order_relaxed);
     g_imposeAtMicros.store(atMonotonicMicros, std::memory_order_relaxed);
     g_havePhaseImpose.store(true, std::memory_order_release);
+    wakeEventFd(gridWakeFd_.load(std::memory_order_acquire));
     signalWake();
 }
 

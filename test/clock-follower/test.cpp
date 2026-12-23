@@ -233,6 +233,19 @@ int main() {
         check("a KO plugged in while the receivers are stopped is told to stop once, then starts on a bar", stops == 1 && p.front().stop && v.restarts == 1 && v.worstBeats < 0.001, v);
     }
     const auto withLoops = [](int64_t) { return Transport::WithTheFirstLoop; };
+    for (const int64_t heldUp : {(int64_t)12500, (int64_t)30000}) {
+        const int64_t press = 20 * kSecond + 33333, seen = press + heldUp;
+        Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, 16.0, 16.0, 97.0, 1); }};
+        s.wanted = withLoops;
+        s.lead = [](int64_t) { return (int64_t)24000; };
+        s.wake = [=, woken = false](int64_t t) mutable {
+            if (woken || t < seen) return t;
+            woken = true;
+            return seen;
+        };
+        const std::vector<int64_t> starts = restartTimes(s.run(40 * kSecond));
+        expect("a grid that arrives late, up to 30 ms after the press, still starts the KO at once and not on the next bar", starts.size() == 1 && starts[0] == seen);
+    }
     constexpr int kExactAfterPulses = 30;
     constexpr double kShortestInterval = 0.93;
     for (const double loopBeats : {3.0, 4.0, 16.0, 64.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
