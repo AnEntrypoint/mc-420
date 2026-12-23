@@ -2043,6 +2043,7 @@ The same 20-minute 20-loop jam on three builds, with 40 stops of a few microseco
 | 538dd140, first hold, 12 minutes | 118 | 174 | 233 | 11 % | 0 | 0 |
 | 3de7a9af, back to the start level | 131 | 153 | 223 | 8.0 % | 28 | 3647 |
 | 6183d2cf, 160-frame floor, kernel 6.12.123, prebuilt root | 163 | 174 | 231 | 9.5 % | 2 | 368 |
+| 6183d2cf, no stops, 34 minutes, stopped early to pair a keyboard | 172 | 164 | 173 | 0 % | 0 | 0 |
 | 3de7a9af, no stops, 10 minutes, target 161.5 | 167 | 167 | 169 | 0 % | 0 | 0 |
 
 The 28 xruns came from a target of 129 to 161 frames: only two reads in that hour came more than 2.6 ms after the one before, so the playback ring ran dry without a long stall. With the target set by hand, one burst and five quiet minutes (one run each): 140 and 150 frames had 2 xruns each, 160 and 172 none. Hence the 160-frame floor. In the same hour the kernel logged "Undervoltage detected!" four times: the supply of this Pi dips.
