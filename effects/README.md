@@ -3,9 +3,9 @@
 Effects are LV2 plugins, not compiled into the binary. That's the whole point of
 the migration: **drop a `.lv2` bundle on flash and it loads — no recompile.**
 
-- `home/` — the fixed home effects: the verified dubfx Faust chain
-  (pitch → delay → reverb → beat-repeat → filters), packaged with `faust2lv2`.
-  Runs on Core 1.
+- `home/faust/` — the Faust sources the built-in stages are checked against, and the
+  pitch engine headers. The home effects themselves are built into aloop.
+- `delayverb-src/` — DUB's delay and reverb, shipped as `delayverb.lv2`.
 - `user/` — **your** effects. Drop any LV2 bundle here and it loads on the free
   Core 3. Write one in [Faust](https://faust.grame.fr) (`faust2lv2 mything.dsp`)
   or use any existing LV2 plugin.

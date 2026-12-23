@@ -60,10 +60,9 @@ fi
 
 mkdir -p "$WORK/ovl"
 tar -xzf "$ARCHIVE" -C "$WORK/ovl"
-find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name delayverb -printf './effects/%f/\n' > "$WORK/dirs.dropped"
-find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name home ! -name user ! -name delayverb -exec rm -rf {} +
-mkdir -p "$WORK/ovl/effects/home" \
-         "$WORK/ovl/effects/delayverb" \
+find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name user ! -name delayverb -printf './effects/%f/\n' > "$WORK/dirs.dropped"
+find "$WORK/ovl/effects" -mindepth 1 -maxdepth 1 ! -name user ! -name delayverb -exec rm -rf {} +
+mkdir -p "$WORK/ovl/effects/delayverb" \
          "$WORK/ovl/opt/aloop" "$WORK/ovl/etc/init.d"
 
 STAGED=0
@@ -82,10 +81,8 @@ stage_bundles() {
   done
 }
 
-for dir in home delayverb; do
-  for old in "$WORK/ovl/effects/$dir"/*.lv2; do
-    if [ -d "$old" ]; then rm -rf "$old"; fi
-  done
+for old in "$WORK/ovl/effects/delayverb"/*.lv2; do
+  if [ -d "$old" ]; then rm -rf "$old"; fi
 done
 
 if [ -n "$LV2_SOURCE" ]; then

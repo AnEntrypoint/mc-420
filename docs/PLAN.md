@@ -52,9 +52,8 @@ landed. In roughly chronological order (see `git log` for exact commits):
 - Continuous USB-drive ring recording of the fully-effected mix.
 - Three stations under one knob row (DUB, BUILD, CLOUD) with per-bank knob
   targets.
-- A 4-patch granulator (Glass/Cloud/Chop/Shatter) blended as a
-  convex morph, with velocity-sensitive grain density and a grain
-  envelope-shape parameter.
+- Grains played from the keys (CLOUD's KEYS dial: Glass, Cloud, Chop, Shatter), with
+  velocity-sensitive grain density.
 - A 16-beat grid visualization on 4 dedicated pads, reading the shared Link
   phrase position.
 - Ableton Link Test Plan compliance auditing (TEMPO/STARTSTOPSTATE/BEATTIME/

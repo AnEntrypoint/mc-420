@@ -159,7 +159,6 @@ std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_delayVerbOwner;
 std::unique_ptr<aloop::BuildStation> g_buildStationOwner;
 std::unique_ptr<aloop::CloudStation> g_cloudStationOwner;
-constexpr const char* kRetiredPedalBundle = "guitar_lofi_fx.lv2";
 constexpr int kDelayVerbControls = 3;
 constexpr const char* kDelayVerbControlLabels[kDelayVerbControls] = { "DELAYAMT", "REVAMT", "TIME" };
 aloop::Lv2Host::ControlHandle g_delayVerbHandles[kDelayVerbControls];
@@ -959,7 +958,6 @@ static void* worker(void*) {
     g_homeFxOwner = std::make_unique<Lv2Host>();
     g_userFxOwner = std::make_unique<Lv2Host>();
     g_delayVerbOwner = std::make_unique<Lv2Host>();
-    Lv2Host& homeFx = *g_homeFxOwner;
     Lv2Host& userFx = *g_userFxOwner;
     Lv2Host& delayVerbFx = *g_delayVerbOwner;
     g_buildStationOwner = std::make_unique<aloop::BuildStation>();
@@ -971,9 +969,6 @@ static void* worker(void*) {
     std::vector<float> loopsForCloud((size_t)N, 0.0f);
     std::thread([N, ch] {
         Lv2Host& homeFxLoad = *g_homeFxOwner;
-        homeFxLoad.skipBundle(kRetiredPedalBundle);
-        homeFxLoad.loadDir(g_cfg.homeDir, g_cfg.userFxCore);
-        homeFxLoad.connect(N, ch, (double)g_cfg.sampleRate);
         for (const aloop::StationControl& c : aloop::kBuildControlTable) homeFxLoad.bindInternalControl(c.name, g_buildStationOwner->controlCell(c.name));
         for (const aloop::StationControl& c : aloop::kCloudControlTable) homeFxLoad.bindInternalControl(c.name, g_cloudStationOwner->controlCell(c.name));
         g_homeFx.store(g_homeFxOwner.get(), std::memory_order_release);
@@ -2021,10 +2016,7 @@ static void* worker(void*) {
             if (!g_cfg.disableCore3Lv2) {
                 if (loopDirectGateNow != 1.0f) for (int i = 0; i < N; i++) loopsForCloud[(size_t)i] *= loopDirectGateNow;
                 cloudStation.process(fin.data(), loopsForCloud.data(), N);
-                if (fxLoaded) {
-                    homeFx.process(fin.data(), N);
-                    userFx.process(fin.data(), N);
-                }
+                if (fxLoaded) userFx.process(fin.data(), N);
             }
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;

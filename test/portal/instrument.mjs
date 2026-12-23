@@ -178,7 +178,7 @@ try {
   check('the real instrument answers with a frame', one.frames > 0 && one.bytes.readUInt32LE(0) === 0x3032344D);
   await pause(1500);
   await one.tap(68);
-  check('the guitar bank takes the dials', one.bytes[91] === 2, String(one.bytes[91]));
+  check('BUILD takes the dials', one.bytes[91] === 2, String(one.bytes[91]));
   await one.tap(67);
   check('the dub bank takes them back', one.bytes[91] === 0, String(one.bytes[91]));
   one.dial(1, 0.5);

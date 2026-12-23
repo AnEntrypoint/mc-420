@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `plan` | `ubuntu-24.04-arm`, no container | always | the content keys and the job plan; cached `aloop-aarch64-musl`, `surge-bench-aarch64-musl`, `aloop-pgo-profile`, `pi-lane-helpers` and shipped bundles re-uploaded on a key hit |
 | `aloop` | `ubuntu-24.04-arm`, alpine CI image | the aloop key missed, or `rebuild-aloop` was dispatched | `aloop-aarch64-musl` (aloop, aloop.build), `surge-bench-aarch64-musl`, `aloop-pgo-profile` |
-| `lv2` | per bundle | a shipped bundle's key missed | `guitar-lofi-fx-lv2`, `delayverb-lv2` |
+| `lv2` | per bundle | a shipped bundle's key missed | `delayverb-lv2` |
 | `lv2-dev` | per bundle, never fails the run | an unshipped bundle's key has no cache | `home-fx-lv2`, `home-fx-lv2-x64`, `pitchtracker-lv2` |
 | `image` | `ubuntu-24.04-arm` | not a pull request and the image key was never released | `aloop-<board>-image`, `-sdcard`, `-netboot-root`, `-root` (pi3, pi4, pi5, pi-zero2; no netboot root or lone prebuilt root for pi-zero2) |
 | `opi-prime-image` | `ubuntu-24.04-arm` | as `image` | `aloop-opi-prime-image` |
@@ -34,7 +34,7 @@ The image jobs cancel an older run's image job for the same ref and board, so a 
 `tools/faust-pinned/bundles.json` lists every bundle with its class, source, Faust mode and whether the device ships it; `tools/faust-pinned/build-bundle.sh` builds one: `generate` runs Faust (in CI, always in the ubuntu image, whose apt faust 2.70.3 is the one codegen of the repo), `compile` builds the plugin (alpine image for the device bundles). Local equivalent of a CI bundle:
 
 ```
-sh tools/faust-pinned/build-bundle.sh all guitar_lofi_fx effects/home/faust guitar_lofi_fx.dsp faust out
+sh tools/faust-pinned/build-bundle.sh all delayverb effects/delayverb-src delayverb.dsp faust-scalar out
 ```
 
 Local runs are for measurement only; the CI artifact is the release build.

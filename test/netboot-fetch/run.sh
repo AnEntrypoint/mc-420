@@ -6,7 +6,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 TOKEN=ghs_fakeTokenForTheNetbootFetchWitness0123
 COMMIT=0123456789abcdef0123456789abcdef01234567
-mkdir -p "$T/bin" "$T/root/aloop-netboot-pi5/boot" "$T/ovl/usr/sbin" "$T/ovl/usr/bin" "$T/ovl/etc/local.d" "$T/ovl/etc/runlevels/sysinit" "$T/ovl/etc/runlevels/default" "$T/ovl/etc/init.d" "$T/ovl/etc/aloop-net" "$T/ovl/opt/aloop" "$T/ovl/effects/home" "$T/ovl/effects/user"
+mkdir -p "$T/bin" "$T/root/aloop-netboot-pi5/boot" "$T/ovl/usr/sbin" "$T/ovl/usr/bin" "$T/ovl/etc/local.d" "$T/ovl/etc/runlevels/sysinit" "$T/ovl/etc/runlevels/default" "$T/ovl/etc/init.d" "$T/ovl/etc/aloop-net" "$T/ovl/opt/aloop" "$T/ovl/effects/user"
 R5="$T/root/aloop-netboot-pi5"
 touch "$R5/bcm2712-rpi-5-b.dtb" "$R5/kernel_2712.img" "$R5/boot/vmlinuz-rpi" "$R5/boot/modloop-rpi" "$R5/boot/modloop-rpi-2712"
 tar -C assets -cf "$R5/factory-kits.tar" factory-kits

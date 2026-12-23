@@ -24,7 +24,6 @@ struct AudioConfig {
     int homeFxCore = -1;
     int userFxCore = -1;
     int rtPriority = 95;
-    std::string homeDir = "/effects/home";
     std::string userDir = "/effects/user";
     std::string delayVerbDir = "/effects/delayverb";
     bool disableCore3Lv2 = false;

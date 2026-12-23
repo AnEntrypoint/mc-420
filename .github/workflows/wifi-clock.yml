@@ -10,8 +10,6 @@ on:
       - 'src/control/clock_follower.h'
       - 'src/main.cpp'
       - 'src/control/midi.cpp'
-      - 'src/control/smk37_link.h'
-      - 'src/control/smk37_panel/**'
       - 'tools/ko-sync/**'
       - 'test/link-bridge/**'
       - '.github/workflows/wifi-clock.yml'

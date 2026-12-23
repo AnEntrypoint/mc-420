@@ -1,13 +1,13 @@
 #!/bin/sh
 set -u
 cd "$(dirname "$0")/../.."
-OUT=${OUT:-build/lofi-math/native}
+OUT=${OUT:-build/post-parity}
 BLOCKS=${BLOCKS:-1500}
 FAUST_FLAGS=$(cmake -DALOOP_FAUST_PRINT_FLAGS=VECTOR -P src/faust_stages.cmake) || exit 1
 mkdir -p "$OUT"
 faust --version | head -1 | tee "$OUT/faust-version.txt"
 faust -lang cpp $FAUST_FLAGS -cn AloopPostRef -I dsp -I effects/home/faust dsp/aloop_post.dsp -o "$OUT/gen_post.cpp" || exit 1
-g++ -std=c++17 -O3 -fno-math-errno -fno-trapping-math -g -I . -I "$OUT" -o "$OUT/native" test/lofi-math/native.cpp || exit 1
+g++ -std=c++17 -O3 -fno-math-errno -fno-trapping-math -g -I . -I "$OUT" -o "$OUT/native" test/post-parity/test.cpp || exit 1
 CORPUS=$(ls test-audio-corpus/instruments/*.wav 2> /dev/null)
 FAIL=0
 "$OUT/native" post-parity $CORPUS > "$OUT/post-parity.tsv" || FAIL=1

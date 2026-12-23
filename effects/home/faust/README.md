@@ -1,20 +1,9 @@
-# home-FX Faust chain (vendored from dubfx)
+# Faust references and the pitch engine
 
-This is the verified dubfx Faust chain — the exact reproduction of the bare-metal
-looper's effects, A/B-tested sample-for-sample (see `../../../docs/FEASIBILITY.md`
-and the dubfx repo). It is vendored here unchanged (ADR-003) and packaged as the
-home-FX LV2 bundle by CI (`tools/faust-pinned/bundles.json`, built by `.github/workflows/pipeline.yml`).
-
-- `chain.dsp` — the full chain: pitch → delay → reverb → microrepeat → HP/LP filters.
-- `filters.dsp`, `delay.dsp`, `reverb.dsp`, `microrepeat.dsp` — the stages. The final
-  mix/hard-clip stage lives natively in `audio_thread.cpp`'s int32 write path, not
-  as a Faust stage.
-- `pitch.dsp` + `pitch_ffi.h` — the live pitch stage. It links the EXACT C++ pitch
-  engine via a Faust `ffunction` (ADR-004), so the sound is identical to looper.
-- `soladSnacOctaver.h`, `grainFormant.h` — the vendored pitch engine headers from `../looper/patches/` (the ffunction target, ADR-004), kept flat next to the dsp so faust2lv2 resolves the `#include`s.
-  `grainFormant.h`) from `../looper/patches/`. These are the `ffunction` target;
-  the LV2 build compiles them in.
-- `param_mapping.md` — the CC/note → normalized param mapping (from dubfx).
-
-To rebuild locally (needs Faust + LV2 dev headers):
-`faust2lv2 chain.dsp` → `chain.lv2/`.
+- `chain.dsp` — the reference chain: pitch → delay → reverb → microrepeat → filters.
+- `filters.dsp`, `delay.dsp`, `reverb.dsp`, `microrepeat.dsp`, `multitranspose.dsp` — its stages. The shipped
+  stages are C++ (`src/dsp/pre_stage.h`, `post_stage.h`); `test/pre-stage-parity` and
+  `test/post-parity` compare them with these files.
+- `soladSnacOctaver.h`, `snacPeriodTracker.h`, `grainFormant.h`, `vowelFormant.h` — the pitch
+  engine, used by the C++ stage and, through `pitch_ffi.h` and `pitch_poly_ffi.h`, by the
+  Faust reference.

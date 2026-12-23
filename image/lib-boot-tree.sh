@@ -430,7 +430,7 @@ boot_tree_apkovl() {
   _work="$1"; _boot="$2"
   OVL="$_work/ovl"
   mkdir -p "$OVL/etc/local.d" "$OVL/etc/runlevels/sysinit" "$OVL/etc/runlevels/boot" \
-           "$OVL/etc/runlevels/default" "$OVL/etc/runlevels/shutdown" "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/delayverb"
+           "$OVL/etc/runlevels/default" "$OVL/etc/runlevels/shutdown" "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/user" "$OVL/effects/delayverb"
 
   cp "$ROOT/kernel/rt-tune.sh"        "$OVL/opt/aloop/rt-tune.sh"
   mkdir -p "$OVL/etc/modprobe.d"
