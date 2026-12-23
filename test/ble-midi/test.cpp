@@ -524,9 +524,16 @@ static void testCentral() {
         const auto sent = k.take(k.hci);
         return sent.size() == 1 && sent[0].size() == 18 && readLe16(&sent[0][1]) == kHciLeConnectionUpdate ? readLe16(&sent[0][12]) : (uint16_t)0;
     };
-    constexpr uint16_t kTwoSecondGap = 200;
-    expect("a keyboard that shortens the link's timeout gets ours back, so a gap of two seconds heals", linkUpdated(100) == kBleSupervisionTimeoutUnits && kBleSupervisionTimeoutUnits > kTwoSecondGap);
-    expect("a link with our timeout is left alone", linkUpdated(kBleSupervisionTimeoutUnits) == 0);
+    constexpr uint16_t kOneSecond = 100, kHalfSecond = 50, kThreeSeconds = 300;
+    expect("a vanished keyboard's link is given up after one second, so a held note hangs no longer", kBleSupervisionTimeoutUnits == kOneSecond);
+    bool alwaysAskedBack = true;
+    for (int again = 0; again < 5; again++) alwaysAskedBack = linkUpdated(kThreeSeconds) == kOneSecond && linkUpdated(kOneSecond) == 0 && alwaysAskedBack;
+    expect("a keyboard that lengthens the link's timeout is asked back to one second every time, and a link at one second is left alone", alwaysAskedBack);
+    expect("a shorter timeout is left alone", linkUpdated(kHalfSecond) == 0);
+    int unheeded = 0;
+    for (int again = 0; again < 5; again++) unheeded += linkUpdated(kThreeSeconds) == kOneSecond;
+    expect("a request that changes nothing is repeated only a few times", unheeded == kBleTimeoutCorrections);
+    linkUpdated(kOneSecond);
 
     k.inject(link, { kAttMtuRequest, 64, 0 });
     k.inject(link, { 0x10, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x28 });
