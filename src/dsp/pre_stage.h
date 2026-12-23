@@ -715,7 +715,7 @@ private:
                 replayed = x;
             } else {
                 const int at = index % sliceLen;
-                if (at == 0) m_microSeam.jump();
+                if (at == 0 && sliceLen >= 3 * JumpSmoother::kFade) m_microSeam.jump();
                 replayed = m_microRing[at];
             }
             const int block = index / kMicroBlock;

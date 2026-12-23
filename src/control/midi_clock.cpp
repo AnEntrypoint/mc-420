@@ -92,6 +92,20 @@ void raiseClockPriority(int audioPriority) {
 
 }
 
+void readJoinTrial() {
+    FILE* f = fopen("/run/aloop/clock_join", "r");
+    if (!f) return;
+    char word[16] = "";
+    const bool read = fscanf(f, "%15s", word) == 1;
+    fclose(f);
+    if (!read) return;
+    using Join = ClockFollower::Join;
+    const std::string wish = word;
+    if (wish == "fast") wantedJoin().store(Join::AtThePressThenFast, std::memory_order_relaxed);
+    if (wish == "beat") wantedJoin().store(Join::AtThePressThenOverABeat, std::memory_order_relaxed);
+    if (wish == "place") wantedJoin().store(Join::OnTheNextBeatInPlace, std::memory_order_relaxed);
+}
+
 void wakeClockPorts() { g_portsThreadWake.wake(); }
 
 MidiClockStats midiClockStats() {
@@ -168,6 +182,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     hearItsOwnTransport(out, now);
     const int64_t lead = leadMicros_.load(std::memory_order_relaxed);
     out.follower.setLeadMicros(lead == kLeadOfTheDevice ? out.ownLeadMicros : lead);
+    out.follower.setJoin(wantedJoin().load(std::memory_order_relaxed));
     const int64_t deadline = out.follower.deadline(line, now);
     const int64_t at = std::max(deadline, out.retryAt);
     if (at > now) return at;
@@ -178,10 +193,13 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     static constexpr unsigned char kStop[] = { kClockStop, kClockTick };
     const ClockFollower::Send what = out.follower.due(wantedTransport().load(std::memory_order_relaxed));
     const bool restart = what == ClockFollower::Send::RestartAndTick;
+    const bool join = what == ClockFollower::Send::JoinAndTick;
+    const int place = join ? out.follower.sixteenthsIntoTheLoop() : 0;
+    const unsigned char inPlace[] = { kClockStop, kSongPosition, (unsigned char)(place & 0x7F), (unsigned char)(place >> 7), kClockContinue, kClockTick };
     const bool halt = what == ClockFollower::Send::StopAndTick;
-    const unsigned char* bytes = halt ? kStop : !restart ? kTick : out.follower.playing() ? kAgain : kFirst;
-    const size_t count = halt ? sizeof kStop : !restart ? sizeof kTick : out.follower.playing() ? sizeof kAgain : sizeof kFirst;
-    const ssize_t wrote = (restart || halt) && roomIn(out.port) < count ? -EAGAIN : snd_rawmidi_write(out.port, bytes, count);
+    const unsigned char* bytes = join ? (out.follower.playing() ? inPlace : inPlace + 1) : halt ? kStop : !restart ? kTick : out.follower.playing() ? kAgain : kFirst;
+    const size_t count = join ? sizeof inPlace - (out.follower.playing() ? 0 : 1) : halt ? sizeof kStop : !restart ? sizeof kTick : out.follower.playing() ? sizeof kAgain : sizeof kFirst;
+    const ssize_t wrote = (restart || join || halt) && roomIn(out.port) < count ? -EAGAIN : snd_rawmidi_write(out.port, bytes, count);
     if (wrote == -EAGAIN || wrote == -EINTR) {
         g_portFull.fetch_add(1, std::memory_order_relaxed);
         out.retryAt = now + kPortFullRetryMicros;
@@ -195,7 +213,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     const int64_t sentAt = monotonicMicros();
     out.follower.sent(what, sentAt);
     g_ticks.fetch_add(1, std::memory_order_relaxed);
-    if (restart) {
+    if (restart || join) {
         g_startLateUs.store(out.follower.startLateMicros(), std::memory_order_relaxed);
         g_restarts.fetch_add(1, std::memory_order_relaxed);
     }
@@ -295,6 +313,7 @@ void MidiClock::runPorts() {
             out.state.store(Slot::Empty, std::memory_order_release);
             nextScan = 0;
         }
+        readJoinTrial();
         const bool settled = surfaceCard >= 0 || now - startedAt >= kSurfaceGraceMicros;
         if (settled && now >= nextScan) {
             followPorts(surfaceCard, ko2Card);

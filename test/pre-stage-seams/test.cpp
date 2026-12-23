@@ -69,6 +69,19 @@ void expectNoEdge(const char* what, const Hands& hands) {
     printf("pre-stage-seams: %-52s sharpest edge %.4f %s\n", what, (double)edge, holds ? "ok" : "FAIL");
 }
 
+float rmsOf(const std::vector<float>& x) {
+    double sum = 0.0;
+    for (size_t i = x.size() / 2; i < x.size(); i++) sum += (double)x[i] * x[i];
+    return (float)std::sqrt(sum / (double)(x.size() - x.size() / 2));
+}
+
+void expectSameLoudness(const char* what, const Hands& hands) {
+    const float decibels = 20.0f * std::log10(rmsOf(played(hands)) / rmsOf(played([](int, Zones&) {})));
+    const bool holds = std::fabs(decibels) < 3.5f;
+    failures += !holds;
+    printf("pre-stage-seams: %-52s %+.2f dB against the dry tone %s\n", what, (double)decibels, holds ? "ok" : "FAIL");
+}
+
 void fourBeatLoop(Zones& zones) {
     *zones.at["RECORDEDBEATS"] = 4.0f;
     *zones.at["MLB"] = 1500.0f;
@@ -94,6 +107,20 @@ int main() {
     });
     expectNoEdge("high-pass turned in coarse steps", [](int b, Zones& z) { *z.at["HPCUT"] = 0.6f * (float)((b / 8) % 20) / 20.0f; });
     expectNoEdge("high-pass dropped to clean and brought back", [](int b, Zones& z) { *z.at["HPCUT"] = b % 400 > 200 ? 0.55f : 0.0f; });
+    expectNoEdge("microrepeat of a sixteenth of a beat at 240 bpm", [](int b, Zones& z) {
+        *z.at["RECORDEDBEATS"] = 4.0f;
+        *z.at["MLB"] = 768.0f;
+        *z.at["DIV"] = b % 700 > 300 ? 16.0f : 0.0f;
+    });
+    for (const float slices : {1.0f, 2.0f, 4.0f}) {
+        char name[64];
+        snprintf(name, sizeof name, "a repeat of %d samples stays as loud", (int)(slices * kBlock));
+        expectSameLoudness(name, [slices](int b, Zones& z) {
+            *z.at["RECORDEDBEATS"] = 4.0f;
+            *z.at["MLB"] = 64.0f;
+            *z.at["DIV"] = b < 300 ? 0.0f : 16.0f / slices;
+        });
+    }
     printf("pre-stage-seams: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }
