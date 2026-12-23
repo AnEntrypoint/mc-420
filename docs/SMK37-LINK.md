@@ -29,8 +29,8 @@ Keyboard frames always have four payload bytes, 11 bytes in all.
 - **Session.** A random 14-bit number per start of the MC-420. HELLO with that number opens it. Three seconds of silence, BYE or a lost port closes it on either side; the keyboard is then itself again.
 - **Nothing hangs.** A gap in the sequence, RELEASE or the end of the session releases everything held.
 - **While a session is open** the MC-420 ignores every other message from this keyboard, on USB and Bluetooth: its notes, clock and transport reach neither our loops, nor the tempo, nor the KO.
-- **Clock.** F8 goes to the keyboard only while a session is open, and then without a break. Over Bluetooth it leaves 25 ms plus half a connection interval early, because the keyboard holds radio clock for 25 ms to smooth it.
-- **PLAY.** START 1 is answered just before the F8 of the next bar with F2 (the place in the 16-beat phrase, in sixteenths) and FB. FA and FC are never sent.
+- **Clock.** F8 goes to the keyboard only while a session is open, and then without a break. Over Bluetooth it leaves 25 ms plus half a connection interval early, because the keyboard holds radio clock for 25 ms to smooth it, and is stamped with the moment it was due.
+- **PLAY.** START 1 is answered just before the F8 of the next bar with F2 (the place in the 16-beat phrase, in sixteenths) and FB. When our beat jumps, as the first loop makes it do, the next bar carries F2 alone: it moves a playing sequencer and starts nothing. FB goes out only in answer to START, FA and FC never.
 - **Bluetooth.** A message is one packet when it fits. Clock goes between messages, never inside one. State waits while earlier state is still queued.
 
 ## Tests both sides share

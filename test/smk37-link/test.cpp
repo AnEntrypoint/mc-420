@@ -103,7 +103,7 @@ struct Desk {
     }
     explicit Desk(unsigned session)
         : link({ [this](unsigned, const uint8_t* m, size_t n) { messages.push_back(Bytes(m, m + n)); },
-                 [this](unsigned, const uint8_t* m, size_t n) { clock.push_back({ now, Bytes(m, m + n) }); },
+                 [this](unsigned, const uint8_t* m, size_t n, int64_t late) { expect(late >= 0 && late < 1000, "a pulse knows how late it left"); clock.push_back({ now, Bytes(m, m + n) }); },
                  [this](const MidiMsg& m) { did.push_back(line(m.type == kControlChange ? "cc" : m.type == kNoteOn ? "on" : "off", m.channel, m.d1, m.d2)); },
                  [this](int dial, float v) { did.push_back(line("cc", 0, (unsigned)kPanelDialControls[dial], (unsigned)std::lround(v * 127.0f))); },
                  [this](int loop, float v) { did.push_back("level " + std::to_string(loop) + " " + std::to_string((int)std::lround(v * 127.0f))); } }, session) {
@@ -215,6 +215,18 @@ static void clockGoesOnlyToAnOpenKeyboard() {
             }
             expect(starts == 1, "one start for one PLAY");
         }
+        desk.clock.clear();
+        line.beat = line.pulseAt(desk.now) / 24.0 + 5.37;
+        line.atMicros = desk.now;
+        desk.pass((int64_t)(60e6 / bpm * 12.0), line, 300);
+        int moved = 0;
+        for (auto& c : desk.clock) {
+            if (c.second.size() == 1) continue;
+            moved++;
+            const int64_t pulse = (int64_t)std::llround(line.pulseAt(c.first));
+            expect(pulse % 96 == 0 && c.second == Bytes({ 0xF2, (uint8_t)(pulse % 384 / 6), 0, 0xF8 }), "after a jump of our beat the next bar carries the place alone, never a start");
+        }
+        expect(moved == 1, "one place for one jump");
         desk.clock.clear();
         desk.start(1);
         desk.start(0);

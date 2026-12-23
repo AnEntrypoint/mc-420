@@ -17,6 +17,13 @@ public:
 
     explicit OwnSequencerGuard(const ControllerProfile& p) : m_guards(p.playsItsOwnSequence), m_padChannels(p.pressureProvesPadsOn) {
         for (auto& channel : m_waitingSince) for (auto& at : channel) at = kNotWaiting;
+        if (!m_guards) return;
+        ControllerSurface surface(p);
+        for (int channel = 0; channel < 16; channel++) for (int note = 0; note < 128; note++) {
+            MidiMsg out[ControllerSurface::kMaxOut];
+            const bool isShift = padsOn((uint8_t)channel) && surface.map({ kNoteOn, (uint8_t)channel, (uint8_t)note, 127 }, out) == 1 && isNoteType(out[0].type) && out[0].d1 == kApcBtnShift;
+            m_shifts[channel].set((size_t)note, isShift);
+        }
     }
 
     void transport(uint8_t transportByte, int64_t atMicros) {
@@ -34,9 +41,11 @@ public:
             releaseChannel(channel, atMicros, abandonGestures, emit);
             return;
         }
-        const bool padsHere = (m_padChannels >> channel) & 1;
+        const bool padsHere = padsOn(channel);
         if (in.type == kChannelPressure && padsHere) {
-            if (in.d1 > 0) provePads(channel, atMicros, emit);
+            const bool fingerArrives = in.d1 > 0 && m_pressure[channel] == 0;
+            m_pressure[channel] = in.d1;
+            if (fingerArrives) proveTheOnlyWaitingPad(channel, atMicros, emit);
             return;
         }
         if (!isNoteType(in.type)) { emit(in, atMicros); return; }
@@ -47,7 +56,8 @@ public:
             emit(in, atMicros);
             return;
         }
-        if (padsHere && (m_sequencePlays || m_held[channel].none())) {
+        const bool withShift = !m_sequencePlays && (m_held[channel] & m_shifts[channel]).any();
+        if (padsHere && !withShift) {
             m_waitingSince[channel][note] = atMicros;
             m_velocity[channel][note] = in.d2;
             return;
@@ -60,24 +70,27 @@ public:
 private:
     static constexpr int64_t kNotWaiting = INT64_MIN / 2;
 
+    bool padsOn(uint8_t channel) const { return (m_padChannels >> channel) & 1; }
+
     template <class Emit>
-    void provePads(uint8_t channel, int64_t atMicros, Emit&& emit) {
-        std::bitset<128> justStruck;
-        for (int note = 0; note < 128; note++) justStruck[(size_t)note] = atMicros - m_waitingSince[channel][note] <= kPressureProvesWithinMicros;
-        const bool anyMayBeThePattern = m_sequencePlays && justStruck.count() > 1;
+    void proveTheOnlyWaitingPad(uint8_t channel, int64_t atMicros, Emit&& emit) {
+        int only = -1, waiting = 0;
         for (int note = 0; note < 128; note++) {
-            if (!justStruck[(size_t)note]) continue;
-            const int64_t struckAt = m_waitingSince[channel][note];
-            m_waitingSince[channel][note] = kNotWaiting;
-            if (anyMayBeThePattern) continue;
-            m_held[channel].set((size_t)note);
-            emit(MidiMsg{ kNoteOn, channel, (uint8_t)note, m_velocity[channel][note] }, struckAt);
+            if (atMicros - m_waitingSince[channel][note] > kPressureProvesWithinMicros) continue;
+            only = note;
+            waiting++;
         }
+        const int64_t struckAt = only < 0 ? atMicros : m_waitingSince[channel][only];
+        for (auto& at : m_waitingSince[channel]) at = kNotWaiting;
+        if (waiting != 1) return;
+        m_held[channel].set((size_t)only);
+        emit(MidiMsg{ kNoteOn, channel, (uint8_t)only, m_velocity[channel][only] }, struckAt);
     }
 
     template <class Abandon, class Emit>
     void releaseChannel(uint8_t channel, int64_t atMicros, Abandon&& abandonGestures, Emit&& emit) {
         for (auto& at : m_waitingSince[channel]) at = kNotWaiting;
+        m_pressure[channel] = 0;
         if (m_held[channel].none()) return;
         abandonGestures();
         for (int note = 0; note < 128; note++) {
@@ -92,6 +105,8 @@ private:
     bool             m_sequencePlays = false;
     int64_t          m_stoppedAt = kNotWaiting;
     std::bitset<128> m_held[16];
+    std::bitset<128> m_shifts[16];
+    uint8_t          m_pressure[16] = {};
     int64_t          m_waitingSince[16][128];
     uint8_t          m_velocity[16][128] = {};
 };

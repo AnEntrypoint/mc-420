@@ -629,20 +629,20 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int i = 0; i < kMaxBleLinks; i++) if (radioPanelPort(i) >= 0 && (port == kEveryPanelPort || (int)port == i)) return true;
         return false;
     };
-    auto sendToPanel = [&](unsigned port, const uint8_t* midi, size_t n, bool isClock) {
+    auto sendToPanel = [&](unsigned port, const uint8_t* midi, size_t n, bool isClock, int64_t lateMicros) {
         for (auto& s : surfaces) {
             const int here = usbPanelPort(*s);
             if (here >= 0 && (port == kEveryPanelPort || (int)port == here) && rawmidiRoom(s->out) >= n) sendTo(s->out, midi, n);
         }
         for (int i = 0; i < kMaxBleLinks; i++) {
             if (radioPanelPort(i) < 0 || (port != kEveryPanelPort && (int)port != i)) continue;
-            if (isClock) ble.sendAtOnce(i, midi, n, monotonicRawMicros());
+            if (isClock) ble.sendAtOnce(i, midi, n, monotonicRawMicros(), lateMicros);
             else ble.sendInTurn(i, midi, n, monotonicRawMicros());
         }
     };
     Smk37Link panelLink({
-        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, false); },
-        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, true); },
+        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, false, 0); },
+        [&](unsigned port, const uint8_t* midi, size_t n, int64_t lateMicros) { sendToPanel(port, midi, n, true, lateMicros); },
         [&](const MidiMsg& m) {
             if (m.type == kControlChange && m.d1 == kApcSynthModulationCc) panelState.modulation = m.d2;
             deliver(panelSource, m);
@@ -725,7 +725,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (b.profile->canBeOurPanel && panelLink.open()) return;
             if (isTransportByte(bytes[0])) { b.guard->transport(bytes[0], pressUs); return; }
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
-            if (messagePressed(raw) && alsoOnUsb(b.profile)) return;
+            const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
+            if (!letsGo && alsoOnUsb(b.profile)) return;
             takeGuarded(*b.guard, *b.logic, *b.profile, b.source, raw, pressUs);
         },
         [&](int link) {

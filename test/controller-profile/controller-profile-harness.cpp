@@ -628,24 +628,40 @@ static void smk37OpenPadsNeedPressure() {
         }
         for (int note = 48; note < 88; note++) {
             expect(k.pressIsTaken(ch, (uint8_t)note), "a pad's pressure proves the press, which keeps its own time and velocity", ch, note);
+            k.send({ kChannelPressure, ch, 0, 0 });
             expect(k.send({ kNoteOff, ch, (uint8_t)note, 0 }) == 1 && k.heard[0].first.type == kNoteOff, "a proven pad releases once", ch, note);
             expect(k.send({ kNoteOff, ch, (uint8_t)note, 0 }) == 0, "a second release is nothing", ch, note);
         }
         k.send({ kNoteOn, ch, 78, 90 });
         expect(k.send({ kChannelPressure, ch, 40, 0 }, OwnSequencerGuard::kPressureProvesWithinMicros + 1) == 0, "pressure long after a note does not prove it", ch);
         k.send({ kNoteOff, ch, 78, 0 });
+        k.send({ kChannelPressure, ch, 0, 0 });
         k.send({ kNoteOn, ch, 48, 90 });
         expect(k.send({ kChannelPressure, ch, 0, 0 }) == 0, "pressure zero proves nothing", ch);
         expect(k.send({ kChannelPressure, (uint8_t)(ch == 9 ? 6 : 9), 50, 0 }) == 0, "another channel's pressure proves nothing here", ch);
-        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 1 && k.send({ kNoteOn, ch, 49, 90 }) == 1, "a softer second pad works while the first is held", ch);
-        k.send({ kNoteOff, ch, 48, 0 });
-        k.send({ kNoteOff, ch, 49, 0 });
-        k.send({ kNoteOn, ch, 50, 90 });
-        k.send({ kNoteOn, ch, 51, 90 });
-        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 2, "two pads struck together both count", ch);
+        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 1, "the pad itself is proven", ch);
+        for (uint8_t note : { 78, 54, 60 }) {
+            expect(k.send({ kNoteOn, ch, note, 127 }) == 0 && k.send({ kChannelPressure, ch, (uint8_t)(51 + note % 9), 0 }) == 0, "with a pad held, no key or pattern note presses anything, however the pressure moves", ch, note);
+            expect(k.send({ kNoteOff, ch, note, 0 }, 1300000) == 0, "nor erases when held", ch, note);
+        }
+        k.send({ kChannelPressure, ch, 0, 0 });
+        expect(k.send({ kNoteOff, ch, 48, 0 }) == 1, "the held pad releases", ch);
+        k.send({ kNoteOn, ch, 78, 90 });
+        k.send({ kNoteOn, ch, 50, 90 }, 30000);
+        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 0, "a key just before a pad: neither is guessed", ch);
+        k.send({ kChannelPressure, ch, 0, 0 });
+        k.send({ kNoteOff, ch, 78, 0 });
+        k.send({ kNoteOff, ch, 50, 0 });
+        for (uint8_t note = 48; note < 56; note++) {
+            expect(k.pressIsTaken(ch, note), "a roll with releases counts every pad", ch, note);
+            k.send({ kChannelPressure, ch, 0, 0 });
+            k.send({ kNoteOff, ch, note, 0 });
+        }
+        expect(k.pressIsTaken(ch, 79), "SHIFT is a pad like any other", ch);
+        expect(k.send({ kNoteOn, ch, 74, 90 }) == 1, "a second pad counts while SHIFT is held", ch);
         const int abandonedBefore = k.abandoned;
         expect(k.send({ kControlChange, ch, 120, 0 }) == 2 && k.heard[0].first.type == kNoteOff && k.heard[1].first.type == kNoteOff && k.abandoned == abandonedBefore + 1, "all sound off releases the held pads and first drops their hold gestures", ch);
-        expect(k.send({ kNoteOff, ch, 50, 0 }) == 0 && k.pressIsTaken(ch, 50), "a pad works again after a recovery", ch);
+        expect(k.send({ kNoteOff, ch, 74, 0 }) == 0 && k.pressIsTaken(ch, 50), "a pad works again after a recovery", ch);
     }
 
     GuardedKeyboard connectedWhilePlaying(p);
@@ -663,6 +679,7 @@ static void smk37OpenPadsNeedPressure() {
     expect(k.send({ kNoteOff, 4, 60, 0 }) == 1, "a key held before its sequencer started still releases");
     expect(k.send({ kNoteOn, 4, 61, 90 }) == 0, "its running sequencer plays nothing on track 5");
     expect(k.pressIsTaken(9, 48), "a pad still works while its sequencer runs");
+    k.send({ kChannelPressure, 9, 0, 0 });
     k.send({ kNoteOff, 9, 48, 0 });
     k.send({ kNoteOn, 9, 60, 90 });
     k.send({ kNoteOn, 9, 49, 90 });

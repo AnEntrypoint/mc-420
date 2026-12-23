@@ -29,10 +29,10 @@ public:
 
     void setInterval(int64_t intervalUs) { intervalUs_ = intervalUs; }
 
-    bool sendAtOnce(const uint8_t* midi, size_t n, int64_t nowUs) {
+    bool sendAtOnce(const uint8_t* midi, size_t n, int64_t stampedUs) {
         if (packetCount_ == kPackets) return false;
         Packet& p = packets_[(packetHead_ + packetCount_) % kPackets];
-        p.size = encodeBleMidiPacket(stampOf(nowUs), midi, n, p.bytes, packetRoom_);
+        p.size = encodeBleMidiPacket(stampOf(stampedUs), midi, n, p.bytes, packetRoom_);
         if (!p.size) return false;
         packetCount_++;
         return true;

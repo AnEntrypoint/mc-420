@@ -17,7 +17,7 @@ constexpr int kPanelDialControls[SMK37_PANEL_DIALS] = { 48, 49, 50, 51, 54, 55, 
 
 struct Smk37LinkHost {
     std::function<void(unsigned port, const uint8_t* midi, size_t n)> message;
-    std::function<void(unsigned port, const uint8_t* midi, size_t n)> clock;
+    std::function<void(unsigned port, const uint8_t* midi, size_t n, int64_t lateMicros)> clock;
     std::function<void(const MidiMsg&)> press;
     std::function<void(int dial, float value)> dial;
     std::function<void(int loop, float level)> level;
@@ -69,7 +69,7 @@ public:
         follower_.setLeadMicros(leadMicros);
         int64_t due = follower_.deadline(line, nowMicros);
         if (due <= nowMicros) {
-            sendPulse(nowMicros);
+            sendPulse(nowMicros, nowMicros - due);
             due = follower_.deadline(line, nowMicros);
         }
         clockAtMicros_ = std::min(due, nowMicros + kLookAgainMicros);
@@ -92,17 +92,19 @@ private:
     static uint32_t millis(int64_t micros) { return (uint32_t)(micros / 1000); }
     static int64_t floorMod(int64_t a, int64_t b) { return ((a % b) + b) % b; }
 
-    void sendPulse(int64_t nowMicros) {
+    void sendPulse(int64_t nowMicros, int64_t lateMicros) {
         const int64_t inPhrase = floorMod(follower_.nextPulse(), kPhrasePulses);
-        if (startWanted_ && inPhrase % kBarPulses == 0) {
-            const uint8_t startsHere[] = { 0xF2, (uint8_t)(inPhrase / kPulsesPerSixteenth), 0, kTransportContinue, 0xF8 };
-            host_.clock(panel_.port, startsHere, sizeof startsHere);
-            startWanted_ = false;
-        } else {
-            const uint8_t pulse = 0xF8;
-            host_.clock(panel_.port, &pulse, 1);
-        }
-        follower_.sent(ClockFollower::Send::Tick, nowMicros);
+        const bool onBar = inPhrase % kBarPulses == 0;
+        const bool starts = onBar && startWanted_, moves = onBar && !startWanted_ && follower_.beatJumped();
+        const uint8_t sixteenth = (uint8_t)(inPhrase / kPulsesPerSixteenth);
+        const uint8_t startsHere[] = { 0xF2, sixteenth, 0, kTransportContinue, 0xF8 };
+        const uint8_t movesHere[] = { 0xF2, sixteenth, 0, 0xF8 };
+        const uint8_t pulse[] = { 0xF8 };
+        if (starts) host_.clock(panel_.port, startsHere, sizeof startsHere, lateMicros);
+        else if (moves) host_.clock(panel_.port, movesHere, sizeof movesHere, lateMicros);
+        else host_.clock(panel_.port, pulse, sizeof pulse, lateMicros);
+        if (starts) startWanted_ = false;
+        follower_.sent(starts || moves ? ClockFollower::Send::RestartAndTick : ClockFollower::Send::Tick, nowMicros);
         lastPulseMicros_ = nowMicros;
     }
 
