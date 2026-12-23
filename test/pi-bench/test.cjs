@@ -45,6 +45,7 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       const r = await run(null, { timeScale: 0.004 });
       const code = await r.going;
       expect('every step passes on a healthy MC-420', code === EXIT.good && r.bench.results.length === STEPS.filter((s) => !s.onlyAsked).length && r.bench.results.every((x) => x.state === 'PASS'), r.bench.results.filter((x) => x.state !== 'PASS'));
+      expect('the EP-40 stands still through all of it', !pi.clockEverHeard, pi.clockEverHeard);
       expect('it is put back and the lock is free', untouched() && !fs.existsSync(path.join(folder, 'pi.lock')), pi.status());
       const trip = r.state('trip').rows.find((x) => /^round trip by sound/.test(x.what));
       expect('the round trip by sound is read from the simulated sound card (9 ms and its own lag)', trip && trip.value > 4 && trip.value < 40, trip);
@@ -82,7 +83,16 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       const r = await run('trip');
       await r.going;
       pi.inputPeak = 0.002;
-      expect('something plays into the input: no round trip and not one press', r.state('trip').state === 'NOT_MEASURED' && /plays into the input/.test(r.state('trip').why) && pi.injected === pressed, r.bench.results);
+      expect('something plays into the input: no round trip and no press but the two that stop the EP-40', r.state('trip').state === 'NOT_MEASURED' && /plays into the input/.test(r.state('trip').why) && pi.injected - pressed <= 4, r.bench.results);
+    },
+    async tooLoud() {
+      const r = await run('hour,irq', { timeScale: 0.1 });
+      await until(() => pi.loops.size === 4, 60000);
+      pi.masterPeak = 0.4;
+      await until(() => r.state('hour'), 30000);
+      pi.masterPeak = 0.05;
+      const code = await r.going;
+      expect('an output over 0.35 ends any step that plays, and the next one runs', code === EXIT.good && /louder than/.test(r.state('hour').why) && r.state('irq').state === 'PASS' && untouched(), r.bench.results);
     },
     async broken() {
       pi.brokenJournal = true;

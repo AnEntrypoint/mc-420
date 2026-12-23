@@ -3,13 +3,15 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { BorrowedRig, status, loopsInUse, INPUT_NOT_QUIET } = require('../audio/borrowed-rig.cjs');
+const { BorrowedRig, status, connect, loopsInUse, INPUT_NOT_QUIET, QUIET_INPUT_PEAK } = require('../audio/borrowed-rig.cjs');
 const lock = require('../pi-lane/lock');
 const { PiShell } = require('./bench-remote.cjs');
 const { STEPS, NEEDS_THE_USER, LEFT_OUT } = require('./bench-steps.cjs');
 
 const HOLDER = 'mc-420-bench';
 const EXIT = { good: 0, failed: 1, refused: 2, played: 3 };
+const LOUDEST_MASTER = 0.35;
+const START_STOP_PAD = 87;
 const RESTARTS = ['none', 'aloop', 'board'];
 const DEFAULTS = {
   host: '192.168.137.132', out: null, restarts: 'none', lock: 'own', boots: 1, commit: null, kernel: '6.12.123-aloop-rt', helpers: null,
@@ -119,6 +121,34 @@ class BenchRun {
     if (this.hands === null || Date.now() < (this.settledAt || 0)) { this.hands = own; return; }
     if (own > this.hands && this.surplusBefore) this.played(own - this.hands);
     this.surplusBefore = own > this.hands;
+    const master = s.audio_peak ? s.audio_peak.master : 0;
+    if (master >= LOUDEST_MASTER && this.current && this.current.plan.kind !== 'read') this.current.end(new NotMeasured('the output reached ' + master + ', louder than the ' + LOUDEST_MASTER + ' allowed'));
+  }
+
+  async tapStartStop(times) {
+    const sock = await connect(this.cfg.host);
+    sock.on('error', () => {});
+    for (let k = 0; k < times; k++) {
+      sock.write(Buffer.from([0x90, START_STOP_PAD, 127]));
+      await pause(30);
+      sock.write(Buffer.from([0x80, START_STOP_PAD, 0]));
+      await pause(60);
+    }
+    sock.end();
+  }
+
+  async clockPlayerStill() {
+    let s = await this.firstStatus();
+    for (let k = 0; k < 3 && !this.stopped && s.midi_clock && s.midi_clock.outputs && (s.midi_clock.plays || this.stillSince !== (this.restarts || 0)); k++) {
+      await this.tapStartStop(s.midi_clock.plays ? 1 : 2);
+      await pause(1500);
+      s = await this.firstStatus();
+      if (!s.midi_clock.plays) this.stillSince = this.restarts || 0;
+    }
+    if (s.midi_clock && s.midi_clock.plays) return 'the EP-40 does not stay stopped';
+    let loudest = 0;
+    for (const end = Date.now() + 3000; Date.now() < end; await pause(100)) loudest = Math.max(loudest, ((await this.firstStatus()).audio_peak || {}).in || 0);
+    return loudest < QUIET_INPUT_PEAK ? null : 'something plays into the input with the EP-40 stopped, peak ' + loudest;
   }
 
   async watch() {
@@ -161,6 +191,9 @@ class BenchRun {
   async runStep(plan) {
     const refused = await this.why(plan);
     if (refused) return { state: 'SKIPPED', why: refused, rows: [] };
+    const noisy = loopsInUse(await this.firstStatus()).length ? null : await this.clockPlayerStill();
+    if (this.stopped) return { state: 'SKIPPED', why: 'stopped before it', rows: [] };
+    if (noisy && plan.kind !== 'read') return { state: 'NOT_MEASURED', why: noisy, rows: [] };
     const before = stateOf(await this.firstStatus());
     const step = new Step(this, plan);
     this.current = step;

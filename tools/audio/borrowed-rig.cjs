@@ -367,4 +367,4 @@ if (require.main === module && process.argv[2] === '--put-back') {
   });
 }
 
-module.exports = { BorrowedRig, ask, status, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
+module.exports = { BorrowedRig, ask, status, connect, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };

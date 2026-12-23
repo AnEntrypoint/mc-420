@@ -26,7 +26,8 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 ## Before a run
 
 - Take nothing else to the board: the run holds the Pi lock as `mc-420-bench` and refuses to start when somebody else has it.
-- Turn the EP-40 down. Our clock starts its pattern at every start and at every first loop, and it plays into the input. Each sound step listens to the input first and reads NOT_MEASURED, with the level it heard, when the peak is -40 dBFS or more.
+- The EP-40 may stay on. Before each step, and again after every restart of aloop, the bench stops it through the start/stop pad, waits until the clock says so and listens to the input for 3 s; a step that plays or restarts reads NOT_MEASURED when it still hears -40 dBFS or more. Only `trip-after` asks for the EP-40 to be turned down by hand.
+- An output of 0.35 of full scale (-9 dBFS) ends any step that plays. The loops hold one dark note between them.
 - The Scarlett must hear the output of the MC-420 for `trip`, `page`, `first-loop` and `trip-after`.
 
 ## Steps
