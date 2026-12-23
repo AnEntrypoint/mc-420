@@ -91,8 +91,17 @@ size_t snd_rawmidi_status_sizeof(void) { return sizeof(_snd_rawmidi_status); }
 int snd_rawmidi_status(snd_rawmidi_t*, snd_rawmidi_status_t* s) { s->room = 4096; return 0; }
 size_t snd_rawmidi_status_get_avail(const snd_rawmidi_status_t* s) { return s->room; }
 
+constexpr double kOffTheGridMs = 0.1;
+
+bool timeIsVirtual() {
+    const int64_t from = monotonicMicros();
+    for (volatile int spin = 0; spin < 20000000; spin = spin + 1) {}
+    return monotonicMicros() == from;
+}
+
 int main() {
     Grid grid;
+    expect("time stands still while the test computes, so a busy computer changes nothing", timeIsVirtual());
     const int64_t t0 = monotonicMicros();
     grid.set(t0, 1.3, 120.0, 0.0, 0);
     aloop::MidiClockWiring wiring;
@@ -117,9 +126,9 @@ int main() {
     double worstOff = 0.0;
     for (const int64_t at : ticks) if (at > press + 600000 && at < press + 2000000) worstOff = std::max(worstOff, std::fabs(std::remainder(loops.pulseAt(at + kMeasuredEp40DelayMicros), 1.0)) * 400.0 / 24.0);
     printf("ko-start: the KO gets its Start %.3f ms after the press; from a beat and a half on its pulses sound within %.3f ms of the grid; another device gets its Start after %.3f ms\n", koOff, worstOff, synthOff);
-    expect("the first loop starts the KO once, at the press itself", ko.size() == 1 && koOff >= 0.0 && koOff < 5.0);
-    expect("from a beat and a half on the KO sounds on the grid, its measured delay included", worstOff < 1.5);
-    expect("a device that answers at once starts with the press itself", synth.size() == 1 && synthOff >= 0.0 && synthOff < 5.0);
+    expect("the first loop starts the KO once, at the press itself", ko.size() == 1 && koOff >= 0.0 && koOff < kOffTheGridMs);
+    expect("from a beat and a half on the KO sounds on the grid, its measured delay included", ticks.size() > 100 && worstOff < kOffTheGridMs);
+    expect("a device that answers at once starts with the press itself", synth.size() == 1 && synthOff >= 0.0 && synthOff < kOffTheGridMs);
 
     grid.set(press, 2.0, 150.0, 0.0, 1);
     waitUntil(press + 2600000);
