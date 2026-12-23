@@ -209,6 +209,11 @@ struct Desk {
         return n;
     }
     void knob(int dial, int value) { grid->onFxKnobCC(kKnobCc[dial], (uint8_t)value, *params, sampler.get(), nullptr); }
+    void turn(int dial, int steps) {
+        grid->turnDialBy(dial, steps, *params, sampler.get(), nullptr);
+        run(0.02);
+    }
+    float dialShown(int dial) { return grid->dialValue(dial, *params, sampler.get(), nullptr); }
     int padLight(int note) {
         for (int i = 0; i < 2; i++) {
             leds.refresh(ms(), *grid, grid->liveEngaged(), [this](int n, uint8_t velocity) { light[n] = velocity; return true; });
@@ -649,10 +654,36 @@ void theSurfaceShowsWhatItDoes() {
           && std::fabs(sound.grid->dialValue(6, *sound.params, sound.sampler.get(), nullptr) - 0.25f) < 1e-4f, "the envelope page shows the sampler's envelopes");
 }
 
+void anEndlessKnobTurnsFromWhereTheDialStands() {
+    Desk d;
+    int turnedByTen = 0;
+    for (int dial = 0; dial < kPlayDials; dial++) {
+        d.knob(dial, 64);
+        const float before = d.dialShown(dial);
+        d.turn(dial, 10);
+        if (std::fabs(d.dialShown(dial) - before - 10.0f / 127.0f) < 0.01f) turnedByTen++;
+    }
+    std::printf("%d of %d dials moved by ten steps\n", turnedByTen, kPlayDials);
+    check(turnedByTen >= 6, "the first turn moves a dial from where it stands, without a jump");
+    d.recordInto(0);
+    d.recordInto(-1);
+    d.pad(kApcPlayModePadNote);
+    d.pad(kApcParametersPadNote);
+    bool ends = true;
+    for (int dial = 0; dial < kPlayDials; dial++) {
+        for (int step = 0; step < 127; step++) d.turn(dial, 1);
+        ends = ends && d.dialShown(dial) > 0.98f;
+        for (int step = 0; step < 127; step++) d.turn(dial, -1);
+        ends = ends && d.dialShown(dial) < 0.02f;
+    }
+    check(ends, "single steps reach both ends of every play parameter");
+}
+
 int main() {
     theSurfaceShowsWhatItDoes();
     samplePoolConfigure(256u << 20);
     knobsPickUpWhereTheyStand();
+    anEndlessKnobTurnsFromWhereTheDialStands();
     theDrumButtonClearsOnADoubleTap();
     aDoubleTapEmptiesAllTwentyFive();
     padsKeysAndDials();

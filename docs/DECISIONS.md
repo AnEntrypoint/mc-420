@@ -2418,7 +2418,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **A pad press needs pressure.** On channels 6, 7 and 10 keys, pads, patterns and arpeggios send the same notes, and only a finger on a pad sends channel pressure above zero. `OwnSequencerGuard` (`src/control/own_sequencer_guard.h`, before the portal's learned map) holds each note there until pressure follows within 80 ms, then delivers it with the time it was struck, so a take still starts at the strike. Only pressure that rises from zero proves a pad, only when exactly one note waits, and never while another pad of that channel is held: a held pad keeps sending new values, and the second review cleared all loops with a key or a pattern note under a held pad. So pads count one at a time. The exception is our SHIFT: while it is held and no sequencer is known to run, PLAY (then undo) and LOFI (then the synth) pass, and nothing that can touch a loop.
 
-**What is left.** A pattern or arpeggio note that falls in the same 80 ms alone with the finger's pressure, once per pad press at most. Muting tracks 5 to 8 on the keyboard stops it at the source, and the card asks for it. A key held on tracks 6 to 8 blocks the pads there until it is released.
+**What is left.** A pattern or arpeggio note that falls in the same 80 ms alone with the finger's pressure, once per pad press at most. Muting tracks 5 to 8 on the keyboard stops it at the source, and the card asks for it. A key held on tracks 6 to 8 blocks the pads there until it is released. With SHIFT held, a key there on the PLAY or LOFI note still undoes or switches the synth; that loses no loop.
 
 **Its sequencer.** Pattern notes use the channels of the keys and pads, and SEQ OUT is on by default. A Start is not always seen (a connection made while it plays, its MIDI clock mode), and a port recovery sends a Stop while it plays on. So transport guards only track 5, where a wrong note costs a sound and no loop; a Stop followed by all-sound-off within 100 ms is taken as a recovery. If it was a real stop just before one, track 5 stays silent until the next Stop. Clock, transport and song position never become a message, so they reach neither Link nor the KO.
 
@@ -2446,6 +2446,23 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Loop volumes** come from the keyboard's faders into `looperN/vol`, which performances already save.
 
-**Evidence.** test/smk37-link (the recorded conversation shared with the firmware's tests, packets at six MTUs with refusals, clock and PLAY at three tempos), test/ble-midi. Not run on a keyboard: no keyboard has this firmware yet, and only the user flashes one.
+**Evidence.** test/smk37-link (the recorded conversation shared with the firmware's tests, packets at six MTUs with refusals, clock and PLAY at three tempos), test/ble-midi, and tools/ko-sync/panel.sh in wifi-clock.yml run 51208380295: the real binary beside a simulated keyboard on USB sent the KO the same 3893 bytes with and without it, 99.97 % of the keyboard's pulses within 1 ms of the KO's. Not run on a keyboard: no keyboard has this firmware yet, and only the user flashes one.
 
 **Rejected.** Clock through MidiClock (a second owner of the port that also carries the screen, and a change beside the KO's clock). The layout in the keyboard (every change would be a flash).
+
+## ADR-158 — SMKSYNTH's MIDI MODE is the switch, held buttons are the pad pages, and a keyboard without a bond is found by its name (2026-12-23)
+
+**Context.** The owner's SMK-37 ELITE runs SMKSYNTH 1.4.3 (GPL-3.0; read, never run or copied). Read from its source: in SYNTH it is an instrument of its own and Bluetooth is off; in MIDI MODE it is silent, its sequence stands still, and everything sends MIDI. The four MAPs are the same out of the box: knobs CC 70 to 77 absolute with acceleration, faders CC 20 to 23, pads notes 36 to 51 on channel 10, buttons CC 127/0, keys, wheels and pedal on channel 1. What it receives over Bluetooth is thrown away, so its lights and tempo cannot be driven. Its Bluetooth stack refuses pairing and encryption, and it makes a new random address at every power-on (it has no chip id to derive one from and does not keep one).
+
+**Decision.**
+- **No edits on the keyboard.** The profile uses the factory MAP. MIDI MODE is the switch between the keyboard and the MC-420.
+- **Pages only while a button is held** (`Xform::PageHold`): REPEAT perform, SEQ arrange, FX sound, else the loopers. The pads have no lights we can set, so a page that stays would be invisible. A pad ends on the page where it began, and a held page is never resumed after a lost link.
+- **Knobs are read as turns** (`Xform::EndlessAbsolute`, `ApcGrid::turnDialBy`). Their absolute values start at 0 at power-on and after a MAP change, and would throw a dial to zero. The first message, a jump of more than 40, and an all-notes-off only set the place; at 0 and 127 a repeated value still turns. The dial moves from where the sound is.
+- **Reconnect by name.** While a remembered keyboard with a random address and no key is gone and no other keyboard is connected, the MC-420 searches for 1.5 s of every 3 in the first 30 s, then 1.5 s of every 9.5. One that offers the MIDI service under exactly the same name takes over the entry.
+- By USB it is matched by its product name, Felucca; its USB id 1209:0001 is a shared test id. Its USB sound card is never the audio interface.
+
+**What this costs.** Anything in range that calls itself SMKSYNTH can take the keyboard's place while it is off: this firmware offers no way to tell. Searching shares the radio with Wi-Fi on a Raspberry Pi; it stops as soon as a keyboard is connected. The first message of a knob after connecting moves nothing.
+
+**Evidence.** test/controller-profile (every message of the factory MAP), test/play-grid (a dial turns from where it stands and reaches both ends), test/ble-midi (no key, a new address, another name, pairing by hand, the search rhythm). Not run on the keyboard.
+
+**Rejected.** Relative encoders (an edit in each MAP, and a save). Pages that stay after a tap (nothing shows them). The keyboard's bank B (it only chooses key channels).

@@ -37,6 +37,7 @@ static bool apcHandled(const MidiMsg& m) {
     if (m.channel == kApcKeybedChannel) return isNoteType(m.type);
     if (m.channel != kApcPadChannel) return false;
     if (m.type == kControlChange) {
+        if (m.d1 >= kApcDialTurnFirstCc && m.d1 < kApcDialTurnFirstCc + kFxKnobCount) return true;
         if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc || m.d1 == kApcSynthModulationCc) return true;
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == m.d1) return true;
         return false;
@@ -174,6 +175,8 @@ static bool goToPage(ControllerSurface& t, const ControllerProfile& p, int page)
         for (size_t q = 0; q < p.rowCount; q++) if (p.rows[q].xform == Xform::PageFader)
             t.map({ kControlChange, (uint8_t)p.rows[q].inChannel, p.rows[q].inFirst, (uint8_t)(pageFaderFirst(page, p.rows[q].outFirst) + kPageFaderHysteresis) }, o);
         if (t.page() == page) break;
+        for (size_t q = 0; q < p.rowCount; q++) if (p.rows[q].xform == Xform::PageHold && p.rows[q].outFirst == page) t.map(pressOf(p.rows[q]), o);
+        if (t.page() == page) break;
         const ProfileRow* use = nullptr;
         for (size_t q = 0; q < p.rowCount && !use; q++) if (p.rows[q].xform == Xform::Page && p.rows[q].outFirst == page) use = &p.rows[q];
         for (size_t q = 0; q < p.rowCount && !use; q++) {
@@ -231,6 +234,7 @@ static void everyProfile() {
                 if (!goToPage(t, p, page)) { expect(false, "every page is reachable", page, 0, p.name); break; }
                 MidiMsg in = { isNoteType(row.inType) ? kNoteOn : row.inType, (uint8_t)(row.inChannel < 0 ? 0 : row.inChannel), row.inLast, 100 };
                 MidiMsg o[2];
+                if (row.xform == Xform::EndlessAbsolute) t.map({ in.type, in.channel, in.d1, 90 }, o);
                 const int n = t.map(in, o);
                 expect(n >= 1, "each row's last input is reached", (int)r, page, p.name);
                 if (n >= 1) expect(apcHandled(o[0]), "reached input lands on a handled message", (int)r, o[0].d1, p.name);
@@ -596,6 +600,78 @@ static void smk37() {
     expect(again.page() == 4, "a keyboard that comes back keeps its pad page");
 }
 
+static void smkSynth() {
+    const ControllerProfile& p = byName("M-VAVE SMK-37 SMKSYNTH");
+    const int wanted[4][16] = {
+        { 2, 3, 4, 5, 10, 11, 12, 13, 18, 19, 20, 21, 26, 27, 28, 29 },
+        { 34, 35, 36, 37, 81, 64, 91, 98, 82, 83, 84, 85, 86, 70, 71, 93 },
+        { 0, 8, 16, 24, 32, 65, 91, 98, 1, 9, 17, 25, 33, 66, 88, 87 },
+        { 67, 68, 69, 7, 81, 6, 91, 98, 30, 38, 14, 22, 15, 23, 31, 39 },
+    };
+    const uint8_t holds[4] = { 0, 119, 112, 113 };
+    ControllerSurface s(p);
+    MidiMsg out{};
+    bool reached[128] = {};
+    for (int page = 0; page < 4; page++) {
+        if (page) expect(mapOne(s, { kControlChange, 0, holds[page], 127 }, out) == 0 && s.page() == page + 1, "SMKSYNTH button held picks the pad page", page, s.page());
+        for (int pad = 0; pad < 16; pad++) {
+            const uint8_t note = (uint8_t)(36 + pad);
+            expect(mapOne(s, { kNoteOn, 9, note, 33 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == wanted[page][pad] && out.d2 == (page ? 127 : 33), "SMKSYNTH pad press", page, pad);
+            expect(mapOne(s, { kNoteOff, 9, note, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == wanted[page][pad], "SMKSYNTH pad release", page, pad);
+            reached[wanted[page][pad]] = true;
+        }
+        if (page) expect(mapOne(s, { kControlChange, 0, holds[page], 0 }, out) == 0 && s.page() == 1, "letting go brings the loopers back", page, s.page());
+    }
+    for (int note = 0; note < 128; note++) {
+        const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
+        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMKSYNTH pad", note);
+    }
+    mapOne(s, { kControlChange, 0, 119, 127 }, out);
+    mapOne(s, { kNoteOn, 9, 44, 90 }, out);
+    mapOne(s, { kControlChange, 0, 119, 0 }, out);
+    expect(mapOne(s, { kNoteOff, 9, 44, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == 82, "a pad pressed on a held page ends there after the button is let go");
+    mapOne(s, { kControlChange, 0, 112, 127 }, out);
+    mapOne(s, { kControlChange, 0, 113, 127 }, out);
+    mapOne(s, { kControlChange, 0, 113, 0 }, out);
+    expect(s.page() == 3, "with two buttons held the one left picks the page", s.page());
+    mapOne(s, { kControlChange, 0, 112, 0 }, out);
+    expect(s.page() == 1, "then the loopers", s.page());
+    const struct { uint8_t cc; int note; } buttons[] = { { 86, 98 }, { 118, 64 }, { 85, 66 }, { 117, 65 }, { 115, 81 }, { 110, 88 }, { 111, 87 } };
+    for (const auto& b : buttons) {
+        expect(mapOne(s, { kControlChange, 0, b.cc, 127 }, out) == 1 && out.type == kNoteOn && out.channel == kApcPadChannel && out.d1 == b.note, "SMKSYNTH button press", b.cc, out.d1);
+        expect(mapOne(s, { kControlChange, 0, b.cc, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == b.note, "SMKSYNTH button release", b.cc, out.d1);
+    }
+    for (int k = 0; k < 8; k++) {
+        const uint8_t cc = (uint8_t)(70 + k);
+        expect(mapOne(s, { kControlChange, 0, cc, 90 }, out) == 0, "the first message of a knob only tells where it stands", k);
+        expect(mapOne(s, { kControlChange, 0, cc, 93 }, out) == 1 && out.type == kControlChange && out.d1 == 40 + k && out.d2 == 67, "a knob turns its dial by what it moved", k, out.d2);
+        expect(mapOne(s, { kControlChange, 0, cc, 89 }, out) == 1 && out.d2 == 60, "and back", k, out.d2);
+        expect(mapOne(s, { kControlChange, 0, cc, 1 }, out) == 0, "a jump, as after a restart or another MAP, turns nothing", k);
+        mapOne(s, { kControlChange, 0, cc, 0 }, out);
+        expect(mapOne(s, { kControlChange, 0, cc, 0 }, out) == 1 && out.d2 < 64, "at its lower end it still turns down", k, out.d2);
+        mapOne(s, { kControlChange, 0, 123, 0 }, out);
+        expect(mapOne(s, { kControlChange, 0, cc, 20 }, out) == 0, "after its all-notes-off a knob's place is unknown again", k);
+        for (uint8_t v : { 50, 80, 110, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
+        expect(mapOne(s, { kControlChange, 0, cc, 127 }, out) == 1 && out.d2 > 64, "at its upper end it still turns up", k, out.d2);
+    }
+    for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 0, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMKSYNTH keys play their own notes", k);
+    expect(mapOne(s, { kControlChange, 0, 20, 50 }, out) == 1 && out.d1 == kApcLpSlopeCc, "fader 1 is LP slope");
+    expect(mapOne(s, { kControlChange, 0, 21, 50 }, out) == 1 && out.d1 == kApcSynthModulationCc, "fader 2 is synth modulation");
+    expect(mapOne(s, { kControlChange, 0, 64, 127 }, out) == 1 && out.d1 == kSustainCc && out.d2 == 127, "the pedal is sustain");
+    expect(mapOne(s, { kPitchBend, 0, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc && out.d2 == 64, "the pitch wheel bends");
+    for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t cc : { 120, 123 }) expect(mapOne(s, { kControlChange, ch, cc, 0 }, out) == 0, "entering or leaving MIDI MODE presses nothing", ch, cc);
+    for (uint8_t ch = 1; ch < 16; ch++) if (ch != 9) for (uint8_t d = 0; d < 128; d++) for (uint8_t type : { kNoteOn, kControlChange })
+        expect(mapOne(s, { type, ch, d, 0 }, out) == 0 && mapOne(s, { type, ch, d, 90 }, out) == 0, "its parts B to D and other key channels reach nothing here", ch, d);
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    expect(profilesForIdentity("1209:0001", "Felucca", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "SMKSYNTH found by its USB name");
+    expect(profilesForIdentity("1209:0001", "", found, kMaxProfilesPerCard) == 0, "its USB id is a shared test id and proves nothing");
+    expect(&bleProfileFor("SMKSYNTH") == &p && bleNameHasProfile("SMKSYNTH") && blePasskeyByName("SMKSYNTH") < 0, "SMKSYNTH found by its Bluetooth name, without a passkey");
+    expect(lineNamesAny(" 2 [Felucca        ]: USB-Audio - Felucca", kKeyboardsWithAudio), "its USB sound card is left out of the audio choice");
+    ControllerSurface again(p);
+    again.resumePage(3);
+    expect(again.page() == 1, "a held page never outlives its keyboard", again.page());
+}
+
 struct GuardedKeyboard {
     OwnSequencerGuard guard;
     std::vector<std::pair<MidiMsg, int64_t>> heard;
@@ -803,7 +879,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smk37Open(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smk37Open(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

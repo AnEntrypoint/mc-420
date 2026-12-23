@@ -439,7 +439,7 @@ A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same prof
 
 Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held. A remembered keyboard must prove itself with its saved key; one that has lost it (a factory reset) is tried only once a minute after three refusals, until it is paired again with the 3 s hold.
 
-**Passkey.** An SMK-37 on its factory firmware is tried with 123456; on SMK37 OPEN no passkey is expected. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
+**Passkey.** An SMK-37 on its factory firmware is tried with 123456; on SMK37 OPEN and SMKSYNTH no passkey is expected. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
 
 ```
 row 5     1  2  3        (notes 34 35 36)

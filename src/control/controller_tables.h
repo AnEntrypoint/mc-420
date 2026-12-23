@@ -345,6 +345,45 @@ constexpr RowTable buildSmk37Open() {
 }
 inline constexpr RowTable kSmk37OpenRows = buildSmk37Open();
 
+enum SmkSynthPage : uint8_t { kSmkSynthLoopers = 1, kSmkSynthPerform, kSmkSynthArrange, kSmkSynthSound, kSmkSynthPageEnd };
+constexpr int8_t kSmkSynthMainChannel = 0;
+constexpr int8_t kSmkSynthPadsChannel = 9;
+constexpr uint8_t kSmkSynthFirstPadNote = 36;
+constexpr uint8_t kSmkSynthKnobFirstCc = 70;
+constexpr uint8_t kSmkSynthFader1Cc = 20;
+constexpr uint8_t kSmkSynthFader2Cc = 21;
+enum SmkSynthButtonCc : uint8_t { kSmkSynthScale = 85, kSmkSynthChord = 86, kSmkSynthLeft = 110, kSmkSynthRight = 111, kSmkSynthSeq = 112,
+                                  kSmkSynthFx = 113, kSmkSynthPlay = 115, kSmkSynthRec = 117, kSmkSynthArp = 118, kSmkSynthRepeat = 119 };
+
+constexpr RowTable buildSmkSynth() {
+    RowTable t{};
+    t.add(keys(kSmkSynthMainChannel));
+    for (int pad = 0; pad < kSmk37PadCount; pad++) {
+        const uint8_t note = (uint8_t)(kSmkSynthFirstPadNote + pad);
+        t.add(padVel(kSmkSynthPadsChannel, note, apcLooper(pad), Led::None, cOff, kSmkSynthLoopers));
+        for (int page = kSmkSynthPerform; page < kSmkSynthPageEnd; page++)
+            t.add(padNote(kSmkSynthPadsChannel, note, kSmk37PadActions[page - kSmkSynthPerform][pad], Led::None, cOff, (uint8_t)page));
+    }
+    t.add(pageWhileHeld(kSmkSynthMainChannel, kSmkSynthRepeat, kSmkSynthPerform));
+    t.add(pageWhileHeld(kSmkSynthMainChannel, kSmkSynthSeq, kSmkSynthArrange));
+    t.add(pageWhileHeld(kSmkSynthMainChannel, kSmkSynthFx, kSmkSynthSound));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthChord, kApcBtnShift, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthArp, kApcLiveLedNote, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthScale, kApcBtnDrumRec, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthRec, kApcBtnSampleRec, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthPlay, kApcBtnStopAllNote, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthLeft, kApcTapTempoNote, Led::None));
+    t.add(ccPad(kSmkSynthMainChannel, kSmkSynthRight, kApcReceiverTransportNote, Led::None));
+    for (int k = 0; k < 8; k++) t.add(relTo(kSmkSynthMainChannel, (uint8_t)(kSmkSynthKnobFirstCc + k), (uint8_t)(kApcDialTurnFirstCc + k), Xform::EndlessAbsolute));
+    t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader1Cc, kApcLpSlopeCc));
+    t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader2Cc, kApcSynthModulationCc));
+    t.add(ccTo(kSmkSynthMainChannel, kSustainCc, kSustainCc));
+    t.add(bendTo(kSmkSynthMainChannel, kApcAbsolutePitchCc));
+    t.add(ccTo(kSmkSynthMainChannel, 1, kApcSynthModulationCc));
+    return t;
+}
+inline constexpr RowTable kSmkSynthRows = buildSmkSynth();
+
 constexpr RowTable buildLpd8() {
     RowTable t{};
     t.add(padRange(0, 36, 39, apcLooper(0), Led::None));

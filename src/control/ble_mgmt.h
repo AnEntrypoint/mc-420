@@ -55,6 +55,7 @@ constexpr uint8_t kMgmtAddressLePublic = 1;
 constexpr uint8_t kMgmtAddressLeRandom = 2;
 constexpr uint8_t kMgmtDiscoverLe = 0x06;
 constexpr uint8_t kMgmtIoKeyboardOnly = 0x02;
+constexpr uint8_t kMgmtStatusBusy = 0x0A;
 constexpr uint8_t kMgmtDisconnectAuthFailure = 0x04;
 constexpr uint8_t kMgmtAutoConnect = 0x02;
 constexpr uint8_t kMgmtFirstSecureConnectionsKey = 0x02;

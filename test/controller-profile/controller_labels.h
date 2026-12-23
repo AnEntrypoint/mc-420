@@ -17,6 +17,7 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcAbsolutePitchCc) return "absolute pitch";
         if (d1 == kApcLpSlopeCc) return "LP slope";
         if (d1 == kApcSynthModulationCc) return "synth modulation";
+        if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) { std::snprintf(buf, sizeof buf, "FX slot %d", d1 - kApcDialTurnFirstCc + 1); return buf; }
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) { std::snprintf(buf, sizeof buf, "FX slot %d", k + 1); return buf; }
         std::snprintf(buf, sizeof buf, "cc%d", d1);
         return buf;
@@ -74,6 +75,7 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcAbsolutePitchCc) return "PITCH";
         if (d1 == kApcLpSlopeCc) return "SLOPE";
         if (d1 == kApcSynthModulationCc) return "MOD";
+        if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) return "FX" + std::to_string(d1 - kApcDialTurnFirstCc + 1);
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) return "FX" + std::to_string(k + 1);
         return "cc" + std::to_string(d1);
     }
@@ -166,6 +168,7 @@ inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
         case Xform::Page: does = row.outFirst ? "page " + std::to_string(row.outFirst) : "toggle page 1/2"; break;
         case Xform::PageNext: does = "next page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
         case Xform::PagePrev: does = "previous page (cycles 1-" + std::to_string(pageCountOf(p)) + ")"; break;
+        case Xform::PageHold: does = "page " + std::to_string(row.outFirst) + " while held"; break;
         case Xform::PageFader: does = "pad page 1-" + std::to_string(row.outFirst) + " by position"; break;
         case Xform::OctaveDown: does = "octave down (grid keys)"; break;
         case Xform::OctaveUp: does = "octave up (grid keys)"; break;
@@ -178,7 +181,7 @@ inline std::vector<MessageRow> messageRows(const ControllerProfile& p) {
                     does += apcLabel(row.outType, row.outChannel, (uint8_t)(row.outFirst + k));
                 }
             }
-            if (row.xform == Xform::Relative2s || row.xform == Xform::RelativeSigned || row.xform == Xform::RelativeOffset) does += " (relative)";
+            if (row.xform == Xform::Relative2s || row.xform == Xform::RelativeSigned || row.xform == Xform::RelativeOffset || row.xform == Xform::EndlessAbsolute) does += " (relative)";
             break;
         }
         out.push_back({ row.page ? std::to_string(row.page) : "all", msg, does });

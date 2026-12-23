@@ -166,6 +166,26 @@ inline Panel smk37OpenPanel() {
     return Panel{ views, "SMK-37 PRO and ELITE on M-VAVE's open firmware (SMK37 OPEN), over USB and Bluetooth. Tracks 1 to 4 stay the keyboard's own instrument. SHIFT + pad 5 gives the keys to the MC-420, SHIFT + pad 1 takes them back; FADER BANK does the same for the faders. Its knobs and buttons send no MIDI. Player's card: docs/SMK-37.md." };
 }
 
+inline Panel smkSynthPanel() {
+    const char* titles[] = { "Pads: loopers 1-16", "REPEAT held: perform", "SEQ held: arrange", "FX held: sound" };
+    const uint8_t buttons[] = { kSmkSynthRepeat, kSmkSynthSeq, kSmkSynthFx, kSmkSynthChord, kSmkSynthArp, kSmkSynthScale, kSmkSynthRec, kSmkSynthPlay, kSmkSynthLeft, kSmkSynthRight };
+    const char* printed[] = { "REPEAT", "SEQ", "FX", "CHORD", "ARP", "SCALE", "REC", "PLAY", "<", ">" };
+    std::vector<View> views;
+    for (int page = kSmkSynthLoopers; page < kSmkSynthPageEnd; page++) {
+        PanelBuilder b;
+        b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch").strip(1, 0, 1, 2, kControlChange, 0, 1, "mod");
+        b.grid(2.5f, 0, 1, 8, kControlChange, 0, [](int, int c) { return kSmkSynthKnobFirstCc + c; }, Shape::Knob);
+        b.grid(2.5f, 1.2f, 2, 8, kNoteOn, (uint8_t)kSmkSynthPadsChannel, [](int r, int c) { return kSmkSynthFirstPadNote + (r == 0 ? 8 + c : c); });
+        b.row(11, 0, 4, kControlChange, 0, [](int i) { return kSmkSynthFader1Cc + i; }, Shape::Fader);
+        std::vector<Control> front = b.take();
+        for (int i = 0; i < (int)(sizeof buttons / sizeof buttons[0]); i++)
+            front.push_back(Control{ 2.5f + (float)i, 3.4f, 1, 1, Shape::Button, 0, kControlChange, 0, buttons[i], printed[i] });
+        front.push_back(Control{ 0, 4.6f, 15, 2, Shape::Keys, 0, kNoteOn, 0, 60, "37 keys + sustain pedal" });
+        views.push_back(View{ titles[page - 1], page, front });
+    }
+    return Panel{ views, "SMK-37 PRO and ELITE on the SMKSYNTH firmware, in its MIDI MODE with a factory MAP, over Bluetooth and USB. Outside MIDI MODE it is a synthesizer of its own. Player's card: docs/SMK-37.md." };
+}
+
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
     PanelBuilder b;
     b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch");
@@ -594,6 +614,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "MPD218") return mpd218Panel();
     if (device == "M-VAVE SMK-37 PRO") return smk37Panel();
     if (device == "M-VAVE SMK37 OPEN") return smk37OpenPanel();
+    if (device == "M-VAVE SMK-37 SMKSYNTH") return smkSynthPanel();
     if (device == "LPD8") return lpd8Panel(false);
     if (device == "LPD8 mk2") return lpd8Panel(true);
     if (device == "Launchpad") return launchpadPanel(0);

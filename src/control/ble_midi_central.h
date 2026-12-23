@@ -38,6 +38,9 @@ constexpr int64_t kBlePasskeyWaitUs = 90 * kBleSecond;
 constexpr int64_t kBlePasskeyCheckUs = 30 * kBleSecond;
 constexpr int kBleNoDefaultPasskey = -1;
 constexpr int64_t kBleFastReconnectUs = 30 * kBleSecond;
+constexpr int64_t kBleSeekUs = 1500 * kBleMs;
+constexpr int64_t kBleSeekPauseUs = 1500 * kBleMs;
+constexpr int64_t kBleSlowSeekPauseUs = 8 * kBleSecond;
 constexpr int kBleKeyRefusalsBeforePause = 3;
 constexpr int64_t kBleRefusedKeyPauseUs = 60 * kBleSecond;
 constexpr int64_t kBleEncryptionPollUs = 10 * kBleMs;
@@ -173,6 +176,8 @@ public:
         if (pairing_ == BlePairing::Connecting || pairing_ == BlePairing::NeedsPasskey) consider(pairDeadlineUs_);
         if (scanFast_ && slowScanAtUs_ && powered_) consider(slowScanAtUs_);
         if (powered_) consider(refusedRetryAtUs_);
+        if (seeking_) consider(seekEndsUs_);
+        else if (seeksByName()) consider(seekAtUs_ ? seekAtUs_ : 1);
         return soonest;
     }
 
@@ -188,6 +193,7 @@ public:
         pairDeadlineUs_ = nowUs + kBlePairSearchUs;
         pairTarget_ = BleAddress{};
         if (!powered_) powerOn();
+        if (seeking_) stopSeeking(nowUs);
         queue(MgmtPacket(kMgmtStartDiscovery, index_).u8(kMgmtDiscoverLe));
         setPairing(BlePairing::Searching, "searching for a Bluetooth MIDI keyboard");
     }
@@ -352,6 +358,9 @@ private:
     bool passkeyAnswered_ = false;
     bool defaultPasskeyTried_ = false;
     bool scanFast_ = false;
+    bool seeking_ = false;
+    int64_t seekAtUs_ = 0;
+    int64_t seekEndsUs_ = 0;
     int64_t slowScanAtUs_ = 0;
     uint32_t reconnects_ = 0;
 
@@ -569,6 +578,7 @@ private:
             if (e.length >= 7 + 1 + 8) onPeerParameters(readMgmtAddress(p), readLe16(p + 8), readLe16(p + 12), readLe16(p + 14));
             break;
         case kMgmtEvDeviceFound:
+            if (e.length >= 14 && seeking_) onSoughtDeviceFound(p, e.length, nowUs);
             if (e.length >= 14 && pairing_ == BlePairing::Searching) onDeviceFound(p, e.length, nowUs);
             break;
         case kMgmtEvDiscovering:
@@ -604,7 +614,11 @@ private:
             configureController(nowUs);
             return;
         }
-        if (opcode == kMgmtStartDiscovery && status != 0 && pairing_ == BlePairing::Searching) {
+        if (opcode == kMgmtStartDiscovery && status != 0 && seeking_) {
+            seeking_ = false;
+            seekAtUs_ = nowUs + kBleSlowSeekPauseUs;
+        }
+        if (opcode == kMgmtStartDiscovery && status != 0 && status != kMgmtStatusBusy && pairing_ == BlePairing::Searching) {
             std::fprintf(stderr, "[ble-midi] discovery refused (status 0x%02x)\n", status);
             setPairing(BlePairing::Failed, "the controller refused to search");
         }
@@ -634,6 +648,69 @@ private:
     void forgetEvicted() {
         BleAddress gone;
         if (book_.takeEvicted(gone)) queue(MgmtPacket(kMgmtRemoveDevice, index_).address(gone));
+    }
+
+    bool mayHaveChangedAddress(int i) const {
+        const BleBond& b = book_.at(i);
+        return !b.hasLtk && b.name[0] && b.address.type == kMgmtAddressLeRandom && linkIdOf(b.address) < 0;
+    }
+
+    bool seeksByName() const {
+        if (!powered_ || !leCapable_ || blePairingUnderway(pairing_) || anyLink()) return false;
+        for (int i = 0; i < book_.size(); i++) if (mayHaveChangedAddress(i)) return true;
+        return false;
+    }
+
+    void stopSeeking(int64_t nowUs) {
+        seeking_ = false;
+        seekAtUs_ = nowUs + (scanFast_ ? kBleSeekPauseUs : kBleSlowSeekPauseUs);
+        queue(MgmtPacket(kMgmtStopDiscovery, index_).u8(kMgmtDiscoverLe));
+    }
+
+    void seekByName(int64_t nowUs) {
+        if (!seeksByName()) {
+            if (seeking_) stopSeeking(nowUs);
+            seekAtUs_ = 0;
+            return;
+        }
+        if (seeking_ && nowUs >= seekEndsUs_) stopSeeking(nowUs);
+        else if (!seeking_ && !seekAtUs_) seekAtUs_ = nowUs + kBleSeekPauseUs;
+        else if (!seeking_ && nowUs >= seekAtUs_) {
+            seeking_ = true;
+            seekEndsUs_ = nowUs + kBleSeekUs;
+            queue(MgmtPacket(kMgmtStartDiscovery, index_).u8(kMgmtDiscoverLe));
+        }
+    }
+
+    void onSoughtDeviceFound(const uint8_t* p, size_t n, int64_t nowUs) {
+        const BleAddress a = readMgmtAddress(p);
+        const size_t eirLength = readLe16(p + 12);
+        if (14 + eirLength > n || (readLe32(p + 8) & kMgmtFoundNotConnectable)) return;
+        AdvertisedIdentity id;
+        readAdvertisement(p + 14, eirLength, id);
+        if (!id.midiService) return;
+        const int known = book_.find(a);
+        if (known >= 0) { if (mayHaveChangedAddress(known)) stopSeeking(nowUs); return; }
+        for (int i = 0; i < book_.size(); i++) {
+            BleBond& b = book_.at(i);
+            if (!mayHaveChangedAddress(i) || std::strcmp(b.name, id.name)) continue;
+            std::fprintf(stderr, "[ble-midi] \"%s\" is back with a new address\n", b.name);
+            stopSeeking(nowUs);
+            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(b.address));
+            b.address = a;
+            persist();
+            loadConnectionParameters(&b);
+            queue(MgmtPacket(kMgmtAddDevice, index_).address(a).u8(kMgmtAutoConnect));
+            return;
+        }
+    }
+
+    void forgetEarlierAddresses(const Link& l) {
+        for (int i = book_.size() - 1; i >= 0; i--) {
+            if (book_.at(i).address == l.address || !mayHaveChangedAddress(i) || std::strcmp(book_.at(i).name, l.name)) continue;
+            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(book_.at(i).address));
+            book_.forget(i);
+        }
     }
 
     void onDeviceFound(const uint8_t* p, size_t n, int64_t nowUs) {
@@ -1121,6 +1198,7 @@ private:
         l.timeline.reset(bleIntervalUs(l.intervalUnits) + kBleStampQuantumUs, settings_.dejitter);
         l.outbox.reset(l.gatt.mtu(), bleIntervalUs(l.intervalUnits));
         const bool newBond = book_.find(l.address) < 0;
+        if (newBond && l.address.type == kMgmtAddressLeRandom) forgetEarlierAddresses(l);
         BleBond& b = book_.remember(l.address);
         const bool renamed = std::strcmp(b.name, l.name) != 0;
         copyText(b.name, sizeof b.name, l.name);
@@ -1205,6 +1283,8 @@ private:
         commandCount_ = 0;
         commandInFlight_ = false;
         stopScanTimer();
+        seeking_ = false;
+        seekAtUs_ = 0;
         forgetPasskeyAttempts();
         pairTarget_ = BleAddress{};
         if (blePairingUnderway(pairing_)) setPairing(BlePairing::Failed, "controller removed");
@@ -1250,6 +1330,7 @@ private:
                 closeLink(i, "stopped answering", nowUs, sink);
             }
         }
+        seekByName(nowUs);
         deliverDue(nowUs, sink);
         pump(nowUs);
     }

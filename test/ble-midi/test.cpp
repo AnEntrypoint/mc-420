@@ -561,6 +561,95 @@ static void testCentral() {
     expect("with no Bluetooth the pairing gesture fails at once and nothing else happens", absent.pairing() == BlePairing::Failed && absent.status().radio == BleRadio::NoController);
 }
 
+static std::vector<uint8_t> advertised(const BleAddress& a, const char* name) {
+    std::vector<uint8_t> found = addressBytes(a);
+    found.push_back((uint8_t)(int8_t)-50);
+    found.insert(found.end(), { 0, 0, 0, 0 });
+    std::vector<uint8_t> eir = { 17, 0x07 };
+    eir.insert(eir.end(), kMidiServiceUuid, kMidiServiceUuid + 16);
+    eir.insert(eir.end(), { (uint8_t)(std::strlen(name) + 1), 0x09 });
+    eir.insert(eir.end(), name, name + std::strlen(name));
+    found.insert(found.end(), { (uint8_t)eir.size(), 0 });
+    found.insert(found.end(), eir.begin(), eir.end());
+    return found;
+}
+
+static void testKeyboardWithoutBonds() {
+    FakeKernel k;
+    Sink s;
+    BleMidiSettings settings;
+    settings.recognisesName = recognises;
+    BleMidiCentral c(k, settings);
+    int64_t now = 1000000;
+    c.start(now);
+    settle(c, k, s, now);
+    auto addressOf = [](uint8_t last) { BleAddress a; parseBleAddress("C5:10:20:30:40:00", kMgmtAddressLeRandom, a); a.b[0] = last; return a; };
+    Peripheral synth;
+    synth.name = "SMKSYNTH";
+    auto linkFrom = [&](const BleAddress& a) {
+        const int fd = k.make();
+        k.accepts.push_back({ fd, a });
+        converse(c, k, s, synth, fd, now);
+        return fd;
+    };
+    auto powerOff = [&](const BleAddress& a) {
+        std::vector<uint8_t> gone = addressBytes(a);
+        gone.push_back(1);
+        k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceDisconnected, 0, gone));
+        settle(c, k, s, now);
+    };
+    auto runFor = [&](int64_t us, std::vector<uint16_t>& log) {
+        for (const int64_t end = now + us; now < end; now += 100000) settle(c, k, s, now, &log);
+    };
+
+    const BleAddress first = addressOf(1), second = addressOf(2), third = addressOf(3), thief = addressOf(9);
+    c.requestPairing(now);
+    settle(c, k, s, now);
+    k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(first, "SMKSYNTH")));
+    settle(c, k, s, now);
+    now += kBlePairPickUs + 1000;
+    settle(c, k, s, now);
+    linkFrom(first);
+    expect("a keyboard that offers no pairing at all plays without a passkey", c.pairing() == BlePairing::Paired && s.ups == 1 && !c.bonds().at(0).hasLtk);
+    std::vector<uint16_t> log;
+    runFor(20000000, log);
+    expect("while it plays nothing searches", !contains(log, kMgmtStartDiscovery));
+
+    powerOff(first);
+    log.clear();
+    runFor(2 * kBleSeekPauseUs, log);
+    expect("once it is gone it is looked for", contains(log, kMgmtStartDiscovery));
+    k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(thief, "Another synth")));
+    settle(c, k, s, now);
+    expect("another name is left alone", c.bonds().find(first) >= 0 && c.bonds().size() == 1);
+    for (int i = 0; i < 60 && c.bonds().find(second) < 0; i++) {
+        k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(second, "SMKSYNTH")));
+        settle(c, k, s, now);
+        now += 100000;
+    }
+    linkFrom(second);
+    expect("switched on again under a new address it comes back by itself", s.ups == 2 && c.status().links == 1 && c.bonds().size() == 1 && c.bonds().find(second) >= 0);
+
+    powerOff(second);
+    log.clear();
+    runFor(3 * kBleSeekPauseUs, log);
+    c.requestPairing(now);
+    settle(c, k, s, now);
+    k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(third, "SMKSYNTH")));
+    settle(c, k, s, now);
+    now += kBlePairPickUs + 1000;
+    settle(c, k, s, now);
+    linkFrom(third);
+    expect("pairing it by hand replaces its old address too", s.ups == 3 && c.bonds().size() == 1 && c.bonds().find(third) >= 0);
+
+    powerOff(third);
+    now += kBleFastReconnectUs + 1000000;
+    log.clear();
+    runFor(60000000, log);
+    const long searches = std::count(log.begin(), log.end(), kMgmtStartDiscovery);
+    expect("after the first half minute it searches 1.5 s in about 9.5", searches >= 5 && searches <= 8);
+}
+
 static int defaultPasskey(const char* name) { return std::strstr(name, "SMK-37") ? 123456 : -1; }
 
 struct PairingBench {
@@ -914,6 +1003,7 @@ int main(int argc, char** argv) {
     testTimeline();
     testStore();
     testCentral();
+    testKeyboardWithoutBonds();
     testPasskeys();
     testStatusAndConfig();
     testBoards(argc > 1 && argv[1][0] != '-' ? argv[1] : ".");
