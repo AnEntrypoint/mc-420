@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <climits>
 #include <cstdlib>
+#include <cstring>
 
 namespace aloop {
 
@@ -21,7 +22,7 @@ constexpr int64_t kBleRestartMemoryUs = 60000000;
 struct BleTimedEvent {
     int64_t dueUs;
     int64_t pressUs;
-    uint8_t bytes[3];
+    uint8_t bytes[kBleEventBytes];
     uint8_t size;
 };
 
@@ -46,7 +47,8 @@ public:
     void setHold(int64_t holdUs) { holdUs_ = holdUs; }
 
     BleTimedEvent place(const BleMidiEvent& e, int64_t arrivalUs) {
-        BleTimedEvent out{ arrivalUs, arrivalUs, { e.bytes[0], e.bytes[1], e.bytes[2] }, e.size };
+        BleTimedEvent out{ arrivalUs, arrivalUs, {}, e.size };
+        std::memcpy(out.bytes, e.bytes, sizeof out.bytes);
         const int64_t senderUs = unwrap(e.stampMs, arrivalUs) * 1000;
         const int64_t sampleUs = arrivalUs - senderUs;
         if (anchored_ && std::llabs(sampleUs - offsetUs_) > kBleUntrustedStampUs) {

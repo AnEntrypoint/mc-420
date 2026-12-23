@@ -22,6 +22,7 @@ constexpr uint8_t kAttReadRequest = 0x0A;
 constexpr uint8_t kAttReadResponse = 0x0B;
 constexpr uint8_t kAttWriteRequest = 0x12;
 constexpr uint8_t kAttWriteResponse = 0x13;
+constexpr uint8_t kAttWriteCommand = 0x52;
 constexpr uint8_t kAttNotification = 0x1B;
 constexpr uint8_t kAttIndication = 0x1D;
 constexpr uint8_t kAttConfirmation = 0x1E;

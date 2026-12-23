@@ -150,6 +150,8 @@ public:
         socklen_t len = sizeof a;
         const int fd = accept4(listenFd, (sockaddr*)&a, &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (fd < 0) return -errno;
+        const int fewPacketsAheadOfTheRadio = 4096;
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &fewPacketsAheadOfTheRadio, sizeof fewPacketsAheadOfTheRadio);
         std::memcpy(peer.b, a.bdaddr, 6);
         peer.type = a.bdaddrType;
         return fd;
