@@ -21,8 +21,9 @@ public:
         ControllerSurface surface(p);
         for (int channel = 0; channel < 16; channel++) for (int note = 0; note < 128; note++) {
             MidiMsg out[ControllerSurface::kMaxOut];
-            const bool isShift = padsOn((uint8_t)channel) && surface.map({ kNoteOn, (uint8_t)channel, (uint8_t)note, 127 }, out) == 1 && isNoteType(out[0].type) && out[0].d1 == kApcBtnShift;
-            m_shifts[channel].set((size_t)note, isShift);
+            if (!padsOn((uint8_t)channel) || surface.map({ kNoteOn, (uint8_t)channel, (uint8_t)note, 127 }, out) != 1 || !isNoteType(out[0].type)) continue;
+            m_shifts[channel].set((size_t)note, out[0].d1 == kApcBtnShift);
+            m_harmlessWithShift[channel].set((size_t)note, out[0].d1 == kApcBtnClearAllNote || out[0].d1 == kApcBtnLofiFx);
         }
     }
 
@@ -45,7 +46,7 @@ public:
         if (in.type == kChannelPressure && padsHere) {
             const bool fingerArrives = in.d1 > 0 && m_pressure[channel] == 0;
             m_pressure[channel] = in.d1;
-            if (fingerArrives) proveTheOnlyWaitingPad(channel, atMicros, emit);
+            if (fingerArrives && m_held[channel].none()) proveTheOnlyWaitingPad(channel, atMicros, emit);
             return;
         }
         if (!isNoteType(in.type)) { emit(in, atMicros); return; }
@@ -56,7 +57,7 @@ public:
             emit(in, atMicros);
             return;
         }
-        const bool withShift = !m_sequencePlays && (m_held[channel] & m_shifts[channel]).any();
+        const bool withShift = !m_sequencePlays && m_harmlessWithShift[channel].test(note) && (m_held[channel] & m_shifts[channel]).any();
         if (padsHere && !withShift) {
             m_waitingSince[channel][note] = atMicros;
             m_velocity[channel][note] = in.d2;
@@ -76,13 +77,13 @@ private:
     void proveTheOnlyWaitingPad(uint8_t channel, int64_t atMicros, Emit&& emit) {
         int only = -1, waiting = 0;
         for (int note = 0; note < 128; note++) {
-            if (atMicros - m_waitingSince[channel][note] > kPressureProvesWithinMicros) continue;
+            if (m_waitingSince[channel][note] == kNotWaiting) continue;
             only = note;
             waiting++;
         }
         const int64_t struckAt = only < 0 ? atMicros : m_waitingSince[channel][only];
-        for (auto& at : m_waitingSince[channel]) at = kNotWaiting;
-        if (waiting != 1) return;
+        if (waiting == 1) m_waitingSince[channel][only] = kNotWaiting;
+        if (waiting != 1 || atMicros - struckAt > kPressureProvesWithinMicros) return;
         m_held[channel].set((size_t)only);
         emit(MidiMsg{ kNoteOn, channel, (uint8_t)only, m_velocity[channel][only] }, struckAt);
     }
@@ -106,6 +107,7 @@ private:
     int64_t          m_stoppedAt = kNotWaiting;
     std::bitset<128> m_held[16];
     std::bitset<128> m_shifts[16];
+    std::bitset<128> m_harmlessWithShift[16];
     uint8_t          m_pressure[16] = {};
     int64_t          m_waitingSince[16][128];
     uint8_t          m_velocity[16][128] = {};
