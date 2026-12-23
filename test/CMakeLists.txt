@@ -349,6 +349,7 @@ sh test/lofi-math/gen.sh "${ALOOP_TEST_BEFORE:-HEAD^}"
   aloop_check("Render the pre and post stages before and after, and measure the difference" [==[
 sh test/faust-stage-diff/run.sh "${ALOOP_TEST_BEFORE:-HEAD^}" 0
 ]==] TIMEOUT 1200)
+  aloop_check("BUILD and CLOUD: untouched at rest, clean after a drop, every dial over its whole range in level and without clicks, repeats on the beat, tails that end" "sh test/stations/run.sh")
   aloop_check("Gate sidebands and square LFO click" [==[
 sh test/dub-gate/run.sh
 cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
@@ -763,7 +764,7 @@ cat build/pre-stage-parity/cost.tsv build/pre-stage-parity/summary.txt 2>/dev/nu
 ]==] LABELS counts TIMEOUT 2700)
   aloop_check("Parity on the corpus and instructions per 64-frame block" [==[
 sh test/lofi-math/native.sh
-cat build/lofi-math/native/lofi-parity.tsv build/lofi-math/native/post-parity.tsv build/lofi-math/native/instructions.tsv 2>/dev/null || true
+cat build/lofi-math/native/post-parity.tsv build/lofi-math/native/instructions.tsv 2>/dev/null || true
 ]==] LABELS counts TIMEOUT 1800)
 
   aloop_area(pitch)

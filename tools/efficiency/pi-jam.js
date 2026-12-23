@@ -16,7 +16,7 @@ const seconds = Number(opts.seconds || 1200);
 const telemetryPort = Number(opts['telemetry-port'] || 4445);
 const midiPort = Number(opts['midi-port'] || 9401);
 const CYCLE_MS = 240000;
-const SHIFT = 0x62, CLEAR_ALL = 0x5b, SYNTH_PAD = 69, DUB_BANK = 67, GUITAR_BANK = 68;
+const SHIFT = 0x62, CLEAR_ALL = 0x5b, SYNTH_PAD = 69, DUB_BANK = 67, BUILD_STATION = 68;
 const PUNCH = [70, 71], REPEATS = [82, 83, 84, 85, 86], KNOBS = [48, 49, 50, 51, 53, 54, 55, 57];
 const LOOPER_PADS = Array.from({ length: 20 }, (_, i) => Math.floor(i / 4) * 8 + 2 + (i % 4));
 const SCALE = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72];
@@ -91,7 +91,7 @@ function status() {
       chord.forEach((n) => send(0x81, n, 0));
       await sleep(150);
     }
-    await tap(GUITAR_BANK);
+    await tap(BUILD_STATION);
     for (const knob of KNOBS) send(0xb0, knob, 50);
     while (until(180)) {
       const move = random();
@@ -101,7 +101,7 @@ function status() {
       else await play(pick(SCALE), 150);
       await sleep(80 + random() * 200);
     }
-    for (const bank of [GUITAR_BANK, DUB_BANK]) { await tap(bank); for (const knob of KNOBS) send(0xb0, knob, 0); }
+    for (const bank of [BUILD_STATION, DUB_BANK]) { await tap(bank); for (const knob of KNOBS) send(0xb0, knob, 0); }
     while (until(215)) await play(pick(SCALE), 120 + random() * 300);
     await at(Math.min(240, (start + seconds * 1000 - begun) / 1000));
   }
