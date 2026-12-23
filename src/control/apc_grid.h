@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 #include "midi.h"
+#include "midi_msg.h"
 #include "preset_buttons.h"
 #include "performance_buttons.h"
 #include "input_routing.h"
@@ -268,8 +269,11 @@ public:
     bool liveEngaged() const { return m_liveEngaged; }
     bool keysMultiMode() const { return m_keysMode == KeysMode::MultiKey; }
 
-    void onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler, class Lv2Host* homeFx = nullptr, unsigned now_ms = 0);
-    void onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler, class Lv2Host* homeFx = nullptr);
+    void onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler);
+    void onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler);
+    MidiMsg whatTheKeyMeans(const MidiMsg& pressed, unsigned now_ms);
+    void playMoment(int key, bool down, ParamStore& ps, class Lv2Host* homeFx);
+    void chooseHarmony(int key, ParamStore& ps);
 
     void onSamplerBtn65Press(Sampler* sampler);
     void onSamplerBtn65Release(Sampler* sampler);
@@ -283,9 +287,7 @@ public:
 
     void onClearAll(unsigned now_ms, bool held, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
 
-    static constexpr int kOwnButtonHolds = 128;
-    static constexpr int kStopAllHolds = 129;
-    static constexpr size_t kHolders = 130;
+    enum Holder : int { kOwnButtonHolds, kStopAllHolds, kMomentHolds, kHolders };
     void onMicrorepeatOn(int note, ParamStore& ps, int holder = kOwnButtonHolds);
     void onMicrorepeatOff(int note, ParamStore& ps, int holder = kOwnButtonHolds);
 
@@ -733,7 +735,7 @@ private:
     void clearDrumsKeepingUndo(Sampler* sampler);
     void expireDrumUndo(Sampler* sampler);
 
-    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose, Moment, HarmonyChoice };
+    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose };
     KeyHarmony m_harmony;
     SecondTap m_harmonyTap;
     struct HarmonyHold { bool held = false; bool isSecondTap = false; };
@@ -742,7 +744,6 @@ private:
     bool m_pageBeforeTheTap = false;
     void pressParametersPad(unsigned now_ms, ParamStore& ps);
     void emptyThePattern();
-    void chooseHarmony(int key, ParamStore& ps);
     void chooseScale(float dial01, ParamStore& ps);
     void publishHarmony(ParamStore& ps);
     bool dialChoosesScale(int dial) const { return dial == 0 && m_harmonyHold.held && m_harmonyHold.isSecondTap && m_heldPage < 0; }
@@ -753,7 +754,6 @@ private:
     std::array<SoundingNotes, 128> m_notesOfKey;
     std::array<uint8_t, 128> m_keysOnNote{};
     std::bitset<128> m_noteOnSynth;
-    void playMoment(int key, bool down, ParamStore& ps, class Lv2Host* homeFx, int holder);
     std::bitset<kHolders> m_effectHolders[kEffectKeys];
     std::bitset<kHolders> m_repeatHolders[5];
     static constexpr int kMomentKeys = 12;
@@ -772,14 +772,11 @@ private:
     double m_nextLengthBeats = 0.0;
     void followNextLength(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     bool isEmptyBeside(int looper) const;
-    enum class LowKeyUse : uint8_t { Played, Moment, HarmonyChoice };
-    LowKeyUse useOfLowKey(int note, unsigned now_ms);
     struct PadHold { int source = 0; unsigned sinceMs = 0; bool drumsComeFirst = false; };
     PadHold padHoldFrom(unsigned now_ms) const;
     bool lendsKeysTo(const PadHold& hold, unsigned now_ms) const;
     void holdStation(FxBank station, int page, unsigned now_ms);
     std::array<int8_t, kFaderSources> m_firstMomentKey = [] { std::array<int8_t, kFaderSources> keys{}; keys.fill(kFirstDrumKey); return keys; }();
-    int8_t m_momentOfKey[128] = {};
     PadHold m_stationHold;
     PadHold m_parametersHold;
     bool m_stationHeldByRadio = false;

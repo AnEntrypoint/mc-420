@@ -81,6 +81,8 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
     const uint8_t d2 = msg.d2;
     if (audio) grid.attachSynth(audio->synth());
 
+    if (channel == kMomentChannel) { grid.playMoment(d1, messagePressed(msg), ps, audio ? audio->homeFx() : nullptr); return; }
+    if (channel == kHarmonyChannel) { if (messagePressed(msg)) grid.chooseHarmony(d1, ps); return; }
     if (dispatchMapMessage(grid, msg, now, ps, link, audio)) return;
     if (type == 0xB0 && d1 == 64) { grid.onSustainPedal(d2 >= 64, ps, audio ? audio->sampler() : nullptr); return; }
     if (channel == 0) {
@@ -188,8 +190,8 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
     }
 
     if (channel == 1) {
-        if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr, now); return; }
-        if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr); return; }
+        if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr); return; }
+        if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr); return; }
     }
 
     uint32_t key = 0; float val = 0;

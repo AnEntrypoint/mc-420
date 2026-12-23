@@ -1724,16 +1724,17 @@ void ApcGrid::releaseTransposeVoice(int note, ParamStore& ps) {
         return;
     }
 }
-void ApcGrid::playMoment(int key, bool down, ParamStore& ps, Lv2Host* homeFx, int holder) {
+void ApcGrid::playMoment(int key, bool down, ParamStore& ps, Lv2Host* homeFx) {
+    if (key < 0 || key >= kMomentKeys) return;
     static constexpr int kWhite[kMomentKeys] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
     static constexpr int kBlack[kMomentKeys] = { -1, 0, -1, 1, -1, -1, 2, -1, 3, -1, 4, -1 };
     if (down) {
         interruptHolds(-1);
         m_holdWasUsed = true;
     }
-    if (kWhite[key] >= 0) onEffectKey(kWhite[key], down, ps, homeFx, holder);
-    else if (down) onMicrorepeatOn(kApcBtnMicrorepeatFirst + kBlack[key], ps, holder);
-    else onMicrorepeatOff(kApcBtnMicrorepeatFirst + kBlack[key], ps, holder);
+    if (kWhite[key] >= 0) onEffectKey(kWhite[key], down, ps, homeFx, kMomentHolds);
+    else if (down) onMicrorepeatOn(kApcBtnMicrorepeatFirst + kBlack[key], ps, kMomentHolds);
+    else onMicrorepeatOff(kApcBtnMicrorepeatFirst + kBlack[key], ps, kMomentHolds);
 }
 
 ApcGrid::PadHold ApcGrid::padHoldFrom(unsigned now_ms) const {
@@ -1746,13 +1747,13 @@ bool ApcGrid::lendsKeysTo(const PadHold& hold, unsigned now_ms) const {
     return ofTheHeldController && !stillDrumming && !m_shift && !m_drumRecordMode;
 }
 
-ApcGrid::LowKeyUse ApcGrid::useOfLowKey(int note, unsigned now_ms) {
-    const int first = m_firstMomentKey[(size_t)m_faderSource];
-    if (m_followsMap || first == kNoMomentKeys || note < first || note >= first + kMomentKeys) return LowKeyUse::Played;
-    if (stationIsHeld() && lendsKeysTo(m_stationHold, now_ms)) return LowKeyUse::Moment;
-    if (m_harmonyHold.held && !stationIsHeld() && lendsKeysTo(m_parametersHold, now_ms)) return LowKeyUse::HarmonyChoice;
+MidiMsg ApcGrid::whatTheKeyMeans(const MidiMsg& pressed, unsigned now_ms) {
+    const int note = pressed.d1, first = m_firstMomentKey[(size_t)m_faderSource];
+    if (m_followsMap || first == kNoMomentKeys || note < first || note >= first + kMomentKeys) return pressed;
+    if (stationIsHeld() && lendsKeysTo(m_stationHold, now_ms)) return { pressed.type, kMomentChannel, (uint8_t)(note - first), pressed.d2 };
+    if (m_harmonyHold.held && !stationIsHeld() && lendsKeysTo(m_parametersHold, now_ms)) return { pressed.type, kHarmonyChannel, pressed.d1, pressed.d2 };
     m_drummedAtMs = now_ms;
-    return LowKeyUse::Played;
+    return pressed;
 }
 
 SoundingNotes ApcGrid::notesOfKey(int key, const Sampler* sampler) const {
@@ -1802,21 +1803,7 @@ void ApcGrid::endNote(int note, Sampler* sampler) {
     } else if (m_synth) m_synth->noteOff(note);
 }
 
-void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx, unsigned now_ms) {
-    const KeyRoute heldAs = m_keyRoute[note & 127];
-    if (heldAs == KeyRoute::Moment || heldAs == KeyRoute::HarmonyChoice) return;
-    const LowKeyUse use = heldAs == KeyRoute::None ? useOfLowKey(note, now_ms) : LowKeyUse::Played;
-    if (use == LowKeyUse::HarmonyChoice) {
-        m_keyRoute[note & 127] = KeyRoute::HarmonyChoice;
-        chooseHarmony(note & 127, ps);
-        return;
-    }
-    if (use == LowKeyUse::Moment) {
-        m_keyRoute[note & 127] = KeyRoute::Moment;
-        m_momentOfKey[note & 127] = (int8_t)(note - m_firstMomentKey[(size_t)m_faderSource]);
-        playMoment(m_momentOfKey[note & 127], true, ps, homeFx, note & 127);
-        return;
-    }
+void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler) {
     m_modeVisit.played = m_modeVisit.held;
     if (!m_followsMap) noteDrumKeyDown(Sampler::keyIndex(note));
     KeyRoute& route = m_keyRoute[note & 127];
@@ -1851,16 +1838,11 @@ void ApcGrid::onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler
     ps.publishBySlot(slots.xposeGate(v), 1.0f);
     route = KeyRoute::Transpose;
 }
-void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+void ApcGrid::onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler) {
     noteDrumKeyUp(Sampler::keyIndex(note));
     const KeyRoute route = m_keyRoute[note & 127];
     m_keyRoute[note & 127] = KeyRoute::None;
     switch (route) {
-        case KeyRoute::Moment:
-            playMoment(m_momentOfKey[note & 127], false, ps, homeFx, note & 127);
-            return;
-        case KeyRoute::HarmonyChoice:
-            return;
         case KeyRoute::Pattern:
         case KeyRoute::Synth:
         case KeyRoute::Sampler:

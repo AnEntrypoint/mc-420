@@ -1,5 +1,6 @@
 #include "apc_leds.h"
 #include "grid_dispatch.h"
+#include "input_delivery.h"
 #include "input_edges.h"
 #include "keyboard_map.h"
 #include "looper_commands.h"
@@ -154,7 +155,7 @@ struct Desk {
     }
     void send(uint8_t type, uint8_t channel, int d1, int d2) {
         const MidiMsg m{ type, channel, (uint8_t)d1, (uint8_t)d2 };
-        if (edges.admit(source, m)) dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, slotOfKey.data());
+        deliverInput(edges, *grid, source, m, InputEdges::kKeyLane, ms(), [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, nullptr, via, slotOfKey.data()); });
         collect();
         step();
     }
@@ -1467,6 +1468,52 @@ void runawayFeedbackNeverComesBackByItself() {
     check(d.params->get("fx/feedback") < 0.95f, "undo brings feedback back only as far as it stays calm");
 }
 
+void twoControllersOnOneLowKeyHoldEachForItself() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const int other = d.edges.open();
+    d.grid->momentKeysOf(other, 48);
+    int turns = 0;
+    const auto dispatch = [&](const MidiMsg& meant) {
+        turns += meant.channel == kMomentChannel ? 1 : 0;
+        dispatchGridMessage(*d.grid, meant, d.ms(), ps, nullptr, d.via, nullptr);
+    };
+    const auto from = [&](int source, uint8_t type, uint8_t channel, int note) {
+        d.grid->fadersAreOf(source);
+        deliverInput(d.edges, *d.grid, source, MidiMsg{ type, channel, (uint8_t)note, (uint8_t)(type == kNoteOn ? 127 : 0) }, InputEdges::kKeyLane, d.ms(), dispatch);
+        d.step();
+    };
+    from(d.source, kNoteOn, 0, kApcBtnDubFx);
+    from(d.source, kNoteOn, 1, 52);
+    from(d.source, kNoteOff, 0, kApcBtnDubFx);
+    from(other, kNoteOn, 0, kApcBtnCloud);
+    from(other, kNoteOn, 1, 52);
+    check(ps.get("punch/freeze") == 1.0f && turns == 1, "a second controller on the same low key joins the moment and does not start it anew");
+    from(other, kNoteOff, 1, 52);
+    check(ps.get("punch/freeze") == 1.0f, "the second lets go first: the first still holds it");
+    from(d.source, kNoteOff, 1, 52);
+    check(ps.get("punch/freeze") == 0.0f && turns == 2, "and ends it");
+    from(other, kNoteOff, 0, kApcBtnCloud);
+    d.wait(600);
+    from(d.source, kNoteOn, 0, kApcBtnDubFx);
+    from(d.source, kNoteOn, 1, 52);
+    from(d.source, kNoteOff, 0, kApcBtnDubFx);
+    from(other, kNoteOn, 1, 52);
+    check(ps.get("punch/freeze") == 1.0f, "a second controller that plays the same key as a note does not end the moment");
+    from(d.source, kNoteOff, 1, 52);
+    check(ps.get("punch/freeze") == 0.0f, "the moment ends with the key that began it, not with the note");
+    d.wait(600);
+    from(d.source, kNoteOn, 0, kApcBtnDubFx);
+    from(d.source, kNoteOn, 1, 52);
+    from(other, kNoteOff, 1, 52);
+    check(ps.get("punch/freeze") == 1.0f, "a note let go on another controller leaves the moment alone");
+    d.edges.letGo(d.source, dispatch);
+    check(ps.get("punch/freeze") == 0.0f, "a controller that is lost takes its moment along");
+    turns = 0;
+    from(d.source, kNoteOn, 1, 52);
+    check(turns == 0, "and its key is a key again");
+}
+
 void aMomentLastsUntilTheLastLetsGo() {
     Desk d;
     ParamStore& ps = *d.params;
@@ -1475,7 +1522,7 @@ void aMomentLastsUntilTheLastLetsGo() {
     const auto from = [&](int source, uint8_t type, uint8_t channel, int note) {
         const MidiMsg m{ type, channel, (uint8_t)note, (uint8_t)(type == kNoteOn ? 127 : 0) };
         d.grid->fadersAreOf(source);
-        if (d.edges.admit(source, m)) dispatchGridMessage(*d.grid, m, d.ms(), ps, nullptr, d.via, nullptr);
+        deliverInput(d.edges, *d.grid, source, m, InputEdges::kKeyLane, d.ms(), [&](const MidiMsg& meant) { dispatchGridMessage(*d.grid, meant, d.ms(), ps, nullptr, d.via, nullptr); });
         d.step();
     };
     from(d.source, kNoteOn, 0, kApcBtnDubFx);
@@ -1704,8 +1751,8 @@ void oldPatternsTurnNoNewDial() {
 }
 
 struct Player : Desk {
-    void press(int note) { grid->onKeybedNoteOn(note, 100, *params, sampler.get(), nullptr, ms()); step(); }
-    void letGo(int note) { grid->onKeybedNoteOff(note, *params, sampler.get()); step(); }
+    void press(int note) { down(note, InputEdges::kKeybedChannel); }
+    void letGo(int note) { up(note, InputEdges::kKeybedChannel); }
     std::set<int> soundOf(int note) {
         struck.clear();
         press(note);
@@ -2242,6 +2289,7 @@ int main() {
     fromTheTopIsNoStateToBringBack();
     runawayFeedbackNeverComesBackByItself();
     aMomentLastsUntilTheLastLetsGo();
+    twoControllersOnOneLowKeyHoldEachForItself();
     noteRepeatLastsAsLongAsTheFinger();
     undoTakesATakeAndThePadBringsItBack();
     theNextLengthAndTheEraseAreSeen();
