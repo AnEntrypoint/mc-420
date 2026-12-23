@@ -314,7 +314,7 @@ private:
         const Asset& a = it->second;
         std::string extra = std::string("Cache-Control: ") + (a.immutable ? "public, max-age=31536000, immutable" : "no-cache") + "\r\nETag: \"" + a.tag + "\"\r\nVary: Accept-Encoding\r\n";
         if (a.type.rfind("text/html", 0) == 0)
-            extra += "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws:; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\n";
+            extra += "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws:; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\n";
         if (r.header("if-none-match").find(a.tag) != std::string::npos) return reply(c, 304, a.type, "", extra);
         const std::string& accepts = r.header("accept-encoding");
         std::string path = options_.places.web + "/" + a.file, encoding;

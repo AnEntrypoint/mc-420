@@ -1,7 +1,7 @@
 import { onBinary, emit, wire, kept } from './wire.js';
 import { clock } from './clock.js';
 
-const SIZE = 482;
+const SIZE = 796;
 const bytes = new Uint8Array(SIZE), view = new DataView(bytes.buffer);
 export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17 };
 
@@ -25,6 +25,12 @@ export const frame = {
   bleName: () => words(408, 440),
   keyScale: () => words(446, 466), keyChord: () => words(466, 482),
   patternNotes: () => u8(100),
+  surface: () => u8(102), surfacePage: () => u8(103),
+  padDown: (note) => (u8(482 + (note >> 3)) >> (note & 7) & 1) === 1, keyDown: (note) => (u8(498 + (note >> 3)) >> (note & 7) & 1) === 1,
+  held: () => u8(514), heldDials: () => u8(515), heldDial: (i) => (u8(515) >> i & 1) === 1, dialRest: (i) => u16(516 + i * 2) / 65535,
+  turnedDial: () => u8(532), handTurns: () => u8(533), isTarget: (i) => (u32(536) >>> i & 1) === 1,
+  heldLoop: () => { const loops = u32(536) & 0xFFFFF; return loops ? 31 - Math.clz32(loops & -loops) : -1; }, movePoint: (dialIndex, point) => u8(540 + dialIndex * 32 + point) / 255,
+  dialsRepeating: () => u8(101),
   dialRepeats: (i) => (u8(101) >> i & 1) === 1,
   dial: (i) => u16(104 + i * 2) / 65535,
   led: (note) => u8(280 + note),

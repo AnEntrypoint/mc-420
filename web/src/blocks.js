@@ -3,6 +3,7 @@ import { frame, METRONOME } from './link.js';
 import { KEYS_TAKE, NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels, dialPageName, ledColour, ledBlinks, pitchName } from './catalog.js';
 import { press, release, pressable, holdable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
 import { el, setText, setFlag, trouble, toast } from './dom.js';
+import { mirrorBlock } from './mirror.js';
 
 const lamp = (node, velocity) => { setFlag(node, 'led', ledColour(velocity)); setFlag(node, 'blink', ledBlinks(velocity)); };
 const lamps = (pads) => () => { for (const p of pads) lamp(p, frame.led(+p.dataset.note)); };
@@ -29,7 +30,7 @@ function loops() {
     pad.classList.add('loop');
     pad.prepend(glow, bar);
     pad.append(size);
-    return { pad, bar, glow, size, loop: null, level: -1 };
+    return { pad, bar, glow, size, loop: null, level: -1, since: null };
   });
   const order = [4, 3, 2, 1, 0].flatMap((row) => cells.slice(row * 4, row * 4 + 4));
   return {
@@ -40,7 +41,8 @@ function loops() {
         const velocity = frame.led(loopNote(i)), state = c.loop.recording ? 'recording' : c.loop.playing && c.loop.content ? 'playing' : c.loop.content ? 'paused' : 'empty';
         setFlag(c.pad, 'state', state);
         lamp(c.pad, state === 'empty' ? velocity : 0);
-        setText(c.size, c.loop.recording ? 'Recording' : c.loop.content && c.loop.beats ? beatsText(c.loop.beats) : '');
+        if (!c.loop.recording) c.since = null;
+        if (!c.loop.recording) setText(c.size, c.loop.content && c.loop.beats ? beatsText(c.loop.beats) : '');
         const level = Math.round(c.loop.level * 20) / 20;
         if (level !== c.level) { c.level = level; c.glow.style.opacity = level; }
       });
@@ -48,6 +50,11 @@ function loops() {
     draw(beat) {
       if (beat === null) return;
       for (const c of cells) {
+        if (c.loop?.recording) {
+          c.since ??= beat;
+          const beats = Math.max(0, Math.floor(beat - c.since));
+          setText(c.size, Math.floor(beats / 4) + 1 + '.' + (beats % 4 + 1));
+        }
         if (!c.loop?.content || !c.loop.beats) { if (c.at) { c.at = 0; c.bar.style.transform = 'scaleX(0)'; } continue; }
         const at = ((beat - c.loop.start) / c.loop.beats % 1 + 1) % 1;
         c.at = at;
@@ -256,4 +263,5 @@ export const BLOCKS = {
   drums: { title: 'Drums', build: drums },
   beat: { title: 'Beat', build: beat },
   grid: { title: 'Controller grid', build: grid },
+  mirror: { title: 'Instrument', build: mirrorBlock },
 };

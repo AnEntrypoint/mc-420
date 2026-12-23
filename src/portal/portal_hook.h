@@ -316,6 +316,19 @@ private:
         f.dialPage = s.dialPage();
         f.dialsWithAMove = s.dialsWithAMove();
         f.controllers = s.controllers();
+        f.surface = s.surface();
+        f.surfacePage = s.surfacePage();
+        s.copyPressed(0, f.heldPads);
+        s.copyPressed(1, f.heldKeys);
+        f.held = s.hold();
+        f.heldDials = s.holdDials();
+        f.turnedDial = s.turnedDial();
+        f.handTurns = s.handTurns();
+        f.heldTargets = s.targets();
+        for (int i = 0; i < kPortalDials; i++) {
+            f.dialRest[i] = s.rest(i);
+            s.copyMove(i, f.move[i]);
+        }
         f.approval = (uint8_t)s.approval();
         f.approvalSerial = s.approvalSerial();
         const BleMidiStatus ble = bleMidiStatus();

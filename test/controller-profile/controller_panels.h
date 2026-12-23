@@ -2,6 +2,8 @@
 #define ALOOP_CONTROLLER_PANELS_H
 
 #include "controller_registry.h"
+#include "keyboard_map.h"
+#include "played_dials.h"
 
 #include <functional>
 #include <string>
@@ -144,6 +146,18 @@ inline Panel smk37Panel() {
         views.push_back(View{ titles[page - 1], page, b.take() });
     }
     return Panel{ views, "SMK-37 PRO and ELITE, over USB and Bluetooth, on the factory preset. The position of fader 4 is the page of the pads, so the keyboard itself shows it; move it once after switching on. Player's card: docs/SMK-37-OTHER-FIRMWARES.md." };
+}
+
+inline Panel smk420Panel() {
+    PanelBuilder b;
+    b.strip(0, 0, 1, 2, kPitchBend, (uint8_t)kLinkedKeysChannel, 0, "pitch").strip(1, 0, 1, 2, kControlChange, (uint8_t)kLinkedKeysChannel, 1, "mod");
+    b.grid(2.5f, 1.2f, 2, 8, kNoteOn, (uint8_t)kLinkedPadsChannel, [](int r, int c) { return kLinkedLoopFirstNote + (r == 0 ? 8 + c : c); });
+    b.keys(0, 3.6f, 15, (uint8_t)kLinkedKeysChannel, "37 keys + sustain pedal");
+    std::vector<Control> all = b.take();
+    for (int k = 0; k < kPlayedDials; k++) all.push_back(Control{ 2.5f + (float)k, 0, 1, 1, Shape::Knob, 0, kControlChange, kRawFunctionsChannel, (uint8_t)(kMapDialFirstCc + k), playedDialName(k) });
+    const char* faders[kMapFaders] = { "SYNTH", "LOOPS", "DRUMS", "LENGTH" };
+    for (int f = 0; f < kMapFaders; f++) all.push_back(Control{ 11 + (float)f, 0, 1, 1, Shape::Fader, 0, kControlChange, kRawFunctionsChannel, (uint8_t)(kMapFaderFirstCc + f), faders[f] });
+    return Panel{ { View{ "", 0, all } }, "SMK-37 PRO and ELITE on our own firmware, linked to the MC-420. A held button lends the knobs, faders and lowest keys its own controls. Player's card: docs/SMK-37.md." };
 }
 
 inline Panel smk37OpenPanel() {
@@ -629,6 +643,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "MPK Mini mk2") return keyboardPanel("25 keys + sustain", true, 1, 8);
     if (device == "MPD218") return mpd218Panel();
     if (device == "M-VAVE SMK-37 PRO") return smk37Panel();
+    if (device == "SMK-420") return smk420Panel();
     if (device == "M-VAVE SMK37 OPEN") return smk37OpenPanel();
     if (device == "M-VAVE SMK-37 SMKSYNTH") return smkSynthPanel();
     if (device == "M-VAVE SMK-37 SMK-dee") return smkDeePanel();

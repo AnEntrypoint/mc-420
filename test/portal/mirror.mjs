@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { VOLUME_KINDS, canDraw, ghostOf, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
+import { DIAL_COUNT, dialPlaces, stageRooms, tileAt, roomFor } from '../../web/src/places.js';
+
+const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
+const { holds, panels } = JSON.parse(readFileSync(new URL('../../web/panels.json', import.meta.url), 'utf8'));
+let failures = 0;
+const check = (name, wrong) => { console.log((wrong.length ? 'FAIL ' : 'ok   ') + name + (wrong.length ? ': ' + wrong.slice(0, 6).join('; ') : '')); if (wrong.length) failures++; };
+
+await useSigns(readFileSync(new URL('../../web/signs/signs.wasm', import.meta.url)));
+const KINDS = 34;
+function seen(pieces) {
+  const cells = new Uint8Array(CELLS * CELLS);
+  for (const p of pieces) for (let cx = 0; cx < CELLS; cx++) {
+    const x = (cx + 0.5) / CELLS * 1024;
+    if (x < p.left || x >= p.right) continue;
+    const along = (x - p.left) / (p.right - p.left), low = p.lowLeft + (p.lowRight - p.lowLeft) * along, high = p.highLeft + (p.highRight - p.highLeft) * along;
+    for (let cy = 0; cy < CELLS; cy++) { const y = (cy + 0.5) / CELLS * 1024; if (y >= low && y < high) cells[cy * CELLS + cx] = p.ink + 1; }
+  }
+  return cells;
+}
+const apart = (a, b) => a.reduce((other, ink, i) => other + (ink !== b[i]), 0) / a.length;
+const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 18, 13], WAITING_FOR_THE_SHEET = { drive: 9, shorten: 31 };
+const pictures = Array.from({ length: KINDS - 1 }, (_, i) => ({ kind: i + 1, points: values.map((v) => JSON.stringify(signOf(i + 1, v, 0))), at: values.map((v) => seen(signOf(i + 1, v, 0))) }));
+
+check('every step of every control changes its picture', pictures.filter((p) => !IN_PLACES.includes(p.kind) && !Object.values(WAITING_FOR_THE_SHEET).includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
+check('two different controls never look alike', pictures.flatMap((a, i) => pictures.slice(i + 1).flatMap((b) => a.at.flatMap((x, n) => (values[n] > 0.15 && apart(x, b.at[n]) < LEAST_APART ? ['pictures ' + a.kind + ' and ' + b.kind + ' at ' + values[n].toFixed(2)] : [])))));
+check('every picture the table names can be drawn', holds.flatMap((h) => h.dials.filter((d) => d.picture && !canDraw(d.picture)).map((d) => h.name + ' ' + d.name)));
+check('no picture stands twice in a hold', holds.flatMap((h) => { const drawn = h.dials.map((d) => d.picture).filter(Boolean); return new Set(drawn).size === drawn.length ? [] : [h.name]; }));
+check('a resting place has a line of its own', holds.flatMap((h) => h.dials.filter((d) => h.returns && d.picture && !ghostOf(d.picture, 0.5, 8).length).map((d) => h.name + ' ' + d.name)));
+check('a move shows its curve and the running place', apart(seen(moveOf(Array.from({ length: 32 }, (_, i) => i / 31), 0.2)), seen(moveOf(Array(32).fill(0.5), 0.8))) > LEAST_APART && VOLUME_KINDS.length === DIAL_COUNT ? [] : ['the same picture']);
+
+const SIZES = [[370, 480], [430, 260], [760, 560], [820, 700]], still = Array(DIAL_COUNT).fill(0);
+const views = panels.flatMap((p) => p.views.map((v) => ({ name: p.name + ' page ' + v.page, panel: p, ...v })));
+const overlap = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+const wrongTiles = [], lost = [];
+for (const view of views) for (const [w, h] of SIZES) {
+  const places = dialPlaces(view, w), wired = [...new Set(view.controls.filter((c) => c[5] === 'd').map((c) => c[6]))];
+  for (const dial of wired) if (wired.length >= 4 && !places.at[dial]) lost.push(view.name + ' dial ' + (dial + 1));
+  for (const growth of [still, ...places.at.flatMap((p, i) => (p ? [still.map((_, k) => (k === i ? 1 : 0))] : []))]) {
+    const tiles = still.map((_, i) => tileAt(places, i, growth, { x: 0, y: 0, w, h })).filter((t) => t && t.alpha > 0.02);
+    if (tiles.some((t) => t.x < -0.5 || t.y < -0.5 || t.x + t.w > w + 0.5 || t.y + t.h > h + 0.5) || tiles.some((a, i) => tiles.slice(i + 1).some((b) => overlap(a, b)))) wrongTiles.push(view.name + ' ' + w + 'x' + h + ' grown ' + growth.indexOf(1));
+    const grown = growth.indexOf(1);
+    if (grown >= 0 && tileAt(places, grown, growth, { x: 0, y: 0, w, h }).w < w - 1) wrongTiles.push(view.name + ' dial ' + (grown + 1) + ' does not grow');
+  }
+}
+check('every dial of every controller has its place while something is held', lost);
+check('no two dials cover each other, at rest or grown', wrongTiles);
+
+const reached = new Set();
+for (const view of views) for (const hold of holds) if (view.controls.some((c) => c[5] === 'n' && c[6] === hold.button)) {
+  const places = dialPlaces(view, 370);
+  hold.dials.forEach((d, i) => { if (d.picture && places.at[i]) reached.add(hold.name + '/' + i); });
+}
+check('from rest every hold and each of its dials is found on the instrument picture', holds.flatMap((h) => h.dials.flatMap((d, i) => (d.picture && !reached.has(h.name + '/' + i) ? [h.name + ' ' + d.name] : []))));
+const roomsApart = [{ loop: true, sum: false }, { loop: false, sum: true }, { loop: false, sum: false }].flatMap((what) => SIZES.filter(([w, h]) => { const r = stageRooms(w, h, what); return r.sum.h > r.dials.y + 0.5 || (what.loop && (r.dials.y + r.dials.h > r.curve.y || r.grown.h > r.curve.y)) || r.dials.y + r.dials.h > h + 0.5; }).map(String));
+check('the pictures of a hold and the curve of its loop share the screen', roomsApart);
+const board = { left: 0, top: 0, right: 390, bottom: 700 };
+check('a hold gets the larger room and leaves the instrument picture free', [[[{ left: 0, top: 500, right: 390, bottom: 700 }], 500], [[], 700]].filter(([kept, high]) => { const r = roomFor(board, kept); return r.top !== 0 || r.bottom !== high; }).map(String));
+process.exit(failures ? 1 : 0);

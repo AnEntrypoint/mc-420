@@ -112,7 +112,7 @@ nav a[aria-current] { color: var(--text); font-weight: 650; box-shadow: inset 0 
 .loop[data-state=paused] { box-shadow: inset 0 0 0 1px var(--yellow); }
 .loop[data-state=paused] .loop-bar { background: #4a3a12; }
 .loop[data-state=recording] { background: var(--red); color: var(--ground); }
-.loop[data-state=recording] .loop-size { color: var(--ground); }
+.loop[data-state=recording] .loop-size { color: var(--ground); font-size: clamp(1.4rem, 7vmin, 3rem); line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
 .loop[data-state=empty] { color: var(--soft); }
 .dials { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; min-height: 0; min-width: 0; container-type: size; }
 .dial-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
@@ -129,8 +129,6 @@ nav a[aria-current] { color: var(--text); font-weight: 650; box-shadow: inset 0 
 .dial.down .value { stroke: var(--yellow); }
 .dial-amount { font-variant-numeric: tabular-nums; font-weight: 650; }
 .dial-name { font-size: .82rem; line-height: 1.2; text-align: center; color: var(--soft); min-height: 1.2em; }
-.dial.repeats:not(.down) .value { stroke: var(--green); }
-.dial.repeats .dial-name::before { content: '\21BB\A0'; color: var(--green); }
 .dial.unused { opacity: .35; }
 @container (min-aspect-ratio: 5 / 2) { .dial-row { grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); } }
 @container (max-width: 380px) { .chips .pad { padding: 4px 9px; } }
@@ -139,6 +137,34 @@ nav a[aria-current] { color: var(--text); font-weight: 650; box-shadow: inset 0 
 .key { position: absolute; top: 0; bottom: 0; background: #dcd8ca; border-right: 2px solid var(--ground); border-radius: 0 0 5px 5px; color: #55564c; font-style: normal; font-size: .75rem; display: grid; place-items: end center; padding-bottom: 6px; }
 .key.black { bottom: 38%; background: #1d1f1a; z-index: 1; }
 .key.down { background: var(--yellow); }
+.mirror { display: grid; align-items: end; container-type: size; min-height: 0; min-width: 0; }
+.mirror-panel { position: relative; height: min(100cqh, 130cqw / var(--shape)); }
+.mirror-panel > * { position: absolute; margin: 0; }
+.mirror-pad, .mirror-dial, .mirror-idle { border: 2px solid var(--ground); border-radius: 6px; background-clip: padding-box; min-height: 0; padding: 0; }
+.mirror-pad[data-target=true] { box-shadow: inset 0 0 0 3px var(--held); }
+.mirror-fill { position: absolute; inset: 0; background: currentColor; opacity: .35; transform: scaleY(0); transform-origin: bottom; }
+.mirror-pad[data-led=green] .mirror-fill { background: var(--green); opacity: .7; }
+.mirror-pad[data-led=yellow] .mirror-fill { background: var(--yellow); opacity: .7; }
+.mirror-pad.btn { border-radius: 12px; }
+.mirror-pad.door { background-color: color-mix(in srgb, var(--door) 45%, var(--ground)); box-shadow: inset 0 0 0 2px var(--door); }
+.mirror-pad[data-pressed=true] { background-color: var(--text); }
+.mirror-pad.door.down { filter: none; }
+.mirror-pad.door[data-pressed=true] { background-color: var(--door); }
+.mirror-idle { background: #11130f; background-clip: padding-box; }
+.mirror-dial { overflow: hidden; background: #11130f; background-clip: padding-box; touch-action: none; cursor: ns-resize; }
+.mirror-dial.knobs { border-radius: 50%; }
+.mirror-dial i { display: block; height: 100%; background: var(--held, var(--soft)); transform: scaleY(0); transform-origin: bottom; }
+.mirror-dial[data-works=true] { background-color: var(--line); }
+.mirror-dial[data-works=false] i { background: none; }
+.mirror-keys { border-top: 2px solid var(--ground); }
+.mirror-key { position: absolute; top: 0; bottom: 0; background: #8d8b80; border-right: 1px solid var(--ground); border-radius: 0 0 3px 3px; touch-action: none; }
+.mirror-key.black { bottom: 40%; background: #1d1f1a; z-index: 1; }
+.mirror-keys[data-lent=true] .mirror-key:not(.black) { background: var(--held); }
+.mirror-key[data-pressed=true], .mirror-key.down { background: var(--yellow) !important; }
+.hold-stage { position: fixed; z-index: 4; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); background: var(--ground); padding: max(6px, env(safe-area-inset-top)) 10px 6px; user-select: none; -webkit-user-select: none; }
+.hold-title { font-size: clamp(1.8rem, 11vmin, 4.4rem); line-height: 1.05; font-weight: 750; color: var(--door); }
+.hold-canvas { width: 100%; height: 100%; min-height: 0; touch-action: none; cursor: ns-resize; }
+.gives-way { visibility: hidden; }
 .saved { display: grid; gap: var(--gap); align-content: start; overflow: auto; }
 .pad.wide { min-height: 48px; touch-action: manipulation; }
 .beat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; }
@@ -215,6 +241,7 @@ body[data-view=welcome] { place-items: center; grid-template: 1fr / 1fr; }
 .welcome .main { width: 100%; min-height: 54px; margin-top: 10px; }
 .address { font-size: 1.7rem; font-weight: 700; }
 @media (max-width: 599px) {
+  .holding nav, .holding .page-tabs { visibility: hidden; }
   .setting { flex-wrap: wrap; }
   .setting:has(> .switch) { flex-wrap: nowrap; }
   .meter { grid-template-columns: 6rem minmax(0, 1fr) 4.6rem; }

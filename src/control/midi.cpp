@@ -697,17 +697,41 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         deliverThem();
         pressedFrom = PortalApprover::Hand;
     };
+    auto turnsADial = [](const MidiMsg& m) {
+        return m.type == kControlChange && (dialTurnOf(m).set != DialSet::None || std::find(std::begin(kFxKnobCcNumbers), std::end(kFxKnobCcNumbers), (int)m.d1) != std::end(kFxKnobCcNumbers));
+    };
+    auto showHandTurn = [&](int dial) { if (grid.heldRow() && dial >= 0) portal.handTurned((uint8_t)dial); };
     auto dispatch = [&](const MidiMsg& msg) {
+        if (isNoteType(msg.type)) portal.notePressed(msg.channel, msg.d1, messagePressed(msg));
         if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadGateMod, pressedFrom)) { fullRefreshOwed = true; return; }
         if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
+        if (turnsADial(msg)) showHandTurn(grid.heldDialTurnedLast());
     };
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
         grid.fadersAreOf(source);
         deliverInput(edges, grid, source, msg, lane, nowMs(), dispatch);
+    };
+    const ControllerProfile* lastPlayedOn = nullptr;
+    auto publishShownSurface = [&]() {
+        const ControllerSurface* shown = nullptr;
+        auto offer = [&](const ControllerSurface* logic) { if (logic && (!shown || &logic->profile() == lastPlayedOn)) shown = logic; };
+        for (const auto& s : surfaces) if (s->in) offer(s->logic.get());
+        for (const BleSurface& b : bleSurfaces) offer(b.logic.get());
+        const auto* const found = std::find_if(std::begin(kProfiles), std::end(kProfiles), [shown](const ControllerProfile& p) { return shown && &p == &shown->profile(); });
+        portal.publishSurface(found == std::end(kProfiles) ? kPortalNoSurface : (uint8_t)(found - std::begin(kProfiles)), shown ? (uint8_t)shown->page() : 0);
+    };
+    auto publishShownHold = [&]() {
+        const HoldRow* const row = grid.heldRow();
+        uint8_t there = 0;
+        for (int d = 0; row && d < kPortalDials; d++) {
+            if (MomentaryDials::there(*row, d, ps)) there |= (uint8_t)(1u << d);
+            portal.publishRest(d, grid.heldDialRest(d, ps));
+        }
+        portal.publishHold(row ? (uint8_t)(row - kHoldTable) : kPortalNoHold, there);
     };
     DeliberateClear deliberateClear;
     auto bringToBase = [&](int source, const MidiMsg& aimed) {
@@ -728,6 +752,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     auto takeOne = [&](OwnSequencerGuard& guard, ControllerSurface& logic, LoneTap& shiftTap, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
         logic.hears(received);
+        lastPlayedOn = &logic.profile();
         guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
             currentPressMicros() = pressedAt;
             MidiMsg mapped[ControllerSurface::kMaxOut];
@@ -996,6 +1021,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 portalSource = openForPlayersWithoutACable();
             } else if (c.kind == PortalControl::Kind::Dial) {
                 grid.setDial(c.bytes[0], (float)c.dial / 65535.0f, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+                showHandTurn(c.bytes[0]);
                 fullRefreshOwed = true;
             } else {
                 withoutHands([&] { deliver(portalSource, MidiMsg{ (uint8_t)(c.bytes[0] & 0xF0), (uint8_t)(c.bytes[0] & 0x0F), c.bytes[1], c.bytes[2] }); });
@@ -1005,6 +1031,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int d = 0; d < kPortalDials; d++) portal.publishDial(d, grid.dialValue(d, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
         uint8_t controllers = (uint8_t)surfaces.size();
         for (const BleSurface& b : bleSurfaces) if (b.logic) controllers++;
+        publishShownSurface();
+        publishShownHold();
         portal.publishMoves(grid.dialsWithAMove());
         portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
     };

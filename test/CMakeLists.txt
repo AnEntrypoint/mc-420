@@ -640,6 +640,10 @@ mkdir -p "$T/controllers"
 "$<TARGET_FILE:controller_site>" "$T/controllers"
 diff -r docs/controllers "$T/controllers"
 ]==])
+  aloop_check("web/panels.json holds the controllers and holds of the tables" [==[
+"$<TARGET_FILE:controller_site>" --panels > "$T/panels.json"
+diff -u web/panels.json "$T/panels.json"
+]==])
   aloop_check("The MIDI loop and clock compile against ALSA with every profile" [==[
 for f in midi midi_clock; do g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -I src/control -I src src/control/$f.cpp; done
 ]==])

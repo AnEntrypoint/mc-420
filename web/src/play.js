@@ -4,29 +4,31 @@ import { BLOCKS } from './blocks.js';
 import { eachDraw, press, release, releaseAll, setSustain, holdable } from './surface.js';
 import { NOTE } from './catalog.js';
 import { el, sheet, toast, trouble } from './dom.js';
+import { holdStage, instrumentReady } from './mirror.js';
+import { roomFor } from './places.js';
 
 const block = (id, w, h) => ({ id, w, h });
 const STANDARD = {
   phone: [
-    { name: 'Loops', blocks: [block('transport', 12, 3), block('loops', 12, 9)] },
-    { name: 'Sound', blocks: [block('dials', 12, 7), block('modes', 12, 5)] },
+    { name: 'Loops', blocks: [block('loops', 12, 8), block('mirror', 12, 4)] },
+    { name: 'Sound', blocks: [block('dials', 12, 5), block('modes', 12, 4), block('transport', 12, 3)] },
     { name: 'Keys', blocks: [block('drums', 12, 7), block('keys', 12, 5)] },
     { name: 'Set', blocks: [block('arrangements', 12, 5), block('sampler', 12, 2), block('time', 12, 2), block('saved', 12, 3)] },
   ],
   phoneWide: [
-    { name: 'Loops', blocks: [block('loops', 8, 12), block('transport', 4, 12)] },
-    { name: 'Sound', blocks: [block('dials', 8, 12), block('modes', 4, 12)] },
+    { name: 'Loops', blocks: [block('mirror', 12, 12)] },
+    { name: 'Sound', blocks: [block('dials', 8, 8), block('modes', 4, 8), block('transport', 12, 4)] },
     { name: 'Keys', blocks: [block('keys', 12, 12)] },
     { name: 'Drums', blocks: [block('drums', 8, 12), block('sampler', 4, 5), block('time', 4, 7)] },
     { name: 'Set', blocks: [block('arrangements', 6, 12), block('saved', 6, 12)] },
   ],
   tablet: [
-    { name: 'Loops', blocks: [block('transport', 12, 2), block('loops', 8, 6), block('arrangements', 4, 6), block('dials', 12, 4)] },
+    { name: 'Loops', blocks: [block('transport', 12, 2), block('loops', 8, 6), block('arrangements', 4, 6), block('mirror', 12, 4)] },
     { name: 'Play', blocks: [block('drums', 6, 7), block('modes', 6, 3), block('time', 6, 2), block('sampler', 6, 2), block('keys', 12, 5)] },
     { name: 'Set', blocks: [block('saved', 6, 12), block('beat', 6, 4), block('grid', 6, 8)] },
   ],
   laptop: [
-    { name: 'Everything', blocks: [block('loops', 5, 7), block('arrangements', 2, 7), block('dials', 5, 4), block('modes', 5, 3), block('transport', 7, 2), block('sampler', 2, 2), block('time', 3, 2), block('drums', 4, 3), block('keys', 8, 3)] },
+    { name: 'Everything', blocks: [block('loops', 5, 7), block('dials', 7, 4), block('arrangements', 2, 3), block('modes', 5, 3), block('mirror', 5, 5), block('transport', 7, 2), block('drums', 3, 3), block('keys', 4, 3)] },
     { name: 'Loops', blocks: [block('loops', 9, 10), block('saved', 3, 10), block('transport', 12, 2)] },
     { name: 'Keys', blocks: [block('dials', 12, 4), block('drums', 4, 8), block('keys', 8, 8)] },
   ],
@@ -71,7 +73,7 @@ export function computerKeys() {
 export function playView() {
   let shape = shapeNow(), page = 0, live = [], editing = false, chosen = -1;
   const tabs = el('div.page-tabs', { role: 'tablist' }), board = el('div.board');
-  const bar = el('div.edit-bar', { hidden: true }), root = el('section.play', {}, board, bar, tabs);
+  const bar = el('div.edit-bar', { hidden: true }), stage = holdStage(), root = el('section.play', {}, board, bar, tabs, stage.node);
   const pages = () => pagesOf(shape);
   const own = () => { if (!usable(mine[shape])) mine[shape] = copy(STANDARD[shape]); return mine[shape]; };
 
@@ -167,16 +169,33 @@ export function playView() {
     if (frame.arrived) for (const b of live) b.frame?.();
   }
 
-  const resized = () => { const now = shapeNow(); if (now !== shape) { shape = now; page = 0; build(); } };
+  function giveRoom() {
+    const holding = stage.holding() !== null;
+    document.body.classList.toggle('holding', holding);
+    const stays = (id) => id === 'mirror' || (id === 'loops' && shape === 'laptop');
+    const kept = [...board.children].filter((node, at) => node.classList.contains('block') && stays(pages()[page].blocks[at].id));
+    for (const node of board.children) node.classList.toggle('gives-way', holding && !kept.includes(node));
+    if (!holding) return;
+    const area = board.getBoundingClientRect(), whole = { left: 0, top: shape === 'phone' ? 0 : area.top, right: area.right, bottom: area.bottom };
+    if (shape !== 'phone') whole.left = area.left;
+    const room = roomFor(whole, kept.map((node) => node.getBoundingClientRect()));
+    for (const [key, value] of Object.entries({ left: room.left, top: room.top, width: room.right - room.left, height: room.bottom - room.top })) stage.node.style[key] = value + 'px';
+  }
+  const onFrame = () => { if (stage.frame()) giveRoom(); for (const b of live) b.frame?.(); };
+
+  const resized = () => { const now = shapeNow(); if (now !== shape) { shape = now; page = 0; build(); } giveRoom(); };
   addEventListener('resize', resized);
   const stops = [
-    on('frame', () => { for (const b of live) b.frame?.(); }),
+    on('frame', onFrame),
     on('access', () => fetchLayouts().then((changed) => { if (changed) build(); }).catch(() => null)),
-    eachDraw((beat) => { for (const b of live) b.draw?.(beat); }),
+    eachDraw((beat) => { stage.draw(beat); if (!document.body.classList.contains('holding') || shape === 'laptop') for (const b of live) b.draw?.(beat); }),
     () => removeEventListener('resize', resized),
-    () => document.body.classList.remove('editing'),
+    () => document.body.classList.remove('editing', 'holding'),
+    () => stage.stop(),
   ];
   build();
+  globalThis.mc420.stage = stage;
+  instrumentReady.then(() => { if (frame.arrived) onFrame(); });
   fetchLayouts().then((changed) => { if (changed) build(); }).catch(() => null);
   return { node: root, stop() { stopBlocks(); stops.forEach((s) => s()); } };
 }

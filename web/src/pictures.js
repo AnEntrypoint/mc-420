@@ -1,0 +1,41 @@
+export const MOVE_POINTS = 32, ONE = 1024;
+export const INK = { held: 0, plain: 1, shade: 2, soon: 3 };
+const PIECE_BYTES = 14, PLAIN = '#f4efff', SHADE = '#2a2836', GHOST = '#8c86a0', KINDS = 34;
+export const VOLUME_KINDS = [24, 6, 28, 29, 30, 31, 32, 33];
+
+let drawn = null;
+export const useSigns = async (bytes) => { drawn = (await WebAssembly.instantiate(bytes)).instance.exports; };
+export const signsReady = () => drawn !== null;
+export const canDraw = (kind) => kind > 0 && kind < KINDS;
+const scaled = (v) => Math.round(v * ONE);
+
+function piecesOf(count) {
+  const all = new Int16Array(drawn.memory.buffer, drawn.pieces(), count * PIECE_BYTES / 2);
+  return Array.from({ length: count }, (_, i) => { const [left, right, lowLeft, highLeft, lowRight, highRight, ink] = all.subarray(i * 7, i * 7 + 7); return { left, right, lowLeft, highLeft, lowRight, highRight, ink: ink & 255 }; });
+}
+const give = (values) => new Int16Array(drawn.memory.buffer, drawn.values(), values.length).set(values.map(scaled));
+export const signOf = (kind, v, beat) => piecesOf(drawn.sign(kind, scaled(v), Math.floor(beat * ONE)));
+export const ghostOf = (kind, v, thin) => piecesOf(drawn.ghost(kind, scaled(v), thin));
+export const volumesOf = (values, bar) => { give(values); return piecesOf(drawn.volumes(Math.floor(bar * ONE))); };
+export const moveOf = (values, place) => { give(values); return piecesOf(drawn.move(scaled(place), 0, MOVE_POINTS)); };
+
+const channels = (colour) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+const mixed = (from, to, share) => { const a = channels(from), b = channels(to); return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * share).toString(16).padStart(2, '0')).join(''); };
+export function paint(ink, pieces, { x, y, w, h }, colour, alpha = 1) {
+  const sharp = ink.getTransform().a, whole = (v) => Math.round(v * sharp) / sharp;
+  const colours = [colour, PLAIN, SHADE, mixed(SHADE, colour, 18 / 32)];
+  ink.globalAlpha = alpha;
+  for (const p of pieces) {
+    const left = whole(x + p.left * w / ONE), right = Math.max(left + 1, whole(x + p.right * w / ONE)), at = (v) => y + h - v * h / ONE;
+    ink.fillStyle = colours[p.ink];
+    ink.beginPath();
+    ink.moveTo(left, at(p.lowLeft));
+    ink.lineTo(left, at(p.highLeft));
+    ink.lineTo(right, at(p.highRight));
+    ink.lineTo(right, at(p.lowRight));
+    ink.closePath();
+    ink.fill();
+  }
+  ink.globalAlpha = 1;
+}
+export const paintGhost = (ink, kind, rest, area, alpha) => paint(ink, ghostOf(kind, rest, Math.ceil(2 * ONE / area.h)), area, GHOST, alpha);
