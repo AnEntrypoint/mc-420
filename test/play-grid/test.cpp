@@ -108,6 +108,7 @@ struct Desk {
     Desk() {
         bindControls(*params, shippedControls(), {}, slotOfKey.data());
         ApcGrid::bindAll(*params);
+        bindInputLevels(*params);
         grid = std::make_unique<ApcGrid>();
         g_testSampler = sampler.get();
         via = &audio;
@@ -1468,6 +1469,69 @@ void runawayFeedbackNeverComesBackByItself() {
     check(d.params->get("fx/feedback") < 0.95f, "undo brings feedback back only as far as it stays calm");
 }
 
+void anInputPadHeldLevelsItsInput() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const auto level = [&](int input) { return d.grid->inputLevel(input, ps); };
+    const auto knob = [&](int value) { d.send(kControlChange, 0, 48, value); };
+    const bool first = d.grid->inputRecordable(0), second = d.grid->inputRecordable(1);
+    d.tap(14);
+    check(d.grid->inputRecordable(0) == !first && level(0) == 0.5f, "a tap on an input's pad switches it, on the press");
+    d.tap(14);
+    knob(64);
+    const float standing = ps.get("fx/reverb");
+    d.down(14);
+    check(d.grid->inputRecordable(0) == !first, "a press switches at once");
+    knob(74);
+    check(d.grid->inputRecordable(0) == first && level(0) > 0.5f && level(1) == 0.5f, "a knob turned while it is held puts the switch back and moves that input's level");
+    check(ps.get("fx/reverb") == standing, "the knob's own dial stays");
+    knob(54);
+    check(level(0) == 0.5f, "on the way past the middle it stands at 0 dB");
+    knob(44);
+    check(level(0) < 0.5f, "and goes on from there");
+    d.up(14);
+    check(d.grid->inputRecordable(0) == first, "letting go changes nothing more");
+    const float kept = level(0);
+    knob(60);
+    check(level(0) == kept && ps.get("fx/reverb") != standing, "then the knob is its own dial again");
+    d.down(14);
+    d.down(22);
+    d.grid->turnPlayedDial(0, 0.1f, ps, nullptr, nullptr);
+    check(level(0) > kept && level(1) == 0.6f, "both held: both levels move, also from endless knobs");
+    d.up(14);
+    d.up(22);
+    check(d.grid->inputRecordable(0) == first && d.grid->inputRecordable(1) == second, "and both switches are as before");
+
+    d.tap(kApcLooperNote(0));
+    d.down(14);
+    check(d.grid->inputRecordable(0) == first, "while a take runs the press does not switch");
+    knob(90);
+    d.up(14);
+    check(d.grid->inputRecordable(0) == first && level(0) > kept, "a turn moves only the level: no hole in the take");
+    d.tap(14);
+    check(d.grid->inputRecordable(0) == !first, "a tap switches when it is let go");
+    d.tap(14);
+    d.wait(1500);
+    d.tap(kApcLooperNote(0));
+    d.wait(1500);
+
+    d.down(14);
+    d.closeSource();
+    knob(30);
+    const float lost = level(0);
+    knob(100);
+    check(level(0) == lost, "a controller pulled out lets go of the input");
+    if (d.grid->inputRecordable(0) != first) d.tap(14);
+    d.grid->onClearAll(d.ms(), true, ps, nullptr, d.via);
+    d.wait(2500);
+    d.grid->onClearAll(d.ms(), false, ps, nullptr, d.via);
+    check(level(0) == lost && level(1) == 0.6f, "CLEAR ALL leaves the levels");
+    d.grid->everythingToBase(ps, d.sampler.get(), nullptr);
+    check(level(0) == 0.5f && level(1) == 0.5f, "back to base puts them at 0 dB");
+    d.grid->onUndo(ps, nullptr, d.via);
+    check(level(0) == lost && level(1) == 0.6f, "and its undo brings them back");
+}
+
 void twoControllersOnOneLowKeyHoldEachForItself() {
     Desk d;
     ParamStore& ps = *d.params;
@@ -1859,6 +1923,22 @@ void oneKeyPlaysAChord() {
     check(d.soundOf(72) == std::set<int>({ 72 }), "a drum is never a chord");
     d.choose(48);
     check(!d.grid->harmony().chordIsOn() && d.soundOf(65) == std::set<int>({ 65 }), "the same key again switches the chord off");
+}
+
+void backToBaseSwitchesChordAndScaleOff() {
+    Player d;
+    d.choose(48);
+    d.chooseOnTheSecondTap(50);
+    const float before = d.params->get("cmd/key_harmony");
+    check(d.grid->harmony().chordIsOn() && d.grid->harmony().scaleIsOn(), "chord and scale are on");
+    d.grid->onClearAll(d.ms(), true, *d.params, nullptr, d.via);
+    d.wait(2500);
+    d.grid->onClearAll(d.ms(), false, *d.params, nullptr, d.via);
+    check(d.params->get("cmd/key_harmony") == before, "CLEAR ALL leaves them on");
+    d.grid->everythingToBase(*d.params, d.sampler.get(), nullptr);
+    check(!d.grid->harmony().isOn() && d.params->get("cmd/key_harmony") == KeyHarmony().packed(), "back to base switches both off, as after power-on");
+    d.grid->onUndo(*d.params, nullptr, d.via);
+    check(d.params->get("cmd/key_harmony") == before && d.grid->harmony().root() == 2, "its undo brings both back, with the root");
 }
 
 void aWrongKeySoundsAsTheNextRightOneBelow() {
@@ -2290,6 +2370,8 @@ int main() {
     runawayFeedbackNeverComesBackByItself();
     aMomentLastsUntilTheLastLetsGo();
     twoControllersOnOneLowKeyHoldEachForItself();
+    anInputPadHeldLevelsItsInput();
+    backToBaseSwitchesChordAndScaleOff();
     noteRepeatLastsAsLongAsTheFinger();
     undoTakesATakeAndThePadBringsItBack();
     theNextLengthAndTheEraseAreSeen();

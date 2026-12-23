@@ -75,7 +75,7 @@ A running take that was thrown away is gone.
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
 | a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
-| back to base (SHIFT + DUB held for 1 s) | every effect dial and every caught move | the next back to base |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial, every caught move, the keys' chord and scale, and the level of both inputs | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -239,6 +239,8 @@ Pads 14 (input 1, the beeper) and 22 (input 2) sit immediately left of the beat 
 
 - **processed and looped** (recordable): the input goes through the input effects and into the take;
 - **passthrough-only**: the input is unprocessed, not recorded, and monitored to master and cue.
+
+**Its level: hold the pad and turn any knob.** The middle is 0 dB, the right end +12 dB, the left end silence, and a knob on its way past the middle stands at 0 dB for one step. With both pads held both move. The switch acts on the press, and the first turn puts it back; while a take is running it waits for the release and stays away if a knob was turned, so no hole gets into the take. A loop holds the level that was heard. Both inputs are at 0 dB after every start and after back to base, whose undo brings the levels back. CLEAR ALL and saved performances leave them alone.
 
 The mode is written to `/run/aloop/input_modes`, so it survives a service restart. At boot it comes from `[inputs]` `input1_mode` and `input2_mode` in `/etc/aloop.conf`, so it survives a reboot. CLEAR_ALL keeps the current mode. Telemetry reports `input_recordable` and `fx_bank`.
 

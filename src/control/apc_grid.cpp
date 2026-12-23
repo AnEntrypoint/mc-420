@@ -602,7 +602,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
 
     for (int c = 0; c < kApcInputRouteCount; c++) {
         if (note == kApcInputRoutePadNotes[c]) {
-            onInputRoutePadPress(c, ps);
+            onInputPad(c, true, ps);
             return;
         }
     }
@@ -729,7 +729,12 @@ void ApcGrid::modeVisitEnds() {
     m_modeVisit = {};
 }
 
-void ApcGrid::onPadRelease(int note, unsigned, ParamStore&, LinkBridge*, AudioThread*) {
+void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge*, AudioThread*) {
+    for (int c = 0; c < kApcInputRouteCount; c++) {
+        if (note != kApcInputRoutePadNotes[c]) continue;
+        onInputPad(c, false, ps);
+        return;
+    }
     visitEnds(note);
     if (note == kApcPlayModePadNote) modeVisitEnds();
     if (note == kApcParametersPadNote) m_harmonyHold = {};
@@ -919,6 +924,7 @@ void ApcGrid::abandonGestures(unsigned) {
     m_pressedStation.reset();
     m_dubHeldSince.reset();
     m_adjustedLoop = -1;
+    for (InputPad& pad : m_inputPads) pad = {};
 }
 
 unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
@@ -1678,6 +1684,7 @@ void ApcGrid::undoNewest(bool withThrownTakes, ParamStore& ps, LinkBridge* link,
                         m_moves.drop(soundLane((SoundBank)bank, dial));
                     }
             m_moves.restoreFreed();
+            restoreKeysAndInputs(ps);
             break;
         case UndoKind::CaughtMove:
             m_moves.undo([&](int lane, float v) { applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, audio ? audio->homeFx() : nullptr); });
@@ -2433,6 +2440,7 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     const int lastRaw = places.knobs[(size_t)knobIdx];
     places.knobs[(size_t)knobIdx] = data2;
     if (lastRaw < 0 && places.firstMoveIsOnlyAPlace) return;
+    if (adjustsHeldInputs([&](float level) { return takeoverKnobValue(level, lastRaw, data2); }, ps)) return;
     if (dialChoosesScale(knobIdx)) {
         chooseScale(takeoverKnobValue(m_harmony.scaleDial(), lastRaw, data2), ps);
         return;
@@ -2467,6 +2475,7 @@ int ApcGrid::dialPage() const {
 }
 
 float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (heldInput() >= 0) return inputLevel(heldInput(), ps);
     if (dialChoosesScale(dial)) return m_harmony.scaleDial();
     return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
 }
@@ -2474,6 +2483,7 @@ float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* ho
 void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (dial < 0 || dial >= kFxKnobCount) return;
     const float v = std::clamp(v01, 0.0f, 1.0f);
+    if (adjustsHeldInputs([v](float) { return v; }, ps)) return;
     if (dialChoosesScale(dial)) {
         chooseScale(v, ps);
         return;
@@ -2654,8 +2664,8 @@ void ApcGrid::onStageSwitch(int which, ParamStore& ps) {
             setParam(ps, GridParam::GateMode, (float)m_gateMode);
             return;
         case StageSwitch::Quantise: onQuantModePadPress(ps); return;
-        case StageSwitch::Input1: onInputRoutePadPress(0, ps); return;
-        case StageSwitch::Input2: onInputRoutePadPress(1, ps); return;
+        case StageSwitch::Input1: switchInputRoute(0, ps); return;
+        case StageSwitch::Input2: switchInputRoute(1, ps); return;
     }
 }
 
@@ -2882,7 +2892,7 @@ bool ApcGrid::stationSounds(FxBank station) const {
 }
 
 void ApcGrid::turnPlayedDial(int dial, float by, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    if (dial < 0 || dial >= kPlayedDials || adjustsHeldLoop(by, ps)) return;
+    if (dial < 0 || dial >= kPlayedDials || adjustsHeldInputs([by](float level) { return level + by; }, ps) || adjustsHeldLoop(by, ps)) return;
     if (m_heldPage >= 0) {
         m_holdWasUsed = true;
         turnPageDial(m_heldPage, dial, by, ps, sampler, homeFx);
@@ -2892,6 +2902,7 @@ void ApcGrid::turnPlayedDial(int dial, float by, ParamStore& ps, Sampler* sample
 }
 
 float ApcGrid::playedDialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (heldInput() >= 0) return inputLevel(heldInput(), ps);
     if (heldLoop() >= 0) return loopVolume(heldLoop(), ps);
     if (m_heldPage >= 0) return pageDialValue(m_heldPage, dial, ps, sampler, homeFx);
     return heldDialValue(SoundBank::Dub, dial, ps, sampler, homeFx);
@@ -2929,7 +2940,7 @@ float ApcGrid::stationDialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2H
 }
 
 void ApcGrid::turnStationDial(int dial, float by, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    if (adjustsHeldLoop(by, ps)) return;
+    if (adjustsHeldInputs([by](float level) { return level + by; }, ps) || adjustsHeldLoop(by, ps)) return;
     if (m_heldPage >= 0) m_holdWasUsed = true;
     turnPageDial(m_heldPage >= 0 ? m_heldPage : stationPage(), dial, by, ps, sampler, homeFx);
 }
@@ -2986,6 +2997,7 @@ void ApcGrid::followCaughtMoves(const BeatStand& now, ParamStore& ps, Sampler* s
 void ApcGrid::beginBaseUndo() {
     if (m_baseGestureHasUndo) return;
     for (auto& row : m_dialsBefore) for (DialBefore& d : row) d.known = false;
+    m_playersBefore = {};
     m_moves.beginFreeing();
     m_baseGestureHasUndo = true;
 }
@@ -3007,10 +3019,31 @@ void ApcGrid::everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx
             if (home.bank == bank && home.dial == dial) dialToBase(bank, dial, ps, sampler, homeFx);
         }
     m_cloudFollows = false;
+    keysAndInputsToBase(ps);
     hushSynth();
     beginBackToBase();
     refreshUndoAvailable();
     fprintf(stderr, "[dials] everything back to base\n");
+}
+
+void ApcGrid::keysAndInputsToBase(ParamStore& ps) {
+    const std::array<float, kApcInputRouteCount> levels{ inputLevel(0, ps), inputLevel(1, ps) };
+    const bool levelled = std::any_of(levels.begin(), levels.end(), [](float level) { return level != kInputLevelAtUnity; });
+    if (!m_harmony.isOn() && !levelled) return;
+    beginBaseUndo();
+    m_playersBefore = { true, m_harmony, levels };
+    m_harmony = {};
+    publishHarmony(ps);
+    for (const char* name : kInputLevelParams) ps.setByName(name, kInputLevelAtUnity);
+    noteUndoable(UndoKind::DialsToBase);
+}
+
+void ApcGrid::restoreKeysAndInputs(ParamStore& ps) {
+    if (!m_playersBefore.known) return;
+    m_harmony = m_playersBefore.harmony;
+    publishHarmony(ps);
+    for (int input = 0; input < kApcInputRouteCount; input++) ps.setByName(kInputLevelParams[input], m_playersBefore.levels[(size_t)input]);
+    m_playersBefore = {};
 }
 
 void ApcGrid::dialToBase(SoundBank bank, int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
@@ -3160,6 +3193,7 @@ bool ApcGrid::isEmpty() const {
 void ApcGrid::turnDialBy(int dial, int steps, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (dial < 0 || dial >= kFxKnobCount) return;
     TurnedDial& t = m_turnedDials[dial];
+    if (adjustsHeldInputs([steps](float level) { return level + (float)steps / 127.0f; }, ps)) return;
     const float shown = dialValue(dial, ps, sampler, homeFx);
     if (t.page != dialPage() || t.shown != shown) t.reached = shown;
     t.reached = std::clamp(t.reached + (float)steps / 127.0f, 0.0f, 1.0f);
@@ -3283,7 +3317,43 @@ void ApcGrid::onGateModRelease() {
     m_gateModHeld = false;
 }
 
-void ApcGrid::onInputRoutePadPress(int input, ParamStore& ps) {
+void ApcGrid::onInputPad(int input, bool down, ParamStore& ps) {
+    if (input < 0 || input >= kApcInputRouteCount) return;
+    InputPad& pad = m_inputPads[input];
+    if (down) {
+        pad = { true, soundGoesIntoATake(), false };
+        if (!pad.switchesOnRelease) switchInputRoute(input, ps);
+        return;
+    }
+    const bool switchesNow = pad.held && pad.switchesOnRelease && !pad.turned;
+    pad = {};
+    if (switchesNow) switchInputRoute(input, ps);
+}
+
+bool ApcGrid::soundGoesIntoATake() const { return std::any_of(std::begin(m_looperRecording), std::end(m_looperRecording), [](bool records) { return records; }); }
+
+int ApcGrid::heldInput() const {
+    for (int input = 0; input < kApcInputRouteCount; input++) if (m_inputPads[input].held) return input;
+    return -1;
+}
+
+float ApcGrid::inputLevel(int input, ParamStore& ps) const { return ps.get(kInputLevelParams[input], kInputLevelAtUnity); }
+
+bool ApcGrid::adjustsHeldInputs(const std::function<float(float)>& turned, ParamStore& ps) {
+    if (heldInput() < 0) return false;
+    for (int input = 0; input < kApcInputRouteCount; input++) {
+        InputPad& pad = m_inputPads[input];
+        if (!pad.held) continue;
+        if (!pad.turned && !pad.switchesOnRelease && !soundGoesIntoATake()) switchInputRoute(input, ps);
+        pad.turned = true;
+        const float before = inputLevel(input, ps), now = std::clamp(turned(before), 0.0f, 1.0f);
+        const bool crossesUnity = (before - kInputLevelAtUnity) * (now - kInputLevelAtUnity) < 0.0f;
+        ps.setByName(kInputLevelParams[input], crossesUnity ? kInputLevelAtUnity : now);
+    }
+    return true;
+}
+
+void ApcGrid::switchInputRoute(int input, ParamStore& ps) {
     if (input < 0 || input >= kApcInputRouteCount) return;
     const bool forced = inputsForcedRecordable(ko2DeviceMatchConfig(), audioDeviceConfig());
     m_inputRecordable[input] = toggledInputRecordable(m_inputRecordable[input], forced);

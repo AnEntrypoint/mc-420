@@ -69,6 +69,7 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
         grid.onEffectKey(msg.d1 - kMapEffectKeyFirstNote, !isRelease, ps, homeFx);
     } else if (!isRelease && msg.d1 == kMapDropTakeNote) grid.dropRunningTake(now, ps, link, audio);
     else if (!isRelease && within(msg.d1, kMapLoadFirstNote, kMapPlaces)) grid.loadPlace(msg.d1 - kMapLoadFirstNote);
+    else if (const int input = msg.d1 - kMapSwitchFirstNote - (int)StageSwitch::Input1; input >= 0 && input < kApcInputRouteCount) grid.onInputPad(input, !isRelease, ps);
     else if (!isRelease && within(msg.d1, kMapSwitchFirstNote, kStageSwitches)) grid.onStageSwitch(msg.d1 - kMapSwitchFirstNote, ps);
     return true;
 }
