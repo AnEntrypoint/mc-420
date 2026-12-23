@@ -1976,6 +1976,17 @@ void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2
     m_play.soundDialTurned(soundLane((SoundBank)page, dial), v);
 }
 
+void ApcGrid::turnDialBy(int dial, int steps, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (dial < 0 || dial >= kFxKnobCount) return;
+    TurnedDial& t = m_turnedDials[dial];
+    const float shown = dialValue(dial, ps, sampler, homeFx);
+    if (t.page != dialPage() || t.shown != shown) t.reached = shown;
+    t.reached = std::clamp(t.reached + (float)steps / 127.0f, 0.0f, 1.0f);
+    setDial(dial, t.reached, ps, sampler, homeFx);
+    t.page = dialPage();
+    t.shown = dialValue(dial, ps, sampler, homeFx);
+}
+
 void ApcGrid::followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     m_play.attach(sequencer);
     m_play.follow([&](int lane, float v) { applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, homeFx); });

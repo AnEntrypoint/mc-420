@@ -132,13 +132,14 @@ Rendered renderControl(const Device& d, const View& v, const Control& c) {
         const bool next = row->xform == Xform::PageNext;
         return { next ? "PAGE+" : "PAGE-", std::string(raw) + " -> " + (next ? "next" : "previous") + " page (cycles 1-" + std::to_string(pageCountOf(p)) + ")", Category::Internal };
     }
+    if (row->xform == Xform::PageHold) return { "PAGE " + std::to_string(row->outFirst), std::string(raw) + " -> page " + std::to_string(row->outFirst) + " while held", Category::Internal };
     if (row->xform == Xform::PageFader) return { "PADS", std::string(raw) + " -> pad page 1-" + std::to_string(row->outFirst) + " by position", Category::Internal };
     if (row->xform == Xform::OctaveDown || row->xform == Xform::OctaveUp) {
         const bool up = row->xform == Xform::OctaveUp;
         return { up ? "OCT+" : "OCT-", std::string(raw) + " -> octave " + (up ? "up" : "down") + " (grid keys)", Category::Internal };
     }
     const uint8_t d1 = row->outFixed ? row->outFirst : (uint8_t)(row->outFirst + k);
-    const std::string rel = (row->xform == Xform::Relative2s || row->xform == Xform::RelativeSigned || row->xform == Xform::RelativeOffset) ? " (endless)" : "";
+    const std::string rel = (row->xform == Xform::Relative2s || row->xform == Xform::RelativeSigned || row->xform == Xform::RelativeOffset || row->xform == Xform::EndlessAbsolute) ? " (endless)" : "";
     const std::string s = c.text.empty() ? apcShort(row->outType, row->outChannel, d1) : c.text + " " + apcShort(row->outType, row->outChannel, d1);
     return { s, std::string(raw) + " -> " + apcLabel(row->outType, row->outChannel, d1) + rel, apcCategory(row->outType, row->outChannel, d1) };
 }

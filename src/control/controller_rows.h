@@ -54,6 +54,9 @@ constexpr ProfileRow pageRow(uint8_t type, int8_t ch, uint8_t d1, uint8_t page, 
 constexpr ProfileRow pageFader(int8_t ch, uint8_t cc, uint8_t pages) {
     return rowOf(kControlChange, ch, cc, cc, kControlChange, 0, pages, true, Xform::PageFader, Led::None, cOff, 0);
 }
+constexpr ProfileRow pageWhileHeld(int8_t ch, uint8_t cc, uint8_t page) {
+    return rowOf(kControlChange, ch, cc, cc, kControlChange, 0, page, true, Xform::PageHold, Led::None, cOff, 0);
+}
 constexpr ProfileRow octaveRow(uint8_t type, int8_t ch, uint8_t d1, bool up, Led led = Led::Rgb, uint8_t idle = cCyan, uint8_t page = 0) {
     return rowOf(type, ch, d1, d1, type, 0, 0, true, up ? Xform::OctaveUp : Xform::OctaveDown, led, idle, page);
 }

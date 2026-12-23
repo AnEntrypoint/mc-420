@@ -58,6 +58,8 @@ inline constexpr ControllerProfile kProfiles[] = {
         "SMK-37 PRO and ELITE over USB and Bluetooth, factory preset: keys, knobs = FX slots, fader 4 picks what the pads do (drums, loopers 1-16, perform, arrange, sound)"),
     withItsOwnSequencer(makeProfile("M-VAVE SMK37 OPEN", "3654:7756", kSmk37OpenNames, 0, ALOOP_ROWS(kSmk37OpenRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "SMK-37 PRO and ELITE on M-VAVE's open firmware, over USB and Bluetooth: tracks 1 to 4 stay the keyboard's own; track 5 keys, wheels and pedal; the pads on track 8 loopers 1-16, 7 perform, 6 arrange, OCT + twice sound; faders of tracks 5-8 = FX slots 1-4")),
+    makeProfile("M-VAVE SMK-37 SMKSYNTH", "", "SMKSYNTH|Felucca", 0, ALOOP_ROWS(kSmkSynthRows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
+        "SMK-37 PRO and ELITE on the SMKSYNTH firmware in its MIDI MODE, over USB and Bluetooth, any unedited MAP: pads loopers 1-16; hold REPEAT perform, SEQ arrange, FX sound; CHORD = SHIFT; knobs = FX slots; keys, wheels, pedal"),
     makeProfile("LPD8", "09e8:0075", "LPD8|LPD8 MIDI", 0, ALOOP_ROWS(kLpd8Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,
         "pads loopers 1-8, knobs FX slots"),
     makeProfile("LPD8 mk2", "09e8:004c", "LPD8 mk2", 0, ALOOP_ROWS(kLpd8Mk2Rows), noLeds(), ALOOP_NONE, ALOOP_NONE, false, false,

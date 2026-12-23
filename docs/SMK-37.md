@@ -2,10 +2,83 @@
 
 M-VAVE SMK-37 PRO and ELITE, by USB or Bluetooth. The MC-420 recognises which firmware is on it by its name:
 
-- **SMK37 OPEN**, M-VAVE's open firmware: the next section.
+- **SMKSYNTH**, the free synth firmware: the next section.
+- **SMK37 OPEN**, M-VAVE's open firmware: [after that](#smk37-open).
 - **Factory firmware**, on its factory preset: [further down](#factory-firmware).
 
 Neither is checked on a real keyboard yet: the numbers come from the sources at the end.
+
+# SMKSYNTH
+
+In **SYNTH** it is its own instrument. In **MIDI MODE** it is silent and every knob, fader, pad, key and most buttons play the MC-420. All four MAPs work as they come: **nothing to edit.** Bluetooth only runs in MIDI MODE.
+
+## Switch it on and pair
+
+1. **GLOBE, 8 times**, short taps, until the screen says MODE.
+2. Turn **K1** right: MIDI. Press **PLAY**.
+3. **PATCH**, then **<** (left arrow). The screen says BLUETOOTH, READY TO PAIR.
+4. **First time only:** on the MC-420 hold the gate pad (bottom right of the grid) for 3 s; it blinks yellow. The portal page has the same button. Switch Bluetooth off on phones or computers that know the keyboard.
+5. The screen says MIDI CONNECTED and the pad is steady green. No passkey. **PATCH twice** goes back to the overview.
+
+After switching the keyboard off and on, do 1 to 3 again: it starts in SYNTH with Bluetooth off. The MC-420 then connects by itself, usually within a few seconds, at most about 10.
+
+## Switching
+
+| to | press |
+| --- | --- |
+| **the keyboard's synth** | **GLOBE**, **K1** left, **PLAY** |
+| **the MC-420** | **K1** right, **PLAY** (the MODE page is still open; from another page GLOBE until MODE) |
+
+Held notes end on both sides. **Its own sequence stops** when you go to the MC-420, and does not play on there. Bluetooth goes off in SYNTH and returns with MIDI MODE; the loops of the MC-420 keep playing.
+
+## Pads
+
+| L9 | L10 | L11 | L12 | L13 | L14 | L15 | L16 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
+
+Press: record. Press: finish and play. Press: mute or unmute. Hold 1 s on a loop: erase. The top row is pads 1 to 8 on the keyboard's screen.
+
+Hold a button and the pads change, only while you hold it:
+
+**REPEAT held: perform**
+
+| repeat 1/1 | 1/2 | 1/4 | 1/8 | 1/16 | half speed | double speed | SAVE to USB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L17** | **L18** | **L19** | **L20** | **STOP ALL** | **LIVE** | **PLAY (clear all)** | **SHIFT** |
+
+**SEQ held: arrange**
+
+| A2 | A4 | A6 | A8 | A10 | DRUM REC | TAP tempo | KO start/stop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **A1** | **A3** | **A5** | **A7** | **A9** | **SAMPLE REC** | **PLAY (clear all)** | **SHIFT** |
+
+**FX held: sound**
+
+| play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
+
+## Everything else
+
+| control | does |
+| --- | --- |
+| **CHORD** | the MC-420's **SHIFT**, while held. CHORD + a page button + pad PLAY: undo |
+| **PLAY** | STOP ALL |
+| **REC** | SAMPLE REC, while held |
+| **SCALE** | DRUM REC: hold it and a key |
+| **ARP** | LIVE on or off |
+| **<** and **>** | TAP tempo, and KO start/stop |
+| knobs 1 to 8 | the eight dials of the chosen effect bank, or the play parameters. They turn on from where the sound is |
+| fader 1, fader 2 | low-pass slope, synth modulation |
+| keys, OCT -/+ | the synth, the keys sample, or the live pitch; at octave 0 the lowest 25 keys are the drums |
+| pitch wheel, mod wheel, pedal | bend, synth modulation, sustain |
+
+**Leave as they are:** KNOB BANK and FADER BANK on A, and in GLOBE's setup CHANNEL 1 and ABS. Bank B sends nothing the MC-420 uses. KNOB BANK + FADER BANK together opens CHANNELS, where the pads do nothing here: press both again. Something stuck: GLOBE + PLAY.
+
+**Stays on the APC or the portal page:** all lights. The keyboard throws away what it receives over Bluetooth, so its pads cannot show the loops and it cannot follow our tempo. It sends no clock, start or stop either.
+
+**By USB** the same, without pairing. But over USB its synth sends its notes too, and part A would play the MC-420: once, in SYNTH, press GLOBE (GLOBAL) and turn K3 to channel 5.
 
 # SMK37 OPEN
 
@@ -34,7 +107,7 @@ Do this in one go, for each project you use with the MC-420. Start on the home s
 3. **Keep it.** **SAVE**, choose a slot with SELECT, **SAVE**. Without this, sounds and mutes are gone at the next power-on.
 4. **Its patterns stay inside.** **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 **left** until **SEQ OUT is OFF** (right goes on to CLOCK). Leave KEY OUT ON. Press **HOME** to leave: on this page the pads are menu keys. The keyboard remembers this for all projects. With SEQ OUT ON, the keys on track 5 and SHIFT + PLAY (undo) do nothing while its sequencer runs.
 
-Instead of step 1 you can start from a factory project: on the home screen press PATCH, then a pad. Steps 2 and 3 still apply. Number 14, SUNRISE POP, has a pattern of its own on track 5.
+Instead of step 1 you can start from a factory project: on the home screen press PATCH, then a pad. If it only shows the name, you have unsaved changes: PLAY loads it anyway, drops them and starts playing; PLAY again stops. Steps 2 and 3 still apply. Number 14, SUNRISE POP, has a pattern of its own on track 5.
 
 - Leave **ARP** off on tracks 5 to 8. It ignores SEQ OUT.
 - Use USB or Bluetooth, not both. With both, only USB counts.
@@ -85,7 +158,7 @@ Press PAD / STEP once, then:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
-The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too, except what needs two pads at once: GATE + a shuffle pad, and SHIFT + an A button (load or delete a saved performance). Use the APC or the page for those.
+The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too, except what needs two pads at once: GATE + a shuffle pad, and SHIFT + an A button (load or delete a saved performance). Use the APC or the page for those. Where it says fader 1, hold the pedal down, with the keys on track 5.
 
 SHIFT + pad 1 to 4 gives the pads to the keyboard's own tracks.
 

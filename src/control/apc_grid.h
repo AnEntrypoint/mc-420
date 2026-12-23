@@ -242,6 +242,7 @@ public:
     int dialPage() const;
     float dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void turnDialBy(int dial, int steps, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
     void onShuffleButtonPress(int note, ParamStore& ps);
     void onShuffleButtonRelease(int note, ParamStore& ps);
@@ -295,6 +296,8 @@ private:
     bool m_synthDialsLoaded = false;
     bool m_shiftUsedForSynthLayer = false;
     float m_synthDial[2][8] = {};
+    struct TurnedDial { int page = -1; float shown = 0.0f; float reached = 0.0f; };
+    TurnedDial m_turnedDials[kFxKnobCount];
     int m_knobRaw[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool m_looperHeld[kLooperCount] = {};
     unsigned m_looperHoldStart[kLooperCount] = {};

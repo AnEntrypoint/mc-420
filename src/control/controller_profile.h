@@ -27,6 +27,13 @@ constexpr uint8_t kApcAbsolutePitchCc = 52;
 constexpr uint8_t kApcModWheelCc = 1;
 constexpr uint8_t kApcLpSlopeCc = 56;
 constexpr uint8_t kApcSynthModulationCc = 58;
+constexpr uint8_t kApcDialTurnFirstCc = 40;
+constexpr int kDialTurnCentre = 64;
+constexpr uint8_t kAllSoundOffCc = 120;
+constexpr uint8_t kAllNotesOffCc = 123;
+constexpr int kEndlessLargestTurn = 40;
+constexpr int kEndlessTurnAtItsEnd = 2;
+constexpr int kEndlessUnknown = -1;
 constexpr uint8_t kApcBtnStopAllNote = 0x51;
 constexpr uint8_t kApcBtnClearAllNote = 0x5B;
 constexpr uint8_t kApcBtnHalfSpeed = 70;
@@ -86,9 +93,9 @@ constexpr LedState apcLedState(uint8_t vel) {
          :                          LedState{ cGreen, false };
 }
 
-enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp, PageNext, PagePrev, PageFader };
+enum class Xform : uint8_t { Same, Gate, Trigger, Relative2s, RelativeSigned, RelativeOffset, Page, OctaveDown, OctaveUp, PageNext, PagePrev, PageFader, PageHold, EndlessAbsolute };
 
-constexpr bool isPageXform(Xform x) { return x == Xform::Page || x == Xform::PageNext || x == Xform::PagePrev || x == Xform::PageFader; }
+constexpr bool isPageXform(Xform x) { return x == Xform::Page || x == Xform::PageNext || x == Xform::PagePrev || x == Xform::PageFader || x == Xform::PageHold; }
 
 constexpr int kPageFaderHysteresis = 3;
 constexpr int pageFaderFirst(int page, int pages) { return ((page - 1) * 128 + pages - 1) / pages; }
@@ -195,9 +202,11 @@ public:
         for (auto& c : heldShift_) for (auto& v : c) v = 0;
         for (auto& c : heldNoteRow_) for (auto& v : c) v = -1;
         for (auto& c : heldCcRow_) for (auto& v : c) v = -1;
+        forgetEndlessPositions();
         for (size_t r = 0; r < p_.rowCount; r++) {
             const ProfileRow& row = p_.rows[r];
             if (row.page > pageCount_) pageCount_ = row.page;
+            if (row.xform == Xform::PageHold) pagesAreHeld_ = true;
             if ((row.xform == Xform::Page || row.xform == Xform::PageFader) && row.outFirst > pageCount_) pageCount_ = row.outFirst;
         }
         for (size_t r = 0; r < p_.rowCount && slotCount_ < kMaxLedSlots; r++) {
@@ -217,7 +226,7 @@ public:
     const ControllerProfile& profile() const { return p_; }
     int page() const { return page_; }
     int pageCount() const { return pageCount_; }
-    void resumePage(int page) { if (page >= 1 && page <= pageCount_) page_ = page; }
+    void resumePage(int page) { if (!pagesAreHeld_ && page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
     int slotCount() const { return slotCount_; }
 
@@ -225,6 +234,7 @@ public:
         int16_t* held = isNoteType(in.type) ? &heldNoteRow_[in.channel & 15][in.d1 & 127]
                       : in.type == kControlChange ? &heldCcRow_[in.channel & 15][in.d1 & 127] : nullptr;
         const bool pressed = messagePressed(in);
+        if (in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc)) forgetEndlessPositions();
         if (held && !pressed && *held >= 0) {
             const size_t r = (size_t)*held;
             *held = -1;
@@ -293,7 +303,12 @@ public:
 
 private:
     const ControllerProfile& p_;
+    static constexpr int kCcNumbers = 128;
+    void forgetEndlessPositions() { for (int& at : endlessAt_) at = kEndlessUnknown; }
     int page_ = 1;
+    bool pagesAreHeld_ = false;
+    unsigned heldPages_ = 0;
+    int endlessAt_[kCcNumbers];
     int pageCount_ = 1;
     int octave_ = 0;
     uint8_t rel_[16][128];
@@ -335,6 +350,27 @@ private:
                 invalidate();
             }
             return 0;
+        case Xform::PageHold: {
+            const unsigned bit = 1u << row.outFirst;
+            heldPages_ = pressed ? heldPages_ | bit : heldPages_ & ~bit;
+            int next = pressed ? row.outFirst : page_;
+            if (!pressed && page_ == row.outFirst) {
+                next = 1;
+                for (int candidate = 2; candidate <= pageCount_; candidate++) if (heldPages_ & (1u << candidate)) next = candidate;
+            }
+            if (next != page_) { page_ = next; invalidate(); }
+            return 0;
+        }
+        case Xform::EndlessAbsolute: {
+            int& last = endlessAt_[in.d1 & 127];
+            const int before = last;
+            last = in.d2;
+            if (before == kEndlessUnknown) return 0;
+            const int turn = in.d2 != before ? (int)in.d2 - before : in.d2 == 0 ? -kEndlessTurnAtItsEnd : in.d2 == 127 ? kEndlessTurnAtItsEnd : 0;
+            if (turn == 0 || turn > kEndlessLargestTurn || turn < -kEndlessLargestTurn) return 0;
+            out[0] = { row.outType, row.outChannel, d1, (uint8_t)(kDialTurnCentre + turn) };
+            return 1;
+        }
         case Xform::PageFader: {
             const int next = pageAtFader(in.d2, row.outFirst, page_);
             if (next != page_) { page_ = next; invalidate(); }
