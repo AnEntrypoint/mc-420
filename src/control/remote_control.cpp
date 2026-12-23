@@ -3,12 +3,10 @@
 #include "../storage/remote_token.h"
 
 #include <sys/socket.h>
-#include <sys/reboot.h>
 #include <netinet/in.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <cctype>
-#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -29,8 +27,9 @@ constexpr size_t kMaxDatagramBytes = 512;
 constexpr size_t kMaxMidiBytes = 128;
 }
 
-void RemoteControl::start(int udpPort, std::function<std::string()> currentToken) {
+void RemoteControl::start(int udpPort, std::function<std::string()> currentToken, std::function<void()> restartDevice) {
     currentToken_ = std::move(currentToken);
+    restartDevice_ = std::move(restartDevice);
     g_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (g_sock < 0) { fprintf(stderr, "[remote] socket failed\n"); return; }
     int fl = fcntl(g_sock, F_GETFL, 0);
@@ -135,9 +134,7 @@ void RemoteControl::poll() {
 
         if (verb == "REBOOT") {
             fprintf(stderr, "[remote] REBOOT accepted — rebooting now\n");
-            sync();
-            reboot(RB_AUTOBOOT);
-            fprintf(stderr, "[remote] reboot(2) failed: %s (need CAP_SYS_BOOT?)\n", strerror(errno));
+            restartDevice_();
         } else if (verb == "LOGTAIL") {
             static char buf[kMaxReplyBytes];
             size_t bytesToSend = readLogBytesSinceLastPoll(buf, sizeof buf);

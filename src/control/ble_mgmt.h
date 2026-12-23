@@ -18,6 +18,7 @@ constexpr uint16_t kMgmtSetBondable = 0x0009;
 constexpr uint16_t kMgmtSetSimplePairing = 0x000B;
 constexpr uint16_t kMgmtSetLe = 0x000D;
 constexpr uint16_t kMgmtLoadLongTermKeys = 0x0013;
+constexpr uint16_t kMgmtDisconnect = 0x0014;
 constexpr uint16_t kMgmtSetIoCapability = 0x0018;
 constexpr uint16_t kMgmtPairDevice = 0x0019;
 constexpr uint16_t kMgmtCancelPairDevice = 0x001A;

@@ -8,7 +8,7 @@ namespace aloop {
 
 class RemoteControl {
 public:
-    void start(int udpPort, std::function<std::string()> currentToken);
+    void start(int udpPort, std::function<std::string()> currentToken, std::function<void()> restartDevice);
     void stop();
 
     int fd() const;
@@ -16,6 +16,7 @@ public:
 
 private:
     std::function<std::string()> currentToken_;
+    std::function<void()> restartDevice_;
 };
 
 }
