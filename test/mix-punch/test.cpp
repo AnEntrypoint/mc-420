@@ -1,4 +1,5 @@
 #include "mix_punch.h"
+#include "source_cut.h"
 #include "swirl.h"
 
 #include <cstdio>
@@ -124,6 +125,31 @@ int main() {
         report(dial > 0.5f ? "flanger is heard, dBFS apart" : "phaser is heard, dBFS apart", decibels(std::sqrt(apart / (double)y.size())), -26.0, false);
         report(dial > 0.5f ? "flanger stays in level, peak" : "phaser stays in level, peak", peak, 1.2, true);
     }
+    aloop::SourceCut cut;
+    cut.init(kRate, kBlock);
+    const Sound looped = tone(4.0, 220.0), played = tone(4.0, 110.0);
+    Sound heard, taken, resampled;
+    for (size_t b = 0; b * kBlock < played.size(); b++) {
+        const size_t at = b * kBlock;
+        Sound l(played.begin() + (long)at, played.begin() + (long)(at + kBlock)), p(looped.begin() + (long)at, looped.begin() + (long)(at + kBlock)), h(kBlock);
+        cut.cutBeforeTheSends(b >= blockAt(1.0) && b < blockAt(2.0), l.data(), p.data(), h.data(), kBlock);
+        for (int i = 0; i < kBlock; i++) heard.push_back(l[(size_t)i] + p[(size_t)i]);
+        cut.giveBackToTheTake(l.data(), kBlock);
+        cut.giveBackToTheResample(p.data(), kBlock);
+        taken.insert(taken.end(), l.begin(), l.end());
+        resampled.insert(resampled.end(), p.begin(), p.end());
+    }
+    double takeOff = 0.0, besideTheCut = 0.0;
+    for (size_t i = 0; i < taken.size(); i++) {
+        takeOff = std::max(takeOff, (double)std::fabs(taken[i] - played[i]));
+        if (i < frameAt(0.99) || i > frameAt(2.02)) besideTheCut = std::max(besideTheCut, (double)std::fabs(heard[i] - (played[i] + looped[i])));
+    }
+    report("cut: silent 10 ms after the press, dBFS", decibels(rms(heard, 1.01, 1.99)), -200.0, true);
+    report("cut: before and after it every sample is the same, largest difference", besideTheCut, 0.0, true);
+    report("cut: a take records what was played, largest difference dBFS", decibels(takeOff), -120.0, true);
+    report("cut: a resample keeps the looped, samples changed", (double)!(resampled == looped), 0.0, true);
+    report("no click: cut, sharpest edge", sharpestEdge(heard), kSharpest, true);
+
     std::printf("mix-punch: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
 }

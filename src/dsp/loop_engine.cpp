@@ -133,6 +133,21 @@ void LoopEngine::leadArm(int looper, int samplesBeforeBlock, double masterPhaseP
     L.armLeadPhasePerSample = masterPhasePerSample;
 }
 
+void LoopEngine::startEveryLoopAtTheTop(const Top& top) {
+    for (Looper& L : m_loopers) {
+        const bool takeRuns = L.gate > 0.5 || L.rec > 0.5f || L.recPrev >= 0.5f;
+        if (takeRuns) {
+            L.coff += top.phaseBefore - top.phaseNow;
+            continue;
+        }
+        if (L.track.empty()) continue;
+        const double wrapLen = std::max(1.0, L.wlen);
+        L.coff = wrapAbs(L.s * (L.rsm - top.phaseAtTop), wrapLen);
+        L.rpos = wrapAbs(L.latencyBias + L.s * (top.phaseNow - top.phaseAtTop), wrapLen);
+    }
+    m_masterPhasePrev = top.phaseNow;
+}
+
 void LoopEngine::keepPreRoll(const float* in, int n) {
     for (int i = 0; i < n; i++) {
         m_preRoll[m_preRollEnd] = in ? in[i] : 0.0f;

@@ -13,6 +13,7 @@ struct MixDials {
     float swirl = Swirl::kNone;
     float modRate = kSwirlRateBase;
     float drums = 1.0f;
+    float cut = 0.0f;
 };
 
 struct MixControl {
@@ -37,6 +38,7 @@ constexpr MixControl kMixControls[] = {
     { "punch/freeze", [](MixDials& d) -> float& { return d.space.freeze; } },
     { "punch/lowcut", [](MixDials& d) -> float& { return d.punch.lowCut; } },
     { "punch/sweep", [](MixDials& d) -> float& { return d.punch.sweep; } },
+    { "punch/cut", [](MixDials& d) -> float& { return d.cut; } },
     { "punch/tapestop", [](MixDials& d) -> float& { return d.punch.tapeStop; } },
     { "mix/filter", [](MixDials& d) -> float& { return d.punch.filter; } },
     { "drums/level", [](MixDials& d) -> float& { return d.drums; } },
