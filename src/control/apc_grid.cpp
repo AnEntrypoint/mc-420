@@ -598,6 +598,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         }
         if (m_looperHeld[looper]) return;
         m_touchedLooper = looper;
+        m_thrownTakeLooper = -1;
         const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
         m_looperHeldFromTheMap[looper] = m_followsMap;
@@ -2330,6 +2331,7 @@ void ApcGrid::finishRunningTakes(unsigned now_ms, ParamStore& ps, LinkBridge* li
 }
 
 int ApcGrid::nextEmptyLoop() const {
+    if (m_thrownTakeLooper >= 0 && !m_looperHasContent[m_thrownTakeLooper] && !m_looperRecording[m_thrownTakeLooper]) return m_thrownTakeLooper;
     for (int k = 0; k < kLinkedLoopPads; k++) {
         const int looper = (std::clamp(m_touchedLooper, -1, kLinkedLoopPads - 1) + 1 + k) % kLinkedLoopPads;
         if (!m_looperHasContent[looper] && !m_looperRecording[looper]) return looper;
@@ -2344,6 +2346,7 @@ void ApcGrid::dropRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link,
         for (int lp = 0; lp < kLooperCount; lp++) {
             if (!m_looperRecording[lp] || (m_looperFinishTargetPending[lp] > 0.0f) != finishing) continue;
             abandonTake(lp, now_ms, ps, audio);
+            if (!dropped && lp < kLinkedLoopPads) m_thrownTakeLooper = lp;
             dropped = true;
         }
         if (dropped) break;

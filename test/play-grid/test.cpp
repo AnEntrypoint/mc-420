@@ -1292,6 +1292,9 @@ void theNextPadFinishesTheTake() {
     d.wait(500);
     d.function(kMapDropTakeNote);
     check(!d.grid->looperRecording(2) && !d.grid->looperHasContent(2) && d.loopsIntact(3u), "a dropped take leaves nothing and touches no other loop");
+    d.function(95);
+    check(d.grid->looperRecording(2), "and REC takes the same loop again");
+    d.function(kMapDropTakeNote);
 }
 
 void drumsOnTheMapAreOnlyDrums() {

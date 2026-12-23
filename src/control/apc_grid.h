@@ -544,6 +544,7 @@ private:
     float loopVolume(int looper, ParamStore& ps) const;
     float m_formantDial = kFormantDialCentre;
     int m_touchedLooper = -1;
+    int m_thrownTakeLooper = -1;
     static constexpr int kFaderSources = 32;
     struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1;
         std::array<int, kSynthFaders> synth{ -1, -1 };
