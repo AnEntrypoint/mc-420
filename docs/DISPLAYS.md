@@ -98,9 +98,9 @@ are partial bar cells; these are custom characters on the screen):
 ```
 16x2                 20x4
 |REC7  3/8  121.4|   |REC7  3/8      121.4|
-|##---- LOFI GRAN|   |######3-------------|
+|##---- CLOUD    |   |######3-------------|
                      |###o##R.............|
-                     |LOFI GRAN 2:THRU L2 |
+                     |CLOUD 2:THRU L2     |
 ```
 
 On a 20x4 the third line has one character per looper (1-20): `R` recording

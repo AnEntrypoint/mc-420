@@ -5,28 +5,36 @@
 
 namespace aloop {
 
-constexpr int kDialNamePages = 8;
+constexpr int kPatternDialPage = 7;
+constexpr int kDialNamePages = 11;
 constexpr int kDialsNamed = 8;
+
+constexpr int dialNameRow(int page, bool patternPlays) {
+    const int known = std::clamp(page, 0, kDialNamePages - 1);
+    return known + (known > kPatternDialPage || (known == kPatternDialPage && patternPlays) ? 1 : 0);
+}
 
 inline const char* dialName(int page, int dial, bool patternPlays) {
     static constexpr const char* kNames[kDialNamePages + 1][kDialsNamed] = {
         { "REVERB", "DELAY", "DLY TIME", "HIGHPASS", "RESONANCE", "LOWPASS", "PITCH", "FORMANT" },
-        { "GATE", "GATE PAT", "LFO RATE", "LFO DEPTH", "LFO SHAPE", "LFO TARG", "LFO PHASE", "-" },
-        { "FLANGER", "TREMOLO", "SPEED", "PHASER", "DISTORT", "VINYL", "FLUTTER", "GATE" },
+        { "GATE", "GATE PAT", "LFO RATE", "LFO DEPTH", "LFO SHAPE", "LFO TARG", "LFO PHASE", "LP SLOPE" },
+        { "REVERB", "ROLL", "TIME", "HIGHPASS", "RESONANCE", "LOWPASS", "GATE", "PUMP" },
         { "FILT ATT", "FILT DEC", "FILT SUS", "FILT REL", "ATTACK", "DECAY", "SUSTAIN", "RELEASE" },
-        { "BITCRUSH", "GLASS", "CLOUD", "CHOP", "SHATTER", "LP SLOPE", "GRAIN DEN", "GRAIN PIT" },
+        { "REVERB", "BLEND", "TIME", "HIGHPASS", "RESONANCE", "LOWPASS", "PITCH", "SHIMMER" },
         { "ENGINE", "HARMONIC", "TIMBRE", "MORPH", "CUTOFF", "RESONANCE", "CONTOUR", "SPACE" },
         { "FILT MOD", "FILT ENV", "DRIVE", "MOT RATE", "MOT DEPTH", "AUX", "VOICE", "OCTAVE" },
         { "RATE", "GATE", "SWING", "OCTAVES", "DIRECTION", "LATCH", "ACCENT", "TRANSPOSE" },
         { "LENGTH", "NOTE LEN", "SWING", "QUANTISE", "GRID", "RECORD", "ACCENT", "TRANSPOSE" },
+        { "TAIL", "RISE", "GATE RATE", "NOISE", "TONE", "DRIVE", "GATE SHPE", "PUMP SHPE" },
+        { "-", "FEED", "DENSITY", "KEYS", "SCATTER", "REVERSE", "SPRAY", "SCALE" },
+        { "BLEND", "ROLL", "GATE RATE", "NOISE", "SHIMMER", "SCATTER", "GATE", "PUMP" },
     };
-    const int row = std::clamp(page, 0, kDialNamePages - 1) + (page == kDialNamePages - 1 && patternPlays ? 1 : 0);
-    return kNames[row][std::clamp(dial, 0, kDialsNamed - 1)];
+    return kNames[dialNameRow(page, patternPlays)][std::clamp(dial, 0, kDialsNamed - 1)];
 }
 
 inline const char* dialPageName(int page, bool patternPlays) {
-    static constexpr const char* kNames[kDialNamePages + 1] = { "DUB", "DUB 2", "GUITAR", "SAMPLER", "LOFI", "SYNTH", "SYNTH 2", "ARP", "SEQUENCE" };
-    return kNames[std::clamp(page, 0, kDialNamePages - 1) + (page == kDialNamePages - 1 && patternPlays ? 1 : 0)];
+    static constexpr const char* kNames[kDialNamePages + 1] = { "DUB", "DUB 2", "BUILD", "SAMPLER", "CLOUD", "SYNTH", "SYNTH 2", "ARP", "SEQUENCE", "BUILD+", "CLOUD+", "BIG MOVES" };
+    return kNames[dialNameRow(page, patternPlays)];
 }
 
 }

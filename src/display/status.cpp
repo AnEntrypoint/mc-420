@@ -47,8 +47,8 @@ bool operator==(const DisplayStatus& a, const DisplayStatus& b) {
 
 const char* fxBankName(int bank) {
     switch (bank) {
-        case 1: return "GUITAR";
-        case 2: return "LOFI";
+        case 1: return "BUILD";
+        case 2: return "CLOUD";
         default: return "DUB";
     }
 }

@@ -92,7 +92,8 @@ std::string soundJson(const SamplerSound& s) {
     out += "], \"granulator\": " + std::string(s.granulator ? "true" : "false");
     out += ", \"scan_rate\": " + jsonNumber(g.scanRate) + ", \"freeze\": " + jsonNumber(g.freeze);
     out += ", \"transpose_cents\": " + jsonNumber(g.transposeCents) + ", \"density_hz\": " + jsonNumber(g.densityHz);
-    out += ", \"spray_cents\": " + jsonNumber(g.sprayCents) + ", \"pitch_quantize\": " + jsonNumber(g.pitchQuantize) + "}";
+    out += ", \"spray_cents\": " + jsonNumber(g.sprayCents) + ", \"pitch_quantize\": " + jsonNumber(g.pitchQuantize);
+    out += ", \"reverse\": " + jsonNumber(g.reverse) + "}";
     return out;
 }
 
@@ -121,6 +122,7 @@ SamplerSound soundFrom(const JsonValue& v, const Sampler::Envelopes& usual) {
     g.densityHz = numberIn(v["density_hz"], g.densityHz, 0.5f, 200.0f);
     g.sprayCents = numberIn(v["spray_cents"], g.sprayCents, 0.0f, 1200.0f);
     g.pitchQuantize = (int)numberIn(v["pitch_quantize"], (float)g.pitchQuantize, 0.0f, (float)Sampler::kGrainPitchQuantizeCount - 1.0f);
+    g.reverse = numberIn(v["reverse"], g.reverse, GranularDials::kReverseOfTheGrainSet, 1.0f);
     return s;
 }
 

@@ -51,7 +51,7 @@ static bool apcHandled(const MidiMsg& m) {
     if (!isNoteType(m.type)) return false;
     const int d = m.d1;
     if (d < kApcRows * kApcCols) return true;
-    const int buttons[] = { kApcBtnShift, kApcLiveLedNote, kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, kApcBtnSampleRec, kApcBtnDrumRec,
+    const int buttons[] = { kApcBtnShift, kApcLiveLedNote, kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud, kApcBtnSampleRec, kApcBtnDrumRec,
                             kApcBtnStopAllNote, kApcBtnClearAllNote, kApcBtnRec, kApcBtnHalfSpeed, kApcBtnDoubleSpeed, 82, 83, 84, 85, 86,
                             kApcReceiverTransportNote, kApcTapTempoNote, kApcKeyboardPatternNote };
     for (int b : buttons) if (b == d) return true;
@@ -452,12 +452,12 @@ static void apc40Mk2() {
     expect(mapOne(s, { kNoteOn, 0, 0x5B, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "APC40 play is clear all, as on the APC Key 25");
     expect(mapOne(s, { kNoteOn, 0, 0x5D, 127 }, out) == 1 && out.d1 == kApcBtnRec, "APC40 record is save to USB");
     expect(mapOne(s, { kNoteOn, 0, 0x66, 127 }, out) == 1 && out.d1 == kApcBtnSampleRec, "APC40 session is sample rec");
-    expect(mapOne(s, { kNoteOn, 0, 0x58, 127 }, out) == 1 && out.d1 == kApcBtnGuitarFx, "APC40 sends is the Guitar bank");
+    expect(mapOne(s, { kNoteOn, 0, 0x58, 127 }, out) == 1 && out.d1 == kApcBtnBuild, "APC40 sends is BUILD");
     for (int i = 0; i < 8; i++) expect(mapOne(s, { kControlChange, (uint8_t)i, 7, 99 }, out) == 1 && out.d1 == fxSlot(i) && out.d2 == 99, "APC40 fader is its FX slot", i);
     expect(mapOne(s, { kControlChange, 0, 15, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "APC40 crossfader is absolute pitch");
     expect(mapOne(s, { kControlChange, 0, 14, 64 }, out) == 1 && out.d1 == kApcLpSlopeCc, "APC40 master fader is LP slope");
     expect(kApcKey25LpSlopeKnobCc >= 48 && kApcKey25LpSlopeKnobCc <= 55 && kApcKey25LpSlopeKnobCc != kApcAbsolutePitchCc, "Key 25 LP slope knob is a knob CC, not absolute pitch", kApcKey25LpSlopeKnobCc);
-    expect(kFxKnobCcNumbers[5] == kApcKey25LpSlopeKnobCc, "Key 25 LP slope knob is FX slot 5, the Lo-fi bank slot with no target", kFxKnobCcNumbers[5]);
+    expect(kFxKnobCcNumbers[7] == kApcKey25LpSlopeKnobCc, "Key 25 LP slope knob is dial 8, on DUB's second layer", kFxKnobCcNumbers[7]);
     expect(std::fabs(relativeKnobValue(0.5f, 1) - (0.5f + 1.0f / 127.0f)) < 1e-6f, "relative +1 adds 1/127");
     expect(std::fabs(relativeKnobValue(0.5f, 127) - (0.5f - 1.0f / 127.0f)) < 1e-6f, "relative 127 subtracts 1/127");
     expect(relativeKnobValue(0.5f, 64) == 0.0f, "relative 64 from 0.5 is -64/127 and clamps at 0");
@@ -524,12 +524,12 @@ static void releaseFollowsPress() {
     mapOne(s, { kNoteOn, 15, 104, 0 }, out);
     expect(s.page() == 2, "page flipped while the pad is held");
     expect(mapOne(s, { kNoteOn, 15, 112, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == apcLooper(0), "the release still reaches looper 1, not looper 17");
-    expect(mapOne(s, { kNoteOn, 15, 118, 100 }, out) == 1 && out.d1 == kApcBtnGuitarFx, "hold Guitar on page 2");
+    expect(mapOne(s, { kNoteOn, 15, 118, 100 }, out) == 1 && out.d1 == kApcBtnBuild, "hold BUILD on page 2");
     mapOne(s, { kNoteOn, 15, 104, 127 }, out);
     mapOne(s, { kNoteOn, 15, 104, 127 }, out);
-    expect(s.page() == 1, "back on page 1 with Guitar held");
-    expect(mapOne(s, { kNoteOn, 15, 113, 100 }, out) == 1 && out.d1 == apcLooper(1), "Guitar held + looper 2 press reaches looper 2");
-    expect(mapOne(s, { kNoteOn, 15, 118, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnGuitarFx, "Guitar releases as Guitar, not looper 7");
+    expect(s.page() == 1, "back on page 1 with BUILD held");
+    expect(mapOne(s, { kNoteOn, 15, 113, 100 }, out) == 1 && out.d1 == apcLooper(1), "BUILD held + looper 2 press reaches looper 2");
+    expect(mapOne(s, { kNoteOn, 15, 118, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnBuild, "BUILD releases as BUILD, not looper 7");
     const ControllerProfile& lp = byName("Launchkey Mini MK3 DAW");
     ControllerSurface m(lp);
     expect(mapOne(m, { kControlChange, 15, 21, 90 }, out) == 1 && out.d2 == 90, "a pot turn is not latched");
@@ -1297,7 +1297,7 @@ static void printLayouts() {
         "row 2  preset3 preset4  looper5  .. looper8                  input1   metronome/shuffle1\n"
         "row 1  preset1 preset2  looper1  .. looper4                  quant    gate-mod\n"
         "```\n\n"
-        "The top or track buttons are the APC track buttons (live, sample rec, drum rec, Dub, Guitar, LofiFx, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.\n\n"
+        "The top or track buttons are the APC track buttons (live, sample rec, drum rec, DUB, BUILD, CLOUD, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.\n\n"
         "**16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up. The Launchkey MK2 has a third page (presets, input routing, shuffle) and moves sustain, export, stop and clear to its transport.\n\n"
         "**Banked pad controllers** (MPD218, nanoPAD2) use the device's own banks: bank A loopers 1-16, bank B loopers 17-20 and the functions, bank C the presets and grid functions.\n\n"
         "**Keyboards** play the keybed, their pitch wheel is the centre-sprung bend, and their sustain pedal is the sustain pedal.\n\n"

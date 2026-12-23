@@ -205,12 +205,9 @@ public:
             bool flash = grid.bankFlashActive();
             FxBank which = grid.bankFlashWhich();
             sendCoalesced(kApcBtnDubFx,    (flash && which == FxBank::Dub)    ? kLedGreen : kLedOff, write);
-            sendCoalesced(kApcBtnGuitarFx, (flash && which == FxBank::Guitar) ? kLedGreen : kLedOff, write);
+            sendCoalesced(kApcBtnBuild, grid.stationSounds(FxBank::Build) || (flash && which == FxBank::Build) ? kLedGreen : kLedOff, write);
+            sendCoalesced(kApcBtnCloud,    grid.stationSounds(FxBank::Cloud) || (flash && which == FxBank::Cloud) ? kLedGreen : kLedOff, write);
         }
-        sendCoalesced(kApcBtnLofiFx,
-            grid.granulatorLatched() ? kLedGreen :
-                                        kLedOff,
-            write);
         sendCoalesced(kApcBtnSampleRec, samplePrepped ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcBtnDrumRec,   drumsLoaded   ? kLedGreen : kLedOff, write);
     }

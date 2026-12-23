@@ -135,17 +135,10 @@ punch-in-live performance instrument:
 - **6-voice polyphonic pitch-lock** (`multitranspose.dsp`) — a Whammy/Manipulator-
   style harmonizer that locks the input to held keys, with round-robin voice
   stealing and pitch-synchronous shift windows.
-- **A 4-patch granulator** (Glass/Cloud/Chop/Shatter) blended as a
-  continuous convex morph across four patch-weight knobs (plus three direct
-  parameter knobs), with real velocity-sensitive
-  grain density, a freeze gesture on the bottom eighth of the scan-rate dial
-  that holds the live ring and draws every grain from that snapshot, and
-  integer-semitone grain transposition (−12..+12) on the middle band of the
-  spray dial. A "tape"-like dark cloud is a dial position — patch Cloud
-  transposed −12 — not a fifth patch row: eight swept Tape candidate points
-  all measured inside the shipped four's centroid span (1440–1562 Hz vs
-  1309–1794 Hz measured, 1079–1869 Hz on an earlier run of the same bench),
-  because the granulator has no filter to make a row warm.
+- **Three stations under one knob row, with one filter on all of them**: DUB throws echoes and space, BUILD makes
+  tension on the whole mix (repeats, gate, pump, drive, wash) and drops back to
+  clean on the beat, CLOUD freezes what just played into a pad or drone. The keys can
+  play grains from four sets (Glass, Cloud, Chop, Shatter) with velocity.
 - **A 16-beat grid visualization** on 4 dedicated pads showing the shared Link
   phrase position live.
 - **Continuous USB-drive ring recording** of the fully-effected mix, and an

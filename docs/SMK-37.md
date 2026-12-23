@@ -60,7 +60,7 @@ Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad 
 
 | play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **its pattern** (see below) | **quantise** | **CLEAR ALL** | **SHIFT** |
+| **DUB** | **BUILD** | **CLOUD** | **GATE / radio** | **its pattern** (see below) | **quantise** | **CLEAR ALL** | **SHIFT** |
 
 CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEAR ALL clears when held about 2 s. A short tap on it is UNDO**: the last erase, clear or back to base. SHIFT + CLEAR ALL undoes too.
 
@@ -69,7 +69,7 @@ CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEA
 | hold CLEAR ALL + | gets |
 | --- | --- |
 | turn a knob | that dial at its base |
-| DUB, GUITAR or LOFI | all dials of that station at their base |
+| DUB, BUILD or CLOUD | all dials of that station at their base |
 | STOP ALL | hanging notes end; loops play on |
 | TAP | 120 bpm, only without loops |
 
@@ -84,7 +84,7 @@ A loop that records goes on recording, and all loops play on: radio off, out of 
 | control | does |
 | --- | --- |
 | **knobs 1 to 8** (knob bank A) | **always** the MC-420's own DUB dials, place for place: REVERB, DELAY, DLY TIME, **HIGHPASS, RESONANCE, LOWPASS**, PITCH, FORMANT |
-| knob bank B | the station: the synth's eight dials, or GUITAR, LOFI or the play parameters once you chose them |
+| knob bank B | the station: the synth's eight dials, or BUILD, CLOUD or the play parameters once you chose them |
 | fader 1 | low-pass slope: how steep LOWPASS cuts |
 | **fader 2** | **volume of all loops together**, in their balance: play over them, fade them out and back in |
 | **fader 3** | **volume of one loop**: the one whose pad you pressed last |
@@ -197,7 +197,7 @@ Hold a button and the pads change, only while you hold it. **Button first, then 
 
 | play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
+| **DUB** | **BUILD** | **CLOUD** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
 ## Everything else
 
@@ -305,7 +305,7 @@ Press PAD / STEP once, then:
 
 | play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
+| **DUB** | **BUILD** | **CLOUD** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
 The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too, except what needs two pads at once: GATE + a shuffle pad, and SHIFT + an A button (load or delete a saved performance). Use the APC or the page for those. Where it says fader 1, hold the pedal down, with the keys on track 5.
 
@@ -379,7 +379,7 @@ The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, l
 
 | play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
+| **DUB** | **BUILD** | **CLOUD** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
 ## Two hands
 
@@ -388,7 +388,7 @@ The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, l
 | **SHIFT + PLAY** | **undo** the last clear or erase |
 | STOP ALL | stops every loop and the pattern at once and keeps them |
 | hold GATE + a shuffle pad | gate mode 1 to 4 |
-| SHIFT + LOFI | the synth on the keys and knobs |
+| SHIFT + CLOUD | the synth on the keys and knobs |
 | SHIFT + A button, then the same button again | load that saved performance |
 | SHIFT + hold A button 1 s | delete that saved performance (undo brings it back) |
 | fader 1 up, then an A button | store the sampler on that button |

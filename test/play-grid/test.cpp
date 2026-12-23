@@ -568,16 +568,15 @@ void keybedNoteOffsFollowTheirNoteOn() {
 
 void knobsPickUpWhereTheyStand() {
     Desk d;
-    d.grid->onGuitarFxPress(d.ms(), *d.params);
-    d.grid->onGuitarFxRelease(*d.params);
-    d.knob(5, 64);
-    d.knob(5, 0);
+    d.tap(kApcBtnBuild);
+    d.knob(6, 64);
+    d.knob(6, 0);
     d.grid->onDubFxPress(d.ms(), *d.params);
-    const float lpBefore = d.params->get("fx/lp");
-    d.knob(5, 1);
-    const float lpAfter = d.params->get("fx/lp");
-    std::printf("knob 6 left at 0 in Guitar, then Dub and one step: fx/lp %.4f -> %.4f\n", lpBefore, lpAfter);
-    check(lpBefore > 0.99f && std::fabs(lpAfter - lpBefore) <= 1.0f / 127.0f + 1e-6f, "a bank switch with the knob at 0 and fx/lp at 1.0 moves fx/lp by at most one CC step");
+    d.params->setByName("fx/pitch", 0.5f);
+    d.knob(6, 1);
+    const float pitch = d.params->get("fx/pitch");
+    std::printf("knob 7 left at 0 on BUILD, then DUB and one step: fx/pitch 0.5000 -> %.4f\n", pitch);
+    check(std::fabs(pitch - 0.5f) <= 1.0f / 127.0f + 1e-6f, "another station with the knob left at 0 moves its dial by at most one step");
 
     d.knob(0, 90);
     d.params->setByName("fx/reverb", 1.0f);
@@ -586,16 +585,17 @@ void knobsPickUpWhereTheyStand() {
     const float reverbStep = std::fabs(d.params->get("fx/reverb") - reverbHeld);
     check(std::fabs(reverbHeld - 1.0f) < 0.05f && reverbStep <= 2.0f * 2.0f / 127.0f, "a store reset under a resting knob is picked up, not jumped to");
 
-    d.grid->onLofiFxPress(d.ms(), *d.params, d.sampler.get());
-    d.grid->onLofiFxRelease(d.ms(), *d.params, d.sampler.get());
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnDubFx);
+    d.up(kApcBtnShift);
     int raw = 64;
-    d.knob(5, raw);
+    d.knob(7, raw);
     d.params->setByName("fx/lpslope", (float)raw / 127.0f);
     float worstStep = 0.0f;
     bool clockwiseRises = true;
     for (int detent = 0; detent < 20; detent++) {
         const float before = d.params->get("fx/lpslope");
-        d.knob(5, ++raw);
+        d.knob(7, ++raw);
         const float after = d.params->get("fx/lpslope");
         clockwiseRises = clockwiseRises && after >= before;
         worstStep = std::max(worstStep, std::fabs(after - before));
@@ -603,7 +603,7 @@ void knobsPickUpWhereTheyStand() {
     bool anticlockwiseFalls = true;
     for (int detent = 0; detent < 20; detent++) {
         const float before = d.params->get("fx/lpslope");
-        d.knob(5, --raw);
+        d.knob(7, --raw);
         const float after = d.params->get("fx/lpslope");
         anticlockwiseFalls = anticlockwiseFalls && after <= before;
         worstStep = std::max(worstStep, std::fabs(after - before));
@@ -645,7 +645,7 @@ void theSurfaceShowsWhatItDoes() {
 
     Desk sound;
     sound.down(kApcBtnShift);
-    sound.tap(kApcBtnGuitarFx);
+    sound.tap(kApcBtnBuild);
     sound.up(kApcBtnShift);
     Sampler::Envelopes e;
     e.filterAttackMs = 500.0f;
@@ -1013,7 +1013,7 @@ void theFixedDialsNeverChangePlace() {
     Desk d;
     ParamStore& ps = *d.params;
     const auto turn = [&](int first, int dial, int steps) { d.send(kControlChange, kApcPadChannel, first + dial, kDialTurnCentre + steps); };
-    for (const int bank : { kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx }) {
+    for (const int bank : { kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud }) {
         d.tap(bank);
         const float before = ps.get("fx/reverb");
         turn(kApcPlayedDialTurnFirstCc, 0, 5);
@@ -1033,6 +1033,128 @@ void theFixedDialsNeverChangePlace() {
     check(ps.get("fx/hp") == 0.0f && ps.get("fx/reverb") == 0.0f && ps.get("fx/time") == 0.5f && ps.get("fx/lp") == 1.0f, "back to base");
     d.tap(kApcUndoNote);
     check(ps.get("fx/hp") > 0.2f && ps.get("fx/reverb") > 0.2f, "one undo brings all of them back");
+}
+
+void oneFilterOnEveryStation() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.knob(3, 10);
+    d.knob(3, 60);
+    d.knob(5, 120);
+    d.knob(5, 80);
+    const float highpass = ps.get("fx/hp"), lowpass = ps.get("fx/lp");
+    check(highpass > 0.2f && lowpass < 0.9f, "DUB sets the filter");
+    for (const int station : { kApcBtnBuild, kApcBtnCloud }) {
+        d.tap(station);
+        check(ps.get("fx/hp") == highpass && ps.get("fx/lp") == lowpass && d.dialShown(3) == highpass && d.dialShown(5) == lowpass, "another station shows the same filter and changes nothing in it");
+    }
+    d.turn(3, 10);
+    check(ps.get("fx/hp") > highpass + 0.05f, "and its dials turn that filter");
+    d.tap(kApcBtnDubFx);
+    check(d.dialShown(3) == ps.get("fx/hp"), "DUB shows what CLOUD turned");
+}
+
+void aTapDropsAndBringsBack() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.tap(kApcBtnBuild);
+    check(d.grid->dialPage() == (int)SoundBank::Build, "a tap selects BUILD");
+    check(d.padLight(kApcBtnBuild) == kLedOff, "BUILD at rest is dark");
+    d.turn(0, 40);
+    d.turn(3, 50);
+    d.turn(7, 60);
+    const float reverb = d.dialShown(0), highpass = ps.get("fx/hp"), pump = d.dialShown(7);
+    check(reverb > 0.3f && highpass > 0.3f && pump > 0.4f && d.padLight(kApcBtnBuild) == kLedGreen, "its dials are up and the pad is lit");
+    d.down(kApcBtnBuild);
+    check(ps.get("fx/hp") == highpass, "pressing it changes nothing");
+    d.up(kApcBtnBuild);
+    check(d.dialShown(0) == 0.0f && d.dialShown(7) == 0.0f && ps.get("fx/hp") == 0.0f && d.padLight(kApcBtnBuild) == kLedOff, "letting go drops it to clean, filter and all");
+    d.tap(kApcBtnBuild);
+    check(d.dialShown(0) == reverb && d.dialShown(7) == pump && ps.get("fx/hp") == highpass, "the next tap brings it back");
+    d.tap(kApcBtnBuild);
+    d.turn(1, 80);
+    d.tap(kApcBtnBuild);
+    check(d.dialShown(1) == 0.0f && d.dialShown(0) == 0.0f, "a dial turned after the drop starts anew, so the next tap drops again");
+    d.tap(kApcBtnBuild);
+    check(d.dialShown(1) > 0.5f && d.dialShown(0) == 0.0f, "and what came back is the new one");
+
+    ps.setByName("fx/reverb", 1.0f);
+    d.tap(kApcBtnCloud);
+    d.turn(1, 90);
+    check(d.dialShown(1) > 0.6f && d.padLight(kApcBtnCloud) == kLedGreen, "BLEND lights CLOUD");
+    d.tap(kApcBtnCloud);
+    check(d.dialShown(1) == 0.0f && ps.get("fx/reverb") == 1.0f, "dropping CLOUD leaves DUB's reverb alone");
+    check(d.dialShown(2) == 0.65f && d.dialShown(6) == 0.5f, "TIME and PITCH rest where they sound good");
+}
+
+void aHeldStationLendsItsSecondLayer() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.turn(0, 30);
+    const float reverb = ps.get("fx/reverb");
+    d.down(kApcBtnBuild);
+    check(d.grid->dialPage() == (int)SoundBank::BuildHold, "held, the dials are BUILD's second layer");
+    d.knob(5, 20);
+    d.knob(5, 90);
+    const float drive = d.dialShown(5);
+    d.wait(900);
+    d.up(kApcBtnBuild);
+    check(drive > 0.4f && d.grid->dialPage() == (int)SoundBank::Dub && ps.get("fx/reverb") == reverb && ps.get("fx/lp") == 1.0f, "let go after a turn, DUB is back and nothing of it moved");
+    d.knob(5, 89);
+    check(ps.get("fx/lp") > 0.98f, "and the knob goes on from where DUB's dial stands");
+    Desk loops;
+    loops.via = nullptr;
+    loops.recordLoop(0, 1900);
+    loops.wait(300);
+    loops.down(kApcBtnBuild);
+    loops.tap(kApcLooperNote(0));
+    loops.up(kApcBtnBuild);
+    check(loops.grid->looperIsSidechainSource(0) && loops.grid->looperPlaying(0) && loops.grid->dialPage() == (int)SoundBank::Dub, "a loop pad under the hold chooses the sidechain source and nothing else");
+
+    g_testSampler = d.sampler.get();
+    d.down(kApcBtnCloud);
+    d.turn(3, 64);
+    d.up(kApcBtnCloud);
+    check(d.sampler->granulatorEnabled() && d.padLight(kApcBtnCloud) == kLedGreen, "CLOUD held and KEYS up: the keys play grains");
+    d.down(kApcBtnCloud);
+    const float keys = d.dialShown(3);
+    d.turn(3, -127);
+    d.up(kApcBtnCloud);
+    check(keys > 0.45f && keys < 0.55f && !d.sampler->granulatorEnabled(), "KEYS shows its place and at 0 the keys are the keys");
+}
+
+void theBigMovesDropTogether() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.down(kApcHoldBigMovesNote);
+    check(d.grid->dialPage() == ApcGrid::kBigMovesPage, "the strongest dials of both stations under one hold");
+    for (const int dial : { 0, 1, 3, 7 }) d.turn(dial, 60);
+    d.up(kApcHoldBigMovesNote);
+    d.knob(3, 0);
+    d.knob(3, 60);
+    const float highpass = ps.get("fx/hp");
+    check(d.grid->stationSounds(FxBank::Build) && d.grid->stationSounds(FxBank::Cloud) && d.grid->dialPage() == (int)SoundBank::Dub, "they reach both and leave the station");
+    d.tap(kApcHoldBigMovesNote);
+    check(!d.grid->stationSounds(FxBank::Build) && !d.grid->stationSounds(FxBank::Cloud) && ps.get("fx/hp") == highpass, "a tap drops both and leaves the fixed filter dials");
+    d.tap(kApcHoldBigMovesNote);
+    check(d.grid->stationSounds(FxBank::Build) && d.grid->stationSounds(FxBank::Cloud), "the next brings both back");
+}
+
+void oldPatternsTurnNoNewDial() {
+    auto written = std::make_unique<NotePattern>(), read = std::make_unique<NotePattern>();
+    resetPattern(*written);
+    const int lanes[] = { soundLane(SoundBank::Dub, 1), soundLane(SoundBank::Build, 6), soundLane(SoundBank::Cloud, 1), soundLane(SoundBank::BuildHold, 3), soundLane(SoundBank::CloudHold, 7) };
+    for (const int lane : lanes) written->points[written->pointCount++] = PatternPoint{ (uint16_t)(written->pointCount * 10), 1000, (uint8_t)lane, 0 };
+    std::vector<uint8_t> bytes(kMaxPatternBytes);
+    const size_t size = writePattern(*written, bytes.data(), bytes.size());
+    check(size > 0 && readPattern(bytes.data(), size, *read) && read->pointCount == 5, "every station dial survives a save");
+    bool same = true;
+    for (int i = 0; i < 5; i++) same = same && read->points[i].lane == lanes[i];
+    check(same, "and comes back as itself");
+    const size_t firstLane = size - 5 * kPatternPointBytes + 4;
+    bytes[firstLane + kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Build, 6);
+    bytes[firstLane + 2 * kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Cloud, 1);
+    check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
 }
 
 void fadersNeedNoCatch() {
@@ -1136,6 +1258,11 @@ int main() {
     theKeysSimplySound();
     stopAlsoBringsBack();
     aHoldLendsTheKnobsAndGivesThemBack();
+    oneFilterOnEveryStation();
+    aTapDropsAndBringsBack();
+    aHeldStationLendsItsSecondLayer();
+    theBigMovesDropTogether();
+    oldPatternsTurnNoNewDial();
     theFixedDialsNeverChangePlace();
     fadersNeedNoCatch();
     theBalanceOutlivesSilence();

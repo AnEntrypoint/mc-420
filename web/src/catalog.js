@@ -2,7 +2,7 @@ export const LOOPS = 20;
 export const loopNote = (i) => (i >> 2) * 8 + 2 + i % 4;
 export const arrangeNote = (i) => (i >> 1) * 8 + i % 2;
 export const KEYS_TAKE = { channel: 15, onTrial: 65, keep: 66 };
-export const NOTE = { shift: 98, save: 93, clear: 91, stopAll: 81, live: 64, keysRecord: 65, drumRecord: 66, dub: 67, guitar: 68, lofi: 69, half: 70, double: 71, quant: 6, gate: 7, beat: 15, input1: 14, input2: 22, playMode: 30, patternDials: 38, tap: 88, receivers: 87 };
+export const NOTE = { shift: 98, save: 93, clear: 91, stopAll: 81, live: 64, keysRecord: 65, drumRecord: 66, dub: 67, build: 68, cloud: 69, half: 70, double: 71, quant: 6, gate: 7, beat: 15, input1: 14, input2: 22, playMode: 30, patternDials: 38, tap: 88, receivers: 87 };
 export const SUSTAIN = 64;
 export const DIAL_CC = [48, 49, 50, 51, 54, 55, 57, 53];
 export const REPEAT_NOTES = [82, 83, 84, 85, 86];
@@ -11,13 +11,16 @@ const LFO = ['Rate', 'Depth', 'Shape', 'Target', 'Phase'];
 const PATTERN = [['Rate', 'Length'], ['Gate', 'Note length'], ['Swing', 'Swing'], ['Octaves', 'Quantise'], ['Direction', 'Grid'], ['Latch', 'Record'], ['Accent', 'Accent'], ['Transpose', 'Transpose']];
 export const DIAL_PAGES = [
   { name: 'Dub', dials: ['Reverb', 'Delay', 'Delay time', 'High pass', 'Resonance', 'Low pass', 'Pitch', 'Formant'] },
-  { name: 'Dub, second layer', dials: ['Gate', 'Gate pattern', ...LFO.map((n) => 'LFO ' + n.toLowerCase()), ''] },
-  { name: 'Guitar', dials: ['Flanger', 'Tremolo', 'Speed', 'Phaser', 'Distortion', 'Vinyl', 'Flutter', 'Gate'] },
+  { name: 'Dub, second layer', dials: ['Gate', 'Gate pattern', ...LFO.map((n) => 'LFO ' + n.toLowerCase()), 'Low-pass slope'] },
+  { name: 'Build', dials: ['Reverb', 'Roll', 'Time', 'High pass', 'Resonance', 'Low pass', 'Gate', 'Pump'] },
   { name: 'Sampler envelopes', dials: ['Filter attack', 'Filter decay', 'Filter sustain', 'Filter release', 'Attack', 'Decay', 'Sustain', 'Release'] },
-  { name: 'Lo-fi', dials: ['Bitcrush', 'Glass', 'Cloud', 'Chop', 'Shatter', 'Low-pass slope', 'Grain density', 'Grain pitch'] },
+  { name: 'Cloud', dials: ['Reverb', 'Blend', 'Time', 'High pass', 'Resonance', 'Low pass', 'Pitch', 'Shimmer'] },
   { name: 'Synth', dials: ['Engine', 'Harmonics', 'Timbre', 'Morph', 'Cutoff', 'Resonance', 'Contour', 'Space'] },
   { name: 'Synth, second layer', dials: ['Filter model', 'Filter envelope', 'Drive', 'Motion rate', 'Motion depth', 'Aux', 'Voice', 'Octave'] },
   { name: 'Arp', dials: PATTERN.map((p) => p[0]), sequence: PATTERN.map((p) => p[1]) },
+  { name: 'Build, held', dials: ['Tail', 'Rise', 'Gate rate', 'Noise', 'Tone', 'Drive', 'Gate shape', 'Pump shape'] },
+  { name: 'Cloud, held', dials: ['', 'Feed', 'Density', 'Keys', 'Scatter', 'Reverse', 'Spray', 'Scale'] },
+  { name: 'Big moves', dials: ['Blend', 'Roll', 'Gate rate', 'Noise', 'Shimmer', 'Scatter', 'Gate', 'Pump'] },
 ];
 export const dialLabels = (page, hasPattern) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : DIAL_PAGES[page]?.dials ?? DIAL_PAGES[0].dials);
 export const dialPageName = (page, hasPattern) => (page === 7 && hasPattern ? 'Sequence' : DIAL_PAGES[page]?.name ?? '');
@@ -43,8 +46,8 @@ export const CONTROLS = [
   { id: 'keysRecord', group: 'Sampler', label: 'Record keys', note: NOTE.keysRecord },
   { id: 'drumRecord', group: 'Sampler', label: 'Record drum', note: NOTE.drumRecord },
   { id: 'dub', group: 'Effects', label: 'Dub', note: NOTE.dub },
-  { id: 'guitar', group: 'Effects', label: 'Guitar', note: NOTE.guitar },
-  { id: 'lofi', group: 'Effects', label: 'Lo-fi and grains', note: NOTE.lofi },
+  { id: 'build', group: 'Effects', label: 'Build', note: NOTE.build },
+  { id: 'cloud', group: 'Effects', label: 'Cloud', note: NOTE.cloud },
   { id: 'quant', group: 'Modes', label: 'Loop lengths', note: NOTE.quant },
   { id: 'gate', group: 'Modes', label: 'Gate and radio', note: NOTE.gate },
   { id: 'input1', group: 'Modes', label: 'Input 1', note: NOTE.input1 },

@@ -15,6 +15,8 @@ struct GranularDials {
     float densityHz = 20.0f;
     float sprayCents = 0.0f;
     int pitchQuantize = Sampler::kGrainPitchContinuousSpray;
+    static constexpr float kReverseOfTheGrainSet = -1.0f;
+    float reverse = kReverseOfTheGrainSet;
 };
 
 struct SamplerSound {

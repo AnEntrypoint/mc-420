@@ -26,7 +26,7 @@ public:
             MidiMsg out[ControllerSurface::kMaxOut];
             if (!padsOn((uint8_t)channel) || surface.map({ kNoteOn, (uint8_t)channel, (uint8_t)note, 127 }, out) != 1 || !isNoteType(out[0].type)) continue;
             m_shifts[channel].set((size_t)note, out[0].d1 == kApcBtnShift);
-            m_harmlessWithShift[channel].set((size_t)note, out[0].d1 == kApcBtnClearAllNote || out[0].d1 == kApcBtnLofiFx);
+            m_harmlessWithShift[channel].set((size_t)note, out[0].d1 == kApcBtnClearAllNote || out[0].d1 == kApcBtnCloud);
         }
     }
 

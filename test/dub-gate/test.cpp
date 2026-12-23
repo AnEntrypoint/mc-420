@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "src/dsp/lofi_chain.h"
 #include "src/dsp/post_stage.h"
 
 namespace {
@@ -180,19 +179,6 @@ std::vector<float> renderShippedDubGate(int pattern, double bpm, const std::vect
     return rig.run(tone, bpm);
 }
 
-std::vector<float> renderShippedLofiGate(double bpm, const std::vector<float>& tone)
-{
-    std::unique_ptr<aloop::LofiChain> chain(new aloop::LofiChain());
-    chain->init(kRate, kBlock);
-    *chain->controlCell("fx2/GATEAMT") = 1.0f;
-    std::vector<float> out = tone;
-    for (size_t at = 0; at + kBlock <= out.size(); at += kBlock) {
-        chain->setGatePhases(gatePhaseAt(bpm, at), gatePhaseAt(bpm, at + kBlock));
-        chain->process(&out[at], kBlock);
-    }
-    return out;
-}
-
 struct Verdict {
     bool pass = true;
     void require(bool ok, const std::string& what)
@@ -210,25 +196,20 @@ void sidebandSuite(Verdict& verdict)
     std::printf("stage\tbpm\tpattern\tmodel\tupper_sideband_1750hz_dbc\tlower_sideband_250hz_dbc\tall_images_dbc\n");
     const double tempos[2] = {120.0, 140.0};
     for (double bpm : tempos) {
-        for (int stage = 0; stage < 2; stage++) {
-            const bool lofi = stage == 1;
-            const int patterns = lofi ? 1 : 4;
-            for (int pattern = 0; pattern < patterns; pattern++) {
-                double staircaseImages = 0.0;
-                for (Model m : {Model::Staircase, Model::LinearRamp, Model::Shipped}) {
-                    std::vector<float> out;
-                    if (m != Model::Shipped) out = renderModelGate(m, pattern, bpm, tone);
-                    else out = lofi ? renderShippedLofiGate(bpm, tone) : renderShippedDubGate(pattern, bpm, tone);
-                    const Sidebands s = sidebandsOf(powerSpectrum(out, kSettle, kSidebandFft), ref, kSidebandFft);
-                    const char* stageName = lofi ? "lofi_gate" : "dub_gate";
-                    std::printf("%s\t%.0f\t%d\t%s\t%.1f\t%.1f\t%.1f\n", stageName, bpm, pattern, nameOf(m), s.upperDbc, s.lowerDbc, s.imagesDbc);
-                    if (m == Model::Staircase) staircaseImages = s.imagesDbc;
-                    if (m == Model::Shipped) {
-                        char where[96];
-                        std::snprintf(where, sizeof where, "%s %.0f bpm pattern %d", stageName, bpm, pattern);
-                        verdict.require(s.imagesDbc <= kShippedImagesCeilingDbc, std::string(where) + " images above ceiling");
-                        verdict.require(s.imagesDbc <= staircaseImages - kRequiredImageDropDb, std::string(where) + " images not below the staircase");
-                    }
+        for (int pattern = 0; pattern < 4; pattern++) {
+            double staircaseImages = 0.0;
+            for (Model m : {Model::Staircase, Model::LinearRamp, Model::Shipped}) {
+                std::vector<float> out;
+                if (m != Model::Shipped) out = renderModelGate(m, pattern, bpm, tone);
+                else out = renderShippedDubGate(pattern, bpm, tone);
+                const Sidebands s = sidebandsOf(powerSpectrum(out, kSettle, kSidebandFft), ref, kSidebandFft);
+                std::printf("%s\t%.0f\t%d\t%s\t%.1f\t%.1f\t%.1f\n", "dub_gate", bpm, pattern, nameOf(m), s.upperDbc, s.lowerDbc, s.imagesDbc);
+                if (m == Model::Staircase) staircaseImages = s.imagesDbc;
+                if (m == Model::Shipped) {
+                    char where[96];
+                    std::snprintf(where, sizeof where, "%s %.0f bpm pattern %d", "dub_gate", bpm, pattern);
+                    verdict.require(s.imagesDbc <= kShippedImagesCeilingDbc, std::string(where) + " images above ceiling");
+                    verdict.require(s.imagesDbc <= staircaseImages - kRequiredImageDropDb, std::string(where) + " images not below the staircase");
                 }
             }
         }

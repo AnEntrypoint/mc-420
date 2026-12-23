@@ -60,9 +60,9 @@ function loops() {
 function dials() {
   const knobs = Array.from({ length: 8 }, (_, i) => dial(i)), title = el('span.block-note');
   const bank = (note, label) => notePad(note, label);
-  const banks = [bank(NOTE.dub, 'Dub'), bank(NOTE.guitar, 'Guitar'), bank(NOTE.lofi, 'Lo-fi')];
+  const banks = [bank(NOTE.dub, 'Dub'), bank(NOTE.build, 'Build'), bank(NOTE.cloud, 'Cloud')];
   const synth = el('button.pad', { type: 'button' }, el('span.pad-label', {}, 'Synth'));
-  pressable(synth, { start: () => withShift(() => tapNote(NOTE.lofi)) });
+  pressable(synth, { start: () => withShift(() => tapNote(NOTE.cloud)) });
   const pattern = notePad(NOTE.patternDials, 'Arp');
   const chips = el('div.chips', {}, banks, synth, pattern);
   return {

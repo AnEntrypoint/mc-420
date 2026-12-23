@@ -762,7 +762,7 @@
      "section": "effects",
      "type": "choice",
      "label": "Bypass the LV2 effects",
-     "help": "Everything on the Guitar and Lofi pages goes silent.",
+     "help": "The BUILD and CLOUD stations stop changing the sound.",
      "default": "0",
      "apply": "sound",
      "choices": [
