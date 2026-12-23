@@ -1,0 +1,77 @@
+name: audition
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci-test/**']
+    paths: ['tools/synth-audition/**', 'src/dsp/synth_sounds.h', '.github/workflows/audition.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: audition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - name: Content keys
+        id: keys
+        run: node tools/ci/plan.cjs keys >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: surge
+        with:
+          path: .deps/surge
+          key: surge-src-${{ steps.keys.outputs.surge_source }}
+
+      - name: Fetch the Surge sources
+        if: steps.surge.outputs.cache-hit != 'true'
+        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-audition-${{ github.sha }}
+          restore-keys: ccache-audition-
+
+      - name: Build and play
+        timeout-minutes: 80
+        run: |
+          mkdir -p build out/audition
+          : > build/loop_pre.cpp
+          : > build/loop_post.cpp
+          tools/ci-image/run.sh '
+            cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            cmake --build build --target synth_audition -j"$(nproc)"
+            timeout 900 build/synth_audition assets/factory-kits/edm out/audition
+          ' > build/audition.log 2>&1 || { tail -60 build/audition.log; exit 1; }
+          grep -E "^(ok|FAIL)|synth-audition:" build/audition.log | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Compress
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          for wav in out/audition/*.wav; do
+            ffmpeg -v error -y -i "$wav" -c:a libmp3lame -b:a 80k "${wav%.wav}.mp3"
+            rm "$wav"
+          done
+          ls -l out/audition
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audition
+          path: out/audition/
+          if-no-files-found: error
+          retention-days: 14

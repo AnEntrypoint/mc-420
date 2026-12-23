@@ -345,6 +345,7 @@ sh test/faust-stage-diff/run.sh "${ALOOP_TEST_BEFORE:-HEAD^}" 0
 ]==] TIMEOUT 1200)
   aloop_check("BUILD and CLOUD: untouched at rest, clean after a drop, every dial over its whole range in level and without clicks, repeats on the beat, tails that end" "sh test/stations/run.sh")
   aloop_check("DUB's delay and reverb: same sound as the Faust equations, no click at 0, no old echo, throws that ring out, freeze that holds" "sh test/dub-space/run.sh")
+  aloop_check("The whole mix filter, low cut, sweep, tape stop, phaser and flanger: bit for bit at rest, on the beat, no click at a press, a release or a change of side" "sh test/mix-punch/run.sh")
   aloop_check("The live input has no click when microrepeat, pitch bend or the high-pass starts, changes or stops" "sh test/pre-stage-seams/run.sh")
   aloop_check("Gate sidebands and square LFO click" [==[
 sh test/dub-gate/run.sh

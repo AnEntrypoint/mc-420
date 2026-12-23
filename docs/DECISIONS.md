@@ -2692,3 +2692,17 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 **Decision.** `drums/level` (0 to 1, linear like a loop's volume) scales every drum voice of the sampler, from the keys or from a pattern, before the take is recorded. Loops already recorded and a sample played on the keys are untouched. A change runs in a straight line over 240 samples (`src/dsp/level_line.h`), as loop volumes do. Unbound it counts as 1; whoever binds it binds it at 1, which is the state at power-on.
 
 **Measured** (`test/sample-path`): at 1 the render is the same bit for bit; at rest one comparison a block.
+
+## ADR-175 — The mix functions the keyboard holds: one filter, low cut, sweep, tape stop, phaser or flanger, and four more dials for the echo and the reverb (2026-12-23)
+
+**Decision.** `src/dsp/mix_controls.h` holds one table with the name, the place and the resting value of every mix function; the engine looks each name up at the start, and a name nobody binds stays at rest.
+
+- `mix/filter` (rests at 0.5) is the one filter over everything: back a low-pass down to 150 Hz, forward a high-pass up to 2.5 kHz, 24 dB per octave, mild fixed resonance. It works on the finished mix after BUILD, so it is never recorded into a loop.
+- `punch/lowcut` (200 Hz), `punch/sweep` (a high-pass that rises to 6 kHz in one bar) and `punch/tapestop` (stands still after one beat) act on the finished mix while they are held (above 0.5).
+- `fx/swirl` (rests at 0.5) is a phaser backward and a flanger forward on the sound in hand; `fx/modrate` sets its round from 8 bars to 1/16.
+- `fx/tail`, `fx/feedback` and `fx/tone` rest at 0.5 and `fx/warble` at 0. FEEDBACK reaches 110 %; the loop limits itself from 100 % on. TAIL scales the reverb time by up to eight either way.
+- A throw leaves out what lies below 180 Hz, so kick and bass stay dry. DELAY and REVERB are sends: turned to 0 they take nothing new and what sounds rings out.
+
+SPREAD has no function: the output is mono.
+
+**Measured** (`test/mix-punch`, `test/dub-space`). At rest the output is the input bit for bit. No added latency. With DELAY up and the new dials at rest the sound equals the version before within -138 dBFS, except DELAY full with TIME at 0, where the loop stands at its limiter at the same level in both. No click at a press, a release or a change of side.
