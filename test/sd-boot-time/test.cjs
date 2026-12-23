@@ -54,7 +54,7 @@ function pi(name, state) {
 
 function measure(p, args, onLine = () => {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [TOOL, '--out=' + p.dir + '/out', ...args], { env: { ...process.env, PATH: p.dir + '/bin:' + process.env.PATH, FAKE_PI_STATE: p.stateFile, SD_BOOT_SYS: p.dir + '/sys' } });
+    const child = spawn(process.execPath, [TOOL, '--out=' + p.dir + '/out', ...args], { env: { ...process.env, PATH: p.dir + '/bin:' + process.env.PATH, FAKE_PI_STATE: p.stateFile, SD_BOOT_SYS: p.dir + '/sys', RECORDER_PROC: p.dir } });
     let text = '';
     let left = '';
     child.stdout.on('data', (d) => {

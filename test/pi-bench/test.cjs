@@ -7,7 +7,7 @@ const folder = process.env.BENCH_FOLDER || fs.mkdtempSync(path.join(os.tmpdir(),
 if (!process.env.BENCH_FOLDER) {
   for (const name of ['pw-cli', 'pw-record']) fs.writeFileSync(path.join(folder, name), '#!/bin/sh\nexec "' + process.execPath + '" "' + path.join(__dirname, 'sound-card.cjs') + '" "$@"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(folder, 'sound'), '');
-  Object.assign(process.env, { BENCH_FOLDER: folder, BENCH_SOUND: path.join(folder, 'sound'), PATH: folder + ':' + process.env.PATH });
+  Object.assign(process.env, { BENCH_FOLDER: folder, BENCH_SOUND: path.join(folder, 'sound'), RECORDER_PROC: folder, PATH: folder + ':' + process.env.PATH });
 }
 const { BenchRun, DEFAULTS, EXIT, choose } = require('../../tools/pi-window/bench.cjs');
 const { STEPS } = require('../../tools/pi-window/bench-steps.cjs');

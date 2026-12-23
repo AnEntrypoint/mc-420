@@ -54,7 +54,7 @@ function onsetsInTake(dir, hz) {
   const origins = meta.captureClock.map((c) => c.origin);
   if (!origins.length) return { onsets: [], lostAudio: true };
   const origin = quantile(origins, 0.5);
-  return { onsets: onsetsOf(samples, bytes.readUInt32LE(24), hz).map((ms) => origin + ms), lostAudio: Math.max(...origins) - Math.min(...origins) > 3 };
+  return { onsets: onsetsOf(samples, bytes.readUInt32LE(24), hz).map((ms) => origin + ms), lostAudio: Math.max(...origins) - Math.min(...origins) > 3 || meta.overruns > 0 };
 }
 
 module.exports = { noteHz, onsetsOf, onsetsInTake, quantile };

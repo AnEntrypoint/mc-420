@@ -2235,4 +2235,28 @@ Image 7aeca76a (aloop acc80385), 15:29 to 16:41 UTC, `tools/pi-window/bench.cjs`
 - Level over the long play: aloop's own USB recording of 15:51 to 16:21 peaks at 0.230 to 0.245 in every full minute, -24.3 to -24.5 dBFS RMS. No growth. The one reading of 0.3524 that ended the step came at 16:38; the recording of that time was overwritten and the input was not logged, so its cause is not known. The EP-40 alone, at its level of that day, reaches 0.373 at the output.
 - Cycles, four quiet loops and chords, audio core: 112,612 a block in the mean, 263,068 at the 99th percentile, of 2 million; 0.53 instructions a cycle, synth core 0.76. The 20-loop jam of ca66e9d5 had 145,909 and 0.79. The 0.7 the step asked for is the budget's assumption for the Cortex-A53 and no measure of this board; the step now judges the 99th percentile against the block.
 - Silent USB gap, idle, 3445 s after a restart of aloop: `delay_before` 115.2 frames, `lowest_queue` 1, `longest_interval_us` 1577, `work_in_it_us` 71. The stream had started at 115 frames, not the 160 of ADR-155, and a block 0.24 ms late emptied it; the time was waiting, not our work. The start depth varied from 115 to 172 frames over the restarts of that day.
-- Round trip by sound 19.65 ms, as in every take of the day (19.5 to 20.0), ALSA 159 frames. The recorder of the lab computer worked in pieces of 1024 frames, 21.3 ms; with `--latency 256` it works in 512, 10.7 ms. The takes ask for that now.
+- Round trip by sound 19.65 ms, as in every take of the day (19.5 to 20.0), ALSA 159 frames; 11.1 to 11.6 ms of it were the lab computer's (archive#scarlett-held-back-2026-12-23).
+
+<a id="scarlett-held-back-2026-12-23"></a>
+## Why the round trip by sound read 16 to 20 ms on 2026-12-23 (archive#scarlett-held-back-2026-12-23)
+
+The takes of 2026-12-22 recorded from the Scarlett's PipeWire node `pro-input-0` (profile pro-audio), those of 2026-12-23 from `multichannel-input`, the profile after the Scarlett was plugged in again. The takes timed the recording by the arrival of its sound. In the second profile PipeWire declares 512 frames of latency for the input and leaves 454 to 566 frames in the kernel's buffer after each read (`/proc/asound/card4/pcm0c/sub0/status`).
+
+The same recording timed both ways on the lab computer, arrival minus the card's own counter, per 5 s after the first slot:
+
+| `--latency` | arrival late, ms |
+| --- | --- |
+| default, as in every take up to trip | 11.41 11.23 11.24, again 7.43 11.51 11.59 |
+| 256, as in trip-after | 8.47 11.56 11.64, again 8.21 11.42 11.67 |
+| 1024 | 11.48 11.22 11.10 |
+| 2048 | 11.59 11.36 11.44 |
+
+In the first seconds the error is only 1 to 9 ms and then jumps: that is the "lost buffer" of 9 to 10 ms in every report of the day. Nothing was lost.
+
+| take | by arrival, ms | corrected, ms | ALSA, frames |
+| --- | ---: | ---: | ---: |
+| 2026-12-22, pro-input-0 | 8.71, 8.8 to 9.1 | the hold-back of that profile was not measured | 148 to 170 |
+| 2026-12-23 trip | 19.65 | 8.1 to 8.6 | 159 |
+| 2026-12-23 trip-after | 16.66 | 5.0 to 8.5 | 113 |
+
+The test note's attack is the same in all takes of the day: from 3 to 50 % in 0.1 ms. The recorder now takes its time from the card's counter: spread 0.13 ms over 25 s at a load of 26, and a recorder frozen for 1.5 s is reported as lost audio.

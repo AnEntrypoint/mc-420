@@ -549,8 +549,9 @@ static InstrumentPcm* openStandbyInstrument(const std::string& routeKey) {
     if (ok && act) {
         ok = configureInstrumentPair(*in, act->rate, act->capCh, act->playCh, period) && sameInstrumentShape(*in, *act);
         if (!ok)
-            fprintf(stderr, "[audio] standby %s not taken: it cannot run the running shape (%u Hz, %d/%d ch, %d periods) -- the running device stays\n",
-                    in->dev.c_str(), act->rate, act->capCh, act->playCh, act->periods);
+            fprintf(stderr, "[audio] standby %s not taken: it runs %u Hz, %d/%d ch, %d periods, formats %d/%d, shape %d, wanted %u Hz, %d/%d ch, %d periods, formats %d/%d, shape %d -- the running device stays\n",
+                    in->dev.c_str(), in->rate, in->capCh, in->playCh, in->periods, (int)in->capFmt, (int)in->playFmt, (int)shapeOf(*in),
+                    act->rate, act->capCh, act->playCh, act->periods, (int)act->capFmt, (int)act->playFmt, (int)shapeOf(*act));
     } else if (ok) {
         int capWant = 0, playWant = 0;
         instrumentChannelWants(capWant, playWant);

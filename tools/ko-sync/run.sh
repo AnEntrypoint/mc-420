@@ -46,7 +46,7 @@ case $(uname -m) in x86_64) COND_VERSION=GLIBC_2.3.2;; *) COND_VERSION=GLIBC_2.1
 printf '%s {\n  global: pthread_cond_init; pthread_cond_wait; pthread_cond_timedwait; pthread_cond_signal; pthread_cond_broadcast;\n};\n' "$COND_VERSION" > "$OUT/shim.map"
 cc -O2 -Wall -Wextra -shared -fPIC ${KO_CFLAGS:-} -Wl,--version-script="$OUT/shim.map" -o "$OUT/shim.so" "$HERE/shim.c" "$HERE/vclock.c" -ldl -lm -lpthread || exit 2
 sed -e 's/^instrument_device = .*/instrument_device = hw:Virtual,0/' -e 's/^audio_device = .*/audio_device = none_here/' \
-    -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
+    -e 's/^display = .*/display = off/' -e '/^ *iface_wait_sec/d' -e '/^ *input2_mode/d' "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
 printf '\niface_wait_sec = 0\ninput2_mode = passthrough\nhome_fx = %s\nuser_fx = %s\n' "${KO_AUDIO_CORE:-5}" "${KO_USER_CORE:-7}" >> "$OUT/aloop.conf"
 [ -z "${KO_GATE:-}" ] || sed -i "s/^playback_gate_frames = .*/playback_gate_frames = $KO_GATE/" "$OUT/aloop.conf"
 [ -z "${KO_GATE_CEILING:-}" ] || sed -i "s/^playback_gate_ceiling_frames = .*/playback_gate_ceiling_frames = $KO_GATE_CEILING/" "$OUT/aloop.conf"
