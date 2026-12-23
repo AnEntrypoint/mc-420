@@ -63,6 +63,7 @@ inline void writeBleStatusField(const BleMidiStatus& s, char* out, size_t capaci
 struct BleMidiConfig {
     bool enabled = true;
     bool dejitter = true;
+    bool clockToKeyboard = false;
     uint16_t intervalFloorUnits = 6;
 };
 
@@ -91,6 +92,7 @@ inline bool parseBleMidiConfigLine(const char* line, BleMidiConfig& config) {
         while (*a == ' ' || *a == '\t') a++;
         return a;
     };
+    if (const char* v = value("keyboard_follows_our_clock")) return readOnOff(v, config.clockToKeyboard);
     if (const char* v = value("ble_midi_dejitter")) return readOnOff(v, config.dejitter);
     if (const char* v = value("ble_midi_interval_ms")) {
         double ms = 0;

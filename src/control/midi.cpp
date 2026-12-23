@@ -13,6 +13,7 @@
 #include "grid_dispatch.h"
 #include "deliberate_clear.h"
 #include "input_edges.h"
+#include "keyboard_clock.h"
 #include "inject_gate.h"
 #include "looper_commands.h"
 #include "midi_clock.h"
@@ -183,6 +184,7 @@ constexpr size_t kPanelMostQueued = 400;
 constexpr int64_t kPanelGoodbyeMicros = 40000;
 constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
 constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
+constexpr int64_t kKeyboardModeOutlivesLinkMicros = 30000000;
 
 static ClockTimeline clockTimelineOf(const LinkBridge* link) {
     ClockTimeline line;
@@ -402,6 +404,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
+        KeyboardClock clock;
         MidiParser parser;
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
@@ -589,8 +592,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     DeliberateClear deliberateClear;
     auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const ControllerProfile& profile, int source, const MidiMsg& received, int64_t atMicros) {
-        if (received.type == kPitchBend) edges.bent(source, received.d1 != 0 || received.d2 != 64);
-        if (logic.pagesAreHeld() && ControllerSurface::letsEverythingGo(received)) {
+        if (logic.mayLoseReleases() && ControllerSurface::letsEverythingGo(received)) {
             deliberateClear.forget(source);
             if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
             edges.letGo(source, dispatch);
@@ -600,7 +602,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             MidiMsg mapped[ControllerSurface::kMaxOut];
             const int count = portal.mapInput(source, profile.name, raw, mapped, [&] { return logic.map(raw, mapped); });
             for (int k = 0; k < count; k++) {
-                if (logic.pagesAreHeld() && deliberateClear.swallows(source, mapped[k], grid.shiftHeld(), pressedAt)) continue;
+                if (isNoteType(mapped[k].type) && mapped[k].channel == kApcPadChannel && mapped[k].d1 == kApcKeyboardPatternNote) {
+                    if (messagePressed(mapped[k]) && bleConfig.clockToKeyboard) guard.toggleKeyboardPattern(pressedAt);
+                    continue;
+                }
+                if (mapped[k].type == kControlChange && mapped[k].d1 == kApcAbsolutePitchCc) edges.bent(source, mapped[k].d2 != InputEdges::kApcPitchCentre);
+                if (logic.mayLoseReleases() && deliberateClear.swallows(source, mapped[k], grid.shiftHeld(), pressedAt)) continue;
                 deliver(source, mapped[k], InputEdges::laneOf(raw));
             }
         });
@@ -621,9 +628,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
+        KeyboardClock clock;
     };
+    struct ModesLeft {
+        TwoModeKeyboard modes;
+        int64_t atMicros = 0;
+    };
+    std::map<const ControllerProfile*, ModesLeft> modesLeftBy;
     auto alsoOnUsb = [&](const ControllerProfile* profile) {
-        return profile->playsItsOwnSequence && std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
+        return (profile->playsItsOwnSequence || profile->hasItsOwnSynthMode) && std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
     };
     std::array<BleSurface, kMaxBleLinks> bleSurfaces;
 
@@ -736,12 +749,34 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         panelWasOpen = panelLink.open();
     };
+    int64_t keyboardClocksWakeAt = INT64_MAX;
+    auto serveKeyboardClocks = [&]() {
+        keyboardClocksWakeAt = INT64_MAX;
+        if (!bleConfig.clockToKeyboard) return;
+        const int64_t at = monotonicMicros();
+        auto serve = [&](KeyboardClock& clock, const OwnSequencerGuard& guard, int64_t leadMicros, auto&& send) {
+            if (at >= clock.nextWakeMicros()) clock.serve(at, clockTimelineOf(link), leadMicros, guard.twoModes().patternWanted(), send);
+            keyboardClocksWakeAt = std::min(keyboardClocksWakeAt, clock.nextWakeMicros());
+        };
+        for (auto& s : surfaces) {
+            if (!s->in || !s->out || !s->profile->hasItsOwnSynthMode) continue;
+            serve(s->clock, *s->guard, 0, [&](const uint8_t* midi, size_t n, int64_t) { if (rawmidiRoom(s->out) >= n) sendTo(s->out, midi, n); });
+        }
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            BleSurface& b = bleSurfaces[(size_t)i];
+            if (!b.logic || !b.profile->hasItsOwnSynthMode) continue;
+            serve(b.clock, *b.guard, ble.linkIntervalUs(i) / 2, [&](const uint8_t* midi, size_t n, int64_t lateMicros) { ble.sendAtOnce(i, midi, n, monotonicRawMicros(), lateMicros); });
+        }
+    };
     auto bleSink = makeBleSink(
         [&](int link, const char* name) {
             BleSurface& b = bleSurfaces[(size_t)link];
             b.profile = &bleProfileFor(name);
             b.logic = std::make_unique<ControllerSurface>(*b.profile);
             b.guard = std::make_unique<OwnSequencerGuard>(*b.profile);
+            b.clock = KeyboardClock();
+            const auto left = modesLeftBy.find(b.profile);
+            if (left != modesLeftBy.end() && monotonicRawMicros() - left->second.atMicros < kKeyboardModeOutlivesLinkMicros) b.guard->resumeModes(left->second.modes, monotonicRawMicros());
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
@@ -756,7 +791,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (b.profile->canBeOurPanel && Smk37Link::isOurs(bytes, size)) takePanelMessage((unsigned)link, bytes, size, pressUs);
                 return;
             }
-            if (isTransportByte(bytes[0])) { b.guard->transport(bytes[0], pressUs); return; }
+            if (isTempoByte(bytes[0])) { b.guard->tempoByte(bytes[0], pressUs); return; }
             if (playsAsPanel(radioPanelPort(link))) return;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
@@ -767,6 +802,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             BleSurface& b = bleSurfaces[(size_t)link];
             panelLink.portLost((unsigned)link);
             if (b.logic) lastPageOf[b.profile] = b.logic->page();
+            if (b.logic && b.profile->hasItsOwnSynthMode) modesLeftBy[b.profile] = ModesLeft{ b.guard->twoModes(), monotonicRawMicros() };
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
             b = BleSurface{};
         });
@@ -946,6 +982,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
 
         if (deliberateClear.waits()) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, deliberateClear.dueMicros() - monotonicRawMicros()));
         if (panelReachable) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, panelLink.nextWakeMicros() - monotonicMicros()));
+        if (keyboardClocksWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, keyboardClocksWakeAt - monotonicMicros()));
 
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
@@ -960,8 +997,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
         const bool wokenForPanel = panelReachable && serviceStartUs >= panelLink.nextWakeMicros();
+        const bool wokenForKeyboardClock = serviceStartUs >= keyboardClocksWakeAt;
         if (wokenForPanel) servePanelClock();
-        const bool housekeeping = (pr <= 0 && !wokenForPanel) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        if (wokenForKeyboardClock) serveKeyboardClocks();
+        const bool housekeeping = (pr <= 0 && !wokenForPanel && !wokenForKeyboardClock) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
         {
             const unsigned n = nowMs();
             if (grid.msUntilNextDeadline(n) == 0 || leds.msUntilClipFlashEnds(n) == 0) fullRefreshOwed = true;
@@ -1053,7 +1092,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
-                    if (isTransportByte(buf[i])) { s->guard->transport(buf[i], currentPressMicros()); continue; }
+                    if (isTempoByte(buf[i])) { s->guard->tempoByte(buf[i], currentPressMicros()); continue; }
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
                     const uint8_t* sx = nullptr;
@@ -1128,6 +1167,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             deliver(deliberateClear.source(), MidiMsg{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, InputEdges::kPadLane);
         }
         servePanel(housekeeping);
+        serveKeyboardClocks();
     }
     const bool saysGoodbye = panelLink.open();
     panelLink.close();

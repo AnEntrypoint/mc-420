@@ -2468,3 +2468,21 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Evidence.** test/controller-profile (every message of the factory MAP), test/play-grid (a dial turns from where it stands and reaches both ends), test/ble-midi (no key, a new address, another name, pairing by hand, the search rhythm). An independent review of the firmware source against this found the lost releases, the pad order and the erase time; all are fixed here. Not run on the keyboard.
 
 **Rejected.** Relative encoders (an edit in each MAP, and a save). Pages that stay after a tap (nothing shows them). The keyboard's bank B (it only chooses key channels).
+
+## ADR-159 — SMK-dee plays the MC-420 only in its controller mode, and nothing of its own sequence gets in (2026-12-23)
+
+**Context.** The owner's SMK-37 ELITE runs SMK-dee 1.6.1 (GPL-3.0; read, never run or copied). Its synth and its MIDI controller mode are one gesture apart, and no message says which is on. In synth mode the keys and the sequencer also send, on channels 1 to 4. In controller mode the sequencer runs on, silent, and still sends on channels 1 to 4, while the keys send on channel 1 until the player moves them, which power-off forgets. By default it looks for a Bluetooth peripheral itself; set to VISIBLE it is one, and remembers that. It drops SysEx over Bluetooth. CCs sent to it change its sounds, and its autosave may keep them.
+
+**Decision.**
+- **Its mode is read from what only that mode sends** (`TwoModeKeyboard`): a knob or fader CC proves controller mode. The switch itself sends all-notes-off four times, all on the keys' channel on the way in and one on each track's channel on the way out; its STOP sends the latter too, but together with a Stop byte when it leads. Until controller mode is proven nothing passes, so a synth-mode drum track can never press a loop pad.
+- **Channel 1 plays only when it is certain that the keys play it:** the keyboard leads (its clock is heard) and its sequencer is stopped. No guess from timing or velocity. On channels 5 to 16 the keys always play. When a Stop cannot be told from a switch, pads and moved keys play on; only channel 1 waits.
+- **Every all-notes-off lets go of what the keyboard held**, because a key held across the switch is released on the new mode's channel.
+- **Pad bank A is the loopers, bank B a page picked by fader 4** (as on the factory firmware). Bank A is always the same, so a wrong page never records or erases. Clear all needs 1.6 s. Both knob banks and both fader banks do the same, so a wrong bank costs nothing.
+- **Clock out is off until the owner asks** (`keyboard_follows_our_clock`): following rewrites the tempo of the keyboard's project, which its autosave may store. When on, it is sent clock, and one Stop so that it follows; its pattern starts by a pad, on a bar (`KeyboardClock`). It is sent nothing else, ever: no notes, no CCs, no SysEx.
+- Pitch bend is centred for a lost keyboard only if it was bent here, not by a keyboard whose bend never passed.
+
+**What this costs.** Connected while already in controller mode, it needs one knob move first (within 30 s of a lost link the mode is remembered). While its sequence runs, keys on channel 1 are silent; GLOBE + E moves them, once per power-on. A sequence already running when it connects is only noticed by a note on another track or its next start.
+
+**Evidence.** test/controller-profile (the map, the modes, the clock on a bar), test/ble-midi (its clock pulses pass), and a USB capture of the owner's ELITE in synth mode: clock at rest, keys and wheel on channel 1. Controller mode has not been captured.
+
+**Rejected.** Remapping it from here (only over USB, and the coordinator ruled out anything but clock). Channel 1 always (its track 1 would play into the loops). Channel 1 never (silent keys after every switch-on for a player who does not use its sequencer).

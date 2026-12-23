@@ -12,7 +12,7 @@ constexpr int bleMidiDataBytes(uint8_t status) {
     return status < 0xC0 ? 2 : status < 0xE0 ? 1 : status < 0xF0 ? 2 : status == 0xF2 ? 2 : status == 0xF1 || status == 0xF3 ? 1 : 0;
 }
 
-constexpr bool bleMidiIsTransport(uint8_t status) { return status >= 0xFA && status <= 0xFC; }
+constexpr bool bleMidiKeepsRealtime(uint8_t status) { return status == 0xF8 || (status >= 0xFA && status <= 0xFC); }
 
 constexpr size_t kBleEventBytes = 11;
 
@@ -53,7 +53,7 @@ public:
             if (!(s & 0x80)) continue;
             i++;
             if (s >= 0xF8) {
-                if (bleMidiIsTransport(s)) emit(BleMidiEvent{ stamp, { s, 0, 0 }, 1 });
+                if (bleMidiKeepsRealtime(s)) emit(BleMidiEvent{ stamp, { s, 0, 0 }, 1 });
                 continue;
             }
             if (inSysex_) {

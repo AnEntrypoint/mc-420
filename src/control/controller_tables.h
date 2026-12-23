@@ -384,6 +384,43 @@ constexpr RowTable buildSmkSynth() {
 }
 inline constexpr RowTable kSmkSynthRows = buildSmkSynth();
 
+enum SmkDeePadPage : uint8_t { kSmkDeePerform = 1, kSmkDeeArrange, kSmkDeeSound, kSmkDeePageEnd };
+constexpr int8_t kSmkDeeControlsChannel = 0;
+constexpr int8_t kSmkDeePadsChannel = 9;
+constexpr uint8_t kSmkDeeBankAPadNote = 36;
+constexpr uint8_t kSmkDeeBankBPadNote = 52;
+constexpr uint8_t kSmkDeeKnobFirstCc = 20;
+constexpr uint8_t kSmkDeeFaderFirstCc = 70;
+constexpr int kSmkDeeKnobs = 16;
+constexpr int kSmkDeeFadersInABank = 4;
+constexpr int kSmkDeeSlopeFader = 0;
+constexpr int kSmkDeePageFader = 3;
+constexpr int kSmkDeePatternPad = 4;
+
+constexpr uint8_t smkDeeBankBAction(int page, int pad) {
+    return page == kSmkDeeSound && pad == kSmkDeePatternPad ? kApcKeyboardPatternNote : kSmk37PadActions[page - kSmkDeePerform][pad];
+}
+
+constexpr RowTable buildSmkDee() {
+    RowTable t{};
+    for (int pad = 0; pad < kSmk37PadCount; pad++) {
+        t.add(padVel(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankAPadNote + pad), apcLooper(pad), Led::None));
+        for (int page = kSmkDeePerform; page < kSmkDeePageEnd; page++)
+            t.add(padNote(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankBPadNote + pad), smkDeeBankBAction(page, pad), Led::None, cOff, (uint8_t)page));
+    }
+    for (int8_t channel = 0; channel < 16; channel++) if (channel != kSmkDeePadsChannel) t.add(keys(channel));
+    for (int k = 0; k < kSmkDeeKnobs; k++) t.add(relTo(kSmkDeeControlsChannel, (uint8_t)(kSmkDeeKnobFirstCc + k), (uint8_t)(kApcDialTurnFirstCc + k % kFxKnobCount), Xform::EndlessAbsolute));
+    for (int bank = 0; bank < 2; bank++) {
+        const uint8_t first = (uint8_t)(kSmkDeeFaderFirstCc + bank * kSmkDeeFadersInABank);
+        t.add(ccTo(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeeSlopeFader), kApcLpSlopeCc));
+        t.add(pageFader(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeePageFader), kSmkDeePageEnd - 1));
+    }
+    t.add(bendTo(kAnyChannel, kApcAbsolutePitchCc));
+    t.add(ccTo(kAnyChannel, 1, kApcSynthModulationCc));
+    return t;
+}
+inline constexpr RowTable kSmkDeeRows = buildSmkDee();
+
 constexpr RowTable buildLpd8() {
     RowTable t{};
     t.add(padRange(0, 36, 39, apcLooper(0), Led::None));

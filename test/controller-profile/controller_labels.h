@@ -53,6 +53,7 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnRec: return "save to USB";
     case kApcReceiverTransportNote: return "KO start/stop";
     case kApcTapTempoNote: return "tap tempo";
+    case kApcKeyboardPatternNote: return "the keyboard's own pattern, start/stop on our bar";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) { std::snprintf(buf, sizeof buf, "microrepeat 1/%d", 1 << (d1 - 82)); return buf; }
@@ -109,6 +110,7 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnRec: return "SAVE";
     case kApcReceiverTransportNote: return "KO";
     case kApcTapTempoNote: return "TAP";
+    case kApcKeyboardPatternNote: return "PATT";
     default: break;
     }
     if (d1 >= 82 && d1 <= 86) return "MR" + std::to_string(1 << (d1 - 82));

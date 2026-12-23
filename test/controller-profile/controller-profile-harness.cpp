@@ -1,6 +1,7 @@
 #include "controller_labels.h"
 #include "deliberate_clear.h"
 #include "own_sequencer_guard.h"
+#include "keyboard_clock.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -48,7 +49,7 @@ static bool apcHandled(const MidiMsg& m) {
     if (d < kApcRows * kApcCols) return true;
     const int buttons[] = { kApcBtnShift, kApcLiveLedNote, kApcBtnDubFx, kApcBtnGuitarFx, kApcBtnLofiFx, kApcBtnSampleRec, kApcBtnDrumRec,
                             kApcBtnStopAllNote, kApcBtnClearAllNote, kApcBtnRec, kApcBtnHalfSpeed, kApcBtnDoubleSpeed, 82, 83, 84, 85, 86,
-                            kApcReceiverTransportNote, kApcTapTempoNote };
+                            kApcReceiverTransportNote, kApcTapTempoNote, kApcKeyboardPatternNote };
     for (int b : buttons) if (b == d) return true;
     return false;
 }
@@ -567,7 +568,7 @@ static void smk37() {
     }
     for (int note = 0; note < 128; note++) {
         const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
-        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK-37 pad", note);
+        if (note != kApcKeyboardPatternNote && apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK-37 pad", note);
     }
     expect(mapOne(s, { kNoteOn, 9, 47, 100 }, out) == 1 && out.d1 == kApcBtnShift, "SHIFT is held on the sound page");
     mapOne(s, { kControlChange, 0, 67, 90 }, out);
@@ -625,7 +626,7 @@ static void smkSynth() {
     }
     for (int note = 0; note < 128; note++) {
         const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
-        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMKSYNTH pad", note);
+        if (note != kApcKeyboardPatternNote && apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMKSYNTH pad", note);
     }
     mapOne(s, { kControlChange, 0, 119, 127 }, out);
     mapOne(s, { kNoteOn, 9, 44, 90 }, out);
@@ -702,7 +703,7 @@ struct GuardedKeyboard {
         guard.take(m, now, [&] { abandoned++; }, [&](const MidiMsg& out, int64_t at) { heard.push_back({ out, at }); });
         return heard.size();
     }
-    void transport(uint8_t b) { guard.transport(b, now += 1000); }
+    void transport(uint8_t b) { guard.tempoByte(b, now += 1000); }
     bool pressIsTaken(uint8_t channel, uint8_t note) {
         const int64_t struck = now + 1000;
         const bool waited = send({ kNoteOn, channel, note, 90 }) == 0;
@@ -801,6 +802,161 @@ static void smk37OpenPadsNeedPressure() {
     expect(factory.send({ kNoteOn, 9, 36, 90 }) == 1 && factory.send({ kChannelPressure, 9, 30, 0 }) == 1 && factory.send({ kControlChange, 0, 120, 1 }) == 1, "a controller without its own sequencer passes everything at once");
 }
 
+static void smkDee() {
+    const ControllerProfile& p = byName("M-VAVE SMK-37 SMK-dee");
+    const int loopers[16] = { 2, 3, 4, 5, 10, 11, 12, 13, 18, 19, 20, 21, 26, 27, 28, 29 };
+    const int bankB[3][16] = {
+        { 34, 35, 36, 37, 81, 64, 91, 98, 82, 83, 84, 85, 86, 70, 71, 93 },
+        { 0, 8, 16, 24, 32, 65, 91, 98, 1, 9, 17, 25, 33, 66, 88, 87 },
+        { 67, 68, 69, 7, kApcKeyboardPatternNote, 6, 91, 98, 30, 38, 14, 22, 15, 23, 31, 39 },
+    };
+    const uint8_t faderFor[3] = { 10, 64, 120 };
+    ControllerSurface s(p);
+    MidiMsg out{};
+    bool reached[128] = {};
+    for (uint8_t pageFaderCc : { 73, 77 }) for (int page = 2; page >= 0; page--) {
+        expect(mapOne(s, { kControlChange, 0, pageFaderCc, faderFor[page] }, out) == 0 && s.page() == page + 1, "SMK-dee fader 4 picks what pad bank B does, in either fader bank", page, s.page());
+        for (int pad = 0; pad < 16; pad++) {
+            const uint8_t a = (uint8_t)(36 + pad), b = (uint8_t)(52 + pad);
+            expect(mapOne(s, { kNoteOn, 9, a, 33 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == loopers[pad] && out.d2 == 33, "SMK-dee pad bank A is always the loopers", page, pad);
+            expect(mapOne(s, { kNoteOff, 9, a, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == loopers[pad], "and releases", page, pad);
+            expect(mapOne(s, { kNoteOn, 9, b, 33 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == bankB[page][pad] && out.d2 == 127, "SMK-dee pad bank B press", page, pad);
+            expect(mapOne(s, { kNoteOff, 9, b, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == bankB[page][pad], "SMK-dee pad bank B release", page, pad);
+            reached[loopers[pad]] = reached[bankB[page][pad]] = true;
+        }
+    }
+    for (int note = 0; note < 128; note++) {
+        const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
+        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK-dee pad", note);
+    }
+    for (int k = 0; k < 16; k++) {
+        const uint8_t cc = (uint8_t)(20 + k);
+        expect(mapOne(s, { kControlChange, 0, cc, 66 }, out) == 0, "the first message of an SMK-dee knob only tells where it stands", k);
+        expect(mapOne(s, { kControlChange, 0, cc, 68 }, out) == 1 && out.d1 == 40 + k % 8 && out.d2 == 66, "both knob banks turn the same eight dials", k, out.d2);
+        for (uint8_t v : { 100, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
+        expect(mapOne(s, { kControlChange, 0, cc, 127 }, out) == 1 && out.d2 > 64, "at its upper end it still turns up", k, out.d2);
+    }
+    for (uint8_t slope : { 70, 74 }) expect(mapOne(s, { kControlChange, 0, slope, 50 }, out) == 1 && out.d1 == kApcLpSlopeCc, "SMK-dee fader 1 is LP slope", slope);
+    for (uint8_t ch = 0; ch < 16; ch++) if (ch != 9) {
+        expect(mapOne(s, { kNoteOn, ch, 60, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60 && out.d2 == 77, "SMK-dee keys play on any channel but the pads'", ch);
+        mapOne(s, { kNoteOff, ch, 60, 0 }, out);
+        expect(mapOne(s, { kPitchBend, ch, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "its pitch wheel bends", ch);
+        expect(mapOne(s, { kControlChange, ch, 1, 0 }, out) == 1 && out.d1 == kApcSynthModulationCc, "its mod wheel modulates", ch);
+    }
+    expect(s.mayLoseReleases() && !s.pagesAreHeld(), "a slip on clear all is held back, and the page stays");
+    const ControllerProfile* found[kMaxProfilesPerCard] = {};
+    expect(profilesForIdentity("1209:0001", "Melodee FM-1", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "SMK-dee found by its USB name");
+    expect(&bleProfileFor("SMK-dee 1A2B") == &p && blePasskeyByName("SMK-dee 1A2B") < 0, "SMK-dee found by its Bluetooth name, without a passkey");
+    expect(lineNamesAny(" 2 [FM1            ]: USB-Audio - Melodee FM-1", kKeyboardsWithAudio), "its USB sound card is left out of the audio choice");
+}
+
+static void smkDeePlaysUsOnlyInItsControllerMode() {
+    using Mode = TwoModeKeyboard::Mode;
+    const ControllerProfile& p = byName("M-VAVE SMK-37 SMK-dee");
+    constexpr MidiMsg loopPad{ kNoteOn, 9, 36, 90 }, trackNote{ kNoteOn, 1, 60, 90 }, keyOnOne{ kNoteOn, 0, 60, 90 }, keyMoved{ kNoteOn, 4, 60, 90 }, knob{ kControlChange, 0, 20, 64 };
+    auto allNotesOff = [](GuardedKeyboard& k, std::initializer_list<int> channels) { for (int ch : channels) k.send({ kControlChange, (uint8_t)ch, 123, 0 }, 0); };
+    auto entersControllerMode = [&](GuardedKeyboard& k, int channel) { k.now += 1000000; allNotesOff(k, { channel, channel, channel, channel }); };
+    auto tracksGoQuiet = [&](GuardedKeyboard& k) { k.now += 1000000; allNotesOff(k, { 0, 1, 2, 3 }); };
+
+    GuardedKeyboard fresh(p);
+    fresh.transport(kClockPulse);
+    expect(fresh.send(keyOnOne) == 0 && fresh.send(trackNote) == 0 && fresh.send(loopPad) == 0 && fresh.send({ kPitchBend, 0, 0, 90 }) == 0, "just connected, it may be playing its own synth: nothing sounds here and no loop is touched");
+    expect(fresh.send(knob) == 1 && fresh.send(loopPad) == 1 && fresh.send(keyOnOne) == 1, "a knob only sends in its controller mode, so it opens everything");
+
+    GuardedKeyboard k(p);
+    entersControllerMode(k, 0);
+    k.transport(kClockPulse);
+    for (int note = 0; note < 128; note++) expect(k.send({ kNoteOn, 0, (uint8_t)note, 1 }) == 1 && k.send({ kNoteOff, 0, (uint8_t)note, 0 }) == 1, "while its sequence stands still every key plays, on channel 1 too", note);
+    k.send(keyOnOne);
+    k.transport(kTransportStart);
+    expect(k.send({ kNoteOff, 0, 60, 0 }) == 1, "a key held as its sequence starts still releases");
+    for (uint8_t ch = 0; ch < 4; ch++) expect(k.send({ kNoteOn, ch, 60, 90 }) == 0, "its running sequence plays nothing here", ch);
+    expect(k.send(keyMoved) == 1 && k.send({ kNoteOn, 15, 60, 90 }) == 1 && k.send(loopPad) == 1 && k.send({ kPitchBend, 0, 0, 90 }) == 1, "keys on another channel, pads and wheels play beside it");
+    tracksGoQuiet(k);
+    k.transport(kTransportStop);
+    expect(k.guard.twoModes().mode() == Mode::PlaysUs, "its STOP comes with a Stop byte and is not a switch");
+    k.transport(kTransportStart);
+    k.transport(kTransportStop);
+    allNotesOff(k, { 0, 1, 2, 3 });
+    expect(k.guard.twoModes().mode() == Mode::PlaysUs && k.send(keyOnOne) == 1, "whichever of the two arrives first, and channel 1 plays again");
+
+    k.send(trackNote);
+    expect(k.send(keyOnOne, 100000) == 0, "another track's note shows a sequence that ran before we met");
+    k.now += 5000000;
+    k.transport(kClockPulse);
+    expect(k.send(keyOnOne) == 1, "and once the tracks rest the keys are back");
+
+    tracksGoQuiet(k);
+    k.now += 200000;
+    expect(k.send(keyOnOne) == 0 && k.send(trackNote) == 0, "back in its synth mode its notes stay its own");
+    entersControllerMode(k, 4);
+    expect(k.send(keyMoved) == 1, "and the way back is heard at once");
+    k.now += 1000000;
+    allNotesOff(k, { 0, 1, 2, 9 });
+    expect(k.guard.twoModes().mode() == Mode::ItsOwnSynth && k.send(loopPad) == 0, "a drum track on the pads' channel presses no loop in synth mode");
+    for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t type : { kNoteOn, kPitchBend }) expect(k.send({ type, ch, 40, 90 }) == 0, "nothing at all passes in its synth mode", ch);
+
+    GuardedKeyboard following(p);
+    entersControllerMode(following, 0);
+    expect(following.send(keyOnOne) == 0 && following.send(trackNote) == 0, "when it does not lead nobody says whether its sequence runs, so channels 1 to 4 stay its own");
+    expect(following.send(keyMoved) == 1, "and the moved keys play");
+    following.guard.toggleKeyboardPattern(following.now);
+    expect(following.guard.twoModes().patternWanted(), "the pattern pad asks for its pattern");
+    following.now += 3000000;
+    following.guard.toggleKeyboardPattern(following.now);
+    allNotesOff(following, { 0, 1, 2, 3 });
+    expect(!following.guard.twoModes().patternWanted() && following.guard.twoModes().mode() == Mode::PlaysUs, "the stop we sent is not taken for a switch");
+    for (int stop = 0; stop < 3; stop++) {
+        following.now += 1000000;
+        tracksGoQuiet(following);
+        expect(following.send(keyOnOne) == 0 && following.send(loopPad) == 1 && following.send(keyMoved) == 1, "however often it stops without a word, pads and moved keys play on", stop);
+    }
+
+    GuardedKeyboard again(p);
+    entersControllerMode(again, 0);
+    GuardedKeyboard returned(p);
+    returned.guard.resumeModes(again.guard.twoModes(), returned.now);
+    expect(returned.send(loopPad) == 1, "after a short gap in the radio the pads play on");
+}
+
+static void keyboardFollowsOurClock() {
+    ClockTimeline line;
+    line.valid = true;
+    line.bpm = 125.0;
+    line.atMicros = 0;
+    line.beat = 0.3;
+    KeyboardClock clock;
+    std::vector<std::pair<int64_t, uint8_t>> sent;
+    bool wanted = false;
+    int64_t now = 0;
+    auto runUntil = [&](int64_t end) {
+        for (; now < end; now = std::max(now + 1, clock.nextWakeMicros()))
+            clock.serve(now, line, 5000, wanted, [&](const uint8_t* m, size_t n, int64_t late) {
+                expect(late >= 0 && late < 1000 && m[n - 1] == 0xF8, "every message ends in a pulse and knows how late it is");
+                sent.push_back({ now, m[0] });
+            });
+    };
+    auto count = [&](uint8_t b) { return (int)std::count_if(sent.begin(), sent.end(), [b](const auto& s) { return s.second == b; }); };
+    runUntil(4000000);
+    expect(sent.front().second == 0xFC && count(0xFC) == 1 && count(0xFA) == 0, "it is told to follow, and nothing starts by itself");
+    expect(std::abs((int)sent.size() - 200) <= 2, "24 pulses a beat", (int)sent.size());
+    wanted = true;
+    runUntil(8000000);
+    expect(count(0xFA) == 1, "the pad starts it once", count(0xFA));
+    for (const auto& s : sent) if (s.second == 0xFA) {
+        const double pulse = line.pulseAt(s.first + 5000);
+        expect(std::fabs(pulse / 96.0 - std::round(pulse / 96.0)) < 0.01, "on a bar");
+    }
+    wanted = false;
+    const int64_t asked = now;
+    runUntil(9000000);
+    expect(count(0xFC) == 2 && std::count_if(sent.begin(), sent.end(), [&](const auto& s) { return s.second == 0xFC && s.first >= asked && s.first < asked + 25000; }) == 1, "and stops it at once");
+    sent.clear();
+    line.valid = false;
+    runUntil(9500000);
+    expect(sent.empty(), "without a tempo it is sent nothing");
+}
+
 static void smk37Open() {
     const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
     struct Layer { uint8_t channel, firstNote; int wanted[16]; };
@@ -822,7 +978,7 @@ static void smk37Open() {
     }
     for (int note = 0; note < 128; note++) {
         const MidiMsg m{ kNoteOn, kApcPadChannel, (uint8_t)note, 127 };
-        if (apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK37 OPEN pad", note);
+        if (note != kApcKeyboardPatternNote && apcHandled(m) && std::string(apcShort(m.type, m.channel, m.d1)) != "-") expect(reached[note], "every grid action is on an SMK37 OPEN pad", note);
     }
     for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 4, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMK37 OPEN keys on track 5 play their own notes at every octave", k);
     const uint8_t faderChannel[4] = { 4, 5, 6, 9 };
@@ -896,7 +1052,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smk37Open(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); smkDeePlaysUsOnlyInItsControllerMode(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

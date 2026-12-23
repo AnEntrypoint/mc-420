@@ -2,11 +2,102 @@
 
 M-VAVE SMK-37 PRO and ELITE, by USB or Bluetooth. The MC-420 recognises which firmware is on it by its name:
 
-- **SMKSYNTH**, the free synth firmware: the next section.
+- **SMK-dee**: the next section.
+- **SMKSYNTH**, another free synth firmware: [after it](#smksynth).
 - **SMK37 OPEN**, M-VAVE's open firmware: [after that](#smk37-open).
 - **Factory firmware**, on its factory preset: [further down](#factory-firmware).
 
-Neither is checked on a real keyboard yet: the numbers come from the sources at the end.
+None is fully checked on a real keyboard yet: the numbers come from the sources at the end.
+
+# SMK-dee
+
+Two modes, and one gesture between them: **hold PATCH + PARA together for a moment.**
+
+- **SMK-DEE MODE**: its own synth and sequencer. Nothing you do there reaches the MC-420.
+- **MIDI CTRL MODE**: keys, wheels, pads, knobs and faders play the MC-420. Its own sounds are silent.
+
+## Pair, first time
+
+1. Stop its sequencer and let every note end: Bluetooth only starts in silence.
+2. **Hold PATCH** alone for a second: the settings open. Turn **K2** to BLUETOOTH, press **OCTAVE +**.
+3. Turn **K2** to Mode, **K1** right: **VISIBLE**. Turn **K2** back to Radio, **K1** right: **ON**.
+4. **OCTAVE −** twice closes the settings and keeps them.
+5. On the MC-420 hold the gate pad (bottom right of the grid) for 3 s; it blinks yellow. The portal page has the same button. Switch Bluetooth off on phones or computers that know the keyboard.
+6. Steady green: paired, no passkey. Now **hold PATCH + PARA** until the screen says MIDI CTRL MODE.
+
+VISIBLE and Radio ON stay after power-off. Next time: switch it on, wait a few seconds, hold PATCH + PARA. It always starts in SMK-DEE MODE. If the radio is off, tap **BT**; holding BT switches it off.
+
+If you were already in MIDI CTRL MODE when it connected, turn any knob a little: that tells the MC-420, and everything opens.
+
+## Pads
+
+**KNOB BANK and FADER BANK pressed together** change the pads between bank A and bank B.
+
+**Bank A: the loops**
+
+| L9 | L10 | L11 | L12 | L13 | L14 | L15 | L16 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
+
+Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad about 2 s: erase (by USB 1 s).
+
+**Bank B: the rest. Fader 4 picks which**, and stays where you leave it. After connecting, move it once.
+
+**Fader 4 down: perform**
+
+| repeat 1/1 | 1/2 | 1/4 | 1/8 | 1/16 | half speed | double speed | SAVE to USB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **L17** | **L18** | **L19** | **L20** | **STOP ALL** | **LIVE** | **CLEAR ALL** | **SHIFT** |
+
+**Fader 4 in the middle: arrange**
+
+| A2 | A4 | A6 | A8 | A10 | DRUM REC | TAP tempo | KO start/stop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **A1** | **A3** | **A5** | **A7** | **A9** | **SAMPLE REC** | **CLEAR ALL** | **SHIFT** |
+
+**Fader 4 up: sound**
+
+| play mode | parameters | input 1 | input 2 | shuffle 1 (shows the beat) | shuffle 2 | shuffle 3 | shuffle 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **its pattern** (see below) | **quantise** | **CLEAR ALL** | **SHIFT** |
+
+CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEAR ALL only works when held about 2 s**; a tap does nothing. SHIFT + CLEAR ALL undoes at once.
+
+## Everything else
+
+| control | does |
+| --- | --- |
+| knobs 1 to 8 | the eight dials of the chosen effect bank, or the play parameters. They turn on from where the sound is |
+| fader 1 | low-pass slope |
+| fader 4 | what pad bank B does |
+| keys, pitch wheel, mod wheel | the synth, the keys sample or the live pitch; bend; synth modulation |
+| OCTAVE, SCALE, ARP, NOTE REPEAT, CHORD | the keyboard's own: they shape the notes it sends |
+
+- KNOB BANK alone and FADER BANK alone do not matter: both banks do the same here.
+- Faders 2 and 3 do nothing yet: loop volumes come to them in a later image.
+- This firmware does not send the sustain pedal.
+- SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420.
+- Its lights and screen cannot be reached from outside: the loops show on the APC or the portal page.
+
+## Its sequencer beside the loops
+
+Its patterns run on in MIDI CTRL MODE, silent, and arrive here as notes on channels 1 to 4. Channel 1 is also where the keys start. So nobody's loops get its patterns by accident:
+
+- **While its sequencer stands still, the keys just play.**
+- **While it runs, the keys on channel 1 are silent here.** To play over it, once after switching on: in MIDI CTRL MODE hold **GLOBE** and press the **lowest E** (the 5th key). The screen says MIDI CH 5, and from then on the keys always play. Do not choose 1 to 4, or 10.
+- Its clock, start and stop never reach our tempo, a loop or the KO.
+
+**Playing in time together** is off by default, because **it can change your saved work on the keyboard: while it follows, the keyboard writes our tempo into its project, and its AUTOSAVE may store that.** Switch AUTOSAVE off in its settings first if you mind. To switch it on:
+
+1. In `/etc/aloop.conf` on the MC-420, under `[bluetooth]`: `keyboard_follows_our_clock = on`, then restart it.
+2. On the keyboard, in SMK-DEE MODE: tap **GLOBE** until the screen says GLOBAL, turn **K3** to **BLE** (CLK). It remembers this. INT is its own tempo again.
+3. Move the keys with GLOBE + lowest E after each switch-on. In this setting they are always silent on channel 1.
+
+Then the pad **its pattern** (bank B, fader 4 up) starts its patterns on our next bar and stops them. Its own SEQ PLAY also runs at our tempo, but starts at once instead of on the bar.
+
+**By USB** the same, without pairing. Use one of the two: with both, only USB counts.
+
+The MC-420 sends this keyboard nothing but that clock, and only when switched on: other messages could change its saved sounds.
 
 # SMKSYNTH
 
@@ -275,4 +366,5 @@ Not used: pad bank 2, knob bank 2, fader bank 2, the `<` and `>` buttons (their 
 - USB id 4353:B64B, read from the firmware: [fm1-to-smk37](https://github.com/genkigenki/fm1-to-smk37/blob/main/docs/01-hardware.md).
 - Passkey 123456: [smk37-firmware-custom-mod](https://github.com/amalahama/smk37-firmware-custom-mod).
 - Mod wheel as CC 1 is assumed: only M-VAVE's open firmware documents it.
+- SMK-dee: its source, [djStrombo/SMK-dee](https://github.com/djStrombo/SMK-dee) 1.6.1.
 - SMK37 OPEN: its source and guide, [m-vave/smk37_open](https://github.com/m-vave/smk37_open) V01. USB id, names and "no passkey" are read from its prebuilt library, not from a keyboard.

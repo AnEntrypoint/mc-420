@@ -2,6 +2,7 @@
 #define ALOOP_OWN_SEQUENCER_GUARD_H
 
 #include "controller_profile.h"
+#include "two_mode_keyboard.h"
 
 #include <bitset>
 #include <cstdint>
@@ -15,7 +16,7 @@ public:
     static constexpr uint8_t kAllSoundOffCc = 120;
     static constexpr uint8_t kAllNotesOffCc = 123;
 
-    explicit OwnSequencerGuard(const ControllerProfile& p, bool sequencePlays = false) : m_guards(p.playsItsOwnSequence), m_padChannels(p.pressureProvesPadsOn), m_sequencePlays(sequencePlays) {
+    explicit OwnSequencerGuard(const ControllerProfile& p, bool sequencePlays = false) : m_guards(p.playsItsOwnSequence), m_hasTwoModes(p.hasItsOwnSynthMode), m_padChannels(p.pressureProvesPadsOn), m_sequencePlays(sequencePlays) {
         for (auto& channel : m_waitingSince) for (auto& at : channel) at = kNotWaiting;
         if (!m_guards) return;
         ControllerSurface surface(p);
@@ -28,15 +29,24 @@ public:
     }
 
     bool sequencePlays() const { return m_sequencePlays; }
+    const TwoModeKeyboard& twoModes() const { return m_twoModes; }
+    void resumeModes(const TwoModeKeyboard& before, int64_t atMicros) {
+        m_twoModes = before;
+        m_twoModes.linkReturned(atMicros);
+    }
+    void toggleKeyboardPattern(int64_t atMicros) { if (m_hasTwoModes) m_twoModes.togglePattern(atMicros); }
 
-    void transport(uint8_t transportByte, int64_t atMicros) {
-        if (transportByte != kTransportStop) { m_sequencePlays = true; return; }
+    void tempoByte(uint8_t byte, int64_t atMicros) {
+        if (m_hasTwoModes) m_twoModes.realtime(byte, atMicros);
+        if (!isTransportByte(byte)) return;
+        if (byte != kTransportStop) { m_sequencePlays = true; return; }
         if (m_sequencePlays) m_stoppedAt = atMicros;
         m_sequencePlays = false;
     }
 
     template <class Abandon, class Emit>
     void take(const MidiMsg& in, int64_t atMicros, Abandon&& abandonGestures, Emit&& emit) {
+        if (m_hasTwoModes && !m_twoModes.admits(in, atMicros)) return;
         if (!m_guards) { emit(in, atMicros); return; }
         const uint8_t channel = in.channel & 15, note = in.d1 & 127;
         if (in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc)) {
@@ -104,6 +114,8 @@ private:
     }
 
     bool             m_guards;
+    bool             m_hasTwoModes;
+    TwoModeKeyboard  m_twoModes;
     uint16_t         m_padChannels;
     bool             m_sequencePlays = false;
     int64_t          m_stoppedAt = kNotWaiting;
