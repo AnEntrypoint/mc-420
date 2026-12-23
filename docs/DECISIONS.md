@@ -2539,3 +2539,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Left open.** The root password is one published hash for every device, reachable by cable only (ADR-117). Changing it locks the lab out of a netbooted Pi unless the lab brings its own key, so it is the owner's decision. The ticker AP is open on purpose, so whoever listens to it can read what the portal sends, the token included.
 
 **Evidence.** test/portal/protocol.mjs (made once, kept over a restart, mode 600, replaced by the button, the owner's left alone, never in a log), test/inject-gate, test/remote-midi (a replaced token stops at once, an empty one opens nothing).
+
+## ADR-163 — SMK-dee shows the loops on its pads, and a lost keyboard never touches a recording (2026-12-23, extends ADR-159)
+
+**Context.** The player wants the SMK's own synth and the MC-420 under the same hands, with the loop pads always there and lit, and must not lose a take when Bluetooth goes.
+
+**Decision.**
+- A changed SMK-dee says HELLO first and then gets colours (docs/SMK37-LINK.md). An original one is sent nothing new. The controls stay the MIDI the player knows; the panel module of ADR-157 is not used, because it brings its own layout.
+- The pads are the looper's on both sides. Everything else counts only on the MC-420's side, and picks up without a jump.
+- Bank B's page turns with a lone tap on SHIFT (up to 350 ms, no other pad between), because fader 4 is the SMK's on its side. Fader 4 changes the page only when it crosses into another third.
+- A lost link releases what was held as an abandoned gesture and tells the engine nothing. The keyboard's mode outlives ten seconds as before; after that the pad of a loop that records still finishes it, and no other pad does anything until the mode is proven. An original SMK-dee in its synth mode sends no pad notes, so that pad cannot be a drum.
+
+**Evidence.** test/smkdee-link (the shared recording, a stock keyboard gets nothing, a full radio loses no colour), test/play-grid (a recording outlives the keyboard, pad held or not, finished by the same pad or another controller), test/controller-profile (absences of 2 s, 10 s and 10 min).

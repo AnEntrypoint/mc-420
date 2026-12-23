@@ -19,6 +19,7 @@
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
 #include "smk37_link.h"
+#include "smk_dee_link.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -404,6 +405,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
+        SmkDeeLink padColours;
+        LoneTap shiftTap;
         MidiParser parser;
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
@@ -422,6 +425,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
+        SmkDeeLink padColours;
+        LoneTap shiftTap;
+    };
+    auto finishesARecording = [&grid](const ControllerSurface& logic, const MidiMsg& pad) {
+        ControllerSurface asked = logic;
+        MidiMsg mapped[ControllerSurface::kMaxOut];
+        if (asked.map(pad, mapped) != 1 || !isNoteType(mapped[0].type) || mapped[0].channel != kApcPadChannel) return false;
+        for (int looper = 0; looper < kLooperCount; looper++) if (grid.looperRecording(looper) && kApcLooperNote(looper) == mapped[0].d1) return true;
+        return false;
     };
     ModesAcrossLinks modesAcrossLinks;
     std::array<BleSurface, kMaxBleLinks> bleSurfaces;
@@ -460,6 +472,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         s->logic = std::make_unique<ControllerSurface>(profile);
         s->guard = std::make_unique<OwnSequencerGuard>(profile);
         resumeModes(profile, *s->guard);
+        s->guard->finishesRecordings([&finishesARecording, logic = s->logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
         grid.forgetFaderPlaces(s->source);
         if (profile.led.proto == LedProto::None) s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
@@ -610,11 +623,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         dispatch(msg);
     };
     DeliberateClear deliberateClear;
-    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
+    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, LoneTap& shiftTap, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
         if (logic.mayLoseReleases() && ControllerSurface::letsEverythingGo(received)) {
             deliberateClear.forget(source);
             if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
             edges.letGo(source, dispatch);
+            shiftTap.forget();
         }
         guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
             currentPressMicros() = pressedAt;
@@ -627,7 +641,20 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 }
                 if (mapped[k].type == kControlChange && mapped[k].d1 == kApcAbsolutePitchCc) edges.bent(source, mapped[k].d2 != InputEdges::kApcPitchCentre);
                 if (logic.mayLoseReleases() && deliberateClear.swallows(source, mapped[k], grid.shiftHeld(), pressedAt)) continue;
+                if (guard.keyboardTellsUs() && mapped[k].type == kControlChange && mapped[k].d1 == kApcLpSlopeCc) {
+                    grid.fadersAreOf(source);
+                    grid.onSlopeFaderPickingUp(mapped[k].d2, ps);
+                    fullRefreshOwed = true;
+                    continue;
+                }
                 deliver(source, mapped[k], InputEdges::laneOf(raw));
+                if (!logic.profile().hasItsOwnSynthMode || !isNoteType(mapped[k].type) || raw.channel != kSmkDeePadsChannel) continue;
+                const bool isShift = mapped[k].d1 == kApcBtnShift;
+                if (messagePressed(mapped[k])) shiftTap.pressed(isShift, pressedAt);
+                else if (shiftTap.released(isShift, pressedAt)) {
+                    logic.turnPage();
+                    fullRefreshOwed = true;
+                }
             }
         });
         currentPressMicros() = atMicros;
@@ -755,6 +782,51 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         panelWasOpen = panelLink.open();
     };
+    auto takePadColourMessage = [&](auto& surface, const uint8_t* midi, size_t n) {
+        SmkDeeLink& link = surface.padColours;
+        const bool wasOpen = link.open(), controlsWereOurs = link.controlsAreOurs();
+        if (!link.receive(midi, n, monotonicMicros(), newPanelSession())) return;
+        if (!link.open()) {
+            surface.guard->keyboardLeavesForItsSynth();
+            currentPressMicros() = monotonicRawMicros();
+            if (edges.holdsAnything(surface.source)) grid.abandonGestures(nowMs());
+            edges.letGo(surface.source, dispatch);
+            return;
+        }
+        surface.guard->keyboardTells(link.controlsAreOurs());
+        if (!wasOpen) fprintf(stderr, "[midi] SMK-dee shows the MC-420's pad colours\n");
+        if (wasOpen && controlsWereOurs == link.controlsAreOurs()) return;
+        surface.logic->controlsMovedElsewhere();
+        grid.forgetFaderPlaces(surface.source);
+    };
+    int64_t padColoursWakeAt = INT64_MAX;
+    auto servePadColours = [&](bool mayHaveChanged) {
+        const int64_t at = monotonicMicros();
+        if (!mayHaveChanged && at < padColoursWakeAt) return;
+        padColoursWakeAt = INT64_MAX;
+        auto serve = [&](auto& surface, size_t room, int64_t roomReturns, auto&& send) {
+            SmkDeeLink& link = surface.padColours;
+            if (!link.open()) return;
+            if (link.wentSilent(at)) {
+                link.end();
+                surface.guard->keyboardStopsTelling();
+                return;
+            }
+            const SmkDeeColours colours = smkDeeColours(surface.logic->page(), ledShadow, ledShadowValid, surface.guard->twoModes().patternWanted());
+            const bool allSent = link.sendWhatChanged(colours, room, send);
+            padColoursWakeAt = std::min(padColoursWakeAt, at + (allSent ? SmkDeeLink::kSilenceEndsMicros / 3 : roomReturns));
+        };
+        for (auto& s : surfaces) {
+            if (!s->in || !s->out || !s->padColours.open()) continue;
+            const size_t queued = rawmidiQueued(s->out);
+            serve(*s, queued < kPanelMostQueued ? kPanelMostQueued - queued : 0, kPanelUsbRoomReturnsMicros, [&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
+        }
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            BleSurface& b = bleSurfaces[(size_t)i];
+            if (!b.logic || !b.padColours.open()) continue;
+            serve(b, ble.waitingToSend(i) ? 0 : kPanelRadioRoom, ble.linkIntervalUs(i), [&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
+        }
+    };
     int64_t keyboardClocksWakeAt = INT64_MAX;
     auto serveKeyboardClocks = [&]() {
         keyboardClocksWakeAt = INT64_MAX;
@@ -783,6 +855,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b.guard = std::make_unique<OwnSequencerGuard>(*b.profile);
             b.clock = KeyboardClock();
             resumeModes(*b.profile, *b.guard);
+            b.guard->finishesRecordings([&finishesARecording, logic = b.logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
             grid.forgetFaderPlaces(b.source);
@@ -796,6 +869,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             struct ByWireAgain { ApcGrid& grid; ~ByWireAgain() { grid.pressesComeByRadio(false); } } byWireAgain{ grid };
             if (bytes[0] == 0xF0) {
                 if (b.profile->canBeOurPanel && Smk37Link::isOurs(bytes, size)) takePanelMessage((unsigned)link, bytes, size, pressUs);
+                if (b.profile->hasItsOwnSynthMode && Smk37Link::isOurs(bytes, size)) {
+                    takePadColourMessage(b, bytes, size);
+                    padColoursWakeAt = 0;
+                }
                 return;
             }
             if (isTempoByte(bytes[0])) { b.guard->tempoByte(bytes[0], pressUs); return; }
@@ -807,7 +884,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (b.guard->wouldTake(raw, pressUs) && raw.type == kControlChange) b.logic->map(raw, playedByUsb);
                 return;
             }
-            takeGuarded(*b.guard, *b.logic, b.taughtAs.c_str(), b.source, raw, pressUs);
+            takeGuarded(*b.guard, *b.logic, b.shiftTap, b.taughtAs.c_str(), b.source, raw, pressUs);
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
@@ -1001,6 +1078,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (panelReachable) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, panelLink.nextWakeMicros() - monotonicMicros()));
         if (keyboardClocksWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, keyboardClocksWakeAt - monotonicMicros()));
 
+        if (padColoursWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, padColoursWakeAt - monotonicMicros()));
+
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
             const int owedMs = since < kHousekeepingMs ? (int)(kHousekeepingMs - since) : 1;
@@ -1014,7 +1093,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
         const bool wokenForPanel = panelReachable && serviceStartUs >= panelLink.nextWakeMicros();
-        const bool wokenForKeyboardClock = serviceStartUs >= keyboardClocksWakeAt;
+        const bool wokenForKeyboardClock = serviceStartUs >= keyboardClocksWakeAt || serviceStartUs >= padColoursWakeAt;
         if (wokenForPanel) servePanelClock();
         if (wokenForKeyboardClock) serveKeyboardClocks();
         const bool housekeeping = (pr <= 0 && !wokenForPanel && !wokenForKeyboardClock) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
@@ -1116,6 +1195,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     size_t sxLen = 0;
                     const bool sysexEnds = s->parser.takeSysex(sx, sxLen);
                     if (sysexEnds && s->profile->canBeOurPanel && Smk37Link::isOurs(sx, sxLen)) takePanelMessage(kPanelUsbPorts + (unsigned)s->card, sx, sxLen, currentPressMicros());
+                    if (sysexEnds && s->profile->hasItsOwnSynthMode && Smk37Link::isOurs(sx, sxLen)) {
+                        takePadColourMessage(*s, sx, sxLen);
+                        padColoursWakeAt = 0;
+                    }
                     if (sysexEnds && s->profile->sysexReply && s->out) {
                         uint8_t reply[512];
                         const size_t n = s->profile->sysexReply(sx, sxLen, reply, sizeof reply);
@@ -1125,7 +1208,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                         }
                     }
                     if (!complete || playsAsPanel(usbPanelPort(*s))) continue;
-                    takeGuarded(*s->guard, *s->logic, s->profile->name, s->source, raw, currentPressMicros());
+                    takeGuarded(*s->guard, *s->logic, s->shiftTap, s->profile->name, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
             }
@@ -1185,8 +1268,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
         servePanel(housekeeping);
         serveKeyboardClocks();
+        servePadColours(housekeeping);
     }
-    const bool saysGoodbye = panelLink.open();
+    bool saysGoodbye = panelLink.open();
+    for (auto& s : surfaces) if (s->in && s->out) s->padColours.sayGoodbye([&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
+    for (int i = 0; i < kMaxBleLinks; i++) {
+        saysGoodbye = saysGoodbye || bleSurfaces[(size_t)i].padColours.open();
+        bleSurfaces[(size_t)i].padColours.sayGoodbye([&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
+    }
     panelLink.close();
     for (const int64_t until = monotonicRawMicros() + kPanelGoodbyeMicros; saysGoodbye && monotonicRawMicros() < until;) {
         ble.finishSending(monotonicRawMicros());

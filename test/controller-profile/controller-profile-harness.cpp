@@ -1147,6 +1147,27 @@ static void smkDeeLosesTheRadioWhilePlaying() {
     expect(away.send(on(9, 36)) == 0 && away.send(on(12, 60)) == 0, "away longer than ten seconds it may have been switched off: nothing plays");
     away.send(knob);
     expect(away.send(on(9, 36)) == 1 && away.send(on(12, 60)) == 1, "until a knob moves");
+    for (const int64_t absence : { (int64_t)2000000, ModesAcrossLinks::kOutlivesLinkMicros + 1, (int64_t)600000000 }) for (int drops = 1; drops <= 2; drops++) {
+        SmkDeeOverRadio k;
+        k.send(knob);
+        expect(k.send(on(9, 44)) == 1, "a pad starts recording a loop", (int)(absence / 1000000), drops);
+        for (int drop = 0; drop < drops; drop++) {
+            k.drop();
+            k.now += absence;
+            k.connect();
+        }
+        k.guard->finishesRecordings([](const MidiMsg& pad) { return pad.d1 == 44; });
+        const bool longAway = absence >= ModesAcrossLinks::kOutlivesLinkMicros;
+        expect(k.send(off(9, 44)) == 0, "the late release does nothing", (int)(absence / 1000000), drops);
+        if (longAway) expect(k.send(on(9, 45)) == 0 && k.send(on(0, 60)) == 0, "after a long absence another pad starts nothing", drops);
+        expect(k.send(on(9, 44)) == 1 && k.send(off(9, 44)) == 1, "the pad of the loop that records finishes it, however long the link was away", (int)(absence / 1000000), drops);
+    }
+    SmkDeeOverRadio itsOwn;
+    itsOwn.drop();
+    itsOwn.now += ModesAcrossLinks::kOutlivesLinkMicros + 1;
+    itsOwn.connect();
+    itsOwn.guard->finishesRecordings([](const MidiMsg&) { return true; });
+    expect(itsOwn.send(on(9, 44)) == 0, "a keyboard that never played the MC-420 finishes nothing");
 }
 
 static void keyboardFollowsOurClock() {

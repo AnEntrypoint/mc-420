@@ -37,7 +37,32 @@ public:
         m_patternWanted = !m_patternWanted;
         m_stoppedByItself = false;
     }
-    void playsOnAnotherPort() { forgetHeld(); }
+    void playsOnAnotherPort() {
+        stopsTelling();
+        forgetHeld();
+    }
+
+    void tells(bool controlsPlayUs) {
+        m_tells = true;
+        m_controlsPlayUs = controlsPlayUs;
+    }
+    void leavesForItsSynth() {
+        m_tells = false;
+        m_mode = Mode::ItsOwnSynth;
+        m_drumsOnPadsChannel = true;
+        forgetHeld();
+    }
+    bool isTelling() const { return m_tells; }
+    void stopsTelling() {
+        if (!m_tells) return;
+        m_tells = false;
+        m_mode = Mode::PlaysUs;
+        m_drumsOnPadsChannel = false;
+    }
+    bool playedUs() const { return m_tells || m_mode == Mode::PlaysUs || onlyFinishes(); }
+    void wasAwayLong() { m_playedUsLongAgo = true; }
+    bool onlyFinishes() const { return !m_tells && m_mode == Mode::Unknown && m_playedUsLongAgo; }
+    void holdsPad(uint8_t note) { m_held[kPadsChannel].set(note & 127); }
 
     int channelHolding(uint8_t note) const {
         for (int channel = 0; channel < kChannels; channel++)
@@ -50,6 +75,7 @@ public:
 
     void linkReturned(int64_t atMicros) {
         settleBurst();
+        stopsTelling();
         m_mayStillRun = m_mayStillRun || m_sequencePlays || m_patternWanted;
         if (m_mayStillRun) m_otherTrackAt = atMicros;
         m_quietPulses = 0;
@@ -80,6 +106,7 @@ public:
             noteOffs(channel, atMicros);
             return false;
         }
+        if (m_tells) return admitsAsTold(in, channel, note);
         const bool isNote = isNoteType(in.type);
         if (isNote && channel < kFirstChannelOnlyKeysUse && (channel != kPadsChannel || m_drumsOnPadsChannel)) m_quietPulses = 0;
         if (isNote && !messagePressed(in)) return releases(channel, note, atMicros);
@@ -104,6 +131,19 @@ public:
     }
 
 private:
+    bool admitsAsTold(const MidiMsg& in, uint8_t channel, uint8_t note) {
+        if (in.type == kControlChange && in.d1 == kSustainCc) return channel == kFirstChannelOnlyKeysUse;
+        if (!isNoteType(in.type)) return m_controlsPlayUs && channel != kPadsChannel;
+        if ( !messagePressed(in)) {
+            const bool held = m_held[channel].test(note);
+            m_held[channel].reset(note);
+            return held;
+        }
+        if (channel != kPadsChannel && channel != kFirstChannelOnlyKeysUse) return false;
+        m_held[channel].set(note);
+        return true;
+    }
+
     static constexpr int64_t kNever = INT64_MIN / 2;
 
     static bool isKnobOrFader(const MidiMsg& in, uint8_t channel) {
@@ -166,6 +206,9 @@ private:
     }
 
     Mode    m_mode = Mode::Unknown;
+    bool    m_tells = false;
+    bool    m_controlsPlayUs = false;
+    bool    m_playedUsLongAgo = false;
     bool    m_sequencePlays = false;
     bool    m_sequenceKnown = false;
     bool    m_mayStillRun = false;

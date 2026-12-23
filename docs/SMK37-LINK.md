@@ -36,3 +36,23 @@ Keyboard frames always have four payload bytes, 11 bytes in all.
 ## Tests both sides share
 
 `test/smk37-link/messages.txt` is a recorded conversation, copied unchanged from `test/mc420/messages.txt` there; so are `src/control/smk37_panel/smk37_panel.c` and `.h` (MIT) from `panel/`. Change them there, then copy. `test/smk37-link/run.sh` replays the keyboard's side and checks every action the MC-420 takes.
+
+## SMK-dee with the MC-420 link
+
+The same frame, other rules. The controls stay ordinary MIDI; only colours and the side are messages. **The keyboard speaks first**, so an original SMK-dee never gets a byte of this.
+
+| type | from | payload |
+| --- | --- | --- |
+| 41 HELLO | keyboard | model (2 Pro, 3 Elite), session low, session high, state. At once on a new link, then each second on every port; session 0 until ANNOUNCE names one |
+| 42 MODE | keyboard | state, 0, 0, 0. At once on a change |
+| 45 REFRESH | keyboard | 0, 0, 0, 0. Its count of PADS frames is not the announced one |
+| 01 ANNOUNCE | MC-420 | minor 0, session low, session high, PADS frames sent in this session mod 128, flags 0. Answers each HELLO |
+| 02 PADS | MC-420 | first pad 0 to 31, then red, green, blue (0 to 63) for up to four pads; bit 6 of red blinks. Pads 0 to 15 are notes 36 to 51, 16 to 31 notes 52 to 67 |
+| 0F BYE | MC-420 | none |
+
+- State: 0 the controls are the SMK's, 1 the MC-420's; bit 1: left for the untouched synth mode, which ends the session.
+- A HELLO with another session, or REFRESH, starts a new one: the count is 0 and all eight PADS frames follow. Otherwise only changed pads are sent, by radio one frame at a time and only when nothing else waits.
+- Pads are channel 10 on both sides. Keys, wheels and pedal are channel 13, knobs CC 20 to 35 and faders CC 70 to 77 channel 1, on the MC-420's side. A held key or a running arpeggio ends where it began, so channel 13 notes and pedal count on both sides.
+- Coming back, the first value of a knob or fader is only its place.
+- 3 s without the other's message, BYE or a lost link end the session. Without one the MC-420 treats the keyboard as an original SMK-dee.
+- Both sides replay `test/smkdee-link/messages.txt`.
