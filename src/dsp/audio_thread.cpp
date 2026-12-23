@@ -1041,6 +1041,7 @@ static void* worker(void*) {
         aloop::DuplexRateServo duplexServo(N, g_cfg.sampleRate / N, pacing.setpoint);
         auto heldRoundTripFrames = [&]() { return aloop::RoundTripHold::heldFrames(pacing.ring, pacing.period, g_cfg.roundTripFrames); };
         aloop::RoundTripHold roundTripHold(g_cfg.sampleRate / N, heldRoundTripFrames());
+        aloop::GapWitness gapWitness(g_cfg.sampleRate / N);
         double pacedMs = 0.0;
         int pacedFrames = 0;
         auto adaptiveGateFor = [&](const PlaybackPacing& p) {
@@ -1096,6 +1097,7 @@ static void* worker(void*) {
             g_telem.streamsLinked = s.linked;
             blockClock.restart();
             roundTripHold.streamsStarted(heldRoundTripFrames());
+            gapWitness.streamsStarted();
             return s;
         };
         auto restartDuplex = [&]() { startStreams(true); };
@@ -2161,6 +2163,7 @@ static void* worker(void*) {
             snd_pcm_sframes_t w = N;
             snd_pcm_sframes_t playDelayFrames = 0;
             int playFillBefore = 0;
+            double writeStartMicros = 0.0;
             if (signalReportBlocks > 0) {
                 for (int i = 0; i < N; i++) {
                     const float* frame = playFloat.data() + (size_t)i * playCh;
@@ -2181,6 +2184,7 @@ static void* worker(void*) {
                 playFillBefore = playNow.frames;
                 if (playNow.running) blockClock.observe(framesTimed, playNow.micros + (double)playDelayFrames * 1e6 / g_cfg.sampleRate);
                 timespec writeStartTs; clock_gettime(CLOCK_MONOTONIC, &writeStartTs);
+                writeStartMicros = (double)writeStartTs.tv_sec * 1e6 + (double)writeStartTs.tv_nsec * 1e-3;
                 if (playConcealed) {
                     aloop::fadeInCopy(playFloat.data(), playFloat.data(), N, playCh);
                     playConcealed = false;
@@ -2250,7 +2254,10 @@ static void* worker(void*) {
                 const double roundTripNow = (double)capDelayFrames + (double)playDelayFrames + (double)N;
                 if (roundTripNow >= 0.0 && roundTripNow < 16384.0) {
                     if (!pacing.paced) {
+                        const uint64_t gapsBefore = roundTripHold.silentGaps();
                         roundTripHold.observe(roundTripNow);
+                        gapWitness.block(writeStartMicros, writeStartMicros - ((double)graphStartTs.tv_sec * 1e6 + (double)graphStartTs.tv_nsec * 1e-3), playFillBefore, roundTripNow);
+                        if (roundTripHold.silentGaps() != gapsBefore) g_telem.lastGap = gapWitness.report(g_telem.audioSampleCount);
                         g_telem.roundTripTargetSamples = (float)roundTripHold.target();
                         g_telem.silentGaps = roundTripHold.silentGaps();
                         g_telem.silentGapFrames = (float)roundTripHold.silentGapFrames();

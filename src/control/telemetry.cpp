@@ -310,7 +310,8 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"flags\":{\"keys_multimode\":%s},"
         "\"eff_speed\":%s,"
         "\"alsa_roundtrip_samples\":%s,\"servo_roundtrip_samples\":%s,\"playback_gate_samples\":%s,\"latency_bias_samples\":%s,\"latency_trim_samples\":%s,"
-        "\"round_trip_hold\":{\"target_samples\":%s,\"silent_gaps\":%llu,\"gap_frames\":%s,\"dropped_frames\":%llu},"
+        "\"round_trip_hold\":{\"target_samples\":%s,\"silent_gaps\":%llu,\"gap_frames\":%s,\"dropped_frames\":%llu,"
+        "\"last_gap\":{\"audio_samples\":%llu,\"seconds_after_start\":%d,\"delay_before\":%s,\"lowest_queue\":%d,\"longest_interval_us\":%d,\"work_in_it_us\":%d}},"
         "\"resample_fold\":{\"sum\":%s,\"samples\":%llu},"
         "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
         "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
@@ -358,6 +359,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed(t.keysMultimode, 0), decimals.fixed(t.effSpeed, 4),
         decimals.fixed(t.alsaRoundTripSamples, 1), decimals.fixed(t.servoRoundTripSamples, 1), decimals.fixed(t.playbackGateSamples, 1), decimals.fixed(t.latencyBiasSamples, 1), decimals.fixed(t.latencyTrimSamples, 1),
         decimals.fixed(t.roundTripTargetSamples, 1), (unsigned long long)t.silentGaps, decimals.fixed(t.silentGapFrames, 1), (unsigned long long)t.roundTripDroppedFrames,
+        (unsigned long long)t.lastGap.atSample, t.lastGap.secondsAfterStart, decimals.fixed(t.lastGap.delayBefore, 1), t.lastGap.lowestQueueFrames, t.lastGap.longestIntervalUs, t.lastGap.workInItUs,
         decimals.fixed(t.resampleFoldSum, 1), (unsigned long long)t.resampleFoldSamples,
         decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
         decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),
