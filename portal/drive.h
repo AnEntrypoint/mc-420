@@ -127,8 +127,7 @@ public:
     explicit Drive(const Places& places) : places_(places) {}
 
     bool mounted() const {
-        struct stat self{}, parent{};
-        return stat(places_.drive.c_str(), &self) == 0 && stat((places_.drive + "/..").c_str(), &parent) == 0 && (self.st_dev != parent.st_dev || getenv("ALOOP_PORTAL_TEST_DRIVE"));
+        return places_.driveMounted();
     }
 
     std::string root() const { return places_.drive + "/aloop-performances"; }

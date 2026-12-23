@@ -144,6 +144,119 @@ void settingsKeepOnlyDeviceSetup(Machine& m) {
     finish(jobs);
 }
 
+void anyBootMediumIsFound(const fs::path& scratch) {
+    const fs::path media = scratch / "media";
+    const std::string root = media.string();
+    const std::vector<std::string> usual = { root + "/mmcblk0p1", root + "/mmcblk1p1", root + "/sda1" };
+    fs::create_directories(media / "sdb1");
+    put(media / "aloop-usb/audio-setup.txt", "usb\n");
+    check(bootMediaDirs(root) == usual, "boot medium: with nothing else there, the three usual places in their old order");
+    put(media / "nvme0n1p1/aloop.apkovl.tar.gz", "");
+    std::vector<std::string> withDisk = usual;
+    withDisk.push_back(root + "/nvme0n1p1");
+    check(bootMediaDirs(root) == withDisk, "boot medium: a disk that holds an MC-420 image counts, a stick without one and the data drive do not");
+    portal::Places places;
+    places.bootMedia = bootMediaDirs(root);
+    check(places.mediaDir() == root + "/nvme0n1p1", "boot medium: a board started from that disk keeps its settings there");
+    put(media / "mmcblk0p1/audio-setup.txt", "usb\n");
+    places.bootMedia = bootMediaDirs(root);
+    check(places.mediaDir() == root + "/mmcblk0p1", "boot medium: a card is still taken first");
+}
+
+struct Netbooted : Machine {
+    explicit Netbooted(const fs::path& scratch) : Machine(scratch) {
+        places.bootMedia = { (root / "no-card").string() };
+        isDevice("10000000ABCD0123");
+        fs::create_directories(drive);
+    }
+    void isDevice(const std::string& serial) {
+        put(root / "serial", serial + std::string(1, '\0'));
+        places.deviceIds = { (root / "serial").string() };
+    }
+    void plug(bool in) { g_pluggedInDrive = in ? drive.string() : std::string(); }
+    fs::path folder(const std::string& id) const { return drive / kPerformancesFolder / (".portal-" + id); }
+};
+
+void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
+    const std::map<std::string, std::string> sections = { { "latency_trim_samples", "audio" }, { "disable_core3_lv2", "effects" } };
+    const std::string token = "\nid1\tsecret\tPhone\n";
+    Netbooted m(scratch);
+    m.plug(false);
+    m.powerOn();
+    std::string remote;
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        page.followDrive();
+        check(!page.keepsAcrossPower(), "no card, no drive: the page says that nothing lasts");
+        page.putLayouts("first layouts");
+        finish(jobs);
+        check(fs::is_empty(m.drive), "no card, no drive: nothing is written under the empty mount point");
+        m.plug(true);
+        page.followDrive();
+        check(page.keepsAcrossPower(), "no card, a drive: the page says that changes last");
+        check(page.putSettings({ { "latency_trim_samples", "17" }, { "disable_core3_lv2", "1" } }, sections), "no card, a drive: settings are taken");
+        page.putMidimap("Some Keys|cc 0 21 cc 0 48 direct\n");
+        page.putAccess(token);
+        finish(jobs);
+        remote = page.remoteToken();
+    }
+    check(textOf(m.folder("10000000abcd0123") / "layouts.json") == "first layouts", "a change made before the drive came is written to it when it comes");
+    m.powerOn();
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        const auto news = page.followDrive();
+        check(news.midimap && news.settings.count("latency_trim_samples") == 1, "power-on: the page server is told what came back from the drive");
+        check(m.conf().get("latency_trim_samples") == "17" && !m.conf().has("disable_core3_lv2"), "power-on: the device setting is applied and the test setting is not");
+        check(textOf(m.places.etc + "/aloop-midimap.conf").find("Some Keys") == 0 && page.access() == token && page.layouts() == "first layouts", "power-on: the learned map, the paired browsers and the layouts are back");
+        check(!remote.empty() && page.remoteToken() == remote, "power-on: the remote token is the same one");
+        finish(jobs);
+    }
+    m.powerOn();
+    m.plug(false);
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        page.followDrive();
+        page.putLayouts("newer layouts");
+        finish(jobs);
+        m.plug(true);
+        page.followDrive();
+        finish(jobs);
+        check(page.layouts() == "newer layouts" && textOf(m.folder("10000000abcd0123") / "layouts.json") == "newer layouts", "a late drive never undoes a change made since the start");
+        check(m.conf().get("latency_trim_samples") == "17" && page.remoteToken() == remote, "and still gives back what was not changed");
+        m.plug(false);
+        page.followDrive();
+        fs::remove_all(m.folder("10000000abcd0123"));
+        m.plug(true);
+        page.followDrive();
+        finish(jobs);
+        check(textOf(m.folder("10000000abcd0123") / "access.conf") == token, "another drive gets the whole setup");
+    }
+    m.isDevice("00000000FFFF0001");
+    m.powerOn();
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        page.followDrive();
+        finish(jobs);
+        check(!m.conf().has("latency_trim_samples") && page.access().empty() && page.remoteToken() != remote, "the same drive in another MC-420 brings it no settings, no paired browser and no token");
+        check(fs::exists(m.folder("00000000ffff0001") / "remote-token"), "that one keeps its own beside them");
+    }
+    m.places.bootMedia = { (m.root / "card").string() };
+    m.isDevice("20000000ABCD0999");
+    m.powerOn();
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        page.followDrive();
+        page.putLayouts("on the card");
+        finish(jobs);
+        check(textOf(m.root / "card/aloop-portal/layouts.json") == "on the card" && !fs::exists(m.folder("20000000abcd0999")), "a board with a boot card keeps everything on the card, as before");
+    }
+}
+
 void gridStartsAtBase(const Machine& m) {
     const fs::path saved = m.drive / kPerformancesFolder;
     put(saved / "20261222-2300-0001/performance.json", "{\"format\": 2, \"order\": 1, \"button\": " + std::to_string(kSavedButton) + ", \"bpm\": 133, \"beats\": 16, \"loops\": [], \"buttons\": []}\n");
@@ -291,6 +404,8 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "%s exists: this machine runs an aloop, so its start is no power-on\n", mode);
             return 1;
         }
+    anyBootMediumIsFound(fs::path(argv[1]) / "any-medium");
+    theDriveKeepsTheSetupOfABoardWithoutACard(fs::path(argv[1]) / "netbooted");
     Machine machine(argv[1]);
     onlyACrashBringsLoopsBack(machine);
     settingsKeepOnlyDeviceSetup(machine);

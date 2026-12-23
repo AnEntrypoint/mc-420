@@ -92,7 +92,10 @@ public:
         bind(aloop_, (sockaddr*)&self, sizeof self.sun_family);
         status_ = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
         for (int fd : { listener_, timer_, aloop_, status_, jobs_.fd() }) watchFd(fd, EPOLLIN, EPOLL_CTL_ADD);
+        mounts_ = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
+        if (mounts_ >= 0) watchFd(mounts_, EPOLLPRI, EPOLL_CTL_ADD);
         ask({ (uint8_t)PortalOp::ReleaseAll });
+        followDrive();
         fprintf(stderr, "[portal] serving %zu files on tcp/%d, asleep until a browser connects\n", assets_.size(), options_.port);
         return true;
     }
@@ -132,6 +135,7 @@ private:
         if (fd == aloop_) return readAloop();
         if (fd == status_) return readStatus();
         if (fd == jobs_.fd()) return jobs_.collect();
+        if (fd == mounts_) return followDrive();
         const auto it = connections_.find(fd);
         if (it == connections_.end()) return;
         Connection& c = *it->second;
@@ -759,8 +763,13 @@ private:
         std::map<std::string, std::string> sections;
         for (const auto& [key, rule] : rules_) sections[key] = rule.section;
         if (!documents_.putSettings(values, sections)) return false;
+        putInUse(values);
+        return true;
+    }
+
+    template <class Settings> void putInUse(const Settings& changed) {
         const Conf conf(documents_.confText());
-        for (const auto& [key, value] : values) {
+        for (const auto& [key, value] : changed) {
             const std::string& apply = rules_[key].apply;
             if (key == "midi_clock_lead_us") {
                 const int32_t us = atoi(conf.get(key).c_str());
@@ -769,7 +778,14 @@ private:
             if (apply == "radio") jobs_.run([] { runTool({ "rc-service", "net-idle", "restart" }); });
         }
         tellPaired("{\"ev\":\"settings\",\"stale\":" + std::string(soundIsStale() ? "true" : "false") + "}");
-        return true;
+    }
+
+    void followDrive() {
+        const Documents::FromDrive news = documents_.followDrive();
+        if (!news.settings.empty()) putInUse(news.settings);
+        if (!news.midimap) return;
+        ask({ (uint8_t)PortalOp::ReloadMap });
+        tellPaired("{\"ev\":\"map\"}");
     }
 
     void callSettingsSet(Session& s, const JsonValue& p, const Answer& answer) {
@@ -1110,7 +1126,7 @@ private:
     std::map<std::string, Asset> assets_;
     std::map<std::string, SettingRule> rules_;
     std::string board_, name_, buildTag_;
-    int epoll_ = -1, listener_ = -1, timer_ = -1, aloop_ = -1, status_ = -1;
+    int epoll_ = -1, listener_ = -1, timer_ = -1, aloop_ = -1, status_ = -1, mounts_ = -1;
     std::map<int, std::unique_ptr<Connection>> connections_;
     std::map<int, Session> sessions_;
     std::set<int> dead_;

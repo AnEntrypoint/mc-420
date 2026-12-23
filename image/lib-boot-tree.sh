@@ -366,7 +366,7 @@ DAD
   cat > "$_ovl/etc/local.d/05-pstore.start" <<'PSTORE'
 #!/bin/sh
 mountpoint -q /sys/fs/pstore || mount -t pstore pstore /sys/fs/pstore 2>/dev/null
-P=/media/mmcblk0p1
+P=$(/opt/aloop/audio-setup.sh media) || P=/media/mmcblk0p1
 if ls /sys/fs/pstore/* >/dev/null 2>&1; then
     mount -o remount,rw "$P" 2>/dev/null
     mkdir -p "$P/pstore"
