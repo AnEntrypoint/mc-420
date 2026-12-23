@@ -120,7 +120,7 @@ async function neverBack() {
 }
 
 async function refusals() {
-  const slow = pi('slow', { beatSlices: 180 });
+  const slow = pi('slow', { beatSlices: 190 });
   const quiet = pi('quiet', { level: 0.00001 });
   const [a, b] = await Promise.all([measure(slow, ['--rounds=1']), measure(quiet, ['--rounds=1'])]);
   check('a source with long pauses is refused', a.code === 3 && /pauses for/.test(a.text), a.text);
