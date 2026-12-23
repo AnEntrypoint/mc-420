@@ -352,6 +352,7 @@ sh test/lofi-math/gen.sh "${ALOOP_TEST_BEFORE:-HEAD^}"
 sh test/faust-stage-diff/run.sh "${ALOOP_TEST_BEFORE:-HEAD^}" 0
 ]==] TIMEOUT 1200)
   aloop_check("BUILD and CLOUD: untouched at rest, clean after a drop, every dial over its whole range in level and without clicks, repeats on the beat, tails that end" "sh test/stations/run.sh")
+  aloop_check("The live input has no click when microrepeat, pitch bend or the high-pass starts, changes or stops" "sh test/pre-stage-seams/run.sh")
   aloop_check("Gate sidebands and square LFO click" [==[
 sh test/dub-gate/run.sh
 cat build/dub-gate/dub-gate.tsv 2>/dev/null || true

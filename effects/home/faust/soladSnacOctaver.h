@@ -137,6 +137,7 @@ public:
             m_envFastPrev = m_envFast;
         }
         m_warmup = m_warmup > n ? m_warmup - n : 0;
+        m_wholeHistory = n < DL ? n : DL;
     }
 
     void setInitialReadOffset(int samples) {
@@ -285,6 +286,7 @@ public:
             m_effContAccum += adv;
             m_effSamples++;
         }
+        if (m_wholeHistory < DL) m_wholeHistory = m_wholeHistory + n < DL ? m_wholeHistory + n : DL;
     }
 
     static void run(const std::vector<float>& in, std::vector<float>& out,
@@ -404,6 +406,7 @@ private:
     unsigned m_emergencyCount = 0;
     unsigned m_clampCount = 0;
     int      m_spliceCooldown = 0;
+    int      m_wholeHistory = DL;
 public:
     unsigned m_spliceCount = 0;
     int      gapNow() const { return (int)((double)m_wr - (m_useA ? m_rdA : m_rdB)); }
@@ -580,7 +583,7 @@ private:
         if (n >  64) n =  64;
         if (n < -64) n = -64;
         double maxPos = (double)m_wr - targetLag;
-        double minPos = (double)m_wr - (double)(DL - SINC_TAPS - 2);
+        double minPos = (double)m_wr - (double)(m_wholeHistory - SINC_TAPS - 2);
         n = shrinkSpliceCount(n, per, rdActive, minPos, maxPos);
 
         int span = (int)(per < 64.0 ? 64.0 : (per > 512.0 ? 512.0 : per));

@@ -2628,3 +2628,13 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Rejected.** Starting on the next bar inside a long loop: a pattern of several bars would stay shifted against the loop. Song Position with Continue in the middle of the loop: whether a KO obeys it is not known. Predicting the end of the first take: its length is free until the press.
 
 **Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 16 beats with and without a lead, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Not heard on a KO yet; whether an EP-40 reports its play button is open.
+
+## ADR-169 — One part smooths every jump (2026-12-23)
+- **Status:** accepted (2026-12-23, owner: a fix made for one setup that others need is made general).
+- **One part.** `JumpSmoother` came from BUILD's beat roll. At a jump it keeps the distance between the last sample heard and the new one and lets it go over 240 samples. Nothing is delayed: the new sound is there from its first sample. The beat roll, microrepeat, the live pitch bend and the high-pass share it.
+- **Microrepeat** is smoothed at each repeat, at a new length and when it is let go. A length longer than what was taken takes a new piece instead of playing what was left in the memory from before.
+- **The high-pass** moves to a new position over about 6 ms, as the low-pass already did.
+- **The pitch bend** splices only inside the history it was given. It used to guess a period of 600 samples at its start and could jump to sound from the previous bend.
+- **Frozen live grains** keep their full length across the end of their memory; they were cut short there.
+- **After any restart of the sound card's stream** — an underrun of an output-only card, a change of card, a stalled card — the sound fades in, as it did only after a dropout on a card with an input.
+- **The USB recording** has the same soft knee as the outputs, so a loud set no longer clips in the file only.
