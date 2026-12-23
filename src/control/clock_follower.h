@@ -72,6 +72,7 @@ public:
     uint32_t restarts() const { return m_restarts; }
     int64_t startPulse() const { return m_startPulse; }
     int64_t nextPulse() const { return m_next; }
+    bool beatJumped() const { return !m_aligned; }
 
 private:
     static int64_t floorMod(int64_t a, int64_t b) { return ((a % b) + b) % b; }

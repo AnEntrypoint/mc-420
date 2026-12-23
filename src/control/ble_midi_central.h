@@ -140,10 +140,10 @@ public:
         }
     }
 
-    void sendAtOnce(int link, const uint8_t* midi, size_t n, int64_t nowUs) {
+    void sendAtOnce(int link, const uint8_t* midi, size_t n, int64_t nowUs, int64_t lateUs) {
         Link& l = links_[(size_t)link];
         if (l.fd < 0 || !l.announced) return;
-        l.outbox.sendAtOnce(midi, n, nowUs);
+        l.outbox.sendAtOnce(midi, n, nowUs - lateUs);
         flushOutbox(l, nowUs);
     }
 
