@@ -115,7 +115,7 @@ async function main() {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsp-hotdeploy-'));
   const files = [];
 
-  if (TARGET === 'home' || TARGET === 'both') {
+  if (TARGET === 'home') {
     const runId = waitForArtifact(sha, 'aloop-aarch64-musl', deadline);
     const dir = downloadArtifact(runId, 'aloop-aarch64-musl', path.join(workDir, 'bin'));
     const bin = path.join(dir, 'aloop');
@@ -123,20 +123,6 @@ async function main() {
     files.push({ local: bin, remote: '/opt/aloop/aloop', exec: true });
     if (fs.existsSync(bin + '.build')) files.push({ local: bin + '.build', remote: '/opt/aloop/aloop.build' });
   }
-  if (TARGET === 'guitar' || TARGET === 'both') {
-    const runId = waitForArtifact(sha, 'guitar-lofi-fx-lv2', deadline);
-    const dir = downloadArtifact(runId, 'guitar-lofi-fx-lv2', path.join(workDir, 'lv2'));
-    const bundleName = fs.readdirSync(dir).find(n => n.endsWith('.lv2'));
-    if (!bundleName) throw new Error('expected a *.lv2 dir in guitar-lofi-fx-lv2 artifact');
-    if (!/^[A-Za-z0-9_.-]+\.lv2$/.test(bundleName)) throw new Error(`unsafe bundle name in artifact: ${bundleName}`);
-    const so = path.join(dir, bundleName, `${bundleName.replace(/\.lv2$/, '')}.so`);
-    const ttl = fs.readdirSync(path.join(dir, bundleName)).filter(n => n.endsWith('.ttl'));
-    files.push({ local: so, remote: `/effects/home/${bundleName}/${path.basename(so)}`, exec: true });
-    for (const t of ttl) {
-      files.push({ local: path.join(dir, bundleName, t), remote: `/effects/home/${bundleName}/${t}`, exec: false });
-    }
-  }
-
   if (TARGET === 'delayverb') {
     const runId = waitForArtifact(sha, 'delayverb-lv2', deadline);
     const dir = downloadArtifact(runId, 'delayverb-lv2', path.join(workDir, 'lv2'));
@@ -151,7 +137,7 @@ async function main() {
     }
   }
 
-  if (!files.length) throw new Error(`unknown --target ${TARGET} (use home|guitar|delayverb|both)`);
+  if (!files.length) throw new Error(`unknown --target ${TARGET} (use home|delayverb)`);
   await deployToDevice(files);
   console.log('[dsp-hotdeploy] done -- no OS rebuild, no netboot reflash, no reboot');
 }

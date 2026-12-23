@@ -79,7 +79,7 @@ workflow for the current build.
   contains `aloop-pi4.img.gz`).
 - **Locally** (Linux/Alpine host with `mtools dosfstools fdisk curl`):
   ```sh
-  ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh
+  ALOOP_BIN=build/aloop BOARD=pi4 image/build-image.sh
   BOARD=pi4 image/validate-image.sh aloop-pi4.img   # must print "IMAGE VALID"
   ```
   Then write it exactly as in Route A.

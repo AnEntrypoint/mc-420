@@ -26,7 +26,7 @@ execFileSync("tar", ["--numeric-owner", "-czf", archive, "-C", oldDir, "."]);
 const pin = "1111111111111111111111111111111111111111";
 const binary = path.join(newDir, "aloop");
 write(binary, "PINNED_BINARY");
-const names = ["guitar_lofi_fx", "delayverb"];
+const names = ["delayverb"];
 const unshipped = ["aloop", "pitchtracker"];
 for (const n of [...names, ...unshipped]) {
   const b = path.join(lv2Src, n + ".lv2");
@@ -37,7 +37,7 @@ const scriptText = fs.readFileSync(script, "utf8");
 const oneRun = (scriptText.match(/workflows\/pipeline\.yml\/runs/g) || []).length === 1
   && !/build-binary|build-lv2|home-fx-lv2/.test(scriptText)
   && /fetch_artifact "\$PIPELINE_RUN" aloop-aarch64-musl/.test(scriptText)
-  && /fetch_artifact "\$PIPELINE_RUN" "\$name"/.test(scriptText);
+  && /fetch_artifact "\$PIPELINE_RUN" delayverb-lv2/.test(scriptText);
 write(binary + ".build", JSON.stringify({ commit: pin }));
 write(path.join(served, "aloop.served"), JSON.stringify({ commit: "2".repeat(40) }));
 const env = Object.assign({}, process.env, { SERVED_DIR: served, NETBOOT_PIN: pin, NETBOOT_LV2_DIR: lv2Src });

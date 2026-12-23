@@ -73,10 +73,8 @@ stage_bundles() {
     if [ ! -d "$bundle" ]; then continue; fi
     name=$(basename "$bundle")
     case "$name" in
-      aloop.lv2) continue ;;
-      pitchtracker.lv2) continue ;;
       delayverb.lv2) dest="$WORK/ovl/effects/delayverb" ;;
-      *) dest="$WORK/ovl/effects/home" ;;
+      *) continue ;;
     esac
     rm -rf "${dest:?}/${name:?}"
     cp -a "$bundle" "$dest/"
@@ -96,11 +94,8 @@ if [ -n "$LV2_SOURCE" ]; then
   echo "staged LV2 bundles from $LV2_SOURCE"
 else
   pipeline_run
-  for name in guitar-lofi-fx-lv2 delayverb-lv2; do
-    dest="$WORK/artifacts/$name"
-    fetch_artifact "$PIPELINE_RUN" "$name" "$dest"
-    stage_bundles "$dest"
-  done
+  fetch_artifact "$PIPELINE_RUN" delayverb-lv2 "$WORK/artifacts/delayverb-lv2"
+  stage_bundles "$WORK/artifacts/delayverb-lv2"
   echo "fetched LV2 bundles from pipeline run $PIPELINE_RUN (pin $PIN)"
 fi
 [ "$STAGED" -gt 0 ] || { echo "no LV2 bundles staged for pin $PIN" >&2; exit 6; }

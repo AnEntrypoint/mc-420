@@ -6,7 +6,7 @@ NETBOOT=$2
 DL="$PWD/dl"
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
-export BOARD ALOOP_BIN="$DL/bin/aloop" LV2_DIR="$DL/lv2" DELAYVERB_LV2_DIR="$DL/delayverb"
+export BOARD ALOOP_BIN="$DL/bin/aloop" DELAYVERB_LV2_DIR="$DL/delayverb"
 if [ "$BOARD" = opi-prime ]; then
   ARMBIAN_IMAGE="$DL/armbian/$(sed -n 's/^OPI_ARMBIAN_IMAGE=//p' kernel/opi.pin)"
   test -f "$ARMBIAN_IMAGE"

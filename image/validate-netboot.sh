@@ -126,9 +126,6 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   echo "$INV" | grep -q 'opt/aloop/aloop$' \
     && ok "apkovl: aloop binary present" \
     || echo "  WARN apkovl has NO aloop binary (layout-only build — set ALOOP_BIN)"
-  echo "$INV" | grep -q 'effects/home/.*\.lv2' \
-    && ok "apkovl: home-FX LV2 present" \
-    || echo "  WARN apkovl has NO home-FX LV2 (layout-only build — set LV2_DIR)"
   if echo "$INV" | grep -q 'opt/aloop/aloop$'; then
     for lib in usr/lib/libasound.so.2 usr/lib/liblilv-0.so.0 usr/lib/libserd-0.so.0 \
                usr/lib/libsord-0.so.0 usr/lib/libsratom-0.so.0 usr/lib/libzix-0.so.0 \
