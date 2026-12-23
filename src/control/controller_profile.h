@@ -1,6 +1,8 @@
 #ifndef ALOOP_CONTROLLER_PROFILE_H
 #define ALOOP_CONTROLLER_PROFILE_H
 
+#include <algorithm>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -176,7 +178,7 @@ struct ControllerProfile {
     size_t (*sysexReply)(const uint8_t* in, size_t n, uint8_t* out, size_t cap) = nullptr;
     bool playsItsOwnSequence = false;
     uint16_t pressureProvesPadsOn = 0;
-    bool canBeOurPanel = false;
+    bool followsTheMap = false;
     bool hasItsOwnSynthMode = false;
 };
 
@@ -247,16 +249,25 @@ public:
     int page() const { return page_; }
     int pageCount() const { return pageCount_; }
     bool pagesAreHeld() const { return pagesAreHeld_; }
-    bool mayLoseReleases() const { return pagesAreHeld_ || p_.hasItsOwnSynthMode; }
+    bool mayLoseReleases() const { return pagesAreHeld_ || p_.hasItsOwnSynthMode || p_.followsTheMap; }
+    void hears(const MidiMsg& in) { if (isNoteType(in.type)) heldAsPlayed_[in.channel & 15].set(in.d1 & 127, messagePressed(in)); }
+    bool holdsAnythingOn(uint8_t channel) const { return heldAsPlayed_[channel & 15].any(); }
+    template <class Emit>
+    void releasesOwedTo(const MidiMsg& letsGo, Emit&& emit) {
+        const uint8_t channel = letsGo.channel & 15;
+        const std::bitset<128> held = heldAsPlayed_[channel];
+        heldAsPlayed_[channel].reset();
+        for (int note = 0; note < 128; note++) if (held.test((size_t)note)) emit(MidiMsg{ kNoteOff, channel, (uint8_t)note, 0 });
+        if (letsGo.d1 == kAllSoundOffCc) emit(MidiMsg{ kControlChange, channel, kSustainCc, 0 });
+    }
+    void goesDark() {
+        dark_ = true;
+        invalidate();
+    }
     static bool letsEverythingGo(const MidiMsg& in) { return in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc); }
     void turnPage() {
         page_ = page_ % pageCount_ + 1;
         invalidate();
-    }
-    void controlsMovedElsewhere() {
-        forgetEndlessPositions();
-        pageFaderAt_ = kEndlessUnknown;
-        pageFaderNeedsAPlace_ = true;
     }
     void resumePage(int page) { if (!pagesAreHeld_ && page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
@@ -301,9 +312,10 @@ public:
         if (p_.led.proto == LedProto::None) return;
         if (p_.led.proto == LedProto::ApcRaw) {
             for (int n = 0; n < 128; n++) {
-                if (!shadowValid[n] || rawSent_[n] == shadow[n]) continue;
-                const uint8_t msg[3] = { kNoteOn, (uint8_t)n, shadow[n] };
-                if (send(msg, sizeof msg)) rawSent_[n] = shadow[n];
+                const uint8_t shown = dark_ ? (uint8_t)kLedOff : shadow[n];
+                if (!shadowValid[n] || rawSent_[n] == shown) continue;
+                const uint8_t msg[3] = { kNoteOn, (uint8_t)n, shown };
+                if (send(msg, sizeof msg)) rawSent_[n] = shown;
             }
             return;
         }
@@ -318,6 +330,7 @@ public:
     }
 
     LedState slotState(int s, const uint8_t* shadow, const bool* shadowValid) const {
+        if (dark_) return { cOff, false };
         const ProfileRow& row = p_.rows[slotRow_[s]];
         const int k = slotOffset_[s];
         if (row.led == Led::Key) {
@@ -338,6 +351,13 @@ public:
     }
 
 private:
+    static int dialOfKnob(const ProfileRow& row, uint8_t cc) {
+        if (row.outType != kControlChange || row.outChannel != kApcPadChannel) return -1;
+        for (int dial = 0; dial < kFxKnobCount; dial++) if (kFxKnobCcNumbers[dial] == cc) return dial;
+        return -1;
+    }
+    std::bitset<128> heldAsPlayed_[16];
+    bool dark_ = false;
     uint8_t faderLowBits_[kFaders] = {};
     const ControllerProfile& p_;
     static constexpr int kCcNumbers = 128;
@@ -358,7 +378,6 @@ private:
     void forgetEndlessPositions() { for (int& at : endlessAt_) at = kEndlessUnknown; }
     int page_ = 1;
     int pageFaderAt_ = kEndlessUnknown;
-    bool pageFaderNeedsAPlace_ = false;
     bool pagesAreHeld_ = false;
     unsigned heldPages_ = 0;
     int endlessAt_[kCcNumbers];
@@ -425,10 +444,9 @@ private:
             return 1;
         }
         case Xform::PageFader: {
-            const bool onlyAPlace = pageFaderAt_ == kEndlessUnknown && pageFaderNeedsAPlace_;
             const int before = pageFaderAt_ == kEndlessUnknown ? page_ : pageFaderAt_;
             pageFaderAt_ = pageAtFader(in.d2, row.outFirst, before);
-            if (!onlyAPlace && pageFaderAt_ != before) { page_ = pageFaderAt_; invalidate(); }
+            if (pageFaderAt_ != before) { page_ = pageFaderAt_; invalidate(); }
             return 0;
         }
         case Xform::OctaveDown:
@@ -458,6 +476,11 @@ private:
             if (row.xform == Xform::Relative2s) delta = in.d2 < 64 ? in.d2 : in.d2 - 128;
             else if (row.xform == Xform::RelativeSigned) delta = in.d2 < 64 ? in.d2 : -(in.d2 - 64);
             else delta = (int)in.d2 - 64;
+            if (const int dial = dialOfKnob(row, d1); dial >= 0) {
+                if (delta == 0) return 0;
+                out[0] = { kControlChange, kApcPadChannel, (uint8_t)(kApcDialTurnFirstCc + dial), (uint8_t)(kDialTurnCentre + std::clamp(delta, -kEndlessLargestTurn, kEndlessLargestTurn)) };
+                return 1;
+            }
             int v = rel_[row.outChannel & 15][d1 & 127] + delta;
             v = v < 0 ? 0 : v > 127 ? 127 : v;
             rel_[row.outChannel & 15][d1 & 127] = (uint8_t)v;

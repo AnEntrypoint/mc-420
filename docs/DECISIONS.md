@@ -2347,29 +2347,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Two links.** It sends to USB and Bluetooth at once; while it is on USB, everything but releases over Bluetooth is ignored.
 
-**No clock to it.** M-VAVE's own build gets none: it follows a clock only in its MIDI clock mode, where it stops sending transport. The build with an MC-420 mode does (ADR-157).
+**No clock to it.** It follows a clock only in its MIDI clock mode, where it stops sending transport.
 
 **Evidence.** controller-profile-harness `smk37Open`, test/ble-midi. Read from the source of V01; the USB id, names and pairing constants from its prebuilt library. Not checked on a keyboard: how soon and how surely a short, soft tap sends pressure decides whether taps are missed.
 
 **Rejected.** Shutting all notes between Start and Stop (697ea501: the independent review with the firmware's own simulator recorded, muted and erased loops through it). Proof only for record, clear and erase (one looper pad is record, mute and stop in one). The keys on track 1 (its patterns are there, and the keyboard would have no track to itself). Telling pattern notes by their place on the clock (it would drop a player who is on the beat).
 
-## ADR-157 — With its MC-420 mode the SMK-37 is our panel, and what its controls mean is decided here (2026-12-23)
+## ADR-157 — Replaced by ADR-172 (the SMK-37 as a panel on M-VAVE's open firmware, 2026-12-23)
 
-**Decision.** A keyboard with the smk37-mc420 firmware opens a session over USB or Bluetooth (docs/SMK37-LINK.md). It sends raw controls and draws what it is told; `src/control/smk37_panel` turns them into APC messages, and `Smk37Link` joins it to the control loop. One button on the keyboard switches between itself and the MC-420.
-
-**Why.** Its knobs, buttons, lights and screen are out of reach of plain MIDI (ADR-156), and a layout kept here changes without flashing a keyboard.
-
-**The keyboard cannot disturb us.** While a session is open every other message from it is ignored, so its own tracks may play on and neither its notes nor its clock and transport reach a loop, the tempo or the KO. Without that firmware, or when the link is lost, ADR-156 holds.
-
-**Clock.** The control loop sends it F8 from the same timeline as the KO, only while a session is open. The KO's clock thread and port are untouched. PLAY on the keyboard is answered with F2 and FB on the next bar. Radio clock leaves early by the 25 ms the keyboard smooths it with, plus half a connection interval.
-
-**Bluetooth output.** ATT write commands. Clock goes between messages, one packet of messages leaves per connection interval, and the socket buffer is small, so clock never stands behind a page of screen. The panel is asked for more only when nothing waits.
-
-**Loop volumes** come from the keyboard's faders into `looperN/vol`, which performances already save. A new take starts at full volume; undo brings a loop back at the volume it had.
-
-**Evidence.** test/smk37-link (the recorded conversation shared with the firmware's tests, packets at six MTUs with refusals, clock and PLAY at three tempos), test/ble-midi, and tools/ko-sync/panel.sh in wifi-clock.yml run 51208380295: the real binary beside a simulated keyboard on USB sent the KO the same 3893 bytes with and without it, 99.97 % of the keyboard's pulses within 1 ms of the KO's. Not run on a keyboard: no keyboard has this firmware yet, and only the user flashes one.
-
-**Rejected.** Clock through MidiClock (a second owner of the port that also carries the screen, and a change beside the KO's clock). The layout in the keyboard (every change would be a flash).
+That firmware never ran on a keyboard. Its code, messages and tests are removed.
 
 ## ADR-158 — SMKSYNTH's MIDI MODE is the switch, held buttons are the pad pages, and a keyboard without a bond is found by its name (2026-12-23)
 
@@ -2461,49 +2447,33 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Evidence.** test/portal/protocol.mjs (made once, kept over a restart, mode 600, replaced by the button, the owner's left alone, never in a log), test/inject-gate, test/remote-midi (a replaced token stops at once, an empty one opens nothing).
 
-## ADR-163 — SMK-dee shows the loops on its pads, and a lost keyboard never touches a recording (2026-12-23, extends ADR-159)
+## ADR-163 — A lost keyboard never touches a recording (2026-12-23, extends ADR-159)
 
-**Context.** The player wants the SMK's own synth and the MC-420 under the same hands, with the loop pads always there and lit, and must not lose a take when Bluetooth goes.
-
-**Decision.**
-- A changed SMK-dee says HELLO first and then gets colours (docs/SMK37-LINK.md). An original one is sent nothing new. The controls stay the MIDI the player knows; the panel module of ADR-157 is not used, because it brings its own layout.
-- The pads are the looper's on both sides. Everything else counts only on the MC-420's side, and picks up without a jump.
-- Bank B's page turns with a lone tap on SHIFT (up to 350 ms, no other pad between), because fader 4 is the SMK's on its side. Fader 4 changes the page only when it crosses into another third.
-- A lost link releases what was held as an abandoned gesture and tells the engine nothing. The keyboard's mode outlives ten seconds as before; after that the pad of a loop that records still finishes it, and no other pad does anything until the mode is proven. An original SMK-dee in its synth mode sends no pad notes, so that pad cannot be a drum.
-
-**Evidence.** test/smkdee-link (the shared recording, a stock keyboard gets nothing, a full radio loses no colour), test/play-grid (a recording outlives the keyboard, pad held or not, finished by the same pad or another controller), test/controller-profile (absences of 2 s, 10 s and 10 min).
-
-## ADR-164 — SMK-dee's screen gets facts, not pictures (2026-12-23, extends ADR-163)
-
-**Context.** The player wants the MC-420 on the keyboard's screen. Notes come over the same 7.5 ms Bluetooth link.
+**Context.** The player must not lose a take when Bluetooth goes.
 
 **Decision.**
-- The MC-420 sends states, positions, names and values; the keyboard draws them and moves positions with its own clock. Loops that just play need no message.
-- One source for each fact: beat, positions and loudness from the portal's frame (`PortalHook::frame`), dial names from `dial_names.h`, pad names from `control_names.h`, which the controller pages use too, values and undo from the grid. The browser still has its own longer dial names in `web/src/catalog.js`.
-- The synth's sounds have no names anywhere, so the screen says ENGINE 1 to 16.
-- At most every second connection event carries a screen frame, one at a time, after lights and never while anything waits. An original SMK-dee is sent nothing, one without the screen only colours.
+- A lost link releases what was held as an abandoned gesture and tells the engine nothing. This holds for every controller, by USB and Bluetooth.
+- On the original SMK-dee the mode outlives ten seconds; after that the pad of a loop that records still finishes it, and no other pad does anything until the mode is proven. In its synth mode it sends no pad notes, so that pad cannot be a drum.
+- On SMK-dee bank B's page also turns with a lone tap on SHIFT (up to 350 ms, no other pad between). Fader 4 changes the page only when it crosses into another third.
 
-**Evidence.** test/smkdee-link: ten minutes of playing loops send nothing; with every fader and meter moving for 60 s on a simulated 7.5 ms link, half of the events carry the screen, the largest packet is 22 bytes, an event with five notes coming back lasts under 1 ms, no clock pulse and no colour waits an event. The air time is calculated from packet sizes at 1 Mbit/s, not measured on a radio.
+**Evidence.** test/play-grid (a recording outlives the keyboard, pad held or not, finished by the same pad or another controller), test/controller-profile (absences of 2 s, 10 s and 10 min).
 
-## ADR-165 — One press, fixed dials, holds instead of pages, and a link that belongs to no firmware (2026-12-23, changes ADR-159, ADR-163 and ADR-164)
+## ADR-164 — Replaced by ADR-172 (the first form of the keyboard's screen, 2026-12-23)
 
-**Context.** The player wants hardware directness: what plays is there at once, controls keep their place, nothing waits to be picked up, a held button lends the knobs its controls, there is an easy way back, and the keyboard is a complete instrument with and without the MC-420. Its base firmware may still change.
+## ADR-165 — One press, fixed dials, holds instead of pages (2026-12-23, changes ADR-159)
+
+**Context.** The player wants hardware directness: what plays is there at once, controls keep their place, nothing waits to be picked up, a held button lends the knobs its controls, and there is an easy way back.
 
 **Decision.**
-- On a keyboard of the SMK-dee kind, original or changed, the keys play the synth without switching it on, unless the key has a sample, LIVE or MULTI KEY is on or a drum is being recorded. The wheels follow the last key.
-- Knobs 1 to 8 are always DUB's own eight, place for place: REVERB, DELAY, DLY TIME, HIGHPASS, RESONANCE, LOWPASS, PITCH, FORMANT (`played_dials.h`). The owner chose three filter dials on every bank over one FILTER knob. The second knob bank is the chosen station, by default the synth.
-- No pick-up. Turns are relative and go on from the sound. Faders scale the way that is left, so the first step acts and both ends are reached.
+- The keys of every recognised controller play the synth without switching it on, unless the key has a sample, LIVE or MULTI KEY is on or a drum is being recorded. The wheels follow the last key. A plain MIDI interface is the exception: what comes through it may be a sequencer.
+- On SMK-dee knobs 1 to 8 are always DUB's own eight, place for place: REVERB, DELAY, DLY TIME, HIGHPASS, RESONANCE, LOWPASS, PITCH, FORMANT (`played_dials.h`). The second knob bank is the chosen station, by default the synth.
+- No pick-up on any controller. Turns are relative and go on from the sound. Faders and pots scale the way that is left, so the first step acts and both ends are reached; the first message after connecting is only a place.
 - A held loop pad lends all knobs to its level. Turning takes the press back and cancels the erase. A held page does the same for its dials.
-- CLEAR ALL: a tap up to 350 ms is undo; held, a touched control goes to its base and nothing is cleared. One gesture is one undo.
-- A keyboard is ours by its HELLO, not by its name.
-- The first loop fits the keyboard's tempo when its patterns play and we have nothing yet. The MC-420's tempo never follows it once a loop exists.
-- Bank A and the pads of bank B keep their places.
-- The keyboard learns whether a KO on USB has our clock (TIME, flag 16), so its MIDI jack never gives the KO a second one; otherwise it passes our time on from BEAT, steered by the earliest of sixteen messages instead of forwarding pulses that the radio delays by up to two intervals.
-- Nothing the MC-420 sends asks the keyboard to store anything. A keyboard that restarts gets the whole state with its new session and changes nothing here.
+- CLEAR ALL, where releases may be lost: a tap up to 350 ms is undo; held, a touched control goes to its base and nothing is cleared. One gesture is one undo.
 
-**Rejected.** Loop length by hold and turn on the MC-420: it is for the keyboard's own patterns. Fader 3 with a fixed job: one loop's level is worth more, and it needs no pick-up.
+**Rejected.** Loop length by hold and turn on the MC-420: it is for the keyboard's own patterns.
 
-**Evidence.** test/play-grid, test/controller-profile, test/smkdee-link. Nothing of this has been played on a keyboard yet.
+**Evidence.** test/play-grid, test/controller-profile. Not yet played.
 
 ## ADR-166 — DUB, BUILD and CLOUD: three stations with one filter (2026-12-23)
 - **Status:** accepted (2026-12-23, owner: each station must make sense, carte blanche for the two beside DUB; all three share DUB's filter dials).
@@ -2578,3 +2548,18 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Limit.** The sound does not wait for the USB drive, so on such a board a setting that needs the sound started again is in `/etc/aloop.conf` a moment too late: the page shows it as waiting for "restart the sound". Nothing restarts the sound by itself.
 
 **Evidence.** `test/base-state` and `test/audio-setup-script`: boards with a card behave as before. Not yet tried on a netbooted Pi or an NVMe disk.
+
+## ADR-172 — The SMK-37 with our firmware is one instrument with the MC-420 (2026-12-23, replaces ADR-157 and ADR-164)
+
+**Context.** The SMK-37 gets a firmware of our own (AnEntrypoint/smk37-instrument) that must feel the same alone and with the MC-420. docs/SMK-37.md is the card, docs/SMK37-LINK.md the bytes.
+
+**Decision.**
+- A keyboard is ours by its HELLO, not by its name, and there is one form of the link. Nothing is negotiated.
+- Every control sends one number with one meaning (`keyboard_map.h`); a number without a meaning does nothing. What a gesture means is the keyboard's business, what a number does is ours. Loop pads and releases count on both sides of BT.
+- Facts, not pictures: the MC-420 tells states, places and values, and the keyboard colours, draws and counts on with its own clock. Loops that just play need no message. A loop's level is not sent at all: its outline is, once, and the keyboard multiplies.
+- States go first, and at most every second connection event carries a frame, so nothing on the screen delays a note. A dial is told when its turn rests.
+- The keyboard passes our time on from BEAT, steered by the earliest of sixteen messages, instead of forwarding clock pulses that the radio delays.
+- The keyboard's tempo counts only while its patterns play and we have nothing yet. A keyboard that restarts gets the whole state and changes nothing here. Nothing in the link asks it to store anything.
+- What a loop holds comes from the notes and the input level during its take. A loop loaded from a performance says "not known".
+
+**Evidence.** test/keyboard-link counts messages, bytes and times and fails when they grow; test/play-grid plays the map against the real grid. Air time is calculated, not measured on a radio. No keyboard has this firmware yet.

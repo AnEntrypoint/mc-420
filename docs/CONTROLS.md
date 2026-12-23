@@ -474,11 +474,11 @@ row 1  progress          gate pad: cancel
 
 **In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 
-Settings in `/etc/aloop.conf`: `ble_midi = off` switches it off, `ble_midi_dejitter = off` plays notes as they arrive, `ble_midi_interval_ms` (7.5) is the shortest interval asked for, `keyboard_follows_our_clock = on` sends our clock to an SMK-dee keyboard (off by default: following can overwrite the tempo saved in its project, see [SMK-37.md](SMK-37.md)). Status: `ble_midi`.
+Settings in `/etc/aloop.conf`: `ble_midi = off` switches it off, `ble_midi_dejitter = off` plays notes as they arrive, `ble_midi_interval_ms` (7.5) is the shortest interval asked for, `keyboard_follows_our_clock = on` sends our clock to an SMK-dee keyboard (off by default: following can overwrite the tempo saved in its project, see [SMK-37-OTHER-FIRMWARES.md](SMK-37-OTHER-FIRMWARES.md)). Status: `ble_midi`.
 
 ## Tap tempo and KO start/stop
 
-Two actions that the APC grid has no pad for; the SMK-37 profile has them ([SMK-37.md](SMK-37.md)), and the portal can assign notes 88 and 87 to any pad (ADR-153).
+Two actions that the APC grid has no pad for; the SMK-37 profile has them ([SMK-37-OTHER-FIRMWARES.md](SMK-37-OTHER-FIRMWARES.md)), and the portal can assign notes 88 and 87 to any pad (ADR-153).
 
 - **Tap tempo (88):** from the fourth steady tap the session tempo follows the taps, 40 to 240 BPM. It does nothing while a loop exists or records, because the first loop owns the tempo. The first loop recorded after tapping is read as beats near the tapped tempo instead of near 120.
 - **KO start/stop (87):** every device that receives MIDI clock stops at the next clock pulse, and starts from the top on the next bar at the next press. At power-on they have the clock and stand still; the first loop starts them on its top (ADR-168). With no such device plugged in the pad does nothing. The clock keeps running in between. Link and the loops are not touched.

@@ -143,7 +143,7 @@ inline Panel smk37Panel() {
         b.keys(0, 3.6f, 15, 0, "37 keys + sustain pedal");
         views.push_back(View{ titles[page - 1], page, b.take() });
     }
-    return Panel{ views, "SMK-37 PRO and ELITE, over USB and Bluetooth, on the factory preset. The position of fader 4 is the page of the pads, so the keyboard itself shows it; move it once after switching on. Player's card: docs/SMK-37.md." };
+    return Panel{ views, "SMK-37 PRO and ELITE, over USB and Bluetooth, on the factory preset. The position of fader 4 is the page of the pads, so the keyboard itself shows it; move it once after switching on. Player's card: docs/SMK-37-OTHER-FIRMWARES.md." };
 }
 
 inline Panel smk37OpenPanel() {
@@ -163,7 +163,7 @@ inline Panel smk37OpenPanel() {
         b.keys(0, 2.6f, 15, (uint8_t)kSmk37OpenKeysChannel, "37 keys + sustain pedal, KEY on track 5");
         views.push_back(View{ layer.title, 0, b.take() });
     }
-    return Panel{ views, "SMK-37 PRO and ELITE on M-VAVE's open firmware (SMK37 OPEN), over USB and Bluetooth. Tracks 1 to 4 stay the keyboard's own instrument. SHIFT + pad 5 gives the keys to the MC-420, SHIFT + pad 1 takes them back; FADER BANK does the same for the faders. Its knobs and buttons send no MIDI. Player's card: docs/SMK-37.md." };
+    return Panel{ views, "SMK-37 PRO and ELITE on M-VAVE's open firmware (SMK37 OPEN), over USB and Bluetooth. Tracks 1 to 4 stay the keyboard's own instrument. SHIFT + pad 5 gives the keys to the MC-420, SHIFT + pad 1 takes them back; FADER BANK does the same for the faders. Its knobs and buttons send no MIDI. Player's card: docs/SMK-37-OTHER-FIRMWARES.md." };
 }
 
 inline Panel smkSynthPanel() {
@@ -183,7 +183,7 @@ inline Panel smkSynthPanel() {
         front.push_back(Control{ 0, 4.6f, 15, 2, Shape::Keys, 0, kNoteOn, 0, 60, "37 keys + sustain pedal" });
         views.push_back(View{ titles[page - 1], page, front });
     }
-    return Panel{ views, "SMK-37 PRO and ELITE on the SMKSYNTH firmware, in its MIDI MODE with a factory MAP, over Bluetooth and USB. Outside MIDI MODE it is a synthesizer of its own. Player's card: docs/SMK-37.md." };
+    return Panel{ views, "SMK-37 PRO and ELITE on the SMKSYNTH firmware, in its MIDI MODE with a factory MAP, over Bluetooth and USB. Outside MIDI MODE it is a synthesizer of its own. Player's card: docs/SMK-37-OTHER-FIRMWARES.md." };
 }
 
 inline Panel smkDeePanel() {
@@ -199,7 +199,7 @@ inline Panel smkDeePanel() {
         b.keys(0, 5.8f, 15, 0, "37 keys");
         views.push_back(View{ titles[page - 1], page, b.take() });
     }
-    return Panel{ views, "SMK-37 PRO and ELITE on the SMK-dee firmware, in its MIDI controller mode (hold PATCH + PARA). The upper pads here are its pad bank A, the lower ones bank B: KNOB BANK and FADER BANK pressed together change over. Knob and fader banks do the same in A and B. Player's card: docs/SMK-37.md." };
+    return Panel{ views, "SMK-37 PRO and ELITE on the SMK-dee firmware, in its MIDI controller mode (hold PATCH + PARA). The upper pads here are its pad bank A, the lower ones bank B: KNOB BANK and FADER BANK pressed together change over. Knob and fader banks do the same in A and B. Player's card: docs/SMK-37-OTHER-FIRMWARES.md." };
 }
 
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {

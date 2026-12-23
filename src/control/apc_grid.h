@@ -17,8 +17,10 @@
 #include "played_dials.h"
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
+#include "loop_holds.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
+#include "../dsp/synth_patch.h"
 #include "sampler_sound.h"
 #include "../storage/performance_store.h"
 
@@ -177,6 +179,10 @@ constexpr float dialAtFormant(float octaves) {
 }
 constexpr int kGranPitchContinuousSprayMode = 0;
 
+enum class SynthFader : uint8_t { Level, Length };
+constexpr int kSynthFaders = 2;
+constexpr size_t kSynthTextRoom = 11;
+
 enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
                                    SamplerGranPatchWeight, Unused,
                                    SamplerAmpDecayMs, SamplerAmpSustain,
@@ -228,8 +234,9 @@ public:
     void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void abandonGestures(unsigned now_ms);
     bool undoAvailable() const { return m_undoAvailable; }
-    enum class Undoable : uint8_t { Nothing, LoopErase, ClearAll, Other };
-    Undoable newestUndo() const;
+    enum class Undoable : uint8_t { Nothing, LoopErase, ClearAll, Other, Take };
+    Undoable newestUndo(bool withTakes = false) const;
+    int finishedTake() const { return m_finishedTake; }
     int erasedLooper() const { return m_erasedLoop.looper; }
     int touchedLooper() const { return m_touchedLooper; }
     float allLoopsVolume() const { return m_balance.known() ? m_balance.allLoops : 1.0f; }
@@ -274,9 +281,13 @@ public:
     bool shiftHeld() const { return m_shift; }
     void onTouchedLoopVolume(uint8_t data2, ParamStore& ps);
     void onAllLoopsVolume(uint8_t data2, ParamStore& ps);
-    void onSlopeFaderPickingUp(uint8_t data2, ParamStore& ps);
+    void onSlopeFader(uint8_t data2, ParamStore& ps);
     void fadersAreOf(int source) { m_faderSource = source >= 0 && source < kFaderSources ? source : 0; }
     void forgetFaderPlaces(int source) { if (source >= 0 && source < kFaderSources) m_faderPlaces[(size_t)source] = FaderPlaces{}; }
+    void firstMovesAreOnlyPlaces(int source) {
+        forgetFaderPlaces(source);
+        if (source >= 0 && source < kFaderSources) m_faderPlaces[(size_t)source].firstMoveIsOnlyAPlace = true;
+    }
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
     void onDubFxPress(unsigned now_ms, ParamStore& ps);
@@ -289,7 +300,6 @@ public:
     void onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void attachSynth(SurgeSynth* synth) {
         m_synth = synth;
-        if (synth) loadSynthDialDefaults();
     }
     struct KeyChoice { bool synthOn, soundsAtOnce, synthReady, bendsTheInput, isSampled; };
     static constexpr bool synthTakesKey(const KeyChoice& c) { return c.synthOn || (c.soundsAtOnce && c.synthReady && !c.bendsTheInput && !c.isSampled); }
@@ -298,6 +308,32 @@ public:
     PlayPads& play() { return m_play; }
     bool synthEngaged() const { return m_synthEngaged; }
     void keysSoundAtOnce(bool atOnce) { m_keysSoundAtOnce = atOnce; }
+    void followTheMap(bool follows) { m_followsMap = follows; }
+    bool followsTheMap() const { return m_followsMap; }
+    void onMapDrum(int drum, int velocity, Sampler* sampler);
+    void onMapDrumRelease(int drum, Sampler* sampler);
+    void onEffectsPress() { interruptHolds(-1); holdPage(kEffectsPage); }
+    void onEffectsRelease(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void undoPad(int note, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    void dropRunningTake(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    void loadPlace(int place);
+    void turnLoopLevel(int looper, float by, ParamStore& ps);
+    void turnTempo(int steps, class LinkBridge* link);
+    static bool holdDialThere(int page, int dial);
+    bool synthThere(int parameter) const;
+    float synthParameter(int parameter) const;
+    int synthParameterTurnedLast() const { return m_synthTurnedLast; }
+    std::array<char, kSynthTextRoom> synthParameterText(int parameter) const;
+    const char* synthSoundName() const;
+    const char* synthFamilyName() const;
+    void turnSynthParameter(int parameter, float by);
+    void synthParameterToBase(int parameter);
+    void turnSynthFader(SynthFader fader, uint8_t data2);
+    void stepSynthSound(int by);
+    void stepSynthFamily(int by);
+    void synthAsItCame();
+    void setLive(bool live, ParamStore& ps);
+    void stepKit(int by, Sampler* sampler);
     void turnPlayedDial(int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     float playedDialValue(int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void turnStationDial(int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
@@ -325,9 +361,9 @@ public:
     bool isEmpty() const;
     void partnerKeepsTempo(bool keeps) { m_partnerKeepsTempo = keeps; }
     bool synthKnobs() const { return m_synthKnobs; }
-    float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
     static constexpr int kPlayDialPage = kPatternPage;
     static constexpr int kBigMovesPage = kSoundBanks;
+    static constexpr int kEffectsPage = kSoundBanks + 1;
     int dialPage() const;
     float dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
@@ -360,6 +396,9 @@ public:
     bool looperHasContent(int looper) const { return m_looperHasContent[looper]; }
     bool looperPlaying(int looper) const { return m_looperPlaying[looper]; }
     bool looperRecording(int looper) const { return m_looperRecording[looper]; }
+    double looperFinishesAtSamples(int looper) const { return m_looperFinishTargetPending[looper]; }
+    uint8_t looperHolds(int looper) const { return m_looperHolds[looper]; }
+    void takesHear(uint8_t what) { for (int lp = 0; lp < kLooperCount; lp++) if (m_looperRecording[lp]) m_looperHolds[lp] |= what; }
     bool looperFinishing(int looper) const { return m_looperFinishTargetPending[looper] != 0.0f; }
     bool recordsDrumFrom(int note) const { return m_keyRoute[note & 127] == KeyRoute::DrumRecord; }
     PresetLight presetLight(int preset) const { return m_presets.light(preset); }
@@ -370,7 +409,6 @@ private:
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
     void closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, AudioThread* audio);
     void onSynthGesture(ParamStore& ps);
-    void loadSynthDialDefaults();
     SoundBank activeSoundBank() const;
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
@@ -384,16 +422,28 @@ private:
     bool m_keysSoundAtOnce = false;
     bool m_synthSounds = false;
     bool m_partnerKeepsTempo = false;
+    bool m_followsMap = false;
+    bool m_looperHeldFromTheMap[kLooperCount] = {};
+    std::bitset<Sampler::NUM_DRUM> m_mapDrumsPlaying, m_mapDrumsRecording;
+    bool m_firstDrumBringsAKit = true;
+    int m_kitButton = -1;
+    int m_finishedTake = -1;
+    int m_synthTurnedLast = -1;
+    bool m_cloudFollows = false;
+    double m_turnedBpm = 0.0;
+    void takeSamplerState(int preset, Sampler* sampler);
+    void finishRunningTakes(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    int nextEmptyLoop() const;
+    void undoTake(ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    void keepSynthForUndo();
+    synthpatch::State m_synthBefore;
     int m_punchedLooper = -1;
     bool keyGoesToSynth(int note, class Sampler* sampler) const;
     bool synthTakesWheels() const { return m_synth && (m_synthEngaged || (m_synthSounds && !m_liveEngaged)); }
     bool m_synthKnobs = false;
-    bool m_synthDialsLoaded = false;
     bool m_shiftUsedForSynthLayer = false;
-    float m_synthDial[2][8] = {};
     struct TurnedDial { int page = -1; float shown = 0.0f; float reached = 0.0f; };
     TurnedDial m_turnedDials[kFxKnobCount];
-    int m_knobRaw[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool m_looperHeld[kLooperCount] = {};
     unsigned m_looperHoldStart[kLooperCount] = {};
     unsigned m_looperHoldEraseMs[kLooperCount] = {};
@@ -405,6 +455,7 @@ private:
     bool m_looperWrapLenStaleAfterWipe[kLooperCount] = {};
     bool m_looperRecording[kLooperCount] = {};
     float m_looperFinishTargetPending[kLooperCount] = {};
+    uint8_t m_looperHolds[kLooperCount] = {};
     unsigned m_looperFinishPendingSinceMs[kLooperCount] = {};
     unsigned m_looperFinishOverdueMs[kLooperCount] = {};
     unsigned m_looperFinishOverduePolls[kLooperCount] = {};
@@ -483,14 +534,22 @@ private:
     void selectStation(FxBank station, unsigned now_ms, ParamStore& ps);
     void dropStation(FxBank station, bool withFilter, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void bringStationBack(FxBank station, bool withFilter, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    void dropBigMovesOrBringThemBack(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    struct DialPlace { SoundBank bank; int dial; };
+    void cleanDials(const DialPlace* places, int count, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void cleanBigMoves(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void cleanEffects(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void setPageDial(int page, int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void applyFormantDial(float v01, ParamStore& ps);
     float formantDial(ParamStore& ps);
     float loopVolume(int looper, ParamStore& ps) const;
     float m_formantDial = kFormantDialCentre;
     int m_touchedLooper = -1;
     static constexpr int kFaderSources = 32;
-    struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1; };
+    struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1;
+        std::array<int, kSynthFaders> synth{ -1, -1 };
+        std::array<int, kFxKnobCount> knobs{ -1, -1, -1, -1, -1, -1, -1, -1 };
+        bool firstMoveIsOnlyAPlace = false;
+    };
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
     void adoptLoopVolumes(ParamStore& ps);
@@ -535,8 +594,8 @@ private:
     void eraseLooper(int looper, ParamStore& ps);
     void expireLoopUndoOnArm(int looper);
 
-    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase };
-    static constexpr int kUndoKinds = 7;
+    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound };
+    static constexpr int kUndoKinds = 9;
     struct DialBefore { bool known = false; float value = 0.0f; };
     DialBefore m_dialsBefore[kSoundBanks][kFxKnobCount];
     bool m_baseGestureHasUndo = false;
@@ -554,11 +613,11 @@ private:
     void setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     uint32_t m_undoSerial[kUndoKinds] = {};
     uint32_t m_undoCounter = 0;
-    int newestUndoKind() const;
+    int newestUndoKind(bool withTakes) const;
     void noteUndoable(UndoKind kind) { m_undoSerial[(int)kind] = ++m_undoCounter; }
     void forgetUndo(UndoKind kind) { m_undoSerial[(int)kind] = 0; }
     bool undoValid(UndoKind kind) const;
-    void undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    void undoNewest(bool withTakes, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     bool m_undoAvailable = false;
     void refreshUndoAvailable();
     void forgetUndoForLoad();

@@ -53,7 +53,6 @@ set(DSP_SOURCES
   control/apc_grid.cpp
   control/apc_leds.cpp
   control/midi_clock.cpp
-  control/smk37_panel/smk37_panel.c
   control/remote_control.cpp
   storage/usb_recorder.cpp
   storage/daw_projects.cpp
@@ -93,7 +92,6 @@ if(abletonlink_SOURCE_DIR)
 endif()
 
 set_source_files_properties(control/midi.cpp PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=49152")
-set_source_files_properties(control/smk37_panel/smk37_panel.c PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-Wno-narrowing;-Wno-stringop-truncation;-Wno-unknown-warning-option")
 add_executable(aloop ${DSP_SOURCES})
 target_include_directories(aloop PRIVATE
   ${CMAKE_SOURCE_DIR}

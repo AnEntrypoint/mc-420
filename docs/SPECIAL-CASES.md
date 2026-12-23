@@ -1,6 +1,6 @@
 # Special cases, and which of them are rules
 
-Everything in the sound, Link, storage, display, portal, image and kernel parts that was written for one device, card, board, driver, network chip or start-up route. Controller and keyboard profiles are listed elsewhere.
+Everything in the sound, Link, storage, display, portal, image and kernel parts that was written for one device, card, board, driver, network chip or start-up route. Controllers and keyboards have their own section.
 
 The test for each: can the **cause** occur on another device? If it can, the choice goes by what the device can do or how it behaves. A name stays only where the fault, or the wish, belongs to that device alone.
 
@@ -10,7 +10,7 @@ The test for each: can the **cause** occur on another device? If it can, the cho
 
 | What | Where | Cause | Before | Now | Proof |
 |---|---|---|---|---|---|
-| The page's settings, learned controls, layouts, paired browsers and remote token on the USB drive | `portal/store.h`, `portal/server.h` | A board started from the network has no boot card. The Bluetooth pairings already went to the drive for that reason (ADR-152); the page's files were lost at every power-off | only the pairings | Without a boot card they go to `aloop-performances/.portal-<serial number>/`. A board reads only its own folder, so a drive that moves to another MC-420 brings no settings, browsers or token with it. With a card nothing changes | `test/base-state` |
+| The page's settings, learned controls and layouts on the USB drive | `portal/store.h`, `portal/server.h` | A board started from the network has no boot card. The Bluetooth pairings already went to the drive for that reason (ADR-152); the page's files were lost at every power-off | only the pairings | Without a boot card they go to `aloop-performances/.portal-<serial number>/`. A board reads only its own folder, so a drive that moves to another MC-420 brings nothing with it. Paired browsers and the remote token never go to the drive, since a drive gets lent and lost: such a board makes a new token and pairs browsers again after every power-off. With a card nothing changes | `test/base-state` |
 | Where the boot medium is | `src/storage/boot_media.h`, used by the portal and the Bluetooth pairings; `image/audio-setup.sh` | Three fixed names, while the factory kits were already looked for on any SD card, USB disk or NVMe disk (ADR-110). A Pi 5 started from NVMe would have found its kits, lost its settings and ignored the sound card chosen on the page | `mmcblk0p1`, `mmcblk1p1`, `sda1` | The same three first and in that order, then any `mmcblk*`, `sd*` or `nvme*` under `/media` that holds an MC-420 image | `test/base-state`, `test/audio-setup-script`; not tried on a real NVMe board |
 | Where crash records are saved | `05-pstore.start` in `image/lib-boot-tree.sh` | The same: one fixed name | `mmcblk0p1` | `audio-setup.sh media`, else `mmcblk0p1` as before | the lookup in `test/audio-setup-script`; the script itself has not run on a board since |
 
@@ -31,6 +31,27 @@ The test for each: can the **cause** occur on another device? If it can, the cho
 | The USB gadget is excluded, and written only while a host listens | `audio_device`, `usb_host_state.h` (ADR-143) | It is our own output | Rule | Any USB device port |
 | HAT overlays, mixers, formats | `config/audio-setups.conf` (ADR-122) | Hardware facts | Name, as a table | A new card is a new row |
 | Focusrite input 2 guard | `tools/audio` | That interface's gain on the lab computer | Name | Not in any image |
+
+## Controllers and keyboards
+
+Made general on 2026-12-23: before, each of these was written for the SMK-37 on SMK-dee only. Proof: `test/controller-profile` runs them over every profile, `test/play-grid` against the grid; no controller was tried by hand.
+
+| What | Where | Cause | Verdict | Now |
+|---|---|---|---|---|
+| No pick-up | `firstMovesAreOnlyPlaces`, `src/control/apc_grid.cpp` | A pot or fader stands somewhere else than the sound | Rule | Every USB and Bluetooth controller has places of its own; the first message is only a place, then the sound goes on from where it is. Scripts and the page still set values |
+| Endless knobs never run out | `dialOfKnob`, `src/control/controller_profile.h` | We kept a value of our own for them, which jumped when another controller had moved the dial | Rule | Every relative encoder on a dial sends turns |
+| Goodbye before a restart | `darkenControllers`, `src/control/midi.cpp` | Lights stayed on and showed loops that were gone | Rule | Every controller with lights goes dark, by USB and Bluetooth, and gets its leaving message |
+| Lights over Bluetooth, true after an absence | `lightsAreOurs` | Only USB controllers were lit | Rule | A Bluetooth controller with a light table is lit and drawn again after each return |
+| All-notes-off lets go | `releasesOwedTo` | A controller that loses its place says CC 120 or 123 instead of releases | Rule | Lets go of what was held on that channel, for every controller; not for SMK37 OPEN, whose sequencer uses it |
+| The same keyboard on USB and Bluetooth plays once | `alsoOnUsb` | It sends to both | Rule | USB counts, over Bluetooth only releases |
+| Keys sound at once | `keysSoundAtOnce` | The synth had to be switched on first | Rule | Every controller; not a plain MIDI interface, where a sequencer may play |
+| A lost link releases notes, never a take; quick reconnect; the pad page is kept | ADR-152, ADR-163 | | Rule | was general already |
+| Slower erase over Bluetooth, clear all only when held | `DeliberateClear` (ADR-158) | A lost release looks like a hold | Rule for the erase, by trait for clear all | Clear all is slowed on profiles that hold pages or have a mode of their own |
+| Clock to the keyboard | `KeyboardClock` | SMK-dee follows a clock without starting | Name | Other keyboards would start their arpeggiators or sequencers |
+| Two modes, guessed from what it sends | `TwoModeKeyboard` (ADR-159) | It plays its own synth on the same channels | Name | That firmware's fault |
+| A pad counts only with pressure | `OwnSequencerGuard` (ADR-156) | Its patterns send the same notes as its pads | Name | SMK37 OPEN only |
+| Passkey 123456 | `src/control/controller_registry.h` | A fixed passkey in the factory firmware | Name | Another keyboard gets the keypad |
+| A tap on SHIFT turns the pad page | `LoneTap` | No spare button | Name | SMK-dee only |
 
 ## Clock
 

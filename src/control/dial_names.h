@@ -6,7 +6,7 @@
 namespace aloop {
 
 constexpr int kPatternDialPage = 7;
-constexpr int kDialNamePages = 11;
+constexpr int kDialNamePages = 12;
 constexpr int kDialsNamed = 8;
 
 constexpr int dialNameRow(int page, bool patternPlays) {
@@ -27,13 +27,14 @@ inline const char* dialName(int page, int dial, bool patternPlays) {
         { "LENGTH", "NOTE LEN", "SWING", "QUANTISE", "GRID", "RECORD", "ACCENT", "TRANSPOSE" },
         { "TAIL", "RISE", "GATE RATE", "NOISE", "TONE", "DRIVE", "GATE SHPE", "PUMP SHPE" },
         { "-", "FEED", "DENSITY", "KEYS", "SCATTER", "REVERSE", "SPRAY", "SCALE" },
-        { "BLEND", "ROLL", "GATE RATE", "NOISE", "SHIMMER", "SCATTER", "GATE", "PUMP" },
+        { "CLOUD", "ROLL", "RATE", "-", "NOISE", "SCATTER", "SHIMMER", "GATE PUMP" },
+        { "-", "-", "-", "-", "-", "DRIVE", "-", "-" },
     };
     return kNames[dialNameRow(page, patternPlays)][std::clamp(dial, 0, kDialsNamed - 1)];
 }
 
 inline const char* dialPageName(int page, bool patternPlays) {
-    static constexpr const char* kNames[kDialNamePages + 1] = { "DUB", "DUB 2", "BUILD", "SAMPLER", "CLOUD", "SYNTH", "SYNTH 2", "ARP", "SEQUENCE", "BUILD+", "CLOUD+", "BIG MOVES" };
+    static constexpr const char* kNames[kDialNamePages + 1] = { "DUB", "DUB 2", "BUILD", "SAMPLER", "CLOUD", "SYNTH", "SYNTH 2", "ARP", "SEQUENCE", "BUILD+", "CLOUD+", "BIG MOVES", "FX" };
     return kNames[dialNameRow(page, patternPlays)];
 }
 

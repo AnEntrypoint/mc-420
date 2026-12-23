@@ -21,8 +21,8 @@
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
 #include "receiver_transport.h"
-#include "smk37_link.h"
 #include "keyboard_link.h"
+#include "keyboard_map.h"
 #include "lab_keyboard.h"
 
 #include <atomic>
@@ -186,14 +186,13 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
 
 constexpr size_t kMidiKeyCount = 512;
 
-constexpr unsigned kPanelUsbPorts = 8;
-constexpr size_t kPanelRadioRoom = 400;
-constexpr size_t kPanelMostQueued = 400;
+constexpr size_t kKeyboardRadioRoom = 400;
+constexpr size_t kKeyboardMostQueued = 400;
 constexpr int64_t kHoldShowsAfterMicros = 250000;
-constexpr int64_t kPanelGoodbyeMicros = 40000;
+constexpr uint8_t kInputIsHeard = 85;
+constexpr int64_t kKeyboardGoodbyeMicros = 40000;
 constexpr int64_t kBleGoodbyeMicros = 1000000;
-constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
-constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
+constexpr int64_t kKeyboardUsbRoomReturnsMicros = 1000;
 
 static ClockTimeline clockTimelineOf(const LinkBridge* link) {
     ClockTimeline line;
@@ -208,40 +207,20 @@ static ClockTimeline clockTimelineOf(const LinkBridge* link) {
 
 static uint8_t sevenBits(float value01) { return (uint8_t)std::lround(std::clamp(value01, 0.0f, 1.0f) * 127.0f); }
 
-static unsigned newPanelSession() {
+static unsigned freshSession() {
     uint16_t session = 0;
     if (getrandom(&session, sizeof session, GRND_NONBLOCK) != (ssize_t)sizeof session) session = (uint16_t)monotonicMicros();
     return session & 0x3FFF;
 }
 
-static void describePanel(smk37_panel_state& s, ApcGrid& grid, ParamStore& ps, AudioThread* audio, const AudioThread::Telemetry& t, const ClockTimeline& line, const int* levelSlots) {
-    s.dial_page = (uint8_t)grid.dialPage();
-    const bool hasPattern = t.patternNotes > 0 || t.patternPoints > 0;
-    for (int dial = 0; dial < SMK37_PANEL_DIALS; dial++) {
-        s.dials[dial] = sevenBits(grid.dialValue(dial, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
-        snprintf(s.dial_names[dial], sizeof s.dial_names[dial], "%s", dialName(s.dial_page, dial, hasPattern));
-    }
-    int recording = -1;
-    s.flags = (uint8_t)(hasPattern && !t.patternStopped ? (int)SMK37_PANEL_PATTERN_PLAYS : 0);
-    for (int loop = 0; loop < SMK37_PANEL_LOOPS; loop++) {
-        s.levels[loop] = levelSlots[loop] < 0 ? (uint8_t)SMK37_PANEL_UNKNOWN : sevenBits(ps.getBySlot(levelSlots[loop], 1.0f));
-        if (grid.looperHasContent(loop)) s.flags |= SMK37_PANEL_LOOPS_EXIST;
-        if (grid.looperRecording(loop)) recording = loop;
-    }
-    s.slope = sevenBits(ps.get("fx/lpslope"));
-    s.beats = (uint8_t)kLinkQuantum;
-    if (line.valid) {
-        const double beat = line.pulseAt(monotonicMicros()) / kClockPulsesPerBeat;
-        s.beat = (uint8_t)std::fmod(std::fmod(std::floor(beat), kLinkQuantum) + kLinkQuantum, kLinkQuantum);
-        s.bpm10 = (uint16_t)std::lround(line.bpm * 10.0);
-    }
-    if (recording >= 0) snprintf(s.line, sizeof s.line, "RECORDING LOOP %d", recording + 1);
-    else if (t.save.running()) snprintf(s.line, sizeof s.line, "SAVING");
-    else if (t.save.state == PerformanceSave::Failed) snprintf(s.line, sizeof s.line, "SAVE FAILED");
-    else s.line[0] = 0;
+static void describeUndo(KeyboardView& v, const ApcGrid& grid) {
+    const ApcGrid::Undoable undo = grid.newestUndo(true);
+    v.undo = undo == ApcGrid::Undoable::LoopErase ? KeyboardUndo::LoopErase : undo == ApcGrid::Undoable::ClearAll ? KeyboardUndo::ClearAll
+        : undo == ApcGrid::Undoable::Take ? KeyboardUndo::Take : undo == ApcGrid::Undoable::Other ? KeyboardUndo::Other : KeyboardUndo::Nothing;
+    v.undoLoop = (uint8_t)(v.undo == KeyboardUndo::LoopErase ? grid.erasedLooper() : v.undo == KeyboardUndo::Take ? grid.finishedTake() : 0);
 }
 
-static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio, const PortalFrame& f, const AudioThread::Telemetry& t, const DeliberateClear& clear, const int* levelSlots) {
+static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio, const PortalFrame& f, const AudioThread::Telemetry& t, const DeliberateClear& clear, const int* levelSlots, LoopOutlines<KeyboardView::kLoops>& outlines) {
     KeyboardView v;
     const bool valid = f.flags & kPortalTimelineValid, hasPhrase = f.flags & kPortalPhraseValid;
     const double beatNow = valid ? f.anchorBeat + (double)(f.nowUs - f.anchorUs) * f.bpm / 60e6 : 0.0;
@@ -250,6 +229,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
         | (follows ? KeyboardView::kKoFollows : 0) | (clockReceiversRun() ? KeyboardView::kKoRuns : 0)
         | (koGetsOurClock().load(std::memory_order_relaxed) ? KeyboardView::kKoHasOurClock : 0));
     v.bpm = f.bpm;
+    if (f.inPeak >= kInputIsHeard) grid.takesHear(kHoldsInput);
     if (hasPhrase) {
         v.phraseBeats = (int)std::lround(f.phraseBeats);
         v.phrasePosition = portalWrapped(beatNow - f.phraseStartBeat, f.phraseBeats);
@@ -258,37 +238,53 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     v.savedPlaces = grid.savedPerformances();
     for (int n = 0; n < KeyboardView::kLoops; n++) {
         KeyboardView::Loop& loop = v.loops[(size_t)n];
-        loop.state = grid.looperRecording(n) ? KeyboardLoop::Records : grid.looperFinishing(n) ? KeyboardLoop::Finishing
+        loop.state = grid.looperFinishing(n) ? KeyboardLoop::Finishing : grid.looperRecording(n) ? KeyboardLoop::Records
             : !grid.looperHasContent(n) ? KeyboardLoop::Empty : grid.looperPlaying(n) ? KeyboardLoop::Plays : KeyboardLoop::Muted;
         loop.volume = levelSlots[n] < 0 ? 127 : sevenBits(ps.getBySlot(levelSlots[n], 1.0f));
-        loop.loudness = (uint8_t)(f.looper[n].level >> 5);
-        if (loop.state == KeyboardLoop::Records) {
+        loop.holds = grid.looperHolds(n);
+        if (loop.state == KeyboardLoop::Records || loop.state == KeyboardLoop::Finishing) {
             loop.position = t.looperRec[n] && valid ? (double)t.looperWriteIdx[n] / activeSampleRate() * f.bpm / 60.0 : 0.0;
         } else if (loop.state != KeyboardLoop::Empty && f.looper[n].beatsX64) {
             loop.beats = f.looper[n].beatsX64 / 64.0;
             loop.position = portalWrapped(beatNow - f.looper[n].phaseStartX64 / 64.0, loop.beats);
         }
+        if (loop.state == KeyboardLoop::Empty || loop.state == KeyboardLoop::Records) outlines.forget(n);
+        else if (loop.state == KeyboardLoop::Plays && valid) outlines.hears(n, loop.beats, loop.position, (uint8_t)(f.looper[n].level >> 5));
+        v.outlines[(size_t)n] = outlines.of(n);
+        const double finishesAt = grid.looperFinishesAtSamples(n);
+        if (loop.state == KeyboardLoop::Finishing && v.pending == KeyboardPending::Nothing) {
+            v.pending = KeyboardPending::LoopFinishes;
+            v.pendingLoop = (uint8_t)n;
+            v.pendingBeats = std::max(0.0, finishesAt - (double)t.looperWriteIdx[n]) / activeSampleRate() * f.bpm / 60.0;
+        }
     }
+    v.outputLevel = (uint8_t)((f.masterPeak >> 5) | (t.masterPeak > 1.0f ? KeyboardView::kLimits : 0));
     const int touched = grid.touchedLooper(), page = grid.stationPage();
     Sampler* const sampler = audio ? audio->sampler() : nullptr;
     Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;
     const bool hasPattern = t.patternNotes > 0 || t.patternPoints > 0;
     for (int dial = 0; dial < kDialsNamed; dial++) {
         v.values[(size_t)dial] = sevenBits(grid.playedDialValue(dial, ps, sampler, homeFx));
-        v.name(dial, grid.heldLoop() >= 0 ? "LEVEL" : grid.heldPage() >= 0 ? dialName(grid.heldPage(), dial, hasPattern) : playedDialName(dial));
-    }
-    for (int dial = 0; dial < KeyboardView::kStationDials; dial++) {
-        v.values[(size_t)(KeyboardView::kFirstStationDial + dial)] = sevenBits(grid.stationDialValue(dial, ps, sampler, homeFx));
-        v.name(KeyboardView::kFirstStationDial + dial, dialName(page, dial, hasPattern));
     }
     v.values[8] = sevenBits(ps.get("fx/lpslope"));
     v.values[9] = sevenBits(grid.allLoopsVolume());
     v.values[10] = touched < 0 ? 0 : v.loops[(size_t)touched].volume;
-    v.name(8, apcShort(kControlChange, kApcPadChannel, kApcLpSlopeCc).c_str());
-    v.name(9, apcShort(kControlChange, kApcPadChannel, kApcAllLoopsVolumeCc).c_str());
-    v.name(10, touched < 0 ? "-" : padNameOnAScreen((uint8_t)kApcLooperNote(touched)).c_str());
     v.name(KeyboardView::kDialPageName, grid.heldLoop() >= 0 ? padNameOnAScreen((uint8_t)kApcLooperNote(grid.heldLoop())).c_str() : dialPageName(grid.heldPage() >= 0 ? grid.heldPage() : page, hasPattern));
-    v.name(KeyboardView::kSoundName, ("ENGINE " + std::to_string(SurgeSynth::engineAt(grid.synthDial(0, 0)) + 1)).c_str());
+    v.name(KeyboardView::kSoundName, grid.synthSoundName());
+    v.name(KeyboardView::kFamilyName, grid.synthFamilyName());
+    v.lendsDials = grid.heldPage() >= 0;
+    for (int p = 0; p < KeyboardView::kHeldPages; p++)
+        for (int dial = 0; dial < kFxKnobCount; dial++)
+            if (!ApcGrid::holdDialThere(ApcGrid::kBigMovesPage + p, dial)) v.heldDialsMissing[(size_t)p] |= (uint8_t)(1u << dial);
+    for (int n = 0; n < KeyboardView::kSynthParameters; n++) {
+        if (grid.synthThere(n)) v.synth[(size_t)n] = sevenBits(grid.synthParameter(n));
+        else v.synthMissing |= 1ull << n;
+    }
+    v.synthTurnedLast = grid.synthParameterTurnedLast();
+    if (v.synthTurnedLast >= 0) {
+        const auto text = grid.synthParameterText(v.synthTurnedLast);
+        std::copy_n(text.begin(), std::min(text.size(), v.synthText.size() - 1), v.synthText.begin());
+    }
     const ApcGrid::EraseHold erase = grid.eraseHold(nowMs());
     if (clear.clearsWhenDue()) {
         const int64_t held = DeliberateClear::kHoldMicros - (clear.dueMicros() - monotonicRawMicros());
@@ -303,16 +299,8 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
         v.heldMicros = (int64_t)erase.heldMs * 1000;
         v.holdNeedsMicros = (int64_t)erase.needsMs * 1000;
     }
-    const ApcGrid::Undoable undo = grid.newestUndo();
-    v.undo = undo == ApcGrid::Undoable::LoopErase ? KeyboardUndo::LoopErase : undo == ApcGrid::Undoable::ClearAll ? KeyboardUndo::ClearAll
-        : undo == ApcGrid::Undoable::Other ? KeyboardUndo::Other : KeyboardUndo::Nothing;
-    if (v.undo == KeyboardUndo::LoopErase) v.undoLoop = (uint8_t)grid.erasedLooper();
+    describeUndo(v, grid);
     return v;
-}
-
-static void namePadsOfBankB(KeyboardView& v, int page) {
-    for (int pad = 0; pad < kSmk37PadCount; pad++) v.name(KeyboardView::kFirstPadName + pad, padNameOnAScreen(smkDeeBankBAction(page, smkDeePlaceFromBottomLeft(pad))).c_str());
-    v.name(KeyboardView::kPadPageName, page == kSmkDeePerform ? "PERFORM" : page == kSmkDeeArrange ? "ARRANGE" : "SOUND");
 }
 
 static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool plays) {
@@ -328,10 +316,6 @@ static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool
         link->resetTempoAuthority();
     }
     grid.partnerKeepsTempo(mayTakeIt || std::fabs(session.bpm - bpm) < 0.5);
-}
-
-static const ControllerProfile& linkedKeyboardProfile() {
-    return *std::find_if(std::begin(kProfiles), std::end(kProfiles), [](const ControllerProfile& p) { return p.hasItsOwnSynthMode; });
 }
 
 #ifdef ALOOP_HAVE_ALSA
@@ -508,7 +492,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
-        KeyboardLink padColours;
+        KeyboardLink linkToKeyboard;
         LoneTap shiftTap;
         MidiParser parser;
     };
@@ -529,8 +513,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
-        KeyboardLink padColours;
+        KeyboardLink linkToKeyboard;
         LoneTap shiftTap;
+        bool lightsAreOurs = false;
     };
     auto finishesARecording = [&grid](const ControllerSurface& logic, const MidiMsg& pad) {
         ControllerSurface asked = logic;
@@ -578,8 +563,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         s->guard = std::make_unique<OwnSequencerGuard>(profile);
         resumeModes(profile, *s->guard);
         s->guard->finishesRecordings([&finishesARecording, logic = s->logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
-        grid.forgetFaderPlaces(s->source);
-        if (profile.led.proto == LedProto::None) s->logic->resumePage(lastPageOf[&profile]);
+        grid.firstMovesAreOnlyPlaces(s->source);
+        s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
         if (s->nfds > 0) {
@@ -736,8 +721,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         Sampler* const sampler = audio ? audio->sampler() : nullptr;
         Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;
         const DialTurn turn = dialTurnOf(aimed);
-        if (turn.set == DialSet::Played) grid.playedDialToBase(turn.dial, ps, sampler, homeFx);
+        if (aimed.channel == kMapSynthChannel) grid.synthParameterToBase(aimed.d1);
+        else if (turn.set == DialSet::Played) grid.playedDialToBase(turn.dial, ps, sampler, homeFx);
         else if (turn.set != DialSet::None) grid.stationDialToBase(turn.dial, ps, sampler, homeFx);
+        else if (DeliberateClear::isLoopPad(aimed)) grid.undoPad(aimed.d1, ps, link, audio);
         else if (aimed.d1 == kApcTapTempoNote) grid.tempoToBase(link);
         else if (aimed.d1 == kApcBtnStopAllNote || aimed.d1 == kApcStopOrPlayNote) {
             edges.letGo(source, dispatch);
@@ -745,37 +732,25 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         } else grid.bankToBase(aimed.d1, ps, sampler, homeFx);
         fullRefreshOwed = true;
     };
-    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, LoneTap& shiftTap, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
-        if (logic.mayLoseReleases() && ControllerSurface::letsEverythingGo(received)) {
-            deliberateClear.forget(source);
-            if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
-            edges.letGo(source, dispatch);
-            shiftTap.forget();
-        }
+    auto takeOne = [&](OwnSequencerGuard& guard, ControllerSurface& logic, LoneTap& shiftTap, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
+        logic.hears(received);
         guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
             currentPressMicros() = pressedAt;
             MidiMsg mapped[ControllerSurface::kMaxOut];
-            const bool isFunction = guard.keyboardTellsUs() && raw.channel == TwoModeKeyboard::kFunctionsChannel;
+            const bool byTheMap = logic.profile().followsTheMap;
+            grid.followTheMap(byTheMap);
+            struct OffTheMapAgain { ApcGrid& grid; ~OffTheMapAgain() { grid.followTheMap(false); } } offTheMapAgain{ grid };
+            const bool fromFunctions = byTheMap && raw.channel == kRawFunctionsChannel && raw.type == kControlChange;
             const int count = portal.mapInput(source, taughtAs, raw, mapped, [&] {
-                if (!isFunction) return logic.map(raw, mapped);
-                if (isNoteType(raw.type)) {
-                    mapped[0] = MidiMsg{ raw.type, kApcPadChannel, raw.d1 == kApcBtnStopAllNote ? (uint8_t)kApcStopOrPlayNote : raw.d1, raw.d2 };
-                    return 1;
-                }
-                if (raw.type != kControlChange) return 0;
-                if (raw.d1 >= kSmkDeeKnobFirstCc && raw.d1 < kSmkDeeKnobFirstCc + kSmkDeeKnobs) {
-                    mapped[0] = MidiMsg{ kControlChange, kApcPadChannel, (uint8_t)(kApcPlayedDialFineFirstCc + raw.d1 - kSmkDeeKnobFirstCc), raw.d2 };
-                    return 1;
-                }
-                if (raw.d1 >= kFaderLowBitsFirstCc && raw.d1 < kFaderLowBitsFirstCc + kSmkDeeFadersInABank) {
-                    logic.faderLowBits(raw.d1 - kFaderLowBitsFirstCc) = raw.d2;
+                if (fromFunctions && within(raw.d1, kMapFaderLowBitsFirstCc, kMapFaders)) {
+                    logic.faderLowBits(raw.d1 - kMapFaderLowBitsFirstCc) = raw.d2;
                     return 0;
                 }
-                if (raw.d1 < kSmkDeeFaderFirstCc || raw.d1 >= kSmkDeeFaderFirstCc + kSmkDeeFadersInABank) return 0;
-                return logic.map(MidiMsg{ kControlChange, (uint8_t)kSmkDeeControlsChannel, raw.d1, raw.d2 }, mapped);
+                if (!byTheMap) return logic.map(raw, mapped);
+                const MapRoute route = routeOnTheMap(raw, mapped[0]);
+                return route == MapRoute::AsPlayed ? logic.map(raw, mapped) : route == MapRoute::Mapped ? 1 : 0;
             });
-            const bool isFineFader = isFunction && raw.type == kControlChange && raw.d1 >= kSmkDeeFaderFirstCc && raw.d1 < kSmkDeeFaderFirstCc + kSmkDeeFadersInABank;
-            grid.nextMoveIsFinerBy(raw.type == kPitchBend ? raw.d1 : isFineFader ? logic.faderLowBits(raw.d1 - kSmkDeeFaderFirstCc) : 0);
+            grid.nextMoveIsFinerBy(raw.type == kPitchBend ? raw.d1 : fromFunctions && within(raw.d1, kMapFaderFirstCc, kMapFaders) ? logic.faderLowBits(raw.d1 - kMapFaderFirstCc) : 0);
             for (int k = 0; k < count; k++) {
                 if (isNoteType(mapped[k].type) && mapped[k].channel == kApcPadChannel && mapped[k].d1 == kApcKeyboardPatternNote) {
                     if (messagePressed(mapped[k]) && bleConfig.clockToKeyboard) guard.toggleKeyboardPattern();
@@ -791,13 +766,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     if (deliberateClear.takeTap()) dispatch(MidiMsg{ kNoteOn, kApcPadChannel, (uint8_t)kApcUndoNote, 127 });
                     continue;
                 }
-                if (logic.profile().hasItsOwnSynthMode && mapped[k].type == kControlChange && mapped[k].d1 == kApcLpSlopeCc) {
-                    grid.fadersAreOf(source);
-                    grid.onSlopeFaderPickingUp(mapped[k].d2, ps);
-                    fullRefreshOwed = true;
-                    continue;
-                }
-                grid.keysSoundAtOnce(logic.profile().hasItsOwnSynthMode);
+                grid.keysSoundAtOnce(&logic.profile() != &midiInterfaceProfile());
                 deliver(source, mapped[k], InputEdges::laneOf(raw));
                 grid.keysSoundAtOnce(false);
                 if (!logic.profile().hasItsOwnSynthMode || !isNoteType(mapped[k].type) || raw.channel != kSmkDeePadsChannel) continue;
@@ -810,6 +779,21 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         });
         currentPressMicros() = atMicros;
+    };
+    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, LoneTap& shiftTap, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
+        const auto take = [&](const MidiMsg& m) { takeOne(guard, logic, shiftTap, taughtAs, source, m, atMicros); };
+        if (ControllerSurface::letsEverythingGo(received)) {
+            if (logic.mayLoseReleases()) {
+                deliberateClear.forget(source);
+                if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
+                edges.letGo(source, dispatch);
+                shiftTap.forget();
+            } else if (!logic.profile().playsItsOwnSequence) {
+                if (logic.holdsAnythingOn(received.channel)) grid.abandonGestures(nowMs());
+                logic.releasesOwedTo(received, take);
+            }
+        }
+        take(received);
     };
     auto releaseSource = [&](int source) {
         currentPressMicros() = monotonicRawMicros();
@@ -827,13 +811,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         closedSources.clear();
     };
     auto alsoOnUsb = [&](const ControllerProfile* profile) {
-        return (profile->playsItsOwnSequence || profile->hasItsOwnSynthMode) && std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
+        return std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
     };
 
-    int panelSource = edges.open();
-    smk37_panel_state panelState{};
-    int panelLevelSlots[SMK37_PANEL_LOOPS];
-    for (int loop = 0; loop < SMK37_PANEL_LOOPS; loop++) panelLevelSlots[loop] = ps.getSlot("looper" + std::to_string(loop) + "/vol");
+    int levelSlots[KeyboardView::kLoops];
+    for (int loop = 0; loop < KeyboardView::kLoops; loop++) levelSlots[loop] = ps.getSlot("looper" + std::to_string(loop) + "/vol");
     auto rawmidiQueued = [](snd_rawmidi_t* out) -> size_t {
         snd_rawmidi_params_t* params;
         snd_rawmidi_params_alloca(&params);
@@ -848,145 +830,45 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         snd_rawmidi_status_alloca(&st);
         return snd_rawmidi_status(out, st) < 0 ? 0 : snd_rawmidi_status_get_avail(st);
     };
-    auto usbPanelPort = [&](const Surface& s) -> int { return s.in && s.out && s.card >= 0 && s.profile->canBeOurPanel ? (int)kPanelUsbPorts + s.card : -1; };
-    auto radioPanelPort = [&](int radioLink) -> int { return bleSurfaces[(size_t)radioLink].logic && bleSurfaces[(size_t)radioLink].profile->canBeOurPanel ? radioLink : -1; };
-    auto panelPortExists = [&](unsigned port) {
-        for (auto& s : surfaces) if (usbPanelPort(*s) >= 0 && (port == kEveryPanelPort || (int)port == usbPanelPort(*s))) return true;
-        for (int i = 0; i < kMaxBleLinks; i++) if (radioPanelPort(i) >= 0 && (port == kEveryPanelPort || (int)port == i)) return true;
-        return false;
-    };
-    auto sendToPanel = [&](unsigned port, const uint8_t* midi, size_t n, bool isClock, int64_t lateMicros) {
-        for (auto& s : surfaces) {
-            const int here = usbPanelPort(*s);
-            if (here >= 0 && (port == kEveryPanelPort || (int)port == here) && rawmidiRoom(s->out) >= n) sendTo(s->out, midi, n);
-        }
-        for (int i = 0; i < kMaxBleLinks; i++) {
-            if (radioPanelPort(i) < 0 || (port != kEveryPanelPort && (int)port != i)) continue;
-            if (isClock) ble.sendAtOnce(i, midi, n, monotonicRawMicros(), lateMicros);
-            else ble.sendInTurn(i, midi, n, monotonicRawMicros());
-        }
-    };
-    Smk37Link panelLink({
-        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, false, 0); },
-        [&](unsigned port, const uint8_t* midi, size_t n, int64_t lateMicros) { sendToPanel(port, midi, n, true, lateMicros); },
-        [&](const MidiMsg& m) {
-            if (m.type == kControlChange && m.d1 == kApcSynthModulationCc) panelState.modulation = m.d2;
-            if (m.type == kControlChange && m.d1 == kApcAbsolutePitchCc) edges.bent(panelSource, m.d2 != 64);
-            deliver(panelSource, m);
-        },
-        [&](int dial, float value) {
-            grid.setDial(dial, value, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
-            fullRefreshOwed = true;
-        },
-        [&](int loop, float level) { ps.publishBySlot(panelLevelSlots[loop], level); },
-    }, newPanelSession());
-    auto sameTransport = [](unsigned a, unsigned b) { return (a >= kPanelUsbPorts) == (b >= kPanelUsbPorts); };
-    auto playsAsPanel = [&](int port) { return port >= 0 && panelLink.open() && ((unsigned)port == panelLink.port() || !sameTransport((unsigned)port, panelLink.port())); };
-    auto forgetPlainPlaying = [&]() {
-        auto startAgain = [&](int& source, std::unique_ptr<OwnSequencerGuard>& guard, const ControllerProfile& profile) {
-            releaseSource(source);
-            source = edges.open();
-            guard = std::make_unique<OwnSequencerGuard>(profile, guard->sequencePlays());
-        };
-        for (auto& s : surfaces) if (playsAsPanel(usbPanelPort(*s))) startAgain(s->source, s->guard, *s->profile);
-        for (int i = 0; i < kMaxBleLinks; i++) if (playsAsPanel(radioPanelPort(i))) startAgain(bleSurfaces[(size_t)i].source, bleSurfaces[(size_t)i].guard, *bleSurfaces[(size_t)i].profile);
-    };
-    auto takePanelMessage = [&](unsigned port, const uint8_t* midi, size_t n, int64_t pressedAt) {
-        const bool wasOpen = panelLink.open();
-        if (wasOpen && port != panelLink.port() && sameTransport(port, panelLink.port())) return;
-        currentPressMicros() = pressedAt;
-        panelLink.receive(port, midi, n, monotonicMicros());
-        if (wasOpen || !panelLink.open()) return;
-        forgetPlainPlaying();
-        fprintf(stderr, "[midi] SMK37 OPEN is the MC-420's panel over %s\n", port >= kPanelUsbPorts ? "USB" : "Bluetooth");
-    };
-    bool panelReachable = false;
-    auto servePanelClock = [&]() {
-        const bool byRadio = panelLink.port() < kPanelUsbPorts;
-        const int64_t lead = panelLink.open() && byRadio ? kKeyboardHoldsRadioClockMicros + ble.linkIntervalUs((int)panelLink.port()) / 2 : 0;
-        panelLink.serveClock(monotonicMicros(), clockTimelineOf(link), lead);
-    };
-    bool panelWasOpen = false;
-    int panelShowsDialPage = -1;
-    auto servePanel = [&](bool mayHaveChanged) {
-        if (panelLink.open() && !panelPortExists(panelLink.port())) panelLink.close();
-        panelReachable = panelPortExists(kEveryPanelPort);
-        servePanelClock();
-        const int64_t at = monotonicMicros();
-        if (panelReachable && (panelLink.pollDue(at) || ((mayHaveChanged || (int)grid.dialPage() != panelShowsDialPage) && panelLink.open()))) {
-            panelShowsDialPage = (int)grid.dialPage();
-            size_t room = 0;
-            int64_t roomReturns = kPanelUsbRoomReturnsMicros;
-            if (panelLink.open()) {
-                for (int note = 0; note < 128; note++) panelState.lights[note] = ledShadowValid[note] ? ledShadow[note] : 0;
-                describePanel(panelState, grid, ps, audio, telemetryOf(audio), clockTimelineOf(link), panelLevelSlots);
-                if (panelLink.port() < kPanelUsbPorts) {
-                    room = ble.waitingToSend((int)panelLink.port()) ? 0 : kPanelRadioRoom;
-                    roomReturns = ble.linkIntervalUs((int)panelLink.port());
-                } else {
-                    for (auto& s : surfaces) if (usbPanelPort(*s) == (int)panelLink.port()) {
-                        const size_t queued = rawmidiQueued(s->out);
-                        room = queued < kPanelMostQueued ? kPanelMostQueued - queued : 0;
-                    }
-                }
-            }
-            panelLink.poll(at, panelState, room, roomReturns);
-        }
-        if (panelWasOpen && !panelLink.open()) {
-            releaseSource(panelSource);
-            panelSource = edges.open();
-            fprintf(stderr, "[midi] SMK37 OPEN is no longer the MC-420's panel\n");
-        }
-        panelWasOpen = panelLink.open();
-    };
     auto wearLinkLayout = [&](auto& surface) {
         fprintf(stderr, "[midi] a keyboard with the MC-420 link: its own layout replaces %s\n", surface.profile->name);
         releaseSource(surface.source);
         surface.source = edges.open();
+        grid.firstMovesAreOnlyPlaces(surface.source);
         surface.profile = &linkedKeyboardProfile();
         surface.logic = std::make_unique<ControllerSurface>(*surface.profile);
         surface.guard = std::make_unique<OwnSequencerGuard>(*surface.profile);
-        surface.guard->finishesRecordings([&finishesARecording, logic = surface.logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
     };
-    auto takePadColourMessage = [&](auto& surface, const uint8_t* midi, size_t n) {
-        if (KeyboardLink::isHello(midi, n) && !surface.profile->hasItsOwnSynthMode) wearLinkLayout(surface);
-        KeyboardLink& link = surface.padColours;
-        const bool wasOpen = link.open(), controlsWereOurs = link.controlsAreOurs();
-        if (!link.receive(midi, n, monotonicMicros(), newPanelSession())) return;
-        if (!link.open()) {
-            surface.guard->keyboardLeavesForItsSynth();
-            deliberateClear.forget(surface.source);
-            currentPressMicros() = monotonicRawMicros();
-            if (edges.holdsAnything(surface.source)) grid.abandonGestures(nowMs());
-            edges.letGo(surface.source, dispatch);
-            return;
-        }
-        surface.guard->keyboardTells(link.controlsAreOurs());
+    auto takeLinkMessage = [&](auto& surface, const uint8_t* midi, size_t n) {
+        if (KeyboardLink::isHello(midi, n) && !surface.profile->followsTheMap) wearLinkLayout(surface);
+        KeyboardLink& link = surface.linkToKeyboard;
+        const bool wasOpen = link.open();
+        if (!link.receive(midi, n, monotonicMicros(), freshSession())) return;
         const auto tellPlaces = [&] { if (const uint8_t* places = link.newFaderPlaces()) grid.faderPlacesAre(surface.source, places); };
         tellPlaces();
-        if (!wasOpen) fprintf(stderr, "[midi] the keyboard shows the MC-420's pad colours\n");
-        if (wasOpen && controlsWereOurs == link.controlsAreOurs()) return;
-        surface.logic->controlsMovedElsewhere();
-        grid.forgetFaderPlaces(surface.source);
+        if (wasOpen) return;
+        fprintf(stderr, "[midi] the keyboard and the MC-420 are linked\n");
+        grid.firstMovesAreOnlyPlaces(surface.source);
         tellPlaces();
     };
-    int64_t padColoursWakeAt = INT64_MAX;
+    int64_t linkedKeyboardsWakeAt = INT64_MAX;
+    const auto loopOutlinesOnHeap = std::make_unique<LoopOutlines<KeyboardView::kLoops>>();
+    LoopOutlines<KeyboardView::kLoops>& loopOutlines = *loopOutlinesOnHeap;
     const auto sharedFramesOnHeap = std::make_unique<PortalHook>();
     PortalHook& sharedFrames = *sharedFramesOnHeap;
     LinkBridge* const session = link;
-    auto servePadColours = [&](bool mayHaveChanged) {
+    auto serveLinkedKeyboards = [&](bool mayHaveChanged) {
         const int64_t at = monotonicMicros();
-        if (!mayHaveChanged && at < padColoursWakeAt) return;
-        padColoursWakeAt = INT64_MAX;
+        if (!mayHaveChanged && at < linkedKeyboardsWakeAt) return;
+        linkedKeyboardsWakeAt = INT64_MAX;
         std::unique_ptr<KeyboardView> view;
         double partnerBpm = 0.0;
         bool partnerPlays = false;
         auto serve = [&](auto& surface, size_t room, int64_t roomReturns, auto&& send) {
-            KeyboardLink& link = surface.padColours;
+            KeyboardLink& link = surface.linkToKeyboard;
             if (!link.open()) return;
             if (link.wentSilent(at)) {
                 link.end();
-                surface.guard->keyboardStopsTelling();
                 deliberateClear.forget(surface.source);
                 if (edges.holdsAnything(surface.source)) grid.abandonGestures(nowMs());
                 edges.letGo(surface.source, dispatch);
@@ -994,45 +876,43 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
             partnerPlays = partnerPlays || link.partnerPlays();
             if (link.partnerPlays()) partnerBpm = link.partnerBpm();
-            const KeyboardColours colours = keyboardColours(surface.logic->page(), ledShadow, ledShadowValid, surface.guard->twoModes().patternWanted());
             bool sentSomething = false;
-            const bool allSent = link.sendWhatChanged(colours, room, [&](const uint8_t* midi, size_t n) {
+            const bool allSent = link.answered(room, [&](const uint8_t* midi, size_t n) {
                 sentSomething = true;
                 send(midi, n);
             });
-            if (link.passesTimeOn()) {
+            if (link.wantsTheBeat()) {
                 const ClockTimeline line = clockTimelineOf(session);
                 if (line.valid && allSent && !sentSomething && at >= link.beatDueAt() && room >= KeyboardLink::kBeatFrame) {
                     const int64_t sending = monotonicMicros();
                     link.sendBeat(line.pulseAt(sending) / kClockPulsesPerBeat, line.bpm, sending, send);
                     sentSomething = true;
                 }
-                padColoursWakeAt = std::min(padColoursWakeAt, std::max(link.beatDueAt(), at + roomReturns));
+                linkedKeyboardsWakeAt = std::min(linkedKeyboardsWakeAt, std::max(link.beatDueAt(), at + roomReturns));
             }
             const bool screenMaySend = allSent && !sentSomething && room >= KeyboardScreen::kLargestFrame;
-            const int64_t idleUntil = at + (allSent && (screenMaySend || !link.hasScreen()) ? KeyboardLink::kSilenceEndsMicros / 3 : roomReturns);
-            padColoursWakeAt = std::min(padColoursWakeAt, idleUntil);
-            if (!link.hasScreen() || !screenMaySend) return;
+            const int64_t idleUntil = at + (allSent && screenMaySend ? KeyboardLink::kSilenceEndsMicros / 3 : roomReturns);
+            linkedKeyboardsWakeAt = std::min(linkedKeyboardsWakeAt, idleUntil);
+            if (!screenMaySend) return;
             if (!link.screenDue(at)) {
-                padColoursWakeAt = std::min(padColoursWakeAt, link.screenDueAt());
+                linkedKeyboardsWakeAt = std::min(linkedKeyboardsWakeAt, link.screenDueAt());
                 return;
             }
             if (!view) {
                 sharedFrames.readFrom(audio, session, activeSampleRate());
-                view = std::make_unique<KeyboardView>(screenView(grid, ps, audio, sharedFrames.frame(), telemetryOf(audio), deliberateClear, panelLevelSlots));
+                view = std::make_unique<KeyboardView>(screenView(grid, ps, audio, sharedFrames.frame(), telemetryOf(audio), deliberateClear, levelSlots, loopOutlines));
             }
-            namePadsOfBankB(*view, surface.logic->page());
-            padColoursWakeAt = std::min(padColoursWakeAt, link.sendScreen(*view, at, roomReturns, send));
+            linkedKeyboardsWakeAt = std::min(linkedKeyboardsWakeAt, link.sendScreen(*view, at, roomReturns, send));
         };
         for (auto& s : surfaces) {
-            if (!s->in || !s->out || !s->padColours.open()) continue;
+            if (!s->in || !s->out || !s->linkToKeyboard.open()) continue;
             const size_t queued = rawmidiQueued(s->out);
-            serve(*s, queued < kPanelMostQueued ? kPanelMostQueued - queued : 0, kPanelUsbRoomReturnsMicros, [&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
+            serve(*s, queued < kKeyboardMostQueued ? kKeyboardMostQueued - queued : 0, kKeyboardUsbRoomReturnsMicros, [&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
         }
         for (int i = 0; i < kMaxBleLinks; i++) {
             BleSurface& b = bleSurfaces[(size_t)i];
-            if (!b.logic || !b.padColours.open()) continue;
-            serve(b, ble.waitingToSend(i) ? 0 : kPanelRadioRoom, ble.linkIntervalUs(i), [&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
+            if (!b.logic || !b.linkToKeyboard.open()) continue;
+            serve(b, ble.waitingToSend(i) ? 0 : kKeyboardRadioRoom, ble.linkIntervalUs(i), [&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
         }
         followPartnerTempo(grid, session, partnerBpm, partnerPlays);
     };
@@ -1067,7 +947,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b.guard->finishesRecordings([&finishesARecording, logic = b.logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
-            grid.forgetFaderPlaces(b.source);
+            grid.firstMovesAreOnlyPlaces(b.source);
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
         },
@@ -1077,15 +957,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             grid.pressesComeByRadio(true);
             struct ByWireAgain { ApcGrid& grid; ~ByWireAgain() { grid.pressesComeByRadio(false); } } byWireAgain{ grid };
             if (bytes[0] == 0xF0) {
-                if (b.profile->canBeOurPanel && Smk37Link::isOurs(bytes, size)) takePanelMessage((unsigned)link, bytes, size, pressUs);
-                if (Smk37Link::isOurs(bytes, size)) {
-                    takePadColourMessage(b, bytes, size);
-                    padColoursWakeAt = 0;
+                if (KeyboardLink::isOurs(bytes, size)) {
+                    takeLinkMessage(b, bytes, size);
+                    linkedKeyboardsWakeAt = 0;
                 }
                 return;
             }
             if (isTempoByte(bytes[0])) { b.guard->tempoByte(bytes[0], pressUs); return; }
-            if (playsAsPanel(radioPanelPort(link))) return;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
             if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) {
@@ -1097,7 +975,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
-            panelLink.portLost((unsigned)link);
             if (b.logic) lastPageOf[b.profile] = b.logic->page();
             if (b.logic) modesAcrossLinks.leave(*b.profile, *b.guard, monotonicRawMicros());
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
@@ -1157,6 +1034,35 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const bool complete = batch.finish();
             if (batch.writeFailed()) s->logic->invalidate();
             s->settledLedGeneration = complete ? ledShadowGeneration : 0;
+        }
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            BleSurface& b = bleSurfaces[(size_t)i];
+            if (!b.logic || b.profile->led.proto == LedProto::None || ble.waitingToSend(i)) continue;
+            size_t room = kKeyboardRadioRoom;
+            const auto send = [&](const uint8_t* bytes, size_t len) {
+                if (len > room) return false;
+                ble.sendInTurn(i, bytes, len, monotonicRawMicros());
+                room -= len;
+                return true;
+            };
+            if (!b.lightsAreOurs && b.profile->initLen && !send(b.profile->init, b.profile->initLen)) continue;
+            b.lightsAreOurs = true;
+            b.logic->flush(ledShadow, ledShadowValid, n, send);
+        }
+    };
+    auto darkenControllers = [&]() {
+        bool any = false;
+        for (auto& s : surfaces) if (s->in && s->out && s->profile->led.proto != LedProto::None) { s->logic->goesDark(); any = true; }
+        for (BleSurface& b : bleSurfaces) if (b.logic && b.profile->led.proto != LedProto::None) { b.logic->goesDark(); any = true; }
+        for (const int64_t until = monotonicRawMicros() + kKeyboardGoodbyeMicros; any && monotonicRawMicros() < until;) {
+            flushLeds(nowMs());
+            ble.finishSending(monotonicRawMicros());
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        for (auto& s : surfaces) if (s->in && s->out && s->profile->exitLen) sendTo(s->out, s->profile->exit, s->profile->exitLen);
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            const BleSurface& b = bleSurfaces[(size_t)i];
+            if (b.logic && b.lightsAreOurs && b.profile->exitLen) ble.sendInTurn(i, b.profile->exit, b.profile->exitLen, monotonicRawMicros());
         }
     };
     uint32_t windowInputMaxUs = 0, windowLedMaxUs = 0;
@@ -1285,10 +1191,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         }
 
         if (deliberateClear.waits()) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, deliberateClear.dueMicros() - monotonicRawMicros()));
-        if (panelReachable) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, panelLink.nextWakeMicros() - monotonicMicros()));
         if (keyboardClocksWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, keyboardClocksWakeAt - monotonicMicros()));
 
-        if (padColoursWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, padColoursWakeAt - monotonicMicros()));
+        if (linkedKeyboardsWakeAt != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, linkedKeyboardsWakeAt - monotonicMicros()));
 
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
@@ -1304,11 +1209,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
-        const bool wokenForPanel = panelReachable && serviceStartUs >= panelLink.nextWakeMicros();
-        const bool wokenForKeyboardClock = serviceStartUs >= keyboardClocksWakeAt || serviceStartUs >= padColoursWakeAt;
-        if (wokenForPanel) servePanelClock();
+        const bool wokenForKeyboardClock = serviceStartUs >= keyboardClocksWakeAt || serviceStartUs >= linkedKeyboardsWakeAt;
         if (wokenForKeyboardClock) serveKeyboardClocks();
-        const bool housekeeping = (pr <= 0 && !wokenForPanel && !wokenForKeyboardClock) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        const bool housekeeping = (pr <= 0 && !wokenForKeyboardClock) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
         {
             const unsigned n = nowMs();
             if (grid.msUntilNextDeadline(n) == 0 || leds.msUntilClipFlashEnds(n) == 0) fullRefreshOwed = true;
@@ -1409,10 +1312,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     const uint8_t* sx = nullptr;
                     size_t sxLen = 0;
                     const bool sysexEnds = s->parser.takeSysex(sx, sxLen);
-                    if (sysexEnds && s->profile->canBeOurPanel && Smk37Link::isOurs(sx, sxLen)) takePanelMessage(kPanelUsbPorts + (unsigned)s->card, sx, sxLen, currentPressMicros());
-                    if (sysexEnds && Smk37Link::isOurs(sx, sxLen)) {
-                        takePadColourMessage(*s, sx, sxLen);
-                        padColoursWakeAt = 0;
+                    if (sysexEnds && KeyboardLink::isOurs(sx, sxLen)) {
+                        takeLinkMessage(*s, sx, sxLen);
+                        linkedKeyboardsWakeAt = 0;
                     }
                     if (sysexEnds && s->profile->sysexReply && s->out) {
                         uint8_t reply[512];
@@ -1422,7 +1324,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                             fprintf(stderr, "[midi] %s (%s) answered a %zu-byte SysEx with %zu bytes\n", s->dev, s->profile->name, sxLen, n);
                         }
                     }
-                    if (!complete || playsAsPanel(usbPanelPort(*s))) continue;
+                    if (!complete) continue;
                     takeGuarded(*s->guard, *s->logic, s->shiftTap, s->profile->name, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
@@ -1486,18 +1388,17 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             currentPressMicros() = monotonicRawMicros();
             deliver(deliberateClear.source(), MidiMsg{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, InputEdges::kPadLane);
         }
-        servePanel(housekeeping);
         serveKeyboardClocks();
-        servePadColours(housekeeping);
+        serveLinkedKeyboards(housekeeping);
     }
-    bool saysGoodbye = panelLink.open();
-    for (auto& s : surfaces) if (s->in && s->out) s->padColours.sayGoodbye([&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
+    darkenControllers();
+    bool saysGoodbye = std::any_of(surfaces.begin(), surfaces.end(), [](const auto& s) { return s->in && s->linkToKeyboard.open(); });
+    for (auto& s : surfaces) if (s->in && s->out) s->linkToKeyboard.sayGoodbye([&](const uint8_t* midi, size_t n) { sendTo(s->out, midi, n); });
     for (int i = 0; i < kMaxBleLinks; i++) {
-        saysGoodbye = saysGoodbye || bleSurfaces[(size_t)i].padColours.open();
-        bleSurfaces[(size_t)i].padColours.sayGoodbye([&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
+        saysGoodbye = saysGoodbye || bleSurfaces[(size_t)i].linkToKeyboard.open();
+        bleSurfaces[(size_t)i].linkToKeyboard.sayGoodbye([&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
     }
-    panelLink.close();
-    for (const int64_t until = monotonicRawMicros() + kPanelGoodbyeMicros; saysGoodbye && monotonicRawMicros() < until;) {
+    for (const int64_t until = monotonicRawMicros() + kKeyboardGoodbyeMicros; saysGoodbye && monotonicRawMicros() < until;) {
         ble.finishSending(monotonicRawMicros());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
