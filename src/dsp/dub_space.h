@@ -114,6 +114,7 @@ public:
         m_write = (m_write + n) & kMask;
         m_backTone = m_outTone = {};
         m_low = 0.0f;
+        m_rumble = 0.0f;
     }
 
     float play(const float* x, float* added, int n, const Move& move, float darkness) {
@@ -126,6 +127,7 @@ private:
     static constexpr float kArrived = 1.0e-3f;
     static constexpr float kLoudestRunaway = 0.8f;
     static constexpr float kLoopPeakFalls = 1.0f - 0.0002f;
+    static constexpr float kRumblePole = 0.0033f;
 
     static float held(float v) { return std::max(-kLoudestHeld, std::min(kLoudestHeld, v)); }
 
@@ -161,6 +163,8 @@ private:
             float back = feedback * m_low;
             if (Coloured) {
                 back = feedback * move.tone.run(m_low, m_backTone, move.tone.at(i, n));
+                m_rumble += kRumblePole * (back - m_rumble);
+                back -= runaway * m_rumble;
                 m_loopPeak = std::max(std::fabs(back), m_loopPeak * kLoopPeakFalls);
                 back *= 1.0f + runaway * (std::min(1.0f, kLoudestRunaway / std::max(kLoudestRunaway, m_loopPeak)) - 1.0f);
             }
@@ -185,6 +189,7 @@ private:
     float m_away = 0.0f;
     float m_low = 0.0f;
     float m_loopPeak = 0.0f;
+    float m_rumble = 0.0f;
     WetTone::State m_backTone, m_outTone;
 };
 

@@ -3,6 +3,7 @@
 #include "build_station.h"
 #include "cloud_station.h"
 #include "mix_controls.h"
+#include "source_cut.h"
 
 #include <cmath>
 #include <cstdint>
@@ -118,7 +119,7 @@ uint64_t fold(uint64_t hash, const float* x, int n) {
     return hash;
 }
 
-enum class Measured { Build, Cloud, Pre, Space, Post, Swirl, Punch };
+enum class Measured { Build, Cloud, Pre, Space, Post, Swirl, Punch, Cut };
 
 bool measuredNamed(const char* name, Measured& m) {
     const std::string n = name;
@@ -129,6 +130,7 @@ bool measuredNamed(const char* name, Measured& m) {
     else if (n == "post") m = Measured::Post;
     else if (n == "swirl") m = Measured::Swirl;
     else if (n == "punch") m = Measured::Punch;
+    else if (n == "cut") m = Measured::Cut;
     else return false;
     return true;
 }
@@ -139,7 +141,7 @@ int main(int argc, char** argv) {
     Scenario sc;
     Measured measured;
     if (argc != 4 || !measuredNamed(argv[1], measured) || !scenarioNamed(argv[2], sc)) {
-        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post|swirl|punch> <idle|sound|voices|controls> <blocks of 64 frames>\n");
+        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post|swirl|punch|cut> <idle|sound|voices|controls> <blocks of 64 frames>\n");
         return 2;
     }
     const int blocks = std::atoi(argv[3]);
@@ -158,6 +160,8 @@ int main(int argc, char** argv) {
     auto punch = std::make_unique<aloop::MixPunch>();
     swirl->init(kRate, kBlock);
     punch->init(kRate, kBlock);
+    aloop::SourceCut sourceCut;
+    sourceCut.init(kRate, kBlock);
     Zones preZones, postZones;
     pre->buildUserInterface(&preZones);
     post->buildUserInterface(&postZones);
@@ -177,8 +181,8 @@ int main(int argc, char** argv) {
     Channels dry(1), preIn(aloop::PreStage::kInputs), preOut(aloop::PreStage::kOutputs);
     Channels postIn(aloop::PostStage::kInputs), postOut(aloop::PostStage::kOutputs);
     Source src;
-    uint64_t buildHash = 1469598103934665603ull, cloudHash = buildHash, preHash = buildHash, postHash = buildHash;
-    float mix[kBlock], spaced[kBlock];
+    uint64_t buildHash = 1469598103934665603ull, cloudHash = buildHash, preHash = buildHash, postHash = buildHash, cutHash = buildHash;
+    float mix[kBlock], spaced[kBlock], cutLive[kBlock], cutLoops[kBlock], cutHarmony[kBlock], cutTap[kBlock], cutDrums[kBlock];
     for (int b = 0; b < blocks; b++) {
         const double u = (double)b / (double)blocks;
         const float freeXpose = sc.voices && u >= 0.5 ? 1.0f : 0.0f;
@@ -238,6 +242,14 @@ int main(int argc, char** argv) {
         if (measured == Measured::Pre) STAGES_BENCH_TOGGLE_COLLECT();
         for (int c = 0; c < aloop::PreStage::kOutputs; c++) preHash = fold(preHash, preOut.at(c), kBlock);
 
+        std::memcpy(cutLive, preOut.at(0), sizeof cutLive);
+        std::memcpy(cutLoops, preOut.at(1), sizeof cutLoops);
+        std::memcpy(cutHarmony, preOut.at(3), sizeof cutHarmony);
+        std::memcpy(cutDrums, dry.at(0), sizeof cutDrums);
+        if (measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+        sourceCut.cutBeforeTheSends(sc.controls, cutLive, cutLoops, cutHarmony, kBlock);
+        if (measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+
         if (measured == Measured::Swirl) STAGES_BENCH_TOGGLE_COLLECT();
         swirl->process(mixDials.swirl, mixDials.modRate, kBeatFrames, preOut.at(0), kBlock);
         if (measured == Measured::Swirl) STAGES_BENCH_TOGGLE_COLLECT();
@@ -249,9 +261,17 @@ int main(int argc, char** argv) {
         std::memcpy(postIn.at(2), preOut.at(3), sizeof(float) * kBlock);
         std::memcpy(postIn.at(3), preOut.at(1), sizeof(float) * kBlock);
         for (int i = 0; i < kBlock; i++) postIn.at(4)[i] = freeXpose;
-        if (measured == Measured::Post) STAGES_BENCH_TOGGLE_COLLECT();
+        if (measured == Measured::Post || measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+        if (measured == Measured::Cut) post->shapeBesideTheMain(sourceCut.removedLive());
         post->compute(kBlock, postIn.ptrs.data(), postOut.ptrs.data());
-        if (measured == Measured::Post) STAGES_BENCH_TOGGLE_COLLECT();
+        if (measured == Measured::Post || measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+        std::memcpy(cutTap, postOut.at(2), sizeof cutTap);
+        if (measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+        sourceCut.giveBackToTheTake(cutTap, kBlock);
+        sourceCut.silence(cutDrums, kBlock);
+        sourceCut.giveBackToTheResample(cutLoops, kBlock);
+        if (measured == Measured::Cut) STAGES_BENCH_TOGGLE_COLLECT();
+        for (const float* x : { cutLive, cutLoops, cutHarmony, cutTap, cutDrums }) cutHash = fold(cutHash, x, kBlock);
         for (int c = 0; c < aloop::PostStage::kOutputs; c++) postHash = fold(postHash, postOut.at(c), kBlock);
 
         std::memcpy(mix, postOut.at(0), sizeof mix);
@@ -263,7 +283,7 @@ int main(int argc, char** argv) {
         if (measured == Measured::Punch) STAGES_BENCH_TOGGLE_COLLECT();
         buildHash = fold(buildHash, mix, kBlock);
     }
-    std::printf("%s %d blocks build %016llx cloud %016llx pre %016llx post %016llx\n", argv[2], blocks, (unsigned long long)buildHash,
-                (unsigned long long)cloudHash, (unsigned long long)preHash, (unsigned long long)postHash);
+    std::printf("%s %d blocks build %016llx cloud %016llx pre %016llx post %016llx cut %016llx\n", argv[2], blocks, (unsigned long long)buildHash,
+                (unsigned long long)cloudHash, (unsigned long long)preHash, (unsigned long long)postHash, (unsigned long long)cutHash);
     return 0;
 }

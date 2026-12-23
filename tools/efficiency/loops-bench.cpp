@@ -37,6 +37,16 @@ struct Hash {
         }
     }
 };
+
+template <class Engine>
+auto startAtTheTop(Engine& engine, double phase, int) -> decltype(engine.startEveryLoopAtTheTop({ phase, 0.0, 0.0 })) {
+    engine.startEveryLoopAtTheTop({ phase, 0.0, 0.0 });
+}
+template <class Engine>
+void startAtTheTop(Engine&, double, long) {
+    std::fprintf(stderr, "loops-bench: this engine cannot start its loops at the top\n");
+    std::exit(2);
+}
 }
 
 int main(int argc, char** argv) {
@@ -66,7 +76,8 @@ int main(int argc, char** argv) {
     uint32_t rng = 1;
     double at = 0.0;
     Hash hash;
-    const bool volumeMoves = scene == "volume", busy = scene == "busy" || volumeMoves;
+    const bool volumeMoves = scene == "volume", busy = scene == "busy" || volumeMoves, fromTheTop = scene == "top";
+    constexpr int kBlocksPerTop = 8;
     for (int b = 0; b < recordBlocks + playBlocks; b++) {
         const int p = b - recordBlocks;
         for (int lp = 0; lp < kLoops; lp++) {
@@ -93,7 +104,11 @@ int main(int argc, char** argv) {
             inputs.sidechainEnv = p % 60 < 20 ? 0.5f : 0.0f;
             inputs.foldNow = p % 1100 > 1000 ? 1.0f : 0.0f;
         }
-        const bool swung = scene != "steady" && p > 200;
+        if (fromTheTop && p > 0 && p % kBlocksPerTop == 0) {
+            startAtTheTop(*engine, std::fmod(at, kFirst), 0);
+            at = 0.0;
+        }
+        const bool swung = scene != "steady" && !fromTheTop && p > 200;
         for (int i = 0; i < kN; i++) {
             const double x = std::fmod(at, kFirst);
             const bool odd = swung && std::fmod(std::floor(x / kBeat / 0.25), 2.0) != 0.0;

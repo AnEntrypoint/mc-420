@@ -745,6 +745,7 @@ echo "-ffp-contract=off and =fast differ in $(cmp -l "$T/contract-off.f32" "$T/c
 endif()
 
 if(ALOOP_TEST_LANE STREQUAL "slow")
+  aloop_check("FEEDBACK at 110 % for five minutes stays in level at every tempo and TIME, with SHIMMER, SCATTER and tape stop on top" "sh test/runaway/run.sh" TIMEOUT 1500)
   aloop_area(kernels)
   if(ALOOP_ARM)
     aloop_check("Instructions per 64-frame block, per-sample exp and cos against the base commit and this tree (callgrind)" "sh test/groove-gate/ab.sh \"$ALOOP_GROOVE_BASE\" 64 12000" LABELS counts TIMEOUT 1500)
