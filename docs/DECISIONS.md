@@ -2750,3 +2750,21 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Consequence.** A new thread that waits has to wait on something `main` can wake. Without `signalfd` in the kernel the handler still sets the flag.
 
 **Evidence.** `test/stop-signals`, `test/hardware-watchdog`; the sound ledger renders the same session twice and compares the clock's last bytes and the length of what was saved. Rendered at 80d63dfc and at ceb706ca, Start, Stop and position fall on the same samples and the tempo is the same, 956.391674 samples a clock.
+
+## ADR-179 — A loop's level is not shown as the brightness of its pad; it stays on SHIFT (2026-12-23, confirms ADR-136)
+
+**Context.** The control map (section 12, item 12) kept one idea open: playing loop pads that show their level in four steps of brightness, only on grids with real brightness, and only if a measurement on the Pi found no later press, no more than 20 light frames a second and no heat worth naming.
+
+**Decision.** Closed: not built, not measured, no switch for it. A playing loop stays steady green, and the level colours show while SHIFT is held.
+
+**Why.**
+- Lights that follow the level change for as long as anything plays. That is the wake-ups and LED traffic ADR-136 removed for battery and heat.
+- A grid without real brightness, such as the APC Key 25 mk1, could not show it, so the same pad would mean different things on different grids.
+- The level is one hold away on SHIFT.
+- A measurement would first need the feature in an image, then time on the Pi, for a display that adds nothing to playing.
+
+**Not measured.** The cost is reasoned from ADR-136, not taken from a device.
+
+**The SMK-420 is no precedent.** It shows levels because it works them out itself from a loop's outline, place and volume, without messages while the loop plays (docs/SMK37-LINK.md).
+
+**Revisit if:** the owner asks for it.
