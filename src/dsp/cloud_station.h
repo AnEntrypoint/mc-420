@@ -8,14 +8,13 @@
 namespace aloop {
 
 enum CloudControl : int {
-    kCloudBlend = 0, kCloudTime, kCloudFilter, kCloudResonance, kCloudScatter, kCloudPitch, kCloudShimmer,
-    kCloudFeed, kCloudDensity, kCloudReverse, kCloudSpray, kCloudScale, kCloudControls
+    kCloudBlend = 0, kCloudTime, kCloudPitch, kCloudShimmer,
+    kCloudFeed, kCloudDensity, kCloudScatter, kCloudReverse, kCloudSpray, kCloudScale, kCloudControls
 };
 
 constexpr StationControl kCloudControlTable[kCloudControls] = {
-    { "cloud/blend", 0.0f }, { "cloud/time", 0.65f }, { "cloud/filter", 0.5f }, { "cloud/resonance", 0.2f },
-    { "cloud/scatter", 0.3f }, { "cloud/pitch", 0.5f }, { "cloud/shimmer", 0.0f },
-    { "cloud/feed", 0.0f }, { "cloud/density", 0.5f }, { "cloud/reverse", 0.0f }, { "cloud/spray", 0.1f }, { "cloud/scale", 0.0f },
+    { "cloud/blend", 0.0f }, { "cloud/time", 0.65f }, { "cloud/pitch", 0.5f }, { "cloud/shimmer", 0.0f },
+    { "cloud/feed", 0.0f }, { "cloud/density", 0.5f }, { "cloud/scatter", 0.3f }, { "cloud/reverse", 0.0f }, { "cloud/spray", 0.1f }, { "cloud/scale", 0.0f },
 };
 
 struct CloudScale {
@@ -43,7 +42,6 @@ public:
         const int block = std::min(kStationSpan, blockSize > 0 ? blockSize : kStationSpan);
         m_pole = blockRampPole(sampleRate, block, 0.006f);
         m_listenPole = blockRampPole(sampleRate, block, 0.004f);
-        m_filter.init(sampleRate, block);
         m_bassPole = 1.0f - std::exp(-kTurn * kBassHz / (float)sampleRate);
     }
 
@@ -96,7 +94,6 @@ private:
         float cloud[kStationSpan] = {};
         renderGrains(cloud, n);
         keepLoudness(cloud, n);
-        m_filter.process(m_cells[kCloudFilter], m_cells[kCloudResonance], cloud, n);
         const float wetTo = std::sin(kQuarterTurn * m_blend.to());
         const float per = 1.0f / (float)n;
         for (int i = 0; i < n; i++) {
@@ -277,7 +274,6 @@ private:
     float m_power[(size_t)kPowers] = {};
     Grain m_grains[kGrains];
     StationNoise m_random;
-    OneKnobFilter m_filter;
     BlockRamp m_blend;
     BlockRamp m_listen;
     float m_sampleRate = 48000.0f;

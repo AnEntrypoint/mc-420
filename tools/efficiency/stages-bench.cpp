@@ -34,9 +34,9 @@ constexpr double kLoopHz = 330.0;
 constexpr double kBeatFrames = 24000.0;
 constexpr double kTwoPi = 6.283185307179586;
 struct StationDial { const char* name; float value; };
-constexpr StationDial kBuildDials[] = {{"build/reverb", 0.6f}, {"build/roll", 0.7f}, {"build/filter", 0.7f}, {"build/resonance", 0.5f},
+constexpr StationDial kBuildDials[] = {{"build/reverb", 0.6f}, {"build/roll", 0.7f}, {"build/tail", 0.7f}, {"build/gaterate", 0.7f},
                                        {"build/drive", 0.6f}, {"build/gate", 0.8f}, {"build/pump", 0.8f}, {"build/rise", 0.5f}, {"build/noise", 0.4f}};
-constexpr StationDial kCloudDials[] = {{"cloud/blend", 0.9f}, {"cloud/filter", 0.7f}, {"cloud/scatter", 0.6f}, {"cloud/pitch", 0.7f},
+constexpr StationDial kCloudDials[] = {{"cloud/blend", 0.9f}, {"cloud/scatter", 0.6f}, {"cloud/pitch", 0.7f},
                                        {"cloud/shimmer", 0.7f}, {"cloud/feed", 0.4f}, {"cloud/density", 1.0f}, {"cloud/reverse", 0.4f}};
 
 struct Zones {

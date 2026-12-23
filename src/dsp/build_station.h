@@ -8,8 +8,8 @@
 namespace aloop {
 
 enum BuildControl : int {
-    kBuildReverb = 0, kBuildRoll, kBuildTime, kBuildFilter, kBuildResonance, kBuildDrive, kBuildGate, kBuildPump,
-    kBuildTail, kBuildRise, kBuildGateRate, kBuildNoise, kBuildTone, kBuildGateShape, kBuildPumpShape, kBuildControls
+    kBuildReverb = 0, kBuildRoll, kBuildTime, kBuildGate, kBuildPump,
+    kBuildTail, kBuildRise, kBuildGateRate, kBuildNoise, kBuildTone, kBuildDrive, kBuildGateShape, kBuildPumpShape, kBuildControls
 };
 
 constexpr float kBuildSliceBeats[] = { 0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f, 0.5f, 1.0f, 2.0f };
@@ -21,10 +21,10 @@ constexpr int kBuildGateRateCount = 5;
 constexpr float kBuildRollOffBelow = 0.03f;
 
 constexpr StationControl kBuildControlTable[kBuildControls] = {
-    { "build/reverb", 0.0f }, { "build/roll", 0.0f }, { "build/time", 2.5f / 7.0f }, { "build/filter", 0.5f },
-    { "build/resonance", 0.3f }, { "build/drive", 0.0f }, { "build/gate", 0.0f }, { "build/pump", 0.0f },
+    { "build/reverb", 0.0f }, { "build/roll", 0.0f }, { "build/time", 2.5f / 7.0f },
+    { "build/gate", 0.0f }, { "build/pump", 0.0f },
     { "build/tail", 0.4f }, { "build/rise", 0.0f }, { "build/gaterate", 0.5f }, { "build/noise", 0.0f },
-    { "build/tone", 0.5f }, { "build/gateshape", 0.5f }, { "build/pumpshape", 0.5f },
+    { "build/tone", 0.5f }, { "build/drive", 0.0f }, { "build/gateshape", 0.5f }, { "build/pumpshape", 0.5f },
 };
 
 inline int buildChoice(float v, int count) { return std::min(count - 1, std::max(0, (int)(v * (float)count))); }
@@ -383,7 +383,6 @@ public:
         m_sampleRate = (float)sampleRate;
         const int block = std::min(kStationSpan, blockSize > 0 ? blockSize : kStationSpan);
         m_pole = blockRampPole(sampleRate, block, 0.005f);
-        m_filter.init(sampleRate, block);
         m_drive.init(sampleRate, block);
         m_roll.init(sampleRate, block);
         m_reverb.init(sampleRate);
@@ -398,8 +397,7 @@ public:
 
     bool atRest() const {
         return m_cells[kBuildReverb] == 0.0f && m_cells[kBuildRoll] < kBuildRollOffBelow && m_cells[kBuildDrive] == 0.0f
-            && m_cells[kBuildGate] == 0.0f && m_cells[kBuildPump] == 0.0f && m_cells[kBuildNoise] == 0.0f
-            && std::fabs(m_cells[kBuildFilter] - OneKnobFilter::kOpen) <= OneKnobFilter::kOpenHalfWidth;
+            && m_cells[kBuildGate] == 0.0f && m_cells[kBuildPump] == 0.0f && m_cells[kBuildNoise] == 0.0f;
     }
 
     bool active() const { return !atRest() || !m_settled; }
@@ -422,11 +420,10 @@ private:
             m_roll.process(m_cells[kBuildRoll], sliceBeats, 12.0f * m_cells[kBuildRise], bar01, barStep01, x, n);
         m_drive.process(m_cells[kBuildDrive], m_cells[kBuildTone], x, n);
         addNoise(x, n);
-        m_filter.process(m_cells[kBuildFilter], m_cells[kBuildResonance], x, n);
         gate(sliceBeats, bar01 * 4.0, barStep01 * 4.0, x, n);
         pump(bar01 * 4.0, barStep01 * 4.0, x, n);
         wash(x, n);
-        m_settled = atRest() && m_roll.idle() && m_noise.silent() && m_filter.open() && m_gate.silent() && m_pump.silent()
+        m_settled = atRest() && m_roll.idle() && m_noise.silent() && m_gate.silent() && m_pump.silent()
                  && m_send.silent() && !m_reverb.ringing();
     }
 
@@ -434,9 +431,14 @@ private:
         m_noise.follow(m_cells[kBuildNoise], m_pole);
         if (m_noise.silent()) return;
         const float from = m_noise.from(), step = m_noise.stepPer(n);
+        const float bright = 1.0f - std::exp(-6.2831853f * kDarkestNoiseHz * std::pow(kBrightestNoiseHz / kDarkestNoiseHz, m_noise.to()) / m_sampleRate);
+        const float body = 1.0f - std::exp(-6.2831853f * kNoiseBodyHz / m_sampleRate);
+        const float evenLevel = kNoiseLevel * std::sqrt((2.0f - bright) / bright);
         for (int i = 0; i < n; i++) {
             const float level = from + step * (float)i;
-            x[i] += kNoiseLevel * level * level * m_random.bipolar();
+            m_noiseBright += bright * (m_random.bipolar() - m_noiseBright);
+            m_noiseBody += body * (m_noiseBright - m_noiseBody);
+            x[i] += evenLevel * level * level * (m_noiseBright - m_noiseBody);
         }
     }
 
@@ -507,7 +509,10 @@ private:
         m_reverb.process(send, kShortestTailSeconds * std::pow(kLongestTailSeconds / kShortestTailSeconds, tail), x, n);
     }
 
-    static constexpr float kNoiseLevel = 0.24f;
+    static constexpr float kNoiseLevel = 0.2f;
+    static constexpr float kDarkestNoiseHz = 500.0f;
+    static constexpr float kBrightestNoiseHz = 12000.0f;
+    static constexpr float kNoiseBodyHz = 180.0f;
     static constexpr float kGateMostPerSample = 0.013f;
     static constexpr float kPumpMostPerSample = 0.002f;
     static constexpr double kGateEdgeSeconds = 0.0025;
@@ -524,13 +529,14 @@ private:
     float m_pole = 0.0f;
     BeatRoll m_roll;
     SteadyDrive m_drive;
-    OneKnobFilter m_filter;
     WashReverb m_reverb;
     StationNoise m_random;
     BlockRamp m_noise;
     BlockRamp m_gate;
     BlockRamp m_pump;
     BlockRamp m_send;
+    float m_noiseBright = 0.0f;
+    float m_noiseBody = 0.0f;
     float m_gateOpen = 1.0f;
     float m_pumpDown = 0.0f;
     bool m_settled = true;
