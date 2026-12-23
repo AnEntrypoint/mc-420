@@ -52,7 +52,7 @@ What the player sees is in docs/CONTROLS.md, "Stations"; the reasons are in ADR-
 | 57 | `fx/pitch` | `build/gate` | `cloud/pitch` | `build/gateshape` | `cloud/spray` |
 | 53 | formant | `build/pump` | `cloud/shimmer` | `build/pumpshape` | `cloud/scale` |
 
-`fx/*` are slots of the parameter store. `build/*` and `cloud/*` are cells of `BuildStation` and `CloudStation` (`src/dsp/build_station.h`, `cloud_station.h`), bound into the LV2 control lookup by `bindInternalControl`. All stations run at once; selecting one only changes what the knobs reach. A dial that is the same on two stations is one dial: `dialHome` sends the three filter dials of BUILD and CLOUD, and CLOUD's reverb, to DUB, so there is one parameter, one value and one recorded lane.
+`fx/*` are slots of the parameter store. `fx/pitch` holds whole semitones from -12 to 12, 0 in the middle of its dial; the others hold the dial's place. `build/*` and `cloud/*` are cells of `BuildStation` and `CloudStation` (`src/dsp/build_station.h`, `cloud_station.h`), bound into the LV2 control lookup by `bindInternalControl`. All stations run at once; selecting one only changes what the knobs reach. A dial that is the same on two stations is one dial: `dialHome` sends the three filter dials of BUILD and CLOUD, and CLOUD's reverb, to DUB, so there is one parameter, one value and one recorded lane.
 
 BUILD works on the finished mix, after the loops, the live path and the passthrough inputs are summed, so nothing of it is recorded into a loop. CLOUD adds its sound to the live path before the DUB chain, so it passes the DUB effects and is recorded; it listens to the live path and the loops, never to itself.
 

@@ -158,14 +158,19 @@ constexpr size_t patternBytes(const NotePattern& p) {
 
 constexpr int kFirstStationFileLane = kFirstSoundLane + 10 * kPlayDials;
 constexpr uint8_t kLaneOfARetiredDial = 255;
+constexpr int kDubPitchDial = 6;
+constexpr uint8_t kDubPitchLane = (uint8_t)soundLane(SoundBank::Dub, kDubPitchDial);
+constexpr uint8_t kDubPitchFileLane = (uint8_t)soundLane((SoundBank)kPatternPage, kDubPitchDial);
 constexpr uint8_t fileLaneOf(uint8_t lane) {
     if (!isSoundLane(lane)) return lane;
+    if (lane == kDubPitchLane) return kDubPitchFileLane;
     const int bank = (int)soundLaneBank(lane), dial = soundLaneDial(lane);
     if (bank == (int)SoundBank::Build) return (uint8_t)(kFirstStationFileLane + dial);
     if (bank == (int)SoundBank::Cloud) return (uint8_t)(kFirstStationFileLane + kPlayDials + dial);
     return lane;
 }
 constexpr uint8_t laneOfFile(uint8_t fileLane) {
+    if (fileLane == kDubPitchFileLane) return kDubPitchLane;
     if (fileLane >= kFirstStationFileLane && fileLane < kFirstStationFileLane + kPlayDials)
         return (uint8_t)soundLane(SoundBank::Build, fileLane - kFirstStationFileLane);
     if (fileLane >= kFirstStationFileLane + kPlayDials && fileLane < kFirstStationFileLane + 2 * kPlayDials)

@@ -617,11 +617,11 @@ void knobsPickUpWhereTheyStand() {
     d.knob(6, 64);
     d.knob(6, 0);
     d.tap(kApcBtnDubFx);
-    d.params->setByName("fx/pitch", 0.5f);
+    d.params->setByName("fx/pitch", 5.0f);
     d.knob(6, 1);
     const float pitch = d.params->get("fx/pitch");
-    std::printf("knob 7 left at 0 on BUILD, then DUB and one step: fx/pitch 0.5000 -> %.4f\n", pitch);
-    check(std::fabs(pitch - 0.5f) <= 1.0f / 127.0f + 1e-6f, "another station with the knob left at 0 moves its dial by at most one step");
+    std::printf("knob 7 left at 0 on BUILD, then DUB and one step: fx/pitch 5 -> %.0f\n", pitch);
+    check(pitch == 5.0f, "another station with the knob left at 0 moves its dial by at most one step, which is less than a semitone");
 
     d.knob(0, 90);
     d.params->setByName("fx/reverb", 1.0f);
@@ -1797,6 +1797,26 @@ void aTapStaysAndAHoldVisits() {
     check(d.grid->dialPage() == (int)SoundBank::Dub, "a tap goes back");
 }
 
+void thePitchDialOfDubIsARealOne() {
+    Desk d;
+    const auto dial = [&]() { return d.grid->dialValue(6, *d.params, nullptr, nullptr); };
+    check(d.params->get("fx/pitch") == 0.0f && dial() == 0.5f, "at power-on DUB's PITCH is untouched and its dial stands in the middle");
+    const auto at = [&](float place) { d.grid->setDial(6, place, *d.params, nullptr, nullptr); return d.params->get("fx/pitch"); };
+    check(at(0.0f) == -12.0f && at(1.0f) == 12.0f, "its ends are an octave down and up");
+    bool whole = true, rising = true;
+    float before = -12.0f;
+    for (int raw = 0; raw <= 127; raw++) {
+        const float now = at((float)raw / 127.0f);
+        whole = whole && now == std::round(now) && dial() == (float)raw / 127.0f;
+        rising = rising && now >= before && now <= before + 1.0f;
+        before = now;
+    }
+    check(whole && rising, "between them it goes through whole semitones, leaves none out, and the dial stays where it was put");
+    check(at(63.0f / 127.0f) == 0.0f && at(64.0f / 127.0f) == 0.0f && at(62.0f / 127.0f) == 0.0f && at(65.0f / 127.0f) == 0.0f, "the middle is easy to find by hand");
+    d.params->setByName("fx/pitch", -7.0f);
+    check(semitonesAtDial(dial()) == -7.0f, "a pitch set elsewhere shows on the dial");
+}
+
 void oldPatternsTurnNoNewDial() {
     auto written = std::make_unique<NotePattern>(), read = std::make_unique<NotePattern>();
     resetPattern(*written);
@@ -1812,6 +1832,10 @@ void oldPatternsTurnNoNewDial() {
     bytes[firstLane + kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Build, 6);
     bytes[firstLane + 2 * kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Cloud, 1);
     check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
+    written->points[0].lane = (uint8_t)soundLane(SoundBank::Dub, 6);
+    check(writePattern(*written, bytes.data(), bytes.size()) == size && readPattern(bytes.data(), size, *read) && read->pointCount == 5 && read->points[0].lane == written->points[0].lane, "a move of DUB's PITCH survives a save");
+    bytes[firstLane] = (uint8_t)soundLane(SoundBank::Dub, 6);
+    check(readPattern(bytes.data(), size, *read) && read->pointCount == 4, "one from before PITCH had a middle was never heard and is dropped");
 }
 
 struct Player : Desk {
@@ -2413,6 +2437,7 @@ int main() {
     aHeldStationLendsItsSecondLayer();
     theBigMovesDropTogether();
     oldPatternsTurnNoNewDial();
+    thePitchDialOfDubIsARealOne();
     theFixedDialsNeverChangePlace();
     fadersNeedNoCatch();
     theBalanceOutlivesSilence();

@@ -2768,3 +2768,17 @@ A take that is brought back by undo afterwards returns to the place it had again
 **The SMK-420 is no precedent.** It shows levels because it works them out itself from a loop's outline, place and volume, without messages while the loop plays (docs/SMK37-LINK.md).
 
 **Revisit if:** the owner asks for it.
+
+## ADR-180 — DUB's PITCH is a real dial: an octave each way, untouched in the middle (2026-12-24)
+
+**Context.** Dial 7 of DUB was meant as a static pitch that the live bend adds to (6ebcc05e), and its zone goes from -12 to 12 semitones. The dial was connected without a scale, so it gave 0 to 1 semitone, and the pitch stage ran only while the wheel was bent. In practice the dial did nothing, and the SMK-420 showed -12 for a dial at rest.
+
+**Decision.**
+- The dial goes through whole semitones from -12 to 12 like CLOUD's PITCH, with its rest in the middle. The middle is about five steps of a 127-step knob wide.
+- `fx/pitch` holds the semitones, 0 for untouched. Power-on and back to base therefore keep 0 there; only the dial's place has changed.
+- The pitch stage runs while the dial is off the middle or the wheel is bent, and not otherwise. The sound at rest is untouched to the last bit.
+- Performances never stored this dial. Patterns can hold moves of it: moves from before are dropped on reading, because they were not heard, and new ones are written under a lane of their own (`kDubPitchFileLane`), which an older version reads and ignores.
+
+**Alternatives rejected.** Turning old moves into the middle: the dial would then jump back to the middle in every lap of an old pattern. Keeping the dial's place in `fx/pitch`: 0 would then mean an octave down, and every reader would need to know the middle.
+
+**Evidence.** `test/play-grid` (ends, whole semitones, the middle, old and new patterns). By ear: not yet.
