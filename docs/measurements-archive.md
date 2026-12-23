@@ -2035,6 +2035,17 @@ MC-420 (AIR 192 4) at 64 x 2, kernel 6.12.121-aloop-rt, dcb00366. ALSA round tri
 
 Six restarts started at 164, 177, 180, 190, 190 and 233 frames. In the raised state the playback ring held 98 to 128 frames and the USB transfers 126 more. Changing the CPU clock and switching the kernel trace did not move a level that was already full. Before the fix, stops of 0.5 to 6 ms each gave a counted capture xrun, and its refill left the round trip anywhere from 121 to 234 frames.
 
+The same 20-minute 20-loop jam on three builds, with 40 stops of a few microseconds in 4 s once a minute, and the last build without stops:
+
+| build | start | median | 95th percentile | time above 200 | xruns | lost frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| dcb00366, no hold | 165 | 258 | 329 | 78.4 % | 11 | 2361 |
+| 538dd140, first hold, 12 minutes | 118 | 174 | 233 | 11 % | 0 | 0 |
+| 3de7a9af, back to the start level | 131 | 153 | 223 | 8.0 % | 28 | 3647 |
+| 3de7a9af, no stops, 10 minutes, target 161.5 | 167 | 167 | 169 | 0 % | 0 | 0 |
+
+The 28 xruns came from a target of 129 to 161 frames: only two reads in that hour came more than 2.6 ms after the one before, so the playback ring ran dry without a long stall. With the target set by hand, one burst and five quiet minutes (one run each): 140 and 150 frames had 2 xruns each, 160 and 172 none. Hence the 160-frame floor. In the same hour the kernel logged "Undervoltage detected!" four times: the supply of this Pi dips.
+
 <a id="pi4-usb-irq-and-leds-2026-12-23"></a>
 ## USB interrupt placement and board loads on the Pi 4, 2026-12-23 (archive#pi4-usb-irq-and-leds-2026-12-23)
 

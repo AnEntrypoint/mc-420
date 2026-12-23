@@ -21,6 +21,7 @@ public:
     static constexpr int kCalmWindows = 600;
     static constexpr int kLongestCalmWindows = 1 << 20;
     static constexpr double kGiveFrames = 8.0;
+    static constexpr double kLowestTargetFrames = 160.0;
 
     static int heldFrames(int ringFrames, int periodFrames, int configuredFrames) {
         return configuredFrames > 0 ? configuredFrames : ringFrames + periodFrames * 3 / 4;
@@ -35,20 +36,16 @@ public:
         m_started = 0.0;
         m_haveStarted = false;
         m_rises = 0;
-        streamBroke();
+        forgetReadings();
     }
 
     void streamBroke() {
-        m_sum = 0.0;
-        m_blocks = 0;
-        m_meanSum = 0.0;
-        m_meanWindows = 0;
-        m_droppedInWindow = 0;
-        m_droppedSinceBreak = 0.0;
-        m_haveUndrained = false;
-        m_rising = false;
-        m_trimming = false;
-        m_toDrop = 0;
+        const bool ranDryAtTarget = m_haveUndrained && level() <= target() + kStartTrimFrames;
+        if (ranDryAtTarget) {
+            m_windowsSinceRise = 0;
+            give();
+        }
+        forgetReadings();
     }
 
     bool dropsFrame() {
@@ -71,13 +68,28 @@ public:
         planDrops();
     }
 
-    double target() const { return m_haveStarted ? std::min(m_started, m_held) + m_give : m_held; }
+    double target() const { return m_haveStarted ? std::min(wanted(), m_held) + m_give : m_held; }
     uint64_t silentGaps() const { return m_gaps; }
     double silentGapFrames() const { return m_gapFrames; }
     uint64_t droppedFrames() const { return m_dropped; }
 
 private:
+    void forgetReadings() {
+        m_sum = 0.0;
+        m_blocks = 0;
+        m_meanSum = 0.0;
+        m_meanWindows = 0;
+        m_droppedInWindow = 0;
+        m_droppedSinceBreak = 0.0;
+        m_haveUndrained = false;
+        m_rising = false;
+        m_trimming = false;
+        m_toDrop = 0;
+    }
+
     double level() const { return m_undrained - m_droppedSinceBreak; }
+    double wanted() const { return std::max(m_started, std::min(kLowestTargetFrames, m_held)); }
+    void give() { m_give = std::min(m_give + kGiveFrames, std::fabs(wanted() - m_held)); }
 
     void followUndrained(double undrained) {
         ++m_windowsSinceCrowd;
@@ -126,7 +138,7 @@ private:
         m_rises = 0;
         m_windowsSinceLowered = kCrowdedWindows + 1;
         m_calmWindows = std::min(m_calmWindows * 2, kLongestCalmWindows);
-        m_give = std::min(m_give + kGiveFrames, std::fabs(m_started - m_held));
+        give();
     }
 
     bool crowded() {
