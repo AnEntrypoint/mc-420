@@ -24,6 +24,7 @@
 #include "tap_tempo.h"
 #include "loop_holds.h"
 #include "../dsp/input_level.h"
+#include "momentary_dials.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
 #include "../dsp/synth_patch.h"
@@ -273,6 +274,12 @@ public:
     void onTapTempo(int64_t pressMicros, LinkBridge* link);
 
     void onLiveEngageToggle(ParamStore& ps);
+    void onLivePress(unsigned now_ms, ParamStore& ps);
+    void onLiveRelease(unsigned now_ms, ParamStore& ps);
+    const HoldRow* heldRow() const { return m_heldPage < 0 || m_momentaryIsNewest ? m_momentary.newest() : nullptr; }
+    int heldDialTurnedLast() const { return m_momentary.lastTurned(); }
+    float heldDialRest(int dial, const ParamStore& ps) const { return heldRow() ? MomentaryDials::restOf(*heldRow(), dial, ps) : 0.0f; }
+    bool isAway(Hold held) const { return m_momentary.isAway(held); }
     void onSustainPedal(bool down, ParamStore& ps, Sampler* sampler);
     void applySustainLatch(ParamStore& ps);
     bool liveEngaged() const { return m_liveEngaged; }
@@ -289,7 +296,7 @@ public:
     void onKeysTakeOnTrial(Sampler* sampler);
     void onKeysTakeKept(Sampler* sampler);
     void onSamplerBtn66Press(unsigned now_ms, Sampler* sampler);
-    void onSamplerBtn66Release(Sampler* sampler);
+    void onSamplerBtn66Release(unsigned now_ms, Sampler* sampler);
     bool drumRecordMode() const { return m_drumRecordMode; }
 
     void onStopImmediate(unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
@@ -377,7 +384,7 @@ public:
     void turnStationDial(int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     float stationDialValue(int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     int stationPage() const;
-    void holdPage(int page) { m_heldPage = page; m_holdWasUsed = false; }
+    void holdPage(int page) { m_heldPage = page; m_holdWasUsed = false; m_momentaryIsNewest = false; }
     bool letGoOfPage(int page);
     int heldPage() const { return m_heldPage; }
     int heldLoop() const;
@@ -687,6 +694,14 @@ private:
     int m_heldPage = -1;
     bool m_holdWasUsed = false;
     int m_adjustedLoop = -1;
+    static constexpr unsigned kLiveTapMs = 350;
+    struct LivePress { bool down = false, switched = false, onlyLooks = false, liveBefore = false; unsigned sinceMs = 0; KeysMode modeBefore = KeysMode::Normal; };
+    LivePress m_livePress;
+    MomentaryDials m_momentary;
+    bool m_momentaryIsNewest = false;
+    void holdMomentary(Hold held) { m_momentary.press(held); m_momentaryIsNewest = true; }
+    void liveOnlyLooks(ParamStore& ps);
+    template <typename Turned> bool turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps);
     float pageDialValue(int page, int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void turnPageDial(int page, int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void keepLoopAsBeforeTheHold(int looper, ParamStore& ps);

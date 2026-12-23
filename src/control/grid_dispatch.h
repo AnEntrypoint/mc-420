@@ -92,7 +92,11 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onShiftRelease(ps); return; }
         }
         if (d1 == kApcLiveLedNote && isNoteType(type) && grid.followsTheMap()) { grid.setLive(messagePressed(msg), ps); return; }
-        if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
+        if (d1 == kApcLiveLedNote && isNoteType(type)) {
+            if (messagePressed(msg)) grid.onLivePress(now, ps);
+            else grid.onLiveRelease(now, ps);
+            return;
+        }
         if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
         if (type == 0xB0 && d1 == kApcSynthModulationCc) { grid.onSynthModulation(d2); return; }
         if (type == kControlChange && d1 == kApcTouchedLoopVolumeCc) { grid.onTouchedLoopVolume(d2, ps); return; }
@@ -156,7 +160,7 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         }
         if (d1 == 66) {
             if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(now, audio ? audio->sampler() : nullptr); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(audio ? audio->sampler() : nullptr); return; }
+            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(now, audio ? audio->sampler() : nullptr); return; }
         }
         if (d1 == kApcPadGateMod) {
             if (type == 0x90 && d2 > 0) { grid.onGateModPress(); return; }

@@ -232,7 +232,7 @@ struct Desk {
     void drumButton() {
         grid->onSamplerBtn66Press(ms(), sampler.get());
         wait(60);
-        grid->onSamplerBtn66Release(sampler.get());
+        grid->onSamplerBtn66Release(ms(), sampler.get());
     }
     int drums() const {
         int n = 0;
@@ -272,7 +272,7 @@ void theDrumButtonClearsOnADoubleTap() {
     d.wait(600);
     d.grid->onSamplerBtn66Press(d.ms(), d.sampler.get());
     d.key(50, 0.2);
-    d.grid->onSamplerBtn66Release(d.sampler.get());
+    d.grid->onSamplerBtn66Release(d.ms(), d.sampler.get());
     d.drumButton();
     d.wait(50);
     check(d.drums() >= 24, "a drum recorded between two quick presses is never cleared by them");
@@ -1469,6 +1469,121 @@ void runawayFeedbackNeverComesBackByItself() {
     check(d.params->get("fx/feedback") < 0.95f, "undo brings feedback back only as far as it stays calm");
 }
 
+std::map<std::string, float> everythingHeard(Desk& d) {
+    std::map<std::string, float> all;
+    d.params->forEach([&](const std::string& name, int slot) { all[name] = d.params->heardBySlot(slot); });
+    return all;
+}
+
+void everyHoldMovesOnlyAsLongAsItIsHeld() {
+    using Step = std::function<void(Desk&)>;
+    const Step clear = [](Desk& d) { d.tap(kApcBtnPlay); };
+    const Step base = [](Desk& d) { d.grid->everythingToBase(*d.params, d.sampler.get(), nullptr); };
+    const Step lost = [](Desk& d) { d.closeSource(); };
+    const struct { const char* name; Step then; bool keepsTheRest, losesIt; } ends[] = {
+        { "let go", [](Desk&) {}, true, false },
+        { "the controller lost", lost, true, true },
+        { "CLEAR ALL, let go", clear, false, false },
+        { "back to base, let go", base, false, false },
+    };
+    const struct { const char* name; std::function<void(Desk&, int, bool)> move; } hands[] = {
+        { "a knob", [](Desk& d, int dial, bool up) { d.send(kControlChange, 0, kFxKnobCcNumbers[dial], up ? 110 : 20); } },
+        { "the page", [](Desk& d, int dial, bool up) { d.grid->setDial(dial, up ? 0.9f : 0.1f, *d.params, d.sampler.get(), nullptr); d.step(); } },
+        { "an endless knob", [](Desk& d, int dial, bool up) { d.grid->turnDialBy(dial, up ? 40 : -40, *d.params, d.sampler.get(), nullptr); d.step(); } },
+    };
+    int tried = 0;
+    for (const HoldRow& row : kHoldTable) {
+        const std::string hold = row.name;
+        {
+            Desk d;
+            const auto before = everythingHeard(d);
+            const bool live = d.grid->liveEngaged();
+            d.down(row.button);
+            d.wait(600);
+            check(d.grid->heldRow() == &row, hold + ": the button's own row is in hand");
+            check(everythingHeard(d) == before && d.grid->liveEngaged() == live, hold + ": held to look, it changes nothing");
+            d.up(row.button);
+            d.wait(600);
+            check(everythingHeard(d) == before && d.grid->liveEngaged() == live && !d.grid->heldRow() && d.commands.empty(), hold + ": and nothing after");
+        }
+        for (int dial = 0; dial < kDialsOfAHold; dial++)
+            for (const auto& hand : hands)
+                for (const bool up : { false, true })
+                    for (const auto& end : ends) {
+                        Desk d;
+                        d.via = nullptr;
+                        d.recordLoop(0, 500);
+                        for (int k = 0; k < kFxKnobCount; k++) d.send(kControlChange, 0, kFxKnobCcNumbers[k], 64);
+                        d.wait(100);
+                        const std::string what = hold + " held, " + hand.name + " on dial " + std::to_string(dial + 1) + (up ? " up, " : " down, ") + end.name;
+                        const auto kept = everyParameter(d), heard = everythingHeard(d);
+                        const bool there = MomentaryDials::there(row, dial, *d.params);
+                        d.down(row.button);
+                        const float rest = d.grid->heldDialRest(dial, *d.params);
+                        check(d.grid->dialValue(dial, *d.params, d.sampler.get(), nullptr) == (there ? rest : 0.0f), what + ": it starts from the value the sound has");
+                        hand.move(d, dial, up);
+                        const bool atItsEnd = there && std::string(hand.name) != "the page" && (up ? rest >= 1.0f : rest <= 0.0f);
+                        check((everythingHeard(d) != heard) == (there && !atItsEnd), what + ": it is heard, and a dark dial does nothing");
+                        check(everyParameter(d) == kept, what + ": what is kept does not move");
+                        check(d.grid->isAway(row.held) == there, what + ": the button shows that something is away");
+                        check(!d.grid->undoAvailable() || !there || everyParameter(d) == kept, what + ": nothing to undo");
+                        end.then(d);
+                        if (!end.losesIt) d.up(row.button);
+                        d.wait(MomentaryDials::kGlideMs + 20);
+                        const auto after = everyParameter(d);
+                        check(everythingHeard(d) == after && !d.grid->isAway(row.held), what + ": everything is heard as it is kept again");
+                        if (end.keepsTheRest) check(after == kept, what + ": every value is back");
+                        const float standing = d.grid->dialValue(dial, *d.params, d.sampler.get(), nullptr);
+                        d.send(kControlChange, 0, kFxKnobCcNumbers[dial], up ? 109 : 21);
+                        if (std::string(hand.name) == "a knob" && end.keepsTheRest) check(std::fabs(d.grid->dialValue(dial, *d.params, d.sampler.get(), nullptr) - standing) < 0.05f, what + ": touched normally afterwards the dial does not jump");
+                        tried++;
+                    }
+    }
+    std::printf("%d dials moved in a hold\n", tried);
+    check(tried == kHolds * kDialsOfAHold * 24, "every hold and every dial was tried");
+}
+
+void aHoldGlidesBackAndTwoHoldsKeepApart() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const auto heard = [&](const char* name) { return ps.heardBySlot(ps.getSlot(name)); };
+    const auto page = [&](int dial, float v) { d.grid->setDial(dial, v, ps, d.sampler.get(), nullptr); d.step(); };
+    d.down(kDrumButton);
+    page(0, 0.2f);
+    check(std::fabs(heard("drums/level") - 0.2f) < 1e-4f, "DRUM and the first dial: the drums go down");
+    d.down(64);
+    page(4, 1.0f);
+    page(1, 0.0f);
+    check(heard("fx/pitch") == 12.0f && heard("fx/lp") == 0.0f && std::fabs(heard("drums/level") - 0.2f) < 1e-4f, "LIVE held as well: its dials move, the drums stay down");
+    page(1, 0.9f);
+    check(heard("fx/lp") == ps.get("fx/lp") && heard("fx/hp") > 0.7f, "one filter dial closes from either side");
+    d.up(kDrumButton);
+    d.wait(MomentaryDials::kGlideMs / 2);
+    check(heard("drums/level") > 0.3f && heard("drums/level") < 0.95f, "let go, the drums glide back");
+    d.wait(MomentaryDials::kGlideMs);
+    check(heard("drums/level") == ps.get("drums/level") && heard("fx/pitch") == 12.0f, "to where they were, while LIVE still holds its own");
+    d.up(64);
+    d.wait(MomentaryDials::kGlideMs + 20);
+    check(heard("fx/pitch") == 0.0f && heard("fx/hp") == ps.get("fx/hp"), "and LIVE's come back with LIVE");
+}
+
+void liveTapsAsBeforeAndLooksWhenHeld() {
+    Desk d;
+    d.down(64);
+    check(d.grid->liveEngaged(), "LIVE answers on the press");
+    d.up(64);
+    check(d.grid->liveEngaged(), "a tap leaves it on");
+    d.down(60, 1);
+    const float sounding = d.transposeGates();
+    d.down(64);
+    d.grid->setDial(0, 0.8f, *d.params, d.sampler.get(), nullptr);
+    d.wait(500);
+    d.up(64);
+    check(sounding == 1.0f && d.transposeGates() == 1.0f && d.grid->liveEngaged(), "a key that sounds through LIVE goes on when LIVE is held for its dials");
+    d.tap(64);
+    check(!d.grid->liveEngaged() && d.transposeGates() == 0.0f, "a tap still ends it");
+}
+
 void anInputPadHeldLevelsItsInput() {
     Desk d;
     ParamStore& ps = *d.params;
@@ -2420,6 +2535,9 @@ int main() {
     runawayFeedbackNeverComesBackByItself();
     aMomentLastsUntilTheLastLetsGo();
     twoControllersOnOneLowKeyHoldEachForItself();
+    everyHoldMovesOnlyAsLongAsItIsHeld();
+    aHoldGlidesBackAndTwoHoldsKeepApart();
+    liveTapsAsBeforeAndLooksWhenHeld();
     anInputPadHeldLevelsItsInput();
     theKeyboardsInputKeysLevelTheInputs();
     backToBaseSwitchesChordAndScaleOff();
