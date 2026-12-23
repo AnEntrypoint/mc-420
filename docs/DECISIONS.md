@@ -2386,7 +2386,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Cost.** Playing at 127 bpm: 5 wakeups a second on HDMI and the Matrix Orbital, 14 on the HD44780 and Crystalfontz (each transfer or reply is one), 41 on an OLED (each I2C write is one). Stopped or empty: 1.4, OLED 2.8. HDMI takes 0.07 % of a CI core, about the quarter rate's cost. The audio thread's compare takes 26 to 56 ns a block on CI and the host.
 
-**Open.** Run 51194429949 had 95 % of the panels' beats within 13 to 18 ms where the polling version was exact. Run 51199972248 added a bare sleeping thread and CPUs kept from halting, and the lateness did not return in either mode. A virtual CPU that wakes late from a long halt fits, but was not caught in the act; the light-sensor check on a Pi decides it.
+**Late virtual CPUs.** Run 51194429949 had 95 % of the panels' beats within 13 to 18 ms. The rig now times a bare `SCHED_FIFO` sleeper beside the display. In run 51204158996, with CPUs allowed to halt, that sleeper was 2.1 and 3.4 ms late at 95 % and the display 2.2 and 3.5 ms; with CPUs kept awake the display was within 0.08 ms on the HD44780. So a long sleep on a halted virtual CPU ends late, whatever the thread runs; the first run had no sleeper beside it, so its larger figure is put down to the same cause. A Pi's idle state is not measured; the light-sensor check on a Pi decides it.
 
 **Not measured on hardware.** Beat to light on a real monitor and panel, the CPU on a Pi, boot time and power with vc4 loaded, and xruns with a screen in use. Steps in `docs/DISPLAYS.md`.
 
