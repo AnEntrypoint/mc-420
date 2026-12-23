@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -87,6 +88,40 @@ static int pacedRun(aloop::SurgeSynth& s, int voices, int block, float sr, int s
     return 0;
 }
 
+static double slowestBlockUs(aloop::SurgeSynth& s, int block, int blocks) { return render(s, block, blocks).worstBlockUs; }
+
+static int onsetRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
+    constexpr int kOnsets = 12;
+    constexpr int kChord[8] = {48, 55, 60, 64, 67, 71, 74, 79};
+    const int onsetBlocks = (int)(0.05f * sr / (float)block), secondBlocks = (int)(sr / (float)block);
+    printf("slowest block in the 50 ms from a press, us; held: the slowest of a second of the held chord\n");
+    printf("engine  note:first  later   chord:first  later   held\n");
+    double worstNote = 0.0, worstChord = 0.0, worstHeld = 0.0;
+    for (int e = 0; e < aloop::SurgeSynth::kEngines; e++) {
+        s.setDial(0, 0, (e + 0.5f) / aloop::SurgeSynth::kEngines);
+        render(s, block, secondBlocks / 4);
+        double first[2] = {0.0, 0.0}, later[2] = {0.0, 0.0}, held = 0.0;
+        for (int chord = 0; chord < 2; chord++) {
+            const int notes = chord ? std::min(voices, 8) : 1;
+            for (int k = 0; k < kOnsets; k++) {
+                for (int v = 0; v < notes; v++) s.noteOn(kChord[(v + (chord ? 0 : k)) % 8], 100);
+                const double us = slowestBlockUs(s, block, onsetBlocks);
+                if (k == 0) first[chord] = us;
+                else later[chord] = std::max(later[chord], us);
+                if (chord && k == 0) held = slowestBlockUs(s, block, secondBlocks);
+                for (int v = 0; v < notes; v++) s.noteOff(kChord[(v + (chord ? 0 : k)) % 8]);
+                render(s, block, secondBlocks / 4);
+            }
+        }
+        printf("%6d  %10.1f %6.1f  %11.1f %6.1f  %5.1f\n", e, first[0], later[0], first[1], later[1], held);
+        worstNote = std::max(worstNote, later[0]);
+        worstChord = std::max(worstChord, later[1]);
+        worstHeld = std::max(worstHeld, held);
+    }
+    printf("worst: note %.1f, chord %.1f, held %.1f us of a %.1f us block; arena fallbacks %llu\n", worstNote, worstChord, worstHeld, 1e6 * block / sr, (unsigned long long)aloop::rtarena::fallbacks());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     int voices = argc > 1 ? atoi(argv[1]) : 8;
     int block = argc > 2 ? atoi(argv[2]) : 32;
@@ -103,6 +138,7 @@ int main(int argc, char** argv) {
     if (argc > 5 && atoi(argv[5]) > 0) s.startWorker(-1, 0, block);
     s.setWaitForWorker(true);
     s.setEngaged(true);
+    if (argc > 6 && atoi(argv[6]) < 0) return onsetRun(s, voices, block, sr);
     if (argc > 6 && atoi(argv[6]) > 0) return pacedRun(s, voices, block, sr, atoi(argv[6]));
     if (argc > 7) g_dump = fopen(argv[7], "wb");
     int blocksPerSec = (int)(sr / (float)block);
