@@ -442,6 +442,7 @@ constexpr RowTable buildLinkedKeyboard() {
     t.add(keys(kLinkedKeysChannel));
     t.add(bendTo(kLinkedKeysChannel, kApcAbsolutePitchCc));
     t.add(ccTo(kLinkedKeysChannel, 1, kApcSynthModulationCc));
+    t.add(ccTo(kLinkedKeysChannel, kSustainCc, kSustainCc));
     return t;
 }
 inline constexpr RowTable kLinkedKeyboardRows = buildLinkedKeyboard();
