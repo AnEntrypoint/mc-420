@@ -23,6 +23,8 @@ public:
     static constexpr int kCalmWindows = 600;
     static constexpr int kLongestCalmWindows = 1 << 20;
     static constexpr double kGiveFrames = 8.0;
+    static constexpr int kFirstLookShareOfWindow = 8;
+    static constexpr double kThinStartFrames = 18.0;
 
     static int heldFrames(int ringFrames, int periodFrames, int configuredFrames) {
         return configuredFrames > 0 ? configuredFrames : ringFrames + periodFrames * 3 / 4;
@@ -42,6 +44,7 @@ public:
         m_landed = false;
         m_rises = 0;
         forgetReadings();
+        m_justStarted = true;
     }
 
     void streamBroke() {
@@ -70,7 +73,9 @@ public:
 
     void observe(double roundTripFrames) {
         m_sum += roundTripFrames;
-        if (++m_blocks < m_windowBlocks) return;
+        ++m_blocks;
+        if (m_justStarted && m_blocks == m_windowBlocks / kFirstLookShareOfWindow) fillAThinStart(m_sum / (double)m_blocks);
+        if (m_blocks < m_windowBlocks) return;
         const double undrained = m_sum / (double)m_blocks + 0.5 * (double)m_droppedInWindow + m_droppedSinceBreak;
         m_droppedSinceBreak += (double)m_droppedInWindow;
         m_sum = 0.0;
@@ -87,7 +92,15 @@ public:
     uint64_t addedFrames() const { return m_added; }
 
 private:
+    void fillAThinStart(double seen) {
+        m_justStarted = false;
+        const double lacking = m_landing - seen;
+        if (lacking < kThinStartFrames) return;
+        m_toMove = -std::min(kTrimsPerWindow, (int)std::lround(lacking - 0.5 * kThinStartFrames));
+    }
+
     void forgetReadings() {
+        m_justStarted = false;
         m_sum = 0.0;
         m_blocks = 0;
         m_meanSum = 0.0;
@@ -186,6 +199,7 @@ private:
     bool m_trimming = false;
     bool m_filling = false;
     bool m_landed = false;
+    bool m_justStarted = false;
     bool m_rising = false;
     int m_rises = 0;
     int m_calmWindows = kCalmWindows;
