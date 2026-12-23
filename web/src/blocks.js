@@ -1,6 +1,6 @@
 import { wire, on, kept } from './wire.js';
 import { frame, METRONOME } from './link.js';
-import { NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels, dialPageName, ledColour, ledBlinks, pitchName } from './catalog.js';
+import { KEYS_TAKE, NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels, dialPageName, ledColour, ledBlinks, pitchName } from './catalog.js';
 import { press, release, pressable, holdable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
 import { el, setText, setFlag, trouble, toast } from './dom.js';
 
@@ -123,7 +123,10 @@ function time() {
 }
 
 function sampler() {
-  const keysTake = holdable(el('button.pad', { type: 'button' }, el('span.pad-label', {}, 'Record keys'), el('span.hold-word', {}, 'Hold')), 'record the keys sample', () => press(NOTE.keysRecord), { end: () => release(NOTE.keysRecord) });
+  const keysTake = holdable(el('button.pad', { type: 'button' }, el('span.pad-label', {}, 'Record keys'), el('span.hold-word', {}, 'Hold')), 'keep the recording', () => press(KEYS_TAKE.keep, 127, KEYS_TAKE.channel), {
+    begin: () => press(KEYS_TAKE.onTrial, 127, KEYS_TAKE.channel),
+    end: () => { release(KEYS_TAKE.keep, KEYS_TAKE.channel); release(KEYS_TAKE.onTrial, KEYS_TAKE.channel); },
+  });
   keysTake.dataset.note = NOTE.keysRecord;
   const pads = [notePad(NOTE.live, 'Live'), keysTake, notePad(NOTE.drumRecord, 'Record drum')];
   return { ...flow(...pads), frame: lamps(pads) };

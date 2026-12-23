@@ -6,6 +6,7 @@
 #include "looper_commands.h"
 #include "receiver_transport.h"
 #include "../dsp/audio_thread.h"
+#include "../portal/keys_take.h"
 
 #include <cstdint>
 
@@ -76,6 +77,14 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x90 && d2 > 0) { grid.onClearAll(now, true, ps, link, audio); return; }
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onClearAll(now, false, ps, link, audio); return; }
         }
+    }
+
+    if (isKeysTakeKey(channel, d1) && isNoteType(type)) {
+        Sampler* const sampler = audio ? audio->sampler() : nullptr;
+        if (d1 == kKeysTakeKeepNote) { if (messagePressed(msg)) grid.onKeysTakeKept(sampler); }
+        else if (messagePressed(msg)) grid.onKeysTakeOnTrial(sampler);
+        else grid.onSamplerBtn65Release(sampler);
+        return;
     }
 
     if (channel == 1) {

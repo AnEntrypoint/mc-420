@@ -47,14 +47,15 @@ int main() {
         aloop_before::AdaptivePlaybackGate scanned(floor, ceiling, period, blocksPerSecond);
         std::uniform_real_distribution<double> unit(0.0, 1.0);
         Weather weather = nextWeather(rng, ceiling, blocksPerSecond);
-        const int top = std::max(floor, ceiling);
+        const int top = aloop::risingCeilingFrames(floor, ceiling, period);
+        const bool rises = top > floor;
         for (long long b = 0; b < kObservesPerGate; b++) {
             if (--weather.blocksLeft <= 0) weather = nextWeather(rng, ceiling, blocksPerSecond);
             const bool stall = unit(rng) < weather.stallChance;
             const int late = stall ? (int)(unit(rng) * weather.lateCeiling) : (unit(rng) < 0.5 ? 0 : (int)(unit(rng) * 64));
             const bool xrun = stall && unit(rng) < weather.xrunChance;
             const bool cachedMoved = cached.observe(late, xrun);
-            const bool scannedMoved = scanned.observe(late, xrun);
+            const bool scannedMoved = rises && scanned.observe(late, xrun);
             observes++;
             if (cachedMoved != scannedMoved || cached.gate() != scanned.gate()) {
                 if (differing++ == 0) {

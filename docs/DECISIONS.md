@@ -1654,7 +1654,7 @@ DHCP without an answer costs about 18 s, a real-time timeout, so a Pi loses the 
 
 **Decision.** The gate remembers, per level, until when that level is needed (20 s after the last stall that asked for it) and steps down, one period every 2 s, to the highest level still needed. Raising is unchanged. A large stall that returns after the gate has come down costs one more xrun; before, it was bought off with permanent delay.
 
-**Reach.** The gate can only rise when the ring holds more than the floor: a KO as the instrument (1024 frames) or `instrument_periods`. An interface with 2 to 4 periods cannot show this growth.
+**Reach.** The gate can only rise when the ring holds more than the floor: a KO as the instrument (1024 frames) or `instrument_periods`. At block 64 an interface with 2 to 4 periods cannot show this growth. At blocks of 128 and more a two-period ring had room above its start, so the gate could rise there until the amendment below.
 
 **Witness.** `test/playback-pacing`, one 30 ms stall, then 5 to 6 ms every 10 s: before, final gate 960 and round trip 1024, 3 xruns; after, 576 and 624 to 640, 3 xruns. The other patterns are unchanged (28 xruns against 24 for the fixed ceiling, floor held, burst decays).
 
@@ -1682,6 +1682,8 @@ KO rig, 4.7 minutes of the jam, ring 1024, a 6 ms stall every 8 s and one 45 ms 
 The old build keeps its latency by dropping out 2.3 times a second. The gate now returns after each stall instead of staying up, and no run ends higher than it began. It still rises for 20 s or more after a stall of 10 ms or longer, which this desktop has and a Pi with the RT kernel should not; that reading is open.
 
 **The owner's direct soak** (70 minutes, snd-aloop, a build before this change): click round trip 13.4 ms, then 21.0 ms from minute 2 to the end, gate 960, 4 xruns, no trend after the step. Its report said `FLAT`, because it compared the last five minutes with the first five. It now says `STAYS_UP` (`floor_rise_ms`).
+
+**Amended 2026-12-23 (owner: no delay that changes by itself).** On a two-period ring the gate keeps its starting value at every block size, also in a storm of dropouts: `risingCeilingFrames` lets it rise only to a ceiling of two periods or more. No two-period ring reaches that, because its ring less one block is always under two periods. A longer ring whose configured ceiling is under two periods does not adapt either. A two-period ring is not paced (ADR-100), so the old rise moved `playback_gate_samples` and the unused setpoint, not the delay; `test/playback-pacing` storms rings of 2 x 32 to 2 x 512 frames at margins of 64, 192 and 640 and reads the same round trip before, during and after. With the old rule the same test fails at 128, 256 and 512.
 
 Earlier jams showed no growth because the rig's host slack hid late blocks and its ring was 256 frames; `KO_PERIODS` is new. The sampler probe now matches a chirp in the sample instead of a loudness threshold, whose readings (2 to 55 ms) were not latencies.
 
@@ -2345,7 +2347,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - Beats are not sent. The frame carries the beat line (a beat, the time it is heard, the tempo), the page keeps its clock in step by an exchange over the socket, and each screen refresh draws the beat that is heard while it shows. Wi-Fi jitter moves neither.
 - Anyone on the Wi-Fi may watch. Control needs a browser approved by the blinking gate-mod pad or three keys. With no controller attached and no browser paired yet, the first browser is accepted.
 - A service worker was specified and cannot exist: 192.168.4.1 over plain http is not a secure context. Files are named by content and kept by the browser for a year instead, and the open page reconnects by itself.
-- A portal control that can lose work acts after a half-second hold with a visible fill: a brushed touch on glass gives no feel of a button. Letting go early, sliding off, a hidden page or a lost connection cancels it. The instrument's buttons are unchanged.
+- A portal control that can lose work acts after a half-second hold with a visible fill: a brushed touch on glass gives no feel of a button. Letting go early, sliding off, a hidden page or a lost connection cancels it. The instrument's buttons are unchanged. Record keys records from the press: the take is on trial (`src/portal/keys_take.h`), the old sample stays, and only a completed hold lets the take replace it when the finger leaves.
 - Wi-Fi goes off after 300 s without a station or a Link peer (120 s before), and `wifi_always_on` keeps it on.
 
 **Witness.** `test/portal/run.sh` against a simulated instrument, on the server built the way the image builds it; `test/net-idle/run.sh`. On the device: docs/PENDING_VALIDATION.md.
