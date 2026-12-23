@@ -12,7 +12,10 @@ mkdirSync(scratch, { recursive: true });
 const root = mkdtempSync(join(scratch, 'portal-'));
 const dir = (name) => { const path = join(root, name); mkdirSync(path, { recursive: true }); return path; };
 const port = 20000 + process.pid % 20000;
-const statusPort = port + 1;
+const statusPort = port + 1, networkPort = port + 2;
+const shippedHash = /kPublishedRootHash = "([^"]+)"/.exec(readFileSync(join(repo, 'src/storage/device_password.h'), 'utf8'))[1];
+const pageCode = ['wire', 'sealed'].map((name) => readFileSync(join(repo, 'web/src', name + '.js'), 'utf8').replace(/^import .*;\n/gm, '').replace(/^export /gm, '')).join('\n');
+const { sealedFor } = new Function(pageCode + '\nreturn { sealedFor };')();
 const etc = dir('etc'), run = dir('run'), drive = dir('drive'), web = dir('web'), media = dir('media');
 const children = [];
 let failures = 0;
@@ -28,6 +31,8 @@ const wav = (frames) => {
 writeFileSync(join(etc, 'aloop.conf'), '[audio]\nblock_size = 64\n[midi]\n# midi_clock_lead_us = 24000\n');
 writeFileSync(join(etc, 'aloop-board'), 'opi-prime\n');
 writeFileSync(join(etc, 'hostname'), 'ticker\n');
+const shippedShadow = 'root:' + shippedHash + ':19000:0:::::\nsshd:!::0:::::\n';
+writeFileSync(join(etc, 'shadow'), shippedShadow, { mode: 0o640 });
 writeFileSync(join(etc, 'aloop-audio-setups.conf'), 'usb|opi-prime|||usb|||||48000|||\n');
 writeFileSync(join(media, 'audio-setup.txt'), 'usb\n');
 writeFileSync(join(web, 'index.html'), '<!doctype html><title>MC-420</title>');
@@ -61,8 +66,8 @@ const get = (path, options = {}) => new Promise((done, fail) => {
 
 class Browser {
   events = []; binary = []; waiting = new Map(); next = 1;
-  constructor() {
-    this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
+  constructor(at = port) {
+    this.socket = new WebSocket('ws://127.0.0.1:' + at + '/ws', { headers: { Origin: 'http://127.0.0.1:' + at } });
     this.socket.binaryType = 'arraybuffer';
     this.socket.onmessage = ({ data }) => {
       if (typeof data !== 'string') { this.binary.push(new Uint8Array(data)); return; }
@@ -167,6 +172,111 @@ try {
     check('an empty line switches it off', off.remoteToken === '' && off.remoteTokenSetBy === 'off');
     writeFileSync(join(etc, 'aloop.conf'), conf);
   };
+  const rootHash = (folder = etc) => /^root:([^:]*):/m.exec(readFileSync(join(folder, 'shadow'), 'utf8'))[1];
+  const passwordFile = join(media, 'aloop-portal/password');
+  const change = async (browser, now, next) => browser.call('password.set', sealedFor((await browser.call('password.begin')).key, now + '\n' + next, key));
+  const waitOut = async (reason) => pause(Number(/in (\d+) s/.exec(reason)?.[1] ?? 0) * 1000 + 50);
+  const restoreAtStart = () => spawnSync(server, ['restore', ...args]);
+  const everyFile = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => readFileSync(join(f.parentPath ?? f.path, f.name), 'latin1'));
+  const passwordChecks = async () => {
+    const passwordNow = async (browser = three) => (await browser.call('access.list')).password;
+    const settingsBefore = readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8'), driveBefore = everyFile(drive).join();
+    const shipped = await passwordNow();
+    check('a new device says that it has the default password', shipped.isDefault === true && shipped.lasts === true);
+    check('an unpaired browser reaches nothing of it', (await Promise.all(['begin', 'set', 'reset'].map((what) => refused(two.call('password.' + what))))).every((e) => e.includes('pair')));
+    check('a short password is refused', (await refused(change(three, 'mc420', '1234567'))).includes('at least 8'));
+    check('what is not sealed for this browser is refused', (await refused(three.call('password.set', { key: '0'.repeat(64), box: '0'.repeat(80) }))).includes('whole'));
+    const { key: serverKey } = await three.call('password.begin');
+    const box = sealedFor(serverKey, 'mc420\nwrong token here', 'f'.repeat(64));
+    check('nor what another token sealed', (await refused(three.call('password.set', box))).includes('whole'));
+
+    const first = await refused(change(three, 'mc421', 'first own words'));
+    check('a wrong current password changes nothing', first.includes('not the current password') && rootHash() === shippedHash && !existsSync(passwordFile), first);
+    check('during the wait even the right one is not tried', (await refused(change(three, 'mc420', 'first own words'))).includes('too many') && rootHash() === shippedHash);
+    await waitOut(first);
+    const second = await refused(change(three, 'mc422', 'first own words'));
+    await waitOut(second);
+    const third = await refused(change(three, 'mc423', 'first own words'));
+    check('each wrong guess waits twice as long', [first, second, third].map((e) => /in (\d+) s/.exec(e)?.[1]).join() === '1,2,4', [first, second, third].join(' / '));
+    await waitOut(third);
+    const guess = sealedFor((await three.call('password.begin')).key, 'mc424\nfirst own words', key);
+    const together = await Promise.all([three.call('password.set', guess), three.call('password.set', guess)].map(refused));
+    check('two guesses at once count as one', together.filter((e) => e.includes('not the current password')).length === 1, together.join(' / '));
+    await waitOut(together.join());
+
+    three.socket.send(new Uint8Array([3, 0x90, 4, 127, 0x80, 4, 0]));
+    await pause(200);
+    check('nothing is written while a take runs', (await refused(change(three, 'mc420', 'first own words'))).includes('take') && rootHash() === shippedHash && !existsSync(passwordFile));
+    three.socket.send(new Uint8Array([3, 0x90, 4, 127, 0x80, 4, 0]));
+    await pause(200);
+
+    mkdirSync(passwordFile + '.new');
+    check('a card that cannot be written leaves the old password in force', (await refused(change(three, 'mc420', 'first own words'))).includes('same as before') && rootHash() === shippedHash);
+    rmSync(passwordFile + '.new', { recursive: true });
+
+    three.events.length = 0;
+    await change(three, 'mc420', 'first own words');
+    const firstHash = rootHash();
+    check('the right one changes it for root and on the card at once', firstHash !== shippedHash && firstHash.startsWith('$6$rounds=200000$') && readFileSync(passwordFile, 'utf8') === firstHash + '\n' && isPrivate(passwordFile));
+    check('other accounts stay as they are', readFileSync(join(etc, 'shadow'), 'utf8').endsWith(':19000:0:::::\nsshd:!::0:::::\n'));
+    await three.event('access');
+    check('open pages hear of it, and the default notice goes', (await passwordNow()).isDefault === false);
+    const old = await refused(change(three, 'mc420', 'second own words'));
+    check('the default opens nothing any more', old.includes('not the current password'), old);
+    await waitOut(old);
+
+    writeFileSync(join(etc, 'shadow'), shippedShadow);
+    restoreAtStart();
+    check('after a restart, or an update that brings a new image, the own password is back', rootHash() === firstHash);
+    await change(three, 'first own words', 'second öwn words');
+    const secondHash = rootHash();
+    check('it is still the one the page asks for', secondHash !== firstHash);
+
+    const cutWhile = (now, fresh) => {
+      for (const [path, text] of [[passwordFile, now], [passwordFile + '.new', fresh]]) if (text === null) rmSync(path, { force: true }); else writeFileSync(path, text);
+      writeFileSync(join(etc, 'shadow'), shippedShadow);
+      restoreAtStart();
+      return rootHash();
+    };
+    const whole = secondHash + '\n';
+    check('a power cut during the write leaves the old password or the new one, never half of one',
+      Array.from({ length: whole.length }, (_, size) => size).filter((size) => size % 13 === 0 || size > whole.length - 3).every((size) => cutWhile(firstHash + '\n', whole.slice(0, size)) === firstHash)
+      && cutWhile(firstHash + '\n', whole) === firstHash && cutWhile(null, whole) === secondHash && cutWhile(whole, null) === secondHash);
+
+    three.events.length = 0;
+    await three.call('view', { visible: true, monitor: false });
+    const reset = three.call('password.reset'), state = Promise.race([reset.then(() => 'reset', (e) => e.message), pause(700).then(() => 'waiting')]);
+    await three.event('approve');
+    three.socket.send(new Uint8Array([3, 0x90, 7, 127, 0x80, 7, 0]));
+    check('a page cannot approve a reset, not even with the blinking pad', await state === 'waiting' && rootHash() === secondHash, await state);
+    sim.kill('SIGUSR1');
+    await Promise.race([reset, pause(3000)]);
+    await three.call('view', { visible: false });
+    check('a hand on the device sets the default again', rootHash() === shippedHash && !existsSync(passwordFile) && !existsSync(passwordFile + '.new') && (await passwordNow()).isDefault === true);
+    check('and touches neither settings nor saved sets', readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8') === settingsBefore && everyFile(drive).join() === driveBefore);
+    writeFileSync(join(etc, 'shadow'), shippedShadow);
+    restoreAtStart();
+    check('the reset lasts too', rootHash() === shippedHash);
+
+    const networkEtc = dir('network-etc'), networkRun = dir('network-run'), networkMedia = dir('network-media');
+    for (const name of ['aloop.conf', 'shadow', 'aloop-board', 'hostname']) writeFileSync(join(networkEtc, name), readFileSync(join(etc, name)));
+    mkdirSync(join(networkRun, 'aloop-portal'));
+    writeFileSync(join(networkRun, 'aloop-portal/access.conf'), access);
+    const fromNetwork = start(server, ['--port', networkPort, '--status-port', statusPort, '--etc', networkEtc, '--run', networkRun, '--drive', drive, '--web', web, '--media', networkMedia, '--restart-sound', 'true', '--reboot', 'true'].map(String));
+    for (let i = 0; i < 100 && !fromNetwork.text.includes('serving'); i++) await pause(30);
+    const four = new Browser(networkPort);
+    await four.call('auth', { id: 'aa11', mac: createHmac('sha256', key).update((await four.event('hello')).nonce).digest('hex') });
+    check('a device without storage of its own says that a change ends at power-off', (await passwordNow(four)).lasts === false);
+    await change(four, 'mc420', 'network own words');
+    const networkHash = rootHash(networkEtc);
+    check('it changes there too', networkHash !== shippedHash && (await passwordNow(four)).isDefault === false);
+    await pause(300);
+    check('and the USB drive gets neither the password nor its hash', everyFile(drive).every((text) => !text.includes('$6$') && !text.includes('own words')) && !readdirSync(drive, { recursive: true }).some((name) => name.includes('password')));
+    four.socket.close();
+    fromNetwork.kill('SIGTERM');
+    const secrets = ['own words', '\u00f6wn words', 'mc42', '$6$', ...[firstHash, secondHash, networkHash].map((hash) => hash.slice(-40))];
+    check('no password and no hash is ever logged', children.every((c) => secrets.every((secret) => !c.text.includes(secret))));
+  };
   const other = await three.event('hello');
   const signed = await three.call('auth', { id: 'aa11', mac: createHmac('sha256', key).update(other.nonce).digest('hex') });
   check('a paired browser signs in', signed.name === 'First', nonce);
@@ -234,6 +344,7 @@ try {
   await three.call('bluetooth.list');
   check('a keyboard is forgotten', (await three.call('bluetooth.list')).length === 0);
   await tokenChecks();
+  await passwordChecks();
   await three.call('map.set', { text: 'controller Test|note 0 1 note 0 2 direct\n' });
   const backup = await three.call('backup.get');
   await three.call('map.set', { text: '' });

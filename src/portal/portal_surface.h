@@ -66,11 +66,12 @@ public:
     uint32_t gridFlags() const { return flags_.load(std::memory_order_relaxed); }
     uint8_t controllers() const { return controllers_.load(std::memory_order_relaxed); }
 
-    void askApproval(uint8_t serial, const uint8_t (&notes)[kApprovalNotes], uint32_t forMs) {
+    void askApproval(uint8_t serial, const uint8_t (&notes)[kApprovalNotes], uint32_t forMs, PortalApprover approver = PortalApprover::PageOrHand) {
         uint32_t packed = 0;
         for (int i = 0; i < kApprovalNotes; i++) packed |= (uint32_t)(notes[i] % 12) << (8 * i);
         approvalNotes_.store(packed, std::memory_order_relaxed);
         approvalUntilUs_.store(nowUs() + (int64_t)forMs * 1000, std::memory_order_relaxed);
+        approver_.store((uint8_t)approver, std::memory_order_relaxed);
         approvalSerial_.store(serial, std::memory_order_relaxed);
         approval_.store((uint8_t)PortalApproval::Pending, std::memory_order_release);
     }
@@ -81,11 +82,12 @@ public:
     }
     uint8_t approvalSerial() const { return approvalSerial_.load(std::memory_order_relaxed); }
 
-    bool approvalTakes(uint8_t type, uint8_t channel, uint8_t number, uint8_t velocity, uint8_t approvePad) {
+    bool approvalTakes(uint8_t type, uint8_t channel, uint8_t number, uint8_t velocity, uint8_t approvePad, PortalApprover from) {
         const bool pressed = type == 0x90 && velocity > 0;
         const bool released = type == 0x80 || (type == 0x90 && velocity == 0);
         if (channel == 0 && number == approvePad && released && swallowRelease_) { swallowRelease_ = false; return true; }
         if (!pressed || approval() != PortalApproval::Pending) return false;
+        if (from != PortalApprover::Hand && approver_.load(std::memory_order_relaxed) == (uint8_t)PortalApprover::Hand) return false;
         if (channel == 0 && number == approvePad) {
             swallowRelease_ = true;
             approval_.store((uint8_t)PortalApproval::Approved, std::memory_order_release);
@@ -194,6 +196,7 @@ private:
     std::atomic<uint32_t> approvalNotes_{0};
     std::atomic<int64_t> approvalUntilUs_{0};
     std::atomic<uint8_t> approvalSerial_{0};
+    std::atomic<uint8_t> approver_{(uint8_t)PortalApprover::PageOrHand};
     std::atomic<uint8_t> approval_{(uint8_t)PortalApproval::None};
     std::shared_ptr<const UserMap> map_;
     std::atomic<uint32_t> mapSerial_{0};

@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2];
 if (!out) { console.error('usage: node web/build.mjs <out>'); process.exit(2); }
 
-const MODULES = ['wire', 'clock', 'link', 'dom', 'catalog', 'surface', 'blocks', 'play', 'status', 'setup', 'library', 'mapping', 'access', 'welcome', 'main'];
+const MODULES = ['wire', 'sealed', 'clock', 'link', 'dom', 'catalog', 'surface', 'blocks', 'play', 'status', 'setup', 'library', 'mapping', 'access', 'welcome', 'main'];
 const IMPORT = /^import .*;\n/gm;
 const EXPORT = /^export /gm;
 

@@ -18,7 +18,7 @@ Nothing has to detect a power-on: the loops' journal lives in `/dev/shm/aloop-po
 
 ## On the boot card: carries over
 
-A board booted from the network has no boot card. It keeps the page's settings, learned controls, layouts and Bluetooth pairings on the USB drive instead (below), and forgets the rest: browsers pair again and the remote token is a new one after every power-off.
+A board booted from the network has no boot card. It keeps the page's settings, learned controls, layouts and Bluetooth pairings on the USB drive instead (below), and forgets the rest: browsers pair again, the remote token is a new one and the password is mc420 after every power-off.
 
 The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1` that holds an MC-420 image, else any other `/media/mmcblk*`, `/media/sd*` or `/media/nvme*` that does.
 
@@ -31,6 +31,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | Page layouts | `aloop-portal/layouts.json` | the page | offered to browsers | device setup, keep |
 | Paired browsers | `aloop-portal/access.conf` | the page | still paired | pairing, keep |
 | Remote token | `aloop-portal/remote-token` | the portal | published again as `/run/aloop/remote-token` | pairing, keep |
+| Device password | `aloop-portal/password`, a salted hash; missing while it is mc420 | the page | `aloop-portal restore` puts it into `/etc/shadow` | device setup, keep |
 | Bluetooth pairings | `aloop-ble-midi.conf` | aloop | read at start; the keyboards reconnect | pairing, keep |
 | Sound card choice | `audio-setup.txt`, `audio.txt` | the page, `audio-setup.sh` | picks the card, its mixer levels and its overlay | device setup, keep |
 | Factory kits | `factory-kits/` (looked for in `/media/mmcblk*/factory-kits`, `/media/sd*/factory-kits`, `/media/nvme*/factory-kits`) | the image, and the page when a kit is edited there | offered on their buttons; none is loaded into the keys | part of the base |

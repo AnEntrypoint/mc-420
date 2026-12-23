@@ -4,6 +4,7 @@
 #include "http.h"
 #include "portal/keys_take.h"
 #include "portal/portal_frame.h"
+#include "sealed.h"
 #include "store.h"
 
 #include <netinet/in.h>
@@ -26,6 +27,7 @@ namespace portal {
 
 using aloop::JsonValue;
 using aloop::PortalApproval;
+using aloop::PortalApprover;
 using aloop::PortalFrame;
 using aloop::PortalOp;
 
@@ -49,6 +51,7 @@ struct Session {
     Connection* link = nullptr;
     std::string nonce = randomHex(16);
     std::string browser;
+    std::unique_ptr<SealedBox> passwordBox;
     bool visible = false;
     bool monitor = false;
     bool haveMirror = false;
@@ -120,6 +123,8 @@ private:
     static constexpr int64_t kQuietAfterUs = 3000000;
     static constexpr int64_t kApprovalMs = 60000;
     static constexpr int64_t kTicketUs = 60000000;
+    static constexpr int64_t kLongestGuessWaitS = 300;
+    static constexpr const char* kTakeRuns = "a take is being recorded. Change the password when it has ended";
     static constexpr double kSteadyAnchorUs = 250.0;
 
     void watchFd(int fd, uint32_t events, int op) {
@@ -570,6 +575,9 @@ private:
             { "access.list", false, &Server::callAccessList },
             { "access.token.new", false, &Server::callAccessNewToken },
             { "access.revoke", false, &Server::callAccessRevoke },
+            { "password.begin", false, &Server::callPasswordBegin },
+            { "password.set", false, &Server::callPasswordSet },
+            { "password.reset", false, &Server::callPasswordReset },
             { "settings.get", false, &Server::callSettingsGet },
             { "settings.set", false, &Server::callSettingsSet },
             { "sound.restart", false, &Server::callSoundRestart },
@@ -624,29 +632,40 @@ private:
         answer(true, "{\"name\":" + jsonText(row->second[1]) + ",\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
-    struct Pairing { int session = -1; uint8_t serial = 0; std::string name; Answer answer; };
+    struct Pairing { int session = -1; uint8_t serial = 0; std::function<void(Session&)> approved; Answer answer; };
 
     void cancelPairing() {
         if (pairing_.session < 0) return;
-        pairing_ = Pairing{ -1, pairing_.serial, "", {} };
+        pairing_ = Pairing{ -1, pairing_.serial, {}, {} };
         ask({ (uint8_t)PortalOp::CancelApproval });
     }
 
     void callPair(Session& s, const JsonValue& p, const Answer& answer) {
-        if (!online_) return answer(false, "the instrument is not answering yet");
-        if (pairing_.session >= 0 && pairing_.session != s.link->fd()) return answer(false, "another browser is asking right now");
+        if (approvalIsBusy(s, answer)) return;
         std::string name = trimmed(p["name"].str).substr(0, 60);
         std::replace_if(name.begin(), name.end(), [](unsigned char c) { return c < 0x20; }, ' ');
         if (name.empty()) name = "Browser";
         if (last_.controllers == 0 && documents_.access().empty()) return admit(s, name, answer);
+        askForApproval(s, PortalApprover::PageOrHand, [this, name, answer](Session& approved) { admit(approved, name, answer); }, answer);
+    }
+
+    bool approvalIsBusy(const Session& s, const Answer& answer) const {
+        if (!online_) { answer(false, "the instrument is not answering yet"); return true; }
+        if (pairing_.session < 0 || pairing_.session == s.link->fd()) return false;
+        answer(false, "another browser is asking right now");
+        return true;
+    }
+
+    void askForApproval(Session& s, PortalApprover approver, std::function<void(Session&)> approved, const Answer& answer) {
         uint8_t notes[3] = {};
         const std::string raw = rawOfHex(randomHex(3));
         for (int i = 0; i < 3; i++) notes[i] = (uint8_t)((unsigned char)raw[(size_t)i] % 12);
         const uint8_t serial = (uint8_t)(pairing_.serial + 1);
-        pairing_ = Pairing{ s.link->fd(), serial, name, answer };
+        pairing_ = Pairing{ s.link->fd(), serial, std::move(approved), answer };
         std::string request{ (char)PortalOp::AskApproval, (char)serial, (char)notes[0], (char)notes[1], (char)notes[2] };
         const uint32_t forMs = (uint32_t)kApprovalMs;
         request.append((const char*)&forMs, sizeof forMs);
+        request += (char)approver;
         askRaw(request);
         tell(s, "{\"ev\":\"approve\",\"notes\":[" + std::to_string(notes[0]) + "," + std::to_string(notes[1]) + "," + std::to_string(notes[2]) + "],\"seconds\":" + std::to_string(kApprovalMs / 1000) + "}");
     }
@@ -672,7 +691,7 @@ private:
         cancelPairing();
         const auto it = sessions_.find(done.session);
         if (it == sessions_.end()) return;
-        if (state == PortalApproval::Approved) admit(it->second, done.name, done.answer);
+        if (state == PortalApproval::Approved) done.approved(it->second);
         else done.answer(false, "nobody approved it in time");
     }
 
@@ -711,7 +730,78 @@ private:
         for (const auto& [id, row] : browsers())
             out += (out.empty() ? "" : ",") + std::string("{\"id\":") + jsonText(id) + ",\"name\":" + jsonText(row[1]) + ",\"me\":" + (id == s.browser ? "true" : "false") + "}";
         static constexpr const char* kSetBy[] = { "device", "owner", "off" };
-        answer(true, "{\"browsers\":[" + out + "],\"remoteToken\":" + jsonText(documents_.remoteToken()) + ",\"remoteTokenSetBy\":\"" + kSetBy[(int)documents_.remoteTokenChoice().kind] + "\"}");
+        answer(true, "{\"browsers\":[" + out + "],\"remoteToken\":" + jsonText(documents_.remoteToken()) + ",\"remoteTokenSetBy\":\"" + kSetBy[(int)documents_.remoteTokenChoice().kind] + "\",\"password\":{\"isDefault\":"
+                     + (documents_.rootHash() == aloop::kPublishedRootHash ? "true" : "false") + ",\"lasts\":" + (documents_.passwordLasts() ? "true" : "false") + "}}");
+    }
+
+    bool takeRuns() const {
+        return online_ && std::any_of(std::begin(last_.looper), std::end(last_.looper), [](const aloop::PortalLooper& l) { return l.state & aloop::kPortalLoopRecording; });
+    }
+
+    bool passwordMustWait(const Answer& answer) {
+        const int64_t waitUs = guessAgainUs_ - monotonicUs();
+        if (passwordBusy_) answer(false, "the password is being changed right now");
+        else if (waitUs > 0) answer(false, "too many wrong passwords. Try again in " + std::to_string((waitUs + 999999) / 1000000) + " s");
+        else return false;
+        return true;
+    }
+
+    void callPasswordBegin(Session& s, const JsonValue&, const Answer& answer) {
+        s.passwordBox = std::make_unique<SealedBox>();
+        answer(true, "{\"key\":" + jsonText(s.passwordBox->shown()) + "}");
+    }
+
+    void callPasswordSet(Session& s, const JsonValue& p, const Answer& answer) {
+        const std::unique_ptr<SealedBox> box = std::move(s.passwordBox);
+        if (passwordMustWait(answer)) return;
+        const auto rows = browsers();
+        const auto row = rows.find(s.browser);
+        std::string text;
+        if (!box || row == rows.end() || !box->open(row->second[0], p["key"].str, p["box"].str, text)) return answer(false, "the password did not arrive whole. Try again");
+        const size_t split = text.find('\n');
+        if (split == std::string::npos) return answer(false, "the current password is missing");
+        const std::string current = text.substr(0, split), next = text.substr(split + 1), reason = aloop::whyNotAPassword(next);
+        if (!reason.empty()) return answer(false, reason);
+        askFrame();
+        passwordBusy_ = true;
+        const auto hash = std::make_shared<std::string>();
+        jobs_.run([current, next, before = documents_.rootHash(), hash] {
+            if (current.size() <= aloop::kMostPasswordBytes && aloop::opensRootHash(current, before)) *hash = aloop::rootHashOf(next, randomHex(8));
+        }, [this, hash, answer] {
+            passwordBusy_ = false;
+            if (hash->empty()) return refuseGuess(answer);
+            wrongGuesses_ = 0;
+            if (takeRuns()) return answer(false, kTakeRuns);
+            passwordBusy_ = true;
+            documents_.putPassword(*hash, [this, answer](bool good) { passwordChanged(good, answer); });
+        });
+    }
+
+    void refuseGuess(const Answer& answer) {
+        const int64_t seconds = std::min<int64_t>(int64_t{1} << std::min(wrongGuesses_++, 20), kLongestGuessWaitS);
+        guessAgainUs_ = monotonicUs() + seconds * 1000000;
+        answer(false, "that is not the current password. Try again in " + std::to_string(seconds) + " s");
+    }
+
+    void passwordChanged(bool good, const Answer& answer) {
+        passwordBusy_ = false;
+        if (!good) return answer(false, "the card could not be written, so the password is the same as before");
+        answer(true, "");
+        tellPaired("{\"ev\":\"access\"}");
+    }
+
+    void callPasswordReset(Session& s, const JsonValue&, const Answer& answer) {
+        if (approvalIsBusy(s, answer)) return;
+        if (last_.controllers == 0) return answer(false, "connect a controller to the MC-420 first: the reset is approved there by hand");
+        if (passwordBusy_) return answer(false, "the password is being changed right now");
+        askForApproval(s, PortalApprover::Hand, [this, answer](Session&) {
+            if (passwordBusy_) return answer(false, "the password is being changed right now");
+            if (takeRuns()) return answer(false, kTakeRuns);
+            wrongGuesses_ = 0;
+            guessAgainUs_ = 0;
+            passwordBusy_ = true;
+            documents_.resetPassword([this, answer](bool good) { passwordChanged(good, answer); });
+        }, answer);
     }
 
     void callAccessNewToken(Session&, const JsonValue&, const Answer& answer) {
@@ -1134,6 +1224,9 @@ private:
     std::map<std::string, Ticket> tickets_;
     std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_;
     Pairing pairing_;
+    bool passwordBusy_ = false;
+    int wrongGuesses_ = 0;
+    int64_t guessAgainUs_ = 0;
     uint8_t holders_[kMidiKeys] = {};
     int sustainHolders_ = 0;
     PortalFrame last_{};

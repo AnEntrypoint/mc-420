@@ -2,6 +2,7 @@
 
 #include "bytes.h"
 #include "storage/boot_media.h"
+#include "storage/device_password.h"
 #include "storage/performance_files.h"
 #include "storage/remote_token.h"
 
@@ -252,6 +253,8 @@ public:
     static void restoreAtBoot(const Places& places) {
         const std::string media = places.mediaDir();
         if (media.empty()) return;
+        const std::string password = passwordOnCard(media);
+        if (!password.empty() && !useRootHash(places, password)) fprintf(stderr, "[portal] the device password of the card could not be put in place\n");
         std::string settings, map, conf;
         if (aloop::readTextFile(media + "/aloop-portal/settings.conf", settings) && aloop::readTextFile(places.etc + "/aloop.conf", conf))
             writeFileWhole(places.etc + "/aloop.conf", applied(settings, conf));
@@ -283,6 +286,25 @@ public:
         if (!publishRemoteToken(token)) return false;
         keepRemoteToken(token, std::move(done));
         return true;
+    }
+
+    std::string rootHash() const {
+        std::string shadow;
+        aloop::readTextFile(places_.etc + "/shadow", shadow);
+        return aloop::rootHashIn(shadow);
+    }
+    bool passwordLasts() const { return !places_.mediaDir().empty(); }
+
+    void putPassword(const std::string& hash, std::function<void(bool)> done) {
+        changePassword(hash, [hash](const std::string& media) {
+            mkdir((media + "/aloop-portal").c_str(), 0700);
+            return writeFileWhole(media + kPasswordFile, hash + "\n", 0600, true);
+        }, std::move(done));
+    }
+    void resetPassword(std::function<void(bool)> done) {
+        changePassword(aloop::kPublishedRootHash, [](const std::string& media) {
+            return gone(media + kPasswordFile + ".new") && gone(media + kPasswordFile);
+        }, std::move(done));
     }
 
     bool keepsAcrossPower() const { return !places_.mediaDir().empty() || !places_.driveDir().empty(); }
@@ -394,7 +416,40 @@ public:
 
 private:
     static constexpr const char* kDriveFiles[] = { "settings.conf", "layouts.json", "midimap.conf" };
-    static constexpr const char* kSecretFiles[] = { "access.conf", "remote-token" };
+    static constexpr const char* kSecretFiles[] = { "access.conf", "remote-token", "password" };
+    static constexpr const char* kPasswordFile = "/aloop-portal/password";
+
+    static bool gone(const std::string& path) { return unlink(path.c_str()) == 0 || errno == ENOENT; }
+
+    static std::string passwordOnCard(const std::string& media) {
+        for (const char* const suffix : { "", ".new" }) {
+            std::string text;
+            if (aloop::readTextFile(media + kPasswordFile + suffix, text) && !text.empty() && text.back() == '\n' && aloop::isRootHash(trimmed(text))) return trimmed(text);
+        }
+        return {};
+    }
+
+    static bool useRootHash(const Places& places, const std::string& hash) {
+        std::string shadow;
+        aloop::readTextFile(places.etc + "/shadow", shadow);
+        return writeFileWhole(places.etc + "/shadow", aloop::withRootHash(shadow, hash), 0640);
+    }
+
+    void changePassword(const std::string& hash, std::function<bool(const std::string& media)> keepIt, std::function<void(bool)> done) {
+        const auto good = std::make_shared<std::atomic<bool>>(false);
+        jobs_.run([places = places_, before = rootHash(), hash, keepIt = std::move(keepIt), good] {
+            if (!useRootHash(places, hash)) return;
+            const std::string media = places.mediaDir();
+            bool kept = media.empty();
+            if (!kept) {
+                WritableMedia card(media);
+                kept = card.ready() && keepIt(media);
+                if (kept) aloop::syncFolder(media + "/aloop-portal");
+            }
+            if (!kept && !before.empty()) useRootHash(places, before);
+            good->store(kept);
+        }, [good, done = std::move(done)] { done(good->load()); });
+    }
 
     static bool goesToTheDrive(const std::string& name) {
         for (const char* const allowed : kDriveFiles) if (name == allowed) return true;

@@ -154,7 +154,9 @@ private:
                 std::memcpy(notes, bytes + 2, sizeof notes);
                 uint32_t forMs = 0;
                 std::memcpy(&forMs, bytes + 2 + sizeof notes, sizeof forMs);
-                surface.askApproval(bytes[1], notes, forMs);
+                const size_t approverAt = 2 + sizeof notes + sizeof forMs;
+                const bool handOnly = size > approverAt && bytes[approverAt] == (uint8_t)PortalApprover::Hand;
+                surface.askApproval(bytes[1], notes, forMs, handOnly ? PortalApprover::Hand : PortalApprover::PageOrHand);
                 wakeSurface();
                 return;
             }

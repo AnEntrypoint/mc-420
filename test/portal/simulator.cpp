@@ -34,6 +34,7 @@ bool g_shift = false, g_sustain = false;
 int g_bank = 0;
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
 std::atomic<bool> g_keep{true};
+std::atomic<bool> g_handOnApprovePad{false};
 std::atomic<uint32_t> g_messages{0};
 
 double beatAt(double us) { return us * kBpm / 60e6; }
@@ -145,7 +146,7 @@ void surfaceThread() {
             const uint8_t type = c.bytes[0] & 0xF0, channel = c.bytes[0] & 15;
             MidiMsg mapped[2];
             s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
-            if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad)) return;
+            if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand)) return;
             const bool on = type == 0x90 && c.bytes[2];
             if (type == 0xB0 && c.bytes[1] == 64) g_sustain = c.bytes[2] >= 64;
             else if (aloop::isKeysTakeKey(channel, c.bytes[1])) {
@@ -155,6 +156,8 @@ void surfaceThread() {
             else if (channel == 0 && on) press(c.bytes[1]);
             else if (channel == 0 && c.bytes[1] == kShift) g_shift = false;
         });
+        if (g_handOnApprovePad.exchange(false))
+            for (const uint8_t type : { (uint8_t)0x90, (uint8_t)0x80 }) s.approvalTakes(type, 0, kApprovePad, type == 0x90 ? 127 : 0, kApprovePad, PortalApprover::Hand);
         for (int n = 0; n < 40; n++) {
             const int lp = looperOfPad(n);
             const Loop* l = lp >= 0 ? &g_loop[lp] : nullptr;
@@ -173,6 +176,7 @@ int main(int argc, char** argv) {
     const int statusPort = argc > 2 ? atoi(argv[2]) : 14445;
     signal(SIGTERM, [](int) { g_keep = false; });
     signal(SIGINT, [](int) { g_keep = false; });
+    signal(SIGUSR1, [](int) { g_handOnApprovePad = true; });
     for (int i : { 0, 1, 4, 9 }) { g_loop[i].content = g_loop[i].playing = true; g_loop[i].beats = i == 4 ? 8 : i == 9 ? 16 : 4; }
     g_loop[5].content = true;
     aloop::AudioThread audio;

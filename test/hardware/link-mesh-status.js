@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const dgram = require('dgram');
-const readPiPassword = require('../../tools/pi-window/pi-password');
+const { rootLogin } = require('../../tools/pi-window/pi-password');
 
 const ESP_STATUS_PORT = 20813;
 
@@ -66,7 +66,7 @@ function queryAloop(host, timeoutMs) {
       });
     });
     c.on('error', (e) => { clearTimeout(timer); finish({ error: e.message }); });
-    c.connect({ host, port: 22, username: 'root', password: readPiPassword(), readyTimeout: timeoutMs });
+    c.connect({ host, port: 22, ...rootLogin(), readyTimeout: timeoutMs });
   });
 }
 

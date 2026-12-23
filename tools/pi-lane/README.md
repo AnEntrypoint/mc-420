@@ -51,7 +51,7 @@ The Pi lane measures each build the netboot server serves on the Pi it boots, an
 
 `<work>/config.json` (default `.gm/pi-lane/config.json`, or `--config=`) overrides the defaults in `lane.js`. `lane.example.json` shows the usual keys.
 
-The GitHub token comes from `PI_LANE_TOKEN`, `GITHUB_TOKEN` or `ALOOP_GITHUB_TOKEN`, or from `tokenFile`, which must be mode 600. The token is never taken from argv. The ssh password comes from `ALOOP_PI_PASSWORD_FILE`, which must also be mode 600. The device's remote token comes from `rebootTokenFile`, else `PI_TOKEN`, else over ssh from the device itself, which makes its own; `node tools/pi-lane/device-token.js --host=<ip> -- <command>` runs any other tool with it as `PI_TOKEN`.
+The GitHub token comes from `PI_LANE_TOKEN`, `GITHUB_TOKEN` or `ALOOP_GITHUB_TOKEN`, or from `tokenFile`, which must be mode 600. The token is never taken from argv. The ssh password comes from `ALOOP_PI_PASSWORD_FILE`, which must also be mode 600; when the device refuses it, mc420 is tried, the password every device comes with. The device's remote token comes from `rebootTokenFile`, else `PI_TOKEN`, else over ssh from the device itself, which makes its own; `node tools/pi-lane/device-token.js --host=<ip> -- <command>` runs any other tool with it as `PI_TOKEN`.
 
 ## Commands
 

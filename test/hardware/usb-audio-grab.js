@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require('fs');
-const readPiPassword = require('../../tools/pi-window/pi-password');
+const { rootLogin } = require('../../tools/pi-window/pi-password');
 const path = require('path');
 const { Client } = require('ssh2');
 
@@ -22,7 +22,7 @@ function connect() {
     const conn = new Client();
     conn.on('ready', () => resolve(conn));
     conn.on('error', reject);
-    conn.connect({ host: HOST, username: 'root', password: readPiPassword(), readyTimeout: 20000 });
+    conn.connect({ host: HOST, ...rootLogin(), readyTimeout: 20000 });
   });
 }
 

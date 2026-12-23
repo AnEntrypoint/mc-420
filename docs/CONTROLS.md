@@ -473,7 +473,7 @@ row 1  progress          gate pad: cancel
 
 **A keyboard that does not say it sends MIDI** is never taken by itself. On the portal page press Pair a keyboard: such devices appear by name after a few seconds (up to twelve). Choose yours.
 
-**A browser asking to pair with the portal** makes the gate pad blink green: a press approves it.
+**A browser asking to pair with the portal** makes the gate pad blink green: a press approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a press on the device counts there.
 
 **In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 
