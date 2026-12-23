@@ -173,6 +173,7 @@ bash tools/sound-ledger/check-fetch.sh "$T/fetch"
     "g++ -std=c++17 -O1 -Wall -Wextra -Werror -c src/dsp/sample_pool.cpp -o \"$T/sample_pool.o\"")
   aloop_check("Loops survive SIGKILL, a torn or corrupt journal falls back, a resize re-creates, a live owner keeps the file, unset keeps today's pool (ASan and UBSan)"
     "sh test/pool-restart/run.sh")
+  aloop_check("Every power-on gives the same base state from stores full of leftovers, and only a crash brings the loops back (ASan and UBSan)" "sh test/base-state/run.sh")
   add_library(testfx MODULE ${ALOOP_REPO}/test/lv2-inplace/testfx.cpp)
   target_compile_options(testfx PRIVATE -std=c++17 -O2)
   set_target_properties(testfx PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lv2/testfx.lv2)

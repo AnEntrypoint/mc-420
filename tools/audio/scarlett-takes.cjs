@@ -10,7 +10,7 @@ const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v === undefined ? '1' : v];
 }));
 if (!opts.out || !['clicks', 'probes', 'radio'].includes(opts.mode)) {
-  console.error('usage: node tools/audio/scarlett-takes.cjs --out=<dir> --mode=clicks|probes|radio [--host=192.168.137.132] [--level=45] [--probe=40] [--rounds=8] [--radio-off="<command that takes the seconds>"]');
+  console.error('usage: node tools/audio/scarlett-takes.cjs --out=<dir> --mode=clicks|probes|radio [--host=192.168.137.132] [--level=45] [--probe=40] [--rounds=8] [--radio-off="<command that takes the seconds>"] [--seconds=5,30]');
   process.exit(2);
 }
 const host = opts.host || '192.168.137.132';
@@ -21,7 +21,7 @@ const PROBE_NOTE = 97;
 const SYNTH_CONTOUR_CC = 57;
 const SYNTH_SPACE_CC = 53;
 const CHORDS = [[48, 55, 64], [52, 59], [60, 67], [57, 69]];
-const RADIO_OFF_SECONDS = [5, 30];
+const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -93,7 +93,7 @@ const RADIO_OFF_SECONDS = [5, 30];
     }
     if (opts.mode === 'probes') await synthOn();
     if (opts.mode !== 'radio') await probes(Number(opts.probe || 40));
-    if (opts.mode === 'radio') for (const seconds of RADIO_OFF_SECONDS) {
+    if (opts.mode === 'radio') for (const seconds of radioOffSeconds) {
       const armed = Date.now();
       await act('arm', () => rig.startLoop(0));
       await sleep(3000);

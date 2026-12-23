@@ -1,0 +1,300 @@
+#include "store.h"
+
+#include "../../src/control/apc_leds.h"
+#include "../../src/control/grid_dispatch.h"
+#include "../../src/control/looper_commands.h"
+#include "../../src/dsp/audio_thread.h"
+#include "../../src/dsp/loop_journal.h"
+#include "../../src/dsp/surge_synth.h"
+#include "../../src/host/lv2_host.h"
+#include "../../src/link/link_bridge.h"
+#include "../../src/storage/performance_store.h"
+
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <vector>
+
+using namespace aloop;
+namespace fs = std::filesystem;
+
+namespace { std::string g_pluggedInDrive; }
+
+extern "C" int __real_stat(const char* path, struct stat* found);
+extern "C" int __wrap_stat(const char* path, struct stat* found) {
+    const int result = __real_stat(path, found);
+    if (result == 0 && g_pluggedInDrive == path) found->st_dev ^= 1;
+    return result;
+}
+
+namespace {
+int failures = 0;
+int looksForALoad = 0;
+PerformanceStore* g_store = nullptr;
+
+void check(bool ok, const std::string& what) {
+    std::printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+    if (!ok) failures++;
+}
+}
+
+namespace aloop {
+int activeSampleRate() { return 48000; }
+PerformanceStore* AudioThread::performances() { return g_store; }
+int AudioThread::blockSizeSamples() const { return 64; }
+AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return {}; }
+Sampler* AudioThread::sampler() const { return nullptr; }
+SurgeSynth* AudioThread::synth() const { return nullptr; }
+Lv2Host* AudioThread::homeFx() const { return nullptr; }
+void LinkBridge::imposeTempo(double) {}
+void LinkBridge::resetTempoAuthority() {}
+void LinkBridge::setLocalTransportPlaying(bool) {}
+LinkBridge::BeatNow LinkBridge::beatNow() const { return {}; }
+LinkSnapshot LinkBridge::audioRead() const { return {}; }
+Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string&) const { return {}; }
+}
+
+namespace {
+constexpr int kRate = 48000;
+constexpr int kFrames = 128;
+constexpr double kLoopFrames = 24000.0;
+constexpr size_t kPoolBytes = (size_t)256 * SamplePool::kChunkSamples * sizeof(float);
+constexpr int kSavedButton = 3;
+constexpr int kMostBlocks = 20000;
+
+void put(const fs::path& path, const std::string& text) {
+    fs::create_directories(path.parent_path());
+    check(portal::writeFileWhole(path.string(), text), "leftover written: " + path.filename().string());
+}
+
+std::string textOf(const fs::path& path) {
+    std::string text;
+    readTextFile(path.string(), text);
+    return text;
+}
+
+struct Machine {
+    fs::path root, drive;
+    portal::Places places;
+    std::string imageConf = textOf("config/aloop.conf");
+
+    explicit Machine(const fs::path& scratch) : root(scratch), drive(scratch / "usb") {
+        g_pluggedInDrive = drive.string();
+        places.etc = (root / "etc").string();
+        places.run = (root / "run").string();
+        places.drive = drive.string();
+        places.bootMedia = { (root / "card").string() };
+        fs::create_directories(root / "card");
+        put(root / "card/audio-setup.txt", "usb\n");
+    }
+    void powerOn() {
+        fs::remove_all(places.etc);
+        fs::remove_all(places.run);
+        fs::create_directories(places.etc);
+        fs::create_directories(places.run);
+        portal::writeFileWhole(places.etc + "/aloop.conf", imageConf);
+        portal::Documents::restoreAtBoot(places);
+    }
+    portal::Conf conf() const { return portal::Conf(textOf(places.etc + "/aloop.conf")); }
+};
+
+void finish(portal::Jobs& jobs) {
+    while (!jobs.idle()) {
+        pollfd done{ jobs.fd(), POLLIN, 0 };
+        poll(&done, 1, 1000);
+        jobs.collect();
+    }
+}
+
+void settingsKeepOnlyDeviceSetup(Machine& m) {
+    m.powerOn();
+    const std::map<std::string, std::string> sections = {
+        { "latency_trim_samples", "audio" }, { "disable_core3_lv2", "effects" }, { "debug_tap_seconds", "storage" } };
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        check(page.putSettings({ { "latency_trim_samples", "17" }, { "disable_core3_lv2", "1" }, { "debug_tap_seconds", "40" } }, sections), "last night the page wrote a device setting and two test settings");
+        page.putMidimap("Some Keys|cc 0 21 cc 0 48 direct\n");
+        finish(jobs);
+    }
+    check(m.conf().get("disable_core3_lv2") == "1", "until the power goes, the effects bypass holds");
+    {
+        portal::Jobs jobs;
+        portal::Documents page(m.places, jobs);
+        check(portal::Documents::overrides(page.settings()).count("disable_core3_lv2") == 1, "a page server that restarts still shows the bypass as changed");
+        check(page.putSettings({ { "disable_core3_lv2", "" } }, sections) && !m.conf().has("disable_core3_lv2"), "and can still put it back to its default");
+        check(page.putSettings({ { "disable_core3_lv2", "1" } }, sections), "the bypass is on when the power goes");
+        finish(jobs);
+    }
+    m.powerOn();
+    check(textOf(m.root / "card/aloop-portal/settings.conf").find("disable_core3_lv2") != std::string::npos, "the card still names the bypass");
+    check(m.conf().get("latency_trim_samples") == "17", "power-on: the device setting is applied");
+    check(textOf(m.places.etc + "/aloop-midimap.conf").find("Some Keys") == 0, "power-on: the learned map is back");
+    check(!m.conf().has("disable_core3_lv2"), "power-on: the effects are not bypassed");
+    check(!m.conf().has("debug_tap_seconds"), "power-on: the debug tap is off");
+    portal::Jobs jobs;
+    portal::Documents page(m.places, jobs);
+    const auto shown = portal::Documents::overrides(page.settings());
+    check(shown.count("latency_trim_samples") == 1 && shown.count("disable_core3_lv2") == 0 && shown.count("debug_tap_seconds") == 0, "power-on: the page shows only the device setting as changed");
+    finish(jobs);
+}
+
+void gridStartsAtBase(const Machine& m) {
+    const fs::path saved = m.drive / kPerformancesFolder;
+    put(saved / "20261222-2300-0001/performance.json", "{\"format\": 2, \"order\": 1, \"button\": " + std::to_string(kSavedButton) + ", \"bpm\": 133, \"beats\": 16, \"loops\": [], \"buttons\": []}\n");
+    put(saved / ".trash-20261222-2200-0001/performance.json", "{\"format\": 2, \"order\": 0, \"button\": 5}\n");
+    put(saved / ".saving-20261222-2330-0002/performance.json", "{\"format\": 2, \"order\": 2, \"button\": 6}\n");
+
+    PerformanceStore store(m.drive.string(), kRate);
+    g_store = &store;
+    auto params = std::make_unique<ParamStore>();
+    ApcGrid::bindAll(*params);
+    auto grid = std::make_unique<ApcGrid>();
+    AudioThread audio;
+    float silent[kLooperCount] = {};
+    store.refreshList();
+    for (unsigned ms = 1000; ms < 6000 && store.savedButtons() == 0; ms += 10) usleep(1000);
+    for (unsigned ms = 6000; ms < 16000; ms += 10) {
+        grid->pollHolds(ms, GridTelemetry{ silent, silent, silent, 0.0f }, *params, nullptr, &audio);
+        if (store.loadState() != PerformanceLoad::Idle || grid->loadingPerformance() >= 0) looksForALoad++;
+    }
+    check(store.savedButtons() == 1u << kSavedButton, "power-on: the stored performance waits on its button, the deleted and the unfinished one do not");
+    check(looksForALoad == 0, "power-on: ten seconds pass and nothing loads by itself");
+
+    LooperCommand command;
+    int commands = 0;
+    while (looperCommands().pop(command)) commands++;
+    check(commands == 0, "power-on: the loops get no command");
+    bool noLoops = true;
+    for (int lp = 0; lp < kLooperCount; lp++) noLoops = noLoops && !grid->looperHasContent(lp);
+    check(noLoops && grid->isEmpty(), "power-on: no loops");
+    check(grid->allLoopsVolume() == 1.0f, "power-on: the loops' common volume is full");
+    check(!grid->undoAvailable(), "power-on: there is nothing to undo");
+    check(grid->activeBank() == FxBank::Dub, "power-on: the bank is Dub");
+    check(!grid->synthEngaged() && !grid->synthKnobs(), "power-on: the synth is off");
+    check(!grid->liveEngaged() && !grid->shiftHeld() && !grid->drumRecordMode(), "power-on: no key mode is held over");
+
+    const struct { const char* name; float value; } base[] = {
+        { "cmd/sustain_latch", 1.0f }, { "cmd/input1_recordable", 1.0f }, { "cmd/input2_recordable", 1.0f }, { "cmd/quant_all_beats", 0.0f },
+        { "cmd/fx_bank", 0.0f }, { "cmd/master_len", 0.0f }, { "cmd/recorded_beats", 0.0f }, { "cmd/halfspeed", 0.0f }, { "cmd/doublespeed", 0.0f },
+        { "fx/reverb", 0.0f }, { "fx/delay", 0.0f }, { "fx/hp", 0.0f }, { "fx/lp", 1.0f }, { "fx/lpres", 0.0f }, { "fx/pitch", 0.0f },
+        { "fx/formant", 0.0f }, { "fx/monitorfold", 0.0f }, { "fx/microrepeat_div", 0.0f }, { "fx/pitchbend_engaged", 0.0f },
+        { "fx/shuffle/mode", 0.0f }, { "fx/gate/mode", 0.0f }, { "fx/dubgate/amt", 0.0f }, { "fx/dublfo/depth", 0.0f } };
+    for (const auto& b : base) check(params->getBySlot(params->getSlot(b.name), -1.0f) == b.value, std::string("power-on: ") + b.name + " is at its base value");
+    g_store = nullptr;
+}
+
+struct Zones {
+    std::map<std::string, float*> at;
+    std::string box;
+    void openVerticalBox(const char* label) { box = label; }
+    void closeBox() {}
+    void add(const char* label, float* zone) { at[box + "/" + label] = zone; }
+    void addButton(const char* label, float* zone) { add(label, zone); }
+    void addCheckButton(const char* label, float* zone) { add(label, zone); }
+    void addHorizontalSlider(const char* label, float* zone, float, float, float, float) { add(label, zone); }
+    void addHorizontalBargraph(const char* label, float* zone, float, float) { add(label, zone); }
+};
+
+template <class Body> int inChild(Body body) {
+    std::fflush(stdout);
+    const pid_t child = fork();
+    if (child == 0) {
+        failures = 0;
+        body();
+        std::fflush(stdout);
+        _exit(failures ? 1 : 0);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    return status;
+}
+
+void playUntilKilled(const std::string& poolFile) {
+    setenv(SamplePool::kSharedPathVariable, poolFile.c_str(), 1);
+    SamplePool pool;
+    pool.init(kPoolBytes);
+    LoopJournal journal(pool, kRate);
+    journal.recover();
+    journal.start();
+    LoopEngine engine(&pool);
+    Zones zones;
+    engine.buildUserInterface(&zones);
+    std::vector<float> in(kFrames, 0.25f), sum(kFrames), solo[LoopEngine::kLoopers];
+    std::vector<double> phase(kFrames);
+    float* solos[LoopEngine::kLoopers];
+    for (int lp = 0; lp < LoopEngine::kLoopers; lp++) { solo[lp].resize(kFrames); solos[lp] = solo[lp].data(); }
+    double at = 0.0;
+    uint64_t publishedWhenSettled = 0;
+    const int finishBlock = (int)kLoopFrames / kFrames - 4;
+    for (int b = 0; b < kMostBlocks; b++) {
+        *zones.at.at("looper 0/rec") = b < finishBlock ? 1.0f : 0.0f;
+        *zones.at.at("looper 0/finishtarget") = (float)kLoopFrames;
+        *zones.at.at("looper 0/finishreq") = b == finishBlock ? 1.0f : 0.0f;
+        *zones.at.at("looper 0/play") = 1.0f;
+        for (double& p : phase) { p = at; at = std::fmod(at + 1.0, kLoopFrames); }
+        const LoopEngine::Inputs inputs{ in.data(), phase.data(), 0.0f, 1.0f, 1.0f, (float)kLoopFrames, 0.0f, 1.0f, 0.0f };
+        engine.compute(kFrames, inputs, sum.data(), solos);
+        LoopJournal::Master master;
+        master.phase = phase[kFrames - 1];
+        master.phaseSlope = 1.0;
+        master.audioSampleCount = (int64_t)(b + 1) * kFrames;
+        master.heardMicros = (double)master.audioSampleCount * 1e6 / kRate;
+        master.masterLen = (float)kLoopFrames;
+        master.recordedBeats = 1.0f;
+        master.recordedBpm = 120.0f;
+        master.effSpeed = 1.0f;
+        master.manualSpeed = 1.0f;
+        master.masterLooper = 0;
+        journal.afterBlock(engine, master, kFrames);
+        const uint64_t published = journal.stats().published;
+        if (engine.takeState(0) == LoopEngine::TakeState::Settled) {
+            if (publishedWhenSettled == 0) publishedWhenSettled = published + 1;
+            if (published > publishedWhenSettled + 1) kill(getpid(), SIGKILL);
+        }
+        usleep(200);
+    }
+    check(false, "the loop was never journaled");
+}
+
+void loopsAtStart(const std::string& poolFile, bool expected, const char* what) {
+    setenv(SamplePool::kSharedPathVariable, poolFile.c_str(), 1);
+    SamplePool pool;
+    pool.init(kPoolBytes);
+    LoopJournal journal(pool, kRate);
+    const bool returned = journal.recover() == LoopJournal::Recovery::Restored && journal.restoredControls().loops == 1u;
+    check(pool.shared() && pool.resumed() == expected && returned == expected, what);
+}
+
+void onlyACrashBringsLoopsBack(const Machine& m) {
+    const std::string poolFile = (m.root / "aloop-pool").string();
+    const int died = inChild([&] { playUntilKilled(poolFile); });
+    check(WIFSIGNALED(died) && WTERMSIG(died) == SIGKILL, "the looper is killed while a loop plays");
+    check(inChild([&] { loopsAtStart(poolFile, true, "crash restart: the loop comes back"); }) == 0, "crash restart as expected");
+    fs::remove(poolFile);
+    check(inChild([&] { loopsAtStart(poolFile, false, "power-on: memory is empty and no loop comes back"); }) == 0, "power-on as expected");
+}
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::fprintf(stderr, "usage: %s <scratch folder>\n", argv[0]);
+        return 2;
+    }
+    for (const char* mode : { "/run/aloop/input_modes", "/run/aloop/quant_mode", "/run/aloop/sustain_latch" })
+        if (fs::exists(mode)) {
+            std::fprintf(stderr, "%s exists: this machine runs an aloop, so its start is no power-on\n", mode);
+            return 1;
+        }
+    Machine machine(argv[1]);
+    onlyACrashBringsLoopsBack(machine);
+    settingsKeepOnlyDeviceSetup(machine);
+    gridStartsAtBase(machine);
+    std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
+    return failures ? 1 : 0;
+}
