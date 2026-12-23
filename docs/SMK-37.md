@@ -41,7 +41,7 @@ If you were already in MIDI CTRL MODE when it connected, turn any knob a little:
 
 Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad about 2 s: erase (by USB 1 s).
 
-**Bank B: the rest. Fader 4 picks which**, and stays where you leave it. After connecting, move it once.
+**Bank B: the rest. Fader 4 picks which**, and stays where you leave it. After connecting, move it once. **A short tap on SHIFT alone** also goes to the next one.
 
 **Fader 4 down: perform**
 
@@ -63,6 +63,10 @@ Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad 
 
 CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEAR ALL only works when held about 2 s**; a tap does nothing. SHIFT + CLEAR ALL undoes at once.
 
+## If the connection drops
+
+A loop that records goes on recording, and all loops play on: radio off, out of range or switched off makes no difference. A pad you held at that moment does nothing more. Finish the loop with **the same pad** after it reconnects, or meanwhile with that loop's pad on the APC or the portal page. If the keyboard was switched off, go to MIDI CTRL MODE first (hold PATCH + PARA). After more than ten seconds away the other pads wait until you turn a knob; the pad of the recording loop does not.
+
 ## Everything else
 
 | control | does |
@@ -81,6 +85,15 @@ CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEA
 - This firmware does not send the sustain pedal.
 - SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420 (all eight in knob bank B).
 - Its lights and screen cannot be reached from outside: the loops show on the APC or the portal page.
+
+## With the MC-420 version of SMK-dee
+
+This needs our changed SMK-dee on the keyboard. The pads and their banks stay as above, and more:
+
+- **The pads always play the loops, whichever side the rest is on, and show them.** Blinking red: records. Blinking green: about to finish. Green: plays. Blinking amber: muted. Dim: empty. The same as on the APC.
+- **Tap BT** to change sides, **hold BT** to visit. On the MC-420's side keys, wheels, pedal, knobs and faders are as above. On the SMK's side they are its own synth.
+- Nothing jumps when you come back: knobs and faders go on from where the sound is.
+- **Tap SHIFT alone** to turn bank B: SHIFT is blue on perform, green-blue on arrange, violet on sound. This works on both sides; fader 4 only on the MC-420's.
 
 ## Its sequencer beside the loops
 
@@ -103,7 +116,7 @@ Then the pad **its pattern** (bank B, fader 4 up) starts its patterns on our nex
 
 **By USB** the same, without pairing; after plugging in, turn a knob once if nothing plays. Use one of the two: with both, only USB counts.
 
-The MC-420 sends this keyboard nothing but that clock, and only when switched on: other messages could change its saved sounds.
+The MC-420 sends the original SMK-dee nothing but that clock, and only when switched on: other messages could change its saved sounds.
 
 # SMKSYNTH
 

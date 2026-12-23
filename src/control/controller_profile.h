@@ -236,6 +236,15 @@ public:
     bool pagesAreHeld() const { return pagesAreHeld_; }
     bool mayLoseReleases() const { return pagesAreHeld_ || p_.hasItsOwnSynthMode; }
     static bool letsEverythingGo(const MidiMsg& in) { return in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc); }
+    void turnPage() {
+        page_ = page_ % pageCount_ + 1;
+        invalidate();
+    }
+    void controlsMovedElsewhere() {
+        forgetEndlessPositions();
+        pageFaderAt_ = kEndlessUnknown;
+        pageFaderNeedsAPlace_ = true;
+    }
     void resumePage(int page) { if (!pagesAreHeld_ && page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
     int slotCount() const { return slotCount_; }
@@ -334,6 +343,8 @@ private:
     uint16_t zeroModulationFollows_ = 0;
     void forgetEndlessPositions() { for (int& at : endlessAt_) at = kEndlessUnknown; }
     int page_ = 1;
+    int pageFaderAt_ = kEndlessUnknown;
+    bool pageFaderNeedsAPlace_ = false;
     bool pagesAreHeld_ = false;
     unsigned heldPages_ = 0;
     int endlessAt_[kCcNumbers];
@@ -400,8 +411,10 @@ private:
             return 1;
         }
         case Xform::PageFader: {
-            const int next = pageAtFader(in.d2, row.outFirst, page_);
-            if (next != page_) { page_ = next; invalidate(); }
+            const bool onlyAPlace = pageFaderAt_ == kEndlessUnknown && pageFaderNeedsAPlace_;
+            const int before = pageFaderAt_ == kEndlessUnknown ? page_ : pageFaderAt_;
+            pageFaderAt_ = pageAtFader(in.d2, row.outFirst, before);
+            if (!onlyAPlace && pageFaderAt_ != before) { page_ = pageFaderAt_; invalidate(); }
             return 0;
         }
         case Xform::OctaveDown:

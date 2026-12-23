@@ -6,6 +6,7 @@
 
 #include <bitset>
 #include <cstdint>
+#include <functional>
 #include <map>
 
 namespace aloop {
@@ -35,6 +36,12 @@ public:
         m_twoModes = before;
         m_twoModes.linkReturned(atMicros);
     }
+    void wasAwayLong() { m_twoModes.wasAwayLong(); }
+    void finishesRecordings(std::function<bool(const MidiMsg&)> finishes) { m_finishes = std::move(finishes); }
+    void keyboardTells(bool controlsPlayUs) { m_twoModes.tells(controlsPlayUs); }
+    void keyboardLeavesForItsSynth() { m_twoModes.leavesForItsSynth(); }
+    bool keyboardTellsUs() const { return m_hasTwoModes && m_twoModes.isTelling(); }
+    void keyboardStopsTelling() { m_twoModes.stopsTelling(); }
     void toggleKeyboardPattern() { if (m_hasTwoModes) m_twoModes.togglePattern(); }
     void shareModes(const TwoModeKeyboard& onTheOtherPort) {
         m_twoModes = onTheOtherPort;
@@ -52,6 +59,11 @@ public:
 
     template <class Abandon, class Emit>
     void take(const MidiMsg& in, int64_t atMicros, Abandon&& abandonGestures, Emit&& emit) {
+        if (m_hasTwoModes && m_twoModes.onlyFinishes() && m_finishes && (in.channel & 15) == TwoModeKeyboard::kPadsChannel && isNoteType(in.type) && messagePressed(in) && m_finishes(in)) {
+            m_twoModes.holdsPad(in.d1);
+            emit(in, atMicros);
+            return;
+        }
         const bool pressesKey = isNoteType(in.type) && messagePressed(in) && (in.channel & 15) != TwoModeKeyboard::kPadsChannel;
         const int stillHeldOn = m_hasTwoModes && pressesKey ? m_twoModes.channelHolding(in.d1) : TwoModeKeyboard::kNoChannel;
         if (m_hasTwoModes && !m_twoModes.admits(in, atMicros)) return;
@@ -105,7 +117,8 @@ private:
             only = note;
             waiting++;
         }
-        const int64_t struckAt = only < 0 ? atMicros : m_waitingSince[channel][only];
+        if (only < 0) return;
+        const int64_t struckAt = m_waitingSince[channel][only];
         if (waiting == 1) m_waitingSince[channel][only] = kNotWaiting;
         if (waiting != 1 || atMicros - struckAt > kPressureProvesWithinMicros) return;
         m_held[channel].set((size_t)only);
@@ -125,6 +138,7 @@ private:
         }
     }
 
+    std::function<bool(const MidiMsg&)> m_finishes;
     bool             m_guards;
     bool             m_hasTwoModes;
     TwoModeKeyboard  m_twoModes;
@@ -148,7 +162,9 @@ public:
     }
     void resume(const ControllerProfile& profile, OwnSequencerGuard& guard, int64_t atMicros) const {
         const auto left = m_leftBy.find(&profile);
-        if (left != m_leftBy.end() && atMicros - left->second.atMicros < kOutlivesLinkMicros) guard.resumeModes(left->second.modes, atMicros);
+        if (left == m_leftBy.end()) return;
+        if (atMicros - left->second.atMicros < kOutlivesLinkMicros) guard.resumeModes(left->second.modes, atMicros);
+        else if (left->second.modes.playedUs()) guard.wasAwayLong();
     }
 
 private:

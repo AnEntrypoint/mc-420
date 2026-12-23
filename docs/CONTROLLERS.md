@@ -775,7 +775,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 - USB id: (none)
 - card name match: SMK-dee|Melodee
 - port: 0
-- layout: SMK-37 PRO and ELITE on the SMK-dee firmware in its MIDI controller mode (hold PATCH + PARA), over USB and Bluetooth: pad bank A loopers 1-16; pad bank B perform, arrange or sound, picked by fader 4; knobs = FX slots; keys and wheels; its patterns follow our clock
+- layout: SMK-37 PRO and ELITE on the SMK-dee firmware in its MIDI controller mode (hold PATCH + PARA), over USB and Bluetooth: pad bank A loopers 1-16; pad bank B perform, arrange or sound, picked by fader 4 or a tap on SHIFT; knobs = FX slots; keys and wheels; its patterns follow our clock
 - LED feedback: none
 - status: UNWITNESSED: table from public documentation, capture a real unit before relying on it
 

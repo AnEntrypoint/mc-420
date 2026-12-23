@@ -255,6 +255,7 @@ public:
     bool shiftHeld() const { return m_shift; }
     void onTouchedLoopVolume(uint8_t data2, ParamStore& ps);
     void onAllLoopsVolume(uint8_t data2, ParamStore& ps);
+    void onSlopeFaderPickingUp(uint8_t data2, ParamStore& ps);
     void fadersAreOf(int source) { m_faderSource = source >= 0 && source < kFaderSources ? source : 0; }
     void forgetFaderPlaces(int source) { if (source >= 0 && source < kFaderSources) m_faderPlaces[(size_t)source] = FaderPlaces{}; }
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
@@ -417,7 +418,7 @@ private:
     float m_formantDial = kFormantDialCentre;
     int m_touchedLooper = -1;
     static constexpr int kFaderSources = 32;
-    struct FaderPlaces { int touchedLoop = -1, allLoops = -1; };
+    struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1; };
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
     void adoptLoopVolumes(ParamStore& ps);

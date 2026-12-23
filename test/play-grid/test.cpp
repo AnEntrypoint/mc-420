@@ -936,6 +936,44 @@ void aLostKeyboardErasesNothing() {
     }
 }
 
+void aRecordingOutlivesTheKeyboard() {
+    enum class Finishes { SamePad, AnotherControllerWhileAway };
+    for (const bool heldAtTheDrop : { false, true }) for (const Finishes finishes : { Finishes::SamePad, Finishes::AnotherControllerWhileAway }) {
+        Desk d;
+        d.via = nullptr;
+        d.recordLoop(0, 2000);
+        const int pad = kApcLooperNote(1);
+        d.down(pad);
+        d.wait(40);
+        if (!heldAtTheDrop) d.up(pad);
+        d.wait(1000);
+        check(d.grid->looperRecording(1), "a loop records");
+        const bool firstPlays = d.grid->looperPlaying(0);
+        const size_t commandsBefore = d.commands.size();
+        d.closeSource();
+        d.wait(15000);
+        check(d.grid->looperRecording(1) && d.commands.size() == commandsBefore, "the keyboard is gone: the recording goes on and the engine is told nothing");
+        check(firstPlays && d.grid->looperPlaying(0) && d.grid->looperHasContent(0), "and the other loop keeps playing");
+        if (finishes == Finishes::AnotherControllerWhileAway) {
+            const int away = d.source;
+            d.source = d.edges.open();
+            d.tap(pad);
+            d.source = away;
+            check(!d.grid->looperRecording(1) && d.grid->looperHasContent(1), "the same pad on another controller finishes it meanwhile");
+        }
+        const bool stillRecords = d.grid->looperRecording(1);
+        const size_t commandsAtReturn = d.commands.size();
+        d.up(pad);
+        d.wait(2000);
+        check(d.grid->looperRecording(1) == stillRecords && d.commands.size() == commandsAtReturn, "a release that comes after the return changes nothing");
+        if (stillRecords) {
+            d.tap(pad);
+            check(!d.grid->looperRecording(1) && d.grid->looperPlaying(1) && d.grid->looperHasContent(1), "after the return the same pad finishes it");
+        }
+        check(d.sent(LooperCommand::Kind::Erase) == 0, "nothing was erased");
+    }
+}
+
 int main() {
     samplePoolConfigure(256u << 20);
     theSurfaceShowsWhatItDoes();
@@ -956,6 +994,7 @@ int main() {
     shiftPlayUndoesClearAll();
     keybedNoteOffsFollowTheirNoteOn();
     aLostKeyboardErasesNothing();
+    aRecordingOutlivesTheKeyboard();
     theBalanceOutlivesSilence();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
     return failures ? 1 : 0;

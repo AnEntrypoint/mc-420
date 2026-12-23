@@ -1630,6 +1630,15 @@ static void setLoopVolume(int looper, float volume, ParamStore& ps) {
     ps.publishBySlotIfChanged(ps.getSlot(name), volume);
 }
 
+void ApcGrid::onSlopeFaderPickingUp(uint8_t data2, ParamStore& ps) {
+    int& place = m_faderPlaces[m_faderSource].slope;
+    const int last = place;
+    place = data2;
+    if (!faderWasFollowed(last, data2)) return;
+    m_lpSlopeValue = faderTakeover(std::clamp(getParam(ps, GridParam::LpSlope), 0.0f, 1.0f), last, data2);
+    setParam(ps, GridParam::LpSlope, m_lpSlopeValue);
+}
+
 void ApcGrid::onTouchedLoopVolume(uint8_t data2, ParamStore& ps) {
     int& place = m_faderPlaces[m_faderSource].touchedLoop;
     const int last = place, looper = m_touchedLooper;
