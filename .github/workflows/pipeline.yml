@@ -476,7 +476,12 @@ jobs:
       actions: read
       packages: write
 
-(m,a)=>`  budget:\n    needs: [plan, aloop]\n    if: >-\n${a}    uses: ./.github/workflows/budget.yml`
+  budget:
+    needs: [plan, aloop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.aloop.result)
+    uses: ./.github/workflows/budget.yml
     secrets: inherit
     permissions:
       contents: read
