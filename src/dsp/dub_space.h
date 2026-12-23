@@ -141,13 +141,17 @@ private:
         const float inputStep = move.input.stepPer(n), sendStep = move.send.stepPer(n), feedbackStep = move.feedback.stepPer(n);
         const float runawayStep = move.runaway.stepPer(n), wearStep = move.wear.stepPer(n);
         float input = move.input.from(), send = move.send.from(), feedback = move.feedback.from(), runaway = move.runaway.from(), wear = move.wear.from();
+        const float target = m_target;
+        float away = m_away, low = m_low, rumble = m_rumble, loopPeak = m_loopPeak;
+        WetTone::State backTone = m_backTone, outTone = m_outTone;
+        int write = m_write;
         float loudest = 0.0f;
         for (int i = 0; i < n; i++) {
             input += inputStep;
             send += sendStep;
             feedback += feedbackStep;
-            m_away *= kGlide;
-            float length = m_target + m_away;
+            away *= kGlide;
+            float length = target + away;
             if (Coloured) {
                 wear += wearStep;
                 runaway += runawayStep;
@@ -156,30 +160,36 @@ private:
             }
             const int whole = (int)length;
             const float part = length - (float)whole;
-            const int newest = m_write - whole;
+            const int newest = write - whole;
             const float middle = at(newest - 1, send);
             const float returned = middle + (at(newest - 2, send) - middle) * part;
-            m_low += (1.0f - darkness) * (returned - m_low);
-            float back = feedback * m_low;
+            low += (1.0f - darkness) * (returned - low);
+            float back = feedback * low;
             if (Coloured) {
-                back = feedback * move.tone.run(m_low, m_backTone, move.tone.at(i, n));
-                m_rumble += kRumblePole * (back - m_rumble);
-                back -= runaway * m_rumble;
-                m_loopPeak = std::max(std::fabs(back), m_loopPeak * kLoopPeakFalls);
-                back *= 1.0f + runaway * (std::min(1.0f, kLoudestRunaway / std::max(kLoudestRunaway, m_loopPeak)) - 1.0f);
+                back = feedback * move.tone.run(low, backTone, move.tone.at(i, n));
+                rumble += kRumblePole * (back - rumble);
+                back -= runaway * rumble;
+                loopPeak = std::max(std::fabs(back), loopPeak * kLoopPeakFalls);
+                back *= 1.0f + runaway * (std::min(1.0f, kLoudestRunaway / std::max(kLoudestRunaway, loopPeak)) - 1.0f);
             }
             back = held(back);
-            const size_t w = (size_t)(m_write & kMask);
+            const size_t w = (size_t)(write & kMask);
             m_heard[w] = held(input * x[i]);
             m_sent[w] = send;
             m_repeats[w] = back;
             const float first = at(newest, send);
             const float echo = first + (middle - first) * part;
-            added[i] += Coloured ? move.tone.run(echo, m_outTone, move.tone.at(i, n)) : echo;
+            added[i] += Coloured ? move.tone.run(echo, outTone, move.tone.at(i, n)) : echo;
             loudest = std::max(loudest, std::max(std::fabs(back), send * std::fabs(m_heard[w])));
-            m_write = (m_write + 1) & kMask;
+            write = (write + 1) & kMask;
         }
-        if (std::fabs(m_away) < kArrived) m_away = 0.0f;
+        m_away = std::fabs(away) < kArrived ? 0.0f : away;
+        m_low = low;
+        m_rumble = rumble;
+        m_loopPeak = loopPeak;
+        m_backTone = backTone;
+        m_outTone = outTone;
+        m_write = write;
         return loudest;
     }
 
