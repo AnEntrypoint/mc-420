@@ -10,14 +10,13 @@
 using aloop::ClockFollower;
 using aloop::ClockTimeline;
 using Transport = aloop::ClockFollower::Transport;
-using Join = aloop::ClockFollower::Join;
 
 namespace {
 
 constexpr int64_t kSecond = 1000000;
 constexpr double kBar = (double)aloop::kBarPulses;
 
-struct Pulse { int64_t at; bool restart; bool stop; int joinedAtSixteenth = -1; };
+struct Pulse { int64_t at; bool restart; bool stop; };
 
 struct Session {
     std::function<ClockTimeline(int64_t)> line;
@@ -27,11 +26,9 @@ struct Session {
     std::function<Transport(int64_t)> wanted = nullptr;
     std::function<void(ClockFollower&, int64_t)> onTheDevice = [](ClockFollower&, int64_t) {};
     int fullEvery = 0;
-    Join join = Join::AtThePressThenOverABeat;
 
     std::vector<Pulse> run(int64_t micros) const {
         ClockFollower f;
-        f.setJoin(join);
         std::vector<Pulse> out;
         int64_t now = 0, tries = 0;
         while (now < micros) {
@@ -41,9 +38,8 @@ struct Session {
             if (at > now) { now = wake(std::min(at, now + 20000)); continue; }
             if (fullEvery && ++tries % fullEvery == 0) { now += 1000; continue; }
             const ClockFollower::Send what = wanted ? f.due(wanted(now)) : f.due(stopped(now));
-            const int place = what == ClockFollower::Send::JoinAndTick ? f.sixteenthsIntoTheLoop() : -1;
             f.sent(what, now);
-            out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick, place});
+            out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick});
         }
         return out;
     }
@@ -237,47 +233,33 @@ int main() {
         check("a KO plugged in while the receivers are stopped is told to stop once, then starts on a bar", stops == 1 && p.front().stop && v.restarts == 1 && v.worstBeats < 0.001, v);
     }
     const auto withLoops = [](int64_t) { return Transport::WithTheFirstLoop; };
-    struct Way { Join join; const char* name; int exactAfterPulses; double fastest; };
-    for (const Way& way : {Way{Join::AtThePressThenFast, "at the press, then fast", 5, 0.66}, Way{Join::AtThePressThenOverABeat, "at the press, then over a beat", 30, 0.93}})
-        for (const double loopBeats : {3.0, 4.0, 16.0, 64.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
-            const int64_t press = 20 * kSecond + 33333, seen = press + 2700;
-            Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
-            s.join = way.join;
-            s.wanted = withLoops;
-            s.wake = [=, woken = false](int64_t t) mutable {
-                if (woken || t < seen) return t;
-                woken = true;
-                return seen;
-            };
-            s.lead = [=](int64_t) { return lead; };
-            const auto p = s.run(90 * kSecond);
-            const std::vector<int64_t> starts = restartTimes(p);
-            const auto first = std::find_if(p.begin(), p.end(), [](const Pulse& x) { return x.restart; });
-            double worstLater = 0.0, shortest = 9.0;
-            int exactFrom = 0;
-            for (auto x = first; x != p.end(); ++x) {
-                const int n = (int)(x - first);
-                const double off = std::fabs((double)(x->at + lead - press) - n * 60e6 / 97.0 / 24.0);
-                if (off > 250.0) exactFrom = n + 1;
-                if (n) shortest = std::min(shortest, (double)(x->at - (x - 1)->at) / (60e6 / 97.0 / 24.0));
-                if (n > way.exactAfterPulses) worstLater = std::max(worstLater, off);
-            }
-            printf("clock-follower: %.0f-beat first loop, %s, lead %lld us: Start %.1f ms after the press, on the grid from pulse %d, shortest interval %.2f\n", loopBeats, way.name, (long long)lead,
-                   starts.empty() ? -1.0 : (double)(starts[0] - press) / 1000.0, exactFrom, shortest);
-            expect("one Start at the press itself, no Stop, then on the grid within a beat and a quarter", starts.size() == 1 && starts[0] == seen && stopsIn(p) == 0 && exactFrom <= way.exactAfterPulses && worstLater < 250.0 && shortest > way.fastest && p.front().at < kSecond);
-        }
-    for (const double loopBeats : {4.0, 16.0, 64.0}) {
-        const int64_t press = 20 * kSecond + 33333, lead = 24000;
-        Session s{[=](int64_t t) { return t < press + 2700 ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
-        s.join = Join::OnTheNextBeatInPlace;
+    constexpr int kExactAfterPulses = 30;
+    constexpr double kShortestInterval = 0.93;
+    for (const double loopBeats : {3.0, 4.0, 16.0, 64.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
+        const int64_t press = 20 * kSecond + 33333, seen = press + 2700;
+        Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
         s.wanted = withLoops;
+        s.wake = [=, woken = false](int64_t t) mutable {
+            if (woken || t < seen) return t;
+            woken = true;
+            return seen;
+        };
         s.lead = [=](int64_t) { return lead; };
-        const auto p = s.run(40 * kSecond);
-        const auto joined = std::find_if(p.begin(), p.end(), [](const Pulse& x) { return x.joinedAtSixteenth >= 0; });
-        const long joins = std::count_if(p.begin(), p.end(), [](const Pulse& x) { return x.joinedAtSixteenth >= 0; });
-        const double beats = joined == p.end() ? -1.0 : (double)(joined->at + lead - press) * 97.0 / 60e6;
-        printf("clock-follower: %.0f-beat first loop, in place: joins %.4f beats after the press at sixteenth %d\n", loopBeats, beats, joined == p.end() ? -1 : joined->joinedAtSixteenth);
-        expect("in place: it joins once, on the second beat, at the fourth sixteenth", joins == 1 && restartTimes(p).empty() && std::fabs(beats - 1.0) < 0.001 && joined->joinedAtSixteenth == 4 && stopsIn(p) == 0);
+        const auto p = s.run(90 * kSecond);
+        const std::vector<int64_t> starts = restartTimes(p);
+        const auto first = std::find_if(p.begin(), p.end(), [](const Pulse& x) { return x.restart; });
+        double worstLater = 0.0, shortest = 9.0;
+        int exactFrom = 0;
+        for (auto x = first; x != p.end(); ++x) {
+            const int n = (int)(x - first);
+            const double off = std::fabs((double)(x->at + lead - press) - n * 60e6 / 97.0 / 24.0);
+            if (off > 250.0) exactFrom = n + 1;
+            if (n) shortest = std::min(shortest, (double)(x->at - (x - 1)->at) / (60e6 / 97.0 / 24.0));
+            if (n > kExactAfterPulses) worstLater = std::max(worstLater, off);
+        }
+        printf("clock-follower: %.0f-beat first loop, lead %lld us: Start %.1f ms after the press, on the grid from pulse %d, shortest interval %.2f\n", loopBeats, (long long)lead,
+               starts.empty() ? -1.0 : (double)(starts[0] - press) / 1000.0, exactFrom, shortest);
+        expect("one Start at the press itself, no Stop, then on the grid within a beat and a quarter", starts.size() == 1 && starts[0] == seen && stopsIn(p) == 0 && exactFrom <= kExactAfterPulses && worstLater < 250.0 && shortest > kShortestInterval && p.front().at < kSecond);
     }
     {
         const int64_t press = 5 * kSecond, plugged = 23 * kSecond + 456789;

@@ -2613,7 +2613,7 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 
 **Decision.**
 - **Power-on:** every receiver has the clock and gets neither Start nor Stop.
-- **First loop:** one Start, sent with the press that ends the take, whatever the loop's length. Owner: waiting for the loop's next top is about 8 s of silence with a four-bar loop. The KO's first hit is therefore late by its own delay (about 24 ms); the clock then runs a little ahead until the KO sounds on the grid. Three ways are built and compared on the Pi by ear and by a Scarlett take, chosen in `/run/aloop/clock_join`: `beat` (the default until then) makes it up over one beat at 0.96 of the usual interval, `fast` in four pulses at two thirds of it, `place` lets the KO in on the next beat by Song Position and Continue. The two that lose go, and the file with them.
+- **First loop:** one Start, sent with the press that ends the take, whatever the loop's length. Owner: waiting for the loop's next top is about 8 s of silence with a four-bar loop. The KO's first hit is therefore late by its own delay (about 24 ms); the clock then runs a little ahead, at 0.96 of the usual interval for one beat, and from the second beat the KO sounds on the grid.
 - **A receiver plugged in while loops play** starts on the next bar, on the top only when the loop is a bar or shorter.
 - **The KO's lead** is 24 ms without any setting, because an EP-40 sounds that much after its pulse (archive#ko-clock-lead-pi4-2026-12-22). `midi_clock_lead_us` replaces it for every output.
 - **Further loops, undo, returning loops, a keyboard that reconnects:** nothing is sent. A grid that returns at the same tempo and the same place in the loop moves the count, not the receiver.
@@ -2621,9 +2621,9 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 - **Play pressed on the device** is heard on its own MIDI output (Start or Continue more than 250 ms after ours): the first loop then sends no Start and no Stop. A device that does not report its play button gets the Start.
 - **The start/stop pad (87)** stops what plays and starts on the next bar what does not, with or without loops. After a stop by hand no loop starts it.
 
-**Rejected.** Planning the Start for the loop's next top: exact, but silent for the whole loop. Predicting the end of the first take: its length is free until the press.
+**Rejected.** Two other ways, compared on the Pi with an EP-40 (archive#ko-start-three-ways-pi4-2026-12-23): four pulses at two thirds of the interval, whose second kick was as close (within 0.8 ms against 2.0 ms, inside the scatter of the settled kicks) and is the bigger jolt; and joining on the next beat by Song Position and Continue, which was as close (within 2.1 ms), starts a beat later, and could not be shown to be followed, because the pattern had the same kick on every beat. Planning the Start for the loop's next top: exact, but silent for the whole loop. Predicting the end of the first take: its length is free until the press.
 
-**Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 64 beats with and without a lead in all three ways, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Not heard on a KO yet; whether an EP-40 reports its play button is open.
+**Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 64 beats with and without a lead, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Heard on an EP-40 on the Pi 4 (archive#ko-start-three-ways-pi4-2026-12-23); whether an EP-40 reports its play button is open.
 
 ## ADR-169 — One part smooths every jump (2026-12-23)
 - **Status:** accepted (2026-12-23, owner: a fix made for one setup that others need is made general).
