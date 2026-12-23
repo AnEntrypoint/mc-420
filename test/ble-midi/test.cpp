@@ -6,6 +6,9 @@
 #include "../../src/control/radio_pad.h"
 
 #include <algorithm>
+#include <functional>
+#include <mutex>
+#include <set>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1061,11 +1064,100 @@ static void measureCost() {
     expect("host processing per packet stays under 5 us", ns < 5000);
 }
 
+static std::set<std::string> mountedFolders;
+static std::mutex mountedFoldersMutex;
+
+static bool pretendMounted(const std::string& dir) {
+    std::lock_guard<std::mutex> lock(mountedFoldersMutex);
+    return mountedFolders.count(dir) > 0;
+}
+
+static void pretendMount(const std::string& dir, bool on) {
+    std::lock_guard<std::mutex> lock(mountedFoldersMutex);
+    if (on) mountedFolders.insert(dir);
+    else mountedFolders.erase(dir);
+}
+
+static bool within(int ms, const std::function<bool()>& reached) {
+    for (int waited = 0; waited < ms; waited += 10) {
+        if (reached()) return true;
+        usleep(10000);
+    }
+    return reached();
+}
+
+static void testLastingStore(const char* folder) {
+    const std::string root = std::string(folder) + "/ble-store-" + std::to_string(getpid());
+    BleStorePlaces places;
+    places.bootMedia = { root + "/card" };
+    places.drive = root + "/drive";
+    places.runtime = root + "/runtime.conf";
+    places.mounted = pretendMounted;
+    for (const std::string& dir : { root, places.bootMedia[0], places.drive }) mkdir(dir.c_str(), 0755);
+    const std::string cardFile = places.bootMedia[0] + "/" + kBleStoreFileName;
+
+    BleBondBook book;
+    std::snprintf(book.remember(keyboardAddress()).name, sizeof(BleBond::name), "SMK-dee");
+    const std::string text = book.serialize();
+    std::string read;
+    {
+        BleBondWriter writer(places);
+        writer.save(text);
+        expect("with no card and no drive only the memory copy is written and it does not count as saved",
+               within(2000, [&] { return readWholeFile(places.runtime.c_str(), read) && read == text; }) && !within(200, [&] { return writer.saved() > 0; })
+               && access(places.driveFile().c_str(), F_OK) != 0 && access(cardFile.c_str(), F_OK) != 0);
+        pretendMount(places.drive, true);
+        writer.save(text);
+        expect("a mounted USB drive keeps the pairings in the performances folder",
+               within(2000, [&] { return writer.saved() == 1; }) && readWholeFile(places.driveFile().c_str(), read) && read == text);
+    }
+    unlink(places.runtime.c_str());
+    pretendMount(places.drive, false);
+    {
+        BleBondBook none;
+        BleBondWriter writer(places);
+        expect("after a power cut nothing is remembered until the drive is there", !loadBleBonds(none, nullptr, places));
+        writer.seekOnDrive();
+        std::string found;
+        expect("an unmounted drive gives nothing", !within(200, [&] { return writer.takeFound(found); }));
+        pretendMount(places.drive, true);
+        writer.seekOnDrive();
+        expect("the drive's pairings are found once it is mounted", within(2000, [&] { return writer.takeFound(found); }) && found == text);
+
+        FakeKernel k;
+        Sink s;
+        BleMidiSettings settings;
+        settings.recognisesName = recognises;
+        BleMidiCentral c(k, settings);
+        int64_t now = 1000000;
+        c.start(now);
+        std::vector<uint16_t> boot, late;
+        settle(c, k, s, now, &boot);
+        const bool adopted = c.adoptSavedPairings(found, now);
+        settle(c, k, s, now, &late);
+        expect("pairings that arrive after the start power the radio and look for the keyboard",
+               !contains(boot, kMgmtSetPowered) && adopted && contains(late, kMgmtSetPowered) && contains(late, kMgmtAddDevice) && contains(late, kMgmtLoadLongTermKeys));
+        expect("pairings already in use are never replaced by the drive's", !c.adoptSavedPairings(found, now));
+    }
+    pretendMount(places.bootMedia[0], true);
+    {
+        BleBondWriter writer(places);
+        writer.save(text);
+        BleBondBook again;
+        std::string from;
+        expect("a mounted boot card is used first and read back at the start",
+               within(2000, [&] { return writer.saved() == 1; }) && loadBleBonds(again, &from, places) && from == cardFile && again.find(keyboardAddress()) >= 0);
+    }
+    for (const std::string& file : { cardFile, places.driveFile(), places.runtime }) unlink(file.c_str());
+    for (const std::string& dir : { places.drive + "/" + places.driveFolder, places.drive, places.bootMedia[0], root }) rmdir(dir.c_str());
+}
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) if (!std::strcmp(argv[i], "--wrong-expectation")) wrongExpectation = true;
     testPacketReader();
     testTimeline();
     testStore();
+    testLastingStore(argc > 1 && argv[1][0] != '-' ? argv[1] : ".");
     testChoosingAnUnrecognisedKeyboard();
     testCentral();
     testKeyboardWithoutBonds();

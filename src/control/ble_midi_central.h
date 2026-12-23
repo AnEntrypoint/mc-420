@@ -97,6 +97,18 @@ public:
     BleBondBook& bonds() { return book_; }
     void attachWriter(BleBondWriter* writer) { writer_ = writer; }
 
+    bool adoptSavedPairings(const std::string& text, int64_t nowUs) {
+        if (!settings_.enabled || book_.size() > 0 || !book_.parse(text.c_str()) || book_.size() == 0) return false;
+        if (index_ != kMgmtNoIndex && leCapable_) {
+            loadKeys();
+            loadConnectionParameters(nullptr);
+            powerOn();
+            setScanDuty(true, nowUs);
+            pump(nowUs);
+        }
+        return true;
+    }
+
     void start(int64_t nowUs) {
         if (!settings_.enabled) return;
         openSockets(nowUs);
