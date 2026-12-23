@@ -34,7 +34,7 @@ const RADIO_OFF_SECONDS = [5, 30];
   const logging = setInterval(() => fs.writeSync(tele, JSON.stringify({ t: Date.now(), j: JSON.stringify(rig.latest) }) + '\n'), 500);
   const show = async (at) => {
     const j = await status(host);
-    const s = { loops: j.pool.active_loopers, flags: j.loopers.stateflags.slice(0, 4), lengths: j.loopers.wraplen.slice(0, 4), written: j.loopers.writeidx[0], xruns: [j.xruns, j.xruns_capture, j.xruns_playback], gaps: j.round_trip_hold.silent_gaps, skipped: j.skipped_frames, trip: j.alsa_roundtrip_samples, radio: j.ble_midi.radio, late: j.synth.late, events: j.midi.events, injected: j.midi.injected };
+    const s = { loops: j.pool.active_loopers, content: j.loopers.content, recording: j.loopers.rec, lengths: j.loopers.wraplen.slice(0, 4), written: j.loopers.writeidx[0], xruns: [j.xruns, j.xruns_capture, j.xruns_playback], gaps: j.round_trip_hold.silent_gaps, skipped: j.skipped_frames, trip: j.alsa_roundtrip_samples, radio: j.ble_midi.radio, late: j.synth.late, events: j.midi.events, injected: j.midi.injected };
     mark('state', { at, s });
     console.log(at, JSON.stringify(s));
     return j;

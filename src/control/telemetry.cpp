@@ -275,10 +275,11 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
     const MidiStats ms = midiStats();
     const MidiClockStats mc = midiClockStats();
 
-    uint32_t recBits = 0, playBits = 0;
+    uint32_t recBits = 0, playBits = 0, contentBits = 0;
     for (int i = 0; i < AudioThread::Telemetry::kLoopers; i++) {
         if (t.looperRec[i])  recBits  |= (1u << i);
         if (t.looperPlay[i]) playBits |= (1u << i);
+        if (t.looperHasContent[i]) contentBits |= (1u << i);
     }
 
     followRunDir();
@@ -321,7 +322,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
         "\"beat_pad_mark\":{\"seq\":%llu,\"index\":%d,\"flash\":%d,\"background\":%d,\"late_ms\":%s,\"age_ms\":%lld,\"bpm\":%s},"
         "\"groove\":{\"shuffle\":%d,\"gate\":%d,\"beat_len_samples\":%s,\"gate_min\":%s,\"gate_max\":%s,\"swing_offset_samples\":%s,\"swing_grid_beats\":%s},"
-        "\"loopers\":{\"rec\":%u,\"play\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"write_idx_us\":%s,\"arm_lead_samples\":%d,\"arm_leads_clamped\":%llu,\"arms_held_back\":%llu,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
+        "\"loopers\":{\"rec\":%u,\"play\":%u,\"content\":%u,\"vol\":%s,\"level\":%s,\"wraplen\":%s,\"readpos\":%s,\"writeidx\":%s,\"stateflags\":%s,\"latencybias\":%s},\"sample_clock\":{\"audio_samples\":%llu,\"last_take_arm_sample\":%llu,\"last_take_span_samples\":%s,\"write_idx_us\":%s,\"arm_lead_samples\":%d,\"arm_leads_clamped\":%llu,\"arms_held_back\":%llu,\"master_phase_samples\":%s,\"link_target_samples\":%s,\"link_capture_us\":%s,\"link_now_us\":%s,\"link_loop_phase_beats\":%s,\"create_audio_samples\":%s,\"create_span_samples\":%s,\"create_master_len\":%s,\"create_phase_samples\":%s,\"impose_audio_samples\":%s,\"impose_target_samples\":%s}}",
         g_buildId.c_str(), g_buildCommit.c_str(),
         decimals.fixed(t.coreBusyPct[0], 0), decimals.fixed(t.coreBusyPct[1], 0), decimals.fixed(t.coreBusyPct[2], 0), decimals.fixed(t.coreBusyPct[3], 0),
         (unsigned long long)t.xruns,
@@ -376,7 +377,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed((double)padMark.lateMicros / 1000.0, 3), (long long)padMark.ageMs, decimals.fixed(padMark.bpm, 3),
         t.shuffleMode, t.gateMode, decimals.fixed(t.grooveBeatLenSamples, 1), decimals.fixed(t.grooveGateMin, 3), decimals.fixed(t.grooveGateMax, 3),
         decimals.fixed(t.grooveSwingOffsetSamples, 1), decimals.fixed(t.grooveSwingGridBeats, 3),
-        recBits, playBits, decimals.fixedList(t.looperVol, 2), decimals.fixedList(t.looperLevel, 4), decimals.fixedList(t.looperWrapLen, 0), decimals.fixedList(t.looperReadPos, 0), decimals.fixedList(t.looperWriteIdx, 0), decimals.fixedList(t.looperStateFlags, 0), decimals.fixedList(t.looperLatencyBias, 1),
+        recBits, playBits, contentBits, decimals.fixedList(t.looperVol, 2), decimals.fixedList(t.looperLevel, 4), decimals.fixedList(t.looperWrapLen, 0), decimals.fixedList(t.looperReadPos, 0), decimals.fixedList(t.looperWriteIdx, 0), decimals.fixedList(t.looperStateFlags, 0), decimals.fixedList(t.looperLatencyBias, 1),
         (unsigned long long)t.audioSampleCount, (unsigned long long)t.lastTakeArmSample,
         decimals.fixed(t.lastTakeSpanSamples, 1), decimals.fixed(t.writeIdxMicros, 0), (int)t.armLeadSamples, (unsigned long long)t.armLeadsClamped, (unsigned long long)t.armsHeldBack, decimals.fixed(t.masterPhaseSamples, 1),
         decimals.fixed(t.linkTargetSamples, 1), decimals.fixed(t.linkCaptureUs, 0), decimals.fixed(t.linkNowUs, 0), decimals.fixed(t.linkLoopPhaseBeats, 4),
