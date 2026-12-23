@@ -88,7 +88,7 @@ public:
         });
     }
 
-    bool wantsTheBeat() const { return open() && (state_ & kWantsTheBeat); }
+    bool wantsTheBeat() const { return open() && (state_ & kWantsTheBeat) && screen_.toldTheStates(); }
     int64_t beatDueAt() const { return beatDueAt_; }
 
     template <class Send>

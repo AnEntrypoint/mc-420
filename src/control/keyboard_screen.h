@@ -87,6 +87,7 @@ public:
     static constexpr size_t kLargestFrame = 28;
 
     void forget() { *this = KeyboardScreen(); }
+    bool toldTheStates() const { return statesKnown_; }
     int64_t nextFrameAtMicros() const { return nextFrameAtMicros_; }
 
     template <class Send>
@@ -151,7 +152,7 @@ private:
         for (int n = 0; n < KeyboardView::kLoops; n++) {
             if (v.loops[(size_t)n].state != KeyboardLoop::Empty) continue;
             loops_[(size_t)n].known = false;
-            outlineTold_ &= ~(1u << n);
+            outlinesTold_[(size_t)n] = {};
         }
         f.add(kStates);
         for (const uint8_t pair : now) f.add(pair);
@@ -170,13 +171,20 @@ private:
     bool outlineChanged(const KeyboardView& v, Frame& f) {
         for (int n = 0; n < KeyboardView::kLoops; n++) {
             const LoopOutline& outline = v.outlines[(size_t)n];
-            if (!outline.whole) outlineTold_ &= ~(1u << n);
-            if (!outline.whole || (outlineTold_ >> n & 1u) || v.loops[(size_t)n].state == KeyboardLoop::Empty) continue;
-            outlineTold_ |= 1u << n;
-            f.add(kOutline);
-            f.add((uint8_t)n);
-            for (size_t part = 0; part < kOutlineParts; part += 2) f.add((uint8_t)((outline.parts[part] & 7) | (outline.parts[part + 1] & 7) << 3));
-            return true;
+            if (v.loops[(size_t)n].state == KeyboardLoop::Empty) continue;
+            for (int group = 0; group < outline.groups; group++) {
+                uint16_t& told = outlinesTold_[(size_t)n][(size_t)group];
+                const uint16_t now = outline.knows(group) ? outline.versions[(size_t)group] : 0;
+                const bool isNews = now != 0 && now != told;
+                told = now;
+                if (!isNews) continue;
+                f.add(kOutline);
+                f.add((uint8_t)n);
+                f.add((uint8_t)(group | (outline.groups - 1) << 2));
+                const uint8_t* const parts = outline.parts.data() + group * kOutlineParts;
+                for (int part = 0; part < kOutlineParts; part += 2) f.add((uint8_t)((parts[part] & 7) | (parts[part + 1] & 7) << 3));
+                return true;
+            }
         }
         return false;
     }
@@ -367,7 +375,7 @@ private:
     bool statesKnown_ = false;
     Pairs states_{};
     Pairs holds_{};
-    uint32_t outlineTold_ = 0;
+    std::array<std::array<uint16_t, kOutlineGroups>, KeyboardView::kLoops> outlinesTold_{};
     bool limiting_ = false;
     int64_t limitedAtMicros_ = kLongAgo;
     KeyboardPending pending_ = KeyboardPending::Nothing;

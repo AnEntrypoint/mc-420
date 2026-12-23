@@ -37,7 +37,10 @@ class LabLink:
         self.packet_bytes = 0
 
     def send(self, midi):
-        stamp = (micros() // 1000) & 0x1FFF
+        self.post(self.pack(midi, micros()))
+
+    def pack(self, midi, at_micros):
+        stamp = (at_micros // 1000) & 0x1FFF
         header, low = 0x80 | stamp >> 7, 0x80 | (stamp & 127)
         packets, current = [], bytearray([header])
         for byte in midi:
@@ -49,6 +52,9 @@ class LabLink:
                 current.append(low)
             current.append(byte)
         packets.append(bytes(current))
+        return packets
+
+    def post(self, packets):
         for packet in packets:
             self.sock.sendall(len(packet).to_bytes(2, "big") + packet)
 
@@ -70,6 +76,9 @@ class LabLink:
             self.packet_bytes += size
             messages += [(at, m) for m in self.unpack(packet)]
         return messages
+
+    def close(self):
+        self.sock.close()
 
     def unpack(self, packet):
         i = 1

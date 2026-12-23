@@ -25,7 +25,7 @@ M-VAVE SMK-37 PRO and ELITE with our own firmware, [smk37-instrument](https://gi
 | lowest octave | the 12 drums |
 | other keys, wheels, pedal | the MC-420's synth, bend, modulation, sustain |
 | PATCH and PARA | the whole synth: next sound, sound as it came, sound family, every value with its name and unit on the screen |
-| fader 1, fader 2, fader 4 | the synth's level, all loops together, the synth's length. Fader 3, the drums' level, does not exist here yet: the keyboard shows a dash |
+| faders 1 to 4 | the synth's level, all loops together, the drums played live, the synth's length |
 | FADER BANK held | touch a loop's pad and a fader sets that loop's level; touching cuts nothing |
 | GLOBE held | tempo while there is no loop, half and double speed, clear all, load a saved performance; tapped: tap tempo |
 | SEQ | the SMK's own loops; the MC-420 hears nothing of it |

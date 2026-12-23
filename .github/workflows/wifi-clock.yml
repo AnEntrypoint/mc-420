@@ -10,7 +10,10 @@ on:
       - 'src/control/clock_follower.h'
       - 'src/main.cpp'
       - 'src/control/midi.cpp'
+      - 'src/control/keyboard_*.h'
+      - 'src/control/apc_grid.*'
       - 'tools/ko-sync/**'
+      - 'tools/lab-keyboard/**'
       - 'test/link-bridge/**'
       - '.github/workflows/wifi-clock.yml'
 
@@ -49,6 +52,12 @@ jobs:
           ALOOP_LTO: 'OFF'
         run: tools/ci-image/run.sh -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_C_COMPILER_LAUNCHER "bash tools/host-build/build-device.sh $RUNNER_TEMP/build $RUNNER_TEMP/deps"
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-x86_64-ubuntu
+          path: ${{ runner.temp }}/build/aloop
+          retention-days: 7
+
       - name: A late peer never moves our tempo or beat
         run: |
           found=$(find "$RUNNER_TEMP/deps" "$RUNNER_TEMP/build" -type d -name 'abletonlink-src' | head -1)
@@ -71,6 +80,16 @@ jobs:
           code=0
           tools/ci-image/run.sh "sh tools/ko-sync/keyboard.sh $RUNNER_TEMP/build/aloop $PWD/build/keyboard" > keyboard.txt 2>&1 || code=$?
           { echo '### KO clock beside a linked keyboard'; echo; sed 's/^/    /' keyboard.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+          grep '^ok\|^FAIL' keyboard.txt | head -9 | sed 's/^/::notice::/'
+          exit "$code"
+
+      - name: A keyboard made from the link's document plays this MC-420 over a good and a poor link, with drops and restarts
+        if: always()
+        run: |
+          code=0
+          tools/ci-image/run.sh "sh tools/lab-keyboard/joint.sh $RUNNER_TEMP/build/aloop $PWD/build/joint" > joint.txt 2>&1 || code=$?
+          { echo '### Both machines together'; echo; sed 's/^/    /' joint.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '::notice::'; { grep '^FAIL\|^--\|^     ' joint.txt; tail -14 joint.txt; } | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'; echo
           exit "$code"
 
       - uses: actions/upload-artifact@v4
@@ -80,6 +99,9 @@ jobs:
           path: |
             wifi.txt
             keyboard.txt
+            joint.txt
+            build/joint/*.txt
+            build/joint/*/aloop.log
             build/keyboard/*.txt
             build/keyboard/*/aloop.log
             build/keyboard/*/bytes.log
