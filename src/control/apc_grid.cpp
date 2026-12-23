@@ -2903,6 +2903,10 @@ void ApcGrid::turnPlayedDial(int dial, float by, ParamStore& ps, Sampler* sample
 
 float ApcGrid::playedDialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (heldInput() >= 0) return inputLevel(heldInput(), ps);
+    return dialValueBesideTheInputs(dial, ps, sampler, homeFx);
+}
+
+float ApcGrid::dialValueBesideTheInputs(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (heldLoop() >= 0) return loopVolume(heldLoop(), ps);
     if (m_heldPage >= 0) return pageDialValue(m_heldPage, dial, ps, sampler, homeFx);
     return heldDialValue(SoundBank::Dub, dial, ps, sampler, homeFx);

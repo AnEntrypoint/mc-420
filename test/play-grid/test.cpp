@@ -2101,8 +2101,10 @@ void theKeyboardsInputKeysLevelTheInputs() {
     const auto turn = [&](int steps) { d.arrives(kControlChange, kRawFunctionsChannel, kMapDialFirstCc, kDialTurnCentre + steps); };
     const bool first = d.grid->inputRecordable(0);
     const float dial = d.grid->playedDialValue(0, ps, nullptr, nullptr);
+    const float second = d.grid->playedDialValue(1, ps, nullptr, nullptr);
     key(StageSwitch::Input1, true);
     turn(20);
+    check(d.grid->playedDialValue(0, ps, nullptr, nullptr) == d.grid->inputLevel(0, ps) && d.grid->dialValueBesideTheInputs(0, ps, nullptr, nullptr) == dial && d.grid->dialValueBesideTheInputs(1, ps, nullptr, nullptr) == second, "while it is held the first knob shows the level, and the others can still be told as they are");
     key(StageSwitch::Input1, false);
     const float louder = d.grid->inputLevel(0, ps);
     check(louder > 0.5f && d.grid->inputLevel(1, ps) == 0.5f && d.grid->inputRecordable(0) == first, "the keyboard's INPUT 1 held and its first knob move that input's level, and the switch stays");

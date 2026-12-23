@@ -366,6 +366,7 @@ public:
     void stepKit(int by, Sampler* sampler);
     void turnPlayedDial(int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     float playedDialValue(int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
+    float dialValueBesideTheInputs(int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void turnStationDial(int dial, float by, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     float stationDialValue(int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     int stationPage() const;
