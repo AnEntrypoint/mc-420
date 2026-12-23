@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace aloop {
@@ -56,6 +58,7 @@ constexpr uint16_t kBleSlowScanInterval = 0x0400;
 constexpr uint16_t kBleSlowScanWindow = 0x0030;
 constexpr int64_t kBleIntervalUnitUs = 1250;
 constexpr uint16_t kHciLeConnectionUpdate = 0x2013;
+constexpr size_t kLabFrameHeaderBytes = 2;
 
 constexpr int64_t bleIntervalUs(uint16_t units) { return (int64_t)units * kBleIntervalUnitUs; }
 
@@ -170,6 +173,35 @@ public:
         flushOutbox(l, nowUs);
     }
 
+    template <class Sink>
+    bool adoptLabLink(int fd, const char* name, uint16_t intervalUnits, uint16_t mtu, int64_t nowUs, Sink& sink) {
+        endLabLinks(nowUs, sink);
+        const auto free = std::find_if(links_.begin(), links_.end(), [](const Link& l) { return l.fd < 0; });
+        if (free == links_.end()) { kernel_.closeFd(fd); return false; }
+        Link& l = *free;
+        l = Link{};
+        l.lab = std::make_unique<LabStream>();
+        l.address.b[5] = kLocallyAdministered;
+        l.acceptedUs = l.streamingUs = nowUs;
+        l.intervalUnits = intervalUnits;
+        copyText(l.name, sizeof l.name, name);
+        l.timeline.reset(bleIntervalUs(intervalUnits) + kBleStampQuantumUs, settings_.dejitter);
+        l.outbox.reset(mtu, bleIntervalUs(intervalUnits));
+        char answer[48];
+        const int n = std::snprintf(answer, sizeof answer, "ok %lld %zu\n", (long long)bleIntervalUs(intervalUnits), l.outbox.largestPacket());
+        if (kernel_.send(fd, (const uint8_t*)answer, (size_t)n) != n) { kernel_.closeFd(fd); l = Link{}; return false; }
+        l.fd = fd;
+        l.announced = true;
+        std::fprintf(stderr, "[ble-midi] \"%s\" is a lab keyboard: MTU %u, interval %.2f ms\n", l.name, mtu, intervalUnits * 1.25);
+        sink.linkUp((int)(free - links_.begin()), l.name);
+        return true;
+    }
+
+    template <class Sink>
+    void endLabLinks(int64_t nowUs, Sink& sink) {
+        for (int i = 0; i < kMaxBleLinks; i++) if (links_[(size_t)i].lab) closeLink(i, "lab link ended", nowUs, sink);
+    }
+
     void finishSending(int64_t nowUs) {
         for (Link& l : links_) if (l.fd >= 0 && l.announced) flushOutbox(l, nowUs);
     }
@@ -179,8 +211,13 @@ public:
         stopScanTimer();
         commandCount_ = 0;
         if (seeking_) stopSeeking(nowUs);
-        for (const Link& l : links_) {
+        for (Link& l : links_) {
             if (l.fd < 0) continue;
+            if (l.lab) {
+                kernel_.closeFd(l.fd);
+                l = Link{};
+                continue;
+            }
             queue(MgmtPacket(kMgmtRemoveDevice, index_).address(l.address));
             queue(MgmtPacket(kMgmtDisconnect, index_).address(l.address));
         }
@@ -319,7 +356,16 @@ private:
     static constexpr int kRoleListen = -3;
     static constexpr size_t kCommandQueueDepth = 24;
 
+    static constexpr uint8_t kLocallyAdministered = 0x02;
+
+    struct LabStream {
+        std::array<uint8_t, 2 * (kLabFrameHeaderBytes + kAttMaxPdu)> bytes{};
+        size_t have = 0;
+        bool broken = false;
+    };
+
     struct Link {
+        std::unique_ptr<LabStream> lab;
         int fd = -1;
         BleAddress address;
         GattMidiClient gatt;
@@ -1185,6 +1231,16 @@ private:
     LinkSender sender(const Link& l) { return LinkSender{ &kernel_, l.fd }; }
 
     void flushOutbox(Link& l, int64_t nowUs) {
+        if (l.lab) {
+            l.outbox.flush(nowUs, [&](const uint8_t* packet, size_t n) {
+                uint8_t frame[kLabFrameHeaderBytes + kBleLargestPacket] = { (uint8_t)(n >> 8), (uint8_t)n };
+                std::memcpy(frame + kLabFrameHeaderBytes, packet, n);
+                const long whole = (long)(kLabFrameHeaderBytes + n), sent = kernel_.send(l.fd, frame, (size_t)whole);
+                l.lab->broken = l.lab->broken || (sent >= 0 && sent != whole);
+                return sent >= 0;
+            });
+            return;
+        }
         l.outbox.flush(nowUs, [&](const uint8_t* packet, size_t n) {
             uint8_t pdu[kAttWriteHeaderBytes + kBleLargestPacket] = { kAttWriteCommand };
             writeLe16(pdu + 1, l.gatt.midiHandle());
@@ -1198,6 +1254,10 @@ private:
         Link& l = links_[(size_t)i];
         if (l.fd < 0) return;
         if ((ev & POLLOUT) && l.wantsWritable) retrySecured(l, nowUs);
+        if (l.lab) {
+            if (!takeLabFrames(i, nowUs, sink)) closeLink(i, "lab link closed", nowUs, sink);
+            return;
+        }
         if (ev & POLLIN) {
             uint8_t pdu[kAttMaxPdu];
             for (;;) {
@@ -1212,22 +1272,50 @@ private:
     }
 
     template <class Sink>
+    bool takeLabFrames(int i, int64_t nowUs, Sink& sink) {
+        for (;;) {
+            Link& l = links_[(size_t)i];
+            LabStream& s = *l.lab;
+            const long got = kernel_.receive(l.fd, s.bytes.data() + s.have, s.bytes.size() - s.have);
+            if (got == -EAGAIN || got == -EINTR) return !s.broken;
+            if (got <= 0) return false;
+            s.have += (size_t)got;
+            size_t at = 0;
+            while (s.have - at >= kLabFrameHeaderBytes) {
+                const size_t n = (size_t)s.bytes[at] << 8 | s.bytes[at + 1];
+                if (n > kAttMaxPdu) return false;
+                if (s.have - at < kLabFrameHeaderBytes + n) break;
+                onMidiPacket(i, s.bytes.data() + at + kLabFrameHeaderBytes, n, nowUs, sink);
+                at += kLabFrameHeaderBytes + n;
+            }
+            s.have -= at;
+            std::memmove(s.bytes.data(), s.bytes.data() + at, s.have);
+        }
+    }
+
+    template <class Sink>
+    void onMidiPacket(int i, const uint8_t* packet, size_t len, int64_t nowUs, Sink& sink) {
+        Link& l = links_[(size_t)i];
+        l.packets++;
+        auto play = [&](const BleMidiEvent& m) {
+            const BleTimedEvent t = l.timeline.place(m, nowUs);
+            if (t.dueUs <= nowUs && l.queue.empty()) sink.midi(i, t.bytes, t.size, t.pressUs);
+            else if (!l.queue.push(t)) { deliverDue(INT64_MAX, sink); sink.midi(i, t.bytes, t.size, t.pressUs); }
+        };
+        l.reader.read(packet, len, play, [&](uint16_t stampMs, const uint8_t* sysex, size_t size) {
+            if (size > kBleEventBytes) return;
+            BleMidiEvent whole{ stampMs, {}, (uint8_t)size };
+            std::memcpy(whole.bytes, sysex, size);
+            play(whole);
+        });
+    }
+
+    template <class Sink>
     void onAttPdu(int i, const uint8_t* pdu, size_t n, int64_t nowUs, Sink& sink) {
         Link& l = links_[(size_t)i];
         const GattEvent e = l.gatt.onPdu(pdu, n, nowUs, sender(l), [&](const uint8_t* packet, size_t len) {
             if (!l.announced) becomeReady(i, nowUs, sink);
-            l.packets++;
-            auto play = [&](const BleMidiEvent& m) {
-                const BleTimedEvent t = l.timeline.place(m, nowUs);
-                if (t.dueUs <= nowUs && l.queue.empty()) sink.midi(i, t.bytes, t.size, t.pressUs);
-                else if (!l.queue.push(t)) { deliverDue(INT64_MAX, sink); sink.midi(i, t.bytes, t.size, t.pressUs); }
-            };
-            l.reader.read(packet, len, play, [&](uint16_t stampMs, const uint8_t* sysex, size_t size) {
-                if (size > kBleEventBytes) return;
-                BleMidiEvent whole{ stampMs, {}, (uint8_t)size };
-                std::memcpy(whole.bytes, sysex, size);
-                play(whole);
-            });
+            onMidiPacket(i, packet, len, nowUs, sink);
         });
         if (e == GattEvent::Ready && !l.announced) becomeReady(i, nowUs, sink);
         else if (e == GattEvent::NeedSecurity) askForSecurity(l, nowUs);
@@ -1299,6 +1387,7 @@ private:
         kernel_.closeFd(l.fd);
         l.fd = -1;
         l.announced = false;
+        l.lab.reset();
         if (wasPlaying) sink.linkDown(i);
         if (sameDevice(address, pairTarget_) && !wasPlaying) {
             passkeyRequestWaits_ = false;
@@ -1389,6 +1478,7 @@ private:
                 continue;
             }
             if (l.fd >= 0 && l.announced) flushOutbox(l, nowUs);
+            if (l.lab && l.lab->broken) closeLink(i, "lab link too slow", nowUs, sink);
             if (l.fd < 0 || !l.gatt.awaitingResponse()) continue;
             if (l.gatt.unsent()) {
                 if (nowUs - l.securitySinceUs > kBleSecurityTimeoutUs && !awaitsTarget()) closeLink(i, "never finished encrypting", nowUs, sink);

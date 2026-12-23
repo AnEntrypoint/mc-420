@@ -46,6 +46,7 @@ public:
         return true;
     }
 
+    size_t largestPacket() const { return packetRoom_; }
     size_t waiting() const { return messageBytes_ + packetCount_; }
 
     int64_t nextUs() const { return refused_ || messageBytes_ ? messagesAtUs_ : packetCount_ ? 1 : INT64_MAX; }
