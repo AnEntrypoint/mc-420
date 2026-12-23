@@ -203,6 +203,9 @@ def growth(name, get):
     return [round(max(p), 1) for _, p in sorted(parts.items())]
 
 
+POLL_LATENESS_NS = 5e8
+first_loop_at = next((r['t'] for r in polls if r['ml'] > 0), float('inf'))
+early_starts = sum(t < first_loop_at - POLL_LATENESS_NS for t in starts)
 usual_servo = median(r['servo'] for r in polls)
 first_gate = polls[0]['gate']
 
@@ -234,6 +237,7 @@ res = {
     'punches_around_stop': len(around_stop), 'punch_not_as_at_stop': wrong_punch,
     'first_loops_measured': len(press_errors), 'first_loop_off_press_ms': [p for p in press_errors if abs(p[1]) > 1.5],
     'ko_worst_ms_per_minute': ko_minute, 'ko_align_beats': [round(a, 3) for _, m, a in ko if a is not None][:20],
+    'ko_starts': len(starts), 'ko_starts_before_a_loop': early_starts,
     'live_latency_ms': tenths(live), 'sampler_note_ms': tenths(sampled), 'readings_over_8_ms': late_readings,
     'percent_of_time': {'gate_above_floor': share_of_time(lambda r: r['gate'] > first_gate), 'round_trip_over_15_ms': share_of_time(lambda r: r['rt'] > 720), 'servo_64_over_the_usual': share_of_time(lambda r: r['servo'] > usual_servo + 64)},
     'injected_stalls': stall_recoveries(),
@@ -286,6 +290,8 @@ if slips:
     fails.append('loop_slip')
 if res['first_loop_off_press_ms']:
     fails.append('first_loop_off_press')
+if early_starts:
+    fails.append('ko_started_without_a_loop')
 if any(abs(v) > 5.0 for v in ko_minute.values()):
     fails.append('ko_displaced')
 if live and res['live_latency_ms']['median_per_5_min'][-1] - res['live_latency_ms']['median_per_5_min'][0] > 1.4:

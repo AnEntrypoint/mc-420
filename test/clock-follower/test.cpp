@@ -9,6 +9,7 @@
 
 using aloop::ClockFollower;
 using aloop::ClockTimeline;
+using Transport = aloop::ClockFollower::Transport;
 
 namespace {
 
@@ -22,6 +23,8 @@ struct Session {
     std::function<int64_t(int64_t)> wake = [](int64_t t) { return t; };
     std::function<int64_t(int64_t)> lead = [](int64_t) { return (int64_t)0; };
     std::function<bool(int64_t)> stopped = [](int64_t) { return false; };
+    std::function<Transport(int64_t)> wanted = nullptr;
+    std::function<void(ClockFollower&, int64_t)> onTheDevice = [](ClockFollower&, int64_t) {};
     int fullEvery = 0;
 
     std::vector<Pulse> run(int64_t micros) const {
@@ -30,10 +33,11 @@ struct Session {
         int64_t now = 0, tries = 0;
         while (now < micros) {
             f.setLeadMicros(lead(now));
+            onTheDevice(f, now);
             const int64_t at = f.deadline(line(now), now);
             if (at > now) { now = wake(std::min(at, now + 20000)); continue; }
             if (fullEvery && ++tries % fullEvery == 0) { now += 1000; continue; }
-            const ClockFollower::Send what = f.due(stopped(now));
+            const ClockFollower::Send what = wanted ? f.due(wanted(now)) : f.due(stopped(now));
             f.sent(what, now);
             out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick});
         }
@@ -60,6 +64,19 @@ struct Verdict { double worstBeats; double shortest; double longest; int restart
 double barError(const ClockTimeline& l, int64_t at, long pos) {
     return std::remainder(l.pulseAt(at) - (double)pos, kBar);
 }
+
+ClockTimeline loopOf(int64_t topMicros, double beatOfTop, double loopBeats, double bpm, int gridSeq) {
+    ClockTimeline l = pressedAt(topMicros, beatOfTop, bpm);
+    l.loopBeats = loopBeats;
+    l.gridSeq = gridSeq;
+    return l;
+}
+
+ClockTimeline withoutLoops(ClockTimeline l) { l.loopBeats = 0.0; return l; }
+
+double beatsOffTheLoopTop(const ClockTimeline& l, int64_t at) { return std::remainder(l.pulseAt(at) / 24.0, l.loopBeats); }
+
+int stopsIn(const std::vector<Pulse>& p) { return (int)std::count_if(p.begin(), p.end(), [](const Pulse& x) { return x.stop; }); }
 
 Verdict judge(const std::vector<Pulse>& p, const Session& s, int64_t from) {
     Verdict v{0.0, 1e9, 0.0, 0};
@@ -216,6 +233,64 @@ int main() {
         for (const Pulse& x : p) if (x.stop) stops++;
         const Verdict v = judge(p, s, 10 * kSecond);
         check("a KO plugged in while the receivers are stopped is told to stop once, then starts on a bar", stops == 1 && p.front().stop && v.restarts == 1 && v.worstBeats < 0.001, v);
+    }
+    const auto withLoops = [](int64_t) { return Transport::WithTheFirstLoop; };
+    for (const double loopBeats : {3.0, 4.0, 8.0, 16.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
+        const int64_t press = 20 * kSecond + 33333, seen = press + 2700;
+        Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
+        s.wanted = withLoops;
+        s.wake = [=, woken = false](int64_t t) mutable {
+            if (woken || t < seen) return t;
+            woken = true;
+            return seen;
+        };
+        s.lead = [=](int64_t) { return lead; };
+        const auto p = s.run(60 * kSecond);
+        const std::vector<int64_t> starts = restartTimes(p);
+        const double off = starts.empty() ? 99.0 : beatsOffTheLoopTop(s.line(starts[0]), starts[0] + lead) * 60e3 / 97.0;
+        const double waited = starts.empty() ? 99.0 : (double)(starts[0] + lead - press) * 97.0 / 60e6;
+        printf("clock-follower: first loop of %.0f beats, lead %lld us: %zu start, %.3f ms off the loop's top, %.2f beats after the press, %d stops\n", loopBeats, (long long)lead, starts.size(), off, waited, stopsIn(p));
+        expect("no Start before the first loop, then one on the top of that loop", starts.size() == 1 && starts[0] >= press && stopsIn(p) == 0 && std::fabs(off) < (lead ? 0.01 : 5.0) && waited < loopBeats + 0.05 && p.front().at < kSecond);
+    }
+    {
+        const int64_t press = 10 * kSecond, cleared = 30 * kSecond, undone = 33 * kSecond, again = 50 * kSecond + 4321;
+        const ClockTimeline first = loopOf(press, 8.0, 8.0, 120.0, 1);
+        const double beatAtUndo = first.pulseAt(undone) / 24.0;
+        const ClockTimeline returned = loopOf(undone, 8.0 + std::fmod(beatAtUndo, 8.0), 8.0, 120.0, 2);
+        Session s{[=](int64_t t) {
+            if (t < press) return steady(120, 7.3);
+            if (t < cleared) return first;
+            if (t < undone) return withoutLoops(first);
+            return t < 40 * kSecond ? returned : t < again ? withoutLoops(returned) : loopOf(again, 4.0, 4.0, 133.0, 3);
+        }};
+        s.wanted = withLoops;
+        s.lead = [](int64_t) { return (int64_t)24000; };
+        const auto p = s.run(80 * kSecond);
+        const std::vector<int64_t> starts = restartTimes(p);
+        const Verdict through = judge(std::vector<Pulse>(p.begin(), std::find_if(p.begin(), p.end(), [again](const Pulse& x) { return x.at >= again; })), s, 1000 * kSecond);
+        const double off = starts.size() == 2 ? beatsOffTheLoopTop(s.line(starts[1]), starts[1] + 24000) : 99.0;
+        int slips = 0;
+        for (size_t i = 1; i < p.size(); i++) if (p[i].at > press + 5 * kSecond && p[i].at < again && std::llabs(p[i].at - p[i - 1].at - 20833) > 50) slips++;
+        check("clearing the loops and undoing it leave the KO playing, not one pulse moved", through.restarts == 1 && slips == 0 && stopsIn(p) == 0, through);
+        printf("clock-follower: the first loop of the next set starts it again %.5f beats off its top\n", off);
+        expect("a new first loop after a clear takes the KO along on its top", starts.size() == 2 && std::fabs(off) < 0.001);
+    }
+    {
+        const int64_t press = 10 * kSecond, played = 4 * kSecond;
+        Session s{[=](int64_t t) { return t < press ? steady(120, 7.3) : loopOf(press, 8.0, 8.0, 97.0, 1); }};
+        s.wanted = withLoops;
+        s.onTheDevice = [=](ClockFollower& f, int64_t t) { if (t >= played && t < played + 20000) f.startedOnTheDevice(t); };
+        const auto p = s.run(40 * kSecond);
+        expect("a KO somebody started on the device gets neither Start nor Stop from the first loop", restartTimes(p).empty() && stopsIn(p) == 0 && p.size() > 1000);
+        s.wanted = [](int64_t t) { return t > 20 * kSecond && t < 25 * kSecond ? Transport::Stopped : t < 25 * kSecond ? Transport::WithTheFirstLoop : Transport::OnTheNextBar; };
+        const auto q = s.run(40 * kSecond);
+        expect("the start/stop pad still stops and starts such a KO", stopsIn(q) == 1 && restartTimes(q).size() == 1 && onLinkBar(s.line(restartTimes(q)[0]), restartTimes(q)[0]));
+    }
+    {
+        Session s{[](int64_t) { return steady(120, 0.5); }};
+        s.wanted = [](int64_t t) { return t < 10 * kSecond ? Transport::WithTheFirstLoop : Transport::OnTheNextBar; };
+        const std::vector<int64_t> starts = restartTimes(s.run(30 * kSecond));
+        expect("without loops the pad starts it on the next bar", starts.size() == 1 && starts[0] > 10 * kSecond && starts[0] < 12100000 && onLinkBar(s.line(starts[0]), starts[0]));
     }
     {
         aloop::TapTempo slow, fast;

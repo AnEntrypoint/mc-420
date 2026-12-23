@@ -247,7 +247,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     const double beatNow = valid ? f.anchorBeat + (double)(f.nowUs - f.anchorUs) * f.bpm / 60e6 : 0.0;
     const bool follows = clockReceiverCount().load(std::memory_order_relaxed) > 0;
     v.flags = (uint8_t)((valid ? KeyboardView::kTempoValid : 0) | (f.flags & kPortalLinkSynced ? KeyboardView::kBeatShared : 0)
-        | (follows ? KeyboardView::kKoFollows : 0) | (follows && !clockReceiversStopped().load(std::memory_order_relaxed) ? KeyboardView::kKoRuns : 0)
+        | (follows ? KeyboardView::kKoFollows : 0) | (clockReceiversRun() ? KeyboardView::kKoRuns : 0)
         | (koGetsOurClock().load(std::memory_order_relaxed) ? KeyboardView::kKoHasOurClock : 0));
     v.bpm = f.bpm;
     if (hasPhrase) {
@@ -321,7 +321,7 @@ static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool
         return;
     }
     const LinkSnapshot session = link->audioRead();
-    const bool clockRuns = clockReceiverCount().load(std::memory_order_relaxed) > 0 && !clockReceiversStopped().load(std::memory_order_relaxed);
+    const bool clockRuns = clockReceiversRun();
     const bool mayTakeIt = grid.isEmpty() && !session.synced && !clockRuns;
     if (mayTakeIt && std::fabs(session.bpm - bpm) > 0.05) {
         link->imposeTempo(bpm);

@@ -20,7 +20,11 @@ struct MidiClockStats {
     uint64_t restarts = 0;
     uint64_t portFull = 0;
     uint32_t maxLateUs = 0;
+    int64_t  startLateUs = 0;
 };
+
+constexpr int64_t kLeadOfTheDevice = INT64_MIN;
+constexpr int64_t kKoAnswersAfterMicros = 24000;
 
 MidiClockStats midiClockStats();
 
@@ -38,6 +42,8 @@ public:
     void start(MidiClockWiring wiring, int audioPriority);
     void stop();
 
+    void timelineMoved();
+
     void setLeadMicros(int64_t leadMicros) { leadMicros_.store(leadMicros, std::memory_order_relaxed); }
 
 private:
@@ -47,6 +53,8 @@ private:
     struct Output {
         std::atomic<Slot> state{Slot::Empty};
         _snd_rawmidi*     port = nullptr;
+        _snd_rawmidi*     itsKeys = nullptr;
+        int64_t           ownLeadMicros = 0;
         int               card = -1;
         int               subdevice = 0;
         ClockFollower     follower;
@@ -59,9 +67,11 @@ private:
     void runPorts();
     void followPorts(int surfaceCard, int ko2Card);
     int64_t serve(Output& out, int64_t now);
+    static void hearItsOwnTransport(Output& out, int64_t now);
+    static void close(Output& out);
 
     MidiClockWiring   wiring_;
-    std::atomic<int64_t> leadMicros_{0};
+    std::atomic<int64_t> leadMicros_{kLeadOfTheDevice};
     int               audioPriority_ = 0;
     pthread_t         clockThread_{};
     pthread_t         portsThread_{};

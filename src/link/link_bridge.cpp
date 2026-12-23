@@ -50,6 +50,8 @@ constexpr double kSameTempoBpm = 0.02;
 constexpr double kSamePhaseSeconds = 0.005;
 
 std::atomic<int> g_rebaseSeq{0};
+std::atomic<int64_t> g_phaseImposedMicros{INT64_MIN / 2};
+constexpr int64_t kImposedLoopIsHeardWithinMicros = 500000;
 
 struct TempoImposeMailbox {
     uint64_t postedSeq  = 0;
@@ -160,6 +162,14 @@ void meetPeers(ableton::Link& l) {
         fprintf(stderr, "[link] a peer keeps its own %.3f bpm: our loops and clock stay at %.3f bpm\n", session.tempo(), ours.tempo());
 }
 
+double playedLoopBeats(int64_t now) {
+    if (g_havePhaseImpose.load(std::memory_order_acquire)) return 0.0;
+    const LoopPhase loop = g_loopPhase.read();
+    if (loop.fresh(now)) return loop.loopBeats;
+    const bool justImposed = now - g_phaseImposedMicros.load(std::memory_order_relaxed) < kImposedLoopIsHeardWithinMicros;
+    return justImposed ? g_imposeQuantum.load(std::memory_order_relaxed) : 0.0;
+}
+
 bool applyTempoImpose(ableton::Link& l) {
     const ProjectedState p = captureProjected(l);
     if (p.imposedBpm <= 0.0) return false;
@@ -179,6 +189,7 @@ bool applyPhaseImpose(ableton::Link& l) {
     ProjectedState p = captureProjected(l);
     p.state.forceBeatAtTime(beat, std::chrono::microseconds(atMicros), quantum);
     commitProjected(l, p);
+    g_phaseImposedMicros.store(monotonicAfter, std::memory_order_relaxed);
     g_rebaseSeq.fetch_add(1, std::memory_order_release);
     fprintf(stderr, "[link] first loop owns the phase: session beat %.3f forced at t=%lldus (quantum %.3f), %u peer(s) follow\n",
             beat, (long long)atMicros, quantum, (unsigned)l.numPeers());
@@ -346,6 +357,7 @@ void LinkBridge::publishSnapshot() {
     s.isPlaying           = g_localTransportRunning.load(std::memory_order_relaxed);
     s.weOwnTempo          = g_weSetTempo.load(std::memory_order_relaxed);
     s.rebaseSeq           = g_rebaseSeq.load(std::memory_order_relaxed);
+    s.playedLoopBeats     = playedLoopBeats(capturedAt);
     snapshot_.writeExclusive(s);
 #endif
 }

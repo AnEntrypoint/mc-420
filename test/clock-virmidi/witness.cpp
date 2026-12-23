@@ -1,4 +1,5 @@
 #include "../../src/control/midi_clock.h"
+#include "../../src/control/receiver_transport.h"
 #include "../../src/control/clock_routing.h"
 #include "../../src/control/controller_registry.h"
 
@@ -99,6 +100,7 @@ int main(int argc, char** argv) {
     wiring.controlSurfaceCard = [] { return -1; };
     wiring.ko2Card = [] { return -1; };
     wiring.outputs = [onlyVirmidi](int, int) { return aloop::clockOutputPorts(onlyVirmidi); };
+    aloop::wantedTransport().store(aloop::ClockFollower::Transport::OnTheNextBar);
     aloop::MidiClock clock;
     const int64_t clockStartedAt = monotonicMicros();
     clock.start(wiring, 0);

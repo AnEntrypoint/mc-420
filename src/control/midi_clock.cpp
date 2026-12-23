@@ -26,6 +26,7 @@ constexpr int64_t kSurfaceGraceMicros  = 15000000;
 
 constexpr unsigned char kClockTick = 0xF8;
 constexpr unsigned char kClockStart = 0xFA;
+constexpr unsigned char kClockContinue = 0xFB;
 constexpr unsigned char kClockStop  = 0xFC;
 constexpr unsigned char kSongPosition = 0xF2;
 
@@ -34,6 +35,7 @@ std::atomic<uint64_t> g_ticks{0};
 std::atomic<uint64_t> g_restarts{0};
 std::atomic<uint64_t> g_portFull{0};
 std::atomic<uint32_t> g_maxLateUs{0};
+std::atomic<int64_t>  g_startLateUs{0};
 
 int64_t monotonicMicros() {
     timespec t{};
@@ -43,11 +45,6 @@ int64_t monotonicMicros() {
 
 timespec monotonicTimespec(int64_t micros) {
     return timespec{ (time_t)(micros / 1000000), (long)(micros % 1000000) * 1000 };
-}
-
-void sleepUntil(int64_t micros) {
-    const timespec t = monotonicTimespec(micros);
-    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr);
 }
 
 static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) && std::atomic<uint32_t>::is_always_lock_free,
@@ -104,7 +101,27 @@ MidiClockStats midiClockStats() {
     s.restarts = g_restarts.load(std::memory_order_relaxed);
     s.portFull = g_portFull.load(std::memory_order_relaxed);
     s.maxLateUs = g_maxLateUs.load(std::memory_order_relaxed);
+    s.startLateUs = g_startLateUs.load(std::memory_order_relaxed);
     return s;
+}
+
+void MidiClock::timelineMoved() { g_clockThreadWake.wake(); }
+
+void MidiClock::close(Output& out) {
+    if (out.port) snd_rawmidi_close(out.port);
+    if (out.itsKeys) snd_rawmidi_close(out.itsKeys);
+    out.port = out.itsKeys = nullptr;
+}
+
+void MidiClock::hearItsOwnTransport(Output& out, int64_t now) {
+    if (!out.itsKeys) return;
+    unsigned char bytes[64];
+    for (ssize_t n; (n = snd_rawmidi_read(out.itsKeys, bytes, sizeof bytes)) > 0;) {
+        for (ssize_t i = 0; i < n; i++) {
+            if (bytes[i] == kClockStart || bytes[i] == kClockContinue) out.follower.startedOnTheDevice(now);
+            if (bytes[i] == kClockStop) out.follower.stoppedOnTheDevice();
+        }
+    }
 }
 
 void MidiClock::start(MidiClockWiring wiring, int audioPriority) {
@@ -130,8 +147,7 @@ void MidiClock::stop() {
     if (portsStarted_) pthread_join(portsThread_, nullptr);
     clockStarted_ = portsStarted_ = false;
     for (Output& out : outputs_) {
-        if (out.state.load(std::memory_order_acquire) != Slot::Empty && out.port) snd_rawmidi_close(out.port);
-        out.port = nullptr;
+        close(out);
         out.state.store(Slot::Empty, std::memory_order_release);
     }
 }
@@ -149,7 +165,9 @@ void* MidiClock::portsEntry(void* self) {
 int64_t MidiClock::serve(Output& out, int64_t now) {
     const ClockTimeline line = wiring_.timeline();
     if (!line.valid || line.bpm <= 1.0) return now + kLookAgainMicros;
-    out.follower.setLeadMicros(leadMicros_.load(std::memory_order_relaxed));
+    hearItsOwnTransport(out, now);
+    const int64_t lead = leadMicros_.load(std::memory_order_relaxed);
+    out.follower.setLeadMicros(lead == kLeadOfTheDevice ? out.ownLeadMicros : lead);
     const int64_t deadline = out.follower.deadline(line, now);
     const int64_t at = std::max(deadline, out.retryAt);
     if (at > now) return at;
@@ -158,7 +176,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     static constexpr unsigned char kFirst[] = { kSongPosition, 0, 0, kClockStart, kClockTick };
     static constexpr unsigned char kAgain[] = { kClockStop, kSongPosition, 0, 0, kClockStart, kClockTick };
     static constexpr unsigned char kStop[] = { kClockStop, kClockTick };
-    const ClockFollower::Send what = out.follower.due(clockReceiversStopped().load(std::memory_order_relaxed));
+    const ClockFollower::Send what = out.follower.due(wantedTransport().load(std::memory_order_relaxed));
     const bool restart = what == ClockFollower::Send::RestartAndTick;
     const bool halt = what == ClockFollower::Send::StopAndTick;
     const unsigned char* bytes = halt ? kStop : !restart ? kTick : out.follower.playing() ? kAgain : kFirst;
@@ -177,7 +195,10 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
     const int64_t sentAt = monotonicMicros();
     out.follower.sent(what, sentAt);
     g_ticks.fetch_add(1, std::memory_order_relaxed);
-    if (restart) g_restarts.fetch_add(1, std::memory_order_relaxed);
+    if (restart) {
+        g_startLateUs.store(out.follower.startLateMicros(), std::memory_order_relaxed);
+        g_restarts.fetch_add(1, std::memory_order_relaxed);
+    }
     const uint32_t late = (uint32_t)std::min<int64_t>(sentAt - deadline, UINT32_MAX);
     if (late > g_maxLateUs.load(std::memory_order_relaxed)) g_maxLateUs.store(late, std::memory_order_relaxed);
     return out.follower.deadline(line, sentAt);
@@ -190,7 +211,7 @@ void MidiClock::runClock() {
         if (!run_.load(std::memory_order_acquire)) break;
         const int64_t now = monotonicMicros();
         int64_t next = now + kLookAgainMicros;
-        bool anyLive = false;
+        bool anyLive = false, anyPlays = false;
         for (Output& out : outputs_) {
             const Slot state = out.state.load(std::memory_order_acquire);
             if (state == Slot::Retire) {
@@ -200,10 +221,11 @@ void MidiClock::runClock() {
             if (state == Slot::Live) {
                 anyLive = true;
                 next = std::min(next, serve(out, now));
+                anyPlays = anyPlays || out.follower.playing();
             }
         }
-        if (anyLive) sleepUntil(next);
-        else g_clockThreadWake.sleepWhileUnchanged(seen, kSleepUntilWoken);
+        someReceiverPlays().store(anyPlays, std::memory_order_relaxed);
+        g_clockThreadWake.sleepWhileUnchanged(seen, anyLive ? next : kSleepUntilWoken);
     }
     for (Output& out : outputs_) {
         if (out.state.load(std::memory_order_acquire) == Slot::Live && out.follower.playing())
@@ -230,13 +252,15 @@ void MidiClock::followPorts(int surfaceCard, int ko2Card) {
         snd_rawmidi_t* opened = nullptr;
         if (snd_rawmidi_open(nullptr, &opened, name, SND_RAWMIDI_NONBLOCK) < 0) continue;
         slot->port = opened;
+        if (card != ko2Card || snd_rawmidi_open(&slot->itsKeys, nullptr, name, SND_RAWMIDI_NONBLOCK) < 0) slot->itsKeys = nullptr;
+        slot->ownLeadMicros = card == ko2Card ? kKoAnswersAfterMicros : 0;
         slot->card = card;
         slot->subdevice = port.subdevice;
         slot->follower = ClockFollower();
         slot->retryAt = 0;
         slot->state.store(Slot::Live, std::memory_order_release);
         live++;
-        fprintf(stderr, "[midi-clock] sending clock to %s, transport starts on the next bar\n", name);
+        fprintf(stderr, "[midi-clock] sending clock to %s, it starts with the first loop\n", name);
         g_clockThreadWake.wake();
     }
     g_outputs.store(live, std::memory_order_relaxed);
@@ -264,8 +288,7 @@ void MidiClock::runPorts() {
                 g_clockThreadWake.wake();
             }
             if (state != Slot::Gone) continue;
-            snd_rawmidi_close(out.port);
-            out.port = nullptr;
+            close(out);
             fprintf(stderr, "[midi-clock] released hw:%d,0,%d (%s)\n", out.card, out.subdevice, isSurface ? "it is the control surface" : "it went away");
             out.card = -1;
             out.subdevice = 0;
@@ -279,7 +302,7 @@ void MidiClock::runPorts() {
         }
         const MidiClockStats s = midiClockStats();
         if (s.restarts != loggedRestarts) {
-            fprintf(stderr, "[midi-clock] started outputs on a bar (%llu so far)\n", (unsigned long long)s.restarts);
+            fprintf(stderr, "[midi-clock] started outputs (%llu so far), the last one %lld us off its place\n", (unsigned long long)s.restarts, (long long)s.startLateUs);
             loggedRestarts = s.restarts;
         }
         if (s.portFull != loggedFull) {
