@@ -63,7 +63,6 @@ jobs:
             build/host-tests/glibc/junit.xml
             build/host-tests/glibc/build.log
             build/host-tests/glibc/out
-            build/lofi-math
           retention-days: 14
           if-no-files-found: warn
 
@@ -147,7 +146,6 @@ jobs:
             build/host-tests/device/junit.xml
             build/host-tests/device/build.log
             build/host-tests/device/out
-            build/lofi-math
           retention-days: 14
           if-no-files-found: warn
 
@@ -239,7 +237,7 @@ jobs:
             build/host-tests/slow/junit.xml
             build/host-tests/slow/build.log
             build/host-tests/slow/out
-            build/lofi-math/native
+            build/post-parity
             build/pre-stage-parity
           retention-days: 14
           if-no-files-found: warn

@@ -51,8 +51,6 @@ public:
 
     void bindInternalControl(const std::string& symbol, float* cell);
 
-    void skipBundle(const std::string& bundleDirName) { skippedBundles_.push_back(bundleDirName); }
-
     struct ControlHandle {
         std::vector<float*> cells;
     };
@@ -77,7 +75,6 @@ private:
         float* cell = nullptr;
     };
     std::vector<InternalControl> internalControls_;
-    std::vector<std::string> skippedBundles_;
     Topology topology_ = Topology::SERIAL;
 
     std::vector<float> ioBuffer_;

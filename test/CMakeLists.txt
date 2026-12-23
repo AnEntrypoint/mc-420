@@ -87,9 +87,6 @@ if [ ! -f test-audio-corpus/instruments/piano_mid_C4.wav ]; then
 fi
 ]==] SETUP corpus)
   aloop_check("dump neutral control zones" [==[
-build/chain-render/chain_render in=test-audio-corpus/instruments/piano_mid_C4.wav out="$T/zone-dump.wav" mode=full dump=1
-]==] NEEDS chain-render corpus)
-  aloop_check("dump post zones" [==[
 build/chain-render/chain_render in=test-audio-corpus/instruments/piano_mid_C4.wav out="$T/zone-dump.wav" mode=faust dump=1
 ]==] NEEDS chain-render corpus)
   aloop_check("render corpus" [==[
@@ -344,11 +341,6 @@ test $((a * 100)) -le $((b * 55))
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
 
   aloop_area(effects)
-  aloop_check("Generate the before and after stages" [==[
-sh test/lofi-math/gen.sh "${ALOOP_TEST_BEFORE:-HEAD^}"
-]==] SETUP lofi-stages)
-  aloop_check("Phaser all-pass coefficient fit" "python3 test/lofi-math/fit_phaser_allpass_coeff.py")
-  aloop_check("Instruction counts on glibc" "sh test/lofi-math/measure.sh counts" NEEDS lofi-stages LABELS counts)
   aloop_check("Render the pre and post stages before and after, and measure the difference" [==[
 sh test/faust-stage-diff/run.sh "${ALOOP_TEST_BEFORE:-HEAD^}" 0
 ]==] TIMEOUT 1200)
@@ -706,9 +698,6 @@ if(ALOOP_TEST_LANE STREQUAL "device")
   aloop_device_cxx(pcm_format_aloop_flags "-Wall -Wextra -Werror test/pcm-format/test.cpp")
   aloop_check("Native sample format conversion, on the NEON path [aloop flags]" "\"$<TARGET_FILE:pcm_format_aloop_flags>\"" LABELS aloop-flags)
 
-  aloop_area(effects)
-  aloop_check("Errors, microrepeat witnesses, instruction counts and timing on musl" "sh test/lofi-math/measure.sh all" LABELS counts TIMEOUT 1200)
-
   aloop_area(loop)
   set(ALOOP_FAUST_PREGENERATED ${ALOOP_REPO}/build/host-tests/faust CACHE PATH "Faust C++ that test/host-tests/codegen.sh wrote in the ubuntu CI image; Faust runs only there")
   if(NOT EXISTS ${ALOOP_FAUST_PREGENERATED}/gen_loop.cpp)
@@ -777,8 +766,8 @@ sh test/pre-stage-parity/run.sh
 cat build/pre-stage-parity/cost.tsv build/pre-stage-parity/summary.txt 2>/dev/null || true
 ]==] LABELS counts TIMEOUT 2700)
   aloop_check("Parity on the corpus and instructions per 64-frame block" [==[
-sh test/lofi-math/native.sh
-cat build/lofi-math/native/post-parity.tsv build/lofi-math/native/instructions.tsv 2>/dev/null || true
+sh test/post-parity/run.sh
+cat build/post-parity/post-parity.tsv build/post-parity/instructions.tsv 2>/dev/null || true
 ]==] LABELS counts TIMEOUT 1800)
 
   aloop_area(pitch)

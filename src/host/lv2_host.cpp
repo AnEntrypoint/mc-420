@@ -69,10 +69,6 @@ int Lv2Host::loadDir(const std::string& dir, int coreAffinity) {
     while ((e = readdir(d))) {
         std::string name = e->d_name;
         if (name.size() > 4 && name.substr(name.size() - 4) == ".lv2") {
-            if (std::find(skippedBundles_.begin(), skippedBundles_.end(), name) != skippedBundles_.end()) {
-                fprintf(stderr, "[host] %s runs built in -- its bundle is not loaded\n", name.c_str());
-                continue;
-            }
             if (loadBundle(dir + "/" + name, coreAffinity)) n++;
         }
     }

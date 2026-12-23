@@ -775,7 +775,7 @@ static void smk37OpenPadsNeedPressure() {
         for (int note = 0; note < 128; note++) {
             if (note == 79) continue;
             const bool undoOrSynth = note == 74 || note == 78 || (note == 54 && ch != 9);
-            expect(k.send({ kNoteOn, ch, (uint8_t)note, 90 }) == (undoOrSynth ? 1u : 0u), "with SHIFT held only PLAY, which undoes, and LOFI pass", ch, note);
+            expect(k.send({ kNoteOn, ch, (uint8_t)note, 90 }) == (undoOrSynth ? 1u : 0u), "with SHIFT held only PLAY, which undoes, and CLOUD pass", ch, note);
             k.send({ kNoteOff, ch, (uint8_t)note, 0 });
         }
         expect(k.send({ kNoteOn, ch, 74, 90 }) == 1, "SHIFT is still held", ch);

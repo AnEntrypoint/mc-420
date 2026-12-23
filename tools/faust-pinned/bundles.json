@@ -1,18 +1,5 @@
 [
   {
-    "artifact": "guitar-lofi-fx-lv2",
-    "class": "guitar_lofi_fx",
-    "source": "effects/home/faust",
-    "dsp": "guitar_lofi_fx.dsp",
-    "faust": "faust",
-    "shipped": true,
-    "runner": "ubuntu-24.04-arm",
-    "flavor": "alpine",
-    "inputs": [
-      "effects/home/faust"
-    ]
-  },
-  {
     "artifact": "delayverb-lv2",
     "class": "delayverb",
     "source": "effects/delayverb-src",

@@ -130,7 +130,7 @@ validate_apkovl() {
   has() { [ -e "$LINT/$1" ] || [ -e "$LINT/./$1" ]; }
   for p in etc/aloop.conf etc/aloop-controls.conf \
            etc/aloop-net/hostapd.conf etc/aloop-net/wpa_supplicant.conf etc/aloop-net/dnsmasq.conf \
-           opt/aloop/autoap.sh effects/user effects/home; do
+           opt/aloop/autoap.sh effects/user; do
     if has "$p"; then ok "boot-lint: /$p referenced and present"
     else bad "boot-lint: /$p is referenced by the runtime but MISSING from the apkovl"; fi
   done

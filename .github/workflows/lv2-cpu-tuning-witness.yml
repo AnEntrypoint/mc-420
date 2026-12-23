@@ -24,8 +24,6 @@ jobs:
         include:
           - bundle: home
             extra: ''
-          - bundle: guitar_lofi_fx
-            extra: '"scal=-nvi -ct 0" "vs64=-vec -fun -dfs -vs 64 -nvi -ct 0" "vecmcd0=-vec -fun -dfs -vs 32 -nvi -ct 0 -mcd 0" "nofun=-vec -dfs -vs 32 -nvi -ct 0"'
           - bundle: pitchtracker
             extra: ''
           - bundle: delayverb

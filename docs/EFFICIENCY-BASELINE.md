@@ -55,7 +55,7 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 
 How each row is counted:
 
-- `BuildStation`, `CloudStation`, `PreStage` and `PostStage` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (the lofi chain in place on the dry input, the pre stage, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
+- `BuildStation`, `CloudStation`, `PreStage` and `PostStage` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (CLOUD on the dry input, the pre stage, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
 - Loop engine: `tools/efficiency/loops-bench.cpp` with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench's hash of every output sample, solo and meter.
 - Sampler: `tools/efficiency/sampler-bench.cpp`, 1500 blocks after 200 warm-up blocks, collected between client requests around `Sampler::renderInto`.
 - `delayverb.lv2`: the shipped bundle through `tools/efficiency/arm/lv2-run.c`, 2000 blocks minus 1000.
@@ -63,7 +63,7 @@ How each row is counted:
 
 Run to run: three runs of the same commit and inputs on three runners (two in run 51116155328, one in run 51124137894) give the same count for every row of the stages, the sampler and `delayverb.lv2`; the loop rows, counted as the difference of two runs, agree within 2.5 ppm, and Surge within 3.4 ppm, except three engines of one run at up to 14.2 ppm, about two instructions per block.
 
-Red check: the same commit with `-fno-tree-vectorize` added to the aloop flags in `src/CMakeLists.txt` measures loops +54 to +72 %, sampler drums +77 %, grains +7.7 %, pre controls +21.8 %, pre voices +3.2 % and lofi controls +4.8 %, and the job fails on eight stages.
+Red check: the same commit with `-fno-tree-vectorize` added to the aloop flags in `src/CMakeLists.txt` measures loops +54 to +72 %, sampler drums +77 %, grains +7.7 %, pre controls +21.8 %, pre voices +3.2 %, and the job fails on eight stages.
 
 Not in the table: the whole binary's audio thread over the seeded virtual KO jam, added once `tools/ko-sync` runs a jam with `KO_VIRTUAL=1` on main; and the device's `core_busy` and xruns on a Pi, which wait for hardware time.
 
@@ -112,7 +112,7 @@ One 1.4 GHz Cortex-A53 core has 1.87 M cycles per 64-sample block (1.333 ms). At
 
 The loop rows were read with two loops before, which hid the largest cost of a full jam: 18 % of a core for twenty loops. A block in which a loop only plays (no arm, finish, erase, fade, varispeed, wrap or seam in it) now takes one check instead of the same branches and three divisions per sample. On the host that took twenty playing loops from 234.6 k to 78.6 k instructions per block, with shuffle from 235.8 k to 80.4 k, and the busy scene from 221.3 k to 110.1 k; the bench's hash of every output sample, solo and meter is the same before and after. In the same stage the Faust pre and post stages together went from 121.6 k to 105.9 k host instructions per block idle and from 172.4 k to 157.2 k with noise input.
 
-`delayverb.lv2` is 1 % (rows above), so no change to it is worth its risk. Traced under `qemu-aarch64` before, it read 14.6 k and `guitar_lofi_fx.lv2` 26.7 k to 35.5 k; the native counts above replace those, and `LofiChain` now runs in place of that bundle. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
+`delayverb.lv2` is 1 % (rows above), so no change to it is worth its risk. The synth has its own core and was read on a Pi 3B: 43 to 47 % of that core with an 8-note chord held (archive#pi3-surge-efficiency-2026-12-04).
 
 Share of the whole audio thread, sampled in the real process with one loop playing and no APC traffic (`KO_PROFILE`, before this change; libc and libm names are approximate and the shim's own cost is included): Faust pre stage 24.5 %, `worker()` itself 17.9 %, shared pitch tracker and shifter entry 9.5 %, Faust post stage 3.8 %, loop engine 3.8 %. No single line is above 3 %.
 
@@ -137,7 +137,6 @@ Pitch tracker, `tick` and `autocorr` together (they were 20.5 % of that thread):
 
 Left alone, with the reason:
 
-- The pedal chain (`LofiChain`) is gone since ADR-166; BUILD and CLOUD took its place.
 - Image services: the only loop is `autoap`, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.
 
 Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.

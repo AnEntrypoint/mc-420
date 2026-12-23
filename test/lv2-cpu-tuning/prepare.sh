@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-[ $# -ge 2 ] || { echo "usage: prepare.sh <home|guitar_lofi_fx|pitchtracker|delayverb> <work dir> [extra codegen name=flags ...]" >&2; exit 2; }
+[ $# -ge 2 ] || { echo "usage: prepare.sh <home|pitchtracker|delayverb> <work dir> [extra codegen name=flags ...]" >&2; exit 2; }
 BUNDLE=$1
 WORK=$(mkdir -p "$2" && cd "$2" && pwd)
 shift 2
@@ -18,12 +18,6 @@ case $BUNDLE in
     sed -i 's#\.\./effects/home/faust/chain\.dsp#chain.dsp#' "$SRC/aloop.dsp"
     CLSNAME=aloop
     DSP=aloop.dsp
-    LIMIT="-t 900"
-    ;;
-  guitar_lofi_fx)
-    SRC="$ROOT/effects/home/faust"
-    CLSNAME=guitar_lofi_fx
-    DSP=guitar_lofi_fx.dsp
     LIMIT="-t 900"
     ;;
   pitchtracker)

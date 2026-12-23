@@ -78,7 +78,7 @@ duplicates a UI primitive. `audio_thread.cpp` fills the corresponding
 per-block-constant buffers and passes them as the matching `fins[]` slots to
 `compute()` instead of calling `fui.set("clear"/"speed", ...)`.
 
-## APC Key25 controls (the exact mapping — src/control/midi.cpp, param_mapping.md)
+## APC Key25 controls (the exact mapping — src/control/midi.cpp)
 - CC48/49/50/51/54/55/57/53 → the eight fx knobs (see the bank tables
   below); all normalized `data2/127`.
 - CC53 → formant depth on the Dub page — `ApcGrid::applyFormantCC`: deadzone
@@ -129,8 +129,7 @@ Link phase; the first loop can propose the tempo to the session (ported logic).
 
 Every one of these behaviors is the *ported looper logic* — same code, same
 result. `docs/manual.html` is the printable control manual that follows the
-shipped code; `effects/home/faust/param_mapping.md` still records an older
-control-plane normalization for formant (range 1, or 3 with SHIFT). The bank
+shipped code. The bank
 tables above are taken from `kDubTargets`, `kBuildTargets`, `kCloudTargets` and their held tables in
 `src/control/apc_grid.cpp` and the SHIFT tables alongside them. The
 `config/controls.conf` file is deliberately tiny: the pad/knob decoding lives

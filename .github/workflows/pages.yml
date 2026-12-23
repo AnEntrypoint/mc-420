@@ -7,8 +7,6 @@ on:
       - 'docs/**'
       - 'src/control/controller_*.h'
       - 'test/controller-profile/**'
-      - 'dsp/**'
-      - 'effects/**'
       - 'AGENTS.md'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -39,11 +37,6 @@ jobs:
           cp -R docs/. _site_src/
           cp AGENTS.md _site_src/AGENTS.md
           cp docs/manual.html _site_src/index.html
-          mkdir -p _site_src/demo
-          cp -R docs/demo/. _site_src/demo/
-          mkdir -p _site_src/dsp _site_src/effects
-          cp -R dsp/. _site_src/dsp/
-          cp -R effects/. _site_src/effects/
           cat > _site_src/docs.md << 'DOCSEOF'
           ---
           title: aloop — design record
@@ -56,7 +49,6 @@ jobs:
           [Printable manual](index.html)
           [Flash an SD card](flashing.html)
           [Latest release](https://github.com/AnEntrypoint/mc-420/releases/tag/latest)
-          [Control surface simulator](demo/)
           [Supported controllers](controllers/)
 
           - [Repository README](https://github.com/AnEntrypoint/mc-420#readme)

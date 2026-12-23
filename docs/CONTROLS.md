@@ -234,7 +234,7 @@ A MIDI interface carries DIN MIDI as an ALSA raw MIDI port: Blokas Pisound, clas
 
 ## Stations: DUB, BUILD and CLOUD
 
-A station is one job, complete under the eight dials. DUB (note 67) throws echoes and space around what comes in. BUILD (68, was Guitar) builds tension on everything that plays, loops included, and drops back to clean. CLOUD (69, was LofiFx) lets what just played hang in the air as a pad or drone.
+A station is one job, complete under the eight dials. DUB (note 67) throws echoes and space around what comes in. BUILD (68) builds tension on everything that plays, loops included, and drops back to clean. CLOUD (69) lets what just played hang in the air as a pad or drone.
 
 | Knob (CC) | DUB | BUILD | CLOUD |
 |---|---|---|---|
@@ -274,9 +274,9 @@ A station is one job, complete under the eight dials. DUB (note 67) throws echoe
 
 **Playing CLOUD.** Turn BLEND up and the last 2.7 seconds stay in the air; the liveliest moment of the last second is where SCATTER starts from. Back at 0 it listens again. The cloud enters before the DUB effects, so it can be thrown into the echo, and a loop recorded while BLEND is fully forward holds only the pad: that is how a loop becomes a drone. Bass below 110 Hz stays out of the cloud.
 
-**SHIFT and BUILD** selects the sampler's envelopes: filter attack, decay, sustain, release, then the same four for the level. SHIFT and CLOUD is the synth (below). The low-pass slope, once on the Lofi page, is dial 8 of DUB's second layer.
+**SHIFT and BUILD** selects the sampler's envelopes: filter attack, decay, sustain, release, then the same four for the level. SHIFT and CLOUD is the synth (below). The low-pass slope is dial 8 of DUB's second layer.
 
-ADR-166 has the reasons, the measurements and what became of the old dials.
+ADR-166 has the reasons and the measurements.
 
 Real key velocity
 scales overall voice loudness for both instruments, and (for granular voices

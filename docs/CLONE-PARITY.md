@@ -56,7 +56,7 @@ deterministic**, delivered through the LV2 boundary.
 | Link-synced grid, varispeed | **behaviorally equivalent** | Link phase drives the Faust loop length, same as the original |
 | Effects: pitch, microrepeat, filters, reverb(default), mix | **bit-identical** | the Faust effect chain == the original C++ (dubfx A/B), composed into the home stack |
 | Effect: tape delay feedback tail | **behaviorally equivalent** (corr ≥ 0.956) | float32 precision limit of the reference itself |
-| Control/command surface (loop cmds, APC grid/CC/notes) | **equivalent mapping** | native control layer + the exact CC map (dubfx `param_mapping.md`) |
+| Control/command surface (loop cmds, APC grid/CC/notes) | **equivalent mapping** | native control layer + the CC map in COMMAND-SURFACE.md |
 | USB-audio / WiFi / Link transport | **behaviorally equivalent, improved** | kernel stack replaces hand-rolled (fixes the once-a-second glitch) |
 
 ## How the whole home stack is one Faust program

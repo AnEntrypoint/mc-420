@@ -87,19 +87,6 @@ jobs:
           retention-days: 3
 
       - uses: actions/cache/restore@v4
-        id: guitar-lofi-fx-lv2
-        with:
-          path: out/guitar-lofi-fx-lv2
-          key: lv2-guitar-lofi-fx-lv2-${{ steps.keys.outputs.lv2-guitar-lofi-fx-lv2 }}
-      - uses: actions/upload-artifact@v4
-        if: steps.guitar-lofi-fx-lv2.outputs.cache-hit == 'true'
-        with:
-          name: guitar-lofi-fx-lv2
-          path: out/guitar-lofi-fx-lv2/
-          if-no-files-found: error
-          retention-days: 3
-
-      - uses: actions/cache/restore@v4
         id: delayverb-lv2
         with:
           path: out/delayverb-lv2
@@ -117,7 +104,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HIT_ALOOP: ${{ steps.aloop.outputs.cache-hit == 'true' && !inputs.rebuild-aloop }}
-          HIT_GUITAR_LOFI_FX_LV2: ${{ steps.guitar-lofi-fx-lv2.outputs.cache-hit }}
           HIT_DELAYVERB_LV2: ${{ steps.delayverb-lv2.outputs.cache-hit }}
         run: |
           node tools/ci/plan.cjs decide > "$RUNNER_TEMP/plan.txt"
@@ -340,11 +326,6 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: guitar-lofi-fx-lv2
-          path: dl/lv2/guitar-lofi-fx-lv2
-
-      - uses: actions/download-artifact@v4
-        with:
           name: delayverb-lv2
           path: dl/delayverb
 
@@ -415,11 +396,6 @@ jobs:
         with:
           name: aloop-aarch64-musl
           path: dl/bin
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: guitar-lofi-fx-lv2
-          path: dl/lv2/guitar-lofi-fx-lv2
 
       - uses: actions/download-artifact@v4
         with:

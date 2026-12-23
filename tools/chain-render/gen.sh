@@ -26,14 +26,5 @@ if [ "$differ" != "2" ]; then
   echo "gen.sh: regress patch changed $differ lines, want 2" >&2
   exit 1
 fi
-faust $F -lang cpp -cn GuitarLofiFx  $I effects/home/faust/guitar_lofi_fx.dsp   -o "$OUT/gen_lfx.cpp"
-faust $F -lang cpp -cn LfxNoBitcrush $I tools/chain-render/lfx_nobitcrush.dsp   -o "$OUT/gen_lfx_nobc.cpp"
-faust $F -lang cpp -cn StageBitcrush $I effects/home/faust/bitcrush.dsp         -o "$OUT/gen_bitcrush.cpp"
-faust $F -lang cpp -cn StageFlanger  $I effects/home/faust/flanger.dsp          -o "$OUT/gen_flanger.cpp"
-faust $F -lang cpp -cn StageTremolo  $I effects/home/faust/tremolo.dsp          -o "$OUT/gen_tremolo.cpp"
-faust $F -lang cpp -cn StagePhaser   $I effects/home/faust/phaser.dsp           -o "$OUT/gen_phaser.cpp"
-faust $F -lang cpp -cn StageDistortion $I effects/home/faust/distortion.dsp     -o "$OUT/gen_distortion.cpp"
-faust $F -lang cpp -cn StageVinyl    $I effects/home/faust/vinyl.dsp            -o "$OUT/gen_vinyl.cpp"
-faust $F -lang cpp -cn StageFlutter  $I effects/home/faust/flutter.dsp          -o "$OUT/gen_flutter.cpp"
 
 wc -l "$OUT"/gen_*.cpp

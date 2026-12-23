@@ -74,10 +74,8 @@ This is the load-bearing decision, and it exists to satisfy two goals at once �
 The loop engine is compiled into the `aloop` binary as TWO Faust instances —
 `AloopPreDsp` from `dsp/aloop_pre.dsp` and `AloopPostDsp` from
 `dsp/aloop_post.dsp` (`src/CMakeLists.txt:32,37`) — with `delayverb.lv2` between
-them. Home LV2 bundles ARE loaded at boot, by directory: `homeFx` from
-`/effects/home`, `userFx` from `/effects/user`, plus
-`pitchTrackerFx` and two `delayVerbFx` instances
-(`src/dsp/audio_thread.cpp:497-521`). `dsp/aloop.dsp` is packaged by `pipeline.yml`'s `lv2-dev` job
+them. LV2 bundles are loaded at boot, by directory: `delayVerbFx` from
+`/effects/delayverb` and `userFx` from `/effects/user`. `dsp/aloop.dsp` is packaged by `pipeline.yml`'s `lv2-dev` job
 as an `aloop.lv2` bundle — the alternative, drop-into-another-host packaging and
 the A/B artifact, **not** what the aloop binary loads.
 

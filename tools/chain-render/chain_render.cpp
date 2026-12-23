@@ -13,15 +13,6 @@
 #include "gen_pre_clean.cpp"
 #include "gen_post.cpp"
 #include "gen_post_regress.cpp"
-#include "gen_lfx.cpp"
-#include "gen_lfx_nobc.cpp"
-#include "gen_bitcrush.cpp"
-#include "gen_flanger.cpp"
-#include "gen_tremolo.cpp"
-#include "gen_phaser.cpp"
-#include "gen_distortion.cpp"
-#include "gen_vinyl.cpp"
-#include "gen_flutter.cpp"
 
 namespace {
 
@@ -293,28 +284,10 @@ int main(int argc, char** argv)
     std::printf("in=%s sr=%d ch=%d bits=%d fmt=%d frames=%zu\n",
                 inPath.c_str(), src.sampleRate, src.channels, src.bits, src.format, src.mono.size());
 
-    bool useLfx = (mode == "lfx" || mode == "full" || mode == "full_bp");
-    bool useLfxNoBc = (mode == "lfx_nobc");
-    bool useBitcrush = (mode == "bitcrush");
-    bool useFlanger = (mode == "flanger");
-    bool useTremolo = (mode == "tremolo");
-    bool usePhaser = (mode == "phaser");
-    bool useDistortion = (mode == "distortion");
-    bool useVinyl = (mode == "vinyl");
-    bool useFlutter = (mode == "flutter");
-    bool usePreBypass = (mode == "faust_bp" || mode == "full_bp");
+    bool usePreBypass = (mode == "faust_bp");
     bool usePreClean = (mode == "faust_clean");
-    bool usePre = (mode == "faust" || mode == "full" || usePreBypass || usePreClean);
+    bool usePre = (mode == "faust" || usePreBypass || usePreClean);
 
-    Stage lfx = useLfx ? makeStage(new GuitarLofiFx(), sr) : Stage();
-    Stage lfxNoBc = useLfxNoBc ? makeStage(new LfxNoBitcrush(), sr) : Stage();
-    Stage bitcrush = useBitcrush ? makeStage(new StageBitcrush(), sr) : Stage();
-    Stage flanger = useFlanger ? makeStage(new StageFlanger(), sr) : Stage();
-    Stage tremolo = useTremolo ? makeStage(new StageTremolo(), sr) : Stage();
-    Stage phaser = usePhaser ? makeStage(new StagePhaser(), sr) : Stage();
-    Stage distortion = useDistortion ? makeStage(new StageDistortion(), sr) : Stage();
-    Stage vinyl = useVinyl ? makeStage(new StageVinyl(), sr) : Stage();
-    Stage flutter = useFlutter ? makeStage(new StageFlutter(), sr) : Stage();
 
     dsp* preObj = nullptr;
     if (usePreBypass) preObj = new AloopPreBypassDsp();
@@ -350,15 +323,6 @@ int main(int argc, char** argv)
             if (pre.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
             if (post.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
         }
-        if (useLfx && lfx.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useLfxNoBc && lfxNoBc.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useBitcrush && bitcrush.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useFlanger && flanger.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useTremolo && tremolo.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (usePhaser && phaser.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useDistortion && distortion.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useVinyl && vinyl.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
-        if (useFlutter && flutter.ui.set(zoneSets[i].name, zoneSets[i].value)) hit = true;
         std::printf("set %s=%.6f %s\n", zoneSets[i].name.c_str(), (double)zoneSets[i].value,
                     hit ? "applied" : "WARN no such zone");
     }
@@ -368,15 +332,6 @@ int main(int argc, char** argv)
             if (pre.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
             if (post.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
         }
-        if (useLfx && lfx.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useLfxNoBc && lfxNoBc.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useBitcrush && bitcrush.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useFlanger && flanger.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useTremolo && tremolo.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (usePhaser && phaser.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useDistortion && distortion.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useVinyl && vinyl.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
-        if (useFlutter && flutter.ui.set(zoneSweeps[i].name, (float)zoneSweeps[i].from)) hit = true;
         std::printf("sweep %s %.6f -> %.6f %s\n", zoneSweeps[i].name.c_str(),
                     zoneSweeps[i].from, zoneSweeps[i].to, hit ? "armed" : "WARN no such zone");
     }
@@ -386,9 +341,6 @@ int main(int argc, char** argv)
             dumpZones("pre", pre.ui);
             dumpZones("post", post.ui);
         }
-        if (useLfx) dumpZones("lfx", lfx.ui);
-        if (useLfxNoBc) dumpZones("lfx_nobc", lfxNoBc.ui);
-        if (useBitcrush) dumpZones("bitcrush", bitcrush.ui);
         return 0;
     }
 
@@ -462,15 +414,6 @@ int main(int argc, char** argv)
                     pre.ui.set(zoneSweeps[k].name, v);
                     post.ui.set(zoneSweeps[k].name, v);
                 }
-                if (useLfx) lfx.ui.set(zoneSweeps[k].name, v);
-                if (useLfxNoBc) lfxNoBc.ui.set(zoneSweeps[k].name, v);
-                if (useBitcrush) bitcrush.ui.set(zoneSweeps[k].name, v);
-                if (useFlanger) flanger.ui.set(zoneSweeps[k].name, v);
-                if (useTremolo) tremolo.ui.set(zoneSweeps[k].name, v);
-                if (usePhaser) phaser.ui.set(zoneSweeps[k].name, v);
-                if (useDistortion) distortion.ui.set(zoneSweeps[k].name, v);
-                if (useVinyl) vinyl.ui.set(zoneSweeps[k].name, v);
-                if (useFlutter) flutter.ui.set(zoneSweeps[k].name, v);
             }
         }
 
@@ -484,15 +427,6 @@ int main(int argc, char** argv)
                     if (pre.ui.set(zoneSteps[k].name, v)) hit = true;
                     if (post.ui.set(zoneSteps[k].name, v)) hit = true;
                 }
-                if (useLfx && lfx.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useLfxNoBc && lfxNoBc.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useBitcrush && bitcrush.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useFlanger && flanger.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useTremolo && tremolo.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (usePhaser && phaser.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useDistortion && distortion.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useVinyl && vinyl.ui.set(zoneSteps[k].name, v)) hit = true;
-                if (useFlutter && flutter.ui.set(zoneSteps[k].name, v)) hit = true;
                 if (!stepFired[k]) {
                     stepFired[k] = 1;
                     std::printf("step %s=%.6f at=%zu %s\n", zoneSteps[k].name.c_str(), (double)v,
@@ -501,15 +435,6 @@ int main(int argc, char** argv)
             }
         }
 
-        if (useLfx) lfx.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useLfxNoBc) lfxNoBc.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useBitcrush) bitcrush.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useFlanger) flanger.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useTremolo) tremolo.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (usePhaser) phaser.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useDistortion) distortion.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useVinyl) vinyl.obj->compute(nb, monoIn.data(), monoOut.data());
-        if (useFlutter) flutter.obj->compute(nb, monoIn.data(), monoOut.data());
 
         if (usePre) {
             for (int c = 0; c < preIn; c++) {

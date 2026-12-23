@@ -98,8 +98,8 @@ power on
   │      · opens the instrument ALSA PCM and starts the audio loop at once
   │        (2-period buffer; 3 on a full-speed USB 1.1 interface such as the UCA222,
   │        4 only if a device refuses fewer)
-  │      · the LV2 effects load on a background thread: /effects/home (guitar/lofi-fx),
-  │        /effects/user and the two delayverb instances; they join the chain when loaded,
+  │      · the LV2 effects load on a background thread: /effects/user
+  │        and delayverb; they join the chain when loaded,
   │        and the signal passes dry until then
   │      · stderr `[boot]` lines give uptime seconds: process start, instrument open,
   │        sample pool locked, effects loaded, control ready, first audio block

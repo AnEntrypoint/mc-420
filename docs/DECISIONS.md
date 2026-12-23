@@ -126,13 +126,6 @@ Consequence: `config/controls.conf`'s previously-unbound note-65/66/keybed range
 Alternatives considered: (a) reusing `oneLooper` for one-shot sample slots — rejected, wrong state machine; (c) leaving it undocumented/unimplemented — rejected per explicit user direction that no reachable scope stays undone.
 Revisit if: sampler audio needs to interact with microrepeat/varispeed in ways `sampler.h`'s independence-from-the-loop-engine design doesn't anticipate — not expected given looper's own design keeps them decoupled too.
 
-## ADR-017 — Granulator knob slots are 6 named-patch blend weights (convex combination), never 6 raw grain parameters
-Decision: `ApcGrid::applyGranulatorMorph` treats each of the 4 LofiFx-bank patch knob slots as the blend weight of one of 4 fixed named grain patches (Glass/Cloud/Chop/Shatter — each a full point in grain-size/density/pitch-spray/position-jitter/scan-rate/reverse-probability/envelope-shape/live-source space), normalizes the weights to sum to 1, and pushes the single resulting blended point into `Sampler::setGrainPatch` via one atomic call.
-Why: an earlier design mapped the 6 knobs 1:1 onto 6 independent raw grain parameters. Turning multiple knobs to their extremes simultaneously produced an incoherent, un-musical result — the parameters fight each other with no relationship to a real texture. Named patches give every knob position a musically-intentional destination; blending is a convex combination so any point in the 6-simplex is a coherent midpoint texture, and all-max is still a bounded, sane blend rather than the sum of six maxed-out raw parameters.
-Evidence: the previous per-setter design (six independent raw setters) let a caller apply a partial/inconsistent blend mid-update; the new design recomputes derived state exactly once per morph via the single atomic `setGrainPatch` call. Grain-density gain compensation (`Sampler::m_grainGainComp`, `1/sqrt(max(1, grainMs*0.001*grainRateHz))`) is recomputed only when the blend changes (a knob turn), never per-note or per-active-voice-count, specifically to avoid the "dynamic `1/sqrt(activeVoices)` pumps because it renormalizes against a count that changes on every note-on/off mid-sustain" anti-pattern already named for multitranspose's own gain staging.
-Alternatives rejected: 6 raw sliders (incoherent at extremes, the original problem); a dynamic per-active-voice gain renormalization (would pump, same anti-pattern class as multitranspose's rejected alternative).
-Revisit if: a 7th genuinely distinct grain character is needed — add a 7th named patch to the table rather than exposing a new raw parameter.
-
 ## ADR-019 — Grid-beat visualization reads live DSP-derived beat index, never a separately-tracked UI counter
 Decision: `AudioThread::Telemetry::gridBeatIndex` (0–15, or -1 with no master phrase established) is computed directly from `masterPhaseSamples`/`masterLen` — values the audio thread already tracks for loop quantization — and read by `apc_leds.h`'s rendering logic on the 4 dedicated top-right pads, wired through every `midi.cpp` `refresh()` call site.
 Why: matches the project's existing "master phrase length comes from writeIdx telemetry, never wall-clock" discipline (see AGENTS.md's Control Surface section) — a separately-tracked UI-side beat counter would drift from the real DSP-side phrase position under any tempo change or Link resync, the same class of bug that discipline already exists to prevent elsewhere.
@@ -154,19 +147,11 @@ Evidence: both corrections came directly from the user after listening to the li
 Alternatives rejected: both earlier orderings (pitch->delay->reverb->micro->filter, and pitch->filter->delay->reverb->micro) — both superseded by direct user correction.
 Revisit if: a future effect stage is added and its natural position in the signal path is ambiguous — ask the user rather than guessing an order.
 
-## ADR-023 — LofiFx granulator latch flips on PRESS, not on release-if-quick-tap
-Decision: `ApcGrid::onLofiFxPress` now toggles `m_granulatorLatched` (and applies it via `setGranulatorEnabled`) immediately on the press edge, unconditionally, every press. `onLofiFxRelease` no longer classifies press duration into "tap" (toggle) vs "hold" (no toggle) — it only handles the bank revert. `docs/demo/faust-engine.js`'s browser-demo mirror got the identical change for consistency.
-Why: requested directly — pressing the button should latch the granulator instantly rather than waiting to see whether the press turns into a quick tap or a hold. This also simplifies away the previous design's "force-enable the granulator preview on every press regardless of latch state, then restore the latched state on release" workaround (see the pre-existing "LofiFx/granulator button" entry below, now updated in place) — that workaround existed specifically to make a tap's eventual texture audible from the first sample even though the latch decision only happened at release; once the latch decision itself happens at press, the workaround is no longer needed.
-Evidence: reasoned through directly (this is a pure control-surface timing change, not a numeric DSP question) and cross-checked against every other consumer of `m_granulatorLatched`/`granulatorHeld`state in the tree (`apc_leds.h`'s LED feedback block, `docs/demo/faust-engine.js`, `docs/demo/index.html`'s UI hint text) to confirm none of them assumed the old release-classified-toggle timing.
-Alternatives rejected: keeping the toggle at release but shortening `kGranulatorTapMs` (rejected — doesn't address the actual ask, which is about press-vs-release timing, not tap-duration threshold); making every press force the latch ON rather than toggling it (rejected — a toggle preserves the ability to turn the granulator back off with a second press, matching the previous tap-to-toggle gesture's actual capability, just moved earlier).
-Revisit if: real hardware testing shows the press-edge toggle flipping the background granulator at an unwanted moment.
-
 ## ADR-027 — Granulator freeze: hold the live ring and force it as the grain source
-Decision: `Sampler::feedLiveGrainSource` returns early when `m_grainFreeze > 0.5f`, and a grain's source choice becomes `useLiveSource = (m_grainFreeze > 0.5f) || ((m_grainLiveMix > 0.0f) && (rand < m_grainLiveMix))`, with a plain-float `setGrainFreeze(float)` latch written from the control side. On the surface, `ApcGrid` adds `m_granFreeze` and sets it from the scan-rate dial: turning knob slot 5 to the bottom eighth (`v01 <= kGranFreezeKnobSpan = 0.125`) freezes, anything above unfreezes, and `applyGranulatorMorph` pushes it to the sampler on every re-patch. `kGranPatchCount`, `kGranPatches` and `kGranDirectKnobRanges` are unchanged, so no knob is repurposed and no shipped feature loses its dial.
+Decision: `Sampler::feedLiveGrainSource` returns early when `m_grainFreeze > 0.5f`, and a grain's source choice becomes `useLiveSource = (m_grainFreeze > 0.5f) || ((m_grainLiveMix > 0.0f) && (rand < m_grainLiveMix))`, with a plain-float `setGrainFreeze(float)` latch written from the control side.
 Why: `scanRate = 0` was never a freeze. Measured on the shipped patches, a frozen-by-scan-rate granulator either goes silent (liveMix 0: rms 0.00055, -65 dBFS, because the pinned scan sits on the buffer sample `_autoTrim`'s LEAD_DECLICK ramp mutes) or keeps moving (liveMix 0.75: spectrum correlation 0.881, centroid drift 1066 Hz). Freezing the ring instead of the scan head makes the held 2.7 s snapshot an actual static source.
-Evidence: scratch harness driving `sampler.h` directly with `test-audio-corpus/instruments/piano_mid_C4.wav`, 5 s at N=64, `specCorr` = cosine similarity of the averaged 16384-pt magnitude spectrum of the first vs second half, `dC` = |centroid shift| between halves. Glass (liveMix 0.35): specCorr 0.7840 -> 0.9860, dC 291 -> 6 Hz, 17.56 -> 17.50 us per 64-sample block (no added cost, and -0.1 us at 16 voices). Chop (liveMix 0.20): specCorr 0.9797 -> 0.9825, dC 84 -> 2 Hz. With `m_grainFreeze` at its 0.0 default both edits are no-ops, so every shipped patch is bit-identical to before until the dial reaches the detent. Freeze adds no buffering to a source that is summed into `fin`, so no audio-path latency.
-Alternatives rejected: a 5th named "Freeze" patch row (rejected — measured: without the ring write gate such a row ships either -65 dBFS silence or a moving spectrum, and with the gate it needs no row at all because freeze works on every patch); widening `kGranPatchCount` to 5 or 6 (rejected — 8 CCs serve 1 bank-identity slot + 4 weights + 3 dials; dropping any dial orphans a shipped feature: `apc_grid.cpp`'s scan bind is the only path that can carry freeze, spray is the only caller of `setGrainPitchQuantize` so all four interval sets would become unreachable, and density is directly in the acceptance criterion); grain transposition (deferred — measured character is large, 7.2x centroid span over +/-24 semitones at zero CPU, but there is no free knob slot to assign it to).
-Revisit if: a second LofiFx page (a within-`kBankFlashMs` double-tap of the LofiFx pad, `m_granulatorHeld` already exists) frees weight slots — grain transposition is the first thing that should take one.
+Evidence: scratch harness driving `sampler.h` directly with `test-audio-corpus/instruments/piano_mid_C4.wav`, 5 s at N=64, `specCorr` = cosine similarity of the averaged 16384-pt magnitude spectrum of the first vs second half, `dC` = |centroid shift| between halves. Glass (liveMix 0.35): specCorr 0.7840 -> 0.9860, dC 291 -> 6 Hz, 17.56 -> 17.50 us per 64-sample block (no added cost, and -0.1 us at 16 voices). Chop (liveMix 0.20): specCorr 0.9797 -> 0.9825, dC 84 -> 2 Hz. With `m_grainFreeze` at its 0.0 default both edits are no-ops. Freeze adds no buffering to a source that is summed into `fin`, so no audio-path latency.
+Alternatives rejected: a 5th named "Freeze" patch row (without the ring write gate it is either silent or keeps moving; with the gate it needs no row).
 
 ## ADR-028 — LV2 host refuses plugins whose audio port count exceeds the host's channel count
 Decision: `Lv2Host::connect()` stores `numChannels_ = numChannels > 0 ? numChannels : 1` and `connectPorts()` counts audio ports per direction up front, disabling the plugin with a `[host] plugin ... wants N in / M out audio channels, host has C — disabled` line if either count exceeds `numChannels_`. With `numChannels_ == 1` (every plugin aloop ships today) the connected pointers are byte-for-byte what they were before, so this is a no-op for all five mono bundles. Per-channel buffers are deliberately NOT added yet: `process()` copies `n` floats, so widening the host to 2 would overread the caller's N-float `fin`.
@@ -253,60 +238,6 @@ Three consequences, two of which correct things said earlier:
    not just wider buffers. Repurposing ch1 as "right" would destroy the performer's cue monitor.
 
 AGENTS.md line 107 cites `masterSample`/`cueSample` at `:1353`/`:1354`; they are at `:1343`/`:1344`.
-
-## ADR-030 — Grain transposition takes the spray dial's middle band; no fifth patch row, no second patch page
-
-Decision: `Sampler` gains `setGrainTransposeCents(float)` / `grainTransposeCents()` and a
-`m_grainTransposeCents` member defaulting to `0.0f`, applied inside `_grainPitchRatio()` as an addend
-to the exponent in both the quantised-degree branch and the continuous-spray branch, plus a new
-branch so transposition alone (spray 0) still shifts. The spray dial (LofiFx knob slot 7) becomes
-three bands: `v01 <= 0.5` is the unchanged continuous spray, `0.5 < v01 <= 0.875` is integer-semitone
-transposition −12..+12 (`kGranTransposeSemitones`, unison at `v01 = 0.6875`), and `v01 > 0.875` is the
-four interval sets, now compressed from 64 MIDI steps to 16. `kGranPatchCount`, `kGranPatches`,
-`kGranDirectKnobCount` and every other knob binding are untouched, and `m_granTransposeCents`
-defaults to 0 and is written only from spray-knob `case 2`, so every shipped patch is bit-identical
-until the dial enters the new band. Nothing was added to any `.dsp`.
-
-Why: ADR-027 deferred grain transposition for want of a knob slot and named a second LofiFx page as
-the unblocker. Measurement removed both premises. The spray dial's upper half was a 4-position
-selector occupying 64 MIDI steps — 4 per set is enough, so 48 steps were free with no new gesture and
-no lost capability. And the thing a second page would have bought (a "Tape" row) does not exist:
-eight swept Tape candidates land at centroid 1440.2–1561.9 Hz / flux 0.0874–0.0967, entirely inside
-the shipped four's 1079.5–1868.8 Hz / 0.0930–0.3348 (1308.7–1794.2 Hz on this run — see Evidence),
-because the granulator has no filter and grain size/rate only move the centroid about ±20%. A row
-that measures as indistinguishable from what is
-already there cannot be justified, and a hidden second page also collides with ADR-023's press-edge
-latch toggle.
-
-Evidence: the prior session's scratch bench (`/tmp/granbench/bench.cpp`) drives `sampler.h` directly
-with `test-audio-corpus/instruments/piano_mid_C4.wav` as the chrom buffer fed to the live ring, 48 kHz,
-N=64, 5 s, deterministic RNG seed. It was **rebuilt and re-run against this commit's edited header**,
-and every run below reports `nf=0` (nonfinite 0). Glass at ±2400/±1200/0 cents, 4 voices: centroid
-450.5 / 753.7 / 1414.5 / 2742.7 / 5185.0 Hz — monotone, 11.5x span — at 17.652 / 17.786 / 17.504 /
-17.515 / 17.252 µs per 64-sample block, i.e. flat within noise (transposition is one float add inside
-a `pow` that already runs per grain spawn, ~0.037 spawns/block). Tape as a recipe (Cloud at −1200 c):
-centroid 1794.2 → 1204.4 Hz, sub-500 Hz band 0.607 → 0.913, CPU 10.182 → 10.435 µs/block. Shipped
-patches on the same bench: Glass 1414.5 Hz / 17.504 µs, Cloud 1794.2 / 10.182, Chop 1308.7 / 10.499,
-Shatter 1385.4 / 12.836 — the eight Tape candidates (1440.2–1561.9 Hz) sit inside that span, which is
-why no row can be justified. (The earlier session's runs on the same harness gave Glass 1247.6 Hz and
-17.153 µs/block against ADR-027's recorded 17.56 µs/block, Cloud 1868.8 → 1335.0 at −1200 c with band
-0.540 → 0.906 and specCorr 0.9787; the two runs agree in direction, magnitude and cost.)
-rebuilt (`gen.sh` 9.77 s, no codegen cliff) and all four shipped patches re-rendered at notes
-36/48/60 with `--exc=sustain --bs=128`, late window 2000–2300 ms — `nonfinite=0` and `clip_frac=0.0000`
-on all twelve, Dance Bass note 36 `late_band_lt120 = 0.8973` and `late_centroid_hz = 1953.6`
-(ADR-026's figures exactly, no regression), plus two extreme corners (note 127, 4 voices, all shape
-weights and collision at 1.0; note 21, vel 0.05, all weights at 0.0) both `nonfinite=0`.
-
-Latency: none. Transposition is a scalar on the grain read rate — no buffering, no new stage, no new
-filter.
-
-Alternatives rejected: a fifth `kGranPatchCount` row (measured indistinguishable, above); a second
-LofiFx patch page via a within-`kBankFlashMs` double-tap (buys only transposition, costs a hidden
-mode that fights ADR-023's press-edge latch); widening `kFxKnobCount` (the APC Key25 bank has exactly
-8 CCs and all eight are bound).
-
-Revisit if: a filter ever enters the granulator, at which point a genuinely dark row becomes
-expressible and this ADR's rejection no longer holds.
 
 ## ADR-031 — Stereo output is opt-in behind `stereo_out`, refused unless the hardware grants 4 playback channels; `audio_peak.master` witnesses the gated bus
 
@@ -407,7 +338,7 @@ centroid over the last 3 s, `nf=0` in every run):
   ~1300 Hz floor that made a warm patch unreachable before.
 
 Alternatives rejected: a single one-pole (rejected — measured range was only 4499-11507 Hz on a
-broadband source, never warm); a dedicated knob (rejected — all eight LofiFx slots are taken).
+broadband source, never warm); a dedicated knob (rejected — the tone belongs to the patch).
 
 Also observed, not changed: `_noteOn` only spawns a voice when `m_drumLoaded[k]` or
 `m_chromLoaded`, so with nothing captured no voice exists to consume the live grain ring at all.
@@ -434,7 +365,6 @@ nonfinite=0 in every run, and the branch only fires when the granulator is on an
 loaded, so ordinary sampler playback is untouched.
 ## Decisions, 2026-10-18 (user delegated all decisions)
 
-- Granulator surface: four patches (Glass, Cloud, Chop, Shatter) and three dials stand. Glass and Chop overlap under the pre-registered v1 rule (rate 35.0 vs 32.2 Hz, envelope mean -24.93 vs -24.87 dB, centroid 325.5 vs 327.4 Hz). Recorded as an outcome, with no patch change. Source: CI artifact 39156877282, sha 568f77da.
 - Freeze: the v1 absolute envelope rule (std below 1.0 dB) fails because the 10 ms dB std is dominated by gap windows (percentiles, CI run 39157107149). Freeze steadiness is measured by the v2 relative rule (Freeze p50-p95 no larger than unfrozen Cloud, same run). It passes (3.8884 dB vs 5.2211 dB, artifact 39157263802, sha 6efedab6). The v1 FAIL stands as recorded. v2 is accepted as the Freeze measure, with its stated limitation: it shows freezing adds no level variation, not absolute steadiness.
 - Reboot persistence: deferred until the hold variant passes its corpus gate. It has not passed (not admitted), so no persistence change is made.
 - Stop condition: the stop hook lives outside the repo. This project does not edit it.
@@ -802,7 +732,7 @@ rule is live on the device only after a hardware witness.
 
 ## ADR-038 — The modal-resonator synth is removed (2026-11-28)
 
-Decision: the instrument no longer ships the 4-voice modal-resonator synth: its Faust source, its LV2 bundle and CI job, its engage gesture (SHIFT plus the LofiFx pad), its keybed voices and patch knobs, its zones and telemetry fields, its config key, its lab, its sweet-spot tests, its web-demo mode and its ADRs (016, 018, 022, 024, 025 and the first 026). The LofiFx pad toggles the granulator on a plain press; SHIFT plus that pad is unassigned. `dsp/aloop*.dsp` and `effects_runtime*.dsp` lose their extra external input, so the engine has 22 inputs, not 23, and the pre-chain is `pitchStage(dry)*dryGate + dryWet`.
+Decision: the instrument no longer ships the 4-voice modal-resonator synth: its Faust source, its LV2 bundle and CI job, its engage gesture, its keybed voices and patch knobs, its zones and telemetry fields, its config key, its lab, its sweet-spot tests, its web-demo mode and its ADRs (016, 018, 022, 024, 025 and the first 026). `dsp/aloop*.dsp` and `effects_runtime*.dsp` lose their extra external input, so the engine has 22 inputs, not 23, and the pre-chain is `pitchStage(dry)*dryGate + dryWet`.
 
 Why: owner request, 2026-11-28, to make the instrument lighter and free the pad. The synth's LV2 process ran only while engaged, so the saving is the bundle, the render buffer, a zone and two telemetry fields, not steady-state CPU.
 
@@ -895,13 +825,13 @@ Measured on the host (archive#surge-synth-host-bench): every model renders witho
 
 ## ADR-047 — Full-function APC40 mkII and Launchkey MK2 layouts; a held control releases what it pressed (2026-12-02)
 
-Decision: every APC Key 25 function is on its own control on the APC40 mkII, without pages. The clip grid, scene buttons, stop all, track select row and track knobs are the APC Key 25 messages one for one, and Play and Record keep the Key 25's clear all and clip export. The clip stop row is the 8x8 grids' perform row (SHIFT, sustain, export, stop all, clear all, live, octave down, octave up). Record arm, solo, activator and A/B are four keyboard rows in fourths from middle C (C4, F4, A#4, D#5), lit while held, with bank left/right as octave down/up. Pan, Sends and User pick the Dub, Guitar and LofiFx banks, Session is sample rec, and nudge -/+ are half and double speed. Faders 1-8 are FX slots 1-8 in slot order, because a fader shows its value with no ring LED; the master fader is LP slope and the crossfader is absolute pitch. Single-LED buttons are lit on their own track channel (the old style forced channel 1). Device knobs, tempo, cue, metronome, tap tempo and the device/detail buttons stay free: no APC function is left to give them.
+Decision: every APC Key 25 function is on its own control on the APC40 mkII, without pages. The clip grid, scene buttons, stop all, track select row and track knobs are the APC Key 25 messages one for one, and Play and Record keep the Key 25's clear all and clip export. The clip stop row is the 8x8 grids' perform row (SHIFT, sustain, export, stop all, clear all, live, octave down, octave up). Record arm, solo, activator and A/B are four keyboard rows in fourths from middle C (C4, F4, A#4, D#5), lit while held, with bank left/right as octave down/up. Pan, Sends and User pick DUB, BUILD and CLOUD, Session is sample rec, and nudge -/+ are half and double speed. Faders 1-8 are FX slots 1-8 in slot order, because a fader shows its value with no ring LED; the master fader is LP slope and the crossfader is absolute pitch. Single-LED buttons are lit on their own track channel (the old style forced channel 1). Device knobs, tempo, cue, metronome, tap tempo and the device/detail buttons stay free: no APC function is left to give them.
 
 The Launchkey MK2 (25/49/61) gets three pad pages, stepped by the upper round button (wrapping 3 to 1; the button is cyan, white or orange per page): loopers 1-16; loopers 17-20, live, the three banks, sample rec, drum rec and microrepeat 1/1 to 1/16; presets 1-10, input 1 and 2 routing, metronome/shuffle 1-4. Fixed controls: lower round button SHIFT, track left gate mod (so it is held over the shuffle page), track right sustain, rewind/forward half/double speed, stop, play (clear all), loop (quant mode), record (clip export). Pots are the APC knobs, faders are FX slots 1-8, the master fader is LP slope, and the 49/61 fader buttons are the eight APC track buttons with their LEDs.
 
-`ControllerSurface` remembers which row a button press matched and sends its release through that row. Before, a pad held across a page change released whatever the new page put under it, which left a looper held (its next press ignored) or the Guitar bank held (every looper press toggling sidechain). Knobs and faders are not latched, so a control at zero still reads as zero. `Xform::PageNext`/`PagePrev` cycle over the pages the table uses.
+`ControllerSurface` remembers which row a button press matched and sends its release through that row. Before, a pad held across a page change released whatever the new page put under it, which left a looper held (its next press ignored) or BUILD held (every looper press toggling sidechain). Knobs and faders are not latched, so a control at zero still reads as zero. `Xform::PageNext`/`PagePrev` cycle over the pages the table uses.
 
-Why: owner request, 2026-12-02: idealised mappings for the Launchkey MK2 and the APC40 covering every function of the system. Gate mod and Guitar are modifiers held with other pads, so they sit on fixed buttons or are safe to hold across a page change.
+Why: owner request, 2026-12-02: idealised mappings for the Launchkey MK2 and the APC40 covering every function of the system. Gate mod and BUILD are modifiers held with other pads, so they sit on fixed buttons or are safe to hold across a page change.
 
 Not done: both tables are from public protocol documents and unwitnessed (`docs/plans.md` row 41). The APC40's knob rings stay dark (the host would have to echo values), and its blink is drawn in software, not by the MIDI-clock-synced LED channels.
 
@@ -1044,17 +974,6 @@ Why: the wrap was a hard splice, heard as one pop per loop pass with no xrun cou
 Timing and latency: loop length, read position and grid origin are unchanged and nothing is delayed; the first pass after the finish plays exactly as before, because the read head leads the writes there.
 
 Rejected: fading the loop to silence at both ends (an audible dip on sustained sound, every pass); a pre-roll before the take (it would need to record before the press).
-
-
-## LP slope on the APC Key 25 (2026-12-11)
-
-Decision: LP slope (fx/lpslope) is bound to Key 25 knob 7, CC 55, in the Lo-fi FX bank, with relative decoding: each step is the signed two's-complement delta over 127 (d2 < 64 adds d2/127, d2 >= 64 subtracts (128 - d2)/127), clamped to 0..1.
-
-Why this knob: the Akai APC Key 25 mk2 protocol (v1.0 and v1.1) lists the knobs as CC 48 to 55 on channel 0, relative, and no control sends CC 56. CC 56 is the APC40 master fader binding and is not on the Key 25. In the Dub and Guitar banks every knob is taken (cutoff, formant, absolute pitch, and the FX slots). In the Lo-fi bank, CC 55 is FX slot 5, whose target is Unused, so this is the only knob on the device that can carry LP slope without removing a sound.
-
-Limit: LP slope is reachable from the device only in the Lo-fi bank. Dub and Guitar still have no LP slope control. Physical knobs on the Key 25 otherwise remain absolute, as they are in the witnessed build.
-
-Witness: test/controller-profile/controller-profile-harness.cpp checks that the knob is a Key 25 knob CC other than absolute pitch, that it is FX slot 5, and that the relative decode steps by 1/127 and clamps at 0 and 1. A mutant without the clamp fails 3 checks.
 
 
 ## ADR-064 — The Pi joins any visible `ticker` host and hosts only when none is seen (2026-12-13)
@@ -2089,11 +2008,11 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Decision.** A watcher thread sees the audio loop stuck for 250 ms, drops the streams it is blocked on (every blocking ALSA call sits inside `g_inAlsaWait`), and the audio thread reopens the same devices in process with the same shape and restarts them; a failed reopen marks the route failed for the standby path. Streams start linked (`snd_pcm_link` before the first primed write, unlink after), so capture and playback start on one trigger; recovery stays per stream. Once `/run/aloop/boot-done` exists and nothing plays, records or sounds for 0.5 s below -90 dBFS, the streams are re-primed once, and again only after an xrun while idle. Witness: build; Pi: replug under load, 15 boots.
 
-## ADR-127 — The pre stage, the dub post stage and the guitar lofi chain are block C++ (2026-12-22, specs/mc-420-better-audio.md items 1, 2, 5, 6 and 12)
+## ADR-127 — The pre stage and the dub post stage are block C++ (2026-12-22, specs/mc-420-better-audio.md items 1, 2, 5, 6 and 12)
 
-**Context.** The Faust stages ran every voice, tracker and effect every sample whether or not anything was engaged, the dub and lofi gates stepped once a block (images around 1000 +- 750 Hz), and the guitar lofi chain ran as an LV2 plugin with its 256 KB oscillator table.
+**Context.** The Faust stages ran every voice, tracker and effect every sample whether or not anything was engaged, and the dub gate stepped once a block (images around 1000 +- 750 Hz).
 
-**Decision.** `aloop::PreStage` (`pre_stage.h`) replaces `AloopPreDsp` and the audio thread's lead tracker; `aloop::PostStage` (`post_stage.h`) replaces `AloopPostDsp`; `aloop::LofiChain` (`lofi_chain.h`) replaces the `guitar_lofi_fx` LV2 bundle (skipped at load; its controls are bound into `homeFx` with `bindInternalControl` so the grid's handles are unchanged). Same inputs, outputs and zone labels. Trackers analyse only while a key, a voice or the guard's warm-up needs them; the poly voices share one input ring; every effect whose smoothed amount is 0 is skipped with its oscillators advanced in closed form; gates are evaluated exactly at every sample from the block's phase span; the square dub LFO is slewed over 1 ms. Pitch stage latency 80 to 64 samples. aloop includes no Faust-generated stage; the `.dsp` files stay as parity references (`pre-stage-parity.yml`, `post-lofi-native.yml`). This replaces ADR-003's LV2 form for the shipped lofi chain; user effects stay LV2. Differences are judged by ADR-111: idle bit-identical, filters within -49 dBFS peak and -90 dBFS RMS, effects engaged within -80 dBFS RMS; the shifter's splices land elsewhere because the engine is primed from the tracker's history.
+**Decision.** `aloop::PreStage` (`pre_stage.h`) replaces `AloopPreDsp` and the audio thread's lead tracker; `aloop::PostStage` (`post_stage.h`) replaces `AloopPostDsp`. Same inputs, outputs and zone labels. Trackers analyse only while a key, a voice or the guard's warm-up needs them; the poly voices share one input ring; every effect whose smoothed amount is 0 is skipped with its oscillators advanced in closed form; gates are evaluated exactly at every sample from the block's phase span; the square dub LFO is slewed over 1 ms. Pitch stage latency 80 to 64 samples. aloop includes no Faust-generated stage; the `.dsp` files stay as parity references (`test/pre-stage-parity`, `test/post-parity`). User effects stay LV2. Differences are judged by ADR-111: idle bit-identical, filters within -49 dBFS peak and -90 dBFS RMS, effects engaged within -80 dBFS RMS; the shifter's splices land elsewhere because the engine is primed from the tracker's history.
 
 ## ADR-128 — The synth renders inline when measured headroom allows (2026-12-22, specs/mc-420-better-audio.md item 3; amends ADR-078)
 
@@ -2180,7 +2099,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 ## ADR-137 — A saved performance loads on a second press (2026-12-22, specs/mc-420-better-instrument.md item 16; supersedes the load gesture of ADR-109)
 
-**Context.** SHIFT and one short press replaced everything playing with a saved performance. SHIFT is held for many other gestures, so a stray arrangement press while reaching for SHIFT+sustain or SHIFT+LofiFx loaded a performance over the live set.
+**Context.** SHIFT and one short press replaced everything playing with a saved performance. SHIFT is held for many other gestures, so a stray arrangement press while reaching for SHIFT+sustain or SHIFT+CLOUD loaded a performance over the live set.
 
 **Decision.** SHIFT and a press on a saved performance arm it (hardware green blink, shown with or without SHIFT). A second press of the same button within 3 s loads on the press. Any other press disarms; SHIFT press or release does not, so SHIFT can be let go between the presses. Unsaved buttons do nothing. The SHIFT plus 1 s hold delete is kept and is cancelled by releasing SHIFT, any other press or a lost controller; SHIFT+PLAY brings a deleted performance back until the next save (ADR-134).
 
@@ -2586,19 +2505,17 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Evidence.** test/play-grid, test/controller-profile, test/smkdee-link. Nothing of this has been played on a keyboard yet.
 
-## ADR-166 — BUILD and CLOUD, two stations beside DUB, and one filter on all three (2026-12-23)
-- **Status:** accepted (2026-12-23, owner: each bank must be a station that makes sense, carte blanche for the two beside DUB; all three share DUB's filter dials).
-- **Why DUB works.** It has one job, throwing echoes and space around what comes in. All eight dials serve it, they stand in the order of the signal, their ends are clean, every move is heard at once, SHIFT puts the loops through it, and its second layer is the same job.
-- **Why the other two did not.** GUITAR was a row of pedals with nothing in common: flanger, tremolo, phaser, vinyl and flutter at a speed of their own, on the live input only, so nothing happened to a set that was playing; its SHIFT layer was the sampler's envelopes. LOFI mixed a bitcrusher, four weights of grain sets, three dials with several zones and the filter slope; each visit switched the granulator on or off, it needed keys to be heard, and nothing led back to clean.
-- **What a looping set misses beside DUB.** Tension and release over everything that plays, and something that lies under or between the loops when they stop. BUILD does the first on the finished mix; CLOUD does the second from the last 2.7 seconds.
-- **One filter.** Dials 4, 5 and 6 are HIGHPASS, RESONANCE and LOWPASS of DUB on all three. They are the same parameters, not copies, so turning to another station changes nothing in the filter and its moves have one lane in the pattern. The price: on BUILD the filter reaches the live path and the cloud, and the loops only while SHIFT is held. A one-knob filter on the whole mix was built and measured first and was taken out for this.
-- **Places.** REVERB is dial 1 and TIME dial 3 on every station. A held pad refines the dial in the same place where there is something to refine. DRIVE and SCATTER are set once and left, so they are on the holds.
-- **Getting back.** The pads act as they are let go, because pressing them lends the held layer. A tap on the selected station drops it to clean as the pad is let go and the next tap brings it back. The old way back was turning eight dials.
-- **What became of the old functions.** Flanger, tremolo, phaser, vinyl, flutter and bitcrusher are gone: their sound is dated and none keeps the beat. The old gate became GATE on the beat grid, the old distortion DRIVE at an unchanged loudness. The four weights of grain sets became one dial, KEYS; the granulator switch became its zero. Scan and freeze became CLOUD itself. The synth, the sampler's envelopes and the choice of sidechain loops stay where they were. The filter slope moved to dial 8 of DUB's second layer.
-- **Old patterns.** Recorded moves of the retired dials are dropped when a saved performance is read; replayed, they would turn unrelated dials.
-- **Loop lengths** are not touched by either station (owner).
+## ADR-166 — DUB, BUILD and CLOUD: three stations with one filter (2026-12-23)
+- **Status:** accepted (2026-12-23, owner: each station must make sense, carte blanche for the two beside DUB; all three share DUB's filter dials).
+- **What makes a station.** One job. All eight dials serve it, their ends are clean, every move is heard at once, and the held layer is the same job in finer detail. DUB throws echoes and space around what comes in. BUILD makes tension and release over everything that plays, on the finished mix. CLOUD keeps the last 2.7 seconds in the air, under or between the loops when they stop.
+- **One filter.** Dials 4, 5 and 6 are HIGHPASS, RESONANCE and LOWPASS on all three. They are the same parameters, not copies, so going to another station changes nothing in the filter and its moves have one lane in the pattern. It works on the live path and the cloud, and on the loops while SHIFT is held.
+- **Places.** REVERB is dial 1 and TIME dial 3 on every station. A held pad refines the dial in the same place where there is something to refine. DRIVE and SCATTER are set once and left, so they are on the holds. The filter's slope is dial 8 of DUB's second layer, the sampler's envelopes are SHIFT and BUILD, the synth is SHIFT and CLOUD, sidechain loops are chosen with BUILD held.
+- **Getting back.** The pads act as they are let go, because pressing them lends the held layer. A tap on the selected station drops it to clean and the next tap brings it back.
+- **Sound.** GATE and PUMP run on the beat grid, DRIVE keeps the loudness. KEYS goes through the grain sets from Glass over Cloud and Chop to Shatter; at 0 the keys play normally.
+- **Patterns.** A saved pattern keeps station dials in file banks 10 and 11; points in the older banks are not replayed.
+- **Loop lengths** are not touched by any station (owner).
+- **Big moves.** Note 109 held lends the strongest dials of BUILD and CLOUD at once; tapped it drops both and brings both back, without touching the filter. It is meant for one button of a keyboard that does not visit the stations.
 - **Measured.** At rest and after a drop the output is identical to the dry mix. No added latency. The cost is in docs/EFFICIENCY-BASELINE.md.
-- **Big moves.** Note 109 held lends the strongest dials of both stations at once; tapped it drops both and brings both back, without touching the filter. It is meant for one button of a keyboard that does not visit the stations.
 
 ## ADR-167 — The synth opens fifty dials by number and carries 32 sounds (2026-12-23, extends ADR-046)
 - **Status:** accepted (2026-12-23, owner: the keyboard should allow in-depth patching of the synth on board).
