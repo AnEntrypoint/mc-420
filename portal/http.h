@@ -104,14 +104,10 @@ public:
     static constexpr size_t kMaxQueued = 1u << 20;
 
     Connection(int fd, uint32_t peer, uint32_t local) : fd_(fd), peer_(peer), local_(local), lastUsedUs(monotonicUs()) {
-        const int on = 1, idle = 20, every = 5, tries = 3;
-        const unsigned unanswered = 15000;
+        const int on = 1;
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
         setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
-        setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof idle);
-        setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &every, sizeof every);
-        setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &tries, sizeof tries);
-        setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &unanswered, sizeof unanswered);
+        waitForAnswers(kWhileWatching);
     }
     ~Connection() {
         for (Segment& s : out_) if (s.file >= 0) close(s.file);
@@ -119,6 +115,12 @@ public:
     }
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
+
+    void somethingIsHeld(bool held) {
+        if (held == held_) return;
+        held_ = held;
+        waitForAnswers(held ? kWhileHolding : kWhileWatching);
+    }
 
     int fd() const { return fd_; }
     uint32_t peer() const { return peer_; }
@@ -174,8 +176,20 @@ public:
     std::function<void(Connection&, bool)> uploadDone;
 
 private:
+    struct Patience { int idleS, everyS, tries; unsigned unansweredMs; };
+    static constexpr Patience kWhileWatching{ 20, 5, 3, 15000 };
+    static constexpr Patience kWhileHolding{ 1, 1, 2, 3000 };
+
+    void waitForAnswers(const Patience& p) {
+        setsockopt(fd_, IPPROTO_TCP, TCP_KEEPIDLE, &p.idleS, sizeof p.idleS);
+        setsockopt(fd_, IPPROTO_TCP, TCP_KEEPINTVL, &p.everyS, sizeof p.everyS);
+        setsockopt(fd_, IPPROTO_TCP, TCP_KEEPCNT, &p.tries, sizeof p.tries);
+        setsockopt(fd_, IPPROTO_TCP, TCP_USER_TIMEOUT, &p.unansweredMs, sizeof p.unansweredMs);
+    }
+
     int fd_;
     uint32_t peer_, local_;
+    bool held_ = false;
 
 public:
     int64_t lastUsedUs;

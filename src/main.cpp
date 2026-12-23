@@ -259,7 +259,8 @@ int main(int argc, char** argv) {
     }
 
     aloop::PortalHook portal;
-    portal.onInputLevel([&params](int input, float dial) { params.setByName(aloop::kInputLevelParams[input], dial); });
+    portal.inputLevelsAre([&params](int input) { return params.get(aloop::kInputLevelParams[input], aloop::kInputLevelAtUnity); },
+                          [&params](int input, float dial) { params.setByName(aloop::kInputLevelParams[input], dial); });
     portal.start(&audio, &link, cfg.sampleRate, [&midiClock](int64_t leadMicros) { midiClock.setLeadMicros(leadMicros); });
 
     aloop::Displays displays;

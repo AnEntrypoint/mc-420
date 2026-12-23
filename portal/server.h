@@ -377,6 +377,7 @@ private:
             std::string out(1, (char)PortalOp::Midi);
             for (size_t i = 1; i + 3 <= m.size() && out.size() < 480; i += 3) passMidi(s, m.data() + i, out);
             if (out.size() > 1) askRaw(out);
+            s.link->somethingIsHeld(s.sustain || s.held.any());
         } else if (kind == kDial && m.size() == 4) {
             std::string out = m;
             out[0] = (char)PortalOp::Dial;
@@ -417,6 +418,7 @@ private:
         }
         if (s.sustain) { const char up[3] = { (char)0xB0, 64, 0 }; passMidi(s, up, out); }
         if (out.size() > 1) askRaw(out);
+        s.link->somethingIsHeld(false);
     }
 
     void ask(std::vector<uint8_t> bytes) { askRaw(std::string(bytes.begin(), bytes.end())); }

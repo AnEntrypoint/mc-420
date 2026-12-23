@@ -4,6 +4,7 @@
 #include "portal_frame.h"
 #include "portal_surface.h"
 #include "../control/ble_requests.h"
+#include "../control/key_harmony.h"
 #include "../control/remote_midi.h"
 #include "../dsp/audio_thread.h"
 #include "../link/link_bridge.h"
@@ -92,7 +93,10 @@ public:
         }
     }
 
-    void onInputLevel(std::function<void(int, float)> set) { setInputLevel_ = std::move(set); }
+    void inputLevelsAre(std::function<float(int)> get, std::function<void(int, float)> set) {
+        inputLevel_ = std::move(get);
+        setInputLevel_ = std::move(set);
+    }
 
     PortalFrame frame() const {
         PortalFrame f{};
@@ -286,7 +290,7 @@ private:
         f.inPeak = portalLevel(t.inPeak);
         for (int c = 0; c < kPortalInputs; c++) {
             f.inputPeak[c] = portalLevel(t.inputPeak[c]);
-            f.inputDial[c] = (uint16_t)std::lround(t.inputLevel[c] * 65535.0f);
+            f.inputDial[c] = (uint16_t)std::lround((inputLevel_ ? inputLevel_(c) : t.inputLevel[c]) * 65535.0f);
         }
         f.outPeak = portalLevel(t.outPeak);
         f.masterPeak = portalLevel(t.masterPeak);
@@ -301,6 +305,9 @@ private:
         f.synthVoices = (uint8_t)t.synthVoices;
         f.synthLoad = portalUnit(t.synthLoad);
         f.patternNotes = (uint8_t)(t.patternNotes > 255 ? 255 : t.patternNotes);
+        const HarmonyNames keys = harmonyNames((int)t.keyHarmony);
+        snprintf(f.keyScale, sizeof f.keyScale, "%s", keys.scale);
+        snprintf(f.keyChord, sizeof f.keyChord, "%s", keys.chord);
     }
 
     void fillSurface(PortalFrame& f) const {
@@ -336,6 +343,7 @@ private:
     const LinkBridge* link_ = nullptr;
     int sampleRate_ = 48000;
     std::function<void(int64_t)> setClockLeadUs_;
+    std::function<float(int)> inputLevel_;
     std::function<void(int, float)> setInputLevel_;
     std::string path_;
     int fd_ = -1;
