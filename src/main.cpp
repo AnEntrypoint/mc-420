@@ -6,6 +6,7 @@
 #include "link/link_bridge.h"
 #include "link/link_network.h"
 #include "control/hardware_watchdog.h"
+#include "control/stop_signals.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
 #include "control/apc_grid.h"
@@ -194,8 +195,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc - 1; i++)
         if (!strcmp(argv[i], "--config")) configPath = argv[i + 1];
 
-    signal(SIGINT, onSignal);
-    signal(SIGTERM, onSignal);
+    const aloop::StopSignals stopSignals(onSignal);
     signal(SIGUSR2, onTapSignal);
 
     aloop::AudioConfig cfg = loadConfig(configPath);
@@ -298,6 +298,10 @@ int main(int argc, char** argv) {
             audio.followInstrumentRoute();
         }
     });
+    control.onReadable(stopSignals.fd(), [&stopSignals] {
+        stopSignals.takeIn();
+        g_run.store(false);
+    });
     control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
     control.onReadable(remote.fd(), [&remote] { remote.poll(); });
     control.onReadable(portal.fd(), [&portal] { portal.serve(); });
@@ -306,6 +310,7 @@ int main(int argc, char** argv) {
         midiClock.timelineMoved();
     });
     control.runWhile(g_run);
+    midiClock.stop();
     aloop::remoteMidiQueue().push(nullptr, 0);
     if (rebootAsked) rebootOnceSaidGoodbye(midiSaidGoodbye);
 
@@ -317,7 +322,6 @@ int main(int argc, char** argv) {
     telem.stop();
     portal.stop();
     remote.stop();
-    midiClock.stop();
     link.stop();
     return 0;
 }

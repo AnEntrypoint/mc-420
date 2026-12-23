@@ -104,6 +104,8 @@ sh tools/chain-render/parity.sh
   aloop_check("Instrument interface auto-selection on fake sound-card trees" "\"$<TARGET_FILE:alsa_device_select>\"")
   aloop_cxx(hardware_watchdog "-std=c++17 -Wall -Wextra -Werror -pthread test/hardware-watchdog/test.cpp")
   aloop_check("The hardware watchdog is fed only while the engine advances" "\"$<TARGET_FILE:hardware_watchdog>\"")
+  aloop_cxx(stop_signals "-std=c++17 -Wall -Wextra -Werror -pthread -I src/control test/stop-signals/test.cpp")
+  aloop_check("SIGTERM and SIGINT wake the control loop at once and reach no other thread" "\"$<TARGET_FILE:stop_signals>\"")
   aloop_cxx(inject_gate "-std=c++17 -Wall -Wextra -Werror test/inject-gate/test.cpp")
   aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes" "\"$<TARGET_FILE:inject_gate>\"")
   aloop_cxx(control_bind "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/control-bind/test.cpp")

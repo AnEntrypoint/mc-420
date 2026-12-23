@@ -2718,3 +2718,13 @@ SPREAD has no function: the output is mono.
 A take that is brought back by undo afterwards returns to the place it had against the bar, not to its beginning.
 
 **Measured** (`test/from-the-top`): positions right to a hundredth of a sample, also three laps later.
+
+## ADR-178 — Switching off is an event every thread wakes for, and the KO hears Stop first (2026-12-23)
+
+**Context.** SIGTERM and SIGINT ran a handler on whichever thread took them, and the threads found out from a flag after their next sleep: up to 500 ms for the watchdog, 100 ms for the screens. The KO got clock on through all of it, because the clock stopped second to last. Two runs of the same session ended 40 ms apart, with a recording on the USB drive of another length, and a restart asked over the network never told the KO at all.
+
+**Decision.** `src/control/stop_signals.h` blocks both signals before the first thread starts and reads them from a descriptor in the control loop, so a stop comes in turn like any other event. The clock says Stop and ends first, also before a restart. The watchdog and the screens wait for a wake-up instead of a time. The two threads the rig's virtual clock starts before `main` leave both signals alone.
+
+**Consequence.** A new thread that waits has to wait on something `main` can wake. Without `signalfd` in the kernel the handler still sets the flag.
+
+**Evidence.** `test/stop-signals`, `test/hardware-watchdog`; the sound ledger renders the same session twice and compares the clock's last bytes and the length of what was saved.

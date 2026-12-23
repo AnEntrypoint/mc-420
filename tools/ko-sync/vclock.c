@@ -1461,6 +1461,11 @@ __attribute__((constructor)) static void vclock_start(void) {
     snprintf(path, sizeof path, "%s", asked ? asked : "");
     unsetenv("KO_VIRTUAL");
     unsetenv("KO_VIRTUAL_SOCKET");
+    sigset_t stops, before;
+    sigemptyset(&stops);
+    sigaddset(&stops, SIGINT);
+    sigaddset(&stops, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &stops, &before);
     if (*path) {
         g_player.expected = 1;
         g_player_expected_at_start = 1;
@@ -1469,6 +1474,7 @@ __attribute__((constructor)) static void vclock_start(void) {
     }
     pthread_create(&t, NULL, watchdog, NULL);
     pthread_detach(t);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
     g_on = 1;
     say("[vclock] virtual time on%s%s\n", g_player.expected ? ", waiting for the player on " : "", g_player.expected ? path : "");
 }
