@@ -172,7 +172,7 @@ private:
         for (int n = 0; n < KeyboardView::kLoops; n++) {
             const LoopOutline& outline = v.outlines[(size_t)n];
             if (v.loops[(size_t)n].state == KeyboardLoop::Empty) continue;
-            for (int group = 0; group < outline.groups; group++) {
+            for (int group = 0; group < std::min((int)outline.groups, kOutlineGroups); group++) {
                 uint16_t& told = outlinesTold_[(size_t)n][(size_t)group];
                 const uint16_t now = outline.knows(group) ? outline.versions[(size_t)group] : 0;
                 const bool isNews = now != 0 && now != told;
