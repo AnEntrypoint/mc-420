@@ -369,6 +369,30 @@ def long_take():
     did('next_first_loop')
 
 
+def card_pull():
+    did('loops_before')
+    first_loop()
+    clock.sleep(4.0)
+    here = out + '/asound'
+    with open(here + '/cards') as f:
+        cards = f.read()
+    lines = cards.splitlines(True)
+    at = next(i for i, line in enumerate(lines) if line.startswith(' 5 '))
+    os.rename(here + '/card5', out + '/card5.away')
+    with open(here + '/cards', 'w') as f:
+        f.write(''.join(lines[:at] + lines[at + 2:]))
+    open(here + '/card.off', 'w').close()
+    did('pulled')
+    clock.sleep(3.0)
+    os.unlink(here + '/card.off')
+    os.rename(out + '/card5.away', here + '/card5')
+    with open(here + '/cards', 'w') as f:
+        f.write(cards)
+    did('back')
+    clock.sleep(16.0)
+    did('settled')
+
+
 SHIFT = 0x62
 SYNTH_BUTTON = 69
 LONGEST_LOOP_S = 2879756 / 48000.0
@@ -389,6 +413,9 @@ else:
 until(float(os.environ.get('KO_FIRST_LOOP_AT', '0')) + jam_began)
 if os.environ.get('KO_LONG_TAKE') == '1':
     long_take()
+    seconds = 0.0
+elif os.environ.get('KO_CARD_PULL') == '1':
+    card_pull()
     seconds = 0.0
 else:
     first_loop()

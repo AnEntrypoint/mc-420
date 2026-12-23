@@ -282,6 +282,7 @@ int connect(int fd, const struct sockaddr *addr, socklen_t len) {
 struct hw { unsigned long period, ring; unsigned channels; };
 
 struct _snd_pcm {
+    int gone;
     int playback;
     struct hw hw;
     int64_t started;
@@ -773,10 +774,17 @@ static int card_lacks(snd_pcm_stream_t stream) {
     return 0;
 }
 
+static int card_is_off(void) {
+    static char path[512];
+    if (!path[0]) snprintf(path, sizeof path, "%s/card.off", getenv("KO_ASOUND") ? getenv("KO_ASOUND") : "");
+    return access(path, F_OK) == 0;
+}
+
 int snd_pcm_open(snd_pcm_t **out, const char *name, snd_pcm_stream_t stream, int mode) {
     (void)mode;
     if (strncmp(name, "hw:Virtual", 10) != 0) return -ENOENT;
     if (card_lacks(stream)) return -ENOENT;
+    if (getenv("KO_CARD_PULL") && card_is_off()) return -ENODEV;
     struct _snd_pcm *p = calloc(1, sizeof *p);
     p->playback = stream == SND_PCM_STREAM_PLAYBACK;
     snprintf(p->name, sizeof p->name, "%s", name);
@@ -1023,6 +1031,10 @@ static long long hw_frames(const struct _snd_pcm *p) {
 
 static long avail(struct _snd_pcm *p) {
     RT_QUIET;
+    static int pulls = -1;
+    if (pulls < 0) pulls = getenv("KO_CARD_PULL") != NULL;
+    if (pulls && !p->gone && card_is_off()) p->gone = 1;
+    if (p->gone) return -ENODEV;
     if (p->xrun) return -EPIPE;
     const long long hw = hw_frames(p);
     const long a = p->playback ? (long)(p->hw.ring - (unsigned long)(p->appl - hw)) : (long)(hw - p->appl);

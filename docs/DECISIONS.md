@@ -2114,6 +2114,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Context.** A wedged USB interface left the audio thread blocked in ALSA until the 2 s process restart (ADR-116) or the 15 s board reset; boots landed on round trips from 147 to 191 frames depending on how the streams started.
 
 **Decision.** A watcher thread sees the audio loop stuck for 250 ms, drops the streams it is blocked on (every blocking ALSA call sits inside `g_inAlsaWait`), and the audio thread reopens the same devices in process with the same shape and restarts them; a failed reopen marks the route failed for the standby path. Streams start linked (`snd_pcm_link` before the first primed write, unlink after), so capture and playback start on one trigger; recovery stays per stream. Once `/run/aloop/boot-done` exists and nothing plays, records or sounds for 0.5 s below -90 dBFS, the streams are re-primed once, and again only after an xrun while idle. Witness: build; Pi: replug under load, 15 boots.
+- **A card that comes back is looked for at once** (2026-12-23). With the card pulled the control loop looks every 200 ms instead of every 2 s, and the ten seconds that a refused stand-in has to wait no longer hold up another card (`StandbyRetry`): on the Pi the sound had come back 13 s after a pull of 3 s, 10 s of them that wait. While the card is gone the audio thread sleeps a block between looks; it had spun at 180,000 failed reads a second, each counted as an xrun. `KO_CARD_PULL=1` with `KO_REPORT=card-pull-report.py` pulls the card of the simulated Pi.
 
 ## ADR-127 — The pre stage and the dub post stage are block C++ (2026-12-22, specs/mc-420-better-audio.md items 1, 2, 5, 6 and 12)
 
@@ -2364,6 +2365,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Limits.** `rc-service aloop stop` and `restart` still start clean. Kept undo takes, sampler clips, patterns and dial positions do not return. If Link starts late and the session tempo differed from the recorded one, loops play at the recorded tempo until Link is up.
 
 **Rejected.** Publishing on the audio thread (a checksum and copy of up to a full chunk map); restoring on the very first block (its output time is not yet measured).
+- **A loop without a sound in it is a loop** (2026-12-23). A finished take that holds only silence owns no pool chunk, so the engine called it empty and the journal left it out: after `kill -9` such a loop, and with it the tempo when it was the first one, was gone, while its play light stayed. The engine now remembers that a take was finished (`LoopEngine::holdsTake`), so it also comes back from an undo; payload format 3. Saved performances still leave silent loops out. `test/loop-journal` kills with silent loops, alone and beside others; `test/device-shapes/crash_return.py` kills the whole program 24 times at random moments while it plays, during a take, as a take ends and during an erase.
 
 ## ADR-151 — The browser portal is a separate process, and Wi-Fi stays up five minutes (2026-12-22, specs/mc-420-portal.md)
 

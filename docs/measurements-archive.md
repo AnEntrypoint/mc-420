@@ -2223,3 +2223,16 @@ Load and heat: four loops, six held notes, every part of BUILD and CLOUD running
 | silent USB gaps | 0 | 1 |
 
 No throttling. The phase after the load was not measured: the put-back turned the dials of the wrong page and ended the run (fixed since).
+
+<a id="pi4-bench-2026-12-23"></a>
+## The full bench on the netbooted Pi 4, 2026-12-23 (archive#pi4-bench-2026-12-23)
+
+Image 7aeca76a (aloop acc80385), 15:29 to 16:41 UTC, `tools/pi-window/bench.cjs` without trip-after, EP-40 stopped.
+
+- Passed: build, USB interrupts at 90 off the audio cores, Wi-Fi rules, page server asleep with no page, ten minutes with a page (0.57 % of a core, 0 xruns), first loops within 0.86 ms of the presses, the KO's clock with Wi-Fi off, coming up (8.6 s) and dropping, a hung aloop replaced in 0.65 s, a service stop of 18 s, the restart of the board (sound after 33.8 s, first audio block 10.4 s after the kernel).
+- `kill -9`: sound back after 0.36 s. One of three loops came back: the other two held only silence (ADR-150, repaired).
+- Card switched off for 3 s: silent from 0.1 to 12.9 s on the Scarlett, then the loop plays on at its level, through the route for a new card and not through a stall reopen (ADR-126, repaired). 2.37 million failed reads in between.
+- Level over the long play: aloop's own USB recording of 15:51 to 16:21 peaks at 0.230 to 0.245 in every full minute, -24.3 to -24.5 dBFS RMS. No growth. The one reading of 0.3524 that ended the step came at 16:38; the recording of that time was overwritten and the input was not logged, so its cause is not known. The EP-40 alone, at its level of that day, reaches 0.373 at the output.
+- Cycles, four quiet loops and chords, audio core: 112,612 a block in the mean, 263,068 at the 99th percentile, of 2 million; 0.53 instructions a cycle, synth core 0.76. The 20-loop jam of ca66e9d5 had 145,909 and 0.79. The 0.7 the step asked for is the budget's assumption for the Cortex-A53 and no measure of this board; the step now judges the 99th percentile against the block.
+- Silent USB gap, idle, 3445 s after a restart of aloop: `delay_before` 115.2 frames, `lowest_queue` 1, `longest_interval_us` 1577, `work_in_it_us` 71. The stream had started at 115 frames, not the 160 of ADR-155, and a block 0.24 ms late emptied it; the time was waiting, not our work. The start depth varied from 115 to 172 frames over the restarts of that day.
+- Round trip by sound 19.65 ms, as in every take of the day (19.5 to 20.0), ALSA 159 frames. The recorder of the lab computer worked in pieces of 1024 frames, 21.3 ms; with `--latency 256` it works in 512, 10.7 ms. The takes ask for that now.

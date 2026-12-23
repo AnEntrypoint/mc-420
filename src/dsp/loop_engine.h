@@ -69,6 +69,7 @@ public:
         float volAim = 1.0f;
         int volFadeLeft = 0;
         uint32_t takeSerial = 0;
+        bool finished = false;
         int armLead = 0;
         double armLeadPhasePerSample = 0.0;
 
@@ -88,6 +89,7 @@ public:
         double s = 1.0;
         double v = 1.0;
         float latencyBias = 0.0f;
+        bool silent = false;
     };
 
     explicit LoopEngine(SamplePool* pool);
@@ -113,6 +115,7 @@ public:
         float latencyBias;
     };
 
+    bool holdsTake(int looper) const { return !m_loopers[looper].track.empty() || m_loopers[looper].finished; }
     uint32_t takeSerial(int looper) const { return m_loopers[looper].takeSerial; }
     LooperControls controlsOf(int looper) const {
         const Looper& L = m_loopers[looper];

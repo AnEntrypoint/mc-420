@@ -122,7 +122,7 @@ class BenchRun {
     if (own > this.hands && this.surplusBefore) this.played(own - this.hands);
     this.surplusBefore = own > this.hands;
     const master = s.audio_peak ? s.audio_peak.master : 0;
-    if (master >= LOUDEST_MASTER && this.current && this.current.plan.kind !== 'read') this.current.end(new NotMeasured('the output reached ' + master + ', louder than the ' + LOUDEST_MASTER + ' allowed'));
+    if (master >= LOUDEST_MASTER && this.current && this.current.plan.kind !== 'read') this.current.end(new NotMeasured('the output reached ' + master + ' with ' + s.audio_peak.in + ' at the input, louder than the ' + LOUDEST_MASTER + ' allowed'));
   }
 
   async tapStartStop(times) {

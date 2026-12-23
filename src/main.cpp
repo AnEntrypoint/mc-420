@@ -293,7 +293,7 @@ int main(int argc, char** argv) {
         if (g_tapDumpRequested.exchange(false))
             fprintf(stderr, "[tap] %s %s\n", kDebugTapPath, aloop::AudioThread::dumpDebugTap(kDebugTapPath) ? "written" : "not written");
         ticksSinceRouteFollow += ticks;
-        if (ticksSinceRouteFollow >= kTicksPerRouteFollow) {
+        if (ticksSinceRouteFollow >= kTicksPerRouteFollow || audio.instrumentLost()) {
             ticksSinceRouteFollow = 0;
             audio.followInstrumentRoute();
         }

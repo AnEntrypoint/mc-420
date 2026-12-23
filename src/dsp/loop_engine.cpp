@@ -82,7 +82,8 @@ LoopEngine::TakeState LoopEngine::takeState(int looper) const {
     const Looper& L = m_loopers[looper];
     const bool finishing = L.fin != 0.0 || L.finishReq > 0.5f;
     if (L.gate > 0.5 || L.rec > 0.5f) return finishing ? TakeState::Settling : TakeState::Recording;
-    if (L.track.empty() || L.erase >= 0.5f) return TakeState::Empty;
+    if (L.erase >= 0.5f) return TakeState::Empty;
+    if (L.track.empty()) return L.finished ? TakeState::Settled : TakeState::Empty;
     return L.tailEnd >= 0 && L.tailEnd < tailLimitOf(L) ? TakeState::Settling : TakeState::Settled;
 }
 
@@ -101,8 +102,9 @@ void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) c
 
 bool LoopEngine::shareTake(int looper, StoredTake& out) const {
     const Looper& L = m_loopers[looper];
-    if (L.takeSerial != out.serial || L.track.empty()) return false;
+    if (L.takeSerial != out.serial || !holdsTake(looper)) return false;
     out.track.shareFrom(L.track);
+    out.silent = L.track.empty();
     return true;
 }
 
@@ -115,6 +117,7 @@ void LoopEngine::adoptTake(int looper, StoredTake& take) {
     Looper& L = m_loopers[looper];
     L.track.swap(take.track);
     L.takeSerial++;
+    L.finished = take.silent || !L.track.empty();
     L.tailEnd = take.tailEnd;
     L.wlen = take.wlen;
     L.rsm = take.rsm;
@@ -186,6 +189,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
         Looper& L = m_loopers[lp];
         float* solo = solos ? solos[lp] : nullptr;
         if (dormant(L)) {
+            if (std::max(in.clearAll, L.erase) >= 0.5f) L.finished = false;
             if (L.finishReq > 0.5f) L.fin = 1.0;
             L.recPrev = L.rec;
             L.levelPeak *= m_levelDecayPow;
@@ -577,7 +581,10 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     if (wipe >= 0.5) {
         const bool tailStillWriting = tailEnd >= 0 && tailEnd < tailLimit;
         if (tailStillWriting || audible == 0.0) tailEnd = -1;
-        if (audible == 0.0) L.track.clear();
+        if (audible == 0.0) {
+            L.track.clear();
+            L.finished = false;
+        }
     }
 
     for (int i = 0; i < n; i++) {
@@ -589,6 +596,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         if (armEdge) {
             rsm = masterPhase - (double)preRoll * L.armLeadPhasePerSample;
             L.takeSerial++;
+            L.finished = false;
             L.track.clear();
             tailEnd = -1;
             for (int k = 0; k < preRoll; k++)
@@ -620,6 +628,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             else if (std::fabs(finishTakeLen - masterLen) < 0.5) snapped = finishTakeLen;
             else snapped = gridMultiple * anchorGridLenNow;
             wlen = std::max(1.0, snapped);
+            L.finished = true;
         }
         if (armEdge) s = 1.0;
         else if (finishEdge) s = masterLen < 0.5 ? 1.0 : 1.0 / ratioClamped;
@@ -697,6 +706,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
     if (wipe >= 0.5 && audible == 0.0) {
         L.track.clear();
+        L.finished = false;
         tailEnd = -1;
     }
     L.audible = audible;

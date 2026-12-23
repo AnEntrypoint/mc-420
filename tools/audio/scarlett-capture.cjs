@@ -7,6 +7,7 @@ const FRAME_BYTES = 8;
 const WAV_HEADER_BYTES = 44;
 const CLOCK_SLOT_MS = 5000;
 const CLOCK_POLL_MS = 4;
+const PIECE_FRAMES = 256;
 const pwEnv = { ...process.env };
 if (!fs.existsSync(path.join(pwEnv.XDG_RUNTIME_DIR || '', 'pipewire-0'))) pwEnv.XDG_RUNTIME_DIR = '/run/user/' + process.getuid();
 
@@ -40,7 +41,7 @@ function record(out, target) {
   const source = scarlettSource(target);
   const captureFile = fs.openSync(path.join(out, 'cap.wav'), 'w+');
   fs.writeSync(captureFile, wavHeader(0));
-  const recorder = spawn('pw-record', ['--target', source, '--rate', String(RATE), '--format', 's32', '--channels', '2', '--raw', '-'], { env: pwEnv, stdio: ['ignore', captureFile, 'ignore'] });
+  const recorder = spawn('pw-record', ['--target', source, '--rate', String(RATE), '--format', 's32', '--channels', '2', '--latency', String(PIECE_FRAMES), '--raw', '-'], { env: pwEnv, stdio: ['ignore', captureFile, 'ignore'] });
   const ended = new Promise((r) => recorder.on('close', r));
   const capStart = Date.now();
   const captureClock = [];

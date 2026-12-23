@@ -159,7 +159,7 @@ private:
         case LooperCommand::Kind::Restore:
             for (int k = 0; k < kLoopers; k++) {
                 Kept& kept = m_kept[k];
-                if (kept.by == KeptBy::Nothing || kept.take.track.empty()) continue;
+                if (kept.by == KeptBy::Nothing) continue;
                 if (every ? kept.by != KeptBy::ClearAll : k != lp) continue;
                 kept.restoreOwed = true;
                 m_restoreOwed = true;
@@ -189,7 +189,7 @@ private:
     }
 
     static bool holdsAnotherTake(const LoopEngine& engine, int lp, uint32_t keptSerial) {
-        if (engine.chunksHeld(lp) == 0) return false;
+        if (!engine.holdsTake(lp)) return false;
         LoopEngine::StoredTake now;
         engine.describeTake(lp, 0.0, now);
         return now.serial != keptSerial;

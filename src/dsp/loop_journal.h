@@ -52,7 +52,7 @@ public:
     static constexpr int kRetireTracks = 2 * kLoopers;
     static constexpr int kSharesPerBlock = 2 * kSlotsPerTake;
     static constexpr uint32_t kMagic = 0x4e524a4cu;
-    static constexpr uint32_t kFormat = 2;
+    static constexpr uint32_t kFormat = 3;
     static_assert(LoopBalance::kLoops == kLoopers, "every looper has a place in the balance");
     static_assert(kRetireTracks <= 64, "every retire track has a bit in one 64-bit mask");
     static_assert(kLoopers <= 32, "every looper has a bit in one 32-bit mask");
@@ -234,7 +234,7 @@ public:
             }
             if (L.settled != 1) return "a looper record is neither settled nor empty";
             settledMask |= 1u << lp;
-            if (L.chunkCount == 0 || L.chunkCount > (uint32_t)kSlotsPerTake) return "a take's chunk map is out of range";
+            if (L.chunkCount > (uint32_t)kSlotsPerTake) return "a take's chunk map is out of range";
             if ((uint64_t)L.firstChunk + L.chunkCount > h.chunkEntries) return "a take's chunk map runs past the entries";
             if (!(L.wlen >= 1.0 && L.wlen <= (double)LoopEngine::kMaxLen)) return "a take's length is out of range";
             if (L.tailEnd < -1 || L.tailEnd >= LoopEngine::kMaxLen) return "a take's tail is out of range";
@@ -249,7 +249,7 @@ public:
                 named[c] = 1;
                 held++;
             }
-            if (held == 0 || held != L.chunksHeld) return "a take's chunk count does not match its map";
+            if ((held == 0 && L.chunkCount != 0) || held != L.chunksHeld) return "a take's chunk count does not match its map";
         }
         if (settledMask != h.settledLoopers) return "the settled mask does not match the looper records";
         return nullptr;
@@ -280,7 +280,7 @@ public:
                 adopted.push_back(c);
             }
         }
-        if (adopted.empty()) return m_recovery = Recovery::NoTakes;
+        if (m_restored.head.settledLoopers == 0) return m_recovery = Recovery::NoTakes;
         if (!m_pool.adopt(adopted.data(), adopted.size())) {
             m_rejection = "the pool handed out chunks before recovery";
             std::fprintf(stderr, "[journal] journal %llu not adopted (%s): superseded, loops not restored\n",
@@ -312,6 +312,7 @@ public:
             m_held[lp].serial = L.serial;
             m_heldValid[lp] = true;
             take.serial = L.serial;
+            take.silent = L.chunkCount == 0;
             take.tailEnd = L.tailEnd;
             take.wlen = L.wlen;
             take.rsm = L.rsm;
@@ -534,7 +535,7 @@ private:
                 LoopEngine::StoredTake& held = m_held[lp];
                 engine.describeTake(lp, m.phase, held);
                 const int count = held.track.copyChunkMap(chunkWords + entries, (int)(kLargestChunkEntries - entries));
-                if (count > 0) {
+                if (count >= 0) {
                     L.settled = 1;
                     L.serial = held.serial;
                     L.tailEnd = held.tailEnd;

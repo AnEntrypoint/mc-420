@@ -2,6 +2,7 @@
 #define ALOOP_INSTRUMENT_ROUTE_H
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 
 #include "alsa_device_select.h"
@@ -67,6 +68,24 @@ private:
     std::atomic<Device*> staged_{nullptr};
     std::atomic<Device*> retired_{nullptr};
     std::atomic<bool> failed_{false};
+};
+
+class StandbyRetry {
+public:
+    static constexpr int64_t kRefusedForMicros = 10000000;
+
+    bool mayTry(const std::string& wanted, int64_t nowMicros) const {
+        return wanted != m_refused || nowMicros - m_refusedAt >= kRefusedForMicros;
+    }
+
+    void refused(const std::string& wanted, int64_t nowMicros) {
+        m_refused = wanted;
+        m_refusedAt = nowMicros;
+    }
+
+private:
+    std::string m_refused;
+    int64_t m_refusedAt = 0;
 };
 
 template <typename Device, typename Open, typename Close>

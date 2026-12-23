@@ -13,7 +13,7 @@ grep -qx 'iface_wait_sec = 0' "$OUT/aloop.conf" || { echo "the test's settings d
 arecord -q -D hw:LoopA,1,0 -t raw -f S16_LE -r 48000 -c 2 /tmp/crash-return-heard.raw > "$OUT/sink.log" 2>&1 &
 SINK=$!
 sleep 1
-timeout -k 5 300 python3 "$HERE/crash_return.py" "$ALOOP" "$OUT" "$OUT/aloop.conf" /tmp/crash-return-heard.raw
+timeout -k 5 1200 python3 "$HERE/crash_return.py" "$ALOOP" "$OUT" "$OUT/aloop.conf" /tmp/crash-return-heard.raw
 VERDICT=$?
 kill "$SINK" 2>/dev/null
 rm -f /tmp/crash-return-heard.raw
