@@ -2098,6 +2098,19 @@ Control loop: on f6b2e86f `status.json` changed 20 times in 20 s, status was ans
 
 Loudness of that jam: 15.6 % of the master's samples above -3 dBFS, 8.9 % would have clipped without the knee (ADR-125). It stacks 20 full-level loops under eight-note chords.
 
+<a id="pi4-b2a88fd4-idle-2026-12-23"></a>
+## b2a88fd4 against f6b2e86f with only the KO pattern playing, Pi 4, 2026-12-23 (archive#pi4-b2a88fd4-idle-2026-12-23)
+
+Netbooted, 64 x 2, a KO pattern on input 2, clock to the KO, no controller press, no loop, no keyboard paired; status read every 2 s. The input was silent for f6b2e86f and sounded for b2a88fd4 the whole time.
+
+| | f6b2e86f, 32 min | b2a88fd4, 30 min |
+| --- | ---: | ---: |
+| round trip, median (lowest to highest), frames | 157.6 (156.6 to 159.9) | 136.9 (136.3 to 137.3) |
+| xruns, skipped frames | 0, 0 | 0, 0 |
+| silent gaps | 1 of 16.6 frames | 0 |
+
+Every five-minute median of b2a88fd4 was 136.9. One stream start each: a two-period ring starts anywhere from about 130 to 160 frames, so the 21 frames are not credited to the build. First audio block 17.0 s after the kernel started, no undervoltage, no failed service. The Pi made its own remote token (mode 600) and the lab read it over SSH.
+
 <a id="display-beat-2026-12-23"></a>
 ## Screens that sleep between beats, 2026-12-23 (archive#display-beat-2026-12-23)
 
