@@ -121,6 +121,7 @@ sh tools/chain-render/parity.sh
   aloop_check("Native sample format conversion, on the NEON path" "\"$<TARGET_FILE:pcm_format>\"")
   aloop_cxx(control_file_watch "-std=c++17 -Wall -Wextra -Werror -I src/control test/control-file-watch/test.cpp")
   aloop_check("BLE-MIDI packets, the de-jitter timeline, the GATT client and pairing, with a negative control" "RUNNER_TEMP=\"$T\" sh test/ble-midi/run.sh")
+  aloop_check("SMK37 OPEN as our panel: the recorded conversation, Bluetooth output, the clock and PLAY on a bar, with a negative control" "RUNNER_TEMP=\"$T\" sh test/smk37-link/run.sh")
   aloop_check("The portal server speaks its protocol against a simulated instrument" [==[
 PORTAL_DIR=$(mktemp -d /tmp/portal-XXXXXX)
 trap 'rm -rf "$PORTAL_DIR"' EXIT

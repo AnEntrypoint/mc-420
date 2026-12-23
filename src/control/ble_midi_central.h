@@ -2,6 +2,7 @@
 #define ALOOP_BLE_MIDI_CENTRAL_H
 
 #include "ble_gatt.h"
+#include "ble_midi_outbox.h"
 #include "ble_midi_packet.h"
 #include "ble_midi_status.h"
 #include "ble_midi_timeline.h"
@@ -139,12 +140,30 @@ public:
         }
     }
 
+    void sendAtOnce(int link, const uint8_t* midi, size_t n, int64_t nowUs) {
+        Link& l = links_[(size_t)link];
+        if (l.fd < 0 || !l.announced) return;
+        l.outbox.sendAtOnce(midi, n, nowUs);
+        flushOutbox(l, nowUs);
+    }
+
+    void sendInTurn(int link, const uint8_t* message, size_t n, int64_t nowUs) {
+        Link& l = links_[(size_t)link];
+        if (l.fd < 0 || !l.announced) return;
+        l.outbox.sendInTurn(message, n);
+        flushOutbox(l, nowUs);
+    }
+
+    size_t waitingToSend(int link) const { return links_[(size_t)link].outbox.waiting(); }
+    int64_t linkIntervalUs(int link) const { return bleIntervalUs(links_[(size_t)link].intervalUnits); }
+
     int64_t nextWakeUs() const {
         int64_t soonest = INT64_MAX;
         auto consider = [&](int64_t t) { if (t > 0 && t < soonest) soonest = t; };
         for (const Link& l : links_) {
             if (l.fd < 0) continue;
             consider(l.queue.nextDueUs());
+            if (l.announced) consider(l.outbox.nextUs());
             if (l.mustEncrypt) consider(l.encryptionCheckAtUs);
             if (l.gatt.awaitingResponse()) consider(l.gatt.sentUs() + (l.gatt.unsent() ? kBleSecurityRetryUs : kBleGattTimeoutUs));
         }
@@ -267,6 +286,7 @@ private:
         BleMidiPacketReader reader;
         BleMidiTimeline timeline;
         BleEventQueue<kBleQueueDepth> queue;
+        BleMidiOutbox outbox;
         uint16_t hciHandle = 0;
         bool hciHandleKnown = false;
         uint16_t intervalUnits = 0;
@@ -926,6 +946,7 @@ private:
                     requestInterval(l, wanted > kBleSlowestMidiIntervalUnits ? kBleSlowestMidiIntervalUnits : wanted, readLe16(p + 6) > 30 ? 30 : readLe16(p + 6), kBleSupervisionTimeoutUnits);
                 }
                 l.timeline.setHold(bleIntervalUs(units) + kBleStampQuantumUs);
+                l.outbox.setInterval(bleIntervalUs(units));
                 std::fprintf(stderr, "[ble-midi] %s connection interval now %.2f ms, de-jitter hold %.2f ms\n", l.name, units * 1.25, (bleIntervalUs(units) + kBleStampQuantumUs) / 1000.0);
             }
         }
@@ -948,6 +969,7 @@ private:
         l.hciHandleKnown = true;
         l.intervalUnits = c.intervalUnits;
         l.timeline.setHold(bleIntervalUs(c.intervalUnits) + kBleStampQuantumUs);
+        l.outbox.setInterval(bleIntervalUs(c.intervalUnits));
     }
 
     void onEncryptionChange(uint16_t handle, uint8_t status, uint8_t enabled, int64_t nowUs) {
@@ -1017,6 +1039,15 @@ private:
 
     LinkSender sender(const Link& l) { return LinkSender{ &kernel_, l.fd }; }
 
+    void flushOutbox(Link& l, int64_t nowUs) {
+        l.outbox.flush(nowUs, [&](const uint8_t* packet, size_t n) {
+            uint8_t pdu[kAttWriteHeaderBytes + kBleLargestPacket] = { kAttWriteCommand };
+            writeLe16(pdu + 1, l.gatt.midiHandle());
+            std::memcpy(pdu + kAttWriteHeaderBytes, packet, n);
+            return sender(l)(pdu, kAttWriteHeaderBytes + n);
+        });
+    }
+
     template <class Sink>
     void serviceLink(int i, short ev, int64_t nowUs, Sink& sink) {
         Link& l = links_[(size_t)i];
@@ -1041,11 +1072,17 @@ private:
         const GattEvent e = l.gatt.onPdu(pdu, n, nowUs, sender(l), [&](const uint8_t* packet, size_t len) {
             if (!l.announced) becomeReady(i, nowUs, sink);
             l.packets++;
-            l.reader.read(packet, len, [&](const BleMidiEvent& m) {
+            auto play = [&](const BleMidiEvent& m) {
                 const BleTimedEvent t = l.timeline.place(m, nowUs);
                 if (t.dueUs <= nowUs && l.queue.empty()) sink.midi(i, t.bytes, t.size, t.pressUs);
                 else if (!l.queue.push(t)) { deliverDue(INT64_MAX, sink); sink.midi(i, t.bytes, t.size, t.pressUs); }
-            }, [](uint16_t, const uint8_t*, size_t) {});
+            };
+            l.reader.read(packet, len, play, [&](uint16_t stampMs, const uint8_t* sysex, size_t size) {
+                if (size > kBleEventBytes) return;
+                BleMidiEvent whole{ stampMs, {}, (uint8_t)size };
+                std::memcpy(whole.bytes, sysex, size);
+                play(whole);
+            });
         });
         if (e == GattEvent::Ready && !l.announced) becomeReady(i, nowUs, sink);
         else if (e == GattEvent::NeedSecurity) askForSecurity(l, nowUs);
@@ -1082,6 +1119,7 @@ private:
         l.streamingUs = nowUs;
         l.announced = true;
         l.timeline.reset(bleIntervalUs(l.intervalUnits) + kBleStampQuantumUs, settings_.dejitter);
+        l.outbox.reset(l.gatt.mtu(), bleIntervalUs(l.intervalUnits));
         const bool newBond = book_.find(l.address) < 0;
         BleBond& b = book_.remember(l.address);
         const bool renamed = std::strcmp(b.name, l.name) != 0;
@@ -1202,6 +1240,7 @@ private:
                 else if (nowUs >= l.encryptionCheckAtUs) startOnceEncrypted(l, nowUs);
                 continue;
             }
+            if (l.fd >= 0 && l.announced) flushOutbox(l, nowUs);
             if (l.fd < 0 || !l.gatt.awaitingResponse()) continue;
             if (l.gatt.unsent()) {
                 if (nowUs - l.securitySinceUs > kBleSecurityTimeoutUs && !awaitsTarget()) closeLink(i, "never finished encrypting", nowUs, sink);

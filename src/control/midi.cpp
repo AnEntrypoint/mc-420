@@ -9,12 +9,14 @@
 #include "../portal/portal_surface.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
+#include "dial_names.h"
 #include "grid_dispatch.h"
 #include "input_edges.h"
 #include "inject_gate.h"
 #include "looper_commands.h"
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
+#include "smk37_link.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -50,6 +52,7 @@
 #endif
 
 #include <sys/eventfd.h>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
@@ -172,6 +175,57 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
 }
 
 constexpr size_t kMidiKeyCount = 512;
+
+constexpr unsigned kPanelUsbPorts = 8;
+constexpr size_t kPanelRadioRoom = 400;
+constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
+constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
+
+static ClockTimeline clockTimelineOf(const LinkBridge* link) {
+    ClockTimeline line;
+    if (!link) return line;
+    const LinkSnapshot s = link->audioRead();
+    line.valid = s.phaseValid;
+    line.beat = s.beat;
+    line.atMicros = s.captureMicros;
+    line.bpm = s.bpm;
+    return line;
+}
+
+static uint8_t sevenBits(float value01) { return (uint8_t)std::lround(std::clamp(value01, 0.0f, 1.0f) * 127.0f); }
+
+static unsigned newPanelSession() {
+    uint16_t session = 0;
+    if (getrandom(&session, sizeof session, GRND_NONBLOCK) != (ssize_t)sizeof session) session = (uint16_t)monotonicMicros();
+    return session & 0x3FFF;
+}
+
+static void describePanel(smk37_panel_state& s, ApcGrid& grid, ParamStore& ps, AudioThread* audio, const AudioThread::Telemetry& t, const ClockTimeline& line, const int* levelSlots) {
+    s.dial_page = (uint8_t)grid.dialPage();
+    const bool hasPattern = t.patternNotes > 0 || t.patternPoints > 0;
+    for (int dial = 0; dial < SMK37_PANEL_DIALS; dial++) {
+        s.dials[dial] = sevenBits(grid.dialValue(dial, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
+        snprintf(s.dial_names[dial], sizeof s.dial_names[dial], "%s", dialName(s.dial_page, dial, hasPattern));
+    }
+    int recording = -1;
+    s.flags = (uint8_t)(hasPattern && !t.patternStopped ? (int)SMK37_PANEL_PATTERN_PLAYS : 0);
+    for (int loop = 0; loop < SMK37_PANEL_LOOPS; loop++) {
+        s.levels[loop] = levelSlots[loop] < 0 ? (uint8_t)SMK37_PANEL_UNKNOWN : sevenBits(ps.getBySlot(levelSlots[loop], 1.0f));
+        if (grid.looperHasContent(loop)) s.flags |= SMK37_PANEL_LOOPS_EXIST;
+        if (grid.looperRecording(loop)) recording = loop;
+    }
+    s.slope = sevenBits(ps.get("fx/lpslope"));
+    s.beats = (uint8_t)kLinkQuantum;
+    if (line.valid) {
+        const double beat = line.pulseAt(monotonicMicros()) / kClockPulsesPerBeat;
+        s.beat = (uint8_t)std::fmod(std::fmod(std::floor(beat), kLinkQuantum) + kLinkQuantum, kLinkQuantum);
+        s.bpm10 = (uint16_t)std::lround(line.bpm * 10.0);
+    }
+    if (recording >= 0) snprintf(s.line, sizeof s.line, "RECORDING LOOP %d", recording + 1);
+    else if (t.save.running()) snprintf(s.line, sizeof s.line, "SAVING");
+    else if (t.save.state == PerformanceSave::Failed) snprintf(s.line, sizeof s.line, "SAVE FAILED");
+    else s.line[0] = 0;
+}
 
 #ifdef ALOOP_HAVE_ALSA
 class LedBatch {
@@ -558,6 +612,98 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         return profile->playsItsOwnSequence && std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
     };
     std::array<BleSurface, kMaxBleLinks> bleSurfaces;
+
+    int panelSource = edges.open();
+    smk37_panel_state panelState{};
+    int panelLevelSlots[SMK37_PANEL_LOOPS];
+    for (int loop = 0; loop < SMK37_PANEL_LOOPS; loop++) panelLevelSlots[loop] = ps.getSlot("looper" + std::to_string(loop) + "/vol");
+    auto rawmidiRoom = [](snd_rawmidi_t* out) -> size_t {
+        snd_rawmidi_status_t* st;
+        snd_rawmidi_status_alloca(&st);
+        return snd_rawmidi_status(out, st) < 0 ? 0 : snd_rawmidi_status_get_avail(st);
+    };
+    auto usbPanelPort = [&](const Surface& s) -> int { return s.in && s.out && s.card >= 0 && s.profile->canBeOurPanel ? (int)kPanelUsbPorts + s.card : -1; };
+    auto radioPanelPort = [&](int radioLink) -> int { return bleSurfaces[(size_t)radioLink].logic && bleSurfaces[(size_t)radioLink].profile->canBeOurPanel ? radioLink : -1; };
+    auto panelPortExists = [&](unsigned port) {
+        for (auto& s : surfaces) if (usbPanelPort(*s) >= 0 && (port == kEveryPanelPort || (int)port == usbPanelPort(*s))) return true;
+        for (int i = 0; i < kMaxBleLinks; i++) if (radioPanelPort(i) >= 0 && (port == kEveryPanelPort || (int)port == i)) return true;
+        return false;
+    };
+    auto sendToPanel = [&](unsigned port, const uint8_t* midi, size_t n, bool isClock) {
+        for (auto& s : surfaces) {
+            const int here = usbPanelPort(*s);
+            if (here >= 0 && (port == kEveryPanelPort || (int)port == here) && rawmidiRoom(s->out) >= n) sendTo(s->out, midi, n);
+        }
+        for (int i = 0; i < kMaxBleLinks; i++) {
+            if (radioPanelPort(i) < 0 || (port != kEveryPanelPort && (int)port != i)) continue;
+            if (isClock) ble.sendAtOnce(i, midi, n, monotonicRawMicros());
+            else ble.sendInTurn(i, midi, n, monotonicRawMicros());
+        }
+    };
+    Smk37Link panelLink({
+        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, false); },
+        [&](unsigned port, const uint8_t* midi, size_t n) { sendToPanel(port, midi, n, true); },
+        [&](const MidiMsg& m) {
+            if (m.type == kControlChange && m.d1 == kApcSynthModulationCc) panelState.modulation = m.d2;
+            deliver(panelSource, m);
+        },
+        [&](int dial, float value) {
+            grid.setDial(dial, value, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+            fullRefreshOwed = true;
+        },
+        [&](int loop, float level) { ps.publishBySlot(panelLevelSlots[loop], level); },
+    }, newPanelSession());
+    auto forgetPlainPlaying = [&]() {
+        auto startAgain = [&](int& source, std::unique_ptr<OwnSequencerGuard>& guard, const ControllerProfile& profile) {
+            releaseSource(source);
+            source = edges.open();
+            guard = std::make_unique<OwnSequencerGuard>(profile);
+        };
+        for (auto& s : surfaces) if (usbPanelPort(*s) >= 0) startAgain(s->source, s->guard, *s->profile);
+        for (int i = 0; i < kMaxBleLinks; i++) if (radioPanelPort(i) >= 0) startAgain(bleSurfaces[(size_t)i].source, bleSurfaces[(size_t)i].guard, *bleSurfaces[(size_t)i].profile);
+    };
+    auto takePanelMessage = [&](unsigned port, const uint8_t* midi, size_t n, int64_t pressedAt) {
+        const bool wasOpen = panelLink.open();
+        currentPressMicros() = pressedAt;
+        panelLink.receive(port, midi, n, monotonicMicros());
+        if (wasOpen || !panelLink.open()) return;
+        forgetPlainPlaying();
+        fprintf(stderr, "[midi] SMK37 OPEN is the MC-420's panel over %s\n", port >= kPanelUsbPorts ? "USB" : "Bluetooth");
+    };
+    bool panelReachable = false;
+    auto servePanelClock = [&]() {
+        const bool byRadio = panelLink.port() < kPanelUsbPorts;
+        const int64_t lead = panelLink.open() && byRadio ? kKeyboardHoldsRadioClockMicros + ble.linkIntervalUs((int)panelLink.port()) / 2 : 0;
+        panelLink.serveClock(monotonicMicros(), clockTimelineOf(link), lead);
+    };
+    bool panelWasOpen = false;
+    auto servePanel = [&](bool mayHaveChanged) {
+        if (panelLink.open() && !panelPortExists(panelLink.port())) panelLink.close();
+        panelReachable = panelPortExists(kEveryPanelPort);
+        servePanelClock();
+        const int64_t at = monotonicMicros();
+        if (panelReachable && (panelLink.pollDue(at) || (mayHaveChanged && panelLink.open()))) {
+            size_t room = 0;
+            int64_t roomReturns = kPanelUsbRoomReturnsMicros;
+            if (panelLink.open()) {
+                for (int note = 0; note < 128; note++) panelState.lights[note] = ledShadowValid[note] ? ledShadow[note] : 0;
+                describePanel(panelState, grid, ps, audio, telemetryOf(audio), clockTimelineOf(link), panelLevelSlots);
+                if (panelLink.port() < kPanelUsbPorts) {
+                    room = ble.waitingToSend((int)panelLink.port()) ? 0 : kPanelRadioRoom;
+                    roomReturns = ble.linkIntervalUs((int)panelLink.port());
+                } else {
+                    for (auto& s : surfaces) if (usbPanelPort(*s) == (int)panelLink.port()) room = rawmidiRoom(s->out) / 2;
+                }
+            }
+            panelLink.poll(at, panelState, room, roomReturns);
+        }
+        if (panelWasOpen && !panelLink.open()) {
+            releaseSource(panelSource);
+            panelSource = edges.open();
+            fprintf(stderr, "[midi] SMK37 OPEN is no longer the MC-420's panel\n");
+        }
+        panelWasOpen = panelLink.open();
+    };
     auto bleSink = makeBleSink(
         [&](int link, const char* name) {
             BleSurface& b = bleSurfaces[(size_t)link];
@@ -572,6 +718,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (!b.logic) return;
+            if (bytes[0] == 0xF0) {
+                if (b.profile->canBeOurPanel && Smk37Link::isOurs(bytes, size)) takePanelMessage((unsigned)link, bytes, size, pressUs);
+                return;
+            }
+            if (b.profile->canBeOurPanel && panelLink.open()) return;
             if (isTransportByte(bytes[0])) { b.guard->transport(bytes[0], pressUs); return; }
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             if (messagePressed(raw) && alsoOnUsb(b.profile)) return;
@@ -579,6 +730,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
+            panelLink.portLost((unsigned)link);
             if (b.logic) lastPageOf[b.profile] = b.logic->page();
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
             b = BleSurface{};
@@ -757,6 +909,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (bleDueUs != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, bleDueUs - monotonicRawMicros()));
         }
 
+        if (panelReachable) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, panelLink.nextWakeMicros() - monotonicMicros()));
+
         if (housekeepingOwed) {
             const unsigned since = nowMs() - lastHousekeepingMs;
             const int owedMs = since < kHousekeepingMs ? (int)(kHousekeepingMs - since) : 1;
@@ -769,7 +923,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
-        const bool housekeeping = pr <= 0 || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
+        const bool wokenForPanel = panelReachable && serviceStartUs >= panelLink.nextWakeMicros();
+        if (wokenForPanel) servePanelClock();
+        const bool housekeeping = (pr <= 0 && !wokenForPanel) || serviceStartUs >= flashAtUs || nowMs() - lastHousekeepingMs >= kHousekeepingMs;
         {
             const unsigned n = nowMs();
             if (grid.msUntilNextDeadline(n) == 0 || leds.msUntilClipFlashEnds(n) == 0) fullRefreshOwed = true;
@@ -861,12 +1017,16 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
+                    const bool isOurPanel = s->profile->canBeOurPanel && panelLink.open();
+                    if (isOurPanel && isTransportByte(buf[i])) continue;
                     if (isTransportByte(buf[i])) { s->guard->transport(buf[i], currentPressMicros()); continue; }
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
                     const uint8_t* sx = nullptr;
                     size_t sxLen = 0;
-                    if (s->parser.takeSysex(sx, sxLen) && s->profile->sysexReply && s->out) {
+                    const bool sysexEnds = s->parser.takeSysex(sx, sxLen);
+                    if (sysexEnds && s->profile->canBeOurPanel && Smk37Link::isOurs(sx, sxLen)) takePanelMessage(kPanelUsbPorts + (unsigned)s->card, sx, sxLen, currentPressMicros());
+                    if (sysexEnds && s->profile->sysexReply && s->out) {
                         uint8_t reply[512];
                         const size_t n = s->profile->sysexReply(sx, sxLen, reply, sizeof reply);
                         if (n) {
@@ -874,7 +1034,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                             fprintf(stderr, "[midi] %s (%s) answered a %zu-byte SysEx with %zu bytes\n", s->dev, s->profile->name, sxLen, n);
                         }
                     }
-                    if (!complete) continue;
+                    if (!complete || (s->profile->canBeOurPanel && panelLink.open())) continue;
                     takeGuarded(*s->guard, *s->logic, *s->profile, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
@@ -929,7 +1089,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 windowStartMs = now;
             }
         }
+        servePanel(housekeeping);
     }
+    panelLink.close();
 #else
     (void)ps;
 #endif

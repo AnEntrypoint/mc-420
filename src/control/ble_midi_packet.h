@@ -14,9 +14,11 @@ constexpr int bleMidiDataBytes(uint8_t status) {
 
 constexpr bool bleMidiIsTransport(uint8_t status) { return status >= 0xFA && status <= 0xFC; }
 
+constexpr size_t kBleEventBytes = 11;
+
 struct BleMidiEvent {
     uint16_t stampMs;
-    uint8_t bytes[3];
+    uint8_t bytes[kBleEventBytes];
     uint8_t size;
 };
 

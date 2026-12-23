@@ -2418,8 +2418,26 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Two links.** It sends to USB and Bluetooth at once; while it is on USB, presses over Bluetooth are ignored.
 
-**No clock to it yet.** It follows a clock only in its MIDI clock mode, where it stops sending transport, so its pattern notes could no longer be told apart with SEQ OUT on. With SEQ OUT off and its own clock, a Start would run it at its own tempo. The clock comes with the MC-420 mode in its firmware.
+**No clock to it.** M-VAVE's own build gets none: it follows a clock only in its MIDI clock mode, where it stops sending transport. The build with an MC-420 mode does (ADR-157).
 
 **Evidence.** controller-profile-harness `smk37Open`, test/ble-midi. Read from the source of V01; the USB id, names and pairing constants from its prebuilt library. Not checked on a keyboard: how soon and how surely a short, soft tap sends pressure decides whether taps are missed.
 
 **Rejected.** Shutting all notes between Start and Stop (697ea501: the independent review with the firmware's own simulator recorded, muted and erased loops through it). Proof only for record, clear and erase (one looper pad is record, mute and stop in one). The keys on track 1 (its patterns are there, and the keyboard would have no track to itself). Telling pattern notes by their place on the clock (it would drop a player who is on the beat).
+
+## ADR-157 — With its MC-420 mode the SMK-37 is our panel, and what its controls mean is decided here (2026-12-23)
+
+**Decision.** A keyboard with the smk37-mc420 firmware opens a session over USB or Bluetooth (docs/SMK37-LINK.md). It sends raw controls and draws what it is told; `src/control/smk37_panel` turns them into APC messages, and `Smk37Link` joins it to the control loop. One button on the keyboard switches between itself and the MC-420.
+
+**Why.** Its knobs, buttons, lights and screen are out of reach of plain MIDI (ADR-156), and a layout kept here changes without flashing a keyboard.
+
+**The keyboard cannot disturb us.** While a session is open every other message from it is ignored, so its own tracks may play on and neither its notes nor its clock and transport reach a loop, the tempo or the KO. Without that firmware, or when the link is lost, ADR-156 holds.
+
+**Clock.** The control loop sends it F8 from the same timeline as the KO, only while a session is open. The KO's clock thread and port are untouched. PLAY on the keyboard is answered with F2 and FB on the next bar. Radio clock leaves early by the 25 ms the keyboard smooths it with, plus half a connection interval.
+
+**Bluetooth output.** ATT write commands. Clock goes between messages, one packet of messages leaves per connection interval, and the socket buffer is small, so clock never stands behind a page of screen. The panel is asked for more only when nothing waits.
+
+**Loop volumes** come from the keyboard's faders into `looperN/vol`, which performances already save.
+
+**Evidence.** test/smk37-link (the recorded conversation shared with the firmware's tests, packets at six MTUs with refusals, clock and PLAY at three tempos), test/ble-midi. Not run on a keyboard: no keyboard has this firmware yet, and only the user flashes one.
+
+**Rejected.** Clock through MidiClock (a second owner of the port that also carries the screen, and a change beside the KO's clock). The layout in the keyboard (every change would be a flash).

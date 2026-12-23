@@ -155,6 +155,7 @@ struct ControllerProfile {
     size_t (*sysexReply)(const uint8_t* in, size_t n, uint8_t* out, size_t cap) = nullptr;
     bool playsItsOwnSequence = false;
     uint16_t pressureProvesPadsOn = 0;
+    bool canBeOurPanel = false;
 };
 
 constexpr uint8_t kTransportStart = 0xFA;

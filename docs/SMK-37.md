@@ -9,6 +9,8 @@ Neither is checked on a real keyboard yet: the numbers come from the sources at 
 
 # SMK37 OPEN
 
+**There is a build with an MC-420 mode:** one button turns the whole keyboard, with its lights and screen, into the MC-420's panel and back. It has never run on a real keyboard, and flashing it is your choice: [smk37-mc420, MC-420.md](https://github.com/AnEntrypoint/smk37-mc420/blob/main/MC-420.md). With it, nothing below is needed. What follows is for M-VAVE's own build.
+
 The keyboard stays its own eight-track instrument. **Tracks 1 to 4 are the keyboard. Tracks 5 to 8 are the MC-420.** What you play goes to the track it is on, so moving to a track is the switch.
 
 ## Bluetooth, first time
@@ -91,7 +93,7 @@ SHIFT + pad 1 to 4 gives the pads to the keyboard's own tracks.
 
 **Stays on the APC or the portal page:** dials 5 to 8, the low-pass slope and all lights. The open firmware sends nothing from its eight knobs and its buttons, and has no message for its pad lights. No setting changes that.
 
-**Tempo.** The MC-420 ignores the keyboard's clock, start and stop: they cannot move the tempo or start the KO. The MC-420 sends the keyboard no clock yet, so the two tempos are separate.
+**Tempo.** The MC-420 ignores the keyboard's clock, start and stop: they cannot move the tempo or start the KO. The MC-420 sends this build no clock, so the two tempos are separate.
 
 # Factory firmware
 

@@ -1,0 +1,38 @@
+# The SMK-37 as the MC-420's panel: the link
+
+Between the MC-420 and [smk37-mc420](https://github.com/AnEntrypoint/smk37-mc420), M-VAVE's open firmware with an MC-420 mode. The same messages run over USB and Bluetooth. Version 1.
+
+The keyboard sends raw controls and shows what it is told. What a control means is decided here, in `src/control/smk37_panel`, so the layout can change without flashing the keyboard.
+
+## Messages
+
+`F0 7D 4D 34 01 <type> <7-bit payload> F7`, at most 128 bytes. The fifth byte is the version; a frame with another version is not ours.
+
+| type | from | payload |
+| --- | --- | --- |
+| 01 ANNOUNCE | MC-420, each second, on every port with this keyboard | minor, session low, session high, count of state frames, flags (bit 0: sends clock) |
+| 02 PADS | MC-420 | first pad, then red, green, blue for each, 0 to 63; bit 6 of red blinks |
+| 03 LAMPS | MC-420 | 21 lamps in three bytes, 21 blinking lamps in three bytes |
+| 04 SLOT | MC-420 | slot, x/2, y/2, width/2, height/2, paper, ink (RRGGGBB), scale (bit 3: left), text |
+| 0F BYE | MC-420 | none |
+| 41 HELLO | keyboard, answers ANNOUNCE | model (0 Pro, 1 Elite), session low, session high, mode (0 itself, 1 MC-420) |
+| 42 MODE | keyboard | mode, visiting |
+| 43 INPUT | keyboard | sequence, kind, id, value (dials: 64 plus steps) |
+| 44 RELEASE | keyboard | sequence: everything held is let go |
+| 45 REFRESH | keyboard | the state count did not match: send all state again |
+| 46 START | keyboard | 1: play from the next bar; 0: do not |
+
+Keyboard frames always have four payload bytes, 11 bytes in all.
+
+## Rules
+
+- **Session.** A random 14-bit number per start of the MC-420. HELLO with that number opens it. Three seconds of silence, BYE or a lost port closes it on either side; the keyboard is then itself again.
+- **Nothing hangs.** A gap in the sequence, RELEASE or the end of the session releases everything held.
+- **While a session is open** the MC-420 ignores every other message from this keyboard, on USB and Bluetooth: its notes, clock and transport reach neither our loops, nor the tempo, nor the KO.
+- **Clock.** F8 goes to the keyboard only while a session is open, and then without a break. Over Bluetooth it leaves 25 ms plus half a connection interval early, because the keyboard holds radio clock for 25 ms to smooth it.
+- **PLAY.** START 1 is answered just before the F8 of the next bar with F2 (the place in the 16-beat phrase, in sixteenths) and FB. FA and FC are never sent.
+- **Bluetooth.** A message is one packet when it fits. Clock goes between messages, never inside one. State waits while earlier state is still queued.
+
+## Tests both sides share
+
+`test/smk37-link/messages.txt` is a recorded conversation, copied unchanged from `test/mc420/messages.txt` there; so are `src/control/smk37_panel/smk37_panel.c` and `.h` (MIT) from `panel/`. Change them there, then copy. `test/smk37-link/run.sh` replays the keyboard's side and checks every action the MC-420 takes.
