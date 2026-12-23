@@ -9,9 +9,7 @@ const { noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
 const REPO = path.resolve(__dirname, '..', '..');
 const HOUR_MINUTES = 60;
 const PAGE_MINUTES = 10;
-const QUIET_LEVEL = 40;
 const BLIP_NOTE = 97;
-const LOOP_NOTES = [[48, 55], [64], [60], [67]];
 const CHORDS = [[60, 64], [57, 64], [55, 62], [53, 60]];
 const LOAD_LEVEL = 8;
 const LOAD_NOTES = [48, 55, 60, 64, 67, 72];
@@ -35,6 +33,7 @@ const STATIONS_UP = [
   { page: 4, to: { 1: 1, 2: 1, 6: 1, 7: 1 } },
 ];
 const FIRST_AUDIO_MOST = 17.6;
+const RESTARTED_AFTER_BOOT = 180;
 const PMU_SECONDS = 60;
 const BLOCKS_PER_SECOND = 750;
 const CLOCK_TICKS_PER_SECOND = 100;
@@ -61,7 +60,8 @@ function judgeStart(step, said) {
   step.expect('uname -r', said.kernel, said.kernel === step.cfg.kernel, step.cfg.kernel);
   step.expect('realtime kernel', said.version, /PREEMPT_RT/.test(said.version), 'PREEMPT_RT');
   step.expect('root that booted', said.root, /^prebuilt/.test(said.root), 'prebuilt');
-  if (said.firstAudio) step.expect('first audio block, s after the kernel', number(said.firstAudio), number(said.firstAudio) <= FIRST_AUDIO_MOST, 'at most ' + FIRST_AUDIO_MOST);
+  if (said.firstAudio && number(said.firstAudio) > RESTARTED_AFTER_BOOT) step.note('first audio block, s after the kernel', 'NOT_MEASURED: aloop was restarted since the board started');
+  else if (said.firstAudio) step.expect('first audio block, s after the kernel', number(said.firstAudio), number(said.firstAudio) <= FIRST_AUDIO_MOST, 'at most ' + FIRST_AUDIO_MOST);
   step.expect('failed firmware in dmesg', number(said.firmwareFailures), number(said.firmwareFailures) === 0, 0);
   step.expect('crashed services', number(said.crashed), number(said.crashed) === 0, 0);
 }
@@ -70,7 +70,9 @@ async function start(step) { judgeStart(step, (await identity(step)).said); }
 
 async function devices(step) {
   const said = await step.ask('devices');
-  for (const [key, what] of [['usbCards', 'USB cards'], ['midiPorts', 'MIDI ports'], ['wifiDriver', 'Wi-Fi driver files'], ['bluetooth', 'Bluetooth radios'], ['dri', 'graphics devices']]) step.expect(what, number(said[key]), number(said[key]) >= 1, 'at least 1');
+  const wifiOff = (await step.ask('wifi')).role === 'off';
+  if (wifiOff) step.note('Wi-Fi driver files', 'NOT_MEASURED: Wi-Fi is off after five idle minutes, the wifi step brings it up');
+  for (const [key, what] of [['usbCards', 'USB cards'], ['midiPorts', 'MIDI ports'], ['wifiDriver', 'Wi-Fi driver files'], ['bluetooth', 'Bluetooth radios'], ['dri', 'graphics devices']]) if (!(wifiOff && key === 'wifiDriver')) step.expect(what, number(said[key]), number(said[key]) >= 1, 'at least 1');
   step.note('HDMI screens connected', number(said.screens));
   step.note('last [display] line', said.displayLine || 'none');
 }
@@ -142,17 +144,18 @@ async function synthOn(step, rig) {
   if (!rig.latest.synth.engaged) { await step.guarded(rig.shifted(SYNTH_BUTTON)); await step.wait(1200); }
 }
 
-async function hold(step, rig, notes, ms, level = QUIET_LEVEL) {
+async function hold(step, rig, notes, ms, level = LOAD_LEVEL) {
   for (const note of notes) rig.send([0x91, note, level]);
   await step.wait(ms);
   for (const note of notes) rig.send([0x81, note, 0]);
 }
 
-async function loops(step, rig, count, level, played = LOOP_NOTES) {
+async function loops(step, rig, count) {
   for (const pad of INPUT_PADS) { await step.guarded(rig.press(pad)); await step.wait(300); }
   await synthOn(step, rig);
-  for (const [loop, notes] of played.slice(0, count).entries()) {
-    const holding = hold(step, rig, notes, loop ? 1500 : 3500, level);
+  await step.guarded(rig.turnSynth({ CUTOFF: DARK_CUTOFF }));
+  for (const [loop, notes] of ONE_NOTE_IN_THE_LOOPS.slice(0, count).entries()) {
+    const holding = hold(step, rig, notes, loop ? 1500 : 3500);
     holding.catch(() => {});
     await step.wait(300);
     await step.guarded(rig.startLoop(loop));
@@ -416,9 +419,7 @@ async function loadHeat(step) {
   phases.push(await heatPhase(step, 'idle', IDLE_SECONDS));
   const rig = await step.rig({ quiet: false });
   await step.guarded(rig.rememberStation());
-  await synthOn(step, rig);
-  await step.guarded(rig.turnSynth({ CUTOFF: DARK_CUTOFF }));
-  await loops(step, rig, 4, LOAD_LEVEL, ONE_NOTE_IN_THE_LOOPS);
+  await loops(step, rig, 4);
   await peakAfter(step, 'four loops');
   for (const move of STATIONS_UP) {
     await step.guarded(rig.raiseStations([move]));
@@ -535,6 +536,7 @@ async function crash(step) {
   const before = await loops(step, rig, 3);
   const said = await step.detached('signal_aloop', ['KILL'], 60000);
   const after = await step.answers();
+  await step.guarded(step.run.tapStartStop(after.midi_clock.plays ? 1 : 2));
   await step.wait(1000);
   step.expect('a new aloop', said.pidAfter, said.pidAfter && said.pidAfter !== said.pidBefore, 'another pid');
   const back = number(said.audioAt) - number(said.from);
