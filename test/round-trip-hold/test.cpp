@@ -16,7 +16,7 @@ void check(bool ok, const char* what, double value) {
 }
 
 struct Card {
-    aloop::RoundTripHold hold{kWindow, aloop::RoundTripHold::heldFrames(kRing, kPeriod, 0)};
+    aloop::RoundTripHold hold{kWindow, aloop::RoundTripHold::heldFrames(kRing, kPeriod, 0), aloop::RoundTripHold::landingFrames(kRing, kPeriod, 0)};
     std::mt19937 random{7};
     std::uniform_real_distribution<double> packets{-40.0, 40.0};
     double level;
@@ -28,12 +28,12 @@ struct Card {
     long blocks = 0;
 
     explicit Card(double startLevel) : level(startLevel) {
-        hold.streamsStarted(aloop::RoundTripHold::heldFrames(kRing, kPeriod, 0));
+        hold.streamsStarted(aloop::RoundTripHold::heldFrames(kRing, kPeriod, 0), aloop::RoundTripHold::landingFrames(kRing, kPeriod, 0));
     }
 
     void block() {
         if (level < starvesBelow) level += gapWhenStarved;
-        if (holds && hold.dropsFrame()) level -= 1.0;
+        if (holds) level += (double)hold.nextMove(true);
         const double seen = swing * std::sin(6.283185307179586 * (double)blocks++ / (swingSeconds * kWindow));
         hold.observe(level + seen + packets(random));
     }
@@ -47,38 +47,58 @@ struct Card {
 
 int main() {
     const double held = aloop::RoundTripHold::heldFrames(kRing, kPeriod, 0);
+    const double landing = aloop::RoundTripHold::landingFrames(kRing, kPeriod, 0);
+    check(landing == 140.0, "two periods of 64 frames land at 140", landing);
 
-    Card stalled(170.0);
+    double lowest = 999.0, highest = 0.0, sumBefore = 0.0, sumAfter = 0.0;
+    int starts = 0;
+    for (double start = 110.0; start <= 233.0; start += 1.0) {
+        Card card(start);
+        card.seconds(20);
+        lowest = std::min(lowest, card.level);
+        highest = std::max(highest, card.level);
+        if (start >= 115.0 && start <= 172.0) {
+            sumBefore += start;
+            sumAfter += card.level;
+            ++starts;
+        }
+    }
+    check(lowest >= landing - 9.0, "every start from 110 to 233 is there within 20 s, none lower", lowest);
+    check(highest <= landing + 9.0, "and none higher", highest);
+    check(sumAfter <= sumBefore, "over the starts of 2026-12-23, 115 to 172, the delay does not grow on average", (sumAfter - sumBefore) / starts);
+
+    Card stalled(landing);
     stalled.seconds(20);
-    check(stalled.hold.droppedFrames() == 0, "a steady start loses no frame", (double)stalled.hold.droppedFrames());
+    check(stalled.hold.droppedFrames() == 0 && stalled.hold.addedFrames() == 0, "a start that is right is left alone", (double)stalled.hold.droppedFrames());
     stalled.level += 125.0;
     stalled.seconds(10);
     check(stalled.level <= 180.0, "a 125-frame silent gap is taken back within 10 s", stalled.level);
     stalled.seconds(60);
-    check(std::fabs(stalled.level - 170.0) <= 4.0, "it stops where it started", stalled.level);
+    check(std::fabs(stalled.level - landing) <= 4.0, "it stops where it started", stalled.level);
     check(stalled.hold.silentGaps() == 1, "the gap is counted once", (double)stalled.hold.silentGaps());
     check(std::fabs(stalled.hold.silentGapFrames() - 125.0) < 8.0, "its length is known", stalled.hold.silentGapFrames());
 
     for (const double seconds : {2.0, 3.5, 4.3, 6.0}) {
-        Card swinging(150.0);
+        Card swinging(landing);
         swinging.swingSeconds = seconds;
         swinging.seconds(3600);
-        check(swinging.hold.silentGaps() == 0 && swinging.hold.droppedFrames() == 0, "an hour of the driver's reading swing is no gap", (double)swinging.hold.silentGaps());
+        check(swinging.hold.silentGaps() == 0 && swinging.hold.droppedFrames() == 0 && swinging.hold.addedFrames() == 0, "an hour of the driver's reading swing is no gap", (double)swinging.hold.silentGaps());
     }
 
-    Card small(172.0);
+    Card small(landing);
     small.seconds(30);
     small.level += 24.0;
     small.seconds(20);
-    check(small.hold.silentGaps() == 1 && std::fabs(small.level - 172.0) <= 10.0, "a 24-frame gap inside the swing is found and taken back", small.level);
+    check(small.hold.silentGaps() == 1 && std::fabs(small.level - landing) <= 10.0, "a 24-frame gap inside the swing is found and taken back", small.level);
 
-    Card unheld(170.0);
+    Card unheld(landing);
+
     unheld.holds = false;
     unheld.level += 125.0;
     unheld.seconds(600);
-    check(unheld.level > held + 100.0, "without the hold the delay stays for good", unheld.level);
+    check(unheld.level > landing + 100.0, "without the hold the delay stays for good", unheld.level);
 
-    Card jam(170.0);
+    Card jam(landing);
     jam.seconds(8);
     double worst = 0.0;
     for (int minute = 0; minute < 240; ++minute) {
@@ -95,25 +115,30 @@ int main() {
 
     Card low(121.0);
     low.seconds(600);
-    check(low.level == 121.0, "a lower delay is left alone", low.level);
-
+    check(std::fabs(low.level - landing) <= 9.0 && low.hold.silentGaps() == 0, "a thin start is filled up, and that is no gap", low.level);
     low.level += 60.0;
     low.seconds(20);
-    check(low.level >= 156.0 && low.level <= 170.0, "but a stall on it is taken back to the lowest safe level only", low.level);
+    check(std::fabs(low.level - landing) <= 9.0, "a stall on it is taken back to the same place", low.level);
+
+    Card full(121.0);
+    full.hold.streamsStarted(176, 140);
+    int refusedMoves = 0;
+    for (int i = 0; i < 20 * kWindow; ++i) refusedMoves += full.hold.nextMove(false) != 0, full.hold.observe(121.0);
+    check(refusedMoves == 0, "nothing is added while the ring has no room for it", refusedMoves);
 
     Card chosen(150.0);
-    chosen.hold.streamsStarted(140);
+    chosen.hold.streamsStarted(150, 150);
     chosen.seconds(30);
-    check(std::fabs(chosen.level - 140.0) <= 6.0, "a level set by hand is kept to", chosen.level);
+    check(std::fabs(chosen.level - 150.0) <= 6.0, "a level set by hand is kept to", chosen.level);
 
-    Card dry(162.0);
+    Card dry(landing);
     dry.seconds(20);
     dry.hold.streamBroke();
     dry.seconds(6);
     dry.hold.streamBroke();
-    check(dry.hold.target() == held, "xruns at the target raise it by a step each", dry.hold.target());
+    check(dry.hold.target() == landing + 16.0, "xruns at the target raise it by a step each", dry.hold.target());
     dry.hold.streamBroke();
-    check(dry.hold.target() == held, "never past the held level, and a broken stream counts once", dry.hold.target());
+    check(dry.hold.target() == landing + 16.0, "a broken stream counts once", dry.hold.target());
     dry.seconds(700);
     check(dry.hold.target() < held, "ten calm minutes try a step lower", dry.hold.target());
 

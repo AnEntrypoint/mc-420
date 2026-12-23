@@ -337,6 +337,7 @@ def arp():
 
 
 def long_take():
+    send(0xF9)
     send(0x90, SHIFT, 127)
     clock.sleep(0.15)
     tap(SYNTH_BUTTON)
@@ -370,6 +371,7 @@ def long_take():
 
 
 def note_latency():
+    send(0xF9)
     send(0x90, SHIFT, 127)
     clock.sleep(0.15)
     tap(SYNTH_BUTTON)

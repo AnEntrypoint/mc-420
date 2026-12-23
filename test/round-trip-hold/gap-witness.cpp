@@ -16,7 +16,7 @@ void check(bool ok, const char* what, double value) {
 }
 
 struct Streams {
-    aloop::RoundTripHold hold{kWindow, 176};
+    aloop::RoundTripHold hold{kWindow, 176, 140};
     aloop::GapWitness witness{kWindow};
     aloop::GapReport last;
     double now = 0.0;
@@ -28,7 +28,7 @@ struct Streams {
     void block(double lateMicros = 0.0, double workMicros = 60.0, int queued = 40) {
         now += kPeriodMicros + lateMicros;
         const uint64_t before = hold.silentGaps();
-        if (hold.dropsFrame()) level -= 1.0;
+        level += (double)hold.nextMove(true);
         hold.observe(level);
         witness.block(now, workMicros, queued, level);
         samples += 64;
@@ -43,14 +43,14 @@ struct Streams {
 }
 
 int main() {
-    Streams late(118.0);
+    Streams late(140.0);
     late.seconds(20);
     check(late.last.atSample == 0, "nothing is reported without a gap", (double)late.last.atSample);
     late.block(2100.0, 2200.0, 3);
     late.level += 50.0;
     late.seconds(6);
     check(late.hold.silentGaps() == 1, "one gap is counted", (double)late.hold.silentGaps());
-    check(std::fabs(late.last.delayBefore - 118.0) < 0.5, "it names the delay the streams ran at before", late.last.delayBefore);
+    check(std::fabs(late.last.delayBefore - 140.0) < 0.5, "it names the delay the streams ran at before", late.last.delayBefore);
     check(late.last.lowestQueueFrames == 3, "the emptiest queue before a write", late.last.lowestQueueFrames);
     check(std::abs(late.last.longestIntervalUs - 3433) <= 1, "the longest time between two writes", late.last.longestIntervalUs);
     check(late.last.workInItUs == 2200, "and how much of it was our own work", late.last.workInItUs);
