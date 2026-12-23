@@ -1,14 +1,17 @@
 #include "midi_clock.h"
 #include "receiver_transport.h"
 #include "midi.h"
+#include "../dsp/event_wake.h"
 
 #include <algorithm>
 #include <alsa/asoundlib.h>
 #include <climits>
 #include <cstdio>
 #include <linux/futex.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/eventfd.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -72,7 +75,25 @@ private:
     std::atomic<uint32_t> generation_{0};
 };
 
-WakeGeneration g_clockThreadWake;
+class ClockThreadWake {
+public:
+    int fd() const { return fd_; }
+    void wake() const { wakeEventFd(fd_); }
+    void takeIn() const {
+        uint64_t count = 0;
+        while (read(fd_, &count, sizeof count) == (ssize_t)sizeof count) {}
+    }
+    void sleepUntil(int64_t micros) const {
+        pollfd woken{fd_, POLLIN, 0};
+        const timespec left = monotonicTimespec(std::max<int64_t>(0, micros - monotonicMicros()));
+        ppoll(&woken, 1, micros == kSleepUntilWoken ? nullptr : &left, nullptr);
+    }
+
+private:
+    int fd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+};
+
+const ClockThreadWake g_clockThreadWake;
 WakeGeneration g_portsThreadWake;
 
 size_t roomIn(snd_rawmidi_t* port) {
@@ -106,6 +127,8 @@ MidiClockStats midiClockStats() {
 }
 
 void MidiClock::timelineMoved() { g_clockThreadWake.wake(); }
+
+int MidiClock::wakeFd() { return g_clockThreadWake.fd(); }
 
 void MidiClock::close(Output& out) {
     if (out.port) snd_rawmidi_close(out.port);
@@ -207,7 +230,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
 void MidiClock::runClock() {
     raiseClockPriority(audioPriority_);
     for (;;) {
-        const uint32_t seen = g_clockThreadWake.seen();
+        g_clockThreadWake.takeIn();
         if (!run_.load(std::memory_order_acquire)) break;
         const int64_t now = monotonicMicros();
         int64_t next = now + kLookAgainMicros;
@@ -225,7 +248,7 @@ void MidiClock::runClock() {
             }
         }
         someReceiverPlays().store(anyPlays, std::memory_order_relaxed);
-        g_clockThreadWake.sleepWhileUnchanged(seen, anyLive ? next : kSleepUntilWoken);
+        g_clockThreadWake.sleepUntil(anyLive ? next : kSleepUntilWoken);
     }
     for (Output& out : outputs_) {
         if (out.state.load(std::memory_order_acquire) == Slot::Live && out.follower.playing())

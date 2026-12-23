@@ -4,6 +4,8 @@
 #include <ableton/Link.hpp>
 
 #include <poll.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -85,6 +87,33 @@ void aTempoImposeFromTheMidiThreadIsPublishedAtOnceAndCommittedByTheControlThrea
     check(!readable(bridge.wakeFd()), "the wake fd is drained");
 }
 
+void theClockReadsAnAskedGridBeforeItIsApplied(aloop::LinkBridge& bridge) {
+    const int clockFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    bridge.wakeOnANewGrid(clockFd);
+    for (const double loopBeats : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0}) {
+        bridge.imposeTempo(80.0 + loopBeats);
+        bridge.applyPending();
+        const int before = bridge.audioRead().rebaseSeq;
+        const int64_t top = fake::monotonicMicros() - 3000;
+        std::thread audio([&bridge, top, loopBeats] { bridge.requestPhaseImpose(0.0, top, loopBeats); });
+        audio.join();
+        const aloop::LinkSnapshot asked = bridge.clockRead();
+        const bool woken = readable(clockFd);
+        uint64_t count = 0;
+        const bool drained = read(clockFd, &count, sizeof count) == (ssize_t)sizeof count;
+        const bool audioWaits = bridge.audioRead().rebaseSeq == before;
+        bridge.applyPending();
+        const aloop::LinkSnapshot applied = bridge.clockRead();
+        const double askedBeatThen = asked.beat + (double)(applied.captureMicros - asked.captureMicros) * 1e-6 * asked.bpm / 60.0;
+        const double apart = std::remainder(applied.beat - askedBeatThen, loopBeats);
+        std::printf("%.0f-beat loop: the asked and the applied grid are %.6f beats apart\n", loopBeats, apart);
+        check(woken && drained && audioWaits && asked.rebaseSeq == before + 1 && asked.playedLoopBeats == loopBeats, "the clock is woken and reads the asked grid before the control thread runs");
+        check(applied.rebaseSeq == asked.rebaseSeq && std::fabs(applied.bpm - asked.bpm) < 1e-6 && std::fabs(apart) < 0.0005, "the applied grid is the asked one: the clock does not move when it takes over");
+    }
+    bridge.wakeOnANewGrid(-1);
+    close(clockFd);
+}
+
 struct DelayStats {
     double minMs = 0.0;
     double meanMs = 0.0;
@@ -140,6 +169,7 @@ int main(int argc, char** argv) {
     anImposeRequestedBeforeLinkStartsIsAppliedWhenItStarts(bridge);
     aPhaseImposeFromTheAudioThreadWakesAndIsApplied(bridge);
     aTempoImposeFromTheMidiThreadIsPublishedAtOnceAndCommittedByTheControlThread(bridge);
+    theClockReadsAnAskedGridBeforeItIsApplied(bridge);
     if (measure) measureImposeDelay(bridge);
     bridge.stop();
     std::printf("%s\n", failures == 0 ? "wake: PASS" : "wake: FAIL");

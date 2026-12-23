@@ -70,7 +70,7 @@ int64_t g_midiClockLeadMicros = aloop::kLeadOfTheDevice;
 aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
     aloop::MidiClockWiring wiring;
     wiring.timeline = [&link] {
-        const aloop::LinkSnapshot s = link.audioRead();
+        const aloop::LinkSnapshot s = link.clockRead();
         aloop::ClockTimeline line;
         line.valid = s.phaseValid;
         line.beat = s.beat;
@@ -251,7 +251,10 @@ int main(int argc, char** argv) {
 
     aloop::MidiClock midiClock;
     midiClock.setLeadMicros(g_midiClockLeadMicros);
-    if (cfg.midiClockOut) midiClock.start(clockWiringFor(link), cfg.rtPriority);
+    if (cfg.midiClockOut) {
+        midiClock.start(clockWiringFor(link), cfg.rtPriority);
+        link.wakeOnANewGrid(midiClock.wakeFd());
+    }
 
     aloop::PortalHook portal;
     portal.start(&audio, &link, cfg.sampleRate, [&midiClock](int64_t leadMicros) { midiClock.setLeadMicros(leadMicros); });
