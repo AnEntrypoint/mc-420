@@ -121,9 +121,20 @@ void aTurnedDialRepeatsWithTheLoop() {
     d.sweep(kHighpass, 0, 100, 4.4);
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1 && d.reach(4.0) > 0.7f && d.reach(4.0) > 0.7f, "over a loop the filter move repeats with nothing armed");
+    check(d.grid->dialsWithAMove() == 1 << kHighpass && d.grid->keyboardDialsWithAMove() == 1 << kHighpass, "its dial, and no other, shows that a move is running");
+    d.tap(kApcBtnBuild);
+    check(d.grid->dialsWithAMove() == 1 << kHighpass, "also on another station that has the same filter");
+    d.tap(kApcBtnDubFx);
+    d.tap(kApcLooperNote(0));
+    d.beats(1.0);
+    check(d.grid->dialsWithAMove() == 0, "with the loop muted nothing runs and nothing shows");
+    d.tap(kApcLooperNote(0));
+    d.beats(1.0);
+    check(d.grid->dialsWithAMove() == 1 << kHighpass, "and with the loop back it shows again");
     d.knob(kHighpass, 101);
     d.beats(2.0);
     check(d.grid->caughtMoves() == 0 && d.reach(8.0) == 0.0f, "one touch takes the dial back");
+    check(d.grid->dialsWithAMove() == 0, "and its sign goes");
     d.undo();
     check(d.grid->caughtMoves() == 1 && d.reach(4.0) > 0.7f, "SHIFT and PLAY bring the move back");
 }
@@ -248,6 +259,7 @@ void theEffectsForTheWholeMixRepeatToo() {
     d.sweep(1, 127, 64, 1.0);
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1, "a turn of the feedback under FX repeats");
+    check(d.grid->keyboardDialsWithAMove() == 1 << 1, "and shows on its dial while FX is held");
     d.grid->onEffectsRelease(d.ps, nullptr, nullptr);
     float high = 0.0f;
     for (int k = 0; k < 2000; k++) {
@@ -291,6 +303,7 @@ void theSynthHasOneMovePerValueWhereverItIsTurned() {
     }
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1 && reach() > 0.3f, "a synth value turned on the keyboard's own page repeats");
+    check(d.grid->synthParameterHasAMove(synthpatch::Cutoff) && !d.grid->synthParameterHasAMove(synthpatch::Resonance), "and that value alone shows it");
     turn(0.02f);
     d.beats(2.0);
     check(d.grid->caughtMoves() == 0 && reach() == 0.0f, "one touch takes it back");

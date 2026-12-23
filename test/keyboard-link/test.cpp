@@ -118,6 +118,9 @@ struct Replay {
             view.synth[(size_t)n] = (uint8_t)a;
         } else if (what == "missing") {
             in >> view.synthMissing;
+        } else if (what == "moves") {
+            in >> n >> view.synthWithAMove;
+            view.dialsWithAMove = (uint8_t)n;
         } else if (what == "text") {
             in >> view.synthTurnedLast >> view.synthText.data();
         } else if (what == "name") {
@@ -322,6 +325,15 @@ void newsComeInOrder() {
     s.view.lendsDials = true;
     s.run(1000000, false);
     check(s.count(0x13) == 1 && s.count(0x12) == 1 && s.frames.size() == 2, "unless a hold shows them");
+    s.frames.clear();
+    s.view.dialsWithAMove = 0x81;
+    s.view.synthWithAMove = 1ull << 12;
+    s.run(1000000);
+    check(s.count(0x22) == 1 && s.frames.size() == 1 && s.frames[0][6] == 1 && s.frames[0][7] == 1 && s.frames[0][9] == 1 << 5, "which dials have a caught move running is told once");
+    s.view.dialsWithAMove = 0;
+    s.view.synthWithAMove = 0;
+    s.run(1000000);
+    check(s.frames.size() == 2 && s.frames[1][6] == 0 && s.frames[1][9] == 0, "and once when they stop");
     s.frames.clear();
     s.view.pending = KeyboardPending::LoopFinishes;
     s.view.pendingBeats = 1.5;

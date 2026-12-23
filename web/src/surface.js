@@ -185,7 +185,9 @@ export function dial(index) {
   node.update = (label) => {
     setText(name, label || 'Unused');
     node.classList.toggle('unused', !label);
-    node.setAttribute('aria-label', label || 'Unused dial');
+    const repeats = frame.dialRepeats(index);
+    node.classList.toggle('repeats', repeats);
+    node.setAttribute('aria-label', (label || 'Unused dial') + (repeats ? ', repeats with the loops' : ''));
     if (from || performance.now() < mineUntil) return;
     value = frame.dial(index);
     show();

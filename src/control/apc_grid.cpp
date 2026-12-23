@@ -2479,6 +2479,30 @@ float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* ho
     if (dialChoosesScale(dial)) return m_harmony.scaleDial();
     return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
 }
+uint8_t ApcGrid::dialsWithAMoveOn(int page) const {
+    if (page == kPlayDialPage) return 0;
+    uint8_t dials = 0;
+    for (int dial = 0; dial < kFxKnobCount; dial++) {
+        const HoldDial places = isHoldPage(page) ? holdDialOf(page, dial) : HoldDial{ { (SoundBank)page, dial } };
+        const auto runs = [&](DialHome home) { return home.dial >= 0 && moveRuns(homeLane(home.bank, home.dial)); };
+        if (runs(places.forward) || runs(places.back)) dials |= (uint8_t)(1u << dial);
+    }
+    return dials;
+}
+
+uint8_t ApcGrid::dialsWithAMove() const {
+    if (heldInput() >= 0) return 0;
+    uint8_t dials = dialsWithAMoveOn(dialPage());
+    for (int dial = 0; dial < kFxKnobCount; dial++) if (dialChoosesScale(dial)) dials &= (uint8_t)~(1u << dial);
+    return dials;
+}
+
+uint8_t ApcGrid::keyboardDialsWithAMove() const {
+    if (heldLoop() >= 0) return 0;
+    const uint8_t dials = dialsWithAMoveOn(m_heldPage >= 0 ? m_heldPage : (int)SoundBank::Dub);
+    return heldInput() >= 0 ? (uint8_t)(dials & ~1u) : dials;
+}
+
 
 void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (dial < 0 || dial >= kFxKnobCount) return;
@@ -2819,6 +2843,11 @@ static SynthPlace synthPlaceOf(int parameter) {
 void ApcGrid::takeBackSynthMove(int parameter) {
     const SynthPlace place = synthPlaceOf(parameter);
     if (place.there()) m_moves.takeBack(place.lane(), m_synth->dial(place.layer, place.dial));
+}
+
+bool ApcGrid::synthParameterHasAMove(int parameter) const {
+    const SynthPlace place = synthPlaceOf(parameter);
+    return m_synth && place.there() && moveRuns(place.lane());
 }
 
 void ApcGrid::turnSynthParameter(int parameter, float by) {
