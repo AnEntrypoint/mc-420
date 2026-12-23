@@ -42,6 +42,7 @@ struct KeyboardView {
     int phraseBeats = 0;
     double phrasePosition = 0.0;
     uint8_t save = 0;
+    uint32_t savedPlaces = 0;
     std::array<Loop, kLoops> loops{};
     std::array<uint8_t, kNames> values{};
     std::array<std::array<char, kLongestName + 1>, kNames> names{};
@@ -87,7 +88,7 @@ public:
 private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
-    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kMeters };
+    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kMeters, kSavedPlaces = 0x18 };
 
     struct Frame {
         uint8_t bytes[kLargestFrame] = { 0xF0, 0x7D, 0x4D, 0x34, 1 };
@@ -115,9 +116,9 @@ private:
 
     bool next(const KeyboardView& v, bool everything, int64_t now, Frame& f) {
         if (!timeKnown_) return timeChanged(v, now, f);
-        if (holdChanged(v, f) || loopChanged(v, now, LoopNews::State, f) || timeChanged(v, now, f) || undoChanged(v, f)) return true;
+        if (holdChanged(v, f) || loopChanged(v, now, LoopNews::State, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || undoChanged(v, f) || savedPlacesChanged(v, f)) return true;
         if (everything && (valuesChanged(v, now, f) || nameChanged(v, f))) return true;
-        return loopChanged(v, now, LoopNews::Rest, f) || (everything && metersChanged(v, now, f));
+        return loopChanged(v, now, LoopNews::Volume, f) || (everything && metersChanged(v, now, f));
     }
 
     bool holdChanged(const KeyboardView& v, Frame& f) {
@@ -133,7 +134,7 @@ private:
         return true;
     }
 
-    enum class LoopNews : uint8_t { State, Rest };
+    enum class LoopNews : uint8_t { State, Place, Volume };
     bool loopChanged(const KeyboardView& v, int64_t now, LoopNews news, Frame& f) {
         for (int turn = 0; turn < KeyboardView::kLoops; turn++) {
             const int n = (nextLoop_ + turn) % KeyboardView::kLoops;
@@ -144,7 +145,8 @@ private:
             const bool newState = !shown.known || shown.loop.state != loop.state;
             const bool differs = !(shown.loop == loop) && now - shown.atMicros >= kVolumeRestsMicros;
             const bool drifted = runs && bpm10_ > 0 && now - shown.atMicros >= kPositionRestsMicros && isOff(shownAt, loop.position, loop.beats);
-            if (news == LoopNews::State ? !newState : !differs && !drifted) continue;
+            const bool newLength = shown.loop.beats != loop.beats && differs;
+            if (!(news == LoopNews::State ? newState : news == LoopNews::Place ? drifted || newLength : differs)) continue;
             shown = { true, loop, loop.position, keyboardBeats(now), now };
             nextLoop_ = (n + 1) % KeyboardView::kLoops;
             f.add(kLoop);
@@ -192,6 +194,14 @@ private:
         f.add(kUndo);
         f.add((uint8_t)v.undo);
         f.add(v.undoLoop);
+        return true;
+    }
+
+    bool savedPlacesChanged(const KeyboardView& v, Frame& f) {
+        if (savedPlaces_ == v.savedPlaces) return false;
+        savedPlaces_ = v.savedPlaces;
+        f.add(kSavedPlaces);
+        f.add14(v.savedPlaces);
         return true;
     }
 
@@ -270,6 +280,7 @@ private:
     bool undoKnown_ = false;
     KeyboardUndo undo_ = KeyboardUndo::Nothing;
     uint8_t undoLoop_ = 0;
+    uint32_t savedPlaces_ = 0;
     bool valuesKnown_ = false;
     int64_t valuesAtMicros_ = kLongAgo;
     bool stationValuesKnown_ = false;

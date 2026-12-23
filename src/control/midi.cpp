@@ -254,6 +254,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
         v.phrasePosition = portalWrapped(beatNow - f.phraseStartBeat, f.phraseBeats);
     }
     v.save = t.save.running() ? 1 : t.save.state == PerformanceSave::Failed ? 2 : 0;
+    v.savedPlaces = grid.savedPerformances();
     for (int n = 0; n < KeyboardView::kLoops; n++) {
         KeyboardView::Loop& loop = v.loops[(size_t)n];
         loop.state = grid.looperRecording(n) ? KeyboardLoop::Records : grid.looperFinishing(n) ? KeyboardLoop::Finishing

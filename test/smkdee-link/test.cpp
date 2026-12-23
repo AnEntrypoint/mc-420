@@ -396,6 +396,37 @@ void anyKeyboardMaySayHello() {
     check(!r.link.partnerPlays(), "a lost link holds no tempo");
 }
 
+void theLoopsAreAlwaysInSight() {
+    for (const bool ourSide : { true, false }) {
+        Screen s;
+        s.run(3000000);
+        double worstMicros = 0.0;
+        for (int round = 0; round < 40; round++) {
+            const int loop = round % KeyboardView::kLoops;
+            s.view.loops[(size_t)loop].state = s.view.loops[(size_t)loop].state == KeyboardLoop::Plays ? KeyboardLoop::Muted : KeyboardLoop::Plays;
+            s.view.loops[(size_t)((loop + 3) % KeyboardView::kLoops)].position += 0.5;
+            s.frames.clear();
+            const int64_t changedAt = s.now;
+            const auto told = [&](int which) { return std::any_of(s.frames.begin(), s.frames.end(), [&](const auto& f) { return typeOf(f) == 0x11 && f[6] == which; }); };
+            for (int step = 0; step < 400 && !(told(loop) && told((loop + 3) % KeyboardView::kLoops)); step++) {
+                for (int slot = 0; slot < 8; slot++) {
+                    s.view.values[(size_t)slot] = (uint8_t)((step + slot + round) % 127);
+                    s.view.name(slot, step & 1 ? "LEVEL" : "TAIL");
+                }
+                s.run(2500, ourSide);
+            }
+            worstMicros = std::max(worstMicros, (double)(s.now - changedAt));
+        }
+        check(worstMicros < 60000.0, "a loop's new state and place arrive within 60 ms while every knob turns and holds change, took " + std::to_string(worstMicros));
+    }
+    Screen s;
+    s.run(3000000);
+    s.frames.clear();
+    s.view.savedPlaces = 0x201;
+    s.run(100000);
+    check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x18 && s.frames[0][6] == 1 && s.frames[0][7] == 4, "the places in use are told once");
+}
+
 void ourTimeArrivesSteady() {
     double worst = 0.0;
     for (const double bpm : { 61.7, 120.0, 173.25 }) {
@@ -480,6 +511,7 @@ int main(int argc, char** argv) {
     padNamesAreTheCardsNames();
     anyKeyboardMaySayHello();
     ourTimeArrivesSteady();
+    theLoopsAreAlwaysInSight();
     onlyALoneTapTurnsThePage();
     controlsComeBackWithoutAJump();
     std::printf(g_failures ? "%d failed\n" : "ok   SMK-dee pad colours, sides and pick-up\n", g_failures);
