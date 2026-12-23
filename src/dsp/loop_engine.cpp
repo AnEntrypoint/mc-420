@@ -143,7 +143,7 @@ void LoopEngine::startEveryLoopAtTheTop(const Top& top) {
             L.coff += top.phaseBefore - top.phaseNow;
             continue;
         }
-        if (L.track.empty()) continue;
+        if (L.track.empty() && !L.finished) continue;
         const double wrapLen = std::max(1.0, L.wlen);
         L.coff = wrapAbs(L.s * (L.rsm - top.phaseAtTop), wrapLen);
         L.rpos = wrapAbs(L.latencyBias + L.s * (top.phaseNow - top.phaseAtTop), wrapLen);
@@ -198,6 +198,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             L.stateFlags = (float)(L.fin * 2.0 + L.act * 4.0 + L.gate * 8.0);
             L.wrapLen = (float)std::max(1.0, L.wlen);
             L.writeIdx = (float)L.widx;
+            if (L.finished) moveOnWithoutSound(L, n, in);
             L.readPos = (float)L.rpos;
             if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
             L.soloSilent = true;
@@ -214,6 +215,29 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     }
     m_activeLoopers = active;
     keepPreRoll(in.prevFiltIn, n);
+}
+
+[[gnu::noinline]] void LoopEngine::moveOnWithoutSound(Looper& L, int n, const Inputs& in) {
+    const double wrapLen = std::max(1.0, L.wlen);
+    if (m_anyTurn) {
+        int turns = 0;
+        for (int i = 0; i < n; i++) turns += m_turns[i];
+        L.coff = wrapAbs(L.coff + turns * (in.masterLen < 0.5f ? wrapLen : L.s * (double)in.masterLen), wrapLen);
+    }
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    const auto due = [&](int i) { return wrapAbs(L.s * (in.masterPhase[i] - L.rsm) + L.latencyBias + L.coff, wrapLen); };
+    if (manualSafe == 1.0 && L.v == 1.0) {
+        L.rpos = due(n - 1);
+        return;
+    }
+    const double step = clampd(in.effSpeed, 0.1, 8.0) * L.s * (L.v != 1.0 ? L.v / manualSafe : 1.0);
+    const bool drawnToTheGrid = L.v == 1.0 && std::fabs((double)in.effSpeed - 1.0) <= 0.3;
+    if (!drawnToTheGrid) {
+        L.rpos = wrapAbs(L.rpos + (double)n * step, wrapLen);
+        return;
+    }
+    const double half = wrapLen * 0.5;
+    for (int i = 0; i < n; i++) L.rpos = wrapAbs(L.rpos + step + (wrapAbs(due(i) - L.rpos + half, wrapLen) - half) * 0.0005, wrapLen);
 }
 
 [[gnu::noinline]] bool LoopEngine::beginVolumeFade(Looper& L, int n, const Inputs& in) {
@@ -265,7 +289,7 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
         m_masterPhasePrev = position - turns * masterLen;
     }
     for (Looper& L : m_loopers) {
-        if (dormant(L)) continue;
+        if (dormant(L) && !L.finished) continue;
         if (L.gate > 0.5) {
             L.widx = (int)std::min<int64_t>(L.widx + frames, kMaxLen - 1);
             L.coff += turns * masterLen;
