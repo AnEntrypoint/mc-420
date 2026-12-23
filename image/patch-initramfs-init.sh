@@ -12,7 +12,7 @@ mkdir "$WORK/in" "$WORK/out"
 (cd "$WORK/in" && gzip -dc "$IMG" | archive -i init) 2>/dev/null
 [ -s "$WORK/in/init" ] || { echo "[patch-init] ERROR: no /init in $IMG" >&2; exit 1; }
 gzip -dc "$IMG" > "$WORK/unpacked"
-if grep -aq '^self_recover() {' "$WORK/unpacked" && grep -aq '^aloop_mount_prebuilt_root() {' "$WORK/unpacked"; then
+if grep -aq '^self_recover() {' "$WORK/unpacked" && grep -aq '^aloop_everything_comes_from_the_network() {' "$WORK/unpacked"; then
   echo "[patch-init] $IMG already reboots instead of opening a shell and boots the prebuilt root"
   exit 0
 fi
@@ -25,6 +25,8 @@ awk -v recovery="$HERE/config/init-self-recovery.sh" -v prebuilt="$HERE/config/i
   /^[ \t]*ebegin "Installing packages to root filesystem/ { print "watchdog_progress_slow"; progressed++ }
   /^# read the kernel options/ { print "watchdog_begin"; begun++ }
   /^[ \t]*(exec )?\/bin\/busybox sh$/ { sub(/(exec )?\/bin\/busybox sh$/, "self_recover"); shells++ }
+  /^ebegin "Mounting boot media"/ { searching = 1 }
+  searching && /^\$MOCK nlplug-findfs / { sub(/^/, "aloop_everything_comes_from_the_network || "); searching = 0; searches++ }
   /wget -O "\$ovl" "\$url" \|\| ovl=$/ { sub(/\|\| ovl=$/, "|| self_recover"); fetches++ }
   /^\$MOCK mount -t tmpfs -o \$rootflags tmpfs \$sysroot$/ { print "aloop_mount_prebuilt_root ||"; sysrooted++ }
   /^\tapk add --root \$sysroot --initdb --quiet$/ { sub(/apk add/, "aloop_root_is_prebuilt || apk add"); dbinits++ }
@@ -32,8 +34,8 @@ awk -v recovery="$HERE/config/init-self-recovery.sh" -v prebuilt="$HERE/config/i
   /^\tapk add --root \$sysroot \$repo_opt \$apkflags \$pkgs/ { sub(/apk add/, "aloop_apk_add"); installs++ }
   { print }
   END {
-    if (helped != 1 || begun != 1 || handed != 2 || fetches != 1 || shells < 4 || progressed != 4 || sysrooted != 1 || dbinits != 1 || unpacks != 1 || installs != 2) {
-      printf "[patch-init] ERROR: this init is not the one the patch knows (helpers %d, start %d, hand-over %d, fetch %d, shells %d, progress marks %d, sysroot mount %d, apk db init %d, overlay unpack %d, package installs %d)\n", helped, begun, handed, fetches, shells, progressed, sysrooted, dbinits, unpacks, installs > "/dev/stderr"
+    if (helped != 1 || begun != 1 || handed != 2 || fetches != 1 || shells < 4 || progressed != 4 || sysrooted != 1 || dbinits != 1 || unpacks != 1 || installs != 2 || searches != 1) {
+      printf "[patch-init] ERROR: this init is not the one the patch knows (helpers %d, start %d, hand-over %d, fetch %d, shells %d, progress marks %d, sysroot mount %d, apk db init %d, overlay unpack %d, package installs %d, boot media searches %d)\n", helped, begun, handed, fetches, shells, progressed, sysrooted, dbinits, unpacks, installs, searches > "/dev/stderr"
       exit 1
     }
   }' "$WORK/in/init" > "$WORK/out/init"

@@ -432,7 +432,7 @@ boot_tree_apkovl() {
   mkdir -p "$OVL/etc/local.d" "$OVL/etc/runlevels/sysinit" "$OVL/etc/runlevels/boot" \
            "$OVL/etc/runlevels/default" "$OVL/etc/runlevels/shutdown" "$OVL/etc/init.d" "$OVL/opt/aloop" "$OVL/effects/home" "$OVL/effects/user" "$OVL/effects/delayverb"
 
-  cp "$ROOT/kernel/rt-tune.sh"        "$OVL/etc/local.d/10-rt-tune.start"
+  cp "$ROOT/kernel/rt-tune.sh"        "$OVL/opt/aloop/rt-tune.sh"
   mkdir -p "$OVL/etc/modprobe.d"
   cp "$ROOT/kernel/snd-usb-audio.conf" "$OVL/etc/modprobe.d/aloop-usb-audio.conf"
   mkdir -p "$OVL/etc/modules-load.d" "$OVL/etc/conf.d"
@@ -440,7 +440,7 @@ boot_tree_apkovl() {
   printf 'i2c-dev\n' > "$OVL/etc/modules-load.d/aloop-display.conf"
   if board_has_bluetooth_midi "$BOARD"; then printf 'hci_uart\ncmac\n' > "$OVL/etc/modules-load.d/aloop-bluetooth.conf"; fi
   if board_supports_usb_gadget "$BOARD"; then
-    cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/etc/local.d/20-usb-gadget.start"
+    cp "$ROOT/src/usb/f_uac2-gadget.sh" "$OVL/opt/aloop/usb-gadget.sh"
   fi
   cp "$ROOT/src/usb/usb-automount-setup.sh" "$OVL/etc/local.d/25-usb-automount.start"
   cat > "$OVL/etc/local.d/90-boot-done.start" <<'BOOTDONE'
@@ -527,6 +527,18 @@ respawn_max=10
 respawn_period=120
 depend() { need localmount; before networking sshd; }
 SVC
+  cat > "$OVL/etc/init.d/sound-prep" <<'SVC'
+#!/sbin/openrc-run
+name="sound-prep"
+description="what the sound needs before it starts: interrupts, governor and the USB-C sound card"
+depend() { need localmount; after modules loopback; before audio-setup aloop; }
+start() {
+	ebegin "Preparing the sound"
+	/opt/aloop/rt-tune.sh >> /var/log/sound-prep.log 2>&1 || true
+	[ ! -x /opt/aloop/usb-gadget.sh ] || /opt/aloop/usb-gadget.sh >> /var/log/sound-prep.log 2>&1 || true
+	eend 0
+}
+SVC
   cat > "$OVL/etc/init.d/audio-setup" <<'SVC'
 #!/sbin/openrc-run
 name="audio-setup"
@@ -581,7 +593,7 @@ wake() {
 }
 SVC
   chmod +x "$OVL/etc/local.d/"*.start "$OVL/opt/aloop/"*.sh "$OVL/etc/init.d/aloop" "$OVL/etc/init.d/autoap" \
-    "$OVL/etc/init.d/audio-setup" "$OVL/etc/init.d/stage-firewall" "$OVL/etc/init.d/net-idle"
+    "$OVL/etc/init.d/sound-prep" "$OVL/etc/init.d/audio-setup" "$OVL/etc/init.d/stage-firewall" "$OVL/etc/init.d/net-idle"
 
   rl_enable() {
     ln -sf "$1" "$2" 2>/dev/null || : > "$2"
@@ -597,9 +609,10 @@ SVC
   done
   rl_enable /etc/init.d/local  "$OVL/etc/runlevels/boot/local"
   rl_enable /etc/init.d/loopback "$OVL/etc/runlevels/boot/loopback"
-  rl_enable /etc/init.d/aloop  "$OVL/etc/runlevels/default/aloop"
+  for _svc in sound-prep audio-setup aloop; do
+    rl_enable "/etc/init.d/$_svc" "$OVL/etc/runlevels/boot/$_svc"
+  done
   rl_enable /etc/init.d/autoap "$OVL/etc/runlevels/default/autoap"
-  rl_enable /etc/init.d/audio-setup "$OVL/etc/runlevels/default/audio-setup"
   rl_enable /etc/init.d/stage-firewall "$OVL/etc/runlevels/default/stage-firewall"
   rl_enable /etc/init.d/net-idle "$OVL/etc/runlevels/default/net-idle"
   [ ! -f "$OVL/etc/init.d/aloop-portal" ] || rl_enable /etc/init.d/aloop-portal "$OVL/etc/runlevels/default/aloop-portal"

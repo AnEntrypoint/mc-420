@@ -32,6 +32,17 @@ aloop_root_give_up() {
 	return 1
 }
 
+aloop_everything_comes_from_the_network() {
+	local carrier
+	is_url "$KOPT_apkovl" && is_url "$(aloop_root_source)" || return 1
+	for carrier in "$ROOT"/sys/class/net/eth*/carrier; do
+		[ "$(cat "$carrier" 2>/dev/null)" = 1 ] || continue
+		echo "aloop-root: the overlay and the root come from the network, no boot medium is searched"
+		return 0
+	done
+	return 1
+}
+
 aloop_mount_prebuilt_root() {
 	local src file
 	src=$(aloop_root_source)

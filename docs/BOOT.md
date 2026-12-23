@@ -67,7 +67,7 @@ power on
   │        install, as before; `/etc/aloop-boot-root` says which one booted
   │      WHY: no disk writes, no background daemons — near-bare-metal determinism.
   │
-  ├─ 2. RT tuning applied  (/etc/local.d/10-rt-tune.start → kernel/rt-tune.sh)
+  ├─ 2. RT tuning applied  (service sound-prep, boot runlevel → kernel/rt-tune.sh)
   │      · governor=performance, deep C-states off on the audio cores
   │      · USB host IRQs on the control core (Core 2), their threads at FIFO 90;
   │        Wi-Fi, Ethernet and SD IRQs on core 0 (ADR-120)
@@ -76,13 +76,14 @@ power on
   │      · (isolcpus/nohz_full/rcu_nocbs already set by kernel/cmdline.txt)
   │      WHY: so the audio cores meet the 1.333 ms deadline regardless of load.
   │
-  ├─ 3. USB gadget up  (libcomposite + configfs f_uac2 on dwc2)
+  ├─ 3. USB gadget up  (service sound-prep; libcomposite + configfs f_uac2 on dwc2)
   │      The Pi now presents itself to a host as a UAC2 soundcard (mono/48k).
   │      WHY: replaces looper's hand-rolled UAC2 — the kernel does microframes right.
   │
   ├─ 3b. audio-setup: the sound card row's overlays, card match and mixer (above)
   │
-  ├─ 4. aloop process starts under supervise-daemon (ADR-116)
+  ├─ 4. aloop process starts under supervise-daemon (ADR-116), in the boot runlevel,
+  │      before the USB drive, syslog and local.d (docs/BOOT-TIME.md)
   │      (/opt/aloop/aloop --config /etc/aloop.conf, ALOOP_SHARED_POOL=/dev/shm/aloop-pool)
   │      · a crash is restarted at once and keeps its sample pool; an audio loop
   │        stuck for 2 s ends the process so it restarts; a stopped process or a

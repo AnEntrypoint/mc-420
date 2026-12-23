@@ -68,6 +68,24 @@ grep -q "result classic packages" "$T/out" && grep -q "the overlay mount failed"
 run_case "aloop_root=aloop-root.sqfs" "" "no"
 grep -q "result classic packages" "$T/out" && grep -q "aloop-root.sqfs could not be read" "$T/out" && pass "a boot medium without the root file falls back to the package install" || fail "missing file: $(cat "$T/out")"
 
+network_case() {
+  rm -rf "$T/net"
+  mkdir -p "$T/net/proc" "$T/net/sys/class/net/eth0" "$T/net/sys/class/net/lo"
+  echo 1 > "$T/net/sys/class/net/lo/carrier"
+  echo "$3" > "$T/net/sys/class/net/eth0/carrier"
+  echo "$2" > "$T/net/proc/cmdline"
+  env -i PATH="$PATH" ROOT="$T/net" KOPT_apkovl="$1" REPO="$REPO" busybox sh -c '
+    is_url() { case "$1" in http://*|https://*|ftp://*) return 0 ;; *) return 1 ;; esac; }
+    . "$REPO/image/config/init-prebuilt-root.sh"
+    aloop_everything_comes_from_the_network' > "$T/out" 2>&1
+}
+HTTP_ROOT=aloop_root=http://192.168.137.1:8080/aloop-root.sqfs
+HTTP_OVERLAY=http://192.168.137.1:8080/aloop.apkovl.tar.gz
+network_case "$HTTP_OVERLAY" "$HTTP_ROOT" 1 && pass "root and overlay over HTTP with the cable up: no boot medium is searched" || fail "a netboot still searches a boot medium"
+network_case "$HTTP_OVERLAY" "$HTTP_ROOT" 0 && fail "no cable: the search was skipped" || pass "no cable: the boot medium is searched as before"
+network_case "" "aloop_root=aloop-root.sqfs" 1 && fail "an SD boot skipped the search for its card" || pass "an SD boot searches its card, cable or not"
+network_case "$HTTP_OVERLAY" "quiet" 1 && fail "no prebuilt root: the search was skipped" || pass "without a prebuilt root the search stays"
+
 mkdir -p "$T/ovl/etc" "$T/ovl/etc/apk" "$T/sys/etc" "$T/sys/usr/share/aloop" "$T/sys/lib/apk/db" "$T/lower/etc"
 printf 'root:x:0:0:root:/root:/bin/sh\nsshd:x:22:22:sshd:/dev/null:/sbin/nologin\n' > "$T/lower/etc/passwd"
 printf 'root:x:0:root\nsshd:x:22:\n' > "$T/lower/etc/group"

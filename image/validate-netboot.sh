@@ -102,17 +102,19 @@ if [ -f "$DIR/cmdline.txt" ]; then
 fi
 gzip -dc "$DIR/boot/initramfs-rpi" 2>/dev/null | grep -aq '^aloop_mount_prebuilt_root() {' \
   && ok "initramfs mounts the prebuilt root instead of installing packages" || bad "initramfs cannot mount the prebuilt root"
+gzip -dc "$DIR/boot/initramfs-rpi" 2>/dev/null | grep -aqF 'aloop_everything_comes_from_the_network || $MOCK nlplug-findfs ' \
+  && ok "initramfs does not search USB and SD for a boot medium when everything comes from the network" || bad "initramfs waits 6 s for a boot medium that a netbooted board does not have"
 check_prebuilt_root "$DIR/$PREBUILT_ROOT_NAME" "$DIR/aloop.apkovl.tar.gz" "the served overlay"
 
 if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   ok "apkovl present in netboot root (fetchable over TFTP)"
   INV=$(tar -tzf "$DIR/aloop.apkovl.tar.gz" 2>/dev/null || true)
   _gadget=""
-  board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
-  for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
+  board_supports_usb_gadget "$BOARD" && _gadget=opt/aloop/usb-gadget.sh
+  for p in etc/init.d/sound-prep opt/aloop/rt-tune.sh $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap etc/aloop.conf \
            etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh \
-           effects/home effects/user etc/runlevels/default/aloop \
+           effects/home effects/user etc/runlevels/boot/aloop \
            etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle \
            etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv \
            etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer usr/bin/chrt; do
@@ -120,6 +122,7 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
   done
   apkovl_packed_twice "$DIR/aloop.apkovl.tar.gz" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"
   _wait=$(sound_waits_for_network "$DIR/aloop.apkovl.tar.gz") && bad "apkovl: $_wait" || ok "apkovl: aloop starts before networking and sshd"
+  _late=$(sound_starts_late "$DIR/aloop.apkovl.tar.gz") && bad "apkovl: $_late" || ok "apkovl: the sound starts in the boot runlevel, ahead of local"
   echo "$INV" | grep -q 'opt/aloop/aloop$' \
     && ok "apkovl: aloop binary present" \
     || echo "  WARN apkovl has NO aloop binary (layout-only build — set ALOOP_BIN)"
