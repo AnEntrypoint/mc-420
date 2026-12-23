@@ -48,8 +48,11 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
     } else if (msg.d1 == kMapEffectsHeldNote) {
         if (isRelease) grid.onEffectsRelease(ps, sampler, homeFx);
         else grid.onEffectsPress();
+    } else if (within(msg.d1, kMapEffectKeyFirstNote, kEffectKeys)) {
+        grid.onEffectKey(msg.d1 - kMapEffectKeyFirstNote, !isRelease, ps, homeFx);
     } else if (!isRelease && msg.d1 == kMapDropTakeNote) grid.dropRunningTake(now, ps, link, audio);
     else if (!isRelease && within(msg.d1, kMapLoadFirstNote, kMapPlaces)) grid.loadPlace(msg.d1 - kMapLoadFirstNote);
+    else if (!isRelease && within(msg.d1, kMapSwitchFirstNote, kStageSwitches)) grid.onStageSwitch(msg.d1 - kMapSwitchFirstNote, ps);
     return true;
 }
 

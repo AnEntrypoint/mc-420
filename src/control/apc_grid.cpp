@@ -1,6 +1,7 @@
 #include "apc_grid.h"
 #include "../dsp/build_station.h"
 #include "../dsp/cloud_station.h"
+#include "../dsp/mix_controls.h"
 #include "../dsp/surge_synth.h"
 #include "../dsp/sampler/sampler.h"
 #include "../dsp/audio_thread.h"
@@ -24,6 +25,13 @@ static_assert(kMaxLoopSamples == LoopEngine::kLongestLoop, "the grid asks for no
 enum class LooperField : uint8_t { Rec, Play, Erase, FinishReq, FinishTarget, LatencyBias, SidechainSrc, HasContent };
 constexpr int kLooperFieldCount = 8;
 constexpr const char* kDrumsLevel = "drums/level";
+constexpr const char* kFeedbackName = "fx/feedback";
+constexpr const char* kFromTheTop = "cmd/from_top";
+static bool isDubDial(const char* name) { return !strcmp(name, "fx/delay") || !strcmp(name, "fx/reverb") || !strcmp(name, "fx/time"); }
+static float mixBase(const char* name) {
+    for (const MixControl& c : kMixControls) if (!strcmp(c.name, name)) return mixControlBase(c);
+    return 0.0f;
+}
 constexpr const char* kLooperFieldNames[kLooperFieldCount] = {
     "rec", "play", "erase", "finishreq", "finishtarget", "latencybias", "sidechainsrc", "hascontent",
 };
@@ -88,7 +96,7 @@ public:
     }
 
 private:
-    static constexpr int kZoneCapacity = 32;
+    static constexpr int kZoneCapacity = 48;
 
     int xpose(int& s, int voice, const char* field) {
         if (s < 0) {
@@ -175,7 +183,7 @@ void ApcGrid::bindAll(ParamStore& ps) {
         snprintf(name, sizeof name, "looper%d/vol", looper);
         ps.bind(name, 1.0f);
     }
-    ps.bind(kDrumsLevel, 1.0f);
+    for (const MixControl& c : kMixControls) if (!isDubDial(c.name)) ps.bind(c.name, mixControlBase(c));
     ps.bind("fx/pitchbend");
     ps.bind("fx/pitchbend_engaged");
     ps.bind("fx/keys/multimode", 0.0f);
@@ -196,6 +204,8 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("cmd/recorded_bpm", 0.0f);
     ps.bind("cmd/recorded_beats", 0.0f);
     ps.bind("cmd/clearall", 0.0f);
+    ps.bind(kFromTheTop, 0.0f);
+    ps.bind("punch/cut", 0.0f);
     ps.bind("cmd/halfspeed", 0.0f);
     ps.bind("cmd/doublespeed", 0.0f);
     ps.bind("cmd/sustain", loadSustainLatch() ? 1.0f : 0.0f);
@@ -1529,7 +1539,7 @@ void ApcGrid::undoNewest(bool withTakes, ParamStore& ps, LinkBridge* link, Audio
         case UndoKind::ClearAll: restoreClearedSet(ps, link); break;
         case UndoKind::LoopErase: restoreErasedLoop(ps, link); break;
         case UndoKind::DialsToBase:
-            for (int bank = 0; bank < kSoundBanks; bank++)
+            for (int bank = 0; bank < kDialBanks; bank++)
                 for (int dial = 0; dial < kFxKnobCount; dial++)
                     if (m_dialsBefore[bank][dial].known) {
                         setBankDial((SoundBank)bank, dial, m_dialsBefore[bank][dial].value, ps, sampler, audio ? audio->homeFx() : nullptr);
@@ -1892,6 +1902,30 @@ static const FxKnobTarget kCloudHoldTargets[kFxKnobCount] = {
     { FxKnobKind::Lv2Control, "cloud/scale"   },
 };
 
+static const FxKnobTarget kMixTargets[kFxKnobCount] = {
+    { FxKnobKind::FaustZone, "fx/tail"     },
+    { FxKnobKind::FaustZone, kFeedbackName },
+    { FxKnobKind::FaustZone, "fx/modrate"  },
+    { FxKnobKind::FaustZone, "fx/tone"     },
+    { FxKnobKind::FaustZone, "fx/swirl"    },
+    { FxKnobKind::Unused, nullptr },
+    { FxKnobKind::FaustZone, "fx/warble"   },
+    { FxKnobKind::FaustZone, "mix/filter"  },
+};
+constexpr SoundBank kMixBank = (SoundBank)(ApcGrid::kDialBanks - 1);
+constexpr int kMixFeedbackDial = 1;
+constexpr int kMixFilterDial = 7;
+constexpr int kDelayDial = 1;
+constexpr int kGateDial = 6;
+constexpr int kGateRateDial = 2;
+static bool isGateLane(int lane) { return lane == soundLane(SoundBank::Build, kGateDial) || lane == soundLane(SoundBank::BuildHold, kGateRateDial); }
+
+float ApcGrid::highestCalmFeedback(ParamStore& ps) {
+    constexpr float kCalm = 0.95f, kAsItIs = 0.5f, kMost = 1.1f, kPerAmount = 1.05f;
+    const float asItIs = kPerAmount * ps.getBySlot(slotsOf(ps).zone(kDubTargets[kDelayDial].name), 0.0f);
+    return asItIs >= kCalm ? kAsItIs : kAsItIs + 0.5f * (kCalm - asItIs) / (kMost - asItIs);
+}
+
 constexpr int kReverbDial = 0;
 constexpr int kFirstFilterDial = 3;
 constexpr int kLastFilterDial = 5;
@@ -1915,8 +1949,8 @@ struct HoldDial {
 };
 
 static constexpr HoldDial kHoldPages[][kFxKnobCount] = {
-    { { kBlendDial }, { { SoundBank::Build, 1 } }, { { SoundBank::BuildHold, 2 } }, {}, { { SoundBank::BuildHold, 3 } }, { kScatterDial }, { kShimmerDial }, { { SoundBank::Build, 7 }, { SoundBank::Build, 6 } } },
-    { {}, {}, {}, {}, {}, { { SoundBank::BuildHold, 5 } }, {}, {} },
+    { { kBlendDial }, { { SoundBank::Build, 1 } }, { { SoundBank::BuildHold, 2 } }, { { kMixBank, kMixFilterDial } }, { { SoundBank::BuildHold, 3 } }, { kScatterDial }, { kShimmerDial }, { { SoundBank::Build, 7 }, { SoundBank::Build, 6 } } },
+    { { { kMixBank, 0 } }, { { kMixBank, 1 } }, { { kMixBank, 2 } }, { { kMixBank, 3 } }, { { kMixBank, 4 } }, { { SoundBank::BuildHold, 5 } }, { { kMixBank, 6 } }, {} },
 };
 
 static constexpr bool isHoldPage(int page) { return page == ApcGrid::kBigMovesPage || page == ApcGrid::kEffectsPage; }
@@ -2105,6 +2139,7 @@ SoundBank ApcGrid::activeSoundBank() const {
 }
 
 static const FxKnobTarget* targetsOf(SoundBank bank) {
+    if (bank == kMixBank) return kMixTargets;
     switch (bank) {
         case SoundBank::Dub:       return kDubTargets;
         case SoundBank::DubShift:  return kDubShiftTargets;
@@ -2132,12 +2167,14 @@ void ApcGrid::applyBankDial(SoundBank asked, int askedDial, float v, ParamStore&
     }
     const FxKnobTarget* const targets = targetsOf(bank);
     if (!targets) return;
-    m_dial[(size_t)bank][(size_t)dial] = v;
+    if (bank != kMixBank) m_dial[(size_t)bank][(size_t)dial] = v;
     if (bank == SoundBank::CloudHold) {
         if (dial == kGrainKeysDial) turnGrainKeys(v, sampler);
         else shapeKeyGrains(dial, v, sampler);
     }
-    applyFxKnobTarget(targets[dial], v, ps, sampler, homeFx);
+    const bool feedsBack = bank == kMixBank && dial == kMixFeedbackDial;
+    applyFxKnobTarget(targets[dial], feedsBack && !echoesMayRunAway() ? std::min(v, highestCalmFeedback(ps)) : v, ps, sampler, homeFx);
+    if (bank == SoundBank::Dub && dial == kDelayDial) calmRunawayEchoes(ps);
 }
 
 float ApcGrid::heldDialValue(SoundBank asked, int askedDial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
@@ -2157,6 +2194,7 @@ float ApcGrid::heldDialValue(SoundBank asked, int askedDial, ParamStore& ps, Sam
         const Lv2Host::ControlHandle& h = lv2KnobHandles().of(*homeFx, t.name);
         if (!h.cells.empty()) return std::clamp(*h.cells.front() / scale, 0.0f, 1.0f);
     }
+    if (bank == kMixBank) return mixBase(t.name);
     const float turned = m_dial[(size_t)bank][(size_t)dial];
     return sampler ? std::clamp(samplerDialPosition(t.kind, sampler->envelopes(), turned), 0.0f, 1.0f) : turned;
 }
@@ -2228,6 +2266,7 @@ bool ApcGrid::keyGoesToSynth(int note, Sampler* sampler) const {
 
 float ApcGrid::baseOfDial(SoundBank asked, int askedDial) {
     const auto [bank, dial] = homeOf(asked, askedDial);
+    if (bank == kMixBank) return kMixTargets[dial].name ? mixBase(kMixTargets[dial].name) : -1.0f;
     switch (bank) {
         case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kFormantDial ? kFormantDialCentre : 0.0f;
         case SoundBank::DubShift: return dial == 2 ? 0.3f : 0.0f;
@@ -2259,12 +2298,12 @@ ApcGrid::StationDials ApcGrid::restingDials() {
 
 void ApcGrid::setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     const float v01 = std::clamp(v, 0.0f, 1.0f);
+    m_dubHeldSince.reset();
     const int lane = homeLane(bank, dial);
     const float before = heldDialValue(bank, dial, ps, sampler, homeFx);
     applyBankDial(bank, dial, v01, ps, sampler, homeFx);
     catchTurn(lane, before, v01);
-    m_dubHeldSince.reset();
-    m_play.soundDialTurned(lane, v01);
+    if (isSoundLane(lane)) m_play.soundDialTurned(lane, v01);
     m_silentLanes.reset((size_t)lane);
     const SoundBank home = homeOf(bank, dial).bank;
     if (home == SoundBank::Build || home == SoundBank::BuildHold || (home == SoundBank::Dub && m_activeBank == FxBank::Build)) m_droppedBuild.dropped = false;
@@ -2317,8 +2356,8 @@ void ApcGrid::cleanDials(const DialPlace* places, int count, ParamStore& ps, Sam
 }
 
 void ApcGrid::cleanBigMoves(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    std::array<DialPlace, 4 * kFxKnobCount> places;
-    int count = 0;
+    std::array<DialPlace, 1 + 4 * kFxKnobCount> places{ { { kMixBank, kMixFilterDial } } };
+    int count = 1;
     for (const FxBank station : { FxBank::Build, FxBank::Cloud }) eachDialOfStation(station, false, [&](SoundBank bank, int dial) { places[(size_t)count++] = { bank, dial }; });
     cleanDials(places.data(), count, ps, sampler, homeFx);
     m_cloudFollows = false;
@@ -2332,7 +2371,64 @@ void ApcGrid::cleanEffects(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     cleanDials(places.data(), count, ps, sampler, homeFx);
 }
 
+static float gateRateDialForSixteenths(float timeDial) {
+    constexpr float kSixteenthsPerBeat = 4.0f;
+    const float wanted = kSixteenthsPerBeat * kBuildSliceBeats[buildChoice(timeDial, kBuildSlices)];
+    int nearest = 0;
+    for (int n = 1; n < kBuildGateRateCount; n++)
+        if (std::fabs(std::log(kBuildGateRates[n] / wanted)) < std::fabs(std::log(kBuildGateRates[nearest] / wanted))) nearest = n;
+    return ((float)nearest + 0.5f) / (float)kBuildGateRateCount;
+}
+
+void ApcGrid::onEffectKey(int key, bool down, ParamStore& ps, Lv2Host* homeFx) {
+    static constexpr const char* kHeldNames[kEffectKeys] = { "throw/reverb", "throw/delay", "punch/freeze", "punch/lowcut", "punch/sweep", nullptr, "punch/tapestop", "punch/cut" };
+    if (key < 0 || key >= kEffectKeys) return;
+    if (m_effectsDown) m_holdWasUsed = true;
+    if ((EffectKey)key == EffectKey::Gate) {
+        if (down == m_gateKeyDown) return;
+        m_gateKeyDown = down;
+        const auto dial = [&](SoundBank bank, int n) { return heldDialValue(bank, n, ps, nullptr, homeFx); };
+        if (down) {
+            m_gateBefore = dial(SoundBank::Build, kGateDial);
+            m_gateRateBefore = dial(SoundBank::BuildHold, kGateRateDial);
+            applyBankDial(SoundBank::BuildHold, kGateRateDial, gateRateDialForSixteenths(dial(SoundBank::Build, 2)), ps, nullptr, homeFx);
+        } else applyBankDial(SoundBank::BuildHold, kGateRateDial, m_gateRateBefore, ps, nullptr, homeFx);
+        applyBankDial(SoundBank::Build, kGateDial, down ? 1.0f : m_gateBefore, ps, nullptr, homeFx);
+        return;
+    }
+    ps.publishBySlot(slotsOf(ps).zone(kHeldNames[key]), down ? 1.0f : 0.0f);
+    if ((EffectKey)key != EffectKey::ThrowDelay) return;
+    m_throwsDelay = down;
+    calmRunawayEchoes(ps);
+}
+
+void ApcGrid::calmRunawayEchoes(ParamStore& ps) {
+    if (echoesMayRunAway()) return;
+    const int slot = slotsOf(ps).zone(kFeedbackName);
+    const float highest = highestCalmFeedback(ps);
+    if (ps.getBySlot(slot, 0.0f) > highest) ps.publishBySlot(slot, highest);
+}
+
+void ApcGrid::onStageSwitch(int which, ParamStore& ps) {
+    switch ((StageSwitch)which) {
+        case StageSwitch::FromTheTop: {
+            const int slot = slotsOf(ps).zone(kFromTheTop);
+            ps.publishBySlot(slot, ps.getBySlot(slot, 0.0f) + 1.0f);
+            return;
+        }
+        case StageSwitch::GateMode:
+            m_gateMode = (m_gateMode + 1) % kGateModes;
+            setParam(ps, GridParam::GateMode, (float)m_gateMode);
+            return;
+        case StageSwitch::Quantise: onQuantModePadPress(ps); return;
+        case StageSwitch::Input1: onInputRoutePadPress(0, ps); return;
+        case StageSwitch::Input2: onInputRoutePadPress(1, ps); return;
+    }
+}
+
 void ApcGrid::onEffectsRelease(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    m_effectsDown = false;
+    calmRunawayEchoes(ps);
     if (m_heldPage != kEffectsPage || letGoOfPage(kEffectsPage)) return;
     cleanEffects(ps, sampler, homeFx);
 }
@@ -2635,7 +2731,8 @@ bool ApcGrid::adjustsHeldLoop(float by, ParamStore& ps) {
 }
 
 void ApcGrid::catchTurn(int lane, float before, float now) {
-    if (m_play.mode() == PlayMode::Sequence) m_moves.drop(lane);
+    if (m_play.mode() == PlayMode::Sequence && lane < kAutomationLanes) m_moves.drop(lane);
+    else if (m_heldPage == kBigMovesPage) m_moves.takeBack(lane, before);
     else m_moves.turned(lane, before, now, currentPressMicros());
 }
 
@@ -2647,7 +2744,7 @@ void ApcGrid::followCaughtMoves(const BeatStand& now, ParamStore& ps, Sampler* s
         refreshUndoAvailable();
     }
     m_moves.replay([&](int lane, float v) {
-        if (m_silentLanes.test((size_t)lane)) return false;
+        if (m_silentLanes.test((size_t)lane) || (m_gateKeyDown && isGateLane(lane))) return false;
         applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, homeFx);
         return true;
     });
@@ -2671,7 +2768,7 @@ void ApcGrid::everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx
     m_dubHeldSince.reset();
     beginBackToBase();
     letCaughtMovesGo();
-    for (const SoundBank bank : { SoundBank::Dub, SoundBank::DubShift, SoundBank::Build, SoundBank::BuildHold, SoundBank::Cloud, SoundBank::CloudHold })
+    for (const SoundBank bank : { SoundBank::Dub, SoundBank::DubShift, SoundBank::Build, SoundBank::BuildHold, SoundBank::Cloud, SoundBank::CloudHold, kMixBank })
         for (int dial = 0; dial < kFxKnobCount; dial++) {
             const DialHome home = homeOf(bank, dial);
             if (home.bank == bank && home.dial == dial) dialToBase(bank, dial, ps, sampler, homeFx);

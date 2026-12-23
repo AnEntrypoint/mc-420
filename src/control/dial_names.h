@@ -27,8 +27,8 @@ inline const char* dialName(int page, int dial, bool patternPlays) {
         { "LENGTH", "NOTE LEN", "SWING", "QUANTISE", "GRID", "RECORD", "ACCENT", "TRANSPOSE" },
         { "TAIL", "RISE", "GATE RATE", "NOISE", "TONE", "DRIVE", "GATE SHPE", "PUMP SHPE" },
         { "-", "FEED", "DENSITY", "KEYS", "SCATTER", "REVERSE", "SPRAY", "SCALE" },
-        { "CLOUD", "ROLL", "RATE", "-", "NOISE", "SCATTER", "SHIMMER", "GATE PUMP" },
-        { "-", "-", "-", "-", "-", "DRIVE", "-", "-" },
+        { "CLOUD", "ROLL", "RATE", "FILTER", "NOISE", "SCATTER", "SHIMMER", "GATE PUMP" },
+        { "TAIL", "FEEDBACK", "MOD RATE", "TONE", "SWIRL", "DRIVE", "WARBLE", "-" },
     };
     return kNames[dialNameRow(page, patternPlays)][std::clamp(dial, 0, kDialsNamed - 1)];
 }

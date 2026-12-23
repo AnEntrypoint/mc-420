@@ -319,7 +319,9 @@ public:
     bool followsTheMap() const { return m_followsMap; }
     void onMapDrum(int drum, int velocity, Sampler* sampler);
     void onMapDrumRelease(int drum, Sampler* sampler);
-    void onEffectsPress() { interruptHolds(-1); holdPage(kEffectsPage); }
+    void onEffectsPress() { interruptHolds(-1); holdPage(kEffectsPage); m_effectsDown = true; }
+    void onEffectKey(int key, bool down, ParamStore& ps, class Lv2Host* homeFx);
+    void onStageSwitch(int which, ParamStore& ps);
     void onEffectsRelease(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void undoPad(int note, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     void dropRunningTake(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
@@ -370,6 +372,8 @@ public:
     void partnerKeepsTempo(bool keeps) { m_partnerKeepsTempo = keeps; }
     bool synthKnobs() const { return m_synthKnobs; }
     static constexpr int kPlayDialPage = kPatternPage;
+    static constexpr int kDialBanks = kSoundBanks + 1;
+    static constexpr int kGateModes = 5;
     static constexpr int kBigMovesPage = kSoundBanks;
     static constexpr int kEffectsPage = kSoundBanks + 1;
     int dialPage() const;
@@ -561,7 +565,7 @@ private:
     };
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
-    CaughtMoves<kAutomationLanes> m_moves;
+    CaughtMoves<kAutomationLanes + kFxKnobCount> m_moves;
     std::optional<unsigned> m_dubHeldSince;
     void catchTurn(int lane, float before, float now);
     void beginBaseUndo();
@@ -611,7 +615,15 @@ private:
     enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, CaughtMove };
     static constexpr int kUndoKinds = 10;
     struct DialBefore { bool known = false; float value = 0.0f; };
-    DialBefore m_dialsBefore[kSoundBanks][kFxKnobCount];
+    DialBefore m_dialsBefore[kDialBanks][kFxKnobCount];
+    bool echoesMayRunAway() const { return m_effectsDown || m_throwsDelay; }
+    static float highestCalmFeedback(ParamStore& ps);
+    void calmRunawayEchoes(ParamStore& ps);
+    bool m_effectsDown = false;
+    bool m_throwsDelay = false;
+    bool m_gateKeyDown = false;
+    float m_gateBefore = 0.0f;
+    float m_gateRateBefore = 0.0f;
     bool m_baseGestureHasUndo = false;
     uint32_t m_stoppedTogether = 0;
     int m_heldPage = -1;

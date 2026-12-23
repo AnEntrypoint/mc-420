@@ -25,7 +25,7 @@ State: 1 = the controls are the MC-420's, 8 = send BEAT. Other bits are ignored.
 | 10 | notes 36 to 51 loops 1 to 16; 52 to 63 drums 1 to 12 |
 | 13 | keys, wheels, pedal |
 | 15 | CC 0 to 49: turn that number of the synth. CC 112 sound family, 113 sound, 114 kit. Note 1 next sound, note 2 sound as it came |
-| 16, notes | 95 REC, 81 stop or bring back, 94 undo, 91 clear all (held), 88 tap tempo, 93 save, 64 LIVE while down, 65 sample, 66 drum record, 98 resample, 82 to 86 repeats, 70 half, 71 double, 110 FX held, 109 KNOB BANK held, 105 and 106 synth pages held, 111 throw the running take away, 113 to 122 load place 1 to 10, 0 1 8 9 16 17 24 25 32 33 A1 to A10 |
+| 16, notes | 95 REC, 81 stop or bring back, 94 undo, 91 clear all (held), 88 tap tempo, 93 save, 64 LIVE while down, 65 sample, 66 drum record, 98 resample, 82 to 86 repeats, 70 half, 71 double, 110 FX held, 109 KNOB BANK held, 105 and 106 synth pages held, 111 throw the running take away, held: 40 throw to reverb, 41 throw to delay, 42 freeze, 43 low cut, 44 sweep up, 45 gate in sixteenths, 46 tape stop, 47 cut: only echoes and reverb ring on, 113 to 122 load place 1 to 10, 123 every loop from the top on the next beat, 124 next gate mode, 125 quantise, 126 and 127 input 1 and 2, 0 1 8 9 16 17 24 25 32 33 A1 to A10 |
 | 16, CC | 20 to 27 the fixed dials, 28 to 35 the station's, 36 to 55 level of loop 1 to 20, 56 tempo in 0.1 bpm while there is no loop. 102 to 105 low 7 bits of fader 1 to 4, then 70 to 73 the high 7: 70 synth level, 71 all loops, 72 drums, 73 synth length |
 
 A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other number does nothing. A release always counts, whichever side is on. The synth's numbers are in `src/dsp/synth_patch.h`.
@@ -43,6 +43,7 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 1F PENDING | what (0 nothing, 1 a loop finishes), loop, in 1/64 beat from now (2) | once; the keyboard counts down |
 | 15 UNDO | what (0 nothing, 1 loop erase, 2 clear all, 3 other, 4 take), loop | on a change |
 | 18 PLACES IN USE | ten saved performances, one bit each (2) | on a change |
+| 21 MODES | gate mode (0 off, 1 half beat, 2 eighth, 3 duck, 4 swell), switches (1 a loop may be any whole beat, 2 input 1 and 4 input 2 through the effects and into takes) | once, then on a change |
 | 1B NOT THERE | knobs of KNOB BANK held (2), of FX held (2), then the synth's numbers, 7 a byte | once |
 | 13 VALUES | first slot, then values 0 to 127. 0 to 7 the knobs, 8 slope, 9 all loops, 10 the loop touched last | when a turn ends, or four times a second while it goes on |
 | 19 SYNTH | first number, up to 16 values | the same; a new sound comes whole and at once |
@@ -78,8 +79,8 @@ Simulated on a 7.5 ms link by `test/keyboard-link`, which fails when a number gr
 
 | | before | now |
 | --- | --- | --- |
-| connecting is complete after | 960 ms | 180 ms |
-| connecting | 73 messages, 1284 bytes | 13, 234 |
+| connecting is complete after | 960 ms | 195 ms |
+| connecting | 73 messages, 1284 bytes | 14, 246 |
 | a minute of playing | 315, 3885 | 103, 1577 |
 | a minute of eight dials and eight synth numbers turning at once | 1601, 30988, the synth not included | 801, 14589 |
 | 16 loops change at once | 21, 382 | 20, 348 |

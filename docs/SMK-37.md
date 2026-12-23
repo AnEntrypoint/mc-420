@@ -20,18 +20,20 @@ M-VAVE SMK-37 PRO and ELITE with our own firmware, [smk37-instrument](https://gi
 | PLAY | stops everything; again brings back what played |
 | "<" | undo, also of a finished take. Held with a pad: that loop's last erase or take. Held with a control: that control to its base |
 | knobs 1 to 8 | REVERB, DELAY, DLY TIME, HIGHPASS, RESONANCE, LOWPASS, PITCH, FORMANT |
-| FX held | the eight of the effects, DRIVE on knob 6. A tap: effects clean, and tapping again does no harm |
-| KNOB BANK held | the big moves of BUILD and CLOUD. A tap: all of them clean |
+| FX held | TAIL, FEEDBACK, MOD RATE, TONE, SWIRL (back phaser, forward flanger), DRIVE, WARBLE; the lowest keys hold throws, repeats, freeze, low cut, sweep, gate and tape stop. Feedback above 95 % falls back when FX and the throw are let go. A tap: effects clean, and tapping again does no harm |
+| KNOB BANK held | the big moves of BUILD and CLOUD, and FILTER for the whole mix on knob 4. A tap: all of them clean |
 | lowest octave | the 12 drums |
 | other keys, wheels, pedal | the MC-420's synth, bend, modulation, sustain |
 | PATCH and PARA | the whole synth: next sound, sound as it came, sound family, every value with its name and unit on the screen |
 | faders 1 to 4 | the synth's level, all loops together, the drums played live, the synth's length |
 | FADER BANK held | touch a loop's pad and a fader sets that loop's level; touching cuts nothing |
-| GLOBE held | tempo while there is no loop, half and double speed, clear all, load a saved performance; tapped: tap tempo |
+| GLOBE held | tempo while there is no loop, half and double speed, clear all, load a saved performance; on the lowest keys cut (only echoes and reverb ring on while it is down), all loops from the top, gate mode, quantise, input 1 and input 2; tapped: tap tempo |
 | SEQ | the SMK's own loops; the MC-420 hears nothing of it |
 
 ## What the screen and the lights know
 
 Told by the MC-420 and drawn by the keyboard ([the link](SMK37-LINK.md)): each loop's state, place, length, volume, what is in it (drums, keys, input) and its outline, so its level can move without a message; tempo, beat and phrase; whether the output limits; what is about to happen and when; how long to keep holding; what undo brings back; the ten saved performances; the dials and the synth.
 
-The MC-420's effects that this map does not have yet are told as "not there", and the keyboard leaves their place dark.
+A dial turned while loops play repeats with them if the turn lasts a bar or comes back to where it began; what is turned under KNOB BANK never does. "All loops from the top" also starts the bar there, unless a KO runs or another device shares the beat: then only our loops move, to a whole beat. While a KO on USB is our sound card, both inputs always go through the effects.
+
+The MC-420's sound is one channel, so SPREAD does not exist there: it is told as "not there", and the keyboard leaves its place dark.

@@ -75,7 +75,8 @@ This firmware is still the longest way to the synth. Keys that play it at once, 
 There is no record mode.
 
 - **Turn a dial while a loop plays and the move is caught.** It ends when the dial has rested for a beat, and then repeats with the loops, on the phrase it was played in.
-- **A quick turn one way only sets the dial.** A move lasts at least a beat, or comes back towards where it began.
+- **A turn within a bar only sets the dial** and takes its old move off. What repeats lasts a bar or more, or comes back to within a twentieth of where it began. The SMK-37 has the same rule for its own loops.
+- **What is turned while KNOB BANK is held never repeats:** a build or a breakdown happens once.
 - **Touch the dial again and it is yours.** The old move is gone. Turn on, and the new move takes its place.
 - **SHIFT + PLAY** brings the last one back. Dials that one knob moves together come back together.
 - **A new synth sound keeps the moves**; the sound as it came lets the synth's moves go. The first undo brings those moves back, the second the sound.

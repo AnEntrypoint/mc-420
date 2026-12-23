@@ -26,6 +26,7 @@ struct KeyboardView {
     static constexpr int kSynthParameters = 35;
     static constexpr int kHeldPages = 2;
     static constexpr size_t kLongestName = 10;
+    enum Switch : uint8_t { kAnyWholeBeat = 1, kInput1Processed = 2, kInput2Processed = 4 };
     enum Flag : uint8_t { kTempoValid = 1, kBeatShared = 2, kKoFollows = 4, kKoRuns = 8, kKoHasOurClock = 16 };
 
     struct Loop {
@@ -43,6 +44,8 @@ struct KeyboardView {
     double phrasePosition = 0.0;
     uint8_t save = 0;
     uint32_t savedPlaces = 0;
+    uint8_t gateMode = 0;
+    uint8_t switches = 0;
     std::array<Loop, kLoops> loops{};
     std::array<uint8_t, kValues> values{};
     std::array<std::array<char, kLongestName + 1>, kNames> names{};
@@ -103,7 +106,7 @@ public:
 private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
-    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending };
+    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21 };
     using Pairs = std::array<uint8_t, KeyboardView::kLoops / 2>;
 
     struct Frame {
@@ -131,7 +134,7 @@ private:
     double keyboardBeats(int64_t at) const { return beats_ + (double)(at - beatsAtMicros_) * (double)bpm10_ / 600e6; }
 
     bool next(const KeyboardView& v, bool dials, int64_t now, Frame& f) {
-        if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || missingChanged(v, f)) return true;
+        if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || modesChanged(v, f) || missingChanged(v, f)) return true;
         const bool valuesRest = valuesTurn_.mayBeTold(v.values, now), synthRests = synthTurn_.mayBeTold(v.synth, now);
         if (dials && ((valuesRest && valuesChanged(v, f)) || (synthRests && synthChanged(v, f)) || synthTextChanged(v, now, f) || nameChanged(v, f))) return true;
         return holdsChanged(v, f) || loopChanged(v, now, LoopNews::Volume, f) || outlineChanged(v, f) || limitingChanged(v, now, f);
@@ -338,6 +341,17 @@ private:
         return true;
     }
 
+    bool modesChanged(const KeyboardView& v, Frame& f) {
+        if (modesKnown_ && gateMode_ == v.gateMode && switches_ == v.switches) return false;
+        modesKnown_ = true;
+        gateMode_ = v.gateMode;
+        switches_ = v.switches;
+        f.add(kModes);
+        f.add(v.gateMode);
+        f.add(v.switches);
+        return true;
+    }
+
     bool valuesChanged(const KeyboardView& v, Frame& f) {
         size_t first = 0, last = v.values.size() - 1;
         while (first <= last && valuesKnown_ && values_[first] == v.values[first]) first++;
@@ -430,6 +444,9 @@ private:
     KeyboardUndo undo_ = KeyboardUndo::Nothing;
     uint8_t undoLoop_ = 0;
     uint32_t savedPlaces_ = 0;
+    bool modesKnown_ = false;
+    uint8_t gateMode_ = 0;
+    uint8_t switches_ = 0;
     bool valuesKnown_ = false;
     std::array<uint8_t, KeyboardView::kValues> values_{};
     std::array<bool, KeyboardView::kNames> nameKnown_{};

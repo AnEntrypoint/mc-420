@@ -19,6 +19,12 @@ constexpr uint8_t kMapDrumFirstNote = 52;
 constexpr int kMapDrums = 12;
 constexpr uint8_t kMapEffectsHeldNote = 110;
 constexpr uint8_t kMapDropTakeNote = 111;
+constexpr uint8_t kMapEffectKeyFirstNote = 40;
+enum class EffectKey : uint8_t { ThrowReverb, ThrowDelay, Freeze, LowCut, SweepUp, Gate, TapeStop, Cut };
+constexpr int kEffectKeys = 8;
+constexpr uint8_t kMapSwitchFirstNote = 123;
+enum class StageSwitch : uint8_t { FromTheTop, GateMode, Quantise, Input1, Input2 };
+constexpr int kStageSwitches = 5;
 constexpr uint8_t kMapLoadFirstNote = 113;
 constexpr int kMapPlaces = 10;
 constexpr uint8_t kMapDialFirstCc = 20;
@@ -42,7 +48,7 @@ constexpr uint8_t kSynthKitCc = 114;
 
 constexpr bool within(uint8_t v, int first, int count) { return v >= first && v < first + count; }
 
-constexpr bool isMapNote(uint8_t note) { return note == kMapEffectsHeldNote || note == kMapDropTakeNote || within(note, kMapLoadFirstNote, kMapPlaces); }
+constexpr bool isMapNote(uint8_t note) { return note == kMapEffectsHeldNote || note == kMapDropTakeNote || within(note, kMapEffectKeyFirstNote, kEffectKeys) || within(note, kMapLoadFirstNote, kMapPlaces) || within(note, kMapSwitchFirstNote, kStageSwitches); }
 
 enum class MapRoute : uint8_t { AsPlayed, Mapped, Nothing };
 

@@ -113,12 +113,12 @@ struct Desk {
 
 void aTurnedDialRepeatsWithTheLoop() {
     Desk d;
-    d.sweep(kHighpass, 0, 100, 2.0);
+    d.sweep(kHighpass, 0, 100, 4.4);
     d.beats(2.0);
     check(d.grid->caughtMoves() == 0 && d.reach(8.0) == 0.0f, "without a loop a dial only turns");
     d.knob(kHighpass, 0);
     d.recordFourBeats();
-    d.sweep(kHighpass, 0, 100, 2.0);
+    d.sweep(kHighpass, 0, 100, 4.4);
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1 && d.reach(4.0) > 0.7f && d.reach(4.0) > 0.7f, "over a loop the filter move repeats with nothing armed");
     d.knob(kHighpass, 101);
@@ -131,7 +131,7 @@ void aTurnedDialRepeatsWithTheLoop() {
 void clearAllTakesTheMovesAndUndoReturnsThem() {
     Desk d;
     d.recordFourBeats();
-    d.sweep(kHighpass, 0, 100, 2.0);
+    d.sweep(kHighpass, 0, 100, 4.4);
     d.beats(1.5);
     d.tap(kClearAll);
     check(d.grid->caughtMoves() == 0 && d.reach(8.0) == 0.0f, "CLEAR ALL takes the caught moves with the loops");
@@ -142,7 +142,7 @@ void clearAllTakesTheMovesAndUndoReturnsThem() {
 void oneHoldIsBackToBase() {
     Desk d;
     d.recordFourBeats();
-    d.sweep(kHighpass, 0, 100, 2.0);
+    d.sweep(kHighpass, 0, 100, 4.4);
     d.sweep(0, 0, 90, 0.3);
     d.beats(1.5);
     const float reverb = d.ps.get("fx/reverb");
@@ -172,7 +172,7 @@ void oneHoldIsBackToBase() {
 void stuckMovesGoAndDialsStay() {
     Desk d;
     d.recordFourBeats();
-    d.sweep(kHighpass, 0, 100, 2.0);
+    d.sweep(kHighpass, 0, 100, 4.4);
     d.beats(1.5);
     const float stands = d.highpass();
     d.grid->beginBackToBase();
@@ -196,33 +196,36 @@ void aBaseThatIsTurnedAwayFromIsNoMove() {
     check(d.grid->caughtMoves() == 0, "a quick turn after it is a setting, not a repeated drop");
 }
 
-void oneKnobForTwoDialsIsOneUndo() {
+void aBigMoveNeverRepeats() {
     Desk d;
     d.recordFourBeats();
+    d.tap(kApcBtnBuild);
+    for (const int dial : { 6, 7 }) {
+        d.sweep(dial, 0, 100, 1.0);
+        d.sweep(dial, 100, 0, 1.0);
+    }
+    d.beats(1.5);
+    check(d.grid->caughtMoves() == 2, "both dials repeat when each is turned on its station");
     d.grid->onBigMovesPress();
-    d.knob(7, 64);
+    d.sweep(7, 64, 127, 2.5);
+    d.sweep(7, 127, 64, 2.5);
+    d.sweep(3, 64, 10, 2.5);
+    d.sweep(3, 10, 64, 2.5);
     d.beats(1.5);
-    const float before = d.grid->dialValue(7, d.ps, nullptr, nullptr);
-    d.sweep(7, 64, 127, 1.0);
-    d.sweep(7, 127, 0, 1.0);
-    d.sweep(7, 0, 64, 1.0);
-    d.beats(1.5);
-    check(d.grid->caughtMoves() == 2, "a knob that runs two ways has both its dials caught");
     d.grid->onBigMovesRelease(d.ps, nullptr, nullptr);
+    check(d.grid->caughtMoves() == 0, "a big move is never caught, and takes the old moves of its dials off");
     d.undo();
-    d.grid->onBigMovesPress();
-    check(d.grid->caughtMoves() == 0 && std::fabs(d.grid->dialValue(7, d.ps, nullptr, nullptr) - before) < 0.01f, "one undo takes both back");
+    check(d.grid->caughtMoves() == 2, "one undo returns both");
 }
 
 void cleaningAlsoTakesAMoveThatPassesItsBase() {
     Desk d;
     d.recordFourBeats();
-    d.grid->onBigMovesPress();
+    d.tap(kApcBtnBuild);
     d.sweep(1, 0, 100, 1.0);
     d.sweep(1, 100, 0, 1.0);
     d.beats(1.5);
-    d.grid->onBigMovesRelease(d.ps, nullptr, nullptr);
-    check(d.grid->caughtMoves() == 1, "a big move is caught");
+    check(d.grid->caughtMoves() == 1, "a dial of BUILD is caught");
     d.grid->onBigMovesPress();
     for (int k = 0; k < 4000 && d.grid->dialValue(1, d.ps, nullptr, nullptr) > 0.0f; k++) d.step();
     check(d.grid->dialValue(1, d.ps, nullptr, nullptr) == 0.0f, "it passes its base");
@@ -230,6 +233,27 @@ void cleaningAlsoTakesAMoveThatPassesItsBase() {
     check(d.grid->caughtMoves() == 0, "a tap then cleans it all the same");
     d.undo();
     check(d.grid->caughtMoves() == 1, "and undo returns it");
+}
+
+void theEffectsForTheWholeMixRepeatToo() {
+    Desk d;
+    d.recordFourBeats();
+    d.grid->onEffectsPress();
+    d.sweep(1, 64, 127, 1.0);
+    d.sweep(1, 127, 64, 1.0);
+    d.beats(1.5);
+    check(d.grid->caughtMoves() == 1, "a turn of the feedback under FX repeats");
+    d.grid->onEffectsRelease(d.ps, nullptr, nullptr);
+    float high = 0.0f;
+    for (int k = 0; k < 2000; k++) {
+        d.step();
+        high = std::max(high, d.ps.get("fx/feedback"));
+    }
+    check(high > 0.8f && high < 0.95f, "but never lets the echoes grow while nobody holds FX");
+    d.send(kNoteOn, kApcBtnDubFx, 127);
+    d.beats(2.6);
+    d.send(kNoteOff, kApcBtnDubFx, 0);
+    check(d.grid->caughtMoves() == 0 && d.ps.get("fx/feedback") == 0.5f, "DUB held brings the whole mix to its base too");
 }
 
 void theSynthHasOneMovePerValueWhereverItIsTurned() {
@@ -252,7 +276,7 @@ void theSynthHasOneMovePerValueWhereverItIsTurned() {
     d.recordFourBeats();
     for (int k = 0; k < 50; k++) {
         turn(-0.01f);
-        d.beats(0.04);
+        d.beats(0.09);
     }
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1 && reach() > 0.3f, "a synth value turned on the keyboard's own page repeats");
@@ -277,7 +301,7 @@ void theFirstMoveOfAnUnknownKnobOnlyTellsItsPlace() {
     d.grid->firstMovesAreOnlyPlaces(0);
     d.knob(kHighpass, 90);
     check(d.highpass() == 0.0f, "the first step of a dial after connecting moves nothing");
-    d.sweep(kHighpass, 91, 127, 1.5);
+    d.sweep(kHighpass, 91, 127, 4.2);
     d.beats(1.5);
     check(d.grid->caughtMoves() == 1, "and the move after it is caught");
 }
@@ -300,8 +324,9 @@ int main() {
     oneHoldIsBackToBase();
     stuckMovesGoAndDialsStay();
     aBaseThatIsTurnedAwayFromIsNoMove();
-    oneKnobForTwoDialsIsOneUndo();
+    aBigMoveNeverRepeats();
     cleaningAlsoTakesAMoveThatPassesItsBase();
+    theEffectsForTheWholeMixRepeatToo();
     theSynthHasOneMovePerValueWhereverItIsTurned();
     theFirstMoveOfAnUnknownKnobOnlyTellsItsPlace();
     thePlayPageHasNoJump();
