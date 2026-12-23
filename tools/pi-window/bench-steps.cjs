@@ -33,6 +33,9 @@ const STATIONS_UP = [
   { page: 4, to: { 1: 1, 2: 1, 6: 1, 7: 1 } },
 ];
 const FIRST_AUDIO_MOST = 17.6;
+const DEPTH_STARTS = 5;
+const LANDS_WITHIN_SECONDS = 15;
+const LATE_MINUTES = 2;
 const RESTARTED_AFTER_BOOT = 180;
 const PMU_SECONDS = 60;
 const BLOCKS_PER_SECOND = 750;
@@ -577,6 +580,52 @@ async function serviceStop(step) {
   await step.answers();
 }
 
+async function startDepth(step) {
+  const landed = [];
+  const began = [];
+  for (let n = 0; n < DEPTH_STARTS; n++) {
+    await step.detached('service_stop', [1], 60000);
+    await step.answers();
+    await step.wait(step.seconds(3));
+    began.push((await step.answers()).alsa_roundtrip_samples);
+    await step.wait(step.seconds(LANDS_WITHIN_SECONDS));
+    const reads = [];
+    for (let k = 0; k < 8; k++) { reads.push((await step.answers()).alsa_roundtrip_samples); await step.wait(step.seconds(0.5)); }
+    landed.push(quantile(reads, 0.5));
+  }
+  const s = await step.answers();
+  step.note('round trip 3 s after each start, frames', began.join(', '));
+  step.expect('round trip once landed, frames, each start', landed.join(', '), landed.every((v) => between(v, step.cfg.landing)), step.cfg.landing.join(' to '));
+  step.note('target, silent gaps', [s.round_trip_hold.target_samples, s.round_trip_hold.silent_gaps].join(', '));
+}
+
+async function lateBlocks(step) {
+  if (!(await step.answers()).round_trip_hold.late_blocks) step.notMeasured('this build does not count late blocks');
+  const minutes = LATE_MINUTES;
+  const during = async (what, load) => {
+    const before = await step.answers();
+    let over = false;
+    const loading = load ? (async () => { while (!over) await load(); })() : null;
+    if (loading) loading.catch(() => {});
+    await step.wait(step.seconds(minutes * 60));
+    over = true;
+    if (loading) await step.guarded(loading);
+    const after = await step.answers();
+    const count = after.round_trip_hold.late_blocks.count.map((c, k) => c - before.round_trip_hold.late_blocks.count[k]);
+    step.expect('late blocks in ' + minutes + ' min, ' + what + ', over ' + after.round_trip_hold.late_blocks.over_us.join('/') + ' us', count.join('/'), after.round_trip_hold.silent_gaps === before.round_trip_hold.silent_gaps && after.xruns === before.xruns, 'no gap and no xrun with it');
+    step.note('emptiest queue of the last minute, ' + what + ', frames', after.round_trip_hold.late_blocks.lowest_queue_of_the_minute);
+  };
+  await during('nothing going on');
+  const page = await step.guarded(openPage(step.cfg.host));
+  step.onEnd(() => page.close());
+  await during('a page open');
+  page.close();
+  await during('commands over SSH', async () => { await step.ask('identity'); await step.wait(200); });
+  await step.ask('wifi_wake');
+  await step.wait(step.seconds(20));
+  await during('Wi-Fi on');
+}
+
 async function replug(step) {
   const before = await step.answers();
   const pid = (await step.ask('identity')).pid;
@@ -638,6 +687,7 @@ const STEPS = [
   step('irq', 15, 'read', 1, 'USB interrupt threads at 90, off the audio cores', irq),
   step('firewall', 15, 'read', 1, 'Rules against SSH and reboot over Wi-Fi are loaded, a token exists', firewall),
   step('portal-idle', 16, 'read', 1, 'No wakeup of the page server with no page open', portalIdle),
+  step('late-blocks', 49, 'read', 9, 'Late blocks with nothing going on, a page open, SSH commands and Wi-Fi on', lateBlocks, { onlyAsked: true }),
   step('display-still', 17, 'read', 1, 'Wakeups of the display threads with nothing playing', (s) => display(s, 3)),
   step('trip', 19, 'play', 1, 'Round trip by sound, before any loop', trip),
   step('page', 16, 'play', 12, 'A page open for ten minutes of play, and its beat against the sound', portalPage),
@@ -650,6 +700,7 @@ const STEPS = [
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
   step('crash', 15, 'aloop', 1, 'kill -9 with three loops playing: sound and loops come back', crash, { silent: '1 s' }),
   step('hung', 15, 'aloop', 1, 'kill -STOP: the health check replaces aloop', hung, { silent: '5 s' }),
+  step('start-depth', 49, 'aloop', 3, 'Five starts of aloop land at the same depth', startDepth, { silent: '1 s, five times', onlyAsked: true }),
   step('replug', 19, 'aloop', 1, 'The sound card is switched off for 3 s and comes back', replug, { silent: '5 s' }),
   step('service-stop', 15, 'aloop', 1, 'rc-service aloop stop for 18 s resets nothing and empties the pool', serviceStop, { silent: '20 s' }),
   step('boot', 18, 'board', 2, 'The board restarts: times, root, no xrun at the start', boots, { silent: '45 s each', minutes: (cfg) => 2 * cfg.boots, limit: (cfg) => 5 * cfg.boots + 1 }),

@@ -14,6 +14,8 @@ public:
     static constexpr int kWindowsPerMean = 4;
     static constexpr double kStartTrimFrames = 8.0;
     static constexpr double kStopTrimFrames = 1.0;
+    static constexpr double kStartFillFrames = 2.0;
+    static constexpr double kStopFillFrames = -1.0;
     static constexpr int kTrimsPerWindow = 32;
     static constexpr int kCrowdedRises = 3;
     static constexpr int kCrowdedWindows = 60;
@@ -37,6 +39,7 @@ public:
         m_held = (double)heldFrames;
         m_landing = (double)std::min(landingFrames, heldFrames);
         m_give = 0.0;
+        m_landed = false;
         m_rises = 0;
         forgetReadings();
     }
@@ -131,8 +134,9 @@ private:
         const double excess = m_haveUndrained ? level() - target() : 0.0;
         m_trimming = excess >= (m_trimming ? kStopTrimFrames : kStartTrimFrames);
         const double lacking = m_haveUndrained ? m_landing - level() : 0.0;
-        m_filling = lacking >= (m_filling ? kStopTrimFrames : kStartTrimFrames);
-        m_toMove = m_trimming ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : m_filling ? -std::min(kTrimsPerWindow, (int)std::lround(lacking)) : 0;
+        if (m_haveUndrained && !m_filling && lacking < kStartFillFrames) m_landed = true;
+        m_filling = m_haveUndrained && lacking >= (m_filling ? kStopFillFrames : m_landed ? kStartTrimFrames : kStartFillFrames);
+        m_toMove = m_trimming ? std::min(kTrimsPerWindow, (int)std::lround(excess)) : m_filling ? -std::min(kTrimsPerWindow, (int)std::lround(lacking - kStopFillFrames)) : 0;
     }
 
     void noteRise(double rise) {
@@ -181,6 +185,7 @@ private:
     bool m_haveUndrained = false;
     bool m_trimming = false;
     bool m_filling = false;
+    bool m_landed = false;
     bool m_rising = false;
     int m_rises = 0;
     int m_calmWindows = kCalmWindows;

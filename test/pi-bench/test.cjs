@@ -94,6 +94,11 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       const code = await r.going;
       expect('an output over 0.35 ends any step that plays, and the next one runs', code === EXIT.good && /louder than/.test(r.state('hour').why) && r.state('irq').state === 'PASS' && untouched(), r.bench.results);
     },
+    async depth() {
+      const r = await run('start-depth,late-blocks', { timeScale: 0.02 });
+      const code = await r.going;
+      expect('five starts are read, and late blocks under four conditions', code === EXIT.good && r.state('start-depth').state === 'PASS' && r.state('late-blocks').rows.filter((x) => /^late blocks/.test(x.what)).length === 4 && untouched(), r.bench.results);
+    },
     async broken() {
       pi.brokenJournal = true;
       const r = await run('crash');

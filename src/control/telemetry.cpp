@@ -311,7 +311,8 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"eff_speed\":%s,"
         "\"alsa_roundtrip_samples\":%s,\"servo_roundtrip_samples\":%s,\"playback_gate_samples\":%s,\"latency_bias_samples\":%s,\"latency_trim_samples\":%s,"
         "\"round_trip_hold\":{\"target_samples\":%s,\"silent_gaps\":%llu,\"gap_frames\":%s,\"dropped_frames\":%llu,"
-        "\"last_gap\":{\"audio_samples\":%llu,\"seconds_after_start\":%d,\"delay_before\":%s,\"lowest_queue\":%d,\"longest_interval_us\":%d,\"work_in_it_us\":%d}},"
+        "\"last_gap\":{\"audio_samples\":%llu,\"seconds_after_start\":%d,\"delay_before\":%s,\"lowest_queue\":%d,\"longest_interval_us\":%d,\"work_in_it_us\":%d},"
+        "\"late_blocks\":{\"over_us\":[%d,%d,%d,%d,%d,%d],\"count\":[%u,%u,%u,%u,%u,%u],\"lowest_queue_of_the_minute\":%d,\"last_seconds_after_start\":%d,\"last_us\":%d}},"
         "\"resample_fold\":{\"sum\":%s,\"samples\":%llu},"
         "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
         "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
@@ -360,6 +361,9 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed(t.alsaRoundTripSamples, 1), decimals.fixed(t.servoRoundTripSamples, 1), decimals.fixed(t.playbackGateSamples, 1), decimals.fixed(t.latencyBiasSamples, 1), decimals.fixed(t.latencyTrimSamples, 1),
         decimals.fixed(t.roundTripTargetSamples, 1), (unsigned long long)t.silentGaps, decimals.fixed(t.silentGapFrames, 1), (unsigned long long)t.roundTripDroppedFrames,
         (unsigned long long)t.lastGap.atSample, t.lastGap.secondsAfterStart, decimals.fixed(t.lastGap.delayBefore, 1), t.lastGap.lowestQueueFrames, t.lastGap.longestIntervalUs, t.lastGap.workInItUs,
+        aloop::LateBlocks::kUpToMicros[0], aloop::LateBlocks::kUpToMicros[1], aloop::LateBlocks::kUpToMicros[2], aloop::LateBlocks::kUpToMicros[3], aloop::LateBlocks::kUpToMicros[4], aloop::LateBlocks::kUpToMicros[5],
+        t.lateBlocks.longerThan[0], t.lateBlocks.longerThan[1], t.lateBlocks.longerThan[2], t.lateBlocks.longerThan[3], t.lateBlocks.longerThan[4], t.lateBlocks.longerThan[5],
+        t.lateBlocks.lowestQueueOfTheMinute, t.lateBlocks.lastSeconds, t.lateBlocks.lastMicros,
         decimals.fixed(t.resampleFoldSum, 1), (unsigned long long)t.resampleFoldSamples,
         decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
         decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),

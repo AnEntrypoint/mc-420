@@ -142,7 +142,7 @@ sh test/portal/run.sh "$PORTAL_DIR"
   aloop_check("A rig script puts its loops, notes, inputs and synth back when it ends, throws or is killed, and stops at a real press" "node test/borrowed-rig/test.cjs")
   aloop_check("The parts the Pi bench runs on the board put the service, Wi-Fi and the sound card back, also when cut short" "sh test/pi-bench/remote.sh")
   aloop_check("The Pi bench passes every step on a simulated MC-420, leaves it as it was and prints no token" "node test/pi-bench/test.cjs whole" LOCK pi-bench TIMEOUT 900)
-  aloop_check("The Pi bench stops when somebody plays, cuts a hanging step, leaves other loops alone and refuses a loud input" "node test/pi-bench/test.cjs played,hanging,othersLoops,loudInput,tooLoud,broken,killed" LOCK pi-bench TIMEOUT 900)
+  aloop_check("The Pi bench stops when somebody plays, cuts a hanging step, leaves other loops alone and refuses a loud input" "node test/pi-bench/test.cjs played,hanging,othersLoops,loudInput,tooLoud,depth,broken,killed" LOCK pi-bench TIMEOUT 900)
   aloop_check("The clicks take does not clip, puts the synth dials back, and loops as quiet as silence are not measured" "node test/pi-bench/test.cjs clicks" LOCK pi-bench TIMEOUT 600)
   aloop_check("Load and heat runs with every station dial up, puts all of them back at a real press, and names what the board did not give" "node test/pi-bench/test.cjs heat" LOCK pi-bench TIMEOUT 900)
   aloop_check("The SD start-up timer times a simulated Pi, and refuses a pop, a start over the network and silence" "node test/sd-boot-time/test.cjs")

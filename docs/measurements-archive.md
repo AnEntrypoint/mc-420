@@ -2268,13 +2268,29 @@ Model, not yet the Pi: `test/round-trip-hold/late-block.cpp` with the real `Roun
 
 ```
 depth at the start, frames | as started: withstands a block late by | landed at | withstands
-                       115 |                                 0.13 ms |       140 | 0.66 ms
-                       125 |                                 0.34 ms |       140 | 0.65 ms
-                       137 |                                 0.59 ms |       137 | 0.59 ms
+                       115 |                                 0.13 ms |       141 | 0.68 ms
+                       125 |                                 0.34 ms |       141 | 0.67 ms
+                       137 |                                 0.59 ms |       141 | 0.67 ms
                        140 |                                 0.65 ms |       140 | 0.65 ms
                        150 |                                 0.86 ms |       140 | 0.65 ms
                        160 |                                 1.07 ms |       140 | 0.65 ms
                        172 |                                 1.32 ms |       140 | 0.65 ms
 ```
 
-Every start from 110 to 233 frames lands within 132 to 146; over starts spread evenly from 115 to 172 the mean delay falls by 4.5 frames. Against 140 speaks the row of 2026-12-22 (archive#silent-usb-gaps-2026-12-22): with bursts of provoked stops 140 and 150 frames had 2 xruns each, 160 and 172 none.
+Every start from 110 to 233 frames lands within 138 to 146; over starts spread evenly from 115 to 172 the mean delay falls by 3.6 frames. Against 140 speaks the row of 2026-12-22 (archive#silent-usb-gaps-2026-12-22): with bursts of provoked stops 140 and 150 frames had 2 xruns each, 160 and 172 none.
+
+<a id="late-reads-two-clocks-2026-12-23"></a>
+## The late reads of the Pi 4 are two clocks drifting past each other (archive#late-reads-two-clocks-2026-12-23)
+
+All `[diag-gap]` lines of the Pi's logs of 2026-12-22 and 2026-12-23, 64 x 2. The log keeps one line in ten seconds and only what is above 2.00 ms, so the counts are lower bounds.
+
+| log | build | lines | at most 2.05 ms | above 2.2 ms |
+| --- | --- | ---: | ---: | --- |
+| an hour of KO and loops, 2026-12-22 | 91a593fb | 193 in 57 min | 177 | none |
+| session of 2026-12-23, 13:34 | acc80385 | 8 in 12 min | 4 | 4: a stream start twice, twice the quiet restart after the synth is released |
+| after 14:21 and the replug | acc80385 | 19 in 17 min | 16 | 3: a stream start, the card opened again, the quiet restart |
+
+- The 16 reads at 2.002 to 2.008 ms of the third log are 16.083, 28.729, 79.813, 95.896 or 108.5 to 124.6 s apart, the same figures again and again to the millisecond. That is the pattern of two periods meeting, here most likely the sound card's block clock against the USB bus's transfers. Wi-Fi, a page, SSH or an interrupt would not keep such a timetable. In the hour of 2026-12-22 they came 1 to 6 times in every minute.
+- 2.00 ms is a whole number of USB transfers: a block that is ready just after a transfer waits for the next one. Nothing on the computer is late, so no priority and no interrupt setting makes it rarer.
+- Against the recorded gap (115.2 frames, 1577 us between two writes, queue at 1) a distance of 2.008 ms needs 135.9 frames.
+- The ones above 2.2 ms that are logged are aloop's own starts of the streams. One silent gap in ten minutes of play at 158 frames (archive#pi4-bench-2026-12-23) needs a distance of about 2.5 ms and is not explained; the log had room for one line in ten seconds. `round_trip_hold.late_blocks` counts them from now on.
