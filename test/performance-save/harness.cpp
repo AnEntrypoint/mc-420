@@ -1,4 +1,5 @@
 #include "control/apc_leds.h"
+#include "../support/grid_at_rest.h"
 #include "storage/performance_files.h"
 #include "storage/performance_store.h"
 #include "storage/sha256.h"
