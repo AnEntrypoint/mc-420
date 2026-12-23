@@ -706,8 +706,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         return true;
     };
 
+    PortalApprover pressedFrom = PortalApprover::Hand;
+    auto withoutHands = [&](auto&& deliverThem) {
+        pressedFrom = PortalApprover::PageOrHand;
+        deliverThem();
+        pressedFrom = PortalApprover::Hand;
+    };
     auto dispatch = [&](const MidiMsg& msg) {
-        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadGateMod)) { fullRefreshOwed = true; return; }
+        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadGateMod, pressedFrom)) { fullRefreshOwed = true; return; }
         if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;
@@ -810,7 +816,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     auto asInjected = [&](auto&& deliverThem) {
         const uint64_t before = g_midiEvents.load(std::memory_order_relaxed);
-        deliverThem();
+        withoutHands(deliverThem);
         g_midiInjected.fetch_add(g_midiEvents.load(std::memory_order_relaxed) - before, std::memory_order_release);
     };
     auto releaseClosedSources = [&]() {
@@ -999,7 +1005,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 grid.setDial(c.bytes[0], (float)c.dial / 65535.0f, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
                 fullRefreshOwed = true;
             } else {
-                deliver(portalSource, MidiMsg{ (uint8_t)(c.bytes[0] & 0xF0), (uint8_t)(c.bytes[0] & 0x0F), c.bytes[1], c.bytes[2] });
+                withoutHands([&] { deliver(portalSource, MidiMsg{ (uint8_t)(c.bytes[0] & 0xF0), (uint8_t)(c.bytes[0] & 0x0F), c.bytes[1], c.bytes[2] }); });
             }
         });
         if (!portal.watched()) return;

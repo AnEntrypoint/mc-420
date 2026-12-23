@@ -79,6 +79,17 @@ udp_answers 10.77.0.1 4446 && pass "udp/4446 answers over the wire" || fail "udp
 udp_answers 192.168.4.1 4445 && pass "udp/4445 telemetry still answers over Wi-Fi" || fail "udp/4445 telemetry is dropped over Wi-Fi"
 udp_answers 192.168.4.1 20808 && pass "udp/20808 (Link discovery) still answers over Wi-Fi" || fail "udp/20808 is dropped over Wi-Fi"
 
+OPEN_CONF=$(mktemp)
+echo 'wifi_control_ports = open' > "$OPEN_CONF"
+ip netns exec pi nft delete table inet aloop_stage
+SERVICE=$(sed -n '/init.d\/stage-firewall" <<.SVC.$/,/^SVC$/p' "$REPO/image/lib-boot-tree.sh" | sed '1d;$d' | sed "s|/etc/aloop-stage-firewall.nft|$RULES|; s|/etc/aloop.conf|$OPEN_CONF|")
+ip netns exec pi sh -c 'ebegin() { :; }; ewarn() { :; }; eend() { return "$1"; }
+eval "$1"
+start' service "$SERVICE" || fail "the service does not start with wifi_control_ports = open"
+rm -f "$OPEN_CONF"
+tcp_reaches 192.168.4.1 22 && fail "wifi_control_ports = open lets the default password in over Wi-Fi" || pass "SSH stays closed over Wi-Fi with wifi_control_ports = open"
+udp_answers 192.168.4.1 4446 && pass "udp/4446 opens with wifi_control_ports = open" || fail "wifi_control_ports = open opens nothing"
+
 ip netns exec phone python3 -I -c '
 import socket
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", 8080)); s.listen(1)

@@ -173,8 +173,10 @@ regdb. sshd makes its host key on the device at boot; the image holds none.
 - **Wi-Fi switches itself off** when no Link peer and no station has used it for
   5 minutes (`radio_idle_seconds` under `[wifi]` in `aloop.conf`; 0 keeps it on). The
   controller's wake gesture, or `rc-service net-idle wake` over the wire, brings it back.
+- **The password is mc420** on every new device, for the login as root over the cable. Everybody can
+  know it: choose your own on the portal's Access page (ADR-177).
 - **SSH and the reboot port answer only over Ethernet**: on Wi-Fi the stage firewall
-  drops them (`wifi_control_ports = open` under `[wifi]` reopens them); `tcp/9401`
+  drops them (`wifi_control_ports = open` under `[wifi]` reopens the reboot port only); `tcp/9401`
   asks a Wi-Fi client for the remote token, which each device makes itself and the portal's Access
   page shows.
 

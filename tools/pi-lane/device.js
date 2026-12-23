@@ -33,12 +33,12 @@ class SshDevice {
 
   connect() {
     const { Client } = require('ssh2');
-    const readPiPassword = require('../pi-window/pi-password');
+    const { rootLogin } = require('../pi-window/pi-password');
     return new Promise((resolve, reject) => {
       const client = new Client();
       client.on('ready', () => { this.client = client; resolve(); });
       client.on('error', reject);
-      client.connect({ host: this.cfg.piHost, port: this.cfg.sshPort, username: 'root', password: readPiPassword(), readyTimeout: 20000, keepaliveInterval: 5000 });
+      client.connect({ host: this.cfg.piHost, port: this.cfg.sshPort, ...rootLogin(), readyTimeout: 20000, keepaliveInterval: 5000 });
     });
   }
 

@@ -2005,7 +2005,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - `image/config/stage-firewall.nft`, loaded by the `stage-firewall` service after aloop and before autoap, networking and sshd, drops `tcp/22` and `udp/4446` arriving on `wlan0`. Link (`udp/20808` and its unicast ports), DHCP, DNS, the read-only status on `udp/4445` and the token-gated `tcp/9401` stay open, so the host can still watch and inject over ticker. The table needs only nf_tables, no connection tracking.
 - sshd also refuses every user arriving on the AP address (`Match LocalAddress 192.168.4.0/24`, `DenyUsers *`), in case the table is not loaded.
 - eth0 and lo are untouched: root password SSH and `udp/4446` work over the netboot wire as before.
-- `wifi_control_ports = open` under `[wifi]` in `aloop.conf` skips the table, for a rig reached only over ticker.
+- `wifi_control_ports = open` under `[wifi]` in `aloop.conf` leaves `udp/4446` open over ticker; `tcp/22` stays dropped (ADR-177).
 - `nft` and `amixer` come from Alpine's aarch64 `nftables` and `alsa-utils` packages at build time (`image/fetch-alpine-tools.sh`), copied into the overlay with every library they need, because a diskless Pi has no package source at boot.
 
 **Replaced, and since then replaced again by ADR-162: each device now makes its own token.** The spec offered a per-image reboot token. The token stays static: with `udp/4446` closed on Wi-Fi it can only be used from the wire, where root SSH already reaches everything, and a per-unit token would break `image/aloop-reboot.js` and the lab scripts without protecting anything more.
@@ -2553,7 +2553,7 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 - No image holds an SSH host key; sshd makes one at boot. `image/validate-image.sh` fails on a shipped token or host key.
 - The lab reads the token from the device over SSH (`tools/pi-lane/device-token.js`).
 
-**Left open.** The root password is one published hash for every device, reachable by cable only (ADR-117). Changing it locks the lab out of a netbooted Pi unless the lab brings its own key, so it is the owner's decision. The ticker AP is open on purpose, so whoever listens to it can read what the portal sends, the token included.
+**Left open.** The root password: decided in ADR-177. The ticker AP is open on purpose, so whoever listens to it can read what the portal sends, the token included.
 
 **Evidence.** test/portal/protocol.mjs (made once, kept over a restart, mode 600, replaced by the button, the owner's left alone, never in a log), test/inject-gate, test/remote-midi (a replaced token stops at once, an empty one opens nothing).
 
@@ -2720,6 +2720,26 @@ SPREAD has no function: the output is mono.
 A take that is brought back by undo afterwards returns to the place it had against the bar, not to its beginning.
 
 **Measured** (`test/from-the-top`): positions right to a hundredth of a sample, also three laps later.
+
+## ADR-177 — Every MC-420 comes with the password mc420, and its Access page changes it (2026-12-23, amends ADR-117 and ADR-162)
+
+**Context.** The root password was one published hash whose password only the lab knew. The owner wants a known default, mc420, that each player can replace.
+
+**Decision.**
+- One password: the line of root in `/etc/shadow`. The Access page checks the current password against it and replaces it; SSH over the cable reads the same line. The image ships the hash of mc420 (`kPublishedRootHash` in `src/storage/device_password.h`), and `image/validate-image.sh` fails on any other.
+- The page needs a paired browser and the current password, and shows a notice while the default is in use. Nothing is blocked by it. A new password has at least 8 characters.
+- The hash is SHA-512 crypt with 200,000 rounds and a random salt, computed at nice 10 on core 0. The boot card keeps it as `aloop-portal/password`, written once per change (new file, sync, rename); `aloop-portal restore` puts it into `/etc/shadow` before sshd starts, so it outlives restarts and updates that leave that folder on the card; a card written anew as a raw image starts with mc420. Half a file counts as none.
+- A device without a boot card has no safe place, because the USB drive never holds a secret (ADR-171): the change lasts until it is switched off, and the page says so.
+- The Wi-Fi is open and the page is plain http, so the passwords travel sealed: an X25519 exchange per change, bound to the browser's pairing token. Somebody who only listens learns nothing. The sealing does not cover somebody who actively puts a device between the phone and the MC-420: they can change the page itself on its way, and nothing over plain http prevents that. A change over the cable avoids it; the page and docs/REMOTE-CONTROL.md say so.
+- A wrong guess costs 1 s, then 2, 4 and so on up to 300 s, for all browsers together. One is checked at a time.
+- "Forgot it" sets mc420 again after a press on the blinking pad, or three keys, on a controller at the device. Presses from the page, `tcp/9401` and `udp/4446` do not count for this, though they still approve a pairing. Without a controller: delete `aloop-portal/password` from the card. Loops, saved sets and settings are not touched.
+- While a take is recorded the change is refused, not queued.
+
+**Nothing opens wider than before.** The old password was unknown to outsiders, so two gaps that did not matter are closed: `wifi_control_ports = open` now opens only `udp/4446`, SSH stays shut on `wlan0`; and sshd listens on IPv4 only, because its own refusal of the Wi-Fi subnet knows no IPv6 address. The remote token is still what `tcp/9401` asks for over Wi-Fi.
+
+**Consequence.** Whoever can plug in a cable is root on a device that still has the default. Change it. The lab tools try their password file first and mc420 second (`tools/pi-window/pi-password.js`).
+
+**Evidence.** test/portal/password.cpp (hashes made by OpenSSL, RFC 7748), test/portal/protocol.mjs (right, wrong and too many guesses, a take, a full card, every kind of power cut, restart, new image, reset by hand only, no boot card, nothing in logs or on the drive), test/stage-firewall. On a device: docs/PENDING_VALIDATION.md.
 
 ## ADR-178 — Switching off is an event every thread wakes for, and the KO hears Stop first (2026-12-23)
 

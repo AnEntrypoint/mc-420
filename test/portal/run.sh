@@ -7,6 +7,8 @@ sh "$REPO/portal/build.sh" "$OUT/aloop-portal" -Werror
 g++ -std=c++17 -O1 -Wall -Wextra -I "$REPO/src" -o "$OUT/simulator" "$REPO/test/portal/simulator.cpp" -pthread
 g++ -std=c++17 -O1 -Wall -Wextra -Werror -I "$REPO/src" -o "$OUT/surface" "$REPO/test/portal/surface.cpp"
 "$OUT/surface" "$OUT/surface.map"
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -I "$REPO/src" -I "$REPO/portal" -o "$OUT/password" "$REPO/test/portal/password.cpp"
+"$OUT/password"
 node "$REPO/test/portal/protocol.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
 
 rm -rf "$OUT/ovl" "$OUT/work"

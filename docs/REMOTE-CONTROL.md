@@ -21,7 +21,26 @@ looper's UDP `REBOOT` (port 4444) and syslog capture (port 514) are:
 The image's stage firewall drops `udp/4446` and SSH arriving on `wlan0` (ADR-117).
 The verbs work over Ethernet and loopback; a phone on the open ticker AP cannot reboot
 the instrument or inject MIDI through them (`tcp/9401` asks a Wi-Fi client for the
-token instead). `wifi_control_ports = open` under `[wifi]` in `aloop.conf` reopens them.
+token instead). `wifi_control_ports = open` under `[wifi]` in `aloop.conf` reopens `udp/4446`; SSH
+stays wire only.
+
+## The password
+
+Every MC-420 comes with the password **mc420**, for the login as root over the cable and for the
+portal's **Access** page. It is published, so change it: Access page, **Change password**, at least 8
+characters. The change counts at once and stays over restarts and over updates that leave
+`aloop-portal/` on the boot card (`password` in it holds a salted hash). A card written anew as a raw
+image starts with mc420 again. Without a boot card a change lasts until power-off.
+
+On the open Wi-Fi, what you type is encrypted: somebody who only listens cannot read it. This does
+not cover somebody who puts a device of their own between your phone and the MC-420, for example a
+second Wi-Fi with the same name: they could read the password. To avoid that, change it over the
+cable: connect a computer with a network cable and open `http://<address of the MC-420>/#access`.
+That browser has to be paired too.
+
+Forgotten? **Forgot it** on the Access page sets mc420 again once you press the blinking pad on the
+controller. Without a controller, delete `aloop-portal/password` from the card. Loops, saved sets and
+settings stay either way (ADR-177).
 
 ## The token
 

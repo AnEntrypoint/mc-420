@@ -553,8 +553,11 @@ description="drop SSH and the UDP control port (reboot, log tail, MIDI verb) on 
 depend() { after aloop; before autoap networking sshd; }
 start() {
 	if grep -Eq '^[[:space:]]*wifi_control_ports[[:space:]]*=[[:space:]]*open' /etc/aloop.conf; then
-		ewarn "wifi_control_ports = open in /etc/aloop.conf: SSH and the UDP control port stay reachable over Wi-Fi"
-		return 0
+		ewarn "wifi_control_ports = open in /etc/aloop.conf: the UDP control port stays reachable over Wi-Fi, SSH does not"
+		ebegin "Closing SSH on wlan0"
+		sed '/dport 4446/d' /etc/aloop-stage-firewall.nft | nft -f -
+		eend $?
+		return
 	fi
 	ebegin "Closing SSH and the UDP control port on wlan0"
 	nft -f /etc/aloop-stage-firewall.nft
@@ -621,12 +624,14 @@ SVC
   mkdir -p "$OVL/etc/ssh/sshd_config.d" "$OVL/etc/conf.d"
   echo 'key_types_to_generate="ed25519"' > "$OVL/etc/conf.d/sshd"
   cat > "$OVL/etc/ssh/sshd_config.d/aloop-debug.conf" <<'SSHCFG'
+AddressFamily inet
 PermitRootLogin yes
 PasswordAuthentication yes
 Match LocalAddress 192.168.4.0/24
 	DenyUsers *
 SSHCFG
-  ROOT_HASH='$6$aloopsalt$i04EKIjxwdgD/p9iL0xV3/CLICkXbLaNXTwXpGr6oUhl7wd4qykFz2aKRNl81GHzl8b/CL3NTIzBFNx2GOWxj0'
+  ROOT_HASH=$(sed -n 's/^constexpr const char\* kPublishedRootHash = "\(.*\)";$/\1/p' "$ROOT/src/storage/device_password.h")
+  [ -n "$ROOT_HASH" ] || { echo "[boot-tree] ERROR: src/storage/device_password.h names no published root hash" >&2; return 1; }
   mkdir -p "$OVL/etc"
   if [ -f "$OVL/etc/shadow" ]; then
     sed -i "s|^root:[^:]*:|root:${ROOT_HASH}:|" "$OVL/etc/shadow"

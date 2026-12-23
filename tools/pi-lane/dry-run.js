@@ -95,11 +95,17 @@ async function sshScenario(check, work, helpersOut) {
     let refused = '';
     try { device.runHelper('power-sampler', ['1;reboot']); } catch (e) { refused = e.message; }
     check('the ssh device refuses a helper argument that is not a plain token', /refusing/.test(refused), refused);
+    const shipped = await startFakeSsh({ password: 'mc420' });
+    const fresh = new SshDevice({ piHost: '127.0.0.1', sshPort: shipped.port, remoteDir });
+    const entered = await fresh.exec('true').then(() => 'logged in', (e) => e.message);
+    fresh.close();
+    shipped.stop();
+    check('a device that still has the password it came with is reached too', entered === 'logged in' && shipped.refused === 1, entered);
     fs.writeFileSync(passFile, 'wrong\n', { mode: 0o600 });
     const wrong = await new SshDevice({ piHost: '127.0.0.1', sshPort: ssh.port, remoteDir }).exec('true').then(() => 'logged in', (e) => e.message);
     fs.chmodSync(passFile, 0o644);
     const open = await new SshDevice({ piHost: '127.0.0.1', sshPort: ssh.port, remoteDir }).exec('true').then(() => 'logged in', (e) => e.message);
-    check('a wrong password is refused and a password file readable by others is never sent', /authentication/i.test(wrong) && /mode 600/.test(open) && ssh.refused === 1, wrong + ' / ' + open);
+    check('a wrong password is refused and a password file readable by others is never sent', /authentication/i.test(wrong) && /mode 600/.test(open) && ssh.refused === 2, wrong + ' / ' + open);
   } finally {
     device.close();
     ssh.stop();

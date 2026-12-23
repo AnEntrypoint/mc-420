@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { execFileSync } = require('child_process');
-const readPiPassword = require('../tools/pi-window/pi-password');
+const { rootLogin } = require('../tools/pi-window/pi-password');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -17,7 +17,6 @@ function arg(name, envName, def) {
 const TARGET = arg('--target', 'DSP_TARGET', 'home');
 const HOST = arg('--host', 'PI_HOST', process.env.ALOOP_PI_HOST || '192.168.137.132');
 const SSH_USER = arg('--user', 'PI_SSH_USER', 'root');
-const SSH_PASS = readPiPassword();
 const POLL_MS = parseInt(arg('--poll-ms', 'DSP_POLL_MS', '10000'));
 const POLL_TIMEOUT_MS = parseInt(arg('--timeout-ms', 'DSP_TIMEOUT_MS', '900000'));
 
@@ -86,7 +85,7 @@ async function deployToDevice(files) {
   const conn = new Client();
   await new Promise((resolve, reject) => {
     conn.on('ready', resolve).on('error', reject)
-      .connect({ host: HOST, port: 22, username: SSH_USER, password: SSH_PASS, readyTimeout: 15000 });
+      .connect({ host: HOST, port: 22, ...rootLogin(SSH_USER), readyTimeout: 15000 });
   });
   try {
     console.log('[dsp-hotdeploy] stopping aloop service before overwriting its binary (musl ETXTBSY guard)');
