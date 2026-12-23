@@ -2410,10 +2410,16 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Why.** Its knobs and buttons send no MIDI, and it has no message for its lights. SHIFT + a pad moves the keys to a track in one gesture, its screen shows the track, held notes end on their old channel, and its factory projects leave tracks 6 to 8 empty.
 
-**Its sequencer.** Pattern notes use the channels of the keys and pads, and SEQ OUT is on by default. Between its Start or Continue and its Stop the profile takes no new note from it (`ControllerSurface::noteItsTransport`); releases still pass. Clock, transport and song position never become a message, so they reach neither Link nor the KO.
+**A pad press needs pressure.** On channels 6, 7 and 10 keys, pads, patterns and arpeggios send the same notes, and only a finger on a pad sends channel pressure above zero. `OwnSequencerGuard` (`src/control/own_sequencer_guard.h`, before the portal's learned map) holds each note there until pressure follows within 80 ms, then delivers it with the time it was struck, so a take still starts at the strike. A note without pressure does nothing: keys moved to tracks 6 to 8 are silent, and cannot record, erase or clear a loop. While a proven pad is held, further notes on its channel pass at once, because the firmware sends only the highest pressure. While its sequencer is known to run they do not, and two notes struck within the window are both refused.
+
+**Its sequencer.** Pattern notes use the channels of the keys and pads, and SEQ OUT is on by default. A Start is not always seen (a connection made while it plays, its MIDI clock mode), and a port recovery sends a Stop while it plays on. So transport guards only track 5, where a wrong note costs a sound and no loop; a Stop followed by all-sound-off within 100 ms is taken as a recovery. Clock, transport and song position never become a message, so they reach neither Link nor the KO.
+
+**Recovery.** After a failed send the keyboard forgets what it held and sends all-sound-off, and no note-off follows. The guard then drops the hold gestures and releases what that channel held, so no synth note hangs and no held pad turns into an erase.
+
+**Two links.** It sends to USB and Bluetooth at once; while it is on USB, presses over Bluetooth are ignored.
 
 **No clock to it yet.** It follows a clock only in its MIDI clock mode, where it stops sending transport, so its pattern notes could no longer be told apart with SEQ OUT on. With SEQ OUT off and its own clock, a Start would run it at its own tempo. The clock comes with the MC-420 mode in its firmware.
 
-**Evidence.** controller-profile-harness `smk37Open`, test/ble-midi. Read from the source of V01; the USB id, names and pairing constants from its prebuilt library. Not checked on a keyboard.
+**Evidence.** controller-profile-harness `smk37Open`, test/ble-midi. Read from the source of V01; the USB id, names and pairing constants from its prebuilt library. Not checked on a keyboard: how soon and how surely a short, soft tap sends pressure decides whether taps are missed.
 
-**Rejected.** The keys on track 1 (its patterns are there, and the keyboard would have no track to itself). Telling pattern notes by their place on the clock (it would drop a player who is on the beat).
+**Rejected.** Shutting all notes between Start and Stop (697ea501: the independent review with the firmware's own simulator recorded, muted and erased loops through it). Proof only for record, clear and erase (one looper pad is record, mute and stop in one). The keys on track 1 (its patterns are there, and the keyboard would have no track to itself). Telling pattern notes by their place on the clock (it would drop a player who is on the beat).

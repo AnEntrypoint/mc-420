@@ -22,6 +22,7 @@ constexpr ControllerProfile makeProfile(const char* name, const char* usbIds, co
 
 constexpr ControllerProfile withItsOwnSequencer(ControllerProfile p) {
     p.playsItsOwnSequence = true;
+    for (const int8_t channel : kSmk37OpenPadChannels) p.pressureProvesPadsOn = (uint16_t)(p.pressureProvesPadsOn | 1u << channel);
     return p;
 }
 
