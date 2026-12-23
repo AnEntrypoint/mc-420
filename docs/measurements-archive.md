@@ -2098,6 +2098,25 @@ Control loop: on f6b2e86f `status.json` changed 20 times in 20 s, status was ans
 
 Loudness of that jam: 15.6 % of the master's samples above -3 dBFS, 8.9 % would have clipped without the knee (ADR-125). It stacks 20 full-level loops under eight-note chords.
 
+<a id="smk-dee-radio-2026-12-23"></a>
+## Why a quarter of SMK-dee's Bluetooth packets came late, Pi 4, 2026-12-23 (archive#smk-dee-radio-2026-12-23)
+
+b2a88fd4, link at 7.5 ms, hold 8.5 ms, RSSI -58 to -77 dBm. Every packet was read from the kernel's monitor socket with the keyboard's stamp; "late" is more than 8.5 ms after the best packet of the surrounding seconds. The clock makes nearly all of the 50 packets a second, so the status counter `late` is almost only clock.
+
+| stretch | channels in use | late | 99 % of packets within |
+| --- | --- | ---: | ---: |
+| Wi-Fi access point on, first two minutes | 24 | 29.0 % | 28.6 ms |
+| Wi-Fi off | 31 at the end | 22.9 % | 19.0 ms |
+| Wi-Fi on again, five minutes later | 12 (0 to 10 and 36) | 19.0 % | |
+| Wi-Fi off | 20 to 21 (0 to 19, 36) | 15.1 to 15.4 % | |
+
+- The delay comes in whole connection events. Kernel to reader took 0.09 ms median and 0.4 ms at 99 %, so interrupt and thread priority play no part. The controller was not scanning.
+- The controller gave up the channels from 2448 MHz up, step by step, and lateness fell with them. The lab computer's Wi-Fi beside the Pi is on channel 11 (2452 to 2472 MHz); it was not switched off to prove it. Our own access point (channel 6) costs about 4 points once the map has settled.
+- Within one map, hops onto a stand-in channel did as well as direct ones (36 to 38 against 38 to 40 arrivals per 100), so the keyboard's channel remapping is sound.
+- The last 15 % is even over all channels and repeats every 188.5 ms (power 236 against about 10 for noise), so it is timing and not interference, probably the keyboard's own sending; the cause is not proven.
+- Of 76 notes played, 84 % landed exactly on the 8.5 ms hold, 8 % more than 3 ms after it, the latest 7.6 ms after it. A hold of 12 ms would still leave 8 % of the played messages late, 16 ms 4 %.
+- Controls seen: pad notes 44, 45 and 36 recorded loops 1, 2 and 9; knob 1 is CC 20, fader 2 CC 71, mod wheel CC 1; keys on channel 1; the switch to controller mode is four all-notes-off on channel 1. All as in `controller_tables.h`. Which row the pads with notes 36 to 43 are in is still the owner's to say.
+
 <a id="pi4-b2a88fd4-idle-2026-12-23"></a>
 ## b2a88fd4 against f6b2e86f with only the KO pattern playing, Pi 4, 2026-12-23 (archive#pi4-b2a88fd4-idle-2026-12-23)
 
