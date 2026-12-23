@@ -1,7 +1,7 @@
 #!/bin/sh
 set -u
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-[ $# -ge 2 ] || { echo "usage: tools/ko-sync/panel.sh <aloop> <out-dir> [seconds] [seed]" >&2; exit 2; }
+[ $# -ge 2 ] || { echo "usage: tools/ko-sync/keyboard.sh <aloop> <out-dir> [seconds] [seed]" >&2; exit 2; }
 ALOOP=$(CDPATH='' cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
 mkdir -p "$2"
 OUT=$(CDPATH='' cd -- "$2" && pwd)
@@ -12,5 +12,5 @@ played() {
   echo "$NAME: jam exit $?"
 }
 played without
-played with KO_PANEL=1
-python3 "$HERE/panel-clock.py" "$OUT/without" "$OUT/with"
+played with KO_KEYBOARD=1
+python3 "$HERE/keyboard-clock.py" "$OUT/without" "$OUT/with"

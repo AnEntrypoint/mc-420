@@ -27,7 +27,6 @@ struct KeyboardView {
     static constexpr int kHeldPages = 2;
     static constexpr size_t kLongestName = 10;
     enum Flag : uint8_t { kTempoValid = 1, kBeatShared = 2, kKoFollows = 4, kKoRuns = 8, kKoHasOurClock = 16 };
-    static constexpr uint8_t kLimits = 8;
 
     struct Loop {
         KeyboardLoop state = KeyboardLoop::Empty;
@@ -54,7 +53,7 @@ struct KeyboardView {
     KeyboardUndo undo = KeyboardUndo::Nothing;
     uint8_t undoLoop = 0;
     bool lendsDials = false;
-    uint8_t outputLevel = 0;
+    bool limits = false;
     std::array<LoopOutline, kLoops> outlines{};
     KeyboardPending pending = KeyboardPending::Nothing;
     uint8_t pendingLoop = 0;
@@ -78,7 +77,7 @@ public:
     static constexpr double kMayBeOffBeats = 1.0 / 32.0;
     static constexpr int64_t kPositionRestsMicros = 250000;
     static constexpr int64_t kVolumeRestsMicros = 100000;
-    static constexpr int64_t kLevelRestsMicros = 200000;
+    static constexpr int64_t kLimitingShowsMicros = 500000;
     static constexpr int kIntervalsPerFrame = 2;
     static constexpr int kSynthValuesInAFrame = 16;
     static constexpr int64_t kSynthTextRestsMicros = 100000;
@@ -103,7 +102,7 @@ public:
 private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
-    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLevel, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending };
+    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending };
     using Pairs = std::array<uint8_t, KeyboardView::kLoops / 2>;
 
     struct Frame {
@@ -134,7 +133,7 @@ private:
         if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || missingChanged(v, f)) return true;
         const bool valuesRest = valuesTurn_.mayBeTold(v.values, now), synthRests = synthTurn_.mayBeTold(v.synth, now);
         if (dials && ((valuesRest && valuesChanged(v, f)) || (synthRests && synthChanged(v, f)) || synthTextChanged(v, now, f) || nameChanged(v, f))) return true;
-        return holdsChanged(v, f) || loopChanged(v, now, LoopNews::Volume, f) || outlineChanged(v, f) || (dials && levelChanged(v, now, f));
+        return holdsChanged(v, f) || loopChanged(v, now, LoopNews::Volume, f) || outlineChanged(v, f) || limitingChanged(v, now, f);
     }
 
     template <class Of>
@@ -182,12 +181,13 @@ private:
         return false;
     }
 
-    bool levelChanged(const KeyboardView& v, int64_t now, Frame& f) {
-        if (level_ == v.outputLevel || now - levelAtMicros_ < kLevelRestsMicros) return false;
-        level_ = v.outputLevel;
-        levelAtMicros_ = now;
-        f.add(kLevel);
-        f.add(v.outputLevel);
+    bool limitingChanged(const KeyboardView& v, int64_t now, Frame& f) {
+        if (v.limits) limitedAtMicros_ = now;
+        const bool limiting = now - limitedAtMicros_ < kLimitingShowsMicros;
+        if (limiting == limiting_) return false;
+        limiting_ = limiting;
+        f.add(kLimiting);
+        f.add(limiting ? 1 : 0);
         return true;
     }
 
@@ -368,8 +368,8 @@ private:
     Pairs states_{};
     Pairs holds_{};
     uint32_t outlineTold_ = 0;
-    uint8_t level_ = 0;
-    int64_t levelAtMicros_ = kLongAgo;
+    bool limiting_ = false;
+    int64_t limitedAtMicros_ = kLongAgo;
     KeyboardPending pending_ = KeyboardPending::Nothing;
     uint8_t pendingLoop_ = 0;
     bool missingKnown_ = false;

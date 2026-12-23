@@ -29,7 +29,7 @@
 
 #include "vclock.h"
 
-enum { kApcCard = 1, kKoCard = 2, kPanelCard = 3, kRate = 48000, kUsbFrames = 48 };
+enum { kApcCard = 1, kKoCard = 2, kKeyboardCard = 3, kRate = 48000, kUsbFrames = 48 };
 
 static double env_num(const char *name, double fallback) {
     const char *v = getenv(name);
@@ -313,7 +313,7 @@ struct _snd_rawmidi {
 
 static struct _snd_rawmidi apc = { kApcCard, { -1, -1 }, 0, 0.0, 0 };
 static struct _snd_rawmidi ko = { kKoCard, { -1, -1 }, 0, 0.0, 0 };
-static struct _snd_rawmidi panel = { kPanelCard, { -1, -1 }, 0, 0.0, 0 };
+static struct _snd_rawmidi keyboard = { kKeyboardCard, { -1, -1 }, 0, 0.0, 0 };
 static _Atomic int64_t loop_started_ns;
 static _Thread_local size_t last_room;
 
@@ -430,10 +430,10 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
         if (out) *out = &apc;
         return 0;
     }
-    if (card == kPanelCard && getenv("KO_PANEL")) {
-        if (panel.fds[0] < 0 && pipe2(panel.fds, O_NONBLOCK) != 0) return -errno;
-        if (in) *in = &panel;
-        if (out) *out = &panel;
+    if (card == kKeyboardCard && getenv("KO_KEYBOARD")) {
+        if (keyboard.fds[0] < 0 && pipe2(keyboard.fds, O_NONBLOCK) != 0) return -errno;
+        if (in) *in = &keyboard;
+        if (out) *out = &keyboard;
         return 0;
     }
     if (card == kKoCard && out) {
@@ -464,41 +464,60 @@ static long long playback_sample(int64_t t) {
     return play->base + (long long)floor((double)(t - play->started) * 1e-9 * card_rate());
 }
 
-static void panel_says(const uint8_t *bytes, size_t n) {
-    if (write(panel.fds[1], bytes, n) != (ssize_t)n) record('d', now_ns(), 3);
+static void keyboard_says(const uint8_t *bytes, size_t n) {
+    if (write(keyboard.fds[1], bytes, n) != (ssize_t)n) record('d', now_ns(), 3);
 }
 
-static void panel_frame(uint8_t type, uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
+static void keyboard_frame(uint8_t type, uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
     const uint8_t m[11] = { 0xF0, 0x7D, 0x4D, 0x34, 1, type, a, b, c, d, 0xF7 };
-    panel_says(m, sizeof m);
+    keyboard_says(m, sizeof m);
 }
 
-static void panel_hears(const uint8_t *m, size_t n) {
-    enum { kAnnounce = 1, kBye = 15, kHello = 0x41, kInput = 0x43, kRefresh = 0x45, kStart = 0x46, kPad = 3, kFader = 7 };
-    static const uint8_t own_pattern[] = { 0xFA, 0x99, 48, 127, 0xD9, 64, 0xD9, 0, 0x89, 48, 0, 0x99, 78, 127, 0xD9, 64, 0xD9, 0, 0x89, 78, 0, 0xFC };
-    static int announces, states, sequence;
+static _Atomic int keyboard_session;
+
+static void keyboard_lives(void) {
+    enum { kHello = 0x41, kMode, kTempo, kElite = 3, kOurControls = 1, kWantsTheBeat = 8 };
+    enum { kSmkSideAt = 20, kBackAt = 22, kItsTempoAt = 25, kGoneFrom = 40, kGoneUntil = 50 };
+    static const uint8_t its_own_transport_and_track[] = { 0xFA, 0xF8, 0x90, 60, 100, 0x80, 60, 0, 0xFC };
+    static int64_t next;
+    static int second;
+    if (keyboard.fds[0] < 0) return;
+    const int64_t t = now_ns();
+    if (next == 0) next = t;
+    if (t < next) return;
+    next += 1000000000LL;
+    second++;
+    if (second >= kGoneFrom && second < kGoneUntil) return;
+    const int session = atomic_load(&keyboard_session);
+    keyboard_frame(kHello, kElite, (uint8_t)(session & 127), (uint8_t)(session >> 7), kOurControls | kWantsTheBeat);
+    if (second == kSmkSideAt) keyboard_frame(kMode, 0, 0, 0, 0);
+    if (second == kBackAt) keyboard_frame(kMode, kOurControls, 0, 0, 0);
+    if (second == kItsTempoAt) keyboard_frame(kTempo, 1330 & 127, 1330 >> 7, 1, 0);
+    if (second % 5 == 3) keyboard_says(its_own_transport_and_track, sizeof its_own_transport_and_track);
+}
+
+static void keyboard_hears(const uint8_t *m, size_t n, long long sample) {
+    enum { kAnnounce = 0x01, kBye = 0x0F, kBeat = 0x17 };
+    static int frames;
     if (n < 7 || m[1] != 0x7D) return;
-    if (m[5] != kAnnounce) {
-        if (m[5] != kBye) states = (states + 1) & 127;
-        record('h', now_ns(), m[5]);
+    if (m[5] == kAnnounce) {
+        const int session = m[7] | m[8] << 7;
+        if (session != atomic_load(&keyboard_session)) frames = 0;
+        atomic_store(&keyboard_session, session);
+        if (m[9] != frames) record('m', now_ns(), m[9]);
+        frames = m[9];
         return;
     }
-    const int heard = ++announces;
-    if (heard >= 40 && heard < 50) { states = m[9]; return; }
-    panel_frame(kHello, 0, m[7], m[8], 1);
-    if (m[9] != states) { record('m', now_ns(), m[9]); panel_frame(kRefresh, 0, 0, 0, 0); }
-    states = m[9];
-    if (heard == 50) sequence = 0;
-    if (heard > 5 && heard % 4 == 1) panel_says(own_pattern, sizeof own_pattern);
-    if (heard == 20 || heard == 21) panel_frame(kInput, (uint8_t)sequence++, kFader, 0, heard == 20 ? 127 : 60);
-    if (heard == 30) panel_frame(kStart, 1, 0, 0, 0);
+    if (m[5] != kBye) frames = (frames + 1) & 127;
+    record('h', sample, m[5]);
+    if (m[5] == kBeat) record('b', sample, m[9] | m[10] << 7 | m[11] << 14);
 }
 
-static ssize_t panel_takes(const uint8_t *data, size_t n) {
+static ssize_t keyboard_takes(const uint8_t *data, size_t n) {
     static uint8_t message[256];
     static size_t have;
-    drain(&panel, 30000.0);
-    panel.queued += (double)n;
+    drain(&keyboard, 30000.0);
+    keyboard.queued += (double)n;
     const long long sample = playback_sample(now_ns());
     for (size_t i = 0; i < n; i++) {
         const uint8_t b = data[i];
@@ -507,14 +526,14 @@ static ssize_t panel_takes(const uint8_t *data, size_t n) {
         if (!in_message || b >= 0xF8) { record('Q', sample, b); continue; }
         if (have < sizeof message) message[have++] = b;
         if (b != 0xF7) continue;
-        panel_hears(message, have);
+        keyboard_hears(message, have, sample);
         have = 0;
     }
     return (ssize_t)n;
 }
 
 ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
-    if (m == &panel) return panel_takes(data, n);
+    if (m == &keyboard) return keyboard_takes(data, n);
     if (m == &apc) {
         drain(m, 3125.0);
         m->queued += (double)n;
@@ -547,7 +566,7 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
     const ssize_t r = read(m->fds[0], data, n);
     if (r < 0) return -errno;
-    if (m == &panel) return r;
+    if (m == &keyboard) return r;
     uint8_t *b = data;
     ssize_t kept = 0;
     for (ssize_t i = 0; i < r; i++) {
@@ -686,7 +705,7 @@ int stat64(const char *path, struct stat64 *st) {
 #endif
 
 int stat(const char *path, struct stat *st) {
-    if (strcmp(path, "/dev/snd/midiC3D0") == 0 && panel.fds[0] >= 0) return fstat(panel.fds[0], st);
+    if (strcmp(path, "/dev/snd/midiC3D0") == 0 && keyboard.fds[0] >= 0) return fstat(keyboard.fds[0], st);
     if (strcmp(path, "/dev/snd/midiC1D0") == 0) {
         if (played_by_socket()) open_apc_input();
         return fstat(apc.fds[0], st);
@@ -1117,6 +1136,7 @@ snd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *p, void *data, snd_pcm_uframes_t n) {
     RT_QUIET;
     profile_this_thread();
     read_input_audio_once();
+    keyboard_lives();
     static double next_stall;
     const double every = env_num("KO_AUDIO_STALL_EVERY_S", 0);
     const double t = (double)now_ns() * 1e-9;

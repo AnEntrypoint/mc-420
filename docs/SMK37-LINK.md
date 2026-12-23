@@ -50,14 +50,14 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 12 NAME | 32 the dials' page, 34 the sound, 35 its family; text | on a change |
 | 1E HOLDS | 10 bytes like STATES: 1 drums, 2 keys, 4 input; 0 not known | when a take ends |
 | 1D OUTLINE | loop, 32 parts in 16 bytes, 0 to 7, low 3 bits first | once, after the loop's first round |
-| 16 LEVEL | output 0 to 7, + 8 while it limits | on a change, five times a second at most |
+| 16 LIMITING | 1 the output limits, 0 no longer | when it begins, and half a second after it ends. Levels are not told: outline times volume is a loop's |
 | 17 BEAT | bpm x 1000 (3), beat mod 128 in 1/1024 (3) at the moment of sending | every 503 ms, if asked for |
 
 ## Rules
 
 - **Session.** HELLO with session 0 or another one starts a session and everything is told afresh. Three seconds without a message, BYE or a lost link end it. Held notes and gestures are then let go as if abandoned: no loop, take, tempo or dial moves.
 - **Order** is the table's, and one frame at a time: at most every second Bluetooth connection event, and only when nothing else waits, so no note waits behind the screen.
-- **On the SMK's side** values, names, the synth and the level wait and catch up later, unless a hold shows them. The rest comes always.
+- **On the SMK's side** values, names and the synth wait and catch up later, unless a hold shows them. The rest comes always.
 - **BEAT** is late by up to two connection intervals, never early: keep the earliest of the last sixteen and steer slowly to it. A keyboard with this link gets no F8, FA or FC.
 - **Tempo.** The MC-420 takes the keyboard's only while that plays, we have no loop, nobody shares the beat and nothing follows our clock. Otherwise the keyboard glides to TIME.
 - **Nothing here is a reason to store.** No message, side, tempo, session or connection may lead the keyboard to write its flash. Only a new pairing does, once.
@@ -70,8 +70,8 @@ Simulated on a 7.5 ms link by `test/keyboard-link`, which fails when a number gr
 | --- | --- | --- |
 | connecting is complete after | 960 ms | 180 ms |
 | connecting | 73 messages, 1284 bytes | 13, 234 |
-| a minute of playing | 315, 3885, without any level on the screen | 344, 4228, of them about 240 for the output level |
-| a minute of eight dials and eight synth numbers turning at once | 1601, 30988, the synth not included | 1084, 17703 |
+| a minute of playing | 315, 3885 | 103, 1577 |
+| a minute of eight dials and eight synth numbers turning at once | 1601, 30988, the synth not included | 801, 14589 |
 | 16 loops change at once | 21, 382 | 20, 348 |
 | ten quiet minutes | 0 | 0 |
 | a loop's light, while other knobs turn | 7.5 ms | 7.5 ms |

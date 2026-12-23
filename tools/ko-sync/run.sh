@@ -4,7 +4,7 @@ HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH='' cd -- "$HERE/../.." && pwd)
 [ $# -ge 3 ] || { echo "usage: tools/ko-sync/run.sh <aloop> <out-dir> <seconds> [KO_NAME=value ...]"; exit 2; }
 ALOOP=$1; OUT=$2; SECS=$3; shift 3
-for setting; do case $setting in KO_VIRTUAL=*) KO_VIRTUAL=${setting#KO_VIRTUAL=}; export KO_VIRTUAL;; KO_PANEL=*) KO_PANEL=${setting#KO_PANEL=};; esac; done
+for setting; do case $setting in KO_VIRTUAL=*) KO_VIRTUAL=${setting#KO_VIRTUAL=}; export KO_VIRTUAL;; KO_KEYBOARD=*) KO_KEYBOARD=${setting#KO_KEYBOARD=};; esac; done
 mkdir -p "$OUT/asound/card1" "$OUT/asound/card2" "$OUT/asound/card5"
 OUT=$(CDPATH='' cd -- "$OUT" && pwd)
 A="$OUT/asound"
@@ -34,12 +34,12 @@ fi
 printf 'APC Key 25\nAPC Key 25 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card1/midi0"
 printf 'EP-40\nEP-40 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card2/midi0"
 echo 09e8:0027 > "$A/card1/usbid"; echo 2367:0011 > "$A/card2/usbid"
-if [ "${KO_PANEL:-}" = 1 ]; then
+if [ "${KO_KEYBOARD:-}" = 1 ]; then
   mkdir -p "$A/card3"
-  printf ' 3 [Open           ]: USB-Audio - SMK37 Pro Open\n                      M-VAVE SMK37 Pro Open\n' >> "$A/cards"
+  printf ' 3 [Instrument     ]: USB-Audio - SMK37 Instrument\n                      SMK37 Instrument\n' >> "$A/cards"
   printf ' 12: [ 3- 0]: raw midi\n' >> "$A/devices"
-  echo Open > "$A/card3/id"; echo 3654:7756 > "$A/card3/usbid"
-  printf 'SMK37 Pro Open\nSMK37 Pro Open MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card3/midi0"
+  echo Instrument > "$A/card3/id"; echo 1209:0037 > "$A/card3/usbid"
+  printf 'SMK37 Instrument\nSMK37 Instrument MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card3/midi0"
 fi
 # shellcheck disable=SC2086
 case $(uname -m) in x86_64) COND_VERSION=GLIBC_2.3.2;; *) COND_VERSION=GLIBC_2.17;; esac

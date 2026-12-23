@@ -65,12 +65,12 @@ jobs:
           { echo '### KO clock against Wi-Fi'; echo; sed 's/^/    /' wifi.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
-      - name: Play the same jam with the SMK-37 as our panel
+      - name: Play the same jam beside a linked SMK-37
         if: always()
         run: |
           code=0
-          tools/ci-image/run.sh "sh tools/ko-sync/panel.sh $RUNNER_TEMP/build/aloop $PWD/build/panel" > panel.txt 2>&1 || code=$?
-          { echo '### KO clock beside the panel keyboard'; echo; sed 's/^/    /' panel.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+          tools/ci-image/run.sh "sh tools/ko-sync/keyboard.sh $RUNNER_TEMP/build/aloop $PWD/build/keyboard" > keyboard.txt 2>&1 || code=$?
+          { echo '### KO clock beside a linked keyboard'; echo; sed 's/^/    /' keyboard.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
       - uses: actions/upload-artifact@v4
@@ -79,10 +79,10 @@ jobs:
           name: wifi-clock
           path: |
             wifi.txt
-            panel.txt
-            build/panel/*.txt
-            build/panel/*/aloop.log
-            build/panel/*/bytes.log
+            keyboard.txt
+            build/keyboard/*.txt
+            build/keyboard/*/aloop.log
+            build/keyboard/*/bytes.log
             build/wifi/*.txt
             build/wifi/*/aloop.log
             build/wifi/*/bytes.log
