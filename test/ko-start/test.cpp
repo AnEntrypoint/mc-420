@@ -20,6 +20,7 @@ struct _snd_rawmidi_status { size_t room; };
 namespace {
 
 constexpr int kKoCard = 2, kSynthCard = 3;
+constexpr int64_t kMeasuredEp40DelayMicros = 24000;
 struct Sent { unsigned char byte; int64_t at; };
 
 std::mutex g_guard;
@@ -111,7 +112,7 @@ int main() {
     clock.timelineMoved();
     waitUntil(press + 2000000);
     const std::vector<int64_t> ko = timesOf(kKoCard, 0xFA), synth = timesOf(kSynthCard, 0xFA);
-    const double koOff = ko.empty() ? 99.0 : msOffTheTop(loops, ko[0] + aloop::kKoAnswersAfterMicros), synthOff = synth.empty() ? 99.0 : msOffTheTop(loops, synth[0]);
+    const double koOff = ko.empty() ? 99.0 : msOffTheTop(loops, ko[0] + kMeasuredEp40DelayMicros), synthOff = synth.empty() ? 99.0 : msOffTheTop(loops, synth[0]);
     printf("ko-start: the KO's first beat sounds %.3f ms off the loop's top, a device without a delay of its own gets its Start %.3f ms off and %.3f ms after the press\n", koOff, synthOff, synth.empty() ? -1.0 : (double)(synth[0] - press) / 1000.0);
     expect("the first loop starts the KO once, planned ahead for the loop's top", ko.size() == 1 && std::fabs(koOff) < 3.0);
     expect("a device that answers at once starts with the press itself", synth.size() == 1 && std::fabs(synthOff) < 5.0 && synth[0] - press < 5000);

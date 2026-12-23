@@ -1,1 +1,4 @@
-[]
+[
+  {"item":"saved aloop-performances/20260101-000116-0001/sampler/current/kit.json bytes","reason":"The CLOUD station plays grains backwards, so a saved sampler sound carries one more value, reverse; a file without it loads with the value the kit had before (de3c8aa1)."},
+  {"item":"saved aloop-performances/20260101-000210-0002/sampler/current/kit.json bytes","reason":"The CLOUD station plays grains backwards, so a saved sampler sound carries one more value, reverse; a file without it loads with the value the kit had before (de3c8aa1)."}
+]
