@@ -140,6 +140,21 @@ int main(int argc, char** argv) {
     }
 
     {
+        const int ring = 1 << 17;
+        const auto heldAcrossRingEnd = [](int fed) {
+            Sampler s;
+            patch(s);
+            feedLive(s, fed);
+            s.setGrainFreeze(1.0f);
+            return rms(render(s, 1.5, {{0.0, Sampler::EV_NOTE_ON, 60, 110}}), 0.2, 1.4);
+        };
+        const double clear = heldAcrossRingEnd(ring + ring / 2);
+        double quietest = 0.0;
+        for (int past = 256; past < 3840; past += 256) quietest = std::min(quietest, db(heldAcrossRingEnd(ring + past), clear));
+        row("live_ring", "across_ring_end_db", quietest, ">= -1", quietest >= -1.0);
+    }
+
+    {
         Sampler s;
         loadInto(s, -1, 2 * kSR);
         patch(s);

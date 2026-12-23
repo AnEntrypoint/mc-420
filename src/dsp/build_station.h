@@ -3,6 +3,7 @@
 
 #include <memory>
 
+#include "jump_smoother.h"
 #include "station_kernels.h"
 
 namespace aloop {
@@ -32,13 +33,12 @@ inline int buildChoice(float v, int count) { return std::min(count - 1, std::max
 class BeatRoll {
 public:
     static constexpr int kMostSamples = 1 << 17;
-    static constexpr int kFade = 240;
 
     BeatRoll() : m_taken(new float[kMostSamples]()) {}
 
     void init(int sampleRate, int blockSize) { m_loudnessPole = blockRampPole(sampleRate, blockSize, 0.25f); }
 
-    bool sounding() const { return m_repeating || m_fadeLeft > 0 || m_level != 1.0f; }
+    bool sounding() const { return m_repeating || m_seam.fading() || m_level != 1.0f; }
     bool idle() const { return !m_armed && !sounding(); }
 
     void process(float roll, float sliceBeats, float riseSemis, double bar01, double barStep01, float* x, int n) {
@@ -113,7 +113,7 @@ private:
     }
 
     void startRepeat(double inSlice, double sliceSamples, float speed) {
-        if (sliceSamples + kFade > (double)m_takenCount + 1.0 && inSlice * (double)speed >= (double)m_takenCount) return;
+        if (sliceSamples + JumpSmoother::kFade > (double)m_takenCount + 1.0 && inSlice * (double)speed >= (double)m_takenCount) return;
         Head h;
         h.live = false;
         h.speed = (double)speed;
@@ -133,7 +133,7 @@ private:
     void jumpTo(const Head& h) {
         if (m_now.live && h.live) return;
         m_now = h;
-        m_jumped = true;
+        m_seam.jump();
     }
 
     float read(Head& h, float live) {
@@ -149,24 +149,13 @@ private:
 
     float next(float live) {
         if (m_capturing && m_takenCount < kMostSamples) m_taken[(size_t)m_takenCount++] = live;
-        if (!m_repeating && !m_jumped && m_fadeLeft == 0) return m_last = live;
+        if (!m_repeating && m_seam.resting()) return m_seam.pass(live);
         if (!m_now.live && m_now.at >= m_now.length) {
             Head again = m_now;
             again.at = std::fmod(again.at, again.length);
             jumpTo(again);
         }
-        float now = read(m_now, live);
-        if (m_jumped) {
-            m_jumped = false;
-            m_step = m_last - now;
-            m_fadeLeft = kFade;
-        }
-        if (m_fadeLeft > 0) {
-            const float share = (float)m_fadeLeft * (1.0f / (float)kFade);
-            now += m_step * share * share * (3.0f - 2.0f * share);
-            m_fadeLeft--;
-        }
-        return m_last = now;
+        return m_seam.next(read(m_now, live));
     }
 
     std::unique_ptr<float[]> m_taken;
@@ -177,10 +166,7 @@ private:
     bool m_capturing = false;
     bool m_repeating = false;
     Head m_now;
-    int m_fadeLeft = 0;
-    bool m_jumped = false;
-    float m_last = 0.0f;
-    float m_step = 0.0f;
+    JumpSmoother m_seam;
     float m_loudnessPole = 0.0f;
     float m_livePower = 0.0f;
     float m_rolledPower = 0.0f;

@@ -1195,6 +1195,7 @@ static void* worker(void*) {
         const int quietBlocksForReprime = (int)(kReprimeQuietSeconds * g_cfg.sampleRate / N);
         aloop::SoftKneeCounts masterKnee;
         aloop::SoftKneeCounts cueKnee;
+        aloop::SoftKneeCounts usbKnee;
         aloop::MirrorWriteBackoff mirrorBackoff;
         while (g_running.load()) {
             std::atomic<uint64_t>& loopCount = audioLoopCount();
@@ -1211,6 +1212,7 @@ static void* worker(void*) {
                     g_telem.playbackGateSamples = (float)pacing.gate;
                     noteInstrumentShape(*next);
                     restartDuplex();
+                    playConcealed = true;
                     lostTime.streamBroke();
                 }
             }
@@ -1224,6 +1226,7 @@ static void* worker(void*) {
                     g_telem.stallReopens++;
                     g_instrumentRoute.markHealthy();
                     restartDuplex();
+                    playConcealed = true;
                 } else {
                     g_telem.reopenFailures++;
                     g_instrumentRoute.markFailed();
@@ -1346,6 +1349,7 @@ static void* worker(void*) {
                         if (quietBlocks > 0) reprimeAllowed = true;
                         if (snd_pcm_recover(play, waited, 1) < 0) g_instrumentRoute.markFailed();
                         else refillAfterUnderrun();
+                        playConcealed = true;
                     }
                 }
                 const QueueNow room = queueNow(play);
@@ -1992,7 +1996,10 @@ static void* worker(void*) {
             g_sampler->captureBlock(samplerBuf.data(), samplerN);
             for (int i = 0; i < N; i++) samplerLiveBuf[(size_t)i] = (int32_t)(prevFiltOut[(size_t)i] * 32768.0f);
             g_sampler->feedLiveGrainSource(samplerLiveBuf.data(), N);
-            if (g_usbRecorder) g_usbRecorder->pushBlock(recordTapBuf.data(), N);
+            if (g_usbRecorder) {
+                aloop::softKneeBlock(recordTapBuf.data(), N, aloopAbsMax(recordTapBuf.data(), N), usbKnee);
+                g_usbRecorder->pushBlock(recordTapBuf.data(), N);
+            }
             g_telem.usbRecording = g_usbRecorder && g_usbRecorder->recording();
             g_telem.usbRecOverruns = g_usbRecorder ? g_usbRecorder->overruns() : 0;
             {
@@ -2365,8 +2372,8 @@ void AudioThread::stop() {
     if (!waitWorkerExit(2000)) {
 #ifdef ALOOP_HAVE_ALSA
         if (const InstrumentPcm* act = g_instrumentRoute.active()) {
-            snd_pcm_drop(act->cap);
-            snd_pcm_drop(act->play);
+            if (act->cap) snd_pcm_drop(act->cap);
+            if (act->play) snd_pcm_drop(act->play);
         }
 #endif
         if (!waitWorkerExit(1000)) {

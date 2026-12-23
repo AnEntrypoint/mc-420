@@ -1163,7 +1163,7 @@ private:
             if (grainReversed) gr.rate = -gr.rate;
         }
 
-        gr.lifeSamples = _clipGrainLifeToBuffer(gr.pos, gr.rate, gr.len, nominalLifeSamples);
+        gr.lifeSamples = gr.wrap ? nominalLifeSamples : _clipGrainLifeToBuffer(gr.pos, gr.rate, gr.len, nominalLifeSamples);
         gr.lifePos = 0;
 
         gr.winSlot = _currentGrainWindowSlot();

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "jump_smoother.h"
 #include "pitch_lock_guard.h"
 #include "snacPeriodTracker.h"
 #include "soladSnacOctaver.h"
@@ -117,6 +118,12 @@ public:
         for (int i = 0; i < kMicroRing; i++) m_microRing[i] = 0.0f;
         m_microIndex = 0;
         m_microActive = false;
+        m_microSlice = 0;
+        m_microTaken = 0;
+        m_microSeam.reset();
+        m_monoSeam.reset();
+        m_hpSeam.reset();
+        m_hpCutNow = -1.0f;
 
         m_lpOneMinusCut = Smoother();
         m_lpG = Smoother();
@@ -601,9 +608,10 @@ private:
             m_monoFormant = m_formant;
         }
         const bool engaged = m_engaged >= 0.5f;
+        if (engaged != m_monoEngaged) m_monoSeam.jump();
         if (!engaged) {
             m_monoEngaged = false;
-            return dry;
+            return seamless(m_monoSeam, dry, m_monoOut, n);
         }
         if (!m_monoEngaged) {
             const int primed = kHistory - n;
@@ -616,7 +624,16 @@ private:
             const int len = s + kSubBlock < n ? kSubBlock : n - s;
             m_mono.processBlock(dry + s, m_monoOut + s, len);
         }
-        return m_monoOut;
+        return seamless(m_monoSeam, m_monoOut, m_monoOut, n);
+    }
+
+    static const float* seamless(JumpSmoother& seam, const float* x, float* room, int n) {
+        if (seam.resting()) {
+            seam.pass(x[n - 1]);
+            return x;
+        }
+        seam.process(x, room, n);
+        return room;
     }
 
     const float* mixPreChain(int n, const float* gates, bool anyGateHigh, const float* mono, const float* fsAt,
@@ -670,14 +687,21 @@ private:
         const float beats = maxf(1.0f, m_recordedBeats);
         const bool active = m_div != 0.0f && m_mlb >= beats;
         if (!active) {
+            if (m_microActive) m_microSeam.jump();
             m_microActive = false;
-            return live;
+            return seamless(m_microSeam, live, m_microOut, n);
         }
         const int beatBlocks = (int)floorf(m_mlb / beats + 0.5f);
         const int sliceBlocks = (int)floorf((float)(beatBlocks > 1 ? beatBlocks : 1) / maxf(1.0f, m_div) + 0.5f);
         const int sliceLenRaw = kMicroBlock * (sliceBlocks > 1 ? sliceBlocks : 1);
         const int sliceLen = sliceLenRaw < kMicroRing ? sliceLenRaw : kMicroRing;
         const int wholeSlices = sliceLen * (int)(1.0737418e+09f / (float)sliceLen);
+        if (m_microActive && sliceLen != m_microSlice) {
+            m_microSeam.jump();
+            const bool stillTaking = m_microTaken == m_microIndex + 1;
+            if (sliceLen > m_microTaken && !stillTaking) m_microActive = false;
+        }
+        m_microSlice = sliceLen;
         int index = m_microIndex;
         for (int i = 0; i < n; i++) {
             if (i == 0 && !m_microActive) index = 0;
@@ -687,19 +711,22 @@ private:
             float replayed;
             if (capturing) {
                 m_microRing[index] = x;
+                m_microTaken = index + 1;
                 replayed = x;
             } else {
-                replayed = m_microRing[index % sliceLen];
+                const int at = index % sliceLen;
+                if (at == 0) m_microSeam.jump();
+                replayed = m_microRing[at];
             }
             const int block = index / kMicroBlock;
             if (block >= kMicroRampBlocks) {
-                m_microOut[i] = replayed;
+                m_microOut[i] = m_microSeam.next(replayed);
                 continue;
             }
             const float wetStart = minf(1.0f, 0.0625f * (float)block);
             const float wetEnd = minf(1.0f, 0.0625f * (float)(block + 1));
             const float ramp = wetStart + 0.015625f * (wetEnd - wetStart) * (float)(index - kMicroBlock * block);
-            m_microOut[i] = x * (1.0f - ramp) + ramp * replayed;
+            m_microOut[i] = m_microSeam.next(x * (1.0f - ramp) + ramp * replayed);
         }
         m_microIndex = index;
         m_microActive = true;
@@ -772,15 +799,18 @@ private:
             m_lpRunning = false;
         }
         m_lpLastInput = x[n - 1];
-        const bool highpass = m_hpCut > 0.01f;
+        glideHighpass();
+        const bool highpass = m_hpCutNow > kHpBypassBelow;
+        if (highpass != m_hpRunning) m_hpSeam.jump();
         if (!highpass) {
             m_hpRunning = false;
-            if (stage != y) memcpy(y, stage, sizeof(float) * (size_t)n);
+            const float* const open = seamless(m_hpSeam, stage, y, n);
+            if (open != y) memcpy(y, open, sizeof(float) * (size_t)n);
             return;
         }
-        if (m_hpCut != m_hpCutFor) {
-            m_hpCutFor = m_hpCut;
-            m_hpG = tanf(0.0013089969f * powf(1000.0f, m_hpCut));
+        if (m_hpCutNow != m_hpCutFor) {
+            m_hpCutFor = m_hpCutNow;
+            m_hpG = tanf(0.0013089969f * powf(1000.0f, m_hpCutNow));
             const float d = m_hpG * (m_hpG + 1.4142135f) + 1.0f;
             m_hpTwoOverD = 2.0f / d;
             m_hpGOverD = m_hpG / d;
@@ -801,6 +831,20 @@ private:
         }
         m_hp[0] = s1;
         m_hp[1] = s2;
+        seamless(m_hpSeam, y, y, n);
+    }
+
+    void glideHighpass() {
+        if (m_hpCutNow == m_hpCut) return;
+        const float asked = m_hpCut > kHpBypassBelow ? m_hpCut : 0.0f;
+        if (m_hpCutNow < 0.0f) {
+            m_hpCutNow = m_hpCut;
+            return;
+        }
+        const float from = maxf(m_hpCutNow, kHpBypassBelow);
+        const float moved = from + kHpGlidePerBlock * (asked - from);
+        const bool arrived = fabsf(asked - moved) < kHpGlideSettled || (asked == 0.0f && moved <= kHpBypassBelow);
+        m_hpCutNow = arrived ? m_hpCut : moved;
     }
 
     float m_div = 0.0f;
@@ -879,7 +923,16 @@ private:
     float m_lpA[2] = {0.0f, 0.0f};
     float m_lp24[2] = {0.0f, 0.0f};
     float m_hp[2] = {0.0f, 0.0f};
+    static constexpr float kHpBypassBelow = 0.01f;
+    static constexpr float kHpGlidePerBlock = 0.2f;
+    static constexpr float kHpGlideSettled = 1.0e-4f;
     bool m_hpRunning = false;
+    float m_hpCutNow = -1.0f;
+    JumpSmoother m_hpSeam;
+    JumpSmoother m_monoSeam;
+    JumpSmoother m_microSeam;
+    int m_microSlice = 0;
+    int m_microTaken = 0;
     float m_hpCutFor = -1.0f;
     float m_hpG = 0.0f;
     float m_hpTwoOverD = 0.0f;
