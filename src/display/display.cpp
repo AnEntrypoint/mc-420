@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -73,6 +75,8 @@ DisplayConfig g_cfg;
 const AudioThread* g_audio = nullptr;
 std::mutex g_mu;
 std::set<std::string> g_active;
+std::condition_variable g_released;
+constexpr auto kLongestGoodbye = std::chrono::seconds(5);
 Hotplug g_hotplug;
 std::atomic<uint32_t> g_screenPlugs{0};
 
@@ -81,8 +85,6 @@ double nowUs() {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec * 1e6 + (double)ts.tv_nsec * 1e-3;
 }
-
-void sleepMs(int ms) { usleep((useconds_t)ms * 1000); }
 
 bool running() { return g_run.load(std::memory_order_relaxed) == kRunning; }
 
@@ -279,6 +281,7 @@ bool claimed(const std::string& key) {
 void release(const std::string& key) {
     std::lock_guard<std::mutex> lock(g_mu);
     g_active.erase(key);
+    g_released.notify_all();
 }
 
 void keepThisThreadOnTime() {
@@ -689,13 +692,8 @@ void Displays::stop() {
     wakeRunSleepers();
     g_shownState.wake();
     g_hotplug.stop();
-    for (int i = 0; i < 50; i++) {
-        {
-            std::lock_guard<std::mutex> lock(g_mu);
-            if (g_active.empty()) return;
-        }
-        sleepMs(100);
-    }
+    std::unique_lock<std::mutex> lock(g_mu);
+    g_released.wait_for(lock, kLongestGoodbye, [] { return g_active.empty(); });
 }
 
 }

@@ -3,8 +3,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <thread>
 
 #ifdef __linux__
@@ -87,7 +89,11 @@ public:
 
 private:
     void finish(bool clean) {
-        m_run.store(false);
+        {
+            const std::lock_guard<std::mutex> hold(m_wakeLock);
+            m_run.store(false);
+        }
+        m_wake.notify_all();
         if (m_thread.joinable()) m_thread.join();
 #ifdef __linux__
         if (m_fd < 0) return;
@@ -131,13 +137,16 @@ private:
             if (!alive && !starved) fprintf(stderr, "[watchdog] the engine stopped advancing, the board resets in %d s\n", kWatchdogTimeoutSeconds);
             starved = !alive;
             if (alive && m_fd >= 0) ioctl(m_fd, WDIOC_KEEPALIVE, 0);
-            std::this_thread::sleep_for(std::chrono::milliseconds(kHealthPollMillis));
+            std::unique_lock<std::mutex> hold(m_wakeLock);
+            m_wake.wait_for(hold, std::chrono::milliseconds(kHealthPollMillis), [this] { return !m_run.load(); });
         }
     }
 #endif
 
     std::atomic<bool> m_run{false};
     std::atomic<uint64_t> m_controlTicks{0};
+    std::mutex m_wakeLock;
+    std::condition_variable m_wake;
     std::thread m_thread;
     int m_fd = -1;
 };

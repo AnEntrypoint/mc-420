@@ -53,6 +53,12 @@ int main() {
            audioStalled >= 200.0 - aloop::kHealthPollMillis / 1000.0 + aloop::kProcessRestartStallSeconds &&
            audioStalled <= 200.0 + aloop::kProcessRestartStallSeconds + aloop::kHealthPollMillis / 1000.0 + 1e-9);
     expect("the process restart comes long before the board reset", aloop::kProcessRestartStallSeconds + aloop::kHealthPollMillis / 1000.0 < aloop::kWatchdogStallSeconds);
+    aloop::HardwareWatchdog watchdog;
+    watchdog.start("/dev/null");
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    const auto stopAsked = std::chrono::steady_clock::now();
+    watchdog.stopCleanly();
+    expect("switching off does not wait for the next health poll", std::chrono::steady_clock::now() - stopAsked < std::chrono::milliseconds(aloop::kHealthPollMillis / 4));
     std::printf(failures ? "hardware-watchdog: FAIL\n" : "hardware-watchdog: PASS\n");
     return failures ? 1 : 0;
 }
