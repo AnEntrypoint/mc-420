@@ -207,6 +207,29 @@ def residual(base_path, head_path, base_layout, head_layout):
             'rms_dbfs': dbfs(math.sqrt(float(energy.sum()) / (n * max(channels, 1)))), 'channels': per_channel}
 
 
+def ranges(numbers):
+    found = []
+    for n in numbers:
+        if found and n == found[-1][1] + 1:
+            found[-1][1] = n
+        else:
+            found.append([n, n])
+    return ','.join('%d' % a if a == b else '%d-%d' % (a, b) for a, b in found)
+
+
+def rows_and_fields(a, b, names):
+    if not (isinstance(a, list) and isinstance(b, list)):
+        return None, None
+    if all(isinstance(x, str) for x in a + b):
+        return ','.join(sorted(set(a) ^ set(b))), None
+    both = min(len(a), len(b))
+    rows = [i for i in range(both) if a[i] != b[i]] + list(range(both, max(len(a), len(b))))
+    if not names:
+        return ranges(rows), None
+    fields = [name for k, name in enumerate(names) if any(a[i][k] != b[i][k] for i in rows if i < both)]
+    return ranges(rows), ','.join(fields)
+
+
 def first_difference(a, b, names=None):
     for i, (x, y) in enumerate(zip(a, b)):
         if x != y:
@@ -243,7 +266,11 @@ def compare(base_dir, head_dir):
 
     def check(item, a, b, names=None):
         detail = first_difference(a, b, names) if isinstance(a, list) and isinstance(b, list) else ('' if a == b else '%s against %s' % (a, b))
-        exact.append({'item': item, 'same': a == b, 'detail': detail})
+        entry = {'item': item, 'same': a == b, 'detail': detail}
+        if a != b:
+            rows, fields = rows_and_fields(a, b, names)
+            entry.update({k: v for k, v in (('rows', rows), ('fields', fields)) if v is not None})
+        exact.append(entry)
 
     out = {'exact': exact, 'saved_audio': []}
     if base['output'] and head['output']:
@@ -295,21 +322,51 @@ def agrees(stated, measured):
     return abs(stated - measured) <= STATED_TOLERANCE_DB
 
 
-def verdict(result, message):
+def intended_changes(path):
+    if not path or not os.path.exists(path):
+        return []
+    with open(path) as f:
+        entries = json.load(f)
+    for e in entries:
+        unknown = set(e) - {'item', 'rows', 'fields', 'reason'}
+        if unknown or not e.get('item') or not str(e.get('reason', '')).strip():
+            raise SystemExit('%s: an entry has item, reason and, where the run prints them, rows and fields: %s' % (path, json.dumps(e)))
+    return entries
+
+
+def new_intended_changes(base_path, head_path):
+    known = intended_changes(base_path)
+    return [e for e in intended_changes(head_path) if e not in known]
+
+
+def judge_exact(exact, intended):
+    for e in exact:
+        named = [n for n in intended if n['item'] == e['item'] and n.get('rows') == e.get('rows') and n.get('fields') == e.get('fields')]
+        if not e['same'] and named:
+            e['intended'] = named[0]['reason']
+
+
+def entry_to_add(e):
+    return json.dumps({**{k: e[k] for k in ('item', 'rows', 'fields') if k in e}, 'reason': '<why this change is meant>'})
+
+
+def verdict(result, message, intended):
     stated = stated_lines(message)
-    broken = [e for e in result['exact'] if not e['same']]
+    judge_exact(result['exact'], intended)
+    broken = [e for e in result['exact'] if not e['same'] and 'intended' not in e]
     loud = result['peak_dbfs'] > QUIET_PEAK_DBFS
     matching = [s for s in stated if agrees(s['peak_dbfs'], round(result['peak_dbfs'], 1)) and agrees(s['rms_dbfs'], round(result['rms_dbfs'], 1))]
     reasons = []
     if broken:
-        reasons.append('%d exact item(s) differ, and exact items have no exemption' % len(broken))
+        reasons.append('%d exact item(s) differ and tools/sound-ledger/intended.json does not name them' % len(broken))
     if loud and not matching:
         if stated:
             reasons.append('the Sound line states peak %s dBFS, RMS %s dBFS; measured peak %s dBFS, RMS %s dBFS (tolerance %.1f dB)' % (
                 shown(stated[0]['peak_dbfs']), shown(stated[0]['rms_dbfs']), shown(result['peak_dbfs']), shown(result['rms_dbfs']), STATED_TOLERANCE_DB))
         else:
             reasons.append('the residual peak %s dBFS is above %.0f dBFS and the commit message has no Sound line' % (shown(result['peak_dbfs']), QUIET_PEAK_DBFS))
-    return {'pass': not reasons, 'reasons': reasons, 'loud': loud, 'stated': stated,
+    unmatched = [n for n in intended if not any(e.get('intended') == n['reason'] and e['item'] == n['item'] for e in result['exact'])]
+    return {'pass': not reasons, 'reasons': reasons, 'loud': loud, 'stated': stated, 'unmatched': unmatched, 'to_name': [entry_to_add(e) for e in broken],
             'line': 'Sound: <what changed>, peak %s dBFS, RMS %s dBFS' % (shown(result['peak_dbfs']), shown(result['rms_dbfs']))}
 
 
@@ -331,10 +388,20 @@ def summary(result, title, decision=None):
         lines.append('Saved %s: peak %s dBFS, RMS %s dBFS' % (s['path'], shown(s['peak_dbfs']), shown(s['rms_dbfs'])))
     lines += ['', '| exact item | same | first difference |', '|---|---|---|']
     for e in result['exact']:
-        lines.append('| %s | %s | %s |' % (e['item'], 'yes' if e['same'] else '**no**', e['detail'].replace('|', '/')[:300]))
+        same = 'yes' if e['same'] else '**no, intended**' if 'intended' in e else '**no**'
+        lines.append('| %s | %s | %s |' % (e['item'], same, e['detail'].replace('|', '/')[:300]))
+    for e in result['exact']:
+        if 'intended' in e:
+            where = ''.join(', %s %s' % (k, e[k]) for k in ('rows', 'fields') if k in e)
+            lines += ['', 'Intended: %s%s: %s' % (e['item'], where, e['intended'])]
     if decision:
         lines += ['', '**%s**' % ('pass' if decision['pass'] else 'fail')]
         lines += ['- %s' % r for r in decision['reasons']]
+        for n in decision['unmatched']:
+            lines.append('- named in intended.json, but no difference has exactly these rows and fields: %s' % json.dumps(n))
+        if decision['to_name']:
+            lines += ['', 'If this change is meant, a commit adds to tools/sound-ledger/intended.json, with its reason:', '']
+            lines += ['    ' + e for e in decision['to_name']]
         if decision['loud']:
             lines += ['', 'A commit that means this change states it in its message:', '', '    ' + decision['line']]
     return '\n'.join(lines) + '\n'
@@ -390,6 +457,8 @@ def main():
     p.add_argument('--result', default='')
     p.add_argument('--summary', default='')
     p.add_argument('--gate', action='store_true')
+    p.add_argument('--intended', default='')
+    p.add_argument('--intended-at-base', default='')
     p = sub.add_parser('move-check')
     p.add_argument('ledger')
     p.add_argument('base_commit')
@@ -407,7 +476,7 @@ def main():
         return 1 if differences else 0
     if args.command == 'compare':
         result = compare(args.base, args.head)
-        decision = verdict(result, message_of(args.message)) if args.gate else None
+        decision = verdict(result, message_of(args.message), new_intended_changes(args.intended_at_base, args.intended)) if args.gate else None
         text = summary(result, args.title, decision)
         if args.result:
             with open(args.result, 'w') as f:

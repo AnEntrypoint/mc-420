@@ -467,74 +467,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  release:
-    needs: [plan, image, opi-prime-image]
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-      && needs.image.result == 'success' && needs.opi-prime-image.result == 'success'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      actions: write
-    concurrency:
-      group: pipeline-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: tools/ci
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: aloop-*-image
-          path: dl
-          merge-multiple: true
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: aloop-*-sdcard
-          path: dl
-          merge-multiple: true
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: aloop-aarch64-musl
-          path: payload
-
-      - name: Release notes with this run's commit and aloop.build
-        run: |
-          awk -v sha="$GITHUB_SHA" -v record=payload/aloop.build '
-            $0 == "ALOOP_BUILD" { while ((getline line < record) > 0) print line; next }
-            { gsub("COMMIT_SHA", sha); print }
-          ' tools/ci/release-body.md > release-body.md
-          ls -la dl
-
-      - name: Point the latest tag at this run's commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
-            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA" > /dev/null \
-            || echo "::warning::the latest tag stays where it is: GITHUB_TOKEN may not point a tag at a commit that changes workflow files; the release notes name the commit"
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: aloop latest (auto-updated on every green main build)
-          body_path: release-body.md
-          prerelease: true
-          make_latest: true
-          files: dl/*
-
-      - name: Mark these images released
-        run: echo "${{ needs.plan.outputs.image-key }} $GITHUB_SHA" > "$RUNNER_TEMP/image-released"
-
-      - uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/image-released
-          key: image-${{ needs.plan.outputs.image-key }}
-
   host-tests:
     uses: ./.github/workflows/host-tests.yml
     secrets: inherit
@@ -580,3 +512,18 @@ jobs:
       contents: read
       actions: read
       packages: write
+
+  release:
+    needs: [plan, aloop, lv2, image, opi-prime-image, host-tests, rig, portal-instrument, budget]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.image.result == 'success' && needs.opi-prime-image.result == 'success'
+      && needs.host-tests.result == 'success' && needs.rig.result == 'success'
+      && needs.portal-instrument.result == 'success' && needs.budget.result == 'success'
+    uses: ./.github/workflows/release.yml
+    with:
+      image-key: ${{ needs.plan.outputs.image-key }}
+    permissions:
+      contents: write
+      actions: write

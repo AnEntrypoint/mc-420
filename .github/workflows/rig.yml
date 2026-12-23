@@ -134,14 +134,16 @@ jobs:
             echo; echo "### Kick grid (first part, synthetic bass in)"; echo; sed 's/^/    /' build/rig/kick-grid.txt
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Fetch the parent's render
+      - name: Fetch the newest render an earlier ledger accepted
         id: base
         run: |
-          if bash tools/sound-ledger/fetch.sh parent build/rig/base "${{ steps.head.outputs.sha }}"; then
-            echo "commit=$(cat build/rig/base/commit)" >> "$GITHUB_OUTPUT"
-          else
-            echo "No earlier render to compare with; this render becomes the next commit's base" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          code=0
+          bash tools/sound-ledger/fetch.sh parent build/rig/base "${{ steps.head.outputs.sha }}" || code=$?
+          case $code in
+            0) echo "commit=$(cat build/rig/base/commit)" >> "$GITHUB_OUTPUT" ;;
+            3) echo "::warning::no accepted render to compare with; this render becomes the base unjudged" ;;
+            *) exit "$code" ;;
+          esac
 
       - name: Sound ledger against the parent
         if: steps.base.outputs.commit != ''
@@ -149,7 +151,18 @@ jobs:
           BASE_COMMIT: ${{ steps.base.outputs.commit }}
         run: |
           git log --format=%B "$BASE_COMMIT..${{ steps.head.outputs.sha }}" > build/rig/message.txt
-          tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/base build/rig/first --gate --message build/rig/message.txt --result build/rig/ledger-result.json --summary '$GITHUB_STEP_SUMMARY' --title 'Sound ledger: ${{ steps.head.outputs.sha }} against $BASE_COMMIT'"
+          git show "$BASE_COMMIT:tools/sound-ledger/intended.json" > build/rig/intended-at-base.json 2> /dev/null || echo '[]' > build/rig/intended-at-base.json
+          git show "${{ steps.head.outputs.sha }}:tools/sound-ledger/intended.json" > build/rig/intended.json 2> /dev/null || echo '[]' > build/rig/intended.json
+          tools/ci-image/run.sh "python3 tools/sound-ledger/ledger.py compare build/rig/base build/rig/first --gate --intended build/rig/intended.json --intended-at-base build/rig/intended-at-base.json --message build/rig/message.txt --result build/rig/ledger-result.json --summary '$GITHUB_STEP_SUMMARY' --title 'Sound ledger: ${{ steps.head.outputs.sha }} against $BASE_COMMIT'"
+
+      - name: Record that the ledger accepted this render
+        run: echo "${{ steps.base.outputs.commit }}" > build/rig/accepted-against
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sound-ledger-passed
+          path: build/rig/accepted-against
+          retention-days: 30
 
       - name: Cumulative difference from the reference
         if: always() && hashFiles('build/rig/first/render.json') != ''

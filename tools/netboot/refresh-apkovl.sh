@@ -3,12 +3,18 @@ set -euo pipefail
 SERVED_DIR=${SERVED_DIR:-/srv/tftp/aloop-netboot}
 ARCHIVE="$SERVED_DIR/aloop.apkovl.tar.gz"
 REPO=${REPO:-AnEntrypoint/mc-420}
-PIN=${NETBOOT_PIN:-7b6ca2423ffc71fedef0b6f952fe3327f0f0682c}
+WITNESSED=${NETBOOT_WITNESSED:-$(cd "$(dirname "$0")" && pwd)/witnessed-builds.tsv}
+PIN=${NETBOOT_PIN:-$(awk -F'\t' '$1 ~ /^[0-9a-f]+$/ && length($1) == 40 { commit = $1 } END { print commit }' "$WITNESSED")}
 LV2_SOURCE=${NETBOOT_LV2_DIR:-}
 BINARY=${1:-}
 if [ $# -ge 2 ]; then LV2_SOURCE=$2; fi
 [ -f "$ARCHIVE" ] || { echo "served payload not found: $ARCHIVE" >&2; exit 2; }
 [ -z "$BINARY" ] || [ -f "$BINARY" ] || { echo "binary not found: $BINARY" >&2; exit 2; }
+if [ -z "$PIN" ] && { [ -z "$BINARY" ] || [ -z "$LV2_SOURCE" ]; }; then
+  echo "no build has passed a hardware witness yet ($WITNESSED names none), so there is no default to serve; the served payload is unchanged" >&2
+  echo "name a green pipeline commit with NETBOOT_PIN=<commit>, or pass <binary> <lv2 dir>" >&2
+  exit 7
+fi
 WORK=$(mktemp -d "$SERVED_DIR/.refresh-apkovl.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
@@ -26,8 +32,8 @@ fetch_artifact() {
   NAME=$2
   DEST=$3
   AID=$(gh api "/repos/$REPO/actions/runs/$RUN/artifacts" \
-    -q "first(.artifacts[] | select(.name==\"$NAME\") | .id) // empty")
-  [ -n "$AID" ] || { echo "artifact $NAME missing on run $RUN" >&2; exit 5; }
+    -q "first(.artifacts[] | select(.expired == false and .name==\"$NAME\") | .id) // empty")
+  [ -n "$AID" ] || { echo "artifact $NAME is missing on run $RUN or has expired: rerun that pipeline, or pass <binary> <lv2 dir>" >&2; exit 5; }
   mkdir -p "$DEST"
   gh api "/repos/$REPO/actions/artifacts/$AID/zip" > "$WORK/$NAME.zip"
   python3 -I -c '
@@ -42,7 +48,7 @@ for name in archive.namelist():
 }
 
 if [ -n "$BINARY" ]; then
-  echo "using binary $BINARY (pin $PIN unchanged)"
+  echo "using binary $BINARY (pin ${PIN:-none})"
 else
   pipeline_run
   fetch_artifact "$PIPELINE_RUN" aloop-aarch64-musl "$WORK/artifacts/bin"

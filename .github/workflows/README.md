@@ -12,7 +12,7 @@
 | `lv2-dev` | per bundle, never fails the run | an unshipped bundle's key has no cache | `home-fx-lv2`, `home-fx-lv2-x64`, `pitchtracker-lv2` |
 | `image` | `ubuntu-24.04-arm` | not a pull request and the image key was never released | `aloop-<board>-image`, `-sdcard`, `-netboot-root`, `-root` (pi3, pi4, pi5, pi-zero2; no netboot root or lone prebuilt root for pi-zero2) |
 | `opi-prime-image` | `ubuntu-24.04-arm` | as `image` | `aloop-opi-prime-image` |
-| `release` | `ubuntu-24.04-arm` | `main`, every image green | the `latest` release at this run's commit, with aloop.build in its notes |
+| `release` | `ubuntu-24.04-arm` | `main`, every image built and every check green | `release.yml`: the `latest` release at this run's commit, with aloop.build in its notes |
 | `host-tests`, `rig`, `budget` | reusable workflows | `host-tests` at once (it generates its own Faust C++ in the ubuntu image); `rig` after `aloop-aarch64-musl`; `budget` after `surge-bench-aarch64-musl` and `delayverb-lv2` | their own reports |
 
 `tools/ci/plan.cjs keys` hashes the git tree entries of each part's inputs with the CI image tag, so a key changes exactly when an input does. `plan.cjs decide` turns the cache hits into the job outputs above.

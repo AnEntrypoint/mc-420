@@ -143,6 +143,12 @@ node tools/netboot/check-refresh-pinning.cjs
 node tools/netboot/check-pinned-decision.cjs
 node tools/netboot/check-reboot-waits.cjs
 ]==])
+  aloop_check("Two writers and a foreign clone lose no commit, and the commit hook touches no index entry or uncommitted file" "bash tools/git-hooks/check.sh \"$T/hook\"")
+  aloop_check("The sound ledger excuses only the exact rows and fields a new entry names, and never judges against a refused render" [==[
+python3 tools/sound-ledger/check.py "$T"
+bash tools/sound-ledger/check-fetch.sh "$T/fetch"
+]==])
+  aloop_check("A release waits for the newest run of every check outside the pipeline" "node tools/ci/check-side-checks.cjs")
   aloop_check("Sound starts before networking and sshd in the image" "sh test/sound-first/run.sh")
   aloop_check("The overlay holds every file once, with programs executable" "sh test/pack-apkovl/run.sh")
   aloop_check("Remembered math equals libm and fmod bit for bit" "sh test/remembered-math/run.sh")
