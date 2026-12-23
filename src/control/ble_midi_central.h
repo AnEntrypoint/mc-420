@@ -1130,7 +1130,8 @@ private:
             for (Link& l : links_) {
                 if (l.fd < 0 || !l.hciHandleKnown || l.hciHandle != handle) continue;
                 l.intervalUnits = units;
-                if (readLe16(p + 8) != kBleSupervisionTimeoutUnits && l.timeoutCorrections < kBleTimeoutCorrections) {
+                if (readLe16(p + 8) <= kBleSupervisionTimeoutUnits) l.timeoutCorrections = 0;
+                else if (l.timeoutCorrections < kBleTimeoutCorrections) {
                     l.timeoutCorrections++;
                     const int bond = book_.find(l.address);
                     const uint16_t wanted = bond >= 0 ? book_.at(bond).intervalUnits : units;
