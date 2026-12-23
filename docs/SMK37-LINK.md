@@ -38,9 +38,9 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 0F BYE | none | before it restarts or lets go |
 | 1C STATES | 10 bytes, two loops each: low 3 bits the first, next 3 the second. 0 empty, 1 records, 2 finishing, 3 plays, 4 muted | on any change, before everything else |
 | 14 HOLD | what (0 nothing, 1 erases a loop, 2 clears all), loop, held so far (2), needed (2) in 10 ms | from 250 ms on, and at the end |
-| 10 TIME | flags (1 tempo valid, 2 beat shared, 4 a clock receiver follows, 8 it runs, 16 a KO on USB has our clock: the jack stays silent), bpm x 10 (2), beats in the phrase, place in it in 1/64 beat (2), save (0, 1 saving, 2 failed) | on a change, or when the keyboard would be 1/32 beat off |
-| 11 LOOP | loop, state, volume, length (2) and place (2) in 1/64 beat | loops with content only: start, end, new length, volume, or 1/32 beat off |
-| 1F PENDING | what (0 nothing, 1 a loop finishes), loop, in 1/64 beat from now (2) | once; the keyboard counts down |
+| 10 TIME | flags (1 tempo valid, 2 beat shared, 4 a clock receiver follows, 8 it runs, 16 a KO on USB has our clock: the jack stays silent), bpm x 10 (2), beats in the phrase, place in it in 1/64 beat (2), save (0, 1 saving, 2 failed), when (2) | on a change, or when the keyboard would be 1/32 beat off |
+| 11 LOOP | loop, state, volume, length (2) and place (2) in 1/64 beat, when (2) | loops with content only: start, end, new length, volume, or 1/32 beat off |
+| 1F PENDING | what (0 nothing, 1 a loop finishes), loop, in 1/64 beat from then (2), when (2) | once; the keyboard counts down |
 | 15 UNDO | what (0 nothing, 1 loop erase, 2 clear all, 3 other, 4 take), loop | on a change |
 | 18 PLACES IN USE | ten saved performances, one bit each (2) | on a change |
 | 21 MODES | gate mode (0 off, 1 half beat, 2 eighth, 3 duck, 4 swell), switches (1 a loop may be any whole beat, 2 input 1 and 4 input 2 through the effects and into takes) | once, then on a change |
@@ -69,6 +69,7 @@ The keyboard works it out. A loop of up to 8 beats has one group of 32 parts, up
 - **Session.** HELLO with session 0 or another one starts a session and everything is told afresh. Three seconds without a message, BYE or a lost link end it. Held notes and gestures are then let go as if abandoned: no loop, take, tempo or dial moves.
 - **Order** is the table's, and one frame at a time: at most every second Bluetooth connection event, and only when nothing else waits, so no note waits behind the screen.
 - **On the SMK's side** values, names and the synth wait and catch up later, unless a hold shows them. The rest comes always.
+- **When** is the beat at which the place was true, in BEAT's count: mod 128, in 1/64. A poor radio brings a message up to 150 ms late, so the keyboard adds the beats that have passed since then on its own beat, as steered by BEAT. If that is more than 2 beats, or its beat is not known yet, it counts from the arrival: then the count itself has just moved, as with the first loop. An older keyboard skips the two bytes, and without a shared beat they are not sent.
 - **BEAT** is late by up to two connection intervals, never early: keep the earliest of the last sixteen and steer slowly to it. A keyboard with this link gets no F8, FA or FC.
 - **Tempo.** The MC-420 takes the keyboard's only while that plays, we have no loop, nobody shares the beat and nothing follows our clock. Otherwise the keyboard glides to TIME.
 - **Nothing here is a reason to store.** No message, side, tempo, session or connection may lead the keyboard to write its flash. Only a new pairing does, once.
@@ -80,10 +81,10 @@ Simulated on a 7.5 ms link by `test/keyboard-link`, which fails when a number gr
 | | before | now |
 | --- | --- | --- |
 | connecting is complete after | 960 ms | 210 ms |
-| connecting | 73 messages, 1284 bytes | 15, 259 |
-| a minute of playing | 315, 3885 | 103, 1577 |
+| connecting | 73 messages, 1284 bytes | 15, 261 |
+| a minute of playing | 315, 3885 | 103, 1613 |
 | a minute of eight dials and eight synth numbers turning at once | 1601, 30988, the synth not included | 801, 14589 |
-| 16 loops change at once | 21, 382 | 20, 348 |
+| 16 loops change at once | 21, 382 | 20, 380 |
 | ten quiet minutes | 0 | 0 |
 | a loop's light, while other knobs turn | 7.5 ms | 7.5 ms |
 | its place on the screen | 15 ms | 22.5 ms |

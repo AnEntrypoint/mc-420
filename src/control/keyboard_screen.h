@@ -42,6 +42,8 @@ struct KeyboardView {
     };
 
     uint8_t flags = 0;
+    bool beatKnown = false;
+    double beat = 0.0;
     double bpm = 0.0;
     int phraseBeats = 0;
     double phrasePosition = 0.0;
@@ -91,6 +93,7 @@ public:
     static constexpr int64_t kLongTurnIsToldEveryMicros = 250000;
     static constexpr int kMoreThanATurn = 3;
     static constexpr size_t kLargestFrame = 28;
+    static constexpr double kBeatsCounted = 128.0;
 
     void forget() { *this = KeyboardScreen(); }
     bool toldTheStates() const { return statesKnown_; }
@@ -110,6 +113,12 @@ private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
     enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21 };
+    static double wrapped(double beats, double length) {
+        if (length <= 0.0) return beats;
+        const double rest = std::fmod(beats, length);
+        return rest < 0.0 ? rest + length : rest;
+    }
+
     using Pairs = std::array<uint8_t, KeyboardView::kLoops / 2>;
 
     struct Frame {
@@ -121,13 +130,11 @@ private:
             add((uint8_t)(whole & 127));
             add((uint8_t)(whole >> 7));
         }
+        void addWhenThatWas(const KeyboardView& v) {
+            if (v.beatKnown) add14((int64_t)(wrapped(v.beat, kBeatsCounted) * 64.0));
+        }
     };
 
-    static double wrapped(double beats, double length) {
-        if (length <= 0.0) return beats;
-        const double rest = std::fmod(beats, length);
-        return rest < 0.0 ? rest + length : rest;
-    }
     static bool isOff(double shown, double real, double length) {
         double off = std::fabs(shown - real);
         if (length > 0.0) off = std::min(off, std::fabs(length - off));
@@ -214,6 +221,7 @@ private:
         f.add((uint8_t)v.pending);
         f.add(v.pendingLoop);
         f.add14((int64_t)(v.pendingBeats * 64.0));
+        f.addWhenThatWas(v);
         return true;
     }
 
@@ -291,6 +299,7 @@ private:
             f.add(loop.volume);
             f.add14((int64_t)(loop.beats * 64.0));
             f.add14(runs ? (int64_t)(loop.position * 64.0) : 0);
+            f.addWhenThatWas(v);
             return true;
         }
         return false;
@@ -324,6 +333,7 @@ private:
         f.add((uint8_t)beats);
         f.add14(beats ? (int64_t)(v.phrasePosition * 64.0) : 0);
         f.add(v.save);
+        f.addWhenThatWas(v);
         return true;
     }
 
