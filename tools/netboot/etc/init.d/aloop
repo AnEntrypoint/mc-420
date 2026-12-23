@@ -19,20 +19,24 @@ depend() { need localmount; before autoap networking sshd; }
 aloop_pid() {
 	service_get_value child_pid
 }
+is_stopped() {
+	case "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" in
+		T|t) return 0 ;;
+	esac
+	return 1
+}
+status_is_stale() {
+	status_file=/run/aloop/status.json
+	[ -f "$status_file" ] || return 1
+	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -ge 10 ]
+}
 healthcheck() {
 	aloop_pid=$(aloop_pid)
-	if [ -n "$aloop_pid" ] && [ -r "/proc/$aloop_pid/stat" ]; then
-		case "$(sed 's/.*) //' "/proc/$aloop_pid/stat" | cut -c1)" in
-			T|t) return 1 ;;
-		esac
+	[ -n "$aloop_pid" ] || return 0
+	if is_stopped "$aloop_pid" || status_is_stale; then
+		kill -KILL "$aloop_pid" 2>/dev/null || true
 	fi
-	status_file=/run/aloop/status.json
-	[ -f "$status_file" ] || return 0
-	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -lt 10 ]
-}
-unhealthy() {
-	aloop_pid=$(aloop_pid)
-	[ -z "$aloop_pid" ] || kill -CONT "$aloop_pid" 2>/dev/null || true
+	return 0
 }
 stop_post() {
 	rm -f "$shared_pool"
