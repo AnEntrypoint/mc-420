@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS } = require('./borrowed-rig.cjs');
+const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('./borrowed-rig.cjs');
 const { record } = require('./scarlett-capture.cjs');
 
 const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
@@ -9,11 +9,12 @@ const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v === undefined ? '1' : v];
 }));
 if (!opts.out) {
-  console.error('usage: node tools/audio/ko-start-take.cjs --out=<dir> [--rounds=6] [--host=192.168.137.132]');
+  console.error('usage: node tools/audio/ko-start-take.cjs --out=<dir> [--rounds=6] [--first=0] [--quiet] [--host=192.168.137.132]');
   process.exit(2);
 }
 const host = opts.host || '192.168.137.132';
 const out = path.resolve(opts.out);
+const first = Number(opts.first || 0);
 const rounds = Number(opts.rounds || 6);
 const LOOP_BEATS = 8;
 const TEMPOS = [118, 104, 131];
@@ -33,8 +34,9 @@ const PASSES_HEARD = 3.2;
     for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
     if (!rig.latest.synth.engaged) { await rig.shifted(SYNTH_BUTTON); await sleep(1200); }
     await rig.pluckSynth();
+    if (opts.quiet) mark('quiet', { levels: await rig.turnInputLevel(CLOCK_PLAYER_INPUT, QUARTER_LEVEL) });
     mark('before', { s: await clock() });
-    for (let n = 0; n < rounds; n++) {
+    for (let n = first; n < first + rounds; n++) {
       const beatMs = 60000 / TEMPOS[n % TEMPOS.length];
       await rig.startLoop(0);
       const armed = performance.now();

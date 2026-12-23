@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET } = require('../audio/borrowed-rig.cjs');
+const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('../audio/borrowed-rig.cjs');
 const { record } = require('../audio/scarlett-capture.cjs');
 const { openPage, hostMs } = require('../audio/portal-page.cjs');
 const { noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
@@ -41,8 +41,11 @@ const PMU_SECONDS = 60;
 const BLOCKS_PER_SECOND = 750;
 const CLOCK_TICKS_PER_SECOND = 100;
 
-const CLOCK_PLAYER_INPUT = 1;
-const QUARTER_LEVEL = [1, 0, 32];
+const KO_ROUNDS = 4;
+const KO_LEAD_MS = 24;
+const KO_START_LEAVES_WITHIN_MS = 2;
+const KO_FIRST_HIT_MOST_MS = 60;
+const KO_ON_THE_GRID_FROM_BEAT = 2;
 const HALF_LEVEL = [45];
 const UNITY_LEVEL = [64];
 const START_STOP_PAD = 87;
@@ -592,6 +595,37 @@ async function inputLevel(step) {
   step.expect('new xruns', now.xruns - before.xruns, now.xruns === before.xruns, 0);
 }
 
+async function koStart(step) {
+  if (!(await step.answers()).input_levels) step.notMeasured('this build has no input levels to keep the EP-40 low');
+  step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
+  const rounds = Math.max(1, Math.round(KO_ROUNDS * Math.min(1, step.cfg.timeScale * 10)));
+  const read = [];
+  for (let n = 0; n < rounds; n++) {
+    await step.detached('service_stop', [1], 60000);
+    const s = await step.answers();
+    if (!s.midi_clock.outputs) step.notMeasured('no clock output: the KO is not plugged in');
+    if (s.midi_clock.plays) step.notMeasured('the EP-40 plays before the first loop');
+    await step.wait(3000);
+    const out = path.join(step.out, 'round-' + n);
+    const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--first=' + n, '--quiet']);
+    if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
+    if (take.code !== 0) throw new Error('take ' + n + ' failed: ' + take.out.trim().split('\n').pop());
+    const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/ko-start-analyze.py'), out]);
+    if (analysis.code !== 0) throw new Error('take ' + n + ' cannot be read: ' + analysis.out.trim().split('\n').pop());
+    read.push(JSON.parse(analysis.out));
+  }
+  const heard = read.filter((r) => r.verdict === 'MEASURED');
+  if (!heard.length) step.notMeasured('the EP-40 is not heard: ' + read.map((r) => r.why).join(', '));
+  step.note('takes heard', heard.length + ' of ' + rounds + ', each after a restart of aloop, with the EP-40 standing still');
+  const left = heard.map((r) => r.start_late_us / 1000 - KO_LEAD_MS);
+  step.expect('Start sent after the press that ends the first loop, ms, each', left.map((v) => v.toFixed(2)).join(', '), left.every((v) => Math.abs(v) <= KO_START_LEAVES_WITHIN_MS), 'within ' + KO_START_LEAVES_WITHIN_MS);
+  const hits = heard.map((r) => r.beats.find((b) => b.beat === 0)).filter(Boolean);
+  step.expect('first hit after the press, ms, each', hits.map((b) => b.late_ms).join(', '), hits.length === heard.length && hits.every((b) => b.late_ms <= KO_FIRST_HIT_MOST_MS), 'at most ' + KO_FIRST_HIT_MOST_MS + ' (28 to 59 in 7aeca76a)');
+  step.note('how alike the first hit is to the same hit one loop later, each', hits.map((b) => b.like_itself).join(', '));
+  const from = heard.map((r) => r.on_the_grid_from_beat);
+  step.expect('on the grid from beat, each', from.join(', '), from.every((beat) => beat !== null && beat <= KO_ON_THE_GRID_FROM_BEAT), 'at most ' + KO_ON_THE_GRID_FROM_BEAT);
+}
+
 async function senderLost(step) {
   if (!(await step.answers()).input_levels) step.notMeasured('this build is older than the letting go of lost senders');
   const rig = await step.rig({ quiet: false });
@@ -779,6 +813,7 @@ const STEPS = [
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
   step('input-level', 46, 'play', 1, 'Input 2 at -12 and -6 dB while the EP-40 plays, and back to 0 dB', inputLevel),
   step('sender-lost', 47, 'play', 1, 'A sender whose link is lost while it holds STOP ALL lets go', senderLost),
+  step('ko-start', 44, 'aloop', 3, 'How soon the EP-40 is in at the press that ends a first loop, at a quarter of its level', koStart, { silent: '1 s, four times', onlyAsked: true }),
   step('crash', 15, 'aloop', 1, 'kill -9 with three loops playing: sound and loops come back', crash, { silent: '1 s' }),
   step('hung', 15, 'aloop', 1, 'kill -STOP: the health check replaces aloop', hung, { silent: '5 s' }),
   step('start-depth', 49, 'aloop', 3, 'Five starts of aloop land at the same depth', startDepth, { silent: '1 s, five times', onlyAsked: true }),
