@@ -1,6 +1,7 @@
 #include "pre_stage.h"
 #include "post_stage.h"
-#include "lofi_chain.h"
+#include "build_station.h"
+#include "cloud_station.h"
 
 #include <cmath>
 #include <cstdint>
@@ -32,8 +33,11 @@ constexpr double kTrackedHz = 196.0;
 constexpr double kLoopHz = 330.0;
 constexpr double kBeatFrames = 24000.0;
 constexpr double kTwoPi = 6.283185307179586;
-constexpr const char* kLofiControls[] = {"FLANGEAMT", "TREMOLOAMT", "BANKSPEED", "PHASERAMT", "DISTAMT",
-                                         "BITCRUSHAMT", "VINYLAMT", "FLUTTERAMT", "GATEAMT"};
+struct StationDial { const char* name; float value; };
+constexpr StationDial kBuildDials[] = {{"build/reverb", 0.6f}, {"build/roll", 0.7f}, {"build/filter", 0.7f}, {"build/resonance", 0.5f},
+                                       {"build/drive", 0.6f}, {"build/gate", 0.8f}, {"build/pump", 0.8f}, {"build/rise", 0.5f}, {"build/noise", 0.4f}};
+constexpr StationDial kCloudDials[] = {{"cloud/blend", 0.9f}, {"cloud/filter", 0.7f}, {"cloud/scatter", 0.6f}, {"cloud/pitch", 0.7f},
+                                       {"cloud/shimmer", 0.7f}, {"cloud/feed", 0.4f}, {"cloud/density", 1.0f}, {"cloud/reverse", 0.4f}};
 
 struct Zones {
     std::map<std::string, float*> byLabel;
@@ -113,11 +117,12 @@ uint64_t fold(uint64_t hash, const float* x, int n) {
     return hash;
 }
 
-enum class Measured { Lofi, Pre, Post };
+enum class Measured { Build, Cloud, Pre, Post };
 
 bool measuredNamed(const char* name, Measured& m) {
     const std::string n = name;
-    if (n == "lofi") m = Measured::Lofi;
+    if (n == "build") m = Measured::Build;
+    else if (n == "cloud") m = Measured::Cloud;
     else if (n == "pre") m = Measured::Pre;
     else if (n == "post") m = Measured::Post;
     else return false;
@@ -130,15 +135,17 @@ int main(int argc, char** argv) {
     Scenario sc;
     Measured measured;
     if (argc != 4 || !measuredNamed(argv[1], measured) || !scenarioNamed(argv[2], sc)) {
-        std::fprintf(stderr, "usage: stages-bench <lofi|pre|post> <idle|sound|voices|controls> <blocks of 64 frames>\n");
+        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|post> <idle|sound|voices|controls> <blocks of 64 frames>\n");
         return 2;
     }
     const int blocks = std::atoi(argv[3]);
 
-    auto lofi = std::make_unique<aloop::LofiChain>();
+    auto build = std::make_unique<aloop::BuildStation>();
+    auto cloud = std::make_unique<aloop::CloudStation>();
     auto pre = std::make_unique<aloop::PreStage>();
     auto post = std::make_unique<aloop::PostStage>();
-    lofi->init(kRate, kBlock);
+    build->init(kRate, kBlock);
+    cloud->init(kRate, kBlock);
     pre->init(kRate, kBlock);
     post->init(kRate, kBlock);
     Zones preZones, postZones;
@@ -146,17 +153,15 @@ int main(int argc, char** argv) {
     post->buildUserInterface(&postZones);
 
     if (sc.controls) {
-        for (const char* control : kLofiControls) {
-            float* cell = lofi->controlCell(control);
-            if (!cell) { std::fprintf(stderr, "stages-bench: no lofi control %s\n", control); return 2; }
-            *cell = 0.5f;
-        }
+        for (const StationDial& d : kBuildDials) *build->controlCell(d.name) = d.value;
+        for (const StationDial& d : kCloudDials) *cloud->controlCell(d.name) = d.value;
     }
 
     Channels dry(1), preIn(aloop::PreStage::kInputs), preOut(aloop::PreStage::kOutputs);
     Channels postIn(aloop::PostStage::kInputs), postOut(aloop::PostStage::kOutputs);
     Source src;
-    uint64_t lofiHash = 1469598103934665603ull, preHash = lofiHash, postHash = lofiHash;
+    uint64_t buildHash = 1469598103934665603ull, cloudHash = buildHash, preHash = buildHash, postHash = buildHash;
+    float mix[kBlock];
     for (int b = 0; b < blocks; b++) {
         const double u = (double)b / (double)blocks;
         const float freeXpose = sc.voices && u >= 0.5 ? 1.0f : 0.0f;
@@ -180,7 +185,7 @@ int main(int argc, char** argv) {
         }
         const double beatStart = std::fmod((double)b * kBlock / kBeatFrames, 1.0);
         const double beatNext = std::fmod((double)(b + 1) * kBlock / kBeatFrames, 1.0);
-        lofi->setGatePhases(beatStart, beatNext);
+        build->setGatePhases(beatStart, beatNext);
         post->setGatePhases(beatStart, beatNext);
 
         for (int i = 0; i < kBlock; i++) {
@@ -200,10 +205,11 @@ int main(int argc, char** argv) {
             }
         }
 
-        if (measured == Measured::Lofi) STAGES_BENCH_TOGGLE_COLLECT();
-        lofi->process(dry.at(0), kBlock);
-        if (measured == Measured::Lofi) STAGES_BENCH_TOGGLE_COLLECT();
-        lofiHash = fold(lofiHash, dry.at(0), kBlock);
+        if (measured == Measured::Cloud) STAGES_BENCH_TOGGLE_COLLECT();
+        cloud->process(dry.at(0), preIn.at(1), kBlock);
+        cloud->duckLoops(preIn.at(1), kBlock);
+        if (measured == Measured::Cloud) STAGES_BENCH_TOGGLE_COLLECT();
+        cloudHash = fold(cloudHash, dry.at(0), kBlock);
         std::memcpy(preIn.at(0), dry.at(0), sizeof(float) * kBlock);
 
         if (measured == Measured::Pre) STAGES_BENCH_TOGGLE_COLLECT();
@@ -220,8 +226,14 @@ int main(int argc, char** argv) {
         post->compute(kBlock, postIn.ptrs.data(), postOut.ptrs.data());
         if (measured == Measured::Post) STAGES_BENCH_TOGGLE_COLLECT();
         for (int c = 0; c < aloop::PostStage::kOutputs; c++) postHash = fold(postHash, postOut.at(c), kBlock);
+
+        std::memcpy(mix, postOut.at(0), sizeof mix);
+        if (measured == Measured::Build) STAGES_BENCH_TOGGLE_COLLECT();
+        build->process(mix, kBlock);
+        if (measured == Measured::Build) STAGES_BENCH_TOGGLE_COLLECT();
+        buildHash = fold(buildHash, mix, kBlock);
     }
-    std::printf("%s %d blocks lofi %016llx pre %016llx post %016llx\n", argv[2], blocks, (unsigned long long)lofiHash,
-                (unsigned long long)preHash, (unsigned long long)postHash);
+    std::printf("%s %d blocks build %016llx cloud %016llx pre %016llx post %016llx\n", argv[2], blocks, (unsigned long long)buildHash,
+                (unsigned long long)cloudHash, (unsigned long long)preHash, (unsigned long long)postHash);
     return 0;
 }
