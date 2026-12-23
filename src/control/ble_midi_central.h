@@ -174,6 +174,21 @@ public:
         for (Link& l : links_) if (l.fd >= 0 && l.announced) flushOutbox(l, nowUs);
     }
 
+    void partWithKeyboards(int64_t nowUs) {
+        parting_ = true;
+        stopScanTimer();
+        commandCount_ = 0;
+        if (seeking_) stopSeeking(nowUs);
+        for (const Link& l : links_) {
+            if (l.fd < 0) continue;
+            queue(MgmtPacket(kMgmtRemoveDevice, index_).address(l.address));
+            queue(MgmtPacket(kMgmtDisconnect, index_).address(l.address));
+        }
+        pump(nowUs);
+    }
+
+    bool parted() const { return mgmtFd_ < 0 || (!anyLink() && !commandInFlight_ && commandCount_ == 0); }
+
     size_t waitingToSend(int link) const { return links_[(size_t)link].outbox.waiting(); }
     int64_t linkIntervalUs(int link) const { return bleIntervalUs(links_[(size_t)link].intervalUnits); }
 
@@ -379,6 +394,7 @@ private:
     bool passkeyAnswered_ = false;
     bool defaultPasskeyTried_ = false;
     bool scanFast_ = false;
+    bool parting_ = false;
     bool seeking_ = false;
     int64_t seekAtUs_ = 0;
     int64_t seekEndsUs_ = 0;
@@ -469,6 +485,7 @@ private:
     }
 
     void setScanDuty(bool fast, int64_t nowUs) {
+        if (parting_) return;
         scanFast_ = fast;
         slowScanAtUs_ = fast ? nowUs + kBleFastReconnectUs : 0;
         queue(MgmtPacket(kMgmtSetSystemConfig, index_)
@@ -677,7 +694,7 @@ private:
     }
 
     bool seeksByName() const {
-        if (!powered_ || !leCapable_ || blePairingUnderway(pairing_) || anyLink()) return false;
+        if (parting_ || !powered_ || !leCapable_ || blePairingUnderway(pairing_) || anyLink()) return false;
         for (int i = 0; i < book_.size(); i++) if (mayHaveChangedAddress(i)) return true;
         return false;
     }
@@ -1289,7 +1306,7 @@ private:
             else if (pairing_ == BlePairing::Connecting && !passkeyEntered_) failPairing(why);
         }
         const int bond = book_.find(address);
-        if (bond >= 0 && wasPlaying) {
+        if (bond >= 0 && wasPlaying && !parting_) {
             reconnects_++;
             noteSessionLength(bond, playedUs);
         }

@@ -714,6 +714,24 @@ static void testKeyboardWithoutBonds() {
     runFor(60000000, log);
     const long searches = std::count(log.begin(), log.end(), kMgmtStartDiscovery);
     expect("after the first half minute it searches 1.5 s in about 9.5", searches >= 5 && searches <= 8);
+
+    linkFrom(third);
+    settle(c, k, s, now);
+    const bool playing = c.status().links == 1;
+    c.partWithKeyboards(now);
+    const bool waits = !c.parted();
+    log = answerMgmt(k, 0);
+    drive(c, k, s, now);
+    const std::vector<uint16_t> rest = answerMgmt(k, 0);
+    log.insert(log.end(), rest.begin(), rest.end());
+    drive(c, k, s, now);
+    const bool waitsForTheKeyboard = !c.parted();
+    std::vector<uint16_t> after;
+    powerOff(third);
+    runFor(20000000, after);
+    expect("before a planned restart the keyboard is disconnected, not left to notice", playing && waits && log == std::vector<uint16_t>({ kMgmtRemoveDevice, kMgmtDisconnect }));
+    expect("the restart waits until the keyboard has gone, and nothing calls it back", waitsForTheKeyboard && c.parted() && !contains(after, kMgmtAddDevice) && !contains(after, kMgmtStartDiscovery));
+    expect("a planned goodbye keeps the pairing", c.bonds().find(third) >= 0);
 }
 
 static int defaultPasskey(const char* name) { return std::strstr(name, "SMK-37") ? 123456 : -1; }

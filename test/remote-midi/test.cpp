@@ -76,7 +76,8 @@ constexpr int64_t kWorstAnswerMicros = 20000;
 int main() {
     aloop::RemoteControl rc;
     std::string token;
-    rc.start(kListenPort, [&token] { return token; });
+    int restarts = 0;
+    rc.start(kListenPort, [&token] { return token; }, [&restarts] { restarts++; });
     const int fd = openClient();
 
     std::string reply = exchange(rc, fd, "MIDI::90 3C 7F");
@@ -93,6 +94,11 @@ int main() {
     reply = exchange(rc, fd, "MIDI:witness-token:80 3C 00 90 40 7F");
     check(reply == "OK 6", "two messages in one datagram accepted, reply OK 6");
     check(drainQueue() == std::vector<uint8_t>({0x80, 0x3C, 0x00, 0x90, 0x40, 0x7F}), "two messages keep their order");
+
+    exchange(rc, fd, "REBOOT:wrong-token");
+    check(restarts == 0, "a restart needs the token");
+    exchange(rc, fd, "REBOOT:witness-token");
+    check(restarts == 1, "a restart with the token is asked for once");
 
     reply = exchange(rc, fd, "MIDI:wrong-token:90 3C 7F");
     check(reply.empty(), "wrong token gets no reply");

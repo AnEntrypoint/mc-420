@@ -10,6 +10,7 @@
 #include "control/midi.h"
 #include "control/apc_grid.h"
 #include "control/remote_control.h"
+#include "control/remote_midi.h"
 #include "storage/remote_token.h"
 #include "control/midi_clock.h"
 #include "control/clock_routing.h"
@@ -20,6 +21,9 @@
 #include "portal/portal_hook.h"
 
 #include <sys/mman.h>
+#include <sys/reboot.h>
+#include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -34,6 +38,16 @@
 namespace {
 std::atomic<bool> g_run{true};
 void onSignal(int) { g_run.store(false); }
+constexpr auto kLongestGoodbyeBeforeReboot = std::chrono::milliseconds(1500);
+
+void rebootOnceSaidGoodbye(const std::atomic<bool>& saidGoodbye) {
+    const auto until = std::chrono::steady_clock::now() + kLongestGoodbyeBeforeReboot;
+    while (!saidGoodbye.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    sync();
+    reboot(RB_AUTOBOOT);
+    fprintf(stderr, "[remote] reboot(2) failed: %s (need CAP_SYS_BOOT?)\n", strerror(errno));
+}
 std::atomic<bool> g_tapDumpRequested{false};
 void onTapSignal(int) { g_tapDumpRequested.store(true); }
 constexpr const char* kDebugTapPath = "/tmp/aloop-tap";
@@ -224,14 +238,16 @@ int main(int argc, char** argv) {
     link.start((double)cfg.sampleRate, cfg.linkEnabled);
     pinLinkThreadsToControlCore(g_controlCore);
 
-    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
+    std::atomic<bool> midiSaidGoodbye{false};
+    bool rebootAsked = false;
+    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); midiSaidGoodbye.store(true, std::memory_order_release); });
 
     aloop::Telemetry telem;
     telem.start(4445, &audio);
 
     aloop::RemoteControl remote;
     if (aloop::remoteToken().off()) fprintf(stderr, "[remote] the token is switched off ([remote] token = is empty in aloop.conf): the reboot and log listener stays closed\n");
-    else remote.start(4446, [] { return aloop::remoteToken().current(); });
+    else remote.start(4446, [] { return aloop::remoteToken().current(); }, [&rebootAsked] { rebootAsked = true; g_run.store(false); });
 
     aloop::MidiClock midiClock;
     midiClock.setLeadMicros(g_midiClockLeadMicros);
@@ -284,6 +300,8 @@ int main(int argc, char** argv) {
     control.onReadable(portal.fd(), [&portal] { portal.serve(); });
     control.onReadable(link.wakeFd(), [&link] { link.applyPending(); });
     control.runWhile(g_run);
+    aloop::remoteMidiQueue().push(nullptr, 0);
+    if (rebootAsked) rebootOnceSaidGoodbye(midiSaidGoodbye);
 
     printf("[aloop] shutting down.\n");
     watchdog.stopCleanly();

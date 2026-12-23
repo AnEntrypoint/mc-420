@@ -190,6 +190,7 @@ constexpr size_t kPanelRadioRoom = 400;
 constexpr size_t kPanelMostQueued = 400;
 constexpr int64_t kHoldShowsAfterMicros = 250000;
 constexpr int64_t kPanelGoodbyeMicros = 40000;
+constexpr int64_t kBleGoodbyeMicros = 1000000;
 constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
 constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
 
@@ -1384,6 +1385,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     for (const int64_t until = monotonicRawMicros() + kPanelGoodbyeMicros; saysGoodbye && monotonicRawMicros() < until;) {
         ble.finishSending(monotonicRawMicros());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ble.partWithKeyboards(monotonicRawMicros());
+    for (const int64_t until = monotonicRawMicros() + kBleGoodbyeMicros; !ble.parted() && monotonicRawMicros() < until;) {
+        pfds.clear();
+        ble.appendPollFds(pfds);
+        poll(pfds.data(), (nfds_t)pfds.size(), 10);
+        ble.service(pfds.data(), pfds.size(), monotonicRawMicros(), bleSink);
     }
 #else
     (void)ps;
