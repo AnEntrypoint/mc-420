@@ -614,7 +614,6 @@ async function checkAndUpdate() {
     const work = path.join(path.dirname(ROOT), '.netboot-update-work');
     fs.rmSync(work, { recursive: true, force: true });
     const binDir = await downloadRunArtifact(run.id, 'aloop-aarch64-musl', path.join(work, 'bin'));
-    const lv2Dir = await downloadRunArtifact(run.id, 'guitar-lofi-fx-lv2', path.join(work, 'lv2'));
     const delayVerbDir = await downloadRunArtifact(run.id, 'delayverb-lv2', path.join(work, 'delayverb'));
     const gitBashCandidates = [
       'C:\\Program Files\\Git\\bin\\bash.exe',
@@ -641,7 +640,7 @@ async function checkAndUpdate() {
     }
     await execFileAsync(bashExe, [buildScript], {
       cwd: path.join(__dirname, '..'),
-      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, LV2_DIR: lv2Dir, DELAYVERB_LV2_DIR: delayVerbDir, RT_BOOT_DIR: rtBootDir, PREBUILT_ROOT: prebuiltRoot, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
+      env: Object.assign({}, process.env, { OUT: ROOT, BOARD: BOARD, ALOOP_BIN: aloopBin, DELAYVERB_LV2_DIR: delayVerbDir, RT_BOOT_DIR: rtBootDir, PREBUILT_ROOT: prebuiltRoot, NETBOOT_SERVER: NETBOOT_SERVER, ALPINE_VERSION: alpineVersion, ALPINE_TARBALL: alpineTarball }),
       timeout: REBUILD_TIMEOUT_MS,
       killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024

@@ -122,8 +122,6 @@ validate_apkovl() {
   else
     echo "  WARN apkovl has NO aloop binary (layout-only build — set ALOOP_BIN)"
   fi
-  echo "$INV" | grep -q 'effects/home/.*\.lv2' && ok "apkovl: home-FX LV2 present" \
-    || echo "  WARN apkovl has NO home-FX LV2 (layout-only build — set LV2_DIR)"
   echo "$INV" | grep -q 'effects/user' && ok "apkovl: /effects/user dir present" \
     || bad "apkovl missing /effects/user (user LV2 drop dir)"
 

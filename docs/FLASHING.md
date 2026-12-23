@@ -58,7 +58,7 @@ Prime additionally needs `e2fsprogs xz-utils util-linux` and real root for
 `losetup`/`mount`):
 
 ```sh
-ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh   # -> aloop-pi4.img
+ALOOP_BIN=build/aloop BOARD=pi4 image/build-image.sh   # -> aloop-pi4.img
 BOARD=pi4 image/validate-image.sh aloop-pi4.img                            # must print "IMAGE VALID"
 ```
 
@@ -67,7 +67,7 @@ Orange Pi Prime builds need the Armbian image for its U-Boot and kernel, passed 
 `OPI_TEST_AUTHORIZED_KEYS` (a public key for root SSH on a test board):
 
 ```sh
-BOARD=opi-prime ARMBIAN_IMAGE=opi.img.xz ALOOP_BIN=build/aloop LV2_DIR=effects/home \
+BOARD=opi-prime ARMBIAN_IMAGE=opi.img.xz ALOOP_BIN=build/aloop \
   OUT=aloop-opi-prime.img image/build-image.sh
 BOARD=opi-prime image/validate-image.sh aloop-opi-prime.img
 ```

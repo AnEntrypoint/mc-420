@@ -29,7 +29,7 @@ netboot root is a plain directory):
 
 ```sh
 image/fetch-rt-boot.sh pi "$PWD/rt-boot"                             # the pinned PREEMPT_RT kernels
-RT_BOOT_DIR="$PWD/rt-boot" ALOOP_BIN=build/aloop LV2_DIR=effects/home image/build-netboot.sh   # -> aloop-netboot/
+RT_BOOT_DIR="$PWD/rt-boot" ALOOP_BIN=build/aloop image/build-netboot.sh   # -> aloop-netboot/
 image/validate-netboot.sh aloop-netboot                              # structural check
 ```
 
@@ -37,7 +37,7 @@ The kernel is always the pinned PREEMPT_RT boot set from its permanent release
 (`kernel/rpi.commit`, tag `rt-boot-pi-<commit12>-<inputs8>`, ADR-121); without
 `RT_BOOT_DIR` the build stops. `STOCK_KERNEL=layout-only` builds a tree on Alpine's
 stock kernel for checking the layout only: it has no PREEMPT_RT and is never played.
-A build with no `ALOOP_BIN`/`LV2_DIR` still produces a valid, bootable layout
+A build with no `ALOOP_BIN`/`DELAYVERB_LV2_DIR` still produces a valid, bootable layout
 (it just warns and has no binary/effects yet) — good for validating the boot path.
 A Pi 5 root boots `kernel_2712.img` and fetches `boot/modloop-rpi-2712`.
 
@@ -94,7 +94,7 @@ with a `NETBOOT_SERVER` that matches the host's IP on the Pi's link (so the bake
 
 ```sh
 # build so the cmdline's HTTP URLs point at THIS host (default 192.168.137.1)
-NETBOOT_SERVER=192.168.137.1 ALOOP_BIN=build/aloop LV2_DIR=effects/home \
+NETBOOT_SERVER=192.168.137.1 ALOOP_BIN=build/aloop \
   OUT=/srv/tftp/aloop-netboot image/build-netboot.sh
 
 sudo image/serve-netboot.sh --iface eth0 --server 192.168.137.1 \
@@ -312,9 +312,9 @@ What it does each poll tick:
    shape as looper's `httpsGet`/`downloadFile`).
 2. Compares its `head_sha` against `.netboot-update-sha` (sibling of
    the netboot root) — matches looper's `.tftp-sha` tracking file.
-3. On a new sha: downloads that run's `aloop-aarch64-musl`, `guitar-lofi-fx-lv2`
+3. On a new sha: downloads that run's `aloop-aarch64-musl`
    and `delayverb-lv2` artifacts, unzips them (PowerShell `Expand-Archive` — no extra
-   dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`LV2_DIR`
+   dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`DELAYVERB_LV2_DIR`
    pointed at them and `OUT` pointed at the live-served root.
 4. Sends `REBOOT:<token>` to `--pi` (`--pi-token device` reads the device's own token over SSH each time,
    because a netbooted device makes a new one at every start: run `npm ci` once in this repository for its SSH client; a token of your own in the served

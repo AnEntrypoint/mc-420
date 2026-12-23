@@ -500,12 +500,6 @@ BOOTDONE
     echo "[boot-tree] WARNING: no ALOOP_BIN — boot tree has no aloop binary"
   fi
   boot_tree_portal "$OVL" "$_work"
-  if [ -n "${LV2_DIR:-}" ] && [ -d "${LV2_DIR}" ]; then
-    find "${LV2_DIR}" -maxdepth 2 -name '*.lv2' ! -name 'aloop.lv2' ! -name 'pitchtracker.lv2' ! -name 'delayverb.lv2' -exec cp -r {} "$OVL/effects/home/" \;
-    echo "[boot-tree] laid in home-FX LV2: $(ls "$OVL/effects/home")"
-  else
-    echo "[boot-tree] WARNING: no LV2_DIR — boot tree has no home-FX effects bundle"
-  fi
   if [ -n "${DELAYVERB_LV2_DIR:-}" ] && [ -d "${DELAYVERB_LV2_DIR}" ]; then
     find "${DELAYVERB_LV2_DIR}" -maxdepth 2 -name 'delayverb.lv2' -exec cp -r {} "$OVL/effects/delayverb/" \;
     echo "[boot-tree] laid in DelayVerb LV2: $(ls "$OVL/effects/delayverb")"

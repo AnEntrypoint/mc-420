@@ -81,7 +81,7 @@
 
 <h3>Locally</h3>
 <p>On a Linux/Alpine host with <code>mtools dosfstools fdisk curl</code>; Orange Pi Prime also needs <code>e2fsprogs xz-utils util-linux</code> and root for <code>losetup</code>/<code>mount</code>:</p>
-<pre>ALOOP_BIN=build/aloop LV2_DIR=effects/home BOARD=pi4 image/build-image.sh
+<pre>ALOOP_BIN=build/aloop BOARD=pi4 image/build-image.sh
 BOARD=pi4 image/validate-image.sh aloop-pi4.img    # must print "IMAGE VALID"</pre>
 <p><code>BOARD</code> defaults to <code>pi4</code>. Then write it exactly as in &ldquo;Flash a raw image&rdquo;.</p>
 
