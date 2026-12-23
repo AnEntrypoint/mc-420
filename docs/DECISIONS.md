@@ -2005,7 +2005,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 - Bluetooth is left alone: only rfkill entries of type `wlan` are blocked and only the Wi-Fi interface's own driver (`brcmfmac`) is unloaded. The Pi's Bluetooth sits on the same chip but has its own power line and UART, so Bluetooth MIDI keeps playing with Wi-Fi off.
 
-**Not measured on hardware.** There is no inline power meter, so efficiency is judged by battery runtime from a full charge and by SoC temperature and clock (`vcgencmd measure_temp`, `measure_clock arm`) with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down, and how long brcmfmac takes to come back after the wake.
+**Not measured on hardware.** There is no inline power meter, so efficiency is judged by battery runtime from a full charge and by SoC temperature and clock (`vcgencmd measure_temp`, `measure_clock arm`) with the radio on and off, Ethernet at 100 Mb/s against gigabit and with the PHY down. Measured on the Pi 4 (archive#pi4-session-wifi-portal-2026-12-23): about 2.9 C cooler with the radio off at the same clock, and the access point is back 8.2 s after the wake.
 
 ## ADR-119 — The initramfs watchdog resets a boot step that stops making progress (2026-12-22, specs/mc-420-better-platform.md item 6)
 
@@ -2307,7 +2307,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Evidence.** In QEMU (order only, the runner's speed varies) the package install reached aloop at 48.4 s (run 51162619463) and the first prebuilt root at 84.9 s (run 51165604821), 42.6 s of it in the modloop service's overlay step, which is why `overlay_size=` is empty. With that and the lean kernel it reaches aloop at 33.2 s with no package installed (run 51175594592). The kernel release falls from 106 to 71 MB and the Pi 3 modloop from 35.7 to 20.1 MB; the generated configs keep every symbol of the audio table and loadable modules fall from 1914 to about 890. About 5.5 s of the 33.2 lie between `/init`'s last line and OpenRC's first, against 1 s after a package install; the cause is not known.
 
-**On the netbooted Pi 4** the first audio block comes 16.5 to 16.6 s after power-on with the prebuilt root, 17.5 s without `aloop_root=`, 17.0 s when the root file is missing (archive#prebuilt-root-pi4-2026-12-23). About 6 s of each is the initramfs looking for boot media, which a netboot does not have. The 5.5 s gap of QEMU is not there: under 1 s.
+**On the netbooted Pi 4** the first audio block comes 16.5 to 16.6 s after the kernel starts with the prebuilt root, 17.5 s without `aloop_root=`, 17.0 s when the root file is missing (archive#prebuilt-root-pi4-2026-12-23). About 6 s of each is the initramfs looking for boot media, which a netboot does not have. The 5.5 s gap of QEMU is not there: under 1 s.
 
 ## ADR-149 — The Pi 4 and Pi 5 images offer a bootloader with a boot watchdog, and flash it only when asked (2026-12-22, specs/mc-420-better-platform.md item 6)
 
