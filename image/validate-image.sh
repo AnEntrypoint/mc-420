@@ -63,7 +63,7 @@ validate_apkovl() {
            etc/init.d/stage-firewall etc/runlevels/default/stage-firewall etc/aloop-stage-firewall.nft \
            etc/init.d/net-idle etc/runlevels/default/net-idle opt/aloop/net-idle.sh \
            etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv \
-           usr/sbin/nft usr/bin/amixer etc/local.d/90-boot-done.start; do
+           usr/sbin/nft usr/bin/amixer usr/bin/chrt etc/local.d/90-boot-done.start; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
   echo "$INV" | grep -q 'etc/init.d/aloop-wdt' && bad "apkovl still carries the busybox aloop-wdt service, which feeds while aloop hangs" || ok "apkovl: no blind watchdog feeder service"
@@ -80,7 +80,7 @@ validate_apkovl() {
   grep -q 'Match LocalAddress 192.168.4.0/24' "$SVC/etc/ssh/sshd_config.d/aloop-debug.conf" 2>/dev/null && ok "sshd refuses logins on the Wi-Fi subnet" || bad "sshd accepts root password logins on the Wi-Fi subnet"
   grep -q 'iifname "wlan0" udp dport 4446 drop' "$SVC/etc/aloop-stage-firewall.nft" 2>/dev/null && grep -q 'iifname "wlan0" tcp dport 22 drop' "$SVC/etc/aloop-stage-firewall.nft" \
     && ok "stage firewall drops SSH and the UDP control port on wlan0" || bad "stage firewall ruleset is missing a wlan0 drop"
-  for _t in usr/sbin/nft usr/bin/amixer; do
+  for _t in usr/sbin/nft usr/bin/amixer usr/bin/chrt; do
     if [ -f "$SVC/$_t" ]; then
       _miss=$(elf_needs_met "$SVC" "$_t") && ok "$_t finds every library it needs in the apkovl" || bad "$_t needs $_miss, which the apkovl lacks"
     fi
@@ -115,12 +115,6 @@ validate_apkovl() {
     else
       note "  (arch check skipped: file(1) unavailable)"
     fi
-    for lib in usr/lib/libasound.so.2 usr/lib/liblilv-0.so.0 usr/lib/libserd-0.so.0 \
-               usr/lib/libsord-0.so.0 usr/lib/libsratom-0.so.0 usr/lib/libzix-0.so.0 \
-               usr/lib/libstdc++.so.6 usr/lib/libgcc_s.so.1; do
-      [ -f "$ARCHTMP/$lib" ] && ok "apkovl: $lib" \
-        || bad "apkovl missing $lib — aloop binary is present but WILL FAIL TO START (no alsa-lib/lilv/libstdc++ on device)"
-    done
     rm -rf "$ARCHTMP"
   else
     echo "  WARN apkovl has NO aloop binary (layout-only build — set ALOOP_BIN)"

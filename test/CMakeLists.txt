@@ -149,6 +149,7 @@ python3 tools/sound-ledger/check.py "$T"
 bash tools/sound-ledger/check-fetch.sh "$T/fetch"
 ]==])
   aloop_check("A release waits for the newest run of every check outside the pipeline" "node tools/ci/check-side-checks.cjs")
+  aloop_check("Every library a program, plugin or library of the image needs is in the image" "sh test/prebuilt-root/libraries.sh")
   aloop_check("Sound starts before networking and sshd in the image" "sh test/sound-first/run.sh")
   aloop_check("The overlay holds every file once, with programs executable" "sh test/pack-apkovl/run.sh")
   aloop_check("Remembered math equals libm and fmod bit for bit" "sh test/remembered-math/run.sh")

@@ -4,7 +4,8 @@ set -eu
 DIR="${1:?usage: validate-netboot.sh <netboot-root-dir>}"
 BOARD="${BOARD:-pi4}"
 FAIL=0
-. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/lib-boot-tree.sh"
+HERE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+. "$HERE_DIR/lib-boot-tree.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/sound-first.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/pack-apkovl.sh"
 note() { echo "[validate-netboot] $*"; }
@@ -114,7 +115,7 @@ if [ -f "$DIR/aloop.apkovl.tar.gz" ]; then
            effects/home effects/user etc/runlevels/default/aloop \
            etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle \
            etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv \
-           etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer; do
+           etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer usr/bin/chrt; do
     echo "$INV" | grep -q "$p" && ok "apkovl: $p" || bad "apkovl missing: $p"
   done
   apkovl_packed_twice "$DIR/aloop.apkovl.tar.gz" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"
