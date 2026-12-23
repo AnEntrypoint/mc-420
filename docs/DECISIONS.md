@@ -2307,7 +2307,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Evidence.** In QEMU (order only, the runner's speed varies) the package install reached aloop at 48.4 s (run 51162619463) and the first prebuilt root at 84.9 s (run 51165604821), 42.6 s of it in the modloop service's overlay step, which is why `overlay_size=` is empty. With that and the lean kernel it reaches aloop at 33.2 s with no package installed (run 51175594592). The kernel release falls from 106 to 71 MB and the Pi 3 modloop from 35.7 to 20.1 MB; the generated configs keep every symbol of the audio table and loadable modules fall from 1914 to about 890. About 5.5 s of the 33.2 lie between `/init`'s last line and OpenRC's first, against 1 s after a package install; the cause is not known.
 
-**Not measured on hardware.** Kernel start to `[boot] first audio block` on the netbooted Pi 4 with the prebuilt root, and with `aloop_root=` removed from the command line (the old boot, 16.3 s in the survey).
+**On the netbooted Pi 4** the first audio block comes 16.5 to 16.6 s after power-on with the prebuilt root, 17.5 s without `aloop_root=`, 17.0 s when the root file is missing (archive#prebuilt-root-pi4-2026-12-23). About 6 s of each is the initramfs looking for boot media, which a netboot does not have. The 5.5 s gap of QEMU is not there: under 1 s.
 
 ## ADR-149 — The Pi 4 and Pi 5 images offer a bootloader with a boot watchdog, and flash it only when asked (2026-12-22, specs/mc-420-better-platform.md item 6)
 

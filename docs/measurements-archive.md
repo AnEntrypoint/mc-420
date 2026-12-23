@@ -2055,6 +2055,20 @@ The 28 xruns came from a target of 129 to 161 frames: only two reads in that hou
 - The onboard audio is already off (no bcm2835 card). The PWR and ACT LEDs are on; their saving needs a power meter, and the PWR light is the only sign of power on a headless box, so they stay. `gpu_mem` stays at the firmware's default: 3.9 GB is free for aloop's pool, and the smaller firmware has no KMS for the HDMI screen.
 - The same 20-minute jam on two builds of 2026-12-22, the afternoon one (before 30620c12, with `rcu_nocb_poll`) and dcb00366 (without it), both at 1500 MHz, 850 mV, 0 xruns: interrupts 10168 to 7594 a second, context switches 19435 to 12752, audio thread 11.2 to 6.8 % of its core, audio core busy 11.0 to 6.7 %, block compute median 14 us and longest 65 us of 1333. Temperature 59.3 C both times.
 
+<a id="prebuilt-root-pi4-2026-12-23"></a>
+## The prebuilt root and trimmed kernel on the netbooted Pi 4, 2026-12-23 (archive#prebuilt-root-pi4-2026-12-23)
+
+Seconds from kernel start to `[boot] first audio block`, 6.12.123-aloop-rt:
+
+| boot | first audio block |
+| --- | ---: |
+| prebuilt root, 6183d2cf, three boots | 16.57, 16.58, 16.58 |
+| prebuilt root, ca66e9d5 | 16.50 |
+| package install, no `aloop_root=` | 17.52 |
+| `aloop-root.sqfs` missing on the server, falls back to the package install | 16.98 |
+
+No failed firmware in dmesg. USB audio, USB MIDI, the access point and Bluetooth (BCM4345C0 patch) work; pairing powers the radio, it scans 30 s and powers off. The status names the served build id and commit. A status query during a 20-loop jam is answered in 0.8 ms median, 6.1 ms at most of 120. With no page open the portal does not wake once in 60 s.
+
 <a id="display-beat-2026-12-23"></a>
 ## Screens that sleep between beats, 2026-12-23 (archive#display-beat-2026-12-23)
 

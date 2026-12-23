@@ -39,12 +39,16 @@ cat > "$NBOVL/etc/init.d/factory-kits" <<'SVC'
 #!/sbin/openrc-run
 name="factory-kits"
 description="fetch the factory drum kits from the netboot server once the sound runs"
-command="/opt/aloop/fetch-factory-kits.sh"
-command_background=true
-pidfile="/run/factory-kits.pid"
-output_log="/var/log/factory-kits.log"
-error_log="/var/log/factory-kits.log"
 depend() { after aloop networking; }
+start() {
+	ebegin "Fetching the factory kits in the background"
+	setsid /opt/aloop/fetch-factory-kits.sh </dev/null >/var/log/factory-kits.log 2>&1 &
+	eend 0
+}
+stop() {
+	pkill -f /opt/aloop/fetch-factory-kits.sh
+	return 0
+}
 SVC
 chmod +x "$NBOVL/etc/init.d/factory-kits"
 ln -sf /etc/init.d/factory-kits "$NBOVL/etc/runlevels/default/factory-kits"
