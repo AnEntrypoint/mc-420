@@ -126,6 +126,9 @@ inline void storeSustainLatch(bool latched) {
 }
 
 enum class FxBank : uint8_t { Dub = 0, Build = 1, Cloud = 2 };
+constexpr int kEffectKeys = 8;
+constexpr int kApcFirstDrumKey = 48;
+constexpr int kNoKeys = -1;
 constexpr int kApcBtnDubFx    = 67;
 constexpr int kApcBtnBuild = 68;
 constexpr int kApcBtnCloud   = 69;
@@ -238,6 +241,9 @@ public:
     enum class Undoable : uint8_t { Nothing, LoopErase, ClearAll, Other, Take };
     Undoable newestUndo(bool withTakes = false) const;
     int finishedTake() const { return m_finishedTake; }
+    int takeToBringBack() const { return m_takeToBringBack; }
+    bool eraseIsNear(int looper) const { return m_eraseIsNear[looper]; }
+    double nextLengthBeats() const { return m_nextLengthBeats; }
     int erasedLooper() const { return m_erasedLoop.looper; }
     int touchedLooper() const { return m_touchedLooper; }
     float allLoopsVolume() const { return m_balance.known() ? m_balance.allLoops : 1.0f; }
@@ -259,8 +265,8 @@ public:
     bool liveEngaged() const { return m_liveEngaged; }
     bool keysMultiMode() const { return m_keysMode == KeysMode::MultiKey; }
 
-    void onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler);
-    void onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler);
+    void onKeybedNoteOn(int note, int vel, ParamStore& ps, Sampler* sampler, class Lv2Host* homeFx = nullptr, unsigned now_ms = 0);
+    void onKeybedNoteOff(int note, ParamStore& ps, Sampler* sampler, class Lv2Host* homeFx = nullptr);
 
     void onSamplerBtn65Press(Sampler* sampler);
     void onSamplerBtn65Release(Sampler* sampler);
@@ -274,8 +280,11 @@ public:
 
     void onClearAll(unsigned now_ms, bool held, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
 
-    void onMicrorepeatOn(int note, ParamStore& ps);
-    void onMicrorepeatOff(int note, ParamStore& ps);
+    static constexpr int kOwnButtonHolds = 128;
+    static constexpr int kStopAllHolds = 129;
+    static constexpr size_t kHolders = 130;
+    void onMicrorepeatOn(int note, ParamStore& ps, int holder = kOwnButtonHolds);
+    void onMicrorepeatOff(int note, ParamStore& ps, int holder = kOwnButtonHolds);
 
     void onShiftPress(ParamStore& ps);
     void onShiftRelease(ParamStore& ps);
@@ -291,8 +300,6 @@ public:
     }
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
-    void onDubFxPress(unsigned now_ms, ParamStore& ps);
-    void onDubFxRelease() { m_dubHeldSince.reset(); }
     void onStationPress(FxBank station, unsigned now_ms, ParamStore& ps);
     void onStationRelease(FxBank station, unsigned now_ms, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void onBigMovesPress() { interruptHolds(-1); holdPage(kBigMovesPage); }
@@ -320,8 +327,14 @@ public:
     void onMapDrum(int drum, int velocity, Sampler* sampler);
     void onMapDrumRelease(int drum, Sampler* sampler);
     void onEffectsPress() { interruptHolds(-1); holdPage(kEffectsPage); m_effectsDown = true; }
-    void onEffectKey(int key, bool down, ParamStore& ps, class Lv2Host* homeFx);
+    void onEffectKey(int key, bool down, ParamStore& ps, class Lv2Host* homeFx, int holder = kOwnButtonHolds);
     void onStageSwitch(int which, ParamStore& ps);
+    static constexpr int kFirstDrumKey = kApcFirstDrumKey;
+    static constexpr int kNoMomentKeys = kNoKeys;
+    void momentKeysOf(int source, int firstKey) { if (source >= 0 && source < kFaderSources) m_firstMomentKey[(size_t)source] = (int8_t)firstKey; }
+    bool stationIsHeld() const { return m_pressedStation.has_value() && !m_stationHeldByRadio; }
+    void onStopAllPress(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    void onStopAllRelease(ParamStore& ps, class Lv2Host* homeFx);
     void onEffectsRelease(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void undoPad(int note, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     void dropRunningTake(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
@@ -363,7 +376,7 @@ public:
     void nextMoveIsFinerBy(uint8_t lowBits) { m_lowBits = lowBits & 127; }
     void faderPlacesAre(int source, const uint8_t* places);
     void onUndo(ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
-    void onStopOrPlay(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    void onStopOrPlay(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio, bool startsAnyPattern = true);
     void onNextStation(unsigned now_ms, ParamStore& ps);
     int secondPageOfTheStation() const;
     void onPunchPress(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
@@ -381,7 +394,7 @@ public:
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void turnDialBy(int dial, int steps, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
-    void onShuffleButtonPress(int note, ParamStore& ps);
+    void onShuffleButtonPress(int note, ParamStore& ps, class LinkBridge* link = nullptr);
     void onShuffleButtonRelease(int note, ParamStore& ps);
     void onInputRoutePadPress(int input, ParamStore& ps);
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
@@ -642,11 +655,15 @@ private:
     void setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     uint32_t m_undoSerial[kUndoKinds] = {};
     uint32_t m_undoCounter = 0;
-    int newestUndoKind(bool withTakes) const;
+    int newestUndoKind(bool withTakes, bool withThrownTakes = true) const;
     void noteUndoable(UndoKind kind) { m_undoSerial[(int)kind] = ++m_undoCounter; }
     void forgetUndo(UndoKind kind) { m_undoSerial[(int)kind] = 0; }
     bool undoValid(UndoKind kind) const;
-    void undoNewest(bool withTakes, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    void undoNewest(bool withThrownTakes, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    void undoNewestOrRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    bool takeRuns() const;
+    bool m_erasedLoopWasATake = false;
+    int m_takeToBringBack = -1;
     bool m_undoAvailable = false;
     void refreshUndoAvailable();
     void forgetUndoForLoad();
@@ -702,7 +719,38 @@ private:
     void clearDrumsKeepingUndo(Sampler* sampler);
     void expireDrumUndo(Sampler* sampler);
 
-    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose };
+    enum class KeyRoute : uint8_t { None, Pattern, Synth, Sampler, DrumRecord, Transpose, Moment };
+    void playMoment(int key, bool down, ParamStore& ps, class Lv2Host* homeFx, int holder);
+    std::bitset<kHolders> m_effectHolders[kEffectKeys];
+    std::bitset<kHolders> m_repeatHolders[5];
+    static constexpr int kMomentKeys = 12;
+    static constexpr unsigned kStillDrummingMs = 500;
+    static constexpr unsigned kDrumsComeFirstMs = 200;
+    static constexpr unsigned kNoSecondThoughtMs = 500;
+    struct PageVisit { int note = -1; bool turned = false; bool playPage = false; bool synthKnobs = false; };
+    void visitBegins(int note, bool playPage, bool synthKnobs) { m_visit = { note, false, playPage, synthKnobs }; }
+    void visitEnds(int note);
+    PageVisit m_visit;
+    struct ModeVisit { bool held = false; bool played = false; PlayMode before = PlayMode::Free; };
+    ModeVisit m_modeVisit;
+    void modeVisitEnds();
+    static constexpr unsigned kEraseShownMs = 500;
+    bool m_eraseIsNear[kLooperCount] = {};
+    double m_nextLengthBeats = 0.0;
+    void followNextLength(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
+    bool isEmptyBeside(int looper) const;
+    bool isMomentKey(int note, unsigned now_ms);
+    void holdStation(FxBank station, int page, unsigned now_ms);
+    std::array<int8_t, kFaderSources> m_firstMomentKey = [] { std::array<int8_t, kFaderSources> keys{}; keys.fill(kFirstDrumKey); return keys; }();
+    int8_t m_momentOfKey[128] = {};
+    int m_stationSource = 0;
+    bool m_stationHeldByRadio = false;
+    unsigned m_stationHeldAtMs = 0;
+    std::optional<unsigned> m_drummedAtMs;
+    bool m_drumsComeFirst = false;
+    bool m_cutByStopAll = false;
+    bool m_stoppedPattern = false;
+    unsigned m_stoppedAtMs = 0;
     KeyRoute m_keyRoute[128] = {};
     void forgetLooperFromPresets(int looper);
     void noteDrumKeyDown(int keyIdx);

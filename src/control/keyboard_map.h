@@ -21,7 +21,6 @@ constexpr uint8_t kMapEffectsHeldNote = 110;
 constexpr uint8_t kMapDropTakeNote = 111;
 constexpr uint8_t kMapEffectKeyFirstNote = 40;
 enum class EffectKey : uint8_t { ThrowReverb, ThrowDelay, Freeze, LowCut, SweepUp, Gate, TapeStop, Cut };
-constexpr int kEffectKeys = 8;
 constexpr uint8_t kMapSwitchFirstNote = 123;
 enum class StageSwitch : uint8_t { FromTheTop, GateMode, Quantise, Input1, Input2 };
 constexpr int kStageSwitches = 5;
