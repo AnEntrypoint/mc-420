@@ -1,6 +1,6 @@
 # SMK-37: one instrument with the MC-420
 
-M-VAVE SMK-37 PRO and ELITE with our own firmware, [smk37-instrument](https://github.com/AnEntrypoint/smk37-instrument). It is an instrument of its own, and linked to an MC-420, by Bluetooth or USB, the same gestures play the MC-420. It is not on a keyboard yet: everything here runs in tests only. Until then use [the firmware that is on it](SMK-37-OTHER-FIRMWARES.md).
+M-VAVE SMK-37 PRO and ELITE with our own firmware, the [SMK-420](https://github.com/AnEntrypoint/SMK-420). It is an instrument of its own, and linked to an MC-420, by Bluetooth or USB, the same gestures play the MC-420. It is not on a keyboard yet: everything here runs in tests only. Until then use [the firmware that is on it](SMK-37-OTHER-FIRMWARES.md).
 
 - **The pads are the 16 loops, always**, in the looper's colours: the MC-420's as soon as it is linked.
 - **BT** switches everything else between the two; it is lit on the MC-420's side. Tap stays, hold visits. Nothing jumps, nothing stops.

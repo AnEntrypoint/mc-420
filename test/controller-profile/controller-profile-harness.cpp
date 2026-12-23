@@ -768,6 +768,16 @@ struct GuardedKeyboard {
     }
 };
 
+static void smk420HasTwoNames() {
+    const ControllerProfile& p = linkedKeyboardProfile();
+    const ControllerProfile* found[kMaxProfilesPerCard];
+    for (const char* name : { "SMK-420", "SMK420", "SMK-420 1A2B", "SMK37 Instrument" }) {
+        expect(&bleProfileFor(name) == &p && blePasskeyByName(name) == 123456, "our keyboard is known over Bluetooth by its new and its old name", 0);
+        expect(profilesForIdentity("1209:0001", name, found, kMaxProfilesPerCard) == 1 && found[0] == &p, "and over USB", 0);
+    }
+    expect(&bleProfileFor("SMK-37 Pro_BLE") != &p, "the factory keyboard stays itself", 0);
+}
+
 static void smk37OpenPadsNeedPressure() {
     const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
     constexpr uint8_t padChannels[3] = { 9, 6, 5 };
@@ -1367,7 +1377,7 @@ int main(int argc, char** argv) {
     everyControllerLetsGo(); everyLightGoesOut();
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk420HasTwoNames(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
