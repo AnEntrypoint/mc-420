@@ -139,7 +139,7 @@ struct SurgeSynth::Impl {
         auto& f = sc.filterunit[0];
         if (layer == 0) {
             switch (d) {
-            case 0: setInt(osc.p[TwistOscillator::twist_engine], zone(v, kEngines)); break;
+            case 0: setInt(osc.p[TwistOscillator::twist_engine], SurgeSynth::engineAt(v)); break;
             case 1: set01(osc.p[TwistOscillator::twist_harmonics], v); break;
             case 2: set01(osc.p[TwistOscillator::twist_timbre], v); break;
             case 3: set01(osc.p[TwistOscillator::twist_morph], v); break;

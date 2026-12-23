@@ -4,6 +4,7 @@
 #include "apc_leds.h"
 #include "controller_profile.h"
 #include "controller_tables.h"
+#include "smk_dee_screen.h"
 
 #include <array>
 #include <climits>
@@ -68,6 +69,8 @@ public:
     bool open() const { return session_ != 0; }
     bool controlsAreOurs() const { return open() && (state_ & kControlsOurs); }
 
+    bool hasScreen() const { return open() && hasScreen_; }
+
     bool receive(const uint8_t* midi, size_t n, int64_t nowMicros, unsigned freshSession) {
         if (n != kKeyboardFrame || midi[n - 1] != 0xF7) return false;
         const uint8_t type = midi[5], *payload = midi + 6;
@@ -77,7 +80,8 @@ public:
             if (!open() || theirs != session_) begin(freshSession);
             heardAtMicros_ = nowMicros;
             announceOwed_ = true;
-            state_ = payload[3];
+            state_ = payload[3] & kControlsOurs;
+            hasScreen_ = payload[3] & kScreen;
             return true;
         }
         if (!open()) return false;
@@ -122,6 +126,17 @@ public:
         return true;
     }
 
+    bool screenDue(int64_t nowMicros) const { return nowMicros >= screen_.nextFrameAtMicros(); }
+    int64_t screenDueAt() const { return screen_.nextFrameAtMicros(); }
+
+    template <class Send>
+    int64_t sendScreen(const SmkDeeView& view, int64_t nowMicros, int64_t intervalMicros, Send&& send) {
+        return screen_.serve(view, controlsAreOurs(), nowMicros, intervalMicros, [&](const uint8_t* midi, size_t n) {
+            send(midi, n);
+            frames_ = (uint8_t)((frames_ + 1) & 127);
+        });
+    }
+
     template <class Send>
     void sayGoodbye(Send&& send) {
         const uint8_t frame[] = { 0xF0, 0x7D, 0x4D, 0x34, 1, kBye, 0xF7 };
@@ -131,7 +146,7 @@ public:
 
 private:
     enum : uint8_t { kAnnounce = 0x01, kPads = 0x02, kBye = 0x0F, kHello = 0x41, kMode = 0x42, kRefresh = 0x45 };
-    enum : uint8_t { kModelPro = 2, kModelElite = 3, kControlsOurs = 1, kLeft = 2, kBlink = 64 };
+    enum : uint8_t { kModelPro = 2, kModelElite = 3, kControlsOurs = 1, kLeft = 2, kScreen = 4, kBlink = 64 };
     static constexpr size_t kKeyboardFrame = 11;
 
     void begin(unsigned freshSession) {
@@ -139,6 +154,7 @@ private:
         session_ = fresh == 0 ? 1 : fresh == session_ ? (fresh % 0x3FFF) + 1 : fresh;
         frames_ = 0;
         known_.fill(false);
+        screen_.forget();
         announceOwed_ = true;
     }
     bool shows(size_t pad, const SmkDeeColours& colours) const { return known_[pad] && shown_[pad] == colours[pad]; }
@@ -147,6 +163,8 @@ private:
     uint8_t state_ = 0;
     uint8_t frames_ = 0;
     bool announceOwed_ = false;
+    bool hasScreen_ = false;
+    SmkDeeScreen screen_;
     int64_t heardAtMicros_ = 0;
     SmkDeeColours shown_{};
     std::array<bool, kSmkDeePads> known_{};

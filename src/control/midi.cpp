@@ -6,9 +6,11 @@
 #include "controller_registry.h"
 #include "passkey_pad.h"
 #include "radio_pad.h"
+#include "../portal/portal_hook.h"
 #include "../portal/portal_surface.h"
 #include "control_bind.h"
 #include "control_file_watch.h"
+#include "control_names.h"
 #include "dial_names.h"
 #include "grid_dispatch.h"
 #include "deliberate_clear.h"
@@ -18,6 +20,7 @@
 #include "looper_commands.h"
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
+#include "receiver_transport.h"
 #include "smk37_link.h"
 #include "smk_dee_link.h"
 
@@ -27,6 +30,7 @@
 #include "telemetry.h"
 #include "../dsp/audio_thread.h"
 #include "../dsp/sampler/sampler.h"
+#include "../dsp/surge_synth.h"
 #include "../link/link_bridge.h"
 
 #include <cstdio>
@@ -184,6 +188,7 @@ constexpr size_t kMidiKeyCount = 512;
 constexpr unsigned kPanelUsbPorts = 8;
 constexpr size_t kPanelRadioRoom = 400;
 constexpr size_t kPanelMostQueued = 400;
+constexpr int64_t kHoldShowsAfterMicros = 250000;
 constexpr int64_t kPanelGoodbyeMicros = 40000;
 constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
 constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
@@ -232,6 +237,72 @@ static void describePanel(smk37_panel_state& s, ApcGrid& grid, ParamStore& ps, A
     else if (t.save.running()) snprintf(s.line, sizeof s.line, "SAVING");
     else if (t.save.state == PerformanceSave::Failed) snprintf(s.line, sizeof s.line, "SAVE FAILED");
     else s.line[0] = 0;
+}
+
+static SmkDeeView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio, const PortalFrame& f, const AudioThread::Telemetry& t, const DeliberateClear& clear, const int* levelSlots) {
+    SmkDeeView v;
+    const bool valid = f.flags & kPortalTimelineValid, hasPhrase = f.flags & kPortalPhraseValid;
+    const double beatNow = valid ? f.anchorBeat + (double)(f.nowUs - f.anchorUs) * f.bpm / 60e6 : 0.0;
+    const bool follows = clockReceiverCount().load(std::memory_order_relaxed) > 0;
+    v.flags = (uint8_t)((valid ? SmkDeeView::kTempoValid : 0) | (f.flags & kPortalLinkSynced ? SmkDeeView::kBeatShared : 0)
+        | (follows ? SmkDeeView::kKoFollows : 0) | (follows && !clockReceiversStopped().load(std::memory_order_relaxed) ? SmkDeeView::kKoRuns : 0));
+    v.bpm = f.bpm;
+    if (hasPhrase) {
+        v.phraseBeats = (int)std::lround(f.phraseBeats);
+        v.phrasePosition = portalWrapped(beatNow - f.phraseStartBeat, f.phraseBeats);
+    }
+    v.save = t.save.running() ? 1 : t.save.state == PerformanceSave::Failed ? 2 : 0;
+    for (int n = 0; n < SmkDeeView::kLoops; n++) {
+        SmkDeeView::Loop& loop = v.loops[(size_t)n];
+        loop.state = grid.looperRecording(n) ? SmkDeeLoop::Records : grid.looperFinishing(n) ? SmkDeeLoop::Finishing
+            : !grid.looperHasContent(n) ? SmkDeeLoop::Empty : grid.looperPlaying(n) ? SmkDeeLoop::Plays : SmkDeeLoop::Muted;
+        loop.volume = levelSlots[n] < 0 ? 127 : sevenBits(ps.getBySlot(levelSlots[n], 1.0f));
+        loop.loudness = (uint8_t)(f.looper[n].level >> 5);
+        if (loop.state == SmkDeeLoop::Records) {
+            loop.position = t.looperRec[n] && valid ? (double)t.looperWriteIdx[n] / activeSampleRate() * f.bpm / 60.0 : 0.0;
+        } else if (loop.state != SmkDeeLoop::Empty && f.looper[n].beatsX64) {
+            loop.beats = f.looper[n].beatsX64 / 64.0;
+            loop.position = portalWrapped(beatNow - f.looper[n].phaseStartX64 / 64.0, loop.beats);
+        }
+    }
+    const int touched = grid.touchedLooper(), page = grid.dialPage();
+    const bool hasPattern = t.patternNotes > 0 || t.patternPoints > 0;
+    for (int dial = 0; dial < kDialsNamed; dial++) {
+        v.values[(size_t)dial] = sevenBits(grid.dialValue(dial, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
+        v.name(dial, dialName(page, dial, hasPattern));
+    }
+    v.values[8] = sevenBits(ps.get("fx/lpslope"));
+    v.values[9] = sevenBits(grid.allLoopsVolume());
+    v.values[10] = touched < 0 ? 0 : v.loops[(size_t)touched].volume;
+    v.name(8, apcShort(kControlChange, kApcPadChannel, kApcLpSlopeCc).c_str());
+    v.name(9, apcShort(kControlChange, kApcPadChannel, kApcAllLoopsVolumeCc).c_str());
+    v.name(10, touched < 0 ? "-" : padNameOnAScreen((uint8_t)kApcLooperNote(touched)).c_str());
+    v.name(SmkDeeView::kDialPageName, dialPageName(page, hasPattern));
+    v.name(SmkDeeView::kSoundName, ("ENGINE " + std::to_string(SurgeSynth::engineAt(grid.synthDial(0, 0)) + 1)).c_str());
+    const ApcGrid::EraseHold erase = grid.eraseHold(nowMs());
+    if (clear.waits()) {
+        const int64_t held = DeliberateClear::kHoldMicros - (clear.dueMicros() - monotonicRawMicros());
+        if (held >= kHoldShowsAfterMicros) {
+            v.hold = SmkDeeHold::ClearsAll;
+            v.heldMicros = held;
+            v.holdNeedsMicros = DeliberateClear::kHoldMicros;
+        }
+    } else if (erase.looper >= 0 && (int64_t)erase.heldMs * 1000 >= kHoldShowsAfterMicros) {
+        v.hold = SmkDeeHold::ErasesLoop;
+        v.heldLoop = (uint8_t)erase.looper;
+        v.heldMicros = (int64_t)erase.heldMs * 1000;
+        v.holdNeedsMicros = (int64_t)erase.needsMs * 1000;
+    }
+    const ApcGrid::Undoable undo = grid.newestUndo();
+    v.undo = undo == ApcGrid::Undoable::LoopErase ? SmkDeeUndo::LoopErase : undo == ApcGrid::Undoable::ClearAll ? SmkDeeUndo::ClearAll
+        : undo == ApcGrid::Undoable::Other ? SmkDeeUndo::Other : SmkDeeUndo::Nothing;
+    if (v.undo == SmkDeeUndo::LoopErase) v.undoLoop = (uint8_t)grid.erasedLooper();
+    return v;
+}
+
+static void namePadsOfBankB(SmkDeeView& v, int page) {
+    for (int pad = 0; pad < kSmk37PadCount; pad++) v.name(SmkDeeView::kFirstPadName + pad, padNameOnAScreen(smkDeeBankBAction(page, smkDeePlaceFromBottomLeft(pad))).c_str());
+    v.name(SmkDeeView::kPadPageName, page == kSmkDeePerform ? "PERFORM" : page == kSmkDeeArrange ? "ARRANGE" : "SOUND");
 }
 
 #ifdef ALOOP_HAVE_ALSA
@@ -810,10 +881,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         grid.forgetFaderPlaces(surface.source);
     };
     int64_t padColoursWakeAt = INT64_MAX;
+    PortalHook sharedFrames;
+    LinkBridge* const session = link;
     auto servePadColours = [&](bool mayHaveChanged) {
         const int64_t at = monotonicMicros();
         if (!mayHaveChanged && at < padColoursWakeAt) return;
         padColoursWakeAt = INT64_MAX;
+        std::unique_ptr<SmkDeeView> view;
         auto serve = [&](auto& surface, size_t room, int64_t roomReturns, auto&& send) {
             SmkDeeLink& link = surface.padColours;
             if (!link.open()) return;
@@ -823,8 +897,25 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 return;
             }
             const SmkDeeColours colours = smkDeeColours(surface.logic->page(), ledShadow, ledShadowValid, surface.guard->twoModes().patternWanted());
-            const bool allSent = link.sendWhatChanged(colours, room, send);
-            padColoursWakeAt = std::min(padColoursWakeAt, at + (allSent ? SmkDeeLink::kSilenceEndsMicros / 3 : roomReturns));
+            bool sentSomething = false;
+            const bool allSent = link.sendWhatChanged(colours, room, [&](const uint8_t* midi, size_t n) {
+                sentSomething = true;
+                send(midi, n);
+            });
+            const bool screenMaySend = allSent && !sentSomething && room >= SmkDeeScreen::kLargestFrame;
+            const int64_t idleUntil = at + (allSent && (screenMaySend || !link.hasScreen()) ? SmkDeeLink::kSilenceEndsMicros / 3 : roomReturns);
+            padColoursWakeAt = std::min(padColoursWakeAt, idleUntil);
+            if (!link.hasScreen() || !screenMaySend) return;
+            if (!link.screenDue(at)) {
+                padColoursWakeAt = std::min(padColoursWakeAt, link.screenDueAt());
+                return;
+            }
+            if (!view) {
+                sharedFrames.readFrom(audio, session, activeSampleRate());
+                view = std::make_unique<SmkDeeView>(screenView(grid, ps, audio, sharedFrames.frame(), telemetryOf(audio), deliberateClear, panelLevelSlots));
+            }
+            namePadsOfBankB(*view, surface.logic->page());
+            padColoursWakeAt = std::min(padColoursWakeAt, link.sendScreen(*view, at, roomReturns, send));
         };
         for (auto& s : surfaces) {
             if (!s->in || !s->out || !s->padColours.open()) continue;

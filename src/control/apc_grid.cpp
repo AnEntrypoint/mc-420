@@ -1416,10 +1416,26 @@ void ApcGrid::refreshUndoAvailable() {
     for (int k = 0; k < kUndoKinds && !m_undoAvailable; k++) m_undoAvailable = undoValid((UndoKind)k);
 }
 
-void ApcGrid::undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+int ApcGrid::newestUndoKind() const {
     int newest = -1;
     for (int k = 0; k < kUndoKinds; k++)
         if (undoValid((UndoKind)k) && (newest < 0 || m_undoSerial[k] > m_undoSerial[newest])) newest = k;
+    return newest;
+}
+
+ApcGrid::Undoable ApcGrid::newestUndo() const {
+    const int newest = newestUndoKind();
+    return newest < 0 ? Undoable::Nothing : newest == (int)UndoKind::LoopErase ? Undoable::LoopErase : newest == (int)UndoKind::ClearAll ? Undoable::ClearAll : Undoable::Other;
+}
+
+ApcGrid::EraseHold ApcGrid::eraseHold(unsigned now_ms) const {
+    for (int looper = 0; looper < kLooperCount; looper++)
+        if (m_looperHeld[looper] && m_looperHoldErasable[looper]) return { looper, now_ms - m_looperHoldStart[looper], m_looperHoldEraseMs[looper] };
+    return {};
+}
+
+void ApcGrid::undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    const int newest = newestUndoKind();
     if (newest < 0) return;
     const UndoKind kind = (UndoKind)newest;
     forgetUndo(kind);

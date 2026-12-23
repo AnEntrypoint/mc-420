@@ -77,6 +77,7 @@ public:
 
     static void setDefaultDial(int layer, int dial, float v01);
     static float defaultDial(int layer, int dial);
+    static int engineAt(float v01) { return v01 <= 0.0f ? 0 : v01 >= 1.0f ? kEngines - 1 : (int)(v01 * (float)kEngines); }
     static const char* dialName(int layer, int dial);
 
     struct Impl;

@@ -94,6 +94,7 @@ This needs our changed SMK-dee on the keyboard. The pads and their banks stay as
 - **Tap BT** to change sides, **hold BT** to visit. On the MC-420's side keys, wheels, pedal, knobs and faders are as above. On the SMK's side they are its own synth.
 - Nothing jumps when you come back: knobs and faders go on from where the sound is.
 - **Tap SHIFT alone** to turn bank B: SHIFT is blue on perform, green-blue on arrange, violet on sound. This works on both sides; fader 4 only on the MC-420's.
+- **Its screen shows the MC-420** once the keyboard's version has it: the loops with their place and loudness, the length of a recording, tempo and beat, names and values of dials and faders, what bank B's pads do, how long to keep holding for an erase, and what undo brings back.
 
 ## Its sequencer beside the loops
 
