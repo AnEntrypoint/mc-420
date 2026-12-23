@@ -80,17 +80,19 @@ inline float softKneeOf(float x) {
 }
 
 struct SoftKneeCounts {
-    uint64_t kneeSamples = 0;
-    uint64_t fullScaleSamples = 0;
+    uint64_t playedSamples = 0;
+    uint64_t aboveKneeSamples = 0;
+    uint64_t wouldClipSamples = 0;
 };
 
 inline void softKneeBlock(float* x, int n, float blockPeak, SoftKneeCounts& counts) {
+    counts.playedSamples += (uint64_t)n;
     if (blockPeak <= kSoftKneeLevel) return;
     for (int i = 0; i < n; i++) {
         const float a = std::fabs(x[i]);
         if (a <= kSoftKneeLevel) continue;
-        counts.kneeSamples++;
-        if (a >= 1.0f) counts.fullScaleSamples++;
+        counts.aboveKneeSamples++;
+        if (a >= 1.0f) counts.wouldClipSamples++;
         x[i] = softKneeOf(x[i]);
     }
 }

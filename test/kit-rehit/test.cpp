@@ -427,7 +427,7 @@ void runGroove(Kit& kit, KitResult& k) {
         aloop::softKneeBlock(block, kBlock, aloop::absPeakBlock(block, kBlock), knee);
     }
     k.grooveAfter = levelOf(master);
-    k.kneeSamples = knee.kneeSamples;
+    k.kneeSamples = knee.aboveKneeSamples;
 }
 
 void printKit(FILE* out, const KitResult& k, bool markdown) {
