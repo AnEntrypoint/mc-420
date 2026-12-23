@@ -177,9 +177,22 @@ struct Netbooted : Machine {
     fs::path folder(const std::string& id) const { return drive / kPerformancesFolder / (".portal-" + id); }
 };
 
+bool driveNames(const fs::path& drive, const std::string& what) {
+    for (const auto& entry : fs::recursive_directory_iterator(drive)) {
+        if (entry.path().filename().string().find(what) != std::string::npos) return true;
+        if (entry.is_regular_file() && textOf(entry.path()).find(what) != std::string::npos) return true;
+    }
+    return false;
+}
+
 void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
-    const std::map<std::string, std::string> sections = { { "latency_trim_samples", "audio" }, { "disable_core3_lv2", "effects" } };
-    const std::string token = "\nid1\tsecret\tPhone\n";
+    const std::map<std::string, std::string> sections = { { "latency_trim_samples", "audio" }, { "disable_core3_lv2", "effects" }, { "token", "remote" }, { "wifi_password", "wifi" } };
+    const std::string browsers = "id1\tbrowserkey\tPhone\n";
+    const auto nothingSecretOn = [&](const Netbooted& m, const std::string& remote) {
+        for (const std::string& what : { std::string("access.conf"), std::string("remote-token"), std::string("browserkey"), remote, std::string("ownerstoken"), std::string("radiokey") })
+            if (what.empty() || driveNames(m.drive, what)) return false;
+        return true;
+    };
     Netbooted m(scratch);
     m.plug(false);
     m.powerOn();
@@ -197,10 +210,26 @@ void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
         check(page.keepsAcrossPower(), "no card, a drive: the page says that changes last");
         check(page.putSettings({ { "latency_trim_samples", "17" }, { "disable_core3_lv2", "1" } }, sections), "no card, a drive: settings are taken");
         page.putMidimap("Some Keys|cc 0 21 cc 0 48 direct\n");
-        page.putAccess(token);
+        page.putAccess(browsers);
+        bool toldKept = true;
+        check(page.makeRemoteToken([&](bool kept) { toldKept = kept; }), "no card, a drive: a new remote token is made");
         finish(jobs);
         remote = page.remoteToken();
+        check(!toldKept, "and the page is told that it lasts only until power-off");
+        check(nothingSecretOn(m, remote), "no paired browser and no remote token is on the drive, by name or by content");
+        check(page.putSettings({ { "token", "ownerstoken" }, { "wifi_password", "radiokey" } }, sections), "a setting that holds a secret is taken");
+        finish(jobs);
+        check(nothingSecretOn(m, remote) && driveNames(m.drive, "latency_trim_samples"), "and stays off the drive, while the other settings are on it");
+        check(textOf(m.places.run + "/aloop-portal/access.conf") == browsers, "until power-off a page server that restarts still knows the browsers");
     }
+    const fs::path mine = m.folder("10000000abcd0123"), others = m.folder("feed");
+    const std::string planted = "0123456789abcdef0123456789abcdef";
+    for (const fs::path& folder : { mine, others }) {
+        put(folder / "access.conf", "id9\tplantedkey\tStranger\n");
+        put(folder / "remote-token", planted + "\n");
+    }
+    put(others / "layouts.json", "theirs");
+    put(mine / "settings.conf", textOf(mine / "settings.conf") + "token\tremote\tplantedowner\t\n");
     check(textOf(m.folder("10000000abcd0123") / "layouts.json") == "first layouts", "a change made before the drive came is written to it when it comes");
     m.powerOn();
     {
@@ -209,9 +238,12 @@ void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
         const auto news = page.followDrive();
         check(news.midimap && news.settings.count("latency_trim_samples") == 1, "power-on: the page server is told what came back from the drive");
         check(m.conf().get("latency_trim_samples") == "17" && !m.conf().has("disable_core3_lv2"), "power-on: the device setting is applied and the test setting is not");
-        check(textOf(m.places.etc + "/aloop-midimap.conf").find("Some Keys") == 0 && page.access() == token && page.layouts() == "first layouts", "power-on: the learned map, the paired browsers and the layouts are back");
-        check(!remote.empty() && page.remoteToken() == remote, "power-on: the remote token is the same one");
+        check(textOf(m.places.etc + "/aloop-midimap.conf").find("Some Keys") == 0 && page.layouts() == "first layouts", "power-on: the learned map and the layouts are back");
+        check(page.access().empty(), "power-on: browsers pair again, and one named on the drive does not get in");
+        check(!page.remoteToken().empty() && page.remoteToken() != remote && page.remoteToken() != planted && !m.conf().has("token"), "power-on: the remote token is a new one, and none is taken from the drive");
         finish(jobs);
+        check(!driveNames(m.drive, "access.conf") && !driveNames(m.drive, "remote-token"), "both files that an earlier version left on the drive are gone, from every board's folder");
+        check(textOf(others / "layouts.json") == "theirs" && textOf(mine / "layouts.json") == "first layouts" && fs::exists(mine / "midimap.conf") && fs::exists(mine / "settings.conf"), "and nothing else is");
     }
     m.powerOn();
     m.plug(false);
@@ -225,14 +257,14 @@ void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
         page.followDrive();
         finish(jobs);
         check(page.layouts() == "newer layouts" && textOf(m.folder("10000000abcd0123") / "layouts.json") == "newer layouts", "a late drive never undoes a change made since the start");
-        check(m.conf().get("latency_trim_samples") == "17" && page.remoteToken() == remote, "and still gives back what was not changed");
+        check(m.conf().get("latency_trim_samples") == "17", "and still gives back what was not changed");
         m.plug(false);
         page.followDrive();
         fs::remove_all(m.folder("10000000abcd0123"));
         m.plug(true);
         page.followDrive();
         finish(jobs);
-        check(textOf(m.folder("10000000abcd0123") / "access.conf") == token, "another drive gets the whole setup");
+        check(textOf(mine / "layouts.json") == "newer layouts" && fs::exists(mine / "midimap.conf") && fs::exists(mine / "settings.conf"), "another drive gets the whole setup");
     }
     m.isDevice("00000000FFFF0001");
     m.powerOn();
@@ -241,8 +273,7 @@ void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
         portal::Documents page(m.places, jobs);
         page.followDrive();
         finish(jobs);
-        check(!m.conf().has("latency_trim_samples") && page.access().empty() && page.remoteToken() != remote, "the same drive in another MC-420 brings it no settings, no paired browser and no token");
-        check(fs::exists(m.folder("00000000ffff0001") / "remote-token"), "that one keeps its own beside them");
+        check(!m.conf().has("latency_trim_samples") && page.layouts().empty(), "the same drive in another MC-420 brings it nothing");
     }
     m.places.bootMedia = { (m.root / "card").string() };
     m.isDevice("20000000ABCD0999");
@@ -252,7 +283,15 @@ void theDriveKeepsTheSetupOfABoardWithoutACard(const fs::path& scratch) {
         portal::Documents page(m.places, jobs);
         page.followDrive();
         page.putLayouts("on the card");
+        page.putAccess(browsers);
+        bool toldKept = false;
+        page.makeRemoteToken([&](bool kept) { toldKept = kept; });
         finish(jobs);
+        const std::string onCard = page.remoteToken();
+        check(toldKept && textOf(m.root / "card/aloop-portal/access.conf") == browsers && textOf(m.root / "card/aloop-portal/remote-token") == onCard + "\n", "a board with a boot card keeps its browsers and its token on the card");
+        m.powerOn();
+        portal::Documents again(m.places, jobs);
+        check(again.access() == browsers && again.remoteToken() == onCard, "and has both after the next power-on");
         check(textOf(m.root / "card/aloop-portal/layouts.json") == "on the card" && !fs::exists(m.folder("20000000abcd0999")), "a board with a boot card keeps everything on the card, as before");
     }
 }

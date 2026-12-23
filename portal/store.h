@@ -5,6 +5,7 @@
 #include "storage/performance_files.h"
 #include "storage/remote_token.h"
 
+#include <glob.h>
 #include <spawn.h>
 #include <sys/eventfd.h>
 #include <sys/stat.h>
@@ -221,6 +222,11 @@ inline bool endsAtPowerOff(const std::string& key) {
     return false;
 }
 
+inline bool holdsASecret(const std::string& key) {
+    for (const char* const word : { "token", "pass", "psk", "secret" }) if (key.find(word) != std::string::npos) return true;
+    return false;
+}
+
 struct Change {
     int id = 0;
     int64_t atUs = 0;
@@ -234,7 +240,7 @@ public:
     static constexpr size_t kLongestHistory = 60;
 
     Documents(const Places& places, Jobs& jobs) : places_(places), jobs_(jobs) {
-        for (const char* const name : kKeptFiles) if (::access(kept(name).c_str(), F_OK) == 0) ours_.insert(name);
+        for (const char* const name : kDriveFiles) if (::access(kept(name).c_str(), F_OK) == 0) ours_.insert(name);
         aloop::readTextFile(kept("settings.conf"), settings_);
         forgetSettingsAPowerOffEnded();
         aloop::readTextFile(kept("access.conf"), access_);
@@ -285,21 +291,23 @@ public:
 
     FromDrive followDrive() {
         FromDrive news;
-        const std::string dir = places_.driveDir();
-        if (dir.empty()) { onDrive_ = false; return news; }
+        if (!places_.driveMounted()) { onDrive_ = false; return news; }
         if (onDrive_) return news;
         onDrive_ = true;
-        for (const std::string name : kKeptFiles) {
+        jobs_.run([drive = places_.drive] { removeSecretsFrom(drive); });
+        const std::string dir = places_.driveDir();
+        if (dir.empty()) return news;
+        for (const std::string name : kDriveFiles) {
             std::string text;
             if (ours_.count(name) || !aloop::readTextFile(dir + "/" + name, text)) {
                 const std::string mine = textNow(name);
-                if (!mine.empty()) keep(name, mine, modeOf(name));
+                if (!mine.empty()) keep(name, mine);
                 continue;
             }
             if (!adopt(name, text, news)) continue;
             ours_.insert(name);
             mkdir((places_.run + "/aloop-portal").c_str(), 0700);
-            writeFileWhole(places_.run + "/aloop-portal/" + name, textNow(name), modeOf(name));
+            writeFileWhole(places_.run + "/aloop-portal/" + name, textNow(name));
         }
         return news;
     }
@@ -385,36 +393,48 @@ public:
     }
 
 private:
-    static constexpr const char* kKeptFiles[] = { "settings.conf", "access.conf", "layouts.json", "midimap.conf", "remote-token" };
+    static constexpr const char* kDriveFiles[] = { "settings.conf", "layouts.json", "midimap.conf" };
+    static constexpr const char* kSecretFiles[] = { "access.conf", "remote-token" };
 
-    static mode_t modeOf(const std::string& name) { return name == "access.conf" || name == "remote-token" ? 0600 : 0644; }
+    static bool goesToTheDrive(const std::string& name) {
+        for (const char* const allowed : kDriveFiles) if (name == allowed) return true;
+        return false;
+    }
+
+    static void removeSecretsFrom(const std::string& drive) {
+        for (const char* const name : kSecretFiles) {
+            glob_t found{};
+            if (glob((drive + "/aloop-performances/.portal-*/" + name).c_str(), 0, nullptr, &found) == 0)
+                for (size_t i = 0; i < found.gl_pathc; i++)
+                    if (unlink(found.gl_pathv[i]) == 0) aloop::syncFolder(std::string(found.gl_pathv[i]).substr(0, std::string(found.gl_pathv[i]).rfind('/')));
+            globfree(&found);
+        }
+    }
+
+    static std::string withoutSecrets(const std::string& settings) {
+        auto rows = overrides(settings);
+        return std::erase_if(rows, [](const auto& row) { return holdsASecret(row.first); }) ? settingsText(rows) : settings;
+    }
 
     std::string textNow(const std::string& name) const {
         if (name == "settings.conf") return settings_;
-        if (name == "access.conf") return access_;
-        if (name == "layouts.json") return layouts_;
-        if (name == "midimap.conf") return midimap_;
-        const std::string token = remoteTokenChoice().kind == aloop::RemoteTokenChoice::Kind::Device ? aloop::readDeviceRemoteToken(runToken()) : std::string();
-        return token.empty() ? token : token + "\n";
+        return name == "layouts.json" ? layouts_ : midimap_;
     }
 
     bool adopt(const std::string& name, const std::string& text, FromDrive& news) {
         if (name == "settings.conf") {
-            if (!writeFileWhole(places_.etc + "/aloop.conf", applied(text, confText()))) return false;
-            settings_ = text;
+            const std::string settings = withoutSecrets(text);
+            if (!writeFileWhole(places_.etc + "/aloop.conf", applied(settings, confText()))) return false;
+            settings_ = settings;
             forgetSettingsAPowerOffEnded();
             publishRadioChoice(places_, settings_);
             news.settings = overrides(settings_);
-        } else if (name == "access.conf") {
-            access_ = text;
         } else if (name == "layouts.json") {
             layouts_ = text;
-        } else if (name == "midimap.conf") {
+        } else {
             if (!writeFileWhole(places_.etc + "/aloop-midimap.conf", text)) return false;
             midimap_ = text;
             news.midimap = true;
-        } else {
-            return remoteTokenChoice().kind == aloop::RemoteTokenChoice::Kind::Device && publishRemoteToken(trimmed(text));
         }
         return true;
     }
@@ -492,11 +512,12 @@ private:
     static void keepWithoutCard(const Places& places, const std::string& name, const std::string& text, mode_t mode, const std::shared_ptr<std::atomic<bool>>& written) {
         mkdir((places.run + "/aloop-portal").c_str(), 0700);
         if (!writeFileWhole(places.run + "/aloop-portal/" + name, text, mode)) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
+        if (!goesToTheDrive(name)) return;
         const std::string dir = places.driveDir();
         if (dir.empty()) { fprintf(stderr, "[portal] no boot card and no USB drive: %s lasts until power off\n", name.c_str()); return; }
         mkdir((places.drive + "/aloop-performances").c_str(), 0755);
         mkdir(dir.c_str(), 0700);
-        const bool ok = writeFileWhole(dir + "/" + name, text, mode, true);
+        const bool ok = writeFileWhole(dir + "/" + name, name == "settings.conf" ? withoutSecrets(text) : text, mode, true);
         if (!ok) fprintf(stderr, "[portal] could not keep %s on the USB drive\n", name.c_str());
         if (written) written->store(ok);
     }
