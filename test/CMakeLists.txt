@@ -135,6 +135,11 @@ PORTAL_DIR=$(mktemp -d /tmp/portal-XXXXXX)
 trap 'rm -rf "$PORTAL_DIR"' EXIT
 sh test/portal/run.sh "$PORTAL_DIR"
 ]==])
+  aloop_check("A browser whose link is lost lets go of what it holds" [==[
+PORTAL_DIR=$(mktemp -d /tmp/portal-link-XXXXXX)
+trap 'rm -rf "$PORTAL_DIR"' EXIT
+sh test/portal/link-lost.sh "$PORTAL_DIR"
+]==])
   aloop_check("Device hot-plug and runtime file changes reach the control thread by inotify" "\"$<TARGET_FILE:control_file_watch>\" \"$T/cfw\"")
   aloop_check("Duplex clock servo holds the round trip flat" "sh test/duplex-drift/run.sh")
   aloop_check("The two-period ring returns to its held round trip after silent USB gaps" "sh test/round-trip-hold/run.sh")

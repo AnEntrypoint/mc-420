@@ -2378,7 +2378,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - A portal control that can lose work acts after a half-second hold with a visible fill: a brushed touch on glass gives no feel of a button. Letting go early, sliding off, a hidden page or a lost connection cancels it. A browser that walks out of range closes nothing, so while it holds something the server waits 3 s for an answer, and 15 s otherwise: a page that only watches survives a weak spot. The instrument's buttons are unchanged. Record keys records from the press: the take is on trial (`src/portal/keys_take.h`), the old sample stays, and only a completed hold lets the take replace it when the finger leaves.
 - Wi-Fi goes off after 300 s without a station or a Link peer (120 s before), and `wifi_always_on` keeps it on.
 
-**Witness.** `test/portal/run.sh` against a simulated instrument, on the server built the way the image builds it; `test/portal/link-lost.mjs` in a network namespace of its own (STOP ALL let go 3.4 s after the link was lost, 15.5 s with one wait for all); `test/net-idle/run.sh`. On the device: docs/PENDING_VALIDATION.md.
+**Witness.** `test/portal/run.sh` against a simulated instrument, on the server built the way the image builds it; `test/portal/link-lost.sh` in a network namespace of its own (STOP ALL let go 3.4 s after the link was lost, 15.5 s with one wait for all); `test/net-idle/run.sh`. On the device: docs/PENDING_VALIDATION.md.
 
 ## ADR-152 — Bluetooth MIDI is a small GATT client inside aloop (2026-12-22)
 
