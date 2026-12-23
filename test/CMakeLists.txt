@@ -324,7 +324,7 @@ done
 tree="$T/before"
 mkdir -p "$tree"
 cp -r src "$tree/src"
-for source in $ALOOP_CLIP_SOURCES; do git show "$ALOOP_CLIP_BASE:$source" > "$tree/$source"; done
+for source in $ALOOP_CLIP_SOURCES; do git show "$ALOOP_FLOAT_CLIPS_BASE:$source" > "$tree/$source"; done
 for side in before after; do
   [ "$side" = before ] || tree=$PWD
   g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I "$tree/src" tools/sampler-kit-chunks/kit_chunks.cpp "$tree/src/storage/performance_store.cpp" "$tree/src/storage/daw_projects.cpp" "$tree/src/dsp/loop_engine.cpp" "$tree/src/dsp/sample_pool.cpp" -lz -o "$T/kit-chunks-$side"
