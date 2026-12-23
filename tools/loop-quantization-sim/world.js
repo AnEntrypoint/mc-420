@@ -36,6 +36,7 @@ const NEAR_CUT_BEATS = 1.0;
 const SCALE = 100;
 const SIM_SAMPLE_RATE = 48000 / SCALE;
 const SIM_MAXLEN = Math.round(MAXLEN / SCALE);
+const SIM_LONGEST_LOOP = Math.round((MAXLEN - 244) / SCALE);
 const kHoldEraseSamples = Math.round((1000 / 1000) * SIM_SAMPLE_RATE);
 const kFinishSettleTimeoutSamples = Math.round((500 / 1000) * SIM_SAMPLE_RATE);
 const kBlockSizeSimSamples = 64 / SCALE;
@@ -54,6 +55,14 @@ function nearestExponentQuantBeats(takeBeats, minBeats = kExponentQuantBeats[0])
     if (best === 0 || Math.abs(takeBeats - q) < Math.abs(takeBeats - best)) best = q;
   }
   return best;
+}
+
+function beatsThatFitALoop(beats, samplesPerBeat, step, listOnly) {
+  const most = (SIM_LONGEST_LOOP + 0.5) / samplesPerBeat;
+  if (beats <= most) return beats;
+  if (!listOnly) return Math.max(step, Math.floor(most / step) * step);
+  while (beats > most && beats > kExponentQuantBeats[0]) beats *= 0.5;
+  return beats;
 }
 
 const kLinkFastestBpm = 999.0;
@@ -306,7 +315,7 @@ function applyRecPlayCycle(w, looper) {
         abandonTake(w, lp);
         return;
       }
-      lenSamples = Math.min(lenSamples, SIM_MAXLEN);
+      lenSamples = Math.min(lenSamples, SIM_LONGEST_LOOP);
       w.masterLenSamples = lenSamples;
       w.masterLooper = looper;
       w.masterArmMs = (lp.recordStartT / SIM_SAMPLE_RATE) * 1000;
@@ -331,7 +340,7 @@ function applyRecPlayCycle(w, looper) {
       }
       if (adoptLinkTempo || legacyPeerGate) {
         const beatSamples = (60.0 / solvedBpm) * SIM_SAMPLE_RATE;
-        w.masterLenSamples = Math.max(1, Math.min(Math.round(solvedBeats * beatSamples), SIM_MAXLEN));
+        w.masterLenSamples = Math.max(1, Math.min(Math.round(solvedBeats * beatSamples), SIM_LONGEST_LOOP));
       }
       if (w.deferBeatsWrite) {
         w.pendingBeats = { bpm: solvedBpm, beats: solvedBeats, atT: w.t + 1 };
@@ -384,7 +393,8 @@ function applyRecPlayCycle(w, looper) {
       if (!legacy && takeLenBeats < 2 * phraseBeats && finalBeats > phraseBeats) finalBeats = phraseBeats;
       if (!legacy && !w.quantAllBeats) finalBeats = nearestExponentQuantBeats(takeLenBeats);
       const beatLenSamplesNow = w.tempoScaleInverted ? oneBeat / tempoScale : oneBeat * tempoScale;
-      const quantized = Math.min(Math.max(finalBeats * beatLenSamplesNow, 1), SIM_MAXLEN);
+      if (!legacy) finalBeats = beatsThatFitALoop(finalBeats, beatLenSamplesNow, anchorGridBeats, !w.quantAllBeats);
+      const quantized = Math.min(Math.max(finalBeats * beatLenSamplesNow, 1), SIM_LONGEST_LOOP);
       lp.ps_finishtarget = quantized;
       lp.ps_finishreq = 1;
       lp.ps_rec = 0;
@@ -516,6 +526,7 @@ function onHoldEraseTick(w, looper) {
 function pollHoldsTick(w) {
   for (let i = 0; i < w.looperCount; i++) {
     const lp = w.loopers[i];
+    if (lp.recording && lp.finishTargetPending <= 0 && lp.dsp.gate > 0.5 && snapshotWriteIdx(w, i) >= SIM_LONGEST_LOOP) applyRecPlayCycle(w, i);
     if (lp.finishTargetPending <= 0) continue;
     const reached = snapshotWriteIdx(w, i) >= lp.finishTargetPending;
     if (reached) {
@@ -740,7 +751,7 @@ module.exports = {
   circularGap, advancePair, makePair,
   createWorld, advance, stepOneSample, PARAM_DEFAULTS, resetParamDefaults,
   onPadPress, onPadRelease, onClearAll, onShiftPress, onShiftRelease,
-  msToSimSamples, SIM_SAMPLE_RATE, SIM_MAXLEN,
+  msToSimSamples, SIM_SAMPLE_RATE, SIM_MAXLEN, SIM_LONGEST_LOOP,
   snapshotWriteIdx, snapshotWrapLen, linkAudioRead, deriveTempoQuant, snapBeatsToPow2,
   nearestExponentQuantBeats, kExponentQuantBeats, toggleQuantAllBeats,
   effSpeedNow, beatsFoldBasis, refreshLinkSnapshot, linkTargetSamplesAt,

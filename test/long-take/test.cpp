@@ -1,0 +1,254 @@
+#include "grid_dispatch.h"
+#include "looper_commands.h"
+#include "../../src/dsp/audio_thread.h"
+#include "../../src/dsp/looper_desk.h"
+#include "../../src/dsp/sample_pool.h"
+#include "../../src/dsp/surge_synth.h"
+#include "../../src/host/lv2_host.h"
+#include "../../src/link/link_bridge.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace aloop;
+
+namespace {
+AudioThread::Telemetry g_seen;
+int failures = 0;
+void check(bool ok, const std::string& what) {
+    std::printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+    if (!ok) failures++;
+}
+}
+
+namespace aloop {
+int activeSampleRate() { return 48000; }
+PerformanceStore* AudioThread::performances() { return nullptr; }
+int AudioThread::blockSizeSamples() const { return 64; }
+AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return g_seen; }
+Sampler* AudioThread::sampler() const { return nullptr; }
+SurgeSynth* AudioThread::synth() const { return nullptr; }
+Lv2Host* AudioThread::homeFx() const { return nullptr; }
+void LinkBridge::imposeTempo(double) {}
+void LinkBridge::resetTempoAuthority() {}
+void LinkBridge::setLocalTransportPlaying(bool) {}
+LinkBridge::BeatNow LinkBridge::beatNow() const { return {}; }
+LinkSnapshot LinkBridge::audioRead() const { return {}; }
+bool PerformanceStore::save(const PerformanceControls&) { return false; }
+void PerformanceStore::refreshList() {}
+bool PerformanceStore::load(int) { return false; }
+bool PerformanceStore::remove(int) { return false; }
+bool PerformanceStore::restoreRemoved() { return false; }
+void PerformanceStore::adopt(const LooperParamSlots&) {}
+void PerformanceStore::acknowledgeFailedLoad() {}
+Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string&) const { return {}; }
+}
+
+namespace {
+constexpr int kN = 64;
+constexpr int kPollEveryBlocks = 5;
+constexpr int kFirstLoopPad = 2;
+constexpr long kSecond = 48000;
+
+struct ZoneUI {
+    std::map<std::string, float*> zones;
+    std::vector<std::string> path;
+    void openVerticalBox(const char* l) { path.push_back(l); }
+    void closeBox() { path.pop_back(); }
+    void put(const char* l, float* z) { zones[path.back() + "/" + l] = z; }
+    void addButton(const char* l, float* z) { put(l, z); }
+    void addCheckButton(const char* l, float* z) { put(l, z); }
+    void addHorizontalSlider(const char* l, float* z, float, float, float, float) { put(l, z); }
+    void addHorizontalBargraph(const char* l, float* z, float, float) { put(l, z); }
+};
+
+float played(long t) {
+    const uint32_t mixed = (uint32_t)(t * 2654435761ull >> 7) ^ (uint32_t)t * 40503u;
+    return 0.6f * ((float)(mixed & 0xffff) / 65536.0f - 0.5f);
+}
+
+struct Box {
+    std::unique_ptr<ParamStore> params = std::make_unique<ParamStore>();
+    std::unique_ptr<ApcGrid> grid;
+    std::unique_ptr<LoopEngine> engine = std::make_unique<LoopEngine>(&samplePool());
+    KeptLoops kept;
+    std::unique_ptr<LooperDesk> desk = std::make_unique<LooperDesk>(&samplePool(), 48000, kept);
+    AudioThread audio;
+    ZoneUI ui;
+    std::vector<float> in = std::vector<float>(kN), sum = std::vector<float>(kN);
+    std::vector<double> phase = std::vector<double>(kN);
+    double ph = 0.0;
+    float masterBefore = 0.0f;
+    long t = 0, block = 0;
+    long armedAt[LoopEngine::kLoopers] = {};
+    bool recBefore[LoopEngine::kLoopers] = {};
+
+    Box() {
+        LooperCommand c;
+        while (looperCommands().pop(c)) {}
+        g_seen = {};
+        ApcGrid::bindAll(*params);
+        grid = std::make_unique<ApcGrid>();
+        engine->buildUserInterface(&ui);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
+            LooperDesk::Zones z;
+            z.rec = zone(lp, "rec");
+            z.finishReq = zone(lp, "finishreq");
+            z.finishTarget = zone(lp, "finishtarget");
+            z.erase = zone(lp, "erase");
+            desk->bind(lp, z);
+        }
+    }
+    unsigned ms() const { return 10000u + (unsigned)(t / 48); }
+    float* zone(int lp, const char* f) { char k[32]; std::snprintf(k, sizeof k, "looper%2d/%s", lp, f); return ui.zones.at(k); }
+    float param(int lp, const char* f) const { char k[32]; std::snprintf(k, sizeof k, "looper%d/%s", lp, f); return params->get(k); }
+    float masterLen() const { return params->get("cmd/master_len"); }
+
+    template <typename Each>
+    void step(Each each) {
+        if (block++ % kPollEveryBlocks == 0)
+            grid->pollHolds(ms(), GridTelemetry{ g_seen.looperWriteIdx, g_seen.looperStateFlags, g_seen.looperWrapLen, 0.0f }, *params, nullptr, &audio);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
+            for (const char* f : { "rec", "finishreq", "finishtarget", "erase" }) *zone(lp, f) = 0.0f;
+            *zone(lp, "play") = param(lp, "play");
+            *zone(lp, "latencybias") = param(lp, "latencybias");
+        }
+        desk->beginBlock(*engine, kN, looperCommands());
+        const float master = masterLen();
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
+            const bool rec = *zone(lp, "rec") > 0.5f;
+            if (rec && !recBefore[lp]) armedAt[lp] = t;
+            recBefore[lp] = rec;
+        }
+        if (master <= 0.0f) ph = 0.0;
+        else if (masterBefore <= 0.0f) ph = std::fmod((double)(t - armedAt[(int)params->get("cmd/master_looper")]), (double)master);
+        masterBefore = master;
+        for (int i = 0; i < kN; i++) {
+            in[(size_t)i] = played(t + i);
+            phase[(size_t)i] = ph;
+            if (master > 0.0f && (ph += 1.0) >= master) ph -= master;
+        }
+        desk->adoptRestores(*engine, phase[0]);
+        const LoopEngine::Inputs li{ in.data(), phase.data(), desk->clearAll(), 1.0f, 1.0f, master, 0.0f, params->get("cmd/recorded_beats"), 0.0f };
+        engine->compute(kN, li, sum.data(), nullptr);
+        desk->noteMasterPhase(phase[kN - 1]);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
+            g_seen.looperWriteIdx[lp] = *zone(lp, "writeidx");
+            g_seen.looperStateFlags[lp] = *zone(lp, "stateflagsdiag");
+            g_seen.looperWrapLen[lp] = *zone(lp, "wraplen");
+        }
+        for (int i = 0; i < kN; i++) each(t + i, sum[(size_t)i]);
+        t += kN;
+    }
+    void run(double seconds) { for (const long end = t + (long)(seconds * kSecond); t < end;) step([](long, float) {}); }
+    void press(int note) {
+        grid->onPadPress(note, ms(), *params, nullptr, &audio);
+        run(0.04);
+        grid->onPadRelease(note, ms(), *params, nullptr, &audio);
+    }
+    void loopPad(int lp) { press(kFirstLoopPad + lp); }
+    void holdToErase(int lp) {
+        grid->onPadPress(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
+        run(1.2);
+        grid->onPadRelease(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
+        run(0.5);
+    }
+    bool recording(int lp) const { return engine->takeState(lp) == LoopEngine::TakeState::Recording; }
+    double length(int lp) { return *zone(lp, "wraplen"); }
+
+    double worstAgainstWhatWasPlayed(int lp, double seconds) {
+        const double len = length(lp);
+        const double bias = param(lp, "latencybias");
+        double worst = 0.0;
+        for (const long end = t + (long)(seconds * kSecond); t < end;)
+            step([&](long at, float out) {
+                const double into = std::fmod((double)(at - armedAt[lp]) + bias, len);
+                if (into > LoopEngine::kSeam) worst = std::max(worst, (double)std::fabs(out - played(armedAt[lp] + (long)into)));
+            });
+        return worst;
+    }
+};
+
+void aTakeLeftRunning() {
+    Box box;
+    box.loopPad(0);
+    box.run(59.0);
+    check(box.recording(0), "a first take still records after 59 s");
+    box.run(2.0);
+    check(!box.recording(0) && box.param(0, "play") > 0.5f, "left running, it closes itself after a minute and plays");
+    check(box.length(0) == (double)LoopEngine::kLongestLoop && box.masterLen() == (float)LoopEngine::kLongestLoop, "the loop is the whole minute");
+    const double worst = box.worstAgainstWhatWasPlayed(0, 61.0);
+    char text[96];
+    std::snprintf(text, sizeof text, "a whole turn is what was played, off by %.6f at most", worst);
+    check(worst < 1e-4, text);
+    box.holdToErase(0);
+    box.loopPad(0);
+    box.run(0.5);
+    check(box.recording(0) && box.param(0, "play") < 0.5f, "a new take after it is not closed by the old take's length");
+    box.run(5.5);
+    box.loopPad(0);
+    box.run(0.5);
+    check(std::fabs(box.length(0) - 6.08 * kSecond) < 0.05 * kSecond && box.masterLen() == (float)box.length(0), "and keeps its own length");
+}
+
+void aTakeOverAnErasedOne() {
+    Box box;
+    box.loopPad(0);
+    box.run(4.0);
+    box.loopPad(0);
+    box.run(1.0);
+    const double before = box.length(0);
+    box.holdToErase(0);
+    check(box.masterLen() == 0.0f, "erasing the only loop ends its length");
+    box.loopPad(0);
+    box.run(9.0);
+    box.loopPad(0);
+    box.run(0.5);
+    check(box.length(0) > before + 4.0 * kSecond && box.worstAgainstWhatWasPlayed(0, 10.0) < 1e-4, "the next first take is kept whole");
+}
+
+void aLaterTakeNearTheLimit() {
+    Box box;
+    box.press(kApcQuantModePadNote);
+    box.loopPad(0);
+    box.run(3.96);
+    box.loopPad(0);
+    box.run(1.0);
+    box.loopPad(1);
+    box.run(58.5);
+    box.loopPad(1);
+    box.run(3.0);
+    const double phrases = box.length(1) / box.masterLen();
+    char text[96];
+    std::snprintf(text, sizeof text, "58.5 s over a 4 s loop with all beats ends as %.4f whole loops", phrases);
+    check(!box.recording(1) && phrases > 13.0 && std::fabs(phrases - std::round(phrases)) < 1e-3, text);
+    box.loopPad(2);
+    box.run(62.0);
+    check(!box.recording(2) && box.length(2) <= (double)LoopEngine::kLongestLoop && box.param(2, "play") > 0.5f, "a later take left running closes itself on the grid");
+}
+
+void aTargetBeyondTheBuffer() {
+    Box box;
+    pushLooperCommand(LooperCommand::Kind::Arm, 0);
+    box.run(60.5);
+    pushLooperCommand(LooperCommand::Kind::Finish, 0, (float)LoopEngine::kMaxLen);
+    box.run(0.1);
+    check(!box.recording(0) && box.engine->takeState(0) == LoopEngine::TakeState::Settled, "a finish beyond the buffer still ends the take");
+}
+}
+
+int main() {
+    unsetenv("ALOOP_SHARED_POOL");
+    samplePoolConfigure(128u * 1024u * 1024u);
+    aTakeLeftRunning();
+    aTakeOverAnErasedOne();
+    aLaterTakeNearTheLimit();
+    aTargetBeyondTheBuffer();
+    std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
+    return failures ? 1 : 0;
+}

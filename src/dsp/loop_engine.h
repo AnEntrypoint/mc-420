@@ -13,6 +13,7 @@ public:
     static constexpr int kLoopers = 20;
     static constexpr int kMaxLen = 48000 * 60;
     static constexpr int kSeam = 240;
+    static constexpr int kLongestLoop = kMaxLen - kSeam - 4;
     static constexpr int kSteadyBlock = 128;
     static constexpr double kStopFadeStep = 1.0 / kSeam;
     static constexpr int kMaxBlock = 4096;

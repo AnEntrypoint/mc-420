@@ -368,6 +368,9 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops" "sh tools/loop-engine-parity/run.sh")
   aloop_check("No loop slips when the master phase steps back or time is lost" "sh test/loop-slip/run.sh")
   aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
+  aloop_cxx(long_take "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/long-take/test.cpp src/control/apc_grid.cpp src/dsp/loop_engine.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
+  aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one" "\"$<TARGET_FILE:long_take>\"")
+  aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
   aloop_check("Loop engine instructions per 64-frame block before and after; the output is bit-identical while no volume moves" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
   aloop_check("Smoketest" [==[

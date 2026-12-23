@@ -14,8 +14,11 @@
 #include <cmath>
 #include <array>
 #include <algorithm>
+#include <utility>
 
 namespace aloop {
+
+static_assert(kMaxLoopSamples == LoopEngine::kLongestLoop, "the grid asks for no loop the engine cannot hold with its seam");
 
 enum class LooperField : uint8_t { Rec, Play, Erase, FinishReq, FinishTarget, LatencyBias, SidechainSrc, HasContent };
 constexpr int kLooperFieldCount = 8;
@@ -236,6 +239,14 @@ static double nearestExponentQuantBeats(double takeBeats, double minBeats = kExp
     return best;
 }
 
+static double beatsThatFitALoop(double beats, double samplesPerBeat, double step, bool listOnly) {
+    const double most = ((double)kMaxLoopSamples + 0.5) / samplesPerBeat;
+    if (beats <= most) return beats;
+    if (!listOnly) return std::max(step, std::floor(most / step) * step);
+    while (beats > most && beats > kExponentQuantBeats[0]) beats *= 0.5;
+    return beats;
+}
+
 static TempoSolveResult deriveTempoQuant(double seconds, bool powersOfTwoOnly, double anchorBpm = 120.0) {
     const double anchor = (anchorBpm > 1.0) ? anchorBpm : 120.0;
     if (seconds <= 0.0) return {120.0, 16.0};
@@ -377,6 +388,17 @@ void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*) {
     m_looperPauseOthersOnFinish[looper] = false;
 }
 
+void ApcGrid::closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    constexpr int kFinishing = 2, kRecordingNow = 8;
+    if (!audio || !m_looperRecording[looper] || m_looperFinishTargetPending[looper] > 0.0f) return;
+    if (((int)telemetry.looperStateFlags[looper] & (kFinishing | kRecordingNow)) != kRecordingNow) return;
+    if (telemetry.looperWriteIdx[looper] < (float)kMaxLoopSamples) return;
+    fprintf(stderr, "[diag-quant] looper=%d reached the longest loop: the take closes itself and plays\n", looper);
+    const int64_t pressBefore = std::exchange(currentPressMicros(), 0);
+    applyRecPlayCycle(looper, now_ms, ps, link, audio);
+    currentPressMicros() = pressBefore;
+}
+
 void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     if (m_looperRecording[looper]) {
         if (m_looperFinishTargetPending[looper] > 0.0f) return;
@@ -442,6 +464,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 const double sessionBeats = recordedSeconds * sessionBpm / 60.0;
                 solved.beats = m_quantAllBeats ? std::max(1.0, std::floor(sessionBeats + 0.5))
                                                : nearestExponentQuantBeats(sessionBeats, 1.0);
+                solved.beats = beatsThatFitALoop(solved.beats, 60.0 / sessionBpm * activeSampleRate(), 1.0, !m_quantAllBeats);
                 m_masterLenSamples = (long)(solved.beats * 60.0 / sessionBpm * activeSampleRate() + 0.5);
                 if (m_masterLenSamples > kMaxLoopSamples) m_masterLenSamples = kMaxLoopSamples;
             }
@@ -496,6 +519,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             if (takeLenBeats < 2.0 * phraseBeats && finalBeats > phraseBeats) finalBeats = phraseBeats;
             if (!m_quantAllBeats) finalBeats = nearestExponentQuantBeats(takeLenBeats);
             double beatLenSamplesNow = oneBeatSamples * tempoScale;
+            finalBeats = beatsThatFitALoop(finalBeats, beatLenSamplesNow, anchorGridBeats, !m_quantAllBeats);
             const double quantized = std::clamp(finalBeats * beatLenSamplesNow, 64.0, (double)kMaxLoopSamples);
             fprintf(stderr, "[diag-quant] looper=%d TAKE raw=%ld tempoScale=%.4f recBpm=%.1f curBpm=%.1f masterLen=%ld recBeats=%.3f oneBeat=%.1f takeBeats=%.4f anchor=%.3f phrase=%.3f past=%.3f future=%.3f over=%.3f tol=%.3f finalBeats=%.3f quantized=%.4f\n",
                     looper, rawSamples, tempoScale,
@@ -644,6 +668,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         }
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
+        closeTakeAtTheLongestLoop(looper, now_ms, telemetry, ps, link, audio);
         if (m_looperFinishTargetPending[looper] <= 0.0f) continue;
         const bool reached = audio
             ? (double)telemetry.looperWriteIdx[looper] >= (double)m_looperFinishTargetPending[looper]

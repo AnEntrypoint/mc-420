@@ -37,7 +37,7 @@ constexpr int kTransposeVoices = 6;
 constexpr unsigned kHoldEraseMs = 1000;
 constexpr unsigned kRadioHoldEraseMs = 1600;
 constexpr int kBlockSize  = 64;
-constexpr int kMaxLoopSamples = 48000 * 60;
+constexpr int kMaxLoopSamples = 48000 * 60 - 244;
 constexpr int kApcBtnShift = 0x62;
 constexpr int kApcBtnRec = 0x5D;
 constexpr int kApcReceiverTransportNote = 87;
@@ -368,6 +368,7 @@ public:
 private:
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
     void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
+    void closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, AudioThread* audio);
     void onSynthGesture(ParamStore& ps);
     void loadSynthDialDefaults();
     SoundBank activeSoundBank() const;

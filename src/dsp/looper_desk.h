@@ -129,7 +129,7 @@ private:
         case LooperCommand::Kind::Finish:
             m_rec[lp] = false;
             m_finishBlocks[lp] = kFinishBlocks;
-            m_finishTarget[lp] = c.target;
+            m_finishTarget[lp] = std::min(c.target, (float)LoopEngine::kLongestLoop);
             touched[lp] = true;
             break;
         case LooperCommand::Kind::Erase:
