@@ -70,6 +70,12 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       expect('a step that hangs ends at its limit and the next one runs', r.state('firewall').state === 'NOT_MEASURED' && /limit/.test(r.state('firewall').why) && r.state('irq').state === 'PASS', r.bench.results);
       expect('a play step cut by its limit leaves nothing behind', r.state('display-playing').state === 'NOT_MEASURED' && untouched() && code === EXIT.good, [code, pi.status()]);
     },
+    async newImage() {
+      pi.levelsKnown = false;
+      const r = await run('boot,irq');
+      const code = await r.going;
+      expect('a restart into the first image that tells its input levels is not a change of them', code === EXIT.good && r.state('boot').state === 'PASS' && r.state('irq').state === 'PASS' && untouched(), [code, r.bench.results, r.bench.notPutBack]);
+    },
     async othersLoops() {
       pi.loops.set(7, 40);
       const r = await run('irq,first-loop,crash');

@@ -140,6 +140,7 @@ class BorrowedRig {
   async stopClockPlayer() {
     const noisy = await clockPlayerStill(this.host, { given: () => this.hands });
     if (noisy) throw Object.assign(new Error(noisy), { exitCode: INPUT_NOT_QUIET });
+    await this.connectAgain();
     console.log('the EP-40 is held stopped until its start/stop pad is pressed or aloop starts again');
   }
 
