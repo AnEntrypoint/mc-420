@@ -14,9 +14,10 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 
 | stage | workload | instructions per block | share of 1.3 M |
 | --- | --- | ---: | ---: |
-| `lofi/controls` | `LofiChain`, saw plus noise, every control at 0.5 | 23.0 k | 2 % |
-| `lofi/idle` | `LofiChain`, silent input, every effect at its default (off) | 1.2 k | < 1 % |
-| `lofi/sound` | `LofiChain`, saw plus noise, every effect off | 1.2 k | < 1 % |
+| `build/controls` | `BuildStation`, saw plus noise, every effect up | 35.1 k | 3 % |
+| `build/idle`, `build/sound` | `BuildStation` at rest | 0.04 k | < 1 % |
+| `cloud/controls` | `CloudStation`, saw plus noise, every dial up, 16 grains | 28.4 k | 2 % |
+| `cloud/idle`, `cloud/sound` | `CloudStation` at rest: it keeps the last 2.7 s | 1.0 k | < 1 % |
 | `loops/busy` | twenty loops with mutes, erases, re-records, tempo and speed changes | 79.5 k | 6 % |
 | `loops/shuffle` | twenty loops with shuffle | 67.4 k | 5 % |
 | `loops/steady` | twenty loops playing | 63.2 k | 5 % |
@@ -53,7 +54,7 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 
 How each row is counted:
 
-- `LofiChain` (the guitar lofi chain that runs in place of `guitar_lofi_fx.lv2`), `PreStage` and `PostStage` (`src/dsp/lofi_chain.h`, `pre_stage.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (the lofi chain in place on the dry input, the pre stage, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
+- `BuildStation`, `CloudStation`, `PreStage` and `PostStage` (`src/dsp/build_station.h`, `cloud_station.h`, `pre_stage.h`, `post_stage.h`): `tools/efficiency/stages-bench.cpp` chains them per block as `audio_thread.cpp` does (the lofi chain in place on the dry input, the pre stage, the post stage fed from the pre stage's outputs, beat gate phases every block), 750 blocks, each stage collected between callgrind client requests around its own call. The output column holds a hash of every output sample of all three. The pre stage holds the pitch tracker, the SOLAD shifter, the formant shifter and the voices.
 - Loop engine: `tools/efficiency/loops-bench.cpp` with twenty loops; the count of 3000 blocks minus the count of 1000, so start-up and the first recordings fall out. The output column is the bench's hash of every output sample, solo and meter.
 - Sampler: `tools/efficiency/sampler-bench.cpp`, 1500 blocks after 200 warm-up blocks, collected between client requests around `Sampler::renderInto`.
 - `delayverb.lv2`: the shipped bundle through `tools/efficiency/arm/lv2-run.c`, 2000 blocks minus 1000.
@@ -135,7 +136,7 @@ Pitch tracker, `tick` and `autocorr` together (they were 20.5 % of that thread):
 
 Left alone, with the reason:
 
-- Skipping the guitar lofi chain while every effect is off: `LofiChain`, which replaced `guitar_lofi_fx.lv2`, costs 1.2 k instructions per block then (`lofi/idle`, `lofi/sound`) against 23.0 k with every control at 0.5, so little is left to skip.
+- The pedal chain (`LofiChain`) is gone since ADR-166; BUILD and CLOUD took its place.
 - Image services: the only loop is `autoap`, five or six short processes every 15 s (60 s on the Orange Pi). sshd, dnsmasq and hostapd sleep on their sockets.
 
 Open: the ratio of 0.7 instructions per cycle and the boot order still need one reading on a board.

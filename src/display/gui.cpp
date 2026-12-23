@@ -207,7 +207,7 @@ PanelLook panelLook(const DisplayStatus& s) {
 
 void drawPanel(const DisplayStatus& s, const PanelLook& l, Canvas& c) {
     c.fill(kPanelX, kGridY, kPanelW, 110, kBlack);
-    static const char* const kBanks[3] = {"DUB", "GUITAR", "LOFI"};
+    static const char* const kBanks[3] = {"DUB", "BUILD", "CLOUD"};
     for (int b = 0; b < 3; b++) chip(c, kPanelX, kGridY + b * 12, kPanelW, kBanks[b], s.fxBank == b, kCyan);
     const int cw = (kPanelW - 2) / 2, x2 = kPanelX + cw + 2;
     int y = kGridY + 40;

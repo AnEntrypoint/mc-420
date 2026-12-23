@@ -48,9 +48,9 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcLiveLedNote: return "live pitch engage";
     case kApcBtnSampleRec: return "sample rec";
     case kApcBtnDrumRec: return "drum rec";
-    case kApcBtnDubFx: return "Dub FX bank";
-    case kApcBtnGuitarFx: return "Guitar FX bank";
-    case kApcBtnLofiFx: return "LofiFx / granulator";
+    case kApcBtnDubFx: return "station DUB";
+    case kApcBtnBuild: return "station BUILD";
+    case kApcBtnCloud: return "station CLOUD (SHIFT: synth)";
     case kApcBtnHalfSpeed: return "half speed";
     case kApcBtnDoubleSpeed: return "double speed";
     case kApcBtnStopAllNote: return "stop all";
@@ -79,7 +79,7 @@ inline Category apcCategory(uint8_t type, uint8_t ch, uint8_t d1) {
         return Category::Grid;
     }
     if (d1 == kApcBtnShift || d1 == kApcLiveLedNote) return Category::Modifier;
-    if (d1 == kApcBtnDubFx || d1 == kApcBtnGuitarFx || d1 == kApcBtnLofiFx) return Category::FxBank;
+    if (d1 == kApcBtnDubFx || d1 == kApcBtnBuild || d1 == kApcBtnCloud) return Category::FxBank;
     if ((d1 >= 82 && d1 <= 86) || d1 == kApcBtnHalfSpeed || d1 == kApcBtnDoubleSpeed) return Category::Repeat;
     return Category::Transport;
 }

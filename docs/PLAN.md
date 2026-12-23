@@ -50,7 +50,7 @@ landed. In roughly chronological order (see `git log` for exact commits):
 - A 6-voice polyphonic pitch-lock engine (`multitranspose.dsp`) with
   pitch-synchronous shift windows and round-robin voice stealing.
 - Continuous USB-drive ring recording of the fully-effected mix.
-- A 3-bank FX control surface (dub / guitar / lofi) with per-bank knob
+- Three stations under one knob row (DUB, BUILD, CLOUD) with per-bank knob
   targets.
 - A 4-patch granulator (Glass/Cloud/Chop/Shatter) blended as a
   convex morph, with velocity-sensitive grain density and a grain

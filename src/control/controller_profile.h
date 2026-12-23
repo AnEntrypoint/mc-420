@@ -34,6 +34,7 @@ constexpr uint8_t kApcStationDialTurnFirstCc = 70;
 constexpr uint8_t kApcHoldPageFirstNote = 100;
 constexpr uint8_t kApcHoldPageLastNote = 107;
 constexpr uint8_t kApcHoldStationNote = 108;
+constexpr uint8_t kApcHoldBigMovesNote = 109;
 constexpr uint8_t kApcPlayedDialTurnFirstCc = 102;
 constexpr uint8_t kApcPlayedDialFineFirstCc = 110;
 constexpr uint8_t kApcStationDialFineFirstCc = 118;

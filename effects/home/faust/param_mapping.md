@@ -9,7 +9,7 @@ same labels as `hslider`/`checkbox`/`nentry` UI controls so `targetToZone`
 control-plane mapping: `src/control/midi.cpp` (the flat `config/controls.conf`
 bindings and the eight intercepted fx-knob CCs) and `src/control/apc_grid.cpp`
 (`ApcGrid::onFxKnobCC`, `applyFormantCC`, and the `k*Targets` bank tables). On the
-Dub page the knob CCs feed the zones below; on the Guitar and LofiFx pages the same
+Dub page the knob CCs feed the zones below; on the BUILD and CLOUD pages the same
 CCs feed different targets (see `docs/COMMAND-SURFACE.md`).
 
 | Knob | MIDI source | Normalization (C++) | Chain param |

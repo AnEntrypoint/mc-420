@@ -337,7 +337,7 @@ inline Panel launchkeyMk2FullPanel() {
         b.port(0).keys(0, 6, 14, 0, "keys + wheels");
         views.push_back(View{ titles[page - 1], page, b.take() });
     }
-    return Panel{ views, "InControl mode is entered at open on port 1. The upper round button steps through the three pad pages; a pad held across a page change still releases what it pressed, so Guitar or a looper can be held while paging. Fader buttons are the APC track buttons and stay put on every page. The 25-key model has no faders or fader buttons: the fader-button functions are also on page 2 and the transport, but FX slot 7 and LP slope need the faders." };
+    return Panel{ views, "InControl mode is entered at open on port 1. The upper round button steps through the three pad pages; a pad held across a page change still releases what it pressed, so BUILD or a looper can be held while paging. Fader buttons are the APC track buttons and stay put on every page. The 25-key model has no faders or fader buttons: the fader-button functions are also on page 2 and the transport, but FX slot 7 and LP slope need the faders." };
 }
 
 inline Panel launchControl3Panel(bool xl) {

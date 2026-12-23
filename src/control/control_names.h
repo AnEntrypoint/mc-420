@@ -50,8 +50,8 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
     case kApcBtnSampleRec: return "SMP";
     case kApcBtnDrumRec: return "DRM";
     case kApcBtnDubFx: return "DUB";
-    case kApcBtnGuitarFx: return "GTR";
-    case kApcBtnLofiFx: return "LOFI";
+    case kApcBtnBuild: return "BUILD";
+    case kApcBtnCloud: return "CLOUD";
     case kApcBtnHalfSpeed: return "1/2x";
     case kApcBtnDoubleSpeed: return "2x";
     case kApcBtnStopAllNote: return "STOP";

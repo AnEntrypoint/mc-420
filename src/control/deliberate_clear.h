@@ -83,7 +83,7 @@ private:
     bool clears_ = true;
     static bool canBeAimedAt(const MidiMsg& m) {
         if (dialTurnOf(m).set != DialSet::None) return true;
-        return isNoteType(m.type) && (m.d1 == kApcBtnDubFx || m.d1 == kApcBtnGuitarFx || m.d1 == kApcBtnLofiFx || m.d1 == kApcBtnStopAllNote || m.d1 == kApcStopOrPlayNote || m.d1 == kApcTapTempoNote);
+        return isNoteType(m.type) && (m.d1 == kApcBtnDubFx || m.d1 == kApcBtnBuild || m.d1 == kApcBtnCloud || m.d1 == kApcBtnStopAllNote || m.d1 == kApcStopOrPlayNote || m.d1 == kApcTapTempoNote);
     }
 
     bool down_ = false;

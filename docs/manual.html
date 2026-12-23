@@ -62,33 +62,34 @@
   <b>Empty loop:</b> press = ARM. Press again = FINISH. The take closes at its snapped length, and presses are ignored until then.<br>
   <b>Loop with content:</b> release toggles pause and play. Press does nothing. <b>Hold 1 s</b> erases it. Erasing the last loop resets the phrase length.<br>
   <b>Presets:</b> tap applies a set (yellow = saved). Hold 1 s saves the loops playing now. Erasing a loop removes it from presets.<br>
-  <b>Guitar [68] held + loop:</b> toggles it as sidechain source. Other loops duck with its level.<br>
+  <b>Build [68] held + loop:</b> toggles it as sidechain source. Other loops duck with its level.<br>
   <b>Shuffle pads [15] [23] [31] [39]:</b> tap = shuffle mode 1&ndash;4, tap again to clear. With <b>Gate [7]</b> held = gate mode. They also show the 16-beat phrase: dark idle, green while any loop plays, yellow for passed quarters, red for now.
 </div>
 
 <h2>2 &middot; Banks and knobs</h2>
-<p><span class="key">[67] Dub fx, [68] Guitar fx, [69] Lofi fx</span> select the bank. Knobs k1&ndash;k8 send CC 48, 49, 50, 51, 54, 55, 57, 53 in that order. A knob applies as soon as it moves. Selecting a bank does not re-send stored values.</p>
+<p><span class="key">[67] Dub, [68] Build, [69] Cloud</span> select the station. Build makes tension on everything that plays; Cloud keeps what just played in the air. Knobs k1&ndash;k8 send CC 48, 49, 50, 51, 54, 55, 57, 53 in that order and apply as soon as they move.</p>
 <table>
-  <tr><th>Knob</th><th>Dub fx</th><th>Guitar fx</th><th>Lofi fx</th></tr>
-  <tr><td>k1 &middot; 48</td><td>reverb 0&ndash;2</td><td>flanger</td><td>bitcrush</td></tr>
-  <tr><td>k2 &middot; 49</td><td>delay</td><td>tremolo</td><td>Glass weight</td></tr>
-  <tr><td>k3 &middot; 50</td><td>time</td><td>bank speed</td><td>Cloud weight</td></tr>
-  <tr><td>k4 &middot; 51</td><td>high-pass</td><td>phaser</td><td>Chop weight</td></tr>
-  <tr><td>k5 &middot; 54</td><td>low-pass resonance</td><td>distortion</td><td>Shatter weight</td></tr>
-  <tr><td>k6 &middot; 55</td><td>low-pass</td><td>vinyl</td><td>scan rate; bottom eighth freezes</td></tr>
-  <tr><td>k7 &middot; 57</td><td>pitch</td><td>flutter</td><td>grain density 2&ndash;200 Hz</td></tr>
-  <tr><td>k8 &middot; 53</td><td>formant (below)</td><td>gate</td><td>spray: bottom half 0&ndash;1200 cents; middle band &plusmn;12 semitones; top eighth interval sets</td></tr>
+  <tr><th>Knob</th><th>Dub</th><th>Build</th><th>Cloud</th><th>Build held</th><th>Cloud held</th></tr>
+  <tr><td>k1 &middot; 48</td><td>reverb 0&ndash;2</td><td>reverb</td><td>reverb (Dub&rsquo;s)</td><td>tail</td><td>&ndash;</td></tr>
+  <tr><td>k2 &middot; 49</td><td>delay</td><td>roll</td><td>blend</td><td>rise</td><td>feed</td></tr>
+  <tr><td>k3 &middot; 50</td><td>time</td><td>time</td><td>time</td><td>gate rate</td><td>density</td></tr>
+  <tr><td>k4 &middot; 51</td><td>high-pass</td><td>high-pass</td><td>high-pass</td><td>noise</td><td>keys play grains</td></tr>
+  <tr><td>k5 &middot; 54</td><td>low-pass resonance</td><td>low-pass resonance</td><td>low-pass resonance</td><td>tone of the drive</td><td>scatter</td></tr>
+  <tr><td>k6 &middot; 55</td><td>low-pass</td><td>low-pass</td><td>low-pass</td><td>drive</td><td>reverse</td></tr>
+  <tr><td>k7 &middot; 57</td><td>pitch</td><td>gate</td><td>pitch</td><td>gate shape</td><td>spray</td></tr>
+  <tr><td>k8 &middot; 53</td><td>formant (below)</td><td>pump</td><td>shimmer</td><td>pump shape</td><td>scale</td></tr>
 </table>
 <div class="rule">
-  <b>SHIFT held while pressing a bank</b> selects that bank&rsquo;s SHIFT page until the bank is pressed again without SHIFT.<br>
-  <b>Dub:</b> k1 gate amount, k2 gate pattern, k3 LFO rate, k4 LFO depth, k5 LFO shape, k6 LFO target, k7 LFO phase.<br>
-  <b>Guitar:</b> k1&ndash;k4 filter attack, decay, sustain, release; k5&ndash;k8 amp attack, decay, sustain, release.<br>
+  <b>Tap Build or Cloud again</b> to drop it to clean as you let go; tap once more to bring it back.<br>
+  <b>SHIFT held while pressing Dub or Build</b> selects a further page until the pad is pressed again without SHIFT.<br>
+  <b>Dub:</b> k1 gate amount, k2 gate pattern, k3 LFO rate, k4 LFO depth, k5 LFO shape, k6 LFO target, k7 LFO phase, k8 low-pass slope.<br>
+  <b>Build:</b> the sampler: k1&ndash;k4 filter attack, decay, sustain, release; k5&ndash;k8 amp attack, decay, sustain, release.<br>
   <b>Formant</b> (k8 on Dub, CC 53): centre 60&ndash;68 is off, range &plusmn;1.5. Active only while live pitch is on, in multi-key mode, or while a pitch-lock key is held.
 </div>
 
-<h2>3 &middot; Lofi pad and keybed</h2>
+<h2>3 &middot; Cloud pad and keybed</h2>
 <div class="rule">
-  <b>[69] tap</b> toggles the granulator (green = on). It layers a grain cloud from the live input under everything else.<br>
+  <b>[69] held + k4</b> makes the keys play grains. <b>SHIFT + [69]</b> puts the synth on the keys and knobs.<br>
   <b>Keys (channel 2):</b> a key with a sample loaded plays it. Otherwise the 6-voice pitch-lock lands the output on the held key and replaces the input. Velocity sets loudness.<br>
   <b>[64] transpose</b> toggles live pitch (lit = on). While on, the mod wheel (CC 1, &plusmn;12 semitones, centre dead) and CC 52 (0&ndash;127 = &minus;12 to +12) bend pitch. A pitch-lock key press also turns it on.<br>
   <b>SHIFT + [64]</b> toggles multi-key mode (yellow blink). Mod wheel and CC 52 are ignored, and key presses do not turn live pitch on.<br>

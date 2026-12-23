@@ -79,15 +79,10 @@ struct dsp {
     virtual void compute(int count, FAUSTFLOAT** inputs, FAUSTFLOAT** outputs) = 0;
 };
 
-namespace reflfx {
-#include "gen_lfx.cpp"
-}
-
 namespace refpost {
 #include "gen_post.cpp"
 }
 
-#include "src/dsp/lofi_chain.h"
 #include "src/dsp/post_stage.h"
 
 namespace {
@@ -266,143 +261,6 @@ struct Verdict {
         std::printf("#FAIL\t%s\n", what.c_str());
     }
 };
-
-struct LofiCase {
-    const char* name;
-    const char* controls[8];
-    int controlCount;
-    float value;
-    bool shapedByDesign;
-};
-
-const LofiCase kLofiCases[] = {
-    {"flanger", {"FLANGEAMT"}, 1, 0.7f, false},
-    {"tremolo", {"TREMOLOAMT"}, 1, 0.7f, false},
-    {"phaser", {"PHASERAMT"}, 1, 0.7f, false},
-    {"distortion", {"DISTAMT"}, 1, 0.7f, false},
-    {"bitcrush", {"BITCRUSHAMT"}, 1, 0.7f, false},
-    {"vinyl", {"VINYLAMT"}, 1, 0.7f, false},
-    {"flutter", {"FLUTTERAMT"}, 1, 0.7f, false},
-    {"gate", {"GATEAMT"}, 1, 1.0f, true},
-    {"allon", {"FLANGEAMT", "TREMOLOAMT", "PHASERAMT", "DISTAMT", "BITCRUSHAMT", "VINYLAMT", "FLUTTERAMT", "GATEAMT"}, 8, 0.7f, true},
-};
-
-const LofiCase* lofiCaseNamed(const std::string& name)
-{
-    for (const LofiCase& c : kLofiCases) {
-        if (name == c.name) return &c;
-    }
-    return nullptr;
-}
-
-struct LofiPair {
-    std::unique_ptr<reflfx::GuitarLofiFxRef> faust{new reflfx::GuitarLofiFxRef()};
-    std::unique_ptr<aloop::LofiChain> native{new aloop::LofiChain()};
-    UI ui;
-    float* faustCells[8] = {};
-    float* nativeCells[8] = {};
-    float* faustGatePhase = nullptr;
-    const LofiCase* engaged = nullptr;
-
-    explicit LofiPair(const LofiCase* c) : engaged(c)
-    {
-        faust->init(kRate);
-        faust->buildUserInterface(&ui);
-        native->init(kRate, kBlock);
-        faustGatePhase = ui.require("GATEPHASE");
-        for (int k = 0; c && k < c->controlCount; k++) {
-            faustCells[k] = ui.require(c->controls[k]);
-            nativeCells[k] = native->controlCell((std::string("fx2/") + c->controls[k]).c_str());
-            if (!nativeCells[k]) {
-                std::fprintf(stderr, "LofiChain has no cell fx2/%s\n", c->controls[k]);
-                std::exit(2);
-            }
-        }
-    }
-    void engage(float v)
-    {
-        for (int k = 0; engaged && k < engaged->controlCount; k++) {
-            *faustCells[k] = v;
-            *nativeCells[k] = v;
-        }
-    }
-};
-
-void runLofi(const std::vector<float>& input, const LofiCase& c, size_t engageAt, size_t releaseAt, std::vector<float>& faustOut,
-             std::vector<float>& nativeOut, bool& bypassedAtEnd)
-{
-    LofiPair pair(&c);
-    faustOut.assign(input.size(), 0.0f);
-    nativeOut = input;
-    for (size_t at = 0; at + kBlock <= input.size(); at += kBlock) {
-        pair.engage(at >= engageAt && at < releaseAt ? c.value : 0.0f);
-        const double start = gatePhaseAt(at);
-        *pair.faustGatePhase = (float)start;
-        pair.native->setGatePhases(start, gatePhaseAt(at + kBlock));
-        float* in = const_cast<float*>(&input[at]);
-        float* out = &faustOut[at];
-        pair.faust->compute(kBlock, &in, &out);
-        pair.native->process(&nativeOut[at], kBlock);
-    }
-    bypassedAtEnd = pair.native->bypassed();
-}
-
-double floatAccumulatedTurn(float turnsPerSample, size_t samples)
-{
-    float t = 0.0f;
-    for (size_t i = 0; i < samples; i++) {
-        const float next = t + turnsPerSample;
-        t = next - std::floor(next);
-    }
-    return t;
-}
-
-void noteLfoPhaseOffsets()
-{
-    const float bankTurnsPerSample = 0.1f / (float)kRate * std::pow(10.0f, 2.0f * 0.5f);
-    const float flutterTurnsPerSample = 9.0f / (float)kRate;
-    const float dubTurnsPerSample = 0.02f / (float)kRate * std::pow(10.0f, 3.0f * 0.5f);
-    const float rates[3] = {bankTurnsPerSample, flutterTurnsPerSample, dubTurnsPerSample};
-    const char* names[3] = {"bank_lfo_1hz", "flutter_lfo_9hz", "dub_lfo_rate_0.5"};
-    for (int k = 0; k < 3; k++) {
-        const double accumulated = floatAccumulatedTurn(rates[k], kEngageAt);
-        const double exact = std::fmod((double)rates[k] * (double)kEngageAt, 1.0);
-        double offset = accumulated - exact;
-        offset -= std::floor(offset + 0.5);
-        std::printf("#lfo_phase_at_engage\t%s\tfaust_float_accumulator_minus_exact_turns\t%.3e\n", names[k], offset);
-    }
-}
-
-int lofiParity(const std::vector<float>& phrase)
-{
-    Verdict verdict;
-    noteLfoPhaseOffsets();
-    std::printf("suite\tcase\tmode\twindow\tsamples\tpeak_diff_dbfs\trms_diff_dbfs\tref_rms_dbfs\tnonfinite\n");
-    for (const LofiCase& c : kLofiCases) {
-        for (int mode = 0; mode < 2; mode++) {
-            const bool midPhrase = mode == 0;
-            const size_t engageAt = midPhrase ? kEngageAt : 0;
-            std::vector<float> faustOut, nativeOut;
-            bool bypassedAtEnd = false;
-            runLofi(phrase, c, engageAt, kReleaseAt, faustOut, nativeOut, bypassedAtEnd);
-            const char* modeName = midPhrase ? "mid_phrase" : "from_start";
-            verdict.require(bypassedAtEnd, std::string("lofi ") + c.name + " " + modeName + " not bypassed after release");
-            for (const Window& w : windowsAround(engageAt, kReleaseAt, phrase.size())) {
-                Diff d;
-                d.add(&faustOut[0], &nativeOut[0], w.from, w.to);
-                std::printf("lofi\t%s\t%s\t%s\t%zu\t%.1f\t%.1f\t%.1f\t%zu\n", c.name, modeName, w.name, d.samples, d.peakDb(), d.rmsDb(),
-                            d.refRmsDb(), d.nonFinite);
-                const std::string where = std::string("lofi ") + c.name + " " + modeName + " " + w.name;
-                verdict.require(d.nonFinite == 0, where + " non-finite");
-                if (w.identity) verdict.require(d.peakDb() <= kIdentityCeilingDb, where + " not identical to the Faust stage");
-                const bool settled = std::strcmp(w.name, "engaged_settled") == 0 || std::strcmp(w.name, "engage_50_500ms") == 0;
-                if (!midPhrase && settled && !c.shapedByDesign) verdict.require(d.rmsDb() <= kParityRmsCeilingDb, where + " differs from the Faust maths");
-            }
-        }
-    }
-    std::printf("#lofi_parity\t%s\n", verdict.pass ? "PASS" : "FAIL");
-    return verdict.pass ? 0 : 1;
-}
 
 struct Setting {
     const char* zone;
@@ -604,37 +462,6 @@ struct BlockRunner {
     virtual void block(size_t at) = 0;
 };
 
-struct LofiFaustRunner : BlockRunner {
-    LofiPair pair;
-    const std::vector<float>& input;
-    std::vector<float> output;
-    LofiFaustRunner(const LofiCase* c, const std::vector<float>& in) : pair(c), input(in), output(in.size())
-    {
-        if (c) pair.engage(c->value);
-    }
-    void block(size_t at) override
-    {
-        *pair.faustGatePhase = (float)gatePhaseAt(at);
-        float* in = const_cast<float*>(&input[at]);
-        float* out = &output[at];
-        pair.faust->compute(kBlock, &in, &out);
-    }
-};
-
-struct LofiNativeRunner : BlockRunner {
-    LofiPair pair;
-    std::vector<float> buffer;
-    LofiNativeRunner(const LofiCase* c, const std::vector<float>& in) : pair(c), buffer(in)
-    {
-        if (c) pair.engage(c->value);
-    }
-    void block(size_t at) override
-    {
-        pair.native->setGatePhases(gatePhaseAt(at), gatePhaseAt(at + kBlock));
-        pair.native->process(&buffer[at], kBlock);
-    }
-};
-
 struct PostRunner : BlockRunner {
     PostInputs inputs;
     PostPair pair;
@@ -687,19 +514,12 @@ int bench(const std::string& suite, const std::string& impl, const std::string& 
     const int available = (int)(phrase.size() / (size_t)kBlock) - warmup - 1;
     blocks = std::max(1, std::min(blocks, available));
     std::unique_ptr<BlockRunner> runner;
-    if (suite == "lofi") {
-        const LofiCase* c = scene == "idle" ? nullptr : lofiCaseNamed(scene);
-        if (scene != "idle" && !c) return 2;
-        if (impl == "faust") runner.reset(new LofiFaustRunner(c, phrase));
-        else runner.reset(new LofiNativeRunner(c, phrase));
-    } else {
-        const PostCase* c = nullptr;
-        for (const PostCase& s : kPostBenchScenes) {
-            if (scene == s.name) c = &s;
-        }
-        if (!c) return 2;
-        runner.reset(new PostRunner(c, phrase, impl == "faust"));
+    const PostCase* c = nullptr;
+    for (const PostCase& s : kPostBenchScenes) {
+        if (scene == s.name) c = &s;
     }
+    if (!c) return 2;
+    runner.reset(new PostRunner(c, phrase, impl == "faust"));
     for (int b = 0; b < warmup; b++) runner->block((size_t)b * (size_t)kBlock);
     native_measured_blocks(runner.get(), (size_t)warmup * (size_t)kBlock, blocks);
     std::printf("bench\t%s\t%s\t%s\t%d\n", suite.c_str(), impl.c_str(), scene.c_str(), blocks);
@@ -711,11 +531,10 @@ int bench(const std::string& suite, const std::string& impl, const std::string& 
 int main(int argc, char** argv)
 {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: native lofi-parity|post-parity <wav...> | bench lofi|post faust|native <scene> <blocks> <wav...>\n");
+        std::fprintf(stderr, "usage: native post-parity <wav...> | bench post faust|native <scene> <blocks> <wav...>\n");
         return 2;
     }
     const std::string mode = argv[1];
-    if (mode == "lofi-parity") return lofiParity(phraseFrom(argc - 2, argv + 2));
     if (mode == "post-parity") return postParity(phraseFrom(argc - 2, argv + 2));
     if (mode == "bench" && argc >= 6) return bench(argv[2], argv[3], argv[4], std::atoi(argv[5]), phraseFrom(argc - 6, argv + 6));
     return 2;

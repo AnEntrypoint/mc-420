@@ -19,7 +19,7 @@ row 2  preset3 preset4  looper5  .. looper8                  input1   metronome/
 row 1  preset1 preset2  looper1  .. looper4                  quant    gate-mod
 ```
 
-The top or track buttons are the APC track buttons (live, sample rec, drum rec, Dub, Guitar, LofiFx, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.
+The top or track buttons are the APC track buttons (live, sample rec, drum rec, DUB, BUILD, CLOUD, half speed, double speed). The scene buttons are microrepeat 1/1 to 1/16, then stop all, clear all and clip export.
 
 **16-pad controllers with LEDs** (Launchkey) have two pages. Page 1 holds loopers 1-16. Page 2 holds loopers 17-20, live, the three FX banks, sustain, clip export, stop all, clear all and microrepeat. The page button lights while page 2 is up. The Launchkey MK2 has a third page (presets, input routing, shuffle) and moves sustain, export, stop and clear to its transport.
 
@@ -57,9 +57,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 64 ch 1 | live pitch engage |
 | all | note 65 ch 1 | sample rec |
 | all | note 66 ch 1 | drum rec |
-| all | note 67 ch 1 | Dub FX bank |
-| all | note 68 ch 1 | Guitar FX bank |
-| all | note 69 ch 1 | LofiFx / granulator |
+| all | note 67 ch 1 | station DUB |
+| all | note 68 ch 1 | station BUILD |
+| all | note 69 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 70 ch 1 | half speed |
 | all | note 71 ch 1 | double speed |
 | all | note 82 ch 1 | microrepeat 1/1 |
@@ -123,9 +123,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 64 ch 1 | live pitch engage |
 | all | note 65 ch 1 | sample rec |
 | all | note 66 ch 1 | drum rec |
-| all | note 67 ch 1 | Dub FX bank |
-| all | note 68 ch 1 | Guitar FX bank |
-| all | note 69 ch 1 | LofiFx / granulator |
+| all | note 67 ch 1 | station DUB |
+| all | note 68 ch 1 | station BUILD |
+| all | note 69 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 70 ch 1 | half speed |
 | all | note 71 ch 1 | double speed |
 | all | note 82 ch 1 | microrepeat 1/1 |
@@ -176,9 +176,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 100 ch 1 | live pitch engage |
 | all | note 101 ch 1 | sample rec |
 | all | note 102 ch 1 | drum rec |
-| all | note 103 ch 1 | Dub FX bank |
-| all | note 104 ch 1 | Guitar FX bank |
-| all | note 105 ch 1 | LofiFx / granulator |
+| all | note 103 ch 1 | station DUB |
+| all | note 104 ch 1 | station BUILD |
+| all | note 105 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 106 ch 1 | half speed |
 | all | note 107 ch 1 | double speed |
 | all | note 112 ch 1 | microrepeat 1/1 |
@@ -225,9 +225,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51 ch 1 | live pitch engage |
 | all | note 51 ch 2 | sample rec |
 | all | note 51 ch 3 | drum rec |
-| all | note 51 ch 4 | Dub FX bank |
-| all | note 51 ch 5 | Guitar FX bank |
-| all | note 51 ch 6 | LofiFx / granulator |
+| all | note 51 ch 4 | station DUB |
+| all | note 51 ch 5 | station BUILD |
+| all | note 51 ch 6 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 7 | half speed |
 | all | note 51 ch 8 | double speed |
 | all | note 52 ch 1 | SHIFT |
@@ -274,9 +274,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 91 ch 1 | clear all |
 | all | note 93 ch 1 | save to USB |
 | all | note 102 ch 1 | sample rec |
-| all | note 87 ch 1 | Dub FX bank |
-| all | note 88 ch 1 | Guitar FX bank |
-| all | note 89 ch 1 | LofiFx / granulator |
+| all | note 87 ch 1 | station DUB |
+| all | note 88 ch 1 | station BUILD |
+| all | note 89 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 100 ch 1 | half speed |
 | all | note 101 ch 1 | double speed |
 | all | note 97 ch 1 | octave down (grid keys) |
@@ -321,9 +321,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 41 ch 10 | looper 6 |
 | all | note 42 ch 10 | looper 7 |
 | all | note 43 ch 10 | looper 8 |
-| all | note 44 ch 10 | Dub FX bank |
-| all | note 45 ch 10 | Guitar FX bank |
-| all | note 46 ch 10 | LofiFx / granulator |
+| all | note 44 ch 10 | station DUB |
+| all | note 45 ch 10 | station BUILD |
+| all | note 46 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 47 ch 10 | SHIFT |
 | all | note 48 ch 10 | stop all |
 | all | note 49 ch 10 | clear all |
@@ -414,9 +414,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 61 ch 10 | microrepeat 1/2 |
 | all | note 62 ch 10 | microrepeat 1/4 |
 | all | note 63 ch 10 | microrepeat 1/8 |
-| all | note 64 ch 10 | Dub FX bank |
-| all | note 65 ch 10 | Guitar FX bank |
-| all | note 66 ch 10 | LofiFx / granulator |
+| all | note 64 ch 10 | station DUB |
+| all | note 65 ch 10 | station BUILD |
+| all | note 66 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 67 ch 10 | live pitch engage |
 | all | note 68 ch 10 | preset 1 |
 | all | note 69 ch 10 | preset 2 |
@@ -461,17 +461,17 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 36 ch 10 | looper 1 |
 | 3 | note 36 ch 10 | looper 17 |
 | 4 | note 36 ch 10 | preset 1 |
-| 5 | note 36 ch 10 | Dub FX bank |
+| 5 | note 36 ch 10 | station DUB |
 | 1 | note 37 ch 10 | key 49 |
 | 2 | note 37 ch 10 | looper 2 |
 | 3 | note 37 ch 10 | looper 18 |
 | 4 | note 37 ch 10 | preset 3 |
-| 5 | note 37 ch 10 | Guitar FX bank |
+| 5 | note 37 ch 10 | station BUILD |
 | 1 | note 38 ch 10 | key 50 |
 | 2 | note 38 ch 10 | looper 3 |
 | 3 | note 38 ch 10 | looper 19 |
 | 4 | note 38 ch 10 | preset 5 |
-| 5 | note 38 ch 10 | LofiFx / granulator |
+| 5 | note 38 ch 10 | station CLOUD (SHIFT: synth) |
 | 1 | note 39 ch 10 | key 51 |
 | 2 | note 39 ch 10 | looper 4 |
 | 3 | note 39 ch 10 | looper 20 |
@@ -567,21 +567,21 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 48 ch 10 | looper 1 |
 | all | note 48 ch 7 | looper 17 |
 | all | note 48 ch 6 | preset 1 |
-| all | note 72 ch 10 | Dub FX bank |
-| all | note 72 ch 7 | Dub FX bank |
-| all | note 72 ch 6 | Dub FX bank |
+| all | note 72 ch 10 | station DUB |
+| all | note 72 ch 7 | station DUB |
+| all | note 72 ch 6 | station DUB |
 | all | note 49 ch 10 | looper 2 |
 | all | note 49 ch 7 | looper 18 |
 | all | note 49 ch 6 | preset 3 |
-| all | note 73 ch 10 | Guitar FX bank |
-| all | note 73 ch 7 | Guitar FX bank |
-| all | note 73 ch 6 | Guitar FX bank |
+| all | note 73 ch 10 | station BUILD |
+| all | note 73 ch 7 | station BUILD |
+| all | note 73 ch 6 | station BUILD |
 | all | note 50 ch 10 | looper 3 |
 | all | note 50 ch 7 | looper 19 |
 | all | note 50 ch 6 | preset 5 |
-| all | note 74 ch 10 | LofiFx / granulator |
-| all | note 74 ch 7 | LofiFx / granulator |
-| all | note 74 ch 6 | LofiFx / granulator |
+| all | note 74 ch 10 | station CLOUD (SHIFT: synth) |
+| all | note 74 ch 7 | station CLOUD (SHIFT: synth) |
+| all | note 74 ch 6 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 10 | looper 4 |
 | all | note 51 ch 7 | looper 20 |
 | all | note 51 ch 6 | preset 7 |
@@ -683,15 +683,15 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 36 ch 10 | looper 1 |
 | 2 | note 36 ch 10 | looper 17 |
 | 3 | note 36 ch 10 | preset 1 |
-| 4 | note 36 ch 10 | Dub FX bank |
+| 4 | note 36 ch 10 | station DUB |
 | 1 | note 37 ch 10 | looper 2 |
 | 2 | note 37 ch 10 | looper 18 |
 | 3 | note 37 ch 10 | preset 3 |
-| 4 | note 37 ch 10 | Guitar FX bank |
+| 4 | note 37 ch 10 | station BUILD |
 | 1 | note 38 ch 10 | looper 3 |
 | 2 | note 38 ch 10 | looper 19 |
 | 3 | note 38 ch 10 | preset 5 |
-| 4 | note 38 ch 10 | LofiFx / granulator |
+| 4 | note 38 ch 10 | station CLOUD (SHIFT: synth) |
 | 1 | note 39 ch 10 | looper 4 |
 | 2 | note 39 ch 10 | looper 20 |
 | 3 | note 39 ch 10 | preset 7 |
@@ -816,15 +816,15 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 44 ch 10 | looper 1 |
 | 1 | note 60 ch 10 | looper 17 |
 | 2 | note 60 ch 10 | preset 1 |
-| 3 | note 60 ch 10 | Dub FX bank |
+| 3 | note 60 ch 10 | station DUB |
 | all | note 45 ch 10 | looper 2 |
 | 1 | note 61 ch 10 | looper 18 |
 | 2 | note 61 ch 10 | preset 3 |
-| 3 | note 61 ch 10 | Guitar FX bank |
+| 3 | note 61 ch 10 | station BUILD |
 | all | note 46 ch 10 | looper 3 |
 | 1 | note 62 ch 10 | looper 19 |
 | 2 | note 62 ch 10 | preset 5 |
-| 3 | note 62 ch 10 | LofiFx / granulator |
+| 3 | note 62 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 47 ch 10 | looper 4 |
 | 1 | note 63 ch 10 | looper 20 |
 | 2 | note 63 ch 10 | preset 7 |
@@ -926,9 +926,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 13 ch 10 | sustain |
 | all | cc 14 ch 10 | stop all |
 | all | cc 15 ch 10 | clear all |
-| all | cc 16 ch 10 | Dub FX bank |
-| all | cc 17 ch 10 | Guitar FX bank |
-| all | cc 18 ch 10 | LofiFx / granulator |
+| all | cc 16 ch 10 | station DUB |
+| all | cc 17 ch 10 | station BUILD |
+| all | cc 18 ch 10 | station CLOUD (SHIFT: synth) |
 | all | cc 19 ch 10 | live pitch engage |
 | all | cc 70 ch 1 | FX slot 1 |
 | all | cc 71 ch 1 | FX slot 2 |
@@ -969,9 +969,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 37 ch 1 | microrepeat 1/2 |
 | all | note 38 ch 1 | microrepeat 1/4 |
 | all | note 39 ch 1 | microrepeat 1/8 |
-| all | note 44 ch 1 | Dub FX bank |
-| all | note 45 ch 1 | Guitar FX bank |
-| all | note 46 ch 1 | LofiFx / granulator |
+| all | note 44 ch 1 | station DUB |
+| all | note 45 ch 1 | station BUILD |
+| all | note 46 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 47 ch 1 | live pitch engage |
 | all | note 48 ch 1 | SHIFT |
 | all | note 49 ch 1 | sustain |
@@ -1018,9 +1018,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 64 ch 1 | live pitch engage |
 | all | note 65 ch 1 | sample rec |
 | all | note 66 ch 1 | drum rec |
-| all | note 67 ch 1 | Dub FX bank |
-| all | note 68 ch 1 | Guitar FX bank |
-| all | note 69 ch 1 | LofiFx / granulator |
+| all | note 67 ch 1 | station DUB |
+| all | note 68 ch 1 | station BUILD |
+| all | note 69 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 70 ch 1 | half speed |
 | all | note 71 ch 1 | double speed |
 | all | note 112 ch 1 | microrepeat 1/1 |
@@ -1101,9 +1101,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 33 ch any | sustain |
 | all | cc 34 ch any | clear all |
 | all | cc 35 ch any | live pitch engage |
-| all | cc 36 ch any | Dub FX bank |
-| all | cc 37 ch any | Guitar FX bank |
-| all | cc 38 ch any | LofiFx / granulator |
+| all | cc 36 ch any | station DUB |
+| all | cc 37 ch any | station BUILD |
+| all | cc 38 ch any | station CLOUD (SHIFT: synth) |
 | all | cc 39 ch any | quant mode |
 | all | cc 117 ch any | stop all |
 | all | cc 119 ch any | save to USB |
@@ -1203,9 +1203,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 33 ch any | sustain |
 | all | cc 34 ch any | clear all |
 | all | cc 35 ch any | live pitch engage |
-| all | cc 36 ch any | Dub FX bank |
-| all | cc 37 ch any | Guitar FX bank |
-| all | cc 38 ch any | LofiFx / granulator |
+| all | cc 36 ch any | station DUB |
+| all | cc 37 ch any | station BUILD |
+| all | cc 38 ch any | station CLOUD (SHIFT: synth) |
 | all | cc 39 ch any | quant mode |
 | all | cc 117 ch any | stop all |
 | all | cc 119 ch any | save to USB |
@@ -1306,9 +1306,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 102 ch 1 | live pitch engage |
 | all | cc 103 ch 1 | sample rec |
 | all | cc 104 ch 1 | drum rec |
-| all | cc 105 ch 1 | Dub FX bank |
-| all | cc 106 ch 1 | Guitar FX bank |
-| all | cc 107 ch 1 | LofiFx / granulator |
+| all | cc 105 ch 1 | station DUB |
+| all | cc 106 ch 1 | station BUILD |
+| all | cc 107 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 108 ch 1 | half speed |
 | all | cc 109 ch 1 | double speed |
 | all | cc 36 ch 1 | microrepeat 1/1 |
@@ -1365,9 +1365,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 104 ch 1 | live pitch engage |
 | all | cc 105 ch 1 | sample rec |
 | all | cc 106 ch 1 | drum rec |
-| all | cc 107 ch 1 | Dub FX bank |
-| all | cc 108 ch 1 | Guitar FX bank |
-| all | cc 109 ch 1 | LofiFx / granulator |
+| all | cc 107 ch 1 | station DUB |
+| all | cc 108 ch 1 | station BUILD |
+| all | cc 109 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 110 ch 1 | half speed |
 | all | cc 111 ch 1 | double speed |
 | all | note 8 ch 1 | microrepeat 1/1 |
@@ -1408,9 +1408,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 104 ch 1 | live pitch engage |
 | all | cc 105 ch 1 | sample rec |
 | all | cc 106 ch 1 | drum rec |
-| all | cc 107 ch 1 | Dub FX bank |
-| all | cc 108 ch 1 | Guitar FX bank |
-| all | cc 109 ch 1 | LofiFx / granulator |
+| all | cc 107 ch 1 | station DUB |
+| all | cc 108 ch 1 | station BUILD |
+| all | cc 109 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 110 ch 1 | half speed |
 | all | cc 111 ch 1 | double speed |
 | all | note 89 ch 1 | microrepeat 1/1 |
@@ -1451,9 +1451,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 91 ch 1 | live pitch engage |
 | all | cc 92 ch 1 | sample rec |
 | all | cc 93 ch 1 | drum rec |
-| all | cc 94 ch 1 | Dub FX bank |
-| all | cc 95 ch 1 | Guitar FX bank |
-| all | cc 96 ch 1 | LofiFx / granulator |
+| all | cc 94 ch 1 | station DUB |
+| all | cc 95 ch 1 | station BUILD |
+| all | cc 96 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 97 ch 1 | half speed |
 | all | cc 98 ch 1 | double speed |
 | all | cc 89 ch 1 | microrepeat 1/1 |
@@ -1502,9 +1502,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 91 ch 1 | live pitch engage |
 | all | cc 92 ch 1 | sample rec |
 | all | cc 93 ch 1 | drum rec |
-| all | cc 94 ch 1 | Dub FX bank |
-| all | cc 95 ch 1 | Guitar FX bank |
-| all | cc 96 ch 1 | LofiFx / granulator |
+| all | cc 94 ch 1 | station DUB |
+| all | cc 95 ch 1 | station BUILD |
+| all | cc 96 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 97 ch 1 | half speed |
 | all | cc 98 ch 1 | double speed |
 | all | cc 89 ch 1 | microrepeat 1/1 |
@@ -1545,9 +1545,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 91 ch 1 | live pitch engage |
 | all | cc 92 ch 1 | sample rec |
 | all | cc 93 ch 1 | drum rec |
-| all | cc 94 ch 1 | Dub FX bank |
-| all | cc 95 ch 1 | Guitar FX bank |
-| all | cc 96 ch 1 | LofiFx / granulator |
+| all | cc 94 ch 1 | station DUB |
+| all | cc 95 ch 1 | station BUILD |
+| all | cc 96 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 97 ch 1 | half speed |
 | all | cc 98 ch 1 | double speed |
 | all | cc 89 ch 1 | microrepeat 1/1 |
@@ -1588,9 +1588,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 91 ch 1 | live pitch engage |
 | all | cc 92 ch 1 | sample rec |
 | all | cc 93 ch 1 | drum rec |
-| all | cc 94 ch 1 | Dub FX bank |
-| all | cc 95 ch 1 | Guitar FX bank |
-| all | cc 96 ch 1 | LofiFx / granulator |
+| all | cc 94 ch 1 | station DUB |
+| all | cc 95 ch 1 | station BUILD |
+| all | cc 96 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 97 ch 1 | half speed |
 | all | cc 98 ch 1 | double speed |
 | all | cc 89 ch 1 | microrepeat 1/1 |
@@ -1628,9 +1628,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -1688,9 +1688,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -1748,9 +1748,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -1820,9 +1820,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 16 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 16 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 16 | live pitch engage |
-| 2 | note 117 ch 16 | Dub FX bank |
-| 2 | note 118 ch 16 | Guitar FX bank |
-| 2 | note 119 ch 16 | LofiFx / granulator |
+| 2 | note 117 ch 16 | station DUB |
+| 2 | note 118 ch 16 | station BUILD |
+| 2 | note 119 ch 16 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 16 | sample rec |
 | 2 | note 97 ch 16 | drum rec |
 | 2 | note 98 ch 16 | microrepeat 1/1 |
@@ -1868,9 +1868,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 51 ch 16 | live pitch engage |
 | all | cc 52 ch 16 | sample rec |
 | all | cc 53 ch 16 | drum rec |
-| all | cc 54 ch 16 | Dub FX bank |
-| all | cc 55 ch 16 | Guitar FX bank |
-| all | cc 56 ch 16 | LofiFx / granulator |
+| all | cc 54 ch 16 | station DUB |
+| all | cc 55 ch 16 | station BUILD |
+| all | cc 56 ch 16 | station CLOUD (SHIFT: synth) |
 | all | cc 57 ch 16 | half speed |
 | all | cc 58 ch 16 | double speed |
 | all | cc 102 ch any | gate mod |
@@ -1914,9 +1914,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -1972,9 +1972,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -2032,9 +2032,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -2104,9 +2104,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | cc 39 ch 1 | looper 19 |
 | 2 | cc 40 ch 1 | looper 20 |
 | 2 | cc 41 ch 1 | live pitch engage |
-| 2 | cc 42 ch 1 | Dub FX bank |
-| 2 | cc 43 ch 1 | Guitar FX bank |
-| 2 | cc 44 ch 1 | LofiFx / granulator |
+| 2 | cc 42 ch 1 | station DUB |
+| 2 | cc 43 ch 1 | station BUILD |
+| 2 | cc 44 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | cc 45 ch 1 | preset 1 |
 | 2 | cc 46 ch 1 | preset 2 |
 | 2 | cc 47 ch 1 | preset 3 |
@@ -2161,9 +2161,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | cc 39 ch 1 | looper 19 |
 | 2 | cc 40 ch 1 | looper 20 |
 | 2 | cc 41 ch 1 | live pitch engage |
-| 2 | cc 42 ch 1 | Dub FX bank |
-| 2 | cc 43 ch 1 | Guitar FX bank |
-| 2 | cc 44 ch 1 | LofiFx / granulator |
+| 2 | cc 42 ch 1 | station DUB |
+| 2 | cc 43 ch 1 | station BUILD |
+| 2 | cc 44 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 106 ch any | page 1 |
 | all | cc 107 ch any | page 2 |
 | all | cc 63 ch any | SHIFT |
@@ -2199,9 +2199,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 100-103 ch 1 | looper 13, looper 14, looper 15, looper 16 |
 | 2 | note 112-115 ch 1 | looper 17, looper 18, looper 19, looper 20 |
 | 2 | note 116 ch 1 | live pitch engage |
-| 2 | note 117 ch 1 | Dub FX bank |
-| 2 | note 118 ch 1 | Guitar FX bank |
-| 2 | note 119 ch 1 | LofiFx / granulator |
+| 2 | note 117 ch 1 | station DUB |
+| 2 | note 118 ch 1 | station BUILD |
+| 2 | note 119 ch 1 | station CLOUD (SHIFT: synth) |
 | 2 | note 96 ch 1 | sustain |
 | 2 | note 97 ch 1 | save to USB |
 | 2 | note 98 ch 1 | stop all |
@@ -2358,9 +2358,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 66 ch 1 | looper 19 |
 | all | cc 67 ch 1 | looper 20 |
 | all | cc 68 ch 1 | live pitch engage |
-| all | cc 69 ch 1 | Dub FX bank |
-| all | cc 70 ch 1 | Guitar FX bank |
-| all | cc 71 ch 1 | LofiFx / granulator |
+| all | cc 69 ch 1 | station DUB |
+| all | cc 70 ch 1 | station BUILD |
+| all | cc 71 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 41 ch 1 | clear all |
 | all | cc 42 ch 1 | stop all |
 | all | cc 43 ch 1 | half speed |
@@ -2426,19 +2426,19 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 77 ch 1 | input 2 route |
 | all | note 46 ch 1 | looper 6 |
 | all | note 47 ch 1 | looper 14 |
-| all | note 62 ch 1 | Dub FX bank |
+| all | note 62 ch 1 | station DUB |
 | all | note 63 ch 1 | microrepeat 1/2 |
 | all | note 78 ch 1 | preset 6 |
 | all | note 79 ch 1 | gate mod |
 | all | note 48 ch 1 | looper 7 |
 | all | note 49 ch 1 | looper 15 |
-| all | note 64 ch 1 | Guitar FX bank |
+| all | note 64 ch 1 | station BUILD |
 | all | note 65 ch 1 | microrepeat 1/4 |
 | all | note 80 ch 1 | preset 7 |
 | all | note 81 ch 1 | half speed |
 | all | note 50 ch 1 | looper 8 |
 | all | note 51 ch 1 | looper 16 |
-| all | note 66 ch 1 | LofiFx / granulator |
+| all | note 66 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 67 ch 1 | microrepeat 1/8 |
 | all | note 82 ch 1 | preset 8 |
 | all | note 83 ch 1 | double speed |
@@ -2479,9 +2479,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 45 ch 10 | sustain |
 | all | note 46 ch 10 | stop all |
 | all | note 47 ch 10 | clear all |
-| all | note 48 ch 10 | Dub FX bank |
-| all | note 49 ch 10 | Guitar FX bank |
-| all | note 50 ch 10 | LofiFx / granulator |
+| all | note 48 ch 10 | station DUB |
+| all | note 49 ch 10 | station BUILD |
+| all | note 50 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 10 | live pitch engage |
 | all | cc 74 ch any | FX slot 2 |
 | all | cc 71 ch any | FX slot 3 |
@@ -2513,9 +2513,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 45 ch 10 | sustain |
 | all | note 46 ch 10 | stop all |
 | all | note 47 ch 10 | clear all |
-| all | note 48 ch 10 | Dub FX bank |
-| all | note 49 ch 10 | Guitar FX bank |
-| all | note 50 ch 10 | LofiFx / granulator |
+| all | note 48 ch 10 | station DUB |
+| all | note 49 ch 10 | station BUILD |
+| all | note 50 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 10 | live pitch engage |
 | all | cc 86 ch any | FX slot 1 |
 | all | cc 87 ch any | FX slot 2 |
@@ -2554,9 +2554,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 45 ch 10 | sustain |
 | all | note 46 ch 10 | stop all |
 | all | note 47 ch 10 | clear all |
-| all | note 48 ch 10 | Dub FX bank |
-| all | note 49 ch 10 | Guitar FX bank |
-| all | note 50 ch 10 | LofiFx / granulator |
+| all | note 48 ch 10 | station DUB |
+| all | note 49 ch 10 | station BUILD |
+| all | note 50 ch 10 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 10 | live pitch engage |
 | all | cc 10 ch 1 | FX slot 1 |
 | all | cc 74 ch 1 | FX slot 2 |
@@ -2586,9 +2586,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 45 ch 11 | sustain |
 | all | note 46 ch 11 | stop all |
 | all | note 47 ch 11 | clear all |
-| all | note 48 ch 11 | Dub FX bank |
-| all | note 49 ch 11 | Guitar FX bank |
-| all | note 50 ch 11 | LofiFx / granulator |
+| all | note 48 ch 11 | station DUB |
+| all | note 49 ch 11 | station BUILD |
+| all | note 50 ch 11 | station CLOUD (SHIFT: synth) |
 | all | note 51 ch 11 | live pitch engage |
 | all | cc 96 ch 1 | FX slot 1 |
 | all | cc 97 ch 1 | FX slot 2 |
@@ -2646,9 +2646,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 18 ch 1 | looper 19 |
 | all | note 19 ch 1 | looper 20 |
 | all | note 20 ch 1 | live pitch engage |
-| all | note 21 ch 1 | Dub FX bank |
-| all | note 22 ch 1 | Guitar FX bank |
-| all | note 23 ch 1 | LofiFx / granulator |
+| all | note 21 ch 1 | station DUB |
+| all | note 22 ch 1 | station BUILD |
+| all | note 23 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 24 ch 1 | SHIFT |
 | all | note 25 ch 1 | sustain |
 | all | note 26 ch 1 | clear all |
@@ -2811,9 +2811,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 17 ch 11 | sustain |
 | all | note 18 ch 11 | stop all |
 | all | note 19 ch 11 | clear all |
-| all | note 20 ch 11 | Dub FX bank |
-| all | note 21 ch 11 | Guitar FX bank |
-| all | note 22 ch 11 | LofiFx / granulator |
+| all | note 20 ch 11 | station DUB |
+| all | note 21 ch 11 | station BUILD |
+| all | note 22 ch 11 | station CLOUD (SHIFT: synth) |
 | all | note 23 ch 11 | live pitch engage |
 | all | note 32 ch 11 | looper 9 |
 | all | note 33 ch 11 | looper 10 |
@@ -2881,9 +2881,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 102 ch 1 | live pitch engage |
 | all | cc 103 ch 1 | sample rec |
 | all | cc 104 ch 1 | drum rec |
-| all | cc 105 ch 1 | Dub FX bank |
-| all | cc 106 ch 1 | Guitar FX bank |
-| all | cc 107 ch 1 | LofiFx / granulator |
+| all | cc 105 ch 1 | station DUB |
+| all | cc 106 ch 1 | station BUILD |
+| all | cc 107 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 108 ch 1 | half speed |
 | all | cc 109 ch 1 | double speed |
 | all | cc 36 ch 1 | microrepeat 1/1 |
@@ -3074,9 +3074,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 34 ch 1 | looper 19 |
 | all | cc 35 ch 1 | looper 20 |
 | all | cc 36 ch 1 | live pitch engage |
-| all | cc 37 ch 1 | Dub FX bank |
-| all | cc 38 ch 1 | Guitar FX bank |
-| all | cc 39 ch 1 | LofiFx / granulator |
+| all | cc 37 ch 1 | station DUB |
+| all | cc 38 ch 1 | station BUILD |
+| all | cc 39 ch 1 | station CLOUD (SHIFT: synth) |
 | all | cc 117 ch 1 | stop all |
 | all | cc 119 ch 1 | save to USB |
 | all | cc 114 ch 1 | quant mode |
@@ -3175,9 +3175,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 18 ch 1 | looper 19 |
 | all | note 19 ch 1 | looper 20 |
 | all | note 20 ch 1 | live pitch engage |
-| all | note 21 ch 1 | Dub FX bank |
-| all | note 22 ch 1 | Guitar FX bank |
-| all | note 23 ch 1 | LofiFx / granulator |
+| all | note 21 ch 1 | station DUB |
+| all | note 22 ch 1 | station BUILD |
+| all | note 23 ch 1 | station CLOUD (SHIFT: synth) |
 | all | note 24 ch 1 | SHIFT |
 | all | note 25 ch 1 | sustain |
 | all | note 26 ch 1 | clear all |

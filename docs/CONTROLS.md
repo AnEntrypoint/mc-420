@@ -82,7 +82,7 @@ Each button can hold a pause arrangement (which loops play), a stored drum, or a
 
 | gesture | what it does |
 | --- | --- |
-| **sustain** held, press | stores the sampler as it is now: the keys sample, all 25 drums, the envelopes and the granulator settings |
+| **sustain** held, press | stores the sampler as it is now: the keys sample, all 25 drums, the envelopes and how the keys play grains |
 | press on a stored sampler state | switches to it on the press; sounding voices fade over 10 ms and held keys carry on in the new sound |
 | press on a pause arrangement | applies it on the press |
 | double tap | exactly two taps within 0.4 s and no third: 0.4 s after the second tap it stores the loops that were playing before the first tap, and puts that mix back |
@@ -232,85 +232,64 @@ A MIDI interface carries DIN MIDI as an ALSA raw MIDI port: Blokas Pisound, clas
 - `node tools/stage-readiness/check-stage.mjs --askpass <script that prints the Pi password>` reads Pi telemetry, the ESP status (including the sidechain pot, `pot0`), the Focusrite input-2 guard and a 10 s capture of Focusrite channel 2, then prints one `STAGE_READY PASS|FAIL` line for the clock and audio, and a `WARN` line when clip storage is not a real block-backed USB drive. `--self-test` shows it failing on a known-bad latch value without touching the rig.
 - `node tools/press-latency/press-latency.js --run --record-note 2` presses the looper 0 record pad over MIDI and measures press to beep on Focusrite channel 2. Its numbers are quantisation to the next beat, not device latency (archive#final-rig-timing).
 
-## Guitar-FX held: sidechain-source toggle
+## Stations: DUB, BUILD and CLOUD
 
-While the Guitar-FX pad is held, a looper-pad press is redirected entirely — it
-toggles that looper as a sidechain-pump source instead of touching its
-ARM/FINISH state. The designation auto-clears when that looper's content is
-wiped.
+A station is one job, complete under the eight dials. DUB (note 67) throws echoes and space around what comes in. BUILD (68, was Guitar) builds tension on everything that plays, loops included, and drops back to clean. CLOUD (69, was LofiFx) lets what just played hang in the air as a pad or drone.
 
-## The LofiFx / granulator pad
+| Knob (CC) | DUB | BUILD | CLOUD |
+|---|---|---|---|
+| 1 (48) | Reverb | **Reverb**: a wash over the whole mix; from the middle up it takes over from the dry sound | **Reverb**: the same reverb as on DUB |
+| 2 (49) | Delay | **Roll**: off, then the last half beat, beat, two beats or three beats of every four repeat, then all of them | **Blend**: off, then the frozen sound fades in as the dry sound fades out, at one loudness; fully forward only the cloud is left |
+| 3 (50) | Delay time | **Time**: the length of a repeat and of a gate step: 1/8, 1/6, 1/4, 1/3, 1/2, 1 or 2 beats, longer forward | **Time**: grain length, 35 to 900 ms, longer forward |
+| 4 (51) | High-pass | the same | the same |
+| 5 (54) | Resonance | the same | the same |
+| 6 (55) | Low-pass | the same | the same |
+| 7 (57) | Pitch | **Gate** on the beat grid | **Pitch**: -12 to +12 semitones, unison in the middle |
+| 8 (53) | Formant | **Pump**: everything dips after the kick and comes back | **Shimmer**: more and more grains an interval higher |
 
-This pad (note 69) always switches the active knob bank to LofiFx and always
-fires instantly on the press edge. A tap flips a *latched* granulator state the
-instant the pad goes down. This turns the grain engine into a persistent,
-backgrounded texture layered under everything else; a second tap flips it back
-off. The latch survives release regardless of how long the press turns out to
-last. SHIFT plus this pad engages the Surge synth (next section).
+**One filter.** Dials 4, 5 and 6 are DUB's filter on all three stations: the same filter, range, slope and value, so going to another station changes nothing in it. It works on what is played live and on the cloud, and with SHIFT held on the loops, as it always did on DUB.
 
-The knob bank latches on LofiFx permanently on press, matching Dub/Guitar (no
-revert-on-release). LED feedback on the pad itself: solid green while the
-granulator is latched on in the background, off otherwise.
+**Where a dial rests.** LOWPASS rests fully open at 1 and PITCH in the middle. TIME stands where it sounds good at the first touch. Everything else rests at 0. With both stations at rest the sound is untouched, bit for bit.
 
-### Granulator: named patches, blended, never raw sliders
+**Tap and hold.** The same on every station:
 
-Knob slots 1–4 are the blend weight of one of
-4 fixed named grain patches — **Glass, Cloud, Chop, Shatter** — each a full
-point in grain-size/density/pitch-spray/position-jitter/scan-rate/reverse-probability/envelope-shape/live-source space
-representing a distinct musical character. The eighth dimension, **live
-source**, is how much of the grain stream is drawn from a continuously
-refreshed ring of the live signal rather than from the key's own captured
-buffer — so the granulator makes sound the instant it is latched on, with
-nothing recorded yet, and the captured material still layers in as it
-accumulates. The surface uses a convex-combination discipline: turning up multiple patch dials together produces a
-coherent blend, never independent raw parameters fighting each other, and all
-weights at zero falls back to the first named patch (Glass) rather than dividing by zero. Turning the scan-rate
-dial (slot 5) fully counter-clockwise freezes the granulator: the live-source
-ring stops being written and every grain is drawn from the held 2.7-second
-snapshot, so the cloud holds a static spectrum (measured spectral correlation
-first-half vs second-half 0.986 vs 0.784 unfrozen, centroid shift 6 Hz vs
-291 Hz). Freeze is a gesture, not one of the four named patches, and it works
-on every patch; turning the dial back up releases it.
+- A tap selects the station.
+- A tap on BUILD or CLOUD while it is selected **drops it to clean as you let go**. The dials and the filter go to their base, recorded moves of them stay silent, and reverb tails ring out. CLOUD leaves DUB's reverb as it is. The next tap brings everything back. Turning a dial instead starts again from clean. So the drop is the moment of letting go: press early, release on the one.
+- Holding the pad lends the dials its second layer, and each dial refines the one that sits in the same place. Let go and you are back where you were. A hold with a turned dial or a pressed loop pad never counts as a tap.
 
-The spray dial (slot 7) carries three bands, bottom to top:
+| Knob | BUILD held | CLOUD held |
+|---|---|---|
+| 1 | **Tail**: 0.6 to 14 s | |
+| 2 | **Rise**: the repeats climb, up to an octave | **Feed**: new sound flows into the frozen one |
+| 3 | **Gate rate**: a quarter, half, one, two or four times TIME | **Density**: 3 to 16 grains at once |
+| 4 | **Noise**: hiss that gets louder and brighter | **Keys**: off, then the keys play grains, from Glass over Cloud and Chop to Shatter |
+| 5 | **Tone** of the drive, dark to bright | **Scatter**: from one held moment to the whole last 2.7 s |
+| 6 | **Drive** of the whole mix at an unchanged loudness | **Reverse**: share of grains that run backwards |
+| 7 | **Gate shape**: soft swell to short stab | **Spray**: detune, up to a semitone |
+| 8 | **Pump shape**: how late the sound is back | **Scale** of SHIMMER: octave, two octaves, fifth and octave, minor triad, minor pentatonic |
 
-- **bottom half** — continuous random pitch spray, 0 to 1200 cents. This is
-  what shipped before; the lower half is unchanged.
-- **middle three eighths** — deterministic **grain transposition** in integer
-  semitones, −12 to +12, unison at the band centre (~1.9 MIDI steps per
-  semitone). Measured on Glass at 4 voices, N=64, 5 s, piano C4 through the
-  live ring: spectral centroid 450.5 Hz at −2400 cents rising monotonically
-  through 753.7 / 1414.5 (unison) / 2742.7 to 5185.0 Hz at +2400 — an 11.5x
-  span — at 17.652 / 17.786 / 17.504 / 17.515 / 17.252 µs per block, i.e. flat
-  within noise, because transposition is one float add inside a `pow` that
-  already runs per grain spawn (~0.037 spawns/block).
-- **top eighth** — the four interval sets (Octaves / Fifths / Minor Triad /
-  Minor Pentatonic), all still reachable, now at 4 MIDI steps each instead of
-  16.
+**Lights.** BUILD and CLOUD are lit while they change the sound.
 
-**Tape is a dial position, not a patch row:** patch Cloud with the spray dial
-at −12 semitones. Measured: centroid 1794.2 → 1204.4 Hz, sub-500 Hz band
-energy 0.607 → 0.913, 10.182 → 10.435 µs/block. A fifth named "Tape" row was
-measured and rejected — eight swept candidate points (grain 180–400 ms, rate
-4–10 Hz, spray 0–14 c, jitter 0–25 ms, scan 0.25–0.50, env 0–0.20, live mix
-0.35–0.55) all land at centroid 1440.2–1561.9 Hz and flux 0.0874–0.0967,
-inside the shipped four's measured 1308.7–1794.2 Hz (and inside the earlier
-session's 1079.5–1868.8 Hz / 0.0930–0.3348 on the same harness). The
-granulator has no filter, so grain size and rate move the centroid by only about ±20%; no patch row can be *warm*. A
-second LofiFx patch page was rejected for the same reason — it buys only
-transposition, and a hidden mode collides with ADR-023's press-edge latch
-toggle.
+**Sidechain.** With BUILD held, a loop pad makes that loop a sidechain source instead of arming or pausing it: the other loops duck with its level. Erasing the loop clears it. PUMP needs no source: it follows the beat and lets the first tenth of the beat through, so a kick in the mix keeps its punch.
+
+**Playing CLOUD.** Turn BLEND up and the last 2.7 seconds stay in the air; the liveliest moment of the last second is where SCATTER starts from. Back at 0 it listens again. The cloud enters before the DUB effects, so it can be thrown into the echo, and a loop recorded while BLEND is fully forward holds only the pad: that is how a loop becomes a drone. Bass below 110 Hz stays out of the cloud.
+
+**SHIFT and BUILD** selects the sampler's envelopes: filter attack, decay, sustain, release, then the same four for the level. SHIFT and CLOUD is the synth (below). The low-pass slope, once on the Lofi page, is dial 8 of DUB's second layer.
+
+ADR-166 has the reasons, the measurements and what became of the old dials.
 
 Real key velocity
 scales overall voice loudness for both instruments, and (for granular voices
 only) grain spawn density, so a harder key press plays louder — and for the
 granulator, spawns a denser, brighter grain cloud.
 
-### Playing the granulator from the keybed (ADR-052)
+### Playing grains from the keys (ADR-052)
 
-With the granulator latched on, every key plays a grain cloud, even when
+Hold CLOUD and turn KEYS up: every key plays a grain cloud, even when
 nothing is recorded: the keybed reads the live-source ring, transposed from
-C4, instead of handing the key to the live pitch shifter. A recorded chromatic
+C4, instead of handing the key to the live pitch shifter. The dial goes through the
+four grain sets Glass, Cloud, Chop and Shatter; at 0 the keys play normally. DENSITY,
+REVERSE, SPRAY and SCALE shape these grains too once they have been turned. A recorded chromatic
 take or drum slot is used in its place when present. A granular note fades in
 over at least 8 ms and, after the key is released, keeps spawning grains while
 it fades out over at least 450 ms (longer if the sampler release dial asks for
@@ -321,12 +300,12 @@ sampler and granulator notes after key-up and releases them when lifted,
 exactly as it does for the synth; replaying a held note restarts it rather
 than stacking a second voice.
 
-## Surge synth: SHIFT + LofiFx pad, keybed, 8 dials with a SHIFT layer (ADR-046)
+## Surge synth: SHIFT + CLOUD, keybed, 8 dials with a SHIFT layer (ADR-046)
 
-SHIFT plus the LofiFx pad engages the synth: the keybed plays it and the 8 knobs
-become its dials. Pressing any bank pad (Dub, LofiFx, Guitar) hands the knobs back
-to that FX bank while the keybed keeps playing the synth; SHIFT plus LofiFx brings
-the knobs back to the synth, and SHIFT plus LofiFx again with the knobs already on
+SHIFT plus the CLOUD pad engages the synth: the keybed plays it and the 8 knobs
+become its dials. Pressing any station pad (DUB, BUILD, CLOUD) hands the knobs back
+to that station while the keybed keeps playing the synth; SHIFT plus CLOUD brings
+the knobs back to the synth, and SHIFT plus CLOUD again with the knobs already on
 the synth releases it (notes stop, the keybed returns to the pitch-lock voices).
 While the synth is engaged the keybed does not drive pitch-lock.
 
@@ -403,16 +382,15 @@ The metronome runs whenever the Link object exists and its tempo is above 1
 or without a take, so a join or a leave never stops it. The other three pads of
 that row stay dark unless the shuffle or gate-mode displays are active.
 
-## 3-bank FX knob surface
+## The knob row
 
 The knob row is one shared set of 8 CCs — {48, 49, 50, 51, 54, 55, 57, 53},
 with CC53 double-duty as Formant on the Dub page (off at the centre and one
 step beside it, ADR-161) — whose target table depends
-on which bank is active — **Dub**, **Guitar**, or **LofiFx**
-(granulator, above) — or the synth's dials once SHIFT plus LofiFx has handed
+on which station is selected — **DUB**, **BUILD** or **CLOUD**
+(above) — or the synth's dials once SHIFT plus CLOUD has handed
 them to the synth.
-A bank-select press only flips which target table the next knob CC reaches
-and starts a brief LED flash; it never re-pushes state to the DSP.
+Selecting a station only changes what the knobs reach; it never changes the sound.
 
 ## Config-file remapping (unchanged mechanism)
 

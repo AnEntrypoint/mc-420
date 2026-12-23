@@ -25,8 +25,9 @@ enum SequenceDial : int { kSeqLength = 0, kSeqGate, kSeqSwing, kSeqQuantize, kSe
 
 enum class ArpDirection : uint8_t { Up = 0, Down, UpDown, Random, AsPlayed };
 
-enum class SoundBank : uint8_t { Dub = 0, DubShift, Guitar, GuitarShift, Lofi, Synth, SynthShift };
-constexpr int kSoundBanks = 7;
+enum class SoundBank : uint8_t { Dub = 0, DubShift, Build, Sampler, Cloud, Synth, SynthShift, BuildHold = 8, CloudHold = 9 };
+constexpr int kPatternPage = 7;
+constexpr int kSoundBanks = 10;
 constexpr int kFirstSoundLane = kPlayPages * kPlayDials;
 constexpr int kAutomationLanes = kFirstSoundLane + kSoundBanks * kPlayDials;
 
@@ -155,6 +156,23 @@ constexpr size_t patternBytes(const NotePattern& p) {
     return kPatternHeaderBytes + p.noteCount * kPatternNoteBytes + p.pointCount * kPatternPointBytes;
 }
 
+constexpr int kFirstStationFileLane = kFirstSoundLane + 10 * kPlayDials;
+constexpr uint8_t kLaneOfARetiredDial = 255;
+constexpr uint8_t fileLaneOf(uint8_t lane) {
+    if (!isSoundLane(lane)) return lane;
+    const int bank = (int)soundLaneBank(lane), dial = soundLaneDial(lane);
+    if (bank == (int)SoundBank::Build) return (uint8_t)(kFirstStationFileLane + dial);
+    if (bank == (int)SoundBank::Cloud) return (uint8_t)(kFirstStationFileLane + kPlayDials + dial);
+    return lane;
+}
+constexpr uint8_t laneOfFile(uint8_t fileLane) {
+    if (fileLane >= kFirstStationFileLane && fileLane < kFirstStationFileLane + kPlayDials)
+        return (uint8_t)soundLane(SoundBank::Build, fileLane - kFirstStationFileLane);
+    if (fileLane >= kFirstStationFileLane + kPlayDials && fileLane < kFirstStationFileLane + 2 * kPlayDials)
+        return (uint8_t)soundLane(SoundBank::Cloud, fileLane - kFirstStationFileLane - kPlayDials);
+    return fileLaneOf(fileLane) == fileLane ? fileLane : kLaneOfARetiredDial;
+}
+
 inline size_t writePattern(const NotePattern& p, uint8_t* out, size_t cap) {
     if (cap < patternBytes(p)) return 0;
     uint8_t* at = out;
@@ -175,7 +193,7 @@ inline size_t writePattern(const NotePattern& p, uint8_t* out, size_t cap) {
     for (int i = 0; i < p.pointCount; i++) {
         put16(p.points[i].tick);
         put16(p.points[i].value);
-        put8(p.points[i].lane);
+        put8(fileLaneOf(p.points[i].lane));
     }
     return (size_t)(at - out);
 }
@@ -204,14 +222,20 @@ inline bool readPattern(const uint8_t* in, size_t n, NotePattern& out) {
         lastTick = note.tick;
     }
     lastTick = 0;
+    int kept = 0;
     for (int i = 0; i < p.pointCount; i++) {
-        PatternPoint& point = p.points[i];
+        PatternPoint point{};
         point.tick = get16();
         point.value = get16();
-        point.lane = get8();
-        if (point.tick < lastTick || point.tick >= kPatternTicks || point.lane >= kAutomationLanes) return false;
+        point.lane = laneOfFile(get8());
+        if (point.tick < lastTick || point.tick >= kPatternTicks) return false;
         lastTick = point.tick;
+        if (point.lane == kLaneOfARetiredDial) continue;
+        if (point.lane >= kAutomationLanes) return false;
+        p.points[kept++] = point;
     }
+    p.pointCount = (uint16_t)kept;
+    for (int i = kept; i < kMaxPatternPoints; i++) p.points[i] = PatternPoint{};
     out = p;
     return true;
 }

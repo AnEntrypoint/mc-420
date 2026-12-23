@@ -2,6 +2,7 @@
 #define ALOOP_APC_GRID_H
 
 #include <array>
+#include <bitset>
 #include <climits>
 #include <cstdint>
 #include <cstdio>
@@ -121,14 +122,13 @@ inline void storeSustainLatch(bool latched) {
     fclose(f);
 }
 
-enum class FxBank : uint8_t { Dub = 0, Guitar = 1, LofiFx = 2 };
-constexpr int kFxBankCount = 3;
+enum class FxBank : uint8_t { Dub = 0, Build = 1, Cloud = 2 };
 constexpr int kApcBtnDubFx    = 67;
-constexpr int kApcBtnGuitarFx = 68;
-constexpr int kApcBtnLofiFx   = 69;
+constexpr int kApcBtnBuild = 68;
+constexpr int kApcBtnCloud   = 69;
 constexpr int kFxKnobCount = kSoundDials;
 constexpr int kFxKnobCcNumbers[kFxKnobCount] = { 48, 49, 50, 51, 54, 55, 57, 53 };
-constexpr uint8_t kApcKey25LpSlopeKnobCc = 55;
+constexpr uint8_t kApcKey25LpSlopeKnobCc = 53;
 constexpr float relativeKnobValue(float v, uint8_t d2) {
     const int delta = d2 < 64 ? (int)d2 : (int)d2 - 128;
     const float r = v + (float)delta / 127.0f;
@@ -280,11 +280,12 @@ public:
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
     void onDubFxPress(unsigned now_ms, ParamStore& ps);
-    void onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler);
-    void onLofiFxRelease(unsigned now_ms, ParamStore& ps, Sampler* sampler);
-    bool granulatorLatched() const { return m_granulatorLatched; }
-    void onGuitarFxPress(unsigned now_ms, ParamStore& ps);
-    void onGuitarFxRelease(ParamStore& ps);
+    void onStationPress(FxBank station, unsigned now_ms, ParamStore& ps);
+    void onStationRelease(FxBank station, unsigned now_ms, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void onBigMovesPress() { interruptHolds(-1); holdPage(kBigMovesPage); }
+    void onBigMovesRelease(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    bool stationSounds(FxBank station) const;
+    static constexpr int kGrainSets = 4;
     void onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void attachSynth(SurgeSynth* synth) {
         m_synth = synth;
@@ -317,7 +318,7 @@ public:
     void faderPlacesAre(int source, const uint8_t* places);
     void onUndo(ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     void onStopOrPlay(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
-    void onNextStation(unsigned now_ms, ParamStore& ps, class Sampler* sampler);
+    void onNextStation(unsigned now_ms, ParamStore& ps);
     int secondPageOfTheStation() const;
     void onPunchPress(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
     void onPunchRelease(unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
@@ -325,7 +326,8 @@ public:
     void partnerKeepsTempo(bool keeps) { m_partnerKeepsTempo = keeps; }
     bool synthKnobs() const { return m_synthKnobs; }
     float synthDial(int layer, int dial) const { return m_synthDial[layer][dial]; }
-    static constexpr int kPlayDialPage = kSoundBanks;
+    static constexpr int kPlayDialPage = kPatternPage;
+    static constexpr int kBigMovesPage = kSoundBanks;
     int dialPage() const;
     float dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
@@ -348,7 +350,6 @@ public:
 
     void onSidechainLooperToggle(int looper, ParamStore& ps);
     bool looperIsSidechainSource(int looper) const { return m_looperIsSidechainSource[looper]; }
-    bool guitarFxHeldConsumedByLooper() const { return m_guitarFxConsumedByLooperPress; }
 
     PerformanceControls performanceControls(ParamStore& ps, const Sampler* sampler) const;
     void onRecPress(ParamStore& ps, AudioThread* audio);
@@ -463,12 +464,25 @@ private:
     long takeLatencyBias(int looper, class AudioThread* audio) const;
     long takeLatencyBias(int looper, long dryBias, class AudioThread* audio) const;
 
-    float m_fxBankValues[kFxBankCount][kFxKnobCount] = {
-        {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f},
-        {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    using StationDials = std::array<std::array<float, kFxKnobCount>, kSoundBanks>;
+    static StationDials restingDials();
+    StationDials m_dial = restingDials();
+    static constexpr float kSameDialPlace = 1.0e-4f;
+    struct DroppedStation {
+        struct Move { SoundBank bank; int dial; float value; };
+        std::array<Move, 2 * kFxKnobCount> moves{};
+        int count = 0;
+        bool dropped = false;
     };
-    float m_lpSlopeValue = 0.0f;
+    DroppedStation m_droppedBuild, m_droppedCloud;
+    std::bitset<256> m_silentLanes;
+    std::optional<FxBank> m_pressedStation;
+    template <typename Visit>
+    static void eachDialOfStation(FxBank station, bool withFilter, Visit visit);
+    void selectStation(FxBank station, unsigned now_ms, ParamStore& ps);
+    void dropStation(FxBank station, bool withFilter, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void bringStationBack(FxBank station, bool withFilter, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
+    void dropBigMovesOrBringThemBack(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void applyFormantDial(float v01, ParamStore& ps);
     float formantDial(ParamStore& ps);
     float loopVolume(int looper, ParamStore& ps) const;
@@ -489,7 +503,7 @@ private:
     FxBank m_bankFlashWhich = FxBank::Dub;
     static constexpr unsigned kBankFlashMs = 150;
     bool m_dubShiftMode = false;
-    bool m_guitarShiftMode = false;
+    bool m_samplerPage = false;
 
     bool m_granulatorLatched = false;
     GranularDials m_granular;
@@ -498,11 +512,11 @@ private:
     void applySamplerSound(const SamplerSound& sound, Sampler& sampler);
     void onPresetPress(int preset, unsigned now_ms, ParamStore& ps, Sampler* sampler);
     void applyGranulatorMorph(Sampler* sampler);
-    void applyGranulatorDirectKnob(int knobIdx, float v01, Sampler* sampler);
+    float m_grainWeight[kGrainSets] = {};
+    float grainKeysDial() const;
+    void turnGrainKeys(float v01, Sampler* sampler);
+    void shapeKeyGrains(int dial, float v01, Sampler* sampler);
 
-
-    bool m_guitarFxHeld = false;
-    bool m_guitarFxConsumedByLooperPress = false;
     bool m_looperIsSidechainSource[kLooperCount] = {};
 
     int m_shuffleMode = 0;
@@ -513,7 +527,6 @@ private:
 
     void applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, class LinkBridge* link, class AudioThread* audio = nullptr);
     uint32_t playingLooperMask() const;
-    bool m_granulatorHeld = false;
     void applyPreset(int p, ParamStore& ps);
     void applyPresetOnPress(int p, ParamStore& ps);
     void applyMask(uint32_t mask, ParamStore& ps);

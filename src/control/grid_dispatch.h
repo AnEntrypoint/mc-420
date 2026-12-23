@@ -58,7 +58,7 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             return;
         }
         if (d1 == kApcStopOrPlayNote && isNoteType(type)) { if (messagePressed(msg)) grid.onStopOrPlay(now, ps, link, audio); return; }
-        if (d1 == kApcNextStationNote && isNoteType(type)) { if (messagePressed(msg)) grid.onNextStation(now, ps, audio ? audio->sampler() : nullptr); return; }
+        if (d1 == kApcNextStationNote && isNoteType(type)) { if (messagePressed(msg)) grid.onNextStation(now, ps); return; }
         const DialTurn turn = dialTurnOf(msg);
         if (turn.set == DialSet::Played || turn.set == DialSet::Station) {
             Sampler* const sampler = audio ? audio->sampler() : nullptr;
@@ -76,13 +76,16 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
         }
         if (d1 == kApcBtnDubFx    && type == 0x90 && d2 > 0) { grid.onDubFxPress(now, ps); return; }
-        if (d1 == kApcBtnLofiFx) {
-            if (type == 0x90 && d2 > 0) { grid.onLofiFxPress(now, ps, audio ? audio->sampler() : nullptr); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onLofiFxRelease(now, ps, audio ? audio->sampler() : nullptr); return; }
+        if ((d1 == kApcBtnBuild || d1 == kApcBtnCloud) && isNoteType(type)) {
+            const FxBank station = d1 == kApcBtnBuild ? FxBank::Build : FxBank::Cloud;
+            if (messagePressed(msg)) grid.onStationPress(station, now, ps);
+            else grid.onStationRelease(station, now, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+            return;
         }
-        if (d1 == kApcBtnGuitarFx) {
-            if (type == 0x90 && d2 > 0) { grid.onGuitarFxPress(now, ps); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGuitarFxRelease(ps); return; }
+        if (d1 == kApcHoldBigMovesNote && isNoteType(type)) {
+            if (messagePressed(msg)) grid.onBigMovesPress();
+            else grid.onBigMovesRelease(ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+            return;
         }
         if (d1 == 65) {
             if (type == 0x90 && d2 > 0) { grid.onSamplerBtn65Press(audio ? audio->sampler() : nullptr); return; }
