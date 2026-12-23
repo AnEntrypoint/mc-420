@@ -238,7 +238,7 @@ struct Screen {
 void aSteadyScreenIsSilent() {
     Screen s;
     s.run(2000000);
-    check(typeOf(s.frames[0]) == 0x1C && s.count(0x1C) == 1 && s.count(0x11) == KeyboardView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 3 && s.count(0x13) == 1 && s.count(0x19) == 3 && s.count(0x1B) == 1 && s.count(0x21) == 1, "at first everything is told once, the loops' states before the rest");
+    check(typeOf(s.frames[0]) == 0x1C && s.count(0x1C) == 1 && s.count(0x11) == KeyboardView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 3 && s.count(0x13) == 1 && s.count(0x19) == 4 && s.count(0x1B) == 1 && s.count(0x21) == 1, "at first everything is told once, the loops' states before the rest");
     s.frames.clear();
     s.run(600000000);
     check(s.frames.empty(), "ten minutes of playing loops need no message: the keyboard's clock carries them, sent " + std::to_string(s.frames.size()));
@@ -468,6 +468,14 @@ void theLoopsAreAlwaysInSight() {
     s.view.gateMode = 3;
     s.view.switches = KeyboardView::kAnyWholeBeat | KeyboardView::kInput2Processed;
     s.run(100000);
+    const auto modes = s.frames;
+    s.frames.clear();
+    s.view.synth[KeyboardView::kSynthParameters] = 99;
+    s.view.values[11] = 64;
+    s.run(400000);
+    check(s.count(0x19) == 1 && s.count(0x13) == 1 && s.frames.size() == 2, "the synth's length and the drums are told once each");
+    for (const auto& f : s.frames) check(f.size() == 9 && (typeOf(f) == 0x19 ? f[6] == 45 && f[7] == 99 : f[6] == 11 && f[7] == 64), "with their numbers, alone");
+    s.frames = modes;
     check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x21 && s.frames[0][6] == 3 && s.frames[0][7] == 5, "the gate mode and the switches are told once");
 }
 
@@ -606,7 +614,7 @@ void aTurnIsToldWhenItEnds() {
     r.view.heldDialsMissing = { 8, 95 };
     r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 1, 0xF7 });
     r.pass(2000000);
-    check(r.sent[1].compare(15, 2, "1C") == 0 && r.count("19") == 3 && r.count("1B") == 1, "the synth comes in three messages around what isn't there");
+    check(r.sent[1].compare(15, 2, "1C") == 0 && r.count("19") == 4 && r.count("1B") == 1, "the synth comes in three messages around what isn't there, its length in one of its own");
     r.sent.clear();
     for (int k = 0; k < 100; k++) {
         r.view.values[2] = (uint8_t)k;
@@ -618,8 +626,8 @@ void aTurnIsToldWhenItEnds() {
     r.sent.clear();
     for (auto& v : r.view.synth) v = (uint8_t)(v ^ 5);
     r.view.name(KeyboardView::kSoundName, "STAB 2");
-    r.pass(60000);
-    check(r.count("19") == 3 && r.count("12") == 1, "a new sound is told whole and at once");
+    r.pass(75000);
+    check(r.count("19") == 4 && r.count("12") == 1, "a new sound is told whole and at once");
     r.sent.clear();
     r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x45, 0, 0, 0, 0, 0xF7 });
     r.pass(2000000);

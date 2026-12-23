@@ -272,6 +272,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     v.values[8] = sevenBits(ps.get("fx/lpslope"));
     v.values[9] = sevenBits(grid.allLoopsVolume());
     v.values[10] = touched < 0 ? 0 : v.loops[(size_t)touched].volume;
+    v.values[11] = sevenBits(ps.get("drums/level", 1.0f));
     v.name(KeyboardView::kDialPageName, grid.heldLoop() >= 0 ? padNameOnAScreen((uint8_t)kApcLooperNote(grid.heldLoop())).c_str() : dialPageName(grid.heldPage() >= 0 ? grid.heldPage() : page, hasPattern));
     v.name(KeyboardView::kSoundName, grid.synthSoundName());
     v.name(KeyboardView::kFamilyName, grid.synthFamilyName());
@@ -279,8 +280,10 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     for (int p = 0; p < KeyboardView::kHeldPages; p++)
         for (int dial = 0; dial < kFxKnobCount; dial++)
             if (!ApcGrid::holdDialThere(ApcGrid::kBigMovesPage + p, dial)) v.heldDialsMissing[(size_t)p] |= (uint8_t)(1u << dial);
-    for (int n = 0; n < KeyboardView::kSynthParameters; n++) {
-        if (grid.synthThere(n)) v.synth[(size_t)n] = sevenBits(grid.synthParameter(n));
+    static_assert(KeyboardView::kSynthLengthNumber == synthpatch::Length);
+    for (int n = 0; n < KeyboardView::kSynthValues; n++) {
+        const int number = KeyboardView::synthNumber(n);
+        if (grid.synthThere(number)) v.synth[(size_t)n] = sevenBits(grid.synthParameter(number));
         else v.synthMissing |= 1ull << n;
     }
     v.synthTurnedLast = grid.synthParameterTurnedLast();
