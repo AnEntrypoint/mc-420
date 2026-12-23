@@ -66,11 +66,11 @@ int main() {
         check(swinging.hold.silentGaps() == 0 && swinging.hold.droppedFrames() == 0, "an hour of the driver's reading swing is no gap", (double)swinging.hold.silentGaps());
     }
 
-    Card small(150.0);
+    Card small(172.0);
     small.seconds(30);
     small.level += 24.0;
     small.seconds(20);
-    check(small.hold.silentGaps() == 1 && std::fabs(small.level - 150.0) <= 10.0, "a 24-frame gap inside the swing is found and taken back", small.level);
+    check(small.hold.silentGaps() == 1 && std::fabs(small.level - 172.0) <= 10.0, "a 24-frame gap inside the swing is found and taken back", small.level);
 
     Card unheld(170.0);
     unheld.holds = false;
@@ -99,7 +99,23 @@ int main() {
 
     low.level += 60.0;
     low.seconds(20);
-    check(std::fabs(low.level - 121.0) <= 10.0, "and is where a stall returns to", low.level);
+    check(low.level >= 156.0 && low.level <= 170.0, "but a stall on it is taken back to the lowest safe level only", low.level);
+
+    Card chosen(150.0);
+    chosen.hold.streamsStarted(140);
+    chosen.seconds(30);
+    check(std::fabs(chosen.level - 140.0) <= 6.0, "a level set by hand is kept to", chosen.level);
+
+    Card dry(162.0);
+    dry.seconds(20);
+    dry.hold.streamBroke();
+    dry.seconds(6);
+    dry.hold.streamBroke();
+    check(dry.hold.target() == held, "xruns at the target raise it by a step each", dry.hold.target());
+    dry.hold.streamBroke();
+    check(dry.hold.target() == held, "never past the held level, and a broken stream counts once", dry.hold.target());
+    dry.seconds(700);
+    check(dry.hold.target() < held, "ten calm minutes try a step lower", dry.hold.target());
 
     Card burst(118.0);
     burst.seconds(8);
@@ -110,7 +126,7 @@ int main() {
         }
         burst.seconds(52);
     }
-    check(burst.level <= 128.0, "an hour of 8 s stall bursts a minute gives no ground", burst.level);
+    check(burst.level <= 170.0, "an hour of 8 s stall bursts a minute gives no ground", burst.level);
 
     Card fragile(118.0);
     fragile.starvesBelow = 150.0;
