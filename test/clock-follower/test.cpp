@@ -10,13 +10,14 @@
 using aloop::ClockFollower;
 using aloop::ClockTimeline;
 using Transport = aloop::ClockFollower::Transport;
+using Join = aloop::ClockFollower::Join;
 
 namespace {
 
 constexpr int64_t kSecond = 1000000;
 constexpr double kBar = (double)aloop::kBarPulses;
 
-struct Pulse { int64_t at; bool restart; bool stop; };
+struct Pulse { int64_t at; bool restart; bool stop; int joinedAtSixteenth = -1; };
 
 struct Session {
     std::function<ClockTimeline(int64_t)> line;
@@ -26,9 +27,11 @@ struct Session {
     std::function<Transport(int64_t)> wanted = nullptr;
     std::function<void(ClockFollower&, int64_t)> onTheDevice = [](ClockFollower&, int64_t) {};
     int fullEvery = 0;
+    Join join = Join::AtThePressThenOverABeat;
 
     std::vector<Pulse> run(int64_t micros) const {
         ClockFollower f;
+        f.setJoin(join);
         std::vector<Pulse> out;
         int64_t now = 0, tries = 0;
         while (now < micros) {
@@ -38,8 +41,9 @@ struct Session {
             if (at > now) { now = wake(std::min(at, now + 20000)); continue; }
             if (fullEvery && ++tries % fullEvery == 0) { now += 1000; continue; }
             const ClockFollower::Send what = wanted ? f.due(wanted(now)) : f.due(stopped(now));
+            const int place = what == ClockFollower::Send::JoinAndTick ? f.sixteenthsIntoTheLoop() : -1;
             f.sent(what, now);
-            out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick});
+            out.push_back({now, what == ClockFollower::Send::RestartAndTick, what == ClockFollower::Send::StopAndTick, place});
         }
         return out;
     }
@@ -73,8 +77,6 @@ ClockTimeline loopOf(int64_t topMicros, double beatOfTop, double loopBeats, doub
 }
 
 ClockTimeline withoutLoops(ClockTimeline l) { l.loopBeats = 0.0; return l; }
-
-double beatsOffTheLoopTop(const ClockTimeline& l, int64_t at) { return std::remainder(l.pulseAt(at) / 24.0, l.loopBeats); }
 
 int stopsIn(const std::vector<Pulse>& p) { return (int)std::count_if(p.begin(), p.end(), [](const Pulse& x) { return x.stop; }); }
 
@@ -235,22 +237,56 @@ int main() {
         check("a KO plugged in while the receivers are stopped is told to stop once, then starts on a bar", stops == 1 && p.front().stop && v.restarts == 1 && v.worstBeats < 0.001, v);
     }
     const auto withLoops = [](int64_t) { return Transport::WithTheFirstLoop; };
-    for (const double loopBeats : {3.0, 4.0, 8.0, 16.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
-        const int64_t press = 20 * kSecond + 33333, seen = press + 2700;
-        Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
+    struct Way { Join join; const char* name; int exactAfterPulses; double fastest; };
+    for (const Way& way : {Way{Join::AtThePressThenFast, "at the press, then fast", 5, 0.66}, Way{Join::AtThePressThenOverABeat, "at the press, then over a beat", 30, 0.93}})
+        for (const double loopBeats : {3.0, 4.0, 16.0, 64.0}) for (const int64_t lead : {(int64_t)0, (int64_t)24000}) {
+            const int64_t press = 20 * kSecond + 33333, seen = press + 2700;
+            Session s{[=](int64_t t) { return t < seen ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
+            s.join = way.join;
+            s.wanted = withLoops;
+            s.wake = [=, woken = false](int64_t t) mutable {
+                if (woken || t < seen) return t;
+                woken = true;
+                return seen;
+            };
+            s.lead = [=](int64_t) { return lead; };
+            const auto p = s.run(90 * kSecond);
+            const std::vector<int64_t> starts = restartTimes(p);
+            const auto first = std::find_if(p.begin(), p.end(), [](const Pulse& x) { return x.restart; });
+            double worstLater = 0.0, shortest = 9.0;
+            int exactFrom = 0;
+            for (auto x = first; x != p.end(); ++x) {
+                const int n = (int)(x - first);
+                const double off = std::fabs((double)(x->at + lead - press) - n * 60e6 / 97.0 / 24.0);
+                if (off > 250.0) exactFrom = n + 1;
+                if (n) shortest = std::min(shortest, (double)(x->at - (x - 1)->at) / (60e6 / 97.0 / 24.0));
+                if (n > way.exactAfterPulses) worstLater = std::max(worstLater, off);
+            }
+            printf("clock-follower: %.0f-beat first loop, %s, lead %lld us: Start %.1f ms after the press, on the grid from pulse %d, shortest interval %.2f\n", loopBeats, way.name, (long long)lead,
+                   starts.empty() ? -1.0 : (double)(starts[0] - press) / 1000.0, exactFrom, shortest);
+            expect("one Start at the press itself, no Stop, then on the grid within a beat and a quarter", starts.size() == 1 && starts[0] == seen && stopsIn(p) == 0 && exactFrom <= way.exactAfterPulses && worstLater < 250.0 && shortest > way.fastest && p.front().at < kSecond);
+        }
+    for (const double loopBeats : {4.0, 16.0, 64.0}) {
+        const int64_t press = 20 * kSecond + 33333, lead = 24000;
+        Session s{[=](int64_t t) { return t < press + 2700 ? steady(120, 7.3) : loopOf(press, loopBeats, loopBeats, 97.0, 1); }};
+        s.join = Join::OnTheNextBeatInPlace;
         s.wanted = withLoops;
-        s.wake = [=, woken = false](int64_t t) mutable {
-            if (woken || t < seen) return t;
-            woken = true;
-            return seen;
-        };
         s.lead = [=](int64_t) { return lead; };
-        const auto p = s.run(60 * kSecond);
-        const std::vector<int64_t> starts = restartTimes(p);
-        const double off = starts.empty() ? 99.0 : beatsOffTheLoopTop(s.line(starts[0]), starts[0] + lead) * 60e3 / 97.0;
-        const double waited = starts.empty() ? 99.0 : (double)(starts[0] + lead - press) * 97.0 / 60e6;
-        printf("clock-follower: first loop of %.0f beats, lead %lld us: %zu start, %.3f ms off the loop's top, %.2f beats after the press, %d stops\n", loopBeats, (long long)lead, starts.size(), off, waited, stopsIn(p));
-        expect("no Start before the first loop, then one on the top of that loop", starts.size() == 1 && starts[0] >= press && stopsIn(p) == 0 && std::fabs(off) < (lead ? 0.01 : 5.0) && waited < loopBeats + 0.05 && p.front().at < kSecond);
+        const auto p = s.run(40 * kSecond);
+        const auto joined = std::find_if(p.begin(), p.end(), [](const Pulse& x) { return x.joinedAtSixteenth >= 0; });
+        const long joins = std::count_if(p.begin(), p.end(), [](const Pulse& x) { return x.joinedAtSixteenth >= 0; });
+        const double beats = joined == p.end() ? -1.0 : (double)(joined->at + lead - press) * 97.0 / 60e6;
+        printf("clock-follower: %.0f-beat first loop, in place: joins %.4f beats after the press at sixteenth %d\n", loopBeats, beats, joined == p.end() ? -1 : joined->joinedAtSixteenth);
+        expect("in place: it joins once, on the second beat, at the fourth sixteenth", joins == 1 && restartTimes(p).empty() && std::fabs(beats - 1.0) < 0.001 && joined->joinedAtSixteenth == 4 && stopsIn(p) == 0);
+    }
+    {
+        const int64_t press = 5 * kSecond, plugged = 23 * kSecond + 456789;
+        const ClockTimeline loops = loopOf(press, 64.0, 64.0, 97.0, 1);
+        Session s{[=](int64_t t) { ClockTimeline l = loops; l.atMicros -= plugged; (void)t; return l; }};
+        s.wanted = withLoops;
+        s.lead = [](int64_t) { return (int64_t)24000; };
+        const std::vector<int64_t> starts = restartTimes(s.run(60 * kSecond));
+        expect("a KO plugged in while a 64-beat loop plays starts on the next bar, not on the loop's next top", starts.size() == 1 && starts[0] < 2600000 && onLinkBar(s.line(starts[0]), starts[0] + 24000));
     }
     {
         const int64_t press = 10 * kSecond, cleared = 30 * kSecond, undone = 33 * kSecond, again = 50 * kSecond + 4321;
@@ -268,12 +304,12 @@ int main() {
         const auto p = s.run(80 * kSecond);
         const std::vector<int64_t> starts = restartTimes(p);
         const Verdict through = judge(std::vector<Pulse>(p.begin(), std::find_if(p.begin(), p.end(), [again](const Pulse& x) { return x.at >= again; })), s, 1000 * kSecond);
-        const double off = starts.size() == 2 ? beatsOffTheLoopTop(s.line(starts[1]), starts[1] + 24000) : 99.0;
+        const double off = starts.size() == 2 ? (double)(starts[1] - again) / 1000.0 : 99.0;
         int slips = 0;
         for (size_t i = 1; i < p.size(); i++) if (p[i].at > press + 5 * kSecond && p[i].at < again && std::llabs(p[i].at - p[i - 1].at - 20833) > 50) slips++;
         check("clearing the loops and undoing it leave the KO playing, not one pulse moved", through.restarts == 1 && slips == 0 && stopsIn(p) == 0, through);
-        printf("clock-follower: the first loop of the next set starts it again %.5f beats off its top\n", off);
-        expect("a new first loop after a clear takes the KO along on its top", starts.size() == 2 && std::fabs(off) < 0.001);
+        printf("clock-follower: the first loop of the next set starts it again %.3f ms after the press\n", off);
+        expect("a new first loop after a clear takes the KO along at its press", starts.size() == 2 && off >= 0.0 && off < 21.0);
     }
     {
         const int64_t press = 10 * kSecond, played = 4 * kSecond;

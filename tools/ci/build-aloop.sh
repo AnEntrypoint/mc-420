@@ -38,7 +38,8 @@ ccache --print-stats > "$BUILD/ccache-generate-stats.txt"
 configure -DALOOP_PGO=use -DALOOP_PGO_PROFILE="$PROFILE"
 cmake --build "$BUILD" --target aloop surge_bench
 cp "$BUILD/aloop" "$BUILD/surge_bench" "$DIST/"
-HOME="$BUILD" "$DIST/surge_bench" 4 64 48000 2 0 > "$BUILD/surge-bench-smoke.txt"
+PI_ARENA_MB=$(sed -n 's/.*int synthArenaMb = \([0-9]*\);.*/\1/p' src/dsp/audio_thread.h)
+HOME="$BUILD" "$DIST/surge_bench" 4 64 48000 "$PI_ARENA_MB" 0 > "$BUILD/surge-bench-smoke.txt" || { grep -vE "allocs[= ]0$" "$BUILD/surge-bench-smoke.txt"; exit 1; }
 gcc --version | head -n 1 > "$BUILD/gcc-version.txt"
 readelf -p .comment "$DIST/aloop" | sed -n 's/^ *\[ *[0-9a-f]*\] *//p' > "$BUILD/comment.txt"
 ccache --evict-older-than "$(( $(date +%s) - START + 60 ))s" > /dev/null

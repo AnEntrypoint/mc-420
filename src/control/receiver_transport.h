@@ -12,6 +12,11 @@ inline std::atomic<ClockFollower::Transport>& wantedTransport() {
     return wanted;
 }
 
+inline std::atomic<ClockFollower::Join>& wantedJoin() {
+    static std::atomic<ClockFollower::Join> join{ClockFollower::Join::AtThePressThenOverABeat};
+    return join;
+}
+
 inline std::atomic<int>& clockReceiverCount() {
     static std::atomic<int> count{0};
     return count;

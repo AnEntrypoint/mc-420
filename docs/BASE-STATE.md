@@ -60,7 +60,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | Latency trim set by a tool | `/run/aloop/latency_trim` | yes |
 | Bluetooth pairings, a copy | `/run/aloop/aloop-ble-midi.conf` | yes |
 | Factory kits fetched by a netbooted board | `/run/aloop/factory-kits` | yes, and fetched again at power-on |
-| Marks and sockets | `/run/aloop/boot-done`, `/run/aloop/radio-wake`, `/run/aloop/portal.sock`, `/run/aloop/wifi-always-on`, `/run/aloop/status.json`, `/run/aloop/lab-keyboard` (the switch for the lab keyboard, set by hand) | yes; made again |
+| Marks and sockets | `/run/aloop/boot-done`, `/run/aloop/radio-wake`, `/run/aloop/portal.sock`, `/run/aloop/wifi-always-on`, `/run/aloop/status.json`, `/run/aloop/clock_join` (how the KO joins the first loop, for comparing on the Pi), `/run/aloop/lab-keyboard` (the switch for the lab keyboard, set by hand) | yes; made again |
 | Configuration in use | `/etc/aloop.conf`, `/etc/aloop-controls.conf` | yes; the image's own copy is back at power-on, plus the settings above |
 | Debug tap and logs | `/tmp/aloop-tap`, `/var/log/aloop.log` | yes |
 | Dials, effects, FX bank, synth and its dials, play mode, live pattern, sampler clips, drum and preset buttons, tapped tempo, undo | aloop's own memory | no |

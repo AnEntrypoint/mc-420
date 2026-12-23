@@ -63,7 +63,6 @@ struct Grid {
     aloop::ClockTimeline now() { const std::lock_guard<std::mutex> hold(guard); return line; }
 };
 
-double msOffTheTop(const aloop::ClockTimeline& l, int64_t at) { return std::remainder(l.pulseAt(at) / 24.0, l.loopBeats) * 60e3 / l.bpm; }
 
 }
 
@@ -112,10 +111,14 @@ int main() {
     clock.timelineMoved();
     waitUntil(press + 2000000);
     const std::vector<int64_t> ko = timesOf(kKoCard, 0xFA), synth = timesOf(kSynthCard, 0xFA);
-    const double koOff = ko.empty() ? 99.0 : msOffTheTop(loops, ko[0] + kMeasuredEp40DelayMicros), synthOff = synth.empty() ? 99.0 : msOffTheTop(loops, synth[0]);
-    printf("ko-start: the KO's first beat sounds %.3f ms off the loop's top, a device without a delay of its own gets its Start %.3f ms off and %.3f ms after the press\n", koOff, synthOff, synth.empty() ? -1.0 : (double)(synth[0] - press) / 1000.0);
-    expect("the first loop starts the KO once, planned ahead for the loop's top", ko.size() == 1 && std::fabs(koOff) < 3.0);
-    expect("a device that answers at once starts with the press itself", synth.size() == 1 && std::fabs(synthOff) < 5.0 && synth[0] - press < 5000);
+    const double koOff = ko.empty() ? 99.0 : (double)(ko[0] - press) / 1000.0, synthOff = synth.empty() ? 99.0 : (double)(synth[0] - press) / 1000.0;
+    const std::vector<int64_t> ticks = timesOf(kKoCard, 0xF8);
+    double worstOff = 0.0;
+    for (const int64_t at : ticks) if (at > press + 600000 && at < press + 2000000) worstOff = std::max(worstOff, std::fabs(std::remainder(loops.pulseAt(at + kMeasuredEp40DelayMicros), 1.0)) * 400.0 / 24.0);
+    printf("ko-start: the KO gets its Start %.3f ms after the press; from a beat and a half on its pulses sound within %.3f ms of the grid; another device gets its Start after %.3f ms\n", koOff, worstOff, synthOff);
+    expect("the first loop starts the KO once, at the press itself", ko.size() == 1 && koOff >= 0.0 && koOff < 5.0);
+    expect("from a beat and a half on the KO sounds on the grid, its measured delay included", worstOff < 1.5);
+    expect("a device that answers at once starts with the press itself", synth.size() == 1 && synthOff >= 0.0 && synthOff < 5.0);
 
     grid.set(press, 2.0, 150.0, 0.0, 1);
     waitUntil(press + 2600000);
