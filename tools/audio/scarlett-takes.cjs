@@ -27,7 +27,7 @@ const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
   const tele = fs.openSync(path.join(out, 'tele.jsonl'), 'w');
   const mark = (tag, extra) => fs.writeSync(events, JSON.stringify({ t: Date.now(), tag, ...extra }) + '\n');
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => { mark('hands', { n }); console.log('SOMEBODY PLAYS (' + n + ')'); } });
-  if (opts.mode !== 'radio') await rig.quietInput().catch(async (e) => { await rig.giveBack(); throw e; });
+  if (opts.mode !== 'radio') await rig.quietInput().then(() => rig.stopClockPlayer()).catch(async (e) => { await rig.giveBack(); throw e; });
   const masterClipsBefore = rig.latest.knee ? rig.latest.knee.master_would_clip : 0;
   const capture = record(out, opts.target);
   rig.startedProcess(capture.pid);

@@ -562,7 +562,11 @@ int main(int argc, char** argv) {
     {
         PerformanceStore restarted(mount, 48000);
         restarted.refreshList();
-        while (restarted.savedButtons() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (!waitFor([&] { return restarted.savedButtons() != 0; })) {
+            std::printf("FAIL no saved performance is found on %s: the first save failed, see above\n", mount.c_str());
+            std::fflush(stdout);
+            std::_Exit(1);
+        }
         expect(restarted.savedButtons() == 1u, "after a restart the saved performance is offered on its button");
         Rig loaded;
         loaded.record(5, 4 * kBeat);
