@@ -19,9 +19,9 @@ rm -rf "$OUT" "$ARCHIVE"
 mkdir -p "$OUT/home"
 sh "$ROOT/tools/ko-sync/jam.sh" "$ALOOP" "$OUT/jam" "$SECS" "$SEED" || echo "pgo-train.sh: the jam report did not finish; the profile is what aloop wrote on exit"
 JAM_ACTIONS=$(grep -c '"did"' "$OUT/jam/jam.jsonl" 2> /dev/null || true)
-[ "${JAM_ACTIONS:-0}" -gt 0 ] || { echo "pgo-train.sh: the jam played nothing on aloop (see $OUT/jam), so the profile would be of an idle aloop"; exit 1; }
+[ "${JAM_ACTIONS:-0}" -gt 0 ] || { tail -n 60 "$OUT/jam/aloop.log"; echo "pgo-train.sh: the jam played nothing on aloop (see $OUT/jam), so the profile would be of an idle aloop"; exit 1; }
 JAM_PROFILES=$(find "$BUILD" -name '*.gcda' | wc -l)
-[ "$JAM_PROFILES" -gt 0 ] || { echo "pgo-train.sh: the jam left no profile under $BUILD"; exit 1; }
+[ "$JAM_PROFILES" -gt 0 ] || { tail -n 60 "$OUT/jam/aloop.log"; echo "pgo-train.sh: the jam left no profile under $BUILD"; exit 1; }
 if [ -n "$SURGE_BENCH" ]; then
   HOME="$OUT/home" "$SURGE_BENCH" 4 64 48000 16 0 > "$OUT/surge-bench-engines.txt"
   HOME="$OUT/home" "$SURGE_BENCH" 8 64 48000 4 1 > "$OUT/surge-bench-worker.txt"
