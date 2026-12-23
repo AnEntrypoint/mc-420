@@ -44,11 +44,14 @@ inline double portalWrapped(double v, double length) {
 
 class PortalHook {
 public:
-    void start(const AudioThread* audio, const LinkBridge* link, int sampleRate, std::function<void(int64_t)> setClockLeadUs,
-               const std::string& path = kPortalSocketPath) {
+    void readFrom(const AudioThread* audio, const LinkBridge* link, int sampleRate) {
         audio_ = audio;
         link_ = link;
         sampleRate_ = sampleRate;
+    }
+    void start(const AudioThread* audio, const LinkBridge* link, int sampleRate, std::function<void(int64_t)> setClockLeadUs,
+               const std::string& path = kPortalSocketPath) {
+        readFrom(audio, link, sampleRate);
         setClockLeadUs_ = std::move(setClockLeadUs);
         path_ = path;
         sockaddr_un at{};

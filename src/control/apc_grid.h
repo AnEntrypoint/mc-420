@@ -216,6 +216,13 @@ public:
     void pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
     void abandonGestures(unsigned now_ms);
     bool undoAvailable() const { return m_undoAvailable; }
+    enum class Undoable : uint8_t { Nothing, LoopErase, ClearAll, Other };
+    Undoable newestUndo() const;
+    int erasedLooper() const { return m_erasedLoop.looper; }
+    int touchedLooper() const { return m_touchedLooper; }
+    float allLoopsVolume() const { return m_balance.known() ? m_balance.allLoops : 1.0f; }
+    struct EraseHold { int looper = -1; unsigned heldMs = 0; unsigned needsMs = 0; };
+    EraseHold eraseHold(unsigned now_ms) const;
     int armedPerformance(unsigned now_ms) const { return m_performanceButtons.armed(now_ms); }
     void followInputRoutes(ParamStore& ps);
     unsigned msUntilNextDeadline(unsigned now_ms) const;
@@ -468,6 +475,7 @@ private:
     static constexpr int kUndoKinds = 6;
     uint32_t m_undoSerial[kUndoKinds] = {};
     uint32_t m_undoCounter = 0;
+    int newestUndoKind() const;
     void noteUndoable(UndoKind kind) { m_undoSerial[(int)kind] = ++m_undoCounter; }
     void forgetUndo(UndoKind kind) { m_undoSerial[(int)kind] = 0; }
     bool undoValid(UndoKind kind) const;

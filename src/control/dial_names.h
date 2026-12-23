@@ -24,6 +24,11 @@ inline const char* dialName(int page, int dial, bool patternPlays) {
     return kNames[row][std::clamp(dial, 0, kDialsNamed - 1)];
 }
 
+inline const char* dialPageName(int page, bool patternPlays) {
+    static constexpr const char* kNames[kDialNamePages + 1] = { "DUB", "DUB 2", "GUITAR", "SAMPLER", "LOFI", "SYNTH", "SYNTH 2", "ARP", "SEQUENCE" };
+    return kNames[std::clamp(page, 0, kDialNamePages - 1) + (page == kDialNamePages - 1 && patternPlays ? 1 : 0)];
+}
+
 }
 
 #endif

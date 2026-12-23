@@ -56,3 +56,21 @@ The same frame, other rules. The controls stay ordinary MIDI; only colours and t
 - Coming back, the first value of a knob or fader is only its place.
 - 3 s without the other's message, BYE or a lost link end the session. Without one the MC-420 treats the keyboard as an original SMK-dee.
 - Both sides replay `test/smkdee-link/messages.txt`.
+
+### Its screen
+
+HELLO state bit 2 says the keyboard has the screen: 4 on the SMK's side, 5 on the MC-420's. Without it only pads are sent. MODE stays 0, 1, 2. Numbers above 127 are low 7 bits, then high 7 bits. Text is ASCII, at most 10 characters, to the end of the frame. No frame is longer than 28 bytes, and all of them count with PADS.
+
+| type | payload |
+| --- | --- |
+| 10 TIME | flags (1 tempo valid, 2 beat shared with other devices, 4 a clock receiver such as the KO follows, 8 it runs), bpm × 10 (2), beats in the phrase (0 unknown), position in the phrase in 1/64 beat (2), save (0, 1 saving, 2 failed) |
+| 11 LOOP | loop 0 to 19, state (0 empty, 1 records, 2 finishing, 3 plays, 4 muted), volume, length in 1/64 beat (2; 0 while recording), position in 1/64 beat (2; a recording's length so far) |
+| 12 NAME | slot, text. 0 to 7 dials, 8 to 10 faders 1 to 3, 16 to 31 the pads of bank B in note order, 32 the dials' page, 33 bank B's page, 34 the synth's sound |
+| 13 VALUES | first slot, then a value 0 to 127 for each slot from there |
+| 14 HOLD | what (0 nothing, 1 erases a loop, 2 clears all), loop, held so far (2) and needed (2) in 10 ms. Said from 250 ms on, so a tap does not flash |
+| 15 UNDO | what SHIFT + CLEAR ALL brings back (0 nothing, 1 a loop, 2 clear all, 3 other), loop |
+| 16 METERS | first loop, then two loops a byte, loudness 0 to 7 each, low bits first |
+
+- The keyboard carries beats and positions on with its own clock at the last bpm. A new TIME does not move the loops: they go on from where they were, at the new bpm. A position is said again only when the keyboard would be 1/32 beat off, at most four times a second.
+- Order: PADS, HOLD, a loop's new state, TIME, UNDO, VALUES, NAME, volumes and positions, METERS (at most five a second). By radio one frame in every second connection event at most, only when nothing else waits.
+- On the SMK's side VALUES, NAME and METERS wait and catch up on the MC-420's.

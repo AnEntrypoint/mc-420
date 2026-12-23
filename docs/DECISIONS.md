@@ -2553,3 +2553,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - A lost link releases what was held as an abandoned gesture and tells the engine nothing. The keyboard's mode outlives ten seconds as before; after that the pad of a loop that records still finishes it, and no other pad does anything until the mode is proven. An original SMK-dee in its synth mode sends no pad notes, so that pad cannot be a drum.
 
 **Evidence.** test/smkdee-link (the shared recording, a stock keyboard gets nothing, a full radio loses no colour), test/play-grid (a recording outlives the keyboard, pad held or not, finished by the same pad or another controller), test/controller-profile (absences of 2 s, 10 s and 10 min).
+
+## ADR-164 — SMK-dee's screen gets facts, not pictures (2026-12-23, extends ADR-163)
+
+**Context.** The player wants the MC-420 on the keyboard's screen. Notes come over the same 7.5 ms Bluetooth link.
+
+**Decision.**
+- The MC-420 sends states, positions, names and values; the keyboard draws them and moves positions with its own clock. Loops that just play need no message.
+- One source for each fact: beat, positions and loudness from the portal's frame (`PortalHook::frame`), dial names from `dial_names.h`, pad names from `control_names.h`, which the controller pages use too, values and undo from the grid. The browser still has its own longer dial names in `web/src/catalog.js`.
+- The synth's sounds have no names anywhere, so the screen says ENGINE 1 to 16.
+- At most every second connection event carries a screen frame, one at a time, after lights and never while anything waits. An original SMK-dee is sent nothing, one without the screen only colours.
+
+**Evidence.** test/smkdee-link: ten minutes of playing loops send nothing; with every fader and meter moving for 60 s on a simulated 7.5 ms link, half of the events carry the screen, the largest packet is 22 bytes, an event with five notes coming back lasts under 1 ms, no clock pulse and no colour waits an event. The air time is calculated from packet sizes at 1 Mbit/s, not measured on a radio.
