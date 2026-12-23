@@ -20,7 +20,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class NotMeasured extends Error {}
 
-const stateOf = (s) => ({ loops: loopsInUse(s), inputs: s.input_recordable, levels: s.input_levels, synth: s.synth.engaged });
+const LEVELS_AT_UNITY = [0.5, 0.5];
+const stateOf = (s) => ({ loops: loopsInUse(s), inputs: s.input_recordable, levels: s.input_levels || LEVELS_AT_UNITY, synth: s.synth.engaged });
 
 class Step {
   constructor(run, plan) {
