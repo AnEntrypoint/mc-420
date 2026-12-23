@@ -550,8 +550,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     BleBondWriter bleWriter;
     ble.attachWriter(&bleWriter);
     if (bleConfig.enabled) {
-        const char* from = nullptr;
-        if (loadBleBonds(ble.bonds(), &from)) fprintf(stderr, "[ble-midi] %d remembered keyboard(s) from %s\n", ble.bonds().size(), from);
+        std::string from;
+        const bool remembered = loadBleBonds(ble.bonds(), &from);
+        if (remembered) fprintf(stderr, "[ble-midi] %d remembered keyboard(s) from %s\n", ble.bonds().size(), from.c_str());
+        if (!remembered) bleWriter.seekOnDrive();
+        else if (from == kBleRuntimeStore) bleWriter.save(ble.bonds().serialize());
         ble.start(monotonicRawMicros());
     } else if (bluetoothBoard) {
         fprintf(stderr, "[ble-midi] off: [bluetooth] ble_midi = off\n");
@@ -1256,6 +1259,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (now - windowStartMs >= 1000) {
                 g_midiInputMaxUs.store(windowInputMaxUs, std::memory_order_relaxed);
                 g_midiLedMaxUs.store(windowLedMaxUs, std::memory_order_relaxed);
+                std::string savedPairings;
+                if (bleWriter.takeFound(savedPairings) && ble.adoptSavedPairings(savedPairings, monotonicRawMicros()))
+                    fprintf(stderr, "[ble-midi] %d remembered keyboard(s) from the USB drive\n", ble.bonds().size());
                 if (bluetoothBoard) publishBleStatus(ble.status());
                 windowInputMaxUs = 0;
                 windowLedMaxUs = 0;

@@ -5,20 +5,23 @@
 #include "ble_midi_status.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <sched.h>
 #include <spawn.h>
+#include <sys/eventfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <array>
 #include <atomic>
-#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 extern char** environ;
 
@@ -29,6 +32,7 @@ constexpr uint16_t kBleSlowestMidiIntervalUnits = 12;
 constexpr uint16_t kBleSupervisionTimeoutUnits = 100;
 constexpr const char* kBleStoreFileName = "aloop-ble-midi.conf";
 constexpr const char* kBleRuntimeStore = "/run/aloop/aloop-ble-midi.conf";
+constexpr int kMountCheckMs = 1000;
 constexpr const char* kBleBootMediaDirs[] = { "/media/mmcblk0p1", "/media/mmcblk1p1", "/media/sda1" };
 
 struct BleBond {
@@ -215,29 +219,53 @@ inline bool runMount(const char* dir, const char* options) {
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-inline bool saveToBootMedia(const char* dir, const std::string& text) {
-    struct stat st{};
-    if (::stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) return false;
-    const bool remount = ::access(dir, W_OK) != 0;
-    if (remount && !runMount(dir, "remount,rw")) return false;
-    const bool ok = writeFileDurably(std::string(dir) + "/" + kBleStoreFileName, text);
-    if (remount) runMount(dir, "remount,ro");
+inline bool isOwnFilesystem(const std::string& dir) {
+    struct stat self{}, parent{};
+    return ::stat(dir.c_str(), &self) == 0 && S_ISDIR(self.st_mode) && ::stat((dir + "/..").c_str(), &parent) == 0 && self.st_dev != parent.st_dev;
+}
+
+struct BleStorePlaces {
+    std::vector<std::string> bootMedia{ std::begin(kBleBootMediaDirs), std::end(kBleBootMediaDirs) };
+    std::string drive = "/media/aloop-usb";
+    std::string driveFolder = "aloop-performances";
+    std::string runtime = kBleRuntimeStore;
+    bool (*mounted)(const std::string& dir) = isOwnFilesystem;
+
+    std::string mountedBootMedium() const {
+        for (const std::string& dir : bootMedia) if (mounted(dir)) return dir;
+        return {};
+    }
+    std::string driveFile() const { return drive + "/" + driveFolder + "/." + kBleStoreFileName; }
+};
+
+inline bool saveToMedium(const std::string& dir, const std::string& file, const std::string& text) {
+    const bool remount = ::access(dir.c_str(), W_OK) != 0;
+    if (remount && !runMount(dir.c_str(), "remount,rw")) return false;
+    const bool ok = writeFileDurably(file, text);
+    if (remount) runMount(dir.c_str(), "remount,ro");
     return ok;
 }
 
-inline bool loadBleBonds(BleBondBook& book, const char** from = nullptr) {
-    std::string text;
-    static std::string source;
-    for (const char* dir : kBleBootMediaDirs) {
-        const std::string path = std::string(dir) + "/" + kBleStoreFileName;
-        if (readWholeFile(path.c_str(), text) && book.parse(text.c_str())) {
-            source = path;
-            if (from) *from = source.c_str();
-            return true;
-        }
+inline std::string saveWhereItLasts(const BleStorePlaces& places, const std::string& text) {
+    const std::string medium = places.mountedBootMedium();
+    if (!medium.empty()) {
+        const std::string file = medium + "/" + kBleStoreFileName;
+        if (saveToMedium(medium, file, text)) return file;
     }
-    if (readWholeFile(kBleRuntimeStore, text) && book.parse(text.c_str())) {
-        if (from) *from = kBleRuntimeStore;
+    if (!places.mounted(places.drive)) return {};
+    ::mkdir((places.drive + "/" + places.driveFolder).c_str(), 0755);
+    const std::string file = places.driveFile();
+    return writeFileDurably(file, text) ? file : std::string();
+}
+
+inline bool loadBleBonds(BleBondBook& book, std::string* from = nullptr, const BleStorePlaces& places = {}) {
+    std::vector<std::string> files;
+    for (const std::string& dir : places.bootMedia) files.push_back(dir + "/" + kBleStoreFileName);
+    files.push_back(places.runtime);
+    std::string text;
+    for (const std::string& file : files) {
+        if (!readWholeFile(file.c_str(), text) || !book.parse(text.c_str())) continue;
+        if (from) *from = file;
         return true;
     }
     return false;
@@ -245,7 +273,7 @@ inline bool loadBleBonds(BleBondBook& book, const char** from = nullptr) {
 
 class BleBondWriter {
 public:
-    BleBondWriter() = default;
+    explicit BleBondWriter(BleStorePlaces places = {}) : places_(std::move(places)), wake_(eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) {}
     BleBondWriter(const BleBondWriter&) = delete;
     BleBondWriter& operator=(const BleBondWriter&) = delete;
 
@@ -254,8 +282,9 @@ public:
             std::lock_guard<std::mutex> lock(mutex_);
             stopping_ = true;
         }
-        wake_.notify_one();
+        signal();
         if (worker_.joinable()) worker_.join();
+        ::close(wake_);
     }
 
     void save(std::string text) {
@@ -263,40 +292,115 @@ public:
             std::lock_guard<std::mutex> lock(mutex_);
             pending_ = std::move(text);
             owed_ = true;
-            if (!worker_.joinable()) worker_ = std::thread([this] { run(); });
+            seeking_ = false;
+            startWorker();
         }
-        wake_.notify_one();
+        signal();
+    }
+
+    void seekOnDrive() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (owed_) return;
+            seeking_ = true;
+            startWorker();
+        }
+        signal();
+    }
+
+    bool takeFound(std::string& text) {
+        if (!hasFound_.load(std::memory_order_acquire)) return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        text.swap(found_);
+        hasFound_.store(false, std::memory_order_relaxed);
+        return true;
     }
 
     unsigned saved() const { return saved_.load(std::memory_order_relaxed); }
 
 private:
+    BleStorePlaces places_;
+    int wake_;
     std::mutex mutex_;
-    std::condition_variable wake_;
     std::thread worker_;
     std::string pending_;
+    std::string found_;
     bool owed_ = false;
+    bool seeking_ = false;
     bool stopping_ = false;
+    std::atomic<bool> hasFound_{false};
     std::atomic<unsigned> saved_{0};
+
+    void startWorker() { if (!worker_.joinable()) worker_ = std::thread([this] { run(); }); }
+
+    void signal() {
+        const uint64_t one = 1;
+        const ssize_t put = ::write(wake_, &one, sizeof one);
+        (void)put;
+    }
+
+    void waitForWork(int mounts, bool waitsForDrive) {
+        pollfd fds[2] = { { wake_, POLLIN, 0 }, { waitsForDrive ? mounts : -1, POLLPRI, 0 } };
+        ::poll(fds, 2, waitsForDrive && mounts < 0 ? kMountCheckMs : -1);
+        uint64_t count = 0;
+        const ssize_t got = ::read(wake_, &count, sizeof count);
+        (void)got;
+    }
+
+    bool keep(const std::string& text) {
+        const std::string file = saveWhereItLasts(places_, text);
+        if (file.empty()) return false;
+        saved_.fetch_add(1, std::memory_order_relaxed);
+        std::fprintf(stderr, "[ble-midi] saved the Bluetooth MIDI pairings in %s\n", file.c_str());
+        return true;
+    }
+
+    void lookOnDrive() {
+        std::string text;
+        if (!readWholeFile(places_.driveFile().c_str(), text)) return;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!seeking_) return;
+        seeking_ = false;
+        found_.swap(text);
+        hasFound_.store(true, std::memory_order_release);
+    }
 
     void run() {
         sched_param normal{};
         sched_setscheduler(0, SCHED_OTHER, &normal);
+        const int mounts = ::open("/proc/self/mountinfo", O_RDONLY | O_CLOEXEC);
+        std::string unsaved;
+        bool driveWasMounted = false;
         for (;;) {
             std::string text;
+            bool fresh = false, seeking = false, stopping = false;
             {
-                std::unique_lock<std::mutex> lock(mutex_);
-                wake_.wait(lock, [this] { return owed_ || stopping_; });
-                if (!owed_ && stopping_) return;
-                text.swap(pending_);
+                std::lock_guard<std::mutex> lock(mutex_);
+                fresh = owed_;
+                seeking = seeking_;
+                stopping = stopping_;
+                if (fresh) text.swap(pending_);
                 owed_ = false;
             }
-            ::mkdir("/run/aloop", 0755);
-            bool persisted = writeFileDurably(kBleRuntimeStore, text);
-            for (const char* dir : kBleBootMediaDirs) if (saveToBootMedia(dir, text)) { persisted = true; break; }
-            if (persisted) saved_.fetch_add(1, std::memory_order_relaxed);
-            std::fprintf(stderr, "[ble-midi] %s the Bluetooth MIDI pairings\n", persisted ? "saved" : "could not save");
+            const bool driveMounted = places_.mounted(places_.drive);
+            const bool driveArrived = driveMounted && !driveWasMounted;
+            driveWasMounted = driveMounted;
+            if (fresh) {
+                ::mkdir("/run/aloop", 0755);
+                writeFileDurably(places_.runtime, text);
+                unsaved.clear();
+                if (!keep(text)) {
+                    std::fprintf(stderr, "[ble-midi] the Bluetooth MIDI pairings are only in memory and a power cut loses them: no boot card or USB drive could be written\n");
+                    unsaved = std::move(text);
+                }
+            } else if (!unsaved.empty() && driveArrived && keep(unsaved)) {
+                unsaved.clear();
+            }
+            if (seeking && driveMounted) lookOnDrive();
+            if (stopping) break;
+            waitForWork(mounts, seeking || !unsaved.empty());
         }
+        if (mounts >= 0) ::close(mounts);
     }
 };
 
