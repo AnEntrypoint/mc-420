@@ -77,7 +77,7 @@ private:
 
     static float place(double turn) { return 0.5f - 0.5f * std::cos(6.28318530717958647692f * (float)turn); }
 
-    float reachedAt(double turn) const { return m_flanger ? delayAt(place(turn)) : coefficientAt(place(turn)); }
+    float reachedAt(double turn) const { return m_flanger ? place(turn) : coefficientAt(place(turn)); }
 
     float coefficientAt(float where) const {
         const float g = std::tan(3.14159265358979323846f * 220.0f * std::pow(14.0f, where) / m_sampleRate);
@@ -111,8 +111,8 @@ private:
 
     template <bool Settled>
     void flange(float* x, int n, float from, float to, float amount, float amountStep) {
-        float samples = from;
-        const float step = (to - from) / (float)n;
+        float samples = delayAt(from);
+        const float step = (delayAt(to) - samples) / (float)n;
         for (int i = 0; i < n; i++) {
             samples += step;
             if (!Settled) amount += amountStep;
