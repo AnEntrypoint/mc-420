@@ -1,0 +1,77 @@
+name: wifi-clock
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/link/**'
+      - 'src/control/midi_clock.*'
+      - 'src/control/clock_follower.h'
+      - 'src/main.cpp'
+      - 'tools/ko-sync/**'
+      - 'test/link-bridge/**'
+      - '.github/workflows/wifi-clock.yml'
+
+concurrency:
+  group: wifi-clock-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  wifi-clock:
+    name: the KO clock is the same with Wi-Fi at boot, late, lost or never
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-glibc-aloop-${{ github.sha }}
+          restore-keys: ccache-glibc-aloop-
+
+      - name: Build aloop from this commit
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+        run: tools/ci-image/run.sh -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_C_COMPILER_LAUNCHER "bash tools/host-build/build-device.sh $RUNNER_TEMP/build $RUNNER_TEMP/deps"
+
+      - name: A late peer never moves our tempo or beat
+        run: |
+          found=$(find "$RUNNER_TEMP/deps" "$RUNNER_TEMP/build" -type d -name 'abletonlink-src' | head -1)
+          tools/ci-image/run.sh "sh test/link-bridge/real-link.sh $found" | tee build-late-peer.txt
+          grep -q 'late-peer: PASS' build-late-peer.txt
+
+      - name: Address randomisation off, so equal jams give equal bytes
+        run: sudo sysctl -w kernel.randomize_va_space=0
+
+      - name: Play the same jam with Wi-Fi at boot, late, lost and never
+        run: |
+          code=0
+          tools/ci-image/run.sh "sh tools/ko-sync/wifi.sh $RUNNER_TEMP/build/aloop $PWD/build/wifi" > wifi.txt 2>&1 || code=$?
+          { echo '### KO clock against Wi-Fi'; echo; sed 's/^/    /' wifi.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wifi-clock
+          path: |
+            wifi.txt
+            build/wifi/*.txt
+            build/wifi/*/aloop.log
+            build/wifi/*/bytes.log
+            build/wifi/*/jam.jsonl
+          retention-days: 7

@@ -343,11 +343,13 @@ else:
     threading.Thread(target=poll, daemon=True).start()
 while 'loopers' not in latest:
     clock.sleep(0.1)
+jam_began = clock.now()
 clock.sleep(4)
 if PLAYBACK_ONLY:
     load_kit()
 else:
     take_sample_from_input()
+until(float(os.environ.get('KO_FIRST_LOOP_AT', '0')) + jam_began)
 first_loop()
 end = clock.now() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]

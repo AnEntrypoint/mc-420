@@ -16,7 +16,7 @@ g++ -O2 $FLAGS -o "$OUT/snapshot-cell" test/link-bridge/snapshot-cell.cpp
 g++ -O1 -g -Wno-tsan -fsanitize=thread $FLAGS -o "$OUT/snapshot-cell-tsan" test/link-bridge/snapshot-cell.cpp
 without_aslr "$OUT/snapshot-cell-tsan"
 
-for name in single-writer wake; do
+for name in single-writer wake membership; do
     g++ -O1 -g -Wno-tsan -fsanitize=thread $FLAGS -o "$OUT/$name-tsan" "test/link-bridge/$name.cpp" $BRIDGE
     without_aslr "$OUT/$name-tsan"
 done

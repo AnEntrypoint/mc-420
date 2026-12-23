@@ -104,7 +104,8 @@ power on
   │        sample pool locked, effects loaded, control ready, first audio block
   │
   ├─ 5. Control plane comes up on Core 2
-  │      · Ableton Link (official lib) joins the session over UDP multicast
+  │      · the local session (clock, tempo, phase) starts at once; Ableton Link joins the
+  │        network over UDP multicast when wlan0 has an address, without moving it (ADR-041)
   │      · MIDI (ALSA rawmidi) — the APC / controller knobs → the param snapshot
   │      · telemetry socket (core load, xruns, Link sync, AP/STA state)
   │

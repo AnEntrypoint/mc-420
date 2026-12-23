@@ -167,7 +167,8 @@ public:
     Link(const Link&) = delete;
     Link& operator=(const Link&) = delete;
 
-    void enable(bool) {}
+    void enable(bool on) { enabled_ = on; }
+    bool isEnabled() const { return enabled_; }
     void enableStartStopSync(bool) {}
 
     template <class Callback>
@@ -219,6 +220,9 @@ public:
         w.timeline = state.timeline;
         w.commits.push_back(fake::Commit{state.timeline.tempo, std::this_thread::get_id()});
     }
+
+private:
+    bool enabled_ = false;
 };
 
 }
