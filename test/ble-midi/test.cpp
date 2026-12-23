@@ -264,10 +264,10 @@ static void testPacketReader() {
     expect("the 13-bit timestamp wraps to zero", got.size() == 2 && got[0].stampMs == 8191 && got[1].stampMs == 0);
     got.clear();
     read({ 0x80, 0x81, 0xB0, 7, 100, 0x82, 0xF8, 8, 50 });
-    expect("a real-time byte between messages keeps running status", got.size() == 2 && got[1].bytes[0] == 0xB0 && got[1].bytes[1] == 8);
+    expect("a real-time byte between messages keeps running status", got.size() == 3 && got[1].bytes[0] == 0xF8 && got[2].bytes[0] == 0xB0 && got[2].bytes[1] == 8);
     got.clear();
     read({ 0x80, 0x81, 0xF8, 0x82, 0xFA, 0x83, 0x90, 60, 1, 0x84, 0xFC, 0x85, 0xFB, 0x86, 0xF2, 0, 0, 0x87, 0xFE });
-    expect("start, stop and continue come through in order, clock and song position do not", got.size() == 4 && got[0].bytes[0] == 0xFA && got[0].size == 1 && got[1].bytes[0] == 0x90 && got[2].bytes[0] == 0xFC && got[3].bytes[0] == 0xFB);
+    expect("clock, start, stop and continue come through in order, song position does not", got.size() == 5 && got[0].bytes[0] == 0xF8 && got[1].bytes[0] == 0xFA && got[1].size == 1 && got[2].bytes[0] == 0x90 && got[3].bytes[0] == 0xFC && got[4].bytes[0] == 0xFB);
     got.clear();
     read({ 0x80, 0x81, 0x90, 60 });
     read({ 0x80, 61, 1 });
@@ -953,6 +953,7 @@ static void testStatusAndConfig() {
     const std::string text = out;
     expect("the longest status field is whole", text.rfind("\"ble_midi\":{", 0) == 0 && text.size() < sizeof out - 1 && text.substr(text.size() - 3) == "\"},");
     BleMidiConfig c;
+    expect("a keyboard is only sent our clock when asked to", !c.clockToKeyboard && parseBleMidiConfigLine("keyboard_follows_our_clock = on\n", c) && c.clockToKeyboard);
     expect("the settings read on, off and the interval", parseBleMidiConfigLine("ble_midi = off\n", c) && !c.enabled && parseBleMidiConfigLine("ble_midi_dejitter = off\n", c) && !c.dejitter
            && parseBleMidiConfigLine(" ble_midi_interval_ms = 11.25\n", c) && c.intervalFloorUnits == 9 && !parseBleMidiConfigLine("# ble_midi = on\n", c));
 }

@@ -186,6 +186,22 @@ inline Panel smkSynthPanel() {
     return Panel{ views, "SMK-37 PRO and ELITE on the SMKSYNTH firmware, in its MIDI MODE with a factory MAP, over Bluetooth and USB. Outside MIDI MODE it is a synthesizer of its own. Player's card: docs/SMK-37.md." };
 }
 
+inline Panel smkDeePanel() {
+    const char* titles[] = { "Fader 4 down: bank B is perform", "Fader 4 in the middle: bank B is arrange", "Fader 4 up: bank B is sound" };
+    std::vector<View> views;
+    for (int page = kSmkDeePerform; page < kSmkDeePageEnd; page++) {
+        PanelBuilder b;
+        b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch").strip(1, 0, 1, 2, kControlChange, 0, 1, "mod");
+        b.grid(2.5f, 0, 1, 8, kControlChange, 0, [](int, int c) { return kSmkDeeKnobFirstCc + c; }, Shape::Knob);
+        for (int bank = 0; bank < 2; bank++)
+            b.grid(2.5f, 1.2f + 2.3f * (float)bank, 2, 8, kNoteOn, (uint8_t)kSmkDeePadsChannel, [bank](int r, int c) { return (bank ? kSmkDeeBankBPadNote : kSmkDeeBankAPadNote) + (r == 0 ? 8 + c : c); });
+        b.one(11, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeeSlopeFader, Shape::Fader).one(14, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeePageFader, Shape::Fader);
+        b.keys(0, 5.8f, 15, 0, "37 keys");
+        views.push_back(View{ titles[page - 1], page, b.take() });
+    }
+    return Panel{ views, "SMK-37 PRO and ELITE on the SMK-dee firmware, in its MIDI controller mode (hold PATCH + PARA). The upper pads here are its pad bank A, the lower ones bank B: KNOB BANK and FADER BANK pressed together change over. Knob and fader banks do the same in A and B. Player's card: docs/SMK-37.md." };
+}
+
 inline Panel keyboardPanel(const char* keysText, bool knobs, uint8_t knobFirst, int knobCount) {
     PanelBuilder b;
     b.strip(0, 0, 1, 2, kPitchBend, 0, 0, "pitch");
@@ -615,6 +631,7 @@ inline Panel panelFor(const std::string& device) {
     if (device == "M-VAVE SMK-37 PRO") return smk37Panel();
     if (device == "M-VAVE SMK37 OPEN") return smk37OpenPanel();
     if (device == "M-VAVE SMK-37 SMKSYNTH") return smkSynthPanel();
+    if (device == "M-VAVE SMK-37 SMK-dee") return smkDeePanel();
     if (device == "LPD8") return lpd8Panel(false);
     if (device == "LPD8 mk2") return lpd8Panel(true);
     if (device == "Launchpad") return launchpadPanel(0);

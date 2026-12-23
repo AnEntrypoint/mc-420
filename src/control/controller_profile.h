@@ -40,6 +40,7 @@ constexpr uint8_t kApcBtnClearAllNote = 0x5B;
 constexpr uint8_t kApcBtnHalfSpeed = 70;
 constexpr uint8_t kApcBtnDoubleSpeed = 71;
 constexpr uint8_t kApcBtnMicrorepeatFirst = 82;
+constexpr uint8_t kApcKeyboardPatternNote = 90;
 
 class MidiParser {
 public:
@@ -164,12 +165,15 @@ struct ControllerProfile {
     bool playsItsOwnSequence = false;
     uint16_t pressureProvesPadsOn = 0;
     bool canBeOurPanel = false;
+    bool hasItsOwnSynthMode = false;
 };
 
 constexpr uint8_t kTransportStart = 0xFA;
 constexpr uint8_t kTransportContinue = 0xFB;
 constexpr uint8_t kTransportStop = 0xFC;
 constexpr bool isTransportByte(uint8_t b) { return b >= kTransportStart && b <= kTransportStop; }
+constexpr uint8_t kClockPulse = 0xF8;
+constexpr bool isTempoByte(uint8_t b) { return b == kClockPulse || isTransportByte(b); }
 
 constexpr bool isNoteType(uint8_t t) { return t == kNoteOn || t == kNoteOff; }
 
@@ -228,6 +232,7 @@ public:
     int page() const { return page_; }
     int pageCount() const { return pageCount_; }
     bool pagesAreHeld() const { return pagesAreHeld_; }
+    bool mayLoseReleases() const { return pagesAreHeld_ || p_.hasItsOwnSynthMode; }
     static bool letsEverythingGo(const MidiMsg& in) { return in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc); }
     void resumePage(int page) { if (!pagesAreHeld_ && page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
