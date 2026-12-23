@@ -92,7 +92,24 @@ prebuilt_root_problems() {
   done
 }
 
+check_image_libraries() {
+  _unpacked=$(mktemp -d)
+  unsquashfs -q -n -f -d "$_unpacked" "$1" > /dev/null 2>&1 || true
+  chmod -R u+rwX "$_unpacked"
+  tar -xzf "$2" --no-same-owner -C "$_unpacked"
+  chmod -R u+rwX "$_unpacked"
+  if _libraries=$(python3 -I "$HERE_DIR/check-libraries.py" "$_unpacked" 2>&1); then
+    ok "$_libraries"
+  else
+    while IFS= read -r _p; do bad "$_p"; done <<EOF
+$_libraries
+EOF
+  fi
+  rm -rf "$_unpacked"
+}
+
 check_prebuilt_root() {
+  [ ! -f "$1" ] || check_image_libraries "$1" "$2"
   _problems=$(prebuilt_root_problems "$1" "$2")
   if [ -z "$_problems" ]; then
     ok "$PREBUILT_ROOT_NAME is a zstd squashfs with OpenRC, sshd, apk's database, every world package and $3"
@@ -103,8 +120,8 @@ $_problems
 EOF
 }
 
-STAGE_TOOLS_PACKAGES="nftables alsa-utils"
-STAGE_TOOLS="usr/sbin/nft usr/bin/amixer"
+STAGE_TOOLS_PACKAGES="nftables alsa-utils util-linux-misc"
+STAGE_TOOLS="usr/sbin/nft usr/bin/amixer usr/bin/chrt"
 
 vendor_elf_closure() {
   _from="$1"; _into="$2"; shift 2
