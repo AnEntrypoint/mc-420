@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <math.h>
+#include <net/if.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -230,9 +231,52 @@ int bind(int fd, const struct sockaddr *addr, socklen_t len) {
     return real(fd, addr, len);
 }
 
-int getifaddrs(struct ifaddrs **list) {
-    *list = NULL;
+static int wlan_has_address(void) {
+    const char *periods = getenv("KO_WLAN");
+    if (!periods) return 0;
+    static _Atomic int64_t began;
+    int64_t none = 0;
+    const int64_t now = now_ns();
+    atomic_compare_exchange_strong(&began, &none, now);
+    const double at = (double)(now - atomic_load(&began)) * 1e-9;
+    while (*periods) {
+        char *end;
+        const double from = strtod(periods, &end);
+        if (end == periods || *end != '-') return 0;
+        periods = end + 1;
+        double to = strtod(periods, &end);
+        if (end == periods) to = INFINITY;
+        if (at >= from && at < to) return 1;
+        if (*end != ',') return 0;
+        periods = end + 1;
+    }
     return 0;
+}
+
+int getifaddrs(struct ifaddrs **list) {
+    static char name[] = "wlan0";
+    static struct sockaddr_in address;
+    static struct ifaddrs wlan;
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    wlan.ifa_name = name;
+    wlan.ifa_flags = IFF_UP | IFF_RUNNING | IFF_MULTICAST;
+    wlan.ifa_addr = (struct sockaddr *)&address;
+    *list = wlan_has_address() ? &wlan : NULL;
+    return 0;
+}
+
+void freeifaddrs(struct ifaddrs *list) { (void)list; }
+
+int connect(int fd, const struct sockaddr *addr, socklen_t len) {
+    static int (*real)(int, const struct sockaddr *, socklen_t);
+    if (!real) real = dlsym(RTLD_NEXT, "connect");
+    if (getenv("KO_WLAN") && addr && addr->sa_family == AF_INET && ntohs(((const struct sockaddr_in *)addr)->sin_port) == 20808) {
+        if (wlan_has_address()) return 0;
+        errno = ENETUNREACH;
+        return -1;
+    }
+    return real(fd, addr, len);
 }
 
 struct hw { unsigned long period, ring; unsigned channels; };

@@ -19,6 +19,7 @@ public:
     LinkBridge& operator=(const LinkBridge&) = delete;
 
     void start(double sampleRate, bool enabled);
+    void joinNetwork(bool join);
     void stop();
 
     void controlTick();

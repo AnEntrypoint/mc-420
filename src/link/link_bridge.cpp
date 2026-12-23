@@ -2,6 +2,7 @@
 
 #include "../dsp/event_wake.h"
 #include "loop_steering.h"
+#include "peer_meeting.h"
 
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <ctime>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 #if __has_include(<ableton/Link.hpp>)
@@ -43,10 +45,9 @@ std::atomic<double> g_pendingTempo{120.0};
 std::atomic<bool> g_havePendingPeers{false};
 std::atomic<bool> g_havePendingTempo{false};
 
-std::atomic<int> g_settledPeers{-1};
-std::atomic<int> g_candidatePeers{-1};
-std::atomic<int> g_candidateTicks{0};
-constexpr int kPeerSettleTicks = 2;
+constexpr double kWholeTimelineQuantum = 16777216.0;
+constexpr double kSameTempoBpm = 0.02;
+constexpr double kSamePhaseSeconds = 0.005;
 
 std::atomic<int> g_rebaseSeq{0};
 
@@ -74,6 +75,9 @@ ableton::Link* linkOf(const std::atomic<void*>& link) {
     return static_cast<ableton::Link*>(link.load());
 }
 
+std::optional<SessionState> g_ourLine;
+PeerMeeting g_meeting;
+
 struct ProjectedState {
     SessionState state;
     uint64_t     includedSeq = 0;
@@ -81,7 +85,7 @@ struct ProjectedState {
 };
 
 ProjectedState captureProjected(ableton::Link& l, const std::lock_guard<std::mutex>&) {
-    ProjectedState p{l.captureAppSessionState(), g_tempoMailbox.postedSeq, 0.0};
+    ProjectedState p{g_ourLine ? *g_ourLine : l.captureAppSessionState(), g_tempoMailbox.postedSeq, 0.0};
     if (g_tempoMailbox.pending()) {
         p.state.setTempo(g_tempoMailbox.bpm, g_tempoMailbox.atLinkMicros);
         p.imposedBpm = g_tempoMailbox.bpm;
@@ -101,8 +105,23 @@ void postTempoImpose(ableton::Link& l, double bpm) {
     g_tempoMailbox.postedSeq++;
 }
 
+void tellLink(ableton::Link& l, const SessionState& ours) {
+    const auto now = l.clock().micros();
+    SessionState session = l.captureAppSessionState();
+    session.setTempo(ours.tempo(), now);
+    session.forceBeatAtTime(ours.beatAtTime(now, kWholeTimelineQuantum), now, kWholeTimelineQuantum);
+    session.forceBeatAtTime(ours.beatAtTime(now, kLinkQuantum), now, kLinkQuantum);
+    l.commitAppSessionState(session);
+}
+
+void holdAsOurs(const SessionState& state) {
+    const std::lock_guard<std::mutex> guard(g_projectionGuard);
+    g_ourLine = state;
+}
+
 void commitProjected(ableton::Link& l, const ProjectedState& p) {
-    l.commitAppSessionState(p.state);
+    holdAsOurs(p.state);
+    tellLink(l, p.state);
     if (p.imposedBpm <= 0.0) return;
     {
         const std::lock_guard<std::mutex> guard(g_projectionGuard);
@@ -111,6 +130,34 @@ void commitProjected(ableton::Link& l, const ProjectedState& p) {
     }
     fprintf(stderr, "[link] first loop owns the tempo: session set to %.3f bpm, %u peer(s) follow\n",
             p.imposedBpm, (unsigned)l.numPeers());
+}
+
+bool samePhase(const SessionState& a, const SessionState& b, std::chrono::microseconds at, double quantum) {
+    const double apart = std::remainder(a.beatAtTime(at, quantum) - b.beatAtTime(at, quantum), quantum);
+    return std::fabs(apart) * 60.0 / a.tempo() < kSamePhaseSeconds;
+}
+
+void meetPeers(ableton::Link& l) {
+    const std::size_t peersBefore = l.numPeers();
+    const SessionState session = l.captureAppSessionState();
+    const SessionState ours = captureProjected(l).state;
+    const auto now = l.clock().micros();
+    const double loopQuantum = g_loopPhaseQuantumBeats.load(std::memory_order_relaxed);
+    PeerMeeting::Seen seen;
+    seen.peers = (int)peersBefore;
+    seen.loopsAreOurs = g_weSetTempo.load(std::memory_order_relaxed) || g_loopPhase.read().fresh(monotonicMicros());
+    seen.sameTempo = std::fabs(session.tempo() - ours.tempo()) < kSameTempoBpm;
+    seen.samePhase = samePhase(session, ours, now, kLinkQuantum)
+        && (loopQuantum < 1.0 || samePhase(session, ours, now, loopQuantum));
+    const bool wasApart = g_meeting.apart();
+    const PeerMeeting::Step step = g_meeting.tick(seen);
+    if (step == PeerMeeting::Step::KeepOursAndTellLink) {
+        tellLink(l, ours);
+        fprintf(stderr, "[link] our tempo and phase stand: session told %.3f bpm, %d peer(s)\n", ours.tempo(), seen.peers);
+    }
+    if (step == PeerMeeting::Step::FollowSession && l.numPeers() == peersBefore) holdAsOurs(session);
+    if (g_meeting.apart() && !wasApart)
+        fprintf(stderr, "[link] a peer keeps its own %.3f bpm: our loops and clock stay at %.3f bpm\n", session.tempo(), ours.tempo());
 }
 
 bool applyTempoImpose(ableton::Link& l) {
@@ -162,7 +209,6 @@ void LinkBridge::start(double sampleRate, bool enabled) {
     if (!enabled) { fprintf(stderr, "[link] disabled by config\n"); return; }
 #ifdef ALOOP_HAVE_LINK
     auto* l = new ableton::Link(120.0);
-    l->enable(true);
     l->enableStartStopSync(false);
 
     l->setNumPeersCallback([](std::size_t peers) {
@@ -174,10 +220,11 @@ void LinkBridge::start(double sampleRate, bool enabled) {
         g_havePendingTempo.store(true, std::memory_order_release);
     });
 
+    holdAsOurs(l->captureAppSessionState());
     link_.store(l);
     const double ownedBeforeStart = g_ownedBpm.load();
     if (g_weSetTempo.load() && ownedBeforeStart > 1.0) imposeTempo(ownedBeforeStart);
-    fprintf(stderr, "[link] Ableton Link enabled (official lib, UDP multicast, clock-only: tempo and phase shared, transport local, quantum %.1f)\n",
+    fprintf(stderr, "[link] local session runs (Ableton Link, clock-only: tempo and phase shared, transport local, quantum %.1f)\n",
             kLinkQuantum);
     signalWake();
 #else
@@ -185,9 +232,22 @@ void LinkBridge::start(double sampleRate, bool enabled) {
 #endif
 }
 
+void LinkBridge::joinNetwork(bool join) {
+#ifdef ALOOP_HAVE_LINK
+    auto* l = linkOf(link_);
+    if (!l || l->isEnabled() == join) return;
+    l->enable(join);
+    fprintf(stderr, "[link] %s\n", join ? "joined the network, peers can find us" : "left the network, the local session runs on");
+#else
+    (void)join;
+#endif
+}
+
 void LinkBridge::stop() {
 #ifdef ALOOP_HAVE_LINK
     if (link_) { delete static_cast<ableton::Link*>(link_.load(std::memory_order_acquire)); link_ = nullptr; }
+    const std::lock_guard<std::mutex> guard(g_projectionGuard);
+    g_ourLine.reset();
 #endif
 }
 
@@ -204,20 +264,6 @@ void LinkBridge::controlTick() {
             fprintf(stderr, "[link] peers now %d\n", peers);
         }
     }
-    if (g_weSetTempo.load(std::memory_order_relaxed)) {
-        const int peersNow = (int)l->numPeers();
-        const int candidate = g_candidatePeers.load(std::memory_order_relaxed);
-        const int settleTicks = (peersNow == candidate)
-            ? g_candidateTicks.load(std::memory_order_relaxed) + 1
-            : 1;
-        g_candidatePeers.store(peersNow, std::memory_order_relaxed);
-        g_candidateTicks.store(settleTicks, std::memory_order_relaxed);
-        if (settleTicks >= kPeerSettleTicks && peersNow != g_settledPeers.load(std::memory_order_relaxed)) {
-            g_settledPeers.store(peersNow, std::memory_order_relaxed);
-            const double ownedBpm = g_ownedBpm.load(std::memory_order_relaxed);
-            if (ownedBpm > 1.0) postTempoImpose(*l, ownedBpm);
-        }
-    }
     if (g_havePendingTempo.exchange(false, std::memory_order_acquire)) {
         double bpm = g_pendingTempo.load(std::memory_order_relaxed);
         if (bpm != g_lastLoggedTempo.load(std::memory_order_relaxed)) {
@@ -225,8 +271,10 @@ void LinkBridge::controlTick() {
             fprintf(stderr, "[link] session tempo now %.3f bpm\n", bpm);
         }
     }
-    applyTempoImpose(*l);
-    if (!applyPhaseImpose(*l)) followLoops();
+    const bool tempoApplied = applyTempoImpose(*l);
+    const bool phaseApplied = applyPhaseImpose(*l);
+    if (!tempoApplied && !phaseApplied) meetPeers(*l);
+    if (!phaseApplied) followLoops();
     publishSnapshot();
 #endif
 }

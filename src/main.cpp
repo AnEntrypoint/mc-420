@@ -4,6 +4,7 @@
 #include "dsp/cpu_class.h"
 #include "dsp/surge_synth.h"
 #include "link/link_bridge.h"
+#include "link/link_network.h"
 #include "control/hardware_watchdog.h"
 #include "control/telemetry.h"
 #include "control/midi.h"
@@ -18,11 +19,6 @@
 #include "portal/portal_hook.h"
 
 #include <sys/mman.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <sys/socket.h>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -53,6 +49,7 @@ CoreLayout defaultCoreLayout(int cores) {
 int g_controlCore = 0;
 constexpr int64_t kControlTickMicros = 200000;
 constexpr uint64_t kTicksPerRouteFollow = 10;
+constexpr uint64_t kTicksPerNetworkPoll = 5;
 int64_t g_midiClockLeadMicros = 0;
 
 aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
@@ -72,45 +69,6 @@ aloop::MidiClockWiring clockWiringFor(const aloop::LinkBridge& link) {
         return aloop::clockOutputPorts(aloop::clockOutputCards(ko2Card, surfaceCard, 8, aloop::cardIsKnownController));
     };
     return wiring;
-}
-
-bool linkMulticastRouted() {
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) return false;
-    sockaddr_in dst{};
-    dst.sin_family = AF_INET;
-    dst.sin_port = htons(20808);
-    inet_pton(AF_INET, "224.76.78.75", &dst.sin_addr);
-    const bool ok = connect(fd, (sockaddr*)&dst, sizeof dst) == 0;
-    close(fd);
-    return ok;
-}
-
-bool waitForNetworkInterface(const char* iface, int maxSeconds) {
-    for (int elapsed = 0; elapsed <= maxSeconds; elapsed++) {
-        if (!g_run.load()) return false;
-        struct ifaddrs* ifa = nullptr;
-        bool haveAddr = false;
-        if (getifaddrs(&ifa) == 0) {
-            for (struct ifaddrs* p = ifa; p; p = p->ifa_next) {
-                if (!p->ifa_addr || !p->ifa_name) continue;
-                if (p->ifa_addr->sa_family != AF_INET) continue;
-                if (strcmp(p->ifa_name, iface) != 0) continue;
-                if (!(p->ifa_flags & IFF_UP)) continue;
-                haveAddr = true;
-                break;
-            }
-            freeifaddrs(ifa);
-        }
-        if (haveAddr && linkMulticastRouted()) {
-            fprintf(stderr, "[link] %s is up with an address and a multicast route after %ds — starting Link\n", iface, elapsed);
-            return true;
-        }
-        if (elapsed < maxSeconds) sleep(1);
-    }
-    fprintf(stderr, "[link] warning: %s had no IPv4 address after %ds — starting Link anyway "
-                    "(peer discovery may take longer)\n", iface, maxSeconds);
-    return false;
 }
 
 void pinLinkThreadsToControlCore(int controlCore) {
@@ -262,14 +220,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "[aloop] fatal: could not start audio pipeline\n");
         return 1;
     }
-    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
+    link.start((double)cfg.sampleRate, cfg.linkEnabled);
+    pinLinkThreadsToControlCore(g_controlCore);
 
-    std::thread linkStarter([&link, &cfg] {
-        if (cfg.linkEnabled) waitForNetworkInterface(cfg.linkIface.c_str(), cfg.linkIfaceWaitSec);
-        if (!g_run.load()) return;
-        link.start((double)cfg.sampleRate, cfg.linkEnabled);
-        pinLinkThreadsToControlCore(g_controlCore);
-    });
+    std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); });
 
     aloop::Telemetry telem;
     telem.start(4445, &audio);
@@ -292,6 +246,9 @@ int main(int argc, char** argv) {
     aloop::bootMark("control ready");
     bool firstAudioReported = false;
     uint64_t ticksSinceRouteFollow = 0;
+    uint64_t ticksSinceNetworkPoll = kTicksPerNetworkPoll;
+    int64_t secondsSinceStart = 0;
+    aloop::LinkMembership membership(cfg.linkIfaceWaitSec);
     int recordedBeatsSlot = -1;
 
     aloop::ControlLoop control(kControlTickMicros);
@@ -303,6 +260,12 @@ int main(int argc, char** argv) {
         if (recordedBeatsSlot < 0) recordedBeatsSlot = params.getSlot("cmd/recorded_beats");
         const float beatsForPhaseQuantum = params.getBySlot(recordedBeatsSlot, 0.0f);
         link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
+        ticksSinceNetworkPoll += ticks;
+        if (cfg.linkEnabled && ticksSinceNetworkPoll >= kTicksPerNetworkPoll) {
+            secondsSinceStart += (int64_t)(ticksSinceNetworkPoll * kControlTickMicros / 1000000);
+            ticksSinceNetworkPoll = 0;
+            link.joinNetwork(membership.poll(aloop::reachableNetworks(cfg.linkIface.c_str()), secondsSinceStart));
+        }
         link.controlTick();
         watchdog.controlTick();
         telem.refreshStatusFile();
@@ -322,7 +285,6 @@ int main(int argc, char** argv) {
 
     printf("[aloop] shutting down.\n");
     watchdog.stopCleanly();
-    if (linkStarter.joinable()) linkStarter.join();
     midiThread.join();
     displays.stop();
     audio.stop();
