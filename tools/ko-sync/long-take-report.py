@@ -34,7 +34,7 @@ need(cleared and not cleared['play'], 'the clear leaves something playing')
 need(after and after['play'] and 1 < after['ml'] < LONGEST_LOOP, 'the next first loop does not play')
 need(polls[-1]['xr'] == polls[0]['xr'], 'xruns: %d' % (polls[-1]['xr'] - polls[0]['xr']))
 
-likeness, level = None, None
+likeness, level, between = None, None, None
 with wave.open(d + '/out.wav') as w:
     channels, width = w.getnchannels(), w.getsampwidth()
     x = np.frombuffer(w.readframes(w.getnframes()), {2: np.int16, 4: np.int32}[width]).reshape(-1, channels)[:, 0].astype(np.float64)
@@ -49,12 +49,17 @@ if closed and closed['arm'] > 0:
         best = int(np.argmax(cross))
         turn = around[best:best + size]
         likeness = float(np.dot(turn, take) / (np.linalg.norm(turn) * np.linalg.norm(take) + 1e-9))
+        spectrum = np.fft.rfft(turn)
+        turns_per_sample = np.fft.rfftfreq(size)
+        shifts = np.arange(-1.0, 1.001, 0.05)
+        shifted = [float(np.dot(np.fft.irfft(spectrum * np.exp(2j * np.pi * turns_per_sample * s), size), take) / (np.linalg.norm(turn) * np.linalg.norm(take) + 1e-9)) for s in shifts]
+        between = {'samples': round(float(shifts[int(np.argmax(shifted))]), 2), 'likeness': round(max(shifted), 4)}
         level = float(20 * np.log10((np.linalg.norm(turn) + 1e-9) / np.linalg.norm(take)))
         need(likeness >= LIKE_THE_TAKE, 'the second pass does not sound like the take: %.3f' % likeness)
         need(abs(level) < 1.0, 'the second pass is %.2f dB off the take' % level)
     else:
         need(False, 'the sound of the take is not in the recording')
-result = {'verdict': 'FAIL ' + '; '.join(faults) if faults else 'PASS', 'loop_samples': closed and closed['wl'][0], 'beats': closed and closed['rb'], 'likeness_of_the_second_pass': likeness, 'level_db': level, 'xruns': polls[-1]['xr'] - polls[0]['xr']}
+result = {'verdict': 'FAIL ' + '; '.join(faults) if faults else 'PASS', 'loop_samples': closed and closed['wl'][0], 'beats': closed and closed['rb'], 'likeness_of_the_second_pass': likeness, 'best_between_samples': between, 'level_db': level, 'xruns': polls[-1]['xr'] - polls[0]['xr']}
 with open(d + '/jam-report.json', 'w') as f:
     json.dump(result, f)
 print(json.dumps(result))
