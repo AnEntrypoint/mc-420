@@ -2749,4 +2749,4 @@ A take that is brought back by undo afterwards returns to the place it had again
 
 **Consequence.** A new thread that waits has to wait on something `main` can wake. Without `signalfd` in the kernel the handler still sets the flag.
 
-**Evidence.** `test/stop-signals`, `test/hardware-watchdog`; the sound ledger renders the same session twice and compares the clock's last bytes and the length of what was saved.
+**Evidence.** `test/stop-signals`, `test/hardware-watchdog`; the sound ledger renders the same session twice and compares the clock's last bytes and the length of what was saved. Rendered at 80d63dfc and at ceb706ca, Start, Stop and position fall on the same samples and the tempo is the same, 956.391674 samples a clock.

@@ -17,6 +17,7 @@ public:
 
     void init(int sampleRate, int blockSize) {
         m_sampleRate = (float)sampleRate;
+        m_incrementRate = -1.0f;
         const int block = blockSize > 0 ? blockSize : 64;
         m_controlPole = blockRampPole(sampleRate, block, kControlSmoothingSeconds);
         m_smooGain = 44.1f / m_sampleRate;
@@ -62,6 +63,10 @@ public:
         m_lfoDepth.follow(m_lfoDepthZone, m_controlPole);
         m_lfoTarget.follow(m_lfoTargetZone, m_controlPole);
         m_lfoShape.follow(m_lfoShapeZone, m_controlPole);
+        if (m_incrementRate != m_lfoRateZone) {
+            m_incrementRate = m_lfoRateZone;
+            m_lfoIncrement = lfoIncrement();
+        }
         if (m_beside) {
             LfoPlace again = m_lfo;
             shape(m_beside, n, again, m_wobbleBeside);
@@ -137,7 +142,7 @@ private:
     }
 
     void runLfo(float* x, int n, LfoPlace& lfo, WobbleMemory& memory) const {
-        const float increment = lfoIncrement();
+        const float increment = m_lfoIncrement;
         const float phaseOffset = m_lfoPhaseZone;
         if (m_lfoDepth.silent()) {
             lfo.turn = advancedTurn(lfo.turn, increment, n);
@@ -289,6 +294,8 @@ private:
     BlockRamp m_lfoTarget;
     BlockRamp m_lfoShape;
     LfoPlace m_lfo;
+    float m_incrementRate = -1.0f;
+    float m_lfoIncrement = 0.0f;
     WobbleMemory m_wobble, m_wobbleBeside;
     float* m_beside = nullptr;
     float m_loopDirect = 0.0f;
