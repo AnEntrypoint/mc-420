@@ -9,6 +9,8 @@ HIGH_PASS_HZ = 6000.0
 WINDOW_SECONDS = 0.6
 LEAD_SECONDS = 0.05
 CLICK_MARGIN_DB = 6.0
+LOOPS_OVER_SILENCE_DB = 12.0
+SILENCE_FROM_SECONDS = 0.3
 PRESS_TAGS = ('erase', 'undo-erase', 'clear', 'undo-clear')
 HOLD_SECONDS = {'erase': 1.0, 'undo-erase': 0.15, 'undo-clear': 0.15}
 
@@ -49,6 +51,15 @@ loops_peak = max(reference)
 span = x[int(steady * rate):int((first - 1.5) * rate)]
 report = {'loops': {'windows': len(reference), 'high_peak_dbfs': round(loops_peak, 1), 'high_median_dbfs': round(float(np.median(reference)), 1),
                     'peak_dbfs': round(db(np.abs(span).max()), 1), 'rms_dbfs': round(db(np.sqrt(np.mean(span ** 2))), 1)}}
+silent = x[int(SILENCE_FROM_SECONDS * rate):int((second(next(e for e in events if e.get('tag') == 'state' and e.get('at') == 'start')) - LEAD_SECONDS) * rate)]
+silence_rms = db(np.sqrt(np.mean(silent ** 2))) if len(silent) else None
+loops_over_silence = report['loops']['rms_dbfs'] - silence_rms if len(silent) else 0.0
+report['silence_rms_dbfs'] = round(silence_rms, 1) if len(silent) else None
+if loops_over_silence < LOOPS_OVER_SILENCE_DB:
+    report['clicks'] = None
+    print(json.dumps(report))
+    print('NOT MEASURED: the loops are %.1f dB above the silence before them, a click test needs %.0f' % (loops_over_silence, LOOPS_OVER_SILENCE_DB))
+    sys.exit(2)
 clicks = 0
 for tag in PRESS_TAGS:
     peaks = [p for p in (peak_from(t) for name, t in presses if name == tag) if p is not None]
