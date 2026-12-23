@@ -157,9 +157,9 @@ try {
   await three.call('settings.set', { values: { wifi_always_on: '1' } });
   check('always-on writes its flag', existsSync(join(run, 'wifi-always-on')));
   for (let i = 0; i < 50 && !readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8').includes('wifi_always_on'); i++) await pause(30);
-  writeFileSync(join(etc, 'aloop.conf'), '[audio]\nblock_size = 64\n[midi]\n');
+  writeFileSync(join(etc, 'aloop.conf'), '[audio]\nblock_size = 64\n[midi]');
   spawnSync(server, ['restore', ...args]);
-  check('settings come back after power off', readFileSync(join(etc, 'aloop.conf'), 'utf8').includes('midi_clock_lead_us = 21000'));
+  check('settings come back after power off, also into a file without a final newline', /^\[midi\]\nmidi_clock_lead_us = 21000\n/m.test(readFileSync(join(etc, 'aloop.conf'), 'utf8')));
 
   const listed = await three.call('drive.list');
   check('performances are listed', listed.performances.length === 1 && listed.performances[0].bpm === 120, JSON.stringify(listed));

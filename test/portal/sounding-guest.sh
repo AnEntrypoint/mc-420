@@ -14,7 +14,8 @@ sounding() {
     aconnect -l
     aconnect "$(client_of 2-1):0" "$(client_of 2-0):0" || return 3
     sed -e 's/^instrument_device = .*/instrument_device = hw:LoopA,0/' -e 's/^audio_device = .*/audio_device = none_here/' -e '/^ *iface_wait_sec/d' -e '/^ *instrument_periods/d' "$REPO/config/aloop.conf" > /etc/aloop.conf
-    printf 'iface_wait_sec = 0\ninstrument_periods = 5\nhome_fx = 2\nuser_fx = 3\n' >> /etc/aloop.conf
+    printf '\niface_wait_sec = 0\ninstrument_periods = 5\nhome_fx = 2\nuser_fx = 3\n' >> /etc/aloop.conf
+    grep -qx 'iface_wait_sec = 0' /etc/aloop.conf || { echo "the test's settings did not reach /etc/aloop.conf"; return 3; }
     cp "$REPO/config/controls.conf" /etc/aloop-controls.conf
     echo usb > /tmp/media/audio-setup.txt
     TOKEN=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')

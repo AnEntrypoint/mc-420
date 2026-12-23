@@ -28,8 +28,9 @@ PERIODS_SPANNING_SIX_JIFFIES=$(( (6 * RATE / KERNEL_HZ + 63) / 64 ))
 sed -e "s/^instrument_device = .*/instrument_device = $INSTRUMENT/" -e 's/^audio_device = .*/audio_device = none_here/' \
     -e "s/^sample_rate = .*/sample_rate = $RATE/" -e '/^ *iface_wait_sec/d' -e '/^ *instrument_periods/d' \
     "$REPO/config/aloop.conf" > "$OUT/aloop.conf"
-printf 'iface_wait_sec = 0\ninstrument_periods = %s\nhome_fx = %s\nuser_fx = %s\n' \
+printf '\niface_wait_sec = 0\ninstrument_periods = %s\nhome_fx = %s\nuser_fx = %s\n' \
     "$PERIODS_SPANNING_SIX_JIFFIES" "${SHAPES_AUDIO_CORE:-2}" "${SHAPES_USER_CORE:-3}" >> "$OUT/aloop.conf"
+grep -qx 'iface_wait_sec = 0' "$OUT/aloop.conf" || { echo "the test's settings did not reach $OUT/aloop.conf"; exit 2; }
 HOLDERS=
 hold() {
     timeout -k 2 -s INT $((SECS + 40)) "$@" >> "$OUT/format-holders.log" 2>&1 &
