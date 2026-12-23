@@ -46,6 +46,22 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
     return r;
 }
 
+constexpr int kDearestEngine = 12;
+
+static void turnEveryPartUp(aloop::SurgeSynth& s) {
+    using namespace aloop::synthpatch;
+    s.setPatchDial(Width, 1.0f);
+    s.setPatchDial(Motion, 0.7f);
+    s.setPatchDial(Bite, 0.6f);
+    s.setPatchDial(SubNoise, 0.1f);
+    s.setPatchDial(Interval, atSemitones(7));
+    s.setPatchDial(Reverb, 0.6f);
+    s.setPatchDial(Delay, 0.5f);
+    s.setPatchDial(Velocity, 0.5f);
+    s.setPatchDial(PitchEnvelope, 0.55f);
+    for (int target : {(int)ToPitch, (int)ToLevel, (int)ToBite, (int)ToWidth}) s.setPatchDial(target, 1.0f);
+}
+
 static int pacedRun(aloop::SurgeSynth& s, int voices, int block, float sr, int seconds) {
     s.setWaitForWorker(false);
     s.noteOn(60, 100);
@@ -95,8 +111,10 @@ int main(int argc, char** argv) {
     int failures = 0;
     double worstNs = 0.0;
     printf("engine  ns/block  %%budget  worst_us  rms     peak   voices\n");
-    for (int e = 0; e < aloop::SurgeSynth::kEngines; e++) {
-        s.setDial(0, 0, (e + 0.5f) / aloop::SurgeSynth::kEngines);
+    for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
+        const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
+        if (everyPartSounds) turnEveryPartUp(s);
+        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
         render(s, block, blocksPerSec / 4);
         for (int v = 0; v < voices && v < 8; v++) s.noteOn(chord[v], 100);
         render(s, block, blocksPerSec / 10);
@@ -113,7 +131,7 @@ int main(int argc, char** argv) {
         if (!r.finite || r.rms < 1e-4 || allocs != 0) failures++;
         if (r.nsPerBlock > worstNs) worstNs = r.nsPerBlock;
     }
-    s.setDial(0, 0, 0.03f);
+    s.soundAsItCame();
     for (int l = 0; l < aloop::SurgeSynth::kLayers; l++) {
         for (int d = 0; d < aloop::SurgeSynth::kDials; d++) {
             for (int v = 0; v < voices && v < 4; v++) s.noteOn(chord[v], 100);

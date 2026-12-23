@@ -20,7 +20,7 @@ SAMPLER_BLOCKS = 1500
 LOOPS_BLOCKS = (1000, 3000)
 LV2_BLOCKS = (1000, 2000)
 SHIPPED_BUNDLES = ('delayverb',)
-SURGE_ENGINES = 16
+SURGE_STAGES = ['surge/engine-%02d' % engine for engine in range(16)] + ['surge/patched']
 SURGE_ARGS = ('4', '64', '48000', '16', '0')
 SURGE_DEADLINE_S = 600
 WHERE_TOP = 12
@@ -224,7 +224,7 @@ def surge_engines(out, bench, clock):
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
         deadline = time.monotonic() + SURGE_DEADLINE_S
-        while process.poll() is None and len(surge_parts(base)) <= SURGE_ENGINES + 1:
+        while process.poll() is None and len(surge_parts(base)) <= len(SURGE_STAGES) + 1:
             if time.monotonic() > deadline:
                 process.kill()
                 raise BudgetError('surge: the engine segments did not finish within %d s' % SURGE_DEADLINE_S)
@@ -238,15 +238,14 @@ def surge_engines(out, bench, clock):
         if renders == 0 and not segments:
             continue
         segments.append((path, renders, self_cost_from(path, SURGE_HARNESS)))
-        if len(segments) == SURGE_ENGINES:
+        if len(segments) == len(SURGE_STAGES):
             break
-    if len(segments) < SURGE_ENGINES:
-        raise BudgetError('surge: %d engine segments found, %d expected; SurgeSynth::setDial must stay a called function' % (len(segments), SURGE_ENGINES))
+    if len(segments) < len(SURGE_STAGES):
+        raise BudgetError('surge: %d engine segments found, %d expected; SurgeSynth::setDial must stay a called function' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
     rows = []
-    for engine, (path, renders, harness) in enumerate(segments):
-        stage = 'surge/engine-%02d' % engine
+    for stage, (path, renders, harness) in zip(SURGE_STAGES, segments):
         total = callgrind_totals(path)
         if not 0 < harness < total:
             raise BudgetError('%s: the bench harness costs %d of %d instructions; tools/surge-bench/bench.cpp has no debug file names' % (stage, harness, total))

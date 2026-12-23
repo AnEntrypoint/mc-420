@@ -1,0 +1,162 @@
+#include "dsp/rt_arena.h"
+#include "dsp/surge_synth.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <vector>
+
+using aloop::SurgeSynth;
+namespace dial = aloop::synthpatch;
+
+namespace {
+
+constexpr int kBlock = 64;
+constexpr float kRate = 48000.0f;
+constexpr int kHeld[] = {48, 60, 67};
+constexpr double kLoudestPeak = 2.0;
+constexpr double kQuietestSoundDb = -32.0;
+constexpr double kLoudestSoundDb = -14.0;
+constexpr double kSoundsAlikeDb = 0.1;
+
+int failures = 0;
+
+void expect(bool holds, const std::string& what) {
+    if (holds) return;
+    failures++;
+    printf("synth-patch: FAIL %s\n", what.c_str());
+}
+
+struct Heard {
+    double sum = 0.0;
+    double peak = 0.0;
+    long samples = 0;
+    bool finite = true;
+    double db() const { return 10.0 * std::log10(sum / (double)std::max(1L, samples) + 1e-12); }
+};
+
+std::unique_ptr<SurgeSynth> playing() {
+    auto s = std::make_unique<SurgeSynth>();
+    s->setRandomSeed(7570);
+    s->setInlineProbe(false);
+    if (!s->init(kRate, 4)) return nullptr;
+    s->setEngaged(true);
+    return s;
+}
+
+Heard listen(SurgeSynth& s, int blocks) {
+    float out[kBlock];
+    Heard h;
+    for (int b = 0; b < blocks; b++) {
+        s.render(out, kBlock);
+        for (float x : out) {
+            h.finite = h.finite && std::isfinite(x);
+            h.sum += (double)x * x;
+            h.peak = std::max(h.peak, (double)std::fabs(x));
+            h.samples++;
+        }
+    }
+    return h;
+}
+
+void everyDialTurnsUnderHeldNotes() {
+    for (int n = 0; n < SurgeSynth::kPatchDials; n++) {
+        if (!SurgeSynth::hasPatchDial(n)) continue;
+        auto s = playing();
+        if (dial::isSwitch(n) || n == dial::MotionSpeed) s->setPatchDial(dial::Motion, 0.7f);
+        if (n == dial::DelayTime) s->setPatchDial(dial::Delay, 0.5f);
+        for (int note : kHeld) s->noteOn(note, 100);
+        listen(*s, 100);
+        const uint64_t before = aloop::rtarena::fallbacks();
+        const std::string name = SurgeSynth::patchDialName(n);
+        for (float v : {0.0f, 0.5f, 1.0f, 0.25f, 0.75f}) {
+            s->setPatchDial(n, v);
+            const Heard h = listen(*s, 40);
+            expect(h.finite && h.peak < kLoudestPeak, name + " stays a sound at " + std::to_string(v) + ", peak " + std::to_string(h.peak));
+        }
+        expect(aloop::rtarena::fallbacks() == before, name + " turns without the heap");
+        s->soundAsItCame();
+        listen(*s, 400);
+        for (int note : kHeld) s->noteOff(note);
+        listen(*s, 6000);
+        s->noteOn(kHeld[0], 100);
+        const double back = listen(*s, 750).db();
+        auto fresh = playing();
+        fresh->noteOn(kHeld[0], 100);
+        const double came = listen(*fresh, 750).db();
+        expect(std::fabs(back - came) < kSoundsAlikeDb, name + " back at its base sounds as it came: " + std::to_string(back) + " against " + std::to_string(came) + " dB");
+    }
+}
+
+void everySoundIsLevelledAndHeldNotesOutliveIt() {
+    for (int k = 0; k < SurgeSynth::soundCount(); k++) {
+        auto s = playing();
+        s->recallSound(k);
+        const bool bass = std::string(s->familyName()) == "BASS";
+        const uint64_t before = aloop::rtarena::fallbacks();
+        if (bass) s->noteOn(kHeld[0], 100);
+        else for (int note : kHeld) s->noteOn(note, 100);
+        const Heard h = listen(*s, 750);
+        expect(h.finite && h.db() > kQuietestSoundDb && h.db() < kLoudestSoundDb, std::string(s->soundName()) + " is as loud as the others: " + std::to_string(h.db()) + " dBFS");
+        expect(aloop::rtarena::fallbacks() == before, std::string(s->soundName()) + " plays without the heap");
+        printf("synth-patch: %-4s %-10s RMS %6.1f dBFS, peak %5.2f\n", s->familyName(), s->soundName(), h.db(), h.peak);
+    }
+    auto s = playing();
+    s->noteOn(kHeld[0], 100);
+    listen(*s, 100);
+    for (int k = 0; k < SurgeSynth::soundCount(); k++) {
+        s->stepSound(1);
+        const Heard h = listen(*s, 20);
+        expect(h.finite && h.peak < kLoudestPeak && s->activeVoices() >= 1, std::string("a held note sounds on into ") + s->soundName());
+    }
+}
+
+void motionFollowsTheTempo() {
+    double fastest = 0.0;
+    for (float bpm : {60.0f, 120.0f}) {
+        auto s = playing();
+        s->setTempo(bpm);
+        s->setPatchDial(dial::Contour, 0.45f);
+        s->setPatchDial(dial::Motion, 1.0f);
+        s->setPatchDial(dial::ToShape, 0.0f);
+        s->setPatchDial(dial::ToFilter, 0.0f);
+        s->setPatchDial(dial::ToLevel, 1.0f);
+        s->setPatchDial(dial::Space, 0.0f);
+        s->setPatchDial(dial::MotionSpeed, 0.65f);
+        s->noteOn(60, 100);
+        listen(*s, 200);
+        std::vector<double> loud;
+        for (int k = 0; k < 1500; k++) loud.push_back(std::sqrt(listen(*s, 1).sum / kBlock));
+        std::vector<double> smooth;
+        for (size_t k = 20; k + 20 < loud.size(); k++) {
+            double mean = 0.0;
+            for (size_t j = k - 20; j <= k + 20; j++) mean += loud[j] / 41.0;
+            smooth.push_back(mean);
+        }
+        const double middle = 0.5 * (*std::max_element(smooth.begin(), smooth.end()) + *std::min_element(smooth.begin(), smooth.end()));
+        int swings = 0;
+        for (size_t k = 1; k < smooth.size(); k++) swings += smooth[k - 1] < middle && smooth[k] >= middle;
+        const double heardSeconds = 1500.0 * kBlock / kRate;
+        const double wanted = heardSeconds * bpm / 60.0;
+        expect(std::fabs(swings - wanted) <= 1.0, "a motion of 1/4 swings " + std::to_string(wanted) + " times, heard " + std::to_string(swings));
+        expect(swings > fastest, "a faster tempo swings faster");
+        fastest = swings;
+    }
+}
+
+}
+
+int main() {
+    aloop::rtarena::init(8u << 20);
+    if (!playing()) {
+        printf("synth-patch: no engine\n");
+        return 1;
+    }
+    everyDialTurnsUnderHeldNotes();
+    everySoundIsLevelledAndHeldNotesOutliveIt();
+    motionFollowsTheTempo();
+    printf("synth-patch: %s\n", failures ? "FAIL" : "PASS");
+    return failures ? 1 : 0;
+}
