@@ -27,11 +27,17 @@ ELITE: SHIFT is KNOB BANK, HOME is the left arrow, SAVE the right arrow, MIX is 
 
 ## Once
 
-- **Give tracks 5 to 8 a pitched sound source.** A keyboard without a saved project starts with 808 on track 8 and Sampler on track 5, and those play other notes: the pads would press the wrong things. Factory projects are already right; otherwise, on the home screen, for each of tracks 8, 7, 6 and last 5: **SHIFT + the pad of that track**, **SHIFT + PATCH** (the screen says SOUND SOURCE), **pad 4** (PSG), **SAVE** (the right arrow). Then SAVE, choose a slot with SELECT, SAVE. SHIFT + the *left arrow* is something else: a pad then loads a factory project over yours.
-- **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 so **SEQ OUT is OFF**. Leave KEY OUT ON. The keyboard keeps this. Its patterns then stay inside it, and it can play them while you control the MC-420. If you leave it ON, the keys on track 5 are silent while it plays.
-- **Mute tracks 5 to 8** with **SHIFT + pads 13 to 16**. This keeps the keyboard from sounding along and keeps its patterns and arpeggios away from your loops. What you play on a muted track is still sent. While SHIFT is held, a muted track's pad glows reddish and an open one greenish; its factory projects start with the empty tracks muted. Do this in each project of your own.
+Do this in one go, for each project you use with the MC-420. Start on the home screen (HOME).
+
+1. **Sounds.** A new keyboard starts with 808 on track 8 and Sampler on track 5. Their pads send other notes and would press the wrong things here. For tracks 8, 7, 6 and last 5: **SHIFT + the pad of that track**, **SHIFT + PATCH** (the screen says SOUND SOURCE), **pad 4** (PSG), **SAVE**. SHIFT + the *left arrow* is something else: a pad then loads a factory project over yours.
+2. **Mute tracks 5 to 8.** Hold SHIFT and look at pads 13 to 16: greenish is open, reddish is muted. **Press only the greenish ones**, because each press switches over. Muted tracks keep the keyboard from sounding along and keep its patterns and arpeggios away from your loops. What you play yourself is still sent.
+3. **Keep it.** **SAVE**, choose a slot with SELECT, **SAVE**. Without this, sounds and mutes are gone at the next power-on.
+4. **Its patterns stay inside.** **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 **left** until **SEQ OUT is OFF** (right goes on to CLOCK). Leave KEY OUT ON. Press **HOME** to leave: on this page the pads are menu keys. The keyboard remembers this for all projects. With SEQ OUT ON, the keys on track 5 and SHIFT + PLAY (undo) do nothing while its sequencer runs.
+
+Instead of step 1 you can start from a factory project: on the home screen press PATCH, then a pad. Steps 2 and 3 still apply. Number 14, SUNRISE POP, has a pattern of its own on track 5.
+
 - Leave **ARP** off on tracks 5 to 8. It ignores SEQ OUT.
-- Use USB or Bluetooth, not both. With both, presses count over USB only.
+- Use USB or Bluetooth, not both. With both, only USB counts.
 
 ## Switching
 
@@ -41,21 +47,21 @@ ELITE: SHIFT is KNOB BANK, HOME is the left arrow, SAVE the right arrow, MIX is 
 | **SHIFT + pad 1** (or 2, 3, 4) | they play the **keyboard** |
 | **FADER BANK** | the faders are the keyboard's volumes 1 to 4, or the MC-420's dials 1 to 4 |
 
-After switching on, the keys are on track 1 (keyboard) and the pads on track 8 (MC-420 loopers), so both are under your hands at once. The bottom line of its home screen shows where they are: `KEY T5 CH05  PAD T8 CH10`. A key held while you switch ends where it began.
+A good place to start is the keys on track 1 (keyboard) and the pads on track 8 (MC-420 loopers), so both are under your hands at once. The keyboard comes back as you left it, octaves too; the bottom line of its home screen shows where you are: `KEY T5 CH05  PAD T8 CH10`. A key held while you switch ends where it began.
 
 SHIFT + pad moves the keys, unless you pressed **PAD / STEP**: then it moves the pads, until you press PAD / STEP again.
 
-Keys on tracks 6 to 8 do nothing on the MC-420, also while you hold a pad. Only while you hold the MC-420's SHIFT do they press its buttons. SHIFT + pad 5 brings them back.
+Keys on tracks 6 to 8 do nothing on the MC-420, also while you hold a pad. SHIFT + pad 5 brings them back.
 
 ## Pads
 
-A pad counts once the keyboard also reports its pressure, which is how the MC-420 tells a pad from a key or a pattern. **Press, do not brush:** a very light or short tap may do nothing. **One pad at a time:** two struck together are both ignored, and so is a second one while the first is held. Only the MC-420's SHIFT can be held with another pad. A recording still starts at the moment you struck.
+A pad counts once the keyboard also reports its pressure, which is how the MC-420 tells a pad from a key or a pattern. **Press, do not brush:** a very light or short tap may do nothing. **One pad at a time:** two struck together are both ignored, and so is a second one while the first is held. While you hold the MC-420's SHIFT only PLAY (undo) and LOFI (synth) work with it. A recording still starts at the moment you struck.
 
 Keep the pads at **octave 0**. One octave up or down shifts them to other buttons of the same page and the next.
 
 Press PAD / STEP once, then:
 
-**SHIFT + pad 8: loopers** (as after switching on)
+**SHIFT + pad 8: loopers**
 
 | L9 | L10 | L11 | L12 | L13 | L14 | L15 | L16 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -79,7 +85,7 @@ Press PAD / STEP once, then:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **DUB** | **GUITAR** | **LOFI** | **GATE / radio** | **STOP ALL** | **quantise** | **PLAY (clear all)** | **SHIFT** |
 
-The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too, except GATE + a shuffle pad, which needs two pads at once.
+The SHIFT in these tables is the MC-420's, held with a pad; the keyboard's own SHIFT button is another thing. [Two hands](#two-hands) below works here too, except what needs two pads at once: GATE + a shuffle pad, and SHIFT + an A button (load or delete a saved performance). Use the APC or the page for those.
 
 SHIFT + pad 1 to 4 gives the pads to the keyboard's own tracks.
 

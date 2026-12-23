@@ -636,6 +636,12 @@ static void smk37OpenPadsNeedPressure() {
         expect(k.send({ kChannelPressure, ch, 40, 0 }, OwnSequencerGuard::kPressureProvesWithinMicros + 1) == 0, "pressure long after a note does not prove it", ch);
         k.send({ kNoteOff, ch, 78, 0 });
         k.send({ kChannelPressure, ch, 0, 0 });
+        k.send({ kNoteOn, ch, 50, 90 });
+        k.send({ kNoteOn, ch, 78, 90 }, 85000);
+        expect(k.send({ kChannelPressure, ch, 40, 0 }, 5000) == 0, "late pressure does not press another note instead", ch);
+        k.send({ kNoteOff, ch, 50, 0 });
+        k.send({ kNoteOff, ch, 78, 0 });
+        k.send({ kChannelPressure, ch, 0, 0 });
         k.send({ kNoteOn, ch, 48, 90 });
         expect(k.send({ kChannelPressure, ch, 0, 0 }) == 0, "pressure zero proves nothing", ch);
         expect(k.send({ kChannelPressure, (uint8_t)(ch == 9 ? 6 : 9), 50, 0 }) == 0, "another channel's pressure proves nothing here", ch);
@@ -658,7 +664,13 @@ static void smk37OpenPadsNeedPressure() {
             k.send({ kNoteOff, ch, note, 0 });
         }
         expect(k.pressIsTaken(ch, 79), "SHIFT is a pad like any other", ch);
-        expect(k.send({ kNoteOn, ch, 74, 90 }) == 1, "a second pad counts while SHIFT is held", ch);
+        for (int note = 0; note < 128; note++) {
+            if (note == 79) continue;
+            const bool undoOrSynth = note == 74 || note == 78 || (note == 54 && ch != 9);
+            expect(k.send({ kNoteOn, ch, (uint8_t)note, 90 }) == (undoOrSynth ? 1u : 0u), "with SHIFT held only PLAY, which undoes, and LOFI pass", ch, note);
+            k.send({ kNoteOff, ch, (uint8_t)note, 0 });
+        }
+        expect(k.send({ kNoteOn, ch, 74, 90 }) == 1, "SHIFT is still held", ch);
         const int abandonedBefore = k.abandoned;
         expect(k.send({ kControlChange, ch, 120, 0 }) == 2 && k.heard[0].first.type == kNoteOff && k.heard[1].first.type == kNoteOff && k.abandoned == abandonedBefore + 1, "all sound off releases the held pads and first drops their hold gestures", ch);
         expect(k.send({ kNoteOff, ch, 74, 0 }) == 0 && k.pressIsTaken(ch, 50), "a pad works again after a recovery", ch);
