@@ -214,8 +214,8 @@ void ApcGrid::bindAll(ParamStore& ps) {
     ps.bind("cmd/recorded_beats", 0.0f);
     ps.bind("cmd/clearall", 0.0f);
     ps.bindHeld(kFromTheTop);
-    ps.bind("cmd/halfspeed", 0.0f);
-    ps.bind("cmd/doublespeed", 0.0f);
+    ps.bindHeld("cmd/halfspeed");
+    ps.bindHeld("cmd/doublespeed");
     ps.bindHeld("cmd/sustain", loadSustainLatch() ? 1.0f : 0.0f);
     ps.bind("cmd/sustain_latch", loadSustainLatch() ? 1.0f : 0.0f);
     fprintf(stderr, "[sustain] latch %s at boot\n", loadSustainLatch() ? "on" : "off");
