@@ -2,6 +2,7 @@
 #include "deliberate_clear.h"
 #include "own_sequencer_guard.h"
 #include "keyboard_clock.h"
+#include "keyboard_map.h"
 #include "input_edges.h"
 
 #include <cstdio>
@@ -778,6 +779,30 @@ static void smk420HasTwoNames() {
     expect(&bleProfileFor("SMK-37 Pro_BLE") != &p, "the factory keyboard stays itself", 0);
 }
 
+static void everythingTheSmk420SendsIsHeard() {
+    ControllerSurface s(linkedKeyboardProfile());
+    const auto arrives = [&](uint8_t type, int channel, int number) {
+        const MidiMsg raw{ type, (uint8_t)(channel - 1), (uint8_t)number, 127 };
+        MidiMsg out[ControllerSurface::kMaxOut];
+        const MapRoute route = routeOnTheMap(raw, out[0]);
+        const bool heard = route == MapRoute::Mapped || (route == MapRoute::AsPlayed && s.map(raw, out) == 1);
+        expect(heard, "every number in docs/SMK37-LINK.md arrives", channel, number);
+    };
+    for (int note = 36; note <= 63; note++) arrives(kNoteOn, 10, note);
+    for (int note = 0; note < 128; note++) arrives(kNoteOn, 13, note);
+    arrives(kPitchBend, 13, 0);
+    arrives(kControlChange, 13, 1);
+    arrives(kControlChange, 13, kSustainCc);
+    for (int cc = 0; cc <= 49; cc++) arrives(kControlChange, 15, cc);
+    for (int cc : { 112, 113, 114 }) arrives(kControlChange, 15, cc);
+    for (int note : { 1, 2 }) arrives(kNoteOn, 15, note);
+    for (int note : { 95, 81, 94, 91, 88, 93, 64, 65, 66, 98, 82, 83, 84, 85, 86, 70, 71, 110, 109, 105, 106, 111, 0, 1, 8, 9, 16, 17, 24, 25, 32, 33 }) arrives(kNoteOn, 16, note);
+    for (int note = 40; note <= 47; note++) arrives(kNoteOn, 16, note);
+    for (int note = 113; note <= 127; note++) arrives(kNoteOn, 16, note);
+    for (int cc = 20; cc <= 56; cc++) arrives(kControlChange, 16, cc);
+    for (int cc = 70; cc <= 73; cc++) arrives(kControlChange, 16, cc);
+}
+
 static void smk37OpenPadsNeedPressure() {
     const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
     constexpr uint8_t padChannels[3] = { 9, 6, 5 };
@@ -1377,7 +1402,7 @@ int main(int argc, char** argv) {
     everyControllerLetsGo(); everyLightGoesOut();
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk420HasTwoNames(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk420HasTwoNames(); everythingTheSmk420SendsIsHeard(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

@@ -582,6 +582,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 0-127 ch 13 | keys 0-127 |
 | all | pitch bend ch 13 | absolute pitch |
 | all | cc 1 ch 13 | synth modulation |
+| all | cc 64 ch 13 | sustain |
 
 ## M-VAVE SMK37 OPEN
 
