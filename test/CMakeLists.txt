@@ -107,7 +107,13 @@ sh tools/chain-render/parity.sh
   aloop_cxx(stop_signals "-std=c++17 -Wall -Wextra -Werror -pthread -I src/control test/stop-signals/test.cpp")
   aloop_check("SIGTERM and SIGINT wake the control loop at once and reach no other thread" "\"$<TARGET_FILE:stop_signals>\"")
   aloop_cxx(inject_gate "-std=c++17 -Wall -Wextra -Werror test/inject-gate/test.cpp")
-  aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes" "\"$<TARGET_FILE:inject_gate>\"")
+  aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes, never blocks the MIDI loop, and a long silent hold is kept" "\"$<TARGET_FILE:inject_gate>\"")
+  aloop_check("A client of tcp/9401 whose link is lost lets go of what it holds" [==[
+T="$<TARGET_FILE:inject_gate>"
+if unshare -Urn ip link set lo up 2>/dev/null; then unshare -Urn "$T" --link-lost
+elif sudo -n unshare -n ip link set lo up 2>/dev/null; then sudo -n unshare -n "$T" --link-lost
+else echo "not tried: no network of its own may be made here"; fi
+]==])
   aloop_cxx(control_bind "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/control-bind/test.cpp")
   aloop_check("Control reader binds every profiled controller and MIDI interface, never the clock receiver, on fake sound-card trees" "\"$<TARGET_FILE:control_bind>\"")
   aloop_cxx(input_routing "-std=c++17 -Wall -Wextra -Werror test/input-routing/test.cpp")

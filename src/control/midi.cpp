@@ -16,7 +16,8 @@
 #include "deliberate_clear.h"
 #include "input_edges.h"
 #include "keyboard_clock.h"
-#include "inject_gate.h"
+#include "inject_server.h"
+#include "input_delivery.h"
 #include "looper_commands.h"
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
@@ -457,24 +458,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         ledShadowValid[note] = true;
         return true;
     };
-    int injectListenFd = -1, injectConnFd = -1;
-    {
-        int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
-        if (fd >= 0) {
-            int yes = 1;
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
-            sockaddr_in addr{};
-            addr.sin_family = AF_INET;
-            addr.sin_addr.s_addr = htonl(INADDR_ANY);
-            addr.sin_port = htons(9401);
-            if (bind(fd, (sockaddr*)&addr, sizeof addr) == 0 && listen(fd, 1) == 0) {
-                injectListenFd = fd;
-                fprintf(stderr, "[midi] injection socket listening on tcp/9401 (synthetic MIDI bytes for scripted reproduction; loopback and wired links as before, a Wi-Fi link must send the [remote] token as its first line%s)\n",
-                        remoteToken().off() ? ", and the token is switched off so Wi-Fi links are refused" : "");
-            } else {
-                close(fd);
-            }
-        }
+    InjectServer injected;
+    if (injected.listenOn(9401)) {
+        fprintf(stderr, "[midi] injection socket listening on tcp/9401 (synthetic MIDI bytes for scripted reproduction; loopback and wired links as before, a Wi-Fi link must send the [remote] token as its first line%s)\n",
+                remoteToken().off() ? ", and the token is switched off so Wi-Fi links are refused" : "");
     }
 
     struct Surface {
@@ -717,12 +704,8 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
     };
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
-        const bool again = edges.retriggersKey(source, msg, lane);
-        if (!edges.admit(source, msg, lane)) return;
         grid.fadersAreOf(source);
-        if (again && grid.recordsDrumFrom(msg.d1)) return;
-        if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
-        dispatch(msg);
+        deliverInput(edges, grid, source, msg, lane, nowMs(), dispatch);
     };
     DeliberateClear deliberateClear;
     auto bringToBase = [&](int source, const MidiMsg& aimed) {
@@ -991,14 +974,21 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
             b = BleSurface{};
         });
-    const int remoteSource = edges.open();
-    int portalSource = edges.open();
+    const auto openForPlayersWithoutACable = [&] {
+        const int source = edges.open();
+        grid.forgetFaderPlaces(source);
+        grid.momentKeysOf(source, ApcGrid::kFirstDrumKey);
+        return source;
+    };
+    int remoteSource = openForPlayersWithoutACable();
+    HoldsOfASilentSender remoteHolds;
+    int portalSource = openForPlayersWithoutACable();
     auto servePortal = [&]() {
         portal.drain([&](const PortalControl& c) {
             currentPressMicros() = monotonicRawMicros();
             if (c.kind == PortalControl::Kind::ReleaseAll) {
                 releaseSource(portalSource);
-                portalSource = edges.open();
+                portalSource = openForPlayersWithoutACable();
             } else if (c.kind == PortalControl::Kind::Dial) {
                 grid.setDial(c.bytes[0], (float)c.dial / 65535.0f, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
                 fullRefreshOwed = true;
@@ -1032,7 +1022,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     portal.attach();
     int injectSource = InputEdges::kNoSource;
-    InjectGate injectGate;
     auto flushLeds = [&](unsigned n) {
         for (auto& s : surfaces) {
             if (!s->out) continue;
@@ -1129,7 +1118,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         remoteSlot = at + 2;
         watchSlot = at + 3;
         sequencerSlot = at + 4;
-        pfds[listenSlot] = pollfd{injectListenFd, POLLIN, 0};
+        pfds[listenSlot] = pollfd{injected.listener(), POLLIN, 0};
         pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
         pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
         pfds[sequencerSlot] = pollfd{sequencerWakeFd, POLLIN, 0};
@@ -1202,6 +1191,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         wakeWithinMs(radio.msUntilNextStage(waitFromMs));
         wakeWithinMs(radio.msUntilLightChange(waitFromMs));
         if (portal.approval() == PortalApproval::Pending) wakeWithinMs(kSoftBlinkHalfPeriodMs);
+        if (edges.wouldChangeAnythingByLettingGo(remoteSource)) wakeWithinMs(remoteHolds.msUntilTheyEnd(waitFromMs));
         {
             const int64_t bleDueUs = ble.nextWakeUs();
             if (bleDueUs != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, bleDueUs - monotonicRawMicros()));
@@ -1222,7 +1212,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         ble.appendPollFds(pfds);
         const size_t bleSlots = pfds.size() - basePollCount;
         labKeyboard.appendPollFds(pfds);
-        pfds[connSlot] = pollfd{injectConnFd, POLLIN, 0};
+        pfds[connSlot] = pollfd{injected.client(), POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
@@ -1254,42 +1244,23 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 AudioThread::setLatencyTrim(readRuntimeLatencyTrim());
             }
         }
-        if (pr > 0 && injectListenFd >= 0 && (pfds[listenSlot].revents & POLLIN)) {
-            int c = accept(injectListenFd, nullptr, nullptr);
-            if (c >= 0) {
-                if (injectConnFd >= 0) {
-                    close(injectConnFd);
+        if (pr > 0) {
+            injected.service(pfds[listenSlot].revents, pfds[connSlot].revents, [] { return remoteToken().current(); },
+                [&] {
+                    injectParser = MidiParser{};
+                    injectSource = openForPlayersWithoutACable();
+                },
+                [&] {
                     asInjected([&] { releaseSource(injectSource); });
-                }
-                injectConnFd = c;
-                injectParser = MidiParser{};
-                injectSource = edges.open();
-                injectGate.reset(connectionNeedsToken(c), remoteToken().current());
-                if (injectGate.verdict() == InjectGate::Verdict::Refused) {
-                    fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: no [remote] token is configured\n");
-                    close(injectConnFd); injectConnFd = -1;
-                    asInjected([&] { releaseSource(injectSource); }); injectSource = InputEdges::kNoSource;
-                }
-            }
-        }
-        if (pr > 0 && injectConnFd >= 0 && (pfds[connSlot].revents & (POLLIN | POLLHUP))) {
-            uint8_t ib[64];
-            ssize_t rr = read(injectConnFd, ib, sizeof ib);
-            InjectGate::Verdict verdict = InjectGate::Verdict::Refused;
-            if (rr > 0) {
-                currentPressMicros() = monotonicRawMicros();
-                verdict = injectGate.feed(ib, (size_t)rr, [&](const uint8_t* bytes, size_t n) {
+                    injectSource = InputEdges::kNoSource;
+                },
+                [&](const uint8_t* bytes, size_t n) {
+                    currentPressMicros() = monotonicRawMicros();
                     for (size_t i = 0; i < n; i++) {
                         MidiMsg m;
                         if (injectParser.feed(bytes[i], m)) asInjected([&] { deliver(injectSource, m); });
                     }
                 });
-                if (verdict == InjectGate::Verdict::Refused) fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: wrong [remote] token\n");
-            }
-            if (rr <= 0 || verdict == InjectGate::Verdict::Refused) {
-                close(injectConnFd); injectConnFd = -1;
-                asInjected([&] { releaseSource(injectSource); }); injectSource = InputEdges::kNoSource;
-            }
         }
         if (pr > 0 && (pfds[remoteSlot].revents & POLLIN)) remoteMidiQueue().clearWake();
         if (pr > 0 && (pfds[sequencerSlot].revents & POLLIN)) {
@@ -1305,7 +1276,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         servePortal();
         serviceRadio(nowMs());
         remoteMidiQueue().drainInto(remoteBytes);
-        if (!remoteBytes.empty()) currentPressMicros() = monotonicRawMicros();
+        if (!remoteBytes.empty()) {
+            currentPressMicros() = monotonicRawMicros();
+            remoteHolds.heard(nowMs());
+        } else if (edges.wouldChangeAnythingByLettingGo(remoteSource) && remoteHolds.msUntilTheyEnd(nowMs()) == 0) {
+            fprintf(stderr, "[midi] udp/4446 sent nothing for %u ms while it held something: what it held is let go\n", HoldsOfASilentSender::kLetsGoAfterMs);
+            asInjected([&] { releaseSource(remoteSource); });
+            remoteSource = openForPlayersWithoutACable();
+            remoteParser = MidiParser{};
+        }
         for (uint8_t remoteByte : remoteBytes) {
             MidiMsg m;
             if (remoteParser.feed(remoteByte, m)) asInjected([&] { deliver(remoteSource, m); });

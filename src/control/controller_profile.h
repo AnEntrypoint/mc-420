@@ -9,10 +9,9 @@
 #include <cstring>
 #include "apc_grid.h"
 #include "apc_leds.h"
+#include "midi_msg.h"
 
 namespace aloop {
-
-struct MidiMsg { uint8_t type; uint8_t channel; uint8_t d1; uint8_t d2; };
 
 constexpr uint8_t kNoteOn = 0x90;
 constexpr uint8_t kNoteOff = 0x80;

@@ -50,6 +50,9 @@ function hexByte(text) {
   return parseInt(text, 16);
 }
 
+const ACTIVE_SENSING = 0xfe;
+const SIGN_OF_LIFE_EVERY_MS = 500;
+
 function bytesPayload(bytes) {
   return 'MIDI:' + TOKEN + ':' + bytes.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 }
@@ -74,7 +77,9 @@ async function main() {
     const vel = parseInt(rest[3] || '127', 10);
     if (!(note >= 0 && note <= 127) || !(vel >= 1 && vel <= 127)) usage(2);
     await sendBytes(`note-on ${note} vel ${vel} ch ${ch}`, [0x90 | ch, note, vel]);
+    const signsOfLife = setInterval(() => send(bytesPayload([ACTIVE_SENSING])).catch(() => {}), SIGN_OF_LIFE_EVERY_MS);
     await new Promise((r) => setTimeout(r, ms));
+    clearInterval(signsOfLife);
     await sendBytes(`note-off ${note} ch ${ch}`, [0x80 | ch, note, 0]);
   } else {
     usage(2);
