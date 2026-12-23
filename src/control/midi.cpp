@@ -258,7 +258,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
             v.pendingBeats = std::max(0.0, finishesAt - (double)t.looperWriteIdx[n]) / activeSampleRate() * f.bpm / 60.0;
         }
     }
-    v.outputLevel = (uint8_t)((f.masterPeak >> 5) | (t.masterPeak > 1.0f ? KeyboardView::kLimits : 0));
+    v.limits = t.masterPeak > 1.0f;
     const int touched = grid.touchedLooper(), page = grid.stationPage();
     Sampler* const sampler = audio ? audio->sampler() : nullptr;
     Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;

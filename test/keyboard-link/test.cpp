@@ -99,9 +99,9 @@ struct Replay {
                 in >> a;
                 part = (uint8_t)a;
             }
-        } else if (what == "level") {
+        } else if (what == "limits") {
             in >> a;
-            view.outputLevel = (uint8_t)a;
+            view.limits = a != 0;
         } else if (what == "pending") {
             in >> n >> a >> view.pendingBeats;
             view.pending = (KeyboardPending)n;
@@ -261,26 +261,26 @@ void newsComeInOrder() {
     s.view.loops[7].state = KeyboardLoop::Muted;
     s.view.loops[7].holds = kHoldsDrums | kHoldsInput;
     s.view.outlines[2].whole = true;
-    s.view.outputLevel = 5;
+    s.view.limits = true;
     s.view.hold = KeyboardHold::ErasesLoop;
     s.view.heldMicros = 250000;
     s.view.holdNeedsMicros = 2000000;
     s.run(1000000);
     const std::vector<int> firstOnes{ 0x1C, 0x14 };
     check(typeOf(s.frames[0]) == firstOnes[0] && typeOf(s.frames[1]) == firstOnes[1] && s.count(0x11) == KeyboardView::kLoops && s.count(0x13) == 1 && s.count(0x12) == 1 && s.count(0x1E) == 1 && s.count(0x1D) == 1 && s.count(0x16) == 1 && typeOf(s.frames.back()) == 0x16,
-        "states, the hold, then the rest, the level last");
+        "states, the hold, then the rest, limiting last");
     s.frames.clear();
     s.view.heldMicros += 500000;
     s.run(500000);
     check(s.frames.empty(), "a hold that goes on needs no message");
     s.view.values[0] = 9;
-    s.view.outputLevel = 2;
+    s.view.limits = true;
     s.view.name(KeyboardView::kFamilyName, "BASS");
     s.run(1000000, false);
-    check(s.frames.empty(), "on the SMK's side dials, names and the level wait");
+    check(s.frames.empty(), "on the SMK's side dials and names wait");
     s.view.lendsDials = true;
     s.run(1000000, false);
-    check(s.frames.size() == 3, "unless a hold shows them");
+    check(s.count(0x13) == 1 && s.count(0x12) == 1 && s.frames.size() == 2, "unless a hold shows them");
     s.frames.clear();
     s.view.pending = KeyboardPending::LoopFinishes;
     s.view.pendingBeats = 1.5;
@@ -312,7 +312,7 @@ void theScreenLeavesTheRadioToTheNotes() {
         letRun(r.view, (double)kInterval * r.view.bpm / 60e6);
         if (event % 390 == 0) r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x42, 1, 0, 0, 0, 0xF7 });
         for (auto& loop : r.view.loops) loop.volume = (uint8_t)((event / 2) % 128);
-        r.view.outputLevel = (uint8_t)(event / 7 & 7);
+        r.view.limits = event % 400 < 200;
         r.view.values[(size_t)(event % 8)] = (uint8_t)(event % 127);
         const auto send = [&](const uint8_t* m, size_t n) { check(outbox.sendInTurn(m, n), "the outbox takes it"); };
         const bool free = outbox.waiting() == 0;
@@ -498,17 +498,15 @@ void aSessionStaysCheap() {
         if (second % 8 == 5 && loop > 0) t.r.view.outlines[(size_t)loop - 1].whole = true;
         for (int k = 0; k < 133; k++) {
             if (second % 4 == 1) t.r.view.values[2] = (uint8_t)std::min(127, 20 + k);
-            t.r.view.outputLevel = (uint8_t)(5 + (k / 33 & 1));
             t.event();
         }
     }
-    keep({ "a minute of normal playing", 400, 4400 });
+    keep({ "a minute of normal playing", 130, 2300 });
     for (int k = 0; k < 8000; k++) {
         for (int slot = 0; slot < 8; slot++) t.r.view.values[(size_t)slot] = (uint8_t)((k + slot * 9) % 128);
         for (int n = 0; n < 8; n++) t.r.view.synth[(size_t)n] = (uint8_t)((k + n * 5) % 128);
         t.r.view.synthTurnedLast = 12;
         std::snprintf(t.r.view.synthText.data(), t.r.view.synthText.size(), "%d Hz", 100 + k);
-        t.r.view.outputLevel = (uint8_t)(k / 5 & 7);
         t.event();
     }
     keep({ "a minute of every knob turning", 1500, 22000 });

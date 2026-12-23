@@ -15,7 +15,7 @@ M-VAVE SMK-37 PRO and ELITE with our own firmware, [smk37-instrument](https://gi
 | --- | --- |
 | an empty pad | records; if another take runs, that one is finished first |
 | the pad of a take, a playing loop, a muted loop | finishes it, mutes it, brings it back |
-| a pad held | erases, after the time the screen shows; a turned knob meanwhile sets the loop's level instead and erases nothing |
+| a pad held | erases, after the time the screen shows. Knobs keep their job meanwhile |
 | REC | records into the next empty loop, or finishes the take |
 | PLAY | stops everything; again brings back what played |
 | "<" | undo, also of a finished take. Held with a pad: that loop's last erase or take. Held with a control: that control to its base |
@@ -25,10 +25,13 @@ M-VAVE SMK-37 PRO and ELITE with our own firmware, [smk37-instrument](https://gi
 | lowest octave | the 12 drums |
 | other keys, wheels, pedal | the MC-420's synth, bend, modulation, sustain |
 | PATCH and PARA | the whole synth: next sound, sound as it came, sound family, every value with its name and unit on the screen |
-| fader 1, fader 2, fader 4 | the synth's level, all loops together, the synth's length |
+| fader 1, fader 2, fader 4 | the synth's level, all loops together, the synth's length. Fader 3, the drums' level, does not exist here yet: the keyboard shows a dash |
+| FADER BANK held | touch a loop's pad and a fader sets that loop's level; touching cuts nothing |
+| GLOBE held | tempo while there is no loop, half and double speed, clear all, load a saved performance; tapped: tap tempo |
+| SEQ | the SMK's own loops; the MC-420 hears nothing of it |
 
 ## What the screen and the lights know
 
-Told by the MC-420 and drawn by the keyboard ([the link](SMK37-LINK.md)): each loop's state, place, length, volume, what is in it (drums, keys, input) and its outline, so its level can move without a message; tempo, beat and phrase; the output level and whether it limits; what is about to happen and when; how long to keep holding; what undo brings back; the ten saved performances; the dials and the synth.
+Told by the MC-420 and drawn by the keyboard ([the link](SMK37-LINK.md)): each loop's state, place, length, volume, what is in it (drums, keys, input) and its outline, so its level can move without a message; tempo, beat and phrase; whether the output limits; what is about to happen and when; how long to keep holding; what undo brings back; the ten saved performances; the dials and the synth.
 
 The MC-420's effects that this map does not have yet are told as "not there", and the keyboard leaves their place dark.
