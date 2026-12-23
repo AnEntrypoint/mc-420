@@ -43,6 +43,8 @@ public:
         m_gateSpan.nextStart = nextStart01;
     }
 
+    void shapeBesideTheMain(float* removed) { m_beside = removed; }
+
     void compute(int n, float** ins, float** outs) {
         if (n <= 0) return;
         const float* cueWet = ins[0];
@@ -57,13 +59,21 @@ public:
         float* mainOut = recordTap;
         if (mainOut != cueWet) std::memmove(mainOut, cueWet, sizeof(float) * (size_t)n);
         m_gateAmount.follow(m_gateAmountZone, m_controlPole);
-        if (!m_gateAmount.silent()) applyBeatGate(GateSweep::patternOf(m_gatePatternZone), m_gateSpan, m_gateAmount, mainOut, n);
-        runLfo(mainOut, n);
+        m_lfoDepth.follow(m_lfoDepthZone, m_controlPole);
+        m_lfoTarget.follow(m_lfoTargetZone, m_controlPole);
+        m_lfoShape.follow(m_lfoShapeZone, m_controlPole);
+        if (m_beside) {
+            LfoPlace again = m_lfo;
+            shape(m_beside, n, again, m_wobbleBeside);
+        } else {
+            m_wobbleBeside = {};
+        }
+        shape(mainOut, n, m_lfo, m_wobble);
         if (loopSumOut != loopSum) std::memmove(loopSumOut, loopSum, sizeof(float) * (size_t)n);
         assembleOutputs(n, mainOut, loopSumOut, loopHarmonyWet, loopDirectTarget, audienceTarget, filtOut, inputFxOut);
     }
 
-    bool lfoRunning() const { return m_lfoRunning; }
+    bool lfoRunning() const { return m_lfo.running; }
 
 private:
     static constexpr float kControlSmoothingSeconds = 0.005f;
@@ -81,6 +91,19 @@ private:
         float a1 = 1.0f;
         float a2 = 0.0f;
         float a3 = 0.0f;
+    };
+
+    struct LfoPlace {
+        float turn = 0.0f;
+        float square = 0.0f;
+        float lastUnipolar = 0.5f;
+        bool running = false;
+        bool wobbling = false;
+    };
+
+    struct WobbleMemory {
+        float ic1 = 0.0f;
+        float ic2 = 0.0f;
     };
 
     static float signOf(float x) { return (float)((x > 0.0f) - (x < 0.0f)); }
@@ -103,36 +126,34 @@ private:
         return kLfoRateMinHz / m_sampleRate * std::pow(10.0f, kLfoRateDecades * m_lfoRateZone);
     }
 
-    float unipolarAtCurrentTurn(float shape) const {
-        const float sine = sineOfTurns(fractionalPart(m_lfoTurn + m_lfoPhaseZone));
-        return (sine * (1.0f - shape) + m_squareSlewed * shape + 1.0f) * 0.5f;
+    float unipolarAtCurrentTurn(const LfoPlace& lfo, float shape) const {
+        const float sine = sineOfTurns(fractionalPart(lfo.turn + m_lfoPhaseZone));
+        return (sine * (1.0f - shape) + lfo.square * shape + 1.0f) * 0.5f;
     }
 
-    void runLfo(float* x, int n) {
-        m_lfoDepth.follow(m_lfoDepthZone, m_controlPole);
-        m_lfoTarget.follow(m_lfoTargetZone, m_controlPole);
-        m_lfoShape.follow(m_lfoShapeZone, m_controlPole);
+    void shape(float* x, int n, LfoPlace& lfo, WobbleMemory& memory) const {
+        if (!m_gateAmount.silent()) applyBeatGate(GateSweep::patternOf(m_gatePatternZone), m_gateSpan, m_gateAmount, x, n);
+        runLfo(x, n, lfo, memory);
+    }
+
+    void runLfo(float* x, int n, LfoPlace& lfo, WobbleMemory& memory) const {
         const float increment = lfoIncrement();
         const float phaseOffset = m_lfoPhaseZone;
         if (m_lfoDepth.silent()) {
-            m_lfoTurn = advancedTurn(m_lfoTurn, increment, n);
-            m_squareSlewed = signOf(sineOfTurns(fractionalPart(m_lfoTurn + phaseOffset)));
-            m_lfoRunning = false;
-            m_wobbleRunning = false;
+            lfo.turn = advancedTurn(lfo.turn, increment, n);
+            lfo.square = signOf(sineOfTurns(fractionalPart(lfo.turn + phaseOffset)));
+            lfo.running = false;
+            lfo.wobbling = false;
             return;
         }
-        if (!m_lfoRunning) {
-            m_squareSlewed = signOf(sineOfTurns(fractionalPart(m_lfoTurn + phaseOffset)));
-            m_lastUnipolar = unipolarAtCurrentTurn(m_lfoShape.from());
-            m_lfoRunning = true;
+        if (!lfo.running) {
+            lfo.square = signOf(sineOfTurns(fractionalPart(lfo.turn + phaseOffset)));
+            lfo.lastUnipolar = unipolarAtCurrentTurn(lfo, m_lfoShape.from());
+            lfo.running = true;
         }
         const bool wobble = !m_lfoTarget.silent();
-        if (wobble && !m_wobbleRunning) {
-            m_wobbleIc1 = 0.0f;
-            m_wobbleIc2 = x[0];
-            m_wobbleRunning = true;
-        }
-        if (!wobble) m_wobbleRunning = false;
+        if (wobble && !lfo.wobbling) memory = { 0.0f, x[0] };
+        lfo.wobbling = wobble;
         const float depthFrom = m_lfoDepth.from();
         const float depthStep = m_lfoDepth.stepPer(n);
         const float targetFrom = m_lfoTarget.from();
@@ -140,11 +161,11 @@ private:
         const float shapeFrom = m_lfoShape.from();
         const float shapeStep = m_lfoShape.stepPer(n);
         const float slew = m_squareSlew;
-        float turn = m_lfoTurn;
-        float square = m_squareSlewed;
-        float lastUnipolar = m_lastUnipolar;
-        float ic1 = m_wobbleIc1;
-        float ic2 = m_wobbleIc2;
+        float turn = lfo.turn;
+        float square = lfo.square;
+        float lastUnipolar = lfo.lastUnipolar;
+        float ic1 = memory.ic1;
+        float ic2 = memory.ic2;
         float unipolar[kChunk];
         for (int done = 0; done < n; done += kChunk) {
             const int len = std::min(kChunk, n - done);
@@ -187,11 +208,10 @@ private:
             }
             lastUnipolar = unipolar[len - 1];
         }
-        m_lfoTurn = turn;
-        m_squareSlewed = square;
-        m_lastUnipolar = lastUnipolar;
-        m_wobbleIc1 = ic1;
-        m_wobbleIc2 = ic2;
+        lfo.turn = turn;
+        lfo.square = square;
+        lfo.lastUnipolar = lastUnipolar;
+        memory = { ic1, ic2 };
     }
 
     float loopDirectRawOf(float** ins) const {
@@ -268,13 +288,9 @@ private:
     BlockRamp m_lfoDepth;
     BlockRamp m_lfoTarget;
     BlockRamp m_lfoShape;
-    float m_lfoTurn = 0.0f;
-    float m_squareSlewed = 0.0f;
-    float m_lastUnipolar = 0.5f;
-    bool m_lfoRunning = false;
-    bool m_wobbleRunning = false;
-    float m_wobbleIc1 = 0.0f;
-    float m_wobbleIc2 = 0.0f;
+    LfoPlace m_lfo;
+    WobbleMemory m_wobble, m_wobbleBeside;
+    float* m_beside = nullptr;
     float m_loopDirect = 0.0f;
     float m_audience = 0.0f;
 };
