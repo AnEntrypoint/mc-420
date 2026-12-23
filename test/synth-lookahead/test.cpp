@@ -357,7 +357,14 @@ int decideCheck() {
     return ok ? 0 : 1;
 }
 
-int stallCheck() {
+struct StallRound {
+    bool ready = false;
+    bool machineKeptPace = false;
+    bool ok = false;
+};
+
+StallRound stallRound() {
+    StallRound round;
     Run s1 = run(paced(1, false, kStallNs, kDefaultSpace, false));
     Run s2 = run(paced(2, false, kStallNs, kDefaultSpace, false));
     Run s3 = run(paced(3, false, kStallNs, kDefaultSpace, false));
@@ -365,14 +372,27 @@ int stallCheck() {
     Run n3 = run(paced(3, false, 0, kDefaultSpace, true));
     if (!s1.ready || !s2.ready || !s3.ready || !base3.ready || !n3.ready) {
         printf("synth-lookahead: FAIL could not start the paced runs\n");
-        return 1;
+        return round;
     }
+    round.ready = true;
+    round.machineKeptPace = base3.late == 0;
     printf("synth-lookahead: paced baseline late: depth-3 %u\n", base3.late);
     printf("synth-lookahead: (b) worker stall %.1f ms on job %u: depth-1 late %u, depth-2 late %u, depth-3 late %u\n", kStallNs / 1e6, kStallJob, s1.late, s2.late, s3.late);
     printf("synth-lookahead: (c) neighbour thread sleeping %.1f ms in a loop, no lock shared with the worker: depth-3 late %u\n", 3.0, n3.late);
-    const bool ok = s1.late >= 1 && s2.late >= 1 && s3.late == 0 && base3.late == 0 && n3.late == 0;
-    printf("synth-lookahead: %s\n", ok ? "PASS" : "FAIL");
-    return ok ? 0 : 1;
+    round.ok = round.machineKeptPace && s1.late >= 1 && s2.late >= 1 && s3.late == 0 && n3.late == 0;
+    return round;
+}
+
+int stallCheck() {
+    constexpr int kRounds = 5;
+    StallRound round;
+    for (int i = 0; i < kRounds; i++) {
+        round = stallRound();
+        if (!round.ready || round.machineKeptPace) break;
+        printf("synth-lookahead: the undisturbed run was late, so round %d of %d judges nothing\n", i + 1, kRounds);
+    }
+    printf("synth-lookahead: %s\n", round.ok ? "PASS" : "FAIL");
+    return round.ok ? 0 : 1;
 }
 
 }

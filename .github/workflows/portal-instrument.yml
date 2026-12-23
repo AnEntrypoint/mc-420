@@ -115,10 +115,12 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .apt-debs
-          key: apt-debs-device-shapes-vm-v1
+          key: apt-debs-portal-sound-v1
       - name: Guest tools and kernel
         run: |
-          sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
+          sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev liblilv-0-0
+          chmod 755 dl/aloop
+          if ldd dl/aloop | grep "not found"; then exit 1; fi
           echo "GUEST_KERNEL=$(sh test/device-shapes/guest-kernel.sh .apt-debs)" >> "$GITHUB_ENV"
       - name: Drive the sounding instrument
         run: sh test/portal/sounding.sh dl/aloop "$RUNNER_TEMP/sounding" "${{ inputs.fault || 'none' }}"
