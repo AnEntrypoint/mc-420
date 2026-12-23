@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('crypto');
 const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
@@ -17,7 +18,7 @@ function listen(server, ...args) {
 }
 
 async function startFakePi({ board = 'pi5', servedHash, bootDelayMs = 200, cyclesP99 = 18240 }) {
-  const pi = { board, servedHash, events: 0, xruns: 0, governor: 'performance', bootAt: Date.now() + bootDelayMs, loops: 0, playing: null, killed: [], installed: 0, restartAt: Infinity, onMidi: null, offline: false, silent: false, tokens: [] };
+  const pi = { board, servedHash, events: 0, xruns: 0, governor: 'performance', bootAt: Date.now() + bootDelayMs, loops: 0, playing: null, killed: [], installed: 0, restartAt: Infinity, onMidi: null, offline: false, silent: false, tokens: [], remoteToken: crypto.randomBytes(16).toString('hex') };
   const udp = dgram.createSocket('udp4');
   udp.on('message', (m, from) => {
     if (m.toString() !== 'status' || pi.offline || pi.silent) return;
@@ -63,6 +64,7 @@ async function startFakePi({ board = 'pi5', servedHash, bootDelayMs = 200, cycle
     },
     aloopPid: async () => (Date.now() >= pi.restartAt ? 4243 : 4242),
     aloopConfig: async () => coreLayout({ rate: 48000, block: 64, homeFxCore: null, userFxCore: null }, 4),
+    remoteToken: async () => pi.remoteToken,
     governor: async () => pi.governor,
     setGovernor: async (g) => { pi.governor = g; return g; },
     install: async () => { pi.installed++; },

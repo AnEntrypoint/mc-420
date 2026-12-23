@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,14 @@ try {
   const portal = start(server, args);
   for (let i = 0; i < 100 && !portal.text.includes('serving'); i++) await pause(30);
 
+  const runToken = join(run, 'remote-token'), keptToken = join(media, 'aloop-portal/remote-token');
+  const tokenIn = (path) => existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
+  const settled = async (good) => { for (let i = 0; i < 100 && !good(); i++) await pause(30); return good(); };
+  const isPrivate = (path) => (statSync(path).mode & 0o777) === 0o600;
+  const madeToken = tokenIn(runToken);
+  check('the first start makes a token for this device', /^[0-9a-f]{32}$/.test(madeToken) && isPrivate(runToken));
+  check('and keeps it where only root reads it', await settled(() => tokenIn(keptToken) === madeToken) && isPrivate(keptToken));
+
   const page = await get('/');
   check('the page is served', page.status === 200 && page.body.toString().includes('MC-420'), String(page.status));
   check('brotli is chosen when accepted', (await get('/', { headers: { 'accept-encoding': 'gzip, br' } })).headers['content-encoding'] === 'br');
@@ -132,12 +140,33 @@ try {
   await new Promise((done) => portal.once('exit', done));
   mkdirSync(join(media, 'aloop-portal'), { recursive: true });
   writeFileSync(join(media, 'aloop-portal/access.conf'), access);
+  writeFileSync(keptToken, 'c'.repeat(32) + '\n', { mode: 0o600 });
   const second = start(server, args);
   for (let i = 0; i < 100 && !second.text.includes('serving'); i++) await pause(30);
   const two = new Browser();
   const { nonce } = await two.event('hello');
   check('a wrong key is refused', (await refused(two.call('auth', { id: 'aa11', mac: '0'.repeat(64) }))).length === 32);
   const three = new Browser();
+  const shownTokens = [madeToken];
+  const tokenChecks = async () => {
+    const before = await three.call('access.list');
+    check('a paired browser sees the same token after a restart of the portal, also when an older one was still on the card', before.remoteToken === madeToken && before.remoteTokenSetBy === 'device' && await settled(() => tokenIn(keptToken) === madeToken));
+    check('an unpaired one cannot make a new one', (await refused(two.call('access.token.new'))).includes('pair') && (await refused(two.call('access.list'))).includes('pair'));
+    const made = await three.call('access.token.new');
+    check('the browser hears that the card has it', made.kept === true && tokenIn(keptToken) !== madeToken);
+    const after = (await three.call('access.list')).remoteToken;
+    shownTokens.push(after);
+    check('the button makes a new token that counts at once', /^[0-9a-f]{32}$/.test(after) && after !== madeToken && tokenIn(runToken) === after && isPrivate(runToken));
+    check('and is kept', await settled(() => tokenIn(keptToken) === after) && isPrivate(keptToken));
+    const conf = readFileSync(join(etc, 'aloop.conf'), 'utf8');
+    writeFileSync(join(etc, 'aloop.conf'), conf + '[remote]\ntoken = chosen-by-owner\n');
+    const own = await three.call('access.list');
+    check("an owner's token is shown as theirs and not replaced", own.remoteToken === 'chosen-by-owner' && own.remoteTokenSetBy === 'owner' && (await refused(three.call('access.token.new'))).includes('aloop.conf') && tokenIn(keptToken) === after);
+    writeFileSync(join(etc, 'aloop.conf'), conf + '[remote]\ntoken =\n');
+    const off = await three.call('access.list');
+    check('an empty line switches it off', off.remoteToken === '' && off.remoteTokenSetBy === 'off');
+    writeFileSync(join(etc, 'aloop.conf'), conf);
+  };
   const other = await three.event('hello');
   const signed = await three.call('auth', { id: 'aa11', mac: createHmac('sha256', key).update(other.nonce).digest('hex') });
   check('a paired browser signs in', signed.name === 'First', nonce);
@@ -204,6 +233,7 @@ try {
   await three.call('bluetooth', { do: 'forget', address: '000000000000', type: 0 });
   await three.call('bluetooth.list');
   check('a keyboard is forgotten', (await three.call('bluetooth.list')).length === 0);
+  await tokenChecks();
   await three.call('map.set', { text: 'controller Test|note 0 1 note 0 2 direct\n' });
   const backup = await three.call('backup.get');
   await three.call('map.set', { text: '' });
@@ -234,6 +264,7 @@ try {
   watcher.socket.close();
   two.socket.close();
   one.socket.close();
+  check('no token is ever logged', shownTokens.every((t) => t && children.every((c) => !c.text.includes(t))));
   await pause(500);
   const from = contextSwitches(second.pid);
   await pause(3000);

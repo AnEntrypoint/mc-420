@@ -357,7 +357,6 @@ DAD
   mkdir -p "$_ovl/etc/modprobe.d"
   printf 'options r8723bs rtw_power_mgnt=0 rtw_ips_mode=0\n' > "$_ovl/etc/modprobe.d/r8723bs.conf"
   cp -a "$_work/opi-fw/." "$_ovl/"
-  ssh-keygen -q -t ed25519 -N '' -f "$_ovl/etc/ssh/ssh_host_ed25519_key"
   if [ -n "${OPI_TEST_AUTHORIZED_KEYS:-}" ] && [ -f "$OPI_TEST_AUTHORIZED_KEYS" ]; then
     mkdir -p "$_ovl/root/.ssh" && chmod 700 "$_ovl/root/.ssh"
     cp "$OPI_TEST_AUTHORIZED_KEYS" "$_ovl/root/.ssh/authorized_keys" && chmod 600 "$_ovl/root/.ssh/authorized_keys"
@@ -391,7 +390,7 @@ for irq in $(awk -F: '/eth0|sunxi-mmc|ehci|ohci|musb/ {gsub(/ /, "", $1); print 
 done
 IRQ
   chmod +x "$_ovl/etc/local.d/15-irq-affinity.start"
-  echo "[boot-tree] opi-prime overlay: eth0 DHCP, AIR 192 instrument, RTL8723BS firmware and regdb, per-image sshd host key"
+  echo "[boot-tree] opi-prime overlay: eth0 DHCP, AIR 192 instrument, RTL8723BS firmware and regdb"
 }
 
 boot_tree_portal() {

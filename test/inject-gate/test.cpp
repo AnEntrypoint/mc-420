@@ -1,6 +1,10 @@
 #include "../../src/control/inject_gate.h"
 
+#include <unistd.h>
+
 #include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -62,6 +66,39 @@ int main() {
 
     expect("the comparison needs equal length", !aloop::sameSecret("abc", "abcd") && aloop::sameSecret("abcd", "abcd") && !aloop::sameSecret("", ""));
     expect("the loopback interface is not wireless", !aloop::interfaceIsWireless("lo"));
+
+    using Kind = aloop::RemoteTokenChoice::Kind;
+    auto chosen = [](std::initializer_list<const char*> lines) {
+        aloop::RemoteTokenChoice choice;
+        for (const char* line : lines) aloop::RemoteTokenChoice::parseLine(line, choice);
+        return choice;
+    };
+    expect("a configuration without a token line means the device's own token", chosen({ "[remote]\n", "# token =\n", "#token = old\n", "tokens = 3\n" }).kind == Kind::Device);
+    expect("an empty token line switches it off", chosen({ "token =\n" }).kind == Kind::Off && chosen({ "  token=" }).kind == Kind::Off);
+    const aloop::RemoteTokenChoice own = chosen({ "token = first\n", " token = second \r\n" });
+    expect("an owner's token stays theirs, and the last line counts", own.kind == Kind::Owner && own.owner == "second");
+
+    char folder[] = "/tmp/inject-gate.XXXXXX";
+    const std::string path = std::string(mkdtemp(folder)) + "/remote-token";
+    auto put = [&path](const std::string& text) { FILE* f = std::fopen(path.c_str(), "wb"); std::fwrite(text.data(), 1, text.size(), f); std::fclose(f); };
+    aloop::RemoteToken device;
+    device.choose({}, path);
+    expect("before the device has made its token nobody gets in", device.current().empty() && !aloop::sameSecret("", device.current()));
+    const std::string one(32, 'a'), two(32, 'b');
+    put(one + "\n");
+    const bool first = device.current() == one;
+    put(two + "\n");
+    expect("a new token counts at once, without a restart", first && device.current() == two);
+    for (const std::string& bad : { std::string("short"), std::string(31, 'a'), std::string(32, 'G'), std::string(300, 'a') }) {
+        put(bad);
+        expect("a damaged token file lets nobody in", device.current().empty());
+    }
+    device.choose({ Kind::Owner, "mine" }, path);
+    expect("the owner's token wins over the device's", device.current() == "mine");
+    device.choose({ Kind::Off, {} }, path);
+    expect("switched off there is none", device.off() && device.current().empty());
+    std::remove(path.c_str());
+    rmdir(folder);
 
     std::printf(failures ? "inject-gate: FAIL\n" : "inject-gate: PASS\n");
     return failures ? 1 : 0;

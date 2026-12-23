@@ -3,6 +3,7 @@
 #include "input_edges.h"
 #include "looper_commands.h"
 #include "../../src/dsp/audio_thread.h"
+#include "../../src/dsp/loop_journal.h"
 #include "../../src/dsp/sequencer_voices.h"
 #include "../../src/dsp/surge_synth.h"
 #include "../../src/host/lv2_host.h"
@@ -864,9 +865,80 @@ void theFaderForAllLoopsNeverTraps() {
     check(d.loopsIntact(0b11) && restarted.loopsIntact(0b11), "nothing is erased");
 }
 
+void theBalanceOutlivesSilence() {
+    auto volumeOf = [](Desk& d, int looper) { return d.params->get("looper" + std::to_string(looper) + "/vol"); };
+    auto put = [](Desk& d, int looper, float v) { d.params->publishBySlot(d.params->getSlot("looper" + std::to_string(looper) + "/vol"), v); };
+    auto all = [](Desk& d, std::initializer_list<int> values) { for (int v : values) d.send(kControlChange, 0, kApcAllLoopsVolumeCc, v); };
+    auto near = [](float a, float b) { return std::fabs(a - b) < 2e-3f; };
+    constexpr float kLevels[3] = { 1.0f, 0.4f, 0.15f };
+    for (const int restAt : { 0, 30 }) {
+        Desk before;
+        before.via = nullptr;
+        for (int lp = 0; lp < 3; lp++) before.recordLoop(lp, 2000);
+        for (int lp = 0; lp < 3; lp++) put(before, lp, kLevels[lp]);
+        all(before, { 127, 100, 60, 30 });
+        if (restAt == 0) all(before, { 0 });
+        const PerformanceControls saved = before.grid->performanceControls(*before.params, before.sampler.get());
+        check(saved.balance.known() && near(saved.balance.allLoops, (float)restAt / 127.0f), "a performance is saved with its balance, faded out or not");
+        LoopBalance live;
+        uint32_t version = 0;
+        check(liveLoopBalance().read(live, version) && live.allLoops == saved.balance.allLoops && live.ride[1].volume == saved.balance.ride[1].volume, "the journal sees the same balance");
+
+        const float faded[3] = { volumeOf(before, 0), volumeOf(before, 1), volumeOf(before, 2) };
+
+        if (restAt != 0) all(before, { 0 });
+        before.grid->onClearAll(before.ms(), true, *before.params, nullptr, nullptr);
+        before.wait(100);
+        before.collect();
+        check(!before.grid->performanceControls(*before.params, before.sampler.get()).balance.known(), "after clear all there is no balance to keep");
+        keptLoops().cleared.store(0b111u);
+        before.down(kApcBtnShift);
+        before.tap(kApcBtnClearAllNote);
+        before.up(kApcBtnShift);
+        keptLoops().cleared.store(0);
+        check(before.loopsIntact(0b111), "undoing it brings the loops back");
+        all(before, { 45, 90, 127 });
+        for (int lp = 0; lp < 3; lp++) check(near(volumeOf(before, lp), kLevels[lp]), "and their balance");
+
+        Desk after;
+        after.via = nullptr;
+        after.wait(50);
+        RestoredLoops& back = restoredLoops();
+        back.loops.store(0b111);
+        back.playing.store(0b111);
+        back.masterLen.store(96000);
+        back.balance.write(live);
+        back.generation.fetch_add(1);
+        for (int lp = 0; lp < 3; lp++) put(after, lp, faded[lp]);
+        after.wait(50);
+        for (int lp = 0; lp < 3; lp++) check(volumeOf(after, lp) == faded[lp], "a restart changes no volume by itself");
+        all(after, { restAt });
+        for (int lp = 0; lp < 3; lp++) check(volumeOf(after, lp) == faded[lp], "nor does the first word of the fader");
+        all(after, { 45, 90, 127 });
+        for (int lp = 0; lp < 3; lp++) check(near(volumeOf(after, lp), kLevels[lp]), "after a restart the faded loops come back in the balance they had");
+        back.generation.store(0);
+    }
+}
+
+void aLostKeyboardErasesNothing() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    for (int drop = 0; drop < 3; drop++) {
+        d.down(kApcLooperNote(0));
+        d.wait(500);
+        d.closeSource();
+        d.wait(3000);
+        check(d.grid->looperHasContent(0) && d.sent(LooperCommand::Kind::Erase) == 0, "a link that drops with a loop's pad held erases nothing");
+        d.up(kApcLooperNote(0));
+        d.wait(100);
+        check(d.grid->looperHasContent(0), "nor does the release that comes after its return");
+    }
+}
+
 int main() {
-    theSurfaceShowsWhatItDoes();
     samplePoolConfigure(256u << 20);
+    theSurfaceShowsWhatItDoes();
     knobsPickUpWhereTheyStand();
     anEndlessKnobTurnsFromWhereTheDialStands();
     theDrumButtonClearsOnADoubleTap();
@@ -883,6 +955,8 @@ int main() {
     theFaderForAllLoopsNeverTraps();
     shiftPlayUndoesClearAll();
     keybedNoteOffsFollowTheirNoteOn();
+    aLostKeyboardErasesNothing();
+    theBalanceOutlivesSilence();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
     return failures ? 1 : 0;
 }

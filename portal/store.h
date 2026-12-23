@@ -2,17 +2,20 @@
 
 #include "bytes.h"
 #include "storage/performance_files.h"
+#include "storage/remote_token.h"
 
 #include <spawn.h>
 #include <sys/eventfd.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -205,6 +208,7 @@ public:
         aloop::readTextFile(kept("settings.conf"), settings_);
         aloop::readTextFile(kept("access.conf"), access_);
         aloop::readTextFile(kept("layouts.json"), layouts_);
+        prepareRemoteToken();
         if (!aloop::readTextFile(places_.etc + "/aloop-midimap.conf", midimap_)) aloop::readTextFile(kept("midimap.conf"), midimap_);
     }
 
@@ -228,6 +232,22 @@ public:
     const std::string& midimap() const { return midimap_; }
     const std::string& access() const { return access_; }
     const std::string& layouts() const { return layouts_; }
+    aloop::RemoteTokenChoice remoteTokenChoice() const {
+        aloop::RemoteTokenChoice choice;
+        for (const std::string& line : linesOf(confText())) aloop::RemoteTokenChoice::parseLine(line, choice);
+        return choice;
+    }
+    std::string remoteToken() const {
+        const aloop::RemoteTokenChoice choice = remoteTokenChoice();
+        return choice.kind == aloop::RemoteTokenChoice::Kind::Device ? aloop::readDeviceRemoteToken(runToken()) : choice.owner;
+    }
+    bool makeRemoteToken(std::function<void(bool kept)> done = {}) {
+        const std::string token = randomHex(aloop::kDeviceRemoteTokenChars / 2);
+        if (!publishRemoteToken(token)) return false;
+        keepRemoteToken(token, std::move(done));
+        return true;
+    }
+
     bool keepsAcrossPower() const { return !places_.mediaDir().empty(); }
 
     bool putSettings(const std::map<std::string, std::string>& values, const std::map<std::string, std::string>& sectionOf) {
@@ -326,20 +346,45 @@ private:
         else unlink(flag.c_str());
     }
 
+    std::string runToken() const { return places_.run + "/remote-token"; }
+
+    bool publishRemoteToken(const std::string& token) {
+        mkdir(places_.run.c_str(), 0755);
+        return aloop::isDeviceRemoteToken(token) && writeFileWhole(runToken(), token + "\n", 0600);
+    }
+
+    void keepRemoteToken(const std::string& token, std::function<void(bool kept)> done = {}) {
+        const auto written = std::make_shared<std::atomic<bool>>(false);
+        keep("remote-token", token + "\n", 0600, written, [=] { if (done) done(written->load()); });
+    }
+
+    void prepareRemoteToken() {
+        if (remoteTokenChoice().kind != aloop::RemoteTokenChoice::Kind::Device) { unlink(runToken().c_str()); return; }
+        const std::string valid = aloop::readDeviceRemoteToken(runToken()), onCard = aloop::readDeviceRemoteToken(kept("remote-token"));
+        if (!valid.empty()) {
+            if (valid != onCard) keepRemoteToken(valid);
+            return;
+        }
+        if (publishRemoteToken(onCard)) return;
+        if (!makeRemoteToken()) fprintf(stderr, "[portal] could not make a remote token: remote programs stay locked out\n");
+    }
+
     std::string kept(const std::string& name) const {
         const std::string media = places_.mediaDir();
         return (media.empty() ? places_.run : media) + "/aloop-portal/" + name;
     }
 
-    void keep(const std::string& name, const std::string& text, mode_t mode = 0644) {
+    void keep(const std::string& name, const std::string& text, mode_t mode = 0644, std::shared_ptr<std::atomic<bool>> written = {}, std::function<void()> done = {}) {
         const std::string media = places_.mediaDir(), runDir = places_.run;
         jobs_.run([=] {
             const std::string root = media.empty() ? runDir : media;
             WritableMedia card(media);
             if (!media.empty() && !card.ready()) { fprintf(stderr, "[portal] cannot write %s: %s lasts until power off\n", media.c_str(), name.c_str()); return; }
             mkdir((root + "/aloop-portal").c_str(), 0700);
-            if (!writeFileWhole(root + "/aloop-portal/" + name, text, mode, true)) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
-        });
+            const bool ok = writeFileWhole(root + "/aloop-portal/" + name, text, mode, true);
+            if (!ok) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
+            if (written) written->store(ok);
+        }, std::move(done));
     }
 
     Places places_;

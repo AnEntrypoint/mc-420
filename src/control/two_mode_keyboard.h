@@ -15,6 +15,8 @@ public:
     static constexpr int64_t kSwitchTakesAtMostMicros = 25000;
     static constexpr int64_t kLeadsWithinMicros = 1500000;
     static constexpr int64_t kTracksRestWithinMicros = 4000000;
+    static constexpr int kQuietPulsesProveRest = 384;
+    static constexpr int kNoChannel = -1;
     static constexpr int kChannels = 16;
     static constexpr int kSwitchLength = 4;
     static constexpr int kStopLength = 8;
@@ -37,18 +39,34 @@ public:
     }
     void playsOnAnotherPort() { forgetHeld(); }
 
+    int channelHolding(uint8_t note) const {
+        for (int channel = 0; channel < kChannels; channel++)
+            if (channel != kPadsChannel && m_held[channel].test(note & 127)) return channel;
+        return kNoChannel;
+    }
+    void releaseWasLost(int heldOn, const MidiMsg& pressedAgain) {
+        if (heldOn != (pressedAgain.channel & 15)) m_held[heldOn].reset(pressedAgain.d1 & 127);
+    }
+
     void linkReturned(int64_t atMicros) {
         settleBurst();
         m_mayStillRun = m_mayStillRun || m_sequencePlays || m_patternWanted;
         if (m_mayStillRun) m_otherTrackAt = atMicros;
+        m_quietPulses = 0;
         m_sequencePlays = m_sequenceKnown = m_patternWanted = m_stoppedByItself = false;
         m_pulseAt = kNever;
         forgetHeld();
     }
 
     void realtime(uint8_t byte, int64_t atMicros) {
+        if (atMicros - m_pulseAt > kLeadsWithinMicros) m_quietPulses = 0;
         m_pulseAt = atMicros;
-        if (!isTransportByte(byte)) return;
+        if (!isTransportByte(byte)) {
+            if (m_sequenceKnown || ++m_quietPulses < kQuietPulsesProveRest) return;
+            m_sequenceKnown = true;
+            m_mayStillRun = false;
+            return;
+        }
         m_sequencePlays = byte != kTransportStop;
         m_sequenceKnown = true;
         m_mayStillRun = false;
@@ -63,6 +81,7 @@ public:
             return false;
         }
         const bool isNote = isNoteType(in.type);
+        if (isNote && channel < kFirstChannelOnlyKeysUse && (channel != kPadsChannel || m_drumsOnPadsChannel)) m_quietPulses = 0;
         if (isNote && !messagePressed(in)) return releases(channel, note, atMicros);
         if (isKnobOrFader(in, channel)) {
             if (m_mode == Mode::Unknown) m_drumsOnPadsChannel = false;
@@ -73,9 +92,10 @@ public:
             if (isNote && channel == kPadsChannel) m_drumsOnPadsChannel = true;
             return false;
         }
+        if (in.type == kPitchBend && channel != kPadsChannel) m_keysChannel = channel;
         if (!isNote) return true;
         if (!isPlayed(channel, atMicros)) {
-            if (m_mayStillRun || !(channel == m_keysChannel || channel == kKeysChannelAtPowerOn || channel == kPadsChannel)) m_otherTrackAt = atMicros;
+            if (m_mayStillRun || !mayBeKeys(channel) || (channel == m_keysChannel && channel != kKeysChannelAtPowerOn && !tracksRestAt(atMicros))) m_otherTrackAt = atMicros;
             return false;
         }
         if (channel != kPadsChannel) m_keysChannel = channel;
@@ -91,8 +111,12 @@ private:
             && ((in.d1 >= kFirstKnobCc && in.d1 <= kLastKnobCc) || (in.d1 >= kFirstFaderCc && in.d1 <= kLastFaderCc));
     }
 
+    bool mayBeKeys(int channel) const { return channel == m_keysChannel || channel == kKeysChannelAtPowerOn || channel == kPadsChannel; }
+
+    bool tracksRestAt(int64_t atMicros) const { return atMicros - m_otherTrackAt > kTracksRestWithinMicros; }
+
     bool isPlayed(uint8_t channel, int64_t atMicros) const {
-        const bool tracksRest = atMicros - m_otherTrackAt > kTracksRestWithinMicros;
+        const bool tracksRest = tracksRestAt(atMicros);
         if (channel == kPadsChannel) return !m_drumsOnPadsChannel || !(m_sequencePlays || m_patternWanted || (m_mayStillRun && !tracksRest));
         if (channel >= kFirstChannelOnlyKeysUse) return true;
         if (m_sequencePlays || atMicros - m_pulseAt > kLeadsWithinMicros) return false;
@@ -158,6 +182,7 @@ private:
     int64_t m_lastOffAt = kNever;
     int64_t m_pulseAt = kNever;
     int64_t m_otherTrackAt = kNever;
+    int     m_quietPulses = 0;
     std::bitset<128> m_held[kChannels];
 };
 

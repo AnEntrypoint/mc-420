@@ -6,6 +6,7 @@
 
 #include <bitset>
 #include <cstdint>
+#include <map>
 
 namespace aloop {
 
@@ -51,7 +52,13 @@ public:
 
     template <class Abandon, class Emit>
     void take(const MidiMsg& in, int64_t atMicros, Abandon&& abandonGestures, Emit&& emit) {
+        const bool pressesKey = isNoteType(in.type) && messagePressed(in) && (in.channel & 15) != TwoModeKeyboard::kPadsChannel;
+        const int stillHeldOn = m_hasTwoModes && pressesKey ? m_twoModes.channelHolding(in.d1) : TwoModeKeyboard::kNoChannel;
         if (m_hasTwoModes && !m_twoModes.admits(in, atMicros)) return;
+        if (stillHeldOn != TwoModeKeyboard::kNoChannel) {
+            m_twoModes.releaseWasLost(stillHeldOn, in);
+            emit(MidiMsg{ kNoteOff, (uint8_t)stillHeldOn, in.d1, 0 }, atMicros);
+        }
         if (!m_guards) { emit(in, atMicros); return; }
         const uint8_t channel = in.channel & 15, note = in.d1 & 127;
         if (in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc)) {
@@ -130,6 +137,26 @@ private:
     uint8_t          m_pressure[16] = {};
     int64_t          m_waitingSince[16][128];
     uint8_t          m_velocity[16][128] = {};
+};
+
+class ModesAcrossLinks {
+public:
+    static constexpr int64_t kOutlivesLinkMicros = 10000000;
+
+    void leave(const ControllerProfile& profile, const OwnSequencerGuard& guard, int64_t atMicros) {
+        if (profile.hasItsOwnSynthMode) m_leftBy[&profile] = Left{ guard.twoModes(), atMicros };
+    }
+    void resume(const ControllerProfile& profile, OwnSequencerGuard& guard, int64_t atMicros) const {
+        const auto left = m_leftBy.find(&profile);
+        if (left != m_leftBy.end() && atMicros - left->second.atMicros < kOutlivesLinkMicros) guard.resumeModes(left->second.modes, atMicros);
+    }
+
+private:
+    struct Left {
+        TwoModeKeyboard modes;
+        int64_t atMicros = 0;
+    };
+    std::map<const ControllerProfile*, Left> m_leftBy;
 };
 
 }

@@ -16,7 +16,7 @@ const INTERVAL_MS = parseInt(arg('--interval', 'PI_LOGTAIL_INTERVAL', '1000'));
 
 if (!TOKEN) {
   console.error('No token given. Pass --token <secret> or set PI_TOKEN, matching');
-  console.error('the aloop.conf [remote] token= on the device.');
+  console.error('the token on the Access page of the device\'s portal.');
   process.exit(2);
 }
 

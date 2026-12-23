@@ -75,10 +75,18 @@ constexpr int64_t kWorstAnswerMicros = 20000;
 
 int main() {
     aloop::RemoteControl rc;
-    rc.start(kListenPort, kToken);
+    std::string token;
+    rc.start(kListenPort, [&token] { return token; });
     const int fd = openClient();
 
-    std::string reply = exchange(rc, fd, "MIDI:witness-token:90 3C 7F");
+    std::string reply = exchange(rc, fd, "MIDI::90 3C 7F");
+    check(reply.empty() && drainQueue().empty(), "while the device has no token, an empty one opens nothing");
+    token = "older-token";
+    check(exchange(rc, fd, "MIDI:older-token:90 3C 7F") == "OK 3" && drainQueue().size() == 3, "the token of the moment is accepted");
+    token = kToken;
+    check(exchange(rc, fd, "MIDI:older-token:90 3C 7F").empty() && drainQueue().empty(), "a replaced token stops working at once");
+
+    reply = exchange(rc, fd, "MIDI:witness-token:90 3C 7F");
     check(reply == "OK 3", "note-on datagram accepted, reply OK 3");
     check(drainQueue() == std::vector<uint8_t>({0x90, 0x3C, 0x7F}), "note-on bytes reach the MIDI queue unchanged");
 

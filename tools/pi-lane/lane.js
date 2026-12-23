@@ -9,6 +9,7 @@ const lock = require('./lock');
 const github = require('./github');
 const { servedBuild, identity, SERVED_RECORD } = require('./served');
 const { SshDevice } = require('./device');
+const { deviceToken } = require('./device-token');
 
 const REPO_DIR = path.resolve(__dirname, '..', '..');
 const LANE_HOLDER = 'pi-lane';
@@ -108,17 +109,7 @@ async function idleCheck(cfg, seconds) {
   return { idle: true };
 }
 
-function remoteToken(cfg) {
-  try {
-    const text = cfg.rebootTokenFile ? fs.readFileSync(cfg.rebootTokenFile, 'utf8') : fs.readFileSync(path.join(REPO_DIR, 'config', 'aloop.conf'), 'utf8');
-    return (cfg.rebootTokenFile ? text.trim() : (text.match(/^\s*token\s*=\s*(\S+)/m) || [])[1]) || null;
-  } catch (e) {
-    return null;
-  }
-}
-
-function sendReboot(cfg) {
-  const token = remoteToken(cfg);
+function sendReboot(cfg, token) {
   if (!token) return false;
   const socket = dgram.createSocket('udp4');
   socket.send('REBOOT:' + token, cfg.remotePort, cfg.piHost, () => socket.close());
@@ -144,7 +135,7 @@ async function waitForBuild(cfg, build, device) {
       if (cfg.rebootStale && !rebooted && Date.now() - staleSince > cfg.rebootAfterSeconds * 1000) {
         const quiet = await idleCheck(cfg, 10);
         if (!quiet.idle) return { booted: false, deferred: true, why: 'the Pi runs another build and is in use (' + quiet.why + ')' };
-        rebooted = sendReboot(cfg);
+        rebooted = sendReboot(cfg, await deviceToken(cfg, device));
         staleSince = null;
         say('the Pi still runs another build; REBOOT sent');
       }
@@ -192,9 +183,9 @@ function jsonLines(sink) {
   };
 }
 
-function runJam(cfg, seconds, out) {
+function runJam(cfg, seconds, out, token) {
   const args = [path.join(REPO_DIR, 'tools', 'efficiency', 'pi-jam.js'), '--host=' + cfg.piHost, '--seconds=' + seconds, '--seed=' + cfg.seed, '--out=' + path.join(out, 'telemetry.jsonl'), '--telemetry-port=' + cfg.telemetryPort, '--midi-port=' + cfg.midiPort];
-  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PI_TOKEN: remoteToken(cfg) || process.env.PI_TOKEN || '' } });
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PI_TOKEN: token || '' } });
   const jam = { sent: 0, summary: null, error: '', child };
   let stdout = '';
   child.stdout.on('data', (d) => { stdout += d; });
@@ -214,12 +205,11 @@ function runJam(cfg, seconds, out) {
   return jam;
 }
 
-function releaseKeys(cfg) {
+function releaseKeys(cfg, token) {
   return new Promise((resolve) => {
     const socket = net.connect({ host: cfg.piHost, port: cfg.midiPort }, () => {
       const offs = [];
       for (let note = 48; note <= 72; note++) offs.push(0x81, note, 0);
-      const token = remoteToken(cfg);
       socket.end(Buffer.concat([Buffer.from(token ? token + '\n' : ''), Buffer.from(offs)]), resolve);
     });
     socket.setTimeout(5000, () => { socket.destroy(); resolve(); });
@@ -268,12 +258,12 @@ function summariseSampler(rows) {
   };
 }
 
-async function scarlettRoundTrip(cfg, out) {
+async function scarlettRoundTrip(cfg, out, device) {
   if (!(cfg.scarlett && cfg.scarlett.probeSeconds > 0)) return null;
   const dir = path.join(out, 'scarlett');
   const args = [path.join(REPO_DIR, 'tools', 'audio', 'scarlett-session.cjs'), '--out=' + dir, '--host=' + cfg.piHost, '--cycles=0', '--probe=' + cfg.scarlett.probeSeconds];
   if (cfg.scarlett.target) args.push('--target=' + cfg.scarlett.target);
-  const session = await runToEnd(process.execPath, args, (cfg.scarlett.probeSeconds + 90) * 1000);
+  const session = await runToEnd(process.execPath, args, (cfg.scarlett.probeSeconds + 90) * 1000, { PI_TOKEN: (await deviceToken(cfg, device)) || '' });
   if (session.code !== 0) return { error: 'scarlett session: ' + session.out.trim().split('\n').pop() };
   const analysis = await runToEnd(cfg.python, ['-I', path.join(REPO_DIR, 'tools', 'audio', 'scarlett-analyze.py'), dir], 120000);
   try {
@@ -284,9 +274,9 @@ async function scarlettRoundTrip(cfg, out) {
   }
 }
 
-function runToEnd(command, args, timeoutMs) {
+function runToEnd(command, args, timeoutMs, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
@@ -341,13 +331,14 @@ async function measure(cfg, build, device, run = {}) {
       helpers.push(device.runHelper('pmu-blocks', args, jsonLines(c), helperLimit));
     }
     const eventsAtStart = midiEvents(await telemetry(cfg));
-    const jam = runJam(cfg, seconds, out);
+    const token = await deviceToken(cfg, device);
+    const jam = runJam(cfg, seconds, out, token);
     live.jam = jam;
     const guard = guardRun(cfg, build, jam, eventsAtStart);
     const jamCode = await jam.done;
     guard.stop();
     if (guard.reason) {
-      await releaseKeys(cfg);
+      await releaseKeys(cfg, token);
       Object.assign(result, { aborted: guard.reason, abortedBy: 'guard' });
     } else if (jamCode !== 0 || !jam.summary) {
       Object.assign(result, { aborted: 'the jam failed: ' + (jam.error || 'exit ' + jamCode).trim(), abortedBy: 'jam' });
@@ -370,7 +361,7 @@ async function measure(cfg, build, device, run = {}) {
     else result.pmu[c.role] = summary && summary.mode === 'none' ? { unmeasured: summary.error } : null;
   }
   result.xruns = result.jam ? result.jam.xruns : null;
-  result.roundTrip = { alsaFrames: result.jam ? result.jam.round_trip_frames : null, scarlett: result.aborted ? null : await scarlettRoundTrip(cfg, out) };
+  result.roundTrip = { alsaFrames: result.jam ? result.jam.round_trip_frames : null, scarlett: result.aborted ? null : await scarlettRoundTrip(cfg, out, device) };
   fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1));
   return result;
 }

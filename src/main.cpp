@@ -10,6 +10,7 @@
 #include "control/midi.h"
 #include "control/apc_grid.h"
 #include "control/remote_control.h"
+#include "storage/remote_token.h"
 #include "control/midi_clock.h"
 #include "control/clock_routing.h"
 #include "control/controller_registry.h"
@@ -111,11 +112,13 @@ aloop::AudioConfig loadConfig(const char* path) {
     aloop::AudioConfig cfg;
     FILE* f = fopen(path, "r");
     if (!f) { fprintf(stderr, "[aloop] no config at %s — using defaults\n", path); return cfg; }
+    aloop::RemoteTokenChoice tokenChoice;
     char line[256];
     while (fgets(line, sizeof line, f)) {
         int v; float sv; char s[200];
         if (aloop::parseDisplayConfigLine(line, g_displayCfg)) continue;
         if (aloop::parseBleMidiConfigLine(line, aloop::bleMidiConfig())) continue;
+        if (aloop::RemoteTokenChoice::parseLine(line, tokenChoice)) { aloop::remoteToken().choose(tokenChoice); continue; }
         if (sscanf(line, " home_fx = %d", &v) == 1) cfg.homeFxCore = v;
         else if (sscanf(line, " user_fx = %d", &v) == 1) cfg.userFxCore = v;
         else if (sscanf(line, " audio_priority = %d", &v) == 1) cfg.rtPriority = v;
@@ -139,7 +142,6 @@ aloop::AudioConfig loadConfig(const char* path) {
         else if (sscanf(line, " hardware_watchdog = %199s", s) == 1) cfg.hardwareWatchdog = s;
         else if (sscanf(line, " midi_clock = %d", &v) == 1) cfg.midiClockOut = (v != 0);
         else if (sscanf(line, " midi_clock_lead_us = %d", &v) == 1) g_midiClockLeadMicros = v;
-        else if (sscanf(line, " token = %199s", s) == 1) cfg.remoteToken = s;
         else if (sscanf(line, " enabled = %199s", s) == 1) {
             cfg.linkEnabled = (strcmp(s, "true") == 0 || strcmp(s, "1") == 0 ||
                                strcmp(s, "yes") == 0  || strcmp(s, "on") == 0);
@@ -189,7 +191,6 @@ int main(int argc, char** argv) {
     aloop::rejectCardIndexConfig(cfg.audioDevice, "audio_device", "hw:UAC2Gadget,0",
                                  "the gadget must stay a named card so it is excluded from the instrument choice", stderr);
     aloop::ko2DeviceMatchConfig() = cfg.ko2DeviceMatch;
-    aloop::midiInjectTokenConfig() = cfg.remoteToken;
     aloop::audioDeviceConfig() = cfg.audioDevice;
     aloop::instrumentNamesConfig() = { cfg.instrumentDevice, cfg.instrumentDeviceMatch };
     {
@@ -229,7 +230,8 @@ int main(int argc, char** argv) {
     telem.start(4445, &audio);
 
     aloop::RemoteControl remote;
-    remote.start(4446, cfg.remoteToken);
+    if (aloop::remoteToken().off()) fprintf(stderr, "[remote] the token is switched off ([remote] token = is empty in aloop.conf): the reboot and log listener stays closed\n");
+    else remote.start(4446, [] { return aloop::remoteToken().current(); });
 
     aloop::MidiClock midiClock;
     midiClock.setLeadMicros(g_midiClockLeadMicros);

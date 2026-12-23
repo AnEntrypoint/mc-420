@@ -5,6 +5,7 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <utility>
 #include <vector>
 #include "midi.h"
@@ -13,6 +14,7 @@
 #include "input_routing.h"
 #include "play_pads.h"
 #include "tap_tempo.h"
+#include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
 #include "sampler_sound.h"
 #include "../storage/performance_store.h"
@@ -143,24 +145,6 @@ constexpr bool faderWasFollowed(int lastRaw, uint8_t data2) {
 constexpr float faderTakeover(float held, int lastRaw, uint8_t data2) {
     return data2 == 0 ? 0.0f : data2 >= 127 ? 1.0f : takeoverKnobValue(held, lastRaw, data2);
 }
-struct LoopRide {
-    static constexpr float kJoinsAt = 0.25f;
-
-    float at = 1.0f;
-    float volume = 1.0f;
-    float top = 1.0f;
-    bool joined = true;
-
-    static constexpr LoopRide inBalance(float share) { return LoopRide{ 1.0f, share, share, true }; }
-    static constexpr LoopRide louderThanTheRest(float volume, float allLoops) {
-        return LoopRide{ allLoops < kJoinsAt ? kJoinsAt : allLoops, volume, 1.0f, allLoops >= kJoinsAt };
-    }
-    constexpr void joinAbove(float allLoops) { joined = joined || allLoops >= at; }
-    constexpr float volumeWith(float allLoops) const {
-        if (allLoops > at) return volume + (top - volume) * (allLoops - at) / (1.0f - at);
-        return joined ? volume * (allLoops / at) : volume;
-    }
-};
 constexpr float kFormantDialCentre = 64.0f / 127.0f;
 constexpr float kFormantStepsAroundZero = 1.5f;
 constexpr float kFormantStepsToTheEnd = 63.0f;
@@ -437,9 +421,11 @@ private:
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
     void adoptLoopVolumes(ParamStore& ps);
-    bool m_loopVolumesChanged = true;
-    float m_allLoopsVolume = 1.0f;
-    std::array<LoopRide, kLooperCount> m_loopRides{};
+    void takeLoopBalance(const LoopBalance& balance);
+    bool mayBeHeard(int looper) const { return m_looperHasContent[looper] || (m_outgoingLoops >> looper & 1u); }
+    LoopBalance m_balance;
+    std::optional<LoopBalance> m_arrivingBalance;
+    uint32_t m_outgoingLoops = 0;
     FxBank m_activeBank = FxBank::Dub;
     unsigned m_bankFlashReleaseAt = 0;
     FxBank m_bankFlashWhich = FxBank::Dub;
@@ -500,6 +486,7 @@ private:
         int gateMode = 0;
         bool patternRan = false;
         PresetButtons presets;
+        LoopBalance balance;
     };
     ClearedSet m_clearedSet;
     void keepClearedSet(ParamStore& ps);

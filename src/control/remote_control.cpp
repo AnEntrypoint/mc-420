@@ -1,5 +1,6 @@
 #include "remote_control.h"
 #include "remote_midi.h"
+#include "../storage/remote_token.h"
 
 #include <sys/socket.h>
 #include <sys/reboot.h>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace aloop {
@@ -27,12 +29,8 @@ constexpr size_t kMaxDatagramBytes = 512;
 constexpr size_t kMaxMidiBytes = 128;
 }
 
-void RemoteControl::start(int udpPort, const std::string& token) {
-    token_ = token;
-    if (token_.empty()) {
-        fprintf(stderr, "[remote] no token configured ([remote] token= in aloop.conf) — reboot/log-tail listener DISABLED\n");
-        return;
-    }
+void RemoteControl::start(int udpPort, std::function<std::string()> currentToken) {
+    currentToken_ = std::move(currentToken);
     g_sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (g_sock < 0) { fprintf(stderr, "[remote] socket failed\n"); return; }
     int fl = fcntl(g_sock, F_GETFL, 0);
@@ -93,7 +91,7 @@ void replyTo(const std::string& text, const sockaddr_in& from, socklen_t fl) {
 }
 
 void handleMidi(const std::string& token, const std::string& rest, const sockaddr_in& from, socklen_t fl) {
-    if (rest.size() <= token.size() || rest.compare(0, token.size(), token) != 0 || rest[token.size()] != ':') {
+    if (rest.size() <= token.size() || !sameSecret(rest.substr(0, token.size()), token) || rest[token.size()] != ':') {
         fprintf(stderr, "[remote] rejected MIDI: bad token\n");
         return;
     }
@@ -112,7 +110,7 @@ void handleMidi(const std::string& token, const std::string& rest, const sockadd
 }
 
 void RemoteControl::poll() {
-    if (g_sock < 0 || token_.empty()) return;
+    if (g_sock < 0 || !currentToken_) return;
 
     char req[kMaxDatagramBytes]; sockaddr_in from{}; socklen_t fl = sizeof from;
     for (;;) {
@@ -120,16 +118,17 @@ void RemoteControl::poll() {
         if (r <= 0) break;
         req[r] = 0;
 
+        const std::string token = currentToken_();
         std::string msg(req, (size_t)r);
         auto colon = msg.find(':');
         if (colon == std::string::npos) continue;
         std::string verb = msg.substr(0, colon);
         std::string rest = msg.substr(colon + 1);
         if (verb == "MIDI") {
-            handleMidi(token_, rest, from, fl);
+            handleMidi(token, rest, from, fl);
             continue;
         }
-        if (rest != token_) {
+        if (!sameSecret(rest, token)) {
             fprintf(stderr, "[remote] rejected %s: bad token\n", verb.c_str());
             continue;
         }

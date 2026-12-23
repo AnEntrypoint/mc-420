@@ -2,6 +2,7 @@
 #define ALOOP_LOOP_JOURNAL_H
 
 #include "event_wake.h"
+#include "loop_balance.h"
 #include "loop_engine.h"
 #include "sample_pool.h"
 
@@ -30,6 +31,7 @@ struct RestoredLoops {
     std::atomic<long> masterLen{0};
     std::atomic<float> recordedBpm{0.0f};
     std::atomic<float> recordedBeats{0.0f};
+    SharedLoopBalance balance;
     std::atomic<uint32_t> generation{0};
 };
 
@@ -50,7 +52,8 @@ public:
     static constexpr int kRetireTracks = 2 * kLoopers;
     static constexpr int kSharesPerBlock = 2 * kSlotsPerTake;
     static constexpr uint32_t kMagic = 0x4e524a4cu;
-    static constexpr uint32_t kFormat = 1;
+    static constexpr uint32_t kFormat = 2;
+    static_assert(LoopBalance::kLoops == kLoopers, "every looper has a place in the balance");
     static_assert(kRetireTracks <= 64, "every retire track has a bit in one 64-bit mask");
     static_assert(kLoopers <= 32, "every looper has a bit in one 32-bit mask");
 
@@ -79,6 +82,7 @@ public:
         uint32_t sidechain = 0;
         float volume[kLoopers] = {};
         float latencyBias[kLoopers] = {};
+        LoopBalance balance;
     };
 
     enum class Recovery : uint8_t { NotTried, PrivatePool, NoJournal, Rejected, AdoptRefused, NoTakes, Restored };
@@ -103,6 +107,8 @@ public:
         float effSpeed;
         float manualSpeed;
         uint32_t settledLoopers;
+        float allLoopsVolume;
+        uint32_t spare;
     };
 
     struct PayloadLooper {
@@ -123,9 +129,13 @@ public:
         double readPosition;
         double s;
         double v;
+        float rideAt;
+        float rideVolume;
+        float rideTop;
+        uint32_t rideJoined;
     };
 
-    static_assert(sizeof(PayloadHead) == 96 && sizeof(PayloadLooper) == 96, "payload records carry no padding, so the journal CRC covers only written bytes");
+    static_assert(sizeof(PayloadHead) == 104 && sizeof(PayloadLooper) == 112, "payload records carry no padding, so the journal CRC covers only written bytes");
     static_assert(std::is_trivially_copyable<PayloadHead>::value && std::is_trivially_copyable<PayloadLooper>::value, "payload records are plain data");
 
     static constexpr size_t kLoopersOffset = sizeof(PayloadHead);
@@ -284,11 +294,13 @@ public:
         c.beats = m_restored.head.recordedBeats;
         c.masterLen = std::lround((double)m_restored.head.masterLen);
         c.masterLooper = m_restored.head.masterLooper;
+        c.balance.allLoops = m_restored.head.allLoopsVolume;
         for (int lp = 0; lp < kLoopers; lp++) {
             const PayloadLooper& L = m_restored.looper[lp];
             const uint32_t bit = 1u << lp;
             c.volume[lp] = L.volume;
             c.latencyBias[lp] = L.latencyBias;
+            c.balance.ride[(size_t)lp] = LoopRide{ L.rideAt, L.rideVolume, L.rideTop, L.rideJoined != 0 };
             if (L.play >= 0.5f) c.playing |= bit;
             if (L.sidechain >= 0.5f) c.sidechain |= bit;
             if (!L.settled) continue;
@@ -309,6 +321,8 @@ public:
             take.v = L.v;
             take.latencyBias = L.latencyBias;
         }
+        if (!c.balance.known()) c.balance = LoopBalance{};
+        m_balance = c.balance;
         m_restorePending = true;
         std::fprintf(stderr, "[journal] journal %llu recovered: %d loops, %zu chunks adopted, master phase %.1f of %.0f at sample %lld\n",
                      (unsigned long long)found.sequence, popcount(c.loops), adopted.size() / 2,
@@ -355,6 +369,7 @@ public:
         shown.masterLen.store(m_restoredControls.masterLen, std::memory_order_relaxed);
         shown.recordedBpm.store(h.recordedBpm, std::memory_order_relaxed);
         shown.recordedBeats.store(h.recordedBeats, std::memory_order_relaxed);
+        shown.balance.write(m_restoredControls.balance);
         shown.generation.fetch_add(1, std::memory_order_release);
         m_dirty = true;
         return true;
@@ -441,6 +456,7 @@ private:
             m.recordedBpm != m_signedMaster.recordedBpm || m.effSpeed != m_signedMaster.effSpeed ||
             m.manualSpeed != m_signedMaster.manualSpeed || m.masterLooper != m_signedMaster.masterLooper)
             return true;
+        if (liveLoopBalance().version() != m_balanceVersion) return true;
         for (int lp = 0; lp < kLoopers; lp++) {
             const LooperSign now = signOf(engine, lp);
             const LooperSign& was = m_signed[lp];
@@ -500,9 +516,15 @@ private:
         uint32_t* const chunkWords = m_outbox.data() + kChunksOffset / sizeof(uint32_t);
         uint32_t entries = 0;
         uint32_t settledMask = 0;
+        if (liveLoopBalance().version() != m_balanceVersion) liveLoopBalance().read(m_balance, m_balanceVersion);
         for (int lp = 0; lp < kLoopers; lp++) {
             PayloadLooper L;
             std::memset(&L, 0, sizeof L);
+            const LoopRide& ride = m_balance.ride[(size_t)lp];
+            L.rideAt = ride.at;
+            L.rideVolume = ride.volume;
+            L.rideTop = ride.top;
+            L.rideJoined = ride.joined ? 1u : 0u;
             const LoopEngine::LooperControls c = engine.controlsOf(lp);
             L.play = c.play;
             L.volume = c.vol;
@@ -554,6 +576,7 @@ private:
         h.effSpeed = m.effSpeed;
         h.manualSpeed = m.manualSpeed;
         h.settledLoopers = settledMask;
+        h.allLoopsVolume = m_balance.allLoops;
         std::memcpy(bytes, &h, sizeof h);
         m_outboxBytes = kChunksOffset + (size_t)entries * sizeof(uint32_t);
         m_outboxRelease = m_retiring;
@@ -574,6 +597,7 @@ private:
         h.manualSpeed = 1.0f;
         h.effSpeed = 1.0f;
         h.phaseSlope = 1.0;
+        h.allLoopsVolume = LoopBalance::kUnknown;
         std::memcpy(empty.data(), &h, sizeof h);
         if (!m_pool.publishJournal(empty.data(), kChunksOffset))
             std::fprintf(stderr, "[journal] could not supersede the rejected journal\n");
@@ -640,6 +664,8 @@ private:
 
     LooperSign m_signed[kLoopers];
     Master m_signedMaster;
+    LoopBalance m_balance;
+    uint32_t m_balanceVersion = 0;
     bool m_dirty = true;
     int64_t m_framesSinceSnapshot = 0;
     uint64_t m_snapshotIndex = 0;

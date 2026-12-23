@@ -184,7 +184,6 @@ constexpr size_t kPanelMostQueued = 400;
 constexpr int64_t kPanelGoodbyeMicros = 40000;
 constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
 constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
-constexpr int64_t kKeyboardModeOutlivesLinkMicros = 10000000;
 
 static ClockTimeline clockTimelineOf(const LinkBridge* link) {
     ClockTimeline line;
@@ -382,7 +381,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (bind(fd, (sockaddr*)&addr, sizeof addr) == 0 && listen(fd, 1) == 0) {
                 injectListenFd = fd;
                 fprintf(stderr, "[midi] injection socket listening on tcp/9401 (synthetic MIDI bytes for scripted reproduction; loopback and wired links as before, a Wi-Fi link must send the [remote] token as its first line%s)\n",
-                        midiInjectTokenConfig().empty() ? ", and no token is configured so Wi-Fi links are refused" : "");
+                        remoteToken().off() ? ", and the token is switched off so Wi-Fi links are refused" : "");
             } else {
                 close(fd);
             }
@@ -424,27 +423,18 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
     };
-    struct ModesLeft {
-        TwoModeKeyboard modes;
-        int64_t atMicros = 0;
-    };
-    std::map<const ControllerProfile*, ModesLeft> modesLeftBy;
+    ModesAcrossLinks modesAcrossLinks;
     std::array<BleSurface, kMaxBleLinks> bleSurfaces;
-    auto rememberModes = [&](const ControllerProfile& profile, const OwnSequencerGuard& guard) {
-        if (profile.hasItsOwnSynthMode) modesLeftBy[&profile] = ModesLeft{ guard.twoModes(), monotonicRawMicros() };
-    };
     auto resumeModes = [&](const ControllerProfile& profile, OwnSequencerGuard& guard) {
         if (!profile.hasItsOwnSynthMode) return;
         for (const auto& s : surfaces) if (s->in && s->profile == &profile) { guard.shareModes(s->guard->twoModes()); return; }
         for (const BleSurface& b : bleSurfaces) if (b.guard && b.guard.get() != &guard && b.profile == &profile) { guard.shareModes(b.guard->twoModes()); return; }
-        const auto left = modesLeftBy.find(&profile);
-        const int64_t at = monotonicRawMicros();
-        if (left != modesLeftBy.end() && at - left->second.atMicros < kKeyboardModeOutlivesLinkMicros) guard.resumeModes(left->second.modes, at);
+        modesAcrossLinks.resume(profile, guard, monotonicRawMicros());
     };
     std::map<const ControllerProfile*, int> lastPageOf;
     auto closeSurface = [&](Surface& s, const char* why) {
         lastPageOf[s.profile] = s.logic->page();
-        rememberModes(*s.profile, *s.guard);
+        modesAcrossLinks.leave(*s.profile, *s.guard, monotonicRawMicros());
         fprintf(stderr, "[midi] %s (%s) %s\n", s.dev, s.profile->name, why);
         if (s.out && s.profile->exitLen) sendTo(s.out, s.profile->exit, s.profile->exitLen);
         if (s.in) snd_rawmidi_close(s.in);
@@ -823,7 +813,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             BleSurface& b = bleSurfaces[(size_t)link];
             panelLink.portLost((unsigned)link);
             if (b.logic) lastPageOf[b.profile] = b.logic->page();
-            if (b.logic) rememberModes(*b.profile, *b.guard);
+            if (b.logic) modesAcrossLinks.leave(*b.profile, *b.guard, monotonicRawMicros());
             if (b.source != InputEdges::kNoSource) releaseSource(b.source);
             b = BleSurface{};
         });
@@ -1063,7 +1053,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 injectConnFd = c;
                 injectParser = MidiParser{};
                 injectSource = edges.open();
-                injectGate.reset(connectionNeedsToken(c), midiInjectTokenConfig());
+                injectGate.reset(connectionNeedsToken(c), remoteToken().current());
                 if (injectGate.verdict() == InjectGate::Verdict::Refused) {
                     fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: no [remote] token is configured\n");
                     close(injectConnFd); injectConnFd = -1;
