@@ -2025,7 +2025,9 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Witness.** test-image-services.yml parses `rt-tune.sh` under busybox ash; the steering and priority are read on the board.
 
-**Not measured on hardware.** `/proc/interrupts` counts per core and `chrt -p` of each `irq/*xhci*`/`irq/*dwc2*` thread after boot, the Pi 5's RP1 interrupts (MSI, which may refuse affinity), and xruns under Wi-Fi load before and after.
+**On the Pi 4 (2026-12-23).** Until then no image had `chrt`, `rt-tune.sh` hid the error, and the USB and Bluetooth UART threads stayed at 50. With `chrt` in the image both read 90, and a missing one is logged as a warning. The Pi 4's xHCI interrupt refuses an affinity and stays on core 0 with the network and storage interrupts; its thread may run on cores 0 and 2 (archive#pi4-usb-irq-and-leds-2026-12-23).
+
+**Not measured on hardware.** The Pi 5's RP1 interrupts (MSI, which may refuse affinity), and xruns under Wi-Fi load before and after.
 
 ## ADR-121 — Every image boots a pinned PREEMPT_RT kernel from a permanent release (2026-12-22, specs/mc-420-better-build.md item 5; specs/mc-420-better-platform.md items 6 and 9)
 
