@@ -70,9 +70,14 @@ fi
 sleep 12
 [ "$(supervised_child)" = "$second" ] || fail "supervise-daemon's child_pid $(supervised_child) is not the running aloop $second"
 kill -STOP "$second"
-stopped_at=$(date +%s)
+stopped_at=$(uptime_ms)
 if third=$(wait_for_new_pid "$second" 100); then
-  pass "SIGSTOP: the health check replaced the stopped aloop after $(( $(date +%s) - stopped_at )) s (pid $third), inside the 15 s hardware watchdog"
+  replaced_ms=$(( $(uptime_ms) - stopped_at ))
+  if [ "$replaced_ms" -le 5000 ]; then
+    pass "SIGSTOP: the health check replaced the stopped aloop after $replaced_ms ms (pid $third)"
+  else
+    fail "SIGSTOP: the stopped aloop was replaced after $replaced_ms ms, over 5 s"
+  fi
 else
   fail "SIGSTOP: the stopped aloop was not replaced within 10 s, so the hardware watchdog would reset the board first"
 fi

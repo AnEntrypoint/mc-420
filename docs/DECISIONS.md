@@ -1957,7 +1957,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 | status.json stops changing (a control deadlock) | the same check | 10 s | killed and started again |
 | the kernel or everything | the hardware watchdog | 15 s | board reset (ADR-101) |
 
-- `tools/netboot/etc/init.d/aloop` is the one service file for SD images, netboot roots and `refresh-apkovl.sh`: `supervisor=supervise-daemon`, `retry="SIGTERM/2/SIGKILL/2"`, `healthcheck_delay=10`, `healthcheck_timer=3`. `respawn_delay=` is set empty: Alpine's `/etc/rc.conf` gives every supervised service `respawn_delay=2`, which added 2 s of silence to every crash (test/service-respawn measured 2030 ms), and supervise-daemon refuses `--respawn-delay 0`, so the empty value passes no flag and its own default of 0 applies. `unhealthy()` sends SIGCONT first, so the SIGTERM of the retry schedule reaches a stopped aloop and it shuts down cleanly (watchdog closed) instead of waiting out the 2 s for SIGKILL.
+- `tools/netboot/etc/init.d/aloop` is the one service file for SD images, netboot roots and `refresh-apkovl.sh`: `supervisor=supervise-daemon`, `retry="SIGTERM/2/SIGKILL/2"`, `healthcheck_delay=10`, `healthcheck_timer=3`. `respawn_delay=` is set empty: Alpine's `/etc/rc.conf` gives every supervised service `respawn_delay=2`, which added 2 s of silence to every crash (test/service-respawn measured 2030 ms), and supervise-daemon refuses `--respawn-delay 0`, so the empty value passes no flag and its own default of 0 applies. `healthcheck()` kills a stopped or silent aloop itself and reports success, so supervise-daemon sees an ordinary crash and respawns at once: reporting failure makes it walk its whole stop schedule even for a dead child, which cost 4.5 s on the Pi 4. The next aloop takes over the armed watchdog and the loop pool, as after any crash.
 - The service sets `ALOOP_SHARED_POOL=/dev/shm/aloop-pool`. The pool and a two-slot journal live in that tmpfs file, locked by one owner, and a respawned aloop adopts every chunk the journal names (`src/dsp/sample_pool.*`, `test/pool-restart`). `rc-service aloop stop` and `restart` delete the file, so a deliberate restart starts clean, as the lab's scenarios need; only a crash keeps state.
 - autoap and the new net-idle watcher run under supervise-daemon too.
 - The RT arena stays private: it holds Surge objects whose vtables and heap pointers belong to the dead process.
@@ -1966,7 +1966,9 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Witness.** `test/hardware-watchdog` (device-agnostic.yml): a stalled audio loop is ended between 1.5 and 2.5 s, before the board reset, a running or not yet started one never. `test/service-respawn` (test-image-services.yml): the real service file under OpenRC in Alpine 3.20, `kill -9` replaced within 1 s, `kill -STOP` replaced within 10 s by the health check, the child's environment carries the pool path, a stop deletes the pool. `test/pool-restart` (test-pool-restart.yml): 100 checks under ASan and UBSan, SIGKILL mid-publish and at random, every recovery the last whole publish.
 
-**Not measured on hardware.** The silence after `kill -9` and `kill -STOP` on a Pi, and loops surviving a crash: the engine's journal publish and adopt are still to be wired by the loop engine (handoff).
+**On the Pi 4 (2026-12-23, by /proc/uptime).** Sound back after `kill -9`: 0.29 and 0.34 s. After `kill -STOP`: 6.67 to 7.27 s with the failing health check, 2.11 to 3.19 s (four runs) with the killing one. `rc-service aloop stop`: no reset in 18 s, `/dev/shm/aloop-pool` gone.
+
+**Not measured on hardware.** Loops surviving a crash.
 
 ## ADR-117 — Wi-Fi does not reach SSH or the UDP control port; the lab uses the wire (2026-12-22, specs/mc-420-better-platform.md item 5)
 
