@@ -2366,6 +2366,8 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Rejected.** bluetoothd; no de-jitter (lower mean, but uneven notes); de-jitter shorter than one interval (late notes at random).
 
+**Amended 2026-12-23: where the pairings are kept.** On the mounted boot medium, else on the USB drive as `aloop-performances/.aloop-ble-midi.conf`; a netbooted Pi has no boot medium and lost them at every restart. A drive that mounts after the start is read then. The log says saved only for one of these two (archive#ble-pairing-after-restart-2026-12-23).
+
 ## ADR-153 — The SMK-37 plays everything; fader 4 is the page (2026-12-22)
 
 **Decision.** One profile for the SMK-37 PRO and ELITE over USB and Bluetooth, on the factory preset. The position of fader 4 picks one of five pad pages, with three steps of hysteresis, and the page survives a reconnect. Fader 1 sends CC 64, the same as a pedal, so both are sustain. The pitch wheel goes to the absolute bend, and a wheel at 64 releases it. A tapped tempo anchors the first loop's tempo solve in place of 120, while the session still has it, and never takes Link tempo ownership. The mod wheel has no centre spring, so it drives only the synth's modulation. New actions: note 88 taps the tempo while there is no loop, note 87 stops and starts the clocked receivers. Neither touches Link's transport.

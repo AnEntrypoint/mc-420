@@ -2156,3 +2156,15 @@ Every five-minute median of b2a88fd4 was 136.9. One stream start each: a two-per
 The pty's own kernel worker shares a CPU with the spinners, which adds 1 to 3 ms to both serial panels in either version. With halting CPUs the event-driven Matrix Orbital read 0.19 ms median and 0.39 ms at 95 %. Latest OLED beat: 12.9 ms polling, 0.06 ms event-driven.
 
 Run 51204158996 (971edbf9) repeats it: event-driven wakeups 5.1 on HDMI, 5.2 on the Matrix Orbital, 13.6 on the HD44780, 41.1 on the OLED; no beat missed. With halting CPUs a bare sleeping thread was 2.1 and 3.4 ms late at 95 %, the Matrix Orbital 2.2 ms and the HD44780 3.5 ms.
+
+<a id="ble-pairing-after-restart-2026-12-23"></a>
+## Bluetooth pairing after a restart, netbooted Pi 4, 2026-12-23 (archive#ble-pairing-after-restart-2026-12-23)
+
+| build | pairing copies before the restart | after the restart |
+| --- | --- | --- |
+| pipeline 51281802804 (0307a877, aloop binary fc41b80b) | `/run/aloop` only | 0 remembered keyboards, radio off |
+| pipeline 51290558502 (efc22a3b) | USB drive | `1 remembered keyboard(s) from the USB drive`, SMK-dee connected, no copy in `/run/aloop` |
+
+The sound was back 43 s after both restarts. The keyboard needed longer: with 0307a877 and its pairing put back by hand, four listening passes of 15 to 45 s heard nothing from it and it returned about 15 minutes later; with efc22a3b it returned about two minutes after the sound. Whether somebody pressed BT on the keyboard in those minutes was not recorded, so its own part of the reconnection is not proven. One xrun was counted at the start of efc22a3b, none in the seven minutes after.
+
+The Scarlett session (clicks on erase, clear and undo, round trip by sound) stopped after 38 s, before its first erase, because real notes arrived. The radio-off takes have not run.
