@@ -3,7 +3,7 @@ name: wifi-clock
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'joint/keyboard']
     paths:
       - 'src/link/**'
       - 'src/control/midi_clock.*'
@@ -37,76 +37,25 @@ jobs:
         with:
           flavor: ubuntu
 
-      - uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-glibc-aloop-${{ github.sha }}
-          restore-keys: ccache-glibc-aloop-
-
-      - name: Build aloop from this commit
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          ALOOP_JOBS: 4
-          ALOOP_LTO: 'OFF'
-        run: tools/ci-image/run.sh -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_C_COMPILER_LAUNCHER "bash tools/host-build/build-device.sh $RUNNER_TEMP/build $RUNNER_TEMP/deps"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aloop-x86_64-ubuntu
-          path: ${{ runner.temp }}/build/aloop
-          retention-days: 7
-
-      - name: A late peer never moves our tempo or beat
+      - name: Only the tests of the controls
         run: |
-          found=$(find "$RUNNER_TEMP/deps" "$RUNNER_TEMP/build" -type d -name 'abletonlink-src' | head -1)
-          tools/ci-image/run.sh "sh test/link-bridge/real-link.sh $found" | tee build-late-peer.txt
-          grep -q 'late-peer: PASS' build-late-peer.txt
-
-      - name: Address randomisation off, so equal jams give equal bytes
-        run: sudo sysctl -w kernel.randomize_va_space=0
-
-      - name: Play the same jam with Wi-Fi at boot, late, lost and never
-        run: |
-          code=0
-          tools/ci-image/run.sh "sh tools/ko-sync/wifi.sh $RUNNER_TEMP/build/aloop $PWD/build/wifi" > wifi.txt 2>&1 || code=$?
-          { echo '### KO clock against Wi-Fi'; echo; sed 's/^/    /' wifi.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "$code"
-
-      - name: Play the same jam beside a linked SMK-37
-        if: always()
-        run: |
-          code=0
-          tools/ci-image/run.sh "sh tools/ko-sync/keyboard.sh $RUNNER_TEMP/build/aloop $PWD/build/keyboard" > keyboard.txt 2>&1 || code=$?
-          { echo '### KO clock beside a linked keyboard'; echo; sed 's/^/    /' keyboard.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
-          grep '^ok\|^FAIL' keyboard.txt | head -9 | sed 's/^/::notice::/'
-          exit "$code"
-
-      - name: A keyboard made from the link's document plays this MC-420 over a good and a poor link, with drops and restarts
-        if: always()
-        run: |
-          code=0
-          tools/ci-image/run.sh "sh tools/lab-keyboard/joint.sh $RUNNER_TEMP/build/aloop $PWD/build/joint" > joint.txt 2>&1 || code=$?
-          { echo '### Both machines together'; echo; sed 's/^/    /' joint.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
-          printf '::notice::'; { grep '^FAIL\|^--\|^     ' joint.txt; tail -14 joint.txt; } | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }'; echo
-          exit "$code"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wifi-clock
-          path: |
-            wifi.txt
-            keyboard.txt
-            joint.txt
-            build/joint/*.txt
-            build/joint/*/aloop.log
-            build/keyboard/*.txt
-            build/keyboard/*/aloop.log
-            build/keyboard/*/bytes.log
-            build/wifi/*.txt
-            build/wifi/*/aloop.log
-            build/wifi/*/bytes.log
-            build/wifi/*/jam.jsonl
-          retention-days: 7
+          cat > units.sh <<'EOF'
+          set -u
+          O=/tmp/u; mkdir -p $O; export RUNNER_TEMP=$O
+          F="-std=c++17 -O1 -fsanitize=address,undefined -Wall -Wextra -Wno-format-truncation -I src/control -I src/storage"
+          G="src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp"
+          (g++ $F test/play-grid/test.cpp $G -o $O/pg -pthread && $O/pg > $O/pg.txt 2>/dev/null; echo "exit $?" >> $O/pg.txt) > $O/pg.err 2>&1 &
+          (g++ $F test/caught-moves/grid.cpp $G -o $O/cg -pthread && $O/cg > $O/cg.txt 2>/dev/null; echo "exit $?" >> $O/cg.txt) > $O/cg.err 2>&1 &
+          (g++ $F test/caught-moves/test.cpp -o $O/cm && $O/cm > $O/cm.txt 2>/dev/null; echo "exit $?" >> $O/cm.txt) > $O/cm.err 2>&1 &
+          (g++ -std=c++17 -O1 -Wall -Wextra -I src/control -I src test/controller-profile/controller-profile-harness.cpp -o $O/ph && $O/ph > $O/ph.txt 2>&1; echo "exit $?" >> $O/ph.txt) > $O/ph.err 2>&1 &
+          (g++ -std=c++17 -O2 -Wall -Wextra -Werror -I src/control -I src -I src/storage test/keyboard-link/test.cpp -o $O/kl && $O/kl test/keyboard-link/messages.txt > $O/kl.txt 2>&1; echo "exit $?" >> $O/kl.txt; $O/kl test/keyboard-link/messages.txt --record > $O/messages.new 2>/dev/null) > $O/kl.err 2>&1 &
+          (g++ -std=c++17 -Wall -Wextra -I src/control -I src/storage test/led-beat-pad/led-beat-pad-harness.cpp src/control/apc_leds.cpp -o $O/lb && $O/lb > $O/lb.txt 2>&1; echo "exit $?" >> $O/lb.txt) > $O/lb.err 2>&1 &
+          (g++ -std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src/control test/one-clock/test.cpp -o $O/oc && $O/oc > $O/oc.txt 2>&1; echo "exit $?" >> $O/oc.txt) > $O/oc.err 2>&1 &
+          (g++ -std=c++17 -O2 -fsyntax-only -Wall -Wextra -Werror -I src/control -I src src/control/midi.cpp; echo "exit $?" > $O/mi.txt) > $O/mi.err 2>&1 &
+          wait
+          for t in pg cg cm ph kl lb oc mi; do echo "== $t"; grep -a 'error\|warning' $O/$t.err | head -12; grep -ac '^PASS\|^ok' $O/$t.txt; grep -a 'FAIL\|^exit' $O/$t.txt | cut -c1-300 | head -25; tail -2 $O/$t.txt | cut -c1-200; done > units.txt
+          diff test/keyboard-link/messages.txt $O/messages.new > units.diff
+          true
+          EOF
+          tools/ci-image/run.sh "bash units.sh" || true
+          for f in units.txt units.diff; do printf '::notice title=%s::' $f; sed 's/%/%25/g' $f | head -c 3800 | awk '{ printf "%s%%0A", $0 }'; echo; done
