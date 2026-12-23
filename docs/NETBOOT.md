@@ -18,6 +18,16 @@ downloads the newest `aloop-<board>-netboot-root` artifact (resuming on a slow l
 unpacks `<out-dir>/aloop-netboot-<board>`, validates it and ends with `FETCH_DONE <exit>`.
 The GitHub token reaches curl through a mode-600 header file, never its command line.
 
+On a slow link, a root that is already on disk needs only a patch. The pipeline makes one from every
+root in `tools/netboot/patch-bases.tsv` (board, commit, pipeline run) and proves it by rebuilding the
+new `aloop-netboot-<board>.tar.gz` from it. `python3 tools/netboot/image-patch.py apply <old.tar.gz>
+<patch> <new.tar.gz>` does the same here: it opens the overlay and the squashfs blocks that changed,
+packs them again, and writes nothing unless the SHA-256 is the pipeline's. Between two roots of 2026-12-23 that
+is 1.7 MB instead of 120.5 MB. Packing gives the same bytes only while gzip and libzstd pack alike;
+if they ever differ, the patch is refused and the full root has to be downloaded. When a new root goes
+on the Pi, add its row and drop the one that no Pi and no disk needs any more. Add it within three
+days of its run, before the root's artifact expires; from then on the cache keeps it while it is used.
+
 To change a netbooted device without SSH, rewrite the served apkovl and reboot it:
 `python3 tools/netboot/apkovl-swap.py <root>/aloop.apkovl.tar.gz --set playback_gate_frames=192`
 (or `--binary <aloop>`) keeps every member's mode and owner and replaces the archive

@@ -160,6 +160,7 @@ sh test/portal/link-lost.sh "$PORTAL_DIR"
   aloop_check("Load and heat runs with every station dial up, puts all of them back at a real press, and names what the board did not give" "node test/pi-bench/test.cjs heat" LOCK pi-bench TIMEOUT 900)
   aloop_check("The SD start-up timer times a simulated Pi, and refuses a pop, a start over the network and silence" "node test/sd-boot-time/test.cjs")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
+  aloop_check("A netboot root is rebuilt from an older one and a patch byte for byte, and a wrong base or a damaged patch is refused" "python3 -I test/image-patch/test.py")
   aloop_check("The served payload names its build, a pinned build is never replaced by another, and a reboot waits for the Pi lock" [==[
 node tools/netboot/check-refresh-pinning.cjs
 node tools/netboot/check-pinned-decision.cjs
