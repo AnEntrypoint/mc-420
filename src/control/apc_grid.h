@@ -329,6 +329,7 @@ public:
     void turnSynthParameter(int parameter, float by);
     void synthParameterToBase(int parameter);
     void turnSynthFader(SynthFader fader, uint8_t data2);
+    void onDrumsLevel(uint8_t data2, ParamStore& ps);
     void stepSynthSound(int by);
     void stepSynthFamily(int by);
     void synthAsItCame();
@@ -544,8 +545,9 @@ private:
     float loopVolume(int looper, ParamStore& ps) const;
     float m_formantDial = kFormantDialCentre;
     int m_touchedLooper = -1;
+    int m_thrownTakeLooper = -1;
     static constexpr int kFaderSources = 32;
-    struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1;
+    struct FaderPlaces { int touchedLoop = -1, allLoops = -1, slope = -1, drums = -1;
         std::array<int, kSynthFaders> synth{ -1, -1 };
         std::array<int, kFxKnobCount> knobs{ -1, -1, -1, -1, -1, -1, -1, -1 };
         bool firstMoveIsOnlyAPlace = false;

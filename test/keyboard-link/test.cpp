@@ -94,11 +94,11 @@ struct Replay {
             view.loops[(size_t)n].holds = (uint8_t)a;
         } else if (what == "outline") {
             in >> n;
-            view.outlines[(size_t)n].whole = true;
-            for (auto& part : view.outlines[(size_t)n].parts) {
+            for (int part = 0; part < kOutlineParts; part++) {
                 in >> a;
-                part = (uint8_t)a;
+                view.outlines[(size_t)n].parts[(size_t)part] = (uint8_t)a;
             }
+            view.outlines[(size_t)n].isNow(0);
         } else if (what == "limits") {
             in >> a;
             view.limits = a != 0;
@@ -260,7 +260,7 @@ void newsComeInOrder() {
     s.view.name(KeyboardView::kSoundName, "FLANGER");
     s.view.loops[7].state = KeyboardLoop::Muted;
     s.view.loops[7].holds = kHoldsDrums | kHoldsInput;
-    s.view.outlines[2].whole = true;
+    s.view.outlines[2].isNow(0);
     s.view.limits = true;
     s.view.hold = KeyboardHold::ErasesLoop;
     s.view.heldMicros = 250000;
@@ -365,22 +365,74 @@ void onlyTheMapsNumbersComeIn() {
     MidiMsg out;
     check(routeOnTheMap({ kNoteOn, kRawFunctionsChannel, kApcBtnStopAllNote, 127 }, out) == MapRoute::Mapped && out.d1 == kApcStopOrPlayNote && out.channel == kApcPadChannel, "stop also brings back");
     check(routeOnTheMap({ kControlChange, kRawFunctionsChannel, 21, 70 }, out) == MapRoute::Mapped && out.d1 == kApcPlayedDialFineFirstCc + 1, "a knob turns its fixed dial");
-    check(!Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 57, 5 }), "a number without a job does nothing");
+    check(Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 74, 5 }) && !Replay::takes({ 0xBF, 57, 5 }), "a number without a job does nothing");
 }
 
-void theOutlineIsTheLoops() {
+struct PlayedLoop {
     LoopOutlines<KeyboardView::kLoops> outlines;
-    const auto loudAt = [](double beat) { return (uint8_t)(std::fmod(beat, 4.0) < 0.5 ? 7 : 1); };
-    for (const double pollSeconds : { 0.05, 0.12 }) {
-        double beat = 0.0;
-        int polls = 0;
-        outlines.forget(2);
-        for (; !outlines.of(2).whole && polls < 2000; polls++, beat = std::fmod(beat + pollSeconds * 2.0, 16.0)) outlines.hears(2, 16.0, beat, loudAt(beat));
-        const auto& parts = outlines.of(2).parts;
-        check(outlines.of(2).whole && polls * pollSeconds < 40.0 && parts[0] == 7 && parts[8] == 7 && parts[16] == 7 && parts[4] == 1 && parts[12] == 1, "four beats stand out of a loop's outline");
+    double beats = 16.0, at = 0.0, pollSeconds = 0.012;
+    float volume = 1.0f;
+    std::function<float(double)> levelDb = [](double beat) { return std::fmod(beat, 4.0) < 0.25 ? -2.0f : -26.0f; };
+    void plays(double howManyBeats) {
+        for (double played = 0.0; played < howManyBeats; played += pollSeconds * 2.0) {
+            outlines.hears(2, beats, at, levelDb(at) + 20.0f * std::log10(volume), volume);
+            at = std::fmod(at + pollSeconds * 2.0, beats);
+        }
     }
-    outlines.hears(2, 32.0, 0.0, 3);
-    check(!outlines.of(2).whole, "a new length starts a new outline");
+    const LoopOutline& outline() const { return outlines.of(2); }
+};
+
+void theOutlineIsTheLoops() {
+    for (const double pollSeconds : { 0.012, 0.05 }) {
+        for (const float volume : { 1.0f, 0.3f }) {
+            PlayedLoop loop;
+            loop.pollSeconds = pollSeconds;
+            loop.volume = volume;
+            loop.plays(9.0);
+            check(loop.outline().groups == 2 && loop.outline().knows(0) && !loop.outline().knows(1), "a long loop's outline comes part by part");
+            loop.plays(8.0);
+            const auto& parts = loop.outline().parts;
+            check(loop.outline().knows(1) && parts[0] == 7 && parts[16] == 7 && parts[32] == 7 && parts[8] == 2 && parts[40] == 2, "its beats stand out, whatever its volume");
+        }
+    }
+    PlayedLoop loop;
+    loop.plays(40.0);
+    const LoopOutline first = loop.outline();
+    loop.volume = 0.2f;
+    loop.plays(40.0);
+    check(loop.outline().versions == first.versions, "a volume, a round more: the same outline, no message");
+    loop.outlines.pauses(2);
+    loop.at = 3.0;
+    loop.plays(40.0);
+    check(loop.outline().versions == first.versions, "muted and back: the same outline");
+    loop.beats = 32.0;
+    loop.levelDb = [](double beat) { return std::fmod(beat, 8.0) < 0.5 ? -2.0f : -26.0f; };
+    loop.at = 0.0;
+    loop.plays(80.0);
+    check(loop.outline().versions == first.versions && loop.outline().groups == 2, "half speed keeps it: its parts are shares of the loop");
+    loop.levelDb = [](double beat) { return std::fmod(beat, 8.0) < 4.0 ? -4.0f : -40.0f; };
+    loop.plays(80.0);
+    check(loop.outline().versions[0] != first.versions[0] && loop.outline().parts[4] == 6 && loop.outline().parts[12] == 0, "other sound in the same loop is told");
+    const uint16_t before = loop.outline().versions[0];
+    loop.outlines.forget(2);
+    check(!loop.outline().knows(0), "a new take has none yet");
+    loop.beats = 4.0;
+    loop.at = 0.0;
+    loop.plays(9.0);
+    check(loop.outline().groups == 1 && loop.outline().knows(0) && loop.outline().versions[0] != before, "and gets its own after one round");
+}
+
+void anOutlineComesBackWithItsLoop() {
+    Screen s;
+    s.view.outlines[2].isNow(0);
+    s.run(2000000);
+    s.frames.clear();
+    const KeyboardLoop was = s.view.loops[2].state;
+    s.view.loops[2].state = KeyboardLoop::Empty;
+    s.run(500000);
+    s.view.loops[2].state = was;
+    s.run(500000);
+    check(s.count(0x1D) == 1, "undo of an erase tells the outline again at once");
 }
 
 void theLoopsAreAlwaysInSight() {
@@ -455,7 +507,7 @@ struct Traffic {
     void loopIs(int loop, KeyboardLoop state) {
         KeyboardView::Loop& l = r.view.loops[(size_t)loop];
         l = { state, 100, l.holds, state == KeyboardLoop::Records ? 0.0 : 16.0, 0.0 };
-        if (state == KeyboardLoop::Records) r.view.outlines[(size_t)loop].whole = false;
+        if (state == KeyboardLoop::Records) r.view.outlines[(size_t)loop].known = 0;
     }
     double millisUntil(const std::function<bool(const std::vector<uint8_t>&)>& tells) {
         heard.clear();
@@ -495,7 +547,7 @@ void aSessionStaysCheap() {
             t.loopIs(loop, KeyboardLoop::Plays);
             t.r.view.loops[(size_t)loop].holds = kHoldsInput;
         }
-        if (second % 8 == 5 && loop > 0) t.r.view.outlines[(size_t)loop - 1].whole = true;
+        if (second % 8 == 5 && loop > 0) t.r.view.outlines[(size_t)loop - 1].isNow(0);
         for (int k = 0; k < 133; k++) {
             if (second % 4 == 1) t.r.view.values[2] = (uint8_t)std::min(127, 20 + k);
             t.event();
@@ -576,7 +628,9 @@ void ourTimeArrivesSteady() {
         r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 5, 0xF7 });
         check(!r.link.wantsTheBeat(), "a keyboard that doesn't ask for the beat gets none");
         r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 13, 0xF7 });
-        check(r.link.wantsTheBeat(), "one that does, gets it");
+        check(!r.link.wantsTheBeat(), "one that does, waits for the states");
+        r.pass(100000);
+        check(r.link.wantsTheBeat() && r.count("1C") == 1, "and then gets it");
         std::vector<double> early;
         unsigned random = 12345;
         for (int64_t at = 5000000; at < 65000000; at += 1000) {
@@ -613,6 +667,7 @@ int main(int argc, char** argv) {
     theKeyboardTellsItsTempoAndPlaces();
     onlyTheMapsNumbersComeIn();
     theOutlineIsTheLoops();
+    anOutlineComesBackWithItsLoop();
     theLoopsAreAlwaysInSight();
     aTurnIsToldWhenItEnds();
     aSessionStaysCheap();

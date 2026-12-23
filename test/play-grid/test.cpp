@@ -1292,6 +1292,9 @@ void theNextPadFinishesTheTake() {
     d.wait(500);
     d.function(kMapDropTakeNote);
     check(!d.grid->looperRecording(2) && !d.grid->looperHasContent(2) && d.loopsIntact(3u), "a dropped take leaves nothing and touches no other loop");
+    d.function(95);
+    check(d.grid->looperRecording(2), "and REC takes the same loop again");
+    d.function(kMapDropTakeNote);
 }
 
 void drumsOnTheMapAreOnlyDrums() {
@@ -1373,6 +1376,22 @@ void theSynthOpensFromTheMap() {
     g_testSynth = nullptr;
 }
 
+void eachFaderKnowsWhereItStands() {
+    MapDesk d;
+    ParamStore& ps = *d.params;
+    const auto drums = [&] { return ps.get("drums/level", 0.0f); };
+    check(drums() == 1.0f, "at power-on the drums are at their full level");
+    const uint8_t places[] = { 10, 20, 60, 90 };
+    d.grid->fadersAreOf(2);
+    d.grid->faderPlacesAre(2, places);
+    d.arrives(kControlChange, kRawFunctionsChannel, kMapDrumsLevelCc, 59);
+    check(drums() < 1.0f && drums() > 0.95f, "fader 3 is the drums' level and acts from its first step");
+    for (int v = 58; v >= 0; v--) d.arrives(kControlChange, kRawFunctionsChannel, kMapDrumsLevelCc, v);
+    check(drums() == 0.0f, "down to silence");
+    for (int v = 1; v < 128; v++) d.arrives(kControlChange, kRawFunctionsChannel, kMapDrumsLevelCc, v);
+    check(drums() == 1.0f, "and up to where it was");
+}
+
 void withoutTheMapItsNumbersDoNothing() {
     MapDesk d;
     d.grid->followTheMap(false);
@@ -1418,6 +1437,7 @@ int main() {
     drumsOnTheMapAreOnlyDrums();
     loopLevelsAndEffectsOnTheMap();
     theSynthOpensFromTheMap();
+    eachFaderKnowsWhereItStands();
     withoutTheMapItsNumbersDoNothing();
     noControllerJumps();
     theSurfaceShowsWhatItDoes();

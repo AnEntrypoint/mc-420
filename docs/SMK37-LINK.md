@@ -26,7 +26,7 @@ State: 1 = the controls are the MC-420's, 8 = send BEAT. Other bits are ignored.
 | 13 | keys, wheels, pedal |
 | 15 | CC 0 to 49: turn that number of the synth. CC 112 sound family, 113 sound, 114 kit. Note 1 next sound, note 2 sound as it came |
 | 16, notes | 95 REC, 81 stop or bring back, 94 undo, 91 clear all (held), 88 tap tempo, 93 save, 64 LIVE while down, 65 sample, 66 drum record, 98 resample, 82 to 86 repeats, 70 half, 71 double, 110 FX held, 109 KNOB BANK held, 105 and 106 synth pages held, 111 throw the running take away, 113 to 122 load place 1 to 10, 0 1 8 9 16 17 24 25 32 33 A1 to A10 |
-| 16, CC | 20 to 27 the fixed dials, 28 to 35 the station's, 36 to 55 level of loop 1 to 20, 56 tempo in 0.1 bpm while there is no loop. 102 to 105 low 7 bits of fader 1 to 4, then 70 to 73 the high 7: 70 synth level, 71 all loops, 73 synth length |
+| 16, CC | 20 to 27 the fixed dials, 28 to 35 the station's, 36 to 55 level of loop 1 to 20, 56 tempo in 0.1 bpm while there is no loop. 102 to 105 low 7 bits of fader 1 to 4, then 70 to 73 the high 7: 70 synth level, 71 all loops, 72 drums, 73 synth length |
 
 A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other number does nothing. A release always counts, whichever side is on. The synth's numbers are in `src/dsp/synth_patch.h`.
 
@@ -49,9 +49,19 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 1A SYNTH TEXT | number, text with unit | ten times a second at most |
 | 12 NAME | 32 the dials' page, 34 the sound, 35 its family; text | on a change |
 | 1E HOLDS | 10 bytes like STATES: 1 drums, 2 keys, 4 input; 0 not known | when a take ends |
-| 1D OUTLINE | loop, 32 parts in 16 bytes, 0 to 7, low 3 bits first | once, after the loop's first round |
-| 16 LIMITING | 1 the output limits, 0 no longer | when it begins, and half a second after it ends. Levels are not told: outline times volume is a loop's |
+| 1D OUTLINE | loop, which group + 4 x (groups of this loop - 1), 32 parts in 16 bytes, low 3 bits first | when a group has been heard once, and again only if the loop sounds different |
+| 16 LIMITING | 1 the output limits, 0 no longer | when it begins, and half a second after it ends. Levels are not told: a loop's is worked out from its outline |
 | 17 BEAT | bpm x 1000 (3), beat mod 128 in 1/1024 (3) at the moment of sending | every 503 ms, if asked for |
+
+## A loop's level, without messages
+
+The keyboard works it out. A loop of up to 8 beats has one group of 32 parts, up to 16 beats two, longer ones four, all of equal length, so a part is at most a quarter beat up to 32 beats. The number of groups stays when the loop runs at half or double speed.
+
+- A part is the loudest moment in it **before** the loop's volume, in steps of 5 dB: 7 is 0 dB, 1 is -30 dB, 0 is quieter or silence.
+- Level now = 5 x (part - 7) + 20 x log10(volume / 127) dB, for the part at place / length x 32 x groups. Muted and stopped loops have none.
+- The place in LOOP is what is heard at that moment and runs on with the tempo of TIME.
+- STATES carries a mute at once, LOOP a turned volume ten times a second. Neither sends the outline again.
+- A loop that becomes empty loses its outline on the keyboard; if undo brings it back, the outline comes with it at once. A new take gets a new one group by group.
 
 ## Rules
 

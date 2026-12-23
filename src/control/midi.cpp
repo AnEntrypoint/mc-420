@@ -248,8 +248,9 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
             loop.beats = f.looper[n].beatsX64 / 64.0;
             loop.position = portalWrapped(beatNow - f.looper[n].phaseStartX64 / 64.0, loop.beats);
         }
-        if (loop.state == KeyboardLoop::Empty || loop.state == KeyboardLoop::Records) outlines.forget(n);
-        else if (loop.state == KeyboardLoop::Plays && valid) outlines.hears(n, loop.beats, loop.position, (uint8_t)(f.looper[n].level >> 5));
+        if (loop.state == KeyboardLoop::Records) outlines.forget(n);
+        else if (loop.state == KeyboardLoop::Plays && valid) outlines.hears(n, loop.beats, loop.position, 20.0f * std::log10(std::max(t.looperLevel[n], 1e-6f)), t.looperVol[n]);
+        else outlines.pauses(n);
         v.outlines[(size_t)n] = outlines.of(n);
         const double finishesAt = grid.looperFinishesAtSamples(n);
         if (loop.state == KeyboardLoop::Finishing && v.pending == KeyboardPending::Nothing) {

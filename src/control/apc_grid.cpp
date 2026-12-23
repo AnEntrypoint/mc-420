@@ -23,6 +23,7 @@ static_assert(kMaxLoopSamples == LoopEngine::kLongestLoop, "the grid asks for no
 
 enum class LooperField : uint8_t { Rec, Play, Erase, FinishReq, FinishTarget, LatencyBias, SidechainSrc, HasContent };
 constexpr int kLooperFieldCount = 8;
+constexpr const char* kDrumsLevel = "drums/level";
 constexpr const char* kLooperFieldNames[kLooperFieldCount] = {
     "rec", "play", "erase", "finishreq", "finishtarget", "latencybias", "sidechainsrc", "hascontent",
 };
@@ -174,6 +175,7 @@ void ApcGrid::bindAll(ParamStore& ps) {
         snprintf(name, sizeof name, "looper%d/vol", looper);
         ps.bind(name, 1.0f);
     }
+    ps.bind(kDrumsLevel, 1.0f);
     ps.bind("fx/pitchbend");
     ps.bind("fx/pitchbend_engaged");
     ps.bind("fx/keys/multimode", 0.0f);
@@ -598,6 +600,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         }
         if (m_looperHeld[looper]) return;
         m_touchedLooper = looper;
+        m_thrownTakeLooper = -1;
         const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
         m_looperHeldFromTheMap[looper] = m_followsMap;
@@ -2330,6 +2333,7 @@ void ApcGrid::finishRunningTakes(unsigned now_ms, ParamStore& ps, LinkBridge* li
 }
 
 int ApcGrid::nextEmptyLoop() const {
+    if (m_thrownTakeLooper >= 0 && !m_looperHasContent[m_thrownTakeLooper] && !m_looperRecording[m_thrownTakeLooper]) return m_thrownTakeLooper;
     for (int k = 0; k < kLinkedLoopPads; k++) {
         const int looper = (std::clamp(m_touchedLooper, -1, kLinkedLoopPads - 1) + 1 + k) % kLinkedLoopPads;
         if (!m_looperHasContent[looper] && !m_looperRecording[looper]) return looper;
@@ -2344,6 +2348,7 @@ void ApcGrid::dropRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link,
         for (int lp = 0; lp < kLooperCount; lp++) {
             if (!m_looperRecording[lp] || (m_looperFinishTargetPending[lp] > 0.0f) != finishing) continue;
             abandonTake(lp, now_ms, ps, audio);
+            if (!dropped && lp < kLinkedLoopPads) m_thrownTakeLooper = lp;
             dropped = true;
         }
         if (dropped) break;
@@ -2459,6 +2464,14 @@ void ApcGrid::turnSynthFader(SynthFader fader, uint8_t data2) {
     const int parameter = fader == SynthFader::Level ? (int)synthpatch::Level : (int)synthpatch::Length;
     if (!synthThere(parameter) || !faderWasFollowed(last, now)) return;
     m_synth->setPatchDial(parameter, faderTakeover(synthParameter(parameter), last, now));
+}
+
+void ApcGrid::onDrumsLevel(uint8_t data2, ParamStore& ps) {
+    int& place = m_faderPlaces[(size_t)m_faderSource].drums;
+    const int last = place, now = finePlace(data2);
+    place = now;
+    const int slot = ps.getSlot(kDrumsLevel);
+    if (slot >= 0 && faderWasFollowed(last, now)) ps.publishBySlot(slot, faderTakeover(ps.getBySlot(slot, 1.0f), last, now));
 }
 
 void ApcGrid::stepSynthSound(int by) {
@@ -2619,7 +2632,11 @@ void ApcGrid::hushSynth() { if (m_synth) m_synth->allNotesOff(); }
 void ApcGrid::faderPlacesAre(int source, const uint8_t* places) {
     if (source < 0 || source >= kFaderSources) return;
     const auto place = [&](int fader) { return std::min(kFaderTop, (int)places[fader] << 7); };
-    m_faderPlaces[(size_t)source] = FaderPlaces{ place(2), place(1), place(0) };
+    FaderPlaces& now = m_faderPlaces[(size_t)source] = FaderPlaces{};
+    now.synth[(size_t)SynthFader::Level] = place(0);
+    now.allLoops = place(1);
+    now.drums = place(2);
+    now.synth[(size_t)SynthFader::Length] = place(3);
 }
 
 void ApcGrid::onUndo(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
