@@ -11,10 +11,10 @@ rm -f "$OUT/apc.fifo" "$OUT/bytes.log.windows" "$OUT/jam.jsonl" "$OUT/vclock.soc
 if [ "${KO_VIRTUAL:-}" = 1 ]; then
   KO_VIRTUAL_SOCKET=$OUT/vclock.sock
   export KO_VIRTUAL_SOCKET
-  KO_REPORT=jam-report.py sh "$HERE/run.sh" "$ALOOP" "$OUT" $((SECS + 30)) KO_PORT_OFFSET="$OFFSET" KO_VIRTUAL_SEED="$SEED" "$@" &
+  KO_REPORT="${KO_REPORT:-jam-report.py}" sh "$HERE/run.sh" "$ALOOP" "$OUT" $((SECS + 30)) KO_PORT_OFFSET="$OFFSET" KO_VIRTUAL_SEED="$SEED" "$@" &
 else
   mkfifo "$OUT/apc.fifo"
-  KO_REPORT=jam-report.py sh "$HERE/run.sh" "$ALOOP" "$OUT" $((SECS + 30)) KO_PORT_OFFSET="$OFFSET" KO_APC_FIFO="$OUT/apc.fifo" "$@" &
+  KO_REPORT="${KO_REPORT:-jam-report.py}" sh "$HERE/run.sh" "$ALOOP" "$OUT" $((SECS + 30)) KO_PORT_OFFSET="$OFFSET" KO_APC_FIFO="$OUT/apc.fifo" "$@" &
 fi
 RUN=$!
 PID=
