@@ -61,6 +61,8 @@ No part of this belongs to one firmware: whoever says HELLO with model 2 or 3 ge
 - CC 20 to 27 are the eight fixed dials, 28 to 35 the station's.
 - TEMPO: the MC-420 takes it, silently, only while its keyboard plays, it has no loop, nobody shares its beat and nothing follows its clock; the first loop is then fitted to it. Otherwise the keyboard glides to TIME, at most 2 % a second.
 - BYE or silence releases everything held, with no action.
+- **Nothing in this link is a reason to store.** No message, no change of side, tempo, session or connection may lead the keyboard to write its flash. Only a new pairing does, once.
+- A keyboard that was switched off comes back at its own base state, on its own side, and joins: HELLO with session 0, then MODE and PLACES. It receives everything afresh. On the MC-420 no loop, take, tempo or dial moves because of it.
 - 3 s without the other's message, BYE or a lost link end the session. Without one the MC-420 treats the keyboard as an original SMK-dee.
 - Both sides replay `test/smkdee-link/messages.txt`.
 
@@ -76,9 +78,10 @@ HELLO state bit 2 says the keyboard has the screen: 4 on the SMK's side, 5 on th
 | 13 VALUES | first slot, then a value 0 to 127 for each slot from there. Slot 7 (FORMANT) is neutral in the middle, slot 3 (HIGHPASS) is open at 0, slot 5 (LOWPASS) at 127 |
 | 14 HOLD | what (0 nothing, 1 erases a loop, 2 clears all), loop, held so far (2) and needed (2) in 10 ms. Said from 250 ms on, so a tap does not flash |
 | 15 UNDO | what undo brings back (0 nothing, 1 a loop, 2 clear all, 3 other), loop |
+| 18 PLACES IN USE | the ten places of the MC-420's saved performances, one bit each (2) |
 | 16 METERS | first loop, then two loops a byte, loudness 0 to 7 each, low bits first |
 
 - 17 BEAT, only for a keyboard whose HELLO state has bit 3 (8: it passes our time on, for example by its jack): bpm × 1000 (3), beat mod 128 in 1/1024 beat (3) at the moment of sending, every 503 ms. Every message is late by up to one connection interval, or two when resent, never early: keep the earliest of the last sixteen and steer slowly towards it.
 - The keyboard carries beats and positions on with its own clock at the last bpm. A new TIME does not move the loops: they go on from where they were, at the new bpm. A position is said again only when the keyboard would be 1/32 beat off, at most four times a second.
-- Order: PADS, HOLD, a loop's new state, TIME, UNDO, VALUES, NAME, volumes and positions, METERS (at most five a second). By radio one frame in every second connection event at most, only when nothing else waits.
-- On the SMK's side VALUES, NAME and METERS wait and catch up on the MC-420's.
+- Order: PADS, HOLD, a loop's new state, TIME, a loop's place and length, UNDO, PLACES IN USE, VALUES, NAME, volumes, METERS (at most five a second). By radio one frame in every second connection event at most, only when nothing else waits.
+- On the SMK's side VALUES, NAME and METERS wait and catch up on the MC-420's. LOOP, TIME, HOLD and UNDO come at all times, whatever is held and whichever side is on.
