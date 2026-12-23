@@ -64,6 +64,8 @@ public:
     PlayMode mode() const { return m_mode; }
     bool dialsOnPage() const { return m_page; }
     void releaseDials() { m_page = false; }
+    void returnTo(PlayMode mode) { m_mode = mode; }
+    void showDials(bool onPage) { m_page = onPage; }
 
     PlayModePress pressMode(bool patternStopped) {
         if (patternStopped) return PlayModePress::Resume;

@@ -43,7 +43,11 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
   started is abandoned: nothing is erased or cleared by a lost cable (ADR-112).
 - **Lights:** a loop with content is steady green while it plays and blinks
   yellow while paused; a recording blinks red and a take running on to its
-  length blinks green. The level colours show only while SHIFT is held, so
+  length shows red and green in turn on the beat. A pad held to
+  erase turns steady red for the last half second. While a take runs, the
+  three pads above the metronome show in red what a press now would give: none
+  up to 1 bar, one for 2 bars, two for 4, three for 8, three blinking for 16.
+  The level colours show only while SHIFT is held, so
   playing loops send no light traffic (ADR-136).
 - **Every loop lands on a power-of-two length.** When a recording stops, its
   length goes to the nearest value in 0.25, 0.5, 1, 2, 4, 8, 16, 32 and 64
@@ -56,11 +60,14 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 
 ## Undo: SHIFT+PLAY
 
-SHIFT+PLAY undoes the newest destructive action, one step per kind; the newest
-step of any kind is the one undone (ADR-134):
+SHIFT+PLAY throws a running take away. Otherwise it undoes the newest step,
+one step per kind (ADR-134). If that step is a finished take, the take is taken
+off, and while SHIFT is held its pad blinks green: a press there brings it back.
+A running take that was thrown away is gone.
 
 | undone | it brings back | until |
 | --- | --- | --- |
+| a finished take | the loops as they were before it; its own pad, with SHIFT held, brings the take back | that looper is armed again, CLEAR_ALL or a load |
 | CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
 | a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
 | a pattern clear (pad 38 double tap) | the pattern | the next pattern clear or a load |
@@ -68,7 +75,7 @@ step of any kind is the one undone (ADR-134):
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
 | a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
-| back to base (DUB held for 1 s) | every effect dial and every caught move | the next back to base |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial and every caught move | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -165,15 +172,17 @@ Pads 30 and 38 are in the same column as the quant pad, above input pad 22 (ADR-
 | yellow | note repeat and arp | held drum keys strike together on every step; held keys of the keys sample, the granulator or the synth are played one after another |
 | green | sequence | play at once and are recorded into a 16-beat pattern, which then repeats; more keys add to it |
 
+A tap stays in the new mode. **Held** while keys are played, the pad is a visit: letting go returns to the mode before, so note repeat lasts as long as the finger.
+
 The pattern goes on playing in red and yellow, so an arp can be played over it. Only green records keys and sound dials. While the pattern is stopped the light blinks, and the next press starts the pattern again without changing the mode.
 
 Steps and patterns follow the first loop, as every other loop does. Before there is a loop they follow the Link beat. Drums, the keys sample and the granulator start on the exact sample; the synth starts within 16 samples (0.3 ms), because it renders in blocks of 32. Keys that would drive pitch-lock (no synth, no sample on the key, granulator off) are not repeated or recorded.
 
-STOP ALL, with or without SHIFT, stops every loop and the pattern at once and keeps them; a loop still recording is finished to its usual length first. CLEAR ALL stops the pattern and keeps it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
+STOP ALL stops every loop and the pattern at once and keeps them; a loop still recording is finished to its usual length first. The same button takes it back: with nothing playing, STOP ALL starts again what its last press stopped, all from the same beat. It does so from half a second after the stop, so hitting it twice ends a song, and only until a loop pad or an arrangement is pressed. Loops muted one by one stay muted. SHIFT + STOP ALL only ever stops. CLEAR ALL stops the pattern and keeps it. A sampler state stores the pattern with its dial settings, and switching to a state brings its pattern back; a state stored without a pattern stops the one that plays.
 
 ## Pad 38: the dials set the arp and the pattern
 
-A tap puts the eight dials on the parameters below, and another tap gives them back; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
+A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
 
 | dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
 | --- | --- | --- |
@@ -257,20 +266,42 @@ A station is one job, complete under the eight dials. DUB (note 67) throws echoe
 
 **Tap and hold.** The same on every station:
 
-- A tap selects the station.
+- A tap selects the station. A tap on DUB does nothing more: it never cleans. SHIFT + DUB held for 1 s brings every effect to its base.
 - A tap on BUILD or CLOUD while it is selected **drops it to clean as you let go**. The dials and the filter go to their base, recorded moves of them stay silent, and reverb tails ring out. CLOUD leaves DUB's reverb as it is. The next tap brings everything back. Turning a dial instead starts again from clean. So the drop is the moment of letting go: press early, release on the one.
 - Holding the pad lends the dials its second layer, and each dial refines the one that sits in the same place. Let go and you are back where you were. A hold with a turned dial or a pressed loop pad never counts as a tap.
 
-| Knob | BUILD held | CLOUD held |
-|---|---|---|
-| 1 | **Tail**: 0.6 to 14 s | |
-| 2 | **Rise**: the repeats climb, up to an octave | **Feed**: new sound flows into the frozen one |
-| 3 | **Gate rate**: a quarter, half, one, two or four times TIME | **Density**: 3 to 16 grains at once |
-| 4 | **Noise**: hiss that gets louder and brighter | **Keys**: off, then the keys play grains, from Glass over Cloud and Chop to Shatter |
-| 5 | **Tone** of the drive, dark to bright | **Scatter**: from one held moment to the whole last 2.7 s |
-| 6 | **Drive** of the whole mix at an unchanged loudness | **Reverse**: share of grains that run backwards |
-| 7 | **Gate shape**: soft swell to short stab | **Spray**: detune, up to a semitone |
-| 8 | **Pump shape**: how late the sound is back | **Scale** of SHIMMER: octave, two octaves, fifth and octave, minor triad, minor pentatonic |
+| Knob | DUB held | BUILD held | CLOUD held |
+|---|---|---|---|
+| 1 | **Tail** of the reverb | **Tail**: 0.6 to 14 s | |
+| 2 | **Feedback** of the delay; past the edge only while the pad is held | **Rise**: the repeats climb, up to an octave | **Feed**: new sound flows into the frozen one |
+| 3 | **Mod rate** | **Gate rate**: a quarter, half, one, two or four times TIME | **Density**: 3 to 16 grains at once |
+| 4 | **Tone** of the echoes | **Noise**: hiss that gets louder and brighter | **Keys**: off, then the keys play grains, from Glass over Cloud and Chop to Shatter |
+| 5 | **Phaser** one way, **flanger** the other | **Tone** of the drive, dark to bright | **Scatter**: from one held moment to the whole last 2.7 s |
+| 6 | **Drive** | **Drive** of the whole mix at an unchanged loudness | **Reverse**: share of grains that run backwards |
+| 7 | **Warble** | **Gate shape**: soft swell to short stab | **Spray**: detune, up to a semitone |
+| 8 | | **Pump shape**: how late the sound is back | **Scale** of SHIMMER: octave, two octaves, fifth and octave, minor triad, minor pentatonic |
+
+**Moments.** While a station pad is held, the twelve lowest drum keys (from the first C) are moments. Each lasts as long as its key is down, also after the station pad is let go:
+
+| key | moment | key | moment |
+|---|---|---|---|
+| C | throw to the reverb | C# | repeat one beat |
+| D | throw to the delay | D# | repeat half a beat |
+| E | freeze | F# | repeat a quarter |
+| F | low cut | G# | repeat an eighth |
+| G | sweep up | A# | repeat a sixteenth |
+| A | gate in sixteenths | | |
+| B | tape stop | | |
+
+The keys above go on playing. Whoever struck one of the twelve in the half second before the station pad keeps drumming for the first 0.2 s of the hold, so a tap on a station takes no drum away; a key that is already down stays what it was. SHIFT + key stays the pitch lock, and while a drum is being recorded the keys stay drums. On a grid without keys the twelve lowest pads of its key rows do this; a pad controller with no keys at all lends its hold to a connected keyboard, never to DIN.
+
+**Cut.** With a station pad held, STOP ALL held silences the loops and what is played, while echoes and reverb ring on; let go and everything is back in its place.
+
+**From the top.** With a station pad held, the metronome pad (15) starts every loop at its beginning on the next beat.
+
+**Tap tempo.** SHIFT and the metronome pad, four taps before the first loop, set the tempo. Once there is a loop it does nothing.
+
+Moments, the cut and from the top are never recorded as moves, a hold that used one is no tap, and a controller that is pulled out lets go of all of them. What is held belongs to the finger on it: CLEAR ALL, undo, back to base, a dropped station and a saved performance neither end it nor keep it, and with nobody holding it is always at rest. By Bluetooth, where a release can get lost, a held station lends only its dials and STOP ALL always stops.
 
 **Lights.** BUILD and CLOUD are lit while they change the sound.
 

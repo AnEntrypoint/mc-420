@@ -46,6 +46,12 @@ public:
         return true;
     }
     unsigned msUntilParametersClear(unsigned nowMs) const { return m_controls.msUntilParametersClear(nowMs); }
+    void returnTo(PlayMode mode) {
+        if (!m_sequencer || m_controls.mode() == mode) return;
+        m_controls.returnTo(mode);
+        m_sequencer->setMode(mode);
+    }
+    void showDials(bool onPage) { m_controls.showDials(onPage); }
     void forgetParametersTaps() { m_controls.forgetParametersTaps(); }
     bool hasClearedPattern() const { return m_hasCleared; }
     bool restoreClearedPattern() {

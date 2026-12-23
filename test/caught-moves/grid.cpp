@@ -146,23 +146,28 @@ void oneHoldIsBackToBase() {
     d.sweep(0, 0, 90, 0.3);
     d.beats(1.5);
     const float reverb = d.ps.get("fx/reverb");
+    d.send(kNoteOn, kApcBtnShift, 127);
     d.send(kNoteOn, kApcBtnDubFx, 127);
     d.beats(1.6);
-    check(d.grid->caughtMoves() == 1 && d.ps.get("fx/reverb") == reverb, "DUB held for 0.8 s changes nothing");
+    check(d.grid->caughtMoves() == 1 && d.ps.get("fx/reverb") == reverb, "SHIFT and DUB held for 0.8 s change nothing");
     d.beats(1.0);
     d.send(kNoteOff, kApcBtnDubFx, 0);
+    d.send(kNoteOff, kApcBtnShift, 0);
     check(d.grid->caughtMoves() == 0 && d.highpass() == 0.0f && d.ps.get("fx/reverb") == 0.0f && d.ps.get("fx/lp") == 1.0f && d.ps.get("fx/time") == 0.5f,
-          "DUB held for a second brings every effect to its base and lets the moves go");
+          "SHIFT and DUB held for a second bring every effect to its base and let the moves go");
     check(d.reach(8.0) == 0.0f && d.grid->looperPlaying(0), "nothing moves afterwards and the loop plays on");
     d.undo();
     check(d.grid->caughtMoves() == 1 && d.ps.get("fx/reverb") == reverb && d.reach(4.0) > 0.7f, "one undo brings dials and moves back");
+    d.send(kNoteOn, kApcBtnShift, 127);
     d.send(kNoteOn, kApcBtnDubFx, 127);
     d.beats(0.5);
     d.knob(0, 95);
     d.beats(3.0);
     d.send(kNoteOff, kApcBtnDubFx, 0);
+    d.send(kNoteOff, kApcBtnShift, 0);
     check(d.grid->caughtMoves() == 1 && d.ps.get("fx/reverb") > 0.1f, "a dial turned meanwhile cancels the hold");
     d.grid->pressesComeByRadio(true);
+    d.send(kNoteOn, kApcBtnShift, 127);
     d.send(kNoteOn, kApcBtnDubFx, 127);
     d.grid->pressesComeByRadio(false);
     d.beats(4.0);
@@ -251,9 +256,15 @@ void theEffectsForTheWholeMixRepeatToo() {
     }
     check(high > 0.8f && high < 0.95f, "but never lets the echoes grow while nobody holds FX");
     d.send(kNoteOn, kApcBtnDubFx, 127);
+    d.beats(4.0);
+    d.send(kNoteOff, kApcBtnDubFx, 0);
+    check(d.grid->caughtMoves() == 1, "DUB held alone resets nothing, however long");
+    d.send(kNoteOn, kApcBtnShift, 127);
+    d.send(kNoteOn, kApcBtnDubFx, 127);
     d.beats(2.6);
     d.send(kNoteOff, kApcBtnDubFx, 0);
-    check(d.grid->caughtMoves() == 0 && d.ps.get("fx/feedback") == 0.5f, "DUB held brings the whole mix to its base too");
+    d.send(kNoteOff, kApcBtnShift, 0);
+    check(d.grid->caughtMoves() == 0 && d.ps.get("fx/feedback") == 0.5f, "SHIFT and DUB held bring the whole mix to its base too");
 }
 
 void theSynthHasOneMovePerValueWhereverItIsTurned() {

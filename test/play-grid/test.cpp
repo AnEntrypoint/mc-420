@@ -218,6 +218,10 @@ struct Desk {
         return n;
     }
     void knob(int dial, int value) { grid->onFxKnobCC(kKnobCc[dial], (uint8_t)value, *params, sampler.get(), nullptr); }
+    int lightNow(int note) {
+        leds.refresh(ms(), *grid, grid->liveEngaged(), [this](int n, uint8_t velocity) { light[n] = velocity; return true; });
+        return light[note];
+    }
     void turn(int dial, int steps) {
         grid->turnDialBy(dial, steps, *params, sampler.get(), g_testHome);
         run(0.02);
@@ -580,7 +584,7 @@ void knobsPickUpWhereTheyStand() {
     d.tap(kApcBtnBuild);
     d.knob(6, 64);
     d.knob(6, 0);
-    d.grid->onDubFxPress(d.ms(), *d.params);
+    d.tap(kApcBtnDubFx);
     d.params->setByName("fx/pitch", 0.5f);
     d.knob(6, 1);
     const float pitch = d.params->get("fx/pitch");
@@ -1151,21 +1155,124 @@ void theBigMovesDropTogether() {
     check(d.grid->stationSounds(FxBank::Build) && d.grid->stationSounds(FxBank::Cloud), "undo brings both back");
 }
 
-void oldPatternsTurnNoNewDial() {
-    auto written = std::make_unique<NotePattern>(), read = std::make_unique<NotePattern>();
-    resetPattern(*written);
-    const int lanes[] = { soundLane(SoundBank::Dub, 1), soundLane(SoundBank::Build, 6), soundLane(SoundBank::Cloud, 1), soundLane(SoundBank::BuildHold, 3), soundLane(SoundBank::CloudHold, 7) };
-    for (const int lane : lanes) written->points[written->pointCount++] = PatternPoint{ (uint16_t)(written->pointCount * 10), 1000, (uint8_t)lane, 0 };
-    std::vector<uint8_t> bytes(kMaxPatternBytes);
-    const size_t size = writePattern(*written, bytes.data(), bytes.size());
-    check(size > 0 && readPattern(bytes.data(), size, *read) && read->pointCount == 5, "every station dial survives a save");
-    bool same = true;
-    for (int i = 0; i < 5; i++) same = same && read->points[i].lane == lanes[i];
-    check(same, "and comes back as itself");
-    const size_t firstLane = size - 5 * kPatternPointBytes + 4;
-    bytes[firstLane + kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Build, 6);
-    bytes[firstLane + 2 * kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Cloud, 1);
-    check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
+void aHeldStationGivesTheLowKeysTheMoments() {
+    static constexpr const char* kWhite[] = { "throw/reverb", "throw/delay", "punch/freeze", "punch/lowcut", "punch/sweep", nullptr, "punch/tapestop" };
+    static constexpr int kWhiteKeys[] = { 0, 2, 4, 5, 7, 9, 11 }, kBlackKeys[] = { 1, 3, 6, 8, 10 };
+    for (const int pad : { (int)kApcBtnDubFx, (int)kApcBtnBuild, (int)kApcBtnCloud }) {
+        Desk d;
+        for (int k = 0; k < Sampler::NUM_DRUM; k++) d.recordInto(k);
+        d.recordInto(-1);
+        ParamStore& ps = *d.params;
+        const auto sounds = [&](int n) { return kWhite[n] ? ps.get(kWhite[n]) == 1.0f : d.grid->stationSounds(FxBank::Build); };
+        const int page = pad == kApcBtnDubFx ? (int)SoundBank::Dub : d.grid->dialPage();
+        d.down(pad);
+        const int before = d.strikes;
+        for (int n = 0; n < 7; n++) {
+            d.down(48 + kWhiteKeys[n], 1);
+            check(sounds(n), "a white low key holds its moment while a station pad is down");
+            d.up(48 + kWhiteKeys[n], 1);
+            check(!sounds(n), "and lets it go");
+        }
+        for (int n = 0; n < 5; n++) {
+            d.down(48 + kBlackKeys[n], 1);
+            check(ps.get("fx/microrepeat_div") == (float)(1 << n), "a black low key repeats, shorter to the right");
+            d.up(48 + kBlackKeys[n], 1);
+            check(ps.get("fx/microrepeat_div") == 0.0f, "until it is let go");
+        }
+        check(d.strikes == before, "no drum sounds with them");
+        d.down(48, 1);
+        d.up(pad);
+        check(sounds(0) && d.grid->dialPage() == page, "the pad first: the moment stays with its key and the pad was no tap");
+        d.up(48, 1);
+        check(!sounds(0), "and ends with it");
+        d.down(pad);
+        d.down(48 + 4, 1);
+        d.down(48 + 1, 1);
+        d.closeSource();
+        check(!sounds(2) && ps.get("fx/microrepeat_div") == 0.0f, "a controller pulled out lets every moment go");
+        d.down(48, 1);
+        check(!sounds(0), "and its low keys are keys again");
+        d.up(48, 1);
+    }
+    Desk d;
+    d.down(kApcBtnDubFx);
+    d.wait(300);
+    d.down(48 + 4, 1);
+    d.wait(1500);
+    const bool stays = d.params->get("punch/freeze") == 1.0f;
+    d.up(48 + 4, 1);
+    d.up(kApcBtnDubFx);
+    check(stays, "a moment held under DUB for longer than a second lasts");
+}
+
+void theRulesUnderAHeldStation() {
+    Desk d;
+    for (int k = 0; k < Sampler::NUM_DRUM; k++) d.recordInto(k);
+    d.recordInto(-1);
+    ParamStore& ps = *d.params;
+    d.down(48 + 11, 1);
+    d.up(48 + 11, 1);
+    d.wait(300);
+    const int before = d.strikes;
+    d.down(kApcBtnBuild);
+    d.down(48 + 11, 1);
+    check(ps.get("punch/tapestop") == 0.0f, "who was drumming goes on drumming through a tap on BUILD");
+    d.wait(250);
+    check(ps.get("punch/tapestop") == 0.0f, "a drum that is down stays a drum");
+    d.up(48 + 11, 1);
+    d.down(48 + 11, 1);
+    check(ps.get("punch/tapestop") == 1.0f, "after a fifth of a second the key is the tape");
+    d.up(48 + 11, 1);
+    d.up(kApcBtnBuild);
+    check(before == d.strikes || before + 1 == d.strikes, "with one drum at most between them");
+
+    d.wait(600);
+    d.down(kApcBtnShift);
+    d.down(kApcBtnBuild);
+    d.down(48, 1);
+    check(ps.get("throw/reverb") == 0.0f, "with SHIFT the low keys are no moments");
+    d.up(48, 1);
+    d.up(kApcBtnBuild);
+    d.up(kApcBtnShift);
+
+    d.wait(600);
+    d.grid->momentKeysOf(3, 48);
+    d.grid->momentKeysOf(4, ApcGrid::kNoMomentKeys);
+    d.grid->momentKeysOf(5, 60);
+    d.down(kApcBtnCloud);
+    d.grid->fadersAreOf(3);
+    d.down(48, 1);
+    check(ps.get("throw/reverb") == 0.0f, "another controller's keys stay keys while this one has its own");
+    d.up(48, 1);
+    d.up(kApcBtnCloud);
+    d.wait(600);
+    d.grid->fadersAreOf(4);
+    d.down(kApcBtnCloud);
+    d.down(50, 1);
+    check(ps.get("throw/delay") == 0.0f, "a drum machine on DIN never plays a moment");
+    d.up(50, 1);
+    d.grid->fadersAreOf(5);
+    d.down(62, 1);
+    check(ps.get("throw/delay") == 1.0f, "a pad controller without keys lends the hold to a keyboard, from its lowest key on");
+    d.up(62, 1);
+    check(ps.get("throw/delay") == 0.0f, "and the key ends it");
+    d.up(kApcBtnCloud);
+    d.grid->fadersAreOf(0);
+}
+
+void aHoldByRadioNeverKeepsStopFromStopping() {
+    Desk d;
+    d.via = nullptr;
+    ParamStore& ps = *d.params;
+    d.recordLoop(0, 2000);
+    d.wait(2500);
+    d.grid->pressesComeByRadio(true);
+    d.down(kApcBtnBuild);
+    d.down(48, 1);
+    check(ps.get("throw/reverb") == 0.0f, "by radio, where a release can be lost, the low keys stay keys");
+    d.up(48, 1);
+    d.tap(kApcBtnStopAll);
+    check(ps.get("punch/cut") == 0.0f && !d.grid->looperPlaying(0), "and STOP ALL always stops");
 }
 
 struct Held {
@@ -1181,6 +1288,11 @@ std::vector<Held> everythingThatCanBeHeld() {
                         [key](Desk& d) { d.grid->onEffectKey(key, false, *d.params, g_testHome); d.step(); } });
     for (int note = kApcBtnMicrorepeatFirst; note < kApcBtnMicrorepeatFirst + 5; note++)
         all.push_back({ "repeat button " + std::to_string(note), [note](Desk& d) { d.down(note); }, [note](Desk& d) { d.up(note); } });
+    for (int key = 0; key < 12; key++)
+        all.push_back({ "moment " + std::to_string(key),
+                        [key](Desk& d) { d.down(kApcBtnDubFx); d.down(48 + key, 1); d.up(kApcBtnDubFx); },
+                        [key](Desk& d) { d.up(48 + key, 1); } });
+    all.push_back({ "cut by STOP ALL", [](Desk& d) { d.down(kApcBtnDubFx); d.down(kApcBtnStopAll); d.up(kApcBtnDubFx); }, [](Desk& d) { d.up(kApcBtnStopAll); } });
     return all;
 }
 
@@ -1200,7 +1312,7 @@ std::vector<float> everyDial(Desk& d) {
 void nothingHeldIsEverKept() {
     const auto clear = [](Desk& d) { d.tap(kApcBtnPlay); };
     const auto undo = [](Desk& d) { d.down(kApcBtnShift); d.tap(kApcBtnPlay); d.up(kApcBtnShift); };
-    const auto base = [](Desk& d) { d.down(kApcBtnDubFx); d.wait(1200); d.up(kApcBtnDubFx); };
+    const auto base = [](Desk& d) { d.down(kApcBtnShift); d.down(kApcBtnDubFx); d.wait(1200); d.up(kApcBtnDubFx); d.up(kApcBtnShift); };
     const auto selectBuild = [](Desk& d) { d.tap(kApcBtnBuild); };
     const auto loseTheController = [](Desk& d) { d.closeSource(); };
     using Step = std::function<void(Desk&)>;
@@ -1230,6 +1342,9 @@ void nothingHeldIsEverKept() {
             if (!throughTheEngine) d.via = nullptr;
             d.recordLoop(0, 500);
             d.grid->setDial(0, 0.4f, *d.params, d.sampler.get(), g_testHome);
+            d.down(kApcBtnDubFx);
+            d.turn(1, 6);
+            d.up(kApcBtnDubFx);
             d.tap(kApcBtnBuild);
             d.turn(6, 6);
             d.tap(kApcBtnDubFx);
@@ -1243,7 +1358,7 @@ void nothingHeldIsEverKept() {
             const auto engine = g_engineCells;
             h.press(d);
             const std::string what = h.name + ", " + way.name + (throughTheEngine ? ", heard" : "");
-            if (throughTheEngine && h.name == "effect key 5") check(g_engineCells.at("build/gate") == 1.0f, what + ": the gate is heard");
+            if (throughTheEngine && h.name == "moment 9") check(g_engineCells.at("build/gate") == 1.0f, what + ": the gate is heard");
             check(dialsAreBack(), what + ": a held control never shows as a dial's value");
             const auto held = everyParameter(d);
             d.params->forEachKept([&](const std::string& name, int) { check(held.at(name) == rest.at(name), what + ": " + name + " is moved by a hold, so it must be bound as held"); });
@@ -1261,7 +1376,7 @@ void nothingHeldIsEverKept() {
         }
     }
     g_testHome = nullptr;
-    check(tried > 200, "every hold was tried in every way");
+    check(tried > 500, "every hold was tried in every way");
 }
 
 void fromTheTopIsNoStateToBringBack() {
@@ -1283,14 +1398,250 @@ void runawayFeedbackNeverComesBackByItself() {
     Desk d;
     d.via = nullptr;
     d.recordLoop(0, 1900);
-    d.grid->onEffectsPress();
+    d.down(kApcBtnDubFx);
     for (int n = 0; n < 12; n++) d.turn(1, 63);
     d.tap(kApcBtnPlay);
-    d.grid->onEffectsRelease(*d.params, d.sampler.get(), nullptr);
+    d.up(kApcBtnDubFx);
     d.down(kApcBtnShift);
     d.tap(kApcBtnPlay);
     d.up(kApcBtnShift);
     check(d.params->get("fx/feedback") < 0.95f, "undo brings feedback back only as far as it stays calm");
+}
+
+void aMomentLastsUntilTheLastLetsGo() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const int keyboard = d.edges.open();
+    d.grid->momentKeysOf(keyboard, 60);
+    const auto from = [&](int source, uint8_t type, uint8_t channel, int note) {
+        const MidiMsg m{ type, channel, (uint8_t)note, (uint8_t)(type == kNoteOn ? 127 : 0) };
+        d.grid->fadersAreOf(source);
+        if (d.edges.admit(source, m)) dispatchGridMessage(*d.grid, m, d.ms(), ps, nullptr, d.via, nullptr);
+        d.step();
+    };
+    from(d.source, kNoteOn, 0, kApcBtnDubFx);
+    from(d.source, kNoteOn, 1, 52);
+    from(d.source, kNoteOff, 0, kApcBtnDubFx);
+    from(keyboard, kNoteOn, 0, kApcBtnCloud);
+    from(keyboard, kNoteOn, 1, 64);
+    from(d.source, kNoteOff, 1, 52);
+    check(ps.get("punch/freeze") == 1.0f, "two controllers hold the freeze: one lets go and it lasts");
+    from(keyboard, kNoteOff, 1, 64);
+    check(ps.get("punch/freeze") == 0.0f, "the last one ends it");
+    from(keyboard, kNoteOff, 0, kApcBtnCloud);
+    from(d.source, kNoteOn, 0, kApcBtnDubFx);
+    from(d.source, kNoteOn, 1, 52);
+    from(d.source, kNoteOff, 0, kApcBtnDubFx);
+    from(keyboard, kNoteOn, 0, kApcBtnCloud);
+    from(keyboard, kNoteOn, 1, 64);
+    d.grid->fadersAreOf(d.source);
+    d.closeSource();
+    check(ps.get("punch/freeze") == 1.0f, "a controller pulled out lets go of its own only");
+    from(keyboard, kNoteOff, 1, 64);
+    check(ps.get("punch/freeze") == 0.0f, "and nothing is left behind");
+}
+
+void noteRepeatLastsAsLongAsTheFinger() {
+    Desk d;
+    d.recordInto(0);
+    const PlayMode before = d.grid->play().mode();
+    d.down(kApcPlayModePadNote);
+    check(d.grid->play().mode() == PlayMode::Repeat, "note repeat comes on the press");
+    d.down(48, 1);
+    d.wait(600);
+    d.up(48, 1);
+    d.up(kApcPlayModePadNote);
+    check(d.grid->play().mode() == before, "keys played while it was held: letting go returns to the mode before");
+    d.tap(kApcPlayModePadNote);
+    check(d.grid->play().mode() == PlayMode::Repeat, "a tap stays");
+    d.down(kApcPlayModePadNote);
+    d.down(48, 1);
+    d.closeSource();
+    check(d.grid->play().mode() == PlayMode::Repeat, "a controller pulled out ends the visit");
+}
+
+void undoTakesATakeAndThePadBringsItBack() {
+    Desk d;
+    d.via = nullptr;
+    d.padLight(0);
+    d.recordLoop(0, 2000);
+    d.wait(300);
+    d.recordLoop(1, 2000);
+    d.wait(300);
+    d.tap(kApcLooperNote(2));
+    d.wait(300);
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnPlay);
+    check(!d.grid->looperRecording(2) && !d.grid->looperHasContent(2) && d.grid->looperHasContent(1), "SHIFT and PLAY throw a running take away");
+    d.tap(kApcBtnPlay);
+    check(!d.grid->looperHasContent(1) && d.grid->looperHasContent(0), "and take off a finished one");
+    keptLoops().erased.store(0b10);
+    d.wait(100);
+    check(d.lightNow(kApcLooperNote(1)) == kLedGreenBlink, "its pad blinks green while SHIFT is held");
+    d.up(kApcBtnShift);
+    d.wait(100);
+    check(d.lightNow(kApcLooperNote(1)) == kLedOff, "and only then");
+    d.down(kApcBtnShift);
+    d.tap(kApcLooperNote(1));
+    d.up(kApcBtnShift);
+    check(d.grid->looperHasContent(1) && d.grid->looperPlaying(1) && !d.grid->looperRecording(1), "a press there brings it back, playing");
+}
+
+void theNextLengthAndTheEraseAreSeen() {
+    Desk d;
+    d.via = nullptr;
+    d.padLight(0);
+    d.tap(kApcLooperNote(0));
+    const auto column = [&](int a, int b, int c) { return d.lightNow(kApcBeatPadNotes[1]) == a && d.lightNow(kApcBeatPadNotes[2]) == b && d.lightNow(kApcBeatPadNotes[3]) == c; };
+    d.wait(1600);
+    check(column(kLedOff, kLedOff, kLedOff), "up to a bar nothing is lit");
+    d.wait(2200);
+    check(column(kLedRed, kLedOff, kLedOff), "near four seconds a press would give two bars");
+    d.wait(4100);
+    check(column(kLedRed, kLedRed, kLedOff), "near eight seconds four");
+    d.tap(kApcLooperNote(0));
+    d.wait(100);
+    check(column(kLedOff, kLedOff, kLedOff), "after the take the lights are gone");
+    d.wait(1000);
+    d.down(kApcLooperNote(0));
+    d.wait(100);
+    check(d.lightNow(kApcLooperNote(0)) != kLedRed, "a pad that is pressed only mutes");
+    d.wait(d.grid->eraseHold(d.ms()).needsMs - 300);
+    check(d.lightNow(kApcLooperNote(0)) == kLedRed, "the last half second before the erase is steady red");
+    d.up(kApcLooperNote(0));
+    d.wait(100);
+    check(d.grid->looperHasContent(0) && d.lightNow(kApcLooperNote(0)) != kLedRed, "let go in time nothing is erased");
+}
+
+void theMetronomePadTapsTheTempoWithShift() {
+    Desk d;
+    d.down(kApcBtnShift);
+    d.tap(kApcBeatPadNotes[0]);
+    d.up(kApcBtnShift);
+    check(d.grid->shuffleMode() == 0, "SHIFT and the metronome pad never touch the shuffle");
+    d.tap(kApcBeatPadNotes[0]);
+    check(d.grid->shuffleMode() == 1, "without SHIFT it is the shuffle");
+}
+
+void dubIsAHoldLikeTheOthers() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.tap(kApcBtnBuild);
+    d.down(kApcBtnDubFx);
+    check(d.grid->dialPage() == ApcGrid::kEffectsPage, "DUB held lends the second half of its effects");
+    for (int n = 0; n < 12; n++) d.turn(1, 63);
+    check(ps.get("fx/feedback") == 1.0f, "feedback goes past the edge while it is held");
+    d.up(kApcBtnDubFx);
+    check(ps.get("fx/feedback") < 0.95f && d.grid->dialPage() == (int)SoundBank::Build, "let go, the echoes fade and BUILD is back");
+    const float feedback = ps.get("fx/feedback");
+    d.tap(kApcBtnDubFx);
+    check(d.grid->dialPage() == (int)SoundBank::Dub, "a tap selects DUB");
+    d.tap(kApcBtnDubFx);
+    check(d.grid->dialPage() == (int)SoundBank::Dub && ps.get("fx/feedback") == feedback, "and another one cleans nothing");
+}
+
+void stopAllUnderAStationCutsAndAloneTakesItselfBack() {
+    Desk d;
+    d.via = nullptr;
+    ParamStore& ps = *d.params;
+    d.recordLoop(0, 2000);
+    d.recordLoop(1, 2000);
+    d.recordLoop(2, 2000);
+    d.wait(2500);
+    d.tap(kApcLooperNote(2));
+    const auto plays = [&] {
+        unsigned mask = 0;
+        for (int lp = 0; lp < kLooperCount; lp++) mask |= d.grid->looperHasContent(lp) && d.grid->looperPlaying(lp) ? 1u << lp : 0u;
+        return mask;
+    };
+    check(plays() == 0b011, "two loops play, one is muted by hand");
+    d.down(kApcBtnBuild);
+    d.down(kApcBtnStopAll);
+    check(ps.get("punch/cut") == 1.0f && plays() == 0b011, "under a held station STOP ALL cuts and stops nothing");
+    d.up(kApcBtnBuild);
+    check(ps.get("punch/cut") == 1.0f, "the cut lasts as long as its own button");
+    d.up(kApcBtnStopAll);
+    check(ps.get("punch/cut") == 0.0f && plays() == 0b011 && d.grid->dialPage() == (int)SoundBank::Dub, "let go, everything is where it was");
+    d.down(kApcBtnCloud);
+    d.down(kApcBtnStopAll);
+    d.closeSource();
+    check(ps.get("punch/cut") == 0.0f && plays() == 0b011, "a controller pulled out lets the cut go");
+
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0, "alone it stops");
+    d.wait(200);
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0, "hit twice at the end of a song it stays silent");
+    d.wait(600);
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0b011, "later it brings back what it stopped, and not the loop muted by hand");
+    d.tap(kApcBtnStopAll);
+    d.wait(600);
+    d.tap(kApcLooperNote(2));
+    d.tap(kApcLooperNote(2));
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0, "after a loop pad there is nothing to bring back");
+    d.tap(kApcLooperNote(0));
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0, "SHIFT and STOP ALL stop");
+    d.wait(600);
+    d.tap(kApcBtnStopAll);
+    d.up(kApcBtnShift);
+    d.wait(600);
+    d.tap(kApcBtnStopAll);
+    check(plays() == 0, "and never start anything");
+
+    d.down(kApcBtnDubFx);
+    d.tap(kApcBeatPadNotes[0]);
+    d.up(kApcBtnDubFx);
+    check(ps.get("cmd/from_top") == 1.0f && d.grid->shuffleMode() == 0, "the metronome pad under a held station asks for all loops from the top");
+    d.tap(kApcBeatPadNotes[0]);
+    check(ps.get("cmd/from_top") == 1.0f && d.grid->shuffleMode() == 1, "and alone it is the shuffle");
+}
+
+void aTapStaysAndAHoldVisits() {
+    Desk d;
+    d.wait(10);
+    d.down(kApcParametersPadNote);
+    check(d.grid->dialPage() == ApcGrid::kPlayDialPage, "the parameters come on the press");
+    d.turn(1, 20);
+    d.up(kApcParametersPadNote);
+    check(d.grid->dialPage() == (int)SoundBank::Dub, "held and turned, the dials go back when it is let go");
+    d.wait(600);
+    d.tap(kApcParametersPadNote);
+    check(d.grid->dialPage() == ApcGrid::kPlayDialPage, "a tap stays there");
+    d.wait(600);
+    d.down(kApcParametersPadNote);
+    d.turn(0, 5);
+    d.up(kApcParametersPadNote);
+    check(d.grid->dialPage() == ApcGrid::kPlayDialPage, "from there a hold visits the station's dials");
+    d.wait(600);
+    d.down(kApcParametersPadNote);
+    d.turn(0, 5);
+    d.closeSource();
+    check(d.grid->dialPage() == ApcGrid::kPlayDialPage, "a controller pulled out ends the visit");
+    d.wait(600);
+    d.tap(kApcParametersPadNote);
+    d.wait(600);
+    check(d.grid->dialPage() == (int)SoundBank::Dub, "a tap goes back");
+}
+
+void oldPatternsTurnNoNewDial() {
+    auto written = std::make_unique<NotePattern>(), read = std::make_unique<NotePattern>();
+    resetPattern(*written);
+    const int lanes[] = { soundLane(SoundBank::Dub, 1), soundLane(SoundBank::Build, 6), soundLane(SoundBank::Cloud, 1), soundLane(SoundBank::BuildHold, 3), soundLane(SoundBank::CloudHold, 7) };
+    for (const int lane : lanes) written->points[written->pointCount++] = PatternPoint{ (uint16_t)(written->pointCount * 10), 1000, (uint8_t)lane, 0 };
+    std::vector<uint8_t> bytes(kMaxPatternBytes);
+    const size_t size = writePattern(*written, bytes.data(), bytes.size());
+    check(size > 0 && readPattern(bytes.data(), size, *read) && read->pointCount == 5, "every station dial survives a save");
+    bool same = true;
+    for (int i = 0; i < 5; i++) same = same && read->points[i].lane == lanes[i];
+    check(same, "and comes back as itself");
+    const size_t firstLane = size - 5 * kPatternPointBytes + 4;
+    bytes[firstLane + kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Build, 6);
+    bytes[firstLane + 2 * kPatternPointBytes] = (uint8_t)soundLane(SoundBank::Cloud, 1);
+    check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
 }
 
 void fadersNeedNoCatch() {
@@ -1667,14 +2018,25 @@ int main() {
     stopAlsoBringsBack();
     aHoldLendsTheKnobsAndGivesThemBack();
     oneFilterOnEveryStation();
+    aHeldStationGivesTheLowKeysTheMoments();
+    theRulesUnderAHeldStation();
+    aHoldByRadioNeverKeepsStopFromStopping();
+    nothingHeldIsEverKept();
+    fromTheTopIsNoStateToBringBack();
+    runawayFeedbackNeverComesBackByItself();
+    aMomentLastsUntilTheLastLetsGo();
+    noteRepeatLastsAsLongAsTheFinger();
+    undoTakesATakeAndThePadBringsItBack();
+    theNextLengthAndTheEraseAreSeen();
+    theMetronomePadTapsTheTempoWithShift();
+    dubIsAHoldLikeTheOthers();
+    stopAllUnderAStationCutsAndAloneTakesItselfBack();
+    aTapStaysAndAHoldVisits();
     aTapDropsAndBringsBack();
     aHeldStationLendsItsSecondLayer();
     theBigMovesDropTogether();
     oldPatternsTurnNoNewDial();
     theFixedDialsNeverChangePlace();
-    nothingHeldIsEverKept();
-    fromTheTopIsNoStateToBringBack();
-    runawayFeedbackNeverComesBackByItself();
     fadersNeedNoCatch();
     theBalanceOutlivesSilence();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
