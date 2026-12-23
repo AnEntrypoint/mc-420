@@ -76,6 +76,12 @@ The steps run in the order they are named, about 20 minutes with the quiet minut
 | crash | 0.5 | one soft low note in a loop, two silent loops beside it, a gap of about 0.5 s, the note again; the EP-40 may sound for a second or two |
 | late-blocks | 9 | nothing; Wi-Fi comes up near the end |
 
+How soon the EP-40 is in at the press that ends a first loop is a take of its own, about 2 minutes with the EP-40 playing; the image 7aeca76a needed 28 to 63 ms, and 8a0df553 has not been heard on the board:
+
+```sh
+node tools/audio/ko-start-take.cjs --out=<new directory>
+```
+
 Every output above 0.35 of full scale ends a step that plays. Afterwards the EP-40 is held stopped until aloop starts again or its start/stop pad is pressed.
 
 ## Load and heat
