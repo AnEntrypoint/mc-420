@@ -100,6 +100,7 @@ public:
     }
 
     bool repeats(int lane) const { return isLane(lane) && m_tracks[(size_t)lane].repeats(); }
+    bool runs(int lane) const { return m_loopsPlay && repeats(lane); }
     bool owns(int lane) const { return isLane(lane) && !m_tracks[(size_t)lane].points.empty(); }
     int count() const { return (int)std::count_if(m_tracks.begin(), m_tracks.end(), [](const Track& t) { return t.repeats(); }); }
     double lengthBeats(int lane) const { return repeats(lane) ? m_tracks[(size_t)lane].length : 0.0; }

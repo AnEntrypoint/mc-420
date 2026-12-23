@@ -287,7 +287,9 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
         const int number = KeyboardView::synthNumber(n);
         if (grid.synthThere(number)) v.synth[(size_t)n] = sevenBits(grid.synthParameter(number));
         else v.synthMissing |= 1ull << n;
+        if (grid.synthParameterHasAMove(number)) v.synthWithAMove |= 1ull << n;
     }
+    v.dialsWithAMove = grid.keyboardDialsWithAMove();
     v.synthTurnedLast = grid.synthParameterTurnedLast();
     if (v.synthTurnedLast >= 0) {
         const auto text = grid.synthParameterText(v.synthTurnedLast);
@@ -1003,6 +1005,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int d = 0; d < kPortalDials; d++) portal.publishDial(d, grid.dialValue(d, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr));
         uint8_t controllers = (uint8_t)surfaces.size();
         for (const BleSurface& b : bleSurfaces) if (b.logic) controllers++;
+        portal.publishMoves(grid.dialsWithAMove());
         portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
     };
     auto serveBleRequests = [&]() {

@@ -122,6 +122,7 @@ try {
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
   check('the first frame is whole', full && full.length === 483 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
   const clock = new Uint8Array(9);

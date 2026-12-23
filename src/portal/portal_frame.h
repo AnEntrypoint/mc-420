@@ -115,7 +115,8 @@ struct PortalFrame {
     uint8_t blePairing;
     uint8_t bleLinks;
     uint8_t patternNotes;
-    uint8_t reserved[3];
+    uint8_t dialsWithAMove;
+    uint8_t reserved[2];
     uint16_t dial[kPortalDials];
     PortalLooper looper[kPortalLoopers];
     uint8_t led[kPortalLeds];

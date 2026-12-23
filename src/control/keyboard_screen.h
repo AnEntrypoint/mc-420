@@ -69,6 +69,8 @@ struct KeyboardView {
     std::array<uint8_t, kSynthValues> synth{};
     std::array<uint8_t, kHeldPages> heldDialsMissing{};
     uint64_t synthMissing = 0;
+    uint8_t dialsWithAMove = 0;
+    uint64_t synthWithAMove = 0;
     int synthTurnedLast = -1;
     std::array<char, kLongestName + 1> synthText{};
 
@@ -112,7 +114,7 @@ public:
 private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
-    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21 };
+    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21, kMoves };
     static double wrapped(double beats, double length) {
         if (length <= 0.0) return beats;
         const double rest = std::fmod(beats, length);
@@ -146,7 +148,7 @@ private:
     bool next(const KeyboardView& v, bool dials, int64_t now, Frame& f) {
         if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || modesChanged(v, f) || missingChanged(v, f)) return true;
         const bool valuesRest = valuesTurn_.mayBeTold(v.values, now), synthRests = synthTurn_.mayBeTold(v.synth, now);
-        if (dials && ((valuesRest && valuesChanged(v, f)) || (synthRests && synthChanged(v, f)) || synthTextChanged(v, now, f) || nameChanged(v, f))) return true;
+        if (dials && (movesChanged(v, f) || (valuesRest && valuesChanged(v, f)) || (synthRests && synthChanged(v, f)) || synthTextChanged(v, now, f) || nameChanged(v, f))) return true;
         return holdsChanged(v, f) || loopChanged(v, now, LoopNews::Volume, f) || outlineChanged(v, f) || limitingChanged(v, now, f);
     }
 
@@ -232,7 +234,21 @@ private:
         synthMissing_ = v.synthMissing;
         f.add(kNotThere);
         for (const uint8_t page : v.heldDialsMissing) f.add14(page);
-        for (int first = 0; first < KeyboardView::kSynthParameters; first += 7) f.add((uint8_t)(v.synthMissing >> first & 127));
+        addSynthNumbers(v.synthMissing, f);
+        return true;
+    }
+
+    static void addSynthNumbers(uint64_t numbers, Frame& f) {
+        for (int first = 0; first < KeyboardView::kSynthParameters; first += 7) f.add((uint8_t)(numbers >> first & 127));
+    }
+
+    bool movesChanged(const KeyboardView& v, Frame& f) {
+        if (dialsWithAMove_ == v.dialsWithAMove && synthWithAMove_ == v.synthWithAMove) return false;
+        dialsWithAMove_ = v.dialsWithAMove;
+        synthWithAMove_ = v.synthWithAMove;
+        f.add(kMoves);
+        f.add14(v.dialsWithAMove);
+        addSynthNumbers(v.synthWithAMove, f);
         return true;
     }
 
@@ -412,6 +428,8 @@ private:
     bool missingKnown_ = false;
     std::array<uint8_t, KeyboardView::kHeldPages> heldDialsMissing_{};
     uint64_t synthMissing_ = 0;
+    uint8_t dialsWithAMove_ = 0;
+    uint64_t synthWithAMove_ = 0;
     uint64_t synthKnown_ = 0;
     std::array<uint8_t, KeyboardView::kSynthValues> synth_{};
     template <size_t N>

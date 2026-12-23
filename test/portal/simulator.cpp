@@ -180,6 +180,7 @@ void surfaceThread() {
         s.noteLed(kTakeLight, g_take);
         s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
         for (int d = 0; d < 8; d++) s.publishDial(d, g_dial[d]);
+        s.publishMoves(1u << 5);
         s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
     }
 }

@@ -62,6 +62,8 @@ public:
         flags_.store(flags, std::memory_order_relaxed);
         controllers_.store(controllers, std::memory_order_relaxed);
     }
+    void publishMoves(uint8_t dials) { moves_.store(dials, std::memory_order_relaxed); }
+    uint8_t dialsWithAMove() const { return moves_.load(std::memory_order_relaxed); }
     uint8_t dialPage() const { return page_.load(std::memory_order_relaxed); }
     uint32_t gridFlags() const { return flags_.load(std::memory_order_relaxed); }
     uint8_t controllers() const { return controllers_.load(std::memory_order_relaxed); }
@@ -191,6 +193,7 @@ private:
     std::array<std::atomic<uint8_t>, kPortalLeds> led_{};
     std::array<std::atomic<uint16_t>, kPortalDials> dial_{};
     std::atomic<uint8_t> page_{0};
+    std::atomic<uint8_t> moves_{0};
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};
     std::atomic<uint32_t> approvalNotes_{0};

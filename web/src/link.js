@@ -25,6 +25,7 @@ export const frame = {
   bleName: () => words(408, 440),
   keyScale: () => words(446, 466), keyChord: () => words(466, 482),
   patternNotes: () => u8(100),
+  dialRepeats: (i) => (u8(101) >> i & 1) === 1,
   dial: (i) => u16(104 + i * 2) / 65535,
   led: (note) => u8(280 + note),
   loop: (i) => { const at = 120 + i * 8, state = u8(at + 2); return { level: u8(at) / 255, volume: u8(at + 1) / 255, recording: (state & 1) > 0, playing: (state & 2) > 0, content: (state & 4) > 0, beats: u16(at + 4) / 64, start: u16(at + 6) / 64 }; },

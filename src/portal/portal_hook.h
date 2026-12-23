@@ -314,6 +314,7 @@ private:
         const PortalSurface& s = portalSurface();
         f.flags |= s.gridFlags();
         f.dialPage = s.dialPage();
+        f.dialsWithAMove = s.dialsWithAMove();
         f.controllers = s.controllers();
         f.approval = (uint8_t)s.approval();
         f.approvalSerial = s.approvalSerial();

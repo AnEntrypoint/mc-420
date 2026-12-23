@@ -405,6 +405,9 @@ public:
     void onShuffleButtonPress(int note, ParamStore& ps, class LinkBridge* link = nullptr);
     void onShuffleButtonRelease(int note, ParamStore& ps);
     void onInputPad(int input, bool down, ParamStore& ps);
+    uint8_t dialsWithAMove() const;
+    uint8_t keyboardDialsWithAMove() const;
+    bool synthParameterHasAMove(int parameter) const;
     int heldInput() const;
     float inputLevel(int input, ParamStore& ps) const;
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
@@ -609,6 +612,8 @@ private:
     bool mayBeHeard(int looper) const { return m_looperHasContent[looper] || (m_outgoingLoops >> looper & 1u); }
     LoopBalance m_balance;
     std::optional<LoopBalance> m_arrivingBalance;
+    bool moveRuns(int lane) const { return m_moves.runs(lane) && !m_silentLanes.test((size_t)lane); }
+    uint8_t dialsWithAMoveOn(int page) const;
     uint32_t m_outgoingLoops = 0;
     FxBank m_activeBank = FxBank::Dub;
     unsigned m_bankFlashReleaseAt = 0;
