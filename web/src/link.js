@@ -1,11 +1,12 @@
 import { onBinary, emit, wire, kept } from './wire.js';
 import { clock } from './clock.js';
 
-const SIZE = 446;
+const SIZE = 482;
 const bytes = new Uint8Array(SIZE), view = new DataView(bytes.buffer);
 export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17 };
 
 const u8 = (at) => bytes[at], u16 = (at) => view.getUint16(at, true), u32 = (at) => view.getUint32(at, true), f64 = (at) => view.getFloat64(at, true), f32 = (at) => view.getFloat32(at, true);
+const words = (from, to) => new TextDecoder().decode(bytes.subarray(from, to)).split('\0')[0];
 export const frame = {
   arrived: false,
   flag: (name) => (u32(56) >>> FLAG[name] & 1) === 1,
@@ -21,7 +22,8 @@ export const frame = {
   poolFree: () => u8(83), linkPeers: () => u8(84), saveState: () => u8(85), savePercent: () => u8(86), playMode: () => u8(87),
   synthVoices: () => u8(92), synthLoad: () => u8(93) / 255, controllers: () => u8(94), dialPage: () => u8(91),
   bleRadio: () => u8(97), blePairing: () => u8(98), bleLinks: () => u8(99),
-  bleName: () => new TextDecoder().decode(bytes.subarray(408, 440)).split('\0')[0],
+  bleName: () => words(408, 440),
+  keyScale: () => words(446, 466), keyChord: () => words(466, 482),
   patternNotes: () => u8(100),
   dial: (i) => u16(104 + i * 2) / 65535,
   led: (note) => u8(280 + note),

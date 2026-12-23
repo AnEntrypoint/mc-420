@@ -23,6 +23,7 @@ constexpr double kLatencyUs = 7000.0;
 constexpr int kApprovePad = 7;
 constexpr int kShift = 0x62;
 constexpr int kClearAll = 0x5B;
+constexpr int kStopAll = 0x51;
 constexpr int kTakeLight = 65;
 enum TakeLight : uint8_t { kNoTake = 0, kTakeOnTrial = 5, kTakeKept = 3, kSampleReplaced = 1 };
 TakeLight g_take = kNoTake;
@@ -33,6 +34,13 @@ float g_inputDial[2] = {0.5f, 0.5f};
 Loop g_loop[20], g_cleared[20];
 bool g_shift = false, g_sustain = false;
 int g_bank = 0;
+const aloop::KeyHarmony g_harmony = [] {
+    aloop::KeyHarmony keys;
+    keys.pressChord(11);
+    keys.scaleAt(0.3f);
+    keys.rootIs(6);
+    return keys;
+}();
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
 std::atomic<bool> g_keep{true};
 std::atomic<bool> g_handOnApprovePad{false};
@@ -81,12 +89,12 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
     t.servoRoundTripSamples = 256.0f;
     t.quantAllBeats = 0.0f;
     t.fxBank = (float)g_bank;
+    t.keyHarmony = g_harmony.packed();
     t.sustainCmd = g_sustain ? 1.0f : 0.0f;
     t.synthReady = true;
     const double pulse = std::exp(-4.0 * std::fmod(beat, 1.0));
     t.inPeak = (float)(0.2 + 0.3 * pulse);
     for (int c = 0; c < 2; c++) {
-        t.inputLevel[c] = g_inputDial[c];
         t.inputPeak[c] = std::min(1.0f, t.inPeak * 4.0f * g_inputDial[c] * g_inputDial[c]);
     }
     t.outPeak = (float)(0.1 + 0.6 * pulse);
@@ -153,6 +161,7 @@ void surfaceThread() {
             s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
             if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand)) return;
             const bool on = type == 0x90 && c.bytes[2];
+            if (channel == 0 && c.bytes[1] == kStopAll) { printf(on ? "stop all held\n" : "stop all let go\n"); fflush(stdout); }
             if (type == 0xB0 && c.bytes[1] == 64) g_sustain = c.bytes[2] >= 64;
             else if (aloop::isKeysTakeKey(channel, c.bytes[1])) {
                 if (c.bytes[1] == aloop::kKeysTakeKeepNote) { if (on) g_take = kTakeKept; }
@@ -187,7 +196,7 @@ int main(int argc, char** argv) {
     aloop::AudioThread audio;
     aloop::LinkBridge link;
     aloop::PortalHook hook;
-    hook.onInputLevel([](int input, float dial) { std::lock_guard<std::mutex> hold(g_lock); g_inputDial[input] = dial; });
+    hook.inputLevelsAre([](int input) { std::lock_guard<std::mutex> hold(g_lock); return g_inputDial[input]; }, [](int input, float dial) { std::lock_guard<std::mutex> hold(g_lock); g_inputDial[input] = dial; });
     hook.start(&audio, &link, (int)kSampleRate, [](int64_t us) { printf("clock lead %lld us\n", (long long)us); fflush(stdout); }, run + "/portal.sock");
     const int status = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     sockaddr_in at{};

@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 447 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 483 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
   const clock = new Uint8Array(9);
@@ -352,19 +352,21 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(446);
+    const bytes = new Uint8Array(482);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);
     }
     return new DataView(bytes.buffer);
   };
+  const wordsAt = (from, to) => Buffer.from(frameOf(three).buffer, from, to - from).toString().split('\0')[0];
   const levelsSeen = () => [440, 442].map((at) => Math.round(frameOf(three).getUint16(at, true) / 655.35));
   await three.call('view', { visible: false });
   three.binary.length = 0;
   await three.call('view', { visible: true, monitor: false });
   await pause(300);
   check('both inputs start in the middle', levelsSeen().join() === '50,50', levelsSeen().join());
+  check('the frame names the scale and the chord of the keys', wordsAt(446, 466) === 'F# DORIAN' && wordsAt(466, 482) === 'DUB MINOR', wordsAt(446, 482));
   two.socket.send(new Uint8Array([4, 8, 0, 0]));
   three.socket.send(new Uint8Array([4, 9, 0, 64]));
   three.socket.send(new Uint8Array([4, 10, 0, 64]));

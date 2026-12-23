@@ -8,7 +8,7 @@ namespace aloop {
 
 constexpr const char* kPortalSocketPath = "/run/aloop/portal.sock";
 constexpr uint32_t kPortalMagic = 0x3032344D;
-constexpr uint16_t kPortalVersion = 2;
+constexpr uint16_t kPortalVersion = 3;
 constexpr int kPortalLoopers = 20;
 constexpr int kPortalDials = 8;
 constexpr int kPortalInputs = 2;
@@ -122,6 +122,8 @@ struct PortalFrame {
     char bleName[32];
     uint16_t inputDial[kPortalInputs];
     uint8_t inputPeak[kPortalInputs];
+    char keyScale[20];
+    char keyChord[16];
 };
 
 struct PortalKeyboard {
@@ -142,7 +144,7 @@ struct PortalMidiEvent {
 #pragma pack(pop)
 
 static_assert(offsetof(PortalFrame, anchorUs) == 16, "the browser reads the frame by offset");
-static_assert(sizeof(PortalFrame) == 446, "the browser reads the frame by offset");
+static_assert(sizeof(PortalFrame) == 482, "the browser reads the frame by offset");
 static_assert(sizeof(PortalMidiEvent) == 48, "the browser reads events by offset");
 static_assert(sizeof(PortalFrame) + 1 + kPortalMaxEvents * sizeof(PortalMidiEvent) <= kPortalDatagramMax, "one datagram carries a frame and its events");
 

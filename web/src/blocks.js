@@ -159,9 +159,12 @@ function saved() {
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const velocityAt = (node, e) => { const box = node.getBoundingClientRect(); return e.pointerId === 'key' ? 100 : Math.round(40 + 87 * Math.max(0, Math.min(1, (e.clientY - box.top) / box.height))); };
 
+const scaleWords = (name) => { const [root, ...scale] = name.split(' '); return 'Scale ' + root + ' ' + scale.join(' ').toLowerCase(); };
+const harmonyWords = () => [frame.keyScale() && scaleWords(frame.keyScale()), frame.keyChord() && 'Chord ' + frame.keyChord().toLowerCase()].filter(Boolean).join(' · ');
+
 function keys() {
   let octave = kept.get('octave', 4);
-  const board = el('div.keyboard'), name = el('span.block-note');
+  const board = el('div.keyboard'), name = el('span.block-note'), harmony = el('span.block-note');
   const playing = new Map();
   const keyUnder = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-key]');
   const sound = (id, node, e) => {
@@ -187,7 +190,8 @@ function keys() {
   const sizes = new ResizeObserver(draw);
   sizes.observe(board);
   return {
-    node: el('div.keys', {}, el('div.dial-head', {}, el('div.chips', {}, el('button.pad', { type: 'button', onclick: () => shiftOctave(-1) }, 'Octave down'), el('button.pad', { type: 'button', onclick: () => shiftOctave(1) }, 'Octave up')), name), board),
+    node: el('div.keys', {}, el('div.dial-head', {}, el('div.chips', {}, el('button.pad', { type: 'button', onclick: () => shiftOctave(-1) }, 'Octave down'), el('button.pad', { type: 'button', onclick: () => shiftOctave(1) }, 'Octave up')), name, harmony), board),
+    frame() { setText(harmony, harmonyWords()); },
     stop: () => sizes.disconnect(),
   };
 }
