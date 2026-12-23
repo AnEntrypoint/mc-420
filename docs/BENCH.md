@@ -57,6 +57,27 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 
 All of them take 88 minutes, 82 without the steps that stop the sound.
 
+## The short session after a new image
+
+```sh
+node tools/pi-window/bench.cjs --run --out=<new directory> --restarts=board --only=boot,build,trip,start-depth,replug,crash,late-blocks
+```
+
+The steps run in the order they are named, about 20 minutes with the quiet minute before the first. The player can have the MC-420 back after `crash`, about 9 minutes in: `late-blocks` only listens to the status and may be left to another time.
+
+| Step | Minutes | What is heard |
+|---|---|---|
+| quiet minute | 1 | nothing |
+| boot | 2 | 35 s of silence while the board starts with the new image |
+| build | 0.1 | nothing |
+| trip | 1 | the EP-40 stops if it plays; then about 35 short high notes, quiet, one a second |
+| start-depth | 3 | nothing to hear; the sound is away for about 2 s, five times |
+| replug | 0.5 | the sound is away for 3 to 4 s |
+| crash | 0.5 | one soft low note in a loop, two silent loops beside it, a gap of about 0.5 s, the note again; the EP-40 may sound for a second or two |
+| late-blocks | 9 | nothing; Wi-Fi comes up near the end |
+
+Every output above 0.35 of full scale ends a step that plays. Afterwards the EP-40 is held stopped until aloop starts again or its start/stop pad is pressed.
+
 ## Load and heat
 
 ```sh

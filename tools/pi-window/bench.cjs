@@ -275,7 +275,8 @@ function choose(steps, { only, skip, restarts }) {
   const allowed = (s) => (s.onlyAsked && !ids(only).includes(s.id) ? false : s.kind === 'board' ? restarts === 'board' : s.kind === 'aloop' ? restarts !== 'none' : true);
   const needRestart = steps.filter((s) => ids(only).includes(s.id) && !allowed(s));
   if (needRestart.length) throw new Error(needRestart.map((s) => s.id + ' needs --restarts=' + s.kind).join(', '));
-  return steps.filter((s) => (only ? ids(only).includes(s.id) : true) && !ids(skip).includes(s.id) && allowed(s));
+  const chosen = steps.filter((s) => (only ? ids(only).includes(s.id) : true) && !ids(skip).includes(s.id) && allowed(s));
+  return only ? chosen.sort((a, b) => ids(only).indexOf(a.id) - ids(only).indexOf(b.id)) : chosen;
 }
 
 const KINDS = { read: 'only reads', play: 'plays quietly', aloop: 'STOPS THE SOUND', board: 'RESTARTS THE BOARD' };
