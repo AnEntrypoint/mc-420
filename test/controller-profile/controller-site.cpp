@@ -1,5 +1,8 @@
 #include "controller_labels.h"
 #include "controller_panels.h"
+#include "dial_turn.h"
+#include "hold_table.h"
+#include "keyboard_map.h"
 
 #include <cstdio>
 #include <cstring>
@@ -111,6 +114,8 @@ Rendered renderControl(const Device& d, const View& v, const Control& c) {
     char raw[48];
     if (c.type == kPitchBend) std::snprintf(raw, sizeof raw, "pitch bend ch %d", c.ch + 1);
     else std::snprintf(raw, sizeof raw, "%s %d ch %d", isNoteType(c.type) ? "note" : "cc", c.d1, c.ch + 1);
+    MidiMsg onTheMap;
+    if (p.followsTheMap && routeOnTheMap(in, onTheMap) == MapRoute::Mapped) return { c.text, std::string(raw) + " -> " + c.text, Category::Knob };
     if (c.shape == Shape::Keys) {
         int k = 0;
         const ProfileRow* row = p.passthrough ? nullptr : matchRow(p, pageFor(v.page), in, k);
@@ -142,6 +147,74 @@ Rendered renderControl(const Device& d, const View& v, const Control& c) {
     const std::string rel = (row->xform == Xform::Relative2s || row->xform == Xform::RelativeSigned || row->xform == Xform::RelativeOffset || row->xform == Xform::EndlessAbsolute) ? " (endless)" : "";
     const std::string s = c.text.empty() ? apcShort(row->outType, row->outChannel, d1) : c.text + " " + apcShort(row->outType, row->outChannel, d1);
     return { s, std::string(raw) + " -> " + apcLabel(row->outType, row->outChannel, d1) + rel, apcCategory(row->outType, row->outChannel, d1) };
+}
+
+struct Target { char kind; int number; };
+
+Target dialOrCc(uint8_t type, uint8_t channel, uint8_t d1) {
+    if (isNoteType(type)) return channel == kApcKeybedChannel ? Target{ 'k', d1 } : Target{ 'n', d1 };
+    for (int dial = 0; dial < kFxKnobCount; dial++) if (kFxKnobCcNumbers[dial] == d1) return { 'd', dial };
+    const DialTurn turn = dialTurnOf(MidiMsg{ type, channel, d1, 64 });
+    if (turn.set != DialSet::None) return { 'd', turn.dial };
+    return { 'c', d1 };
+}
+
+Target targetOf(const Device& d, const View& v, const Control& c) {
+    const ControllerProfile& p = *profileForPort(d, c.port);
+    const MidiMsg in{ c.type, c.ch, c.d1, 64 };
+    if (c.shape == Shape::Keys) return renderControl(d, v, c).cat == Category::Keys ? Target{ 'k', c.d1 } : Target{ '-', 0 };
+    if (p.passthrough) return dialOrCc(in.type, in.channel, in.d1);
+    MidiMsg onTheMap;
+    if (p.followsTheMap && routeOnTheMap(in, onTheMap) == MapRoute::Mapped) return dialOrCc(onTheMap.type, onTheMap.channel, onTheMap.d1);
+    int k = 0;
+    const ProfileRow* row = matchRow(p, pageFor(v.page), in, k);
+    if (!row) return { '-', 0 };
+    if (isInternalXform(row->xform)) return { 'p', row->outFirst };
+    return dialOrCc(row->outType, row->outChannel, row->outFixed ? row->outFirst : (uint8_t)(row->outFirst + k));
+}
+
+std::string holdsJson() {
+    std::ostringstream o;
+    for (const HoldRow& row : kHoldTable) {
+        char colour[8];
+        std::snprintf(colour, sizeof colour, "#%06x", (unsigned)row.colour);
+        o << (row.held == kHoldTable[0].held ? "\n" : ",\n") << "{\"name\":\"" << row.name << "\",\"button\":" << (int)row.button << ",\"colour\":\"" << colour << "\",\"returns\":" << (row.returns ? "true" : "false")
+          << ",\"keys\":" << (row.keys == KeysMeanwhile::AsAlways ? "false" : "true") << ",\"dials\":[";
+        for (int d = 0; d < kDialsOfAHold; d++) {
+            const HoldDialRow& dial = row.dials[d];
+            o << (d ? "," : "") << "{\"picture\":" << (int)dial.picture << ",\"name\":\"" << dial.name << "\"";
+            if (dial.travel == Travel::BothWaysFromTheMiddle) o << ",\"both\":true";
+            if (dial.travel == Travel::WholeSteps) o << ",\"steps\":[" << dial.first.back << "," << dial.first.forward << "]";
+            o << "}";
+        }
+        o << "]}";
+    }
+    return o.str();
+}
+
+std::string panelsJson(const std::vector<Device>& devices) {
+    std::ostringstream o;
+    o << "{\"holds\":[" << holdsJson() << "\n],\"panels\":[";
+    for (size_t n = 0; n < devices.size(); n++) {
+        const Device& d = devices[n];
+        o << (n ? ",\n" : "\n") << "{\"name\":\"" << d.name << "\",\"profiles\":[";
+        for (size_t p = 0; p < d.ports.size(); p++) o << (p ? "," : "") << d.ports[p] - kProfiles;
+        o << "],\"views\":[";
+        const Panel panel = panelFor(d.name);
+        for (size_t v = 0; v < panel.views.size(); v++) {
+            const View& view = panel.views[v];
+            o << (v ? "," : "") << "{\"page\":" << view.page << ",\"controls\":[";
+            for (size_t c = 0; c < view.controls.size(); c++) {
+                const Control& control = view.controls[c];
+                const Target target = targetOf(d, view, control);
+                o << (c ? "," : "") << "[" << control.x << "," << control.y << "," << control.w << "," << control.h << ",\"" << shapeClass(control.shape) << "\",\"" << target.kind << "\"," << target.number << "]";
+            }
+            o << "]}";
+        }
+        o << "]}";
+    }
+    o << "\n]}\n";
+    return o.str();
 }
 
 const char* kStyle = R"CSS(
@@ -308,7 +381,7 @@ std::string indexPage(const std::vector<Device>& devices) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: controller-site <out dir>\n"); return 2; }
+    if (argc < 2) { std::fprintf(stderr, "usage: controller-site <out dir> | --panels\n"); return 2; }
     const std::string dir = argv[1];
     std::vector<Device> devices;
     for (const ControllerProfile& p : kProfiles) {
@@ -317,6 +390,10 @@ int main(int argc, char** argv) {
         for (Device& d : devices) if (d.name == name) found = &d;
         if (!found) { devices.push_back(Device{ name, brandOf(p), {} }); found = &devices.back(); }
         found->ports.push_back(&p);
+    }
+    if (dir == "--panels") {
+        std::fputs(panelsJson(devices).c_str(), stdout);
+        return 0;
     }
     int written = 0;
     auto write = [&](const std::string& file, const std::string& body) {

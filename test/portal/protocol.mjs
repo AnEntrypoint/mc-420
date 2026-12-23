@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 483 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 797 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
@@ -353,7 +353,7 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(482);
+    const bytes = new Uint8Array(796);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);
@@ -378,6 +378,19 @@ try {
   three.socket.send(new Uint8Array([3, 0x90, 98, 100]));
   await pause(300);
   check('the live view shows incoming MIDI', three.binary.some((m) => m[0] === 5 && m.length === 49));
+  const heldBy = async (note) => {
+    three.socket.send(new Uint8Array([3, 0x90, note, 100]));
+    await pause(200);
+    three.socket.send(new Uint8Array([4, 2, 255, 255]));
+    await pause(200);
+    const seen = frameOf(three);
+    three.socket.send(new Uint8Array([3, 0x80, note, 0]));
+    await pause(200);
+    return { hold: seen.getUint8(514), there: seen.getUint8(515), now: seen.getUint16(108, true), rest: seen.getUint16(520, true), turned: seen.getUint8(532), pressed: seen.getUint8(482 + (note >> 3)) >> (note & 7) & 1, after: frameOf(three).getUint8(514) };
+  };
+  const liveHold = await heldBy(64), drumHold = await heldBy(66);
+  check('a held button tells its hold, its dials, where a moved one is and where it rests', liveHold.hold === 0 && drumHold.hold === 1 && liveHold.there === 0xBF && liveHold.now === 65535 && liveHold.rest === 0 && liveHold.turned === 2 && liveHold.pressed === 1, JSON.stringify([liveHold, drumHold]));
+  check('letting go ends the hold', liveHold.after === 255 && drumHold.after === 255);
   const take = (type, note) => three.socket.send(new Uint8Array([3, type | 15, note, type === 0x90 ? 127 : 0]));
   const takeLight = async (browser) => { await pause(250); await browser.call('view', { visible: false }); browser.binary.length = 0; await browser.call('view', { visible: true, monitor: false }); await pause(300); return browser.binary.find((m) => m[0] === 0)?.[1 + 280 + 65]; };
   const watcher = new Browser();

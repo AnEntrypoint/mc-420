@@ -1,10 +1,12 @@
 #include "portal/portal_hook.h"
 #include "control/controller_profile.h"
+#include "control/hold_table.h"
 #include "portal/keys_take.h"
 
 #include <arpa/inet.h>
 #include <poll.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -41,6 +43,8 @@ const aloop::KeyHarmony g_harmony = [] {
     keys.rootIs(6);
     return keys;
 }();
+int g_held = -1;
+float g_heldDial[8] = {}, g_heldRest[8] = { 0.75f, 0.5f, 0, 0, 0.5f, 0, 0, 0.2f };
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
 std::atomic<bool> g_keep{true};
 std::atomic<bool> g_handOnApprovePad{false};
@@ -147,6 +151,10 @@ void surfaceThread() {
     using namespace aloop;
     PortalSurface& s = portalSurface();
     s.attach();
+    const char* const profile = getenv("SIM_SURFACE");
+    const char* const heldLoop = getenv("SIM_HELD_LOOP");
+    const char* const padPage = getenv("SIM_SURFACE_PAGE");
+    const uint8_t surface = profile ? (uint8_t)atoi(profile) : kPortalNoSurface, surfacePage = padPage ? (uint8_t)atoi(padPage) : 0;
     while (g_keep) {
         pollfd wait{ remoteMidiQueue().wakeFd(), POLLIN, 0 };
         poll(&wait, 1, 33);
@@ -154,13 +162,19 @@ void surfaceThread() {
         std::lock_guard<std::mutex> hold(g_lock);
         s.drain([&](const PortalControl& c) {
             g_messages++;
-            if (c.kind == PortalControl::Kind::Dial) { g_dial[c.bytes[0]] = (float)c.dial / 65535.0f; return; }
-            if (c.kind == PortalControl::Kind::ReleaseAll) { g_shift = false; return; }
+            if (c.kind == PortalControl::Kind::Dial) { s.handTurned(c.bytes[0]); (g_held < 0 ? g_dial : g_heldDial)[c.bytes[0]] = (float)c.dial / 65535.0f; return; }
+            if (c.kind == PortalControl::Kind::ReleaseAll) { g_shift = false; g_held = -1; for (int n = 0; n < 256; n++) s.notePressed((uint8_t)(n >> 7), (uint8_t)(n & 127), false); return; }
             const uint8_t type = c.bytes[0] & 0xF0, channel = c.bytes[0] & 15;
             MidiMsg mapped[2];
             s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
             if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand)) return;
             const bool on = type == 0x90 && c.bytes[2];
+            if (type != 0xB0) s.notePressed(channel, c.bytes[1], on);
+            for (const HoldRow& row : kHoldTable) {
+                if (type == 0xB0 || channel != 0 || row.button != c.bytes[1]) continue;
+                if (on) { g_held = (int)row.held; std::copy(g_heldRest, g_heldRest + 8, g_heldDial); }
+                else if (g_held == (int)row.held) g_held = -1;
+            }
             if (channel == 0 && c.bytes[1] == kStopAll) { printf(on ? "stop all held\n" : "stop all let go\n"); fflush(stdout); }
             if (type == 0xB0 && c.bytes[1] == 64) g_sustain = c.bytes[2] >= 64;
             else if (aloop::isKeysTakeKey(channel, c.bytes[1])) {
@@ -179,8 +193,17 @@ void surfaceThread() {
         }
         s.noteLed(kTakeLight, g_take);
         s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
-        for (int d = 0; d < 8; d++) s.publishDial(d, g_dial[d]);
+        uint8_t there = 0;
+        for (int d = 0; d < 8; d++) {
+            if (g_held >= 0 && kHoldTable[g_held].dials[d].picture != Picture::Dark) there |= (uint8_t)(1u << d);
+            s.publishDial(d, g_held < 0 ? g_dial[d] : g_heldDial[d]);
+            s.publishRest(d, g_held < 0 ? g_dial[d] : g_heldRest[d]);
+        }
+        s.publishHold(g_held < 0 ? kPortalNoHold : (uint8_t)g_held, there);
+        s.publishSurface(surface, surfacePage);
         s.publishMoves(1u << 5);
+        s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u);
+        for (int p = 0; heldLoop && p < kPortalMovePoints; p++) s.publishMovePoint(5, p, 0.5f + 0.45f * std::sin(6.2831853f * (float)p / (kPortalMovePoints - 1)));
         s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
     }
 }

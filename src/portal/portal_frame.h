@@ -8,10 +8,13 @@ namespace aloop {
 
 constexpr const char* kPortalSocketPath = "/run/aloop/portal.sock";
 constexpr uint32_t kPortalMagic = 0x3032344D;
-constexpr uint16_t kPortalVersion = 3;
+constexpr uint16_t kPortalVersion = 4;
 constexpr int kPortalLoopers = 20;
 constexpr int kPortalDials = 8;
 constexpr int kPortalInputs = 2;
+constexpr uint8_t kPortalNoHold = 0xFF;
+constexpr int kPortalMovePoints = 32;
+constexpr uint8_t kPortalNoSurface = 0xFF;
 constexpr int kPortalFirstInputDial = kPortalDials;
 constexpr int kPortalLeds = 128;
 constexpr size_t kPortalMaxEvents = 64;
@@ -116,7 +119,8 @@ struct PortalFrame {
     uint8_t bleLinks;
     uint8_t patternNotes;
     uint8_t dialsWithAMove;
-    uint8_t reserved[2];
+    uint8_t surface;
+    uint8_t surfacePage;
     uint16_t dial[kPortalDials];
     PortalLooper looper[kPortalLoopers];
     uint8_t led[kPortalLeds];
@@ -125,6 +129,16 @@ struct PortalFrame {
     uint8_t inputPeak[kPortalInputs];
     char keyScale[20];
     char keyChord[16];
+    uint8_t heldPads[16];
+    uint8_t heldKeys[16];
+    uint8_t held;
+    uint8_t heldDials;
+    uint16_t dialRest[kPortalDials];
+    uint8_t turnedDial;
+    uint8_t handTurns;
+    uint8_t reserved[2];
+    uint32_t heldTargets;
+    uint8_t move[kPortalDials][kPortalMovePoints];
 };
 
 struct PortalKeyboard {
@@ -145,7 +159,7 @@ struct PortalMidiEvent {
 #pragma pack(pop)
 
 static_assert(offsetof(PortalFrame, anchorUs) == 16, "the browser reads the frame by offset");
-static_assert(sizeof(PortalFrame) == 482, "the browser reads the frame by offset");
+static_assert(sizeof(PortalFrame) == 796, "the browser reads the frame by offset");
 static_assert(sizeof(PortalMidiEvent) == 48, "the browser reads events by offset");
 static_assert(sizeof(PortalFrame) + 1 + kPortalMaxEvents * sizeof(PortalMidiEvent) <= kPortalDatagramMax, "one datagram carries a frame and its events");
 

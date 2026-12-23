@@ -62,6 +62,40 @@ public:
         flags_.store(flags, std::memory_order_relaxed);
         controllers_.store(controllers, std::memory_order_relaxed);
     }
+    void publishSurface(uint8_t profile, uint8_t page) {
+        surface_.store(profile, std::memory_order_relaxed);
+        surfacePage_.store(page, std::memory_order_relaxed);
+    }
+    uint8_t surface() const { return surface_.load(std::memory_order_relaxed); }
+    uint8_t surfacePage() const { return surfacePage_.load(std::memory_order_relaxed); }
+
+    void notePressed(uint8_t channel, uint8_t note, bool down) {
+        if (channel > 1) return;
+        std::atomic<uint8_t>& byte = pressed_[channel][(size_t)(note & 127) >> 3];
+        const uint8_t bit = (uint8_t)(1u << (note & 7)), was = byte.load(std::memory_order_relaxed);
+        byte.store((uint8_t)(down ? was | bit : was & ~bit), std::memory_order_relaxed);
+    }
+    void copyPressed(int channel, uint8_t (&to)[16]) const { for (size_t i = 0; i < 16; i++) to[i] = pressed_[(size_t)channel][i].load(std::memory_order_relaxed); }
+
+    void publishHold(uint8_t hold, uint8_t dialsThere) {
+        hold_.store(hold, std::memory_order_relaxed);
+        holdDials_.store(dialsThere, std::memory_order_relaxed);
+    }
+    void handTurned(uint8_t dial) {
+        turnedDial_.store(dial, std::memory_order_relaxed);
+        handTurns_.fetch_add(1, std::memory_order_relaxed);
+    }
+    uint8_t turnedDial() const { return turnedDial_.load(std::memory_order_relaxed); }
+    uint8_t handTurns() const { return handTurns_.load(std::memory_order_relaxed); }
+    void publishTargets(uint32_t targets) { targets_.store(targets, std::memory_order_relaxed); }
+    uint32_t targets() const { return targets_.load(std::memory_order_relaxed); }
+    void publishMovePoint(int dial, int point, float value) { move_[(size_t)dial][(size_t)point].store((uint8_t)(clamp01(value) * 255.0f + 0.5f), std::memory_order_relaxed); }
+    void copyMove(int dial, uint8_t (&to)[kPortalMovePoints]) const { for (int p = 0; p < kPortalMovePoints; p++) to[p] = move_[(size_t)dial][(size_t)p].load(std::memory_order_relaxed); }
+    void publishRest(int dial, float value) { rest_[(size_t)dial].store((uint16_t)(clamp01(value) * 65535.0f + 0.5f), std::memory_order_relaxed); }
+    uint8_t hold() const { return hold_.load(std::memory_order_relaxed); }
+    uint8_t holdDials() const { return holdDials_.load(std::memory_order_relaxed); }
+    uint16_t rest(int index) const { return rest_[(size_t)index].load(std::memory_order_relaxed); }
+
     void publishMoves(uint8_t dials) { moves_.store(dials, std::memory_order_relaxed); }
     uint8_t dialsWithAMove() const { return moves_.load(std::memory_order_relaxed); }
     uint8_t dialPage() const { return page_.load(std::memory_order_relaxed); }
@@ -194,6 +228,16 @@ private:
     std::array<std::atomic<uint16_t>, kPortalDials> dial_{};
     std::atomic<uint8_t> page_{0};
     std::atomic<uint8_t> moves_{0};
+    std::atomic<uint8_t> surface_{kPortalNoSurface};
+    std::atomic<uint8_t> surfacePage_{0};
+    std::array<std::array<std::atomic<uint8_t>, 16>, 2> pressed_{};
+    std::atomic<uint8_t> hold_{kPortalNoHold};
+    std::atomic<uint8_t> holdDials_{0};
+    std::array<std::atomic<uint16_t>, kPortalDials> rest_{};
+    std::atomic<uint8_t> turnedDial_{0};
+    std::atomic<uint8_t> handTurns_{0};
+    std::atomic<uint32_t> targets_{0};
+    std::array<std::array<std::atomic<uint8_t>, kPortalMovePoints>, kPortalDials> move_{};
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};
     std::atomic<uint32_t> approvalNotes_{0};
