@@ -112,7 +112,7 @@ sh tools/chain-render/parity.sh
 T="$<TARGET_FILE:inject_gate>"
 if unshare -Urn ip link set lo up 2>/dev/null; then unshare -Urn "$T" --link-lost
 elif sudo -n unshare -n ip link set lo up 2>/dev/null; then sudo -n unshare -n "$T" --link-lost
-else echo "not tried: no network of its own may be made here"; fi
+else echo "SKIP: no network of its own may be made here; wifi-clock.yml runs this check outside the container"; exit 77; fi
 ]==])
   aloop_cxx(control_bind "-std=c++17 -Wall -Wextra -Werror -I src/control -I src/storage test/control-bind/test.cpp")
   aloop_check("Control reader binds every profiled controller and MIDI interface, never the clock receiver, on fake sound-card trees" "\"$<TARGET_FILE:control_bind>\"")

@@ -2094,6 +2094,30 @@ struct MapDesk : Desk {
     void synthTurn(int parameter, int steps) { arrives(kControlChange, kRawSynthChannel, parameter, kDialTurnCentre + steps); }
 };
 
+void theKeyboardsInputKeysLevelTheInputs() {
+    MapDesk d;
+    ParamStore& ps = *d.params;
+    const auto key = [&](StageSwitch input, bool down) { d.arrives(down ? kNoteOn : kNoteOff, kRawFunctionsChannel, kMapSwitchFirstNote + (int)input, down ? 127 : 0); };
+    const auto turn = [&](int steps) { d.arrives(kControlChange, kRawFunctionsChannel, kMapDialFirstCc, kDialTurnCentre + steps); };
+    const bool first = d.grid->inputRecordable(0);
+    const float dial = d.grid->playedDialValue(0, ps, nullptr, nullptr);
+    key(StageSwitch::Input1, true);
+    turn(20);
+    key(StageSwitch::Input1, false);
+    const float louder = d.grid->inputLevel(0, ps);
+    check(louder > 0.5f && d.grid->inputLevel(1, ps) == 0.5f && d.grid->inputRecordable(0) == first, "the keyboard's INPUT 1 held and its first knob move that input's level, and the switch stays");
+    turn(20);
+    check(d.grid->inputLevel(0, ps) == louder && d.grid->playedDialValue(0, ps, nullptr, nullptr) != dial, "let go, the knob is its own dial again");
+    key(StageSwitch::Input1, true);
+    key(StageSwitch::Input2, true);
+    turn(-10);
+    key(StageSwitch::Input2, false);
+    key(StageSwitch::Input1, false);
+    check(d.grid->inputLevel(0, ps) < louder && d.grid->inputLevel(1, ps) < 0.5f, "both keys held: both levels");
+    d.function(kMapSwitchFirstNote + (int)StageSwitch::Input1);
+    check(d.grid->inputRecordable(0) == !first, "a tap switches it");
+}
+
 void theNextPadFinishesTheTake() {
     MapDesk d;
     d.via = nullptr;
@@ -2371,6 +2395,7 @@ int main() {
     aMomentLastsUntilTheLastLetsGo();
     twoControllersOnOneLowKeyHoldEachForItself();
     anInputPadHeldLevelsItsInput();
+    theKeyboardsInputKeysLevelTheInputs();
     backToBaseSwitchesChordAndScaleOff();
     noteRepeatLastsAsLongAsTheFinger();
     undoTakesATakeAndThePadBringsItBack();

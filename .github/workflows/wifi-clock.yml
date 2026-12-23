@@ -12,6 +12,8 @@ on:
       - 'src/control/midi.cpp'
       - 'src/control/keyboard_*.h'
       - 'src/control/apc_grid.*'
+      - 'src/control/inject_*.h'
+      - 'test/inject-gate/**'
       - 'tools/ko-sync/**'
       - 'tools/lab-keyboard/**'
       - 'test/link-bridge/**'
@@ -32,6 +34,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: A client of tcp/9401 whose link is lost lets go of what it holds
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror test/inject-gate/test.cpp -o "$RUNNER_TEMP/inject-gate"
+          sudo unshare -n "$RUNNER_TEMP/inject-gate" --link-lost
 
       - uses: ./.github/actions/ci-image
         with:
