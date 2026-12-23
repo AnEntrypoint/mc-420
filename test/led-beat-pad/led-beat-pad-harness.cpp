@@ -1,4 +1,5 @@
 #include "apc_leds.h"
+#include "../support/grid_at_rest.h"
 
 #include <algorithm>
 #include <cstdint>
