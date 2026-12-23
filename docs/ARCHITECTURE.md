@@ -23,8 +23,8 @@ One thread runs the whole chain, one block of 64 frames at a time, without locks
 2. `CloudStation` adds its sound, then the user's LV2 bundles from `/effects/user` run.
 3. `LoopEngine` (`loop_engine.cpp`): 20 loopers on the shared sample pool (ADR-040).
 4. `PreStage` (`pre_stage.h`): pitch shift, pitch lock with six voices, the lead pitch tracker.
-5. The DUB chain: `DubSpace` (`dub_space.h`, delay and reverb) and `PostStage` (`post_stage.h`); each rests at almost no cost.
-6. `BuildStation` on the finished mix, then the soft knee on master and cue.
+5. The DUB chain: `Swirl` (`swirl.h`, phaser or flanger), `DubSpace` (`dub_space.h`, delay and reverb) and `PostStage` (`post_stage.h`); each rests at almost no cost.
+6. `BuildStation` and then `MixPunch` (`mix_punch.h`: one filter, low cut, sweep, tape stop) on the finished mix, then the soft knee on master and cue.
 
 The `.dsp` files in `dsp/` are references the C++ is compared with in CI; none is linked into aloop (ADR-127).
 

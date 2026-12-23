@@ -38,7 +38,7 @@
 #include "post_stage.h"
 #include "build_station.h"
 #include "cloud_station.h"
-#include "dub_space.h"
+#include "mix_controls.h"
 #include "pre_stage.h"
 #include "../storage/usb_recorder.h"
 #include "../storage/performance_store.h"
@@ -158,6 +158,8 @@ std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
 std::unique_ptr<aloop::DubSpace> g_dubSpaceOwner;
+std::unique_ptr<aloop::Swirl> g_swirlOwner;
+std::unique_ptr<aloop::MixPunch> g_mixPunchOwner;
 std::unique_ptr<aloop::BuildStation> g_buildStationOwner;
 std::unique_ptr<aloop::CloudStation> g_cloudStationOwner;
 std::atomic<bool> g_fxLoaded{false};
@@ -916,19 +918,9 @@ static void* worker(void*) {
             xposeGateSlot[v] = g_params ? g_params->getSlot(z) : -1;
         }
     }
-    struct DubSpaceSlot { int slot; float aloop::DubSpaceDials::*dial; };
-    const DubSpaceSlot dubSpaceSlots[] = {
-        { slotNamed("fx/delay"),     &aloop::DubSpaceDials::delay },
-        { slotNamed("fx/reverb"),    &aloop::DubSpaceDials::reverb },
-        { slotNamed("fx/time"),      &aloop::DubSpaceDials::time },
-        { slotNamed("throw/delay"),  &aloop::DubSpaceDials::throwDelay },
-        { slotNamed("throw/reverb"), &aloop::DubSpaceDials::throwReverb },
-        { slotNamed("throw/tail"),   &aloop::DubSpaceDials::throwTail },
-        { slotNamed("throw/tone"),   &aloop::DubSpaceDials::throwTone },
-        { slotNamed("punch/freeze"), &aloop::DubSpaceDials::freeze },
-    };
-    aloop::DubSpaceDials dubSpaceDials;
-    const int drumLevelSlot = slotNamed("drums/level");
+    int mixControlSlot[aloop::kMixControlCount];
+    for (int k = 0; k < aloop::kMixControlCount; k++) mixControlSlot[k] = slotNamed(aloop::kMixControls[k].name);
+    aloop::MixDials mixDials;
     std::vector<float> rawLoopSum((size_t)N, 0.0f);
     std::vector<float> rawFiltTap((size_t)N, 0.0f);
     std::vector<float> inputFxOut((size_t)N, 0.0f);
@@ -965,6 +957,13 @@ static void* worker(void*) {
     g_dubSpaceOwner = std::make_unique<aloop::DubSpace>();
     g_dubSpaceOwner->init((int)g_cfg.sampleRate, N);
     aloop::DubSpace& dubSpace = *g_dubSpaceOwner;
+    g_swirlOwner = std::make_unique<aloop::Swirl>();
+    g_swirlOwner->init((int)g_cfg.sampleRate, N);
+    aloop::Swirl& swirl = *g_swirlOwner;
+    g_mixPunchOwner = std::make_unique<aloop::MixPunch>();
+    g_mixPunchOwner->init((int)g_cfg.sampleRate, N);
+    aloop::MixPunch& mixPunch = *g_mixPunchOwner;
+    double samplesPerBeat = 0.5 * (double)g_cfg.sampleRate;
     Lv2Host& userFx = *g_userFxOwner;
     g_buildStationOwner = std::make_unique<aloop::BuildStation>();
     g_buildStationOwner->init((int)g_cfg.sampleRate, N);
@@ -1433,10 +1432,10 @@ static void* worker(void*) {
                     return ArmLeads::pressedAfterBlock(recordFirstMicros, (double)pressRawMicros + monotonicMinusRawMicros(), g_cfg.sampleRate, N);
                 });
                 armLeads.take(looperDesk, recordFirstMicros, g_cfg.sampleRate, N);
-                for (const DubSpaceSlot& s : dubSpaceSlots)
-                    if (s.slot >= 0) dubSpaceDials.*s.dial = g_params->getBySlot(s.slot);
+                for (int k = 0; k < aloop::kMixControlCount; k++)
+                    if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->getBySlot(mixControlSlot[k]);
+                g_sampler->setDrumLevel(mixDials.drums);
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
-                if (drumLevelSlot >= 0) g_sampler->setDrumLevel(g_params->getBySlot(drumLevelSlot));
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);
@@ -1761,6 +1760,7 @@ static void* worker(void*) {
                     const double gateNext01 = masterLen > 0.0f ? std::fmod(gatePhase01 + gateStep01, 1.0) : gatePhase01;
                     faustPost.setGatePhases(gateStart01, gateNext01);
                     buildStation.setGatePhases(gateStart01, gateNext01);
+                    if (grooveBeatLen > 0.0) samplesPerBeat = grooveBeatLen;
                 }
 
                 const double swingGridBeats = kGrooveSwings[shuffleModeNow].gridBeats;
@@ -2081,7 +2081,8 @@ static void* worker(void*) {
                 store->captureBlock(loopEngine, g_sampler, (double)masterPhaseBuf[(size_t)N - 1], N);
                 g_telem.save = store->status();
             }
-            dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, dubSpaceDials);
+            swirl.process(mixDials.swirl, mixDials.modRate, samplesPerBeat, preFilterOutBuf.data(), N);
+            dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, mixDials.space);
             faustPost.compute(N, postIns, postOuts);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);
             std::swap(prevKo2RecordBuf, ko2RecordBuf);
@@ -2104,8 +2105,10 @@ static void* worker(void*) {
                 aloop::rampGainBlock(audGainNow, g_telem.sustainGate, kAudStepPerSample, gain, N);
                 aloop::mixMasterBlock(rawLoopSum.data(), loopDirectGateNow, inputFxOut.data(), mixOnlyBuf.data(), gain, master, N);
                 aloop::sumBlock(fout.data(), mixOnlyBuf.data(), cue, N);
-                if (buildStation.active() && !g_cfg.disableCore3Lv2) {
-                    buildStation.process(cue, N);
+                const bool building = buildStation.active() && !g_cfg.disableCore3Lv2;
+                if (building || mixPunch.active(mixDials.punch)) {
+                    if (building) buildStation.process(cue, N);
+                    mixPunch.process(cue, N, mixDials.punch, samplesPerBeat);
                     for (int i = 0; i < N; i++) master[i] = cue[i] * gain[i];
                 }
                 const float cuePeak = aloop::absPeakBlock(cue, N);

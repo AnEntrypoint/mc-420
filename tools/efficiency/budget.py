@@ -15,7 +15,7 @@ BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 STAGE_BLOCKS = 750
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls')), ('space', ('idle', 'sound', 'controls')),
-                   ('post', ('idle', 'sound', 'voices', 'controls')))
+                   ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')))
 SAMPLER_BLOCKS = 1500
 LOOPS_BLOCKS = (1000, 3000)
 SURGE_STAGES = ['surge/engine-%02d' % engine for engine in range(16)] + ['surge/patched']

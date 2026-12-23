@@ -2,7 +2,7 @@
 #include "post_stage.h"
 #include "build_station.h"
 #include "cloud_station.h"
-#include "dub_space.h"
+#include "mix_controls.h"
 
 #include <cmath>
 #include <cstdint>
@@ -118,7 +118,7 @@ uint64_t fold(uint64_t hash, const float* x, int n) {
     return hash;
 }
 
-enum class Measured { Build, Cloud, Pre, Space, Post };
+enum class Measured { Build, Cloud, Pre, Space, Post, Swirl, Punch };
 
 bool measuredNamed(const char* name, Measured& m) {
     const std::string n = name;
@@ -127,6 +127,8 @@ bool measuredNamed(const char* name, Measured& m) {
     else if (n == "pre") m = Measured::Pre;
     else if (n == "space") m = Measured::Space;
     else if (n == "post") m = Measured::Post;
+    else if (n == "swirl") m = Measured::Swirl;
+    else if (n == "punch") m = Measured::Punch;
     else return false;
     return true;
 }
@@ -137,7 +139,7 @@ int main(int argc, char** argv) {
     Scenario sc;
     Measured measured;
     if (argc != 4 || !measuredNamed(argv[1], measured) || !scenarioNamed(argv[2], sc)) {
-        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post> <idle|sound|voices|controls> <blocks of 64 frames>\n");
+        std::fprintf(stderr, "usage: stages-bench <build|cloud|pre|space|post|swirl|punch> <idle|sound|voices|controls> <blocks of 64 frames>\n");
         return 2;
     }
     const int blocks = std::atoi(argv[3]);
@@ -152,13 +154,22 @@ int main(int argc, char** argv) {
     pre->init(kRate, kBlock);
     space->init(kRate, kBlock);
     post->init(kRate, kBlock);
+    auto swirl = std::make_unique<aloop::Swirl>();
+    auto punch = std::make_unique<aloop::MixPunch>();
+    swirl->init(kRate, kBlock);
+    punch->init(kRate, kBlock);
     Zones preZones, postZones;
     pre->buildUserInterface(&preZones);
     post->buildUserInterface(&postZones);
 
-    aloop::DubSpaceDials spaceDials;
+    aloop::MixDials mixDials;
+    aloop::DubSpaceDials& spaceDials = mixDials.space;
     if (sc.controls) {
         spaceDials.delay = spaceDials.reverb = spaceDials.throwDelay = spaceDials.throwReverb = 0.5f;
+        spaceDials.tone = 0.3f;
+        spaceDials.warble = 0.5f;
+        spaceDials.feedback = 0.8f;
+        mixDials.punch.filter = 0.2f;
         for (const StationDial& d : kBuildDials) *build->controlCell(d.name) = d.value;
         for (const StationDial& d : kCloudDials) *cloud->controlCell(d.name) = d.value;
     }
@@ -188,6 +199,10 @@ int main(int argc, char** argv) {
             *postZones("fx/dubgate/amt") = 0.8f;
             *postZones("fx/dubgate/pattern") = (float)((int)(u * 4.0) % 4) * 0.25f + 0.1f;
             *postZones("GLITCHFOLD") = u > 0.85 ? 1.0f : 0.0f;
+            mixDials.swirl = u < 0.5 ? 0.1f : 0.9f;
+            mixDials.punch.lowCut = u > 0.2 && u < 0.5 ? 1.0f : 0.0f;
+            mixDials.punch.sweep = u > 0.5 && u < 0.7 ? 1.0f : 0.0f;
+            mixDials.punch.tapeStop = u > 0.8 ? 1.0f : 0.0f;
         }
         const double beatStart = std::fmod((double)b * kBlock / kBeatFrames, 1.0);
         const double beatNext = std::fmod((double)(b + 1) * kBlock / kBeatFrames, 1.0);
@@ -223,6 +238,9 @@ int main(int argc, char** argv) {
         if (measured == Measured::Pre) STAGES_BENCH_TOGGLE_COLLECT();
         for (int c = 0; c < aloop::PreStage::kOutputs; c++) preHash = fold(preHash, preOut.at(c), kBlock);
 
+        if (measured == Measured::Swirl) STAGES_BENCH_TOGGLE_COLLECT();
+        swirl->process(mixDials.swirl, mixDials.modRate, kBeatFrames, preOut.at(0), kBlock);
+        if (measured == Measured::Swirl) STAGES_BENCH_TOGGLE_COLLECT();
         if (measured == Measured::Space) STAGES_BENCH_TOGGLE_COLLECT();
         space->process(preOut.at(0), spaced, kBlock, spaceDials);
         if (measured == Measured::Space) STAGES_BENCH_TOGGLE_COLLECT();
@@ -240,6 +258,9 @@ int main(int argc, char** argv) {
         if (measured == Measured::Build) STAGES_BENCH_TOGGLE_COLLECT();
         build->process(mix, kBlock);
         if (measured == Measured::Build) STAGES_BENCH_TOGGLE_COLLECT();
+        if (measured == Measured::Punch) STAGES_BENCH_TOGGLE_COLLECT();
+        punch->process(mix, kBlock, mixDials.punch, kBeatFrames);
+        if (measured == Measured::Punch) STAGES_BENCH_TOGGLE_COLLECT();
         buildHash = fold(buildHash, mix, kBlock);
     }
     std::printf("%s %d blocks build %016llx cloud %016llx pre %016llx post %016llx\n", argv[2], blocks, (unsigned long long)buildHash,

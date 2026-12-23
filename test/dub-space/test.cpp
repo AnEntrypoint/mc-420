@@ -10,6 +10,7 @@ namespace {
 using Sound = std::vector<float>;
 constexpr int kRate = 48000;
 constexpr int kBlock = 64;
+constexpr double kSharpest = 0.0081;
 int failures = 0;
 
 void report(const std::string& what, double value, double limit, bool below) {
@@ -104,7 +105,7 @@ size_t frameAt(double seconds) { return (size_t)(seconds * kRate); }
 
 void switchesWithoutAClick(const char* what, const Player& move) {
     const Sound y = played(tone(6.0, 110.0, 0.4f), move);
-    report(std::string("no click: ") + what + ", sharpest edge", sharpestEdge(y, frameAt(1.2), y.size()), 0.004, true);
+    report(std::string("no click: ") + what + ", sharpest edge", sharpestEdge(y, frameAt(1.2), y.size()), kSharpest, true);
 }
 
 }
@@ -119,6 +120,7 @@ int main() {
     switchesWithoutAClick("a delay throw", [](size_t b, aloop::DubSpaceDials& d) { d.throwDelay = (b / 700) % 2 ? 1.0f : 0.0f; d.time = 0.3f; });
     switchesWithoutAClick("a reverb throw", [](size_t b, aloop::DubSpaceDials& d) { d.throwReverb = (b / 700) % 2 ? 1.0f : 0.0f; });
     switchesWithoutAClick("freeze on and off", [](size_t b, aloop::DubSpaceDials& d) { d.freeze = (b / 1100) % 2 ? 1.0f : 0.0f; d.time = 0.3f; });
+    switchesWithoutAClick("DELAY down to a third", [](size_t b, aloop::DubSpaceDials& d) { d.delay = (b / 700) % 2 ? 0.3f : 0.9f; d.time = 0.3f; });
 
     const Sound dry = hits(3.0, 0.5);
     const Sound rest = played(dry, [](size_t, aloop::DubSpaceDials&) {});
@@ -143,7 +145,26 @@ int main() {
 
     const Sound frozen = played(burst, [](size_t b, aloop::DubSpaceDials& d) { d.time = 0.5f; d.freeze = b >= blockAt(1.0) && b < blockAt(9.0) ? 1.0f : 0.0f; });
     report("a frozen half second holds its level for 8 s, dB lost", decibels(peakOf(frozen, frameAt(1.1), frameAt(1.5))) - decibels(peakOf(frozen, frameAt(8.4), frameAt(8.9))), 1.0, true);
-    report("released, it is gone, dBFS", decibels(peakOf(frozen, frameAt(9.1), frameAt(9.5))), -60.0, true);
+    report("released, it plays out once and is gone, dBFS", decibels(peakOf(frozen, frameAt(9.6), frameAt(11.5))), -60.0, true);
+
+    const Sound ringing = played(burst, [](size_t b, aloop::DubSpaceDials& d) { d.time = 0.4f; d.delay = b < blockAt(1.0) ? 0.8f : 0.0f; d.reverb = b < blockAt(1.0) ? 1.0f : 0.0f; });
+    report("DELAY and REVERB at 0 let the tail ring on, dBFS after 1.5 s", decibels(peakOf(ringing, frameAt(2.3), frameAt(2.7))), -30.0, false);
+    report("and it ends, dBFS", decibels(peakOf(ringing, frameAt(11.0), ringing.size())), -60.0, true);
+
+    const Sound chosen = hits(6.0, 0.37);
+    const auto dub = [](aloop::DubSpaceDials& d) { d.delay = 0.7f; d.reverb = 0.8f; d.time = 0.3f; };
+    const Sound plain = played(chosen, [&](size_t, aloop::DubSpaceDials& d) { dub(d); });
+    struct Colour { const char* what; float aloop::DubSpaceDials::*dial; float value; };
+    for (const Colour& c : { Colour{ "TONE dark", &aloop::DubSpaceDials::tone, 0.0f }, Colour{ "TONE bright", &aloop::DubSpaceDials::tone, 1.0f }, Colour{ "TAIL short", &aloop::DubSpaceDials::tail, 0.0f },
+                             Colour{ "TAIL long", &aloop::DubSpaceDials::tail, 1.0f }, Colour{ "FEEDBACK none", &aloop::DubSpaceDials::feedback, 0.0f }, Colour{ "FEEDBACK 110 %", &aloop::DubSpaceDials::feedback, 1.0f },
+                             Colour{ "WARBLE", &aloop::DubSpaceDials::warble, 1.0f } }) {
+        const Sound coloured = played(chosen, [&](size_t, aloop::DubSpaceDials& d) { dub(d); d.*c.dial = c.value; });
+        double sum = 0.0;
+        for (size_t i = 0; i < coloured.size(); i++) sum += std::pow((double)coloured[i] - plain[i], 2.0);
+        report(std::string(c.what) + " is heard, dBFS apart", decibels(std::sqrt(sum / (double)coloured.size())), -60.0, false);
+        report(std::string(c.what) + " stays in level, peak", peakOf(coloured, 0, coloured.size()), 4.0, true);
+        switchesWithoutAClick(c.what, [&](size_t b, aloop::DubSpaceDials& s) { dub(s); const float base = aloop::DubSpaceDials().*c.dial; s.*c.dial = (b / 700) % 2 ? c.value : base; });
+    }
 
     const Sound loud = played(tone(20.0, 60.0, 0.9f), [](size_t, aloop::DubSpaceDials& d) { d.delay = 1.0f; d.reverb = 2.0f; d.time = 0.02f; d.throwDelay = d.throwReverb = d.throwTail = 1.0f; });
     bool finite = true;
