@@ -10,14 +10,14 @@ mkdir -p "$T/bin" "$T/root/aloop-netboot-pi5/boot" "$T/ovl/usr/sbin" "$T/ovl/usr
 R5="$T/root/aloop-netboot-pi5"
 touch "$R5/bcm2712-rpi-5-b.dtb" "$R5/kernel_2712.img" "$R5/boot/vmlinuz-rpi" "$R5/boot/modloop-rpi" "$R5/boot/modloop-rpi-2712"
 tar -C assets -cf "$R5/factory-kits.tar" factory-kits
-cat image/config/init-self-recovery.sh image/config/init-prebuilt-root.sh | gzip -c > "$R5/boot/initramfs-rpi"
+{ cat image/config/init-self-recovery.sh image/config/init-prebuilt-root.sh; echo 'aloop_everything_comes_from_the_network || $MOCK nlplug-findfs -n'; } | gzip -c > "$R5/boot/initramfs-rpi"
 cp "$R5/boot/initramfs-rpi" "$R5/boot/initramfs-rpi-2712"
 printf 'include usercfg.txt\n' > "$R5/config.txt"
 printf 'enable_uart=1\ninclude audio.txt\n' > "$R5/usercfg.txt"
 TABLE=config/audio-setups.conf sh image/audio-setup.sh config-lines usb > "$R5/audio.txt"
 printf 'isolcpus=domain,managed_irq,1,3 ip=192.168.137.100:::255.255.255.0:aloop:eth0:off modloop=http://192.168.137.1/boot/modloop-rpi-2712 aloop_root=http://192.168.137.1:8080/aloop-root.sqfs panic=10 oops=panic\n' > "$R5/cmdline.txt"
 printf 'depend() { need localmount; before autoap networking sshd; }\n' > "$T/ovl/etc/init.d/aloop"
-( cd "$T/ovl" && mkdir -p opt/aloop/web && touch etc/local.d/10-rt-tune.start etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh etc/runlevels/default/aloop etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer usr/bin/chrt && tar -czf "$R5/aloop.apkovl.tar.gz" . )
+( cd "$T/ovl" && mkdir -p opt/aloop/web && mkdir -p etc/runlevels/boot && printf 'depend() { need localmount; before audio-setup aloop; }\n' > etc/init.d/sound-prep && touch opt/aloop/rt-tune.sh etc/runlevels/boot/sound-prep etc/runlevels/boot/audio-setup etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers etc/init.d/aloop etc/init.d/autoap etc/aloop.conf etc/aloop-net/dnsmasq.conf opt/aloop/autoap.sh etc/runlevels/boot/aloop etc/init.d/audio-setup etc/init.d/stage-firewall etc/init.d/net-idle etc/init.d/aloop-portal etc/runlevels/default/aloop-portal opt/aloop/aloop-portal opt/aloop/web/assets.tsv etc/aloop-audio-setups.conf etc/aloop-audio-setup usr/sbin/nft usr/bin/amixer usr/bin/chrt && tar -czf "$R5/aloop.apkovl.tar.gz" . )
 command -v mksquashfs >/dev/null 2>&1 || { echo "netboot-fetch: mksquashfs is needed for the prebuilt root (squashfs-tools)"; exit 1; }
 mkdir -p "$T/rootfs/sbin" "$T/rootfs/bin" "$T/rootfs/usr/sbin" "$T/rootfs/lib/apk/db" "$T/rootfs/etc" "$T/rootfs/usr/share/aloop"
 ( cd "$T/rootfs" && touch sbin/openrc sbin/init bin/busybox usr/sbin/sshd sbin/apk lib/apk/db/installed etc/inittab )

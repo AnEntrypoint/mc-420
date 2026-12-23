@@ -72,14 +72,9 @@ steer_irqs() {
 raise_controller_irq_threads() {
     command -v chrt >/dev/null 2>&1 || { log "WARNING: no chrt on this image: the USB host and Bluetooth UART IRQ threads stay at the kernel's 50"; return; }
     raised=0
-    for task in /proc/[0-9]*; do
-        comm=$(cat "$task/comm" 2>/dev/null) || continue
-        case "$comm" in
-            irq/*)
-                echo "${comm#irq/}" | grep -Eq "$USB_HOST_IRQS|$BLUETOOTH_UART_IRQS" || continue
-                chrt -f -p "$USB_HOST_IRQ_PRIORITY" "${task#/proc/}" 2>/dev/null && raised=$((raised + 1))
-                ;;
-        esac
+    for comm in $(grep -lsE "^irq/.*($USB_HOST_IRQS|$BLUETOOTH_UART_IRQS)" /proc/[0-9]*/comm); do
+        task=${comm%/comm}
+        chrt -f -p "$USB_HOST_IRQ_PRIORITY" "${task#/proc/}" 2>/dev/null && raised=$((raised + 1))
     done
     log "USB host and Bluetooth UART IRQ threads -> SCHED_FIFO $USB_HOST_IRQ_PRIORITY (under audio 95, over MIDI 40/41 and the other IRQ threads at 50): $raised"
 }

@@ -159,11 +159,10 @@ regdb. sshd makes its host key on the device at boot; the image holds none.
 ## First boot — what to expect
 
 - Alpine boots diskless into RAM and restores the `aloop.apkovl.tar.gz` overlay.
-- `/etc/local.d/*.start` run in order: **10** RT-tune (isolcpus already applied via
-  cmdline; sets IRQ affinity + rt limits), **20** brings up the `f_uac2` USB-audio
-  gadget, **25** installs USB automount, then the **aloop** + **autoap** OpenRC
-  services start (supervised — they respawn on crash; logs in
-  `/var/log/aloop.log`).
+- `sound-prep` tunes the interrupts (isolcpus already applied via cmdline) and brings up
+  the `f_uac2` USB-audio gadget, then **aloop** starts; after it `/etc/local.d/*.start`
+  (**25** mounts the USB drive) and **autoap**. How long it takes: [BOOT-TIME.md](BOOT-TIME.md). The
+  services are supervised (they respawn on crash; logs in `/var/log/aloop.log`).
 - The host should enumerate the `aloop` USB soundcard within a few seconds of the
   OTG cable being connected.
 - **WiFi / Ableton Link:** `autoap` elects one host for the single `ticker` SSID

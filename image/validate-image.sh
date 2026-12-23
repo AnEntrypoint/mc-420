@@ -52,13 +52,13 @@ validate_apkovl() {
   [ -f "$APKOVL_PATH" ] || { bad "could not locate aloop.apkovl.tar.gz"; return; }
   INV=$(tar -tzf "$APKOVL_PATH" 2>/dev/null || true)
   _gadget=""
-  board_supports_usb_gadget "$BOARD" && _gadget=etc/local.d/20-usb-gadget.start
+  board_supports_usb_gadget "$BOARD" && _gadget=opt/aloop/usb-gadget.sh
   _opi=""
   [ "$BOARD" = opi-prime ] && _opi="etc/local.d/05-pstore.start"
-  for p in etc/local.d/10-rt-tune.start $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
+  for p in etc/init.d/sound-prep opt/aloop/rt-tune.sh $_gadget etc/runlevels/sysinit/modloop etc/runlevels/sysinit/hwdrivers \
            etc/init.d/aloop etc/init.d/autoap $_opi etc/aloop.conf etc/aloop-controls.conf \
-           etc/runlevels/default/aloop etc/runlevels/boot/loopback \
-           etc/init.d/audio-setup etc/runlevels/default/audio-setup opt/aloop/audio-setup.sh \
+           etc/runlevels/boot/aloop etc/runlevels/boot/loopback \
+           etc/init.d/audio-setup etc/runlevels/boot/audio-setup opt/aloop/audio-setup.sh \
            etc/aloop-audio-setups.conf etc/aloop-audio-setup etc/aloop-board \
            etc/init.d/stage-firewall etc/runlevels/default/stage-firewall etc/aloop-stage-firewall.nft \
            etc/init.d/net-idle etc/runlevels/default/net-idle opt/aloop/net-idle.sh \
@@ -101,6 +101,7 @@ validate_apkovl() {
   rm -rf "$SVC"
   apkovl_packed_twice "$APKOVL_PATH" && bad "apkovl: packed twice: $_twice" || ok "apkovl: every file is packed once"
   _wait=$(sound_waits_for_network "$APKOVL_PATH") && bad "apkovl: $_wait" || ok "apkovl: aloop starts before networking and sshd"
+  _late=$(sound_starts_late "$APKOVL_PATH") && bad "apkovl: $_late" || ok "apkovl: the sound starts in the boot runlevel, ahead of local"
   if echo "$INV" | grep -q 'opt/aloop/aloop$'; then
     ok "apkovl: aloop binary present"
     ARCHTMP="$(mktemp -d)"
