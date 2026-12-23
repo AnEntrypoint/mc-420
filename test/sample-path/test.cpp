@@ -329,6 +329,73 @@ float oldOneShotGain(int k, float target) {
     return ramped < target ? ramped : target;
 }
 
+struct LevelScene {
+    Sampler sampler;
+    void take(int key, double hz) {
+        std::vector<float> scratch(kBlock, 0.0f);
+        std::vector<int> in(kBlock);
+        sampler.pushEvent(Sampler::EV_REC_START, key, 0);
+        sampler.renderInto(scratch.data(), kBlock);
+        for (int b = 0; b < 300; b++) {
+            for (int i = 0; i < kBlock; i++) in[(size_t)i] = (int)std::lround(12000.0 * std::cos(2.0 * kPi * hz * (b * kBlock + i) / kRate));
+            sampler.captureBlock(in.data(), kBlock);
+        }
+        sampler.pushEvent(Sampler::EV_REC_STOP, 0, 0);
+        sampler.renderInto(scratch.data(), kBlock);
+    }
+    std::vector<float> hit(int note, float from, float to, int moveAtBlock) {
+        std::vector<float> out((size_t)(200 * kBlock), 0.0f);
+        sampler.setDrumLevel(from);
+        for (int b = 0; b < 8; b++) {
+            std::vector<float> settle(kBlock, 0.0f);
+            sampler.renderInto(settle.data(), kBlock);
+        }
+        sampler.pushEvent(Sampler::EV_NOTE_ON, (int16_t)note, 127);
+        for (int b = 0; b < 200; b++) {
+            if (b == moveAtBlock) sampler.setDrumLevel(to);
+            sampler.renderInto(out.data() + b * kBlock, kBlock);
+        }
+        sampler.pushEvent(Sampler::EV_NOTE_OFF, (int16_t)note, 0);
+        std::vector<float> rest(kBlock, 0.0f);
+        for (int b = 0; b < 1200 && sampler.activeVoices() > 0; b++) sampler.renderInto(rest.data(), kBlock);
+        return out;
+    }
+};
+
+bool drumLevelMovesDrumsAloneWithoutSteps() {
+    constexpr int kKey = 5, kMoveAt = 60;
+    LevelScene scene;
+    scene.take(kKey, 60.0);
+    const int note = Sampler::BASE_NOTE + kKey;
+    const std::vector<float> full = scene.hit(note, 1.0f, 1.0f, -1);
+    const std::vector<float> half = scene.hit(note, 0.5f, 0.5f, -1);
+    const std::vector<float> moved = scene.hit(note, 1.0f, 0.0f, kMoveAt);
+    const std::vector<float> back = scene.hit(note, 0.0f, 1.0f, kMoveAt);
+    double halfOff = 0.0, sharpest = 0.0, peak = 0.0;
+    bool exact = true;
+    for (size_t i = 0; i < full.size(); i++) {
+        peak = std::max(peak, std::fabs((double)full[i]));
+        halfOff = std::max(halfOff, std::fabs((double)half[i] - 0.5 * full[i]));
+        if (i > 200) for (const std::vector<float>* x : { &moved, &back })
+            sharpest = std::max(sharpest, std::fabs((double)(*x)[i] - (*x)[i - 1]));
+        if (i < (size_t)(kMoveAt * kBlock)) exact = exact && moved[i] == full[i] && back[i] == 0.0f;
+        if (i >= (size_t)(kMoveAt * kBlock + 240)) exact = exact && moved[i] == 0.0f && back[i] == full[i];
+    }
+    printf("sample-path: drum level: peak %.3f, half level off by %.2g, exact before and after a move %d, largest step while moving %.4f\n", peak, halfOff, exact, sharpest);
+    return peak > 0.3 && halfOff < 1.0e-6 && exact && sharpest < 0.006;
+}
+
+bool drumLevelLeavesTheKeysAlone() {
+    LevelScene scene;
+    scene.take(-1, 220.0);
+    if (!scene.sampler.chromaticLoaded()) return false;
+    const std::vector<float> full = scene.hit(64, 1.0f, 1.0f, -1);
+    const std::vector<float> silentDrums = scene.hit(64, 0.0f, 0.0f, -1);
+    double peak = 0.0;
+    for (float v : full) peak = std::max(peak, std::fabs((double)v));
+    return peak > 0.05 && full == silentDrums;
+}
+
 bool drumSlotsPlayTheTakeTimesTheGain() {
     constexpr int kKey = 5;
     constexpr int kHitFrames = 6400;
@@ -509,6 +576,8 @@ int main() {
     check(quiet.outsideEdge == 0 && servo.outsideEdge == 0, "source differs only in the declick and edge fade");
     check(conversionWithinHalfLsb(), "float to int16 record conversion within half an LSB");
     check(drumSlotsPlayTheTakeTimesTheGain(), "a drum slot plays its take times the velocity gain from the first sample");
+    check(drumLevelMovesDrumsAloneWithoutSteps(), "the drum level scales the drums, moves without a step and is exact at both ends");
+    check(drumLevelLeavesTheKeysAlone(), "the drum level leaves a sample played on the keys bit for bit");
     check(factoryKitsKeepTheirHeadroom(), "kick, snare and bass of every factory kit struck together stay at or under -1 dBFS");
     printf("sample-path: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;

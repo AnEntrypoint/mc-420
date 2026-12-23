@@ -928,6 +928,7 @@ static void* worker(void*) {
         { slotNamed("punch/freeze"), &aloop::DubSpaceDials::freeze },
     };
     aloop::DubSpaceDials dubSpaceDials;
+    const int drumLevelSlot = slotNamed("drums/level");
     std::vector<float> rawLoopSum((size_t)N, 0.0f);
     std::vector<float> rawFiltTap((size_t)N, 0.0f);
     std::vector<float> inputFxOut((size_t)N, 0.0f);
@@ -1435,6 +1436,7 @@ static void* worker(void*) {
                 for (const DubSpaceSlot& s : dubSpaceSlots)
                     if (s.slot >= 0) dubSpaceDials.*s.dial = g_params->getBySlot(s.slot);
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
+                if (drumLevelSlot >= 0) g_sampler->setDrumLevel(g_params->getBySlot(drumLevelSlot));
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);

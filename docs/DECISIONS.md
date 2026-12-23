@@ -2686,3 +2686,9 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 **Contract for the control side.** The five names are read when they are bound at start; all rest at 0. They are not bound to a control yet.
 
 **Measured** (`test/dub-space`). Against the shipped equations at 24 dial settings: at most -80 dB apart. At rest the output is the input bit for bit. No added latency.
+
+## ADR-174 — One level for the drums played live (2026-12-23)
+
+**Decision.** `drums/level` (0 to 1, linear like a loop's volume) scales every drum voice of the sampler, from the keys or from a pattern, before the take is recorded. Loops already recorded and a sample played on the keys are untouched. A change runs in a straight line over 240 samples (`src/dsp/level_line.h`), as loop volumes do. Unbound it counts as 1; whoever binds it binds it at 1, which is the state at power-on.
+
+**Measured** (`test/sample-path`): at 1 the render is the same bit for bit; at rest one comparison a block.
