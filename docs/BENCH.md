@@ -49,6 +49,8 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | cycles | 20 | 4 | quiet | cycles and instructions a block are read, and the powersave check turns red |
 | hour | 19 | 51 | quiet | no xrun, late block or lost sample over an hour of play, the ten minutes of `page` included |
 | trip-after | 19 | 1 | quiet | the round trip is within 1 ms of the first one |
+| input-level | 46 | 1 | soft | with the EP-40 playing, input 2 goes to -12 and -6 dB by its pad and a knob, is heard to, and comes back to 0 dB |
+| sender-lost | 47 | 1 | quiet | a sender that vanishes while it holds the cut is let go within 3.6 s and the loop is heard again |
 | crash | 15 | 1 | silent 1 s | after `kill -9` the sound and the loops come back |
 | hung | 15 | 1 | silent 5 s | after `kill -STOP` the health check replaces aloop |
 | replug | 19 | 1 | silent 5 s | the sound card is switched off for 3 s and comes back |
@@ -60,10 +62,10 @@ All of them take 88 minutes, 82 without the steps that stop the sound.
 ## The short session after a new image
 
 ```sh
-node tools/pi-window/bench.cjs --run --out=<new directory> --restarts=board --only=boot,build,trip,start-depth,replug,crash,late-blocks
+node tools/pi-window/bench.cjs --run --out=<new directory> --restarts=board --only=boot,build,trip,input-level,sender-lost,start-depth,replug,crash,late-blocks
 ```
 
-The steps run in the order they are named, about 20 minutes with the quiet minute before the first. The player can have the MC-420 back after `crash`, about 9 minutes in: `late-blocks` only listens to the status and may be left to another time.
+The steps run in the order they are named, about 22 minutes with the quiet minute before the first. The player can have the MC-420 back after `crash`, about 11 minutes in: `late-blocks` only listens to the status and may be left to another time.
 
 | Step | Minutes | What is heard |
 |---|---|---|
@@ -71,6 +73,8 @@ The steps run in the order they are named, about 20 minutes with the quiet minut
 | boot | 2 | 35 s of silence while the board starts with the new image |
 | build | 0.1 | nothing |
 | trip | 1 | the EP-40 stops if it plays; then about 35 short high notes, quiet, one a second |
+| input-level | 0.5 | the EP-40 plays its pattern for about 16 s, first at a quarter and then at half its usual level, and stops |
+| sender-lost | 0.7 | one soft low note in a loop; it is silent for about 9 s and comes back by itself |
 | start-depth | 3 | nothing to hear; the sound is away for about 2 s, five times |
 | replug | 0.5 | the sound is away for 3 to 4 s |
 | crash | 0.5 | one soft low note in a loop, two silent loops beside it, a gap of about 0.5 s, the note again; the EP-40 may sound for a second or two |
@@ -81,6 +85,8 @@ How soon the EP-40 is in at the press that ends a first loop is a take of its ow
 ```sh
 node tools/audio/ko-start-take.cjs --out=<new directory>
 ```
+
+`sender-lost` holds DUB and STOP ALL over tcp/9401 and then lets the MC-420 drop what comes from that one connection for at most 8 s; the rule (table `aloop_bench`) goes when the part ends, also when it is cut short. A phone on the page takes the other way and needs a paired phone: hold the cut on its page and walk out of range.
 
 Every output above 0.35 of full scale ends a step that plays. Afterwards the EP-40 is held stopped until aloop starts again or its start/stop pad is pressed.
 

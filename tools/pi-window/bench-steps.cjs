@@ -41,6 +41,16 @@ const PMU_SECONDS = 60;
 const BLOCKS_PER_SECOND = 750;
 const CLOCK_TICKS_PER_SECOND = 100;
 
+const CLOCK_PLAYER_INPUT = 1;
+const QUARTER_LEVEL = [1, 0, 32];
+const HALF_LEVEL = [45];
+const UNITY_LEVEL = [64];
+const START_STOP_PAD = 87;
+const DUB_PAD = 67;
+const STOP_ALL_BUTTON = 81;
+const LINK_LOST_SECONDS = 8;
+const LETS_GO_WITHIN = 3.6;
+
 const number = (text) => Number.parseFloat(text);
 const between = (v, [least, most]) => v >= least && v <= most;
 
@@ -545,6 +555,75 @@ async function wifi(step) {
   step.note('Wi-Fi afterwards', 'left on: net-idle turns it off after five idle minutes');
 }
 
+async function loudest(step, ms, read) {
+  let most = 0;
+  for (const end = Date.now() + ms; Date.now() < end; await step.wait(50)) most = Math.max(most, read(await step.answers()) || 0);
+  return most;
+}
+
+async function inputLevel(step) {
+  const before = await step.answers();
+  if (!before.input_levels) step.notMeasured('this build has no input levels');
+  if (before.input_levels[CLOCK_PLAYER_INPUT] !== 0.5) step.notMeasured('input 2 is not at 0 dB: it was set by hand');
+  const rig = await step.rig({ quiet: false });
+  const quarter = await step.guarded(rig.turnInputLevel(CLOCK_PLAYER_INPUT, QUARTER_LEVEL));
+  step.expect('input levels, input 2 turned to -12 dB', quarter.join(', '), quarter[0] === before.input_levels[0] && Math.abs(quarter[1] - 0.252) < 0.005, 'input 1 as before, input 2 at 0.252');
+  if (step.rows.some((r) => r.good === false)) return;
+  const listen = Math.max(1500, step.seconds(8));
+  const peak = (s) => s.input_peaks[CLOCK_PLAYER_INPUT];
+  step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
+  await step.guarded(rig.press(START_STOP_PAD));
+  let s = await step.answers();
+  for (const end = Date.now() + 6000; Date.now() < end && !s.midi_clock.plays; await step.wait(100)) s = await step.answers();
+  const soft = s.midi_clock.plays ? await loudest(step, listen, peak) : 0;
+  if (soft < 0.005) step.note('level by sound', 'NOT_MEASURED: the EP-40 is not heard on input 2');
+  else {
+    await step.guarded(rig.turnInputLevel(CLOCK_PLAYER_INPUT, HALF_LEVEL));
+    const louder = await loudest(step, listen, peak);
+    step.expect('the EP-40 at -6 dB against -12 dB, times', Number((louder / soft).toFixed(2)), louder / soft > 1.5 && louder / soft < 2.7, 'about 2');
+    step.note('loudest input 2 at -12 and -6 dB', soft + ', ' + louder);
+  }
+  if (s.midi_clock.plays) await step.guarded(rig.press(START_STOP_PAD));
+  await step.wait(300);
+  const back = await step.guarded(rig.turnInputLevel(CLOCK_PLAYER_INPUT, UNITY_LEVEL));
+  step.expect('input levels, turned back', back.join(', '), back.join() === before.input_levels.join(), before.input_levels.join(', '));
+  const now = await step.answers();
+  step.expect('inputs loopable, as before the turn', now.input_recordable.join(', '), now.input_recordable.join() === before.input_recordable.join(), before.input_recordable.join(', '));
+  step.expect('new xruns', now.xruns - before.xruns, now.xruns === before.xruns, 0);
+}
+
+async function senderLost(step) {
+  if (!(await step.answers()).input_levels) step.notMeasured('this build is older than the letting go of lost senders');
+  const rig = await step.rig({ quiet: false });
+  await step.guarded(rig.rememberStation());
+  const before = await loops(step, rig, 1);
+  const master = (s) => s.audio_peak.master;
+  const playing = await loudest(step, 4500, master);
+  rig.send([0x90, DUB_PAD, 127]);
+  await step.wait(150);
+  rig.send([0x90, STOP_ALL_BUTTON, 127]);
+  await step.wait(800);
+  const cut = await loudest(step, 4500, master);
+  step.expect('loudest output while STOP ALL is held under DUB, against ' + playing + ' before', cut, cut < playing / 4, 'under a quarter');
+  if (!(cut < playing / 4)) return;
+  const asked = hostMs();
+  const lost = step.detached('sender_lost', [rig.localPort(), LINK_LOST_SECONDS], 30000);
+  lost.catch(() => {});
+  let back = null;
+  while (back === null && hostMs() - asked < (LINK_LOST_SECONDS + 4) * 1000) {
+    if (master(await step.answers()) > playing / 2) back = (hostMs() - asked) / 1000;
+    else await step.wait(50);
+  }
+  const said = await lost;
+  if (said.missing) step.notMeasured('nft is not on this MC-420');
+  const after = number(said.letGoAt) - number(said.lostAt);
+  step.expect('the lost sender is let go after, s', Number(after.toFixed(2)), after > 1 && after <= LETS_GO_WITHIN, 'at most ' + LETS_GO_WITHIN);
+  step.expect('the loop is heard again, s after the order over SSH', back === null ? 'never' : Number(back.toFixed(1)), back !== null && back <= LETS_GO_WITHIN + 2.5, 'at most ' + (LETS_GO_WITHIN + 2.5));
+  await step.guarded(rig.connectAgain());
+  const now = await step.answers();
+  step.expect('loops that play, one bit each', now.loopers.play, now.loopers.play === before.loopers.play, before.loopers.play);
+}
+
 async function crash(step) {
   const rig = await step.rig({ quiet: false });
   const before = await loops(step, rig, 3);
@@ -698,6 +777,8 @@ const STEPS = [
   step('hour', 19, 'play', 51, 'Four quiet loops and chords up to an hour of play', hour),
   step('trip-after', 19, 'play', 1, 'Round trip by sound after the hour', tripAfter),
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
+  step('input-level', 46, 'play', 1, 'Input 2 at -12 and -6 dB while the EP-40 plays, and back to 0 dB', inputLevel),
+  step('sender-lost', 47, 'play', 1, 'A sender whose link is lost while it holds STOP ALL lets go', senderLost),
   step('crash', 15, 'aloop', 1, 'kill -9 with three loops playing: sound and loops come back', crash, { silent: '1 s' }),
   step('hung', 15, 'aloop', 1, 'kill -STOP: the health check replaces aloop', hung, { silent: '5 s' }),
   step('start-depth', 49, 'aloop', 3, 'Five starts of aloop land at the same depth', startDepth, { silent: '1 s, five times', onlyAsked: true }),
@@ -708,6 +789,7 @@ const STEPS = [
 
 const NEEDS_THE_USER = [
   '16: a phone joins ticker and gets the welcome page by itself; its page keeps the beat; Wi-Fi stays on while it is joined',
+  '15: that phone holds the cut on its page and walks out of range: the loops are back within about four seconds',
   '15: from that phone or a laptop on ticker, SSH and the reboot are refused and tcp/9401 asks for the token (firewall only reads the rules)',
   '17: an HDMI screen or the Matrix Orbital plugged in, then display-still and display-playing; a light sensor on the glass for the beat itself; five replugs while it plays',
   '19: kit rolls at full level (loud), and the soft-knee counter during a loud set',

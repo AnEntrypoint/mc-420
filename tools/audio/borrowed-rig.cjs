@@ -7,6 +7,8 @@ const { openPage } = require('./portal-page.cjs');
 const SHIFT = 0x62;
 const SYNTH_BUTTON = 69;
 const INPUT_PADS = [14, 22];
+const LEVEL_KNOB = 48;
+const LEVEL_AT_UNITY = 0.5;
 const FIRST_LOOP_PAD = 2;
 const ERASE_HOLD_MS = 1200;
 const LOOK_EVERY_MS = 50;
@@ -212,6 +214,28 @@ class BorrowedRig {
     this.send([0x80, SHIFT, 0]);
   }
 
+  async turnInputLevel(input, places) {
+    const levels = (await answering(this.host)).input_levels;
+    if (!levels) throw new Error('this MC-420 has no input levels');
+    this.note({ level: { input, was: levels[input] } });
+    this.send([0x90, INPUT_PADS[input], 127]);
+    await sleep(100);
+    for (const place of places) this.send([0xb0, LEVEL_KNOB, place]);
+    await sleep(100);
+    this.send([0x80, INPUT_PADS[input], 0]);
+    await sleep(300);
+    return (await answering(this.host)).input_levels;
+  }
+
+  localPort() { return this.sock.localPort; }
+
+  async connectAgain() {
+    this.sock.destroy();
+    this.sock = await connect(this.host);
+    this.sock.on('error', () => {});
+    for (const off of heldNotes(readJournal(this.journalPath()))) this.send(off);
+  }
+
   async startLoop(loop) {
     if (!isEmpty(await status(this.host), loop)) throw new Error('loop ' + (loop + 1) + ' is not empty');
     this.note({ loop });
@@ -346,6 +370,26 @@ function heldNotes(entries) {
   return [...held.values()];
 }
 
+const placesFor = (level) => (Math.abs(level - LEVEL_AT_UNITY) < 0.002 ? [1, 0, 64] : level < LEVEL_AT_UNITY ? [1, 0, Math.round(level * 127)] : [1, 0, 64, Math.round(level * 127)]);
+
+async function levelsBack(host, sock, turned) {
+  const wrong = [];
+  for (const { input, was } of turned.filter((t, k) => turned.findIndex((o) => o.input === t.input) === k)) {
+    let now = (await answering(host)).input_levels[input];
+    for (let k = 0; k < ATTEMPTS && Math.abs(now - was) > HALF_A_KNOB_STEP; k++) {
+      sock.write(Buffer.from([0x90, INPUT_PADS[input], 127]));
+      await sleep(100);
+      for (const place of placesFor(was)) sock.write(Buffer.from([0xb0, LEVEL_KNOB, place]));
+      await sleep(100);
+      sock.write(Buffer.from([0x80, INPUT_PADS[input], 0]));
+      await sleep(300);
+      now = (await answering(host)).input_levels[input];
+    }
+    if (Math.abs(now - was) > HALF_A_KNOB_STEP) wrong.push('the level of input ' + (input + 1) + ' was ' + was + ', reads ' + now);
+  }
+  return wrong;
+}
+
 async function putBack(journal, host) {
   const entries = readJournal(journal);
   const before = entries[0];
@@ -376,6 +420,7 @@ async function putBack(journal, host) {
   const dialsWrong = synthTurned ? await dialsBack(host, sock, synthTurned.dials, synthGesture) : null;
   const station = entries.find((e) => e.station !== undefined);
   const wrong = station ? await stationsBack(host, sock, station.station, entries.filter((e) => e.turned).map((e) => e.turned)) : [];
+  wrong.push(...await levelsBack(host, sock, entries.filter((e) => e.level).map((e) => e.level)));
   for (const loop of ownLoops(entries)) {
     for (let k = 0; k < ATTEMPTS && !isEmpty(s = (await status(host)) || s, loop); k++) {
       if (records(s, loop)) {

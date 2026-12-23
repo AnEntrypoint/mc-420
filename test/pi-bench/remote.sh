@@ -44,6 +44,22 @@ expect 'the sound card is switched off' has "$T/usb/1-1/authorized" 0
 wait
 expect 'and on again' has "$T/usb/1-1/authorized" 1
 
+stub nft "echo \"\$*\" >> $T/nft"
+printf ' 0: 8489A8C0:24B9 0189A8C0:C350 01\n' > "$T/tcp"
+(sleep 1; : > "$T/tcp") &
+TCP_TABLE="$T/tcp" sh "$REMOTE" sender_lost 50000 5 > "$T/out"
+expect 'a lost sender is seen to be let go' [ "$(sed -n 's/^\(lostAt\|letGoAt\)=//p' "$T/out" | sed -n '1h;2{H;x;s/\n/ /p}' | awk '{ print ($2 - $1 > 0.7 && $2 - $1 < 2) }')" = 1 ]
+expect 'only that sender is cut off' grep -q 'tcp sport 50000 tcp dport 9401 drop' "$T/nft"
+expect 'and the rule is gone afterwards' [ "$(tail -n 1 "$T/nft")" = 'delete table inet aloop_bench' ]
+: > "$T/nft"
+printf ' 0: 8489A8C0:24B9 0189A8C0:C350 01\n' > "$T/tcp"
+TCP_TABLE="$T/tcp" sh "$REMOTE" sender_lost 50000 30 > /dev/null &
+losing=$!
+sleep 1
+kill -TERM "$losing"
+wait "$losing"
+expect 'also when it is cut short' [ "$(tail -n 1 "$T/nft")" = 'delete table inet aloop_bench' ]
+
 sleep 30 &
 old=$!
 echo "$old" > "$T/pid"

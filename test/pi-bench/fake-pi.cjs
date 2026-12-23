@@ -22,8 +22,25 @@ class FakePi {
     this.fresh();
   }
 
+  gain(input) { return 4 * this.levels[input] ** 2; }
+
+  inputNow() { return this.clockPlays ? CLOCK_PLAYER_PEAK * this.gain(1) : this.inputPeak; }
+
+  isCut() { return this.held.has('0:67') && this.held.has('0:81'); }
+
+  turnsAnInput(value) {
+    const input = this.held.has('0:22') ? 1 : this.held.has('0:14') ? 0 : -1;
+    if (input < 0) return false;
+    if (!this.turnedInput) { this.inputs[input] ^= 1; this.turnedInput = true; }
+    const [level, last, now] = [this.levels[input], this.levelKnob / 127, value / 127];
+    const next = this.levelKnob < 0 ? now : now > last ? level + (now - last) * (1 - level) / Math.max(1 - last, 1e-3) : level - (last - now) * level / Math.max(last, 1e-3);
+    this.levelKnob = value;
+    this.levels[input] = (level - 0.5) * (next - 0.5) < 0 ? 0.5 : next;
+    return true;
+  }
+
   fresh() {
-    Object.assign(this, { loops: new Map(), undo: null, recording: null, masterMs: 0, originAt: 0, inputs: [1, 1], synth: false, held: new Map(), shift: false, events: 0, injected: 0, startedAt: this.offlineUntil || hostMs(), dials: new FakeDials(), xruns: 0, reopens: 0, returned: 0, sockets: this.sockets || new Set(), pressedAt: 0, clockPlayer: 'with the first loop', clockPlays: false });
+    Object.assign(this, { loops: new Map(), undo: null, recording: null, masterMs: 0, originAt: 0, inputs: [1, 1], levels: [0.5, 0.5], levelKnob: -1, turnedInput: false, lostPort: 0, synth: false, held: new Map(), shift: false, events: 0, injected: 0, startedAt: this.offlineUntil || hostMs(), dials: new FakeDials(), xruns: 0, reopens: 0, returned: 0, sockets: this.sockets || new Set(), pressedAt: 0, clockPlayer: 'with the first loop', clockPlays: false });
   }
 
   hum() { this.sound({ loops: this.loops.size > 0 && !this.chordsDead }); }
@@ -32,7 +49,7 @@ class FakePi {
 
   message(a, note, velocity) {
     const now = hostMs();
-    if ((a & 0xf0) === 0xb0) this.dials.turn(note, velocity);
+    if ((a & 0xf0) === 0xb0 && !this.turnsAnInput(velocity)) this.dials.turn(note, velocity);
     const down = (a & 0xf0) === 0x90 && velocity > 0;
     if ((a & 0xf0) > 0x90) return;
     const key = (a & 15) + ':' + note;
@@ -44,6 +61,7 @@ class FakePi {
     }
     if (note === SHIFT) this.shift = down;
     this.dials.pad(note, down, this.shift);
+    if (down && (note === 14 || note === 22)) this.turnedInput = false;
     if (down && note === 14) this.inputs[0] ^= 1;
     if (down && note === 22) this.inputs[1] ^= 1;
     if (down && note === SYNTH && this.shift) this.synth = this.dials.synthGesture(this.synth);
@@ -54,6 +72,7 @@ class FakePi {
     if (down && note === START_STOP) {
       this.clockPlayer = this.clockPlayer === 'on the next bar' || this.clockPlays ? 'stopped' : 'on the next bar';
       this.clockPlays = false;
+      if (this.clockPlayer === 'on the next bar') setTimeout(() => { this.clockPlays = this.clockPlayer === 'on the next bar'; }, 400);
     }
     const loop = note - FIRST_LOOP;
     if (loop < 0 || loop > 3) return;
@@ -82,7 +101,7 @@ class FakePi {
       build: { id: 'b', commit: COMMIT }, xruns: this.xruns, xruns_capture: 0, xruns_playback: this.xruns, skipped_frames: 0, usb_recording: true, usb_rec_overruns: 0,
       instrument_playback: 'hw:A4,0', audio_device: { stall_reopens: this.reopens, reprimes: 1 }, alsa_roundtrip_samples: 137, round_trip_hold: { silent_gaps: this.gaps, last_gap: { audio_samples: 1, longest_interval_us: 2700 }, target_samples: 140, late_blocks: { over_us: [1600, 1900, 2050, 2300, 3000, 4000], count: [9, 4, 1, 0, 0, 0], lowest_queue_of_the_minute: 30 } },
       knee: { played_samples: Math.round(up * 48), master_would_clip: this.clips }, pool: { exhausted: 0, loops_returned: this.returned, active_loopers: this.loops.size },
-      audio_peak: { in: this.clockPlays ? CLOCK_PLAYER_PEAK : this.inputPeak, master: this.masterPeak }, input_recordable: [...this.inputs], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0 },
+      audio_peak: { in: this.inputNow(), master: this.isCut() ? 0.001 : this.masterPeak }, input_recordable: [...this.inputs], input_levels: this.levels.map((v) => Number(v.toFixed(3))), input_peaks: [0.001, this.inputNow()], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0 },
       midi: { events: this.events, injected: this.injected }, play: { notes: 0 }, performance_save: { state: 'idle' }, link: { bpm: 120, peers: 0 }, ble_midi: { radio: 'idle', links: 0 },
       midi_clock: { outputs: 1, ticks: Math.floor(up * 48 / 1000), restarts: 1, plays: this.clockPlays }, master_len_samples: this.masterMs * 48,
       loopers: { rec: this.recording ? 1 << this.recording.loop : 0, play: bits(this.loops.keys()), content: bits(this.loops.keys()), stateflags: Array(20).fill(0), wraplen: Array(20).fill(1), writeidx: Array(20).fill(0) },
@@ -100,10 +119,12 @@ class FakePi {
     this.remote.on('message', (m) => { if (m.toString() === 'REBOOT:' + TOKEN) { this.bootedAt = hostMs(); this.restart(2500); } });
     this.inject = net.createServer((socket) => {
       this.dials.connected();
+      this.levelKnob = -1;
       let rest = Buffer.alloc(0);
       let named = false;
       socket.on('error', () => {});
       socket.on('data', (d) => {
+        if (socket.remotePort === this.lostPort) return;
         rest = Buffer.concat([rest, d]);
         if (!named) { const end = rest.indexOf(10); if (end < 0) return; this.asked.push('token ' + (rest.subarray(0, end).toString() === TOKEN)); rest = rest.subarray(end + 1); named = true; }
         for (; rest.length >= 3; rest = rest.subarray(3)) { this.events++; this.injected++; if (this.recording && (rest[0] & 15) && (rest[0] & 0xf0) === 0x90) { this.recording.sum += rest[2]; if (rest[1] === BLIP) this.recording.blips.push(hostMs()); } this.message(rest[0], rest[1], rest[2]); }
@@ -146,6 +167,10 @@ class FakePi {
       }
       case 'service_stop': this.restart(500); return { from: String(now), running: '0', pool: '0', stillUp: String(now + seconds) };
       case 'heat': return { all: { s: Array.from({ length: seconds + 1 }, (_, k) => [100 + k, this.heatWords, 40 + k * (this.dials.value[2][0] > 0.9 ? 62 : 20), 40 + k * 10].join(' ')) } };
+      case 'sender_lost':
+        this.lostPort = Number(args[0]);
+        if (!this.neverLetsGo) setTimeout(() => this.held.clear(), 3000);
+        return { lostAt: String(now), letGoAt: String(now + (this.neverLetsGo ? NaN : 3)), after: 3.2 };
       case 'replug': this.reopens++; return { back: '1' };
       case 'helpers_gone': this.helpersThere = false; return {};
       default: return {};
