@@ -67,6 +67,8 @@ step of any kind is the one undone (ADR-134):
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
+| a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
+| back to base (DUB held for 1 s) | every effect dial and every caught move | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -185,6 +187,8 @@ A tap puts the eight dials on the parameters below, and another tap gives them b
 | 8 (53) | transpose, 24 semitones down to 24 up; the centre is none | transpose |
 
 Drum keys ignore octaves and transpose. Quantise, swing, note length and transpose change how the pattern plays and never what was recorded, so turning them back restores it.
+
+Outside green, a sound dial turned while a loop plays is caught without a record mode and repeats with the loops until it is touched again; see `docs/PRESSES.md`.
 
 Dial moves are recorded too, and repeat with the pattern. In green that is every sound dial of every FX bank and of the synth. On the parameters page it is every dial except latch, length and record, whenever a pattern plays. Turning a dial that has a recorded move replaces the move from there on, for as long as the dial is turned. A pattern holds 512 notes and 1024 dial positions.
 
