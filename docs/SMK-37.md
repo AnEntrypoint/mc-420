@@ -18,7 +18,7 @@ Two modes, and one gesture between them: **hold PATCH + PARA together for a mome
 
 ## Pair, first time
 
-1. Stop its sequencer and let every note end: Bluetooth only starts in silence.
+1. Stop its sequencer, let every note end, and stop anything that plays through it by USB: Bluetooth only starts in silence.
 2. **Hold PATCH** alone for a second: the settings open. Turn **K2** to BLUETOOTH, press **OCTAVE +**.
 3. Turn **K2** to Mode, **K1** right: **VISIBLE**. Turn **K2** back to Radio, **K1** right: **ON**.
 4. **OCTAVE −** twice closes the settings and keeps them.
@@ -74,28 +74,31 @@ CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEA
 | OCTAVE, SCALE, ARP, NOTE REPEAT, CHORD | the keyboard's own: they shape the notes it sends |
 
 - KNOB BANK alone and FADER BANK alone do not matter: both banks do the same here.
+- Let go of the keys before you press NOTE REPEAT: the keyboard forgets to release keys held at that moment. Its STOP ends a note that hangs.
 - Faders 2 and 3 do nothing yet: loop volumes come to them in a later image.
 - This firmware does not send the sustain pedal.
-- SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420.
+- SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420 (all eight in knob bank B).
 - Its lights and screen cannot be reached from outside: the loops show on the APC or the portal page.
 
 ## Its sequencer beside the loops
 
-Its patterns run on in MIDI CTRL MODE, silent, and arrive here as notes on channels 1 to 4. Channel 1 is also where the keys start. So nobody's loops get its patterns by accident:
+Its patterns run on in MIDI CTRL MODE, silent, and still send their notes, on the same channel as the keys. So the MC-420 keeps them out:
 
 - **While its sequencer stands still, the keys just play.**
-- **While it runs, the keys on channel 1 are silent here.** To play over it, once after switching on: in MIDI CTRL MODE hold **GLOBE** and press the **lowest E** (the 5th key). The screen says MIDI CH 5, and from then on the keys always play. Do not choose 1 to 4, or 10.
+- **While it runs, the keys are silent here** until you move them: in MIDI CTRL MODE hold **GLOBE** and press the **second C from the left**. The screen says MIDI CH 13, and from then on the keys always play. Once after each switch-on.
+- Leave its **ROUT** at CH1-4, as it comes, and its extra MIDI tracks off channels 10 and 13 to 16. SEL sends its drums on channel 10, where the pads are: they could press loops.
+- **Its STOP lets go of every key and pad you hold**, here too.
 - Its clock, start and stop never reach our tempo, a loop or the KO.
 
 **Playing in time together** is off by default, because **it can change your saved work on the keyboard: while it follows, the keyboard writes our tempo into its project, and its AUTOSAVE may store that.** Switch AUTOSAVE off in its settings first if you mind. To switch it on:
 
 1. In `/etc/aloop.conf` on the MC-420, under `[bluetooth]`: `keyboard_follows_our_clock = on`, then restart it.
-2. On the keyboard, in SMK-DEE MODE: tap **GLOBE** until the screen says GLOBAL, turn **K3** to **BLE** (CLK). It remembers this. INT is its own tempo again.
-3. Move the keys with GLOBE + lowest E after each switch-on. In this setting they are always silent on channel 1.
+2. On the keyboard, in SMK-DEE MODE: tap **GLOBE** until the screen says GLOBAL, turn **K3** (CLK) to **BLE**, or to **USB** when it is plugged in. It remembers this. INT is its own tempo again.
+3. Move the keys with GLOBE + second C after each switch-on. In this setting they are silent until you do.
 
 Then the pad **its pattern** (bank B, fader 4 up) starts its patterns on our next bar and stops them. Its own SEQ PLAY also runs at our tempo, but starts at once instead of on the bar.
 
-**By USB** the same, without pairing. Use one of the two: with both, only USB counts.
+**By USB** the same, without pairing; after plugging in, turn a knob once if nothing plays. Use one of the two: with both, only USB counts.
 
 The MC-420 sends this keyboard nothing but that clock, and only when switched on: other messages could change its saved sounds.
 

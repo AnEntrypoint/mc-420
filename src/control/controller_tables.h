@@ -401,12 +401,14 @@ constexpr uint8_t smkDeeBankBAction(int page, int pad) {
     return page == kSmkDeeSound && pad == kSmkDeePatternPad ? kApcKeyboardPatternNote : kSmk37PadActions[page - kSmkDeePerform][pad];
 }
 
+constexpr int smkDeePlaceFromBottomLeft(int pad) { return (pad + kSmk37PadCount / 2) % kSmk37PadCount; }
+
 constexpr RowTable buildSmkDee() {
     RowTable t{};
     for (int pad = 0; pad < kSmk37PadCount; pad++) {
-        t.add(padVel(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankAPadNote + pad), apcLooper(pad), Led::None));
+        t.add(padVel(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankAPadNote + pad), apcLooper(smkDeePlaceFromBottomLeft(pad)), Led::None));
         for (int page = kSmkDeePerform; page < kSmkDeePageEnd; page++)
-            t.add(padNote(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankBPadNote + pad), smkDeeBankBAction(page, pad), Led::None, cOff, (uint8_t)page));
+            t.add(padNote(kSmkDeePadsChannel, (uint8_t)(kSmkDeeBankBPadNote + pad), smkDeeBankBAction(page, smkDeePlaceFromBottomLeft(pad)), Led::None, cOff, (uint8_t)page));
     }
     for (int8_t channel = 0; channel < 16; channel++) if (channel != kSmkDeePadsChannel) t.add(keys(channel));
     for (int k = 0; k < kSmkDeeKnobs; k++) t.add(relTo(kSmkDeeControlsChannel, (uint8_t)(kSmkDeeKnobFirstCc + k), (uint8_t)(kApcDialTurnFirstCc + k % kFxKnobCount), Xform::EndlessAbsolute));

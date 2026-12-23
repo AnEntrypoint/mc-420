@@ -817,7 +817,7 @@ static void smkDee() {
     for (uint8_t pageFaderCc : { 73, 77 }) for (int page = 2; page >= 0; page--) {
         expect(mapOne(s, { kControlChange, 0, pageFaderCc, faderFor[page] }, out) == 0 && s.page() == page + 1, "SMK-dee fader 4 picks what pad bank B does, in either fader bank", page, s.page());
         for (int pad = 0; pad < 16; pad++) {
-            const uint8_t a = (uint8_t)(36 + pad), b = (uint8_t)(52 + pad);
+            const uint8_t a = (uint8_t)(36 + (pad + 8) % 16), b = (uint8_t)(52 + (pad + 8) % 16);
             expect(mapOne(s, { kNoteOn, 9, a, 33 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == loopers[pad] && out.d2 == 33, "SMK-dee pad bank A is always the loopers", page, pad);
             expect(mapOne(s, { kNoteOff, 9, a, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == loopers[pad], "and releases", page, pad);
             expect(mapOne(s, { kNoteOn, 9, b, 33 }, out) == 1 && out.channel == kApcPadChannel && out.d1 == bankB[page][pad] && out.d2 == 127, "SMK-dee pad bank B press", page, pad);
@@ -853,14 +853,17 @@ static void smkDee() {
 static void smkDeePlaysUsOnlyInItsControllerMode() {
     using Mode = TwoModeKeyboard::Mode;
     const ControllerProfile& p = byName("M-VAVE SMK-37 SMK-dee");
-    constexpr MidiMsg loopPad{ kNoteOn, 9, 36, 90 }, trackNote{ kNoteOn, 1, 60, 90 }, keyOnOne{ kNoteOn, 0, 60, 90 }, keyMoved{ kNoteOn, 4, 60, 90 }, knob{ kControlChange, 0, 20, 64 };
-    auto allNotesOff = [](GuardedKeyboard& k, std::initializer_list<int> channels) { for (int ch : channels) k.send({ kControlChange, (uint8_t)ch, 123, 0 }, 0); };
-    auto entersControllerMode = [&](GuardedKeyboard& k, int channel) { k.now += 1000000; allNotesOff(k, { channel, channel, channel, channel }); };
-    auto tracksGoQuiet = [&](GuardedKeyboard& k) { k.now += 1000000; allNotesOff(k, { 0, 1, 2, 3 }); };
+    constexpr MidiMsg loopPad{ kNoteOn, 9, 36, 90 }, trackNote{ kNoteOn, 1, 60, 90 }, keyOnOne{ kNoteOn, 0, 60, 90 }, keyMoved{ kNoteOn, 12, 60, 90 }, knob{ kControlChange, 0, 20, 64 };
+    auto allNotesOff = [](GuardedKeyboard& k, std::initializer_list<int> channels) { k.now += 1000000; for (int ch : channels) k.send({ kControlChange, (uint8_t)ch, 123, 0 }, 1000); k.now += 60000; };
+    auto entersControllerMode = [&](GuardedKeyboard& k, int channel) { allNotesOff(k, { channel, channel, channel, channel }); };
+    auto stops = [&](GuardedKeyboard& k) { allNotesOff(k, { 0, 1, 2, 3, 4, 5, 6, 7, 9 }); };
+    auto release = [](MidiMsg pressed) { pressed.type = kNoteOff; pressed.d2 = 0; return pressed; };
 
     GuardedKeyboard fresh(p);
     fresh.transport(kClockPulse);
     expect(fresh.send(keyOnOne) == 0 && fresh.send(trackNote) == 0 && fresh.send(loopPad) == 0 && fresh.send({ kPitchBend, 0, 0, 90 }) == 0, "just connected, it may be playing its own synth: nothing sounds here and no loop is touched");
+    for (uint8_t ch = 0; ch < 16; ch++) fresh.send({ kNoteOn, ch, 60, 90 });
+    expect(fresh.guard.twoModes().mode() == Mode::Unknown, "no note proves its controller mode, its extra tracks may use any channel");
     expect(fresh.send(knob) == 1 && fresh.send(loopPad) == 1 && fresh.send(keyOnOne) == 1, "a knob only sends in its controller mode, so it opens everything");
 
     GuardedKeyboard k(p);
@@ -869,54 +872,78 @@ static void smkDeePlaysUsOnlyInItsControllerMode() {
     for (int note = 0; note < 128; note++) expect(k.send({ kNoteOn, 0, (uint8_t)note, 1 }) == 1 && k.send({ kNoteOff, 0, (uint8_t)note, 0 }) == 1, "while its sequence stands still every key plays, on channel 1 too", note);
     k.send(keyOnOne);
     k.transport(kTransportStart);
-    expect(k.send({ kNoteOff, 0, 60, 0 }) == 1, "a key held as its sequence starts still releases");
-    for (uint8_t ch = 0; ch < 4; ch++) expect(k.send({ kNoteOn, ch, 60, 90 }) == 0, "its running sequence plays nothing here", ch);
-    expect(k.send(keyMoved) == 1 && k.send({ kNoteOn, 15, 60, 90 }) == 1 && k.send(loopPad) == 1 && k.send({ kPitchBend, 0, 0, 90 }) == 1, "keys on another channel, pads and wheels play beside it");
-    tracksGoQuiet(k);
-    k.transport(kTransportStop);
-    expect(k.guard.twoModes().mode() == Mode::PlaysUs, "its STOP comes with a Stop byte and is not a switch");
-    k.transport(kTransportStart);
-    k.transport(kTransportStop);
-    allNotesOff(k, { 0, 1, 2, 3 });
-    expect(k.guard.twoModes().mode() == Mode::PlaysUs && k.send(keyOnOne) == 1, "whichever of the two arrives first, and channel 1 plays again");
+    expect(k.send(release(keyOnOne)) == 1, "a key held as its sequence starts still releases");
+    for (uint8_t ch = 0; ch < 12; ch++) if (ch != 9) expect(k.send({ kNoteOn, ch, 60, 90 }) == 0, "its running sequence and its extra tracks play nothing here", ch);
+    expect(k.send(keyMoved) == 1 && k.send(loopPad) == 1 && k.send({ kPitchBend, 0, 0, 90 }) == 1, "moved keys, pads and wheels play beside it");
+    for (uint8_t ch = 0; ch < 12; ch++) expect(k.send({ kNoteOff, ch, 60, 0 }) == 0, "and its pattern lets go of no held key", ch);
+    expect(k.send(release(keyMoved)) == 1 && k.send(release(keyMoved)) == 0, "only the player does, once");
 
-    k.send(trackNote);
-    expect(k.send(keyOnOne, 100000) == 0, "another track's note shows a sequence that ran before we met");
-    k.now += 5000000;
+    for (bool stopByteFirst : { true, false }) {
+        k.transport(kTransportStart);
+        if (stopByteFirst) k.transport(kTransportStop);
+        stops(k);
+        if (!stopByteFirst) k.transport(kTransportStop);
+        k.transport(kClockPulse);
+        expect(k.guard.twoModes().mode() == Mode::PlaysUs && k.send(keyOnOne) == 1 && k.send(loopPad) == 1 && k.send({ kNoteOn, 4, 62, 90 }) == 1, "its STOP is never a switch, and at rest the keys play on whatever channel they are", stopByteFirst);
+    }
+    k.send(keyMoved);
+    k.now += 100000;
+    MidiMsg otherChannel = release(keyMoved);
+    otherChannel.channel = 5;
     k.transport(kClockPulse);
-    expect(k.send(keyOnOne) == 1, "and once the tracks rest the keys are back");
+    expect(k.send(otherChannel) == 1, "a key let go after its channel was changed still releases");
 
-    tracksGoQuiet(k);
-    k.now += 200000;
-    expect(k.send(keyOnOne) == 0 && k.send(trackNote) == 0, "back in its synth mode its notes stay its own");
-    entersControllerMode(k, 4);
-    expect(k.send(keyMoved) == 1, "and the way back is heard at once");
-    k.now += 1000000;
-    allNotesOff(k, { 0, 1, 2, 9 });
-    expect(k.guard.twoModes().mode() == Mode::ItsOwnSynth && k.send(loopPad) == 0, "a drum track on the pads' channel presses no loop in synth mode");
+    allNotesOff(k, { 0, 1, 2, 3 });
+    expect(k.send(keyOnOne) == 0 && k.send(trackNote) == 0 && k.send(keyMoved) == 0 && k.guard.twoModes().mode() == Mode::ItsOwnSynth, "back in its synth mode its notes stay its own");
     for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t type : { kNoteOn, kPitchBend }) expect(k.send({ type, ch, 40, 90 }) == 0, "nothing at all passes in its synth mode", ch);
+    stops(k);
+    expect(k.guard.twoModes().mode() == Mode::ItsOwnSynth, "a stop there changes nothing");
+    entersControllerMode(k, 6);
+    k.transport(kTransportStart);
+    expect(k.send(keyMoved) == 1 && k.send({ kNoteOn, 6, 60, 90 }) == 0, "the way back is heard at once");
+    allNotesOff(k, { 0, 1, 2, 9 });
+    entersControllerMode(k, 0);
+    expect(k.send(loopPad) == 0, "drums routed to the pads' channel press no loop while they run");
+    k.transport(kTransportStop);
+    expect(k.send(loopPad) == 1, "and the pads are back when they stop");
+
+    GuardedKeyboard sounds(p);
+    for (int load = 0; load < 12; load++) sounds.send({ kControlChange, 0, 123, 0 }, 30000);
+    expect(sounds.guard.twoModes().mode() == Mode::Unknown, "browsing its sounds is not a switch");
+
+    GuardedKeyboard met(p);
+    entersControllerMode(met, 0);
+    met.transport(kClockPulse);
+    met.send(trackNote);
+    expect(met.send(keyOnOne, 100000) == 0, "another track's note shows a sequence that ran before we met");
+    met.now += 5000000;
+    met.transport(kClockPulse);
+    expect(met.send(keyOnOne) == 1, "and once the tracks rest the keys are back");
 
     GuardedKeyboard following(p);
     entersControllerMode(following, 0);
-    expect(following.send(keyOnOne) == 0 && following.send(trackNote) == 0, "when it does not lead nobody says whether its sequence runs, so channels 1 to 4 stay its own");
+    expect(following.send(keyOnOne) == 0 && following.send(trackNote) == 0, "when it does not lead nobody says whether its sequence runs, so channels 1 to 12 stay its own");
     expect(following.send(keyMoved) == 1, "and the moved keys play");
-    following.guard.toggleKeyboardPattern(following.now);
+    following.guard.toggleKeyboardPattern();
     expect(following.guard.twoModes().patternWanted(), "the pattern pad asks for its pattern");
-    following.now += 3000000;
-    following.guard.toggleKeyboardPattern(following.now);
-    allNotesOff(following, { 0, 1, 2, 3 });
-    expect(!following.guard.twoModes().patternWanted() && following.guard.twoModes().mode() == Mode::PlaysUs, "the stop we sent is not taken for a switch");
+    stops(following);
+    expect(!following.guard.twoModes().patternWanted() && following.guard.twoModes().mode() == Mode::PlaysUs, "stopped on the keyboard, the pad starts it with one press again");
     for (int stop = 0; stop < 3; stop++) {
-        following.now += 1000000;
-        tracksGoQuiet(following);
+        stops(following);
         expect(following.send(keyOnOne) == 0 && following.send(loopPad) == 1 && following.send(keyMoved) == 1, "however often it stops without a word, pads and moved keys play on", stop);
     }
 
     GuardedKeyboard again(p);
     entersControllerMode(again, 0);
+    again.transport(kTransportStart);
     GuardedKeyboard returned(p);
+    returned.now = again.now;
     returned.guard.resumeModes(again.guard.twoModes(), returned.now);
-    expect(returned.send(loopPad) == 1, "after a short gap in the radio the pads play on");
+    returned.transport(kClockPulse);
+    expect(returned.send(loopPad) == 1 && returned.send(keyOnOne) == 0, "after a short gap in the radio the pads play on, and a pattern that ran is not heard");
+    returned.now += 5000000;
+    returned.transport(kClockPulse);
+    expect(returned.send(keyOnOne) == 1, "a stop missed in the gap does not silence the keys for good");
 }
 
 static void keyboardFollowsOurClock() {
