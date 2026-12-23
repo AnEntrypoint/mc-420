@@ -141,6 +141,7 @@ sh test/portal/run.sh "$PORTAL_DIR"
   aloop_check("Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan" "sh test/loop-undo/run.sh" TSAN)
   aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")
   aloop_check("A rig script puts its loops, notes, inputs and synth back when it ends, throws or is killed, and stops at a real press" "node test/borrowed-rig/test.cjs")
+  aloop_check("The SD start-up timer times a simulated Pi, and refuses a pop, a start over the network and silence" "node test/sd-boot-time/test.cjs")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
   aloop_check("The served payload names its build, a pinned build is never replaced by another, and a reboot waits for the Pi lock" [==[
 node tools/netboot/check-refresh-pinning.cjs
