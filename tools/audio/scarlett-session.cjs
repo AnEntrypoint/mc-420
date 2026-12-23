@@ -18,8 +18,6 @@ const cycles = Number(opts.cycles || 6);
 const probeSeconds = Number(opts.probe || 20);
 const PROBE_NOTE = 97;
 const LOOPER_PADS = [2, 3, 4, 5];
-const SYNTH_CONTOUR_CC = 57;
-const SYNTH_SPACE_CC = 53;
 const SCALE = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72];
 const token = process.env.PI_TOKEN || '';
 const now = () => Date.now();
@@ -31,6 +29,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const tele = fs.createWriteStream(path.join(out, 'tele.jsonl'));
   const log = fs.createWriteStream(path.join(out, 'log.txt'));
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => console.log('SOMEBODY PLAYS (' + n + ')') });
+  await rig.quietInput().catch(async (e) => { await rig.giveBack(); throw e; });
   const capture = record(out, opts.target);
   rig.startedProcess(capture.pid);
   let running = true;
@@ -84,11 +83,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
       tx([0x80, SHIFT, 0], 'shift-off');
       await sleep(800);
     }
-    for (let i = 0; i < 64; i++) {
-      tx([0xb0, SYNTH_CONTOUR_CC, 0], 'contour-to-pluck');
-      tx([0xb0, SYNTH_SPACE_CC, 0], 'space-to-dry');
-      await sleep(15);
-    }
+    await rig.pluckSynth();
     await clearAll();
     await probes(probeSeconds, 0);
     for (let c = 1; c <= cycles; c++) {
@@ -113,8 +108,9 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
   await Promise.all([telePoll, logPoll]);
   await capture.stop({ host, cycles, probeSeconds });
   events.end(); tele.end(); log.end();
+  console.log(rig.inputDuringTake());
   if (failure) console.log('STOPPED: ' + failure.message);
   const unlike = await rig.giveBack();
   console.log('SESSION_DONE ' + out + ' ' + ((now() - capture.capStart) / 1000).toFixed(1) + ' s');
   process.exit(failure || unlike ? 1 : 0);
-})().catch((e) => { console.error('SESSION_FAIL ' + e.message); process.exit(1); });
+})().catch((e) => { console.error('SESSION_FAIL ' + e.message); process.exit(e.exitCode || 1); });

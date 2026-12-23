@@ -1,0 +1,653 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET } = require('../audio/borrowed-rig.cjs');
+const { record } = require('../audio/scarlett-capture.cjs');
+const { openPage, hostMs } = require('../audio/portal-page.cjs');
+const { noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
+
+const REPO = path.resolve(__dirname, '..', '..');
+const HOUR_MINUTES = 60;
+const PAGE_MINUTES = 10;
+const QUIET_LEVEL = 40;
+const BLIP_NOTE = 97;
+const LOOP_NOTES = [[48, 55], [64], [60], [67]];
+const CHORDS = [[60, 64], [57, 64], [55, 62], [53, 60]];
+const LOAD_LEVEL = 8;
+const LOAD_NOTES = [48, 55, 60, 64, 67, 72];
+const LOAD_SECONDS = 300;
+const IDLE_SECONDS = 60;
+const SAME_NOTES_MS = 4000;
+const LOUDEST_MASTER = 0.35;
+const NOISE_STAYS_QUIET = 0.1;
+const DRIVE_RUNS_QUIETLY = 0.1;
+const GRAINS_DO_NOT_GROW = 0.5;
+const ECHO_DOES_NOT_GROW = 0.5;
+const TAIL_DOES_NOT_PILE_UP = 0.15;
+const PEAK_LOOKS = 12;
+const DARK_CUTOFF = 0.25;
+const ONE_NOTE_IN_THE_LOOPS = [[48], [], [], []];
+const STATIONS_UP = [
+  { page: 8, to: { 0: TAIL_DOES_NOT_PILE_UP, 1: 1, 2: 1, 3: NOISE_STAYS_QUIET, 4: 1, 5: DRIVE_RUNS_QUIETLY, 6: 1, 7: 1 } },
+  { page: 9, to: { 1: GRAINS_DO_NOT_GROW, 2: 1, 4: 1, 5: 1, 6: 1, 7: 1 } },
+  { page: 0, to: { 0: ECHO_DOES_NOT_GROW, 1: ECHO_DOES_NOT_GROW } },
+  { page: 2, to: { 0: 1, 1: 1, 2: 1, 6: 1, 7: 1 } },
+  { page: 4, to: { 1: 1, 2: 1, 6: 1, 7: 1 } },
+];
+const FIRST_AUDIO_MOST = 17.6;
+const PMU_SECONDS = 60;
+const BLOCKS_PER_SECOND = 750;
+const CLOCK_TICKS_PER_SECOND = 100;
+
+const number = (text) => Number.parseFloat(text);
+const between = (v, [least, most]) => v >= least && v <= most;
+
+async function identity(step) {
+  const said = await step.ask('identity');
+  const s = await step.answers();
+  step.run.facts.commit = s.build && s.build.commit;
+  return { said, s };
+}
+
+async function build(step) {
+  const { said, s } = await identity(step);
+  const recorded = JSON.parse(said.record || '{}');
+  step.expect('build.commit in the status', s.build.commit, s.build.commit && s.build.commit === recorded.commit, 'aloop.build says ' + recorded.commit);
+  step.note('sha256 of the running binary file', said.sha);
+  if (step.cfg.commit) step.expect('the build that was asked for', s.build.commit, s.build.commit.startsWith(step.cfg.commit), step.cfg.commit);
+}
+
+function judgeStart(step, said) {
+  step.expect('uname -r', said.kernel, said.kernel === step.cfg.kernel, step.cfg.kernel);
+  step.expect('realtime kernel', said.version, /PREEMPT_RT/.test(said.version), 'PREEMPT_RT');
+  step.expect('root that booted', said.root, /^prebuilt/.test(said.root), 'prebuilt');
+  if (said.firstAudio) step.expect('first audio block, s after the kernel', number(said.firstAudio), number(said.firstAudio) <= FIRST_AUDIO_MOST, 'at most ' + FIRST_AUDIO_MOST);
+  step.expect('failed firmware in dmesg', number(said.firmwareFailures), number(said.firmwareFailures) === 0, 0);
+  step.expect('crashed services', number(said.crashed), number(said.crashed) === 0, 0);
+}
+
+async function start(step) { judgeStart(step, (await identity(step)).said); }
+
+async function devices(step) {
+  const said = await step.ask('devices');
+  for (const [key, what] of [['usbCards', 'USB cards'], ['midiPorts', 'MIDI ports'], ['wifiDriver', 'Wi-Fi driver files'], ['bluetooth', 'Bluetooth radios'], ['dri', 'graphics devices']]) step.expect(what, number(said[key]), number(said[key]) >= 1, 'at least 1');
+  step.note('HDMI screens connected', number(said.screens));
+  step.note('last [display] line', said.displayLine || 'none');
+}
+
+async function irq(step) {
+  const said = await step.ask('irq');
+  const isolated = new Set(expandCores(said.isolated));
+  const threads = said.all.thread || [];
+  if (!threads.length) step.notMeasured('no USB interrupt thread found');
+  for (const line of threads) {
+    const [name, priority, , cores] = line.split(' ');
+    step.expect(name + ' priority', number(priority), number(priority) === 90, 90);
+    step.expect(name + ' cores', cores, !expandCores(cores).some((c) => isolated.has(c)), 'none of ' + said.isolated);
+  }
+}
+
+function expandCores(text) {
+  return String(text || '').split(',').filter(Boolean).flatMap((part) => {
+    const [from, to = from] = part.split('-').map(Number);
+    return Array.from({ length: to - from + 1 }, (_, k) => from + k);
+  });
+}
+
+async function firewall(step) {
+  const said = await step.ask('firewall');
+  step.expect('rule that drops SSH over Wi-Fi', number(said.ssh), number(said.ssh) === 1, 1);
+  step.expect('rule that drops the reboot over Wi-Fi', number(said.reboot), number(said.reboot) === 1, 1);
+  step.expect('remote token', said.token, said.token === 'present', 'present');
+}
+
+function threadCosts(said, seconds) {
+  const rows = (list) => new Map((list || []).map((line) => { const [tid, ...v] = line.split(' ').map(Number); return [tid, v]; }));
+  const from = rows(said.all.from);
+  const total = { wakeups: 0, corePercent: 0, runUs: 0, threads: 0 };
+  for (const [tid, [wakeups, user, system, run]] of rows(said.all.to)) {
+    const before = from.get(tid) || [0, 0, 0, 0];
+    total.threads++;
+    total.wakeups += wakeups - before[0];
+    total.corePercent += (user + system - before[1] - before[2]) / CLOCK_TICKS_PER_SECOND / seconds * 100;
+    total.runUs += ((run || 0) - (before[3] || 0)) / 1000 / seconds;
+  }
+  return total;
+}
+
+async function costs(step, seconds, process, thread) {
+  const s = Math.max(1, Math.round(step.seconds(seconds) / 1000));
+  const said = await step.ask('wakes', [s, process, ...(thread ? [thread] : [])], s * 1000 + 30000);
+  return { said, ...threadCosts(said, s), seconds: s };
+}
+
+async function portalIdle(step) {
+  const before = await step.answers();
+  const cost = await costs(step, 60, 'aloop-portal');
+  if (cost.said.missing) step.notMeasured('aloop-portal does not run');
+  if (number(cost.said.pages) > 0) step.notMeasured('a page is open somewhere');
+  step.expect('wakeups in ' + cost.seconds + ' s with no page open', cost.wakeups, cost.wakeups === 0, 0);
+  step.expect('new xruns', (await step.answers()).xruns - before.xruns, (await step.answers()).xruns === before.xruns, 0);
+}
+
+async function display(step, most) {
+  const cost = await costs(step, 60, 'aloop', 'aloop-display');
+  if (!cost.threads) step.notMeasured('no display thread runs: plug in an HDMI screen or the Matrix Orbital');
+  const each = cost.wakeups / cost.seconds;
+  step.expect('wakeups a second of ' + cost.threads + ' display threads', Number(each.toFixed(1)), each <= most * cost.threads, 'at most ' + most + ' a thread');
+  step.note('CPU, us a second', Math.round(cost.runUs));
+}
+
+async function synthOn(step, rig) {
+  if (!rig.latest.synth.engaged) { await step.guarded(rig.shifted(SYNTH_BUTTON)); await step.wait(1200); }
+}
+
+async function hold(step, rig, notes, ms, level = QUIET_LEVEL) {
+  for (const note of notes) rig.send([0x91, note, level]);
+  await step.wait(ms);
+  for (const note of notes) rig.send([0x81, note, 0]);
+}
+
+async function loops(step, rig, count, level, played = LOOP_NOTES) {
+  for (const pad of INPUT_PADS) { await step.guarded(rig.press(pad)); await step.wait(300); }
+  await synthOn(step, rig);
+  for (const [loop, notes] of played.slice(0, count).entries()) {
+    const holding = hold(step, rig, notes, loop ? 1500 : 3500, level);
+    holding.catch(() => {});
+    await step.wait(300);
+    await step.guarded(rig.startLoop(loop));
+    await step.wait(loop ? 1940 : 3940);
+    await step.guarded(rig.finishLoop(loop));
+    await holding;
+    await step.wait(2500);
+  }
+  const s = await step.answers();
+  if (s.loopers.content !== 2 ** count - 1) throw new Error('the loops were not recorded: content ' + s.loopers.content);
+  return s;
+}
+
+async function chords(step, rig, ms) {
+  let k = 0;
+  for (const end = Date.now() + ms; Date.now() < end; k++) {
+    await hold(step, rig, CHORDS[k % CHORDS.length], Math.min(1200, ms));
+    await step.wait(Math.min(1500, ms));
+  }
+}
+
+function flat(step, before, after) {
+  for (const [what, read] of [['new xruns', (s) => s.xruns], ['new skipped frames', (s) => s.skipped_frames], ['late synth blocks', (s) => s.synth.late], ['times the sample pool ran out', (s) => s.pool.exhausted], ['USB recorder overruns', (s) => s.usb_rec_overruns], ['stream reopens', (s) => s.audio_device.stall_reopens]]) {
+    const more = read(after) - read(before);
+    step.expect(what, more, more === 0, 0);
+  }
+  step.note('silent USB gaps', after.round_trip_hold.silent_gaps - before.round_trip_hold.silent_gaps);
+  step.note('USB recording', after.usb_recording);
+  step.note('synth inline, probe p99.9 us, fallbacks', [after.synth.inline, after.synth.probe_p999_us, after.synth.inline_fallbacks].join(', '));
+  const played = after.knee.played_samples - before.knee.played_samples;
+  step.note('samples the old clamp would have clipped, %', (100 * (after.knee.master_would_clip - before.knee.master_would_clip) / Math.max(1, played)).toFixed(3));
+}
+
+async function tripBySound(step) {
+  const out = path.join(step.out, 'probes');
+  const probes = Math.max(4, Math.round(step.seconds(40) / 1000));
+  const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/scarlett-takes.cjs'), '--mode=probes', '--host=' + step.cfg.host, '--out=' + out, '--probe=' + probes]);
+  if (take.code === INPUT_NOT_QUIET) step.notMeasured((take.out.match(/something plays into the input[^\n]*/) || ['the input is not quiet'])[0]);
+  if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
+  if (take.code !== 0) throw new Error('the probe take failed: ' + take.out.trim().split('\n').pop());
+  const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/scarlett-analyze.py'), out]);
+  const read = JSON.parse(analysis.out);
+  if (read.capture_lost_audio) step.notMeasured('the recorder lost audio');
+  const trip = read.probe_latency_by_phase[0];
+  if (!trip || trip.n < read.probes_sent / 2) step.notMeasured('only ' + (trip ? trip.n : 0) + ' of ' + read.probes_sent + ' probes were heard over the noise' + (/INPUT NOT QUIET/.test(take.out) ? ', the input played' : ''));
+  step.note('probes heard', trip.n + ' of ' + read.probes_sent);
+  step.note('ALSA round trip, frames', (await step.answers()).alsa_roundtrip_samples);
+  return trip.median_ms;
+}
+
+async function trip(step) {
+  const ms = await tripBySound(step);
+  step.run.facts.tripMs = ms;
+  step.expect('round trip by sound, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
+}
+
+async function firstLoop(step) {
+  const rig = await step.rig({ quiet: false });
+  const errors = [];
+  const before = await step.answers();
+  for (const seconds of [1, 2, 0.73, 1, 2, 0.5]) {
+    const armed = hostMs();
+    await step.guarded(rig.startLoop(0));
+    await step.wait(seconds * 1000 - (hostMs() - armed));
+    const finished = hostMs();
+    await step.guarded(rig.finishLoop(0));
+    await step.wait(700);
+    const s = await step.answers();
+    errors.push(s.master_len_samples / 48 - (finished - armed));
+    step.note('arm lead, samples', s.sample_clock.arm_lead_samples);
+    await step.guarded(rig.clearOwn());
+    await step.wait(900);
+  }
+  const worst = Math.max(...errors.map(Math.abs));
+  const clamped = (await step.answers()).sample_clock.arm_leads_clamped - before.sample_clock.arm_leads_clamped;
+  step.expect('loop length minus the time between the presses, ms, worst of 6', Number(worst.toFixed(2)), worst <= step.cfg.pressMs, 'at most ' + step.cfg.pressMs + ' (sent over the network)');
+  step.expect('arm leads clamped', clamped, clamped === 0, 0);
+}
+
+async function displayPlaying(step) {
+  const rig = await step.rig({ quiet: false });
+  await loops(step, rig, 1);
+  await display(step, 14);
+}
+
+async function beatOnThePage(step, rig, page) {
+  const out = path.join(step.out, 'beat');
+  fs.mkdirSync(out, { recursive: true });
+  let capture;
+  try { capture = record(out); } catch (e) { step.note('beat on the page against the sound', 'NOT_MEASURED: ' + e.message); }
+  if (capture) rig.startedProcess(capture.pid);
+  let stopped = !capture;
+  const stop = async () => { if (!stopped) { stopped = true; await capture.stop({ host: step.cfg.host }); } };
+  step.onEnd(stop);
+  await synthOn(step, rig);
+  const armed = hostMs();
+  await step.guarded(rig.startLoop(0));
+  await step.wait(900);
+  const struck = hostMs();
+  rig.send([0x91, BLIP_NOTE, 60]);
+  await step.wait(120);
+  rig.send([0x81, BLIP_NOTE, 0]);
+  await step.wait(1000);
+  await step.guarded(rig.finishLoop(0));
+  await step.wait(1500);
+  if (!capture) return;
+  const loopMs = (await step.answers()).master_len_samples / 48;
+  const from = hostMs();
+  await step.wait(Math.max(step.seconds(40), 4 * loopMs));
+  await stop();
+  const { onsets, lostAudio } = onsetsInTake(out, noteHz(BLIP_NOTE));
+  const heard = onsets.filter((t) => t > from);
+  const wanted = Math.floor((hostMs() - from) / loopMs);
+  if (lostAudio || heard.length < wanted / 2) { step.note('beat on the page against the sound', 'NOT_MEASURED: ' + (lostAudio ? 'the recorder lost audio' : heard.length + ' of about ' + wanted + ' turns were heard')); return; }
+  const errors = heard.map((t) => {
+    const shown = page.phraseBeatAt(t);
+    if (!shown) return NaN;
+    const beatMs = 60000 / shown.bpm;
+    const turn = shown.beats * beatMs;
+    const off = shown.beat * beatMs - (struck - armed);
+    return off - Math.round(off / turn) * turn;
+  }).filter(Number.isFinite);
+  if (!errors.length) { step.note('beat on the page against the sound', 'NOT_MEASURED: the page showed no phrase'); return; }
+  const middle = quantile(errors, 0.5);
+  const spread = quantile(errors, 0.95) - quantile(errors, 0.05);
+  step.expect('beat on the page against the sound, ms, median of ' + errors.length, Number(middle.toFixed(1)), Math.abs(middle) <= step.cfg.beatMs, 'within ' + step.cfg.beatMs + ' (the press and the note are sent over the network)');
+  step.expect('its spread, 5 to 95 %, ms', Number(spread.toFixed(1)), spread <= step.cfg.beatSpreadMs, 'at most ' + step.cfg.beatSpreadMs);
+}
+
+async function portalPage(step) {
+  const rig = await step.rig({ quiet: false });
+  const page = await step.guarded(openPage(step.cfg.host));
+  step.onEnd(() => page.close());
+  const loud = await step.guarded(rig.quietInput()).then(() => null, (e) => { if (e.exitCode !== INPUT_NOT_QUIET) throw e; return e.message; });
+  if (loud) step.note('beat on the page against the sound', 'NOT_MEASURED: ' + loud);
+  else {
+    await beatOnThePage(step, rig, page);
+    await step.guarded(rig.clearOwn());
+    await step.wait(1500);
+  }
+  await loops(step, rig, 4);
+  const before = await step.answers();
+  const playing = chords(step, rig, step.seconds(PAGE_MINUTES * 60));
+  playing.catch(() => {});
+  const cost = await costs(step, PAGE_MINUTES * 60 - 5, 'aloop-portal');
+  await playing;
+  step.run.facts.playedMinutes = PAGE_MINUTES;
+  if (page.closed || !page.messages) step.notMeasured('the page lost its connection');
+  step.expect('aloop-portal with one visible page, % of a core', Number(cost.corePercent.toFixed(2)), cost.corePercent < 2, 'under 2');
+  step.note('wakeups a second', Number((cost.wakeups / cost.seconds).toFixed(1)));
+  step.expect('output latency told to the page, us, least', page.latencyUs.least, page.latencyUs.least > 0, 'never 0');
+  flat(step, before, await step.answers());
+}
+
+async function hour(step) {
+  const rig = await step.rig({ quiet: false });
+  await loops(step, rig, 4);
+  const before = await step.answers();
+  const minutes = HOUR_MINUTES - (step.run.facts.playedMinutes || 0);
+  const trips = [];
+  const logging = (async () => { while (!step.over) { trips.push(rig.latest.alsa_roundtrip_samples); await step.wait(1000); } })();
+  logging.catch(() => {});
+  await chords(step, rig, step.seconds(minutes * 60));
+  flat(step, before, await step.answers());
+  step.note('minutes played', minutes);
+  step.note('ALSA round trip, frames, least, median, most', [0, 0.5, 1].map((q) => quantile(trips, q)).join(', '));
+  step.note('loudest input meanwhile', rig.loudestInput);
+}
+
+async function tripAfter(step) {
+  const ms = await tripBySound(step);
+  step.expect('round trip by sound after the play, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
+  if (step.run.facts.tripMs) step.expect('creep, ms', Number((ms - step.run.facts.tripMs).toFixed(2)), Math.abs(ms - step.run.facts.tripMs) <= step.cfg.creepMs, 'within ' + step.cfg.creepMs);
+}
+
+function boardSeconds(lines) {
+  const read = (word) => (word === '-' || word === undefined ? null : Number(word));
+  const rows = lines.map((line) => line.split(' ')).map(([at, milliC, khz, throttled, core1, core3]) => ({ at: Number(at), tempC: read(milliC) === null ? null : read(milliC) / 1000, mhz: read(khz) === null ? null : read(khz) / 1000, throttled: throttled === '-' ? null : throttled, ticks: [read(core1), read(core3)] }));
+  return rows.slice(1).map((row, k) => {
+    const seconds = row.at - rows[k].at;
+    const busy = row.ticks.map((t, n) => (t === null || rows[k].ticks[n] === null || t < rows[k].ticks[n] || !(seconds > 0) ? null : (t - rows[k].ticks[n]) / CLOCK_TICKS_PER_SECOND / seconds * 100));
+    return { ...row, core1: busy[0], core3: busy[1] };
+  });
+}
+
+const COUNTED = { xruns: (s) => s.xruns, gaps: (s) => s.round_trip_hold && s.round_trip_hold.silent_gaps, late: (s) => s.synth.late, shed: (s) => s.synth.shed };
+const HEAT_ROWS = [
+  ['core 1 busy, %', 'core1', 1], ['core 3 busy, %', 'core3', 1], ['temperature, C', 'tempC', 1], ['ARM clock the kernel set, MHz', 'mhz', 0, 'low'], ['ARM clock measured, MHz', 'measuredMhz', 0, 'low'],
+  ['new xruns a second', 'xruns', 0], ['new silent USB gaps a second', 'gaps', 0], ['new late synth blocks a second', 'late', 0], ['new voices shed a second', 'shed', 0], ['synth voices', 'voices', 0], ['loudest master', 'master', 3],
+];
+
+async function heatPhase(step, name, seconds) {
+  const wanted = Math.max(3, Math.round(step.seconds(seconds) / 1000));
+  const samples = [];
+  const measured = [];
+  const flags = [];
+  if (step.run.facts.helpers) {
+    let helperPid = null;
+    step.onEnd(() => step.run.shell.kill(helperPid));
+    step.run.shell.helper('power-sampler', [String(wanted), '1', '--json'], (line) => {
+      if (line.startsWith('PID ')) { helperPid = Number(line.slice(4)); return; }
+      if (!line.trim().startsWith('{')) return;
+      const said = JSON.parse(line);
+      measured.push(said.arm_mhz);
+      flags.push(said.throttled);
+    }, (wanted + 30) * 1000).catch(() => {});
+  }
+  const file = await step.guarded(step.run.shell.start('heat', [wanted]));
+  step.onEnd(() => step.run.shell.forget(file));
+  let last = await step.answers();
+  const first = last;
+  for (let k = 0; k < wanted; k++) {
+    await step.wait(1000);
+    const s = await step.status();
+    if (!s) { samples.push({}); continue; }
+    const row = { voices: s.synth.voices, master: s.audio_peak && s.audio_peak.master };
+    for (const [key, read] of Object.entries(COUNTED)) row[key] = Number.isFinite(read(s)) && Number.isFinite(read(last)) ? read(s) - read(last) : null;
+    samples.push(row);
+    last = s;
+    if (row.master >= LOUDEST_MASTER) step.notMeasured('the output reached ' + row.master + ', louder than the ' + LOUDEST_MASTER + ' allowed');
+  }
+  let said = {};
+  for (let k = 0; k < 10 && !said.done; k++) { await step.wait(500); said = await step.guarded(step.run.shell.read(file)).catch((e) => { if (step.over) throw e; return {}; }); }
+  await step.run.shell.forget(file);
+  const board = boardSeconds((said.all && said.all.s) || []);
+  const values = (key) => (key === 'measuredMhz' ? measured : [...board, ...samples].map((r) => r[key])).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const words = [...board.map((r) => r.throttled), ...flags].filter((w) => typeof w === 'string').map((w) => parseInt(w, 16));
+  return { name, values, throttled: words.length ? '0x' + words.reduce((a, b) => (a | b) >>> 0, 0).toString(16) : null, gap: last.round_trip_hold && last.round_trip_hold.silent_gaps > first.round_trip_hold.silent_gaps ? last.round_trip_hold.last_gap : null };
+}
+
+function heatTable(phases) {
+  const table = [['read', ...phases.flatMap((p) => [p.name + ' median', '95th', 'worst'])]];
+  for (const [what, key, digits, low] of HEAT_ROWS) {
+    table.push([what, ...phases.flatMap((p) => {
+      const v = p.values(key);
+      if (!v.length) return ['NOT MEASURED', '', ''];
+      return [0.5, low ? 0.05 : 0.95, low ? 0 : 1].map((q) => quantile(v, q).toFixed(digits));
+    })]);
+  }
+  table.push(['throttled word, all bits seen', ...phases.flatMap((p) => ['', '', p.throttled || 'NOT MEASURED'])]);
+  const widths = table[0].map((_, k) => Math.max(...table.map((row) => row[k].length)));
+  return table.map((row) => row.map((c, k) => (k ? c.padStart(widths[k]) : c.padEnd(widths[k]))).join('  ')).join('\n');
+}
+
+async function peakAfter(step, what) {
+  let peak = 0;
+  for (let k = 0; k < PEAK_LOOKS; k++) {
+    await step.wait(200);
+    const s = await step.status();
+    peak = Math.max(peak, (s && s.audio_peak && s.audio_peak.master) || 0);
+    if (peak >= LOUDEST_MASTER) step.notMeasured('the output reached ' + peak + ' after ' + what + ', louder than the ' + LOUDEST_MASTER + ' allowed');
+  }
+  step.run.say('  loudest master after ' + what + ': ' + peak.toFixed(3));
+}
+
+async function loadHeat(step) {
+  if (step.cfg.helpers) { await helpers(step); step.run.facts.helpers = true; }
+  const phases = [];
+  const table = () => { if (phases.length) step.run.say(heatTable(phases)); };
+  step.onEnd(table);
+  phases.push(await heatPhase(step, 'idle', IDLE_SECONDS));
+  const rig = await step.rig({ quiet: false });
+  await step.guarded(rig.rememberStation());
+  await synthOn(step, rig);
+  await step.guarded(rig.turnSynth({ CUTOFF: DARK_CUTOFF }));
+  await loops(step, rig, 4, LOAD_LEVEL, ONE_NOTE_IN_THE_LOOPS);
+  await peakAfter(step, 'four loops');
+  for (const move of STATIONS_UP) {
+    await step.guarded(rig.raiseStations([move]));
+    await peakAfter(step, 'the dials of page ' + move.page);
+  }
+  let letGo = false;
+  const playing = (async () => { while (!letGo) await hold(step, rig, LOAD_NOTES, SAME_NOTES_MS, LOAD_LEVEL); })();
+  playing.catch(() => {});
+  await step.wait(1500);
+  phases.push(await heatPhase(step, 'load', LOAD_SECONDS));
+  letGo = true;
+  await playing;
+  step.note('loudest input meanwhile', rig.loudestInput);
+  if (await step.guarded(rig.giveBack())) throw new Error('not everything was put back');
+  step.expect('loops, notes, inputs, synth and station dials', 'read back', true, 'as they were');
+  phases.push(await heatPhase(step, 'after', IDLE_SECONDS));
+  const all = (key) => phases.reduce((sum, p) => sum + p.values(key).reduce((a, b) => a + b, 0), 0);
+  for (const [what, key] of [['new xruns', 'xruns'], ['late synth blocks', 'late']]) step.expect(what, all(key), all(key) === 0, 0);
+  for (const p of phases) {
+    for (const [what, key, digits] of HEAT_ROWS) { const v = p.values(key); step.note(p.name + ': ' + what + ', median, worst', v.length ? quantile(v, 0.5).toFixed(digits) + ', ' + quantile(v, /clock/.test(what) ? 0 : 1).toFixed(digits) : 'NOT MEASURED'); }
+    step.note(p.name + ': throttled word', p.throttled || 'NOT MEASURED');
+    if (p.gap) step.note(p.name + ': last silent gap', p.gap);
+  }
+  step.note('filter dials, KEYS, NOISE, DUB reverb and delay', 'filter and KEYS at rest, NOISE at ' + NOISE_STAYS_QUIET + ', DRIVE at ' + DRIVE_RUNS_QUIETLY + ', CLOUD FEED at ' + GRAINS_DO_NOT_GROW + ', BUILD TAIL at ' + TAIL_DOES_NOT_PILE_UP + ', reverb and delay at ' + ECHO_DOES_NOT_GROW);
+}
+
+async function helpers(step) {
+  const { said } = await identity(step);
+  if (!step.cfg.helpers || !['power-sampler', 'pmu-blocks'].every((f) => fs.existsSync(path.join(step.cfg.helpers, f)))) step.notMeasured('--helpers names no directory with power-sampler and pmu-blocks (artifact pi-lane-helpers)');
+  step.onEnd(() => step.run.shell.ask('helpers_gone'));
+  await step.guarded(step.run.shell.install(step.cfg.helpers));
+  return number(said.pid);
+}
+
+async function blocks(step, pid) {
+  const seconds = Math.max(1, Math.round(step.seconds(PMU_SECONDS) / 1000));
+  const lines = { audio: [], synth: [], power: [] };
+  const into = (list) => (line) => { if (line.trim().startsWith('{')) list.push(JSON.parse(line)); };
+  const limit = (seconds + 60) * 1000;
+  const pmu = (core) => ['--pid=' + pid, '--seconds=' + seconds, '--rate=48000', '--block=64', '--json', '--report-every=60', '--core=' + core];
+  await step.guarded(Promise.all([
+    step.run.shell.helper('pmu-blocks', pmu(1), into(lines.audio), limit),
+    step.run.shell.helper('pmu-blocks', pmu(3), into(lines.synth), limit),
+    step.run.shell.helper('power-sampler', [String(seconds), '1', '--json'], into(lines.power), limit),
+  ]));
+  const mhz = lines.power.map((p) => p.arm_mhz).filter(Number.isFinite);
+  const summary = (list) => list.find((r) => r.mode && r.mode !== 'none');
+  if (!summary(lines.audio) || !mhz.length) step.notMeasured('the counters gave nothing');
+  return { audio: summary(lines.audio), synth: summary(lines.synth), mhz: mhz.reduce((a, b) => a + b, 0) / mhz.length };
+}
+
+async function whilePlaying(step, measure) {
+  const rig = await step.rig({ quiet: false });
+  await loops(step, rig, 4);
+  const playing = chords(step, rig, step.seconds(PMU_SECONDS * 3));
+  playing.catch(() => {});
+  return measure();
+}
+
+async function cycles(step) {
+  const pid = await helpers(step);
+  await whilePlaying(step, async () => {
+    const usual = await blocks(step, pid);
+    step.expect('audio blocks a second', usual.audio.blocks_per_s, Math.abs(usual.audio.blocks_per_s / BLOCKS_PER_SECOND - 1) <= 0.05, '750 within 5 %');
+    step.note('cycles a block, mean and p99', usual.audio.cycles.mean + ', ' + usual.audio.cycles.p99);
+    step.expect('instructions a cycle, audio', Number((usual.audio.instructions.mean / usual.audio.cycles.mean).toFixed(2)), usual.audio.instructions.mean / usual.audio.cycles.mean >= 0.7, 'at least 0.7');
+    if (usual.synth) step.note('instructions a cycle, synth', Number((usual.synth.instructions.mean / usual.synth.cycles.mean).toFixed(2)));
+    const governor = await step.guarded(step.run.shell.governor());
+    const backBy = Math.ceil(step.seconds(PMU_SECONDS) / 1000) + 120;
+    await step.guarded(step.run.shell.start('governor_later', [backBy, governor]));
+    step.onEnd(async () => { if (await step.run.shell.setGovernor(governor) !== governor) throw new Error('the governor is not ' + governor + ' again'); });
+    await step.guarded(step.run.shell.setGovernor('powersave'));
+    const slow = await blocks(step, pid);
+    step.expect('red check: MHz on powersave', Math.round(slow.mhz), slow.mhz < usual.mhz * 0.9, 'well under ' + Math.round(usual.mhz));
+    step.expect('red check: cycles a second on powersave', Math.round(slow.audio.cycles_per_s), slow.audio.cycles_per_s < usual.audio.cycles_per_s, 'under ' + Math.round(usual.audio.cycles_per_s));
+  });
+}
+
+async function wifi(step) {
+  const before = await step.ask('wifi');
+  if (number(before.stations) > 0) step.notMeasured('something is joined to the Wi-Fi of the MC-420');
+  const rig = await step.rig({ quiet: false });
+  const first = await loops(step, rig, 1);
+  if (first.link.peers > 0) step.notMeasured('a Link peer is present');
+  if (!first.midi_clock.outputs) step.notMeasured('no clock output: the KO is not plugged in');
+  const perSecond = first.link.bpm * 24 / 60;
+  const steady = async (what, seconds) => {
+    const a = await step.answers();
+    const at = hostMs();
+    await step.wait(Math.max(3000, step.seconds(seconds)));
+    const b = await step.answers();
+    const rate = (b.midi_clock.ticks - a.midi_clock.ticks) / ((hostMs() - at) / 1000);
+    step.expect('clock pulses a second, ' + what, Number(rate.toFixed(1)), Math.abs(rate / perSecond - 1) <= 0.05, perSecond.toFixed(1) + ' within 5 %');
+    step.expect('clock restarts, ' + what, b.midi_clock.restarts - a.midi_clock.restarts, b.midi_clock.restarts === a.midi_clock.restarts, 0);
+  };
+  await steady('Wi-Fi ' + (before.role || 'state unknown'), 20);
+  const asked = hostMs();
+  await step.ask('wifi_wake');
+  const waking = steady('while Wi-Fi comes up', 20);
+  waking.catch(() => {});
+  let now = before;
+  while (now.type !== 'AP' && hostMs() - asked < 60000) { await step.wait(500); now = await step.ask('wifi'); }
+  step.expect('access point up after, s', Number(((hostMs() - asked) / 1000).toFixed(1)), now.type === 'AP', 'type AP within 60');
+  await waking;
+  const dropped = step.detached('wifi_drop', [10], 40000);
+  dropped.catch(() => {});
+  await steady('while Wi-Fi is down for 10 s', 20);
+  await dropped;
+  step.note('Wi-Fi afterwards', 'left on: net-idle turns it off after five idle minutes');
+}
+
+async function crash(step) {
+  const rig = await step.rig({ quiet: false });
+  const before = await loops(step, rig, 3);
+  const said = await step.detached('signal_aloop', ['KILL'], 60000);
+  const after = await step.answers();
+  await step.wait(1000);
+  step.expect('a new aloop', said.pidAfter, said.pidAfter && said.pidAfter !== said.pidBefore, 'another pid');
+  const back = number(said.audioAt) - number(said.from);
+  step.expect('sound back after kill -9, s', Number(back.toFixed(2)), back > 0 && back <= 1.5, 'at most 1.5');
+  const now = await step.answers();
+  step.expect('loops that came back', now.pool.loops_returned, now.pool.loops_returned === 3, 3);
+  step.expect('places that hold a loop', now.loopers.content, now.loopers.content === before.loopers.content, before.loopers.content);
+  step.expect('loops that play', now.loopers.play, now.loopers.play === before.loopers.play, before.loopers.play);
+  step.expect('length of the first loop', now.master_len_samples, Math.abs(now.master_len_samples - before.master_len_samples) < 1, before.master_len_samples);
+  step.note('build after the crash', after.build.commit);
+}
+
+async function hung(step) {
+  const said = await step.detached('signal_aloop', ['STOP'], 60000);
+  step.expect('a new aloop', said.pidAfter, said.pidAfter && said.pidAfter !== said.pidBefore, 'another pid');
+  const back = number(said.pidAt) - number(said.from);
+  step.expect('replaced after kill -STOP, s', Number(back.toFixed(2)), back > 0 && back <= 5, 'at most 5');
+  await step.answers();
+}
+
+async function serviceStop(step) {
+  const said = await step.detached('service_stop', [18], 90000);
+  const up = number(said.stillUp) - number(said.from);
+  step.expect('board still up after, s', Number(up.toFixed(1)), up >= 17, 'no reset');
+  step.expect('aloop processes while stopped', number(said.running), number(said.running) === 0, 0);
+  step.expect('/dev/shm/aloop-pool files', number(said.pool), number(said.pool) === 0, 0);
+  await step.answers();
+}
+
+async function replug(step) {
+  const before = await step.answers();
+  const pid = (await step.ask('identity')).pid;
+  const card = before.instrument_playback;
+  if (!card) step.notMeasured('the status names no instrument');
+  const said = await step.detached('replug', [3, card], 30000);
+  if (said.missing) step.notMeasured('the instrument ' + card + ' is not a USB card');
+  let after = before;
+  for (const end = Date.now() + 20000; Date.now() < end && !(after.instrument_playback === card && after.audio_device.stall_reopens > before.audio_device.stall_reopens);) { await step.wait(200); after = await step.answers(); }
+  step.expect('instrument again', after.instrument_playback, after.instrument_playback === card, card);
+  step.expect('stream reopens', after.audio_device.stall_reopens - before.audio_device.stall_reopens, after.audio_device.stall_reopens > before.audio_device.stall_reopens, 'at least 1');
+  step.expect('same aloop', (await step.ask('identity')).pid, (await step.ask('identity')).pid === pid, pid);
+  step.note('ALSA round trip, frames, before and after', before.alsa_roundtrip_samples + ', ' + after.alsa_roundtrip_samples);
+}
+
+async function boots(step) {
+  for (let n = 1; n <= step.cfg.boots; n++) {
+    const asked = hostMs();
+    const sent = await step.command(process.execPath, [path.join(REPO, 'image/aloop-reboot.js'), '--host', step.cfg.host], { PI_TOKEN: step.run.token });
+    if (sent.code !== 0) throw new Error('the restart could not be sent');
+    let now = null;
+    let went = false;
+    while (!(now && now.sample_clock.audio_samples / 48 < hostMs() - asked)) {
+      if (hostMs() - asked > (went ? 180000 : 30000)) throw new Error(went ? 'the MC-420 did not come back in 180 s' : 'the MC-420 did not restart');
+      now = await step.status();
+      went = went || !now;
+      await step.wait(100);
+    }
+    const back = (hostMs() - asked) / 1000;
+    step.expect('boot ' + n + ': sound back, s after the request', Number(back.toFixed(1)), back <= 60, 'at most 60');
+    step.run.shell.close();
+    await step.wait(step.seconds(20));
+    await step.guarded(step.run.refreshToken());
+    const { said, s } = await identity(step);
+    judgeStart(step, said);
+    step.expect('capture xruns since the start', s.xruns_capture, s.xruns_capture === 0, 0);
+    step.expect('stream reopens since the start', s.audio_device.stall_reopens, s.audio_device.stall_reopens === 0, 0);
+    step.note('ALSA round trip, frames, and re-primes', s.alsa_roundtrip_samples + ', ' + s.audio_device.reprimes);
+  }
+}
+
+const fixed = (minutes) => () => minutes;
+const step = (id, item, kind, minutes, what, run, extra = {}) => ({ id, item, kind, what, run, minutes: fixed(minutes), limit: fixed(minutes * 1.5 + 2), ...extra });
+
+const STEPS = [
+  step('build', 20, 'read', 1, 'The status names the commit of the binary that runs', build),
+  step('start', 18, 'read', 1, 'Kernel, prebuilt root, first audio block, firmware, services', start),
+  step('devices', 18, 'read', 1, 'USB sound, USB MIDI, Wi-Fi, Bluetooth and graphics are there', devices),
+  step('irq', 15, 'read', 1, 'USB interrupt threads at 90, off the audio cores', irq),
+  step('firewall', 15, 'read', 1, 'Rules against SSH and reboot over Wi-Fi are loaded, a token exists', firewall),
+  step('portal-idle', 16, 'read', 1, 'No wakeup of the page server with no page open', portalIdle),
+  step('display-still', 17, 'read', 1, 'Wakeups of the display threads with nothing playing', (s) => display(s, 3)),
+  step('trip', 19, 'play', 1, 'Round trip by sound, before any loop', trip),
+  step('page', 16, 'play', 12, 'A page open for ten minutes of play, and its beat against the sound', portalPage),
+  step('first-loop', 19, 'play', 1, 'First loops start and end at the presses', firstLoop),
+  step('display-playing', 17, 'play', 2, 'Wakeups of the display threads with a loop playing', displayPlaying),
+  step('wifi', 19, 'play', 3, 'KO clock with Wi-Fi off, coming up and dropping', wifi),
+  step('cycles', 20, 'play', 4, 'Cycles and instructions a block, with the powersave red check', cycles),
+  step('hour', 19, 'play', 51, 'Four quiet loops and chords up to an hour of play', hour),
+  step('trip-after', 19, 'play', 1, 'Round trip by sound after the hour', tripAfter),
+  step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
+  step('crash', 15, 'aloop', 1, 'kill -9 with three loops playing: sound and loops come back', crash, { silent: '1 s' }),
+  step('hung', 15, 'aloop', 1, 'kill -STOP: the health check replaces aloop', hung, { silent: '5 s' }),
+  step('replug', 19, 'aloop', 1, 'The sound card is switched off for 3 s and comes back', replug, { silent: '5 s' }),
+  step('service-stop', 15, 'aloop', 1, 'rc-service aloop stop for 18 s resets nothing and empties the pool', serviceStop, { silent: '20 s' }),
+  step('boot', 18, 'board', 2, 'The board restarts: times, root, no xrun at the start', boots, { silent: '45 s each', minutes: (cfg) => 2 * cfg.boots, limit: (cfg) => 5 * cfg.boots + 1 }),
+];
+
+const NEEDS_THE_USER = [
+  '16: a phone joins ticker and gets the welcome page by itself; its page keeps the beat; Wi-Fi stays on while it is joined',
+  '15: from that phone or a laptop on ticker, SSH and the reboot are refused and tcp/9401 asks for the token (firewall only reads the rules)',
+  '17: an HDMI screen or the Matrix Orbital plugged in, then display-still and display-playing; a light sensor on the glass for the beat itself; five replugs while it plays',
+  '19: kit rolls at full level (loud), and the soft-knee counter during a loud set',
+  '19: a second Link device for the delay of a phase set',
+  '15: the network cable pulled while the board starts (restart after about 115 s)',
+  '19: before trip-after, the EP-40 turned down: our clock starts its pattern and it plays into the input',
+];
+
+const LEFT_OUT = [
+  '15: a forced soft lockup: no kernel fragment of ours builds test_lockup, so nothing can force one without another kernel',
+  '15, 18: temperature over 20 minutes, boot without the prebuilt root: measured on 2026-12-23 (docs/measurements-archive.md)',
+  '20: pi-lane once --print: its jam piles up 20 loud loops and leaves the dials moved; cycles reads the same counters and does the red check',
+  '20: the poller holds REBOOT while the lock is held: test host-tests, tools/netboot/check-reboot-waits.cjs',
+  'never: bootloader flash, Prime test, matrix_orbital_baud, joining the Wi-Fi of the MC-420 from the lab computer',
+];
+
+module.exports = { STEPS, NEEDS_THE_USER, LEFT_OUT, threadCosts, expandCores };

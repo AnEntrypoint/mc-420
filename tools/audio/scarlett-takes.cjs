@@ -10,17 +10,15 @@ const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v === undefined ? '1' : v];
 }));
 if (!opts.out || !['clicks', 'probes', 'radio'].includes(opts.mode)) {
-  console.error('usage: node tools/audio/scarlett-takes.cjs --out=<dir> --mode=clicks|probes|radio [--host=192.168.137.132] [--level=45] [--probe=40] [--rounds=8] [--radio-off="<command that takes the seconds>"] [--seconds=5,30]');
+  console.error('usage: node tools/audio/scarlett-takes.cjs --out=<dir> --mode=clicks|probes|radio [--host=192.168.137.132] [--level=40] [--probe=40] [--rounds=8] [--radio-off="<command that takes the seconds>"] [--seconds=5,30]');
   process.exit(2);
 }
 const host = opts.host || '192.168.137.132';
 const out = path.resolve(opts.out);
-const level = Number(opts.level || 45);
+const level = Number(opts.level || 40);
 const rounds = Number(opts.rounds || 8);
 const PROBE_NOTE = 97;
-const SYNTH_CONTOUR_CC = 57;
-const SYNTH_SPACE_CC = 53;
-const CHORDS = [[48, 55, 64], [52, 59], [60, 67], [57, 69]];
+const LOOP_NOTES = [[48, 55], [64], [60], [67]];
 const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
 
 (async () => {
@@ -29,6 +27,8 @@ const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
   const tele = fs.openSync(path.join(out, 'tele.jsonl'), 'w');
   const mark = (tag, extra) => fs.writeSync(events, JSON.stringify({ t: Date.now(), tag, ...extra }) + '\n');
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => { mark('hands', { n }); console.log('SOMEBODY PLAYS (' + n + ')'); } });
+  if (opts.mode !== 'radio') await rig.quietInput().catch(async (e) => { await rig.giveBack(); throw e; });
+  const masterClipsBefore = rig.latest.knee ? rig.latest.knee.master_would_clip : 0;
   const capture = record(out, opts.target);
   rig.startedProcess(capture.pid);
   const logging = setInterval(() => fs.writeSync(tele, JSON.stringify({ t: Date.now(), j: JSON.stringify(rig.latest) }) + '\n'), 500);
@@ -42,7 +42,7 @@ const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
   const act = async (tag, press) => { mark(tag); await press(); };
   const rest = (ms) => sleep(ms + Math.random() * 500);
   const probes = async (seconds) => {
-    for (let n = 0; n < 64; n++) { rig.send([0xb0, SYNTH_CONTOUR_CC, 0]); rig.send([0xb0, SYNTH_SPACE_CC, 0]); await sleep(15); }
+    await rig.pluckSynth();
     for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
       mark('probe', { phase: 0 });
       rig.send([0x91, PROBE_NOTE, Number(opts['probe-level'] || 60)]);
@@ -59,7 +59,7 @@ const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
     if (opts.mode === 'clicks') {
       for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
       await synthOn();
-      for (const [loop, chord] of CHORDS.entries()) {
+      for (const [loop, chord] of LOOP_NOTES.entries()) {
         for (const key of chord) rig.send([0x91, key, level]);
         await sleep(700);
         await rig.startLoop(loop);
@@ -127,8 +127,11 @@ const radioOffSeconds = (opts.seconds || '5,30').split(',').map(Number);
   await show('end').catch(() => {});
   clearInterval(logging);
   await capture.stop({ host, mode: opts.mode, level });
+  console.log(rig.inputDuringTake());
+  const clips = rig.latest.knee ? rig.latest.knee.master_would_clip - masterClipsBefore : 0;
+  if (clips > 0) console.log('TOO LOUD: ' + clips + ' samples would have clipped');
   if (failure) console.log('STOPPED: ' + failure.message);
   const unlike = await rig.giveBack();
   console.log('SESSION_DONE ' + out + ' ' + ((Date.now() - capture.capStart) / 1000).toFixed(1) + ' s');
   process.exit(failure || unlike ? 1 : 0);
-})().catch((e) => { console.error('SESSION_FAIL ' + e.message); process.exit(1); });
+})().catch((e) => { console.error('SESSION_FAIL ' + e.message); process.exit(e.exitCode || 1); });
