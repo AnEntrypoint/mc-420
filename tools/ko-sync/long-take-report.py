@@ -22,7 +22,7 @@ def need(ok, what):
 
 
 def seen(event):
-    return next((r for r in polls if r['t'] >= at[event]), polls[-1]) if event in at else None
+    return [r for r in polls if r['t'] <= at[event]][-1] if event in at else None
 
 
 closed, twice, later, cleared, after = (seen(e) for e in ('closed_itself', 'played_twice', 'later_take', 'cleared', 'next_first_loop'))

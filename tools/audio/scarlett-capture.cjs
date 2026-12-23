@@ -7,7 +7,8 @@ const FRAME_BYTES = 8;
 const WAV_HEADER_BYTES = 44;
 const CLOCK_SLOT_MS = 5000;
 const CLOCK_POLL_MS = 4;
-const PIECE_FRAMES = 256;
+const PIECE_FRAMES = 2048;
+const PROC = process.env.RECORDER_PROC || '/proc/asound';
 const pwEnv = { ...process.env };
 if (!fs.existsSync(path.join(pwEnv.XDG_RUNTIME_DIR || '', 'pipewire-0'))) pwEnv.XDG_RUNTIME_DIR = '/run/user/' + process.getuid();
 
@@ -37,6 +38,25 @@ function scarlettSource(target) {
   return hit;
 }
 
+function cardStatusFile() {
+  try {
+    const line = fs.readFileSync(path.join(PROC, 'cards'), 'utf8').split('\n').find((l) => /Scarlett/.test(l) && /^\s*\d+ \[/.test(l));
+    const file = path.join(PROC, 'card' + Number(line.trim().split(' ')[0]), 'pcm0c', 'sub0', 'status');
+    fs.accessSync(file);
+    return file;
+  } catch { return null; }
+}
+
+const epochMinusMonotonicMs = () => performance.timeOrigin + performance.now() - Number(process.hrtime.bigint()) / 1e6;
+
+function cardCounter(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const read = (name) => (text.match(new RegExp('^' + name + '\\s*:\\s*([\\d.]+)', 'm')) || [])[1];
+  if (!/RUNNING/.test(text)) return null;
+  const t = Number(read('tstamp')) * 1000 + epochMinusMonotonicMs();
+  return { t, zero: t - Number(read('hw_ptr')) / RATE * 1000, taken: Number(read('appl_ptr')), started: read('trigger_time') };
+}
+
 function record(out, target) {
   const source = scarlettSource(target);
   const captureFile = fs.openSync(path.join(out, 'cap.wav'), 'w+');
@@ -46,16 +66,32 @@ function record(out, target) {
   const capStart = Date.now();
   const captureClock = [];
   let captured = 0;
+  const slotOf = (t) => Math.floor((t - capStart) / CLOCK_SLOT_MS);
+  const statusFile = cardStatusFile();
+  const starts = new Set();
+  const byArrival = (size) => {
+    const t = performance.timeOrigin + performance.now();
+    return { t, zero: t - (size / FRAME_BYTES / RATE) * 1000, before: 0 };
+  };
+  const byCounter = (size) => {
+    const c = cardCounter(statusFile);
+    if (c) starts.add(c.started);
+    return c && { t: c.t, zero: c.zero, before: c.taken - size / FRAME_BYTES };
+  };
   const readClock = setInterval(() => {
     const size = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
-    if (size <= captured) return;
+    if (size <= captured && !statusFile) return;
+    if (size <= 0) return;
     captured = size;
-    const t = performance.timeOrigin + performance.now();
-    const origin = t - (captured / FRAME_BYTES / RATE) * 1000;
-    const slot = Math.floor((t - capStart) / CLOCK_SLOT_MS);
+    const now = statusFile ? byCounter(size) : byArrival(size);
+    if (!now) return;
     const last = captureClock[captureClock.length - 1];
-    if (!last || last.slot !== slot) captureClock.push({ slot, t, origin });
-    else if (origin < last.origin) Object.assign(last, { t, origin });
+    if (!last || last.slot !== slotOf(now.t)) captureClock.push({ slot: slotOf(now.t), ...now });
+    else {
+      last.t = now.t;
+      last.zero = Math.min(last.zero, now.zero);
+      last.before = Math.min(last.before, now.before);
+    }
   }, CLOCK_POLL_MS);
   const stop = async (meta) => {
     recorder.kill('SIGINT');
@@ -64,7 +100,7 @@ function record(out, target) {
     const recorded = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
     fs.writeSync(captureFile, wavHeader(recorded - (recorded % FRAME_BYTES)), 0, WAV_HEADER_BYTES, 0);
     fs.closeSync(captureFile);
-    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, captureClock, ...meta }));
+    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, timedBy: statusFile ? 'the counter of the sound card' : 'the arrival of the sound, which may be held back 10 ms and more', overruns: Math.max(0, starts.size - 1), captureClock: captureClock.map(({ slot, t, zero, before }) => ({ slot, t, origin: zero + before / RATE * 1000 })), ...meta }));
   };
   return { pid: recorder.pid, capStart, stop };
 }

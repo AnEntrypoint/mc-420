@@ -100,7 +100,9 @@ if rows:
 out = {
     'seconds': round(len(x) / sr, 1),
     'capture_clock_spread_ms': round(capture_clock_spread, 2),
-    'capture_lost_audio': capture_clock_spread > 3.0,
+    'capture_lost_audio': capture_clock_spread > 3.0 or bool(losses) or meta.get('overruns', 0) > 0,
+    'capture_overruns': meta.get('overruns'),
+    'timed_by': meta.get('timedBy', 'the arrival of the sound, which may be held back 10 ms and more'),
     'capture_lost_buffers_ms': [round(float(s), 2) for s in lost_buffers if s],
     'probe_latency_by_phase': phases,
     'probes_sent': len(probes),

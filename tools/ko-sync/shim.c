@@ -1214,6 +1214,11 @@ snd_pcm_sframes_t snd_pcm_writei(snd_pcm_t *p, const void *data, snd_pcm_uframes
     if (a < 0) return a;
     const int32_t *x = data;
     if (!p->running) start_together(p, now_ns());
+    static int output_began;
+    if (!output_began && p == atomic_load(&instrument_playback)) {
+        output_began = 1;
+        record('W', p->started + (int64_t)((double)p->appl / card_rate() * 1e9), 0);
+    }
     keep_output(p, x, n);
     const int jam = jam_mode();
     for (snd_pcm_uframes_t i = 0; i < n; i++) {

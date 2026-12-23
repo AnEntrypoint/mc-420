@@ -369,6 +369,26 @@ def long_take():
     did('next_first_loop')
 
 
+def note_latency():
+    send(0x90, SHIFT, 127)
+    clock.sleep(0.15)
+    tap(SYNTH_BUTTON)
+    clock.sleep(0.15)
+    send(0x80, SHIFT, 0)
+    clock.sleep(1.5)
+    for cc in (57, 53):
+        for value in (1, 0):
+            send(0xB0, cc, value)
+            clock.sleep(0.02)
+    clock.sleep(1.0)
+    for _ in range(80):
+        did('note')
+        send(0x91, 97, 60)
+        clock.sleep(0.12)
+        send(0x81, 97, 0)
+        clock.sleep(0.6 + rng.uniform(0.0, 0.02))
+
+
 def card_pull():
     did('loops_before')
     first_loop()
@@ -413,6 +433,9 @@ else:
 until(float(os.environ.get('KO_FIRST_LOOP_AT', '0')) + jam_began)
 if os.environ.get('KO_LONG_TAKE') == '1':
     long_take()
+    seconds = 0.0
+elif os.environ.get('KO_NOTE_LATENCY') == '1':
+    note_latency()
     seconds = 0.0
 elif os.environ.get('KO_CARD_PULL') == '1':
     card_pull()
