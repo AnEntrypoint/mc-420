@@ -313,7 +313,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
         "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
         "\"input_recordable\":[%s,%s],\"fx_bank\":%s,\"quant_all_beats\":%s,\"granulator\":%s,"
-        "\"midi\":{\"events\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},%s"
+        "\"midi\":{\"events\":%llu,\"injected\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},%s"
         "\"midi_clock\":{\"outputs\":%d,\"ticks\":%llu,\"restarts\":%llu,\"port_full\":%llu,\"max_late_us\":%u},"
         "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu,\"inline\":%s,\"probe_p999_us\":%s,\"graph_p999_us\":%s,\"inline_fallbacks\":%llu},"
         "\"play\":{\"mode\":%d,\"notes\":%d,\"points\":%d,\"beat\":%s,\"stopped\":%s,\"onsets\":%u,\"dropped\":%u,\"skips\":%u,\"stacked\":%u,\"worst_late_samples\":%s},"
@@ -360,7 +360,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
         decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),
         decimals.fixed(t.inputRecordable[0], 0), decimals.fixed(t.inputRecordable[1], 0), decimals.fixed(t.fxBank, 0), decimals.fixed(t.quantAllBeats, 0), t.granulatorOn ? "true" : "false",
-        (unsigned long long)ms.events, (unsigned)ms.maxInputUs, (unsigned)ms.maxLedUs, (unsigned long long)ms.ledDeferred, bluetooth,
+        (unsigned long long)ms.events, (unsigned long long)ms.injected, (unsigned)ms.maxInputUs, (unsigned)ms.maxLedUs, (unsigned long long)ms.ledDeferred, bluetooth,
         mc.outputs, (unsigned long long)mc.ticks, (unsigned long long)mc.restarts, (unsigned long long)mc.portFull, (unsigned)mc.maxLateUs,
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
         t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate,

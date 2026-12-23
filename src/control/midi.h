@@ -80,6 +80,7 @@ constexpr int kMidiClockPriority = kUsbInterruptThreadPriority - 9;
 
 struct MidiStats {
     uint64_t events = 0;
+    uint64_t injected = 0;
     uint32_t maxInputUs = 0;
     uint32_t maxLedUs = 0;
     uint64_t ledDeferred = 0;

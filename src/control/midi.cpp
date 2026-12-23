@@ -97,6 +97,7 @@ static bool samplerDrumsLoaded(AudioThread* audio) {
 
 static std::atomic<int> g_controlSurfaceCard{-1};
 static std::atomic<uint64_t> g_midiEvents{0};
+static std::atomic<uint64_t> g_midiInjected{0};
 static std::atomic<uint32_t> g_midiInputMaxUs{0};
 static std::atomic<uint32_t> g_midiLedMaxUs{0};
 static std::atomic<uint64_t> g_midiLedDeferred{0};
@@ -122,6 +123,7 @@ static void publishBleStatus(const BleMidiStatus& s) {
 
 MidiStats midiStats() {
     MidiStats m;
+    m.injected = g_midiInjected.load(std::memory_order_acquire);
     m.events = g_midiEvents.load(std::memory_order_relaxed);
     m.maxInputUs = g_midiInputMaxUs.load(std::memory_order_relaxed);
     m.maxLedUs = g_midiLedMaxUs.load(std::memory_order_relaxed);
@@ -668,6 +670,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
         edges.close(source, dispatch);
     };
+    auto asInjected = [&](auto&& deliverThem) {
+        const uint64_t before = g_midiEvents.load(std::memory_order_relaxed);
+        deliverThem();
+        g_midiInjected.fetch_add(g_midiEvents.load(std::memory_order_relaxed) - before, std::memory_order_release);
+    };
     auto releaseClosedSources = [&]() {
         for (int source : closedSources) releaseSource(source);
         closedSources.clear();
@@ -1130,7 +1137,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (c >= 0) {
                 if (injectConnFd >= 0) {
                     close(injectConnFd);
-                    releaseSource(injectSource);
+                    asInjected([&] { releaseSource(injectSource); });
                 }
                 injectConnFd = c;
                 injectParser = MidiParser{};
@@ -1139,7 +1146,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (injectGate.verdict() == InjectGate::Verdict::Refused) {
                     fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: no [remote] token is configured\n");
                     close(injectConnFd); injectConnFd = -1;
-                    releaseSource(injectSource); injectSource = InputEdges::kNoSource;
+                    asInjected([&] { releaseSource(injectSource); }); injectSource = InputEdges::kNoSource;
                 }
             }
         }
@@ -1152,14 +1159,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 verdict = injectGate.feed(ib, (size_t)rr, [&](const uint8_t* bytes, size_t n) {
                     for (size_t i = 0; i < n; i++) {
                         MidiMsg m;
-                        if (injectParser.feed(bytes[i], m)) deliver(injectSource, m);
+                        if (injectParser.feed(bytes[i], m)) asInjected([&] { deliver(injectSource, m); });
                     }
                 });
                 if (verdict == InjectGate::Verdict::Refused) fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: wrong [remote] token\n");
             }
             if (rr <= 0 || verdict == InjectGate::Verdict::Refused) {
                 close(injectConnFd); injectConnFd = -1;
-                releaseSource(injectSource); injectSource = InputEdges::kNoSource;
+                asInjected([&] { releaseSource(injectSource); }); injectSource = InputEdges::kNoSource;
             }
         }
         if (pr > 0 && (pfds[remoteSlot].revents & POLLIN)) remoteMidiQueue().clearWake();
@@ -1176,7 +1183,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (!remoteBytes.empty()) currentPressMicros() = monotonicRawMicros();
         for (uint8_t remoteByte : remoteBytes) {
             MidiMsg m;
-            if (remoteParser.feed(remoteByte, m)) deliver(remoteSource, m);
+            if (remoteParser.feed(remoteByte, m)) asInjected([&] { deliver(remoteSource, m); });
         }
 
         size_t at = 0;

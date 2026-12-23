@@ -1,0 +1,108 @@
+const dgram = require('dgram');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { BorrowedRig, status, sleep, loopsInUse, SHIFT, SYNTH_BUTTON } = require('../../tools/audio/borrowed-rig.cjs');
+
+const HOST = '127.0.0.42';
+const SCENES = ['finishes', 'throws', 'is terminated', 'is killed'];
+
+if (process.argv[2] === '--borrow') {
+  (async () => {
+    const rig = await BorrowedRig.open({ host: HOST, journal: process.argv[3] });
+    await rig.press(14);
+    await rig.press(22);
+    await rig.shifted(SYNTH_BUTTON);
+    rig.send([0x91, 60, 40]);
+    await rig.startLoop(0);
+    await rig.finishLoop(0);
+    await sleep(200);
+    await rig.startLoop(1);
+    console.log('BORROWED');
+    const how = process.argv[4];
+    await sleep(300);
+    if (how === 'finishes') process.exit(await rig.giveBack());
+    if (how === 'throws') throw new Error('meant');
+    await sleep(60000);
+  })();
+  return;
+}
+
+const pi = { flags: Array(20).fill(0), inputs: [1, 1], synth: false, held: new Set(), events: 0, injected: 0, knowsInjected: true };
+let shift = false;
+const pressedAt = new Map();
+function message(a, note, velocity) {
+  const key = (a & 15) + ':' + note;
+  const down = (a & 0xf0) === 0x90 && velocity > 0;
+  if (down) pi.held.add(key); else pi.held.delete(key);
+  if (a & 15) return;
+  if (note === SHIFT) shift = down;
+  if (down && note === 14) pi.inputs[0] ^= 1;
+  if (down && note === 22) pi.inputs[1] ^= 1;
+  if (down && note === SYNTH_BUTTON && shift) pi.synth = !pi.synth;
+  const loop = note - 2;
+  if (loop < 0 || loop > 3) return;
+  if (down) {
+    pressedAt.set(note, { at: Date.now(), settled: pi.flags[loop] === 6 });
+    pi.flags[loop] = pi.flags[loop] === 0 ? 12 : 6;
+  } else if (pressedAt.get(note)?.settled && Date.now() - pressedAt.get(note).at >= 1000) pi.flags[loop] = 0;
+}
+const tele = dgram.createSocket('udp4');
+tele.on('message', (_, from) => tele.send(JSON.stringify({
+  loopers: { stateflags: pi.flags }, input_recordable: pi.inputs, synth: { engaged: pi.synth },
+  midi: { events: pi.events, ...(pi.knowsInjected ? { injected: pi.injected } : {}) },
+}), from.port, from.address));
+const inject = net.createServer((c) => {
+  let rest = Buffer.alloc(0);
+  c.on('error', () => {});
+  c.on('data', (d) => {
+    rest = Buffer.concat([rest, d]);
+    for (; rest.length >= 3; rest = rest.subarray(3)) { pi.events++; pi.injected++; message(...rest); }
+  });
+});
+
+let failures = 0;
+const expect = (what, ok) => { if (!ok) failures++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
+const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (reached()) return true; return reached(); };
+
+(async () => {
+  await new Promise((r) => tele.bind(4445, HOST, r));
+  await new Promise((r) => inject.listen(9401, HOST, r));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'borrowed-rig-'));
+  const env = { ...process.env, PI_TOKEN: '' };
+  for (const how of SCENES) {
+    const p = spawn(process.execPath, [__filename, '--borrow', path.join(folder, 'journal'), how], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = '';
+    p.stdout.on('data', (d) => { said += d; });
+    await until(() => said.includes('BORROWED'), 10000);
+    expect('the script borrowed the rig before it ' + how, pi.flags[0] === 6 && pi.flags[1] === 12 && pi.synth && pi.inputs.join() === '0,0' && pi.held.has('1:60'));
+    if (how === 'is terminated') p.kill('SIGTERM');
+    if (how === 'is killed') p.kill('SIGKILL');
+    await until(() => /PUT BACK/.test(said), 20000);
+    expect('when it ' + how + ', its loops, notes, inputs and synth are put back',
+      said.includes('\nPUT BACK') && !loopsInUse(await status(HOST)).length && !pi.synth && pi.inputs.join() === '1,1' && !pi.held.size);
+  }
+  process.env.PI_TOKEN = '';
+  for (pi.knowsInjected of [true, false]) {
+    let hands = 0;
+    const rig = await BorrowedRig.open({ host: HOST, journal: path.join(folder, 'journal'), onHands: (n) => { hands = n; } });
+    for (let n = 0; n < 30; n++) await rig.press(40 + n, 5);
+    await sleep(200);
+    expect('thirty presses of its own are not somebody playing', hands === 0);
+    pi.events++;
+    await until(() => hands > 0, 2000);
+    let refused = false;
+    try { rig.send([0x90, 40, 127]); } catch { refused = true; }
+    expect('one press by somebody else stops it', hands === 1 && refused);
+    await rig.giveBack();
+  }
+  pi.flags[7] = 6;
+  let refused = false;
+  try { await BorrowedRig.open({ host: HOST, journal: path.join(folder, 'journal') }); } catch { refused = true; }
+  expect('it does not start over somebody else\'s loops', refused && pi.flags[7] === 6);
+  fs.rmSync(folder, { recursive: true });
+  console.log(failures ? 'FAIL ' + failures : 'PASS');
+  process.exit(failures ? 1 : 0);
+})();
