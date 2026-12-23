@@ -2,6 +2,7 @@
 #define ALOOP_CONTROLLER_REGISTRY_H
 
 #include "controller_tables.h"
+#include "ble_midi_status.h"
 #include "control_bind.h"
 #include "../dsp/alsa_device_select.h"
 
@@ -312,10 +313,17 @@ inline const ControllerProfile& midiInterfaceProfile() {
     return p;
 }
 
+constexpr ProfileRow kAnyKeyboardRows[] = {
+    keys(kAnyChannel),
+    bendTo(kAnyChannel, kApcAbsolutePitchCc),
+    ccTo(kAnyChannel, 1, kApcSynthModulationCc),
+    ccTo(kAnyChannel, kSustainCc, kSustainCc),
+};
+
 inline const ControllerProfile& bluetoothMidiProfile() {
-    static const ControllerProfile p = makeProfile("Bluetooth MIDI (no profile)", "", "", 0, kMidiInterfaceRows,
-        sizeof kMidiInterfaceRows / sizeof kMidiInterfaceRows[0], noLeds(), nullptr, 0, nullptr, 0, false, false,
-        "a Bluetooth MIDI keyboard without a profile plays the keybed: notes on every channel, sustain, pitch bend as the mod wheel");
+    static const ControllerProfile p = makeProfile("Bluetooth MIDI (no profile)", "", "", 0, kAnyKeyboardRows,
+        sizeof kAnyKeyboardRows / sizeof kAnyKeyboardRows[0], noLeds(), nullptr, 0, nullptr, 0, false, false,
+        "any Bluetooth MIDI keyboard: keys on every channel, both wheels and the pedal play; the rest is taught on the portal page");
     return p;
 }
 
@@ -328,6 +336,8 @@ inline const ControllerProfile& bleProfileFor(const char* advertised) {
     }
     return found ? *found : bluetoothMidiProfile();
 }
+
+inline std::string bleTaughtName(const ControllerProfile& profile, const char* advertised) { return &profile == &bluetoothMidiProfile() ? plainName(advertised) : profile.name; }
 
 inline int blePasskeyByName(const char* advertised) {
     const bool pairsWithoutPasskey = nameMatchLength(kSmk37OpenNames, advertised) > 0;

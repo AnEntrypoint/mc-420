@@ -453,7 +453,8 @@ private:
         for (;;) {
             const ssize_t got = recv(aloop_, datagram, sizeof datagram, 0);
             if (got < 0) return;
-            if (got > 0 && datagram[0] == (char)PortalOp::Keyboards) { takeKeyboards(datagram + 1, (size_t)got - 1); continue; }
+            if (got > 0 && datagram[0] == (char)PortalOp::Keyboards) { takeKeyboards(waitingKeyboards_, datagram + 1, (size_t)got - 1); continue; }
+            if (got > 0 && datagram[0] == (char)PortalOp::Nearby) { takeKeyboards(waitingNearby_, datagram + 1, (size_t)got - 1); continue; }
             PortalFrame f;
             if ((size_t)got < sizeof f + 1) continue;
             memcpy(&f, datagram, sizeof f);
@@ -587,6 +588,7 @@ private:
             { "backup.set", false, &Server::callBackupSet },
             { "bluetooth", false, &Server::callBluetooth },
             { "bluetooth.list", false, &Server::callKeyboards },
+            { "bluetooth.nearby", false, &Server::callNearby },
         };
         for (const Entry& e : kCalls) {
             if (method != e.name) continue;
@@ -1037,31 +1039,35 @@ private:
             const uint32_t value = (uint32_t)strtoul(digits.c_str(), nullptr, 10);
             request += (char)aloop::PortalBluetooth::Passkey;
             request.append((const char*)&value, sizeof value);
-        } else if (action == "forget") {
+        } else if (action == "forget" || action == "choose") {
             const std::string address = rawOfHex(p["address"].str);
             if (address.size() != 6) return answer(false, "no such keyboard");
-            request += (char)aloop::PortalBluetooth::Forget;
+            request += (char)(action == "forget" ? aloop::PortalBluetooth::Forget : aloop::PortalBluetooth::Choose);
             request += (char)(int)p["type"].number(0);
             request += address;
         } else return answer(false, "unknown request");
         askRaw(request);
         answer(true, "");
     }
-    void callKeyboards(Session& s, const JsonValue&, const Answer& answer) {
-        waitingKeyboards_.push_back({ s.link->fd(), answer });
-        if (askRaw(std::string(1, (char)PortalOp::Keyboards))) return;
-        waitingKeyboards_.clear();
+    using Waiting = std::vector<std::pair<int, Answer>>;
+
+    void callKeyboards(Session& s, const JsonValue&, const Answer& answer) { askKeyboards(PortalOp::Keyboards, waitingKeyboards_, s, answer); }
+    void callNearby(Session& s, const JsonValue&, const Answer& answer) { askKeyboards(PortalOp::Nearby, waitingNearby_, s, answer); }
+    void askKeyboards(PortalOp op, Waiting& waitingHere, Session& s, const Answer& answer) {
+        waitingHere.push_back({ s.link->fd(), answer });
+        if (askRaw(std::string(1, (char)op))) return;
+        waitingHere.clear();
         answer(false, "the instrument is not answering");
     }
-    void takeKeyboards(const char* bytes, size_t size) {
+    void takeKeyboards(Waiting& waitingHere, const char* bytes, size_t size) {
         std::string out;
         for (aloop::PortalKeyboard k; size >= sizeof k; bytes += sizeof k, size -= sizeof k) {
             memcpy(&k, bytes, sizeof k);
             k.name[sizeof k.name - 1] = 0;
             out += (out.empty() ? "" : ",") + std::string("{\"address\":") + jsonText(hexOf(std::string((const char*)k.address, sizeof k.address))) + ",\"type\":" + std::to_string(k.addressType) + ",\"connected\":" + (k.connected ? "true" : "false") + ",\"name\":" + jsonText(k.name) + "}";
         }
-        const auto waiting = std::move(waitingKeyboards_);
-        waitingKeyboards_.clear();
+        const auto waiting = std::move(waitingHere);
+        waitingHere.clear();
         for (const auto& [fd, answer] : waiting) answer(true, "[" + out + "]");
     }
 
@@ -1103,7 +1109,7 @@ private:
     std::set<int> dead_;
     std::set<uint32_t> accepted_;
     std::map<std::string, Ticket> tickets_;
-    std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_;
+    std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_;
     Pairing pairing_;
     uint8_t holders_[kMidiKeys] = {};
     int sustainHolders_ = 0;

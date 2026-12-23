@@ -32,25 +32,39 @@ const RADIO = ['', 'Off in Setup', 'No Bluetooth hardware answers', 'Starting', 
 const PAIRING = ['', 'Searching. Put the keyboard in pairing mode.', 'Connecting', 'Paired', 'That did not work. Put the keyboard in pairing mode and try again.', 'This keyboard asks for a passkey.'];
 
 function bluetooth() {
-  const state = el('p'), known = el('div'), actions = el('div'), root = el('section', { hidden: true }, el('h2', {}, 'Bluetooth keyboards'), state, actions, known);
-  let seen = '';
+  const state = el('p'), known = el('div'), others = el('div'), actions = el('div'), root = el('section', { hidden: true }, el('h2', {}, 'Bluetooth keyboards'), state, actions, others, known);
+  let seen = '', offered = '', looking = null;
   const act = (p) => call('bluetooth', p).catch(trouble);
   const list = async () => {
     const all = await call('bluetooth.list');
     known.replaceChildren(all.length ? el('ul.rows', {}, all.map((k) => el('li', {}, el('span', {}, k.name || 'Keyboard', el('small', {}, k.connected ? 'Connected' : 'Not in range')), el('button.danger', { onclick: async () => { if (await ask('Forget ' + (k.name || 'this keyboard') + '?', 'You have to pair it again to use it.', 'Forget', true)) { await act({ do: 'forget', address: k.address, type: k.type }); setTimeout(() => list().catch(() => null), 1200); } } }, 'Forget')))) : el('p.hint', {}, 'No keyboard is paired yet.'));
+  };
+  const offer = async () => {
+    const all = await call('bluetooth.nearby'), text = JSON.stringify(all);
+    if (text === offered) return;
+    offered = text;
+    others.replaceChildren(all.length ? el('div', {}, el('p.hint', {}, 'Is your keyboard here? A keyboard that says it sends MIDI pairs by itself; choose any other one.'), el('ul.rows', {}, all.map((k) => el('li', {}, el('span', {}, k.name), el('button', { onclick: () => act({ do: 'choose', address: k.address, type: k.type }) }, 'Choose'))))) : '');
+  };
+  const stopLooking = () => { clearInterval(looking); looking = null; };
+  const look = (pairing) => {
+    const may = pairing === 1 || pairing === 4;
+    if (may) offer().catch(() => null); else { offered = ''; others.replaceChildren(); }
+    if (pairing === 1 && !looking) looking = setInterval(() => offer().catch(() => null), 2000);
+    if (pairing !== 1) stopLooking();
   };
   const show = () => {
     const radio = frame.bleRadio(), pairing = frame.blePairing(), now = [radio, pairing, frame.bleLinks(), wire.paired].join();
     root.hidden = !frame.arrived || radio === 0 || !wire.paired;
     if (now === seen || root.hidden) return;
     seen = now;
+    look(pairing);
     state.textContent = PAIRING[pairing] || RADIO[radio];
     const busy = pairing === 1 || pairing === 2 || pairing === 5;
     const digits = el('input', { type: 'text', inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, required: true, autocomplete: 'off', ariaLabel: 'Six-digit passkey', placeholder: 'Six digits' });
     actions.replaceChildren(pairing === 5 ? el('form.row', { onsubmit: (e) => { e.preventDefault(); act({ do: 'passkey', digits: digits.value }); } }, digits, el('button.main', { type: 'submit' }, 'Enter')) : '', busy ? el('button', { onclick: () => act({ do: 'cancel' }) }, 'Stop') : radio > 2 ? el('button', { onclick: () => act({ do: 'pair' }) }, 'Pair a keyboard') : '');
     list().catch(() => null);
   };
-  return { node: root, show };
+  return { node: root, show, stop: stopLooking };
 }
 
 export function accessView() {
@@ -61,7 +75,7 @@ export function accessView() {
     browsers.replaceChildren(el('ul.rows', {}, all.map((b) => el('li', {}, el('span', {}, b.name, b.me ? el('small', {}, 'This browser') : null), el('button.danger', { onclick: async () => { if (await ask('Remove ' + b.name + '?', 'It has to be approved on the MC-420 again before it can play or change anything.', 'Remove', true)) call('access.revoke', { id: b.id }).then(refresh).catch(trouble); } }, 'Remove')))),
       el('div.setting', {}, el('div.setting-text', {}, el('strong', {}, 'Remote MIDI token'), el('p', {}, 'Programs that send MIDI to port 9401 over Wi-Fi need this token.'), secret), remoteToken ? el('button', { onclick: () => { secret.hidden = !secret.hidden; } }, 'Show or hide') : el('span.hint', {}, 'Not set')));
   }
-  const again = () => refresh().catch(trouble), stops = [on('access', () => { again(); ble.show(); }), on('frame', ble.show)];
+  const again = () => refresh().catch(trouble), stops = [ble.stop, on('access', () => { again(); ble.show(); }), on('frame', ble.show)];
   again();
   ble.show();
   return { node: el('section.page', {}, el('section', {}, el('h2', {}, 'Paired browsers'), browsers), ble.node), stop: () => stops.forEach((s) => s()) };

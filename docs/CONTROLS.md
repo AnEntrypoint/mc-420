@@ -427,7 +427,7 @@ underlying binding mechanism is untouched.
 
 ## Bluetooth keyboards (Raspberry Pi boards)
 
-A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same profile. A keyboard without a profile plays the keybed. The Orange Pi Prime has no Bluetooth support. Design: ADR-152.
+A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same profile. **Any other Bluetooth MIDI keyboard works at once too:** its keys, both wheels and the pedal play, and nothing else on it does anything, so no knob or button can touch a loop by surprise. Give its other controls a job on the portal page under Map (each keyboard keeps its own). The Orange Pi Prime has no Bluetooth support. Design: ADR-152.
 
 **The radio pad** is the gate-mod pad (note 7, bottom right). Its normal hold still works.
 
@@ -448,6 +448,8 @@ row 3     7  8  9        (notes 18 19 20)
 row 2        0           (note 11)
 row 1  progress          gate pad: cancel
 ```
+
+**A keyboard that does not say it sends MIDI** is never taken by itself. On the portal page press Pair a keyboard: such devices appear by name after a few seconds (up to twelve). Choose yours.
 
 **A browser asking to pair with the portal** makes the gate pad blink green: a press approves it.
 

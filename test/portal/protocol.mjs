@@ -196,6 +196,9 @@ try {
   check('no upload is left behind', !readdirSync(run).some((n) => n.startsWith('portal-upload')));
   check('status comes from the instrument', (await three.call('status')).link.bpm === 120);
   check('Bluetooth keyboards are listed', JSON.stringify((await three.call('bluetooth.list')).map((k) => k.name)) === '["SMK-37 Pro"]');
+  const nearby = await three.call('bluetooth.nearby');
+  check('unrecognised keyboards nearby are offered by a plain name', nearby.length === 1 && nearby[0].name === 'Piano ??2');
+  await three.call('bluetooth', { do: 'choose', address: nearby[0].address, type: nearby[0].type });
   await three.call('bluetooth', { do: 'pair' });
   await three.call('bluetooth', { do: 'passkey', digits: '123456' });
   await three.call('bluetooth', { do: 'forget', address: '000000000000', type: 0 });

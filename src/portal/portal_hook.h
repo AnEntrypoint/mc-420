@@ -167,20 +167,28 @@ private:
             case PortalOp::Bluetooth: askBluetooth(bytes + 1, size - 1); return;
             case PortalOp::Keyboards: {
                 const BleMidiStatus s = bleMidiStatus();
-                const size_t count = s.bonds < kMaxBleBonds ? s.bonds : (size_t)kMaxBleBonds;
-                reply_[0] = (uint8_t)PortalOp::Keyboards;
-                for (size_t i = 0; i < count; i++) {
-                    PortalKeyboard k{};
-                    std::memcpy(k.address, s.keyboards[i].address, sizeof k.address);
-                    k.addressType = s.keyboards[i].addressType;
-                    k.connected = s.keyboards[i].connected;
-                    snprintf(k.name, sizeof k.name, "%s", s.keyboards[i].name);
-                    std::memcpy(reply_ + 1 + i * sizeof k, &k, sizeof k);
-                }
-                sendto(fd_, reply_, 1 + count * sizeof(PortalKeyboard), 0, (const sockaddr*)&from, fromLen);
+                list(PortalOp::Keyboards, s.keyboards, s.bonds < kMaxBleBonds ? s.bonds : (size_t)kMaxBleBonds, from, fromLen);
+                return;
+            }
+            case PortalOp::Nearby: {
+                const BleMidiStatus s = bleMidiStatus();
+                list(PortalOp::Nearby, s.nearby, s.nearbyCount, from, fromLen);
                 return;
             }
         }
+    }
+
+    void list(PortalOp op, const BleKeyboard* all, size_t count, const sockaddr_un& from, socklen_t fromLen) {
+        reply_[0] = (uint8_t)op;
+        for (size_t i = 0; i < count; i++) {
+            PortalKeyboard k{};
+            std::memcpy(k.address, all[i].address, sizeof k.address);
+            k.addressType = all[i].addressType;
+            k.connected = all[i].connected;
+            snprintf(k.name, sizeof k.name, "%s", plainName(all[i].name).c_str());
+            std::memcpy(reply_ + 1 + i * sizeof k, &k, sizeof k);
+        }
+        sendto(fd_, reply_, 1 + count * sizeof(PortalKeyboard), 0, (const sockaddr*)&from, fromLen);
     }
 
     static void askBluetooth(const uint8_t* bytes, size_t size) {
@@ -195,12 +203,14 @@ private:
                 bleRequests().enterPasskey(digits);
                 return;
             }
+            case PortalBluetooth::Choose:
             case PortalBluetooth::Forget: {
                 BleKeyboard k;
                 if (size < 1 + 1 + sizeof k.address) return;
                 k.addressType = bytes[1];
                 std::memcpy(k.address, bytes + 2, sizeof k.address);
-                bleRequests().forget(k);
+                if ((PortalBluetooth)bytes[0] == PortalBluetooth::Forget) bleRequests().forget(k);
+                else bleRequests().choose(k);
                 return;
             }
         }

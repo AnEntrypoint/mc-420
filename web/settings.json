@@ -429,6 +429,25 @@
      "max": 15,
      "step": 1.25,
      "unit": "ms"
+    },
+    {
+     "key": "keyboard_follows_our_clock",
+     "section": "bluetooth",
+     "type": "choice",
+     "label": "Keyboard plays in our tempo",
+     "help": "Only for an SMK-37 with the SMK-dee firmware. Its patterns then play in time with the loops. Careful: the keyboard writes our tempo into its own project, and its AUTOSAVE may store it over the tempo you saved there.",
+     "default": "off",
+     "apply": "sound",
+     "choices": [
+      [
+       "off",
+       "Off"
+      ],
+      [
+       "on",
+       "On"
+      ]
+     ]
     }
    ]
   },

@@ -12,6 +12,7 @@
 
 #include <poll.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdint>
@@ -186,20 +187,20 @@ public:
     }
 
     void requestPairing(int64_t nowUs) {
-        if (!settings_.enabled || mgmtFd_ < 0 || index_ == kMgmtNoIndex || !leCapable_) {
-            setPairing(BlePairing::Failed, "no Bluetooth LE controller");
-            return;
-        }
-        if (blePairingUnderway(pairing_)) return;
-        forgetPasskeyAttempts();
-        best_ = Candidate{};
-        pickAtUs_ = 0;
+        if (blePairingUnderway(pairing_) || !preparePairing(nowUs)) return;
+        nearbyCount_ = 0;
         pairDeadlineUs_ = nowUs + kBlePairSearchUs;
-        pairTarget_ = BleAddress{};
-        if (!powered_) powerOn();
-        if (seeking_) stopSeeking(nowUs);
         queue(MgmtPacket(kMgmtStartDiscovery, index_).u8(kMgmtDiscoverLe));
         setPairing(BlePairing::Searching, "searching for a Bluetooth MIDI keyboard");
+    }
+
+    void pairWithNearby(const BleAddress& chosen, int64_t nowUs) {
+        const int at = nearbyIndexOf(chosen);
+        if (at < 0 || awaitsTarget() || !preparePairing(nowUs)) return;
+        best_.address = chosen;
+        best_.found = true;
+        copyText(best_.name, sizeof best_.name, nearby_[(size_t)at].name);
+        connectChosen(nowUs);
     }
 
     void cancelPairing() {
@@ -271,6 +272,8 @@ public:
             s.keyboards[i].connected = linkIdOf(b.address) >= 0;
             copyText(s.keyboards[i].name, sizeof s.keyboards[i].name, b.name);
         }
+        s.nearbyCount = (uint8_t)nearbyCount_;
+        std::copy(nearby_.begin(), nearby_.begin() + nearbyCount_, s.nearby);
         if (s.radio == BleRadio::Idle) {
             if (s.links) s.radio = BleRadio::Connected;
             if (disconnectedBonds() > 0) s.radio = BleRadio::Reconnecting;
@@ -352,6 +355,8 @@ private:
     int64_t pairDeadlineUs_ = 0;
     int64_t pickAtUs_ = 0;
     Candidate best_;
+    std::array<BleKeyboard, kMaxBleNearby> nearby_{};
+    int nearbyCount_ = 0;
     BleAddress pairTarget_;
     bool targetWasKnown_ = false;
     bool targetKeyToRestore_ = false;
@@ -727,7 +732,8 @@ private:
         readAdvertisement(p + 14, eirLength, id);
         if (flags & kMgmtFoundNotConnectable) return;
         const bool recognised = id.midiService || (id.name[0] && settings_.recognisesName && settings_.recognisesName(id.name));
-        if (!recognised || linkIdOf(a) >= 0) return;
+        if (linkIdOf(a) >= 0) return;
+        if (!recognised) { offerForChoice(a, id.name); return; }
         if (!best_.found || rssi > best_.rssi || a == best_.address) {
             const bool sameDevice = best_.found && a == best_.address;
             if (!sameDevice || rssi > best_.rssi) best_.rssi = rssi;
@@ -736,6 +742,35 @@ private:
             if (id.name[0]) copyText(best_.name, sizeof best_.name, id.name);
         }
         if (!pickAtUs_) pickAtUs_ = nowUs + kBlePairPickUs;
+    }
+
+    bool preparePairing(int64_t nowUs) {
+        if (!settings_.enabled || mgmtFd_ < 0 || index_ == kMgmtNoIndex || !leCapable_) {
+            setPairing(BlePairing::Failed, "no Bluetooth LE controller");
+            return false;
+        }
+        forgetPasskeyAttempts();
+        best_ = Candidate{};
+        pickAtUs_ = 0;
+        pairTarget_ = BleAddress{};
+        if (!powered_) powerOn();
+        if (seeking_) stopSeeking(nowUs);
+        return true;
+    }
+
+    int nearbyIndexOf(const BleAddress& a) const {
+        for (int i = 0; i < nearbyCount_; i++)
+            if (nearby_[(size_t)i].addressType == a.type && !std::memcmp(nearby_[(size_t)i].address, a.b, sizeof a.b)) return i;
+        return -1;
+    }
+
+    void offerForChoice(const BleAddress& a, const char* name) {
+        if (!name[0] || nearbyCount_ == kMaxBleNearby || nearbyIndexOf(a) >= 0) return;
+        BleKeyboard& k = nearby_[(size_t)nearbyCount_++];
+        std::memcpy(k.address, a.b, sizeof k.address);
+        k.addressType = a.type;
+        k.connected = false;
+        copyText(k.name, sizeof k.name, name);
     }
 
     bool awaitsTarget() const { return pairing_ == BlePairing::Connecting || pairing_ == BlePairing::NeedsPasskey; }

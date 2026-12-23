@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 
 namespace aloop {
 
@@ -24,7 +25,21 @@ constexpr bool blePairingUnderway(BlePairing p) {
     return p == BlePairing::Searching || p == BlePairing::Connecting || p == BlePairing::NeedsPasskey;
 }
 
+constexpr size_t kPlainNameLength = 31;
+
+inline std::string plainName(const char* raw) {
+    std::string plain;
+    for (const char* p = raw; *p && plain.size() < kPlainNameLength; p++) {
+        const bool printable = *p >= 0x20 && *p < 0x7F && *p != '|';
+        if (printable && *p == ' ' && plain.empty()) continue;
+        plain += printable ? *p : '?';
+    }
+    while (!plain.empty() && plain.back() == ' ') plain.pop_back();
+    return plain.empty() ? "Keyboard" : plain;
+}
+
 constexpr int kMaxBleBonds = 8;
+constexpr int kMaxBleNearby = 12;
 
 struct BleKeyboard {
     uint8_t address[6] = {};
@@ -48,6 +63,8 @@ struct BleMidiStatus {
     bool stampsTrusted = true;
     char name[48] = {};
     BleKeyboard keyboards[kMaxBleBonds];
+    uint8_t nearbyCount = 0;
+    BleKeyboard nearby[kMaxBleNearby];
 };
 
 inline void writeBleStatusField(const BleMidiStatus& s, char* out, size_t capacity) {

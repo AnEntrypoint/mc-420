@@ -48,11 +48,16 @@ BleMidiStatus bleMidiStatus() {
         first.radio = BleRadio::Idle;
         first.bonds = 1;
         snprintf(first.keyboards[0].name, sizeof first.keyboards[0].name, "SMK-37 Pro");
+        first.nearbyCount = 1;
+        first.nearby[0].address[0] = 0x0A;
+        first.nearby[0].addressType = 1;
+        snprintf(first.nearby[0].name, sizeof first.nearby[0].name, "Piano \xE9|2");
         return first;
     }();
     if (s.radio == BleRadio::Unsupported) return s;
     bleRequests().take([] { s.pairing = BlePairing::NeedsPasskey; }, [] { s.pairing = BlePairing::Idle; },
-                       [](uint32_t digits) { s.pairing = digits == 123456 ? BlePairing::Paired : BlePairing::Failed; }, [](const BleKeyboard&) { s.bonds = 0; });
+                       [](uint32_t digits) { s.pairing = digits == 123456 ? BlePairing::Paired : BlePairing::Failed; }, [](const BleKeyboard&) { s.bonds = 0; },
+                       [](const BleKeyboard& k) { if (k.address[0] == 0x0A && k.addressType == 1) s.pairing = BlePairing::Connecting; });
     return s;
 }
 AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
