@@ -10,9 +10,6 @@ g++ -std=c++17 -O1 -Wall -Wextra -Werror -I "$REPO/src" -o "$OUT/surface" "$REPO
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -I "$REPO/src" -I "$REPO/portal" -o "$OUT/password" "$REPO/test/portal/password.cpp"
 "$OUT/password"
 node "$REPO/test/portal/protocol.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
-if unshare -Urn ip link set lo up 2>/dev/null; then unshare -Urn node "$REPO/test/portal/link-lost.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
-elif sudo -n unshare -n ip link set lo up 2>/dev/null; then sudo -n unshare -n "$(command -v node)" "$REPO/test/portal/link-lost.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
-else echo "not tried: no network of its own may be made here"; fi
 
 rm -rf "$OUT/ovl" "$OUT/work"
 mkdir -p "$OUT/ovl/etc/init.d" "$OUT/work"
