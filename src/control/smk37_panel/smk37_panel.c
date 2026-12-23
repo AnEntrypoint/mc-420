@@ -23,7 +23,7 @@
 #include "smk37_panel.h"
 #include <string.h>
 
-enum { ANNOUNCE_MS = 1000, TIMEOUT_MS = 3000, VISIT_MS = 350, CLEAR_HOLD_MS = 1000, LINE_MS = 3000, ECHO_MS = 400 };
+enum { ANNOUNCE_MS = 1000, TIMEOUT_MS = 3000, VISIT_MS = 350, CLEAR_HOLD_MS = 1000, HOLD_ANNOUNCE_MS = 250, HOLD_PROOF_MS = 750, LINE_MS = 3000, ECHO_MS = 400 };
 enum { UNKNOWN = SMK37_PANEL_UNKNOWN, NOTHING_HELD = 255 };
 enum { ANNOUNCE = 1, PADS, LAMPS, SLOT, BYE = 15, HELLO = 0x41, MODE, INPUT, RELEASE, REFRESH, START };
 enum { KIND_BUTTON, KIND_KEY, KIND_PAD = 3, KIND_ENCODER, KIND_PEDAL = 6, KIND_FADER };
@@ -591,17 +591,20 @@ static void wake_for_echo(const struct smk37_panel *p, uint32_t *wait, const str
         if (shared[i].waits_for_echo && shared[i].value != shared[i].reported) wake_at(p, wait, shared[i].changed_at + ECHO_MS);
 }
 
+static uint32_t announce_interval(const struct smk37_panel *p)
+{ return p->connected && p->play_held && !p->cleared ? HOLD_ANNOUNCE_MS : ANNOUNCE_MS; }
+
 static uint32_t time_to_next(const struct smk37_panel *p)
 {
     uint32_t wait = ANNOUNCE_MS;
-    wake_at(p, &wait, p->announced + ANNOUNCE_MS);
+    wake_at(p, &wait, p->announced + announce_interval(p));
     wake_for_echo(p, &wait, p->levels, SMK37_PANEL_LOOPS);
     wake_for_echo(p, &wait, p->dials, SMK37_PANEL_DIALS);
     wake_for_echo(p, &wait, &p->slope, 1);
     wake_for_echo(p, &wait, &p->modulation, 1);
     if (!p->connected) return wait;
     wake_at(p, &wait, p->heard + TIMEOUT_MS);
-    if (p->play_held && !p->cleared) wake_at(p, &wait, p->play_since + CLEAR_HOLD_MS);
+    if (p->play_held && !p->cleared && p->now - p->play_since < CLEAR_HOLD_MS) wake_at(p, &wait, p->play_since + CLEAR_HOLD_MS);
     if (p->line[0]) wake_at(p, &wait, p->line_until);
     return wait;
 }
@@ -628,9 +631,9 @@ uint32_t smk37_panel_poll(struct smk37_panel *p, uint32_t now, const struct smk3
     p->now = now;
     adopt_state(p, state);
     if (p->connected && now - p->heard >= TIMEOUT_MS) disconnect(p);
-    if (now - p->announced >= ANNOUNCE_MS) announce(p);
+    if (now - p->announced >= announce_interval(p)) announce(p);
     if (!p->connected) return time_to_next(p);
-    if (p->play_held && !p->cleared && now - p->play_since >= CLEAR_HOLD_MS) {
+    if (p->play_held && !p->cleared && now - p->play_since >= CLEAR_HOLD_MS && p->heard - p->play_since >= HOLD_PROOF_MS) {
         p->cleared = 1;
         tap_note(p, NOTE_CLEAR_ALL);
         strcpy(p->line, "CLEARED - SHIFT+PLAY UNDOES");

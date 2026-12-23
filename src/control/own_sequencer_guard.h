@@ -15,7 +15,7 @@ public:
     static constexpr uint8_t kAllSoundOffCc = 120;
     static constexpr uint8_t kAllNotesOffCc = 123;
 
-    explicit OwnSequencerGuard(const ControllerProfile& p) : m_guards(p.playsItsOwnSequence), m_padChannels(p.pressureProvesPadsOn) {
+    explicit OwnSequencerGuard(const ControllerProfile& p, bool sequencePlays = false) : m_guards(p.playsItsOwnSequence), m_padChannels(p.pressureProvesPadsOn), m_sequencePlays(sequencePlays) {
         for (auto& channel : m_waitingSince) for (auto& at : channel) at = kNotWaiting;
         if (!m_guards) return;
         ControllerSurface surface(p);
@@ -26,6 +26,8 @@ public:
             m_harmlessWithShift[channel].set((size_t)note, out[0].d1 == kApcBtnClearAllNote || out[0].d1 == kApcBtnLofiFx);
         }
     }
+
+    bool sequencePlays() const { return m_sequencePlays; }
 
     void transport(uint8_t transportByte, int64_t atMicros) {
         if (transportByte != kTransportStop) { m_sequencePlays = true; return; }

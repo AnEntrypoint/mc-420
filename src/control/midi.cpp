@@ -11,6 +11,7 @@
 #include "control_file_watch.h"
 #include "dial_names.h"
 #include "grid_dispatch.h"
+#include "deliberate_clear.h"
 #include "input_edges.h"
 #include "inject_gate.h"
 #include "looper_commands.h"
@@ -178,6 +179,8 @@ constexpr size_t kMidiKeyCount = 512;
 
 constexpr unsigned kPanelUsbPorts = 8;
 constexpr size_t kPanelRadioRoom = 400;
+constexpr size_t kPanelMostQueued = 400;
+constexpr int64_t kPanelGoodbyeMicros = 40000;
 constexpr int64_t kPanelUsbRoomReturnsMicros = 1000;
 constexpr int64_t kKeyboardHoldsRadioClockMicros = 25000;
 
@@ -584,17 +587,28 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
         dispatch(msg);
     };
+    DeliberateClear deliberateClear;
     auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const ControllerProfile& profile, int source, const MidiMsg& received, int64_t atMicros) {
+        if (received.type == kPitchBend) edges.bent(source, received.d1 != 0 || received.d2 != 64);
+        if (logic.pagesAreHeld() && ControllerSurface::letsEverythingGo(received)) {
+            deliberateClear.forget(source);
+            if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
+            edges.letGo(source, dispatch);
+        }
         guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
             currentPressMicros() = pressedAt;
             MidiMsg mapped[ControllerSurface::kMaxOut];
             const int count = portal.mapInput(source, profile.name, raw, mapped, [&] { return logic.map(raw, mapped); });
-            for (int k = 0; k < count; k++) deliver(source, mapped[k], InputEdges::laneOf(raw));
+            for (int k = 0; k < count; k++) {
+                if (logic.pagesAreHeld() && deliberateClear.swallows(source, mapped[k], grid.shiftHeld(), pressedAt)) continue;
+                deliver(source, mapped[k], InputEdges::laneOf(raw));
+            }
         });
         currentPressMicros() = atMicros;
     };
     auto releaseSource = [&](int source) {
         currentPressMicros() = monotonicRawMicros();
+        deliberateClear.forget(source);
         if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
         edges.close(source, dispatch);
     };
@@ -617,6 +631,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     smk37_panel_state panelState{};
     int panelLevelSlots[SMK37_PANEL_LOOPS];
     for (int loop = 0; loop < SMK37_PANEL_LOOPS; loop++) panelLevelSlots[loop] = ps.getSlot("looper" + std::to_string(loop) + "/vol");
+    auto rawmidiQueued = [](snd_rawmidi_t* out) -> size_t {
+        snd_rawmidi_params_t* params;
+        snd_rawmidi_params_alloca(&params);
+        snd_rawmidi_status_t* st;
+        snd_rawmidi_status_alloca(&st);
+        if (snd_rawmidi_params_current(out, params) < 0 || snd_rawmidi_status(out, st) < 0) return SIZE_MAX;
+        const size_t size = snd_rawmidi_params_get_buffer_size(params), free = snd_rawmidi_status_get_avail(st);
+        return size > free ? size - free : 0;
+    };
     auto rawmidiRoom = [](snd_rawmidi_t* out) -> size_t {
         snd_rawmidi_status_t* st;
         snd_rawmidi_status_alloca(&st);
@@ -645,6 +668,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](unsigned port, const uint8_t* midi, size_t n, int64_t lateMicros) { sendToPanel(port, midi, n, true, lateMicros); },
         [&](const MidiMsg& m) {
             if (m.type == kControlChange && m.d1 == kApcSynthModulationCc) panelState.modulation = m.d2;
+            if (m.type == kControlChange && m.d1 == kApcAbsolutePitchCc) edges.bent(panelSource, m.d2 != 64);
             deliver(panelSource, m);
         },
         [&](int dial, float value) {
@@ -653,17 +677,20 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         },
         [&](int loop, float level) { ps.publishBySlot(panelLevelSlots[loop], level); },
     }, newPanelSession());
+    auto sameTransport = [](unsigned a, unsigned b) { return (a >= kPanelUsbPorts) == (b >= kPanelUsbPorts); };
+    auto playsAsPanel = [&](int port) { return port >= 0 && panelLink.open() && ((unsigned)port == panelLink.port() || !sameTransport((unsigned)port, panelLink.port())); };
     auto forgetPlainPlaying = [&]() {
         auto startAgain = [&](int& source, std::unique_ptr<OwnSequencerGuard>& guard, const ControllerProfile& profile) {
             releaseSource(source);
             source = edges.open();
-            guard = std::make_unique<OwnSequencerGuard>(profile);
+            guard = std::make_unique<OwnSequencerGuard>(profile, guard->sequencePlays());
         };
-        for (auto& s : surfaces) if (usbPanelPort(*s) >= 0) startAgain(s->source, s->guard, *s->profile);
-        for (int i = 0; i < kMaxBleLinks; i++) if (radioPanelPort(i) >= 0) startAgain(bleSurfaces[(size_t)i].source, bleSurfaces[(size_t)i].guard, *bleSurfaces[(size_t)i].profile);
+        for (auto& s : surfaces) if (playsAsPanel(usbPanelPort(*s))) startAgain(s->source, s->guard, *s->profile);
+        for (int i = 0; i < kMaxBleLinks; i++) if (playsAsPanel(radioPanelPort(i))) startAgain(bleSurfaces[(size_t)i].source, bleSurfaces[(size_t)i].guard, *bleSurfaces[(size_t)i].profile);
     };
     auto takePanelMessage = [&](unsigned port, const uint8_t* midi, size_t n, int64_t pressedAt) {
         const bool wasOpen = panelLink.open();
+        if (wasOpen && port != panelLink.port() && sameTransport(port, panelLink.port())) return;
         currentPressMicros() = pressedAt;
         panelLink.receive(port, midi, n, monotonicMicros());
         if (wasOpen || !panelLink.open()) return;
@@ -677,12 +704,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         panelLink.serveClock(monotonicMicros(), clockTimelineOf(link), lead);
     };
     bool panelWasOpen = false;
+    int panelShowsDialPage = -1;
     auto servePanel = [&](bool mayHaveChanged) {
         if (panelLink.open() && !panelPortExists(panelLink.port())) panelLink.close();
         panelReachable = panelPortExists(kEveryPanelPort);
         servePanelClock();
         const int64_t at = monotonicMicros();
-        if (panelReachable && (panelLink.pollDue(at) || (mayHaveChanged && panelLink.open()))) {
+        if (panelReachable && (panelLink.pollDue(at) || ((mayHaveChanged || (int)grid.dialPage() != panelShowsDialPage) && panelLink.open()))) {
+            panelShowsDialPage = (int)grid.dialPage();
             size_t room = 0;
             int64_t roomReturns = kPanelUsbRoomReturnsMicros;
             if (panelLink.open()) {
@@ -692,7 +721,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                     room = ble.waitingToSend((int)panelLink.port()) ? 0 : kPanelRadioRoom;
                     roomReturns = ble.linkIntervalUs((int)panelLink.port());
                 } else {
-                    for (auto& s : surfaces) if (usbPanelPort(*s) == (int)panelLink.port()) room = rawmidiRoom(s->out) / 2;
+                    for (auto& s : surfaces) if (usbPanelPort(*s) == (int)panelLink.port()) {
+                        const size_t queued = rawmidiQueued(s->out);
+                        room = queued < kPanelMostQueued ? kPanelMostQueued - queued : 0;
+                    }
                 }
             }
             panelLink.poll(at, panelState, room, roomReturns);
@@ -718,12 +750,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (!b.logic) return;
+            grid.pressesComeByRadio(true);
+            struct ByWireAgain { ApcGrid& grid; ~ByWireAgain() { grid.pressesComeByRadio(false); } } byWireAgain{ grid };
             if (bytes[0] == 0xF0) {
                 if (b.profile->canBeOurPanel && Smk37Link::isOurs(bytes, size)) takePanelMessage((unsigned)link, bytes, size, pressUs);
                 return;
             }
-            if (b.profile->canBeOurPanel && panelLink.open()) return;
             if (isTransportByte(bytes[0])) { b.guard->transport(bytes[0], pressUs); return; }
+            if (playsAsPanel(radioPanelPort(link))) return;
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
             if (!letsGo && alsoOnUsb(b.profile)) return;
@@ -910,6 +944,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (bleDueUs != INT64_MAX) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, bleDueUs - monotonicRawMicros()));
         }
 
+        if (deliberateClear.waits()) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, deliberateClear.dueMicros() - monotonicRawMicros()));
         if (panelReachable) waitUs = std::min<int64_t>(waitUs, std::max<int64_t>(0, panelLink.nextWakeMicros() - monotonicMicros()));
 
         if (housekeepingOwed) {
@@ -1018,8 +1053,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
-                    const bool isOurPanel = s->profile->canBeOurPanel && panelLink.open();
-                    if (isOurPanel && isTransportByte(buf[i])) continue;
                     if (isTransportByte(buf[i])) { s->guard->transport(buf[i], currentPressMicros()); continue; }
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
@@ -1035,7 +1068,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                             fprintf(stderr, "[midi] %s (%s) answered a %zu-byte SysEx with %zu bytes\n", s->dev, s->profile->name, sxLen, n);
                         }
                     }
-                    if (!complete || (s->profile->canBeOurPanel && panelLink.open())) continue;
+                    if (!complete || playsAsPanel(usbPanelPort(*s))) continue;
                     takeGuarded(*s->guard, *s->logic, *s->profile, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
@@ -1090,9 +1123,18 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 windowStartMs = now;
             }
         }
+        if (deliberateClear.takeDue(monotonicRawMicros())) {
+            currentPressMicros() = monotonicRawMicros();
+            deliver(deliberateClear.source(), MidiMsg{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, InputEdges::kPadLane);
+        }
         servePanel(housekeeping);
     }
+    const bool saysGoodbye = panelLink.open();
     panelLink.close();
+    for (const int64_t until = monotonicRawMicros() + kPanelGoodbyeMicros; saysGoodbye && monotonicRawMicros() < until;) {
+        ble.finishSending(monotonicRawMicros());
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
 #else
     (void)ps;
 #endif

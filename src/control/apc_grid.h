@@ -29,6 +29,7 @@ constexpr int kLooperCount = 20;
 constexpr int kPresetCount = kPresetButtonSlots;
 constexpr int kTransposeVoices = 6;
 constexpr unsigned kHoldEraseMs = 1000;
+constexpr unsigned kRadioHoldEraseMs = 1600;
 constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60;
 constexpr int kApcBtnShift = 0x62;
@@ -223,6 +224,7 @@ public:
     void onShiftPress(ParamStore& ps);
     void onShiftRelease(ParamStore& ps);
     bool shiftHeld() const { return m_shift; }
+    void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
     void onDubFxPress(unsigned now_ms, ParamStore& ps);
     void onLofiFxPress(unsigned now_ms, ParamStore& ps, Sampler* sampler);
@@ -301,6 +303,8 @@ private:
     int m_knobRaw[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     bool m_looperHeld[kLooperCount] = {};
     unsigned m_looperHoldStart[kLooperCount] = {};
+    unsigned m_looperHoldEraseMs[kLooperCount] = {};
+    bool m_pressesComeByRadio = false;
     bool m_looperHoldErasable[kLooperCount] = {};
     bool m_looperPlayingBeforePress[kLooperCount] = {};
     bool m_looperPlaying[kLooperCount] = {};

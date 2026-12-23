@@ -37,9 +37,9 @@ Held notes end on both sides. **Its own sequence stops** when you go to the MC-4
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
 
-Press: record. Press: finish and play. Press: mute or unmute. Hold 1 s on a loop: erase. The top row is pads 1 to 8 on the keyboard's screen.
+Press: record. Press: finish and play. Press: mute or unmute. Hold a loop's pad about 2 s: erase (by USB 1 s). The top row is pads 1 to 8 on the keyboard's screen.
 
-Hold a button and the pads change, only while you hold it:
+Hold a button and the pads change, only while you hold it. **Button first, then the pad; let the pad go first.** On these pages **PLAY only clears all when held about 2 s**; a tap does nothing, so a slip costs no loops. CHORD + PLAY undoes at once.
 
 **REPEAT held: perform**
 
@@ -63,7 +63,7 @@ Hold a button and the pads change, only while you hold it:
 
 | control | does |
 | --- | --- |
-| **CHORD** | the MC-420's **SHIFT**, while held. CHORD + a page button + pad PLAY: undo |
+| **CHORD** | the MC-420's **SHIFT**, while held. CHORD + a page button + pad PLAY: **undo** the last clear or erase |
 | **PLAY** | STOP ALL |
 | **REC** | SAMPLE REC, while held |
 | **SCALE** | DRUM REC: hold it and a key |
@@ -74,7 +74,9 @@ Hold a button and the pads change, only while you hold it:
 | keys, OCT -/+ | the synth, the keys sample, or the live pitch; at octave 0 the lowest 25 keys are the drums |
 | pitch wheel, mod wheel, pedal | bend, synth modulation, sustain |
 
-**Leave as they are:** KNOB BANK and FADER BANK on A, and in GLOBE's setup CHANNEL 1 and ABS. Bank B sends nothing the MC-420 uses. KNOB BANK + FADER BANK together opens CHANNELS, where the pads do nothing here: press both again. Something stuck: GLOBE + PLAY.
+**Leave as they are:** KNOB BANK and FADER BANK on A, and in GLOBE's setup CHANNEL 1 and ABS. Bank B sends nothing the MC-420 uses. KNOB BANK + FADER BANK together opens CHANNELS: a pad there moves the keys to another channel, and they go quiet or play loop pads here. If that happened: open it, tap **pad 1**, press both again, and see that both banks are back on A.
+
+**Something stuck** (after a bad radio moment): press and release that button or pad, or GLOBE + PLAY, which lets everything go.
 
 **Stays on the APC or the portal page:** all lights. The keyboard throws away what it receives over Bluetooth, so its pads cannot show the loops and it cannot follow our tempo. It sends no clock, start or stop either.
 
@@ -210,7 +212,7 @@ Drums 17 to 25 are on the keys.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **L1** | **L2** | **L3** | **L4** | **L5** | **L6** | **L7** | **L8** |
 
-Press: record. Press: finish and play. Press: mute or unmute. Hold 1 s on a loop: erase.
+Press: record. Press: finish and play. Press: mute or unmute. Hold 1 s on a loop: erase (over Bluetooth about 2 s).
 
 **3. Middle: perform**
 

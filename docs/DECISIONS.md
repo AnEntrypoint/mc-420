@@ -2444,7 +2444,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Bluetooth output.** ATT write commands. Clock goes between messages, one packet of messages leaves per connection interval, and the socket buffer is small, so clock never stands behind a page of screen. The panel is asked for more only when nothing waits.
 
-**Loop volumes** come from the keyboard's faders into `looperN/vol`, which performances already save.
+**Loop volumes** come from the keyboard's faders into `looperN/vol`, which performances already save. A new take starts at full volume; undo brings a loop back at the volume it had.
 
 **Evidence.** test/smk37-link (the recorded conversation shared with the firmware's tests, packets at six MTUs with refusals, clock and PLAY at three tempos), test/ble-midi, and tools/ko-sync/panel.sh in wifi-clock.yml run 51208380295: the real binary beside a simulated keyboard on USB sent the KO the same 3893 bytes with and without it, 99.97 % of the keyboard's pulses within 1 ms of the KO's. Not run on a keyboard: no keyboard has this firmware yet, and only the user flashes one.
 
@@ -2457,12 +2457,14 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Decision.**
 - **No edits on the keyboard.** The profile uses the factory MAP. MIDI MODE is the switch between the keyboard and the MC-420.
 - **Pages only while a button is held** (`Xform::PageHold`): REPEAT perform, SEQ arrange, FX sound, else the loopers. The pads have no lights we can set, so a page that stays would be invisible. A pad ends on the page where it began, and a held page is never resumed after a lost link.
-- **Knobs are read as turns** (`Xform::EndlessAbsolute`, `ApcGrid::turnDialBy`). Their absolute values start at 0 at power-on and after a MAP change, and would throw a dial to zero. The first message, a jump of more than 40, and an all-notes-off only set the place; at 0 and 127 a repeated value still turns. The dial moves from where the sound is.
+- **Knobs are read as turns** (`Xform::EndlessAbsolute`, `ApcGrid::turnDialBy`). Their absolute values start at 0 at power-on and after a MAP change, and would throw a dial to zero. The first message, a jump of more than 63, and an all-notes-off only set the place; at 0 and 127 a repeated value still turns. The dial moves from where the sound is.
+- **A lost release costs no loops.** The firmware sends its pads before its buttons in one pass, and when its Bluetooth queue overflows it drops releases. So clear all from a held page needs the pad held 1.6 s (`DeliberateClear`; undo stays immediate). CC 120 and 123, which it sends on every mode or MAP change and on GLOBE + PLAY, let go of everything it held and bring back the loopers; the modulation zero that follows them is ignored.
+- **Over Bluetooth, for every keyboard, a loop is erased after 1.6 s instead of 1 s.** The link itself is only known to be lost after 1 s, so at 1 s a lost release erased the loop.
 - **Reconnect by name.** While a remembered keyboard with a random address and no key is gone and no other keyboard is connected, the MC-420 searches for 1.5 s of every 3 in the first 30 s, then 1.5 s of every 9.5. One that offers the MIDI service under exactly the same name takes over the entry.
 - By USB it is matched by its product name, Felucca; its USB id 1209:0001 is a shared test id. Its USB sound card is never the audio interface.
 
 **What this costs.** Anything in range that calls itself SMKSYNTH can take the keyboard's place while it is off: this firmware offers no way to tell. Searching shares the radio with Wi-Fi on a Raspberry Pi; it stops as soon as a keyboard is connected. The first message of a knob after connecting moves nothing.
 
-**Evidence.** test/controller-profile (every message of the factory MAP), test/play-grid (a dial turns from where it stands and reaches both ends), test/ble-midi (no key, a new address, another name, pairing by hand, the search rhythm). Not run on the keyboard.
+**Evidence.** test/controller-profile (every message of the factory MAP), test/play-grid (a dial turns from where it stands and reaches both ends), test/ble-midi (no key, a new address, another name, pairing by hand, the search rhythm). An independent review of the firmware source against this found the lost releases, the pad order and the erase time; all are fixed here. Not run on the keyboard.
 
 **Rejected.** Relative encoders (an edit in each MAP, and a save). Pages that stay after a tap (nothing shows them). The keyboard's bank B (it only chooses key channels).

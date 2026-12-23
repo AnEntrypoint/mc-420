@@ -679,6 +679,26 @@ void anEndlessKnobTurnsFromWhereTheDialStands() {
     check(ends, "single steps reach both ends of every play parameter");
 }
 
+void loopVolumeAndRadioHolds() {
+    Desk d;
+    d.via = nullptr;
+    const int volume = d.params->getSlot("looper3/vol");
+    check(volume >= 0 && d.params->getBySlot(volume, 0.0f) == 1.0f, "a loop's volume exists and starts full");
+    d.recordLoop(3, 2000);
+    d.params->publishBySlot(volume, 0.25f);
+    check(d.params->getBySlot(volume, 1.0f) == 0.25f, "and can be turned down");
+    d.grid->pressesComeByRadio(true);
+    d.down(kApcLooperNote(3));
+    d.wait(1300);
+    check(d.grid->looperHasContent(3), "over Bluetooth a hold outlasts the time a lost link takes to show");
+    d.wait(500);
+    check(!d.grid->looperHasContent(3), "then it erases");
+    d.up(kApcLooperNote(3));
+    d.grid->pressesComeByRadio(false);
+    d.tap(kApcLooperNote(3));
+    check(d.params->getBySlot(volume, 0.0f) == 1.0f, "a new take starts at full volume");
+}
+
 int main() {
     theSurfaceShowsWhatItDoes();
     samplePoolConfigure(256u << 20);
@@ -692,6 +712,7 @@ int main() {
     musicalRateTapsClearNothing();
     aClosedSourceLeavesNoGestureBehind();
     loopPadGestures();
+    loopVolumeAndRadioHolds();
     shiftPlayUndoesClearAll();
     keybedNoteOffsFollowTheirNoteOn();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");

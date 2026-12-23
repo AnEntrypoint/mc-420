@@ -165,6 +165,8 @@ void ApcGrid::bindAll(ParamStore& ps) {
             snprintf(name, sizeof name, "looper%d/%s", looper, field);
             ps.bind(name, 0.0f);
         }
+        snprintf(name, sizeof name, "looper%d/vol", looper);
+        ps.bind(name, 1.0f);
     }
     ps.bind("fx/pitchbend");
     ps.bind("fx/pitchbend_engaged");
@@ -507,6 +509,9 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         }
     } else if (!m_looperHasContent[looper]) {
         expireLoopUndoOnArm(looper);
+        char volume[24];
+        snprintf(volume, sizeof volume, "looper%d/vol", looper);
+        ps.publishBySlot(ps.getSlot(volume), 1.0f);
         pushLooperCommand(LooperCommand::Kind::Arm, looper);
         m_looperRecording[looper] = true;
         m_looperKeepsBias[looper] = false;
@@ -565,6 +570,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
         m_looperHoldStart[looper] = now_ms;
+        m_looperHoldEraseMs[looper] = m_pressesComeByRadio ? kRadioHoldEraseMs : kHoldEraseMs;
         m_looperPlayingBeforePress[looper] = m_looperPlaying[looper];
         applyRecPlayCycle(looper, now_ms, ps, link, audio);
         m_looperHoldErasable[looper] = plainToggle;
@@ -683,7 +689,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     }
     for (int looper = 0; looper < kLooperCount; looper++) {
         if (!m_looperHeld[looper] || !m_looperHoldErasable[looper]) continue;
-        if (now_ms - m_looperHoldStart[looper] < kHoldEraseMs) continue;
+        if (now_ms - m_looperHoldStart[looper] < m_looperHoldEraseMs[looper]) continue;
         m_looperHoldErasable[looper] = false;
         if (m_looperHasContent[looper] && !m_looperRecording[looper]) eraseLooper(looper, ps);
     }
@@ -746,7 +752,7 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     auto consider = [&](unsigned deadline) { soonest = std::min(soonest, msUntilPendingDeadline(deadline, now_ms)); };
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
     for (int looper = 0; looper < kLooperCount; looper++)
-        if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + kHoldEraseMs);
+        if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + m_looperHoldEraseMs[looper]);
     return soonest;
 }
 
