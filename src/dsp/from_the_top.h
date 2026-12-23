@@ -11,7 +11,11 @@ namespace aloop {
 class FromTheTop {
 public:
     void hear(float presses) {
-        if (m_listening && presses != m_presses) m_waiting = true;
+        if (presses == m_presses) return;
+        const bool oneMore = presses == m_presses + 1.0f;
+        const bool putBack = presses == m_fellFrom;
+        if (m_listening && oneMore && !putBack) m_waiting = true;
+        m_fellFrom = m_listening && presses < m_presses ? m_presses : kNever;
         m_presses = presses;
         m_listening = true;
     }
@@ -49,7 +53,10 @@ public:
 private:
     static constexpr double kOnTheBeat = 1.0e-6;
 
-    float m_presses = 0.0f;
+    static constexpr float kNever = -1.0f;
+
+    float m_presses = kNever;
+    float m_fellFrom = kNever;
     bool m_listening = false;
     bool m_waiting = false;
     double m_samplesToBeat = 0.0;

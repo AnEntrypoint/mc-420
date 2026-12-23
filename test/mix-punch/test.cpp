@@ -1,9 +1,11 @@
 #include "mix_punch.h"
+#include "post_stage.h"
 #include "source_cut.h"
 #include "swirl.h"
 
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -71,6 +73,55 @@ double levelAt(double hz, const Punch& move, double from, double to) {
 }
 
 bool every(size_t b, size_t blocks) { return (b / blocks) % 2 == 1; }
+
+struct Dial { const char* name; float value; double from, to; };
+
+struct DubPads {
+    std::map<std::string, float*> at;
+    void addHorizontalSlider(const char* l, float* z, float, float, float, float) { at[l] = z; }
+};
+
+Sound takeThroughDub(bool cutHeld, const std::vector<Dial>& dials) {
+    aloop::SourceCut cut;
+    aloop::PostStage post;
+    DubPads pads;
+    cut.init(kRate, kBlock);
+    post.init(kRate, kBlock);
+    post.buildUserInterface(&pads);
+    const Sound played = tone(4.0, 330.0), looped = tone(4.0, 220.0), sung = tone(4.0, 495.0, 0.2f);
+    Sound taken;
+    std::vector<Sound> in(aloop::PostStage::kInputs, Sound(kBlock)), out(aloop::PostStage::kOutputs, Sound(kBlock));
+    std::vector<float*> ins, outs;
+    for (Sound& s : in) ins.push_back(s.data());
+    for (Sound& s : out) outs.push_back(s.data());
+    for (size_t b = 0; b * kBlock < played.size(); b++) {
+        const double now = (double)(b * kBlock) / kRate;
+        for (const Dial& d : dials) *pads.at.at(d.name) = now >= d.from && now < d.to ? d.value : 0.0f;
+        std::copy_n(played.begin() + (long)(b * kBlock), kBlock, in[0].begin());
+        std::copy_n(looped.begin() + (long)(b * kBlock), kBlock, in[2].begin());
+        std::copy_n(sung.begin() + (long)(b * kBlock), kBlock, in[3].begin());
+        const double beat = (double)(b * kBlock) / kBeat, next = (double)((b + 1) * kBlock) / kBeat;
+        post.setGatePhases(beat - std::floor(beat), next - std::floor(next));
+        const bool held = cutHeld && ((now >= 1.0 && now < 1.7) || (now >= 2.2 && now < 2.21) || (now >= 2.5 && now < 3.1));
+        cut.cutBeforeTheSends(held, in[0].data(), in[2].data(), in[3].data(), kBlock);
+        post.shapeBesideTheMain(cut.removedLive());
+        post.compute(kBlock, ins.data(), outs.data());
+        cut.giveBackToTheTake(out[2].data(), kBlock);
+        taken.insert(taken.end(), out[2].begin(), out[2].end());
+    }
+    return taken;
+}
+
+void takesTheSameUnderACut(const char* what, const std::vector<Dial>& dials) {
+    const Sound whole = takeThroughDub(false, dials), under = takeThroughDub(true, dials), plain = takeThroughDub(false, {});
+    double apart = 0.0, shaped = 0.0;
+    for (size_t i = 0; i < whole.size(); i++) {
+        apart = std::max(apart, (double)std::fabs(whole[i] - under[i]));
+        shaped = std::max(shaped, (double)std::fabs(whole[i] - plain[i]));
+    }
+    report(std::string("a take under a cut equals the take without it, ") + what + ", dBFS apart", decibels(apart), -110.0, true);
+    report(std::string(what) + " is in that take, dBFS from the plain one", decibels(shaped), -20.0, false);
+}
 
 }
 
@@ -149,6 +200,12 @@ int main() {
     report("cut: a take records what was played, largest difference dBFS", decibels(takeOff), -120.0, true);
     report("cut: a resample keeps the looped, samples changed", (double)!(resampled == looped), 0.0, true);
     report("no click: cut, sharpest edge", sharpestEdge(heard), kSharpest, true);
+
+    const double always = 9.0;
+    takesTheSameUnderACut("DUB's gate", { { "fx/dubgate/amt", 1.0f, 0.0, always }, { "fx/dubgate/pattern", 0.4f, 0.0, always } });
+    takesTheSameUnderACut("the LFO on the level", { { "fx/dublfo/depth", 0.9f, 0.0, always }, { "fx/dublfo/rate", 0.8f, 0.0, always } });
+    takesTheSameUnderACut("the LFO on the filter", { { "fx/dublfo/depth", 1.0f, 0.0, always }, { "fx/dublfo/rate", 0.8f, 0.0, always }, { "fx/dublfo/target", 1.0f, 0.0, always }, { "fx/dublfo/shape", 0.5f, 0.0, always } });
+    takesTheSameUnderACut("gate and LFO turned on and off during the cut", { { "fx/dubgate/amt", 0.8f, 1.3, 2.8 }, { "fx/dublfo/depth", 1.0f, 1.2, 2.7 }, { "fx/dublfo/rate", 0.7f, 0.0, always }, { "fx/dublfo/target", 0.7f, 1.1, 2.9 } });
 
     std::printf("mix-punch: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

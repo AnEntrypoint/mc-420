@@ -2112,6 +2112,7 @@ static void* worker(void*) {
             swirl.process(mixDials.swirl, mixDials.modRate, samplesPerBeat, preFilterOutBuf.data(), N);
             sourceCut.cutBeforeTheSends(mixDials.cut > 0.5f, preFilterOutBuf.data(), loopSumPreBuf.data(), loopHarmonyWetBuf.data(), N);
             dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, mixDials.space);
+            faustPost.shapeBesideTheMain(sourceCut.removedLive());
             faustPost.compute(N, postIns, postOuts);
             sourceCut.giveBackToTheTake(rawFiltTap.data(), N);
             sourceCut.silence(mixOnlyBuf.data(), N);

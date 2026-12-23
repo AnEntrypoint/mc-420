@@ -148,9 +148,26 @@ void aRunningTakeGoesOn(bool shared) {
     check(apart(s.read(2), since, kMaster) < 1.5, who + "the take plays on from its own beginning, samples off", apart(s.read(2), since, kMaster));
 }
 
+void onlyAPressIsAPress() {
+    const auto waitsAfter = [](std::initializer_list<float> numbers) {
+        FromTheTop top;
+        for (const float n : numbers) top.hear(n);
+        return top.waiting();
+    };
+    check(!waitsAfter({ 7.0f }), "the first number heard is no press", 7.0);
+    check(waitsAfter({ 0.0f, 1.0f }), "one more is a press", 1.0);
+    check(waitsAfter({ 7.0f, 8.0f }), "one more on a high number too", 8.0);
+    check(!waitsAfter({ 7.0f, 0.0f }), "a number reset by CLEAR ALL is no press", 0.0);
+    check(!waitsAfter({ 7.0f, 0.0f, 7.0f }), "a number brought back by its undo is no press", 7.0);
+    check(!waitsAfter({ 1.0f, 0.0f, 1.0f }), "not even when it was the first press", 1.0);
+    check(waitsAfter({ 7.0f, 0.0f, 1.0f }), "a press after a reset is one", 1.0);
+    check(waitsAfter({ 7.0f, 0.0f, 7.0f, 8.0f }), "a press after the undo is one", 8.0);
+}
+
 }
 
 int main() {
+    onlyAPressIsAPress();
     for (const bool shared : { false, true }) {
         loopsStartTogether(shared);
         aRunningTakeGoesOn(shared);

@@ -2701,7 +2701,7 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 - `punch/lowcut` (200 Hz), `punch/sweep` (a high-pass that rises to 6 kHz in one bar) and `punch/tapestop` (stands still after one beat) act on the finished mix while they are held (above 0.5).
 - `fx/swirl` (rests at 0.5) is a phaser backward and a flanger forward on the sound in hand; `fx/modrate` sets its round from 8 bars to 1/16.
 - `fx/tail`, `fx/feedback` and `fx/tone` rest at 0.5 and `fx/warble` at 0. FEEDBACK reaches 110 %; the loop limits itself from 100 % on. TAIL scales the reverb time by up to eight either way.
-- `punch/cut` (`source_cut.h`) silences the loops and everything played live while it is held; only the echo and the reverb ring on, because the cut sits before them. Loops and a running take go on underneath. A take records the sound without the cut, except the echo of what was cut.
+- `punch/cut` (`source_cut.h`) silences the loops and everything played live while it is held; only the echo and the reverb ring on, because the cut sits before them. Loops and a running take go on underneath. A take records the sound without the cut, except the echo of what was cut: the post stage puts what the cut took out through the same gate and LFO beside the rest (`PostStage::shapeBesideTheMain`), and the two add up to the take without a cut.
 - A throw leaves out what lies below 180 Hz, so kick and bass stay dry. DELAY and REVERB are sends: turned to 0 they take nothing new and what sounds rings out.
 
 SPREAD has no function: the output is mono.
@@ -2710,7 +2710,7 @@ SPREAD has no function: the output is mono.
 
 ## ADR-176 — From the top: every loop at its beginning on the next beat (2026-12-23)
 
-**Decision.** A press raises `cmd/from_top`. In the block that holds the next beat (`from_the_top.h`, `LoopEngine::startEveryLoopAtTheTop`) every loop, muted ones too, gets the place that puts its beginning exactly on that beat; the end of its last lap leads into it as at every lap, and the shared jump smoothing covers the seam. A running take goes on, keeps its length and plays from its own beginning. A second press while one waits is the same press.
+**Decision.** A press raises `cmd/from_top`. In the block that holds the next beat (`from_the_top.h`, `LoopEngine::startEveryLoopAtTheTop`) every loop, muted ones too, gets the place that puts its beginning exactly on that beat; the end of its last lap leads into it as at every lap, and the shared jump smoothing covers the seam. A running take goes on, keeps its length and plays from its own beginning. A second press while one waits is the same press. Only a count that goes up by one is a press: a count that is reset, or put back after a reset, is not.
 
 - Alone, the bar and the phrase start at that beat too, and Link's timeline with them. The tempo stays.
 - With a Link peer, or while a KO or another device plays to our clock, only our loops move. A bar that somebody else plays to is never pulled away.
