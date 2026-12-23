@@ -29,7 +29,7 @@
 
 #include "vclock.h"
 
-enum { kApcCard = 1, kKoCard = 2, kRate = 48000, kUsbFrames = 48 };
+enum { kApcCard = 1, kKoCard = 2, kPanelCard = 3, kRate = 48000, kUsbFrames = 48 };
 
 static double env_num(const char *name, double fallback) {
     const char *v = getenv(name);
@@ -313,6 +313,7 @@ struct _snd_rawmidi {
 
 static struct _snd_rawmidi apc = { kApcCard, { -1, -1 }, 0, 0.0, 0 };
 static struct _snd_rawmidi ko = { kKoCard, { -1, -1 }, 0, 0.0, 0 };
+static struct _snd_rawmidi panel = { kPanelCard, { -1, -1 }, 0, 0.0, 0 };
 static _Atomic int64_t loop_started_ns;
 static _Thread_local size_t last_room;
 
@@ -429,6 +430,12 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
         if (out) *out = &apc;
         return 0;
     }
+    if (card == kPanelCard && getenv("KO_PANEL")) {
+        if (panel.fds[0] < 0 && pipe2(panel.fds, O_NONBLOCK) != 0) return -errno;
+        if (in) *in = &panel;
+        if (out) *out = &panel;
+        return 0;
+    }
     if (card == kKoCard && out) {
         record('o', now_ns(), 1);
         *out = &ko;
@@ -451,7 +458,63 @@ static double drain(struct _snd_rawmidi *m, double bytes_per_second) {
     return m->queued;
 }
 
+static long long playback_sample(int64_t t) {
+    const struct _snd_pcm *play = atomic_load(&instrument_playback);
+    if (!vclock_on() || !play || !play->running) return -1;
+    return play->base + (long long)floor((double)(t - play->started) * 1e-9 * card_rate());
+}
+
+static void panel_says(const uint8_t *bytes, size_t n) {
+    if (write(panel.fds[1], bytes, n) != (ssize_t)n) record('d', now_ns(), 3);
+}
+
+static void panel_frame(uint8_t type, uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
+    const uint8_t m[11] = { 0xF0, 0x7D, 0x4D, 0x34, 1, type, a, b, c, d, 0xF7 };
+    panel_says(m, sizeof m);
+}
+
+static void panel_hears(const uint8_t *m, size_t n) {
+    enum { kAnnounce = 1, kBye = 15, kHello = 0x41, kInput = 0x43, kRefresh = 0x45, kStart = 0x46, kPad = 3, kFader = 7 };
+    static const uint8_t own_pattern[] = { 0xFA, 0x99, 48, 127, 0xD9, 64, 0xD9, 0, 0x89, 48, 0, 0x99, 78, 127, 0xD9, 64, 0xD9, 0, 0x89, 78, 0, 0xFC };
+    static int announces, states, sequence;
+    if (n < 7 || m[1] != 0x7D) return;
+    if (m[5] != kAnnounce) {
+        if (m[5] != kBye) states = (states + 1) & 127;
+        record('h', now_ns(), m[5]);
+        return;
+    }
+    const int heard = ++announces;
+    if (heard >= 40 && heard < 50) { states = m[9]; return; }
+    panel_frame(kHello, 0, m[7], m[8], 1);
+    if (m[9] != states) { record('m', now_ns(), m[9]); panel_frame(kRefresh, 0, 0, 0, 0); }
+    states = m[9];
+    if (heard == 50) sequence = 0;
+    if (heard > 5 && heard % 4 == 1) panel_says(own_pattern, sizeof own_pattern);
+    if (heard == 20 || heard == 21) panel_frame(kInput, (uint8_t)sequence++, kFader, 0, heard == 20 ? 127 : 60);
+    if (heard == 30) panel_frame(kStart, 1, 0, 0, 0);
+}
+
+static ssize_t panel_takes(const uint8_t *data, size_t n) {
+    static uint8_t message[256];
+    static size_t have;
+    drain(&panel, 30000.0);
+    panel.queued += (double)n;
+    const long long sample = playback_sample(now_ns());
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t b = data[i];
+        if (b == 0xF0) have = 0;
+        const int in_message = have > 0 || b == 0xF0;
+        if (!in_message || b >= 0xF8) { record('Q', sample, b); continue; }
+        if (have < sizeof message) message[have++] = b;
+        if (b != 0xF7) continue;
+        panel_hears(message, have);
+        have = 0;
+    }
+    return (ssize_t)n;
+}
+
 ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
+    if (m == &panel) return panel_takes(data, n);
     if (m == &apc) {
         drain(m, 3125.0);
         m->queued += (double)n;
@@ -474,9 +537,8 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
     }
     const int64_t t = now_ns();
     for (size_t i = 0; i < n; i++) record('k', t, ((const uint8_t *)data)[i]);
-    const struct _snd_pcm *play = atomic_load(&instrument_playback);
-    if (vclock_on() && play && play->running) {
-        const long long sample = play->base + (long long)floor((double)(t - play->started) * 1e-9 * card_rate());
+    const long long sample = playback_sample(t);
+    if (sample >= 0) {
         for (size_t i = 0; i < n; i++) record('K', sample, ((const uint8_t *)data)[i]);
     }
     return (ssize_t)n;
@@ -485,6 +547,7 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
     const ssize_t r = read(m->fds[0], data, n);
     if (r < 0) return -errno;
+    if (m == &panel) return r;
     uint8_t *b = data;
     ssize_t kept = 0;
     for (ssize_t i = 0; i < r; i++) {
@@ -623,6 +686,7 @@ int stat64(const char *path, struct stat64 *st) {
 #endif
 
 int stat(const char *path, struct stat *st) {
+    if (strcmp(path, "/dev/snd/midiC3D0") == 0 && panel.fds[0] >= 0) return fstat(panel.fds[0], st);
     if (strcmp(path, "/dev/snd/midiC1D0") == 0) {
         if (played_by_socket()) open_apc_input();
         return fstat(apc.fds[0], st);
