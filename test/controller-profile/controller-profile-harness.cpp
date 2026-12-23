@@ -2,10 +2,12 @@
 #include "deliberate_clear.h"
 #include "own_sequencer_guard.h"
 #include "keyboard_clock.h"
+#include "input_edges.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1005,6 +1007,148 @@ static void smkDeePlaysUsOnlyInItsControllerMode() {
     expect(returned.send(keyOnOne) == 1, "a stop missed in the gap does not silence the keys for good");
 }
 
+static void smkDeeKeysOnAnyChannel() {
+    const ControllerProfile& p = byName("M-VAVE SMK-37 SMK-dee");
+    constexpr MidiMsg knob{ kControlChange, 0, 20, 64 };
+    auto on = [](int ch, int note) { return MidiMsg{ kNoteOn, (uint8_t)ch, (uint8_t)note, 90 }; };
+    auto off = [](int ch, int note) { return MidiMsg{ kNoteOff, (uint8_t)ch, (uint8_t)note, 0 }; };
+    auto pulses = [](GuardedKeyboard& k, int n) { for (int i = 0; i < n; i++) { k.now += 19000; k.transport(kClockPulse); } };
+    for (int ch = 1; ch < 12; ch++) {
+        if (ch == 9) continue;
+        GuardedKeyboard bent(p);
+        bent.send(knob);
+        bent.transport(kClockPulse);
+        bent.send({ kPitchBend, (uint8_t)ch, 0, 70 });
+        expect(bent.send(on(ch, 60)) == 1 && bent.send(off(ch, 60)) == 1, "the pitch wheel tells where the keys are, and they play at once", ch);
+        for (int i = 0; i < 9; i++) expect(bent.send(on(0, 60)) == 1 && bent.send(off(0, 60)) == 1, "moved back to channel 1 they play on", ch, i);
+        bent.send({ kPitchBend, (uint8_t)ch, 0, 70 });
+        expect(bent.send(on(ch, 60)) == 1 && bent.send(off(ch, 60)) == 1, "and away again", ch);
+        bent.transport(kTransportStart);
+        bent.send({ kPitchBend, (uint8_t)ch, 0, 64 });
+        expect(bent.send(on(ch, 60)) == 0, "while its sequence runs the wheel opens nothing", ch);
+
+        GuardedKeyboard late(p);
+        late.send(knob);
+        late.transport(kClockPulse);
+        expect(late.send(on(ch, 60)) == 0, "a note before the wheel may be a pattern's", ch);
+        late.send({ kPitchBend, (uint8_t)ch, 0, 70 });
+        for (int beat = 0; beat < 20; beat++) {
+            late.transport(kClockPulse);
+            expect(late.send(on(ch, 60), 500000) == 0, "so a pattern on the keys' channel stays out after the wheel moved", ch, beat);
+        }
+        for (int i = 0; i < 5; i++) { late.now += 1000000; late.transport(kClockPulse); }
+        expect(late.send(on(ch, 60)) == 1 && late.send(off(ch, 60)) == 1 && late.send(on(ch, 62)) == 1, "and after four seconds of rest the keys play", ch);
+
+        GuardedKeyboard rested(p);
+        rested.send(knob);
+        pulses(rested, TwoModeKeyboard::kQuietPulsesProveRest - 1);
+        expect(rested.send(on(ch, 60)) == 0, "just short of four quiet bars it stays shut", ch);
+        pulses(rested, TwoModeKeyboard::kQuietPulsesProveRest);
+        expect(rested.send(on(ch, 60)) == 1, "four bars without a note prove that its sequence rests", ch);
+    }
+    GuardedKeyboard runs(p);
+    runs.send(knob);
+    for (int bar = 0; bar < 40; bar++) {
+        pulses(runs, 96);
+        expect(runs.send(on(1, 60)) == 0, "a pattern that was running when it connected never proves itself at rest", bar);
+        runs.send(off(1, 60));
+    }
+    GuardedKeyboard gaps(p);
+    gaps.send(knob);
+    pulses(gaps, 300);
+    gaps.now += 3000000;
+    pulses(gaps, 300);
+    expect(gaps.send(on(1, 60)) == 0, "bars with a hole in the clock count anew");
+
+    GuardedKeyboard repeats(p);
+    repeats.send(knob);
+    repeats.transport(kTransportStop);
+    repeats.send(on(0, 60));
+    expect(repeats.send(on(0, 60)) == 2 && repeats.heard[0].first.type == kNoteOff && repeats.heard[1].first.type == kNoteOn, "a key whose release NOTE REPEAT swallowed ends and plays when it is pressed again");
+    expect(repeats.send(off(0, 60)) == 1 && repeats.send(off(0, 60)) == 0, "and is let go once");
+    repeats.send(on(0, 62));
+    expect(repeats.send(on(3, 62)) == 2 && repeats.heard[0].first.channel == 0 && repeats.heard[0].first.type == kNoteOff && repeats.heard[1].first.channel == 3, "also after the keys were moved");
+    expect(repeats.send(off(3, 62)) == 1 && repeats.send(off(0, 62)) == 0, "and leaves nothing held on the old channel");
+    repeats.send(on(9, 36));
+    expect(repeats.send(on(9, 36)) == 1, "a pad is never let go by a second press, so no loop is touched");
+}
+
+struct SmkDeeOverRadio {
+    const ControllerProfile& profile = byName("M-VAVE SMK-37 SMK-dee");
+    InputEdges edges;
+    ModesAcrossLinks modes;
+    std::unique_ptr<OwnSequencerGuard> guard;
+    std::unique_ptr<ControllerSurface> surface;
+    int source = InputEdges::kNoSource;
+    int64_t now = 1000000;
+    std::vector<MidiMsg> played;
+
+    SmkDeeOverRadio() { connect(); }
+    void connect() {
+        guard = std::make_unique<OwnSequencerGuard>(profile);
+        surface = std::make_unique<ControllerSurface>(profile);
+        source = edges.open();
+        modes.resume(profile, *guard, now);
+    }
+    void drop() {
+        played.clear();
+        modes.leave(profile, *guard, now);
+        edges.close(source, [&](const MidiMsg& m) { played.push_back(m); });
+        guard.reset();
+    }
+    void transport(uint8_t b) { guard->tempoByte(b, now += 1000); }
+    void clockFor(int pulses) { for (int i = 0; i < pulses; i++) { now += 19000; transport(kClockPulse); } }
+    int send(const MidiMsg& in) {
+        now += 1000;
+        played.clear();
+        guard->take(in, now, [] {}, [&](const MidiMsg& heard, int64_t) {
+            MidiMsg out[ControllerSurface::kMaxOut];
+            const int n = surface->map(heard, out);
+            for (int i = 0; i < n; i++) if (edges.admit(source, out[i], InputEdges::laneOf(heard))) played.push_back(out[i]);
+        });
+        return (int)played.size();
+    }
+    int count(uint8_t type) const { return (int)std::count_if(played.begin(), played.end(), [type](const MidiMsg& m) { return m.type == type; }); }
+};
+
+static void smkDeeLosesTheRadioWhilePlaying() {
+    constexpr MidiMsg knob{ kControlChange, 0, 20, 64 };
+    auto on = [](int ch, int note) { return MidiMsg{ kNoteOn, (uint8_t)ch, (uint8_t)note, 90 }; };
+    auto off = [](int ch, int note) { return MidiMsg{ kNoteOff, (uint8_t)ch, (uint8_t)note, 0 }; };
+    for (const bool sequenceRuns : { false, true }) {
+        const int keys = sequenceRuns ? 12 : 0;
+        SmkDeeOverRadio k;
+        k.send(knob);
+        k.transport(sequenceRuns ? kTransportStart : kTransportStop);
+        for (int drop = 0; drop < 3; drop++) {
+            k.transport(kClockPulse);
+            for (int note : { 60, 64, 67 }) expect(k.send(on(keys, note)) == 1, "a chord plays", note, drop);
+            expect(k.send(on(9, 36)) == 1, "with a loop pad", sequenceRuns, drop);
+            k.drop();
+            expect(k.count(kNoteOff) == 4 && k.played.size() == 4, "the link drops: three keys and a pad are let go, each once", (int)k.played.size(), drop);
+            k.now += 2000000;
+            k.connect();
+            for (int note : { 60, 64, 67 }) expect(k.send(off(keys, note)) == 0, "a release that comes after the return ends nothing twice", note, drop);
+            expect(k.send(off(9, 36)) == 0, "nor does the pad's", sequenceRuns, drop);
+            k.transport(kClockPulse);
+            for (int ch = 0; sequenceRuns && ch < 9; ch++) expect(k.send(on(ch, 50)) == 0 && k.send(off(ch, 50)) == 0, "its running pattern stays out after the return", ch, drop);
+            expect(k.send(on(keys, 60)) == 1 && k.send(off(keys, 60)) == 1, "the keys play again without a knob", sequenceRuns, drop);
+            expect(k.send(on(9, 37)) == 1 && k.send(off(9, 37)) == 1, "and so do the pads", sequenceRuns, drop);
+            k.now += 5000000;
+        }
+    }
+    SmkDeeOverRadio away;
+    away.send(knob);
+    away.send(on(9, 36));
+    away.drop();
+    away.now += ModesAcrossLinks::kOutlivesLinkMicros + 1;
+    away.connect();
+    away.transport(kClockPulse);
+    expect(away.send(on(9, 36)) == 0 && away.send(on(12, 60)) == 0, "away longer than ten seconds it may have been switched off: nothing plays");
+    away.send(knob);
+    expect(away.send(on(9, 36)) == 1 && away.send(on(12, 60)) == 1, "until a knob moves");
+}
+
 static void keyboardFollowsOurClock() {
     ClockTimeline line;
     line.valid = true;
@@ -1149,7 +1293,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); smkDeeKeysOnAnyChannel(); smkDeeLosesTheRadioWhilePlaying(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

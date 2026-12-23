@@ -21,7 +21,7 @@ The GitHub token reaches curl through a mode-600 header file, never its command 
 To change a netbooted device without SSH, rewrite the served apkovl and reboot it:
 `python3 tools/netboot/apkovl-swap.py <root>/aloop.apkovl.tar.gz --set playback_gate_frames=192`
 (or `--binary <aloop>`) keeps every member's mode and owner and replaces the archive
-atomically; `node image/aloop-reboot.js --host <ip> --token <token>` then reboots the Pi,
+atomically; `node tools/pi-lane/device-token.js --host=<ip> -- node image/aloop-reboot.js` then reboots the Pi,
 which fetches the new apkovl over HTTP.
 
 On any Linux/Alpine host with `curl tar` (no `mtools`/FAT tooling needed — the
@@ -302,7 +302,7 @@ no manual re-flash, matching looper's `tftp-server.js` `checkAndUpdate()` loop.
 # `gh auth token` works if you're already `gh auth login`'d.
 GITHUB_TOKEN=$(gh auth token) node image/serve-netboot-win.js \
   --root .netboot-serve --server 192.168.137.1 \
-  --pi 192.168.137.132 --pi-token <the aloop.conf [remote] token=>
+  --pi 192.168.137.132 --pi-token device
 ```
 
 What it does each poll tick:
@@ -316,7 +316,9 @@ What it does each poll tick:
    and `delayverb-lv2` artifacts, unzips them (PowerShell `Expand-Archive` — no extra
    dependency), and re-runs `build-netboot.sh` with `ALOOP_BIN`/`LV2_DIR`
    pointed at them and `OUT` pointed at the live-served root.
-4. Sends `REBOOT:<token>` to `--pi`/`--pi-token` so a Pi that's already running
+4. Sends `REBOOT:<token>` to `--pi` (`--pi-token device` reads the device's own token over SSH each time,
+   because a netbooted device makes a new one at every start; a token of your own in the served
+   `aloop.conf` can be given instead) so a Pi that's already running
    picks up the change immediately; a Pi that's mid-boot or off just gets the
    new build on its next power-cycle regardless (the whole root is re-fetched
    fresh every boot — there's no stale-kernel risk like an SD card).

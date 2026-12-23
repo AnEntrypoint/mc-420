@@ -22,9 +22,9 @@ done
 [ -n "$ROOT" ] && [ -n "$OUT" ] || { echo "usage: tools/audio/netboot-ab.sh --root=<served netboot root> --out=<dir> [--host=192.168.137.132] [--variants=960,192,adaptive] [--cycles=4] [--probe=15] [--last-cycles=N]"; exit 2; }
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 PYTHON=${PYTHON:-python3}
-PI_TOKEN=$(sed -n 's/^[[:space:]]*token[[:space:]]*=[[:space:]]*//p' "$REPO/config/aloop.conf" | head -n1)
 PI_HOST=$HOST
-export PI_TOKEN PI_HOST
+export PI_HOST
+with_token() { node "$REPO/tools/pi-lane/device-token.js" --host="$HOST" -- "$@"; }
 mkdir -p "$OUT"
 
 status() {
@@ -54,7 +54,7 @@ for v in $VARIANTS; do
   mv "$ROOT/.aloop.apkovl.swap" "$ROOT/aloop.apkovl.tar.gz"
   t0=$(date +%s)
   if [ -n "$(status)" ]; then
-    node "$REPO/image/aloop-reboot.js" > /dev/null
+    with_token node "$REPO/image/aloop-reboot.js" > /dev/null
     wait_for down 120 || { echo "$v: the device did not go down after REBOOT"; echo "AB_DONE 1"; exit 1; }
   fi
   wait_for up 300 || { echo "$v: no telemetry within 300 s of the reboot"; echo "AB_DONE 1"; exit 1; }
@@ -63,7 +63,7 @@ for v in $VARIANTS; do
   status | $PYTHON -c 'import json,sys; j=json.load(sys.stdin); print("  gate", j.get("playback_gate_samples"), "servo rt", j.get("servo_roundtrip_samples"), "alsa rt", j.get("alsa_roundtrip_samples"), "xruns", j.get("xruns"), "stalls", j.get("stalls"))'
   n=$CYCLES
   [ "$v" = "$last" ] && [ -n "$LAST_CYCLES" ] && n=$LAST_CYCLES
-  node "$REPO/tools/audio/scarlett-session.cjs" --out="$OUT/$v" --host="$HOST" --cycles="$n" --probe="$PROBE" || { echo "AB_DONE 1"; exit 1; }
+  with_token node "$REPO/tools/audio/scarlett-session.cjs" --out="$OUT/$v" --host="$HOST" --cycles="$n" --probe="$PROBE" || { echo "AB_DONE 1"; exit 1; }
   $PYTHON "$REPO/tools/audio/scarlett-analyze.py" "$OUT/$v" > "$OUT/$v/analysis.json"
   $PYTHON -c 'import json,sys; a=json.load(open(sys.argv[1])); t=a["telemetry"]; print("  probes", [ (p["phase"], p["median_ms"], p["mad_ms"]) for p in a["probe_latency_by_phase"] ], "creep", a["latency_creep_ms"]); print("  gate", t.get("playback_gate_samples"), "alsa rt", t.get("alsa_roundtrip_samples"), "xruns", t.get("xruns"))' "$OUT/$v/analysis.json"
 done

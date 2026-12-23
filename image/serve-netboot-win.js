@@ -517,10 +517,18 @@ async function fetchPinnedRtBoot(bashExe, work) {
   console.log('[update] PREEMPT_RT boot set ' + tag + ': ' + check.stdout.trim().split('\n').join('; '));
   return rtBootDir;
 }
-function sendPiReboot() {
+const ASK_THE_DEVICE = 'device';
+function tokenReadFromDevice() {
+  const { SshDevice } = require('../tools/pi-lane/device');
+  const device = new SshDevice({ piHost: PI_HOST, sshPort: 22 });
+  return device.remoteToken().catch(() => null).finally(() => device.close());
+}
+async function sendPiReboot() {
   if (!PI_TOKEN) { console.log('[update] no --pi-token/PI_TOKEN set — skipping REBOOT (Pi will pick up the new build on its NEXT power-cycle anyway)'); return; }
+  const token = PI_TOKEN === ASK_THE_DEVICE ? await tokenReadFromDevice() : PI_TOKEN;
+  if (!token) { console.log('[update] the remote token could not be read from ' + PI_HOST + ' over SSH -- REBOOT not sent'); return; }
   const sock = dgram.createSocket('udp4');
-  const msg = Buffer.from('REBOOT:' + PI_TOKEN);
+  const msg = Buffer.from('REBOOT:' + token);
   sock.send(msg, 4446, PI_HOST, err => { sock.close(); console.log(err ? '[update] REBOOT send failed: ' + err.message : '[update] REBOOT sent to ' + PI_HOST + ':4446'); });
 }
 const REBOOT_RETRY_MS = 15000;

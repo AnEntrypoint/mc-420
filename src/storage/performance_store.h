@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../control/sampler_sound.h"
+#include "../dsp/loop_balance.h"
 #include "../dsp/loop_engine.h"
 #include "../dsp/note_pattern.h"
 #include "folder_watch.h"
@@ -58,6 +59,7 @@ struct PerformanceControls {
     uint32_t playing = 0;
     uint32_t sidechain = 0;
     float volume[LoopEngine::kLoopers] = {};
+    LoopBalance balance;
     SamplerSound sound;
     ButtonContent button[kPerformanceButtons];
 };

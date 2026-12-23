@@ -15,7 +15,7 @@ const TOKEN = arg('--token', 'PI_TOKEN', '');
 
 if (!TOKEN) {
   console.error('No token given. Pass --token <secret> or set PI_TOKEN, matching');
-  console.error('the aloop.conf [remote] token= on the device. Without it the');
+  console.error('the token on the Access page of the device\'s portal. Without it the');
   console.error('device-side listener is disabled and this will do nothing.');
   process.exit(2);
 }

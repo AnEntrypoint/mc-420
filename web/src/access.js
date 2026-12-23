@@ -67,13 +67,24 @@ function bluetooth() {
   return { node: root, show, stop: stopLooking };
 }
 
+const TOKEN_HINT = {
+  device: 'This MC-420 made its own token. Programs that send MIDI to port 9401 over Wi-Fi need it.',
+  owner: 'Programs that send MIDI to port 9401 over Wi-Fi need this token. It is set in aloop.conf.',
+  off: 'The token is empty in aloop.conf, so no program can send MIDI over Wi-Fi.',
+};
+
 export function accessView() {
   const browsers = el('div'), ble = bluetooth();
   async function refresh() {
     if (!wire.paired) { browsers.replaceChildren(el('div.empty', {}, el('p', {}, 'This browser can watch. Pair it to play and change settings.'), el('button.main', { onclick: pairSheet }, 'Pair this browser'))); return; }
-    const { browsers: all, remoteToken } = await call('access.list'), secret = el('code', { hidden: true }, remoteToken);
+    const { browsers: all, remoteToken, remoteTokenSetBy } = await call('access.list'), secret = el('code', { hidden: true }, remoteToken);
     browsers.replaceChildren(el('ul.rows', {}, all.map((b) => el('li', {}, el('span', {}, b.name, b.me ? el('small', {}, 'This browser') : null), el('button.danger', { onclick: async () => { if (await ask('Remove ' + b.name + '?', 'It has to be approved on the MC-420 again before it can play or change anything.', 'Remove', true)) call('access.revoke', { id: b.id }).then(refresh).catch(trouble); } }, 'Remove')))),
-      el('div.setting', {}, el('div.setting-text', {}, el('strong', {}, 'Remote MIDI token'), el('p', {}, 'Programs that send MIDI to port 9401 over Wi-Fi need this token.'), secret), remoteToken ? el('button', { onclick: () => { secret.hidden = !secret.hidden; } }, 'Show or hide') : el('span.hint', {}, 'Not set')));
+      el('div.setting', {}, el('div.setting-text', {}, el('strong', {}, 'Remote MIDI token'), el('p', {}, TOKEN_HINT[remoteTokenSetBy]), secret),
+        remoteToken ? el('button', { onclick: () => { secret.hidden = !secret.hidden; } }, 'Show or hide') : el('span.hint', {}, remoteTokenSetBy === 'off' ? 'Switched off' : 'Not ready'),
+        remoteTokenSetBy === 'device' ? el('button', { onclick: newToken }, 'New token') : null));
+  }
+  async function newToken() {
+    if (await ask('Make a new token?', 'The old one opens nothing any more. Programs need the new one the next time they connect.', 'New token', true)) call('access.token.new').then(({ kept }) => { if (!kept) toast('The new token works until power off: the card could not be written.'); return refresh(); }).catch(trouble);
   }
   const again = () => refresh().catch(trouble), stops = [ble.stop, on('access', () => { again(); ble.show(); }), on('frame', ble.show)];
   again();

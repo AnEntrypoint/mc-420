@@ -78,6 +78,8 @@ validate_apkovl() {
   grep -q '^respawn_delay=0' "$SVC/etc/init.d/aloop" 2>/dev/null && bad "respawn_delay=0 makes supervise-daemon refuse to start" || ok "aloop service has no respawn_delay=0"
   grep -q '^hardware_watchdog = /dev/watchdog' "$SVC/etc/aloop.conf" 2>/dev/null && ok "aloop feeds the hardware watchdog" || bad "aloop.conf does not enable hardware_watchdog"
   grep -q 'Match LocalAddress 192.168.4.0/24' "$SVC/etc/ssh/sshd_config.d/aloop-debug.conf" 2>/dev/null && ok "sshd refuses logins on the Wi-Fi subnet" || bad "sshd accepts root password logins on the Wi-Fi subnet"
+  grep -qE '^[[:space:]]*token[[:space:]]*=' "$SVC/etc/aloop.conf" 2>/dev/null && bad "the image ships a remote token" || ok "no remote token in the image: each device makes its own"
+  find "$SVC" -name 'ssh_host_*' | grep -q . && bad "the image ships an SSH host key" || ok "no SSH host key in the image: each device makes its own"
   grep -q 'iifname "wlan0" udp dport 4446 drop' "$SVC/etc/aloop-stage-firewall.nft" 2>/dev/null && grep -q 'iifname "wlan0" tcp dport 22 drop' "$SVC/etc/aloop-stage-firewall.nft" \
     && ok "stage firewall drops SSH and the UDP control port on wlan0" || bad "stage firewall ruleset is missing a wlan0 drop"
   for _t in usr/sbin/nft usr/bin/amixer usr/bin/chrt; do

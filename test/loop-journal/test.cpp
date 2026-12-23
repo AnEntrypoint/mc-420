@@ -630,12 +630,27 @@ void naiveJournalIsCaught(const Script& script) {
     expect(result == 0, "the invariant check catches a journal that does not hold its chunks");
 }
 
+LoopBalance fadedOut() {
+    LoopBalance b;
+    b.allLoops = 0.0f;
+    for (int lp = 0; lp < LoopBalance::kLoops; lp++) b.ride[(size_t)lp] = lp % 3 == 2 ? LoopRide::louderThanTheRest(0.7f, 0.1f) : LoopRide::inBalance(1.0f / (float)(lp + 1));
+    return b;
+}
+
+bool sameBalance(const LoopBalance& a, const LoopBalance& b) {
+    bool same = a.allLoops == b.allLoops;
+    for (size_t lp = 0; lp < a.ride.size(); lp++)
+        same = same && a.ride[lp].at == b.ride[lp].at && a.ride[lp].volume == b.ride[lp].volume && a.ride[lp].top == b.ride[lp].top && a.ride[lp].joined == b.ride[lp].joined;
+    return same;
+}
+
 int runScript(const Script& script, const std::string& path, int cutAt, int64_t killAfterNanos) {
     setenv(SamplePool::kSharedPathVariable, path.c_str(), 1);
     SamplePool pool;
     pool.init(kPoolBytes);
     CuttingJournal journal(pool, cutAt);
     expect(pool.shared() && journal.recover() == LoopJournal::Recovery::NoJournal, "killed run: a fresh shared pool with no journal");
+    liveLoopBalance().write(fadedOut());
     journal.start();
     Rig rig(&pool);
     if (killAfterNanos > 0)
@@ -715,6 +730,7 @@ int restoreAndCompare(const Expected& x, const std::string& path, int64_t gap, b
            format("restart: the journal is restored (recovery %d, %s)", (int)recovery, journal.rejection() ? journal.rejection() : "accepted"));
     if (recovery != LoopJournal::Recovery::Restored) return failures;
     g_shared->restoredMask.store(h.settledLoopers);
+    expect(sameBalance(journal.restoredControls().balance, fadedOut()), "restart: the balance of loops faded to silence comes back, through a second restart too");
     expect(c >= x.base && (c - x.base) % kBlock == 0, "restart: the journal's moment is a block end");
     if (momentBlock >= 0)
         expect(h.settledLoopers == x.settled[momentBlock],
@@ -752,6 +768,9 @@ int restoreAndCompare(const Expected& x, const std::string& path, int64_t gap, b
     expect(restoredLoops().generation.load() == generationBefore + 1 && restoredLoops().loops.load() == h.settledLoopers &&
            restoredLoops().masterLen.load() == (long)kMasterLen,
            "restart: the grid is told which loops came back");
+    LoopBalance told;
+    uint32_t version = 0;
+    expect(restoredLoops().balance.read(told, version) && sameBalance(told, fadedOut()), "restart: and in which balance");
     rig.t = c + gap;
     rig.ph = journal.firstBlockMasterPhase(gap);
     if (x.ref) expect(rig.ph == x.ref->phase[(size_t)(c + gap)], "restart: the first block's master phase is the uninterrupted run's at that sample");

@@ -76,7 +76,7 @@ CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEA
 | OCTAVE, SCALE, ARP, NOTE REPEAT, CHORD | the keyboard's own: they shape the notes it sends |
 
 - KNOB BANK alone and FADER BANK alone do not matter: both banks do the same here.
-- Let go of the keys before you press NOTE REPEAT: the keyboard forgets to release keys held at that moment. Its STOP ends a note that hangs.
+- Let go of the keys before you press NOTE REPEAT: the keyboard forgets to release keys held at that moment. If a note hangs, **play the same key once more**; its STOP ends all of them.
 - Faders 2 and 3 never jump: the first touch after connecting only tells where the fader stands, then the volume moves from where it is. The bottom is silence, the top is full. A new take starts at full volume; made while the other loops are faded far down, it stays there until fader 2 has passed a quarter.
 - This firmware does not send the sustain pedal.
 - SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420 (all eight in knob bank B).
@@ -88,6 +88,7 @@ Its patterns run on in MIDI CTRL MODE, silent, and still send their notes, on th
 
 - **While its sequencer stands still, the keys just play.**
 - **While it runs, the keys are silent here** until you move them: in MIDI CTRL MODE hold **GLOBE** and press the **second C from the left**. The screen says MIDI CH 13, and from then on the keys always play. Once after each switch-on.
+- **Any other channel from 2 to 12** works too while its sequencer stands still, but **move the pitch wheel once** after changing it, before you play: that tells the MC-420 where the keys are. If you played first, move it and pause for 4 seconds. Without the wheel they stay silent until its sequencer was started or stopped, or four bars have passed without a note. Channel 13 needs nothing.
 - Leave its **ROUT** at CH1-4, as it comes, and its extra MIDI tracks off channels 10 and 13 to 16. SEL sends its drums on channel 10, where the pads are: they could press loops.
 - **Its STOP lets go of every key and pad you hold**, here too.
 - Its clock, start and stop never reach our tempo, a loop or the KO.

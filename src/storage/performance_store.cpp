@@ -545,6 +545,9 @@ bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entr
     if (entry["playing"].boolean()) c.playing |= bit;
     if (entry["sidechain"].boolean()) c.sidechain |= bit;
     c.volume[lp] = numberIn(entry["volume"], 1.0f, 0.0f, 1.0f);
+    const JsonValue& ride = entry["fader_line"];
+    if (ride["at"].kind == JsonValue::Kind::Number)
+        c.balance.ride[(size_t)lp] = LoopRide{ (float)ride["at"].number(), (float)ride["volume"].number(), (float)ride["top"].number(), ride["joined"].boolean() };
     return true;
 }
 
@@ -590,6 +593,8 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     c.beats = std::clamp(manifest["beats"].number(), 0.0, 128.0);
     c.masterLen = (long)std::clamp(manifest["master_length"].number(), 0.0, (double)LoopEngine::kMaxLen);
     for (const JsonValue& entry : manifest["loops"].items) if (!readTake(folder + "/loops", entry)) return false;
+    c.balance.allLoops = (float)manifest["all_loops_volume"].number(LoopBalance::kUnknown);
+    if (!c.balance.known()) c.balance = LoopBalance{};
     if (c.loops && (c.masterLen < 1 || c.bpm <= 1.0 || c.beats < 1.0)) return false;
     SharedClips clips(folder + "/" + kClipsFolder);
     if (!readBank(folder + "/sampler/current", m_snapshot->live, c.sound, clips)
@@ -750,6 +755,9 @@ bool PerformanceStore::writeLoops(const std::string& folder, std::string& manife
         manifest += std::string(", \"playing\": ") + (controls.playing & bit ? "true" : "false");
         manifest += std::string(", \"sidechain\": ") + (controls.sidechain & bit ? "true" : "false");
         manifest += ", \"volume\": " + jsonNumber(controls.volume[lp]) + ", \"length\": " + jsonNumber(take.wlen);
+        const LoopRide& ride = controls.balance.ride[(size_t)lp];
+        if (controls.balance.known()) manifest += ", \"fader_line\": {\"at\": " + jsonNumber(ride.at) + ", \"volume\": " + jsonNumber(ride.volume) + ", \"top\": " + jsonNumber(ride.top)
+                  + ", \"joined\": " + (ride.joined ? "true" : "false") + "}";
         manifest += ", \"press_phase\": " + jsonNumber(take.rsm) + ", \"turn_offset\": " + jsonNumber(take.coff);
         manifest += ", \"position_at_top\": " + jsonNumber(take.rposAtTop) + ", \"tempo_scale\": " + jsonNumber(take.s);
         manifest += ", \"punch_speed\": " + jsonNumber(take.v) + ", \"latency_bias\": " + jsonNumber(take.latencyBias) + "}";
@@ -828,7 +836,8 @@ std::string PerformanceStore::manifestHead(long order, int button) const {
     const PerformanceControls& c = m_snapshot->controls;
     return "{\n  \"format\": " + std::to_string(kManifestFormat) + ",\n  \"order\": " + std::to_string(order) + ",\n  \"button\": " + std::to_string(button)
          + ",\n  \"sample_rate\": " + std::to_string(m_sampleRate) + ",\n  \"tempo_bpm\": " + jsonNumber(c.bpm)
-         + ",\n  \"beats\": " + jsonNumber(c.beats) + ",\n  \"master_length\": " + std::to_string(c.masterLen) + ",\n";
+         + ",\n  \"beats\": " + jsonNumber(c.beats) + ",\n  \"master_length\": " + std::to_string(c.masterLen)
+         + (c.balance.known() ? ",\n  \"all_loops_volume\": " + jsonNumber(c.balance.allLoops) : std::string()) + ",\n";
 }
 
 bool PerformanceStore::writePerformance() {

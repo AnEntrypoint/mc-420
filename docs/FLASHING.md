@@ -134,8 +134,8 @@ Orange Pi Prime has no SD-card zip: its boot layout is raw U-Boot sectors plus o
 ext4 partition (`aloopboot`) holding the Alpine diskless boot media, not one FAT
 partition, so it is raw-image-only. The partition has the Armbian kernel, DTB and
 modloop, the Alpine initramfs and apks, `boot.scr`, and the apkovl. The apkovl adds
-DHCP on eth0, the AIR 192 instrument, the RTL8723BS firmware and regdb, and a
-per-image sshd host key.
+DHCP on eth0, the AIR 192 instrument, the RTL8723BS firmware and
+regdb. sshd makes its host key on the device at boot; the image holds none.
 
 ## Wire it up
 
@@ -176,7 +176,8 @@ per-image sshd host key.
   controller's wake gesture, or `rc-service net-idle wake` over the wire, brings it back.
 - **SSH and the reboot port answer only over Ethernet**: on Wi-Fi the stage firewall
   drops them (`wifi_control_ports = open` under `[wifi]` reopens them); `tcp/9401`
-  asks a Wi-Fi client for the remote token.
+  asks a Wi-Fi client for the remote token, which each device makes itself and the portal's Access
+  page shows.
 
 ## Optional: the boot watchdog on a Pi 4 or Pi 5
 

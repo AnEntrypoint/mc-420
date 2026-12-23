@@ -164,8 +164,7 @@ async function main(opts) {
     await lane.watch(cfg5, { device: pi5.device, stopWhen: () => hub.statuses.length > 0 || Date.now() - started > 60000 });
     const burst = hub.statuses[0] || {};
     check('only the newest commit of a burst is measured', hub.statuses.length === 1 && burst.sha === b, hub.statuses.map((s) => s.sha.slice(0, 7) + ' ' + s.state).join(', '));
-    const token = (fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'aloop.conf'), 'utf8').match(/^\s*token\s*=\s*(\S+)/m) || [])[1];
-    check('the jam opens the MIDI port with the [remote] token line from the environment, as a Wi-Fi link requires', Boolean(token) && pi5.tokens.length > 0 && pi5.tokens.every((t) => t === token), pi5.tokens.length + ' connections');
+    check('the jam opens the MIDI port with the [remote] token line read from the device, as a Wi-Fi link requires', pi5.tokens.length > 0 && pi5.tokens.every((t) => t === pi5.remoteToken), pi5.tokens.length + ' connections');
     check('pi5 status carries cycles per block, clock, core voltage, temperature, xruns and round trip', burst.context === 'pi-lane/pi5' && burst.state === 'success' && /^18\.2k cyc\/blk p99, 2400 MHz, 0\.88 V core, 5\d\.\d C max, 0 xruns, rt 320 fr alsa p50$/.test(burst.description), burst.description);
 
     const powersave = lane.readings(await lane.laneRun(cfg5, servedBuild(cfg5), { now: true, device: pi5.device, governor: 'powersave' }));

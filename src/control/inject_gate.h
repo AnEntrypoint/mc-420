@@ -12,12 +12,9 @@
 #include <cstring>
 #include <string>
 
-namespace aloop {
+#include "../storage/remote_token.h"
 
-inline std::string& midiInjectTokenConfig() {
-    static std::string token;
-    return token;
-}
+namespace aloop {
 
 inline bool interfaceIsWireless(const std::string& name, const std::string& sysNet = "/sys/class/net") {
     struct stat st{};
@@ -46,13 +43,6 @@ inline bool connectionNeedsToken(int fd, const std::string& sysNet = "/sys/class
     if ((ntohl(local.sin_addr.s_addr) >> 24) == 127) return false;
     const std::string name = interfaceHolding(local.sin_addr);
     return name.empty() || interfaceIsWireless(name, sysNet);
-}
-
-inline bool sameSecret(const std::string& given, const std::string& expected) {
-    if (expected.empty() || given.size() != expected.size()) return false;
-    unsigned char diff = 0;
-    for (size_t i = 0; i < given.size(); i++) diff |= (unsigned char)(given[i] ^ expected[i]);
-    return diff == 0;
 }
 
 class InjectGate {

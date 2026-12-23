@@ -384,6 +384,8 @@ PerformanceControls controlsOf(const Rig& rig) {
     c.masterLen = (long)rig.masterLen;
     c.playing = (1u << LoopEngine::kLoopers) - 1;
     for (float& v : c.volume) v = 0.75f;
+    c.balance.allLoops = 0.0f;
+    for (int lp = 0; lp < LoopBalance::kLoops; lp++) c.balance.ride[(size_t)lp] = lp % 2 ? LoopRide::louderThanTheRest(0.6f, 0.1f) : LoopRide::inBalance(1.0f / (float)(lp + 3));
     c.sound.envelopes = rig.sampler->envelopes();
     for (int b = 0; b < kPerformanceButtons; b++) {
         c.button[b].hasState = b != kDrumOnlyButton;
@@ -571,6 +573,11 @@ int main(int argc, char** argv) {
                && restarted.loadedControls().patterns[1].empty(), "the patterns come back, and a state without one has none");
         expect(restarted.loadedControls().button[3].arrangement == 0x00F0Fu && restarted.loadedControls().button[4].sound.dials[1] == 0.4f
                && restarted.loadedControls().volume[7] == 0.75f, "arrangements, dials and volumes come back");
+        const LoopBalance wanted = controlsOf(rig).balance, &got = restarted.loadedControls().balance;
+        bool sameBalance = got.allLoops == wanted.allLoops;
+        for (size_t lp = 0; lp < got.ride.size(); lp++)
+            sameBalance = sameBalance && got.ride[lp].at == wanted.ride[lp].at && got.ride[lp].volume == wanted.ride[lp].volume && got.ride[lp].top == wanted.ride[lp].top && got.ride[lp].joined == wanted.ride[lp].joined;
+        expect(sameBalance, "the balance of loops faded to silence comes back exactly");
         expect(startLoaded(restarted, loaded), "the running performance fades and the loaded one takes over");
         for (int lp = 0; lp < LoopEngine::kLoopers; lp++) rig.zones.looper(lp, "play") = 1.0f;
         for (int i = 0; i < 16; i++) rig.block(0);

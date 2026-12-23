@@ -23,24 +23,27 @@ The verbs work over Ethernet and loopback; a phone on the open ticker AP cannot 
 the instrument or inject MIDI through them (`tcp/9401` asks a Wi-Fi client for the
 token instead). `wifi_control_ports = open` under `[wifi]` in `aloop.conf` reopens them.
 
-## Enabling it
+## The token
 
-An empty `token` disables the listener: `RemoteControl::start()` returns before
-binding `udp/4446` when the token string is empty
-(`src/control/remote_control.cpp:25-28`). The shipped `config/aloop.conf` sets a
-non-empty `token =` under `[remote]`, and `image/lib-boot-tree.sh` copies that
-file verbatim into the image, so the listener is ENABLED by default — an empty
-token is the opt-out, not the default. `src/main.cpp` parses `token =` as a FLAT
-key (section headers are inert), and that value is committed to the repo:
-REPLACE it before deploying.
+No token is shipped. On its first start each device makes its own (128 random bits) and keeps it
+beside the portal's pairings on its boot card, mode 600 (`aloop-portal/remote-token`; a FAT card
+stores no modes, but only root can read it). A device without a boot card, as when netbooted, makes a
+new one at every start. The portal's **Access** page shows it to paired browsers, and **New token**
+replaces it: the old one stops working at once, without a restart. It is never logged.
+
+To set your own, or to close `udp/4446` and refuse Wi-Fi on `tcp/9401`, edit `aloop.conf` and restart:
 
 ```
 [remote]
-token = <your own secret>
+token = your-own-secret
 ```
 
-Anyone who knows this token can reboot the device over the network. Treat it
-like a password.
+An empty `token =` switches it off. A device that still has the token which used to be published in
+this repository makes its own instead (`src/storage/remote_token.h` knows it by its hash).
+
+Anyone who knows the token can reboot the device over the wire. Treat it like a password. For the
+tools below, `node tools/pi-lane/device-token.js --host=<ip> -- <command>` reads it from the device
+over SSH and hands it over as `PI_TOKEN`, so it never appears on a command line or in a log.
 
 ## Protocol (udp/4446)
 

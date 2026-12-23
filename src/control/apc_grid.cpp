@@ -910,7 +910,10 @@ void ApcGrid::followReturnedLoops(LinkBridge* link) {
     const uint32_t generation = back.generation.load(std::memory_order_acquire);
     if (generation == m_returnedLoopsSeen) return;
     m_returnedLoopsSeen = generation;
-    m_loopVolumesChanged = true;
+    LoopBalance returned;
+    uint32_t version = 0;
+    back.balance.read(returned, version);
+    takeLoopBalance(returned);
     const uint32_t loops = back.loops.load(std::memory_order_relaxed);
     const uint32_t playing = back.playing.load(std::memory_order_relaxed);
     const uint32_t sidechain = back.sidechain.load(std::memory_order_relaxed);
@@ -945,6 +948,11 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
         m_failedLoads++;
         store->acknowledgeFailedLoad();
     }
+    if (m_arrivingBalance && load != PerformanceLoad::Ready && load != PerformanceLoad::Fading) {
+        takeLoopBalance(*m_arrivingBalance);
+        m_arrivingBalance.reset();
+        m_outgoingLoops = 0;
+    }
     if (load == PerformanceLoad::Ready) startLoadedPerformance(now_ms, ps, link, audio);
     m_loadingPerformance = load == PerformanceLoad::Idle || load == PerformanceLoad::Failed ? -1 : store->requestedButton();
 }
@@ -953,7 +961,8 @@ void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
     m_kitsPlaced = ~0u;
-    m_loopVolumesChanged = true;
+    m_arrivingBalance = c.balance;
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) m_outgoingLoops |= 1u << lp;
     forgetUndoForLoad();
     dropLoops(now_ms, ps, audio, true);
     m_presets.forgetActiveState();
@@ -995,6 +1004,7 @@ PerformanceControls ApcGrid::performanceControls(ParamStore& ps, const Sampler* 
     c.beats = getParam(ps, GridParam::RecordedBeats);
     c.masterLen = (long)getParam(ps, GridParam::MasterLen);
     c.playing = playingLooperMask();
+    c.balance = m_balance;
     for (int lp = 0; lp < kLooperCount; lp++) {
         if (m_looperIsSidechainSource[lp]) c.sidechain |= 1u << lp;
         char name[24];
@@ -1143,8 +1153,8 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         refreshUndoAvailable();
         return;
     }
-    m_loopVolumesChanged = true;
     keepClearedSet(ps);
+    takeLoopBalance(LoopBalance{});
     ps.resetToDefaults();
     m_shuffleMode = 0;
     m_gateMode = 0;
@@ -1189,6 +1199,7 @@ void ApcGrid::keepClearedSet(ParamStore& ps) {
     set.gateMode = m_gateMode;
     set.patternRan = m_play.patternRuns();
     set.presets = m_presets;
+    set.balance = m_balance;
 }
 
 void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
@@ -1221,6 +1232,7 @@ void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
         setLooper(ps, lp, LooperField::Play, m_looperPlaying[lp] ? 1.0f : 0.0f);
         setLooper(ps, lp, LooperField::SidechainSrc, m_looperIsSidechainSource[lp] ? 1.0f : 0.0f);
     }
+    takeLoopBalance(set.balance);
     m_presets.adoptArrangements(set.presets);
     for (int lp = 0; lp < kLooperCount; lp++) if (!(kept >> lp & 1u)) m_presets.forgetLooper(lp);
     if (kept) {
@@ -1413,7 +1425,7 @@ void ApcGrid::undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     forgetUndo(kind);
     Sampler* const sampler = audio ? audio->sampler() : nullptr;
     switch (kind) {
-        case UndoKind::ClearAll: m_loopVolumesChanged = true; restoreClearedSet(ps, link); break;
+        case UndoKind::ClearAll: restoreClearedSet(ps, link); break;
         case UndoKind::LoopErase: restoreErasedLoop(ps, link); break;
         case UndoKind::PatternClear: m_play.restoreClearedPattern(); break;
         case UndoKind::PresetSlot: restorePresetSlot(sampler); break;
@@ -1631,14 +1643,19 @@ void ApcGrid::adoptLoopVolumes(ParamStore& ps) {
     float loudest = 0.0f;
     bool anyLoop = false;
     for (int looper = 0; looper < kLooperCount; looper++) {
-        if (!m_looperHasContent[looper]) continue;
+        if (!mayBeHeard(looper)) continue;
         anyLoop = true;
         loudest = std::max(loudest, loopVolume(looper, ps));
     }
-    m_allLoopsVolume = anyLoop ? loudest : 1.0f;
+    if (!anyLoop) return;
+    m_balance.allLoops = loudest;
     for (int looper = 0; looper < kLooperCount; looper++)
-        m_loopRides[looper] = LoopRide::inBalance(m_looperHasContent[looper] && loudest > 0.0f ? loopVolume(looper, ps) / loudest : 1.0f);
-    m_loopVolumesChanged = !anyLoop;
+        m_balance.ride[(size_t)looper] = LoopRide::inBalance(mayBeHeard(looper) && loudest > 0.0f ? loopVolume(looper, ps) / loudest : 1.0f);
+}
+
+void ApcGrid::takeLoopBalance(const LoopBalance& balance) {
+    m_balance = balance.known() ? balance : LoopBalance{};
+    liveLoopBalance().write(m_balance);
 }
 
 void ApcGrid::onAllLoopsVolume(uint8_t data2, ParamStore& ps) {
@@ -1646,18 +1663,21 @@ void ApcGrid::onAllLoopsVolume(uint8_t data2, ParamStore& ps) {
     const int last = place;
     place = data2;
     if (!faderWasFollowed(last, data2)) return;
-    if (m_loopVolumesChanged) adoptLoopVolumes(ps);
-    const float before = m_allLoopsVolume;
-    const float now = m_allLoopsVolume = faderTakeover(before, last, data2);
+    if (!m_balance.known()) adoptLoopVolumes(ps);
+    if (!m_balance.known()) return;
+    const float before = m_balance.allLoops;
+    const float now = m_balance.allLoops = faderTakeover(before, last, data2);
     for (int looper = 0; looper < kLooperCount; looper++) {
         const bool mayComeBack = m_undoSerial[(int)UndoKind::LoopErase] && m_erasedLoop.looper == looper;
-        if (!m_looperHasContent[looper] && !mayComeBack) continue;
-        LoopRide& ride = m_loopRides[looper];
+        if (!mayBeHeard(looper) && !mayComeBack) continue;
+        LoopRide& ride = m_balance.ride[(size_t)looper];
         const float was = loopVolume(looper, ps);
-        if (was != ride.volumeWith(before)) ride = was <= before ? LoopRide::inBalance(before > 0.0f ? was / before : 1.0f) : LoopRide::louderThanTheRest(was, before);
+        const bool movedAlone = std::fabs(was - ride.volumeWith(before)) > 1e-4f;
+        if (movedAlone) ride = was <= before ? LoopRide::inBalance(before > 0.0f ? was / before : 1.0f) : LoopRide::louderThanTheRest(was, before);
         ride.joinAbove(now);
         setLoopVolume(looper, ride.volumeWith(now), ps);
     }
+    liveLoopBalance().write(m_balance);
 }
 
 void ApcGrid::applyFormantDial(float v01, ParamStore& ps) {

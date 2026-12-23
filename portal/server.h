@@ -564,6 +564,7 @@ private:
             { "view", true, &Server::callView },
             { "status", true, &Server::callStatus },
             { "access.list", false, &Server::callAccessList },
+            { "access.token.new", false, &Server::callAccessNewToken },
             { "access.revoke", false, &Server::callAccessRevoke },
             { "settings.get", false, &Server::callSettingsGet },
             { "settings.set", false, &Server::callSettingsSet },
@@ -705,7 +706,13 @@ private:
         std::string out;
         for (const auto& [id, row] : browsers())
             out += (out.empty() ? "" : ",") + std::string("{\"id\":") + jsonText(id) + ",\"name\":" + jsonText(row[1]) + ",\"me\":" + (id == s.browser ? "true" : "false") + "}";
-        answer(true, "{\"browsers\":[" + out + "],\"remoteToken\":" + jsonText(Conf(documents_.confText()).get("token")) + "}");
+        static constexpr const char* kSetBy[] = { "device", "owner", "off" };
+        answer(true, "{\"browsers\":[" + out + "],\"remoteToken\":" + jsonText(documents_.remoteToken()) + ",\"remoteTokenSetBy\":\"" + kSetBy[(int)documents_.remoteTokenChoice().kind] + "\"}");
+    }
+
+    void callAccessNewToken(Session&, const JsonValue&, const Answer& answer) {
+        if (documents_.remoteTokenChoice().kind != aloop::RemoteTokenChoice::Kind::Device) return answer(false, "the token is set in aloop.conf");
+        if (!documents_.makeRemoteToken([answer](bool kept) { answer(true, kept ? "{\"kept\":true}" : "{\"kept\":false}"); })) answer(false, "the new token could not be written");
     }
 
     void callAccessRevoke(Session&, const JsonValue& p, const Answer& answer) {

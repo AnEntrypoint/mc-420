@@ -101,6 +101,11 @@ class SshDevice {
     return coreLayout(conf, Number((await this.exec('nproc')).out.trim()) || 1);
   }
 
+  async remoteToken() {
+    const read = "cat /run/aloop/remote-token 2>/dev/null || sed -n 's/^[[:space:]]*token[[:space:]]*=[[:space:]]*//p' /etc/aloop.conf | tail -n1";
+    return (await this.exec(read)).out.trim() || null;
+  }
+
   async governor() {
     return (await this.exec('cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null')).out.trim() || null;
   }
