@@ -1772,6 +1772,48 @@ void undoTakesATakeAndThePadBringsItBack() {
     check(d.grid->looperHasContent(1) && d.grid->looperPlaying(1) && !d.grid->looperRecording(1), "a press there brings it back, playing");
 }
 
+void aThrownRunningTakeWaitsOnItsPad() {
+    Desk d;
+    d.via = nullptr;
+    d.padLight(0);
+    const auto lengthAsked = [&](LooperCommand::Kind kind, int looper) {
+        float asked = -1.0f;
+        for (const LooperCommand& c : d.commands) if (c.kind == kind && c.looper == looper) asked = c.target;
+        d.commands.clear();
+        return asked;
+    };
+    const auto throwIt = [&] { d.down(kApcBtnShift); d.tap(kApcBtnPlay); d.up(kApcBtnShift); };
+    const auto bringBack = [&](int looper) { d.down(kApcBtnShift); d.tap(kApcLooperNote(looper)); d.up(kApcBtnShift); };
+    d.tap(kApcLooperNote(4));
+    d.wait(2000);
+    lengthAsked(LooperCommand::Kind::Erase, 4);
+    throwIt();
+    const float first = lengthAsked(LooperCommand::Kind::Erase, 4);
+    check(first > 1.9f * 48000 && first < 2.2f * 48000 && !d.grid->looperHasContent(4), "a first take that is thrown keeps the length it had at the press");
+    keptLoops().erased.store(1u << 4);
+    d.down(kApcBtnShift);
+    d.wait(100);
+    check(d.lightNow(kApcLooperNote(4)) == kLedGreenBlink, "its pad blinks green while SHIFT is held");
+    d.up(kApcBtnShift);
+    bringBack(4);
+    check(d.grid->looperPlaying(4) && d.params->get("cmd/master_len", 0.0f) == first && d.params->get("cmd/master_looper", -1.0f) == 4.0f, "a press there brings it back as the first loop, with its tempo");
+    throwIt();
+    keptLoops().erased.store(1u << 4);
+    check(!d.grid->looperHasContent(4), "and SHIFT and PLAY take it off again as a finished one");
+    bringBack(4);
+    keptLoops().erased.store(0);
+    d.tap(kApcLooperNote(5));
+    d.wait(3200);
+    lengthAsked(LooperCommand::Kind::Erase, 5);
+    throwIt();
+    const float later = lengthAsked(LooperCommand::Kind::Erase, 5);
+    check(std::fabs(later - 2.0f * first) < 2.0f || std::fabs(later - first) < 2.0f, "a later take keeps the length the grid would have given it");
+    keptLoops().erased.store(1u << 5);
+    d.tap(kApcLooperNote(5));
+    check(d.grid->looperRecording(5) && lengthAsked(LooperCommand::Kind::Forget, 5) == 0.0f, "without SHIFT the pad records anew and the old take goes");
+    keptLoops().erased.store(0);
+}
+
 void theNextLengthAndTheEraseAreSeen() {
     Desk d;
     d.via = nullptr;
@@ -2543,6 +2585,7 @@ int main() {
     backToBaseSwitchesChordAndScaleOff();
     noteRepeatLastsAsLongAsTheFinger();
     undoTakesATakeAndThePadBringsItBack();
+    aThrownRunningTakeWaitsOnItsPad();
     theNextLengthAndTheEraseAreSeen();
     theMetronomePadTapsTheTempoWithShift();
     dubIsAHoldLikeTheOthers();

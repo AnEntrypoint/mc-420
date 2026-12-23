@@ -307,15 +307,7 @@ static constexpr unsigned kFinishGiveUpMs = 5000;
 static constexpr double kNearCutBeats = 1.0;
 static constexpr double kWholeBeatSnapBeats = 0.4;
 
-struct LadderLength {
-    double anchor;
-    double past;
-    double future;
-    double overshoot;
-    double beats;
-};
-
-static LadderLength lengthOfALaterTake(double takeBeats, double phraseBeats, bool everyBeat) {
+ApcGrid::LadderLength ApcGrid::lengthOfALaterTake(double takeBeats, double phraseBeats, bool everyBeat) {
     LadderLength l;
     l.anchor = ladderAnchorBeats(phraseBeats, takeBeats);
     const double steps = std::floor(takeBeats / l.anchor + 0.0001);
@@ -433,8 +425,8 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
     m_looperFinishOverdueMs[looper] = kFinishOverdueGraceMs + (unsigned)(kSlowestTakeRateDivisor * remaining * 1000 / activeSampleRate());
 }
 
-void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*) {
-    pushLooperCommand(LooperCommand::Kind::Erase, looper);
+void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*, float keptLength) {
+    pushLooperCommand(LooperCommand::Kind::Erase, looper, keptLength);
     setLooper(ps, looper, LooperField::Play, 0.0f);
     m_looperRecording[looper] = false;
     m_looperHasContent[looper] = false;
@@ -442,6 +434,85 @@ void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*) {
     m_looperWrapLenStaleAfterWipe[looper] = true;
     m_looperFinishTargetPending[looper] = 0.0f;
     m_looperPauseOthersOnFinish[looper] = false;
+}
+
+void ApcGrid::rememberBiasOfTheTake(int looper, ParamStore& ps, AudioThread* audio) {
+    m_looperFoldFraction[looper] = takeResampleFoldFraction(looper, audio);
+    m_looperChainLatency[looper] = takeResampleChainLatency(looper, audio);
+    const long latencyBias = takeLatencyBias(looper, audio);
+    if (m_looperFoldFraction[looper] > 0.01f) {
+        fprintf(stderr, "[diag-latency] looper=%d resampleFold=%.3f dryBias=%ld foldBias=%ld chain=%.1f bias=%ld\n",
+                looper, (double)m_looperFoldFraction[looper],
+                measuredLatencyBias(audio), resampleLatencySamples(audio),
+                m_looperChainLatency[looper], latencyBias);
+    }
+    setLooper(ps, looper, LooperField::LatencyBias, (float)latencyBias);
+}
+
+long ApcGrid::samplesOfTheTake(int looper, unsigned now_ms, AudioThread* audio) const {
+    if (!audio) return (long)(now_ms - m_recordStartMs[looper]) * activeSampleRate() / 1000;
+    const AudioThread::Telemetry t = audio->snapshotTelemetryWithoutBeatMark();
+    return (long)t.looperWriteIdx[looper] + samplesFromMarkToPress(t.writeIdxMicros, currentPressMicros(), (double)activeSampleRate());
+}
+
+ApcGrid::TakeLength ApcGrid::lengthAsFirstTake(int looper, long samples, LinkBridge* link) const {
+    const double rate = (double)activeSampleRate();
+    const LinkBridge::BeatNow linkNow = link ? link->beatNow() : LinkBridge::BeatNow{};
+    TakeLength take;
+    take.setsTempo = isEmptyBeside(looper) && !m_partnerKeepsTempo;
+    if (link && linkNow.bpm > 1.0) take.sessionBpm = linkNow.bpm;
+    const TempoSolveResult solved = lengthOfTheFirstTake((double)samples / rate, take.sessionBpm, take.setsTempo, m_tappedBpm, m_quantAllBeats);
+    take.bpm = solved.bpm;
+    take.beats = solved.beats;
+    take.samples = take.setsTempo ? (double)samples : std::min((double)kMaxLoopSamples, (double)(long)(solved.beats * 60.0 / take.sessionBpm * rate + 0.5));
+    return take;
+}
+
+ApcGrid::TakeLength ApcGrid::lengthAsLaterTake(long samples, double masterLen, ParamStore& ps, LinkBridge* link) const {
+    TakeLength take;
+    take.bpm = (double)getParam(ps, GridParam::RecordedBpm);
+    const double curBpm = link && link->audioRead().synced ? link->audioRead().bpm : 0.0;
+    if (take.bpm > 1.0 && curBpm > 1.0) take.tempoScale = take.bpm / curBpm;
+    const double phraseBeats = std::max(1.0, (double)getParam(ps, GridParam::RecordedBeats));
+    take.oneBeatSamples = std::max(1.0, masterLen / phraseBeats);
+    take.takeBeats = (double)samples / take.tempoScale / take.oneBeatSamples;
+    take.ladder = lengthOfALaterTake(take.takeBeats, phraseBeats, m_quantAllBeats);
+    const double beatLen = take.oneBeatSamples * take.tempoScale;
+    take.beats = beatsThatFitALoop(take.ladder.beats, beatLen, take.ladder.anchor, !m_quantAllBeats);
+    take.samples = std::clamp(take.beats * beatLen, 64.0, (double)kMaxLoopSamples);
+    return take;
+}
+
+void ApcGrid::throwTake(int looper, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
+    m_thrownTake = {};
+    double length = m_looperFinishTargetPending[looper];
+    ErasedLoop kept;
+    kept.looper = looper;
+    kept.playing = true;
+    kept.emptiedTheSet = isEmptyBeside(looper);
+    kept.masterLen = getParam(ps, GridParam::MasterLen);
+    kept.bpm = getParam(ps, GridParam::RecordedBpm);
+    kept.beats = getParam(ps, GridParam::RecordedBeats);
+    kept.masterLooper = getParam(ps, GridParam::MasterLooper);
+    if (length <= 0.0) {
+        const long samples = std::min(samplesOfTheTake(looper, now_ms, audio), (long)kMaxLoopSamples);
+        const bool first = kept.masterLen <= 0.0f;
+        if (samples <= 0 || (first && (double)samples < kShortestFirstLoopSeconds * activeSampleRate())) {
+            abandonTake(looper, now_ms, ps, audio);
+            return;
+        }
+        const TakeLength take = first ? lengthAsFirstTake(looper, samples, link) : lengthAsLaterTake(samples, (double)kept.masterLen, ps, link);
+        length = take.samples;
+        if (first) {
+            kept.masterLen = (float)take.samples;
+            kept.bpm = (float)take.bpm;
+            kept.beats = (float)take.beats;
+            kept.masterLooper = (float)looper;
+        }
+        rememberBiasOfTheTake(looper, ps, audio);
+    }
+    abandonTake(looper, now_ms, ps, audio, (float)length);
+    m_thrownTake = kept;
 }
 
 void ApcGrid::closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
@@ -462,16 +533,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         m_looperWrapLenStaleAfterWipe[looper] = false;
         m_looperPlaying[looper] = true;
         setLooper(ps, looper, LooperField::Play, 1.0f);
-        m_looperFoldFraction[looper] = takeResampleFoldFraction(looper, audio);
-        m_looperChainLatency[looper] = takeResampleChainLatency(looper, audio);
-        const long latencyBias = takeLatencyBias(looper, audio);
-        if (m_looperFoldFraction[looper] > 0.01f) {
-            fprintf(stderr, "[diag-latency] looper=%d resampleFold=%.3f dryBias=%ld foldBias=%ld chain=%.1f bias=%ld\n",
-                    looper, (double)m_looperFoldFraction[looper],
-                    measuredLatencyBias(audio), resampleLatencySamples(audio),
-                    m_looperChainLatency[looper], latencyBias);
-        }
-        setLooper(ps, looper, LooperField::LatencyBias, (float)latencyBias);
+        rememberBiasOfTheTake(looper, ps, audio);
         m_masterLenSamples = (long)getParam(ps, GridParam::MasterLen);
         if (m_masterLenSamples == 0) {
             if (m_looperShiftHeldDuringTake[looper]) {
@@ -483,14 +545,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     }
                 }
             }
-            long lenSamples;
-            if (audio) {
-                auto t = audio->snapshotTelemetryWithoutBeatMark();
-                lenSamples = (long)t.looperWriteIdx[looper] + samplesFromMarkToPress(t.writeIdxMicros, currentPressMicros(), (double)activeSampleRate());
-            } else {
-                unsigned elapsedMs = now_ms - m_recordStartMs[looper];
-                lenSamples = (long)elapsedMs * activeSampleRate() / 1000;
-            }
+            long lenSamples = samplesOfTheTake(looper, now_ms, audio);
             if ((double)lenSamples < kShortestFirstLoopSeconds * activeSampleRate()) {
                 fprintf(stderr, "[diag-quant] looper=%d first loop of %ld samples is under one beat at %.0f bpm: dropped, the tempo stays\n",
                         looper, lenSamples, kLinkFastestBpm);
@@ -498,70 +553,37 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                 return;
             }
             if (lenSamples > kMaxLoopSamples) lenSamples = kMaxLoopSamples;
-            m_masterLenSamples = lenSamples;
-            double recordedSeconds = (double)m_masterLenSamples / (double)activeSampleRate();
-            const LinkBridge::BeatNow linkNow = link ? link->beatNow() : LinkBridge::BeatNow{};
-            const bool firstLoopOnCleanBank = isEmptyBeside(looper);
-            const bool setsSessionTempo = firstLoopOnCleanBank && !m_partnerKeepsTempo;
-            double sessionBpm = 120.0;
-            if (link && linkNow.bpm > 1.0) sessionBpm = linkNow.bpm;
-            const TempoSolveResult solved = lengthOfTheFirstTake(recordedSeconds, sessionBpm, setsSessionTempo, m_tappedBpm, m_quantAllBeats);
-            if (setsSessionTempo) {
-                m_tappedBpm = 0.0;
-            } else {
-                m_masterLenSamples = (long)(solved.beats * 60.0 / sessionBpm * activeSampleRate() + 0.5);
-                if (m_masterLenSamples > kMaxLoopSamples) m_masterLenSamples = kMaxLoopSamples;
-            }
+            const TakeLength solved = lengthAsFirstTake(looper, lenSamples, link);
+            m_masterLenSamples = (long)solved.samples;
+            if (solved.setsTempo) m_tappedBpm = 0.0;
             fprintf(stderr, "[diag-quant] looper=%d MASTER raw=%.0f sessionBpm=%.3f setsTempo=%d solvedBpm=%.3f solvedBeats=%.3f masterLen=%ld\n",
-                    looper, recordedSeconds * activeSampleRate(), sessionBpm, setsSessionTempo ? 1 : 0,
+                    looper, (double)lenSamples, solved.sessionBpm, solved.setsTempo ? 1 : 0,
                     solved.bpm, solved.beats, m_masterLenSamples);
             setParam(ps, GridParam::RecordedBpm, (float)solved.bpm);
             setParam(ps, GridParam::RecordedBeats, (float)solved.beats);
             setParam(ps, GridParam::MasterLooper, (float)looper);
             setParam(ps, GridParam::MasterLen, (float)m_masterLenSamples);
             m_moves.forget();
-            if (link && setsSessionTempo) link->imposeTempo(solved.bpm);
+            if (link && solved.setsTempo) link->imposeTempo(solved.bpm);
             pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)m_masterLenSamples);
             expectFinish(looper, m_masterLenSamples, lenSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = false;
         } else {
-            long rawSamples;
-            if (audio) {
-                auto t = audio->snapshotTelemetryWithoutBeatMark();
-                rawSamples = (long)t.looperWriteIdx[looper] + samplesFromMarkToPress(t.writeIdxMicros, currentPressMicros(), (double)activeSampleRate());
-            } else {
-                unsigned elapsedMs = now_ms - m_recordStartMs[looper];
-                rawSamples = (long)elapsedMs * activeSampleRate() / 1000;
-            }
+            const long rawSamples = samplesOfTheTake(looper, now_ms, audio);
             if (rawSamples <= 0) {
                 abandonTake(looper, now_ms, ps, audio);
                 return;
             }
-            double tempoScale = 1.0;
-            if (link && link->audioRead().synced) {
-                float recordedBpm = getParam(ps, GridParam::RecordedBpm);
-                double curBpm = link->audioRead().bpm;
-                if (recordedBpm > 1.0f && curBpm > 1.0) {
-                    tempoScale = (double)recordedBpm / curBpm;
-                }
-            }
-            double effectiveSamples = (double)rawSamples / tempoScale;
-            double beatsPerMasterLen = std::max(1.0f, getParam(ps, GridParam::RecordedBeats));
-            double oneBeatSamples = std::max(1.0, (double)m_masterLenSamples / beatsPerMasterLen);
-            double takeLenBeats = effectiveSamples / oneBeatSamples;
-            double phraseBeats = std::max(1.0, beatsPerMasterLen);
-            const LadderLength ladder = lengthOfALaterTake(takeLenBeats, phraseBeats, m_quantAllBeats);
-            double beatLenSamplesNow = oneBeatSamples * tempoScale;
-            const double finalBeats = beatsThatFitALoop(ladder.beats, beatLenSamplesNow, ladder.anchor, !m_quantAllBeats);
-            const double quantized = std::clamp(finalBeats * beatLenSamplesNow, 64.0, (double)kMaxLoopSamples);
+            const TakeLength take = lengthAsLaterTake(rawSamples, (double)m_masterLenSamples, ps, link);
+            const double quantized = take.samples;
             fprintf(stderr, "[diag-quant] looper=%d TAKE raw=%ld tempoScale=%.4f recBpm=%.1f curBpm=%.1f masterLen=%ld recBeats=%.3f oneBeat=%.1f takeBeats=%.4f anchor=%.3f phrase=%.3f past=%.3f future=%.3f over=%.3f tol=%.3f finalBeats=%.3f quantized=%.4f\n",
-                    looper, rawSamples, tempoScale,
+                    looper, rawSamples, take.tempoScale,
                     (double)getParam(ps, GridParam::RecordedBpm),
                     (link ? link->audioRead().bpm : 0.0),
-                    m_masterLenSamples, beatsPerMasterLen, oneBeatSamples,
-                    takeLenBeats, ladder.anchor, phraseBeats,
-                    ladder.past, ladder.future, ladder.overshoot, kNearCutBeats,
-                    finalBeats, quantized);
+                    m_masterLenSamples, (double)std::max(1.0f, getParam(ps, GridParam::RecordedBeats)), take.oneBeatSamples,
+                    take.takeBeats, take.ladder.anchor, (double)std::max(1.0f, getParam(ps, GridParam::RecordedBeats)),
+                    take.ladder.past, take.ladder.future, take.ladder.overshoot, kNearCutBeats,
+                    take.beats, quantized);
             pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)quantized);
             expectFinish(looper, (long)std::ceil(quantized), rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
@@ -629,7 +651,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         }
         if (m_looperHeld[looper]) return;
         if (m_shift) refreshUndoAvailable();
-        if (m_shift && looper == m_takeToBringBack) {
+        if (m_shift && bringsBack(looper)) {
             undoPad(note, ps, link, audio);
             return;
         }
@@ -1402,6 +1424,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
     m_play.stopPattern();
     dropLoops(now_ms, ps, audio, false);
+    m_thrownTake = {};
     pushLooperCommand(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
     m_presets.clearArrangements();
     m_masterLenSamples = 0;
@@ -1507,8 +1530,11 @@ void ApcGrid::eraseLooper(int looper, ParamStore& ps) {
     noteUndoable(UndoKind::LoopErase);
 }
 
-void ApcGrid::restoreErasedLoop(ParamStore& ps, LinkBridge* link) {
-    const ErasedLoop& e = m_erasedLoop;
+bool ApcGrid::isStillKept(const ErasedLoop& e) {
+    return e.looper >= 0 && (keptLoops().erased.load(std::memory_order_acquire) >> e.looper & 1u);
+}
+
+void ApcGrid::restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link) {
     const int lp = e.looper;
     if (m_masterLenSamples == 0 && e.masterLen > 0.0f) {
         m_masterLenSamples = (long)e.masterLen;
@@ -1533,6 +1559,10 @@ void ApcGrid::expireLoopUndoOnArm(int looper) {
     if (m_undoSerial[(int)UndoKind::ClearAll]) {
         pushLooperCommand(LooperCommand::Kind::Forget, LooperCommand::kEveryLooper);
         forgetUndo(UndoKind::ClearAll);
+    }
+    if (m_thrownTake.looper >= 0 && (isEmptyBeside(looper) || m_thrownTake.looper == looper)) {
+        pushLooperCommand(LooperCommand::Kind::Forget, m_thrownTake.looper);
+        m_thrownTake = {};
     }
     if (m_undoSerial[(int)UndoKind::LoopErase] && (m_erasedLoop.emptiedTheSet || m_erasedLoop.looper == looper)) {
         pushLooperCommand(LooperCommand::Kind::Forget, m_erasedLoop.looper);
@@ -1615,8 +1645,9 @@ void ApcGrid::expireDrumUndo(Sampler* sampler) {
 }
 
 void ApcGrid::forgetUndoForLoad() {
-    if (m_undoSerial[(int)UndoKind::ClearAll] || m_undoSerial[(int)UndoKind::LoopErase])
+    if (m_undoSerial[(int)UndoKind::ClearAll] || m_undoSerial[(int)UndoKind::LoopErase] || m_thrownTake.looper >= 0)
         pushLooperCommand(LooperCommand::Kind::Forget, LooperCommand::kEveryLooper);
+    m_thrownTake = {};
     forgetUndo(UndoKind::ClearAll);
     forgetUndo(UndoKind::LoopErase);
     forgetUndo(UndoKind::TakeFinished);
@@ -1634,8 +1665,7 @@ bool ApcGrid::undoValid(UndoKind kind) const {
     switch (kind) {
         case UndoKind::ClearAll: return true;
         case UndoKind::LoopErase:
-            return m_erasedLoop.looper >= 0 && (keptLoops().erased.load(std::memory_order_acquire) >> m_erasedLoop.looper & 1u)
-                && !m_looperHasContent[m_erasedLoop.looper] && !m_looperRecording[m_erasedLoop.looper];
+            return canComeBack(m_erasedLoop);
         case UndoKind::PatternClear: return m_play.hasClearedPattern();
         case UndoKind::PresetSlot: return presetSlotRestorable();
         case UndoKind::PerformanceDelete: {
@@ -1653,7 +1683,7 @@ bool ApcGrid::undoValid(UndoKind kind) const {
 
 void ApcGrid::refreshUndoAvailable() {
     m_undoAvailable = false;
-    m_takeToBringBack = m_erasedLoopWasATake && undoValid(UndoKind::LoopErase) ? m_erasedLoop.looper : -1;
+    m_padsToBringBack = (m_erasedLoopWasATake && undoValid(UndoKind::LoopErase) ? 1u << m_erasedLoop.looper : 0u) | (canComeBack(m_thrownTake) ? 1u << m_thrownTake.looper : 0u);
     m_undoAvailable = takeRuns() || newestUndoKind(true, false) >= 0;
 }
 
@@ -1677,7 +1707,7 @@ ApcGrid::EraseHold ApcGrid::eraseHold(unsigned now_ms) const {
 
 void ApcGrid::undoTake(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     const int looper = m_finishedTake;
-    if (m_looperRecording[looper]) abandonTake(looper, 0, ps, audio);
+    if (m_looperRecording[looper]) throwTake(looper, 0, ps, link, audio);
     else {
         m_looperPlayingBeforePress[looper] = m_looperPlaying[looper];
         eraseLooper(looper, ps);
@@ -1688,9 +1718,14 @@ void ApcGrid::undoTake(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
 
 void ApcGrid::undoPad(int note, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     const auto isThisPad = [note](int looper) { return looper >= 0 && kApcLooperNote(looper) == note; };
-    if (undoValid(UndoKind::LoopErase) && isThisPad(m_erasedLoop.looper)) {
+    if (canComeBack(m_thrownTake) && isThisPad(m_thrownTake.looper)) {
+        restoreLoop(m_thrownTake, ps, link);
+        m_finishedTake = m_thrownTake.looper;
+        noteUndoable(UndoKind::TakeFinished);
+        m_thrownTake = {};
+    } else if (undoValid(UndoKind::LoopErase) && isThisPad(m_erasedLoop.looper)) {
         forgetUndo(UndoKind::LoopErase);
-        restoreErasedLoop(ps, link);
+        restoreLoop(m_erasedLoop, ps, link);
     } else if (undoValid(UndoKind::TakeFinished) && isThisPad(m_finishedTake)) {
         forgetUndo(UndoKind::TakeFinished);
         undoTake(ps, link, audio);
@@ -1717,7 +1752,7 @@ void ApcGrid::undoNewest(bool withThrownTakes, ParamStore& ps, LinkBridge* link,
     Sampler* const sampler = audio ? audio->sampler() : nullptr;
     switch (kind) {
         case UndoKind::ClearAll: restoreClearedSet(ps, link); break;
-        case UndoKind::LoopErase: restoreErasedLoop(ps, link); break;
+        case UndoKind::LoopErase: restoreLoop(m_erasedLoop, ps, link); break;
         case UndoKind::DialsToBase:
             for (int bank = 0; bank < kDialBanks; bank++)
                 for (int dial = 0; dial < kFxKnobCount; dial++)
@@ -2064,7 +2099,7 @@ void ApcGrid::onAllLoopsVolume(uint8_t data2, ParamStore& ps) {
     const float before = m_balance.allLoops;
     const float now = m_balance.allLoops = faderTakeover(before, last, here);
     for (int looper = 0; looper < kLooperCount; looper++) {
-        const bool mayComeBack = m_undoSerial[(int)UndoKind::LoopErase] && m_erasedLoop.looper == looper;
+        const bool mayComeBack = (m_undoSerial[(int)UndoKind::LoopErase] && m_erasedLoop.looper == looper) || m_thrownTake.looper == looper;
         if (!mayBeHeard(looper) && !mayComeBack) continue;
         LoopRide& ride = m_balance.ride[(size_t)looper];
         const float was = loopVolume(looper, ps);
@@ -2785,14 +2820,14 @@ int ApcGrid::nextEmptyLoop() const {
 void ApcGrid::dropRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     interruptHolds(-1);
     for (const bool finishing : { false, true }) {
-        bool dropped = false;
-        for (int lp = 0; lp < kLooperCount; lp++) {
-            if (!m_looperRecording[lp] || (m_looperFinishTargetPending[lp] > 0.0f) != finishing) continue;
-            abandonTake(lp, now_ms, ps, audio);
-            if (!dropped && lp < kLinkedLoopPads) m_thrownTakeLooper = lp;
-            dropped = true;
-        }
-        if (dropped) break;
+        const auto runs = [&](int lp) { return m_looperRecording[lp] && (m_looperFinishTargetPending[lp] > 0.0f) == finishing; };
+        int stays = -1;
+        for (int lp = 0; lp < kLooperCount; lp++) if (runs(lp) && (stays < 0 || lp == m_touchedLooper)) stays = lp;
+        if (stays < 0) continue;
+        for (int lp = 0; lp < kLooperCount; lp++) if (lp != stays && runs(lp)) abandonTake(lp, now_ms, ps, audio);
+        throwTake(stays, now_ms, ps, link, audio);
+        if (stays < kLinkedLoopPads) m_thrownTakeLooper = stays;
+        break;
     }
     updateLocalTransport(link);
 }

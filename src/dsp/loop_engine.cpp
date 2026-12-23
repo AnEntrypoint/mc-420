@@ -98,6 +98,33 @@ void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) c
     out.s = L.s;
     out.v = L.v;
     out.latencyBias = L.latencyBias;
+    out.stillWithoutItsEnd = -1;
+}
+
+bool LoopEngine::writesItsTail(int looper) const {
+    const Looper& L = m_loopers[looper];
+    return L.gate <= 0.5 && L.rec <= 0.5f && !L.track.empty() && L.tailEnd >= 0 && L.tailEnd < tailLimitOf(L);
+}
+
+bool LoopEngine::describeRunningTake(int looper, double length, double masterPhase, StoredTake& out) const {
+    const Looper& L = m_loopers[looper];
+    if (L.act <= 0.5 || L.gate <= 0.5) return false;
+    const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
+    out.serial = L.takeSerial;
+    out.wlen = std::max(1.0, length);
+    out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
+    out.v = L.fold > 0.5 ? 1.0 : L.fin != 0.0 ? L.v : manualSafe;
+    out.rsm = L.rsm;
+    out.coff = wrapAbs(out.s * L.coff, out.wlen);
+    out.rposAtTop = wrapAbs(out.s * (masterPhase - L.rsm) + out.coff - masterPhase * out.s * out.v, out.wlen);
+    out.latencyBias = L.latencyBias;
+    out.tailEnd = std::max(L.widx, std::min((int)out.wlen + kSeam + 3, kMaxLen - 1));
+    out.stillWithoutItsEnd = L.widx;
+    return true;
+}
+
+void LoopEngine::fadeOutAt(PoolTrack& track, int last) {
+    for (int k = 0; k < kSeam && k <= last; k++) track.write(last - k, track.read(last - k) * (float)k / (float)kSeam);
 }
 
 bool LoopEngine::shareTake(int looper, StoredTake& out) const {
@@ -127,6 +154,9 @@ void LoopEngine::adoptTake(int looper, StoredTake& take) {
     L.v = take.v;
     L.widx = (int)take.wlen;
     L.fin = L.act = L.gate = L.audible = L.fold = 0.0;
+    if (take.stillWithoutItsEnd < 0) return;
+    L.rpos = wrapAbs(L.rpos + L.latencyBias, L.wlen);
+    if (take.stillWithoutItsEnd < tailLimitOf(L)) fadeOutAt(L.track, take.stillWithoutItsEnd);
 }
 
 void LoopEngine::leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample) {
@@ -177,6 +207,9 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     }
     m_anyTurn = turned != 0;
     m_masterPhasePrev = prev;
+    m_effSpeed = in.effSpeed;
+    m_manualSpeed = in.manualSpeed;
+    m_masterLen = in.masterLen;
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);

@@ -17,7 +17,7 @@ public:
     static constexpr int kLoopers = LoopEngine::kLoopers;
     static constexpr int kFinishBlocks = 1;
     static constexpr int kDeferredCapacity = 256;
-    enum class KeptBy : uint8_t { Nothing, Erase, ClearAll };
+    enum class KeptBy : uint8_t { Nothing, Erase, Throw, ClearAll };
 
     struct Zones {
         float* rec = nullptr;
@@ -46,6 +46,10 @@ public:
         bool everyTouched = false;
         const auto waits = [&](const LooperCommand& c) {
             if (collides(c, touched, everyTouched)) return true;
+            if (c.kind == LooperCommand::Kind::Erase && c.looper >= 0 && c.looper < kLoopers && engine.writesItsTail(c.looper) && m_wipeSamples[c.looper] < 0) {
+                touched[c.looper] = true;
+                return true;
+            }
             if (c.kind != LooperCommand::Kind::Arm || c.pressMicros == 0 || c.looper < 0 || c.looper >= kLoopers) return false;
             if (!pressedAfterBlock(c.pressMicros)) return false;
             touched[c.looper] = true;
@@ -133,10 +137,8 @@ private:
             touched[lp] = true;
             break;
         case LooperCommand::Kind::Erase:
-            if (engine.takeState(lp) == LoopEngine::TakeState::Settled) {
-                for (Kept& k : m_kept) if (k.by == KeptBy::Erase) drop(k);
-                keep(engine, lp, KeptBy::Erase);
-            }
+            if (engine.takeState(lp) == LoopEngine::TakeState::Settled) keepOnly(engine, lp, c.target > 0.0f ? KeptBy::Throw : KeptBy::Erase);
+            else if (c.target > 0.0f) keepRunning(engine, lp, c.target);
             m_rec[lp] = false;
             m_finishBlocks[lp] = 0;
             m_finishTarget[lp] = 0.0f;
@@ -180,6 +182,25 @@ private:
         engine.describeTake(lp, m_lastMasterPhase, k.take);
         if (!engine.shareTake(lp, k.take)) { drop(k); return; }
         k.by = by;
+        k.restoreOwed = false;
+    }
+
+    void dropAll(KeptBy by) {
+        for (Kept& k : m_kept) if (k.by == by) drop(k);
+    }
+
+    void keepOnly(const LoopEngine& engine, int lp, KeptBy by) {
+        dropAll(by);
+        keep(engine, lp, by);
+    }
+
+    void keepRunning(const LoopEngine& engine, int lp, float length) {
+        Kept& k = m_kept[lp];
+        if (!engine.describeRunningTake(lp, std::min(length, (float)LoopEngine::kLongestLoop), m_lastMasterPhase, k.take)) return;
+        dropAll(KeptBy::Throw);
+        k.take.track.shareFrom(engine.trackOf(lp));
+        k.take.silent = k.take.track.empty();
+        k.by = KeptBy::Throw;
         k.restoreOwed = false;
     }
 
@@ -239,7 +260,7 @@ private:
     void publishKept() {
         uint32_t erased = 0, cleared = 0;
         for (int lp = 0; lp < kLoopers; lp++) {
-            if (m_kept[lp].by == KeptBy::Erase) erased |= 1u << lp;
+            if (m_kept[lp].by == KeptBy::Erase || m_kept[lp].by == KeptBy::Throw) erased |= 1u << lp;
             if (m_kept[lp].by == KeptBy::ClearAll) cleared |= 1u << lp;
         }
         m_published.erased.store(erased, std::memory_order_release);

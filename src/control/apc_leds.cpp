@@ -10,7 +10,7 @@ uint8_t ApcLeds::gridColor(int row, int col, unsigned now_ms, const ApcGrid& gri
     if (looper >= 0) {
         if (grid.looperFinishing(looper))   return beat < 0 ? kLedGreenBlink : beat % 2 == 0 ? kLedRed : kLedGreen;
         if (grid.looperRecording(looper))   return kLedRedBlink;
-        if (grid.shiftHeld() && looper == grid.takeToBringBack()) return kLedGreenBlink;
+        if (grid.shiftHeld() && grid.bringsBack(looper)) return kLedGreenBlink;
         if (!grid.looperHasContent(looper)) return kLedOff;
         if (grid.eraseIsNear(looper))       return kLedRed;
         if (grid.looperPlaying(looper)) {

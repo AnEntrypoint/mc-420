@@ -255,7 +255,7 @@ public:
     enum class Undoable : uint8_t { Nothing, LoopErase, ClearAll, Other, Take };
     Undoable newestUndo(bool withTakes = false) const;
     int finishedTake() const { return m_finishedTake; }
-    int takeToBringBack() const { return m_takeToBringBack; }
+    bool bringsBack(int looper) const { return looper >= 0 && (m_padsToBringBack >> looper & 1u); }
     bool eraseIsNear(int looper) const { return m_eraseIsNear[looper]; }
     double nextLengthBeats() const { return m_nextLengthBeats; }
     int erasedLooper() const { return m_erasedLoop.looper; }
@@ -470,7 +470,31 @@ public:
 
 private:
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
-    void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio);
+    void abandonTake(int looper, unsigned now_ms, ParamStore& ps, AudioThread* audio, float keptLength = 0.0f);
+    void throwTake(int looper, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
+    struct LadderLength {
+        double anchor = 1.0;
+        double past = 0.0;
+        double future = 0.0;
+        double overshoot = 0.0;
+        double beats = 0.0;
+    };
+    static LadderLength lengthOfALaterTake(double takeBeats, double phraseBeats, bool everyBeat);
+    struct TakeLength {
+        double samples = 0.0;
+        double bpm = 0.0;
+        double beats = 0.0;
+        bool setsTempo = false;
+        double sessionBpm = 120.0;
+        LadderLength ladder;
+        double tempoScale = 1.0;
+        double oneBeatSamples = 1.0;
+        double takeBeats = 0.0;
+    };
+    long samplesOfTheTake(int looper, unsigned now_ms, AudioThread* audio) const;
+    TakeLength lengthAsFirstTake(int looper, long samples, LinkBridge* link) const;
+    TakeLength lengthAsLaterTake(long samples, double masterLen, ParamStore& ps, LinkBridge* link) const;
+    void rememberBiasOfTheTake(int looper, ParamStore& ps, AudioThread* audio);
     void closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, AudioThread* audio);
     void onSynthGesture(ParamStore& ps);
     SoundBank activeSoundBank() const;
@@ -720,7 +744,7 @@ private:
     void undoNewestOrRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     bool takeRuns() const;
     bool m_erasedLoopWasATake = false;
-    int m_takeToBringBack = -1;
+    uint32_t m_padsToBringBack = 0;
     bool m_undoAvailable = false;
     void refreshUndoAvailable();
     void forgetUndoForLoad();
@@ -754,7 +778,10 @@ private:
         float masterLooper = 0.0f;
     };
     ErasedLoop m_erasedLoop;
-    void restoreErasedLoop(ParamStore& ps, LinkBridge* link);
+    ErasedLoop m_thrownTake;
+    static bool isStillKept(const ErasedLoop& e);
+    bool canComeBack(const ErasedLoop& e) const { return isStillKept(e) && !m_looperHasContent[e.looper] && !m_looperRecording[e.looper]; }
+    void restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link);
 
     struct ClearedPreset {
         int slot = -1;
