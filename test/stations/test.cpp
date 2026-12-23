@@ -142,14 +142,13 @@ struct Swept { const char* name; const char* with; float withValue; float base; 
 
 constexpr Swept kBuildSweeps[] = {
     { "build/reverb", nullptr, 0.0f, 0.0f }, { "build/roll", nullptr, 0.0f, 0.0f }, { "build/time", "build/roll", 1.0f, 0.357f },
-    { "build/filter", nullptr, 0.0f, 0.5f }, { "build/resonance", "build/filter", 0.25f, 0.3f }, { "build/drive", nullptr, 0.0f, 0.0f },
+    { "build/drive", nullptr, 0.0f, 0.0f },
     { "build/gate", nullptr, 0.0f, 0.0f }, { "build/pump", nullptr, 0.0f, 0.0f }, { "build/tail", "build/reverb", 0.7f, 0.4f },
     { "build/rise", "build/roll", 1.0f, 0.0f }, { "build/gaterate", "build/gate", 1.0f, 0.5f }, { "build/noise", nullptr, 0.0f, 0.0f },
     { "build/tone", "build/drive", 0.6f, 0.5f }, { "build/gateshape", "build/gate", 1.0f, 0.5f }, { "build/pumpshape", "build/pump", 1.0f, 0.5f },
 };
 constexpr Swept kCloudSweeps[] = {
-    { "cloud/blend", nullptr, 0.0f, 0.0f }, { "cloud/time", "cloud/blend", 1.0f, 0.65f }, { "cloud/filter", "cloud/blend", 1.0f, 0.5f },
-    { "cloud/resonance", "cloud/filter", 0.3f, 0.2f }, { "cloud/scatter", "cloud/blend", 1.0f, 0.3f }, { "cloud/pitch", "cloud/blend", 1.0f, 0.5f },
+    { "cloud/blend", nullptr, 0.0f, 0.0f }, { "cloud/time", "cloud/blend", 1.0f, 0.65f }, { "cloud/scatter", "cloud/blend", 1.0f, 0.3f }, { "cloud/pitch", "cloud/blend", 1.0f, 0.5f },
     { "cloud/shimmer", "cloud/blend", 1.0f, 0.0f }, { "cloud/feed", "cloud/blend", 1.0f, 0.0f }, { "cloud/density", "cloud/blend", 1.0f, 0.5f },
     { "cloud/reverse", "cloud/blend", 1.0f, 0.0f }, { "cloud/spray", "cloud/blend", 1.0f, 0.1f }, { "cloud/scale", "cloud/shimmer", 1.0f, 0.0f },
 };
@@ -216,10 +215,10 @@ void restIsUntouched() {
         const std::vector<const char*> dials(names);
         return [dials](size_t at, const auto& set) {
             const double t = (double)at / kRate;
-            for (const char* d : dials) set(d, t >= 1.0 && t < 3.0 ? 0.8f : !std::strcmp(d, "build/filter") ? 0.5f : 0.0f);
+            for (const char* d : dials) set(d, t >= 1.0 && t < 3.0 ? 0.8f : 0.0f);
         };
     };
-    const Sound dropped = throughBuild(dry, beat, dropAfter({ "build/roll", "build/filter", "build/drive", "build/gate", "build/pump" }));
+    const Sound dropped = throughBuild(dry, beat, dropAfter({ "build/roll", "build/drive", "build/gate", "build/pump", "build/noise" }));
     double worst = 0.0;
     for (size_t i = (size_t)(3.06 * kRate); i < dry.size(); i++) worst = std::max(worst, (double)std::fabs(dropped[i] - dry[i]));
     std::printf("drop\tBUILD\tdiffers by %.1f dBFS from 60 ms after the drop\n", decibels(worst));
