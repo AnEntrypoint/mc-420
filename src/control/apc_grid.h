@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
 #include "loop_holds.h"
+#include "../dsp/input_level.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
 #include "../dsp/synth_patch.h"
@@ -401,7 +403,9 @@ public:
 
     void onShuffleButtonPress(int note, ParamStore& ps, class LinkBridge* link = nullptr);
     void onShuffleButtonRelease(int note, ParamStore& ps);
-    void onInputRoutePadPress(int input, ParamStore& ps);
+    void onInputPad(int input, bool down, ParamStore& ps);
+    int heldInput() const;
+    float inputLevel(int input, ParamStore& ps) const;
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
     void onQuantModePadPress(ParamStore& ps);
     bool quantAllBeats() const { return m_quantAllBeats; }
@@ -645,6 +649,15 @@ private:
     static constexpr int kUndoKinds = 10;
     struct DialBefore { bool known = false; float value = 0.0f; };
     DialBefore m_dialsBefore[kDialBanks][kFxKnobCount];
+    struct KeysAndInputs { bool known = false; KeyHarmony harmony; std::array<float, kApcInputRouteCount> levels{}; };
+    KeysAndInputs m_playersBefore;
+    void keysAndInputsToBase(ParamStore& ps);
+    void restoreKeysAndInputs(ParamStore& ps);
+    struct InputPad { bool held = false; bool switchesOnRelease = false; bool turned = false; };
+    InputPad m_inputPads[kApcInputRouteCount];
+    void switchInputRoute(int input, ParamStore& ps);
+    bool soundGoesIntoATake() const;
+    bool adjustsHeldInputs(const std::function<float(float)>& turned, ParamStore& ps);
     bool echoesMayRunAway() const { return m_effectsDown || m_throwsDelay; }
     static float highestCalmFeedback(ParamStore& ps);
     void calmRunawayEchoes(ParamStore& ps);
