@@ -25,9 +25,11 @@ ELITE: SHIFT is KNOB BANK, HOME is the left arrow, SAVE the right arrow, MIX is 
 
 ## Once
 
-- **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 so **SEQ OUT is OFF**. Leave KEY OUT ON. The keyboard keeps this. Its patterns then stay inside it, and it can play them while you control the MC-420. While it is ON, everything still works until you press PLAY on the keyboard; from then until it stops, the MC-420 ignores its keys and pads, because its patterns arrive on the same channels.
+- **Give tracks 5 to 8 a pitched sound source.** A keyboard without a saved project starts with 808 on track 8 and Sampler on track 5, and those play other notes: the pads would press the wrong things. Either load one of its factory projects, or per track: **SHIFT + HOME**, choose any source but 808 and Sampler with K1, press **SAVE**. Then save the project. Do this in each project you use with the MC-420.
+- **SHIFT + SEQ**, turn PAGE to 7/7 MIDI OUTPUT, turn K1 so **SEQ OUT is OFF**. Leave KEY OUT ON. The keyboard keeps this. Its patterns then stay inside it, and it can play them while you control the MC-420. If you leave it ON, its patterns still press no pad here, but while it plays the keys on track 5 are silent, and two pads struck at the same moment are both ignored.
 - Mute tracks 5 to 8 with **SHIFT + pads 13 to 16**, so the keyboard does not sound along. A muted track still sends. While SHIFT is held, a muted track's pad glows reddish and an open one greenish; its factory projects start with the empty tracks muted. Do this in each project of your own.
-- Leave the sound source of tracks 6 to 8 on anything but 808 or Sampler. Those two have only 11 or 8 pads, on other notes.
+- Leave **ARP** off on tracks 5 to 8. It ignores SEQ OUT.
+- Use USB or Bluetooth, not both. With both, presses count over USB only.
 
 ## Switching
 
@@ -41,9 +43,13 @@ After switching on, the keys are on track 1 (keyboard) and the pads on track 8 (
 
 SHIFT + pad moves the keys, unless you pressed **PAD / STEP**: then it moves the pads, until you press PAD / STEP again.
 
-**Do not put the keys on tracks 6 to 8:** there they press the MC-420's pads. SHIFT + pad 5 puts it right.
+Keys on tracks 6 to 8 do nothing on the MC-420, so they cannot touch a loop. SHIFT + pad 5 brings them back.
 
 ## Pads
+
+A pad counts once the keyboard also reports its pressure, which is how the MC-420 tells a pad from a key or a pattern. **Press, do not brush:** a very light or short tap may do nothing. A recording still starts at the moment you struck.
+
+Keep the pads at **octave 0**. One octave up or down shifts them to other buttons of the same page and the next.
 
 Press PAD / STEP once, then:
 

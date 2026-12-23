@@ -1,4 +1,5 @@
 #include "controller_labels.h"
+#include "own_sequencer_guard.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -595,6 +596,89 @@ static void smk37() {
     expect(again.page() == 4, "a keyboard that comes back keeps its pad page");
 }
 
+struct GuardedKeyboard {
+    OwnSequencerGuard guard;
+    std::vector<std::pair<MidiMsg, int64_t>> heard;
+    int abandoned = 0;
+    int64_t now = 1000000;
+
+    explicit GuardedKeyboard(const ControllerProfile& p) : guard(p) {}
+    size_t send(const MidiMsg& m, int64_t afterMicros = 1000) {
+        now += afterMicros;
+        heard.clear();
+        guard.take(m, now, [&] { abandoned++; }, [&](const MidiMsg& out, int64_t at) { heard.push_back({ out, at }); });
+        return heard.size();
+    }
+    void transport(uint8_t b) { guard.transport(b, now += 1000); }
+    bool pressIsTaken(uint8_t channel, uint8_t note) {
+        const int64_t struck = now + 1000;
+        const bool waited = send({ kNoteOn, channel, note, 90 }) == 0;
+        const bool proven = send({ kChannelPressure, channel, 20, 0 }, 12000) == 1;
+        return waited && proven && heard[0].first.type == kNoteOn && heard[0].first.d1 == note && heard[0].first.d2 == 90 && heard[0].second == struck;
+    }
+};
+
+static void smk37OpenPadsNeedPressure() {
+    const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
+    constexpr uint8_t padChannels[3] = { 9, 6, 5 };
+    for (uint8_t ch : padChannels) {
+        GuardedKeyboard k(p);
+        for (int note = 0; note < 128; note++) {
+            expect(k.send({ kNoteOn, ch, (uint8_t)note, 127 }) == 0 && k.send({ kNoteOff, ch, (uint8_t)note, 0 }, 2000000) == 0, "a key played on a pad track presses nothing, however long it is held", ch, note);
+        }
+        for (int note = 48; note < 88; note++) {
+            expect(k.pressIsTaken(ch, (uint8_t)note), "a pad's pressure proves the press, which keeps its own time and velocity", ch, note);
+            expect(k.send({ kNoteOff, ch, (uint8_t)note, 0 }) == 1 && k.heard[0].first.type == kNoteOff, "a proven pad releases once", ch, note);
+            expect(k.send({ kNoteOff, ch, (uint8_t)note, 0 }) == 0, "a second release is nothing", ch, note);
+        }
+        k.send({ kNoteOn, ch, 78, 90 });
+        expect(k.send({ kChannelPressure, ch, 40, 0 }, OwnSequencerGuard::kPressureProvesWithinMicros + 1) == 0, "pressure long after a note does not prove it", ch);
+        k.send({ kNoteOff, ch, 78, 0 });
+        k.send({ kNoteOn, ch, 48, 90 });
+        expect(k.send({ kChannelPressure, ch, 0, 0 }) == 0, "pressure zero proves nothing", ch);
+        expect(k.send({ kChannelPressure, (uint8_t)(ch == 9 ? 6 : 9), 50, 0 }) == 0, "another channel's pressure proves nothing here", ch);
+        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 1 && k.send({ kNoteOn, ch, 49, 90 }) == 1, "a softer second pad works while the first is held", ch);
+        k.send({ kNoteOff, ch, 48, 0 });
+        k.send({ kNoteOff, ch, 49, 0 });
+        k.send({ kNoteOn, ch, 50, 90 });
+        k.send({ kNoteOn, ch, 51, 90 });
+        expect(k.send({ kChannelPressure, ch, 50, 0 }) == 2, "two pads struck together both count", ch);
+        const int abandonedBefore = k.abandoned;
+        expect(k.send({ kControlChange, ch, 120, 0 }) == 2 && k.heard[0].first.type == kNoteOff && k.heard[1].first.type == kNoteOff && k.abandoned == abandonedBefore + 1, "all sound off releases the held pads and first drops their hold gestures", ch);
+        expect(k.send({ kNoteOff, ch, 50, 0 }) == 0 && k.pressIsTaken(ch, 50), "a pad works again after a recovery", ch);
+    }
+
+    GuardedKeyboard connectedWhilePlaying(p);
+    int pressed = 0;
+    for (int step = 0; step < 512; step++) for (uint8_t ch : padChannels) {
+        const uint8_t note = (uint8_t)(48 + step % 40);
+        pressed += (int)connectedWhilePlaying.send({ kNoteOn, ch, note, 100 }, 40000);
+        pressed += (int)connectedWhilePlaying.send({ kNoteOff, ch, note, 0 }, 40000);
+    }
+    expect(pressed == 0, "patterns press nothing when no Start was ever seen", pressed);
+
+    GuardedKeyboard k(p);
+    expect(k.send({ kNoteOn, 4, 60, 90 }) == 1 && k.heard[0].second == k.now, "the keys on track 5 sound at once");
+    k.transport(kTransportStart);
+    expect(k.send({ kNoteOff, 4, 60, 0 }) == 1, "a key held before its sequencer started still releases");
+    expect(k.send({ kNoteOn, 4, 61, 90 }) == 0, "its running sequencer plays nothing on track 5");
+    expect(k.pressIsTaken(9, 48), "a pad still works while its sequencer runs");
+    k.send({ kNoteOff, 9, 48, 0 });
+    k.send({ kNoteOn, 9, 60, 90 });
+    k.send({ kNoteOn, 9, 49, 90 });
+    expect(k.send({ kChannelPressure, 9, 30, 0 }) == 0, "a pad struck on top of a pattern note is refused rather than guessed");
+    k.transport(kTransportStop);
+    expect(k.send({ kControlChange, 9, 120, 0 }) == 0 && k.send({ kNoteOn, 4, 62, 90 }) == 0, "a Stop from a port recovery does not count as a stop");
+    k.transport(kTransportStop);
+    expect(k.send({ kNoteOn, 4, 62, 90 }, 200000) == 1, "the keys are back once it stops");
+    expect(k.send({ kControlChange, 4, 120, 0 }) == 1 && k.heard[0].first.d1 == 62 && k.heard[0].first.type == kNoteOff, "a recovery cannot leave a synth note hanging");
+    expect(k.send({ kControlChange, 5, 7, 50 }) == 1 && k.send({ kPitchBend, 4, 0, 70 }) == 1 && k.send({ kControlChange, 4, 64, 0 }) == 1, "faders, wheels and the pedal pass");
+
+    GuardedKeyboard factory(byName("M-VAVE SMK-37 PRO"));
+    factory.transport(kTransportStart);
+    expect(factory.send({ kNoteOn, 9, 36, 90 }) == 1 && factory.send({ kChannelPressure, 9, 30, 0 }) == 1 && factory.send({ kControlChange, 0, 120, 1 }) == 1, "a controller without its own sequencer passes everything at once");
+}
+
 static void smk37Open() {
     const ControllerProfile& p = byName("M-VAVE SMK37 OPEN");
     struct Layer { uint8_t channel, firstNote; int wanted[16]; };
@@ -626,27 +710,12 @@ static void smk37Open() {
     expect(mapOne(s, { kControlChange, 4, 1, 0 }, out) == 1 && out.d1 == kApcSynthModulationCc, "SMK37 OPEN mod wheel at rest never bends the pitch");
     for (uint8_t ch = 0; ch < 16; ch++) {
         expect(mapOne(s, { kChannelPressure, ch, 80, 0 }, out) == 0, "SMK37 OPEN pad pressure is dropped", ch);
-        expect(mapOne(s, { kControlChange, ch, 120, 0 }, out) == 0, "SMK37 OPEN all-sound-off on a port recovery is dropped", ch);
+        expect(mapOne(s, { kControlChange, ch, 120, 0 }, out) == 0, "SMK37 OPEN all-sound-off is no control of ours", ch);
         const bool given = ch == 4 || ch == 5 || ch == 6 || ch == 9;
         if (given) continue;
         for (uint8_t d = 0; d < 128; d++) for (uint8_t type : { kNoteOn, kNoteOff, kControlChange, kPitchBend })
             expect(mapOne(s, { type, ch, d, 90 }, out) == 0, "tracks 1 to 4 are the keyboard's own and reach nothing here", ch, d);
     }
-
-    expect(mapOne(s, { kNoteOn, 6, 55, 90 }, out) == 1 && out.d1 == kApcBtnShift, "SHIFT is held");
-    s.noteItsTransport(kTransportStart);
-    for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t note = 0; note < 128; note++) if (ch != 6 || note != 55)
-        expect(mapOne(s, { kNoteOn, ch, note, 90 }, out) == 0 && (ch == 4 || mapOne(s, { kNoteOff, ch, note, 0 }, out) == 0), "its running sequencer plays and presses nothing", ch, note);
-    expect(mapOne(s, { kNoteOff, 6, 55, 0 }, out) == 1 && out.type == kNoteOff && out.d1 == kApcBtnShift, "a pad held before its sequencer started still releases");
-    expect(mapOne(s, { kControlChange, 4, 7, 50 }, out) == 1, "the faders work while its sequencer runs");
-    s.noteItsTransport(kTransportStop);
-    expect(mapOne(s, { kNoteOn, 9, 48, 90 }, out) == 1 && out.d1 == apcLooper(0), "the pads are back once it stops");
-    s.noteItsTransport(kTransportContinue);
-    expect(mapOne(s, { kNoteOn, 9, 49, 90 }, out) == 0, "continue counts as running");
-    ControllerSurface factory(byName("M-VAVE SMK-37 PRO"));
-    factory.noteItsTransport(kTransportStart);
-    mapOne(factory, { kControlChange, 0, 67, 40 }, out);
-    expect(mapOne(factory, { kNoteOn, 9, 36, 90 }, out) == 1, "a controller without its own sequencer ignores transport bytes");
 
     MidiParser parser;
     int messages = 0;
@@ -705,7 +774,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smk37Open();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smk37Open(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;

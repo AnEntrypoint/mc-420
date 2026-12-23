@@ -14,6 +14,7 @@
 #include "inject_gate.h"
 #include "looper_commands.h"
 #include "midi_clock.h"
+#include "own_sequencer_guard.h"
 
 #include <atomic>
 #include "apc_grid.h"
@@ -343,6 +344,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         int source = InputEdges::kNoSource;
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
+        std::unique_ptr<OwnSequencerGuard> guard;
         MidiParser parser;
     };
     std::vector<std::unique_ptr<Surface>> surfaces;
@@ -380,6 +382,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         snprintf(s->dev, sizeof s->dev, "%s", dev);
         if (card >= 0) snprintf(s->statPath, sizeof s->statPath, "/dev/snd/midiC%dD0", card);
         s->logic = std::make_unique<ControllerSurface>(profile);
+        s->guard = std::make_unique<OwnSequencerGuard>(profile);
         if (profile.led.proto == LedProto::None) s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
@@ -527,6 +530,15 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
         dispatch(msg);
     };
+    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const ControllerProfile& profile, int source, const MidiMsg& received, int64_t atMicros) {
+        guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
+            currentPressMicros() = pressedAt;
+            MidiMsg mapped[ControllerSurface::kMaxOut];
+            const int count = portal.mapInput(source, profile.name, raw, mapped, [&] { return logic.map(raw, mapped); });
+            for (int k = 0; k < count; k++) deliver(source, mapped[k], InputEdges::laneOf(raw));
+        });
+        currentPressMicros() = atMicros;
+    };
     auto releaseSource = [&](int source) {
         currentPressMicros() = monotonicRawMicros();
         if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
@@ -540,6 +552,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         int source = InputEdges::kNoSource;
         const ControllerProfile* profile = nullptr;
         std::unique_ptr<ControllerSurface> logic;
+        std::unique_ptr<OwnSequencerGuard> guard;
+    };
+    auto alsoOnUsb = [&](const ControllerProfile* profile) {
+        return profile->playsItsOwnSequence && std::any_of(surfaces.begin(), surfaces.end(), [&](const auto& s) { return s->in && s->profile == profile; });
     };
     std::array<BleSurface, kMaxBleLinks> bleSurfaces;
     auto bleSink = makeBleSink(
@@ -547,6 +563,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             BleSurface& b = bleSurfaces[(size_t)link];
             b.profile = &bleProfileFor(name);
             b.logic = std::make_unique<ControllerSurface>(*b.profile);
+            b.guard = std::make_unique<OwnSequencerGuard>(*b.profile);
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
@@ -555,12 +572,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const uint8_t* bytes, uint8_t size, int64_t pressUs) {
             BleSurface& b = bleSurfaces[(size_t)link];
             if (!b.logic) return;
-            if (isTransportByte(bytes[0])) { b.logic->noteItsTransport(bytes[0]); return; }
-            currentPressMicros() = pressUs;
+            if (isTransportByte(bytes[0])) { b.guard->transport(bytes[0], pressUs); return; }
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
-            MidiMsg mapped[ControllerSurface::kMaxOut];
-            const int count = portal.mapInput(b.source, b.profile->name, raw, mapped, [&] { return b.logic->map(raw, mapped); });
-            for (int k = 0; k < count; k++) deliver(b.source, mapped[k], InputEdges::laneOf(raw));
+            if (messagePressed(raw) && alsoOnUsb(b.profile)) return;
+            takeGuarded(*b.guard, *b.logic, *b.profile, b.source, raw, pressUs);
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
@@ -846,7 +861,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 if (got == -EAGAIN || got == 0) break;
                 if (got < 0) { closeSurface(*s, "read failed -- disconnected, will keep rescanning"); break; }
                 for (ssize_t i = 0; i < got; i++) {
-                    if (isTransportByte(buf[i])) { s->logic->noteItsTransport(buf[i]); continue; }
+                    if (isTransportByte(buf[i])) { s->guard->transport(buf[i], currentPressMicros()); continue; }
                     MidiMsg raw;
                     const bool complete = s->parser.feed(buf[i], raw);
                     const uint8_t* sx = nullptr;
@@ -860,9 +875,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                         }
                     }
                     if (!complete) continue;
-                    MidiMsg mapped[ControllerSurface::kMaxOut];
-                    const int count = portal.mapInput(s->source, s->profile->name, raw, mapped, [&] { return s->logic->map(raw, mapped); });
-                    for (int k = 0; k < count; k++) deliver(s->source, mapped[k], InputEdges::laneOf(raw));
+                    takeGuarded(*s->guard, *s->logic, *s->profile, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
             }
