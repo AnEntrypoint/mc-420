@@ -8,6 +8,15 @@
 
 namespace aloop {
 
+struct LateBlocks {
+    static constexpr int kBounds = 6;
+    static constexpr int kUpToMicros[kBounds] = {1600, 1900, 2050, 2300, 3000, 4000};
+    uint32_t longerThan[kBounds] = {};
+    int lowestQueueOfTheMinute = 0;
+    int lastSeconds = 0;
+    int lastMicros = 0;
+};
+
 struct GapReport {
     uint64_t atSample = 0;
     int secondsAfterStart = 0;
@@ -29,17 +38,27 @@ public:
         m_blocks = 0;
         m_secondsRun = 0;
         m_haveWrite = false;
+        m_late = LateBlocks{};
+        m_lowestSoFar = kNoQueue;
     }
+
+    const LateBlocks& late() const { return m_late; }
 
     void block(double writeMicros, double workMicros, int queuedFrames, double roundTripFrames) {
         if (m_blocks == m_blocksPerSecond) {
             m_blocks = 0;
             ++m_secondsRun;
+            if (m_secondsRun % 60 == 0) {
+                m_late.lowestQueueOfTheMinute = m_lowestSoFar;
+                m_lowestSoFar = kNoQueue;
+            }
             m_at = (m_at + 1) % m_seconds.size();
             m_seconds[m_at] = Second{};
         }
         Second& now = m_seconds[m_at];
         const double interval = m_haveWrite ? writeMicros - m_lastWriteMicros : 0.0;
+        m_lowestSoFar = std::min(m_lowestSoFar, queuedFrames);
+        if (interval > (double)LateBlocks::kUpToMicros[0]) countLate(interval);
         if (interval > now.longestMicros) {
             now.longestMicros = interval;
             now.workMicros = workMicros;
@@ -73,6 +92,15 @@ public:
     }
 
 private:
+    static constexpr int kNoQueue = 1 << 20;
+
+    void countLate(double interval) {
+        for (int k = 0; k < LateBlocks::kBounds && interval > (double)LateBlocks::kUpToMicros[k]; k++) ++m_late.longerThan[k];
+        if (interval <= (double)LateBlocks::kUpToMicros[2]) return;
+        m_late.lastSeconds = m_secondsRun;
+        m_late.lastMicros = (int)interval;
+    }
+
     struct Second {
         double longestMicros = 0.0;
         double workMicros = 0.0;
@@ -88,6 +116,8 @@ private:
     int m_secondsRun = 0;
     double m_lastWriteMicros = 0.0;
     bool m_haveWrite = false;
+    LateBlocks m_late;
+    int m_lowestSoFar = kNoQueue;
 };
 
 }

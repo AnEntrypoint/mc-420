@@ -1,5 +1,6 @@
 #include "../../src/dsp/round_trip_hold.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -47,6 +48,12 @@ int main() {
         if (!ok) failures++;
     };
     check(play(kMeasuredGapDepth, kMeasuredGapLateMicros, false).gap, "the gap of 2026-12-23 happens in the model: 115 frames, a block 0.24 ms late");
+    constexpr double kNominalMicros = 1e6 * kBlock / kRate, kTwoClocksMicros = 2008.0, kRecordedMicros = 1577.0;
+    double lowestLanding = 1e9;
+    for (double start = 110.0; start <= 233.0; start += 1.0) lowestLanding = std::min(lowestLanding, play(start, 0.0, true).depth);
+    const double needed = kMeasuredGapDepth + (kTwoClocksMicros - kRecordedMicros) * 1e-6 * kRate;
+    std::printf("a read 2.008 ms after the one before, as the two clocks bring it about once a minute, needs %.1f frames; the lowest start lands at %.1f; nominal %.0f us\n", needed, lowestLanding, kNominalMicros);
+    check(lowestLanding >= needed, "no start lands where the two clocks alone empty the queue");
     std::printf("depth at the start, frames | as started: withstands a block late by | landed at | withstands\n");
     double least = 1e9;
     for (const double start : {115.2, 125.0, 137.0, 140.0, 150.0, 160.0, 172.0}) {

@@ -2296,6 +2296,7 @@ static void* worker(void*) {
                         roundTripHold.observe(roundTripNow);
                         gapWitness.block(writeStartMicros, writeStartMicros - ((double)graphStartTs.tv_sec * 1e6 + (double)graphStartTs.tv_nsec * 1e-3), playFillBefore, roundTripNow);
                         if (roundTripHold.silentGaps() != gapsBefore) g_telem.lastGap = gapWitness.report(g_telem.audioSampleCount);
+                        g_telem.lateBlocks = gapWitness.late();
                         g_telem.roundTripTargetSamples = (float)roundTripHold.target();
                         g_telem.silentGaps = roundTripHold.silentGaps();
                         g_telem.silentGapFrames = (float)roundTripHold.silentGapFrames();

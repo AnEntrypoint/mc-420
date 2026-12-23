@@ -63,7 +63,7 @@ int main() {
             ++starts;
         }
     }
-    check(lowest >= landing - 9.0, "every start from 110 to 233 is there within 20 s, none lower", lowest);
+    check(lowest >= landing - 2.0, "every start from 110 to 233 is there within 20 s, none lower", lowest);
     check(highest <= landing + 9.0, "and none higher", highest);
     check(sumAfter <= sumBefore, "over the starts of 2026-12-23, 115 to 172, the delay does not grow on average", (sumAfter - sumBefore) / starts);
 

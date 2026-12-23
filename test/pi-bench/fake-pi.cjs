@@ -80,7 +80,7 @@ class FakePi {
     const up = hostMs() - this.startedAt;
     return {
       build: { id: 'b', commit: COMMIT }, xruns: this.xruns, xruns_capture: 0, xruns_playback: this.xruns, skipped_frames: 0, usb_recording: true, usb_rec_overruns: 0,
-      instrument_playback: 'hw:A4,0', audio_device: { stall_reopens: this.reopens, reprimes: 1 }, alsa_roundtrip_samples: 137, round_trip_hold: { silent_gaps: this.gaps, last_gap: { audio_samples: 1, longest_interval_us: 2700 } },
+      instrument_playback: 'hw:A4,0', audio_device: { stall_reopens: this.reopens, reprimes: 1 }, alsa_roundtrip_samples: 137, round_trip_hold: { silent_gaps: this.gaps, last_gap: { audio_samples: 1, longest_interval_us: 2700 }, target_samples: 140, late_blocks: { over_us: [1600, 1900, 2050, 2300, 3000, 4000], count: [9, 4, 1, 0, 0, 0], lowest_queue_of_the_minute: 30 } },
       knee: { played_samples: Math.round(up * 48), master_would_clip: this.clips }, pool: { exhausted: 0, loops_returned: this.returned, active_loopers: this.loops.size },
       audio_peak: { in: this.clockPlays ? CLOCK_PLAYER_PEAK : this.inputPeak, master: this.masterPeak }, input_recordable: [...this.inputs], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0 },
       midi: { events: this.events, injected: this.injected }, play: { notes: 0 }, performance_save: { state: 'idle' }, link: { bpm: 120, peers: 0 }, ble_midi: { radio: 'idle', links: 0 },

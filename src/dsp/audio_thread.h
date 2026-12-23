@@ -118,6 +118,7 @@ public:
         float    silentGapFrames = 0.0f;
         uint64_t roundTripDroppedFrames = 0;
         aloop::GapReport lastGap;
+        aloop::LateBlocks lateBlocks;
         float    playbackGateSamples = 0.0f;
         float    latencyTrimSamples = 0.0f;
         float    latencyBiasSamples = 0.0f;

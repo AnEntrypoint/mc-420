@@ -67,6 +67,13 @@ int main() {
     old.block(9000.0, 7000.0, 1, 100.0);
     for (int i = 0; i < 7 * kWindow; i++) old.block(9000.0 + kPeriodMicros * (i + 1), 60.0, 40, 160.0);
     check(old.report(1).lowestQueueFrames == 40 && old.report(1).longestIntervalUs < 1400, "a stall more than six seconds back is forgotten", old.report(1).longestIntervalUs);
+    aloop::GapWitness counting(kWindow);
+    double at = 0.0;
+    for (int i = 0; i < 61 * kWindow; i++) counting.block(at += i % 10000 == 5000 ? 2008.0 : i == 7000 ? 3500.0 : kPeriodMicros, 60.0, i == 7000 ? 2 : 40, 140.0);
+    const aloop::LateBlocks& late2 = counting.late();
+    check(late2.longerThan[1] == 6 && late2.longerThan[2] == 1 && late2.longerThan[4] == 1 && late2.longerThan[5] == 0, "late blocks are counted by how late they are", late2.longerThan[1]);
+    check(late2.lowestQueueOfTheMinute == 2 && late2.lastMicros == 3500 && late2.lastSeconds == 9, "with the emptiest queue of the minute and the last long one", late2.lowestQueueOfTheMinute);
+
     old.streamsStarted();
     old.block(9e9, 60.0, 40, 160.0);
     check(old.report(1).longestIntervalUs == 0, "a restart is not a late block", old.report(1).longestIntervalUs);
