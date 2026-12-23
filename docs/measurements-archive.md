@@ -2294,3 +2294,37 @@ All `[diag-gap]` lines of the Pi's logs of 2026-12-22 and 2026-12-23, 64 x 2. Th
 - 2.00 ms is a whole number of USB transfers: a block that is ready just after a transfer waits for the next one. Nothing on the computer is late, so no priority and no interrupt setting makes it rarer.
 - Against the recorded gap (115.2 frames, 1577 us between two writes, queue at 1) a distance of 2.008 ms needs 135.9 frames.
 - The ones above 2.2 ms that are logged are aloop's own starts of the streams. One silent gap in ten minutes of play at 158 frames (archive#pi4-bench-2026-12-23) needs a distance of about 2.5 ms and is not explained; the log had room for one line in ten seconds. `round_trip_hold.late_blocks` counts them from now on.
+
+<a id="pi4-short-session-2026-12-24"></a>
+## The short session on 3712b077, netbooted Pi 4, 2026-12-24 (archive#pi4-short-session-2026-12-24)
+
+Image 3712b077 (run 51439745553), 22:41 to 23:04 UTC on the 23rd, output limit 0.35, EP-40 on input 2.
+
+| read | value |
+| --- | --- |
+| restart: sound back after the request, first audio block after the kernel | 35.4 s, 10.38 s |
+| key to sound by the Scarlett, synth | 8.1 ms, 34 of 34 probes; ALSA 142.3 frames |
+| depth over five starts of aloop, landed | 140.6, 138.9, 143.4, 145.5, 142.5 frames |
+| card switched off for 3 s | sound 0.2 s after it is back, 1 xrun |
+| `kill -9` with three loops | sound after 0.4 s, 3 of 3 loops play |
+| input 2 at -6 against -12 dB | 2.15 times as loud |
+| a sender whose link is lost | let go after 2.77 s, the loop heard after 3.5 s |
+| the KO's first hit after the press | 37.6, 37.3, 44.0, 29.2 ms; on the grid from beat 1 |
+| the KO's Start after the press as it is heard | 4.24, 14.08, 11.29, -0.98 ms |
+| late blocks in 2 min over 1600 us: nothing on, page open, SSH, Wi-Fi on | 106, 3, 98, 4; none over 1900 us, no gap, no xrun |
+
+The Start: the top of a first loop is counted from when the press is heard, about 3 ms after the clock thread learns of it. The follower took that top for an ordinary next pulse and kept two thirds of a pulse, 13 to 16 ms, between it and the last tick. `max_late_us` stayed still, because the late time was the planned one. In the model the latest of 48 places of the last tick went from 15.72 to 0.00 ms; in the virtual jam the Start leaves up to 773 samples sooner and the sound is the same to the last bit (ba6fa397).
+
+The gap 15 s after the kill: the one fresh start in silence after a new aloop (142 capture frames skipped) landed at 105.8 frames, queue down to 1, and 39.6 frames of silent gap followed four seconds later. A thin start is now filled within a second (9bbbdf14).
+
+A quiet minute, no loop, EP-40 stopped, Wi-Fi off, 1500 MHz, 50.6 C, from `/proc` over 60 s:
+
+| thread | CPU, ms per s | wakes per s |
+| --- | ---: | ---: |
+| USB interrupt thread (xhci), core 2 | 91.7 | 3286 |
+| aloop's audio thread, core 1 | 41.9 | 774 |
+| USB-C interrupt threads (dwc2), core 0, 1033 interrupts a second | 8.1 | 2068 |
+| softirq threads, cores 0 and 2 | 3.7 | 584 |
+| everything else in aloop together | 9.8 | 241 |
+
+`synth.probe_p999_us` reads 5421 on this board, so ADR-128 never renders inline here and the synth stays three blocks ahead.
