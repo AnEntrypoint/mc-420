@@ -57,7 +57,7 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | service-stop | 15 | 1 | silent 20 s | a service stop of 18 s resets nothing and empties the pool |
 | boot | 18 | 2 each | silent 45 s | the board is back in 60 s with no xrun or reopened stream |
 
-All of them take 88 minutes, 82 without the steps that stop the sound.
+All of them take 90 minutes, 84 without the steps that stop the sound.
 
 ## The short session after a new image
 
