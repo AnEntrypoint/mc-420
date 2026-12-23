@@ -15,8 +15,9 @@ template <int Lanes>
 class CaughtMoves {
 public:
     static constexpr double kLetGoAfterBeats = 1.0;
-    static constexpr double kMoveLastsBeats = 1.0;
-    static constexpr float kMoveComesBackBy = 0.08f;
+    static constexpr double kMoveLastsBeats = 4.0;
+    static constexpr float kMoveLeavesBy = 0.08f;
+    static constexpr float kMoveComesBackWithin = 0.05f;
     static constexpr double kLongestBeats = 128.0;
     static constexpr double kLateFinishShare = 0.125;
     static constexpr double kPauseBeats = 0.125;
@@ -67,8 +68,6 @@ public:
         t.lastTurn = beat;
         t.low = std::min(t.low, now);
         t.high = std::max(t.high, now);
-        t.cameBack = t.cameBack || (t.high - t.first >= kMoveComesBackBy && t.high - now >= kMoveComesBackBy)
-            || (t.first - t.low >= kMoveComesBackBy && now - t.low >= kMoveComesBackBy);
         t.add(std::max(0.0, beat - t.start), now);
     }
 
@@ -176,10 +175,10 @@ private:
         float low = 0.0f;
         float high = 0.0f;
         float shown = -1.0f;
-        bool cameBack = false;
         bool grabbed = false;
 
         bool repeats() const { return !grabbed && !points.empty(); }
+        bool cameBack() const { return std::max(high - first, first - low) >= kMoveLeavesBy && std::fabs(points.back().value - first) <= kMoveComesBackWithin; }
         void shift(double beats) {
             start += beats;
             lastTurn += beats;
@@ -243,7 +242,7 @@ private:
         Undo from = std::exchange(m_grabbedFrom[(size_t)lane], Undo{});
         t.grabbed = false;
         const double lastTurn = t.lastTurn;
-        const bool isMove = m_phraseBeats > 0.0 && (t.points.back().at >= kMoveLastsBeats || t.cameBack);
+        const bool isMove = m_phraseBeats > 0.0 && (t.points.back().at >= kMoveLastsBeats || t.cameBack());
         if (isMove) {
             t.shown = t.points.back().value;
             t.fitTo(m_phraseBeats);

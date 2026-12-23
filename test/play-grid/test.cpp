@@ -1376,6 +1376,77 @@ void theSynthOpensFromTheMap() {
     g_testSynth = nullptr;
 }
 
+void theEffectsOfTheHoldsMoveTheMix() {
+    MapDesk d;
+    ParamStore& ps = *d.params;
+    const auto down = [&](uint8_t note) { d.arrives(kNoteOn, kRawFunctionsChannel, note, 127); };
+    const auto up = [&](uint8_t note) { d.arrives(kNoteOff, kRawFunctionsChannel, note, 0); };
+    const char* const names[] = { "fx/tail", "fx/feedback", "fx/modrate", "fx/tone", "fx/swirl", nullptr, "fx/warble" };
+    const auto effects = [&] {
+        std::vector<float> now;
+        for (const char* const name : names) if (name) now.push_back(ps.get(name, -1.0f));
+        return now;
+    };
+    const auto resting = effects();
+    check(resting == std::vector<float>{ 0.5f, 0.5f, 0.3125f, 0.5f, 0.5f, 0.0f } && ps.get("mix/filter") == 0.5f, "the effects rest where they change nothing");
+    down(kMapEffectsHeldNote);
+    for (int dial = 0; dial < 7; dial++) d.turn(dial, 50);
+    const auto turned = effects();
+    for (size_t n = 0; n < turned.size(); n++) check(turned[n] > resting[n], "a turn under FX moves its effect");
+    up(kMapEffectsHeldNote);
+    check(ps.get("fx/tail") == turned[0], "they stay when FX is let go");
+    d.function(kMapEffectsHeldNote);
+    check(effects() == resting, "a tap on FX rests them all");
+    d.function(kApcUndoNote);
+    check(ps.get("fx/tail") == turned[0] && ps.get("fx/warble") == turned[5], "and undo brings them back");
+    d.function(kMapEffectsHeldNote);
+
+    down(kApcHoldBigMovesNote);
+    d.turn(3, -60);
+    check(ps.get("mix/filter") < 0.5f, "KNOB BANK and knob 4 sweep the whole mix");
+    up(kApcHoldBigMovesNote);
+    d.function(kApcHoldBigMovesNote);
+    check(ps.get("mix/filter") == 0.5f, "a tap clears the filter");
+
+    const char* const held[] = { "throw/reverb", "throw/delay", "punch/freeze", "punch/lowcut", "punch/sweep", nullptr, "punch/tapestop", "punch/cut" };
+    for (int key = 0; key < kEffectKeys; key++) {
+        const auto note = (uint8_t)(kMapEffectKeyFirstNote + key);
+        const auto sounds = [&] { return held[key] ? ps.get(held[key]) == 1.0f : d.grid->stationSounds(FxBank::Build); };
+        check(!sounds(), "a held effect rests");
+        down(note);
+        check(sounds(), "sounds while its key is down");
+        up(note);
+        check(!sounds(), "and ends with it");
+    }
+
+    down(kMapEffectsHeldNote);
+    for (int n = 0; n < 12; n++) d.turn(1, 63);
+    check(ps.get("fx/feedback") == 1.0f, "feedback goes past the edge while FX is held");
+    down(kMapEffectKeyFirstNote + (int)EffectKey::ThrowDelay);
+    up(kMapEffectsHeldNote);
+    check(ps.get("fx/feedback") == 1.0f, "and stays there while the throw is held");
+    up(kMapEffectKeyFirstNote + (int)EffectKey::ThrowDelay);
+    check(ps.get("fx/feedback") < 0.95f && ps.get("fx/feedback") > 0.9f, "let go, the echoes fade again");
+
+    const auto press = [&](StageSwitch which) { d.function((uint8_t)(kMapSwitchFirstNote + (int)which)); };
+    press(StageSwitch::FromTheTop);
+    press(StageSwitch::FromTheTop);
+    check(ps.get("cmd/from_top") == 2.0f, "each press asks once for all loops from the top");
+    for (int mode = 1; mode <= ApcGrid::kGateModes; mode++) {
+        press(StageSwitch::GateMode);
+        check(d.grid->gateMode() == mode % ApcGrid::kGateModes && ps.get("fx/gate/mode") == (float)d.grid->gateMode(), "the gate goes one mode further, and round");
+    }
+    const bool anyBeat = d.grid->quantAllBeats(), first = d.grid->inputRecordable(0), second = d.grid->inputRecordable(1);
+    press(StageSwitch::Quantise);
+    press(StageSwitch::Input1);
+    check(d.grid->quantAllBeats() != anyBeat && d.grid->inputRecordable(0) != first && d.grid->inputRecordable(1) == second, "quantise and input 1 switch, input 2 stays");
+    press(StageSwitch::Quantise);
+    press(StageSwitch::Input1);
+    press(StageSwitch::Input2);
+    check(d.grid->quantAllBeats() == anyBeat && d.grid->inputRecordable(0) == first && d.grid->inputRecordable(1) != second, "a second press switches back, input 2 has its own");
+    press(StageSwitch::Input2);
+}
+
 void eachFaderKnowsWhereItStands() {
     MapDesk d;
     ParamStore& ps = *d.params;
@@ -1437,6 +1508,7 @@ int main() {
     drumsOnTheMapAreOnlyDrums();
     loopLevelsAndEffectsOnTheMap();
     theSynthOpensFromTheMap();
+    theEffectsOfTheHoldsMoveTheMix();
     eachFaderKnowsWhereItStands();
     withoutTheMapItsNumbersDoNothing();
     noControllerJumps();

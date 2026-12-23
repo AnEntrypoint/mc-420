@@ -66,13 +66,14 @@ struct Rig {
 
 void aMoveIsCaughtAndRepeats() {
     Rig r;
+    r.phrase = 8.0;
     r.serve();
-    r.sweep(3, 0.0f, 1.0f, 2.0);
-    r.run(2.0);
-    check(r.moves.count() == 1 && r.moves.lengthBeats(3) == 4.0, "a move over two beats is caught for the four-beat phrase, with nothing armed");
+    r.sweep(3, 0.0f, 1.0f, 4.2);
+    r.run(3.8);
+    check(r.moves.count() == 1 && r.moves.lengthBeats(3) == 8.0, "a move over a bar is caught for the eight-beat phrase, with nothing armed");
     double worst = 0.0;
     r.largestStep = 0.0f;
-    r.run(2.0, [&](double at) { if (at > 0.02) worst = std::max(worst, std::fabs((double)r.dial[3] - at / 2.0)); });
+    r.run(4.2, [&](double at) { if (at > 0.02) worst = std::max(worst, std::fabs((double)r.dial[3] - at / 4.2)); });
     std::printf("     replay: worst distance %.4f of the dial from the hand's move\n", worst);
     check(worst < 0.03, "the next pass follows the hand's move");
     r.run(1.0);
@@ -82,9 +83,9 @@ void aMoveIsCaughtAndRepeats() {
 void theReplayIsSmootherThanTheSteps() {
     Rig r;
     r.serve();
-    r.sweep(0, 0.2f, 0.8f, 4.0);
+    r.sweep(0, 0.2f, 0.8f, 4.2);
     r.phrase = 8.0;
-    r.run(4.2);
+    r.run(4.0);
     r.largestStep = 0.0f;
     r.run(3.5);
     std::printf("     replay: largest step %.5f of the dial, a seven-bit step is %.5f\n", r.largestStep, 1.0 / 127.0);
@@ -114,12 +115,19 @@ void aQuickTurnOnlySets() {
     r.sweep(1, 0.9f, 0.6f, 0.25);
     r.run(1.5);
     check(r.moves.count() == 1, "a quick turn there and back is a move and repeats");
+    r.sweep(1, r.dial[1], 0.2f, 3.0);
+    r.run(6.0);
+    check(r.moves.count() == 0 && std::fabs(r.dial[1] - 0.2f) < 0.01f, "less than a bar one way sets the dial and takes the old move off");
+    r.sweep(1, 0.2f, 0.8f, 1.0);
+    r.sweep(1, 0.8f, 0.4f, 1.0);
+    r.run(6.0);
+    check(r.moves.count() == 0 && std::fabs(r.dial[1] - 0.4f) < 0.01f, "so does a turn that comes only half the way back");
 }
 
 void grabbingTakesOver() {
     Rig r;
     r.serve();
-    r.sweep(2, 0.0f, 1.0f, 2.0);
+    r.sweep(2, 0.0f, 1.0f, 4.2);
     r.run(2.5);
     check(r.moves.takeUndoable(), "a caught move is an undo step");
     const float held = r.dial[2];
@@ -134,7 +142,7 @@ void grabbingTakesOver() {
     r.moves.undo([&](int lane, float v) { r.put(lane, v); });
     r.run(4.0);
     check(r.moves.repeats(2), "undo brings the move back");
-    r.sweep(2, 1.0f, 0.5f, 1.5);
+    r.sweep(2, 1.0f, 0.5f, 4.2);
     r.run(6.0);
     check(r.moves.repeats(2), "a new move replaces the old one");
     float low = 1.0f;
@@ -146,7 +154,7 @@ void undoOfAFirstCatchPutsTheDialBack() {
     Rig r;
     r.dial[5] = 0.25f;
     r.serve();
-    r.sweep(5, 0.25f, 0.9f, 1.5);
+    r.sweep(5, 0.25f, 0.9f, 4.2);
     r.run(3.0);
     r.moves.undo([&](int lane, float v) { r.put(lane, v); });
     r.run(8.0);
@@ -170,8 +178,8 @@ void aLongMoveGetsARoomThatHoldsIt() {
 void freeingAndBack() {
     Rig r;
     r.serve();
-    r.sweep(8, 0.0f, 1.0f, 2.0);
-    r.sweep(9, 0.0f, 1.0f, 2.0);
+    r.sweep(8, 0.0f, 1.0f, 4.2);
+    r.sweep(9, 0.0f, 1.0f, 4.2);
     r.run(1.0);
     r.moves.beginFreeing();
     check(r.moves.freeAll() == 2 && r.moves.count() == 0, "one call lets all moves go");
@@ -195,7 +203,7 @@ void withoutALoopNothingIsCaught() {
     check(r.moves.count() == 0 && r.moves.msUntilNextChange() == UINT_MAX, "without a playing loop nothing is caught and nobody is woken");
     r.plays = true;
     r.serve();
-    r.sweep(1, 0.0f, 1.0f, 2.0);
+    r.sweep(1, 0.0f, 1.0f, 4.2);
     r.run(1.0);
     r.plays = false;
     r.serve();
@@ -207,7 +215,7 @@ void withoutALoopNothingIsCaught() {
 void aNewBeatOriginMovesNothing() {
     Rig r;
     r.serve();
-    r.sweep(1, 0.0f, 1.0f, 2.0);
+    r.sweep(1, 0.0f, 1.0f, 4.2);
     r.run(2.5);
     const float before = r.dial[1];
     r.offset += 37.3;
@@ -219,10 +227,10 @@ void aRestingMoveCostsNothing() {
     Rig r;
     r.phrase = 16.0;
     r.serve();
-    r.sweep(1, 0.0f, 1.0f, 1.5);
+    r.sweep(1, 0.0f, 1.0f, 4.2);
     r.run(1.5);
-    check(r.moves.msUntilNextChange() > 6000, "between two passes a caught move wakes nobody");
-    r.run(13.5);
+    check(r.moves.msUntilNextChange() > 4500, "between two passes a caught move wakes nobody");
+    r.run(10.5);
     check(r.moves.msUntilNextChange() == CaughtMoves<16>::kGlideMs, "while it moves it is served every 8 ms");
 }
 }

@@ -238,7 +238,7 @@ struct Screen {
 void aSteadyScreenIsSilent() {
     Screen s;
     s.run(2000000);
-    check(typeOf(s.frames[0]) == 0x1C && s.count(0x1C) == 1 && s.count(0x11) == KeyboardView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 3 && s.count(0x13) == 1 && s.count(0x19) == 3 && s.count(0x1B) == 1, "at first everything is told once, the loops' states before the rest");
+    check(typeOf(s.frames[0]) == 0x1C && s.count(0x1C) == 1 && s.count(0x11) == KeyboardView::kLoops && s.count(0x10) == 1 && s.count(0x12) == 3 && s.count(0x13) == 1 && s.count(0x19) == 3 && s.count(0x1B) == 1 && s.count(0x21) == 1, "at first everything is told once, the loops' states before the rest");
     s.frames.clear();
     s.run(600000000);
     check(s.frames.empty(), "ten minutes of playing loops need no message: the keyboard's clock carries them, sent " + std::to_string(s.frames.size()));
@@ -464,6 +464,11 @@ void theLoopsAreAlwaysInSight() {
     s.view.savedPlaces = 0x201;
     s.run(100000);
     check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x18 && s.frames[0][6] == 1 && s.frames[0][7] == 4, "the places in use are told once");
+    s.frames.clear();
+    s.view.gateMode = 3;
+    s.view.switches = KeyboardView::kAnyWholeBeat | KeyboardView::kInput2Processed;
+    s.run(100000);
+    check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x21 && s.frames[0][6] == 3 && s.frames[0][7] == 5, "the gate mode and the switches are told once");
 }
 
 struct Traffic {
