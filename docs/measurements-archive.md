@@ -2044,6 +2044,7 @@ The same 20-minute 20-loop jam on three builds, with 40 stops of a few microseco
 | 3de7a9af, back to the start level | 131 | 153 | 223 | 8.0 % | 28 | 3647 |
 | 6183d2cf, 160-frame floor, kernel 6.12.123, prebuilt root | 163 | 174 | 231 | 9.5 % | 2 | 368 |
 | 6183d2cf, no stops, 34 minutes, stopped early to pair a keyboard | 172 | 164 | 173 | 0 % | 0 | 0 |
+| ca66e9d5, no stops, 55 minutes, 160-frame target | 131 | 162 | 163 | 0 % | 0 | 0 |
 | 3de7a9af, no stops, 10 minutes, target 161.5 | 167 | 167 | 169 | 0 % | 0 | 0 |
 
 The 28 xruns came from a target of 129 to 161 frames: only two reads in that hour came more than 2.6 ms after the one before, so the playback ring ran dry without a long stall. With the target set by hand, one burst and five quiet minutes (one run each): 140 and 150 frames had 2 xruns each, 160 and 172 none. Hence the 160-frame floor. In the same hour the kernel logged "Undervoltage detected!" four times: the supply of this Pi dips.
@@ -2068,6 +2069,32 @@ Seconds from kernel start to `[boot] first audio block`, 6.12.123-aloop-rt:
 | `aloop-root.sqfs` missing on the server, falls back to the package install | 16.98 |
 
 No failed firmware in dmesg. USB audio, USB MIDI, the access point and Bluetooth (BCM4345C0 patch) work; pairing powers the radio, it scans 30 s and powers off. The status names the served build id and commit. A status query during a 20-loop jam is answered in 0.8 ms median, 6.1 ms at most of 120. With no page open the portal does not wake once in 60 s.
+
+<a id="pi4-session-wifi-portal-2026-12-23"></a>
+## Wi-Fi, the portal page and cycles during a 55-minute session on the Pi 4, 2026-12-23 (archive#pi4-session-wifi-portal-2026-12-23)
+
+ca66e9d5, netbooted, 64 x 2, `tools/efficiency/pi-jam.js` with up to 20 loops the whole time: 0 xruns, 0 late synth blocks, round trip 131 frames after the start, then 162 median and 175 at most, one silent gap of 70 frames taken back.
+
+| | Wi-Fi off | Wi-Fi on, access point, nobody joined |
+| --- | ---: | ---: |
+| SoC, mean of the last 10 of 20 minutes | 55.2 C | 58.1 C |
+| SoC, highest | 56.5 C | 59.4 C |
+| ARM clock | 1500 MHz | 1500 MHz |
+
+One run each, off first, and the second half was still warming when it ended, so the 2.9 C is probably low. Wi-Fi was off again after five idle minutes; `rc-service net-idle wake` had the access point up in 8.2 s. No undervoltage was logged.
+
+Portal page open and visible for 9.8 minutes, in a desktop browser over the cable: aloop-portal used 0.58 % of a core and woke 93 times a second, xruns stayed flat. No page open: 0 wakeups in 60 s.
+
+Cycles and instructions per block over 60 s, 45,000 blocks each, none lost:
+
+| thread | cycles mean | cycles p99 | instructions mean | instructions per cycle |
+| --- | ---: | ---: | ---: | ---: |
+| audio, core 1 | 145,909 | 306,222 | 115,345 | 0.79 |
+| synth, core 3 | 255,128 | 565,079 | 246,579 | 0.97 |
+
+A block is 2 million cycles at 1500 MHz. These are a Cortex-A72's figures; the 0.7 behind the budget is assumed for the Cortex-A53 and still wants a Pi 3.
+
+Loudness of that jam: 15.6 % of the master's samples above -3 dBFS, 8.9 % would have clipped without the knee (ADR-125). It stacks 20 full-level loops under eight-note chords.
 
 <a id="display-beat-2026-12-23"></a>
 ## Screens that sleep between beats, 2026-12-23 (archive#display-beat-2026-12-23)
