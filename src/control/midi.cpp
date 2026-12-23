@@ -269,7 +269,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     Lv2Host* const homeFx = audio ? audio->homeFx() : nullptr;
     const bool hasPattern = t.patternNotes > 0 || t.patternPoints > 0;
     for (int dial = 0; dial < kDialsNamed; dial++) {
-        v.values[(size_t)dial] = sevenBits(grid.playedDialValue(dial, ps, sampler, homeFx));
+        v.values[(size_t)dial] = sevenBits(dial == 0 ? grid.playedDialValue(dial, ps, sampler, homeFx) : grid.dialValueBesideTheInputs(dial, ps, sampler, homeFx));
     }
     v.values[8] = sevenBits(ps.get("fx/lpslope"));
     v.values[9] = sevenBits(grid.allLoopsVolume());
@@ -278,7 +278,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     v.name(KeyboardView::kDialPageName, grid.heldLoop() >= 0 ? padNameOnAScreen((uint8_t)kApcLooperNote(grid.heldLoop())).c_str() : dialPageName(grid.heldPage() >= 0 ? grid.heldPage() : page, hasPattern));
     v.name(KeyboardView::kSoundName, grid.synthSoundName());
     v.name(KeyboardView::kFamilyName, grid.synthFamilyName());
-    v.lendsDials = grid.heldPage() >= 0;
+    v.lendsDials = grid.heldPage() >= 0 || grid.heldInput() >= 0;
     for (int p = 0; p < KeyboardView::kHeldPages; p++)
         for (int dial = 0; dial < kFxKnobCount; dial++)
             if (!ApcGrid::holdDialThere(ApcGrid::kBigMovesPage + p, dial)) v.heldDialsMissing[(size_t)p] |= (uint8_t)(1u << dial);
