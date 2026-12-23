@@ -226,7 +226,7 @@ async function round(ear, levels, number) {
   await sleep(CALIBRATE_MS);
   const playing = ear.levels.slice(-CALIBRATE_MS / SLICE_MS + 20);
   if (playing.length < 100) { console.log('REFUSED: the Scarlett records nothing'); return finish(3); }
-  const loud = share(playing, 0.95);
+  const loud = share(playing, 0.99);
   const quiet = Number(option('floor', 0)) || Math.min(share(playing, 0.05), loud / 10);
   const threshold = Math.sqrt(loud * quiet);
   const source = describeSource(playing, threshold);
