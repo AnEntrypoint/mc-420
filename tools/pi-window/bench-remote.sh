@@ -117,6 +117,22 @@ replug() {
   sleep "$1"
 }
 
+sender_lost() {
+  sender=$(printf ':%04X' "$1")
+  nft add table inet aloop_bench
+  trap 'nft delete table inet aloop_bench; echo "answersAgain=$(now)"' EXIT
+  trap 'exit 1' HUP INT TERM
+  nft add chain inet aloop_bench input '{ type filter hook input priority -10; policy accept; }'
+  nft add rule inet aloop_bench input tcp sport "$1" tcp dport 9401 drop || { echo "missing=nft"; return 0; }
+  echo "lostAt=$(now)"
+  polls=0
+  while [ "$polls" -lt $(($2 * 20)) ]; do
+    awk -v s="$sender" '$2 ~ /:24B9$/ && substr($3, length($3) - 4) == s && $4 == "01" { held = 1 } END { exit !held }' "${TCP_TABLE:-/proc/net/tcp}" || { echo "letGoAt=$(now)"; return 0; }
+    polls=$((polls + 1))
+    sleep 0.05
+  done
+}
+
 wifi() {
   echo "role=$(cat /run/aloop/wifi_role)"
   echo "type=$(iw dev wlan0 info | sed -n 's/.*type //p')"

@@ -1,6 +1,6 @@
 'use strict';
 
-const FRAME_BYTES = 440;
+const FRAME_BYTES = 482;
 const FULL_FRAME = 0;
 const FRAME_CHANGES = 1;
 const CLOCK_ANSWER = 2;

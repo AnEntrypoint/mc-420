@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const http = require('http');
 
 const WEBSOCKET_NAME = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const FRAME_BYTES = 440;
+const FRAME_BYTES = 482;
 const CLOCK_ANSWER = 2;
 
 const DIAL_CCS = [48, 49, 50, 51, 54, 55, 57, 53];

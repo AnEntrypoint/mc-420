@@ -20,7 +20,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class NotMeasured extends Error {}
 
-const stateOf = (s) => ({ loops: loopsInUse(s), inputs: s.input_recordable, synth: s.synth.engaged });
+const stateOf = (s) => ({ loops: loopsInUse(s), inputs: s.input_recordable, levels: s.input_levels, synth: s.synth.engaged });
 
 class Step {
   constructor(run, plan) {
@@ -153,7 +153,7 @@ class BenchRun {
     if (plan.kind === 'read') return null;
     if (loopsInUse(s).length) return 'there are loops on the MC-420 that are not ours';
     if (plan.kind === 'play') return null;
-    if (s.synth.engaged || s.input_recordable.some((on) => !on)) return 'a restart would lose how the synth or the inputs are set';
+    if (s.synth.engaged || s.input_recordable.some((on) => !on) || (s.input_levels || []).some((level) => level !== 0.5)) return 'a restart would lose how the synth or the inputs are set';
     if (s.play && s.play.notes > 0) return 'a restart would lose the played pattern';
     if (s.performance_save && s.performance_save.state !== 'idle') return 'a performance is being saved';
     return null;

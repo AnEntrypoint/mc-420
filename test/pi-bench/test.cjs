@@ -32,7 +32,7 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
   for (const name of ['power-sampler', 'pmu-blocks']) fs.writeFileSync(path.join(folder, name), '');
   const pi = new FakePi(process.env.BENCH_SOUND);
   await pi.open();
-  const untouched = () => !pi.loops.size && !pi.recording && !pi.synth && pi.inputs.join() === '1,1' && !pi.held.size && pi.governorName === 'performance' && !pi.helpersThere && pi.dials.untouched();
+  const untouched = () => !pi.loops.size && !pi.recording && !pi.synth && pi.inputs.join() === '1,1' && pi.levels.join() === '0.5,0.5' && !pi.held.size && pi.governorName === 'performance' && !pi.helpersThere && pi.dials.untouched();
   const run = async (ids, more = {}, restarts = 'board') => {
     const cfg = settings(more);
     const said = [];
@@ -98,6 +98,21 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       const r = await run('start-depth,late-blocks', { timeScale: 0.02 });
       const code = await r.going;
       expect('five starts are read, and late blocks under four conditions', code === EXIT.good && r.state('start-depth').state === 'PASS' && r.state('late-blocks').rows.filter((x) => /^late blocks/.test(x.what)).length === 4 && untouched(), r.bench.results);
+    },
+    async levelsAndLoss() {
+      const good = await run('input-level,sender-lost', { timeScale: 0.1 });
+      const code = await good.going;
+      expect('an input level is turned, heard and put back, and a lost sender lets go', code === EXIT.good && ['input-level', 'sender-lost'].every((id) => good.state(id).state === 'PASS') && good.state('input-level').rows.some((x) => /-6 dB against/.test(x.what) && x.good) && untouched(), good.bench.results);
+      pi.neverLetsGo = true;
+      const stuck = await run('sender-lost', { timeScale: 0.1 });
+      await stuck.going;
+      pi.neverLetsGo = false;
+      expect('a sender that is never let go fails, and nothing stays held', stuck.state('sender-lost').state === 'FAIL' && untouched(), stuck.bench.results);
+      const cut = await run('input-level', { timeScale: 1 });
+      await until(() => pi.clockPlays, 20000);
+      pi.played();
+      const left = await cut.going;
+      expect('somebody plays while the level is down: it goes back to 0 dB and the EP-40 stops', left === EXIT.played && untouched() && !pi.clockPlays, [left, pi.levels, pi.clockPlays]);
     },
     async broken() {
       pi.brokenJournal = true;
