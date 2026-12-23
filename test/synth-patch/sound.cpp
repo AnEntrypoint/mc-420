@@ -41,6 +41,7 @@ std::unique_ptr<SurgeSynth> playing() {
     auto s = std::make_unique<SurgeSynth>();
     s->setRandomSeed(7570);
     s->setInlineProbe(false);
+    s->keepEveryVoice();
     if (!s->init(kRate, 4)) return nullptr;
     s->setEngaged(true);
     return s;
@@ -100,6 +101,7 @@ void everySoundIsLevelledAndHeldNotesOutliveIt() {
         else for (int note : kHeld) s->noteOn(note, 100);
         const Heard h = listen(*s, 750);
         expect(h.finite && h.db() > kQuietestSoundDb && h.db() < kLoudestSoundDb, std::string(s->soundName()) + " is as loud as the others: " + std::to_string(h.db()) + " dBFS");
+        expect(s->shedVoices() == 0, std::string(s->soundName()) + " is judged with all its voices");
         expect(aloop::rtarena::fallbacks() == before, std::string(s->soundName()) + " plays without the heap");
         printf("synth-patch: %-4s %-10s RMS %6.1f dBFS, peak %5.2f\n", s->familyName(), s->soundName(), h.db(), h.peak);
     }
