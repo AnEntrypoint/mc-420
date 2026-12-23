@@ -2094,6 +2094,8 @@ Cycles and instructions per block over 60 s, 45,000 blocks each, none lost:
 
 A block is 2 million cycles at 1500 MHz. These are a Cortex-A72's figures; the 0.7 behind the budget is assumed for the Cortex-A53 and still wants a Pi 3.
 
+Control loop: on f6b2e86f `status.json` changed 20 times in 20 s, status was answered in 0.8 ms median and 6.1 ms at most of 120 during the jam, and an hour passed without a watchdog reset. With no keyboard paired the Bluetooth UART raised no interrupt in 60 s.
+
 Loudness of that jam: 15.6 % of the master's samples above -3 dBFS, 8.9 % would have clipped without the knee (ADR-125). It stacks 20 full-level loops under eight-note chords.
 
 <a id="display-beat-2026-12-23"></a>
