@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <initializer_list>
@@ -72,6 +73,17 @@ constexpr int kPlayButton = 0x5B;
 constexpr int kSampleButton = 65;
 float g_noTelemetry[kLooperCount] = {};
 
+std::unordered_map<uint32_t, std::string> shippedControls() {
+    const std::string here = __FILE__;
+    std::ifstream file(here.substr(0, here.rfind("test/play-grid")) + "config/controls.conf");
+    std::unordered_map<uint32_t, std::string> nameOfKey;
+    for (std::string control, name; file >> control >> name;) {
+        const bool isNote = control.rfind("note", 0) == 0;
+        nameOfKey[controlMapKey(isNote, std::atoi(control.c_str() + (isNote ? 4 : 2)))] = name;
+    }
+    return nameOfKey;
+}
+
 struct Desk {
     std::unique_ptr<ParamStore> params = std::make_unique<ParamStore>();
     InputEdges edges;
@@ -90,7 +102,10 @@ struct Desk {
     std::set<int> struck;
     double loudest = 0.0;
 
+    std::array<int16_t, kMidiKeyCount> slotOfKey{};
+
     Desk() {
+        bindControls(*params, shippedControls(), {}, slotOfKey.data());
         ApcGrid::bindAll(*params);
         grid = std::make_unique<ApcGrid>();
         g_testSampler = sampler.get();
@@ -139,7 +154,7 @@ struct Desk {
     }
     void send(uint8_t type, uint8_t channel, int d1, int d2) {
         const MidiMsg m{ type, channel, (uint8_t)d1, (uint8_t)d2 };
-        if (edges.admit(source, m)) dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, nullptr);
+        if (edges.admit(source, m)) dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, slotOfKey.data());
         collect();
         step();
     }
@@ -159,7 +174,7 @@ struct Desk {
     }
     void closeSource() {
         grid->abandonGestures(ms());
-        edges.close(source, [this](const MidiMsg& m) { dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, nullptr); });
+        edges.close(source, [this](const MidiMsg& m) { dispatchGridMessage(*grid, m, ms(), *params, nullptr, via, slotOfKey.data()); });
         collect();
         source = edges.open();
     }
@@ -1297,6 +1312,34 @@ struct Held {
     std::function<void(Desk&)> press, letGo;
 };
 
+std::map<std::string, float> everyParameter(const Desk& d) {
+    std::map<std::string, float> all;
+    d.params->forEach([&](const std::string& name, int slot) { all[name] = d.params->getBySlot(slot); });
+    return all;
+}
+
+std::vector<Held> everyNoteThatHoldsAParameter() {
+    std::vector<Held> all;
+    for (const uint8_t channel : { kApcPadChannel, kMapChannel })
+        for (int note = 0; note < 128; note++) {
+            const auto send = [=](Desk& d, uint8_t type) {
+                d.grid->followTheMap(channel == kMapChannel);
+                d.send(type, channel, note, type == kNoteOn ? 127 : 0);
+                d.grid->followTheMap(false);
+            };
+            Desk d;
+            d.recordLoop(0, 500);
+            const auto before = everyParameter(d);
+            send(d, kNoteOn);
+            const auto during = everyParameter(d);
+            send(d, kNoteOff);
+            const auto after = everyParameter(d);
+            const bool holds = std::any_of(before.begin(), before.end(), [&](const auto& p) { return during.at(p.first) != p.second && after.at(p.first) == p.second; });
+            if (holds) all.push_back({ "note " + std::to_string(note) + " channel " + std::to_string(channel + 1), [=](Desk& on) { send(on, kNoteOn); }, [=](Desk& on) { send(on, kNoteOff); } });
+        }
+    return all;
+}
+
 std::vector<Held> everythingThatCanBeHeld() {
     std::vector<Held> all;
     for (int key = 0; key < kEffectKeys; key++)
@@ -1310,12 +1353,7 @@ std::vector<Held> everythingThatCanBeHeld() {
                         [key](Desk& d) { d.down(kApcBtnDubFx); d.down(48 + key, 1); d.up(kApcBtnDubFx); },
                         [key](Desk& d) { d.up(48 + key, 1); } });
     all.push_back({ "cut by STOP ALL", [](Desk& d) { d.down(kApcBtnDubFx); d.down(kApcBtnStopAll); d.up(kApcBtnDubFx); }, [](Desk& d) { d.up(kApcBtnStopAll); } });
-    return all;
-}
-
-std::map<std::string, float> everyParameter(const Desk& d) {
-    std::map<std::string, float> all;
-    d.params->forEach([&](const std::string& name, int slot) { all[name] = d.params->getBySlot(slot); });
+    for (const Held& note : everyNoteThatHoldsAParameter()) all.push_back(note);
     return all;
 }
 
@@ -1393,7 +1431,11 @@ void nothingHeldIsEverKept() {
         }
     }
     g_testHome = nullptr;
-    check(tried > 500, "every hold was tried in every way");
+    std::printf("%d ways to hold and let go\n", tried);
+    const auto notes = everyNoteThatHoldsAParameter();
+    const auto isHeldBy = [&](int note) { return std::any_of(notes.begin(), notes.end(), [&](const Held& h) { return h.name == "note " + std::to_string(note) + " channel 1"; }); };
+    check(tried > 700 && isHeldBy(kApcBtnHalfSpeed) && isHeldBy(kApcBtnDoubleSpeed), "every hold was found and tried in every way");
+    for (const Held& h : notes) std::printf("  %s\n", h.name.c_str());
 }
 
 void fromTheTopIsNoStateToBringBack() {

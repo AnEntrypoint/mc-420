@@ -10,11 +10,28 @@
 #include "../dsp/audio_thread.h"
 #include "../portal/keys_take.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 
 namespace aloop {
 
 inline uint32_t controlMapKey(bool isNote, int num) { return ((uint32_t)isNote << 8) | (uint32_t)(num & 0xFF); }
+
+constexpr int kMidiKeyCount = 512;
+
+inline void bindControls(ParamStore& ps, const std::unordered_map<uint32_t, std::string>& nameOfKey, const std::unordered_map<std::string, float>& defaults, int16_t* slotOfKey) {
+    std::fill_n(slotOfKey, kMidiKeyCount, (int16_t)-1);
+    for (const auto& [key, name] : nameOfKey) {
+        const auto known = defaults.find(name);
+        const float resting = known != defaults.end() ? known->second : 0.0f;
+        const bool isPressedAndLetGo = (key >> 8 & 1u) != 0;
+        if (isPressedAndLetGo) ps.bindHeld(name, resting);
+        else ps.bind(name, resting);
+        slotOfKey[key % kMidiKeyCount] = (int16_t)ps.getSlot(name);
+    }
+}
 
 inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     if ((msg.channel != kMapChannel && msg.channel != kMapSynthChannel) || !(isNoteType(msg.type) || msg.type == kControlChange)) return false;

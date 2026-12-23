@@ -184,7 +184,6 @@ static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
     return c;
 }
 
-constexpr size_t kMidiKeyCount = 512;
 
 constexpr size_t kKeyboardRadioRoom = 400;
 constexpr size_t kKeyboardMostQueued = 400;
@@ -429,13 +428,7 @@ void bindControlParams(ParamStore& ps) {
         {"fx/time",    0.5f},
         {"fx/pitch",   0.0f},
     };
-    for (auto& kv : map) {
-        auto d = kFxDefaults.find(kv.second);
-        ps.bind(kv.second, d != kFxDefaults.end() ? d->second : 0.0f);
-    }
-    std::array<int16_t, kMidiKeyCount>& slotOfKey = controlSlotOfKey();
-    slotOfKey.fill(-1);
-    for (auto& kv : map) slotOfKey[kv.first % kMidiKeyCount] = (int16_t)ps.getSlot(kv.second);
+    bindControls(ps, map, kFxDefaults, controlSlotOfKey().data());
     ApcGrid::bindAll(ps);
     g_paramsBound.store(true, std::memory_order_release);
 }
