@@ -40,7 +40,7 @@ static bool apcHandled(const MidiMsg& m) {
     if (m.channel != kApcPadChannel) return false;
     if (m.type == kControlChange) {
         if (m.d1 >= kApcDialTurnFirstCc && m.d1 < kApcDialTurnFirstCc + kFxKnobCount) return true;
-        if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc || m.d1 == kApcSynthModulationCc) return true;
+        if (m.d1 == kApcModWheelCc || m.d1 == kApcAbsolutePitchCc || m.d1 == kApcLpSlopeCc || m.d1 == kApcSynthModulationCc || m.d1 == kApcTouchedLoopVolumeCc || m.d1 == kApcAllLoopsVolumeCc) return true;
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == m.d1) return true;
         return false;
     }
@@ -659,6 +659,8 @@ static void smkSynth() {
     for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 0, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMKSYNTH keys play their own notes", k);
     expect(mapOne(s, { kControlChange, 0, 20, 50 }, out) == 1 && out.d1 == kApcLpSlopeCc, "fader 1 is LP slope");
     expect(mapOne(s, { kControlChange, 0, 21, 50 }, out) == 1 && out.d1 == kApcSynthModulationCc, "fader 2 is synth modulation");
+    expect(mapOne(s, { kControlChange, 0, 22, 50 }, out) == 1 && out.d1 == kApcTouchedLoopVolumeCc && out.d2 == 50, "fader 3 is the last touched loop's volume");
+    expect(mapOne(s, { kControlChange, 0, 23, 50 }, out) == 1 && out.d1 == kApcAllLoopsVolumeCc && out.d2 == 50, "fader 4 is the volume of all loops");
     expect(mapOne(s, { kControlChange, 0, 64, 127 }, out) == 1 && out.d1 == kSustainCc && out.d2 == 127, "the pedal is sustain");
     expect(mapOne(s, { kPitchBend, 0, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc && out.d2 == 64, "the pitch wheel bends");
     for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t cc : { 120, 123 }) expect(mapOne(s, { kControlChange, ch, cc, 0 }, out) == 0, "entering or leaving MIDI MODE presses nothing", ch, cc);
@@ -835,6 +837,10 @@ static void smkDee() {
         expect(mapOne(s, { kControlChange, 0, cc, 68 }, out) == 1 && out.d1 == 40 + k % 8 && out.d2 == 66, "both knob banks turn the same eight dials", k, out.d2);
         for (uint8_t v : { 100, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
         expect(mapOne(s, { kControlChange, 0, cc, 127 }, out) == 1 && out.d2 > 64, "at its upper end it still turns up", k, out.d2);
+    }
+    for (uint8_t bank : { 70, 74 }) {
+        expect(mapOne(s, { kControlChange, 0, (uint8_t)(bank + 1), 50 }, out) == 1 && out.d1 == kApcAllLoopsVolumeCc && out.d2 == 50, "SMK-dee fader 2 is the volume of all loops", bank);
+        expect(mapOne(s, { kControlChange, 0, (uint8_t)(bank + 2), 50 }, out) == 1 && out.d1 == kApcTouchedLoopVolumeCc && out.d2 == 50, "SMK-dee fader 3 is the last touched loop's volume", bank);
     }
     for (uint8_t slope : { 70, 74 }) expect(mapOne(s, { kControlChange, 0, slope, 50 }, out) == 1 && out.d1 == kApcLpSlopeCc, "SMK-dee fader 1 is LP slope", slope);
     for (uint8_t ch = 0; ch < 16; ch++) if (ch != 9) {

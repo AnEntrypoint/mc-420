@@ -186,12 +186,52 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             continue;
         }
         active++;
-        if (!runSteadyLooper(L, n, in, solo, loopSum) && !runPlayingLooper(L, n, in, solo, loopSum) && !runRecordingLooper(L, n, in, solo))
-            runLooper(L, n, in, solo, loopSum);
+        const bool fades = (double)L.vol != L.volHeard && beginVolumeFade(L, n, in);
+        float* const mixedInto = fades ? m_fadeAlone : loopSum;
+        if (!runSteadyLooper(L, n, in, solo, mixedInto) && !runPlayingLooper(L, n, in, solo, mixedInto) && !runRecordingLooper(L, n, in, solo))
+            runLooper(L, n, in, solo, mixedInto);
+        if (fades) finishVolumeFade(L, n, solo, loopSum);
         L.armLead = 0;
     }
     m_activeLoopers = active;
     keepPreRoll(in.prevFiltIn, n);
+}
+
+[[gnu::noinline]] bool LoopEngine::beginVolumeFade(Looper& L, int n, const Inputs& in) {
+    if (L.audible == 0.0 || L.track.empty()) {
+        L.volHeard = (double)L.vol;
+        L.volFadeLeft = 0;
+        return false;
+    }
+    const bool fallsSilentAnyway = L.play < 0.5f || L.erase >= 0.5f || in.clearAll >= 0.5f;
+    if (fallsSilentAnyway) {
+        L.volStep = 0.0;
+        L.volFadeLeft = 0;
+    } else if (L.volFadeLeft == 0 || L.volAim != L.vol) {
+        L.volAim = L.vol;
+        L.volStep = ((double)L.vol - L.volHeard) / (double)kSeam;
+        L.volFadeLeft = kSeam;
+    }
+    m_fadeAim = L.vol;
+    m_fadePeakBefore = L.levelPeak;
+    L.vol = 1.0f;
+    std::memset(m_fadeAlone, 0, sizeof(float) * (size_t)n);
+    return true;
+}
+
+[[gnu::noinline]] void LoopEngine::finishVolumeFade(Looper& L, int n, float* solo, float* loopSum) {
+    const bool stands = L.volFadeLeft == 0;
+    L.vol = m_fadeAim;
+    for (int i = 0; i < n; i++) {
+        const double gain = stands || i + 1 < L.volFadeLeft ? L.volHeard + L.volStep * (double)(i + 1) : (double)m_fadeAim;
+        m_fadeAlone[i] = (float)((double)m_fadeAlone[i] * gain);
+        if (solo) solo[i] = (float)((double)solo[i] * gain);
+        loopSum[i] += m_fadeAlone[i];
+    }
+    L.levelPeak = L.level = decayedPeak(m_fadePeakBefore, m_fadeAlone, n);
+    if (stands) return;
+    L.volFadeLeft = std::max(0, L.volFadeLeft - n);
+    L.volHeard = L.volFadeLeft ? L.volHeard + L.volStep * (double)n : (double)m_fadeAim;
 }
 
 void LoopEngine::skip(int64_t frames, const Inputs& in) {

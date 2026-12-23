@@ -470,6 +470,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         s->logic = std::make_unique<ControllerSurface>(profile);
         s->guard = std::make_unique<OwnSequencerGuard>(profile);
         resumeModes(profile, *s->guard);
+        grid.forgetFaderPlaces(s->source);
         if (profile.led.proto == LedProto::None) s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
@@ -613,6 +614,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
         const bool again = edges.retriggersKey(source, msg, lane);
         if (!edges.admit(source, msg, lane)) return;
+        grid.fadersAreOf(source);
         if (again && grid.recordsDrumFrom(msg.d1)) return;
         if (again) dispatch(MidiMsg{ kNoteOff, msg.channel, msg.d1, 0 });
         dispatch(msg);
@@ -793,6 +795,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             resumeModes(*b.profile, *b.guard);
             b.logic->resumePage(lastPageOf[b.profile]);
             b.source = edges.open();
+            grid.forgetFaderPlaces(b.source);
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
         },

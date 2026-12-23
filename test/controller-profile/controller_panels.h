@@ -195,7 +195,7 @@ inline Panel smkDeePanel() {
         b.grid(2.5f, 0, 1, 8, kControlChange, 0, [](int, int c) { return kSmkDeeKnobFirstCc + c; }, Shape::Knob);
         for (int bank = 0; bank < 2; bank++)
             b.grid(2.5f, 1.2f + 2.3f * (float)bank, 2, 8, kNoteOn, (uint8_t)kSmkDeePadsChannel, [bank](int r, int c) { return (bank ? kSmkDeeBankBPadNote : kSmkDeeBankAPadNote) + 8 * r + c; });
-        b.one(11, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeeSlopeFader, Shape::Fader).one(14, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeePageFader, Shape::Fader);
+        b.one(11, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeeSlopeFader, Shape::Fader).one(12, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeeAllLoopsFader, Shape::Fader).one(13, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeeTouchedLoopFader, Shape::Fader).one(14, 0, kControlChange, 0, kSmkDeeFaderFirstCc + kSmkDeePageFader, Shape::Fader);
         b.keys(0, 5.8f, 15, 0, "37 keys");
         views.push_back(View{ titles[page - 1], page, b.take() });
     }

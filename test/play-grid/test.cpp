@@ -699,6 +699,171 @@ void loopVolumeAndRadioHolds() {
     check(d.params->getBySlot(volume, 0.0f) == 1.0f, "a new take starts at full volume");
 }
 
+void formantTurnsWithoutAHole() {
+    bool rises = true, mirrors = true;
+    float largest = 0.0f;
+    for (int raw = 1; raw < 128; raw++) {
+        const float step = formantAtDial((float)raw / 127.0f) - formantAtDial((float)(raw - 1) / 127.0f);
+        rises = rises && step >= 0.0f;
+        largest = std::max(largest, step);
+        const float octaves = formantAtDial((float)raw / 127.0f);
+        mirrors = mirrors && std::fabs(formantAtDial(dialAtFormant(octaves)) - octaves) < 1e-5f;
+    }
+    check(rises && largest < 0.026f, "FORMANT climbs evenly over the whole dial, without a jump beside the centre");
+    check(formantAtDial(63.0f / 127.0f) == 0.0f && formantAtDial(64.0f / 127.0f) == 0.0f && formantAtDial(65.0f / 127.0f) == 0.0f && formantAtDial(66.0f / 127.0f) > 0.0f, "the centre and one step beside it are exactly off");
+    check(formantAtDial(0.0f) == -1.5f && std::fabs(formantAtDial(1.0f) - 1.5f) < 1e-5f && mirrors, "both ends stay where they were and the dial shows what is set");
+
+    Desk d;
+    d.grid->onLiveEngageToggle(*d.params);
+    int dial = 0;
+    while (dial < kPlayDials && kKnobCc[dial] != 53) dial++;
+    check(dial < kPlayDials && d.dialShown(dial) == kFormantDialCentre, "FORMANT rests at its centre");
+    for (int i = 0; i < 3; i++) d.turn(dial, 1);
+    check(d.params->get("fx/formant") > 0.0f && std::fabs(d.dialShown(dial) - 67.0f / 127.0f) < 1e-4f, "single steps leave the centre and are shown");
+    for (int i = 0; i < 3; i++) d.turn(dial, -1);
+    check(d.params->get("fx/formant") == 0.0f && std::fabs(d.dialShown(dial) - kFormantDialCentre) < 1e-4f, "and come back to exactly off");
+}
+
+void fadersSetLoopVolumes() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 2000);
+    d.recordLoop(1, 2000);
+    auto volume = [&](int looper) { return d.params->get("looper" + std::to_string(looper) + "/vol"); };
+    auto touched = [&](int value) { d.send(kControlChange, 0, kApcTouchedLoopVolumeCc, value); };
+    auto all = [&](int value) { d.send(kControlChange, 0, kApcAllLoopsVolumeCc, value); };
+    touched(40);
+    check(volume(1) == 1.0f && volume(0) == 1.0f, "the first word of a fader only tells where it stands");
+    touched(20);
+    check(std::fabs(volume(1) - 0.5f) < 1e-3f && volume(0) == 1.0f, "then it takes the loop touched last along from its own volume");
+    touched(0);
+    check(volume(1) == 0.0f, "its lower end is silence");
+    touched(127);
+    check(volume(1) == 1.0f, "its upper end is full");
+    touched(90);
+    touched(64);
+    const float balance = volume(1);
+    all(100);
+    all(20);
+    all(100);
+    check(volume(0) == 1.0f && volume(1) == balance, "the other fader does not jump either");
+    all(70);
+    all(50);
+    check(balance < 0.6f && std::fabs(volume(0) - 0.5f) < 1e-3f && std::fabs(volume(1) - 0.5f * balance) < 1e-3f, "all loops go down together and keep their balance");
+    d.recordLoop(2, 2000);
+    check(volume(2) == 1.0f, "a take recorded over quiet loops plays as it was played");
+    all(10);
+    all(0);
+    check(volume(0) == 0.0f && volume(1) == 0.0f && volume(2) == 0.0f, "down to silence");
+    all(127);
+    check(volume(0) == 1.0f && std::fabs(volume(1) - balance) < 1e-3f && volume(2) == 1.0f, "and back to the balance they had");
+    check(d.loopsIntact(0b111), "faders erase nothing");
+    d.grid->forgetFaderPlaces(0);
+    touched(90);
+    check(std::fabs(volume(1) - balance) < 1e-3f, "after a reconnect the first word sets no volume again");
+    d.down(kApcLooperNote(1));
+    touched(60);
+    d.wait(2000);
+    check(d.grid->looperHasContent(1), "moving the fader while its pad is held keeps the loop");
+    d.up(kApcLooperNote(1));
+}
+
+void theFaderForAllLoopsNeverTraps() {
+    Desk d;
+    d.via = nullptr;
+    auto volume = [&](int looper) { return d.params->get("looper" + std::to_string(looper) + "/vol"); };
+    auto put = [&](int looper, float v) { d.params->publishBySlot(d.params->getSlot("looper" + std::to_string(looper) + "/vol"), v); };
+    auto all = [&](int value) { d.send(kControlChange, 0, kApcAllLoopsVolumeCc, value); };
+    auto touched = [&](int value) { d.send(kControlChange, 0, kApcTouchedLoopVolumeCc, value); };
+    auto near = [](float a, float b) { return std::fabs(a - b) < 2e-3f; };
+    auto eraseLoop = [&](int looper) { d.down(kApcLooperNote(looper)); d.wait(1300); d.up(kApcLooperNote(looper)); };
+    auto fadeOut = [&] { for (int v : { 127, 90, 45, 10, 0 }) all(v); };
+    auto fadeIn = [&] { for (int v : { 10, 45, 90, 127 }) all(v); };
+    d.recordLoop(0, 2000);
+    fadeOut();
+    d.recordLoop(1, 2000);
+    check(volume(0) == 0.0f && volume(1) == 1.0f, "a take made while the others are faded out is full");
+    for (int i = 0; i < 5; i++) { all(1); all(0); }
+    check(volume(1) == 1.0f && volume(0) == 0.0f, "brushing the resting fader does not touch it");
+    all(10);
+    check(volume(1) == 1.0f && near(volume(0), 10.0f / 127.0f), "bringing the others back does not push it down");
+    fadeIn();
+    check(volume(0) == 1.0f && volume(1) == 1.0f, "the top is full for both");
+    fadeOut();
+    check(volume(0) == 0.0f && volume(1) == 0.0f, "and the bottom is silence for both");
+    fadeIn();
+    all(90);
+    all(60);
+    d.recordLoop(2, 2000);
+    const float quiet = volume(0);
+    for (int i = 0; i < 10; i++) { all(59); all(60); }
+    check(near(volume(2), 1.0f) && near(volume(0), quiet), "small moves up and down leave every loop where it was");
+    all(20);
+    check(volume(2) < 0.5f, "a louder new take goes down with the others");
+    fadeIn();
+    check(volume(0) == 1.0f && volume(2) == 1.0f, "and all come back full");
+
+    fadeOut();
+    d.tap(kApcLooperNote(1));
+    touched(40);
+    touched(80);
+    const float lifted = volume(1);
+    check(lifted > 0.3f && volume(0) == 0.0f, "one loop can be lifted alone");
+    all(2);
+    check(volume(1) == lifted, "and stays when the others start to come");
+    fadeIn();
+
+    put(0, 1.0f);
+    put(1, 0.2f);
+    all(126);
+    eraseLoop(0);
+    check(!d.grid->looperHasContent(0), "the loud loop is erased");
+    all(125);
+    all(90);
+    all(60);
+    keptLoops().erased.store(0b1u);
+    d.down(kApcBtnShift);
+    d.tap(kPlayButton);
+    d.up(kApcBtnShift);
+    keptLoops().erased.store(0);
+    check(d.grid->looperHasContent(0) && near(volume(0), 5.0f * volume(1)), "and brought back as loud as the others now are");
+    fadeIn();
+    check(near(volume(0), 1.0f) && near(volume(1), 0.2f), "undoing the erase keeps the balance");
+
+    fadeOut();
+    d.grid->onClearAll(d.ms(), true, *d.params, nullptr, nullptr);
+    d.wait(100);
+    d.collect();
+    d.recordLoop(0, 2000);
+    d.recordLoop(1, 2000);
+    put(1, 0.3f);
+    all(10);
+    all(45);
+    fadeIn();
+    check(volume(0) == 1.0f && near(volume(1), 0.3f), "after clear all the new loops keep the balance they were given");
+    for (int v : { 90, 64, 32, 64, 90, 127 }) all(v);
+    check(volume(0) == 1.0f, "and a full loop comes back full");
+
+    Desk restarted;
+    restarted.via = nullptr;
+    restarted.recordLoop(0, 2000);
+    restarted.recordLoop(1, 2000);
+    auto again = [&](int value) { restarted.send(kControlChange, 0, kApcAllLoopsVolumeCc, value); };
+    auto level = [&](int looper) { return restarted.params->get("looper" + std::to_string(looper) + "/vol"); };
+    restarted.params->publishBySlot(restarted.params->getSlot("looper0/vol"), 0.2f);
+    restarted.params->publishBySlot(restarted.params->getSlot("looper1/vol"), 0.1f);
+    again(20);
+    again(60);
+    check(level(0) > 0.45f && near(level(1), 0.5f * level(0)), "loops that come back quiet after a restart can be raised in their balance");
+    restarted.grid->fadersAreOf(5);
+    again(100);
+    check(level(0) > 0.45f && level(0) < 0.6f, "another keyboard's fader only tells its place first");
+    restarted.grid->fadersAreOf(0);
+    again(61);
+    check(level(0) < 0.6f, "and the first one's place is kept");
+    check(d.loopsIntact(0b11) && restarted.loopsIntact(0b11), "nothing is erased");
+}
+
 int main() {
     theSurfaceShowsWhatItDoes();
     samplePoolConfigure(256u << 20);
@@ -713,6 +878,9 @@ int main() {
     aClosedSourceLeavesNoGestureBehind();
     loopPadGestures();
     loopVolumeAndRadioHolds();
+    formantTurnsWithoutAHole();
+    fadersSetLoopVolumes();
+    theFaderForAllLoopsNeverTraps();
     shiftPlayUndoesClearAll();
     keybedNoteOffsFollowTheirNoteOn();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");

@@ -63,6 +63,10 @@ public:
         float levelPeak = 0.0f;
         double audible = 0.0;
         bool soloSilent = false;
+        double volHeard = 1.0;
+        double volStep = 0.0;
+        float volAim = 1.0f;
+        int volFadeLeft = 0;
         uint32_t takeSerial = 0;
         int armLead = 0;
         double armLeadPhasePerSample = 0.0;
@@ -140,7 +144,7 @@ public:
         ui->closeBox();
     }
 
-    void compute(int n, const Inputs& in, float* loopSum, float* const* solos);
+    [[gnu::noinline]] void compute(int n, const Inputs& in, float* loopSum, float* const* solos);
     void skip(int64_t frames, const Inputs& in);
 
     int activeLoopers() const { return m_activeLoopers; }
@@ -151,8 +155,10 @@ public:
 private:
     static int tailLimitOf(const Looper& L);
     bool dormant(const Looper& L) const;
+    bool beginVolumeFade(Looper& L, int n, const Inputs& in);
+    void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
-    bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
+    [[gnu::always_inline]] inline bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runPlayingLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runRecordingLooper(Looper& L, int n, const Inputs& in, float* solo);
     void finishPlayingBlock(Looper& L, int n, bool silent, const float* out, float* solo, float* loopSum);
@@ -177,6 +183,9 @@ private:
     float m_levelDecayPow = 0.0f;
     float m_levelWeights[kMaxBlock] = {};
     float m_blockOut[kMaxBlock] = {};
+    float m_fadeAlone[kMaxBlock] = {};
+    float m_fadeAim = 1.0f;
+    float m_fadePeakBefore = 0.0f;
     float m_preRoll[kArmLeadSamples] = {};
     int m_preRollEnd = 0;
 };

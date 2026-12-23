@@ -406,7 +406,8 @@ that row stay dark unless the shuffle or gate-mode displays are active.
 ## 3-bank FX knob surface
 
 The knob row is one shared set of 8 CCs — {48, 49, 50, 51, 54, 55, 57, 53},
-with CC53 double-duty as Formant on the Dub page — whose target table depends
+with CC53 double-duty as Formant on the Dub page (off at the centre and one
+step beside it, ADR-161) — whose target table depends
 on which bank is active — **Dub**, **Guitar**, or **LofiFx**
 (granulator, above) — or the synth's dials once SHIFT plus LofiFx has handed
 them to the synth.

@@ -764,6 +764,8 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 77 ch 1 | FX slot 8 (relative) |
 | all | cc 20 ch 1 | LP slope |
 | all | cc 21 ch 1 | synth modulation |
+| all | cc 22 ch 1 | volume of the last touched loop |
+| all | cc 23 ch 1 | volume of all loops |
 | all | cc 64 ch 1 | sustain |
 | all | pitch bend ch 1 | absolute pitch |
 | all | cc 1 ch 1 | synth modulation |
@@ -875,8 +877,12 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 34 ch 1 | FX slot 7 (relative) |
 | all | cc 35 ch 1 | FX slot 8 (relative) |
 | all | cc 70 ch 1 | LP slope |
+| all | cc 71 ch 1 | volume of all loops |
+| all | cc 72 ch 1 | volume of the last touched loop |
 | all | cc 73 ch 1 | pad page 1-3 by position |
 | all | cc 74 ch 1 | LP slope |
+| all | cc 75 ch 1 | volume of all loops |
+| all | cc 76 ch 1 | volume of the last touched loop |
 | all | cc 77 ch 1 | pad page 1-3 by position |
 | all | pitch bend ch any | absolute pitch |
 | all | cc 1 ch any | synth modulation |

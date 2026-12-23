@@ -437,6 +437,8 @@ static char *write_number(char *to, unsigned value)
 
 static unsigned light_ink(unsigned light) { return light <= 2 ? GREEN : light <= 4 ? RED : light <= 6 ? AMBER : WHITE; }
 
+static unsigned switch_is_scale(const struct smk37_panel *p) { return p->model & 2U; }
+
 static void draw_head(struct smk37_panel *p)
 {
     box(p, 0, 0, 90, 26, ORANGE);
@@ -444,7 +446,7 @@ static void draw_head(struct smk37_panel *p)
     box(p, 90, 0, 60, 26, ORANGE);
     words(p, page_names[p->page], 1, BLACK);
     box(p, 150, 0, 90, 26, ORANGE);
-    words(p, p->visiting ? "RELEASE BT: OUT" : shift_held(p) ? "SHIFT" : "", 1, BLACK);
+    words(p, p->visiting ? switch_is_scale(p) ? "RELEASE SCALE" : "RELEASE BT: OUT" : shift_held(p) ? "SHIFT" : "", 1, BLACK);
 }
 
 static void draw_time(struct smk37_panel *p)
@@ -478,7 +480,7 @@ static void draw_pads(struct smk37_panel *p)
             write_number(label + 1, pad + 1U);
         }
         unsigned struck = p->page == PAGE_DRUMS && p->held[KEYS + pad].note != NOTHING_HELD;
-        box(p, 2 + 30 * (pad & 7U), pad < 8 ? 92 : 64, 28, 26, struck ? ORANGE : light ? light_ink(light) : label[0] ? SLATE : BLACK);
+        box(p, 2 + 30 * (pad & 7U), pad < 8 ? 64 : 92, 28, 26, struck ? ORANGE : light ? light_ink(light) : label[0] ? SLATE : BLACK);
         words(p, label, 1, light || struck ? BLACK : SILVER);
     }
 }
@@ -525,7 +527,7 @@ static void draw_faders(struct smk37_panel *p)
 static void draw_line(struct smk37_panel *p)
 {
     const char *line = p->play_held && !p->cleared ? "HOLD PLAY TO CLEAR ALL" : p->line[0] ? p->line
-        : p->state.line[0] ? p->state.line : "BT: BACK TO THE KEYBOARD";
+        : p->state.line[0] ? p->state.line : switch_is_scale(p) ? "SCALE: BACK TO THE SYNTH" : "BT: BACK TO THE KEYBOARD";
     char part[SMK37_PANEL_SLOT_TEXT + 1] = {0};
     unsigned length = (unsigned)strlen(line), first = length < 20 ? length : 20;
     memcpy(part, line, first);

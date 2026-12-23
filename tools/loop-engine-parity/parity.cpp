@@ -121,6 +121,8 @@ int main() {
         { kClearAt, 1, "play", 0 },
         { kClearAt + 3200, -1, "clearall", 0 },
     };
+    const long kVolumeAt = t1 + 120000;
+    const long kVolumeFade = 240;
     const long kEraseAt = t1 + 400000;
     const long kSeamEraseFrom = t1 + 262000;
     const long kSeamEraseUntil = t1 + 299000;
@@ -207,6 +209,8 @@ int main() {
             f->engine->compute(kN, ein, f->sum.data(), f->solos.data());
             for (int i = 0; i < kN; i++) {
                 const double a = fout[1][i], b = f->sum[i];
+                const bool volumeFades = base + kN > kVolumeAt && base + i < kVolumeAt + kN + kVolumeFade;
+                if (volumeFades) continue;
                 f->diffSq += (a - b) * (a - b);
                 if (std::fabs(a - b) > f->maxDiff) f->maxDiff = std::fabs(a - b);
                 if (std::fabs(a - b) > 1e-3 && f->maxDiff == std::fabs(a - b) && std::getenv("PARITY_TRACE"))

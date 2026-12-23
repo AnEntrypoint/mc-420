@@ -66,18 +66,19 @@ int main(int argc, char** argv) {
     uint32_t rng = 1;
     double at = 0.0;
     Hash hash;
+    const bool volumeMoves = scene == "volume", busy = scene == "busy" || volumeMoves;
     for (int b = 0; b < recordBlocks + playBlocks; b++) {
         const int p = b - recordBlocks;
         for (int lp = 0; lp < kLoops; lp++) {
             const double len = beats[lp % 10] * kBeat;
             if (b == 4 + lp % 5) { set(lp, "play", 1.0); set(lp, "latencybias", 100 + 13 * lp); set(lp, "finishreq", 0.0); set(lp, "rec", 1.0); }
             if (b == 4 + lp % 5 + (int)(len / kN)) { set(lp, "finishtarget", len); set(lp, "finishreq", 1.0); set(lp, "rec", 0.0); }
-            if (scene == "busy" && p > 0) {
+            if (busy && p > 0) {
                 const int t = (p + lp * 37) % 900;
                 if (t == 100) set(lp, "play", 0.0);
                 if (t == 180) set(lp, "play", 1.0);
-                if (t == 300) set(lp, "vol", 0.4);
-                if (t == 420) set(lp, "vol", 1.0);
+                if (volumeMoves && t == 300) set(lp, "vol", 0.4);
+                if (volumeMoves && t == 420) set(lp, "vol", 1.0);
                 if (lp == 7 && p % 2000 == 500) { set(lp, "finishreq", 0.0); set(lp, "rec", 1.0); }
                 if (lp == 7 && p % 2000 == 500 + 750) { set(lp, "finishtarget", 750 * kN); set(lp, "finishreq", 1.0); set(lp, "rec", 0.0); }
                 if (lp == 3 && p % 2500 == 1200) set(lp, "erase", 1.0);
@@ -85,7 +86,7 @@ int main(int argc, char** argv) {
             }
         }
         double speed = 1.0;
-        if (scene == "busy" && p > 0) {
+        if (busy && p > 0) {
             if (p % 1500 > 1300) speed = 0.5;
             inputs.manualSpeed = (float)speed;
             inputs.effSpeed = (float)(p % 1700 > 1600 ? speed * 1.003 : speed);
