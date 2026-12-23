@@ -894,6 +894,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (!view) {
                 sharedFrames.readFrom(audio, session, activeSampleRate());
                 view = std::make_unique<KeyboardView>(screenView(grid, ps, audio, sharedFrames.frame(), telemetryOf(audio), deliberateClear, levelSlots, loopOutlines));
+                const ClockTimeline toldByBeat = clockTimelineOf(session);
+                view->beatKnown = toldByBeat.valid;
+                view->beat = toldByBeat.valid ? toldByBeat.pulseAt(sharedFrames.frame().nowUs) / kClockPulsesPerBeat : 0.0;
             }
             linkedKeyboardsWakeAt = std::min(linkedKeyboardsWakeAt, link.sendScreen(*view, at, roomReturns, send));
         };

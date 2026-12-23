@@ -43,6 +43,7 @@ std::vector<uint8_t> bytesOf(std::istringstream& in) {
 }
 
 void letRun(KeyboardView& v, double beats) {
+    v.beat += beats;
     if (v.phraseBeats > 0) v.phrasePosition = std::fmod(v.phrasePosition + beats, v.phraseBeats);
     for (auto& loop : v.loops) {
         if (loop.state == KeyboardLoop::Records) loop.position += beats;
@@ -82,6 +83,9 @@ struct Replay {
         if (what == "tempo") {
             in >> view.bpm >> n >> view.phraseBeats >> view.phrasePosition;
             view.flags = (uint8_t)n;
+            view.beatKnown = (n & KeyboardView::kTempoValid) != 0;
+        } else if (what == "beat") {
+            in >> view.beat;
         } else if (what == "loop") {
             in >> n >> a >> b >> x >> y;
             KeyboardView::Loop& loop = view.loops[(size_t)n];
@@ -209,6 +213,8 @@ void aStockKeyboardGetsNothing() {
 KeyboardView aBusyView() {
     KeyboardView v;
     v.flags = KeyboardView::kTempoValid;
+    v.beatKnown = true;
+    v.beat = 100.0;
     v.bpm = 120.0;
     v.phraseBeats = 16;
     for (int n = 0; n < KeyboardView::kLoops; n++) v.loops[(size_t)n] = { KeyboardLoop::Plays, 100, 0, 16.0, 0.0 };
@@ -249,6 +255,41 @@ void aSteadyScreenIsSilent() {
     s.view.bpm = 126.0;
     s.run(5000000);
     check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x10, "a new tempo is one message: the loops follow it");
+}
+
+void aLateMessageStillShowsTheRightPlace() {
+    const auto two = [](const std::vector<uint8_t>& f, size_t at) { return (double)(f[at] | f[at + 1] << 7) / 64.0; };
+    for (const double startsAt : { 3.0, 127.9 }) {
+        for (const double lateMillis : { 0.0, 20.0, 150.0, 900.0 }) {
+            Screen s;
+            s.view.beat = startsAt;
+            for (auto& loop : s.view.loops) loop = { KeyboardLoop::Plays, 100, 0, 200.0, 170.0 };
+            s.view.pending = KeyboardPending::LoopFinishes;
+            s.view.pendingBeats = 8.0;
+            const double beatAtFirst = s.view.beat, placeAtFirst = 170.0, phraseAtFirst = s.view.phrasePosition;
+            s.run(400000);
+            const double late = lateMillis * s.view.bpm / 60e3, arrivesAt = s.view.beat + late, passed = arrivesAt - beatAtFirst;
+            const auto since = [&](double when) { return std::fmod(arrivesAt - when + 256.0, 128.0); };
+            int loops = 0, others = 0;
+            for (const auto& f : s.frames) {
+                if (typeOf(f) == 0x11) {
+                    check(f.size() == 16 && std::fabs(two(f, 11) + since(two(f, 13)) - (placeAtFirst + passed)) < 0.04, "a loop's place is right however late it comes");
+                    loops++;
+                } else if (typeOf(f) == 0x10) {
+                    check(f.size() == 16 && std::fabs(std::fmod(two(f, 10) + since(two(f, 13)), 16.0) - std::fmod(phraseAtFirst + passed, 16.0)) < 0.04, "and the phrase's");
+                    others++;
+                } else if (typeOf(f) == 0x1F) {
+                    check(f.size() == 13 && two(f, 8) == s.view.pendingBeats && since(two(f, 10)) >= late && since(two(f, 10)) < passed + 0.04, "and when a loop finishes, counted from the beat it was said at");
+                    others++;
+                }
+            }
+            check(loops == KeyboardView::kLoops && others == 2, "all of them were looked at");
+        }
+    }
+    Screen alone;
+    alone.view.beatKnown = false;
+    alone.run(400000);
+    for (const auto& f : alone.frames) if (typeOf(f) == 0x11) check(f.size() == 14, "without a shared beat no time is told");
 }
 
 void newsComeInOrder() {
@@ -552,7 +593,7 @@ void aSessionStaysCheap() {
     }
     std::printf("       connecting is complete after %.0f ms\n", last * Traffic::kEventMicros / 1000.0);
     check(last * Traffic::kEventMicros <= 250000, "connecting takes a quarter of a second at most");
-    keep({ "connecting, nothing recorded yet", 15, 260 });
+    keep({ "connecting, nothing recorded yet", 15, 262 });
     for (int second = 0; second < 60; second++) {
         const int loop = second / 8 % 16;
         if (second % 8 == 0) t.loopIs(loop, KeyboardLoop::Records);
@@ -675,6 +716,7 @@ int main(int argc, char** argv) {
     if (option == "--record") return g_failures ? 1 : 0;
     aStockKeyboardGetsNothing();
     aSteadyScreenIsSilent();
+    aLateMessageStillShowsTheRightPlace();
     newsComeInOrder();
     theScreenLeavesTheRadioToTheNotes();
     theKeyboardTellsItsTempoAndPlaces();
