@@ -2,19 +2,15 @@
 
 **aloop** is the codebase behind the **MC-420**: a world-first right-to-repair
 live-performance workstation built for punch-in live musicians — looping,
-polyphonic pitch-lock, a granular/modal-resonator synth engine, and swappable
-effects, all on a Raspberry Pi 4 running **pure Linux** (Alpine with the stock
-`linux-rpi` kernel and userspace RT tuning; a PREEMPT_RT kernel is OPTIONAL,
-ADR-011).
+polyphonic pitch-lock, a granulator, a Surge XT synth, and swappable effects, on a
+Raspberry Pi 3, 4 or 5, a Zero 2 W or an Orange Pi Prime running **pure Linux**
+(Alpine, or Armbian on the Orange Pi, with a pinned PREEMPT_RT kernel, ADR-121).
 
 Right-to-repair is not a marketing label here — it is the actual architecture:
 
-- **The DSP is Faust source, not a firmware blob.** Every algorithm — the loop
-  engine (`dsp/loop.dsp`), the effects chain, the polyphonic pitch-lock
-  (`multitranspose.dsp`) — is readable, editable `.dsp`
-  text a repair tech or a curious musician can open, change, and recompile.
-  There is no sealed DSP core; the granulator is the exception, C++
-  `Sampler` rather than Faust.
+- **The DSP is source, not a firmware blob.** The loop engine, the pitch-lock, the
+  stations, the delay and reverb and the sampler are readable C++ in `src/dsp`. The `.dsp` files in `dsp/` are the readable reference the C++ is tested
+  against. There is no sealed DSP core.
 - **The control surface has a plain-text remap layer.** Four note/CC bindings
   in `config/controls.conf` (stop-all, half/double speed, lpslope) can be
   re-mapped with a text editor, no recompile, no vendor tool; the remaining
@@ -30,9 +26,7 @@ Right-to-repair is not a marketing label here — it is the actual architecture:
 
 This is not a rewrite for its own sake. The original architectural decision to
 leave the bare-metal ([Circle](https://github.com/rsta2/circle)) looper for Linux
-is grounded in a **witnessed feasibility study**
-([`docs/FEASIBILITY.md`](docs/FEASIBILITY.md)) that read the real bare-metal
-looper source and measured the tradeoffs. This README is the front door; the
+is recorded in the first entries of [`docs/DECISIONS.md`](docs/DECISIONS.md). This README is the front door; the
 *why* behind everything lives in [`docs/`](docs/), and the accumulated
 hardware/DSP/build constraints from real device testing live in
 [`AGENTS.md`](AGENTS.md).
@@ -49,7 +43,8 @@ diskless into RAM, restores the aloop overlay, and starts the audio stack).
 
 | Board | Raw image (write with a flasher) | SD-card zip (format + extract) |
 |-------|----------------------------------|--------------------------------|
-| **pi4** (also CM4 / Zero2) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+| **pi4** (also CM4) | `aloop-pi4.img.gz` | `aloop-pi4-sdcard.zip` |
+| **pi-zero2** | `aloop-pi-zero2.img.gz` | `aloop-pi-zero2-sdcard.zip` |
 | **pi3** | `aloop-pi3.img.gz` | `aloop-pi3-sdcard.zip` |
 | **pi5** | `aloop-pi5.img.gz` | `aloop-pi5-sdcard.zip` |
 | **opi-prime** | `aloop-opi-prime.img.gz` | — (raw image only) |
@@ -62,14 +57,11 @@ diskless into RAM, restores the aloop overlay, and starts the audio stack).
      sudo dd if=aloop-pi4.img of=/dev/sdX bs=4M conv=fsync
      sync
      ```
-   - **SD-card zip** (pi3/pi4/pi5 only) — format the card **FAT32** and extract
+   - **SD-card zip** (Raspberry Pi boards only) — format the card **FAT32** and extract
      the zip's contents into its root. The zip is the complete boot partition
      (firmware + kernel + DTBs + overlay + config), so there is no image to write.
 
-The Orange Pi Prime image is raw-only and is not rebuilt by the pi3/pi4/pi5
-matrix on every run: check the `aloop-opi-prime.img.gz` asset's date, or take
-`armbian-opi-prime-pre618-image` from the separate `build-opi-armbian-source`
-workflow for the current build.
+The Orange Pi Prime image is raw-only.
 
 ### Route B — from a build (CI or local)
 
@@ -90,7 +82,7 @@ workflow for the current build.
   RX (pin 8), Pi RX GPIO15 → adapter TX (pin 10).
 - `cat /run/aloop/status.json`, or from a peer
   `echo status | nc -u -w1 <pi-ip> 4445`.
-- pi4 (also CM4/Zero2) presents a UAC2 mono 48 kHz soundcard named `aloop` on
+- pi4, CM4 and pi-zero2 present a UAC2 mono 48 kHz soundcard named `aloop` on
   the USB-C OTG port; pi3/pi5/opi-prime run the full DSP/Link stack but have no
   USB-audio gadget.
 
@@ -102,30 +94,29 @@ alternative are in **[docs/FLASHING.md](docs/FLASHING.md)** and
 
 ## The idea in one picture
 
-```
-Raspberry Pi 4  ·  Alpine Linux (diskless/RAM)  ·  stock kernel + RT tuning
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Core 0  USB gadget/IRQ — f_uac2 mirror; net/USB IRQs → Core 2           │
-│ Core 1  ONE RT worker — Faust halves + LV2 hosts, all serial            │  compiled into
-│                         loaded by directory at boot                     │  the aloop binary
-│ Core 3  reserved label — user_fx = 3 is a log label only                │─┐ in-process
-│ Core 2  control        — Link · WiFi/AP · MIDI · telemetry              │─┘ host, NO graph
-└─────────────────────────────────────────────────────────────────────────┘   (zero added latency)
-   Home stack = aloop_pre.dsp + delayverb.lv2 + aloop_post.dsp, no Circle source
-```
+On a four-core board (ADR-120):
 
-## What this buys you (the four goals, all feasible on Pi 4)
+| Core | Work |
+|------|------|
+| 0 | Wi-Fi, Ethernet and SD interrupts, the browser portal |
+| 1 | the one audio thread: loops, pitch, stations, sampler, delay and reverb, your LV2 effects, in one serial chain |
+| 2 | control: Link, MIDI, Wi-Fi, telemetry, and the USB host interrupts |
+| 3 | the synth's worker, until the synth has room to render on the audio thread (ADR-128) |
+
+Plugins run inside the audio callback. There is no JACK or PipeWire graph, so no added period.
+
+## What this buys you
 
 | Goal | How aloop does it | Why it works |
 |------|-------------------|--------------|
 | **Ableton Link over WiFi, no audio glitch** | Official Link lib on the control core; audio reads a lock-free snapshot | Link carries *timing*, not audio — and the kernel WiFi stack fixes the bare-metal once-a-second glitch |
-| **Home FX + your own FX, one worker** | Two LV2 hosts loaded by directory and processed serially on the single RT worker pinned to Core 1 (`home_fx = 1`); `user_fx = 3` is a label | No JACK/PipeWire graph |
+| **Home FX + your own FX, one worker** | The built-in chain is C++ in the binary; your LV2 bundles load by directory and run in the same audio thread | No JACK/PipeWire graph |
 | **No added latency vs bare-metal** | In-process LV2 hosting; the chain fits one core inside the 1.333 ms block | A graph host would add a full period — so aloop never uses one |
 | **Pi is its own Link AP when offline** | autoAP MAC-ordered election on the single `ticker` SSID (joins any visible peer; hosts only when none is seen) | The bare-metal looper already did this; Linux does it with `hostapd`/`wpa_supplicant` |
 
 ## The instrument, not just the looper
 
-The home Faust stack (Core 1) has grown well past "loop + effects" into a real
+The audio chain (core 1) has grown well past "loop + effects" into a real
 punch-in-live performance instrument:
 
 - **20 independent loopers** with an ARM → FINISH → pause/resume press cycle per
@@ -141,6 +132,7 @@ punch-in-live performance instrument:
   play grains from four sets (Glass, Cloud, Chop, Shatter) with velocity.
 - **A 16-beat grid visualization** on 4 dedicated pads showing the shared Link
   phrase position live.
+- **A Surge XT synth** on the keys, with 32 sounds and fifty dials.
 - **Continuous USB-drive ring recording** of the fully-effected mix, and an
   Ableton Link mesh (the `ticker` AP) that lets multiple aloop/ESP32 devices
   share tempo and phase with no manual pairing (Link transport is NEVER shared;
@@ -156,10 +148,8 @@ of these.
 The user-extension slot is a **plain LV2 plugin directory on flash**, not
 compiled into the firmware:
 
-- The **home stack** is two Faust halves (`dsp/aloop_pre.dsp` and
-  `dsp/aloop_post.dsp`) compiled into the `aloop` binary around the
-  `delayverb.lv2` split, plus the LV2 bundle in `/effects/delayverb`. The
-  granulator is C++ `Sampler`. All of it runs on the one RT worker on Core 1.
+- The **built-in chain** is C++ compiled into the `aloop` binary (`src/dsp`). All of it runs on
+  the one audio thread on core 1.
 - **You** drop your own `.lv2` bundle into `/effects/user/` on the SD card and it
   loads at service start on that same worker — write it in
   [Faust](https://faust.grame.fr), or use any of the thousands of existing LV2
@@ -178,36 +168,21 @@ firmware image.
 
 | Directory | What's in it |
 |-----------|--------------|
-| [`docs/`](docs/) | The design record — architecture, the migration map, the decision log, the control-surface reference, and the feasibility study that justifies it all |
+| [`docs/`](docs/) | The design record — architecture, the decision log, the control-surface reference, and the measurements |
 | [`AGENTS.md`](AGENTS.md) | The living technical-constraints reference — hardware quirks, DSP gotchas, deploy/netboot mechanics, all discovered through real-device testing |
 | [`src/`](src/) | The audio thread, in-process LV2 host, Link integration, WiFi/AP control, MIDI/control-surface handling |
-| [`dsp/`](dsp) + [`effects/`](effects/) | The Faust source for the home stack (loop engine, pitch-lock, effects) and the user-drop-in LV2 directory; the granulator is C++ in `src/` |
-| [`image/`](image/) | The Alpine diskless image build, multi-board (Pi 3/4/5, Orange Pi Prime) |
-| [`kernel/`](kernel/) | cmdline + `rt-tune.sh` userspace RT tuning; optional PREEMPT_RT build fragment (ADR-011, not shipped) |
+| [`dsp/`](dsp) + [`effects/`](effects/) | The Faust references the C++ stages are tested against, and the pitch engine's headers |
+| [`image/`](image/) | The Alpine diskless image build, multi-board (Pi 3/4/5, Zero 2 W, Orange Pi Prime) |
+| [`kernel/`](kernel/) | The pinned PREEMPT_RT kernels (ADR-121), the command line and `rt-tune.sh` |
 | [`ci/`](ci/) + [`.github/workflows/`](.github/workflows/) | GitHub Actions that build the LV2 bundles, cross-compile the binary, and assemble each board's image |
 
 ## Status
 
-The original Circle→Linux migration (steps 1–11 of the original build plan) is
-long done and running on real Pi 4 hardware — the codebase has moved well past
-"migrated" into active feature iteration: the pitch-lock,
-granulator, grid-LED visualization, and USB ring-recording work above all
-shipped *after* the migration, each as its own real-hardware-tested change (see
-`git log` for the full history, and [`docs/PLAN.md`](docs/PLAN.md) for the
-current state summary). Work continues as a live, PRD-driven queue
-(`.gm/prd/*.yml`, summarized in [`docs/plans.md`](docs/plans.md)) rather than
-a fixed pre-planned list; the queue currently also
-carries an in-progress hardware bring-up effort for a second board target
-(Orange Pi Prime, Allwinner H5) alongside the Pi 4/pi3/pi5 boards already
-supported by the shared boot-tree tooling — see `AGENTS.md`'s Boards section for
-the real per-board capability matrix and the Orange Pi Prime's current
-boot-blocker status.
+The move from Circle to Linux is done and runs on real hardware. Open work is in
+[`docs/plans.md`](docs/plans.md), and what waits for a hardware witness in
+[`docs/PENDING_VALIDATION.md`](docs/PENDING_VALIDATION.md).
 
 ## Provenance
 
-- **`../looper`** — the bare-metal Circle looper this migrates from (the DSP/loop
-  engine ports from here unchanged).
-- **`../dubfx`** — the Faust reproduction of looper's effects, A/B-verified
-  sample-for-sample. Its verified chain becomes aloop's home-FX LV2, and its A/B
-  harness is aloop's regression oracle.
-- **`docs/FEASIBILITY.md`** — the witnessed study that grounds every decision.
+- **`../looper`** — the bare-metal Circle looper whose behaviour this reproduces, without its source.
+- **`../dubfx`** — the Faust reproduction of looper's effects that the first home chain came from.

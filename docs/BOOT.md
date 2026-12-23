@@ -51,8 +51,7 @@ The Zero 2 W's sound is the IQaudio / Raspberry Pi Codec Zero (DA7213) on I2S, l
 
 Boards without a working USB-audio gadget still run the full aloop DSP/effects
 stack and Ableton Link — they just cannot present themselves as a USB soundcard
-to a host computer the way pi4 does; see `docs/CLONE-PARITY.md`/AGENTS.md for the
-audio-I/O implications on those boards.
+to a host computer the way pi4 does.
 
 ```
 power on
@@ -91,15 +90,13 @@ power on
   │      · reads aloop.conf (cores, RT priority, effect dirs, topology)
   │      · mlockall(); the sample pool is mapped lock-on-fault (a short MCL_ONFAULT
   │        window around its mmap) and locked on a background thread
-  │      · spawns the audio threads SCHED_FIFO, pinned:
-  │           Core 1 → home-FX,  Core 3 → user-FX,  Core 2 → control
-  │      · the home Faust stack (dsp/aloop.dsp) compiles INTO this binary —
-  │        no graph — and runs on Core 1
+  │      · starts one audio thread, SCHED_FIFO, pinned to Core 1; the synth's worker
+  │        on Core 3; control on Core 2 (docs/ARCHITECTURE.md)
   │      · opens the instrument ALSA PCM and starts the audio loop at once
   │        (2-period buffer; 3 on a full-speed USB 1.1 interface such as the UCA222,
   │        4 only if a device refuses fewer)
-  │      · the LV2 effects load on a background thread: /effects/user
-  │        and delayverb; they join the chain when loaded,
+  │      · your own LV2 effects load on a background thread from
+  │        /effects/user; they join the chain when loaded,
   │        and the signal passes dry until then
   │      · stderr `[boot]` lines give uptime seconds: process start, instrument open,
   │        sample pool locked, effects loaded, control ready, first audio block
@@ -118,7 +115,7 @@ power on
   │        the wake gesture turns it on; an SD-booted Pi with no cable powers its
   │        Ethernet PHY down after 30 s (ADR-118)
   │
-  └─ READY: audio flows USB-in → home-FX (Core 1) → user-FX (Core 3) → USB-out,
+  └─ READY: audio flows in → the chain on Core 1, user effects included → out,
             synced to Link, tunable from MIDI, no added latency vs bare metal.
 ```
 

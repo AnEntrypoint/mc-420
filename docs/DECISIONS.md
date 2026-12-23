@@ -1,6 +1,6 @@
 # Decision log (ADRs)
 
-An append-only record of every non-obvious decision, with the rationale and the
+A record of every non-obvious decision, with the rationale and the
 **witnessed evidence** behind it — so insight is never lost as the build
 progresses. New decisions append to the bottom. Each entry:
 
@@ -13,12 +13,17 @@ Alternatives rejected: <what else was considered and why not>
 Revisit if: <the condition that would reopen this>
 ```
 
-The first block of ADRs is seeded from the feasibility study
-([`FEASIBILITY.md`](FEASIBILITY.md)); everything after is decided during the build.
+The first block of ADRs is seeded from the feasibility study, which left the tree
+when the migration was done (`git show d6ec45bd:docs/FEASIBILITY.md`); everything after
+is decided during the build. An entry that no longer holds, in whole or in part, says so
+in its first line and names what replaced it.
 
 ---
 
 ## ADR-001 — Target Alpine Linux + PREEMPT_RT on Raspberry Pi 4
+
+**Partly replaced by ADR-043 and ADR-121:** five boards have an image (Pi 3, Pi 4, Pi 5, Zero 2 W, Orange Pi Prime), each with a pinned PREEMPT_RT kernel. Alpine stands.
+
 Decision: Migrate the bare-metal Circle looper to Alpine Linux with a PREEMPT_RT kernel, on Pi 4.
 Why: Linux gives a filesystem + dynamic linker (needed for hot-swappable LV2 effects) and a tested WiFi/USB stack; PREEMPT_RT keeps worst-case scheduling jitter in the tens of microseconds so 64-sample blocks survive; Alpine's diskless/RAM appliance mode gives near-bare-metal determinism.
 Evidence: `FEASIBILITY.md` — the whole study; the four goals are impossible on bare metal (no filesystem/linker) but feasible on Pi 4 Linux.
@@ -33,6 +38,9 @@ Alternatives rejected: JACK2/PipeWire multi-client graph (adds a period); LV2 as
 Revisit if: the chain becomes CPU-bound beyond what fork-join across Core 1+3 can cover.
 
 ## ADR-003 — Reuse the dubfx verified Faust chain as the home-FX LV2
+
+**Replaced by ADR-127:** the pre and post stages are C++. Delay and reverb are C++ too (ADR-173); only the player's own effects are LV2.
+
 Decision: Package the dubfx Faust chain (pitch/delay/reverb/microrepeat/filters) with `faust2lv2` as the fixed home effects bundle; do not re-derive the effects.
 Why: dubfx already reproduced looper's effects and A/B-verified them sample-for-sample against the real C++. That work is done and witnessed; reusing it is correct and saves rebuilding.
 Evidence: dubfx `README.md` (10-preset A/B matrix, all pass); `faust2lv2` codegen witnessed producing a 69 KB LV2 architecture with LV2_Descriptor refs.
@@ -40,6 +48,9 @@ Alternatives rejected: rewriting the effects natively (wasteful; loses the A/B g
 Revisit if: never — this is a strict reuse.
 
 ## ADR-004 — Live pitch = EngineSoladSnac (soladSnac), no signalsmith/RubberBand runtime dep
+
+**Partly replaced by ADR-127:** the engine stands, but `PreStage` calls it directly, not through a Faust `ffunction`.
+
 Decision: The live pitch stage links `EngineSoladSnac` (`soladSnacOctaver.h` + `grainFormant.h`) exactly as dubfx did via `ffunction`.
 Why: looper's live pitch path uses ONLY EngineSoladSnac; the signalsmith/yinPsola/sincFormant engines are dead code removed from the wrapper. Matching looper means using soladSnac.
 Evidence: `../looper/patches/RubberBandWrapper.h:10-17` — "ONLY EngineSoladSnac is in the live pitch path. The former embedded signalsmith / yinPsola / sincFormant engines were dead members."
@@ -54,6 +65,9 @@ Alternatives rejected: porting the raw clone (maintenance burden, no benefit).
 Revisit if: never (the library is the standard).
 
 ## ADR-006 — Pi 4 only; Pi 5 reopens the no-glitch guarantee
+
+**Replaced by ADR-043 and ADR-121:** the Pi 5 has its own image and kernel. Where interrupts run is ADR-120.
+
 Decision: Target Pi 4. Treat Pi 5 as out of the current guarantee.
 Why: The no-glitch guarantee depends on steering WiFi/network IRQs off the audio core. Pi 4 allows this; Pi 5's RP1 I/O controller has `PF_NO_SETAFFINITY` on force-threaded IRQ handlers, so those IRQs cannot always be moved.
 Evidence: `FEASIBILITY.md` Pi-4-vs-Pi-5 caveat; raspberrypi/linux#7301.
@@ -61,6 +75,9 @@ Alternatives rejected: targeting Pi 5 now (risks R1's no-glitch claim without a 
 Revisit if: the project must run on Pi 5 — then investigate RP1 IRQ handling / a mitigation before promising no-glitch.
 
 ## ADR-007 — WiFi = autoAP mode-switching (STA-or-AP), not simultaneous AP+STA
+
+**Partly replaced by ADR-064:** a device joins any visible `ticker` host and hosts only when it sees none. One radio still does one or the other, never both.
+
 Decision: Try station mode; host an AP only when no known network is available; switch back when one returns.
 Why: The requirement is "AP when external unavailable" = mode-switching, a solved pattern. Simultaneous single-radio AP+STA is flaky on the Pi (`nl80211: Could not configure driver mode`).
 Evidence: `FEASIBILITY.md` R4; looper already implements join-first-then-fallback-to-AP (`kernel.cpp:85-169`); the autoAP project.
@@ -82,6 +99,9 @@ Alternatives rejected: asserting the numbers from analysis (dishonest).
 Revisit if: a Pi 4 becomes available in-session — then run the documented tests and resolve with real output.
 
 ## ADR-010 — Loop engine is a Faust rwtable ring with independent read/write heads (TRUE varispeed); mark-point playhead remains rejected
+
+**Replaced by ADR-040:** the loopers run in C++. `dsp/loop.dsp` is the parity reference.
+
 Decision (superseded from the original `de.fdelay` design, see history below): each of the 20 loopers is now a `rwtable`-based ring (`dsp/loop.dsp`'s `oneLooper`) with a monotonic WRITE index (reset at ARM, counts up freely during recording, bounded by `MAXLEN`) and a genuinely INDEPENDENT fractional READ accumulator (`readPos ~ _`, advancing by `effSpeed` samples-per-sample, linearly interpolated between two `rwtable` reads) — this is what makes real tape-style pitch+duration varispeed possible (the manual half/double-speed buttons and Ableton Link tempo tracking both drive `effSpeed`). `wrapLen` (the loop-length modulus shared by both read and write) latches from the write index's own value at the FINISH edge (recording stop), not from any externally-supplied length at ARM — this avoids a cross-thread race with the native shell's post-hoc length computation. A SEPARATE buffer+playhead design with an ADDRESSABLE read head (for the hardware's mark-point commands, not for varispeed) was attempted and rejected — see Evidence.
 Why: The original `de.fdelay` delay-ring design could only vary LOOP LENGTH (which changed duration but not pitch) — it had no independent read/write heads, so it could not do real varispeed. The rwtable redesign (this session) replaces it specifically to enable genuine pitch-changing playback, matching `../looper`'s actual `m_playPos`/`m_playRate` mechanism. The READ side only ever READS the table (two arbitrary-index lookups, floor/ceil for interpolation) and never writes back near where it read — this is NOT the same read-modify-write class that blocked the earlier addressable-mark-point playhead attempt (which needed to read a value and write the SAME read-back value into the SAME cell, to let a loop survive un-rewritten while not recording).
 Evidence: rwtable-based TRUE varispeed compiled clean via CI (Faust `-lang cpp` codegen, e.g. run 29451659654) and is deployed + live-verified on hardware this session (status.json: `xruns:0`, `eff_speed` present and tracking manual/Link speed). Two real Faust compile failures were hit and fixed DURING this redesign, both genuine mutual-recursion issues (not the RMW class): `endless evaluation cycle of 19 steps` when `wrapLen`'s finish-latch and `writeIdx`'s idle branch referenced each other circularly — fixed by making `writeIdx`'s idle state simply hold its last value instead of wrapping modulo `wrapLen` (commit `913ed1e`). The EARLIER, separate mark-point-playhead attempt still failed for the ORIGINAL reason: 4 witnessed CI faust-codegen failures (`loop.dsp:75 syntax error`, `stack overflow in eval` rp↔mark mutual recursion twice, `endless evaluation cycle of 8 steps` on the write-back RMW) — see `.wfgy/lessons.md` (2026-07-12 Faust-recursion lesson).
@@ -90,6 +110,9 @@ Alternatives rejected: (a) an ADDRESSABLE preserve-on-hold mark-point playhead �
 Revisit if: a future Faust release supports a write-enable / RMW-safe table primitive, OR the mark-point behavior becomes a hard requirement (then the loop buffer moves to native C++ as a scoped, deliberate exception with its own ADR).
 
 ## ADR-011 — Ship the flashable image with the stock Alpine kernel; PREEMPT_RT is an on-hardware optimization
+
+**Replaced by ADR-121:** every image ships a pinned PREEMPT_RT kernel, and nothing falls back to Alpine's stock one.
+
 Decision: The `aloop-pi4.img` ships Alpine's stock `linux-rpi` kernel (from the Alpine RPi tarball) plus the full userspace RT tuning (isolcpus/nohz_full/rcu_nocbs/threadirqs in cmdline.txt + SCHED_FIFO + pinned affinity + mlockall). Building a PREEMPT_RT kernel (`kernel/build-rt-kernel.sh`) is an OPTIONAL step taken only if on-hardware measurement shows the stock kernel misses the 64-sample no-xrun target.
 Why: The user's goal is to test from a card. A bootable image with the stock kernel + full userspace tuning boots and is testable TODAY, and running it is precisely how we measure whether the stock kernel already suffices. Gating card-testing on a ~30-min CI cross-compile of an RT kernel — which itself can't be validated without the hardware we're trying to reach — inverts the honest order. Ship + measure first, optimize second.
 Evidence: `kernel/build-rt-kernel.sh` writes the RT config fragment (PREEMPT_RT, NO_HZ_FULL, f_uac2/dwc2, HZ_1000) but does not build a kernel; the stock kernel ships in the tarball the image builder extracts; RT-TUNING.md documents the userspace knobs that apply regardless of kernel.
@@ -98,6 +121,9 @@ Alternatives rejected: (a) block the flashable image on a full RT-kernel CI buil
 Revisit if: on-hardware RT-jitter measurement misses the target → run the RT-kernel build and fold it into the image.
 
 ## ADR-013 — The Faust home DSP struct is heap-allocated in the audio worker thread, never stack-local
+
+**Replaced by ADR-040 and ADR-127:** no Faust stage is linked into aloop. The rule that a large DSP object lives on the heap stands, in AGENTS.md.
+
 Decision: `worker()` (src/dsp/audio_thread.cpp) allocates `AloopLoopDsp` via `std::make_unique<AloopLoopDsp>()` at thread startup, binding a reference alias for the rest of the function. It is never declared as a plain stack-local (`AloopLoopDsp faustHome;`).
 Why: `sizeof(AloopLoopDsp)` is 336,326,896 bytes (~320 MiB) — the 20 loopers' `MAXLEN = 48000*60` (60s) delay-line buffers dominate. As a stack-local inside a pthread's entry function, no thread stack size is large enough to hold it; a real, reproducible SIGSEGV was witnessed on a real Pi 4 at `setRealtimeSelf`'s very first prologue instruction. The heap allocation happens once at thread startup, never in the per-block RT hot path, so it carries none of the "no allocation in the audio callback" real-time risk the rest of this file is written to avoid.
 Evidence: `gdb` (debug build, `-g -O0`, unstripped, built via a temporary CI job) against a real core dump: `print sizeof(AloopLoopDsp)` → `336326896`. Two prior hypotheses were tested and disproven first via live core-dump analysis: an explicit 8 MiB pthread stack (still crashed, identical offset) and a memlock/`ulimit -l` fix (crashed identically even with `ulimit -l unlimited` applied interactively). Fix verified live: `rc-status` shows `aloop [started]` (not crashed) staying up, `/var/log/aloop.log` shows a full clean startup, and a live UDP telemetry query returns real engine state.
@@ -105,6 +131,9 @@ Consequence: any future Faust-generated struct added to the home stack must be c
 Revisit if: the loopers' buffer sizing changes enough that stack allocation becomes plausible again (it will not — 20 loopers × 60s × 48kHz float buffers is inherent to the design, not incidental).
 
 ## ADR-014 — ALSA PCMs are opened with explicit hw_params/sw_params against a stable device name, never "default" + convenience latency API
+
+**Partly replaced by ADR-123:** the devices come from the route (`capture|playback`), and formats from what the card offers (ADR-044). Explicit parameters and never `default` stand.
+
 Decision: `audio_thread.cpp` opens its wire audio devices by stable name (never ALSA's `"default"` PCM). hw_params are set explicitly (`period_size` = `block_size` exactly on the instrument device) instead of via `snd_pcm_set_params()`'s convenience latency argument. sw_params explicitly sets `start_threshold` to one period on both capture and playback. The f_uac2 gadget's own `req_number` (isochronous USB request queue depth) is raised from the kernel default of 2 to 4 in `src/usb/f_uac2-gadget.sh`.
 Why: `"default"` is ambiguous without a shipped `/etc/asound.conf` (this device has multiple real ALSA cards — an instrument audio interface, a MIDI controller, and the OTG gadget — plus dmix/dsnoop's own large fixed period on top), and `snd_pcm_set_params(..., latency_us)` picks whatever period/buffer satisfies a requested LATENCY NUMBER, not the configured `block_size` — the as-shipped code requested 20ms, ~15x the intended 1.33ms. Separately, the hw_params-default `start_threshold` for a from-scratch-configured playback stream is the full buffer size, but a loop that only writes one period per `snd_pcm_writei()` call before blocking on the next capture read never crosses that default threshold, so the stream stays permanently `PREPARED` (never actually running) while capture (whose default threshold is 1 frame) runs fine — the two streams silently desync.
 Evidence: all fixes were witnessed live on a real Pi 4 via SSH — `/proc/asound/.../hw_params` showing `period_size:64` (matching `block_size`) after the device+hw_params fix (was an unpinned ~20ms request before); `/proc/asound/.../status` showing `state: PREPARED` (stuck) for playback before the sw_params fix, `RUNNING` after; `/sys/kernel/config/usb_gadget/aloop/functions/uac2.0/req_number` reading `4` after the gadget-script fix (was kernel default `2`). A live diagnostic build (temporary `fprintf` logging on `snd_pcm_readi`/`writei` error codes, since removed) confirmed a residual xrun source was `-EIO` with a frozen `hw_ptr` on the gadget's PCM specifically — traced to no host application actively streaming audio through the gadget device at verification time (confirmed with the user directly), i.e. expected idle-USB-audio-class behavior, not a code defect. This diagnosis was BEFORE ADR-015 corrected which physical device is actually the primary DSP I/O — see ADR-015 for why the gadget was never the right primary target to begin with.
@@ -112,6 +141,9 @@ Consequence: any future change to `block_size` in `aloop.conf` automatically re-
 Revisit if: a future USB audio gadget driver changes its own internal buffering defaults, or block_size is lowered enough that the gadget mirror's buffering stops being sufficient against real-world USB scheduling jitter (re-measure xruns with an actual host audio session running, not an idle default-device check).
 
 ## ADR-015 — Two distinct ALSA devices: the real instrument USB audio interface (primary, tight-latency) and the OTG gadget (mirror, best-effort)
+
+**Partly replaced by ADR-123 (how the instrument is chosen) and ADR-143 (the gadget mirror is written only while a host listens).**
+
 Decision: `audio_thread.cpp` opens TWO separate ALSA devices, matching `../looper`'s architecture exactly: `instrumentDevice` (`aloop.conf [audio] instrument_device=`, default `hw:0,0` — the real USB audio interface an instrument/mic plugs into, e.g. the M-Audio AIR 192|4) is the primary capture+playback path the Faust engine reads from and writes to every block, blocking, tight-latency (matching `block_size` exactly, ADR-014). `audioDevice` (`aloop.conf [audio] audio_device=`, default `hw:UAC2Gadget,0` — the f_uac2 OTG gadget) is opened `SND_PCM_NONBLOCK` and written to as a best-effort MIRROR of the same processed output after the instrument-device write, with a looser period/buffer (4x block_size) and silent absorption of `-EAGAIN`/errors — it can never stall, desync, or degrade the instrument device's real-time path.
 Why: an earlier version of this code (before this ADR) opened ONLY the OTG gadget as the sole audio device — meaning the real instrument USB audio interface was NEVER read from or written to at all, and the user's reported "no audible sound" / "no passthrough from input to output" was because the actual instrument input was never being captured. Deep research into `../looper`'s reference implementation (`patches/input_usb.cpp`, `output_usb.cpp`, `output_otg.cpp`) confirmed the real architecture: `AudioInputUSB`/`AudioOutputUSB` (the USB-HOST audio class driver talking to the real external interface) are the graph's ONLY real `AudioConnection` input/output nodes; `AudioOutputOTG`/`AudioInputOTG` are NOT audio-graph nodes at all — they are passive tap/inject shims that read/write the SAME ring buffers via independent cursors with deliberately looser latency targets (looper: `OTG_LAG_TARGET=384` samples vs the real device path's `OUT_RD_TARGET=96`, a 4x headroom difference), because OTG's job is only to mirror audio to/from whatever host computer is on the cable, not to be the real-time-critical path.
 Evidence: `/proc/asound/card0/stream0` (the AIR 192 4) showed `Status: Stop` on both playback and capture before this fix, confirming it was never opened. `../looper` source citations: `input_usb.cpp:206` (`AudioInputUSB::inHandler`, the real capture path), `output_usb.cpp:188` (`AudioOutputUSB::outHandler`, the real playback path), `output_otg.cpp:6-16` + `output_usb.cpp:63` (`AudioOutputUSB_tapOTG`, the passive OTG mirror reading the same ring with an independent, longer-lag cursor), `audio.cpp:147-148` (only `input`/`output` — the real USB-audio-interface objects — get `AudioConnection`s in the graph; the OTG objects do not).
@@ -119,6 +151,9 @@ Consequence: `aloop.conf`'s `instrument_device=` must be pinned correctly for th
 Revisit if: a setup exists with no instrument USB audio interface at all (headless/OTG-only operation) — then `instrument_device=` would need an explicit "none" mode that falls back to the gadget as primary, which does not exist yet because no such deployment has been described.
 
 ## ADR-012 — Sampler (chromatic + drum-record) ported as a bounded native C++ module, not folded into the Faust home stack
+
+**Partly replaced by ADR-132 (one voice per drum key, choke, steal order) and ADR-147 (clips are int16 in the shared pool).** The sampler as C++ outside Faust stands.
+
 Decision: looper's sampler subsystem (`patches/sampler.h`: note 65 held records ONE shared chromatic sample played back pitched per keybed key; note 66 held arms drum-record-mode, each keybed key recording into its OWN independent one-shot slot) IS reproduced in aloop, per explicit user request superseding this ADR's original "not ported" decision. `sampler.h` was already written as a bare-metal-independent, portable C++ class (no Circle/loopMachine/masterPhase dependency) — ported near-verbatim to `src/dsp/sampler/sampler.h`, renamed `Sampler`/namespaced `aloop`, otherwise byte-for-byte identical algorithms/constants.
 Why: aloop's home stack is ONE shared Faust program (ADR-001's single-compile design) built around the 20-looper engine (`loop.dsp`), each looper being one feedback-delay ring bound to a fixed control group (`looper%2i/rec` etc, generated once via `par` at compile time). Drum-record-mode needs a DIFFERENT, independently-addressable per-key sample store (25 keybed keys, each its own record/play slot, unrelated to the 20 loopers) — a second, structurally distinct engine. Folding it into Faust (a second `par`-generated bank of 25 one-shot rings) would be a state-machine misfit (arm-then-record-one-shot vs the loopers' continuous record/play) forced through a compile-time-fixed abstraction that doesn't naturally express it. The originally-rejected alternative (b) — native C++ sample storage — is instead the RIGHT fit: `Sampler` is a genuinely separate, small, self-contained module (like the LV2 host, ADR's own suggested "revisit" path), not a violation of ADR-001 (which is about the DSP *effects/loop* signal path staying one Faust compile, not a blanket ban on any native C++ subsystem existing alongside it).
 Evidence/implementation: `Sampler` is heap-allocated in `worker()` (`audio_thread.cpp`, same reasoning as `AloopLoopDsp`'s heap move, ADR-013 — its ~5.3MB of internal buffers are worth keeping off the thread stack) and published via a module-level `g_sampler` pointer, exposed through `AudioThread::sampler()` so the MIDI/control thread can push events (`ApcGrid`'s new `onSamplerBtn65Press/Release`, `onSamplerBtn66Press/Release`, `onKeybedNoteOn/Off` methods, `src/control/apc_grid.h/.cpp`) via the SAME lock-free SPSC event ring `sampler.h` already implements — no new cross-thread primitive needed. Per `sampler.h`'s own load-bearing invariant, `captureBlock`/`renderInto` run in `worker()` on the DRY input snapshot (`fin[]`) BEFORE the loop engine/effects chain (`faustHome.compute`), so sampler audio is recordable by a loop (under SHIFT fold) and receives the full effects chain exactly as looper's `renderInto`-before-the-chain ordering requires.
@@ -644,6 +679,8 @@ Revisit if: a self-hosted runner with the real mesh is added, or the device publ
 
 ## ADR-036 — Idle bias governs the ~7 ms budget (2026-11-07, owner ruling decision-7ms-invariant-peer-present-engaged-figure)
 
+**Stands for the idle bias.** How far the playback gate may rise is ADR-099, and how a two-period ring is held is ADR-155.
+
 Decision: Owner ruling 2026-11-07 (orchestrator-86), verbatim:
 
 > Owner ruling on the ~7 ms budget: "Idle bias governs (Recommended)". The 7 ms budget applies to non-exempt idle bias, which is 4.95 ms and passes. Engaged wet-effect latency stays exempt per AGENTS.md. A live loopback run is optional, not required.
@@ -815,6 +852,8 @@ Not done: `-ffast-math` and `-march=native` stay forbidden (AGENTS.md); aarch64 
 
 ## ADR-046 — Surge XT engine as the keybed synth, 8 dials with a SHIFT layer (2026-12-02)
 
+**Partly replaced by ADR-167 (fifty dials by number, 32 sounds) and by ADR-078 and ADR-128 (where and how far ahead the synth renders).**
+
 Decision: the keybed synth is Surge XT's DSP engine. Surge has no `surge-headless` CMake target; `src/surge-testrunner` builds `surge-testrunner`, which links `surge::surge-common`, the engine without JUCE, GUI or plugin wrappers. aloop links that same library: `tools/surge/fetch-surge.sh` fetches Surge at a pinned commit with only the submodules the engine needs and retargets the one path (`r8brain`) that assumes Surge is the top-level project, and `src/CMakeLists.txt` adds it when `ALOOP_SURGE_SOURCE` is set (`-Wall` is kept out of Surge's tree, whose libraries build with `-Werror`); without it a stub keeps the old keybed behaviour. The synth starts from no factory data (`skipPatchLoadDataPathSentinel`) and builds one patch in code (`src/dsp/surge_synth.cpp`): one Twist oscillator (Surge's port of 16 Plaits models), filter 1, the saturator, LFO 1 into morph, timbre and cutoff, reverb 2 and delay on the two sends. Sixteen controls cover it, eight per layer: engine, harmonics, timbre, morph, cutoff, resonance, contour (amp and filter envelopes from pluck to pad) and space (reverb, then delay); with SHIFT held: filter model (8 types), filter envelope amount, drive, motion rate, motion depth, aux mix, voice (poly, or mono legato with rising glide) and octave. Knobs move each layer's value relative to where it is, so a layer change never jumps. SHIFT plus the LofiFx pad engages it (the gesture freed by ADR-038); turning a synth knob with SHIFT held cancels SHIFT's fold for that hold. The synth output is added to `fin` after the SHIFT fold, so it is recorded, processed by the input effects and audible while SHIFT is held.
 
 Real-time rules: Surge allocates on every note-on (voice node, oscillator state), so rendering runs inside `rtarena::Scope` (`src/dsp/rt_arena.cpp`): while a thread is inside it, `operator new` takes blocks from a pre-faulted, locked region with per-size free lists, and frees from other threads go through a lock-free stack; malloc is never called on that path. Oscillator and effect types are never switched after start-up, because both allocate. On boards with a spare core the synth renders on the user-FX core one block ahead (0.67 ms of key-to-sound delay at 32 samples; the input-to-output path is unchanged), otherwise inline. A load governor times each render against the block period and releases the oldest voice and lowers the voice cap when the short-term load passes 80 % of the synth core (30 % inline), restoring one voice per 2 s of light load, so one build is safe on every board (ADR-043). The engine is built on a normal-priority thread after audio starts, so boot-to-sound (ADR-041) does not wait for it. Telemetry reports `synth` (ready, engaged, threaded, voices, voice cap, load, peak, shed voices, arena fallbacks); config keys `synth_voices`, `synth_core`, `synth_arena_mb`.
@@ -836,6 +875,8 @@ Why: owner request, 2026-12-02: idealised mappings for the Launchkey MK2 and the
 Not done: both tables are from public protocol documents and unwitnessed (`docs/plans.md` row 41). The APC40's knob rings stay dark (the host would have to echo values), and its blink is drawn in software, not by the MIDI-clock-synced LED channels.
 
 ## ADR-048 — Sound before effects; the sample pool locks after start (2026-12-02)
+
+**Partly replaced by ADR-166 and ADR-173:** only the player's own effects are still loaded. The order, sound before effects, stands.
 
 Decision: the audio loop starts as soon as the instrument interface is open. The LV2 effect hosts (home, user and the two delayverb instances) load on a background thread and join the chain when they are ready; until then the signal passes dry. The sample pool is mapped at start, and a background thread locks it in RAM instead of the constructor faulting it in. stderr `[boot]` lines give uptime seconds for process start, instrument open, sample pool locked, effects loaded, control ready and the first audio block.
 
@@ -881,6 +922,8 @@ Why: owner request, 2026-12-03: the granulator "wasn't fun to use from a musicia
 
 ## ADR-053 — Status screens: one telemetry-driven model rendered to character LCDs, OLEDs and an HDMI GUI (2026-12-03)
 
+**Partly replaced by ADR-154:** screens draw on the heard beat, not at a frame rate, and HDMI uses KMS page flips.
+
 Decision: `src/display/` turns the telemetry snapshot (`AudioThread::snapshotTelemetry()`, ADR-051) into one `DisplayStatus` (`StatusTracker`: transport word, beat of phrase, tempo, per-looper state/level/progress, modes, one prioritised alert, meter peak-hold) and renders it three ways: text rows for character LCDs (`layoutText`, 16x2/20x2/20x4, six custom characters for bars and looper cells), a compact 1-bit layout for 128x64/128x32 OLEDs (`drawCompact`), and a 320x180 indexed-colour GUI (`drawGui`) integer-scaled onto the framebuffer. Drivers (`drivers.cpp`) speak HD44780 through a PCF8574 I2C backpack, the Crystalfontz packet protocol (CRC-16/X-25, every packet acknowledged within 250 ms, size from the version reply), Matrix Orbital `0xFE` commands, and SSD1306/SH1106 page writes; every driver sends only what changed against a shadow copy. The GUI blits only changed 16x12 tiles and switches the console to `KD_GRAPHICS`. `display.cpp` scans every 3 s (framebuffer with a connected or absent DRM connector, I2C `0x3C`/`0x3D`/`0x27`/`0x3F` on `/dev/i2c-1`, USB serial with Crystalfontz vendor `223b`, a configured Matrix Orbital) and runs each screen on its own detached thread: 256 KiB stack (the process locks memory), nice 10, pinned to the control core, exits on I/O failure so a replug is re-detected. `granulator` joins the telemetry (and its JSON). The image enables `dtparam=i2c_arm=on` and loads `i2c-dev`; `/etc/aloop.conf` gains a `[display]` section.
 
 Why: owner request, 2026-12-03: drive the standard character LCD, USB character displays such as Crystalfontz and common OLEDs, then the same status on HDMI and other screens, so a player without LED controllers can see what is going on, optimised for bottom-line-up-front and nothing beyond what is used. One model and three renderers keep every screen in the same order of importance. A 320x180 canvas keeps the framebuffer path to one 57.6 KB buffer and a whole-number scale (crisp at 720p, 1080p and 4K, readable from across a stage) instead of drawing at native resolution.
@@ -890,6 +933,8 @@ Rejected: DRM/KMS dumb buffers with page flips (needs DRM master and a second co
 Measured (archive#displays-2026-12-03): host cost per frame and the protocol byte streams. Not witnessed on hardware (`docs/plans.md` row 44). Latency: none; the audio thread is untouched apart from one bool copied into telemetry.
 
 ## ADR-054 — MIDI input is serviced first and never waits on LED output; idle screens refresh at a third of the rate (2026-12-03)
+
+**Partly replaced by ADR-062 (thread priorities) and ADR-154 (when a screen draws).** Input before LED output stands.
 
 Decision: controller ports open `SND_RAWMIDI_NONBLOCK` instead of `SND_RAWMIDI_SYNC`. LED output is written only up to the room `snd_rawmidi_status_get_avail` reports; whatever does not fit stays dirty in the LED shadow and is sent on the next loop pass (`midi.led_deferred` counts it). Per-message dispatch only routes the message; `ApcGrid::pollHolds` (which snapshots telemetry and sets about 20 params) and the LED refresh run once per poll batch instead of once per message, and the latency-trim file is re-read every 250 ms instead of every call. Each poll batch is read before the beat-pad flash spin, not after it. The MIDI thread runs `SCHED_FIFO` at the audio priority minus 5 (90 with the default 95), below the audio thread and the MIDI clock. Telemetry gains `midi`: `events`, `max_input_us` and `max_led_us` (worst time per second spent reading and dispatching a batch, and flushing LEDs), and `led_deferred`.
 
@@ -933,6 +978,8 @@ Measured (archive#surge-efficiency-2026-12-03): host, 8 voices held, 64-sample b
 
 ## ADR-059 — The audio thread never waits for Surge; idle and silent synth work is skipped (2026-12-03)
 
+**Partly replaced by ADR-078 (three blocks ahead) and ADR-128 (inline when there is room).** That the audio thread never waits for Surge stands.
+
 Decision: `SurgeSynth::render()` no longer blocks on the worker's semaphore. If the block rendered one period ahead is not ready, the audio thread polls for at most 15 % of a block period (`kLateGraceFraction`, 200 us at 64 samples and 48 kHz), then outputs silence for the synth alone and counts the block in telemetry `synth.late`. The pipeline stays one block ahead, so a late block is 64 samples of lost synth with no added latency afterwards. The gap is faded, not hard silence: the tap showed every digital spike of a core-3 run was the edge of a silent block (archive#pi3-pop-attribution-2026-12-04), so the last delivered block is mirrored under a linear fade-out and the next delivered block fades in. The worker sets flush-to-zero (FPCR bit 24 on aarch64, MXCSR FTZ/DAZ on x86): it is a separate thread, and the mode is per thread. The audio thread no longer wakes the worker while it is idle with no queued events. A send effect (reverb on send 1, delay on send 2) is switched off through `fx_disable` once its send level from the space dial has been zero for 12 s (`kSendTailSeconds`), so the delay, which is off at the default space 0.3, stops running `process_ringout` every block. Both scenes use the serial filter block (`fc_serial1`) instead of the wide one, which ran separate left and right filters for a mono output. `surge_bench` keeps the old blocking wait (`setWaitForWorker(true)`) so its figures still measure the engine.
 
 Why: owner report, 2026-12-03: Surge xruns on the Pi 3B+ even with one note playing. With the blocking wait, any Surge block that ran over the 1.33 ms period, or a worker that woke late, stalled the whole audio thread: loops, inputs and effects xrun with the synth. On an in-order A53 with the previous Runge-Kutta ladder (ADR-058), one voice ran near that limit. Now an overrun costs a synth gap, and the rest of the audio keeps running.
@@ -956,6 +1003,8 @@ Why: on the SD-booted Pi 3B+ the musl build logged `2 CPU core(s): audio on core
 Latency: the input-to-output path is unchanged. On boards that now start the worker, key-to-synth sound is one block later (1.33 ms at 64 samples), the ADR-046 design.
 
 ## ADR-062 — The MIDI threads run below the USB interrupt threads (2026-12-04)
+
+**Partly replaced by ADR-120:** the USB interrupt threads run at `SCHED_FIFO` 90. The order, MIDI below USB, stands.
 
 Decision: the MIDI input thread runs `SCHED_FIFO` 40 and the MIDI clock thread `SCHED_FIFO` 41, both below the kernel's threaded USB interrupt handlers (`SCHED_FIFO` 50 under `threadirqs`). This replaces the priorities of ADR-054 (input at audio minus 5, clock at audio minus 1). The audio thread and the Surge worker keep 95 on their isolated cores.
 
@@ -994,6 +1043,8 @@ Witness: `test/autoap/election-test.sh` passes 16 of 16, including the two hung-
 
 ## ADR-066 — The KO2 is always the MIDI-clock target, and the audio interface only when it is the sole audio interface (2026-12-15)
 
+**Partly replaced by ADR-070 (only plugged-in USB cards count as other interfaces) and by ADR-076 and ADR-079 (what the KO2's capture feeds).**
+
 Decision: `ko2_device_match` in `/etc/aloop.conf` names the KO2 card as it appears in `/proc/asound/cards`. Four rules follow.
 
 1. The KO2 is always a MIDI-clock output when it is present, whatever else is connected. Its card is listed first and is never skipped as a known controller or released as the control surface (`clockOutputCards` in `src/control/clock_routing.h`).
@@ -1006,6 +1057,8 @@ Why: owner request, 2026-12-15. The KO2 plays its own sounds, so a live passthro
 Witness: fake device lists. `test/alsa-device-select` 23 of 23, `test/input-routing` 11 of 11 and `test/clock-routing` 5 of 5, covering KO2 alone, KO2 with the AIR 192, and the AIR 192 alone. Rule 4: `test/route-follow` 22 of 22 adds and removes the AIR 192 and the KO2 while the route is live and checks the chosen device after each change. Host cost: a monitor tick with no switch 98 µs (reads `/proc/asound`), the audio-side swap check 0.84 ns per block. Not measured: the ALSA open and configure time, which needs the board. Not witnessed on the board: the card name is unknown until the owner sends its `aplay -l` line, so `ko2_device_match` ships as a commented placeholder (KO2) beside `instrument_device_match`.
 
 ## ADR-067 — The instrument waits for an audio interface at boot, and a numeric `hw:N` config is rejected at load (2026-12-15)
+
+**Partly replaced by ADR-068:** a named `instrument_device` does override automatic selection. Waiting at boot and refusing `hw:N` stand.
 
 Decision: with no audio interface open at boot, the audio worker keeps retrying the card list (every 0.5 s, backing off to 30 s while a present card refuses to configure). It adopts the first interface through the same route as ADR-066 rule 4 (`awaitInstrumentRoute` and `adoptRoute`, `src/dsp/audio_thread.cpp` and `src/dsp/instrument_route.h`), so the first open and every later plug or unplug share one path. The old 30 s give-up is gone: audio stays down only until the first interface opens or the service stops.
 
@@ -1025,6 +1078,8 @@ Witness: `test/alsa-device-select` 32 of 32. It covers a named AIR 192 with the 
 
 ## ADR-069 — The image payload comes from the SHA-matched build runs (2026-12-15)
 
+**Replaced by `pipeline.yml`**, which has no ADR of its own: one run builds the binary, the bundles and the images, and every consumer reads one green run. `build-image.yml`, `build-binary` and `build-lv2` are gone.
+
 Decision: `build-image.yml` takes the aloop binary and the LV2 bundles from the `build-binary` and `build-lv2` runs it picks (headSha equal to the built commit, else the newest successful run), and downloads them by run id. It fails the step when either run is missing. It no longer downloads by artifact name: that returns the newest unexpired artifact of the name, which need not be the commit's.
 
 Why: run 49493179042 (edf07d1f) failed in `opi-prime-image` at its payload step, exiting silently about 60 s in, after the `pick` retries. The `alpine-image` jobs of that run logged `binary run: none   lv2 run: none` and built images with no aloop binary and no LV2 bundles, masked by `continue-on-error`. The name lookup for `aloop-aarch64-musl` listed run 49490616721 (898cdf38) first, so the opi image would have carried an older binary. The cause of the CI `none` is not yet confirmed: the workflow grants only `contents: write`, the repository is public, and `pick` swallowed the `gh` error. The change grants `actions: read` and prints the `gh` error when no run is found.
@@ -1040,6 +1095,8 @@ Why: owner rule, 2026-12-15 (dispatcher item 28). The rule is about plugged-in d
 Witness: `test/alsa-device-select` PASS. Seven cases are new (a KO2 alone beside the onboard codec is the instrument and the sole interface; no match name; a named KO2; only plugged-in cards count; an AIR 192 beside them; the KO2 beside an AIR 192 is not sole). Against the HEAD header, four of the new cases FAIL (`hw:0,0` where `hw:2,0` is expected). Not witnessed on hardware: the board runs the 5d98f328 binary, which predates the KO2 rule (ADR-068).
 
 ## ADR-071 — The control reader binds only the APC Key 25, by name (2026-12-15)
+
+**Replaced by the revision of 2026-12-22 at the end of this entry:** every card with a controller profile and every MIDI interface binds, never the card that receives the MIDI clock.
 
 Decision: `runMidiLoop` (`src/control/midi.cpp`) opens a rawmidi port only on a card that `apcKey25Cards` (`src/control/control_bind.h`) returns. The card must name `APC Key 25` or `APCKey25` in its `/proc/asound/cards` entry, and `/proc/asound/devices` must list a raw midi port for it. The "unrecognised" fallback that opened the first present card is removed. With no APC Key 25 the reader logs one line and reads nothing. An explicit `midi_device = hw:N,D,S` is honoured only when card N is an APC Key 25. Other registered controllers (APC mini, APC40 mkII, the keyboards) therefore no longer bind through `midi_device = auto` or by card.
 
@@ -1061,6 +1118,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-073 — KO2 capture stays out of master, cue and the loops while it is the instrument (2026-12-15)
 
+**Replaced by ADR-076 and ADR-079:** the KO2's capture is recorded, into the loops only while SHIFT is held, and never monitored.
+
 **Context.** The KO2 is the instrument interface when it is the sole plugged-in audio interface (ADR-070). Its capture returns the KO2's own output over USB. Both inputs were forced processed-and-looped, so that return fed `fin`, the master (`inputFxOut`) and the cue (`fout`): the owner heard a loop and stopped aloop at 03:53 board time.
 
 **Decision.** While the opened instrument is the KO2 (`deviceIsKo2`: the card named by `ko2_device_match`, set once per open in `openStandbyInstrument`), every capture channel gets zero share in both `fin` and `mixOnlyBuf`. `splitCaptureFrame` (`src/dsp/capture_route.h`) computes the split for the audio thread and for the host test. Synth, sampler and the resample fold still feed `fin`; loops play out. With another audio interface as the instrument the split is the ADR-066 one, unchanged: recordable inputs feed `fin`, passthrough inputs feed `mixOnlyBuf`.
@@ -1073,6 +1132,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-074 — The KO2's OHCI host IRQ thread runs at SCHED_FIFO 90 from the instrument open (2026-12-15)
 
+**Replaced by ADR-120:** `rt-tune.sh` raises every USB host interrupt thread to `SCHED_FIFO` 90 on every board.
+
 **Context.** On the board the EP-40 sits on bus usb6. Its host IRQ thread `irq/170-ohci_hcd:usb6` ran at SCHED_FIFO 50, below the aloop threads at 95, and ALSA capture `readi` waits on its URB completions. Baseline: 1894 xruns in 60 s, 1887 of them capture (about 31 per second).
 
 **Decision.** When the opened instrument is the KO2, its bus N is read from the sysfs device path (`/sys/class/sound/cardN/device`, the `usbN` component). The IRQ of `ohci_hcd:usbN` comes from `/proc/interrupts` and its thread from the `irq/<n>-` comm prefix (`src/dsp/usb_irq.h`). That thread is set to SCHED_FIFO 90 once per bus and one line is logged: `[irq] ohci usbN host IRQ thread -> SCHED_FIFO 90`. Nothing else changes.
@@ -1082,6 +1143,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Witness.** Board build 48ffcfc4 (binary b9d51f7d): the log line above; `/proc/132/stat` fields 40 and 41 read `90 1` (SCHED_FIFO, priority 90). Xruns over 120 s: 3295 capture, 27.5 per second, against 31 per second before (archive#ko2-irq-priority-2026-12-15). Still above 2 per second, so ADR-075 was tried.
 
 ## ADR-075 — `ko2_period_frames`: a KO2 period of 256 frames x 4 periods, the default (2026-12-15)
+
+**Replaced by ADR-084:** the KO2 runs 64-frame periods over the 1024-frame ring.
 
 **Context.** Owner fallback when ADR-074 leaves more than 2 xruns per second: a 256-frame period with 4 periods, a 21 ms buffer in place of about 4 ms. The owner accepted that latency trade; the AGENTS rule on added audio-path latency still applies to anything that changes the default.
 
@@ -1102,6 +1165,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-076 — The KO2 capture is recorded, never monitored, while the KO2 is the instrument (2026-12-16)
 
+**Partly replaced by ADR-079:** the loops hear the KO2's capture only while SHIFT is held.
+
 **Context.** While the KO2 is the sole audio interface, ADR-073 kept its capture out of `fin` and `mixOnlyBuf`, so the loops, the sampler and the USB recorder recorded none of it. The owner needs the KO2 input recorded into the loops, with its passthrough off.
 
 **Decision.** `splitCaptureFrame` (`src/dsp/capture_route.h`) gets a third output, `toRec`. While the KO2 is the instrument it carries the capture times the recordable gain, and `toFin` and `toMix` stay zero. The record tap is `sumRecordTap(prevFiltOut, prevKo2RecordBuf)`: the previous block's chain tap plus the previous block's KO2 record, so both terms are one block old together. The loops, the sampler capture and the USB recorder read that tap. The granulator's live grain source keeps the chain tap alone, so the KO2 never reaches master, cue or a live grain. No second Faust chain is built.
@@ -1113,6 +1178,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Supersedes** the consequence in ADR-073.
 
 ## ADR-077 — The synth worker renders two blocks ahead; the audio thread waits one extra block (2026-12-16)
+
+**Replaced by ADR-078:** three blocks ahead, not two.
 
 **Context.** ADR-059 keeps one 64-sample block in flight: the worker renders block k while the audio thread delivers block k-1, with a grace of 0.15 of one block (0.2 ms at 48 kHz) before a block is concealed and counted in telemetry `synth.late`. On the Pi 3B+ the owner heard the synth as skippy; the board's late counter rose 0 to 462 while two voices played, and the average worker load was about 0.33 with spikes.
 
@@ -1127,6 +1194,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Supersedes** the depth in ADR-046 and ADR-059.
 
 ## ADR-078 — The synth worker renders three blocks ahead (2026-12-17)
+
+**Partly replaced by ADR-128:** the synth renders inline when measured headroom allows, else three blocks ahead.
 
 **Context.** ADR-077 gave the worker two periods plus grace (2.87 ms) per block. The deployed build (binary 9a84cd49, CI 49848394816) still reported synth late 100 under play on cpu 3, with xruns_playback 1.
 
@@ -1156,6 +1225,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-080 — Duplex rate servo holds the capture-playback round trip flat (2026-12-17)
 
+**Partly replaced by ADR-081 (the setpoint is not primed) and ADR-100 (a two-period ring has no servo step).**
+
 **Context.** The board's measured round trip (capDelay + playDelay + N) grows after every aloop start: 95, 226, 432, 1570, 2114 samples (2 ms to 44 ms) over minutes, xruns about 2.5/s, capture about twice playback. It happens on 9a84cd49 and on the depth-3 build, and is unchanged by stopping the Wi-Fi AP or moving the SDIO IRQ. Capture and playback are two free-running ALSA streams on separate clocks. The loop is paced by whichever stream blocks, so a rate mismatch integrates into the round trip until both rings (1024 + 1024 frames at KO2 4 x 256) are full: 2112 ≈ 2 x 1024 + 64, the plateau observed. Nothing corrected the mismatch. The round-trip estimator only measured it and the latency trim only moved the looper bias. The spec's device-clock servo did not exist in src/.
 
 **Decision.** `src/dsp/duplex_servo.h` (`aloop::DuplexRateServo`) estimates the rate error from the round-trip slope over 1 s windows (750 blocks at N 64, 48 kHz), with gain 0.25, a ±1 % clamp, and a level term that pulls the round trip back to its primed value over 8 windows. Per block it emits whole frames, each clamped to one block: capture frames are read and dropped before the block's readi when the net removal is positive; silence frames are written before the playback write when it is negative. Any capture or playback xrun resets the servo. The first window only primes the target.
@@ -1166,6 +1237,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 
 ## ADR-081 — Duplex servo setpoint is fixed at N plus a stall budget, not primed (2026-12-17)
+
+**Partly replaced by ADR-087 and ADR-099:** the setpoint follows the playback gate. A two-period ring follows ADR-100 and ADR-155.
 
 **Context.** Board, 9a12ea18: the round trip held flat at 1528 samples (32 ms) for 280 s with xruns +0, but the host sim settles at 258. ADR-080 primed the servo's target from the round trip at its first full window after start and after every xrun reset, then held it. The only actuator (capture discards) changes the round trip through the loop's pace; nothing moved the playback queue toward a floor, so the plateau equalled whatever queue the priming left. The sim reproduces this: priming at 1024 settles at 1026, priming at 256 at 258 (archive#duplex-plateau-2026-12-17). The EP-40 playback ring normally runs 15 to 21 ms full (archive#e7db-xrun-floor-2026-12-16), so the board's plateau is the same kind of level.
 
@@ -1201,6 +1274,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-084 — KO2 periods are 64 frames over the 1024-frame ring; the round trip stays at 256 (2026-12-18)
 
+**Partly replaced by ADR-087 (pacing and prime) and ADR-099 (the gate).** The 64-frame periods over 1024 frames stand.
+
 **Context.** Board 0c708c6a (ADR-083, on the ADR-081 setpoint) logged 20 xruns in 70 s (capture 7, playback 13) with a round trip of 1000 to 1700 samples against the 256 setpoint. The board log showed capture readi waits of 3 to 5.5 ms against 1.33 ms expected. The wait is the period: with 256-frame periods the capture data is visible once per 256 frames, so a 64-frame read can wait up to 5.33 ms. At setpoint 256 at most 192 frames (4 ms) of playback queue exist, so any wait longer than that underruns. The host model in `test/duplex-period` (the real servo, period-granular rings) reproduces it: 256-frame periods underrun 293 times in 900 s at 100 ppm playback skew and 173 times at capture skew; 128 underruns 28 times; 64 holds zero. Numbers: archive#ko2-period-64-2026-12-18.
 
 **Decision.** `ko2_period_frames` defaults to 64 (`AudioConfig::ko2PeriodFrames`, `config/aloop.conf`). The KO2 ring stays 1024 frames, so a KO2 opens 16 periods (`instrumentFirstPeriods` = 1024 / period, at least 2). The round-trip setpoint stays N + 4 ms = 256 (ADR-081). The playback prime is at least two blocks: 128 frames at period 64, previously 256. This supersedes the 256-frame period of ADR-075; the 21 ms ring it accepted is unchanged.
@@ -1228,6 +1303,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-086 — The playback gate is 960 frames; the zero-xrun budget is not met (2026-12-19)
 
+**Replaced by ADR-089, ADR-090 and ADR-099:** 960 frames is only the ceiling for a storm of stalls.
+
 **Context.** The KO2 runs 64 x 16 periods over a 1024-frame ring (ADR-084). The dispatcher's board histogram (last 3000 lines of `/var/log/aloop.log`, 226 s): 815 stalls above 5 ms (about 3.6 a second, readi and writei), one above 10 ms, the longest 13.8 ms; compute 16 to 32 frames per block. The board holds a 1500-frame round trip today.
 
 **Decision.** The playback gate is `kPlaybackGateFrames = 960` (`src/dsp/playback_pacing.h`), with setpoint gate + 64 = 1024 frames (21.3 ms). It has the lowest total of the four gates swept (704, 832, 896, 960). The audio thread does not use the gate yet, so this changes no sound: the build keeps its fixed 256 setpoint until the integration lands.
@@ -1241,6 +1318,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Not measured on hardware.** Every number here is a host model: 900 s per scenario, one seed each, stalls drawn from the board histogram, compute as a fixed number of frames per block.
 
 ## ADR-087 — The audio thread paces playback to the gate; the servo steers the availability round trip (2026-12-19)
+
+**Partly replaced by ADR-099 (the size of the gate) and ADR-100 (a two-period ring is not paced).**
 
 **Context.** ADR-086 chose the gate (960 frames, setpoint gate + 64) from the host model, and the audio thread still ran the 256-frame setpoint with a two-block prime. The servo read `snd_pcm_delay`, which includes the device's own delay (about 463 frames on the board: delay 1408 against an application-minus-hardware fill of 945), so its round trip was not the one the sweep measured.
 
@@ -1278,6 +1357,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-089 — The playback gate is 192 frames; the paced round trip stays at the 256-frame setpoint (2026-12-21)
 
+**Replaced by ADR-090 and ADR-099:** 192 frames is the start, and the gate adapts from there.
+
 **Context.** ADR-086 and ADR-087 made the paced playback gate 960 frames for every instrument, so on a ring of 1024 frames or more (the KO2 at 64 x 16) the steady round trip became gate + block = 1024 frames (21.3 ms) against the 256 frames (5.3 ms) of ADR-081 and ADR-084: about 16 ms added to the audio path, which the latency rule forbids. Rings under 1024 clamp the gate to ring minus block, so small-ring interfaces were not affected.
 
 **Decision.** `kPlaybackGateFrames = 192` and `playback_gate_frames = 192` in `config/aloop.conf`: the gate is the 4 ms stall budget of ADR-081 and the setpoint is 256 frames again. `test/playback-pacing` now exits non-zero when the shipped gate's worst settled round trip on the 1024-frame ring exceeds 320 frames (the 256 setpoint plus one 64-frame period); the gate sweep, now including 192, is still printed.
@@ -1289,6 +1370,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 **Supersedes** the 960 default of ADR-086 and ADR-087. The pacing mechanism of ADR-087 stays.
 
 ## ADR-090 — The playback gate adapts: 192 frames until stalls are measured, back to 192 once they stop (2026-12-21)
+
+**Partly replaced by ADR-099**, which decides when the gate rises and falls. That it adapts, starting at 192 frames, stands.
 
 **Context.** ADR-089 fixed the gate at 192 frames to keep the round trip at 256, which costs an xrun storm on a rig that stalls (30086 xruns over ten 900 s runs of the KO2 stall histogram, against 24 at 960). Owner decision: one default for both rigs, adaptive.
 
@@ -1461,6 +1544,8 @@ Open: the source is outside the software tested. The next witness is a hardware 
 
 ## ADR-091 — The KO follows the loops: Link is steered to them, and the clock never bursts or jumps (2026-12-22, specs/mc-420-ko-sync.md)
 
+**Partly replaced by ADR-168:** a receiver starts with the first loop, on that loop's top, not on the first bar after power-on, and gets its clock ahead by its own lead. Steering Link to the loops and pulses that never burst stand.
+
 **Context.** On a field trip heavy APC25 use seemed to displace the KO's position. `tools/ko-sync` runs the real aloop on a virtual sound card with a fake APC25 (1000 messages a second) and a fake KO port, timestamps every clock byte and the instant every loop click is heard, and replays the bytes into two model receivers: one that applies Song Position while playing and one that ignores it. The old build failed all six 10-minute scenarios, the one without any APC traffic included. Live latency stayed at about 5.5 ms in all of them: position moved, latency did not.
 
 **Causes.**
@@ -1553,6 +1638,8 @@ CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for
 
 ## ADR-095 — Sound starts before networking and sshd (2026-12-22, specs/mc-420-efficiency.md stage 6)
 
+**Partly replaced by commit 14fa44d8 (docs/BOOT-TIME.md):** `sound-prep`, `audio-setup` and `aloop` are in the boot runlevel, ahead of `local`. Sound before networking and sshd stands.
+
 **Context.** ADR-041 says no network on the way to the first audio block, but aloop's service said `after local`, and Alpine's `local` says `after *`. OpenRC therefore started every other service first and dropped aloop's own `before sshd` without a message. The netboot image also had networking in the boot runlevel. Sound waited for eth0's DHCP and for sshd to make its host key.
 
 **Decision.** aloop is `need localmount; before autoap networking sshd`, autoap is `need localmount; before networking sshd`, and networking is in the default runlevel on every image. The boot runlevel, with `local` and the RT tuning in it, still ends before the default one starts, so nothing is lost. Adding `before networking` alone was tried first and changed nothing. `image/sound-first.sh` checks it in both image validators and in `test/sound-first`.
@@ -1568,6 +1655,8 @@ CLEAR_ALL also puts the shuffle and gate pads back to off, as it already did for
 DHCP without an answer costs about 18 s, a real-time timeout, so a Pi loses the same. With an answer, networking and sshd now start after aloop, but the two runs are not comparable enough to give a gain. Not yet timed on a board.
 
 ## ADR-096 — The playback gate comes down to what the last 20 seconds needed (2026-12-22, specs/mc-420-ko-sync.md)
+
+**Replaced by ADR-099:** the gate covers the second-largest stall of the last 180 s.
 
 **Context.** ADR-090's gate decays after 20 s with no stall at all, and a stall is anything over 96 frames of lateness. The owner's direct soak (snd-aloop, no PipeWire, ring 1024) showed the result: one xrun at 117 s doubled the gate from 576 to 960, the round trip went from 640 to about 1015 frames (13 to 21 ms), and it stayed there, because a stall of 5 ms came about every 10 s. Such a stall needs about 300 frames. Monitoring and sampler notes go through the same buffer, so they become late together.
 
@@ -1691,6 +1780,8 @@ The stalls are this desktop's own; how many a Pi has is still to be read there. 
 
 ## ADR-100 — A two-period ring paces itself; the capture ring stays two periods (2026-12-22, specs/queue/mc-420.md item 00)
 
+**Amended by ADR-155:** the ring paces itself, and its round trip is held after a silent USB gap.
+
 **Context.** Since ADR-087 (8f70538b, 2026-12-19) the audio thread slept whole periods before each capture read, to hold playback at the gate. On a ring of two 64-frame periods (128 frames) there is no room for that sleep: 3 frames (60 us) of oversleep overrun the capture ring. The Pi 4 overran it 149 times a second and lost about 80 % of the audio. 99015bbf answered with a 1024-frame ring; the owner rejected the added latency and f927371e withdrew it.
 
 **Decision.**
@@ -1710,6 +1801,8 @@ The stalls are this desktop's own; how many a Pi has is still to be read there. 
 A three-period ring with the gate at 192 frames reads 11.6 to 12.8 ms with 0 to 1.5 dropouts a minute. Two more sessions of the fix and four of the old build also had 0 dropouts, but the host lost capture audio during them, so their latency is not used. `test/playback-pacing`: 0 xruns held by the ring against 135,206 paced.
 
 ## ADR-101 — No state of a Pi waits for a hand on its power (2026-12-22, specs/queue/mc-420.md item 0)
+
+**Partly replaced by ADR-116 (a dead or hung aloop is restarted within a second, without a board reset) and ADR-119 (the deadlines in the initramfs).**
 
 **Context.** A panic, a hung kernel, a dead aloop or a failed boot step left the Pi stopped or in a shell nobody could reach, until someone cut the power.
 
@@ -1755,6 +1848,8 @@ The sampler plays from one of three banks. A switch shares the slot into a silen
 
 ## ADR-104 — REC saves the whole performance from shared snapshots (2026-12-22, specs/mc-420-performance-save.md stage 2)
 
+**Partly replaced by ADR-138:** the files on the drive are format 2. Saving from shared snapshots stands.
+
 **Context.** The clip export recorded each looper's output for one full pass before writing. That took up to a minute, needed as much free pool memory as the loops themselves, saved a paused loop as silence, and knew nothing of the sampler.
 
 **Decision.** `PerformanceStore` (`src/storage/performance_store.*`) replaces it. The control thread hands over the button and tempo state. The audio thread shares the pool chunks of each settled loop and each sampler bank, one per block, and copies no audio. A take is settled when its length and the 243 samples after it are written; from then on the engine does not change it, and erasing or recording again takes new chunks. Each take carries a serial number, so a loop recorded again during those blocks is left out, never mixed. A worker at nice 10 writes the files and gives the chunks back.
@@ -1766,6 +1861,8 @@ A save is written to `.saving-<name>`, every file and folder is synced, and the 
 **Witness.** `test/performance-save` (CI, on tmpfs under the address and undefined-behaviour sanitizers, and on a loop-mounted FAT32 image): 20 loops and 10 sampler states; every loop file equals what the engine plays and every sample file equals the sampler's audio, sample for sample; a save killed halfway leaves the earlier one readable; the pool gets every chunk back; the REC light is logged. The snapshot takes 32 blocks, the longest 3.1 µs on the x86 host. The cost on a Pi is not measured yet (stage 4).
 
 ## ADR-105 — Play mode on pad 30, parameters on pad 38 (2026-12-22, specs/mc-420-arp-sequencer.md)
+
+**Partly replaced by ADR-135:** how the double tap on pad 38 is judged.
 
 **Context.** The owner asked for a play-mode button beside the beat-quantise button and a parameters button next to that. All pads that touch pad 6 have a job: 5 is a looper, 7 the gate modifier, 14 an input, and the owner fixed 14 and 22.
 
@@ -1793,6 +1890,8 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 
 ## ADR-108 — A double tap on the drum button clears the drums (2026-12-22, specs/mc-420-arp-sequencer.md)
 
+**Partly replaced by ADR-135:** exactly two taps, committed 400 ms after the second. SHIFT+PLAY brings the drums back (ADR-134).
+
 **Decision.** Two presses within 400 ms, the window of the arrangement buttons, clear all 25 slots. A drum recorded between them cancels the double tap, so two quick takes in a row never erase the kit. The clear moves the keys sample to a silent bank as a state switch does (ADR-103): sounding drums fade over 10 ms, held keys play on unchanged, and every drum chunk returns to the pool.
 
 **Witness.** `test/sequencer-voices`: 25 drums cleared, a held key identical sample for sample through the clear, no chunk lost.
@@ -1800,6 +1899,8 @@ Stop all and clear all stop the pattern and keep it, because it belongs to the s
 **Revised by ADR-135.** Exactly two presses within 400 ms with no third, committed 400 ms after the second; repeated note-ons never count (ADR-112); SHIFT+PLAY brings the drums back (ADR-134).
 
 ## ADR-109 — Saved performances load and delete with SHIFT and the arrangement buttons (2026-12-22, specs/mc-420-performance-save.md stage 3)
+
+**Partly replaced by ADR-137 (a load takes a second press) and ADR-138 (the format, and a delete that can be undone).**
 
 **Context.** The owner wants saved performances to light the arrangement buttons while SHIFT is held, a press to load one and a hold to delete it.
 
@@ -1840,6 +1941,8 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Witness.** `test/input-edges` (test-controller-profile.yml); `test/play-grid` cases routed through the layer; `test/din-virmidi` on the host (repeat and clock byte dropped, half-pedal dropped, stamps 16-24 us after the write).
 
 ## ADR-113 — tcp/9401 asks a Wi-Fi client for the remote token (2026-12-22, specs/mc-420-better-platform.md item 5, specs/mc-420-better-instrument.md item 21)
+
+**Amended by ADR-162:** each device makes its own token, none is shipped.
 
 **Context.** tcp/9401 accepted raw MIDI from anyone, and the ticker AP is open, so a phone on the stage Wi-Fi could send CLEAR_ALL or a SHIFT hold that deletes a saved performance.
 
@@ -1893,6 +1996,8 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 ## ADR-117 — Wi-Fi does not reach SSH or the UDP control port; the lab uses the wire (2026-12-22, specs/mc-420-better-platform.md item 5)
 
+**Amended by ADR-162:** the token is each device's own, not shared by every unit.
+
 **Context.** The ticker AP is open. Anyone in the audience who joins it could log in as root by password, or send `REBOOT`, `LOGTAIL` and `MIDI` verbs to `udp/4446` with the token every unit shares. `tcp/9401` already asks a Wi-Fi client for the token (ADR-113).
 
 **Decision.**
@@ -1910,6 +2015,8 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Not measured on hardware.** A phone on ticker against a Pi: SSH and `aloop-reboot.js` refused, a Link peer still counted in `peers`.
 
 ## ADR-118 — Wi-Fi switches off when nothing uses it, a gesture brings it back; Ethernet powers down without a cable (2026-12-22, specs/mc-420-better-platform.md item 8)
+
+**Partly replaced by ADR-151:** Wi-Fi goes off after 300 s without use, not 120 s.
 
 **Context.** The radio beaconed and scanned for the whole set, even with no Link peer and nobody joined. A Pi 4 or Pi 5 also kept its gigabit PHY powered with no cable plugged in.
 
@@ -2273,6 +2380,7 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 ## ADR-152 — Bluetooth MIDI is a small GATT client inside aloop (2026-12-22)
 
+
 **Decision.** `BleMidiCentral` (`src/control/ble_midi_central.h`) runs in the control loop: the kernel management socket, an L2CAP socket on the attribute channel that accepts the kernel's own reconnections, and a raw HCI socket that reads the interval the link got. It asks for 7.5 ms, latency 0, a 1 s timeout, and steps to at most 15 ms after two early drops. Packets are placed by the keyboard's own timestamps: the smallest arrival delay seen is the offset, and each note plays at its stamp plus that offset plus one interval and 1 ms. A dropped link closes its input source, so the unplug path (ADR-112) releases its keys. The scan runs only while pairing or while a remembered keyboard is away: fast for 30 s, then under 5 % of the time. With nothing remembered the controller is not powered. Raspberry Pi boards only.
 
 **Pairing.** The radio offers a keyboard-only input, so a keyboard that wants a passkey can ask. Ordinary security is asked for first; protection against eavesdropping only when the keyboard refuses that. Outside the pairing gesture a keyboard with a saved key must encrypt with it before anything it sends is read, and passkey requests, confirmations and new keys are refused. After three refused keys it is tried once a minute until the player pairs it again; a keyboard that never encrypts has no such proof, and a device copying its address could play.
@@ -2499,22 +2607,23 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 - **Smooth.** While notes sound a dial glides to its value in about 40 ms, block by block, and a part that comes in or goes out fades over about 13 ms. With no note sounding it is there at once, so the first note never slides in.
 - **Cost.** Everything up at once takes about 2.2 times the plain synth on a desktop; the counted instructions are `surge/patched` in the budget. The voice governor of ADR-046 still watches over it.
 
-## ADR-168 — The KO starts with the first loop, on that loop's top (2026-12-23, changes ADR-091)
+## ADR-168 — The KO starts with the first loop, at the press (2026-12-23, changes ADR-091)
 
 **Context.** Owner: "would be nice if it didn't play the KO2 every time it starts, but only when the first loop starts playing". Until now every clock receiver got a Start on the first bar after power-on, and again after each clear with undo, because the returning loops re-based the Link beat.
 
 **Decision.**
 - **Power-on:** every receiver has the clock and gets neither Start nor Stop.
-- **First loop:** one Start, whose first beat is heard on the top of that loop. A receiver that answers at once gets it with the press that ends the take, if it can go out within 5 ms of it. A receiver with a lead cannot: its Start would have to leave before the press. It gets the Start its lead ahead of the loop's next top, so it joins one pass later and exactly.
+- **First loop:** one Start, sent with the press that ends the take, whatever the loop's length. Owner: waiting for the loop's next top is about 8 s of silence with a four-bar loop. The KO's first hit is therefore late by its own delay (about 24 ms); the clock then runs a little ahead until the KO sounds on the grid. Three ways are built and compared on the Pi by ear and by a Scarlett take, chosen in `/run/aloop/clock_join`: `beat` (the default until then) makes it up over one beat at 0.96 of the usual interval, `fast` in four pulses at two thirds of it, `place` lets the KO in on the next beat by Song Position and Continue. The two that lose go, and the file with them.
+- **A receiver plugged in while loops play** starts on the next bar, on the top only when the loop is a bar or shorter.
 - **The KO's lead** is 24 ms without any setting, because an EP-40 sounds that much after its pulse (archive#ko-clock-lead-pi4-2026-12-22). `midi_clock_lead_us` replaces it for every output.
 - **Further loops, undo, returning loops, a keyboard that reconnects:** nothing is sent. A grid that returns at the same tempo and the same place in the loop moves the count, not the receiver.
-- **Clearing the last loop leaves the KO playing.** On stage a clear is mostly the way into the next part, and the drums carry it; a wrong clear is undone within seconds and must not leave a hole; and the start/stop pad is there for a real end. The next first loop has its own tempo and top, so it takes the KO along with Stop, Start on its top.
+- **Clearing the last loop leaves the KO playing.** On stage a clear is mostly the way into the next part, and the drums carry it; a wrong clear is undone within seconds and must not leave a hole; and the start/stop pad is there for a real end. The next first loop has its own tempo and top, so it takes the KO along with Stop and Start at its press.
 - **Play pressed on the device** is heard on its own MIDI output (Start or Continue more than 250 ms after ours): the first loop then sends no Start and no Stop. A device that does not report its play button gets the Start.
 - **The start/stop pad (87)** stops what plays and starts on the next bar what does not, with or without loops. After a stop by hand no loop starts it.
 
-**Rejected.** Starting on the next bar inside a long loop: a pattern of several bars would stay shifted against the loop. Song Position with Continue in the middle of the loop: whether a KO obeys it is not known. Predicting the end of the first take: its length is free until the press.
+**Rejected.** Planning the Start for the loop's next top: exact, but silent for the whole loop. Predicting the end of the first take: its length is free until the press.
 
-**Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 16 beats with and without a lead, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Not heard on a KO yet; whether an EP-40 reports its play button is open.
+**Evidence.** `test/ko-start` reads the bytes that the real clock thread writes; `test/clock-follower` runs loops of 3 to 64 beats with and without a lead in all three ways, clear, undo and a new set. `tools/ko-sync/jam-report.py` fails a jam in which a Start comes before a loop. Not heard on a KO yet; whether an EP-40 reports its play button is open.
 
 ## ADR-169 — One part smooths every jump (2026-12-23)
 - **Status:** accepted (2026-12-23, owner: a fix made for one setup that others need is made general).
@@ -2542,7 +2651,8 @@ That firmware never ran on a keyboard. Its code, messages and tests are removed.
 
 **Decision.** `docs/SPECIAL-CASES.md` lists what is written for one device and why. Where the cause can occur elsewhere, the choice goes by what a device can do or how it behaves; a name stays only for a fault, or a wish, that is that device's alone.
 
-- Without a boot card, the page's settings, learned controls, layouts, paired browsers and the remote token go to `aloop-performances/.portal-<serial number>/` on the USB drive, as the Bluetooth pairings already did (ADR-152). A board reads only its own folder, so ADR-162 holds when a drive changes hands. A change made before the drive came wins over the drive.
+- Without a boot card, the page's settings, learned controls and layouts go to `aloop-performances/.portal-<serial number>/` on the USB drive, as the Bluetooth pairings already did (ADR-152). A board reads only its own folder.
+- Paired browsers, the remote token and any setting that holds a secret are neither written to the drive nor read from it (user decision): a drive gets lent and lost. Such a board makes a new token at each power-on and pairs browsers again. `access.conf` and `remote-token` left there by the first version are deleted when a drive is mounted. With a boot card both stay on the card. A change made before the drive came wins over the drive.
 - The boot medium is `mmcblk0p1`, `mmcblk1p1` or `sda1`, in that order, else any other SD card, USB disk or NVMe disk under `/media` that holds an MC-420 image. The portal, the pairings, `audio-setup.sh` and the crash records all use this.
 
 **Limit.** The sound does not wait for the USB drive, so on such a board a setting that needs the sound started again is in `/etc/aloop.conf` a moment too late: the page shows it as waiting for "restart the sound". Nothing restarts the sound by itself.

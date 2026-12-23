@@ -58,7 +58,7 @@ actually reach a station connected to it?
 |---|---|
 | Both projects vendor real Ableton Link, same wire protocol | **Confirmed** (file diff) |
 | Same multicast group/port | **Confirmed** (Link's own hardcoded constant) |
-| aloop's Pi 4 WiFi chip is Broadcom BCM4343-series (`brcmfmac` driver) | **Confirmed** (docs/MIGRATION-MAP.md cites `CBcm4343Device` as the bare-metal reference this was ported from) |
+| aloop's Pi 4 Wi-Fi chip is a Broadcom one on the `brcmfmac` driver | **Confirmed** (`board_wifi_irq_name` in `image/lib-boot-tree.sh`) |
 | ESP32 SoftAP does not forward multicast between host and stations at all | **Confirmed for ESP32** (esp-idf-link's own `wifi_config.cpp` comments + its unicast-relay workaround exist because of this) |
 | Broadcom `brcmfmac` AP-mode on Linux has the SAME structural gap (not just a client-isolation setting `ap_isolate=0` already addresses) | **UNKNOWN — this is what the live test below determines** |
 | aloop's `autoap.sh` avoids a two-devices-both-AP race the way esp-idf-link's MAC-rank election does | **FIXED — it did not, and now does.** The old script hosted purely on a STA-fail counter with no election. `autoap.sh` now ports esp-idf-link's scheme: MAC-ordered hold (0–6s, same bound as its `HOLD_MAX_MS=6000`), rescan-and-join during the hold, and an AP-role yield to any visible `ticker` BSSID while no stations are attached (a joined station never takes over; ADR-064), with the idle scan run while hostapd is stopped (ADR-065). Hold monotonicity and the BSSID comparator were unit-verified by execution; live multi-device behaviour is still Test 3. |
