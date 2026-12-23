@@ -180,7 +180,7 @@ static void recordedConversation(const std::string& path) {
         }
         (void)none;
     }
-    expect(expected == 36 && fromKeyboard == 51, "the whole conversation was replayed");
+    expect(expected == 36 && fromKeyboard == 54, "the whole conversation was replayed");
     expect(heard == desk.did.size(), "the keyboard asked for nothing else");
     for (const Bytes& m : desk.messages) expect(m.size() <= BleMidiOutbox::kLongestMessage && m.front() == 0xF0 && m.back() == 0xF7, "every message fits the outbox");
 }

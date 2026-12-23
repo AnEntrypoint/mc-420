@@ -67,6 +67,16 @@ int main() {
     expect("a closed source's messages pass unfiltered no more: its id is free again", edges.open() == apc);
     expect("the other surface still owns its pad", edges.admit(mini, off(0, 3)));
 
+    const int bender = edges.open();
+    edges.bent(bender, true);
+    released.clear();
+    edges.letGo(bender, [&](const MidiMsg& m) { released.push_back(m); });
+    expect("a keyboard that goes with its wheel bent leaves the pitch centred", released.size() == 1 && has(aloop::kControlChange, 0, aloop::kApcAbsolutePitchCc, 64));
+    released.clear();
+    expect("a source that let go is still open and centres nothing twice", edges.admit(bender, on(0, 9)));
+    edges.close(bender, [&](const MidiMsg& m) { released.push_back(m); });
+    expect("and closes with only what it holds", released.size() == 1 && has(aloop::kNoteOff, 0, 9, 0));
+
     expect("a message from no source passes as it is", edges.admit(InputEdges::kNoSource, on(0, 66)) && edges.admit(InputEdges::kNoSource, on(0, 66)));
 
     std::printf(failures ? "input-edges: FAIL\n" : "input-edges: PASS\n");

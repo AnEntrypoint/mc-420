@@ -1,4 +1,5 @@
 #include "controller_labels.h"
+#include "deliberate_clear.h"
 #include "own_sequencer_guard.h"
 
 #include <cstdio>
@@ -651,7 +652,7 @@ static void smkSynth() {
         expect(mapOne(s, { kControlChange, 0, cc, 0 }, out) == 1 && out.d2 < 64, "at its lower end it still turns down", k, out.d2);
         mapOne(s, { kControlChange, 0, 123, 0 }, out);
         expect(mapOne(s, { kControlChange, 0, cc, 20 }, out) == 0, "after its all-notes-off a knob's place is unknown again", k);
-        for (uint8_t v : { 50, 80, 110, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
+        for (uint8_t v : { 50, 98, 127 }) mapOne(s, { kControlChange, 0, cc, v }, out);
         expect(mapOne(s, { kControlChange, 0, cc, 127 }, out) == 1 && out.d2 > 64, "at its upper end it still turns up", k, out.d2);
     }
     for (int k = 0; k < 128; k++) expect(mapOne(s, { kNoteOn, 0, (uint8_t)k, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == k && out.d2 == 77, "SMKSYNTH keys play their own notes", k);
@@ -662,6 +663,22 @@ static void smkSynth() {
     for (uint8_t ch = 0; ch < 16; ch++) for (uint8_t cc : { 120, 123 }) expect(mapOne(s, { kControlChange, ch, cc, 0 }, out) == 0, "entering or leaving MIDI MODE presses nothing", ch, cc);
     for (uint8_t ch = 1; ch < 16; ch++) if (ch != 9) for (uint8_t d = 0; d < 128; d++) for (uint8_t type : { kNoteOn, kControlChange })
         expect(mapOne(s, { type, ch, d, 0 }, out) == 0 && mapOne(s, { type, ch, d, 90 }, out) == 0, "its parts B to D and other key channels reach nothing here", ch, d);
+    mapOne(s, { kControlChange, 0, 119, 127 }, out);
+    mapOne(s, { kControlChange, 0, 123, 0 }, out);
+    expect(s.page() == 1 && mapOne(s, { kNoteOn, 9, 42, 90 }, out) == 1 && out.d1 == 12, "all notes off lets a held page go when its release was lost", s.page());
+    expect(mapOne(s, { kControlChange, 0, 119, 0 }, out) == 0 && s.page() == 1, "the late release changes nothing");
+    expect(mapOne(s, { kControlChange, 0, 1, 0 }, out) == 0 && mapOne(s, { kControlChange, 0, 1, 0 }, out) == 1, "the wheel's zero that comes with it leaves the modulation alone, a real one does not");
+    DeliberateClear clear;
+    const MidiMsg play{ kNoteOn, kApcPadChannel, kApcBtnClearAllNote, 127 }, playUp{ kNoteOff, kApcPadChannel, kApcBtnClearAllNote, 0 };
+    expect(clear.swallows(4, play, false, 1000) && clear.swallows(4, playUp, false, 500000) && !clear.waits(), "a short press never clears all");
+    expect(clear.swallows(4, play, false, 1000) && !clear.takeDue(1000 + DeliberateClear::kHoldMicros - 1) && clear.takeDue(1000 + DeliberateClear::kHoldMicros) && !clear.waits(), "a held one does, once");
+    expect(!clear.swallows(4, playUp, false, 2000000), "and its release passes");
+    expect(!clear.swallows(4, play, true, 1000) && !clear.waits(), "with SHIFT it is undo, at once");
+    clear.swallows(4, play, false, 1000);
+    clear.forget(5);
+    expect(clear.waits(), "another keyboard leaving changes nothing");
+    clear.forget(4);
+    expect(!clear.waits(), "its own keyboard leaving cancels it");
     const ControllerProfile* found[kMaxProfilesPerCard] = {};
     expect(profilesForIdentity("1209:0001", "Felucca", found, kMaxProfilesPerCard) == 1 && found[0] == &p, "SMKSYNTH found by its USB name");
     expect(profilesForIdentity("1209:0001", "", found, kMaxProfilesPerCard) == 0, "its USB id is a shared test id and proves nothing");

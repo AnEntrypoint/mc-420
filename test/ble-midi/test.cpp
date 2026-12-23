@@ -622,11 +622,16 @@ static void testKeyboardWithoutBonds() {
     k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(thief, "Another synth")));
     settle(c, k, s, now);
     expect("another name is left alone", c.bonds().find(first) >= 0 && c.bonds().size() == 1);
-    for (int i = 0; i < 60 && c.bonds().find(second) < 0; i++) {
+    now += kBleFastReconnectUs;
+    runFor(1000000, log);
+    std::vector<uint16_t> atTheMatch;
+    for (int i = 0; i < 120 && c.bonds().find(second) < 0; i++) {
         k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, advertised(second, "SMKSYNTH")));
-        settle(c, k, s, now);
+        atTheMatch.clear();
+        settle(c, k, s, now, &atTheMatch);
         now += 100000;
     }
+    expect("found after the first half minute, the connection does not wait for the slow scan", contains(atTheMatch, kMgmtSetSystemConfig) && contains(atTheMatch, kMgmtAddDevice));
     linkFrom(second);
     expect("switched on again under a new address it comes back by itself", s.ups == 2 && c.status().links == 1 && c.bonds().size() == 1 && c.bonds().find(second) >= 0);
 

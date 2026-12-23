@@ -157,6 +157,10 @@ public:
         flushOutbox(l, nowUs);
     }
 
+    void finishSending(int64_t nowUs) {
+        for (Link& l : links_) if (l.fd >= 0 && l.announced) flushOutbox(l, nowUs);
+    }
+
     size_t waitingToSend(int link) const { return links_[(size_t)link].outbox.waiting(); }
     int64_t linkIntervalUs(int link) const { return bleIntervalUs(links_[(size_t)link].intervalUnits); }
 
@@ -616,7 +620,7 @@ private:
         }
         if (opcode == kMgmtStartDiscovery && status != 0 && seeking_) {
             seeking_ = false;
-            seekAtUs_ = nowUs + kBleSlowSeekPauseUs;
+            seekAtUs_ = nowUs + (scanFast_ ? kBleSeekPauseUs : kBleSlowSeekPauseUs);
         }
         if (opcode == kMgmtStartDiscovery && status != 0 && status != kMgmtStatusBusy && pairing_ == BlePairing::Searching) {
             std::fprintf(stderr, "[ble-midi] discovery refused (status 0x%02x)\n", status);
@@ -700,7 +704,7 @@ private:
             b.address = a;
             persist();
             loadConnectionParameters(&b);
-            queue(MgmtPacket(kMgmtAddDevice, index_).address(a).u8(kMgmtAutoConnect));
+            setScanDuty(true, nowUs);
             return;
         }
     }

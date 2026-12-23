@@ -31,9 +31,10 @@ constexpr uint8_t kApcDialTurnFirstCc = 40;
 constexpr int kDialTurnCentre = 64;
 constexpr uint8_t kAllSoundOffCc = 120;
 constexpr uint8_t kAllNotesOffCc = 123;
-constexpr int kEndlessLargestTurn = 40;
+constexpr int kEndlessLargestTurn = 63;
 constexpr int kEndlessTurnAtItsEnd = 2;
 constexpr int kEndlessUnknown = -1;
+constexpr uint8_t kWheelModulationCc = 1;
 constexpr uint8_t kApcBtnStopAllNote = 0x51;
 constexpr uint8_t kApcBtnClearAllNote = 0x5B;
 constexpr uint8_t kApcBtnHalfSpeed = 70;
@@ -226,6 +227,8 @@ public:
     const ControllerProfile& profile() const { return p_; }
     int page() const { return page_; }
     int pageCount() const { return pageCount_; }
+    bool pagesAreHeld() const { return pagesAreHeld_; }
+    static bool letsEverythingGo(const MidiMsg& in) { return in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc); }
     void resumePage(int page) { if (!pagesAreHeld_ && page >= 1 && page <= pageCount_) page_ = page; }
     int octave() const { return octave_; }
     int slotCount() const { return slotCount_; }
@@ -234,7 +237,11 @@ public:
         int16_t* held = isNoteType(in.type) ? &heldNoteRow_[in.channel & 15][in.d1 & 127]
                       : in.type == kControlChange ? &heldCcRow_[in.channel & 15][in.d1 & 127] : nullptr;
         const bool pressed = messagePressed(in);
-        if (in.type == kControlChange && (in.d1 == kAllSoundOffCc || in.d1 == kAllNotesOffCc)) forgetEndlessPositions();
+        if (letsEverythingGo(in)) {
+            forgetEndlessPositions();
+            if (pagesAreHeld_) letGo(in.channel & 15);
+        }
+        if (in.type == kControlChange && in.d1 == kWheelModulationCc && isTheZeroAfterLettingGo(in)) return 0;
         if (held && !pressed && *held >= 0) {
             const size_t r = (size_t)*held;
             *held = -1;
@@ -304,6 +311,20 @@ public:
 private:
     const ControllerProfile& p_;
     static constexpr int kCcNumbers = 128;
+    void letGo(uint8_t channel) {
+        zeroModulationFollows_ |= (uint16_t)(1u << channel);
+        heldPages_ = 0;
+        if (page_ != 1) { page_ = 1; invalidate(); }
+        for (auto& rows : heldNoteRow_) for (int16_t& row : rows) row = -1;
+        for (auto& rows : heldCcRow_) for (int16_t& row : rows) row = -1;
+    }
+    bool isTheZeroAfterLettingGo(const MidiMsg& in) {
+        const uint16_t bit = (uint16_t)(1u << (in.channel & 15));
+        const bool follows = zeroModulationFollows_ & bit;
+        zeroModulationFollows_ &= (uint16_t)~bit;
+        return follows && in.d2 == 0;
+    }
+    uint16_t zeroModulationFollows_ = 0;
     void forgetEndlessPositions() { for (int& at : endlessAt_) at = kEndlessUnknown; }
     int page_ = 1;
     bool pagesAreHeld_ = false;
