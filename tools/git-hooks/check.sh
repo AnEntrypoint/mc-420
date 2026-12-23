@@ -14,7 +14,7 @@ COMMITS=8
 fail=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 state() { (cd "$SHARED" && sha256sum .git/index && git diff --cached | sha256sum && find . -path ./.git -prune -o -type f -printf '%p %T@ %i\n' | sort && find . -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum); }
-foreign_push() { (cd "$AWAY" && for _ in 1 2 3 4 5 6 7 8 9 10; do git pull -q --rebase origin main && echo "$2" >> "$1" && git add "$1" && git commit -qm "away: $2" && git push -q origin main && exit 0; done; exit 1) > "$T/away.log" 2>&1; }
+foreign_push() { (cd "$AWAY" && git pull -q --rebase origin main && echo "$2" >> "$1" && git commit -qm "away: $2" -- "$1" && for _ in $(seq 1 200); do git push -q origin main && exit 0; git pull -q --rebase origin main; done; exit 1) > "$T/away.log" 2>&1; }
 
 git init -q --bare "$T/origin.git"
 git clone -q "$T/origin.git" "$SHARED" 2> /dev/null
@@ -51,7 +51,8 @@ wait "$one" "$two"
 published() { git -C "$T/origin.git" log --format=%s main; }
 count=$(published | grep -c "^[ab] [0-9]*$")
 check "two writers and a foreign clone at once: origin has all $((2 * COMMITS)) commits ($count)" '[ "$count" -eq $((2 * COMMITS)) ]'
-check "origin's files hold both writers' lines and the foreign ones" '[ "$(git -C "$T/origin.git" show main:a/file | grep -c "^a ")" -eq $COMMITS ] && [ "$(git -C "$T/origin.git" show main:b/file | grep -c "^b ")" -eq $COMMITS ] && [ "$(git -C "$T/origin.git" show main:other/foreign | grep -c during)" -eq 4 ]'
+check "origin's files hold every line of both writers" '[ "$(git -C "$T/origin.git" show main:a/file | grep -c "^a ")" -eq $COMMITS ] && [ "$(git -C "$T/origin.git" show main:b/file | grep -c "^b ")" -eq $COMMITS ]'
+check "and every line of the foreign clone" '[ "$(git -C "$T/origin.git" show main:other/foreign | grep -c during)" -eq 4 ]'
 check "the uncommitted, staged and untracked edits are as they were" '[ "$others" = "$(sha256sum other/unfinished other/staged other/new; git diff --cached | sha256sum)" ]'
 check "nothing was stashed and no rebase or temporary ref is left" '[ -z "$(git stash list)" ] && [ ! -e .git/rebase-merge ] && [ -z "$(git for-each-ref refs/post-commit)" ]'
 git fetch -q origin
