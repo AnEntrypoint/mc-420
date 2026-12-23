@@ -70,6 +70,7 @@ steer_irqs() {
 }
 
 raise_controller_irq_threads() {
+    command -v chrt >/dev/null 2>&1 || { log "WARNING: no chrt on this image: the USB host and Bluetooth UART IRQ threads stay at the kernel's 50"; return; }
     raised=0
     for task in /proc/[0-9]*; do
         comm=$(cat "$task/comm" 2>/dev/null) || continue

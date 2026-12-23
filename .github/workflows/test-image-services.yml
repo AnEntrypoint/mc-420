@@ -95,7 +95,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: nft and amixer, vendored the way the image does it, run on a bare Alpine with only their copied libraries
+      - name: nft, amixer and chrt, vendored the way the image does it, run on a bare Alpine with only their copied libraries
         run: |
           set -eu
           ROOT="$PWD"
@@ -104,12 +104,13 @@ jobs:
           mkdir -p "$OVL/usr/lib"
           cp vendor/lib-aarch64/*.so* "$OVL/usr/lib/"
           boot_tree_stage_tools "$OVL" "$RUNNER_TEMP/work"
-          ls -la "$OVL/usr/sbin/nft" "$OVL/usr/bin/amixer"
+          ls -la "$OVL/usr/sbin/nft" "$OVL/usr/bin/amixer" "$OVL/usr/bin/chrt"
           docker run --rm -v "$OVL":/o alpine:3.20 sh -c '
             set -e
             export LD_LIBRARY_PATH=/o/usr/lib:/o/lib
             /o/usr/sbin/nft --version
             /o/usr/bin/amixer --version
+            /o/usr/bin/chrt -p 1
           '
 
   service-respawn:
