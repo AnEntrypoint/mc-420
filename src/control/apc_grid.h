@@ -415,6 +415,7 @@ public:
     bool recordsDrumFrom(int note) const { return m_keyRoute[note & 127] == KeyRoute::DrumRecord; }
     PresetLight presetLight(int preset) const { return m_presets.light(preset); }
     uint8_t microrepeatDiv() const { return m_microRepeatDiv; }
+    float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
 
 private:
     void expectFinish(int looper, long targetSamples, long writtenSamples, unsigned now_ms);
@@ -423,7 +424,6 @@ private:
     void onSynthGesture(ParamStore& ps);
     SoundBank activeSoundBank() const;
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    float heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     PlayPads m_play;
     TapTempo m_tapTempo;
     double m_tappedBpm = 0.0;
@@ -622,8 +622,11 @@ private:
     bool m_effectsDown = false;
     bool m_throwsDelay = false;
     bool m_gateKeyDown = false;
-    float m_gateBefore = 0.0f;
-    float m_gateRateBefore = 0.0f;
+    struct HeldDial { bool laid = false; SoundBank bank = SoundBank::Build; int dial = 0; float dialUnderneath = 0.0f; };
+    std::array<HeldDial, 2> m_heldDials;
+    HeldDial* heldOver(SoundBank bank, int dial);
+    void holdDialAt(HeldDial& over, SoundBank asked, int askedDial, float v, ParamStore& ps, class Lv2Host* homeFx);
+    void letGoOfDial(HeldDial& over, ParamStore& ps, class Lv2Host* homeFx);
     bool m_baseGestureHasUndo = false;
     uint32_t m_stoppedTogether = 0;
     int m_heldPage = -1;

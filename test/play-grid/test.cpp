@@ -10,10 +10,12 @@
 #include "../../src/host/lv2_host.h"
 #include "../../src/link/link_bridge.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <initializer_list>
 #include <memory>
@@ -25,11 +27,14 @@ using namespace aloop;
 namespace {
 Sampler* g_testSampler = nullptr;
 SurgeSynth* g_testSynth = nullptr;
+Lv2Host* g_testHome = nullptr;
+std::map<std::string, float> g_engineCells;
 int failures = 0;
 void check(bool ok, const char* what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
     if (!ok) failures++;
 }
+void check(bool ok, const std::string& what) { if (!ok) check(false, what.c_str()); }
 }
 
 namespace aloop {
@@ -39,7 +44,7 @@ int AudioThread::blockSizeSamples() const { return 64; }
 AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return {}; }
 Sampler* AudioThread::sampler() const { return g_testSampler; }
 SurgeSynth* AudioThread::synth() const { return g_testSynth; }
-Lv2Host* AudioThread::homeFx() const { return nullptr; }
+Lv2Host* AudioThread::homeFx() const { return g_testHome; }
 void LinkBridge::imposeTempo(double) {}
 void LinkBridge::resetTempoAuthority() {}
 void LinkBridge::setLocalTransportPlaying(bool) {}
@@ -52,7 +57,7 @@ bool PerformanceStore::remove(int) { return false; }
 bool PerformanceStore::restoreRemoved() { return false; }
 void PerformanceStore::adopt(const LooperParamSlots&) {}
 void PerformanceStore::acknowledgeFailedLoad() {}
-Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string&) const { return {}; }
+Lv2Host::ControlHandle Lv2Host::resolveControl(const std::string& symbol) const { return { { &g_engineCells[symbol] } }; }
 }
 
 namespace {
@@ -214,7 +219,7 @@ struct Desk {
     }
     void knob(int dial, int value) { grid->onFxKnobCC(kKnobCc[dial], (uint8_t)value, *params, sampler.get(), nullptr); }
     void turn(int dial, int steps) {
-        grid->turnDialBy(dial, steps, *params, sampler.get(), nullptr);
+        grid->turnDialBy(dial, steps, *params, sampler.get(), g_testHome);
         run(0.02);
     }
     float dialShown(int dial) { return grid->dialValue(dial, *params, sampler.get(), nullptr); }
@@ -1163,6 +1168,131 @@ void oldPatternsTurnNoNewDial() {
     check(readPattern(bytes.data(), size, *read) && read->pointCount == 3, "moves of the retired dials in an old file are dropped");
 }
 
+struct Held {
+    std::string name;
+    std::function<void(Desk&)> press, letGo;
+};
+
+std::vector<Held> everythingThatCanBeHeld() {
+    std::vector<Held> all;
+    for (int key = 0; key < kEffectKeys; key++)
+        all.push_back({ "effect key " + std::to_string(key),
+                        [key](Desk& d) { d.grid->onEffectKey(key, true, *d.params, g_testHome); d.step(); },
+                        [key](Desk& d) { d.grid->onEffectKey(key, false, *d.params, g_testHome); d.step(); } });
+    for (int note = kApcBtnMicrorepeatFirst; note < kApcBtnMicrorepeatFirst + 5; note++)
+        all.push_back({ "repeat button " + std::to_string(note), [note](Desk& d) { d.down(note); }, [note](Desk& d) { d.up(note); } });
+    return all;
+}
+
+std::map<std::string, float> everyParameter(const Desk& d) {
+    std::map<std::string, float> all;
+    d.params->forEach([&](const std::string& name, int slot) { all[name] = d.params->getBySlot(slot); });
+    return all;
+}
+
+std::vector<float> everyDial(Desk& d) {
+    std::vector<float> all;
+    for (int bank = 0; bank < kSoundBanks; bank++)
+        for (int dial = 0; dial < kFxKnobCount; dial++) all.push_back(d.grid->heldDialValue((SoundBank)bank, dial, *d.params, d.sampler.get(), g_testHome));
+    return all;
+}
+
+void nothingHeldIsEverKept() {
+    const auto clear = [](Desk& d) { d.tap(kApcBtnPlay); };
+    const auto undo = [](Desk& d) { d.down(kApcBtnShift); d.tap(kApcBtnPlay); d.up(kApcBtnShift); };
+    const auto base = [](Desk& d) { d.down(kApcBtnDubFx); d.wait(1200); d.up(kApcBtnDubFx); };
+    const auto selectBuild = [](Desk& d) { d.tap(kApcBtnBuild); };
+    const auto loseTheController = [](Desk& d) { d.closeSource(); };
+    using Step = std::function<void(Desk&)>;
+    const struct { const char* name; std::vector<Step> held, after; bool dialsReturn; bool losesIt; } ways[] = {
+        { "let go", {}, {}, true, false },
+        { "clear", { clear }, {}, false, false },
+        { "clear, let go, undo", { clear }, { undo }, true, false },
+        { "clear, undo, let go", { clear, undo }, {}, true, false },
+        { "back to base", { base }, {}, false, false },
+        { "back to base, let go, undo", { base }, { undo }, true, false },
+        { "back to base, undo, let go", { base, undo }, {}, true, false },
+        { "BUILD dropped, let go, brought back", { selectBuild, selectBuild }, { selectBuild }, true, false },
+        { "BUILD dropped, brought back, let go", { selectBuild, selectBuild, selectBuild }, {}, true, false },
+        { "the controller lost", { loseTheController }, {}, true, true },
+        { "clear, the controller lost, undo", { clear, loseTheController }, { undo }, true, true },
+    };
+    int tried = 0;
+    static Lv2Host home;
+    for (const bool throughTheEngine : { false, true })
+    for (const Held& h : everythingThatCanBeHeld()) {
+        for (const auto& way : ways) {
+            const bool ownKey = h.name.rfind("effect key", 0) == 0;
+            if (way.losesIt && ownKey) continue;
+            Desk d;
+            g_testHome = throughTheEngine ? &home : nullptr;
+            for (auto& [symbol, cell] : g_engineCells) cell = 0.0f;
+            if (!throughTheEngine) d.via = nullptr;
+            d.recordLoop(0, 500);
+            d.grid->setDial(0, 0.4f, *d.params, d.sampler.get(), g_testHome);
+            d.tap(kApcBtnBuild);
+            d.turn(6, 6);
+            d.tap(kApcBtnDubFx);
+            d.wait(100);
+            const auto rest = everyParameter(d);
+            const auto dials = everyDial(d);
+            const auto dialsAreBack = [&] {
+                const auto now = everyDial(d);
+                return std::equal(now.begin(), now.end(), dials.begin(), [](float a, float b) { return std::fabs(a - b) < 1e-4f; });
+            };
+            const auto engine = g_engineCells;
+            h.press(d);
+            const std::string what = h.name + ", " + way.name + (throughTheEngine ? ", heard" : "");
+            if (throughTheEngine && h.name == "effect key 5") check(g_engineCells.at("build/gate") == 1.0f, what + ": the gate is heard");
+            check(dialsAreBack(), what + ": a held control never shows as a dial's value");
+            const auto held = everyParameter(d);
+            d.params->forEachKept([&](const std::string& name, int) { check(held.at(name) == rest.at(name), what + ": " + name + " is moved by a hold, so it must be bound as held"); });
+            for (const Step& step : way.held) step(d);
+            if (!way.losesIt) h.letGo(d);
+            for (const Step& step : way.after) step(d);
+            d.wait(50);
+            const auto now = everyParameter(d);
+            d.params->forEach([&](const std::string& name, int slot) {
+                if (d.params->belongsToWhoeverHoldsIt[(size_t)slot]) check(now.at(name) == rest.at(name), what + ": " + name + " is at rest when nobody holds it");
+            });
+            if (way.dialsReturn) check(dialsAreBack(), what + ": every dial is where it was");
+            if (way.dialsReturn && throughTheEngine) for (const auto& [symbol, cell] : engine) check(std::fabs(g_engineCells.at(symbol) - cell) < 1e-4f, what + ": " + symbol + " is heard as before");
+            tried++;
+        }
+    }
+    g_testHome = nullptr;
+    check(tried > 200, "every hold was tried in every way");
+}
+
+void fromTheTopIsNoStateToBringBack() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 1900);
+    const auto press = [&] { d.grid->onStageSwitch((int)StageSwitch::FromTheTop, *d.params); };
+    press();
+    d.tap(kApcBtnPlay);
+    check(d.params->get("cmd/from_top") == 1.0f, "clearing presses nothing");
+    press();
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnPlay);
+    d.up(kApcBtnShift);
+    check(d.params->get("cmd/from_top") == 2.0f, "and neither does its undo");
+}
+
+void runawayFeedbackNeverComesBackByItself() {
+    Desk d;
+    d.via = nullptr;
+    d.recordLoop(0, 1900);
+    d.grid->onEffectsPress();
+    for (int n = 0; n < 12; n++) d.turn(1, 63);
+    d.tap(kApcBtnPlay);
+    d.grid->onEffectsRelease(*d.params, d.sampler.get(), nullptr);
+    d.down(kApcBtnShift);
+    d.tap(kApcBtnPlay);
+    d.up(kApcBtnShift);
+    check(d.params->get("fx/feedback") < 0.95f, "undo brings feedback back only as far as it stays calm");
+}
+
 void fadersNeedNoCatch() {
     Desk d;
     d.via = nullptr;
@@ -1542,6 +1672,9 @@ int main() {
     theBigMovesDropTogether();
     oldPatternsTurnNoNewDial();
     theFixedDialsNeverChangePlace();
+    nothingHeldIsEverKept();
+    fromTheTopIsNoStateToBringBack();
+    runawayFeedbackNeverComesBackByItself();
     fadersNeedNoCatch();
     theBalanceOutlivesSilence();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
