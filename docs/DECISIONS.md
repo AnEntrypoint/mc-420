@@ -2638,3 +2638,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 - **Frozen live grains** keep their full length across the end of their memory; they were cut short there.
 - **After any restart of the sound card's stream** — an underrun of an output-only card, a change of card, a stalled card — the sound fades in, as it did only after a dropout on a card with an input.
 - **The USB recording** has the same soft knee as the outputs, so a loud set no longer clips in the file only.
+
+## ADR-170 — A take that reaches the longest loop closes itself (2026-12-23)
+
+**Context.** On the Pi a first take was stopped after 70 s. The grid asked the engine for a loop of 2,880,000 samples, and the engine's last write position is 2,879,999, so the take never ended: the pad showed a playing loop, nothing sounded, and the status went on showing the length of an earlier, erased loop. The same happened to a later take whose length on the grid came to a minute or more.
+
+**Decision.** The longest loop is the buffer less the 244 samples of the seam: 59.995 s at 48 kHz. A take that reaches it ends there as if its pad had been pressed, and plays. A first loop keeps all of it. A later loop takes the longest length of its own grid that fits. `LooperDesk` never passes on a longer target.
+
+**Rejected.** Recording on in silence and keeping only the first minute: the player hears nothing of what was lost, and the tempo comes from a length nobody played. A longer buffer: possible, the pool has room, but it changes the reference DSP and the crash journal.
+
+**Consequence.** A pad pressed after the take has closed itself stops the loop, as on any playing loop. The next press brings it back in place.
+
+**Evidence.** test/long-take drives the real grid, desk and engine; tools/loop-quantization-sim/longest-take.js. Not yet played on a Pi.
