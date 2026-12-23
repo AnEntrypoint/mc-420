@@ -19,7 +19,7 @@ How many presses each thing takes, before and after 27df9348 and the caught dial
 | repeat a dial move | 1 to 3, and keys are recorded too | **0** | turn the dial while a loop plays |
 | take the dial back | a new move over it, or 2 that empty the whole pattern | **0** | turn it |
 | one station clean | up to 8 dials | 1 | a tap on the selected BUILD or CLOUD |
-| all effects at base, moves and hanging notes gone | 2 taps and up to 8 dials, one by one | **1 hold, 1 s** | DUB; SHIFT + PLAY takes the dials and moves back |
+| all effects at base, moves and hanging notes gone | 2 taps and up to 8 dials, one by one | **1 hold, 1 s** | SHIFT + DUB; SHIFT + PLAY takes the dials and moves back |
 
 ## SMK-37 with SMK-dee
 
@@ -66,7 +66,7 @@ Of the synth's values, the sixteen that are also dials on the APC are caught whe
 | synth on | fader 4, then 2 | fader 4, then 2 | SHIFT + CLOUD |
 | repeat a dial move | fader 4, then 1 to 3 | **0** | turn the dial while a loop plays |
 
-By USB, DUB held for 1 s brings all effects to their base here too. Over Bluetooth it does not: a lost release would look like a hold.
+By USB, SHIFT + DUB held for 1 s brings all effects to their base here too. Over Bluetooth it does not: a lost release would look like a hold.
 
 This firmware is still the longest way to the synth. Keys that play it at once, as on SMK-dee, would be a change to a keyboard that also plays the live pitch and the samples, so it is a decision for the owner.
 

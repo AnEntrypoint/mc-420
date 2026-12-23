@@ -3,14 +3,16 @@
 
 namespace aloop {
 
-uint8_t ApcLeds::gridColor(int row, int col, unsigned now_ms, const ApcGrid& grid, const float* looperLevels) const {
+uint8_t ApcLeds::gridColor(int row, int col, unsigned now_ms, const ApcGrid& grid, const float* looperLevels, int beat) const {
     static constexpr float kLooperLevelYellowThreshold = 1500.0f / 32768.0f;
     static constexpr float kLooperLevelRedThreshold = 8000.0f / 32768.0f;
     int looper = gridLooperIndex(row, col);
     if (looper >= 0) {
+        if (grid.looperFinishing(looper))   return beat < 0 ? kLedGreenBlink : beat % 2 == 0 ? kLedRed : kLedGreen;
         if (grid.looperRecording(looper))   return kLedRedBlink;
-        if (grid.looperFinishing(looper))   return kLedGreenBlink;
+        if (grid.shiftHeld() && looper == grid.takeToBringBack()) return kLedGreenBlink;
         if (!grid.looperHasContent(looper)) return kLedOff;
+        if (grid.eraseIsNear(looper))       return kLedRed;
         if (grid.looperPlaying(looper)) {
             if (!grid.shiftHeld()) return kLedGreen;
             float level = looperLevels ? looperLevels[looper] : 0.0f;
