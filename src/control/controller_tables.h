@@ -352,6 +352,8 @@ constexpr uint8_t kSmkSynthFirstPadNote = 36;
 constexpr uint8_t kSmkSynthKnobFirstCc = 70;
 constexpr uint8_t kSmkSynthFader1Cc = 20;
 constexpr uint8_t kSmkSynthFader2Cc = 21;
+constexpr uint8_t kSmkSynthFader3Cc = 22;
+constexpr uint8_t kSmkSynthFader4Cc = 23;
 enum SmkSynthButtonCc : uint8_t { kSmkSynthScale = 85, kSmkSynthChord = 86, kSmkSynthLeft = 110, kSmkSynthRight = 111, kSmkSynthSeq = 112,
                                   kSmkSynthFx = 113, kSmkSynthPlay = 115, kSmkSynthRec = 117, kSmkSynthArp = 118, kSmkSynthRepeat = 119 };
 
@@ -377,6 +379,8 @@ constexpr RowTable buildSmkSynth() {
     for (int k = 0; k < 8; k++) t.add(relTo(kSmkSynthMainChannel, (uint8_t)(kSmkSynthKnobFirstCc + k), (uint8_t)(kApcDialTurnFirstCc + k), Xform::EndlessAbsolute));
     t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader1Cc, kApcLpSlopeCc));
     t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader2Cc, kApcSynthModulationCc));
+    t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader3Cc, kApcTouchedLoopVolumeCc));
+    t.add(ccTo(kSmkSynthMainChannel, kSmkSynthFader4Cc, kApcAllLoopsVolumeCc));
     t.add(ccTo(kSmkSynthMainChannel, kSustainCc, kSustainCc));
     t.add(bendTo(kSmkSynthMainChannel, kApcAbsolutePitchCc));
     t.add(ccTo(kSmkSynthMainChannel, 1, kApcSynthModulationCc));
@@ -394,6 +398,8 @@ constexpr uint8_t kSmkDeeFaderFirstCc = 70;
 constexpr int kSmkDeeKnobs = 16;
 constexpr int kSmkDeeFadersInABank = 4;
 constexpr int kSmkDeeSlopeFader = 0;
+constexpr int kSmkDeeAllLoopsFader = 1;
+constexpr int kSmkDeeTouchedLoopFader = 2;
 constexpr int kSmkDeePageFader = 3;
 constexpr int kSmkDeePatternPad = 4;
 
@@ -415,6 +421,8 @@ constexpr RowTable buildSmkDee() {
     for (int bank = 0; bank < 2; bank++) {
         const uint8_t first = (uint8_t)(kSmkDeeFaderFirstCc + bank * kSmkDeeFadersInABank);
         t.add(ccTo(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeeSlopeFader), kApcLpSlopeCc));
+        t.add(ccTo(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeeAllLoopsFader), kApcAllLoopsVolumeCc));
+        t.add(ccTo(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeeTouchedLoopFader), kApcTouchedLoopVolumeCc));
         t.add(pageFader(kSmkDeeControlsChannel, (uint8_t)(first + kSmkDeePageFader), kSmkDeePageEnd - 1));
     }
     t.add(bendTo(kAnyChannel, kApcAbsolutePitchCc));

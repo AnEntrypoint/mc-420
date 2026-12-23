@@ -567,6 +567,7 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
             return;
         }
         if (m_looperHeld[looper]) return;
+        m_touchedLooper = looper;
         const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
         m_looperHoldStart[looper] = now_ms;
@@ -909,6 +910,7 @@ void ApcGrid::followReturnedLoops(LinkBridge* link) {
     const uint32_t generation = back.generation.load(std::memory_order_acquire);
     if (generation == m_returnedLoopsSeen) return;
     m_returnedLoopsSeen = generation;
+    m_loopVolumesChanged = true;
     const uint32_t loops = back.loops.load(std::memory_order_relaxed);
     const uint32_t playing = back.playing.load(std::memory_order_relaxed);
     const uint32_t sidechain = back.sidechain.load(std::memory_order_relaxed);
@@ -951,6 +953,7 @@ void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
     m_kitsPlaced = ~0u;
+    m_loopVolumesChanged = true;
     forgetUndoForLoad();
     dropLoops(now_ms, ps, audio, true);
     m_presets.forgetActiveState();
@@ -1140,6 +1143,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
         refreshUndoAvailable();
         return;
     }
+    m_loopVolumesChanged = true;
     keepClearedSet(ps);
     ps.resetToDefaults();
     m_shuffleMode = 0;
@@ -1409,7 +1413,7 @@ void ApcGrid::undoNewest(ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     forgetUndo(kind);
     Sampler* const sampler = audio ? audio->sampler() : nullptr;
     switch (kind) {
-        case UndoKind::ClearAll: restoreClearedSet(ps, link); break;
+        case UndoKind::ClearAll: m_loopVolumesChanged = true; restoreClearedSet(ps, link); break;
         case UndoKind::LoopErase: restoreErasedLoop(ps, link); break;
         case UndoKind::PatternClear: m_play.restoreClearedPattern(); break;
         case UndoKind::PresetSlot: restorePresetSlot(sampler); break;
@@ -1597,17 +1601,73 @@ void ApcGrid::onShiftRelease(ParamStore& ps) {
     setParam(ps, GridParam::MonitorFold, 0.0f);
 }
 
-void ApcGrid::applyFormantCC(uint8_t data2, ParamStore& ps) {
+float ApcGrid::formantDial(ParamStore& ps) {
+    const float octaves = getParam(ps, GridParam::Formant);
+    return octaves == formantAtDial(m_formantDial) ? m_formantDial : dialAtFormant(octaves);
+}
+
+float ApcGrid::loopVolume(int looper, ParamStore& ps) const {
+    char name[24];
+    snprintf(name, sizeof name, "looper%d/vol", looper);
+    return ps.getBySlot(ps.getSlot(name), 1.0f);
+}
+
+static void setLoopVolume(int looper, float volume, ParamStore& ps) {
+    char name[24];
+    snprintf(name, sizeof name, "looper%d/vol", looper);
+    ps.publishBySlotIfChanged(ps.getSlot(name), volume);
+}
+
+void ApcGrid::onTouchedLoopVolume(uint8_t data2, ParamStore& ps) {
+    int& place = m_faderPlaces[m_faderSource].touchedLoop;
+    const int last = place, looper = m_touchedLooper;
+    place = data2;
+    if (!faderWasFollowed(last, data2) || looper < 0 || !m_looperHasContent[looper]) return;
+    m_looperHoldErasable[looper] = false;
+    setLoopVolume(looper, faderTakeover(loopVolume(looper, ps), last, data2), ps);
+}
+
+void ApcGrid::adoptLoopVolumes(ParamStore& ps) {
+    float loudest = 0.0f;
+    bool anyLoop = false;
+    for (int looper = 0; looper < kLooperCount; looper++) {
+        if (!m_looperHasContent[looper]) continue;
+        anyLoop = true;
+        loudest = std::max(loudest, loopVolume(looper, ps));
+    }
+    m_allLoopsVolume = anyLoop ? loudest : 1.0f;
+    for (int looper = 0; looper < kLooperCount; looper++)
+        m_loopRides[looper] = LoopRide::inBalance(m_looperHasContent[looper] && loudest > 0.0f ? loopVolume(looper, ps) / loudest : 1.0f);
+    m_loopVolumesChanged = !anyLoop;
+}
+
+void ApcGrid::onAllLoopsVolume(uint8_t data2, ParamStore& ps) {
+    int& place = m_faderPlaces[m_faderSource].allLoops;
+    const int last = place;
+    place = data2;
+    if (!faderWasFollowed(last, data2)) return;
+    if (m_loopVolumesChanged) adoptLoopVolumes(ps);
+    const float before = m_allLoopsVolume;
+    const float now = m_allLoopsVolume = faderTakeover(before, last, data2);
+    for (int looper = 0; looper < kLooperCount; looper++) {
+        const bool mayComeBack = m_undoSerial[(int)UndoKind::LoopErase] && m_erasedLoop.looper == looper;
+        if (!m_looperHasContent[looper] && !mayComeBack) continue;
+        LoopRide& ride = m_loopRides[looper];
+        const float was = loopVolume(looper, ps);
+        if (was != ride.volumeWith(before)) ride = was <= before ? LoopRide::inBalance(before > 0.0f ? was / before : 1.0f) : LoopRide::louderThanTheRest(was, before);
+        ride.joinAbove(now);
+        setLoopVolume(looper, ride.volumeWith(now), ps);
+    }
+}
+
+void ApcGrid::applyFormantDial(float v01, ParamStore& ps) {
     bool anyTransposeVoiceHeld = false;
     for (int v = 0; v < kTransposeVoices; v++) {
         if (m_transposeVoiceNote[v] >= 0) { anyTransposeVoiceHeld = true; break; }
     }
     if (!m_liveEngaged && m_keysMode != KeysMode::MultiKey && !anyTransposeVoiceHeld) return;
-    const bool inDeadzone = (data2 >= 60 && data2 <= 68);
-    if (inDeadzone) { setParam(ps, GridParam::Formant, 0.0f); return; }
-    float v = (((float)(int)data2 - 64.0f) / 63.0f) * 1.5f;
-    if (v > 3.0f) v = 3.0f; else if (v < -3.0f) v = -3.0f;
-    setParam(ps, GridParam::Formant, v);
+    m_formantDial = v01;
+    setParam(ps, GridParam::Formant, formantAtDial(v01));
 }
 
 static const FxKnobTarget kDubTargets[kFxKnobCount] = {
@@ -1872,7 +1932,7 @@ void ApcGrid::applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps
         case SoundBank::Dub:
         case SoundBank::DubShift:
             if (cc == 53) {
-                applyFormantCC((uint8_t)lroundf(v * 127.0f), ps);
+                applyFormantDial(v, ps);
                 return;
             }
             values = FxBank::Dub;
@@ -1911,7 +1971,7 @@ float ApcGrid::heldDialValue(SoundBank bank, int knobIdx, ParamStore& ps, Sample
             return m_synthDial[bank == SoundBank::SynthShift ? 1 : 0][knobIdx];
         case SoundBank::Dub:
         case SoundBank::DubShift:
-            if (cc == 53) return std::clamp((64.0f + getParam(ps, GridParam::Formant) / 1.5f * 63.0f) / 127.0f, 0.0f, 1.0f);
+            if (cc == 53) return formantDial(ps);
             values = FxBank::Dub;
             targets = bank == SoundBank::DubShift ? kDubShiftTargets : kDubTargets;
             break;

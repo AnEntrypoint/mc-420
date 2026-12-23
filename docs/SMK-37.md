@@ -69,13 +69,15 @@ CLEAR ALL and SHIFT are the last two pads of the bottom row on all three. **CLEA
 | --- | --- |
 | knobs 1 to 8 | the eight dials of the chosen effect bank, or the play parameters. They turn on from where the sound is |
 | fader 1 | low-pass slope |
+| **fader 2** | **volume of all loops together**, in their balance: play over them, fade them out and back in |
+| **fader 3** | **volume of one loop**: the one whose pad you pressed last |
 | fader 4 | what pad bank B does |
 | keys, pitch wheel, mod wheel | the synth, the keys sample or the live pitch; bend; synth modulation |
 | OCTAVE, SCALE, ARP, NOTE REPEAT, CHORD | the keyboard's own: they shape the notes it sends |
 
 - KNOB BANK alone and FADER BANK alone do not matter: both banks do the same here.
 - Let go of the keys before you press NOTE REPEAT: the keyboard forgets to release keys held at that moment. Its STOP ends a note that hangs.
-- Faders 2 and 3 do nothing yet: loop volumes come to them in a later image.
+- Faders 2 and 3 never jump: the first touch after connecting only tells where the fader stands, then the volume moves from where it is. The bottom is silence, the top is full. A new take starts at full volume; made while the other loops are faded far down, it stays there until fader 2 has passed a quarter.
 - This firmware does not send the sustain pedal.
 - SCALE and ARP open a page where K1 to K4 set it; until you close it only K5 to K8 play the MC-420 (all eight in knob bank B).
 - Its lights and screen cannot be reached from outside: the loops show on the APC or the portal page.
@@ -165,6 +167,13 @@ Hold a button and the pads change, only while you hold it. **Button first, then 
 | **<** and **>** | TAP tempo, and KO start/stop |
 | knobs 1 to 8 | the eight dials of the chosen effect bank, or the play parameters. They turn on from where the sound is |
 | fader 1, fader 2 | low-pass slope, synth modulation |
+| **fader 3** | **volume of one loop**: the one whose pad you pressed last, on any controller |
+| **fader 4** | **volume of all loops together**, in their balance: play over them, fade them out and back in |
+
+Faders 3 and 4 never jump. The first touch after connecting only tells where the fader stands; then it moves the volume from where that is, and reaches silence at the bottom and full at the top. A new take starts at full volume.
+
+| more controls | do |
+| --- | --- |
 | keys, OCT -/+ | the synth, the keys sample, or the live pitch; at octave 0 the lowest 25 keys are the drums |
 | pitch wheel, mod wheel, pedal | bend, synth modulation, sustain |
 

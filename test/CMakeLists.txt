@@ -135,6 +135,7 @@ sh test/portal/run.sh "$PORTAL_DIR"
   aloop_check("Click-free seams stay within the tone step" "sh test/click-free/run.sh")
   aloop_check("Sample record and playback match the source, on the NEON path" "sh test/sample-path/run.sh")
   aloop_check("A stopped, erased or cleared loop fades out over 240 samples" "sh test/loop-stop-fade/run.sh")
+  aloop_check("A loop's volume moves without a click and changes no sample while it stands still" "sh test/loop-volume/run.sh")
   aloop_check("Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan" "sh test/loop-undo/run.sh" TSAN)
   aloop_check("The ticker join stops its supplicant when the AP goes, the time runs out or it is told to" "sh test/ticker-join/run.sh")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
@@ -362,7 +363,7 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("No loop slips when the master phase steps back or time is lost" "sh test/loop-slip/run.sh")
   aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
-  aloop_check("Loop engine instructions per 64-frame block before and after, output hash identical on the float-rounded phase" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
+  aloop_check("Loop engine instructions per 64-frame block before and after; the output is bit-identical while no volume moves" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
   aloop_check("Smoketest" [==[
 node tools/loop-quantization-sim/smoketest.js
 ]==])

@@ -31,6 +31,8 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         if (d1 == kApcLiveLedNote && type == 0x90 && d2 > 0) { grid.onLiveEngageToggle(ps); return; }
         if (type == 0xB0 && d1 == 1)  { grid.onModWheel(d2, ps); return; }
         if (type == 0xB0 && d1 == kApcSynthModulationCc) { grid.onSynthModulation(d2); return; }
+        if (type == kControlChange && d1 == kApcTouchedLoopVolumeCc) { grid.onTouchedLoopVolume(d2, ps); return; }
+        if (type == kControlChange && d1 == kApcAllLoopsVolumeCc) { grid.onAllLoopsVolume(d2, ps); return; }
         if (d1 == kApcTapTempoNote && isNoteType(type)) { if (messagePressed(msg)) grid.onTapTempo(currentPressMicros(), link); return; }
         if (d1 == kApcReceiverTransportNote && isNoteType(type)) { if (messagePressed(msg)) toggleClockReceivers(); return; }
         if (type == 0xB0 && d1 == 52) { grid.onAbsolutePitch(d2, ps); return; }

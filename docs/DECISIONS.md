@@ -2504,3 +2504,20 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Evidence.** test/ble-midi (offered once, never taken by itself, chosen after the search, bounded), test/controller-profile (all 128 controllers and programs on 16 channels), test/portal (the list, the choice).
 
 **Rejected.** Connecting to every named device to look for the MIDI service: it would ring and unlock strangers' devices.
+
+## ADR-161 — Loop volume fades over 240 samples, two faders set it, and FORMANT has no hole around its centre (2026-12-23)
+
+**Context.** The engine read `looperN/vol` once a block, so every fader step was a jump in the wave. FORMANT was cut to zero from 60 to 68 of 127 and jumped by 0.12 octave at both edges; a control that turns in steps could not leave that hole.
+
+**Decision.**
+- A changed volume runs in a straight line from the volume heard to the new one over 240 samples (5 ms), the length of the stop fade; a change during a fade starts again from what is heard. A loop that makes no sound takes the volume at once. The render paths are untouched: only during a fade a loop is rendered at full volume by itself, multiplied sample by sample and added. At rest that is one comparison a loop and block. A loop that is falling silent anyway keeps the volume it had, so clear all cannot lift a faded loop on its way out. Everyone who writes `looperN/vol` gets this.
+- **Two faders** (`ApcGrid::onTouchedLoopVolume`, `onAllLoopsVolume`; SMKSYNTH faders 3 and 4, SMK-dee faders 3 and 2): the loop whose pad was pressed last, and all loops in their balance. They move the volume from where it is by the share of the way left (the knobs' takeover) and end exact; an unseen move of more than 48, a first message and a new connection only set the place.
+- **What the fader for all loops does is reversible** (`LoopRide`): each loop follows one line, so back at the same place every loop is as loud as it was. A loop in balance keeps its share. One louder than the rest (a new take over quiet loops) runs from silence at the bottom through where it was when it joined to full at the top. If the rest are below a quarter when it joins, it stays put until they pass a quarter, else brushing a resting fader would silence the only loop heard. After clear all, a loaded performance or a restart the fader starts from the volumes there are; if all are silent, all come back full, because their balance is not known.
+- Each controller's fader has its own place, so two keyboards cannot make a volume jump.
+- FORMANT is off exactly at the centre and one step beside it, and climbs from zero to the same 1.5 octaves at the ends.
+
+**Sound.** With no volume moving every sample is the same as before. FORMANT away from the centre is up to 0.036 octave less than before, and a dial recorded at 60 to 62 or 66 to 68, off until now, is a slight shift.
+
+**Evidence.** test/loop-volume (steps, both ends exact, samples before and after the fade equal to a loop never touched and to one always at that volume, at blocks of 32 to 512), tools/efficiency/loops-bench-ab.sh against ca66e9d5, the instruction budget, the parity against dsp/loop.dsp without the 240 samples of its one volume change, test/play-grid.
+
+**Rejected.** Smoothing every sample always (it costs when nothing moves). Fading inside each render path (1.9 % more instructions at rest). A one-pole filter (it never arrives).

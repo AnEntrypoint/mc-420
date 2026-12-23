@@ -1,6 +1,7 @@
 #ifndef ALOOP_APC_GRID_H
 #define ALOOP_APC_GRID_H
 
+#include <array>
 #include <climits>
 #include <cstdint>
 #include <cstdio>
@@ -134,6 +135,50 @@ constexpr float takeoverKnobValue(float held, int lastRaw, uint8_t data2) {
     else if (now < last) v -= (last - now) * held / (last > 1e-3f ? last : 1e-3f);
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
+constexpr int kFaderUnseenMove = 48;
+constexpr bool faderWasFollowed(int lastRaw, uint8_t data2) {
+    const int moved = (int)data2 > lastRaw ? (int)data2 - lastRaw : lastRaw - (int)data2;
+    return lastRaw >= 0 && (moved <= kFaderUnseenMove || data2 == 0 || data2 >= 127);
+}
+constexpr float faderTakeover(float held, int lastRaw, uint8_t data2) {
+    return data2 == 0 ? 0.0f : data2 >= 127 ? 1.0f : takeoverKnobValue(held, lastRaw, data2);
+}
+struct LoopRide {
+    static constexpr float kJoinsAt = 0.25f;
+
+    float at = 1.0f;
+    float volume = 1.0f;
+    float top = 1.0f;
+    bool joined = true;
+
+    static constexpr LoopRide inBalance(float share) { return LoopRide{ 1.0f, share, share, true }; }
+    static constexpr LoopRide louderThanTheRest(float volume, float allLoops) {
+        return LoopRide{ allLoops < kJoinsAt ? kJoinsAt : allLoops, volume, 1.0f, allLoops >= kJoinsAt };
+    }
+    constexpr void joinAbove(float allLoops) { joined = joined || allLoops >= at; }
+    constexpr float volumeWith(float allLoops) const {
+        if (allLoops > at) return volume + (top - volume) * (allLoops - at) / (1.0f - at);
+        return joined ? volume * (allLoops / at) : volume;
+    }
+};
+constexpr float kFormantDialCentre = 64.0f / 127.0f;
+constexpr float kFormantStepsAroundZero = 1.5f;
+constexpr float kFormantStepsToTheEnd = 63.0f;
+constexpr float kFormantOctaves = 1.5f;
+constexpr float formantAtDial(float v01) {
+    const float steps = (v01 - kFormantDialCentre) * 127.0f;
+    const float beyond = (steps < 0.0f ? -steps : steps) - kFormantStepsAroundZero;
+    if (beyond <= 0.0f) return 0.0f;
+    const float octaves = beyond / (kFormantStepsToTheEnd - kFormantStepsAroundZero) * kFormantOctaves;
+    const float held = octaves < kFormantOctaves ? octaves : kFormantOctaves;
+    return steps < 0.0f ? -held : held;
+}
+constexpr float dialAtFormant(float octaves) {
+    if (octaves == 0.0f) return kFormantDialCentre;
+    const float away = (octaves < 0.0f ? -octaves : octaves) / kFormantOctaves * (kFormantStepsToTheEnd - kFormantStepsAroundZero) + kFormantStepsAroundZero;
+    const float dial = kFormantDialCentre + (octaves < 0.0f ? -away : away) / 127.0f;
+    return dial < 0.0f ? 0.0f : dial > 1.0f ? 1.0f : dial;
+}
 constexpr int kGranPitchContinuousSprayMode = 0;
 
 enum class FxKnobKind : uint8_t { FaustZone, Lv2Control, SamplerAttackMs, SamplerReleaseMs,
@@ -224,6 +269,10 @@ public:
     void onShiftPress(ParamStore& ps);
     void onShiftRelease(ParamStore& ps);
     bool shiftHeld() const { return m_shift; }
+    void onTouchedLoopVolume(uint8_t data2, ParamStore& ps);
+    void onAllLoopsVolume(uint8_t data2, ParamStore& ps);
+    void fadersAreOf(int source) { m_faderSource = source >= 0 && source < kFaderSources ? source : 0; }
+    void forgetFaderPlaces(int source) { if (source >= 0 && source < kFaderSources) m_faderPlaces[(size_t)source] = FaderPlaces{}; }
     void pressesComeByRadio(bool byRadio) { m_pressesComeByRadio = byRadio; }
 
     void onDubFxPress(unsigned now_ms, ParamStore& ps);
@@ -378,7 +427,19 @@ private:
         {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
     };
     float m_lpSlopeValue = 0.0f;
-    void applyFormantCC(uint8_t data2, ParamStore& ps);
+    void applyFormantDial(float v01, ParamStore& ps);
+    float formantDial(ParamStore& ps);
+    float loopVolume(int looper, ParamStore& ps) const;
+    float m_formantDial = kFormantDialCentre;
+    int m_touchedLooper = -1;
+    static constexpr int kFaderSources = 32;
+    struct FaderPlaces { int touchedLoop = -1, allLoops = -1; };
+    std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
+    int m_faderSource = 0;
+    void adoptLoopVolumes(ParamStore& ps);
+    bool m_loopVolumesChanged = true;
+    float m_allLoopsVolume = 1.0f;
+    std::array<LoopRide, kLooperCount> m_loopRides{};
     FxBank m_activeBank = FxBank::Dub;
     unsigned m_bankFlashReleaseAt = 0;
     FxBank m_bankFlashWhich = FxBank::Dub;

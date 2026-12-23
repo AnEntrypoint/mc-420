@@ -17,6 +17,8 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcAbsolutePitchCc) return "absolute pitch";
         if (d1 == kApcLpSlopeCc) return "LP slope";
         if (d1 == kApcSynthModulationCc) return "synth modulation";
+        if (d1 == kApcTouchedLoopVolumeCc) return "volume of the last touched loop";
+        if (d1 == kApcAllLoopsVolumeCc) return "volume of all loops";
         if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) { std::snprintf(buf, sizeof buf, "FX slot %d", d1 - kApcDialTurnFirstCc + 1); return buf; }
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) { std::snprintf(buf, sizeof buf, "FX slot %d", k + 1); return buf; }
         std::snprintf(buf, sizeof buf, "cc%d", d1);
@@ -76,6 +78,8 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcAbsolutePitchCc) return "PITCH";
         if (d1 == kApcLpSlopeCc) return "SLOPE";
         if (d1 == kApcSynthModulationCc) return "MOD";
+        if (d1 == kApcTouchedLoopVolumeCc) return "LOOP";
+        if (d1 == kApcAllLoopsVolumeCc) return "LOOPS";
         if (d1 >= kApcDialTurnFirstCc && d1 < kApcDialTurnFirstCc + kFxKnobCount) return "FX" + std::to_string(d1 - kApcDialTurnFirstCc + 1);
         for (int k = 0; k < kFxKnobCount; k++) if (kFxKnobCcNumbers[k] == d1) return "FX" + std::to_string(k + 1);
         return "cc" + std::to_string(d1);
