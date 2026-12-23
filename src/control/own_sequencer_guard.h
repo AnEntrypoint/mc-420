@@ -35,7 +35,11 @@ public:
         m_twoModes.linkReturned(atMicros);
     }
     void toggleKeyboardPattern() { if (m_hasTwoModes) m_twoModes.togglePattern(); }
-    void onlyWatch(const MidiMsg& in, int64_t atMicros) { if (m_hasTwoModes) m_twoModes.admits(in, atMicros); }
+    void shareModes(const TwoModeKeyboard& onTheOtherPort) {
+        m_twoModes = onTheOtherPort;
+        m_twoModes.playsOnAnotherPort();
+    }
+    bool wouldTake(const MidiMsg& in, int64_t atMicros) { return !m_hasTwoModes || m_twoModes.admits(in, atMicros); }
 
     void tempoByte(uint8_t byte, int64_t atMicros) {
         if (m_hasTwoModes) m_twoModes.realtime(byte, atMicros);

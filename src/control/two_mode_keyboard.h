@@ -18,6 +18,7 @@ public:
     static constexpr int kChannels = 16;
     static constexpr int kSwitchLength = 4;
     static constexpr int kStopLength = 8;
+    static constexpr uint8_t kKeysChannelAtPowerOn = 0;
     static constexpr uint8_t kPadsChannel = 9;
     static constexpr uint8_t kFirstChannelOnlyKeysUse = 12;
     static constexpr uint8_t kFirstKnobCc = 20;
@@ -29,12 +30,18 @@ public:
 
     Mode mode() const { return m_mode; }
     bool patternWanted() const { return m_patternWanted; }
-    void togglePattern() { m_patternWanted = !m_patternWanted; }
+    bool stoppedByItself() const { return m_stoppedByItself; }
+    void togglePattern() {
+        m_patternWanted = !m_patternWanted;
+        m_stoppedByItself = false;
+    }
+    void playsOnAnotherPort() { forgetHeld(); }
 
     void linkReturned(int64_t atMicros) {
         settleBurst();
-        if (m_sequencePlays) m_otherTrackAt = atMicros;
-        m_sequencePlays = m_sequenceKnown = m_patternWanted = false;
+        m_mayStillRun = m_mayStillRun || m_sequencePlays || m_patternWanted;
+        if (m_mayStillRun) m_otherTrackAt = atMicros;
+        m_sequencePlays = m_sequenceKnown = m_patternWanted = m_stoppedByItself = false;
         m_pulseAt = kNever;
         forgetHeld();
     }
@@ -44,6 +51,7 @@ public:
         if (!isTransportByte(byte)) return;
         m_sequencePlays = byte != kTransportStop;
         m_sequenceKnown = true;
+        m_mayStillRun = false;
     }
 
     bool admits(const MidiMsg& in, int64_t atMicros) {
@@ -67,7 +75,7 @@ public:
         }
         if (!isNote) return true;
         if (!isPlayed(channel, atMicros)) {
-            if (channel != m_keysChannel && channel != kPadsChannel) m_otherTrackAt = atMicros;
+            if (m_mayStillRun || !(channel == m_keysChannel || channel == kKeysChannelAtPowerOn || channel == kPadsChannel)) m_otherTrackAt = atMicros;
             return false;
         }
         if (channel != kPadsChannel) m_keysChannel = channel;
@@ -84,10 +92,11 @@ private:
     }
 
     bool isPlayed(uint8_t channel, int64_t atMicros) const {
-        if (channel == kPadsChannel) return !(m_drumsOnPadsChannel && m_sequencePlays);
+        const bool tracksRest = atMicros - m_otherTrackAt > kTracksRestWithinMicros;
+        if (channel == kPadsChannel) return !m_drumsOnPadsChannel || !(m_sequencePlays || m_patternWanted || (m_mayStillRun && !tracksRest));
         if (channel >= kFirstChannelOnlyKeysUse) return true;
         if (m_sequencePlays || atMicros - m_pulseAt > kLeadsWithinMicros) return false;
-        return m_sequenceKnown || (channel == m_keysChannel && atMicros - m_otherTrackAt > kTracksRestWithinMicros);
+        return m_sequenceKnown || ((channel == m_keysChannel || channel == kKeysChannelAtPowerOn) && tracksRest);
     }
 
     bool releases(uint8_t channel, uint8_t note, int64_t atMicros) {
@@ -119,7 +128,9 @@ private:
             m_mode = Mode::PlaysUs;
             m_keysChannel = channel;
         }
-        if (m_offs == kStopLength && m_offsCountUp) m_patternWanted = false;
+        if (m_offs != kStopLength || !m_offsCountUp || !m_patternWanted) return;
+        m_patternWanted = false;
+        m_stoppedByItself = true;
     }
 
     void settleBurst() {
@@ -133,7 +144,9 @@ private:
     Mode    m_mode = Mode::Unknown;
     bool    m_sequencePlays = false;
     bool    m_sequenceKnown = false;
+    bool    m_mayStillRun = false;
     bool    m_patternWanted = false;
+    bool    m_stoppedByItself = false;
     bool    m_drumsOnPadsChannel = false;
     bool    m_offsAlike = false;
     bool    m_offsCountUp = false;
