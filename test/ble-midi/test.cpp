@@ -398,6 +398,64 @@ static void testStore() {
 
 static bool recognises(const char* name) { return std::strstr(name, "SMK") != nullptr; }
 
+static std::vector<uint8_t> foundPlainDevice(const BleAddress& a, const char* name) {
+    std::vector<uint8_t> found = addressBytes(a);
+    found.push_back((uint8_t)(int8_t)-40);
+    found.insert(found.end(), { 0, 0, 0, 0 });
+    const size_t length = std::strlen(name);
+    found.push_back((uint8_t)(length ? length + 2 : 0));
+    found.push_back(0);
+    if (!length) return found;
+    found.push_back((uint8_t)(length + 1));
+    found.push_back(0x09);
+    found.insert(found.end(), name, name + length);
+    return found;
+}
+
+static void testChoosingAnUnrecognisedKeyboard() {
+    FakeKernel k;
+    Sink s;
+    BleMidiSettings settings;
+    settings.recognisesName = recognises;
+    BleMidiCentral c(k, settings);
+    int64_t now = 1000000;
+    c.start(now);
+    settle(c, k, s, now);
+    BleAddress piano = keyboardAddress(), stranger = keyboardAddress();
+    piano.b[0] = 0x31;
+    stranger.b[0] = 0x32;
+    c.pairWithNearby(piano, now);
+    expect("an address never seen is not connected to", c.pairing() == BlePairing::Idle);
+    c.requestPairing(now);
+    settle(c, k, s, now);
+    for (int twice = 0; twice < 2; twice++) k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, foundPlainDevice(piano, "Stage Piano")));
+    k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, foundPlainDevice(stranger, "")));
+    drive(c, k, s, now);
+    now += kBlePairPickUs + 1000;
+    drive(c, k, s, now);
+    BleMidiStatus st = c.status();
+    expect("a keyboard nobody recognises is offered once by its name and never chosen by itself", c.pairing() == BlePairing::Searching && st.nearbyCount == 1 && !std::strcmp(st.nearby[0].name, "Stage Piano"));
+    now += kBlePairSearchUs;
+    settle(c, k, s, now);
+    expect("it is still offered after the search ended", c.pairing() == BlePairing::Failed && c.status().nearbyCount == 1);
+    c.pairWithNearby(piano, now);
+    std::vector<uint16_t> chosen;
+    settle(c, k, s, now, &chosen);
+    expect("chosen on the page, it is connected to", c.pairing() == BlePairing::Connecting && contains(chosen, kMgmtSetPowered) && contains(chosen, kMgmtAddDevice));
+    c.cancelPairing();
+    settle(c, k, s, now);
+    for (int i = 0; i < 2 * kMaxBleNearby; i++) {
+        if (i == 0) c.requestPairing(now);
+        settle(c, k, s, now);
+        BleAddress many = piano;
+        many.b[1] = (uint8_t)i;
+        k.inject(k.mgmt, mgmtEvent(kMgmtEvDeviceFound, 0, foundPlainDevice(many, "TV")));
+        drive(c, k, s, now);
+    }
+    expect("the list is bounded", c.status().nearbyCount == kMaxBleNearby);
+    expect("names become plain text", plainName("  Pi\xC3\xA9|x ") == "Pi???x" && plainName("") == "Keyboard" && plainName(std::string(60, 'n').c_str()).size() == kPlainNameLength);
+}
+
 static void testCentral() {
     FakeKernel k;
     Sink s;
@@ -771,7 +829,7 @@ static void testPasskeys() {
             std::memcpy(a.b, k.address, 6);
             a.type = k.addressType;
             b.c.forget(a, b.now, b.s);
-        });
+        }, [](const BleKeyboard&) {});
         b.run();
         expect("forgetting a keyboard drops its link, its keys and the radio's power", b.s.downs == 1 && b.c.bonds().size() == 0 && contains(b.seen, kMgmtUnpairDevice)
                && contains(b.seen, kMgmtRemoveDevice) && contains(b.seen, kMgmtSetPowered) && b.c.status().radio == BleRadio::Unpowered);
@@ -936,7 +994,7 @@ static void testPasskeys() {
     r.requestPairing();
     const bool refused = !r.enterPasskey(1000000);
     r.enterPasskey(7);
-    for (int i = 0; i < 2; i++) r.take([&] { pairs++; }, [&] { cancels++; }, [&](uint32_t v) { got += v; }, [](const BleKeyboard&) {});
+    for (int i = 0; i < 2; i++) r.take([&] { pairs++; }, [&] { cancels++; }, [&](uint32_t v) { got += v; }, [](const BleKeyboard&) {}, [](const BleKeyboard&) {});
     expect("each page request is taken once, and a seven-digit passkey is refused", pairs == 1 && cancels == 0 && got == 7 && refused);
 }
 
@@ -1008,6 +1066,7 @@ int main(int argc, char** argv) {
     testPacketReader();
     testTimeline();
     testStore();
+    testChoosingAnUnrecognisedKeyboard();
     testCentral();
     testKeyboardWithoutBonds();
     testPasskeys();

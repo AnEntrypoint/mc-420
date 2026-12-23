@@ -26,6 +26,7 @@ enum class PortalOp : uint8_t {
     ClockLead = 'L',
     Bluetooth = 'B',
     Keyboards = 'K',
+    Nearby = 'N',
 };
 
 enum PortalFlag : uint32_t {
@@ -49,7 +50,7 @@ enum PortalFlag : uint32_t {
     kPortalPoolLocked     = 1u << 17,
 };
 
-enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', Forget = 'f' };
+enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', Forget = 'f', Choose = 'o' };
 
 enum class PortalApproval : uint8_t { None, Pending, Approved, Expired };
 enum class PortalDialPage : uint8_t { Dub, DubShift, Guitar, GuitarShift, Lofi, Synth, SynthShift, Play };

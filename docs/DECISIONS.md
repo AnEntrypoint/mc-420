@@ -2488,3 +2488,19 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Evidence.** test/controller-profile (the map, the modes, the clock on a bar), test/ble-midi (its clock pulses pass), and a USB capture of the owner's ELITE in synth mode: clock at rest, keys and wheel on channel 1. Controller mode has not been captured. With ROUT at SEL its drums share the pads' channel; that is recognised only after it was heard in synth mode, so the card says to leave ROUT alone.
 
 **Rejected.** Remapping it from here (only over USB, and the coordinator ruled out anything but clock). Channel 1 always (its track 1 would play into the loops). Channel 1 never (silent keys after every switch-on for a player who does not use its sequencer).
+
+## ADR-160 — Any Bluetooth MIDI keyboard plays at once, and an unrecognised one is chosen from a list (2026-12-23)
+
+**Context.** The owner ran three firmwares on one keyboard in a day. Each new name needed a profile before it paired or played well.
+
+**Decision.**
+- **What pairs by itself is unchanged:** a device that advertises the MIDI service, whatever its name, or a name with a profile. Everything else connectable with a name goes on a list of up to twelve, in the order found so that a row never moves under a finger, and is connected to only when chosen on the portal page. The choice stays open after the 30 s search. Only an address on that list can be chosen.
+- **The map for any keyboard** (`bluetoothMidiProfile`): keys on every channel, pitch wheel as bend, modulation wheel, pedal. No other control does anything, so an unknown one cannot touch a loop.
+- **The rest is taught in the portal's existing map**, under the keyboard's own name (`bleTaughtName`), so two unknown keyboards do not share what was taught. A known model keeps its profile's name.
+- Names from the air are shown as plain ASCII (`plainName`): a broken name could otherwise end the page's connection or a line of the map file.
+
+**What this costs.** 700 bytes of status. The pitch wheel of a keyboard without a profile bends now; before it was the modulation wheel. What was taught under "Bluetooth MIDI (no profile)" must be taught again.
+
+**Evidence.** test/ble-midi (offered once, never taken by itself, chosen after the search, bounded), test/controller-profile (all 128 controllers and programs on 16 channels), test/portal (the list, the choice).
+
+**Rejected.** Connecting to every named device to look for the MIDI service: it would ring and unlock strangers' devices.

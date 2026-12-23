@@ -419,6 +419,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     struct BleSurface {
         int source = InputEdges::kNoSource;
         const ControllerProfile* profile = nullptr;
+        std::string taughtAs;
         std::unique_ptr<ControllerSurface> logic;
         std::unique_ptr<OwnSequencerGuard> guard;
         KeyboardClock clock;
@@ -617,7 +618,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         dispatch(msg);
     };
     DeliberateClear deliberateClear;
-    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const ControllerProfile& profile, int source, const MidiMsg& received, int64_t atMicros) {
+    auto takeGuarded = [&](OwnSequencerGuard& guard, ControllerSurface& logic, const char* taughtAs, int source, const MidiMsg& received, int64_t atMicros) {
         if (logic.mayLoseReleases() && ControllerSurface::letsEverythingGo(received)) {
             deliberateClear.forget(source);
             if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
@@ -626,7 +627,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         guard.take(received, atMicros, [&] { grid.abandonGestures(nowMs()); }, [&](const MidiMsg& raw, int64_t pressedAt) {
             currentPressMicros() = pressedAt;
             MidiMsg mapped[ControllerSurface::kMaxOut];
-            const int count = portal.mapInput(source, profile.name, raw, mapped, [&] { return logic.map(raw, mapped); });
+            const int count = portal.mapInput(source, taughtAs, raw, mapped, [&] { return logic.map(raw, mapped); });
             for (int k = 0; k < count; k++) {
                 if (isNoteType(mapped[k].type) && mapped[k].channel == kApcPadChannel && mapped[k].d1 == kApcKeyboardPatternNote) {
                     if (messagePressed(mapped[k]) && bleConfig.clockToKeyboard) guard.toggleKeyboardPattern();
@@ -785,6 +786,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         [&](int link, const char* name) {
             BleSurface& b = bleSurfaces[(size_t)link];
             b.profile = &bleProfileFor(name);
+            b.taughtAs = bleTaughtName(*b.profile, name);
             b.logic = std::make_unique<ControllerSurface>(*b.profile);
             b.guard = std::make_unique<OwnSequencerGuard>(*b.profile);
             b.clock = KeyboardClock();
@@ -808,7 +810,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             const MidiMsg raw{ (uint8_t)(bytes[0] & 0xF0), (uint8_t)(bytes[0] & 0x0F), size > 1 ? bytes[1] : (uint8_t)0, size > 2 ? bytes[2] : (uint8_t)0 };
             const bool letsGo = isNoteType(raw.type) ? !messagePressed(raw) : raw.type == kControlChange && raw.d1 == kSustainCc && raw.d2 == 0;
             if (!letsGo && !ControllerSurface::letsEverythingGo(raw) && alsoOnUsb(b.profile)) { b.guard->onlyWatch(raw, pressUs); return; }
-            takeGuarded(*b.guard, *b.logic, *b.profile, b.source, raw, pressUs);
+            takeGuarded(*b.guard, *b.logic, b.taughtAs.c_str(), b.source, raw, pressUs);
         },
         [&](int link) {
             BleSurface& b = bleSurfaces[(size_t)link];
@@ -849,6 +851,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                                a.type = k.addressType;
                                ble.forget(a, monotonicRawMicros(), bleSink);
                                publishBleStatus(ble.status());
+                           },
+                           [&](const BleKeyboard& k) {
+                               BleAddress a;
+                               memcpy(a.b, k.address, sizeof a.b);
+                               a.type = k.addressType;
+                               ble.pairWithNearby(a, monotonicRawMicros());
                            });
     };
     portal.attach();
@@ -1120,7 +1128,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                         }
                     }
                     if (!complete || playsAsPanel(usbPanelPort(*s))) continue;
-                    takeGuarded(*s->guard, *s->logic, *s->profile, s->source, raw, currentPressMicros());
+                    takeGuarded(*s->guard, *s->logic, s->profile->name, s->source, raw, currentPressMicros());
                 }
                 if (!s->stamped && got < (ssize_t)sizeof buf) break;
             }

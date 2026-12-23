@@ -850,6 +850,25 @@ static void smkDee() {
     expect(lineNamesAny(" 2 [FM1            ]: USB-Audio - Melodee FM-1", kKeyboardsWithAudio), "its USB sound card is left out of the audio choice");
 }
 
+static void anyBluetoothKeyboard() {
+    const ControllerProfile& p = bleProfileFor("Stage Piano 88");
+    expect(&p == &bluetoothMidiProfile() && !bleNameHasProfile("Stage Piano 88"), "a keyboard nobody knows gets the map for any keyboard");
+    ControllerSurface s(p);
+    MidiMsg out{};
+    for (uint8_t ch = 0; ch < 16; ch++) {
+        expect(mapOne(s, { kNoteOn, ch, 60, 77 }, out) == 1 && out.channel == kApcKeybedChannel && out.d1 == 60 && out.d2 == 77, "its keys play on every channel", ch);
+        mapOne(s, { kNoteOff, ch, 60, 0 }, out);
+        expect(mapOne(s, { kPitchBend, ch, 0, 64 }, out) == 1 && out.d1 == kApcAbsolutePitchCc, "its pitch wheel bends", ch);
+        for (int cc = 0; cc < 128; cc++) {
+            const int count = mapOne(s, { kControlChange, ch, (uint8_t)cc, 127 }, out);
+            const bool plays = cc == 1 || cc == kSustainCc;
+            expect(count == (plays ? 1 : 0) && (!plays || (out.type == kControlChange && out.d1 == (cc == 1 ? kApcSynthModulationCc : kSustainCc))), "the wheel and the pedal play, no other control does anything", ch, cc);
+        }
+        for (int program = 0; program < 128; program++) expect(mapOne(s, { 0xC0, ch, (uint8_t)program, 0 }, out) == 0, "a program change does nothing", ch, program);
+    }
+    expect(bleTaughtName(p, "Stage|Piano 88") == "Stage?Piano 88" && bleTaughtName(byName("M-VAVE SMK-37 SMK-dee"), "SMK-dee 1A2B") == "M-VAVE SMK-37 SMK-dee", "what is taught belongs to the one keyboard, or to the known model");
+}
+
 static void smkDeePlaysUsOnlyInItsControllerMode() {
     using Mode = TwoModeKeyboard::Mode;
     const ControllerProfile& p = byName("M-VAVE SMK-37 SMK-dee");
@@ -1079,7 +1098,7 @@ int main(int argc, char** argv) {
     }
     parser(); apcPassthrough(); mpkMiniMk3(); registry(); everyProfile(); gridLayouts();
     launchpadX(); launchpadMk1(); fire(); nanoKontrol2Leds(); relativeAndTrigger(); pages(); triggerXform();
-    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); smkDeePlaysUsOnlyInItsControllerMode(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
+    apc40Mk2(); launchkeyMk2(); releaseFollowsPress(); smk37(); smkSynth(); smkDee(); anyBluetoothKeyboard(); smkDeePlaysUsOnlyInItsControllerMode(); keyboardFollowsOurClock(); smk37Open(); smk37OpenPadsNeedPressure();
     if (wrong) expect(mpkPadApcNote(0) == 99, "negative control: pad 1 expected on the wrong note");
     std::printf("controller-profile: %d checks, %d failed, %zu profiles\n", g_checked, g_failed, kProfileCount);
     return g_failed == 0 ? 0 : 1;
