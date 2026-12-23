@@ -903,11 +903,15 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         applyMask(due.mask, ps);
     }
     if (m_drumTap.due(now_ms)) clearDrumsKeepingUndo(sampler);
+    if (m_livePress.down && now_ms - m_livePress.sinceMs >= kLiveTapMs) liveOnlyLooks(ps);
+    m_momentary.follow(now_ms, ps);
     settlePresetDrumStores(sampler);
     refreshUndoAvailable();
 }
 
-void ApcGrid::abandonGestures(unsigned) {
+void ApcGrid::abandonGestures(unsigned now_ms) {
+    for (const HoldRow& row : kHoldTable) m_momentary.letGo(row.held, now_ms);
+    m_livePress = {};
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
         m_looperHoldErasable[looper] = false;
@@ -932,10 +936,11 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     soonest = std::min(soonest, m_performanceButtons.msUntilRemove(now_ms));
     soonest = std::min(soonest, m_performanceButtons.msUntilDisarm(now_ms));
     soonest = std::min(soonest, m_presets.msUntilDueStore(now_ms));
-    soonest = std::min(soonest, m_drumTap.msUntilDue(now_ms));
+    soonest = std::min({ soonest, m_drumTap.msUntilDue(now_ms), m_momentary.msUntilNextStep() });
     auto consider = [&](unsigned deadline) { soonest = std::min(soonest, msUntilPendingDeadline(deadline, now_ms)); };
     soonest = std::min(soonest, m_moves.msUntilNextChange());
     if (m_dubHeldSince) consider(*m_dubHeldSince + kHoldEraseMs);
+    if (m_livePress.down && !m_livePress.onlyLooks) consider(m_livePress.sinceMs + kLiveTapMs);
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + m_looperHoldEraseMs[looper] - (m_eraseIsNear[looper] ? 0 : kEraseShownMs));
@@ -1278,6 +1283,43 @@ void ApcGrid::onTapTempo(int64_t pressMicros, LinkBridge* link) {
     link->imposeTempo(bpm);
     link->resetTempoAuthority();
 }
+void ApcGrid::onLivePress(unsigned now_ms, ParamStore& ps) {
+    if (m_shift || m_livePress.down) {
+        if (m_shift) onLiveEngageToggle(ps);
+        return;
+    }
+    const bool aNoteWouldBreak = getParam(ps, GridParam::PitchBend) != 0.0f
+        || std::any_of(std::begin(m_transposeVoiceNote), std::end(m_transposeVoiceNote), [](int note) { return note >= 0; });
+    m_livePress = { true, !aNoteWouldBreak, false, m_liveEngaged, now_ms, m_keysMode };
+    if (aNoteWouldBreak) interruptHolds(-1);
+    else onLiveEngageToggle(ps);
+    holdMomentary(Hold::Live);
+}
+
+void ApcGrid::onLiveRelease(unsigned now_ms, ParamStore& ps) {
+    const LivePress press = std::exchange(m_livePress, {});
+    if (!press.down) return;
+    m_momentary.letGo(Hold::Live, now_ms);
+    if (!press.onlyLooks && !press.switched) onLiveEngageToggle(ps);
+}
+
+void ApcGrid::liveOnlyLooks(ParamStore& ps) {
+    if (!m_livePress.down || std::exchange(m_livePress.onlyLooks, true) || !m_livePress.switched) return;
+    m_liveEngaged = m_livePress.liveBefore;
+    m_keysMode = m_livePress.modeBefore;
+    setParam(ps, GridParam::KeysMultimode, m_keysMode == KeysMode::MultiKey ? 1.0f : 0.0f);
+}
+
+template <typename Turned>
+bool ApcGrid::turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps) {
+    const HoldRow* const row = heldRow();
+    if (!row) return false;
+    if (!m_momentary.turn(dial, turned, ps)) return true;
+    if (row->held == Hold::Live) liveOnlyLooks(ps);
+    if (row->held == Hold::Drum) m_drumTap.forget();
+    return true;
+}
+
 void ApcGrid::onLiveEngageToggle(ParamStore& ps) {
     interruptHolds(-1);
     if (m_shift) {
@@ -1887,11 +1929,13 @@ void ApcGrid::onKeysTakeKept(Sampler* sampler) {
 void ApcGrid::onSamplerBtn66Press(unsigned now_ms, Sampler* sampler) {
     interruptHolds(-1);
     m_drumRecordMode = true;
+    if (!m_followsMap) holdMomentary(Hold::Drum);
     m_drumTap.press(now_ms);
     if (m_drumTap.due(now_ms)) clearDrumsKeepingUndo(sampler);
 }
-void ApcGrid::onSamplerBtn66Release(Sampler* sampler) {
+void ApcGrid::onSamplerBtn66Release(unsigned now_ms, Sampler* sampler) {
     m_drumRecordMode = false;
+    m_momentary.letGo(Hold::Drum, now_ms);
     if (sampler) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
 }
 
@@ -2445,7 +2489,8 @@ void ApcGrid::onFxKnobCC(int ccNumber, uint8_t data2, ParamStore& ps, Sampler* s
     const int lastRaw = places.knobs[(size_t)knobIdx];
     places.knobs[(size_t)knobIdx] = data2;
     if (lastRaw < 0 && places.firstMoveIsOnlyAPlace) return;
-    if (adjustsHeldInputs([&](float level) { return takeoverKnobValue(level, lastRaw, data2); }, ps)) return;
+    const auto follows = [&](float level) { return takeoverKnobValue(level, lastRaw, data2); };
+    if (adjustsHeldInputs(follows, ps) || turnsAMomentaryDial(knobIdx, follows, ps)) return;
     if (dialChoosesScale(knobIdx)) {
         chooseScale(takeoverKnobValue(m_harmony.scaleDial(), lastRaw, data2), ps);
         return;
@@ -2491,7 +2536,7 @@ uint8_t ApcGrid::dialsWithAMoveOn(int page) const {
 }
 
 uint8_t ApcGrid::dialsWithAMove() const {
-    if (heldInput() >= 0) return 0;
+    if (heldInput() >= 0 || heldRow()) return 0;
     uint8_t dials = dialsWithAMoveOn(dialPage());
     for (int dial = 0; dial < kFxKnobCount; dial++) if (dialChoosesScale(dial)) dials &= (uint8_t)~(1u << dial);
     return dials;
@@ -2505,6 +2550,7 @@ uint8_t ApcGrid::keyboardDialsWithAMove() const {
 
 float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (heldInput() >= 0) return inputLevel(heldInput(), ps);
+    if (heldRow()) return dial >= 0 && dial < kDialsOfAHold ? m_momentary.placeOf(*heldRow(), dial, ps) : 0.0f;
     if (dialChoosesScale(dial)) return m_harmony.scaleDial();
     return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
 }
@@ -2512,7 +2558,8 @@ float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* ho
 void ApcGrid::setDial(int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (dial < 0 || dial >= kFxKnobCount) return;
     const float v = std::clamp(v01, 0.0f, 1.0f);
-    if (adjustsHeldInputs([v](float) { return v; }, ps)) return;
+    const auto there = [v](float) { return v; };
+    if (adjustsHeldInputs(there, ps) || turnsAMomentaryDial(dial, there, ps)) return;
     if (dialChoosesScale(dial)) {
         chooseScale(v, ps);
         return;

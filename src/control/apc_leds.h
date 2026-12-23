@@ -203,6 +203,7 @@ public:
                                                 grid.gateMode() > 0 ? kLedGreen : kLedOff), write);
         sendCoalesced(kApcBtnPlay, grid.shiftHeld() && grid.undoAvailable() ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcLiveLedNote,
+            grid.isAway(Hold::Live) ? kLedYellow :
             grid.keysMultiMode() ? kLedYellowBlink :
             liveEngaged          ? 127 :
                                     kLedOff,
@@ -215,7 +216,7 @@ public:
             sendCoalesced(kApcBtnCloud,    grid.stationSounds(FxBank::Cloud) || (flash && which == FxBank::Cloud) ? kLedGreen : kLedOff, write);
         }
         sendCoalesced(kApcBtnSampleRec, samplePrepped ? kLedGreen : kLedOff, write);
-        sendCoalesced(kApcBtnDrumRec,   drumsLoaded   ? kLedGreen : kLedOff, write);
+        sendCoalesced(kApcBtnDrumRec,   grid.isAway(Hold::Drum) ? kLedYellow : drumsLoaded ? kLedGreen : kLedOff, write);
     }
 
     void invalidate() { cacheValid_.fill(false); }
