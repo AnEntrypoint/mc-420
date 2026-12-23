@@ -18,7 +18,7 @@ Nothing has to detect a power-on: the loops' journal lives in `/dev/shm/aloop-po
 
 ## On the boot card: carries over
 
-A board booted from the network has no boot card. It keeps the page's settings, learned controls, layouts, paired browsers, remote token and Bluetooth pairings on the USB drive instead (below), and forgets the rest.
+A board booted from the network has no boot card. It keeps the page's settings, learned controls, layouts and Bluetooth pairings on the USB drive instead (below), and forgets the rest: browsers pair again and the remote token is a new one after every power-off.
 
 The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1` that holds an MC-420 image, else any other `/media/mmcblk*`, `/media/sd*` or `/media/nvme*` that does.
 
@@ -46,7 +46,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | A save cut off by a power loss | `aloop-performances/.saving-*` | REC | not listed; the next save removes it | no effect on the state |
 | Kits used by performances | `aloop-performances/.factory-kits/` | REC | read only with their performance | stored on purpose, keep |
 | Bluetooth pairings, when there is no boot card | `aloop-performances/.aloop-ble-midi.conf` | aloop | read when the drive appears | pairing, keep |
-| Settings, learned controls, page layouts, paired browsers and remote token, when there is no boot card | `aloop-performances/.portal-<serial number>/` | the page, the portal | read when the drive is there: map, layouts, browsers and token at once, settings that need the sound started again after the next "restart the sound". Only the board that wrote them reads them. A change made before the drive came is kept and written to it | device setup and pairing, keep |
+| Settings, learned controls and page layouts, when there is no boot card | `aloop-performances/.portal-<serial number>/` | the page, the portal | read when the drive is there: map and layouts at once, settings that need the sound started again after the next "restart the sound". Only the board that wrote them reads them. A change made before the drive came is kept and written to it | device setup, keep |
 | Rolling recording | `aloop-rec/aloop_chunk_NN.wav` | aloop, by itself | starts again at chunk 00 and **overwrites the start of the last show** | see "Open" |
 
 ## In memory: gone at power-off
