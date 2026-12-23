@@ -31,6 +31,7 @@ jobs:
       lv2: ${{ steps.decide.outputs.lv2 }}
       lv2dev: ${{ steps.decide.outputs.lv2dev }}
       image: ${{ steps.decide.outputs.image }}
+      patch-bases: ${{ steps.decide.outputs.patch-bases }}
       sounding: ${{ steps.decide.outputs.sounding }}
       aloop-key: ${{ steps.keys.outputs.aloop }}
       image-key: ${{ steps.keys.outputs.image }}
@@ -370,6 +371,57 @@ jobs:
         with:
           name: aloop-${{ matrix.board }}-sdcard
           path: aloop-${{ matrix.board }}-sdcard.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  image-patch:
+    name: image patch ${{ matrix.board }} from ${{ matrix.short }}
+    needs: [plan, image]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.plan.outputs.patch-bases != '[]' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.patch-bases) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        id: base
+        with:
+          path: base
+          key: netboot-root-${{ matrix.board }}-${{ matrix.commit }}
+
+      - uses: actions/download-artifact@v4
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          name: aloop-${{ matrix.board }}-netboot-root
+          path: base
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-netboot-root
+          path: new
+
+      - name: Make the patch, and rebuild the new root from it
+        env:
+          ROOT: aloop-netboot-${{ matrix.board }}.tar.gz
+          PATCH: aloop-${{ matrix.board }}-netboot.patch
+        run: |
+          python3 -I tools/netboot/image-patch.py make "base/$ROOT" "new/$ROOT" "$PATCH" "${{ matrix.commit }}" "$GITHUB_SHA"
+          python3 -I tools/netboot/image-patch.py apply "base/$ROOT" "$PATCH" rebuilt.tar.gz
+          cmp rebuilt.tar.gz "new/$ROOT"
+          echo "Netboot root ${{ matrix.board }} from ${{ matrix.short }}: $(stat -c %s "$PATCH") bytes for $(stat -c %s "new/$ROOT")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-${{ matrix.board }}-netboot-patch-${{ matrix.commit }}
+          path: aloop-${{ matrix.board }}-netboot.patch
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 

@@ -75,6 +75,11 @@ function cacheExists(key) {
   });
 }
 
+function patchBases() {
+  const [, ...rows] = fs.readFileSync('tools/netboot/patch-bases.tsv', 'utf8').trim().split('\n');
+  return rows.map((row) => row.split('\t')).map(([board, commit, run]) => ({ board, commit, run, short: commit.slice(0, 8) }));
+}
+
 function decide() {
   const k = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8'));
   const hitVariable = (name) => 'HIT_' + name.toUpperCase().replace(/-/g, '_');
@@ -90,6 +95,7 @@ function decide() {
     lv2dev: matrixOf(k.bundles.filter((b) => !b.shipped)),
     sounding: cacheExists('portal-sound-' + k.portal_sound) ? 'passed' : 'run',
     image: buildsImages && !cacheExists('image-' + k.image) ? 'build' : 'skip',
+    'patch-bases': JSON.stringify(patchBases()),
   };
 }
 
