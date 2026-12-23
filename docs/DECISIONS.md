@@ -2567,3 +2567,14 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 **Consequence.** A pad pressed after the take has closed itself stops the loop, as on any playing loop. The next press brings it back in place.
 
 **Evidence.** test/long-take drives the real grid, desk and engine; tools/loop-quantization-sim/longest-take.js. Not yet played on a Pi.
+
+## ADR-171 — A special case is chosen by the trait that caused it; a board without a boot card keeps its setup on the USB drive (2026-12-23)
+
+**Decision.** `docs/SPECIAL-CASES.md` lists what is written for one device and why. Where the cause can occur elsewhere, the choice goes by what a device can do or how it behaves; a name stays only for a fault, or a wish, that is that device's alone.
+
+- Without a boot card, the page's settings, learned controls, layouts, paired browsers and the remote token go to `aloop-performances/.portal-<serial number>/` on the USB drive, as the Bluetooth pairings already did (ADR-152). A board reads only its own folder, so ADR-162 holds when a drive changes hands. A change made before the drive came wins over the drive.
+- The boot medium is `mmcblk0p1`, `mmcblk1p1` or `sda1`, in that order, else any other SD card, USB disk or NVMe disk under `/media` that holds an MC-420 image. The portal, the pairings, `audio-setup.sh` and the crash records all use this.
+
+**Limit.** The sound does not wait for the USB drive, so on such a board a setting that needs the sound started again is in `/etc/aloop.conf` a moment too late: the page shows it as waiting for "restart the sound". Nothing restarts the sound by itself.
+
+**Evidence.** `test/base-state` and `test/audio-setup-script`: boards with a card behave as before. Not yet tried on a netbooted Pi or an NVMe disk.

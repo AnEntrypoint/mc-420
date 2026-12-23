@@ -1,15 +1,18 @@
 #pragma once
 
 #include "bytes.h"
+#include "storage/boot_media.h"
 #include "storage/performance_files.h"
 #include "storage/remote_token.h"
 
 #include <spawn.h>
 #include <sys/eventfd.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -17,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,12 +34,30 @@ struct Places {
     std::string run = "/run/aloop";
     std::string drive = "/media/aloop-usb";
     std::string web = "/opt/aloop/web";
-    std::vector<std::string> bootMedia = { "/media/mmcblk0p1", "/media/mmcblk1p1", "/media/sda1" };
+    std::vector<std::string> bootMedia = aloop::bootMediaDirs();
+    std::vector<std::string> deviceIds = { "/proc/device-tree/serial-number", "/sys/class/net/eth0/address", "/sys/class/net/wlan0/address" };
 
     std::string mediaDir() const {
         for (const std::string& dir : bootMedia)
-            if (access((dir + "/aloop.apkovl.tar.gz").c_str(), F_OK) == 0 || access((dir + "/audio-setup.txt").c_str(), F_OK) == 0) return dir;
+            if (aloop::holdsBootFiles(dir)) return dir;
         return {};
+    }
+    bool driveMounted() const {
+        struct stat self{}, parent{};
+        return stat(drive.c_str(), &self) == 0 && stat((drive + "/..").c_str(), &parent) == 0 && (self.st_dev != parent.st_dev || getenv("ALOOP_PORTAL_TEST_DRIVE"));
+    }
+    std::string deviceId() const {
+        for (const std::string& path : deviceIds) {
+            std::string text, id;
+            if (!aloop::readTextFile(path, text)) continue;
+            for (const char c : text) if (std::isalnum((unsigned char)c)) id += (char)std::tolower((unsigned char)c);
+            if (id.find_first_not_of('0') != std::string::npos) return id;
+        }
+        return {};
+    }
+    std::string driveDir() const {
+        const std::string id = mediaDir().empty() ? deviceId() : std::string();
+        return id.empty() || !driveMounted() ? std::string() : drive + "/aloop-performances/.portal-" + id;
     }
     std::string kitsDir() const {
         const std::string media = mediaDir();
@@ -212,6 +234,7 @@ public:
     static constexpr size_t kLongestHistory = 60;
 
     Documents(const Places& places, Jobs& jobs) : places_(places), jobs_(jobs) {
+        for (const char* const name : kKeptFiles) if (::access(kept(name).c_str(), F_OK) == 0) ours_.insert(name);
         aloop::readTextFile(kept("settings.conf"), settings_);
         forgetSettingsAPowerOffEnded();
         aloop::readTextFile(kept("access.conf"), access_);
@@ -256,7 +279,30 @@ public:
         return true;
     }
 
-    bool keepsAcrossPower() const { return !places_.mediaDir().empty(); }
+    bool keepsAcrossPower() const { return !places_.mediaDir().empty() || !places_.driveDir().empty(); }
+
+    struct FromDrive { std::map<std::string, std::vector<std::string>> settings; bool midimap = false; };
+
+    FromDrive followDrive() {
+        FromDrive news;
+        const std::string dir = places_.driveDir();
+        if (dir.empty()) { onDrive_ = false; return news; }
+        if (onDrive_) return news;
+        onDrive_ = true;
+        for (const std::string name : kKeptFiles) {
+            std::string text;
+            if (ours_.count(name) || !aloop::readTextFile(dir + "/" + name, text)) {
+                const std::string mine = textNow(name);
+                if (!mine.empty()) keep(name, mine, modeOf(name));
+                continue;
+            }
+            if (!adopt(name, text, news)) continue;
+            ours_.insert(name);
+            mkdir((places_.run + "/aloop-portal").c_str(), 0700);
+            writeFileWhole(places_.run + "/aloop-portal/" + name, textNow(name), modeOf(name));
+        }
+        return news;
+    }
 
     bool putSettings(const std::map<std::string, std::string>& values, const std::map<std::string, std::string>& sectionOf) {
         Conf conf(confText());
@@ -339,6 +385,40 @@ public:
     }
 
 private:
+    static constexpr const char* kKeptFiles[] = { "settings.conf", "access.conf", "layouts.json", "midimap.conf", "remote-token" };
+
+    static mode_t modeOf(const std::string& name) { return name == "access.conf" || name == "remote-token" ? 0600 : 0644; }
+
+    std::string textNow(const std::string& name) const {
+        if (name == "settings.conf") return settings_;
+        if (name == "access.conf") return access_;
+        if (name == "layouts.json") return layouts_;
+        if (name == "midimap.conf") return midimap_;
+        const std::string token = remoteTokenChoice().kind == aloop::RemoteTokenChoice::Kind::Device ? aloop::readDeviceRemoteToken(runToken()) : std::string();
+        return token.empty() ? token : token + "\n";
+    }
+
+    bool adopt(const std::string& name, const std::string& text, FromDrive& news) {
+        if (name == "settings.conf") {
+            if (!writeFileWhole(places_.etc + "/aloop.conf", applied(text, confText()))) return false;
+            settings_ = text;
+            forgetSettingsAPowerOffEnded();
+            publishRadioChoice(places_, settings_);
+            news.settings = overrides(settings_);
+        } else if (name == "access.conf") {
+            access_ = text;
+        } else if (name == "layouts.json") {
+            layouts_ = text;
+        } else if (name == "midimap.conf") {
+            if (!writeFileWhole(places_.etc + "/aloop-midimap.conf", text)) return false;
+            midimap_ = text;
+            news.midimap = true;
+        } else {
+            return remoteTokenChoice().kind == aloop::RemoteTokenChoice::Kind::Device && publishRemoteToken(trimmed(text));
+        }
+        return true;
+    }
+
     static std::string applied(const std::string& settings, const std::string& confText) {
         Conf conf(confText);
         for (const auto& [key, row] : overrides(settings)) if (!endsAtPowerOff(key)) conf.set(row[0], key, row[1]);
@@ -379,13 +459,14 @@ private:
 
     void prepareRemoteToken() {
         if (remoteTokenChoice().kind != aloop::RemoteTokenChoice::Kind::Device) { unlink(runToken().c_str()); return; }
+        const bool lasts = !places_.mediaDir().empty();
         const std::string valid = aloop::readDeviceRemoteToken(runToken()), onCard = aloop::readDeviceRemoteToken(kept("remote-token"));
         if (!valid.empty()) {
-            if (valid != onCard) keepRemoteToken(valid);
+            if (valid != onCard && lasts) keepRemoteToken(valid);
             return;
         }
         if (publishRemoteToken(onCard)) return;
-        if (!makeRemoteToken()) fprintf(stderr, "[portal] could not make a remote token: remote programs stay locked out\n");
+        if (!(lasts ? makeRemoteToken() : publishRemoteToken(randomHex(aloop::kDeviceRemoteTokenChars / 2)))) fprintf(stderr, "[portal] could not make a remote token: remote programs stay locked out\n");
     }
 
     std::string kept(const std::string& name) const {
@@ -394,20 +475,36 @@ private:
     }
 
     void keep(const std::string& name, const std::string& text, mode_t mode = 0644, std::shared_ptr<std::atomic<bool>> written = {}, std::function<void()> done = {}) {
-        const std::string media = places_.mediaDir(), runDir = places_.run;
+        ours_.insert(name);
+        const Places places = places_;
         jobs_.run([=] {
-            const std::string root = media.empty() ? runDir : media;
+            const std::string media = places.mediaDir();
+            if (media.empty()) return keepWithoutCard(places, name, text, mode, written);
             WritableMedia card(media);
-            if (!media.empty() && !card.ready()) { fprintf(stderr, "[portal] cannot write %s: %s lasts until power off\n", media.c_str(), name.c_str()); return; }
-            mkdir((root + "/aloop-portal").c_str(), 0700);
-            const bool ok = writeFileWhole(root + "/aloop-portal/" + name, text, mode, true);
+            if (!card.ready()) { fprintf(stderr, "[portal] cannot write %s: %s lasts until power off\n", media.c_str(), name.c_str()); return; }
+            mkdir((media + "/aloop-portal").c_str(), 0700);
+            const bool ok = writeFileWhole(media + "/aloop-portal/" + name, text, mode, true);
             if (!ok) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
             if (written) written->store(ok);
         }, std::move(done));
     }
 
+    static void keepWithoutCard(const Places& places, const std::string& name, const std::string& text, mode_t mode, const std::shared_ptr<std::atomic<bool>>& written) {
+        mkdir((places.run + "/aloop-portal").c_str(), 0700);
+        if (!writeFileWhole(places.run + "/aloop-portal/" + name, text, mode)) fprintf(stderr, "[portal] could not keep %s\n", name.c_str());
+        const std::string dir = places.driveDir();
+        if (dir.empty()) { fprintf(stderr, "[portal] no boot card and no USB drive: %s lasts until power off\n", name.c_str()); return; }
+        mkdir((places.drive + "/aloop-performances").c_str(), 0755);
+        mkdir(dir.c_str(), 0700);
+        const bool ok = writeFileWhole(dir + "/" + name, text, mode, true);
+        if (!ok) fprintf(stderr, "[portal] could not keep %s on the USB drive\n", name.c_str());
+        if (written) written->store(ok);
+    }
+
     Places places_;
     Jobs& jobs_;
+    std::set<std::string> ours_;
+    bool onDrive_ = false;
     std::string settings_, midimap_, access_, layouts_;
     std::deque<Change> history_;
     int lastChange_ = 0;

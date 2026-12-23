@@ -3,6 +3,7 @@
 
 #include "ble_mgmt.h"
 #include "ble_midi_status.h"
+#include "../storage/boot_media.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -17,7 +18,6 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
-#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -33,7 +33,6 @@ constexpr uint16_t kBleSupervisionTimeoutUnits = 300;
 constexpr const char* kBleStoreFileName = "aloop-ble-midi.conf";
 constexpr const char* kBleRuntimeStore = "/run/aloop/aloop-ble-midi.conf";
 constexpr int kMountCheckMs = 1000;
-constexpr const char* kBleBootMediaDirs[] = { "/media/mmcblk0p1", "/media/mmcblk1p1", "/media/sda1" };
 
 struct BleBond {
     BleAddress address;
@@ -225,7 +224,7 @@ inline bool isOwnFilesystem(const std::string& dir) {
 }
 
 struct BleStorePlaces {
-    std::vector<std::string> bootMedia{ std::begin(kBleBootMediaDirs), std::end(kBleBootMediaDirs) };
+    std::vector<std::string> bootMedia = bootMediaDirs();
     std::string drive = "/media/aloop-usb";
     std::string driveFolder = "aloop-performances";
     std::string runtime = kBleRuntimeStore;

@@ -75,6 +75,24 @@ setup onboard-jack pi5
 run prepare >/dev/null
 grep -qx 'name=usb' "$T/run/audio-setup" && pass "an image whose own setup does not suit the board falls back to usb" || fail "onboard-jack on a pi5 did not fall back to usb"
 
+on_a_board() {
+  PATH="$T/bin:$PATH" TABLE="$T/table" CONF="$T/aloop.conf" CHOICE_FILE="$T/choice" BOARD_FILE="$T/board" \
+  MEDIA_ROOT="$T/media" RUN_DIR="$T/run" CARDS="$T/cards" HAT_PRODUCT="$T/hat" CARD_WAIT=1 \
+  AMIXER_LOG="$T/amixer.log" REBOOT="touch $T/rebooted.yes" sh "$SCRIPT" "$@"
+}
+setup usb pi5
+mkdir -p "$T/media/nvme0n1p1" "$T/media/aloop-usb" "$T/media/sdb1"
+printf 'hifiberry-amp\n' > "$T/media/aloop-usb/audio-setup.txt"
+on_a_board media > /dev/null && fail "the data drive or a stick without an image was taken for the boot medium" || pass "no image on any medium: none is named"
+printf 'pcm5102\n' > "$T/media/nvme0n1p1/audio-setup.txt"
+on_a_board prepare 2> /dev/null
+grep -qx 'name=pcm5102' "$T/run/audio-setup" && [ "$(on_a_board media)" = "$T/media/nvme0n1p1" ] && pass "a board started from an NVMe disk reads its sound card choice there" || fail "the choice on the NVMe disk was not read"
+mkdir -p "$T/media/mmcblk0p1"
+: > "$T/media/mmcblk0p1/aloop.apkovl.tar.gz"
+printf 'rpi-dacplus\n' > "$T/media/mmcblk0p1/audio-setup.txt"
+on_a_board prepare 2> /dev/null
+grep -qx 'name=rpi-dacplus' "$T/run/audio-setup" && [ "$(on_a_board media)" = "$T/media/mmcblk0p1" ] && pass "a card is still read first" || fail "the card did not come first"
+
 setup nonsense pi4
 run prepare >/dev/null
 grep -qx 'name=usb' "$T/run/audio-setup" && pass "an unknown setup name falls back to usb" || fail "unknown name did not fall back"

@@ -4,7 +4,8 @@ TABLE="${TABLE:-/etc/aloop-audio-setups.conf}"
 CONF="${CONF:-/etc/aloop.conf}"
 CHOICE_FILE="${CHOICE_FILE:-/etc/aloop-audio-setup}"
 BOARD_FILE="${BOARD_FILE:-/etc/aloop-board}"
-BOOT_MEDIA_DIRS="${BOOT_MEDIA_DIRS:-/media/mmcblk0p1 /media/mmcblk1p1 /media/sda1}"
+MEDIA_ROOT="${MEDIA_ROOT:-/media}"
+BOOT_MEDIA_DIRS="${BOOT_MEDIA_DIRS:-$MEDIA_ROOT/mmcblk0p1 $MEDIA_ROOT/mmcblk1p1 $MEDIA_ROOT/sda1 $MEDIA_ROOT/mmcblk* $MEDIA_ROOT/sd* $MEDIA_ROOT/nvme*}"
 RUN_DIR="${RUN_DIR:-/run/aloop}"
 CARDS="${CARDS:-/proc/asound/cards}"
 HAT_PRODUCT="${HAT_PRODUCT:-/proc/device-tree/hat/product}"
@@ -47,6 +48,16 @@ config_lines() {
 boot_media() {
     for _d in $BOOT_MEDIA_DIRS; do
         if [ -f "$_d/audio-setup.txt" ]; then
+            echo "$_d"
+            return 0
+        fi
+    done
+    return 1
+}
+
+image_media() {
+    for _d in $BOOT_MEDIA_DIRS; do
+        if [ -f "$_d/aloop.apkovl.tar.gz" ] || [ -f "$_d/audio-setup.txt" ]; then
             echo "$_d"
             return 0
         fi
@@ -219,8 +230,9 @@ prepare() {
 case "${1:-prepare}" in
     prepare) prepare ;;
     mixer) [ -f "$RUN_DIR/audio-setup.row" ] && apply_mixer "$(cat "$RUN_DIR/audio-setup.row")" ;;
+    media) image_media ;;
     config-lines) _row=$(row_named "${2:?setup name}") && [ -n "$_row" ] && config_lines "$_row" ;;
     card) _row=$(row_named "${2:?setup name}") && [ -n "$_row" ] && field "$_row" 5 ;;
     suits) _row=$(row_named "${2:?setup name}") && [ -n "$_row" ] && row_suits_board "$_row" "${3:?board}" ;;
-    *) echo "usage: audio-setup.sh [prepare|mixer|config-lines <name>|card <name>|suits <name> <board>]" >&2; exit 2 ;;
+    *) echo "usage: audio-setup.sh [prepare|mixer|media|config-lines <name>|card <name>|suits <name> <board>]" >&2; exit 2 ;;
 esac
