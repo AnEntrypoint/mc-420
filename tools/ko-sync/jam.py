@@ -336,6 +336,43 @@ def arp():
     clock.sleep(0.3)
 
 
+def long_take():
+    send(0x90, SHIFT, 127)
+    clock.sleep(0.15)
+    tap(SYNTH_BUTTON)
+    clock.sleep(0.15)
+    send(0x80, SHIFT, 0)
+    clock.sleep(1.5)
+    did('long_take')
+    began = clock.now()
+    tap(PADS[0])
+    owned.add(0)
+    for k in range(LONG_TAKE_NOTES):
+        until(began + 0.5 + k)
+        pitch = 48 + k * 7 % 25
+        send(0x91, pitch, 100)
+        clock.sleep(0.3)
+        send(0x81, pitch, 0)
+    until(began + LONGEST_LOOP_S + 1.0)
+    did('closed_itself')
+    until(began + 3 * LONGEST_LOOP_S - 2.0)
+    did('played_twice')
+    record(1, 8)
+    clock.sleep(3.0)
+    did('later_take')
+    tap(0x5B, 0.1)
+    owned.clear()
+    clock.sleep(2.0)
+    did('cleared')
+    first_loop()
+    clock.sleep(6.0)
+    did('next_first_loop')
+
+
+SHIFT = 0x62
+SYNTH_BUTTON = 69
+LONGEST_LOOP_S = 2879756 / 48000.0
+LONG_TAKE_NOTES = 59
 pid = int(sys.argv[5])
 if clock.virtual:
     clock.every(0.1, b'status', ('127.0.0.1', port), take_status_if_whole)
@@ -350,12 +387,16 @@ if PLAYBACK_ONLY:
 else:
     take_sample_from_input()
 until(float(os.environ.get('KO_FIRST_LOOP_AT', '0')) + jam_began)
-first_loop()
+if os.environ.get('KO_LONG_TAKE') == '1':
+    long_take()
+    seconds = 0.0
+else:
+    first_loop()
 end = clock.now() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
 if os.environ.get('KO_PUNCH_AROUND_STOP') == '1':
     moves.append((punch_around_stop, 40))
-if os.environ.get('KO_PLAY') == '1':
+if os.environ.get('KO_PLAY') == '1' and seconds:
     record_pattern()
     moves.append((arp, 14))
 next_note = clock.now() + 30
