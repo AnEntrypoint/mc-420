@@ -517,6 +517,17 @@ static void testCentral() {
     const BleMidiStatus st = c.status();
     expect("status reports the 7.5 ms interval and an 8.5 ms hold", st.intervalUs == 7500 && st.holdUs == 8500 && st.radio == BleRadio::Connected);
 
+    auto linkUpdated = [&](uint16_t timeoutUnits) {
+        k.take(k.hci);
+        k.inject(k.hci, { kHciEventPacket, kHciLeMetaEvent, 10, 0x03, 0x00, 0x40, 0x00, 6, 0, 0, 0, (uint8_t)timeoutUnits, (uint8_t)(timeoutUnits >> 8) });
+        drive(c, k, s, now);
+        const auto sent = k.take(k.hci);
+        return sent.size() == 1 && sent[0].size() == 18 && readLe16(&sent[0][1]) == kHciLeConnectionUpdate ? readLe16(&sent[0][12]) : (uint16_t)0;
+    };
+    constexpr uint16_t kTwoSecondGap = 200;
+    expect("a keyboard that shortens the link's timeout gets ours back, so a gap of two seconds heals", linkUpdated(100) == kBleSupervisionTimeoutUnits && kBleSupervisionTimeoutUnits > kTwoSecondGap);
+    expect("a link with our timeout is left alone", linkUpdated(kBleSupervisionTimeoutUnits) == 0);
+
     k.inject(link, { kAttMtuRequest, 64, 0 });
     k.inject(link, { 0x10, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x28 });
     drive(c, k, s, now);

@@ -29,7 +29,7 @@ namespace aloop {
 
 constexpr uint16_t kBleFastestIntervalUnits = 6;
 constexpr uint16_t kBleSlowestMidiIntervalUnits = 12;
-constexpr uint16_t kBleSupervisionTimeoutUnits = 100;
+constexpr uint16_t kBleSupervisionTimeoutUnits = 300;
 constexpr const char* kBleStoreFileName = "aloop-ble-midi.conf";
 constexpr const char* kBleRuntimeStore = "/run/aloop/aloop-ble-midi.conf";
 constexpr int kMountCheckMs = 1000;
