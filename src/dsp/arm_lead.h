@@ -75,6 +75,7 @@ public:
             m_samples[lp] = lead.samples;
             m_pending[lp] = true;
             m_last = lead.samples;
+            noteHeard(FlightKind::ArmLead, lp, (uint32_t)lead.samples, lead.clamped ? 1u : 0u);
             m_clamped += lead.clamped ? 1 : 0;
         }
     }
