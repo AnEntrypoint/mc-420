@@ -30,12 +30,15 @@ int main() {
     std::vector<double> phase(kN);
     double masterLen = 0.0, ph = 0.0, eraseStep = 0.0, clearStep = 0.0, toneStep = 0.0;
     float prevSum = 0.0f, prevIn = 0.0f, clearAll = 0.0f;
+    int turnsWhileItFades = 0;
     for (long base = 0; base < total; base += kN) {
         if (base == 1024) { *zone(0, "rec") = 1; *zone(1, "rec") = 1; }
         if (base == 1024 + take) { *zone(0, "rec") = 0; *zone(1, "rec") = 0; *zone(0, "play") = 1; *zone(1, "play") = 1; masterLen = take; }
         if (base == eraseAt) { *zone(0, "erase") = 1; *zone(0, "play") = 0; }
         if (base == eraseAt + 3200) *zone(0, "erase") = 0;
         clearAll = (base >= clearAt && base < clearAt + 3200) ? 1.0f : 0.0f;
+        const bool theGridGoesWithTheLoops = base >= clearAt;
+        if (theGridGoesWithTheLoops) masterLen = ph = 0.0;
         for (int i = 0; i < kN; i++) {
             const long t = base + i;
             in[i] = 0.3f * (float)std::sin(2.0 * M_PI * 220.37 * t / 48000.0) + 0.2f * (float)std::sin(2.0 * M_PI * 331.21 * t / 48000.0);
@@ -51,10 +54,11 @@ int main() {
             const double step = std::fabs(sum[i] - prevSum);
             if (t >= eraseAt - 64 && t < eraseAt + 1024 && step > eraseStep) eraseStep = step;
             if (t >= clearAt - 64 && t < clearAt + 1024 && step > clearStep) clearStep = step;
+            if (t > clearAt && t < clearAt + 200 && sum[i] * prevSum < 0.0f) turnsWhileItFades++;
             prevSum = sum[i];
         }
     }
-    const bool ok = eraseStep < 0.05 && clearStep < 0.05;
-    printf("tone's own largest step %.5f; loop sum step at erase %.5f, at CLEAR_ALL %.5f (limit 0.05): %s\n", toneStep, eraseStep, clearStep, ok ? "PASS" : "FAIL");
+    const bool ok = eraseStep < 0.05 && clearStep < 0.05 && turnsWhileItFades > 0;
+    printf("tone's own largest step %.5f; loop sum step at erase %.5f, at CLEAR_ALL %.5f (limit 0.05), zero crossings while it fades %d: %s\n", toneStep, eraseStep, clearStep, turnsWhileItFades, ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
