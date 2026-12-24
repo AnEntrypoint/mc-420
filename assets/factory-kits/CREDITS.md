@@ -17,7 +17,7 @@ world percussion onto the same jobs (for example the cajon bass is the kick and 
 | C3 | 48 | kick | main kick (the cajon bass tone in the percussive kit) |
 | C#3 | 49 | cross-stick | cross-stick, or the kit's click: woodblock or claves |
 | D3 | 50 | snare | main backbeat snare (the cajon slap in the percussive kit) |
-| D#3 | 51 | snare-2 | second backbeat voice: handclaps, or a stick snare beside a brush kit |
+| D#3 | 51 | snare-2 | second backbeat voice: a second snare or stick drum beside the main one |
 | E3 | 52 | ghost-snare | soft snare stroke for ghost notes |
 | F3 | 53 | tom-low | low tom or low hand drum |
 | F#3 | 54 | hat-closed | closed hi-hat (egg shaker in the percussive kit) |
@@ -34,7 +34,7 @@ world percussion onto the same jobs (for example the cajon bass is the kick and 
 | F4 | 65 | hat-half | half-open hi-hat or a short scrape |
 | F#4 | 66 | shaker | shaker or maracas |
 | G4 | 67 | perc-1 | percussion: hand drum, conga or tambourine |
-| G#4 | 68 | perc-2 | percussion: tuned log drum, tambourine or snap |
+| G#4 | 68 | perc-2 | percussion: tuned log drum, tambourine or wood |
 | A4 | 69 | perc-3 | percussion: clave, cabasa, triangle or another colour |
 | A#4 | 70 | bass-1 | bass note on the kit's root (a tuned hang note in the percussive kit) |
 | B4 | 71 | bass-2 | bass note on the fifth |
@@ -65,16 +65,16 @@ The code in src/dsp/coded_drums is SMK-420's drum synthesis, by lanmower, used h
 These recordings were listened to and measured to tune made sounds. No audio from them is in any kit file, so their licences do not pass on.
 
 - [808patterns 01.ogg](https://commons.wikimedia.org/wiki/File:808patterns_01.ogg) by Theofanis Siassios, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/): patterns played on a Roland TR-808; the EDM kick-long was matched to its bass drum's pitch and decay.
-- [909 house pattern.ogg](https://commons.wikimedia.org/wiki/File:909_house_pattern.ogg) by Christian Carville, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/): a house pattern played on a Roland TR-909; the EDM kick, clap, rimshot and hats were matched to its pitch curves, envelopes, spectra and partials.
+- [909 house pattern.ogg](https://commons.wikimedia.org/wiki/File:909_house_pattern.ogg) by Christian Carville, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/): a house pattern played on a Roland TR-909; the EDM kick, rimshot and hats were matched to its pitch curves, envelopes, spectra and partials.
 
-## EDM (126 BPM, A minor) - 1988 KB, slot gain 0.37
+## EDM (126 BPM, A minor) - 1975 KB, slot gain 0.37
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
 | C3 | kick | 00-kick.wav | 909-style kick: sine-triangle oscillator falling from 205 Hz to A1 (55 Hz) over 40 ms with a noise click, medium decay; pitch curve and click matched to a TR-909 recording | made |
 | C#3 | cross-stick | 01-cross-stick.wav | analog rim shot: two bridged-T resonators at 1.67 kHz and 455 Hz | made |
 | D3 | snare | 02-snare.wav | drum-machine snare: triangle tones at 190 and 338 Hz with a pitch blip, band-limited snappy noise decaying over 200 ms, short room | made |
-| D#3 | snare-2 | 03-clap.wav | 909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording | made |
+| D#3 | snare-2 | 03-snare-2.wav | dry drum-machine second snare: higher tone and shorter wire decay than the main snare, no room | made |
 | E3 | ghost-snare | 04-ghost-snare.wav | soft short drum-machine snare for ghost notes | made |
 | F3 | tom-low | 05-tom-a2.wav | analog tom on A2: sine with a pitch bend and a little pink noise | made |
 | F#3 | hat-closed | 06-hat-closed.wav | 909-style closed hat: a real 14-inch closed hi-hat, high-passed and blended with a 6-bit copy, as the 909 stores its cymbals, cut to a TR-909 recording's decay | brd-hh-cl-cl |
@@ -98,14 +98,14 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | C5 | tonal | 24-chord-am9.wav | Yamaha TX81Z FM electric piano voiced A3 E4 G4 B4 C5 (A minor 9) | vcsl-tx-fmpiano-c4-vl2, vcsl-tx-fmpiano-c5-vl2 |
 | root C4 | keys | keys.wav | Yamaha TX81Z FM electric piano, middle C, mid velocity | vcsl-tx-fmpiano-c4-vl2 |
 
-## Psytrance (145 BPM, F# minor) - 1674 KB, slot gain 0.348
+## Psytrance (145 BPM, F# minor) - 1676 KB, slot gain 0.348
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
 | C3 | kick | 00-kick.wav | tight kick tuned to F#1 (46 Hz): fast sine sweep from 1.5 kHz, hard click, short tail | made |
 | C#3 | cross-stick | 01-woodblock.wav | woodblock click in place of a cross-stick | vcsl-woodblock-click3 |
 | D3 | snare | 02-snare.wav | 20x12 alder snare struck over tightly sprung microsnare wires (top and overhead), gated short with the attack lifted | fs-20m_tight-top, fs-20m_tight-oh |
-| D#3 | snare-2 | 03-clap.wav | two real handclaps 6 ms apart, short room | vcsl-claps-rr1, vcsl-claps-rr3 |
+| D#3 | snare-2 | 03-snare-2.wav | tight dry drum-machine second snare: higher and shorter than the alder snare, for off-beat answers | made |
 | E3 | ghost-snare | 04-ghost-snare.wav | the same alder snare played softly | fs-20m_tight-top-low, fs-20m_tight-oh-low |
 | F3 | tom-low | 05-frame-drum.wav | large frame drum tuned to F#2 | vcsl-framedrum-l-hit |
 | F#3 | hat-closed | 06-hat-closed.wav | 14-inch hi-hat, tight, stick tip | un-hh-tight_tip |
@@ -129,7 +129,7 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | C5 | tonal | 24-bass-fs2.wav | tight bass on F#2, the octave | made |
 | root C4 | keys | keys.wav | warm analog-style pad: three drifting saws and a slow-PWM pulse through a soft low-pass, chorus, small hall (C4) | made |
 
-## Lo-fi (82 BPM, D minor) - 2424 KB, slot gain 0.388
+## Lo-fi (82 BPM, D minor) - 2388 KB, slot gain 0.388
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
@@ -153,21 +153,21 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | F4 | hat-half | 17-hat-half-brush.wav | quarter-open hi-hat with a brush | brd-hh-qo_brush-cl-max, brd-hh-qo_brush-oh-max |
 | F#4 | shaker | 18-shaker.wav | egg shaker | fp-eggshaker-fast |
 | G4 | perc-1 | 19-tambourine.wav | tambourine, soft hit | vcsl-tamb1-hit |
-| G#4 | perc-2 | 20-finger-snap.wav | finger snap in a small room | bp-snap-r-rr1 |
+| G#4 | perc-2 | 20-wood-tick.wav | made soft wood tick: a small tuned wood resonator, warmed for the lo-fi kit | made |
 | A4 | perc-3 | 21-triangle.wav | triangle struck softly, left to ring | vcsl-triangle-p |
 | A#4 | bass-1 | 22-bass-d2.wav | double bass pizzicato D2 (1958 Otto Rubner), warmed | dsm-d2_fa |
 | B4 | bass-2 | 23-bass-a2.wav | double bass pizzicato A2, the fifth | dsm-a2_fa |
 | C5 | tonal | 24-chord-dm9.wav | Wurlitzer EP200 electric piano at mezzo-piano voiced F3 A3 C4 E4 (rootless D minor 9), each note a real recording tuned to pitch, its sustain continued past the end of the recording by additive resynthesis of its own harmonics at their measured decay rates, softly rolled | wurli-eb3mp, wurli-ab3mp, wurli-db4mp, wurli-gb4mp |
 | root C4 | keys | keys.wav | Osiris felt piano: a worn Yamaha C2 grand recorded at half-stick with the soft pedal and sustain pedal down, middle C at the louder of its two soft layers, edge and room mics blended, a little presence added | os-uc-sus-b-c3-vl2, os-uc-sus-c-c3-vl2 |
 
-## Boom bap (90 BPM, C minor) - 2278 KB, slot gain 0.368
+## Boom bap (90 BPM, C minor) - 2266 KB, slot gain 0.368
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
 | C3 | kick | 00-kick.wav | 20-inch marching bass drum with its microsnare wires off (outside, inside and overhead mics) through compression, drive and a 12-bit 26 kHz sampler stage | un-k20-clean-out, un-k20-clean-in, un-k20-clean-oh |
 | C#3 | cross-stick | 01-cross-stick.wav | cross-stick, same sampler stage | brd-sn-sidestick-top-hi, brd-sn-sidestick-oh-hi |
 | D3 | snare | 02-snare.wav | 14x8 birch snare hit hard (top and overhead) through the sampler stage | fs-14s_basic-top-max, fs-14s_basic-oh-max |
-| D#3 | snare-2 | 03-claps.wav | group of real handclaps | fs-clap-stack |
+| D#3 | snare-2 | 03-snare-2.wav | made drum-machine second snare through the same sampler stage as the birch snare, played short for backbeat answers | made |
 | E3 | ghost-snare | 04-ghost-snare.wav | the same birch snare played softly | fs-14s_basic-top-low, fs-14s_basic-oh-low |
 | F3 | tom-low | 05-tom-floor.wav | floor tom through the sampler stage | sw-tom_floor |
 | F#3 | hat-closed | 06-hat-closed.wav | tight closed hi-hat | sw-hat_tight |
@@ -191,14 +191,14 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | C5 | tonal | 24-chord-cm9.wav | Rhodes Mark I voiced Eb3 G3 Bb3 D4 (rootless C minor 9) | jr-d3-v3, jr-g3-v3, jr-b3-v3, jr-d4-v3 |
 | root C4 | keys | keys.wav | Rhodes Mark I Stage 73 (jRhodes3d), B3 at medium velocity raised a semitone to C4, lightly warmed | jr-b3-v3 |
 
-## Percussive (110 BPM, D minor) - 1644 KB, slot gain 0.451
+## Percussive (110 BPM, D minor) - 1656 KB, slot gain 0.451
 
 | Key | Role | File | Sound | Sources |
 |---|---|---|---|---|
 | C3 | kick | 00-cajon-bass.wav | cajon bass tone (rear and front mics) | sw-cajon-rear, sw-cajon-front |
 | C#3 | cross-stick | 01-claves.wav | claves | vcsl-claves1 |
 | D3 | snare | 02-cajon-slap.wav | flamenco cajon slap | fp-cajon-101 |
-| D#3 | snare-2 | 03-handclap.wav | handclap | fp-handclap |
+| D#3 | snare-2 | 03-snare-2.wav | made round second snare with a small room, lower and softer than the cajon slap | made |
 | E3 | ghost-snare | 04-cajon-ghost.wav | flamenco cajon ghost tap | fp-cajon-217 |
 | F3 | tom-low | 05-frame-drum.wav | large frame drum tuned to A2 | vcsl-framedrum-l-hit |
 | F#3 | hat-closed | 06-egg-shaker.wav | egg shaker | fp-eggshaker-fast |
@@ -226,7 +226,6 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 
 | Id | File | Author | Licence | SHA-256 |
 |---|---|---|---|---|
-| bp-snap-r-rr1 | [snap_r_rr1.wav](https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_r_rr1.wav) | body_percussion contributors (sfzinstruments) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 8ec0819c920c152e |
 | brd-crash-brush-cl-max | [cr_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/brush/cl/cr_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 92354ade7f27a7a2 |
 | brd-crash-brush-oh-max | [cr_b_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/brush/oh/cr_b_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | be7f7679491769ba |
 | brd-crash-cl | [cr_vl3_rr1.flac](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Samples/crash_17/cr/cl/cr_vl3_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 051688364f567696 |
@@ -274,7 +273,6 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | fp-darbuka-pa | [pa_03_01.flac](https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Darbuka/pa_03_01.flac) | FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 37a67a8a56003d65 |
 | fp-darbuka-tak | [tak_02_01.flac](https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Darbuka/tak_02_01.flac) | FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | f0cd311bc94c5508 |
 | fp-eggshaker-fast | [fast_01.flac](https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/EggShaker/fast_01.flac) | FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | fbcca3c038ce2fd2 |
-| fp-handclap | [01_02.flac](https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/HandClap/01_02.flac) | FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 7250c9c9cadadbd7 |
 | fp-maracas | [01_01.flac](https://github.com/freepats/world-percussion/blob/e54eb2912a0d6d4444ab205d52f778e27da0fc96/samples/Maracas/01_01.flac) | FreePats project (Xavimart, Gonzalo and Roberto; claves and conga from VCSL) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | d6b97acc149e0fc9 |
 | fs-13b_rimshot-oh | [sn_vl5_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/13b_rimshot/oh/sn_vl5_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2453ce3e9c5fbb69 |
 | fs-13b_rimshot-top | [sn_vl5_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/13b_rimshot/top/sn_vl5_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | d638e1944d408699 |
@@ -286,7 +284,6 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | fs-20m_tight-oh-low | [sn_vl2_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/oh/sn_vl2_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 89a365f2526543ce |
 | fs-20m_tight-top | [sn_vl5_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/top/sn_vl5_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 74efc89042508ee6 |
 | fs-20m_tight-top-low | [sn_vl2_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/20m_tight/top/sn_vl2_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | f5845e89a7ee495a |
-| fs-clap-stack | [clap_stack_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/xtra_claps/clap_stack_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 605ccc83f371308a |
 | fs-tamb | [tamb_vl4_rr1.flac](https://github.com/sfzinstruments/karoryfer.frankensnare/blob/9151c2d79fcbb73c65d63f78918d4ba7abc91a81/Samples/xtra_tamb/tamb_vl4_rr1.flac) | Karoryfer Samples | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 291898bbebedba3e |
 | hang-a3 | [A3_01.flac](https://github.com/freepats/hang-D-minor/blob/fdeca2ec981ab374607f250bccb1452b531ac13a/samples/A3_01.flac) | FreePats project (Gonzalo and Roberto; performed by Mar) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 38e5ec3b11718beb |
 | hang-d4 | [D4_01.flac](https://github.com/freepats/hang-D-minor/blob/fdeca2ec981ab374607f250bccb1452b531ac13a/samples/D4_01.flac) | FreePats project (Gonzalo and Roberto; performed by Mar) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cb1567a9083c62ea |
@@ -331,8 +328,6 @@ These recordings were listened to and measured to tune made sounds. No audio fro
 | vcsl-bongo-h | [BongoH_Hit1_v3_rr1_Mid.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Bongos/BongoH_Hit1_v3_rr1_Mid.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | e93ed5c0fbafc3f1 |
 | vcsl-bongo-l | [BongoL_Hit1_v3_rr1_Mid.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Bongos/BongoL_Hit1_v3_rr1_Mid.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 07986a1bc54b31da |
 | vcsl-cabasa-hit | [Cabasa1_Hit_rr1_Mid.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 0290fec6f2e39d37 |
-| vcsl-claps-rr1 | [Clap_rr1.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 4c9f3fe4a34733b9 |
-| vcsl-claps-rr3 | [Clap_rr3.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claps/Clap_rr3.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | e8c13dc41f31b479 |
 | vcsl-claves1 | [Claves1_Hit_v3_rr1_Mid.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 12285f65ed125f41 |
 | vcsl-conga-fm | [Conga_HitFM_v2_rr1_Sum.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Conga/Conga_HitFM_v2_rr1_Sum.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 1a24a11a7dae6fdc |
 | vcsl-conga-n | [Conga_HitN_v3_rr1_Sum.wav](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Membranophones/Struck%20Membranophones/Conga/Conga_HitN_v3_rr1_Sum.wav) | Versilian Studios LLC (Versilian Community Sample Library) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 664365ac735d819c |

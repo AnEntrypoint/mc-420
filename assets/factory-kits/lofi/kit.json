@@ -37,7 +37,7 @@
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
-      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+      "use": "second backbeat voice: a second snare or stick drum beside the main one"
     },
     {
       "note": 52,
@@ -139,7 +139,7 @@
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
-      "use": "percussion: tuned log drum, tambourine or snap"
+      "use": "percussion: tuned log drum, tambourine or wood"
     },
     {
       "note": 69,
@@ -465,17 +465,17 @@
       "loudness_lufs": -18.5
     },
     "20": {
-      "file": "20-finger-snap.wav",
+      "file": "20-wood-tick.wav",
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
       "gain": 0.388,
-      "sound": "finger snap in a small room",
+      "sound": "made soft wood tick: a small tuned wood resonator, warmed for the lo-fi kit",
       "sources": [
-        "bp-snap-r-rr1"
+        "made"
       ],
-      "seconds": 0.563,
-      "peak_dbfs": -1.12,
+      "seconds": 0.182,
+      "peak_dbfs": -11.12,
       "loudness_lufs": -18.5
     },
     "21": {

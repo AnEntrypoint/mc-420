@@ -37,7 +37,7 @@
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
-      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+      "use": "second backbeat voice: a second snare or stick drum beside the main one"
     },
     {
       "note": 52,
@@ -139,7 +139,7 @@
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
-      "use": "percussion: tuned log drum, tambourine or snap"
+      "use": "percussion: tuned log drum, tambourine or wood"
     },
     {
       "note": 69,
@@ -212,18 +212,17 @@
       "loudness_lufs": -11.21
     },
     "3": {
-      "file": "03-clap.wav",
+      "file": "03-snare-2.wav",
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
       "gain": 0.348,
-      "sound": "two real handclaps 6 ms apart, short room",
+      "sound": "tight dry drum-machine second snare: higher and shorter than the alder snare, for off-beat answers",
       "sources": [
-        "vcsl-claps-rr1",
-        "vcsl-claps-rr3"
+        "made"
       ],
-      "seconds": 0.188,
-      "peak_dbfs": -1.07,
+      "seconds": 0.211,
+      "peak_dbfs": -5.01,
       "loudness_lufs": -12.21
     },
     "4": {

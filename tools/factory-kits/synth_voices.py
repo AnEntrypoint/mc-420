@@ -92,22 +92,6 @@ def drum_machine_snare(length_s, tone_hz=185.0, tone_decay_s=0.07, snappy_decay_
     return saturate(tone * body + snappy * (wires + 0.6 * crack), drive)
 
 
-def analog_clap(length_s, bursts=4, spacing_s=0.0105, burst_decay_s=0.0045, tail_decay_s=0.13, center_hz=1150.0, q=1.2, seed=3, room_s=0.4, room_wet=0.22):
-    n = seconds(length_s)
-    t = time_axis(n)
-    rng = np.random.default_rng(seed)
-    env = np.zeros(n)
-    for i in range(bursts - 1):
-        start = i * spacing_s * rng.uniform(0.85, 1.15)
-        env += (t >= start) * np.exp(-np.maximum(t - start, 0.0) / burst_decay_s) * rng.uniform(0.75, 1.0)
-    last = (bursts - 1) * spacing_s
-    env += (t >= last) * np.exp(-np.maximum(t - last, 0.0) / tail_decay_s)
-    source = noise(n, seed)
-    body = biquad(source, "bp", center_hz, q) * 2.2 + hp(source, 3200.0, 2) * 0.3
-    dry = saturate(body * env, 1.5)
-    return reverb(dry, room_s, 0.004, room_wet, 400.0, 9000.0, seed)
-
-
 def metallic_bank(n, scale=1.0):
     return sum(poly_blep_square(np.full(n, hz * scale), n, 0.13 * i) for i, hz in enumerate(TR808_METAL_HZ))
 

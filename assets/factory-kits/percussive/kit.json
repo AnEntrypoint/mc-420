@@ -37,7 +37,7 @@
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
-      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+      "use": "second backbeat voice: a second snare or stick drum beside the main one"
     },
     {
       "note": 52,
@@ -139,7 +139,7 @@
       "note": 68,
       "key": "G#4",
       "role": "perc-2",
-      "use": "percussion: tuned log drum, tambourine or snap"
+      "use": "percussion: tuned log drum, tambourine or wood"
     },
     {
       "note": 69,
@@ -211,18 +211,18 @@
       "loudness_lufs": -11.3
     },
     "3": {
-      "file": "03-handclap.wav",
+      "file": "03-snare-2.wav",
       "note": 51,
       "key": "D#3",
       "role": "snare-2",
       "gain": 0.451,
-      "sound": "handclap",
+      "sound": "made round second snare with a small room, lower and softer than the cajon slap",
       "sources": [
-        "fp-handclap"
+        "made"
       ],
-      "seconds": 0.222,
-      "peak_dbfs": -1.03,
-      "loudness_lufs": -14.57
+      "seconds": 0.355,
+      "peak_dbfs": -2.05,
+      "loudness_lufs": -12.3
     },
     "4": {
       "file": "04-cajon-ghost.wav",
