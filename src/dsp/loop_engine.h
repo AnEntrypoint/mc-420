@@ -178,9 +178,9 @@ private:
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;
-    void sleepWithItsEffects(int looper);
+    void sleepWithItsEffects(int looper, uint32_t others);
     bool beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped);
-    void finishAside(Looper& L, int looper, int n, const Inputs& in, float* solo, float* loopSum);
+    void finishAside(Looper& L, int looper, uint32_t bit, int n, const Inputs& in, float* solo, float* loopSum);
     void applyVolumeEffects(const Looper& L, int looper, const Inputs& in, float* solo, int n);
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     [[gnu::always_inline]] inline bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
