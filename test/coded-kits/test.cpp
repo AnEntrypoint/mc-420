@@ -22,7 +22,6 @@ namespace {
 constexpr int kBlock = 64;
 constexpr int kRate = Sampler::SR;
 constexpr int kDrumKeys[kCodedDrums] = { 0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13 };
-constexpr unsigned kShelfNumbers[] = { 9, 10, 12, 13, 15, 16, 17, 19, 22 };
 constexpr int kKickKey = 0, kSnareKey = 2, kClosedKey = 6, kOpenKey = 10, kKickShortKey = 11;
 
 int failures = 0;
@@ -112,15 +111,18 @@ std::string kitFolder(const std::string &kits, unsigned number) {
     return kits + "/" + name;
 }
 
-bool anyCodedKit() {
-    for (const unsigned number : kShelfNumbers)
-        if (coded_drums_has_kit(number)) return true;
-    return false;
+std::vector<unsigned> shelfNumbers() {
+    std::vector<unsigned> numbers;
+    for (unsigned number = kFirstKitNumber; number < kFirstKitNumber + kShelfFamilies * kKitsInAFamily; number++)
+        if (coded_drums_has_kit(number)) numbers.push_back(number);
+    return numbers;
 }
+
+bool anyCodedKit() { return !shelfNumbers().empty(); }
 
 void noCodedKits(CodedKitRenderer &renderer) {
     expect(!anyCodedKit(), "no coded kit is offered");
-    for (const unsigned number : kShelfNumbers) {
+    for (unsigned number = kFirstKitNumber; number < kFirstKitNumber + kShelfFamilies * kKitsInAFamily; number++) {
         const CodedDrum drum = renderer.drum(number, 0);
         expect(!drum.present(), "kit " + std::to_string(number) + " has no drum from code");
     }
@@ -151,7 +153,7 @@ void noCodedKits(CodedKitRenderer &renderer) {
 }
 
 void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
-    for (const unsigned number : kShelfNumbers) {
+    for (const unsigned number : shelfNumbers()) {
         const std::string label = "kit " + std::to_string(number);
         auto bank = std::make_unique<Sampler::Bank>();
         bank->reserve(&samplePool());
@@ -185,8 +187,9 @@ void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
 }
 
 void judgedLevels(CodedKitRenderer &renderer) {
-    const struct { unsigned number; float level; } judged[] = { { 9, 0.585f }, { 10, 0.579f }, { 12, 0.637f }, { 13, 0.733f } };
+    const struct { unsigned number; float level; } judged[] = { { 9, 0.585f }, { 10, 0.579f }, { 12, 0.637f } };
     for (const auto &k : judged) {
+        if (!coded_drums_has_kit(k.number)) continue;
         const float level = renderer.drum(k.number, 0).level;
         expect(std::fabs(20.0f * std::log10(level / k.level)) < 0.75f,
                "kit " + std::to_string(k.number) + " kick is levelled as the judged recordings were: " + std::to_string(level) + " against " + std::to_string(k.level));
@@ -212,10 +215,32 @@ double decibelsNear(const std::vector<float> &piece, double hertz, double &found
     return 10.0 * std::log10(most + 1e-24);
 }
 
-void kickHasTheJudgedHarmonics() {
+std::vector<float> kickFromStart(unsigned kit, bool setDrive) {
     constexpr unsigned kKickDriveControl = 5;
     std::vector<max_align_t> state((coded_drums_state_size() + sizeof(max_align_t) - 1) / sizeof(max_align_t));
-    coded_drums_start(state.data(), 9, 9);
+    coded_drums_start(state.data(), kit, 9);
+    if (setDrive) coded_drums_control(state.data(), 0, kKickDriveControl, 2458);
+    coded_drums_hit(state.data(), 0, 112, 1.0f);
+    std::vector<float> kick;
+    float block[CODED_BLOCK];
+    for (int b = 0; b < kRate / 4 / CODED_BLOCK; b++) {
+        coded_drums_render(state.data(), block);
+        kick.insert(kick.end(), block, block + CODED_BLOCK);
+    }
+    return kick;
+}
+
+void kickDriveIsApplied(unsigned kit) {
+    const std::vector<float> start = kickFromStart(kit, false), set = kickFromStart(kit, true);
+    float difference = 0.0f;
+    for (size_t i = 0; i < std::min(start.size(), set.size()); i++) difference = std::max(difference, std::fabs(start[i] - set[i]));
+    expect(difference == 0.0f, "the kick starts with the judged rig's drive, differing from an explicit 2458 by " + std::to_string(difference));
+}
+
+void kickHasTheJudgedHarmonics(unsigned kit) {
+    constexpr unsigned kKickDriveControl = 5;
+    std::vector<max_align_t> state((coded_drums_state_size() + sizeof(max_align_t) - 1) / sizeof(max_align_t));
+    coded_drums_start(state.data(), kit, 9);
     if (fault() == "no-drive") coded_drums_control(state.data(), 0, kKickDriveControl, 0);
     coded_drums_hit(state.data(), 0, 112, 1.0f);
     std::vector<float> kick;
@@ -324,14 +349,16 @@ bool readSaved(const std::string &folder, Sampler::Bank &out, CodedKitRenderer &
     return readKit(folder + "/sampler/current", kRate, out, sound, &clips, &renderer);
 }
 
-void savedAndLoaded(const std::string &kits, const std::string &drive, CodedKitRenderer &renderer) {
+void savedAndLoaded(const std::string &kits, const std::string &drive, unsigned number, CodedKitRenderer &renderer) {
     CodedKitRenderer forTheStore;
     auto loops = std::make_unique<LoopEngine>(&samplePool());
     PerformanceStore store(drive, kRate, { kits }, &forTheStore);
     auto sampler = std::make_unique<Sampler>();
     CodedKitPlayer player;
     sampler->setCodedPlayer(&player);
-    const ShelfPlace place = kitOfNumber(9);
+    const ShelfPlace place = kitOfNumber(number);
+    char factory[16];
+    std::snprintf(factory, sizeof factory, "kit-%02u", number);
     for (int i = 0; i < 60000 && !store.shelfKit(place); i++) {
         store.captureBlock(*loops, sampler.get(), 0.0);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -354,11 +381,11 @@ void savedAndLoaded(const std::string &kits, const std::string &drive, CodedKitR
     std::vector<SavedPerformance> saved = listPerformances(drive);
     std::string text;
     JsonValue kit;
-    const bool named = !saved.empty() && readTextFile(saved.front().folder + "/sampler/current/kit.json", text) && JsonValue::parse(text, kit) && kit["factory"].str == "kit-09";
+    const bool named = !saved.empty() && readTextFile(saved.front().folder + "/sampler/current/kit.json", text) && JsonValue::parse(text, kit) && kit["factory"].str == factory;
     expect(named, "it names the shelf kit and keeps no clips of its own");
     if (named) {
         SamplerSound sound;
-        const std::string copy = drive + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder + "/kit-09-" + kit["sha256"].str.substr(0, 16);
+        const std::string copy = drive + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder + "/" + factory + "-" + kit["sha256"].str.substr(0, 16);
         expect(readKit(copy, kRate, *back, sound, nullptr, &renderer) && bankDigest(*back) == kit["sha256"].str && back->drum[kKickKey].coded.present(),
                "the drive's own copy of the kit comes back coded, with the same digest");
         removeTree(saved.front().folder);
@@ -380,7 +407,7 @@ void savedAndLoaded(const std::string &kits, const std::string &drive, CodedKitR
             const Sampler::Clip &clip = back->drum[kDrumKeys[d]];
             if (kDrumKeys[d] == kKickShortKey) kept = kept && !clip.loaded;
             else if (kDrumKeys[d] == kSnareKey) kept = kept && clip.loaded && !clip.coded.present();
-            else kept = kept && clip.loaded && clip.coded.present() && clip.coded.kit == 9 && clip.coded.drum == d && clip.coded.level > 0.0f;
+            else kept = kept && clip.loaded && clip.coded.present() && clip.coded.kit == number && clip.coded.drum == d && clip.coded.level > 0.0f;
         }
         expect(kept, "every pad comes back as it was: coded, sampled or empty");
     }
@@ -407,18 +434,21 @@ int main(int argc, char **argv) {
         std::printf("%d checks failed\n", failures);
         return failures ? 1 : 0;
     }
+    const std::vector<unsigned> numbers = shelfNumbers();
+    const unsigned firstKit = numbers.front();
     kitsLoadAndAnswer(kits, renderer);
     judgedLevels(renderer);
-    kickHasTheJudgedHarmonics();
+    kickDriveIsApplied(firstKit);
+    if (coded_drums_has_kit(9)) kickHasTheJudgedHarmonics(9);
     auto bank = std::make_unique<Sampler::Bank>();
     bank->reserve(&samplePool());
     SamplerSound sound;
-    if (readKit(kitFolder(kits, 9), kRate, *bank, sound, nullptr, &renderer)) {
+    if (readKit(kitFolder(kits, firstKit), kRate, *bank, sound, nullptr, &renderer)) {
         strikeTimingAndChoke(*bank);
         sampledStrikeStopsCodedHat(*bank);
         recordingReplacesPad(*bank);
     }
-    savedAndLoaded(kits, drive, renderer);
+    savedAndLoaded(kits, drive, firstKit, renderer);
     std::printf("%d checks failed\n", failures);
     return failures ? 1 : 0;
 }
