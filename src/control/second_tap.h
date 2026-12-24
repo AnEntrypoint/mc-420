@@ -1,13 +1,15 @@
 #ifndef ALOOP_SECOND_TAP_H
 #define ALOOP_SECOND_TAP_H
 
+#include "press_times.h"
+
 namespace aloop {
 
 enum class TapTurn { First, Second, TakesTheSecondBack };
 
 class SecondTap {
 public:
-    static constexpr unsigned kWithinMs = 400;
+    static constexpr unsigned kWithinMs = pressTime(400);
 
     TapTurn press(unsigned nowMs) {
         const bool soonAfter = m_taps > 0 && nowMs - m_lastMs <= kWithinMs;
