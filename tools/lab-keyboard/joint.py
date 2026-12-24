@@ -36,7 +36,7 @@ class Joint:
     def status(self):
         for _ in range(20):
             try:
-                self.status_socket.sendto(b"status", ("127.0.0.1", self.a.status_port))
+                self.status_socket.sendto(b"status", (self.a.status_host, self.a.status_port))
                 return json.loads(self.status_socket.recv(65535))
             except (OSError, ValueError):
                 continue
@@ -333,6 +333,7 @@ class Joint:
 def main():
     ask = argparse.ArgumentParser(description="A keyboard made from docs/SMK37-LINK.md plays a real MC-420 over a link with delay, stalls and drops; both sides must agree.")
     ask.add_argument("--port", type=int, default=9402)
+    ask.add_argument("--status-host", default="127.0.0.1")
     ask.add_argument("--status-port", type=int, default=4445)
     ask.add_argument("--token-file", required=True)
     ask.add_argument("--seed", type=int, default=4242)

@@ -36,6 +36,12 @@ expect 'a stop that is cut short starts the service too' has "$T/services" 'aloo
 sh "$REMOTE" wifi_drop 1 > /dev/null
 expect 'Wi-Fi is put up again' [ "$(tail -n 1 "$T/ip")" = 'link set wlan0 up' ]
 
+CABLE_BACKUP=1 sh "$REMOTE" cable 1 > /dev/null
+expect 'the cable is put up again' [ "$(grep -c 'link set eth0 up' "$T/ip")" -ge 1 ]
+expect 'after it was down' grep -q 'link set eth0 down' "$T/ip"
+SYSRQ="$T/sysrq" sh "$REMOTE" power_cut
+expect 'a power cut is one reset without a shutdown' has "$T/sysrq" b
+
 echo 1 > "$T/usb/1-1/authorized"
 ln -s "$T/usb/1-1/1-1:1.0" "$T/sys/class/sound/card7/device"
 sh "$REMOTE" replug 2 hw:7,0 > "$T/out" &

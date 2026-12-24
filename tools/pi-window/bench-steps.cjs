@@ -4,7 +4,8 @@ const path = require('path');
 const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('../audio/borrowed-rig.cjs');
 const { record, digitalMaster } = require('../audio/scarlett-capture.cjs');
 const { openPage, hostMs } = require('../audio/portal-page.cjs');
-const { clickAt, noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
+const { clickAt, cutAt, CUT_DROP_DB, noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
+const { judgeDials, judgeUndo } = require('./loops-heard.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const HOUR_MINUTES = 60;
@@ -635,7 +636,7 @@ async function koSync(step) {
   await koWithTheFirstLoop(step);
   const out = path.join(step.out, 'take');
   const minutes = Math.max(1, KO_SYNC_MINUTES * step.cfg.timeScale);
-  const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--quiet', '--minutes=' + minutes]);
+  const take = await takeByEar(step, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--quiet', '--minutes=' + minutes]);
   if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
   if (take.code !== 0) throw new Error('the take failed: ' + take.out.trim().split('\n').pop());
   const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/ko-sync-analyze.py'), out]);
@@ -663,7 +664,7 @@ async function koStart(step) {
     if (s.midi_clock.plays) step.notMeasured('the EP-40 plays before the first loop');
     await step.wait(3000);
     const out = path.join(step.out, 'round-' + n + (lost ? '-after-' + lost + '-lost' : ''));
-    const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--first=' + n, '--quiet']);
+    const take = await takeByEar(step, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--first=' + n, '--quiet']);
     if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
     if (take.code !== 0) throw new Error('take ' + n + ' failed: ' + take.out.trim().split('\n').pop());
     const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/ko-start-analyze.py'), out]);
@@ -679,7 +680,8 @@ async function koStart(step) {
   const left = heard.map((r) => r.start_late_us / 1000 - KO_LEAD_MS);
   step.expect('Start sent after the press that ends the first loop, ms, each', left.map((v) => v.toFixed(2)).join(', '), left.every((v) => Math.abs(v) <= KO_START_LEAVES_WITHIN_MS), 'within ' + KO_START_LEAVES_WITHIN_MS);
   const hits = heard.map((r) => r.beats.find((b) => b.beat === 0)).filter(Boolean);
-  step.expect('first hit after the press, ms, each', hits.map((b) => b.late_ms).join(', '), hits.length === heard.length && hits.every((b) => b.late_ms <= KO_FIRST_HIT_MOST_MS), 'at most ' + KO_FIRST_HIT_MOST_MS + ' (28 to 59 in 7aeca76a)');
+  if (step.heardThroughTheDigitalOutput) step.note('first hit after the press, ms, each: not judged, the delay of the digital output to this computer is not known', hits.map((b) => b.late_ms).join(', '));
+  else step.expect('first hit after the press, ms, each', hits.map((b) => b.late_ms).join(', '), hits.length === heard.length && hits.every((b) => b.late_ms <= KO_FIRST_HIT_MOST_MS), 'at most ' + KO_FIRST_HIT_MOST_MS + ' (28 to 59 in 7aeca76a)');
   step.note('how alike the first hit is to the same hit one loop later, each', hits.map((b) => b.like_itself).join(', '));
   const from = heard.map((r) => r.on_the_grid_from_beat);
   step.expect('on the grid from beat, each', from.join(', '), from.every((beat) => beat !== null && beat <= KO_ON_THE_GRID_FROM_BEAT), 'at most ' + KO_ON_THE_GRID_FROM_BEAT);
@@ -787,6 +789,8 @@ async function clearHeard(step, rig) {
   const heard = clickAt(out, at, HEARD_BEFORE_THE_CLEAR_MS, HEARD_AFTER_THE_CLEAR_MS);
   if (!heard) { step.note('CLEAR ALL by sound', 'NOT MEASURED: nothing was recorded before it'); return; }
   step.expect('sharpest bend of the sound at CLEAR ALL against the 3 s before, dB', Number(heard.louderDb.toFixed(1)), heard.louderDb < A_CLICK_IS_LOUDER_BY_DB, 'less than ' + A_CLICK_IS_LOUDER_BY_DB);
+  const cut = cutAt(out, at, HEARD_BEFORE_THE_CLEAR_MS - 100, HEARD_AFTER_THE_CLEAR_MS);
+  if (cut) step.expect('the loudest fall of the sound within 1 ms at CLEAR ALL, dB', Number(cut.dropDb.toFixed(1)), cut.dropDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
 }
 
 async function fullLoad(step) {
@@ -814,6 +818,70 @@ async function fullLoad(step) {
   step.note('voices shed', after.synth.shed - before.synth.shed);
   for (const [what, key, digits] of HEAT_ROWS) { const v = phase.values(key); step.note(what + ', median, worst', v.length ? quantile(v, 0.5).toFixed(digits) + ', ' + quantile(v, /clock/.test(what) ? 0 : 1).toFixed(digits) : 'NOT MEASURED'); }
   await clearHeard(step, rig);
+}
+
+async function takeByEar(step, args) {
+  const take = await step.command(process.execPath, args);
+  if (!/no Scarlett capture node/.test(take.out)) return take;
+  step.heardThroughTheDigitalOutput = true;
+  step.note('recorded from', 'the digital output of the MC-420, not the Scarlett, which is not on this computer: its analog outputs are not checked');
+  return step.command(process.execPath, [...args, '--source=digital']);
+}
+
+async function loopsByEar(step, mode, judge) {
+  const out = path.join(step.out, 'take');
+  const args = [path.join(REPO, 'tools/audio/loops-take.cjs'), '--mode=' + mode, '--host=' + step.cfg.host, '--out=' + out];
+  const take = await takeByEar(step, args);
+  if (/pw-cli|digital master does not reach/.test(take.out)) step.notMeasured('neither the Scarlett nor the digital output of the MC-420 reaches this computer');
+  if (take.code !== 0) throw new Error('the take failed: ' + (take.out.match(/STOPPED: [^\n]*/) || [take.out.trim().split('\n').pop()])[0]);
+  const said = judge(out);
+  if (said.verdict !== 'MEASURED') step.notMeasured(said.why);
+  for (const [what, more] of [['new xruns', said.flat.xruns], ['silent USB gaps', said.flat.gaps], ['late synth blocks', said.flat.late]]) step.expect(what, more, more === 0, 0);
+  step.expect('loops left after CLEAR ALL', said.contentAfterClear, said.contentAfterClear === 0, 0);
+  return said;
+}
+
+async function loopDials(step) {
+  const said = await loopsByEar(step, 'dials', judgeDials);
+  const kinds = new Map();
+  for (const row of said.rows) {
+    const key = row.dial + ', ' + row.what.replace(/, stroke \d/, '');
+    kinds.set(key, [...(kinds.get(key) || []), row]);
+  }
+  for (const [key, rows] of kinds) {
+    const wrong = rows.filter((r) => !r.good);
+    step.expect(key + ', from and to', Math.min(...rows.map((r) => r.value)) + ', ' + Math.max(...rows.map((r) => r.value)) + (wrong.length ? ', wrong on loops ' + [...new Set(wrong.map((r) => r.loop))].join(' ') : ''), !wrong.length, 'on each of ' + new Set(rows.map((r) => r.loop)).size + ' loops');
+  }
+  if (said.clearDb === null) step.note('CLEAR ALL by sound', 'NOT MEASURED');
+  else step.expect('sharpest bend of the sound at CLEAR ALL against the 3 s before, dB', said.clearDb, said.clearDb < A_CLICK_IS_LOUDER_BY_DB, 'less than ' + A_CLICK_IS_LOUDER_BY_DB);
+  if (said.cutDb !== null) step.expect('the loudest fall of the sound within 1 ms at CLEAR ALL, dB', said.cutDb, said.cutDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
+}
+
+async function loopUndo(step) {
+  const said = await loopsByEar(step, 'undo', judgeUndo);
+  for (const row of said.rows) step.expect('round ' + row.round + (row.top ? ' after FROM THE TOP: ' : ': ') + row.what, row.value, row.good, 'in its place, as loud, no click');
+}
+
+const LAB_PORT = 9402;
+
+async function smkLink(step) {
+  const tokenFile = path.join(step.out, 'token');
+  step.onEnd(async () => {
+    fs.rmSync(tokenFile, { force: true });
+    await step.ask('lab_door', ['shut']);
+  });
+  await step.ask('lab_door', ['open']);
+  fs.writeFileSync(tokenFile, String(await step.run.shell.token()), { mode: 0o600 });
+  const door = await step.guarded(step.run.shell.tunnel(LAB_PORT));
+  step.onEnd(() => door.close());
+  const played = await step.command('python3', [path.join(REPO, 'tools/lab-keyboard/joint.py'), '--port', String(door.port), '--status-host', step.cfg.host, '--token-file', tokenFile]);
+  const lines = played.out.split('\n');
+  const wrong = lines.filter((l) => l.startsWith('FAIL ')).map((l) => l.slice(5));
+  const right = lines.filter((l) => l.startsWith('ok ')).length;
+  for (const what of wrong) step.expect(what.slice(0, 160), 'wrong', false, 'both sides agree');
+  for (const line of lines.filter((l) => /press to light|a loop's place/.test(l))) step.note('emulated keyboard', line.trim());
+  step.expect('what the keyboard shows and the MC-420 does agree, checks', right + ' right, ' + wrong.length + ' wrong', played.code === 0 && right > 0 && !wrong.length, 'all of them');
+  await step.ask('base_again', []);
 }
 
 async function lateBlocks(step) {
@@ -868,20 +936,58 @@ async function replug(step) {
   step.note('ALSA round trip, frames, before and after', before.alsa_roundtrip_samples + ', ' + after.alsa_roundtrip_samples);
 }
 
+async function comesBack(step, asked) {
+  let now = null;
+  let went = false;
+  while (!(now && now.sample_clock.audio_samples / 48 < hostMs() - asked)) {
+    if (hostMs() - asked > (went ? 180000 : 30000)) throw new Error(went ? 'the MC-420 did not come back in 180 s' : 'the MC-420 did not restart');
+    now = await step.status();
+    went = went || !now;
+    await step.wait(100);
+  }
+  return (hostMs() - asked) / 1000;
+}
+
+const CABLE_OUT_SECONDS = 10;
+const A_START_GIVES = (s) => JSON.stringify([s.input_recordable, s.input_levels, s.synth.engaged, s.loopers.content]);
+
+async function cableOut(step) {
+  const before = await step.answers();
+  const pid = (await step.ask('identity')).pid;
+  const out = Math.max(1, Math.round(step.seconds(CABLE_OUT_SECONDS) / 1000));
+  const pulled = hostMs();
+  await step.guarded(step.run.shell.start('cable', [out]));
+  await step.wait((out + 3) * 1000);
+  step.run.shell.close();
+  const after = await step.answers();
+  const share = (after.sample_clock.audio_samples - before.sample_clock.audio_samples) / 48 / (hostMs() - pulled);
+  step.expect('sound played while the cable was out and after, share of the time', Number(share.toFixed(2)), share > 0.95 && share < 1.05, '1 within 0.05');
+  for (const [what, more] of [['new xruns', after.xruns - before.xruns], ['stream reopens', after.audio_device.stall_reopens - before.audio_device.stall_reopens]]) step.expect(what, more, more === 0, 0);
+  const pidNow = (await step.ask('identity')).pid;
+  step.expect('same aloop', pidNow, pidNow === pid, pid);
+}
+
+async function powerCut(step) {
+  const before = A_START_GIVES(await step.answers());
+  const asked = hostMs();
+  await step.guarded(step.run.shell.start('power_cut', []));
+  const back = await comesBack(step, asked);
+  step.expect('sound back by itself, s after the reset', Number(back.toFixed(1)), back <= 60, 'at most 60');
+  step.run.shell.close();
+  await step.wait(step.seconds(20));
+  await step.guarded(step.run.refreshToken());
+  const { said, s } = await identity(step);
+  judgeStart(step, said);
+  step.expect('capture xruns since the start', s.xruns_capture, s.xruns_capture === 0, 0);
+  step.expect('inputs, levels, synth and loops as after the start before', A_START_GIVES(s), A_START_GIVES(s) === before, before);
+}
+
 async function boots(step) {
   for (let n = 1; n <= step.cfg.boots; n++) {
     const asked = hostMs();
     const sent = await step.command(process.execPath, [path.join(REPO, 'image/aloop-reboot.js'), '--host', step.cfg.host], { PI_TOKEN: step.run.token });
     if (sent.code !== 0) throw new Error('the restart could not be sent');
-    let now = null;
-    let went = false;
-    while (!(now && now.sample_clock.audio_samples / 48 < hostMs() - asked)) {
-      if (hostMs() - asked > (went ? 180000 : 30000)) throw new Error(went ? 'the MC-420 did not come back in 180 s' : 'the MC-420 did not restart');
-      now = await step.status();
-      went = went || !now;
-      await step.wait(100);
-    }
-    const back = (hostMs() - asked) / 1000;
+    const back = await comesBack(step, asked);
     step.expect('boot ' + n + ': sound back, s after the request', Number(back.toFixed(1)), back <= 60, 'at most 60');
     step.run.shell.close();
     await step.wait(step.seconds(20));
@@ -916,6 +1022,8 @@ const STEPS = [
   step('trip-after', 19, 'play', 1, 'From a synth key to its sound after the hour', tripAfter),
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
   step('full-load', 50, 'play', 20, 'Every loop under a volume effect, every station part and eight-note chords for ten minutes, then CLEAR ALL by sound', fullLoad, { onlyAsked: true }),
+  step('loop-dials', 51, 'play', 8, 'The seven dials of a held loop on twenty loops, for the whole loop and as moves that repeat, by sound', loopDials, { onlyAsked: true }),
+  step('loop-undo', 51, 'play', 4, 'A long loop over a short one is erased and undone and is back in its place, with and without FROM THE TOP, by sound', loopUndo, { onlyAsked: true }),
   step('input-level', 46, 'play', 1, 'Input 2 at -12 and -6 dB while the EP-40 plays, and back to 0 dB', inputLevel),
   step('sender-lost', 47, 'play', 1, 'A sender whose link is lost while it holds STOP ALL lets go', senderLost),
   step('ko-start', 44, 'aloop', 3, 'How soon the EP-40 is in at the press that ends a first loop, at a quarter of its level', koStart, { silent: '1 s, four times', onlyAsked: true }),
@@ -925,6 +1033,9 @@ const STEPS = [
   step('start-depth', 49, 'aloop', 3, 'Five starts of aloop land at the same depth', startDepth, { silent: '1 s, five times', onlyAsked: true }),
   step('replug', 19, 'aloop', 1, 'The sound card is switched off for 3 s and comes back', replug, { silent: '5 s' }),
   step('service-stop', 15, 'aloop', 1, 'rc-service aloop stop for 18 s resets nothing and empties the pool', serviceStop, { silent: '20 s' }),
+  step('smk-link', 60, 'aloop', 8, 'An emulated SMK-420 plays takes, mutes, erases and random gestures over its link, loses it, and both sides agree', smkLink, { onlyAsked: true }),
+  step('cable-out', 60, 'play', 1, 'The network cable is pulled for 10 s while the sound runs', cableOut, { onlyAsked: true }),
+  step('power-cut', 60, 'board', 2, 'The board is reset without a shutdown and comes back by itself as the same instrument', powerCut, { silent: '45 s', onlyAsked: true }),
   step('boot', 18, 'board', 2, 'The board restarts: times, root, no xrun at the start', boots, { silent: '45 s each', minutes: (cfg) => 2 * cfg.boots, limit: (cfg) => 5 * cfg.boots + 1 }),
 ];
 

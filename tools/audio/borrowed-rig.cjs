@@ -17,6 +17,9 @@ const LOOPS_IN_A_ROW = 4;
 const PADS_IN_A_ROW = 8;
 const loopPad = (loop) => FIRST_LOOP_PAD + Math.floor(loop / LOOPS_IN_A_ROW) * PADS_IN_A_ROW + loop % LOOPS_IN_A_ROW;
 const AUTOMATION_PAD = 7;
+const METRONOME_PAD = 15;
+const DUB_BUTTON = 67;
+const CLEAR_ALL_BUTTON = 0x5b;
 const ERASE_HOLD_MS = pressTimes.kLoopEraseMs + 300;
 const LOOK_EVERY_MS = 50;
 const FRESH_FRAME_MS = 250;
@@ -260,11 +263,40 @@ class BorrowedRig {
     for (const pad of held.reverse()) { this.send([0x80, pad, 0]); await sleep(40); }
   }
 
+  async holdLoops(loops, work) {
+    const pads = loops.map(loopPad);
+    for (const pad of pads) { this.send([0x90, pad, 127]); await sleep(20); }
+    await work((dial, v) => this.send([0xb0, DIAL_CCS[dial], v]));
+    for (const pad of pads.reverse()) { this.send([0x80, pad, 0]); await sleep(20); }
+  }
+
+  setLoops(loops, dial, v) {
+    return this.holdLoops(loops, async (turn) => {
+      this.send([0x90, SHIFT, 127]);
+      await sleep(80);
+      for (const value of [1, 0, v]) turn(dial, value);
+      await sleep(80);
+      this.send([0x80, SHIFT, 0]);
+      await sleep(40);
+    });
+  }
+
+  async eraseLoop(loop) { await this.press(loopPad(loop), ERASE_HOLD_MS); }
+  async undo() { await this.shifted(CLEAR_ALL_BUTTON); }
+
+  async fromTheTop() {
+    this.send([0x90, DUB_BUTTON, 127]);
+    await sleep(150);
+    await this.press(METRONOME_PAD);
+    await sleep(100);
+    this.send([0x80, DUB_BUTTON, 0]);
+  }
+
   async clearOwn() {
     const own = new Set(ownLoops(readJournal(this.journalPath())));
     const others = loopsInUse(await status(this.host)).filter((l) => !own.has(l));
     if (others.length) throw new Error('loops that are not ours: no clear-all');
-    await this.press(0x5b);
+    await this.press(CLEAR_ALL_BUTTON);
   }
 
   journalPath() { return fs.readlinkSync('/proc/self/fd/' + this.journal); }

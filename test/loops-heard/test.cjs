@@ -1,0 +1,107 @@
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { judgeDials, judgeUndo } = require('../../tools/pi-window/loops-heard.cjs');
+const { noteHz } = require('../../tools/pi-window/bench-sound.cjs');
+
+const RATE = 48000, ORIGIN = 1.7e12, P = 4000.4, PATH_MS = 11;
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'loops-heard-'));
+let failures = 0;
+const expect = (what, good, said) => { console.log((good ? 'ok   ' : 'FAIL ') + what + (good ? '' : ': ' + JSON.stringify(said))); if (!good) failures++; };
+
+function written(name, plan, seconds, draw, meta = {}) {
+  const dir = path.join(folder, name), sound = new Float64Array(seconds * RATE);
+  fs.mkdirSync(dir);
+  const tone = (atMs, hz, level, ms, falls = 0) => {
+    const begin = Math.round((atMs + PATH_MS) * RATE / 1000), n = Math.round(ms * RATE / 1000);
+    for (let i = 0; i < n; i++) if (begin + i >= 0 && begin + i < sound.length) sound[begin + i] += level * Math.min(1, i / 200, (n - i) / 400) * Math.exp(-falls * i / n) * Math.sin(2 * Math.PI * hz * i / RATE);
+  };
+  draw(tone, sound);
+  const bytes = Buffer.alloc(44 + sound.length * 8);
+  bytes.writeUInt32LE(RATE, 24);
+  let dither = 1;
+  sound.forEach((v, i) => { dither = (dither * 16807) % 2147483647; bytes.writeInt32LE(Math.round((v + (dither / 2147483647 - 0.5) * 2e-5) * 2 ** 31), 44 + i * 8); });
+  fs.writeFileSync(path.join(dir, 'cap.wav'), bytes);
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ captureClock: [{ origin: ORIGIN }], overruns: 0, ...meta }));
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ ...plan, periodMs: P }));
+  return dir;
+}
+
+const DIALS = ['FILTER', 'DELAY', 'REVERB', 'PITCH', 'DECAY', 'DRIVE', 'START'];
+const MOVING = ['FILTER', 'PITCH', 'DECAY', 'DRIVE', 'START'];
+const groups = (names) => names.map((name, n) => ({ name, loops: Array.from({ length: 20 }, (_, l) => l).filter((l) => l % names.length === n) }));
+const loops = Array.from({ length: 20 }, (_, loop) => ({ loop, lengthMs: P, notes: [0, 2000].map((half) => ({ note: 60 + 2 * loop, at: half + 100 + (loop * 9 % 20) * 50 })) }));
+
+function dialsTake(name, { noEffect = null, forgets = false, meta } = {}) {
+  const passes = { rest: 4, 'whole loop': 4, 'back at rest': 4, moves: 6, 'moves later': 6 };
+  let pass = 1;
+  const stages = Object.entries(passes).map(([stageName, n]) => { const s = { name: stageName, from: ORIGIN + pass * P, passes: n, xruns: 0, gaps: 0, late: 0, core: [], groups: groups(/moves/.test(stageName) ? MOVING : DIALS) }; s.pass = pass; pass += n + 1; return s; });
+  const plan = { loops, stages, clearedAt: ORIGIN + (pass + 0.1) * P, contentAfterClear: 0 };
+  return written(name, plan, Math.ceil((pass + 1) * P / 1000), (tone) => {
+    for (const s of stages) for (let p = 0; p < s.passes; p++) for (const { loop, notes } of loops) for (const [stroke, { note, at }] of notes.entries()) {
+      const dial = s.groups.find((g) => g.loops.includes(loop)).name;
+      const turned = s.name === 'whole loop' ? dial !== noEffect : /moves/.test(s.name) && stroke === 1 && !(forgets && loop === 7 && s.name === 'moves later');
+      const is = (d) => turned && dial === d, moves = /moves/.test(s.name);
+      const hz = noteHz(note) * (is('PITCH') ? 2 : 1), when = (s.pass + p) * P + at + (is('START') ? P / 4 : 0);
+      if (is('START') && moves) continue;
+      tone(when, hz, is('FILTER') ? 0.002 : 0.01, 250, is('DECAY') ? 4 : 0);
+      tone(when, 3 * hz, is('DRIVE') ? 0.004 : 0.0008, 250);
+      if (is('DELAY') || is('REVERB')) tone(when + 260, hz, 0.003, 1500, 2);
+    }
+  }, meta);
+}
+
+function undoTake(name, offMs = 0, ticks = false) {
+  const short = { loop: 0, lengthMs: P / 4, notes: [{ note: 50, at: 80 }] };
+  const long = { loop: 1, lengthMs: P, notes: [{ note: 63, at: 350 }, { note: 70, at: 1850 }, { note: 77, at: 2600 }] };
+  const before = { part: 'before', round: 0, top: false, from: ORIGIN + P, passes: 3, erasedAt: ORIGIN + 4.05 * P, xruns: 0, gaps: 0, late: 0 };
+  const after = { part: 'after', round: 0, top: false, from: ORIGIN + 8 * P, passes: 3, undoneAt: ORIGIN + 7.9 * P, xruns: 0, gaps: 0, late: 0 };
+  const plan = { loops: [short, long], stages: [before, { part: 'gone', round: 0, content: 1 }, after], contentAfterClear: 0 };
+  return written(name, plan, 46, (tone, sound) => {
+    if (ticks) sound[Math.round((after.undoneAt - ORIGIN + 200) * RATE / 1000)] += 0.05;
+    for (let k = 0; k < 44; k++) tone(k * P / 4 + 80, noteHz(50), 0.01, 250);
+    for (const p of [1, 2, 3, 8, 9, 10]) for (const { note, at } of long.notes) tone(p * P + at + (p > 4 ? offMs : 0), noteHz(note), 0.01, 250);
+  });
+}
+
+const good = judgeDials(dialsTake('good'));
+expect('seven dials on twenty loops and moves that repeat are heard', good.verdict === 'MEASURED' && good.rows.length === 118 && good.rows.every((r) => r.good), good.rows ? good.rows.filter((r) => !r.good).slice(0, 8).concat(good.rows.length) : good);
+for (const dial of DIALS) {
+  const read = judgeDials(dialsTake('without-' + dial, { noEffect: dial }));
+  const wrong = (read.rows || []).filter((r) => !r.good);
+  expect('a ' + dial + ' without effect is found, and only that', wrong.length > 0 && wrong.every((r) => r.dial === dial && /whole loop/.test(r.what)), wrong.slice(0, 5));
+}
+const forgot = (judgeDials(dialsTake('forgets', { forgets: true })).rows || []).filter((r) => !r.good);
+expect('one loop that loses its move is found', forgot.length > 0 && forgot.every((r) => r.loop === 8), forgot);
+expect('a recording that lost audio is not measured', judgeDials(dialsTake('lost', { meta: { overruns: 1 } })).verdict === 'NOT_MEASURED');
+const back = judgeUndo(undoTake('undo'));
+expect('a long loop that comes back in its place is heard so', back.rows.every((r) => r.good), back.rows);
+const ticked = judgeUndo(undoTake('undo-tick', 0, true)).rows.filter((r) => !r.good);
+expect('a click at the undo is found, and only that', ticked.length === 1 && /at the undo/.test(ticked[0].what), ticked);
+for (const off of [6, -P / 4, P / 2]) {
+  const wrong = judgeUndo(undoTake('undo-' + Math.round(off), off)).rows.filter((r) => !r.good && /place|stayed/.test(r.what));
+  expect('a long loop ' + Math.round(off) + ' ms from its place is found', wrong.length === 1 && Math.abs(wrong[0].value - off) < 3, wrong);
+}
+const { cutAt, CUT_DROP_DB } = require('../../tools/pi-window/bench-sound.cjs');
+const clearAt = ORIGIN + 3 * P;
+function steadyTake(name, cutMs) {
+  const plan = { loops: [], stages: [], clearedAt: clearAt, periodMs: P };
+  const dir = written(name, plan, 16, (tone) => { for (let k = 0; k < 80; k++) tone(k * 200, 220 + k * 7, 0.2, 200); });
+  if (cutMs !== undefined) {
+    const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
+    const at = 44 + Math.round((clearAt + cutMs - ORIGIN) * RATE / 1000) * 8;
+    for (let i = 0; i < 240; i++) { bytes.writeInt32LE(0, at + i * 8); bytes.writeInt32LE(0, at + i * 8 + 4); }
+    fs.writeFileSync(path.join(dir, 'cap.wav'), bytes);
+  }
+  return dir;
+}
+const meta = { capStart: ORIGIN, captureClock: [{ origin: ORIGIN, t: ORIGIN }] };
+const plainCut = cutAt(steadyTake('clear-plain'), clearAt, 2900, 1000);
+const plantedCut = cutAt(steadyTake('clear-planted', 100), clearAt, 2900, 1000);
+expect('a clear of a sounding take is not a cut to silence', plainCut && plainCut.dropDb > CUT_DROP_DB, plainCut);
+expect('a planted cut to silence at the clear is found', plantedCut && plantedCut.dropDb < CUT_DROP_DB, plantedCut);
+
+fs.rmSync(folder, { recursive: true, force: true });
+console.log(failures ? 'FAIL' : 'PASS');
+process.exit(failures ? 1 : 0);
