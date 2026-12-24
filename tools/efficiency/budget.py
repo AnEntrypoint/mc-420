@@ -15,6 +15,7 @@ BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 DRUM_MACHINE_SOURCE = 'src/dsp/coded_drum_machine.c'
 STAGE_BLOCKS = 750
+PASSED_KITS_SOURCE = 'src/dsp/coded_drums/passed.h'
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls', 'turning')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
                    ('cut', ('idle', 'controls')))
@@ -70,6 +71,15 @@ def compile_database(out):
     run(['cmake', '-S', 'src', '-B', cmake, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
          '-DFETCHCONTENT_FULLY_DISCONNECTED=ON', '-DFETCHCONTENT_SOURCE_DIR_ABLETONLINK=' + absent_link])
     return os.path.join(cmake, 'compile_commands.json')
+
+
+def passed_shelf_kits():
+    try:
+        text = open(os.path.join(ROOT, PASSED_KITS_SOURCE)).read()
+    except OSError:
+        return 0
+    found = re.search(r'SND_PASSED_KITS\s*=\s*(\d+)', text)
+    return int(found.group(1)) if found else 0
 
 
 def compiled_drum_machine(database, bin_dir):
@@ -272,6 +282,8 @@ def count_jobs(inputs, bin_dir):
             command = [os.path.join(bin_dir, 'stages'), stage, scenario, str(STAGE_BLOCKS)]
             jobs.append((name, lambda out, s=name, c=command: collected(out, s, STAGE_BLOCKS, c)))
     for scene in ('drums', 'coded', 'keys', 'grains'):
+        if scene == 'coded' and passed_shelf_kits() == 0:
+            continue
         name = 'sampler/' + scene
         command = [os.path.join(bin_dir, 'sampler-coded' if scene == 'coded' else 'sampler'), scene, str(SAMPLER_BLOCKS)]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
