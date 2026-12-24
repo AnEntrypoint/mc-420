@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { coverage, functions } from '../../tools/proofs/functions.mjs';
+import { coverage, functions, plants } from '../../tools/proofs/functions.mjs';
+import { standingResults } from '../../tools/proofs/standing.mjs';
 import { resultsOf, sheetOf } from '../../tools/proofs/sheet-of.mjs';
 import { countsOf, emptyHistory, faultsOf, judge, mayBeGiven, remember, rowsOf } from '../../docs/proofs/sheet.mjs';
 
+const realNow = { cmake: readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8'), treeOf: () => 'same' };
 let failures = 0;
 const check = (name, good) => { console.log((good ? 'ok   ' : 'FAIL ') + name); if (!good) failures++; };
 const good = { name: 'a', result: 'passed', fault: 'caught', at: '2026-12-24T01:00:00Z' };
@@ -27,7 +29,7 @@ check('a package may be given only when everything that is on is proven', !mayBe
 check('every function is counted once', Object.values(countsOf(rows)).reduce((a, b) => a + b) === rows.length);
 check('a whole sheet is taken and a broken one is named', faultsOf(first).length === 0 && faultsOf({}).length === 5 && faultsOf(sheet(4, [fn('a', 'proven'), fn('a', 'maybe', [{ name: 'x', result: 'ok', fault: 'none' }])])).length === 3);
 const xml = (name, status, out = '') => '<testcase name="' + name + '" status="' + status + '"><system-out>' + out + '</system-out></testcase>';
-const made = (rows, junit) => Object.fromEntries(sheetOf({ functions: [{ id: 'a/1', group: 'G', name: 'one' }, { id: 'b', group: 'G', name: 'two' }], coverage: rows.map(([covers, check, fault]) => ({ covers, check, fault })), results: resultsOf(junit), commit: 'c', run: 'r', made: 'm', packages: [] }).functions.map((f) => [f.id, f.state + (f.played ? '+' : '')]));
+const made = (rows, junit, plants = []) => Object.fromEntries(sheetOf({ functions: [{ id: 'a/1', group: 'G', name: 'one' }, { id: 'b', group: 'G', name: 'two' }], coverage: rows.map(([covers, check, fault]) => ({ covers, check, fault })), plants, results: resultsOf(junit), commit: 'c', run: 'r', made: 'm', packages: [] }).functions.map((f) => [f.id, f.state + (f.played ? '+' : '')]));
 const one = [['a/*', "it's", 'its fault']];
 check('a check with its control proves a function, a function without one stays not known', JSON.stringify(made(one, xml('it&apos;s', 'run') + xml('its fault', 'run'))) === '{"a/1":"proven+","b":"unknown"}');
 check('a failed check, a failed control and a check that did not run are told apart', made(one, xml('it&apos;s', 'fail') + xml('its fault', 'run'))['a/1'] === 'wrong' && made(one, xml('it&apos;s', 'run') + xml('its fault', 'fail'))['a/1'] === 'unknown+' && made(one, xml('it&apos;s', 'notrun') + xml('its fault', 'run'))['a/1'] === 'unknown' && made(one, '')['a/1'] === 'unknown');
@@ -35,9 +37,22 @@ check('a check failed in one lane stays failed', made(one, xml('it&apos;s', 'fai
 const planted = (fault, out) => made([['b', 'p', fault]], xml('p', 'run', out)).b;
 check('planted faults are read from what the check itself prints, for the named rule alone', planted('itself:x', 'PASS planted for x\nFAIL planted for y') === 'proven+' && planted('itself:y', 'PASS planted for x\nFAIL planted for y') === 'unknown+' && planted('itself:z', 'PASS planted for x') === 'unknown+' && planted('itself:x', '') === 'unknown+' && planted('-', 'PASS planted for x') === 'unknown+');
 check('one check that never was red keeps the whole function not known', made([...one, ['a/*', 'other', '-']], xml('it&apos;s', 'run') + xml('its fault', 'run') + xml('other', 'run'))['a/1'] === 'unknown+');
+check('a check skipped in one lane and passed in another has passed, in either order', ['notrun run', 'run notrun'].every((lanes) => made(one, lanes.split(' ').map((s) => xml('it&apos;s', s)).join('') + xml('its fault', 'run'))['a/1'] === 'proven+'));
+const plant = { id: 'b', rule: 'r', check: 'p', edits: [], expect: 'x' }, sown = (junit, plants, fault = '-') => made([['b', 'p', fault]], xml('p', 'run') + junit, plants).b;
+check('a planted fault proves its own function and check, every plant of a line is needed, and a missed one counts', sown(xml('planted: r', 'run'), [plant]) === 'proven+' && sown('', [plant]) === 'unknown+' && sown(xml('planted: r', 'fail'), [plant]) === 'unknown+' && sown(xml('planted: r', 'run'), [{ ...plant, id: 'a/*' }]) === 'unknown+' && sown(xml('planted: r', 'run'), [plant, { ...plant, rule: 's' }]) === 'unknown+' && sown(xml('planted: r', 'run') + xml('own', 'fail'), [plant], 'own') === 'unknown+');
+const lists = '  aloop_cxx(prog "-O2 test/one/test.cpp")\n  aloop_check("p" "\\"$<TARGET_FILE:prog>\\"" NEEDS traces)\n  aloop_check("t" [==[\nsh tools/two/run.sh\n]==] SETUP traces)\n  aloop_check("q" "sh test/other/run.sh")\n';
+const at = (trees = {}, cmake = lists) => ({ cmake, treeOf: (folder) => trees[folder] ?? 'same' }), ran = (more = {}) => ({ commit: 'c1', plants: [plant], at: at(), results: [{ name: 'planted: r', result: 'passed' }], ...more });
+const stands = (runs, now = at(), plants = [plant]) => standingResults(plants, now, runs).map((r) => r.result + r.commit).join();
+check('a planted result stands while its plant and its check are the same', stands([ran()]) === 'passedc1' && stands([ran()], at({ 'test/other': 'new' })) === 'passedc1');
+check('it falls when the plant, the check, its program or what it needs has changed', [stands([ran()], at(), [{ ...plant, expect: 'y' }]), stands([ran()], at({ 'test/one': 'new' })), stands([ran()], at({ 'tools/two': 'new' })), stands([ran()], at({}, lists.replace('-O2', '-O3'))), stands([ran()], at({}, ''))].every((s) => s === ''));
+check('the newest standing result counts, also when it was missed', stands([ran({ commit: 'c2', results: [{ name: 'planted: r', result: 'failed' }] }), ran()]) === 'failedc2' && stands([ran({ commit: 'c2', at: at({ 'test/one': 'old' }) }), ran()]) === 'passedc1');
+const lineless = plants.filter((p) => !coverage.some((c) => c.covers === p.id && c.check === p.check));
+check('every planted fault belongs to a line of the table' + (lineless.length ? ': ' + lineless.map((p) => p.rule).join('; ') : ''), lineless.length === 0);
+const stampless = plants.filter((p) => !standingResults([p], realNow, [{ commit: 'c', plants: [p], at: realNow, results: [{ name: 'planted: ' + p.rule, result: 'passed' }] }]).length);
+check('every planted check is found with the folders it is made of' + (stampless.length ? ': ' + stampless.map((p) => p.check).join('; ') : ''), stampless.length === 0);
 const refused = (row) => { try { made([row], ''); return false; } catch { return true; } };
 check('a line for a function that does not exist, or an itself without its rule, stops the sheet', refused(['nobody', 'x', '-']) && refused(['b', 'x', 'itself']) && refused(['b', 'x', 'itself:']) && !refused(['b', 'x', 'itself:rule']));
-const cmake = readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8').replaceAll('\\"', '"'), named = (name) => cmake.includes('"' + name + '"') || cmake.includes('"' + name.replace(/ \[[^\]]*\]$/, ' ['));
+const cmake = readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8').replaceAll('\\"', '"'), linkLost = readFileSync(new URL('../portal/link-lost.sh', import.meta.url), 'utf8'), named = (name) => (name.startsWith('planted: ') ? linkLost.includes('"' + name + '"') : false) || cmake.includes('"' + name + '"') || cmake.includes('"' + name.replace(/ \[[^\]]*\]$/, ' ['));
 const unnamed = [...new Set(coverage.flatMap((c) => [c.check, ...(c.fault === '-' || c.fault.startsWith('itself') ? [] : [c.fault])]))].filter((name) => !named(name));
 check('every check the table names is one of the host checks' + (unnamed.length ? ': ' + unnamed.join('; ') : ''), unnamed.length === 0);
 check('every function has an id of its own', new Set(functions.map((f) => f.id)).size === functions.length && faultsOf(sheetOf({ functions, coverage, results: [], commit: 'c', run: 'r', made: 'm', packages: [] })).length === 0);

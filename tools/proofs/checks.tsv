@@ -40,6 +40,6 @@ plug/bluetooth	BLE-MIDI packets, the de-jitter timeline, the GATT client and pai
 plug/smk	The SMK-37's link: the recorded conversation, its traffic counted, times to a light and to the screen, a stock keyboard gets nothing, with a negative control	-
 plug/hanging	Repeated note-ons and stray note-offs are dropped per source, and a closed source releases what it held	-
 net/portal	The portal server speaks its protocol against a simulated instrument	-
-net/lost	A browser whose link is lost lets go of what it holds	-
+net/lost	A browser whose link is lost lets go of what it holds	planted: a server that waits too long for a lost browser
 net/wifi	Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down	-
 net/token	tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes, never blocks the MIDI loop, and a long silent hold is kept	-

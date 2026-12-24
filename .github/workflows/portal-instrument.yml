@@ -45,7 +45,14 @@ jobs:
           run-id: ${{ inputs.artifact-run || github.run_id }}
           github-token: ${{ inputs.artifact-run && github.token || '' }}
       - name: A browser whose link is lost lets go of what it holds
-        run: sh test/portal/link-lost.sh "$RUNNER_TEMP/link-lost"
+        run: sh test/portal/link-lost.sh "$RUNNER_TEMP/link-lost" "$RUNNER_TEMP/link-lost.junit.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-tests-link-lost
+          path: ${{ runner.temp }}/link-lost.junit.xml
+          retention-days: 14
+          if-no-files-found: warn
       - name: Press, turn, hold and pair through the portal
         run: sh test/portal/instrument.sh "$(find dl -type f -name aloop | head -1)" "$RUNNER_TEMP/portal"
 

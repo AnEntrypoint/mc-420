@@ -541,7 +541,7 @@ jobs:
       packages: write
 
   proofs:
-    needs: [plan, host-tests]
+    needs: [plan, host-tests, portal-instrument]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -559,6 +559,12 @@ jobs:
         with:
           name: aloop-aarch64-musl
           path: proofs-from/aloop
+
+      - name: Take the newest results of the planted faults whose checks are still the same
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/proofs/fetch-planted.mjs proofs-from/planted.json
 
       - name: Write the proof sheet
         run: node tools/proofs/make.mjs proofs-from proofs.json | tee -a "$GITHUB_STEP_SUMMARY"
