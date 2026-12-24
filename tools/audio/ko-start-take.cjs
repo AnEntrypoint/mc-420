@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('./borrowed-rig.cjs');
+const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS, CLOCK_PLAYER_INPUT, QUARTER_LEVEL, START_STOP_PAD } = require('./borrowed-rig.cjs');
 const { record } = require('./scarlett-capture.cjs');
 
 const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
@@ -29,6 +29,13 @@ const PASSES_HEARD = 3.2;
   const capture = record(out, opts.target);
   rig.startedProcess(capture.pid);
   const clock = async () => { const s = await status(host); return s && { clock: s.midi_clock, bpm: s.link && s.link.bpm, beats: s.recorded_beats, length: s.loopers.wraplen[0], xruns: s.xruns, gaps: s.round_trip_hold.silent_gaps }; };
+  const standStill = async () => {
+    const plays = async () => ((await status(host)) || {}).midi_clock?.plays;
+    if (!(await plays().catch(() => false))) return;
+    await rig.press(START_STOP_PAD);
+    for (const end = Date.now() + 3000; Date.now() < end && (await plays()); await sleep(100)) {}
+    await sleep(500);
+  };
   let failure = null;
   try {
     for (const pad of INPUT_PADS) { await rig.press(pad); await sleep(300); }
@@ -56,6 +63,7 @@ const PASSES_HEARD = 3.2;
     }
   } catch (e) { failure = e; }
   await capture.stop({ host, mode: 'ko-start' });
+  await standStill();
   if (failure) console.log('STOPPED: ' + failure.message);
   const unlike = await rig.giveBack();
   console.log('SESSION_DONE ' + out);

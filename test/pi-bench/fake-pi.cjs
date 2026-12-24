@@ -39,6 +39,7 @@ class FakePi {
     const next = this.levelKnob < 0 ? now : now > last ? level + (now - last) * (1 - level) / Math.max(1 - last, 1e-3) : level - (last - now) * level / Math.max(last, 1e-3);
     this.levelKnob = value;
     this.levels[input] = (level - 0.5) * (next - 0.5) < 0 ? 0.5 : next;
+    if (this.clockPlays && this.levels[1] > 0.49) this.loudWhilePlaying = true;
     return true;
   }
 

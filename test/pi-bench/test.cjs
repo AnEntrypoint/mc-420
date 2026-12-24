@@ -121,12 +121,17 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       expect('somebody plays while the level is down: it goes back to 0 dB and the EP-40 stops', left === EXIT.played && untouched() && !pi.clockPlays, [left, pi.levels, pi.clockPlays]);
     },
     async koStart() {
-      pi.clockEverHeard = false;
+      pi.clockEverHeard = pi.loudWhilePlaying = false;
       const good = await run('ko-start', { timeScale: 0.05 });
       const code = await good.going;
       const row = (r, what) => r.state('ko-start').rows.find((x) => what.test(x.what));
       expect('the KO take restarts, keeps the EP-40 at a quarter, reads its first hit and puts everything back', code === EXIT.good && good.state('ko-start').state === 'PASS' && Math.abs(Number(String(row(good, /^first hit/).value).split(', ')[0]) - 40) < 3 && untouched() && !pi.clockPlays, [good.bench.results, pi.levels, pi.clockPlays]);
       expect('the step is not in the full bench', !choose(STEPS, { only: null, restarts: 'board' }).some((s) => s.id === 'ko-start'));
+      const going = await run('ko-start', { timeScale: 0.02 });
+      await until(() => pi.clockPlays, 60000);
+      fs.appendFileSync(process.env.BENCH_SOUND, JSON.stringify({ lose: Date.now() + 1000 }) + '\n');
+      await going.going;
+      expect('a take in which the recorder lost audio is done again, and the EP-40 stops before its level comes back', going.state('ko-start').state === 'PASS' && row(going, /^takes done again/).value === 1 && !pi.loudWhilePlaying && untouched(), [going.bench.results, pi.loudWhilePlaying]);
       pi.lateStart = 9000;
       const late = await run('ko-start', { timeScale: 0.02 });
       await late.going;
