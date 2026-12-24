@@ -1319,10 +1319,9 @@ int ApcGrid::pitchWithoutAJump(int place) {
 }
 
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
-    constexpr int kDialItLendsToAHold = 6;
-    if (heldRow() && MomentaryDials::there(*heldRow(), kDialItLendsToAHold, ps)) {
+    if (heldRow() && MomentaryDials::there(*heldRow(), kDialThePitchKnobTurns, ps)) {
         m_pitchKnobAt = ((int)data2 << 7) + m_lowBits;
-        onFxKnobCC(kFxKnobCcNumbers[kDialItLendsToAHold], data2, ps, nullptr, nullptr);
+        onFxKnobCC(kFxKnobCcNumbers[kDialThePitchKnobTurns], data2, ps, nullptr, nullptr);
         return;
     }
     if (synthTakesWheels()) {

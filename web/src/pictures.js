@@ -1,12 +1,14 @@
 export const MOVE_POINTS = 32, ONE = 1024;
 export const INK = { held: 0, plain: 1, shade: 2, soon: 3 };
-const PIECE_BYTES = 14, PLAIN = '#f4efff', SHADE = '#2a2836', GHOST = '#8c86a0', KINDS = 34;
+const PIECE_BYTES = 14, PLAIN = '#f4efff', SHADE = '#2a2836', GHOST = '#8c86a0';
+export const OFF = '#4a4658';
 export const VOLUME_KINDS = [24, 6, 28, 29, 30, 31, 32, 33];
 
 let drawn = null;
 export const useSigns = async (bytes) => { drawn = (await WebAssembly.instantiate(bytes)).instance.exports; };
 export const signsReady = () => drawn !== null;
-export const canDraw = (kind) => kind > 0 && kind < KINDS;
+export const kinds = () => drawn.kinds();
+export const canDraw = (kind) => kind > 0 && kind < kinds();
 const scaled = (v) => Math.round(v * ONE);
 
 function piecesOf(count) {
@@ -36,6 +38,25 @@ export function paint(ink, pieces, { x, y, w, h }, colour, alpha = 1) {
     ink.closePath();
     ink.fill();
   }
+  ink.globalAlpha = 1;
+}
+export function paintWayBack(ink, now, rest, { x, y, w, h }, colour, alpha) {
+  const at = (v) => x + v * (w - 10), way = now < rest ? 1 : -1, from = Math.min(at(now), at(rest)), to = Math.max(at(now), at(rest)), arrow = h * 0.32, middle = y + h / 2;
+  ink.globalAlpha = alpha;
+  ink.fillStyle = SHADE;
+  ink.fillRect(x, middle - 1, w, 2);
+  ink.strokeStyle = ink.fillStyle = GHOST;
+  ink.lineWidth = 3;
+  for (let tip = from + 24; tip < to - 8; tip += 24) {
+    ink.beginPath();
+    ink.moveTo(tip - way * arrow, middle - arrow);
+    ink.lineTo(tip, middle);
+    ink.lineTo(tip - way * arrow, middle + arrow);
+    ink.stroke();
+  }
+  ink.fillRect(at(rest), y, 5, h);
+  ink.fillStyle = colour;
+  ink.fillRect(at(now), y, 10, h);
   ink.globalAlpha = 1;
 }
 export const paintGhost = (ink, kind, rest, area, alpha) => paint(ink, ghostOf(kind, rest, Math.ceil(2 * ONE / area.h)), area, GHOST, alpha);

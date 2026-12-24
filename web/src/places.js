@@ -1,6 +1,13 @@
 export const DIAL_COUNT = 8;
 
-export function dialPlaces(view, width) {
+function withFreePlaces(places) {
+  const isFree = ({ column, row }) => !places.at.some((p) => p && p.column === column && p.row === row);
+  const free = Array.from({ length: places.columns * places.rows }, (_, i) => ({ column: i % places.columns, row: Math.floor(i / places.columns) })).filter(isFree);
+  return { ...places, at: places.at.map((p) => p ?? free.shift() ?? null) };
+}
+export const dialPlaces = (view, width) => withFreePlaces(wiredPlaces(view, width));
+
+function wiredPlaces(view, width) {
   const found = new Map();
   for (const [x, y, , , , kind, number] of view?.controls ?? []) if (kind === 'd' && !found.has(number)) found.set(number, { x, y });
   const inOrder = Array.from({ length: DIAL_COUNT }, (_, i) => ({ column: i % 4, row: i >> 2 }));
@@ -20,15 +27,20 @@ export function tileAt(places, dialIndex, growth, area) {
 }
 
 const LOOP_SHARE = 0.3, SUM_SHARE = 0.4, GROWN_SHARE = 0.66;
-export function stageRooms(width, height, { loop, sum }) {
+export function stageRooms(width, height, { loop, sum, foot = 0 }) {
   const under = loop ? height * LOOP_SHARE : 0, over = sum ? height * SUM_SHARE : 0, gap = Math.min(18, height * 0.04);
   const whole = { x: 0, y: 0, w: width, h: height };
   return {
     sum: { ...whole, h: over },
     dials: sum ? { ...whole, y: over + gap, h: height - over - gap } : { ...whole, h: height - under - (loop ? gap : 0) },
     curve: { ...whole, y: height - under, h: under },
-    grown: { ...whole, h: loop ? height * GROWN_SHARE : height },
+    grown: { ...whole, h: loop ? height * GROWN_SHARE : height * (1 - foot) },
   };
+}
+
+export function heightsAtRest(blocks) {
+  const loops = blocks.find((b) => b.id === 'loops'), mirror = blocks.find((b) => b.id === 'mirror');
+  return blocks.map((b) => (!loops || !mirror ? b.h : b === mirror ? 0 : b.h === loops.h ? b.h + mirror.h : b.h));
 }
 
 const LEAST_ROOM = 0.4;

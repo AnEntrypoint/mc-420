@@ -136,7 +136,8 @@ struct PortalFrame {
     uint16_t dialRest[kPortalDials];
     uint8_t turnedDial;
     uint8_t handTurns;
-    uint8_t reserved[2];
+    uint8_t holdStays;
+    uint8_t reserved;
     uint32_t heldTargets;
     uint8_t move[kPortalDials][kPortalMovePoints];
 };

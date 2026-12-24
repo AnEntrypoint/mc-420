@@ -1,11 +1,11 @@
 import { call, wire, on, kept } from './wire.js';
 import { frame } from './link.js';
 import { BLOCKS } from './blocks.js';
-import { eachDraw, press, release, releaseAll, setSustain, holdable } from './surface.js';
-import { NOTE } from './catalog.js';
-import { el, sheet, toast, trouble } from './dom.js';
-import { holdStage, instrumentReady } from './mirror.js';
-import { roomFor } from './places.js';
+import { eachDraw, press, release, releaseAll, setSustain, holdable, pressedHere } from './surface.js';
+import { NOTE, wordAtATouch } from './catalog.js';
+import { el, setText, sheet, toast, trouble } from './dom.js';
+import { heldNow, holdStage, instrument, instrumentReady, panelNow } from './mirror.js';
+import { heightsAtRest, roomFor } from './places.js';
 
 const block = (id, w, h) => ({ id, w, h });
 const STANDARD = {
@@ -16,7 +16,7 @@ const STANDARD = {
     { name: 'Set', blocks: [block('arrangements', 12, 5), block('sampler', 12, 2), block('time', 12, 2), block('saved', 12, 3)] },
   ],
   phoneWide: [
-    { name: 'Loops', blocks: [block('mirror', 12, 12)] },
+    { name: 'Loops', blocks: [block('loops', 12, 8), block('mirror', 12, 4)] },
     { name: 'Sound', blocks: [block('dials', 8, 8), block('modes', 4, 8), block('transport', 12, 4)] },
     { name: 'Keys', blocks: [block('keys', 12, 12)] },
     { name: 'Drums', blocks: [block('drums', 8, 12), block('sampler', 4, 5), block('time', 4, 7)] },
@@ -34,6 +34,7 @@ const STANDARD = {
   ],
 };
 const shapeNow = () => (innerWidth < 600 ? 'phone' : innerHeight < 520 ? 'phoneWide' : innerWidth < 1100 ? 'tablet' : 'laptop');
+const WORD_STAYS_MS = 900;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const usable = (pages) => Array.isArray(pages) && pages.length && pages.every((p) => Array.isArray(p.blocks) && p.blocks.every((b) => BLOCKS[b.id]));
 
@@ -73,7 +74,8 @@ export function computerKeys() {
 export function playView() {
   let shape = shapeNow(), page = 0, live = [], editing = false, chosen = -1;
   const tabs = el('div.page-tabs', { role: 'tablist' }), board = el('div.board');
-  const bar = el('div.edit-bar', { hidden: true }), stage = holdStage(), root = el('section.play', {}, board, bar, tabs, stage.node);
+  const bar = el('div.edit-bar', { hidden: true }), stage = holdStage(), word = el('p.touch-word', { hidden: true, ariaLive: 'polite' }), root = el('section.play', {}, board, bar, tabs, word, stage.node);
+  let restsWithout = null, wordUntil = 0;
   const pages = () => pagesOf(shape);
   const own = () => { if (!usable(mine[shape])) mine[shape] = copy(STANDARD[shape]); return mine[shape]; };
 
@@ -166,7 +168,31 @@ export function playView() {
     if (!blocks.length) board.append(el('p.hint', {}, 'This page is empty. Choose Edit layout, then Add controls.'));
     showTabs();
     editBar();
+    restsWithout = null;
+    settle();
     if (frame.arrived) for (const b of live) b.frame?.();
+  }
+
+  function settle() {
+    const without = !editing && frame.arrived && frame.hasController() && stage.holding() === null;
+    if (without === restsWithout) return;
+    restsWithout = without;
+    const blocks = pages()[page].blocks, atRest = heightsAtRest(blocks);
+    blocks.forEach((b, at) => {
+      const node = board.children[at], high = without ? atRest[at] : b.h;
+      node.hidden = !high;
+      place(node, { w: b.w, h: high || b.h });
+    });
+  }
+
+  function sayTouched() {
+    const now = performance.now(), panel = panelNow()?.panel.name;
+    let said = '';
+    if (frame.hasController() && !heldNow()) for (let note = 0; note < 128 && !said; note++) {
+      if (frame.padDown(note) && !pressedHere(note) && !instrument.holds.some((h) => h.button === note)) said = wordAtATouch(panel, note);
+    }
+    if (said) { setText(word, said); wordUntil = now + WORD_STAYS_MS; }
+    word.hidden = now > wordUntil || heldNow() !== null;
   }
 
   function giveRoom() {
@@ -181,7 +207,7 @@ export function playView() {
     const room = roomFor(whole, kept.map((node) => node.getBoundingClientRect()));
     for (const [key, value] of Object.entries({ left: room.left, top: room.top, width: room.right - room.left, height: room.bottom - room.top })) stage.node.style[key] = value + 'px';
   }
-  const onFrame = () => { if (stage.frame()) giveRoom(); for (const b of live) b.frame?.(); };
+  const onFrame = () => { const changed = stage.frame(); settle(); if (changed) giveRoom(); sayTouched(); for (const b of live) b.frame?.(); };
 
   const resized = () => { const now = shapeNow(); if (now !== shape) { shape = now; page = 0; build(); } giveRoom(); };
   addEventListener('resize', resized);

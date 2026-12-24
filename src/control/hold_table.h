@@ -6,10 +6,12 @@
 namespace aloop {
 
 constexpr int kDialsOfAHold = 8;
+constexpr int kDialThePitchKnobTurns = 6;
 
 enum class Picture : uint8_t {
     Dark, Level, Filter, Echo, Reverb, Pitch, Gate, Decay, Width, Drive, Repeats, Start, Length, Speed, Stop, Rate, Tone, Comb, Crush, Wobble, Cloud, Noise,
-    Scatter, Shimmer, Pump, Peak, Time, Pan, Offbeat, Gallop, Tremolo, Shorten, Swell, Drops
+    Scatter, Shimmer, Pump, Peak, Time, Pan, Offbeat, Gallop, Tremolo, Shorten, Swell, Drops,
+    Form, Choice, Swing, Accent, Attack, Sustain, Release, Glide, Latch, Tempo, Light, Quantise, Strum, Depth, Sub, Bars, Cross, Fetch, Keys, Family, Kit, Type
 };
 
 enum class Hold : uint8_t { Live, Drum, Automation };
@@ -121,6 +123,7 @@ constexpr bool noPictureTwiceInAHold() {
 static_assert(everyRowIsWhole());
 static_assert(everyParameterHasOneHold());
 static_assert(noPictureTwiceInAHold());
+static_assert((int)Picture::Type == 55, "the numbers are those of the SMK-420's instrument/screen/signs.h");
 
 }
 

@@ -698,8 +698,13 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         deliverThem();
         pressedFrom = PortalApprover::Hand;
     };
-    auto turnsADial = [](const MidiMsg& m) {
-        return m.type == kControlChange && (dialTurnOf(m).set != DialSet::None || std::find(std::begin(kFxKnobCcNumbers), std::end(kFxKnobCcNumbers), (int)m.d1) != std::end(kFxKnobCcNumbers));
+    auto dialTurnedBy = [&grid, &ps](const MidiMsg& m) {
+        if (m.type != kControlChange || m.channel != kApcPadChannel) return -1;
+        const auto* const knob = std::find(std::begin(kFxKnobCcNumbers), std::end(kFxKnobCcNumbers), (int)m.d1);
+        if (knob != std::end(kFxKnobCcNumbers)) return (int)(knob - std::begin(kFxKnobCcNumbers));
+        if (m.d1 == kApcAbsolutePitchCc && grid.heldRow() && MomentaryDials::there(*grid.heldRow(), kDialThePitchKnobTurns, ps)) return kDialThePitchKnobTurns;
+        const DialTurn turn = dialTurnOf(m);
+        return turn.set == DialSet::None ? -1 : turn.dial;
     };
     auto showHandTurn = [&](int dial) { if (grid.heldRow() && dial >= 0) portal.handTurned((uint8_t)dial); };
     auto dispatch = [&](const MidiMsg& msg) {
@@ -710,7 +715,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         fullRefreshOwed = true;
         g_midiEvents.fetch_add(1, std::memory_order_relaxed);
         dispatchGridMessage(grid, msg, nowMs(), ps, link, audio, slotOfKey.data());
-        if (turnsADial(msg)) showHandTurn(grid.heldDialTurnedLast());
+        showHandTurn(dialTurnedBy(msg));
     };
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
         grid.fadersAreOf(source);
@@ -732,6 +737,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (MomentaryDials::there(*row, d, ps)) there |= (uint8_t)(1u << d);
             portal.publishRest(d, grid.heldDialRest(d, ps));
         }
+        const bool automation = row && row->held == Hold::Automation;
+        const uint8_t repeating = automation ? grid.dialsWithAMove() : 0;
+        for (int d = 0; d < kPortalDials; d++)
+            for (int p = 0; (repeating >> d & 1) && p < kPortalMovePoints; p++) portal.publishMovePoint(d, p, grid.heldMoveAt(d, (float)p / (float)(kPortalMovePoints - 1)));
+        portal.publishTargets(automation ? grid.automationTargets() : 0u, automation && !grid.automationIsHeld());
         portal.publishHold(row ? (uint8_t)(row - kHoldTable) : kPortalNoHold, there);
     };
     DeliberateClear deliberateClear;

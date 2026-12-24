@@ -7,6 +7,7 @@ const TAP_MS = 260, HOLD_MS = 500;
 const down = new Map();
 export const touch = { echoes: [], pending: null };
 
+export const pressedHere = (note) => down.has(keyOf(0, note));
 export const midi = (...bytes) => sendBytes(new Uint8Array([3, ...bytes]));
 const keyOf = (channel, note) => channel << 7 | note;
 
