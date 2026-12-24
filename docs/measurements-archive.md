@@ -2345,11 +2345,37 @@ Image b8f5c45f (run 51464289934), 00:33 to 00:43 UTC, base state before and afte
 
 Two of the five starts landed thin, at 86 and 104 frames; both were filled and no gap followed. The round trip by sound was not measured: the recording computer was overloaded (load 45 to 60 on 16 cores) and lost audio.
 
+The whole KO step again on the same image, 01:39 to 01:43 UTC, with a round played again when the recorder lost audio (b5bf7104): PASS, 4 of 4 takes, one of them played twice. Start -1.39, -1.20, -0.24 and -0.49 ms, first hit 22, 36.2, 26.6 and 29.1 ms after the press, on the grid from beat 1 in all four. The computer had its usual load; no quiet window was needed.
+
 <a id="surge-press-cost-2026-12-24"></a>
 ## What a press costs the synth (archive#surge-press-cost-2026-12-24)
 
 `surge_bench 8 64 48000 16 0 -1` on core 3 of the Pi 4, before the patch: the slowest block of the 50 ms after a press is 0.51 to 0.86 ms for one note and 2.3 to 3.5 ms for eight, warm or cold, against 0.10 to 0.29 ms for the held chord. The start-up probe of ADR-128 reads that press (5.4 ms with cold memory), so the synth never renders inline on this board.
 
-Shares of an eight-note press, host, from a sampling run: the oscillator running one to two cycles whose sound is thrown away; 256 KiB of resampler memory cleared for every note; a second oscillator built and run for every note though it is muted; 16 engines started for the one that plays; five LFOs that nothing listens to. `twist-short-start.patch` leaves these out. Host, the old and the new build in turn, the lowest of six runs: one note costs 0.58 and eight notes 0.40 of what they did, summed over the 16 engines. For the six engines that run forward faster eight notes cost 0.21 to 0.34, for the others 0.30 to 0.82. The Pi has not measured the new build.
+Shares of an eight-note press, host, from a sampling run: the oscillator running one to two cycles whose sound is thrown away; 256 KiB of resampler memory cleared for every note; a second oscillator built and run for every note though it is muted; 16 engines started for the one that plays; five LFOs that nothing listens to. `twist-short-start.patch` leaves these out. Host, the old and the new build in turn, the lowest of six runs: one note costs 0.58 and eight notes 0.40 of what they did, summed over the 16 engines. For the six engines that run forward faster eight notes cost 0.21 to 0.34, for the others 0.30 to 0.82. The Pi (archive#synth-two-blocks-2026-12-24): one note 0.85 to 0.58 ms, eight notes 3.4 to 3.7 down to 1.74 ms, and the new build plays all eight voices where the old one had already dropped some.
 
 The run forward is two octaves faster, with a quarter of the samples, for engines 0, 1, 2, 4, 13 and 14 only. Over 60 presses at each of four notes their level in the windows 2.7 to 200 ms after the press stays within 0.2 dB and 2.5 standard errors of the full run (engine 4 at 0.09 dB, 3.5 errors), and in the first 2.7 ms within 0.7 dB. Engines 6, 7, 8, 9 and 12 differ by 2 to 10 dB there and keep the full run, as do 3, 5, 10, 11 and 15.
+
+<a id="synth-two-blocks-2026-12-24"></a>
+## The synth two blocks ahead, Pi 4, 2026-12-24 (archive#synth-two-blocks-2026-12-24)
+
+What an eight-note chord struck again 16 ms after its release needs until its slowest block is done, with every voice kept, `surge_bench 8 64 48000 16 0 -2` on core 3 of the idle Pi 4 (b8f5c45f running silent). Two blocks are 2.67 ms, three are 4.0.
+
+| build | dearest plain engine, ms | every part turned up, ms |
+| --- | --- | --- |
+| `twist-short-start.patch` | 2.26 | 3.29 to 3.39 |
+| and `twist-modal-and-strings.patch` | 1.79 | 2.72 to 2.87 |
+| and `sine-plain-voice.patch` | 1.73 (engines 14 and 15; the last run printed only these) | 2.66 |
+
+`twist-modal-and-strings.patch` runs three batches of four modes at once and leaves out strings nobody has struck; the largest difference is -94.7 dBFS peak, -123.3 dBFS RMS over seven engines, plain and with every part up. `sine-plain-voice.patch` runs a plain sine four samples at a time and is the same to the last bit.
+
+The same chord in real time, `surge_bench 8 64 48000 16 <depth> -3 90 2 3`: the audio loop on core 2, the synth on core 3, every part up, by hand and by the sequencer in turn, 937 chords a run.
+
+| build | runs | late blocks | least time to spare, ms | notes that waited a block |
+| --- | --- | --- | --- | --- |
+| three ahead | 2 | 0 | 0.94, 0.97 | 0 |
+| two ahead, notes held back on a first estimate (60 s runs) | 2 | 1, 1 | | 146, 144 |
+| and a block with sequenced notes ordered one block early | 3 | 0 | 0.04, 0.16, 0.18 | 219 to 230 |
+| and the estimate counts a new voice's first block | 3 | 0 | 0.17, 0.27, 0.28 | 469 |
+
+The reader waits up to 0.2 ms more before it calls a block late. The shipped margin is half a block instead of the 0.35 of these runs. Not measured here: loops and effects on the other cores at the same time.

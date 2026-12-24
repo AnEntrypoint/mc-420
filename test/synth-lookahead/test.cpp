@@ -36,9 +36,9 @@ constexpr double kHeavyGraphShare = 0.49;
 constexpr double kOverloadGraphShare = 0.6;
 constexpr int kProbeWaitSeconds = 120;
 
-enum class Path { Direct, Worker, Inline };
+enum class Path { Direct, Worker, WorkerTwo, WorkerTwoBehind, Inline };
 
-const char* nameOf(Path p) { return p == Path::Direct ? "direct" : (p == Path::Worker ? "worker depth 3" : "inline"); }
+const char* nameOf(Path p) { return p == Path::Direct ? "direct" : (p == Path::Worker ? "worker depth 3" : (p == Path::Inline ? "inline" : "worker depth 2")); }
 
 void flushDenormalsLikeTheAudioThread() {
 #if defined(__aarch64__)
@@ -96,6 +96,7 @@ Run run(const Options& o) {
     s.setEngaged(true);
     if (o.space >= 0.0f) s.setDial(0, 7, o.space);
     s.setWaitForWorker(o.waitForWorker);
+    if (o.waitForWorker) s.keepEveryVoice();
     if (o.workerStallNs > 0) s.setWorkerStall(kStallJob, o.workerStallNs);
     if (!s.startWorker(-1, 0, kBlock)) return r;
     if (o.inlineRender) s.pinInline();
@@ -184,6 +185,8 @@ long onsetOf(int offset, Path path, bool timedNote) {
     s.setEngaged(true);
     s.setDial(0, 7, kSilentSends);
     s.setWaitForWorker(true);
+    if (path == Path::WorkerTwo || path == Path::WorkerTwoBehind) s.setDepth(2);
+    if (path == Path::WorkerTwoBehind) s.setWorkerStall(kNoteCall, 2 * kPeriodNs);
     if (path != Path::Direct && !s.startWorker(-1, 0, kBlock)) return -1;
     if (path == Path::Inline) s.pinInline();
     std::vector<float> out((size_t)kBlock * 80, 0.0f);
@@ -219,7 +222,10 @@ int keybedCheck() {
     const long worker = onsetOf(0, Path::Worker, false);
     const long inlined = onsetOf(0, Path::Inline, false);
     const long saved = worker - inlined;
-    const bool ok = direct >= 0 && inlined == direct && saved == (long)kDepth * kBlock;
+    const long two = onsetOf(0, Path::WorkerTwo, false), behind = onsetOf(0, Path::WorkerTwoBehind, false);
+    const bool twoOk = two - inlined == 2L * kBlock && behind == two + kBlock;
+    printf("synth-lookahead: a key at depth 2 sounds %ld samples after inline, and %ld with the worker two blocks behind, where it waits one block: %s\n", two - inlined, behind - inlined, twoOk ? "PASS" : "FAIL");
+    const bool ok = twoOk && direct >= 0 && inlined == direct && saved == (long)kDepth * kBlock;
     printf("synth-lookahead: keybed note-on to first sound: direct %ld, inline %ld, worker depth 3 %ld samples; inline is %ld samples (%.3f ms) earlier than the worker: %s\n",
            direct, inlined, worker, saved, saved * 1000.0 / kRate, ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
@@ -404,7 +410,7 @@ int main(int argc, char** argv) {
         const float space = argc == 5 ? (float)std::atof(argv[4]) : kSilentSends;
         return dump(std::atoi(argv[2]), argv[3], space);
     }
-    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker);
+    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker) + timedCheck(Path::WorkerTwo);
     if (argc == 2 && std::strcmp(argv[1], "timed-inline") == 0) return timedCheck(Path::Inline);
     if (argc == 2 && std::strcmp(argv[1], "keybed") == 0) return keybedCheck();
     if (argc == 2 && std::strcmp(argv[1], "fallback") == 0) return fallbackCheck();

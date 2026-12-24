@@ -1,0 +1,201 @@
+--- a/libs/eurorack/eurorack/plaits/dsp/physical_modelling/resonator.cc
++++ b/libs/eurorack/eurorack/plaits/dsp/physical_modelling/resonator.cc
+@@ -32,6 +32,7 @@
+ 
+ #include "stmlib/dsp/cosine_oscillator.h"
+ #include "stmlib/dsp/dsp.h"
++#include "stmlib/dsp/filter.h"
+ #include "stmlib/dsp/units.h"
+ 
+ #include "plaits/resources.h"
+@@ -52,7 +53,7 @@
+   }
+   
+   for (int i = 0; i < kMaxNumModes / kModeBatchSize; ++i) {
+-    mode_filters_[i].Init();
++    batches_[i].state_1 = batches_[i].state_2 = ModeBatch{};
+   }
+ }
+ 
+@@ -69,6 +70,46 @@
+   return 1.0f / stretch_factor;
+ }
+ 
++namespace {
++
++template<int abreast>
++void ProcessAbreast(ResonatorBatch* batches, const float* in, float* out, size_t size) {
++  ResonatorBatch b[abreast];
++  for (int k = 0; k < abreast; ++k) b[k] = batches[k];
++  for (size_t i = 0; i < size; ++i) {
++    ModeBatch sum = {};
++    for (int k = 0; k < abreast; ++k) {
++      const ModeBatch hp = (in[i] - b[k].r_plus_g * b[k].state_1 - b[k].state_2) * b[k].h;
++      const ModeBatch g_hp = b[k].g * hp;
++      const ModeBatch bp = g_hp + b[k].state_1;
++      const ModeBatch g_bp = b[k].g * bp;
++      b[k].state_1 = g_hp + bp;
++      b[k].state_2 += g_bp + g_bp;
++      sum += b[k].gain * bp;
++    }
++    out[i] += (sum[0] + sum[1]) + (sum[2] + sum[3]);
++  }
++  for (int k = 0; k < abreast; ++k) {
++    batches[k].state_1 = b[k].state_1;
++    batches[k].state_2 = b[k].state_2;
++  }
++}
++
++inline ModeBatch LoadBatch(const float* from) {
++  ModeBatch b;
++  for (int i = 0; i < kModeBatchSize; ++i) b[i] = from[i];
++  return b;
++}
++
++inline ModeBatch TanOf(ModeBatch f) {
++  const float a = 3.260e-01 * M_PI_POW_3;
++  const float b = 1.823e-01 * M_PI_POW_5;
++  const ModeBatch f2 = f * f;
++  return f * (M_PI_F + f2 * (a + b * f2));
++}
++
++}  // namespace
++
+ void Resonator::Process(
+     float f0,
+     float structure,
+@@ -88,49 +129,30 @@
+   brightness *= 1.0f - damping * 0.3f;
+   float q_loss = brightness * (2.0f - brightness) * 0.85f + 0.15f;
+   
+-  float mode_q[kModeBatchSize];
+-  float mode_f[kModeBatchSize];
+-  float mode_a[kModeBatchSize];
+-  int batch_counter = 0;
+-  
+-  ResonatorSvf<kModeBatchSize>* batch_processor = &mode_filters_[0];
+-  
+-  
+-  for (int i = 0; i < resolution_; ++i) {
+-    float mode_frequency = harmonic * stretch_factor;
+-    if (mode_frequency >= 0.499f) {
+-      mode_frequency = 0.499f;
+-    }
+-    const float mode_attenuation = 1.0f - mode_frequency * 2.0f;
+-    
+-    mode_f[batch_counter] = mode_frequency;
+-    mode_q[batch_counter] = 1.0f + mode_frequency * q;
+-    mode_a[batch_counter] = mode_amplitude_[i] * mode_attenuation;
+-    ++batch_counter;
+-    
+-    if (batch_counter == kModeBatchSize) {
+-      batch_counter = 0;
+-      batch_processor->Process<FILTER_MODE_BAND_PASS, true>(
+-          mode_f,
+-          mode_q,
+-          mode_a,
+-          in,
+-          out,
+-          size);
+-      ++batch_processor;
+-    }
+-    
+-    stretch_factor += stiffness;
+-    if (stiffness < 0.0f) {
+-      // Make sure that the partials do not fold back into negative frequencies.
+-      stiffness *= 0.93f;
+-    } else {
+-      // This helps adding a few extra partials in the highest frequencies.
+-      stiffness *= 0.98f;
++  constexpr float kHighestMode = 0.499f;
++  const int num_batches = resolution_ / kModeBatchSize;
++  for (int k = 0; k < num_batches; ++k) {
++    ModeBatch mode_f, mode_q;
++    for (int i = 0; i < kModeBatchSize; ++i) {
++      const float mode_frequency = harmonic * stretch_factor;
++      mode_f[i] = min(mode_frequency, kHighestMode);
++      mode_q[i] = 1.0f + mode_f[i] * q;
++      stretch_factor += stiffness;
++      stiffness *= stiffness < 0.0f ? 0.93f : 0.98f;
++      harmonic += f0;
++      q *= q_loss;
+     }
+-    harmonic += f0;
+-    q *= q_loss;
++    ResonatorBatch& batch = batches_[k];
++    batch.g = TanOf(mode_f);
++    const ModeBatch damped = mode_q * (1.0f + batch.g * batch.g) + batch.g;
++    const ModeBatch shared = 1.0f / (mode_q * damped);
++    batch.h = mode_q * mode_q * shared;
++    batch.r_plus_g = damped * shared + batch.g;
++    batch.gain = (1.0f - 2.0f * mode_f) * LoadBatch(&mode_amplitude_[k * kModeBatchSize]);
+   }
++  int k = 0;
++  for (; k + kBatchesAbreast <= num_batches; k += kBatchesAbreast) ProcessAbreast<kBatchesAbreast>(&batches_[k], in, out, size);
++  for (; k < num_batches; ++k) ProcessAbreast<1>(&batches_[k], in, out, size);
+ }
+ 
+ }  // namespace plaits
+--- a/libs/eurorack/eurorack/plaits/dsp/physical_modelling/resonator.h
++++ b/libs/eurorack/eurorack/plaits/dsp/physical_modelling/resonator.h
+@@ -35,6 +35,9 @@
+ 
+ const int kMaxNumModes = 24;
+ const int kModeBatchSize = 4;
++const int kBatchesAbreast = 3;
++
++typedef float ModeBatch __attribute__((vector_size(kModeBatchSize * sizeof(float))));
+ 
+ // We render 4 modes simultaneously since there are enough registers to hold
+ // all state variables.
+@@ -105,6 +108,10 @@
+   DISALLOW_COPY_AND_ASSIGN(ResonatorSvf);
+ };
+ 
++struct ResonatorBatch {
++  ModeBatch g, r_plus_g, h, gain, state_1, state_2;
++};
++
+ class Resonator {
+  public:
+   Resonator() { }
+@@ -124,7 +131,7 @@
+   int resolution_;
+   
+   float mode_amplitude_[kMaxNumModes];
+-  ResonatorSvf<kModeBatchSize> mode_filters_[kMaxNumModes / kModeBatchSize];
++  ResonatorBatch batches_[kMaxNumModes / kModeBatchSize];
+   
+   DISALLOW_COPY_AND_ASSIGN(Resonator);
+ };
+--- a/libs/eurorack/eurorack/plaits/dsp/engine/string_engine.cc
++++ b/libs/eurorack/eurorack/plaits/dsp/engine/string_engine.cc
+@@ -49,6 +49,7 @@
+   f0_delay_.Reset();
+   for (int i = 0; i < kNumStrings; ++i) {
+     voice_[i].Reset();
++    is_struck_[i] = false;
+   }
+ }
+ 
+@@ -72,7 +73,10 @@
+   fill(&out[0], &out[size], 0.0f);
+   fill(&aux[0], &aux[size], 0.0f);
+   
++  const bool strikes = parameters.trigger & (TRIGGER_UNPATCHED | TRIGGER_RISING_EDGE);
++  is_struck_[active_string_] = is_struck_[active_string_] || strikes;
+   for (int i = 0; i < kNumStrings; ++i) {
++    if (!is_struck_[i]) continue;
+     voice_[i].Render(
+         parameters.trigger & TRIGGER_UNPATCHED && i == active_string_,
+         parameters.trigger & TRIGGER_RISING_EDGE && i == active_string_,
+--- a/libs/eurorack/eurorack/plaits/dsp/engine/string_engine.h
++++ b/libs/eurorack/eurorack/plaits/dsp/engine/string_engine.h
+@@ -55,6 +55,7 @@
+   float f0_[kNumStrings];
+   DelayLine<float, 16> f0_delay_;
+   int active_string_;
++  bool is_struck_[kNumStrings];
+   float* temp_buffer_;
+   
+   DISALLOW_COPY_AND_ASSIGN(StringEngine);

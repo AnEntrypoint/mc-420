@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <vector>
 
+#include <pthread.h>
+#include <sched.h>
+
 #include "dsp/rt_arena.h"
 #include "dsp/surge_synth.h"
 
@@ -122,6 +125,101 @@ static int onsetRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
     return 0;
 }
 
+struct Backlog {
+    double worstUs = 0.0;
+    double now = 0.0;
+    std::vector<double> behind;
+    void add(double costUs, double periodUs) {
+        now = std::max(0.0, now - periodUs) + costUs;
+        worstUs = std::max(worstUs, now);
+        behind.push_back(now);
+    }
+    double p999() {
+        if (behind.empty()) return 0.0;
+        std::sort(behind.begin(), behind.end());
+        return behind[std::min(behind.size() - 1, (size_t)(0.999 * (double)behind.size()))];
+    }
+};
+
+static int backlogRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
+    constexpr int kPresses = 40, kBlocksAPress = 45, kBlocksToRelease = 12;
+    constexpr int kChord[8] = {48, 55, 60, 64, 67, 71, 74, 79};
+    constexpr int kStarts[] = {1, 2, 4, 8};
+    const double periodUs = 1e6 * block / sr;
+    s.keepEveryVoice();
+    printf("a block's end after its start, us, with the blocks before it still to finish; %d chords of %d notes, struck again %.0f ms after the release\n", kPresses, std::min(voices, 8), kBlocksToRelease * periodUs / 1000.0);
+    printf("engine  notes started a block: worst / p99.9\n");
+    double worst[4] = {};
+    for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
+        const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
+        if (everyPartSounds) turnEveryPartUp(s);
+        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
+        render(s, block, 200);
+        printf("%6d", e);
+        for (int way = 0; way < 4; way++) {
+            Backlog backlog;
+            for (int k = 0; k < kPresses; k++) {
+                int started = 0;
+                for (int b = 0; b < kBlocksAPress; b++) {
+                    for (int n = 0; n < kStarts[way] && started < std::min(voices, 8); n++, started++) s.noteOn(kChord[started] + k % 5, 100);
+                    if (b == kBlocksAPress - kBlocksToRelease) for (int v = 0; v < 8; v++) s.noteOff(kChord[v] + k % 5);
+                    backlog.add(slowestBlockUs(s, block, 1), periodUs);
+                }
+            }
+            printf("   %d: %7.1f / %7.1f", kStarts[way], backlog.worstUs, backlog.p999());
+            worst[way] = std::max(worst[way], backlog.worstUs);
+            render(s, block, 400);
+        }
+        printf("\n");
+    }
+    printf("worst: 1: %.1f, 2: %.1f, 4: %.1f, 8: %.1f us; a block lasts %.1f us; arena fallbacks %llu\n", worst[0], worst[1], worst[2], worst[3], periodUs, (unsigned long long)aloop::rtarena::fallbacks());
+    return 0;
+}
+
+static void onCore(int core, int priority) {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(core, &set);
+    pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    sched_param sp{};
+    sp.sched_priority = priority;
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) printf("no realtime priority here\n");
+}
+
+static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth, int seconds, int audioCore, int synthCore) {
+    constexpr int kChord[8] = {48, 55, 60, 64, 67, 71, 74, 79};
+    constexpr int kHeldBlocks = 60, kReleasedBlocks = 12;
+    s.keepEveryVoice();
+    s.setDepth(depth);
+    if (!s.startWorker(synthCore, 70, block)) return 1;
+    onCore(audioCore, 60);
+    s.setWaitForWorker(false);
+    turnEveryPartUp(s);
+    const auto period = std::chrono::nanoseconds((long long)(1e9 * block / sr));
+    const long blocks = (long)(seconds * sr / block);
+    auto next = std::chrono::steady_clock::now();
+    int chords = 0;
+    for (long b = 0; b < blocks; b++) {
+        next += period;
+        std::this_thread::sleep_until(next);
+        const int at = (int)(b % (kHeldBlocks + kReleasedBlocks));
+        const bool bySequencer = chords % 2 == 1;
+        const int up = chords % 5, offset = (chords * 7) % block;
+        if (at == 0) {
+            if (chords % 8 == 0) s.setDial(0, 0, ((chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines) + 0.5f) / aloop::SurgeSynth::kEngines);
+            for (const int note : kChord) bySequencer ? s.scheduleNoteOn(offset, note + up, 100) : s.noteOn(note + up, 100);
+        }
+        if (at == kHeldBlocks) {
+            for (const int note : kChord) bySequencer ? s.scheduleNoteOff(offset, note + up) : s.noteOff(note + up);
+            chords++;
+        }
+        s.render(g_buf.data(), block);
+    }
+    printf("depth %d, now %d: %d chords of 8, all parts up, by hand and by the sequencer in turn: late %u, least time to spare %.1f us, notes held back %u, load %.2f\n",
+           depth, s.depth(), chords, s.lateBlocks(), s.leastSpareUs(), s.notesHeldBack(), s.load());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     int voices = argc > 1 ? atoi(argv[1]) : 8;
     int block = argc > 2 ? atoi(argv[2]) : 32;
@@ -135,9 +233,14 @@ int main(int argc, char** argv) {
     }
     g_buf.assign((size_t)block, 0.0f);
     s.setInlineProbe(false);
+    if (argc > 9 && atoi(argv[6]) == -3) {
+        s.setEngaged(true);
+        return worstPlayingRun(s, block, sr, atoi(argv[5]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]));
+    }
     if (argc > 5 && atoi(argv[5]) > 0) s.startWorker(-1, 0, block);
     s.setWaitForWorker(true);
     s.setEngaged(true);
+    if (argc > 6 && atoi(argv[6]) == -2) return backlogRun(s, voices, block, sr);
     if (argc > 6 && atoi(argv[6]) < 0) return onsetRun(s, voices, block, sr);
     if (argc > 6 && atoi(argv[6]) > 0) return pacedRun(s, voices, block, sr, atoi(argv[6]));
     if (argc > 7) g_dump = fopen(argv[7], "wb");

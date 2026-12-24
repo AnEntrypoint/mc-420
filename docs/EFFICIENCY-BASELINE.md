@@ -185,7 +185,7 @@ Measured on the netbooted Pi 4 with 3712b077 and b8f5c45f: a quiet minute, no lo
 
 | rank | what | costs | what can be done |
 | --- | --- | --- | --- |
-| 1 | A synth key sounds three blocks after an input would | 4.0 ms on top of the 8.1 ms round trip | The press is the slow block: up to 3.5 ms for eight notes, 0.3 ms held. `twist-short-start.patch` takes it to about 0.4 of that on the host. Next: fewer blocks ahead where the start-up probe shows room |
+| 1 | A synth key sounds two blocks after an input would, three on a Pi 3 | 2.7 ms on top of the 8.1 ms round trip, 4.0 before | The press is the slow block. Three patches take the dearest eight-note chord from over 3.4 to 2.66 ms on the Pi; a note that would not fit waits one block and then sounds when it did before (archive#synth-two-blocks-2026-12-24). Next: one block ahead needs a press under 1.3 ms |
 | 2 | The USB interrupt thread | 91.7 ms a second, 3286 wakes, 9 % of core 2: more than all of aloop | The AIR 192 sends its sound in 125 us packets; four to a transfer in, six out, one for the pace. Longer transfers cost latency, so this stays unless the pace transfer can ride with the others |
 | 3 | The audio thread with nothing playing | 41.9 ms a second, 4 % of core 1 | 750 blocks a second at 56 us each; the stages at rest are under 10 k instructions, so most of it is the kernel's part of two waits and two copies. Not taken apart yet |
 | 4 | The clock pinned at 1500 MHz | unknown | A meter, one night at 600 MHz idle with a jump on the first sound. The jump may cost a late block, so it needs the Pi |

@@ -964,6 +964,7 @@ static void* worker(void*) {
             return;
         }
         int core = g_cfg.synthCore >= -1 ? g_cfg.synthCore : (g_cfg.userFxCore != g_cfg.homeFxCore ? g_cfg.userFxCore : -1);
+        g_synthOwner->setDepth(cpuIsInOrderArm() ? SurgeSynth::kMaxDepth : SurgeSynth::kMaxDepth - 1);
         if (core >= 0 && core < cores && core != g_cfg.homeFxCore)
             g_synthOwner->startWorker(core, g_cfg.rtPriority, N);
         g_synth.store(g_synthOwner.get(), std::memory_order_release);
@@ -2024,6 +2025,9 @@ static void* worker(void*) {
                 g_telem.synthLoad = synth->load();
                 g_telem.synthShed = synth->shedVoices();
                 g_telem.synthLate = synth->lateBlocks();
+                g_telem.synthDepth = synth->depth();
+                g_telem.synthLeastSpareUs = synth->leastSpareUs();
+                g_telem.synthHeldBack = synth->notesHeldBack();
                 g_telem.synthArenaFallbacks = rtarena::fallbacks();
             }
             aloop::sumRecordTap(prevFiltOut.data(), prevKo2RecordBuf.data(), N, recordTapBuf.data());
