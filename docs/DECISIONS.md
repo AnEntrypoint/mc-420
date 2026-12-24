@@ -2885,3 +2885,11 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Limits.** The first stroke after PITCH jumps can be some milliseconds off, because its attack was not yet looked for. PITCH upwards does not take away what then lies above 24 kHz.
 
 **Evidence.** `test/loop-own-sound`. Not yet played on a device, not yet judged by ear.
+
+## ADR-186 — Sixteen kits on the shelf, played straight from memory (2026-12-24)
+
+**Decision.** Beside the five factory kits the boot medium may hold `factory-kits/kit-07` to `kit-22`, named by the number a kit keeps for good. The performance store reads them after the five, one after the other, and offers each on `sound_shelf.h` once it is whole. The audio thread takes the kit that was asked for and makes it the live bank by sharing its audio, with the short fade of an arrangement change. A saved performance names the kit by number and digest and keeps one copy on the drive, as with the factory kits. A folder that is not there leaves its place dark and says nothing.
+
+**Memory.** A kit takes no second copy when it is played. The five kits hold 11.2 MB of the pool, 2.2 MB each. Sixteen of that size are 36 MB, of the 88 MB the smallest board has. That is calculated, not measured on the board.
+
+**Evidence.** `test/performance-save` with two stand-in kits. No kit of the new list exists yet.

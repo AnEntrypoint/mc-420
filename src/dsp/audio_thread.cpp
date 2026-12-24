@@ -796,6 +796,7 @@ static void* worker(void*) {
     bool firstTakeBegins = false;
     volumeEffects.audioPlaysThem();
     LoopSends loopSends(N);
+    uint32_t shelfKitsSeen = 0;
     const auto loopSpace = std::make_unique<LoopSpace>();
     loopSpace->init((int)g_cfg.sampleRate, N);
     for (const LoopValue v : { LoopValue::Filter, LoopValue::Delay, LoopValue::Reverb, LoopValue::Pitch, LoopValue::Decay, LoopValue::Drive, LoopValue::Start }) loopStrip().audioPlays(v);
@@ -1469,6 +1470,13 @@ static void* worker(void*) {
                         g_params->setBySlot(masterLooperSlot, 0.0f);
                         g_params->setBySlot(masterLenSlot, (float)loaded.masterLen);
                         store->releaseAdopted();
+                    }
+                }
+                if (ShelfPlace asked; soundShelf().takeAskedKit(shelfKitsSeen, asked)) {
+                    const PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed);
+                    if (const Sampler::Bank* const kit = store && g_sampler ? store->shelfKit(asked) : nullptr) {
+                        g_sampler->playBank(*kit);
+                        soundShelf().kitPlays(asked);
                     }
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->heardBySlot(rc.slot);
