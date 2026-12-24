@@ -20,10 +20,10 @@ function seen(pieces) {
   return cells;
 }
 const apart = (a, b) => a.reduce((other, ink, i) => other + (ink !== b[i]), 0) / a.length;
-const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 13, 33, 35, 41, 42, 52, 53, 54, 55], NO_DIAL_FROM = 56, WAITING_FOR_THE_SHEET = [32];
+const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 13, 33, 35, 41, 42, 52, 53, 54, 55], NO_DIAL_FROM = 56, SOUNDS_THE_SAME = (kind, from, to) => kind === 32 && from > 0.449 && to < 0.551;
 const pictures = Array.from({ length: kinds() - 1 }, (_, i) => ({ kind: i + 1, points: values.map((v) => JSON.stringify(signOf(i + 1, v, 0))), at: values.map((v) => seen(signOf(i + 1, v, 0))) }));
 
-check('every step of every control changes its picture', pictures.filter((p) => p.kind < NO_DIAL_FROM && ![...IN_PLACES, ...WAITING_FOR_THE_SHEET].includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
+check('every step of every control changes its picture', pictures.filter((p) => p.kind < NO_DIAL_FROM && !IN_PLACES.includes(p.kind)).flatMap((p) => values.slice(2).filter((v, i) => p.points[i] === p.points[i + 2] && !SOUNDS_THE_SAME(p.kind, values[i], v)).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
 check('two different controls never look alike', pictures.flatMap((a, i) => pictures.slice(i + 1).flatMap((b) => a.at.flatMap((x, n) => (values[n] > 0.15 && apart(x, b.at[n]) < LEAST_APART ? ['pictures ' + a.kind + ' and ' + b.kind + ' at ' + values[n].toFixed(2)] : [])))));
 check('every picture the table names can be drawn', holds.flatMap((h) => h.dials.filter((d) => d.picture && !canDraw(d.picture)).map((d) => h.name + ' ' + d.name)));
 check('no picture stands twice in a hold', holds.flatMap((h) => { const drawn = h.dials.map((d) => d.picture).filter(Boolean); return new Set(drawn).size === drawn.length ? [] : [h.name]; }));
