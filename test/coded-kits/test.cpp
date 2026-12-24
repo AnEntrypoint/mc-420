@@ -112,6 +112,44 @@ std::string kitFolder(const std::string &kits, unsigned number) {
     return kits + "/" + name;
 }
 
+bool anyCodedKit() {
+    for (const unsigned number : kShelfNumbers)
+        if (coded_drums_has_kit(number)) return true;
+    return false;
+}
+
+void noCodedKits(CodedKitRenderer &renderer) {
+    expect(!anyCodedKit(), "no coded kit is offered");
+    for (const unsigned number : kShelfNumbers) {
+        const CodedDrum drum = renderer.drum(number, 0);
+        expect(!drum.present(), "kit " + std::to_string(number) + " has no drum from code");
+    }
+    std::vector<int16_t> out;
+    CodedDrum asked;
+    asked.kit = 9;
+    asked.level = 1.0f;
+    expect(!renderer.render(asked, kRate, out) && out.empty(), "the renderer refuses a kit that is not offered");
+    std::vector<max_align_t> state((coded_drums_state_size() + sizeof(max_align_t) - 1) / sizeof(max_align_t));
+    coded_drums_start(state.data(), 9, 9);
+    coded_drums_kit(state.data(), 9);
+    coded_drums_hit(state.data(), 0, 127, 1.0f);
+    bool silent = true;
+    for (int block = 0; block < 16; block++) {
+        float mix[CODED_BLOCK] = {};
+        coded_drums_render(state.data(), mix);
+        for (const float v : mix) silent = silent && v == 0.0f;
+    }
+    expect(silent, "a coded drum state with no kit stays silent");
+    CodedKitPlayer player;
+    player.prepare(9);
+    player.hit(asked, 127);
+    float mix[64] = {};
+    player.addTo(mix, 64);
+    bool quiet = true;
+    for (const float v : mix) quiet = quiet && v == 0.0f;
+    expect(quiet, "a coded player with no kit adds silence");
+}
+
 void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
     for (const unsigned number : kShelfNumbers) {
         const std::string label = "kit " + std::to_string(number);
@@ -363,6 +401,12 @@ int main(int argc, char **argv) {
     removeTree(drive + "/" + kPerformancesFolder);
     samplePoolConfigure(256u << 20);
     CodedKitRenderer renderer;
+    if (!anyCodedKit()) {
+        noCodedKits(renderer);
+        std::printf("no coded kits\n");
+        std::printf("%d checks failed\n", failures);
+        return failures ? 1 : 0;
+    }
     kitsLoadAndAnswer(kits, renderer);
     judgedLevels(renderer);
     kickHasTheJudgedHarmonics();

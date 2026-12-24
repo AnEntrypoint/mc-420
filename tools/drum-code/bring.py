@@ -9,7 +9,7 @@ import sys
 HEADERS = ('fast', 'sine', 'own', 'curves', 'shapes', 'drums', 'passed')
 SOURCE_FOLDER = 'instrument/sound'
 DEVICE_RATE = '48000.0f'
-PASSED_KEPT = ('#pragma once', 'enum { SND_PASSED_KITS', '#define SND_PASSED_KIT_NAME ', '#define SND_PASSED_KIT_NUMBER ', '#define SND_PASSED_KIT_DRUMS ')
+PASSED_KEPT = ('#pragma once', 'enum { SND_PASSED_KITS', '#define SND_PASSED_KIT_NAME', '#define SND_PASSED_KIT_NUMBER', '#define SND_PASSED_KIT_DRUMS')
 PAD_OF_DRUM = (0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13)
 LICENCE = """MIT License
 
@@ -74,8 +74,9 @@ def at_device_rate(text):
 
 
 def listed(passed, macro):
-    body = next(line for line in logical_lines(passed) if line.startswith('#define %s ' % macro))
-    return re.findall(r'"[^"]*"|\d+', body.split(macro, 1)[1])
+    prefix = '#define ' + macro
+    body = next(line for line in logical_lines(passed) if line == prefix or line.startswith(prefix + ' '))
+    return re.findall(r'"[^"]*"|\d+', body[len(prefix):])
 
 
 def write_shelf_kits(repo, passed):
