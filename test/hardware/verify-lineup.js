@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const net = require('net');
 const dgram = require('dgram');
+const { pressTimes } = require('../../tools/press-times.cjs');
 
 const [, , host, trialsArg] = process.argv;
 if (!host) {
@@ -12,7 +13,7 @@ const SAMPLE_RATE = 48000;
 let latencyBias = 64;
 const HOLD_MS = 2000;
 const LONG_HOLD_MS = 8100;
-const HOLD_ERASE_MS = 1150;
+const HOLD_ERASE_MS = pressTimes.kLoopEraseMs + 150;
 const WITHIN_TRIAL_TOLERANCE = 8;
 const ON_ARM_TOLERANCE = 64;
 const LENGTH_TOLERANCE_BEATS = 2.5;

@@ -1,3 +1,4 @@
+#include "../press-times/settled.h"
 #include "../automation/desk.h"
 #include "../../src/dsp/loop_journal.h"
 
@@ -182,7 +183,7 @@ void aSynthMoveGoesWithItsLoop() {
     d.wait(2500);
     const auto move = d.cutoffs(0);
     d.down(kApcLooperNote(0));
-    d.wait(2500);
+    d.wait(kErasesALoopMs);
     d.up(kApcLooperNote(0));
     check(!d.grid->looperHasContent(0) && !d.grid->synthMoves().anyRepeats(), "its loop erased, the synth's move is gone");
     d.undo();
@@ -259,6 +260,7 @@ void aCrashBringsTheMovesBackWithTheLoops() {
         d.sweep(kLevel, 100, 40, 300);
         d.sweep(2, 0, 60, 50);
         d.up(kApcLooperNote(0));
+        d.wait(kSettledMs);
         d.down(kAutomationPad);
         d.down(kApcLooperNote(0));
         d.ride(kGate, 0.1f, 0.8f, 300);
@@ -318,14 +320,14 @@ void anyDialKeepsTheHeldLoop() {
     d.sweep(6, 20, 40, 200);
     d.down(kApcLooperNote(0));
     d.sweep(6, 41, 50, 100);
-    d.wait(1500);
+    d.wait(((int)kEraseShownMs + (int)kLoopEraseMs) / 2);
     check(!d.grid->eraseIsNear(0), "nothing blinks");
-    d.wait(2000);
+    d.wait(kErasesALoopMs);
     d.up(kApcLooperNote(0));
     check(d.grid->looperHasContent(0), "a dial that moves while the pad is held, whatever it turns, switches the erase off for that hold");
     d.wait(500);
     d.down(kApcLooperNote(0));
-    d.wait(1500);
+    d.wait(((int)kEraseShownMs + (int)kLoopEraseMs) / 2);
     check(d.grid->eraseIsNear(0), "the next hold blinks");
     d.send(kControlChange, 52, 80);
     d.wait(50);
@@ -372,7 +374,7 @@ void aNewLoopIsAsAfterPowerOn() {
     d.sweep(2, 21, 90, 100);
     d.up(kApcLooperNote(4));
     d.down(kApcLooperNote(4));
-    d.wait(2500);
+    d.wait(kErasesALoopMs);
     d.up(kApcLooperNote(4));
     d.record(4, 2000);
     check(everything(d) == wanted, "the same after the loop alone was erased");

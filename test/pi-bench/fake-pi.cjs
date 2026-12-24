@@ -3,13 +3,14 @@ const dgram = require('dgram');
 const fs = require('fs');
 const net = require('net');
 const { hostMs } = require('../../tools/audio/portal-page.cjs');
+const { pressTimes } = require('../../tools/press-times.cjs');
 const { servePage, FakeDials } = require('../borrowed-rig/page-server.cjs');
 
 const HOST = process.env.BENCH_PI_HOST || '127.0.' + (1 + process.pid % 250) + '.43';
 process.env.BENCH_PI_HOST = HOST;
 const TOKEN = 'the-secret-token';
 const LOOPS = 20;
-const ERASE_MS = 2000;
+const ERASE_MS = pressTimes.kLoopEraseMs;
 const AUTOMATION = '0:7';
 const loopOf = (note) => (note % 8 >= 2 && note % 8 <= 5 && note < 40 ? Math.floor(note / 8) * 4 + note % 8 - FIRST_LOOP : -1);
 const SHIFT = 0x62, CLEAR = 0x5b, SYNTH = 69, FIRST_LOOP = 2, BLIP = 97;
