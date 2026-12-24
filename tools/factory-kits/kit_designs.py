@@ -18,7 +18,7 @@ LAYOUT_USE = {
     "kick": "main kick (the cajon bass tone in the percussive kit)",
     "cross-stick": "cross-stick, or the kit's click: woodblock or claves",
     "snare": "main backbeat snare (the cajon slap in the percussive kit)",
-    "snare-2": "second backbeat voice: handclaps, or a stick snare beside a brush kit",
+    "snare-2": "second backbeat voice: a second snare or stick drum beside the main one",
     "ghost-snare": "soft snare stroke for ghost notes",
     "tom-low": "low tom or low hand drum",
     "hat-closed": "closed hi-hat (egg shaker in the percussive kit)",
@@ -35,7 +35,7 @@ LAYOUT_USE = {
     "hat-half": "half-open hi-hat or a short scrape",
     "shaker": "shaker or maracas",
     "perc-1": "percussion: hand drum, conga or tambourine",
-    "perc-2": "percussion: tuned log drum, tambourine or snap",
+    "perc-2": "percussion: tuned log drum, tambourine or wood",
     "perc-3": "percussion: clave, cabasa, triangle or another colour",
     "bass-1": "bass note on the kit's root (a tuned hang note in the percussive kit)",
     "bass-2": "bass note on the fifth",
@@ -173,7 +173,7 @@ def build_edm(library):
     s[0] = Slot("kick", sv.drum_machine_kick(0.6, midi_hz(33), 0.12, 150.0, 0.037, 0.35, 0.03, 1.9, seed=101), "909-style kick: sine-triangle oscillator falling from 205 Hz to A1 (55 Hz) over 40 ms with a noise click, medium decay; pitch curve and click matched to a TR-909 recording", pitch="A1")
     s[1] = Slot("cross-stick", sv.analog_rim(0.12), "analog rim shot: two bridged-T resonators at 1.67 kHz and 455 Hz")
     s[2] = Slot("snare", snare, "drum-machine snare: triangle tones at 190 and 338 Hz with a pitch blip, band-limited snappy noise decaying over 200 ms, short room")
-    s[3] = Slot("clap", sv.analog_clap(0.6, 4, 0.0115, 0.0035, 0.02, 1150.0, 1.2, seed=104, room_s=0.7, room_wet=0.35), "909-style clap: four noise bursts through a 1.15 kHz band-pass and a short tail, matched to a TR-909 recording")
+    s[3] = Slot("snare-2", sv.drum_machine_snare(0.32, 232.0, 0.045, 0.075, 0.86, 0.5, seed=112), "dry drum-machine second snare: higher tone and shorter wire decay than the main snare, no room")
     s[4] = Slot("ghost-snare", lp(sv.drum_machine_snare(0.3, 190.0, 0.05, 0.05, 0.6, 0.6, seed=105), 9000.0, 2), "soft short drum-machine snare for ghost notes")
     for index, note, label, decay in ((5, 45, "A2", 0.24), (7, 48, "C3", 0.2), (9, 52, "E3", 0.17)):
         s[index] = Slot("tom-" + label.lower(), sv.analog_tom(0.7, midi_hz(note), decay, seed=100 + index), "analog tom on " + label + ": sine with a pitch bend and a little pink noise", pitch=label)
@@ -208,8 +208,7 @@ def build_psytrance(library):
     s[0] = Slot("kick", eq(kick, ("peak", 100.0, 2.0, 1.2), ("peak", 2500.0, 2.0, 1.0)), "tight kick tuned to F#1 (46 Hz): fast sine sweep from 1.5 kHz, hard click, short tail", pitch="F#1")
     s[1] = Slot("woodblock", organic(library.hit("vcsl-woodblock-click3", -20.0, 0.001), 0.03, 200.0), "woodblock click in place of a cross-stick", ("vcsl-woodblock-click3",))
     s[2] = Slot("snare", snare, "20x12 alder snare struck over tightly sprung microsnare wires (top and overhead), gated short with the attack lifted", ("fs-20m_tight-top", "fs-20m_tight-oh"))
-    claps = stack((library.hit("vcsl-claps-rr1"), 1.0), (delayed(library.hit("vcsl-claps-rr3"), 0.006), 0.8))
-    s[3] = Slot("clap", tight(organic(claps, 0.08, 150.0), 0.05, 0.07), "two real handclaps 6 ms apart, short room", ("vcsl-claps-rr1", "vcsl-claps-rr3"))
+    s[3] = Slot("snare-2", tight(sv.drum_machine_snare(0.26, 228.0, 0.04, 0.055, 0.9, 0.45, seed=203), 0.05, 0.07), "tight dry drum-machine second snare: higher and shorter than the alder snare, for off-beat answers")
     s[4] = Slot("ghost-snare", tight(library.mics(("fs-20m_tight-top-low", 1.0), ("fs-20m_tight-oh-low", 0.6)), 0.04, 0.05), "the same alder snare played softly", ("fs-20m_tight-top-low", "fs-20m_tight-oh-low"))
     s[5] = Slot("frame-drum", tight(retune(library.hit("vcsl-framedrum-l-hit"), midi_hz(42), 96.0, 0.03, 0.3), 0.08, 0.12), "large frame drum tuned to F#2", ("vcsl-framedrum-l-hit",), pitch="F#2")
     s[7] = Slot("darbuka-doum", tight(retune(library.hit("vcsl-darbuka1"), midi_hz(49), 145.0, 0.02, 0.25), 0.06, 0.1), "darbuka doum tuned to C#3", ("vcsl-darbuka1",), pitch="C#3")
@@ -258,7 +257,7 @@ def build_lofi(library):
     s[16] = Slot("brush-sweep", warm(fade_out(stir[seconds(0.15): seconds(1.45)], 0.25), 9000.0, 1.0, 120.0), "circular brush sweep on the snare, one stroke", ("brd-sn-stir-oh", "brd-sn-stir-btm"), onset_db=-30.0, level=("snare", -9.0))
     s[18] = Slot("shaker", organic(library.hit("fp-eggshaker-fast", -14.0, 0.003), 0.04, 300.0), "egg shaker", ("fp-eggshaker-fast",))
     s[19] = Slot("tambourine", warm(library.hit("vcsl-tamb1-hit"), 11000.0, 1.05, 300.0), "tambourine, soft hit", ("vcsl-tamb1-hit",))
-    s[20] = Slot("finger-snap", organic(library.hit("bp-snap-r-rr1"), 0.08, 150.0), "finger snap in a small room", ("bp-snap-r-rr1",))
+    s[20] = Slot("wood-tick", warm(sv.analog_clave(0.24), 9000.0, 1.1, 200.0), "made soft wood tick: a small tuned wood resonator, warmed for the lo-fi kit")
     s[21] = Slot("triangle", hp(library.hit("vcsl-triangle-p", -20.0, 0.002), 600.0, 2), "triangle struck softly, left to ring", ("vcsl-triangle-p",), max_s=2.0, level=("kick", -11.0))
     s[22] = Slot("bass-d2", warm(retune(library.hit("dsm-d2_fa"), midi_hz(38), 74.0, 0.1, 0.6), 4000.0, 1.2, 28.0), "double bass pizzicato D2 (1958 Otto Rubner), warmed", ("dsm-d2_fa",), pitch="D2")
     s[23] = Slot("bass-a2", warm(retune(library.hit("dsm-a2_fa"), midi_hz(45), 110.0, 0.1, 0.6), 4000.0, 1.2, 28.0), "double bass pizzicato A2, the fifth", ("dsm-a2_fa",), pitch="A2")
@@ -277,7 +276,7 @@ def build_boombap(library):
     s[0] = Slot("kick", break_chain(eq(kick, ("peak", 62.0, 3.0, 1.0), ("peak", 3200.0, 2.0, 1.0)), 1.7, 0.5), "20-inch marching bass drum with its microsnare wires off (outside, inside and overhead mics) through compression, drive and a 12-bit 26 kHz sampler stage", ("un-k20-clean-out", "un-k20-clean-in", "un-k20-clean-oh"))
     s[1] = Slot("cross-stick", break_chain(library.mics(("brd-sn-sidestick-top-hi", 1.0), ("brd-sn-sidestick-oh-hi", 0.6)), 1.4, 0.45), "cross-stick, same sampler stage", ("brd-sn-sidestick-top-hi", "brd-sn-sidestick-oh-hi"))
     s[2] = Slot("snare", snare, "14x8 birch snare hit hard (top and overhead) through the sampler stage", ("fs-14s_basic-top-max", "fs-14s_basic-oh-max"))
-    s[3] = Slot("claps", break_chain(library.hit("fs-clap-stack"), 1.3, 0.4), "group of real handclaps", ("fs-clap-stack",))
+    s[3] = Slot("snare-2", break_chain(sv.drum_machine_snare(0.36, 205.0, 0.055, 0.10, 0.78, 0.6, seed=312), 1.5, 0.45), "made drum-machine second snare through the same sampler stage as the birch snare, played short for backbeat answers")
     s[4] = Slot("ghost-snare", break_chain(library.mics(("fs-14s_basic-top-low", 1.0), ("fs-14s_basic-oh-low", 0.8)), 1.3, 0.45), "the same birch snare played softly", ("fs-14s_basic-top-low", "fs-14s_basic-oh-low"))
     for index, drum, label in ((5, "tom_floor", "floor"), (7, "tom_mlow", "mid"), (9, "tom_mhi", "high")):
         s[index] = Slot("tom-" + label, break_chain(library.hit("sw-" + drum), 1.4, 0.45), label + " tom through the sampler stage", ("sw-" + drum,))
@@ -313,7 +312,7 @@ def build_percussive(library):
     s[0] = Slot("cajon-bass", organic(library.mics(("sw-cajon-rear", 1.0), ("sw-cajon-front", 0.6)), 0.05, 30.0), "cajon bass tone (rear and front mics)", ("sw-cajon-rear", "sw-cajon-front"))
     s[1] = Slot("claves", organic(library.hit("vcsl-claves1"), 0.05, 300.0), "claves", ("vcsl-claves1",))
     s[2] = Slot("cajon-slap", organic(library.hit("fp-cajon-101"), 0.05), "flamenco cajon slap", ("fp-cajon-101",))
-    s[3] = Slot("handclap", organic(library.hit("fp-handclap"), 0.08, 150.0), "handclap", ("fp-handclap",))
+    s[3] = Slot("snare-2", organic(sv.drum_machine_snare(0.34, 196.0, 0.05, 0.085, 0.74, 0.55, seed=403), 0.07, 120.0), "made round second snare with a small room, lower and softer than the cajon slap")
     s[4] = Slot("cajon-ghost", organic(library.hit("fp-cajon-217"), 0.05), "flamenco cajon ghost tap", ("fp-cajon-217",))
     s[5] = Slot("frame-drum", tight(retune(library.hit("vcsl-framedrum-l-hit"), midi_hz(45), 96.0, 0.03, 0.3), 0.15, 0.25), "large frame drum tuned to A2", ("vcsl-framedrum-l-hit",), pitch="A2")
     s[7] = Slot("conga", organic(library.hit("vcsl-conga-n"), 0.05), "conga open tone", ("vcsl-conga-n",))
