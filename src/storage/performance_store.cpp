@@ -73,8 +73,8 @@ bool syncDriveThenRename(const std::string& root, const std::string& from, const
     return ok;
 }
 
-int factoryKitNamed(const std::string& name) {
-    for (int k = 0; k < kFactoryKits; k++) if (name == kFactoryKitNames[k]) return k;
+int residentKitNamed(const std::string& name) {
+    for (int k = 0; k < kResidentKits; k++) if (name == residentKitName(k)) return k;
     return -1;
 }
 
@@ -297,18 +297,38 @@ void PerformanceStore::lookForKits() {
     readKits(root);
 }
 
+std::string residentKitName(int kit) {
+    return kit < kFactoryKits ? kFactoryKitNames[kit] : numbered("kit-%02d", kFirstKitNumber + kit - kFactoryKits);
+}
+
+const Sampler::Bank* PerformanceStore::shelfKit(ShelfPlace p) const {
+    const int k = residentKitOf(p);
+    return k >= 0 && (kitsReady() >> k & 1u) ? &m_residentKits[k] : nullptr;
+}
+
+bool PerformanceStore::readResidentKit(const std::string& root, int k) {
+    const std::string folder = root + "/" + residentKitName(k);
+    if (!readKit(folder, m_sampleRate, m_residentKits[k], m_residentSounds[k])) {
+        m_residentKits[k].clear();
+        fprintf(stderr, "[kits] %s could not be read at %d Hz; its place stays empty\n", folder.c_str(), m_sampleRate);
+        return false;
+    }
+    m_kitDigests[k] = bankDigest(m_residentKits[k]);
+    if (k < kFactoryKits) {
+        m_kits[k].sound = m_residentSounds[k];
+        m_kits[k].bank.shareFrom(m_residentKits[k]);
+    }
+    m_kitsReady.fetch_or(1u << k, std::memory_order_release);
+    return true;
+}
+
 void PerformanceStore::readKits(const std::string& root) {
-    for (int k = 0; k < kFactoryKits; k++) {
-        FactoryKit& kit = m_kits[k];
-        Sampler::Bank& resident = m_residentKits[k];
-        if (readKit(root + "/" + kFactoryKitNames[k], m_sampleRate, resident, kit.sound)) {
-            m_kitDigests[k] = bankDigest(resident);
-            kit.bank.shareFrom(resident);
-            m_kitsReady.fetch_or(1u << k, std::memory_order_release);
-        } else {
-            resident.clear();
-            fprintf(stderr, "[kits] %s/%s could not be read at %d Hz; its button stays empty\n", root.c_str(), kFactoryKitNames[k], m_sampleRate);
-        }
+    for (int k = 0; k < kFactoryKits; k++) readResidentKit(root, k);
+    for (int number = kFirstKitNumber; kitOfNumber(number).there(); number++) {
+        const ShelfPlace p = kitOfNumber(number);
+        const int k = residentKitOf(p);
+        const bool shipped = access((root + "/" + residentKitName(k) + "/kit.json").c_str(), F_OK) == 0;
+        if (shipped && readResidentKit(root, k)) soundShelf().offerKit(p);
     }
 }
 
@@ -569,7 +589,7 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
     JsonValue kit;
     if (!readTextFile(folder + "/kit.json", text) || !JsonValue::parse(text, kit)) return false;
     if (kit["factory"].kind != JsonValue::Kind::String) return readKit(folder, m_sampleRate, bank, sound, &clips);
-    const int k = factoryKitNamed(kit["factory"].str);
+    const int k = residentKitNamed(kit["factory"].str);
     const std::string& digest = kit["sha256"].str;
     if (k < 0 || digest.size() != 64) return false;
     sound = soundFrom(kit["sound"], sound.envelopes);
@@ -580,7 +600,7 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
     SamplerSound copySound = sound;
     if (readKit(factoryCopyFolder(k, digest), m_sampleRate, bank, copySound) && bankDigest(bank) == digest) return true;
     bank.clear();
-    fprintf(stderr, "[performance] factory kit %s %s is neither resident nor kept on the drive\n", kFactoryKitNames[k], digest.c_str());
+    fprintf(stderr, "[performance] factory kit %s %s is neither resident nor kept on the drive\n", residentKitName(k).c_str(), digest.c_str());
     return false;
 }
 
@@ -663,7 +683,7 @@ std::string PerformanceStore::ClipPlan::nameOf(const Sampler::Clip& clip) const 
 }
 
 std::string PerformanceStore::factoryCopyFolder(int kit, const std::string& digest) const {
-    return performancesRoot() + "/" + kFactoryCopiesFolder + "/" + kFactoryKitNames[kit] + "-" + digest.substr(0, kFactoryCopyDigestChars);
+    return performancesRoot() + "/" + kFactoryCopiesFolder + "/" + residentKitName(kit) + "-" + digest.substr(0, kFactoryCopyDigestChars);
 }
 
 int PerformanceStore::factoryKitOf(const Sampler::Bank& bank) const {
@@ -674,7 +694,7 @@ int PerformanceStore::factoryKitOf(const Sampler::Bank& bank) const {
         return !(x < y) && !(y < x);
     };
     const uint32_t ready = m_kitsReady.load(std::memory_order_acquire);
-    for (int k = 0; k < kFactoryKits; k++) {
+    for (int k = 0; k < kResidentKits; k++) {
         const Sampler::Bank& kit = m_residentKits[k];
         if (!(ready >> k & 1u) || kit.empty() || !same(bank.chrom, kit.chrom)) continue;
         bool all = true;
@@ -804,12 +824,12 @@ bool PerformanceStore::writeKitClips(const std::string& folder, const Sampler::B
 }
 
 bool PerformanceStore::writeFactoryCopies() {
-    for (int k = 0; k < kFactoryKits; k++) {
+    for (int k = 0; k < kResidentKits; k++) {
         if (!(m_plan.factoryCopiesMissing >> k & 1u)) continue;
         const std::string folder = factoryCopyFolder(k, m_kitDigests[k]);
         removeTree(folder);
         if (!makeFolder(performancesRoot() + "/" + kFactoryCopiesFolder) || !makeFolder(folder)
-            || !writeKitClips(folder, m_residentKits[k], m_kits[k].sound)) return false;
+            || !writeKitClips(folder, m_residentKits[k], m_residentSounds[k])) return false;
     }
     return true;
 }
@@ -824,7 +844,7 @@ bool PerformanceStore::writeKit(const std::string& folder, const Sampler::Bank& 
     }
     std::string kit = "{\n  \"sample_rate\": " + std::to_string(m_sampleRate) + ",\n  \"base_note\": " + std::to_string((int)Sampler::BASE_NOTE) + ",\n";
     if (factory >= 0) {
-        kit += "  \"factory\": \"" + std::string(kFactoryKitNames[factory]) + "\",\n  \"sha256\": \"" + m_kitDigests[factory] + "\",\n";
+        kit += "  \"factory\": \"" + residentKitName(factory) + "\",\n  \"sha256\": \"" + m_kitDigests[factory] + "\",\n";
         return writeTextFile(folder + "/kit.json", kit + "  \"sound\": " + soundJson(sound) + "\n}\n");
     }
     if (bank.chrom.loaded)
