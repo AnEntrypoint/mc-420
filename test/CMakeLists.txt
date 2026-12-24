@@ -383,7 +383,7 @@ grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not 
   aloop_check("A kit played from code with one strength, the same hit twice, a late strike, no choke, a kick without its drive or a save that forgets the code must fail" [==[
 grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
 out=$("$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS") || { echo "$out"; exit 1; }
-echo "$out" | grep -qx "no coded kits" && exit 0
+if echo "$out" | grep -qx "no coded kits"; then exit 0; fi
 for fault in one-strength same-hits late no-choke lost-on-save no-drive; do
   ! CODED_KITS_FAULT=$fault "$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS" || { echo "planted fault $fault was not caught"; exit 1; }
 done

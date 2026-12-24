@@ -149,16 +149,19 @@ void prepareCoded(Sampler &s) {
     static aloop::CodedKitRenderer renderer;
     static Sampler::Bank bank;
     bank.reserve(&aloop::samplePool());
+    bool present = false;
     for (unsigned d = 0; d < aloop::kCodedDrums; d++) {
         Sampler::Clip &clip = bank.drum[kCodedPads[d]];
         clip.coded = renderer.drum(kCodedKit, d);
+        if (!clip.coded.present()) continue;
+        present = true;
         std::vector<int16_t> hit;
         if (!renderer.render(clip.coded, kRate, hit) || clip.track.writeRange(0, hit.data(), (int)hit.size()) != 0) std::abort();
         clip.len = (int)hit.size();
         clip.loaded = true;
     }
     s.setCodedPlayer(&player);
-    s.playBank(bank);
+    if (present) s.playBank(bank);
 }
 
 void codedDue(Schedule &due, long blockStart) {
