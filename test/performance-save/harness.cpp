@@ -740,6 +740,52 @@ int main(int argc, char** argv) {
             expect(fromCopy.drum[0].loaded && bankDigest(fromCopy) == digests[0], "and the copy holds the same audio");
             waitForLoad(noKits, PerformanceLoad::Adopted);
         }
+        {
+            const std::string slotKit = kitPerformance + "/sampler/slot-09/kit.json";
+            std::string original;
+            expect(readTextFile(slotKit, original) && original.size() > 0, "the saved edm slot has its kit file");
+            JsonValue changed = jsonFile(slotKit);
+            const std::string oldDigest(64, 'a');
+            changed.fields["sha256"] = textValue(oldDigest);
+            expect(writeWhole(slotKit, jsonText(changed) + "\n"), "a saved performance can hold an older factory digest");
+            const std::string currentCopy = copies + "/" + kFactoryKitNames[0] + "-" + digests[0].substr(0, 16);
+            const std::string staleCopy = copies + "/" + kFactoryKitNames[0] + "-" + oldDigest.substr(0, 16);
+            expect(std::system(("cp -r " + currentCopy + " " + staleCopy).c_str()) == 0, "the drive holds an old factory copy with an old digest");
+            atBoot.refreshList();
+            waitFor([&] { return (atBoot.savedButtons() >> kitButton & 1u) != 0; });
+            Rig rigOld;
+            expect(atBoot.load(kitButton) && waitForLoad(atBoot, PerformanceLoad::Reading) == PerformanceLoad::Ready && startLoaded(atBoot, rigOld),
+                   "with the new factory kit resident, an old digest loads the new resident kit");
+            Sampler::Bank migrated;
+            migrated.reserve(&samplePool());
+            rigOld.sampler->shareStateBank(9, migrated);
+            expect(migrated.drum[3].loaded && access(staleCopy.c_str(), F_OK) != 0 && access((staleCopy + "/kit.json").c_str(), F_OK) != 0 && access(currentCopy.c_str(), F_OK) == 0,
+                   "the old digest uses the resident kit and its old copy is removed");
+            waitForLoad(atBoot, PerformanceLoad::Adopted);
+            PerformanceStore waiting(mount, 48000, { "/nowhere/*/factory-kits" });
+            waiting.refreshList();
+            waitFor([&] { return (waiting.savedButtons() >> kitButton & 1u) != 0; });
+            expect(waiting.load(kitButton) && waitForLoad(waiting, PerformanceLoad::Reading) == PerformanceLoad::Failed,
+                   "without resident kits an old digest is refused rather than loading the old copy");
+            expect(writeWhole(slotKit, original).size() > 0, "the saved slot is put back as it was");
+        }
+        {
+            const std::string root = mount + "/legacy-kits";
+            expect(std::system(("mkdir -p " + root + " && cp -r assets/factory-kits/edm " + root + "/edm").c_str()) == 0, "a stand-in legacy factory kit is laid out");
+            JsonValue legacyKit = jsonFile(root + "/edm/kit.json");
+            legacyKit.fields["slots"].fields["3"].fields["sound"] = textValue("a legacy clap");
+            expect(writeWhole(root + "/edm/kit.json", jsonText(legacyKit) + "\n"), "the legacy kit names a clap on pad 3");
+            PerformanceStore legacy(mount, 48000, { root });
+            Rig rigLegacy;
+            while (!(legacy.kitsReady() & 1u) && rigLegacy.clock < 48000L * 120) {
+                rigLegacy.block(0);
+                legacy.captureBlock(*rigLegacy.loops, rigLegacy.sampler.get(), rigLegacy.masterPhase);
+                if (rigLegacy.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            expect((legacy.kitsReady() & 1u) && legacy.kit(0).bank.drum[0].loaded && !legacy.kit(0).bank.drum[3].loaded,
+                   "a legacy factory kit's clap pad is left empty");
+            removeTree(root);
+        }
         for (const SavedPerformance& p : withKits) if (p.folder != first) removeTree(p.folder);
         removeTree(copies);
     }

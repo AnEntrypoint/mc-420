@@ -107,6 +107,7 @@ inline void replyTar(Connection& c, const std::string& folder, const std::string
     size_t total = 1024;
     std::vector<TreeFile> kept;
     for (const TreeFile& f : files) {
+        if (aloop::legacyClapText(f.name)) continue;
         const int fd = open(f.path.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) continue;
         kept.push_back(f);
@@ -192,9 +193,33 @@ public:
 
     std::string downloadPath(const std::string& kind, const std::string& name) const {
         if (kind == "performance") return aloop::plainFileName(name) ? root() + "/" + name : "";
-        if (kind == "kit") return isKit(name) && !places_.kitsDir().empty() ? places_.kitsDir() + "/" + name : "";
+        if (kind == "kit") {
+            dropLegacyClaps();
+            return isKit(name) && !places_.kitsDir().empty() ? places_.kitsDir() + "/" + name : "";
+        }
         if (kind == "recording") return !name.empty() && name[0] != '.' && name[0] != '/' && name.find("..") == std::string::npos ? places_.drive + "/aloop-rec/" + name : "";
         return "";
+    }
+
+    void dropLegacyClaps() const {
+        const std::string dir = places_.kitsDir();
+        if (dir.empty()) return;
+        struct Pending { std::string kit, path; aloop::JsonValue json; };
+        std::vector<Pending> pending;
+        for (const char* kit : kKitNames) {
+            for (const char* name : { "kit.json", "kit.json.factory" }) {
+                const std::string path = dir + "/" + kit + "/" + name;
+                std::string text;
+                aloop::JsonValue k;
+                if (!aloop::readTextFile(path, text) || !aloop::JsonValue::parse(text, k) || !aloop::legacyClapSlot(k)) continue;
+                pending.push_back(Pending{ kit, path, k });
+            }
+        }
+        if (pending.empty()) return;
+        WritableMedia card(onMedia(dir) ? places_.mediaDir() : "");
+        if (!card.ready()) return;
+        for (Pending& p : pending)
+            if (stripLegacyClap(p.json, dir, p.kit)) writeFileWhole(p.path, jsonOf(p.json) + "\n", 0644, true);
     }
 
     std::string kits() const {
@@ -206,7 +231,8 @@ public:
             out += (out.size() > 1 ? "," : "") + std::string("{\"kit\":") + jsonText(kit) + ",\"title\":" + jsonText(k["title"].str) + ",\"changed\":" + (k["portal_changed"].boolean() ? "true" : "false") + ",\"slots\":[";
             for (int slot = 0; slot < kSlots; slot++) {
                 const aloop::JsonValue& entry = k["slots"][std::to_string(slot).c_str()];
-                out += (slot ? "," : "") + std::string("{\"file\":") + jsonText(entry["file"].str) + ",\"name\":" + jsonText(entry["name"].str) + ",\"gain\":" + aloop::jsonNumber(entry["gain"].number(1)) + "}";
+                const bool hidden = aloop::legacyClapEntry(entry);
+                out += (slot ? "," : "") + std::string("{\"file\":") + jsonText(hidden ? std::string() : entry["file"].str) + ",\"name\":" + jsonText(hidden ? std::string() : entry["name"].str) + ",\"gain\":" + aloop::jsonNumber(entry["gain"].number(1)) + "}";
             }
             out += "]}";
         }
@@ -219,12 +245,16 @@ public:
     }
 
     bool putSample(const std::string& kit, int slot, const std::string& from, const std::string& name, std::string& before) const {
+        if (slot < 0 || slot >= kSlots || !isKit(kit) || aloop::legacyClapText(name)) return false;
+        dropLegacyClaps();
         const std::string dir = places_.kitsDir();
         aloop::JsonValue k;
-        if (slot < 0 || slot >= kSlots || !isKit(kit)) return false;
         WritableMedia card(onMedia(dir) ? places_.mediaDir() : "");
         if (!readKit(dir, kit, k) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        aloop::JsonValue beforeKit;
+        if (aloop::JsonValue::parse(before, beforeKit) && stripLegacyClap(beforeKit, dir, kit)) before = jsonOf(beforeKit) + "\n";
         if (!keepFactory(dir, kit, before)) return false;
+        stripLegacyClap(k, dir, kit);
         const std::string file = "user-" + std::to_string(slot) + "-" + randomHex(4) + ".wav";
         if (runTool({ "cp", from, dir + "/" + kit + "/" + file }) != 0) return false;
         aloop::JsonValue entry;
@@ -239,16 +269,22 @@ public:
     }
 
     bool resetKit(const std::string& kit, std::string& before) const {
+        if (!isKit(kit)) return false;
+        dropLegacyClaps();
         const std::string dir = places_.kitsDir();
         std::string factory;
-        if (!isKit(kit) || !aloop::readTextFile(dir + "/" + kit + "/kit.json.factory", factory) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        if (!aloop::readTextFile(dir + "/" + kit + "/kit.json.factory", factory) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        aloop::JsonValue f;
+        if (aloop::JsonValue::parse(factory, f) && stripLegacyClap(f, dir, kit)) factory = jsonOf(f) + "\n";
         return putKitText(kit, factory);
     }
 
     bool retitleKit(const std::string& kit, const std::string& title, std::string& before) const {
+        if (!isKit(kit)) return false;
+        dropLegacyClaps();
         const std::string dir = places_.kitsDir();
         aloop::JsonValue k;
-        if (!isKit(kit) || !readKit(dir, kit, k) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
+        if (!readKit(dir, kit, k) || !aloop::readTextFile(dir + "/" + kit + "/kit.json", before)) return false;
         {
             WritableMedia card(onMedia(dir) ? places_.mediaDir() : "");
             if (!keepFactory(dir, kit, before)) return false;
@@ -270,6 +306,17 @@ private:
     static constexpr const char* kKitNames[] = { "edm", "psytrance", "lofi", "boombap", "percussive" };
 
     bool onMedia(const std::string& dir) const { return dir.rfind(places_.run, 0) != 0; }
+
+    static bool stripLegacyClap(aloop::JsonValue& k, const std::string& dir, const std::string& kit) {
+        const auto slots = k.fields.find("slots");
+        if (slots == k.fields.end() || !slots->second.isObject()) return false;
+        const auto slot = slots->second.fields.find(std::to_string(aloop::kLegacyClapDrum));
+        if (slot == slots->second.fields.end() || !aloop::legacyClapEntry(slot->second)) return false;
+        const std::string file = slot->second["file"].str;
+        slots->second.fields.erase(slot);
+        if (aloop::plainFileName(file)) unlink((dir + "/" + kit + "/" + file).c_str());
+        return true;
+    }
 
     static bool keepFactory(const std::string& dir, const std::string& kit, const std::string& text) {
         const std::string path = dir + "/" + kit + "/kit.json.factory";
