@@ -89,6 +89,7 @@ LoopEngine::TakeState LoopEngine::takeState(int looper) const {
 
 void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) const {
     const Looper& L = m_loopers[looper];
+    out.mark = m_grid;
     out.serial = L.takeSerial;
     out.tailEnd = L.tailEnd;
     out.wlen = std::max(1.0, L.wlen);
@@ -110,6 +111,7 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     const Looper& L = m_loopers[looper];
     if (L.act <= 0.5 || L.gate <= 0.5) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
+    out.mark = m_grid;
     out.serial = L.takeSerial;
     out.wlen = std::max(1.0, length);
     out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
@@ -138,6 +140,20 @@ bool LoopEngine::shareTake(int looper, StoredTake& out) const {
 bool LoopEngine::silent() const {
     for (const Looper& L : m_loopers) if (L.gate > 0.5 || (L.audible != 0.0 && !L.track.empty())) return false;
     return true;
+}
+
+void LoopEngine::catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const {
+    if (take.mark.firstLoop != m_grid.firstLoop || m_masterLen < 0.5f) return;
+    const bool topMissed = take.mark.tops != m_grid.tops;
+    const double missed = (double)(m_grid.turns - (topMissed ? m_turnsAtTop : take.mark.turns)) * (double)m_masterLen;
+    if (topMissed) {
+        take.coff = take.s * (take.rsm - m_phaseAtTop);
+        take.rposAtTop = (take.stillWithoutItsEnd < 0 ? m_loopers[looper].latencyBias : 0.0) - take.s * take.v * m_phaseAtTop;
+    }
+    const double turnsInThisBlock = m_masterPhasePrev - masterPhase > 0.5 * (double)m_masterLen ? (double)m_masterLen : 0.0;
+    take.coff = wrapAbs(take.coff + take.s * missed, take.wlen);
+    take.rposAtTop += take.s * take.v * (missed + turnsInThisBlock);
+    take.mark = m_grid;
 }
 
 void LoopEngine::adoptTake(int looper, StoredTake& take) {
@@ -179,6 +195,9 @@ void LoopEngine::startEveryLoopAtTheTop(const Top& top) {
         L.rpos = wrapAbs(L.latencyBias + L.s * (top.phaseNow - top.phaseAtTop), wrapLen);
     }
     m_masterPhasePrev = top.phaseNow;
+    m_phaseAtTop = top.phaseAtTop;
+    m_turnsAtTop = m_grid.turns;
+    m_grid.tops++;
 }
 
 void LoopEngine::keepPreRoll(const float* in, int n) {
@@ -209,7 +228,9 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterPhasePrev = prev;
     m_effSpeed = in.effSpeed;
     m_manualSpeed = in.manualSpeed;
+    if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
+    if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
@@ -538,6 +559,7 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
         const double position = m_masterPhasePrev + (double)frames * (double)in.effSpeed / manualSafe;
         turns = std::floor(position / masterLen);
         m_masterPhasePrev = position - turns * masterLen;
+        m_grid.turns += (int64_t)turns;
     }
     for (Looper& L : m_loopers) {
         if (dormant(L) && !L.finished) continue;
