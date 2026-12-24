@@ -2,7 +2,7 @@
 const fs = require('fs');
 
 if (process.argv[2] === 'ls') {
-  console.log('node.name = "alsa_input.usb-Focusrite_Scarlett_test"');
+  console.log('node.name = "alsa_input.usb-Focusrite_Scarlett_test"\nnode.name = "alsa_input.usb-aloop_aloop_looper_test"');
   process.exit(0);
 }
 const RATE = 48000;
@@ -16,10 +16,23 @@ const start = performance.timeOrigin + performance.now();
 let sent = 0;
 let loopsGain = 0;
 let lost = false;
+const said = [];
+let bytesHeard = 0;
+const hearMore = () => {
+  const size = fs.statSync(process.env.BENCH_SOUND).size;
+  if (size === bytesHeard) return;
+  const fresh = Buffer.alloc(size - bytesHeard);
+  const file = fs.openSync(process.env.BENCH_SOUND, 'r');
+  fs.readSync(file, fresh, 0, fresh.length, bytesHeard);
+  fs.closeSync(file);
+  const whole = fresh.lastIndexOf(10) + 1;
+  bytesHeard += whole;
+  said.push(...fresh.subarray(0, whole).toString().split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+};
 setInterval(() => {
   const due = Math.floor((performance.timeOrigin + performance.now() - start) * RATE / 1000);
   if (due <= sent) return;
-  const said = fs.readFileSync(process.env.BENCH_SOUND, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  hearMore();
   if (!lost && said.some((e) => e.lose && e.lose > start && e.lose <= start + due * 1000 / RATE)) {
     lost = true;
     sent += LOST_MS * RATE / 1000;
@@ -28,7 +41,8 @@ setInterval(() => {
   const silentFrom = said.filter((e) => e.off).map((e) => e.off);
   const from = start + sent * 1000 / RATE;
   const tones = said.filter((e) => e.on && e.on < from + 100 && e.on + TONE_MS > from && !silentFrom.some((off) => off > e.at && off < e.on)).map((e) => e.on);
-  const hits = said.filter((e) => e.hit && e.hit < from + 100 && e.hit + HIT_MS > from);
+  const stopped = said.filter((e) => e.hitsOff).map((e) => e.hitsOff);
+  const hits = said.filter((e) => e.hit && !stopped.some((off) => off > e.at && off < e.hit) && e.hit < from + 100 && e.hit + HIT_MS > from);
   const loops = said.filter((e) => e.loops !== undefined).pop();
   const loopsWanted = loops && loops.loops ? 0.05 : 0;
   const chunk = Buffer.alloc((due - sent) * 8);

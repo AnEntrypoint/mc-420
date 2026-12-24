@@ -12,7 +12,11 @@ const CLOCK_PLAYER_INPUT = 1;
 const QUARTER_LEVEL = [1, 0, 32];
 const LEVEL_AT_UNITY = 0.5;
 const FIRST_LOOP_PAD = 2;
-const ERASE_HOLD_MS = 1200;
+const LOOPS_IN_A_ROW = 4;
+const PADS_IN_A_ROW = 8;
+const loopPad = (loop) => FIRST_LOOP_PAD + Math.floor(loop / LOOPS_IN_A_ROW) * PADS_IN_A_ROW + loop % LOOPS_IN_A_ROW;
+const AUTOMATION_PAD = 7;
+const ERASE_HOLD_MS = 2300;
 const LOOK_EVERY_MS = 50;
 const FRESH_FRAME_MS = 250;
 const ATTEMPTS = 5;
@@ -242,10 +246,18 @@ class BorrowedRig {
   async startLoop(loop) {
     if (!isEmpty(await status(this.host), loop)) throw new Error('loop ' + (loop + 1) + ' is not empty');
     this.note({ loop });
-    await this.press(FIRST_LOOP_PAD + loop);
+    await this.press(loopPad(loop));
   }
 
-  async finishLoop(loop) { await this.press(FIRST_LOOP_PAD + loop); }
+  async finishLoop(loop) { await this.press(loopPad(loop)); }
+
+  async setVolumeEffects(loop, to) {
+    const held = [AUTOMATION_PAD, loopPad(loop), SHIFT];
+    for (const pad of held) { this.send([0x90, pad, 127]); await sleep(80); }
+    for (const [dial, v] of Object.entries(to)) for (const value of [1, 0, Math.round(v * 127)]) this.send([0xb0, DIAL_CCS[dial], value]);
+    await sleep(80);
+    for (const pad of held.reverse()) { this.send([0x80, pad, 0]); await sleep(40); }
+  }
 
   async clearOwn() {
     const own = new Set(ownLoops(readJournal(this.journalPath())));
@@ -427,11 +439,11 @@ async function putBack(journal, host) {
   for (const loop of ownLoops(entries)) {
     for (let k = 0; k < ATTEMPTS && !isEmpty(s = (await status(host)) || s, loop); k++) {
       if (records(s, loop)) {
-        await press(FIRST_LOOP_PAD + loop);
+        await press(loopPad(loop));
         for (let w = 0; w < 100 && records((s = (await status(host)) || s), loop); w++) await sleep(100);
         await sleep(500);
       }
-      if (!isEmpty(s, loop)) await press(FIRST_LOOP_PAD + loop, ERASE_HOLD_MS);
+      if (!isEmpty(s, loop)) await press(loopPad(loop), ERASE_HOLD_MS);
     }
     if (!isEmpty(s = (await status(host)) || s, loop)) wrong.push('loop ' + (loop + 1) + ' is still there');
   }

@@ -38,6 +38,11 @@ function scarlettSource(target) {
   return hit;
 }
 
+function digitalMaster() {
+  const listing = execFileSync('pw-cli', ['ls', 'Node'], { env: pwEnv, timeout: 5000 }).toString();
+  return [...listing.matchAll(/node\.name = "(alsa_input[^"]*aloop_looper[^"]*)"/g)].map((m) => m[1])[0] || null;
+}
+
 function cardStatusFile() {
   try {
     const line = fs.readFileSync(path.join(PROC, 'cards'), 'utf8').split('\n').find((l) => /Scarlett/.test(l) && /^\s*\d+ \[/.test(l));
@@ -68,7 +73,7 @@ function record(out, target) {
   let lastSecond = [];
   let captured = 0;
   const slotOf = (t) => Math.floor((t - capStart) / CLOCK_SLOT_MS);
-  const statusFile = cardStatusFile();
+  const statusFile = target ? null : cardStatusFile();
   const starts = new Set();
   const byArrival = (size) => {
     const t = performance.timeOrigin + performance.now();
@@ -107,4 +112,4 @@ function record(out, target) {
   return { pid: recorder.pid, capStart, stop };
 }
 
-module.exports = { record };
+module.exports = { record, digitalMaster };

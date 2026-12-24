@@ -7,6 +7,10 @@ const { servePage, FakeDials } = require('../borrowed-rig/page-server.cjs');
 
 const HOST = '127.0.0.43';
 const TOKEN = 'the-secret-token';
+const LOOPS = 20;
+const ERASE_MS = 2000;
+const AUTOMATION = '0:7';
+const loopOf = (note) => (note % 8 >= 2 && note % 8 <= 5 && note < 40 ? Math.floor(note / 8) * 4 + note % 8 - FIRST_LOOP : -1);
 const SHIFT = 0x62, CLEAR = 0x5b, SYNTH = 69, FIRST_LOOP = 2, BLIP = 97;
 const TRIP_MS = 9;
 const START_STOP = 87;
@@ -14,6 +18,7 @@ const CLOCK_PLAYER_PEAK = 0.3;
 const CLOCK_PORT_OPENS_AFTER_MS = 1500;
 const FIRST_HIT_LATE_MS = 40;
 const PHRASE_HITS = 8;
+const PASSES_PLAYED = 40;
 const LOUD_SUM = 400;
 const COMMIT = 'c'.repeat(40);
 const PHRASE_BEATS = 4;
@@ -44,7 +49,7 @@ class FakePi {
   }
 
   fresh() {
-    Object.assign(this, { loops: new Map(), undo: null, recording: null, masterMs: 0, originAt: 0, inputs: [1, 1], levels: [0.5, 0.5], levelKnob: -1, turnedInput: false, lostPort: 0, synth: false, held: new Map(), shift: false, events: 0, injected: 0, startedAt: this.offlineUntil || hostMs(), dials: new FakeDials(), xruns: 0, reopens: 0, returned: 0, sockets: this.sockets || new Set(), pressedAt: 0, clockPlayer: 'with the first loop', clockPlays: false });
+    Object.assign(this, { loops: new Map(), volumeEffects: new Map(), undo: null, recording: null, masterMs: 0, originAt: 0, inputs: [1, 1], levels: [0.5, 0.5], levelKnob: -1, turnedInput: false, lostPort: 0, synth: false, held: new Map(), shift: false, events: 0, injected: 0, startedAt: this.offlineUntil || hostMs(), dials: new FakeDials(), xruns: 0, reopens: 0, returned: 0, sockets: this.sockets || new Set(), pressedAt: 0, clockPlayer: 'with the first loop', clockPlays: false });
   }
 
   hum() { this.sound({ loops: [...this.loops.values()].some((sum) => sum > 0) && !this.chordsDead }); }
@@ -53,6 +58,7 @@ class FakePi {
 
   message(a, note, velocity) {
     const now = hostMs();
+    if ((a & 0xf0) === 0xb0 && this.held.has(AUTOMATION)) { for (const key of this.held.keys()) if (loopOf(Number(key.slice(2))) >= 0) this.volumeEffects.set(loopOf(Number(key.slice(2))), [note, velocity]); return; }
     if ((a & 0xf0) === 0xb0 && !this.turnsAnInput(velocity)) this.dials.turn(note, velocity);
     const down = (a & 0xf0) === 0x90 && velocity > 0;
     if ((a & 0xf0) > 0x90) return;
@@ -74,14 +80,15 @@ class FakePi {
       else { this.undo = this.loops; this.loops = new Map(); this.sound({ off: now }); this.hum(); }
     }
     if (down && note === START_STOP) {
+      this.sound({ hitsOff: now });
       this.clockPlayer = this.clockPlayer === 'on the next bar' || this.clockPlays ? 'stopped' : 'on the next bar';
       this.clockPlays = false;
       if (this.clockPlayer === 'on the next bar') setTimeout(() => { this.clockPlays = this.clockPlayer === 'on the next bar'; }, 400);
     }
-    const loop = note - FIRST_LOOP;
-    if (loop < 0 || loop > 3) return;
+    const loop = loopOf(note);
+    if (loop < 0 || this.held.has(AUTOMATION)) return;
     if (!down) {
-      if (this.loops.has(loop) && this.settled && now - this.pressedAt >= 1000) { this.undo = new Map(this.loops); this.loops.delete(loop); this.sound({ off: now }); this.hum(); }
+      if (this.loops.has(loop) && this.settled && now - this.pressedAt >= ERASE_MS) { this.undo = new Map(this.loops); this.loops.delete(loop); this.sound({ off: now }); this.hum(); }
       return;
     }
     this.pressedAt = now;
@@ -97,7 +104,7 @@ class FakePi {
   }
 
   hits(from) {
-    for (let k = 0; k < 6 * PHRASE_HITS; k++) this.sound({ hit: from + TRIP_MS + k * this.masterMs / PHRASE_HITS + (k ? 0 : FIRST_HIT_LATE_MS), gain: this.gain(1) });
+    for (let k = 0; k < PASSES_PLAYED * PHRASE_HITS; k++) this.sound({ hit: from + TRIP_MS + k * this.masterMs / PHRASE_HITS + (k ? 0 : FIRST_HIT_LATE_MS), gain: this.gain(1) });
   }
 
   loudness() { if ([...this.loops.values()].reduce((a, b) => a + b, 0) >= LOUD_SUM) this.clips += 30; }
@@ -109,10 +116,10 @@ class FakePi {
       build: { id: 'b', commit: COMMIT }, xruns: this.xruns, xruns_capture: 0, xruns_playback: this.xruns, skipped_frames: 0, usb_recording: true, usb_rec_overruns: 0,
       instrument_playback: 'hw:A4,0', audio_device: { stall_reopens: this.reopens, reprimes: 1 }, alsa_roundtrip_samples: 137, round_trip_hold: { silent_gaps: this.gaps, last_gap: { audio_samples: 1, longest_interval_us: 2700 }, target_samples: 140, late_blocks: { over_us: [1600, 1900, 2050, 2300, 3000, 4000], count: [9, 4, 1, 0, 0, 0], lowest_queue_of_the_minute: 30 } },
       knee: { played_samples: Math.round(up * 48), master_would_clip: this.clips }, pool: { exhausted: 0, loops_returned: this.returned, active_loopers: this.loops.size },
-      audio_peak: { in: this.inputNow(), master: this.isCut() ? 0.001 : this.masterPeak }, input_recordable: [...this.inputs], ...(this.levelsKnown ? { input_levels: this.levels.map((v) => Number(v.toFixed(3))) } : {}), input_peaks: [0.001, this.inputNow()], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0 },
+      audio_peak: { in: this.inputNow(), master: this.isCut() ? 0.001 : this.masterPeak }, input_recordable: [...this.inputs], ...(this.levelsKnown ? { input_levels: this.levels.map((v) => Number(v.toFixed(3))) } : {}), input_peaks: [0.001, this.inputNow()], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0, blocks_ahead: 2, least_spare_us: 400, notes_held_back: 0 },
       midi: { events: this.events, injected: this.injected }, play: { notes: 0 }, performance_save: { state: 'idle' }, link: { bpm: 120, peers: 0 }, ble_midi: { radio: 'idle', links: 0 },
       midi_clock: { outputs: up > CLOCK_PORT_OPENS_AFTER_MS ? 1 : 0, ticks: Math.floor(up * 48 / 1000), restarts: 1, plays: this.clockPlays, start_late_us: 24300 + (this.lateStart || 0) }, master_len_samples: this.masterMs * 48,
-      loopers: { rec: this.recording ? 1 << this.recording.loop : 0, play: bits(this.loops.keys()), content: bits(this.loops.keys()), stateflags: Array(20).fill(0), wraplen: Array.from({ length: 20 }, (_, l) => (this.loops.has(l) ? Math.max(1, this.masterMs * 48) : 1)), writeidx: Array(20).fill(0) },
+      loopers: { rec: this.recording ? 1 << this.recording.loop : 0, play: bits(this.loops.keys()), content: bits(this.loops.keys()), stateflags: Array(LOOPS).fill(0), wraplen: Array.from({ length: 20 }, (_, l) => (this.loops.has(l) ? Math.max(1, this.masterMs * 48) : 1)), writeidx: Array(LOOPS).fill(0) },
       sample_clock: { audio_samples: Math.round(up * 48), arm_lead_samples: 3, arm_leads_clamped: 0 },
     };
   }

@@ -16,7 +16,7 @@ const { FakePi, HOST, TOKEN } = require('./fake-pi.cjs');
 const REPO = path.resolve(__dirname, '..', '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let runs = 0;
-const settings = (more) => ({ ...DEFAULTS, host: HOST, out: path.join(folder, 'run-' + process.pid + '-' + runs++), idleSeconds: 0.5, timeScale: 0.01, lookMs: 100, settleMs: 500, putBackMs: 20000, answerMs: 10000, helpers: folder, tripMs: [4, 40], creepMs: 40, pressMs: 60, beatMs: 60, beatSpreadMs: 60, lockFile: path.join(folder, 'pi.lock'), ...more });
+const settings = (more) => ({ ...DEFAULTS, host: HOST, out: path.join(folder, 'run-' + process.pid + '-' + runs++), idleSeconds: 0.5, timeScale: 0.01, lookMs: 100, settleMs: 500, putBackMs: 40000, answerMs: 10000, helpers: folder, tripMs: [4, 40], creepMs: 40, pressMs: 60, beatMs: 60, beatSpreadMs: 60, lockFile: path.join(folder, 'pi.lock'), ...more });
 
 if (process.argv[2] === '--child') {
   const bench = new BenchRun(settings({ timeScale: 1 }), { token: async () => TOKEN, close: () => {} });
@@ -181,13 +181,24 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       const at = Date.now();
       pi.played();
       const left = await hands.going;
-      expect('somebody plays under full load: it stops and puts everything back', left === EXIT.played && untouched() && Date.now() - at < 25000, [left, Date.now() - at, pi.status(), pi.dials]);
+      expect('somebody plays under full load: it stops and puts everything back', left === EXIT.played && untouched() && Date.now() - at < 45000, [left, Date.now() - at, pi.status(), pi.dials]);
       const loud = await run('load-heat', { timeScale: 0.2 });
       await until(() => pi.dials.value[4][1] > 0.99, 60000);
       pi.masterPeak = 0.5;
       await loud.going;
       pi.masterPeak = 0.05;
       expect('a loud output ends it', loud.state('load-heat').state === 'NOT_MEASURED' && /louder than/.test(loud.state('load-heat').why) && untouched(), loud.bench.results);
+    },
+    async fullLoad() {
+      const r = await run('full-load', { timeScale: 0.01 });
+      const code = await r.going;
+      const cleared = r.state('full-load').rows.find((x) => /^sharpest bend/.test(x.what));
+      expect('twenty loops, a volume effect on each, chords, CLEAR ALL without a click, everything put back', code === EXIT.good && pi.volumeEffects.size === 20 && cleared && cleared.good === true && untouched(), [code, pi.volumeEffects.size, r.bench.results, r.bench.notPutBack]);
+    },
+    async koSync() {
+      const synced = await run('ko-sync', { timeScale: 0.1 }, 'aloop');
+      const syncCode = await synced.going;
+      expect('the EP-40 is heard against the loop with eight loops under volume effects beside it', syncCode === EXIT.good && synced.state('ko-sync').state === 'PASS' && untouched(), [syncCode, synced.bench.results, synced.said]);
     },
     async clicks() {
       const clicksTake = async (name) => {

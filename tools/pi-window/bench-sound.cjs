@@ -57,4 +57,30 @@ function onsetsInTake(dir, hz) {
   return { onsets: onsetsOf(samples, bytes.readUInt32LE(24), hz).map((ms) => origin + ms), lostAudio: Math.max(...origins) - Math.min(...origins) > 3 || meta.overruns > 0 };
 }
 
-module.exports = { noteHz, onsetsOf, onsetsInTake, quantile };
+function samplesInTake(dir) {
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+  const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
+  const rate = bytes.readUInt32LE(24);
+  const samples = new Float64Array(Math.floor((bytes.length - WAV_HEADER_BYTES) / FRAME_BYTES));
+  for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt32LE(WAV_HEADER_BYTES + i * FRAME_BYTES) / 2 ** 31;
+  const origins = meta.captureClock.map((c) => c.origin);
+  return { samples, rate, origin: origins.length ? quantile(origins, 0.5) : null };
+}
+
+function sharpestBend(samples, from, to) {
+  let most = 0;
+  for (let i = Math.max(2, from); i < Math.min(samples.length, to); i++) most = Math.max(most, Math.abs(samples[i] - 2 * samples[i - 1] + samples[i - 2]));
+  return most;
+}
+
+function clickAt(dir, atMs, beforeMs, afterMs) {
+  const { samples, rate, origin } = samplesInTake(dir);
+  if (origin === null) return null;
+  const place = (ms) => Math.round((ms - origin) * rate / 1000);
+  const before = sharpestBend(samples, place(atMs - beforeMs), place(atMs - 100));
+  const after = sharpestBend(samples, place(atMs - 100), place(atMs + afterMs));
+  if (!before) return null;
+  return { before, after, louderDb: 20 * Math.log10(Math.max(after, 1e-9) / before) };
+}
+
+module.exports = { clickAt, noteHz, onsetsOf, onsetsInTake, quantile };

@@ -2,9 +2,9 @@
 const fs = require('fs');
 const path = require('path');
 const { SYNTH_BUTTON, INPUT_PADS, INPUT_NOT_QUIET, CLOCK_PLAYER_INPUT, QUARTER_LEVEL } = require('../audio/borrowed-rig.cjs');
-const { record } = require('../audio/scarlett-capture.cjs');
+const { record, digitalMaster } = require('../audio/scarlett-capture.cjs');
 const { openPage, hostMs } = require('../audio/portal-page.cjs');
-const { noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
+const { clickAt, noteHz, onsetsInTake, quantile } = require('./bench-sound.cjs');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const HOUR_MINUTES = 60;
@@ -25,6 +25,17 @@ const TAIL_DOES_NOT_PILE_UP = 0.15;
 const PEAK_LOOKS = 12;
 const DARK_CUTOFF = 0.25;
 const ONE_NOTE_IN_THE_LOOPS = [[48], [], [], []];
+const EVERY_LOOP = 20;
+const A_NOTE_IN_EVERY_FIFTH = Array.from({ length: EVERY_LOOP }, (_, loop) => (loop % 5 ? [] : [[48, 60, 67, 72][loop / 5]]));
+const VOLUME_EFFECTS = 8;
+const VOLUME_EFFECT_AT = 0.8;
+const FULL_LOAD_SECONDS = 600;
+const EIGHT_NOTES = [48, 55, 60, 64, 67, 71, 74, 79];
+const HELD_BETWEEN_STRIKES_MS = 80;
+const STRUCK_AGAIN_AFTER_MS = 16;
+const HEARD_BEFORE_THE_CLEAR_MS = 3000;
+const HEARD_AFTER_THE_CLEAR_MS = 1000;
+const A_CLICK_IS_LOUDER_BY_DB = 3;
 const STATIONS_UP = [
   { page: 8, to: { 0: TAIL_DOES_NOT_PILE_UP, 1: 1, 2: 1, 3: NOISE_STAYS_QUIET, 4: 1, 5: DRIVE_RUNS_QUIETLY, 6: 1, 7: 1 } },
   { page: 9, to: { 1: GRAINS_DO_NOT_GROW, 2: 1, 4: 1, 5: 1, 6: 1, 7: 1 } },
@@ -168,11 +179,11 @@ async function hold(step, rig, notes, ms, level = LOAD_LEVEL) {
   for (const note of notes) rig.send([0x81, note, 0]);
 }
 
-async function loops(step, rig, count) {
+async function loops(step, rig, count, notesOf = ONE_NOTE_IN_THE_LOOPS) {
   for (const pad of INPUT_PADS) { await step.guarded(rig.press(pad)); await step.wait(300); }
   await synthOn(step, rig);
   await step.guarded(rig.turnSynth({ CUTOFF: DARK_CUTOFF }));
-  for (const [loop, notes] of ONE_NOTE_IN_THE_LOOPS.slice(0, count).entries()) {
+  for (const [loop, notes] of notesOf.slice(0, count).entries()) {
     const holding = hold(step, rig, notes, loop ? 1500 : 3500);
     holding.catch(() => {});
     await step.wait(300);
@@ -606,6 +617,39 @@ async function clockPortOpens(step) {
   return s;
 }
 
+const KO_SYNC_MINUTES = 10;
+const KO_DRIFTS_AT_MOST_MS = 1;
+const KO_STAYS_WITHIN_MS = 3;
+
+async function koWithTheFirstLoop(step) {
+  if (!(await step.answers()).input_levels) step.notMeasured('this build has no input levels to keep the EP-40 low');
+  await step.detached('service_stop', [1], 60000);
+  const s = await clockPortOpens(step);
+  if (!s.midi_clock.outputs) step.notMeasured('no clock output: the KO is not plugged in');
+  if (s.midi_clock.plays) step.notMeasured('the EP-40 plays before the first loop');
+  await step.wait(3000);
+}
+
+async function koSync(step) {
+  step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
+  await koWithTheFirstLoop(step);
+  const out = path.join(step.out, 'take');
+  const minutes = Math.max(1, KO_SYNC_MINUTES * step.cfg.timeScale);
+  const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--quiet', '--minutes=' + minutes]);
+  if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
+  if (take.code !== 0) throw new Error('the take failed: ' + take.out.trim().split('\n').pop());
+  const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/ko-sync-analyze.py'), out]);
+  if (analysis.code !== 0) throw new Error('the take cannot be read: ' + analysis.out.trim().split('\n').pop());
+  const said = JSON.parse(analysis.out);
+  if (said.verdict !== 'MEASURED') step.notMeasured(said.why);
+  step.expect('drift of the KO against the loop over ' + said.seconds + ' s, ms', said.drift_ms, Math.abs(said.drift_ms) <= KO_DRIFTS_AT_MOST_MS, 'within ' + KO_DRIFTS_AT_MOST_MS);
+  step.expect('95 % of the passes stay within, ms', said.within_ms_95, said.within_ms_95 <= KO_STAYS_WITHIN_MS, KO_STAYS_WITHIN_MS);
+  step.note('furthest pass, ms', said.furthest_ms);
+  step.note('passes read, left out', said.passes + ', ' + said.left_out);
+  step.expect('new xruns', said.xruns, said.xruns === 0, 0);
+  step.note('silent USB gaps', said.silent_gaps);
+}
+
 async function koStart(step) {
   if (!(await step.answers()).input_levels) step.notMeasured('this build has no input levels to keep the EP-40 low');
   step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
@@ -727,6 +771,51 @@ async function startDepth(step) {
   step.note('target, silent gaps', [s.round_trip_hold.target_samples, s.round_trip_hold.silent_gaps].join(', '));
 }
 
+async function clearHeard(step, rig) {
+  const source = digitalMaster();
+  const out = path.join(step.out, 'clear');
+  fs.mkdirSync(out, { recursive: true });
+  const take = source && record(out, source);
+  if (take) { rig.startedProcess(take.pid); step.onEnd(() => take.stop({}).catch(() => {})); await step.wait(HEARD_BEFORE_THE_CLEAR_MS + 1000); }
+  const at = hostMs();
+  await step.guarded(rig.clearOwn());
+  await step.wait(HEARD_AFTER_THE_CLEAR_MS + 1000);
+  const empty = (await step.answers()).loopers.content === 0;
+  step.expect('CLEAR ALL empties every loop', empty, empty, true);
+  if (!take) { step.note('CLEAR ALL by sound', 'NOT MEASURED: the digital master does not reach this computer'); return; }
+  await take.stop({});
+  const heard = clickAt(out, at, HEARD_BEFORE_THE_CLEAR_MS, HEARD_AFTER_THE_CLEAR_MS);
+  if (!heard) { step.note('CLEAR ALL by sound', 'NOT MEASURED: nothing was recorded before it'); return; }
+  step.expect('sharpest bend of the sound at CLEAR ALL against the 3 s before, dB', Number(heard.louderDb.toFixed(1)), heard.louderDb < A_CLICK_IS_LOUDER_BY_DB, 'less than ' + A_CLICK_IS_LOUDER_BY_DB);
+}
+
+async function fullLoad(step) {
+  const before = await step.answers();
+  const rig = await step.rig({ quiet: false });
+  await step.guarded(rig.rememberStation());
+  await loops(step, rig, EVERY_LOOP, A_NOTE_IN_EVERY_FIFTH);
+  for (let loop = 0; loop < EVERY_LOOP; loop++) await step.guarded(rig.setVolumeEffects(loop, { [loop % VOLUME_EFFECTS]: VOLUME_EFFECT_AT }));
+  await peakAfter(step, 'every loop under a volume effect');
+  await step.guarded(rig.raiseStations(STATIONS_UP));
+  await peakAfter(step, 'the dials of the stations');
+  let letGo = false;
+  const playing = (async () => { while (!letGo) { await hold(step, rig, EIGHT_NOTES, HELD_BETWEEN_STRIKES_MS); await step.wait(STRUCK_AGAIN_AFTER_MS); } })();
+  playing.catch(() => {});
+  await step.wait(1500);
+  const phase = await heatPhase(step, 'full load', FULL_LOAD_SECONDS);
+  letGo = true;
+  await playing;
+  step.run.say(heatTable([phase]));
+  const after = await step.answers();
+  flat(step, before, after);
+  step.expect('the synth still renders as far ahead as at the start, blocks', after.synth.blocks_ahead, after.synth.blocks_ahead === before.synth.blocks_ahead, before.synth.blocks_ahead);
+  step.note('least time the synth had to spare since aloop started, us', after.synth.least_spare_us);
+  step.note('notes that waited one block', after.synth.notes_held_back - before.synth.notes_held_back);
+  step.note('voices shed', after.synth.shed - before.synth.shed);
+  for (const [what, key, digits] of HEAT_ROWS) { const v = phase.values(key); step.note(what + ', median, worst', v.length ? quantile(v, 0.5).toFixed(digits) + ', ' + quantile(v, /clock/.test(what) ? 0 : 1).toFixed(digits) : 'NOT MEASURED'); }
+  await clearHeard(step, rig);
+}
+
 async function lateBlocks(step) {
   if (!(await step.answers()).round_trip_hold.late_blocks) step.notMeasured('this build does not count late blocks');
   const minutes = LATE_MINUTES;
@@ -826,9 +915,11 @@ const STEPS = [
   step('hour', 19, 'play', 51, 'Four quiet loops and chords up to an hour of play', hour),
   step('trip-after', 19, 'play', 1, 'Round trip by sound after the hour', tripAfter),
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
+  step('full-load', 50, 'play', 20, 'Every loop under a volume effect, every station part and eight-note chords for ten minutes, then CLEAR ALL by sound', fullLoad, { onlyAsked: true }),
   step('input-level', 46, 'play', 1, 'Input 2 at -12 and -6 dB while the EP-40 plays, and back to 0 dB', inputLevel),
   step('sender-lost', 47, 'play', 1, 'A sender whose link is lost while it holds STOP ALL lets go', senderLost),
   step('ko-start', 44, 'aloop', 3, 'How soon the EP-40 is in at the press that ends a first loop, at a quarter of its level', koStart, { silent: '1 s, four times', onlyAsked: true }),
+  step('ko-sync', 50, 'aloop', 13, 'The EP-40 stays with the loop for ten minutes, with a loop under each volume effect, at a quarter of its level', koSync, { silent: '1 s', onlyAsked: true }),
   step('crash', 15, 'aloop', 1, 'kill -9 with three loops playing: sound and loops come back', crash, { silent: '1 s' }),
   step('hung', 15, 'aloop', 1, 'kill -STOP: the health check replaces aloop', hung, { silent: '5 s' }),
   step('start-depth', 49, 'aloop', 3, 'Five starts of aloop land at the same depth', startDepth, { silent: '1 s, five times', onlyAsked: true }),
