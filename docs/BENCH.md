@@ -58,6 +58,11 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | hung | 15 | 1 | silent 5 s | after `kill -STOP` the health check replaces aloop |
 | replug | 19 | 1 | silent 5 s | the sound card is switched off for 3 s and comes back |
 | service-stop | 15 | 1 | silent 20 s | a service stop of 18 s resets nothing and empties the pool |
+| loop-dials | 51 | 8 | quiet | by sound through the Scarlett: each of the seven dials of a held loop on twenty loops, for the whole loop and as moves that repeat the same in twelve passes; CLEAR ALL without a click; only when it is named |
+| loop-undo | 51 | 4 | quiet | a long loop over a short one is erased and undone and is back within 3 ms of its place and as loud, with and without FROM THE TOP, with no click; only when it is named |
+| smk-link | 60 | 8 | restarts aloop | an emulated SMK-420 on the lab door plays takes, mutes, erases, undo and random gestures over a good and a poor link and loses it in a take: its screen and the status agree; only when it is named |
+| cable-out | 60 | 1 | none | the network cable is down for 10 s: the sound runs on with no xrun; only when it is named |
+| power-cut | 60 | 2 | silent 45 s | the board is reset without a shutdown, after a sync: sound back in 60 s, inputs, synth and loops as after the start before; only when it is named |
 | boot | 18 | 2 each | silent 45 s | the board is back in 60 s with no xrun or reopened stream |
 
 All of them take 90 minutes, 84 without the steps that stop the sound.
@@ -89,6 +94,10 @@ The steps run in the order they are named, about 24 minutes with the quiet minut
 `sender-lost` holds DUB and STOP ALL over tcp/9401 and then lets the MC-420 drop what comes from that one connection for at most 8 s; the rule (table `aloop_bench`) goes when the part ends, also when it is cut short. A phone on the page takes the other way and needs a paired phone: hold the cut on its page and walk out of range.
 
 Every output above 0.35 of full scale ends a step that plays. Afterwards the EP-40 is held stopped until aloop starts again or its start/stop pad is pressed.
+
+## Every night
+
+`node tools/pi-window/night.cjs --out=<new directory>` plays every step one after the other, each as its own run of the bench. A recording that lost audio is taken again, at most twice, once the computer is quiet. Somebody who plays ends the night. It writes `night-<date>.jsonl`, one line for each function of `tools/proofs/functions.tsv`; copied to `docs/proofs/lab/` and committed, the proof page shows it. No check there has a planted fault on the device, so a function that passes shows as "played right", never as proven.
 
 ## Load and heat
 

@@ -2430,3 +2430,18 @@ The same chord in real time, `surge_bench 8 64 48000 16 <depth> -3 90 2 3`: the 
 The reader waits up to 0.2 ms more before it calls a block late. With the shipped margin of half a block instead of 0.35 the dearest patch keeps 0.15 ms again (937 chords, none late): the block that carries the held-back notes is the tight one, and it is as tight for any margin. Eight-note chords on the 16 plain engines keep 1.32 ms (625 chords, none late).
 
 One block ahead is refused. Notes that do not fit waited up to two blocks more there, and still 23 of 625 chords on plain engines and 410 of 937 on the dearest patch came late. Single notes on plain engines were never late (0.59 ms to spare), but 377 of 625 waited anyway. Not measured here: loops and effects on the other cores at the same time.
+
+<a id="load-heat-three-builds-2026-12-24"></a>
+## Load and heat of three builds on one day (archive#load-heat-three-builds-2026-12-24)
+
+Pi 4, each build from its own full image, five minutes after its start, the `load-heat` step of that build's own tools: every part of BUILD and CLOUD, six synth voices, five minutes. No xrun, no late synth block and no shed voice in any of them.
+
+| build | core 1 busy, %, median / 95th / worst | core 3 busy, % | temperature under load, C | at rest before, C |
+| --- | --- | --- | --- | --- |
+| c614657c | 9.0 / 10.9 / 11.0 | 17.8 / 19.0 / 20.0 | 51.1 / 51.6 / 52.1 | 50.1 |
+| b8f5c45f | 9.0 / 10.9 / 12.0 | 17.0 / 19.0 / 20.0 | 51.1 / 52.1 / 52.6 | 50.1 |
+| 112826b7 | 9.0 / 10.9 / 11.9 | 17.8 / 19.8 / 20.0 | 52.1 / 53.1 / 53.6 | 51.1 |
+
+The last build ran 1 C warmer at rest too: these runs show no difference in load or heat between the three.
+
+The dearest synth patch (`surge_bench 8 64 48000 16 <depth> -3 90 2 3 8 1 2`) on 112826b7 with 20 loops under volume effects and every station part up, 937 chords a run: none late and no xrun; least time to spare 0.33, 0.51 and 0.62 ms two blocks ahead, 1.35 ms three ahead. The same before `voice-start-memory.patch`: 0.02, 0.15, 0.22 and 0.68 ms.

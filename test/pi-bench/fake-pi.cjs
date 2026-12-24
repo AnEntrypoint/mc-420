@@ -190,6 +190,8 @@ class FakePi {
         if (!this.neverLetsGo) setTimeout(() => this.held.clear(), 3000);
         return { lostAt: String(now), letGoAt: String(now + (this.neverLetsGo ? NaN : 3)), after: 3.2 };
       case 'replug': this.reopens++; return { back: '1' };
+      case 'cable': this.cableOut = seconds; this.offlineUntil = hostMs() + seconds * 1000; return {};
+      case 'power_cut': this.bootedAt = hostMs(); this.restart(1500); return {};
       case 'helpers_gone': this.helpersThere = false; return {};
       default: return {};
     }
