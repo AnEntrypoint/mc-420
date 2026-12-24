@@ -957,6 +957,7 @@ void ApcGrid::abandonGestures(unsigned now_ms) {
     for (const HoldRow& row : kHoldTable) m_momentary.letGo(row.held, now_ms);
     m_livePress = {};
     m_automation.abandon();
+    m_wholeLoopHeld = false;
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
         m_looperHoldErasable[looper] = false;
@@ -1306,9 +1307,21 @@ void ApcGrid::onModWheel(uint8_t data2, ParamStore& ps) {
         setParam(ps, GridParam::PitchBendEngaged, 1.0f);
     }
 }
+int ApcGrid::pitchWithoutAJump(int place) {
+    const int before = std::exchange(m_pitchKnobAt, place);
+    const bool inStep = before == m_pitchHeardAt;
+    const bool passesWhatIsHeard = (before < m_pitchHeardAt) != (place < m_pitchHeardAt);
+    if (inStep || passesWhatIsHeard) return m_pitchHeardAt = place;
+    const int end = place > before ? 127 << 7 : 0;
+    const int left = std::abs(end - before);
+    m_pitchHeardAt = left == 0 ? place : m_pitchHeardAt + (int)((int64_t)(end - m_pitchHeardAt) * std::abs(place - before) / left);
+    return m_pitchHeardAt;
+}
+
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
     constexpr int kDialItLendsToAHold = 6;
     if (heldRow() && MomentaryDials::there(*heldRow(), kDialItLendsToAHold, ps)) {
+        m_pitchKnobAt = ((int)data2 << 7) + m_lowBits;
         onFxKnobCC(kFxKnobCcNumbers[kDialItLendsToAHold], data2, ps, nullptr, nullptr);
         return;
     }
@@ -1317,8 +1330,9 @@ void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
         return;
     }
     if (m_keysMode == KeysMode::MultiKey) return;
+    const int place = pitchWithoutAJump(((int)data2 << 7) + m_lowBits);
     if (!m_liveEngaged) { setParam(ps, GridParam::PitchBendEngaged, 0.0f); setParam(ps, GridParam::PitchBend, 0.0f); return; }
-    const int fromCentre = (((int)data2 - 64) << 7) + m_lowBits;
+    const int fromCentre = place - (64 << 7);
     setParam(ps, GridParam::PitchBend, std::min(12.0f, 12.0f * (float)fromCentre / (fromCentre > 0 ? 63.0f * 128.0f : 64.0f * 128.0f)));
     setParam(ps, GridParam::PitchBendEngaged, fromCentre ? 1.0f : 0.0f);
 }
@@ -1403,7 +1417,7 @@ bool ApcGrid::turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps
     const HoldRow* const row = heldRow();
     if (!row) return false;
     if (row->held == Hold::Automation) {
-        m_automation.turn(dial, turned, loopsWithSound(), m_shift, newestPlayingLoop(), currentPressMicros());
+        m_automation.turn(dial, turned, loopsWithSound(), m_shift || m_wholeLoopHeld, newestPlayingLoop(), currentPressMicros());
         if (m_automation.takeUndoable()) {
             noteUndoable(UndoKind::LoopMove);
             refreshUndoAvailable();
@@ -3094,7 +3108,8 @@ bool ApcGrid::stationSounds(FxBank station) const {
 }
 
 void ApcGrid::turnPlayedDial(int dial, float by, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
-    if (dial < 0 || dial >= kPlayedDials || adjustsHeldInputs([by](float level) { return level + by; }, ps) || adjustsHeldLoop(by, ps)) return;
+    if (dial < 0 || dial >= kPlayedDials || adjustsHeldInputs([by](float level) { return level + by; }, ps)) return;
+    if ((dial < kDialsOfAHold && turnsAMomentaryDial(dial, [by](float level) { return level + by; }, ps)) || adjustsHeldLoop(by, ps)) return;
     if (m_heldPage >= 0) {
         m_holdWasUsed = true;
         turnPageDial(m_heldPage, dial, by, ps, sampler, homeFx);
@@ -3109,6 +3124,7 @@ float ApcGrid::playedDialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Ho
 }
 
 float ApcGrid::dialValueBesideTheInputs(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
+    if (dial < kDialsOfAHold && heldRow()) return dialValue(dial, ps, sampler, homeFx);
     if (heldLoop() >= 0) return loopVolume(heldLoop(), ps);
     if (m_heldPage >= 0) return pageDialValue(m_heldPage, dial, ps, sampler, homeFx);
     return heldDialValue(SoundBank::Dub, dial, ps, sampler, homeFx);
@@ -3522,6 +3538,18 @@ void ApcGrid::onAutomationPress(unsigned now_ms) {
     m_automation.press(now_ms, !m_shift);
 }
 void ApcGrid::onAutomationRelease(unsigned now_ms) { m_automation.release(now_ms); }
+void ApcGrid::onAutomationHeld(bool down, unsigned now_ms) {
+    if (!down) {
+        m_automation.release(now_ms);
+        return;
+    }
+    interruptHolds(-1);
+    m_automation.press(now_ms, false);
+}
+void ApcGrid::onLoopMeant(int looper, bool down) {
+    if (!down) m_automation.letGo(looper);
+    else if (m_automation.isDown()) m_automation.hold(looper);
+}
 
 void ApcGrid::onInputPad(int input, bool down, ParamStore& ps) {
     if (input < 0 || input >= kApcInputRouteCount) return;

@@ -210,6 +210,60 @@ void theApcsFifthKnobReachesSwell() {
     d.send(kControlChange, 52, 60);
     d.send(kControlChange, 52, 90);
     check(d.heard(kLiveEffectsHost, kSwell) > 0.0f && d.ps.get("fx/pitchbend_engaged") == 0.0f, "the APC's fifth knob turns SWELL under AUTOMATION, not the pitch");
+    Desk e;
+    e.tap(kApcLiveLedNote);
+    const auto pitch = [&] { return e.ps.get("fx/pitchbend"); };
+    e.send(kControlChange, 52, 80);
+    const float heard = pitch();
+    check(heard > 2.0f, "without a hold it is the pitch");
+    e.tap(kAutomationPad);
+    for (int place = 81; place <= 110; place++) e.send(kControlChange, 52, place);
+    check(pitch() == heard, "which stands still while the knob is SWELL");
+    e.tap(kAutomationPad);
+    float last = heard, widest = 0.0f;
+    for (int place = 109; place >= 64; place--) {
+        e.send(kControlChange, 52, place);
+        widest = std::max(widest, std::fabs(pitch() - last));
+        last = pitch();
+    }
+    check(widest < 0.5f && widest > 0.0f, "after the next tap the knob is the pitch at once, and goes on without a jump");
+    for (int place = 63; place >= 0; place--) e.send(kControlChange, 52, place);
+    e.send(kControlChange, 52, 64);
+    check(pitch() == 0.0f, "and its middle is the middle again");
+}
+
+void theKeyboardsLinkMeansTheSame() {
+    Desk d;
+    d.record(0, 2000);
+    d.grid->followTheMap(true);
+    const auto link = [&](int channel, uint8_t type, int number, int value) {
+        MidiMsg out;
+        if (routeOnTheMap(MidiMsg{ type, (uint8_t)channel, (uint8_t)number, (uint8_t)value }, out) == MapRoute::Nothing) return false;
+        currentPressMicros() = d.now;
+        dispatchGridMessage(*d.grid, out, d.ms(), d.ps, nullptr, nullptr, nullptr);
+        d.step();
+        return true;
+    };
+    const auto turn = [&](int dial, int steps) { return link(kRawFunctionsChannel, kControlChange, kMapDialFirstCc + dial, kDialTurnCentre + steps); };
+    check(link(kRawFunctionsChannel, kNoteOn, kMapAutomationHeldNote, 127) && link(kLinkedPadsChannel, kNoteOn, kMapLoopMeantFirstNote, 127), "the keyboard's AUTOMATION and its meant loop arrive");
+    for (int i = 0; i < 10; i++) {
+        turn(kGate, 50);
+        d.wait(30);
+    }
+    check(std::fabs(d.grid->playedDialValue(kGate, d.ps, nullptr, nullptr) - 500.0f / 1024.0f) < 0.01f, "and its picture gets the value");
+    check(std::fabs(d.heard(0, kGate) - 500.0f / 1024.0f) < 0.01f && d.hostsInUse() == 1u && d.grid->looperPlaying(0), "its knobs turn that loop alone, and the pad mutes nothing");
+    d.wait(4500);
+    check(d.grid->automation().moves().repeats(0, kGate), "the move repeats");
+    link(kRawFunctionsChannel, kNoteOn, kMapWholeLoopHeldNote, 127);
+    turn(kGate, 10);
+    check(!d.grid->automation().moves().repeats(0, kGate), "with its whole-loop key the loop is set flat");
+    link(kRawFunctionsChannel, kNoteOff, kMapWholeLoopHeldNote, 0);
+    link(kRawFunctionsChannel, kNoteOff, kMapAutomationHeldNote, 0);
+    check(d.grid->automationTargets() == 1u && !d.grid->liveIsAutomated(), "AUTOMATION let go first: no tap, the loop stays meant");
+    link(kLinkedPadsChannel, kNoteOff, kMapLoopMeantFirstNote, 0);
+    check(!d.grid->automationIsHeld() && d.grid->looperPlaying(0), "and is let go without a press");
+    link(kRawFunctionsChannel, kNoteOn, kMapSwitchFirstNote + (int)StageSwitch::Automation, 127);
+    check(d.grid->liveIsAutomated(), "its tap switches the live input's effects");
 }
 
 void aTapIsTheLiveInput() {
@@ -492,6 +546,7 @@ int main() {
     volumeEffects().audioPlaysThem();
     aPadUnderAutomationIsOnlyMeant();
     aTapIsTheLiveInput();
+    theKeyboardsLinkMeansTheSame();
     theApcsFifthKnobReachesSwell();
     aMoveRepeatsWithItsLoop();
     aNewTouchReplacesOnlyItsFader();

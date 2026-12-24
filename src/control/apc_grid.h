@@ -436,6 +436,9 @@ public:
     bool quantAllBeats() const { return m_quantAllBeats; }
     void onAutomationPress(unsigned now_ms);
     void onAutomationRelease(unsigned now_ms);
+    void onAutomationHeld(bool down, unsigned now_ms);
+    void onLoopMeant(int looper, bool down);
+    void onWholeLoopHeld(bool down) { m_wholeLoopHeld = down; }
     int shuffleMode() const { return m_shuffleMode; }
     FxBank activeBank() const { return m_activeBank; }
     bool bankFlashActive() const { return m_bankFlashReleaseAt != 0; }
@@ -681,6 +684,10 @@ private:
 
     int m_shuffleMode = 0;
     Automation m_automation;
+    bool m_wholeLoopHeld = false;
+    int m_pitchKnobAt = 64 << 7;
+    int m_pitchHeardAt = 64 << 7;
+    int pitchWithoutAJump(int place);
     int m_newestLoop = -1;
     static_assert(kVolumeEffectLoops == kLooperCount);
     int newestPlayingLoop() const;

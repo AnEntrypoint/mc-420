@@ -62,6 +62,12 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
     if (within(msg.d1, kMapDrumFirstNote, kMapDrums)) {
         if (isRelease) grid.onMapDrumRelease(msg.d1 - kMapDrumFirstNote, sampler);
         else grid.onMapDrum(msg.d1 - kMapDrumFirstNote, msg.d2, sampler);
+    } else if (within(msg.d1, kMapLoopMeantFirstNote, kMapLoops)) {
+        grid.onLoopMeant(msg.d1 - kMapLoopMeantFirstNote, !isRelease);
+    } else if (msg.d1 == kMapAutomationHeldNote) {
+        grid.onAutomationHeld(!isRelease, now);
+    } else if (msg.d1 == kMapWholeLoopHeldNote) {
+        grid.onWholeLoopHeld(!isRelease);
     } else if (msg.d1 == kMapEffectsHeldNote) {
         if (isRelease) grid.onEffectsRelease(ps, sampler, homeFx);
         else grid.onEffectsPress();
