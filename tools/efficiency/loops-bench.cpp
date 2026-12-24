@@ -77,18 +77,35 @@ int main(int argc, char** argv) {
     double at = 0.0;
     Hash hash;
 #ifdef ALOOP_VOLUME_SHAPER_H
-    const bool shaped = scene == "shaped" || scene == "shaping";
+    const bool shaping = scene == "shaping" || scene == "everything", shaped = scene == "shaped" || shaping;
     auto effects = std::make_unique<aloop::VolumeEffects>();
     if (shaped) inputs.effects = effects.get();
+#endif
+#ifdef ALOOP_LOOP_READER_H
+    const bool ownMoves = scene == "own-moving" || scene == "everything", ownSound = ownMoves || scene.rfind("own", 0) == 0;
+    auto strip = std::make_unique<aloop::LoopStrip>();
+    auto sends = std::make_unique<aloop::LoopSends>(kN);
+    inputs.strip = strip.get();
+    inputs.sends = sends.get();
 #endif
     const bool volumeMoves = scene == "volume", busy = scene == "busy" || volumeMoves, fromTheTop = scene == "top";
     constexpr int kBlocksPerTop = 8;
     for (int b = 0; b < recordBlocks + playBlocks; b++) {
         const int p = b - recordBlocks;
 #ifdef ALOOP_VOLUME_SHAPER_H
-        if (shaped && p >= 0 && (scene == "shaping" ? p % 8 == 0 : p == 0))
+        if (shaped && p >= 0 && (shaping ? p % 8 == 0 : p == 0))
             for (int lp = 0; lp < kLoops; lp++)
-                for (int s = 0; s < aloop::kVolumeEffects; s++) effects->set(lp, s, scene == "shaping" ? 0.2f + 0.6f * (float)((p / 8 + 7 * lp + 13 * s) % 64) / 64.0f : 0.3f);
+                for (int s = 0; s < aloop::kVolumeEffects; s++) effects->set(lp, s, shaping ? 0.2f + 0.6f * (float)((p / 8 + 7 * lp + 13 * s) % 64) / 64.0f : 0.3f);
+#endif
+#ifdef ALOOP_LOOP_READER_H
+        if (ownSound && p >= 0 && (ownMoves ? p % 8 == 0 : p == 0))
+            for (int lp = 0; lp < kLoops; lp++)
+                for (int v = 1; v < aloop::kLoopValues; v++) {
+                    const auto value = (aloop::LoopValue)v;
+                    const std::string only = scene.size() > 4 && !ownMoves ? scene.substr(4) : "";
+                    if ((!only.empty() && only != aloop::kLoopValueNames[v])) continue;
+                    strip->set(lp, value, ownMoves ? 0.1f + 0.8f * (float)((p / 8 + 7 * lp + 13 * v) % 64) / 64.0f : value == aloop::LoopValue::Pitch ? 0.5f + 7.0f / 24.0f : 0.3f);
+                }
 #endif
         for (int lp = 0; lp < kLoops; lp++) {
             const double len = beats[lp % 10] * kBeat;

@@ -47,6 +47,7 @@ public:
         m_dial.follow(kOpen, m_pole);
     }
 
+    static float cutoffOf(bool high, float travel) { return high ? 20.0f * std::pow(2500.0f / 20.0f, travel) : 18000.0f * std::pow(150.0f / 18000.0f, travel); }
     static bool open(float dial) { return std::fabs(dial - kOpen) <= kOpenHalfWidth; }
     bool resting() const { return m_mix == 0.0f && m_dial.to() == kOpen; }
 
@@ -84,9 +85,7 @@ private:
     static constexpr float kWholeWithin = 0.03f;
     static constexpr float kMildDamping = 1.0f;
 
-    static float cutoff(FourPole::Side side, float travel) {
-        return side == FourPole::Side::Low ? 18000.0f * std::pow(150.0f / 18000.0f, travel) : 20.0f * std::pow(2500.0f / 20.0f, travel);
-    }
+    static float cutoff(FourPole::Side side, float travel) { return cutoffOf(side == FourPole::Side::High, travel); }
 
     float m_sampleRate = 48000.0f;
     float m_pole = 0.0f;

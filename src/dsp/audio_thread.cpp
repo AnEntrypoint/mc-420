@@ -795,6 +795,10 @@ static void* worker(void*) {
     double phaseBefore = 0.0;
     bool firstTakeBegins = false;
     volumeEffects.audioPlaysThem();
+    LoopSends loopSends(N);
+    const auto loopSpace = std::make_unique<LoopSpace>();
+    loopSpace->init((int)g_cfg.sampleRate, N);
+    for (const LoopValue v : { LoopValue::Filter, LoopValue::Delay, LoopValue::Reverb, LoopValue::Pitch, LoopValue::Decay, LoopValue::Drive, LoopValue::Start }) loopStrip().audioPlays(v);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> audGainBlock((size_t)N, 0.0f);
     std::vector<float> masterBlock((size_t)N, 0.0f);
@@ -2079,12 +2083,13 @@ static void* worker(void*) {
             {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
-                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects };
+                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
                 if (loopsAtTheTop.resting()) loopsAtTheTop.pass(engineLoopSum[(size_t)N - 1]);
                 else loopsAtTheTop.process(engineLoopSum.data(), engineLoopSum.data(), N);
+                loopSpace->addTo(engineLoopSum.data(), loopSends, N, mixDials.space);
                 recordEndOfComputedBlockMicros = recordFirstMicros > 0.0 ? recordFirstMicros + (double)(N - 1) * 1e6 / g_cfg.sampleRate : 0.0;
                 looperDesk.noteMasterPhase(masterPhaseBuf[(size_t)N - 1]);
                 if (g_params && !loopJournal.restorePending()) {
