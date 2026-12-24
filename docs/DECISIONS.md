@@ -2893,3 +2893,11 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Memory.** A kit takes no second copy when it is played. The five kits hold 11.2 MB of the pool, 2.2 MB each. Sixteen of that size are 36 MB, of the 88 MB the smallest board has. That is calculated, not measured on the board.
 
 **Evidence.** `test/performance-save` with two stand-in kits. No kit of the new list exists yet.
+
+## ADR-187 — REPEAT held: CLIMB, DECAY and CHANCE (2026-12-24)
+
+**Decision.** Each repeat after the first take of the slice may be higher, softer or missing (`repeat_turns.h`, in the pre stage's micro repeat). CLIMB raises by up to two semitones a repeat, two octaves at most; the slice keeps its place on the beat and runs through again when it ends early, as in BUILD. DECAY takes up to 6 dB from each repeat. CHANCE leaves out up to three in four, always whole ones. With all three at rest the repeats are the same as before, sample for sample.
+
+**Open.** `speed/glide` and `speed/stop` for HALF and DOUBLE: the loop engine draws every speed above 0.7 back to the grid, so a glide needs a state of its own there.
+
+**Evidence.** `test/pre-stage-seams`. Not yet played on a device, not yet judged by ear.

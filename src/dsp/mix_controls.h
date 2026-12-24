@@ -3,6 +3,7 @@
 
 #include "dub_space.h"
 #include "mix_punch.h"
+#include "repeat_turns.h"
 #include "swirl.h"
 
 namespace aloop {
@@ -14,6 +15,7 @@ struct MixDials {
     float modRate = kSwirlRateBase;
     float drums = 1.0f;
     float cut = 0.0f;
+    RepeatDials repeat;
 };
 
 struct MixControl {
@@ -41,6 +43,9 @@ constexpr MixControl kMixControls[] = {
     { "punch/cut", [](MixDials& d) -> float& { return d.cut; } },
     { "punch/tapestop", [](MixDials& d) -> float& { return d.punch.tapeStop; } },
     { "mix/filter", [](MixDials& d) -> float& { return d.punch.filter; } },
+    { "repeat/climb", [](MixDials& d) -> float& { return d.repeat.climb; } },
+    { "repeat/decay", [](MixDials& d) -> float& { return d.repeat.decay; } },
+    { "repeat/chance", [](MixDials& d) -> float& { return d.repeat.chance; } },
     { "drums/level", [](MixDials& d) -> float& { return d.drums; } },
 };
 constexpr int kMixControlCount = (int)(sizeof(kMixControls) / sizeof(kMixControls[0]));
