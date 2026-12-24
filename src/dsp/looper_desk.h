@@ -46,6 +46,7 @@ public:
         bool everyTouched = false;
         const auto waits = [&](const LooperCommand& c) {
             if (collides(c, touched, everyTouched)) return true;
+            if (c.kind == LooperCommand::Kind::Arm && m_clearingSamples >= 0) return everyTouched = true;
             if (c.kind == LooperCommand::Kind::Erase && c.looper >= 0 && c.looper < kLoopers && engine.writesItsTail(c.looper) && m_wipeSamples[c.looper] < 0) {
                 touched[c.looper] = true;
                 return true;

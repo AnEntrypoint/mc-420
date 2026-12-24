@@ -1,6 +1,7 @@
 #ifndef ALOOP_PLAY_MODE_H
 #define ALOOP_PLAY_MODE_H
 
+#include "press_times.h"
 #include "../dsp/note_pattern.h"
 
 #include <climits>
@@ -10,7 +11,7 @@ namespace aloop {
 
 constexpr int kApcPlayModePadNote = 30;
 constexpr int kApcParametersPadNote = 38;
-constexpr unsigned kPlayDoubleTapMs = 400;
+constexpr unsigned kPlayDoubleTapMs = pressTime(400);
 constexpr float kPlayPositionLightBeats = 0.25f;
 
 class DeliberateDoubleTap {

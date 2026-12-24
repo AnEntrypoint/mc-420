@@ -6,7 +6,12 @@ struct SurgeSynth::Impl {};
 
 SurgeSynth::SurgeSynth() = default;
 SurgeSynth::~SurgeSynth() = default;
-bool SurgeSynth::init(float, int) { return false; }
+bool SurgeSynth::init(float, int) {
+#ifdef ALOOP_STUB_SYNTH_IS_THERE
+    m_impl = std::make_unique<Impl>();
+#endif
+    return ready();
+}
 bool SurgeSynth::startWorker(int, int, int) { return false; }
 void SurgeSynth::noteOn(int, int) {}
 void SurgeSynth::noteOff(int) {}
