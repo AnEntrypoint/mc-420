@@ -218,6 +218,41 @@ int timedCheck(Path path) {
     return ok ? 0 : 1;
 }
 
+int depthAfterSilence(aloop::SurgeSynth& s, timespec& next, int blocks) {
+    float out[kBlock];
+    for (int c = 0; c < blocks; c++) {
+        s.render(out, kBlock);
+        waitNextPeriod(next);
+    }
+    return s.depth();
+}
+
+int roomCheck() {
+    constexpr int kBlocksOfANote = 40, kBlocksToSilence = 2250, kTightJob = 10;
+    aloop::SurgeSynth s;
+    s.setRandomSeed(kSeed);
+    s.setInlineProbe(false);
+    s.setDepth(2);
+    if (!s.init(kRate, 4)) return 1;
+    s.setEngaged(true);
+    s.setDial(0, 7, kSilentSends);
+    s.setDial(0, 6, 0.0f);
+    s.setWorkerStall(kTightJob, kPeriodNs * 9 / 5);
+    if (!s.startWorker(-1, 0, kBlock)) return 1;
+    timespec next{};
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    s.noteOn(60, 100);
+    const int played = depthAfterSilence(s, next, kBlocksOfANote);
+    s.noteOff(60);
+    const int tight = depthAfterSilence(s, next, kBlocksToSilence);
+    s.stepSound(1);
+    const int another = depthAfterSilence(s, next, kBlocksToSilence);
+    const bool wasLate = s.lateBlocks() > 0;
+    const bool ok = played == 2 && tight == 3 && (another == 2 || wasLate);
+    printf("synth-lookahead: a block with a fifth of a block to spare: depth %d while the note plays, %d after it, %d with another sound, %u late: %s\n", played, tight, another, s.lateBlocks(), ok ? "PASS" : "FAIL");
+    return ok ? 0 : 1;
+}
+
 int keybedCheck() {
     const long direct = onsetOf(0, Path::Direct, false);
     const long worker = onsetOf(0, Path::Worker, false);
@@ -414,6 +449,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker) + timedCheck(Path::WorkerTwo) + timedCheck(Path::WorkerOne);
     if (argc == 2 && std::strcmp(argv[1], "timed-inline") == 0) return timedCheck(Path::Inline);
     if (argc == 2 && std::strcmp(argv[1], "keybed") == 0) return keybedCheck();
+    if (argc == 2 && std::strcmp(argv[1], "room") == 0) return roomCheck();
     if (argc == 2 && std::strcmp(argv[1], "fallback") == 0) return fallbackCheck();
     if (argc == 2 && std::strcmp(argv[1], "decide") == 0) return decideCheck();
     if (argc != 1) {

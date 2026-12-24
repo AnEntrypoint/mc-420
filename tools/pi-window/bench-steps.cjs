@@ -238,7 +238,7 @@ async function tripBySound(step) {
 async function trip(step) {
   const ms = await tripBySound(step);
   step.run.facts.tripMs = ms;
-  step.expect('round trip by sound, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
+  step.expect('from a synth key to its sound, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
 }
 
 async function firstLoop(step) {
@@ -366,7 +366,7 @@ async function hour(step) {
 
 async function tripAfter(step) {
   const ms = await tripBySound(step);
-  step.expect('round trip by sound after the play, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
+  step.expect('from a synth key to its sound after the play, ms', ms, between(ms, step.cfg.tripMs), step.cfg.tripMs.join(' to '));
   if (step.run.facts.tripMs) step.expect('creep, ms', Number((ms - step.run.facts.tripMs).toFixed(2)), Math.abs(ms - step.run.facts.tripMs) <= step.cfg.creepMs, 'within ' + step.cfg.creepMs);
 }
 
@@ -643,9 +643,9 @@ async function koSync(step) {
   const said = JSON.parse(analysis.out);
   if (said.verdict !== 'MEASURED') step.notMeasured(said.why);
   step.expect('drift of the KO against the loop over ' + said.seconds + ' s, ms', said.drift_ms, Math.abs(said.drift_ms) <= KO_DRIFTS_AT_MOST_MS, 'within ' + KO_DRIFTS_AT_MOST_MS);
-  step.expect('95 % of the passes stay within, ms', said.within_ms_95, said.within_ms_95 <= KO_STAYS_WITHIN_MS, KO_STAYS_WITHIN_MS);
-  step.note('furthest pass, ms', said.furthest_ms);
-  step.note('passes read, left out', said.passes + ', ' + said.left_out);
+  step.expect('95 % of the beats stay within, ms', said.within_ms_95, said.within_ms_95 <= KO_STAYS_WITHIN_MS, KO_STAYS_WITHIN_MS);
+  step.note('furthest beat, ms', said.furthest_ms);
+  step.note('beats read, left out', said.beats + ', ' + said.left_out);
   step.expect('new xruns', said.xruns, said.xruns === 0, 0);
   step.note('silent USB gaps', said.silent_gaps);
 }
@@ -906,14 +906,14 @@ const STEPS = [
   step('portal-idle', 16, 'read', 1, 'No wakeup of the page server with no page open', portalIdle),
   step('late-blocks', 49, 'read', 9, 'Late blocks with nothing going on, a page open, SSH commands and Wi-Fi on', lateBlocks, { onlyAsked: true }),
   step('display-still', 17, 'read', 1, 'Wakeups of the display threads with nothing playing', (s) => display(s, 3)),
-  step('trip', 19, 'play', 1, 'Round trip by sound, before any loop', trip),
+  step('trip', 19, 'play', 1, 'From a synth key to its sound, before any loop', trip),
   step('page', 16, 'play', 12, 'A page open for ten minutes of play, and its beat against the sound', portalPage),
   step('first-loop', 19, 'play', 1, 'First loops start and end at the presses', firstLoop),
   step('display-playing', 17, 'play', 2, 'Wakeups of the display threads with a loop playing', displayPlaying),
   step('wifi', 19, 'play', 3, 'KO clock with Wi-Fi off, coming up and dropping', wifi),
   step('cycles', 20, 'play', 4, 'Cycles and instructions a block, with the powersave red check', cycles),
   step('hour', 19, 'play', 51, 'Four quiet loops and chords up to an hour of play', hour),
-  step('trip-after', 19, 'play', 1, 'Round trip by sound after the hour', tripAfter),
+  step('trip-after', 19, 'play', 1, 'From a synth key to its sound after the hour', tripAfter),
   step('load-heat', 19, 'play', 8, 'Load and heat: idle, every part of BUILD and CLOUD running for five minutes, idle', loadHeat, { onlyAsked: true }),
   step('full-load', 50, 'play', 20, 'Every loop under a volume effect, every station part and eight-note chords for ten minutes, then CLEAR ALL by sound', fullLoad, { onlyAsked: true }),
   step('input-level', 46, 'play', 1, 'Input 2 at -12 and -6 dB while the EP-40 plays, and back to 0 dB', inputLevel),

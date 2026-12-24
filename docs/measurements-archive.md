@@ -2356,6 +2356,32 @@ Shares of an eight-note press, host, from a sampling run: the oscillator running
 
 The run forward is two octaves faster, with a quarter of the samples, for engines 0, 1, 2, 4, 13 and 14 only. Over 60 presses at each of four notes their level in the windows 2.7 to 200 ms after the press stays within 0.2 dB and 2.5 standard errors of the full run (engine 4 at 0.09 dB, 3.5 errors), and in the first 2.7 ms within 0.7 dB. Engines 6, 7, 8, 9 and 12 differ by 2 to 10 dB there and keep the full run, as do 3, 5, 10, 11 and 15.
 
+<a id="pi4-c614657c-2026-12-24"></a>
+## Image c614657c on the netbooted Pi 4, 2026-12-24 (archive#pi4-c614657c-2026-12-24)
+
+05:13 to 05:53 UTC, output limit 0.35, EP-40 on input 2 at a quarter of its level.
+
+| read | value |
+| --- | --- |
+| restart: sound back after the request, first audio block after the kernel | 33.8 s, 10.9 s |
+| from a synth key to its sound, by the Scarlett | 6.46 ms, 34 of 34 probes; 8.1 on 3712b077 with the synth three blocks ahead |
+| EP-40 at the press that ends a first loop, four takes | Start at -1.22, -1.32, -0.79, -0.55 ms; first hit after 27.7, 23.1, 35.2, 30.4 ms |
+| EP-40 against the loop, eight loops under one volume effect each | 0.02 ms of drift over 593 s, 1168 of 1168 beats read, the furthest 2.1 ms from the middle |
+| twenty loops under volume effects, every station part up, eight-note chords, ten minutes | 0 xruns, 0 late synth blocks, 0 silent gaps; the synth keeps 1.31 ms |
+| the same | core 1 11 % (13 at worst), core 3 22 % (23), 51.6 C (53.6) |
+| CLEAR ALL of those twenty loops | empties all; its sharpest bend is 0.9 dB below the sharpest of the 3 s before |
+
+The EP-40 places its hits up to 3 ms apart from beat to beat, in a pattern that repeats after 23 beats: steps of about 2.67 ms, which would be blocks of 128 samples of its own. The loop's mark in the same recording returns within 0.19 ms. `ko-sync-analyze.py` therefore reads beat by beat; whole passes of eight beats were too unlike each other. Drifts of 4.38 and -1.5 ms planted into this recording read as 4.36 and -1.46.
+
+The dearest patch beside all of it: aloop with the twenty loops, effects and stations as above and its own synth silent, `surge_bench 8 64 48000 16 <depth> -3 90 2 3 8 1` on the synth's core.
+
+| blocks ahead | late in 937 chords | least time to spare, us |
+| --- | --- | --- |
+| 2 | 0, 0, 0 | 20, 215, 146 |
+| 3 | 0 | 685 |
+
+20 us is no room, although the reader waits 0.2 ms more. A sound with a block that keeps less than 0.3 of a block (0.4 ms) therefore gets its third block at the next silence, before anything is late, and another sound starts with two again. Ordinary sounds stay at two.
+
 <a id="pi4-clock-heat-2026-12-24"></a>
 ## What the pinned clock and the audio thread cost at rest, Pi 4, 2026-12-24 (archive#pi4-clock-heat-2026-12-24)
 

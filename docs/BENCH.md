@@ -41,7 +41,7 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | firewall | 15 | 1 | none | the rules against SSH and reboot over Wi-Fi are loaded and a token exists |
 | portal-idle | 16 | 1 | none | the page server never wakes with no page open |
 | display-still | 17 | 1 | none | the display threads hardly wake with nothing playing |
-| trip | 19 | 1 | quiet | the round trip by sound is 8 to 10.6 ms |
+| trip | 19 | 1 | quiet | a synth key sounds 5.5 to 8 ms after it was sent (8 to 10.6 before the synth went to two blocks ahead) |
 | page | 16 | 12 | quiet | a page open for ten minutes costs no xrun, and its beat is within 20 ms of the sound |
 | first-loop | 19 | 1 | quiet | first loops start and end within 3 ms of the presses |
 | display-playing | 17 | 2 | quiet | the display threads wake for beats and changes only |
@@ -53,7 +53,7 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | sender-lost | 47 | 1 | quiet | a sender that vanishes while it holds the cut is let go within 3.6 s and the loop is heard again |
 | ko-start | 44 | 3 | silent 1 s, four times | the EP-40, standing still before each, starts within 2 ms of the press that ends a first loop, its first hit comes at most 60 ms after it, and from the second beat it is on the grid; only when it is named |
 | full-load | 50 | 20 | quiet | twenty loops with a volume effect on each, every station part and eight-note chords for ten minutes: no xrun and no late synth block, the synth still two blocks ahead, and CLEAR ALL bends the sound less than 3 dB above the 3 s before it; says load, heat and the synth's time to spare; only when it is named |
-| ko-sync | 50 | 13 | silent 1 s | with a loop under each volume effect the EP-40 drifts at most 1 ms from the loop in ten minutes, and 95 % of the passes stay within 3 ms; only when it is named |
+| ko-sync | 50 | 13 | silent 1 s | with a loop under each volume effect the EP-40 drifts at most 1 ms from the loop in ten minutes, and 95 % of the beats stay within 3 ms; only when it is named |
 | crash | 15 | 1 | silent 1 s | after `kill -9` the sound and the loops come back |
 | hung | 15 | 1 | silent 5 s | after `kill -STOP` the health check replaces aloop |
 | replug | 19 | 1 | silent 5 s | the sound card is switched off for 3 s and comes back |

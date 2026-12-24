@@ -127,7 +127,7 @@ private:
     void learnFromBlock(double blockNs);
     QueueEnds dueAt(QueueEnds now, int depth) const;
     bool nothingInFlight(QueueEnds due) const;
-    void deepenAfterALateBlock(QueueEnds now);
+    void keepRoomForThisSound(QueueEnds now);
     void applyTimedBefore(int offset, uint32_t end);
     void applyTimed(uint32_t end);
     void apply(const Event& e);
@@ -185,6 +185,9 @@ private:
     double m_blockNs = 0.0;
     int m_startedInBlock = 0;
     bool m_wasLate = false;
+    std::atomic<bool> m_isTight{false};
+    bool m_deeperForASound = false;
+    int m_tightSound = -1;
     std::atomic<int> m_depthPublished{kMaxDepth};
     std::atomic<float> m_leastSpareUs{0.0f};
     std::atomic<uint32_t> m_notesHeldBack{0};

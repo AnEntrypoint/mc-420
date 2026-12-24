@@ -47,8 +47,8 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       expect('every step passes on a healthy MC-420', code === EXIT.good && r.bench.results.length === STEPS.filter((s) => !s.onlyAsked).length && r.bench.results.every((x) => x.state === 'PASS'), r.bench.results.filter((x) => x.state !== 'PASS'));
       expect('the EP-40 stands still through all of it', !pi.clockEverHeard, pi.clockEverHeard);
       expect('it is put back and the lock is free', untouched() && !fs.existsSync(path.join(folder, 'pi.lock')), pi.status());
-      const trip = r.state('trip').rows.find((x) => /^round trip by sound/.test(x.what));
-      expect('the round trip by sound is read from the simulated sound card (9 ms and its own lag)', trip && trip.value > 4 && trip.value < 40, trip);
+      const trip = r.state('trip').rows.find((x) => /^from a synth key/.test(x.what));
+      expect('the time from a synth key to its sound is read from the simulated sound card (9 ms and its own lag)', trip && trip.value > 4 && trip.value < 40, trip);
       const beat = r.state('page').rows.find((x) => /^beat on the page/.test(x.what));
       expect('the beat on the page is compared with the sound', beat && beat.good === true, beat);
       expect('the token was used and is in no report', pi.asked.includes('token true') && !pi.asked.includes('token false') && !r.report().includes(TOKEN));
