@@ -1,0 +1,66 @@
+name: grid-trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: CMake targets of test/CMakeLists.txt to build, separated by spaces
+        type: string
+        default: ''
+      checks:
+        description: regular expression over the check names to run
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: grid-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chosen:
+    name: chosen checks on glibc
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: ubuntu
+
+      - name: Restore the compiler cache of the host checks
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-never
+          restore-keys: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-
+
+      - name: Mount the tmpfs and the FAT stick, and give ThreadSanitizer the address layout it maps
+        run: sh test/host-tests/runner-setup.sh
+
+      - name: Build the chosen targets
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          case "$TARGETS" in *[!A-Za-z0-9_\ ]*) echo "targets are names and spaces only"; exit 1;; esac
+          tools/ci-image/run.sh "cd test && cmake --preset glibc > /dev/null && { [ -z '$TARGETS' ] || cmake --build --preset glibc --target $TARGETS -- -k 0; }"
+
+      - name: Run the chosen checks
+        env:
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          printf '%s' "$CHECKS" > .host-tests/chosen
+          tools/ci-image/run.sh 'cd test && ctest --preset glibc -j "$(nproc)" -R "$(cat ../.host-tests/chosen)" --output-on-failure --no-tests=error' > chosen.log 2>&1 && passed=0 || passed=$?
+          grep -aE '^ *[0-9]+/[0-9]+ Test|FAIL|not ok|ERROR: |runtime error|tests passed|No tests' chosen.log | tail -200
+          exit "$passed"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chosen-log
+          path: chosen.log
+          retention-days: 3
