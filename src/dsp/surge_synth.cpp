@@ -245,7 +245,11 @@ struct SurgeSynth::Impl {
             case 1: setBoth(TwistOscillator::twist_harmonics, v); break;
             case 2: setBoth(TwistOscillator::twist_timbre, v); break;
             case 3: setBoth(TwistOscillator::twist_morph, v); break;
-            case 4: set01(f.cutoff, 0.15f + 0.85f * v); break;
+            case 4:
+                set01(f.cutoff, 0.15f + 0.85f * v);
+                cutoffAtRest = f.cutoff.val.f;
+                f.cutoff.val.f = cutoffAtRest - closedBySlide;
+                break;
             case 5: set01(f.resonance, 0.95f * v); break;
             case 6: applyContour(v); break;
             case 7: applySpace(v); break;
@@ -289,6 +293,23 @@ struct SurgeSynth::Impl {
         const int step = synthpatch::zoneOf(value(synthpatch::MotionSpeed), synthpatch::kMotionStepCount);
         motionHz = step == 0 ? synthpatch::logBetween(0.05f, 20.0f, dial[1][3]) : bpm / 60.0f / synthpatch::kMotionSteps[step].beats;
         setPlain(scene().lfo[0].rate, std::log2(motionHz));
+    }
+
+    void applyMotionCourse() {
+        using namespace synthpatch;
+        auto& lfo = scene().lfo[0];
+        setInt(lfo.trigmode, targets(MotionAnyStart) ? lm_random : lm_keytrigger);
+        const float late = value(MotionLate), dies = value(MotionDies);
+        if (late > 0.0f) {
+            const float wait = logBetween(kMotionWaitLow, kMotionWaitHigh, late);
+            setSeconds(lfo.delay, wait);
+            setSeconds(lfo.attack, wait * kMotionGrowsForPartOfItsWait);
+        } else {
+            set01(lfo.delay, 0.0f);
+            set01(lfo.attack, 0.0f);
+        }
+        if (dies > 0.0f) setSeconds(lfo.decay, logBetween(kMotionDiesLow, kMotionDiesHigh, dies));
+        set01(lfo.sustain, dies > 0.0f ? 0.0f : 1.0f);
     }
 
     void applyMotion() {
@@ -463,6 +484,7 @@ struct SurgeSynth::Impl {
         case StrengthToShape: strengthMovesBoth(TwistOscillator::twist_timbre, v); break;
         case StrengthToMorph: strengthMovesBoth(TwistOscillator::twist_morph, v); break;
         case StrengthToDrive: modDepthOrNone(sc.wsunit.drive, ms_velocity, v - 0.5f); break;
+        case MotionAnyStart: case MotionLate: case MotionDies: applyMotionCourse(); break;
         default: break;
         }
     }
@@ -514,6 +536,22 @@ struct SurgeSynth::Impl {
             for (Fade* f : { &second, &subVoice, &noiseVoice, &ring }) settleFade(*f);
             fading = false;
         }
+    }
+
+    float cutoffAtRest = 0.0f;
+    float closedBySlide = 0.0f;
+
+    void followSlide(float blockSeconds) {
+        using namespace synthpatch;
+        const float amount = value(SlideCloses);
+        if (amount <= 0.0f && closedBySlide <= 0.0f) return;
+        float left = 0.0f;
+        for (SurgeVoice* const v : surge->voices[0]) left = std::max(left, std::fabs(v->state.getPitch(&surge->storage) - v->state.pkey));
+        const float wanted = amount * kSlideClosesSemitones * std::min(1.0f, left / kSlideOfFullEffect);
+        const float seconds = wanted > closedBySlide ? kSlideClosesSeconds : kSlideOpensSeconds;
+        closedBySlide += (wanted - closedBySlide) * (1.0f - std::exp(-blockSeconds / seconds));
+        if (surge->voices[0].empty() || (wanted <= 0.0f && closedBySlide < 0.01f)) closedBySlide = 0.0f;
+        scene().filterunit[0].cutoff.val.f = cutoffAtRest - closedBySlide;
     }
 
     void moveOneBlock() {
@@ -1110,6 +1148,7 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends, uint32_t starts
             m_impl->gateSends(m_blockSize, m_sampleRate);
             m_impl->followTempo(m_bpm.load(std::memory_order_relaxed));
             m_impl->moveOneBlock();
+            m_impl->followSlide((float)m_blockSize / m_sampleRate);
             s->process();
             const float* left = s->output[0];
             const float* right = s->output[1];

@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   record:
+    if: ${{ !startsWith(github.ref_name, 'trial/') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:
@@ -117,12 +118,44 @@ jobs:
           : > build/loop_post.cpp
           tools/ci-image/run.sh '
             cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-static
-            cmake --build build --target patch_bench -j"$(nproc)"
+            cmake --build build --target patch_bench synth_patch_sound -j"$(nproc)"
           ' > build/patch-bench.log 2>&1 || { tail -60 build/patch-bench.log; exit 1; }
+          HOME=/tmp build/synth_patch_sound 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" out-sound.txt || true
           strip -o out/patch-bench/patch_bench build/patch_bench
           cp tools/patch-bench/example.txt out/patch-bench/
           out/patch-bench/patch_bench --dials > out/patch-bench/dials.txt
           out/patch-bench/patch_bench tools/patch-bench/example.txt out/patch-bench/example | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Play and measure the drafts
+        if: startsWith(github.ref_name, 'trial/')
+        run: |
+          pip install -q --break-system-packages numpy
+          mkdir -p drafts/wav
+          split_plays() { grep -v '^play ' tools/patch-bench/drafts/score.txt > drafts/head.txt; grep '^play ' tools/patch-bench/drafts/score.txt | split -n r/4 - drafts/plays-; }
+          split_plays
+          for part in drafts/plays-*; do cat drafts/head.txt "$part" > "$part.txt"; out/patch-bench/patch_bench "$part.txt" drafts/wav > "$part.log" 2>&1 & done
+          wait
+          grep -hi "clip\|error" drafts/plays-*.log | head -40 || true
+          python3 tools/patch-bench/drafts/measure.py drafts/wav tools/patch-bench/drafts/facts.json | tee drafts/measured.txt
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          mkdir drafts/mp3
+          for wav in drafts/wav/*.wav; do ffmpeg -v error -y -i "$wav" -c:a libmp3lame -b:a 128k "drafts/mp3/$(basename "${wav%.wav}").mp3"; done
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref_name, 'trial/')
+        with:
+          name: measured
+          path: |
+            drafts/measured.txt
+            out-sound.txt
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref_name, 'trial/')
+        with:
+          name: drafts
+          path: drafts/mp3/
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
