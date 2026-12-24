@@ -767,7 +767,7 @@ int main(int argc, char** argv) {
             waitFor([&] { return (waiting.savedButtons() >> kitButton & 1u) != 0; });
             expect(waiting.load(kitButton) && waitForLoad(waiting, PerformanceLoad::Reading) == PerformanceLoad::Failed,
                    "without resident kits an old digest is refused rather than loading the old copy");
-            expect(writeWhole(slotKit, original).size() > 0, "the saved slot is put back as it was");
+            expect(writeWhole(slotKit, original), "the saved slot is put back as it was");
         }
         {
             const std::string root = mount + "/legacy-kits";
