@@ -1,6 +1,7 @@
 #ifndef ALOOP_DELIBERATE_CLEAR_H
 #define ALOOP_DELIBERATE_CLEAR_H
 
+#include "press_times.h"
 #include "apc_grid.h"
 #include "controller_profile.h"
 #include "dial_turn.h"
@@ -14,8 +15,8 @@ namespace aloop {
 
 class DeliberateClear {
 public:
-    static constexpr int64_t kHoldMicros = 1600000;
-    static constexpr int64_t kTapMicros = 350000;
+    static constexpr int64_t kHoldMicros = pressTime(1600000);
+    static constexpr int64_t kTapMicros = pressTime(350000);
 
     bool swallows(int source, const MidiMsg& m, bool shiftHeld, int64_t atMicros) {
         const bool isClear = m.d1 == kApcBtnClearAllNote;

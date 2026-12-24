@@ -1,6 +1,7 @@
 #ifndef ALOOP_RADIO_PAD_H
 #define ALOOP_RADIO_PAD_H
 
+#include "press_times.h"
 #include "apc_leds.h"
 #include "ble_midi_status.h"
 
@@ -9,8 +10,8 @@
 
 namespace aloop {
 
-constexpr unsigned kRadioWakeHoldMs = 1000;
-constexpr unsigned kRadioPairHoldMs = 3000;
+constexpr unsigned kRadioWakeHoldMs = pressTime(1000);
+constexpr unsigned kRadioPairHoldMs = pressTime(3000);
 constexpr unsigned kRadioResultMs = 3000;
 constexpr int kRadioLightNone = -1;
 

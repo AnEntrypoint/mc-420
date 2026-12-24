@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs';
+import { brokenText, junitOf, placesAstray, shareOf, verdictOf } from '../../tools/proofs/plants.mjs';
+import { resultsOf } from '../../tools/proofs/sheet-of.mjs';
+
+let failures = 0;
+const check = (name, good) => { console.log((good ? 'PASS ' : 'FAIL ') + name); if (!good) failures++; };
+const text = 'one\ntwo two\nthree\n', edit = (old, more = {}) => ({ file: 'f', old, new: 'X', ...more });
+const plant = (edits, more = {}) => ({ rule: 'r', check: 'c', expect: 'FAIL the loop moved', edits, ...more });
+const astray = (plants) => placesAstray(plants, () => text).length;
+const refuses = (e) => { try { brokenText(text, e); return false; } catch { return true; } };
+check('a text that stands once is changed', brokenText(text, edit('three')) === 'one\ntwo two\nX\n');
+check('a text that is gone or stands twice is refused', refuses(edit('four')) && refuses(edit('two')));
+check('a line or a byte says which one is meant', brokenText(text, edit('three', { line: 3 })) === 'one\ntwo two\nX\n' && brokenText(text, edit('two', { byte: 8 })) === 'one\ntwo X\nthree\n' && refuses(edit('two', { byte: 5 })) && refuses(edit('one', { line: 2 })));
+check('stale, empty, nameless and double plants are named', astray([plant([edit('one')])]) === 0 && astray([plant([edit('four')])]) === 1 && astray([plant([edit('one', { new: 'one' })])]) === 1 && astray([plant([edit('one')], { expect: '' })]) === 1 && astray([plant([edit('one')]), plant([edit('three')])]) === 1);
+check('several changes make one fault', brokenText(brokenText(text, edit('one')), edit('three')) === 'X\ntwo two\nX\n');
+const verdict = (made, played) => verdictOf(plant([edit('one')]), { ok: made, text: '' }, played);
+check('only a red with its own words is caught', verdict(true, { ok: false, text: 'FAIL the loop moved' }).caught && !verdict(true, { ok: false, text: 'FAIL something else' }).caught && !verdict(true, { ok: true, text: 'FAIL the loop moved' }).caught);
+check('a check that was skipped has caught nothing', !verdict(true, { ok: true, text: '***Skipped' }).caught && verdict(true, { ok: true, text: '***Skipped' }).why.includes('skipped'));
+check('not building, a crash and a timeout are not caught', !verdict(false, null).caught && !verdict(true, { ok: false, text: '***Timeout FAIL the loop moved' }).caught && !verdict(true, { ok: false, text: '***Exception: SegFault FAIL the loop moved' }).caught);
+check('the shares together hold every plant once and keep a check on one machine', (() => { const all = ['a', 'b', 'a', 'c'].map((c, i) => ({ check: c, i })); const parts = [1, 2].map((n) => shareOf(all, n + '/2')); return parts.flat().length === 4 && parts.some((p) => p.filter((x) => x.check === 'a').length === 2); })());
+const read = resultsOf(junitOf([{ rule: 'x < y', check: 'c', caught: true }, { rule: 'z', check: 'c', caught: false, why: 'green' }]));
+check('the proof sheet reads the results by their rule', read[0].name === 'planted: x < y' && read[0].result === 'passed' && read[1].result === 'failed' && /FAIL planted for z/.test(read[1].output));
+const real = JSON.parse(readFileSync(new URL('../../tools/proofs/plants.json', import.meta.url), 'utf8'));
+const gone = placesAstray(real, (file) => { try { return readFileSync(new URL('../../' + file, import.meta.url), 'utf8'); } catch { return ''; } });
+check('every plant still finds its place in the code' + (gone.length ? ': ' + gone.join('; ') : ''), gone.length === 0);
+const cmake = readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8').replaceAll('\\"', '"'), strangers = real.filter((p) => !cmake.includes('"' + p.check.replace(/ \[[^\]]*\]$/, '')));
+check('every plant names a check that exists' + (strangers.length ? ': ' + strangers.map((p) => p.check).join('; ') : ''), strangers.length === 0);
+process.exit(failures ? 1 : 0);
