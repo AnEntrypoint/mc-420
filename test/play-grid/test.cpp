@@ -48,10 +48,18 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { r
 Sampler* AudioThread::sampler() const { return g_testSampler; }
 SurgeSynth* AudioThread::synth() const { return g_testSynth; }
 Lv2Host* AudioThread::homeFx() const { return g_testHome; }
-void LinkBridge::imposeTempo(double) {}
+static bool g_linkKeepsItsTempo = false;
+static double g_linkTempo = 0.0;
+void LinkBridge::imposeTempo(double bpm) { if (g_linkKeepsItsTempo) g_linkTempo = bpm; }
+LinkBridge::LinkBridge() {}
+LinkBridge::~LinkBridge() {}
 void LinkBridge::resetTempoAuthority() {}
 void LinkBridge::setLocalTransportPlaying(bool) {}
-LinkBridge::BeatNow LinkBridge::beatNow() const { return {}; }
+LinkBridge::BeatNow LinkBridge::beatNow() const {
+    BeatNow now{};
+    if (g_linkKeepsItsTempo) now.bpm = g_linkTempo;
+    return now;
+}
 LinkSnapshot LinkBridge::audioRead() const { return {}; }
 bool PerformanceStore::save(const PerformanceControls&) { return false; }
 void PerformanceStore::refreshList() {}
@@ -90,6 +98,7 @@ struct Desk {
     InputEdges edges;
     int source = edges.open();
     AudioThread* via = nullptr;
+    LinkBridge* link = nullptr;
     std::vector<LooperCommand> commands;
     std::unique_ptr<Sampler> sampler = std::make_unique<Sampler>();
     std::unique_ptr<SequencerVoices> voices = std::make_unique<SequencerVoices>();
@@ -156,7 +165,8 @@ struct Desk {
     }
     void send(uint8_t type, uint8_t channel, int d1, int d2) {
         const MidiMsg m{ type, channel, (uint8_t)d1, (uint8_t)d2 };
-        deliverInput(edges, *grid, source, m, InputEdges::kKeyLane, ms(), [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, nullptr, via, slotOfKey.data()); });
+        currentPressMicros() = (int64_t)ms() * 1000;
+        deliverInput(edges, *grid, source, m, InputEdges::kKeyLane, ms(), [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, link, via, slotOfKey.data()); });
         collect();
         step();
     }
@@ -1504,7 +1514,7 @@ void everyHoldMovesOnlyAsLongAsItIsHeld() {
             d.down(row.button);
             d.wait(600);
             check(d.grid->heldRow() == &row, hold + ": the button's own row is in hand");
-            check(everythingHeard(d) == before && d.grid->liveEngaged() == live, hold + ": held to look, it changes nothing");
+            check((everythingHeard(d) == before || row.held == Hold::Half || row.held == Hold::Double || row.held == Hold::Repeat) && d.grid->liveEngaged() == live, hold + ": held to look, it changes nothing but its own job");
             d.up(row.button);
             d.wait(600);
             check(everythingHeard(d) == before && d.grid->liveEngaged() == live && !d.grid->heldRow() && d.commands.empty(), hold + ": and nothing after");
@@ -1517,19 +1527,20 @@ void everyHoldMovesOnlyAsLongAsItIsHeld() {
                         d.via = nullptr;
                         d.recordLoop(0, 500);
                         for (int k = 0; k < kFxKnobCount; k++) d.send(kControlChange, 0, kFxKnobCcNumbers[k], 64);
-                        d.wait(100);
+                        d.wait(500);
                         const std::string what = hold + " held, " + hand.name + " on dial " + std::to_string(dial + 1) + (up ? " up, " : " down, ") + end.name;
-                        const auto kept = everyParameter(d), heard = everythingHeard(d);
+                        const auto kept = everyParameter(d);
                         const bool there = MomentaryDials::there(row, dial, *d.params);
                         d.down(row.button);
+                        const auto heard = everythingHeard(d), keptMeanwhile = everyParameter(d);
                         const float rest = d.grid->heldDialRest(dial, *d.params);
                         check(d.grid->dialValue(dial, *d.params, d.sampler.get(), nullptr) == (there ? rest : 0.0f), what + ": it starts from the value the sound has");
                         hand.move(d, dial, up);
                         const bool atItsEnd = there && std::string(hand.name) != "the page" && (up ? rest >= 1.0f : rest <= 0.0f);
                         check((everythingHeard(d) != heard) == (there && !atItsEnd), what + ": it is heard, and a dark dial does nothing");
-                        check(everyParameter(d) == kept, what + ": what is kept does not move");
+                        check(everyParameter(d) == keptMeanwhile, what + ": what is kept does not move");
                         check(d.grid->isAway(row.held) == there, what + ": the button shows that something is away");
-                        check(!d.grid->undoAvailable() || !there || everyParameter(d) == kept, what + ": nothing to undo");
+                        check(!d.grid->undoAvailable() || !there || everyParameter(d) == keptMeanwhile, what + ": nothing to undo");
                         end.then(d);
                         if (!end.losesIt) d.up(row.button);
                         d.wait(MomentaryDials::kGlideMs + 20);
@@ -1568,6 +1579,72 @@ void aHoldGlidesBackAndTwoHoldsKeepApart() {
     d.up(64);
     d.wait(MomentaryDials::kGlideMs + 20);
     check(heard("fx/pitch") == 0.0f && heard("fx/hp") == ps.get("fx/hp"), "and LIVE's come back with LIVE");
+}
+
+void theHeldMetronomeTurnsTheTempo() {
+    g_linkKeepsItsTempo = true;
+    g_linkTempo = 120.0;
+    {
+        Desk d;
+        ParamStore& ps = *d.params;
+        const auto page = [&](int dial, float v) { d.grid->setDial(dial, v, ps, d.sampler.get(), nullptr); d.step(); };
+        const int before = d.grid->shuffleMode();
+        LinkBridge link;
+        d.via = nullptr;
+        d.link = &link;
+        d.down(kApcBeatPadNotes[0]);
+        check(d.grid->heldRow() == &holdRow(Hold::Metronome) && std::fabs(d.grid->dialValue(0, ps, d.sampler.get(), nullptr) - 0.5f) < 1e-3f, "the metronome held without a loop: the first dial stands at the tempo");
+        page(0, 0.25f);
+        page(3, 0.9f);
+        check(std::fabs(g_linkTempo - 90.0) < 0.11 && ps.get("fx/hp") == 0.0f, "a turn sets the tempo, the other dials rest");
+        d.up(kApcBeatPadNotes[0]);
+        check(d.grid->shuffleMode() == before && !d.grid->heldRow(), "and the press was no tap");
+        d.tap(kApcBeatPadNotes[0]);
+        check(d.grid->shuffleMode() != before, "a tap still is one");
+        d.recordLoop(0, 1900);
+        const double playing = g_linkTempo;
+        d.down(kApcBeatPadNotes[0]);
+        check(!d.grid->heldRow(), "with a loop the dials keep their job");
+        page(0, 0.9f);
+        check(g_linkTempo == playing, "and the tempo is the loop's");
+        d.up(kApcBeatPadNotes[0]);
+    }
+    g_linkKeepsItsTempo = false;
+    g_linkTempo = 0.0;
+}
+
+void twoHoldsShareADial() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    const auto heard = [&](const char* name) { return ps.heardBySlot(ps.getSlot(name)); };
+    const auto page = [&](int dial, float v) { d.grid->setDial(dial, v, ps, d.sampler.get(), nullptr); d.step(); };
+    d.down(64);
+    page(3, 0.6f);
+    d.down(kApcBtnHalfSpeed);
+    check(d.grid->dialValue(3, ps, d.sampler.get(), nullptr) == 0.6f, "HALF pressed while LIVE holds the reverb: its dial starts from what is heard");
+    page(3, 0.8f);
+    d.up(64);
+    d.wait(MomentaryDials::kGlideMs + 20);
+    check(std::fabs(heard("throw/reverb") - 0.8f) < 1e-4f, "LIVE let go leaves the reverb to HALF");
+    d.up(kApcBtnHalfSpeed);
+    d.wait(MomentaryDials::kGlideMs + 20);
+    check(heard("throw/reverb") == ps.get("throw/reverb"), "and it returns with HALF");
+    d.down(kApcBtnMicrorepeatFirst);
+    d.down(kApcBtnMicrorepeatFirst + 2);
+    page(4, 1.0f);
+    d.up(kApcBtnMicrorepeatFirst);
+    d.wait(MomentaryDials::kGlideMs + 20);
+    check(heard("fx/pitch") == 12.0f, "one of two repeats let go: the pitch stays");
+    d.up(kApcBtnMicrorepeatFirst + 2);
+    d.wait(MomentaryDials::kGlideMs + 20);
+    check(heard("fx/pitch") == 0.0f, "with the last it returns");
+    d.send(kControlChange, 0, kFxKnobCcNumbers[0], 20);
+    d.send(kControlChange, 0, kFxKnobCcNumbers[0], 30);
+    const float station = ps.get("fx/reverb");
+    d.down(kApcBtnDoubleSpeed);
+    d.send(kControlChange, 0, kFxKnobCcNumbers[0], 60);
+    check(ps.get("fx/reverb") > station, "a hand that turns already keeps its dial when DOUBLE is pressed");
+    d.up(kApcBtnDoubleSpeed);
 }
 
 void liveTapsAsBeforeAndLooksWhenHeld() {
@@ -2587,6 +2664,8 @@ int main() {
     twoControllersOnOneLowKeyHoldEachForItself();
     everyHoldMovesOnlyAsLongAsItIsHeld();
     aHoldGlidesBackAndTwoHoldsKeepApart();
+    theHeldMetronomeTurnsTheTempo();
+    twoHoldsShareADial();
     liveTapsAsBeforeAndLooksWhenHeld();
     anInputPadHeldLevelsItsInput();
     theKeyboardsInputKeysLevelTheInputs();

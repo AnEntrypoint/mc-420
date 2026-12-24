@@ -10,6 +10,7 @@
 #include <array>
 #include <climits>
 #include <cmath>
+#include <cstring>
 
 namespace aloop {
 
@@ -37,6 +38,7 @@ public:
         const HoldDialRow& d = row.dials[dial];
         if (row.held == Hold::Automation) return volumeEffects().areHeard();
         if (row.held == Hold::Loop) return loopStrip().isHeard((LoopValue)dial);
+        if (row.held == Hold::Metronome) return dial == 0;
         return d.picture != Picture::Dark && ps.getSlot(d.first.parameter) >= 0;
     }
 
@@ -45,6 +47,7 @@ public:
         const HoldRow* const row = newest();
         if (!row || dial < 0 || dial >= kDialsOfAHold || !there(*row, dial, ps)) return false;
         const float place = std::clamp((float)turned(placeOf(*row, dial, ps)), 0.0f, 1.0f);
+        takeOver(*row, dial, ps);
         awayOf(*row, dial) = { true, false, place, place, 0 };
         m_lastTurned = dial;
         lay(*row, dial, place, ps);
@@ -54,7 +57,11 @@ public:
     float placeOf(const HoldRow& row, int dial, const ParamStore& ps) const {
         if (!there(row, dial, ps)) return 0.0f;
         const Away& a = m_away[(size_t)row.held][(size_t)dial];
-        return a.is ? a.place : restOf(row, dial, ps);
+        if (a.is) return a.place;
+        for (const HoldRow& other : kHoldTable)
+            for (int d = 0; d < kDialsOfAHold; d++)
+                if (m_away[(size_t)other.held][(size_t)d].is && other.dials[d].travel == row.dials[dial].travel && reaches(other.dials[d], row.dials[dial].first.parameter)) return m_away[(size_t)other.held][(size_t)d].place;
+        return restOf(row, dial, ps);
     }
 
     static float restOf(const HoldRow& row, int dial, const ParamStore& ps) {
@@ -105,6 +112,24 @@ private:
         const bool was = kept != end;
         m_count = (int)(kept - m_order.begin());
         return was;
+    }
+
+    static bool reaches(const HoldDialRow& d, const char* parameter) {
+        for (const char* own : { d.first.parameter, d.second.parameter }) if (own && parameter && std::strcmp(own, parameter) == 0) return true;
+        return false;
+    }
+
+    void takeOver(const HoldRow& row, int dial, ParamStore& ps) {
+        const HoldDialRow& wanted = row.dials[dial];
+        for (const HoldRow& other : kHoldTable) {
+            if (other.held == row.held) continue;
+            for (int d = 0; d < kDialsOfAHold; d++) {
+                Away& a = awayOf(other, d);
+                if (!a.is || !(reaches(other.dials[d], wanted.first.parameter) || reaches(other.dials[d], wanted.second.parameter))) continue;
+                a = {};
+                for (const char* own : { other.dials[d].first.parameter, other.dials[d].second.parameter }) if (own && !reaches(wanted, own)) ps.liftOff(ps.getSlot(own));
+            }
+        }
     }
 
     Away& awayOf(const HoldRow& row, int dial) { return m_away[(size_t)row.held][(size_t)dial]; }

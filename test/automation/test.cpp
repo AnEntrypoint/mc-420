@@ -54,6 +54,7 @@ void theApcsFifthKnobReachesSwell() {
     e.send(kControlChange, 52, 80);
     const float heard = pitch();
     check(heard > 2.0f, "without a hold it is the pitch");
+    e.wait(500);
     e.tap(kAutomationPad);
     for (int place = 81; place <= 110; place++) e.send(kControlChange, 52, place);
     check(pitch() == heard, "which stands still while the knob is SWELL");

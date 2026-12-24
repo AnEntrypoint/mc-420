@@ -970,6 +970,7 @@ void ApcGrid::abandonGestures(unsigned now_ms) {
     m_livePress = {};
     m_automation.abandon();
     m_shelfPads.reset();
+    m_metronomePress = {};
     m_wholeLoopHeld = false;
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
@@ -1459,6 +1460,7 @@ const HoldRow* ApcGrid::heldRow() const {
     if (m_heldPage >= 0 && !m_momentaryIsNewest) return nullptr;
     if (m_momentary.newest()) return m_momentary.newest();
     if (m_heldPage < 0 && loopsInHand()) return &holdRow(Hold::Loop);
+    if (m_heldPage < 0 && m_metronomePress.down && m_metronomePress.link && isEmpty()) return &holdRow(Hold::Metronome);
     return m_heldPage < 0 && m_automation.liveIsOn() ? &holdRow(Hold::Automation) : nullptr;
 }
 
@@ -1488,9 +1490,8 @@ bool ApcGrid::keepsItsOldJob(int dial) {
     DialHand& hand = m_dialHands[(size_t)dial];
     const int64_t now = currentPressMicros();
     const bool stillTurns = now - hand.atMicros < kHandRestsMicros && now >= hand.atMicros;
-    const bool onALoop = heldRow() == &holdRow(Hold::Loop) && !(stillTurns && !hand.onALoop);
-    const bool keeps = heldRow() == &holdRow(Hold::Loop) && !onALoop;
-    hand = { now, onALoop };
+    const bool keeps = heldRow() && stillTurns && !hand.hold;
+    hand = { now, keeps ? nullptr : heldRow() };
     return keeps;
 }
 
@@ -1631,6 +1632,15 @@ bool ApcGrid::turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps
             keepLoopAsBeforeTheHold(lp, ps);
             if (there) turnLoopValue(lp, v, now, ps);
         }
+        return true;
+    }
+    if (row->held == Hold::Metronome) {
+        if (dial != 0) return true;
+        const double wanted = kSlowestOnADial + std::clamp((double)turned(heldTempo()), 0.0, 1.0) * (kFastestOnADial - kSlowestOnADial);
+        turnTempo((int)std::lround((wanted - tempoOf(m_metronomePress.link)) / kBpmPerStep), m_metronomePress.link);
+        if (std::exchange(m_metronomePress.turned, true)) return true;
+        m_shuffleMode = m_metronomePress.shuffleBefore;
+        setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
         return true;
     }
     if (row->held == Hold::Automation) {
@@ -2298,6 +2308,22 @@ void ApcGrid::onSamplerBtn66Release(unsigned now_ms, Sampler* sampler) {
     if (sampler) sampler->pushEvent(Sampler::EV_REC_STOP, 0, 0);
 }
 
+void ApcGrid::onSpeedButton(int note, bool down, unsigned now_ms) {
+    const Hold held = note == kApcBtnHalfSpeed ? Hold::Half : Hold::Double;
+    if (!down) m_momentary.letGo(held, now_ms);
+    else if (!m_followsMap) holdMomentary(held);
+}
+
+void ApcGrid::onRepeatButton(int note, bool down, unsigned now_ms, ParamStore& ps) {
+    if (down) {
+        onMicrorepeatOn(note, ps);
+        if (!m_followsMap) holdMomentary(Hold::Repeat);
+        return;
+    }
+    onMicrorepeatOff(note, ps);
+    if (std::none_of(std::begin(m_repeatHolders), std::end(m_repeatHolders), [](const auto& holders) { return holders.test((size_t)kOwnButtonHolds); })) m_momentary.letGo(Hold::Repeat, now_ms);
+}
+
 void ApcGrid::onMicrorepeatOn(int note, ParamStore& ps, int holder) {
     interruptHolds(-1);
     static const uint8_t div[5] = {1, 2, 4, 8, 16};
@@ -2927,6 +2953,7 @@ float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* ho
     if (heldInput() >= 0) return inputLevel(heldInput(), ps);
     if (heldRow() && heldRow()->held == Hold::Automation) return m_automation.value(std::clamp(dial, 0, kVolumeEffects - 1));
     if (heldRow() && heldRow()->held == Hold::Loop) return loopValue(heldLoop(), (LoopValue)std::clamp(dial, 0, kLoopValues - 1), ps);
+    if (heldRow() && heldRow()->held == Hold::Metronome) return dial == 0 ? heldTempo() : 0.0f;
     if (heldRow()) return dial >= 0 && dial < kDialsOfAHold ? m_momentary.placeOf(*heldRow(), dial, ps) : 0.0f;
     if (dialChoosesScale(dial)) return m_harmony.scaleDial();
     return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
@@ -3187,12 +3214,20 @@ void ApcGrid::turnLoopLevel(int looper, float by, ParamStore& ps) {
     turnLoopValue(looper, LoopValue::Level, std::clamp(loopVolume(looper, ps) + by, 0.0f, 1.0f), ps);
 }
 
+double ApcGrid::tempoOf(LinkBridge* link) const {
+    constexpr double kSameTempo = 0.5;
+    const double now = link->beatNow().bpm;
+    return m_turnedBpm > 0.0 && std::fabs(now - m_turnedBpm) < kSameTempo ? m_turnedBpm : now > 1.0 ? now : 120.0;
+}
+
+float ApcGrid::heldTempo() const {
+    return m_metronomePress.link ? (float)std::clamp((tempoOf(m_metronomePress.link) - kSlowestOnADial) / (kFastestOnADial - kSlowestOnADial), 0.0, 1.0) : 0.0f;
+}
+
 void ApcGrid::turnTempo(int steps, LinkBridge* link) {
     if (!link || !isEmpty()) return;
-    constexpr double kBpmPerStep = 0.1, kSlowest = 40.0, kFastest = 240.0, kSameTempo = 0.5;
-    const double now = link->beatNow().bpm;
-    const double from = m_turnedBpm > 0.0 && std::fabs(now - m_turnedBpm) < kSameTempo ? m_turnedBpm : now > 1.0 ? now : 120.0;
-    m_turnedBpm = m_tappedBpm = std::clamp(from + steps * kBpmPerStep, kSlowest, kFastest);
+    constexpr double kSlowest = 40.0, kFastest = 240.0;
+    m_turnedBpm = m_tappedBpm = std::clamp(tempoOf(link) + steps * kBpmPerStep, kSlowest, kFastest);
     link->imposeTempo(m_turnedBpm);
     link->resetTempoAuthority();
 }
@@ -3833,10 +3868,14 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     }
     int i = shuffleButtonIndex(note);
     if (i < 0) return;
+    if (i == 0 && !m_followsMap) m_metronomePress = { true, false, m_shuffleMode, link };
     m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
     setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
 }
-void ApcGrid::onShuffleButtonRelease(int note, ParamStore&) { m_shelfPads.reset((size_t)note); }
+void ApcGrid::onShuffleButtonRelease(int note, ParamStore&) {
+    m_shelfPads.reset((size_t)note);
+    if (note == kApcBeatPadNotes[0]) m_metronomePress = {};
+}
 void ApcGrid::onAutomationPress(unsigned now_ms) {
     interruptHolds(-1);
     m_automation.press(now_ms, !m_shift);

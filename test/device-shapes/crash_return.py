@@ -177,7 +177,7 @@ def kill_at_random_moments(sock, player, process, run):
         else:
             midi.sendall(bytes([0x90, SPARE_PADS[doomed], 127]))
             may_go = {doomed}
-            time.sleep(rng.uniform(0.9, 1.4))
+            time.sleep(rng.uniform(1.9, 2.4))
         process.send_signal(signal.SIGKILL)
         process.wait()
         process = launch(run)
