@@ -176,3 +176,22 @@ ARM instructions for one held voice of the default patch, 64-sample block, befor
 Averaged over the sixteen engines on the host, 64-sample block: one voice 28.9 to 24.0 us, four 59.0 to 47.8 us, eight 82.0 to 64.0 us.
 
 A fourth patch, `twist-longer-chunks`, renders engines 1 to 5, 7, 8 and 13 in chunks of 8 samples instead of 4 (the voice was written for 12). That is not bit-identical. Over six random seeds the level of those engines moves by at most 0.10 dB, and the largest change in any third-octave band is 0.65 dB (engine 8, 159 Hz). Additive goes from 71.7 to 55.9 us and swarm from 69.8 to 52.1 us per block with four voices; they were the two dearest engines, so the worst engine goes from 70 to 59 us. The other engines stay at 4: the default one gained 3.7 dB at 8 kHz, and engines 10 and 12 moved by 2 to 3 dB in one band.
+
+## What still costs latency, battery or heat on the Pi 4 (2026-12-24)
+
+Measured on the netbooted Pi 4 with 3712b077 and b8f5c45f: a quiet minute, no loop, Wi-Fi off, 1500 MHz, 50.6 C (archive#pi4-short-session-2026-12-24, archive#surge-press-cost-2026-12-24). "ms a second" is CPU time on one core. Watts are unknown: the board has no meter.
+
+| rank | what | costs | what can be done |
+| --- | --- | --- | --- |
+| 1 | A synth key sounds three blocks after an input would | 4.0 ms on top of the 8.1 ms round trip | The press is the slow block: up to 3.5 ms for eight notes, 0.3 ms held. `twist-short-start.patch` takes it to about 0.4 of that on the host. Next: fewer blocks ahead where the start-up probe shows room |
+| 2 | The USB interrupt thread | 91.7 ms a second, 3286 wakes, 9 % of core 2: more than all of aloop | The AIR 192 sends its sound in 125 us packets; four to a transfer in, six out, one for the pace. Longer transfers cost latency, so this stays unless the pace transfer can ride with the others |
+| 3 | The audio thread with nothing playing | 41.9 ms a second, 4 % of core 1 | 750 blocks a second at 56 us each; the stages at rest are under 10 k instructions, so most of it is the kernel's part of two waits and two copies. Not taken apart yet |
+| 4 | The clock pinned at 1500 MHz | unknown | A meter, one night at 600 MHz idle with a jump on the first sound. The jump may cost a late block, so it needs the Pi |
+| 5 | The USB-C port into a computer | 8.1 ms a second, 1033 interrupts, on core 0 | Only while a computer is connected; nothing on a power bank |
+| 6 | A browser page open | 5.7 ms a second, 93 wakes | Only while a page is visible |
+| 7 | Eight held synth notes | 0.10 to 0.29 ms of each 1.33 ms block on core 3 | `surge/patched` 498 k instructions a block is the dearest stage |
+| 8 | Six pitched voices | `pre/voices` 210 k, with every control moving 451 k instructions a block | The next stage after the synth |
+
+Not on the list, because they are not ours to shorten: the EP-40 answers a Start 24 ms late, and a first loop's end is not known before it is pressed.
+
+For the next session on the Pi, in one step of about five minutes: `surge_bench 8 64 48000 16 0 -1` on core 3 with the new build; `synth.probe_p999_us` after a start; the round trip by sound while the recording computer is quiet; ten seconds of `perf`-free `/proc/<tid>/schedstat` with the audio thread's kernel and user time apart, for rank 3.
