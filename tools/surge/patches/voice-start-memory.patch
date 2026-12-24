@@ -1,0 +1,39 @@
+--- a/src/common/SurgeSynthesizer.cpp
++++ b/src/common/SurgeSynthesizer.cpp
+@@ -354,7 +354,7 @@
+ int SurgeSynthesizer::calculateChannelMask(int channel, int key)
+ {
+     bool useMIDICh2Ch3 = Surge::Storage::getUserDefaultValue(
+-        &storage, Surge::Storage::UseCh2Ch3ToPlayScenesIndividually, true);
++        &storage, Surge::Storage::UseCh2Ch3ToPlayScenesIndividually, true, false);
+ 
+     if (storage.mapChannelToOctave)
+     {
+--- a/src/common/dsp/SurgeVoice.cpp
++++ b/src/common/dsp/SurgeVoice.cpp
+@@ -246,7 +246,9 @@
+         osc[i] = nullptr;
+     }
+ 
+-    memset(&FBP, 0, sizeof(FBP));
++    memset(&FBP, 0, (char *)FBP.Delay - (char *)&FBP);
++    memset(FBP.FU, 0, sizeof(FBP.FU));
++    memset(FBP.WS, 0, sizeof(FBP.WS));
+     sampleRateReset();
+ 
+     polyAftertouchSource = ControllerModulationSource(storage->smoothingMode);
+@@ -629,6 +631,14 @@
+         if ((scene->filterunit[u].type.val.i != FBP.FU[u].type) ||
+             (scene->filterunit[u].subtype.val.i != FBP.FU[u].subtype))
+         {
++            const auto isComb = [](int type) {
++                return type == sst::filters::fut_comb_pos || type == sst::filters::fut_comb_neg;
++            };
++            if (isComb(scene->filterunit[u].type.val.i) && !isComb(FBP.FU[u].type))
++            {
++                memset(FBP.Delay[u], 0, sizeof(FBP.Delay[u]));
++                memset(FBP.Delay[u + 2], 0, sizeof(FBP.Delay[u + 2]));
++            }
+             memset(&FBP.FU[u], 0, sizeof(FBP.FU[u]));
+             FBP.FU[u].type = scene->filterunit[u].type.val.i;
+             FBP.FU[u].subtype = scene->filterunit[u].subtype.val.i;
