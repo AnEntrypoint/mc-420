@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, jobSign, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
-import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
+import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialLabels, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, heightsAtTheDoor, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
@@ -78,4 +78,9 @@ check('everything SHIFT opens has a button on the instrument, a word of its own 
 const nothing = { undo: false, synth: false, pattern: false, loops: true }, everything = { undo: true, synth: true, pattern: true, loops: false }, whenPossible = ['Undo', 'Synth', 'Tap tempo', 'Empty arp'];
 check('SHIFT lights only what does something now', SHIFT_JOBS.filter((job) => job.works(everything) !== true || job.works(nothing) === whenPossible.includes(job.word)).map((job) => job.word));
 check('a turned dial says its word on every page, and an empty one says nothing', DIAL_PAGES.flatMap((page, at) => page.dials.filter((name, i) => dialWordAtATouch(at, false, i) !== name).map((name) => page.name + ' ' + name)));
+const named = readFileSync(new URL('../../src/control/dial_names.h', import.meta.url), 'utf8'), kept = [.../kDialsNamed\] = \{([\s\S]*?)\n    \};/.exec(named)[1].matchAll(/\{([^}]*)\}/g)].map(([, row]) => [...row.matchAll(/"([^"]*)"/g)].map(([, name]) => (name === '-' ? '' : name)));
+const isShortFor = (short, long) => { let from = 0; const letters = long.toUpperCase(); return !short === !long && [...short.replaceAll(' ', '')].every((letter) => { from = letters.indexOf(letter, from) + 1; return from > 0; }); };
+const onThePage = DIAL_PAGES.flatMap((page, at) => [dialLabels(at, false), ...(page.sequence ? [dialLabels(at, true)] : [])]);
+check('the page and the keyboard name the same dials on every page', [...(kept.length === onThePage.length && kept.every((row) => row.length === DIAL_COUNT) ? [] : [kept.length + ' rows against ' + onThePage.length]), ...kept.flatMap((row, at) => row.flatMap((short, i) => (isShortFor(short, onThePage[at]?.[i] ?? '') ? [] : ['row ' + at + ' dial ' + (i + 1) + ': ' + short + ' against ' + onThePage[at]?.[i]])))]);
+check('an unknown page of dials has no names', dialLabels(DIAL_PAGES.length, false).length || dialWordAtATouch(DIAL_PAGES.length, false, 0) ? ['a name'] : []);
 process.exit(failures ? 1 : 0);

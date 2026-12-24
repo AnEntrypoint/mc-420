@@ -20,7 +20,7 @@ export function panelNow() {
   const panel = instrument.panels.find((p) => p.profiles.includes(frame.surface())) ?? instrument.panels[0];
   return panel && { panel, view: panel.views.find((v) => v.page === frame.surfacePage()) ?? panel.views[0] };
 }
-const dialWorks = (dialIndex) => { const hold = heldNow(); return hold ? frame.heldDial(dialIndex) : dialLabels(frame.dialPage(), frame.flag('pattern'))[dialIndex] !== ''; };
+const dialWorks = (dialIndex) => { const hold = heldNow(); return hold ? frame.heldDial(dialIndex) : Boolean(dialLabels(frame.dialPage(), frame.flag('pattern'))[dialIndex]); };
 
 function keybed(place) {
   const whites = Array.from({ length: KEYS_SHOWN }, (_, i) => i).filter((i) => !BLACK_KEYS.has(i % 12)).length, wide = 100 / whites;

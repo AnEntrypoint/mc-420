@@ -61,7 +61,7 @@ enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', 
 
 enum class PortalApproval : uint8_t { None, Pending, Approved, Expired };
 enum class PortalApprover : uint8_t { PageOrHand, Hand };
-enum class PortalDialPage : uint8_t { Dub, DubShift, Build, Sampler, Cloud, Synth, SynthShift, Play, BuildHold, CloudHold, BigMoves };
+enum class PortalDialPage : uint8_t { Dub, DubShift, Build, Sampler, Cloud, Synth, SynthShift, Play, BuildHold, CloudHold, BigMoves, DubHold };
 
 enum PortalLoopState : uint8_t {
     kPortalLoopRecording = 1,

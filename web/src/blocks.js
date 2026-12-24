@@ -80,7 +80,7 @@ function dials() {
     frame() {
       const page = frame.dialPage(), sequence = frame.flag('pattern');
       const labels = dialLabels(page, sequence);
-      knobs.forEach((k, i) => k.update(labels[i]));
+      knobs.forEach((k, i) => k.update(labels[i] ?? ''));
       setText(title, page === 1 || page === 3 || page > 5 ? dialPageName(page, sequence) : '');
       banks.forEach((b, i) => { setFlag(b, 'chosen', page >> 1 === i && page < 5); });
       setFlag(synth, 'chosen', page === 5 || page === 6);

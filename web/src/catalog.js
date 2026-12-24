@@ -26,9 +26,10 @@ export const DIAL_PAGES = [
   { name: 'Arp', dials: PATTERN.map((p) => p[0]), sequence: PATTERN.map((p) => p[1]) },
   { name: 'Build, held', dials: ['Tail', 'Rise', 'Gate rate', 'Noise', 'Tone', 'Drive', 'Gate shape', 'Pump shape'] },
   { name: 'Cloud, held', dials: ['', 'Feed', 'Density', 'Keys', 'Scatter', 'Reverse', 'Spray', 'Scale'] },
-  { name: 'Big moves', dials: ['Blend', 'Roll', 'Gate rate', 'Noise', 'Shimmer', 'Scatter', 'Gate', 'Pump'] },
+  { name: 'Big moves', dials: ['Cloud blend', 'Roll', 'Gate rate', 'Filter', 'Noise', 'Scatter', 'Shimmer', 'Gate and pump'] },
+  { name: 'Dub, held', dials: ['Tail', 'Feedback', 'Mod rate', 'Tone', 'Swirl', 'Drive', 'Warble', ''] },
 ];
-export const dialLabels = (page, hasPattern) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : DIAL_PAGES[page]?.dials ?? DIAL_PAGES[0].dials);
+export const dialLabels = (page, hasPattern) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : DIAL_PAGES[page]?.dials ?? []);
 export const dialPageName = (page, hasPattern) => (page === 7 && hasPattern ? 'Sequence' : DIAL_PAGES[page]?.name ?? '');
 
 export const dialWordAtATouch = (page, hasPattern, dialIndex) => dialLabels(page, hasPattern)[dialIndex] ?? '';
