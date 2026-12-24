@@ -149,6 +149,28 @@ wifi_drop() {
   sleep "$1"
 }
 
+cable() {
+  ( sleep $(($1 + ${CABLE_BACKUP:-20})); ip link set eth0 up ) > /dev/null 2>&1 < /dev/null &
+  backup=$!
+  trap 'ip link set eth0 up; kill "$backup" 2> /dev/null' EXIT
+  trap 'exit 1' HUP INT TERM
+  sleep 1
+  ip link set eth0 down
+  sleep "$1"
+}
+
+power_cut() {
+  sleep 1
+  sync
+  echo b > "${SYSRQ:-/proc/sysrq-trigger}"
+}
+
+lab_door() {
+  if [ "$1" = open ]; then touch /run/aloop/lab-keyboard; else rm -f /run/aloop/lab-keyboard; fi
+}
+
+base_again() { rc-service aloop restart > /dev/null; }
+
 pinned_to() {
   for t in /proc/"$pid"/task/*; do
     grep -qx "Cpus_allowed_list:[[:space:]]*$1" "$t/status" && echo "$t/stat"

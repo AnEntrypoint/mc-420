@@ -189,6 +189,12 @@ const until = async (reached, ms) => { for (const end = Date.now() + ms; Date.no
       pi.masterPeak = 0.05;
       expect('a loud output ends it', loud.state('load-heat').state === 'NOT_MEASURED' && /louder than/.test(loud.state('load-heat').why) && untouched(), loud.bench.results);
     },
+    async cableAndPower() {
+      const pulled = await run('cable-out', { timeScale: 0.2 });
+      expect('the sound runs on while the cable is out', (await pulled.going) === EXIT.good && pulled.state('cable-out').state === 'PASS' && pi.cableOut > 0 && untouched(), pulled.bench.results);
+      const cut = await run('power-cut', { timeScale: 0.01 });
+      expect('a board that is reset comes back as the same instrument', (await cut.going) === EXIT.good && cut.state('power-cut').state === 'PASS' && untouched(), cut.bench.results);
+    },
     async fullLoad() {
       const r = await run('full-load', { timeScale: 0.01 });
       const code = await r.going;

@@ -42,6 +42,25 @@ class SshDevice {
     });
   }
 
+  async tunnel(port) {
+    await this.exec('true');
+    const net = require('net');
+    const open = new Set();
+    const server = net.createServer((socket) => {
+      open.add(socket);
+      socket.on('error', () => {});
+      socket.on('close', () => open.delete(socket));
+      socket.setNoDelay(true);
+      this.client.forwardOut('127.0.0.1', 0, '127.0.0.1', port, (err, stream) => {
+        if (err) return socket.destroy();
+        stream.on('error', () => socket.destroy());
+        socket.pipe(stream).pipe(socket);
+      });
+    });
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    return { port: server.address().port, close: () => { server.close(); for (const socket of open) socket.destroy(); } };
+  }
+
   close() {
     if (this.client) this.client.end();
     this.client = null;

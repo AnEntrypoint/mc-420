@@ -43,9 +43,9 @@ function digitalMaster() {
   return [...listing.matchAll(/node\.name = "(alsa_input[^"]*aloop_looper[^"]*)"/g)].map((m) => m[1])[0] || null;
 }
 
-function cardStatusFile() {
+function cardStatusFile(card) {
   try {
-    const line = fs.readFileSync(path.join(PROC, 'cards'), 'utf8').split('\n').find((l) => /Scarlett/.test(l) && /^\s*\d+ \[/.test(l));
+    const line = fs.readFileSync(path.join(PROC, 'cards'), 'utf8').split('\n').find((l) => card.test(l) && /^\s*\d+ \[/.test(l));
     const file = path.join(PROC, 'card' + Number(line.trim().split(' ')[0]), 'pcm0c', 'sub0', 'status');
     fs.accessSync(file);
     return file;
@@ -73,7 +73,7 @@ function record(out, target) {
   let lastSecond = [];
   let captured = 0;
   const slotOf = (t) => Math.floor((t - capStart) / CLOCK_SLOT_MS);
-  const statusFile = target ? null : cardStatusFile();
+  const statusFile = !target ? cardStatusFile(/Scarlett/) : /aloop_looper/.test(target) ? cardStatusFile(/aloop looper/) : null;
   const starts = new Set();
   const byArrival = (size) => {
     const t = performance.timeOrigin + performance.now();
