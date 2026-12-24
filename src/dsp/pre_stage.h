@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "jump_smoother.h"
+#include "repeat_turns.h"
 #include "pitch_lock_guard.h"
 #include "snacPeriodTracker.h"
 #include "soladSnacOctaver.h"
@@ -120,6 +121,7 @@ public:
         m_microActive = false;
         m_microSlice = 0;
         m_microTaken = 0;
+        m_repeatTurns = RepeatTurns();
         m_microSeam.reset();
         m_monoSeam.reset();
         m_hpSeam.reset();
@@ -145,6 +147,8 @@ public:
         m_hpGOverD = 0.0f;
         m_hpOutCoef = 0.0f;
     }
+
+    void setRepeat(const RepeatDials& dials) { m_repeatTurns.set(dials); }
 
     template <class UI>
     void buildUserInterface(UI* ui) {
@@ -713,10 +717,17 @@ private:
                 m_microRing[index] = x;
                 m_microTaken = index + 1;
                 replayed = x;
+                if (index == 0) m_repeatTurns.capture();
             } else {
                 const int at = index % sliceLen;
-                if (at == 0 && sliceLen >= 3 * JumpSmoother::kFade) m_microSeam.jump();
-                replayed = m_microRing[at];
+                const bool turned = at == 0 && m_repeatTurns.beginRepeat();
+                if (turned || (at == 0 && sliceLen >= 3 * JumpSmoother::kFade)) m_microSeam.jump();
+                if (m_repeatTurns.plain()) {
+                    replayed = m_microRing[at];
+                } else {
+                    if (at > 0 && m_repeatTurns.turnAt(at, sliceLen) != m_repeatTurns.turnAt(at - 1, sliceLen)) m_microSeam.jump();
+                    replayed = m_repeatTurns.read(m_microRing, at, sliceLen);
+                }
             }
             const int block = index / kMicroBlock;
             if (block >= kMicroRampBlocks) {
@@ -847,6 +858,7 @@ private:
         m_hpCutNow = arrived ? m_hpCut : moved;
     }
 
+    RepeatTurns m_repeatTurns;
     float m_div = 0.0f;
     float m_engaged = 0.0f;
     float m_formant = 0.0f;
