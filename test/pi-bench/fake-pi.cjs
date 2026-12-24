@@ -5,7 +5,8 @@ const net = require('net');
 const { hostMs } = require('../../tools/audio/portal-page.cjs');
 const { servePage, FakeDials } = require('../borrowed-rig/page-server.cjs');
 
-const HOST = '127.0.0.43';
+const HOST = process.env.BENCH_PI_HOST || '127.0.' + (1 + process.pid % 250) + '.43';
+process.env.BENCH_PI_HOST = HOST;
 const TOKEN = 'the-secret-token';
 const LOOPS = 20;
 const ERASE_MS = 2000;
