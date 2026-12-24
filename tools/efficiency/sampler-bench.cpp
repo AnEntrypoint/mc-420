@@ -146,7 +146,7 @@ constexpr int kCodedPads[] = { 0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13 };
 
 unsigned codedKit() {
     for (unsigned number = 7; number < 23; number++)
-        if (aloop::coded_drums_has_kit(number)) return number;
+        if (coded_drums_has_kit(number)) return number;
     return 0;
 }
 

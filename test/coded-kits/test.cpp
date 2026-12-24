@@ -231,6 +231,7 @@ std::vector<float> kickFromStart(unsigned kit, bool setDrive) {
     std::vector<max_align_t> state((coded_drums_state_size() + sizeof(max_align_t) - 1) / sizeof(max_align_t));
     coded_drums_start(state.data(), kit, 9);
     if (setDrive) coded_drums_control(state.data(), 0, kKickDriveControl, 2458);
+    else if (fault() == "no-drive") coded_drums_control(state.data(), 0, kKickDriveControl, 0);
     coded_drums_hit(state.data(), 0, 112, 1.0f);
     std::vector<float> kick;
     float block[CODED_BLOCK];
