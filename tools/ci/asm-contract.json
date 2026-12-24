@@ -7,7 +7,7 @@
     "SurgeSynthesizer::processEnqueuedPatchIfNeeded()",
     "SurgeSynthesizer::loadOscalgos()"
   ],
-  "text_bytes": 6622904,
+  "text_bytes": 6977672,
   "text_growth_percent": 5,
   "libm_call_sites": {
     "aloop::PreStage::computeBlock(": {
