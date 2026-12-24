@@ -79,15 +79,29 @@ def listed(passed, macro):
     return re.findall(r'"[^"]*"|\d+', body[len(prefix):])
 
 
-def write_shelf_kits(repo, passed):
+def empty_drums(drums, passed):
+    order = re.search(r'enum snd_drum_name\s*\{([^}]*)\}', drums).group(1)
+    names = [item.strip() for item in order.split(',') if item.strip()]
+    body = next(line for line in logical_lines(passed) if line.startswith('#define SND_PASSED_KIT_DRUMS'))
+    empty = set()
+    for part in re.split(r'(?=\[SND_[A-Z_]+\]\s*=)', body):
+        name = re.match(r'\[(SND_[A-Z_]+)\]', part)
+        shown = re.search(r'\.name\s*=\s*"([^"]*)"', part)
+        if name and shown and shown.group(1) == 'Empty':
+            empty.add(names.index(name.group(1)))
+    return empty
+
+
+def write_shelf_kits(repo, passed, drums):
     names = [name.strip('"') for name in listed(passed, 'SND_PASSED_KIT_NAME')]
     numbers = [int(number) for number in listed(passed, 'SND_PASSED_KIT_NUMBER')]
     if len(names) != len(numbers):
         sys.exit('passed.h names %d kits and numbers %d' % (len(names), len(numbers)))
+    silent = empty_drums(drums, passed)
     for name, number in zip(names, numbers):
         folder = repo / 'assets' / 'factory-kits' / ('kit-%02d' % number)
         folder.mkdir(parents=True, exist_ok=True)
-        slots = {str(pad): {'coded': {'kit': number, 'drum': drum}} for pad, drum in sorted((pad, drum) for drum, pad in enumerate(PAD_OF_DRUM))}
+        slots = {str(pad): {'coded': {'kit': number, 'drum': drum}} for pad, drum in sorted((pad, drum) for drum, pad in enumerate(PAD_OF_DRUM)) if drum not in silent}
         kit = {'name': name, 'sample_rate': 48000, 'base_note': 48, 'slots': slots}
         (folder / 'kit.json').write_text(json.dumps(kit, indent=1) + '\n')
 
@@ -105,13 +119,15 @@ def main():
     commit = git('rev-parse', '--verify', args.commit + '^{commit}').strip()
     out = repo / 'src' / 'dsp' / 'coded_drums'
     out.mkdir(parents=True, exist_ok=True)
+    brought = {}
     for name in HEADERS:
         text = uncommented(git('show', '%s:%s/%s.h' % (commit, SOURCE_FOLDER, name)))
         if name == 'fast':
             text = at_device_rate(text)
         if name == 'passed':
             text = passed_drums_only(text)
-            write_shelf_kits(repo, text)
+            write_shelf_kits(repo, text, brought['drums'])
+        brought[name] = text
         (out / (name + '.h')).write_text(text)
     (out / 'LICENSE').write_text(LICENCE)
     (out / 'SOURCE').write_text('AnEntrypoint/SMK-420 %s\nbrought by tools/drum-code/bring.py, not edited by hand\n' % commit)
