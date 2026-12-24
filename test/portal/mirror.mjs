@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
-import { LOOPS, loopNote, wordAtATouch } from '../../web/src/catalog.js';
+import { LOOPS, REPEAT_NOTES, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
@@ -47,10 +47,9 @@ for (const view of views) for (const [w, h] of SIZES) {
 check('every dial of every controller has its place while something is held', lost);
 check('no two dials cover each other, at rest or grown', wrongTiles);
 
-const EVERY_LOOP_PAD = 255, loopNotes = Array.from({ length: LOOPS }, (_, i) => loopNote(i));
-const opens = (hold, note) => (hold.button === EVERY_LOOP_PAD ? loopNotes.includes(note) : hold.button === note);
+const loopNotes = Array.from({ length: LOOPS }, (_, i) => loopNote(i));
 const reached = new Set();
-for (const view of views) for (const hold of holds) if (view.controls.some((c) => c[5] === 'n' && opens(hold, c[6]))) {
+for (const view of views) for (const hold of holds) if (view.controls.some((c) => c[5] === 'n' && opensHold(hold, c[6]))) {
   const places = dialPlaces(view, 370);
   hold.dials.forEach((d, i) => { if (d.picture && places.at[i]) reached.add(hold.name + '/' + i); });
 }
@@ -68,6 +67,8 @@ const looks = [...shelf.families.map((_, i) => familyOf(i)), ...[[0.1, 0.1, 0], 
 check('families and characters of sounds look different', looks.flatMap((a, i) => looks.slice(i + 1).flatMap((b, k) => (apart(a, b) < LEAST_APART ? [i + ' and ' + (i + 1 + k)] : []))));
 const board = { left: 0, top: 0, right: 390, bottom: 700 };
 check('a hold gets the larger room and leaves the instrument picture free', [[[{ left: 0, top: 500, right: 390, bottom: 700 }], 500], [[], 700]].filter(([kept, high]) => { const r = roomFor(board, kept); return r.top !== 0 || r.bottom !== high; }).map(String));
+const repeats = holds.find((h) => h.name === 'REPEAT');
+check('each of the five repeat buttons opens REPEAT and nothing else does', apc.controls.filter((c) => c[5] === 'n' && opensHold(repeats, c[6]) !== REPEAT_NOTES.includes(c[6])).map((c) => String(c[6])));
 const buttons = apc.controls.filter((c) => c[5] === 'n').map((c) => c[6]), silent = [98, 81, ...loopNotes];
 check('a touched button says its word only where the print does not', buttons.filter((note) => (wordAtATouch(panels[0].name, note) === '') !== silent.includes(note)).map(String));
 check('at rest the loops take the place of the instrument picture', [[{ id: 'loops', h: 8 }, { id: 'mirror', h: 4 }], [{ id: 'transport', h: 2 }, { id: 'loops', h: 6 }, { id: 'arrangements', h: 6 }, { id: 'mirror', h: 4 }], [{ id: 'keys', h: 5 }]].map((blocks) => heightsAtRest(blocks).join()).filter((heights, i) => heights !== ['12,0', '2,10,10,0', '5'][i]));

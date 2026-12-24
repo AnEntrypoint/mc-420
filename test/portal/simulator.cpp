@@ -185,7 +185,7 @@ void surfaceThread() {
             const bool on = type == 0x90 && c.bytes[2];
             if (type != 0xB0) s.notePressed(channel, c.bytes[1], on);
             for (const HoldRow& row : kHoldTable) {
-                if (type == 0xB0 || channel != 0 || row.button != c.bytes[1]) continue;
+                if (type == 0xB0 || channel != 0 || (row.held == Hold::Repeat ? c.bytes[1] < 82 || c.bytes[1] > 86 : row.button != c.bytes[1])) continue;
                 if (on) { g_held = (int)row.held; std::copy(g_heldRest, g_heldRest + 8, g_heldDial); }
                 else if (g_held == (int)row.held) g_held = -1;
             }
