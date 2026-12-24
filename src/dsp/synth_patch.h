@@ -21,6 +21,7 @@ enum Dial : int {
     Harmonics, Morph, Aux,
     FilterAttack, FilterDecay, FilterSustain, FilterRelease,
     KeyFollow, Velocity, PitchEnvelope, Length, Contour, Space, MotionRate, Octave,
+    StrengthToShape, StrengthToMorph, StrengthToDrive,
     kDials
 };
 
@@ -84,7 +85,7 @@ constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
 constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n); }
 
 struct Placed { int dial; float v; };
-constexpr int kMostPlaced = 26;
+constexpr int kMostPlaced = 29;
 struct Sound {
     const char* family;
     const char* name;
@@ -172,7 +173,7 @@ public:
         };
         std::atomic<float> v[kDials];
         for (auto& each : v) each.store(0.0f, std::memory_order_relaxed);
-        for (int n : { (int)SubNoise, (int)Interval, (int)Pitch, (int)KeyFollow, (int)PitchEnvelope, (int)Length }) v[n] = n == KeyFollow ? 0.0f : 0.5f;
+        for (int n : { (int)SubNoise, (int)Interval, (int)Pitch, (int)KeyFollow, (int)PitchEnvelope, (int)Length, (int)StrengthToShape, (int)StrengthToMorph, (int)StrengthToDrive }) v[n] = n == KeyFollow ? 0.0f : 0.5f;
         v[Level] = 0.8f;
         v[ToFilter] = v[ToShape] = v[WaveSine] = 1.0f;
         for (int l = 0; l < kLayers; l++)
@@ -232,6 +233,7 @@ public:
             "SHAPE", "PITCH", "REVERB", "DELAY", "DLY TIME", "FILTER",
             "HARMONIC", "MORPH", "AUX", "FILT ATT", "FILT DEC", "FILT SUS", "FILT REL",
             "KEY TRACK", "VELOCITY", "PITCH ENV", "LENGTH", "CONTOUR", "SPACE", "FREE RATE", "OCTAVE",
+            "VEL SHAPE", "VEL MORPH", "VEL DRIVE",
         };
         return n >= 0 && n < kDials ? kNames[n] : "";
     }
@@ -253,7 +255,7 @@ public:
         }
         case MotionRate: return hertz(logBetween(0.05f, 20.0f, v), out, room);
         case DelayTime: return std::snprintf(out, room, "%s", kDelaySteps[zoneOf(v, kDelayStepCount)].name);
-        case Envelope: case PitchEnvelope: return std::snprintf(out, room, "%+d%%", (int)std::lround((v - 0.5f) * 200.0f));
+        case Envelope: case PitchEnvelope: case StrengthToShape: case StrengthToMorph: case StrengthToDrive: return std::snprintf(out, room, "%+d%%", (int)std::lround((v - 0.5f) * 200.0f));
         case SubNoise: return offAtCentre(v) ? std::snprintf(out, room, "OFF") : std::snprintf(out, room, "%s %d", v < 0.5f ? "SUB" : "NOISE", (int)std::lround(std::fabs(v - 0.5f) * 200.0f));
         case Interval: return offAtCentre(v) ? std::snprintf(out, room, "OFF") : semitonesAt(v) == 0 ? std::snprintf(out, room, "DETUNED") : std::snprintf(out, room, "%+d", semitonesAt(v));
         case Pitch: return std::snprintf(out, room, "%+d", semitonesAt(v));
