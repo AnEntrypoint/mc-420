@@ -80,10 +80,11 @@ void aThirdTapCancelsTheStore() {
 
 void aFinishedDoubleTapIsNotLostToALaterTap() {
     PresetButtons b;
+    const unsigned later = 150 + kPresetDoubleTapMs + 150;
     tap(b, 4, 0, 0x3u);
     tap(b, 4, 150, 0x3u);
-    tap(b, 4, 700, 0x1u);
-    const PresetButtons::DueStore due = settle(b, 700);
+    tap(b, 4, later, 0x1u);
+    const PresetButtons::DueStore due = settle(b, later);
     expect(due.slot == 4 && due.mask == 0x3u, "a double tap whose window passed is stored even when the next tap came first");
 }
 

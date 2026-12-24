@@ -51,7 +51,7 @@ jobs:
           restore-keys: host-tests-glibc-ccache-${{ hashFiles('tools/ci-image/ubuntu/**') }}-
 
       - name: Build the player with the real grid and engine
-        run: tools/ci-image/run.sh 'cd test && cmake --preset glibc > /dev/null && cmake --build --preset glibc --target random_player'
+        run: tools/ci-image/run.sh 'cd test && cmake --preset glibc > /dev/null && cmake --build --preset glibc --target random_player random_player_sanitized'
 
       - name: Play
         env:
