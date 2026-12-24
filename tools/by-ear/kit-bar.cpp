@@ -1,3 +1,4 @@
+#include "coded_kits.h"
 #include "storage/performance_store.h"
 
 #include <cmath>
@@ -16,10 +17,12 @@ int main(int count, char** given) {
     constexpr int kBlock = 64, kTail = 2 * Sampler::SR;
     auto bank = std::make_unique<Sampler::Bank>();
     bank->reserve(&aloop::samplePool());
-    aloop::StrokeShelf shelf;
+    aloop::CodedKitRenderer renderer;
+    aloop::CodedKitPlayer player;
     aloop::SamplerSound sound;
-    if (!aloop::readKit(given[1], Sampler::SR, *bank, sound, nullptr, &shelf)) return 1;
+    if (!aloop::readKit(given[1], Sampler::SR, *bank, sound, nullptr, &renderer)) return 1;
     auto sampler = std::make_unique<Sampler>();
+    sampler->setCodedPlayer(&player);
     sampler->playBank(*bank);
     struct Hit { long at; int key, strength; };
     std::vector<Hit> hits;
