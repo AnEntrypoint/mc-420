@@ -595,6 +595,15 @@ async function inputLevel(step) {
   step.expect('new xruns', now.xruns - before.xruns, now.xruns === before.xruns, 0);
 }
 
+async function clockPortOpens(step) {
+  let s = await step.answers();
+  for (let looks = 0; !s.midi_clock.outputs && looks < 50; looks++) {
+    await step.wait(100);
+    s = await step.answers();
+  }
+  return s;
+}
+
 async function koStart(step) {
   if (!(await step.answers()).input_levels) step.notMeasured('this build has no input levels to keep the EP-40 low');
   step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
@@ -602,7 +611,7 @@ async function koStart(step) {
   const read = [];
   for (let n = 0; n < rounds; n++) {
     await step.detached('service_stop', [1], 60000);
-    const s = await step.answers();
+    const s = await clockPortOpens(step);
     if (!s.midi_clock.outputs) step.notMeasured('no clock output: the KO is not plugged in');
     if (s.midi_clock.plays) step.notMeasured('the EP-40 plays before the first loop');
     await step.wait(3000);

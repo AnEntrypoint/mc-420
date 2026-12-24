@@ -223,7 +223,7 @@ int64_t MidiClock::serve(Output& out, int64_t now) {
         g_restarts.fetch_add(1, std::memory_order_relaxed);
     }
     const uint32_t late = (uint32_t)std::min<int64_t>(sentAt - deadline, UINT32_MAX);
-    if (late > g_maxLateUs.load(std::memory_order_relaxed)) g_maxLateUs.store(late, std::memory_order_relaxed);
+    if (!restart && late > g_maxLateUs.load(std::memory_order_relaxed)) g_maxLateUs.store(late, std::memory_order_relaxed);
     return out.follower.deadline(line, sentAt);
 }
 

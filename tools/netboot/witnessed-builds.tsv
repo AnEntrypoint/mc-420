@@ -2,3 +2,4 @@ commit	run	date	witness
 ca66e9d5b010d3adf5949dfe1f7b2248727c92b5	51217693349	2026-12-23	Pi 4: 55 min of 20-loop playing, 0 xruns, round trip 162 frames median (archive#pi4-session-wifi-portal-2026-12-23)
 b2a88fd49a669698749cb1be1cf8bd07a3e39115	51245104081	2026-12-23	Pi 4: 30 min with the KO pattern and no loops, 0 xruns, 0 silent gaps, round trip 137 frames median (archive#pi4-b2a88fd4-idle-2026-12-23)
 3712b0771dcde7018c5993c2609079eb8911273a	51439745553	2026-12-24	Pi 4: restart, five starts, replug, kill -9, 8.4 min silent with 0 xruns and 0 silent gaps, key to sound 8.1 ms (archive#pi4-short-session-2026-12-24)
+b8f5c45f0927d17a73fd5a37429e3061d4d2ebbd	51464289934	2026-12-24	Pi 4: restart, KO Start within 1.2 ms of the press four times, five starts with two thin ones filled, kill -9, 0 xruns and 0 silent gaps (archive#pi4-ko-start-2026-12-24)

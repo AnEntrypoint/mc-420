@@ -1,0 +1,147 @@
+--- a/src/common/dsp/SurgeVoice.cpp
++++ b/src/common/dsp/SurgeVoice.cpp
+@@ -243,6 +243,7 @@
+     for (int i = 0; i < n_oscs; i++)
+     {
+         osctype[i] = -1;
++        osc[i] = nullptr;
+     }
+ 
+     memset(&FBP, 0, sizeof(FBP));
+@@ -376,7 +377,9 @@
+ 
+     for (int i = 0; i < n_lfos_voice; i++)
+     {
+-        lfo[i].attack();
++        const bool mayMoveTheSound = i == 0 || scene->modsource_doprocess[ms_lfo1 + i];
++        if (mayMoveTheSound)
++            lfo[i].attack();
+     }
+ 
+     calc_ctrldata<true>(0, 0); // init interpolators
+@@ -529,9 +532,20 @@
+         iter++;
+     }
+ 
++    const bool anySoloOrFM = scene->fm_switch.val.i != fm_off || scene->solo_o1.val.b ||
++                             scene->solo_o2.val.b || scene->solo_o3.val.b ||
++                             scene->solo_noise.val.b || scene->solo_ring_12.val.b ||
++                             scene->solo_ring_23.val.b;
++    const bool isUsed[n_oscs] = {
++        true,
++        anySoloOrFM || !scene->mute_o2.val.b || !scene->mute_ring_12.val.b ||
++            !scene->mute_ring_23.val.b,
++        anySoloOrFM || !scene->mute_o3.val.b || !scene->mute_ring_23.val.b};
++
+     for (int i = 0; i < n_oscs; i++)
+     {
+-        if (osctype[i] != scene->osc[i].type.val.i)
++        const bool startsWhenItIsUsed = !osc[i] && !isUsed[i];
++        if (osctype[i] != scene->osc[i].type.val.i && !startsWhenItIsUsed)
+         {
+             bool nzid = scene->drift.extend_range;
+             osc[i] = spawn_osc(scene->osc[i].type.val.i, storage, &scene->osc[i], localcopy,
+@@ -1550,7 +1564,8 @@
+ {
+     for (int i = 0; i < n_oscs; ++i)
+     {
+-        osc[i]->~Oscillator();
++        if (osc[i])
++            osc[i]->~Oscillator();
+         osc[i] = nullptr;
+         osctype[i] = -1;
+     }
+--- a/src/common/dsp/oscillators/TwistOscillator.cpp
++++ b/src/common/dsp/oscillators/TwistOscillator.cpp
+@@ -286,9 +286,6 @@
+     alloc = std::make_unique<stmlib::BufferAllocator>(shared_buffer, 16384);
+     patch = std::make_unique<plaits::Patch>();
+     mod = std::make_unique<plaits::Modulations>();
+-
+-    // FM downsampling with a linear interpolator is absolutely fine
+-    fmDownSampler = std::make_unique<resamp_t>(storage->dsamplerate_os, 48000);
+ }
+ 
+ float TwistOscillator::tuningAwarePitch(float pitch)
+@@ -337,7 +334,21 @@
+     fmrp = 0;
+     fmwp = (int)(BLOCK_SIZE_OS * 48000 * storage->dsamplerate_os_inv);
+ 
+-    process_block_internal<false, true>(pitch, 0, false, 0, std::ceil(cycleInSamples));
++    constexpr unsigned startsTheSameFromAFasterCycle =
++        1u << 0 | 1u << 1 | 1u << 2 | 1u << 4 | 1u << 13 | 1u << 14;
++    constexpr int kMostOctavesUp = 2, kShortestCycle = 128, kSettleAtPitch = 32;
++    const bool runsFaster =
++        startsTheSameFromAFasterCycle >> oscdata->p[twist_engine].val.i & 1u;
++    int octavesUp = 0;
++    while (runsFaster && cycleInSamples > kShortestCycle && octavesUp < kMostOctavesUp)
++    {
++        cycleInSamples *= 0.5;
++        octavesUp++;
++    }
++    process_block_internal<false, true>(pitch + 12 * octavesUp, 0, false, 0,
++                                        std::ceil(cycleInSamples));
++    if (octavesUp > 0)
++        process_block_internal<false, true>(pitch, 0, false, 0, kSettleAtPitch);
+ }
+ void TwistOscillator::retrigger(float pitch, bool nonzero_drift, bool resetPhase)
+ {
+@@ -364,7 +375,7 @@
+                                              int throwawayBlocks)
+ {
+     if (FM && !fmDownSampler)
+-        return;
++        fmDownSampler = std::make_unique<resamp_t>(storage->dsamplerate_os, 48000);
+ 
+     pitch = tuningAwarePitch(pitch);
+ 
+--- a/libs/eurorack/eurorack/plaits/dsp/voice.cc
++++ b/libs/eurorack/eurorack/plaits/dsp/voice.cc
+@@ -52,11 +52,8 @@
+   engines_.RegisterInstance(&bass_drum_engine_, true, 0.8f, 0.8f);
+   engines_.RegisterInstance(&snare_drum_engine_, true, 0.8f, 0.8f);
+   engines_.RegisterInstance(&hi_hat_engine_, true, 0.8f, 0.8f);
+-  for (int i = 0; i < engines_.size(); ++i) {
+-    // All engines will share the same RAM space.
+-    allocator->Free();
+-    engines_.get(i)->Init(allocator);
+-  }
++  allocator_ = allocator;
++  started_engines_ = 0;
+   
+   engine_quantizer_.Init();
+   previous_engine_index_ = -1;
+@@ -116,6 +113,11 @@
+   Engine* e = engines_.get(engine_index);
+   
+   if (engine_index != previous_engine_index_) {
++    if (!(started_engines_ & (1u << engine_index))) {
++      allocator_->Free();
++      e->Init(allocator_);
++      started_engines_ |= 1u << engine_index;
++    }
+     e->Reset();
+     out_post_processor_.Reset();
+     previous_engine_index_ = engine_index;
+--- a/libs/eurorack/eurorack/plaits/dsp/voice.h
++++ b/libs/eurorack/eurorack/plaits/dsp/voice.h
+@@ -224,6 +224,8 @@
+   ChannelPostProcessor aux_post_processor_;
+   
+   EngineRegistry<kMaxEngines> engines_;
++  stmlib::BufferAllocator* allocator_;
++  uint32_t started_engines_;
+   
+   float out_buffer_[kMaxBlockSize];
+   float aux_buffer_[kMaxBlockSize];
+--- a/libs/sst/sst-basic-blocks/include/sst/basic-blocks/dsp/LanczosResampler.h
++++ b/libs/sst/sst-basic-blocks/include/sst/basic-blocks/dsp/LanczosResampler.h
+@@ -62,7 +62,7 @@
+ template <int blockSize> struct LanczosResampler
+ {
+     static constexpr size_t A = 4;
+-    static constexpr size_t BUFFER_SZ = 4096;
++    static constexpr size_t BUFFER_SZ = 512;
+     static constexpr size_t filterWidth = A * 2;
+     static constexpr size_t tableObs = 8192;
+     static constexpr double dx = 1.0 / (tableObs);
