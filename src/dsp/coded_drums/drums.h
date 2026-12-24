@@ -752,7 +752,7 @@ static inline __attribute__((always_inline)) float snd_drum_tilt(snd_drum_voice_
         goal[SND_RAMP_HIGH] = 2.0f * goal[SND_RAMP_HIGH] / (1.0f + goal[SND_RAMP_HIGH]);
     }
     float dull = v->colour[0], deep = v->colour[1], low_up = (goal[SND_RAMP_LOW] - low) * over, high_up = (goal[SND_RAMP_HIGH] - high) * over;
-    SND_EACH(i, n, SND_TWO) {
+    SND_EACH(i, n, SND_FOUR) {
         if (dulls) { low += low_up; dull += low * (out[i] - dull); }
         else dull = out[i];
         if (thins) { high += high_up; deep += high * (dull - deep); out[i] = dull - deep; }
@@ -837,10 +837,10 @@ static void snd_drum_block(snd_drums_t *d, uint32_t drum, float *to, uint32_t n)
     int apart = driven || live || coloured, ticks = p->click > 0.0f && v->snap > 1e-4f;
     float own = apart ? 1.0f : gain, own_up = apart ? 0.0f : up, whole[SND_BLOCK];
     uint32_t dull = apart && d->dull && n == SND_BLOCK, steps = dull ? n / 2u : n;
-    if (apart) { out = one; SND_EACH(i, steps, SND_TWO) one[i] = 0.0f; }
+    if (apart) { out = one; SND_EACH(i, steps, SND_FOUR) one[i] = 0.0f; }
     if (k->tone > 0.0f) last = snd_drum_body(v, k, out, n, own, own_up, (int)dull);
     else v->loud = 0.0f;
-    if (dull && (live || v->looped || ticks)) { out = whole; SND_EACH(i, n, SND_TWO) whole[i] = 0.0f; }
+    if (dull && (live || v->looped || ticks)) { out = whole; SND_EACH(i, n, SND_FOUR) whole[i] = 0.0f; }
     if (live) {
         float flips[SND_BLOCK + 1];
         int rising = v->swell < 1.0f;
@@ -964,9 +964,9 @@ static void snd_drum_alone(snd_drums_t *d, uint32_t drum, uint32_t core, uint32_
     }
     float one[SND_BLOCK], over = 1.0f / (float)n, wet = v->wet_was, echo = v->echo_was, apart = snd_drum_of(d, drum)->side;
     float wet_up = (v->heard[SND_DRUM_REVERB] - wet) * over, echo_up = (v->heard[SND_DRUM_DELAY] - echo) * over;
-    SND_EACH(i, n, ) one[i] = 0.0f;
+    SND_EACH(i, n, SND_FOUR) one[i] = 0.0f;
     snd_drum_block(d, drum, one, n);
-    if (d->kicks >> drum & 1u) SND_EACH(i, n, ) kick[i] += one[i];
+    if (d->kicks >> drum & 1u) SND_EACH(i, n, SND_FOUR) kick[i] += one[i];
     SND_EACH(i, n, SND_TWO) {
         float x = one[i];
         mid[i] += x;
