@@ -188,6 +188,53 @@ static void clearAllThenRestore() {
     expect("after CLEAR_ALL and forgetting the undo, every chunk is free again", aloop::samplePool().freeChunks() == freeAtStart && r.kept.any() == 0u);
 }
 
+static void recordALongLoopOverAShortOne(Rig& r) {
+    r.blocks(1024);
+    r.push(LooperCommand::Kind::Arm, 0);
+    r.blocks(kTake);
+    r.push(LooperCommand::Kind::Finish, 0, (float)kTake);
+    r.blocks(kN);
+    r.masterLen = (double)kTake;
+    *r.zone(0, "play") = 1.0f;
+    r.blocks(kTake / 3);
+    r.push(LooperCommand::Kind::Arm, 1);
+    r.blocks(4 * kTake);
+    r.push(LooperCommand::Kind::Finish, 1, (float)(4 * kTake));
+    r.blocks(kN);
+    *r.zone(1, "play") = 1.0f;
+    r.blocks(kTake);
+}
+
+static void aLongLoopComesBackOnTheRightBar() {
+    for (const bool fromTheTop : { false, true })
+        for (int bars = 1; bars <= 5; bars++) {
+            Rig stayed, away;
+            const auto both = [&](auto&& act) { act(stayed); act(away); };
+            both([](Rig& r) { recordALongLoopOverAShortOne(r); });
+            away.push(LooperCommand::Kind::Erase, 1);
+            both([&](Rig& r) {
+                r.blocks(bars * kTake / 2);
+                if (fromTheTop) {
+                    r.engine.startEveryLoopAtTheTop({ r.ph, 0.0, 0.0 });
+                    r.ph = 0.0;
+                }
+                r.blocks(bars * kTake / 2);
+            });
+            away.push(LooperCommand::Kind::Restore, 1);
+            both([](Rig& r) { r.blocks(LoopEngine::kSeam + 2 * kN); });
+            double worst = 0.0, place = 0.0;
+            for (long k = 0; k < 4 * kTake + kN; k += kN) {
+                both([](Rig& r) { r.block(); });
+                for (int i = 0; i < kN; i++) worst = std::max(worst, (double)std::fabs(stayed.solo[1][(size_t)i] - away.solo[1][(size_t)i]));
+                place = std::max(place, std::fabs(stayed.engine.readPosition(1) - away.engine.readPosition(1)));
+            }
+            char what[220];
+            std::snprintf(what, sizeof what, "a four-bar loop over a one-bar loop, brought back after %d bars%s, plays as if it had never been away (worst difference %.3g, place %.3g)",
+                          bars, fromTheTop ? " with FROM THE TOP between" : "", worst, place);
+            expect(what, worst == 0.0 && place == 0.0);
+        }
+}
+
 static void aStallLosesAndMergesNothing() {
     Rig r;
     recordFourLoops(r);
@@ -373,6 +420,7 @@ static void whatEndsAThrownTake() {
 int main() {
     aloop::samplePoolConfigure(64u * 1024u * 1024u);
     clearAllThenRestore();
+    aLongLoopComesBackOnTheRightBar();
     aStallLosesAndMergesNothing();
     aTakeStoppedEarlyRunsOnToItsTarget();
     aThrownTakeComesBackAsItWouldHaveBeen();

@@ -90,8 +90,15 @@ public:
 
     enum class TakeState : uint8_t { Empty, Recording, Settling, Settled };
 
+    struct GridMark {
+        uint32_t firstLoop = 0;
+        uint32_t tops = 0;
+        int64_t turns = 0;
+    };
+
     struct StoredTake {
         PoolTrack track;
+        GridMark mark;
         uint32_t serial = 0;
         int tailEnd = -1;
         double wlen = 0.0;
@@ -114,6 +121,7 @@ public:
     bool writesItsTail(int looper) const;
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
+    void catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const;
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
     struct Top {
@@ -244,6 +252,9 @@ private:
     float m_effSpeed = 1.0f;
     float m_manualSpeed = 1.0f;
     float m_masterLen = 0.0f;
+    GridMark m_grid{ 1, 0, 0 };
+    double m_phaseAtTop = 0.0;
+    int64_t m_turnsAtTop = 0;
     signed char m_turns[kMaxBlock];
     bool m_anyTurn = false;
     int m_activeLoopers = 0;

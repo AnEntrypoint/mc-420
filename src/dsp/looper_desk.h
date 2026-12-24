@@ -81,6 +81,7 @@ public:
             if (!k.restoreOwed) continue;
             k.restoreOwed = false;
             if (engine.takeState(lp) == LoopEngine::TakeState::Recording || holdsAnotherTake(engine, lp, k.take.serial)) { drop(k); continue; }
+            engine.catchUpWithTheGrid(lp, masterPhase, k.take);
             const double turn = k.take.s * k.take.v;
             k.take.rposAtTop = k.take.rposAtTop + masterPhase * turn + turn;
             engine.adoptTake(lp, k.take);
