@@ -23,6 +23,7 @@ enum Dial : int {
     KeyFollow, Velocity, PitchEnvelope, Length, Contour, Space, MotionRate, Octave,
     StrengthToShape, StrengthToMorph, StrengthToDrive,
     MotionAnyStart, MotionLate, MotionDies, SlideCloses,
+    TiedGlide, HeldBack, Sinks, StrikeShape, StrikePuff,
     kDials
 };
 
@@ -42,6 +43,7 @@ constexpr float kMotionGrowsForPartOfItsWait = 0.6f;
 constexpr float kSlideClosesSemitones = 24.0f, kSlideOfFullEffect = 7.0f;
 constexpr float kSlideClosesSeconds = 0.006f, kSlideOpensSeconds = 0.14f;
 constexpr float kMotionDiesLow = 0.1f, kMotionDiesHigh = 8.0f;
+constexpr float kSinksSemitones = 60.0f, kSinksWaitSeconds = 1.4f, kSinksSeconds = 2.0f;
 
 inline float layerDefaults[kLayers][kLayerDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
@@ -88,7 +90,7 @@ inline float spaceDelay(float space) { return space > 0.5f ? (space - 0.5f) * 1.
 
 constexpr bool isTarget(int n) { return n >= ToFilter && n <= ToWidth; }
 constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
-constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart; }
+constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart || n == TiedGlide; }
 
 struct Placed { int dial; float v; };
 constexpr int kMostPlaced = 32;
@@ -241,6 +243,7 @@ public:
             "KEY TRACK", "VELOCITY", "PITCH ENV", "LENGTH", "CONTOUR", "SPACE", "FREE RATE", "OCTAVE",
             "VEL SHAPE", "VEL MORPH", "VEL DRIVE",
             "ANY START", "LATE", "DIES", "SLIDE CLOSES",
+            "TIED GLIDE", "HELD BACK", "SINKS", "STRIKE SHAPE", "STRIKE PUFF",
         };
         return n >= 0 && n < kDials ? kNames[n] : "";
     }

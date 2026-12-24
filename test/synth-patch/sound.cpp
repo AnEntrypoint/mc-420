@@ -259,6 +259,41 @@ void aSlideClosesTheFilterAndItOpensAgainSlowly() {
     expect(apart < kSoundsAlikeDb, "without a slide nothing changes");
 }
 
+std::vector<double> pitchlessStartOfNote(float tied, bool overlapping) {
+    auto s = playing();
+    for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Engine, 0.5f / dial::kEngines }, { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::Motion, 0.0f },
+             { dial::Envelope, 0.5f }, { dial::Cutoff, 1.0f }, { dial::Glide, 0.9f }, { dial::TiedGlide, tied } }) s->setPatchDial(d.first, d.second);
+    listen(*s, 400);
+    s->noteOn(36, 90);
+    listen(*s, 600);
+    if (!overlapping) {
+        s->noteOff(36);
+        listen(*s, 1500);
+    }
+    s->noteOn(72, 90);
+    std::vector<double> crossings;
+    float before = 0.0f, out[kBlock];
+    for (int part = 0; part < 8; part++) {
+        int count = 0;
+        for (int b = 0; b < 30; b++) {
+            s->render(out, kBlock);
+            for (const float x : out) {
+                count += before <= 0.0f && x > 0.0f;
+                before = x;
+            }
+        }
+        crossings.push_back(count);
+    }
+    return crossings;
+}
+
+void aTiedGlideSlidesOnlyBetweenNotesThatOverlap() {
+    const std::vector<double> apartSliding = pitchlessStartOfNote(0.0f, false), apartTied = pitchlessStartOfNote(1.0f, false), heldTied = pitchlessStartOfNote(1.0f, true);
+    printf("synth-patch: upward crossings in the first 40 ms of a note after a rest, sliding %.0f, TIED GLIDE %.0f, overlapping with TIED GLIDE %.0f\n", apartSliding[0], apartTied[0], heldTied[0]);
+    expect(apartTied[0] > 1.5 * apartSliding[0], "with TIED GLIDE a note after a rest starts at its own pitch");
+    expect(apartTied[0] > 1.5 * heldTied[0], "with TIED GLIDE overlapping notes still slide");
+}
+
 void motionFollowsTheTempo() {
     double fastest = 0.0;
     for (float bpm : {60.0f, 120.0f}) {
@@ -305,6 +340,7 @@ int main() {
     strengthIsAnotherColourOnlyWhereAPatchAsksForIt();
     motionWaitsGrowsDiesAndStartsAnywhereOnlyWhereAPatchAsksForIt();
     aSlideClosesTheFilterAndItOpensAgainSlowly();
+    aTiedGlideSlidesOnlyBetweenNotesThatOverlap();
     motionFollowsTheTempo();
     printf("synth-patch: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

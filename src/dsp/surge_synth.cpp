@@ -250,7 +250,7 @@ struct SurgeSynth::Impl {
                 cutoffAtRest = f.cutoff.val.f;
                 f.cutoff.val.f = cutoffAtRest - closedBySlide;
                 break;
-            case 5: set01(f.resonance, 0.95f * v); break;
+            case 5: set01(f.resonance, 0.95f * std::min(v, highestAllowed())); break;
             case 6: applyContour(v); break;
             case 7: applySpace(v); break;
             }
@@ -268,17 +268,47 @@ struct SurgeSynth::Impl {
         case 3: applyMotionRate(); break;
         case 4: applyMotion(); break;
         case 5: setBoth(TwistOscillator::twist_aux_mix, v); break;
-        case 6:
-            if (v < 0.5f) {
-                setInt(sc.polymode, pm_poly);
-                set01(sc.portamento, 0.0f);
-            } else {
-                setInt(sc.polymode, pm_mono_st);
-                set01(sc.portamento, (v - 0.5f) * 1.4f);
-            }
-            break;
+        case 6: applyGlideMode(); break;
         case 7: setInt(sc.octave, synthpatch::zoneOf(v, synthpatch::kOctaves) - 2); break;
         }
+    }
+
+    float highestAllowed() const { return 1.0f - value(synthpatch::HeldBack); }
+    float movement() const { return std::min(dial[1][4], highestAllowed()); }
+
+    void applyGlideMode() {
+        auto& sc = scene();
+        const float v = dial[1][6];
+        if (v < 0.5f) {
+            setInt(sc.polymode, pm_poly);
+            set01(sc.portamento, 0.0f);
+            return;
+        }
+        setInt(sc.polymode, targets(synthpatch::TiedGlide) ? pm_mono_st_fp : pm_mono_st);
+        set01(sc.portamento, (v - 0.5f) * 1.4f);
+    }
+
+    void applySinking() {
+        auto& lfo = scene().lfo[1];
+        auto& cutoff = scene().filterunit[0].cutoff;
+        const float depth = value(synthpatch::Sinks);
+        if (depth > 0.0f) {
+            setInt(lfo.shape, lt_envelope);
+            setInt(lfo.trigmode, lm_keytrigger);
+            setSeconds(lfo.delay, synthpatch::kSinksWaitSeconds);
+            setSeconds(lfo.attack, synthpatch::kSinksSeconds);
+            set01(lfo.sustain, 1.0f);
+            set01(lfo.release, 1.0f);
+        }
+        modDepthOrNone(cutoff, ms_lfo2, -depth * synthpatch::kSinksSemitones / (cutoff.val_max.f - cutoff.val_min.f));
+    }
+
+    void applyStrikeShape() {
+        for (int o = 0; o < 2; o++) modDepthOrNone(scene().osc[o].p[TwistOscillator::twist_timbre], ms_filtereg, value(synthpatch::StrikeShape));
+    }
+
+    void applyStrikePuff() {
+        modDepthOrNone(scene().level_noise, ms_filtereg, value(synthpatch::StrikePuff));
     }
 
     void setBoth(int p, float v) {
@@ -314,7 +344,7 @@ struct SurgeSynth::Impl {
 
     void applyMotion() {
         auto& sc = scene();
-        const float turned = dial[1][4];
+        const float turned = movement();
         const float d = targets(synthpatch::WaveSawUp) ? -turned : turned;
         const float shaped = targets(synthpatch::ToShape) ? d : 0.0f;
         for (int o = 0; o < 2; o++) {
@@ -331,14 +361,14 @@ struct SurgeSynth::Impl {
 
     void applyLevel() {
         const float level = value(synthpatch::Level);
-        const float dip = targets(synthpatch::ToLevel) ? 0.5f * dial[1][4] * level : 0.0f;
+        const float dip = targets(synthpatch::ToLevel) ? 0.5f * movement() * level : 0.0f;
         set01(scene().volume, level - dip);
         modDepthOrNone(scene().volume, ms_lfo1, targets(synthpatch::WaveSawUp) ? -dip : dip);
     }
 
     void applyBite() {
-        const bool moves = targets(synthpatch::ToBite) && dial[1][4] > 0.0f;
-        fadeTo(ring, std::max(value(synthpatch::Bite), moves ? kMotionBite * dial[1][4] : 0.0f));
+        const bool moves = targets(synthpatch::ToBite) && movement() > 0.0f;
+        fadeTo(ring, std::max(value(synthpatch::Bite), moves ? kMotionBite * movement() : 0.0f));
     }
 
     void applyInterval() {
@@ -485,6 +515,11 @@ struct SurgeSynth::Impl {
         case StrengthToMorph: strengthMovesBoth(TwistOscillator::twist_morph, v); break;
         case StrengthToDrive: modDepthOrNone(sc.wsunit.drive, ms_velocity, v - 0.5f); break;
         case MotionAnyStart: case MotionLate: case MotionDies: applyMotionCourse(); break;
+        case TiedGlide: applyGlideMode(); break;
+        case HeldBack: applyMotion(); applyDial(0, 5); break;
+        case Sinks: applySinking(); break;
+        case StrikeShape: applyStrikeShape(); break;
+        case StrikePuff: applyStrikePuff(); break;
         default: break;
         }
     }
@@ -594,7 +629,7 @@ struct SurgeSynth::Impl {
 
     void widen(float* x, int n, float sampleRate) {
         float wide = value(synthpatch::Width);
-        if (targets(synthpatch::ToWidth) && dial[1][4] > 0.0f) wide = std::clamp(wide + 0.5f * dial[1][4] * (1.0f + motionNow(n, sampleRate)), 0.0f, 1.0f);
+        if (targets(synthpatch::ToWidth) && movement() > 0.0f) wide = std::clamp(wide + 0.5f * movement() * (1.0f + motionNow(n, sampleRate)), 0.0f, 1.0f);
         width.process(x, n, wide);
     }
 
