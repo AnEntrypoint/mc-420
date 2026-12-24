@@ -13,8 +13,8 @@ export function resultsOf(xml) {
 const PLANTED = /^\s*(PASS|FAIL) planted for (.+?)\s*$/gm;
 function faultOf(fault, own, found) {
   if (fault === '-') return 'none';
-  if (fault === 'itself' || fault.startsWith('itself:')) {
-    const only = fault.slice('itself:'.length), planted = [...(own?.output ?? '').matchAll(PLANTED)].filter(([, , rule]) => !only || rule === only);
+  if (fault.startsWith('itself:')) {
+    const planted = [...(own?.output ?? '').matchAll(PLANTED)].filter(([, , rule]) => rule === fault.slice('itself:'.length));
     return planted.length === 0 ? 'none' : planted.every(([, said]) => said === 'PASS') ? 'caught' : 'missed';
   }
   return { passed: 'caught', failed: 'missed' }[found.get(fault)?.result] ?? 'none';
@@ -27,15 +27,16 @@ function verdictOf(checks) {
   if (!checks.length) return { state: 'unknown', played, why: 'no check yet' };
   if (silent.length) return { state: 'unknown', played, why: 'did not run: ' + silent.map((c) => c.name).join('; ') };
   if (missed.length) return { state: 'unknown', played, why: 'a planted fault went unseen: ' + missed.map((c) => c.name).join('; ') };
-  if (!checks.some((c) => c.fault === 'caught')) return { state: 'unknown', played, why: 'works in its check, no planted fault yet' };
+  const untested = checks.filter((c) => c.fault !== 'caught');
+  if (untested.length) return { state: 'unknown', played, why: 'works, no planted fault yet in: ' + untested.map((c) => c.name).join('; ') };
   return { state: 'proven', played };
 }
 
 export function sheetOf({ functions, coverage, results, commit, run, made, packages, note }) {
   const found = new Map();
   for (const one of results) if (found.get(one.name)?.result !== 'failed') found.set(one.name, one);
-  const astray = coverage.filter((c) => !functions.some((f) => covers(c.covers, f.id)) || !c.check || !c.fault);
-  if (astray.length) throw new Error('tools/proofs/checks.tsv names no function, no check or no fault: ' + astray.map((c) => c.covers).join(', '));
+  const astray = coverage.filter((c) => !functions.some((f) => covers(c.covers, f.id)) || !c.check || !c.fault || /^itself:?\s*$/.test(c.fault));
+  if (astray.length) throw new Error('tools/proofs/checks.tsv names no function, no check, no fault or no rule after "itself:" in: ' + astray.map((c) => c.covers).join(', '));
   return { instrument: 'MC-420', note, commit, run, made, packages, functions: functions.map((fn) => {
     const checks = coverage.filter((c) => covers(c.covers, fn.id)).map((c) => { const own = found.get(c.check); return { name: c.check, result: own?.result ?? 'not run', fault: faultOf(c.fault, own, found), at: made }; });
     return { ...fn, ...verdictOf(checks), checks };
