@@ -1487,6 +1487,7 @@ static void* worker(void*) {
                 for (int k = 0; k < aloop::kMixControlCount; k++)
                     if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->heardBySlot(mixControlSlot[k]);
                 g_sampler->setDrumLevel(mixDials.drums);
+                preStage.setRepeat(mixDials.repeat);
                 if (fromTopSlot >= 0) fromTheTop.hear(g_params->getBySlot(fromTopSlot));
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
                 monitorFoldVal = g_params->getBySlot(monitorFoldSlot);
