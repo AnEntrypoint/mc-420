@@ -33,7 +33,11 @@ enum class PortalOp : uint8_t {
     Bluetooth = 'B',
     Keyboards = 'K',
     Nearby = 'N',
+    SelfTest = 'S',
+    Counters = 'C',
 };
+
+enum class PortalSelfTest : uint8_t { Look = 'l', Start = 's', Stop = 'x', Yes = 'y', No = 'n' };
 
 enum PortalFlag : uint32_t {
     kPortalLinkSynced     = 1u << 0,

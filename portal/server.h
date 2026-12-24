@@ -126,6 +126,7 @@ private:
     static constexpr int64_t kLongestGuessWaitS = 300;
     static constexpr const char* kTakeRuns = "a take is being recorded. Change the password when it has ended";
     static constexpr double kSteadyAnchorUs = 250.0;
+    static constexpr const char* kSilent = "the instrument is not answering";
 
     void watchFd(int fd, uint32_t events, int op) {
         epoll_event e{};
@@ -449,7 +450,12 @@ private:
         (void)got;
         const bool sent = askFrame();
         unanswered_ = sent && unanswered_ < 5 ? unanswered_ + 1 : sent ? unanswered_ : 5;
-        if (unanswered_ >= 5 && online_) { online_ = false; cancelPairing(); tellAll("{\"ev\":\"sound\",\"online\":false}"); }
+        if (unanswered_ >= 5 && online_) {
+            online_ = false;
+            cancelPairing();
+            for (Waiting* w : { &waitingSelfTest_, &waitingCounters_ }) tellWaiting(*w, false, kSilent);
+            tellAll("{\"ev\":\"sound\",\"online\":false}");
+        }
         armTimer();
     }
 
@@ -466,6 +472,8 @@ private:
             if (got < 0) return;
             if (got > 0 && datagram[0] == (char)PortalOp::Keyboards) { takeKeyboards(waitingKeyboards_, datagram + 1, (size_t)got - 1); continue; }
             if (got > 0 && datagram[0] == (char)PortalOp::Nearby) { takeKeyboards(waitingNearby_, datagram + 1, (size_t)got - 1); continue; }
+            if (got > 0 && datagram[0] == (char)PortalOp::SelfTest) { tellWaiting(waitingSelfTest_, true, std::string(datagram + 1, (size_t)got - 1)); continue; }
+            if (got > 0 && datagram[0] == (char)PortalOp::Counters) { tellWaiting(waitingCounters_, true, std::string(datagram + 1, (size_t)got - 1)); continue; }
             PortalFrame f;
             if ((size_t)got < sizeof f + 1) continue;
             memcpy(&f, datagram, sizeof f);
@@ -604,6 +612,11 @@ private:
             { "bluetooth", false, &Server::callBluetooth },
             { "bluetooth.list", false, &Server::callKeyboards },
             { "bluetooth.nearby", false, &Server::callNearby },
+            { "selftest.get", true, &Server::callSelfTest },
+            { "selftest.start", false, &Server::callSelfTestStart },
+            { "selftest.stop", false, &Server::callSelfTestStop },
+            { "selftest.answer", false, &Server::callSelfTestAnswer },
+            { "counters.get", true, &Server::callCounters },
         };
         for (const Entry& e : kCalls) {
             if (method != e.name) continue;
@@ -614,6 +627,7 @@ private:
     }
 
     using Answer = std::function<void(bool, const std::string&)>;
+    using Waiting = std::vector<std::pair<int, Answer>>;
 
     std::map<std::string, std::vector<std::string>> browsers() const {
         std::map<std::string, std::vector<std::string>> rows;
@@ -1164,7 +1178,6 @@ private:
         askRaw(request);
         answer(true, "");
     }
-    using Waiting = std::vector<std::pair<int, Answer>>;
 
     void callKeyboards(Session& s, const JsonValue&, const Answer& answer) { askKeyboards(PortalOp::Keyboards, waitingKeyboards_, s, answer); }
     void callNearby(Session& s, const JsonValue&, const Answer& answer) { askKeyboards(PortalOp::Nearby, waitingNearby_, s, answer); }
@@ -1185,6 +1198,24 @@ private:
         waitingHere.clear();
         for (const auto& [fd, answer] : waiting) answer(true, "[" + out + "]");
     }
+
+    static constexpr size_t kMostWaiting = 32;
+    void askInWords(const std::string& request, Waiting& waitingHere, Session& s, const Answer& answer) {
+        if (waitingHere.size() >= kMostWaiting) return answer(false, kSilent);
+        if (!askRaw(request)) return answer(false, kSilent);
+        waitingHere.push_back({ s.link->fd(), answer });
+    }
+    static void tellWaiting(Waiting& waitingHere, bool good, const std::string& text) {
+        const auto waiting = std::move(waitingHere);
+        waitingHere.clear();
+        for (const auto& [fd, answer] : waiting) answer(good, text);
+    }
+    void askSelfTest(aloop::PortalSelfTest what, Session& s, const Answer& answer) { askInWords({ (char)PortalOp::SelfTest, (char)what }, waitingSelfTest_, s, answer); }
+    void callSelfTest(Session& s, const JsonValue&, const Answer& answer) { askSelfTest(aloop::PortalSelfTest::Look, s, answer); }
+    void callSelfTestStart(Session& s, const JsonValue&, const Answer& answer) { askSelfTest(aloop::PortalSelfTest::Start, s, answer); }
+    void callSelfTestStop(Session& s, const JsonValue&, const Answer& answer) { askSelfTest(aloop::PortalSelfTest::Stop, s, answer); }
+    void callSelfTestAnswer(Session& s, const JsonValue& p, const Answer& answer) { askSelfTest(p["heard"].boolean() ? aloop::PortalSelfTest::Yes : aloop::PortalSelfTest::No, s, answer); }
+    void callCounters(Session& s, const JsonValue&, const Answer& answer) { askInWords(std::string(1, (char)PortalOp::Counters), waitingCounters_, s, answer); }
 
     void loadAssets() {
         std::string text;
@@ -1224,7 +1255,7 @@ private:
     std::set<int> dead_;
     std::set<uint32_t> accepted_;
     std::map<std::string, Ticket> tickets_;
-    std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_;
+    std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_, waitingSelfTest_, waitingCounters_;
     Pairing pairing_;
     bool passwordBusy_ = false;
     int wrongGuesses_ = 0;

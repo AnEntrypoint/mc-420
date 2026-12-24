@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, jobSign, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
 import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialLabels, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
+import { counterShown, selfTestShown } from '../../web/src/selftest.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, heightsAtTheDoor, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
@@ -83,4 +84,20 @@ const isShortFor = (short, long) => { let from = 0; const letters = long.toUpper
 const onThePage = DIAL_PAGES.flatMap((page, at) => [dialLabels(at, false), ...(page.sequence ? [dialLabels(at, true)] : [])]);
 check('the page and the keyboard name the same dials on every page', [...(kept.length === onThePage.length && kept.every((row) => row.length === DIAL_COUNT) ? [] : [kept.length + ' rows against ' + onThePage.length]), ...kept.flatMap((row, at) => row.flatMap((short, i) => (isShortFor(short, onThePage[at]?.[i] ?? '') ? [] : ['row ' + at + ' dial ' + (i + 1) + ': ' + short + ' against ' + onThePage[at]?.[i]])))]);
 check('an unknown page of dials has no names', dialLabels(DIAL_PAGES.length, false).length || dialWordAtATouch(DIAL_PAGES.length, false, 0) ? ['a name'] : []);
+const part = (name, result, found) => ({ name, result, found }), notYet = 'not reached';
+const running = selfTestShown({ state: 'running', ask: '', parts: [part('clock', 'good', 'steady'), part('memory', 'not tested', notYet), part('link', 'not tested', notYet)] });
+const asks = (ask) => selfTestShown({ state: 'asks', ask, parts: [part('lights', 'not tested', notYet)] }).answers.map(([label]) => label).join();
+const closed = selfTestShown({ state: 'done', ask: '', parts: [part('clock', 'not tested', 'loops are there'), part('memory', 'not tested', 'loops are there')] }), over = selfTestShown({ state: 'done', ask: '', parts: [part('clock', 'good', 'steady'), part('sound', 'bad', 'silent')] });
+check('the self test shows what runs now, what it asks, with the answers that fit, and one reason once', [
+  [running.ask === 'Testing: memory' && running.rows.map((r) => r.text + r.mood).join() === 'Steadygood,Now,–' && !running.start, 'running'],
+  [asks('Did you hear it?') === 'Yes,No' && asks('Press every pad once') === 'Done', 'answers'],
+  [closed.ask === 'Loops are there' && !closed.rows.length && closed.start === 'Test again', 'not begun'],
+  [over.rows.map((r) => r.mood).join() === 'good,bad' && !over.ask && !over.answers.length, 'over'],
+  [selfTestShown({ state: 'idle', ask: '', parts: [] }).start === 'Start the self test', 'idle'],
+].flatMap(([good, name]) => (good ? [] : [name])));
+const counter = (value, limit, unit = '', since = 'start') => counterShown({ name: 'longest block', value, unit, limit, since });
+check('a counter over its limit is marked, and time is told in milliseconds', [
+  [counter(1, 0).mood === 'bad' && counter(0, 0).mood === '' && counter(9, null).mood === '', 'mood'],
+  [counter(1900, 2667, 'us', 'minute').text === '1.90 of 2.67 ms' && counter(1900, 2667, 'us', 'minute').label === 'Longest block, last minute' && counter(1200, 0).text === '1,200', 'text'],
+].flatMap(([good, name]) => (good ? [] : [name])));
 process.exit(failures ? 1 : 0);
