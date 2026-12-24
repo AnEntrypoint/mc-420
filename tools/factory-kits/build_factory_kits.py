@@ -248,6 +248,13 @@ REFERENCES = (
     ("808patterns 01.ogg", "https://commons.wikimedia.org/wiki/File:808patterns_01.ogg", "Theofanis Siassios", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/", "patterns played on a Roland TR-808; the EDM kick-long was matched to its bass drum's pitch and decay"),
     ("909 house pattern.ogg", "https://commons.wikimedia.org/wiki/File:909_house_pattern.ogg", "Christian Carville", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "a house pattern played on a Roland TR-909; the EDM kick, clap, rimshot and hats were matched to its pitch curves, envelopes, spectra and partials"),
 )
+LAYERED_KITS = (
+    "## Layered kits",
+    "",
+    "The kits in folders named `kit-` and a number (LONG KICK, BREATH, TRIPLETS) were synthesised for this project, with no recorded material.",
+    "They have 12 drums, each recorded at three strengths and several times, and no keys sample. Their sound names are in each kit.json.",
+    "",
+)
 SHARE_ALIKE = "CC-BY-SA"
 ATTRIBUTION = "CC-BY"
 CHANGES = "trimmed to the transient, filtered, repitched or retuned, layered into chords, saturated and level-matched as each slot description says"
@@ -312,6 +319,7 @@ def credits_markdown(kits, manifest, assets_root):
         "Sources marked `made` were synthesised here, with no recorded material: the voice models are in tools/factory-kits/synth_voices.py",
         "(drum-machine circuit models, analog bass and pad, psy kick) and each sound's settings are in tools/factory-kits/kit_designs.py.",
         "",
+        *LAYERED_KITS,
         "## Reference recordings",
         "",
         "These recordings were listened to and measured to tune made sounds. No audio from them is in any kit file, so their licences do not pass on.",

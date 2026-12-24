@@ -12,6 +12,7 @@
 #include "../sample_pool.h"
 #include "../seqlock_cell.h"
 #include "../spsc_ring.h"
+#include "strokes.h"
 
 namespace aloop {
 
@@ -83,11 +84,13 @@ public:
         ClipTrack track;
         int len = 0;
         int origin = 0;
+        const Strokes *strokes = nullptr;
         RelaxedCell<bool> loaded{false};
 
         void clear()
         {
             loaded = false;
+            strokes = nullptr;
             len = 0;
             origin = 0;
             track.clear();
@@ -99,6 +102,7 @@ public:
             track.shareFrom(other.track);
             len = other.len;
             origin = other.origin;
+            strokes = other.strokes;
             loaded = true;
         }
 
@@ -107,6 +111,7 @@ public:
             track.swap(other.track);
             std::swap(len, other.len);
             std::swap(origin, other.origin);
+            std::swap(strokes, other.strokes);
             const bool wasLoaded = loaded;
             loaded = other.loaded;
             other.loaded = wasLoaded;
@@ -1587,6 +1592,18 @@ private:
         return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
     }
 
+    void _strikeRecorded(int key, const Clip &clip, int vel)
+    {
+        const Strokes &strokes = *clip.strokes;
+        const int velocity = vel < 1 ? 1 : (vel > 127 ? 127 : vel);
+        const int layer = m_strokeTurns.layer(strokes, velocity);
+        const int recording = layer * strokes.hits + m_strokeTurns.hit(key, strokes.twoKinds());
+        const bool itself = recording == strokes.theClipItself();
+        _quietKey(key);
+        _spawnVoice(itself ? clip.source() : SampleSrc{ nullptr, &strokes.track, strokes.from[recording] },
+                    itself ? clip.len : strokes.len[recording], 1.0, false, -1, false, strokes.gain[layer][velocity], key);
+    }
+
     void _noteOn(int note, int vel)
     {
         float velGain = (float)(vel < 1 ? 1 : (vel > 127 ? 127 : vel)) / 127.0f;
@@ -1594,7 +1611,8 @@ private:
         const Bank &bank = _live();
         if (k >= 0 && bank.drum[k].loaded) {
             if (!m_granOn) {
-                _strike(k, bank.drum[k], velGain);
+                if (bank.drum[k].strokes) _strikeRecorded(k, bank.drum[k], vel);
+                else _strike(k, bank.drum[k], velGain);
                 return;
             }
             _releaseNote(note);
@@ -1883,6 +1901,7 @@ private:
 
     Voice    m_voice[VOICE_SLOTS];
     unsigned m_ageCtr;
+    StrokeTurns m_strokeTurns;
     static const int kPresetKeyBase = NUM_DRUM;
     std::atomic<uint32_t> m_chokeKeys{HAT_CHOKE_KEYS};
     std::atomic<uint32_t> m_ringingKeys{0};

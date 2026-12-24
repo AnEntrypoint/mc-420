@@ -26,6 +26,7 @@ default_audio_setup() {
     *) echo usb ;;
   esac
 }
+FACTORY_KIT_COUNT=$(ls "$REPO_DIR"/assets/factory-kits/*/kit.json | wc -l)
 SETUP="${AUDIO_SETUP:-$(default_audio_setup "$BOARD")}"
 elf_needs_met() {
   _root="$1"; _elf="$2"
@@ -197,7 +198,7 @@ if [ "$BOARD" = "opi-prime" ]; then
         && ok "boot file: sun50i-h5-orangepi-prime.dtb" || bad "missing sun50i-h5-orangepi-prime.dtb"
       grep -aq 'ramoops' "$MNT/boot/sun50i-h5-orangepi-prime.dtb" && ok "dtb reserves the ramoops region (pstore)" || bad "dtb has no ramoops reserved-memory node"
       _kits=$(ls "$MNT"/factory-kits/*/kit.json 2>/dev/null | wc -l)
-      [ "$_kits" = 5 ] && ok "factory-kits holds the five drum kits" || bad "factory-kits holds $_kits of the five drum kits"
+      [ "$_kits" = "$FACTORY_KIT_COUNT" ] && ok "factory-kits holds all $FACTORY_KIT_COUNT drum kits" || bad "factory-kits holds $_kits of the $FACTORY_KIT_COUNT drum kits"
       [ -f "$MNT/aloop.apkovl.tar.gz" ] && ok "boot file: aloop.apkovl.tar.gz" || bad "missing boot file: aloop.apkovl.tar.gz"
       [ -f "$MNT/aloop.apkovl.tar.gz" ] && validate_apkovl "$MNT/aloop.apkovl.tar.gz"
       sudo umount "$MNT"
@@ -228,7 +229,7 @@ else
     else bad "missing boot file: $f"; fi
   done
   _kits=$(echo "$LIST" | grep -ci 'factory-kits/.*/kit.json$' || true)
-  [ "$_kits" = 5 ] && ok "factory-kits holds the five drum kits" || bad "factory-kits holds $_kits of the five drum kits"
+  [ "$_kits" = "$FACTORY_KIT_COUNT" ] && ok "factory-kits holds all $FACTORY_KIT_COUNT drum kits" || bad "factory-kits holds $_kits of the $FACTORY_KIT_COUNT drum kits"
   if echo "$LIST" | grep -qiE 'start4?\.elf|bcm27[01].|kernel8?\.img|vmlinuz|boot/'; then
     ok "Pi firmware/kernel present"
   else bad "no Pi firmware/kernel (start*.elf / kernel*.img / bcm27xx dtb)"; fi

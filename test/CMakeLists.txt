@@ -369,6 +369,14 @@ test -n "$b" && test -n "$a"
 echo "factory kits: $b chunks with float clips, $a with int16 clips"
 test $((a * 100)) -le $((b * 55))
 ]==] ENV ${clip_sources} LABELS counts)
+  aloop_cxx(kit_strokes "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-strokes/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
+  aloop_check("A layered kit sounds soft, middle and firm recordings by strength, never one twice running, with the level following smoothly" "\"$<TARGET_FILE:kit_strokes>\" \"$T\"")
+  aloop_check("Layered kits with the same hits, one kind for two, a wrong level, no strokes or no choke must fail" [==[
+for fault in same-hits one-kind wrong-level no-strokes no-choke; do
+  ! KIT_STROKES_FAULT=$fault "$<TARGET_FILE:kit_strokes>" "$T" || { echo "planted fault $fault was not caught"; exit 1; }
+done
+]==])
+  aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src tools/by-ear/kit-bar.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
 

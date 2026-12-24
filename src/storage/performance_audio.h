@@ -292,7 +292,7 @@ private:
 
 constexpr int kLowestClipRate = 8000;
 constexpr int kHighestClipRate = 192000;
-constexpr uint32_t kLongestClipSeconds = 5;
+constexpr uint32_t kLongestClipSeconds = 20;
 
 class RateConverter {
 public:
@@ -404,6 +404,15 @@ void copyTrack(const ClipTrack& track, int first, int count, Out& out) {
 inline bool writeClip(const std::string& path, const Sampler::Clip& clip, int sampleRate, SaveProgress& progress) {
     WavWriter out(path, sampleRate, false, (uint32_t)clip.len, &progress);
     copyTrack(clip.track, clip.origin, clip.len, out);
+    return out.finish();
+}
+
+inline uint64_t strokesFileBytes(const Strokes& strokes) { return kWavHeaderBytes + 2ull * (uint64_t)strokes.recordedFrames(); }
+
+inline bool writeStrokes(const std::string& path, const Strokes& strokes, int sampleRate, SaveProgress& progress) {
+    const int frames = strokes.recordedFrames();
+    WavWriter out(path, sampleRate, false, (uint32_t)frames, &progress);
+    copyTrack(strokes.track, 0, frames, out);
     return out.finish();
 }
 
