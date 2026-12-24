@@ -27,14 +27,14 @@ export function tileAt(places, dialIndex, growth, area) {
 }
 
 const LOOP_SHARE = 0.3, SUM_SHARE = 0.4, GROWN_SHARE = 0.66;
-export function stageRooms(width, height, { loop, sum, foot = 0 }) {
+export function stageRooms(width, height, { loop, sum, foot = 0, follows = false }) {
   const under = loop ? height * LOOP_SHARE : 0, over = sum ? height * SUM_SHARE : 0, gap = Math.min(18, height * 0.04);
   const whole = { x: 0, y: 0, w: width, h: height };
   return {
     sum: { ...whole, h: over },
     dials: sum ? { ...whole, y: over + gap, h: height - over - gap } : { ...whole, h: height - under - (loop ? gap : 0) },
     curve: { ...whole, y: height - under, h: under },
-    grown: { ...whole, h: loop ? height * GROWN_SHARE : height * (1 - foot) },
+    grown: { ...whole, h: loop && !follows ? height * GROWN_SHARE : height * (1 - foot) },
   };
 }
 
