@@ -75,7 +75,7 @@ This firmware is still the longest way to the synth. Keys that play it at once, 
 There is no record mode.
 
 - **What a hand turns on a loop, or on the synth while a loop plays, repeats.** It begins where the hand begins and lasts exactly one length of the loop, however short the turn was. The last value holds until that place comes round.
-- **A held loop pad + a dial** is that loop: LEVEL on the first dial; FILTER, DELAY, REVERB, PITCH, DECAY, PAN and START light up when the sound side has them. Several pads held move together. The first turn takes the press's mute back. Any dial that moves while the pad is held switches the erase off for that hold.
+- **A held loop pad + a dial** is that loop: LEVEL on the first dial; FILTER, DELAY, REVERB, PITCH, DECAY, DRIVE and START light up when the sound side has them. Several pads held move together. The first turn takes the press's mute back. Any dial that moves while the pad is held switches the erase off for that hold.
 - **DELAY and REVERB of a loop are sends:** they stay where the hand leaves them and never repeat, like the stations' dials.
 - **The synth's dials** follow the newest playing loop.
 - **The whole loop flat:** SHIFT for a loop, QUANT held for a loop or the synth (there SHIFT is the second layer). It takes that dial's move away; QUANT itself stays as it was.

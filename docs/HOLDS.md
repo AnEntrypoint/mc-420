@@ -22,7 +22,7 @@ Dials 1 to 8 in the order of the table; on the APC Key 25 the lower row lies as 
 | DRUM (66) | moment | LEVEL | *FILTER* | *ECHO* | *REVERB* | *PITCH* | *DECAY* | | *DRIVE* |
 | HALF (70), DOUBLE (71) | moment | *GLIDE* | FILTER | ECHO | REVERB | PITCH | GATE | WOW | *STOP* |
 | a repeat (82 to 86) | moment | *CLIMB* | FILTER | ECHO | REVERB | PITCH | *DECAY* | *CHANCE* | GATE |
-| a loop's pad | move; DELAY and REVERB hand | LEVEL | *FILTER* | *DELAY* | *REVERB* | *PITCH* | *DECAY* | *PAN* | *START* |
+| a loop's pad | move; DELAY and REVERB hand | LEVEL | *FILTER* | *DELAY* | *REVERB* | *PITCH* | *DECAY* | *DRIVE* | *START* |
 | AUTOMATION (7) with loop pads, an input pad or tapped | move | PUMP | GATE | OFFBEAT | GALLOP | TREMOLO | SHORTEN | SWELL | DROPS |
 | the metronome (15), while there is no loop | hand | TEMPO, 60 to 180 | | | | | | | |
 | an input's pad (14, 22) | hand | LEVEL, on every dial | | | | | | | |

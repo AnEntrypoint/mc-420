@@ -8,14 +8,14 @@
 
 namespace aloop {
 
-enum class LoopValue : uint8_t { Level, Filter, Delay, Reverb, Pitch, Decay, Pan, Start };
+enum class LoopValue : uint8_t { Level, Filter, Delay, Reverb, Pitch, Decay, Drive, Start };
 inline constexpr int kLoopValues = 8;
 inline constexpr int kLoopsWithValues = 20;
-inline constexpr std::array<float, (size_t)kLoopValues> kLoopValueRests{ 1.0f, 0.5f, 0.0f, 0.0f, 0.5f, 1.0f, 0.5f, 0.0f };
+inline constexpr std::array<float, (size_t)kLoopValues> kLoopValueRests{ 1.0f, 0.5f, 0.0f, 0.0f, 0.5f, 1.0f, 0.0f, 0.0f };
 
 constexpr bool isASend(LoopValue v) { return v == LoopValue::Delay || v == LoopValue::Reverb; }
 
-inline constexpr const char* kLoopValueNames[kLoopValues] = { "level", "filter", "delay", "reverb", "pitch", "decay", "pan", "start" };
+inline constexpr const char* kLoopValueNames[kLoopValues] = { "level", "filter", "delay", "reverb", "pitch", "decay", "drive", "start" };
 
 class LoopStrip {
 public:
