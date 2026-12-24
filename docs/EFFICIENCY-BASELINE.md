@@ -187,8 +187,8 @@ Measured on the netbooted Pi 4 with 3712b077 and b8f5c45f: a quiet minute, no lo
 | --- | --- | --- | --- |
 | 1 | A synth key sounds two blocks after an input would, three on a Pi 3 | 2.7 ms on top of the 8.1 ms round trip, 4.0 before | The press is the slow block. Three patches take the dearest eight-note chord from over 3.4 to 2.66 ms on the Pi; a note that would not fit waits one block and then sounds when it did before (archive#synth-two-blocks-2026-12-24). Next: one block ahead needs a press under 1.3 ms |
 | 2 | The USB interrupt thread | 91.7 ms a second, 3286 wakes, 9 % of core 2: more than all of aloop | The AIR 192 sends its sound in 125 us packets; four to a transfer in, six out, one for the pace. Longer transfers cost latency, so this stays unless the pace transfer can ride with the others |
-| 3 | The audio thread with nothing playing | 41.9 ms a second, 4 % of core 1 | 750 blocks a second at 56 us each; the stages at rest are under 10 k instructions, so most of it is the kernel's part of two waits and two copies. Not taken apart yet |
-| 4 | The clock pinned at 1500 MHz | unknown | A meter, one night at 600 MHz idle with a jump on the first sound. The jump may cost a late block, so it needs the Pi |
+| 3 | The audio thread with nothing playing | 39.4 ms a second, 4 % of core 1 | 750 blocks a second: 31 us each in our own code, 22 us in the kernel for two waits and two copies (archive#pi4-clock-heat-2026-12-24) |
+| 4 | The clock pinned at 1500 MHz | 2.4 C at rest: 50.6 against 48.2 at 600 MHz (archive#pi4-clock-heat-2026-12-24) | About a tenth of the warmth above the room. A jump to full clock on the first sound could cost a late block, so it is not worth it while the ones above are open |
 | 5 | The USB-C port into a computer | 8.1 ms a second, 1033 interrupts, on core 0 | Only while a computer is connected; nothing on a power bank |
 | 6 | A browser page open | 5.7 ms a second, 93 wakes | Only while a page is visible |
 | 7 | Eight held synth notes | 0.10 to 0.29 ms of each 1.33 ms block on core 3 | `surge/patched` 498 k instructions a block is the dearest stage |
