@@ -2,6 +2,7 @@
 #define ALOOP_LOOPER_COMMANDS_H
 
 #include "../dsp/spsc_ring.h"
+#include "flight_recorder.h"
 
 #include <atomic>
 #include <cstdint>
@@ -54,6 +55,7 @@ inline bool pushLooperCommand(LooperCommand::Kind kind, int looper, float target
     c.looper = (int8_t)looper;
     c.target = target;
     c.pressMicros = currentPressMicros();
+    pressesInFlight().note(commandRecord(flightFrame().load(std::memory_order_relaxed), FlightKind::CommandSent, (int)kind, looper, target));
     return looperCommands().push(c);
 }
 
