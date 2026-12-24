@@ -77,7 +77,7 @@ report "default space 0.3, inline against depth 1" r0.bin r1.bin 1
 report "default space 0.3, inline against depth 3" r0.bin r3.bin 3
 
 echo "synth-lookahead: latency against inline: depth 1 = 1 block = 1.333 ms, depth 2 = 2.667 ms, depth 3 = 3 blocks = 192 samples = 4.000 ms at 48000 Hz"
-for check in timed timed-inline keybed fallback decide; do
+for check in timed timed-inline keybed room fallback decide; do
     if ! "$bin" "$check"; then status=1; fi
 done
 if [ "${SYNTH_LOOKAHEAD_PACED:-1}" = 1 ]; then

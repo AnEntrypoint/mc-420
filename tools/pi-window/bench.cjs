@@ -14,7 +14,7 @@ const LOUDEST_MASTER = 0.35;
 const RESTARTS = ['none', 'aloop', 'board'];
 const DEFAULTS = {
   host: '192.168.137.132', out: null, restarts: 'none', lock: 'own', boots: 1, commit: null, kernel: '6.12.123-aloop-rt', helpers: null,
-  tripMs: [8, 10.6], landing: [135, 150], creepMs: 1, pressMs: 3, beatMs: 20, beatSpreadMs: 5, idleSeconds: 60, timeScale: 1, limitScale: 1, lookMs: 250, settleMs: 5000, answerMs: 90000, putBackMs: 150000, lockFile: lock.DEFAULT_LOCK,
+  tripMs: [5.5, 8], landing: [135, 150], creepMs: 1, pressMs: 3, beatMs: 20, beatSpreadMs: 5, idleSeconds: 60, timeScale: 1, limitScale: 1, lookMs: 250, settleMs: 5000, answerMs: 90000, putBackMs: 150000, lockFile: lock.DEFAULT_LOCK,
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 

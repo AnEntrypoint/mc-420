@@ -58,6 +58,7 @@ constexpr float kQuietPeak = 1e-5f;
 constexpr float kSendTailSeconds = 12.0f;
 constexpr double kLateGraceFraction = 0.15;
 constexpr double kHeldBackMargin = 0.5;
+constexpr double kTightBelowBlocks = 0.3;
 constexpr double kDearestNoteFades = 0.9;
 constexpr double kDearestNoteOnAPiNs = 330000.0;
 constexpr double kInlineLimitMargin = 0.9;
@@ -659,6 +660,7 @@ void* SurgeSynth::workerMain(void* self) {
         s->renderDirect(s->m_work[slot].data(), s->m_workFrames, todo.ends, todo.startsAtLeast);
         const float spareUs = (float)(todo.dueNs - monotonicNs()) / 1000.0f;
         if (spareUs < s->m_leastSpareUs.load(std::memory_order_relaxed)) s->m_leastSpareUs.store(spareUs, std::memory_order_relaxed);
+        if (!s->m_waitForWorker && spareUs * 1000.0 < kTightBelowBlocks * s->workBlockNs()) s->m_isTight.store(true, std::memory_order_relaxed);
         sem_post(&s->m_done);
     }
     return nullptr;
@@ -894,7 +896,7 @@ void SurgeSynth::render(float* out, int n) {
     const QueueEnds now = queueEnds();
     m_seen[m_renderCalls % (kMaxDepth + 1)] = now;
     m_renderCalls++;
-    deepenAfterALateBlock(now);
+    keepRoomForThisSound(now);
     if (!m_inline && (m_inlineWanted || m_inlineForced) && !m_fallenBack && quiescentForInline(now)) enterInline();
     if (m_inline) {
         renderInline(out, n, dueAt(now, 0));
@@ -953,10 +955,15 @@ bool SurgeSynth::nothingInFlight(QueueEnds due) const {
     return !queued && m_workerIdle.load(std::memory_order_acquire);
 }
 
-void SurgeSynth::deepenAfterALateBlock(QueueEnds now) {
-    if (!m_wasLate || m_inline || m_depth == kMaxDepth || !nothingInFlight(now)) return;
+void SurgeSynth::keepRoomForThisSound(QueueEnds now) {
+    const bool deeper = m_depth < kMaxDepth && (m_wasLate || m_isTight.load(std::memory_order_relaxed));
+    const bool shallower = !deeper && m_deeperForASound && m_patch.sound() != m_tightSound;
+    if (m_inline || !(deeper || shallower) || !nothingInFlight(now)) return;
+    m_deeperForASound = deeper && !m_wasLate;
+    m_tightSound = m_patch.sound();
     m_wasLate = false;
-    m_depth++;
+    m_isTight.store(false, std::memory_order_relaxed);
+    m_depth += deeper ? 1 : -1;
     m_depthPublished.store(m_depth, std::memory_order_relaxed);
 }
 
