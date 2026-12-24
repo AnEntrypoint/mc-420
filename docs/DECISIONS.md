@@ -2864,3 +2864,24 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Limits.** What was changed in the last quarter of a second before a crash can be missing. The settings of AUTOMATION for the live input are not stored. Seven of a loop's eight values are dark until the sound side reports them (`loopStrip().audioPlays`).
 
 **Evidence.** `test/moves-repeat`, `test/automation`, `test/performance-save`. Not yet played on a device.
+
+## ADR-185 — A loop's own FILTER, DECAY, START, PITCH, DRIVE, DELAY and REVERB (2026-12-24)
+
+**Decision.** `LoopEngine` reads a loop's values from `loop_strip.h` once a block and plays them before the volume effects.
+
+- **START and PITCH** move only where the engine reads (`loop_reader.h`). The loop's own place stays what it was, so moves, the journal and the grid need no case of their own. START is a whole number of sixteenths, so every place is on the beat.
+- **PITCH** lets one read head run faster or slower and brings it back to a spot whose waveform is most alike, found between the samples. Two heads sound only while one hands over to the other, 8 ms at most. The reader looks 29 ms ahead for attacks: a head never stands so far ahead that it would play the next one early, never jumps back over one it has played, and lands on each exactly. So every stroke of a drum loop sounds once and on time. At most two searches a block for all loops together; a loop that has to wait runs on a little further.
+- **DECAY** finds each hit by its attack, 16 samples at a time, and lets it fall from there. The top of the loop counts as a hit, so a pad without attacks falls once a round. On the grid it would be SHORTEN again.
+- **DRIVE** bends the loop before its level, so a quiet loop is driven like a loud one. Its loudness is measured before and after and held; while the dial is turned up it errs towards quieter.
+- **FILTER** has the curve of the whole-mix filter.
+- **DELAY and REVERB** feed an echo and a room of the loops' own (`loop_space.h`), set by the same time, feedback, tone, warble and tail dials as the live ones. They sit before the stage for all loops, so the common level and filter hold for their tails too.
+
+**Why a second echo and room.** The live one ends up in the take: other loops' echoes would be recorded into the next loop.
+
+**Cost.** At rest a few instructions a loop. The scenes `loops/own` and `loops/own-moving` count twenty loops with all seven; the echo and room are not in them and cost as much as `space/controls` at most, once for all loops.
+
+**Rejected.** Two overlapping grains all the time for PITCH: twice the reading, and a tone that wavers. Splicing PITCH without looking for attacks: strokes came up to 12 ms early or late and some twice. A pan: from the loops to the output the path is mono.
+
+**Limits.** The first stroke after PITCH jumps can be some milliseconds off, because its attack was not yet looked for. PITCH upwards does not take away what then lies above 24 kHz.
+
+**Evidence.** `test/loop-own-sound`. Not yet played on a device, not yet judged by ear.
