@@ -2328,3 +2328,28 @@ A quiet minute, no loop, EP-40 stopped, Wi-Fi off, 1500 MHz, 50.6 C, from `/proc
 | everything else in aloop together | 9.8 | 241 |
 
 `synth.probe_p999_us` reads 5421 on this board, so ADR-128 never renders inline here and the synth stays three blocks ahead.
+
+<a id="pi4-ko-start-2026-12-24"></a>
+## The KO's Start and thin starts on b8f5c45f, netbooted Pi 4, 2026-12-24 (archive#pi4-ko-start-2026-12-24)
+
+Image b8f5c45f (run 51464289934), 00:33 to 00:43 UTC, base state before and after.
+
+| read | 3712b077 | b8f5c45f |
+| --- | --- | --- |
+| Start against the press as it is heard, four restarts of aloop, ms | 4.24, 14.08, 11.29, -0.98 | -0.98, -0.59, -1.17, -1.15 |
+| the KO's first hit after the press, ms | 37.6, 37.3, 44.0, 29.2 | 22.5, 32.9 (two takes lost audio at the recorder) |
+| round trip 3 s after five starts of aloop, frames | | 134, 137.1, 86, 104, 134 |
+| the same once landed, frames | 140.6, 138.9, 143.4, 145.5, 142.5 | 138.6, 140.1, 141.3, 147.5, 140.9 |
+| silent gaps and xruns over the session | 1, 1 (the card switched off) | 0, 0 |
+| sound back after `kill -9`, loops | 0.4 s, 3 of 3 | 0.36 s, 3 of 3 |
+
+Two of the five starts landed thin, at 86 and 104 frames; both were filled and no gap followed. The round trip by sound was not measured: the recording computer was overloaded (load 45 to 60 on 16 cores) and lost audio.
+
+<a id="surge-press-cost-2026-12-24"></a>
+## What a press costs the synth (archive#surge-press-cost-2026-12-24)
+
+`surge_bench 8 64 48000 16 0 -1` on core 3 of the Pi 4, before the patch: the slowest block of the 50 ms after a press is 0.51 to 0.86 ms for one note and 2.3 to 3.5 ms for eight, warm or cold, against 0.10 to 0.29 ms for the held chord. The start-up probe of ADR-128 reads that press (5.4 ms with cold memory), so the synth never renders inline on this board.
+
+Shares of an eight-note press, host, from a sampling run: the oscillator running one to two cycles whose sound is thrown away; 256 KiB of resampler memory cleared for every note; a second oscillator built and run for every note though it is muted; 16 engines started for the one that plays; five LFOs that nothing listens to. `twist-short-start.patch` leaves these out. Eight notes on the loaded host, median of 25, engines 0 to 15: 1.05 to 1.65 ms before; 0.49 to 0.82 ms after the first four.
+
+The run forward is two octaves faster, with a quarter of the samples, for engines 0, 1, 2, 4, 13 and 14 only. Over 60 presses at each of four notes their level in the windows 2.7 to 200 ms after the press stays within 0.2 dB and 2.5 standard errors of the full run (engine 4 at 0.09 dB, 3.5 errors), and in the first 2.7 ms within 0.7 dB. Engines 6, 7, 8, 9 and 12 differ by 2 to 10 dB there and keep the full run, as do 3, 5, 10, 11 and 15.

@@ -11,6 +11,7 @@ const SHIFT = 0x62, CLEAR = 0x5b, SYNTH = 69, FIRST_LOOP = 2, BLIP = 97;
 const TRIP_MS = 9;
 const START_STOP = 87;
 const CLOCK_PLAYER_PEAK = 0.3;
+const CLOCK_PORT_OPENS_AFTER_MS = 1500;
 const FIRST_HIT_LATE_MS = 40;
 const PHRASE_HITS = 8;
 const LOUD_SUM = 400;
@@ -109,7 +110,7 @@ class FakePi {
       knee: { played_samples: Math.round(up * 48), master_would_clip: this.clips }, pool: { exhausted: 0, loops_returned: this.returned, active_loopers: this.loops.size },
       audio_peak: { in: this.inputNow(), master: this.isCut() ? 0.001 : this.masterPeak }, input_recordable: [...this.inputs], ...(this.levelsKnown ? { input_levels: this.levels.map((v) => Number(v.toFixed(3))) } : {}), input_peaks: [0.001, this.inputNow()], synth: { engaged: this.synth, late: 0, shed: this.shed, voices: [...this.held.keys()].filter((k) => k.startsWith('1:')).length, inline: false, probe_p999_us: 1, inline_fallbacks: 0 },
       midi: { events: this.events, injected: this.injected }, play: { notes: 0 }, performance_save: { state: 'idle' }, link: { bpm: 120, peers: 0 }, ble_midi: { radio: 'idle', links: 0 },
-      midi_clock: { outputs: 1, ticks: Math.floor(up * 48 / 1000), restarts: 1, plays: this.clockPlays, start_late_us: 24300 + (this.lateStart || 0) }, master_len_samples: this.masterMs * 48,
+      midi_clock: { outputs: up > CLOCK_PORT_OPENS_AFTER_MS ? 1 : 0, ticks: Math.floor(up * 48 / 1000), restarts: 1, plays: this.clockPlays, start_late_us: 24300 + (this.lateStart || 0) }, master_len_samples: this.masterMs * 48,
       loopers: { rec: this.recording ? 1 << this.recording.loop : 0, play: bits(this.loops.keys()), content: bits(this.loops.keys()), stateflags: Array(20).fill(0), wraplen: Array.from({ length: 20 }, (_, l) => (this.loops.has(l) ? Math.max(1, this.masterMs * 48) : 1)), writeidx: Array(20).fill(0) },
       sample_clock: { audio_samples: Math.round(up * 48), arm_lead_samples: 3, arm_leads_clamped: 0 },
     };
