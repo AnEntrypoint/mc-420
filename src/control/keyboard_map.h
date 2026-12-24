@@ -21,6 +21,9 @@ constexpr uint8_t kMapEffectsHeldNote = 110;
 constexpr uint8_t kMapDropTakeNote = 111;
 constexpr uint8_t kMapEffectKeyFirstNote = 40;
 enum class EffectKey : uint8_t { ThrowReverb, ThrowDelay, Freeze, LowCut, SweepUp, Gate, TapeStop, Cut };
+constexpr uint8_t kMapAutomationHeldNote = 48;
+constexpr uint8_t kMapWholeLoopHeldNote = 49;
+constexpr uint8_t kMapLoopMeantFirstNote = 64;
 constexpr uint8_t kMapSwitchFirstNote = 123;
 enum class StageSwitch : uint8_t { FromTheTop, Automation, Quantise, Input1, Input2 };
 constexpr int kStageSwitches = 5;
@@ -47,7 +50,7 @@ constexpr uint8_t kSynthKitCc = 114;
 
 constexpr bool within(uint8_t v, int first, int count) { return v >= first && v < first + count; }
 
-constexpr bool isMapNote(uint8_t note) { return note == kMapEffectsHeldNote || note == kMapDropTakeNote || within(note, kMapEffectKeyFirstNote, kEffectKeys) || within(note, kMapLoadFirstNote, kMapPlaces) || within(note, kMapSwitchFirstNote, kStageSwitches); }
+constexpr bool isMapNote(uint8_t note) { return note == kMapEffectsHeldNote || note == kMapDropTakeNote || note == kMapAutomationHeldNote || note == kMapWholeLoopHeldNote || within(note, kMapEffectKeyFirstNote, kEffectKeys) || within(note, kMapLoadFirstNote, kMapPlaces) || within(note, kMapSwitchFirstNote, kStageSwitches); }
 
 enum class MapRoute : uint8_t { AsPlayed, Mapped, Nothing };
 
@@ -74,7 +77,7 @@ inline MapRoute routeOnTheMap(const MidiMsg& raw, MidiMsg& out) {
         case kLinkedPadsChannel:
             if (note && within(raw.d1, kLinkedLoopFirstNote, kLinkedLoopPads)) return MapRoute::AsPlayed;
             out.channel = kMapChannel;
-            return note && within(raw.d1, kMapDrumFirstNote, kMapDrums) ? MapRoute::Mapped : MapRoute::Nothing;
+            return note && (within(raw.d1, kMapDrumFirstNote, kMapDrums) || within(raw.d1, kMapLoopMeantFirstNote, kMapLoops)) ? MapRoute::Mapped : MapRoute::Nothing;
         case kLinkedKeysChannel: return MapRoute::AsPlayed;
         case kRawSynthChannel:
             out.channel = kMapSynthChannel;

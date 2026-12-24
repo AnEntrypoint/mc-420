@@ -413,7 +413,7 @@ void theKeyboardTellsItsTempoAndPlaces() {
 }
 
 void onlyTheMapsNumbersComeIn() {
-    check(Replay::takes({ 0x99, 36, 100 }) && Replay::takes({ 0x99, 51, 100 }) && Replay::takes({ 0x99, 52, 100 }) && Replay::takes({ 0x99, 63, 100 }) && !Replay::takes({ 0x99, 64, 100 }) && !Replay::takes({ 0x99, 35, 100 }), "channel 10: sixteen loops and twelve drums");
+    check(Replay::takes({ 0x99, 36, 100 }) && Replay::takes({ 0x99, 51, 100 }) && Replay::takes({ 0x99, 52, 100 }) && Replay::takes({ 0x99, 63, 100 }) && Replay::takes({ 0x99, 64, 100 }) && Replay::takes({ 0x99, 83, 100 }) && !Replay::takes({ 0x99, 84, 100 }) && !Replay::takes({ 0x99, 35, 100 }), "channel 10: sixteen loops, twelve drums and twenty meant loops");
     check(Replay::takes({ 0x9C, 60, 100 }) && Replay::takes({ 0xEC, 0, 70 }) && !Replay::takes({ 0x90, 60, 100 }) && !Replay::takes({ 0x93, 36, 100 }), "channel 13 is the keys, the KO's channels stay out");
     MidiMsg out;
     check(routeOnTheMap({ kNoteOn, kRawFunctionsChannel, kApcBtnStopAllNote, 127 }, out) == MapRoute::Mapped && out.d1 == kApcStopOrPlayNote && out.channel == kApcPadChannel, "stop also brings back");
