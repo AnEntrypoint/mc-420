@@ -672,6 +672,8 @@ fi
   aloop_check("A dial move over a loop is caught, repeats smoothly, goes at a touch and comes back with undo" "\"$<TARGET_FILE:caught_moves>\"")
   aloop_cxx(caught_moves_grid "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/caught-moves/grid.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
   aloop_check("Caught moves, back to base and their undo through the real grid" "\"$<TARGET_FILE:caught_moves_grid>\"")
+  aloop_cxx(automation "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/automation/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
+  aloop_check("AUTOMATION on held loops, inputs and the live input: moves repeat, takes inherit, CLEAR ALL and undo carry everything" "\"$<TARGET_FILE:automation>\"")
   aloop_cxx(one_clock "${play_flags} -I src/control test/one-clock/test.cpp")
   aloop_check("The KO gets one clock beside an SMK-37 and an APC, and its notes from the keyboard touch no loop" "\"$<TARGET_FILE:one_clock>\"")
   aloop_cxx(sequencer_voices "${play_flags} -I src/dsp test/sequencer-voices/test.cpp src/dsp/sample_pool.cpp")

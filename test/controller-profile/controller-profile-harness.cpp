@@ -538,7 +538,7 @@ static void launchkeyMk2() {
     expect(mapOne(s, { kNoteOn, 15, 98, 100 }, out) == 1 && out.d1 == kApcInputRoutePadNotes[0], "page 3 has input 1 routing");
     expect(mapOne(s, { kNoteOn, 15, 103, 100 }, out) == 1 && out.d1 == kApcBeatPadNotes[3], "page 3 top-right is shuffle 4");
     expect(mapOne(s, { kNoteOn, 15, 104, 127 }, out) == 0 && s.page() == 1, "upper round button wraps to page 1");
-    expect(mapOne(s, { kControlChange, 15, 102, 127 }, out) == 1 && out.d1 == kApcPadGateMod, "track left is gate mod, held over any page");
+    expect(mapOne(s, { kControlChange, 15, 102, 127 }, out) == 1 && out.d1 == kApcPadAutomation, "track left is AUTOMATION, held over any page");
     expect(mapOne(s, { kControlChange, 15, 103, 127 }, out) == 1 && out.type == kControlChange && out.d1 == kSustainCc, "track right is sustain");
     expect(mapOne(s, { kControlChange, 15, 115, 127 }, out) == 1 && out.d1 == kApcBtnClearAllNote, "play is clear all");
     expect(mapOne(s, { kControlChange, 15, 117, 127 }, out) == 1 && out.d1 == kApcBtnRec, "record is save to USB");

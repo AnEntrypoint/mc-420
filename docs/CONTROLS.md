@@ -63,19 +63,20 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 SHIFT+PLAY throws a running take away. Otherwise it undoes the newest step,
 one step per kind (ADR-134). If that step is a finished take, the take is taken
 off, and while SHIFT is held its pad blinks green: a press there brings it back.
-A running take that was thrown away is gone.
+A running take that was thrown away comes back the same way: hold SHIFT and press its green blinking pad. It is as long as a press at that moment would have made it, until its pad is armed again or the memory is needed.
 
 | undone | it brings back | until |
 | --- | --- | --- |
 | a finished take | the loops as they were before it; its own pad, with SHIFT held, brings the take back | that looper is armed again, CLEAR_ALL or a load |
-| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
-| a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
+| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle mode, every loop's and the live input's volume effects with their moves, AUTOMATION, and a running pattern | the next ARM, CLEAR_ALL or performance load |
+| a long-hold loop erase | the loop in phase, with its mute, sidechain, arrangement bits, volume effects and their moves | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
 | a pattern clear (SHIFT + pad 38) | the pattern | the next pattern clear or a load |
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
 | a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
-| back to base (SHIFT + DUB held for 1 s) | every effect dial, every caught move, the keys' chord and scale, and the level of both inputs | the next back to base |
+| a volume effect turned on loops or the live input | the values and moves of every loop and input that turn reached | the next such turn, CLEAR_ALL or a load |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial, every caught move, the volume effects and AUTOMATION, the keys' chord and scale, and the level of both inputs | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -482,7 +483,7 @@ join and a leave, and dumps every note-15 message.
 The metronome runs whenever the Link object exists and its tempo is above 1
 (`beatPadClockFrom` in `src/control/midi.cpp`), with or without peers and with
 or without a take, so a join or a leave never stops it. The other three pads of
-that row stay dark unless the shuffle or gate-mode displays are active.
+that row stay dark unless the shuffle display is active.
 
 ## The knob row
 
@@ -506,13 +507,29 @@ recompile. What has changed since this file's original scope is the *behavior*
 layered on top of individual pads (the gestures documented above) — the
 underlying binding mechanism is untouched.
 
+## AUTOMATION: volume effects on a loop, an input or the live input
+
+AUTOMATION is pad 7 (bottom right). Eight dials, each one effect from nothing to full: PUMP, GATE, OFFBEAT, GALLOP, TREMOLO, SHORTEN, SWELL, DROPS. They multiply and never make a sound louder than it is. The APC Key 25 has no dial 7, so there its fifth knob is SWELL as long as the eight are in hand.
+
+| hands | the eight dials work on |
+| --- | --- |
+| AUTOMATION held, then one or more loop pads held | those loops. The pads press nothing: no mute, no arm, no erase. A pad stays meant until it is let go, also when AUTOMATION is let go first |
+| AUTOMATION held, then an input pad (14, 22) held | that input alone |
+| AUTOMATION tapped | the live input, until the next tap takes the effects off. The pad is green meanwhile |
+| AUTOMATION held for 0.6 s or more, or used | nothing is switched on release |
+
+- A turn repeats with the loop, over exactly its length, from where the hand began. After the hand rests, its last value holds until that place comes round. The live input and the inputs follow the newest playing loop; with no loop a turn only sets.
+- With SHIFT held a turn sets the whole loop to one value and takes that dial's move away. Press SHIFT after the pads. SHIFT + PLAY brings the move back.
+- A take made under live effects is recorded without them and gets the same effects and moves as its own, at the same places. What was turned on an input's pad alone is not passed on.
+- CLEAR ALL, erasing a loop and undo carry all of it. A saved performance does not carry it yet.
+
 ## Bluetooth keyboards (Raspberry Pi boards)
 
 A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same profile. **Any other Bluetooth MIDI keyboard works at once too:** its keys, both wheels and the pedal play, and nothing else on it does anything, so no knob or button can touch a loop by surprise. Give its other controls a job on the portal page under Map (each keyboard keeps its own). The Orange Pi Prime has no Bluetooth support. Design: ADR-152.
 
-**The radio pad** is the gate-mod pad (note 7, bottom right). Its normal hold still works.
+**The radio pad** is the AUTOMATION pad (note 7, bottom right) with SHIFT held first. Without SHIFT the pad is only AUTOMATION, however long it is held.
 
-| hold | light | does |
+| SHIFT and hold | light | does |
 | --- | --- | --- |
 | 1 s | green | wakes Wi-Fi |
 | 3 s | blinking yellow | pairs: looks for a keyboard for up to 30 s and takes the strongest one |
@@ -520,19 +537,19 @@ A Bluetooth MIDI (BLE-MIDI) keyboard plays like a USB one, through the same prof
 
 Any other press during the hold cancels it. Green for 3 s: paired. Red for 3 s: nothing found, or refused. Afterwards the keyboard reconnects by itself, also after a restart (a Pi that boots from the network with no SD card or USB stick forgets it at a reboot); up to eight are remembered and four play at once. A keyboard that drops out lets go of every key it held. A remembered keyboard must prove itself with its saved key; one that has lost it (a factory reset) is tried only once a minute after three refusals, until it is paired again with the 3 s hold.
 
-**Passkey.** An SMK-37 on its factory firmware is tried with 123456; on SMK-dee, SMK37 OPEN and SMKSYNTH no passkey is expected. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The gate pad cancels. The portal page takes the same six digits.
+**Passkey.** An SMK-37 on its factory firmware is tried with 123456; on SMK-dee, SMK37 OPEN and SMKSYNTH no passkey is expected. If that is wrong, or another keyboard wants a passkey, the grid becomes a phone keypad for 90 s: type six digits, and the bottom row counts them in green. The AUTOMATION pad cancels. The portal page takes the same six digits.
 
 ```
 row 5     1  2  3        (notes 34 35 36)
 row 4     4  5  6        (notes 26 27 28)
 row 3     7  8  9        (notes 18 19 20)
 row 2        0           (note 11)
-row 1  progress          gate pad: cancel
+row 1  progress          AUTOMATION pad: cancel
 ```
 
 **A keyboard that does not say it sends MIDI** is never taken by itself. On the portal page press Pair a keyboard: such devices appear by name after a few seconds (up to twelve). Choose yours.
 
-**A browser asking to pair with the portal** makes the gate pad blink green: a press approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a press on the device counts there.
+**A browser asking to pair with the portal** makes the AUTOMATION pad blink green: a press approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a press on the device counts there.
 
 **In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 

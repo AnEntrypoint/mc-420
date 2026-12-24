@@ -36,7 +36,7 @@ inline std::string apcLabel(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcQuantModePadNote) return "quant mode";
         if (d1 == kApcPlayModePadNote) return "play mode";
         if (d1 == kApcParametersPadNote) return "parameters";
-        if (d1 == kApcPadGateMod) return "gate mod";
+        if (d1 == kApcPadAutomation) return "automation";
         if (d1 == kApcInputRoutePadNotes[0]) return "input 1 route";
         if (d1 == kApcInputRoutePadNotes[1]) return "input 2 route";
         for (int g = 0; g < 4; g++) if (d1 == kApcBeatPadNotes[g]) { std::snprintf(buf, sizeof buf, g ? "shuffle %d" : "metronome / shuffle %d", g + 1); return buf; }

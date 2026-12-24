@@ -20,7 +20,7 @@ public:
         active_ = wanted;
     }
 
-    static bool covers(int note) { return note >= 0 && note < kApcRows * kApcCols && note != kApcPadGateMod; }
+    static bool covers(int note) { return note >= 0 && note < kApcRows * kApcCols && note != kApcPadAutomation; }
 
     bool takesRelease(int note) {
         const bool taken = covers(note) && pressed_.test((size_t)note);

@@ -37,7 +37,7 @@ inline std::string apcShort(uint8_t type, uint8_t ch, uint8_t d1) {
         if (d1 == kApcQuantModePadNote) return "QUANT";
         if (d1 == kApcPlayModePadNote) return "PLAY";
         if (d1 == kApcParametersPadNote) return "PARAM";
-        if (d1 == kApcPadGateMod) return "GATE";
+        if (d1 == kApcPadAutomation) return "AUTO";
         if (d1 == kApcInputRoutePadNotes[0]) return "IN 1";
         if (d1 == kApcInputRoutePadNotes[1]) return "IN 2";
         if (d1 == kApcBeatPadNotes[0]) return "MET";

@@ -3,6 +3,7 @@
 
 #include "hold_table.h"
 #include "midi.h"
+#include "volume_effects.h"
 
 #include <algorithm>
 #include <array>
@@ -33,6 +34,7 @@ public:
 
     static bool there(const HoldRow& row, int dial, const ParamStore& ps) {
         const HoldDialRow& d = row.dials[dial];
+        if (row.held == Hold::Automation) return volumeEffects().areHeard();
         return d.picture != Picture::Dark && ps.getSlot(d.first.parameter) >= 0;
     }
 
@@ -54,8 +56,8 @@ public:
     }
 
     static float restOf(const HoldRow& row, int dial, const ParamStore& ps) {
-        if (!there(row, dial, ps)) return 0.0f;
         const HoldDialRow& d = row.dials[dial];
+        if (!d.first.parameter || !there(row, dial, ps)) return 0.0f;
         if (d.travel == Travel::BothWaysFromTheMiddle) return 0.5f;
         return std::clamp((keptOf(d.first, ps) - d.first.back) / (d.first.forward - d.first.back), 0.0f, 1.0f);
     }

@@ -49,7 +49,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -105,7 +105,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -158,7 +158,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -211,7 +211,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 0-7 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 8-15 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 16-23 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -431,7 +431,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 78 ch 10 | quant mode |
 | all | note 79 ch 10 | input 1 route |
 | all | note 80 ch 10 | input 2 route |
-| all | note 81 ch 10 | gate mod |
+| all | note 81 ch 10 | automation |
 | all | note 82 ch 10 | half speed |
 | all | note 83 ch 10 | double speed |
 | all | cc 3 ch 1 | FX slot 1 |
@@ -476,7 +476,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 39 ch 10 | looper 4 |
 | 3 | note 39 ch 10 | looper 20 |
 | 4 | note 39 ch 10 | preset 7 |
-| 5 | note 39 ch 10 | gate mod |
+| 5 | note 39 ch 10 | automation |
 | 1 | note 44 ch 10 | key 52 |
 | 2 | note 44 ch 10 | looper 5 |
 | 3 | note 44 ch 10 | stop all |
@@ -617,9 +617,9 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 51 ch 10 | looper 4 |
 | all | note 51 ch 7 | looper 20 |
 | all | note 51 ch 6 | preset 7 |
-| all | note 75 ch 10 | gate mod |
-| all | note 75 ch 7 | gate mod |
-| all | note 75 ch 6 | gate mod |
+| all | note 75 ch 10 | automation |
+| all | note 75 ch 7 | automation |
+| all | note 75 ch 6 | automation |
 | all | note 52 ch 10 | looper 5 |
 | all | note 52 ch 7 | stop all |
 | all | note 52 ch 6 | preset 9 |
@@ -727,7 +727,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 1 | note 39 ch 10 | looper 4 |
 | 2 | note 39 ch 10 | looper 20 |
 | 3 | note 39 ch 10 | preset 7 |
-| 4 | note 39 ch 10 | gate mod |
+| 4 | note 39 ch 10 | automation |
 | 1 | note 40 ch 10 | looper 5 |
 | 2 | note 40 ch 10 | stop all |
 | 3 | note 40 ch 10 | preset 9 |
@@ -860,7 +860,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 47 ch 10 | looper 4 |
 | 1 | note 63 ch 10 | looper 20 |
 | 2 | note 63 ch 10 | preset 7 |
-| 3 | note 63 ch 10 | gate mod |
+| 3 | note 63 ch 10 | automation |
 | all | note 48 ch 10 | looper 5 |
 | 1 | note 64 ch 10 | stop all |
 | 2 | note 64 ch 10 | preset 9 |
@@ -982,7 +982,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 102-109 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 102-109 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 86-93 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 70-77 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 54-61 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1014,7 +1014,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 35 ch 1 | double speed |
 | all | note 31 ch 1 | octave up (grid keys) |
 | all | note 32 ch 1 | octave down (grid keys) |
-| all | note 33 ch 1 | gate mod |
+| all | note 33 ch 1 | automation |
 | all | cc 16 ch 1 | FX slot 1 (relative) |
 | all | cc 17 ch 1 | FX slot 2 (relative) |
 | all | cc 18 ch 1 | FX slot 3 (relative) |
@@ -1032,7 +1032,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 0-7 ch any | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 0-7 ch any | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 8-15 ch any | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 16-23 ch any | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 24-31 ch any | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1139,7 +1139,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 39 ch any | quant mode |
 | all | cc 117 ch any | stop all |
 | all | cc 119 ch any | save to USB |
-| all | cc 114 ch any | gate mod |
+| all | cc 114 ch any | automation |
 | all | cc 115 ch any | half speed |
 | all | cc 116 ch any | double speed |
 | all | note 0-127 ch 1 | keys 0-127 |
@@ -1177,7 +1177,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 29 ch any | FX slot 6 |
 | all | cc 117 ch any | stop all |
 | all | cc 119 ch any | save to USB |
-| all | cc 114 ch any | gate mod |
+| all | cc 114 ch any | automation |
 | all | cc 115 ch any | half speed |
 | all | cc 116 ch any | double speed |
 | all | note 0-127 ch 1 | keys 0-127 |
@@ -1320,7 +1320,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 36-43 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 36-43 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 44-51 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 52-59 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 60-67 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1379,7 +1379,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 112-119 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 112-119 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 96-103 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 80-87 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 64-71 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1422,7 +1422,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 21-28 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 31-38 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 41-48 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1465,7 +1465,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 21-28 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 31-38 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 41-48 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1516,7 +1516,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 21-28 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 31-38 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 41-48 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1559,7 +1559,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 21-28 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 31-38 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 41-48 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1602,7 +1602,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 11-18 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 21-28 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 31-38 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 41-48 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |
@@ -1809,7 +1809,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 28 ch 16 | FX slot 6 |
 | all | cc 116 ch any | stop all |
 | all | cc 75 ch any | quant mode |
-| all | cc 118 ch any | gate mod |
+| all | cc 118 ch any | automation |
 | all | cc 5 ch 16 | FX slot 1 |
 | all | cc 6 ch 16 | FX slot 2 |
 | all | cc 7 ch 16 | FX slot 3 |
@@ -1905,7 +1905,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 56 ch 16 | station CLOUD (SHIFT: synth) |
 | all | cc 57 ch 16 | half speed |
 | all | cc 58 ch 16 | double speed |
-| all | cc 102 ch any | gate mod |
+| all | cc 102 ch any | automation |
 | all | cc 103 ch any | sustain |
 | all | cc 112 ch any | half speed |
 | all | cc 113 ch any | double speed |
@@ -2146,7 +2146,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | cc 49 ch 1 | preset 5 |
 | 2 | cc 50 ch 1 | preset 6 |
 | 2 | cc 51 ch 1 | quant mode |
-| 2 | cc 52 ch 1 | gate mod |
+| 2 | cc 52 ch 1 | automation |
 | all | cc 106 ch any | page 1 |
 | all | cc 107 ch any | page 2 |
 | all | cc 63 ch any | SHIFT |
@@ -2310,7 +2310,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | 2 | note 89 ch 9 | preset 9 |
 | 2 | note 90 ch 9 | preset 10 |
 | 2 | note 91 ch 9 | quant mode |
-| 2 | note 92 ch 9 | gate mod |
+| 2 | note 92 ch 9 | automation |
 | all | note 105 ch 9 | SHIFT |
 | all | note 106 ch 9 | sustain |
 | all | note 107 ch 9 | stop all |
@@ -2461,7 +2461,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 62 ch 1 | station DUB |
 | all | note 63 ch 1 | microrepeat 1/2 |
 | all | note 78 ch 1 | preset 6 |
-| all | note 79 ch 1 | gate mod |
+| all | note 79 ch 1 | automation |
 | all | note 48 ch 1 | looper 7 |
 | all | note 49 ch 1 | looper 15 |
 | all | note 64 ch 1 | station BUILD |
@@ -2645,7 +2645,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | cc 24 ch 1 | quant mode |
 | all | cc 25 ch 1 | half speed |
 | all | cc 26 ch 1 | double speed |
-| all | cc 27 ch 1 | gate mod |
+| all | cc 27 ch 1 | automation |
 | all | cc 44 ch 1 | microrepeat 1/1 |
 | all | cc 45 ch 1 | microrepeat 1/2 |
 | all | cc 46 ch 1 | microrepeat 1/4 |
@@ -2870,7 +2870,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 | all | note 4 ch 11 | microrepeat 1/16 |
 | all | note 5 ch 11 | half speed |
 | all | note 6 ch 11 | double speed |
-| all | note 7 ch 11 | gate mod |
+| all | note 7 ch 11 | automation |
 | all | note 24 ch 11 | play mode |
 | all | note 25 ch 11 | parameters |
 | all | cc 1 ch 11 | FX slot 1 |
@@ -2895,7 +2895,7 @@ LED colours: green playing, red recording (blinking), yellow paused, white held.
 
 | page | message | does |
 | --- | --- | --- |
-| all | note 36-43 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, gate mod |
+| all | note 36-43 ch 1 | preset 1, preset 2, looper 1, looper 2, looper 3, looper 4, quant mode, automation |
 | all | note 44-51 ch 1 | preset 3, preset 4, looper 5, looper 6, looper 7, looper 8, input 1 route, metronome / shuffle 1 |
 | all | note 52-59 ch 1 | preset 5, preset 6, looper 9, looper 10, looper 11, looper 12, input 2 route, shuffle 2 |
 | all | note 60-67 ch 1 | preset 7, preset 8, looper 13, looper 14, looper 15, looper 16, play mode, shuffle 3 |

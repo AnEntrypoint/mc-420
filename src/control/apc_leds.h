@@ -198,9 +198,9 @@ public:
         sendCoalesced(kApcQuantModePadNote, grid.quantAllBeats() ? kLedYellow : kLedGreen, write);
         sendCoalesced(kApcPlayModePadNote, playLedColor(grid.play().modeLight()), write);
         sendCoalesced(kApcParametersPadNote, playLedColor(grid.parametersPadLight(parametersPadTurn(now_ms, clock))), write);
-        sendCoalesced(kApcPadGateMod, radioLight_ >= 0 ? (uint8_t)radioLight_ :
-                                      (uint8_t)(grid.gateModHeld() ? kLedYellow :
-                                                grid.gateMode() > 0 ? kLedGreen : kLedOff), write);
+        sendCoalesced(kApcPadAutomation, radioLight_ >= 0 ? (uint8_t)radioLight_ :
+                                      (uint8_t)(grid.automationIsHeld() ? kLedYellow :
+                                                grid.liveIsAutomated() ? kLedGreen : kLedOff), write);
         sendCoalesced(kApcBtnPlay, grid.shiftHeld() && grid.undoAvailable() ? kLedGreen : kLedOff, write);
         sendCoalesced(kApcLiveLedNote,
             grid.isAway(Hold::Live) ? kLedYellow :
@@ -317,13 +317,9 @@ private:
     void drawBeatPads(const ApcGrid& grid, const BeatPadClock& clock, WriteFn&& write) {
         for (int g = 0; g < 4; g++) {
             uint8_t color = kLedOff;
-            if (grid.gateModHeld()) {
-                color = (grid.gateMode() == g + 1) ? kLedRed : kLedOff;
-            } else {
-                if (g == 0 && clock.live) color = beatPadVelocity(clock);
-                if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
-                else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
-            }
+            if (g == 0 && clock.live) color = beatPadVelocity(clock);
+            if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
+            else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
             sendCoalesced(kApcBeatPadNotes[g], color, write);
         }
     }

@@ -427,6 +427,7 @@ void ApcGrid::expectFinish(int looper, long targetSamples, long writtenSamples, 
 
 void ApcGrid::abandonTake(int looper, unsigned, ParamStore& ps, AudioThread*, float keptLength) {
     pushLooperCommand(LooperCommand::Kind::Erase, looper, keptLength);
+    m_automation.startsClean(looper);
     setLooper(ps, looper, LooperField::Play, 0.0f);
     m_looperRecording[looper] = false;
     m_looperHasContent[looper] = false;
@@ -511,6 +512,8 @@ void ApcGrid::throwTake(int looper, unsigned now_ms, ParamStore& ps, LinkBridge*
         }
         rememberBiasOfTheTake(looper, ps, audio);
     }
+    m_automation.takeEnds(looper, length, beatsOf(length, (double)kept.masterLen, (double)kept.beats));
+    kept.effects = m_automation.takeLoop(looper);
     abandonTake(looper, now_ms, ps, audio, (float)length);
     m_thrownTake = kept;
 }
@@ -590,6 +593,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         }
     } else if (!m_looperHasContent[looper]) {
         expireLoopUndoOnArm(looper);
+        m_automation.startsClean(looper);
         char volume[24];
         snprintf(volume, sizeof volume, "looper%d/vol", looper);
         ps.publishBySlot(ps.getSlot(volume), 1.0f);
@@ -606,6 +610,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
     } else {
         setLooper(ps, looper, LooperField::Play, 1.0f);
         m_looperPlaying[looper] = true;
+        m_newestLoop = looper;
     }
     updateLocalTransport(link);
 }
@@ -618,9 +623,21 @@ void ApcGrid::forgetLooperFromPresets(int looper) {
     m_presets.forgetLooper(looper);
 }
 
+static int automationHostOf(int note) {
+    for (int input = 0; input < kApcInputRouteCount; input++) if (note == kApcInputRoutePadNotes[input]) return kFirstInputEffectsHost + input;
+    return gridLooperIndex(note / kApcCols, note % kApcCols);
+}
+
 void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     int row = note / kApcCols, col = note % kApcCols;
     interruptHolds(note);
+    if (m_automation.isDown() && !m_followsMap) {
+        const int host = automationHostOf(note);
+        if (host >= 0) {
+            m_automation.hold(host);
+            return;
+        }
+    }
 
     for (int c = 0; c < kApcInputRouteCount; c++) {
         if (note == kApcInputRoutePadNotes[c]) {
@@ -752,6 +769,7 @@ void ApcGrid::modeVisitEnds() {
 }
 
 void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge*, AudioThread*) {
+    if (automationHostOf(note) >= 0 && m_automation.letGo(automationHostOf(note))) return;
     for (int c = 0; c < kApcInputRouteCount; c++) {
         if (note != kApcInputRoutePadNotes[c]) continue;
         onInputPad(c, false, ps);
@@ -862,6 +880,9 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
                         looper, pendingMs, m_looperFinishOverduePolls[looper]);
                 m_looperFinishOverduePolls[looper] = 0;
             }
+            m_automation.takeEnds(looper, (double)m_looperFinishTargetPending[looper],
+                                  beatsOf((double)m_looperFinishTargetPending[looper], (double)getParam(ps, GridParam::MasterLen), (double)getParam(ps, GridParam::RecordedBeats)));
+            m_newestLoop = looper;
             m_looperRecording[looper] = false;
             m_looperFinishTargetPending[looper] = 0.0f;
             if (m_looperPauseOthersOnFinish[looper]) {
@@ -927,6 +948,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     if (m_drumTap.due(now_ms)) clearDrumsKeepingUndo(sampler);
     if (m_livePress.down && now_ms - m_livePress.sinceMs >= kLiveTapMs) liveOnlyLooks(ps);
     m_momentary.follow(now_ms, ps);
+    followAutomation(telemetry, ps);
     settlePresetDrumStores(sampler);
     refreshUndoAvailable();
 }
@@ -934,6 +956,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
 void ApcGrid::abandonGestures(unsigned now_ms) {
     for (const HoldRow& row : kHoldTable) m_momentary.letGo(row.held, now_ms);
     m_livePress = {};
+    m_automation.abandon();
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
         m_looperHoldErasable[looper] = false;
@@ -1183,6 +1206,7 @@ void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) m_outgoingLoops |= 1u << lp;
     forgetUndoForLoad();
     dropLoops(now_ms, ps, audio, true);
+    m_automation.tellEveryHost();
     m_presets.forgetActiveState();
     m_masterLenSamples = c.masterLen;
     LooperParamSlots slots;
@@ -1283,6 +1307,11 @@ void ApcGrid::onModWheel(uint8_t data2, ParamStore& ps) {
     }
 }
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
+    constexpr int kDialItLendsToAHold = 6;
+    if (heldRow() && MomentaryDials::there(*heldRow(), kDialItLendsToAHold, ps)) {
+        onFxKnobCC(kFxKnobCcNumbers[kDialItLendsToAHold], data2, ps, nullptr, nullptr);
+        return;
+    }
     if (synthTakesWheels()) {
         m_synth->pitchBend(((int)data2 - 64) * 128 + m_lowBits);
         return;
@@ -1305,6 +1334,43 @@ void ApcGrid::onTapTempo(int64_t pressMicros, LinkBridge* link) {
     link->imposeTempo(bpm);
     link->resetTempoAuthority();
 }
+const HoldRow* ApcGrid::heldRow() const {
+    if (heldInput() >= 0) return nullptr;
+    if (m_automation.isHeld()) return &holdRow(Hold::Automation);
+    if (m_heldPage >= 0 && !m_momentaryIsNewest) return nullptr;
+    if (m_momentary.newest()) return m_momentary.newest();
+    return m_heldPage < 0 && m_automation.liveIsOn() ? &holdRow(Hold::Automation) : nullptr;
+}
+
+int ApcGrid::newestPlayingLoop() const {
+    const auto plays = [this](int lp) { return m_looperHasContent[lp] && m_looperPlaying[lp] && !m_looperRecording[lp]; };
+    if (m_newestLoop >= 0 && plays(m_newestLoop)) return m_newestLoop;
+    for (int lp = 0; lp < kLooperCount; lp++) if (plays(lp)) return lp;
+    return -1;
+}
+
+uint32_t ApcGrid::loopsWithSound() const {
+    uint32_t loops = 0;
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp] || m_looperRecording[lp]) loops |= 1u << lp;
+    return loops;
+}
+
+double ApcGrid::beatsOf(double samples, double masterLen, double masterBeats) const { return masterLen > 0.0 ? samples / masterLen * std::max(1.0, masterBeats) : 0.0; }
+
+void ApcGrid::followAutomation(const GridTelemetry& telemetry, ParamStore& ps) {
+    const double masterLen = (double)getParam(ps, GridParam::MasterLen), masterBeats = (double)getParam(ps, GridParam::RecordedBeats);
+    for (int lp = 0; lp < kLooperCount; lp++) {
+        if (m_looperRecording[lp]) {
+            m_automation.takeRunsAt(lp, (double)telemetry.looperWriteIdx[lp]);
+            continue;
+        }
+        const double length = (double)telemetry.looperWrapLen[lp];
+        if (!telemetry.looperReadPos || !m_looperHasContent[lp] || length <= 0.0 || masterLen <= 0.0) m_automation.loopIsGone(lp);
+        else m_automation.loopStandsAt(lp, (double)telemetry.looperReadPos[lp] / length, beatsOf(length, masterLen, masterBeats), telemetry.atMicros);
+    }
+    m_automation.follow(telemetry.atMicros);
+}
+
 void ApcGrid::onLivePress(unsigned now_ms, ParamStore& ps) {
     if (m_shift || m_livePress.down) {
         if (m_shift) onLiveEngageToggle(ps);
@@ -1336,6 +1402,14 @@ template <typename Turned>
 bool ApcGrid::turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps) {
     const HoldRow* const row = heldRow();
     if (!row) return false;
+    if (row->held == Hold::Automation) {
+        m_automation.turn(dial, turned, loopsWithSound(), m_shift, newestPlayingLoop(), currentPressMicros());
+        if (m_automation.takeUndoable()) {
+            noteUndoable(UndoKind::LoopMove);
+            refreshUndoAvailable();
+        }
+        return true;
+    }
     if (!m_momentary.turn(dial, turned, ps)) return true;
     if (row->held == Hold::Live) liveOnlyLooks(ps);
     if (row->held == Hold::Drum) m_drumTap.forget();
@@ -1400,6 +1474,7 @@ void ApcGrid::dropLoops(unsigned, ParamStore& ps, AudioThread* audio, bool finis
         }
         m_looperFinishTargetPending[lp] = 0.0f;
         m_looperPauseOthersOnFinish[lp] = false;
+        m_automation.takeLoop(lp);
     }
 }
 
@@ -1417,7 +1492,6 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     takeLoopBalance(LoopBalance{});
     ps.resetToDefaults();
     m_shuffleMode = 0;
-    m_gateMode = 0;
     applySustainLatch(ps);
     for (int c = 0; c < kApcInputRouteCount; c++) setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);
     setParam(ps, GridParam::FxBank, (float)m_activeBank);
@@ -1426,6 +1500,7 @@ void ApcGrid::onClearAll(unsigned now_ms, bool held, ParamStore& ps, LinkBridge*
     dropLoops(now_ms, ps, audio, false);
     m_thrownTake = {};
     pushLooperCommand(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
+    m_automation.tellEveryHost();
     m_presets.clearArrangements();
     m_masterLenSamples = 0;
     setParam(ps, GridParam::MasterLen, 0.0f);
@@ -1457,7 +1532,7 @@ void ApcGrid::keepClearedSet(ParamStore& ps) {
     set.masterLen = m_masterLenSamples;
     set.bpm = getParam(ps, GridParam::RecordedBpm);
     set.shuffleMode = m_shuffleMode;
-    set.gateMode = m_gateMode;
+    set.effects = m_automation.takeEverything();
     set.patternRan = m_play.patternRuns();
     set.presets = m_presets;
     set.balance = m_balance;
@@ -1474,7 +1549,7 @@ void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
     setParam(ps, GridParam::FxBank, (float)m_activeBank);
     setParam(ps, GridParam::QuantAllBeats, m_quantAllBeats ? 1.0f : 0.0f);
     m_shuffleMode = set.shuffleMode;
-    m_gateMode = set.gateMode;
+    m_automation.giveEverything(set.effects);
     for (int lp = 0; lp < kLooperCount; lp++) {
         const uint32_t bit = 1u << lp;
         const bool back = (kept & bit) != 0;
@@ -1516,6 +1591,8 @@ void ApcGrid::eraseLooper(int looper, ParamStore& ps) {
     e.beats = getParam(ps, GridParam::RecordedBeats);
     e.masterLooper = getParam(ps, GridParam::MasterLooper);
     pushLooperCommand(LooperCommand::Kind::Erase, looper);
+    e.effects = m_automation.takeLoop(looper);
+    m_automation.tellHost(looper);
     m_looperFinishTargetPending[looper] = 0.0f;
     m_looperPauseOthersOnFinish[looper] = false;
     m_looperHasContent[looper] = false;
@@ -1551,6 +1628,7 @@ void ApcGrid::restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link)
     m_looperIsSidechainSource[lp] = e.sidechain;
     setLooper(ps, lp, LooperField::SidechainSrc, e.sidechain ? 1.0f : 0.0f);
     m_presets.restoreLooper(lp, e.presetSlots);
+    m_automation.giveLoop(lp, e.effects);
     pushLooperCommand(LooperCommand::Kind::Restore, lp);
     updateLocalTransport(link);
 }
@@ -1677,6 +1755,7 @@ bool ApcGrid::undoValid(UndoKind kind) const {
         case UndoKind::SynthSound: return m_synth != nullptr;
         case UndoKind::TakeFinished: return m_finishedTake >= 0 && m_looperHasContent[m_finishedTake];
         case UndoKind::CaughtMove: return m_moves.canUndo();
+        case UndoKind::LoopMove: return m_automation.canUndo();
     }
     return false;
 }
@@ -1762,7 +1841,9 @@ void ApcGrid::undoNewest(bool withThrownTakes, ParamStore& ps, LinkBridge* link,
                     }
             m_moves.restoreFreed();
             restoreKeysAndInputs(ps);
+            if (m_effectsBeforeBase) m_automation.giveEverything(*std::exchange(m_effectsBeforeBase, std::nullopt));
             break;
+        case UndoKind::LoopMove: m_automation.undo(); break;
         case UndoKind::CaughtMove:
             m_moves.undo([&](int lane, float v) { applyBankDial(soundLaneBank(lane), soundLaneDial(lane), v, ps, sampler, audio ? audio->homeFx() : nullptr); });
             break;
@@ -2022,7 +2103,7 @@ void ApcGrid::onShiftPress(ParamStore& ps) {
     refreshUndoAvailable();
     m_shift = true;
     if (PerformanceStore* const store = AudioThread::performances()) store->refreshList();
-    setParam(ps, GridParam::MonitorFold, 1.0f);
+    if (!m_automation.isHeld()) setParam(ps, GridParam::MonitorFold, 1.0f);
 }
 void ApcGrid::onShiftRelease(ParamStore& ps) {
     m_performanceButtons.cancelHold();
@@ -2571,7 +2652,12 @@ uint8_t ApcGrid::dialsWithAMoveOn(int page) const {
 }
 
 uint8_t ApcGrid::dialsWithAMove() const {
-    if (heldInput() >= 0 || heldRow()) return 0;
+    if (heldInput() >= 0) return 0;
+    if (heldRow()) {
+        uint8_t repeating = 0;
+        if (heldRow()->held == Hold::Automation) for (int dial = 0; dial < kVolumeEffects; dial++) if (m_automation.repeats(dial)) repeating |= (uint8_t)(1u << dial);
+        return repeating;
+    }
     uint8_t dials = dialsWithAMoveOn(dialPage());
     for (int dial = 0; dial < kFxKnobCount; dial++) if (dialChoosesScale(dial)) dials &= (uint8_t)~(1u << dial);
     return dials;
@@ -2585,6 +2671,7 @@ uint8_t ApcGrid::keyboardDialsWithAMove() const {
 
 float ApcGrid::dialValue(int dial, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx) {
     if (heldInput() >= 0) return inputLevel(heldInput(), ps);
+    if (heldRow() && heldRow()->held == Hold::Automation) return m_automation.value(std::clamp(dial, 0, kVolumeEffects - 1));
     if (heldRow()) return dial >= 0 && dial < kDialsOfAHold ? m_momentary.placeOf(*heldRow(), dial, ps) : 0.0f;
     if (dialChoosesScale(dial)) return m_harmony.scaleDial();
     return pageDialValue(dialPage(), dial, ps, sampler, homeFx);
@@ -2770,9 +2857,8 @@ void ApcGrid::onStageSwitch(int which, ParamStore& ps) {
             ps.publishBySlot(slot, ps.getBySlot(slot, 0.0f) + 1.0f);
             return;
         }
-        case StageSwitch::GateMode:
-            m_gateMode = (m_gateMode + 1) % kGateModes;
-            setParam(ps, GridParam::GateMode, (float)m_gateMode);
+        case StageSwitch::Automation:
+            m_automation.switchLive(!m_automation.liveIsOn());
             return;
         case StageSwitch::Quantise: onQuantModePadPress(ps); return;
         case StageSwitch::Input1: switchInputRoute(0, ps); return;
@@ -3118,6 +3204,7 @@ void ApcGrid::beginBaseUndo() {
     if (m_baseGestureHasUndo) return;
     for (auto& row : m_dialsBefore) for (DialBefore& d : row) d.known = false;
     m_playersBefore = {};
+    m_effectsBeforeBase.reset();
     m_moves.beginFreeing();
     m_baseGestureHasUndo = true;
 }
@@ -3140,6 +3227,12 @@ void ApcGrid::everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx
         }
     m_cloudFollows = false;
     keysAndInputsToBase(ps);
+    if (!m_automation.rests()) {
+        beginBaseUndo();
+        m_effectsBeforeBase = m_automation.takeEverything();
+        m_automation.tellEveryHost();
+        noteUndoable(UndoKind::DialsToBase);
+    }
     hushSynth();
     beginBackToBase();
     refreshUndoAvailable();
@@ -3408,7 +3501,7 @@ static int shuffleButtonIndex(int note) {
 }
 void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     interruptHolds(note);
-    if (m_shift && !m_gateModHeld && note == kApcBeatPadNotes[0]) {
+    if (m_shift && note == kApcBeatPadNotes[0]) {
         onTapTempo(currentPressMicros(), link);
         return;
     }
@@ -3419,23 +3512,16 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     }
     int i = shuffleButtonIndex(note);
     if (i < 0) return;
-    if (m_gateModHeld) {
-        m_gateMode = (m_gateMode == i + 1) ? 0 : i + 1;
-        setParam(ps, GridParam::GateMode, (float)m_gateMode);
-    } else {
-        m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
-        setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
-    }
+    m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
+    setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
 }
 void ApcGrid::onShuffleButtonRelease(int, ParamStore&) {
 }
-void ApcGrid::onGateModPress() {
+void ApcGrid::onAutomationPress(unsigned now_ms) {
     interruptHolds(-1);
-    m_gateModHeld = true;
+    m_automation.press(now_ms, !m_shift);
 }
-void ApcGrid::onGateModRelease() {
-    m_gateModHeld = false;
-}
+void ApcGrid::onAutomationRelease(unsigned now_ms) { m_automation.release(now_ms); }
 
 void ApcGrid::onInputPad(int input, bool down, ParamStore& ps) {
     if (input < 0 || input >= kApcInputRouteCount) return;
