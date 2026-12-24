@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['ci-test/**']
-    paths: ['tools/synth-audition/**', 'src/dsp/synth_sounds.h', '.github/workflows/audition.yml']
+    paths: ['tools/synth-audition/**', 'tools/patch-bench/**', 'src/dsp/synth_sounds.h', '.github/workflows/audition.yml']
 
 permissions:
   contents: read
@@ -75,3 +75,58 @@ jobs:
           path: out/audition/
           if-no-files-found: error
           retention-days: 14
+
+  patch-bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - name: Content keys
+        id: keys
+        run: node tools/ci/plan.cjs keys >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: surge
+        with:
+          path: .deps/surge
+          key: surge-src-${{ steps.keys.outputs.surge_source }}
+
+      - name: Fetch the Surge sources
+        if: steps.surge.outputs.cache-hit != 'true'
+        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-patch-bench-${{ github.sha }}
+          restore-keys: ccache-patch-bench-
+
+      - name: Build and play the example
+        timeout-minutes: 80
+        run: |
+          set -o pipefail
+          mkdir -p build out/patch-bench/example
+          : > build/loop_pre.cpp
+          : > build/loop_post.cpp
+          tools/ci-image/run.sh '
+            cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-static
+            cmake --build build --target patch_bench -j"$(nproc)"
+          ' > build/patch-bench.log 2>&1 || { tail -60 build/patch-bench.log; exit 1; }
+          strip -o out/patch-bench/patch_bench build/patch_bench
+          cp tools/patch-bench/example.txt out/patch-bench/
+          out/patch-bench/patch_bench --dials > out/patch-bench/dials.txt
+          out/patch-bench/patch_bench tools/patch-bench/example.txt out/patch-bench/example | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-bench-x86-64
+          path: out/patch-bench/
+          if-no-files-found: error
+          retention-days: 90
