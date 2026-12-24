@@ -10,7 +10,7 @@ case "$(uname -m)" in
 esac
 rm -rf "$OUT"
 mkdir -p "$OUT/base"
-git archive "$BASE" src/dsp | tar -x -C "$OUT/base"
+git archive "$BASE" src/dsp src/control | tar -x -C "$OUT/base"
 mkdir -p "$OUT/base/tools/efficiency"
 cp tools/efficiency/loops-bench.cpp "$OUT/base/tools/efficiency/"
 build() { g++ -O3 -fno-math-errno -fno-trapping-math $ARCH -std=c++17 -o "$2" "$1/tools/efficiency/loops-bench.cpp" "$1/src/dsp/loop_engine.cpp" "$1/src/dsp/sample_pool.cpp"; }
