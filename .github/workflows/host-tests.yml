@@ -15,7 +15,11 @@ concurrency:
 
 jobs:
   glibc:
-    name: host checks on glibc
+    name: host checks on glibc, share ${{ matrix.share }} of 2
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -48,7 +52,7 @@ jobs:
       - name: Configure, build and run the glibc checks
         env:
           CCACHE_MAXSIZE: 700M
-        run: tools/ci-image/run.sh 'sh test/host-tests/run.sh glibc'
+        run: tools/ci-image/run.sh 'sh test/host-tests/run.sh glibc -I ${{ matrix.share }},,2'
 
       - name: List every check that failed, was blocked or was skipped
         if: always()
@@ -58,7 +62,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: host-tests-glibc
+          name: host-tests-glibc-${{ matrix.share }}
           path: |
             build/host-tests/glibc/junit.xml
             build/host-tests/glibc/build.log
@@ -70,7 +74,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: host-tests-glibc-chain-renders
+          name: host-tests-glibc-chain-renders-${{ matrix.share }}
           path: |
             out/chain-render
             build/parity
@@ -78,7 +82,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save the compiler cache
-        if: always() && steps.ccache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci-test/'))
+        if: always() && matrix.share == 1 && steps.ccache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci-test/'))
         uses: actions/cache/save@v4
         with:
           path: |

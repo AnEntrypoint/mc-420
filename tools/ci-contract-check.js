@@ -94,9 +94,12 @@ function main() {
   results.push({ what: 'the DawDreamer reference runs on dsp/loop.dsp', detail: '', ok: checksText.includes('python3 test/phrase-anchor/verify_phase_anchor.py') && /dawdreamer-reference-\$\{\{ hashFiles\('dsp\/loop\.dsp'/.test(hostTests) });
   results.push({ what: 'host-tests is callable by the pipeline and by hand', detail: '', ok: /^\s+workflow_call:/m.test(hostTests) && /^\s+workflow_dispatch:/m.test(hostTests) });
   results.push({ what: 'host-tests runs on every push, with no path filter', detail: '', ok: !/^\s+paths:/m.test(hostTests) });
-  for (const lane of ['glibc', 'device', 'slow']) {
+  for (const lane of ['device', 'slow']) {
     results.push({ what: 'host-tests runs the ' + lane + ' lane', detail: '', ok: hostTests.includes("sh test/host-tests/run.sh " + lane + "'") });
   }
+  const shares = /^\s+share: \[([\d, ]+)\]$/m.exec(hostTests)?.[1].split(',').map(Number) ?? [];
+  const everyShare = shares.length > 0 && shares.every((share, at) => share === at + 1);
+  results.push({ what: 'host-tests runs the glibc lane, its shares together every check', detail: '', ok: everyShare && hostTests.includes("sh test/host-tests/run.sh glibc -I ${{ matrix.share }},," + shares.length + "'") });
   const strays = hostCheckWorkflows();
   results.push({ what: 'no push-triggered workflow outside host-tests runs host checks', detail: strays.join(', '), ok: strays.length === 0 });
   const failed = results.filter((r) => !r.ok);
