@@ -143,7 +143,7 @@ void itIsALinkLikeAnyOther(const std::string& dir) {
         at += 2 + n;
         packets++;
     }
-    check(whole && at == got.size() && messages == 40 && packets <= 2 + (sendsTo - sendsFrom) / (6 * 1250), "what we send leaves packed, one packet an interval");
+    check(whole && at == got.size() && messages == 40 && (int64_t)packets <= 2 + (sendsTo - sendsFrom) / (6 * 1250), "what we send leaves packed, one packet an interval");
 
     unlink(b.switchPath.c_str());
     b.serve();
