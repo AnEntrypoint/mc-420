@@ -678,6 +678,8 @@ fi
   aloop_check("Real pads, keys and dials through the grid, the sampler and the lights" "\"$<TARGET_FILE:play_grid>\"")
   aloop_cxx(moves_repeat "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/moves-repeat/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
   aloop_check("What a hand does to a loop repeats with it: levels, held pads, synth dials, flat settings, undo, clear, saved performances; global dials do not" "\"$<TARGET_FILE:moves_repeat>\"")
+  aloop_cxx(sound_shelf "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/sound-shelf/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
+  aloop_check("LIVE held chooses a sound from the grid, DRUM held a kit: a pad keeps what it was pressed as, a take runs on, undo brings the sound back" "\"$<TARGET_FILE:sound_shelf>\"")
   aloop_cxx(automation "${play_flags} -Wno-format-truncation -I src/control -I src/storage test/automation/test.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
   aloop_check("AUTOMATION on held loops, inputs and the live input: moves repeat, takes inherit, CLEAR ALL and undo carry everything" "\"$<TARGET_FILE:automation>\"")
   aloop_cxx(one_clock "${play_flags} -I src/control test/one-clock/test.cpp")

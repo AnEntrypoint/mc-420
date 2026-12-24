@@ -19,16 +19,29 @@ inline constexpr const char* kLoopValueNames[kLoopValues] = { "level", "filter",
 
 class LoopStrip {
 public:
-    LoopStrip() { for (int loop = 0; loop < kLoopsWithValues; loop++) for (int v = 0; v < kLoopValues; v++) set(loop, (LoopValue)v, kLoopValueRests[(size_t)v]); }
+    LoopStrip() {
+        for (auto& loop : m_now) for (int v = 0; v < kLoopValues; v++) loop[(size_t)v].store(kLoopValueRests[(size_t)v], std::memory_order_relaxed);
+    }
 
-    void set(int loop, LoopValue v, float now) { m_now[(size_t)loop][(size_t)v].store(now, std::memory_order_relaxed); }
+    void set(int loop, LoopValue v, float now) {
+        m_now[(size_t)loop][(size_t)v].store(now, std::memory_order_relaxed);
+        if (anyButTheLevelIsAway(loop)) m_away.fetch_or(1u << loop, std::memory_order_release);
+        else m_away.fetch_and(~(1u << loop), std::memory_order_release);
+    }
+    uint32_t loopsAwayFromRest() const { return m_away.load(std::memory_order_acquire); }
     float now(int loop, LoopValue v) const { return m_now[(size_t)loop][(size_t)v].load(std::memory_order_relaxed); }
 
     void audioPlays(LoopValue v) { m_heard.fetch_or(1u << (int)v, std::memory_order_release); }
     bool isHeard(LoopValue v) const { return m_heard.load(std::memory_order_acquire) >> (int)v & 1u; }
 
 private:
+    bool anyButTheLevelIsAway(int loop) const {
+        for (int v = (int)LoopValue::Level + 1; v < kLoopValues; v++) if (now(loop, (LoopValue)v) != kLoopValueRests[(size_t)v]) return true;
+        return false;
+    }
+
     std::array<std::array<std::atomic<float>, (size_t)kLoopValues>, (size_t)kLoopsWithValues> m_now;
+    std::atomic<uint32_t> m_away{ 0 };
     std::atomic<uint32_t> m_heard{ 1u << (int)LoopValue::Level };
 };
 

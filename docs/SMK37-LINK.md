@@ -24,7 +24,7 @@ State: 1 = the controls are the MC-420's, 8 = send BEAT. Other bits are ignored.
 | --- | --- |
 | 10 | notes 36 to 51 loops 1 to 16; 52 to 63 drums 1 to 12; 64 to 83 loop 1 to 20 is meant, held: with note 48 of channel 16 down before it, the dials 20 to 27 are its eight volume effects. It presses nothing, and stays meant until its own release |
 | 13 | keys, wheels, pedal |
-| 15 | CC 0 to 49: turn that number of the synth. CC 112 sound family, 113 sound, 114 kit. Note 1 next sound, note 2 sound as it came |
+| 15 | CC 0 to 49: turn that number of the synth. CC 112 sound family, 113 sound, 114 kit, each a step. CC 115 sound by its number (25 to 88), 116 kit by its number (7 to 22): a number that is not there yet does nothing. Note 1 next sound, note 2 sound as it came |
 | 16, notes | 95 REC, 81 stop or bring back, 94 undo, 91 clear all (held), 88 tap tempo, 93 save, 64 LIVE while down, 65 sample, 66 drum record, 98 resample, 82 to 86 repeats, 70 half, 71 double, 110 FX held, 109 KNOB BANK held, 105 and 106 synth pages held, 111 throw the running take away, held: 40 throw to reverb, 41 throw to delay, 42 freeze, 43 low cut, 44 sweep up, 45 gate in sixteenths, 46 tape stop, 47 cut: only echoes and reverb ring on, 48 AUTOMATION, 49 the whole loop: while it is down a turn sets the loop flat and takes that dial's move away, 113 to 122 load place 1 to 10, 123 every loop from the top on the next beat, 124 AUTOMATION tapped: the live input's volume effects on or off, 125 quantise, 126 and 127 input 1 and 2, 0 1 8 9 16 17 24 25 32 33 A1 to A10 |
 | 16, CC | 20 to 27 the fixed dials, 28 to 35 the station's, 36 to 55 level of loop 1 to 20, 56 tempo in 0.1 bpm while there is no loop. 102 to 105 low 7 bits of fader 1 to 4, then 70 to 73 the high 7: 70 synth level, 71 all loops, 72 drums, 73 synth length |
 
@@ -44,6 +44,7 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 15 UNDO | what (0 nothing, 1 loop erase, 2 clear all, 3 other, 4 take), loop | on a change |
 | 18 PLACES IN USE | ten saved performances, one bit each (2) | on a change |
 | 21 MODES | AUTOMATION on the live input (0 off, 1 on), switches (1 a loop may be any whole beat, 2 input 1 and 4 input 2 through the effects and into takes) | once, then on a change |
+| 23 CHOICE | number of the sound, number of the kit; 127 none of these | on a change, and none is taken for granted in a new session |
 | 1B NOT THERE | knobs of KNOB BANK held (2), of FX held (2), then the synth's numbers, 7 a byte | once |
 | 22 MOVES | which knobs have a move that repeats, one bit each (2): the knobs as VALUES 0 to 7 shows them; then the synth's numbers, 7 a byte | on a change. None runs in a new session until told, and none after the keyboard has sent REFRESH until told again; a knob that is touched, and muted or stopped loops, end it |
 | 13 VALUES | first slot, then values 0 to 127. 0 to 7 the knobs (while note 126 or 127 is down, 0 is that input's level, on either side), 8 slope, 9 all loops, 10 the loop touched last, 11 the drums | when a turn ends, or four times a second while it goes on |

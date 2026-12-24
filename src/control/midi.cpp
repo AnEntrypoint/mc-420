@@ -239,6 +239,8 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     v.save = t.save.running() ? 1 : t.save.state == PerformanceSave::Failed ? 2 : 0;
     v.savedPlaces = grid.savedPerformances();
     v.gateMode = grid.liveIsAutomated() ? 1 : 0;
+    v.sound = grid.chosenSound().there() ? (uint8_t)soundNumberOf(grid.chosenSound()) : KeyboardView::kNoneChosen;
+    v.kit = grid.chosenKit().there() ? (uint8_t)kitNumberOf(grid.chosenKit()) : KeyboardView::kNoneChosen;
     v.switches = (uint8_t)((grid.quantAllBeats() ? KeyboardView::kAnyWholeBeat : 0) | (grid.inputRecordable(0) ? KeyboardView::kInput1Processed : 0) | (grid.inputRecordable(1) ? KeyboardView::kInput2Processed : 0));
     for (int n = 0; n < KeyboardView::kLoops; n++) {
         KeyboardView::Loop& loop = v.loops[(size_t)n];

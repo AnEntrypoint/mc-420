@@ -7,6 +7,7 @@ uint8_t ApcLeds::gridColor(int row, int col, unsigned now_ms, const ApcGrid& gri
     static constexpr float kLooperLevelYellowThreshold = 1500.0f / 32768.0f;
     static constexpr float kLooperLevelRedThreshold = 8000.0f / 32768.0f;
     int looper = gridLooperIndex(row, col);
+    if (looper >= 0 && grid.shelfLight(row * kApcCols + col) != ApcGrid::ShelfLight::NotOfTheShelf) return shelfColor(grid.shelfLight(row * kApcCols + col));
     if (looper >= 0) {
         if (grid.looperFinishing(looper))   return beat < 0 ? kLedGreenBlink : beat % 2 == 0 ? kLedRed : kLedGreen;
         if (grid.looperRecording(looper))   return kLedRedBlink;

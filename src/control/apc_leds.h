@@ -295,6 +295,10 @@ private:
         return save.state == PerformanceSave::Failed ? saveFailedLight(now_ms) : (uint8_t)kLedRed;
     }
 
+    static uint8_t shelfColor(ApcGrid::ShelfLight light) {
+        return light == ApcGrid::ShelfLight::Chosen ? kLedGreen : light == ApcGrid::ShelfLight::There ? kLedYellow : kLedOff;
+    }
+
     static bool isBeatPadNote(int note) {
         for (int g = 0; g < 4; g++) if (note == kApcBeatPadNotes[g]) return true;
         return false;
@@ -320,6 +324,7 @@ private:
             if (g == 0 && clock.live) color = beatPadVelocity(clock);
             if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
             else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
+            if (const ApcGrid::ShelfLight shelf = grid.shelfLight(kApcBeatPadNotes[g]); shelf != ApcGrid::ShelfLight::NotOfTheShelf) color = shelfColor(shelf);
             sendCoalesced(kApcBeatPadNotes[g], color, write);
         }
     }

@@ -296,14 +296,20 @@ void aCrashBringsTheMovesBackWithTheLoops() {
 void aSendFollowsTheHand() {
     Player d;
     d.record(0, 2000);
+    check(loopStrip().loopsAwayFromRest() == 0u, "a fresh loop has nothing for the sound side to do");
     d.down(kApcLooperNote(0));
+    d.sweep(kLevel, 100, 60, 50);
+    check(loopStrip().loopsAwayFromRest() == 0u, "its level does not count");
     d.sweep(2, 0, 60, 300);
+    check(loopStrip().loopsAwayFromRest() == 1u, "a loop with a value of its own is marked");
     d.sweep(3, 0, 60, 300);
     d.up(kApcLooperNote(0));
     const float delay = d.grid->loopMoves().value(0, 2), reverb = d.grid->loopMoves().value(0, 3);
     d.wait(5000);
     check(delay > 0.3f && reverb > 0.3f && !d.grid->loopMoves().repeats(0, 2) && !d.grid->loopMoves().repeats(0, 3) && loopStrip().now(0, LoopValue::Delay) == delay && loopStrip().now(0, LoopValue::Reverb) == reverb,
           "a loop's DELAY and REVERB stay where the hand left them and never repeat");
+    d.tap(kApcBtnPlay);
+    check(loopStrip().loopsAwayFromRest() == 0u, "and CLEAR ALL takes the mark off");
 }
 
 void anyDialKeepsTheHeldLoop() {
