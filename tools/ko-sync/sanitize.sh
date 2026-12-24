@@ -12,7 +12,7 @@ esac
 SURGE=${ALOOP_SURGE_SOURCE:-$REPO/.surge-src}
 sh "$REPO/tools/surge/fetch-surge.sh" "$SURGE"
 mkdir -p "$BUILD"
-COMMON="-G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DALOOP_LTO=OFF -DALOOP_SURGE_SOURCE=$SURGE"
+COMMON="-G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DALOOP_LTO=OFF -DALOOP_SURGE_SOURCE=$SURGE"
 LINK="-fsanitize=$KIND"
 [ "$KIND" != thread ] || LINK="$LINK -Wl,--allow-multiple-definition"
 if grep -q "ALOOP_SANITIZER_OF_$TYPE" "$REPO/src/CMakeLists.txt"; then
