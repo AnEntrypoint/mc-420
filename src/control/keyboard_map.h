@@ -34,6 +34,9 @@ constexpr int kMapDials = 16;
 constexpr uint8_t kMapLoopLevelFirstCc = 36;
 constexpr int kMapLoops = 20;
 constexpr uint8_t kMapTempoCc = 56;
+constexpr uint8_t kMapWholeTempoLowBitsCc = 57;
+constexpr uint8_t kMapWholeTempoCc = 89;
+constexpr double kWholeTempoStepsPerBpm = 50.0;
 constexpr uint8_t kMapFaderFirstCc = 70;
 constexpr uint8_t kMapSynthLevelCc = 70;
 constexpr uint8_t kMapAllLoopsCc = 71;
@@ -67,7 +70,7 @@ inline MapRoute functionOnTheMap(const MidiMsg& raw, MidiMsg& out) {
     if (raw.type != kControlChange) return MapRoute::Nothing;
     if (within(raw.d1, kMapDialFirstCc, kMapDials)) out.d1 = (uint8_t)(kApcPlayedDialFineFirstCc + raw.d1 - kMapDialFirstCc);
     else if (raw.d1 == kMapAllLoopsCc) out.d1 = kApcAllLoopsVolumeCc;
-    else if (within(raw.d1, kMapLoopLevelFirstCc, kMapLoops) || raw.d1 == kMapTempoCc || raw.d1 == kMapSynthLevelCc || raw.d1 == kMapDrumsLevelCc || raw.d1 == kMapSynthLengthCc) out.channel = kMapChannel;
+    else if (within(raw.d1, kMapLoopLevelFirstCc, kMapLoops) || raw.d1 == kMapTempoCc || raw.d1 == kMapWholeTempoLowBitsCc || raw.d1 == kMapWholeTempoCc || raw.d1 == kMapSynthLevelCc || raw.d1 == kMapDrumsLevelCc || raw.d1 == kMapSynthLengthCc) out.channel = kMapChannel;
     else return MapRoute::Nothing;
     return MapRoute::Mapped;
 }

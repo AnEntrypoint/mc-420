@@ -3,6 +3,7 @@ const dgram = require('dgram');
 const fs = require('fs');
 const net = require('net');
 const { openPage } = require('./portal-page.cjs');
+const { pressTimes } = require('../press-times.cjs');
 
 const SHIFT = 0x62;
 const SYNTH_BUTTON = 69;
@@ -16,7 +17,7 @@ const LOOPS_IN_A_ROW = 4;
 const PADS_IN_A_ROW = 8;
 const loopPad = (loop) => FIRST_LOOP_PAD + Math.floor(loop / LOOPS_IN_A_ROW) * PADS_IN_A_ROW + loop % LOOPS_IN_A_ROW;
 const AUTOMATION_PAD = 7;
-const ERASE_HOLD_MS = 2300;
+const ERASE_HOLD_MS = pressTimes.kLoopEraseMs + 300;
 const LOOK_EVERY_MS = 50;
 const FRESH_FRAME_MS = 250;
 const ATTEMPTS = 5;

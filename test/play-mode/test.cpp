@@ -136,18 +136,19 @@ int main() {
     check(!c.dialsOnPage() && c.parametersLight(between) == PlayLight::Off, "a bank press takes the dials back");
 
     SecondTap pad;
-    check(pad.press(100) == TapTurn::First && pad.press(500) == TapTurn::Second && pad.press(900) == TapTurn::TakesTheSecondBack && pad.press(1300) == TapTurn::Second, "within 0.4 s the second press is the second, and the third is a first one again");
-    check(pad.press(1701) == TapTurn::First, "later it is a first one");
+    constexpr unsigned kSecond = SecondTap::kWithinMs;
+    check(pad.press(100) == TapTurn::First && pad.press(100 + kSecond) == TapTurn::Second && pad.press(100 + 2 * kSecond) == TapTurn::TakesTheSecondBack && pad.press(100 + 3 * kSecond) == TapTurn::Second, "inside its time the second press is the second, and the third is a first one again");
+    check(pad.press(101 + 4 * kSecond) == TapTurn::First, "later it is a first one");
     pad.forget();
-    check(pad.press(1800) == TapTurn::First, "a tap spoilt by something else counts for nothing");
+    check(pad.press(200 + 4 * kSecond) == TapTurn::First, "a tap spoilt by something else counts for nothing");
 
     DeliberateDoubleTap drums;
     drums.press(0);
-    drums.press(400);
-    check(!drums.due(800) && drums.due(801) && !drums.due(802), "two presses within 400 ms are a double tap, committed once 400 ms pass after the second");
-    drums.press(1000);
-    drums.press(1401);
-    check(!drums.due(3000), "401 ms apart they are not");
+    drums.press(kPlayDoubleTapMs);
+    check(!drums.due(2 * kPlayDoubleTapMs) && drums.due(2 * kPlayDoubleTapMs + 1) && !drums.due(2 * kPlayDoubleTapMs + 2), "two presses inside the window are a double tap, committed once the window passes after the second");
+    drums.press(2000);
+    drums.press(2001 + kPlayDoubleTapMs);
+    check(!drums.due(3500), "a millisecond further apart they are not");
     drums.press(4000);
     drums.forget();
     drums.press(4100);

@@ -11,6 +11,10 @@ on:
         description: regular expression over the check names to run
         type: string
         required: true
+      look:
+        description: a built program and its arguments, several separated by commas, whose words go into looked.txt
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -54,13 +58,24 @@ jobs:
           CHECKS: ${{ inputs.checks }}
         run: |
           printf '%s' "$CHECKS" > .host-tests/chosen
-          tools/ci-image/run.sh 'cd test && ctest --preset glibc -j "$(nproc)" -R "$(cat ../.host-tests/chosen)" --output-on-failure --no-tests=error' > chosen.log 2>&1 && passed=0 || passed=$?
-          grep -aE '^ *[0-9]+/[0-9]+ Test|FAIL|not ok|ERROR: |runtime error|tests passed|No tests' chosen.log | tail -200
+          tools/ci-image/run.sh 'cd test && ctest --preset glibc -j "$(nproc)" -R "$(cat ../.host-tests/chosen)" -V --no-tests=error' > chosen.log 2>&1 && passed=0 || passed=$?
+          grep -aE '^ *[0-9]+/[0-9]+ Test|FAIL|not ok|ERROR: |runtime error|tests passed|No tests|random player:|FIND|SHORTEST|planted for' chosen.log | tail -200
           exit "$passed"
+
+      - name: Look at what a program says
+        if: always() && inputs.look != ''
+        env:
+          LOOK: ${{ inputs.look }}
+        run: |
+          case "$LOOK" in *[!A-Za-z0-9_\ ,./-]*) echo "a program, its arguments and commas only"; exit 1;; esac
+          printf '%s\n' "$LOOK" | tr ',' '\n' | while read -r line; do echo "== $line"; tools/ci-image/run.sh "build/host-tests/glibc/$line" < /dev/null 2>&1 || true; done > looked.txt
+          head -c 60000 looked.txt
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: chosen-log
-          path: chosen.log
+          path: |
+            chosen.log
+            looked.txt
           retention-days: 3

@@ -418,7 +418,7 @@ void onlyTheMapsNumbersComeIn() {
     MidiMsg out;
     check(routeOnTheMap({ kNoteOn, kRawFunctionsChannel, kApcBtnStopAllNote, 127 }, out) == MapRoute::Mapped && out.d1 == kApcStopOrPlayNote && out.channel == kApcPadChannel, "stop also brings back");
     check(routeOnTheMap({ kControlChange, kRawFunctionsChannel, 21, 70 }, out) == MapRoute::Mapped && out.d1 == kApcPlayedDialFineFirstCc + 1, "a knob turns its fixed dial");
-    check(Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 74, 5 }) && !Replay::takes({ 0xBF, 57, 5 }), "a number without a job does nothing");
+    check(Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 74, 5 }) && !Replay::takes({ 0xBF, 58, 5 }) && Replay::takes({ 0xBF, 57, 5 }) && Replay::takes({ 0xBF, 89, 5 }), "a number without a job does nothing");
 }
 
 struct PlayedLoop {
