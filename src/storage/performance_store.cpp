@@ -631,7 +631,8 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
     if (kit["factory"].kind != JsonValue::Kind::String) return readKit(folder, m_sampleRate, bank, sound, &clips, m_coded);
     const int k = residentKitNamed(kit["factory"].str);
     const std::string& digest = kit["sha256"].str;
-    if (k < 0 || digest.size() != 64) return false;
+    const bool hex = digest.size() == 64 && std::all_of(digest.begin(), digest.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
+    if (k < 0 || !hex) return false;
     sound = soundFrom(kit["sound"], sound.envelopes);
     if ((m_kitsReady.load(std::memory_order_acquire) >> k & 1u)) {
         if (m_kitDigests[k] != digest) removeTree(factoryCopyFolder(k, digest));
