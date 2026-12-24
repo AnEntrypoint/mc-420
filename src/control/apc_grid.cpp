@@ -1447,8 +1447,17 @@ void ApcGrid::onSynthModulation(uint8_t data2) {
 }
 void ApcGrid::onTapTempo(int64_t pressMicros, LinkBridge* link) {
     interruptHolds(-1);
-    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp] || m_looperRecording[lp]) return;
-    const double bpm = m_tapTempo.tap(pressMicros);
+    if (noLoopHoldsTheTempo()) beatTheTempo(m_tapTempo.tap(pressMicros), link);
+}
+void ApcGrid::onWholeTempo(uint8_t high, LinkBridge* link) {
+    const double bpm = (double)(high << 7 | m_wholeTempoLowBits) / kWholeTempoStepsPerBpm;
+    if (noLoopHoldsTheTempo() && bpm >= TapTempo::kSlowestBpm && bpm <= TapTempo::kFastestBpm) beatTheTempo(bpm, link);
+}
+bool ApcGrid::noLoopHoldsTheTempo() const {
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp] || m_looperRecording[lp]) return false;
+    return true;
+}
+void ApcGrid::beatTheTempo(double bpm, LinkBridge* link) {
     if (bpm <= 0.0 || !link) return;
     m_tappedBpm = bpm;
     link->imposeTempo(bpm);
@@ -3857,8 +3866,8 @@ void ApcGrid::onAutomationHeld(bool down, unsigned now_ms) {
     m_automation.press(now_ms, false);
 }
 void ApcGrid::onLoopMeant(int looper, bool down) {
-    if (!down) m_automation.letGo(looper);
-    else if (m_automation.isDown()) m_automation.hold(looper);
+    if (down) m_automation.mean(looper);
+    else m_automation.letGo(looper);
 }
 
 void ApcGrid::onInputPad(int input, bool down, ParamStore& ps) {
