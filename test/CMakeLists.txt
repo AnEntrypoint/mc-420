@@ -369,14 +369,21 @@ test -n "$b" && test -n "$a"
 echo "factory kits: $b chunks with float clips, $a with int16 clips"
 test $((a * 100)) -le $((b * 55))
 ]==] ENV ${clip_sources} LABELS counts)
-  aloop_cxx(kit_strokes "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-strokes/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
-  aloop_check("A layered kit sounds soft, middle and firm recordings by strength, never one twice running, with the level following smoothly" "\"$<TARGET_FILE:kit_strokes>\" \"$T\"")
-  aloop_check("Layered kits with the same hits, one kind for two, a wrong level, no strokes or no choke must fail" [==[
-for fault in same-hits one-kind wrong-level no-strokes no-choke; do
-  ! KIT_STROKES_FAULT=$fault "$<TARGET_FILE:kit_strokes>" "$T" || { echo "planted fault $fault was not caught"; exit 1; }
+  add_library(coded_drum_machine OBJECT ${ALOOP_REPO}/src/dsp/coded_drum_machine.c)
+  target_compile_options(coded_drum_machine PRIVATE -O2 -Wall -Wextra -Wno-unused-function)
+  set(coded_kit_sources "src/dsp/coded_kits.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
+  aloop_cxx(coded_kits "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src -I src/dsp test/coded-kits/test.cpp ${coded_kit_sources}" coded_drum_machine)
+  aloop_check("A kit played from code answers every drum to strength, never repeats a hit, adds under 32 frames to a strike, chokes, gives way to a recording and comes back from a save" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+"$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS"
+]==] LOCK usb-tmpfs SERIAL)
+  aloop_check("A kit played from code with one strength, the same hit twice, a late strike, no choke, a kick without its drive or a save that forgets the code must fail" [==[
+grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
+for fault in one-strength same-hits late no-choke lost-on-save no-drive; do
+  ! CODED_KITS_FAULT=$fault "$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS" || { echo "planted fault $fault was not caught"; exit 1; }
 done
-]==])
-  aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src tools/by-ear/kit-bar.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
+]==] LOCK usb-tmpfs SERIAL)
+  aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src -I src/dsp tools/by-ear/kit-bar.cpp ${coded_kit_sources}" coded_drum_machine)
   aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
 

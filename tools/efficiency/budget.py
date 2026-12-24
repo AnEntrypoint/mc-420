@@ -13,6 +13,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
+DRUM_MACHINE_SOURCE = 'src/dsp/coded_drum_machine.c'
 STAGE_BLOCKS = 750
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls', 'turning')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
@@ -71,6 +72,13 @@ def compile_database(out):
     return os.path.join(cmake, 'compile_commands.json')
 
 
+def compiled_drum_machine(database, bin_dir):
+    words = compile_entry(database, DRUM_MACHINE_SOURCE)
+    built = os.path.join(bin_dir, 'coded_drum_machine.o')
+    run([words[0]] + target_flags(words, DRUM_MACHINE_SOURCE) + ['-c', DRUM_MACHINE_SOURCE, '-o', built])
+    return built
+
+
 def build_harnesses(out):
     database = compile_database(out)
     words = compile_entry(database, TARGET_SOURCE)
@@ -83,6 +91,7 @@ def build_harnesses(out):
         'stages': ['-I', 'src/dsp', 'tools/efficiency/stages-bench.cpp'],
         'loops': ['tools/efficiency/loops-bench.cpp', 'src/dsp/loop_engine.cpp', 'src/dsp/sample_pool.cpp'],
         'sampler': ['-I', 'src', 'tools/efficiency/sampler-bench.cpp', 'src/dsp/sample_pool.cpp'],
+        'sampler-coded': ['-DSAMPLER_BENCH_CODED', '-I', 'src', 'tools/efficiency/sampler-bench.cpp', 'src/dsp/sample_pool.cpp', 'src/dsp/coded_kits.cpp', compiled_drum_machine(database, bin_dir)],
     }
     commands = {name: [compiler] + flags + sources + ['-o', os.path.join(bin_dir, name)] for name, sources in harnesses.items()}
     commands['stepped-clock'] = ['gcc', '-O2', '-shared', '-fPIC', '-o', os.path.join(bin_dir, 'stepped-clock.so'), 'tools/efficiency/stepped-clock.c']
@@ -262,9 +271,9 @@ def count_jobs(inputs, bin_dir):
             name = '%s/%s' % (stage, scenario)
             command = [os.path.join(bin_dir, 'stages'), stage, scenario, str(STAGE_BLOCKS)]
             jobs.append((name, lambda out, s=name, c=command: collected(out, s, STAGE_BLOCKS, c)))
-    for scene in ('drums', 'keys', 'grains'):
+    for scene in ('drums', 'coded', 'keys', 'grains'):
         name = 'sampler/' + scene
-        command = [os.path.join(bin_dir, 'sampler'), scene, str(SAMPLER_BLOCKS)]
+        command = [os.path.join(bin_dir, 'sampler-coded' if scene == 'coded' else 'sampler'), scene, str(SAMPLER_BLOCKS)]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
     for scene in ('steady', 'shuffle', 'busy', 'top', 'shaped', 'shaping', 'own', 'own-moving', 'everything'):

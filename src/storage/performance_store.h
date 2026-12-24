@@ -97,22 +97,14 @@ private:
     std::map<std::string, const Sampler::Clip*> m_read;
 };
 
-class StrokeShelf {
-public:
-    const Strokes* read(const std::string& folder, const JsonValue& entry, int sampleRate);
-
-private:
-    std::map<std::string, Strokes> m_kept;
-};
-
-bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr, StrokeShelf* strokes = nullptr);
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr, CodedRenderer* coded = nullptr);
 std::string bankDigest(const Sampler::Bank& bank);
 std::vector<SavedPerformance> listPerformances(const std::string& mountPoint);
 int buttonForNewPerformance(const std::vector<SavedPerformance>& saved);
 
 class PerformanceStore {
 public:
-    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {});
+    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {}, CodedRenderer* coded = nullptr);
     ~PerformanceStore();
 
     bool save(const PerformanceControls& controls);
@@ -189,7 +181,6 @@ private:
     struct ClipPlan {
         std::map<ClipIdentity, std::string> names;
         std::vector<std::pair<const Sampler::Clip*, std::string>> files;
-        std::map<const Strokes*, std::string> strokes;
         int factoryOfLive = -1;
         int factoryOfState[kPerformanceButtons] = {};
         uint32_t factoryCopiesMissing = 0;
@@ -197,7 +188,6 @@ private:
 
         void name(const Sampler::Clip& clip, const std::string& wanted);
         std::string nameOf(const Sampler::Clip& clip) const;
-        std::string strokesOf(const Sampler::Clip& clip) const;
     };
 
     static ClipIdentity identityOf(const Sampler::Clip& clip);
@@ -237,6 +227,7 @@ private:
     bool readPattern(const std::string& folder, int pattern);
     std::string manifestHead(long order, int button) const;
 
+    CodedRenderer* m_coded;
     std::string m_mountPoint;
     int m_sampleRate;
     std::unique_ptr<Snapshot> m_snapshot;
@@ -251,7 +242,6 @@ private:
     bool m_kitsWanted = false;
     int64_t m_kitDelayFrames = 0;
     ClipPlan m_plan;
-    StrokeShelf m_strokes;
     std::vector<SavedPerformance> m_saved;
     std::atomic<uint32_t> m_savedButtons{0};
     std::atomic<PerformanceLoad> m_load{PerformanceLoad::Idle};
