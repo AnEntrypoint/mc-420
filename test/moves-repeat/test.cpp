@@ -1,4 +1,10 @@
 #include "../automation/desk.h"
+#include "../../src/dsp/loop_journal.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <thread>
 
 namespace {
 constexpr int kLevel = 0;
@@ -215,20 +221,110 @@ void aSavedPerformanceSoundsTheSame() {
     d.up(kApcLooperNote(0));
     d.up(kAutomationPad);
     d.wait(4500);
-    std::vector<StoredLane> saved, read;
-    for (int lp = 0; lp < kLooperCount; lp++) d.grid->storeLoopLanes(lp, saved);
-    check(saved.size() == 3 && lanesFrom(lanesJson(saved), kLooperCount, read) && read == saved, "moves and flat settings are written and read to the last bit");
+    const StoredMoves saved = d.grid->storedMoves();
+    StoredMoves read;
+    check(saved.lanes.size() == 3 && saved.synthDials.empty() && movesFrom(movesJson(saved), kLooperCount, read) && read == saved, "moves and flat settings are written and read to the last bit");
     const auto gate = d.aPass(0, kGate, 0), level = d.levels(3);
 
     Player e;
     e.record(0, 2000);
     e.record(3, 4000);
-    e.grid->bringLoopLanes(read, e.ps);
+    e.grid->bringLoopLanes(read.lanes, e.ps);
     e.wait(50);
     check(e.heard(0, kPump) == 0.4f && apart(e.aPass(0, kGate, 0), gate) < 0.05f && apart(e.levels(3), level) < 0.05f && span(level) > 0.3f, "loaded, every loop has its own back");
-    std::vector<StoredLane> none;
-    check(lanesFrom("{}", kLooperCount, none) && none.empty() && !lanesFrom("{\"moves\": [{\"looper\": 99}]}", kLooperCount, none) && !lanesFrom("{\"moves\": [{\"looper\": 1, \"value_and_count\": [0.5, 999999]}]}", kLooperCount, none),
+    StoredMoves none;
+    check(movesFrom("{}", kLooperCount, none) && none.empty() && !movesFrom("{\"moves\": [{\"looper\": 99}]}", kLooperCount, none) && !movesFrom("{\"moves\": [{\"looper\": 1, \"value_and_count\": [0.5, 999999]}]}", kLooperCount, none),
           "a file without moves is fine, a broken one is refused");
+}
+
+void aCrashBringsTheMovesBackWithTheLoops() {
+    const std::string pool = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : "/tmp") + "/moves-repeat-" + std::to_string(getpid());
+    const std::string kept = pool + "-moves";
+    setenv("ALOOP_SHARED_POOL", pool.c_str(), 1);
+    const auto fileComes = [&] {
+        for (int i = 0; i < 500 && access(kept.c_str(), F_OK) != 0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return access(kept.c_str(), F_OK) == 0;
+    };
+    std::vector<float> level, gate, cutoff;
+    float loopLength = 0.0f, beats = 0.0f, elsewhere = 0.0f, send = 0.0f;
+    {
+        Player d;
+        d.wait(1000);
+        check(!std::filesystem::exists(kept), "without a loop nothing is written");
+        d.record(0, 2000);
+        d.engageSynth();
+        d.sweep(1, 60, 90, 100);
+        d.sweep(kSynthCutoffDial, 100, 40, 200);
+        d.down(kApcLooperNote(0));
+        d.sweep(kLevel, 100, 40, 300);
+        d.sweep(2, 0, 60, 50);
+        d.up(kApcLooperNote(0));
+        d.down(kAutomationPad);
+        d.down(kApcLooperNote(0));
+        d.ride(kGate, 0.1f, 0.8f, 300);
+        d.up(kApcLooperNote(0));
+        d.up(kAutomationPad);
+        d.wait(3000);
+        level = d.levels(0);
+        gate = d.aPass(0, kGate, 0);
+        cutoff = d.cutoffs(0);
+        elsewhere = d.synth.dial(0, 1);
+        loopLength = d.wrapLen[0];
+        beats = d.ps.get("cmd/recorded_beats");
+        send = d.grid->loopMoves().value(0, 2);
+        check(fileComes(), "the moves lie beside the shared pool");
+    }
+    RestoredLoops& back = restoredLoops();
+    back.loops.store(1u);
+    back.playing.store(1u);
+    back.masterLen.store((long)loopLength);
+    back.generation.fetch_add(1u);
+    Player e;
+    e.wrapLen[0] = loopLength;
+    e.ps.publishBySlot(e.ps.getSlot("cmd/master_len"), loopLength);
+    e.ps.publishBySlot(e.ps.getSlot("cmd/recorded_beats"), beats);
+    e.wait(50);
+    check(e.grid->looperPlaying(0) && span(level) > 0.3f && apart(e.levels(0), level) < 0.05f && span(gate) > 0.3f && apart(e.aPass(0, kGate, 0), gate) < 0.05f,
+          "after a crash the loop has its level move and its volume effect back");
+    check(span(cutoff) > 0.3f && apart(e.cutoffs(0), cutoff) < 0.05f && std::fabs(e.synth.dial(0, 1) - elsewhere) < 1e-6f, "and the synth its move, on the sound it was made with");
+    check(send > 0.3f && e.grid->loopMoves().value(0, 2) == send, "and a send stands where the hand left it");
+    unlink(kept.c_str());
+    back.loops.store(0u);
+    unsetenv("ALOOP_SHARED_POOL");
+}
+
+void aSendFollowsTheHand() {
+    Player d;
+    d.record(0, 2000);
+    d.down(kApcLooperNote(0));
+    d.sweep(2, 0, 60, 300);
+    d.sweep(3, 0, 60, 300);
+    d.up(kApcLooperNote(0));
+    const float delay = d.grid->loopMoves().value(0, 2), reverb = d.grid->loopMoves().value(0, 3);
+    d.wait(5000);
+    check(delay > 0.3f && reverb > 0.3f && !d.grid->loopMoves().repeats(0, 2) && !d.grid->loopMoves().repeats(0, 3) && loopStrip().now(0, LoopValue::Delay) == delay && loopStrip().now(0, LoopValue::Reverb) == reverb,
+          "a loop's DELAY and REVERB stay where the hand left them and never repeat");
+}
+
+void anyDialKeepsTheHeldLoop() {
+    Player d;
+    d.record(0, 2000);
+    d.sweep(6, 20, 40, 200);
+    d.down(kApcLooperNote(0));
+    d.sweep(6, 41, 50, 100);
+    d.wait(1500);
+    check(!d.grid->eraseIsNear(0), "nothing blinks");
+    d.wait(2000);
+    d.up(kApcLooperNote(0));
+    check(d.grid->looperHasContent(0), "a dial that moves while the pad is held, whatever it turns, switches the erase off for that hold");
+    d.wait(500);
+    d.down(kApcLooperNote(0));
+    d.wait(1500);
+    check(d.grid->eraseIsNear(0), "the next hold blinks");
+    d.send(kControlChange, 52, 80);
+    d.wait(50);
+    check(!d.grid->eraseIsNear(0), "until the pitch knob moves");
+    d.up(kApcLooperNote(0));
 }
 
 void aNewLoopIsAsAfterPowerOn() {
@@ -256,12 +352,12 @@ void aNewLoopIsAsAfterPowerOn() {
     d.wait(2500);
     int repeating = 0;
     for (int v = 0; v < kLoopValues; v++) repeating += d.grid->loopMoves().repeats(4, v) ? 1 : 0;
-    check(repeating == kLoopValues, "each of a held loop's eight repeats once the sound side has it");
+    check(repeating == kLoopValues - 2, "each of a held loop's eight but the two sends repeats once the sound side has it");
     const auto before = everything(d);
     d.tap(kApcBtnPlay);
     d.undo();
     const auto after = everything(d);
-    check(before.size() == after.size() && d.grid->loopMoves().repeats(0, 3) && d.grid->loopMoves().repeats(4, 7), "CLEAR ALL and its undo bring them all back");
+    check(before.size() == after.size() && d.grid->loopMoves().repeats(0, 1) && d.grid->loopMoves().repeats(4, 7), "CLEAR ALL and its undo bring them all back");
     d.tap(kApcBtnPlay);
     d.record(4, 2000);
     check(everything(d) == wanted, "after CLEAR ALL a new loop is bit for bit as after power-on, in every value there is");
@@ -287,6 +383,9 @@ int main() {
     aSynthMoveGoesWithItsLoop();
     aSavedPerformanceSoundsTheSame();
     aNewLoopIsAsAfterPowerOn();
+    aSendFollowsTheHand();
+    anyDialKeepsTheHeldLoop();
+    aCrashBringsTheMovesBackWithTheLoops();
     std::printf("%s\n", failures ? "moves-repeat: FAILED" : "moves-repeat: ALL PASSED");
     return failures ? 1 : 0;
 }

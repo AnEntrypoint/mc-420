@@ -50,6 +50,7 @@ public:
         m_lanes.fill(m_resting);
     }
     const HostLanes& resting() const { return m_resting; }
+    uint32_t changes() const { return m_changes; }
 
     void loopStandsAt(int loop, double place, double beats, int64_t atMicros) {
         Stand& s = m_loops[(size_t)loop];
@@ -76,6 +77,7 @@ public:
         Lane& l = lane(host, v);
         l = Lane{};
         l.value = now;
+        m_changes++;
     }
 
     void standsAt(int host, int v, float heard) { if (lane(host, v).cells.empty()) lane(host, v).value = heard; }
@@ -87,6 +89,7 @@ public:
 
     void turned(int host, int v, float now, int clock, int64_t atMicros, float under = 1.0f) {
         if (!loopIsKnown(clock)) { flat(host, v, now, atMicros); return; }
+        m_changes++;
         Lane& l = lane(host, v);
         const Stand& s = m_loops[(size_t)clock];
         const bool begins = !l.writes || l.clock != clock;
@@ -119,7 +122,10 @@ public:
                 Lane& l = lane(host, v);
                 if (l.cells.empty() || !loopIsKnown(l.clock)) continue;
                 const double place = placeAt(m_loops[(size_t)l.clock], nowMicros);
-                if (l.writes) write(l, cellOf(l, place), nowMicros - l.lastTurnMicros >= kHandRestsAfterMicros);
+                if (l.writes) {
+                    write(l, cellOf(l, place), nowMicros - l.lastTurnMicros >= kHandRestsAfterMicros);
+                    m_changes++;
+                }
                 if (l.writes || l.cells.empty()) continue;
                 const float now = valueAt(l, place);
                 if (std::fabs(now - l.value) < kSameValue) continue;
@@ -135,6 +141,7 @@ public:
         l.clock = clock;
         if (!l.cells.empty()) l.value = l.cells.front();
         settle(l);
+        m_changes++;
     }
 
     std::vector<Loose> letGoOfClock(int loop) {
@@ -148,10 +155,12 @@ public:
                 loose.push_back(Loose{ host, v, std::move(l) });
                 l = Lane{};
                 l.value = stays;
+                m_changes++;
             }
         return loose;
     }
     void takeUp(const std::vector<Loose>& loose) {
+        m_changes++;
         for (const Loose& back : loose) if (lane(back.host, back.v).cells.empty()) lane(back.host, back.v) = back.lane;
     }
 
@@ -162,14 +171,20 @@ public:
         l.under = stored.under;
         l.cells = stored.cells;
         l.clock = clock;
+        m_changes++;
     }
 
     HostLanes takeHost(int host) {
+        m_changes++;
         for (Lane& l : m_lanes[(size_t)host]) if (l.writes) settle(l);
         return std::exchange(m_lanes[(size_t)host], m_resting);
     }
-    void giveHost(int host, const HostLanes& lanes) { m_lanes[(size_t)host] = lanes; }
+    void giveHost(int host, const HostLanes& lanes) {
+        m_changes++;
+        m_lanes[(size_t)host] = lanes;
+    }
     AllLanes takeAll() {
+        m_changes++;
         forgetUndo();
         for (HostLanes& host : m_lanes) for (Lane& l : host) if (l.writes) settle(l);
         const AllLanes was = m_lanes;
@@ -177,6 +192,7 @@ public:
         return was;
     }
     void giveAll(const AllLanes& lanes) {
+        m_changes++;
         forgetUndo();
         m_lanes = lanes;
     }
@@ -193,6 +209,7 @@ public:
     bool canUndo() const { return !m_undo.empty(); }
     template <class Apply>
     void undo(Apply&& apply) {
+        m_changes++;
         for (Loose& b : m_undo) {
             Lane& l = lane(b.host, b.v) = std::move(b.lane);
             apply(b.host, b.v, l.value);
@@ -283,6 +300,7 @@ private:
     std::array<Stand, (size_t)Loops> m_loops;
     std::vector<Loose> m_undo;
     int64_t m_gestureMicros = 0;
+    uint32_t m_changes = 0;
     bool m_undoIsNew = false;
 };
 

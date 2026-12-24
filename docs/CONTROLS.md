@@ -20,7 +20,7 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 - **ARM and FINISH fire on press**, not release — both are instants that must
   land precisely.
 - **A press on a loop with content mutes or unmutes it on the press.**
-- **Long-hold erases** a looper's content after 2 s (the pad blinks for the second one), and only when the press
+- **Long-hold erases** a looper's content after 2 s (the pad blinks for the second one), only while no dial moves, and only when the press
   was a plain mute press: never after an ARM or FINISH press. Any other
   control press (grid pads, arrangement buttons, SHIFT, 65, 66, the FX banks,
   REC, PLAY), letting go of the pad, or the controller going away cancels it;
@@ -522,7 +522,7 @@ AUTOMATION is pad 7 (bottom right). Eight dials, each one effect from nothing to
 - A turn repeats with the loop, over exactly its length, from where the hand began. After the hand rests, its last value holds until that place comes round. The live input and the inputs follow the newest playing loop; with no loop a turn only sets.
 - With SHIFT held a turn sets the whole loop to one value and takes that dial's move away. Press SHIFT after the pads. SHIFT + PLAY brings the move back. QUANT held does the same as SHIFT.
 - A take made under live effects is recorded without them and gets the same effects and moves as its own, at the same places. What was turned on an input's pad alone is not passed on.
-- CLEAR ALL, erasing a loop, undo and a saved performance carry what a loop has. The live input's own is not saved.
+- CLEAR ALL, erasing a loop, undo and a saved performance carry what a loop has. After a crash it comes back with the loops. The live input's own is not kept.
 
 ## Bluetooth keyboards (Raspberry Pi boards)
 
