@@ -64,15 +64,23 @@ done
 ]==] LABELS counts)
   endif()
 
-  set(groove_levels O3 "-O3 -fno-math-errno -fno-trapping-math")
+  set(swing_levels O3 "-O3 -fno-math-errno -fno-trapping-math")
   if(ALOOP_ARM)
-    set(groove_levels O2_a76 "-O2 -march=armv8-a -mtune=cortex-a76" O2_a53 "-O2 -march=armv8-a -mtune=cortex-a53" O3_a53 "-O3 -fno-math-errno -fno-trapping-math -mtune=cortex-a53")
+    set(swing_levels O2_a76 "-O2 -march=armv8-a -mtune=cortex-a76" O2_a53 "-O2 -march=armv8-a -mtune=cortex-a53" O3_a53 "-O3 -fno-math-errno -fno-trapping-math -mtune=cortex-a53")
   endif()
-  while(groove_levels)
-    list(POP_FRONT groove_levels suffix level)
-    aloop_cxx(groove_gate_${suffix} "-std=c++17 -Wall -Wextra -Werror ${level} test/groove-gate/test.cpp")
-    aloop_check("Gate gain against the per-sample exp and cos loop at every mode, 60 to 200 bpm, every swing, blocks of 32 to 256 (largest difference in dBFS, bound 1e-6), loop phase bit for bit, and continuity against the shape shipped before [${level}]" "\"$<TARGET_FILE:groove_gate_${suffix}>\"")
+  while(swing_levels)
+    list(POP_FRONT swing_levels suffix level)
+    aloop_cxx(swing_phase_${suffix} "-std=c++17 -Wall -Wextra -Werror ${level} test/swing-phase/test.cpp")
+    aloop_check("The loop phase with swing, written in runs, against the per-sample loop, 60 to 200 bpm, every swing, blocks of 32 to 256, bit for bit [${level}]" "\"$<TARGET_FILE:swing_phase_${suffix}>\"")
   endwhile()
+  aloop_check("A held value let go over 120 ms in steps of 5 ms: no click and no cut tail in the input levels, the filters, PITCH, the DUB gate and the throws" [==[
+mkdir -p build/held-values
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -I src/dsp -I effects/home/faust -o build/held-values/test test/held-values/test.cpp
+build/held-values/test
+]==])
+  aloop_check("The eight volume effects: untouched at rest, no click, never louder, locked to the place, and a take sounds as it was heard live" "sh test/volume-effects/run.sh")
+  aloop_cxx(volume_effects_together "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -I src/control -I src/storage test/volume-effects/together.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp src/dsp/loop_engine.cpp")
+  aloop_check("The volume effects through the real pads, the looper desk and the loop engine: a loop under AUTOMATION, a take under live effects is shaped once, PLAY clears without a click" "\"$<TARGET_FILE:volume_effects_together>\"")
 
   aloop_area(chain)
   aloop_check("generate faust cpp" [==[
@@ -766,11 +774,6 @@ endif()
 
 if(ALOOP_TEST_LANE STREQUAL "slow")
   aloop_check("FEEDBACK at 110 % for five minutes stays in level at every tempo and TIME, with SHIMMER, SCATTER and tape stop on top" "sh test/runaway/run.sh" TIMEOUT 1500)
-  aloop_area(kernels)
-  if(ALOOP_ARM)
-    aloop_check("Instructions per 64-frame block, per-sample exp and cos against the base commit and this tree (callgrind)" "sh test/groove-gate/ab.sh \"$ALOOP_GROOVE_BASE\" 64 12000" LABELS counts TIMEOUT 1500)
-  endif()
-
   aloop_area(link)
   aloop_check("The bridge builds warning-free against Link and wakes, publishes and applies through it" "sh test/link-bridge/real-link.sh \"${FETCHCONTENT_BASE_DIR}/abletonlink-src\"")
 

@@ -2,6 +2,7 @@
 #define ALOOP_LOOP_ENGINE_H
 
 #include "sample_pool.h"
+#include "volume_shaper.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@ public:
     static constexpr int kMaxBlock = 4096;
     static constexpr int kGatherTaps = 4 * kSteadyBlock;
     static constexpr int kArmLeadSamples = 4096;
+    static constexpr double kBeatsOfALoopWithoutAGrid = 4.0;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -30,6 +32,7 @@ public:
         float sidechainEnv;
         float recordedBeats;
         float foldNow;
+        const VolumeEffects* effects = nullptr;
     };
 
     struct Looper {
@@ -174,6 +177,11 @@ private:
     void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
+    uint32_t loopsWithEffects(const VolumeEffects& effects) const;
+    void sleepWithItsEffects(int looper);
+    bool beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped);
+    void finishAside(Looper& L, int looper, int n, const Inputs& in, float* solo, float* loopSum);
+    void applyVolumeEffects(const Looper& L, int looper, const Inputs& in, float* solo, int n);
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     [[gnu::always_inline]] inline bool runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
     bool runPlayingLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
@@ -188,7 +196,16 @@ private:
     void keepPreRoll(const float* in, int n);
     float preRollBefore(int samplesBack) const;
 
+    static_assert(kLoopers == kVolumeEffectLoops);
     Looper m_loopers[kLoopers];
+    VolumeShaper m_shapers[kLoopers];
+    EffectSpan m_effectSpan[kLoopers] = {};
+    uint32_t m_awakeShapers = 0;
+    bool m_asideFades = false;
+    bool m_asideShaped = false;
+    bool m_heardBefore = false;
+    double m_placeBefore = 0.0;
+    float m_shapeGain[kMaxBlock] = {};
     double m_masterPhasePrev = 0.0;
     float m_effSpeed = 1.0f;
     float m_manualSpeed = 1.0f;

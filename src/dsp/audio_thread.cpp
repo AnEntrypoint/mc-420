@@ -17,7 +17,8 @@
 #include "capture_route.h"
 #include "input_level.h"
 #include "output_mix.h"
-#include "groove_gate.h"
+#include "live_volume.h"
+#include "swing_phase.h"
 #include "duplex_servo.h"
 #include "round_trip_hold.h"
 #include "playback_pacing.h"
@@ -255,7 +256,6 @@ static constexpr GrooveSwing kGrooveSwings[5] = {
 
 static constexpr double kGrooveSwingMaxSeconds = 0.040;
 
-static constexpr double kGrooveGatePeriodBeats[5] = { 1.0, 1.0, 0.5, 1.0, 1.0 };
 
 static bool diagRateAllow(timespec& lastTs, bool& haveLast, double minIntervalS = 1.0) {
     timespec nowTs; clock_gettime(CLOCK_MONOTONIC, &nowTs);
@@ -789,7 +789,12 @@ static void* worker(void*) {
     std::vector<float> loopHarmonyWetBuf((size_t)N, 0.0f);
     std::vector<float> masterInBuf((size_t)N, 0.0f);
     std::vector<float> loopSumPreBuf((size_t)N, 0.0f);
-    std::vector<float> grooveGateBuf((size_t)N, 1.0f);
+    aloop::VolumeEffects& volumeEffects = aloop::volumeEffects();
+    aloop::LiveVolume liveVolume(N);
+    double freeBeatAtTheTake = 0.0;
+    double phaseBefore = 0.0;
+    bool firstTakeBegins = false;
+    volumeEffects.audioPlaysThem();
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> audGainBlock((size_t)N, 0.0f);
     std::vector<float> masterBlock((size_t)N, 0.0f);
@@ -843,7 +848,6 @@ static void* worker(void*) {
     const int recordedBpmSlot = slotNamed("cmd/recorded_bpm");
     const int recordedBeatsSlot = slotNamed("cmd/recorded_beats");
     const int shuffleModeSlot = slotNamed("fx/shuffle/mode");
-    const int gateModeSlot = slotNamed("fx/gate/mode");
     const int sustainSlot = slotNamed("cmd/sustain");
     const int sustainLatchSlot = slotNamed("cmd/sustain_latch");
     const int fxBankSlot = slotNamed("cmd/fx_bank");
@@ -1502,6 +1506,7 @@ static void* worker(void*) {
             }
             {
                 audioSampleCount += N;
+                firstTakeBegins = false;
                 g_telem.audioSampleCount = (uint64_t)audioSampleCount;
                 g_telem.writeIdxMicros = recordEndOfComputedBlockMicros;
                 g_telem.armLeadSamples = armLeads.last();
@@ -1512,6 +1517,7 @@ static void* worker(void*) {
                     g_telem.looperRec[lp]      = tz.rec      && *tz.rec > 0.5f;
                     const bool recNow = g_telem.looperRec[lp];
                     if (recNow && !recWasOnLooper[lp]) {
+                        firstTakeBegins = true;
                         armSampleOfLooper[lp] = audioSampleCount - armLeads.pendingLead(lp);
                     }
                     if (!recNow && recWasOnLooper[lp]) {
@@ -1603,14 +1609,9 @@ static void* worker(void*) {
                 static double grooveFreeBeatPos = 0.0;
                 int shuffleModeNow = shuffleModeSlot >= 0 && g_params
                     ? (int)g_params->getBySlot(shuffleModeSlot) : 0;
-                int gateModeNow = gateModeSlot >= 0 && g_params
-                    ? (int)g_params->getBySlot(gateModeSlot) : 0;
                 if (shuffleModeNow < 0) shuffleModeNow = 0;
                 if (shuffleModeNow > 4) shuffleModeNow = 4;
-                if (gateModeNow < 0) gateModeNow = 0;
-                if (gateModeNow > 4) gateModeNow = 4;
                 g_telem.shuffleMode = shuffleModeNow;
-                g_telem.gateMode = gateModeNow;
 
                 float masterLen = masterLenVal;
                 float recordedBeatsShared = g_params ? g_params->getBySlot(recordedBeatsSlot, 0.0f) : 0.0f;
@@ -1816,21 +1817,17 @@ static void* worker(void*) {
                     * 2.0 * swingGridBeats * grooveBeatLen;
                 const double swingDelayMaxSamples = kGrooveSwingMaxSeconds * (double)g_cfg.sampleRate;
                 if (swingDelaySamples > swingDelayMaxSamples) swingDelaySamples = swingDelayMaxSamples;
-                const double gatePeriodBeats = kGrooveGatePeriodBeats[gateModeNow];
-                const double gateRamp01 = std::min(0.25,
-                                                  ((0.003 * (double)g_cfg.sampleRate) / grooveBeatLen) / gatePeriodBeats);
-                float gateMin = 1.0f;
-                float gateMax = 1.0f;
                 if (masterLen > 0.0f) {
-                    const aloop::GrooveBlock groove{ masterPhaseSamples, masterPhaseSlope, grooveBeatLen, swingGridBeats, swingDelaySamples,
-                                                     gateModeNow, gatePeriodBeats, gateRamp01, (double)masterLen };
-                    aloop::fillGrooveBlock(groove, N, masterPhaseBuf.data(), grooveGateBuf.data(), gateMin, gateMax);
+                    aloop::fillSwungPhase({ masterPhaseSamples, masterPhaseSlope, grooveBeatLen, swingGridBeats, swingDelaySamples, (double)masterLen }, N, masterPhaseBuf.data());
+                    const double phaseNow = masterPhaseBuf[(size_t)N - 1];
+                    liveVolume.beat({ (double)masterLen, beatLenSamplesShared }, phaseNow,
+                                    aloop::SongBeat::advanceBetween(phaseBefore, phaseNow, (double)masterLen, (double)N * masterPhaseSlope, N));
+                    phaseBefore = phaseNow;
                 } else {
                     std::fill(masterPhaseBuf.begin(), masterPhaseBuf.end(), 0.0);
-                    std::fill(grooveGateBuf.begin(), grooveGateBuf.end(), 1.0f);
+                    if (firstTakeBegins) freeBeatAtTheTake = grooveFreeBeatPos - (double)N / grooveBeatLen;
+                    liveVolume.beat({ 0.0, grooveBeatLen }, (grooveFreeBeatPos - freeBeatAtTheTake) * grooveBeatLen, (double)N);
                 }
-                g_telem.grooveGateMin = gateMin;
-                g_telem.grooveGateMax = gateMax;
                 g_telem.grooveSwingOffsetSamples = (float)(swingDelaySamples < 0.0 ? -swingDelaySamples : swingDelaySamples);
                 g_telem.grooveSwingGridBeats = (float)swingGridBeats;
                 masterLenNow = masterLen;
@@ -1890,6 +1887,7 @@ static void* worker(void*) {
                 g_telem.inputRecordable[c] = inputRecTarget[c];
                 g_telem.inputLevel[c] = g_params ? g_params->getBySlot(inputLevelSlot[c], aloop::kInputLevelAtUnity) : aloop::kInputLevelAtUnity;
             }
+            liveVolume.shapeInputs(volumeEffects, capFloat.data(), N, capCh, capFloatWide.data(), rawFeedWide ? rawFeedLen : 0);
             float inPeak = 0.0f;
             const InstrumentPcm* routeNow = g_instrumentRoute.active();
             const bool ko2Instrument = routeNow && routeNow->ko2;
@@ -2077,7 +2075,7 @@ static void* worker(void*) {
             {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
-                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f };
+                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects };
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
@@ -2120,14 +2118,6 @@ static void* worker(void*) {
                 }
             }
             g_telem.stagePre = stagePeakOf(preFilterOutBuf.data(), N);
-            if (g_telem.gateMode > 0) {
-                for (int i = 0; i < N; i++) {
-                    float grooveGate = grooveGateBuf[(size_t)i];
-                    loopSumPreBuf[(size_t)i] *= grooveGate;
-                    loopHarmonyWetBuf[(size_t)i] *= grooveGate;
-                    preFilterOutBuf[(size_t)i] *= grooveGate;
-                }
-            }
             std::copy(loopSumPreBuf.begin(), loopSumPreBuf.end(), loopsForCloud.begin());
             cloudStation.duckLoops(loopSumPreBuf.data(), N);
             if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
@@ -2139,6 +2129,7 @@ static void* worker(void*) {
             dubSpace.process(preFilterOutBuf.data(), cueWetBuf.data(), N, mixDials.space);
             faustPost.shapeBesideTheMain(sourceCut.removedLive());
             faustPost.compute(N, postIns, postOuts);
+            liveVolume.shapeWhatIsHeard(volumeEffects, rawFiltTap.data(), fout.data(), inputFxOut.data(), mixOnlyBuf.data(), N);
             sourceCut.giveBackToTheTake(rawFiltTap.data(), N);
             sourceCut.silence(mixOnlyBuf.data(), N);
             g_telem.stagePost = stagePeakOf(inputFxOut.data(), N);

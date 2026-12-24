@@ -6,6 +6,7 @@
 #include "../control/ble_requests.h"
 #include "../control/key_harmony.h"
 #include "../control/remote_midi.h"
+#include "../control/volume_effects.h"
 #include "../dsp/audio_thread.h"
 #include "../link/link_bridge.h"
 
@@ -300,7 +301,7 @@ private:
         f.savePercent = (uint8_t)(t.save.permille / 10);
         f.playMode = (uint8_t)t.playMode;
         f.shuffleMode = (uint8_t)t.shuffleMode;
-        f.gateMode = (uint8_t)t.gateMode;
+        f.gateMode = (uint8_t)(volumeEffects().liveIsOn() ? 1 : 0);
         f.fxBank = (uint8_t)t.fxBank;
         f.synthVoices = (uint8_t)t.synthVoices;
         f.synthLoad = portalUnit(t.synthLoad);

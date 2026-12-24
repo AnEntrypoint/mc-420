@@ -267,7 +267,7 @@ def count_jobs(inputs, bin_dir):
         command = [os.path.join(bin_dir, 'sampler'), scene, str(SAMPLER_BLOCKS)]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
-    for scene in ('steady', 'shuffle', 'busy', 'top'):
+    for scene in ('steady', 'shuffle', 'busy', 'top', 'shaped', 'shaping'):
         name = 'loops/' + scene
         jobs.append((name, lambda out, s=name, sc=scene: difference(
             out, s, LOOPS_BLOCKS, lambda blocks: [loops, sc, str(blocks)], [loops, sc, str(LOOPS_BLOCKS[1]), 'hash'])))

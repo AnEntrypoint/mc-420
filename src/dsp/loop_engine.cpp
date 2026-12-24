@@ -218,6 +218,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
 
     std::memset(loopSum, 0, sizeof(float) * (size_t)n);
     int active = 0;
+    const uint32_t shapedLoops = in.effects ? loopsWithEffects(*in.effects) : 0u;
     for (int lp = 0; lp < kLoopers; lp++) {
         Looper& L = m_loopers[lp];
         float* solo = solos ? solos[lp] : nullptr;
@@ -236,14 +237,15 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
             L.soloSilent = true;
             L.armLead = 0;
+            if (shapedLoops >> lp & 1u) sleepWithItsEffects(lp);
             continue;
         }
         active++;
-        const bool fades = (double)L.vol != L.volHeard && beginVolumeFade(L, n, in);
-        float* const mixedInto = fades ? m_fadeAlone : loopSum;
+        const bool aside = ((double)L.vol != L.volHeard || (shapedLoops >> lp & 1u)) && beginAside(L, lp, n, in, (shapedLoops >> lp & 1u) != 0u);
+        float* const mixedInto = aside ? m_fadeAlone : loopSum;
         if (!runSteadyLooper(L, n, in, solo, mixedInto) && !runPlayingLooper(L, n, in, solo, mixedInto) && !runRecordingLooper(L, n, in, solo))
             runLooper(L, n, in, solo, mixedInto);
-        if (fades) finishVolumeFade(L, n, solo, loopSum);
+        if (aside) finishAside(L, lp, n, in, solo, loopSum);
         L.armLead = 0;
     }
     m_activeLoopers = active;
@@ -293,6 +295,66 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     L.vol = 1.0f;
     std::memset(m_fadeAlone, 0, sizeof(float) * (size_t)n);
     return true;
+}
+
+uint32_t LoopEngine::loopsWithEffects(const VolumeEffects& effects) const {
+    uint32_t loops = m_awakeShapers;
+    for (int lp = 0; lp < kLoopers; lp++) loops |= (uint32_t)(effects.inUse(lp) != 0u) << lp;
+    return loops;
+}
+
+[[gnu::noinline]] void LoopEngine::sleepWithItsEffects(int looper) {
+    m_shapers[looper].startWithTheNextSound();
+    m_awakeShapers &= ~(1u << looper);
+}
+
+[[gnu::noinline]] bool LoopEngine::beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped) {
+    m_asideFades = (double)L.vol != L.volHeard && beginVolumeFade(L, n, in);
+    m_asideShaped = shaped;
+    if (!shaped) return m_asideFades;
+    m_placeBefore = L.rpos;
+    m_heardBefore = L.audible != 0.0 && L.gate < 0.5;
+    if (std::max(in.clearAll, L.erase) < 0.5f) m_shapers[looper].take(*in.effects, looper, true);
+    if (!m_asideFades) {
+        m_fadePeakBefore = L.levelPeak;
+        std::memset(m_fadeAlone, 0, sizeof(float) * (size_t)n);
+    }
+    return true;
+}
+
+[[gnu::noinline]] void LoopEngine::finishAside(Looper& L, int looper, int n, const Inputs& in, float* solo, float* loopSum) {
+    if (m_asideShaped) {
+        applyVolumeEffects(L, looper, in, solo, n);
+        m_awakeShapers = (m_awakeShapers & ~(1u << looper)) | (uint32_t)!m_shapers[looper].resting() << looper;
+    }
+    if (m_asideFades) {
+        finishVolumeFade(L, n, solo, loopSum);
+        return;
+    }
+    for (int i = 0; i < n; i++) loopSum[i] += m_fadeAlone[i];
+    L.levelPeak = L.level = decayedPeak(m_fadePeakBefore, m_fadeAlone, n);
+}
+
+void LoopEngine::applyVolumeEffects(const Looper& L, int looper, const Inputs& in, float* solo, int n) {
+    const bool heardNow = L.audible != 0.0 && L.gate < 0.5;
+    if (!m_heardBefore && !heardNow) {
+        m_shapers[looper].startWithTheNextSound();
+        return;
+    }
+    EffectSpan& span = m_effectSpan[looper];
+    if (std::max(in.clearAll, L.erase) >= 0.5f) {
+        const double moved = span.to - span.from;
+        span.from = span.to;
+        span.to += moved;
+    } else {
+        const double perPhase = std::max(0.1, L.s);
+        const double advance = SongBeat::advanceBetween(m_placeBefore, L.rpos, std::max(1.0, L.wlen), (double)n * perPhase, n) / perPhase;
+        const double beatLen = in.masterLen < 0.5f ? std::max(1.0, L.wlen) / kBeatsOfALoopWithoutAGrid : (double)in.masterLen / std::max(1.0, (double)in.recordedBeats);
+        span = SongBeat{ (double)in.masterLen, beatLen }.spanEndingAt(L.rsm + (L.rpos - (double)L.latencyBias) / perPhase, advance);
+    }
+    m_shapers[looper].levels(span, m_shapeGain, n);
+    for (int i = 0; i < n; i++) m_fadeAlone[i] *= m_shapeGain[i];
+    if (solo && !L.soloSilent) for (int i = 0; i < n; i++) solo[i] *= m_shapeGain[i];
 }
 
 [[gnu::noinline]] void LoopEngine::finishVolumeFade(Looper& L, int n, float* solo, float* loopSum) {
