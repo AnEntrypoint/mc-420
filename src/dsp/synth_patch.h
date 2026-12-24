@@ -158,9 +158,14 @@ public:
     static State baseOf(int index) {
         int count = 0;
         const Sound* const all = sounds(count);
+        const int at = ((index % count) + count) % count;
+        State s = stateOf(all[at]);
+        s.sound = at;
+        return s;
+    }
+
+    static State stateOf(const Sound& sound) {
         State s;
-        s.sound = ((index % count) + count) % count;
-        const Sound& sound = all[s.sound];
         const auto placedAt = [&sound](int dial, float otherwise) {
             for (int k = 0; k < sound.count; k++) if (sound.placed[k].dial == dial) return sound.placed[k].v;
             return otherwise;

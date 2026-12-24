@@ -84,8 +84,8 @@ void writeWav(const std::string& path, const Audio& x) {
 }
 
 struct Drums {
-    Audio kick, clap, hat;
-    explicit Drums(const std::string& kit) : kick(wavOf(kit + "/00-kick.wav")), clap(wavOf(kit + "/03-clap.wav")), hat(wavOf(kit + "/10-hat-open.wav")) {}
+    Audio kick, hat;
+    explicit Drums(const std::string& kit) : kick(wavOf(kit + "/00-kick.wav")), hat(wavOf(kit + "/10-hat-open.wav")) {}
 
     static void strike(Audio& into, const Audio& hit, double sixteenth, float level) {
         const size_t at = (size_t)(sixteenth * kBeat / 4.0);
@@ -95,7 +95,6 @@ struct Drums {
         for (int s = 0; s < sixteenths; s++) {
             if (s % 4 == 0) strike(into, kick, s, level);
             if (s % 4 == 2) strike(into, hat, s, 0.35f * level);
-            if (s % 8 == 4) strike(into, clap, s, 0.5f * level);
         }
     }
 };

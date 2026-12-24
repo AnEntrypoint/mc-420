@@ -1,0 +1,22 @@
+tempo 140
+kit assets/factory-kits/psytrance
+
+patch growl
+engine fm
+octave -1oct
+cutoff 400hz
+resonance 0.4
+attack 4ms
+decay 180ms
+motion 0.5
+speed 1/8
+
+figure short
+note 0 0.4 45 60
+note 1 0.4 45 120
+note 2 1.5 57 90
+turn cutoff 2 3.5 400hz 3000hz
+
+play growl short
+tempo 90
+play growl short growl-slow
