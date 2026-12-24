@@ -964,8 +964,7 @@ void SurgeSynth::orderWhatIsNext() {
     const QueueEnds now = m_seen[(m_renderCalls - 1) % (kMaxDepth + 1)];
     m_orderedAhead = std::max(m_orderedAhead - 1, m_depth - 1);
     if (m_orderedAhead < m_depth) order(now, ++m_orderedAhead);
-    const bool notesFollowInTime = m_orderedAhead < kMaxDepth && dueAt(now, m_orderedAhead + 1).timed != dueAt(now, m_orderedAhead).timed;
-    if (notesFollowInTime) order(now, ++m_orderedAhead);
+    while (m_orderedAhead < kMaxDepth && dueAt(now, kMaxDepth).timed != dueAt(now, m_orderedAhead).timed) order(now, ++m_orderedAhead);
     m_callSlot = (m_callSlot + 1) % (kMaxDepth + 1);
 }
 

@@ -186,7 +186,7 @@ static void onCore(int core, int priority) {
     if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) printf("no realtime priority here\n");
 }
 
-static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth, int seconds, int audioCore, int synthCore) {
+static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth, int seconds, int audioCore, int synthCore, int notesAChord, bool everyPartUp) {
     constexpr int kChord[8] = {48, 55, 60, 64, 67, 71, 74, 79};
     constexpr int kHeldBlocks = 60, kReleasedBlocks = 12;
     s.keepEveryVoice();
@@ -194,7 +194,7 @@ static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth,
     if (!s.startWorker(synthCore, 70, block)) return 1;
     onCore(audioCore, 60);
     s.setWaitForWorker(false);
-    turnEveryPartUp(s);
+    if (everyPartUp) turnEveryPartUp(s);
     const auto period = std::chrono::nanoseconds((long long)(1e9 * block / sr));
     const long blocks = (long)(seconds * sr / block);
     auto next = std::chrono::steady_clock::now();
@@ -204,19 +204,19 @@ static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth,
         std::this_thread::sleep_until(next);
         const int at = (int)(b % (kHeldBlocks + kReleasedBlocks));
         const bool bySequencer = chords % 2 == 1;
-        const int up = chords % 5, offset = (chords * 7) % block;
+        const int up = chords % 5, offset = (chords * 7) % block, notes = notesAChord ? notesAChord : 8;
         if (at == 0) {
             if (chords % 8 == 0) s.setDial(0, 0, ((chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines) + 0.5f) / aloop::SurgeSynth::kEngines);
-            for (const int note : kChord) bySequencer ? s.scheduleNoteOn(offset, note + up, 100) : s.noteOn(note + up, 100);
+            for (int k = 0; k < notes; k++) bySequencer ? s.scheduleNoteOn(offset, kChord[k] + up, 100) : s.noteOn(kChord[k] + up, 100);
         }
         if (at == kHeldBlocks) {
-            for (const int note : kChord) bySequencer ? s.scheduleNoteOff(offset, note + up) : s.noteOff(note + up);
+            for (int k = 0; k < notes; k++) bySequencer ? s.scheduleNoteOff(offset, kChord[k] + up) : s.noteOff(kChord[k] + up);
             chords++;
         }
         s.render(g_buf.data(), block);
     }
-    printf("depth %d, now %d: %d chords of 8, all parts up, by hand and by the sequencer in turn: late %u, least time to spare %.1f us, notes held back %u, load %.2f\n",
-           depth, s.depth(), chords, s.lateBlocks(), s.leastSpareUs(), s.notesHeldBack(), s.load());
+    printf("depth %d, now %d: %d chords of %d, %s, by hand and by the sequencer in turn: late %u, least time to spare %.1f us, notes held back %u, load %.2f\n",
+           depth, s.depth(), chords, notesAChord ? notesAChord : 8, everyPartUp ? "all parts up" : "plain engines", s.lateBlocks(), s.leastSpareUs(), s.notesHeldBack(), s.load());
     return 0;
 }
 
@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
     s.setInlineProbe(false);
     if (argc > 9 && atoi(argv[6]) == -3) {
         s.setEngaged(true);
-        return worstPlayingRun(s, block, sr, atoi(argv[5]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]));
+        return worstPlayingRun(s, block, sr, atoi(argv[5]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]), argc > 10 ? atoi(argv[10]) : 8, argc <= 11 || atoi(argv[11]) != 0);
     }
     if (argc > 5 && atoi(argv[5]) > 0) s.startWorker(-1, 0, block);
     s.setWaitForWorker(true);

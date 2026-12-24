@@ -2385,4 +2385,6 @@ The same chord in real time, `surge_bench 8 64 48000 16 <depth> -3 90 2 3`: the 
 | and a block with sequenced notes ordered one block early | 3 | 0 | 0.04, 0.16, 0.18 | 219 to 230 |
 | and the estimate counts a new voice's first block | 3 | 0 | 0.17, 0.27, 0.28 | 469 |
 
-The reader waits up to 0.2 ms more before it calls a block late. The shipped margin is half a block instead of the 0.35 of these runs. Not measured here: loops and effects on the other cores at the same time.
+The reader waits up to 0.2 ms more before it calls a block late. With the shipped margin of half a block instead of 0.35 the dearest patch keeps 0.15 ms again (937 chords, none late): the block that carries the held-back notes is the tight one, and it is as tight for any margin. Eight-note chords on the 16 plain engines keep 1.32 ms (625 chords, none late).
+
+One block ahead is refused. Notes that do not fit waited up to two blocks more there, and still 23 of 625 chords on plain engines and 410 of 937 on the dearest patch came late. Single notes on plain engines were never late (0.59 ms to spare), but 377 of 625 waited anyway. Not measured here: loops and effects on the other cores at the same time.
