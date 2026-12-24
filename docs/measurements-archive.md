@@ -2356,6 +2356,13 @@ Shares of an eight-note press, host, from a sampling run: the oscillator running
 
 The run forward is two octaves faster, with a quarter of the samples, for engines 0, 1, 2, 4, 13 and 14 only. Over 60 presses at each of four notes their level in the windows 2.7 to 200 ms after the press stays within 0.2 dB and 2.5 standard errors of the full run (engine 4 at 0.09 dB, 3.5 errors), and in the first 2.7 ms within 0.7 dB. Engines 6, 7, 8, 9 and 12 differ by 2 to 10 dB there and keep the full run, as do 3, 5, 10, 11 and 15.
 
+<a id="pi4-clock-heat-2026-12-24"></a>
+## What the pinned clock and the audio thread cost at rest, Pi 4, 2026-12-24 (archive#pi4-clock-heat-2026-12-24)
+
+b8f5c45f with nobody playing and no loop, 03:56 to 04:21 UTC: twelve minutes with all four cores held at 600 MHz, then twelve at the usual 1500. The temperature settles at 48.2 C and at 50.6 C (50.6 before). No xrun and no silent gap in either; 277 of about a million blocks took over 1.6 ms and none over 1.9. The board has no meter, so watts stay unknown.
+
+The audio thread over 60 s at 1500 MHz, from `/proc/<tid>/stat` and `schedstat`: 39.4 ms a second, 1.40 s of it in our own code and 0.97 s in the kernel, over 45021 wakes: 31 and 22 us a block.
+
 <a id="synth-two-blocks-2026-12-24"></a>
 ## The synth two blocks ahead, Pi 4, 2026-12-24 (archive#synth-two-blocks-2026-12-24)
 
