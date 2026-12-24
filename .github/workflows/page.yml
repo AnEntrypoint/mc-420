@@ -91,5 +91,5 @@ jobs:
         env:
           ASKED: ${{ inputs.smk-commit }}
         run: |
-          git diff --stat --exit-code -- web/panels.json
-          [ -n "$ASKED" ] || git diff --stat --exit-code -- web/signs
+          git -c core.fileMode=false diff --stat --exit-code -- web/panels.json
+          [ -n "$ASKED" ] || git -c core.fileMode=false diff --stat --exit-code -- web/signs
