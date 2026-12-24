@@ -1,6 +1,7 @@
 #ifndef ALOOP_AUTOMATION_H
 #define ALOOP_AUTOMATION_H
 
+#include "press_times.h"
 #include "loop_moves.h"
 #include "volume_effects.h"
 
@@ -16,7 +17,7 @@ class Automation {
 public:
     using Moves = LoopMoves<kVolumeEffectHosts, kVolumeEffects, kVolumeEffectLoops>;
     using Amounts = std::array<float, (size_t)kVolumeEffects>;
-    static constexpr unsigned kTapMs = 600;
+    static constexpr unsigned kTapMs = pressTime(600);
 
     struct LoopKept {
         Moves::HostLanes lanes;
@@ -31,6 +32,8 @@ public:
         m_down = true;
         m_canBeATap = canBeATap;
         m_sinceMs = nowMs;
+        if (m_meantBefore) m_canBeATap = false;
+        m_held |= m_meantBefore;
     }
     void release(unsigned nowMs) {
         const bool tapped = m_down && m_canBeATap && nowMs - m_sinceMs < kTapMs;
@@ -45,14 +48,20 @@ public:
         m_held |= 1u << host;
         m_canBeATap = false;
     }
+    void mean(int host) {
+        m_meantBefore |= 1u << host;
+        if (m_down) hold(host);
+    }
     bool letGo(int host) {
         const uint32_t before = m_held;
+        m_meantBefore &= ~(1u << host);
         m_held &= ~(1u << host);
         return m_held != before;
     }
     void abandon() {
         m_down = false;
         m_held = 0;
+        m_meantBefore = 0;
     }
 
     bool isDown() const { return m_down; }
@@ -194,6 +203,7 @@ private:
     bool m_live = false;
     unsigned m_sinceMs = 0;
     uint32_t m_held = 0;
+    uint32_t m_meantBefore = 0;
 };
 
 }

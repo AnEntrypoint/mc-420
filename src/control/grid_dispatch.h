@@ -56,6 +56,8 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
     if (msg.type == kControlChange) {
         if (within(msg.d1, kMapLoopLevelFirstCc, kMapLoops)) grid.turnLoopLevel(msg.d1 - kMapLoopLevelFirstCc, (float)steps * kFineDialTurn, ps);
         else if (msg.d1 == kMapTempoCc) grid.turnTempo(steps, link);
+        else if (msg.d1 == kMapWholeTempoLowBitsCc) grid.wholeTempoLowBits(msg.d2);
+        else if (msg.d1 == kMapWholeTempoCc) grid.onWholeTempo(msg.d2, link);
         else if (msg.d1 == kMapSynthLevelCc) grid.turnSynthFader(SynthFader::Level, msg.d2);
         else if (msg.d1 == kMapDrumsLevelCc) grid.onDrumsLevel(msg.d2, ps);
         else if (msg.d1 == kMapSynthLengthCc) grid.turnSynthFader(SynthFader::Length, msg.d2);

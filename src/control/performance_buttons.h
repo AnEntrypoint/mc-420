@@ -1,11 +1,12 @@
 #ifndef ALOOP_PERFORMANCE_BUTTONS_H
 #define ALOOP_PERFORMANCE_BUTTONS_H
 
+#include "press_times.h"
 #include "preset_buttons.h"
 
 namespace aloop {
 
-constexpr unsigned kPerformanceLoadConfirmMs = 3000;
+constexpr unsigned kPerformanceLoadConfirmMs = pressTime(3000);
 
 enum class PerformancePress : uint8_t { None, Armed, Load };
 

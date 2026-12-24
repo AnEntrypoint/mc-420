@@ -1,3 +1,4 @@
+#include "../press-times/settled.h"
 #include "desk.h"
 
 namespace {
@@ -103,6 +104,85 @@ void theKeyboardsLinkMeansTheSame() {
     check(!d.grid->automationIsHeld() && d.grid->looperPlaying(0), "and is let go without a press");
     link(kRawFunctionsChannel, kNoteOn, kMapSwitchFirstNote + (int)StageSwitch::Automation, 127);
     check(d.grid->liveIsAutomated(), "its tap switches the live input's effects");
+}
+
+struct LinkedKeyboard {
+    Desk d;
+    uint32_t loopsBefore = 0;
+
+    LinkedKeyboard() {
+        d.record(0, 2000);
+        d.record(1, 2000);
+        d.grid->followTheMap(true);
+        loopsBefore = d.loops();
+    }
+    void sends(int channel, uint8_t type, int number, int value) {
+        MidiMsg out;
+        if (routeOnTheMap(MidiMsg{ type, (uint8_t)channel, (uint8_t)number, (uint8_t)value }, out) == MapRoute::Nothing) return;
+        currentPressMicros() = d.now;
+        dispatchGridMessage(*d.grid, out, d.ms(), d.ps, nullptr, nullptr, nullptr);
+    }
+    void button(bool down) { sends(kRawFunctionsChannel, down ? kNoteOn : kNoteOff, kMapAutomationHeldNote, down ? 127 : 0); }
+    void pad(bool down) { sends(kLinkedPadsChannel, down ? kNoteOn : kNoteOff, kMapLoopMeantFirstNote, down ? 127 : 0); }
+    void fader() {
+        for (int i = 0; i < 10; i++) {
+            sends(kRawFunctionsChannel, kControlChange, kMapDialFirstCc + kGate, kDialTurnCentre + 50);
+            d.wait(20);
+        }
+    }
+    bool everyLoopSoundsOn() const { return d.loops() == loopsBefore && d.grid->looperPlaying(0) && d.grid->looperPlaying(1) && !d.grid->looperRecording(0); }
+    bool onlyTheTouchedLoopMoved() const { return d.heard(0, kGate) > 0.4f && d.hostsInUse() == 1u; }
+};
+
+void aTouchedPadUnderTheKeyboardsButtonOnlyPicksItsLoop(bool planted) {
+    {
+        LinkedKeyboard k;
+        k.button(true);
+        k.d.wait(200);
+        k.pad(true);
+        k.d.wait(kLoopEraseMs + 200);
+        k.fader();
+        k.pad(false);
+        k.d.wait(100);
+        k.button(false);
+        k.d.wait(500);
+        check(k.everyLoopSoundsOn() && k.onlyTheTouchedLoopMoved(), "FADER BANK, pad, fader, pad up, button up: the loop sounds on, its fader moved");
+    }
+    {
+        LinkedKeyboard k;
+        k.button(true);
+        k.pad(true);
+        k.fader();
+        k.pad(false);
+        k.button(false);
+        k.d.wait(500);
+        check(k.everyLoopSoundsOn() && k.onlyTheTouchedLoopMoved(), "the same with button and pad in one packet, and both releases in one");
+    }
+    {
+        LinkedKeyboard k;
+        k.pad(true);
+        k.d.wait(4);
+        k.button(true);
+        k.d.wait(50);
+        k.fader();
+        k.button(false);
+        k.pad(false);
+        k.d.wait(500);
+        check(k.everyLoopSoundsOn() && k.onlyTheTouchedLoopMoved(), "the pad 4 ms before the button still picks its loop, not the live input");
+    }
+    {
+        LinkedKeyboard k;
+        k.pad(true);
+        if (planted) k.d.tap(kApcLooperNote(0));
+        k.d.wait(kLoopEraseMs + 200);
+        k.fader();
+        k.pad(false);
+        k.d.wait(500);
+        check(k.everyLoopSoundsOn() && k.d.grid->automationTargets() == 0u, "with the button's message lost the pad presses nothing and holds nothing");
+        k.button(true);
+        k.d.wait(20);
+        check((k.d.grid->automationTargets() & 1u) == 0u, "and a pad already let go is not picked by the next press of the button");
+    }
 }
 
 void aTapIsTheLiveInput() {
@@ -343,7 +423,7 @@ void erasingALoopTakesItsOwn() {
     d.wait(2500);
     const auto cells = d.grid->automation().moves().all()[0][kGate].cells;
     d.down(kApcLooperNote(0));
-    d.wait(2300);
+    d.wait(kErasesALoopMs);
     d.up(kApcLooperNote(0));
     check(!d.grid->looperHasContent(0) && volumeEffects().inUse(0) == 0 && !cells.empty() && d.grid->automation().moves().repeats(1, kGate), "erasing a loop takes its effects, the other keeps them");
     d.down(kApcBtnShift);
@@ -380,12 +460,14 @@ void aLostControllerHoldsNothing() {
 }
 }
 
-int main() {
+int main(int argc, char** argv) {
+    const bool planted = argc > 1 && std::string(argv[1]) == "--a-touched-pad-also-presses";
     nothingPretendsBeforeTheSoundIsThere();
     volumeEffects().audioPlaysThem();
     aPadUnderAutomationIsOnlyMeant();
     aTapIsTheLiveInput();
     theKeyboardsLinkMeansTheSame();
+    aTouchedPadUnderTheKeyboardsButtonOnlyPicksItsLoop(planted);
     theApcsFifthKnobReachesSwell();
     aMoveRepeatsWithItsLoop();
     aNewTouchReplacesOnlyItsFader();
