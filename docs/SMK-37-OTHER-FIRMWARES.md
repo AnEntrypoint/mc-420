@@ -339,7 +339,7 @@ Press: record. Press: finish and play. Press: mute or unmute. Hold 1 s on a loop
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **A1** | **A3** | **A5** | **A7** | **A9** | **SAMPLE REC** | **PLAY (clear all)** | **SHIFT** |
 
-The top row A2 to A10 starts with the factory kits, A10 to A2: EDM, psytrance, lo-fi, boom bap, percussive.
+The top row A2 to A10 is the ten arrangement buttons; it starts dark, and factory kits fill no button at power-on.
 
 **5. Top: sound**
 
