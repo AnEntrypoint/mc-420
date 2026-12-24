@@ -167,7 +167,7 @@ static AudioThread::Telemetry telemetryOf(const AudioThread* audio) {
 }
 
 static GridTelemetry gridTelemetryOf(const AudioThread::Telemetry& t) {
-    return GridTelemetry{ t.looperWriteIdx, t.looperStateFlags, t.looperWrapLen, t.latencyBiasSamples };
+    return GridTelemetry{ t.looperWriteIdx, t.looperStateFlags, t.looperWrapLen, t.latencyBiasSamples, t.looperReadPos, monotonicRawMicros() };
 }
 
 static BeatPadClock beatPadClockFrom(const LinkBridge* link) {
@@ -238,7 +238,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     }
     v.save = t.save.running() ? 1 : t.save.state == PerformanceSave::Failed ? 2 : 0;
     v.savedPlaces = grid.savedPerformances();
-    v.gateMode = (uint8_t)grid.gateMode();
+    v.gateMode = grid.liveIsAutomated() ? 1 : 0;
     v.switches = (uint8_t)((grid.quantAllBeats() ? KeyboardView::kAnyWholeBeat : 0) | (grid.inputRecordable(0) ? KeyboardView::kInput1Processed : 0) | (grid.inputRecordable(1) ? KeyboardView::kInput2Processed : 0));
     for (int n = 0; n < KeyboardView::kLoops; n++) {
         KeyboardView::Loop& loop = v.loops[(size_t)n];
@@ -644,8 +644,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto observeRadioPad = [&](const MidiMsg& m) {
         const bool press = m.type == kNoteOn && m.d2 > 0;
         const bool release = m.type == kNoteOff || (m.type == kNoteOn && m.d2 == 0);
-        const bool radioPadNote = m.channel == 0 && m.d1 == kApcPadGateMod;
-        if (radioPadNote && press) radio.press(nowMs(), blePairingUnderway(ble.pairing()));
+        const bool radioPadNote = m.channel == 0 && m.d1 == kApcPadAutomation;
+        const bool endsPairing = blePairingUnderway(ble.pairing());
+        if (radioPadNote && press && (grid.shiftHeld() || endsPairing)) radio.press(nowMs(), endsPairing);
         else if (radioPadNote && release) radio.release();
         else if (press) radio.interrupt();
     };
@@ -653,7 +654,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         mkdir("/run/aloop", 0755);
         const int fd = open("/run/aloop/radio-wake", O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
         if (fd >= 0) close(fd);
-        fprintf(stderr, "[radio] radio pad held 1 s: Wi-Fi wake %s\n", fd >= 0 ? "asked for (/run/aloop/radio-wake)" : "could not be written");
+        fprintf(stderr, "[radio] SHIFT and the radio pad held 1 s: Wi-Fi wake %s\n", fd >= 0 ? "asked for (/run/aloop/radio-wake)" : "could not be written");
     };
     unsigned blePairingSeen = 0;
     int radioLightShown = kRadioLightNone;
@@ -703,7 +704,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto showHandTurn = [&](int dial) { if (grid.heldRow() && dial >= 0) portal.handTurned((uint8_t)dial); };
     auto dispatch = [&](const MidiMsg& msg) {
         if (isNoteType(msg.type)) portal.notePressed(msg.channel, msg.d1, messagePressed(msg));
-        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadGateMod, pressedFrom)) { fullRefreshOwed = true; return; }
+        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadAutomation, pressedFrom)) { fullRefreshOwed = true; return; }
         if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;

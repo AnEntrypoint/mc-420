@@ -2800,3 +2800,23 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Alternatives rejected.** Names under the dials: the picture has to say it, and only semitones stay as a number. A layout written by hand for the page: it would drift from the tables. The pictures ported to JavaScript: every change of the sheet would have to be made twice.
 
 **Evidence.** `test/portal/mirror.mjs` (each step changes its picture, no two of the 33 kinds look alike by the sheet's own measure, every hold and dial is reached from rest on the layouts, nothing covers anything), `test/portal/protocol.mjs` (hold, resting place, hand turns). In a browser at phone, tablet and laptop size against the simulator; not yet on a device.
+
+## ADR-183 — AUTOMATION: volume effects held onto loops, tapped onto the live input (2026-12-24)
+
+**Context.** Pad 7 chose one of four gate shapes, by a layer on the metronome pads, and the shape cut everything at once. The user wants it in the hand: hold it, hold a loop, turn.
+
+**Decision.** AUTOMATION held and then loop or input pads held: the eight dials are volume effects on exactly those. Tapped: on the live input, until the next tap. A turn repeats over the loop's own length, with SHIFT it sets the whole loop.
+
+- **The switch acts on release.** On the press nobody can tell a tap from a hold, and the live input would jump at every hold. A tap is under 0.6 s with nothing used in between.
+- **A meant pad stays meant until its own release.** So the order of letting go never mutes a loop.
+- **Moves are kept in beats of the loop, 48 places each, and read at the loop's own read position.** Stop, start, from the top, half and double speed need no case of their own.
+- **A take under live effects** keeps a list of what the dials did against its own write position. At its end the list is folded over the final length into the loop's own moves. The recorded sound has no effect in it.
+- **A dial move of one hand is one undo step** for all loops it reached.
+- **An erased loop's amounts go to rest only after the erase is on its way,** so the engine can fade the loop as it stood.
+- **The radio gestures (Wi-Fi, pairing) moved to SHIFT and pad 7,** because a loop pad under AUTOMATION is easily held for more than a second.
+
+**Rejected.** Catching only turns longer than a bar: a short turn is also meant. Resampling the effect into the loop: it could not be taken off again.
+
+**Limits.** A saved performance does not carry the effects. An effect held on one input alone is not passed on to a take, because a take holds both inputs.
+
+**Evidence.** `test/automation` through the real grid: both orders of letting go, tap and hold, several pads, input, empty and recording pads, repeat after stop, from the top and at half speed, takes, erase, CLEAR ALL, back to base, their undo, a lost controller. Not yet played on a device.

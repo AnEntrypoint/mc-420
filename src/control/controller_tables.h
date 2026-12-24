@@ -260,7 +260,7 @@ constexpr RowTable buildMpd218() {
     t.add(padNote(9, 78, (uint8_t)kApcQuantModePadNote, Led::None));
     t.add(padNote(9, 79, (uint8_t)kApcInputRoutePadNotes[0], Led::None));
     t.add(padNote(9, 80, (uint8_t)kApcInputRoutePadNotes[1], Led::None));
-    t.add(padNote(9, 81, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(padNote(9, 81, (uint8_t)kApcPadAutomation, Led::None));
     t.add(padNote(9, 82, kApcBtnHalfSpeed, Led::None));
     t.add(padNote(9, 83, kApcBtnDoubleSpeed, Led::None));
     const uint8_t knobsA[6] = { 3, 9, 12, 13, 14, 15 };
@@ -291,7 +291,7 @@ constexpr uint8_t kSmk37PadActions[kSmk37PageEnd - kSmk37Perform][kSmk37PadCount
       kApcBtnHalfSpeed, kApcBtnDoubleSpeed, kApcBtnRec },
     { apcPreset(0), apcPreset(2), apcPreset(4), apcPreset(6), apcPreset(8), kApcBtnSampleRec, kApcBtnClearAllNote, kApcBtnShift,
       apcPreset(1), apcPreset(3), apcPreset(5), apcPreset(7), apcPreset(9), kApcBtnDrumRec, kApcTapTempoNote, kApcReceiverTransportNote },
-    { kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud, kApcPadGateMod, kApcBtnStopAllNote, kApcQuantModePadNote, kApcBtnClearAllNote, kApcBtnShift,
+    { kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud, kApcPadAutomation, kApcBtnStopAllNote, kApcQuantModePadNote, kApcBtnClearAllNote, kApcBtnShift,
       kApcPlayModePadNote, kApcParametersPadNote, (uint8_t)kApcInputRoutePadNotes[0], (uint8_t)kApcInputRoutePadNotes[1],
       (uint8_t)kApcBeatPadNotes[0], (uint8_t)kApcBeatPadNotes[1], (uint8_t)kApcBeatPadNotes[2], (uint8_t)kApcBeatPadNotes[3] },
 };
@@ -635,7 +635,7 @@ constexpr RowTable buildLaunchkeyMk4Daw(bool mini) {
     if (!mini) {
         t.add(ccPad(kAnyChannel, 116, kApcBtnStopAllNote, Led::None));
         t.add(ccPad(kAnyChannel, 75, (uint8_t)kApcQuantModePadNote, Led::None));
-        t.add(ccPad(kAnyChannel, 118, (uint8_t)kApcPadGateMod, Led::None));
+        t.add(ccPad(kAnyChannel, 118, (uint8_t)kApcPadAutomation, Led::None));
         for (int i = 0; i < 8; i++) t.add(ccTo(15, (uint8_t)(5 + i), fxSlot(i)));
         t.add(ccTo(15, 13, kApcFxSlot6));
     }
@@ -690,7 +690,7 @@ constexpr RowTable buildLaunchkeyMk2InControl() {
     for (int i = 0; i < 8; i++) t.add(ccTo(ch, (uint8_t)(kLaunchkeyMk2FaderFirst + i), fxSlot(i)));
     t.add(ccTo(kAnyChannel, kLaunchkeyMk2MasterFaderCc, kApcLpSlopeCc));
     for (int i = 0; i < 8; i++) t.add(ccPad(ch, (uint8_t)(kLaunchkeyMk2FaderButtonFirst + i), (uint8_t)(kApcTrackFirst + i), Led::Single));
-    t.add(ccPad(kAnyChannel, kLaunchkeyMk2TrackLeft, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(ccPad(kAnyChannel, kLaunchkeyMk2TrackLeft, (uint8_t)kApcPadAutomation, Led::None));
     t.add(ccSustain(kAnyChannel, kLaunchkeyMk2TrackRight));
     t.add(ccPad(kAnyChannel, kLaunchkeyMk2Rewind, kApcBtnHalfSpeed, Led::None));
     t.add(ccPad(kAnyChannel, kLaunchkeyMk2Forward, kApcBtnDoubleSpeed, Led::None));
@@ -736,7 +736,7 @@ constexpr RowTable buildLaunchControl3(bool xl) {
         ProfileRow b = padRange(0, 49, 52, apcLooper(12), Led::Rgb, 1); b.inType = kControlChange; b.xform = Xform::Gate; t.add(b);
     }
     const uint8_t page2[16] = { apcLooper(16), apcLooper(17), apcLooper(18), apcLooper(19), (uint8_t)kApcLiveLedNote, kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud,
-                                apcPreset(0), apcPreset(1), apcPreset(2), apcPreset(3), apcPreset(4), apcPreset(5), (uint8_t)kApcQuantModePadNote, (uint8_t)kApcPadGateMod };
+                                apcPreset(0), apcPreset(1), apcPreset(2), apcPreset(3), apcPreset(4), apcPreset(5), (uint8_t)kApcQuantModePadNote, (uint8_t)kApcPadAutomation };
     for (int i = 0; i < (xl ? 16 : 8); i++) t.add(ccPad(0, (uint8_t)(37 + i), page2[i], Led::Rgb, cOff, 2));
     t.add(pageRow(kControlChange, kAnyChannel, 106, 1, Led::Rgb, cOff));
     t.add(pageRow(kControlChange, kAnyChannel, 107, 2, Led::Rgb, cOff));
@@ -781,7 +781,7 @@ constexpr RowTable buildLaunchControlXl() {
     t.add(padNote(ch, 89, apcPreset(8), Led::Rgb, cOff, 2));
     t.add(padNote(ch, 90, apcPreset(9), Led::Rgb, cOff, 2));
     t.add(padNote(ch, 91, (uint8_t)kApcQuantModePadNote, Led::Rgb, cOff, 2));
-    t.add(padNote(ch, 92, (uint8_t)kApcPadGateMod, Led::Rgb, cOff, 2));
+    t.add(padNote(ch, 92, (uint8_t)kApcPadAutomation, Led::Rgb, cOff, 2));
     t.add(padNote(ch, 105, kApcBtnShift, Led::Single));
     t.add(noteSustain(ch, 106, Led::Single, cOff));
     t.add(padNote(ch, 107, kApcBtnStopAllNote, Led::Single));
@@ -911,7 +911,7 @@ constexpr void addThreeBankPads(RowTable& t, int8_t ch) {
     t.add(padNote(ch, 78, (uint8_t)kApcQuantModePadNote, Led::None));
     t.add(padNote(ch, 79, (uint8_t)kApcInputRoutePadNotes[0], Led::None));
     t.add(padNote(ch, 80, (uint8_t)kApcInputRoutePadNotes[1], Led::None));
-    t.add(padNote(ch, 81, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(padNote(ch, 81, (uint8_t)kApcPadAutomation, Led::None));
     t.add(padNote(ch, 82, kApcBtnHalfSpeed, Led::None));
     t.add(padNote(ch, 83, kApcBtnDoubleSpeed, Led::None));
 }
@@ -920,7 +920,7 @@ constexpr RowTable buildNanoPad2() {
     RowTable t{};
     const uint8_t scene2Bottom[8] = { apcLooper(16), apcLooper(17), apcLooper(18), apcLooper(19), (uint8_t)kApcLiveLedNote, kApcBtnDubFx, kApcBtnBuild, kApcBtnCloud };
     const uint8_t scene2Top[8] = { kApcBtnShift, 0, kApcBtnStopAllNote, kApcBtnClearAllNote, 82, 83, 84, 85 };
-    const uint8_t scene3Top[8] = { apcPreset(8), apcPreset(9), (uint8_t)kApcQuantModePadNote, (uint8_t)kApcInputRoutePadNotes[0], (uint8_t)kApcInputRoutePadNotes[1], (uint8_t)kApcPadGateMod, kApcBtnHalfSpeed, kApcBtnDoubleSpeed };
+    const uint8_t scene3Top[8] = { apcPreset(8), apcPreset(9), (uint8_t)kApcQuantModePadNote, (uint8_t)kApcInputRoutePadNotes[0], (uint8_t)kApcInputRoutePadNotes[1], (uint8_t)kApcPadAutomation, kApcBtnHalfSpeed, kApcBtnDoubleSpeed };
     for (int i = 0; i < 8; i++) {
         t.add(padVel(0, (uint8_t)(36 + 2 * i), apcLooper(i), Led::None));
         t.add(padVel(0, (uint8_t)(37 + 2 * i), apcLooper(8 + i), Led::None));
@@ -1042,7 +1042,7 @@ constexpr RowTable buildXTouchMini() {
     for (int i = 0; i < 5; i++) t.add(padNote(ch, (uint8_t)i, (uint8_t)(82 + i), Led::None));
     t.add(padNote(ch, 5, kApcBtnHalfSpeed, Led::None));
     t.add(padNote(ch, 6, kApcBtnDoubleSpeed, Led::None));
-    t.add(padNote(ch, 7, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(padNote(ch, 7, (uint8_t)kApcPadAutomation, Led::None));
     t.add(padNote(ch, 24, (uint8_t)kApcPlayModePadNote, Led::None));
     t.add(padNote(ch, 25, (uint8_t)kApcParametersPadNote, Led::None));
     for (int i = 0; i < 8; i++) t.add(ccTo(ch, (uint8_t)(1 + i), fxSlot(i)));
@@ -1155,7 +1155,7 @@ constexpr RowTable buildKeyLabEssentialMk3() {
     t.add(ccPad(0, 24, (uint8_t)kApcQuantModePadNote, Led::None));
     t.add(ccPad(0, 25, kApcBtnHalfSpeed, Led::None));
     t.add(ccPad(0, 26, kApcBtnDoubleSpeed, Led::None));
-    t.add(ccPad(0, 27, (uint8_t)kApcPadGateMod, Led::None));
+    t.add(ccPad(0, 27, (uint8_t)kApcPadAutomation, Led::None));
     for (int i = 0; i < 4; i++) t.add(ccPad(0, (uint8_t)(44 + i), (uint8_t)(82 + i), Led::None));
     t.add(keys(0));
     t.add(bendTo(kAnyChannel, kApcModWheelCc));
@@ -1304,7 +1304,7 @@ constexpr RowTable buildFire() {
     t.add(padNote(0, 0x23, kApcBtnDoubleSpeed, Led::Single));
     t.add(octaveRow(kNoteOn, 0, 0x1F, true, Led::Single, cOff));
     t.add(octaveRow(kNoteOn, 0, 0x20, false, Led::Single, cOff));
-    t.add(padNote(0, 0x21, (uint8_t)kApcPadGateMod, Led::Single));
+    t.add(padNote(0, 0x21, (uint8_t)kApcPadAutomation, Led::Single));
     for (int i = 0; i < 4; i++) t.add(relTo(0, (uint8_t)(0x10 + i), fxSlot(i), Xform::Relative2s));
     t.add(relTo(0, 0x76, kApcAbsolutePitchCc, Xform::Relative2s));
     return t;
@@ -1350,7 +1350,7 @@ constexpr RowTable buildMpkLivePreset(int pads, int knobs, int faders, int switc
     t.add(ccPad(kAnyChannel, 117, kApcBtnStopAllNote, Led::None));
     t.add(ccPad(kAnyChannel, 119, kApcBtnClipRec, Led::None));
     if (loop) {
-        t.add(ccPad(kAnyChannel, 114, (uint8_t)kApcPadGateMod, Led::None));
+        t.add(ccPad(kAnyChannel, 114, (uint8_t)kApcPadAutomation, Led::None));
         t.add(ccPad(kAnyChannel, 115, kApcBtnHalfSpeed, Led::None));
         t.add(ccPad(kAnyChannel, 116, kApcBtnDoubleSpeed, Led::None));
     }

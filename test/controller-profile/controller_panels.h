@@ -369,7 +369,7 @@ inline Panel launchControl3Panel(bool xl) {
         b.one(8.5f, 2, kControlChange, 0, 103).one(9.5f, 2, kControlChange, 0, 102);
         b.one(8.5f, rowY, kControlChange, 0, 116).one(9.5f, rowY, kControlChange, 0, 118);
         if (xl) b.one(8.5f, rowY + 1, kControlChange, 0, 65).one(9.5f, rowY + 1, kControlChange, 0, 66);
-        views.push_back(View{ page == 1 ? "Page 1 (page up): loopers" : "Page 2 (page down): loopers 17-20, live, FX banks, presets, quant, gate", page, b.take() });
+        views.push_back(View{ page == 1 ? "Page 1 (page up): loopers" : "Page 2 (page down): loopers 17-20, live, FX banks, presets, quant, automation", page, b.take() });
     }
     return Panel{ views, "DAW mode is entered at open on port 1; encoders stay absolute." };
 }
@@ -387,7 +387,7 @@ inline Panel launchControlXlPanel() {
         b.one(8.5f, 0, kControlChange, 8, 104).one(9.5f, 0, kControlChange, 8, 105);
         b.one(8.5f, 1, kControlChange, 8, 106).one(9.5f, 1, kControlChange, 8, 107);
         b.col(9, 2.5f, 4, kNoteOn, 8, [](int i) { return 105 + i; });
-        views.push_back(View{ page == 1 ? "Page 1 (up): loopers" : "Page 2 (down): loopers 17-20, presets, quant, gate", page, b.take() });
+        views.push_back(View{ page == 1 ? "Page 1 (up): loopers" : "Page 2 (down): loopers 17-20, presets, quant, automation", page, b.take() });
     }
     return Panel{ views, "Factory template 1 is selected at open. Faders are the eight FX slots; pan knobs 1-2 are absolute pitch and LP slope." };
 }
@@ -479,7 +479,7 @@ inline Panel xTouchMiniPanel() {
         b.one(8.5f, 0, kControlChange, 10, layer ? 10 : 9, Shape::Fader, 1, 4);
         views.push_back(View{ layer ? "Layer B" : "Layer A", 0, b.take() });
     }
-    return Panel{ views, "Standard mode and layer A are selected at open. Layer A buttons light from the looper; the second row of encoder pushes is microrepeat, speed and gate mod." };
+    return Panel{ views, "Standard mode and layer A are selected at open. Layer A buttons light from the looper; the second row of encoder pushes is microrepeat, speed and AUTOMATION." };
 }
 
 inline Panel pushPanel(bool push2) {

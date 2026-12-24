@@ -1492,7 +1492,10 @@ void everyHoldMovesOnlyAsLongAsItIsHeld() {
         { "an endless knob", [](Desk& d, int dial, bool up) { d.grid->turnDialBy(dial, up ? 40 : -40, *d.params, d.sampler.get(), nullptr); d.step(); } },
     };
     int tried = 0;
+    int returning = 0;
     for (const HoldRow& row : kHoldTable) {
+        if (!row.returns) continue;
+        returning++;
         const std::string hold = row.name;
         {
             Desk d;
@@ -1540,7 +1543,7 @@ void everyHoldMovesOnlyAsLongAsItIsHeld() {
                     }
     }
     std::printf("%d dials moved in a hold\n", tried);
-    check(tried == kHolds * kDialsOfAHold * 24, "every hold and every dial was tried");
+    check(tried == returning * kDialsOfAHold * 24, "every hold and every dial was tried");
 }
 
 void aHoldGlidesBackAndTwoHoldsKeepApart() {
@@ -2464,9 +2467,10 @@ void theEffectsOfTheHoldsMoveTheMix() {
     press(StageSwitch::FromTheTop);
     press(StageSwitch::FromTheTop);
     check(ps.get("cmd/from_top") == 2.0f, "each press asks once for all loops from the top");
-    for (int mode = 1; mode <= ApcGrid::kGateModes; mode++) {
-        press(StageSwitch::GateMode);
-        check(d.grid->gateMode() == mode % ApcGrid::kGateModes && ps.get("fx/gate/mode") == (float)d.grid->gateMode(), "the gate goes one mode further, and round");
+    volumeEffects().audioPlaysThem();
+    for (const bool on : { true, false }) {
+        press(StageSwitch::Automation);
+        check(d.grid->liveIsAutomated() == on && ps.get("fx/gate/mode") == 0.0f, "the keyboard's gate key switches the live input's volume effects on, and off");
     }
     const bool anyBeat = d.grid->quantAllBeats(), first = d.grid->inputRecordable(0), second = d.grid->inputRecordable(1);
     press(StageSwitch::Quantise);

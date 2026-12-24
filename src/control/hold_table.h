@@ -7,9 +7,14 @@ namespace aloop {
 
 constexpr int kDialsOfAHold = 8;
 
-enum class Picture : uint8_t { Dark, Level, Filter, Echo, Reverb, Pitch, Gate, Decay, Width, Drive };
+enum class Picture : uint8_t {
+    Dark, Level, Filter, Echo, Reverb, Pitch, Gate, Decay, Width, Drive, Repeats, Start, Length, Speed, Stop, Rate, Tone, Comb, Crush, Wobble, Cloud, Noise,
+    Scatter, Shimmer, Pump, Peak, Time, Pan, Offbeat, Gallop, Tremolo, Shorten, Swell, Drops
+};
 
-enum class Hold : uint8_t { Live, Drum };
+enum class Hold : uint8_t { Live, Drum, Automation };
+
+enum class Keeps : uint8_t { ReturnOnRelease, RepeatInTheLoop, FollowTheHand };
 
 enum class KeysMeanwhile : uint8_t { AsAlways, RecordADrum };
 
@@ -35,12 +40,13 @@ struct HoldRow {
     const char* name;
     uint32_t colour;
     bool returns;
+    Keeps keeps;
     KeysMeanwhile keys;
     HoldDialRow dials[kDialsOfAHold];
 };
 
-constexpr HoldRow kHoldTable[] = {
-    { Hold::Live, 64, "LIVE", 0x2BD66B, true, KeysMeanwhile::AsAlways, {
+inline constexpr HoldRow kHoldTable[] = {
+    { Hold::Live, 64, "LIVE", 0x2BD66B, true, Keeps::ReturnOnRelease, KeysMeanwhile::AsAlways, {
         { Picture::Level,  "LEVEL",  Travel::Straight,              { "input1/level" }, { "input2/level" } },
         { Picture::Filter, "FILTER", Travel::BothWaysFromTheMiddle, { "fx/lp" }, { "fx/hp" } },
         { Picture::Echo,   "ECHO",   Travel::Straight,              { "throw/delay" } },
@@ -50,7 +56,7 @@ constexpr HoldRow kHoldTable[] = {
         {},
         { Picture::Drive,  "DRIVE",  Travel::Straight,              { "live/drive" } },
     } },
-    { Hold::Drum, 66, "DRUM", 0xFF8A1F, true, KeysMeanwhile::RecordADrum, {
+    { Hold::Drum, 66, "DRUM", 0xFF8A1F, true, Keeps::ReturnOnRelease, KeysMeanwhile::RecordADrum, {
         { Picture::Level,  "LEVEL",  Travel::Straight,              { "drums/level" } },
         { Picture::Filter, "FILTER", Travel::Straight,              { "drums/filter" } },
         { Picture::Echo,   "ECHO",   Travel::Straight,              { "drums/delay" } },
@@ -59,6 +65,10 @@ constexpr HoldRow kHoldTable[] = {
         { Picture::Decay,  "DECAY",  Travel::Straight,              { "drums/decay" } },
         {},
         { Picture::Drive,  "DRIVE",  Travel::Straight,              { "drums/drive" } },
+    } },
+    { Hold::Automation, 7, "AUTOMATION", 0xB66BFF, false, Keeps::RepeatInTheLoop, KeysMeanwhile::AsAlways, {
+        { Picture::Pump, "PUMP" }, { Picture::Gate, "GATE" }, { Picture::Offbeat, "OFFBEAT" }, { Picture::Gallop, "GALLOP" },
+        { Picture::Tremolo, "TREMOLO" }, { Picture::Shorten, "SHORTEN" }, { Picture::Swell, "SWELL" }, { Picture::Drops, "DROPS" },
     } },
 };
 constexpr int kHolds = (int)(sizeof(kHoldTable) / sizeof(kHoldTable[0]));
@@ -72,15 +82,17 @@ constexpr bool same(const char* a, const char* b) {
     return *a == *b;
 }
 
-constexpr bool isWhole(const HoldDialRow& d) {
+constexpr bool isWhole(const HoldRow& row, const HoldDialRow& d) {
     if (d.picture == Picture::Dark) return !d.first.parameter && !d.name[0];
+    if (!row.returns) return d.name[0] && !d.first.parameter;
     return d.name[0] && d.first.parameter && (d.travel != Travel::BothWaysFromTheMiddle || d.second.parameter);
 }
 
 constexpr bool everyRowIsWhole() {
     for (int h = 0; h < kHolds; h++) {
         if ((int)kHoldTable[h].held != h || !kHoldTable[h].name[0] || kHoldTable[h].colour == 0) return false;
-        for (const HoldDialRow& d : kHoldTable[h].dials) if (!isWhole(d)) return false;
+        if (kHoldTable[h].returns != (kHoldTable[h].keeps == Keeps::ReturnOnRelease)) return false;
+        for (const HoldDialRow& d : kHoldTable[h].dials) if (!isWhole(kHoldTable[h], d)) return false;
     }
     return true;
 }

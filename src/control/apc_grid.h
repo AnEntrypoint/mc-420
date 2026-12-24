@@ -24,6 +24,7 @@
 #include "tap_tempo.h"
 #include "loop_holds.h"
 #include "../dsp/input_level.h"
+#include "automation.h"
 #include "momentary_dials.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
@@ -57,7 +58,7 @@ constexpr int kApcNextStationNote = 97;
 constexpr int kApcTapTempoNote = 88;
 constexpr int kApcBtnStopAll = 0x51;
 constexpr int kApcBtnPlay = 0x5B;
-constexpr int kApcPadGateMod = 7;
+constexpr int kApcPadAutomation = 7;
 constexpr int kApcBeatPadNotes[4] = { 15, 23, 31, 39 };
 constexpr int kApcInputRoutePadNotes[2] = { 14, 22 };
 constexpr int kApcInputRouteCount = 2;
@@ -231,6 +232,8 @@ struct GridTelemetry {
     const float* looperStateFlags;
     const float* looperWrapLen;
     float latencyBiasSamples;
+    const float* looperReadPos = nullptr;
+    int64_t atMicros = 0;
 };
 
 int readRuntimeLatencyTrim();
@@ -276,7 +279,12 @@ public:
     void onLiveEngageToggle(ParamStore& ps);
     void onLivePress(unsigned now_ms, ParamStore& ps);
     void onLiveRelease(unsigned now_ms, ParamStore& ps);
-    const HoldRow* heldRow() const { return m_heldPage < 0 || m_momentaryIsNewest ? m_momentary.newest() : nullptr; }
+    const HoldRow* heldRow() const;
+    uint32_t automationTargets() const { return m_automation.targets(); }
+    const Automation& automation() const { return m_automation; }
+    bool automationIsHeld() const { return m_automation.isHeld(); }
+    bool liveIsAutomated() const { return m_automation.liveIsOn(); }
+    float heldMoveAt(int dial, float place01) const { return heldRow() && heldRow()->held == Hold::Automation ? m_automation.moveAt(dial, place01) : 0.0f; }
     int heldDialTurnedLast() const { return m_momentary.lastTurned(); }
     float heldDialRest(int dial, const ParamStore& ps) const { return heldRow() ? MomentaryDials::restOf(*heldRow(), dial, ps) : 0.0f; }
     bool isAway(Hold held) const { return m_momentary.isAway(held); }
@@ -408,7 +416,6 @@ public:
     bool synthKnobs() const { return m_synthKnobs; }
     static constexpr int kPlayDialPage = kPatternPage;
     static constexpr int kDialBanks = kSoundBanks + 1;
-    static constexpr int kGateModes = 5;
     static constexpr int kBigMovesPage = kSoundBanks;
     static constexpr int kEffectsPage = kSoundBanks + 1;
     int dialPage() const;
@@ -427,11 +434,9 @@ public:
     bool inputRecordable(int input) const { return m_inputRecordable[input]; }
     void onQuantModePadPress(ParamStore& ps);
     bool quantAllBeats() const { return m_quantAllBeats; }
-    void onGateModPress();
-    void onGateModRelease();
+    void onAutomationPress(unsigned now_ms);
+    void onAutomationRelease(unsigned now_ms);
     int shuffleMode() const { return m_shuffleMode; }
-    int gateMode() const { return m_gateMode; }
-    bool gateModHeld() const { return m_gateModHeld; }
     FxBank activeBank() const { return m_activeBank; }
     bool bankFlashActive() const { return m_bankFlashReleaseAt != 0; }
     FxBank bankFlashWhich() const { return m_bankFlashWhich; }
@@ -675,8 +680,14 @@ private:
     bool m_looperIsSidechainSource[kLooperCount] = {};
 
     int m_shuffleMode = 0;
-    int m_gateMode = 0;
-    bool m_gateModHeld = false;
+    Automation m_automation;
+    int m_newestLoop = -1;
+    static_assert(kVolumeEffectLoops == kLooperCount);
+    int newestPlayingLoop() const;
+    uint32_t loopsWithSound() const;
+    double beatsOf(double samples, double masterLen, double masterBeats) const;
+    void followAutomation(const GridTelemetry& telemetry, ParamStore& ps);
+    std::optional<Automation::Kept> m_effectsBeforeBase;
     bool m_inputRecordable[kApcInputRouteCount] = { inputRecordableAtBoot(0), inputRecordableAtBoot(1) };
     bool m_quantAllBeats = loadQuantAllBeats();
 
@@ -689,8 +700,8 @@ private:
     void eraseLooper(int looper, ParamStore& ps);
     void expireLoopUndoOnArm(int looper);
 
-    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, CaughtMove };
-    static constexpr int kUndoKinds = 10;
+    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, CaughtMove, LoopMove };
+    static constexpr int kUndoKinds = 11;
     struct DialBefore { bool known = false; float value = 0.0f; };
     DialBefore m_dialsBefore[kDialBanks][kFxKnobCount];
     struct KeysAndInputs { bool known = false; KeyHarmony harmony; std::array<float, kApcInputRouteCount> levels{}; };
@@ -757,7 +768,7 @@ private:
         long masterLen = 0;
         float bpm = 0.0f;
         int shuffleMode = 0;
-        int gateMode = 0;
+        Automation::Kept effects;
         bool patternRan = false;
         PresetButtons presets;
         LoopBalance balance;
@@ -776,6 +787,7 @@ private:
         float bpm = 0.0f;
         float beats = 0.0f;
         float masterLooper = 0.0f;
+        Automation::Moves::HostLanes effects;
     };
     ErasedLoop m_erasedLoop;
     ErasedLoop m_thrownTake;

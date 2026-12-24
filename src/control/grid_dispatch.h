@@ -162,9 +162,9 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             if (type == 0x90 && d2 > 0) { grid.onSamplerBtn66Press(now, audio ? audio->sampler() : nullptr); return; }
             if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onSamplerBtn66Release(now, audio ? audio->sampler() : nullptr); return; }
         }
-        if (d1 == kApcPadGateMod) {
-            if (type == 0x90 && d2 > 0) { grid.onGateModPress(); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onGateModRelease(); return; }
+        if (d1 == kApcPadAutomation) {
+            if (type == 0x90 && d2 > 0) { grid.onAutomationPress(now); return; }
+            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onAutomationRelease(now); return; }
         }
         if (d1 == 15 || d1 == 23 || d1 == 31 || d1 == 39) {
             if (type == 0x90 && d2 > 0) { grid.onShuffleButtonPress((int)d1, ps, link); return; }
