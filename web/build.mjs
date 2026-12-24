@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2];
 if (!out) { console.error('usage: node web/build.mjs <out>'); process.exit(2); }
 
-const MODULES = ['wire', 'sealed', 'clock', 'link', 'dom', 'catalog', 'surface', 'pictures', 'places', 'mirror', 'blocks', 'play', 'status', 'setup', 'library', 'mapping', 'access', 'welcome', 'main'];
+const MODULES = ['wire', 'sealed', 'clock', 'link', 'dom', 'catalog', 'surface', 'pictures', 'places', 'shelf', 'mirror', 'blocks', 'play', 'status', 'setup', 'library', 'mapping', 'access', 'welcome', 'main'];
 const IMPORT = /^import .*;\n/gm;
 const EXPORT = /^export /gm;
 
@@ -51,6 +51,7 @@ const manifest = JSON.stringify({ name: 'MC-420', short_name: 'MC-420', start_ur
 names.MANIFEST = hashed('app', 'webmanifest', 'application/manifest+json', Buffer.from(manifest));
 publish('/settings.json', 'settings.json', 'application/json', Buffer.from(schema), 'check');
 publish('/panels.json', 'panels.json', 'application/json', Buffer.from(panels), 'check');
+publish('/shelf.json', 'shelf.json', 'application/json', Buffer.from(JSON.stringify(JSON.parse(text('shelf.json')))), 'check');
 publish('/signs.wasm', 'signs.wasm', 'application/wasm', readFileSync(join(here, 'signs/signs.wasm')), 'check');
 const page = text('index.html').replace(/%([A-Z]+)%/g, (_, name) => names[name]);
 publish('/', 'index.html', 'text/html; charset=utf-8', Buffer.from(page), 'check');

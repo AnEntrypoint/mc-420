@@ -327,6 +327,11 @@ private:
         f.handTurns = s.handTurns();
         f.heldTargets = s.targets();
         f.holdStays = s.holdStays();
+        const uint64_t shelf = s.shelf();
+        f.shelfFamily = (uint8_t)shelf;
+        f.chosenSound = (uint8_t)(shelf >> 8);
+        f.chosenKit = (uint8_t)(shelf >> 16);
+        f.shelfPlaces = (uint16_t)(shelf >> 32);
         for (int i = 0; i < kPortalDials; i++) {
             f.dialRest[i] = s.rest(i);
             s.copyMove(i, f.move[i]);

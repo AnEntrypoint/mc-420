@@ -43,6 +43,15 @@ export function heightsAtRest(blocks) {
   return blocks.map((b) => (!loops || !mirror ? b.h : b === mirror ? 0 : b.h === loops.h ? b.h + mirror.h : b.h));
 }
 
+const SHELF_COLUMNS = 4, SHELF_ROWS = 4;
+export function shelfNow(shelf, held, family, chosen) {
+  const isSound = held === shelf.soundHold;
+  if (family < 0 || (!isSound && held !== shelf.kitHold)) return null;
+  const places = isSound ? SHELF_COLUMNS * SHELF_ROWS : SHELF_COLUMNS, first = (isSound ? shelf.firstSound : shelf.firstKit) + family * places;
+  return { isSound, places, first, chosenPlace: chosen >= first && chosen < first + places ? chosen - first : -1 };
+}
+export const loopOfPlace = (place) => (SHELF_ROWS - Math.floor(place / SHELF_COLUMNS)) * SHELF_COLUMNS + place % SHELF_COLUMNS;
+
 const LEAST_ROOM = 0.4;
 export function roomFor(area, kept) {
   if (!kept.length) return area;

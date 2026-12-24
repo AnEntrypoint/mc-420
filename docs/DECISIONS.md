@@ -2795,7 +2795,8 @@ A take that is brought back by undo afterwards returns to the place it had again
 - What returns shows its resting place dashed. In a held loop a repeating move is its curve over the loop's length with the running place, 32 points for each dial. The dial moved last has the curve; a flat setting is a straight line. What acts on everything has none, and neither has a loop's send, which follows the hand; `panels.json` marks those from `isASend`.
 - The moved dial takes the full width, with the loop's curve under it, and shrinks back 0.9 s after the hand rests.
 - The pictures are those of the SMK-420: its `instrument/screen/signs.h` compiled unchanged to WebAssembly by `web/signs/build.sh`, from the commit in `web/signs/signs.from`. The page's security policy therefore allows WebAssembly (`wasm-unsafe-eval`) and still no script from text.
-- The frame grows from 482 to 796 bytes. Only changed bytes are sent, and only while a page is open.
+- While LIVE or DRUM is held and sounds or kits are on offer, the stage shows them under the dials as the pads they lie on, each with the picture of its character from the same sheet; the title is the chosen one's name. Names and characters are `web/shelf.json`, written by `web/shelf/build.mjs` from the SMK-420's list, passed ones only.
+- The frame grows from 482 to 800 bytes. Only changed bytes are sent, and only while a page is open.
 
 **Alternatives rejected.** Names under the dials: the picture has to say it, and only semitones stay as a number. A layout written by hand for the page: it would drift from the tables. The pictures ported to JavaScript: every change of the sheet would have to be made twice.
 

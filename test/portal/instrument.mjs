@@ -11,7 +11,7 @@ const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 class Browser {
-  bytes = Buffer.alloc(796); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
+  bytes = Buffer.alloc(800); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
   constructor() {
     this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
     this.socket.binaryType = 'arraybuffer';

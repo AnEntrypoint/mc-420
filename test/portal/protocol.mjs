@@ -47,7 +47,7 @@ writeFileSync(join(media, 'factory-kits/edm/kit.json'), JSON.stringify({ kit: 'e
 writeFileSync(join(media, 'factory-kits/edm/kick.wav'), wav(10));
 
 const start = (file, args) => {
-  const child = spawn(file, args, { env: { ...process.env, ALOOP_PORTAL_TEST_DRIVE: '1', SIM_BLUETOOTH: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(file, args, { env: { ...process.env, ALOOP_PORTAL_TEST_DRIVE: '1', SIM_BLUETOOTH: '1', SIM_SHELF: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.text = '';
   child.stdout.on('data', (d) => { child.text += d; });
   child.stderr.on('data', (d) => { child.text += d; });
@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 797 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 801 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
@@ -353,7 +353,7 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(796);
+    const bytes = new Uint8Array(800);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);
@@ -391,6 +391,16 @@ try {
   const liveHold = await heldBy(64), drumHold = await heldBy(66);
   check('a held button tells its hold, its dials, where a moved one is and where it rests', liveHold.hold === 0 && drumHold.hold === 1 && liveHold.there === 0xBF && liveHold.now === 65535 && liveHold.rest === 0 && liveHold.turned === 2 && liveHold.pressed === 1, JSON.stringify([liveHold, drumHold]));
   check('letting go ends the hold', liveHold.after === 255 && drumHold.after === 255);
+  const press = async (type, note) => { three.socket.send(new Uint8Array([3, type, note, 100])); await pause(200); };
+  const shelfSeen = () => [frameOf(three).getUint8(535), frameOf(three).getUint16(796, true), frameOf(three).getUint8(798), frameOf(three).getUint8(799)].join();
+  const shelves = [shelfSeen()];
+  await press(0x90, 64);
+  shelves.push(shelfSeen());
+  for (const note of [31, 35]) { await press(0x90, note); await press(0x80, note); }
+  shelves.push(shelfSeen());
+  await press(0x80, 64);
+  shelves.push(shelfSeen());
+  check('LIVE held shows the shelf, a family pad looks, a loop pad chooses, and letting go ends it', shelves.join(' ') === '255,0,255,255 0,65535,255,255 1,823,42,255 255,0,42,255', shelves.join(' '));
   const take = (type, note) => three.socket.send(new Uint8Array([3, type | 15, note, type === 0x90 ? 127 : 0]));
   const takeLight = async (browser) => { await pause(250); await browser.call('view', { visible: false }); browser.binary.length = 0; await browser.call('view', { visible: true, monitor: false }); await pause(300); return browser.binary.find((m) => m[0] === 0)?.[1 + 280 + 65]; };
   const watcher = new Browser();

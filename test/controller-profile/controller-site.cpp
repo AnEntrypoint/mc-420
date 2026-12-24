@@ -196,7 +196,9 @@ std::string holdsJson() {
 
 std::string panelsJson(const std::vector<Device>& devices) {
     std::ostringstream o;
-    o << "{\"holds\":[" << holdsJson() << "\n],\"panels\":[";
+    o << "{\"shelf\":{\"firstSound\":" << kFirstSoundNumber << ",\"firstKit\":" << kFirstKitNumber << ",\"soundHold\":" << (int)Hold::Live << ",\"kitHold\":" << (int)Hold::Drum << ",\"families\":[";
+    for (int f = 0; f < kShelfFamilies; f++) o << (f ? "," : "") << "{\"name\":\"" << kShelfFamilyNames[f] << "\",\"note\":" << kApcBeatPadNotes[kShelfFamilies - 1 - f] << "}";
+    o << "]},\"holds\":[" << holdsJson() << "\n],\"panels\":[";
     for (size_t n = 0; n < devices.size(); n++) {
         const Device& d = devices[n];
         o << (n ? ",\n" : "\n") << "{\"name\":\"" << d.name << "\",\"profiles\":[";
