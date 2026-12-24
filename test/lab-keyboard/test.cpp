@@ -129,7 +129,9 @@ void itIsALinkLikeAnyOther(const std::string& dir) {
     b.serve();
     check(b.heard.size() == 1 && b.heard[0].bytes == hello, "a SysEx split over two packets arrives whole");
 
+    const int64_t sendsFrom = micros();
     for (uint8_t v = 0; v < 40; v++) { const uint8_t m[] = { 0xB0, 1, v }; b.central.sendInTurn(0, m, sizeof m, micros()); }
+    const int64_t sendsTo = micros();
     b.serve(60000);
     const std::string got = c.hear();
     size_t at = 0, packets = 0, messages = 0;
@@ -141,7 +143,7 @@ void itIsALinkLikeAnyOther(const std::string& dir) {
         at += 2 + n;
         packets++;
     }
-    check(whole && at == got.size() && messages == 40 && packets <= 3, "what we send leaves packed, one packet an interval");
+    check(whole && at == got.size() && messages == 40 && packets <= 2 + (sendsTo - sendsFrom) / (6 * 1250), "what we send leaves packed, one packet an interval");
 
     unlink(b.switchPath.c_str());
     b.serve();
