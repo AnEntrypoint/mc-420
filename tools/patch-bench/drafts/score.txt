@@ -1,0 +1,227 @@
+tempo 120
+
+figure chirp_test
+note 0 0.28 86 45
+note 4 0.28 86 118
+note 8 0.28 86 90
+note 12 0.28 86 90
+note 16 0.28 86 90
+note 20 0.28 86 90
+note 24 0.28 86 90
+note 28 0.28 86 90
+note 32 0.28 86 90
+note 36 0.28 86 90
+note 40 0.28 74 90
+note 44 0.28 96 90
+beats 48
+
+figure chirp_wild
+note 0 0.28 83 96
+note 1 0.28 86 70
+note 2 0.28 90 110
+note 3 0.28 88 84
+note 4 0.28 83 96
+note 5 0.28 93 70
+note 6 0.28 90 110
+note 7 0.28 95 84
+note 8 0.28 83 96
+note 9 0.28 86 70
+note 10 0.28 90 110
+note 11 0.28 88 84
+note 12 0.28 83 96
+note 13 0.28 93 70
+note 14 0.28 90 110
+note 15 0.28 95 84
+turn motion 1 15 0.1 0.9
+turn length 1 15 0.4 0.75
+beats 16
+
+patch chirp_b
+engine waves
+harmonic 0.5
+shape 0.4
+morph 0
+cutoff 7000hz
+resonance 0.3
+envelope 0.6
+key_track 0.6
+pitch_env 0.146
+attack 4ms
+decay 450ms
+sustain 0
+release 350ms
+filt_dec 110ms
+filt_sus 0
+motion 0.34
+random 1
+to_shape 0
+to_bite 1
+free_rate 0.87
+vel_morph 0.7
+velocity 0.5
+delay 0.45
+dly_time 1/8.
+reverb 0.25
+drive 0.3
+level 5.8db
+vel_shape 0.74
+
+play chirp_b chirp_test chirp_b-test
+play chirp_b chirp_wild chirp_b-wild
+
+patch chirp_c
+engine waves
+harmonic 0.5
+shape 0.4
+morph 0
+cutoff 7000hz
+resonance 0.3
+envelope 0.6
+key_track 0.6
+pitch_env 0.146
+attack 4ms
+decay 450ms
+sustain 0
+release 350ms
+filt_dec 75ms
+filt_sus 0
+motion 0.4
+random 1
+to_shape 0
+to_bite 1
+free_rate 0.87
+vel_morph 0.7
+velocity 0.5
+delay 0.45
+dly_time 1/8.
+reverb 0.25
+drive 0.3
+level 5.8db
+vel_shape 0.74
+
+play chirp_c chirp_test chirp_c-test
+play chirp_c chirp_wild chirp_c-wild
+
+figure dive_test
+note 0 6.8 28 45
+note 9 6.8 28 118
+note 18 6.8 28 90
+note 27 6.8 28 90
+note 36 6.8 28 90
+note 45 6.8 28 90
+note 54 6.8 28 90
+note 63 6.8 28 90
+note 72 6.8 28 90
+note 81 6.8 28 90
+note 90 6.8 26 90
+note 99 6.8 38 90
+beats 108
+
+figure dive_wild
+note 0 3.8 26 96
+note 4 3.8 28 70
+note 8 3.8 32 110
+note 12 3.8 30 84
+turn resonance 1 15 0.2 0.9
+turn motion 1 15 0.05 0.9
+beats 16
+
+figure dive_still
+note 0 3.8 26 96
+note 4 3.8 28 70
+note 8 3.8 32 110
+note 12 3.8 30 84
+beats 16
+
+patch dive_b
+engine waves
+harmonic 0.5
+shape 0.5
+morph 0.1
+cutoff 1500hz
+resonance 0.76
+envelope 0.26
+key_track 0.6
+sub_noise 0.35
+pitch_env 0.81
+attack 15ms
+decay 7000ms
+sustain 0.9
+release 300ms
+filt_att 4ms
+filt_dec 1500ms
+filt_sus 0
+motion 0.4
+free_rate 0.78
+to_filter 1
+vel_drive 0.64
+velocity 0.5
+drive 0.25
+vel_shape 0.7
+level 1db
+
+play dive_b dive_test dive_b-test
+play dive_b dive_wild dive_b-wild
+
+patch dive_c
+engine waves
+harmonic 0.5
+shape 0.5
+morph 0.1
+cutoff 2600hz
+resonance 0.76
+envelope 0.26
+key_track 0.6
+sub_noise 0.35
+pitch_env 0.81
+attack 15ms
+decay 7000ms
+sustain 0.9
+release 300ms
+filt_att 4ms
+filt_dec 1500ms
+filt_sus 0
+motion 0.4
+free_rate 0.78
+to_filter 1
+vel_drive 0.64
+velocity 0.5
+drive 0.25
+vel_shape 0.7
+level 1db
+
+play dive_c dive_test dive_c-test
+play dive_c dive_wild dive_c-wild
+
+patch dive_d
+engine waves
+harmonic 0.5
+shape 0.5
+morph 0.1
+cutoff 2600hz
+resonance 0.76
+envelope 0.26
+key_track 0.6
+sub_noise 0.45
+pitch_env 0.81
+attack 15ms
+decay 7000ms
+sustain 0.9
+release 300ms
+filt_att 4ms
+filt_dec 1500ms
+filt_sus 0
+motion 0.4
+free_rate 0.78
+to_filter 0
+vel_drive 0.64
+velocity 0.5
+drive 0.25
+vel_shape 0.7
+level 1db
+
+play dive_d dive_test dive_d-test
+play dive_d dive_wild dive_d-wild
+
+play dive_c dive_test dive_e-test
+play dive_c dive_still dive_e-wild
