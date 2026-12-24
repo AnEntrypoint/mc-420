@@ -11,18 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: base
-            flags: ''
-            ipo: 'OFF'
-          - variant: tune-a53
-            flags: '-mtune=cortex-a53'
-            ipo: 'OFF'
-          - variant: lto
-            flags: ''
-            ipo: 'ON'
-          - variant: tune-a53-lto
-            flags: '-mtune=cortex-a53'
-            ipo: 'ON'
           - variant: pgo
             flags: ''
             ipo: 'OFF'
