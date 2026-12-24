@@ -16,7 +16,7 @@ enum class Picture : uint8_t {
 
 constexpr uint8_t kEveryLoopPad = 255;
 
-enum class Hold : uint8_t { Live, Drum, Automation, Loop };
+enum class Hold : uint8_t { Live, Drum, Automation, Loop, Half, Double, Repeat, Metronome };
 
 enum class Keeps : uint8_t { ReturnOnRelease, RepeatInTheLoop, FollowTheHand };
 
@@ -78,6 +78,39 @@ inline constexpr HoldRow kHoldTable[] = {
         { Picture::Level, "LEVEL" }, { Picture::Filter, "FILTER" }, { Picture::Echo, "DELAY" }, { Picture::Reverb, "REVERB" },
         { Picture::Pitch, "PITCH" }, { Picture::Decay, "DECAY" }, { Picture::Pan, "PAN" }, { Picture::Start, "START" },
     } },
+    { Hold::Half, 70, "HALF", 0x3FA9F5, true, Keeps::ReturnOnRelease, KeysMeanwhile::AsAlways, {
+        { Picture::Glide,  "GLIDE",  Travel::Straight,              { "speed/glide" } },
+        { Picture::Filter, "FILTER", Travel::BothWaysFromTheMiddle, { "fx/lp" }, { "fx/hp" } },
+        { Picture::Echo,   "ECHO",   Travel::Straight,              { "throw/delay" } },
+        { Picture::Reverb, "REVERB", Travel::Straight,              { "throw/reverb" } },
+        { Picture::Pitch,  "PITCH",  Travel::WholeSteps,            { "fx/pitch", -12.0f, 12.0f } },
+        { Picture::Gate,   "GATE",   Travel::Straight,              { "fx/dubgate/amt" } },
+        { Picture::Wobble, "WOW",    Travel::Straight,              { "fx/warble" } },
+        { Picture::Stop,   "STOP",   Travel::Straight,              { "speed/stop" } },
+    } },
+    { Hold::Double, 71, "DOUBLE", 0xF55FA0, true, Keeps::ReturnOnRelease, KeysMeanwhile::AsAlways, {
+        { Picture::Glide,  "GLIDE",  Travel::Straight,              { "speed/glide" } },
+        { Picture::Filter, "FILTER", Travel::BothWaysFromTheMiddle, { "fx/lp" }, { "fx/hp" } },
+        { Picture::Echo,   "ECHO",   Travel::Straight,              { "throw/delay" } },
+        { Picture::Reverb, "REVERB", Travel::Straight,              { "throw/reverb" } },
+        { Picture::Pitch,  "PITCH",  Travel::WholeSteps,            { "fx/pitch", -12.0f, 12.0f } },
+        { Picture::Gate,   "GATE",   Travel::Straight,              { "fx/dubgate/amt" } },
+        { Picture::Wobble, "WOW",    Travel::Straight,              { "fx/warble" } },
+        { Picture::Stop,   "STOP",   Travel::Straight,              { "speed/stop" } },
+    } },
+    { Hold::Repeat, 82, "REPEAT", 0x7CE0C3, true, Keeps::ReturnOnRelease, KeysMeanwhile::AsAlways, {
+        { Picture::Swell,  "CLIMB",  Travel::Straight,              { "repeat/climb" } },
+        { Picture::Filter, "FILTER", Travel::BothWaysFromTheMiddle, { "fx/lp" }, { "fx/hp" } },
+        { Picture::Echo,   "ECHO",   Travel::Straight,              { "throw/delay" } },
+        { Picture::Reverb, "REVERB", Travel::Straight,              { "throw/reverb" } },
+        { Picture::Pitch,  "PITCH",  Travel::WholeSteps,            { "fx/pitch", -12.0f, 12.0f } },
+        { Picture::Decay,  "DECAY",  Travel::Straight,              { "repeat/decay" } },
+        { Picture::Choice, "CHANCE", Travel::Straight,              { "repeat/chance" } },
+        { Picture::Gate,   "GATE",   Travel::Straight,              { "fx/dubgate/amt" } },
+    } },
+    { Hold::Metronome, 15, "METRONOME", 0xFFFFFF, false, Keeps::FollowTheHand, KeysMeanwhile::AsAlways, {
+        { Picture::Tempo, "TEMPO" }, {}, {}, {}, {}, {}, {}, {},
+    } },
 };
 constexpr int kHolds = (int)(sizeof(kHoldTable) / sizeof(kHoldTable[0]));
 
@@ -105,16 +138,17 @@ constexpr bool everyRowIsWhole() {
     return true;
 }
 
-constexpr bool everyParameterHasOneHold() {
-    const char* seen[kHolds * kDialsOfAHold * 2] = {};
-    int count = 0;
-    for (const HoldRow& row : kHoldTable)
+constexpr bool noParameterTwiceInAHold() {
+    for (const HoldRow& row : kHoldTable) {
+        const char* seen[kDialsOfAHold * 2] = {};
+        int count = 0;
         for (const HoldDialRow& d : row.dials)
             for (const char* name : { d.first.parameter, d.second.parameter }) {
                 if (!name) continue;
                 for (int i = 0; i < count; i++) if (same(seen[i], name)) return false;
                 seen[count++] = name;
             }
+    }
     return true;
 }
 
@@ -127,7 +161,7 @@ constexpr bool noPictureTwiceInAHold() {
 }
 
 static_assert(everyRowIsWhole());
-static_assert(everyParameterHasOneHold());
+static_assert(noParameterTwiceInAHold());
 static_assert(noPictureTwiceInAHold());
 static_assert((int)Picture::Type == 55, "the numbers are those of the SMK-420's instrument/screen/signs.h");
 

@@ -334,6 +334,11 @@ public:
     void onClearAll(unsigned now_ms, bool held, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
 
     enum Holder : int { kOwnButtonHolds, kStopAllHolds, kMomentHolds, kHolders };
+    float heldTempo() const;
+    static constexpr double kBpmPerStep = 0.1;
+    double tempoOf(class LinkBridge* link) const;
+    void onSpeedButton(int note, bool down, unsigned now_ms);
+    void onRepeatButton(int note, bool down, unsigned now_ms, ParamStore& ps);
     void onMicrorepeatOn(int note, ParamStore& ps, int holder = kOwnButtonHolds);
     void onMicrorepeatOff(int note, ParamStore& ps, int holder = kOwnButtonHolds);
 
@@ -688,7 +693,7 @@ private:
     uint32_t m_loopsAdjusted = 0;
     bool m_quantiseIsHeld = false;
     static constexpr int64_t kHandRestsMicros = 400000;
-    struct DialHand { int64_t atMicros = INT64_MIN / 2; bool onALoop = false; };
+    struct DialHand { int64_t atMicros = INT64_MIN / 2; const HoldRow* hold = nullptr; };
     std::array<DialHand, kFxKnobCount> m_dialHands{};
     bool wholeLoop() const { return m_shift || m_wholeLoopHeld; }
     bool keepsItsOldJob(int dial);
@@ -790,6 +795,9 @@ private:
     static constexpr unsigned kLiveTapMs = 350;
     struct LivePress { bool down = false, switched = false, onlyLooks = false, liveBefore = false; unsigned sinceMs = 0; KeysMode modeBefore = KeysMode::Normal; };
     LivePress m_livePress;
+    struct MetronomePress { bool down = false, turned = false; int shuffleBefore = 0; class LinkBridge* link = nullptr; };
+    MetronomePress m_metronomePress;
+    static constexpr double kSlowestOnADial = 60.0, kFastestOnADial = 180.0;
     MomentaryDials m_momentary;
     bool m_momentaryIsNewest = false;
     void holdMomentary(Hold held) { m_momentary.press(held); m_momentaryIsNewest = true; }

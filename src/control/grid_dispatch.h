@@ -147,10 +147,8 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             grid.turnDialBy(d1 - kApcDialTurnFirstCc, (int)d2 - kDialTurnCentre, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
             return;
         }
-        if (d1 >= 82 && d1 <= 86) {
-            if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
-        }
+        if ((d1 == kApcBtnHalfSpeed || d1 == kApcBtnDoubleSpeed) && isNoteType(type)) grid.onSpeedButton(d1, messagePressed(msg), now);
+        if (d1 >= kApcBtnMicrorepeatFirst && d1 < kApcBtnMicrorepeatFirst + 5 && isNoteType(type)) { grid.onRepeatButton(d1, messagePressed(msg), now, ps); return; }
         if ((d1 == kApcBtnDubFx || d1 == kApcBtnBuild || d1 == kApcBtnCloud) && isNoteType(type)) {
             const FxBank station = d1 == kApcBtnDubFx ? FxBank::Dub : d1 == kApcBtnBuild ? FxBank::Build : FxBank::Cloud;
             if (messagePressed(msg)) grid.onStationPress(station, now, ps);
