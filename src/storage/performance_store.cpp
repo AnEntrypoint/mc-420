@@ -128,7 +128,7 @@ SamplerSound soundFrom(const JsonValue& v, const Sampler::Envelopes& usual) {
 
 uint64_t bankBytes(const Sampler::Bank& bank) {
     uint64_t bytes = clipFileBytes(bank.chrom);
-    for (const Sampler::Clip& d : bank.drum) bytes += clipFileBytes(d);
+    for (const Sampler::Clip& d : bank.drum) bytes += clipFileBytes(d) + (d.strokes ? strokesFileBytes(*d.strokes) : 0);
     return bytes;
 }
 
@@ -155,10 +155,83 @@ void addClipToDigest(Sha256& digest, const Sampler::Clip& clip) {
 
 }
 
+static std::string strokesJson(const Strokes& s, const std::string& file) {
+    std::string lengths, strengths, levels;
+    for (int r = 0; r < s.recordings(); r++) lengths += (r ? ", " : "") + std::to_string(s.len[r]);
+    for (int i = 0; i < Strokes::kStrengths; i++) strengths += (i ? ", " : "") + std::to_string(s.strength[i]);
+    for (int i = 0; i < s.levels; i++) levels += (i ? ", [" : "[") + std::to_string(s.level[i].strength) + ", " + jsonNumber(s.level[i].db) + "]";
+    return ", \"strokes\": {\"file\": \"" + file + "\", \"lengths\": [" + lengths + "], \"strengths\": [" + strengths + "], \"levels\": [" + levels + "]}";
+}
+
+static void addStrokesToDigest(Sha256& digest, const Strokes& s) {
+    const std::string shape = strokesJson(s, "");
+    digest.add(shape.data(), shape.size());
+    int16_t run[1024];
+    const int frames = s.recordedFrames();
+    for (int done = 0; done < frames;) {
+        const int n = std::min(frames - done, (int)(sizeof run / sizeof run[0]));
+        s.track.copyRange(done, n, run);
+        digest.add(run, (size_t)n * sizeof run[0]);
+        done += n;
+    }
+}
+
+static bool strokesFrom(const JsonValue& entry, Strokes& s) {
+    const std::vector<JsonValue>&lengths = entry["lengths"].items, &strengths = entry["strengths"].items, &levels = entry["levels"].items;
+    s.hits = (int)lengths.size() / Strokes::kStrengths;
+    if ((s.hits != Strokes::kHits && !s.twoKinds()) || lengths.size() != (size_t)s.recordings() || strengths.size() != (size_t)Strokes::kStrengths || levels.size() > (size_t)Strokes::kMostLevels) return false;
+    int at = 0;
+    for (int r = 0; r < s.recordings(); r++) {
+        s.from[r] = at;
+        s.len[r] = (int)numberIn(lengths[(size_t)r], 0.0f, 0.0f, (float)Sampler::DRUM_MAX);
+        at += s.len[r];
+    }
+    for (int i = 0; i < Strokes::kStrengths; i++) s.strength[i] = (int)numberIn(strengths[(size_t)i], 0.0f, 0.0f, 127.0f);
+    for (const JsonValue& l : levels) {
+        if (l.items.size() != 2) return false;
+        s.level[s.levels++] = StrokeLevel{ (int)numberIn(l.items[0], 0.0f, 0.0f, 127.0f), numberIn(l.items[1], 0.0f, -120.0f, 20.0f) };
+    }
+    return s.settle();
+}
+
+const Strokes* StrokeShelf::read(const std::string& folder, const JsonValue& entry, int sampleRate) {
+    Strokes read;
+    const std::string& file = entry["file"].str;
+    if (!plainFileName(file) || !strokesFrom(entry, read)) return nullptr;
+    const int written = read.recordedFrames();
+    Sampler::Clip whole;
+    whole.track.reserve(&samplePool(), read.recordings() * Sampler::DRUM_MAX);
+    if (!readClip(folder + "/" + file, sampleRate, 1.0f, whole)) return nullptr;
+    const double stretched = (double)whole.len / (double)written;
+    for (int r = 0; r < read.recordings(); r++) {
+        const int end = (int)std::lround((read.from[r] + read.len[r]) * stretched);
+        read.from[r] = (int)std::lround(read.from[r] * stretched);
+        read.len[r] = std::min(end, whole.len) - read.from[r];
+    }
+    read.track.swap(whole.track);
+    Sha256 digest;
+    addStrokesToDigest(digest, read);
+    Strokes& kept = m_kept[digest.hex()];
+    if (kept.levels == 0) {
+        kept.hits = read.hits;
+        std::copy_n(read.from, Strokes::kMostRecordings, kept.from);
+        std::copy_n(read.len, Strokes::kMostRecordings, kept.len);
+        std::copy_n(read.strength, Strokes::kStrengths, kept.strength);
+        std::copy_n(read.level, Strokes::kMostLevels, kept.level);
+        kept.levels = read.levels;
+        kept.track.swap(read.track);
+        kept.settle();
+    }
+    return &kept;
+}
+
 std::string bankDigest(const Sampler::Bank& bank) {
     Sha256 digest;
     addClipToDigest(digest, bank.chrom);
-    for (const Sampler::Clip& d : bank.drum) addClipToDigest(digest, d);
+    for (const Sampler::Clip& d : bank.drum) {
+        addClipToDigest(digest, d);
+        if (d.strokes) addStrokesToDigest(digest, *d.strokes);
+    }
     return digest.hex();
 }
 
@@ -175,7 +248,7 @@ bool SharedClips::read(const std::string& name, int sampleRate, float gain, Samp
     return true;
 }
 
-bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips) {
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips, StrokeShelf* strokes) {
     bank.clear();
     std::string text;
     JsonValue kit;
@@ -190,6 +263,10 @@ bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, Sam
     for (const auto& [slot, entry] : kit["slots"].fields) {
         const int key = atoi(slot.c_str());
         if (key < 0 || key >= Sampler::NUM_DRUM || !clip(entry, bank.drum[key])) return false;
+        if (!strokes || !entry["strokes"].isObject()) continue;
+        const bool shared = entry["clip"].kind == JsonValue::Kind::String;
+        bank.drum[key].strokes = strokes->read(shared ? clips->folder() : folder, entry["strokes"], sampleRate);
+        if (!bank.drum[key].strokes) fprintf(stderr, "[kits] %s: key %d plays without its strokes\n", folder.c_str(), key);
     }
     sound = soundFrom(kit["sound"], sound.envelopes);
     return true;
@@ -308,7 +385,7 @@ const Sampler::Bank* PerformanceStore::shelfKit(ShelfPlace p) const {
 
 bool PerformanceStore::readResidentKit(const std::string& root, int k) {
     const std::string folder = root + "/" + residentKitName(k);
-    if (!readKit(folder, m_sampleRate, m_residentKits[k], m_residentSounds[k])) {
+    if (!readKit(folder, m_sampleRate, m_residentKits[k], m_residentSounds[k], nullptr, &m_strokes)) {
         m_residentKits[k].clear();
         fprintf(stderr, "[kits] %s could not be read at %d Hz; its place stays empty\n", folder.c_str(), m_sampleRate);
         return false;
@@ -588,7 +665,7 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
     std::string text;
     JsonValue kit;
     if (!readTextFile(folder + "/kit.json", text) || !JsonValue::parse(text, kit)) return false;
-    if (kit["factory"].kind != JsonValue::Kind::String) return readKit(folder, m_sampleRate, bank, sound, &clips);
+    if (kit["factory"].kind != JsonValue::Kind::String) return readKit(folder, m_sampleRate, bank, sound, &clips, &m_strokes);
     const int k = residentKitNamed(kit["factory"].str);
     const std::string& digest = kit["sha256"].str;
     if (k < 0 || digest.size() != 64) return false;
@@ -598,7 +675,7 @@ bool PerformanceStore::readBank(const std::string& folder, Sampler::Bank& bank, 
         return true;
     }
     SamplerSound copySound = sound;
-    if (readKit(factoryCopyFolder(k, digest), m_sampleRate, bank, copySound) && bankDigest(bank) == digest) return true;
+    if (readKit(factoryCopyFolder(k, digest), m_sampleRate, bank, copySound, nullptr, &m_strokes) && bankDigest(bank) == digest) return true;
     bank.clear();
     fprintf(stderr, "[performance] factory kit %s %s is neither resident nor kept on the drive\n", residentKitName(k).c_str(), digest.c_str());
     return false;
@@ -672,6 +749,7 @@ PerformanceStore::ClipIdentity PerformanceStore::identityOf(const Sampler::Clip&
 }
 
 void PerformanceStore::ClipPlan::name(const Sampler::Clip& clip, const std::string& wanted) {
+    if (clip.strokes && strokes.emplace(clip.strokes, "strokes-" + wanted).second) bytes += strokesFileBytes(*clip.strokes);
     if (!names.emplace(identityOf(clip), wanted).second) return;
     files.emplace_back(&clip, wanted);
     bytes += clipFileBytes(clip);
@@ -711,12 +789,17 @@ bool PerformanceStore::factoryCopyIntact(int kit) {
     Sampler::Bank copy;
     copy.reserve(&samplePool());
     SamplerSound sound;
-    if (readKit(folder, m_sampleRate, copy, sound) && bankDigest(copy) == m_kitDigests[kit]) {
+    if (readKit(folder, m_sampleRate, copy, sound, nullptr, &m_strokes) && bankDigest(copy) == m_kitDigests[kit]) {
         m_factoryCopiesIntact |= 1u << kit;
         return true;
     }
     removeTree(folder);
     return false;
+}
+
+std::string PerformanceStore::ClipPlan::strokesOf(const Sampler::Clip& clip) const {
+    const auto found = strokes.find(clip.strokes);
+    return found == strokes.end() ? std::string() : strokesJson(*clip.strokes, found->second);
 }
 
 void PerformanceStore::planClips() {
@@ -801,6 +884,8 @@ bool PerformanceStore::writeClips(const std::string& folder) {
     if (!makeFolder(folder)) return false;
     for (const auto& [clip, name] : m_plan.files)
         if (!writeClip(folder + "/" + name, *clip, m_sampleRate, m_progress)) return false;
+    for (const auto& [strokes, name] : m_plan.strokes)
+        if (!writeStrokes(folder + "/" + name, *strokes, m_sampleRate, m_progress)) return false;
     return true;
 }
 
@@ -816,7 +901,12 @@ bool PerformanceStore::writeKitClips(const std::string& folder, const Sampler::B
         if (!bank.drum[k].loaded) continue;
         const std::string name = numbered("drum-%02d.wav", k);
         if (!writeClip(folder + "/" + name, bank.drum[k], m_sampleRate, m_progress)) return false;
-        kit += std::string(first ? "\n" : ",\n") + "    \"" + std::to_string(k) + "\": {\"file\": \"" + name + "\", \"gain\": 1}";
+        std::string strokes;
+        if (bank.drum[k].strokes) {
+            if (!writeStrokes(folder + "/strokes-" + name, *bank.drum[k].strokes, m_sampleRate, m_progress)) return false;
+            strokes = strokesJson(*bank.drum[k].strokes, "strokes-" + name);
+        }
+        kit += std::string(first ? "\n" : ",\n") + "    \"" + std::to_string(k) + "\": {\"file\": \"" + name + "\", \"gain\": 1" + strokes + "}";
         first = false;
     }
     kit += std::string(first ? "" : "\n  ") + "},\n  \"sound\": " + soundJson(sound) + "\n}\n";
@@ -853,7 +943,7 @@ bool PerformanceStore::writeKit(const std::string& folder, const Sampler::Bank& 
     bool first = true;
     for (int k = 0; k < Sampler::NUM_DRUM; k++) {
         if (!bank.drum[k].loaded) continue;
-        kit += std::string(first ? "\n" : ",\n") + "    \"" + std::to_string(k) + "\": {\"clip\": \"" + m_plan.nameOf(bank.drum[k]) + "\", \"gain\": 1}";
+        kit += std::string(first ? "\n" : ",\n") + "    \"" + std::to_string(k) + "\": {\"clip\": \"" + m_plan.nameOf(bank.drum[k]) + "\", \"gain\": 1" + m_plan.strokesOf(bank.drum[k]) + "}";
         first = false;
     }
     kit += std::string(first ? "" : "\n  ") + "},\n  \"sound\": " + soundJson(sound) + "\n}\n";

@@ -9,6 +9,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <sys/stat.h>
@@ -749,6 +750,17 @@ int main(int argc, char** argv) {
         const ShelfPlace first{ 0, 0 }, last{ 3, 3 }, absent{ 1, 2 };
         const std::string wanted = "cp -r assets/factory-kits/lofi " + root + "/kit-07 && cp -r assets/factory-kits/percussive " + root + "/kit-22";
         expect(std::system(wanted.c_str()) == 0, "two kits stand in for the shelf's first and last");
+        {
+            WavWriter out(root + "/kit-22/strokes.wav", 48000, false, 8 * 4800, nullptr);
+            for (int i = 0; i < 8 * 4800; i++) out.put((float)(1000 * (1 + i / 4800)));
+            out.finish();
+            std::string text;
+            const bool there = readTextFile(root + "/kit-22/kit.json", text);
+            const size_t slot = text.find('{', text.find("\"0\"", text.find("\"slots\"")));
+            expect(there && slot != std::string::npos, "the last kit's first drum gets strokes");
+            text.insert(slot + 1, "\"strokes\": {\"file\": \"strokes.wav\", \"lengths\": [4800, 4800, 4800, 4800, 4800, 4800, 0, 4800, 4800], \"strengths\": [45, 85, 118], \"levels\": [[1, -30], [127, 0]]}, ");
+            std::ofstream(root + "/kit-22/kit.json") << text;
+        }
         PerformanceStore shelf(mount, 48000, { root });
         Rig rig5;
         while (!soundShelf().hasKit(last) && rig5.clock < 48000L * 120) {
@@ -793,7 +805,47 @@ int main(int argc, char** argv) {
         const bool read = !saved.empty() && readTextFile(saved.front().folder + "/sampler/current/kit.json", text) && JsonValue::parse(text, kit);
         expect(shelf.state() == PerformanceSave::Done && read && kit["factory"].str == "kit-22" && kit["sha256"].str.size() == 64,
                "it names the shelf kit by its number, with its digest");
+        const Sampler::Bank* const layered = shelf.shelfKit(last);
+        const Strokes* const strokes = layered ? layered->drum[0].strokes : nullptr;
+        expect(strokes && rig5.sampler->drumLoaded(0), "the shelf kit's first drum has its strokes");
+        {
+            StrokeShelf kept;
+            SamplerSound sound;
+            const std::string copy = mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder + "/kit-22-" + kit["sha256"].str.substr(0, 16);
+            expect(readKit(copy, 48000, live, sound, nullptr, &kept) && live.drum[0].strokes && bankDigest(live) == kit["sha256"].str,
+                   "the drive's own copy of the kit keeps the strokes and has the same digest");
+            live.clear();
+        }
         if (!saved.empty()) removeTree(saved.front().folder);
+        if (strokes) {
+            live.shareFrom(*layered);
+            live.drum[3].clear();
+            rig5.sampler->playBank(live);
+            live.clear();
+            for (int i = 0; i < 100; i++) rig5.block(0);
+            expect(shelf.save(c), "a kit with one drum less is saved");
+            for (int i = 0; i < 20000 && shelf.status().running(); i++) {
+                rig5.block(0);
+                shelf.captureBlock(*rig5.loops, rig5.sampler.get(), rig5.masterPhase);
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+            const std::vector<SavedPerformance> mixed = listPerformances(mount);
+            StrokeShelf kept;
+            SamplerSound sound;
+            bool same = false;
+            if (!mixed.empty()) {
+                SharedClips clips(mixed.front().folder + "/" + kClipsFolder);
+                same = readKit(mixed.front().folder + "/sampler/current", 48000, live, sound, &clips, &kept) && live.drum[0].strokes && !live.drum[3].loaded;
+                for (int r = 0; same && r < strokes->recordings(); r++) {
+                    const Strokes& back = *live.drum[0].strokes;
+                    same = back.len[r] == strokes->len[r] && back.gain[0][100] == strokes->gain[0][100]
+                           && (r == strokes->theClipItself() || back.track.read(back.from[r] + 100) == strokes->track.read(strokes->from[r] + 100));
+                }
+            }
+            expect(shelf.state() == PerformanceSave::Done && same, "its other drums come back with every recording of their strokes");
+            live.clear();
+            if (!mixed.empty()) removeTree(mixed.front().folder);
+        }
         removeTree(mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder);
         removeTree(root);
         soundShelf().clear();
