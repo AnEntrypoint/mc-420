@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
-import { LOOPS, REPEAT_NOTES, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
-import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
+import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, jobSign, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
+import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
+import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, heightsAtTheDoor, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
 const { holds, panels, shelf } = JSON.parse(readFileSync(new URL('../../web/panels.json', import.meta.url), 'utf8'));
@@ -72,4 +72,10 @@ check('each of the five repeat buttons opens REPEAT and nothing else does', apc.
 const buttons = apc.controls.filter((c) => c[5] === 'n').map((c) => c[6]), silent = [98, 81, ...loopNotes];
 check('a touched button says its word only where the print does not', buttons.filter((note) => (wordAtATouch(panels[0].name, note) === '') !== silent.includes(note)).map(String));
 check('at rest the loops take the place of the instrument picture', [[{ id: 'loops', h: 8 }, { id: 'mirror', h: 4 }], [{ id: 'transport', h: 2 }, { id: 'loops', h: 6 }, { id: 'arrangements', h: 6 }, { id: 'mirror', h: 4 }], [{ id: 'keys', h: 5 }]].map((blocks) => heightsAtRest(blocks).join()).filter((heights, i) => heights !== ['12,0', '2,10,10,0', '5'][i]));
+check('on a phone held wide the picture of the instrument has the whole room while SHIFT is held', heightsAtTheDoor([{ id: 'loops', h: 8 }, { id: 'mirror', h: 4 }]).join() === '0,12' && heightsAtTheDoor([{ id: 'keys', h: 5 }]).join() === '5' ? [] : ['other heights']);
+const jobs = SHIFT_JOBS.map((job) => ({ ...job, seen: seen(jobSign(job.sign)) }));
+check('everything SHIFT opens has a button on the instrument, a word of its own and a picture of its own', jobs.flatMap((a, i) => [...(buttons.includes(a.note) ? [] : [a.word + ' has no button']), ...(a.word === wordAtATouch(panels[0].name, a.note) ? [a.word + ' is said without SHIFT too'] : []), ...jobs.slice(i + 1).filter((b) => a.word === b.word || a.note === b.note || apart(a.seen, b.seen) < LEAST_APART).map((b) => a.word + ' and ' + b.word)]));
+const nothing = { undo: false, synth: false, pattern: false, loops: true }, everything = { undo: true, synth: true, pattern: true, loops: false }, whenPossible = ['Undo', 'Synth', 'Tap tempo', 'Empty arp'];
+check('SHIFT lights only what does something now', SHIFT_JOBS.filter((job) => job.works(everything) !== true || job.works(nothing) === whenPossible.includes(job.word)).map((job) => job.word));
+check('a turned dial says its word on every page, and an empty one says nothing', DIAL_PAGES.flatMap((page, at) => page.dials.filter((name, i) => dialWordAtATouch(at, false, i) !== name).map((name) => page.name + ' ' + name)));
 process.exit(failures ? 1 : 0);

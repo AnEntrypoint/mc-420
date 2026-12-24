@@ -29,6 +29,23 @@ namespace aloop {
 
 BleMidiStatus bleMidiStatus();
 
+class PortalTooLoud {
+public:
+    static constexpr int64_t kStaysUs = 500000;
+    bool shows(int64_t nowUs, uint64_t clippedSamples) {
+        const bool wasWatched = lookedAtUs_ != 0 && nowUs - lookedAtUs_ < kStaysUs;
+        if (wasWatched && clippedSamples > clipped_) untilUs_ = nowUs + kStaysUs;
+        clipped_ = clippedSamples;
+        lookedAtUs_ = nowUs;
+        return nowUs < untilUs_;
+    }
+
+private:
+    uint64_t clipped_ = 0;
+    int64_t lookedAtUs_ = 0;
+    int64_t untilUs_ = 0;
+};
+
 inline uint8_t portalLevel(float peak) {
     constexpr float kFloorDb = -60.0f;
     if (!(peak > 0.001f)) return 0;
@@ -282,6 +299,7 @@ private:
         flag(t.patternStopped, kPortalPatternStopped);
         flag(t.keysMultimode > 0.5f, kPortalKeysMulti);
         flag(t.poolLocked, kPortalPoolLocked);
+        flag(tooLoud_.shows(f.nowUs, t.masterWouldClipSamples), kPortalTooLoud);
         f.xruns = (uint32_t)t.xruns;
         f.skippedFrames = (uint32_t)t.skippedFrames;
         f.poolExhausted = (uint32_t)t.poolExhausted;
@@ -363,6 +381,7 @@ private:
     const AudioThread* audio_ = nullptr;
     const LinkBridge* link_ = nullptr;
     int sampleRate_ = 48000;
+    mutable PortalTooLoud tooLoud_;
     std::function<void(int64_t)> setClockLeadUs_;
     std::function<float(int)> inputLevel_;
     std::function<void(int, float)> setInputLevel_;

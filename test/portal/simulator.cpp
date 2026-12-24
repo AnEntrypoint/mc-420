@@ -106,6 +106,9 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const {
         t.inputPeak[c] = std::min(1.0f, t.inPeak * 4.0f * g_inputDial[c] * g_inputDial[c]);
     }
     t.outPeak = (float)(0.1 + 0.6 * pulse);
+    static uint64_t clipped = 0;
+    if (g_inputDial[0] > 0.999f) clipped++;
+    t.masterWouldClipSamples = clipped;
     t.masterPeak = t.outPeak;
     for (int c = 0; c < 4; c++) t.coreBusyPct[c] = (float)(18 + 9 * c + 4 * std::sin(now / 1e6 + c));
     for (int lp = 0; lp < Telemetry::kLoopers; lp++) {
@@ -203,7 +206,8 @@ void surfaceThread() {
         for (int n = 0; n < 40; n++) {
             const int lp = looperOfPad(n);
             const Loop* l = lp >= 0 ? &g_loop[lp] : nullptr;
-            s.noteLed(n, !l ? (n == 6 || n == 14 || n == 22 ? 1 : 0) : l->recording ? 3 : l->playing ? 1 : l->content ? 5 : 0);
+            const bool saved = g_shift && (n == 32 || n == 25);
+            s.noteLed(n, saved ? 5 : l && g_shift && !l->content && g_cleared[lp].content ? 2 : !l ? (n == 6 || n == 14 || n == 22 ? 1 : 0) : l->recording ? 3 : l->playing ? 1 : l->content ? 5 : 0);
         }
         s.noteLed(kTakeLight, g_take);
         s.noteLed(kApprovePad, s.approval() == PortalApproval::Pending ? 2 : 0);
@@ -220,7 +224,7 @@ void surfaceThread() {
         s.publishMoves(1u << 5);
         s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);
         for (int p = 0; heldLoop && p < kPortalMovePoints; p++) s.publishMovePoint(5, p, 0.5f + 0.45f * std::sin(6.2831853f * (float)p / (kPortalMovePoints - 1)));
-        s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
+        s.publishPage((PortalDialPage)(g_bank * 2), (g_shift ? (uint32_t)kPortalShiftHeld : 0u) | (std::any_of(g_cleared, g_cleared + 20, [](const Loop& l) { return l.content; }) ? (uint32_t)kPortalUndoAvailable : 0u), 1);
     }
 }
 }

@@ -31,6 +31,21 @@ export const DIAL_PAGES = [
 export const dialLabels = (page, hasPattern) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : DIAL_PAGES[page]?.dials ?? DIAL_PAGES[0].dials);
 export const dialPageName = (page, hasPattern) => (page === 7 && hasPattern ? 'Sequence' : DIAL_PAGES[page]?.name ?? '');
 
+export const dialWordAtATouch = (page, hasPattern, dialIndex) => dialLabels(page, hasPattern)[dialIndex] ?? '';
+
+const always = () => true;
+export const SHIFT_JOBS = [
+  { note: NOTE.clear, word: 'Undo', sign: 'back', works: (now) => now.undo },
+  { note: NOTE.live, word: 'Several keys', sign: 52, works: always },
+  { note: NOTE.dub, word: 'Gate and LFO', sign: 19, works: always },
+  { note: NOTE.build, word: 'Envelopes', sign: 38, works: always },
+  { note: NOTE.cloud, word: 'Synth', sign: 34, works: (now) => now.synth },
+  { note: NOTE.beat, word: 'Tap tempo', sign: 43, works: (now) => !now.loops },
+  { note: NOTE.patternDials, word: 'Empty arp', sign: 'empty', works: (now) => now.pattern },
+  { note: NOTE.gate, word: 'Radio', sign: 'radio', works: always },
+];
+export const shiftJobAt = (note) => SHIFT_JOBS.find((job) => job.note === note);
+
 export const COLOURS = ['off', 'green', 'green', 'red', 'red', 'yellow', 'yellow'];
 export const ledColour = (velocity) => COLOURS[velocity] ?? 'green';
 export const ledBlinks = (velocity) => velocity === 2 || velocity === 4 || velocity === 6;

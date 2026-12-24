@@ -4,6 +4,13 @@ const PIECE_BYTES = 14, PLAIN = '#f4efff', SHADE = '#2a2836', GHOST = '#8c86a0';
 export const OFF = '#4a4658';
 export const VOLUME_KINDS = [24, 6, 28, 29, 30, 31, 32, 33];
 
+const shape = (left, right, lowLeft, highLeft, lowRight, highRight) => ({ left, right, lowLeft, highLeft, lowRight, highRight, ink: INK.held });
+const JOB_SHAPES = {
+  back: [shape(60, 470, 512, 512, 170, 854), shape(470, 964, 400, 624, 400, 624)],
+  radio: [shape(100, 300, 120, 340, 120, 340), shape(412, 612, 120, 600, 120, 600), shape(724, 924, 120, 900, 120, 900)],
+  empty: [shape(100, 924, 100, 300, 724, 924), shape(100, 924, 724, 924, 100, 300)],
+};
+
 let drawn = null;
 export const useSigns = async (bytes) => { drawn = (await WebAssembly.instantiate(bytes)).instance.exports; };
 export const signsReady = () => drawn !== null;
@@ -22,6 +29,9 @@ export const volumesOf = (values, bar) => { give(values); return piecesOf(drawn.
 export const familyOf = (at) => piecesOf(drawn.family(at));
 export const characterOf = ([bright, lasts, moves]) => piecesOf(drawn.character(scaled(bright), scaled(lasts), scaled(moves)));
 export const moveOf = (values, place) => { give(values); return piecesOf(drawn.move(scaled(place), 0, MOVE_POINTS)); };
+
+const SIGN_MIDDLE = 0.6;
+export const jobSign = (sign) => JOB_SHAPES[sign] ?? signOf(sign, SIGN_MIDDLE, 0);
 
 const channels = (colour) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
 const mixed = (from, to, share) => { const a = channels(from), b = channels(to); return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * share).toString(16).padStart(2, '0')).join(''); };
