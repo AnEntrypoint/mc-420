@@ -10,7 +10,7 @@
 | `aloop` | `ubuntu-24.04-arm`, alpine CI image | the aloop key missed, or `rebuild-aloop` was dispatched | `aloop-aarch64-musl` (aloop, aloop.build), `surge-bench-aarch64-musl`, `aloop-pgo-profile` |
 | `lv2` | per bundle | a shipped bundle's key missed | `delayverb-lv2` |
 | `lv2-dev` | per bundle, never fails the run | an unshipped bundle's key has no cache | `home-fx-lv2`, `home-fx-lv2-x64`, `pitchtracker-lv2` |
-| `image` | `ubuntu-24.04-arm` | not a pull request and the image key was never released | `aloop-<board>-image`, `-sdcard`, `-netboot-root`, `-root` (pi3, pi4, pi5, pi-zero2; no netboot root or lone prebuilt root for pi-zero2) |
+| `image` | `ubuntu-24.04-arm` | not a pull request, not a trial unless its branch is named `ci-test/image…`, and the image key was never released | `aloop-<board>-image`, `-sdcard`, `-netboot-root`, `-root` (pi3, pi4, pi5, pi-zero2; no netboot root or lone prebuilt root for pi-zero2) |
 | `image-patch` | `ubuntu-24.04-arm`, never fails the run | every image built, once per row of `tools/netboot/patch-bases.tsv` | `aloop-<board>-netboot-patch-<commit of the older root>` |
 | `opi-prime-image` | `ubuntu-24.04-arm` | as `image` | `aloop-opi-prime-image` |
 | `proofs` | `ubuntu-24.04-arm` | `main`, after `host-tests`, also when they failed | `proofs`: the proof sheet. `tools/proofs/functions.mjs` takes the functions from the tables and `functions.tsv`; `checks.tsv` names for each the host check that covers it and the check, or `itself:<rule>` for its own line `PASS planted for <rule>`, that shows its fault is caught; every check of a function needs one before it is proven. `pages.yml` puts it on `docs/proofs` with its history |
