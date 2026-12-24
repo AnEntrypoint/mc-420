@@ -2,7 +2,7 @@
 
 Every power-on gives the same base state. Only three things carry over: pairings, the setup of the device, and performances stored on purpose.
 
-**Base state:** no loops, effects neutral, both inputs loopable, synth off, bank Dub, sustain latch on, quant list on, nothing to undo, tempo free (120 until the first loop or a network peer sets it). `test/base-state` asserts it from stores full of leftovers, and fails when the code names a file place that this page does not.
+**Base state:** no loops, no pattern, no sampler state, arrangement or drum on any button, effects neutral, both inputs loopable, synth off, bank Dub, sustain latch on, quant list on, nothing to undo, tempo free (120 until the first loop or a network peer sets it). `test/base-state` asserts it from stores full of leftovers, and fails when the code names a file place that this page does not.
 
 ## Power-on, restart and crash are three different starts
 
@@ -34,7 +34,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | Device password | `aloop-portal/password`, a salted hash; missing while it is mc420 | the page | `aloop-portal restore` puts it into `/etc/shadow` | device setup, keep |
 | Bluetooth pairings | `aloop-ble-midi.conf` | aloop | read at start; the keyboards reconnect | pairing, keep |
 | Sound card choice | `audio-setup.txt`, `audio.txt` | the page, `audio-setup.sh` | picks the card, its mixer levels and its overlay | device setup, keep |
-| Factory kits | `factory-kits/` (looked for in `/media/mmcblk*/factory-kits`, `/media/sd*/factory-kits`, `/media/nvme*/factory-kits`) | the image, and the page when a kit is edited there | offered on their buttons; none is loaded into the keys | part of the base |
+| Factory kits | `factory-kits/` (looked for in `/media/mmcblk*/factory-kits`, `/media/sd*/factory-kits`, `/media/nvme*/factory-kits`) | the image, and the page when a kit is edited there | read as sounds only; no button is filled and none is loaded into the keys | part of the base |
 | Bootloader update | `pieeprom.upd`, `pieeprom.sig` | `bootloader-update.sh stage` | the bootloader takes it once | device setup, keep |
 | Kernel crash records (Orange Pi) | `pstore/` | `05-pstore.start` | only read by people | no effect on the sound |
 

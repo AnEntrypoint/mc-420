@@ -557,7 +557,6 @@ private:
     bool m_followsMap = false;
     bool m_looperHeldFromTheMap[kLooperCount] = {};
     std::bitset<Sampler::NUM_DRUM> m_mapDrumsPlaying, m_mapDrumsRecording;
-    bool m_firstDrumBringsAKit = true;
     int m_kitButton = -1;
     int m_finishedTake = -1;
     int m_synthTurnedLast = -1;
@@ -621,9 +620,6 @@ private:
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio, bool finishRecordings);
     void savePerformance(ParamStore& ps, AudioThread* audio, const NotePattern* livePattern);
-    static constexpr int kKitColumn = 1;
-    uint32_t m_kitsPlaced = 0;
-    void placeFactoryKits(PerformanceStore& store, Sampler* sampler);
 
     uint8_t m_microRepeatDiv = 0;
     bool m_shift = false;
