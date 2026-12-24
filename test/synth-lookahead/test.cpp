@@ -36,9 +36,9 @@ constexpr double kHeavyGraphShare = 0.49;
 constexpr double kOverloadGraphShare = 0.6;
 constexpr int kProbeWaitSeconds = 120;
 
-enum class Path { Direct, Worker, WorkerTwo, WorkerTwoBehind, Inline };
+enum class Path { Direct, Worker, WorkerTwo, WorkerTwoBehind, WorkerOne, Inline };
 
-const char* nameOf(Path p) { return p == Path::Direct ? "direct" : (p == Path::Worker ? "worker depth 3" : (p == Path::Inline ? "inline" : "worker depth 2")); }
+const char* nameOf(Path p) { return p == Path::Direct ? "direct" : (p == Path::Worker ? "worker depth 3" : (p == Path::Inline ? "inline" : (p == Path::WorkerOne ? "worker depth 1" : "worker depth 2"))); }
 
 void flushDenormalsLikeTheAudioThread() {
 #if defined(__aarch64__)
@@ -186,6 +186,7 @@ long onsetOf(int offset, Path path, bool timedNote) {
     s.setDial(0, 7, kSilentSends);
     s.setWaitForWorker(true);
     if (path == Path::WorkerTwo || path == Path::WorkerTwoBehind) s.setDepth(2);
+    if (path == Path::WorkerOne) s.setDepth(1);
     if (path == Path::WorkerTwoBehind) s.setWorkerStall(kNoteCall, 2 * kPeriodNs);
     if (path != Path::Direct && !s.startWorker(-1, 0, kBlock)) return -1;
     if (path == Path::Inline) s.pinInline();
@@ -410,7 +411,7 @@ int main(int argc, char** argv) {
         const float space = argc == 5 ? (float)std::atof(argv[4]) : kSilentSends;
         return dump(std::atoi(argv[2]), argv[3], space);
     }
-    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker) + timedCheck(Path::WorkerTwo);
+    if (argc == 2 && std::strcmp(argv[1], "timed") == 0) return timedCheck(Path::Worker) + timedCheck(Path::WorkerTwo) + timedCheck(Path::WorkerOne);
     if (argc == 2 && std::strcmp(argv[1], "timed-inline") == 0) return timedCheck(Path::Inline);
     if (argc == 2 && std::strcmp(argv[1], "keybed") == 0) return keybedCheck();
     if (argc == 2 && std::strcmp(argv[1], "fallback") == 0) return fallbackCheck();
