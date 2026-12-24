@@ -18,6 +18,7 @@
 #include "performance_audio.h"
 #include "performance_files.h"
 #include "save_status.h"
+#include "../control/sound_shelf.h"
 
 namespace aloop {
 
@@ -29,6 +30,10 @@ constexpr const char* kClipsFolder = "clips";
 constexpr int kManifestFormat = 2;
 constexpr int kFactoryKits = 5;
 constexpr const char* kFactoryKitNames[kFactoryKits] = { "edm", "psytrance", "lofi", "boombap", "percussive" };
+constexpr int kResidentKits = kFactoryKits + kShelfFamilies * kKitsInAFamily;
+static_assert(kResidentKits <= 32, "one bit of a word stands for each kit");
+std::string residentKitName(int kit);
+constexpr int residentKitOf(ShelfPlace p) { return p.family >= 0 ? kFactoryKits + p.family * kKitsInAFamily + p.place : -1; }
 
 struct FactoryKit {
     Sampler::Bank bank;
@@ -118,6 +123,8 @@ public:
     const LooperParamSlots& looperSlots() const { return m_looperSlots; }
     uint32_t kitsReady() const { return m_kitsReady.load(std::memory_order_acquire); }
     FactoryKit& kit(int k) { return m_kits[k]; }
+    const Sampler::Bank* shelfKit(ShelfPlace p) const;
+    const SamplerSound& shelfKitSound(ShelfPlace p) const { return m_residentSounds[residentKitOf(p)]; }
     void acknowledgeFailedLoad();
     void releaseAdopted();
     AdoptStep adoptBlock(LoopEngine& loops, Sampler* sampler, int frames);
@@ -187,6 +194,7 @@ private:
     void listSaved();
     void lookForKits();
     void readKits(const std::string& root);
+    bool readResidentKit(const std::string& root, int k);
     void waitForWork();
     void requestKitsOnceAudioRuns(int frames);
     void removeFolder();
@@ -223,8 +231,9 @@ private:
     std::unique_ptr<Snapshot> m_snapshot;
     std::vector<std::string> m_kitFolders;
     FactoryKit m_kits[kFactoryKits];
-    Sampler::Bank m_residentKits[kFactoryKits];
-    std::string m_kitDigests[kFactoryKits];
+    Sampler::Bank m_residentKits[kResidentKits];
+    SamplerSound m_residentSounds[kResidentKits];
+    std::string m_kitDigests[kResidentKits];
     uint32_t m_factoryCopiesIntact = 0;
     std::atomic<uint32_t> m_kitsReady{0};
     FolderWatch m_kitWatch;

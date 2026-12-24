@@ -260,6 +260,8 @@ public:
         m_fadingBanks = true;
     }
 
+    void playBank(const Bank &bank) { _switchTo(bank); }
+
     void offerState(int slot, Bank &bank)
     {
         if (!_validStateSlot(slot)) return;
@@ -1771,7 +1773,11 @@ private:
 
     void _applyState(int slot)
     {
-        if (!stateFilled(slot)) return;
+        if (stateFilled(slot)) _switchTo(m_state[slot]);
+    }
+
+    void _switchTo(const Bank &wanted)
+    {
         const uint32_t us = _microsecondsOf([&] {
             _stopRecord();
             struct HeldKey { int note; int vel; };
@@ -1784,7 +1790,7 @@ private:
                 _fadeOutForSwitch(vo);
             }
             const int bank = _bankToSwitchTo();
-            m_bank[bank].shareFrom(m_state[slot]);
+            m_bank[bank].shareFrom(wanted);
             m_live.store(bank, std::memory_order_release);
             m_fadingBanks = true;
             for (int h = 0; h < heldCount; h++)

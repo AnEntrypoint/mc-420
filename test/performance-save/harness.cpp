@@ -744,6 +744,62 @@ int main(int argc, char** argv) {
     }
     expect(samplePool().freeChunks() == freeBefore, "the kits' chunks all come back");
     {
+        const std::string root = mount + "/shelf-kits";
+        mkdir(root.c_str(), 0755);
+        const ShelfPlace first{ 0, 0 }, last{ 3, 3 }, absent{ 1, 2 };
+        const std::string wanted = "cp -r assets/factory-kits/lofi " + root + "/kit-07 && cp -r assets/factory-kits/percussive " + root + "/kit-22";
+        expect(std::system(wanted.c_str()) == 0, "two kits stand in for the shelf's first and last");
+        PerformanceStore shelf(mount, 48000, { root });
+        Rig rig5;
+        while (!soundShelf().hasKit(last) && rig5.clock < 48000L * 120) {
+            rig5.block(0);
+            shelf.captureBlock(*rig5.loops, rig5.sampler.get(), rig5.masterPhase);
+            if (rig5.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        expect(soundShelf().hasKit(first) && soundShelf().hasKit(last) && !soundShelf().hasKit(absent), "the shelf offers the kits that were read and no other");
+        expect(!shelf.shelfKit(absent) && !shelf.shelfKit({}), "a kit that is not there cannot be played");
+        Sampler::Bank live;
+        live.reserve(&samplePool());
+        for (const ShelfPlace p : { first, last }) {
+            rig5.sampler->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE, 127);
+            for (int i = 0; i < 4; i++) rig5.block(0);
+            const Sampler::Bank* const kit = shelf.shelfKit(p);
+            if (!kit) continue;
+            rig5.sampler->playBank(*kit);
+            float before = 0.0f, struck = 0.0f;
+            for (int i = 0; i < 100; i++) rig5.block(0);
+            for (const float v : rig5.samplerOut) before = std::max(before, std::fabs(v));
+            rig5.sampler->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE, 127);
+            for (int i = 0; i < 20; i++) {
+                rig5.block(0);
+                for (const float v : rig5.samplerOut) struck = std::max(struck, std::fabs(v));
+            }
+            rig5.sampler->shareLiveBank(live);
+            expect(before == 0.0f && struck > 0.1f && sameChunks(live.drum[0], kit->drum[0]) && sameChunks(live.chrom, kit->chrom),
+                   "a kit from the shelf is the live bank at once and shares the shelf's audio");
+        }
+        PerformanceControls c;
+        c.patterns.resize(kPerformanceButtons + 1);
+        for (NotePattern& p : c.patterns) resetPattern(p);
+        expect(shelf.save(c), "a performance played on a shelf kit is saved");
+        for (int i = 0; i < 20000 && shelf.status().running(); i++) {
+            rig5.block(0);
+            shelf.captureBlock(*rig5.loops, rig5.sampler.get(), rig5.masterPhase);
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        const std::vector<SavedPerformance> saved = listPerformances(mount);
+        std::string text;
+        JsonValue kit;
+        const bool read = !saved.empty() && readTextFile(saved.front().folder + "/sampler/current/kit.json", text) && JsonValue::parse(text, kit);
+        expect(shelf.state() == PerformanceSave::Done && read && kit["factory"].str == "kit-22" && kit["sha256"].str.size() == 64,
+               "it names the shelf kit by its number, with its digest");
+        if (!saved.empty()) removeTree(saved.front().folder);
+        removeTree(mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder);
+        removeTree(root);
+        soundShelf().clear();
+    }
+    expect(samplePool().freeChunks() == freeBefore, "the shelf's chunks all come back");
+    {
         const std::string tone = mount + "/tone.wav";
         double worstError = 0.0, leak = 0.0;
         for (const double hz : { 60.0, 1000.0, 10000.0, 18000.0, 23500.0 }) {
