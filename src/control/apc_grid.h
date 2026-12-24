@@ -21,6 +21,7 @@
 #include "played_dials.h"
 #include "loop_moves.h"
 #include "loop_strip.h"
+#include "moves_journal.h"
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
 #include "loop_holds.h"
@@ -291,6 +292,7 @@ public:
     bool liveIsAutomated() const { return m_automation.liveIsOn(); }
     void storeLoopLanes(int looper, std::vector<StoredLane>& out) const;
     void bringLoopLanes(const std::vector<StoredLane>& lanes, ParamStore& ps);
+    StoredMoves storedMoves() const;
     void onSynthGesture(ParamStore& ps);
     uint32_t loopsInHand() const;
     float heldMoveAt(int dial, float place01) const;
@@ -583,7 +585,12 @@ private:
     bool m_saveWaitsForPattern = false;
     bool m_looperKeepsBias[kLooperCount] = {};
     uint32_t m_returnedLoopsSeen = 0;
-    void followReturnedLoops(LinkBridge* link);
+    void followReturnedLoops(ParamStore& ps, LinkBridge* link);
+    void noHeldLoopIsErased();
+    uint32_t moveChanges() const;
+    bool movesWaitToBeKept() const;
+    void keepMovesForACrash(unsigned now_ms);
+    void bringSynthMoves(const StoredMoves& moves);
     void followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio);
     void dropLoops(unsigned now_ms, ParamStore& ps, AudioThread* audio, bool finishRecordings);
@@ -658,6 +665,11 @@ private:
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
     SynthMoves m_synthMoves;
+    MovesJournal m_movesJournal{ kLooperCount };
+    std::optional<uint32_t> m_movesKept;
+    unsigned m_movesKeptAt = 0;
+    uint32_t m_synthSoundChanges = 0;
+    StoredMoves m_synthMovesToReturn;
     StripMoves m_loopMoves{ kLoopValueRests };
     uint32_t m_loopsMeant = 0;
     uint32_t m_loopsAdjusted = 0;

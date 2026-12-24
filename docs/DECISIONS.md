@@ -2852,8 +2852,12 @@ A take that is brought back by undo afterwards returns to the place it had again
 - **The held pad erases after 2 s instead of 1,** because it is now held to reach for a dial.
 - **Storing:** `loops/moves.json` beside the loops, only when there is something. Performances without the file open as before, a damaged one is refused as a whole.
 
-**Rejected.** Raising the level by hand to a stored copy per loop for every fader: the balance of the loops would exist twice. A copy of the synth's moves in the performance: the synth's sound itself is not saved either.
+- **Sends:** a loop's DELAY and REVERB stay where the hand leaves them and do not repeat.
+- **The synth in the store:** its moves are saved together with the sound they were made on, by the dials' names, so a new dial or another order of the sounds does not break an old file. Without a move the synth is not saved, as before.
+- **After a crash:** the same data lies in shared memory beside the pool. A thread of low priority writes it, at most four times a second and only after a change. It is read only when the loops return.
 
-**Limits.** After a crash the loops come back without their moves. Seven of a loop's eight values are dark until the sound side reports them (`loopStrip().audioPlays`).
+**Rejected.** Raising the level by hand to a stored copy per loop for every fader: the balance of the loops would exist twice. Moves inside the pool's journal: the audio thread writes that one, and its slot is sized for the chunk map.
+
+**Limits.** What was changed in the last quarter of a second before a crash can be missing. The settings of AUTOMATION for the live input are not stored. Seven of a loop's eight values are dark until the sound side reports them (`loopStrip().audioPlays`).
 
 **Evidence.** `test/moves-repeat`, `test/automation`, `test/performance-save`. Not yet played on a device.

@@ -75,14 +75,15 @@ This firmware is still the longest way to the synth. Keys that play it at once, 
 There is no record mode.
 
 - **What a hand turns on a loop, or on the synth while a loop plays, repeats.** It begins where the hand begins and lasts exactly one length of the loop, however short the turn was. The last value holds until that place comes round.
-- **A held loop pad + a dial** is that loop: LEVEL on the first dial; FILTER, DELAY, REVERB, PITCH, DECAY, PAN and START light up when the sound side has them. Several pads held move together. The first turn takes the press's mute back.
+- **A held loop pad + a dial** is that loop: LEVEL on the first dial; FILTER, DELAY, REVERB, PITCH, DECAY, PAN and START light up when the sound side has them. Several pads held move together. The first turn takes the press's mute back. Any dial that moves while the pad is held switches the erase off for that hold.
+- **DELAY and REVERB of a loop are sends:** they stay where the hand leaves them and never repeat, like the stations' dials.
 - **The synth's dials** follow the newest playing loop.
 - **The whole loop flat:** SHIFT for a loop, QUANT held for a loop or the synth (there SHIFT is the second layer). It takes that dial's move away; QUANT itself stays as it was.
 - **The stations' dials never repeat.** DUB, BUILD and CLOUD act on everything and follow the hand.
 - **A hand that is already turning keeps what it turns**, also when a loop pad is pressed meanwhile, until it has rested for 0.4 s.
 - **SHIFT + PLAY** brings the last move back, for all loops it changed.
 - **Erasing a loop** takes its moves and those of the synth that followed it; undo returns them. CLEAR ALL takes everything, and its undo returns everything.
-- **A saved performance** carries each loop's moves, flat settings and volume effects. The synth's moves are not saved.
+- **A saved performance** carries each loop's moves, flat settings and volume effects, and the synth's moves with the sound they were made on. **After a crash** the loops come back with the same.
 - In **green** the dials are recorded into the 16-beat pattern as before, and nothing repeats beside it.
 - A move is up to 128 beats long, with 48 places a beat and a glide between them.
 

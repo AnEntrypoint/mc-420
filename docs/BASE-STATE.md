@@ -55,6 +55,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | What | Where | Survives a crash or restart of aloop |
 |---|---|---|
 | Loops, their play state, volumes and balance, tempo and phase | `/dev/shm/aloop-pool` | a crash yes, a restart no |
+| The loops' moves, flat settings and volume effects; the synth's moves with their sound | `/dev/shm/aloop-pool-moves`, at most four writes a second and only after a change | a crash yes, a restart no: without returned loops the file is not used |
 | Input pads 14 and 22 | `/run/aloop/input_modes` | yes |
 | Pad 6, quant list or all beats | `/run/aloop/quant_mode` | yes |
 | Sustain latch | `/run/aloop/sustain_latch` | yes |
@@ -64,7 +65,7 @@ The card is the first of `/media/mmcblk0p1`, `/media/mmcblk1p1` and `/media/sda1
 | Marks and sockets | `/run/aloop/boot-done`, `/run/aloop/radio-wake`, `/run/aloop/portal.sock`, `/run/aloop/wifi-always-on`, `/run/aloop/status.json`, `/run/aloop/lab-keyboard` (the switch for the lab keyboard, set by hand) | yes; made again |
 | Configuration in use | `/etc/aloop.conf`, `/etc/aloop-controls.conf` | yes; the image's own copy is back at power-on, plus the settings above |
 | Debug tap and logs | `/tmp/aloop-tap`, `/var/log/aloop.log` | yes |
-| Dials, the level of each input (0 dB at every start), dial moves, effects, FX bank, synth and its dials, play mode, live pattern, sampler clips, drum and preset buttons, tapped tempo, undo | aloop's own memory | no |
+| Dials, the level of each input (0 dB at every start), the settings of AUTOMATION for the live input, effects, FX bank, synth and its dials (unless a move runs on them), play mode, live pattern, sampler clips, drum and preset buttons, tapped tempo, undo | aloop's own memory | no |
 
 Link holds no state: with no loops, aloop takes the tempo of a session that is already running, else 120. A browser keeps its key, octave, own layouts and screen trim in its own storage; none of them reach the sound until somebody plays.
 

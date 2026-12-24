@@ -13,6 +13,8 @@ inline constexpr int kLoopValues = 8;
 inline constexpr int kLoopsWithValues = 20;
 inline constexpr std::array<float, (size_t)kLoopValues> kLoopValueRests{ 1.0f, 0.5f, 0.0f, 0.0f, 0.5f, 1.0f, 0.5f, 0.0f };
 
+constexpr bool isASend(LoopValue v) { return v == LoopValue::Delay || v == LoopValue::Reverb; }
+
 inline constexpr const char* kLoopValueNames[kLoopValues] = { "level", "filter", "delay", "reverb", "pitch", "decay", "pan", "start" };
 
 class LoopStrip {

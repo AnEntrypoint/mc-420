@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace aloop {
@@ -21,13 +22,22 @@ struct StoredLane {
     bool operator==(const StoredLane& o) const { return looper == o.looper && name == o.name && stands == o.stands && under == o.under && cells == o.cells; }
 };
 
+struct StoredMoves {
+    std::vector<StoredLane> lanes;
+    std::string synthSound;
+    std::vector<std::pair<std::string, float>> synthDials;
+    bool empty() const { return lanes.empty(); }
+    bool operator==(const StoredMoves& o) const { return lanes == o.lanes && synthSound == o.synthSound && synthDials == o.synthDials; }
+};
+
 inline std::string laneNumber(float v) {
     char text[24];
     snprintf(text, sizeof text, "%.9g", (double)v);
     return text;
 }
 
-inline std::string lanesJson(const std::vector<StoredLane>& lanes) {
+inline std::string movesJson(const StoredMoves& moves) {
+    const std::vector<StoredLane>& lanes = moves.lanes;
     std::string out = "{\n  \"moves\": [";
     for (size_t k = 0; k < lanes.size(); k++) {
         const StoredLane& lane = lanes[k];
@@ -41,10 +51,16 @@ inline std::string lanesJson(const std::vector<StoredLane>& lanes) {
         }
         out += "]}";
     }
-    return out + (lanes.empty() ? "" : "\n  ") + "]\n}\n";
+    out += std::string(lanes.empty() ? "" : "\n  ") + "]";
+    if (!moves.synthDials.empty()) {
+        out += ",\n  \"synth\": {\"sound\": \"" + moves.synthSound + "\", \"dials\": {";
+        for (size_t k = 0; k < moves.synthDials.size(); k++) out += std::string(k ? ", " : "") + "\"" + moves.synthDials[k].first + "\": " + laneNumber(moves.synthDials[k].second);
+        out += "}}";
+    }
+    return out + "\n}\n";
 }
 
-inline bool lanesFrom(const std::string& text, int loopers, std::vector<StoredLane>& out) {
+inline bool movesFrom(const std::string& text, int loopers, StoredMoves& out) {
     JsonValue file;
     if (!JsonValue::parse(text, file)) return false;
     const auto share = [](const JsonValue& v) { return (float)std::clamp(v.number(), 0.0, 1.0); };
@@ -62,8 +78,10 @@ inline bool lanesFrom(const std::string& text, int loopers, std::vector<StoredLa
             if (!(count >= 1.0 && count <= (double)(StoredLane::kMostCells - lane.cells.size()))) return false;
             lane.cells.insert(lane.cells.end(), (size_t)count, share(runs[k]));
         }
-        out.push_back(std::move(lane));
+        out.lanes.push_back(std::move(lane));
     }
+    out.synthSound = file["synth"]["sound"].str;
+    for (const auto& [dial, place] : file["synth"]["dials"].fields) out.synthDials.emplace_back(dial, share(place));
     return true;
 }
 

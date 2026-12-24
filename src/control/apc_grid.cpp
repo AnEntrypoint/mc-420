@@ -835,7 +835,8 @@ bool ApcGrid::isEmptyBeside(int looper) const {
 }
 
 void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
-    followReturnedLoops(link);
+    if (audio) attachSynth(audio->synth());
+    followReturnedLoops(ps, link);
     followPerformances(now_ms, ps, link, audio);
     if (m_bankFlashReleaseAt != 0 && now_ms >= m_bankFlashReleaseAt) {
         m_bankFlashReleaseAt = 0;
@@ -954,6 +955,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
     m_momentary.follow(now_ms, ps);
     followAutomation(telemetry, ps);
     followMoves(telemetry, ps);
+    keepMovesForACrash(now_ms);
     settlePresetDrumStores(sampler);
     refreshUndoAvailable();
 }
@@ -994,6 +996,7 @@ unsigned ApcGrid::msUntilNextDeadline(unsigned now_ms) const {
     if (m_dubHeldSince) consider(*m_dubHeldSince + kHoldEraseMs);
     if (m_livePress.down && !m_livePress.onlyLooks) consider(m_livePress.sinceMs + kLiveTapMs);
     if (m_bankFlashReleaseAt != 0) consider(m_bankFlashReleaseAt);
+    if (movesWaitToBeKept()) consider(m_movesKept ? m_movesKeptAt + MovesJournal::kAtMostEveryMs : now_ms);
     for (int looper = 0; looper < kLooperCount; looper++)
         if (m_looperHeld[looper] && m_looperHoldErasable[looper]) consider(m_looperHoldStart[looper] + m_looperHoldEraseMs[looper] - (m_eraseIsNear[looper] ? 0 : kEraseShownMs));
     return soonest;
@@ -1151,7 +1154,8 @@ void ApcGrid::placeFactoryKits(PerformanceStore& store, Sampler* sampler) {
     }
 }
 
-void ApcGrid::followReturnedLoops(LinkBridge* link) {
+void ApcGrid::followReturnedLoops(ParamStore& ps, LinkBridge* link) {
+    if (m_synth && !m_synthMovesToReturn.empty()) bringSynthMoves(std::exchange(m_synthMovesToReturn, StoredMoves{}));
     const RestoredLoops& back = restoredLoops();
     const uint32_t generation = back.generation.load(std::memory_order_acquire);
     if (generation == m_returnedLoopsSeen) return;
@@ -1173,7 +1177,10 @@ void ApcGrid::followReturnedLoops(LinkBridge* link) {
         m_looperIsSidechainSource[lp] = (sidechain & bit) != 0;
         m_looperKeepsBias[lp] = m_looperHasContent[lp];
     }
-    if (loops) updateLocalTransport(link);
+    if (!loops) return;
+    updateLocalTransport(link);
+    m_synthMovesToReturn = m_movesJournal.takeWhatWasBefore();
+    bringLoopLanes(m_synthMovesToReturn.lanes, ps);
 }
 
 void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
@@ -1247,7 +1254,8 @@ void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge
         else link->resetTempoAuthority();
     }
     store->adopt(slots);
-    bringLoopLanes(c.lanes, ps);
+    bringLoopLanes(c.moves.lanes, ps);
+    bringSynthMoves(c.moves);
     updateLocalTransport(link);
 }
 
@@ -1258,6 +1266,59 @@ void ApcGrid::storeLoopLanes(int looper, std::vector<StoredLane>& out) const {
     };
     store(m_automation.moves().settledHost(looper), m_automation.moves().resting(), kVolumeEffectNames);
     store(m_loopMoves.settledHost(looper), m_loopMoves.resting(), kLoopValueNames);
+}
+
+static int synthParameterOfMove(int move) { return synthpatch::kDialOfLayer[move / synthpatch::kLayerDials][move % synthpatch::kLayerDials]; }
+
+StoredMoves ApcGrid::storedMoves() const {
+    StoredMoves moves;
+    for (int lp = 0; lp < kLooperCount; lp++) storeLoopLanes(lp, moves.lanes);
+    if (!m_synth) return moves;
+    const SynthMoves::HostLanes synth = m_synthMoves.settledHost(0);
+    const size_t ofTheLoops = moves.lanes.size();
+    for (size_t move = 0; move < synth.size(); move++) {
+        const SynthMoves::Lane& lane = synth[move];
+        if (lane.cells.empty() || lane.clock < 0 || !m_looperHasContent[lane.clock]) continue;
+        moves.lanes.push_back(StoredLane{ lane.clock, synthpatch::Patch::dialName(synthParameterOfMove((int)move)), lane.value, lane.under, lane.cells });
+    }
+    if (moves.lanes.size() == ofTheLoops) return moves;
+    const synthpatch::State patch = m_synth->patchState();
+    moves.synthSound = m_synth->soundName();
+    for (int dial = 0; dial < synthpatch::kDials; dial++) if (synthpatch::Patch::has(dial)) moves.synthDials.emplace_back(synthpatch::Patch::dialName(dial), patch.values[dial]);
+    return moves;
+}
+
+void ApcGrid::bringSynthMoves(const StoredMoves& moves) {
+    if (!m_synth || moves.synthDials.empty()) return;
+    int count = 0;
+    const synthpatch::Sound* const sounds = synthpatch::sounds(count);
+    int sound = synthpatch::Patch::kStartSound;
+    for (int k = 0; k < count; k++) if (moves.synthSound == sounds[k].name) sound = k;
+    synthpatch::State patch = synthpatch::Patch::baseOf(sound);
+    for (const auto& [name, place] : moves.synthDials)
+        for (int dial = 0; dial < synthpatch::kDials; dial++) if (name == synthpatch::Patch::dialName(dial)) patch.values[dial] = place;
+    m_synth->recallPatch(patch);
+    for (const StoredLane& stored : moves.lanes) {
+        if (!m_looperHasContent[stored.looper] || stored.cells.empty()) continue;
+        SynthMoves::Lane lane;
+        lane.value = stored.stands;
+        lane.under = stored.under;
+        lane.cells = stored.cells;
+        for (int move = 0; move < 2 * kFxKnobCount; move++) if (stored.name == synthpatch::Patch::dialName(synthParameterOfMove(move))) m_synthMoves.bringLane(0, move, lane, stored.looper);
+    }
+}
+
+uint32_t ApcGrid::moveChanges() const { return m_automation.moves().changes() + m_loopMoves.changes() + m_synthMoves.changes() + m_synthSoundChanges; }
+
+bool ApcGrid::movesWaitToBeKept() const {
+    return m_movesJournal.on() && (!m_movesKept || *m_movesKept != moveChanges()) && (m_movesKept || std::any_of(std::begin(m_looperHasContent), std::end(m_looperHasContent), [](bool has) { return has; }));
+}
+
+void ApcGrid::keepMovesForACrash(unsigned now_ms) {
+    if (!movesWaitToBeKept() || (m_movesKept && now_ms - m_movesKeptAt < MovesJournal::kAtMostEveryMs)) return;
+    m_movesKept = moveChanges();
+    m_movesKeptAt = now_ms;
+    m_movesJournal.keep(storedMoves());
 }
 
 void ApcGrid::bringLoopLanes(const std::vector<StoredLane>& lanes, ParamStore& ps) {
@@ -1290,7 +1351,7 @@ PerformanceControls ApcGrid::performanceControls(ParamStore& ps, const Sampler* 
         snprintf(name, sizeof name, "looper%d/vol", lp);
         c.volume[lp] = ps.getBySlot(ps.getSlot(name), 1.0f);
     }
-    for (int lp = 0; lp < kLooperCount; lp++) storeLoopLanes(lp, c.lanes);
+    c.moves = storedMoves();
     if (sampler) c.sound = samplerSound(*sampler);
     for (int p = 0; p < kPresetCount; p++) {
         ButtonContent& b = c.button[p];
@@ -1355,7 +1416,9 @@ int ApcGrid::pitchWithoutAJump(int place) {
 }
 
 void ApcGrid::onAbsolutePitch(uint8_t data2, ParamStore& ps) {
-    if (heldRow() && MomentaryDials::there(*heldRow(), kDialThePitchKnobTurns, ps)) {
+    const bool bendsOn = keepsItsOldJob(kDialThePitchKnobTurns);
+    if (bendsOn) noHeldLoopIsErased();
+    if (heldRow() && !bendsOn && (heldRow()->held == Hold::Loop || MomentaryDials::there(*heldRow(), kDialThePitchKnobTurns, ps))) {
         m_pitchKnobAt = ((int)data2 << 7) + m_lowBits;
         onFxKnobCC(kFxKnobCcNumbers[kDialThePitchKnobTurns], data2, ps, nullptr, nullptr);
         return;
@@ -1424,6 +1487,10 @@ bool ApcGrid::keepsItsOldJob(int dial) {
     return keeps;
 }
 
+void ApcGrid::noHeldLoopIsErased() {
+    for (int lp = 0; lp < kLooperCount; lp++) if (loopsInHand() >> lp & 1u) m_looperHoldErasable[lp] = false;
+}
+
 uint32_t ApcGrid::loopsInHand() const {
     uint32_t loops = 0;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHeld[lp] && (m_loopsMeant >> lp & 1u) && m_looperHasContent[lp]) loops |= 1u << lp;
@@ -1455,8 +1522,8 @@ void ApcGrid::turnLoopValue(int looper, LoopValue v, float now, ParamStore& ps) 
     keepLoopAsBeforeTheHold(looper, ps);
     m_loopsAdjusted |= 1u << looper;
     if (v == LoopValue::Level) m_loopMoves.standsAt(looper, (int)v, loopVolume(looper, ps));
-    if (wholeLoop()) {
-        quantiseHoldEnds(ps);
+    if (wholeLoop() || isASend(v)) {
+        if (wholeLoop()) quantiseHoldEnds(ps);
         m_loopMoves.flat(looper, (int)v, now, currentPressMicros());
     } else m_loopMoves.turned(looper, (int)v, now, looper, currentPressMicros(), m_balance.known() && m_balance.allLoops > 0.0f ? m_balance.allLoops : 1.0f);
     applyLoopValue(looper, v, now, ps);
@@ -1541,7 +1608,10 @@ void ApcGrid::liveOnlyLooks(ParamStore& ps) {
 
 template <typename Turned>
 bool ApcGrid::turnsAMomentaryDial(int dial, const Turned& turned, ParamStore& ps) {
-    if (keepsItsOldJob(dial)) return false;
+    if (keepsItsOldJob(dial)) {
+        noHeldLoopIsErased();
+        return false;
+    }
     const HoldRow* const row = heldRow();
     if (!row) return false;
     if (row->held == Hold::Loop) {
@@ -3210,11 +3280,13 @@ void ApcGrid::turnSynthParameter(int parameter, float by, ParamStore& ps) {
     const SynthPlace place = synthPlaceOf(parameter);
     const float before = place.there() ? m_synth->dial(place.layer, place.dial) : 0.0f;
     m_synth->setPatchDial(parameter, std::clamp(synthParameter(parameter) + by, 0.0f, 1.0f));
+    m_synthSoundChanges++;
     if (place.there()) synthDialTurned(place.lane(), before, m_synth->dial(place.layer, place.dial), ps);
 }
 
 void ApcGrid::keepSynthForUndo() {
     m_synthBefore = m_synth->patchState();
+    m_synthSoundChanges++;
     noteUndoable(UndoKind::SynthSound);
 }
 

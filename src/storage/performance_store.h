@@ -61,7 +61,7 @@ struct PerformanceControls {
     uint32_t sidechain = 0;
     float volume[LoopEngine::kLoopers] = {};
     LoopBalance balance;
-    std::vector<StoredLane> lanes;
+    StoredMoves moves;
     SamplerSound sound;
     ButtonContent button[kPerformanceButtons];
 };
