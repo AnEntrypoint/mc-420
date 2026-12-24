@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -2619,76 +2620,33 @@ void noControllerJumps() {
     check(std::fabs(ps.get("fx/delay") - 90.0f / 127.0f) < 0.01f, "a script's single value is taken as it is");
 }
 
-int main() {
+using Scene = void (*)();
+constexpr Scene kScenes[] = {
+    theNextPadFinishesTheTake, drumsOnTheMapAreOnlyDrums, loopLevelsAndEffectsOnTheMap, theSynthOpensFromTheMap,
+    theEffectsOfTheHoldsMoveTheMix, eachFaderKnowsWhereItStands, withoutTheMapItsNumbersDoNothing, noControllerJumps,
+    theSurfaceShowsWhatItDoes, knobsPickUpWhereTheyStand, anEndlessKnobTurnsFromWhereTheDialStands, theDrumButtonClearsOnADoubleTap,
+    aDoubleTapEmptiesAllTwentyFive, padsKeysAndDials, repeatedNoteOnsChangeNothing, aTakeOnTrialKeepsTheOldSampleUntilItIsKept,
+    musicalRateTapsClearNothing, aClosedSourceLeavesNoGestureBehind, loopPadGestures, loopVolumeAndRadioHolds,
+    formantTurnsWithoutAHole, fadersSetLoopVolumes, theFaderForAllLoopsNeverTraps, shiftPlayUndoesClearAll,
+    keybedNoteOffsFollowTheirNoteOn, aLostKeyboardErasesNothing, aRecordingOutlivesTheKeyboard, onePressDoesIt,
+    aRunningPartnerKeepsItsTempo, theKeysSimplySound, stopAlsoBringsBack, aHoldLendsTheKnobsAndGivesThemBack,
+    oneFilterOnEveryStation, aHeldStationGivesTheLowKeysTheMoments, theRulesUnderAHeldStation, aHoldByRadioNeverKeepsStopFromStopping,
+    nothingHeldIsEverKept, fromTheTopIsNoStateToBringBack, runawayFeedbackNeverComesBackByItself, aMomentLastsUntilTheLastLetsGo,
+    twoControllersOnOneLowKeyHoldEachForItself, everyHoldMovesOnlyAsLongAsItIsHeld, aHoldGlidesBackAndTwoHoldsKeepApart, theHeldMetronomeTurnsTheTempo,
+    twoHoldsShareADial, liveTapsAsBeforeAndLooksWhenHeld, anInputPadHeldLevelsItsInput, theKeyboardsInputKeysLevelTheInputs,
+    backToBaseSwitchesChordAndScaleOff, noteRepeatLastsAsLongAsTheFinger, undoTakesATakeAndThePadBringsItBack, aThrownRunningTakeWaitsOnItsPad,
+    theNextLengthAndTheEraseAreSeen, theMetronomePadTapsTheTempoWithShift, dubIsAHoldLikeTheOthers, stopAllUnderAStationCutsAndAloneTakesItselfBack,
+    aTapStaysAndAHoldVisits, aSecondTapIsTheScale, oneKeyPlaysAChord, aWrongKeySoundsAsTheNextRightOneBelow,
+    aTapDropsAndBringsBack, aHeldStationLendsItsSecondLayer, theBigMovesDropTogether, oldPatternsTurnNoNewDial,
+    thePitchDialOfDubIsARealOne, theFixedDialsNeverChangePlace, fadersNeedNoCatch, theBalanceOutlivesSilence,
+};
+
+int main(int argc, char** argv) {
+    const size_t shares = argc > 2 ? (size_t)std::atoi(argv[2]) : 1;
+    const size_t share = argc > 2 ? (size_t)std::atoi(argv[1]) - 1 : 0;
+    if (shares == 0 || share >= shares) return 2;
     samplePoolConfigure(256u << 20);
-    theNextPadFinishesTheTake();
-    drumsOnTheMapAreOnlyDrums();
-    loopLevelsAndEffectsOnTheMap();
-    theSynthOpensFromTheMap();
-    theEffectsOfTheHoldsMoveTheMix();
-    eachFaderKnowsWhereItStands();
-    withoutTheMapItsNumbersDoNothing();
-    noControllerJumps();
-    theSurfaceShowsWhatItDoes();
-    knobsPickUpWhereTheyStand();
-    anEndlessKnobTurnsFromWhereTheDialStands();
-    theDrumButtonClearsOnADoubleTap();
-    aDoubleTapEmptiesAllTwentyFive();
-    padsKeysAndDials();
-    repeatedNoteOnsChangeNothing();
-    aTakeOnTrialKeepsTheOldSampleUntilItIsKept();
-    musicalRateTapsClearNothing();
-    aClosedSourceLeavesNoGestureBehind();
-    loopPadGestures();
-    loopVolumeAndRadioHolds();
-    formantTurnsWithoutAHole();
-    fadersSetLoopVolumes();
-    theFaderForAllLoopsNeverTraps();
-    shiftPlayUndoesClearAll();
-    keybedNoteOffsFollowTheirNoteOn();
-    aLostKeyboardErasesNothing();
-    aRecordingOutlivesTheKeyboard();
-    onePressDoesIt();
-    aRunningPartnerKeepsItsTempo();
-    theKeysSimplySound();
-    stopAlsoBringsBack();
-    aHoldLendsTheKnobsAndGivesThemBack();
-    oneFilterOnEveryStation();
-    aHeldStationGivesTheLowKeysTheMoments();
-    theRulesUnderAHeldStation();
-    aHoldByRadioNeverKeepsStopFromStopping();
-    nothingHeldIsEverKept();
-    fromTheTopIsNoStateToBringBack();
-    runawayFeedbackNeverComesBackByItself();
-    aMomentLastsUntilTheLastLetsGo();
-    twoControllersOnOneLowKeyHoldEachForItself();
-    everyHoldMovesOnlyAsLongAsItIsHeld();
-    aHoldGlidesBackAndTwoHoldsKeepApart();
-    theHeldMetronomeTurnsTheTempo();
-    twoHoldsShareADial();
-    liveTapsAsBeforeAndLooksWhenHeld();
-    anInputPadHeldLevelsItsInput();
-    theKeyboardsInputKeysLevelTheInputs();
-    backToBaseSwitchesChordAndScaleOff();
-    noteRepeatLastsAsLongAsTheFinger();
-    undoTakesATakeAndThePadBringsItBack();
-    aThrownRunningTakeWaitsOnItsPad();
-    theNextLengthAndTheEraseAreSeen();
-    theMetronomePadTapsTheTempoWithShift();
-    dubIsAHoldLikeTheOthers();
-    stopAllUnderAStationCutsAndAloneTakesItselfBack();
-    aTapStaysAndAHoldVisits();
-    aSecondTapIsTheScale();
-    oneKeyPlaysAChord();
-    aWrongKeySoundsAsTheNextRightOneBelow();
-    aTapDropsAndBringsBack();
-    aHeldStationLendsItsSecondLayer();
-    theBigMovesDropTogether();
-    oldPatternsTurnNoNewDial();
-    thePitchDialOfDubIsARealOne();
-    theFixedDialsNeverChangePlace();
-    fadersNeedNoCatch();
-    theBalanceOutlivesSilence();
+    for (size_t scene = share; scene < std::size(kScenes); scene += shares) kScenes[scene]();
     std::printf("play-grid: %s\n", failures ? "FAIL" : "ALL PASSED");
     return failures ? 1 : 0;
 }

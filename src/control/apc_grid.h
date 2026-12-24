@@ -31,13 +31,13 @@
 #include "momentary_dials.h"
 #include "../dsp/loop_balance.h"
 #include "../dsp/sampler/sampler.h"
+#include "../dsp/surge_synth.h"
 #include "../dsp/synth_patch.h"
 #include "sampler_sound.h"
 #include "../storage/performance_store.h"
 
 namespace aloop {
 
-class SurgeSynth;
 class AudioThread;
 class Lv2Host;
 class LinkBridge;
@@ -944,6 +944,39 @@ private:
     void settlePresetDrumStores(Sampler* sampler);
     void updateLocalTransport(class LinkBridge* link);
 };
+
+inline int shelfFamilyOf(int note) {
+    for (int g = 0; g < kShelfFamilies; g++) if (note == kApcBeatPadNotes[kShelfFamilies - 1 - g]) return g;
+    return kNothingChosen;
+}
+
+inline std::optional<Hold> ApcGrid::shelfInHand() const {
+    const HoldRow* const row = m_followsMap ? nullptr : m_momentary.newest();
+    if (!row) return {};
+    const bool offered = row->held == Hold::Live ? m_synth && soundShelf().hasSounds() : row->held == Hold::Drum && soundShelf().hasKits();
+    return offered ? std::optional<Hold>(row->held) : std::nullopt;
+}
+
+inline ShelfPlace ApcGrid::shelfPlaceOf(Hold hold, int family, int note) {
+    const int looper = gridLooperIndex(note / kApcCols, note % kApcCols);
+    const int kind = kApcRows - 1 - note / kApcCols;
+    if (looper < 0 || kind >= (hold == Hold::Live ? kShelfKinds : 1)) return {};
+    return { family, kind * kShelfPlacesInAKind + looper % kShelfPlacesInAKind };
+}
+
+inline ShelfPlace ApcGrid::chosenSound() const { return m_synth ? soundShelf().placeOfSynthSound(m_synth->patchState().sound) : ShelfPlace{}; }
+
+inline ApcGrid::ShelfLight ApcGrid::shelfLight(int note) const {
+    const std::optional<Hold> hold = shelfInHand();
+    if (!hold) return ShelfLight::NotOfTheShelf;
+    if (const int family = shelfFamilyOf(note); family >= 0) return family == m_shelfFamily ? ShelfLight::Chosen : ShelfLight::There;
+    if (gridLooperIndex(note / kApcCols, note % kApcCols) < 0) return ShelfLight::NotOfTheShelf;
+    const ShelfPlace p = shelfPlaceOf(*hold, m_shelfFamily, note);
+    const bool isSound = *hold == Hold::Live;
+    if (!(isSound ? soundShelf().synthSound(p) >= 0 : soundShelf().hasKit(p))) return ShelfLight::Dark;
+    const ShelfPlace chosen = isSound ? chosenSound() : chosenKit();
+    return chosen.family == p.family && chosen.place == p.place ? ShelfLight::Chosen : ShelfLight::There;
+}
 
 }
 #endif

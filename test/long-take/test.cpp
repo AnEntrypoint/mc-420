@@ -154,7 +154,7 @@ struct Box {
     void loopPad(int lp) { press(kFirstLoopPad + lp); }
     void holdToErase(int lp) {
         grid->onPadPress(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
-        run(1.2);
+        run(kLoopEraseMs / 1000.0 + 0.2);
         grid->onPadRelease(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
         run(0.5);
     }
