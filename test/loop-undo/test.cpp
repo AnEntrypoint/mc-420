@@ -417,10 +417,45 @@ static void whatEndsAThrownTake() {
     for (uint32_t chunk : taken) aloop::samplePool().release(chunk);
 }
 
+static void aTakeRightAfterClearAllIsWhole() {
+    constexpr long kLongTake = 9 * kTake;
+    long longestWait = 0;
+    int lost = 0, playedOn = 0;
+    for (int blocksLater = 1; blocksLater <= 4; blocksLater++) {
+        Rig r;
+        r.blocks(1024);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) r.push(LooperCommand::Kind::Arm, lp);
+        r.blocks(kLongTake);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) r.push(LooperCommand::Kind::Finish, lp, (float)kLongTake);
+        r.blocks(kN);
+        r.masterLen = (double)kLongTake;
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) *r.zone(lp, "play") = 1.0f;
+        r.blocks(kTake);
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) playedOn += r.engine.takeState(lp) == LoopEngine::TakeState::Settled;
+        r.push(LooperCommand::Kind::ClearAll, LooperCommand::kEveryLooper);
+        r.blocks(blocksLater * kN);
+        r.masterLen = r.ph = 0.0;
+        r.push(LooperCommand::Kind::Arm, 7);
+        const long pressed = r.t;
+        while (r.engine.takeState(7) != LoopEngine::TakeState::Recording && r.t < pressed + kTake) r.block();
+        longestWait = std::max(longestWait, r.t - pressed);
+        r.blocks(kTake / 2);
+        r.push(LooperCommand::Kind::Finish, 7, (float)(kTake / 2));
+        r.blocks(kTake);
+        lost += r.engine.takeState(7) != LoopEngine::TakeState::Settled || r.engine.chunksHeld(7) == 0;
+    }
+    expect("twenty long loops play before the clear", playedOn == 4 * LoopEngine::kLoopers);
+    expect("a pad pressed 1 to 5 ms after CLEAR ALL records its take", lost == 0);
+    char what[160];
+    std::snprintf(what, sizeof what, "and starts within the %d samples its press can be backdated by, after %ld at most", LoopEngine::kArmLeadSamples, longestWait);
+    expect(what, longestWait > 0 && longestWait < LoopEngine::kArmLeadSamples / 2);
+}
+
 int main() {
     aloop::samplePoolConfigure(64u * 1024u * 1024u);
     clearAllThenRestore();
     aLongLoopComesBackOnTheRightBar();
+    aTakeRightAfterClearAllIsWhole();
     aStallLosesAndMergesNothing();
     aTakeStoppedEarlyRunsOnToItsTarget();
     aThrownTakeComesBackAsItWouldHaveBeen();
