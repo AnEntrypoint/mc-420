@@ -68,6 +68,8 @@ def main(assets_root):
         kit_dir = os.path.join(assets_root, name)
         with open(os.path.join(kit_dir, "kit.json")) as handle:
             kit = json.load(handle)
+        if any("coded" in entry for entry in kit.get("slots", {}).values()):
+            continue
         listed = set()
         for index, entry in kit["slots"].items():
             if not 0 <= int(index) < NUM_DRUM or entry["note"] != BASE_NOTE + int(index):
