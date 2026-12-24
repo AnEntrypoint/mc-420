@@ -17,8 +17,9 @@ using aloop::Sampler;
 using aloop::Strokes;
 
 constexpr int kRate = Sampler::SR, kBlock = 64, kKey = 5, kPlainKey = 7, kHatClosed = 6, kHatOpen = 10;
-constexpr int kHitFrames = 9600, kRecordings = Strokes::kStrengths * Strokes::kHits, kFirmClip = (Strokes::kStrengths - 1) * Strokes::kHits, kTwoKindsKey = 9;
-constexpr int kStrength[Strokes::kStrengths] = { 45, 85, 118 };
+constexpr int kHitFrames = 9600, kStrengths = 3, kHits = 3, kRecordings = kStrengths * kHits, kFirmClip = (kStrengths - 1) * kHits, kTwoKindsKey = 9;
+constexpr int kSteepKey = 12, kSteepStrengths = 7, kSteepHits = 2, kPitches = kSteepStrengths * kSteepHits;
+constexpr int kStrength[kStrengths] = { 45, 85, 118 }, kSteepStrength[kSteepStrengths] = { 45, 57, 69, 82, 94, 106, 118 };
 constexpr double kLevel[][2] = { { 10, -40 }, { 45, -26 }, { 85, -14 }, { 118, -7 }, { 127, -5 } };
 constexpr double kLargestLevelErrorDb = 0.1;
 
@@ -43,12 +44,14 @@ double levelAt(double strength) {
     return kLevel[i - 1][1] + part * (kLevel[i][1] - kLevel[i - 1][1]);
 }
 
-std::vector<int16_t> recording(int r) {
+std::vector<int16_t> recordedAt(int r, int strength) {
     std::vector<int16_t> hit((size_t)kHitFrames);
-    const double loud = 32767.0 * std::pow(10.0, levelAt(kStrength[r / Strokes::kHits]) / 20.0);
+    const double loud = 32767.0 * std::pow(10.0, levelAt(strength) / 20.0);
     for (int i = 0; i < kHitFrames; i++) hit[(size_t)i] = (int16_t)std::lround(loud * std::sin(2.0 * M_PI * pitchOf(r) * i / kRate));
     return hit;
 }
+
+std::vector<int16_t> recording(int r) { return recordedAt(r, kStrength[r / kHits]); }
 
 void writeWav(const std::string& path, const std::vector<int16_t>& sound) {
     aloop::SaveProgress progress;
@@ -67,22 +70,35 @@ void writeKit(const std::string& folder) {
     mkdir(folder.c_str(), 0755);
     std::vector<int16_t> others;
     for (int r = 0; r < kRecordings; r++) {
-        const std::vector<int16_t> hit = recording(faulty("same-hits") ? r / Strokes::kHits * Strokes::kHits : r);
+        const std::vector<int16_t> hit = recording(faulty("same-hits") ? r / kHits * kHits : r);
         if (r == kFirmClip) writeWav(folder + "/firm.wav", hit);
         else others.insert(others.end(), hit.begin(), hit.end());
     }
     writeWav(folder + "/others.wav", others);
     std::vector<int16_t> pairs;
-    for (int layer = 0; layer < Strokes::kStrengths; layer++)
+    for (int layer = 0; layer < kStrengths; layer++)
         for (int n = 0; n < Strokes::kHitsOfTwoKinds; n++) {
-            const std::vector<int16_t> hit = recording(layer * Strokes::kHits + (faulty("one-kind") ? 0 : n % 2));
-            if (layer == Strokes::kStrengths - 1 && n == 0) continue;
+            const std::vector<int16_t> hit = recording(layer * kHits + (faulty("one-kind") ? 0 : n % 2));
+            if (layer == kStrengths - 1 && n == 0) continue;
             pairs.insert(pairs.end(), hit.begin(), hit.end());
         }
     writeWav(folder + "/pairs.wav", pairs);
+    std::vector<int16_t> steep;
+    std::string lengths, strengths;
+    const int steepFirm = (kSteepStrengths - 1) * kSteepHits;
+    for (int r = 0; r < kPitches; r++) {
+        const std::vector<int16_t> hit = recordedAt(faulty("missing-strength") ? r / 4 * 4 + r % 2 : r, kSteepStrength[r / kSteepHits]);
+        lengths += (r ? ", " : "") + std::to_string(r == steepFirm ? 0 : kHitFrames);
+        if (r == steepFirm) writeWav(folder + "/steep-firm.wav", hit);
+        else steep.insert(steep.end(), hit.begin(), hit.end());
+    }
+    for (int s = 0; s < kSteepStrengths; s++) strengths += (s ? ", " : "") + std::to_string(kSteepStrength[s]);
+    writeWav(folder + "/steep.wav", steep);
     std::ofstream(folder + "/kit.json") << ("{\"slots\": {" + layeredSlot(kKey) + ", " + layeredSlot(kHatClosed) + ", " + layeredSlot(kHatOpen)
                                                + ", \"" + std::to_string(kTwoKindsKey) + "\": {\"file\": \"firm.wav\", \"strokes\": {\"file\": \"pairs.wav\", \"lengths\": [9600, 9600, 9600, 9600, 9600, 9600, 9600, 9600, 0, 9600, 9600, 9600],"
                                                  " \"strengths\": [45, 85, 118], \"levels\": [[45, -26], [85, -14], [118, -7]]}}"
+                                               + ", \"" + std::to_string(kSteepKey) + "\": {\"file\": \"steep-firm.wav\", \"strokes\": {\"file\": \"steep.wav\", \"lengths\": [" + lengths + "], \"strengths\": [" + strengths
+                                               + "], \"levels\": [[10, -40], [45, -26], [85, -14], [118, -7], [127, -5]]}}"
                                                + ", \"" + std::to_string(kPlainKey) + "\": {\"file\": \"firm.wav\", \"gain\": 1}}}\n");
 }
 
@@ -111,7 +127,7 @@ struct Heard {
 Heard heardIn(const std::vector<float>& x) {
     Heard h;
     double most = 0.0;
-    for (int r = 0; r < kRecordings; r++) {
+    for (int r = 0; r < kPitches; r++) {
         const double part = partAt(x, pitchOf(r), 960, 7200);
         if (part > most) { most = part; h.recording = r; }
     }
@@ -149,7 +165,7 @@ int main(int, char** argv) {
         for (int n = 0; n < 24; n++) {
             const Heard h = hit(*sampler, kKey, strength);
             if (h.recording == last) neverTwice = false;
-            if (h.recording / Strokes::kHits != layer) layersRight = false;
+            if (h.recording / kHits != layer) layersRight = false;
             used |= 1 << h.recording;
             last = h.recording;
         }
@@ -159,14 +175,28 @@ int main(int, char** argv) {
     expect(used == (1 << kRecordings) - 1, "all nine recordings are used");
 
     bool inTurn = true;
-    for (int n = 0; n < 60; n++) inTurn = inTurn && hit(*sampler, kTwoKindsKey, n % 3 == 0 ? 45 : n % 3 == 1 ? 85 : 118).recording % Strokes::kHits == n % 2;
+    for (int n = 0; n < 60; n++) inTurn = inTurn && hit(*sampler, kTwoKindsKey, n % 3 == 0 ? 45 : n % 3 == 1 ? 85 : 118).recording % kHits == n % 2;
     expect(inTurn, "a drum of two kinds alternates between them at every strength, beginning with the first");
+
+    bool ownStrength = true, steepTurns = true;
+    double steepWorst = 0.0;
+    int steepLast = -1;
+    for (int n = 0; n < 12 * kSteepStrengths; n++) {
+        const int layer = n / 12;
+        const Heard h = hit(*sampler, kSteepKey, kSteepStrength[layer]);
+        ownStrength = ownStrength && h.recording / kSteepHits == layer;
+        steepTurns = steepTurns && h.recording != steepLast;
+        steepWorst = std::max(steepWorst, std::fabs(h.db - levelAt(kSteepStrength[layer])));
+        steepLast = h.recording;
+    }
+    expect(ownStrength && steepWorst < kLargestLevelErrorDb, "a drum with seven strengths sounds each at its own strength and level");
+    expect(steepTurns, "with two hits of a strength the drum changes between them");
 
     bool bothSides = false, onlyNear = true;
     int soft = 0, middle = 0;
-    for (int n = 0; n < 60; n++) (hit(*sampler, kKey, 65).recording < Strokes::kHits ? soft : middle)++;
+    for (int n = 0; n < 60; n++) (hit(*sampler, kKey, 65).recording < kHits ? soft : middle)++;
     bothSides = soft > 5 && middle > 5;
-    for (int n = 0; n < 24; n++) onlyNear = onlyNear && hit(*sampler, kKey, 58).recording < Strokes::kHits && hit(*sampler, kKey, 72).recording >= Strokes::kHits;
+    for (int n = 0; n < 24; n++) onlyNear = onlyNear && hit(*sampler, kKey, 58).recording < kHits && hit(*sampler, kKey, 72).recording >= kHits;
     expect(bothSides && onlyNear, "the border between two strengths moves by chance and stays within six steps");
 
     double worst = 0.0;
@@ -184,7 +214,7 @@ int main(int, char** argv) {
     struck(*sampler, kHatOpen, 118, 2 * kBlock);
     const std::vector<float> closed = struck(*sampler, kHatClosed, 45, kHitFrames);
     double openLeft = 0.0;
-    for (int r = 2 * Strokes::kHits; r < kRecordings; r++) openLeft = std::max(openLeft, partAt(closed, pitchOf(r), 960, 7200));
+    for (int r = 2 * kHits; r < kRecordings; r++) openLeft = std::max(openLeft, partAt(closed, pitchOf(r), 960, 7200));
     expect(20.0 * std::log10(openLeft + 1e-12) < -60.0, "the closed hat cuts the open one");
 
     std::printf("%s\n", failures ? "kit-strokes: FAILED" : "kit-strokes: ok");

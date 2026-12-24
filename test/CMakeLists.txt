@@ -371,8 +371,8 @@ test $((a * 100)) -le $((b * 55))
 ]==] ENV ${clip_sources} LABELS counts)
   aloop_cxx(kit_strokes "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-strokes/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("A layered kit sounds soft, middle and firm recordings by strength, never one twice running, with the level following smoothly" "\"$<TARGET_FILE:kit_strokes>\" \"$T\"")
-  aloop_check("Layered kits with the same hits, one kind for two, a wrong level, no strokes or no choke must fail" [==[
-for fault in same-hits one-kind wrong-level no-strokes no-choke; do
+  aloop_check("Layered kits with the same hits, one kind for two, a missing strength, a wrong level, no strokes or no choke must fail" [==[
+for fault in same-hits one-kind missing-strength wrong-level no-strokes no-choke; do
   ! KIT_STROKES_FAULT=$fault "$<TARGET_FILE:kit_strokes>" "$T" || { echo "planted fault $fault was not caught"; exit 1; }
 done
 ]==])

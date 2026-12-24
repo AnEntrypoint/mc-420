@@ -1597,7 +1597,7 @@ private:
         const Strokes &strokes = *clip.strokes;
         const int velocity = vel < 1 ? 1 : (vel > 127 ? 127 : vel);
         const int layer = m_strokeTurns.layer(strokes, velocity);
-        const int recording = layer * strokes.hits + m_strokeTurns.hit(key, strokes.twoKinds());
+        const int recording = layer * strokes.hits + m_strokeTurns.hit(key, strokes);
         const bool itself = recording == strokes.theClipItself();
         _quietKey(key);
         _spawnVoice(itself ? clip.source() : SampleSrc{ nullptr, &strokes.track, strokes.from[recording] },
