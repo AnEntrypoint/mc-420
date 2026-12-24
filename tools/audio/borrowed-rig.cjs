@@ -459,4 +459,4 @@ if (require.main === module && process.argv[2] === '--put-back') {
   });
 }
 
-module.exports = { CLOCK_PLAYER_INPUT, QUARTER_LEVEL, BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };
+module.exports = { START_STOP_PAD, CLOCK_PLAYER_INPUT, QUARTER_LEVEL, BorrowedRig, ask, status, connect, tapStartStop, clockPlayerStill, NOT_STOPPED, sleep, isEmpty, loopsInUse, SHIFT, SYNTH_BUTTON, INPUT_PADS, QUIET_INPUT_PEAK, INPUT_NOT_QUIET };

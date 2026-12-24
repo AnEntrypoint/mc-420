@@ -42,6 +42,8 @@ const BLOCKS_PER_SECOND = 750;
 const CLOCK_TICKS_PER_SECOND = 100;
 
 const KO_ROUNDS = 4;
+const KO_TAKES_LOST_AT_MOST = 4;
+const RECORDER_LOST = 'the recorder lost audio';
 const KO_LEAD_MS = 24;
 const KO_START_LEAVES_WITHIN_MS = 2;
 const KO_FIRST_HIT_MOST_MS = 60;
@@ -609,20 +611,24 @@ async function koStart(step) {
   step.onEnd(async () => { const s = await step.run.firstStatus(); if (s.midi_clock.plays) await step.run.tapStartStop(1); });
   const rounds = Math.max(1, Math.round(KO_ROUNDS * Math.min(1, step.cfg.timeScale * 10)));
   const read = [];
+  let lost = 0;
   for (let n = 0; n < rounds; n++) {
     await step.detached('service_stop', [1], 60000);
     const s = await clockPortOpens(step);
     if (!s.midi_clock.outputs) step.notMeasured('no clock output: the KO is not plugged in');
     if (s.midi_clock.plays) step.notMeasured('the EP-40 plays before the first loop');
     await step.wait(3000);
-    const out = path.join(step.out, 'round-' + n);
+    const out = path.join(step.out, 'round-' + n + (lost ? '-after-' + lost + '-lost' : ''));
     const take = await step.command(process.execPath, [path.join(REPO, 'tools/audio/ko-start-take.cjs'), '--host=' + step.cfg.host, '--out=' + out, '--rounds=1', '--first=' + n, '--quiet']);
     if (/no Scarlett capture node|pw-cli/.test(take.out)) step.notMeasured('the Scarlett is not on this computer');
     if (take.code !== 0) throw new Error('take ' + n + ' failed: ' + take.out.trim().split('\n').pop());
     const analysis = await step.command('python3', ['-I', path.join(REPO, 'tools/audio/ko-start-analyze.py'), out]);
     if (analysis.code !== 0) throw new Error('take ' + n + ' cannot be read: ' + analysis.out.trim().split('\n').pop());
-    read.push(JSON.parse(analysis.out));
+    const said = JSON.parse(analysis.out);
+    if (said.why === RECORDER_LOST && lost < KO_TAKES_LOST_AT_MOST) { lost++; n--; continue; }
+    read.push(said);
   }
+  step.note('takes done again because the recorder lost audio', lost);
   const heard = read.filter((r) => r.verdict === 'MEASURED');
   if (!heard.length) step.notMeasured('the EP-40 is not heard: ' + read.map((r) => r.why).join(', '));
   step.note('takes heard', heard.length + ' of ' + rounds + ', each after a restart of aloop, with the EP-40 standing still');

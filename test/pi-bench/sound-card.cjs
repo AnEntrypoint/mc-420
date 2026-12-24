@@ -11,13 +11,20 @@ const TONE_MS = 120;
 const HIT_HZ = 70;
 const HIT_MS = 250;
 const HIT_FADES_MS = 40;
+const LOST_MS = 128;
 const start = performance.timeOrigin + performance.now();
 let sent = 0;
 let loopsGain = 0;
+let lost = false;
 setInterval(() => {
   const due = Math.floor((performance.timeOrigin + performance.now() - start) * RATE / 1000);
   if (due <= sent) return;
   const said = fs.readFileSync(process.env.BENCH_SOUND, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  if (!lost && said.some((e) => e.lose && e.lose > start && e.lose <= start + due * 1000 / RATE)) {
+    lost = true;
+    sent += LOST_MS * RATE / 1000;
+    return;
+  }
   const silentFrom = said.filter((e) => e.off).map((e) => e.off);
   const from = start + sent * 1000 / RATE;
   const tones = said.filter((e) => e.on && e.on < from + 100 && e.on + TONE_MS > from && !silentFrom.some((off) => off > e.at && off < e.on)).map((e) => e.on);

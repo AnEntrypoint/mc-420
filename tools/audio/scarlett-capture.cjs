@@ -65,6 +65,7 @@ function record(out, target) {
   const ended = new Promise((r) => recorder.on('close', r));
   const capStart = Date.now();
   const captureClock = [];
+  let lastSecond = [];
   let captured = 0;
   const slotOf = (t) => Math.floor((t - capStart) / CLOCK_SLOT_MS);
   const statusFile = cardStatusFile();
@@ -85,6 +86,7 @@ function record(out, target) {
     captured = size;
     const now = statusFile ? byCounter(size) : byArrival(size);
     if (!now) return;
+    lastSecond = lastSecond.filter((r) => r.t > now.t - 1000).concat({ t: now.t, origin: now.zero + now.before / RATE * 1000 });
     const last = captureClock[captureClock.length - 1];
     if (!last || last.slot !== slotOf(now.t)) captureClock.push({ slot: slotOf(now.t), ...now });
     else {
@@ -100,7 +102,7 @@ function record(out, target) {
     const recorded = fs.fstatSync(captureFile).size - WAV_HEADER_BYTES;
     fs.writeSync(captureFile, wavHeader(recorded - (recorded % FRAME_BYTES)), 0, WAV_HEADER_BYTES, 0);
     fs.closeSync(captureFile);
-    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, timedBy: statusFile ? 'the counter of the sound card' : 'the arrival of the sound, which may be held back 10 ms and more', overruns: Math.max(0, starts.size - 1), captureClock: captureClock.map(({ slot, t, zero, before }) => ({ slot, t, origin: zero + before / RATE * 1000 })), ...meta }));
+    fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ capStart, source, timedBy: statusFile ? 'the counter of the sound card' : 'the arrival of the sound, which may be held back 10 ms and more', overruns: Math.max(0, starts.size - 1), originAtTheEnd: lastSecond.length ? Math.min(...lastSecond.map((r) => r.origin)) : null, captureClock: captureClock.map(({ slot, t, zero, before }) => ({ slot, t, origin: zero + before / RATE * 1000 })), ...meta }));
   };
   return { pid: recorder.pid, capStart, stop };
 }

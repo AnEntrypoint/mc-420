@@ -11,6 +11,8 @@ LOOP_BEATS = 8
 SETTLED_WITHIN_MS = 3.0
 LIKE_ITSELF = 0.9
 REACH_MS = 75
+RECORDER_STEADY_MS = {'the counter of the sound card': 3.0}
+ARRIVAL_STEADY_MS = 30.0
 BEFORE_THE_BEAT_S = 0.012
 HIT_S = 0.102
 
@@ -70,6 +72,14 @@ def against_one_loop_later(low, at, loop):
     return 1000.0 * (best - reach) / RATE, float(alike[best])
 
 
+def lost_audio(meta, since_ms):
+    clock = meta.get('captureClock') or []
+    origins = [c['origin'] for c in clock if c['t'] >= since_ms]
+    if meta.get('originAtTheEnd') is not None:
+        origins.append(meta['originAtTheEnd'])
+    return meta.get('overruns', 0) > 0 or (bool(origins) and max(origins) - min(origins) > RECORDER_STEADY_MS.get(meta.get('timedBy'), ARRIVAL_STEADY_MS))
+
+
 def judge(x, low, cap_start_ms, finish, played):
     s = played['s']
     if not s or not s['length'] or s['length'] < 1000:
@@ -95,13 +105,16 @@ def judge(x, low, cap_start_ms, finish, played):
 def main():
     folder = sys.argv[1]
     events = [json.loads(line) for line in open(folder + '/events.jsonl')]
-    cap_start = json.load(open(folder + '/meta.json'))['capStart']
+    meta = json.load(open(folder + '/meta.json'))
+    cap_start = meta['capStart']
     x = read(folder)
     low = low_part(x)
     key = lambda e: (e.get('way'), e['round'])
     for finish in (e for e in events if e['tag'] == 'finish'):
         played = next((e for e in events if e['tag'] == 'played' and key(e) == key(finish)), None)
-        if played:
+        if played and lost_audio(meta, finish['t']):
+            print(json.dumps({'round': finish['round'], **({'way': finish['way']} if 'way' in finish else {}), 'verdict': 'NOT_MEASURED', 'why': 'the recorder lost audio'}))
+        elif played:
             print(json.dumps({'round': finish['round'], **({'way': finish['way']} if 'way' in finish else {}), **judge(x, low, cap_start, finish, played)}))
 
 
