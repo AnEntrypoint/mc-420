@@ -1073,7 +1073,6 @@ void ApcGrid::takeSamplerState(int preset, Sampler* sampler) {
     pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
     m_play.loadState(preset);
     m_kitButton = preset;
-    m_firstDrumBringsAKit = false;
     soundShelf().kitPlays({});
 }
 
@@ -1148,20 +1147,6 @@ void ApcGrid::savePerformance(ParamStore& ps, AudioThread* audio, const NotePatt
     store->save(c);
 }
 
-void ApcGrid::placeFactoryKits(PerformanceStore& store, Sampler* sampler) {
-    const uint32_t fresh = store.kitsReady() & ~m_kitsPlaced;
-    if (fresh == 0 || !sampler) return;
-    for (int k = 0; k < kFactoryKits; k++) {
-        if (!(fresh >> k & 1u)) continue;
-        m_kitsPlaced |= 1u << k;
-        const int button = gridPresetIndex(kApcRows - 1 - k, kKitColumn);
-        if (m_presets.hasArrangement(button) || m_presets.hasState(button) || m_presets.drum(button) >= 0) continue;
-        m_presets.restore(button, false, 0, true, -1);
-        m_stateSound[button] = store.kit(k).sound;
-        sampler->offerState(button, store.kit(k).bank);
-    }
-}
-
 void ApcGrid::followReturnedLoops(ParamStore& ps, LinkBridge* link) {
     if (m_synth && !m_synthMovesToReturn.empty()) bringSynthMoves(std::exchange(m_synthMovesToReturn, StoredMoves{}));
     const RestoredLoops& back = restoredLoops();
@@ -1204,7 +1189,6 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
     const int doomed = m_performanceButtons.heldLongEnoughToRemove(now_ms);
     if (doomed >= 0 && (store->savedButtons() >> doomed & 1u) && store->remove(doomed)) noteUndoable(UndoKind::PerformanceDelete);
     m_savedPerformances = store->savedButtons();
-    placeFactoryKits(*store, audio ? audio->sampler() : nullptr);
     const PerformanceLoad load = store->loadState();
     if (load == PerformanceLoad::Failed) {
         m_failedLoads++;
@@ -1223,8 +1207,6 @@ void ApcGrid::followPerformances(unsigned now_ms, ParamStore& ps, LinkBridge* li
 void ApcGrid::startLoadedPerformance(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     PerformanceStore* const store = AudioThread::performances();
     const PerformanceControls& c = store->loadedControls();
-    m_kitsPlaced = ~0u;
-    m_firstDrumBringsAKit = false;
     m_arrivingBalance = c.balance;
     for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) m_outgoingLoops |= 1u << lp;
     forgetUndoForLoad();
@@ -1955,7 +1937,7 @@ void ApcGrid::restorePresetSlot(Sampler* sampler) {
 
 int ApcGrid::freeStateSlotForUndo() const {
     for (int row = kApcRows - 1; row >= 0; row--) {
-        const int p = gridPresetIndex(row, 1 - kKitColumn);
+        const int p = gridPresetIndex(row, 0);
         if (p < 0 || m_presets.hasState(p) || p == m_clearedPreset.slot) continue;
         return p;
     }
@@ -1964,7 +1946,6 @@ int ApcGrid::freeStateSlotForUndo() const {
 
 void ApcGrid::clearDrumsKeepingUndo(Sampler* sampler) {
     if (!sampler) return;
-    m_firstDrumBringsAKit = false;
     expireDrumUndo(sampler);
     const int slot = freeStateSlotForUndo();
     if (slot >= 0) {
@@ -3251,16 +3232,7 @@ void ApcGrid::onMapDrum(int drum, int velocity, Sampler* sampler) {
         sampler->pushEvent(Sampler::EV_REC_START, drum, 0);
         return;
     }
-    bool kitArrives = false;
-    if (m_firstDrumBringsAKit && sampler->empty()) {
-        for (int row = kApcRows - 1; row >= 0 && !kitArrives; row--) {
-            const int button = gridPresetIndex(row, kKitColumn);
-            if (!m_presets.hasState(button)) continue;
-            takeSamplerState(button, sampler);
-            kitArrives = true;
-        }
-    }
-    if (!kitArrives && !sampler->drumLoaded(drum)) return;
+    if (!sampler->drumLoaded(drum)) return;
     m_mapDrumsPlaying.set((size_t)drum);
     takesHear(kHoldsDrums);
     sampler->pushEvent(Sampler::EV_NOTE_ON, Sampler::BASE_NOTE + drum, velocity);

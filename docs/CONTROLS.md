@@ -112,7 +112,7 @@ Storing a state on a button with a drum replaces the drum. A drum is never store
 
 ### Factory kits
 
-The right-hand column starts with five drum kits as sampler states, from top to bottom: EDM, psytrance, lo-fi, boom bap, percussive (ADR-110). They light up green a moment after the sound starts; a press on one makes the keybed play it, with 25 drums on the low keys and a keys sound above. The left column stays free. A kit's button can be cleared or stored over like any other, and the kit is back at the next power-on. Sources and licences: `assets/factory-kits/CREDITS.md`.
+The five factory drum kits (EDM, psytrance, lo-fi, boom bap, percussive) are sounds only: the image reads them, and at power-on no arrangement button is filled and none is loaded into the keys. The ten arrangement buttons stay dark until the player stores something or calls up a saved performance that uses a kit. Sources and licences: `assets/factory-kits/CREDITS.md`.
 
 Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.
 

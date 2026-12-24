@@ -2913,3 +2913,11 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Saves.** A slot keeps its kit and drum beside its audio, and the digest of a coded pad is made of those two numbers, not of the samples, so a saved performance still names the factory kit after the synthesis changes.
 
 **Evidence.** `test/coded-kits` and its planted faults. Not heard by anyone and not run on a board.
+
+## ADR-189 — The base state holds no pre-arranged material (2026-12-24, amends ADR-110; specs/queue/mc-420.md item 66)
+
+**Decision.** At power-on the five factory kits are read as sounds only; no arrangement button is filled, no sampler state is applied and no kit is loaded into the keys. Pressing a drum key on an empty sampler no longer takes the first stored state on the arrangement buttons: stored states are called up only by a press on their own button or a saved performance loaded on purpose. The ten arrangement buttons stay dark until the player stores something or calls one up. The pattern, key mode, synth and bank defaults are unchanged: free play with no pattern, synth off, bank Dub.
+
+**Open.** The five factory kits have no control path of their own while the kit shelf is empty; the shelf and the item 56/57 kit choice are where they become reachable as sounds. The full synth patch beyond the sixteen panel dials is reachable only on the linked keyboard's synth channel; the panel itself has sixteen of the fifty dials.
+
+**Evidence.** `test/base-state`: the arrangement buttons are dark, no kit is playing, no pattern is held or playing and the keys are in free play, beside its existing base-state checks.

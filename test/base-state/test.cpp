@@ -330,6 +330,12 @@ void gridStartsAtBase(const Machine& m) {
     check(grid->activeBank() == FxBank::Dub, "power-on: the bank is Dub");
     check(!grid->synthEngaged() && !grid->synthKnobs(), "power-on: the synth is off");
     check(!grid->liveEngaged() && !grid->shiftHeld() && !grid->drumRecordMode(), "power-on: no key mode is held over");
+    check(grid->play().mode() == PlayMode::Free, "power-on: the keys are in free play, not repeat or sequence");
+    check(!grid->play().hasPattern() && !grid->play().patternRuns(), "power-on: no pattern is held or playing");
+    check(!grid->chosenKit().there(), "power-on: no kit is playing");
+    bool noButtons = true;
+    for (int p = 0; p < kPresetCount; p++) noButtons = noButtons && grid->presetLight(p) == PresetLight::Off;
+    check(noButtons, "power-on: every arrangement button is dark, nothing is preloaded");
 
     const struct { const char* name; float value; } base[] = {
         { "cmd/sustain_latch", 1.0f }, { "cmd/input1_recordable", 1.0f }, { "cmd/input2_recordable", 1.0f }, { "cmd/quant_all_beats", 0.0f },
