@@ -1,14 +1,16 @@
 #ifndef ALOOP_PRESET_BUTTONS_H
 #define ALOOP_PRESET_BUTTONS_H
 
+#include "press_times.h"
+
 #include <climits>
 #include <cstdint>
 
 namespace aloop {
 
 constexpr int kPresetButtonSlots = 10;
-constexpr unsigned kPresetDoubleTapMs = 400;
-constexpr unsigned kPresetClearHoldMs = 1000;
+constexpr unsigned kPresetDoubleTapMs = pressTime(400);
+constexpr unsigned kPresetClearHoldMs = pressTime(1000);
 
 enum class PresetLight : uint8_t { Off, Tapped, Stored, SamplerState, SamplerStateAndArrangement };
 

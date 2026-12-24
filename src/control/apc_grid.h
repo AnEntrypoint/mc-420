@@ -10,6 +10,7 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "press_times.h"
 #include "midi.h"
 #include "midi_msg.h"
 #include "preset_buttons.h"
@@ -47,9 +48,15 @@ constexpr int kApcCols = 8;
 constexpr int kLooperCount = 20;
 constexpr int kPresetCount = kPresetButtonSlots;
 constexpr int kTransposeVoices = 6;
-constexpr unsigned kHoldEraseMs = 1000;
-constexpr unsigned kLoopEraseMs = 2000;
-constexpr unsigned kRadioLoopEraseMs = 2400;
+constexpr unsigned kHoldEraseMs = pressTime(1000);
+constexpr unsigned kLoopEraseMs = pressTime(2000);
+constexpr unsigned kRadioLoopEraseMs = pressTime(2400);
+constexpr int64_t kHandRestsMicros = pressTime(400000);
+constexpr unsigned kLiveTapMs = pressTime(350);
+constexpr unsigned kStillDrummingMs = pressTime(500);
+constexpr unsigned kDrumsComeFirstMs = pressTime(200);
+constexpr unsigned kNoSecondThoughtMs = pressTime(500);
+constexpr unsigned kEraseShownMs = pressTime(1000);
 constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60 - 244;
 constexpr int kApcBtnShift = 0x62;
@@ -282,6 +289,8 @@ public:
     void onAbsolutePitch(uint8_t data2, ParamStore& ps);
     void onSynthModulation(uint8_t data2);
     void onTapTempo(int64_t pressMicros, LinkBridge* link);
+    void wholeTempoLowBits(uint8_t low) { m_wholeTempoLowBits = low; }
+    void onWholeTempo(uint8_t high, LinkBridge* link);
 
     void onLiveEngageToggle(ParamStore& ps);
     void onLivePress(unsigned now_ms, ParamStore& ps);
@@ -535,6 +544,9 @@ private:
     PlayPads m_play;
     TapTempo m_tapTempo;
     double m_tappedBpm = 0.0;
+    uint8_t m_wholeTempoLowBits = 0;
+    bool noLoopHoldsTheTempo() const;
+    void beatTheTempo(double bpm, LinkBridge* link);
     DeliberateDoubleTap m_drumTap;
     void applySynthKnob(int knobIdx, uint8_t data2, int lastRaw, ParamStore& ps);
     SurgeSynth* m_synth = nullptr;
@@ -692,7 +704,6 @@ private:
     uint32_t m_loopsMeant = 0;
     uint32_t m_loopsAdjusted = 0;
     bool m_quantiseIsHeld = false;
-    static constexpr int64_t kHandRestsMicros = 400000;
     struct DialHand { int64_t atMicros = INT64_MIN / 2; const HoldRow* hold = nullptr; };
     std::array<DialHand, kFxKnobCount> m_dialHands{};
     bool wholeLoop() const { return m_shift || m_wholeLoopHeld; }
@@ -792,7 +803,6 @@ private:
     uint32_t m_stoppedTogether = 0;
     int m_heldPage = -1;
     bool m_holdWasUsed = false;
-    static constexpr unsigned kLiveTapMs = 350;
     struct LivePress { bool down = false, switched = false, onlyLooks = false, liveBefore = false; unsigned sinceMs = 0; KeysMode modeBefore = KeysMode::Normal; };
     LivePress m_livePress;
     struct MetronomePress { bool down = false, turned = false; int shuffleBefore = 0; class LinkBridge* link = nullptr; };
@@ -908,9 +918,6 @@ private:
     std::bitset<kHolders> m_effectHolders[kEffectKeys];
     std::bitset<kHolders> m_repeatHolders[5];
     static constexpr int kMomentKeys = 12;
-    static constexpr unsigned kStillDrummingMs = 500;
-    static constexpr unsigned kDrumsComeFirstMs = 200;
-    static constexpr unsigned kNoSecondThoughtMs = 500;
     struct PageVisit { int note = -1; bool turned = false; bool playPage = false; bool synthKnobs = false; };
     void visitBegins(int note, bool playPage, bool synthKnobs) { m_visit = { note, false, playPage, synthKnobs }; }
     void visitEnds(int note);
@@ -918,7 +925,6 @@ private:
     struct ModeVisit { bool held = false; bool played = false; PlayMode before = PlayMode::Free; };
     ModeVisit m_modeVisit;
     void modeVisitEnds();
-    static constexpr unsigned kEraseShownMs = 1000;
     bool m_eraseIsNear[kLooperCount] = {};
     double m_nextLengthBeats = 0.0;
     void followNextLength(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);
