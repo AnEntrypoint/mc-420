@@ -1,6 +1,10 @@
 #ifndef ALOOP_LOOP_ENGINE_H
 #define ALOOP_LOOP_ENGINE_H
 
+#include "../control/loop_strip.h"
+#include "loop_colour.h"
+#include "loop_reader.h"
+#include "loop_space.h"
 #include "sample_pool.h"
 #include "volume_shaper.h"
 
@@ -21,6 +25,9 @@ public:
     static constexpr int kGatherTaps = 4 * kSteadyBlock;
     static constexpr int kArmLeadSamples = 4096;
     static constexpr double kBeatsOfALoopWithoutAGrid = 4.0;
+    static constexpr double kSixteenthsOfALoopWithoutAGrid = 16.0;
+    static constexpr double kSixteenthsOfABeat = 4.0;
+    static constexpr int kSearchesPerBlock = 2;
 
     struct Inputs {
         const float* prevFiltIn;
@@ -33,6 +40,8 @@ public:
         float recordedBeats;
         float foldNow;
         const VolumeEffects* effects = nullptr;
+        const LoopStrip* strip = nullptr;
+        LoopSends* sends = nullptr;
     };
 
     struct Looper {
@@ -177,9 +186,29 @@ private:
     void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
+    struct OwnSound {
+        LoopReader reader;
+        LoopFilter filter;
+        LoopDecay decay;
+        LoopDrive drive;
+        float echo = 0.0f;
+        float room = 0.0f;
+        double pace = 1.0;
+        bool resting() const { return reader.resting() && filter.resting() && decay.resting() && drive.resting() && echo == 0.0f && room == 0.0f; }
+    };
+
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;
+    uint32_t loopsWithTheirOwnSound(const LoopStrip& strip) const;
     void sleepWithItsEffects(int looper, uint32_t others);
-    bool beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped);
+    void prepareOwnSound(const Looper& L, int looper, const Inputs& in);
+    void applyOwnSound(const Looper& L, int looper, const Inputs& in, float* solo, int n);
+    static void feed(std::vector<float>& bus, const float* x, float& amount, float aim, int n);
+    void feedTheSends(int looper, const Inputs& in, int n);
+    static const float* tapsOf(const Looper& L, int from, int to, float* gathered);
+    bool renderAtSpeed(const Looper& L, double first, double speed, int n, double wrapLen, float gain, float* out);
+    bool renderMoved(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
+    bool renderPlain(const Looper& L, double* at, int n, double wrapLen, float gain, float* out);
+    bool beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped, bool ownSound);
     void finishAside(Looper& L, int looper, uint32_t bit, int n, const Inputs& in, float* solo, float* loopSum);
     void applyVolumeEffects(const Looper& L, int looper, const Inputs& in, float* solo, int n);
     void runLooper(Looper& L, int n, const Inputs& in, float* solo, float* loopSum);
@@ -201,6 +230,11 @@ private:
     VolumeShaper m_shapers[kLoopers];
     EffectSpan m_effectSpan[kLoopers] = {};
     uint32_t m_awakeShapers = 0;
+    OwnSound m_own[kLoopers];
+    uint32_t m_awakeOwn = 0;
+    int m_movedLooper = -1;
+    int m_searchesLeft = 0;
+    bool m_asideOwn = false;
     bool m_asideFades = false;
     bool m_asideShaped = false;
     bool m_heardBefore = false;
