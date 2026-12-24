@@ -984,7 +984,7 @@ private:
     }
 
     void callDriveList(Session&, const JsonValue&, const Answer& answer) { later([this] { return drive_.list(); }, answer); }
-    void callKitsList(Session&, const JsonValue&, const Answer& answer) { later([this] { return drive_.kits(); }, answer); }
+    void callKitsList(Session&, const JsonValue&, const Answer& answer) { later([this] { drive_.dropLegacyClaps(); return drive_.kits(); }, answer); }
     void later(std::function<std::string()> work, const Answer& answer) {
         auto result = std::make_shared<std::string>();
         jobs_.run([work = std::move(work), result] { *result = work(); }, [answer, result] { answer(!result->empty(), result->empty() ? "that did not work" : *result); });

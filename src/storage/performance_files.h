@@ -1,6 +1,7 @@
 #ifndef ALOOP_PERFORMANCE_FILES_H
 #define ALOOP_PERFORMANCE_FILES_H
 
+#include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
@@ -155,6 +156,29 @@ inline std::string jsonNumber(double v) {
 
 inline bool plainFileName(const std::string& name) {
     return !name.empty() && name[0] != '.' && name.find('/') == std::string::npos;
+}
+
+inline constexpr int kLegacyClapDrum = 3;
+
+inline bool legacyClapText(const std::string& text) {
+    std::string lower;
+    lower.reserve(text.size());
+    for (const unsigned char c : text) lower += (char)std::tolower(c);
+    return lower.find("clap") != std::string::npos;
+}
+
+inline bool legacyClapEntry(const JsonValue& entry) {
+    if (!entry.isObject()) return false;
+    if (legacyClapText(entry["file"].str) || legacyClapText(entry["sound"].str) || legacyClapText(entry["name"].str)) return true;
+    for (const JsonValue& source : entry["sources"].items) if (legacyClapText(source.str)) return true;
+    return false;
+}
+
+inline bool legacyClapSlot(const JsonValue& kit) {
+    const JsonValue& slots = kit["slots"];
+    if (!slots.isObject()) return false;
+    const auto it = slots.fields.find(std::to_string(kLegacyClapDrum));
+    return it != slots.fields.end() && legacyClapEntry(it->second);
 }
 
 inline bool readTextFile(const std::string& path, std::string& out, size_t cap = 1u << 20) {

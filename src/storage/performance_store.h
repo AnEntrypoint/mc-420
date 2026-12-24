@@ -196,6 +196,7 @@ private:
     void lookForKits();
     void readKits(const std::string& root);
     bool readResidentKit(const std::string& root, int k);
+    void pruneStaleFactoryCopies();
     void waitForWork();
     void requestKitsOnceAudioRuns(int frames);
     void removeFolder();
