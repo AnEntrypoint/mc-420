@@ -1,0 +1,241 @@
+tempo 120
+
+figure slow_beat_test
+note 0 12 45 45
+note 14 12 45 118
+note 28 12 45 90
+note 42 12 45 90
+note 56 12 45 90
+note 70 12 45 90
+note 84 12 45 90
+note 98 12 45 90
+note 112 12 45 90
+note 126 12 45 90
+note 140 12 36 90
+note 154 12 57 90
+beats 168
+
+figure slow_beat_wild
+note 0 3.8 42 96
+note 4 3.8 45 70
+note 8 3.8 49 110
+note 12 3.8 47 84
+turn motion 1 15 0.1 1
+turn bite 1 15 0.15 0.55
+beats 16
+
+figure scooped_test
+note 0 6 72 45
+note 8 6 72 118
+note 16 6 72 90
+note 24 6 72 90
+note 32 6 72 90
+note 40 6 72 90
+note 48 6 72 90
+note 56 6 72 90
+note 64 6 72 90
+note 72 6 72 90
+note 80 6 60 90
+note 88 6 84 90
+beats 96
+
+figure scooped_wild
+note 0 3.8 69 96
+note 4 3.8 72 70
+note 8 3.8 76 110
+note 12 3.8 74 84
+turn motion 1 15 0.1 0.5
+turn bite 1 15 0.1 0.5
+beats 16
+
+patch slow_beat_h
+engine fm
+harmonic 0.234
+shape 0.22
+morph 0.5
+cutoff 1200hz
+resonance 0.25
+envelope 0.6
+key_track 0.4
+width 0.4
+attack 350ms
+decay 6000ms
+sustain 1
+release 1100ms
+filt_att 800ms
+filt_dec 6000ms
+filt_sus 0.8
+motion 0.6
+free_rate 0.24
+vel_shape 0.5
+velocity 0.45
+reverb 0.1
+level 1db
+to_shape 1
+to_filter 0
+any_start 1
+
+play slow_beat_h slow_beat_test slow_beat_h-test
+play slow_beat_h slow_beat_wild slow_beat_h-wild
+
+patch slow_beat_i
+engine fm
+harmonic 0.234
+shape 0.24
+morph 0.5
+cutoff 1200hz
+resonance 0.25
+envelope 0.6
+key_track 0.4
+width 0.4
+attack 350ms
+decay 6000ms
+sustain 1
+release 1100ms
+filt_att 800ms
+filt_dec 6000ms
+filt_sus 0.8
+motion 0.58
+free_rate 0.24
+vel_shape 0.5
+velocity 0.45
+reverb 0.14
+level 0db
+to_shape 1
+to_filter 0
+any_start 1
+interval 12st
+
+play slow_beat_i slow_beat_test slow_beat_i-test
+play slow_beat_i slow_beat_wild slow_beat_i-wild
+
+patch slow_beat_j
+engine fm
+harmonic 0.234
+shape 0.22
+morph 0.5
+cutoff 1300hz
+resonance 0.25
+envelope 0.6
+key_track 0.4
+width 0.4
+attack 350ms
+decay 6000ms
+sustain 1
+release 1100ms
+filt_att 800ms
+filt_dec 6000ms
+filt_sus 0.8
+motion 0.6
+free_rate 0.24
+vel_shape 0.5
+velocity 0.45
+reverb 0.1
+level 2.5db
+to_shape 1
+to_filter 0
+any_start 1
+interval 7st
+
+play slow_beat_j slow_beat_test slow_beat_j-test
+play slow_beat_j slow_beat_wild slow_beat_j-wild
+
+patch scooped_f
+engine noise
+harmonic 0.45
+shape 0.9
+morph 0.86
+cutoff 270hz
+resonance 0.25
+envelope 0.74
+key_track 0.8
+interval 12st
+sub_noise 0.6
+pitch_env 0.4
+glide 0.6
+attack 25ms
+decay 900ms
+sustain 0.85
+release 180ms
+filt_att 4ms
+filt_dec 90ms
+filt_sus 0.6
+motion 0.19
+free_rate 0.77
+to_pitch 1
+to_shape 0
+to_filter 0
+vel_morph 0.68
+velocity 1
+level 5db
+late 0.736
+
+play scooped_f scooped_test scooped_f-test
+play scooped_f scooped_wild scooped_f-wild
+
+patch scooped_g
+engine noise
+harmonic 0.45
+shape 0.9
+morph 0.86
+cutoff 330hz
+resonance 0.35
+envelope 0.7
+key_track 0.8
+interval 12st
+sub_noise 0.57
+pitch_env 0.4
+glide 0.6
+attack 25ms
+decay 900ms
+sustain 0.85
+release 180ms
+filt_att 4ms
+filt_dec 90ms
+filt_sus 0.7
+motion 0.19
+free_rate 0.77
+to_pitch 1
+to_shape 0
+to_filter 0
+vel_morph 0.68
+velocity 1
+level 5db
+late 0.736
+
+play scooped_g scooped_test scooped_g-test
+play scooped_g scooped_wild scooped_g-wild
+
+patch scooped_h
+engine noise
+harmonic 0.45
+shape 0.9
+morph 0.86
+cutoff 220hz
+resonance 0.2
+envelope 0.78
+key_track 0.8
+interval 12st
+sub_noise 0.6
+pitch_env 0.4
+glide 0.6
+attack 25ms
+decay 900ms
+sustain 0.85
+release 180ms
+filt_att 4ms
+filt_dec 80ms
+filt_sus 0.55
+motion 0.19
+free_rate 0.77
+to_pitch 1
+to_shape 0
+to_filter 0
+vel_morph 0.68
+velocity 1
+level 6db
+late 0.736
+
+play scooped_h scooped_test scooped_h-test
+play scooped_h scooped_wild scooped_h-wild
+
