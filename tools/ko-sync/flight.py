@@ -8,7 +8,7 @@ import sys
 
 HEAD = struct.Struct('<8s4IQ32x')
 RECORD = struct.Struct('<IHBB8s')
-TOUCH, HANDLED, COMMAND_TAKEN, FRAMES_LOST, BLOCK, STATE_SUM, MOMENT = 4, 7, 32, 35, 64, 65, 66
+TOUCH, COMMAND_SENT, HANDLED, COMMAND_TAKEN, FRAMES_LOST, BLOCK, STATE_SUM, MOMENT = 4, 6, 7, 32, 35, 64, 65, 66
 RAW_MICROS = 0
 SOUND_ALIKE_DB = 0.01
 Record = collections.namedtuple('Record', 'frame kind source said')
@@ -107,7 +107,10 @@ def main():
     if where:
         print('DIFFERENT after %d equal seconds, %s' % (same, where))
         return 1
-    print('SAME: the loops stand alike in all %d seconds; %s' % (same, 'the level of the sound too' if sound is None else 'the level of the sound differs from second %d' % sound))
+    if sound is not None:
+        print('DIFFERENT after %d equal seconds, the level of the sound differs from second %d' % (same, sound))
+        return 1
+    print('SAME: the loops stand alike in all %d seconds; the level of the sound too' % same)
     return 0
 
 
