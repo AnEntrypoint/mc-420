@@ -1,0 +1,68 @@
+name: page
+
+on:
+  workflow_dispatch:
+    inputs:
+      smk-commit:
+        description: full SMK-420 commit to take new pictures from; empty builds those of web/signs/signs.from and fails unless they are the same bytes
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  page:
+    name: the pictures, the panels and the portal checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the pictures and the panels
+        env:
+          ASKED: ${{ inputs.smk-commit }}
+        run: |
+          [ -e /usr/lib/llvm-18/bin/wasm-ld ] || { sudo apt-get update -q; sudo apt-get install -y -q --no-install-recommends clang-18 lld-18; }
+          git clone -q --filter=blob:none --no-checkout https://github.com/AnEntrypoint/SMK-420 "$RUNNER_TEMP/smk"
+          git -C "$RUNNER_TEMP/smk" update-ref --no-deref HEAD "$(git -C "$RUNNER_TEMP/smk" rev-parse --verify "${ASKED:-$(cat web/signs/signs.from)}^{commit}")"
+          sh web/signs/build.sh "$RUNNER_TEMP/smk" /usr/lib/llvm-18/bin/clang
+          g++ -std=c++17 -Wall -Wextra -I src/control -I src/storage test/controller-profile/controller-site.cpp -o "$RUNNER_TEMP/controller-site"
+          "$RUNNER_TEMP/controller-site" --panels > web/panels.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-files
+          path: |
+            web/panels.json
+            web/signs/signs.wasm
+            web/signs/signs.from
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: The portal checks
+        run: sh test/portal/run.sh "$RUNNER_TEMP/portal"
+
+      - name: Pack a preview
+        run: |
+          mkdir preview
+          cp "$RUNNER_TEMP/portal/simulator" "$RUNNER_TEMP/portal/aloop-portal" preview/
+          strip preview/*
+          node web/build.mjs preview/web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-preview
+          path: preview
+          retention-days: 7
+
+      - name: The committed files are the ones built here
+        env:
+          ASKED: ${{ inputs.smk-commit }}
+        run: |
+          git diff --stat --exit-code -- web/panels.json
+          [ -n "$ASKED" ] || git diff --stat --exit-code -- web/signs

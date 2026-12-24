@@ -30,6 +30,8 @@ The image jobs cancel an older run's image job for the same ref and board, so a 
 
 `build-rt-kernel.yml`, `build-rt-kernel-opi.yml` and `build-opi-armbian-source.yml` build the kernels and the Armbian base. `build-audio-injector.yml`, `build-dsp-cli-aarch64.yml` and `build-link-probe.yml` run only when their own sources change; `build-mcast-sniff.yml` only on dispatch. `pages.yml` publishes the site through `actions/deploy-pages`.
 
+`page.yml` runs only on dispatch, for work on the browser page: it builds the pictures and the panels, runs the portal checks and keeps a preview (simulator, portal, web) of about a megabyte. `gh workflow run page.yml --ref <branch>` checks a branch before it goes to `main`; `-f smk-commit=<full commit>` takes new pictures from the SMK-420.
+
 ## LV2 bundles
 
 `tools/faust-pinned/bundles.json` lists every bundle with its class, source, Faust mode and whether the device ships it; `tools/faust-pinned/build-bundle.sh` builds one: `generate` runs Faust (in CI, always in the ubuntu image, whose apt faust 2.70.3 is the one codegen of the repo), `compile` builds the plugin (alpine image for the device bundles). Local equivalent of a CI bundle:
