@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 
+#include "../flight_heard.h"
 #include "../level_line.h"
 #include "../relaxed_cell.h"
 #include "../sample_pool.h"
@@ -1897,6 +1898,7 @@ private:
             _bump(m_handledEvents);
             const int note = ev.note;
             const int vel = ev.vel;
+            noteHeard(FlightKind::NoteTaken, (int)NoteTaker::Sampler, ev.type, (uint32_t)(uint16_t)ev.note | (uint32_t)(uint16_t)ev.vel << 16);
             switch (ev.type) {
                 case EV_NOTE_ON:      _noteOn(note, vel);  break;
                 case EV_NOTE_OFF:     _noteOff(note);      break;

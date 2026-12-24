@@ -564,6 +564,12 @@ ssize_t snd_rawmidi_write(snd_rawmidi_t *m, const void *data, size_t n) {
     return (ssize_t)n;
 }
 
+static int steady_input(void) {
+    static int steady = -1;
+    if (steady < 0) steady = getenv("KO_STEADY_INPUT") != NULL;
+    return steady;
+}
+
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
     const ssize_t r = read(m->fds[0], data, n);
     if (r < 0) return -errno;
@@ -571,10 +577,10 @@ ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
     uint8_t *b = data;
     ssize_t kept = 0;
     for (ssize_t i = 0; i < r; i++) {
-        if (b[i] == 0xF9) atomic_store(&bass_on, 0);
-        else if (b[i] == 0xFD) atomic_store(&bass_on, 1);
-        else if (b[i] == 0xF5) open_window(now_ns(), 2);
-        else if (b[i] == 0xF6) atomic_store(&sample_chirp, 1);
+        if (b[i] == 0xF9) { if (!steady_input()) atomic_store(&bass_on, 0); }
+        else if (b[i] == 0xFD) { if (!steady_input()) atomic_store(&bass_on, 1); }
+        else if (b[i] == 0xF5) { if (!steady_input()) open_window(now_ns(), 2); }
+        else if (b[i] == 0xF6) { if (!steady_input()) atomic_store(&sample_chirp, 1); }
         else b[kept++] = b[i];
     }
     return kept ? kept : -EAGAIN;

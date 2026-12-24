@@ -1,4 +1,5 @@
 #include "surge_synth.h"
+#include "flight_heard.h"
 #include "rt_arena.h"
 #include "seam_correction.h"
 
@@ -890,6 +891,12 @@ void SurgeSynth::drain(uint32_t end, uint32_t startsAtLeast) {
     m_tail.store(t, std::memory_order_release);
 }
 
+void SurgeSynth::sayTaken(QueueEnds ends) {
+    if (ends.untimed == m_saidTaken.untimed && ends.timed == m_saidTaken.timed) return;
+    m_saidTaken = ends;
+    noteHeard(FlightKind::NoteTaken, (int)NoteTaker::Synth, ends.untimed, ends.timed);
+}
+
 void SurgeSynth::render(float* out, int n) {
     if (!m_impl) {
         for (int i = 0; i < n; i++) out[i] = 0.0f;
@@ -897,10 +904,12 @@ void SurgeSynth::render(float* out, int n) {
     }
     if (!m_threaded || n != m_workFrames) {
         const QueueEnds all = queueEnds();
+        sayTaken(all);
         renderDirect(out, n, all, all.untimed);
         return;
     }
     const QueueEnds now = queueEnds();
+    sayTaken(now);
     m_seen[m_renderCalls % (kMaxDepth + 1)] = now;
     m_renderCalls++;
     keepRoomForThisSound(now);
