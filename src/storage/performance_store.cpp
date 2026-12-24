@@ -553,6 +553,9 @@ bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entr
     return true;
 }
 
+static constexpr const char* kLanesFile = "moves.json";
+static constexpr size_t kMaxLanesBytes = 32u << 20;
+
 bool PerformanceStore::readPattern(const std::string& folder, int pattern) {
     std::string bytes;
     const std::string path = folder + "/pattern.bin";
@@ -595,6 +598,9 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     c.beats = std::clamp(manifest["beats"].number(), 0.0, 128.0);
     c.masterLen = (long)std::clamp(manifest["master_length"].number(), 0.0, (double)LoopEngine::kMaxLen);
     for (const JsonValue& entry : manifest["loops"].items) if (!readTake(folder + "/loops", entry)) return false;
+    std::string lanes;
+    const std::string lanesPath = folder + "/loops/" + kLanesFile;
+    if (access(lanesPath.c_str(), F_OK) == 0 && !(readTextFile(lanesPath, lanes, kMaxLanesBytes) && lanesFrom(lanes, LoopEngine::kLoopers, c.lanes))) return false;
     c.balance.allLoops = (float)manifest["all_loops_volume"].number(LoopBalance::kUnknown);
     if (!c.balance.known()) c.balance = LoopBalance{};
     if (c.loops && (c.masterLen < 1 || c.bpm <= 1.0 || c.beats < 1.0)) return false;
@@ -767,7 +773,7 @@ bool PerformanceStore::writeLoops(const std::string& folder, std::string& manife
     }
     manifest += names.empty() ? "],\n" : "\n  ],\n";
     if (!names.empty()) writeDawProjects(folder, names, m_sampleRate);
-    return true;
+    return controls.lanes.empty() || writeTextFile(folder + "/" + kLanesFile, lanesJson(controls.lanes));
 }
 
 bool PerformanceStore::writeClips(const std::string& folder) {

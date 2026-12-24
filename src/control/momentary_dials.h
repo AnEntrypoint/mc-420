@@ -2,6 +2,7 @@
 #define ALOOP_MOMENTARY_DIALS_H
 
 #include "hold_table.h"
+#include "loop_strip.h"
 #include "midi.h"
 #include "volume_effects.h"
 
@@ -35,6 +36,7 @@ public:
     static bool there(const HoldRow& row, int dial, const ParamStore& ps) {
         const HoldDialRow& d = row.dials[dial];
         if (row.held == Hold::Automation) return volumeEffects().areHeard();
+        if (row.held == Hold::Loop) return loopStrip().isHeard((LoopValue)dial);
         return d.picture != Picture::Dark && ps.getSlot(d.first.parameter) >= 0;
     }
 

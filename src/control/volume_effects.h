@@ -16,6 +16,8 @@ constexpr int kFirstInputEffectsHost = kLiveEffectsHost + 1;
 constexpr int kInputsWithEffects = 2;
 constexpr int kVolumeEffectHosts = kFirstInputEffectsHost + kInputsWithEffects;
 
+inline constexpr const char* kVolumeEffectNames[kVolumeEffects] = { "pump", "gate", "offbeat", "gallop", "tremolo", "shorten", "swell", "drops" };
+
 class VolumeEffects {
 public:
     void set(int host, int effect, float amount) {

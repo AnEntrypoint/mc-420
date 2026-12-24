@@ -48,7 +48,7 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
         } else if (msg.d1 == kSynthFamilyCc) grid.stepSynthFamily(steps);
         else if (msg.d1 == kSynthSoundCc) grid.stepSynthSound(steps);
         else if (msg.d1 == kSynthKitCc) grid.stepKit(steps, sampler);
-        else grid.turnSynthParameter(msg.d1, (float)steps * kFineDialTurn);
+        else grid.turnSynthParameter(msg.d1, (float)steps * kFineDialTurn, ps);
         return true;
     }
     if (msg.type == kControlChange) {

@@ -738,10 +738,10 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             portal.publishRest(d, grid.heldDialRest(d, ps));
         }
         const bool automation = row && row->held == Hold::Automation;
-        const uint8_t repeating = automation ? grid.dialsWithAMove() : 0;
+        const uint8_t repeating = row && !row->returns ? grid.dialsWithAMove() : 0;
         for (int d = 0; d < kPortalDials; d++)
             for (int p = 0; (repeating >> d & 1) && p < kPortalMovePoints; p++) portal.publishMovePoint(d, p, grid.heldMoveAt(d, (float)p / (float)(kPortalMovePoints - 1)));
-        portal.publishTargets(automation ? grid.automationTargets() : 0u, automation && !grid.automationIsHeld());
+        portal.publishTargets(automation ? grid.automationTargets() : grid.loopsInHand(), automation && !grid.automationIsHeld());
         portal.publishHold(row ? (uint8_t)(row - kHoldTable) : kPortalNoHold, there);
     };
     DeliberateClear deliberateClear;
@@ -757,7 +757,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         else if (aimed.d1 == kApcBtnStopAllNote || aimed.d1 == kApcStopOrPlayNote) {
             edges.letGo(source, dispatch);
             grid.hushSynth();
-            grid.letCaughtMovesGo();
+            grid.letSynthMovesGo();
         } else grid.bankToBase(aimed.d1, ps, sampler, homeFx);
         fullRefreshOwed = true;
     };
@@ -1193,9 +1193,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     while (run.load()) {
         if (audio) {
             grid.followPattern(audio->sequencer(), ps, audio->sampler(), audio->homeFx());
-            const ClockTimeline line = clockTimelineOf(link);
-            const double beat = line.pulseAt(monotonicMicros()) / kClockPulsesPerBeat;
-            grid.followCaughtMoves({ line.valid && line.bpm > 1.0, beat, line.bpm, monotonicRawMicros() }, ps, audio->sampler(), audio->homeFx());
         }
         {
             const unsigned n = nowMs();

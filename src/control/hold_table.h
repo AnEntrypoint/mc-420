@@ -14,7 +14,9 @@ enum class Picture : uint8_t {
     Form, Choice, Swing, Accent, Attack, Sustain, Release, Glide, Latch, Tempo, Light, Quantise, Strum, Depth, Sub, Bars, Cross, Fetch, Keys, Family, Kit, Type
 };
 
-enum class Hold : uint8_t { Live, Drum, Automation };
+constexpr uint8_t kEveryLoopPad = 255;
+
+enum class Hold : uint8_t { Live, Drum, Automation, Loop };
 
 enum class Keeps : uint8_t { ReturnOnRelease, RepeatInTheLoop, FollowTheHand };
 
@@ -71,6 +73,10 @@ inline constexpr HoldRow kHoldTable[] = {
     { Hold::Automation, 7, "AUTOMATION", 0xB66BFF, false, Keeps::RepeatInTheLoop, KeysMeanwhile::AsAlways, {
         { Picture::Pump, "PUMP" }, { Picture::Gate, "GATE" }, { Picture::Offbeat, "OFFBEAT" }, { Picture::Gallop, "GALLOP" },
         { Picture::Tremolo, "TREMOLO" }, { Picture::Shorten, "SHORTEN" }, { Picture::Swell, "SWELL" }, { Picture::Drops, "DROPS" },
+    } },
+    { Hold::Loop, kEveryLoopPad, "LOOP", 0xF4C430, false, Keeps::RepeatInTheLoop, KeysMeanwhile::AsAlways, {
+        { Picture::Level, "LEVEL" }, { Picture::Filter, "FILTER" }, { Picture::Echo, "DELAY" }, { Picture::Reverb, "REVERB" },
+        { Picture::Pitch, "PITCH" }, { Picture::Decay, "DECAY" }, { Picture::Pan, "PAN" }, { Picture::Start, "START" },
     } },
 };
 constexpr int kHolds = (int)(sizeof(kHoldTable) / sizeof(kHoldTable[0]));

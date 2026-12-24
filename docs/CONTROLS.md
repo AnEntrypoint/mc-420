@@ -20,7 +20,7 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 - **ARM and FINISH fire on press**, not release — both are instants that must
   land precisely.
 - **A press on a loop with content mutes or unmutes it on the press.**
-- **Long-hold erases** a looper's content after 1 s, and only when the press
+- **Long-hold erases** a looper's content after 2 s (the pad blinks for the second one), and only when the press
   was a plain mute press: never after an ARM or FINISH press. Any other
   control press (grid pads, arrangement buttons, SHIFT, 65, 66, the FX banks,
   REC, PLAY), letting go of the pad, or the controller going away cancels it;
@@ -74,9 +74,10 @@ A running take that was thrown away comes back the same way: hold SHIFT and pres
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
-| a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
+| a move of the synth, or taking one back | the dial and its move as they were | the next such move, or a load |
+| a move or setting of a loop (level and the rest under its held pad) | the value and move of every loop that turn reached | the next such turn, CLEAR_ALL or a load |
 | a volume effect turned on loops or the live input | the values and moves of every loop and input that turn reached | the next such turn, CLEAR_ALL or a load |
-| back to base (SHIFT + DUB held for 1 s) | every effect dial, every caught move, the volume effects and AUTOMATION, the keys' chord and scale, and the level of both inputs | the next back to base |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial, every move of the synth, the volume effects and AUTOMATION, the keys' chord and scale, and the level of both inputs | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -198,7 +199,7 @@ A tap puts the eight dials on the parameters below, and another tap gives them b
 
 Drum keys ignore octaves and transpose. Quantise, swing, note length and transpose change how the pattern plays and never what was recorded, so turning them back restores it.
 
-Outside green, a sound dial turned while a loop plays is caught without a record mode and repeats with the loops until it is touched again; see `docs/PRESSES.md`.
+Outside green, a dial of the synth turned while a loop plays repeats with that loop until it is touched again, and so does everything turned on a held loop pad. The stations' dials follow the hand and do not repeat; see `docs/PRESSES.md`.
 
 Dial moves are recorded too, and repeat with the pattern. In green that is every sound dial of every FX bank and of the synth. On the parameters page it is every dial except latch, length and record, whenever a pattern plays. Turning a dial that has a recorded move replaces the move from there on, for as long as the dial is turned. A pattern holds 512 notes and 1024 dial positions.
 
@@ -519,9 +520,9 @@ AUTOMATION is pad 7 (bottom right). Eight dials, each one effect from nothing to
 | AUTOMATION held for 0.6 s or more, or used | nothing is switched on release |
 
 - A turn repeats with the loop, over exactly its length, from where the hand began. After the hand rests, its last value holds until that place comes round. The live input and the inputs follow the newest playing loop; with no loop a turn only sets.
-- With SHIFT held a turn sets the whole loop to one value and takes that dial's move away. Press SHIFT after the pads. SHIFT + PLAY brings the move back.
+- With SHIFT held a turn sets the whole loop to one value and takes that dial's move away. Press SHIFT after the pads. SHIFT + PLAY brings the move back. QUANT held does the same as SHIFT.
 - A take made under live effects is recorded without them and gets the same effects and moves as its own, at the same places. What was turned on an input's pad alone is not passed on.
-- CLEAR ALL, erasing a loop and undo carry all of it. A saved performance does not carry it yet.
+- CLEAR ALL, erasing a loop, undo and a saved performance carry what a loop has. The live input's own is not saved.
 
 ## Bluetooth keyboards (Raspberry Pi boards)
 
