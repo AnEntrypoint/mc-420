@@ -322,17 +322,13 @@ public:
         return changed;
     }
 
-private:
     static constexpr float kFeedbackPerAmount = 1.05f;
-    static constexpr float kShortestThrow = 0.6f;
-    static constexpr float kLongestThrow = 0.95f;
-    static constexpr float kThrownTime = 0.6f;
     static constexpr float kFeedbackAsItIs = 0.5f;
     static constexpr float kMostFeedback = 1.1f;
 
-    float echoSamples(float time) const {
+    static float echoSamplesAt(float time, float sampleRate) {
         const float least = 1.0f;
-        return std::max(least, std::min((float)(EchoTape::kSpan - 4), time * (m_sampleRate - least) + least));
+        return std::max(least, std::min((float)(EchoTape::kSpan - 4), time * (sampleRate - least) + least));
     }
 
     static float feedbackBy(float dial, float asItIs) {
@@ -340,6 +336,11 @@ private:
         const float away = 2.0f * (clamp01(dial) - kFeedbackAsItIs);
         return away < 0.0f ? asItIs * (1.0f + away) : asItIs + (kMostFeedback - asItIs) * away;
     }
+
+private:
+    static constexpr float kShortestThrow = 0.6f;
+    static constexpr float kLongestThrow = 0.95f;
+    static constexpr float kThrownTime = 0.6f;
 
     bool processSpan(const float* x, float* out, int n, const DubSpaceDials& d) {
         const bool frozen = d.freeze > 0.5f;
@@ -365,7 +366,7 @@ private:
         const bool room = !m_reverb.silent() || !m_roomQuiet.empty();
         const bool thrownRoom = !m_thrownRoom.silent() || !m_thrownRoomQuiet.empty();
 
-        const float samples = echoSamples(d.time);
+        const float samples = echoSamplesAt(d.time, m_sampleRate);
         m_tape.aimAt(samples);
         m_throwTape.aimAt(samples);
         if (!m_echoing) m_tape.arriveAtOnce();

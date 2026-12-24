@@ -78,6 +78,7 @@ mkdir -p build/held-values
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -I src/dsp -I effects/home/faust -o build/held-values/test test/held-values/test.cpp
 build/held-values/test
 ]==])
+  aloop_check("A loop's own filter, decay, start, pitch and sends: untouched at rest, no click, the loop keeps its place" "sh test/loop-own-sound/run.sh")
   aloop_check("The eight volume effects: untouched at rest, no click, never louder, locked to the place, and a take sounds as it was heard live" "sh test/volume-effects/run.sh")
   aloop_cxx(volume_effects_together "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -I src/control -I src/storage test/volume-effects/together.cpp src/control/apc_grid.cpp src/control/apc_leds.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp src/dsp/loop_engine.cpp")
   aloop_check("The volume effects through the real pads, the looper desk and the loop engine: a loop under AUTOMATION, a take under live effects is shaped once, PLAY clears without a click" "\"$<TARGET_FILE:volume_effects_together>\"")

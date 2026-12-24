@@ -219,6 +219,9 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     std::memset(loopSum, 0, sizeof(float) * (size_t)n);
     int active = 0;
     const uint32_t shapedLoops = in.effects ? loopsWithEffects(*in.effects) : 0u;
+    const uint32_t ownLoops = in.strip ? loopsWithTheirOwnSound(*in.strip) : 0u, besideLoops = shapedLoops | ownLoops;
+    m_searchesLeft = kSearchesPerBlock;
+    if (in.sends) in.sends->begin(n);
     for (int lp = 0; lp < kLoopers; lp++) {
         Looper& L = m_loopers[lp];
         float* solo = solos ? solos[lp] : nullptr;
@@ -237,11 +240,11 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
             L.soloSilent = true;
             L.armLead = 0;
-            if (shapedLoops >> lp & 1u) sleepWithItsEffects(lp, ~(1u << lp));
+            if (besideLoops >> lp & 1u) sleepWithItsEffects(lp, ~(1u << lp));
             continue;
         }
         active++;
-        const bool aside = ((double)L.vol != L.volHeard || (shapedLoops >> lp & 1u)) && beginAside(L, lp, n, in, (shapedLoops >> lp & 1u) != 0u);
+        const bool aside = ((double)L.vol != L.volHeard || (besideLoops >> lp & 1u)) && beginAside(L, lp, n, in, (shapedLoops >> lp & 1u) != 0u, (ownLoops >> lp & 1u) != 0u);
         float* const mixedInto = aside ? m_fadeAlone : loopSum;
         if (!runSteadyLooper(L, n, in, solo, mixedInto) && !runPlayingLooper(L, n, in, solo, mixedInto) && !runRecordingLooper(L, n, in, solo))
             runLooper(L, n, in, solo, mixedInto);
@@ -303,18 +306,28 @@ uint32_t LoopEngine::loopsWithEffects(const VolumeEffects& effects) const {
     return loops;
 }
 
+uint32_t LoopEngine::loopsWithTheirOwnSound(const LoopStrip& strip) const { return m_awakeOwn | strip.loopsAwayFromRest(); }
+
 [[gnu::noinline]] void LoopEngine::sleepWithItsEffects(int looper, uint32_t others) {
+    m_own[looper] = OwnSound();
+    m_awakeOwn &= others;
     m_shapers[looper].startWithTheNextSound();
     m_awakeShapers &= others;
 }
 
-[[gnu::noinline]] bool LoopEngine::beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped) {
+[[gnu::noinline]] bool LoopEngine::beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped, bool ownSound) {
     m_asideFades = (double)L.vol != L.volHeard && beginVolumeFade(L, n, in);
     m_asideShaped = shaped;
-    if (!shaped) return m_asideFades;
+    m_asideOwn = ownSound;
+    if (!shaped && !ownSound) return m_asideFades;
     m_placeBefore = L.rpos;
     m_heardBefore = L.audible != 0.0 && L.gate < 0.5;
-    if (std::max(in.clearAll, L.erase) < 0.5f) m_shapers[looper].take(*in.effects, looper, true);
+    const bool fallsAwayAsItWas = std::max(in.clearAll, L.erase) >= 0.5f;
+    if (shaped && !fallsAwayAsItWas) m_shapers[looper].take(*in.effects, looper, true);
+    if (ownSound) {
+        if (!fallsAwayAsItWas) prepareOwnSound(L, looper, in);
+        m_movedLooper = m_own[looper].reader.resting() ? -1 : looper;
+    }
     if (!m_asideFades) {
         m_fadePeakBefore = L.levelPeak;
         std::memset(m_fadeAlone, 0, sizeof(float) * (size_t)n);
@@ -323,16 +336,159 @@ uint32_t LoopEngine::loopsWithEffects(const VolumeEffects& effects) const {
 }
 
 [[gnu::noinline]] void LoopEngine::finishAside(Looper& L, int looper, uint32_t bit, int n, const Inputs& in, float* solo, float* loopSum) {
+    m_movedLooper = -1;
+    if (m_asideOwn) applyOwnSound(L, looper, in, solo, n);
     if (m_asideShaped) {
         applyVolumeEffects(L, looper, in, solo, n);
         m_awakeShapers = m_shapers[looper].resting() ? m_awakeShapers & ~bit : m_awakeShapers | bit;
     }
     if (m_asideFades) {
         finishVolumeFade(L, n, solo, loopSum);
+    } else {
+        for (int i = 0; i < n; i++) loopSum[i] += m_fadeAlone[i];
+        L.levelPeak = L.level = decayedPeak(m_fadePeakBefore, m_fadeAlone, n);
+    }
+    if (!m_asideOwn) return;
+    if (in.sends) feedTheSends(looper, in, n);
+    m_awakeOwn = m_own[looper].resting() ? m_awakeOwn & ~bit : m_awakeOwn | bit;
+}
+
+void LoopEngine::prepareOwnSound(const Looper& L, int looper, const Inputs& in) {
+    OwnSound& own = m_own[looper];
+    const double wrapLen = std::max(1.0, L.wlen);
+    const double sixteenth = in.masterLen < 0.5f ? wrapLen / kSixteenthsOfALoopWithoutAGrid : (double)in.masterLen * L.s / (kSixteenthsOfABeat * std::max(1.0, (double)in.recordedBeats));
+    const double shift = LoopReader::shiftOf(in.strip->now(looper, LoopValue::Start), wrapLen, sixteenth);
+    const double ratio = LoopReader::ratioOf(in.strip->now(looper, LoopValue::Pitch));
+    if (!m_heardBefore) {
+        own.reader.standAtOnce(shift, ratio);
+        own.decay.strike();
         return;
     }
-    for (int i = 0; i < n; i++) loopSum[i] += m_fadeAlone[i];
-    L.levelPeak = L.level = decayedPeak(m_fadePeakBefore, m_fadeAlone, n);
+    own.reader.aim(shift, ratio, L.rpos, m_searchesLeft, [&L, wrapLen](int first, int count, float* out) {
+        const int length = std::max(1, (int)wrapLen);
+        int at = first % length;
+        if (at < 0) at += length;
+        for (int done = 0; done < count; at = 0) {
+            const int run = std::min(count - done, length - at);
+            L.track.copyRange(at, run, out + done);
+            done += run;
+        }
+    });
+}
+
+void LoopEngine::applyOwnSound(const Looper& L, int looper, const Inputs& in, float* solo, int n) {
+    OwnSound& own = m_own[looper];
+    const bool passedItsTop = L.rpos < m_placeBefore;
+    if (passedItsTop && std::max(in.clearAll, L.erase) < 0.5f) own.decay.strike();
+    const float decay = clamp01(in.strip->now(looper, LoopValue::Decay)), filter = in.strip->now(looper, LoopValue::Filter);
+    const float drive = clamp01(in.strip->now(looper, LoopValue::Drive));
+    if (decay != 1.0f || !own.decay.resting()) own.decay.process(decay, m_fadeAlone, n);
+    if (drive != 0.0f || !own.drive.resting()) {
+        const float level = L.vol * (1.0f - in.sidechainEnv * (1.0f - L.sidechainSrc));
+        own.drive.process(drive, level, m_fadeAlone, n);
+    }
+    if (!WholeMixFilter::open(filter) || !own.filter.resting()) own.filter.process(filter, m_fadeAlone, n);
+    const bool lastBlockBeforeItIsGone = L.track.empty() && L.gate < 0.5;
+    if (lastBlockBeforeItIsGone) for (int i = 0; i < n; i++) m_fadeAlone[i] *= (float)(n - 1 - i) / (float)n;
+    if (solo && !L.soloSilent) std::copy(m_fadeAlone, m_fadeAlone + n, solo);
+}
+
+void LoopEngine::feed(std::vector<float>& bus, const float* x, float& amount, float aim, int n) {
+    const float moved = aim + (amount - aim) * std::exp(-(float)n / 240.0f), to = std::fabs(moved - aim) < 1.0e-4f ? aim : moved;
+    const float step = (to - amount) / (float)n;
+    for (int i = 0; i < n; i++) bus[(size_t)i] += x[i] * (amount + step * (float)(i + 1));
+    amount = to;
+}
+
+void LoopEngine::feedTheSends(int looper, const Inputs& in, int n) {
+    OwnSound& own = m_own[looper];
+    LoopSends& sends = *in.sends;
+    const float echo = clamp01(in.strip->now(looper, LoopValue::Delay)), room = clamp01(in.strip->now(looper, LoopValue::Reverb));
+    if (echo != 0.0f || own.echo != 0.0f) {
+        feed(sends.echo, m_fadeAlone, own.echo, echo, n);
+        sends.mostEcho = std::max(sends.mostEcho, own.echo);
+        sends.echoFed = true;
+    }
+    if (room != 0.0f || own.room != 0.0f) {
+        feed(sends.room, m_fadeAlone, own.room, room, n);
+        sends.mostRoom = std::max(sends.mostRoom, own.room);
+        sends.roomFed = true;
+    }
+}
+
+bool LoopEngine::renderPositions(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
+    return m_movedLooper < 0 ? renderPlain(L, at, n, wrapLen, gain, out) : renderMoved(L, at, n, wrapLen, gain, out);
+}
+
+const float* LoopEngine::tapsOf(const Looper& L, int from, int to, float* gathered) {
+    if (((from ^ to) >> SamplePool::kChunkShift) == 0) {
+        const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
+        return chunk ? chunk + (from & SamplePool::kChunkMask) : nullptr;
+    }
+    L.track.copyRange(from, to - from + 1, gathered);
+    return gathered;
+}
+
+bool LoopEngine::renderAtSpeed(const Looper& L, double first, double speed, int n, double wrapLen, float gain, float* out) {
+    const double last = first + speed * (double)(n - 1);
+    const int from = (int)first - 1, to = (int)last + 3;
+    const bool clearOfSeam = first >= (double)kSeam && last + 4.0 < wrapLen && last + 4.0 < (double)kMaxLen;
+    if (!clearOfSeam || to - from + 1 > kGatherTaps) {
+        double at[kSteadyBlock];
+        for (int i = 0; i < n; i++) at[i] = first + speed * (double)i;
+        return renderPlain(L, at, n, wrapLen, gain, out);
+    }
+    float gathered[kGatherTaps];
+    const float* taps = tapsOf(L, from, to, gathered);
+    if (!taps) return false;
+    constexpr double kOne = 4294967296.0;
+    uint64_t at = (uint64_t)((first - (double)(from + 1)) * kOne);
+    const uint64_t step = (uint64_t)(speed * kOne);
+    const auto between = [](uint64_t place) { return (float)(int32_t)((uint32_t)place >> 1) * (1.0f / 2147483648.0f); };
+    int i = 0;
+    for (; i + 4 <= n; i += 4, at += 4 * step) {
+        const uint64_t b = at + step, c = b + step, d = c + step;
+        const FourTaps t = crosswise(taps + (at >> 32), taps + (b >> 32), taps + (c >> 32), taps + (d >> 32));
+        const FourFloats part = { between(at), between(b), between(c), between(d) };
+        const FourFloats y = (t.here + 0.5f * part * ((t.after - t.before)
+                                + part * ((2.0f * t.before - 5.0f * t.here + 4.0f * t.after - t.beyond)
+                                + part * (3.0f * (t.here - t.after) + t.beyond - t.before)))) * gain;
+        std::memcpy(out + i, &y, sizeof y);
+    }
+    for (; i < n; i++, at += step) {
+        const float* t = taps + (at >> 32);
+        out[i] = catmullRom(between(at), t[0], t[1], t[2], t[3]) * gain;
+    }
+    return anySounding(out, n);
+}
+
+[[gnu::noinline]] bool LoopEngine::renderMoved(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
+    OwnSound& own = m_own[m_movedLooper];
+    const double pace = n > 1 ? (at[n - 1] - at[0]) / (double)(n - 1) : 0.0;
+    const bool runsStraight = pace > 0.0 && pace < 16.0;
+    if (runsStraight) own.pace = pace;
+    const LoopReader::Heads heads = own.reader.advance(n, own.pace);
+    const auto renderHead = [&](double offset, double perStep, float* into) {
+        const bool betweenSamples = perStep != 0.0;
+        double moved[kSteadyBlock];
+        const double lap = std::floor((at[0] + offset + perStep) / wrapLen) * wrapLen;
+        if (betweenSamples && runsStraight) return renderAtSpeed(L, at[0] + offset + perStep - lap, pace + perStep, n, wrapLen, gain, into);
+        for (int i = 0; i < n; i++) moved[i] = at[i] + offset + perStep * (double)(i + 1) - lap;
+        return renderPlain(L, moved, n, wrapLen, gain, into);
+    };
+    bool sounds = renderHead(heads.now, heads.perStep, out);
+    if (heads.two) {
+        float before[kSteadyBlock];
+        if (!renderHead(heads.before, heads.perStepBefore, before)) std::memset(before, 0, sizeof before);
+        if (!sounds) std::memset(out, 0, sizeof(float) * (size_t)n);
+        for (int i = 0; i < n; i++) {
+            const float share = std::min(1.0f, heads.share + heads.shareStep * (float)(i + 1)), eased = share * share * (3.0f - 2.0f * share);
+            out[i] = before[i] + (out[i] - before[i]) * eased;
+        }
+        sounds = anySounding(out, n);
+    }
+    at[n - 1] = wrapAbs(at[n - 1], wrapLen);
+    return sounds;
 }
 
 void LoopEngine::applyVolumeEffects(const Looper& L, int looper, const Inputs& in, float* solo, int n) {
@@ -574,7 +730,7 @@ void LoopEngine::finishPlayingBlock(Looper& L, int n, bool silent, const float* 
     L.stateFlags = (float)(L.fin * 2.0 + L.act * 4.0);
 }
 
-bool LoopEngine::renderPositions(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
+bool LoopEngine::renderPlain(const Looper& L, double* at, int n, double wrapLen, float gain, float* out) {
     double lowest = at[0], highest = at[0];
     for (int i = 1; i < n; i++) {
         lowest = at[i] < lowest ? at[i] : lowest;
@@ -584,14 +740,7 @@ bool LoopEngine::renderPositions(const Looper& L, double* at, int n, double wrap
     const int from = (int)lowest - 1, to = (int)highest + 2;
     if (clearOfSeam && to - from + 1 <= kGatherTaps) {
         float gathered[kGatherTaps];
-        const float* taps = nullptr;
-        if (((from ^ to) >> SamplePool::kChunkShift) == 0) {
-            const float* chunk = L.track.chunkAt(from >> SamplePool::kChunkShift);
-            if (chunk) taps = chunk + (from & SamplePool::kChunkMask);
-        } else {
-            L.track.copyRange(from, to - from + 1, gathered);
-            taps = gathered;
-        }
+        const float* taps = tapsOf(L, from, to, gathered);
         if (!taps) return false;
         if (renderClearOfSeam(taps, from, at, n, gain, out)) m_wholeSampleRenders++;
     } else {
@@ -794,7 +943,12 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
         audible += std::max(-kStopFadeStep, std::min(kStopFadeStep, audibleTarget - audible));
         float out = 0.0f;
-        if (wantRead && gateNow == 0.0 && !L.track.empty()) {
+        if (wantRead && gateNow == 0.0 && !L.track.empty() && m_movedLooper >= 0) {
+            float d = 0.0f;
+            double at = rpos;
+            if (!renderMoved(L, &at, 1, wrapLenCur, 1.0f, &d)) d = 0.0f;
+            out = (float)((double)d * audible * levelGain);
+        } else if (wantRead && gateNow == 0.0 && !L.track.empty()) {
             const double wrapLen = wrapLenCur;
             const int base = (int)rpos;
             const bool tailReady = tailEnd >= (int)wrapLen + kSeam + 3;
