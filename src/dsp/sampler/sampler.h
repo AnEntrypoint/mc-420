@@ -12,7 +12,7 @@
 #include "../sample_pool.h"
 #include "../seqlock_cell.h"
 #include "../spsc_ring.h"
-#include "strokes.h"
+#include "coded_source.h"
 
 namespace aloop {
 
@@ -84,13 +84,13 @@ public:
         ClipTrack track;
         int len = 0;
         int origin = 0;
-        const Strokes *strokes = nullptr;
+        CodedDrum coded;
         RelaxedCell<bool> loaded{false};
 
         void clear()
         {
             loaded = false;
-            strokes = nullptr;
+            coded = CodedDrum{};
             len = 0;
             origin = 0;
             track.clear();
@@ -102,7 +102,7 @@ public:
             track.shareFrom(other.track);
             len = other.len;
             origin = other.origin;
-            strokes = other.strokes;
+            coded = other.coded;
             loaded = true;
         }
 
@@ -111,7 +111,7 @@ public:
             track.swap(other.track);
             std::swap(len, other.len);
             std::swap(origin, other.origin);
-            std::swap(strokes, other.strokes);
+            std::swap(coded, other.coded);
             const bool wasLoaded = loaded;
             loaded = other.loaded;
             other.loaded = wasLoaded;
@@ -172,6 +172,7 @@ public:
         }
 
         for (int v = 0; v < VOICE_SLOTS; v++) m_voice[v].active = false;
+        for (int &key : m_codedKey) key = -1;
         m_ageCtr = 0;
 
         m_recTarget = -2;
@@ -249,20 +250,25 @@ public:
         if (stateFilled(slot)) out.shareFrom(m_state[slot]);
         else out.clear();
     }
+    void setCodedPlayer(CodedPlayer *player) { m_coded = player; }
+
     void fadeOutAll()
     {
         _stopRecord();
         for (Voice &vo : m_voice) if (vo.active) _fadeOutForSwitch(vo);
+        _quietCoded();
     }
 
     void adoptPerformance(Bank &live, Bank (&states)[STATE_SLOTS], uint32_t filledStates, Clip (&drums)[PRESET_COPIES])
     {
         for (int v = 0; v < VOICE_SLOTS; v++) if (m_voice[v].active) _silence(v);
+        _quietCoded();
         _live().swap(live);
         for (int s = 0; s < STATE_SLOTS; s++) m_state[s].swap(states[s]);
         for (int p = 0; p < PRESET_COPIES; p++) m_preset[p].swap(drums[p]);
         m_stateFilled.store(filledStates, std::memory_order_release);
         m_fadingBanks = true;
+        _prepareCoded();
     }
 
     void playBank(const Bank &bank) { _switchTo(bank); }
@@ -515,6 +521,7 @@ public:
     int  activeVoices() const
     {
         int c = 0; for (int v = 0; v < VOICE_SLOTS; v++) if (m_voice[v].active) c++;
+        if (m_coded && m_coded->sounding()) c++;
         return c;
     }
 
@@ -547,8 +554,10 @@ private:
     void _renderVoices(float *mix, int n)
     {
         _recomputePerVoiceGrainBudget();
+        const bool coded = m_coded && m_coded->working();
         if (m_drumLevel.restsAt(1.0f)) {
             _renderVoicesOf([](const Voice &) { return true; }, mix, n);
+            if (coded) m_coded->addTo(mix, n);
             return;
         }
         _renderVoicesOf([](const Voice &vo) { return vo.isChrom; }, mix, n);
@@ -556,6 +565,7 @@ private:
             const int span = n - done < kDrumSpan ? n - done : kDrumSpan;
             float drums[kDrumSpan] = {};
             _renderVoicesOf([](const Voice &vo) { return !vo.isChrom; }, drums, span);
+            if (coded) m_coded->addTo(drums, span);
             for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
         }
     }
@@ -1398,6 +1408,7 @@ private:
             take->len = _autoTrim(take->track, take->len, take->origin);
             if (take->len > 0) {
                 take->loaded = true;
+                if (m_recTarget >= 0) _chokeCodedKey(m_recTarget);
                 _retire(*target);
                 target->swap(*take);
             }
@@ -1573,35 +1584,57 @@ private:
         }
     }
 
-    void _quietKey(int key)
+    void _quietKey(int key, bool codedToo)
     {
         const bool rings = key < NUM_DRUM && (m_ringingKeys.load(std::memory_order_relaxed) >> key & 1u);
         const uint32_t choke = m_chokeKeys.load(std::memory_order_relaxed);
         const bool chokes = key < NUM_DRUM && (choke >> key & 1u);
+        const auto stopped = [&](int other) {
+            return (other == key && !rings) || (chokes && other != key && other < NUM_DRUM && (choke >> other & 1u));
+        };
         for (Voice &vo : m_voice) {
             if (!vo.active || vo.granular || vo.drumKey < 0) continue;
-            const bool sameKey = vo.drumKey == key && !rings;
-            const bool choked = chokes && vo.drumKey != key && vo.drumKey < NUM_DRUM && (choke >> vo.drumKey & 1u);
-            if (sameKey || choked) _fadeWithin(vo, RETRIGGER_FADE);
+            if (stopped(vo.drumKey)) _fadeWithin(vo, RETRIGGER_FADE);
+        }
+        if (!codedToo || !m_coded) return;
+        for (unsigned d = 0; d < kCodedDrums; d++)
+            if (m_codedKey[d] >= 0 && stopped(m_codedKey[d])) m_coded->choke(d);
+    }
+
+    void _chokeCodedKey(int key)
+    {
+        if (!m_coded) return;
+        for (unsigned d = 0; d < kCodedDrums; d++)
+            if (m_codedKey[d] == key) m_coded->choke(d);
+    }
+
+    void _quietCoded()
+    {
+        if (!m_coded) return;
+        for (unsigned d = 0; d < kCodedDrums; d++) {
+            m_coded->choke(d);
+            m_codedKey[d] = -1;
         }
     }
 
-    int _strike(int key, const Clip &clip, float velGain)
+    void _prepareCoded()
     {
-        _quietKey(key);
-        return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
+        if (!m_coded) return;
+        for (const Clip &d : _live().drum)
+            if (d.loaded && d.coded.present()) {
+                m_coded->prepare(d.coded.kit);
+                return;
+            }
     }
 
-    void _strikeRecorded(int key, const Clip &clip, int vel)
+    int _strike(int key, const Clip &clip, int strength, float velGain)
     {
-        const Strokes &strokes = *clip.strokes;
-        const int velocity = vel < 1 ? 1 : (vel > 127 ? 127 : vel);
-        const int layer = m_strokeTurns.layer(strokes, velocity);
-        const int recording = layer * strokes.hits + m_strokeTurns.hit(key, strokes.twoKinds());
-        const bool itself = recording == strokes.theClipItself();
-        _quietKey(key);
-        _spawnVoice(itself ? clip.source() : SampleSrc{ nullptr, &strokes.track, strokes.from[recording] },
-                    itself ? clip.len : strokes.len[recording], 1.0, false, -1, false, strokes.gain[layer][velocity], key);
+        const bool coded = m_coded && clip.coded.present();
+        _quietKey(key, !coded);
+        if (!coded) return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
+        m_coded->hit(clip.coded, strength);
+        m_codedKey[clip.coded.drum % kCodedDrums] = key;
+        return -1;
     }
 
     void _noteOn(int note, int vel)
@@ -1611,8 +1644,7 @@ private:
         const Bank &bank = _live();
         if (k >= 0 && bank.drum[k].loaded) {
             if (!m_granOn) {
-                if (bank.drum[k].strokes) _strikeRecorded(k, bank.drum[k], vel);
-                else _strike(k, bank.drum[k], velGain);
+                _strike(k, bank.drum[k], vel, velGain);
                 return;
             }
             _releaseNote(note);
@@ -1691,13 +1723,14 @@ private:
     void _playPreset(int slot)
     {
         if (!_validPresetSlot(slot) || !m_preset[slot].loaded) return;
-        const int v = _strike(kPresetKeyBase + slot, m_preset[slot], 1.0f);
+        const int v = _strike(kPresetKeyBase + slot, m_preset[slot], kCodedFirmStrength, 1.0f);
         if (v >= 0) m_voice[v].bank = kNoBank;
     }
 
     void _clearPreset(int slot)
     {
         if (!_validPresetSlot(slot)) return;
+        _chokeCodedKey(kPresetKeyBase + slot);
         _retire(m_preset[slot]);
         m_preset[slot].clear();
     }
@@ -1811,6 +1844,8 @@ private:
             m_bank[bank].shareFrom(wanted);
             m_live.store(bank, std::memory_order_release);
             m_fadingBanks = true;
+            _quietCoded();
+            _prepareCoded();
             for (int h = 0; h < heldCount; h++)
                 if (_playsAsKeys(held[h].note)) _noteOn(held[h].note, held[h].vel);
         });
@@ -1835,6 +1870,7 @@ private:
             if (gr.active && gr.M.track == &m_bank[live].chrom.track) gr.M = m_bank[bank].chrom.source();
         m_live.store(bank, std::memory_order_release);
         m_fadingBanks = true;
+        _quietCoded();
     }
 
     void _releaseSilentBanks()
@@ -1901,7 +1937,8 @@ private:
 
     Voice    m_voice[VOICE_SLOTS];
     unsigned m_ageCtr;
-    StrokeTurns m_strokeTurns;
+    CodedPlayer *m_coded = nullptr;
+    int m_codedKey[kCodedDrums];
     static const int kPresetKeyBase = NUM_DRUM;
     std::atomic<uint32_t> m_chokeKeys{HAT_CHOKE_KEYS};
     std::atomic<uint32_t> m_ringingKeys{0};

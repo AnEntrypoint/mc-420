@@ -55,10 +55,10 @@ that keeps a kick, a snare and a bass note struck together at full velocity belo
 Sources marked `made` were synthesised here, with no recorded material: the voice models are in tools/factory-kits/synth_voices.py
 (drum-machine circuit models, analog bass and pad, psy kick) and each sound's settings are in tools/factory-kits/kit_designs.py.
 
-## Layered kits
+## Kits played from code
 
-The kits in folders named `kit-` and a number (LONG KICK, BREATH, TRIPLETS) were synthesised for this project, with no recorded material.
-They have 12 drums, each recorded at three strengths and several times, and no keys sample. Their sound names are in each kit.json.
+The kits in folders named `kit-` and a number have no recordings: their 12 drums are synthesised on the instrument as they are struck.
+The code in src/dsp/coded_drums is SMK-420's drum synthesis, by lanmower, used here under the MIT licence in that folder.
 
 ## Reference recordings
 

@@ -375,6 +375,19 @@ inline bool readClip(const std::string& path, int sampleRate, float gain, Sample
     return true;
 }
 
+inline bool renderClip(CodedRenderer& coded, const CodedDrum& drum, int sampleRate, Sampler::Clip& out) {
+    out.clear();
+    std::vector<int16_t> hit;
+    if (!coded.render(drum, sampleRate, hit) || hit.size() > (size_t)out.track.maxSamples()) return false;
+    if (out.track.writeRange(0, hit.data(), (int)hit.size()) != 0) {
+        out.clear();
+        return false;
+    }
+    out.len = (int)hit.size();
+    out.loaded = true;
+    return true;
+}
+
 inline uint64_t clipFileBytes(const Sampler::Clip& clip) {
     return clip.loaded ? kWavHeaderBytes + 2ull * (uint64_t)clip.len : 0;
 }
@@ -404,15 +417,6 @@ void copyTrack(const ClipTrack& track, int first, int count, Out& out) {
 inline bool writeClip(const std::string& path, const Sampler::Clip& clip, int sampleRate, SaveProgress& progress) {
     WavWriter out(path, sampleRate, false, (uint32_t)clip.len, &progress);
     copyTrack(clip.track, clip.origin, clip.len, out);
-    return out.finish();
-}
-
-inline uint64_t strokesFileBytes(const Strokes& strokes) { return kWavHeaderBytes + 2ull * (uint64_t)strokes.recordedFrames(); }
-
-inline bool writeStrokes(const std::string& path, const Strokes& strokes, int sampleRate, SaveProgress& progress) {
-    const int frames = strokes.recordedFrames();
-    WavWriter out(path, sampleRate, false, (uint32_t)frames, &progress);
-    copyTrack(strokes.track, 0, frames, out);
     return out.finish();
 }
 
