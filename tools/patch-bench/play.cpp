@@ -169,15 +169,35 @@ Book read(const std::string& path) {
     return book;
 }
 
+[[noreturn]] void unfit(const std::string& path, const std::string& why) {
+    std::fprintf(stderr, "%s: %s; a hit is a WAV with 1 channel, 16 bit, 48000 Hz\n", path.c_str(), why.c_str());
+    std::exit(2);
+}
+
 Audio wavOf(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) stop("no " + path);
     const std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     Audio x;
+    if (all.size() < 12 || all.compare(0, 4, "RIFF") != 0 || all.compare(8, 4, "WAVE") != 0) unfit(path, "it is no WAV file");
+    bool formatRead = false;
     for (size_t at = 12; at + 8 <= all.size();) {
         uint32_t bytes = 0;
         std::memcpy(&bytes, &all[at + 4], 4);
+        if (all.compare(at, 4, "fmt ") == 0 && bytes >= 16 && at + 24 <= all.size()) {
+            uint16_t kind = 0, channels = 0, bits = 0;
+            uint32_t rate = 0;
+            std::memcpy(&kind, &all[at + 8], 2);
+            std::memcpy(&channels, &all[at + 10], 2);
+            std::memcpy(&rate, &all[at + 12], 4);
+            std::memcpy(&bits, &all[at + 22], 2);
+            const bool wholeNumbers = kind == 1 || kind == 0xfffe;
+            if (!wholeNumbers || channels != 1 || rate != (uint32_t)kRate || bits != 16)
+                unfit(path, "it has " + std::to_string(channels) + " channel(s), " + std::to_string(bits) + " bit" + (wholeNumbers ? "" : " (not whole numbers)") + ", " + std::to_string(rate) + " Hz");
+            formatRead = true;
+        }
         if (all.compare(at, 4, "data") == 0) {
+            if (!formatRead) unfit(path, "its format is missing");
             for (size_t i = at + 8; i + 2 <= std::min(all.size(), at + 8 + bytes); i += 2) {
                 int16_t v = 0;
                 std::memcpy(&v, &all[i], 2);
@@ -187,6 +207,7 @@ Audio wavOf(const std::string& path) {
         }
         at += 8 + (size_t)bytes + (bytes & 1u);
     }
+    if (x.empty()) unfit(path, "it holds no sound");
     return x;
 }
 
