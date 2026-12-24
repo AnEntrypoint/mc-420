@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['ci-test/**']
+    paths: ['tools/ci-image/**', '.github/actions/ci-image/**', '.github/workflows/ci-image.yml']
 
 permissions:
   contents: read
