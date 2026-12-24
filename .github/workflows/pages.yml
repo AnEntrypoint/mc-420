@@ -9,10 +9,17 @@ on:
       - 'test/controller-profile/**'
       - 'AGENTS.md'
       - '.github/workflows/pages.yml'
+      - 'tools/proofs/**'
+      - 'test/proofs/**'
+  workflow_run:
+    workflows: [pipeline]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -22,6 +29,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -50,6 +58,7 @@ jobs:
           [Flash an SD card](flashing.html)
           [Latest release](https://github.com/AnEntrypoint/mc-420/releases/tag/latest)
           [Supported controllers](controllers/)
+          [Every function and its proof](proofs/)
 
           - [Repository README](https://github.com/AnEntrypoint/mc-420#readme)
           - [AGENTS.md — technical constraints reference](AGENTS.md)
@@ -68,6 +77,13 @@ jobs:
           rm -rf _site_src/controllers
           mkdir -p _site_src/controllers
           "$RUNNER_TEMP/controller-site" _site_src/controllers
+
+      - name: Bring the proof sheets of the finished runs to the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node test/proofs/test.mjs
+          node tools/proofs/collect.mjs _site_src https://anentrypoint.github.io/mc-420
 
       - name: Build with Jekyll
         uses: actions/jekyll-build-pages@v1

@@ -540,6 +540,35 @@ jobs:
       actions: read
       packages: write
 
+  proofs:
+    needs: [plan, host-tests]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: host-tests-*
+          path: proofs-from
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: aloop-aarch64-musl
+          path: proofs-from/aloop
+
+      - name: Write the proof sheet
+        run: node tools/proofs/make.mjs proofs-from proofs.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proofs
+          path: proofs.json
+          if-no-files-found: error
+
   release:
     needs: [plan, aloop, lv2, image, opi-prime-image, host-tests, rig, portal-instrument, budget]
     if: >-
