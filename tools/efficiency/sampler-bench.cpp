@@ -1,5 +1,6 @@
 #include "dsp/sampler/sampler.h"
 #ifdef SAMPLER_BENCH_CODED
+#include "dsp/coded_drum_machine.h"
 #include "dsp/coded_kits.h"
 #endif
 
@@ -142,7 +143,12 @@ void prepareGrains(Sampler& s) {
 
 #ifdef SAMPLER_BENCH_CODED
 constexpr int kCodedPads[] = { 0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13 };
-constexpr unsigned kCodedKit = 9;
+
+unsigned codedKit() {
+    for (unsigned number = 7; number < 23; number++)
+        if (aloop::coded_drums_has_kit(number)) return number;
+    return 0;
+}
 
 void prepareCoded(Sampler &s) {
     static aloop::CodedKitPlayer player;
@@ -152,7 +158,7 @@ void prepareCoded(Sampler &s) {
     bool present = false;
     for (unsigned d = 0; d < aloop::kCodedDrums; d++) {
         Sampler::Clip &clip = bank.drum[kCodedPads[d]];
-        clip.coded = renderer.drum(kCodedKit, d);
+        clip.coded = renderer.drum(codedKit(), d);
         if (!clip.coded.present()) continue;
         present = true;
         std::vector<int16_t> hit;
