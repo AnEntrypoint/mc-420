@@ -202,7 +202,7 @@ void surfaceThread() {
         s.publishHold(g_held < 0 ? kPortalNoHold : (uint8_t)g_held, there);
         s.publishSurface(surface, surfacePage);
         s.publishMoves(1u << 5);
-        s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u);
+        s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);
         for (int p = 0; heldLoop && p < kPortalMovePoints; p++) s.publishMovePoint(5, p, 0.5f + 0.45f * std::sin(6.2831853f * (float)p / (kPortalMovePoints - 1)));
         s.publishPage((PortalDialPage)(g_bank * 2), g_shift ? (uint32_t)kPortalShiftHeld : 0u, 1);
     }

@@ -325,6 +325,7 @@ private:
         f.turnedDial = s.turnedDial();
         f.handTurns = s.handTurns();
         f.heldTargets = s.targets();
+        f.holdStays = s.holdStays();
         for (int i = 0; i < kPortalDials; i++) {
             f.dialRest[i] = s.rest(i);
             s.copyMove(i, f.move[i]);

@@ -33,12 +33,12 @@ export const CONTROLS = [
   ...Array.from({ length: LOOPS }, (_, i) => ({ id: 'loop' + i, group: 'Loops', label: 'Loop ' + (i + 1), note: loopNote(i) })),
   ...Array.from({ length: 10 }, (_, i) => ({ id: 'arrange' + i, group: 'Arrangements', label: 'Arrangement ' + (i + 1), note: arrangeNote(i) })),
   { id: 'shift', group: 'Transport', label: 'Shift', note: NOTE.shift },
-  { id: 'save', group: 'Transport', label: 'Save performance', note: NOTE.save },
+  { id: 'save', group: 'Transport', label: 'Save performance', word: 'Save', note: NOTE.save },
   { id: 'clear', group: 'Transport', label: 'Clear all', note: NOTE.clear },
   { id: 'stop', group: 'Transport', label: 'Stop all', note: NOTE.stopAll },
   { id: 'sustain', group: 'Transport', label: 'Sustain', cc: SUSTAIN },
   { id: 'tap', group: 'Time', label: 'Tap tempo', note: NOTE.tap },
-  { id: 'receivers', group: 'Time', label: 'Start and stop the drum machine', note: NOTE.receivers },
+  { id: 'receivers', group: 'Time', label: 'Start and stop the drum machine', word: 'Drum machine', note: NOTE.receivers },
   { id: 'half', group: 'Time', label: 'Half speed', note: NOTE.half },
   { id: 'double', group: 'Time', label: 'Double speed', note: NOTE.double },
   ...REPEAT_NOTES.map((note, i) => ({ id: 'repeat' + i, group: 'Time', label: 'Repeat ' + (i + 1), note })),
@@ -49,7 +49,7 @@ export const CONTROLS = [
   { id: 'build', group: 'Effects', label: 'Build', note: NOTE.build },
   { id: 'cloud', group: 'Effects', label: 'Cloud', note: NOTE.cloud },
   { id: 'quant', group: 'Modes', label: 'Loop lengths', note: NOTE.quant },
-  { id: 'gate', group: 'Modes', label: 'Gate and radio', note: NOTE.gate },
+  { id: 'gate', group: 'Modes', label: 'Automation', note: NOTE.gate },
   { id: 'input1', group: 'Modes', label: 'Input 1', note: NOTE.input1 },
   { id: 'input2', group: 'Modes', label: 'Input 2', note: NOTE.input2 },
   { id: 'playMode', group: 'Modes', label: 'Play mode', note: NOTE.playMode },
@@ -59,6 +59,11 @@ export const CONTROLS = [
   { id: 'mod', group: 'Dials', label: 'Mod wheel', cc: 1 },
   { id: 'bend', group: 'Dials', label: 'Pitch', cc: 52 },
 ];
+const PRINTED_RIGHT = { 'APC Key 25': [NOTE.shift, NOTE.stopAll], 'APC Key 25 mk2': [NOTE.shift, NOTE.stopAll] };
+export function wordAtATouch(panel, note) {
+  const control = CONTROLS.find((c) => c.note === note);
+  return !control || control.group === 'Loops' || PRINTED_RIGHT[panel]?.includes(note) ? '' : control.word ?? control.label;
+}
 export const controlOf = (id) => CONTROLS.find((c) => c.id === id);
 export const controlAt = (type, channel, number) => (channel === 0 ? CONTROLS.find((c) => (type === 'note' ? c.note : c.cc) === number) : null);
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

@@ -2,10 +2,10 @@ import { frame } from './link.js';
 import { LOOPS, loopNote, dialLabels, ledColour, ledBlinks } from './catalog.js';
 import { press, release, pressable, notePad, sendDial } from './surface.js';
 import { el, setFlag, setText } from './dom.js';
-import { MOVE_POINTS, VOLUME_KINDS, canDraw, moveOf, paint, paintGhost, signOf, signsReady, useSigns, volumesOf } from './pictures.js';
+import { MOVE_POINTS, OFF, VOLUME_KINDS, canDraw, moveOf, paint, paintGhost, paintWayBack, signOf, signsReady, useSigns, volumesOf } from './pictures.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, tileAt } from './places.js';
 
-const NOBODY = 0xFF, SMOOTH_MS = 45, GROWS_MS = 70, STAYS_LARGE_MS = 900, MINE_MS = 350, AWAY = 0.006, DRAG_PX = 260;
+const NOBODY = 0xFF, SMOOTH_MS = 45, GROWS_MS = 70, STAYS_LARGE_MS = 900, MINE_MS = 350, AWAY = 0.006, OFF_BELOW = 0.004, LIVE_INPUT = 20, FOOT = 0.09, DRAG_PX = 260;
 const KEYS_SHOWN = 25, FIRST_KEY = 48, BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export const instrument = { holds: [], panels: [] };
@@ -14,7 +14,7 @@ export const instrumentReady = fetch('/panels.json').then((r) => r.json()).then(
 fetch('/signs.wasm').then((r) => r.arrayBuffer()).then(useSigns).catch(() => null);
 
 export const heldNow = () => instrument.holds[frame.arrived ? frame.held() : NOBODY] ?? null;
-function panelNow() {
+export function panelNow() {
   const panel = instrument.panels.find((p) => p.profiles.includes(frame.surface())) ?? instrument.panels[0];
   return panel && { panel, view: panel.views.find((v) => v.page === frame.surfacePage()) ?? panel.views[0] };
 }
@@ -34,7 +34,7 @@ function keybed(place) {
     const down = new Set();
     for (let note = 0; note < 128; note++) if (frame.keyDown(note)) down.add(((note - FIRST_KEY) % 24 + 24) % 24);
     all.forEach((node, i) => setFlag(node, 'pressed', down.has(i) || (i === 24 && frame.keyDown(FIRST_KEY + 24))));
-    setFlag(bed, 'lent', heldNow()?.keys === true);
+    setFlag(bed, 'lent', heldNow() !== null && (heldNow().keys || frame.isTarget(LIVE_INPUT)));
   } };
 }
 
@@ -156,7 +156,7 @@ export function holdStage() {
   }
   function drawDial(i, area, alpha, inBeat) {
     const d = hold.dials[i];
-    paint(ink, signOf(d.picture, values[i], inBeat), area, hold.colour, alpha);
+    paint(ink, signOf(d.picture, values[i], inBeat), area, VOLUME_KINDS.includes(d.picture) && summed() && values[i] < OFF_BELOW ? OFF : hold.colour, alpha);
     if (hold.returns && Math.abs(values[i] - frame.dialRest(i)) > AWAY) paintGhost(ink, d.picture, frame.dialRest(i), area, alpha);
     if (d.steps) number(signed(Math.round(d.steps[0] + values[i] * (d.steps[1] - d.steps[0]))), area, alpha);
   }
@@ -178,6 +178,7 @@ export function holdStage() {
       }
       if (hold) {
         const loop = frame.heldLoop();
+        setFlag(root, 'stays', frame.holdStays());
         setText(title, loop >= 0 ? hold.name + ' ' + (loop + 1) : hold.name);
         for (let i = 0; i < DIAL_COUNT; i++) if (performance.now() > mineUntil[i]) targets[i] = frame.dial(i);
         if (turns !== frame.handTurns()) { turns = frame.handTurns(); if (frame.heldDial(frame.turnedDial())) grows(frame.turnedDial()); }
@@ -194,7 +195,7 @@ export function holdStage() {
       const state = [values.join(), growth.join(), pace, frame.heldDials(), frame.dialsRepeating(), ...Array.from({ length: DIAL_COUNT }, (_, i) => frame.dialRest(i).toFixed(3))].join('|');
       if (state === painted) return;
       painted = state;
-      const room = stageRooms(width, height, { loop: loop !== null, sum }), grownAt = growth.findIndex((g) => g > 0), grown = grownAt < 0 ? 0 : growth[grownAt];
+      const room = stageRooms(width, height, { loop: loop !== null, sum, foot: hold.returns && !loop ? FOOT : 0 }), grownAt = growth.findIndex((g) => g > 0), grown = grownAt < 0 ? 0 : growth[grownAt];
       ink.clearRect(0, 0, width, height);
       if (sum && grown < 1) paint(ink, volumesOf([...values], bar), room.sum, hold.colour, 1 - grown);
       for (let i = 0; i < DIAL_COUNT; i++) {
@@ -204,6 +205,7 @@ export function holdStage() {
         const pad = Math.min(12, t.w * 0.08) * (1 - growth[i]), square = Math.min(t.h - pad * 2, (t.w - pad * 2) * (1.15 + (1 - growth[i]) * 0.45));
         drawDial(i, { x: t.x + pad, y: t.y + (t.h - square) / 2, w: t.w - pad * 2, h: square }, t.alpha, inBeat);
       }
+      if (hold.returns && !loop && grownAt >= 0) paintWayBack(ink, values[grownAt], frame.dialRest(grownAt), { x: 0, y: height * (1 - FOOT * 0.8), w: width, h: height * FOOT * 0.7 }, hold.colour, grown);
       const shownMove = grownAt >= 0 ? grownAt : touched >= 0 ? touched : targets.findIndex((_, i) => frame.dialRepeats(i));
       if (loop && shownMove >= 0 && (!sum || grown > 0)) paint(ink, moveOf(curveOf(shownMove), place), room.curve, hold.colour, sum ? grown : 1);
     },

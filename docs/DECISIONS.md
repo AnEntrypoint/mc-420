@@ -2789,7 +2789,7 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Context.** The page had blocks of its own and names of its own. A player who held LIVE on the controller saw nothing of it on the phone.
 
 **Decision.**
-- The page draws the controller that was played last, with its real layout, its lights, what is pressed, and the hold buttons in their colours. The layout is `web/panels.json`, written by `controller-site --panels` from the same tables as `docs/controllers/`; the holds in it come from `src/control/hold_table.h`. A check compares the file with the tables, so no name or place is written twice.
+- The page draws the controller that was played last, with its real layout, its lights, what is pressed, and the hold buttons in their colours. With a controller plugged in this picture is there only while something is held, when pads and dials mean something else. At rest the loops have the place, because the names are printed on the instrument; a button whose print is missing or says something else shows its word when it is touched. Without a controller the picture stays, since the page is then the only way to the holds. The layout is `web/panels.json`, written by `controller-site --panels` from the same tables as `docs/controllers/`; the holds in it come from `src/control/hold_table.h`. A check compares the file with the tables, so no name or place is written twice.
 - While something is held, its eight dials take the screen as pictures, in the places where they lie on that controller. Eight in one row fold into two rows of four on a narrow phone. The loops stay beside it only on a wide screen. On release they are back at once.
 - A dial grows when a hand turns it. The control thread counts hand turns, so a repeating move that plays never looks like a hand.
 - What returns shows its resting place dashed. In a held loop a repeating move is its curve over the loop's length with the running place, 32 points for each dial. The dial moved last has the curve; a flat setting is a straight line, and what acts on everything has none.
@@ -2799,7 +2799,7 @@ A take that is brought back by undo afterwards returns to the place it had again
 
 **Alternatives rejected.** Names under the dials: the picture has to say it, and only semitones stay as a number. A layout written by hand for the page: it would drift from the tables. The pictures ported to JavaScript: every change of the sheet would have to be made twice.
 
-**Evidence.** `test/portal/mirror.mjs` (each step changes its picture, no two of the 33 kinds look alike by the sheet's own measure, every hold and dial is reached from rest on the layouts, nothing covers anything), `test/portal/protocol.mjs` (hold, resting place, hand turns). In a browser at phone, tablet and laptop size against the simulator; not yet on a device.
+**Evidence.** `test/portal/mirror.mjs` (each step changes its picture, no two kinds look alike, every hold and dial is reached from rest on the layouts, nothing covers anything), `test/portal/protocol.mjs` (hold, resting place, hand turns). In a browser at phone, tablet and laptop size against the simulator; not yet on a device.
 
 ## ADR-183 — AUTOMATION: volume effects held onto loops, tapped onto the live input (2026-12-24)
 

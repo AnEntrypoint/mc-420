@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { VOLUME_KINDS, canDraw, ghostOf, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
-import { DIAL_COUNT, dialPlaces, stageRooms, tileAt, roomFor } from '../../web/src/places.js';
+import { VOLUME_KINDS, canDraw, ghostOf, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
+import { wordAtATouch } from '../../web/src/catalog.js';
+import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
 const { holds, panels } = JSON.parse(readFileSync(new URL('../../web/panels.json', import.meta.url), 'utf8'));
@@ -8,7 +9,6 @@ let failures = 0;
 const check = (name, wrong) => { console.log((wrong.length ? 'FAIL ' : 'ok   ') + name + (wrong.length ? ': ' + wrong.slice(0, 6).join('; ') : '')); if (wrong.length) failures++; };
 
 await useSigns(readFileSync(new URL('../../web/signs/signs.wasm', import.meta.url)));
-const KINDS = 34;
 function seen(pieces) {
   const cells = new Uint8Array(CELLS * CELLS);
   for (const p of pieces) for (let cx = 0; cx < CELLS; cx++) {
@@ -20,10 +20,10 @@ function seen(pieces) {
   return cells;
 }
 const apart = (a, b) => a.reduce((other, ink, i) => other + (ink !== b[i]), 0) / a.length;
-const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 18, 13], WAITING_FOR_THE_SHEET = { drive: 9, shorten: 31 };
-const pictures = Array.from({ length: KINDS - 1 }, (_, i) => ({ kind: i + 1, points: values.map((v) => JSON.stringify(signOf(i + 1, v, 0))), at: values.map((v) => seen(signOf(i + 1, v, 0))) }));
+const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 13, 33, 35, 41, 42, 52, 53, 54, 55];
+const pictures = Array.from({ length: kinds() - 1 }, (_, i) => ({ kind: i + 1, points: values.map((v) => JSON.stringify(signOf(i + 1, v, 0))), at: values.map((v) => seen(signOf(i + 1, v, 0))) }));
 
-check('every step of every control changes its picture', pictures.filter((p) => !IN_PLACES.includes(p.kind) && !Object.values(WAITING_FOR_THE_SHEET).includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
+check('every step of every control changes its picture', pictures.filter((p) => !IN_PLACES.includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
 check('two different controls never look alike', pictures.flatMap((a, i) => pictures.slice(i + 1).flatMap((b) => a.at.flatMap((x, n) => (values[n] > 0.15 && apart(x, b.at[n]) < LEAST_APART ? ['pictures ' + a.kind + ' and ' + b.kind + ' at ' + values[n].toFixed(2)] : [])))));
 check('every picture the table names can be drawn', holds.flatMap((h) => h.dials.filter((d) => d.picture && !canDraw(d.picture)).map((d) => h.name + ' ' + d.name)));
 check('no picture stands twice in a hold', holds.flatMap((h) => { const drawn = h.dials.map((d) => d.picture).filter(Boolean); return new Set(drawn).size === drawn.length ? [] : [h.name]; }));
@@ -52,9 +52,14 @@ for (const view of views) for (const hold of holds) if (view.controls.some((c) =
   const places = dialPlaces(view, 370);
   hold.dials.forEach((d, i) => { if (d.picture && places.at[i]) reached.add(hold.name + '/' + i); });
 }
-check('from rest every hold and each of its dials is found on the instrument picture', holds.flatMap((h) => h.dials.flatMap((d, i) => (d.picture && !reached.has(h.name + '/' + i) ? [h.name + ' ' + d.name] : []))));
+check('each hold and each of its dials is found on the instrument', holds.flatMap((h) => h.dials.flatMap((d, i) => (d.picture && !reached.has(h.name + '/' + i) ? [h.name + ' ' + d.name] : []))));
+const apc = panels[0].views[0];
+check('on the reference controller all eight dials can be reached, the one without a knob in the free place', dialPlaces(apc, 370).at.flatMap((p, i) => (p ? [] : ['dial ' + (i + 1)])));
 const roomsApart = [{ loop: true, sum: false }, { loop: false, sum: true }, { loop: false, sum: false }].flatMap((what) => SIZES.filter(([w, h]) => { const r = stageRooms(w, h, what); return r.sum.h > r.dials.y + 0.5 || (what.loop && (r.dials.y + r.dials.h > r.curve.y || r.grown.h > r.curve.y)) || r.dials.y + r.dials.h > h + 0.5; }).map(String));
 check('the pictures of a hold and the curve of its loop share the screen', roomsApart);
 const board = { left: 0, top: 0, right: 390, bottom: 700 };
 check('a hold gets the larger room and leaves the instrument picture free', [[[{ left: 0, top: 500, right: 390, bottom: 700 }], 500], [[], 700]].filter(([kept, high]) => { const r = roomFor(board, kept); return r.top !== 0 || r.bottom !== high; }).map(String));
+const buttons = apc.controls.filter((c) => c[5] === 'n').map((c) => c[6]), silent = [98, 81, ...Array.from({ length: 20 }, (_, i) => (i >> 2) * 8 + 2 + i % 4)];
+check('a touched button says its word only where the print does not', buttons.filter((note) => (wordAtATouch(panels[0].name, note) === '') !== silent.includes(note)).map(String));
+check('at rest the loops take the place of the instrument picture', [[{ id: 'loops', h: 8 }, { id: 'mirror', h: 4 }], [{ id: 'transport', h: 2 }, { id: 'loops', h: 6 }, { id: 'arrangements', h: 6 }, { id: 'mirror', h: 4 }], [{ id: 'keys', h: 5 }]].map((blocks) => heightsAtRest(blocks).join()).filter((heights, i) => heights !== ['12,0', '2,10,10,0', '5'][i]));
 process.exit(failures ? 1 : 0);

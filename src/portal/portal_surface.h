@@ -87,7 +87,11 @@ public:
     }
     uint8_t turnedDial() const { return turnedDial_.load(std::memory_order_relaxed); }
     uint8_t handTurns() const { return handTurns_.load(std::memory_order_relaxed); }
-    void publishTargets(uint32_t targets) { targets_.store(targets, std::memory_order_relaxed); }
+    void publishTargets(uint32_t targets, bool stays) {
+        targets_.store(targets, std::memory_order_relaxed);
+        holdStays_.store(stays, std::memory_order_relaxed);
+    }
+    bool holdStays() const { return holdStays_.load(std::memory_order_relaxed); }
     uint32_t targets() const { return targets_.load(std::memory_order_relaxed); }
     void publishMovePoint(int dial, int point, float value) { move_[(size_t)dial][(size_t)point].store((uint8_t)(clamp01(value) * 255.0f + 0.5f), std::memory_order_relaxed); }
     void copyMove(int dial, uint8_t (&to)[kPortalMovePoints]) const { for (int p = 0; p < kPortalMovePoints; p++) to[p] = move_[(size_t)dial][(size_t)p].load(std::memory_order_relaxed); }
@@ -237,6 +241,7 @@ private:
     std::atomic<uint8_t> turnedDial_{0};
     std::atomic<uint8_t> handTurns_{0};
     std::atomic<uint32_t> targets_{0};
+    std::atomic<bool> holdStays_{false};
     std::array<std::array<std::atomic<uint8_t>, kPortalMovePoints>, kPortalDials> move_{};
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};
