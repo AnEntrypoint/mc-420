@@ -59,6 +59,8 @@ const apc = panels[0].views[0];
 check('on the reference controller all eight dials can be reached, the one without a knob in the free place', dialPlaces(apc, 370).at.flatMap((p, i) => (p ? [] : ['dial ' + (i + 1)])));
 const roomsApart = [{ loop: true, sum: false }, { loop: false, sum: true }, { loop: false, sum: false }].flatMap((what) => SIZES.filter(([w, h]) => { const r = stageRooms(w, h, what); return r.sum.h > r.dials.y + 0.5 || (what.loop && (r.dials.y + r.dials.h > r.curve.y || r.grown.h > r.curve.y)) || r.dials.y + r.dials.h > h + 0.5; }).map(String));
 check('the pictures of a hold and the curve of its loop share the screen', roomsApart);
+const sends = holds.find((h) => h.name === 'LOOP').dials.filter((d) => d.follows).map((d) => d.name);
+check('a send of a loop fills the screen and has no loop under it', [...(sends.join() === 'DELAY,REVERB' ? [] : ['sends are ' + sends]), ...SIZES.filter(([w, h]) => stageRooms(w, h, { loop: true, sum: false, follows: true }).grown.h !== h).map(String)]);
 const board = { left: 0, top: 0, right: 390, bottom: 700 };
 check('a hold gets the larger room and leaves the instrument picture free', [[[{ left: 0, top: 500, right: 390, bottom: 700 }], 500], [[], 700]].filter(([kept, high]) => { const r = roomFor(board, kept); return r.top !== 0 || r.bottom !== high; }).map(String));
 const buttons = apc.controls.filter((c) => c[5] === 'n').map((c) => c[6]), silent = [98, 81, ...loopNotes];

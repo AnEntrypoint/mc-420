@@ -195,7 +195,8 @@ export function holdStage() {
       const state = [values.join(), growth.join(), pace, frame.heldDials(), frame.dialsRepeating(), ...Array.from({ length: DIAL_COUNT }, (_, i) => frame.dialRest(i).toFixed(3))].join('|');
       if (state === painted) return;
       painted = state;
-      const room = stageRooms(width, height, { loop: loop !== null, sum, foot: hold.returns && !loop ? FOOT : 0 }), grownAt = growth.findIndex((g) => g > 0), grown = grownAt < 0 ? 0 : growth[grownAt];
+      const grownAt = growth.findIndex((g) => g > 0), grown = grownAt < 0 ? 0 : growth[grownAt];
+      const room = stageRooms(width, height, { loop: loop !== null, sum, foot: hold.returns && !loop ? FOOT : 0, follows: hold.dials[grownAt]?.follows === true });
       ink.clearRect(0, 0, width, height);
       if (sum && grown < 1) paint(ink, volumesOf([...values], bar), room.sum, hold.colour, 1 - grown);
       for (let i = 0; i < DIAL_COUNT; i++) {
@@ -207,7 +208,7 @@ export function holdStage() {
       }
       if (hold.returns && !loop && grownAt >= 0) paintWayBack(ink, values[grownAt], frame.dialRest(grownAt), { x: 0, y: height * (1 - FOOT * 0.8), w: width, h: height * FOOT * 0.7 }, hold.colour, grown);
       const shownMove = grownAt >= 0 ? grownAt : touched >= 0 ? touched : targets.findIndex((_, i) => frame.dialRepeats(i));
-      if (loop && shownMove >= 0 && (!sum || grown > 0)) paint(ink, moveOf(curveOf(shownMove), place), room.curve, hold.colour, sum ? grown : 1);
+      if (loop && shownMove >= 0 && !hold.dials[shownMove].follows && (!sum || grown > 0)) paint(ink, moveOf(curveOf(shownMove), place), room.curve, hold.colour, sum ? grown : 1);
     },
     looks: () => ({ hold: hold?.name ?? null, moved, values: [...values], growth: [...growth] }),
     stop() { sizes.disconnect(); },

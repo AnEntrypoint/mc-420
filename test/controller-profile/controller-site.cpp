@@ -3,6 +3,7 @@
 #include "dial_turn.h"
 #include "hold_table.h"
 #include "keyboard_map.h"
+#include "loop_strip.h"
 
 #include <cstdio>
 #include <cstring>
@@ -185,6 +186,7 @@ std::string holdsJson() {
             o << (d ? "," : "") << "{\"picture\":" << (int)dial.picture << ",\"name\":\"" << dial.name << "\"";
             if (dial.travel == Travel::BothWaysFromTheMiddle) o << ",\"both\":true";
             if (dial.travel == Travel::WholeSteps) o << ",\"steps\":[" << dial.first.back << "," << dial.first.forward << "]";
+            if (row.held == Hold::Loop && isASend((LoopValue)d)) o << ",\"follows\":true";
             o << "}";
         }
         o << "]}";
