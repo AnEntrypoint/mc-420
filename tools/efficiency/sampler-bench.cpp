@@ -160,11 +160,12 @@ void prepareCoded(Sampler &s) {
         Sampler::Clip &clip = bank.drum[kCodedPads[d]];
         clip.coded = renderer.drum(codedKit(), d);
         if (!clip.coded.present()) continue;
-        present = true;
         std::vector<int16_t> hit;
-        if (!renderer.render(clip.coded, kRate, hit) || clip.track.writeRange(0, hit.data(), (int)hit.size()) != 0) std::abort();
+        if (!renderer.render(clip.coded, kRate, hit)) continue;
+        if (clip.track.writeRange(0, hit.data(), (int)hit.size()) != 0) std::abort();
         clip.len = (int)hit.size();
         clip.loaded = true;
+        present = true;
     }
     s.setCodedPlayer(&player);
     if (present) s.playBank(bank);
