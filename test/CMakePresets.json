@@ -63,6 +63,7 @@
       "configurePreset": "glibc",
       "output": {
         "outputOnFailure": true,
+        "maxPassedTestOutputSize": 262144,
         "outputJUnitFile": "${sourceDir}/../build/host-tests/glibc/junit.xml"
       },
       "execution": {
@@ -75,6 +76,7 @@
       "configurePreset": "device",
       "output": {
         "outputOnFailure": true,
+        "maxPassedTestOutputSize": 262144,
         "outputJUnitFile": "${sourceDir}/../build/host-tests/device/junit.xml"
       },
       "execution": {
@@ -87,6 +89,7 @@
       "configurePreset": "slow",
       "output": {
         "outputOnFailure": true,
+        "maxPassedTestOutputSize": 262144,
         "outputJUnitFile": "${sourceDir}/../build/host-tests/slow/junit.xml"
       },
       "execution": {

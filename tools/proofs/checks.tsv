@@ -1,0 +1,45 @@
+loop/start	A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it	-
+loop/length	Takes cut to the nearest exponent-list quant and land without a shift	Accept-all-beats control must fail the exponent-list quant check
+loop/place	No loop slips when the master phase steps back or time is lost	-
+loop/place	Backwards phrase rebase does not emit a false boundary under the shipped ESP guard	Backwards phrase rebase no-fix control must fail
+loop/long	A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one	-
+loop/mute	A stopped, erased or cleared loop fades out over 240 samples	-
+loop/undo	Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan	-
+loop/top	FROM THE TOP: every loop at its beginning on the next beat, muted ones too, a running take goes on, a shared bar stays	-
+loop/level	A loop's volume moves without a click and changes no sample while it stands still	-
+loop/punch	The punch of a take is the one held at the stop press	Latching the punch at the take's end must fail
+loop/moves	What a hand does to a loop repeats with it: levels, held pads, synth dials, flat settings, undo, clear, saved performances; global dials do not	-
+loop/sound	C++ loop engine on the shared pool matches dsp/loop.dsp (ADR-111 tolerance -60 dB) fed the float and the double master phase; float against double positions per octave band for 64-beat loops	-
+tempo/owner	First take owns the session tempo	First take peer-gate control must fail the tempo owner check
+tempo/speed	Varispeed release under Link snaps the read head back to the grid	Varispeed release legacy effSpeed rule must fail under Link
+tempo/link	Two-device Link sync	-
+tempo/dropout	Link dropout and reconnect	-
+tempo/metronome	Visual beat cue software send stays on the Link beat grid	Visual beat cue +20 ms negative control must fail
+tempo/metronome	First-take metronome beat index locks to the take grid	First-take metronome shared-grid control must fail
+tempo/clock	The KO gets the clock at power-on and its Start only with the first loop, on that loop's top	-
+tempo/clock	MIDI clock follower keeps every pulse through stalls, jumps and full ports	-
+sound/noclick	The live input has no click when microrepeat, pitch bend or the high-pass starts, changes or stops	-
+sound/noclick	The whole mix filter, low cut, sweep, tape stop, phaser and flanger: bit for bit at rest, on the beat, no click at a press, a release or a change of side	-
+sound/dub	DUB's delay and reverb: same sound as the Faust equations, no click at 0, no old echo, throws that ring out, freeze that holds	-
+sound/stations	BUILD and CLOUD: untouched at rest, clean after a drop, every dial over its whole range in level and without clicks, repeats on the beat, tails that end	-
+sound/drums	Sampler and synth notes land on their sample, a drum clear keeps the keys, repeats keep two voices, hats choke, held keys are never stolen	-
+sound/synth	Sampler and synth notes land on their sample, a drum clear keeps the keys, repeats keep two voices, hats choke, held keys are never stolen	-
+sound/volume-effects	The eight volume effects: untouched at rest, no click, never louder, locked to the place, and a take sounds as it was heard live	-
+sound/level	The level of each input: unity changes no bit, no step while it turns	-
+sound/pitch	Tracker gate	-
+sound/pitch	Shifter gate	-
+keep/save	REC saves loops and sampler states bit for bit, an interrupted save harms nothing, the REC light follows [FAT]	-
+keep/crash	Loops survive SIGKILL, a torn or corrupt journal falls back, a resize re-creates, a live owner keeps the file, unset keeps today's pool (ASan and UBSan)	-
+keep/base	Every power-on gives the same base state from stores full of leftovers, and only a crash brings the loops back (ASan and UBSan)	-
+keep/usb	The USB recorder writes the samples it was given	-
+keep/kits	Factory kits arrive from a server that fails twice, after the old one-minute give-up, and the store reads them on arrival	-
+plug/controllers	Every profile routes to a handled APC message, LEDs render, APC passes through unchanged	Wrong-expectation control must fail
+plug/interface	Instrument interface auto-selection on fake sound-card trees	-
+plug/replug	Instrument route follows plug and unplug while live	-
+plug/bluetooth	BLE-MIDI packets, the de-jitter timeline, the GATT client and pairing, with a negative control	-
+plug/smk	The SMK-37's link: the recorded conversation, its traffic counted, times to a light and to the screen, a stock keyboard gets nothing, with a negative control	-
+plug/hanging	Repeated note-ons and stray note-offs are dropped per source, and a closed source releases what it held	-
+net/portal	The portal server speaks its protocol against a simulated instrument	-
+net/lost	A browser whose link is lost lets go of what it holds	-
+net/wifi	Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down	-
+net/token	tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes, never blocks the MIDI loop, and a long silent hold is kept	-

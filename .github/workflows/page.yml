@@ -3,6 +3,10 @@ name: page
 on:
   workflow_dispatch:
     inputs:
+      proofs-only:
+        description: look only at the page of proofs (docs/proofs)
+        type: boolean
+        default: false
       smk-commit:
         description: full SMK-420 commit to take new pictures from; empty builds those of web/signs/signs.from and fails unless they are the same bytes
         type: string
@@ -16,7 +20,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  proofs:
+    name: the page of proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test/proofs/test.mjs
+      - name: Look at it in a browser
+        run: |
+          CHROME=
+          for name in chromium chromium-browser google-chrome; do CHROME="${CHROME:-$(command -v $name || true)}"; done
+          timeout 120 node test/proofs/look.mjs "$CHROME" "$RUNNER_TEMP/look"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proofs-pictures
+          path: ${{ runner.temp }}/look
+          retention-days: 7
+
   page:
+    if: ${{ !inputs.proofs-only }}
     name: the pictures, the panels and the portal checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -1,0 +1,43 @@
+import { readFileSync } from 'node:fs';
+import { coverage, functions } from '../../tools/proofs/functions.mjs';
+import { resultsOf, sheetOf } from '../../tools/proofs/sheet-of.mjs';
+import { countsOf, emptyHistory, faultsOf, judge, mayBeGiven, remember, rowsOf } from '../../docs/proofs/sheet.mjs';
+
+let failures = 0;
+const check = (name, good) => { console.log((good ? 'ok   ' : 'FAIL ') + name); if (!good) failures++; };
+const good = { name: 'a', result: 'passed', fault: 'caught', at: '2026-12-24T01:00:00Z' };
+const fn = (id, state, checks = [good], more = {}) => ({ id, group: 'G', name: id, state, checks, ...more });
+const sheet = (n, functions) => ({ instrument: 'MC-420', commit: 'c' + n, run: 'https://github.com/x/y/actions/runs/' + n, made: '2026-12-24T0' + n + ':00:00Z', functions });
+const stateOf = (f) => judge(f).state;
+
+check('proven needs a check that passed and caught its fault', stateOf(fn('a', 'proven')) === 'proven' && stateOf(fn('a', 'proven', [])) === 'unknown' && stateOf(fn('a', 'proven', [{ ...good, fault: 'none' }])) === 'unknown' && stateOf(fn('a', 'proven', [{ ...good, result: 'not run' }])) === 'unknown');
+check('a check without a verdict is neither right nor wrong', stateOf(fn('a', 'proven', [good, { ...good, result: 'not known' }])) === 'unknown' && faultsOf(sheet(1, [fn('a', 'unknown', [{ ...good, result: 'not known' }])])).length === 0);
+check('one unseen planted fault takes the proof away', stateOf(fn('a', 'proven', [good, { ...good, fault: 'missed' }])) === 'unknown');
+check('a failed check is wrong, whatever the sheet says', ['proven', 'unknown', 'wrong'].every((s) => stateOf(fn('a', s, [good, { ...good, result: 'failed' }])) === 'wrong'));
+check('what nobody proved stays not known', stateOf(fn('a', 'unknown')) === 'unknown');
+
+const first = sheet(1, [fn('a', 'proven'), fn('b', 'proven'), fn('c', 'unknown'), fn('gone', 'proven')]), second = sheet(2, [fn('a', 'proven'), fn('b', 'wrong'), fn('c', 'unknown'), fn('d', 'wrong'), fn('e', 'unknown', [], { off: true })]);
+const history = remember(remember(emptyHistory(), first), second), rows = rowsOf(second, history);
+check('red comes first, and what broke before what never worked', rows.map((r) => r.id).join() === 'b,d,gone,c,e,a');
+check('a function missing from the new sheet does not vanish', rows.find((r) => r.id === 'gone')?.state === 'unknown' && rows.find((r) => r.id === 'gone').broke);
+check('the history is one letter per run', JSON.stringify(history.functions) === JSON.stringify({ a: 'pp', b: 'pw', c: 'uu', gone: 'p-', d: '-w', e: '-o' }) && history.runs.length === 2);
+check('the page shows the same trail with and without the newest run in the history', JSON.stringify(rowsOf(second, remember(emptyHistory(), first)).map((r) => r.trail)) === JSON.stringify(rows.map((r) => r.trail)));
+check('the same run counts once', remember(history, second) === history);
+check('a package may be given only when everything that is on is proven', !mayBeGiven(rows) && !mayBeGiven([]) && mayBeGiven(rowsOf(sheet(3, [fn('a', 'proven'), fn('e', 'unknown', [], { off: true })]), emptyHistory())));
+check('every function is counted once', Object.values(countsOf(rows)).reduce((a, b) => a + b) === rows.length);
+check('a whole sheet is taken and a broken one is named', faultsOf(first).length === 0 && faultsOf({}).length === 5 && faultsOf(sheet(4, [fn('a', 'proven'), fn('a', 'maybe', [{ name: 'x', result: 'ok', fault: 'none' }])])).length === 3);
+const xml = (name, status, out = '') => '<testcase name="' + name + '" status="' + status + '"><system-out>' + out + '</system-out></testcase>';
+const made = (rows, junit) => Object.fromEntries(sheetOf({ functions: [{ id: 'a/1', group: 'G', name: 'one' }, { id: 'b', group: 'G', name: 'two' }], coverage: rows.map(([covers, check, fault]) => ({ covers, check, fault })), results: resultsOf(junit), commit: 'c', run: 'r', made: 'm', packages: [] }).functions.map((f) => [f.id, f.state + (f.played ? '+' : '')]));
+const one = [['a/*', "it's", 'its fault']];
+check('a check with its control proves a function, a function without one stays not known', JSON.stringify(made(one, xml('it&apos;s', 'run') + xml('its fault', 'run'))) === '{"a/1":"proven+","b":"unknown"}');
+check('a failed check, a failed control and a check that did not run are told apart', made(one, xml('it&apos;s', 'fail') + xml('its fault', 'run'))['a/1'] === 'wrong' && made(one, xml('it&apos;s', 'run') + xml('its fault', 'fail'))['a/1'] === 'unknown+' && made(one, xml('it&apos;s', 'notrun') + xml('its fault', 'run'))['a/1'] === 'unknown' && made(one, '')['a/1'] === 'unknown');
+check('a check failed in one lane stays failed', made(one, xml('it&apos;s', 'fail') + xml('it&apos;s', 'run') + xml('its fault', 'run'))['a/1'] === 'wrong');
+const planted = (fault, out) => made([['b', 'p', fault]], xml('p', 'run', out)).b;
+check('planted faults are read from what the check itself prints', planted('itself', 'PASS planted for x\nPASS planted for y') === 'proven+' && planted('itself', 'PASS planted for x\nFAIL planted for y') === 'unknown+' && planted('itself:x', 'PASS planted for x\nFAIL planted for y') === 'proven+' && planted('itself:z', 'PASS planted for x') === 'unknown+' && planted('itself', '') === 'unknown+' && planted('-', 'PASS planted for x') === 'unknown+');
+const astray = (() => { try { made([['nobody', 'x', '-']], ''); return false; } catch { return true; } })();
+check('a line for a function that does not exist stops the sheet', astray);
+const cmake = readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8').replaceAll('\\"', '"'), named = (name) => cmake.includes('"' + name + '"') || cmake.includes('"' + name.replace(/ \[[^\]]*\]$/, ' ['));
+const unnamed = [...new Set(coverage.flatMap((c) => [c.check, ...(c.fault === '-' || c.fault.startsWith('itself') ? [] : [c.fault])]))].filter((name) => !named(name));
+check('every check the table names is one of the host checks' + (unnamed.length ? ': ' + unnamed.join('; ') : ''), unnamed.length === 0);
+check('every function has an id of its own', new Set(functions.map((f) => f.id)).size === functions.length && faultsOf(sheetOf({ functions, coverage, results: [], commit: 'c', run: 'r', made: 'm', packages: [] })).length === 0);
+process.exit(failures ? 1 : 0);
