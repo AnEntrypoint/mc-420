@@ -57,10 +57,19 @@ constexpr float kQuietSkipSeconds = 1.0f;
 constexpr float kQuietPeak = 1e-5f;
 constexpr float kSendTailSeconds = 12.0f;
 constexpr double kLateGraceFraction = 0.15;
+constexpr double kHeldBackMargin = 0.5;
+constexpr double kDearestNoteFades = 0.9;
+constexpr double kDearestNoteOnAPiNs = 330000.0;
 constexpr double kInlineLimitMargin = 0.9;
 constexpr double kInlineLimitFloor = 0.05;
 constexpr double kP999 = 0.999;
 constexpr int kProbeChord[SurgeSynth::kProbeVoices] = {48, 55, 60, 64, 67, 71, 74, 79};
+
+int64_t monotonicNs() {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
 
 double threadCpuNs() {
     timespec t{};
@@ -639,13 +648,17 @@ void* SurgeSynth::workerMain(void* self) {
         while (sem_wait(&s->m_go) != 0) {}
         if (s->m_stop.load(std::memory_order_acquire)) break;
         const uint32_t job = s->m_workSeq++;
-        const int slot = (int)(job % (uint32_t)s->m_depth);
+        const int slot = (int)(job % (uint32_t)kMaxDepth);
         const long stall = s->m_stallNs.load(std::memory_order_relaxed);
         if (stall > 0 && job == s->m_stallJob.load(std::memory_order_relaxed)) {
             timespec ts{stall / 1000000000L, stall % 1000000000L};
             nanosleep(&ts, nullptr);
         }
-        s->renderDirect(s->m_work[slot].data(), s->m_workFrames, s->m_jobEnd[slot]);
+        const Job& todo = s->m_job[slot];
+        s->m_mustEndNs = todo.dueNs - (int64_t)(kHeldBackMargin * s->workBlockNs());
+        s->renderDirect(s->m_work[slot].data(), s->m_workFrames, todo.ends, todo.startsAtLeast);
+        const float spareUs = (float)(todo.dueNs - monotonicNs()) / 1000.0f;
+        if (spareUs < s->m_leastSpareUs.load(std::memory_order_relaxed)) s->m_leastSpareUs.store(spareUs, std::memory_order_relaxed);
         sem_post(&s->m_done);
     }
     return nullptr;
@@ -653,9 +666,12 @@ void* SurgeSynth::workerMain(void* self) {
 
 bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
     if (!m_impl || m_threaded || blockFrames <= 0) return false;
-    for (int k = 0; k < m_depth; k++) m_work[k].assign((size_t)blockFrames, 0.0f);
+    for (std::vector<float>& work : m_work) work.assign((size_t)blockFrames, 0.0f);
+    m_depthPublished.store(m_depth, std::memory_order_relaxed);
     m_delivered.assign((size_t)blockFrames, 0.0f);
     m_workFrames = blockFrames;
+    expectTheDearestNote();
+    m_leastSpareUs.store((float)(kMaxDepth * workBlockNs() / 1000.0), std::memory_order_relaxed);
     m_graceNs = (long)(kLateGraceFraction * 1e9 * blockFrames / (m_sampleRate > 0.0f ? m_sampleRate : 48000.0f));
     sem_init(&m_go, 0, 0);
     sem_init(&m_done, 0, 0);
@@ -681,7 +697,6 @@ bool SurgeSynth::startWorker(int core, int priority, int blockFrames) {
         return false;
     }
     m_threaded = true;
-    m_timedLagBlocks = m_depth;
     fprintf(stderr, "[synth] rendering on core %d, %d blocks ahead of %d-sample blocks\n", core, m_depth, blockFrames);
     if (m_inlineProbe) m_probe = std::thread([this, core, blockFrames] { probeInlineHeadroom(core, blockFrames); });
     return true;
@@ -824,11 +839,43 @@ void SurgeSynth::apply(const Event& e) {
     }
 }
 
-void SurgeSynth::drain(uint32_t end) {
+bool SurgeSynth::hasTimeForANote() const {
+    return (double)monotonicNs() + m_noteStartNs + m_blockNs + (m_startedInBlock + 1) * m_noteFirstBlockNs < (double)m_mustEndNs;
+}
+
+void SurgeSynth::expectTheDearestNote() {
+    m_noteStartNs = 0.0;
+    m_noteFirstBlockNs = kDearestNoteOnAPiNs;
+}
+
+void SurgeSynth::learnFromBlock(double blockNs) {
+    if (m_startedInBlock == 0) m_blockNs = blockNs;
+    else m_noteFirstBlockNs = std::max(m_noteFirstBlockNs, (blockNs - m_blockNs) / m_startedInBlock);
+}
+
+void SurgeSynth::drain(uint32_t end, uint32_t startsAtLeast) {
     m_impl->settle();
     uint32_t t = m_tail.load(std::memory_order_relaxed);
+    m_startedInBlock = 0;
     while (t != end) {
-        apply(m_queue[t % kQueue]);
+        const Event& e = m_queue[t % kQueue];
+        const bool startsANote = e.type == EvNoteOn;
+        const bool mayWait = (int32_t)(t - startsAtLeast) >= 0;
+        if (startsANote && mayWait && !hasTimeForANote()) {
+            m_notesHeldBack.fetch_add(1, std::memory_order_relaxed);
+            break;
+        }
+        const int64_t from = startsANote ? monotonicNs() : 0;
+        apply(e);
+        if (startsANote) {
+            if (m_startedInBlock++ == 0) {
+                m_noteStartNs *= kDearestNoteFades;
+                m_noteFirstBlockNs *= kDearestNoteFades;
+            }
+            m_noteStartNs = std::max(m_noteStartNs, (double)(monotonicNs() - from));
+        } else if (e.type == EvDial || e.type == EvPatch) {
+            expectTheDearestNote();
+        }
         t++;
     }
     m_tail.store(t, std::memory_order_release);
@@ -840,16 +887,17 @@ void SurgeSynth::render(float* out, int n) {
         return;
     }
     if (!m_threaded || n != m_workFrames) {
-        renderDirect(out, n, queueEnds());
+        const QueueEnds all = queueEnds();
+        renderDirect(out, n, all, all.untimed);
         return;
     }
     const QueueEnds now = queueEnds();
-    const uint32_t lagRing = (uint32_t)m_timedLagBlocks + 1;
-    m_timedSeen[m_renderCalls % lagRing] = now.timed;
+    m_seen[m_renderCalls % (kMaxDepth + 1)] = now;
     m_renderCalls++;
+    deepenAfterALateBlock(now);
     if (!m_inline && (m_inlineWanted || m_inlineForced) && !m_fallenBack && quiescentForInline(now)) enterInline();
     if (m_inline) {
-        renderInline(out, n, QueueEnds{ now.untimed, m_timedSeen[m_renderCalls % lagRing] });
+        renderInline(out, n, dueAt(now, 0));
         return;
     }
     const int slot = m_callSlot;
@@ -873,28 +921,62 @@ void SurgeSynth::render(float* out, int n) {
         if (!done) {
             conceal(out, n);
             m_late.fetch_add(1, std::memory_order_relaxed);
+            m_wasLate = true;
             return;
         }
         m_pending[slot] = false;
-        deliver(out, n, m_work[m_consumeSeq % m_depth].data());
+        deliver(out, n, m_work[m_consumeSeq % kMaxDepth].data());
         m_consumeSeq++;
     } else if (m_refilled < m_refillBlocks) {
         refillGap(out, n);
     } else {
         for (int i = 0; i < n; i++) out[i] = m_delivered[(size_t)i] = 0.0f;
     }
-    postNextJob();
+    orderWhatIsNext();
 }
 
-void SurgeSynth::postNextJob() {
-    const int slot = m_callSlot;
-    m_callSlot = (m_callSlot + 1) % m_depth;
-    const QueueEnds ends = queueEnds();
+double SurgeSynth::workBlockNs() const { return 1e9 * m_workFrames / (m_sampleRate > 0.0f ? m_sampleRate : 48000.0f); }
+
+SurgeSynth::QueueEnds SurgeSynth::seenInTimeFor(int blocksAhead) const {
+    return m_seen[(m_renderCalls - 1 - (uint32_t)(kMaxDepth - blocksAhead)) % (kMaxDepth + 1)];
+}
+
+SurgeSynth::QueueEnds SurgeSynth::dueAt(QueueEnds now, int depth) const {
+    const uint32_t seen = seenInTimeFor(depth).timed;
+    const uint32_t applied = m_timedTail.load(std::memory_order_acquire);
+    return { now.untimed, (int32_t)(seen - applied) < 0 ? applied : seen };
+}
+
+bool SurgeSynth::nothingInFlight(QueueEnds due) const {
+    for (const bool pending : m_pending) if (pending) return false;
+    const bool queued = due.untimed != m_tail.load(std::memory_order_relaxed) || due.timed != m_timedTail.load(std::memory_order_relaxed);
+    return !queued && m_workerIdle.load(std::memory_order_acquire);
+}
+
+void SurgeSynth::deepenAfterALateBlock(QueueEnds now) {
+    if (!m_wasLate || m_inline || m_depth == kMaxDepth || !nothingInFlight(now)) return;
+    m_wasLate = false;
+    m_depth++;
+    m_depthPublished.store(m_depth, std::memory_order_relaxed);
+}
+
+void SurgeSynth::orderWhatIsNext() {
+    const QueueEnds now = m_seen[(m_renderCalls - 1) % (kMaxDepth + 1)];
+    m_orderedAhead = std::max(m_orderedAhead - 1, m_depth - 1);
+    if (m_orderedAhead < m_depth) order(now, ++m_orderedAhead);
+    const bool notesFollowInTime = m_orderedAhead < kMaxDepth && dueAt(now, m_orderedAhead + 1).timed != dueAt(now, m_orderedAhead).timed;
+    if (notesFollowInTime) order(now, ++m_orderedAhead);
+    m_callSlot = (m_callSlot + 1) % (kMaxDepth + 1);
+}
+
+void SurgeSynth::order(QueueEnds now, int blocksAhead) {
+    const QueueEnds ends = dueAt(now, blocksAhead);
     const bool queued = ends.untimed != m_tail.load(std::memory_order_relaxed) || ends.timed != m_timedTail.load(std::memory_order_relaxed);
     if (!queued && m_workerIdle.load(std::memory_order_acquire)) return;
-    m_jobEnd[m_postSeq % m_depth] = ends;
+    const bool holdsNotesBack = m_depth < kMaxDepth && (!m_waitForWorker || m_stallNs.load(std::memory_order_relaxed) > 0);
+    m_job[m_postSeq % kMaxDepth] = { ends, holdsNotesBack ? seenInTimeFor(blocksAhead).untimed : ends.untimed, monotonicNs() + (int64_t)(blocksAhead * workBlockNs()) };
     m_postSeq++;
-    m_pending[slot] = true;
+    m_pending[(m_callSlot + blocksAhead) % (kMaxDepth + 1)] = true;
     sem_post(&m_go);
 }
 
@@ -978,14 +1060,14 @@ bool SurgeSynth::skipsWithoutRender(QueueEnds ends) const {
     return m_impl->surge->voices[0].empty() && m_gain == m_gainTarget && m_quietSamples >= (int)(kQuietSkipSeconds * m_sampleRate);
 }
 
-void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
+void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends, uint32_t startsAtLeast) {
     const bool timed = !skipsWithoutRender(ends);
     m_lastRenderNs = 0.0;
     std::chrono::steady_clock::time_point started{};
     if (timed) started = std::chrono::steady_clock::now();
     std::optional<rtarena::Scope> arenaScope;
     if (m_arenaRender) arenaScope.emplace();
-    drain(ends.untimed);
+    drain(ends.untimed, startsAtLeast);
     SurgeSynthesizer* s = m_impl->surge.get();
     bool idle = m_gain == 0.0f && m_gainTarget == 0.0f;
     if (idle) {
@@ -1008,6 +1090,7 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
         return;
     }
     m_workerIdle.store(false, std::memory_order_release);
+    const int64_t soundsFrom = monotonicNs();
     for (int i = 0; i < n;) {
         if (m_pos >= m_blockSize) {
             applyTimedBefore(i + m_blockSize, ends.timed);
@@ -1038,6 +1121,7 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
         i += run;
     }
     applyTimed(ends.timed);
+    learnFromBlock((double)(monotonicNs() - soundsFrom));
     const float pk = absPeak(out, n);
     m_peak.store(pk, std::memory_order_relaxed);
     if (!voicesSounding && !notesScheduled && pk < kQuietPeak) m_quietSamples += n;
@@ -1050,10 +1134,8 @@ void SurgeSynth::renderDirect(float* out, int n, QueueEnds ends) {
 }
 
 bool SurgeSynth::quiescentForInline(QueueEnds now) const {
-    for (int k = 0; k < m_depth; k++) if (m_pending[k]) return false;
-    if (m_inlineForced) return true;
-    const bool queued = now.untimed != m_tail.load(std::memory_order_relaxed) || now.timed != m_timedTail.load(std::memory_order_relaxed);
-    return !queued && m_workerIdle.load(std::memory_order_acquire);
+    for (const bool pending : m_pending) if (pending) return false;
+    return m_inlineForced || nothingInFlight(now);
 }
 
 double SurgeSynth::inlineLoadLimit() const {
@@ -1072,9 +1154,7 @@ void SurgeSynth::enterInline() {
 }
 
 void SurgeSynth::renderInline(float* out, int n, QueueEnds due) {
-    const uint32_t timedTail = m_timedTail.load(std::memory_order_relaxed);
-    if ((int32_t)(due.timed - timedTail) < 0) due.timed = timedTail;
-    renderDirect(out, n, due);
+    renderDirect(out, n, due, due.untimed);
     const double graphNs = m_graphP999Ns > 0.0 ? m_graphP999Ns : 0.0;
     const bool overBudget = m_lastRenderNs > 0.0 && m_periodNs > 0.0 && m_lastRenderNs + graphNs > kInlineShareOfPeriod * m_periodNs;
     if (m_fallbackForced || (overBudget && !m_inlinePinned)) fallBackToWorker(out, n);
@@ -1091,7 +1171,8 @@ void SurgeSynth::fallBackToWorker(const float* lastOut, int n) {
     m_refilled = 0;
     m_inlinePublished.store(false, std::memory_order_relaxed);
     m_inlineFallbacks.fetch_add(1, std::memory_order_relaxed);
-    postNextJob();
+    m_orderedAhead = 0;
+    orderWhatIsNext();
 }
 
 double SurgeSynth::graphWindowP999Ns() const {

@@ -319,7 +319,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"input_recordable\":[%s,%s],\"input_levels\":[%s,%s],\"input_peaks\":[%s,%s],\"fx_bank\":%s,\"quant_all_beats\":%s,\"granulator\":%s,"
         "\"midi\":{\"events\":%llu,\"injected\":%llu,\"max_input_us\":%u,\"max_led_us\":%u,\"led_deferred\":%llu},%s"
         "\"midi_clock\":{\"outputs\":%d,\"ticks\":%llu,\"restarts\":%llu,\"port_full\":%llu,\"max_late_us\":%u,\"start_late_us\":%lld,\"plays\":%s},"
-        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"arena_fallbacks\":%llu,\"inline\":%s,\"probe_p999_us\":%s,\"graph_p999_us\":%s,\"inline_fallbacks\":%llu},"
+        "\"synth\":{\"ready\":%s,\"engaged\":%s,\"threaded\":%s,\"voices\":%d,\"voice_cap\":%d,\"load\":%s,\"peak\":%s,\"shed\":%u,\"late\":%u,\"blocks_ahead\":%d,\"least_spare_us\":%s,\"notes_held_back\":%u,\"arena_fallbacks\":%llu,\"inline\":%s,\"probe_p999_us\":%s,\"graph_p999_us\":%s,\"inline_fallbacks\":%llu},"
         "\"play\":{\"mode\":%d,\"notes\":%d,\"points\":%d,\"beat\":%s,\"stopped\":%s,\"onsets\":%u,\"dropped\":%u,\"skips\":%u,\"stacked\":%u,\"worst_late_samples\":%s},"
         "\"grid_beat_index\":%d,\"master_phase_beats\":%s,\"master_len_samples\":%s,\"recorded_beats\":%s,"
         "\"beat_mark\":{\"valid\":%s,\"beat\":%s,\"index\":%d,\"ms_to_next\":%s,\"late_ms\":%s},"
@@ -371,7 +371,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         (unsigned long long)ms.events, (unsigned long long)ms.injected, (unsigned)ms.maxInputUs, (unsigned)ms.maxLedUs, (unsigned long long)ms.ledDeferred, bluetooth,
         mc.outputs, (unsigned long long)mc.ticks, (unsigned long long)mc.restarts, (unsigned long long)mc.portFull, (unsigned)mc.maxLateUs, (long long)mc.startLateUs, clockReceiversRun() ? "true" : "false",
         t.synthReady ? "true" : "false", t.synthEngaged ? "true" : "false", t.synthThreaded ? "true" : "false",
-        t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate,
+        t.synthVoices, t.synthVoiceCap, decimals.fixed(t.synthLoad, 3), decimals.fixed(t.synthPeak, 4), (unsigned)t.synthShed, (unsigned)t.synthLate, t.synthDepth, decimals.fixed(t.synthLeastSpareUs, 1), (unsigned)t.synthHeldBack,
         (unsigned long long)t.synthArenaFallbacks,
         t.synthInline ? "true" : "false", decimals.fixed(t.synthProbeP999Us, 1), decimals.fixed(t.synthGraphP999Us, 1), (unsigned long long)t.synthInlineFallbacks,
         t.playMode, t.patternNotes, t.patternPoints, decimals.fixed(t.patternBeat, 5), t.patternStopped ? "true" : "false",

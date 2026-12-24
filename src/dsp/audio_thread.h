@@ -190,6 +190,9 @@ public:
         float    synthLoad = 0.0f;
         uint32_t synthShed = 0;
         uint32_t synthLate = 0;
+        int synthDepth = 0;
+        float synthLeastSpareUs = 0.0f;
+        uint32_t synthHeldBack = 0;
         uint64_t synthArenaFallbacks = 0;
         int      playMode = 0;
         int      patternNotes = 0;

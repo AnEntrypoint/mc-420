@@ -34,6 +34,9 @@ public:
     void setDepth(int depth) {
         if (!m_threaded) m_depth = depth < 1 ? 1 : (depth > kMaxDepth ? kMaxDepth : depth);
     }
+    int depth() const { return m_depthPublished.load(std::memory_order_relaxed); }
+    float leastSpareUs() const { return m_leastSpareUs.load(std::memory_order_relaxed); }
+    uint32_t notesHeldBack() const { return m_notesHeldBack.load(std::memory_order_relaxed); }
     void setRandomSeed(uint32_t seed) { m_seed = seed; }
     void setWorkerStall(uint32_t job, long ns) {
         m_stallJob.store(job, std::memory_order_relaxed);
@@ -72,7 +75,7 @@ public:
     void scheduleNoteOn(int offset, int note, int velocity);
     void scheduleNoteOff(int offset, int note);
     int scheduleLeadSamples(int blockFrames) const {
-        return (blockFrames == m_workFrames ? m_timedLagBlocks * blockFrames : 0) - m_blockSize / 2;
+        return (blockFrames == m_workFrames ? kMaxDepth * blockFrames : 0) - m_blockSize / 2;
     }
 
     void render(float* out, int n);
@@ -113,20 +116,30 @@ private:
     static constexpr double kGraphWindowSeconds = 3.0;
     struct TimedEvent { int offset; Event event; };
     struct QueueEnds { uint32_t untimed; uint32_t timed; };
+    struct Job { QueueEnds ends; uint32_t startsAtLeast; int64_t dueNs; };
     bool push(const Event& e);
     void sendPatchDial(int n, float v01);
     void pushTimed(int offset, const Event& e);
     QueueEnds queueEnds() const { return { m_head.load(std::memory_order_acquire), m_timedHead.load(std::memory_order_acquire) }; }
-    void drain(uint32_t end);
+    void drain(uint32_t end, uint32_t startsAtLeast);
+    bool hasTimeForANote() const;
+    void expectTheDearestNote();
+    void learnFromBlock(double blockNs);
+    QueueEnds dueAt(QueueEnds now, int depth) const;
+    bool nothingInFlight(QueueEnds due) const;
+    void deepenAfterALateBlock(QueueEnds now);
     void applyTimedBefore(int offset, uint32_t end);
     void applyTimed(uint32_t end);
     void apply(const Event& e);
-    void renderDirect(float* out, int n, QueueEnds ends);
+    void renderDirect(float* out, int n, QueueEnds ends, uint32_t startsAtLeast);
     void renderInline(float* out, int n, QueueEnds due);
     bool quiescentForInline(QueueEnds now) const;
     void enterInline();
     void fallBackToWorker(const float* lastOut, int n);
-    void postNextJob();
+    void orderWhatIsNext();
+    void order(QueueEnds now, int blocksAhead);
+    QueueEnds seenInTimeFor(int blocksAhead) const;
+    double workBlockNs() const;
     void refillGap(float* out, int n);
     void decideInline();
     double inlineLoadLimit() const;
@@ -157,14 +170,24 @@ private:
     int m_quietSamples = 0;
     int m_blockSize = 0;
     bool m_threaded = false;
-    bool m_pending[kMaxDepth] = {};
+    bool m_pending[kMaxDepth + 1] = {};
+    int m_orderedAhead = 0;
     int m_depth = kMaxDepth;
     uint32_t m_seed = 0;
     int m_callSlot = 0;
     uint32_t m_postSeq = 0;
     uint32_t m_consumeSeq = 0;
     uint32_t m_workSeq = 0;
-    QueueEnds m_jobEnd[kMaxDepth] = {};
+    Job m_job[kMaxDepth] = {};
+    int64_t m_mustEndNs = 0;
+    double m_noteStartNs = 0.0;
+    double m_noteFirstBlockNs = 0.0;
+    double m_blockNs = 0.0;
+    int m_startedInBlock = 0;
+    bool m_wasLate = false;
+    std::atomic<int> m_depthPublished{kMaxDepth};
+    std::atomic<float> m_leastSpareUs{0.0f};
+    std::atomic<uint32_t> m_notesHeldBack{0};
     bool m_waitForWorker = false;
     long m_graceNs = 0;
     std::atomic<bool> m_workerIdle{false};
@@ -202,11 +225,10 @@ private:
     bool m_announces = true;
     bool m_governs = true;
     bool m_arenaRender = true;
-    int m_timedLagBlocks = 0;
     int m_refillBlocks = 0;
     int m_refilled = 0;
     uint32_t m_renderCalls = 0;
-    uint32_t m_timedSeen[kMaxDepth + 1] = {};
+    QueueEnds m_seen[kMaxDepth + 1] = {};
     double m_lastRenderNs = 0.0;
     double m_periodNs = 0.0;
     double m_inlineLimit = 0.0;
