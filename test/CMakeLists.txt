@@ -165,6 +165,7 @@ sh test/portal/link-lost.sh "$PORTAL_DIR"
   aloop_check("The Pi bench passes every step on a simulated MC-420, leaves it as it was and prints no token" "node test/pi-bench/test.cjs whole" LOCK pi-bench TIMEOUT 900)
   aloop_check("The Pi bench stops when somebody plays, cuts a hanging step, leaves other loops alone and refuses a loud input" "node test/pi-bench/test.cjs played,hanging,newImage,othersLoops,loudInput,tooLoud,depth,levelsAndLoss,koStart,broken,killed" LOCK pi-bench TIMEOUT 900)
   aloop_check("The clicks take does not clip, puts the synth dials back, and loops as quiet as silence are not measured" "node test/pi-bench/test.cjs clicks" LOCK pi-bench TIMEOUT 600)
+  aloop_check("Twenty loops under volume effects and full load are cleared without a click, and the EP-40 is read against the loop for as long as it plays" "node test/pi-bench/test.cjs fullLoad,koSync" LOCK pi-bench TIMEOUT 900)
   aloop_check("Load and heat runs with every station dial up, puts all of them back at a real press, and names what the board did not give" "node test/pi-bench/test.cjs heat" LOCK pi-bench TIMEOUT 900)
   aloop_check("The SD start-up timer times a simulated Pi, and refuses a pop, a start over the network and silence" "node test/sd-boot-time/test.cjs")
   aloop_check("The netboot fetch keeps the GitHub token off curl's command line" "sh test/netboot-fetch/run.sh")
