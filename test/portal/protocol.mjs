@@ -374,6 +374,34 @@ try {
   await pause(300);
   check('a paired browser sets the level of input 2, an unpaired one sets nothing', levelsSeen().join() === '50,25', levelsSeen().join());
 
+  const { counters } = await two.call('counters.get');
+  check('the counters come from the instrument, each with its unit and its limit', counters.length > 5 && counters.find((c) => c.name === 'missed blocks')?.value === 3 && counters.some((c) => c.name === 'longest block' && c.value === 1900 && c.limit === 2667 && c.unit === 'us') && counters.some((c) => c.limit === null), JSON.stringify(counters));
+  const idle = await two.call('selftest.get');
+  check('before the first self test there is no result', idle.state === 'idle' && idle.parts.length === 0, JSON.stringify(idle));
+  check('an unpaired browser sees the self test and starts, answers and stops nothing', (await Promise.all(['start', 'answer', 'stop'].map((what) => refused(two.call('selftest.' + what))))).every((e) => e.includes('pair')) && (await two.call('selftest.get')).state === 'idle');
+  const tested = async (good, withinMs = 3000) => { let said; for (const from = performance.now(); performance.now() - from < withinMs;) { said = await three.call('selftest.get'); if (good(said)) return said; await pause(50); } return said; };
+  const partOf = (said, name) => said.parts.find((p) => p.name === name) ?? {};
+  await three.call('selftest.start');
+  const refusedTest = await tested((said) => said.state === 'done');
+  check('it does not begin while loops are there, and says so', refusedTest.state === 'done' && refusedTest.parts.every((p) => p.result === 'not tested' && p.found.includes('clear them')), JSON.stringify(refusedTest));
+  const tapped = async (note) => { three.socket.send(new Uint8Array([3, 0x90, note, 100, 0x80, note, 0])); await pause(200); };
+  await tapped(91);
+  await three.call('selftest.start');
+  const lights = await tested((said) => said.state === 'asks', 9000);
+  check('it tests by itself what it can and then asks', lights.ask.endsWith('?') && ['clock', 'memory', 'link'].every((name) => partOf(lights, name).result === 'good'), JSON.stringify(lights));
+  await three.call('selftest.answer', { heard: false });
+  const pads = await tested((said) => /every pad/.test(said.ask));
+  check('a no is a bad result and the test goes on', partOf(pads, 'lights').result === 'bad' && pads.state === 'asks', JSON.stringify(pads));
+  await tapped(2);
+  await three.call('selftest.answer', { heard: true });
+  const pressed = await tested((said) => /every button/.test(said.ask));
+  check('a pad that is asked for counts and starts no loop', partOf(pressed, 'pads').found?.startsWith('1 of 40') && (frameOf(three).getUint8(122) & 5) === 0, JSON.stringify(pressed));
+  await three.call('selftest.stop');
+  const stopped = await tested((said) => said.state === 'done');
+  check('stop ends it and leaves the rest untested', partOf(stopped, 'sound').result === 'not tested' && partOf(stopped, 'clock').result === 'good', JSON.stringify(stopped));
+  three.socket.send(new Uint8Array([3, 0x90, 98, 100, 0x90, 91, 100, 0x80, 91, 0, 0x80, 98, 0]));
+  await pause(200);
+
   const isLoud = () => (frameOf(three).getUint32(56, true) >>> 18 & 1) === 1;
   const calm = isLoud();
   three.socket.send(new Uint8Array([4, 8, 255, 255]));
