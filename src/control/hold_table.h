@@ -108,7 +108,7 @@ inline constexpr HoldRow kHoldTable[] = {
         { Picture::Choice, "CHANCE", Travel::Straight,              { "repeat/chance" } },
         { Picture::Gate,   "GATE",   Travel::Straight,              { "fx/dubgate/amt" } },
     } },
-    { Hold::Metronome, 15, "METRONOME", 0xFFFFFF, false, Keeps::FollowTheHand, KeysMeanwhile::AsAlways, {
+    { Hold::Metronome, 15, "METRONOME", 0xE8D5A3, false, Keeps::FollowTheHand, KeysMeanwhile::AsAlways, {
         { Picture::Tempo, "TEMPO" }, {}, {}, {}, {}, {}, {}, {},
     } },
 };
