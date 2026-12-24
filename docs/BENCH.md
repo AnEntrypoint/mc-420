@@ -52,6 +52,8 @@ The first line only lists the steps. Nothing is sent to the MC-420 without `--ru
 | input-level | 46 | 1 | soft | with the EP-40 playing, input 2 goes to -12 and -6 dB by its pad and a knob, is heard to, and comes back to 0 dB |
 | sender-lost | 47 | 1 | quiet | a sender that vanishes while it holds the cut is let go within 3.6 s and the loop is heard again |
 | ko-start | 44 | 3 | silent 1 s, four times | the EP-40, standing still before each, starts within 2 ms of the press that ends a first loop, its first hit comes at most 60 ms after it, and from the second beat it is on the grid; only when it is named |
+| full-load | 50 | 20 | quiet | twenty loops with a volume effect on each, every station part and eight-note chords for ten minutes: no xrun and no late synth block, the synth still two blocks ahead, and CLEAR ALL bends the sound less than 3 dB above the 3 s before it; says load, heat and the synth's time to spare; only when it is named |
+| ko-sync | 50 | 13 | silent 1 s | with a loop under each volume effect the EP-40 drifts at most 1 ms from the loop in ten minutes, and 95 % of the passes stay within 3 ms; only when it is named |
 | crash | 15 | 1 | silent 1 s | after `kill -9` the sound and the loops come back |
 | hung | 15 | 1 | silent 5 s | after `kill -STOP` the health check replaces aloop |
 | replug | 19 | 1 | silent 5 s | the sound card is switched off for 3 s and comes back |
