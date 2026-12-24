@@ -152,6 +152,11 @@ void noCodedKits(CodedKitRenderer &renderer) {
     expect(quiet, "a coded player with no kit adds silence");
 }
 
+bool drumIsSilent(CodedKitRenderer &renderer, unsigned kit, unsigned drum) {
+    std::vector<int16_t> out;
+    return !renderer.render(renderer.drum(kit, drum), kRate, out) || out.empty();
+}
+
 void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
     for (const unsigned number : shelfNumbers()) {
         const std::string label = "kit " + std::to_string(number);
@@ -162,7 +167,8 @@ void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
         bool all = read;
         for (unsigned d = 0; read && d < kCodedDrums; d++) {
             const Sampler::Clip &clip = bank->drum[kDrumKeys[d]];
-            all = all && clip.loaded && clip.coded.present() && clip.coded.drum == d && clip.coded.kit == number && clip.len > 100;
+            const bool silent = drumIsSilent(renderer, number, d);
+            all = all && (silent ? !clip.loaded : clip.loaded && clip.coded.present() && clip.coded.drum == d && clip.coded.kit == number && clip.len > 100);
         }
         expect(all, label + " loads with twelve drums rendered from code");
         if (!all) continue;
@@ -173,6 +179,11 @@ void kitsLoadAndAnswer(const std::string &kits, CodedKitRenderer &renderer) {
         for (unsigned d = 0; d < kCodedDrums; d++) {
             const int key = kDrumKeys[d];
             const std::string drum = label + " drum " + std::to_string(d);
+            if (drumIsSilent(renderer, number, d)) {
+                const std::vector<float> struck = rig.render(2 * kRate, key, 127);
+                expect(energy(struck) == 0.0, drum + " is an empty slot and stays silent");
+                continue;
+            }
             rig.settle();
             const std::vector<float> soft = rig.render(2 * kRate, key, 40);
             rig.settle();
@@ -405,7 +416,7 @@ void savedAndLoaded(const std::string &kits, const std::string &drive, unsigned 
         bool kept = true;
         for (unsigned d = 0; d < kCodedDrums; d++) {
             const Sampler::Clip &clip = back->drum[kDrumKeys[d]];
-            if (kDrumKeys[d] == kKickShortKey) kept = kept && !clip.loaded;
+            if (kDrumKeys[d] == kKickShortKey || drumIsSilent(renderer, number, d)) kept = kept && !clip.loaded;
             else if (kDrumKeys[d] == kSnareKey) kept = kept && clip.loaded && !clip.coded.present();
             else kept = kept && clip.loaded && clip.coded.present() && clip.coded.kit == number && clip.coded.drum == d && clip.coded.level > 0.0f;
         }
