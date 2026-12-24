@@ -374,6 +374,17 @@ try {
   await pause(300);
   check('a paired browser sets the level of input 2, an unpaired one sets nothing', levelsSeen().join() === '50,25', levelsSeen().join());
 
+  const isLoud = () => (frameOf(three).getUint32(56, true) >>> 18 & 1) === 1;
+  const calm = isLoud();
+  three.socket.send(new Uint8Array([4, 8, 255, 255]));
+  await pause(400);
+  const loud = isLoud();
+  three.socket.send(new Uint8Array([4, 8, 0, 0]));
+  await pause(250);
+  const stillLoud = isLoud();
+  await pause(800);
+  check('a sound too loud for the output warns the page, half a second longer than it lasts, and not again', !calm && loud && stillLoud && !isLoud(), [calm, loud, stillLoud, isLoud()].join());
+
   await three.call('view', { visible: true, monitor: true });
   three.socket.send(new Uint8Array([3, 0x90, 98, 100]));
   await pause(300);

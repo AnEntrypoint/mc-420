@@ -3,7 +3,7 @@ import { clock } from './clock.js';
 
 const SIZE = 800;
 const bytes = new Uint8Array(SIZE), view = new DataView(bytes.buffer);
-export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17 };
+export const FLAG = { linkSynced: 0, usbRecording: 1, granulator: 2, synthReady: 3, synthEngaged: 4, shift: 5, latch: 6, glitch: 7, input1: 8, input2: 9, quantAll: 10, undo: 11, pattern: 12, patternStopped: 13, keysMulti: 14, timeline: 15, phrase: 16, poolLocked: 17, tooLoud: 18 };
 
 const u8 = (at) => bytes[at], u16 = (at) => view.getUint16(at, true), u32 = (at) => view.getUint32(at, true), f64 = (at) => view.getFloat64(at, true), f32 = (at) => view.getFloat32(at, true);
 const words = (from, to) => new TextDecoder().decode(bytes.subarray(from, to)).split('\0')[0];

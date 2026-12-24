@@ -4,6 +4,7 @@ import { press, release, pressable, notePad, sendDial } from './surface.js';
 import { el, setFlag, setText } from './dom.js';
 import { MOVE_POINTS, OFF, VOLUME_KINDS, canDraw, moveOf, paint, paintGhost, paintWayBack, signOf, signsReady, useSigns, volumesOf } from './pictures.js';
 import { soundsInHand } from './shelf.js';
+import { shiftIsDown, signOnPad } from './shift.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, tileAt } from './places.js';
 
 const NOBODY = 0xFF, SMOOTH_MS = 45, GROWS_MS = 70, STAYS_LARGE_MS = 900, MINE_MS = 350, AWAY = 0.006, OFF_BELOW = 0.004, LIVE_INPUT = 20, FOOT = 0.09, DRAG_PX = 260;
@@ -35,7 +36,7 @@ function keybed(place) {
     const down = new Set();
     for (let note = 0; note < 128; note++) if (frame.keyDown(note)) down.add(((note - FIRST_KEY) % 24 + 24) % 24);
     all.forEach((node, i) => setFlag(node, 'pressed', down.has(i) || (i === 24 && frame.keyDown(FIRST_KEY + 24))));
-    setFlag(bed, 'lent', heldNow() !== null && (heldNow().keys || frame.isTarget(LIVE_INPUT)));
+    setFlag(bed, 'lent', shiftIsDown() || (heldNow() !== null && (heldNow().keys || frame.isTarget(LIVE_INPUT))));
   } };
 }
 
@@ -57,6 +58,7 @@ function padOnPanel(note, shape, place) {
   if (door) { node.classList.add('door'); node.style.setProperty('--door', door.colour); node.setAttribute('aria-label', door.name); }
   const loopIndex = Array.from({ length: LOOPS }, (_, i) => loopNote(i)).indexOf(note), filled = el('i.mirror-fill');
   if (loopIndex >= 0) node.prepend(filled);
+  const sign = signOnPad(node, note);
   return { node, draw(beat) {
     if (loopIndex < 0) return;
     const loop = frame.loop(loopIndex), at = beat !== null && loop.content && loop.beats ? (((beat - loop.start) / loop.beats) % 1 + 1) % 1 : 0;
@@ -66,6 +68,7 @@ function padOnPanel(note, shape, place) {
     setFlag(node, 'led', ledColour(frame.led(note)));
     setFlag(node, 'blink', ledBlinks(frame.led(note)));
     setFlag(node, 'pressed', frame.padDown(note));
+    sign.frame();
   } };
 }
 
@@ -92,6 +95,7 @@ export function mirrorBlock() {
     if (now.view !== shown) { shown = now.view; parts = drawPanel(root, shown); }
     const hold = heldNow();
     setFlag(root, 'held', hold !== null);
+    setFlag(root, 'door', hold === null && shiftIsDown());
     root.style.setProperty('--held', hold?.colour ?? 'var(--soft)');
     for (const part of parts) part.frame();
   };

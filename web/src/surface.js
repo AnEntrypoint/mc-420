@@ -5,7 +5,7 @@ import { el, setText, toast, dropHint } from './dom.js';
 
 const TAP_MS = 260, HOLD_MS = 500;
 const down = new Map();
-export const touch = { echoes: [], pending: null };
+export const touch = { echoes: [], pending: null, dialSentAt: -Infinity };
 
 export const pressedHere = (note) => down.has(keyOf(0, note));
 export const midi = (...bytes) => sendBytes(new Uint8Array([3, ...bytes]));
@@ -61,6 +61,7 @@ export function setSustain(on) { if (sustained !== on) { sustained = on; midi(0x
 export const isSustained = () => sustained;
 
 export function sendDial(index, value) {
+  touch.dialSentAt = performance.now();
   const raw = Math.round(Math.max(0, Math.min(1, value)) * 65535);
   sendBytes(new Uint8Array([4, index, raw & 255, raw >> 8]));
 }

@@ -43,6 +43,11 @@ export function heightsAtRest(blocks) {
   return blocks.map((b) => (!loops || !mirror ? b.h : b === mirror ? 0 : b.h === loops.h ? b.h + mirror.h : b.h));
 }
 
+export const heightsAtTheDoor = (blocks) => {
+  const loops = blocks.find((b) => b.id === 'loops'), mirror = blocks.find((b) => b.id === 'mirror');
+  return blocks.map((b) => (!loops || !mirror ? b.h : b === loops ? 0 : b === mirror ? b.h + loops.h : b.h));
+};
+
 const SHELF_COLUMNS = 4, SHELF_ROWS = 4;
 export function shelfNow(shelf, held, family, chosen) {
   const isSound = held === shelf.soundHold;

@@ -10,7 +10,7 @@ import { libraryView } from './library.js';
 import { mappingView } from './mapping.js';
 import { accessView, pairSheet } from './access.js';
 import { welcome } from './welcome.js';
-import { el, setText } from './dom.js';
+import { el, setFlag, setText } from './dom.js';
 
 const VIEWS = { play: ['Play', playView], status: ['Status', statusView], library: ['Library', libraryView], mapping: ['Mapping', mappingView], access: ['Access', accessView], setup: ['Setup', setupView] };
 
@@ -41,6 +41,7 @@ function app() {
   for (const event of ['open', 'closed', 'sound', 'access']) on(event, say);
   on('frame', () => setText(tempo, frame.flag('timeline') ? frame.bpm().toFixed(1) : '–'));
   on('frame', () => { if (!notice.hidden) say(); });
+  on('frame', () => setFlag(document.body, 'loud', frame.flag('tooLoud')));
   eachDraw(strip.draw);
   document.addEventListener('needpair', pairSheet);
   document.addEventListener('visibilitychange', wakeConnection);

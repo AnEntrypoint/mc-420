@@ -4,6 +4,7 @@ import { KEYS_TAKE, NOTE, LOOPS, REPEAT_NOTES, loopNote, arrangeNote, dialLabels
 import { press, release, pressable, holdable, notePad, holdOrLatch, dial, setSustain, undoOnInstrument, toggleLatch, saveOnInstrument, loadPerformance, listPerformances, withShift, tapNote } from './surface.js';
 import { el, setText, setFlag, trouble, toast } from './dom.js';
 import { mirrorBlock } from './mirror.js';
+import { signOnPad } from './shift.js';
 
 const lamp = (node, velocity) => { setFlag(node, 'led', ledColour(velocity)); setFlag(node, 'blink', ledBlinks(velocity)); };
 const lamps = (pads) => () => { for (const p of pads) lamp(p, frame.led(+p.dataset.note)); };
@@ -30,7 +31,8 @@ function loops() {
     pad.classList.add('loop');
     pad.prepend(glow, bar);
     pad.append(size);
-    return { pad, bar, glow, size, loop: null, level: -1, since: null };
+    const back = signOnPad(pad, loopNote(i));
+    return { pad, bar, glow, size, back, loop: null, level: -1, since: null };
   });
   const order = [4, 3, 2, 1, 0].flatMap((row) => cells.slice(row * 4, row * 4 + 4));
   return {
@@ -43,6 +45,7 @@ function loops() {
         lamp(c.pad, state === 'empty' ? velocity : 0);
         if (!c.loop.recording) c.since = null;
         if (!c.loop.recording) setText(c.size, c.loop.content && c.loop.beats ? beatsText(c.loop.beats) : '');
+        c.back.frame();
         const level = Math.round(c.loop.level * 20) / 20;
         if (level !== c.level) { c.level = level; c.glow.style.opacity = level; }
       });
