@@ -237,7 +237,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
             if (solo && !L.soloSilent) std::memset(solo, 0, sizeof(float) * (size_t)n);
             L.soloSilent = true;
             L.armLead = 0;
-            if (shapedLoops >> lp & 1u) sleepWithItsEffects(lp);
+            if (shapedLoops >> lp & 1u) sleepWithItsEffects(lp, ~(1u << lp));
             continue;
         }
         active++;
@@ -245,7 +245,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
         float* const mixedInto = aside ? m_fadeAlone : loopSum;
         if (!runSteadyLooper(L, n, in, solo, mixedInto) && !runPlayingLooper(L, n, in, solo, mixedInto) && !runRecordingLooper(L, n, in, solo))
             runLooper(L, n, in, solo, mixedInto);
-        if (aside) finishAside(L, lp, n, in, solo, loopSum);
+        if (aside) finishAside(L, lp, 1u << lp, n, in, solo, loopSum);
         L.armLead = 0;
     }
     m_activeLoopers = active;
@@ -303,9 +303,9 @@ uint32_t LoopEngine::loopsWithEffects(const VolumeEffects& effects) const {
     return loops;
 }
 
-[[gnu::noinline]] void LoopEngine::sleepWithItsEffects(int looper) {
+[[gnu::noinline]] void LoopEngine::sleepWithItsEffects(int looper, uint32_t others) {
     m_shapers[looper].startWithTheNextSound();
-    m_awakeShapers &= ~(1u << looper);
+    m_awakeShapers &= others;
 }
 
 [[gnu::noinline]] bool LoopEngine::beginAside(Looper& L, int looper, int n, const Inputs& in, bool shaped) {
@@ -322,10 +322,10 @@ uint32_t LoopEngine::loopsWithEffects(const VolumeEffects& effects) const {
     return true;
 }
 
-[[gnu::noinline]] void LoopEngine::finishAside(Looper& L, int looper, int n, const Inputs& in, float* solo, float* loopSum) {
+[[gnu::noinline]] void LoopEngine::finishAside(Looper& L, int looper, uint32_t bit, int n, const Inputs& in, float* solo, float* loopSum) {
     if (m_asideShaped) {
         applyVolumeEffects(L, looper, in, solo, n);
-        m_awakeShapers = (m_awakeShapers & ~(1u << looper)) | (uint32_t)!m_shapers[looper].resting() << looper;
+        m_awakeShapers = m_shapers[looper].resting() ? m_awakeShapers & ~bit : m_awakeShapers | bit;
     }
     if (m_asideFades) {
         finishVolumeFade(L, n, solo, loopSum);
