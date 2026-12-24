@@ -3,6 +3,7 @@ import { clock } from './clock.js';
 import { frame, pace, setTrim } from './link.js';
 import { eachDraw, touch, setInputLevel } from './surface.js';
 import { BLOCKS } from './blocks.js';
+import { deviceChecks } from './selftest.js';
 import { el, setText, setFlag } from './dom.js';
 
 const meter = (label) => {
@@ -36,7 +37,7 @@ const inputLevel = (input) => {
 };
 
 export function statusView() {
-  const beat = BLOCKS.beat.build();
+  const beat = BLOCKS.beat.build(), checks = deviceChecks();
   const inputs = [inputLevel(0), inputLevel(1)], levels = { out: meter('Cue'), master: meter('Audience') };
   const cores = Array.from({ length: 4 }, (_, i) => meter('Core ' + (i + 1)));
   const loopRoom = meter('Loop memory'), synth = meter('Synth');
@@ -81,7 +82,7 @@ export function statusView() {
     from = wire.bytesIn;
   }
   const timers = [setInterval(() => detail().catch(() => null), 2000), setInterval(thisPage, 1000)];
-  const stops = [on('frame', () => { show(); beat.frame(); }), on('sound', show), eachDraw(beat.draw), on('access', () => detail().catch(() => null)), () => timers.forEach(clearInterval)];
+  const stops = [on('frame', () => { show(); beat.frame(); }), on('sound', show), eachDraw(beat.draw), on('access', () => detail().catch(() => null)), () => timers.forEach(clearInterval), checks.stop];
   show();
   thisPage();
   detail().catch(() => null);
@@ -92,6 +93,7 @@ export function statusView() {
         el('section', {}, el('h2', {}, 'Levels'), inputs, Object.values(levels)),
         el('section', {}, el('h2', {}, 'Instrument'), el('dl', {}, Object.values(facts))),
         el('section', {}, el('h2', {}, 'Load'), cores, loopRoom, synth),
+        checks.nodes,
         el('section', {}, el('h2', {}, 'This page'), el('dl', {}, Object.values(page)), el('label.stacked', {}, 'Move the beat on this screen', el('span.slider', {}, trim, trimText)), el('p.hint', {}, 'If the beat here looks early or late against what you hear, move it until they meet.')))),
     stop: () => stops.forEach((s) => s()),
   };

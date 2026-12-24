@@ -1,4 +1,5 @@
 #include "portal/portal_hook.h"
+#include "control/counters.h"
 #include "control/controller_profile.h"
 #include "control/hold_table.h"
 #include "control/sound_shelf.h"
@@ -164,6 +165,19 @@ void press(int note) {
     else l.playing = !l.playing;
 }
 
+aloop::SelfTestFacts selfTestFacts() {
+    aloop::SelfTestFacts f;
+    f.rawMicros = aloop::PortalSurface::nowUs();
+    f.nowMs = (unsigned)(f.rawMicros / 1000);
+    f.samplesPlayed = (uint64_t)((double)f.rawMicros * kSampleRate / 1e6);
+    f.outPeak = 0.5f;
+    f.poolLocked = f.linkRuns = f.drumsLoaded = f.controllerIsThere = f.controllerHasTheFullGrid = true;
+    f.poolChunks = 1000;
+    f.poolFreeChunks = 720;
+    f.linkPeers = 1;
+    f.somethingPlays = std::any_of(g_loop, g_loop + 20, [](const Loop& l) { return l.content || l.recording; });
+    return f;
+}
 void surfaceThread() {
     using namespace aloop;
     PortalSurface& s = portalSurface();
@@ -182,6 +196,7 @@ void surfaceThread() {
             if (c.kind == PortalControl::Kind::Dial) { s.handTurned(c.bytes[0]); (g_held < 0 ? g_dial : g_heldDial)[c.bytes[0]] = (float)c.dial / 65535.0f; return; }
             if (c.kind == PortalControl::Kind::ReleaseAll) { g_shift = false; g_held = -1; for (int n = 0; n < 256; n++) s.notePressed((uint8_t)(n >> 7), (uint8_t)(n & 127), false); return; }
             const uint8_t type = c.bytes[0] & 0xF0, channel = c.bytes[0] & 15;
+            if (selfTest().takes(MidiMsg{ type, channel, c.bytes[1], c.bytes[2] })) return;
             MidiMsg mapped[2];
             s.mapInput(1, "Simulated keys", MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }, mapped, [&] { mapped[0] = MidiMsg{ type, channel, c.bytes[1], c.bytes[2] }; return 1; });
             if (s.approvalTakes(type, channel, c.bytes[1], c.bytes[2], kApprovePad, PortalApprover::PageOrHand)) return;
@@ -201,6 +216,7 @@ void surfaceThread() {
             else if (channel == 0 && on) press(c.bytes[1]);
             else if (channel == 0 && c.bytes[1] == kShift) g_shift = false;
         });
+        selfTest().poll(selfTestFacts(), [](int, uint8_t) {}, [](int, bool) {});
         if (g_handOnApprovePad.exchange(false))
             for (const uint8_t type : { (uint8_t)0x90, (uint8_t)0x80 }) s.approvalTakes(type, 0, kApprovePad, type == 0x90 ? 127 : 0, kApprovePad, PortalApprover::Hand);
         for (int n = 0; n < 40; n++) {
@@ -241,6 +257,13 @@ int main(int argc, char** argv) {
     aloop::LinkBridge link;
     aloop::PortalHook hook;
     hook.inputLevelsAre([](int input) { std::lock_guard<std::mutex> hold(g_lock); return g_inputDial[input]; }, [](int input, float dial) { std::lock_guard<std::mutex> hold(g_lock); g_inputDial[input] = dial; });
+    hook.countersAre([] {
+        aloop::CounterFacts f;
+        f.missedBlocks = 3;
+        f.longestBlockMicros = 1900;
+        f.blockMicros = 2667;
+        return aloop::countersSay(f);
+    });
     hook.start(&audio, &link, (int)kSampleRate, [](int64_t us) { printf("clock lead %lld us\n", (long long)us); fflush(stdout); }, run + "/portal.sock");
     const int status = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     sockaddr_in at{};
