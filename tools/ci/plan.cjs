@@ -88,7 +88,8 @@ function decide() {
   if (unrestored.length) throw new Error('codegen restores no cache for the shipped bundles ' + unrestored.map((b) => b.artifact).join(', ') + ': add their restore and upload steps beside the others in .github/workflows/pipeline.yml');
   const missing = (b) => (b.shipped ? !hit(b.artifact) : !cacheExists('lv2-' + b.artifact + '-' + b.key));
   const matrixOf = (list) => JSON.stringify(list.filter(missing).map(({ inputs, ...b }) => b));
-  const buildsImages = process.env.GITHUB_EVENT_NAME !== 'pull_request';
+  const trialOf = /^refs\/heads\/ci-test\/(.*)$/.exec(process.env.GITHUB_REF || '');
+  const buildsImages = process.env.GITHUB_EVENT_NAME !== 'pull_request' && (!trialOf || trialOf[1].startsWith('image'));
   return {
     aloop: hit('aloop') ? 'cached' : 'build',
     lv2: matrixOf(k.bundles.filter((b) => b.shipped)),
