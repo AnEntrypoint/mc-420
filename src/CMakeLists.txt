@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(aloop CXX)
+project(aloop C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,8 @@ set(DSP_SOURCES
   dsp/audio_thread.cpp
   dsp/loop_engine.cpp
   dsp/sample_pool.cpp
+  dsp/coded_drum_machine.c
+  dsp/coded_kits.cpp
   host/lv2_host.cpp
   link/link_bridge.cpp
   control/telemetry.cpp
