@@ -2890,11 +2890,9 @@ A take that is brought back by undo afterwards returns to the place it had again
 
 **Decision.** Beside the five factory kits the boot medium may hold `factory-kits/kit-07` to `kit-22`, named by the number a kit keeps for good. The performance store reads them after the five, one after the other, and offers each on `sound_shelf.h` once it is whole. The audio thread takes the kit that was asked for and makes it the live bank by sharing its audio, with the short fade of an arrangement change. A saved performance names the kit by number and digest and keeps one copy on the drive, as with the factory kits. A folder that is not there leaves its place dark and says nothing.
 
-**Strokes.** A drum may have nine recordings: soft, middle and firm (strengths 45, 85, 118), three of each (`strokes.h`). The first firm one is the drum's ordinary clip, so saving, grains and previews need no case of their own; the other eight lie end to end in one track that stays in memory once and is never copied. A strike takes the layer of its strength, with the border moved by chance by up to six steps, and never the recording it took last. A drum whose synth changes between two notes, as a hand does, has four of each strength and changes in the same order. Its level follows the measured level of the drum over the strength, so nothing jumps at a border. A drum recorded over has no strokes. A saved performance writes the strokes of the drums it keeps beside their clips.
+**Memory.** A kit takes no second copy when it is played. The five kits hold 11.2 MB of the pool.
 
-**Memory.** A kit takes no second copy when it is played. The five kits hold 11.2 MB of the pool. The first three layered kits add 7.7 MB by the size of their files: LONG KICK 1.7, BREATH 3.0, TRIPLETS 3.0. The Orange Pi has the smallest pool, 88 MB, of which 64 were meant for loops; with these three kits it keeps that. Sixteen kits of about 3 MB would hold 50 MB and leave the Orange Pi 27 MB for loops, so before the pool is that full the kits that are not chosen must keep only the start of each hit in memory. The sizes come from the files, not from a board.
-
-**Evidence.** `test/performance-save` with two stand-in kits, one of them layered, and `test/kit-strokes`. `tools/by-ear/kit-bar.cpp` plays a bar of a real kit on the sampler, to be compared with the same bar from the synthesis the kit was recorded from.
+**Evidence.** `test/performance-save` with two stand-in kits.
 
 ## ADR-187 — REPEAT held: CLIMB, DECAY and CHANCE (2026-12-24)
 
@@ -2903,3 +2901,15 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Open.** `speed/glide` and `speed/stop` for HALF and DOUBLE: the loop engine draws every speed above 0.7 back to the grid, so a glide needs a state of its own there.
 
 **Evidence.** `test/pre-stage-seams`. Not yet played on a device, not yet judged by ear.
+
+## ADR-188 — The SMK-420's drum kits are played from code (2026-12-24, amends ADR-186)
+
+**Decision.** The nine passed kits of SMK-420 are synthesised on the instrument; the recorded layered kits are gone. `tools/drum-code/bring.py <commit>` copies the drum synthesis (MIT) from SMK-420 into `src/dsp/coded_drums/` without comments and at 48000 Hz, and writes the nine `factory-kits/kit-NN/kit.json`, whose slots name a kit and a drum instead of a file. The brought files are C and are built as one C unit behind `coded_drum_machine.h`.
+
+**How a pad sounds.** When a kit is read, on the store's thread, each drum is rendered once, struck at 118, into the pad's clip, so keys, grains, previews, saves and record-over work as on any clip. A strike on such a pad calls the code with its strength instead of playing the clip: each hit differs and no sample steps between strengths. A recording on the pad replaces it. The code renders 32 frames at a time, so a strike on a kit that is already sounding waits under 32 frames, 0.7 ms; on a resting kit it does not wait. The code's own chokes apply between its drums, and a sampled strike on a choke key stops a coded drum.
+
+**Level.** As the judged recordings: each kit is scaled so that the loudest 50 ms of its kick at full strength is at -13.9 dBFS. The kick's drive is the one the judged rig sets (2458); reverb and delay sends stay dry.
+
+**Saves.** A slot keeps its kit and drum beside its audio, and the digest of a coded pad is made of those two numbers, not of the samples, so a saved performance still names the factory kit after the synthesis changes.
+
+**Evidence.** `test/coded-kits` and its planted faults. Not heard by anyone and not run on a board.
