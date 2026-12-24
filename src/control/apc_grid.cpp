@@ -630,6 +630,7 @@ static int automationHostOf(int note) {
 void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     int row = note / kApcCols, col = note % kApcCols;
     interruptHolds(note);
+    if (pressesTheShelf(note, ps)) return;
     if (m_automation.isDown() && !m_followsMap) {
         const int host = automationHostOf(note);
         if (host >= 0) {
@@ -771,6 +772,10 @@ void ApcGrid::modeVisitEnds() {
 }
 
 void ApcGrid::onPadRelease(int note, unsigned, ParamStore& ps, LinkBridge*, AudioThread*) {
+    if (m_shelfPads.test((size_t)note)) {
+        m_shelfPads.reset((size_t)note);
+        return;
+    }
     if (automationHostOf(note) >= 0 && m_automation.letGo(automationHostOf(note))) return;
     for (int c = 0; c < kApcInputRouteCount; c++) {
         if (note != kApcInputRoutePadNotes[c]) continue;
@@ -964,6 +969,7 @@ void ApcGrid::abandonGestures(unsigned now_ms) {
     for (const HoldRow& row : kHoldTable) m_momentary.letGo(row.held, now_ms);
     m_livePress = {};
     m_automation.abandon();
+    m_shelfPads.reset();
     m_wholeLoopHeld = false;
     for (int looper = 0; looper < kLooperCount; looper++) {
         m_looperHeld[looper] = false;
@@ -1067,6 +1073,7 @@ void ApcGrid::takeSamplerState(int preset, Sampler* sampler) {
     m_play.loadState(preset);
     m_kitButton = preset;
     m_firstDrumBringsAKit = false;
+    soundShelf().kitPlays({});
 }
 
 void ApcGrid::onPresetPress(int preset, unsigned now_ms, ParamStore& ps, Sampler* sampler) {
@@ -3327,6 +3334,70 @@ void ApcGrid::stepSynthFamily(int by) {
     m_synth->stepFamily(by);
 }
 
+std::optional<Hold> ApcGrid::shelfInHand() const {
+    const HoldRow* const row = m_followsMap ? nullptr : m_momentary.newest();
+    if (!row) return {};
+    const bool offered = row->held == Hold::Live ? m_synth && soundShelf().hasSounds() : row->held == Hold::Drum && soundShelf().hasKits();
+    return offered ? std::optional<Hold>(row->held) : std::nullopt;
+}
+
+ShelfPlace ApcGrid::shelfPlaceOf(Hold hold, int family, int note) {
+    const int looper = gridLooperIndex(note / kApcCols, note % kApcCols);
+    const int kind = kApcRows - 1 - note / kApcCols;
+    if (looper < 0 || kind >= (hold == Hold::Live ? kShelfKinds : 1)) return {};
+    return { family, kind * kShelfPlacesInAKind + looper % kShelfPlacesInAKind };
+}
+
+static int shelfFamilyOf(int note) {
+    for (int g = 0; g < kShelfFamilies; g++) if (note == kApcBeatPadNotes[kShelfFamilies - 1 - g]) return g;
+    return kNothingChosen;
+}
+
+bool ApcGrid::pressesTheShelf(int note, ParamStore& ps) {
+    const std::optional<Hold> hold = shelfInHand();
+    if (!hold) return false;
+    const int family = shelfFamilyOf(note);
+    if (family < 0 && gridLooperIndex(note / kApcCols, note % kApcCols) < 0) return false;
+    m_shelfPads.set((size_t)note);
+    if (*hold == Hold::Live) liveOnlyLooks(ps);
+    else m_drumTap.forget();
+    if (family >= 0) m_shelfFamily = family;
+    else if (const ShelfPlace p = shelfPlaceOf(*hold, m_shelfFamily, note); *hold == Hold::Live) chooseSound(p, ps);
+    else chooseKit(p);
+    return true;
+}
+
+ApcGrid::ShelfLight ApcGrid::shelfLight(int note) const {
+    const std::optional<Hold> hold = shelfInHand();
+    if (!hold) return ShelfLight::NotOfTheShelf;
+    if (const int family = shelfFamilyOf(note); family >= 0) return family == m_shelfFamily ? ShelfLight::Chosen : ShelfLight::There;
+    if (gridLooperIndex(note / kApcCols, note % kApcCols) < 0) return ShelfLight::NotOfTheShelf;
+    const ShelfPlace p = shelfPlaceOf(*hold, m_shelfFamily, note);
+    const bool isSound = *hold == Hold::Live;
+    if (!(isSound ? soundShelf().synthSound(p) >= 0 : soundShelf().hasKit(p))) return ShelfLight::Dark;
+    const ShelfPlace chosen = isSound ? chosenSound() : chosenKit();
+    return chosen.family == p.family && chosen.place == p.place ? ShelfLight::Chosen : ShelfLight::There;
+}
+
+ShelfPlace ApcGrid::chosenSound() const { return m_synth ? soundShelf().placeOfSynthSound(m_synth->patchState().sound) : ShelfPlace{}; }
+
+void ApcGrid::chooseSound(ShelfPlace p, ParamStore& ps) {
+    const int sound = soundShelf().synthSound(p);
+    if (!m_synth || sound < 0) return;
+    m_shelfFamily = p.family;
+    keepSynthForUndo();
+    m_synth->recallSound(sound);
+    if (!m_synthEngaged && !m_followsMap) onSynthGesture(ps);
+    refreshUndoAvailable();
+}
+
+void ApcGrid::chooseKit(ShelfPlace p) {
+    if (!soundShelf().hasKit(p)) return;
+    m_shelfFamily = p.family;
+    m_kitButton = -1;
+    soundShelf().askForKit(p);
+}
+
 void ApcGrid::synthAsItCame() {
     if (!m_synth) return;
     keepSynthForUndo();
@@ -3750,6 +3821,7 @@ static int shuffleButtonIndex(int note) {
 }
 void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     interruptHolds(note);
+    if (pressesTheShelf(note, ps)) return;
     if (m_shift && note == kApcBeatPadNotes[0]) {
         onTapTempo(currentPressMicros(), link);
         return;
@@ -3764,8 +3836,7 @@ void ApcGrid::onShuffleButtonPress(int note, ParamStore& ps, LinkBridge* link) {
     m_shuffleMode = (m_shuffleMode == i + 1) ? 0 : i + 1;
     setParam(ps, GridParam::ShuffleMode, (float)m_shuffleMode);
 }
-void ApcGrid::onShuffleButtonRelease(int, ParamStore&) {
-}
+void ApcGrid::onShuffleButtonRelease(int note, ParamStore&) { m_shelfPads.reset((size_t)note); }
 void ApcGrid::onAutomationPress(unsigned now_ms) {
     interruptHolds(-1);
     m_automation.press(now_ms, !m_shift);

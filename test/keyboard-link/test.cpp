@@ -523,6 +523,11 @@ void theLoopsAreAlwaysInSight() {
     s.run(100000);
     const auto modes = s.frames;
     s.frames.clear();
+    s.view.sound = 88;
+    s.view.kit = 22;
+    s.run(100000);
+    check(s.frames.size() == 1 && typeOf(s.frames[0]) == 0x23 && s.frames[0][6] == 88 && s.frames[0][7] == 22, "the chosen sound and kit are told once, by their numbers");
+    s.frames.clear();
     s.view.synth[KeyboardView::kSynthParameters] = 99;
     s.view.values[11] = 64;
     s.run(400000);

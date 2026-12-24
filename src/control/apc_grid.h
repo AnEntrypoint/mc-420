@@ -22,6 +22,7 @@
 #include "loop_moves.h"
 #include "loop_strip.h"
 #include "moves_journal.h"
+#include "sound_shelf.h"
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
 #include "loop_holds.h"
@@ -294,6 +295,14 @@ public:
     void bringLoopLanes(const std::vector<StoredLane>& lanes, ParamStore& ps);
     StoredMoves storedMoves() const;
     void onSynthGesture(ParamStore& ps);
+    enum class ShelfLight : uint8_t { NotOfTheShelf, Dark, There, Chosen };
+    std::optional<Hold> shelfInHand() const;
+    int shelfFamily() const { return m_shelfFamily; }
+    ShelfLight shelfLight(int note) const;
+    ShelfPlace chosenSound() const;
+    ShelfPlace chosenKit() const { return soundShelf().kitThatPlays(); }
+    void chooseSound(ShelfPlace p, ParamStore& ps);
+    void chooseKit(ShelfPlace p);
     uint32_t loopsInHand() const;
     float heldMoveAt(int dial, float place01) const;
     bool heldDialRepeats(int dial) const;
@@ -666,6 +675,10 @@ private:
     int m_faderSource = 0;
     SynthMoves m_synthMoves;
     MovesJournal m_movesJournal{ kLooperCount };
+    bool pressesTheShelf(int note, ParamStore& ps);
+    static ShelfPlace shelfPlaceOf(Hold hold, int family, int note);
+    std::bitset<kApcRows * kApcCols> m_shelfPads;
+    int m_shelfFamily = 0;
     std::optional<uint32_t> m_movesKept;
     unsigned m_movesKeptAt = 0;
     uint32_t m_synthSoundChanges = 0;

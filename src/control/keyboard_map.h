@@ -47,6 +47,8 @@ constexpr uint8_t kSynthAsItCameNote = 2;
 constexpr uint8_t kSynthFamilyCc = 112;
 constexpr uint8_t kSynthSoundCc = 113;
 constexpr uint8_t kSynthKitCc = 114;
+constexpr uint8_t kSoundNumberCc = 115;
+constexpr uint8_t kKitNumberCc = 116;
 
 constexpr bool within(uint8_t v, int first, int count) { return v >= first && v < first + count; }
 

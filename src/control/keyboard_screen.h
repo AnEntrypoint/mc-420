@@ -49,8 +49,11 @@ struct KeyboardView {
     double phrasePosition = 0.0;
     uint8_t save = 0;
     uint32_t savedPlaces = 0;
+    static constexpr uint8_t kNoneChosen = 127;
     uint8_t gateMode = 0;
     uint8_t switches = 0;
+    uint8_t sound = kNoneChosen;
+    uint8_t kit = kNoneChosen;
     std::array<Loop, kLoops> loops{};
     std::array<uint8_t, kValues> values{};
     std::array<std::array<char, kLongestName + 1>, kNames> names{};
@@ -114,7 +117,7 @@ public:
 private:
     static constexpr int64_t kLookAgainMicros = 50000;
     static constexpr int64_t kLongAgo = INT64_MIN / 2;
-    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21, kMoves };
+    enum Type : uint8_t { kTime = 0x10, kLoop, kName, kValuesType, kHold, kUndo, kLimiting, kSavedPlaces = 0x18, kSynth, kSynthText, kNotThere, kStates, kOutline, kHolds, kPending, kModes = 0x21, kMoves, kChoice };
     static double wrapped(double beats, double length) {
         if (length <= 0.0) return beats;
         const double rest = std::fmod(beats, length);
@@ -146,7 +149,7 @@ private:
     double keyboardBeats(int64_t at) const { return beats_ + (double)(at - beatsAtMicros_) * (double)bpm10_ / 600e6; }
 
     bool next(const KeyboardView& v, bool dials, int64_t now, Frame& f) {
-        if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || modesChanged(v, f) || missingChanged(v, f)) return true;
+        if (statesChanged(v, f) || holdChanged(v, f) || timeChanged(v, now, f) || loopChanged(v, now, LoopNews::Place, f) || pendingChanged(v, f) || undoChanged(v, f) || savedPlacesChanged(v, f) || modesChanged(v, f) || choiceChanged(v, f) || missingChanged(v, f)) return true;
         const bool valuesRest = valuesTurn_.mayBeTold(v.values, now), synthRests = synthTurn_.mayBeTold(v.synth, now);
         if (dials && (movesChanged(v, f) || (valuesRest && valuesChanged(v, f)) || (synthRests && synthChanged(v, f)) || synthTextChanged(v, now, f) || nameChanged(v, f))) return true;
         return holdsChanged(v, f) || loopChanged(v, now, LoopNews::Volume, f) || outlineChanged(v, f) || limitingChanged(v, now, f);
@@ -383,6 +386,16 @@ private:
         return true;
     }
 
+    bool choiceChanged(const KeyboardView& v, Frame& f) {
+        if (sound_ == v.sound && kit_ == v.kit) return false;
+        sound_ = v.sound;
+        kit_ = v.kit;
+        f.add(kChoice);
+        f.add(v.sound);
+        f.add(v.kit);
+        return true;
+    }
+
     bool valuesChanged(const KeyboardView& v, Frame& f) {
         size_t first = 0, last = v.values.size() - 1;
         while (first <= last && valuesKnown_ && values_[first] == v.values[first]) first++;
@@ -480,6 +493,8 @@ private:
     bool modesKnown_ = false;
     uint8_t gateMode_ = 0;
     uint8_t switches_ = 0;
+    uint8_t sound_ = KeyboardView::kNoneChosen;
+    uint8_t kit_ = KeyboardView::kNoneChosen;
     bool valuesKnown_ = false;
     std::array<uint8_t, KeyboardView::kValues> values_{};
     std::array<bool, KeyboardView::kNames> nameKnown_{};

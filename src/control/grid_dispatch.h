@@ -48,6 +48,8 @@ inline bool dispatchMapMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now, 
         } else if (msg.d1 == kSynthFamilyCc) grid.stepSynthFamily(steps);
         else if (msg.d1 == kSynthSoundCc) grid.stepSynthSound(steps);
         else if (msg.d1 == kSynthKitCc) grid.stepKit(steps, sampler);
+        else if (msg.d1 == kSoundNumberCc) grid.chooseSound(soundOfNumber(msg.d2), ps);
+        else if (msg.d1 == kKitNumberCc) grid.chooseKit(kitOfNumber(msg.d2));
         else grid.turnSynthParameter(msg.d1, (float)steps * kFineDialTurn, ps);
         return true;
     }

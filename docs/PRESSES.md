@@ -87,6 +87,16 @@ There is no record mode.
 - In **green** the dials are recorded into the 16-beat pattern as before, and nothing repeats beside it.
 - A move is up to 128 beats long, with 48 places a beat and a glide between them.
 
+## A sound or a kit in two presses
+
+- **LIVE held:** the four pads of the right column are the families PSY, PSYDUB, ROOTS and DEEP, from the top. The loop pads are the family's sixteen sounds: a row each of basses, leads, stabs and pads, the best on the left. The lowest row is dark.
+- **DRUM held:** the same family pads; the family's four kits are the top row.
+- **A family pad only looks.** The sound changes with a loop pad, and the synth switches itself on.
+- **What a pad was pressed as, it stays:** let go of LIVE first and the pad still neither mutes nor erases. Nor does the held button then count as a tap.
+- **Lights:** green is chosen, yellow is there, dark is not there yet. Without any sound on the shelf the pads keep their usual job.
+- **SHIFT + PLAY** brings the sound before back. A stored arrangement still brings its own kit.
+- Every sound and kit has a fixed number (sounds 25 to 88, kits 7 to 22), which the SMK-420 sends directly.
+
 ## Nothing waits to be picked up
 
 A dial goes on from the value the sound has, also on the parameters page, which used to jump to the knob. Faders scale the way that is left. The first movement of a dial after its controller connects only tells us where it stands; the sound goes on from the second one.
