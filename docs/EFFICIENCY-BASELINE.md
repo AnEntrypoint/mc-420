@@ -21,6 +21,8 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `cut/controls` | `SourceCut` held, and the post stage shaping what it takes out beside the main signal, every control changing | 17.1 k | 1 % |
 | `cut/idle` | `SourceCut` at rest, and the post stage | 2.6 k | < 1 % |
 | `loops/busy` | twenty loops with mutes, erases, re-records, tempo and speed changes | 79.3 k | 6 % |
+| `loops/shaped` | twenty loops, all eight volume effects on each | 137.8 k | 11 % |
+| `loops/shaping` | the same, all 160 amounts moving | 145.8 k | 11 % |
 | `loops/shuffle` | twenty loops with shuffle | 67.4 k | 5 % |
 | `loops/steady` | twenty loops playing | 63.2 k | 5 % |
 | `loops/top` | twenty loops, all sent back to the top every eighth block | 71.2 k | 5 % |

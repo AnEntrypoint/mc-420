@@ -2295,15 +2295,15 @@ A loaded loop keeps the latency offset it was saved with, folded into its positi
 
 **Rejected.** Running `controlTick` on the wake (it steers and shortens the peer settle); fences as in `LoopPhaseCell` (TSan cannot check them).
 
-## ADR-146 — The groove gate and loop phase are written in runs (2026-12-22, specs/mc-420-better-instrument.md item 29)
+## ADR-146 — The loop phase with swing is written in runs (2026-12-22, specs/mc-420-better-instrument.md item 29; its gate gave way to ADR-182)
 
-**Decision.** `fillGrooveBlock` splits each block at gate piece edges, period wraps and swing-cell edges, placed with the per-sample expressions, and writes each run by a recurrence seeded at its first frame: mode 3's release as E0 r^i, ramps by rotation, the swell as a cubic in the frame index, flat stretches by fill, the loop phase by copy or one compare-and-select. The piece table and steps are cached per thread while mode, ramp, tempo and slope hold. Modes 1 and 2 now wrap at 0.75 of the period, so both 3 ms raised-cosine ramps are whole.
+**Decision.** `fillSwungPhase` splits each block at swing-cell edges, placed with the per-sample expression, and writes each run from its first frame by copy or one compare-and-select.
 
-**Why.** Per-sample libm cost 1162 to 11896 instructions per 64-frame block; the shipped modes 1 and 2 wrapped both ramps at their centres and stepped the gain by 0.5 twice or four times a beat, a click.
+**Why.** The per-sample loop took a `fmod` and a `floor` a sample.
 
-**Evidence.** groove-gate.yml run 51149342171: the loop phase bit-exact against the per-sample loop in 12.2M blocks; gate modes 0 and 3 bit-exact, 1, 2 and 4 within 2.98e-8 (-150.5 dBFS); no step steeper than the ramp; per block at -O3 a53: 405 (off) to 1022 (mode 3 with swing) instructions against 1162 to 11896. Modes 1 and 2 differ from the old shape inside the half-ramps it cut, by up to 0.5 in 132,859 of 16.7M samples.
+**Evidence.** `test/swing-phase`: bit for bit against the per-sample loop in 2.4M blocks.
 
-**Rejected.** Recurrences carried across blocks (the error grows over a set); float recurrences (1.5e-5 after 256 steps); placing samples by the reciprocal (run 51144869300 put 435 samples across the old steps).
+**Rejected.** Recurrences carried across blocks (the error grows over a set); placing samples by the reciprocal (run 51144869300 put 435 samples across the old steps).
 
 ## ADR-147 — Sampler clips are int16 in the pool (2026-12-22, specs/mc-420-better-instrument.md item 25)
 
@@ -2800,6 +2800,25 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Alternatives rejected.** Names under the dials: the picture has to say it, and only semitones stay as a number. A layout written by hand for the page: it would drift from the tables. The pictures ported to JavaScript: every change of the sheet would have to be made twice.
 
 **Evidence.** `test/portal/mirror.mjs` (each step changes its picture, no two kinds look alike, every hold and dial is reached from rest on the layouts, nothing covers anything), `test/portal/protocol.mjs` (hold, resting place, hand turns). In a browser at phone, tablet and laptop size against the simulator; not yet on a device.
+
+## ADR-182 — Eight volume effects on each loop and on the live input, in place of the one gate (2026-12-24)
+
+**Decision.** PUMP, GATE, OFFBEAT, GALLOP, TREMOLO, SHORTEN, SWELL and DROPS, each with one amount, act as a gain on the loop's playback, per loop, and separately on the live input. They multiply, none ever raises the level. Each amount and beat gives one level (`src/dsp/volume_shapes.h`), and the SMK-420 is to play the same set. The gate modes that lay over everything are gone; a performance saved with one maps by `nearestToOldGate`.
+
+- **Place.** The beat is the song's beat at the loop's own place, so a pattern stays on its material through stop, start, from the top, half and double speed. A loop without a grid counts its own length as four beats.
+- **A take under live effects** is recorded dry; the loop gets the amounts and plays them at the same beats, so its first pass is what was heard. Effects on input 1 or 2 alone act before the record tap and are recorded as played.
+- **A loop resampled into another** is recorded as it sounds, once: the resample tap lies after the effects.
+- **Edges** are 3 ms, rounded, and over exactly on the grid, so a note on the beat starts at full level. Nothing is delayed.
+- **Clearing.** An erased loop fades with its effect as it stood; the next take starts without.
+- **The first take of an empty song** starts the live beat at its own first sample.
+
+**Why these shapes.** PUMP holds down before it rises: the kick needs the room, a dip that rises at once only softens it. OFFBEAT takes the whole first eighth and GALLOP only the first sixteenth, with accents that grow toward the beat: the two were the same up to the middle of the dial. SHORTEN dies away like a struck string instead of holding and falling. DROPS never takes sixteenths 0, 6 and 10, so full is still a rhythm (dub techno's off-beat stabs live there), and its order is one bar long, so a one-bar loop has all of it. TREMOLO rests longer on half, quarter, eighth and sixteenth than between them.
+
+**Cost.** A loop without them costs about seven instructions a block (146 for twenty loops, x86, callgrind). The level is worked out about every 16 samples, at places tied to the beat, with straight lines between; budget scenes `loops/shaped` (twenty loops, all eight standing) and `loops/shaping` (all 160 amounts moving).
+
+**Rejected.** The gain worked out on the block's grid: live and loop then differ by up to -22 dB. Following the dial once a block: the whole step falls into the first 16 samples and clicks. A pattern counted from the loop's first sample: a loop that starts off the bar would pump beside the beat.
+
+**Evidence.** `test/volume-effects`: untouched to the last bit at rest; live against the loop's first pass -95 dB or better for each effect, all eight, a take between beats and one over the phrase's end; no step steeper than an edge while dials jump, at the seam, at half and double speed, stop and start. Not yet played on a device.
 
 ## ADR-183 — AUTOMATION: volume effects held onto loops, tapped onto the live input (2026-12-24)
 

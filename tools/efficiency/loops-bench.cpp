@@ -76,10 +76,20 @@ int main(int argc, char** argv) {
     uint32_t rng = 1;
     double at = 0.0;
     Hash hash;
+#ifdef ALOOP_VOLUME_SHAPER_H
+    const bool shaped = scene == "shaped" || scene == "shaping";
+    auto effects = std::make_unique<aloop::VolumeEffects>();
+    if (shaped) inputs.effects = effects.get();
+#endif
     const bool volumeMoves = scene == "volume", busy = scene == "busy" || volumeMoves, fromTheTop = scene == "top";
     constexpr int kBlocksPerTop = 8;
     for (int b = 0; b < recordBlocks + playBlocks; b++) {
         const int p = b - recordBlocks;
+#ifdef ALOOP_VOLUME_SHAPER_H
+        if (shaped && p >= 0 && (scene == "shaping" ? p % 8 == 0 : p == 0))
+            for (int lp = 0; lp < kLoops; lp++)
+                for (int s = 0; s < aloop::kVolumeEffects; s++) effects->set(lp, s, scene == "shaping" ? 0.2f + 0.6f * (float)((p / 8 + 7 * lp + 13 * s) % 64) / 64.0f : 0.3f);
+#endif
         for (int lp = 0; lp < kLoops; lp++) {
             const double len = beats[lp % 10] * kBeat;
             if (b == 4 + lp % 5) { set(lp, "play", 1.0); set(lp, "latencybias", 100 + 13 * lp); set(lp, "finishreq", 0.0); set(lp, "rec", 1.0); }

@@ -12,6 +12,8 @@
     "cut/controls": 17113.4,
     "cut/idle": 2590.0,
     "loops/busy": 79331.7,
+    "loops/shaped": 137771.4,
+    "loops/shaping": 145754.1,
     "loops/shuffle": 68031.8,
     "loops/steady": 63736.4,
     "loops/top": 71179.6,
