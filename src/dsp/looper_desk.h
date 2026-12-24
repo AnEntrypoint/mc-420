@@ -3,6 +3,7 @@
 
 #include "loop_engine.h"
 #include "sample_pool.h"
+#include "flight_heard.h"
 #include "../control/looper_commands.h"
 
 #include <algorithm>
@@ -123,6 +124,7 @@ private:
         const bool every = c.looper == LooperCommand::kEveryLooper;
         if (!every && (c.looper < 0 || c.looper >= kLoopers)) return;
         const int lp = c.looper;
+        heardInFlight().note(commandRecord(flightFrame().load(std::memory_order_relaxed), FlightKind::CommandTaken, (int)c.kind, c.looper, c.target));
         switch (c.kind) {
         case LooperCommand::Kind::Arm:
             drop(m_kept[lp]);

@@ -313,6 +313,7 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         "\"round_trip_hold\":{\"target_samples\":%s,\"silent_gaps\":%llu,\"gap_frames\":%s,\"dropped_frames\":%llu,"
         "\"last_gap\":{\"audio_samples\":%llu,\"seconds_after_start\":%d,\"delay_before\":%s,\"lowest_queue\":%d,\"longest_interval_us\":%d,\"work_in_it_us\":%d},"
         "\"late_blocks\":{\"over_us\":[%d,%d,%d,%d,%d,%d],\"count\":[%u,%u,%u,%u,%u,%u],\"lowest_queue_of_the_minute\":%d,\"last_seconds_after_start\":%d,\"last_us\":%d}},"
+        "\"longest_block\":{\"us\":%u,\"cpu_us\":%u,\"at_sample\":%llu,\"late_us\":%u,\"minute_us\":%u,\"minute_cpu_us\":%u,\"minute_at_sample\":%llu,\"minute_late_us\":%u,\"over\":%llu,\"blocks\":%llu},"
         "\"resample_fold\":{\"sum\":%s,\"samples\":%llu},"
         "\"resample_chain\":{\"sum\":%s,\"samples\":%llu},"
         "\"sustain_cmd\":%s,\"sustain_gate\":%s,"
@@ -364,6 +365,9 @@ size_t Telemetry::buildStatus(char* json, size_t jsonCapacity) const {
         aloop::LateBlocks::kUpToMicros[0], aloop::LateBlocks::kUpToMicros[1], aloop::LateBlocks::kUpToMicros[2], aloop::LateBlocks::kUpToMicros[3], aloop::LateBlocks::kUpToMicros[4], aloop::LateBlocks::kUpToMicros[5],
         t.lateBlocks.longerThan[0], t.lateBlocks.longerThan[1], t.lateBlocks.longerThan[2], t.lateBlocks.longerThan[3], t.lateBlocks.longerThan[4], t.lateBlocks.longerThan[5],
         t.lateBlocks.lowestQueueOfTheMinute, t.lateBlocks.lastSeconds, t.lateBlocks.lastMicros,
+        t.longestBlocks.sinceStart.workMicros, t.longestBlocks.sinceStart.cpuMicros, (unsigned long long)t.longestBlocks.sinceStart.frame, t.longestBlocks.latestStartMicros,
+        t.longestBlocks.lastMinute.workMicros, t.longestBlocks.lastMinute.cpuMicros, (unsigned long long)t.longestBlocks.lastMinute.frame, t.longestBlocks.latestStartLastMinute,
+        (unsigned long long)t.longestBlocks.ranOver, (unsigned long long)t.longestBlocks.blocks,
         decimals.fixed(t.resampleFoldSum, 1), (unsigned long long)t.resampleFoldSamples,
         decimals.fixed(t.resampleChainSum, 1), (unsigned long long)t.resampleChainSamples,
         decimals.fixed(t.sustainCmd, 2), decimals.fixed(t.sustainGate, 2),

@@ -116,6 +116,8 @@ private:
     static constexpr double kGraphWindowSeconds = 3.0;
     struct TimedEvent { int offset; Event event; };
     struct QueueEnds { uint32_t untimed; uint32_t timed; };
+    void sayTaken(QueueEnds ends);
+    QueueEnds m_saidTaken{ 0, 0 };
     struct Job { QueueEnds ends; uint32_t startsAtLeast; int64_t dueNs; };
     bool push(const Event& e);
     void sendPatchDial(int n, float v01);

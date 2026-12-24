@@ -755,6 +755,13 @@ fi
   aloop_check("The no-Surge stub still compiles against the header" "g++ -std=c++17 -Wall -Wextra -Werror -c -I src -o \"$T/surge_synth_stub.o\" src/dsp/surge_synth_stub.cpp")
 
   aloop_area(telemetry)
+  aloop_cxx(block_flight "-std=c++17 -O2 -Wall -Wextra -Werror -I src test/block-flight/test.cpp")
+  aloop_check("Every block's work, processor time and late start stand in the flight record, and the longest of the minute and since the start are the true ones" "\"$<TARGET_FILE:block_flight>\"")
+  aloop_check("A block record with a lost bit, a wrapped stall, a minute that never quietens or a blind sum must fail" [==[
+for fault in lost-bit wraps never-quiet blind-sum; do
+  ! BLOCK_FLIGHT_FAULT=$fault "$<TARGET_FILE:block_flight>" || { echo "planted fault $fault was not caught"; exit 1; }
+done
+]==])
   aloop_check("Recorded status replies, positive control" "node test/status-fields-verify/verify-status-fields.js")
   aloop_check("Positive and negative controls" "node test/status-fields-verify/run-controls.js")
   aloop_cxx(nonfinite_harness "-std=c++17 -Wall -Wextra -Werror test/telemetry-json/nonfinite-harness.cpp")
