@@ -1,0 +1,25 @@
+aloop md5 c927cd2b (b6cc2aaf, build-binary 47423569396) on the 72ba2321 image, Pi 3B+, core 3; midi-ab.sh 15 core3 <flood> with debug_tap_seconds = 45, flood 1 = dial CC every 5 ms into tcp/9401; one 40 s Focusrite capture each
+launched r0 flood=0 md5=c927cd2b0349274a8cadc441453f5e3e
+flood=0 cc_sent=0 pad_messages=0
+t=2446.05 core3 flood=0 tune=none end urb=9 Tx=31593 Rx=0 xruns=3 midi="events":32,"max_input_us":0,"max_led_us":58,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.144,"peak":0.0007,"shed":0,"late":4,"arena_fallbacks":0
+{"file":"r0.raw","onsetS":8.6,"whole":{"seconds":40,"rmsDb":-15.7,"spikes":125,"secondsWithSpikes":"34/41","fullScale":140,"perMinute":187.5},"singleNoteSteady":{"seconds":14,"spikes":56,"perMinute":240,"fullScale":0},"chordSteady":{"seconds":14,"spikes":51,"perMinute":218.6,"fullScale":119}}
+{"captureFile":"r0.raw","captureSpikes":125,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":0,"lateSynthMarks":4,"onsetOffsetsMs":[-4747,-4744,-4738],"microframeSamples":6,"classes":{"timeShiftAfterAloop":95,"insideDisturbedAudio":20,"noShiftExplainsIt":6,"singleGlitch":4},"shiftSamples":{"0":4,"5":2,"6":89,"12":1,"-36":1,"-35":1,"-37":1}}
+launched r1 flood=1 md5=c927cd2b0349274a8cadc441453f5e3e
+flood=1 cc_sent=7357 pad_messages=0
+t=2608.56 core3 flood=1 tune=none end urb=19 Tx=33714 Rx=0 xruns=4 midi="events":7389,"max_input_us":203,"max_led_us":78,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.183,"peak":0.0005,"shed":0,"late":4,"arena_fallbacks":0
+{"file":"r1.raw","onsetS":8.7,"whole":{"seconds":40,"rmsDb":-15.8,"spikes":190,"secondsWithSpikes":"36/41","fullScale":82,"perMinute":285},"singleNoteSteady":{"seconds":14,"spikes":58,"perMinute":248.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":95,"perMinute":407.1,"fullScale":73}}
+{"captureFile":"r1.raw","captureSpikes":190,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":1,"lateSynthMarks":4,"onsetOffsetsMs":[-4750,-4752,-4757],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear":1,"timeShiftAfterAloop":109,"insideDisturbedAudio":63,"noShiftExplainsIt":13,"singleGlitch":4},"shiftSamples":{"0":4,"6":94,"-24":6,"-30":2,"-12":2,"-29":2,"-35":1,"-36":1,"-18":1}}
+launched r2 flood=0 md5=c927cd2b0349274a8cadc441453f5e3e
+flood=0 cc_sent=0 pad_messages=0
+t=2778.45 core3 flood=0 tune=none end urb=22 Tx=35925 Rx=0 xruns=3 midi="events":32,"max_input_us":0,"max_led_us":49,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.154,"peak":0.0004,"shed":0,"late":4,"arena_fallbacks":0
+{"file":"r2.raw","onsetS":8.7,"whole":{"seconds":40,"rmsDb":-15.8,"spikes":105,"secondsWithSpikes":"34/41","fullScale":65,"perMinute":157.5},"singleNoteSteady":{"seconds":14,"spikes":41,"perMinute":175.7,"fullScale":0},"chordSteady":{"seconds":14,"spikes":51,"perMinute":218.6,"fullScale":49}}
+{"captureFile":"r2.raw","captureSpikes":105,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":1,"lateSynthMarks":4,"onsetOffsetsMs":[-4836,-4830,-4828],"microframeSamples":6,"classes":{"timeShiftAfterAloop+xrunMarkNear":1,"timeShiftAfterAloop":88,"insideDisturbedAudio":7,"singleGlitch":5,"noShiftExplainsIt":4},"shiftSamples":{"0":5,"6":87,"-48":1,"-24":1}}
+launched r3 flood=1 md5=c927cd2b0349274a8cadc441453f5e3e
+flood=1 cc_sent=7358 pad_messages=0
+t=2940.70 core3 flood=1 tune=none end urb=32 Tx=38040 Rx=0 xruns=5 midi="events":7390,"max_input_us":234,"max_led_us":72,"led_deferred":0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.168,"peak":0.0003,"shed":0,"late":10,"arena_fallbacks":0
+{"file":"r3.raw","onsetS":9,"whole":{"seconds":40,"rmsDb":-15.7,"spikes":225,"secondsWithSpikes":"35/41","fullScale":121,"perMinute":337.5},"singleNoteSteady":{"seconds":14,"spikes":66,"perMinute":282.9,"fullScale":0},"chordSteady":{"seconds":14,"spikes":119,"perMinute":510,"fullScale":110}}
+{"captureFile":"r3.raw","captureSpikes":225,"examinedEvery":1,"digitalSpikesInTap":0,"xrunMarks":2,"lateSynthMarks":10,"onsetOffsetsMs":[-5087,-5090,-5090],"microframeSamples":6,"classes":{"timeShiftAfterAloop":131,"insideDisturbedAudio":57,"noShiftExplainsIt":31,"singleGlitch":4,"insideDisturbedAudio+xrunMarkNear":2},"shiftSamples":{"0":4,"4":1,"5":1,"6":112,"12":1,"-24":6,"-30":4,"-36":2,"-26":1,"-23":1,"-31":1,"-2
+== MIDI input thread (SCHED_FIFO 40) over 14 s, /proc/<pid>/task/<tid>/stat and schedstat; flood 4 = one unbound CC every 5 ms
+flood=0 over 14 s: utime=15 stime=5 ticks, cpu=202 ms, wakes=871
+flood=4 over 14 s: utime=31 stime=25 ticks, cpu=566 ms, wakes=4585
+flood=0 over 14 s: utime=16 stime=5 ticks, cpu=207 ms, wakes=876

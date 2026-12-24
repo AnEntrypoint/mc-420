@@ -1,0 +1,46 @@
+#!/bin/sh
+set -u
+unset GIT_INDEX_FILE
+[ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || exit 0
+TRIES=${ALOOP_PUSH_TRIES:-5}
+PAUSE=${ALOOP_PUSH_PAUSE:-3}
+TIP=$(git rev-parse HEAD)
+SHORT=$(git rev-parse --short "$TIP")
+THEIRS=refs/post-commit/$$
+trap 'git update-ref -d "$THEIRS"' EXIT
+say() { echo "post-commit: $*" >&2; }
+fetch_main() { timeout 60 git fetch -q --refmap= --no-write-fetch-head origin "+refs/heads/main:$THEIRS"; }
+push_main() { timeout 120 git push -q --no-verify origin "$1:refs/heads/main"; }
+
+candidate=$TIP
+try=0
+while [ "$try" -lt "$TRIES" ]; do
+  try=$((try + 1))
+  if why=$(push_main "$candidate" 2>&1); then
+    [ "$candidate" = "$TIP" ] || say "$SHORT is on origin/main, joined with commits this checkout lacks by merge $(git rev-parse --short "$candidate"). No file here changed. To take them in: git fetch origin && git merge --ff-only origin/main"
+    exit 0
+  fi
+  if ! unreachable=$(fetch_main 2>&1); then
+    why=$unreachable
+    sleep "$PAUSE"
+    continue
+  fi
+  if git merge-base --is-ancestor "$TIP" "$THEIRS"; then exit 0; fi
+  if git merge-base --is-ancestor "$THEIRS" "$TIP"; then
+    candidate=$TIP
+    sleep "$PAUSE"
+    continue
+  fi
+  merged=$(git merge-tree --write-tree --name-only --no-messages "$THEIRS" "$TIP" 2>&1)
+  code=$?
+  if [ "$code" -eq 1 ]; then
+    say "NOT PUSHED: $SHORT and origin/main change the same lines in: $(echo "$merged" | sed 1d | sort -u | tr '\n' ' ')"
+    say "$SHORT stays in this checkout only, and no file or index entry was touched. The next commit tries again; it needs a commit here that agrees with origin/main in those files."
+    exit 0
+  fi
+  if [ "$code" -ne 0 ]; then why=$merged; break; fi
+  candidate=$(git commit-tree "$merged" -p "$THEIRS" -p "$TIP" -m "Merge the shared checkout's main at $SHORT") || { why="the merge commit could not be written"; break; }
+done
+say "NOT PUSHED: $SHORT stays in this checkout only after $try tries, and no file or index entry was touched: $(echo "$why" | tail -n 1)"
+say "The next commit pushes it too, or run: git push origin main"
+exit 0

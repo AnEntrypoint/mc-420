@@ -1,0 +1,337 @@
+--- a/libs/sst/sst-effects/include/sst/effects/Reverb2.h
++++ b/libs/sst/sst-effects/include/sst/effects/Reverb2.h
+@@ -78,7 +78,9 @@
+       public:
+         allpass();
+         float process(float x, float coeff);
++        void processRun(float *__restrict x, const float *__restrict coeff, int n);
+         void setLen(int len);
++        int length() const { return _len; }
+ 
+       private:
+         int _len;
+@@ -92,7 +94,11 @@
+         delay();
+         float process(float x, int tap1, float &tap_out1, int tap2, float &tap_out2,
+                       int modulation);
++        void readRun(float *__restrict out, const int *__restrict modulation, int n) const;
++        void addTap(float *__restrict out, int tap, float gain, int n) const;
++        void writeRun(const float *__restrict in, int n);
+         void setLen(int len);
++        int length() const { return _len; }
+ 
+       private:
+         int _len;
+@@ -129,7 +135,6 @@
+         float process_lowpass(float x, float c0);
+         float process_highpass(float x, float c0);
+ 
+-      private:
+         float a0;
+     };
+ 
+@@ -204,6 +209,9 @@
+     void update_rtime();
+     void setvars(bool);
+     void calc_size(float);
++    bool everyLoopOutlastsABlock(int shortestTap) const;
++    void loopBySample(const float *dataL, const float *dataR, float *wetL, float *wetR, int pdt);
++    void loopByBlock(const float *dataL, const float *dataR, float *wetL, float *wetR, int pdt);
+ 
+     int ringout_time;
+     allpass _input_allpass[NUM_INPUT_ALLPASSES];
+@@ -283,6 +291,32 @@
+     return result;
+ }
+ 
++template <typename FXConfig>
++void Reverb2<FXConfig>::allpass::processRun(float *__restrict x, const float *__restrict coeff,
++                                            int n)
++{
++    int done = 0;
++    while (done < n)
++    {
++        int at = _k + 1;
++        if (at >= _len)
++            at = 0;
++        const int run = std::min(n - done, std::max(1, _len - at));
++        float *__restrict line = _data + at;
++        float *__restrict io = x + done;
++        const float *__restrict c = coeff + done;
++        for (int i = 0; i < run; ++i)
++        {
++            const float delayed = line[i];
++            const float delay_in = io[i] - c[i] * delayed;
++            io[i] = delayed + c[i] * delay_in;
++            line[i] = delay_in;
++        }
++        _k = at + run - 1;
++        done += run;
++    }
++}
++
+ template <typename FXConfig> Reverb2<FXConfig>::delay::delay()
+ {
+     _k = 0;
+@@ -318,6 +352,52 @@
+     return result;
+ }
+ 
++template <typename FXConfig>
++void Reverb2<FXConfig>::delay::readRun(float *__restrict out, const int *__restrict modulation,
++                                       int n) const
++{
++    const float multiplier = 1.f / (float)(DELAY_SUBSAMPLE_RANGE);
++    for (int i = 0; i < n; ++i)
++    {
++        const int at = _k + 1 + i - _len + (modulation[i] >> DELAY_SUBSAMPLE_BITS);
++        const int frac1 = modulation[i] & (DELAY_SUBSAMPLE_RANGE - 1);
++        const int frac2 = DELAY_SUBSAMPLE_RANGE - frac1;
++        const float d1 = _data[(at + 1) & DELAY_LEN_MASK];
++        const float d2 = _data[at & DELAY_LEN_MASK];
++        out[i] = (d1 * (float)frac1 + d2 * (float)frac2) * multiplier;
++    }
++}
++
++template <typename FXConfig>
++void Reverb2<FXConfig>::delay::addTap(float *__restrict out, int tap, float gain, int n) const
++{
++    int done = 0;
++    while (done < n)
++    {
++        const int at = (_k + 1 + done - tap) & DELAY_LEN_MASK;
++        const int run = std::min(n - done, MAX_DELAY_LEN - at);
++        const float *__restrict line = _data + at;
++        float *__restrict o = out + done;
++        for (int i = 0; i < run; ++i)
++            o[i] += line[i] * gain;
++        done += run;
++    }
++}
++
++template <typename FXConfig>
++void Reverb2<FXConfig>::delay::writeRun(const float *__restrict in, int n)
++{
++    int done = 0;
++    while (done < n)
++    {
++        const int at = (_k + 1) & DELAY_LEN_MASK;
++        const int run = std::min(n - done, MAX_DELAY_LEN - at);
++        memcpy(_data + at, in + done, run * sizeof(float));
++        _k = at + run - 1;
++        done += run;
++    }
++}
++
+ template <typename FXConfig> Reverb2<FXConfig>::onepole_filter::onepole_filter() { a0 = 0.f; }
+ 
+ template <typename FXConfig>
+@@ -396,38 +476,138 @@
+     calc_size(1.f);
+ }
+ 
+-template <typename FXConfig> void Reverb2<FXConfig>::processBlock(float *dataL, float *dataR)
++template <typename FXConfig>
++bool Reverb2<FXConfig>::everyLoopOutlastsABlock(int block) const
+ {
+-    float scale = powf(2.f, 1.f * this->floatValue(rev2_room_size));
+-    calc_size(scale);
+-
+-    if (fabs(this->floatValue(rev2_decay_time) - last_decay_time) > 0.001f)
+-        update_rtime();
+-
+-    last_decay_time = this->floatValue(rev2_decay_time);
+-
+-    float wetL alignas(16)[FXConfig::blockSize], wetR alignas(16)[FXConfig::blockSize];
+-
+-    float loop_time_s = 0.5508 * scale;
+-    float decay = powf(db60, loop_time_s / (4.f * (powf(2.f, this->floatValue(rev2_decay_time)))));
++    const int furthestModulation = (int)(this->sampleRate() * 0.001f * 5.f) + 2;
++    bool longer = true;
++    for (const auto &a : _input_allpass)
++        longer = longer && a.length() > block;
++    for (int b = 0; b < NUM_BLOCKS; ++b)
++    {
++        for (const auto &a : _allpass[b])
++            longer = longer && a.length() > block;
++        longer = longer && _delay[b].length() > block + furthestModulation;
++        longer = longer && _tap_timeL[b] > block && _tap_timeR[b] > block;
++    }
++    return longer;
++}
+ 
+-    _decay_multiply.newValue(decay);
+-    _diffusion.newValue(0.7f * this->floatValue(rev2_diffusion));
+-    _buildup.newValue(0.7f * this->floatValue(rev2_buildup));
+-    _hf_damp_coefficent.newValue(0.8 * this->floatValue(rev2_hf_damping));
+-    _lf_damp_coefficent.newValue(0.2 * this->floatValue(rev2_lf_damping));
+-    _modulation.newValue(this->floatValue(rev2_modulation) * this->sampleRate() * 0.001f * 5.f);
++template <typename FXConfig>
++void Reverb2<FXConfig>::loopByBlock(const float *dataL, const float *dataR, float *wetL,
++                                    float *wetR, int pdt)
++{
++    static constexpr int N = FXConfig::blockSize;
++    static_assert(NUM_BLOCKS == 4 && N % 4 == 0);
+ 
+-    this->setWidthTarget(widthS, widthM, rev2_width);
++    const auto transpose = [](SIMD_M128 *v) {
++        const auto lo01 = SIMD_MM(unpacklo_ps)(v[0], v[1]);
++        const auto lo23 = SIMD_MM(unpacklo_ps)(v[2], v[3]);
++        const auto hi01 = SIMD_MM(unpackhi_ps)(v[0], v[1]);
++        const auto hi23 = SIMD_MM(unpackhi_ps)(v[2], v[3]);
++        v[0] = SIMD_MM(movelh_ps)(lo01, lo23);
++        v[1] = SIMD_MM(movehl_ps)(lo23, lo01);
++        v[2] = SIMD_MM(movelh_ps)(hi01, hi23);
++        v[3] = SIMD_MM(movehl_ps)(hi23, hi01);
++    };
+ 
+-    mix.set_target_smoothed(this->floatValue(rev2_mix));
++    float in alignas(16)[N], diffusion alignas(16)[N], buildup alignas(16)[N];
++    float decay alignas(16)[N], hdc alignas(16)[N];
++    float lfoR alignas(16)[N], lfoI alignas(16)[N], depth alignas(16)[N];
++    const float ldc = std::clamp(_lf_damp_coefficent.v, 0.01f, 0.99f);
++    for (int k = 0; k < N; ++k)
++    {
++        in[k] = _predelay.process((dataL[k] + dataR[k]) * 0.5f, pdt);
++        diffusion[k] = _diffusion.v;
++        buildup[k] = _buildup.v;
++        decay[k] = _decay_multiply.v;
++        hdc[k] = std::clamp(_hf_damp_coefficent.v, 0.01f, 0.99f);
++        lfoR[k] = _lfo.r;
++        lfoI[k] = _lfo.i;
++        depth[k] = _modulation.v;
++        _decay_multiply.process();
++        _diffusion.process();
++        _buildup.process();
++        _hf_damp_coefficent.process();
++        _lfo.process();
++        _modulation.process();
++    }
++    for (auto &a : _input_allpass)
++        a.processRun(in, diffusion, N);
+ 
+-    _lfo.set_rate(2.0 * M_PI * powf(2, -2.f) / this->sampleRate());
++    float looped alignas(16)[NUM_BLOCKS][N];
++    int modulation alignas(16)[N];
++    for (int b = 0; b < NUM_BLOCKS; ++b)
++    {
++        const float *lfo = (b & 1) ? lfoI : lfoR;
++        const float sign = b < 2 ? 1.f : -1.f;
++        for (int k = 0; k < N; ++k)
++            modulation[k] = (int)(depth[k] * (sign * lfo[k]) * (float)DELAY_SUBSAMPLE_RANGE);
++        _delay[b].readRun(looped[b], modulation, N);
++        for (int k = 0; k < N; ++k)
++            looped[b][k] *= decay[k];
++    }
+ 
+-    int pdt = std::clamp((int)(this->sampleRate() * pow(2.f, this->floatValue(rev2_predelay)) *
+-                               this->temposyncRatioInv(rev2_predelay)),
+-                         1, PREDELAY_BUFFER_SIZE_LIMIT - 1);
++    float x alignas(16)[NUM_BLOCKS][N];
++    x[0][0] = _state + in[0];
++    for (int k = 1; k < N; ++k)
++        x[0][k] = looped[NUM_BLOCKS - 1][k - 1] + in[k];
++    for (int b = 1; b < NUM_BLOCKS; ++b)
++        for (int k = 0; k < N; ++k)
++            x[b][k] = looped[b - 1][k] + in[k];
++    _state = looped[NUM_BLOCKS - 1][N - 1];
++
++    for (int b = 0; b < NUM_BLOCKS; ++b)
++        for (auto &a : _allpass[b])
++            a.processRun(x[b], buildup, N);
++
++    auto low = SIMD_MM(setr_ps)(_hf_damper[0].a0, _hf_damper[1].a0, _hf_damper[2].a0,
++                                _hf_damper[3].a0);
++    auto high = SIMD_MM(setr_ps)(_lf_damper[0].a0, _lf_damper[1].a0, _lf_damper[2].a0,
++                                 _lf_damper[3].a0);
++    const auto one = SIMD_MM(set1_ps)(1.f);
++    const auto lc = SIMD_MM(set1_ps)(ldc);
++    const auto lcRest = SIMD_MM(sub_ps)(one, lc);
++    for (int k = 0; k < N; k += 4)
++    {
++        SIMD_M128 v[4];
++        for (int b = 0; b < 4; ++b)
++            v[b] = SIMD_MM(load_ps)(x[b] + k);
++        transpose(v);
++        for (int j = 0; j < 4; ++j)
++        {
++            const auto hc = SIMD_MM(set1_ps)(hdc[k + j]);
++            low = SIMD_MM(add_ps)(SIMD_MM(mul_ps)(low, hc),
++                                  SIMD_MM(mul_ps)(v[j], SIMD_MM(sub_ps)(one, hc)));
++            high = SIMD_MM(add_ps)(SIMD_MM(mul_ps)(high, lcRest), SIMD_MM(mul_ps)(low, lc));
++            v[j] = SIMD_MM(sub_ps)(low, high);
++        }
++        transpose(v);
++        for (int b = 0; b < 4; ++b)
++            SIMD_MM(store_ps)(x[b] + k, v[b]);
++    }
++    float held alignas(16)[4];
++    SIMD_MM(store_ps)(held, low);
++    for (int b = 0; b < 4; ++b)
++        _hf_damper[b].a0 = held[b];
++    SIMD_MM(store_ps)(held, high);
++    for (int b = 0; b < 4; ++b)
++        _lf_damper[b].a0 = held[b];
++
++    memset(wetL, 0, N * sizeof(float));
++    memset(wetR, 0, N * sizeof(float));
++    for (int b = 0; b < NUM_BLOCKS; ++b)
++    {
++        _delay[b].addTap(wetL, _tap_timeL[b], _tap_gainL[b], N);
++        _delay[b].addTap(wetR, _tap_timeR[b], _tap_gainR[b], N);
++        _delay[b].writeRun(x[b], N);
++    }
++}
+ 
++template <typename FXConfig>
++void Reverb2<FXConfig>::loopBySample(const float *dataL, const float *dataR, float *wetL,
++                                     float *wetR, int pdt)
++{
+     for (int k = 0; k < FXConfig::blockSize; k++)
+     {
+         float in = (dataL[k] + dataR[k]) * 0.5f;
+@@ -482,6 +662,44 @@
+         _lfo.process();
+         _modulation.process();
+     }
++}
++
++template <typename FXConfig> void Reverb2<FXConfig>::processBlock(float *dataL, float *dataR)
++{
++    float scale = powf(2.f, 1.f * this->floatValue(rev2_room_size));
++    calc_size(scale);
++
++    if (fabs(this->floatValue(rev2_decay_time) - last_decay_time) > 0.001f)
++        update_rtime();
++
++    last_decay_time = this->floatValue(rev2_decay_time);
++
++    float wetL alignas(16)[FXConfig::blockSize], wetR alignas(16)[FXConfig::blockSize];
++
++    float loop_time_s = 0.5508 * scale;
++    float decay = powf(db60, loop_time_s / (4.f * (powf(2.f, this->floatValue(rev2_decay_time)))));
++
++    _decay_multiply.newValue(decay);
++    _diffusion.newValue(0.7f * this->floatValue(rev2_diffusion));
++    _buildup.newValue(0.7f * this->floatValue(rev2_buildup));
++    _hf_damp_coefficent.newValue(0.8 * this->floatValue(rev2_hf_damping));
++    _lf_damp_coefficent.newValue(0.2 * this->floatValue(rev2_lf_damping));
++    _modulation.newValue(this->floatValue(rev2_modulation) * this->sampleRate() * 0.001f * 5.f);
++
++    this->setWidthTarget(widthS, widthM, rev2_width);
++
++    mix.set_target_smoothed(this->floatValue(rev2_mix));
++
++    _lfo.set_rate(2.0 * M_PI * powf(2, -2.f) / this->sampleRate());
++
++    int pdt = std::clamp((int)(this->sampleRate() * pow(2.f, this->floatValue(rev2_predelay)) *
++                               this->temposyncRatioInv(rev2_predelay)),
++                         1, PREDELAY_BUFFER_SIZE_LIMIT - 1);
++
++    if (everyLoopOutlastsABlock(FXConfig::blockSize))
++        loopByBlock(dataL, dataR, wetL, wetR, pdt);
++    else
++        loopBySample(dataL, dataR, wetL, wetR, pdt);
+ 
+     // scale width
+     this->applyWidth(wetL, wetR, widthS, widthM);

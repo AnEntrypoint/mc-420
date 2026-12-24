@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofs | MC-420</title>
+<style>
+  :root { color-scheme: light dark; --ink: #16181a; --soft: #5b6167; --paper: #fbfbf9; --line: #d9dbd8; --wrong: #c62f24; --unknown: #a86b00; --off: #7a7f85; --proven: #1f7a45; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #eceae2; --soft: #a3a69c; --paper: #0f110e; --line: #2c3029; --wrong: #ff6b5e; --unknown: #f0b13a; --off: #8b8f86; --proven: #4fc985; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
+  main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
+  a { color: inherit; }
+  h1 { font-size: 1.1rem; margin: 0 0 12px; }
+  #note { margin: 0 0 12px; }
+  .verdict { font-size: clamp(1.8rem, 6vw, 3rem); line-height: 1.1; font-weight: 750; margin: 0 0 8px; }
+  .facts { color: var(--soft); margin: 0 0 4px; font-size: .9rem; }
+  .facts code { font-size: .85em; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 10px; position: sticky; top: 0; background: var(--paper); padding: 8px 0; }
+  .tools button, .tools input { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 44px; }
+  .tools input { flex: 1 1 180px; min-width: 0; }
+  .tools button[aria-pressed=true] { border-color: currentColor; font-weight: 700; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows > li { border-top: 1px solid var(--line); }
+  summary { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 11px 0; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .state { font-weight: 700; }
+  .group { color: var(--soft); }
+  .why { grid-column: 2 / -1; color: var(--soft); font-size: .9rem; }
+  .trail { display: flex; gap: 2px; align-self: center; }
+  .trail i { width: 5px; height: 16px; background: currentColor; }
+  .trail .absent { opacity: .15; }
+  .trail .unknown, .trail .off { height: 8px; align-self: center; }
+  .wrong { color: var(--wrong); } .unknown { color: var(--unknown); } .off { color: var(--off); } .proven { color: var(--proven); }
+  .checks { margin: 0 0 14px 6.2rem; padding: 0 0 0 12px; font-size: .9rem; }
+  .checks li { margin: 4px 0; }
+  @media (max-width: 560px) { summary { grid-template-columns: 1fr auto; } .name, .why { grid-column: 1 / -1; } .checks { margin-left: 0; } .trail { grid-row: 1; grid-column: 2; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">MC-420: every function and its proof</h1>
+<p id="note" hidden></p>
+<p class="verdict" id="verdict">Reading the proof sheet</p>
+<div id="facts"></div>
+<div class="tools" id="tools" hidden></div>
+<ul class="rows" id="rows"></ul>
+</main>
+<script type="module">
+import { countsOf, emptyHistory, faultsOf, mayBeGiven, rowsOf, STATE_OF } from './sheet.mjs';
+
+const WORD = { wrong: 'Wrong', unknown: 'Not known', off: 'Off', proven: 'Proven', absent: 'Absent' }, SHOWN_RUNS = 30;
+const at = (id) => document.getElementById(id);
+function el(tag, className, ...children) { const node = document.createElement(tag); if (className) node.className = className; node.append(...children); return node; }
+const day = (time) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const link = (url, text) => { const a = el('a', '', text); if (/^https:\/\//.test(url)) a.href = url; return a; };
+async function read(name, otherwise) {
+  const reply = await fetch(name, { cache: 'no-cache' });
+  if (reply.status === 404) return otherwise;
+  if (!reply.ok) throw new Error(name + ' answers ' + reply.status);
+  return reply.json();
+}
+
+function checkLine(c) {
+  const how = c.result === 'failed' ? 'wrong' : c.result === 'passed' && c.fault === 'caught' ? 'proven' : 'unknown';
+  const fault = { caught: 'its planted fault turned it red', missed: 'its planted fault went unseen', none: 'no planted fault yet' }[c.fault];
+  return el('li', '', el('span', how, c.result), ' ' + c.name + ', ' + fault + (c.at ? ', ' + day(c.at) : ''));
+}
+function line(row) {
+  const trail = el('span', 'trail', ...[...row.trail].slice(-SHOWN_RUNS).map((letter) => el('i', STATE_OF[letter])));
+  trail.setAttribute('role', 'img');
+  trail.setAttribute('aria-label', 'Last runs: ' + [...row.trail].slice(-SHOWN_RUNS).map((letter) => WORD[STATE_OF[letter]]).join(', '));
+  const why = [row.broke && 'was proven before', row.why, row.lastRun ? 'last run ' + day(row.lastRun) : 'never run'].filter(Boolean).join(' · ');
+  const checks = row.checks.length ? row.checks.map(checkLine) : [el('li', '', 'No check covers this yet.')];
+  return el('li', '', el('details', '', el('summary', '', el('span', 'state ' + row.state, WORD[row.state]), el('span', 'name', el('span', 'group', row.group ? row.group + ' ' : ''), row.name), trail, el('span', 'why', why)), el('ul', 'checks', ...checks)));
+}
+
+function show(sheet, history) {
+  const rows = rowsOf(sheet, history), counts = countsOf(rows), given = mayBeGiven(rows);
+  at('title').textContent = sheet.instrument + ': every function and its proof';
+  document.title = 'Proofs | ' + sheet.instrument;
+  at('note').textContent = sheet.note ?? '';
+  at('note').hidden = !sheet.note;
+  at('verdict').textContent = given ? 'Every function that is on is proven' : [counts.wrong && counts.wrong + ' wrong', counts.unknown && counts.unknown + ' not known'].filter(Boolean).join(', ');
+  at('verdict').classList.add(given ? 'proven' : counts.wrong ? 'wrong' : 'unknown');
+  at('facts').append(el('p', 'facts', 'Checked ' + day(sheet.made) + ' at ', el('code', '', sheet.commit.slice(0, 8)), ', ', link(sheet.run, 'the run')), ...(sheet.packages ?? []).map((p) => el('p', 'facts', p.name + ' ', el('code', '', p.sha256))));
+  let only = '', words = '';
+  const search = el('input'), buttons = ['wrong', 'unknown', 'off', 'proven'].filter((s) => counts[s]).map((s) => { const b = el('button', s, WORD[s] + ' ' + counts[s]); b.type = 'button'; b.onclick = () => { only = only === s ? '' : s; draw(); }; b.dataset.state = s; return b; });
+  search.type = 'search'; search.placeholder = 'Find a function'; search.setAttribute('aria-label', 'Find a function');
+  search.oninput = () => { words = search.value.trim().toLowerCase(); draw(); };
+  at('tools').append(...buttons, search);
+  at('tools').hidden = false;
+  function draw() {
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.state === only));
+    const seen = rows.filter((r) => (!only || r.state === only) && (!words || (r.group + ' ' + r.name).toLowerCase().includes(words)));
+    at('rows').replaceChildren(...(seen.length ? seen.map(line) : [el('li', '', 'Nothing matches.')]));
+  }
+  draw();
+}
+
+try {
+  const [sheet, history] = await Promise.all([read('proofs.json', null), read('history.json', emptyHistory())]);
+  if (sheet && faultsOf(sheet).length) throw new Error('The sheet itself is damaged: ' + faultsOf(sheet).slice(0, 3).join('; '));
+  if (sheet) show(sheet, history); else { at('verdict').textContent = 'No proof sheet yet'; at('facts').append(el('p', 'facts', 'Nothing is known about any function until the first run writes one.')); }
+} catch (problem) { at('verdict').textContent = 'The proof sheet could not be read'; at('verdict').classList.add('wrong'); at('facts').append(el('p', 'facts', String(problem.message ?? problem))); }
+</script>
+</body>
+</html>

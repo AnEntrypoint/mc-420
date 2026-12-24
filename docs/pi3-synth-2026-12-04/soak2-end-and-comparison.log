@@ -1,0 +1,26 @@
+captured 2026-12-04T07:51:34.107Z
+t=4640.26 start xruns=2 busy=0,16,0,0 synth="ready":true,"engaged":false,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=48934841 temp=65528
+t=4645.09 engaged xruns=2 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=48985557 temp=65528
+t=4648.19 note1 xruns=462 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.335,"peak":0.0689,"shed":0,"late":0,"arena_fallbacks":0 play=0 gaps=0 irq=49017209 temp=66066
+t=4659.54 loop0 xruns=1099 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":9,"arena_fallbacks":0 play=1 gaps=0 irq=49135719 temp=65528
+t=4669.85 loop1 xruns=1408 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":14,"arena_fallbacks":0 play=3 gaps=0 irq=49246151 temp=65528
+t=4680.17 loop2 xruns=1408 busy=0,21,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":22,"arena_fallbacks":0 play=7 gaps=0 irq=49355370 temp=65528
+t=5003.39 c1 xruns=1970 busy=0,42,0,0 v=1 cap=4 load=0.376 shed=4 late=483 temp=67680
+t=5033.50 c4 xruns=2036 busy=0,40,0,0 v=3 cap=3 load=0.526 shed=5 late=531 temp=67680
+t=5053.64 c8 xruns=2036 busy=0,40,0,0 v=2 cap=2 load=0.367 shed=6 late=541 temp=67680
+t=5063.98 dials xruns=2036 busy=0,35,0,0 v=2 cap=2 load=0.412 shed=6 late=546 temp=67680
+t=5072.62 sdials xruns=2036 busy=0,40,0,0 v=2 cap=2 load=0.443 shed=6 late=559 temp=68756
+t=5101.77 c1 xruns=2036 busy=0,36,0,0 v=1 cap=4 load=0.355 shed=6 late=563 temp=67680
+t=5131.91 c4 xruns=2036 busy=0,41,0,0 v=3 cap=3 load=0.474 shed=7 late=608 temp=67680
+t=5152.04 c8 xruns=2036 busy=0,34,0,0 v=2 cap=2 load=0.353 shed=8 late=623 temp=68756
+t=5162.35 dials xruns=2036 busy=0,38,0,0 v=2 cap=2 load=0.438 shed=8 late=627 temp=67680
+t=5170.97 sdials xruns=2036 busy=0,35,0,0 v=2 cap=2 load=0.436 shed=8 late=636 temp=67680
+t=5200.13 c1 xruns=2036 busy=0,35,0,0 v=1 cap=4 load=0.329 shed=8 late=641 temp=66604
+t=5230.25 c4 xruns=2036 busy=0,38,0,0 v=3 cap=3 load=0.500 shed=9 late=749 temp=68218
+t=5250.38 c8 xruns=2036 busy=0,40,0,0 v=2 cap=2 load=0.369 shed=10 late=765 temp=67680
+t=5260.71 dials xruns=2036 busy=0,36,0,0 v=2 cap=2 load=0.409 shed=10 late=775 temp=67680
+t=5269.34 sdials xruns=2036 busy=0,38,0,0 v=2 cap=2 load=0.464 shed=10 late=786 temp=68756
+t=5298.50 c1 xruns=2036 busy=0,42,0,0 v=1 cap=4 load=0.381 shed=10 late=789 temp=67680
+t=5328.65 c4 xruns=2159 busy=0,36,0,0 v=3 cap=3 load=0.478 shed=11 late=835 temp=68218
+t=5348.78 c8 xruns=2159 busy=0,38,0,0 v=2 cap=2 load=0.464 shed=12 late=847 temp=68756
+t=5359.11 dials xruns=2519 busy=0,35,0,0 v=2 cap=2 load=0.409 shed=12 

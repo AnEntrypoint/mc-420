@@ -1,0 +1,156 @@
+bc46cb2175d394bb469af3cd64535729  /opt/aloop/aloop
+46
+# synth_core = 3
+aloop.conf.keep
+cpu-ladder.sh
+h-core3.log
+i.a
+i.b
+inittab.keep
+ladder.log
+m-core3-0.log
+m-core3-1.log
+m-inline-0.log
+m-inline-1.log
+mf
+midi-ab.sh
+midi-player
+retune
+s-0.log
+s-1-inline-0-none.log
+s-1-inline-1-both40.log
+s-1-inline-4-none.log
+s-1-restart-0.log
+s-2-core3-0-both40.log
+s-2-inline-0.log
+s-2-inline-1-none.log
+s-2-inline-1-prio40.log
+s-3-core3-0-none.log
+s-3-core3-1-both40.log
+s-3-inline-1-core2.log
+s-3-inline-restart-0.log
+s-4-core3-0.log
+s-4-core3-1-none.log
+s-4-inline-1-none.log
+s-5-inline-0-both40.log
+s-5-restart-0.log
+s-6-inline-1.log
+s-7-inline-2.log
+s-8-core3-1.log
+s-9-core3-2.log
+s-g.log
+s.a
+s.b
+short-core3.log
+short-inline.log
+smoke.log
+spikes-ab.log
+stat.a
+stat.b
+synth-notes.sh
+uptime = 16916.48
+kernel = 6.12.119-aloop-rt+ #1 SMP PREEMPT_RT Wed Dec  2 11:13:59 UTC 2026
+realtime = absent
+cmdline = coherent_pool=1M 8250.nr_uarts=1 snd_bcm2835.enable_headphones=0 cgroup_disable=memory bcm2708_fb.fbwidth=656 bcm2708_fb.fbheight=416 bcm2708_fb.fbswap=1 vc_mem.mem_base=0x3ec00000 vc_mem.mem_size=0x40000000  modules=loop,squashfs,sd-mod,usb-storage quiet console=tty1 isolcpus=domain,managed_irq,1,3 nohz_full=1,3 rcu_nocbs=1,3 rcu_nocb_poll threadirqs quiet loglevel=3
+isolated = 1,3
+nohz_full = 1,3
+present = 0-3
+nproc = 2
+getconf_conf = 2
+rt_runtime = 950000/1000000
+cpu0 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu1 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu2 governor = performance cur=1400000 max=1400000 idle_states=0
+cpu3 governor = performance cur=1400000 max=1400000 idle_states=0
+lowlatency = Y
+modprobe_conf = options snd-usb-audio lowlatency=1
+snd_params = autoclock delayed_register device_setup enable id ignore_ctl_error implicit_fb index lowlatency pid quirk_alias quirk_flags skip_validation use_vmalloc vid 
+throttled = absent
+temp = 62838
+hwmon = cpu_thermal ; rpi_volt 0; 
+== irq affinity
+irq 104 affinity=f effective=0 mmc1 
+irq 181 affinity=f effective=0 kvm guest vtimer 
+irq 183 affinity=f effective=0 arm-pmu 
+irq 2 affinity=f effective=0 3f00b880.mailbox 
+irq 3 affinity=f effective=0 VCHIQ doorbell 
+irq 51 affinity=f effective=0 3f980000.usb dwc2_hsotg:usb1 
+irq 58 affinity=f effective=0 bcm2708_fb DMA 
+irq 60 affinity=f effective=0 DMA IRQ 
+irq 62 affinity=f effective=0 DMA IRQ 
+irq 95 affinity=f effective=0 3f804000.i2c 
+irq 98 affinity=f effective=0 mmc0 
+default_affinity = f
+== interrupts delta over 5 s
+2: cpu0=1 cpu1=0 cpu2=0 cpu3=2  ARMCTRL-level 1 Edge 3f00b880.mailbox
+51: cpu0=13070 cpu1=13069 cpu2=13079 cpu3=13081  ARMCTRL-level 41 Edge 3f980000.usb, dwc2_hsotg:usb1
+60: cpu0=0 cpu1=1 cpu2=1 cpu3=0  ARMCTRL-level 50 Edge DMA IRQ
+95: cpu0=4 cpu1=2 cpu2=2 cpu3=0  ARMCTRL-level 85 Edge 3f804000.i2c
+104: cpu0=93 cpu1=96 cpu2=86 cpu3=86  ARMCTRL-level 94 Edge mmc1
+180: cpu0=8914 cpu1=13 cpu2=8606 cpu3=13  bcm2836-timer 1 Edge arch_timer
+IPI0: cpu0=39506 cpu1=3756 cpu2=39608 cpu3=0  Rescheduling interrupts
+IPI1: cpu0=4373 cpu1=0 cpu2=4762 cpu3=0  Function call interrupts
+IPI5: cpu0=2490 cpu1=2486 cpu2=2169 cpu3=13  IRQ work interrupts
+== softirqs delta 5 s
+HI: cpu0=11897 cpu1=0 cpu2=6690 cpu3=0
+TIMER: cpu0=2263 cpu1=13 cpu2=1936 cpu3=13
+NET_TX: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+NET_RX: cpu0=2 cpu1=0 cpu2=20 cpu3=0
+BLOCK: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+IRQ_POLL: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+TASKLET: cpu0=130 cpu1=0 cpu2=145 cpu3=0
+SCHED: cpu0=530 cpu1=0 cpu2=753 cpu3=0
+HRTIMER: cpu0=4329 cpu1=0 cpu2=2970 cpu3=0
+RCU: cpu0=0 cpu1=0 cpu2=0 cpu3=0
+== threads able to run or last run on core 3 (and aloop threads)
+other pid=46 tid=46 comm=cpuhp/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=0
+other pid=47 tid=47 comm=irq_work/3 last_cpu=3 allowed=3 rt=1 policy=1 ticks=0
+other pid=48 tid=48 comm=migration/3 last_cpu=3 allowed=3 rt=99 policy=1 ticks=0
+other pid=49 tid=49 comm=rcuc/3 last_cpu=3 allowed=3 rt=1 policy=1 ticks=76
+other pid=50 tid=50 comm=ksoftirqd/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=22
+other pid=51 tid=51 comm=kworker/3:0 last_cpu=0 allowed=3 rt=0 policy=0 ticks=0
+other pid=52 tid=52 comm=kworker/3:0H last_cpu=0 allowed=3 rt=0 policy=0 ticks=0
+other pid=75 tid=75 comm=backlog_napi/3 last_cpu=3 allowed=3 rt=0 policy=0 ticks=0
+aloop tid=7685 comm=aloop last_cpu=2 allowed=0,2 rt=0 policy=0 ticks=2182
+aloop tid=7694 comm=aloop last_cpu=2 allowed=0,2 rt=40 policy=1 ticks=7751
+aloop tid=7696 comm=aloop last_cpu=1 allowed=1 rt=95 policy=1 ticks=120583
+aloop tid=7698 comm=Link Main last_cpu=2 allowed=2 rt=0 policy=0 ticks=2001
+aloop tid=7699 comm=aloop last_cpu=0 allowed=0,2 rt=41 policy=1 ticks=557
+aloop tid=7700 comm=Link Dispatcher last_cpu=2 allowed=2 rt=0 policy=0 ticks=56
+aloop tid=7701 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=217
+aloop tid=7703 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=3693
+aloop tid=7704 comm=aloop-display last_cpu=2 allowed=2 rt=0 policy=0 ticks=109
+aloop tid=7708 comm=aloop last_cpu=2 allowed=0,2 rt=0 policy=0 ticks=216
+aloop tid=7712 comm=aloop last_cpu=3 allowed=3 rt=95 policy=1 ticks=0
+== log
+[boot] sample pool locked       11203.412 s
+[boot] control ready            11203.443 s
+[boot] instrument open          11203.453 s
+[boot] effects loaded           11203.628 s
+[boot] first audio block        11203.534 s
+[synth] surge engine ready: 32-sample blocks, 4 voices, 48000 Hz
+[synth] engaged, dials on synth
+[synth] released, dials on fx bank
+[synth] engaged, dials on synth
+[boot] process start            11391.270 s
+[aloop] 4 CPU core(s): audio on core 1, user FX on core 3, Link and control on core 2
+[boot] sample pool locked       11391.749 s
+[boot] control ready            11391.756 s
+[boot] instrument open          11391.762 s
+[boot] effects loaded           11391.890 s
+[boot] first audio block        11391.817 s
+[synth] surge engine ready: 32-sample blocks, 4 voices, 48000 Hz
+[synth] engaged, dials on synth
+[aloop] 48000 Hz, 64-sample block, home-FX core 1, user-FX core 3, rtprio 95
+[aloop] ready.
+[aloop] shutting down.
+[boot] process start            11519.883 s
+[aloop] 4 CPU core(s): audio on core 1, user FX on core 3, Link and control on core 2
+[boot] sample pool locked       11520.365 s
+[boot] control ready            11520.372 s
+[boot] instrument open          11520.377 s
+[boot] first audio block        11520.469 s
+[boot] effects loaded           11520.602 s
+[synth] surge engine ready: 32-sample blocks, 4 voices, 48000 Hz
+[synth] rendering on core 3, one 64-sample block ahead
+ssh rc=0

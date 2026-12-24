@@ -1,0 +1,40 @@
+loop/start	Loops	A take starts at the press
+loop/length	Loops	A take gets the nearest length on the grid
+loop/place	Loops	A loop keeps its length and its place
+loop/long	Loops	A take left running closes itself
+loop/mute	Loops	A loop stops and is erased without a click
+loop/undo	Loops	Erase and CLEAR ALL come back in place
+loop/top	Loops	FROM THE TOP
+loop/level	Loops	The level of a loop
+loop/punch	Loops	An effect held at the end of a take is in the take
+loop/moves	Loops	A move repeats with its loop
+loop/sound	Loops	A loop sounds as it was recorded
+tempo/owner	Tempo	The first take sets the tempo
+tempo/speed	Tempo	Half and double speed come back to the grid
+tempo/link	Tempo	Two instruments stay together over Link
+tempo/dropout	Tempo	Link lost and found again
+tempo/metronome	Tempo	The metronome light is on the beat
+tempo/clock	Tempo	A drum machine gets clock, start and stop
+sound/noclick	Sound	No click when an effect starts, changes or stops
+sound/dub	Sound	DUB: delay and reverb
+sound/stations	Sound	BUILD and CLOUD
+sound/drums	Sound	Drums: every hit, repeats, chokes
+sound/synth	Sound	Synth notes land on their sample
+sound/volume-effects	Sound	The eight volume effects
+sound/level	Sound	The level of each input
+sound/pitch	Sound	Keys pitch the input
+keep/save	Keeping	REC saves the performance whole
+keep/crash	Keeping	Loops come back after a power cut
+keep/base	Keeping	Every start gives the same instrument
+keep/usb	Keeping	Recording to the USB drive
+keep/kits	Keeping	The factory kits arrive
+plug/controllers	Plugging in	Every known controller does its jobs
+plug/interface	Plugging in	The right sound interface is chosen
+plug/replug	Plugging in	Pulling and plugging while it plays
+plug/bluetooth	Plugging in	A Bluetooth keyboard
+plug/smk	Plugging in	The SMK-420 on its link
+plug/hanging	Plugging in	A lost controller lets go of what it held
+net/portal	Network	The browser page
+net/lost	Network	A browser whose link is lost lets go
+net/wifi	Network	Wi-Fi goes off and comes back
+net/token	Network	Nobody plays it from the network without the key

@@ -1,0 +1,557 @@
+{
+  "kit": "lofi",
+  "title": "Lo-fi",
+  "tempo_bpm": 82,
+  "key": "D minor",
+  "sample_rate": 48000,
+  "bits": 16,
+  "channels": 1,
+  "base_note": 48,
+  "levels": "baked into each file: kicks and snares peak near -1 dBFS and every other slot sits at a loudness offset from them; gain is the linear playback multiplier the sampler applies",
+  "headroom": {
+    "gain": 0.388,
+    "gain_db": -8.22,
+    "worst_kick_snare_bass_peak": 2.294,
+    "rule": "kick, snare and bass slots struck together at velocity 127 (onsets up to 25 ms apart) sum to at most -1.0 dBFS after gain"
+  },
+  "layout": [
+    {
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "use": "main kick (the cajon bass tone in the percussive kit)"
+    },
+    {
+      "note": 49,
+      "key": "C#3",
+      "role": "cross-stick",
+      "use": "cross-stick, or the kit's click: woodblock or claves"
+    },
+    {
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "use": "main backbeat snare (the cajon slap in the percussive kit)"
+    },
+    {
+      "note": 51,
+      "key": "D#3",
+      "role": "snare-2",
+      "use": "second backbeat voice: handclaps, or a stick snare beside a brush kit"
+    },
+    {
+      "note": 52,
+      "key": "E3",
+      "role": "ghost-snare",
+      "use": "soft snare stroke for ghost notes"
+    },
+    {
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "use": "low tom or low hand drum"
+    },
+    {
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "use": "closed hi-hat (egg shaker in the percussive kit)"
+    },
+    {
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "use": "mid tom or mid hand drum"
+    },
+    {
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "use": "hi-hat foot chick or the shortest hat"
+    },
+    {
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "use": "high tom or high hand drum"
+    },
+    {
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "use": "open hi-hat"
+    },
+    {
+      "note": 59,
+      "key": "B3",
+      "role": "kick-2",
+      "use": "second kick: a longer, rounder or deeper bass drum"
+    },
+    {
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "use": "crash cymbal (gong in the percussive kit)"
+    },
+    {
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "use": "ride cymbal bow (low agogo in the percussive kit)"
+    },
+    {
+      "note": 62,
+      "key": "D4",
+      "role": "rimshot",
+      "use": "rimshot or rim-stroke accent"
+    },
+    {
+      "note": 63,
+      "key": "D#4",
+      "role": "ride-bell",
+      "use": "ride bell (high agogo in the percussive kit)"
+    },
+    {
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "use": "flam, brush sweep or other alternate snare stroke"
+    },
+    {
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "use": "half-open hi-hat or a short scrape"
+    },
+    {
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "use": "shaker or maracas"
+    },
+    {
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "use": "percussion: hand drum, conga or tambourine"
+    },
+    {
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "use": "percussion: tuned log drum, tambourine or snap"
+    },
+    {
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "use": "percussion: clave, cabasa, triangle or another colour"
+    },
+    {
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "use": "bass note on the kit's root (a tuned hang note in the percussive kit)"
+    },
+    {
+      "note": 71,
+      "key": "B4",
+      "role": "bass-2",
+      "use": "bass note on the fifth"
+    },
+    {
+      "note": 72,
+      "key": "C5",
+      "role": "tonal",
+      "use": "one chord voicing or a third tuned note"
+    }
+  ],
+  "slots": {
+    "0": {
+      "file": "00-kick.wav",
+      "note": 48,
+      "key": "C3",
+      "role": "kick",
+      "gain": 0.388,
+      "sound": "24x18 birch kick at medium velocity (close and overhead), warmed",
+      "sources": [
+        "brd-kick-cl-mid",
+        "brd-kick-oh-mid"
+      ],
+      "seconds": 0.5,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -10.5
+    },
+    "1": {
+      "file": "01-cross-stick.wav",
+      "note": 49,
+      "key": "C#3",
+      "role": "cross-stick",
+      "gain": 0.388,
+      "sound": "cross-stick on the 14-inch snare (top and overhead)",
+      "sources": [
+        "brd-sn-sidestick-top-hi",
+        "brd-sn-sidestick-oh-hi"
+      ],
+      "seconds": 0.25,
+      "peak_dbfs": -3.62,
+      "loudness_lufs": -17.0
+    },
+    "2": {
+      "file": "02-snare-brush.wav",
+      "note": 50,
+      "key": "D3",
+      "role": "snare",
+      "gain": 0.388,
+      "sound": "brush slap on a 14x8 wooden snare (top and overhead)",
+      "sources": [
+        "brd-sn-brush-top-max",
+        "brd-sn-brush-oh-max"
+      ],
+      "seconds": 0.461,
+      "peak_dbfs": -1.03,
+      "loudness_lufs": -10.0
+    },
+    "3": {
+      "file": "03-snare-stick.wav",
+      "note": 51,
+      "key": "D#3",
+      "role": "snare-2",
+      "gain": 0.388,
+      "sound": "soft stick hit in the centre of the same snare",
+      "sources": [
+        "brd-sn-center-top-low",
+        "brd-sn-center-oh-low"
+      ],
+      "seconds": 0.474,
+      "peak_dbfs": -1.06,
+      "loudness_lufs": -11.0
+    },
+    "4": {
+      "file": "04-ghost-brush.wav",
+      "note": 52,
+      "key": "E3",
+      "role": "ghost-snare",
+      "gain": 0.388,
+      "sound": "soft brush tap for ghost notes",
+      "sources": [
+        "brd-sn-brush-top-low",
+        "brd-sn-brush-oh-low"
+      ],
+      "seconds": 0.3,
+      "peak_dbfs": -7.63,
+      "loudness_lufs": -21.0
+    },
+    "5": {
+      "file": "05-tom-floor-brush.wav",
+      "note": 53,
+      "key": "F3",
+      "role": "tom-low",
+      "gain": 0.388,
+      "sound": "22-inch tom played with brushes",
+      "sources": [
+        "brd-t22-brush-cl",
+        "brd-t22-brush-oh"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -1.41,
+      "loudness_lufs": -12.0
+    },
+    "6": {
+      "file": "06-hat-closed.wav",
+      "note": 54,
+      "key": "F#3",
+      "role": "hat-closed",
+      "gain": 0.388,
+      "sound": "14-inch hi-hat, tight closed, stick",
+      "sources": [
+        "brd-hh-tc-cl",
+        "brd-hh-tc-oh"
+      ],
+      "seconds": 0.2,
+      "peak_dbfs": -3.78,
+      "loudness_lufs": -20.5
+    },
+    "7": {
+      "file": "07-tom-mid-brush.wav",
+      "note": 55,
+      "key": "G3",
+      "role": "tom-mid",
+      "gain": 0.388,
+      "sound": "15-inch tom played with brushes",
+      "sources": [
+        "brd-t15-brush-cl",
+        "brd-t15-brush-oh"
+      ],
+      "seconds": 0.55,
+      "peak_dbfs": -1.85,
+      "loudness_lufs": -12.0
+    },
+    "8": {
+      "file": "08-hat-pedal.wav",
+      "note": 56,
+      "key": "G#3",
+      "role": "hat-pedal",
+      "gain": 0.388,
+      "sound": "hi-hat foot chick",
+      "sources": [
+        "brd-hh-chik-cl",
+        "brd-hh-chik-oh"
+      ],
+      "seconds": 0.2,
+      "peak_dbfs": -12.7,
+      "loudness_lufs": -22.5
+    },
+    "9": {
+      "file": "09-tom-high-brush.wav",
+      "note": 57,
+      "key": "A3",
+      "role": "tom-high",
+      "gain": 0.388,
+      "sound": "14-inch tom played with brushes",
+      "sources": [
+        "brd-t14-brush-cl",
+        "brd-t14-brush-oh"
+      ],
+      "seconds": 0.5,
+      "peak_dbfs": -1.83,
+      "loudness_lufs": -12.0
+    },
+    "10": {
+      "file": "10-hat-open-brush.wav",
+      "note": 58,
+      "key": "A#3",
+      "role": "hat-open",
+      "gain": 0.388,
+      "sound": "open hi-hat struck with a brush",
+      "sources": [
+        "brd-hh-open_brush-cl-max",
+        "brd-hh-open_brush-oh-max"
+      ],
+      "seconds": 0.9,
+      "peak_dbfs": -8.68,
+      "loudness_lufs": -18.5
+    },
+    "11": {
+      "file": "11-kick-round.wav",
+      "note": 59,
+      "key": "B3",
+      "role": "kick-2",
+      "gain": 0.388,
+      "sound": "second kick, snares off, kick mic, warmed",
+      "sources": [
+        "vd-kickmic-kick"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -2.54,
+      "loudness_lufs": -10.5
+    },
+    "12": {
+      "file": "12-crash-brush.wav",
+      "note": 60,
+      "key": "C4",
+      "role": "crash",
+      "gain": 0.388,
+      "sound": "17-inch crash swept with a brush",
+      "sources": [
+        "brd-crash-brush-cl-max",
+        "brd-crash-brush-oh-max"
+      ],
+      "seconds": 2.0,
+      "peak_dbfs": -7.12,
+      "loudness_lufs": -15.5
+    },
+    "13": {
+      "file": "13-ride.wav",
+      "note": 61,
+      "key": "C#4",
+      "role": "ride",
+      "gain": 0.388,
+      "sound": "22-inch ride bow, stick, medium",
+      "sources": [
+        "brd-ride-cl",
+        "brd-ride-oh"
+      ],
+      "seconds": 2.0,
+      "peak_dbfs": -2.67,
+      "loudness_lufs": -19.5
+    },
+    "14": {
+      "file": "14-rimshot.wav",
+      "note": 62,
+      "key": "D4",
+      "role": "rimshot",
+      "gain": 0.388,
+      "sound": "soft rimshot on the 14-inch snare",
+      "sources": [
+        "brd-sn-rimshot-top-low",
+        "brd-sn-rimshot-oh-low"
+      ],
+      "seconds": 0.45,
+      "peak_dbfs": -1.01,
+      "loudness_lufs": -10.0
+    },
+    "15": {
+      "file": "15-ride-bell.wav",
+      "note": 63,
+      "key": "D#4",
+      "role": "ride-bell",
+      "gain": 0.388,
+      "sound": "22-inch ride bell",
+      "sources": [
+        "brd-ride-bell-cl",
+        "brd-ride-bell-oh"
+      ],
+      "seconds": 1.5,
+      "peak_dbfs": -4.32,
+      "loudness_lufs": -19.5
+    },
+    "16": {
+      "file": "16-brush-sweep.wav",
+      "note": 64,
+      "key": "E4",
+      "role": "snare-3",
+      "gain": 0.388,
+      "sound": "circular brush sweep on the snare, one stroke",
+      "sources": [
+        "brd-sn-stir-oh",
+        "brd-sn-stir-btm"
+      ],
+      "seconds": 0.55,
+      "peak_dbfs": -8.6,
+      "loudness_lufs": -19.0
+    },
+    "17": {
+      "file": "17-hat-half-brush.wav",
+      "note": 65,
+      "key": "F4",
+      "role": "hat-half",
+      "gain": 0.388,
+      "sound": "quarter-open hi-hat with a brush",
+      "sources": [
+        "brd-hh-qo_brush-cl-max",
+        "brd-hh-qo_brush-oh-max"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -9.7,
+      "loudness_lufs": -19.5
+    },
+    "18": {
+      "file": "18-shaker.wav",
+      "note": 66,
+      "key": "F#4",
+      "role": "shaker",
+      "gain": 0.388,
+      "sound": "egg shaker",
+      "sources": [
+        "fp-eggshaker-fast"
+      ],
+      "seconds": 0.244,
+      "peak_dbfs": -5.69,
+      "loudness_lufs": -23.5
+    },
+    "19": {
+      "file": "19-tambourine.wav",
+      "note": 67,
+      "key": "G4",
+      "role": "perc-1",
+      "gain": 0.388,
+      "sound": "tambourine, soft hit",
+      "sources": [
+        "vcsl-tamb1-hit"
+      ],
+      "seconds": 0.6,
+      "peak_dbfs": -10.45,
+      "loudness_lufs": -18.5
+    },
+    "20": {
+      "file": "20-finger-snap.wav",
+      "note": 68,
+      "key": "G#4",
+      "role": "perc-2",
+      "gain": 0.388,
+      "sound": "finger snap in a small room",
+      "sources": [
+        "bp-snap-r-rr1"
+      ],
+      "seconds": 0.563,
+      "peak_dbfs": -1.12,
+      "loudness_lufs": -18.5
+    },
+    "21": {
+      "file": "21-triangle.wav",
+      "note": 69,
+      "key": "A4",
+      "role": "perc-3",
+      "gain": 0.388,
+      "sound": "triangle struck softly, left to ring",
+      "sources": [
+        "vcsl-triangle-p"
+      ],
+      "seconds": 2.0,
+      "peak_dbfs": -15.27,
+      "loudness_lufs": -21.5
+    },
+    "22": {
+      "file": "22-bass-d2.wav",
+      "note": 70,
+      "key": "A#4",
+      "role": "bass-1",
+      "gain": 0.388,
+      "sound": "double bass pizzicato D2 (1958 Otto Rubner), warmed",
+      "sources": [
+        "dsm-d2_fa"
+      ],
+      "pitch": "D2",
+      "seconds": 1.4,
+      "peak_dbfs": -4.65,
+      "loudness_lufs": -12.5
+    },
+    "23": {
+      "file": "23-bass-a2.wav",
+      "note": 71,
+      "key": "B4",
+      "role": "bass-2",
+      "gain": 0.388,
+      "sound": "double bass pizzicato A2, the fifth",
+      "sources": [
+        "dsm-a2_fa"
+      ],
+      "pitch": "A2",
+      "seconds": 1.4,
+      "peak_dbfs": -4.73,
+      "loudness_lufs": -12.5
+    },
+    "24": {
+      "file": "24-chord-dm9.wav",
+      "note": 72,
+      "key": "C5",
+      "role": "tonal",
+      "gain": 0.388,
+      "sound": "Wurlitzer EP200 electric piano at mezzo-piano voiced F3 A3 C4 E4 (rootless D minor 9), each note a real recording tuned to pitch, its sustain continued past the end of the recording by additive resynthesis of its own harmonics at their measured decay rates, softly rolled",
+      "sources": [
+        "wurli-eb3mp",
+        "wurli-ab3mp",
+        "wurli-db4mp",
+        "wurli-gb4mp"
+      ],
+      "seconds": 2.0,
+      "peak_dbfs": -6.52,
+      "loudness_lufs": -15.5
+    }
+  },
+  "keys": {
+    "file": "keys.wav",
+    "root_note": 60,
+    "root_key": "C4",
+    "gain": 0.388,
+    "sound": "Osiris felt piano: a worn Yamaha C2 grand recorded at half-stick with the soft pedal and sustain pedal down, middle C at the louder of its two soft layers, edge and room mics blended, a little presence added",
+    "sources": [
+      "os-uc-sus-b-c3-vl2",
+      "os-uc-sus-c-c3-vl2"
+    ],
+    "seconds": 5.0,
+    "peak_dbfs": -10.36,
+    "loudness_lufs": -18.5
+  }
+}

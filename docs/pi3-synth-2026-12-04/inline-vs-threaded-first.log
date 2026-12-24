@@ -1,0 +1,13 @@
+captured undefined
+t=4235.26 s xruns=82 busy=0,37,0,0 v=3 cap=3 load=0.431 shed=1 late=126 gaps=0 irq=44773295 temp=65528
+t=4250.39 s xruns=82 busy=0,39,0,0 v=3 cap=3 load=0.463 shed=1 late=154 gaps=0 irq=44927665 temp=66066
+t=4265.51 s xruns=82 busy=0,42,0,0 v=3 cap=3 load=0.458 shed=1 late=175 gaps=0 irq=45082047 temp=66066
+t=4280.66 s xruns=82 busy=0,36,0,0 v=3 cap=3 load=0.427 shed=1 late=205 gaps=0 irq=45236741 temp=66066
+t=4295.78 s xruns=82 busy=0,39,0,0 v=3 cap=3 load=0.488 shed=1 late=222 gaps=0 irq=45390615 temp=66066
+t=4310.93 s xruns=82 busy=0,38,0,0 v=3 cap=3 load=0.444 shed=1 late=245 gaps=0 irq=45544896 temp=66066
+t=4326.07 s xruns=82 busy=0,36,0,0 v=3 cap=3 load=0.421 shed=1 late=278 gaps=0 irq=45698848 temp=66604
+t=4341.20 s xruns=82 busy=0,39,0,0 v=3 cap=3 load=0.485 shed=1 late=300 gaps=0 irq=45853770 temp=66604
+t=4356.40 s xruns=535 busy=0,45,0,0 v=3 cap=3 load=0.457 shed=1 late=334 gaps=0 irq=46010105 temp=66604
+        m_peak.store(0.0f, std::memory_order_relaxed);
+        m_peak.store(0.0f, std::memory_order_relaxed);
+    m_peak.store(pk, std::memory_order_relaxed);

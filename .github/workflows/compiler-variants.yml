@@ -1,0 +1,83 @@
+name: compiler-variants
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact-run:
+        description: 'pipeline run whose shipped aloop is counted; the other variants build from its commit'
+        required: true
+      seconds:
+        description: 'length of the counted jam in virtual seconds'
+        default: '20'
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+jobs:
+  count:
+    name: instructions per block, ${{ matrix.variant }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {variant: plain, lto: 'OFF', tune: ''}
+          - {variant: lto, lto: 'ON', tune: ''}
+          - {variant: lto-a53, lto: 'ON', tune: cortex-a53}
+          - {variant: shipped-lto-a53-pgo}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: build/shipped
+          run-id: ${{ inputs.artifact-run }}
+          github-token: ${{ github.token }}
+
+      - name: Sources of the shipped binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHIPPED_RUN: ${{ inputs.artifact-run }}
+        run: |
+          commit=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SHIPPED_RUN" -q .head_sha)
+          git fetch -q --depth 1 origin "$commit"
+          git checkout -q "$commit" -- src tools/surge
+          echo "sources and shipped binary of $commit" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build this variant without a profile
+        if: matrix.lto != ''
+        env:
+          LTO: ${{ matrix.lto }}
+          TUNE: ${{ matrix.tune }}
+        run: |
+          tools/ci-image/run.sh "sh tools/surge/fetch-surge.sh \$PWD/.deps/surge && cmake -S src -B build/variant -G Ninja -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE=\$PWD/.deps/surge -DALOOP_LTO=$LTO -DALOOP_ARM_TUNE=$TUNE -DALOOP_PGO= && cmake --build build/variant --target aloop"
+          cp build/variant/aloop build/shipped/aloop
+
+      - name: Address randomisation off, so every variant plays the same jam
+        run: sudo sysctl -w kernel.randomize_va_space=0
+
+      - name: Count the jam under callgrind
+        env:
+          SECONDS_TO_PLAY: ${{ inputs.seconds }}
+        run: |
+          tools/ci-image/run.sh "sh tools/efficiency/whole-binary.sh build/shipped/aloop build/whole $SECONDS_TO_PLAY" > build/whole.tsv || { cat build/whole.tsv; tail -40 build/whole/jam.txt; exit 1; }
+          { echo "### ${{ matrix.variant }}"; echo; sed 's/^/    /' build/whole.tsv; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whole-binary-${{ matrix.variant }}
+          path: |
+            build/whole.tsv
+            build/whole/jam.txt
+            build/whole/jam/aloop.log
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,104 @@
+declare name "MultiKeyTranspose";
+declare author "aloop";
+declare license "GPLv3";
+declare description "Polyphonic pitch-lock: each held voice's shift is derived from (targetNote - the live-tracked input pitch), continuously re-tracked for the whole sustain whenever the external autocorrelation tracker (fx/extfreqdet/pitchtracker.lv2) is trusted. The lock/attack/glide state machine (smoothedDetNote/heldDetNote/shiftAmount) is unchanged from the prior xpose()-based design -- what changed is the shifter itself: each of the 6 voices now runs its own EngineSoladSnac instance (pitch_poly.dsp/pitch_poly_ffi.h), the same SNAC-tracked splice-based PSOLA engine already proven on the mono free-transpose effect (pitch.dsp), instead of a two-tap delay-line interval shifter whose correctness depended on an externally-computed window matching the true input period. shiftAmount (semitones) converts to a ratio and drives the per-voice engine's own pitch tracking, transient-safe resplicing, and GrainFormant-based real formant preservation directly -- no separate window/crossfade computation or spectral-tilt formant hack needed in this file anymore.";
+
+import("stdfaust.lib");
+import("tanh_rational.lib");
+
+pitchPoly = component("pitch_poly.dsp");
+polyConfidence = ffunction(float dubfx_pitch_confidence_poly(float, float), "pitch_poly_ffi.h", "");
+
+NVOICES = 6;
+
+minTrackHz = 60.0;
+
+normalGlidePole = ba.tau2pole(0.008);
+
+engageReleaseHoldS = 0.06;
+
+lockDelayMs = 80.0;
+lockDelaySamples = lockDelayMs * 0.001 * ma.SR;
+
+confidenceGate = 0.85;
+
+voiceOut(voiceIdx, sig, freqDet, trustedTracker, formant, targetNote, gate) = wet, shiftAmount, heldDetNote
+with {
+    attackEdge = gate > (gate : mem);
+    sinceAttackStep(prev) = ba.if(attackEdge, 0.0, prev + 1.0);
+    sinceAttack = sinceAttackStep ~ _;
+    inLockWarmup = sinceAttack < lockDelaySamples;
+    rawDetNote = ba.hz2midikey(max(20.0, freqDet));
+    lastConvergedNoteStep(prev) = ba.if(inLockWarmup, prev, rawDetNote);
+    lastConvergedNoteRaw = lastConvergedNoteStep ~ _;
+    lastConvergedNote = ba.if(ba.time == 0, targetNote, lastConvergedNoteRaw);
+    smoothPole = ba.tau2pole(0.008);
+    confNow = voiceIdx, engaged : polyConfidence;
+    confOk = confNow >= confidenceGate;
+    trackingAllowed = trustedTracker > 0.5;
+    everTrustedStep(prev) = max(prev, trackingAllowed);
+    everTrusted = everTrustedStep ~ _;
+    smoothedDetNoteStep(prev) = ba.if(attackEdge, lastConvergedNote,
+                                  ba.if(trackingAllowed & confOk,
+                                    prev * smoothPole + rawDetNote * (1.0 - smoothPole),
+                                    prev));
+    smoothedDetNote = smoothedDetNoteStep ~ _;
+    heldDetNoteStep(prev) = ba.if(trackingAllowed, smoothedDetNote,
+                              ba.if(attackEdge & (everTrusted < 0.5), targetNote, prev));
+    heldDetNote = heldDetNoteStep ~ _;
+    shiftTarget = targetNote - heldDetNote;
+    shiftStep(prev) = ba.if(attackEdge, shiftTarget,
+                       prev * normalGlidePole + shiftTarget * (1.0 - normalGlidePole));
+    shiftAmount = shiftStep ~ _;
+    shiftRatio = pow(2.0, select2(engaged, 0.0, shiftAmount) / 12.0);
+    voiceEnv    = en.adsr(0.003, 0.03, 1, 0.05, gate);
+    engageHoldStep(prev) = ba.if(gate > 0.5, 1.0,
+                             max(0.0, prev - (1.0/(engageReleaseHoldS*ma.SR))));
+    engageHold = engageHoldStep ~ _;
+    engaged = engageHold > 0.0;
+    pitchPolyOut = sig, voiceIdx, shiftRatio, formant, engaged : pitchPoly;
+    shifted = pitchPolyOut : (_, !);
+    wet = shifted * voiceEnv * 0.6;
+};
+
+harmonySum(sig, freqDet, trustedTracker, formant, n0,g0, n1,g1, n2,g2, n3,g3, n4,g4, n5,g5) = wetSum
+with {
+    v0 = voiceOut(0.0,sig,freqDet,trustedTracker,formant,n0,g0);
+    w0 = v0 : (_,!,!);
+    sh0 = v0 : (!,_,!);
+    hd0 = v0 : (!,!,_);
+    w1 = voiceOut(1.0,sig,freqDet,trustedTracker,formant,n1,g1) : (_,!,!);
+    w2 = voiceOut(2.0,sig,freqDet,trustedTracker,formant,n2,g2) : (_,!,!);
+    w3 = voiceOut(3.0,sig,freqDet,trustedTracker,formant,n3,g3) : (_,!,!);
+    w4 = voiceOut(4.0,sig,freqDet,trustedTracker,formant,n4,g4) : (_,!,!);
+    w5 = voiceOut(5.0,sig,freqDet,trustedTracker,formant,n5,g5) : (_,!,!);
+    w0Tapped = attach(attach(w0, sh0 : hbargraph("shiftamountdiag", -60.0, 60.0)),
+                       hd0 : hbargraph("helddetnotediag", 0.0, 127.0));
+    wetSum = w0Tapped + w1 + w2 + w3 + w4 + w5;
+};
+
+freqDetMeter = hbargraph("freqdetdiag", 0.0, 2000.0);
+rawExtFreqDetMeter = hbargraph("rawextfreqdetdiag", 0.0, 2000.0);
+trustedTrackerMeter = hbargraph("trustedtrackerdiag", 0.0, 1.0);
+freeMeter = hbargraph("freediag", 0.0, 1.0);
+
+process(dry, loopSum, free, formant, extFreqDet, n0,g0, n1,g1, n2,g2, n3,g3, n4,g4, n5,g5) = dryWet, loopWet
+with {
+    freeSmooth = attach(free, free : freeMeter) : si.smoo;
+    sigIn      = dry*(1.0-freeSmooth) + loopSum*freeSmooth;
+    extFreqDetDiagRaw = attach(extFreqDet, extFreqDet : rawExtFreqDetMeter);
+    extFreqDetApplies = extFreqDetDiagRaw > (minTrackHz + 1.0);
+    freqDet    = ba.sAndH(extFreqDetApplies, extFreqDetDiagRaw) : max(minTrackHz);
+    trustedTracker = attach(extFreqDetApplies, extFreqDetApplies : trustedTrackerMeter);
+    freqDetDiag = attach(freqDet, freqDet : freqDetMeter);
+    anyGateHigh = (g0 > 0.5) | (g1 > 0.5) | (g2 > 0.5) | (g3 > 0.5) | (g4 > 0.5) | (g5 > 0.5);
+    anyGateHighRelease(prev) = ba.if(anyGateHigh, 1.0, max(0.0, prev - (1.0/(0.1*ma.SR))));
+    voiceActive = anyGateHighRelease ~ _;
+    wetRaw = harmonySum(
+        sigIn, freqDetDiag, trustedTracker, formant,
+        n0,g0, n1,g1, n2,g2, n3,g3, n4,g4, n5,g5
+    ) : tanhRational : *(voiceActive);
+    wet = wetRaw;
+    dryWet  = wet * (1.0-freeSmooth);
+    loopWet = wet * freeSmooth;
+};

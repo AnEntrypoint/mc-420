@@ -1,0 +1,12 @@
+Witness: after the owner's power cycle, the Pi boots the SD set with the seam fix.
+uptime at check: 25.53 s (fresh boot; the previous boot ran 4196 s before the owner's cycle)
+uname -v: #1 SMP PREEMPT_RT Fri Dec 4 15:15:24 UTC 2026
+uname -r: 6.12.120-aloop-rt+
+/opt/aloop/aloop md5: c927cd2b0349274a8cadc441453f5e3e (seam fix)
+cmdline: no apkovl, no tryboot argument; isolcpus=domain,managed_irq,1,3 nohz_full=1,3 rcu_nocbs=1,3 threadirqs
+dmesg first lines: Booting Linux on physical CPU 0x0000000000; Linux version 6.12.120-aloop-rt+
+/tmp: cleared (/tmp/aloop.conf.keep missing), as a fresh boot clears tmpfs
+aloop pid 1204, running; /run/aloop/status.json present, wifi ap
+syslog boots in /var/log/messages: 1 (current boot only)
+vcgencmd get_throttled: no output (power-on reason not readable from the OS)
+Limit: the OS cannot tell a power-on from a reset. "Power cycle" rests on the owner's report; the md5 and fresh uptime are the Pi's own boot record.

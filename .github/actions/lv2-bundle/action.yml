@@ -1,0 +1,60 @@
+name: lv2-bundle
+description: Builds one LV2 bundle of tools/faust-pinned/bundles.json with tools/faust-pinned/build-bundle.sh (Faust in the ubuntu CI image, the C++ in the bundle's flavor), stores it under its content key and uploads it as its artifact
+inputs:
+  artifact:
+    description: artifact name, also the cache key stem
+    required: true
+  class:
+    description: Faust class name, the plugin's file stem
+    required: true
+  source:
+    description: directory of the .dsp, or homestack for the aloop chain staged from dsp/ and effects/home/faust
+    required: true
+  dsp:
+    description: top-level .dsp file inside source
+    required: true
+  faust:
+    description: faust (vector) or faust-scalar code generation of tools/faust-pinned/compile.sh
+    required: true
+  flavor:
+    description: CI image flavor
+    required: true
+  key:
+    description: content key computed by tools/ci/plan.cjs
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/ci-image
+      with:
+        flavor: ubuntu
+    - name: Generate the C++ of ${{ inputs.artifact }} with the ubuntu image's faust
+      shell: bash
+      env:
+        ALOOP_LV2_CLASS: ${{ inputs.class }}
+        ALOOP_LV2_SOURCE: ${{ inputs.source }}
+        ALOOP_LV2_DSP: ${{ inputs.dsp }}
+        ALOOP_LV2_FAUST: ${{ inputs.faust }}
+        ALOOP_LV2_WORK: .lv2-work/${{ inputs.artifact }}
+      run: tools/ci-image/run.sh 'sh tools/faust-pinned/build-bundle.sh generate "$ALOOP_LV2_CLASS" "$ALOOP_LV2_SOURCE" "$ALOOP_LV2_DSP" "$ALOOP_LV2_FAUST" "$ALOOP_LV2_WORK"'
+    - uses: ./.github/actions/ci-image
+      if: inputs.flavor != 'ubuntu'
+      with:
+        flavor: ${{ inputs.flavor }}
+    - name: Compile ${{ inputs.artifact }} in the ${{ inputs.flavor }} image
+      shell: bash
+      env:
+        ALOOP_LV2_CLASS: ${{ inputs.class }}
+        ALOOP_LV2_WORK: .lv2-work/${{ inputs.artifact }}
+        ALOOP_LV2_OUT: out/${{ inputs.artifact }}
+      run: tools/ci-image/run.sh 'sh tools/faust-pinned/build-bundle.sh compile "$ALOOP_LV2_CLASS" "$ALOOP_LV2_WORK" "$ALOOP_LV2_OUT"'
+    - uses: actions/cache/save@v4
+      with:
+        path: out/${{ inputs.artifact }}
+        key: lv2-${{ inputs.artifact }}-${{ inputs.key }}
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact }}
+        path: out/${{ inputs.artifact }}/
+        if-no-files-found: error
+        retention-days: 3

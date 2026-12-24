@@ -1,0 +1,9 @@
+captured undefined
+t=4065.12 s xruns=2 busy=0,24,0,0 late=0 gaps=0 irq=42931673 temp=63376
+t=4080.22 s xruns=2 busy=0,20,0,0 late=0 gaps=0 irq=43097685 temp=63376
+t=4095.31 s xruns=2 busy=0,19,0,0 late=0 gaps=0 irq=43264476 temp=63376
+t=4110.42 s xruns=2 busy=0,21,0,0 late=0 gaps=0 irq=43430142 temp=63376
+t=4125.53 s xruns=2 busy=0,20,0,0 late=0 gaps=0 irq=43595808 temp=63376
+t=4140.62 s xruns=2 busy=0,19,0,0 late=0 gaps=0 irq=43762412 temp=62838
+t=4155.72 s xruns=2 busy=0,22,0,0 late=0 gaps=0 irq=43926193 temp=63376
+t=4170.85 s xruns=2 busy=0,23,0,0 late=0 gaps=0 irq=44091185 temp=63914

@@ -1,0 +1,65 @@
+scorer: hyperagent f9f579e; Focusrite input 1 (card selected by name), AIR 192 output of the Pi 3B; Line In 1 Level Line, Pad off, Air on (left as found)
+
+== 7ddafec7 (md5 bc46cb21), no tap, sh synth-notes.sh 15 2 core3|inline, 60 s capture, score.js 40
+launched a-core3 core3 uptime=17003.27 md5=bc46cb2175d394bb469af3cd64535729
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/a-core3.raw","onsetS":10.5,"whole":{"seconds":40,"rmsDb":-9,"spikes":2106,"secondsWithSpikes":"36/41","fullScale":36742,"perMinute":3159},"singleNoteSteady":{"seconds":14,"spikes":1212,"perMinute":5194.3,"fullScale":0},"chordSteady":{"seconds":14,"spikes":543,"perMinute":2327.1,"fullScale":32197}}
+launched a-inline inline uptime=17134.60 md5=bc46cb2175d394bb469af3cd64535729
+ssh rc=0
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/a-inline.raw","onsetS":10,"whole":{"seconds":40,"rmsDb":-12.4,"spikes":66,"secondsWithSpikes":"21/41","fullScale":31,"perMinute":99},"singleNoteSteady":{"seconds":14,"spikes":23,"perMinute":98.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":9,"perMinute":38.6,"fullScale":0}}
+
+== 645475a0 (md5 b5ddbe52), debug_tap_seconds = 45, t-core3
+== log
+launch t=17456.30 md5=b5ddbe52a902cb812b649118e5725d05
+t=17485.31 core3 begin xruns=2 busy=0,18,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=17493.35 core3 n1 xruns=1194 busy=0,32,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.475,"peak":0.0687,"shed":0,"late":1,"arena_fallbacks":0
+t=17503.41 core3 n4 xruns=2229 busy=0,38,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.480,"peak":0.2196,"shed":0,"late":22,"arena_fallbacks":0
+t=17513.46 core3 n1 xruns=3515 busy=0,31,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":1,"voice_cap":4,"load":0.337,"peak":0.0682,"shed":0,"late":29,"arena_fallbacks":0
+t=17523.50 core3 n4 xruns=3807 busy=0,42,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":4,"voice_cap":4,"load":0.553,"peak":0.1693,"shed":0,"late":49,"arena_fallbacks":0
+t=17525.54 core3 end xruns=3807 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":true,"voices":0,"voice_cap":4,"load":0.169,"peak":0.0001,"shed":0,"late":53,"arena_fallbacks":0
+tap core3 34560000
+punt!
+done t=17552.23
+marks: 488 playback_xrun, 0 capture_xrun, 24 late_synth (mark buffer holds 512)
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/t-core3.raw","onsetS":10.3,"whole":{"seconds":40,"rmsDb":-9.4,"spikes":4394,"secondsWithSpikes":"36/41","fullScale":34973,"perMinute":6591},"singleNoteSteady":{"seconds":14,"spikes":2409,"perMinute":10324.3,"fullScale":0},"chordSteady":{"seconds":14,"spikes":1276,"perMinute":5468.6,"fullScale":30561}}
+tap channels (master, synth, loop, input) spikes over 45 s:
+{"channel":1,"rmsDb":-20,"spikes":94}
+{"channel":2,"rmsDb":-20,"spikes":94}
+{"channel":3,"rmsDb":-200,"spikes":0}
+{"channel":4,"rmsDb":-20,"spikes":94}
+frames 2160000 first 1065536 complete 1 channels master,synth,loop,input
+playback_xrun 488 first s 33.01 last s 33.01
+late_synth 24 first s 34.90 last s 43.05
+master spikes 94 within 2 samples of a block edge 79 mod64 eighths 81 2 3 3 2 0 1 2 silent blocks after signal 0
+synth spikes 94 within 2 samples of a block edge 79 mod64 eighths 81 2 3 3 2 0 1 2 silent blocks after signal 46
+loop spikes 0 within 2 samples of a block edge 0 mod64 eighths 0 0 0 0 0 0 0 0 silent blocks after signal 0
+input spikes 94 within 2 samples of a block edge 79 mod64 eighths 81 2 3 3 2 0 1 2 silent blocks after signal 0
+{"captureFile":"t-core3.raw","captureSpikes":4394,"examinedEvery":8,"digitalSpikesInTap":94,"xrunMarks":488,"lateSynthMarks":24,"onsetOffsetsMs":[-5556,-5561,-5557,-5554],"microframeSamples":6,"classes":{"insideDisturbedAudio+digitalSpikeNear":16,"insideDisturbedAudio":470,"inAloopOutput+digitalSpikeNear":1,"insideDisturbedAudio+xrunMarkNear":60,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3},"shiftSamples":{}}
+
+== 645475a0 (md5 b5ddbe52), debug_tap_seconds = 45, t-inline
+== log
+launch t=17607.63 md5=b5ddbe52a902cb812b649118e5725d05
+t=17636.39 inline begin xruns=2 busy=0,16,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":4,"load":0.000,"peak":0.0000,"shed":0,"late":0,"arena_fallbacks":0
+t=17644.43 inline n1 xruns=4 busy=0,36,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":4,"load":0.353,"peak":0.1329,"shed":0,"late":0,"arena_fallbacks":0
+t=17654.48 inline n4 xruns=25 busy=0,29,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.311,"peak":0.0770,"shed":3,"late":0,"arena_fallbacks":0
+t=17664.53 inline n1 xruns=45 busy=0,36,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.348,"peak":0.0802,"shed":3,"late":0,"arena_fallbacks":0
+t=17674.57 inline n4 xruns=48 busy=0,30,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":1,"voice_cap":1,"load":0.362,"peak":0.1391,"shed":4,"late":0,"arena_fallbacks":0
+t=17676.61 inline end xruns=48 busy=0,19,0,0 synth="ready":true,"engaged":true,"threaded":false,"voices":0,"voice_cap":1,"load":0.189,"peak":0.0000,"shed":4,"late":0,"arena_fallbacks":0
+tap inline 34560000
+punt!
+done t=17703.07
+marks: 37 playback_xrun, 9 capture_xrun, 0 late_synth (mark buffer holds 512)
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/t-inline.raw","onsetS":9.9,"whole":{"seconds":40,"rmsDb":-12.4,"spikes":100,"secondsWithSpikes":"27/41","fullScale":25,"perMinute":150},"singleNoteSteady":{"seconds":14,"spikes":34,"perMinute":145.7,"fullScale":0},"chordSteady":{"seconds":14,"spikes":14,"perMinute":60,"fullScale":0}}
+tap channels (master, synth, loop, input) spikes over 45 s:
+{"channel":1,"rmsDb":-24,"spikes":14}
+{"channel":2,"rmsDb":-24,"spikes":14}
+{"channel":3,"rmsDb":-200,"spikes":0}
+{"channel":4,"rmsDb":-24,"spikes":14}
+frames 2160000 first 1064768 complete 1 channels master,synth,loop,input
+playback_xrun 37 first s 4.80 last s 34.92
+capture_xrun 9 first s 12.86 last s 34.91
+master spikes 14 within 2 samples of a block edge 0 mod64 eighths 2 4 2 2 1 0 0 3 silent blocks after signal 0
+synth spikes 14 within 2 samples of a block edge 0 mod64 eighths 2 4 2 2 1 0 0 3 silent blocks after signal 0
+loop spikes 0 within 2 samples of a block edge 0 mod64 eighths 0 0 0 0 0 0 0 0 silent blocks after signal 0
+input spikes 14 within 2 samples of a block edge 0 mod64 eighths 2 4 2 2 1 0 0 3 silent blocks after signal 0
+{"captureFile":"t-inline.raw","captureSpikes":100,"examinedEvery":1,"digitalSpikesInTap":14,"xrunMarks":46,"lateSynthMarks":0,"onsetOffsetsMs":[-5201,-5210,-5207,-5216],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":4,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":9,"timeShiftAfterAloop":33,"insideDisturbedAudio":5,"insideDisturbedAudio+xrunMarkNear":42,"noShiftExplainsIt":2,"insideDisturbedAudio+digitalSpikeNear":3,"inAloopOutput+digitalSpikeNear":1,"noShiftExplainsIt+xrunMarkNear":1},"shiftSamples":{"3":1,"6":25,"-31":3,"-36":1,"-37":1,"-28":1,"-24":1}}

@@ -1,0 +1,25 @@
+const fs = require("fs");
+const path = require("path");
+const root = process.argv[2] || path.resolve(__dirname, "../..");
+const src = fs.readFileSync(path.join(root, "image/serve-netboot-win.js"), "utf8");
+const from = src.indexOf("const REBOOT_RETRY_MS");
+const to = src.indexOf("function requestPiReboot(");
+if (from < 0 || to < 0) { console.log(JSON.stringify({ pass: false, error: "the reboot wait is not in the poller" })); process.exit(1); }
+const lines = [];
+const rebootPiWhenFree = new Function("console", "piLock", "sendPiReboot", src.slice(from, to) + "\nreturn rebootPiWhenFree;")({ log: (l) => lines.push(l) }, { holderOf: () => null }, () => {});
+let holder = { holder: "performance" };
+let reboots = 0;
+let next = null;
+const start = () => rebootPiWhenFree(() => holder, () => { reboots++; }, (again) => { next = again; });
+start();
+next();
+const heldBack = reboots === 0 && lines.length === 1 && /performance/.test(lines[0]);
+holder = null;
+next();
+const sentOnceFree = reboots === 1;
+start();
+const sentAtOnceWhenFree = reboots === 2;
+const everyRebootWaits = (src.match(/sendPiReboot\(\)/g) || []).length === 1;
+const pass = heldBack && sentOnceFree && sentAtOnceWhenFree && everyRebootWaits;
+console.log(JSON.stringify({ pass, heldBack, sentOnceFree, sentAtOnceWhenFree, everyRebootWaits }));
+if (!pass) process.exitCode = 1;

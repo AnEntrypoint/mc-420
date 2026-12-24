@@ -1,0 +1,19 @@
+a188b326 (CI build-binary 47366714304, md5 4992b2df), synth-notes.sh 15 2 core3, debug_tap_seconds = 45, USB interrupt threads 50; two runs
+== f-core3
+xruns=450 late=45
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/f-core3.raw","onsetS":10,"whole":{"seconds":40,"rmsDb":-8.9,"spikes":960,"secondsWithSpikes":"27/41","fullScale":35904,"perMinute":1440},"singleNoteSteady":{"seconds":14,"spikes":452,"perMinute":1937.1,"fullScale":0},"chordSteady":{"seconds":14,"spikes":371,"perMinute":1590,"fullScale":31198}}
+frames 2160000 first 1066368 complete 1 channels master,synth,loop,input
+late_synth 45 first s 4.75 last s 43.25
+playback_xrun 448 first s 4.75 last s 7.67
+master spikes 16 within 2 samples of a block edge 2 mod64 eighths 4 3 2 0 2 2 0 3 silent blocks after signal 0
+synth spikes 16 within 2 samples of a block edge 2 mod64 eighths 4 3 2 0 2 2 0 3 silent blocks after signal 0
+{"captureFile":"f-core3.raw","captureSpikes":960,"examinedEvery":2,"digitalSpikesInTap":16,"xrunMarks":448,"lateSynthMarks":45,"onsetOffsetsMs":[-5290,-5287,-5289,-5286],"microframeSamples":6,"classes":{"noShiftExplainsIt+xrunMarkNear+digitalSpikeNear":1,"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":4,"insideDisturbedAudio+xrunMarkNear":255,"noShiftExplainsIt":1,"timeShiftAfterAloop":4,"noShiftExplainsIt+digitalSpikeNear":2,"insideDisturbedAudio":205,"insideDisturbedAudio+digitalSpikeNear":8},"shiftSamples":{"6":4}}
+== f2-core3
+xruns=500 late=47
+{"file":"/tmp/claude-1000/s/466339994042/scratchpad/f2-core3.raw","onsetS":10.1,"whole":{"seconds":40,"rmsDb":-8.9,"spikes":977,"secondsWithSpikes":"29/41","fullScale":35478,"perMinute":1465.5},"singleNoteSteady":{"seconds":14,"spikes":485,"perMinute":2078.6,"fullScale":0},"chordSteady":{"seconds":14,"spikes":368,"perMinute":1577.1,"fullScale":31255}}
+frames 2160000 first 1065152 complete 1 channels master,synth,loop,input
+playback_xrun 498 first s 4.75 last s 8.01
+late_synth 47 first s 14.80 last s 43.33
+master spikes 14 within 2 samples of a block edge 2 mod64 eighths 3 3 1 0 4 2 1 0 silent blocks after signal 0
+synth spikes 14 within 2 samples of a block edge 2 mod64 eighths 3 3 1 0 4 2 1 0 silent blocks after signal 0
+{"captureFile":"f2-core3.raw","captureSpikes":977,"examinedEvery":2,"digitalSpikesInTap":14,"xrunMarks":498,"lateSynthMarks":47,"onsetOffsetsMs":[-5403,-5403,-5402,-5399],"microframeSamples":6,"classes":{"insideDisturbedAudio+xrunMarkNear+digitalSpikeNear":3,"insideDisturbedAudio+xrunMarkNear":273,"timeShiftAfterAloop":5,"noShiftExplainsIt+digitalSpikeNear":2,"insideDisturbedAudio+digitalSpikeNear":10,"insideDisturbedAudio":195,"inAloopOutput+digitalSpikeNear":1},"shiftSamples":{"6":5}}

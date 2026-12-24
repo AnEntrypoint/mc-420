@@ -1,0 +1,25 @@
+{
+  "roots": {
+    "aloop::worker(void*)": 250,
+    "SurgeSynthesizer::process()": 180
+  },
+  "never_run_by_aloop": [
+    "SurgeSynthesizer::processEnqueuedPatchIfNeeded()",
+    "SurgeSynthesizer::loadOscalgos()"
+  ],
+  "text_bytes": 6977672,
+  "text_growth_percent": 5,
+  "libm_call_sites": {
+    "aloop::PreStage::computeBlock(": {
+      "cosf": 1,
+      "log2f": 2,
+      "logf": 2,
+      "powf": 11,
+      "tanf": 2,
+      "tanhf": 1
+    },
+    "aloop::LoopEngine::compute(": {
+      "pow": 2
+    }
+  }
+}

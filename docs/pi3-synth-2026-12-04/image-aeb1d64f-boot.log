@@ -1,0 +1,42 @@
+== after a power cycle on 2026-12-05 the Pi booted the previous SD default set (72ba2321): #1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026, /opt/aloop/aloop md5 d869dc3ba0c1cab6f9a94e5d77ad46ea (the b6cc2aaf hot deploy was gone)
+== build-image run 47429304408 (aeb1d64f), aloop-pi3-sdcard: apkovl opt/aloop/aloop md5 c927cd2b0349274a8cadc441453f5e3e, trial4.tar md5 e5fd3b7be931c263e3c04c741b4ca112, staged with tools/pi-window/stage-tryboot.sh
+== trial boot (reboot "0 tryboot")
+87.47
+apkovl=/media/mmcblk0p1/trial.ovl.gz panic=10
+6.12.120-aloop-rt+
+#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026
+c927cd2b0349274a8cadc441453f5e3e  /opt/aloop/aloop
+isolcpus: isolcpus=domain,managed_irq,1,3 nohz_full: 1,3 isolated: 1,3
+cpu0 performance 1400000; cpu1 performance 1400000; cpu2 performance 1400000; cpu3 performance 1400000; 
+rt_runtime 950000/1000000 lowlatency=Y
+temp_soft_limit=70
+irq51 before:  51:     451239          0     451155          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+irq51 after :  51:     478707          0     478626          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+core3 threads: 
+aloop; cpuhp/3; irq_work/3; migration/3; rcuc/3; ksoftirqd/3; backlog_napi/3; 
+17
+boot: hostname local loopback modules swclock syslog ; default: aloop autoap sshd ; nonetwork: ; shutdown: killprocs mount-ro ; sysinit: devfs hwdrivers mdev modloop ; 
+10-rt-tune.start 25-usb-automount.start README 
+COMMAND init syslogd aloop autoap.sh getty hostapd dnsmasq sleep modprobe 
+"xruns":6APC25 rawmidi: APC Key 25  Output 0   Tx bytes     : 1050   Owner PID    : 1252   Mode         : native   Buffer size  : 4096   Avail        : 4096 Input 0   Rx bytes     : 0   Owner PID    : 1252   Buffer size  : 4096   Avail        : 0   Overruns     : 0 
+ssh rc=0
+== after tools/pi-window/promote-tryboot.sh and a normal reboot
+69.04
+no-apkovl-arg
+6.12.120-aloop-rt+
+#1 SMP PREEMPT_RT Fri Dec  4 15:15:24 UTC 2026
+c927cd2b0349274a8cadc441453f5e3e  /opt/aloop/aloop
+isolcpus: isolcpus=domain,managed_irq,1,3 nohz_full: 1,3 isolated: 1,3
+cpu0 performance 1400000; cpu1 performance 1400000; cpu2 performance 1400000; cpu3 performance 1400000; 
+rt_runtime 950000/1000000 lowlatency=Y
+temp_soft_limit=70
+irq51 before:  51:     352594          0     352645          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+irq51 after :  51:     380181          0     380221          0  ARMCTRL-level  41 Edge      3f980000.usb, dwc2_hsotg:usb1
+core3 threads: 
+aloop; cpuhp/3; irq_work/3; migration/3; rcuc/3; ksoftirqd/3; backlog_napi/3; 
+17
+boot: hostname local loopback modules swclock syslog ; default: aloop autoap sshd ; nonetwork: ; shutdown: killprocs mount-ro ; sysinit: devfs hwdrivers mdev modloop ; 
+10-rt-tune.start 25-usb-automount.start README 
+COMMAND init syslogd aloop autoap.sh getty hostapd dnsmasq sleep 
+"xruns":6APC25 rawmidi: APC Key 25  Output 0   Tx bytes     : 819   Owner PID    : 1251   Mode         : native   Buffer size  : 4096   Avail        : 4096 Input 0   Rx bytes     : 0   Owner PID    : 1251   Buffer size  : 4096   Avail        : 0   Overruns     : 0 
+ssh rc=0

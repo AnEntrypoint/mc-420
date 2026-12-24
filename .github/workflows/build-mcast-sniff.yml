@@ -1,0 +1,50 @@
+name: build-mcast-sniff
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mcast-sniff-aarch64-musl:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the base image (retried)
+        run: |
+          for i in 1 2 3 4 5; do
+            if docker pull --platform linux/arm64 alpine:3.20; then exit 0; fi
+            sleep $((i * 30))
+          done
+          exit 1
+
+      - name: Build musl-static aarch64 mcast_sniff in an Alpine aarch64 container
+        timeout-minutes: 15
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD":/w -w /w alpine:3.20 sh -c '
+            set -ex
+            timeout 400 apk add --no-cache build-base linux-headers
+            gcc --version | head -1
+            gcc -O2 -std=c11 -Wall -Wextra -static -o mcast_sniff tools/mcast-sniff/mcast_sniff.c
+            file mcast_sniff 2>&1 || true
+            ldd mcast_sniff 2>&1 || true
+            echo "elf_header_bytes:"
+            head -c 20 mcast_sniff | od -An -tx1
+            ls -la mcast_sniff
+          '
+
+      - name: Smoke run the sniffer for 3 seconds
+        run: |
+          sudo -n chmod +x mcast_sniff || true
+          sudo -n ./mcast_sniff 3 || true
+
+      - name: Upload mcast-sniff
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcast-sniff-aarch64-musl
+          path: mcast_sniff
+          retention-days: 7

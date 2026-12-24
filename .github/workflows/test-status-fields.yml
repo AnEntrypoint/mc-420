@@ -1,0 +1,35 @@
+name: test-status-fields
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_device_verifiers:
+        description: 'Run the four device-only phrase verifiers against the mesh'
+        required: false
+        default: false
+        type: boolean
+      device_host:
+        description: 'Pi host passed to the four device-only verifiers'
+        required: false
+        default: '192.168.137.132'
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hardware-verifiers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Four device-only verifier names and gate
+        run: node test/status-fields-verify/check-hardware-verifier-names.js
+      - name: Device-only phrase verifiers, gated
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_device_verifiers == true }}
+        run: |
+          node test/hardware/verify-two-device-sync.js ${{ inputs.device_host }} 600000
+          node test/hardware/verify-quantization.js ${{ inputs.device_host }}
+          node test/hardware/verify-transport-stays-running.js ${{ inputs.device_host }}
+          node test/hardware/verify-peer-follows-loop.js ${{ inputs.device_host }}

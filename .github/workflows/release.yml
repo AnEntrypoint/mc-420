@@ -1,0 +1,117 @@
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      image-key:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'id of a green pipeline run on main whose images replace the latest release'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  latest:
+    name: the latest release
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: pipeline-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIVEN_RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/ci
+            .github/workflows
+
+      - name: Name the run and commit, and refuse a run that is not a green pipeline on main
+        id: from
+        run: |
+          run=${GIVEN_RUN:-$GITHUB_RUN_ID}
+          sha=$GITHUB_SHA
+          if [ -n "$GIVEN_RUN" ]; then
+            read -r path branch conclusion sha <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q '[.path, .head_branch, .conclusion, .head_sha] | join(" ")')"
+            [ "$path $branch $conclusion" = ".github/workflows/pipeline.yml main success" ] || { echo "::error::run $run is $path on $branch, $conclusion"; exit 1; }
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: The checks outside the pipeline are green at their newest run up to this commit
+        run: node tools/ci/side-checks.cjs "${{ steps.from.outputs.sha }}" 30 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: aloop-*-image
+          path: dl
+          merge-multiple: true
+          run-id: ${{ steps.from.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: aloop-*-sdcard
+          path: dl
+          merge-multiple: true
+          run-id: ${{ steps.from.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-aarch64-musl
+          path: payload
+          run-id: ${{ steps.from.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Release notes with the run's commit and aloop.build
+        env:
+          COMMIT: ${{ steps.from.outputs.sha }}
+        run: |
+          for asset in aloop-pi3 aloop-pi4 aloop-pi5 aloop-pi-zero2 aloop-opi-prime; do
+            [ -s "dl/$asset.img.gz" ] || { echo "::error::the run has no $asset.img.gz"; exit 1; }
+          done
+          awk -v sha="$COMMIT" -v record=payload/aloop.build '
+            $0 == "ALOOP_BUILD" { while ((getline line < record) > 0) print line; next }
+            { gsub("COMMIT_SHA", sha); print }
+          ' tools/ci/release-body.md > release-body.md
+          ls -la dl
+
+      - name: Point the latest tag at that commit
+        env:
+          COMMIT: ${{ steps.from.outputs.sha }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$COMMIT" -F force=true > /dev/null \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/latest -f sha="$COMMIT" > /dev/null \
+            || echo "::warning::the latest tag stays where it is: GITHUB_TOKEN may not point a tag at a commit that changes workflow files; the release notes name the commit"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: aloop latest (auto-updated on every green main build)
+          body_path: release-body.md
+          prerelease: true
+          make_latest: true
+          files: dl/*
+
+      - name: Mark these images released
+        if: inputs.image-key != ''
+        run: echo "${{ inputs.image-key }} $GITHUB_SHA" > "$RUNNER_TEMP/image-released"
+
+      - uses: actions/cache/save@v4
+        if: inputs.image-key != ''
+        with:
+          path: ${{ runner.temp }}/image-released
+          key: image-${{ inputs.image-key }}

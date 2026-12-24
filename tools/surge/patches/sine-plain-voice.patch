@@ -1,0 +1,39 @@
+--- a/src/common/dsp/oscillators/SineOscillator.cpp
++++ b/src/common/dsp/oscillators/SineOscillator.cpp
+@@ -770,6 +770,36 @@
+     }
+     firstblock = false;
+ 
++    const bool isPlainSine = mode == 0 && !FM && n_unison == 1 && FB.v == 0 && fb_val == 0;
++    if (isPlainSine)
++    {
++        float at alignas(16)[BLOCK_SIZE_OS], heard alignas(16)[BLOCK_SIZE_OS];
++        const double from = phase[0], increment = omegaCurr[0], growth = 0.5 * omegaStep[0];
++        const auto phaseAfter = [=](double k) {
++            const double turned = from + k * (increment + growth * (k - 1.0));
++            return turned - 2.0 * M_PI * std::floor((turned + M_PI) * (0.5 / M_PI));
++        };
++        for (int k = 0; k < BLOCK_SIZE_OS; k++)
++            at[k] = (float)phaseAfter((double)k);
++        for (int k = 0; k < BLOCK_SIZE_OS; k += 4)
++        {
++            const auto x = sst::basic_blocks::dsp::clampToPiRangeSSE(SIMD_MM(load_ps)(&at[k]));
++            SIMD_MM(store_ps)(&heard[k], sst::basic_blocks::dsp::fastsinSSE(x));
++        }
++        phase[0] = phaseAfter((double)BLOCK_SIZE_OS);
++        lastvalue[0][0] = heard[BLOCK_SIZE_OS - 2];
++        lastvalue[1][0] = heard[BLOCK_SIZE_OS - 1];
++        const float left = panL[0] * out_attenuation, right = panR[0] * out_attenuation;
++        for (int k = 0; k < BLOCK_SIZE_OS; k++)
++        {
++            output[k] = stereo ? heard[k] * left : heard[k] * (left + right) * 0.5f;
++            if (stereo)
++                outputR[k] = heard[k] * right;
++        }
++        applyFilter();
++        return;
++    }
++
+     auto fb_mode = oscdata->p[sine_feedback].deform_type;
+ 
+     auto fb0weight = SIMD_MM(setzero_ps)();

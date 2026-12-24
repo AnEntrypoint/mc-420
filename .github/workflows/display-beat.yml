@@ -1,0 +1,120 @@
+name: display-beat
+
+on:
+  push:
+    paths:
+      - 'src/display/**'
+      - 'src/dsp/audio_thread.h'
+      - 'src/dsp/shown_state.h'
+      - 'test/display-beat/**'
+      - 'image/config/usercfg.txt'
+      - '.github/workflows/display-beat.yml'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'seconds each path is measured'
+        default: '40'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QUARTER_RATE: 970a0929
+  POLLED: d9725199
+  SECONDS_PER_PATH: ${{ inputs.seconds || '40' }}
+
+jobs:
+  panels:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the rig over the display code before and after, and the unit tests
+        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
+
+      - name: Region repaint, beat line, vblank clock, mode choice, baud search and the KMS structures against the kernel headers
+        run: '"$RUNNER_TEMP/beat/units"'
+
+      - name: Beat to glass on emulated Matrix Orbital, Crystalfontz, HD44780 and SSD1306 panels
+        run: sudo sh test/display-beat/panels.sh "$RUNNER_TEMP/beat" "$SECONDS_PER_PATH"
+
+      - name: Judge
+        run: python3 test/display-beat/judge.py "$RUNNER_TEMP/beat" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: display-beat-panels
+          path: ${{ runner.temp }}/beat/*.jsonl
+          retention-days: 30
+
+  overlay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: raspberrypi/utils
+          ref: c766eb31efe79da8ad9043ca058351f3811f0382
+          path: raspberrypi-utils
+
+      - name: The hdmi audio setup's tree is unchanged by the KMS overlay of usercfg.txt
+        run: |
+          sudo apt-get -q update && sudo apt-get -q install -y device-tree-compiler libfdt-dev
+          cmake -S raspberrypi-utils/dtmerge -B "$RUNNER_TEMP/dtmerge"
+          cmake --build "$RUNNER_TEMP/dtmerge" --target dtmerge
+          sh test/display-beat/overlay-twice.sh "$RUNNER_TEMP/dtmerge/dtmerge"
+
+  hdmi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the rig over the display code before and after
+        run: sh test/display-beat/build.sh "$RUNNER_TEMP/beat" "$QUARTER_RATE" "$POLLED"
+
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-vm-v1
+
+      - name: Install qemu and virtme-ng, retrying stalled mirrors
+        run: sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd
+
+      - name: Install an Ubuntu generic kernel with vkms for the guest
+        run: |
+          release=$(sh test/device-shapes/guest-kernel.sh .apt-debs)
+          echo "GUEST_KERNEL=$release" >> "$GITHUB_ENV"
+          find "/lib/modules/$release" -name 'vkms.ko*' | grep .
+
+      - name: Beat to scanout on vkms at 60 Hz, before and after
+        run: |
+          chmod o+x "$RUNNER_TEMP" || true
+          timeout 900 sudo vng --run "$GUEST_KERNEL" --disable-microvm --cpus 4 --memory 4G --verbose \
+            --rwdir "$RUNNER_TEMP/beat" \
+            --exec "sh $PWD/test/display-beat/scanout.sh $RUNNER_TEMP/beat $SECONDS_PER_PATH" > "$RUNNER_TEMP/beat/vm-console.log" 2>&1 || echo "vng exited $?"
+          cat "$RUNNER_TEMP/beat/scanout.log" || tail -n 100 "$RUNNER_TEMP/beat/vm-console.log"
+          test -s "$RUNNER_TEMP/beat/scanout-done"
+
+      - name: Judge
+        run: python3 test/display-beat/judge.py "$RUNNER_TEMP/beat" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: display-beat-hdmi
+          path: |
+            ${{ runner.temp }}/beat/*.jsonl
+            ${{ runner.temp }}/beat/*.log
+          retention-days: 30

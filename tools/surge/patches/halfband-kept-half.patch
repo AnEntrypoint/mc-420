@@ -1,0 +1,112 @@
+--- a/libs/sst/sst-filters/include/sst/filters/HalfRateFilter.h
++++ b/libs/sst/sst-filters/include/sst/filters/HalfRateFilter.h
+@@ -160,6 +160,109 @@
+     }
+ 
+     void process_block_D2(float *floatL, float *floatR, int nsamples, float *outL = 0,
++                          float *outR = 0)
++    {
++        if (M == 6 && nsamples % 8 == 0 && nsamples >= 16)
++            decimateKeptHalfOnly(floatL, floatR, nsamples, outL ? outL : floatL,
++                                 outR ? outR : floatR);
++        else
++            decimateEverySample(floatL, floatR, nsamples, outL, outR);
++    }
++
++    void decimateKeptHalfOnly(const float *inL, const float *inR, int nsamples, float *outL,
++                              float *outR)
++    {
++        SIMD_M128 q[hr_BLOCK_SIZE / 2];
++        const int n = nsamples >> 1;
++        for (int k = 0; k < n; k += 2)
++        {
++            const auto l = SIMD_MM(loadu_ps)(inL + 2 * k), r = SIMD_MM(loadu_ps)(inR + 2 * k);
++            q[k] = SIMD_MM(shuffle_ps)(l, r, SIMD_MM_SHUFFLE(0, 1, 0, 1));
++            q[k + 1] = SIMD_MM(shuffle_ps)(l, r, SIMD_MM_SHUFFLE(2, 3, 2, 3));
++        }
++
++        const auto odd = SIMD_MM(castsi128_ps)(SIMD_MM(set_epi32)(0, -1, 0, -1));
++        const auto lastKept = [&odd](SIMD_M128 newest, SIMD_M128 previous) {
++            return SIMD_MM(or_ps)(SIMD_MM(and_ps)(odd, newest),
++                                  SIMD_MM(andnot_ps)(odd, previous));
++        };
++        const auto allpass = [](SIMD_M128 in, SIMD_M128 &x, SIMD_M128 &y, SIMD_M128 a) {
++            y = SIMD_MM(add_ps)(x, SIMD_MM(mul_ps)(SIMD_MM(sub_ps)(in, y), a));
++            x = in;
++        };
++        auto x0 = lastKept(vx0[0], vx1[0]), y0 = lastKept(vy0[0], vy1[0]);
++        auto x1 = lastKept(vx0[1], vx1[1]), y1 = lastKept(vy0[1], vy1[1]);
++        auto x2 = lastKept(vx0[2], vx1[2]), y2 = lastKept(vy0[2], vy1[2]);
++        auto x3 = lastKept(vx0[3], vx1[3]), y3 = lastKept(vy0[3], vy1[3]);
++        auto x4 = lastKept(vx0[4], vx1[4]), y4 = lastKept(vy0[4], vy1[4]);
++        auto x5 = lastKept(vx0[5], vx1[5]), y5 = lastKept(vy0[5], vy1[5]);
++        const auto a0 = va[0], a1 = va[1], a2 = va[2], a3 = va[3], a4 = va[4], a5 = va[5];
++
++        allpass(q[0], x0, y0, a0);
++        allpass(y0, x1, y1, a1);
++        allpass(q[1], x0, y0, a0);
++        allpass(y1, x2, y2, a2);
++        allpass(y0, x1, y1, a1);
++        allpass(q[2], x0, y0, a0);
++        allpass(y2, x3, y3, a3);
++        allpass(y1, x2, y2, a2);
++        allpass(y0, x1, y1, a1);
++        allpass(q[3], x0, y0, a0);
++        allpass(y3, x4, y4, a4);
++        allpass(y2, x3, y3, a3);
++        allpass(y1, x2, y2, a2);
++        allpass(y0, x1, y1, a1);
++        allpass(q[4], x0, y0, a0);
++        for (int k = 5; k < n; ++k)
++        {
++            allpass(y4, x5, y5, a5);
++            allpass(y3, x4, y4, a4);
++            allpass(y2, x3, y3, a3);
++            allpass(y1, x2, y2, a2);
++            allpass(y0, x1, y1, a1);
++            allpass(q[k], x0, y0, a0);
++            q[k - 5] = y5;
++        }
++        allpass(y4, x5, y5, a5);
++        q[n - 5] = y5;
++        allpass(y3, x4, y4, a4);
++        allpass(y2, x3, y3, a3);
++        allpass(y1, x2, y2, a2);
++        allpass(y0, x1, y1, a1);
++        allpass(y4, x5, y5, a5);
++        q[n - 4] = y5;
++        allpass(y3, x4, y4, a4);
++        allpass(y2, x3, y3, a3);
++        allpass(y1, x2, y2, a2);
++        allpass(y4, x5, y5, a5);
++        q[n - 3] = y5;
++        allpass(y3, x4, y4, a4);
++        allpass(y2, x3, y3, a3);
++        allpass(y4, x5, y5, a5);
++        q[n - 2] = y5;
++        allpass(y3, x4, y4, a4);
++        allpass(y4, x5, y5, a5);
++        q[n - 1] = y5;
++
++        const SIMD_M128 x[6] = {x0, x1, x2, x3, x4, x5}, y[6] = {y0, y1, y2, y3, y4, y5};
++        for (int j = 0; j < 6; ++j)
++        {
++            vx0[j] = vx1[j] = x[j];
++            vy0[j] = vy1[j] = y[j];
++        }
++
++        for (int k = 0; k < n; k += 4)
++        {
++            const auto first = SIMD_MM(hadd_ps)(q[k], q[k + 1]);
++            const auto second = SIMD_MM(hadd_ps)(q[k + 2], q[k + 3]);
++            SIMD_MM(storeu_ps)(outL + k, SIMD_MM(mul_ps)(SIMD_MM(shuffle_ps)(first, second,
++                                             SIMD_MM_SHUFFLE(2, 0, 2, 0)), half));
++            SIMD_MM(storeu_ps)(outR + k, SIMD_MM(mul_ps)(SIMD_MM(shuffle_ps)(first, second,
++                                             SIMD_MM_SHUFFLE(3, 1, 3, 1)), half));
++        }
++    }
++
++    void decimateEverySample(float *floatL, float *floatR, int nsamples, float *outL = 0,
+                           float *outR = 0) // process in-place. the new block will be half the size
+     {
+         auto *L = (SIMD_M128 *)floatL;

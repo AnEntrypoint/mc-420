@@ -1,0 +1,136 @@
+name: device-shapes
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'seconds aloop runs per shape, rate and format'
+        default: '20'
+  push:
+    paths:
+      - 'src/dsp/audio_setup.h'
+      - 'src/dsp/alsa_device_select.h'
+      - 'src/dsp/instrument_route.h'
+      - 'src/dsp/audio_thread.cpp'
+      - 'src/dsp/audio_thread.h'
+      - 'src/dsp/loop_journal.h'
+      - 'src/dsp/looper_desk.h'
+      - 'src/dsp/arm_lead.h'
+      - 'src/control/telemetry.cpp'
+      - 'src/main.cpp'
+      - 'config/aloop.conf'
+      - 'test/device-shapes/**'
+      - 'tools/host-build/**'
+      - '.github/workflows/device-shapes.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  host-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-host-${{ github.sha }}-shapes
+          restore-keys: ccache-host-
+
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-build-v1
+
+      - name: Install faust and the build tools, retrying stalled mirrors
+        run: sh test/device-shapes/apt-install.sh .apt-debs faust ninja-build ccache pkg-config libasound2-dev
+
+      - name: Build aloop for a glibc host
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          ALOOP_JOBS: 4
+          ALOOP_LTO: 'OFF'
+        run: bash tools/host-build/build-device.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/deps"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-shapes
+          path: ${{ runner.temp }}/build/aloop
+          if-no-files-found: error
+          retention-days: 7
+
+  shapes:
+    needs: host-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: [duplex, split, split-named, playback, capture, crash-return]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aloop-x86_64-glibc-shapes
+          path: bin
+
+      - uses: actions/cache@v4
+        with:
+          path: .apt-debs
+          key: apt-debs-device-shapes-vm-v1
+
+      - name: Install qemu, virtme-ng and alsa-utils, retrying stalled mirrors
+        run: sh test/device-shapes/apt-install.sh .apt-debs --no-install-recommends qemu-system-x86 virtme-ng busybox-static zstd alsa-utils libasound2-dev
+
+      - name: Install an Ubuntu generic kernel with snd-aloop for the guest (the runner kernel has no ALSA core)
+        run: |
+          release=$(sh test/device-shapes/guest-kernel.sh .apt-debs)
+          echo "GUEST_KERNEL=$release" >> "$GITHUB_ENV"
+          echo "runner kernel $(uname -r); guest kernel $release, CONFIG_HZ=$(sed -n 's/^CONFIG_HZ=//p' "/boot/config-$release")"
+          if [ -c /dev/kvm ]; then echo "guest accelerated by KVM"; else echo "no /dev/kvm: the guest runs under TCG"; fi
+
+      - name: aloop as ${{ matrix.shape }} inside the guest, against snd-aloop LoopA and LoopB (a shape sweeps 48 and 44.1 kHz in five formats; crash-return kills aloop with loops playing)
+        env:
+          SECONDS_PER_RUN: ${{ inputs.seconds || '20' }}
+          SHAPE: ${{ matrix.shape }}
+        run: |
+          chmod 755 bin/aloop
+          mkdir -p "$RUNNER_TEMP/shapes"
+          vm_exit=0
+          timeout 1800 sudo vng --run "$GUEST_KERNEL" --disable-microvm --cpus 4 --memory 4G --verbose \
+            --rwdir "$RUNNER_TEMP/shapes" \
+            --exec "sh $PWD/test/device-shapes/vm-guest.sh $PWD/bin/aloop $RUNNER_TEMP/shapes $SHAPE $SECONDS_PER_RUN" \
+            > "$RUNNER_TEMP/shapes/vm-console.log" 2>&1 || vm_exit=$?
+          echo "vng exited $vm_exit"
+          cat "$RUNNER_TEMP/shapes/guest.log" || true
+          if [ ! -s "$RUNNER_TEMP/shapes/sweep-exit" ]; then
+            tail -n 120 "$RUNNER_TEMP/shapes/vm-console.log"
+            echo "the guest ended before the sweep reported"
+            exit 1
+          fi
+          exit "$(cat "$RUNNER_TEMP/shapes/sweep-exit")"
+
+      - name: Hand the reports and logs back to the runner user
+        if: always()
+        run: sudo chown -R "$(id -u)" "$RUNNER_TEMP/shapes" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-shapes-${{ matrix.shape }}
+          path: |
+            ${{ runner.temp }}/shapes/*.jsonl
+            ${{ runner.temp }}/shapes/*.log
+            ${{ runner.temp }}/shapes/*/shape-report.json
+            ${{ runner.temp }}/shapes/*/aloop.log
+            ${{ runner.temp }}/shapes/crash-return/*.log
+            ${{ runner.temp }}/shapes/*/aloop.conf
+            ${{ runner.temp }}/shapes/*/format-holders.log
+          if-no-files-found: warn
+          retention-days: 14

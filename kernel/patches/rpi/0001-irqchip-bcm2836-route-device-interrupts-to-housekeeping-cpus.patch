@@ -1,0 +1,21 @@
+diff --git a/drivers/irqchip/irq-bcm2836.c b/drivers/irqchip/irq-bcm2836.c
+index 00aea69..beb663e 100644
+--- a/drivers/irqchip/irq-bcm2836.c
++++ b/drivers/irqchip/irq-bcm2836.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <linux/cpu.h>
++#include <linux/sched/isolation.h>
+ #include <linux/of_address.h>
+ #include <linux/of_irq.h>
+ #include <linux/irqchip.h>
+@@ -103,7 +104,7 @@ void bcm2836_arm_irqchip_spin_gpu_irq(void)
+ 	for (i = 1; i <= 3; i++) {
+ 		irq_route = (irq_route + i) & 0x3;
+ 
+-		if (cpu_active(irq_route)) {
++		if (cpu_active(irq_route) && housekeeping_cpu(irq_route, HK_TYPE_DOMAIN)) {
+ 			writel(irq_route | routing_val, gpurouting);
+ 			return;
+ 		}
