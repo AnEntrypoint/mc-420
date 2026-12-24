@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { labCounts, labOf } from '../../docs/proofs/lab.mjs';
+import { functions } from './functions.mjs';
 import { emptyHistory, faultsOf, remember } from '../../docs/proofs/sheet.mjs';
 
 const [out, site] = process.argv.slice(2), repository = process.env.GITHUB_REPOSITORY;
@@ -31,4 +33,8 @@ for (const artifact of waiting) {
 mkdirSync(join(out, 'proofs'), { recursive: true });
 if (newest) writeFileSync(join(out, 'proofs', 'proofs.json'), JSON.stringify(newest));
 writeFileSync(join(out, 'proofs', 'history.json'), JSON.stringify(history));
+const nights = new URL('../../docs/proofs/lab/', import.meta.url);
+const lab = labOf(existsSync(nights) ? readdirSync(nights).filter((name) => name.endsWith('.jsonl')).sort().map((name) => readFileSync(new URL(name, nights), 'utf8')) : [], functions.map((f) => f.id));
+if (lab.nights || lab.refusedCount) writeFileSync(join(out, 'proofs', 'lab.json'), JSON.stringify(lab));
+console.log(lab.nights + ' nights on the lab MC-420, ' + JSON.stringify(labCounts(lab)) + ', ' + lab.refusedCount + ' lines refused' + lab.refused.map((why) => '\n  ' + why).join(''));
 console.log(waiting.length + ' new sheets, ' + history.runs.length + ' runs in the history');

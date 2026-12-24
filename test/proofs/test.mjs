@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { coverage, functions, plants } from '../../tools/proofs/functions.mjs';
 import { standingResults } from '../../tools/proofs/standing.mjs';
 import { resultsOf, sheetOf } from '../../tools/proofs/sheet-of.mjs';
+import { labCounts, labOf, labStateOf } from '../../docs/proofs/lab.mjs';
 import { countsOf, emptyHistory, faultsOf, judge, mayBeGiven, remember, rowsOf } from '../../docs/proofs/sheet.mjs';
 
 const realNow = { cmake: readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8'), treeOf: () => 'same' };
@@ -52,6 +53,14 @@ const stampless = plants.filter((p) => !standingResults([p], realNow, [{ commit:
 check('every planted check is found with the folders it is made of' + (stampless.length ? ': ' + stampless.map((p) => p.check).join('; ') : ''), stampless.length === 0);
 const refused = (row) => { try { made([row], ''); return false; } catch { return true; } };
 check('a line for a function that does not exist, or an itself without its rule, stops the sheet', refused(['nobody', 'x', '-']) && refused(['b', 'x', 'itself']) && refused(['b', 'x', 'itself:']) && !refused(['b', 'x', 'itself:rule']));
+const night = (n, name, verdict, more = {}) => JSON.stringify({ function: name, verdict, build: 'bbe0cea1', at: '2026-12-2' + n + 'T02:00:00Z', run: 'night-2' + n, ...more }), red = { name: 'x', result: 'passed', fault: 'caught' };
+check('a night played right without a planted fault is played right, not proven', labStateOf({ verdict: 'proven' }) === 'right' && labStateOf({ verdict: 'proven', checks: [] }) === 'right' && labStateOf({ verdict: 'proven', checks: [red, { ...red, fault: 'none' }] }) === 'right' && labStateOf({ verdict: 'proven', checks: [red, { ...red, fault: 'missed' }] }) === 'right');
+check('it is proven when every check has caught its fault, and never against its own words', labStateOf({ verdict: 'proven', checks: [red, red] }) === 'proven' && labStateOf({ verdict: 'not known', checks: [red] }) === 'unknown' && labStateOf({ verdict: 'wrong', checks: [red] }) === 'wrong' && labStateOf({ verdict: 'proven', checks: [red, { ...red, result: 'failed' }] }) === 'wrong' && labStateOf({ verdict: 'proven', checks: [red, { ...red, result: 'not run' }] }) === 'unknown');
+const lab = labOf([[night(1, 'a', 'proven'), night(1, 'b', 'wrong'), night(1, 'a', 'wrong')].join('\n') + '\n', night(3, 'b', 'proven', { checks: [red] }), night(2, 'a', 'proven')], ['a', 'b', 'c']);
+check('the newest night of each function counts, the worst line of one night, and the nights are a trail in order', lab.nights === 3 && lab.newest.run === 'night-23' && lab.functions.a.state === 'right' && lab.functions.a.trail === 'wr-' && lab.functions.b.state === 'proven' && lab.functions.b.trail === 'w-p' && !('c' in lab.functions) && JSON.stringify(labCounts(lab)) === '{"wrong":0,"unknown":0,"right":1,"proven":1}' && lab.refusedCount === 0);
+const bad = [night(1, 'nobody', 'proven'), night(1, 'a', 'fine'), night(1, 'a', 'proven', { build: '' }), night(1, 'a', 'proven', { at: 'yesterday' }), night(1, 'a', 'proven', { run: 'http://192.168.1.2/night' }), night(1, 'a', 'proven', { checks: [{ name: 'x' }] }), '{"function":', 'null'];
+check('a line that is not whole is refused with its reason and spoils no other', (() => { const l = labOf([[...bad, night(1, 'b', 'proven')].join('\n')], ['a', 'b']); return l.refusedCount === bad.length && l.refused.every(Boolean) && Object.keys(l.functions).join() === 'b'; })());
+check('no night is no lab', labOf([], ['a']).nights === 0 && labCounts(null).wrong === 0);
 const cmake = readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8').replaceAll('\\"', '"'), linkLost = readFileSync(new URL('../portal/link-lost.sh', import.meta.url), 'utf8'), named = (name) => (name.startsWith('planted: ') ? linkLost.includes('"' + name + '"') : false) || cmake.includes('"' + name + '"') || cmake.includes('"' + name.replace(/ \[[^\]]*\]$/, ' ['));
 const unnamed = [...new Set(coverage.flatMap((c) => [c.check, ...(c.fault === '-' || c.fault.startsWith('itself') ? [] : [c.fault])]))].filter((name) => !named(name));
 check('every check the table names is one of the host checks' + (unnamed.length ? ': ' + unnamed.join('; ') : ''), unnamed.length === 0);

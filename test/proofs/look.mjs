@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { labOf } from '../../docs/proofs/lab.mjs';
 import { emptyHistory, remember } from '../../docs/proofs/sheet.mjs';
 
 const [chrome, out] = process.argv.slice(2), docs = new URL('../../docs/proofs/', import.meta.url);
@@ -15,7 +16,10 @@ const passed = { name: 'a check that knows its fault', result: 'passed', fault: 
 const sheet = (n, functions, more = {}) => ({ instrument: 'MC-420', commit: String(n).repeat(40), run: 'https://github.com/x/y/actions/runs/' + n, made: '2026-12-24T0' + n + ':00:00Z', packages: [{ name: 'aloop-pi4.img.gz', sha256: 'ab'.repeat(32) }], functions, ...more });
 const many = (n, broken) => sheet(n, Array.from({ length: 60 }, (_, i) => ({ id: 'f' + i, group: ['LIVE', 'DRUM', 'LOOP'][i % 3], name: 'FUNCTION ' + i, state: i === 7 ? 'unknown' : 'proven', off: i === 8, checks: i === 7 ? [] : [{ ...passed, result: broken && i === 5 ? 'failed' : 'passed' }] })).concat({ id: 'html', group: 'TEXT', name: HTML, state: 'unknown', checks: [] }), { note: HTML });
 const history = [1, 2, 3, 4].reduce((h, n) => remember(h, many(n, n === 4)), emptyHistory());
+const played = (name, verdict, checks) => JSON.stringify({ function: name, verdict, build: 'bbe0cea1', at: '2026-12-24T02:00:00Z', run: 'night-24', checks });
+const lab = labOf([[played('f1', 'proven'), played('f2', 'proven', [{ name: HTML, result: 'passed', fault: 'caught' }]), played('f3', 'wrong'), played('gone', 'proven')].join('\n')], many(1).functions.map((f) => f.id));
 const SCENES = {
+  lab: { 'proofs.json': JSON.stringify(many(4)), 'history.json': JSON.stringify(history), 'lab.json': JSON.stringify(lab) },
   red: { 'proofs.json': JSON.stringify(many(4, true)), 'history.json': JSON.stringify(history) },
   green: { 'proofs.json': JSON.stringify(sheet(1, [{ id: 'a', group: 'LIVE', name: 'LEVEL', state: 'proven', checks: [passed] }])) },
   none: {},
@@ -25,7 +29,7 @@ const SCENES = {
 let scene = SCENES.none;
 const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript', json: 'application/json' };
 const server = createServer((ask, answer) => {
-  const name = ask.url.split('?')[0].slice(1) || 'index.html', body = name.endsWith('.json') ? scene[name] : ['index.html', 'sheet.mjs'].includes(name) ? readFileSync(new URL(name, docs)) : undefined;
+  const name = ask.url.split('?')[0].slice(1) || 'index.html', body = name.endsWith('.json') ? scene[name] : ['index.html', 'sheet.mjs', 'lab.mjs'].includes(name) ? readFileSync(new URL(name, docs)) : undefined;
   answer.writeHead(body === undefined ? 404 : 200, { 'content-type': TYPES[name.split('.').at(-1)] ?? 'text/plain' });
   answer.end(body);
 });
@@ -51,6 +55,9 @@ try {
     const red = await look('red', w, h);
     check('red first at ' + w, red.verdict === '1 wrong, 2 not known' && red.colour.includes('wrong') && red.rows.length === 61 && red.rows.slice(0, 5).join() === 'Wrong,Not known,Not known,Off,Proven', { ...red, rows: red.rows.slice(0, 5) });
     check('text of a sheet stays text at ' + w, red.images === 0 && red.title === 'Proofs | MC-420' && red.note === HTML, red.title);
+    const bench = await look('lab', w, h), said = JSON.parse(await run("JSON.stringify([...document.querySelectorAll('.lab')].map(l=>l.closest('li').querySelector('.name').textContent+'|'+l.querySelector('b').textContent))"));
+    check('nights on the lab MC-420 stand apart, wrong ones first, at ' + w, said.join() === 'DRUM FUNCTION 1|Played right,LIVE FUNCTION 3|Wrong,LOOP FUNCTION 2|Proven'.split(',').sort((a, b) => b.includes('Wrong') - a.includes('Wrong')).join() && bench.verdict.startsWith('1 wrong on the lab MC-420') && bench.colour.includes('wrong') && !bench.wide && bench.images === 0, { said, verdict: bench.verdict });
+    check('a line of the lab that names nothing is said', (await run("document.querySelector('#facts').textContent")).includes('no such function: gone'));
     check('nothing is wider than the screen at ' + w, !red.wide);
   }
   check('a function is found and a state chosen', await run("(()=>{const s=document.querySelector('input[type=search]');s.value='function 5';s.dispatchEvent(new Event('input'));const a=document.querySelectorAll('.rows > li').length;s.value='';s.dispatchEvent(new Event('input'));document.querySelector('.tools button').click();return a+','+document.querySelectorAll('.rows > li').length})()") === '11,1');

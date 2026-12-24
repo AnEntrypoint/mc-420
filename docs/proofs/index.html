@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proofs | MC-420</title>
 <style>
-  :root { color-scheme: light dark; --ink: #16181a; --soft: #5b6167; --paper: #fbfbf9; --line: #d9dbd8; --wrong: #c62f24; --unknown: #a86b00; --off: #7a7f85; --proven: #1f7a45; }
-  @media (prefers-color-scheme: dark) { :root { --ink: #eceae2; --soft: #a3a69c; --paper: #0f110e; --line: #2c3029; --wrong: #ff6b5e; --unknown: #f0b13a; --off: #8b8f86; --proven: #4fc985; } }
+  :root { color-scheme: light dark; --ink: #16181a; --soft: #5b6167; --paper: #fbfbf9; --line: #d9dbd8; --wrong: #c62f24; --unknown: #a86b00; --off: #7a7f85; --proven: #1f7a45; --right: #1d6fa5; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #eceae2; --soft: #a3a69c; --paper: #0f110e; --line: #2c3029; --wrong: #ff6b5e; --unknown: #f0b13a; --off: #8b8f86; --proven: #4fc985; --right: #6cb8e6; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
   main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
@@ -27,14 +27,15 @@
   .state { font-weight: 700; }
   .group { color: var(--soft); }
   .why { grid-column: 2 / -1; color: var(--soft); font-size: .9rem; }
+  .lab { grid-column: 2 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: .9rem; }
   .trail { display: flex; gap: 2px; align-self: center; }
   .trail i { width: 5px; height: 16px; background: currentColor; }
   .trail .absent { opacity: .15; }
   .trail .unknown, .trail .off { height: 8px; align-self: center; }
-  .wrong { color: var(--wrong); } .unknown { color: var(--unknown); } .off { color: var(--off); } .proven { color: var(--proven); }
+  .wrong { color: var(--wrong); } .unknown { color: var(--unknown); } .off { color: var(--off); } .proven { color: var(--proven); } .right { color: var(--right); }
   .checks { margin: 0 0 14px 6.2rem; padding: 0 0 0 12px; font-size: .9rem; }
   .checks li { margin: 4px 0; }
-  @media (max-width: 560px) { summary { grid-template-columns: 1fr auto; } .name, .why { grid-column: 1 / -1; } .checks { margin-left: 0; } .trail { grid-row: 1; grid-column: 2; } }
+  @media (max-width: 560px) { summary { grid-template-columns: 1fr auto; } .name, .why, .lab { grid-column: 1 / -1; } .checks { margin-left: 0; } .trail { grid-row: 1; grid-column: 2; } }
 </style>
 </head>
 <body>
@@ -47,9 +48,10 @@
 <ul class="rows" id="rows"></ul>
 </main>
 <script type="module">
+import { LAB_STATE_OF, labCounts } from './lab.mjs';
 import { countsOf, emptyHistory, faultsOf, mayBeGiven, rowsOf, STATE_OF } from './sheet.mjs';
 
-const WORD = { wrong: 'Wrong', unknown: 'Not known', off: 'Off', proven: 'Proven', absent: 'Absent' }, SHOWN_RUNS = 30;
+const WORD = { wrong: 'Wrong', unknown: 'Not known', off: 'Off', proven: 'Proven', absent: 'Absent', right: 'Played right' }, SHOWN_RUNS = 30;
 const at = (id) => document.getElementById(id);
 function el(tag, className, ...children) { const node = document.createElement(tag); if (className) node.className = className; node.append(...children); return node; }
 const day = (time) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -66,42 +68,54 @@ function checkLine(c) {
   const fault = { caught: 'its planted fault turned it red', missed: 'its planted fault went unseen', none: 'no planted fault yet' }[c.fault];
   return el('li', '', el('span', how, c.result), ' ' + c.name + ', ' + fault + (c.at ? ', ' + day(c.at) : ''));
 }
-function line(row) {
-  const trail = el('span', 'trail', ...[...row.trail].slice(-SHOWN_RUNS).map((letter) => el('i', STATE_OF[letter])));
+function trailOf(letters, states, said) {
+  const shown = [...letters].slice(-SHOWN_RUNS).map((letter) => states[letter]), trail = el('span', 'trail', ...shown.map((state) => el('i', state)));
   trail.setAttribute('role', 'img');
-  trail.setAttribute('aria-label', 'Last runs: ' + [...row.trail].slice(-SHOWN_RUNS).map((letter) => WORD[STATE_OF[letter]]).join(', '));
+  trail.setAttribute('aria-label', said + shown.map((state) => WORD[state]).join(', '));
+  return trail;
+}
+function labLine(own) {
+  const text = el('span', '', 'On the lab MC-420: ', el('b', own.state, WORD[own.state]), ', ' + day(own.at));
+  return el('span', 'lab', text, trailOf(own.trail, LAB_STATE_OF, 'Last nights: '));
+}
+function line(row, own) {
+  const trail = trailOf(row.trail, STATE_OF, 'Last runs: ');
   const why = [row.broke && 'was proven before', row.why, row.lastRun ? 'last run ' + day(row.lastRun) : 'never run'].filter(Boolean).join(' · ');
   const checks = row.checks.length ? row.checks.map(checkLine) : [el('li', '', 'No check covers this yet.')];
-  return el('li', '', el('details', '', el('summary', '', el('span', 'state ' + row.state, WORD[row.state]), el('span', 'name', el('span', 'group', row.group ? row.group + ' ' : ''), row.name), trail, el('span', 'why', why)), el('ul', 'checks', ...checks)));
+  return el('li', '', el('details', '', el('summary', '', el('span', 'state ' + row.state, WORD[row.state]), el('span', 'name', el('span', 'group', row.group ? row.group + ' ' : ''), row.name), trail, el('span', 'why', why), ...(own ? [labLine(own)] : [])), el('ul', 'checks', ...checks), ...(own ? [el('p', 'checks', 'On the lab MC-420, build ', el('code', '', own.build.slice(0, 12)), ', ', link(own.run, /^https:/.test(own.run) ? 'the run' : own.run)), el('ul', 'checks', ...(own.checks.length ? own.checks.map(checkLine) : [el('li', '', 'The bench names no planted fault for it.')]))] : [])));
 }
 
-function show(sheet, history) {
-  const rows = rowsOf(sheet, history), counts = countsOf(rows), given = mayBeGiven(rows);
+function show(sheet, history, lab) {
+  const ofLab = (row) => lab?.functions[row.id], urgency = (row) => (row.state === 'wrong' ? 0 : ofLab(row)?.state === 'wrong' ? 1 : 2);
+  const rows = rowsOf(sheet, history).sort((a, b) => urgency(a) - urgency(b)), counts = countsOf(rows), played = labCounts(lab), given = mayBeGiven(rows) && !played.wrong;
   at('title').textContent = sheet.instrument + ': every function and its proof';
   document.title = 'Proofs | ' + sheet.instrument;
   at('note').textContent = sheet.note ?? '';
   at('note').hidden = !sheet.note;
-  at('verdict').textContent = given ? 'Every function that is on is proven' : [counts.wrong && counts.wrong + ' wrong', counts.unknown && counts.unknown + ' not known'].filter(Boolean).join(', ');
-  at('verdict').classList.add(given ? 'proven' : counts.wrong ? 'wrong' : 'unknown');
+  at('verdict').textContent = given ? 'Every function that is on is proven' : [played.wrong && played.wrong + ' wrong on the lab MC-420', counts.wrong && counts.wrong + ' wrong', counts.unknown && counts.unknown + ' not known'].filter(Boolean).join(', ');
+  at('verdict').classList.add(given ? 'proven' : counts.wrong || played.wrong ? 'wrong' : 'unknown');
   at('facts').append(el('p', 'facts', 'Checked ' + day(sheet.made) + ' at ', el('code', '', sheet.commit.slice(0, 8)), ', ', link(sheet.run, 'the run')), ...(sheet.packages ?? []).map((p) => el('p', 'facts', p.name + ' ', el('code', '', p.sha256))));
+  if (lab?.newest) at('facts').append(el('p', 'facts', 'Played on the lab MC-420 ' + day(lab.newest.at) + ', build ', el('code', '', lab.newest.build.slice(0, 12)), ': ' + ['wrong', 'unknown', 'right', 'proven'].filter((s) => played[s]).map((s) => played[s] + ' ' + WORD[s].toLowerCase()).join(', ')));
+  if (lab?.refusedCount) at('facts').append(el('p', 'facts wrong', 'Lines of the lab that could not be read: ' + lab.refusedCount + ', ' + lab.refused.slice(0, 3).join('; ')));
   let only = '', words = '';
   const search = el('input'), buttons = ['wrong', 'unknown', 'off', 'proven'].filter((s) => counts[s]).map((s) => { const b = el('button', s, WORD[s] + ' ' + counts[s]); b.type = 'button'; b.onclick = () => { only = only === s ? '' : s; draw(); }; b.dataset.state = s; return b; });
+  if (played.wrong) { const b = el('button', 'wrong', 'Wrong on the lab MC-420 ' + played.wrong); b.type = 'button'; b.dataset.state = 'lab'; b.onclick = () => { only = only === 'lab' ? '' : 'lab'; draw(); }; buttons.unshift(b); }
   search.type = 'search'; search.placeholder = 'Find a function'; search.setAttribute('aria-label', 'Find a function');
   search.oninput = () => { words = search.value.trim().toLowerCase(); draw(); };
   at('tools').append(...buttons, search);
   at('tools').hidden = false;
   function draw() {
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.state === only));
-    const seen = rows.filter((r) => (!only || r.state === only) && (!words || (r.group + ' ' + r.name).toLowerCase().includes(words)));
-    at('rows').replaceChildren(...(seen.length ? seen.map(line) : [el('li', '', 'Nothing matches.')]));
+    const seen = rows.filter((r) => (!only || (only === 'lab' ? ofLab(r)?.state === 'wrong' : r.state === only)) && (!words || (r.group + ' ' + r.name).toLowerCase().includes(words)));
+    at('rows').replaceChildren(...(seen.length ? seen.map((r) => line(r, ofLab(r))) : [el('li', '', 'Nothing matches.')]));
   }
   draw();
 }
 
 try {
-  const [sheet, history] = await Promise.all([read('proofs.json', null), read('history.json', emptyHistory())]);
+  const [sheet, history, lab] = await Promise.all([read('proofs.json', null), read('history.json', emptyHistory()), read('lab.json', null)]);
   if (sheet && faultsOf(sheet).length) throw new Error('The sheet itself is damaged: ' + faultsOf(sheet).slice(0, 3).join('; '));
-  if (sheet) show(sheet, history); else { at('verdict').textContent = 'No proof sheet yet'; at('facts').append(el('p', 'facts', 'Nothing is known about any function until the first run writes one.')); }
+  if (sheet) show(sheet, history, lab); else { at('verdict').textContent = 'No proof sheet yet'; at('facts').append(el('p', 'facts', 'Nothing is known about any function until the first run writes one.')); }
 } catch (problem) { at('verdict').textContent = 'The proof sheet could not be read'; at('verdict').classList.add('wrong'); at('facts').append(el('p', 'facts', String(problem.message ?? problem))); }
 </script>
 </body>
