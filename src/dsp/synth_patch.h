@@ -43,7 +43,7 @@ constexpr float kMotionGrowsForPartOfItsWait = 0.6f;
 constexpr float kSlideClosesSemitones = 24.0f, kSlideOfFullEffect = 7.0f;
 constexpr float kSlideClosesSeconds = 0.006f, kSlideOpensSeconds = 0.14f;
 constexpr float kMotionDiesLow = 0.1f, kMotionDiesHigh = 8.0f;
-constexpr float kSinksSemitones = 60.0f, kSinksWaitSeconds = 1.4f, kSinksSeconds = 2.0f;
+constexpr float kSinksSemitones = 60.0f, kSinksWaitSeconds = 1.9f, kSinksSeconds = 1.4f;
 
 inline float layerDefaults[kLayers][kLayerDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},

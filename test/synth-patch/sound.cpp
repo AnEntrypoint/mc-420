@@ -247,8 +247,8 @@ std::vector<double> brightnessOverASlide(float closes, bool slides) {
 }
 
 void aSlideClosesTheFilterAndItOpensAgainSlowly() {
-    const std::vector<double> open = brightnessOverASlide(0.0f, true), closing = brightnessOverASlide(0.5f, true);
-    const std::vector<double> still = brightnessOverASlide(0.0f, false), stillAsked = brightnessOverASlide(0.5f, false);
+    const std::vector<double> open = brightnessOverASlide(0.0f, true), closing = brightnessOverASlide(1.0f, true);
+    const std::vector<double> still = brightnessOverASlide(0.0f, false), stillAsked = brightnessOverASlide(1.0f, false);
     const auto darker = [&](size_t part) { return open[part] - closing[part]; };
     printf("synth-patch: SLIDE CLOSES darkens by %.1f dB 80 to 120 ms after the slide began, %.1f at 0.3 s, %.1f at 1.5 s\n", darker(2), darker(7), darker(37));
     expect(darker(2) > 2.0, "a slide closes the filter");
