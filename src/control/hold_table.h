@@ -76,7 +76,7 @@ inline constexpr HoldRow kHoldTable[] = {
     } },
     { Hold::Loop, kEveryLoopPad, "LOOP", 0xF4C430, false, Keeps::RepeatInTheLoop, KeysMeanwhile::AsAlways, {
         { Picture::Level, "LEVEL" }, { Picture::Filter, "FILTER" }, { Picture::Echo, "DELAY" }, { Picture::Reverb, "REVERB" },
-        { Picture::Pitch, "PITCH" }, { Picture::Decay, "DECAY" }, { Picture::Pan, "PAN" }, { Picture::Start, "START" },
+        { Picture::Pitch, "PITCH" }, { Picture::Decay, "DECAY" }, { Picture::Drive, "DRIVE" }, { Picture::Start, "START" },
     } },
     { Hold::Half, 70, "HALF", 0x3FA9F5, true, Keeps::ReturnOnRelease, KeysMeanwhile::AsAlways, {
         { Picture::Glide,  "GLIDE",  Travel::Straight,              { "speed/glide" } },
