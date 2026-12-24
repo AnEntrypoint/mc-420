@@ -13,10 +13,11 @@ struct StrokeLevel {
 };
 
 struct Strokes {
-    static constexpr int kStrengths = 3;
-    static constexpr int kHits = 3;
+    static constexpr int kFewestStrengths = 3;
+    static constexpr int kMostStrengths = 8;
+    static constexpr int kFewestHits = 2;
     static constexpr int kHitsOfTwoKinds = 4;
-    static constexpr int kMostRecordings = kStrengths * kHitsOfTwoKinds;
+    static constexpr int kMostRecordings = 24;
     static constexpr int kBorderSpread = 6;
     static constexpr int kMostLevels = 12;
     static constexpr int kHighest = 127;
@@ -24,15 +25,22 @@ struct Strokes {
     ClipTrack track;
     int from[kMostRecordings] = {};
     int len[kMostRecordings] = {};
-    int hits = kHits;
-    int strength[kStrengths] = {};
+    int strengths = 0;
+    int hits = 0;
+    int borderSpread = kBorderSpread;
+    int strength[kMostStrengths] = {};
     StrokeLevel level[kMostLevels];
     int levels = 0;
-    float gain[kStrengths][kHighest + 1] = {};
+    float gain[kMostStrengths][kHighest + 1] = {};
 
     bool twoKinds() const { return hits == kHitsOfTwoKinds; }
-    int recordings() const { return kStrengths * hits; }
-    int theClipItself() const { return (kStrengths - 1) * hits; }
+    int recordings() const { return strengths * hits; }
+    int theClipItself() const { return (strengths - 1) * hits; }
+
+    bool shapeFits() const
+    {
+        return strengths >= kFewestStrengths && strengths <= kMostStrengths && hits >= kFewestHits && hits <= kHitsOfTwoKinds && recordings() <= kMostRecordings;
+    }
 
     int recordedFrames() const
     {
@@ -51,10 +59,12 @@ struct Strokes {
 
     bool settle()
     {
-        if (levels < 2 || strength[0] < 1) return false;
+        if (!shapeFits() || levels < 2 || strength[0] < 1) return false;
         for (int i = 1; i < levels; i++) if (level[i].strength <= level[i - 1].strength) return false;
-        for (int s = 0; s < kStrengths; s++) {
+        borderSpread = kBorderSpread;
+        for (int s = 0; s < strengths; s++) {
             if (s > 0 && strength[s] <= strength[s - 1]) return false;
+            if (s > 0) borderSpread = std::min(borderSpread, (strength[s] - strength[s - 1] - 1) / 2);
             const float recorded = levelAt(strength[s]);
             for (int v = 0; v <= kHighest; v++) gain[s][v] = std::pow(10.0f, (levelAt(v) - recorded) / 20.0f);
         }
@@ -65,7 +75,7 @@ struct Strokes {
     int layerFor(int aimed) const
     {
         int s = 0;
-        while (s < kStrengths - 1 && 2 * aimed >= strength[s] + strength[s + 1]) s++;
+        while (s < strengths - 1 && 2 * aimed >= strength[s] + strength[s + 1]) s++;
         return s;
     }
 };
@@ -74,13 +84,13 @@ class StrokeTurns {
 public:
     int layer(const Strokes &strokes, int velocity)
     {
-        return strokes.layerFor(velocity + (int)(next() % (2u * Strokes::kBorderSpread + 1u)) - Strokes::kBorderSpread);
+        return strokes.layerFor(velocity + (int)(next() % (2u * (uint32_t)strokes.borderSpread + 1u)) - strokes.borderSpread);
     }
 
-    int hit(int key, bool twoKinds)
+    int hit(int key, const Strokes &strokes)
     {
-        const uint32_t steps = twoKinds ? 1u + 2u * (next() & 1u) : 1u + next() % (Strokes::kHits - 1u);
-        const uint32_t hits = twoKinds ? Strokes::kHitsOfTwoKinds : Strokes::kHits;
+        const uint32_t hits = (uint32_t)strokes.hits;
+        const uint32_t steps = strokes.twoKinds() ? 1u + 2u * (next() & 1u) : 1u + next() % (hits - 1u);
         m_next[key] = (uint8_t)((m_next[key] + steps) % hits);
         return (int)((m_next[key] + hits - 1u) % hits);
     }

@@ -158,7 +158,7 @@ void addClipToDigest(Sha256& digest, const Sampler::Clip& clip) {
 static std::string strokesJson(const Strokes& s, const std::string& file) {
     std::string lengths, strengths, levels;
     for (int r = 0; r < s.recordings(); r++) lengths += (r ? ", " : "") + std::to_string(s.len[r]);
-    for (int i = 0; i < Strokes::kStrengths; i++) strengths += (i ? ", " : "") + std::to_string(s.strength[i]);
+    for (int i = 0; i < s.strengths; i++) strengths += (i ? ", " : "") + std::to_string(s.strength[i]);
     for (int i = 0; i < s.levels; i++) levels += (i ? ", [" : "[") + std::to_string(s.level[i].strength) + ", " + jsonNumber(s.level[i].db) + "]";
     return ", \"strokes\": {\"file\": \"" + file + "\", \"lengths\": [" + lengths + "], \"strengths\": [" + strengths + "], \"levels\": [" + levels + "]}";
 }
@@ -178,15 +178,17 @@ static void addStrokesToDigest(Sha256& digest, const Strokes& s) {
 
 static bool strokesFrom(const JsonValue& entry, Strokes& s) {
     const std::vector<JsonValue>&lengths = entry["lengths"].items, &strengths = entry["strengths"].items, &levels = entry["levels"].items;
-    s.hits = (int)lengths.size() / Strokes::kStrengths;
-    if ((s.hits != Strokes::kHits && !s.twoKinds()) || lengths.size() != (size_t)s.recordings() || strengths.size() != (size_t)Strokes::kStrengths || levels.size() > (size_t)Strokes::kMostLevels) return false;
+    if (strengths.empty() || lengths.size() > (size_t)Strokes::kMostRecordings || levels.size() > (size_t)Strokes::kMostLevels) return false;
+    s.strengths = (int)strengths.size();
+    s.hits = (int)(lengths.size() / strengths.size());
+    if (!s.shapeFits() || lengths.size() != (size_t)s.recordings()) return false;
     int at = 0;
     for (int r = 0; r < s.recordings(); r++) {
         s.from[r] = at;
         s.len[r] = (int)numberIn(lengths[(size_t)r], 0.0f, 0.0f, (float)Sampler::DRUM_MAX);
         at += s.len[r];
     }
-    for (int i = 0; i < Strokes::kStrengths; i++) s.strength[i] = (int)numberIn(strengths[(size_t)i], 0.0f, 0.0f, 127.0f);
+    for (int i = 0; i < s.strengths; i++) s.strength[i] = (int)numberIn(strengths[(size_t)i], 0.0f, 0.0f, 127.0f);
     for (const JsonValue& l : levels) {
         if (l.items.size() != 2) return false;
         s.level[s.levels++] = StrokeLevel{ (int)numberIn(l.items[0], 0.0f, 0.0f, 127.0f), numberIn(l.items[1], 0.0f, -120.0f, 20.0f) };
@@ -213,10 +215,11 @@ const Strokes* StrokeShelf::read(const std::string& folder, const JsonValue& ent
     addStrokesToDigest(digest, read);
     Strokes& kept = m_kept[digest.hex()];
     if (kept.levels == 0) {
+        kept.strengths = read.strengths;
         kept.hits = read.hits;
         std::copy_n(read.from, Strokes::kMostRecordings, kept.from);
         std::copy_n(read.len, Strokes::kMostRecordings, kept.len);
-        std::copy_n(read.strength, Strokes::kStrengths, kept.strength);
+        std::copy_n(read.strength, Strokes::kMostStrengths, kept.strength);
         std::copy_n(read.level, Strokes::kMostLevels, kept.level);
         kept.levels = read.levels;
         kept.track.swap(read.track);
