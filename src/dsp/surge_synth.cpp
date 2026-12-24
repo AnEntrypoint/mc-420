@@ -280,6 +280,10 @@ struct SurgeSynth::Impl {
         for (int o = 0; o < 2; o++) set01(scene().osc[o].p[p], v);
     }
 
+    void strengthMovesBoth(int p, float v) {
+        for (int o = 0; o < 2; o++) modDepthOrNone(scene().osc[o].p[p], ms_velocity, 2.0f * v - 1.0f);
+    }
+
     void applyMotionRate() {
         const int step = synthpatch::zoneOf(value(synthpatch::MotionSpeed), synthpatch::kMotionStepCount);
         motionHz = step == 0 ? synthpatch::logBetween(0.05f, 20.0f, dial[1][3]) : bpm / 60.0f / synthpatch::kMotionSteps[step].beats;
@@ -455,6 +459,9 @@ struct SurgeSynth::Impl {
             break;
         }
         case Length: applyLength(v); break;
+        case StrengthToShape: strengthMovesBoth(TwistOscillator::twist_timbre, v); break;
+        case StrengthToMorph: strengthMovesBoth(TwistOscillator::twist_morph, v); break;
+        case StrengthToDrive: modDepthOrNone(sc.wsunit.drive, ms_velocity, v - 0.5f); break;
         default: break;
         }
     }
