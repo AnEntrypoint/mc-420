@@ -943,7 +943,10 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         const bool positionUnread = gateCur != 0.0 && !varispeedActive && !armEdge && !finishEdge && i != n - 1;
         if (!positionUnread) {
             const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
-            if (armEdge || finishEdge || !varispeedActive) {
+            const bool fadesAwayFromWhereItIs = wipe >= 0.5 && !armEdge && !finishEdge;
+            if (fadesAwayFromWhereItIs) {
+                rpos = wrapAbs(rpos + speedClamped * s * speedForTake, wrapLenCur);
+            } else if (armEdge || finishEdge || !varispeedActive) {
                 rpos = absPos;
             } else {
                 const double half = wrapLenCur * 0.5;

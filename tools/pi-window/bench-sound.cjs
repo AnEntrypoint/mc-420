@@ -64,13 +64,38 @@ function samplesInTake(dir) {
   const samples = new Float64Array(Math.floor((bytes.length - WAV_HEADER_BYTES) / FRAME_BYTES));
   for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt32LE(WAV_HEADER_BYTES + i * FRAME_BYTES) / 2 ** 31;
   const origins = meta.captureClock.map((c) => c.origin);
-  return { samples, rate, origin: origins.length ? quantile(origins, 0.5) : null };
+  const sameSamplesAsTheMc420 = /aloop_looper/.test(meta.source || '');
+  const apart = sameSamplesAsTheMc420 ? Math.max(0, ...origins.slice(1).map((o, k) => Math.abs(o - origins[k]))) : Math.max(...origins) - Math.min(...origins);
+  return { samples, rate, origin: origins.length ? quantile(origins, 0.5) : null, lostAudio: !origins.length || apart > 3 || meta.overruns > 0 };
 }
 
 function sharpestBend(samples, from, to) {
   let most = 0;
   for (let i = Math.max(2, from); i < Math.min(samples.length, to); i++) most = Math.max(most, Math.abs(samples[i] - 2 * samples[i - 1] + samples[i - 2]));
   return most;
+}
+
+const CUT_WINDOW_SAMPLES = 48;
+const CUT_DROP_DB = -25;
+
+function cutAt(dir, atMs, beforeMs, afterMs) {
+  const { samples, rate, origin } = samplesInTake(dir);
+  if (origin === null) return null;
+  const place = (ms) => Math.round((ms - origin) * rate / 1000);
+  const from = place(atMs - beforeMs), to = place(atMs + afterMs);
+  if (from < 0 || to > samples.length) return null;
+  const levels = [];
+  for (let i = from; i + CUT_WINDOW_SAMPLES <= to; i += CUT_WINDOW_SAMPLES) {
+    let sum = 0;
+    for (let j = i; j < i + CUT_WINDOW_SAMPLES; j++) sum += samples[j] * samples[j];
+    levels.push(Math.sqrt(sum / CUT_WINDOW_SAMPLES));
+  }
+  let deepest = 0;
+  for (let k = 1; k < levels.length; k++) {
+    if (levels[k - 1] < 1e-4) continue;
+    deepest = Math.min(deepest, 20 * Math.log10(Math.max(levels[k], 1e-9) / levels[k - 1]));
+  }
+  return { dropDb: deepest, sustainedDb: 20 * Math.log10(Math.max(levels[0] || 0, 1e-9)) };
 }
 
 function clickAt(dir, atMs, beforeMs, afterMs) {
@@ -83,4 +108,4 @@ function clickAt(dir, atMs, beforeMs, afterMs) {
   return { before, after, louderDb: 20 * Math.log10(Math.max(after, 1e-9) / before) };
 }
 
-module.exports = { clickAt, noteHz, onsetsOf, onsetsInTake, quantile };
+module.exports = { cutAt, CUT_DROP_DB, sharpestBend, clickAt, noteHz, onsetsOf, onsetsInTake, samplesInTake, quantile };
