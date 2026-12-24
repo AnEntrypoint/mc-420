@@ -3,8 +3,10 @@
 
 _Static_assert((int)CODED_DRUMS == (int)SND_DRUMS && (int)CODED_BLOCK == (int)SND_BLOCK, "the C API states the drum count and block size of the brought code");
 
-static const snd_drum_t passed_kits[SND_PASSED_KITS][SND_DRUMS] = { SND_PASSED_KIT_DRUMS };
-static const uint8_t passed_numbers[SND_PASSED_KITS] = { SND_PASSED_KIT_NUMBER };
+enum { PASSED_KIT_ROWS = SND_PASSED_KITS > 0 ? SND_PASSED_KITS : 1 };
+
+static const snd_drum_t passed_kits[PASSED_KIT_ROWS][SND_DRUMS] = { SND_PASSED_KIT_DRUMS };
+static const uint8_t passed_numbers[PASSED_KIT_ROWS] = { SND_PASSED_KIT_NUMBER };
 
 enum { KICK_DRIVE_OF_THE_JUDGED_RIG = 2458 };
 
