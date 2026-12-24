@@ -45,7 +45,7 @@ A turn is 64 + steps of 1/1024. The pitch wheel counts with 14 bits. Any other n
 | 18 PLACES IN USE | ten saved performances, one bit each (2) | on a change |
 | 21 MODES | AUTOMATION on the live input (0 off, 1 on), switches (1 a loop may be any whole beat, 2 input 1 and 4 input 2 through the effects and into takes) | once, then on a change |
 | 1B NOT THERE | knobs of KNOB BANK held (2), of FX held (2), then the synth's numbers, 7 a byte | once |
-| 22 MOVES | which knobs have a caught move running, one bit each (2): the knobs as VALUES 0 to 7 shows them; then the synth's numbers, 7 a byte | on a change. None runs in a new session until told, and none after the keyboard has sent REFRESH until told again; a knob that is touched, and muted or stopped loops, end it |
+| 22 MOVES | which knobs have a move that repeats, one bit each (2): the knobs as VALUES 0 to 7 shows them; then the synth's numbers, 7 a byte | on a change. None runs in a new session until told, and none after the keyboard has sent REFRESH until told again; a knob that is touched, and muted or stopped loops, end it |
 | 13 VALUES | first slot, then values 0 to 127. 0 to 7 the knobs (while note 126 or 127 is down, 0 is that input's level, on either side), 8 slope, 9 all loops, 10 the loop touched last, 11 the drums | when a turn ends, or four times a second while it goes on |
 | 19 SYNTH | first number, up to 16 values: 0 to 34, and 45, the length, alone | the same; a new sound comes whole and at once |
 | 1A SYNTH TEXT | number, text with unit | ten times a second at most |

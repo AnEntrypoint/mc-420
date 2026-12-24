@@ -2839,3 +2839,21 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Limits.** A saved performance does not carry the effects. An effect held on one input alone is not passed on to a take, because a take holds both inputs.
 
 **Evidence.** `test/automation` through the real grid: both orders of letting go, tap and hold, several pads, input, empty and recording pads, repeat after stop, from the top and at half speed, takes, erase, CLEAR ALL, back to base, their undo, a lost controller. Not yet played on a device.
+
+## ADR-184 — What a hand does to a loop repeats with it, however short (2026-12-24)
+
+**Context.** The user's key feature: a manipulation of a loop repeats over the loop's length, like the fader of the KO, and only the global effects and sends do not. Until now a turn had to last a bar, it repeated over the phrase and not over its loop, the global dials were caught too, and a loop's level never was.
+
+**Decision.** One mechanism, `LoopMoves`, for the volume effects, a loop's own eight values and the synth's sixteen dials. It writes into places of the loop, read at the loop's own read position. The synth follows the newest playing loop. The dials of DUB, BUILD and CLOUD are out of it.
+
+- **Flat instead of moving:** SHIFT, or QUANT held. The synth needs a second button because SHIFT is its second layer. QUANT acts on the press as before and is put back when it turns out to be held for this.
+- **Level under the fader for all loops:** a move keeps the place of that fader at which it was made, and is scaled by where it stands now. So fading everything to nothing and back leaves the move as it was.
+- **A move without its loop:** when a loop is erased, the synth's moves that ran with it stand still at their last value. They come back with the loop.
+- **The held pad erases after 2 s instead of 1,** because it is now held to reach for a dial.
+- **Storing:** `loops/moves.json` beside the loops, only when there is something. Performances without the file open as before, a damaged one is refused as a whole.
+
+**Rejected.** Raising the level by hand to a stored copy per loop for every fader: the balance of the loops would exist twice. A copy of the synth's moves in the performance: the synth's sound itself is not saved either.
+
+**Limits.** After a crash the loops come back without their moves. Seven of a loop's eight values are dark until the sound side reports them (`loopStrip().audioPlays`).
+
+**Evidence.** `test/moves-repeat`, `test/automation`, `test/performance-save`. Not yet played on a device.

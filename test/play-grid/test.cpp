@@ -558,9 +558,9 @@ void loopPadGestures() {
     check(d.sent(LooperCommand::Kind::Erase) == 0 && d.loopsIntact(0b11), "another press during the hold cancels the erase");
     const bool playingBefore = d.grid->looperPlaying(0);
     d.down(kApcLooperNote(0));
-    d.wait(1100);
+    d.wait(2100);
     d.up(kApcLooperNote(0));
-    check(d.sent(LooperCommand::Kind::Erase, 0) == 1 && !d.grid->looperHasContent(0), "a plain mute press held 1 s erases the loop");
+    check(d.sent(LooperCommand::Kind::Erase, 0) == 1 && !d.grid->looperHasContent(0), "a plain mute press held 2 s erases the loop");
     keptLoops().erased.store(1u);
     d.down(kApcBtnShift);
     d.down(kPlayButton);
@@ -737,7 +737,7 @@ void loopVolumeAndRadioHolds() {
     check(d.params->getBySlot(volume, 1.0f) == 0.25f, "and can be turned down");
     d.grid->pressesComeByRadio(true);
     d.down(kApcLooperNote(3));
-    d.wait(1300);
+    d.wait(2100);
     check(d.grid->looperHasContent(3), "over Bluetooth a hold outlasts the time a lost link takes to show");
     d.wait(500);
     check(!d.grid->looperHasContent(3), "then it erases");
@@ -824,7 +824,7 @@ void theFaderForAllLoopsNeverTraps() {
     auto all = [&](int value) { d.send(kControlChange, 0, kApcAllLoopsVolumeCc, value); };
     auto touched = [&](int value) { d.send(kControlChange, 0, kApcTouchedLoopVolumeCc, value); };
     auto near = [](float a, float b) { return std::fabs(a - b) < 2e-3f; };
-    auto eraseLoop = [&](int looper) { d.down(kApcLooperNote(looper)); d.wait(1300); d.up(kApcLooperNote(looper)); };
+    auto eraseLoop = [&](int looper) { d.down(kApcLooperNote(looper)); d.wait(2100); d.up(kApcLooperNote(looper)); };
     auto fadeOut = [&] { for (int v : { 127, 90, 45, 10, 0 }) all(v); };
     auto fadeIn = [&] { for (int v : { 10, 45, 90, 127 }) all(v); };
     d.recordLoop(0, 2000);
@@ -1036,7 +1036,7 @@ void onePressDoesIt() {
     d.tap(kApcLooperNote(1));
     check(!d.grid->looperRecording(1), "the loop's own pad finishes it as well");
     d.down(kApcLooperNote(0));
-    d.wait(1200);
+    d.wait(2200);
     d.up(kApcLooperNote(0));
     keptLoops().erased.store(1u);
     check(!d.grid->looperHasContent(0) && d.grid->newestUndo() == ApcGrid::Undoable::LoopErase && d.grid->erasedLooper() == 0, "a held pad erases");
@@ -2217,11 +2217,15 @@ void aHoldLendsTheKnobsAndGivesThemBack() {
     d.down(kApcLooperNote(0));
     check(!d.grid->looperPlaying(0), "a loop's pad mutes at the press");
     turn(4, -20);
-    check(d.grid->looperPlaying(0) && ps.get("looper0/vol") < 0.86f, "a knob turned while it is held is that loop's level, and the press was no tap");
+    check(d.grid->looperPlaying(0) && ps.get("looper0/vol") == 1.0f, "a dial without a job in the hold changes nothing, and the press was no tap");
+    d.wait(500);
+    turn(0, -20);
+    check(d.grid->looperPlaying(0) && ps.get("looper0/vol") < 0.86f, "the first knob turned while it is held is that loop's level");
     d.wait(2500);
     turn(4, -5);
     d.up(kApcLooperNote(0));
     check(d.grid->looperHasContent(0) && d.grid->looperPlaying(0) && ps.get("fx/lpres") == 0.0f, "however long, it erases nothing and turns nothing else");
+    d.wait(500);
     turn(4, 20);
     check(ps.get("fx/lpres") > 0.1f, "afterwards the knob is the resonance again");
 }

@@ -19,7 +19,8 @@
 #include "play_pads.h"
 #include "second_tap.h"
 #include "played_dials.h"
-#include "caught_moves.h"
+#include "loop_moves.h"
+#include "loop_strip.h"
 #include "../dsp/note_pattern.h"
 #include "tap_tempo.h"
 #include "loop_holds.h"
@@ -45,7 +46,8 @@ constexpr int kLooperCount = 20;
 constexpr int kPresetCount = kPresetButtonSlots;
 constexpr int kTransposeVoices = 6;
 constexpr unsigned kHoldEraseMs = 1000;
-constexpr unsigned kRadioHoldEraseMs = 1600;
+constexpr unsigned kLoopEraseMs = 2000;
+constexpr unsigned kRadioLoopEraseMs = 2400;
 constexpr int kBlockSize  = 64;
 constexpr int kMaxLoopSamples = 48000 * 60 - 244;
 constexpr int kApcBtnShift = 0x62;
@@ -248,6 +250,9 @@ inline unsigned msUntilPendingDeadline(unsigned deadline, unsigned now_ms) {
 
 class ApcGrid {
 public:
+    using SynthMoves = LoopMoves<1, 2 * kFxKnobCount, kLooperCount>;
+    using StripMoves = LoopMoves<kLooperCount, kLoopValues, kLooperCount>;
+    static_assert(kLoopsWithValues == kLooperCount);
     static void bindAll(ParamStore& ps);
 
     void onPadPress(int note, unsigned now_ms, ParamStore& ps, class LinkBridge* link = nullptr, class AudioThread* audio = nullptr);
@@ -284,7 +289,13 @@ public:
     const Automation& automation() const { return m_automation; }
     bool automationIsHeld() const { return m_automation.isHeld(); }
     bool liveIsAutomated() const { return m_automation.liveIsOn(); }
-    float heldMoveAt(int dial, float place01) const { return heldRow() && heldRow()->held == Hold::Automation ? m_automation.moveAt(dial, place01) : 0.0f; }
+    void storeLoopLanes(int looper, std::vector<StoredLane>& out) const;
+    void bringLoopLanes(const std::vector<StoredLane>& lanes, ParamStore& ps);
+    void onSynthGesture(ParamStore& ps);
+    uint32_t loopsInHand() const;
+    float heldMoveAt(int dial, float place01) const;
+    bool heldDialRepeats(int dial) const;
+    float loopValue(int looper, LoopValue v, const ParamStore& ps) const;
     int heldDialTurnedLast() const { return m_momentary.lastTurned(); }
     float heldDialRest(int dial, const ParamStore& ps) const { return heldRow() ? MomentaryDials::restOf(*heldRow(), dial, ps) : 0.0f; }
     bool isAway(Hold held) const { return m_momentary.isAway(held); }
@@ -342,11 +353,10 @@ public:
     struct KeyChoice { bool synthOn, soundsAtOnce, synthReady, bendsTheInput, isSampled; };
     static constexpr bool synthTakesKey(const KeyChoice& c) { return c.synthOn || (c.soundsAtOnce && c.synthReady && !c.bendsTheInput && !c.isSampled); }
     void followPattern(NoteSequencer* sequencer, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    struct BeatStand { bool valid; double beat; double bpm; int64_t atMicros; };
-    void followCaughtMoves(const BeatStand& now, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    void letCaughtMovesGo();
+    void letSynthMovesGo();
     void everythingToBase(ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
-    int caughtMoves() const { return m_moves.count(); }
+    const SynthMoves& synthMoves() const { return m_synthMoves; }
+    const StripMoves& loopMoves() const { return m_loopMoves; }
     const PlayPads& play() const { return m_play; }
     PlayPads& play() { return m_play; }
     bool synthEngaged() const { return m_synthEngaged; }
@@ -377,7 +387,7 @@ public:
     std::array<char, kSynthTextRoom> synthParameterText(int parameter) const;
     const char* synthSoundName() const;
     const char* synthFamilyName() const;
-    void turnSynthParameter(int parameter, float by);
+    void turnSynthParameter(int parameter, float by, ParamStore& ps);
     void synthParameterToBase(int parameter);
     void turnSynthFader(SynthFader fader, uint8_t data2);
     void onDrumsLevel(uint8_t data2, ParamStore& ps);
@@ -504,7 +514,6 @@ private:
     TakeLength lengthAsLaterTake(long samples, double masterLen, ParamStore& ps, LinkBridge* link) const;
     void rememberBiasOfTheTake(int looper, ParamStore& ps, AudioThread* audio);
     void closeTakeAtTheLongestLoop(int looper, unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, AudioThread* audio);
-    void onSynthGesture(ParamStore& ps);
     SoundBank activeSoundBank() const;
     void applyBankDial(SoundBank bank, int knobIdx, float v, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     PlayPads m_play;
@@ -636,7 +645,7 @@ private:
     void setPageDial(int page, int dial, float v01, ParamStore& ps, Sampler* sampler, Lv2Host* homeFx);
     void applyFormantDial(float v01, ParamStore& ps);
     float formantDial(ParamStore& ps);
-    float loopVolume(int looper, ParamStore& ps) const;
+    float loopVolume(int looper, const ParamStore& ps) const;
     float m_formantDial = kFormantDialCentre;
     int m_touchedLooper = -1;
     int m_thrownTakeLooper = -1;
@@ -648,10 +657,27 @@ private:
     };
     std::array<FaderPlaces, kFaderSources> m_faderPlaces{};
     int m_faderSource = 0;
-    CaughtMoves<kAutomationLanes + kFxKnobCount> m_moves;
+    SynthMoves m_synthMoves;
+    StripMoves m_loopMoves{ kLoopValueRests };
+    uint32_t m_loopsMeant = 0;
+    uint32_t m_loopsAdjusted = 0;
+    bool m_quantiseIsHeld = false;
+    static constexpr int64_t kHandRestsMicros = 400000;
+    struct DialHand { int64_t atMicros = INT64_MIN / 2; bool onALoop = false; };
+    std::array<DialHand, kFxKnobCount> m_dialHands{};
+    bool wholeLoop() const { return m_shift || m_wholeLoopHeld; }
+    bool keepsItsOldJob(int dial);
+    void turnLoopValue(int looper, LoopValue v, float now, ParamStore& ps);
+    void applyLoopValue(int looper, LoopValue v, float now, ParamStore& ps);
+    void tellLoopValues(int looper, ParamStore& ps);
+    void noteLoopMoveUndoable();
+    void followMoves(const GridTelemetry& telemetry, ParamStore& ps);
+    void quantiseHoldEnds(ParamStore& ps);
+    void loopStartsClean(int looper, ParamStore& ps);
+    static int synthMoveOf(int lane);
     std::optional<unsigned> m_dubHeldSince;
-    void catchTurn(int lane, float before, float now);
-    bool moveRuns(int lane) const { return m_moves.runs(lane) && !m_silentLanes.test((size_t)lane); }
+    void synthDialTurned(int lane, float before, float now, ParamStore& ps);
+    bool moveRuns(int lane) const;
     uint8_t dialsWithAMoveOn(int page) const;
     void beginBaseUndo();
     void takeBackSynthMove(int parameter);
@@ -695,6 +721,7 @@ private:
     double beatsOf(double samples, double masterLen, double masterBeats) const;
     void followAutomation(const GridTelemetry& telemetry, ParamStore& ps);
     std::optional<Automation::Kept> m_effectsBeforeBase;
+    std::optional<SynthMoves::AllLanes> m_synthMovesBeforeBase;
     bool m_inputRecordable[kApcInputRouteCount] = { inputRecordableAtBoot(0), inputRecordableAtBoot(1) };
     bool m_quantAllBeats = loadQuantAllBeats();
 
@@ -707,8 +734,8 @@ private:
     void eraseLooper(int looper, ParamStore& ps);
     void expireLoopUndoOnArm(int looper);
 
-    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, CaughtMove, LoopMove };
-    static constexpr int kUndoKinds = 11;
+    enum class UndoKind : uint8_t { ClearAll, LoopErase, PatternClear, PresetSlot, PerformanceDelete, DrumClear, DialsToBase, TakeFinished, SynthSound, SynthMove, EffectMove, LoopMove };
+    static constexpr int kUndoKinds = 12;
     struct DialBefore { bool known = false; float value = 0.0f; };
     DialBefore m_dialsBefore[kDialBanks][kFxKnobCount];
     struct KeysAndInputs { bool known = false; KeyHarmony harmony; std::array<float, kApcInputRouteCount> levels{}; };
@@ -735,7 +762,6 @@ private:
     uint32_t m_stoppedTogether = 0;
     int m_heldPage = -1;
     bool m_holdWasUsed = false;
-    int m_adjustedLoop = -1;
     static constexpr unsigned kLiveTapMs = 350;
     struct LivePress { bool down = false, switched = false, onlyLooks = false, liveBefore = false; unsigned sinceMs = 0; KeysMode modeBefore = KeysMode::Normal; };
     LivePress m_livePress;
@@ -776,6 +802,8 @@ private:
         float bpm = 0.0f;
         int shuffleMode = 0;
         Automation::Kept effects;
+        StripMoves::AllLanes loopMoves;
+        SynthMoves::AllLanes synthMoves;
         bool patternRan = false;
         PresetButtons presets;
         LoopBalance balance;
@@ -794,8 +822,11 @@ private:
         float bpm = 0.0f;
         float beats = 0.0f;
         float masterLooper = 0.0f;
-        Automation::Moves::HostLanes effects;
+        Automation::LoopKept effects;
+        StripMoves::HostLanes values;
+        std::vector<SynthMoves::Loose> synthMoves;
     };
+    void takeOwnMoves(ErasedLoop& kept, int looper);
     ErasedLoop m_erasedLoop;
     ErasedLoop m_thrownTake;
     static bool isStillKept(const ErasedLoop& e);
@@ -854,7 +885,7 @@ private:
     struct ModeVisit { bool held = false; bool played = false; PlayMode before = PlayMode::Free; };
     ModeVisit m_modeVisit;
     void modeVisitEnds();
-    static constexpr unsigned kEraseShownMs = 500;
+    static constexpr unsigned kEraseShownMs = 1000;
     bool m_eraseIsNear[kLooperCount] = {};
     double m_nextLengthBeats = 0.0;
     void followNextLength(unsigned now_ms, const GridTelemetry& telemetry, ParamStore& ps, class LinkBridge* link, class AudioThread* audio);

@@ -11,6 +11,7 @@
 
 #include "../control/sampler_sound.h"
 #include "../dsp/loop_balance.h"
+#include "loop_lanes.h"
 #include "../dsp/loop_engine.h"
 #include "../dsp/note_pattern.h"
 #include "folder_watch.h"
@@ -60,6 +61,7 @@ struct PerformanceControls {
     uint32_t sidechain = 0;
     float volume[LoopEngine::kLoopers] = {};
     LoopBalance balance;
+    std::vector<StoredLane> lanes;
     SamplerSound sound;
     ButtonContent button[kPerformanceButtons];
 };

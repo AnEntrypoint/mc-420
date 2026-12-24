@@ -18,6 +18,10 @@ public:
     using Amounts = std::array<float, (size_t)kVolumeEffects>;
     static constexpr unsigned kTapMs = 600;
 
+    struct LoopKept {
+        Moves::HostLanes lanes;
+        std::vector<Moves::Loose> followers;
+    };
     struct Kept {
         Moves::AllLanes lanes;
         bool live = false;
@@ -125,15 +129,22 @@ public:
         tellHost(loop);
     }
 
-    Moves::HostLanes takeLoop(int loop) {
+    LoopKept takeLoop(int loop) {
         m_takes[(size_t)loop] = Take{};
-        const Moves::HostLanes lanes = m_moves.takeHost(loop);
+        LoopKept kept;
+        kept.lanes = m_moves.takeHost(loop);
+        kept.followers = m_moves.letGoOfClock(loop);
         m_moves.forgetUndoOf(loop);
         m_moves.loopIsGone(loop);
-        return lanes;
+        return kept;
     }
-    void giveLoop(int loop, const Moves::HostLanes& lanes) {
-        m_moves.giveHost(loop, lanes);
+    void bring(int loop, int effect, const Moves::Lane& lane) {
+        m_moves.bringLane(loop, effect, lane, loop);
+        tellHost(loop);
+    }
+    void giveLoop(int loop, const LoopKept& kept) {
+        m_moves.giveHost(loop, kept.lanes);
+        m_moves.takeUp(kept.followers);
         tellHost(loop);
     }
 
@@ -163,7 +174,7 @@ public:
     bool takeUndoable() { return m_moves.takeUndoable(); }
     bool canUndo() const { return m_moves.canUndo(); }
     void undo() {
-        m_moves.undo();
+        m_moves.undo([](int, int, float) {});
         tellEveryHost();
     }
 

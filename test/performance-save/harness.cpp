@@ -387,6 +387,7 @@ PerformanceControls controlsOf(const Rig& rig) {
     for (float& v : c.volume) v = 0.75f;
     c.balance.allLoops = 0.0f;
     for (int lp = 0; lp < LoopBalance::kLoops; lp++) c.balance.ride[(size_t)lp] = lp % 2 ? LoopRide::louderThanTheRest(0.6f, 0.1f) : LoopRide::inBalance(1.0f / (float)(lp + 3));
+    c.lanes = { StoredLane{ 2, "gate", 0.3f, 1.0f, { 0.1f, 0.1f, 0.1f, 0.7f, 1.0f / 3.0f } }, StoredLane{ 19, "level", 0.25f, 0.5f, {} } };
     c.sound.envelopes = rig.sampler->envelopes();
     for (int b = 0; b < kPerformanceButtons; b++) {
         c.button[b].hasState = b != kDrumOnlyButton;
@@ -578,6 +579,7 @@ int main(int argc, char** argv) {
                && restarted.loadedControls().patterns[1].empty(), "the patterns come back, and a state without one has none");
         expect(restarted.loadedControls().button[3].arrangement == 0x00F0Fu && restarted.loadedControls().button[4].sound.dials[1] == 0.4f
                && restarted.loadedControls().volume[7] == 0.75f, "arrangements, dials and volumes come back");
+        expect(restarted.loadedControls().lanes == controlsOf(rig).lanes, "the loops' moves and flat settings come back to the last bit");
         const LoopBalance wanted = controlsOf(rig).balance, &got = restarted.loadedControls().balance;
         bool sameBalance = got.allLoops == wanted.allLoops;
         for (size_t lp = 0; lp < got.ride.size(); lp++)

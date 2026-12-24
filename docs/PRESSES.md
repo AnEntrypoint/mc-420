@@ -1,6 +1,6 @@
 # Presses
 
-How many presses each thing takes, before and after 27df9348 and the caught dial moves. A hold counts as one press; two pads held together count as two. A dial or fader is not a press. Counted from the code and the profile tables, not on a player's hands.
+How many presses each thing takes, before and after 27df9348 and the dial moves. A hold counts as one press; two pads held together count as two. A dial or fader is not a press. Counted from the code and the profile tables, not on a player's hands.
 
 **Before** is 7a770d95 and earlier. **Now** is the current code.
 
@@ -12,7 +12,7 @@ How many presses each thing takes, before and after 27df9348 and the caught dial
 | finish it | 1 | 1 | the same pad |
 | overdub | 1 | 1 | the next empty pad: every layer is a loop of its own |
 | mute or unmute | 1 | 1 | its pad |
-| erase one loop | 1 hold, 1 s | 1 hold, 1 s | its pad |
+| erase one loop | 1 hold, 1 s | 1 hold, 2 s | its pad; longer since a held pad takes the dials |
 | clear everything | 1 | 1 | PLAY |
 | undo | 2 | 2 | SHIFT + PLAY |
 | synth on | 2 | 2 | SHIFT + CLOUD |
@@ -27,7 +27,7 @@ How many presses each thing takes, before and after 27df9348 and the caught dial
 | --- | --- | --- | --- |
 | record, finish, mute | 1 each | 1 each | the loop's pad in bank A |
 | overdub | 1 | 1 | the next empty pad |
-| erase one loop | 1 hold, 2 s | 1 hold, 2 s | its pad; 1 s by USB |
+| erase one loop | 1 hold, 2 s | 1 hold, 2 s | its pad |
 | undo | 2, on bank B | **1** | a short tap on CLEAR ALL, on bank B |
 | synth on | fader 4, then 2 | **0** | play the keys |
 | knobs on the synth | the same way as switching it on | KNOB BANK | knob bank B, until a station is chosen |
@@ -53,7 +53,7 @@ Counted from [its map](SMK-37.md); that firmware is not on a keyboard yet.
 | all moves and hanging notes gone | 2 | "<" held + PLAY; dials stay |
 | effects clean, with their moves | 1 | a tap on FX; KNOB BANK for the big moves of BUILD and CLOUD |
 
-Of the synth's values, the sixteen that are also dials on the APC are caught when they are turned on the PATCH and PARA pages. The others only turn.
+Of the synth's values, the sixteen that are also dials on the APC repeat when they are turned on the PATCH and PARA pages. The others only turn.
 
 ## SMK-37 with its factory firmware
 
@@ -61,7 +61,7 @@ Of the synth's values, the sixteen that are also dials on the APC are caught whe
 | --- | --- | --- | --- |
 | record, finish, mute | 1 each | 1 each | the loop's pad, fader 4 a quarter up |
 | overdub | 1 | 1 | the next empty pad |
-| erase one loop | 1 hold, 2 s | 1 hold, 2 s | its pad; 1 s by USB |
+| erase one loop | 1 hold, 2 s | 1 hold, 2 s | its pad |
 | undo | fader 4, then 2 | fader 4, then 2 | SHIFT + CLEAR ALL |
 | synth on | fader 4, then 2 | fader 4, then 2 | SHIFT + CLOUD |
 | repeat a dial move | fader 4, then 1 to 3 | **0** | turn the dial while a loop plays |
@@ -70,21 +70,21 @@ By USB, SHIFT + DUB held for 1 s brings all effects to their base here too. Over
 
 This firmware is still the longest way to the synth. Keys that play it at once, as on SMK-dee, would be a change to a keyboard that also plays the live pitch and the samples, so it is a decision for the owner.
 
-## Caught dial moves
+## Moves repeat
 
 There is no record mode.
 
-- **Turn a dial while a loop plays and the move is caught.** It ends when the dial has rested for a beat, and then repeats with the loops, on the phrase it was played in.
-- **A turn within a bar only sets the dial** and takes its old move off. What repeats lasts a bar or more, or comes back to within a twentieth of where it began. The SMK-37 has the same rule for its own loops.
-- **What is turned while KNOB BANK is held never repeats:** a build or a breakdown happens once.
-- **Touch the dial again and it is yours.** The old move is gone. Turn on, and the new move takes its place.
-- **SHIFT + PLAY** brings the last one back. Dials that one knob moves together come back together.
-- **A new synth sound keeps the moves**; the sound as it came lets the synth's moves go. The first undo brings those moves back, the second the sound.
-- **CLEAR ALL** takes the moves with the loops, and its undo returns both. Without a playing loop nothing is caught, and a new first loop starts without moves.
-- In **green** the dials are recorded into the 16-beat pattern as before, and nothing is caught.
-- The dials of the parameters page are not caught.
-- Moves are not saved with a performance, and a power-off forgets them.
-- A move is up to 128 beats long. Between two steps of the knob the replay glides, so it is finer than the knob.
+- **What a hand turns on a loop, or on the synth while a loop plays, repeats.** It begins where the hand begins and lasts exactly one length of the loop, however short the turn was. The last value holds until that place comes round.
+- **A held loop pad + a dial** is that loop: LEVEL on the first dial; FILTER, DELAY, REVERB, PITCH, DECAY, PAN and START light up when the sound side has them. Several pads held move together. The first turn takes the press's mute back.
+- **The synth's dials** follow the newest playing loop.
+- **The whole loop flat:** SHIFT for a loop, QUANT held for a loop or the synth (there SHIFT is the second layer). It takes that dial's move away; QUANT itself stays as it was.
+- **The stations' dials never repeat.** DUB, BUILD and CLOUD act on everything and follow the hand.
+- **A hand that is already turning keeps what it turns**, also when a loop pad is pressed meanwhile, until it has rested for 0.4 s.
+- **SHIFT + PLAY** brings the last move back, for all loops it changed.
+- **Erasing a loop** takes its moves and those of the synth that followed it; undo returns them. CLEAR ALL takes everything, and its undo returns everything.
+- **A saved performance** carries each loop's moves, flat settings and volume effects. The synth's moves are not saved.
+- In **green** the dials are recorded into the 16-beat pattern as before, and nothing repeats beside it.
+- A move is up to 128 beats long, with 48 places a beat and a glide between them.
 
 ## Nothing waits to be picked up
 
@@ -92,4 +92,4 @@ A dial goes on from the value the sound has, also on the parameters page, which 
 
 ## Measured
 
-In `test/caught-moves`, on this code and not on a device: the replay stays within 0.4 % of the dial from the hand's move, and its largest step is 0.24 %, against 0.79 % for one step of a seven-bit knob.
+In `test/moves-repeat` and `test/automation`, through the real grid and not on a device: two passes of the same move stay within one step of the hand of each other, also after a stop, from the top and at half speed.
