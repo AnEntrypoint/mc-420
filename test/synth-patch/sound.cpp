@@ -20,6 +20,7 @@ constexpr double kLoudestPeak = 2.0;
 constexpr double kQuietestSoundDb = -32.0;
 constexpr double kLoudestSoundDb = -14.0;
 constexpr double kSoundsAlikeDb = 0.1;
+constexpr double kAnotherColourDb = 0.5;
 
 int failures = 0;
 
@@ -115,6 +116,47 @@ void everySoundIsLevelledAndHeldNotesOutliveIt() {
     }
 }
 
+double brightnessDb(int dialOfStrength, float amount, int strength) {
+    auto s = playing();
+    const float start = amount < 0.5f ? 0.8f : 0.1f;
+    s->setPatchDial(dial::Engine, 2.5f / dial::kEngines);
+    s->setPatchDial(dial::Velocity, 0.0f);
+    s->setPatchDial(dial::Cutoff, 1.0f);
+    s->setPatchDial(dial::Envelope, 0.5f);
+    s->setPatchDial(dial::Motion, 0.0f);
+    s->setPatchDial(dial::Space, 0.0f);
+    s->setPatchDial(dial::Contour, 0.45f);
+    s->setPatchDial(dial::Shape, dialOfStrength == dial::StrengthToMorph ? 0.5f : start);
+    s->setPatchDial(dial::Morph, start);
+    s->setPatchDial(dial::Drive, start);
+    s->setPatchDial(dialOfStrength, amount);
+    listen(*s, 400);
+    s->noteOn(48, strength);
+    listen(*s, 100);
+    double steps = 0.0, sum = 0.0;
+    float before = 0.0f, out[kBlock];
+    for (int b = 0; b < 400; b++) {
+        s->render(out, kBlock);
+        for (const float x : out) {
+            steps += (double)(x - before) * (x - before);
+            sum += (double)x * x;
+            before = x;
+        }
+    }
+    return 10.0 * std::log10(steps / std::max(sum, 1e-12) + 1e-12);
+}
+
+void strengthIsAnotherColourOnlyWhereAPatchAsksForIt() {
+    for (int n : { (int)dial::StrengthToShape, (int)dial::StrengthToMorph, (int)dial::StrengthToDrive }) {
+        const std::string name = SurgeSynth::patchDialName(n);
+        const auto apart = [n](float amount) { return brightnessDb(n, amount, 120) - brightnessDb(n, amount, 15); };
+        const double rest = apart(0.5f), up = apart(0.9f), down = apart(0.1f);
+        printf("synth-patch: %s, hard against soft: at rest %+.2f dB of brightness, up %+.2f, down %+.2f\n", name.c_str(), rest, up, down);
+        expect(std::fabs(rest) < kSoundsAlikeDb, name + " at rest leaves the colour alone");
+        expect(std::fabs(up) > kAnotherColourDb && std::fabs(down) > kAnotherColourDb, name + " makes a hard note another colour, both ways");
+    }
+}
+
 void motionFollowsTheTempo() {
     double fastest = 0.0;
     for (float bpm : {60.0f, 120.0f}) {
@@ -158,6 +200,7 @@ int main() {
     }
     everyDialTurnsUnderHeldNotes();
     everySoundIsLevelledAndHeldNotesOutliveIt();
+    strengthIsAnotherColourOnlyWhereAPatchAsksForIt();
     motionFollowsTheTempo();
     printf("synth-patch: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;
