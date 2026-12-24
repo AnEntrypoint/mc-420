@@ -91,6 +91,8 @@ public:
         targets_.store(targets, std::memory_order_relaxed);
         holdStays_.store(stays, std::memory_order_relaxed);
     }
+    void publishShelf(uint8_t family, uint16_t placesThere, uint8_t sound, uint8_t kit) { shelf_.store((uint64_t)family | (uint64_t)sound << 8 | (uint64_t)kit << 16 | (uint64_t)placesThere << 32, std::memory_order_relaxed); }
+    uint64_t shelf() const { return shelf_.load(std::memory_order_relaxed); }
     bool holdStays() const { return holdStays_.load(std::memory_order_relaxed); }
     uint32_t targets() const { return targets_.load(std::memory_order_relaxed); }
     void publishMovePoint(int dial, int point, float value) { move_[(size_t)dial][(size_t)point].store((uint8_t)(clamp01(value) * 255.0f + 0.5f), std::memory_order_relaxed); }
@@ -242,6 +244,7 @@ private:
     std::atomic<uint8_t> handTurns_{0};
     std::atomic<uint32_t> targets_{0};
     std::atomic<bool> holdStays_{false};
+    std::atomic<uint64_t> shelf_{0xFFFFFFu};
     std::array<std::array<std::atomic<uint8_t>, kPortalMovePoints>, kPortalDials> move_{};
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};

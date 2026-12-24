@@ -1,6 +1,7 @@
 #include "portal/portal_hook.h"
 #include "control/controller_profile.h"
 #include "control/hold_table.h"
+#include "control/sound_shelf.h"
 #include "portal/keys_take.h"
 
 #include <arpa/inet.h>
@@ -51,6 +52,9 @@ std::atomic<bool> g_handOnApprovePad{false};
 std::atomic<uint32_t> g_messages{0};
 
 double beatAt(double us) { return us * kBpm / 60e6; }
+const bool g_hasShelf = getenv("SIM_SHELF") != nullptr;
+int g_shelfFamily = 0;
+aloop::ShelfPlace g_sound, g_kit;
 int looperOfPad(int note) { return note < 40 && note % 8 >= 2 && note % 8 <= 5 ? note / 8 * 4 + note % 8 - 2 : -1; }
 }
 
@@ -130,7 +134,17 @@ LinkSnapshot LinkBridge::audioRead() const {
 }
 
 namespace {
+bool shelfIsInHand() { return g_hasShelf && (g_held == (int)aloop::Hold::Live || g_held == (int)aloop::Hold::Drum); }
+bool shelfTakes(int note) {
+    const int lp = looperOfPad(note), family = note % 8 == 7 && note > 8 && note < 40 ? 4 - note / 8 : -1;
+    if (!shelfIsInHand() || (lp < 0 && family < 0)) return false;
+    const bool isSound = g_held == (int)aloop::Hold::Live;
+    if (family >= 0) g_shelfFamily = family;
+    else if (lp >= (isSound ? 4 : 16)) (isSound ? g_sound : g_kit) = { g_shelfFamily, (4 - lp / 4) * 4 + lp % 4 };
+    return true;
+}
 void press(int note) {
+    if (shelfTakes(note)) return;
     const int lp = looperOfPad(note);
     if (note == kShift) g_shift = true;
     if (note >= 67 && note <= 69) g_bank = note - 67;
@@ -200,6 +214,8 @@ void surfaceThread() {
             s.publishRest(d, g_held < 0 ? g_dial[d] : g_heldRest[d]);
         }
         s.publishHold(g_held < 0 ? kPortalNoHold : (uint8_t)g_held, there);
+        auto numberOr = [](int number) { return number < 0 ? kPortalNoShelf : (uint8_t)number; };
+        s.publishShelf(shelfIsInHand() ? (uint8_t)g_shelfFamily : kPortalNoShelf, !shelfIsInHand() ? 0 : g_held == (int)Hold::Live ? (uint16_t)(g_shelfFamily ? 0x0337 : 0xFFFF) : 0x000F, numberOr(soundNumberOf(g_sound)), numberOr(kitNumberOf(g_kit)));
         s.publishSurface(surface, surfacePage);
         s.publishMoves(1u << 5);
         s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);

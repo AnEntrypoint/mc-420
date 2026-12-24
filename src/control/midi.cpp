@@ -744,6 +744,14 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         for (int d = 0; d < kPortalDials; d++)
             for (int p = 0; (repeating >> d & 1) && p < kPortalMovePoints; p++) portal.publishMovePoint(d, p, grid.heldMoveAt(d, (float)p / (float)(kPortalMovePoints - 1)));
         portal.publishTargets(automation ? grid.automationTargets() : grid.loopsInHand(), automation && !grid.automationIsHeld());
+        uint16_t onTheShelf = 0;
+        const auto shelf = grid.shelfInHand();
+        for (int place = 0; shelf && place < (*shelf == Hold::Live ? kSoundsInAFamily : kKitsInAFamily); place++) {
+            const auto light = grid.shelfLight(kApcLooperNote((kApcRows - 1 - place / kShelfPlacesInAKind) * kShelfPlacesInAKind + place % kShelfPlacesInAKind));
+            if (light == ApcGrid::ShelfLight::There || light == ApcGrid::ShelfLight::Chosen) onTheShelf |= (uint16_t)(1u << place);
+        }
+        auto numberOr = [](int number) { return number < 0 ? kPortalNoShelf : (uint8_t)number; };
+        portal.publishShelf(shelf ? (uint8_t)grid.shelfFamily() : kPortalNoShelf, onTheShelf, numberOr(soundNumberOf(grid.chosenSound())), numberOr(kitNumberOf(grid.chosenKit())));
         portal.publishHold(row ? (uint8_t)(row - kHoldTable) : kPortalNoHold, there);
     };
     DeliberateClear deliberateClear;

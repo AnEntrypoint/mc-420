@@ -198,7 +198,7 @@ export function playView() {
   function giveRoom() {
     const holding = stage.holding() !== null;
     document.body.classList.toggle('holding', holding);
-    const stays = (id) => id === 'mirror' || (id === 'loops' && shape === 'laptop');
+    const stays = (id) => (id === 'mirror' && shape !== 'phoneWide') || (id === 'loops' && shape === 'laptop');
     const kept = [...board.children].filter((node, at) => node.classList.contains('block') && stays(pages()[page].blocks[at].id));
     for (const node of board.children) node.classList.toggle('gives-way', holding && !kept.includes(node));
     if (!holding) return;

@@ -3,6 +3,7 @@ import { LOOPS, loopNote, dialLabels, ledColour, ledBlinks } from './catalog.js'
 import { press, release, pressable, notePad, sendDial } from './surface.js';
 import { el, setFlag, setText } from './dom.js';
 import { MOVE_POINTS, OFF, VOLUME_KINDS, canDraw, moveOf, paint, paintGhost, paintWayBack, signOf, signsReady, useSigns, volumesOf } from './pictures.js';
+import { soundsInHand } from './shelf.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, tileAt } from './places.js';
 
 const NOBODY = 0xFF, SMOOTH_MS = 45, GROWS_MS = 70, STAYS_LARGE_MS = 900, MINE_MS = 350, AWAY = 0.006, OFF_BELOW = 0.004, LIVE_INPUT = 20, FOOT = 0.09, DRAG_PX = 260;
@@ -100,7 +101,7 @@ export function mirrorBlock() {
 
 const signed = (n) => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
 export function holdStage() {
-  const title = el('h2.hold-title'), canvas = el('canvas.hold-canvas'), root = el('section.hold-stage', { hidden: true, ariaLive: 'polite' }, title, canvas);
+  const title = el('h2.hold-title'), canvas = el('canvas.hold-canvas'), shelf = soundsInHand(instrument), root = el('section.hold-stage', { hidden: true, ariaLive: 'polite' }, title, canvas, shelf.node);
   const ink = canvas.getContext('2d');
   const values = new Float32Array(DIAL_COUNT), targets = new Float32Array(DIAL_COUNT), growth = Array(DIAL_COUNT).fill(0), mineUntil = Array(DIAL_COUNT).fill(0), fingers = new Map();
   let turns = 0, touched = -1, hold = null, places = null, width = 0, height = 0, before = 0, moved = -1, movedAt = 0, painted = '';
@@ -177,9 +178,10 @@ export function holdStage() {
         places = null;
       }
       if (hold) {
-        const loop = frame.heldLoop();
+        const loop = frame.heldLoop(), chosen = shelf.frame(hold);
+        setFlag(root, 'shelf', !shelf.node.hidden);
         setFlag(root, 'stays', frame.holdStays());
-        setText(title, loop >= 0 ? hold.name + ' ' + (loop + 1) : hold.name);
+        setText(title, chosen || (loop >= 0 ? hold.name + ' ' + (loop + 1) : hold.name));
         for (let i = 0; i < DIAL_COUNT; i++) if (performance.now() > mineUntil[i]) targets[i] = frame.dial(i);
         if (turns !== frame.handTurns()) { turns = frame.handTurns(); if (frame.heldDial(frame.turnedDial())) grows(frame.turnedDial()); }
       }

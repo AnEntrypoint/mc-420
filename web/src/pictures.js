@@ -19,6 +19,8 @@ const give = (values) => new Int16Array(drawn.memory.buffer, drawn.values(), val
 export const signOf = (kind, v, beat) => piecesOf(drawn.sign(kind, scaled(v), Math.floor(beat * ONE)));
 export const ghostOf = (kind, v, thin) => piecesOf(drawn.ghost(kind, scaled(v), thin));
 export const volumesOf = (values, bar) => { give(values); return piecesOf(drawn.volumes(Math.floor(bar * ONE))); };
+export const familyOf = (at) => piecesOf(drawn.family(at));
+export const characterOf = ([bright, lasts, moves]) => piecesOf(drawn.character(scaled(bright), scaled(lasts), scaled(moves)));
 export const moveOf = (values, place) => { give(values); return piecesOf(drawn.move(scaled(place), 0, MOVE_POINTS)); };
 
 const channels = (colour) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));

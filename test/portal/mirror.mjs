@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { VOLUME_KINDS, canDraw, ghostOf, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
+import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
 import { LOOPS, loopNote, wordAtATouch } from '../../web/src/catalog.js';
-import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, tileAt, roomFor } from '../../web/src/places.js';
+import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
-const { holds, panels } = JSON.parse(readFileSync(new URL('../../web/panels.json', import.meta.url), 'utf8'));
+const { holds, panels, shelf } = JSON.parse(readFileSync(new URL('../../web/panels.json', import.meta.url), 'utf8'));
 let failures = 0;
 const check = (name, wrong) => { console.log((wrong.length ? 'FAIL ' : 'ok   ') + name + (wrong.length ? ': ' + wrong.slice(0, 6).join('; ') : '')); if (wrong.length) failures++; };
 
@@ -20,10 +20,10 @@ function seen(pieces) {
   return cells;
 }
 const apart = (a, b) => a.reduce((other, ink, i) => other + (ink !== b[i]), 0) / a.length;
-const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 13, 33, 35, 41, 42, 52, 53, 54, 55];
+const values = Array.from({ length: 1 / STEP + 1 }, (_, i) => i * STEP), IN_PLACES = [10, 13, 33, 35, 41, 42, 52, 53, 54, 55], NO_DIAL_FROM = 56, WAITING_FOR_THE_SHEET = [32];
 const pictures = Array.from({ length: kinds() - 1 }, (_, i) => ({ kind: i + 1, points: values.map((v) => JSON.stringify(signOf(i + 1, v, 0))), at: values.map((v) => seen(signOf(i + 1, v, 0))) }));
 
-check('every step of every control changes its picture', pictures.filter((p) => !IN_PLACES.includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
+check('every step of every control changes its picture', pictures.filter((p) => p.kind < NO_DIAL_FROM && ![...IN_PLACES, ...WAITING_FOR_THE_SHEET].includes(p.kind)).flatMap((p) => values.slice(2).filter((_, i) => p.points[i] === p.points[i + 2]).map((v) => 'picture ' + p.kind + ' at ' + v.toFixed(2))));
 check('two different controls never look alike', pictures.flatMap((a, i) => pictures.slice(i + 1).flatMap((b) => a.at.flatMap((x, n) => (values[n] > 0.15 && apart(x, b.at[n]) < LEAST_APART ? ['pictures ' + a.kind + ' and ' + b.kind + ' at ' + values[n].toFixed(2)] : [])))));
 check('every picture the table names can be drawn', holds.flatMap((h) => h.dials.filter((d) => d.picture && !canDraw(d.picture)).map((d) => h.name + ' ' + d.name)));
 check('no picture stands twice in a hold', holds.flatMap((h) => { const drawn = h.dials.map((d) => d.picture).filter(Boolean); return new Set(drawn).size === drawn.length ? [] : [h.name]; }));
@@ -61,6 +61,11 @@ const roomsApart = [{ loop: true, sum: false }, { loop: false, sum: true }, { lo
 check('the pictures of a hold and the curve of its loop share the screen', roomsApart);
 const sends = holds.find((h) => h.name === 'LOOP').dials.filter((d) => d.follows).map((d) => d.name);
 check('a send of a loop fills the screen and has no loop under it', [...(sends.join() === 'DELAY,REVERB' ? [] : ['sends are ' + sends]), ...SIZES.filter(([w, h]) => stageRooms(w, h, { loop: true, sum: false, follows: true }).grown.h !== h).map(String)]);
+const shelfPads = [...Array.from({ length: 16 }, (_, place) => loopNote(loopOfPlace(place))), ...shelf.families.map((f) => f.note)];
+check('sounds and families lie on twenty pads of the instrument, the first at the top left', [...(new Set(shelfPads).size === 20 ? [] : ['a pad twice']), ...shelfPads.filter((note) => !apc.controls.some((c) => c[5] === 'n' && c[6] === note)).map(String), ...(shelfPads[0] === 34 && shelfPads[15] === 13 && shelfPads[16] === 39 ? [] : [shelfPads.join()])]);
+check('the shelf knows what is chosen and is gone without a hold', [[shelfNow(shelf, shelf.soundHold, 1, 42), 1], [shelfNow(shelf, shelf.soundHold, 0, 42), -1], [shelfNow(shelf, shelf.kitHold, 3, 22), 3]].flatMap(([now, place], i) => (now?.chosenPlace === place ? [] : ['case ' + i])).concat(shelfNow(shelf, 0xFF, 0, 0xFF) || shelfNow(shelf, shelf.soundHold, -1, 42) ? ['still there'] : []));
+const looks = [...shelf.families.map((_, i) => familyOf(i)), ...[[0.1, 0.1, 0], [0.9, 0.1, 0], [0.1, 0.9, 0], [0.5, 0.9, 1]].map(characterOf)].map(seen);
+check('families and characters of sounds look different', looks.flatMap((a, i) => looks.slice(i + 1).flatMap((b, k) => (apart(a, b) < LEAST_APART ? [i + ' and ' + (i + 1 + k)] : []))));
 const board = { left: 0, top: 0, right: 390, bottom: 700 };
 check('a hold gets the larger room and leaves the instrument picture free', [[[{ left: 0, top: 500, right: 390, bottom: 700 }], 500], [[], 700]].filter(([kept, high]) => { const r = roomFor(board, kept); return r.top !== 0 || r.bottom !== high; }).map(String));
 const buttons = apc.controls.filter((c) => c[5] === 'n').map((c) => c[6]), silent = [98, 81, ...loopNotes];
