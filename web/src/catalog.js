@@ -6,6 +6,12 @@ export const NOTE = { shift: 98, save: 93, clear: 91, stopAll: 81, live: 64, key
 export const SUSTAIN = 64;
 export const DIAL_CC = [48, 49, 50, 51, 54, 55, 57, 53];
 export const REPEAT_NOTES = [82, 83, 84, 85, 86];
+const EVERY_LOOP_PAD = 255;
+export const isOnEveryLoopPad = (hold) => hold.button === EVERY_LOOP_PAD;
+export function opensHold(hold, note) {
+  if (isOnEveryLoopPad(hold)) return Array.from({ length: LOOPS }, (_, i) => loopNote(i)).includes(note);
+  return REPEAT_NOTES.includes(hold.button) ? REPEAT_NOTES.includes(note) : hold.button === note;
+}
 
 const LFO = ['Rate', 'Depth', 'Shape', 'Target', 'Phase'];
 const PATTERN = [['Rate', 'Length'], ['Gate', 'Note length'], ['Swing', 'Swing'], ['Octaves', 'Quantise'], ['Direction', 'Grid'], ['Latch', 'Record'], ['Accent', 'Accent'], ['Transpose', 'Transpose']];
@@ -54,7 +60,7 @@ export const CONTROLS = [
   { id: 'input2', group: 'Modes', label: 'Input 2', note: NOTE.input2 },
   { id: 'playMode', group: 'Modes', label: 'Play mode', note: NOTE.playMode },
   { id: 'patternDials', group: 'Modes', label: 'Pattern dials', note: NOTE.patternDials },
-  ...[15, 23, 31, 39].map((note, i) => ({ id: 'shuffle' + i, group: 'Modes', label: i ? 'Shuffle ' + i : 'Beat', note })),
+  ...[15, 23, 31, 39].map((note, i) => ({ id: 'shuffle' + i, group: 'Modes', label: i ? 'Shuffle ' + i : 'Beat', word: i ? undefined : 'Metronome', note })),
   ...DIAL_CC.map((cc, i) => ({ id: 'dial' + i, group: 'Dials', label: 'Dial ' + (i + 1), cc })),
   { id: 'mod', group: 'Dials', label: 'Mod wheel', cc: 1 },
   { id: 'bend', group: 'Dials', label: 'Pitch', cc: 52 },

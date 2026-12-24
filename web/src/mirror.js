@@ -1,5 +1,5 @@
 import { frame } from './link.js';
-import { LOOPS, loopNote, dialLabels, ledColour, ledBlinks } from './catalog.js';
+import { LOOPS, isOnEveryLoopPad, loopNote, opensHold, dialLabels, ledColour, ledBlinks } from './catalog.js';
 import { press, release, pressable, notePad, sendDial } from './surface.js';
 import { el, setFlag, setText } from './dom.js';
 import { MOVE_POINTS, OFF, VOLUME_KINDS, canDraw, moveOf, paint, paintGhost, paintWayBack, signOf, signsReady, useSigns, volumesOf } from './pictures.js';
@@ -53,7 +53,7 @@ function padOnPanel(note, shape, place) {
   const node = notePad(note, '');
   node.classList.add('mirror-pad', shape);
   for (const [key, value] of Object.entries(place)) node.style.setProperty(key, value);
-  const door = instrument.holds.find((h) => h.button === note);
+  const door = instrument.holds.find((h) => !isOnEveryLoopPad(h) && opensHold(h, note));
   if (door) { node.classList.add('door'); node.style.setProperty('--door', door.colour); node.setAttribute('aria-label', door.name); }
   const loopIndex = Array.from({ length: LOOPS }, (_, i) => loopNote(i)).indexOf(note), filled = el('i.mirror-fill');
   if (loopIndex >= 0) node.prepend(filled);

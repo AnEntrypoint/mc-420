@@ -4,7 +4,7 @@ import { BLOCKS } from './blocks.js';
 import { eachDraw, press, release, releaseAll, setSustain, holdable, pressedHere } from './surface.js';
 import { NOTE, wordAtATouch } from './catalog.js';
 import { el, setText, sheet, toast, trouble } from './dom.js';
-import { heldNow, holdStage, instrument, instrumentReady, panelNow } from './mirror.js';
+import { heldNow, holdStage, instrumentReady, panelNow } from './mirror.js';
 import { heightsAtRest, roomFor } from './places.js';
 
 const block = (id, w, h) => ({ id, w, h });
@@ -189,9 +189,10 @@ export function playView() {
     const now = performance.now(), panel = panelNow()?.panel.name;
     let said = '';
     if (frame.hasController() && !heldNow()) for (let note = 0; note < 128 && !said; note++) {
-      if (frame.padDown(note) && !pressedHere(note) && !instrument.holds.some((h) => h.button === note)) said = wordAtATouch(panel, note);
+      if (frame.padDown(note) && !pressedHere(note)) said = wordAtATouch(panel, note);
     }
     if (said) { setText(word, said); wordUntil = now + WORD_STAYS_MS; }
+    if (heldNow()) wordUntil = 0;
     word.hidden = now > wordUntil || heldNow() !== null;
   }
 
