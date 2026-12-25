@@ -56,7 +56,7 @@ class Fit:
 
     def cost(self, x, fixed=None):
         apart, _, gain = self.measure(self.dials(x, fixed), self.clips, self.wanted)
-        return apart + 0.5 * max(0.0, gain - ROOM_DB) + AWAY * float(np.abs(x - self.start).mean())
+        return apart + max(0.0, gain - ROOM_DB) + AWAY * float(np.abs(x - self.start).mean())
 
 
 def shortened(dials):
