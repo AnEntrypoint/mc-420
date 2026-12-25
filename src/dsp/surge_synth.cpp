@@ -557,6 +557,13 @@ struct SurgeSynth::Impl {
         }
     }
 
+    void turnPatch(int n, float v) {
+        for (int l = 0; l < kLayers; l++)
+            for (int d = 0; d < kDials; d++)
+                if (synthpatch::kDialOfLayer[l][d] == n) return turn(true, l, d, synthpatch::Patch::toLayer(n, v));
+        turn(false, 0, n, v);
+    }
+
     void settle() {
         if (!surge->voices[0].empty()) return;
         if (gliding) {
@@ -688,6 +695,7 @@ struct SurgeSynth::Impl {
                 dial[l][d] = synthpatch::layerDefaults[l][d];
                 applyDial(l, d);
             }
+        synthpatch::Patch().recall(now, [this](int n, float v) { turnPatch(n, v); });
         for (Glide& g : glides) g.at = g.target = g.legacy ? dial[g.layer][g.dial] : now.values[g.dial];
         for (int i = 0; i < 8; i++) surge->process();
     }
