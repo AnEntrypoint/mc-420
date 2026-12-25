@@ -33,7 +33,7 @@ def clamp(value):
     return min(1.0, max(0.0, float(value)))
 
 
-def placements(patch):
+def placements(patch, level):
     tone = patch.get('tone', {})
     wave = patch.get('wave', 0)
     placed = [
@@ -45,14 +45,14 @@ def placements(patch):
         ('SubNoise', clamp(0.5 + 0.5 * (tone.get('noise', 0) - tone.get('sub', 0)))),
         ('Interval', clamp(0.5 + patch.get('interval', 0) / 48)),
         ('Glide', clamp(0.55 + 0.4 * patch.get('glide', 0)) if patch.get('glide', 0) > 0 else 0.0),
-        ('Attack', between(0.00390625, 4, patch.get('attack', 0.00390625))),
+        ('Attack', between(0.00390625, 4, min(patch.get('attack', 0.00390625), 0.15))),
         ('Decay', between(0.005, 10, patch.get('decay', 0.005))),
-        ('Sustain', clamp(patch.get('sustain', 0))),
+        ('Sustain', clamp(patch.get('sustain', 0) or max(patch.get('open_sustain', 0), 0.8))),
         ('Release', between(0.005, 10, patch.get('release', 0.005))),
         ('Cutoff', clamp((patch.get('cutoff', 60) - 28.5) / 110.5)),
         ('Resonance', clamp(patch.get('resonance', 0))),
         ('Drive', clamp((patch.get('push', 0.8) - 0.8) / 1.8)),
-        ('Level', clamp(patch.get('level', 0.8))),
+        ('Level', level),
         ('FilterAttack', between(0.00390625, 4, patch.get('open_attack', 0.00390625))),
         ('FilterDecay', between(0.005, 10, patch.get('open_decay', 0.005))),
         ('FilterSustain', clamp(patch.get('open_sustain', 0))),
@@ -82,6 +82,7 @@ def main(checkout, out):
     checkout = pathlib.Path(checkout)
     known = dial_names()
     listed = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'list.json').read_text())
+    bounds = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'bounds.json').read_text())
     shipped = json.loads((pathlib.Path(__file__).resolve().parents[2] / 'web' / 'shelf.json').read_text())
     modules = {name: family_module(checkout, name) for name in FAMILIES}
     passed = {entry['number']: entry for entry in listed['sounds'] if entry['state'] == 'passed'}
@@ -102,7 +103,10 @@ def main(checkout, out):
             while name in used:
                 name = (name[:8] + '%02d' % (number % 100))[:10]
             made = modules[entry['family']].SOUNDS[entry['name']]
-            placed = placements(made['patch'])
+            key = entry['family'].lower() + ' ' + entry['name']
+            heard = sum(bounds[key]['hard level']) / 2
+            level = clamp(0.8 * 10 ** ((-18.0 - heard) / 60))
+            placed = placements(made['patch'], level)
         used.add(name)
         body = ', '.join('{%s, %.6ff}' % (dial, value) for dial, value in placed if dial in known)
         live = [(dial, value) for dial, value in placed if dial in known]
