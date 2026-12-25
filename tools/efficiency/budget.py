@@ -15,6 +15,7 @@ BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
 DRUM_MACHINE_SOURCE = 'src/dsp/coded_drum_machine.c'
 STAGE_BLOCKS = 750
+CODED_KITS = (('sampler/coded', 13), ('sampler/coded-dearest', 15))
 PASSED_KITS_SOURCE = 'src/dsp/coded_drums/passed.h'
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls', 'turning')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
@@ -281,11 +282,11 @@ def count_jobs(inputs, bin_dir):
             name = '%s/%s' % (stage, scenario)
             command = [os.path.join(bin_dir, 'stages'), stage, scenario, str(STAGE_BLOCKS)]
             jobs.append((name, lambda out, s=name, c=command: collected(out, s, STAGE_BLOCKS, c)))
-    for scene in ('drums', 'coded', 'keys', 'grains'):
-        if scene == 'coded' and passed_shelf_kits() == 0:
-            continue
-        name = 'sampler/' + scene
-        command = [os.path.join(bin_dir, 'sampler-coded' if scene == 'coded' else 'sampler'), scene, str(SAMPLER_BLOCKS)]
+    sampler_scenes = [('sampler/' + scene, ['sampler', scene, str(SAMPLER_BLOCKS)]) for scene in ('drums', 'keys', 'grains')]
+    if passed_shelf_kits() != 0:
+        sampler_scenes += [(name, ['sampler-coded', 'coded', str(SAMPLER_BLOCKS), str(kit)]) for name, kit in CODED_KITS]
+    for name, words in sampler_scenes:
+        command = [os.path.join(bin_dir, words[0])] + words[1:]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
     for scene in ('steady', 'shuffle', 'busy', 'top', 'shaped', 'shaping', 'own', 'own-moving', 'everything'):
