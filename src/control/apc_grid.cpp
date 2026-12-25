@@ -586,8 +586,9 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
                     take.takeBeats, take.ladder.anchor, (double)std::max(1.0f, getParam(ps, GridParam::RecordedBeats)),
                     take.ladder.past, take.ladder.future, take.ladder.overshoot, kNearCutBeats,
                     take.beats, quantized);
-            pushLooperCommand(LooperCommand::Kind::Finish, looper, (float)quantized);
-            expectFinish(looper, (long)std::ceil(quantized), rawSamples, now_ms);
+            const float endsAt = (float)quantized;
+            pushLooperCommand(LooperCommand::Kind::Finish, looper, endsAt);
+            expectFinish(looper, (long)std::ceil(endsAt), rawSamples, now_ms);
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
