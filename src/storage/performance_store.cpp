@@ -319,10 +319,8 @@ std::string residentKitName(int kit) {
 }
 
 const Sampler::Bank* PerformanceStore::shelfKit(ShelfPlace p) const {
-    const uint32_t ready = kitsReady();
-    int k = shelfResidentKit(p);
-    if (k < 0 || k >= kResidentKits || !(ready >> k & 1u)) k = residentKitOf(p);
-    return k >= 0 && k < kResidentKits && (ready >> k & 1u) ? &m_residentKits[k] : nullptr;
+    const int k = residentKitOf(p);
+    return k >= 0 && k < kResidentKits && (kitsReady() >> k & 1u) ? &m_residentKits[k] : nullptr;
 }
 
 bool PerformanceStore::readResidentKit(const std::string& root, int k) {
@@ -365,8 +363,6 @@ void PerformanceStore::pruneStaleFactoryCopies() {
 
 void PerformanceStore::readKits(const std::string& root) {
     for (int k = 0; k < kFactoryKits; k++) readResidentKit(root, k);
-    for (int k = 0; k < kFactoryKits; k++)
-        if (m_kitsReady.load(std::memory_order_acquire) >> k & 1u) offerShelfKit(kFirstKitNumber + k);
     for (int number = kFirstKitNumber; kitOfNumber(number).there(); number++) {
         const ShelfPlace p = kitOfNumber(number);
         const int k = residentKitOf(p);

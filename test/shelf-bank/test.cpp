@@ -14,6 +14,7 @@ int main(int argc, char** argv) {
     JsonValue shelf;
     if (!readTextFile(path, text) || !JsonValue::parse(text, shelf)) return 1;
     std::set<int> passed;
+    std::set<int> kits;
     soundShelf().clear();
     bool ok = synthpatch::Patch::soundCount() == kShelfFamilies * kSoundsInAFamily;
     for (const JsonValue& sound : shelf["sounds"].items) {
@@ -24,6 +25,15 @@ int main(int argc, char** argv) {
         ok = ok && offerCanonicalSound(number) && p.there() && soundShelf().synthSound(p) == index;
         ok = ok && synthpatch::Patch::baseOf(index).sound == index;
     }
+    for (const JsonValue& kit : shelf["kits"].items) {
+        const int number = (int)kit["number"].number();
+        const ShelfPlace p = kitOfNumber(number);
+        kits.insert(number);
+        offerShelfKit(number);
+        ok = ok && p.there() && soundShelf().hasKit(p);
+    }
+    for (int number = kFirstKitNumber; number < kFirstKitNumber + kShelfFamilies * kKitsInAFamily; number++)
+        ok = ok && soundShelf().hasKit(kitOfNumber(number)) == (kits.count(number) != 0);
     int count = 0;
     const synthpatch::Sound* all = synthpatch::sounds(count);
     ok = ok && count == kShelfFamilies * kSoundsInAFamily;
@@ -36,6 +46,6 @@ int main(int argc, char** argv) {
         if (offered) ok = ok && std::string(all[sound].name).rfind("EMPTY", 0) != 0;
         else ok = ok && std::string(all[number - kFirstSoundNumber].name).rfind("EMPTY", 0) == 0;
     }
-    std::printf("shelf-bank: %zu canonical offers, %s\n", passed.size(), ok ? "PASS" : "FAIL");
+    std::printf("shelf-bank: %zu sound offers, %zu kit offers, %s\n", passed.size(), kits.size(), ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
