@@ -96,6 +96,7 @@ void everySoundIsLevelledAndHeldNotesOutliveIt() {
     for (int k = 0; k < SurgeSynth::soundCount(); k++) {
         auto s = playing();
         s->recallSound(k);
+        if (std::string(s->soundName()).rfind("EMPTY", 0) == 0) continue;
         const bool bass = std::string(s->familyName()) == "BASS";
         const uint64_t before = aloop::rtarena::fallbacks();
         if (bass) s->noteOn(kHeld[0], 100);

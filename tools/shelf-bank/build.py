@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+import importlib.util
+import json
+import math
+import pathlib
+import sys
+
+FAMILIES = ['PSY', 'PSYDUB', 'ROOTS', 'DEEP']
+FIRST = 25
+SLOTS = 64
+
+
+def family_module(checkout, family):
+    path = checkout / 'instrument' / 'listen' / 'patch' / 'families' / (family.lower() + '.py')
+    spec = importlib.util.spec_from_file_location('shelf_family_' + family.lower(), str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
+
+
+def between(lo, hi, value):
+    if value <= lo:
+        return 0.0
+    if value >= hi:
+        return 1.0
+    return min(1.0, max(0.0, math.log(value / lo) / math.log(hi / lo)))
+
+
+def clamp(value):
+    return min(1.0, max(0.0, float(value)))
+
+
+def placements(patch):
+    tone = patch.get('tone', {})
+    wave = patch.get('wave', 0)
+    placed = [
+        ('Width', clamp((patch.get('width', 1) - 1) / 6)),
+        ('Motion', clamp(patch.get('motion', 0))),
+        ('MotionSpeed', clamp(patch.get('speed', 0) / 23)),
+        ('Envelope', clamp(0.5 + patch.get('contour', 0) / 144)),
+        ('Bite', clamp(tone.get('bite', 0))),
+        ('SubNoise', clamp(0.5 + 0.5 * (tone.get('noise', 0) - tone.get('sub', 0)))),
+        ('Interval', clamp(0.5 + patch.get('interval', 0) / 48)),
+        ('Glide', clamp(0.55 + 0.4 * patch.get('glide', 0)) if patch.get('glide', 0) > 0 else 0.0),
+        ('Attack', between(0.00390625, 4, patch.get('attack', 0.00390625))),
+        ('Decay', between(0.005, 10, patch.get('decay', 0.005))),
+        ('Sustain', clamp(patch.get('sustain', 0))),
+        ('Release', between(0.005, 10, patch.get('release', 0.005))),
+        ('Cutoff', clamp((patch.get('cutoff', 60) - 28.5) / 110.5)),
+        ('Resonance', clamp(patch.get('resonance', 0))),
+        ('Drive', clamp((patch.get('push', 0.8) - 0.8) / 1.8)),
+        ('Level', clamp(patch.get('level', 0.8))),
+        ('FilterAttack', between(0.00390625, 4, patch.get('open_attack', 0.00390625))),
+        ('FilterDecay', between(0.005, 10, patch.get('open_decay', 0.005))),
+        ('FilterSustain', clamp(patch.get('open_sustain', 0))),
+        ('KeyFollow', clamp(patch.get('track', 0))),
+        ('Velocity', clamp(patch.get('press', 0))),
+        ('ToPan', 1.0 if patch.get('motion_pan', 0) > 0 else 0.0),
+        ('MotionAnyStart', 1.0 if patch.get('restart', 0) else 0.0),
+        ('TiedGlide', 1.0 if patch.get('mono', 0) else 0.0),
+        ('HeldBack', clamp(patch.get('motion_shape', 0))),
+        ('StrengthToShape', clamp(patch.get('motion_pitch', 0))),
+        ('StrengthToMorph', clamp(patch.get('motion_duty', 0))),
+        ('StrengthToDrive', clamp(patch.get('motion_bite', 0))),
+    ]
+    kept = [(name, value) for name, value in placed if value > 0.0]
+    kept.extend((name, 1.0 if i == wave else 0.0) for i, name in enumerate(('WaveSine', 'WaveSawDown', 'WaveSawUp', 'WaveSquare', 'WaveRandom')))
+    return kept
+
+
+def main(checkout, out):
+    checkout = pathlib.Path(checkout)
+    listed = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'list.json').read_text())
+    shipped = json.loads((pathlib.Path(__file__).resolve().parents[2] / 'web' / 'shelf.json').read_text())
+    modules = {name: family_module(checkout, name) for name in FAMILIES}
+    passed = {entry['number']: entry for entry in listed['sounds'] if entry['state'] == 'passed'}
+    canonical = {entry['number'] for entry in shipped['sounds']}
+    if not canonical.issubset(set(passed)):
+        sys.exit('shelf bank: web/shelf.json names a sound that is not passed in the SMK list')
+    rows = []
+    used = set()
+    for slot in range(SLOTS):
+        number = FIRST + slot
+        family = FAMILIES[slot // 16]
+        entry = passed.get(number) if number in canonical else None
+        if entry is None:
+            name = 'EMPTY%02d' % number
+            placed = [('Level', 0.0)]
+        else:
+            name = entry['name'][:10].upper()
+            while name in used:
+                name = (name[:8] + '%02d' % (number % 100))[:10]
+            made = modules[entry['family']].SOUNDS[entry['name']]
+            placed = placements(made['patch'])
+        used.add(name)
+        body = ', '.join('{%s, %.6gf}' % (dial, value) for dial, value in placed)
+        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, body, len(placed)))
+    text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
+    pathlib.Path(out).write_text(text)
+    print('shelf bank: %d slots, %d canonical sounds' % (SLOTS, len(canonical)))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2])

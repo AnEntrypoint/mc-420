@@ -695,7 +695,7 @@ static void offerCuratedShelf() {
     JsonValue shelf;
     if (!readTextFile("/opt/aloop/web/shelf.json", text, 1u << 20) || !JsonValue::parse(text, shelf)) return;
     for (const JsonValue& sound : shelf["sounds"].items)
-        offerShelfSound((int)sound["number"].number(), kNothingChosen);
+        offerCanonicalSound((int)sound["number"].number());
 }
 
 static void* worker(void*) {

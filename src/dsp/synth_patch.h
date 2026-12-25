@@ -104,7 +104,7 @@ class Patch {
 public:
     Patch() { load(baseOf(kStartSound)); }
 
-    static constexpr int kStartSound = 8;
+    static constexpr int kStartSound = 0;
 
     static bool has(int n) { return n >= 0 && n < kDials; }
     float value(int n) const { return n >= 0 && n < kDials ? m_values[n].load(std::memory_order_relaxed) : 0.0f; }
