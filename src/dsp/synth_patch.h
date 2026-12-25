@@ -22,6 +22,8 @@ enum Dial : int {
     FilterAttack, FilterDecay, FilterSustain, FilterRelease,
     KeyFollow, Velocity, PitchEnvelope, Length, Contour, Space, MotionRate, Octave,
     StrengthToShape, StrengthToMorph, StrengthToDrive,
+    MotionAnyStart, MotionLate, MotionDies, SlideCloses,
+    TiedGlide, HeldBack, Sinks, StrikeShape, StrikePuff,
     kDials
 };
 
@@ -36,6 +38,12 @@ constexpr float kOffAroundCentre = 0.004f;
 constexpr float kAttackLow = 0.00390625f, kAttackHigh = 4.0f;
 constexpr float kFallLow = 0.005f, kFallHigh = 10.0f;
 constexpr float kLengthOctaves = 3.0f;
+constexpr float kMotionWaitLow = 0.02f, kMotionWaitHigh = 3.0f;
+constexpr float kMotionGrowsForPartOfItsWait = 0.6f;
+constexpr float kSlideClosesSemitones = 24.0f, kSlideOfFullEffect = 7.0f;
+constexpr float kSlideClosesSeconds = 0.006f, kSlideOpensSeconds = 0.14f;
+constexpr float kMotionDiesLow = 0.1f, kMotionDiesHigh = 8.0f;
+constexpr float kSinksSemitones = 60.0f, kSinksWaitSeconds = 1.9f, kSinksSeconds = 1.4f;
 
 inline float layerDefaults[kLayers][kLayerDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
@@ -82,10 +90,10 @@ inline float spaceDelay(float space) { return space > 0.5f ? (space - 0.5f) * 1.
 
 constexpr bool isTarget(int n) { return n >= ToFilter && n <= ToWidth; }
 constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
-constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n); }
+constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart || n == TiedGlide; }
 
 struct Placed { int dial; float v; };
-constexpr int kMostPlaced = 29;
+constexpr int kMostPlaced = 32;
 struct Sound {
     const char* family;
     const char* name;
@@ -234,6 +242,8 @@ public:
             "HARMONIC", "MORPH", "AUX", "FILT ATT", "FILT DEC", "FILT SUS", "FILT REL",
             "KEY TRACK", "VELOCITY", "PITCH ENV", "LENGTH", "CONTOUR", "SPACE", "FREE RATE", "OCTAVE",
             "VEL SHAPE", "VEL MORPH", "VEL DRIVE",
+            "ANY START", "LATE", "DIES", "SLIDE CLOSES",
+            "TIED GLIDE", "HELD BACK", "SINKS", "STRIKE SHAPE", "STRIKE PUFF",
         };
         return n >= 0 && n < kDials ? kNames[n] : "";
     }
@@ -267,6 +277,8 @@ public:
         case Engine: return std::snprintf(out, room, "%s", kEngineNames[zoneOf(v, kEngines)]);
         case FilterType: return std::snprintf(out, room, "%s", kFilterNames[zoneOf(v, kFilterTypes)]);
         case Level: return v <= 0.001f ? std::snprintf(out, room, "OFF") : std::snprintf(out, room, "%+.1f dB", 60.0 * std::log10((double)v / 0.8));
+        case MotionLate: return v <= 0.0f ? std::snprintf(out, room, "OFF") : seconds(logBetween(kMotionWaitLow, kMotionWaitHigh, v), out, room);
+        case MotionDies: return v <= 0.0f ? std::snprintf(out, room, "OFF") : seconds(logBetween(kMotionDiesLow, kMotionDiesHigh, v), out, room);
         case Length: return std::snprintf(out, room, "x%.2f", (double)lengthScale(v));
         default: break;
         }

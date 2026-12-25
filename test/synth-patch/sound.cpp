@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using aloop::SurgeSynth;
@@ -158,6 +159,133 @@ void strengthIsAnotherColourOnlyWhereAPatchAsksForIt() {
     }
 }
 
+std::vector<double> loudnessOfHeldNote(const std::vector<std::pair<int, float>>& dials, int notesBefore) {
+    auto s = playing();
+    for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::ToFilter, 0.0f }, { dial::ToShape, 0.0f }, { dial::ToLevel, 1.0f },
+             { dial::Motion, 0.7f }, { dial::MotionSpeed, 0.0f }, { dial::MotionRate, 0.65f } }) s->setPatchDial(d.first, d.second);
+    for (const auto& d : dials) s->setPatchDial(d.first, d.second);
+    listen(*s, 400);
+    for (int k = 0; k < notesBefore; k++) {
+        s->noteOn(57, 90);
+        listen(*s, 60);
+        s->noteOff(57);
+        listen(*s, 3000);
+    }
+    s->noteOn(57, 90);
+    std::vector<double> parts;
+    float out[kBlock];
+    for (int part = 0; part < 60; part++) {
+        double sum = 0.0;
+        for (int b = 0; b < 32; b++) {
+            s->render(out, kBlock);
+            for (const float x : out) sum += (double)x * x;
+        }
+        parts.push_back(10.0 * std::log10(sum / (32.0 * kBlock) + 1e-12));
+    }
+    return parts;
+}
+
+double swing(const std::vector<double>& parts, size_t from, size_t to) {
+    const auto [low, high] = std::minmax_element(parts.begin() + (long)from, parts.begin() + (long)to);
+    return *high - *low;
+}
+
+void motionWaitsGrowsDiesAndStartsAnywhereOnlyWhereAPatchAsksForIt() {
+    const std::vector<double> plain = loudnessOfHeldNote({}, 0);
+    const std::vector<double> late = loudnessOfHeldNote({ { dial::MotionLate, 0.75f } }, 0);
+    const std::vector<double> dies = loudnessOfHeldNote({ { dial::MotionDies, 0.35f } }, 0);
+    printf("synth-patch: swing of a held note early and late, plain %.1f %.1f dB, LATE %.1f %.1f, DIES %.1f %.1f\n",
+           swing(plain, 3, 18), swing(plain, 42, 60), swing(late, 3, 18), swing(late, 42, 60), swing(dies, 3, 18), swing(dies, 42, 60));
+    expect(swing(plain, 3, 18) > 6.0 && swing(plain, 42, 60) > 6.0, "a movement moves from the start to the end");
+    expect(swing(late, 3, 18) < 2.0 && swing(late, 42, 60) > 6.0, "a late movement waits and then comes");
+    expect(swing(dies, 3, 18) > 6.0 && swing(dies, 42, 60) < 2.0, "a dying movement fades away");
+    double same = 0.0, other = 0.0;
+    const std::vector<double> anywhere = loudnessOfHeldNote({ { dial::MotionAnyStart, 1.0f } }, 0);
+    for (int before = 1; before <= 4; before++) {
+        const std::vector<double> again = loudnessOfHeldNote({}, before), elsewhere = loudnessOfHeldNote({ { dial::MotionAnyStart, 1.0f } }, before);
+        for (size_t k = 3; k < 30; k++) {
+            same = std::max(same, std::fabs(again[k] - plain[k]));
+            other = std::max(other, std::fabs(elsewhere[k] - anywhere[k]));
+        }
+    }
+    printf("synth-patch: notes one after another, same start %.2f dB apart at most, ANY START %.2f\n", same, other);
+    expect(same < 1.0, "without ANY START every note moves alike");
+    expect(other > 3.0, "with ANY START notes begin at other points of the movement");
+}
+
+std::vector<double> brightnessOverASlide(float closes, bool slides) {
+    auto s = playing();
+    for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Engine, 0.5f / dial::kEngines }, { dial::Shape, 0.6f }, { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::Motion, 0.0f },
+             { dial::Envelope, 0.5f }, { dial::Cutoff, 0.45f }, { dial::Glide, 0.75f }, { dial::SlideCloses, closes } }) s->setPatchDial(d.first, d.second);
+    listen(*s, 400);
+    s->noteOn(slides ? 38 : 50, 90);
+    listen(*s, 600);
+    if (slides) s->noteOn(50, 90);
+    std::vector<double> parts;
+    float before = 0.0f, out[kBlock];
+    for (int part = 0; part < 40; part++) {
+        double steps = 0.0, sum = 0.0;
+        for (int b = 0; b < 30; b++) {
+            s->render(out, kBlock);
+            for (const float x : out) {
+                steps += (double)(x - before) * (x - before);
+                sum += (double)x * x;
+                before = x;
+            }
+        }
+        parts.push_back(10.0 * std::log10(steps / std::max(sum, 1e-12) + 1e-12));
+    }
+    return parts;
+}
+
+void aSlideClosesTheFilterAndItOpensAgainSlowly() {
+    const std::vector<double> open = brightnessOverASlide(0.0f, true), closing = brightnessOverASlide(1.0f, true);
+    const std::vector<double> still = brightnessOverASlide(0.0f, false), stillAsked = brightnessOverASlide(1.0f, false);
+    const auto darker = [&](size_t part) { return open[part] - closing[part]; };
+    printf("synth-patch: SLIDE CLOSES darkens by %.1f dB 80 to 120 ms after the slide began, %.1f at 0.3 s, %.1f at 1.5 s\n", darker(2), darker(7), darker(37));
+    expect(darker(2) > 2.0, "a slide closes the filter");
+    expect(darker(7) > 0.3 && darker(7) < darker(2), "it opens again slowly after the slide");
+    expect(std::fabs(darker(37)) < 0.3, "and is as open as before in the end");
+    double apart = 0.0;
+    for (size_t k = 0; k < still.size(); k++) apart = std::max(apart, std::fabs(still[k] - stillAsked[k]));
+    expect(apart < kSoundsAlikeDb, "without a slide nothing changes");
+}
+
+std::vector<double> pitchlessStartOfNote(float tied, bool overlapping) {
+    auto s = playing();
+    for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Engine, 0.5f / dial::kEngines }, { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::Motion, 0.0f },
+             { dial::Envelope, 0.5f }, { dial::Cutoff, 1.0f }, { dial::Glide, 0.9f }, { dial::TiedGlide, tied } }) s->setPatchDial(d.first, d.second);
+    listen(*s, 400);
+    s->noteOn(36, 90);
+    listen(*s, 600);
+    if (!overlapping) {
+        s->noteOff(36);
+        listen(*s, 1500);
+    }
+    s->noteOn(72, 90);
+    std::vector<double> crossings;
+    float before = 0.0f, out[kBlock];
+    for (int part = 0; part < 8; part++) {
+        int count = 0;
+        for (int b = 0; b < 30; b++) {
+            s->render(out, kBlock);
+            for (const float x : out) {
+                count += before <= 0.0f && x > 0.0f;
+                before = x;
+            }
+        }
+        crossings.push_back(count);
+    }
+    return crossings;
+}
+
+void aTiedGlideSlidesOnlyBetweenNotesThatOverlap() {
+    const std::vector<double> apartSliding = pitchlessStartOfNote(0.0f, false), apartTied = pitchlessStartOfNote(1.0f, false), heldTied = pitchlessStartOfNote(1.0f, true);
+    printf("synth-patch: upward crossings in the first 40 ms of a note after a rest, sliding %.0f, TIED GLIDE %.0f, overlapping with TIED GLIDE %.0f\n", apartSliding[0], apartTied[0], heldTied[0]);
+    expect(apartTied[0] > 1.5 * apartSliding[0], "with TIED GLIDE a note after a rest starts at its own pitch");
+    expect(apartTied[0] > 1.5 * heldTied[0], "with TIED GLIDE overlapping notes still slide");
+}
+
 void motionFollowsTheTempo() {
     double fastest = 0.0;
     for (float bpm : {60.0f, 120.0f}) {
@@ -202,6 +330,9 @@ int main() {
     everyDialTurnsUnderHeldNotes();
     everySoundIsLevelledAndHeldNotesOutliveIt();
     strengthIsAnotherColourOnlyWhereAPatchAsksForIt();
+    motionWaitsGrowsDiesAndStartsAnywhereOnlyWhereAPatchAsksForIt();
+    aSlideClosesTheFilterAndItOpensAgainSlowly();
+    aTiedGlideSlidesOnlyBetweenNotesThatOverlap();
     motionFollowsTheTempo();
     printf("synth-patch: %s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

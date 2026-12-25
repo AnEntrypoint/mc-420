@@ -383,7 +383,7 @@ grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not 
   aloop_check("A kit played from code with one strength, the same hit twice, a late strike, no choke, a kick without its drive or a save that forgets the code must fail" [==[
 grep -qs " $ALOOP_TEST_TMPFS " /proc/mounts || { echo "$ALOOP_TEST_TMPFS is not a mount point: skipped"; exit 77; }
 out=$("$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS") || { echo "$out"; exit 1; }
-if echo "$out" | grep -qx "no coded kits"; then exit 0; fi
+echo "$out" | grep -qx "no coded kits" && exit 0
 for fault in one-strength same-hits late no-choke lost-on-save no-drive; do
   ! CODED_KITS_FAULT=$fault "$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS" || { echo "planted fault $fault was not caught"; exit 1; }
 done
@@ -741,9 +741,18 @@ fi
     aloop_cxx(play_mode_at_${percent} "${other_times} test/play-mode/test.cpp")
     aloop_check("test/play-mode takes its press times from the code: every hold and tap at ${percent} %" "\"$<TARGET_FILE:play_mode_at_${percent}>\"")
   endforeach()
+  set(random_player "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
+  aloop_cxx(random_player "${random_player}")
+  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined -fno-sanitize-recover=all")
+  aloop_check("The random player finds each planted fault by its own rule and shrinks it" "\"$<TARGET_FILE:random_player>\" prove")
+  aloop_check("The random player's kept finds stay mended [ASan and UBSan]" "\"$<TARGET_FILE:random_player_sanitized>\" cases test/random-player/cases")
+  aloop_check("Two hands play for a minute and nothing that must hold gives way" "\"$<TARGET_FILE:random_player>\" search 1 1 60")
   aloop_cxx(flight_recorder "-std=c++17 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -pthread -I src/control test/flight-recorder/test.cpp")
   aloop_check("The flight recorder gives back every press to the bit, over a crash, when full and while it is written" "\"$<TARGET_FILE:flight_recorder>\" \"$T\"")
   aloop_check("Planted: a recorder that gives back another age is seen" "! \"$<TARGET_FILE:flight_recorder>\" \"$T\" planted" LABELS negative-control)
+  aloop_cxx(every_function "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -Wno-unused-result -pthread -DALOOP_STUB_SYNTH_IS_THERE -I src/control -I src/storage test/every-function/every-function.cpp src/dsp/loop_engine.cpp ${whole_grid}")
+  aloop_check("Every hold, button, SHIFT job and dial changes exactly what it should, while it is held and after" "\"$<TARGET_FILE:every_function>\" check test/every-function/what-changes.tsv")
+  aloop_check("Planted: every function that is dead, and every dial that does its neighbour's job, is seen" "\"$<TARGET_FILE:every_function>\" prove test/every-function/what-changes.tsv")
   aloop_cxx(self_test "-std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I src/control test/self-test/test.cpp")
   aloop_check("The self test finds what is broken, plays every press nobody asked for and calls nothing good that it did not see" "\"$<TARGET_FILE:self_test>\"")
   foreach(fault clock pad sound)
