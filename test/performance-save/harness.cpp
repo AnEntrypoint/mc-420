@@ -649,9 +649,24 @@ int main(int argc, char** argv) {
             if (rig2.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         expect(atBoot.kitsReady() == (1u << kFactoryKits) - 1u, "all five factory kits are read once the audio has run for a second");
-        for (int k = 0; k < kFactoryKits; k++) {
-            const ShelfPlace p = kitOfNumber(kFirstKitNumber + k);
-            expect(soundShelf().hasKit(p) && atBoot.shelfKit(p) && atBoot.shelfKit(p)->drum[0].loaded, "the five factory kits are on the DRUM shelf and resolve to their banks");
+        expect(soundShelf().hasKit(kitOfNumber(kFirstKitNumber)) == (access("assets/factory-kits/kit-07/kit.json", F_OK) == 0)
+            && soundShelf().hasKit(kitOfNumber(kFirstKitNumber + 4)) == (access("assets/factory-kits/kit-11/kit.json", F_OK) == 0),
+            "canonical kits 7 and 11 are not shadowed by the legacy factory kits");
+        std::string shelfText;
+        JsonValue shelf;
+        expect(readTextFile("web/shelf.json", shelfText) && JsonValue::parse(shelfText, shelf), "the shipped shelf data reads back");
+        for (const JsonValue& one : shelf["kits"].items) {
+            const ShelfPlace p = kitOfNumber((int)one["number"].number());
+            expect(p.there() && atBoot.shelfKit(p) && atBoot.shelfKit(p)->drum[0].loaded, "every canonical passed kit number maps to its own resident bank");
+        }
+        {
+            PerformanceStore* const before = g_store;
+            g_store = &atBoot;
+            ApcGrid stepping;
+            Rig legacyPath;
+            stepping.stepKit(1, legacyPath.sampler.get());
+            expect(legacyPath.sampler->drumLoaded(0), "the linked keyboard's kit step still reaches a legacy factory kit");
+            g_store = before;
         }
         std::printf("the five kits hold %.1f MB of the sample pool\n", (double)(freeBefore - samplePool().freeChunks()) * SamplePool::kChunkSamples * 4.0 / 1e6);
         for (int k = 0; k < kFactoryKits; k++) {

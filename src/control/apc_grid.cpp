@@ -1073,6 +1073,7 @@ void ApcGrid::takeSamplerState(int preset, Sampler* sampler) {
     pushSamplerEvent(sampler, Sampler::EV_STATE_APPLY, preset);
     m_play.loadState(preset);
     m_kitButton = preset;
+    m_factoryKit = -1;
     soundShelf().kitPlays({});
 }
 
@@ -3256,6 +3257,18 @@ void ApcGrid::stepKit(int by, Sampler* sampler) {
         takeSamplerState(button, sampler);
         return;
     }
+    PerformanceStore* const store = AudioThread::performances();
+    if (!store) return;
+    for (int k = 1; k <= kFactoryKits; k++) {
+        const int at = ((m_factoryKit + (by > 0 ? k : -k)) % kFactoryKits + kFactoryKits) % kFactoryKits;
+        if (!(store->kitsReady() >> at & 1u)) continue;
+        m_factoryKit = at;
+        m_kitButton = -1;
+        sampler->playBank(store->kit(at).bank);
+        sampler->setEnvelopes(store->kit(at).sound.envelopes);
+        soundShelf().kitPlays({});
+        return;
+    }
 }
 
 bool ApcGrid::synthThere(int parameter) const { return m_synth && SurgeSynth::hasPatchDial(parameter); }
@@ -3378,6 +3391,7 @@ void ApcGrid::chooseKit(ShelfPlace p) {
     if (!soundShelf().hasKit(p)) return;
     m_shelfFamily = p.family;
     m_kitButton = -1;
+    m_factoryKit = -1;
     soundShelf().askForKit(p);
 }
 

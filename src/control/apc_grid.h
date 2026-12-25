@@ -558,6 +558,7 @@ private:
     bool m_looperHeldFromTheMap[kLooperCount] = {};
     std::bitset<Sampler::NUM_DRUM> m_mapDrumsPlaying, m_mapDrumsRecording;
     int m_kitButton = -1;
+    int m_factoryKit = -1;
     int m_finishedTake = -1;
     int m_synthTurnedLast = -1;
     bool m_cloudFollows = false;
