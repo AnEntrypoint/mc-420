@@ -2445,3 +2445,23 @@ Pi 4, each build from its own full image, five minutes after its start, the `loa
 The last build ran 1 C warmer at rest too: these runs show no difference in load or heat between the three.
 
 The dearest synth patch (`surge_bench 8 64 48000 16 <depth> -3 90 2 3 8 1 2`) on 112826b7 with 20 loops under volume effects and every station part up, 937 chords a run: none late and no xrun; least time to spare 0.33, 0.51 and 0.62 ms two blocks ahead, 1.35 ms three ahead. The same before `voice-start-memory.patch`: 0.02, 0.15, 0.22 and 0.68 ms.
+
+## coded-kits-cost-2026-12-25
+
+`sampler-bench coded 1500 <kit>` under callgrind on x86-64 (`g++ -O3`), instructions per 64-frame block, one 16-step pattern. The budget counted the first passed kit of the shelf; when DRY passed it became that kit and the count fell by half with the code unchanged. It now counts kit 13, as before, and the dearest beside it. Count again when a kit passes or changes.
+
+| kit | instructions |
+| --- | ---: |
+| 7 DRY | 10,992 |
+| 11 SWUNG | 19,661 |
+| 12 TRIPLETS | 18,010 |
+| 13 HALF TIME | 21,929 |
+| 14 DUB FLOOR | 21,678 |
+| 15 ONE DROP | 32,710 |
+| 16 STEPPERS | 25,220 |
+| 17 SMALL BOX | 24,644 |
+| 18 WORN TAPE | 25,535 |
+| 19 WARM CLUB | 30,271 |
+| 20 SKIN | 31,147 |
+| 21 WOOD BLOCK | 25,725 |
+| 22 SPARSE | 30,604 |

@@ -144,7 +144,10 @@ void prepareGrains(Sampler& s) {
 #ifdef SAMPLER_BENCH_CODED
 constexpr int kCodedPads[] = { 0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13 };
 
+unsigned askedKit = 0;
+
 unsigned codedKit() {
+    if (coded_drums_has_kit(askedKit)) return askedKit;
     for (unsigned number = 7; number < 23; number++)
         if (coded_drums_has_kit(number)) return number;
     return 0;
@@ -197,7 +200,7 @@ const Scene kScenes[] = {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: sampler-bench <drums|coded|keys|grains> <blocks of %d frames>\n", kBlock);
+        std::fprintf(stderr, "usage: sampler-bench <drums|coded|keys|grains> <blocks of %d frames> [shelf number of the coded kit]\n", kBlock);
         return 2;
     }
     const Scene* scene = nullptr;
@@ -208,6 +211,9 @@ int main(int argc, char** argv) {
         return 2;
     }
     const long blocks = std::atol(argv[2]);
+#ifdef SAMPLER_BENCH_CODED
+    if (argc > 3) askedKit = (unsigned)std::atoi(argv[3]);
+#endif
     aloop::samplePoolConfigure(256u << 20);
     auto sampler = std::make_unique<Sampler>();
     scene->prepare(*sampler);

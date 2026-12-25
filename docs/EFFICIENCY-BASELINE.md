@@ -37,6 +37,8 @@ Seeded from run 51116155328 (main 5789d6df). Share is of the 1.3 M instructions 
 | `pre/voices` | `PreStage`, that input and six gated voices | 210.2 k | 16 % |
 | `punch/controls` | `MixPunch`, the filter turned back, then low cut, sweep and tape stop held in turn | 4.0 k | < 1 % |
 | `punch/idle` | `MixPunch` at rest | 0.06 k | < 1 % |
+| `sampler/coded` | kit 13 HALF TIME played from its code, a 16-step pattern | 18.4 k | 1 % |
+| `sampler/coded-dearest` | kit 15 ONE DROP, the dearest of the thirteen, the same pattern | MEASURE | 2 % |
 | `sampler/drums` | 25 drum clips, a 16-step pattern with hat choke | 1.2 k | < 1 % |
 | `sampler/grains` | the granulator on the live input, 3-note chords every 0.5 s | 59.0 k | 5 % |
 | `sampler/keys` | a chromatic clip, 8-note chords every 0.25 s | 49.0 k | 4 % |
