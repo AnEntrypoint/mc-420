@@ -4,43 +4,24 @@ import json
 import math
 import pathlib
 import re
-import subprocess
 import sys
 
+REPO = pathlib.Path(__file__).resolve().parents[2]
 FAMILIES = ['PSY', 'PSYDUB', 'ROOTS', 'DEEP']
 FIRST = 25
 SLOTS = 64
-FEEDBACK = {
-    'TALKER': -10.3, 'ORGAN BED': -11.8, 'SKIN NOTE': -10.5,
-    'SLIDER': -32.4, 'SIREN': -42.0, 'GROUND': -48.1, 'SHORT PAIR': -32.2,
-}
-
-
-def calibrate(placed, name, level):
-    if name not in FEEDBACK:
-        return placed
-    def set_dial(dial, value):
-        for i, (found, _) in enumerate(placed):
-            if found == dial:
-                placed[i] = (dial, clamp(value))
-                return
-        placed.append((dial, clamp(value)))
-    def add_dial(dial, amount):
-        for i, (found, value) in enumerate(placed):
-            if found == dial:
-                placed[i] = (dial, clamp(value + amount))
-                return
-        placed.append((dial, clamp(amount)))
-    error = -20.0 - FEEDBACK[name]
-    gain = 10 ** (error / 20)
-    if error < 0:
-        set_dial('Level', level * 10 ** (error / 60))
-        return placed
-    doublings = min(3.0, math.log2(gain))
-    add_dial('Width', doublings * 0.17)
-    add_dial('Drive', doublings * 0.15)
-    set_dial('Level', 1.0)
-    return placed
+STEPS = [0.0, 32.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125]
+WAVES = ('WaveSine', 'WaveSawDown', 'WaveSawUp', 'WaveSquare', 'WaveRandom')
+ENGINES = 16
+FM_ENGINE = 2
+FILTER_REACH = 27.6
+PITCH_REACH = 12.0
+BITE_REACH = 0.5
+ENVELOPE_REACH = 192.0
+FM_BITE = 0.35
+LEVEL_AT_REST = 0.8
+LEVEL_ROOM_DB = 60 * math.log10(1 / LEVEL_AT_REST)
+DRIVE_REACH_DB = 24.0
 
 
 def family_module(checkout, family):
@@ -57,94 +38,129 @@ def between(lo, hi, value):
         return 0.0
     if value >= hi:
         return 1.0
-    return min(1.0, max(0.0, math.log(value / lo) / math.log(hi / lo)))
+    return math.log(value / lo) / math.log(hi / lo)
 
 
 def clamp(value):
     return min(1.0, max(0.0, float(value)))
 
 
-def placements(patch, level):
-    tone = patch.get('tone', {})
-    wave = patch.get('wave', 0)
-    placed = [
+def rate(patch):
+    beats = patch.get('beats', 0)
+    if beats:
+        step = min(range(1, len(STEPS)), key=lambda k: abs(math.log(STEPS[k] / beats)))
+        return [('MotionSpeed', (step + 0.5) / len(STEPS))]
+    return [('MotionSpeed', 0.5 / len(STEPS)), ('MotionRate', between(0.05, 20.0, patch.get('speed', 0.3)))]
+
+
+def motion(patch):
+    turned = patch.get('motion', 0)
+    asked = {
+        'ToFilter': abs(patch.get('motion_open', 0)) / FILTER_REACH,
+        'ToShape': max(patch.get('motion_shape', 0), patch.get('motion_duty', 0)),
+        'ToPitch': abs(patch.get('motion_pitch', 0)) / PITCH_REACH,
+        'ToLevel': patch.get('motion_level', 0),
+        'ToBite': patch.get('motion_bite', 0) / BITE_REACH,
+        'ToWidth': patch.get('motion_width', 0),
+    }
+    depths = {name: turned * share for name, share in asked.items() if turned * share > 0}
+    if not depths:
+        return [('Motion', 0.0), ('ToFilter', 0.0), ('ToShape', 0.0)]
+    alike = lambda depth: [name for name, own in depths.items() if 0.5 <= own / depth <= 2.0]
+    depth = max(depths.values(), key=lambda each: (len(alike(each)), each))
+    moved = set(alike(depth))
+    placed = [('Motion', math.sqrt(clamp(depth)))]
+    placed.extend((name, 1.0 if name in moved else 0.0) for name in ('ToFilter', 'ToShape'))
+    placed.extend((name, 1.0) for name in ('ToPitch', 'ToLevel', 'ToBite', 'ToWidth') if name in moved)
+    if patch.get('motion_pan', 0):
+        placed.append(('ToPan', 1.0))
+    return placed
+
+
+def source(patch):
+    sine, saw, pulse, bite = (patch.get(name, 0) for name in ('sine', 'saw', 'pulse', 'bite'))
+    if sine > saw + pulse:
+        still = bite * FM_BITE * 0.4 * (1.0 - patch.get('strike', 0))
+        return [('Engine', (FM_ENGINE + 0.5) / ENGINES), ('Harmonics', 0.5), ('Shape', clamp(still)), ('Morph', 0.5), ('StrikeShape', clamp(bite * FM_BITE - still))]
+    return [('Bite', clamp(bite)), ('StrikeShape', clamp(patch.get('strike', 0) * bite * FM_BITE))]
+
+
+def placements(patch, gain):
+    level = clamp(LEVEL_AT_REST * 10 ** (min(gain, LEVEL_ROOM_DB) / 60))
+    lift = max(0.0, gain - LEVEL_ROOM_DB) / DRIVE_REACH_DB
+    glides = patch.get('mono', 0)
+    placed = source(patch) + motion(patch) + rate(patch) + [
         ('Width', clamp((patch.get('width', 1) - 1) / 6)),
-        ('Motion', clamp(patch.get('motion', 0))),
-        ('MotionSpeed', clamp(patch.get('speed', 0) / 23)),
-        ('Envelope', clamp(0.5 + patch.get('contour', 0) / 144)),
-        ('Bite', clamp(tone.get('bite', 0))),
-        ('SubNoise', clamp(0.5 + 0.5 * (tone.get('noise', 0) - tone.get('sub', 0)))),
+        ('Envelope', clamp(0.5 + patch.get('contour', 0) / ENVELOPE_REACH)),
+        ('SubNoise', clamp(0.5 + 0.5 * (min(1.0, patch.get('noise', 0)) - patch.get('sub', 0)))),
         ('Interval', clamp(0.5 + patch.get('interval', 0) / 48)),
-        ('Glide', clamp(0.55 + 0.4 * patch.get('glide', 0)) if patch.get('glide', 0) > 0 else 0.0),
-        ('Attack', between(0.00390625, 4, min(patch.get('attack', 0.00390625), 0.15))),
-        ('Decay', between(0.005, 10, patch.get('decay', 0.005))),
-        ('Sustain', clamp(patch.get('sustain', 0) or max(patch.get('open_sustain', 0), 0.8))),
-        ('Release', between(0.005, 10, patch.get('release', 0.005))),
+        ('Glide', clamp(0.5 + max(0.0, (math.log2(2.0 * patch['glide']) + 8.0) / 10.0) / 1.4) if glides and patch.get('glide', 0) else 0.5 if glides else 0.0),
+        ('Attack', between(0.00390625, 4, patch.get('attack', 0))),
+        ('Decay', between(0.005, 10, patch.get('decay', 0))),
+        ('Sustain', clamp(patch.get('sustain', 0))),
+        ('Release', between(0.005, 10, patch.get('release', 0))),
         ('Cutoff', clamp((patch.get('cutoff', 60) - 28.5) / 110.5)),
         ('Resonance', clamp(patch.get('resonance', 0))),
-        ('Drive', clamp((patch.get('push', 0.8) - 0.8) / 1.8)),
+        ('Drive', clamp((patch.get('push', 0.8) - 0.8) / 1.8 + lift)),
         ('Level', level),
-        ('FilterAttack', between(0.00390625, 4, patch.get('open_attack', 0.00390625))),
-        ('FilterDecay', between(0.005, 10, patch.get('open_decay', 0.005))),
+        ('FilterAttack', between(0.00390625, 4, patch.get('open_attack', 0))),
+        ('FilterDecay', between(0.005, 10, patch.get('open_decay', 0))),
         ('FilterSustain', clamp(patch.get('open_sustain', 0))),
+        ('FilterRelease', between(0.005, 10, patch.get('open_decay', 0))),
         ('KeyFollow', clamp(patch.get('track', 0))),
         ('Velocity', clamp(patch.get('press', 0))),
-        ('ToPan', 1.0 if patch.get('motion_pan', 0) > 0 else 0.0),
-        ('MotionAnyStart', 1.0 if patch.get('restart', 0) else 0.0),
-        ('TiedGlide', 1.0 if patch.get('mono', 0) else 0.0),
-        ('HeldBack', clamp(patch.get('motion_shape', 0))),
-        ('StrengthToShape', clamp(patch.get('motion_pitch', 0))),
-        ('StrengthToMorph', clamp(patch.get('motion_duty', 0))),
-        ('StrengthToDrive', clamp(patch.get('motion_bite', 0))),
+        ('Space', 0.0),
+        ('MotionAnyStart', 1.0 if patch.get('motion', 0) and not patch.get('restart', 0) else 0.0),
+        ('MotionLate', between(0.02, 3.0, patch.get('grow', 0)) if patch.get('motion', 0) else 0.0),
+        ('TiedGlide', 1.0 if glides else 0.0),
+        ('StrikePuff', clamp(patch.get('puff', 0) * patch.get('noise', 0))),
+        (WAVES[patch.get('wave', 0)], 1.0),
     ]
-    kept = [(name, value) for name, value in placed if value > 0.0]
-    kept.extend((name, 1.0 if i == wave else 0.0) for i, name in enumerate(('WaveSine', 'WaveSawDown', 'WaveSawUp', 'WaveSquare', 'WaveRandom')))
-    return kept
+    at_rest = {'Width', 'Glide', 'Bite', 'MotionAnyStart', 'MotionLate', 'TiedGlide', 'StrikePuff', 'StrikeShape', 'Velocity', 'KeyFollow'}
+    return [(name, value) for name, value in placed if value > 0.0 or name not in at_rest]
 
 
-def dial_names():
-    repo = pathlib.Path(__file__).resolve().parents[2]
-    text = subprocess.check_output(['git', '-C', str(repo), 'show', 'HEAD:src/dsp/synth_patch.h'], text=True)
-    body = re.search(r'enum Dial : int \{(.*?)kDials', text, re.S).group(1)
-    return set(re.findall(r'[A-Za-z][A-Za-z0-9_]*', body))
+def dials():
+    text = (REPO / 'src' / 'dsp' / 'synth_patch.h').read_text()
+    names = re.findall(r'[A-Za-z][A-Za-z0-9_]*', re.search(r'enum Dial : int \{(.*?)kDials', text, re.S).group(1))
+    return set(names), int(re.search(r'kMostPlaced = (\d+)', text).group(1))
 
 
 def main(checkout, out):
     checkout = pathlib.Path(checkout)
-    known = dial_names()
+    known, room = dials()
     listed = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'list.json').read_text())
-    bounds = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'bounds.json').read_text())
-    shipped = json.loads((pathlib.Path(__file__).resolve().parents[2] / 'web' / 'shelf.json').read_text())
+    shipped = json.loads((REPO / 'web' / 'shelf.json').read_text())
+    levels = json.loads((REPO / 'tools' / 'shelf-bank' / 'levels.json').read_text())
     modules = {name: family_module(checkout, name) for name in FAMILIES}
     passed = {entry['number']: entry for entry in listed['sounds'] if entry['state'] == 'passed'}
     canonical = {entry['number'] for entry in shipped['sounds']}
     if not canonical.issubset(set(passed)):
         sys.exit('shelf bank: web/shelf.json names a sound that is not passed in the SMK list')
-    rows = []
-    used = set()
+    rows, used, unmeasured = [], set(), []
     for slot in range(SLOTS):
         number = FIRST + slot
         family = FAMILIES[slot // 16]
         entry = passed.get(number) if number in canonical else None
         if entry is None:
-            name = 'START' if slot == 8 else 'EMPTY%02d' % number
-            placed = [] if slot == 8 else [('Level', 0.0)]
+            name, placed = 'EMPTY%02d' % number, [('Level', 0.0)]
         else:
-            name = entry['name'][:10].upper()
+            name = entry['name'][:10].strip().upper()
             while name in used:
-                name = (name[:8] + '%02d' % (number % 100))[:10]
+                name = name[:8] + '%02d' % number
             made = modules[entry['family']].SOUNDS[entry['name']]
-            key = entry['family'].lower() + ' ' + entry['name']
-            heard = sum(bounds[key]['hard level']) / 2
-            level = clamp(0.8 * 10 ** ((-18.0 - heard) / 60))
-            placed = calibrate(placements(made['patch'], level), name, level)
+            if entry['name'] not in levels:
+                unmeasured.append(entry['name'])
+            placed = placements(made['patch'], levels.get(entry['name'], 0.0))
         used.add(name)
-        body = ', '.join('{%s, %.6ff}' % (dial, value) for dial, value in placed if dial in known)
-        live = [(dial, value) for dial, value in placed if dial in known]
-        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, body, len(live)))
+        strange = [dial for dial, _ in placed if dial not in known]
+        twice = len(placed) - len({dial for dial, _ in placed})
+        if strange or twice or len(placed) > room:
+            sys.exit('shelf bank: %s places unknown dials %s, %d twice, %d where %d fit' % (name, strange, twice, len(placed), room))
+        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, ', '.join('{%s, %.6ff}' % each for each in placed), len(placed)))
     text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
     pathlib.Path(out).write_text(text)
-    print('shelf bank: %d slots, %d canonical sounds' % (SLOTS, len(canonical)))
+    print('shelf bank: %d slots, %d canonical sounds, not measured yet: %s' % (SLOTS, len(canonical), ', '.join(unmeasured) or 'none'))
 
 
 if __name__ == '__main__':

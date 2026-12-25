@@ -93,7 +93,7 @@ constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
 constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart || n == TiedGlide; }
 
 struct Placed { int dial; float v; };
-constexpr int kMostPlaced = 32;
+constexpr int kMostPlaced = 40;
 struct Sound {
     const char* family;
     const char* name;
@@ -242,8 +242,8 @@ public:
             "HARMONIC", "MORPH", "AUX", "FILT ATT", "FILT DEC", "FILT SUS", "FILT REL",
             "KEY TRACK", "VELOCITY", "PITCH ENV", "LENGTH", "CONTOUR", "SPACE", "FREE RATE", "OCTAVE",
             "VEL SHAPE", "VEL MORPH", "VEL DRIVE",
-            "ANY START", "LATE", "DIES", "SLIDE CLOSES",
-            "TIED GLIDE", "HELD BACK", "SINKS", "STRIKE SHAPE", "STRIKE PUFF",
+            "ANY START", "LATE", "DIES", "SLIDE SHUT",
+            "TIED GLIDE", "HELD BACK", "SINKS", "HIT SHAPE", "HIT PUFF",
         };
         return n >= 0 && n < kDials ? kNames[n] : "";
     }
