@@ -15,7 +15,7 @@ import numpy as np
 import surge
 import sound
 from search import evolve
-from smk import Smk, clips_of, passed
+from smk import Smk, clips_of, passed, tools_of
 
 MOVED = ('Motion', 'MotionRate', 'Envelope', 'Bite', 'SubNoise', 'Interval', 'Attack', 'Decay', 'Sustain', 'Release', 'Cutoff', 'Resonance', 'Drive',
          'ToFilter', 'ToShape', 'ToPitch', 'ToLevel', 'ToBite', 'Shape', 'Harmonics', 'Morph', 'Aux', 'FilterAttack', 'FilterDecay', 'FilterSustain', 'FilterRelease',
@@ -56,7 +56,7 @@ class Fit:
 
     def cost(self, x, fixed=None):
         apart, _, gain = self.measure(self.dials(x, fixed), self.clips, self.wanted)
-        return apart + 0.5 * max(0.0, gain - ROOM_DB) + AWAY * float(np.abs(x - self.start).mean())
+        return apart + max(0.0, gain - ROOM_DB) + AWAY * float(np.abs(x - self.start).mean())
 
 
 def shortened(dials):
@@ -126,7 +126,7 @@ def one(job):
     searched, held_out = clips_of(made)
     smk = None
     if options.checkout and not options.prove:
-        smk = Smk(options.checkout, out / 'work')
+        smk = Smk(tools_of(options.checkout), out / 'work')
         takes = smk.render(name, made, searched + held_out)
     else:
         random = np.random.default_rng(seed)
