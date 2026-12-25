@@ -176,7 +176,7 @@ def main(checkout, out):
     text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
     pathlib.Path(out).write_text(text)
     print('shelf bank: %d slots, %d canonical sounds, not measured yet: %s' % (SLOTS, len(canonical), ', '.join(unmeasured) or 'none'))
-    print('shelf bank: %d fitted, fitted to an older patch and so converted by hand again: %s' % (len(fits) - len(stale), ', '.join(stale) or 'none'))
+    print('shelf bank: %d fitted, fitted to an older patch and so converted plainly again: %s' % (len(fits) - len(stale), ', '.join(stale) or 'none'))
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ DawDreamer plays Faust programs and VST plug-ins. The synth of the MC-420 is alo
 1. The SMK-420's engine plays the sound twice: four notes to search with and three or four that the search never sees, the lowest, the highest, a longer one and, for stabs and pads, a chord.
 2. The search starts from the patch that `tools/shelf-bank/build.py` makes. It first tries a few oscillator models and filters, then turns all dials that can be heard at once, within their ends and from a fixed seed.
 3. `sound.py` says how far two notes are apart, in dB: the spectrum in bands at three window lengths, the envelope, the colour and the movement. The sound may be louder or softer as a whole, one gain for all notes, because `level.py` sets that afterwards.
-4. A fit is kept when the unseen notes come nearer by at least 0.4 dB and 12 percent, none of them goes clearly the other way, the distance that the SMK-420's own bench measures does not grow, and LEVEL can still bring the sound to -16 dBFS.
+4. A fit is kept when the unseen notes come nearer by at least 0.4 dB and 12 percent, none of them goes clearly the other way, the distance that the SMK-420's own bench measures does not grow, LEVEL can still bring the sound to -16 dBFS, and eight equal notes stay as even in level as they were, or within 0.5 dB. Two oscillators that begin each note at another place against each other can sound right once and be 2 dB softer the next time.
 
 The two takes of the SMK-420 are also held against each other. That number is the floor: nearer than that means nothing.
 
