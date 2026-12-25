@@ -1,0 +1,73 @@
+{
+ "name": "WARM CLUB",
+ "sample_rate": 48000,
+ "base_note": 48,
+ "slots": {
+  "0": {
+   "coded": {
+    "kit": 19,
+    "drum": 0
+   }
+  },
+  "1": {
+   "coded": {
+    "kit": 19,
+    "drum": 1
+   }
+  },
+  "2": {
+   "coded": {
+    "kit": 19,
+    "drum": 2
+   }
+  },
+  "5": {
+   "coded": {
+    "kit": 19,
+    "drum": 5
+   }
+  },
+  "6": {
+   "coded": {
+    "kit": 19,
+    "drum": 6
+   }
+  },
+  "7": {
+   "coded": {
+    "kit": 19,
+    "drum": 9
+   }
+  },
+  "9": {
+   "coded": {
+    "kit": 19,
+    "drum": 7
+   }
+  },
+  "10": {
+   "coded": {
+    "kit": 19,
+    "drum": 10
+   }
+  },
+  "11": {
+   "coded": {
+    "kit": 19,
+    "drum": 4
+   }
+  },
+  "13": {
+   "coded": {
+    "kit": 19,
+    "drum": 11
+   }
+  },
+  "18": {
+   "coded": {
+    "kit": 19,
+    "drum": 8
+   }
+  }
+ }
+}

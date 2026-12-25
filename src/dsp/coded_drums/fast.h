@@ -34,8 +34,7 @@ typedef union { float f; uint32_t u; } snd_bits_t;
 #define SND_COPIES(i, at, step, unit) SND_FULL for (uint32_t i = (at), i##_left = (unit); i##_left; i##_left--, i += (step))
 
 #define SND_PARTS(i, n, part) for (uint32_t i = 0, i##_on = 1; i##_on; i += (part), i##_on = SND_GOES(i, n))
-#define SND_BOUND(n) (__extension__({ uint32_t x = (n); x = SND_SEEN(x); x > SND_BLOCK ? SND_BLOCK : x; }))
-#define SND_EACH(i, n, how) SND_ONCE for (uint32_t i##_bound = SND_BOUND(n), i##_at = 0; i##_at < i##_bound; i##_at += SND_UNIT_##how) SND_COPIES(i, i##_at, 1u, SND_UNIT_##how)
+#define SND_EACH(i, n, how) SND_ONCE for (uint32_t i##_at = 0, i##_on = 1; i##_on; i##_at += SND_UNIT_##how, i##_on = SND_GOES(i##_at, n)) SND_COPIES(i, i##_at, 1u, SND_UNIT_##how)
 #define SND_EIGHTS(i, n, step, how) SND_ONCE for (uint32_t i##_at = 0, i##_on = (n) != 0; i##_on; i##_at += (step) * SND_UNIT_##how, i##_on = (i##_at & 7u) || (i##_at < SND_BLOCK && i##_at < (n))) SND_COPIES(i, i##_at, step, SND_UNIT_##how)
 
 static inline float snd_clamp(float x, float low, float high)
