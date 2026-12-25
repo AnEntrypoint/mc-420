@@ -11,10 +11,8 @@ FAMILIES = ['PSY', 'PSYDUB', 'ROOTS', 'DEEP']
 FIRST = 25
 SLOTS = 64
 FEEDBACK = {
-    'REED': -41.6, 'LOW TIDE': -38.7, 'DUST': -38.2, 'BLOB': -38.0, 'SKIN NOTE': -37.1,
-    'SWEEP': -36.8, 'BUBBLE': -36.3, 'TALKER': -36.0, 'SLOW BLOCK': -35.2, 'CELLS': -34.5,
-    'FAR HORN': -34.2, 'ORGAN BED': -34.1, 'TINE': -32.9, 'ROUND SING': -32.4, 'CHATTER': -32.2,
-    'SIREN': -9.0, 'SLIDER': -13.8, 'SHORT PAIR': -13.9,
+    'TALKER': -10.3, 'ORGAN BED': -11.8, 'SKIN NOTE': -10.5,
+    'SLIDER': -32.4, 'SIREN': -42.0, 'GROUND': -48.1, 'SHORT PAIR': -32.2,
 }
 
 
@@ -36,11 +34,11 @@ def calibrate(placed, name, level):
     error = -20.0 - FEEDBACK[name]
     gain = 10 ** (error / 20)
     if error < 0:
-        set_dial('Level', level * gain)
+        set_dial('Level', level * 10 ** (error / 60))
         return placed
-    doublings = min(3.6, math.log2(gain))
-    add_dial('Width', doublings * 0.28)
-    add_dial('Drive', doublings * 0.24)
+    doublings = min(3.0, math.log2(gain))
+    add_dial('Width', doublings * 0.17)
+    add_dial('Drive', doublings * 0.15)
     set_dial('Level', 1.0)
     return placed
 
@@ -129,8 +127,8 @@ def main(checkout, out):
         family = FAMILIES[slot // 16]
         entry = passed.get(number) if number in canonical else None
         if entry is None:
-            name = 'EMPTY%02d' % number
-            placed = [('Level', 0.0)]
+            name = 'START' if slot == 8 else 'EMPTY%02d' % number
+            placed = [] if slot == 8 else [('Level', 0.0)]
         else:
             name = entry['name'][:10].upper()
             while name in used:
