@@ -1,0 +1,149 @@
+name: patch-fit
+
+on:
+  workflow_dispatch:
+    inputs:
+      sounds:
+        description: names of SMK-420 sounds with commas between; empty for all 64
+        type: string
+        default: ''
+      minutes:
+        description: minutes of search for each sound
+        type: string
+        default: '10'
+      machines:
+        description: machines, 1 to 4
+        type: choice
+        options: ['1', '2', '3', '4']
+        default: '4'
+      smk:
+        description: commit or branch of SMK-420
+        type: string
+        default: main
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: patch-fit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/ci-image
+        with:
+          flavor: alpine
+
+      - name: Content keys
+        id: keys
+        run: node tools/ci/plan.cjs keys >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: surge
+        with:
+          path: .deps/surge
+          key: surge-src-${{ steps.keys.outputs.surge_source }}
+
+      - name: Fetch the Surge sources
+        if: steps.surge.outputs.cache-hit != 'true'
+        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-patch-bench-${{ github.sha }}
+          restore-keys: ccache-patch-bench-
+
+      - name: Build the bench on the real synth
+        run: |
+          mkdir -p build
+          : > build/loop_pre.cpp
+          : > build/loop_post.cpp
+          tools/ci-image/run.sh '
+            cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-static
+            cmake --build build --target patch_bench -j"$(nproc)"
+          ' > build/patch-bench.log 2>&1 || { tail -60 build/patch-bench.log; exit 1; }
+          strip -o patch_bench build/patch_bench
+
+      - uses: actions/checkout@v4
+        with:
+          repository: AnEntrypoint/SMK-420
+          ref: ${{ inputs.smk }}
+          path: smk-420
+          sparse-checkout: instrument
+
+      - name: A patch of the synth itself is found again
+        run: |
+          pip install -q --break-system-packages numpy scipy
+          python3 tools/patch-fit/fit.py smk-420 "$PWD/patch_bench" out/prove --sounds 'TALKER,LAST CHORD' --minutes 4 --prove | grep -v '^FIT ' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-fit-bench
+          path: patch_bench
+          retention-days: 3
+
+  parts:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.count.outputs.list }}
+    steps:
+      - id: count
+        env:
+          MACHINES: ${{ inputs.machines }}
+        run: echo "list=$(seq 0 $((MACHINES - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  fit:
+    needs: [bench, parts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.parts.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: AnEntrypoint/SMK-420
+          ref: ${{ inputs.smk }}
+          path: smk-420
+          sparse-checkout: instrument
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: patch-fit-bench
+
+      - name: Search
+        env:
+          SOUNDS: ${{ inputs.sounds }}
+          MINUTES: ${{ inputs.minutes }}
+          PART: ${{ matrix.part }}/${{ inputs.machines }}
+        run: |
+          pip install -q --break-system-packages numpy scipy soundfile
+          chmod +x patch_bench
+          echo "SMK-420 at $(git -C smk-420 rev-parse HEAD)"
+          python3 -u tools/patch-fit/fit.py smk-420 "$PWD/patch_bench" out --sounds "$SOUNDS" --minutes "$MINUTES" --part "$PART" | tee found.txt
+          grep -v '^FIT ' found.txt >> "$GITHUB_STEP_SUMMARY"
+          rm -rf out/work
+
+      - name: Compress the clips
+        run: |
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          for wav in out/clips/*.wav; do ffmpeg -v error -y -i "$wav" -c:a libmp3lame -b:a 128k "${wav%.wav}.mp3" && rm "$wav"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-fit-${{ matrix.part }}
+          path: out/
+          retention-days: 30

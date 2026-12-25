@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -299,7 +300,70 @@ struct Bench {
         }
         return out;
     }
+
+    void call(const Sound& sound) {
+        synth.allNotesOff();
+        synth.setPatchDial(Release, 0.0f);
+        ringOut(nullptr, 3.0);
+        synth.recallPatch(Patch::stateOf(sound));
+        ringOut(nullptr, 1.0);
+    }
+
+    Audio clip(const std::vector<Note>& notes, double seconds) {
+        Audio out;
+        for (long at = 0; at < std::lround(seconds * kRate); at += kBlock) {
+            for (const Note& n : notes) {
+                const long on = std::lround(n.at * kRate), off = std::lround((n.at + n.length) * kRate);
+                if (on >= at && on < at + kBlock) synth.noteOn(n.key, n.strength);
+                if (off >= at && off < at + kBlock) synth.noteOff(n.key);
+            }
+            float x[kBlock] = {};
+            synth.render(x, kBlock);
+            out.insert(out.end(), x, x + kBlock);
+        }
+        return out;
+    }
 };
+
+int serve() {
+    aloop::rtarena::init((size_t)16 << 20);
+    auto bench = std::make_unique<Bench>();
+    std::string line;
+    textFile = "stdin";
+    while (std::getline(std::cin, line)) {
+        lineNumber++;
+        std::istringstream words(line);
+        const auto next = [&](auto& into) { if (!(words >> into)) stop("a line is: <tempo> <dials> (<dial> <place>)... <clips> (<seconds> <notes> (<at> <seconds> <key> <strength>)...)..."); };
+        double tempo = 0.0;
+        int dials = 0, clips = 0;
+        next(tempo);
+        next(dials);
+        if (dials < 0 || dials > kMostPlaced) stop("a patch places at most " + std::to_string(kMostPlaced) + " dials");
+        Sound sound{ "", "", {}, 0 };
+        for (int k = 0; k < dials; k++) {
+            std::string dial;
+            float place = 0.0f;
+            next(dial);
+            next(place);
+            sound.placed[sound.count++] = { dialNamed(dial), std::clamp(place, 0.0f, 1.0f) };
+        }
+        bench->synth.setTempo((float)tempo);
+        next(clips);
+        for (int c = 0; c < clips; c++) {
+            double seconds = 0.0;
+            int count = 0;
+            next(seconds);
+            next(count);
+            std::vector<Note> notes((size_t)std::max(0, count));
+            for (Note& n : notes) { next(n.at); next(n.length); next(n.key); next(n.strength); }
+            bench->call(sound);
+            const Audio x = bench->clip(notes, seconds);
+            std::fwrite(x.data(), sizeof(float), x.size(), stdout);
+        }
+        std::fflush(stdout);
+    }
+    return 0;
+}
 }
 
 int main(int argc, char** argv) {
@@ -312,8 +376,9 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    if (argc == 2 && std::string(argv[1]) == "--serve") return serve();
     if (argc != 3) {
-        std::fprintf(stderr, "usage: patch_bench <text file> <output folder>\n       patch_bench --dials\n");
+        std::fprintf(stderr, "usage: patch_bench <text file> <output folder>\n       patch_bench --dials\n       patch_bench --serve\n");
         return 2;
     }
     textFile = argv[1];
