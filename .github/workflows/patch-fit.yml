@@ -1,6 +1,8 @@
 name: patch-fit
 
 on:
+  push:
+    branches: ['finish/opt-run*']
   workflow_dispatch:
     inputs:
       sounds:
@@ -76,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: AnEntrypoint/SMK-420
-          ref: ${{ inputs.smk }}
+          ref: ${{ inputs.smk || 'main' }}
           path: smk-420
           sparse-checkout: instrument
 
@@ -99,7 +101,7 @@ jobs:
     steps:
       - id: count
         env:
-          MACHINES: ${{ inputs.machines }}
+          MACHINES: ${{ inputs.machines || '1' }}
         run: echo "list=$(seq 0 $((MACHINES - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   fit:
@@ -116,7 +118,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: AnEntrypoint/SMK-420
-          ref: ${{ inputs.smk }}
+          ref: ${{ inputs.smk || 'main' }}
           path: smk-420
           sparse-checkout: instrument
 
@@ -126,9 +128,9 @@ jobs:
 
       - name: Search
         env:
-          SOUNDS: ${{ inputs.sounds }}
-          MINUTES: ${{ inputs.minutes }}
-          PART: ${{ matrix.part }}/${{ inputs.machines }}
+          SOUNDS: ${{ inputs.sounds || 'OFF BEAT,TALKER,LAST CHORD,ORGAN BUBBLE' }}
+          MINUTES: ${{ inputs.minutes || '1.5' }}
+          PART: ${{ matrix.part }}/${{ inputs.machines || '1' }}
         run: |
           pip install -q --break-system-packages numpy scipy soundfile
           chmod +x patch_bench
