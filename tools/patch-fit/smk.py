@@ -16,6 +16,10 @@ def passed(checkout):
     return {entry['name']: entry for entry in sorted(listed['sounds'], key=lambda e: e['number']) if entry['state'] == 'passed'}
 
 
+def tools_of(checkout):
+    return pathlib.Path(checkout) / 'instrument' / 'listen' / 'patch'
+
+
 def clips_of(made):
     low, high = made['range']
     middle = made.get('note', (low + high) // 2)
@@ -32,9 +36,9 @@ def clips_of(made):
 
 
 class Smk:
-    def __init__(self, checkout, work):
-        at = pathlib.Path(checkout).resolve() / 'instrument' / 'listen' / 'patch'
-        os.environ['BENCH'] = str(work)
+    def __init__(self, tools, work):
+        at = pathlib.Path(tools).resolve()
+        os.environ.setdefault('BENCH', str(work))
         sys.dont_write_bytecode = True
         sys.path[:0] = [str(at)]
         import gate
