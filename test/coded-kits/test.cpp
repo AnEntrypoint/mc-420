@@ -361,6 +361,25 @@ bool readSaved(const std::string &folder, Sampler::Bank &out, CodedKitRenderer &
     return readKit(folder + "/sampler/current", kRate, out, sound, &clips, &renderer);
 }
 
+void everyShelfKitHasItsOwnPlace(const std::string &kits, const std::string &drive) {
+    CodedKitRenderer forTheStore;
+    auto loops = std::make_unique<LoopEngine>(&samplePool());
+    PerformanceStore store(drive, kRate, { kits }, &forTheStore);
+    const std::vector<unsigned> numbers = shelfNumbers();
+    for (int i = 0; i < 60000 && !store.shelfKit(kitOfNumber(numbers.back())); i++) {
+        store.captureBlock(*loops, nullptr, 0.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (int number = kFirstKitNumber; kitOfNumber(number).there(); number++) {
+        const ShelfPlace place = kitOfNumber(number);
+        const Sampler::Bank *const bank = store.shelfKit(place);
+        const std::string label = "place " + std::to_string(number);
+        if (!coded_drums_has_kit((unsigned)number)) expect(!bank && !soundShelf().hasKit(place), label + " has no kit and stays dark");
+        else expect(bank && soundShelf().hasKit(place) && bank->drum[kKickKey].coded.kit == (unsigned)number, label + " holds the kit of its own number");
+    }
+    soundShelf().clear();
+}
+
 void savedAndLoaded(const std::string &kits, const std::string &drive, unsigned number, CodedKitRenderer &renderer) {
     CodedKitRenderer forTheStore;
     auto loops = std::make_unique<LoopEngine>(&samplePool());
@@ -460,6 +479,7 @@ int main(int argc, char **argv) {
         sampledStrikeStopsCodedHat(*bank);
         recordingReplacesPad(*bank);
     }
+    everyShelfKitHasItsOwnPlace(kits, drive);
     savedAndLoaded(kits, drive, firstKit, renderer);
     std::printf("%d checks failed\n", failures);
     return failures ? 1 : 0;
