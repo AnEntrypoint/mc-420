@@ -1,3 +1,4 @@
+#include "control/sound_shelf.h"
 #include "dsp/rt_arena.h"
 #include "dsp/surge_synth.h"
 
@@ -49,6 +50,8 @@ std::unique_ptr<SurgeSynth> playing() {
     return s;
 }
 
+dial::State plain() { return dial::Patch::stateOf({ "", "", {}, 0 }); }
+
 Heard listen(SurgeSynth& s, int blocks) {
     float out[kBlock];
     Heard h;
@@ -64,7 +67,24 @@ Heard listen(SurgeSynth& s, int blocks) {
     return h;
 }
 
+double asItCame(bool calledUp) {
+    auto s = playing();
+    if (calledUp) {
+        const dial::State start = s->patchState();
+        s->recallPatch(plain());
+        s->recallPatch(start);
+    }
+    for (int note : kHeld) s->noteOn(note, 100);
+    listen(*s, 700);
+    for (int note : kHeld) s->noteOff(note);
+    listen(*s, 6000);
+    s->noteOn(kHeld[0], 100);
+    return listen(*s, 750).db();
+}
+
 void everyDialTurnsUnderHeldNotes() {
+    const double came = asItCame(false), called = asItCame(true);
+    expect(std::fabs(called - came) < kSoundsAlikeDb, "the synth switches on with the sound it names: " + std::to_string(came) + " against " + std::to_string(called) + " dB when that sound is called up");
     for (int n = 0; n < SurgeSynth::kPatchDials; n++) {
         if (!SurgeSynth::hasPatchDial(n)) continue;
         auto s = playing();
@@ -86,27 +106,56 @@ void everyDialTurnsUnderHeldNotes() {
         listen(*s, 6000);
         s->noteOn(kHeld[0], 100);
         const double back = listen(*s, 750).db();
-        auto fresh = playing();
-        fresh->noteOn(kHeld[0], 100);
-        const double came = listen(*fresh, 750).db();
         expect(std::fabs(back - came) < kSoundsAlikeDb, name + " back at its base sounds as it came: " + std::to_string(back) + " against " + std::to_string(came) + " dB");
+    }
+}
+
+struct Loudness {
+    Heard all;
+    double fifth = -120.0;
+};
+
+Loudness loudnessOf(SurgeSynth& s, int k) {
+    s.recallSound(k);
+    if (k % aloop::kSoundsInAFamily < aloop::kShelfPlacesInAKind) s.noteOn(kHeld[0], 100);
+    else for (int note : kHeld) s.noteOn(note, 100);
+    Loudness l;
+    for (int part = 0; part < 5; part++) {
+        const Heard h = listen(s, 150);
+        l.fifth = std::max(l.fifth, h.db());
+        l.all.sum += h.sum;
+        l.all.samples += h.samples;
+        l.all.peak = std::max(l.all.peak, h.peak);
+        l.all.finite = l.all.finite && h.finite;
+    }
+    return l;
+}
+
+bool isEmpty(int k) {
+    int count = 0;
+    return std::string(dial::sounds(count)[k].name).rfind("EMPTY", 0) == 0;
+}
+
+void sayTheLevels() {
+    for (int k = 0; k < SurgeSynth::soundCount(); k++) {
+        if (isEmpty(k)) continue;
+        auto s = playing();
+        printf("level %d %.3f\n", k, loudnessOf(*s, k).fifth);
     }
 }
 
 void everySoundIsLevelledAndHeldNotesOutliveIt() {
     for (int k = 0; k < SurgeSynth::soundCount(); k++) {
+        if (isEmpty(k)) continue;
         auto s = playing();
-        s->recallSound(k);
-        if (std::string(s->soundName()).rfind("EMPTY", 0) == 0) continue;
-        const bool bass = std::string(s->familyName()) == "BASS";
         const uint64_t before = aloop::rtarena::fallbacks();
-        if (bass) s->noteOn(kHeld[0], 100);
-        else for (int note : kHeld) s->noteOn(note, 100);
-        const Heard h = listen(*s, 750);
+        const Loudness l = loudnessOf(*s, k);
+        const Heard& h = l.all;
         expect(h.finite && h.db() > kQuietestSoundDb && h.db() < kLoudestSoundDb, std::string(s->soundName()) + " is as loud as the others: " + std::to_string(h.db()) + " dBFS");
+        expect(h.peak < kLoudestPeak, std::string(s->soundName()) + " peaks at " + std::to_string(h.peak));
         expect(s->shedVoices() == 0, std::string(s->soundName()) + " is judged with all its voices");
         expect(aloop::rtarena::fallbacks() == before, std::string(s->soundName()) + " plays without the heap");
-        printf("synth-patch: %-4s %-10s RMS %6.1f dBFS, peak %5.2f\n", s->familyName(), s->soundName(), h.db(), h.peak);
+        printf("synth-patch: %-6s %-10s RMS %6.1f dBFS, loudest fifth of a second %6.2f, peak %5.2f\n", s->familyName(), s->soundName(), h.db(), l.fifth, h.peak);
     }
     auto s = playing();
     s->noteOn(kHeld[0], 100);
@@ -120,6 +169,7 @@ void everySoundIsLevelledAndHeldNotesOutliveIt() {
 
 double brightnessDb(int dialOfStrength, float amount, int strength) {
     auto s = playing();
+    s->recallPatch(plain());
     const float start = amount < 0.5f ? 0.8f : 0.1f;
     s->setPatchDial(dial::Engine, 2.5f / dial::kEngines);
     s->setPatchDial(dial::Velocity, 0.0f);
@@ -161,6 +211,7 @@ void strengthIsAnotherColourOnlyWhereAPatchAsksForIt() {
 
 std::vector<double> loudnessOfHeldNote(const std::vector<std::pair<int, float>>& dials, int notesBefore) {
     auto s = playing();
+    s->recallPatch(plain());
     for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::ToFilter, 0.0f }, { dial::ToShape, 0.0f }, { dial::ToLevel, 1.0f },
              { dial::Motion, 0.7f }, { dial::MotionSpeed, 0.0f }, { dial::MotionRate, 0.65f } }) s->setPatchDial(d.first, d.second);
     for (const auto& d : dials) s->setPatchDial(d.first, d.second);
@@ -215,6 +266,7 @@ void motionWaitsGrowsDiesAndStartsAnywhereOnlyWhereAPatchAsksForIt() {
 
 std::vector<double> brightnessOverASlide(float closes, bool slides) {
     auto s = playing();
+    s->recallPatch(plain());
     for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Engine, 0.5f / dial::kEngines }, { dial::Shape, 0.6f }, { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::Motion, 0.0f },
              { dial::Envelope, 0.5f }, { dial::Cutoff, 0.45f }, { dial::Glide, 0.75f }, { dial::SlideCloses, closes } }) s->setPatchDial(d.first, d.second);
     listen(*s, 400);
@@ -253,6 +305,7 @@ void aSlideClosesTheFilterAndItOpensAgainSlowly() {
 
 std::vector<double> pitchlessStartOfNote(float tied, bool overlapping) {
     auto s = playing();
+    s->recallPatch(plain());
     for (const std::pair<int, float>& d : std::vector<std::pair<int, float>>{ { dial::Engine, 0.5f / dial::kEngines }, { dial::Velocity, 0.0f }, { dial::Space, 0.0f }, { dial::Contour, 0.45f }, { dial::Motion, 0.0f },
              { dial::Envelope, 0.5f }, { dial::Cutoff, 1.0f }, { dial::Glide, 0.9f }, { dial::TiedGlide, tied } }) s->setPatchDial(d.first, d.second);
     listen(*s, 400);
@@ -290,6 +343,7 @@ void motionFollowsTheTempo() {
     double fastest = 0.0;
     for (float bpm : {60.0f, 120.0f}) {
         auto s = playing();
+        s->recallPatch(plain());
         s->setTempo(bpm);
         s->setPatchDial(dial::Contour, 0.45f);
         s->setPatchDial(dial::Motion, 1.0f);
@@ -321,7 +375,11 @@ void motionFollowsTheTempo() {
 
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "levels") {
+        sayTheLevels();
+        return 0;
+    }
     aloop::rtarena::init(8u << 20);
     if (!playing()) {
         printf("synth-patch: no engine\n");
