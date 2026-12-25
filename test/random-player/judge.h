@@ -28,6 +28,7 @@ public:
     static constexpr int64_t kTakeMayRunOnMicros = 70000000;
     static constexpr double kUnknownStep = -1.0;
     static constexpr float kMovesByItself = -1.0f;
+    static constexpr float kStillWritten = -2.0f;
     static constexpr double kPlaceSlack = 1e-3;
     static constexpr double kComesBackWithin = 1.5;
     static constexpr float kLoudestSound = 64.0f;
@@ -228,12 +229,16 @@ private:
             for (int v = 0; v < kTransposeVoices; v++) if (m.params->get("fx/xpose" + std::to_string(v) + "/gate") > 0.5f) say(Rule::NothingHangs, "a note of the pitch keys hangs");
     }
 
+    float effectOf(int host, int effect) const {
+        const auto& lane = m.grid->automation().moves().all()[(size_t)host][(size_t)effect];
+        return lane.writes ? kStillWritten : !lane.cells.empty() ? kMovesByItself : volumeEffects().amount(host, effect);
+    }
     Remembered remember() const {
         Remembered now;
         for (int lp = 0; lp < kLooperCount; lp++) now.loops[(size_t)lp] = { m.grid->looperHasContent(lp), m.grid->looperPlaying(lp), m.grid->looperHasContent(lp) ? m.length(lp) : 0.0, m.grid->looperHasContent(lp) ? soundOf(lp) : 0, m.place(lp), m_loops[(size_t)lp].stepsSeen > 0 ? m_loops[(size_t)lp].step : kUnknownStep };
         now.block = m.block;
         m.params->forEachKept([&](const std::string& name, int slot) { now.values.emplace_back(name, m.params->getBySlot(slot)); });
-        for (int host = 0; host < kLooperCount; host++) for (int e = 0; e < kVolumeEffects; e++) now.effects.push_back(m.grid->automation().moves().repeats(host, e) ? kMovesByItself : volumeEffects().amount(host, e));
+        for (int host = 0; host < kLooperCount; host++) for (int e = 0; e < kVolumeEffects; e++) now.effects.push_back(effectOf(host, e));
         return now;
     }
     std::string differenceFrom(const Remembered& before) const {
@@ -250,7 +255,8 @@ private:
         if (!apart.empty()) return apart;
         for (size_t i = 0; i < before.values.size() && i < now.values.size(); i++)
             if (std::fabs(before.values[i].second - now.values[i].second) > 1e-5f && !movesByItself(before.values[i].first) && !ofAnEmptyLoop(before.values[i].first, now)) return before.values[i].first + " is " + std::to_string(now.values[i].second) + " and was " + std::to_string(before.values[i].second);
-        if (before.effects != now.effects) return "the volume effects differ";
+        for (size_t i = 0; i < before.effects.size(); i++)
+            if (before.effects[i] != kStillWritten && before.effects[i] != now.effects[i]) return "the volume effects differ";
         return {};
     }
     static std::string movedApart(const Remembered& before, const Remembered& now) {
