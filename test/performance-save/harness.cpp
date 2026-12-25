@@ -649,6 +649,10 @@ int main(int argc, char** argv) {
             if (rig2.clock > 48000L) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         expect(atBoot.kitsReady() == (1u << kFactoryKits) - 1u, "all five factory kits are read once the audio has run for a second");
+        for (int k = 0; k < kFactoryKits; k++) {
+            const ShelfPlace p = kitOfNumber(kFirstKitNumber + k);
+            expect(soundShelf().hasKit(p) && atBoot.shelfKit(p) && atBoot.shelfKit(p)->drum[0].loaded, "the five factory kits are on the DRUM shelf and resolve to their banks");
+        }
         std::printf("the five kits hold %.1f MB of the sample pool\n", (double)(freeBefore - samplePool().freeChunks()) * SamplePool::kChunkSamples * 4.0 / 1e6);
         for (int k = 0; k < kFactoryKits; k++) {
             const int button = 2 * (4 - k) + 1;

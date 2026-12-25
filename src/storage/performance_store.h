@@ -34,6 +34,10 @@ constexpr int kResidentKits = kFactoryKits + kShelfFamilies * kKitsInAFamily;
 static_assert(kResidentKits <= 32, "one bit of a word stands for each kit");
 std::string residentKitName(int kit);
 constexpr int residentKitOf(ShelfPlace p) { return p.family >= 0 ? kFactoryKits + p.family * kKitsInAFamily + p.place : -1; }
+constexpr int shelfResidentKit(ShelfPlace p) {
+    const int at = kitNumberOf(p) - kFirstKitNumber;
+    return at >= 0 && at < kFactoryKits ? at : residentKitOf(p);
+}
 
 struct FactoryKit {
     Sampler::Bank bank;
@@ -125,7 +129,7 @@ public:
     uint32_t kitsReady() const { return m_kitsReady.load(std::memory_order_acquire); }
     FactoryKit& kit(int k) { return m_kits[k]; }
     const Sampler::Bank* shelfKit(ShelfPlace p) const;
-    const SamplerSound& shelfKitSound(ShelfPlace p) const { return m_residentSounds[residentKitOf(p)]; }
+    const SamplerSound& shelfKitSound(ShelfPlace p) const { return m_residentSounds[shelfResidentKit(p)]; }
     void acknowledgeFailedLoad();
     void releaseAdopted();
     AdoptStep adoptBlock(LoopEngine& loops, Sampler* sampler, int frames);

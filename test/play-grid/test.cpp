@@ -2497,7 +2497,7 @@ void theSynthOpensFromTheMap() {
         const float base = synth.patchDial(synthpatch::Cutoff);
         d.synthTurn(synthpatch::Cutoff, 63);
         check(std::fabs(synth.patchDial(synthpatch::Cutoff) - base - 63.0f / 1024.0f) < 1e-4f && d.grid->synthParameterTurnedLast() == synthpatch::Cutoff, "a turn moves one number of the patch");
-        check(d.grid->synthParameterText(synthpatch::Cutoff)[0] != 0 && !d.grid->synthThere(synthpatch::ToPan), "it has a text, and what isn't there says so");
+        check(d.grid->synthParameterText(synthpatch::Cutoff)[0] != 0 && d.grid->synthThere(synthpatch::ToPan), "it has a text, and every destination including TO PAN is there");
         const float turned = synth.patchDial(synthpatch::Cutoff);
         const std::string sound = d.grid->synthSoundName();
         d.arrives(kNoteOn, kRawSynthChannel, kSynthNextSoundNote, 127);
@@ -2648,6 +2648,19 @@ void noControllerJumps() {
     check(std::fabs(ps.get("fx/delay") - 90.0f / 127.0f) < 0.01f, "a script's single value is taken as it is");
 }
 
+void keysTurnTheDialsOfAHeldPage() {
+    Desk d;
+    ParamStore& ps = *d.params;
+    d.down(kApcHoldPageFirstNote + (int)SoundBank::DubShift);
+    d.down(kApcFirstDrumKey, kApcKeybedChannel);
+    d.up(kApcFirstDrumKey, kApcKeybedChannel);
+    check(ps.get("fx/dubgate/amt") > 0.05f && d.grid->dialPage() == (int)SoundBank::DubShift, "a key row turns the dials of a held page");
+    d.down(kApcFirstDrumKey + kFxKnobCount, kApcKeybedChannel);
+    d.up(kApcFirstDrumKey + kFxKnobCount, kApcKeybedChannel);
+    check(ps.get("fx/dubgate/amt") < 0.05f, "and the next row of keys turns them back");
+    d.up(kApcHoldPageFirstNote + (int)SoundBank::DubShift);
+}
+
 using Scene = void (*)();
 constexpr Scene kScenes[] = {
     theKeyboardSaysAWholeTempo, theNextPadFinishesTheTake, drumsOnTheMapAreOnlyDrums, loopLevelsAndEffectsOnTheMap, theSynthOpensFromTheMap,
@@ -2657,7 +2670,7 @@ constexpr Scene kScenes[] = {
     musicalRateTapsClearNothing, aClosedSourceLeavesNoGestureBehind, loopPadGestures, loopVolumeAndRadioHolds,
     formantTurnsWithoutAHole, fadersSetLoopVolumes, theFaderForAllLoopsNeverTraps, shiftPlayUndoesClearAll,
     keybedNoteOffsFollowTheirNoteOn, aLostKeyboardErasesNothing, aRecordingOutlivesTheKeyboard, onePressDoesIt,
-    aRunningPartnerKeepsItsTempo, theKeysSimplySound, stopAlsoBringsBack, aHoldLendsTheKnobsAndGivesThemBack,
+    aRunningPartnerKeepsItsTempo, theKeysSimplySound, stopAlsoBringsBack, aHoldLendsTheKnobsAndGivesThemBack, keysTurnTheDialsOfAHeldPage,
     oneFilterOnEveryStation, aHeldStationGivesTheLowKeysTheMoments, theRulesUnderAHeldStation, aHoldByRadioNeverKeepsStopFromStopping,
     nothingHeldIsEverKept, fromTheTopIsNoStateToBringBack, runawayFeedbackNeverComesBackByItself, aMomentLastsUntilTheLastLetsGo,
     twoControllersOnOneLowKeyHoldEachForItself, everyHoldMovesOnlyAsLongAsItIsHeld, aHoldGlidesBackAndTwoHoldsKeepApart, theHeldMetronomeTurnsTheTempo,

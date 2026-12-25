@@ -89,6 +89,18 @@ inline SoundShelf& soundShelf() {
     return shelf;
 }
 
+inline bool offerShelfSound(int number, int synthSound) {
+    const ShelfPlace p = soundOfNumber(number);
+    if (!p.there() || synthSound < 0) return false;
+    soundShelf().offerSound(p, synthSound);
+    return true;
+}
+
+inline void offerShelfKit(int number) {
+    const ShelfPlace p = kitOfNumber(number);
+    if (p.there()) soundShelf().offerKit(p);
+}
+
 }
 
 #endif
