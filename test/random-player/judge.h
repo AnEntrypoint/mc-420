@@ -27,6 +27,7 @@ public:
     static constexpr int64_t kLightsFollowWithinMicros = 200000;
     static constexpr int64_t kTakeMayRunOnMicros = 70000000;
     static constexpr double kUnknownStep = -1.0;
+    static constexpr float kMovesByItself = -1.0f;
     static constexpr double kPlaceSlack = 1e-3;
     static constexpr double kComesBackWithin = 1.5;
     static constexpr float kLoudestSound = 64.0f;
@@ -232,7 +233,7 @@ private:
         for (int lp = 0; lp < kLooperCount; lp++) now.loops[(size_t)lp] = { m.grid->looperHasContent(lp), m.grid->looperPlaying(lp), m.grid->looperHasContent(lp) ? m.length(lp) : 0.0, m.grid->looperHasContent(lp) ? soundOf(lp) : 0, m.place(lp), m_loops[(size_t)lp].stepsSeen > 0 ? m_loops[(size_t)lp].step : kUnknownStep };
         now.block = m.block;
         m.params->forEachKept([&](const std::string& name, int slot) { now.values.emplace_back(name, m.params->getBySlot(slot)); });
-        for (int host = 0; host < kLooperCount; host++) for (int e = 0; e < kVolumeEffects; e++) now.effects.push_back(volumeEffects().inUse(host) ? 1.0f : 0.0f);
+        for (int host = 0; host < kLooperCount; host++) for (int e = 0; e < kVolumeEffects; e++) now.effects.push_back(m.grid->automation().moves().repeats(host, e) ? kMovesByItself : volumeEffects().amount(host, e));
         return now;
     }
     std::string differenceFrom(const Remembered& before) const {

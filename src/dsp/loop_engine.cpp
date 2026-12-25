@@ -89,7 +89,7 @@ LoopEngine::TakeState LoopEngine::takeState(int looper) const {
 
 void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) const {
     const Looper& L = m_loopers[looper];
-    out.mark = m_grid;
+    out.mark = markedAt(masterPhase);
     out.serial = L.takeSerial;
     out.tailEnd = L.tailEnd;
     out.wlen = std::max(1.0, L.wlen);
@@ -111,7 +111,7 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     const Looper& L = m_loopers[looper];
     if (L.act <= 0.5 || L.gate <= 0.5) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
-    out.mark = m_grid;
+    out.mark = markedAt(masterPhase);
     out.serial = L.takeSerial;
     out.wlen = std::max(1.0, length);
     out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
@@ -142,7 +142,24 @@ bool LoopEngine::silent() const {
     return true;
 }
 
+LoopEngine::GridMark LoopEngine::markedAt(double masterPhase) const {
+    GridMark mark = m_grid;
+    mark.phase = masterPhase;
+    mark.masterLen = m_masterLen;
+    return mark;
+}
+
+double LoopEngine::phasePerSample() const { return (double)m_effSpeed / std::max(0.1, std::fabs((double)m_manualSpeed)); }
+
 void LoopEngine::catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const {
+    if (firstLoopWasAway(take)) {
+        const double length = (double)take.mark.masterLen, passed = m_grid.run + phasePerSample() - take.mark.run;
+        const double missed = std::max(0.0, std::round((passed - (masterPhase - take.mark.phase)) / length)) * length;
+        take.coff = wrapAbs(take.coff + take.s * missed, take.wlen);
+        take.rposAtTop += take.s * take.v * missed;
+        take.mark = markedAt(masterPhase);
+        return;
+    }
     if (take.mark.firstLoop != m_grid.firstLoop || m_masterLen < 0.5f) return;
     const bool topMissed = take.mark.tops != m_grid.tops;
     const double missed = (double)(m_grid.turns - (topMissed ? m_turnsAtTop : take.mark.turns)) * (double)m_masterLen;
@@ -231,6 +248,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
+    m_grid.run += (double)n * phasePerSample();
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
