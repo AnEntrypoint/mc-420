@@ -136,12 +136,24 @@ bool isEmpty(int k) {
     return std::string(dial::sounds(count)[k].name).rfind("EMPTY", 0) == 0;
 }
 
-void sayTheLevels() {
-    for (int k = 0; k < SurgeSynth::soundCount(); k++) {
-        if (isEmpty(k)) continue;
+double levelOf(int k) {
+    double power = 0.0;
+    int strikes = 0;
+    for (int before = 0; before < SurgeSynth::soundCount(); before += aloop::kSoundsInAFamily + 5) {
+        if (isEmpty(before)) continue;
         auto s = playing();
-        printf("level %d %.3f\n", k, loudnessOf(*s, k).fifth);
+        s->recallSound(before);
+        listen(*s, 100);
+        s->recallSound(k);
+        listen(*s, 900);
+        power += std::pow(10.0, loudnessOf(*s, k).fifth / 10.0);
+        strikes++;
     }
+    return 10.0 * std::log10(power / std::max(1, strikes));
+}
+
+void sayTheLevels() {
+    for (int k = 0; k < SurgeSynth::soundCount(); k++) if (!isEmpty(k)) printf("level %d %.3f\n", k, levelOf(k));
 }
 
 void everySoundIsLevelledAndHeldNotesOutliveIt() {
