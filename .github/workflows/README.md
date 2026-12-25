@@ -33,6 +33,8 @@ The image jobs cancel an older run's image job for the same ref and board, so a 
 
 `page.yml` runs only on dispatch, for work on the browser page: it builds the pictures and the panels, runs the portal checks and keeps a preview (simulator, portal, web) of about a megabyte. `gh workflow run page.yml --ref <branch>` checks a branch before it goes to `main`; `-f smk-commit=<full commit>` takes new pictures from the SMK-420.
 
+`patch-fit.yml` runs only on dispatch: it searches the dials of the shelf's synth sounds towards the SMK-420's own renders, on up to four machines, and leaves the fits and A/B clips. Nothing of it lands by itself; `tools/patch-fit/README.md` says how. `gh workflow run patch-fit.yml --ref <branch> -f sounds='OFF BEAT,TALKER' -f minutes=12`.
+
 ## LV2 bundles
 
 `tools/faust-pinned/bundles.json` lists every bundle with its class, source, Faust mode and whether the device ships it; `tools/faust-pinned/build-bundle.sh` builds one: `generate` runs Faust (in CI, always in the ubuntu image, whose apt faust 2.70.3 is the one codegen of the repo), `compile` builds the plugin (alpine image for the device bundles). Local equivalent of a CI bundle:
