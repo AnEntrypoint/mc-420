@@ -27,6 +27,7 @@ ENGINES, FILTERS = 11, 8
 MOST_WIDTH = 0.34
 ROOM_DB = 5.5
 AWAY = 0.6
+STEADY_DB = 0.5
 BETTER_PART, BETTER_DB, WORST_PART = 0.12, 0.4, 1.15
 
 
@@ -41,6 +42,7 @@ class Fit:
         self.start = np.array([(0.75 if start.get(n, 0) > 0.5 else 0.25) if n in SWITCHES else start.get(n, AT_REST.get(n, 0.0)) for n in MOVED])
         self.widest = max(MOST_WIDTH, start.get('Width', 0.0))
         self.asked = 0
+        self.steady = max(STEADY_DB, self.swing({k: v for k, v in start.items() if k != 'Level'}))
 
     def dials(self, x, fixed=None):
         placed = dict(self.fixed if fixed is None else fixed)
@@ -48,15 +50,20 @@ class Fit:
             placed[name] = (1.0 if v > 0.5 else 0.0) if name in SWITCHES else min(self.widest, float(v)) if name == 'Width' else float(v)
         return shortened(placed)
 
+    def swing(self, dials):
+        levels = [surge.level_wanted(x) for x in self.synth.play(dials | {'Level': 0.8}, [self.level] * 8)]
+        return max(levels) - min(levels)
+
     def measure(self, dials, clips, wanted):
-        *found, level = self.synth.play(dials | {'Level': 0.8}, list(clips) + [self.level])
+        found = self.synth.play(dials | {'Level': 0.8}, list(clips) + [self.level] * 3)
         self.asked += 1
-        apart, said = sound.distance(wanted, [sound.heard(x) for x in found])
-        return apart, said, surge.level_wanted(level)
+        apart, said = sound.distance(wanted, [sound.heard(x) for x in found[:-3]])
+        self.levels = [surge.level_wanted(x) for x in found[-3:]]
+        return apart, said, float(np.mean(self.levels))
 
     def cost(self, x, fixed=None):
         apart, _, gain = self.measure(self.dials(x, fixed), self.clips, self.wanted)
-        return apart + max(0.0, gain - ROOM_DB) + AWAY * float(np.abs(x - self.start).mean())
+        return apart + max(0.0, gain - ROOM_DB) + max(0.0, max(self.levels) - min(self.levels) - 0.7 * self.steady) + AWAY * float(np.abs(x - self.start).mean())
 
 
 def shortened(dials):
@@ -153,10 +160,11 @@ def one(job):
     alone = lambda w, f: sound.distance([sound.heard(w)], [sound.heard(f)])[0]
     each = [[round(alone(w, b), 2), round(alone(w, a), 2)] for w, b, a in zip(takes[0][count:], before, after)]
     found['each'] = each
+    found['swing'] = [round(fit.steady, 2), round(fit.swing(dials), 2)]
     if smk:
         found['print'] = [round(float(np.mean([smk.apart(w, x) for w, x in zip(takes[0][count:], heard)])), 2) for heard in (before, after)]
     was, now = found['held_out']
-    found['lands'] = bool(was - now >= max(BETTER_DB, BETTER_PART * was) and gain <= ROOM_DB + 0.3 and all(a <= WORST_PART * b + 0.2 for b, a in each)
+    found['lands'] = bool(was - now >= max(BETTER_DB, BETTER_PART * was) and gain <= ROOM_DB + 0.3 and found['swing'][1] <= 1.1 * found['swing'][0] and all(a <= WORST_PART * b + 0.2 for b, a in each)
                           and (not smk or found['print'][1] <= found['print'][0]))
     folder = out / 'clips'
     folder.mkdir(parents=True, exist_ok=True)
@@ -198,8 +206,8 @@ def main():
         for job in concurrent.futures.as_completed([pool.submit(one, job) for job in jobs]):
             f = job.result()
             fits[f['name']] = f
-            print('fit %-12s %s searched %5.2f to %5.2f dB, held out %5.2f to %5.2f, two takes %5.2f%s, %d patches' % (
-                f['name'], 'lands ' if f['lands'] else 'stays ', *f['searched'], *f['held_out'], f['floor'], ', print %.1f to %.1f' % tuple(f['print']) if 'print' in f else '', f['asked']), flush=True)
+            print('fit %-12s %s searched %5.2f to %5.2f dB, held out %5.2f to %5.2f, two takes %5.2f%s, unsteady by %.1f of %.1f dB, %d patches' % (
+                f['name'], 'lands ' if f['lands'] else 'stays ', *f['searched'], *f['held_out'], f['floor'], ', print %.1f to %.1f' % tuple(f['print']) if 'print' in f else '', f['swing'][1], f['swing'][0], f['asked']), flush=True)
             wrong += options.prove and not f['held_out'][1] < 0.6 * f['held_out'][0] and not f['held_out'][1] < 1.35 * f['floor']
     (out / ('fits-%d.json' % part)).write_text(json.dumps(fits, indent=1, sort_keys=True) + '\n')
     for f in fits.values():

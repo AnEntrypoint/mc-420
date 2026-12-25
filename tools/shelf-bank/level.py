@@ -8,6 +8,7 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 WANTED_DB = -16.0
 MOST_DB = 30.0
+NEAR_DB = 0.25
 
 
 def main(checkout, build, turns):
@@ -25,6 +26,8 @@ def main(checkout, build, turns):
         furthest = 0.0
         for slot, db in heard.items():
             furthest = max(furthest, abs(WANTED_DB - db))
+            if abs(WANTED_DB - db) < NEAR_DB:
+                continue
             levels[names[slot]] = round(min(MOST_DB, levels.get(names[slot], 0.0) + WANTED_DB - db), 2)
         print('level: turn %d, %d sounds, furthest from %.0f dBFS %.2f dB' % (turn + 1, len(heard), WANTED_DB, furthest))
         if furthest < 0.3:
