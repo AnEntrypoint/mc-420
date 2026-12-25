@@ -76,7 +76,7 @@ void movesStayTogetherAndComeBack() {
     expect(s.patchDial(dial::WaveSine) < 0.5f && s.patchDial(dial::WaveSquare) > 0.5f, "one wave replaces the other");
     s.setPatchDial(dial::WaveSquare, 0.0f);
     expect(s.patchDial(dial::WaveSine) > 0.5f, "a wave let go is a sine");
-    expect(!SurgeSynth::hasPatchDial(dial::ToPan) && !SurgeSynth::hasPatchDial(-1) && !SurgeSynth::hasPatchDial(SurgeSynth::kPatchDials), "what is not there says so");
+    expect(SurgeSynth::hasPatchDial(dial::ToPan) && !SurgeSynth::hasPatchDial(-1) && !SurgeSynth::hasPatchDial(SurgeSynth::kPatchDials), "every destination says so, out of range does not");
     const unsigned before = s.patchChanges();
     const dial::State kept = s.patchState();
     s.soundAsItCame();

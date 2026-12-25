@@ -690,6 +690,14 @@ static LooperParamSlots looperParamSlotsOf(ParamStore& params) {
     return slots;
 }
 
+static void offerCuratedShelf() {
+    std::string text;
+    JsonValue shelf;
+    if (!readTextFile("/opt/aloop/web/shelf.json", text, 1u << 20) || !JsonValue::parse(text, shelf)) return;
+    for (const JsonValue& sound : shelf["sounds"].items)
+        offerShelfSound((int)sound["number"].number(), kNothingChosen);
+}
+
 static void* worker(void*) {
     setFlushToZero();
     const int N = g_cfg.blockSize;
@@ -986,6 +994,7 @@ static void* worker(void*) {
         if (core >= 0 && core < cores && core != g_cfg.homeFxCore)
             g_synthOwner->startWorker(core, g_cfg.rtPriority, N);
         g_synth.store(g_synthOwner.get(), std::memory_order_release);
+        offerCuratedShelf();
     }).detach();
 
     g_homeFxOwner = std::make_unique<Lv2Host>();

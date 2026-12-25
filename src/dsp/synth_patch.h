@@ -106,7 +106,7 @@ public:
 
     static constexpr int kStartSound = 8;
 
-    static bool has(int n) { return n >= 0 && n < kDials && n != ToPan; }
+    static bool has(int n) { return n >= 0 && n < kDials; }
     float value(int n) const { return n >= 0 && n < kDials ? m_values[n].load(std::memory_order_relaxed) : 0.0f; }
     float base(int n) const { return n >= 0 && n < kDials ? m_base[n].load(std::memory_order_relaxed) : 0.0f; }
     unsigned changes() const { return m_changes.load(std::memory_order_acquire); }

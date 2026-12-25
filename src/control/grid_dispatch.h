@@ -3,6 +3,7 @@
 
 #include "apc_grid.h"
 #include "controller_profile.h"
+#include "controller_rows.h"
 #include "dial_turn.h"
 #include "keyboard_map.h"
 #include "looper_commands.h"
@@ -200,6 +201,19 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         else if (messagePressed(msg)) grid.onKeysTakeOnTrial(sampler);
         else grid.onSamplerBtn65Release(sampler);
         return;
+    }
+
+    if (channel == kApcKeybedChannel && isNoteType(type) && grid.heldPage() >= 0) {
+        const int first = d1 >= kKeybedGridBase ? kKeybedGridBase : kApcFirstDrumKey;
+        const int key = (int)d1 - first;
+        if (key >= 0 && key < 2 * kFxKnobCount) {
+            if (messagePressed(msg)) {
+                const int dial = key % kFxKnobCount;
+                const int steps = key < kFxKnobCount ? 8 : -8;
+                grid.turnDialBy(dial, steps, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+            }
+            return;
+        }
     }
 
     if (channel == 1) {
