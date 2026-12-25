@@ -55,9 +55,11 @@ void everyValueReadsInTenCharacters() {
 
 void theOldDialsAreTheSameDials() {
     SurgeSynth s;
+    const dial::State starting = dial::Patch::baseOf(dial::Patch::kStartSound);
     for (int l = 0; l < SurgeSynth::kLayers; l++)
         for (int d = 0; d < SurgeSynth::kDials; d++) {
-            expect(std::fabs(s.dial(l, d) - SurgeSynth::defaultDial(l, d)) < 1e-6f, "START is the sound the synth always had");
+            const int n = dial::kDialOfLayer[l][d];
+            expect(std::fabs(s.dial(l, d) - dial::Patch::toLayer(n, starting.values[n])) < 1e-6f, "the bank starts on its own explicit slot");
             s.setDial(l, d, 0.37f);
             expect(std::fabs(s.dial(l, d) - 0.37f) < 1e-6f, "an old dial reads back");
             s.setPatchDial(dial::kDialOfLayer[l][d], 0.81f);

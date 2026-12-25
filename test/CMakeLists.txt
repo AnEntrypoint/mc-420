@@ -861,6 +861,8 @@ if(ALOOP_TEST_LANE STREQUAL "slow")
 
   aloop_area(synth)
   aloop_cxx(synth_patch_model "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src test/synth-patch/model.cpp src/dsp/surge_synth_stub.cpp")
+  aloop_cxx(shelf_bank "-std=c++17 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -I src test/shelf-bank/test.cpp")
+  aloop_check("The 64-place bank offers exactly the canonical passed list and every offer is its own patch" "\"$<TARGET_FILE:shelf_bank>\" web/shelf.json")
   aloop_check("Every sound and every patch dial fits the screen, reads back, comes back and steps round" "\"$<TARGET_FILE:synth_patch_model>\"")
   if(TARGET synth_patch_sound)
     add_custom_target(synth_patch_sound_for_checks ALL DEPENDS synth_patch_sound)
