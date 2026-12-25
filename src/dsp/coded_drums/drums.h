@@ -411,7 +411,7 @@ static inline __attribute__((always_inline)) float *snd_drum_wave_slow(snd_strik
 {
     uint32_t phase = s->phase, step = s->step, bend = s->bend, ring = s->ring, ring_step = s->ring_step, ring_bend = s->ring_bend, turn = s->turn, turn_up = s->turn_up;
     float push = s->push * (1.0f / 32767.0f), amp = s->amp, amp_up = s->amp_up + s->amp_up, was = s->last;
-    SND_EIGHTS(i, n, 2u, SND_TWO) {
+    SND_EIGHTS(i, n, 2u, SND_FOUR) {
         uint32_t at = phase + step;
         amp += amp_up;
         if (ringing) {
@@ -494,7 +494,7 @@ static float snd_drum_body(snd_drum_voice_t *v, const snd_drum_t *k, float *into
         } else if (push != goal[SND_RAMP_PUSH]) out = snd_drum_wave(&s, out, span, 0, 1, 1);
         else if (hot) out = snd_drum_wave(&s, out, span, 0, 1, 0);
         else out = snd_drum_wave(&s, out, span, 0, 0, 0);
-        if (dull) SND_EIGHTS(i, span, 2u, SND_TWO) *into++ += whole[i + 1u];
+        if (dull) SND_EIGHTS(i, span, 2u, SND_FOUR) *into++ += whole[i + 1u];
         turns = turns_now;
         amp = amp_now;
         bent = bent_now;
@@ -881,7 +881,7 @@ static void snd_drum_block(snd_drums_t *d, uint32_t drum, float *to, uint32_t n)
     v->gain = now;
     if (dull) {
         float was = v->last, more = up + up;
-        SND_EACH(i, steps, SND_TWO) {
+        SND_EACH(i, steps, SND_FOUR) {
             gain += more;
             float x = one[i] * gain;
             to[2u * i] += 0.5f * (was + x);
