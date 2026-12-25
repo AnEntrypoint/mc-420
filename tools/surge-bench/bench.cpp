@@ -233,6 +233,7 @@ int main(int argc, char** argv) {
     }
     g_buf.assign((size_t)block, 0.0f);
     s.setInlineProbe(false);
+    s.recallPatch(aloop::synthpatch::Patch::stateOf({ "", "", {}, 0 }));
     if (argc > 9 && atoi(argv[6]) == -3) {
         s.setEngaged(true);
         return worstPlayingRun(s, block, sr, atoi(argv[5]), atoi(argv[7]), atoi(argv[8]), atoi(argv[9]), argc > 10 ? atoi(argv[10]) : 8, argc <= 11 || atoi(argv[11]) != 0);
@@ -270,7 +271,7 @@ int main(int argc, char** argv) {
         if (!r.finite || r.rms < 1e-4 || allocs != 0) failures++;
         if (r.nsPerBlock > worstNs) worstNs = r.nsPerBlock;
     }
-    s.soundAsItCame();
+    s.recallPatch(aloop::synthpatch::Patch::stateOf({ "", "", {}, 0 }));
     for (int l = 0; l < aloop::SurgeSynth::kLayers; l++) {
         for (int d = 0; d < aloop::SurgeSynth::kDials; d++) {
             for (int v = 0; v < voices && v < 4; v++) s.noteOn(chord[v], 100);
