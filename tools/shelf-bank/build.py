@@ -3,6 +3,8 @@ import importlib.util
 import json
 import math
 import pathlib
+import re
+import subprocess
 import sys
 
 FAMILIES = ['PSY', 'PSYDUB', 'ROOTS', 'DEEP']
@@ -69,8 +71,16 @@ def placements(patch):
     return kept
 
 
+def dial_names():
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    text = subprocess.check_output(['git', '-C', str(repo), 'show', 'HEAD:src/dsp/synth_patch.h'], text=True)
+    body = re.search(r'enum Dial : int \{(.*?)kDials', text, re.S).group(1)
+    return set(re.findall(r'[A-Za-z][A-Za-z0-9_]*', body))
+
+
 def main(checkout, out):
     checkout = pathlib.Path(checkout)
+    known = dial_names()
     listed = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'list.json').read_text())
     shipped = json.loads((pathlib.Path(__file__).resolve().parents[2] / 'web' / 'shelf.json').read_text())
     modules = {name: family_module(checkout, name) for name in FAMILIES}
@@ -94,8 +104,9 @@ def main(checkout, out):
             made = modules[entry['family']].SOUNDS[entry['name']]
             placed = placements(made['patch'])
         used.add(name)
-        body = ', '.join('{%s, %.6gf}' % (dial, value) for dial, value in placed)
-        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, body, len(placed)))
+        body = ', '.join('{%s, %.6ff}' % (dial, value) for dial, value in placed if dial in known)
+        live = [(dial, value) for dial, value in placed if dial in known]
+        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, body, len(live)))
     text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
     pathlib.Path(out).write_text(text)
     print('shelf bank: %d slots, %d canonical sounds' % (SLOTS, len(canonical)))
