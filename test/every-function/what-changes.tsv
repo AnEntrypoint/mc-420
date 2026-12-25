@@ -85,7 +85,7 @@ shift/91	cmd/master_len+ cmd/recorded_beats+ cmd/recorded_bpm+ is/undo=0 light/2
 shift/64	fx/keys/multimode+ is/several-keys=1 light/64+	fx/keys/multimode+ is/several-keys=1 light/64+
 shift/67	dial/1/3+ is/dial-page=1 light/67+	dial/1/3+ is/dial-page=1
 shift/68	cmd/fx_bank+ dial/3/3+ dial/3/6+ dial/3/7+ dial/3/8+ is/dial-page=3 is/station=1 light/68+	cmd/fx_bank+ dial/3/3+ dial/3/6+ dial/3/7+ dial/3/8+ is/dial-page=3 is/station=1
-shift/69	dial/6/1+ dial/6/2+ dial/6/3+ dial/6/4+ dial/6/5+ dial/6/7+ dial/6/8+ is/dial-page=6 is/synth-knobs=1 is/synth-on-the-keys=1	dial/5/1+ dial/5/2+ dial/5/3+ dial/5/4+ dial/5/5+ dial/5/6+ dial/5/7+ is/dial-page=5 is/synth-knobs=1 is/synth-on-the-keys=1
+shift/69	dial/6/1+ dial/6/2+ dial/6/3+ dial/6/4+ dial/6/5+ dial/6/6+ dial/6/7+ dial/6/8+ is/dial-page=6 is/synth-knobs=1 is/synth-on-the-keys=1	dial/5/1+ dial/5/2+ dial/5/3+ dial/5/4+ dial/5/5+ dial/5/6+ dial/5/7+ is/dial-page=5 is/synth-knobs=1 is/synth-on-the-keys=1
 shift/15	is/tempo=136.4	is/tempo=136.4
 shift/38	is/pattern=0	is/pattern=0
 dial/0/1	dial/0/1+ fx/reverb+	dial/0/1+ fx/reverb+
@@ -132,13 +132,13 @@ dial/5/1	dial/5/1+ is/undo=1	dial/5/1+ is/undo=1
 dial/5/2	dial/5/2+ is/undo=1	dial/5/2+ is/undo=1
 dial/5/3	dial/5/3+ is/undo=1	dial/5/3+ is/undo=1
 dial/5/4	dial/5/4+ is/undo=1	dial/5/4+ is/undo=1
-dial/5/5	dial/5/5+ is/undo=1	dial/5/5+ is/undo=1
+dial/5/5	dial/5/5- is/undo=1	dial/5/5- is/undo=1
 dial/5/6	dial/5/6+ is/undo=1	dial/5/6+ is/undo=1
 dial/5/7	dial/5/7+ is/undo=1	dial/5/7+ is/undo=1
 dial/5/8	dial/5/8+ is/undo=1	dial/5/8+ is/undo=1
-dial/6/1	dial/6/1+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/1	dial/6/1- fx/monitorfold- is/undo=1 light/91+	is/undo=1
 dial/6/2	dial/6/2- fx/monitorfold- is/undo=1 light/91+	is/undo=1
-dial/6/3	dial/6/3- fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/3	dial/6/3+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
 dial/6/4	dial/6/4- fx/monitorfold- is/undo=1 light/91+	is/undo=1
 dial/6/5	dial/6/5+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
 dial/6/6	dial/6/6+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
