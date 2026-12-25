@@ -10,6 +10,39 @@ import sys
 FAMILIES = ['PSY', 'PSYDUB', 'ROOTS', 'DEEP']
 FIRST = 25
 SLOTS = 64
+FEEDBACK = {
+    'REED': -41.6, 'LOW TIDE': -38.7, 'DUST': -38.2, 'BLOB': -38.0, 'SKIN NOTE': -37.1,
+    'SWEEP': -36.8, 'BUBBLE': -36.3, 'TALKER': -36.0, 'SLOW BLOCK': -35.2, 'CELLS': -34.5,
+    'FAR HORN': -34.2, 'ORGAN BED': -34.1, 'TINE': -32.9, 'ROUND SING': -32.4, 'CHATTER': -32.2,
+    'SIREN': -9.0, 'SLIDER': -13.8, 'SHORT PAIR': -13.9,
+}
+
+
+def calibrate(placed, name, level):
+    if name not in FEEDBACK:
+        return placed
+    def set_dial(dial, value):
+        for i, (found, _) in enumerate(placed):
+            if found == dial:
+                placed[i] = (dial, clamp(value))
+                return
+        placed.append((dial, clamp(value)))
+    def add_dial(dial, amount):
+        for i, (found, value) in enumerate(placed):
+            if found == dial:
+                placed[i] = (dial, clamp(value + amount))
+                return
+        placed.append((dial, clamp(amount)))
+    error = -20.0 - FEEDBACK[name]
+    gain = 10 ** (error / 20)
+    if error < 0:
+        set_dial('Level', level * gain)
+        return placed
+    doublings = min(3.6, math.log2(gain))
+    add_dial('Width', doublings * 0.28)
+    add_dial('Drive', doublings * 0.24)
+    set_dial('Level', 1.0)
+    return placed
 
 
 def family_module(checkout, family):
@@ -106,7 +139,7 @@ def main(checkout, out):
             key = entry['family'].lower() + ' ' + entry['name']
             heard = sum(bounds[key]['hard level']) / 2
             level = clamp(0.8 * 10 ** ((-18.0 - heard) / 60))
-            placed = placements(made['patch'], level)
+            placed = calibrate(placements(made['patch'], level), name, level)
         used.add(name)
         body = ', '.join('{%s, %.6ff}' % (dial, value) for dial, value in placed if dial in known)
         live = [(dial, value) for dial, value in placed if dial in known]
