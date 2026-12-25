@@ -93,7 +93,7 @@ constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
 constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart || n == TiedGlide; }
 
 struct Placed { int dial; float v; };
-constexpr int kMostPlaced = 40;
+constexpr int kMostPlaced = 48;
 struct Sound {
     const char* family;
     const char* name;

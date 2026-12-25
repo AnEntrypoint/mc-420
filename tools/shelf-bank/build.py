@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import importlib.util
 import json
 import math
@@ -120,6 +121,14 @@ def placements(patch, gain):
     return [(name, value) for name, value in placed if value > 0.0 or name not in at_rest]
 
 
+def mark_of(patch):
+    return hashlib.sha256(json.dumps(patch, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def fitted(fit, gain):
+    return list(fit['dials'].items()) + [('Level', clamp(LEVEL_AT_REST * 10 ** (gain / 60)))]
+
+
 def dials():
     text = (REPO / 'src' / 'dsp' / 'synth_patch.h').read_text()
     names = re.findall(r'[A-Za-z][A-Za-z0-9_]*', re.search(r'enum Dial : int \{(.*?)kDials', text, re.S).group(1))
@@ -132,12 +141,13 @@ def main(checkout, out):
     listed = json.loads((checkout / 'instrument' / 'listen' / 'patch' / 'list.json').read_text())
     shipped = json.loads((REPO / 'web' / 'shelf.json').read_text())
     levels = json.loads((REPO / 'tools' / 'shelf-bank' / 'levels.json').read_text())
+    fits = json.loads((REPO / 'tools' / 'shelf-bank' / 'fits.json').read_text())
     modules = {name: family_module(checkout, name) for name in FAMILIES}
     passed = {entry['number']: entry for entry in listed['sounds'] if entry['state'] == 'passed'}
     canonical = {entry['number'] for entry in shipped['sounds']}
     if not canonical.issubset(set(passed)):
         sys.exit('shelf bank: web/shelf.json names a sound that is not passed in the SMK list')
-    rows, used, unmeasured = [], set(), []
+    rows, used, unmeasured, stale = [], set(), [], []
     for slot in range(SLOTS):
         number = FIRST + slot
         family = FAMILIES[slot // 16]
@@ -151,7 +161,12 @@ def main(checkout, out):
             made = modules[entry['family']].SOUNDS[entry['name']]
             if entry['name'] not in levels:
                 unmeasured.append(entry['name'])
-            placed = placements(made['patch'], levels.get(entry['name'], 0.0))
+            fit = fits.get(entry['name'])
+            if fit and fit['patch'] != mark_of(made['patch']):
+                stale.append(entry['name'])
+                fit = None
+            gain = levels.get(entry['name'], 0.0)
+            placed = fitted(fit, gain) if fit else placements(made['patch'], gain)
         used.add(name)
         strange = [dial for dial, _ in placed if dial not in known]
         twice = len(placed) - len({dial for dial, _ in placed})
@@ -161,6 +176,7 @@ def main(checkout, out):
     text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
     pathlib.Path(out).write_text(text)
     print('shelf bank: %d slots, %d canonical sounds, not measured yet: %s' % (SLOTS, len(canonical), ', '.join(unmeasured) or 'none'))
+    print('shelf bank: %d fitted, fitted to an older patch and so converted by hand again: %s' % (len(fits) - len(stale), ', '.join(stale) or 'none'))
 
 
 if __name__ == '__main__':
