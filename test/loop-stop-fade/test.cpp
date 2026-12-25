@@ -58,7 +58,8 @@ int main() {
             prevSum = sum[i];
         }
     }
-    const bool ok = eraseStep < 0.05 && clearStep < 0.05 && turnsWhileItFades > 0;
-    printf("tone's own largest step %.5f; loop sum step at erase %.5f, at CLEAR_ALL %.5f (limit 0.05), zero crossings while it fades %d: %s\n", toneStep, eraseStep, clearStep, turnsWhileItFades, ok ? "PASS" : "FAIL");
-    return ok ? 0 : 1;
+    const bool fades = eraseStep < 0.05 && clearStep < 0.05, readsOn = turnsWhileItFades > 0;
+    printf("tone's own largest step %.5f; loop sum step at erase %.5f, at CLEAR_ALL %.5f (limit 0.05): %s\n", toneStep, eraseStep, clearStep, fades ? "PASS" : "FAIL");
+    printf("zero crossings while it fades %d (at least 1): %s\n", turnsWhileItFades, readsOn ? "PASS" : "FAIL");
+    return fades && readsOn ? 0 : 1;
 }

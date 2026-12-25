@@ -1,184 +1,184 @@
-hold/LIVE/1	-	-
-hold/LIVE/2	-	-
-hold/LIVE/3	-	-
-hold/LIVE/4	-	-
-hold/LIVE/5	-	-
-hold/LIVE/6	-	-
-hold/DRUM/1	-	-
-hold/AUTOMATION/1	-	-
-hold/AUTOMATION/2	-	-
-hold/AUTOMATION/3	-	-
-hold/AUTOMATION/4	-	-
-hold/AUTOMATION/5	-	-
-hold/AUTOMATION/6	-	-
-hold/AUTOMATION/7	-	-
-hold/AUTOMATION/8	-	-
-hold/LOOP/1	-	-
-hold/LOOP/2	-	-
-hold/LOOP/3	-	-
-hold/LOOP/4	-	-
-hold/LOOP/5	-	-
-hold/LOOP/6	-	-
-hold/LOOP/7	-	-
-hold/LOOP/8	-	-
-hold/HALF/2	-	-
-hold/HALF/3	-	-
-hold/HALF/4	-	-
-hold/HALF/5	-	-
-hold/HALF/6	-	-
-hold/HALF/7	-	-
-hold/DOUBLE/2	-	-
-hold/DOUBLE/3	-	-
-hold/DOUBLE/4	-	-
-hold/DOUBLE/5	-	-
-hold/DOUBLE/6	-	-
-hold/DOUBLE/7	-	-
-hold/REPEAT/1	-	-
-hold/REPEAT/2	-	-
-hold/REPEAT/3	-	-
-hold/REPEAT/4	-	-
-hold/REPEAT/5	-	-
-hold/REPEAT/6	-	-
-hold/REPEAT/7	-	-
-hold/REPEAT/8	-	-
-hold/METRONOME/1	-	-
-press/arrange0	-	-
-press/arrange1	-	-
-press/arrange2	-	-
-press/arrange3	-	-
-press/arrange4	-	-
-press/arrange5	-	-
-press/arrange6	-	-
-press/arrange7	-	-
-press/arrange8	-	-
-press/arrange9	-	-
-press/shift	-	-
-press/clear	-	-
-press/stop	-	-
-press/sustain	-	-
-press/tap	-	-
-press/receivers	-	-
-press/half	-	-
-press/double	-	-
-press/repeat0	-	-
-press/repeat1	-	-
-press/repeat2	-	-
-press/repeat3	-	-
-press/repeat4	-	-
-press/live	-	-
-press/keysRecord	-	-
-press/drumRecord	-	-
-press/dub	-	-
-press/build	-	-
-press/cloud	-	-
-press/quant	-	-
-press/gate	-	-
-press/input1	-	-
-press/input2	-	-
-press/playMode	-	-
-press/patternDials	-	-
-press/shuffle0	-	-
-press/shuffle1	-	-
-press/shuffle2	-	-
-press/shuffle3	-	-
-shift/91	-	-
-shift/64	-	-
-shift/67	-	-
-shift/68	-	-
-shift/69	-	-
-shift/15	-	-
-shift/38	-	-
-dial/0/1	-	-
-dial/0/2	-	-
-dial/0/3	-	-
-dial/0/4	-	-
-dial/0/5	-	-
-dial/0/6	-	-
-dial/0/7	-	-
-dial/0/8	-	-
-dial/1/1	-	-
-dial/1/2	-	-
-dial/1/3	-	-
-dial/1/4	-	-
-dial/1/5	-	-
-dial/1/6	-	-
-dial/1/7	-	-
-dial/1/8	-	-
-dial/2/1	-	-
-dial/2/2	-	-
-dial/2/3	-	-
-dial/2/4	-	-
-dial/2/5	-	-
-dial/2/6	-	-
-dial/2/7	-	-
-dial/2/8	-	-
-dial/3/1	-	-
-dial/3/2	-	-
-dial/3/3	-	-
-dial/3/4	-	-
-dial/3/5	-	-
-dial/3/6	-	-
-dial/3/7	-	-
-dial/3/8	-	-
-dial/4/1	-	-
-dial/4/2	-	-
-dial/4/3	-	-
-dial/4/4	-	-
-dial/4/5	-	-
-dial/4/6	-	-
-dial/4/7	-	-
-dial/4/8	-	-
-dial/5/1	-	-
-dial/5/2	-	-
-dial/5/3	-	-
-dial/5/4	-	-
-dial/5/5	-	-
-dial/5/6	-	-
-dial/5/7	-	-
-dial/5/8	-	-
-dial/6/1	-	-
-dial/6/2	-	-
-dial/6/3	-	-
-dial/6/4	-	-
-dial/6/5	-	-
-dial/6/6	-	-
-dial/6/7	-	-
-dial/6/8	-	-
-dial/7/1	-	-
-dial/7/2	-	-
-dial/7/3	-	-
-dial/7/4	-	-
-dial/7/5	-	-
-dial/7/6	-	-
-dial/7/7	-	-
-dial/7/8	-	-
-dial/8/1	-	-
-dial/8/2	-	-
-dial/8/3	-	-
-dial/8/4	-	-
-dial/8/5	-	-
-dial/8/6	-	-
-dial/8/7	-	-
-dial/8/8	-	-
-dial/9/2	-	-
-dial/9/3	-	-
-dial/9/4	-	-
-dial/9/5	-	-
-dial/9/6	-	-
-dial/9/7	-	-
-dial/9/8	-	-
-dial/10/1	-	-
-dial/10/2	-	-
-dial/10/3	-	-
-dial/10/4	-	-
-dial/10/5	-	-
-dial/10/6	-	-
-dial/10/7	-	-
-dial/10/8	-	-
-dial/11/1	-	-
-dial/11/2	-	-
-dial/11/3	-	-
-dial/11/4	-	-
-dial/11/5	-	-
-dial/11/6	-	-
-dial/11/7	-	-
+hold/LIVE/1	dial/0/1+ input1/level+ input2/level+ light/64+	-
+hold/LIVE/2	dial/0/2+ fx/hp+ light/64+	-
+hold/LIVE/3	dial/0/3+ light/64+ throw/delay+	-
+hold/LIVE/4	dial/0/4+ light/64+ throw/reverb+	-
+hold/LIVE/5	dial/0/5+ fx/pitch+ light/64+	-
+hold/LIVE/6	dial/0/6+ fx/dubgate/amt+ light/64+	-
+hold/DRUM/1	dial/0/1- drums/level- light/66+	-
+hold/AUTOMATION/1	dial/0/1+ effect/20/1+ is/automation=1	dial/0/1+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- effect/20/1+ is/automation=1 light/7+
+hold/AUTOMATION/2	dial/0/2+ effect/20/2+ is/automation=1	dial/0/2+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- effect/20/2+ is/automation=1 light/7+
+hold/AUTOMATION/3	dial/0/3+ effect/20/3+ is/automation=1	dial/0/3+ dial/0/6- dial/0/7- dial/0/8- effect/20/3+ is/automation=1 light/7+
+hold/AUTOMATION/4	dial/0/4+ effect/20/4+ is/automation=1	dial/0/3- dial/0/4+ dial/0/6- dial/0/7- dial/0/8- effect/20/4+ is/automation=1 light/7+
+hold/AUTOMATION/5	dial/0/5+ effect/20/5+ is/automation=1	dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- effect/20/5+ is/automation=1 light/7+
+hold/AUTOMATION/6	dial/0/6+ effect/20/6+ is/automation=1	dial/0/3- dial/0/6- dial/0/7- dial/0/8- effect/20/6+ is/automation=1 light/7+
+hold/AUTOMATION/7	dial/0/7+ effect/20/7+ is/automation=1	dial/0/3- dial/0/6- dial/0/7+ dial/0/8- effect/20/7+ is/automation=1 light/7+
+hold/AUTOMATION/8	dial/0/8+ effect/20/8+ is/automation=1	dial/0/3- dial/0/6- dial/0/7- dial/0/8+ effect/20/8+ is/automation=1 light/7+
+hold/LOOP/1	dial/0/1- light/2- loop/1/level- loop/1/plays+ looper0/play+ looper0/vol-	light/2- loop/1/level- loop/1/plays+ looper0/play+ looper0/vol-
+hold/LOOP/2	dial/0/2+ light/2- loop/1/filter+ loop/1/plays+ looper0/play+	light/2- loop/1/filter+ loop/1/plays+ looper0/play+
+hold/LOOP/3	dial/0/3+ light/2- loop/1/delay+ loop/1/plays+ looper0/play+	light/2- loop/1/delay+ loop/1/plays+ looper0/play+
+hold/LOOP/4	dial/0/4+ light/2- loop/1/plays+ loop/1/reverb+ looper0/play+	light/2- loop/1/plays+ loop/1/reverb+ looper0/play+
+hold/LOOP/5	dial/0/5+ light/2- loop/1/pitch+ loop/1/plays+ looper0/play+	light/2- loop/1/pitch+ loop/1/plays+ looper0/play+
+hold/LOOP/6	dial/0/6- light/2- loop/1/decay- loop/1/plays+ looper0/play+	light/2- loop/1/decay- loop/1/plays+ looper0/play+
+hold/LOOP/7	dial/0/7+ light/2- loop/1/drive+ loop/1/plays+ looper0/play+	light/2- loop/1/drive+ loop/1/plays+ looper0/play+
+hold/LOOP/8	dial/0/8+ light/2- loop/1/plays+ loop/1/start+ looper0/play+	light/2- loop/1/plays+ loop/1/start+ looper0/play+
+hold/HALF/2	dial/0/2+ fx/hp+	-
+hold/HALF/3	dial/0/3+ throw/delay+	-
+hold/HALF/4	dial/0/4+ throw/reverb+	-
+hold/HALF/5	dial/0/5+ fx/pitch+	-
+hold/HALF/6	dial/0/6+ fx/dubgate/amt+	-
+hold/HALF/7	dial/0/7+ fx/warble+	-
+hold/DOUBLE/2	dial/0/2+ fx/hp+	-
+hold/DOUBLE/3	dial/0/3+ throw/delay+	-
+hold/DOUBLE/4	dial/0/4+ throw/reverb+	-
+hold/DOUBLE/5	dial/0/5+ fx/pitch+	-
+hold/DOUBLE/6	dial/0/6+ fx/dubgate/amt+	-
+hold/DOUBLE/7	dial/0/7+ fx/warble+	-
+hold/REPEAT/1	dial/0/1+ repeat/climb+	-
+hold/REPEAT/2	dial/0/2+ fx/hp+	-
+hold/REPEAT/3	dial/0/3+ throw/delay+	-
+hold/REPEAT/4	dial/0/4+ throw/reverb+	-
+hold/REPEAT/5	dial/0/5+ fx/pitch+	-
+hold/REPEAT/6	dial/0/6+ repeat/decay+	-
+hold/REPEAT/7	dial/0/7+ repeat/chance+	-
+hold/REPEAT/8	dial/0/8+ fx/dubgate/amt+	-
+hold/METRONOME/1	dial/0/1+ fx/shuffle/mode- is/shuffle=0 is/tempo=154.5 light/15-	fx/shuffle/mode- is/shuffle=0 is/tempo=154.5 light/15-
+press/arrange0	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange1	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange2	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange3	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange4	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange5	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange6	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange7	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange8	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/arrange9	is/pattern=1 is/pattern-light=3 light/38+	is/pattern=1
+press/shift	fx/monitorfold+ is/shift=1	-
+press/clear	cmd/master_len- cmd/recorded_beats- cmd/recorded_bpm- light/2- loop/1/plays- loop/1/there- looper0/hascontent- looper0/latencybias- looper0/play-	cmd/master_len- cmd/recorded_beats- cmd/recorded_bpm- light/2- loop/1/plays- loop/1/there- looper0/hascontent- looper0/latencybias- looper0/play-
+press/stop	light/2+ loop/1/plays- looper0/play-	light/2+ loop/1/plays- looper0/play-
+press/sustain	cmd/sustain+	-
+press/tap	is/tempo=138.5	is/tempo=138.5
+press/receivers	is/drum-machine-runs=1	is/drum-machine-runs=1
+press/half	cmd/halfspeed+ dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8-	-
+press/double	cmd/doublespeed+ dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8-	-
+press/repeat0	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=1	-
+press/repeat1	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=2	-
+press/repeat2	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=4	-
+press/repeat3	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=8	-
+press/repeat4	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=16	-
+press/live	dial/0/1+ dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- is/live=1 light/64+	is/live=1 light/64+
+press/keysRecord	-	is/keys-sampled=1
+press/drumRecord	dial/0/1+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- is/drum-record=1	-
+press/dub	dial/11/1+ dial/11/2+ dial/11/3+ dial/11/4+ dial/11/5+ is/dial-page=11	cmd/fx_bank- dial/0/3+ dial/0/6+ dial/0/7+ dial/0/8+ is/dial-page=0 is/station=0
+press/build	is/dial-page=8	cmd/fx_bank+ dial/2/6+ is/dial-page=2 is/station=1
+press/cloud	is/dial-page=9	cmd/fx_bank+ dial/4/6+ is/dial-page=4 is/station=2
+press/quant	cmd/quant_all_beats+ is/every-beat-counts=1 light/6+	cmd/quant_all_beats+ is/every-beat-counts=1 light/6+
+press/gate	dial/0/3- dial/0/6- dial/0/7- dial/0/8- light/7+	dial/0/3- dial/0/6- dial/0/7- dial/0/8- is/automation=1 light/7+
+press/input1	cmd/input1_recordable- dial/0/1+ dial/0/2+ dial/0/4+ dial/0/5+ dial/0/6- dial/0/8- is/input-1=0 light/14+	cmd/input1_recordable- is/input-1=0 light/14+
+press/input2	cmd/input2_recordable- dial/0/1+ dial/0/2+ dial/0/4+ dial/0/5+ dial/0/6- dial/0/8- is/input-2=0 light/22+	cmd/input2_recordable- is/input-2=0 light/22+
+press/playMode	is/play-light=2 light/30+	is/play-light=2 light/30+
+press/patternDials	dial/7/1+ dial/7/2+ dial/7/5+ dial/7/6+ dial/7/8+ is/dial-page=7 is/pattern-light=2 light/38+	dial/7/1+ dial/7/2+ dial/7/5+ dial/7/6+ dial/7/8+ is/dial-page=7 is/pattern-light=2 light/38+
+press/shuffle0	fx/shuffle/mode+ is/shuffle=1 light/15+	fx/shuffle/mode+ is/shuffle=1 light/15+
+press/shuffle1	fx/shuffle/mode+ is/shuffle=2 light/23+	fx/shuffle/mode+ is/shuffle=2 light/23+
+press/shuffle2	fx/shuffle/mode+ is/shuffle=3 light/31+	fx/shuffle/mode+ is/shuffle=3 light/31+
+press/shuffle3	fx/shuffle/mode+ is/shuffle=4 light/39+	fx/shuffle/mode+ is/shuffle=4 light/39+
+shift/91	cmd/master_len+ cmd/recorded_beats+ cmd/recorded_bpm+ is/undo=0 light/2+ light/91- loop/1/plays+ loop/1/there+ looper0/hascontent+ looper0/latencybias+ looper0/play+	cmd/master_len+ cmd/recorded_beats+ cmd/recorded_bpm+ is/undo=0 light/2+ loop/1/plays+ loop/1/there+ looper0/hascontent+ looper0/latencybias+ looper0/play+
+shift/64	fx/keys/multimode+ is/several-keys=1 light/64+	fx/keys/multimode+ is/several-keys=1 light/64+
+shift/67	dial/1/3+ is/dial-page=1 light/67+	dial/1/3+ is/dial-page=1
+shift/68	cmd/fx_bank+ dial/3/3+ dial/3/6+ dial/3/7+ dial/3/8+ is/dial-page=3 is/station=1 light/68+	cmd/fx_bank+ dial/3/3+ dial/3/6+ dial/3/7+ dial/3/8+ is/dial-page=3 is/station=1
+shift/69	dial/6/1+ dial/6/2+ dial/6/3+ dial/6/4+ dial/6/5+ dial/6/7+ dial/6/8+ is/dial-page=6 is/synth-knobs=1 is/synth-on-the-keys=1	dial/5/1+ dial/5/2+ dial/5/3+ dial/5/4+ dial/5/5+ dial/5/6+ dial/5/7+ is/dial-page=5 is/synth-knobs=1 is/synth-on-the-keys=1
+shift/15	is/tempo=136.4	is/tempo=136.4
+shift/38	is/pattern=0	is/pattern=0
+dial/0/1	dial/0/1+ fx/reverb+	dial/0/1+ fx/reverb+
+dial/0/2	dial/0/2+ fx/delay+	dial/0/2+ fx/delay+
+dial/0/3	dial/0/3+ fx/time+	dial/0/3+ fx/time+
+dial/0/4	dial/0/4+ fx/hp+	dial/0/4+ fx/hp+
+dial/0/5	dial/0/5+ fx/lpres+	dial/0/5+ fx/lpres+
+dial/0/6	dial/0/6- fx/lp-	dial/0/6- fx/lp-
+dial/0/7	dial/0/7+ fx/pitch+	dial/0/7+ fx/pitch+
+dial/0/8	dial/0/8+ fx/formant+	dial/0/8+ fx/formant+
+dial/1/1	dial/1/1+ fx/dubgate/amt+	dial/1/1+ fx/dubgate/amt+
+dial/1/2	dial/1/2+ fx/dubgate/pattern+	dial/1/2+ fx/dubgate/pattern+
+dial/1/3	dial/1/3+ fx/dublfo/rate+	dial/1/3+ fx/dublfo/rate+
+dial/1/4	dial/1/4+ fx/dublfo/depth+	dial/1/4+ fx/dublfo/depth+
+dial/1/5	dial/1/5+ fx/dublfo/shape+	dial/1/5+ fx/dublfo/shape+
+dial/1/6	dial/1/6+ fx/dublfo/target+	dial/1/6+ fx/dublfo/target+
+dial/1/7	dial/1/7+ fx/dublfo/phase+	dial/1/7+ fx/dublfo/phase+
+dial/1/8	dial/1/8+ fx/lpslope+	dial/1/8+ fx/lpslope+
+dial/2/1	dial/2/1+ engine/build/reverb+ light/68+	dial/2/1+ engine/build/reverb+ light/68+
+dial/2/2	dial/2/2+ engine/build/roll+ light/68+	dial/2/2+ engine/build/roll+ light/68+
+dial/2/3	dial/2/3+ engine/build/time+	dial/2/3+ engine/build/time+
+dial/2/4	dial/2/4+ fx/hp+	dial/2/4+ fx/hp+
+dial/2/5	dial/2/5+ fx/lpres+	dial/2/5+ fx/lpres+
+dial/2/6	dial/2/6- fx/lp-	dial/2/6- fx/lp-
+dial/2/7	dial/2/7+ engine/build/gate+ light/68+	dial/2/7+ engine/build/gate+ light/68+
+dial/2/8	dial/2/8+ engine/build/pump+ light/68+	dial/2/8+ engine/build/pump+ light/68+
+dial/3/1	dial/3/1+	dial/3/1+
+dial/3/2	dial/3/2+	dial/3/2+
+dial/3/3	dial/3/3-	dial/3/3-
+dial/3/4	dial/3/4+	dial/3/4+
+dial/3/5	dial/3/5+	dial/3/5+
+dial/3/6	dial/3/6+	dial/3/6+
+dial/3/7	dial/3/7-	dial/3/7-
+dial/3/8	dial/3/8+	dial/3/8+
+dial/4/1	dial/4/1+ fx/reverb+	dial/4/1+ fx/reverb+
+dial/4/2	dial/4/2+ engine/cloud/blend+ light/69+	dial/4/2+ engine/cloud/blend+ light/69+
+dial/4/3	dial/4/3+ engine/cloud/time+	dial/4/3+ engine/cloud/time+
+dial/4/4	dial/4/4+ fx/hp+	dial/4/4+ fx/hp+
+dial/4/5	dial/4/5+ fx/lpres+	dial/4/5+ fx/lpres+
+dial/4/6	dial/4/6- fx/lp-	dial/4/6- fx/lp-
+dial/4/7	dial/4/7+ engine/cloud/pitch+	dial/4/7+ engine/cloud/pitch+
+dial/4/8	dial/4/8+ engine/cloud/shimmer+	dial/4/8+ engine/cloud/shimmer+
+dial/5/1	dial/5/1+ is/undo=1	dial/5/1+ is/undo=1
+dial/5/2	dial/5/2+ is/undo=1	dial/5/2+ is/undo=1
+dial/5/3	dial/5/3+ is/undo=1	dial/5/3+ is/undo=1
+dial/5/4	dial/5/4+ is/undo=1	dial/5/4+ is/undo=1
+dial/5/5	dial/5/5+ is/undo=1	dial/5/5+ is/undo=1
+dial/5/6	dial/5/6+ is/undo=1	dial/5/6+ is/undo=1
+dial/5/7	dial/5/7+ is/undo=1	dial/5/7+ is/undo=1
+dial/5/8	dial/5/8+ is/undo=1	dial/5/8+ is/undo=1
+dial/6/1	dial/6/1+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/2	dial/6/2- fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/3	dial/6/3- fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/4	dial/6/4- fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/5	dial/6/5+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/6	dial/6/6+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/7	dial/6/7+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/6/8	dial/6/8+ fx/monitorfold- is/undo=1 light/91+	is/undo=1
+dial/7/1	dial/7/1+	dial/7/1+
+dial/7/2	dial/7/2+	dial/7/2+
+dial/7/3	dial/7/3+	dial/7/3+
+dial/7/4	dial/7/4+	dial/7/4+
+dial/7/5	dial/7/5+	dial/7/5+
+dial/7/6	dial/7/6+	dial/7/6+
+dial/7/7	dial/7/7+	dial/7/7+
+dial/7/8	dial/7/8+	dial/7/8+
+dial/8/1	dial/8/1+ engine/build/tail+	dial/2/3- engine/build/gaterate- engine/build/gateshape- engine/build/pumpshape- engine/build/tail+ engine/build/tone-
+dial/8/2	dial/8/2+ engine/build/rise+	dial/2/3- engine/build/gaterate- engine/build/gateshape- engine/build/pumpshape- engine/build/rise+ engine/build/tail- engine/build/tone-
+dial/8/3	dial/8/3+ engine/build/gaterate+	dial/2/3- engine/build/gaterate+ engine/build/gateshape- engine/build/pumpshape- engine/build/tail- engine/build/tone-
+dial/8/4	dial/8/4+ engine/build/noise+ light/68+	dial/2/3- engine/build/gaterate- engine/build/gateshape- engine/build/noise+ engine/build/pumpshape- engine/build/tail- engine/build/tone- light/68+
+dial/8/5	dial/8/5+ engine/build/tone+	dial/2/3- engine/build/gaterate- engine/build/gateshape- engine/build/pumpshape- engine/build/tail- engine/build/tone+
+dial/8/6	dial/8/6+ engine/build/drive+ light/68+	dial/2/3- engine/build/drive+ engine/build/gaterate- engine/build/gateshape- engine/build/pumpshape- engine/build/tail- engine/build/tone- light/68+
+dial/8/7	dial/8/7+ engine/build/gateshape+	dial/2/3- engine/build/gaterate- engine/build/gateshape+ engine/build/pumpshape- engine/build/tail- engine/build/tone-
+dial/8/8	dial/8/8+ engine/build/pumpshape+	dial/2/3- engine/build/gaterate- engine/build/gateshape- engine/build/pumpshape+ engine/build/tail- engine/build/tone-
+dial/9/2	dial/9/2+ engine/cloud/feed+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/feed+ engine/cloud/scatter- engine/cloud/spray-
+dial/9/3	dial/9/3+ engine/cloud/density+	dial/4/3- dial/4/7- engine/cloud/density+ engine/cloud/scatter- engine/cloud/spray-
+dial/9/4	dial/9/4+ light/69+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/scatter- engine/cloud/spray- light/69+
+dial/9/5	dial/9/5+ engine/cloud/scatter+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/scatter+ engine/cloud/spray-
+dial/9/6	dial/9/6+ engine/cloud/reverse+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/reverse+ engine/cloud/scatter- engine/cloud/spray-
+dial/9/7	dial/9/7+ engine/cloud/spray+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/scatter- engine/cloud/spray+
+dial/9/8	dial/9/8+ engine/cloud/scale+	dial/4/3- dial/4/7- engine/cloud/density- engine/cloud/scale+ engine/cloud/scatter- engine/cloud/spray-
+dial/10/1	dial/10/1+ engine/cloud/blend+ light/69+	engine/build/gaterate- engine/cloud/blend+ engine/cloud/scatter- is/undo=0 light/69+
+dial/10/2	dial/10/2+ engine/build/roll+ light/68+	engine/build/gaterate- engine/build/roll+ engine/cloud/scatter- is/undo=0 light/68+
+dial/10/3	dial/10/3+ engine/build/gaterate+	engine/build/gaterate+ engine/cloud/scatter- is/undo=0
+dial/10/4	dial/10/4+ mix/filter+	engine/build/gaterate- engine/cloud/scatter- is/undo=0 mix/filter+
+dial/10/5	dial/10/5+ engine/build/noise+ light/68+	engine/build/gaterate- engine/build/noise+ engine/cloud/scatter- is/undo=0 light/68+
+dial/10/6	dial/10/1+ dial/10/6+ engine/cloud/blend+ engine/cloud/scatter+ light/69+	engine/build/gaterate- engine/cloud/blend+ engine/cloud/scatter+ is/undo=0 light/69+
+dial/10/7	dial/10/1+ dial/10/7+ engine/cloud/blend+ engine/cloud/shimmer+ light/69+	engine/build/gaterate- engine/cloud/blend+ engine/cloud/scatter- engine/cloud/shimmer+ is/undo=0 light/69+
+dial/10/8	dial/10/8+ engine/build/pump+ light/68+	engine/build/gaterate- engine/build/pump+ engine/cloud/scatter- is/undo=0 light/68+
+dial/11/1	dial/11/1+ fx/tail+	fx/tail+
+dial/11/2	dial/11/2+ fx/feedback+	fx/feedback+
+dial/11/3	dial/11/3+ fx/modrate+	fx/modrate+
+dial/11/4	dial/11/4+ fx/tone+	fx/tone+
+dial/11/5	dial/11/5+ fx/swirl+	fx/swirl+
+dial/11/6	dial/11/6+ engine/build/drive+ light/68+	engine/build/drive+ light/68+
+dial/11/7	dial/11/7+ fx/warble+	fx/warble+
