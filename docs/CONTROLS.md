@@ -419,17 +419,16 @@ them by number; notes that sound keep sounding while any of them moves.
 | 45 LENGTH | decay and release of both envelopes together | an eighth to eight times |
 | 46 CONTOUR, 47 SPACE, 48 FREE RATE | the dials that set several of these at once, and the motion's own rate | |
 
-32 sounds in four families are called up by family and by sound. Switching on gives
-START, the sound the synth always had.
+64 sounds in four families are called up by family and by sound: the sounds that passed on the
+SMK-420, by the same numbers (`tools/shelf-bank`, ADR-192). Switching on gives OFF BEAT, the first.
+A screen shows the first ten letters of a name.
 
 | Family | Sounds |
 |---|---|
-| BASS | ROUND, ROLLER, ACID, REESE, DUB SUB, WOBBLE, FM BASS, GROWL |
-| LEAD | START, HOLLOW, SQUELCH, PSY SYNC, TWISTER, VOX, SIREN, DETUNED |
-| STAB | DUB CHORD, MINOR, WAREHOUSE, METAL, ZAP, PLUCK, ORGAN, TUNNEL |
-| PAD | DARK, DRONE, WARM, GLASS, CHOIR, WIND, FIFTHS, PULSE |
-
-DUB CHORD and MINOR hold a whole chord on one key.
+| PSY, 25 to 40 | OFF BEAT, BUNGEE, THREE EDGES, ELASTIC, TALKER, GLISS, TICK, CHATTER, REED GATE, STRUCK, SIDESTEP, BLOB, INHALE, SLOW BLOCK, SWEEP, WASH |
+| PSYDUB, 41 to 56 | ROUND SINGER, DEEP REST, LOW TIDE, FALLING, SCOOPED, DUB REED, DELAY WHIP, CHIRP, DUB ORGAN, CLAV COMP, ORGAN BUBBLE, SKANK, DEEP BANK, STEPPING, DUB VEIL, ORGAN BED |
+| ROOTS, 57 to 72 | ROUND, PLUMB, HOLLOW, SLIDER, SIREN, REED, CELLS, PLUCK, CHOP, BUBBLE, DEAD STOP, THROWN, LAST CHORD, WEATHER, HAZE, EDGE |
+| DEEP, 73 to 88 | SINGING, GROUND, TWO FLOORS, SKIN NOTE, FAR HORN, OCTAVES, VOICE, TINE, WORN KEYS, SHORT PAIR, WIDE STAB, SOFT PLUCK, STRINGS, LOW ORGAN, DUST, SLOW BUILD |
 
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
 while SHIFT is held, records into loops like the instrument inputs, and goes
