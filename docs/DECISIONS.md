@@ -2938,7 +2938,7 @@ A take that is brought back by undo afterwards returns to the place it had again
 
 **Decision.** `tools/shelf-bank/build.py` reads the dial names of `src/dsp/synth_patch.h` and the family data of the SMK-420 checkout and places only what the sound uses. One wave moves the sound, chosen by its deepest motion, and goes to filter, shape, pitch, level, bite or width: with every motion placed at once no wave was left for the one that carries the sound. A motion written in beats takes the nearest step of MOTION SPEED; a free one takes its rate. Glide in seconds becomes Surge's portamento, a mono sound with glide gets TIED GLIDE, and attack, decay, sustain and release are the sound's own. A sound that is nearly a sine plays the FM engine with a small index. The bank holds no START and no neutral sound: a number that has not passed is silent and dark, and `web/shelf/build.mjs` writes the numbers, names and pictures that have. The synth switches on with the sound the grid shows, by recalling its patch as a pad would.
 
-`tools/shelf-bank/level.py` measures the loudest fifth of a second of each sound over a held chord, or a single note for the basses, and writes one gain per sound to `tools/shelf-bank/levels.json`, until every sound stands within 0.3 dB of -16 dBFS. LEVEL takes the gain first and DRIVE the rest.
+`tools/shelf-bank/level.py` measures the loudest fifth of a second of each sound over a held chord, or a single note for the basses, and writes one gain per sound to `tools/shelf-bank/levels.json`, until every sound stands near -16 dBFS (how it is measured: ADR-194). LEVEL takes the gain first and DRIVE the rest.
 
 **What does not carry over.** The oscillator mix of a sound that is no sine becomes Surge's own WAVES; bend, squelch, vowel, wander, vary, strum, uneven chords, detune, spread and an upward motion's opposite sign have no dial here. TO PAN is still silent (ADR-191). Nobody has judged the bank by ear on the MC-420: the passes were given on the SMK-420.
 
@@ -2949,3 +2949,13 @@ A take that is brought back by undo afterwards returns to the place it had again
 **Decision.** A kept take carries how far the first loop had run and its phase. When every loop is away there is no first loop to count turns, so a restore works them out from the time that passed, and the engine takes the returning phase as its own instead of reading a jump in it as a turn. A take of a length that is not a whole number of samples is awaited to the float the engine was given, not to the double it was rounded from: eleven beats of an eleven-beat loop came to one sample more than the loop, and the pad kept blinking until the grid gave up twelve seconds later.
 
 **Evidence.** Three sessions in `test/random-player/cases`, each red before the change; `test/loop-undo` stays bit-exact.
+
+## ADR-194 — A shelf sound may be fitted to the SMK-420's own render by search (2026-12-25)
+
+**Decision.** `tools/patch-fit` turns the dials of the real synth until a shelf sound stands nearest to the SMK-420's render of the same sound: CMA-ES from the plain conversion of ADR-192, scored on spectrum, envelope, colour and movement. The way of working (engines kept alive in parallel workers, evolution search on a score alone) is DawDreamer's; DawDreamer itself cannot host either synth, is GPL-3.0, and is not called. A fit is taken only when notes the search never saw come at least 0.4 dB and 12 percent nearer and the sound can still be levelled; otherwise the plain conversion stays. `fits.json` marks each fit with the SMK-420 patch it was made for, and a changed patch drops it.
+
+A strike right after a sound is called up can be 6 dB away from the same strike a second later, and two oscillators beat against each other from note to note. `level.py` therefore measures each sound four times, each time a second after another sound was left, and levels the mean power.
+
+**What it does not say.** A smaller distance is no pass. Nobody has heard the fitted sounds on the MC-420; the A/B clips of a `patch-fit` run are for that.
+
+**Evidence.** Run 51771460609, twelve minutes a sound: 43 of 64 passed the bar. TICK and BLOB were left out because LEVEL could not bring their fits to -16 dBFS. The other 41 went from a median 8.5 dB to 5.3 dB on unseen notes. All 64 stand within 0.5 dB of -16 dBFS; `test/synth-patch` and `test/shelf-bank` pass.
