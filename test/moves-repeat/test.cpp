@@ -11,6 +11,7 @@ namespace {
 constexpr int kLevel = 0;
 constexpr int kKnobCc[8] = { 48, 49, 50, 51, 54, 55, 57, 53 };
 constexpr int kSynthCutoffDial = 4;
+constexpr float kOpenCutoff = 0.7f;
 
 struct Player : Desk {
     SurgeSynth synth;
@@ -150,6 +151,7 @@ void theSynthsDialsRepeatAndTheGlobalOnesDoNot() {
         check(!moved && d.grid->dialsWithAMove() == 0, "a station's dials follow the hand and never repeat");
     }
     d.engageSynth();
+    d.synth.setDial(0, kSynthCutoffDial, kOpenCutoff);
     d.untilPlace(0, 0.3);
     d.sweep(kSynthCutoffDial, 100, 40, 200);
     d.wait(2500);
@@ -179,6 +181,7 @@ void aSynthMoveGoesWithItsLoop() {
     Player d;
     d.record(0, 2000);
     d.engageSynth();
+    d.synth.setDial(0, kSynthCutoffDial, kOpenCutoff);
     d.sweep(kSynthCutoffDial, 100, 40, 200);
     d.wait(2500);
     const auto move = d.cutoffs(0);

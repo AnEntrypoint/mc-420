@@ -359,6 +359,26 @@ struct Zones {
     void addHorizontalBargraph(const char* label, float* zone, float, float) { add(label, zone); }
 };
 
+void theKeyboardsKitStepReachesAFactoryKit(const Machine& m) {
+    constexpr unsigned kEveryKit = (1u << kFactoryKits) - 1u;
+    PerformanceStore store(m.drive.string(), kRate, { "assets/factory-kits" });
+    g_store = &store;
+    auto grid = std::make_unique<ApcGrid>();
+    auto sampler = std::make_unique<Sampler>();
+    LoopEngine loops(&samplePool());
+    for (int waited = 0; waited < 60000 && store.kitsReady() != kEveryKit; waited++) {
+        store.captureBlock(loops, sampler.get(), 0.0, kFrames);
+        if (waited * kFrames > kRate) usleep(1000);
+    }
+    check(store.kitsReady() == kEveryKit, "every factory kit is read");
+    check(!sampler->drumLoaded(0), "before the step the sampler has no kit");
+    grid->stepKit(1, sampler.get());
+    std::vector<float> out(kFrames);
+    for (int b = 0; b < 100 && !sampler->drumLoaded(0); b++) sampler->renderInto(out.data(), kFrames);
+    check(sampler->drumLoaded(0), "the keyboard's kit step loads a factory kit");
+    g_store = nullptr;
+}
+
 template <class Body> int inChild(Body body) {
     std::fflush(stdout);
     const pid_t child = fork();
@@ -455,6 +475,7 @@ int main(int argc, char** argv) {
     onlyACrashBringsLoopsBack(machine);
     settingsKeepOnlyDeviceSetup(machine);
     gridStartsAtBase(machine);
+    check(inChild([&] { theKeyboardsKitStepReachesAFactoryKit(machine); }) == 0, "the keyboard's kit step as expected");
     std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }
