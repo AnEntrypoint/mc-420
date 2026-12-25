@@ -2948,4 +2948,4 @@ A take that is brought back by undo afterwards returns to the place it had again
 
 **Decision.** A kept take carries how far the first loop had run and its phase. When every loop is away there is no first loop to count turns, so a restore works them out from the time that passed, and the engine takes the returning phase as its own instead of reading a jump in it as a turn. A take of a length that is not a whole number of samples is awaited to the float the engine was given, not to the double it was rounded from: eleven beats of an eleven-beat loop came to one sample more than the loop, and the pad kept blinking until the grid gave up twelve seconds later.
 
-**Evidence.** Four sessions in `test/random-player/cases`, each red before the change; `test/loop-undo` stays bit-exact.
+**Evidence.** Three sessions in `test/random-player/cases`, each red before the change; `test/loop-undo` stays bit-exact.
