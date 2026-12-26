@@ -42,3 +42,9 @@ In Actions: the workflow `patch-fit`, with `sounds` (names with commas between, 
     python3 away.py send NAME MC-420/tools/patch-fit +near.py +smk.py +search.py +sound.py +wanted.json +a.flac 'python3 near.py psy "OFF BEAT" wanted.json --minutes 20'
 
 `wanted.json` lists clips of single notes, `[{"file": "a.flac", "note": 45, "strength": 100, "hold": 0.4}]`. A job takes about 45 kB, so a clip is a short mono flac (that bench drops wav and mp3 files on the way in). `MODULE:SOUND` in place of the file takes another patch as the target, which shows how far the search gets where the answer is known. In twelve minutes on one machine BUNGEE moved towards OFF BEAT from 10.1 to 3.2 dB on notes the search had not seen, and LAST CHORD towards STRUCK from 19.1 to 6.1 (run 51770386249). It writes the patch, the changed numbers and three clips to `$OUT`. What it finds is a draft: the bar in the SMK-420's `instrument/listen/patch/AGENTS.md` and the judge come after it. Clips of records stay out of both repositories.
+
+## The catalog sounds
+
+`even.py` brings the sounds of `src/dsp/catalog_sounds.h` to -16 dBFS in their loudest fifth, like the shelf. LEVEL does it alone where it can. Where a sound is more than 5.5 dB beyond its reach, the search turns only dials that the sound already places, and is held to the sound's own render: it must get louder and stay near its own spectrum, envelope and movement. In Actions: `patch-fit` with `catalog` on. The machines print `EVEN` lines; `python3 tools/patch-fit/even.py <those lines> --keep` writes them into the file.
+
+On 2026-12-26 (run 51947591517) nine sounds needed more than LEVEL: MODAL PLK, COMB PLUCK, HERTZ GRAN, CLOUD GRAN, RUBBERY SQ, BASS SQLCH, CRUSH FORM, LOOP PERC, 3LANE KICK. The other eighteen only had LEVEL set. Nobody has listened to them yet.
