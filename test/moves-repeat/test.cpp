@@ -195,6 +195,10 @@ void aCatalogSoundTurnsItsOwnBankAndKeepsItsMoveName() {
     const StoredMoves saved = d.grid->storedMoves();
     const bool named = std::any_of(saved.lanes.begin(), saved.lanes.end(), [](const StoredLane& lane) { return lane.name == "SYNTH CUTOFF"; });
     check(saved.synthSound == "MODAL PLK" && named, "a banked move is saved under its sound and its layer-qualified dial name");
+    d.down(kApcQuantModePadNote);
+    d.sweep(0, 41, 45, 60);
+    d.up(kApcQuantModePadNote);
+    check(span(read()) == 0.0f, "with QUANT held a banked knob is set flat");
     d.undo();
     check(apart(read(), first) < 0.05f, "undo brings a catalog move back");
 }
