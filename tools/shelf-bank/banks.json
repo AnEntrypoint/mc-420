@@ -1,0 +1,642 @@
+{
+ "OFF BEAT": [
+  "Engine",
+  "Morph",
+  "Shape",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Contour",
+  "Space"
+ ],
+ "BUNGEE": [
+  "Shape",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "THREE EDGE": [
+  "Shape",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "ELASTIC": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "TALKER": [
+  "Shape",
+  "Bite",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "GLISS": [
+  "Shape",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "TICK": [
+  "Shape",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "CHATTER": [
+  "Shape",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "REED GATE": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "STRUCK": [
+  "Morph",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SIDESTEP": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "BLOB": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "INHALE": [
+  "Morph",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "SLOW BLOCK": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Width",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SWEEP": [
+  "Morph",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "WASH": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "ROUND SING": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DEEP REST": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "LOW TIDE": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "FALLING": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SCOOPED": [
+  "Harmonics",
+  "Shape",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DUB REED": [
+  "Morph",
+  "Bite",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DELAY WHIP": [
+  "Shape",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "CHIRP": [
+  "Morph",
+  "Motion",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DUB ORGAN": [
+  "Morph",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "CLAV COMP": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "ORGAN BUBB": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SKANK": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DEEP BANK": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "STEPPING": [
+  "Morph",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "DUB VEIL": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "ORGAN BED": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "ROUND": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "PLUMB": [
+  "Shape",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "HOLLOW": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SLIDER": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SIREN": [
+  "Morph",
+  "Harmonics",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "REED": [
+  "Morph",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "CELLS": [
+  "Morph",
+  "Bite",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "PLUCK": [
+  "Morph",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "CHOP": [
+  "Shape",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "BUBBLE": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DEAD STOP": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "THROWN": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "LAST CHORD": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "WEATHER": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "HAZE": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "EDGE": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ],
+ "SINGING": [
+  "Shape",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "GROUND": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "TWO FLOORS": [
+  "Morph",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SKIN NOTE": [
+  "Shape",
+  "SubNoise",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "FAR HORN": [
+  "Shape",
+  "Harmonics",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "OCTAVES": [
+  "Shape",
+  "Motion",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "VOICE": [
+  "Morph",
+  "Harmonics",
+  "Glide",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "TINE": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "WORN KEYS": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SHORT PAIR": [
+  "Shape",
+  "Bite",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "WIDE STAB": [
+  "Shape",
+  "Width",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SOFT PLUCK": [
+  "Morph",
+  "Harmonics",
+  "Attack",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "STRINGS": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Width",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "LOW ORGAN": [
+  "Morph",
+  "Attack",
+  "Release",
+  "Width",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "DUST": [
+  "Shape",
+  "Attack",
+  "Release",
+  "Decay",
+  "Cutoff",
+  "Resonance",
+  "Drive",
+  "Space"
+ ],
+ "SLOW BUILD": [
+  "Morph",
+  "Attack",
+  "Release",
+  "Motion",
+  "Cutoff",
+  "Resonance",
+  "MotionSpeed",
+  "Space"
+ ]
+}
