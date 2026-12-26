@@ -237,7 +237,7 @@ def surge_parts(base):
 
 def surge_engines(out, bench, clock):
     base = os.path.join(out, 'callgrind', 'surge.out')
-    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*SurgeSynth::setDial*',
+    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=chooseEngine*',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
@@ -259,7 +259,7 @@ def surge_engines(out, bench, clock):
         if len(segments) == len(SURGE_STAGES):
             break
     if len(segments) < len(SURGE_STAGES):
-        raise BudgetError('surge: %d engine segments found, %d expected; SurgeSynth::setDial must stay a called function' % (len(segments), len(SURGE_STAGES)))
+        raise BudgetError('surge: %d engine segments found, %d expected; chooseEngine in tools/surge-bench/bench.cpp must stay a called function' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
     rows = []

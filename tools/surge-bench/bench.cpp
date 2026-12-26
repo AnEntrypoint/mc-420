@@ -52,6 +52,10 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
 
 constexpr int kDearestEngine = 12;
 
+[[gnu::noinline]] static void chooseEngine(aloop::SurgeSynth& s, int engine) {
+    s.setPatchDial(aloop::synthpatch::Engine, ((float)engine + 0.5f) / (float)aloop::SurgeSynth::kEngines);
+}
+
 static void turnEveryPartUp(aloop::SurgeSynth& s) {
     using namespace aloop::synthpatch;
     s.setPatchDial(Width, 1.0f);
@@ -101,7 +105,7 @@ static int onsetRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
     printf("engine  note:first  later   chord:first  later   held\n");
     double worstNote = 0.0, worstChord = 0.0, worstHeld = 0.0;
     for (int e = 0; e < aloop::SurgeSynth::kEngines; e++) {
-        s.setDial(0, 0, (e + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, e);
         render(s, block, secondBlocks / 4);
         double first[2] = {0.0, 0.0}, later[2] = {0.0, 0.0}, held = 0.0;
         for (int chord = 0; chord < 2; chord++) {
@@ -153,7 +157,7 @@ static int backlogRun(aloop::SurgeSynth& s, int voices, int block, float sr) {
     for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
         const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
         if (everyPartSounds) turnEveryPartUp(s);
-        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, everyPartSounds ? kDearestEngine : e);
         render(s, block, 200);
         printf("%6d", e);
         for (int way = 0; way < 4; way++) {
@@ -206,7 +210,7 @@ static int worstPlayingRun(aloop::SurgeSynth& s, int block, float sr, int depth,
         const bool bySequencer = chords % 2 == 1;
         const int up = chords % 5, offset = (chords * 7) % block, notes = notesAChord ? notesAChord : 8;
         if (at == 0) {
-            if (chords % 8 == 0) s.setDial(0, 0, ((chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines) + 0.5f) / aloop::SurgeSynth::kEngines);
+            if (chords % 8 == 0) chooseEngine(s, chords % 16 == 0 ? kDearestEngine : chords / 8 % aloop::SurgeSynth::kEngines);
             for (int k = 0; k < notes; k++) bySequencer ? s.scheduleNoteOn(offset, kChord[k] + up, 100) : s.noteOn(kChord[k] + up, 100);
         }
         if (at == kHeldBlocks) {
@@ -254,7 +258,7 @@ int main(int argc, char** argv) {
     for (int e = 0; e <= aloop::SurgeSynth::kEngines; e++) {
         const bool everyPartSounds = e == aloop::SurgeSynth::kEngines;
         if (everyPartSounds) turnEveryPartUp(s);
-        s.setDial(0, 0, ((everyPartSounds ? kDearestEngine : e) + 0.5f) / aloop::SurgeSynth::kEngines);
+        chooseEngine(s, everyPartSounds ? kDearestEngine : e);
         render(s, block, blocksPerSec / 4);
         for (int v = 0; v < voices && v < 8; v++) s.noteOn(chord[v], 100);
         render(s, block, blocksPerSec / 10);
