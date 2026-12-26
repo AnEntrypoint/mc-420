@@ -259,6 +259,13 @@ def surge_engines(out, bench, clock):
         if len(segments) == len(SURGE_STAGES):
             break
     if len(segments) < len(SURGE_STAGES):
+        for path in surge_parts(base)[:4]:
+            with open(path) as f:
+                called = sorted({line[4:].strip()[:120] for line in f if line.startswith('cfn=') and ('SurgeSynth::' in line or 'chooseEngine' in line)})
+            print('budget: %s: %s' % (os.path.basename(path), '; '.join(called[:12])), file=sys.stderr)
+        print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
+        with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
+            print(''.join(log.readlines()[-12:]), file=sys.stderr)
         raise BudgetError('surge: %d engine segments found, %d expected; chooseEngine in tools/surge-bench/bench.cpp must stay a called function' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
