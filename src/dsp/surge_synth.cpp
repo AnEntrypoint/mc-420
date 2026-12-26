@@ -890,7 +890,7 @@ float SurgeSynth::dial(int layer, int dial) const {
 }
 void SurgeSynth::sendPatchDial(int n, float v01) {
     for (int l = 0; l < kLayers; l++)
-        for (int d = 0; d < kLayerDials; d++)
+        for (int d = 0; d < synthpatch::kLayerDials; d++)
             if (synthpatch::kDialOfLayer[l][d] == n) {
                 push({EvDial, (uint8_t)l, (uint8_t)d, synthpatch::Patch::toLayer(n, v01)});
                 return;

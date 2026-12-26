@@ -818,7 +818,8 @@ private:
     void keepLoopAsBeforeTheHold(int looper, ParamStore& ps);
     uint8_t m_lowBits = 0;
     int finePlace(uint8_t data2) const { return data2 >= 127 ? kFaderTop : ((int)data2 << 7) + m_lowBits; }
-    float baseOfDial(SoundBank bank, int dial) const;
+    static float baseOfDial(SoundBank bank, int dial, const SurgeSynth* synth);
+    float baseOfDial(SoundBank bank, int dial) const { return baseOfDial(bank, dial, m_synth); }
     void dialToBase(SoundBank bank, int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     uint32_t m_undoSerial[kUndoKinds] = {};

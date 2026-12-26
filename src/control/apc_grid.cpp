@@ -1269,7 +1269,7 @@ static std::string synthMoveName(int move, int sound) {
 }
 
 static bool synthMoveWasNamedLegacy(const std::string& name, int move) {
-    return name == synthpatch::Patch::dialName(synthpatch::kDialOfLayer[move / kLayerDials][move % kLayerDials]);
+    return name == synthpatch::Patch::dialName(synthpatch::kDialOfLayer[move / synthpatch::kLayerDials][move % synthpatch::kLayerDials]);
 }
 
 StoredMoves ApcGrid::storedMoves() const {
@@ -2993,14 +2993,14 @@ bool ApcGrid::keyGoesToSynth(int note, Sampler* sampler) const {
     return synthTakesKey({ m_synthEngaged, m_keysSoundAtOnce, m_synth->ready(), m_liveEngaged || m_keysMode == KeysMode::MultiKey, sampler && sampler->playsNote(note) });
 }
 
-float ApcGrid::baseOfDial(SoundBank asked, int askedDial) const {
+float ApcGrid::baseOfDial(SoundBank asked, int askedDial, const SurgeSynth* synth) {
     const auto [bank, dial] = homeOf(asked, askedDial);
     if (bank == kMixBank) return kMixTargets[dial].name ? mixBase(kMixTargets[dial].name) : -1.0f;
     switch (bank) {
         case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kDubPitchDial ? kPitchDialCentre : dial == kFormantDial ? kFormantDialCentre : 0.0f;
         case SoundBank::DubShift: return dial == 2 ? 0.3f : 0.0f;
-        case SoundBank::Synth: return m_synth ? m_synth->knobBase(0, dial) : SurgeSynth::defaultDial(0, dial);
-        case SoundBank::SynthShift: return m_synth ? m_synth->knobBase(1, dial) : SurgeSynth::defaultDial(1, dial);
+        case SoundBank::Synth: return synth ? synth->knobBase(0, dial) : SurgeSynth::defaultDial(0, dial);
+        case SoundBank::SynthShift: return synth ? synth->knobBase(1, dial) : SurgeSynth::defaultDial(1, dial);
         case SoundBank::Build:
         case SoundBank::BuildHold:
         case SoundBank::Cloud:
@@ -3021,7 +3021,7 @@ ApcGrid::StationDials ApcGrid::restingDials() {
     StationDials dials{};
     for (int bank = 0; bank < kSoundBanks; bank++)
         for (int dial = 0; dial < kFxKnobCount; dial++)
-            if (targetsOf((SoundBank)bank)) dials[(size_t)bank][(size_t)dial] = std::max(0.0f, baseOfDial((SoundBank)bank, dial));
+            if (targetsOf((SoundBank)bank)) dials[(size_t)bank][(size_t)dial] = std::max(0.0f, baseOfDial((SoundBank)bank, dial, nullptr));
     return dials;
 }
 
