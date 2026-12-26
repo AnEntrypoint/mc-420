@@ -237,7 +237,7 @@ def surge_parts(base):
 
 def surge_engines(out, bench, clock):
     base = os.path.join(out, 'callgrind', 'surge.out')
-    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=chooseEngine*',
+    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*chooseEngine*',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))

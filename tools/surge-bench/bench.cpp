@@ -52,7 +52,7 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
 
 constexpr int kDearestEngine = 12;
 
-[[gnu::noinline]] static void chooseEngine(aloop::SurgeSynth& s, int engine) {
+[[gnu::noinline, gnu::noclone]] void chooseEngine(aloop::SurgeSynth& s, int engine) {
     s.setPatchDial(aloop::synthpatch::Engine, ((float)engine + 0.5f) / (float)aloop::SurgeSynth::kEngines);
 }
 
