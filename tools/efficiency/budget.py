@@ -240,7 +240,7 @@ def surge_engines(out, bench, clock):
     command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*chooseEngine*',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
+        process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
         deadline = time.monotonic() + SURGE_DEADLINE_S
         while process.poll() is None and len(surge_parts(base)) <= len(SURGE_STAGES) + 1:
             if time.monotonic() > deadline:
@@ -265,7 +265,7 @@ def surge_engines(out, bench, clock):
             print('budget: %s: %s' % (os.path.basename(path), '; '.join(called[:24])), file=sys.stderr)
         print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
         with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
-            print(''.join(log.readlines()[-12:]), file=sys.stderr)
+            print(''.join(log.readlines()[-60:]), file=sys.stderr)
         raise BudgetError('surge: %d engine segments found, %d expected; chooseEngine in tools/surge-bench/bench.cpp must stay a called function' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
