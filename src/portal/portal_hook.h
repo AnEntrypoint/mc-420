@@ -9,6 +9,7 @@
 #include "../control/self_test.h"
 #include "../control/volume_effects.h"
 #include "../dsp/audio_thread.h"
+#include "../dsp/synth_sounds.h"
 #include "../link/link_bridge.h"
 
 #include <fcntl.h>
@@ -374,6 +375,19 @@ private:
         f.chosenSound = (uint8_t)(shelf >> 8);
         f.chosenKit = (uint8_t)(shelf >> 16);
         f.shelfPlaces = (uint16_t)(shelf >> 32);
+        const int synthSound = s.synthSound();
+        int count = 0;
+        const synthpatch::Sound* const all = synthpatch::sounds(count);
+        const bool hasSynth = synthSound >= 0 && synthSound < count;
+        if (hasSynth) {
+            snprintf(f.synthSound, sizeof f.synthSound, "%s", all[synthSound].name);
+            snprintf(f.synthFamily, sizeof f.synthFamily, "%s", all[synthSound].family);
+        }
+        const int layer = f.dialPage == (uint8_t)PortalDialPage::SynthShift ? 1 : 0;
+        for (int i = 0; i < kPortalDials; i++) {
+            const int dial = hasSynth ? synthpatch::knobDialAt(layer, synthSound, i) : synthpatch::kDialOfLayer[layer][i];
+            snprintf(f.synthDial[i], sizeof f.synthDial[i], "%s", synthpatch::Patch::dialName(dial));
+        }
         for (int i = 0; i < kPortalDials; i++) {
             f.dialRest[i] = s.rest(i);
             s.copyMove(i, f.move[i]);

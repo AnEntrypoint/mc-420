@@ -29,10 +29,10 @@ export const DIAL_PAGES = [
   { name: 'Big moves', dials: ['Cloud blend', 'Roll', 'Gate rate', 'Filter', 'Noise', 'Scatter', 'Shimmer', 'Gate and pump'] },
   { name: 'Dub, held', dials: ['Tail', 'Feedback', 'Mod rate', 'Tone', 'Swirl', 'Drive', 'Warble', ''] },
 ];
-export const dialLabels = (page, hasPattern) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : DIAL_PAGES[page]?.dials ?? []);
+export const dialLabels = (page, hasPattern, synthDials) => (page === 7 && hasPattern ? DIAL_PAGES[7].sequence : (page === 5 || page === 6) && synthDials?.some(Boolean) ? synthDials : DIAL_PAGES[page]?.dials ?? []);
 export const dialPageName = (page, hasPattern) => (page === 7 && hasPattern ? 'Sequence' : DIAL_PAGES[page]?.name ?? '');
 
-export const dialWordAtATouch = (page, hasPattern, dialIndex) => dialLabels(page, hasPattern)[dialIndex] ?? '';
+export const dialWordAtATouch = (page, hasPattern, dialIndex, synthDials) => dialLabels(page, hasPattern, synthDials)[dialIndex] ?? '';
 
 const always = () => true;
 export const SHIFT_JOBS = [

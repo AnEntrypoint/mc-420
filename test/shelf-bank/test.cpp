@@ -16,7 +16,8 @@ int main(int argc, char** argv) {
     std::set<int> passed;
     std::set<int> kits;
     soundShelf().clear();
-    bool ok = synthpatch::Patch::soundCount() == kShelfFamilies * kSoundsInAFamily;
+    bool ok = synthpatch::Patch::soundCount() == synthpatch::kCanonicalSoundCount + synthpatch::kCatalogSoundCount
+           && synthpatch::kCanonicalSoundCount == kShelfFamilies * kSoundsInAFamily;
     for (const JsonValue& sound : shelf["sounds"].items) {
         const int number = (int)sound["number"].number();
         const int index = number - kFirstSoundNumber;
@@ -36,7 +37,8 @@ int main(int argc, char** argv) {
         ok = ok && soundShelf().hasKit(kitOfNumber(number)) == (kits.count(number) != 0);
     int count = 0;
     const synthpatch::Sound* all = synthpatch::sounds(count);
-    ok = ok && count == kShelfFamilies * kSoundsInAFamily;
+    ok = ok && count == synthpatch::kCanonicalSoundCount + synthpatch::kCatalogSoundCount;
+    ok = ok && synthpatch::kCatalogSoundCount > 0;
     ok = ok && std::string(all[synthpatch::Patch::kStartSound].name).rfind("EMPTY", 0) != 0;
     for (int number = kFirstSoundNumber; number < kFirstSoundNumber + kShelfFamilies * kSoundsInAFamily; number++) {
         const ShelfPlace p = soundOfNumber(number);

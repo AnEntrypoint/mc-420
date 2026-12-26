@@ -103,6 +103,8 @@ public:
     uint16_t rest(int index) const { return rest_[(size_t)index].load(std::memory_order_relaxed); }
 
     void publishMoves(uint8_t dials) { moves_.store(dials, std::memory_order_relaxed); }
+    void publishSynthSound(int sound) { synthSound_.store(sound, std::memory_order_relaxed); }
+    int synthSound() const { return synthSound_.load(std::memory_order_relaxed); }
     uint8_t dialsWithAMove() const { return moves_.load(std::memory_order_relaxed); }
     uint8_t dialPage() const { return page_.load(std::memory_order_relaxed); }
     uint32_t gridFlags() const { return flags_.load(std::memory_order_relaxed); }
@@ -234,6 +236,7 @@ private:
     std::array<std::atomic<uint16_t>, kPortalDials> dial_{};
     std::atomic<uint8_t> page_{0};
     std::atomic<uint8_t> moves_{0};
+    std::atomic<int> synthSound_{-1};
     std::atomic<uint8_t> surface_{kPortalNoSurface};
     std::atomic<uint8_t> surfacePage_{0};
     std::array<std::array<std::atomic<uint8_t>, 16>, 2> pressed_{};

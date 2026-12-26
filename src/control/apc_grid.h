@@ -412,6 +412,9 @@ public:
     std::array<char, kSynthTextRoom> synthParameterText(int parameter) const;
     const char* synthSoundName() const;
     const char* synthFamilyName() const;
+    int synthSoundIndex() const { return m_synth ? m_synth->sound() : -1; }
+    int synthKnobDial(int layer, int knob) const { return m_synth ? m_synth->knobDial(layer, knob) : -1; }
+    const char* synthKnobName(int layer, int knob) const { return m_synth ? m_synth->knobName(layer, knob) : ""; }
     void turnSynthParameter(int parameter, float by, ParamStore& ps);
     void synthParameterToBase(int parameter);
     void turnSynthFader(SynthFader fader, uint8_t data2);
@@ -815,7 +818,7 @@ private:
     void keepLoopAsBeforeTheHold(int looper, ParamStore& ps);
     uint8_t m_lowBits = 0;
     int finePlace(uint8_t data2) const { return data2 >= 127 ? kFaderTop : ((int)data2 << 7) + m_lowBits; }
-    static float baseOfDial(SoundBank bank, int dial);
+    float baseOfDial(SoundBank bank, int dial) const;
     void dialToBase(SoundBank bank, int dial, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     void setBankDial(SoundBank bank, int dial, float v, ParamStore& ps, class Sampler* sampler, class Lv2Host* homeFx);
     uint32_t m_undoSerial[kUndoKinds] = {};

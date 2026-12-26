@@ -115,9 +115,16 @@ struct Loudness {
     double fifth = -120.0;
 };
 
+bool playsOneNote(int k) {
+    if (k < dial::kCanonicalSoundCount) return k % aloop::kSoundsInAFamily < aloop::kShelfPlacesInAKind;
+    int count = 0;
+    const std::string family = dial::sounds(count)[k].family;
+    return family == "MODAL" || family == "SQUELCH" || family == "PERC" || family == "BASS";
+}
+
 Loudness loudnessOf(SurgeSynth& s, int k) {
     s.recallSound(k);
-    if (k % aloop::kSoundsInAFamily < aloop::kShelfPlacesInAKind) s.noteOn(kHeld[0], 100);
+    if (playsOneNote(k)) s.noteOn(kHeld[0], 100);
     else for (int note : kHeld) s.noteOn(note, 100);
     Loudness l;
     for (int part = 0; part < 5; part++) {

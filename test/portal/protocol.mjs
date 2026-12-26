@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 801 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 911 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
@@ -367,7 +367,7 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(800);
+    const bytes = new Uint8Array(910);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);

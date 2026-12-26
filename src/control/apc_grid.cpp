@@ -1260,18 +1260,29 @@ void ApcGrid::storeLoopLanes(int looper, std::vector<StoredLane>& out) const {
     store(m_loopMoves.settledHost(looper), m_loopMoves.resting(), kLoopValueNames);
 }
 
-static int synthParameterOfMove(int move) { return synthpatch::kDialOfLayer[move / synthpatch::kLayerDials][move % synthpatch::kLayerDials]; }
+static int synthMoveDial(int move, int sound) {
+    return move < kFxKnobCount ? synthpatch::bankDialAt(sound, move) : synthpatch::kDialOfLayer[1][move - kFxKnobCount];
+}
+
+static std::string synthMoveName(int move, int sound) {
+    return std::string(move < kFxKnobCount ? "SYNTH " : "SHIFT ") + synthpatch::Patch::dialName(synthMoveDial(move, sound));
+}
+
+static bool synthMoveWasNamedLegacy(const std::string& name, int move) {
+    return name == synthpatch::Patch::dialName(synthpatch::kDialOfLayer[move / kLayerDials][move % kLayerDials]);
+}
 
 StoredMoves ApcGrid::storedMoves() const {
     StoredMoves moves;
     for (int lp = 0; lp < kLooperCount; lp++) storeLoopLanes(lp, moves.lanes);
     if (!m_synth) return moves;
     const SynthMoves::HostLanes synth = m_synthMoves.settledHost(0);
+    const int sound = m_synth->sound();
     const size_t ofTheLoops = moves.lanes.size();
     for (size_t move = 0; move < synth.size(); move++) {
         const SynthMoves::Lane& lane = synth[move];
         if (lane.cells.empty() || lane.clock < 0 || !m_looperHasContent[lane.clock]) continue;
-        moves.lanes.push_back(StoredLane{ lane.clock, synthpatch::Patch::dialName(synthParameterOfMove((int)move)), lane.value, lane.under, lane.cells });
+        moves.lanes.push_back(StoredLane{ lane.clock, synthMoveName((int)move, sound), lane.value, lane.under, lane.cells });
     }
     if (moves.lanes.size() == ofTheLoops) return moves;
     const synthpatch::State patch = m_synth->patchState();
@@ -1296,7 +1307,8 @@ void ApcGrid::bringSynthMoves(const StoredMoves& moves) {
         lane.value = stored.stands;
         lane.under = stored.under;
         lane.cells = stored.cells;
-        for (int move = 0; move < 2 * kFxKnobCount; move++) if (stored.name == synthpatch::Patch::dialName(synthParameterOfMove(move))) m_synthMoves.bringLane(0, move, lane, stored.looper);
+        for (int move = 0; move < 2 * kFxKnobCount; move++)
+            if (stored.name == synthMoveName(move, sound) || synthMoveWasNamedLegacy(stored.name, move)) m_synthMoves.bringLane(0, move, lane, stored.looper);
     }
 }
 
@@ -2981,14 +2993,14 @@ bool ApcGrid::keyGoesToSynth(int note, Sampler* sampler) const {
     return synthTakesKey({ m_synthEngaged, m_keysSoundAtOnce, m_synth->ready(), m_liveEngaged || m_keysMode == KeysMode::MultiKey, sampler && sampler->playsNote(note) });
 }
 
-float ApcGrid::baseOfDial(SoundBank asked, int askedDial) {
+float ApcGrid::baseOfDial(SoundBank asked, int askedDial) const {
     const auto [bank, dial] = homeOf(asked, askedDial);
     if (bank == kMixBank) return kMixTargets[dial].name ? mixBase(kMixTargets[dial].name) : -1.0f;
     switch (bank) {
         case SoundBank::Dub: return dial == 2 ? 0.5f : dial == 5 ? 1.0f : dial == kDubPitchDial ? kPitchDialCentre : dial == kFormantDial ? kFormantDialCentre : 0.0f;
         case SoundBank::DubShift: return dial == 2 ? 0.3f : 0.0f;
-        case SoundBank::Synth: return SurgeSynth::defaultDial(0, dial);
-        case SoundBank::SynthShift: return SurgeSynth::defaultDial(1, dial);
+        case SoundBank::Synth: return m_synth ? m_synth->knobBase(0, dial) : SurgeSynth::defaultDial(0, dial);
+        case SoundBank::SynthShift: return m_synth ? m_synth->knobBase(1, dial) : SurgeSynth::defaultDial(1, dial);
         case SoundBank::Build:
         case SoundBank::BuildHold:
         case SoundBank::Cloud:
@@ -3291,34 +3303,48 @@ struct SynthPlace {
     int lane() const { return soundLane(layer == 1 ? SoundBank::SynthShift : SoundBank::Synth, dial); }
 };
 
-static SynthPlace synthPlaceOf(int parameter) {
-    for (int layer = 0; layer < synthpatch::kLayers; layer++)
-        for (int dial = 0; dial < synthpatch::kLayerDials; dial++)
-            if (synthpatch::kDialOfLayer[layer][dial] == parameter) return { layer, dial };
-    return {};
+static int synthPlacesOf(int parameter, int sound, SynthPlace* places) {
+    int count = 0;
+    for (int dial = 0; dial < kFxKnobCount; dial++)
+        if (synthpatch::bankDialAt(sound, dial) == parameter) places[count++] = { 0, dial };
+    for (int dial = 0; dial < kFxKnobCount; dial++)
+        if (synthpatch::kDialOfLayer[1][dial] == parameter) places[count++] = { 1, dial };
+    return count;
 }
 
 bool ApcGrid::synthParameterHasAMove(int parameter) const {
-    const SynthPlace place = synthPlaceOf(parameter);
-    return m_synth && place.there() && moveRuns(place.lane());
+    if (!m_synth) return false;
+    SynthPlace places[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    for (int i = 0; i < count; i++) if (moveRuns(places[i].lane())) return true;
+    return false;
 }
 
 void ApcGrid::takeBackSynthMove(int parameter) {
-    const SynthPlace place = synthPlaceOf(parameter);
-    if (!place.there() || !m_synthMoves.repeats(0, synthMoveOf(place.lane()))) return;
-    m_synthMoves.flat(0, synthMoveOf(place.lane()), m_synth->dial(place.layer, place.dial), currentPressMicros());
-    if (m_synthMoves.takeUndoable()) noteUndoable(UndoKind::SynthMove);
+    if (!m_synth) return;
+    SynthPlace places[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        const SynthPlace& place = places[i];
+        if (!m_synthMoves.repeats(0, synthMoveOf(place.lane()))) continue;
+        m_synthMoves.flat(0, synthMoveOf(place.lane()), m_synth->dial(place.layer, place.dial), currentPressMicros());
+        changed = changed || m_synthMoves.takeUndoable();
+    }
+    if (changed) noteUndoable(UndoKind::SynthMove);
 }
 
 void ApcGrid::turnSynthParameter(int parameter, float by, ParamStore& ps) {
     if (!synthThere(parameter)) return;
     if (m_heldPage >= 0) m_holdWasUsed = true;
     m_synthTurnedLast = parameter;
-    const SynthPlace place = synthPlaceOf(parameter);
-    const float before = place.there() ? m_synth->dial(place.layer, place.dial) : 0.0f;
+    SynthPlace places[2 * kFxKnobCount];
+    float before[2 * kFxKnobCount];
+    const int count = synthPlacesOf(parameter, m_synth->sound(), places);
+    for (int i = 0; i < count; i++) before[i] = m_synth->dial(places[i].layer, places[i].dial);
     m_synth->setPatchDial(parameter, std::clamp(synthParameter(parameter) + by, 0.0f, 1.0f));
     m_synthSoundChanges++;
-    if (place.there()) synthDialTurned(place.lane(), before, m_synth->dial(place.layer, place.dial), ps);
+    for (int i = 0; i < count; i++) synthDialTurned(places[i].lane(), before[i], m_synth->dial(places[i].layer, places[i].dial), ps);
 }
 
 void ApcGrid::keepSynthForUndo() {

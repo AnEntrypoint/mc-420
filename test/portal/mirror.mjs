@@ -84,6 +84,8 @@ const isShortFor = (short, long) => { let from = 0; const letters = long.toUpper
 const onThePage = DIAL_PAGES.flatMap((page, at) => [dialLabels(at, false), ...(page.sequence ? [dialLabels(at, true)] : [])]);
 check('the page and the keyboard name the same dials on every page', [...(kept.length === onThePage.length && kept.every((row) => row.length === DIAL_COUNT) ? [] : [kept.length + ' rows against ' + onThePage.length]), ...kept.flatMap((row, at) => row.flatMap((short, i) => (isShortFor(short, onThePage[at]?.[i] ?? '') ? [] : ['row ' + at + ' dial ' + (i + 1) + ': ' + short + ' against ' + onThePage[at]?.[i]])))]);
 check('an unknown page of dials has no names', dialLabels(DIAL_PAGES.length, false).length || dialWordAtATouch(DIAL_PAGES.length, false, 0) ? ['a name'] : []);
+const synthDials = ['CUTOFF', 'RESONANCE', 'ATTACK', 'DECAY', 'RELEASE', 'MOTION', 'WIDTH', 'SPACE'];
+check('the synth pages show the current sound\'s dials and other pages keep their own', dialLabels(5, false, synthDials)[0] === 'CUTOFF' && dialWordAtATouch(6, false, 7, synthDials) === 'SPACE' && dialLabels(0, false, synthDials)[0] === 'Reverb' && dialLabels(5, false).length === 8 ? [] : ['synth dial names']);
 const part = (name, result, found) => ({ name, result, found }), notYet = 'not reached';
 const running = selfTestShown({ state: 'running', ask: '', parts: [part('clock', 'good', 'steady'), part('memory', 'not tested', notYet), part('link', 'not tested', notYet)] });
 const asks = (ask) => selfTestShown({ state: 'asks', ask, parts: [part('lights', 'not tested', notYet)] }).answers.map(([label]) => label).join();

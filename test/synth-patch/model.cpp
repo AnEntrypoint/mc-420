@@ -55,16 +55,68 @@ void everyValueReadsInTenCharacters() {
 
 void theOldDialsAreTheSameDials() {
     SurgeSynth s;
-    const dial::State starting = dial::Patch::baseOf(dial::Patch::kStartSound);
-    for (int l = 0; l < SurgeSynth::kLayers; l++)
-        for (int d = 0; d < SurgeSynth::kDials; d++) {
-            const int n = dial::kDialOfLayer[l][d];
-            expect(std::fabs(s.dial(l, d) - dial::Patch::toLayer(n, starting.values[n])) < 1e-6f, "the bank starts on its own explicit slot");
-            s.setDial(l, d, 0.37f);
-            expect(std::fabs(s.dial(l, d) - 0.37f) < 1e-6f, "an old dial reads back");
-            s.setPatchDial(dial::kDialOfLayer[l][d], 0.81f);
-            expect(std::fabs(s.dial(l, d) - dial::Patch::toLayer(dial::kDialOfLayer[l][d], 0.81f)) < 1e-6f, "a patch dial moves the old dial behind it");
+    const int start = dial::Patch::kStartSound;
+    const dial::State starting = dial::Patch::baseOf(start);
+    for (int d = 0; d < SurgeSynth::kDials; d++) {
+        const int n = dial::kDialOfLayer[1][d];
+        expect(s.knobDial(1, d) == n, "the second layer keeps its own dial");
+        expect(std::fabs(s.dial(1, d) - dial::Patch::toLayer(n, starting.values[n])) < 1e-6f, "the second layer starts on its own explicit slot");
+        s.setDial(1, d, 0.37f);
+        expect(std::fabs(s.dial(1, d) - 0.37f) < 1e-6f, "a second-layer dial reads back");
+        s.setPatchDial(n, 0.81f);
+        expect(std::fabs(s.dial(1, d) - dial::Patch::toLayer(n, 0.81f)) < 1e-6f, "a patch dial moves the second layer behind it");
+    }
+    for (int d = 0; d < SurgeSynth::kDials; d++) {
+        const int n = dial::bankDialAt(start, d);
+        expect(s.knobDial(0, d) == n, "a plain knob follows the sound's bank");
+        expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, starting.values[n])) < 1e-6f, "the bank starts on the sound's own value");
+        s.setDial(0, d, 0.37f);
+        expect(std::fabs(s.dial(0, d) - 0.37f) < 1e-6f, "a banked knob reads back");
+        expect(std::fabs(s.patchDial(n) - dial::Patch::fromDial(n, 0.37f)) < 1e-6f, "a banked knob turns its mapped dial");
+        s.setPatchDial(n, 0.81f);
+        expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, 0.81f)) < 1e-6f, "a patch dial moves its banked knob behind it");
+    }
+}
+
+void banksFollowTheSoundAndCatalogFits() {
+    expect(SurgeSynth::soundCount() == dial::kCanonicalSoundCount + dial::kCatalogSoundCount, "canonical and catalog sounds are all present");
+    expect(dial::kCanonicalSoundCount == 64 && dial::kCatalogSoundCount > 0, "the canonical shelf stays whole and catalog sounds are appended");
+    int count = 0;
+    const dial::Sound* const all = dial::sounds(count);
+    SurgeSynth s;
+    int catalog = 0;
+    for (int k = dial::kCanonicalSoundCount; k < count; k++) {
+        const dial::Sound& sound = all[k];
+        catalog++;
+        expect(std::string(sound.family) != "PSY" && std::string(sound.family) != "PSYDUB" && std::string(sound.family) != "ROOTS" && std::string(sound.family) != "DEEP", std::string(sound.name) + " sits in a catalog family");
+        expect(sound.bank.dial[0] != dial::kDialOfLayer[0][0] || sound.bank.dial[1] != dial::kDialOfLayer[0][1], std::string(sound.name) + " has a bank of its own");
+        std::set<int> dials;
+        for (int d = 0; d < dial::kLayerDials; d++) {
+            const int n = sound.bank.dial[d];
+            expect(n >= 0 && n < dial::kDials && dials.insert(n).second, std::string(sound.name) + " names eight distinct dials in its bank");
         }
+        s.recallSound(k);
+        expect(s.soundName() == std::string(sound.name), std::string(sound.name) + " is recalled");
+        for (int d = 0; d < dial::kLayerDials; d++) {
+            const int n = sound.bank.dial[d];
+            expect(s.knobDial(0, d) == n, std::string(sound.name) + " bank knob maps to its dial");
+            expect(std::fabs(s.dial(0, d) - dial::Patch::toDial(n, s.patchDialBase(n))) < 1e-6f, std::string(sound.name) + " starts on its sweetspot");
+        }
+        expect(s.knobDial(1, 0) == dial::kDialOfLayer[1][0] && s.knobDial(1, 7) == dial::kDialOfLayer[1][7], std::string(sound.name) + " keeps the second layer as ordinary dials");
+    }
+    expect(catalog == 27, "all catalog patches are here");
+    const int modal = [] { for (int k = 0; k < dial::kCanonicalSoundCount; k++) { int count = 0; const dial::Sound* all = dial::sounds(count); if (std::string(all[k].name) == "OFF BEAT") return k; } return -1; }();
+    s.recallSound(modal);
+    const float engine = s.patchDial(dial::Engine);
+    s.setDial(0, 1, 0.73f);
+    expect(s.patchDial(dial::Engine) == engine && std::fabs(s.patchDial(dial::Morph) - 0.73f) < 1e-5f, "OFF BEAT's second knob changes its morph and leaves its engine");
+    for (int k = dial::kCanonicalSoundCount; k < count; k++) if (std::string(all[k].name) == "MODAL PLK") {
+        s.recallSound(k);
+        const float before = s.patchDial(dial::Cutoff);
+        s.setDial(0, 0, 0.23f);
+        expect(std::fabs(s.patchDial(dial::Cutoff) - 0.23f) < 1e-5f && before != 0.23f, "MODAL PLK's first knob is its cutoff");
+        break;
+    }
 }
 
 void movesStayTogetherAndComeBack() {
@@ -93,12 +145,17 @@ void steppingGoesRound() {
     const std::string start = s.soundName();
     for (int k = 0; k < SurgeSynth::soundCount(); k++) s.stepSound(1);
     expect(start == s.soundName(), "stepping through every sound ends where it began");
+    int count = 0;
+    const dial::Sound* const all = dial::sounds(count);
+    std::set<std::string> expected;
+    for (int k = 0; k < count; k++) expected.insert(all[k].family);
     std::set<std::string> families;
-    for (int k = 0; k < 4; k++) {
+    for (int guard = 0; guard < count && families.size() < expected.size(); guard++) {
         families.insert(s.familyName());
         s.stepFamily(1);
     }
-    expect(families.size() == 4, "four families");
+    expect(families.size() == expected.size() && families == expected, "every family, catalog included, opens in turn");
+    expect(families.size() > 4, "catalog families join the shelf families");
     s.stepFamily(-1);
     const std::string family = s.familyName(), first = s.soundName();
     s.stepSound(-1);
@@ -113,6 +170,7 @@ int main() {
     everySoundFitsTheScreenAndItsRanges();
     everyValueReadsInTenCharacters();
     theOldDialsAreTheSameDials();
+    banksFollowTheSoundAndCatalogFits();
     movesStayTogetherAndComeBack();
     steppingGoesRound();
     printf("synth-patch: %d sounds, %d dials, %s\n", SurgeSynth::soundCount(), SurgeSynth::kPatchDials, failures ? "FAIL" : "PASS");

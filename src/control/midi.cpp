@@ -1107,6 +1107,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         publishShownSurface();
         publishShownHold();
         portal.publishMoves(grid.dialsWithAMove());
+        portal.publishSynthSound(grid.synthSoundIndex());
         portal.publishPage((PortalDialPage)grid.dialPage(), (grid.shiftHeld() ? kPortalShiftHeld : 0u) | (grid.undoAvailable() ? kPortalUndoAvailable : 0u), controllers);
     };
     auto serveBleRequests = [&]() {

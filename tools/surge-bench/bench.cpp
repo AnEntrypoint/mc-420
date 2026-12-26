@@ -285,11 +285,11 @@ int main(int argc, char** argv) {
                 if (r.peak > peak) peak = r.peak;
             }
             long allocs = (long)(aloop::rtarena::fallbacks() - f0);
-            s.setDial(l, d, aloop::SurgeSynth::defaultDial(l, d));
+            s.setDial(l, d, s.knobBase(l, d));
             for (int v = 0; v < voices && v < 4; v++) s.noteOff(chord[v]);
             render(s, block, blocksPerSec);
             printf("dial %s%d %-13s sweep peak %.3f finite %d allocs %ld\n", l ? "B" : "A", d + 1,
-                   aloop::SurgeSynth::dialName(l, d), peak, finite ? 1 : 0, allocs);
+                   s.knobName(l, d), peak, finite ? 1 : 0, allocs);
             if (!finite || allocs != 0) failures++;
         }
     }

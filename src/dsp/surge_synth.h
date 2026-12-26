@@ -54,6 +54,9 @@ public:
     void setTempo(float bpm) { m_bpm.store(bpm, std::memory_order_relaxed); }
 
     float dial(int layer, int dial) const;
+    int knobDial(int layer, int knob) const { return synthpatch::knobDialAt(layer, sound(), knob); }
+    const char* knobName(int layer, int knob) const { return patchDialName(knobDial(layer, knob)); }
+    float knobBase(int layer, int knob) const { const int n = knobDial(layer, knob); return synthpatch::Patch::toDial(n, m_patch.base(n)); }
     static bool hasPatchDial(int n) { return synthpatch::Patch::has(n); }
     static const char* patchDialName(int n) { return synthpatch::Patch::dialName(n); }
     float patchDial(int n) const { return m_patch.value(n); }

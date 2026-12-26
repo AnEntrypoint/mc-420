@@ -376,20 +376,34 @@ While the synth is engaged the keybed does not drive pitch-lock.
 
 The synth is Surge XT's engine (no factory patches or data) running one Twist
 oscillator (16 synthesis models), a filter, a waveshaper, an LFO and reverb and
-delay sends. Turning a knob plays the plain layer; turning it while SHIFT is held
-plays the SHIFT layer. Each layer keeps its own value, and a knob moves its value
-from where it is toward the end it is turned to, so switching layers never jumps.
+delay sends. Turning a knob plays the plain layer through the current patch's
+bank; turning it while SHIFT is held plays the SHIFT layer. Each layer keeps its
+own value, and a knob moves its value from where it is toward the end it is
+turned to, so switching layers or sounds never jumps. The same eight physical
+knobs, moves, undo, automation and stored performances follow whichever dial
+the current sound's bank puts on each knob.
 
-| Knob (CC) | Plain | With SHIFT held |
+Every sound carries its own bank of eight dials (`src/dsp/synth_patch.h`,
+`tools/shelf-bank/banks.json`), so a bass opens on its timbre, filter and drive,
+a lead on its glide and bite, a pad on its attack, release and motion, and a
+catalog patch on the controls that patch is built around. Dial names on the
+portal change with the sound. OFF BEAT keeps Engine on K1 and Cutoff, Resonance,
+Contour and Space on K5 to K8, with Morph, Shape and Decay on K2 to K4:
+
+| Knob (CC) | Plain on OFF BEAT | With SHIFT held (always these dials) |
 |---|---|---|
 | 1 (48) | Engine: 16 models (waveforms, waveshaper, 2-operator FM, formant/PD, harmonic, wavetable, chords, vowels/speech, granular cloud, filtered noise, particle noise, inharmonic string, modal resonator, analog kick, snare, hi-hat) | Filter model: vintage ladder, OB-Xd 24, diode, K35 low, band 24, K35 high, notch, comb |
-| 2 (49) | Harmonics | Filter envelope amount (centre is none) |
+| 2 (49) | Morph | Filter envelope amount (centre is none) |
 | 3 (50) | Timbre | Drive into the saturator |
-| 4 (51) | Morph | Motion rate (LFO 0.05 to 20 Hz) |
+| 4 (51) | Decay | Motion rate (LFO 0.05 to 20 Hz) |
 | 5 (54) | Cutoff | Motion depth (LFO into morph, timbre and cutoff) |
 | 6 (55) | Resonance | Aux: the model's second output mixed in |
 | 7 (57) | Contour: pluck, then keys (full sustain from about a third), then pad with slow attack and long release (amp and filter envelopes together); starts at keys | Voice: poly below half, mono legato with rising glide above |
 | 8 (53) | Space: reverb, then delay past half | Octave -2 to +2 |
+
+The SHIFT layer and the numbered dials below remain ordinary flows: any of the
+fifty dials can still be reached by its number, whatever bank the sound uses,
+and turning a patch dial moves the physical knob that currently points at it.
 
 ### Inside the sound (ADR-167)
 
@@ -419,9 +433,16 @@ them by number; notes that sound keep sounding while any of them moves.
 | 45 LENGTH | decay and release of both envelopes together | an eighth to eight times |
 | 46 CONTOUR, 47 SPACE, 48 FREE RATE | the dials that set several of these at once, and the motion's own rate | |
 
-64 sounds in four families are called up by family and by sound: the sounds that passed on the
+64 shelf sounds in four families are called up by family and by sound: the sounds that passed on the
 SMK-420, by the same numbers (`tools/shelf-bank`, ADR-192). Switching on gives OFF BEAT, the first.
-A screen shows the first ten letters of a name.
+A screen shows the first ten letters of a name. The shelf, its sound numbers and its SMK link
+numbers stay on those canonical 64.
+
+27 catalog patches from the patch catalog (`src/dsp/catalog_sounds.h`) are appended after them in
+nine more families, using the same oscillator models, filters and fifty dials. They are reached in
+the ordinary ways: the synth map's next-sound note and sound CC (113) step through every sound and
+family, and family CC (112) steps through the catalog families after the shelf families. All
+controls stay free: a catalog patch is only a starting point with its sweetspot values and bank.
 
 | Family | Sounds |
 |---|---|
@@ -429,6 +450,15 @@ A screen shows the first ten letters of a name.
 | PSYDUB, 41 to 56 | ROUND SINGER, DEEP REST, LOW TIDE, FALLING, SCOOPED, DUB REED, DELAY WHIP, CHIRP, DUB ORGAN, CLAV COMP, ORGAN BUBBLE, SKANK, DEEP BANK, STEPPING, DUB VEIL, ORGAN BED |
 | ROOTS, 57 to 72 | ROUND, PLUMB, HOLLOW, SLIDER, SIREN, REED, CELLS, PLUCK, CHOP, BUBBLE, DEAD STOP, THROWN, LAST CHORD, WEATHER, HAZE, EDGE |
 | DEEP, 73 to 88 | SINGING, GROUND, TWO FLOORS, SKIN NOTE, FAR HORN, OCTAVES, VOICE, TINE, WORN KEYS, SHORT PAIR, WIDE STAB, SOFT PLUCK, STRINGS, LOW ORGAN, DUST, SLOW BUILD |
+| MODAL, no SMK number | MODAL PLK, COMB PLUCK, FROZEN RES |
+| SPECTRAL, no SMK number | HYBRID PAD, ACID GLTCH, ARP SLICE |
+| GRAIN, no SMK number | HERTZ GRAN, CLOUD GRAN, VOCAL CHOP, STAGGR PAD, VOX GLITCH |
+| SQUELCH, no SMK number | RUBBERY SQ, BASS SQLCH, CRUSH FORM, ACID PLUCK |
+| PERC, no SMK number | LOOP PERC, 3LANE KICK |
+| STABS, no SMK number | DARK CHORD |
+| LEADS, no SMK number | FM STACK, SLIDE LEAD, SYNC LEAD, UNISON LED |
+| ATMOS, no SMK number | GATED LEAD, FM DREAM, CPLX LEAD |
+| BASS, no SMK number | PSY BASS, SH101 BASS |
 
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
 while SHIFT is held, records into loops like the instrument inputs, and goes

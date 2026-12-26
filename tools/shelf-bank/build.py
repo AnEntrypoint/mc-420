@@ -142,6 +142,7 @@ def main(checkout, out):
     shipped = json.loads((REPO / 'web' / 'shelf.json').read_text())
     levels = json.loads((REPO / 'tools' / 'shelf-bank' / 'levels.json').read_text())
     fits = json.loads((REPO / 'tools' / 'shelf-bank' / 'fits.json').read_text())
+    banks = json.loads((REPO / 'tools' / 'shelf-bank' / 'banks.json').read_text())
     modules = {name: family_module(checkout, name) for name in FAMILIES}
     passed = {entry['number']: entry for entry in listed['sounds'] if entry['state'] == 'passed'}
     canonical = {entry['number'] for entry in shipped['sounds']}
@@ -172,7 +173,10 @@ def main(checkout, out):
         twice = len(placed) - len({dial for dial, _ in placed})
         if strange or twice or len(placed) > room:
             sys.exit('shelf bank: %s places unknown dials %s, %d twice, %d where %d fit' % (name, strange, twice, len(placed), room))
-        rows.append('    {"%s", "%s", {%s}, %d}' % (family, name, ', '.join('{%s, %.6ff}' % each for each in placed), len(placed)))
+        bank = banks.get(name, ['Engine', 'Harmonics', 'Shape', 'Morph', 'Cutoff', 'Resonance', 'Contour', 'Space'])
+        if len(bank) != 8 or len(set(bank)) != 8 or any(dial not in known for dial in bank):
+            sys.exit('shelf bank: %s has no bank of eight known distinct dials' % name)
+        rows.append('    {"%s", "%s", {%s}, %d, Bank{%s}}' % (family, name, ', '.join('{%s, %.6ff}' % each for each in placed), len(placed), ', '.join(bank)))
     text = '#ifndef ALOOP_SHELF_SOUNDS_H\n#define ALOOP_SHELF_SOUNDS_H\n\n#include "synth_patch.h"\n\nnamespace aloop {\nnamespace synthpatch {\n\ninline constexpr Sound kShelfSounds[%d] = {\n%s\n};\n\n}\n}\n#endif\n' % (SLOTS, ',\n'.join(rows))
     pathlib.Path(out).write_text(text)
     print('shelf bank: %d slots, %d canonical sounds, not measured yet: %s' % (SLOTS, len(canonical), ', '.join(unmeasured) or 'none'))

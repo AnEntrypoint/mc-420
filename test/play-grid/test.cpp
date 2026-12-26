@@ -2510,6 +2510,13 @@ void theSynthOpensFromTheMap() {
         check(std::fabs(synth.patchDial(synthpatch::Cutoff) - base) < 1e-4f, "the sound as it came");
         d.arrives(kControlChange, kRawSynthChannel, kSynthFamilyCc, kDialTurnCentre + 1);
         check(sound != d.grid->synthSoundName(), "the family steps");
+        for (int k = 0; k < 3; k++) d.arrives(kControlChange, kRawSynthChannel, kSynthFamilyCc, kDialTurnCentre + 1);
+        const int modal = d.grid->synthSoundIndex();
+        check(std::string(d.grid->synthFamilyName()) == "MODAL" && modal >= synthpatch::kCanonicalSoundCount && std::string(d.grid->synthSoundName()) == "MODAL PLK"
+              && std::string(d.grid->synthKnobName(0, 0)) == "CUTOFF",
+              "family stepping reaches the catalog patches and their own bank");
+        d.arrives(kControlChange, kRawSynthChannel, kSynthSoundCc, kDialTurnCentre + 1);
+        check(d.grid->synthSoundIndex() != modal && std::string(d.grid->synthSoundName()) == "COMB PLUCK", "sound stepping turns inside a catalog family");
         d.grid->firstMovesAreOnlyPlaces(2);
         d.grid->fadersAreOf(2);
         const float level = synth.patchDial(synthpatch::Level);
