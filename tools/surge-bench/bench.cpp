@@ -54,6 +54,7 @@ constexpr int kDearestEngine = 12;
 
 [[gnu::noinline, gnu::noclone]] void chooseEngine(aloop::SurgeSynth& s, int engine) {
     s.setPatchDial(aloop::synthpatch::Engine, ((float)engine + 0.5f) / (float)aloop::SurgeSynth::kEngines);
+    __asm__ volatile("" ::: "memory");
 }
 
 static void turnEveryPartUp(aloop::SurgeSynth& s) {
