@@ -415,6 +415,40 @@ def card_pull():
     did('settled')
 
 
+def controller_pull():
+    what = rng.choice(['nothing', 'pad', 'drum', 'shift', 'key', 'pedal', 'clear'])
+    if what == 'pad':
+        send(0x90, PADS[rng.randrange(20)], 127)
+    elif what == 'drum':
+        send(0x90, DRUM_HOLD, 127)
+    elif what == 'shift':
+        send(0x90, SHIFT, 127)
+    elif what == 'key':
+        send(0x91, 48 + rng.randrange(25), 100)
+    elif what == 'pedal':
+        send(0xB0, 64, 127)
+    elif what == 'clear':
+        send(0x90, 0x5B, 127)
+    clock.sleep(rng.uniform(0.01, 0.6))
+    here = out + '/asound'
+    with open(here + '/cards') as f:
+        cards = f.read()
+    lines = cards.splitlines(True)
+    at = next(i for i, line in enumerate(lines) if line.startswith(' 1 '))
+    open(here + '/apc.off', 'w').close()
+    os.rename(here + '/card1', out + '/card1.away')
+    with open(here + '/cards', 'w') as f:
+        f.write(''.join(lines[:at] + lines[at + 2:]))
+    did('controller_out', held=what)
+    clock.sleep(rng.uniform(0.3, 4.0))
+    os.unlink(here + '/apc.off')
+    os.rename(out + '/card1.away', here + '/card1')
+    with open(here + '/cards', 'w') as f:
+        f.write(cards)
+    did('controller_back')
+    clock.sleep(11.0)
+
+
 SHIFT = 0x62
 SYNTH_BUTTON = 69
 LONGEST_LOOP_S = 2879756 / 48000.0
@@ -448,6 +482,8 @@ end = clock.now() + seconds
 moves = [(overdub, 22), (mute, 18), (knobs, 14), (keys, 12), (shuffle_brushed, 5), (punch, 6), (bank, 4), (repeat, 4), (erase, 8), (resample, 3)]
 if os.environ.get('KO_PUNCH_AROUND_STOP') == '1':
     moves.append((punch_around_stop, 40))
+if os.environ.get('KO_CONTROLLER_PULL') == '1':
+    moves.append((controller_pull, 6))
 if os.environ.get('KO_PLAY') == '1' and seconds:
     record_pattern()
     moves.append((arp, 14))
