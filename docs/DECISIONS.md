@@ -2959,3 +2959,31 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 **What it does not say.** A smaller distance is no pass. Nobody has heard the fitted sounds on the MC-420; the A/B clips of a `patch-fit` run are for that.
 
 **Evidence.** Run 51771460609, twelve minutes a sound: 43 of 64 passed the bar. TICK and BLOB were left out because LEVEL could not bring their fits to -16 dBFS. The other 41 went from a median 8.5 dB to 5.3 dB on unseen notes. All 64 stand within 0.5 dB of -16 dBFS; `test/synth-patch` and `test/shelf-bank` pass.
+
+## Pre-registration: the pitch-lock cap at 1500 Hz, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- Scope: the shipped pitch-lock path only (`src/dsp/pre_stage.h`, the shipped tracker `snacPeriodTracker.h`). The reference tracker `pitchtracker_ac` and its candidates are not touched.
+- Evidence before this text (base only, no candidate render): `pre_stage.h` publishes `min(anchor, 1500)` as the detected pitch, a cap that mirrored the range of the reference tracker. The shipped tracker reads up to sampleRate/16 (3000 Hz): on sines, 8-partial tones, 30 c vibrato and noisy sines from 1046 to 2960 Hz its `pitch-tracker-bench` trace is within 5 c, and on the normalised corpus it reads crotale_high_C7 2129 Hz, flute_high_C7 2148 Hz, glockenspiel_high_C7 2117 Hz, piano_high_C7 2113 Hz and violin_high_sulE 2233 Hz, all of which the lock cuts to 1500. No corpus file below that register ever reaches 1500 Hz. With the cap, a 2093 Hz input locked to note 84 plays 1459.7 Hz (+576 c), 2637 Hz plays +976 c and 1760 Hz +276 c.
+- Candidate: the published pitch is the guard's anchor, with no 1500 Hz cap. The tracker's own range stays the only bound. No block, buffer or latency changes.
+- Judge: `tools/pitch-lock-range/judge.py` sha256 989ce98b1d318a1df8a58770d76f6cdf58f182be9c5c5b27f50367dd581abfe4 with renderer `tools/pitch-lock-range/render.cpp` sha256 1aad861eb892ba57def8224b095df8c23d21bb0d5db61f9d1b5207f6c2752211: both builds of `PreStage` hold one key with the lock engaged. Self-test with the base in both places: REJECTED on S1 and R2, which is the defect.
+- Rules, fixed before any candidate render. Error is the median over 8192-sample windows after 1 s of the strongest output partial within 900 c of the held note.
+  - S1: for sine, 8-partial, vibrato and noisy tones at 1568, 1760, 2093, 2349, 2637 and 2960 Hz, held 12 and 5 semitones below the input's note: the candidate within 20 c.
+  - R1: every corpus file whose published pitch never reaches 1500 Hz in base, and 8-partial tones at 440, 1046.5 and 1318.5 Hz, held at note 60: output bit-identical.
+  - R2: on crotale_high_C7, flute_high_C7, glockenspiel_high_C7, piano_high_C7 and violin_high_sulE_C7E7 held at note 84, over the windows base had capped: the candidate within 50 c and no further from the note than base.
+  - R3: off-harmonic energy of every S1 output no more than 3 dB above base's, or under -30 dB.
+  - Report only: flute_trill_high_C7, xylophone_run_C7B7, xylophone_roll_AM_C6B6.
+- Verdict: ADMIT when S1, R1, R2 and R3 pass; otherwise REJECTED with the failing rules, and the cap stays.
+
+## Pre-registration: the guard's octave confirmation, 24 blocks instead of 32, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- Scope: `PitchLockGuard::Params::octaveHardConfirmBlocks` only, the blocks a jump near an exact octave (or a fresh onset an octave from the last anchor) must hold before the lock follows it.
+- Evidence before this text, on the standard `pitch-tracker-bench` set only: with 32 the guarded note-change lock reads p90 94.4 ms and 0.047 wrong-octave on the synthetic leaps; 28, 24 and 20 read 89.1/0.043, 83.7/0.039 and 78.4/0.035, all with 0 octave glitches; 16 gives 1 glitch. 24 is the value one step above the last clean one. The other knobs of the guard did not improve without glitches.
+- Candidate: 24. The standard set chose it, so the judgement is on material that set does not contain.
+- Judge: `tools/pitch-guard/heldout.py` sha256 db7438d2978111cd1989b2ced089fcf0f4fa3adf3b4295990c4bdd1b1922f154 (runs the committed bench with `GUARD_HARD=24` against the default): the corpus at rms 0.02 and 0.3 and at rms 0.1 with white noise at about 30 and 15 dB under it, and 20 new note sequences with octave leaps (four seeds each of plain, weak-fundamental, bright, noisy and tremolo tones). Self-test with 32 in both places: REJECTED on K4 only.
+- Rules, fixed before any candidate run:
+  - K1: on every corpus set, no more octave glitches (an octave-type excursion returning within 300 ms) than 32.
+  - K2: on every corpus set, each reliable-peak file keeps its voicing, its octave-error fraction within 0.005 and its median within 8.6 c.
+  - K3: on every sequence, never-locked notes, wrong-octave fraction and p90 lock time no worse.
+  - K4: p90 lock time lower and wrong-octave fraction lower on at least half of the sequences.
+  - K5: `pitch-tracker-bench` passes its gate with 24 in the header.
+- Verdict: ADMIT when K1 to K5 pass; otherwise REJECTED with the failing rules, and 32 stays.
