@@ -1204,12 +1204,12 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     int64_t lastFlashNextMicros = -1;
     std::vector<struct pollfd> pfds;
     size_t basePollCount = 0;
-    size_t listenSlot = 0, connSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
+    size_t listenSlot = 0, connSlot = 0, newcomerSlot = 0, remoteSlot = 0, watchSlot = 0, sequencerSlot = 0;
     const int sequencerWakeFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (audio && audio->sequencer() && sequencerWakeFd >= 0) audio->sequencer()->attachFollowerWake(sequencerWakeFd);
     bool anySoftwareLedSurface = false;
     auto rebuildPollSet = [&]() {
-        size_t total = 5;
+        size_t total = 6;
         anySoftwareLedSurface = false;
         for (auto& s : surfaces) {
             total += (size_t)s->nfds;
@@ -1227,6 +1227,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         remoteSlot = at + 2;
         watchSlot = at + 3;
         sequencerSlot = at + 4;
+        newcomerSlot = at + 5;
         pfds[listenSlot] = pollfd{injected.listener(), POLLIN, 0};
         pfds[remoteSlot] = pollfd{remoteMidiQueue().wakeFd(), POLLIN, 0};
         pfds[watchSlot] = pollfd{fileWatch.fd(), POLLIN, 0};
@@ -1319,6 +1320,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const size_t bleSlots = pfds.size() - basePollCount;
         labKeyboard.appendPollFds(pfds);
         pfds[connSlot] = pollfd{injected.client(), POLLIN, 0};
+        pfds[newcomerSlot] = pollfd{injected.newcomer(), POLLIN, 0};
         const timespec wait{ (time_t)(waitUs / 1000000), (long)(waitUs % 1000000) * 1000 };
         const int pr = ppoll(pfds.data(), (nfds_t)pfds.size(), &wait, nullptr);
         const int64_t serviceStartUs = monotonicMicros();
@@ -1350,7 +1352,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
         }
         if (pr > 0) {
-            injected.service(pfds[listenSlot].revents, pfds[connSlot].revents, [] { return remoteToken().current(); },
+            injected.service(pfds[listenSlot].revents, pfds[connSlot].revents, pfds[newcomerSlot].revents, [] { return remoteToken().current(); },
                 [&] {
                     injectParser = MidiParser{};
                     injectSource = openForPlayersWithoutACable();

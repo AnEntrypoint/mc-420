@@ -179,6 +179,7 @@ class BenchRun {
     if (noisy && plan.kind !== 'read') return { state: 'NOT_MEASURED', why: noisy, rows: [] };
     const before = stateOf(await this.firstStatus());
     const step = new Step(this, plan);
+    fs.mkdirSync(step.out, { recursive: true });
     this.current = step;
     const limitMs = plan.limit(this.cfg) * 60000 * this.cfg.limitScale;
     const limit = setTimeout(() => step.end(new NotMeasured('took longer than its limit of ' + plan.limit(this.cfg) + ' min')), limitMs);

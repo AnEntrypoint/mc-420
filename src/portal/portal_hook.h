@@ -141,7 +141,9 @@ private:
         PortalSurface& surface = portalSurface();
         switch ((PortalOp)bytes[0]) {
             case PortalOp::Frame: {
+                const bool unwatched = !surface.watched();
                 surface.watch(size > 1 && bytes[1]);
+                if (unwatched) wakeSurface();
                 const PortalFrame f = frame();
                 std::memcpy(reply_, &f, sizeof f);
                 size_t at = sizeof f + 1, count = 0;
@@ -359,6 +361,7 @@ private:
         f.flags |= s.gridFlags();
         f.dialPage = s.dialPage();
         f.dialsWithAMove = s.dialsWithAMove();
+        if (s.controllersCounted()) f.flags |= kPortalControllersCounted;
         f.controllers = s.controllers();
         f.surface = s.surface();
         f.surfacePage = s.surfacePage();
