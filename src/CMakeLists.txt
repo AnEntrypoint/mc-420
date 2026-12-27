@@ -50,6 +50,7 @@ set(DSP_SOURCES
   dsp/coded_kits.cpp
   host/lv2_host.cpp
   link/link_bridge.cpp
+  link/grid_share.cpp
   control/telemetry.cpp
   control/midi.cpp
   control/apc_grid.cpp
