@@ -3012,7 +3012,7 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 
 ## Verdict v3: the pitch-lock cap, 2026-12-27 (row defect-lock-above-1500hz-clamp)
 
-- v3 (run once on 31643630): REJECTED on S1, as registered. 69 of 75 outputs were within 13 c. The six that failed are the bright 8-partial tones at 2600 and 2900 Hz (+111 to +714 c), and in all of them the tracker publishes 1299.5 or 1450.7 Hz, half the pitch, which is under the cap: base and candidate render them identically. The cap stays, and no further measure is registered for that candidate.
+- v3 (run once on 31643630): REJECTED on S1, as registered. 69 of 75 outputs were within their bounds (68 of them within 13 c, one vibrato tone at -23.2 c of its 39 c). The six that failed are the bright 8-partial tones at 2600 and 2900 Hz (+111 to +714 c), and in all of them the tracker publishes 1299.5 or 1450.7 Hz, half the pitch, which is under the cap: base and candidate render them identically. The cap stays, and no further measure is registered for that candidate.
 - Found by it: the shipped tracker reads harmonically rich high notes an octave low (1.4 to 2.8 kHz), below the cap as well as above it. Cause, traced on a 1740 Hz tone: the tracker's first pick is the true period, 27.6 samples, and the demote test then compares the three-point parabola at that lag, which misses the top of so sharp a peak (0.97 for 0.99), against twice the lag, which falls on a whole sample.
 
 ## Pre-registration: the short-lag peak in the demote test, 2026-12-27 (row defect-transient-onset-and-gross-errors)
