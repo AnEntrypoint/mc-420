@@ -4,7 +4,7 @@
 
 | rank | id | status | dependency | offline | subject |
 | --- | --- | --- | --- | --- | --- |
-| 2 | netboot-windows-poller-ignores-pin | pending, offline pin check green at a3ddaa7a (check-netboot-pin.cjs 9/9) | serve-netboot-win.js | yes | serve-netboot-win.js polls newest green main, not the pin |
+| 2 | netboot-windows-poller-ignores-pin | pending, Windows host witness only: offline green at acde0f68 (check-poller-record.cjs 7/7, check-pinned-decision.cjs 4/4, check-netboot-pin.cjs 12/12; an unpinned poller no longer reads its own record as a pin) | Windows netboot host | no | serve-netboot-win.js polls newest green main, not the pin |
 | 4 | pitch-reference-comb-submultiple-floor-disagree | pending, offline floor-rule green at a3ddaa7a (check-floor-rule.mjs 4/4) | offline corpus tools | yes | comb.mjs certifies vocal 114.18 Hz while submultiple.mjs finds no clearing line in 100-150 Hz |
 | 5 | gate-level-normalisation | pending | offline render, owner pre-registration | partial | Normalise gate inputs to a fixed rms so the energy floor stops deciding which files are scoreable |
 | 6 | gate-silence-23-of-37 | REJECTED E1 2026-12-21 (pre-registered 5d2b6a44, CI 50866016823): the corpus gain leaves 20 of 34 corpus files gate-silent and silent in the render (E0, V0 pass); on the normalised gate only balloon_pop_transient is silent (V1 pass), but it has no gate-ready sample after 1.0 s even at rms 0.1 (E1 fail); crotale_high_C7 and vocal_melody_twinkle_CC0 are the ready-but-unvoiced files at the corpus gain | new pre-registration for balloon_pop_transient | yes | 23 of 37 gate inputs publish no voiced settled block: check the gain convention |
