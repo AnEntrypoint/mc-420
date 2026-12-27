@@ -84,6 +84,7 @@ Verdict performed(const Session& session, Fault fault) {
     }
     Verdict verdict = judge.found().value_or(Verdict{});
     verdict.sum = judge.sum();
+    verdict.loopsMade = judge.loopsMade();
     return verdict;
 }
 
@@ -97,7 +98,7 @@ Verdict apart(const Session& session, Fault fault) {
         ::alarm(runMayTakeSeconds);
         if (!std::getenv("SHOW_WHAT_ALOOP_SAYS") && !std::freopen("/dev/null", "w", stderr)) std::_Exit(3);
         const Verdict v = performed(session, fault);
-        const std::string said = std::to_string((int)v.rule) + ' ' + std::to_string(v.atMicros) + ' ' + std::to_string(v.sum) + ' ' + v.what;
+        const std::string said = std::to_string((int)v.rule) + ' ' + std::to_string(v.atMicros) + ' ' + std::to_string(v.sum) + ' ' + std::to_string(v.loopsMade) + ' ' + v.what;
         const ssize_t told = ::write(ends[1], said.data(), said.size());
         std::_Exit(told == (ssize_t)said.size() ? 0 : 3);
     }
@@ -113,7 +114,7 @@ Verdict apart(const Session& session, Fault fault) {
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) { v.rule = Rule::Crash; v.what = "it broke off with status " + std::to_string(status); return v; }
     std::istringstream words(said);
     int rule = 0;
-    words >> rule >> v.atMicros >> v.sum;
+    words >> rule >> v.atMicros >> v.sum >> v.loopsMade;
     words.ignore();
     std::getline(words, v.what);
     v.rule = (Rule)rule;
@@ -125,7 +126,7 @@ Verdict judged(const Session& session, Fault fault = Fault::None) {
     if (first.rule != Rule::None) return first;
     const Verdict again = apart(session, fault);
     if (again.sum == first.sum) return first;
-    return { Rule::SameAgain, 0, "the same presses gave another sound", 0 };
+    return { Rule::SameAgain, 0, "the same presses gave another sound", 0, 0 };
 }
 
 Session withoutLooseEnds(const Session& s) {
@@ -238,9 +239,11 @@ int searches(uint32_t firstSeed, int minutes, int seconds) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
     std::set<Rule> known;
     int runs = 0, finds = 0;
+    long loops = 0;
     for (uint32_t seed = firstSeed; std::chrono::steady_clock::now() < until; seed++, runs++) {
         const Session session = Musician(seed, seconds).plays();
         const Verdict v = judged(session);
+        loops += v.loopsMade;
         if (v.rule == Rule::None) continue;
         finds++;
         std::printf("FIND seed %u %s at %.3f s: %s\n", seed, kRuleNames[(int)v.rule], (double)v.atMicros / 1e6, v.what.c_str());
@@ -251,8 +254,8 @@ int searches(uint32_t firstSeed, int minutes, int seconds) {
         std::printf("SHORTEST %s, %zu of %zu messages: %s at %.3f s\n%s", name.c_str(), least.size(), session.size(), still.what.c_str(), (double)still.atMicros / 1e6, written(least).c_str());
         keep(name, least);
     }
-    std::printf("random player: %d sets of %d s, %.1f hours played, %d finds\n", runs, seconds, (double)runs * seconds / 3600.0, finds);
-    return finds ? 1 : 0;
+    std::printf("random player: %d sets of %d s, %.1f hours played, %ld loops made, %d finds\n", runs, seconds, (double)runs * seconds / 3600.0, loops, finds);
+    return finds || loops < runs ? 1 : 0;
 }
 
 int replays(const std::string& folder) {
@@ -265,7 +268,7 @@ int replays(const std::string& folder) {
     for (const std::string& name : cases) {
         Session s;
         const bool read = readSession(folder + "/" + name, s) && !s.empty();
-        const Verdict v = read ? judged(s) : Verdict{ Rule::Crash, 0, "the case cannot be read", 0 };
+        const Verdict v = read ? judged(s) : Verdict{ Rule::Crash, 0, "the case cannot be read", 0, 0 };
         std::printf("%s %s %s %s\n", v.rule == Rule::None ? "PASS" : "FAIL", name.c_str(), kRuleNames[(int)v.rule], v.what.c_str());
         wrong += v.rule != Rule::None;
     }
@@ -283,6 +286,8 @@ int proves() {
     const Verdict clean = judged(s);
     std::printf("%s without a planted fault nothing is found %s %s\n", clean.rule == Rule::None ? "PASS" : "FAIL", kRuleNames[(int)clean.rule], clean.what.c_str());
     wrong += clean.rule != Rule::None;
+    std::printf("%s the set makes its loops: %d\n", clean.loopsMade >= 2 ? "PASS" : "FAIL", clean.loopsMade);
+    wrong += clean.loopsMade < 2;
     for (const auto& [fault, rule] : kPlanted) {
         runMayTakeSeconds = fault == Fault::Hang ? 5 : 240;
         const Verdict v = judged(fault == Fault::TakeRunsOn ? aTakeLeftRunning() : s, fault);

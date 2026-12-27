@@ -25,6 +25,7 @@ export function placesAstray(plants, textOf) {
 export const shareOf = (plants, share) => { const [mine, all] = share.split('/').map(Number), checks = [...new Set(plants.map((p) => p.check))]; return plants.filter((p) => checks.indexOf(p.check) % all === mine - 1); };
 export function verdictOf(plant, made, played) {
   if (!made.ok) return { caught: false, why: 'the broken code does not build', said: made.text.slice(-3000) };
+  if (/\*\*\*Skipped/.test(played.text)) return { caught: false, why: 'the check was skipped' };
   if (played.ok) return { caught: false, why: 'the check stays green' };
   const ending = /\*\*\*(Timeout|Exception[^\n]*|Not Run|Skipped)/.exec(played.text)?.[1];
   if (ending && !plant.endsBy) return { caught: false, why: 'it ended by ' + ending + ', not by its own words', said: played.text.slice(-3000) };

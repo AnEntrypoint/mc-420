@@ -491,6 +491,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     std::vector<std::unique_ptr<Surface>> surfaces;
     const auto edgesOnHeap = std::make_unique<InputEdges>();
     InputEdges& edges = *edgesOnHeap;
+    const auto frameNow = [] { return flightFrame().load(std::memory_order_relaxed); };
+    pressesInFlight().open(flightPath("presses"), FlightRing::kPressesKept, (uint32_t)activeSampleRate());
+    pressesInFlight().note(flightRecord(frameNow(), FlightKind::Began, 0));
+    const auto noteHandled = [&](FlightKind cause, int64_t rawMicros) { pressesInFlight().note(handledRecord(frameNow(), cause, rawMicros)); };
+    const auto noteOpened = [&](int opened, FlightDoor door, int firstMomentKey, bool onlyPlaces) { pressesInFlight().note(sourceRecord(frameNow(), FlightKind::SourceOpens, opened, door, firstMomentKey, onlyPlaces)); };
     std::vector<int> closedSources;
     const bool autoDevice = !device || !strcmp(device, "auto");
     bool idleLogged = false;
@@ -557,6 +562,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         s->guard->finishesRecordings([&finishesARecording, logic = s->logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
         grid.firstMovesAreOnlyPlaces(s->source);
         grid.momentKeysOf(s->source, momentKeysOn(profile));
+        noteOpened(s->source, FlightDoor::Cable, momentKeysOn(profile), true);
         s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
@@ -720,8 +726,16 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         showHandTurn(dialTurnedBy(msg));
     };
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
+        pressesInFlight().note(touchRecord(frameNow(), source, msg, lane, monotonicRawMicros() - currentPressMicros(), grid.followsTheMap()));
         grid.fadersAreOf(source);
         deliverInput(edges, grid, source, msg, lane, nowMs(), dispatch);
+        noteHandled(FlightKind::Touch, currentPressMicros());
+    };
+    auto letHoldsRunOut = [&](unsigned atMs, const AudioThread::Telemetry& t) {
+        const uint64_t before = pressesInFlight().written();
+        const int64_t begun = monotonicRawMicros();
+        grid.pollHolds(atMs, gridTelemetryOf(t), ps, link, audio);
+        if (pressesInFlight().written() != before) noteHandled(FlightKind::HoldRanOut, begun);
     };
     const ControllerProfile* lastPlayedOn = nullptr;
     auto publishShownSurface = [&]() {
@@ -826,7 +840,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (logic.mayLoseReleases()) {
                 deliberateClear.forget(source);
                 if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
+                pressesInFlight().note(sourceRecord(frameNow(), FlightKind::AllLetGo, source));
                 edges.letGo(source, dispatch);
+                noteHandled(FlightKind::AllLetGo, currentPressMicros());
                 shiftTap.forget();
             } else if (!logic.profile().playsItsOwnSequence) {
                 if (logic.holdsAnythingOn(received.channel)) grid.abandonGestures(nowMs());
@@ -837,9 +853,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     };
     auto releaseSource = [&](int source) {
         currentPressMicros() = monotonicRawMicros();
+        pressesInFlight().note(sourceRecord(frameNow(), FlightKind::SourceCloses, source));
         deliberateClear.forget(source);
         if (edges.holdsAnything(source)) grid.abandonGestures(nowMs());
         edges.close(source, dispatch);
+        noteHandled(FlightKind::SourceCloses, currentPressMicros());
     };
     auto asInjected = [&](auto&& deliverThem) {
         const uint64_t before = g_midiEvents.load(std::memory_order_relaxed);
@@ -874,6 +892,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         fprintf(stderr, "[midi] a keyboard with the MC-420 link: its own layout replaces %s\n", surface.profile->name);
         releaseSource(surface.source);
         surface.source = edges.open();
+        noteOpened(surface.source, FlightDoor::Cable, kNoKeys, true);
         grid.firstMovesAreOnlyPlaces(surface.source);
         grid.momentKeysOf(surface.source, kNoKeys);
         surface.profile = &linkedKeyboardProfile();
@@ -993,6 +1012,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b.source = edges.open();
             grid.firstMovesAreOnlyPlaces(b.source);
             grid.momentKeysOf(b.source, momentKeysOn(*b.profile));
+            noteOpened(b.source, FlightDoor::Radio, momentKeysOn(*b.profile), true);
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
         },
@@ -1029,6 +1049,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         const int source = edges.open();
         grid.forgetFaderPlaces(source);
         grid.momentKeysOf(source, ApcGrid::kFirstDrumKey);
+        noteOpened(source, FlightDoor::NoCable, ApcGrid::kFirstDrumKey, false);
         return source;
     };
     int remoteSource = openForPlayersWithoutACable();
@@ -1041,7 +1062,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
                 releaseSource(portalSource);
                 portalSource = openForPlayersWithoutACable();
             } else if (c.kind == PortalControl::Kind::Dial) {
+                pressesInFlight().note(dialRecord(frameNow(), c.bytes[0], c.dial));
                 grid.setDial(c.bytes[0], (float)c.dial / 65535.0f, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
+                noteHandled(FlightKind::PortalSays, currentPressMicros());
                 showHandTurn(c.bytes[0]);
                 fullRefreshOwed = true;
             } else {
@@ -1276,8 +1299,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (grid.msUntilNextDeadline(n) == 0 || leds.msUntilClipFlashEnds(n) == 0) fullRefreshOwed = true;
         }
         if (pr > 0 && housekeeping) {
-            const AudioThread::Telemetry beforeInput = telemetryOf(audio);
-            grid.pollHolds(nowMs(), gridTelemetryOf(beforeInput), ps, link, audio);
+            letHoldsRunOut(nowMs(), telemetryOf(audio));
         }
         if (pr > 0 && (pfds[watchSlot].revents & POLLIN)) {
             const ControlFileChanges changed = fileWatch.drain();
@@ -1410,7 +1432,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             unsigned now = nowMs();
             lastHousekeepingMs = now;
             const AudioThread::Telemetry t = telemetryOf(audio);
-            grid.pollHolds(now, gridTelemetryOf(t), ps, link, audio);
+            letHoldsRunOut(now, t);
             leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.save : SaveStatus{}, samplerPrepped(audio), samplerDrumsLoaded(audio));
             if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
             else fullRefreshOwed = false;

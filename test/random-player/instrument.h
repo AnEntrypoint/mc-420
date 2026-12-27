@@ -28,13 +28,14 @@ inline aloop::Sampler* sampler = nullptr;
 inline aloop::SurgeSynth* synth = nullptr;
 inline std::map<std::string, float> engineCells;
 inline int saves = 0;
+inline aloop::AudioThread::Telemetry heard;
 }
 
 namespace aloop {
 int activeSampleRate() { return 48000; }
 PerformanceStore* AudioThread::performances() { return nullptr; }
 int AudioThread::blockSizeSamples() const { return 64; }
-AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return {}; }
+AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { return on_stage::heard; }
 Sampler* AudioThread::sampler() const { return on_stage::sampler; }
 SurgeSynth* AudioThread::synth() const { return on_stage::synth; }
 Lv2Host* AudioThread::homeFx() const { return nullptr; }
@@ -114,7 +115,10 @@ public:
     int64_t micros() const { return kPowerOnMicros + (int64_t)((double)block * kBlockMicros); }
     unsigned ms() const { return (unsigned)(micros() / 1000); }
     double place(int looper) const { return engine->readPosition(looper); }
-    double length(int looper) const { return *m_told[(size_t)looper].length; }
+    double length(int looper) const {
+        engine->describeTake(looper, 0.0, m_described);
+        return m_described.wlen;
+    }
 
     void touch(const MidiMsg& m) {
         currentPressMicros() = micros();
@@ -167,6 +171,9 @@ public:
         sampler->captureBlock(microphone.data(), kFrames);
         sampler->renderInto(out.data(), kFrames, voices->notes(), voices->noteCount());
         for (int lp = 0; lp < kLooperCount; lp++) {
+            on_stage::heard.looperWriteIdx[lp] = *m_told[(size_t)lp].written;
+            on_stage::heard.looperStateFlags[lp] = *m_told[(size_t)lp].flags;
+            on_stage::heard.looperWrapLen[lp] = *m_told[(size_t)lp].length;
             m_written[(size_t)lp] = *m_told[(size_t)lp].written;
             m_flags[(size_t)lp] = *m_told[(size_t)lp].flags;
             m_lengths[(size_t)lp] = *m_told[(size_t)lp].length;
@@ -188,6 +195,7 @@ private:
     std::array<std::array<float*, 4>, kLooperCount> m_once{};
     std::array<std::array<std::pair<float*, int>, 3>, kLooperCount> m_followed{};
     std::array<Told, kLooperCount> m_told{};
+    mutable LoopEngine::StoredTake m_described;
     int m_box = 0;
     std::map<std::string, std::array<float*, kLooperCount>> m_zones;
     std::array<float, kLooperCount> m_written{}, m_flags{}, m_lengths{}, m_places{};

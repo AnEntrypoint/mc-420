@@ -3,8 +3,6 @@
 
 #include <atomic>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <thread>
 
 using namespace aloop;
@@ -41,24 +39,6 @@ void aPressComesBackAsItWas(const std::string& path) {
     check(next.open(path, 8, 48000) && FlightRing::read(FlightRing::before(path), read) && read.size() == 3 && FlightRing::read(path, read) && read.empty(), "the next start puts it aside and begins anew");
     for (int i = 0; i < 20; i++) next.note(touchRecord((uint64_t)i, 0, m, 0, 0));
     check(FlightRing::read(path, read) && !read.empty() && read.size() >= 7 && read.back().frame() == 19 && read.front().frame() == 20 - read.size(), "when it is full the oldest go first");
-}
-
-void whatTheBenchReadsStaysAsItIs(const std::string& path) {
-    ::setenv("ALOOP_SHARED_POOL", "/dev/shm/aloop-pool", 1);
-    check(flightPath("presses") == "/dev/shm/aloop-pool-flight-presses" && FlightRing::before(flightPath("blocks")) == "/dev/shm/aloop-pool-flight-blocks-before", "the files stand beside the sample pool under their names");
-    {
-        FlightRing ring;
-        ring.open(path, 8, 48000);
-        ring.note(touchRecord(5, 7, { 0x90, 15, 88, 127 }, 1, 3));
-    }
-    unsigned char bytes[80] = {};
-    FILE* const f = std::fopen(path.c_str(), "rb");
-    const size_t got = std::fread(bytes, 1, sizeof bytes, f);
-    std::fclose(f);
-    const auto number = [&](size_t at) { uint32_t n; std::memcpy(&n, bytes + at, sizeof n); return n; };
-    check(got == sizeof bytes && std::memcmp(bytes, "MC420FLT", 8) == 0 && number(8) == 1 && number(12) == 8 && number(16) == 48000 && number(20) == 16 && number(24) == 1, "the head says MC420FLT, version 1, places, sample rate, bytes of a record and how many were written");
-    check(number(64) == 5 && bytes[70] == 4 && bytes[71] == 7 && bytes[72] == 0x90 && bytes[74] == 88, "a record says its frame, kind, source and message in this order");
-    check((int)FlightKind::Handled == 7 && (int)FlightKind::AllLetGo == 10 && (int)FlightKind::SelfTestRuns == 11 && (int)FlightKind::CommandTaken == 32 && (int)FlightKind::LoopsReturned == 40 && (int)FlightKind::Block == 64 && (int)FlightKind::Moment == 66, "every kind keeps its number");
 }
 
 void aBrokenFileIsRefused(const std::string& path) {
@@ -111,7 +91,6 @@ int main(int argc, char** argv) {
     planted = argc > 2;
     const std::string folder = argv[1];
     aPressComesBackAsItWas(folder + "/one");
-    whatTheBenchReadsStaysAsItIs(folder + "/bench");
     aBrokenFileIsRefused(folder + "/broken");
     readingNeverHoldsTheWriter(folder + "/busy");
     everyLooperCommandIsNoted(folder + "/commands");

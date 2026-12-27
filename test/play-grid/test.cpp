@@ -2650,7 +2650,7 @@ void noControllerJumps() {
 
 using Scene = void (*)();
 constexpr Scene kScenes[] = {
-    theNextPadFinishesTheTake, drumsOnTheMapAreOnlyDrums, loopLevelsAndEffectsOnTheMap, theSynthOpensFromTheMap,
+    theKeyboardSaysAWholeTempo, theNextPadFinishesTheTake, drumsOnTheMapAreOnlyDrums, loopLevelsAndEffectsOnTheMap, theSynthOpensFromTheMap,
     theEffectsOfTheHoldsMoveTheMix, eachFaderKnowsWhereItStands, withoutTheMapItsNumbersDoNothing, noControllerJumps,
     theSurfaceShowsWhatItDoes, knobsPickUpWhereTheyStand, anEndlessKnobTurnsFromWhereTheDialStands, theDrumButtonClearsOnADoubleTap,
     aDoubleTapEmptiesAllTwentyFive, padsKeysAndDials, repeatedNoteOnsChangeNothing, aTakeOnTrialKeepsTheOldSampleUntilItIsKept,

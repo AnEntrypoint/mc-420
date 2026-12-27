@@ -21,7 +21,7 @@
 namespace aloop {
 
 enum class FlightKind : uint8_t {
-    Nothing, Began, SourceOpens, SourceCloses, Touch, HoldRanOut, CommandSent, Handled, PortalSays, ClockSays, AllLetGo, SelfTestRuns,
+    Nothing, Began, SourceOpens, SourceCloses, Touch, HoldRanOut, CommandSent, Handled, PortalSays, ClockSays, AllLetGo,
     CommandTaken = 32, NoteTaken, ArmLead, FramesLost, TempoHeard, RouteChanged, KitTaken, PerformanceAdopted, LoopsReturned,
     Block = 64, StateSum, Moment
 };

@@ -17,6 +17,7 @@ struct Verdict {
     int64_t atMicros = 0;
     std::string what;
     uint64_t sum = 0;
+    int loopsMade = 0;
 };
 
 class Judge {
@@ -33,6 +34,7 @@ public:
 
     const std::optional<Verdict>& found() const { return m_found; }
     uint64_t sum() const { return m_sum; }
+    int loopsMade() const { return m_loopsMade; }
 
     void beforeTouch(const MidiMsg& t) {
         m_pressed = lands(t) && t.channel == kApcPadChannel;
@@ -43,7 +45,7 @@ public:
         } else if (m_clearedAndNothingSince && !(t.d1 == kApcBtnPlay || t.d1 == kApcBtnShift) && !lifts(t)) m_clearedAndNothingSince = false;
         m_undoes = m_wasClear && m.grid->shiftHeld() && m_clearedAndNothingSince;
         const int looper = m_pressed && t.d1 < kApcRows * kApcCols ? gridLooperIndex(t.d1 / kApcCols, t.d1 % kApcCols) : -1;
-        m_plainLoopPad = looper >= 0 && nobodyTouches() ? looper : -1;
+        m_plainLoopPad = looper >= 0 && nobodyTouches() && !m.grid->looperFinishing(looper) ? looper : -1;
         if (m_plainLoopPad >= 0) m_padBefore = padState(looper);
         if (lands(t)) m_down.set((size_t)fingerOf(t));
         if (lifts(t)) m_down.reset((size_t)fingerOf(t));
@@ -103,6 +105,7 @@ private:
     Instrument& m;
     std::optional<Verdict> m_found;
     uint64_t m_sum = 1469598103934665603ull;
+    int m_loopsMade = 0;
     std::bitset<16 * 128> m_down;
     bool m_pedal = false;
     int64_t m_lastTouch = 0;
@@ -115,7 +118,7 @@ private:
     PadState m_padBefore{};
     int m_savesAllowed = 0;
 
-    void say(Rule rule, const std::string& what) { if (!m_found) m_found = Verdict{ rule, m.micros() - kPowerOnMicros, what, 0 }; }
+    void say(Rule rule, const std::string& what) { if (!m_found) m_found = Verdict{ rule, m.micros() - kPowerOnMicros, what, 0, 0 }; }
     void add(uint32_t bits) { for (int k = 0; k < 4; k++) m_sum = (m_sum ^ (bits >> (8 * k) & 255u)) * 1099511628211ull; }
     bool nobodyTouches() const { return m_down.none() && !m_pedal; }
     bool settledForAWhile() const { return m.micros() - m_lastTouch >= kAtRestAfterMicros; }
@@ -148,8 +151,9 @@ private:
         const bool settled = state == LoopEngine::TakeState::Settled && m.engine->holdsTake(lp);
         const double place = m.place(lp), length = m.length(lp);
         const std::string pad = "loop " + std::to_string(lp + 1);
-        if (settled && seen.settled && serial == seen.serial) {
-            if (length != seen.length) say(Rule::KeepsItsLength, pad + " went from " + std::to_string(seen.length) + " to " + std::to_string(length) + " samples");
+        const bool sameTake = seen.settled && serial == seen.serial && (settled || state == LoopEngine::TakeState::Settling);
+        if (sameTake && length != seen.length) say(Rule::KeepsItsLength, pad + " went from " + std::to_string(seen.length) + " to " + std::to_string(length) + " samples");
+        if (settled && sameTake) {
             const double step = std::fmod(place - seen.place + 2.0 * length, length);
             const bool sameClock = m.speed == m_speedBefore && m.masterLength == m_masterBefore && m.masterLength > 0.0f;
             if (!sameClock) seen.stepsSeen = 0;
@@ -169,6 +173,7 @@ private:
             seen.heard = false;
         }
         followWhileAway(seen, settled, state, place, length, pad);
+        if (settled && !seen.settled) m_loopsMade++;
         seen.serial = serial;
         seen.settled = settled;
         seen.place = place;
@@ -239,7 +244,7 @@ private:
         const std::string apart = movedApart(before, now);
         if (!apart.empty()) return apart;
         for (size_t i = 0; i < before.values.size() && i < now.values.size(); i++)
-            if (std::fabs(before.values[i].second - now.values[i].second) > 1e-5f && !movesByItself(before.values[i].first)) return before.values[i].first + " is " + std::to_string(now.values[i].second) + " and was " + std::to_string(before.values[i].second);
+            if (std::fabs(before.values[i].second - now.values[i].second) > 1e-5f && !movesByItself(before.values[i].first) && !ofAnEmptyLoop(before.values[i].first, now)) return before.values[i].first + " is " + std::to_string(now.values[i].second) + " and was " + std::to_string(before.values[i].second);
         if (before.effects != now.effects) return "the volume effects differ";
         return {};
     }
@@ -254,6 +259,11 @@ private:
                 if (off > kComesBackWithin) return "loops " + std::to_string(one + 1) + " and " + std::to_string(other + 1) + " stand " + std::to_string(off) + " samples further apart";
             }
         return {};
+    }
+    static bool ofAnEmptyLoop(const std::string& name, const Remembered& now) {
+        if (name.rfind("looper", 0) != 0) return false;
+        const int lp = std::atoi(name.c_str() + 6);
+        return lp >= 0 && lp < kLooperCount && !now.loops[(size_t)lp].content;
     }
     bool movesByItself(const std::string& name) const {
         for (int lp = 0; lp < kLooperCount; lp++) if (name == "looper" + std::to_string(lp) + "/vol") return m.grid->loopMoves().repeats(lp, (int)LoopValue::Level);
