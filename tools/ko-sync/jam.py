@@ -141,12 +141,15 @@ def mute():
         tap(PADS[slot])
 
 
+ERASE_HOLD_S = float(os.environ.get('KO_ERASE_HOLD_S', '2.4'))
+
+
 def erase():
     if len(content()) > 1:
         slot = rng.choice(content())
         did('erase', slot=slot)
         owned.discard(slot)
-        tap(PADS[slot], 1.2)
+        tap(PADS[slot], ERASE_HOLD_S)
 
 
 def knobs():
