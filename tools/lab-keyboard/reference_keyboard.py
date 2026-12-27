@@ -136,11 +136,20 @@ class Radio:
 
     def exchange(self, wait_seconds):
         now = micros()
-        while self.outgoing and self.outgoing[0][0] <= now:
-            self.link.post(self.outgoing.popleft()[1])
+        try:
+            while self.outgoing and self.outgoing[0][0] <= now:
+                self.link.post(self.outgoing.popleft()[1])
+        except ConnectionError:
+            self.outgoing.clear()
         due = [q[0][0] for q in (self.outgoing, self.incoming) if q]
         wait = min([wait_seconds] + [max(0, d - now) / 1e6 for d in due])
-        for at, message in self.link.receive(wait):
+        try:
+            received = self.link.receive(wait)
+        except ConnectionError:
+            if not self.incoming:
+                raise
+            received = []
+        for at, message in received:
             self.last_in = max(self.last_in, at + self.late_by())
             self.incoming.append((self.last_in, message))
         now = micros()

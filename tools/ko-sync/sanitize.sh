@@ -33,7 +33,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(CDPATH='' cd -- "$OUT" && pwd)
 ALOOP=$(CDPATH='' cd -- "$BUILD" && pwd)/aloop
-ASAN_OPTIONS="halt_on_error=0:detect_leaks=0:verify_asan_link_order=0:log_path=$OUT/report" \
+ASAN_OPTIONS="halt_on_error=0:detect_leaks=0:verify_asan_link_order=0:use_sigaltstack=0:log_path=$OUT/report" \
 UBSAN_OPTIONS="print_stacktrace=1:log_path=$OUT/report" \
 RTSAN_OPTIONS="halt_on_error=false:suppressions=$HERE/rtsan.supp:log_path=$OUT/report" \
 TSAN_OPTIONS="halt_on_error=0:suppressions=$HERE/tsan.supp:log_path=$OUT/report:atexit_sleep_ms=0:second_deadlock_stack=1:history_size=4" \
