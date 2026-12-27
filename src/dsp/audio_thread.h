@@ -32,6 +32,7 @@ struct AudioConfig {
     bool stereoOut = false;
 
     bool linkEnabled = true;
+    bool shareGrid = false;
     std::string linkIface = "wlan0";
     int linkIfaceWaitSec = 60;
 

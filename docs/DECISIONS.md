@@ -3057,6 +3057,24 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - Why: the impose is applied by the wake fd, but the loop quantum reached the bridge only on the next 200 ms tick, so the first snapshot after an impose still read the 16-beat quantum. Link fixes a phase only modulo the quantum, so a 3-, 5-, 12-, 17- or 24-beat loop read up to 8 beats off and the audio thread resnapped onto it. The erase path left the device claiming a tempo it had no loop for, so it did not follow peers again.
 - Witness: `test/link-bridge/loop-quantum.cpp` (real Link: before, up to 8 beats off; after, 0.05 samples at 48 kHz), `tools/loop-quantization-sim/impose-quantum-first-take.js` (`--legacy` fails 4 beats off), `test/long-take` (tempo authority). Hardware witness with a live peer: not run.
 
+## An empty bank takes the grid a peer announces, behind `share_grid`, 2026-12-27 (amends ADR-026 and the 2026-11-09 amendment of ADR-034; row own-take-after-peer-origin)
+
+Decision: the loop timing invariant wins over the 2026-11-09 amendment where a peer says it holds loops. A device with an empty bank that hears such a peer takes the peer's beats and the session tempo at the press that starts its first take. That take is measured as a later take against the peer's phrase, and the device imposes neither tempo nor beat origin. A peer that says nothing is treated as before, so a first loop on a clean bank still sets the tempo next to peers without loops and next to older builds.
+
+The carrier that ADR-026 left open is a UDP datagram on port 20814, sent by subnet broadcast on every interface that has one: `ALGR`, version 1, a holding flag, a random sender id, bpm and beats in thousandths (24 bytes, little-endian). A holder sends it every 500 ms and at once on a change; a device that lets its last loop go says so three times; a grid not heard for 2.5 s is forgotten. Of several holders the lowest sender id is taken. The control thread sends and receives; the press path reads one seqlock cell; the audio thread gains no system call and no latency.
+
+It is off unless `share_grid = 1` is in the config under `[link]`, on every device that is to share.
+
+The grid is taken only when the session is synced, its tempo is within 1 bpm of the announced one, and the published loop phase already uses the announced beats. Otherwise the take is a first take as before. A borrowed grid is marked by `cmd/master_looper = -1`: it is kept while a take records, and undoing a thrown take or a clear all brings it back without claiming the tempo.
+
+Why off by default: the delivery of station broadcasts between two stations of the SoftAP on the ESP32 has not been seen on hardware, and neither has the phase between two real devices.
+
+Evidence: `test/long-take` (red on the code before: an empty bank solved its own tempo), `test/grid-share`, `tools/loop-quantization-sim/empty-slave-adopt.js` and its `--no-announce` control. One run of the built aloop against a Link peer in two network namespaces: with the announcement it took 4 beats at 100.000 bpm, the session tempo stayed 100.000 and the loop phase matched the peer's within 0.02 ms; without it the same press set the session to 93.985 bpm.
+
+esp-idf-link: no change is known to be needed. It records no loops and so announces nothing. If its SoftAP does not pass station broadcasts, its relay has to carry port 20814 as it does 20808.
+
+Revisit if: a hardware run shows the datagram does not arrive, or the owner wants it on by default.
+
 ## ADR-195 — Approving a browser is a hold that playing does not make, and it takes nothing away from the playing (2026-12-27, amends ADR-151 and ADR-177; decided by the coordinating session under the owner's delegation)
 
 **Context.** A review of the network-facing side found that anyone on the open Wi-Fi could keep a request for approval open. While one was open, a press of the AUTOMATION pad approved it and was swallowed, and the three notes of the request approved it whenever the playing happened to make them (one in 1728 per note). A player's ordinary playing could pair a stranger.

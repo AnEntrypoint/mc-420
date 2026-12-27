@@ -7,7 +7,7 @@ import sys
 
 kind, out = sys.argv[1], sys.argv[2]
 FRAME = re.compile(r'^\s*#(\d+) (?:0x[0-9a-f]+ in )?(.+?)(?: \(| /| <null>|$)')
-HEADLINE = re.compile(r'^(?:==\d+==)?(?:ERROR|WARNING): (?:RealtimeSanitizer|ThreadSanitizer): (.*)$')
+HEADLINE = re.compile(r'^(?:(?:==\d+==)?(?:ERROR|WARNING): (?:RealtimeSanitizer|ThreadSanitizer|AddressSanitizer): |\S+?:\d+:\d+: (?=runtime error: ))(.*)$')
 
 
 def reports(text):
@@ -54,7 +54,7 @@ unique = {}
 for r in every:
     key = (r['kind'], tuple(r['frames'][:4]))
     unique.setdefault(key, [r, 0])[1] += 1
-title = {'realtime': 'RTSan', 'thread': 'TSan'}[kind]
+title = {'realtime': 'RTSan', 'thread': 'TSan', 'address': 'ASan and UBSan'}[kind]
 lines = ['### %s under the virtual-time jam' % title, '']
 jam = os.path.join(out, 'jam.txt')
 if os.path.exists(jam):

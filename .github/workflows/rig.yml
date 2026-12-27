@@ -18,7 +18,7 @@ on:
         description: 'run id whose sound-render the ledger compares against; empty takes the render of the nearest first-parent ancestor'
         default: ''
       sanitizer-seconds:
-        description: 'virtual seconds of the sanitizer jams; empty plays 60 under thread and 120 under realtime'
+        description: 'virtual seconds of the sanitizer jams; empty plays 60 under thread and 120 under the others'
         default: ''
       sanitizer-settings:
         description: 'KO_NAME=value settings of the sanitizer jams'
@@ -212,7 +212,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: [realtime, thread]
+        sanitizer: [realtime, thread, address]
     concurrency:
       group: rig-${{ matrix.sanitizer }}-${{ github.ref }}-${{ inputs.artifact-run || github.run_id }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

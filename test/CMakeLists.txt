@@ -421,6 +421,8 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
   aloop_cxx(long_take "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/long-take/test.cpp src/control/apc_grid.cpp src/dsp/loop_engine.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
   aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press" "\"$<TARGET_FILE:long_take>\"")
+  aloop_cxx(grid_share "-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread test/grid-share/test.cpp src/link/grid_share.cpp")
+  aloop_check("A held loop grid is announced, heard, forgotten and let go over UDP, and a device ignores its own announcement" "\"$<TARGET_FILE:grid_share>\"")
   aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
   aloop_check("A take whose grid goes or comes while it records plays from its press in the loop timing model" "node tools/loop-quantization-sim/take-anchor.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
@@ -530,8 +532,14 @@ node tools/loop-quantization-sim/join-race-tempo-authority.js
   aloop_check("CI workflow contract" [==[
 node tools/ci-contract-check.js
 ]==])
-  aloop_check("Empty slave adopts the peer origin and keeps it" [==[
+  aloop_check("An empty slave takes the grid its peer announces and keeps it through its own take" [==[
 node tools/loop-quantization-sim/empty-slave-adopt.js
+]==])
+  aloop_check("A peer that does not announce its grid must not be adopted" [==[
+if node tools/loop-quantization-sim/empty-slave-adopt.js --no-announce; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
 ]==])
   aloop_check("Resample backdate tracks the measured fold latency" [==[
 node tools/loop-quantization-sim/resample-backdate.js
@@ -757,7 +765,7 @@ fi
   endforeach()
   set(random_player "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
   aloop_cxx(random_player "${random_player}")
-  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined -fno-sanitize-recover=all")
+  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all")
   aloop_check("The random player finds each planted fault by its own rule and shrinks it" "\"$<TARGET_FILE:random_player>\" prove")
   aloop_check("The random player's kept finds stay mended [ASan and UBSan]" "\"$<TARGET_FILE:random_player_sanitized>\" cases test/random-player/cases")
   aloop_check("Two hands play for a minute and nothing that must hold gives way" "\"$<TARGET_FILE:random_player>\" search 1 1 60")

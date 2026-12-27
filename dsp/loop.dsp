@@ -34,7 +34,8 @@ with {
         armEdge = armPulse;
 
         gridAppears = (masterLen >= 0.5) & (masterLen' < 0.5);
-        anchorNow = gridAppears & (gatePrev > 0.5);
+        armedOnGrid = ba.sAndH((recN > 0.5) & (recN' < 0.5), masterLen);
+        anchorNow = gridAppears & (gatePrev > 0.5) & (armedOnGrid != masterLen);
         anchorRate = max(0.1, min(8.0, effSpeed / max(0.1, abs(manualSpeed))));
         passed = floor((firstTakeAge * anchorRate - masterPhase) / max(1.0, masterLen) + 0.5) * masterLen;
         anchored = ba.if(firstTakeAge >= 0, (firstTakeAge - (widxPrev + 1)) * anchorRate - passed,

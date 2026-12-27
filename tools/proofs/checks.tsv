@@ -2,7 +2,7 @@ loop/start	A take starts at the press sample, backdated through the engine pre-r
 loop/length	Takes cut to the nearest exponent-list quant and land without a shift	Accept-all-beats control must fail the exponent-list quant check
 loop/place	No loop slips when the master phase steps back or time is lost	-
 loop/place	Backwards phrase rebase does not emit a false boundary under the shipped ESP guard	Backwards phrase rebase no-fix control must fail
-loop/long	A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one	-
+loop/long	A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press	-
 loop/mute	A stopped, erased or cleared loop fades out over 240 samples	-
 loop/undo	Looper commands survive stalls and every erase and CLEAR_ALL can be undone in phase, under ASan, UBSan and TSan	-
 loop/top	FROM THE TOP: every loop at its beginning on the next beat, muted ones too, a running take goes on, a shared bar stays	-
