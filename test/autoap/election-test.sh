@@ -4,6 +4,7 @@ HIGHER="f0:00:00:00:00:01"
 LOWER="00:11:22:33:44:55"
 
 ip() {
+    [ ! -f "$D/no_interface" ] || return 1
     case "$*" in
         "-4 addr show"*) if [ -f "$D/ip_up" ]; then printf '    inet 192.168.4.7/24\n'; fi ;;
         "addr flush"*) rm -f "$D/ip_up" ;;
@@ -24,6 +25,9 @@ pgrep() { return 1; }
 
 hostapd() {
     echo "hostapd $*" >> "$D/events"
+    if [ -f "$D/hostapd_fails" ]; then
+        return 1
+    fi
     : > "$D/ap"
     return 0
 }
@@ -69,6 +73,9 @@ udhcpc() {
 sleep() {
     t=$(( $(cat "$D/clock") + $1 ))
     echo "$t" > "$D/clock"
+    if [ -f "$D/hostapd_heals_at" ] && [ "$t" -ge "$(cat "$D/hostapd_heals_at")" ]; then
+        rm -f "$D/hostapd_fails" "$D/hostapd_heals_at"
+    fi
     if [ -f "$D/drop_at" ] && [ "$t" -ge "$(cat "$D/drop_at")" ]; then
         rm -f "$D/assoc" "$D/drop_at"
     fi
@@ -313,6 +320,30 @@ case_idle_scan_hang_restarts_hosting() {
     expect 1 "$(count_events "scan 3 ap=down")" "the idle scan ran with hostapd down and timed out"
 }
 
+case_hostapd_failure_is_retried_not_fatal() {
+    : > "$D/hostapd_fails"
+    END_T=60
+    run_child
+    expect none "$(role_now)" "role while hostapd keeps failing"
+    expect yes "$([ "$(count_events "hostapd -B")" -ge 3 ] && echo yes || echo no)" "hosting tried again on every tick"
+}
+
+case_hostapd_recovers() {
+    : > "$D/hostapd_fails"
+    printf '40' > "$D/hostapd_heals_at"
+    END_T=80
+    run_child
+    expect ap "$(role_now)" "role once hostapd starts again"
+}
+
+case_missing_interface_keeps_the_service_up() {
+    : > "$D/no_interface"
+    END_T=60
+    run_child
+    expect none "$(role_now)" "role with no wireless interface"
+    expect 0 "$(count_events "hostapd -B")" "hostapd is not started on an interface that is not there"
+}
+
 scan_times() {
     awk '/^scan / { for (i = 1; i <= NF; i++) if ($i ~ /^t=/) { sub(/^t=/, "", $i); printf "%s%s", sep, $i; sep = " " } } END { print "" }' "$D/events"
 }
@@ -389,6 +420,9 @@ run_case boot-scan-hang-moves-on case_boot_scan_hang_moves_on
 run_case idle-scan-hang-restarts-hosting case_idle_scan_hang_restarts_hosting
 run_case empty-scans-back-off case_empty_scans_back_off
 run_case clients-reset-the-back-off case_clients_reset_the_back_off
+run_case hostapd-failure-is-retried case_hostapd_failure_is_retried_not_fatal
+run_case hostapd-recovers case_hostapd_recovers
+run_case missing-interface-keeps-the-service-up case_missing_interface_keeps_the_service_up
 
 rm -rf "$ROOT"
 if [ "$FAILS" -eq 0 ]; then
