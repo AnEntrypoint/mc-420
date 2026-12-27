@@ -295,6 +295,28 @@ void noClicksOverDoubleSpeed() {
         }
 }
 
+void aPlaceThatAllButStandsStillIsDrawnInItsBlock() {
+    auto effects = std::make_unique<VolumeEffects>();
+    effects->set(0, 4, 1.0f);
+    effects->set(0, 5, 0.7f);
+    bool inside = true, silentFault = true;
+    for (const double moved : { 0.0, 1.0e-9, -1.0e-9, 1.0e-13, -1.0e-13, 1.0e-300, -1.0e-300 })
+        for (const double from : { 0.0, 0.2503, 1.75, 7.999 }) {
+            VolumeShaper shaper;
+            float room[kN + 16];
+            for (float& v : room) v = -7.0f;
+            for (int b = 0; b < 3; b++) {
+                shaper.take(*effects, 0, true);
+                const double at = from + moved * b;
+                shaper.levels({ at, at + moved, 0.01f }, room + 8, kN);
+            }
+            for (int i = 0; i < 8; i++) inside = inside && room[i] == -7.0f && room[kN + 8 + i] == -7.0f;
+            for (int i = 0; i < kN; i++) silentFault = silentFault && room[8 + i] >= 0.0f && room[8 + i] <= 1.0f;
+        }
+    expect("a place that all but stands still, going either way, is drawn inside its block", inside);
+    expect("and its levels stay between nothing and full", silentFault);
+}
+
 void clearKeepsItsShape() {
     Rig rig;
     rig.record(4, steady);
@@ -367,6 +389,7 @@ int main() {
     anOverdubSoundsAsPlayed();
     noClicks();
     noClicksOverDoubleSpeed();
+    aPlaceThatAllButStandsStillIsDrawnInItsBlock();
     clearKeepsItsShape();
     staysOnItsPlace();
     std::printf("volume-effects: %s\n", failures ? "FAIL" : "PASS");

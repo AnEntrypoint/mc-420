@@ -15,7 +15,7 @@ import numpy as np
 import surge
 import sound
 from search import evolve
-from smk import Smk, clips_of, passed, tools_of
+from smk import Smk, across_of, clips_of, passed, tools_of
 
 MOVED = ('Motion', 'MotionRate', 'Envelope', 'Bite', 'SubNoise', 'Interval', 'Attack', 'Decay', 'Sustain', 'Release', 'Cutoff', 'Resonance', 'Drive',
          'ToFilter', 'ToShape', 'ToPitch', 'ToLevel', 'ToBite', 'Shape', 'Harmonics', 'Morph', 'Aux', 'FilterAttack', 'FilterDecay', 'FilterSustain', 'FilterRelease',
@@ -29,6 +29,7 @@ ROOM_DB = 5.5
 AWAY = 0.6
 STEADY_DB = 0.5
 BETTER_PART, BETTER_DB, WORST_PART = 0.12, 0.4, 1.15
+UNEVEN_DB, UNEVEN_AT_MOST_DB, UNEVEN_WEIGHT = 2.5, 4.0, 0.35
 
 
 class Fit:
@@ -42,6 +43,7 @@ class Fit:
         self.start = np.array([(0.75 if start.get(n, 0) > 0.5 else 0.25) if n in SWITCHES else start.get(n, AT_REST.get(n, 0.0)) for n in MOVED])
         self.widest = max(MOST_WIDTH, start.get('Width', 0.0))
         self.asked = 0
+        self.across, self.shape = None, None
         self.steady = max(STEADY_DB, self.swing({k: v for k, v in start.items() if k != 'Level'}))
 
     def dials(self, x, fixed=None):
@@ -61,9 +63,18 @@ class Fit:
         self.levels = [surge.level_wanted(x) for x in found[-3:]]
         return apart, said, float(np.mean(self.levels))
 
+    def uneven(self, dials, takes=2):
+        heard = self.synth.play(dials | {'Level': 0.8}, list(self.across) * takes)
+        ours = np.array([surge.level_wanted(x) for x in heard]).reshape(takes, -1).mean(0)
+        return float(np.ptp(-ours - self.shape))
+
+    def tilted(self, dials):
+        return UNEVEN_WEIGHT * max(0.0, self.uneven(dials) - UNEVEN_DB) if self.across else 0.0
+
     def cost(self, x, fixed=None):
-        apart, _, gain = self.measure(self.dials(x, fixed), self.clips, self.wanted)
-        return apart + max(0.0, gain - ROOM_DB) + max(0.0, max(self.levels) - min(self.levels) - 0.7 * self.steady) + AWAY * float(np.abs(x - self.start).mean())
+        dials = self.dials(x, fixed)
+        apart, _, gain = self.measure(dials, self.clips, self.wanted)
+        return apart + max(0.0, gain - ROOM_DB) + max(0.0, max(self.levels) - min(self.levels) - 0.7 * self.steady) + AWAY * float(np.abs(x - self.start).mean()) + self.tilted(dials)
 
 
 def shortened(dials):
@@ -125,16 +136,17 @@ def search(fit, seconds, seed):
 
 
 def one(job):
-    name, made, start, options, seconds = job
+    name, made, start, options, seconds, turn = job
     began = time.monotonic()
     out = pathlib.Path(options.out)
-    seed = zlib.crc32(name.encode()) % 100000
+    seed = zlib.crc32(name.encode()) % 100000 + 7919 * turn
     synth = surge.Synth(options.bench)
     searched, held_out = clips_of(made)
+    across = across_of(made) if options.across and not options.prove else []
     smk = None
     if options.checkout and not options.prove:
-        smk = Smk(tools_of(options.checkout), out / 'work')
-        takes = smk.render(name, made, searched + held_out)
+        smk = Smk(tools_of(options.checkout), out / ('work/%d' % turn))
+        takes = smk.render(name, made, searched + held_out + across)
     else:
         random = np.random.default_rng(seed)
         hidden = Fit(synth, made['kind'], start, searched, [np.zeros(4800, np.float32) + 1e-6] * len(searched))
@@ -142,12 +154,17 @@ def one(job):
         takes = [synth.play(turned | {'Level': 0.8}, searched + held_out) for _ in range(2)]
     count = len(searched)
     fit = Fit(synth, made['kind'], start, searched, takes[0][:count])
+    end = count + len(held_out)
+    if across:
+        fit.across = across
+        fit.shape = -np.array([[surge.level_wanted(x) for x in take[end:]] for take in takes]).mean(0)
+    takes = [take[:end] for take in takes]
     unseen = [sound.heard(x) for x in takes[0][count:]]
     floor = sound.distance(unseen, [sound.heard(x) for x in takes[1][count:]])[0]
     mean = lambda dials, clips, wanted: float(np.mean([fit.measure(dials, clips, wanted)[0] for _ in range(3)]))
     shipped = {k: v for k, v in start.items() if k != 'Level'}
     finalists = search(fit, seconds, seed)
-    scored = sorted(((mean(fit.dials(x, fixed), searched, fit.wanted), k) for k, (_, x, fixed) in enumerate(finalists)))
+    scored = sorted(((mean(fit.dials(x, fixed), searched, fit.wanted) + fit.tilted(fit.dials(x, fixed)), k) for k, (_, x, fixed) in enumerate(finalists)))
     _, x, fixed = finalists[scored[0][1]]
     dials = fit.dials(x, fixed)
     _, said, gain = fit.measure(dials, held_out, unseen)
@@ -166,23 +183,28 @@ def one(job):
     was, now = found['held_out']
     found['lands'] = bool(was - now >= max(BETTER_DB, BETTER_PART * was) and gain <= ROOM_DB + 0.3 and found['swing'][1] <= 1.1 * found['swing'][0] and all(a <= WORST_PART * b + 0.2 for b, a in each)
                           and (not smk or found['print'][1] <= found['print'][0]))
+    if across:
+        found['uneven'] = [round(fit.uneven(d, 8), 2) for d in (shipped, dials)]
+        found['lands'] = bool(found['uneven'][1] <= UNEVEN_AT_MOST_DB and found['uneven'][1] < found['uneven'][0] - 1.0 and now <= was and gain <= ROOM_DB + 0.3
+                              and found['swing'][1] <= 1.1 * found['swing'][0] and all(a <= WORST_PART * b + 0.2 for b, a in each) and (not smk or found['print'][1] <= found['print'][0]))
     folder = out / 'clips'
     folder.mkdir(parents=True, exist_ok=True)
     even = lambda xs: np.concatenate(xs) * 0.1 / (np.sqrt(np.mean(np.concatenate(xs) ** 2)) + 1e-9)
     for which, xs in (('smk', takes[0][count:]), ('before', before), ('after', after)):
-        sound.saved(folder / ('%s-%s.wav' % (name.lower().replace(' ', '-'), which)), even(xs))
+        sound.saved(folder / ('%s%s-%s.wav' % (name.lower().replace(' ', '-'), '-%d' % turn if turn else '', which)), even(xs))
     synth.server.stdin.close()
     return found
 
 
-def starts(checkout, names):
+def starts(checkout, names, fitted):
     bank = surge.bank()
+    kept = json.loads((surge.REPO / 'tools' / 'shelf-bank' / 'fits.json').read_text()) if fitted else {}
     levels = json.loads((surge.REPO / 'tools' / 'shelf-bank' / 'levels.json').read_text())
     for name, entry in passed(checkout).items():
         if names and name not in names:
             continue
         made = bank.family_module(pathlib.Path(checkout), entry['family']).SOUNDS[name]
-        yield name, made, dict(bank.placements(made['patch'], levels.get(name, 0.0)))
+        yield name, made, kept[name]['dials'] if name in kept else dict(bank.placements(made['patch'], levels.get(name, 0.0)))
 
 
 def main():
@@ -195,22 +217,28 @@ def main():
     ask.add_argument('--minutes', type=float, default=10.0, help='for each sound')
     ask.add_argument('--prove', action='store_true', help='the wanted sound is a patch of the synth itself, turned at random')
     ask.add_argument('--jobs', type=int, default=os.cpu_count())
+    ask.add_argument('--across', action='store_true', help='starts from the fit that is kept and also holds the level from key to key to the SMK-420')
+    ask.add_argument('--tries', type=int, default=1, help='searches for each sound, each from another seed')
     options = ask.parse_args()
     names = [n.strip().upper() for n in options.sounds.split(',') if n.strip()]
     part, parts = map(int, options.part.split('/'))
-    jobs = [(name, made, start, options, 60 * options.minutes) for name, made, start in list(starts(options.checkout, names))[part::parts]]
+    jobs = [(name, made, start, options, 60 * options.minutes, turn) for turn in range(options.tries) for name, made, start in starts(options.checkout, names, options.across)][part::parts]
     out = pathlib.Path(options.out)
     (out / 'work').mkdir(parents=True, exist_ok=True)
-    fits, wrong = {}, 0
+    fits, every, wrong = {}, [], 0
     with concurrent.futures.ProcessPoolExecutor(options.jobs) as pool:
         for job in concurrent.futures.as_completed([pool.submit(one, job) for job in jobs]):
             f = job.result()
-            fits[f['name']] = f
+            every.append(f)
+            if f['name'] not in fits or (f['lands'], -f['held_out'][1]) > (fits[f['name']]['lands'], -fits[f['name']]['held_out'][1]):
+                fits[f['name']] = f
             print('fit %-12s %s searched %5.2f to %5.2f dB, held out %5.2f to %5.2f, two takes %5.2f%s, unsteady by %.1f of %.1f dB, %d patches' % (
                 f['name'], 'lands ' if f['lands'] else 'stays ', *f['searched'], *f['held_out'], f['floor'], ', print %.1f to %.1f' % tuple(f['print']) if 'print' in f else '', f['swing'][1], f['swing'][0], f['asked']), flush=True)
+            if 'uneven' in f:
+                print('across the range %-12s %.1f to %.1f dB from the SMK-420' % (f['name'], *f['uneven']), flush=True)
             wrong += options.prove and not f['held_out'][1] < 0.6 * f['held_out'][0] and not f['held_out'][1] < 1.35 * f['floor']
     (out / ('fits-%d.json' % part)).write_text(json.dumps(fits, indent=1, sort_keys=True) + '\n')
-    for f in fits.values():
+    for f in every:
         print('FIT', json.dumps(f, separators=(',', ':')))
     print('fit: %d sounds, %d land%s' % (len(fits), sum(f['lands'] for f in fits.values()), ', %d not found again' % wrong if options.prove else ''))
     return 1 if wrong else 0

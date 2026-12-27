@@ -24,6 +24,14 @@ on:
         description: commit or branch of SMK-420
         type: string
         default: main
+      across:
+        description: start from the kept fit and hold the level from key to key to the SMK-420
+        type: boolean
+        default: false
+      tries:
+        description: searches for each sound
+        type: string
+        default: '1'
 
 permissions:
   contents: read
@@ -146,11 +154,13 @@ jobs:
           SOUNDS: ${{ inputs.sounds }}
           MINUTES: ${{ inputs.minutes }}
           PART: ${{ matrix.part }}/${{ inputs.machines }}
+          ACROSS: ${{ inputs.across && '--across' || '' }}
+          TRIES: ${{ inputs.tries }}
         run: |
           pip install -q --break-system-packages numpy scipy soundfile
           chmod +x patch_bench
           echo "SMK-420 at $(git -C smk-420 rev-parse HEAD)"
-          python3 -u tools/patch-fit/fit.py smk-420 "$PWD/patch_bench" out --sounds "$SOUNDS" --minutes "$MINUTES" --part "$PART" | tee found.txt
+          python3 -u tools/patch-fit/fit.py smk-420 "$PWD/patch_bench" out --sounds "$SOUNDS" --minutes "$MINUTES" --part "$PART" --tries "$TRIES" $ACROSS | tee found.txt
           grep -v '^FIT ' found.txt >> "$GITHUB_STEP_SUMMARY"
           rm -rf out/work
 

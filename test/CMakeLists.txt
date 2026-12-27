@@ -279,8 +279,9 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp -c "$T/alone.cpp" -
   aloop_check("The audio setup row picks the card, the overlay and the mixer" "sh test/audio-setup-script/run.sh")
   aloop_check("A USB stick plugged in while aloop runs is mounted and unmounted, with or without a partition table, by the real mdev and Alpine's rules" "sh test/usb-automount/run.sh")
   aloop_check("Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down" "sh test/net-idle/run.sh")
+  aloop_check("A trial boot set is promoted so that the card boots after a power cut at any step, and a second run finishes it" "sh test/tryboot/run.sh")
   aloop_check("The device scripts parse under busybox ash" [==[
-for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
+for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop tools/pi-window/promote-tryboot.sh; do
   busybox sh -n "$f"
   echo "ok $f"
 done
@@ -425,6 +426,8 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press" "\"$<TARGET_FILE:long_take>\"")
   aloop_cxx(grid_share "-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread test/grid-share/test.cpp src/link/grid_share.cpp")
   aloop_check("A held loop grid is announced, heard, forgotten and let go over UDP, and a device ignores its own announcement" "\"$<TARGET_FILE:grid_share>\"")
+  aloop_cxx(grid_birth "-std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined test/grid-birth/test.cpp")
+  aloop_check("The first block of a new loop grid is heard on the press, the loaded phrase top or the returning place, not one block ahead" "\"$<TARGET_FILE:grid_birth>\"")
   aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
   aloop_check("A take whose grid goes or comes while it records plays from its press in the loop timing model" "node tools/loop-quantization-sim/take-anchor.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")

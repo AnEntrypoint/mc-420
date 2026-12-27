@@ -182,6 +182,13 @@ public:
     static constexpr float kJumpAgreeCents = 50.0f;
     static constexpr float kOctaveWindowCents = 60.0f;
     static constexpr float kDemoteMargin = 0.01f;
+    static constexpr float kHalfLagMargin = 0.03f;
+    static constexpr float kHalfLagSameRatio = 1.05f;
+    static constexpr float kHalfLagCorr = 0.92f;
+    static constexpr float kHalfLagSampledSlack = 0.25f;
+    static constexpr float kHalfLagDip = 0.20f;
+    static constexpr float kEnterOddShare = 0.002f;
+    static constexpr float kHoldOddShare = 0.004f;
     static constexpr float kRelativeGateDb = 35.0f;
     static constexpr float kPeakDecayDbPerSec = 4.0f;
     static constexpr float kAbsoluteFloorDbfs = -65.0f;
@@ -202,6 +209,7 @@ public:
     struct CatchUp {
         int detections;
         float hz[kCatchUpDetections];
+        int  octavesLow[kCatchUpDetections];
         int heldSamples[kCatchUpDetections];
     };
 
@@ -217,6 +225,8 @@ public:
         m_period = 256;
         m_periodF = 256.0f;
         m_periodValid = false;
+        m_octavesLow = 0;
+        m_liftedPeriod = 0.0f;
         m_lockMiss = 0;
         m_confidence = 0.0f;
         m_continuity = 0.0f;
@@ -334,6 +344,7 @@ public:
                 detectEndingAt(end);
                 ends[c.detections] = end;
                 c.hz[c.detections] = frequencyHz(m_sampleRate);
+                c.octavesLow[c.detections] = m_octavesLow;
                 c.detections++;
             }
             for (int k = 0; k < c.detections; k++) {
@@ -357,6 +368,7 @@ public:
     bool  periodValid() const { return m_periodValid; }
     int   period()      const { return m_period; }
     float periodF()     const { return m_periodF; }
+    int   octavesLow() const { return m_octavesLow; }
     float continuity()  const { return m_continuity; }
     float rawConfidence() const { return m_confidence; }
     float confidence()  const { return m_continuity >= kContGate ? m_confidence : 0.0f; }
@@ -399,6 +411,8 @@ public:
     int   m_period = 256;
     float m_periodF = 256.0f;
     bool  m_periodValid = false;
+    int   m_octavesLow = 0;
+    float m_liftedPeriod = 0.0f;
     int   m_lockMiss = 0;
     float m_fidelityThresh = FIDELITY_THRESH_DEFAULT;
     float m_dbgPeakVal = -1.0f;
@@ -555,6 +569,148 @@ private:
         return b - 0.25f * (a - d) * x;
     }
 
+    float corrAtFraction(float lag) const {
+        const int base = (int)lag;
+        const float frac = lag - (float)base;
+        const float wave = sinf(3.14159265f * frac) / 3.14159265f;
+        float sum = 0.0f;
+        float weight = 0.0f;
+        for (int j = -5; j <= 6; j++) {
+            const float d = frac - (float)j;
+            const float sinc = fabsf(d) < 1e-4f ? 1.0f : ((j & 1) ? -wave : wave) / d;
+            const float fall = 1.0f - d * d * (1.0f / 36.0f);
+            const float w = sinc * fall * fall;
+            const int at = base + j;
+            sum += w * m_rr[at < 0 ? -at : at];
+            weight += w;
+        }
+        return sum / weight;
+    }
+
+    float corrPeakBetween(float lag) const {
+        float at = lag;
+        float top = corrAtFraction(at);
+        for (float step = 0.25f; step > 0.05f; step *= 0.5f) {
+            const float below = corrAtFraction(at - step);
+            const float above = corrAtFraction(at + step);
+            if (below > top && below >= above) { top = below; at -= step; }
+            else if (above > top) { top = above; at += step; }
+        }
+        const float sampled = corrPeakNear(lag);
+        if (sampled > top) top = sampled;
+        return top > 1.0f ? 1.0f : top;
+    }
+
+    int shorterOctaves(float lag, bool held) const {
+        int octaves = 0;
+        while (octaves < 2 && halfLagHolds(lag, held)) {
+            lag *= 0.5f;
+            octaves++;
+        }
+        return octaves;
+    }
+
+    bool standsOut(float lag) const {
+        const int c = (int)(lag + 0.5f);
+        int best = c - 2;
+        for (int k = c - 1; k <= c + 2; k++) if (m_rr[k] > m_rr[best]) best = k;
+        if (m_rr[best] < m_rr[best - 1] || m_rr[best] < m_rr[best + 1]) return false;
+        for (int k = best / 4; k < (3 * best) / 4; k++) if (m_rr[k] < m_rr[best] - kHalfLagDip) return true;
+        return false;
+    }
+
+    struct OddBins {
+        AloopV4f c, s, turnC, turnS, re, im;
+
+        explicit OddBins(float turn)
+            : c(AloopV4f{1.0f, cosf(turn), cosf(2.0f * turn), cosf(3.0f * turn)}),
+              s(AloopV4f{0.0f, sinf(turn), sinf(2.0f * turn), sinf(3.0f * turn)}),
+              turnC(aloopSplat4(cosf(4.0f * turn))), turnS(aloopSplat4(sinf(4.0f * turn))),
+              re(aloopSplat4(0.0f)), im(aloopSplat4(0.0f)) {}
+
+        void add(AloopV4f y) {
+            re += y * c;
+            im += y * s;
+        }
+
+        void turn() {
+            const AloopV4f next = c * turnC - s * turnS;
+            s = s * turnC + c * turnS;
+            c = next;
+        }
+
+        float power() const {
+            const float r = aloopSum4(re), i = aloopSum4(im);
+            return r * r + i * i;
+        }
+    };
+
+    static float oddOfWhole(float first, float third, AloopV4f power, AloopV4f weight) {
+        const float whole = aloopSum4(power) * aloopSum4(weight);
+        return whole > 0.0f ? 2.0f * (first + third) / whole : 1.0f;
+    }
+
+    float oddShare(float lag, bool withWhole) const {
+        const int half = SNAC_WIN / 2;
+        const float turn = 6.28318531f / lag;
+        OddBins first(turn), third(3.0f * turn);
+        OddBins newFirst = first, newThird = third;
+        const AloopV4f len = aloopSplat4((float)SNAC_WIN), from = aloopSplat4((float)half);
+        const AloopV4f four = aloopSplat4(4.0f);
+        AloopV4f at = {0.0f, 1.0f, 2.0f, 3.0f};
+        AloopV4f power = aloopSplat4(0.0f), weight = power, newPower = power, newWeight = power;
+        if (withWhole) {
+            for (int n = 0; n < half; n += 4, at += four) {
+                const AloopV4f x = aloopLoad4(m_snacWin + n), w = at * (len - at), y = w * x;
+                first.add(y);
+                third.add(y);
+                power += y * x;
+                weight += w;
+                first.turn();
+                third.turn();
+            }
+            newFirst.c = first.c;
+            newFirst.s = first.s;
+            newThird.c = third.c;
+            newThird.s = third.s;
+        }
+        at = from + AloopV4f{0.0f, 1.0f, 2.0f, 3.0f};
+        for (int n = half; n < SNAC_WIN; n += 4, at += four) {
+            const AloopV4f x = aloopLoad4(m_snacWin + n), newW = (at - from) * (len - at), newY = newW * x;
+            newFirst.add(newY);
+            newThird.add(newY);
+            newPower += newY * x;
+            newWeight += newW;
+            if (withWhole) {
+                const AloopV4f w = at * (len - at), y = w * x;
+                first.c = newFirst.c;
+                first.s = newFirst.s;
+                third.c = newThird.c;
+                third.s = newThird.s;
+                first.add(y);
+                third.add(y);
+                power += y * x;
+                weight += w;
+            }
+            newFirst.turn();
+            newThird.turn();
+        }
+        const float newer = oddOfWhole(newFirst.power(), newThird.power(), newPower, newWeight);
+        if (!withWhole) return newer;
+        const float whole = oddOfWhole(first.power(), third.power(), power, weight);
+        return whole > newer ? whole : newer;
+    }
+
+    bool halfLagHolds(float lag, bool held) const {
+        const float half = 0.5f * lag;
+        if (half < (float)MIN_PERIOD || half >= (float)SHORT_LAG_STRICT_PERIOD || lag + 3.0f > (float)m_snacMaxTau) return false;
+        if (held) return oddShare(lag, false) < kHoldOddShare;
+        const float full = corrPeakNear(lag);
+        const float floor = full - kHalfLagMargin > kHalfLagCorr ? full - kHalfLagMargin : kHalfLagCorr;
+        if (corrPeakNear(half) < floor - kHalfLagSampledSlack || !standsOut(half)) return false;
+        return corrPeakBetween(half) >= floor && oddShare(lag, true) < kEnterOddShare;
+    }
+
     float demoteLag(float refined) const {
         float twice = 2.0f * refined;
         if (twice + 3.0f > (float)m_snacMaxTau) return refined;
@@ -583,6 +739,8 @@ private:
 
     void forgetLock() {
         m_periodValid = false;
+        m_octavesLow = 0;
+        m_liftedPeriod = 0.0f;
         m_lockMiss = 0;
         m_confidence = 0.0f;
         m_pendingCount = -1;
@@ -753,13 +911,19 @@ private:
                          : (m_confidence >= kSureJumpConfidence ? 0 : UNSURE_JUMP_CONFIRMATIONS);
                 if (m_pendingCount >= 0 && fabsf(1200.0f * log2f(m_pendingF / refined)) <= kJumpAgreeCents) m_pendingCount++;
                 else { m_pendingCount = 0; m_pendingF = refined; }
-                if (m_pendingCount < need) return;
+                if (m_pendingCount < need) {
+                    if (m_octavesLow > 0) m_octavesLow = shorterOctaves(m_periodF, true);
+                    return;
+                }
             }
         }
         m_pendingCount = -1;
         m_period = np;
+        const bool held = refined < m_liftedPeriod * kHalfLagSameRatio && refined > m_liftedPeriod / kHalfLagSameRatio;
         m_periodF = refined;
         m_periodValid = true;
+        m_octavesLow = shorterOctaves(refined, held);
+        if (m_octavesLow > 0) m_liftedPeriod = refined;
     }
 };
 

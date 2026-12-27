@@ -3092,7 +3092,81 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 
 **Evidence.** `test/portal/hostile.mjs` against the simulator with the instrument's own gesture code: on the code before, a tap, the three notes played in turn and every other way of playing tried there approved the stranger, and requests were never slowed. `test/portal/instrument.mjs` does the tap and the hold against the built aloop.
 
-## ADR-196 — The dark dials of LIVE, DRUM, HALF and DOUBLE (2026-12-27)
+
+## Owner, 2026-12-27: latency is never traded
+
+- The owner, on a pitch change that read high notes right but locked some of them later: "Latency is not an option ever". Applied to the pitch lock: a change may not make any note lock later than today's build, and may not change the audio delay. A better average or a better reading elsewhere buys nothing back.
+- So `docs/witness/pitch-short-lag/demote.patch` stays out for good.
+
+## Pre-registration: restore the octave after the guard, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate.patch` sha256 3309940ba52109f814512f45d81546f61619f07ee227ff5221d9ed267b941ce8. The tracker and the guard run exactly as today. After each analysis the tracker also says how many octaves shorter a period the same window holds (a half lag under 48 samples whose correlation, read between the samples, is at least 0.92, within 0.01 of the published lag's, and stands 0.2 above what lies before it; up to two octaves). `OctaveRestore` multiplies the guard's published pitch by that, at the same block the guard publishes it. No buffering, no change to what the guard hears or when.
+- Why it cannot wait: the number published at a block is today's number, or two or four times it.
+- One case cannot be kept, by construction: a note that today's build "locks" in 0 ms only because it was still publishing half of the note before it (739 Hz after 1480 Hz read as 739). Any build that reads the note before correctly has to hear the new one first. Such notes are named "carried" by a rule on base alone, and must lock within 22 ms (two analysis hops).
+- Developed on: seeds 7, 99, 2024, 31337, 11 to 88 and tone seeds 100+, 500+, 900+. The judge uses none of them.
+- Judge: `tools/pitch-guard/neverlater.py` sha256 acc77a698c1864c8e282d0c383564c9e1699e29a7a78bc7776b4179e1de19099, base e3962141. Self-test with base in both places: REJECTED on N3 only.
+- Rules, fixed before any candidate run:
+  - N1: over 2304 notes of 48 new sequences, no note locks later than in base (never counts as latest); carried notes within 22 ms.
+  - N2: no 64-sample block where base is within 35 c of the note and the candidate is not, outside the start of carried notes.
+  - N3: of 640 new tones, at most a quarter of base's wrong readings, and none newly wrong.
+  - N4: no more octave glitches than base, per sequence, over the tones, and over the corpus at rms 0.05, 0.2 and with noise at about 20 and 10 dB under.
+  - N5: no reliable-peak corpus file worse in octave errors or median cents.
+  - N6: the pre stage renders every corpus file under two held notes bit-identically.
+  - N7: `pitch-tracker-bench` passes its gate.
+  - N8: instructions of the pre stage up by no more than 1 %.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, first candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater.py`, candidate.patch as registered. N1: none of 2304 notes later; one carried note never locked (weak303 note 14). N2: 0 blocks lost, 28295 gained. N3: wrong tones 25 to 0. N4: FAIL, 1 to 7 octave glitches in 14 sequences against 0. N5 and N6 passed, N8 1.00034.
+- N4's count was not a measure of a wrong output: the melodies leap by octaves and come back within 300 ms, and the leaps written in the notes themselves count 61 of these "glitches". A reading held an octave low shows none of them.
+
+## Pre-registration: the same, second candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v2.patch` sha256 fd8238bda3514c1fc0dfe1ab849953ecf9c4276e42080c0152c8af5f2a11ae69. Changes against the first: the longer period must hold under 0.2 % (0.4 % to keep) of the energy on its odd harmonics, over the whole window and over its newer half, which is what tells a period of half the length from a mere good correlation; a lifted pitch keeps the lift at 0.90 correlation through unsure analyses; a waiting octave jump re-checks the lift and can only take it away. Developed on the first judge's material, on which the first judge now fails only N4 and N6.
+- Judge: `tools/pitch-guard/neverlater_v2.py` sha256 5f0d30c29b7c02afa650f181320abfd95dec34ba03bcf32550cdb6fbc6de1144, base f8f1f9e2, all material new (seeds 1111 to 8888, tone seeds 7000+, corpus at rms 0.07 and 0.15 and two noise levels, held notes 52 and 64). Self-test with base in both places: REJECTED on N3 only.
+- Rules are the first judge's with two changes, fixed before any run on this material:
+  - N4 on the note sequences counts octave steps within one note out of a reading that was right, candidate no more than base. The tones and corpus files keep the glitch count.
+  - N6: wherever the published pitch is the same, the render is bit-identical. (The first wording also forbade changing a corpus note that was read wrong.)
+- N1, the owner's rule, is unchanged: no note later than in base, carried notes within 22 ms.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, second candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v2.py`, candidate-v2.patch as registered. N1: none of 2304 notes later, the 20 carried ones within 22 ms. N2: 0 blocks lost, 33043 gained. N3: wrong tones 23 to 2. N4, N5, N6 and N7 passed. N8: FAIL, 3.7 % more instructions, the sum over the odd harmonics written one sample at a time.
+
+## Pre-registration: the same, third candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v3.patch` sha256 eb284aac13ac79c174580442c387919063441fbaf883418de701cf3262c88f5f. Changes against the second: that sum runs four samples wide, both windows in one pass, and a pitch that already holds its lift is checked over the newer half only. On the second judge's material it now admits (N8 1.007) with every trace count as before.
+- Judge: `tools/pitch-guard/neverlater_v3.py` sha256 12f0e776dd2e2af149c38fcf260e8edc9f19a4b14134c7e6fc6ec6e66547e9d4, which is the second judge's code and rules unchanged on new material (seeds 12001 to 19001, tones from 169 to 2750 Hz, corpus at rms 0.25 and 0.04, noise 0.006 on rms 0.1 and 0.03 on rms 0.15). Self-test with base in both places: REJECTED on N3 only.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, third candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v3.py`, candidate-v3.patch as registered. N1: none of 2304 notes later, the 18 carried ones within 22 ms. N2: 0 blocks lost, 28780 gained. N3: wrong tones 14 to 2. N5, N6, N7 passed, N8 0.994. N4: FAIL on the corpus with noise 0.006, 3 octave glitches against 1: the crotale and the xylophone roll gained their octave and lost it again while the note went on, because a held lift still asked for 0.90 correlation, which noise under a dying note takes away.
+
+## Pre-registration: the same, fourth candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v4.patch` sha256 97b797e7b50fe2521ccd9a88b8d5764848ef50959972fe989889c4ff08c9051f. One change against the third: a pitch that holds its lift loses it only when the odd harmonics come back, not when the correlation sags.
+- Judge: `tools/pitch-guard/neverlater_v4.py` sha256 f1f171991f724ddb0a7794cd3518767c356cd41331b6bca6605daa3b97a99658, the second judge's code and rules unchanged on new material (seeds 23003 to 30011, tones from 175 to 2700 Hz, corpus at rms 0.3 and 0.03, noise 0.005 on rms 0.08 and 0.045 on rms 0.2). Self-test with base in both places: REJECTED on N3 only.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, fourth candidate — ADMITTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v4.py`, candidate-v4.patch as registered. N1: none of 2304 notes later, the 15 carried ones within 22 ms. N2: 0 blocks right before and wrong now, 29382 newly right. N3: 640 new tones, 15 wrong to 2, none newly. N4: no octave step out of a right reading; glitch counts on tones and corpus unchanged. N5: no corpus file worse. N6: 68 renders, 64 with the same published pitch and bit-identical, 4 moved (crotale C7 and the xylophone roll, which read an octave low before). N7 passed. N8: 0.994 of base instructions.
+- The audio path has no new buffer or look-ahead, and the guard hears what it heard before, at the same block.
+- Landed code differs from the patch in one constructor, written as an initialiser list because aarch64 GCC at -O3 warned on element writes; the judge's traces are byte-identical with either.
+- Not heard on an instrument. Above 1500 Hz the lock still caps (row `defect-lock-above-1500hz-clamp`).
+
+## ADR-196 — The block that creates a loop grid is heard on the press, not one block ahead (2026-12-27; decided by the coordinating session under the owner's delegation)
+
+- Defect: `audio_thread.cpp` set the phase of a new grid's first frame and then advanced it by one block in the same block, so the first loop played one block (64 samples, 1.33 ms) ahead of its press and of every later loop, and its Link origin was imposed one block early to match. A loaded performance and a grid brought back by undo were one block ahead in the same way.
+- Decision: `aloop::gridBirth` (`src/dsp/grid_birth.h`) takes the phase at the block's first frame and hands the block the phase before it, as the returning-loops path already did. The Link origin is imposed from the same first-frame phase, so it sits on the press.
+- Measured on the virtual-time KO jam (seed 1): the first loop went from +63 to -1 samples against its press, the value every other loop already reads; `tools/ko-sync/jam-report.py` now fails a first loop more than 0.5 ms off its press (1.5 ms before, which let 1.33 ms pass).
+- Witness: `test/grid-birth` is 64 samples off with the former rule.
+- Latency: none added or removed; only the place in the loop that is heard moves.
+
+## ADR-197 — The dark dials of LIVE, DRUM, HALF and DOUBLE (2026-12-27)
 
 **Context.** ADR-187 left `live/drive`, the six `drums/` dials and `speed/glide`/`speed/stop` without a sound side.
 
