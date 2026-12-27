@@ -375,6 +375,19 @@ inline bool readClip(const std::string& path, int sampleRate, float gain, Sample
     return true;
 }
 
+inline bool renderClip(CodedRenderer& coded, const CodedDrum& drum, int sampleRate, Sampler::Clip& out) {
+    out.clear();
+    std::vector<int16_t> hit;
+    if (!coded.render(drum, sampleRate, hit) || hit.size() > (size_t)out.track.maxSamples()) return false;
+    if (out.track.writeRange(0, hit.data(), (int)hit.size()) != 0) {
+        out.clear();
+        return false;
+    }
+    out.len = (int)hit.size();
+    out.loaded = true;
+    return true;
+}
+
 inline uint64_t clipFileBytes(const Sampler::Clip& clip) {
     return clip.loaded ? kWavHeaderBytes + 2ull * (uint64_t)clip.len : 0;
 }

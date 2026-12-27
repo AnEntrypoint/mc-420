@@ -793,7 +793,38 @@ int main(int argc, char** argv) {
         const bool read = !saved.empty() && readTextFile(saved.front().folder + "/sampler/current/kit.json", text) && JsonValue::parse(text, kit);
         expect(shelf.state() == PerformanceSave::Done && read && kit["factory"].str == "kit-22" && kit["sha256"].str.size() == 64,
                "it names the shelf kit by its number, with its digest");
+        const Sampler::Bank* const changed = shelf.shelfKit(last);
+        expect(changed && rig5.sampler->drumLoaded(0), "the shelf kit's first drum is there to keep");
+        {
+            SamplerSound sound;
+            const std::string copy = mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder + "/kit-22-" + kit["sha256"].str.substr(0, 16);
+            expect(readKit(copy, 48000, live, sound) && bankDigest(live) == kit["sha256"].str, "the drive's own copy of the kit has the same digest");
+            live.clear();
+        }
         if (!saved.empty()) removeTree(saved.front().folder);
+        if (changed) {
+            live.shareFrom(*changed);
+            live.drum[3].clear();
+            rig5.sampler->playBank(live);
+            live.clear();
+            for (int i = 0; i < 100; i++) rig5.block(0);
+            expect(shelf.save(c), "a kit with one drum less is saved");
+            for (int i = 0; i < 20000 && shelf.status().running(); i++) {
+                rig5.block(0);
+                shelf.captureBlock(*rig5.loops, rig5.sampler.get(), rig5.masterPhase);
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+            const std::vector<SavedPerformance> mixed = listPerformances(mount);
+            SamplerSound sound;
+            bool same = false;
+            if (!mixed.empty()) {
+                SharedClips clips(mixed.front().folder + "/" + kClipsFolder);
+                same = readKit(mixed.front().folder + "/sampler/current", 48000, live, sound, &clips) && live.drum[0].loaded && !live.drum[3].loaded;
+            }
+            expect(shelf.state() == PerformanceSave::Done && same, "its other drums come back");
+            live.clear();
+            if (!mixed.empty()) removeTree(mixed.front().folder);
+        }
         removeTree(mount + "/" + kPerformancesFolder + "/" + kFactoryCopiesFolder);
         removeTree(root);
         soundShelf().clear();

@@ -96,14 +96,14 @@ private:
     std::map<std::string, const Sampler::Clip*> m_read;
 };
 
-bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr);
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr, CodedRenderer* coded = nullptr);
 std::string bankDigest(const Sampler::Bank& bank);
 std::vector<SavedPerformance> listPerformances(const std::string& mountPoint);
 int buttonForNewPerformance(const std::vector<SavedPerformance>& saved);
 
 class PerformanceStore {
 public:
-    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {});
+    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {}, CodedRenderer* coded = nullptr);
     ~PerformanceStore();
 
     bool save(const PerformanceControls& controls);
@@ -226,6 +226,7 @@ private:
     bool readPattern(const std::string& folder, int pattern);
     std::string manifestHead(long order, int button) const;
 
+    CodedRenderer* m_coded;
     std::string m_mountPoint;
     int m_sampleRate;
     std::unique_ptr<Snapshot> m_snapshot;

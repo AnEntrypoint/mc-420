@@ -27,6 +27,7 @@
 #include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
+#include "coded_kits.h"
 #include "sequencer_voices.h"
 #include "cpu_class.h"
 #include "debug_tap.h"
@@ -157,6 +158,8 @@ aloop::Sampler* g_sampler = nullptr;
 std::atomic<aloop::Lv2Host*> g_homeFx{nullptr};
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 std::atomic<aloop::PerformanceStore*> g_performanceStore{nullptr};
+std::unique_ptr<aloop::CodedKitPlayer> g_codedPlayerOwner;
+std::unique_ptr<aloop::CodedKitRenderer> g_codedRendererOwner;
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
 std::unique_ptr<aloop::SequencerVoices> g_sequencerOwner;
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
@@ -1018,8 +1021,10 @@ static void* worker(void*) {
         g_usbRecorder->start();
     }
 
+    g_codedRendererOwner = std::make_unique<CodedKitRenderer>();
     g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate,
-        std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" });
+        std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" },
+        g_codedRendererOwner.get());
     g_performanceStore.store(g_performanceStoreOwner.get(), std::memory_order_release);
 
 #ifdef ALOOP_HAVE_ALSA
@@ -2372,6 +2377,8 @@ static void* worker(void*) {
 static void createEnginesOtherThreadsReach() {
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
+    g_codedPlayerOwner = std::make_unique<CodedKitPlayer>();
+    g_sampler->setCodedPlayer(g_codedPlayerOwner.get());
     g_sequencerOwner = std::make_unique<SequencerVoices>();
 }
 
