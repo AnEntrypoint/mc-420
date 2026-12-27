@@ -1776,7 +1776,7 @@ void ApcGrid::keepClearedSet(ParamStore& ps) {
     set.playing = playingLooperMask();
     set.sidechain = 0;
     for (int lp = 0; lp < kLooperCount; lp++) {
-        if (m_looperHasContent[lp] && !m_looperRecording[lp]) set.content |= 1u << lp;
+        if (m_looperHasContent[lp] && (!m_looperRecording[lp] || looperFinishing(lp))) set.content |= 1u << lp;
         if (m_looperIsSidechainSource[lp]) set.sidechain |= 1u << lp;
     }
     set.masterLen = m_masterLenSamples;

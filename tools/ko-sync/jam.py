@@ -442,6 +442,7 @@ def controller_pull():
     os.rename(here + '/card1', out + '/card1.away')
     with open(here + '/cards', 'w') as f:
         f.write(''.join(lines[:at] + lines[at + 2:]))
+    send(0xFE)
     did('controller_out', held=what)
     clock.sleep(rng.uniform(0.3, 4.0))
     os.unlink(here + '/apc.off')
