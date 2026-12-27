@@ -192,7 +192,7 @@ private:
     }
 
     void dropAll(KeptBy by) {
-        for (Kept& k : m_kept) if (k.by == by) drop(k);
+        for (Kept& k : m_kept) if (k.by == by && !k.restoreOwed) drop(k);
     }
 
     void keepOnly(const LoopEngine& engine, int lp, KeptBy by) {
