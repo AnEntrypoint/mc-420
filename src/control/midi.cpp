@@ -682,7 +682,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             publishBleStatus(ble.status());
             if (ble.pairing() == BlePairing::Paired || ble.pairing() == BlePairing::Failed) radio.showResult(ble.pairing() == BlePairing::Paired, n);
         }
-        const int light = portal.approval() == PortalApproval::Pending ? (int)kLedGreenBlink : radio.light(n, ble.pairing());
+        const int light = portal.approval() == PortalApproval::Pending ? (int)(portal.approvalArmed() ? kLedGreen : kLedGreenBlink) : radio.light(n, ble.pairing());
         if (light != radioLightShown) {
             radioLightShown = light;
             leds.showRadioLight(light);
@@ -718,7 +718,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
     auto showHandTurn = [&](int dial) { if (grid.heldRow() && dial >= 0) portal.handTurned((uint8_t)dial); };
     auto dispatch = [&](const MidiMsg& msg) {
         if (isNoteType(msg.type)) portal.notePressed(msg.channel, msg.d1, messagePressed(msg));
-        if (portal.approvalTakes(msg.type, msg.channel, msg.d1, msg.d2, kApcPadAutomation, pressedFrom)) { fullRefreshOwed = true; return; }
+        portal.approvalSees(msg.type, msg.channel, msg.d1, msg.d2, kApcPadAutomation, pressedFrom);
         if (passkeyPadTakes(msg)) return;
         observeRadioPad(msg);
         fullRefreshOwed = true;

@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -26,6 +27,7 @@ class PortalSurface {
 public:
     static constexpr int64_t kWatchLapseUs = 2000000;
     static constexpr int kApprovalNotes = 3;
+    static constexpr int64_t kApprovalHoldUs = 3000000;
 
     static int64_t nowUs() {
         timespec ts{};
@@ -114,9 +116,9 @@ public:
     uint8_t controllers() const { return controllers_.load(std::memory_order_relaxed); }
 
     void askApproval(uint8_t serial, const uint8_t (&notes)[kApprovalNotes], uint32_t forMs, PortalApprover approver = PortalApprover::PageOrHand) {
-        uint32_t packed = 0;
-        for (int i = 0; i < kApprovalNotes; i++) packed |= (uint32_t)(notes[i] % 12) << (8 * i);
-        approvalNotes_.store(packed, std::memory_order_relaxed);
+        uint16_t cluster = 0;
+        for (int i = 0; i < kApprovalNotes; i++) cluster |= (uint16_t)(1u << (notes[i] % 12));
+        approvalCluster_.store(cluster, std::memory_order_relaxed);
         approvalUntilUs_.store(nowUs() + (int64_t)forMs * 1000, std::memory_order_relaxed);
         approver_.store((uint8_t)approver, std::memory_order_relaxed);
         approvalSerial_.store(serial, std::memory_order_relaxed);
@@ -129,25 +131,29 @@ public:
     }
     uint8_t approvalSerial() const { return approvalSerial_.load(std::memory_order_relaxed); }
 
-    bool approvalTakes(uint8_t type, uint8_t channel, uint8_t number, uint8_t velocity, uint8_t approvePad, PortalApprover from) {
+    void approvalSees(uint8_t type, uint8_t channel, uint8_t number, uint8_t velocity, uint8_t approvePad, PortalApprover from, int64_t atUs = nowUs()) {
         const bool pressed = type == 0x90 && velocity > 0;
         const bool released = type == 0x80 || (type == 0x90 && velocity == 0);
-        if (channel == 0 && number == approvePad && released && swallowRelease_) { swallowRelease_ = false; return true; }
-        if (!pressed || approval() != PortalApproval::Pending) return false;
-        if (from != PortalApprover::Hand && approver_.load(std::memory_order_relaxed) == (uint8_t)PortalApprover::Hand) return false;
-        if (channel == 0 && number == approvePad) {
-            swallowRelease_ = true;
-            approval_.store((uint8_t)PortalApproval::Approved, std::memory_order_release);
-            return true;
+        if (!pressed && !released) {
+            if (type == 0xB0 || type == 0xE0) holding_ = Holding{};
+            return;
         }
-        if (channel != 1) return false;
-        played_ = (played_ >> 8) | (uint32_t)(number % 12) << 16;
-        if (played_ == approvalNotes_.load(std::memory_order_relaxed)) {
-            played_ = 0xFFFFFF;
-            approval_.store((uint8_t)PortalApproval::Approved, std::memory_order_release);
+        if (channel < 2) down_[channel].set(number & 127, pressed);
+        if (released) {
+            const bool ofTheHold = channel == holding_.channel && channel < 2 && holding_.keys.test(number & 127);
+            if (!ofTheHold) return;
+            if (held(atUs) && mayApprove(from)) approval_.store((uint8_t)PortalApproval::Approved, std::memory_order_release);
+            holding_ = Holding{};
+            return;
         }
-        return false;
+        holding_ = Holding{};
+        if (approval() != PortalApproval::Pending || !mayApprove(from)) return;
+        const bool padAlone = channel == 0 && number == approvePad && down_[0].count() == 1 && down_[1].none();
+        if (!padAlone && !(channel == 1 && down_[0].none() && isTheCluster(down_[1]))) return;
+        holding_ = Holding{ down_[channel], channel, approvalSerial_.load(std::memory_order_relaxed), from, atUs };
     }
+
+    bool approvalArmed(int64_t atUs = nowUs()) const { return held(atUs); }
 
     void reloadMap(const char* path = kUserMapPath) {
         std::shared_ptr<const UserMap> fresh = std::make_shared<const UserMap>(UserMap::load(path));
@@ -179,6 +185,20 @@ private:
     static constexpr int kSources = 32;
 
     struct Held { uint8_t type = 0, channel = 0, number = 0; bool active = false, ignored = false; };
+
+    struct Holding { std::bitset<128> keys; uint8_t channel = 0xFF, serial = 0; PortalApprover from = PortalApprover::Hand; int64_t sinceUs = 0; };
+
+    bool mayApprove(PortalApprover from) const { return from == PortalApprover::Hand || approver_.load(std::memory_order_relaxed) != (uint8_t)PortalApprover::Hand; }
+    bool held(int64_t atUs) const {
+        return holding_.keys.any() && holding_.serial == approvalSerial_.load(std::memory_order_relaxed) && atUs - holding_.sinceUs >= kApprovalHoldUs
+            && approval() == PortalApproval::Pending && mayApprove(holding_.from);
+    }
+    bool isTheCluster(const std::bitset<128>& keys) const {
+        uint16_t classes = 0;
+        for (size_t note = 0; note < keys.size(); note++)
+            if (keys.test(note)) classes |= (uint16_t)(1u << (note % 12));
+        return keys.count() == kApprovalNotes && classes == approvalCluster_.load(std::memory_order_relaxed);
+    }
 
     static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
@@ -255,7 +275,7 @@ private:
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};
     std::atomic<bool> counted_{false};
-    std::atomic<uint32_t> approvalNotes_{0};
+    std::atomic<uint16_t> approvalCluster_{0};
     std::atomic<int64_t> approvalUntilUs_{0};
     std::atomic<uint8_t> approvalSerial_{0};
     std::atomic<uint8_t> approver_{(uint8_t)PortalApprover::PageOrHand};
@@ -265,8 +285,8 @@ private:
 
     uint32_t mapSeen_ = 0;
     std::shared_ptr<const UserMap> current_;
-    uint32_t played_ = 0xFFFFFF;
-    bool swallowRelease_ = false;
+    std::array<std::bitset<128>, 2> down_{};
+    Holding holding_{};
     std::array<std::array<std::array<Held, 128>, 16>, kSources> held_{};
     std::array<uint8_t, 128> turned_ = [] { std::array<uint8_t, 128> t{}; t.fill(64); return t; }();
 };

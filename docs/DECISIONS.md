@@ -3074,3 +3074,21 @@ Evidence: `test/long-take` (red on the code before: an empty bank solved its own
 esp-idf-link: no change is known to be needed. It records no loops and so announces nothing. If its SoftAP does not pass station broadcasts, its relay has to carry port 20814 as it does 20808.
 
 Revisit if: a hardware run shows the datagram does not arrive, or the owner wants it on by default.
+
+## ADR-195 — Approving a browser is a hold that playing does not make, and it takes nothing away from the playing (2026-12-27, amends ADR-151 and ADR-177; decided by the coordinating session under the owner's delegation)
+
+**Context.** A review of the network-facing side found that anyone on the open Wi-Fi could keep a request for approval open. While one was open, a press of the AUTOMATION pad approved it and was swallowed, and the three notes of the request approved it whenever the playing happened to make them (one in 1728 per note). A player's ordinary playing could pair a stranger.
+
+**Decision.** Approval is the AUTOMATION pad held alone for three seconds and let go, or, on a keyboard without pads, the three keys of the request (three neighbouring semitones) held together and alone for three seconds and let go.
+
+- It counts only when the hold began after the request, nothing else was held at its start, and no note, control change or pitch bend came during it. SHIFT and the pad stays the radio gesture.
+- No message is swallowed, changed or delayed: the gesture is only watched. Holding AUTOMATION alone does nothing to the sound (ADR-183), so the pad is free for this.
+- It counts at the release, so a button that sends no release cannot approve with one press. The pad turns solid green when the three seconds are over.
+- A browser's address whose requests end unapproved (timed out, cancelled, abandoned or asked again over its own) waits before the next one: none after the first, then 10 s, doubling to 10 minutes, forgotten after an hour. An approval clears it.
+
+**Limits.** The wait is per address: a stranger who keeps changing address can keep the pad blinking, which costs nothing but the light, and can make a second browser wait while their own request is open. Holding the pad for a blinking request that your own page did not make still approves whoever made it. Not tried on a device.
+
+**Rejected.** Keeping a press and filtering by timing (any press is playing); a longer sequence of notes (chance stays); one wait for all addresses (it would let a stranger lock the owner out).
+
+**Evidence.** `test/portal/hostile.mjs` against the simulator with the instrument's own gesture code: on the code before, a tap, the three notes played in turn and every other way of playing tried there approved the stranger, and requests were never slowed. `test/portal/instrument.mjs` does the tap and the hold against the built aloop.
+

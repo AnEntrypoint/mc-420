@@ -765,7 +765,7 @@ fi
   endforeach()
   set(random_player "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/random-player/player.cpp src/dsp/loop_engine.cpp ${whole_grid}")
   aloop_cxx(random_player "${random_player}")
-  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined -fno-sanitize-recover=all")
+  aloop_cxx(random_player_sanitized "${random_player} -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all")
   aloop_check("The random player finds each planted fault by its own rule and shrinks it" "\"$<TARGET_FILE:random_player>\" prove")
   aloop_check("The random player's kept finds stay mended [ASan and UBSan]" "\"$<TARGET_FILE:random_player_sanitized>\" cases test/random-player/cases")
   aloop_check("Two hands play for a minute and nothing that must hold gives way" "\"$<TARGET_FILE:random_player>\" search 1 1 60")
