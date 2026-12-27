@@ -277,6 +277,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp -c "$T/alone.cpp" -
   aloop_check("The mixer writer builds against alsa-lib and reports a card that is not there"
     "\"$<TARGET_FILE:audio_setups_alsa>\" config/audio-setups.conf")
   aloop_check("The audio setup row picks the card, the overlay and the mixer" "sh test/audio-setup-script/run.sh")
+  aloop_check("A USB stick plugged in while aloop runs is mounted and unmounted, with or without a partition table, by the real mdev and Alpine's rules" "sh test/usb-automount/run.sh")
   aloop_check("Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down" "sh test/net-idle/run.sh")
   aloop_check("The device scripts parse under busybox ash" [==[
 for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
