@@ -65,7 +65,7 @@ Made general on 2026-12-23: before, each of these was written for the SMK-37 on 
 | What | Where | Cause | Verdict | Why, and what would prove it |
 |---|---|---|---|---|
 | Crash records are saved only on the Orange Pi | `05-pstore.start` | Its RAM forgets them at a power cycle, as every board's does | Open | Only its kernel and device tree reserve memory for them, see 2 |
-| Bluetooth MIDI only on Raspberry Pi boards | `src/control/ble_board.h`, `board_has_bluetooth_midi` | Only their images carry the Bluetooth driver and firmware; the test also keeps a desktop's own radio out of our hands | Open | See 3 |
+| Bluetooth MIDI on a Raspberry Pi, or on any board with a device tree whose kernel has a controller | `src/control/ble_board.h`, `board_has_bluetooth_midi` | The Pi's controller can attach after aloop starts; a desktop, which has no device tree, keeps its own radio | Rule for aloop; only Pi images carry a Bluetooth driver and firmware | See 3 |
 | USB, network and storage interrupts | `kernel/rt-tune.sh` (ADR-120) | One late interrupt loses sound | Rule | Names of driver families, all that our kernels can load |
 | The Orange Pi moves USB interrupts to core 0 | `15-irq-affinity.start` | From before ADR-120, which wants them on the control core | Open | The two disagree, see 1 |
 | Wi-Fi power saving off | `r8723bs.conf`, `autoap.sh` | A sleeping radio drops Link | Rule, plus one driver's options | `iw` switches it off when joining, for any chip; the module options exist only in r8723bs |
@@ -83,6 +83,6 @@ Made general on 2026-12-23: before, each of these was written for the SMK-37 on 
 
 1. **Orange Pi USB interrupts.** Take `ehci|ohci|musb` out of `15-irq-affinity.start` so that ADR-120 holds there too. Needs a dropout count on that board, before and after.
 2. **Crash records on the Pi.** `CONFIG_PSTORE_RAM` and a reserved memory range, so a new kernel release (ADR-121) and one provoked panic; then `05-pstore.start` goes into every image.
-3. **Bluetooth MIDI wherever there is a radio.** Ask the kernel for a controller instead of the board's name, with a switch that keeps it off on a desktop. The Orange Pi also needs the RTL8723BS Bluetooth driver, its firmware and a device tree node: a kernel release and that board.
+3. **Bluetooth MIDI on the Orange Pi.** Its image needs the RTL8723BS Bluetooth driver, its firmware and a device tree node: a kernel release and that board.
 4. **Synth voices and pool by measured size.** Voices from the core type (`cpu_class.h`), the pool from the memory that is there. Needs a load run on each board.
 5. **Record-only capture apart from the KO's other rules.** A setting of its own, so that another groovebox gets it without the KO's ring and clock lead. Needs the owner's wish and such a device.
