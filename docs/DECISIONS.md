@@ -3044,3 +3044,9 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - The failing number compares different notes: the p90 is taken over the notes each build locked, and base never locked 4 of high99 that the candidate does.
 - v2 corrects that measure only: p90 is taken over the notes both builds lock. New material: 512 tones at 64 pitches from 173 to 2870 Hz with other phases, and 48 sequences with seeds 11 to 88. D2, D4 and D5 of v1 stand as read.
 - Judge: `tools/pitch-guard/shortlag_v2.py` sha256 27a1130c8e7da2a0c0bdcd6f7669c97cd79d25f8f4c240f6a2d20aea71e34b61. Rules D1 and D3 as in v1, with that p90. Verdict: ADMIT when both pass; otherwise REJECTED, the tracker stays and no further measure is registered.
+
+## Verdict v2: the short-lag peak in the demote test, 2026-12-27
+
+- v2 (run once on 0f090442): REJECTED on D3 as registered, on two of 48 sequences: paired p90 lock time 80.0 to 88.5 ms (high11) and 96.0 to 98.7 ms (high77). D1 passed (5 of 512 tones wrong to 0). The 40 sequences that stay under 1.4 kHz read the same in both builds. On the 8 high ones the never-locked notes fell from 56 to 0 and the wrong-octave fraction from 0.12-0.23 to 0.05-0.07. The tracker stays, and no further measure is registered.
+- So the second registration (the lock cap on that tracker) was not judged.
+- Seen after the verdict, which it does not change: in high11 and high77 the slower notes include 739 Hz after 1480 Hz, where base "locks" in 0 ms because it was still publishing half of 1480 from the note before. A change of this candidate's kind needs an owner's decision on how that is judged.
