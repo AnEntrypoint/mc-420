@@ -1458,6 +1458,7 @@ static void* worker(void*) {
             float microrepeatDivVal = 0.0f;
             float masterLenVal = 0.0f;
             int masterLooper = 0;
+            bool peerGrid = false;
             float recordedBpmVal = 0.0f;
             AdoptStep adoption = AdoptStep::None;
             int adoptedAtFrame = 0;
@@ -1529,6 +1530,7 @@ static void* worker(void*) {
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);
                 std::atomic_thread_fence(std::memory_order_acquire);
+                peerGrid = g_params->getBySlot(masterLooperSlot) < -0.5f;
                 masterLooper = std::clamp((int)g_params->getBySlot(masterLooperSlot), 0, AudioThread::Telemetry::kLoopers - 1);
                 recordedBpmVal = g_params->getBySlot(recordedBpmSlot);
                 float manualSpeedMul = 1.0f;
@@ -1698,14 +1700,14 @@ static void* worker(void*) {
                     const double samplesSincePress = (double)(audioSampleCount - pressSample);
                     masterPhaseSamples = std::fmod(loopsReturned ? returnedMasterPhase - (double)N * (double)linkSpeedRatio : samplesSincePress, (double)masterLen);
                     if (masterPhaseSamples < 0.0) masterPhaseSamples += (double)masterLen;
-                    if (!loopsReturned && adoption != AdoptStep::Adopted)
+                    if (!loopsReturned && adoption != AdoptStep::Adopted && !peerGrid)
                         lostGrid.resume((double)masterLen, pressSample, audioSampleCount, (double)linkSpeedRatio, masterPhaseSamples);
                     g_telem.createAudioSamples = (double)audioSampleCount;
                     g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;
                     g_telem.createPhaseSamples = masterPhaseSamples;
                     linkPhaseTrim = 0.0;
-                    if (g_link) {
+                    if (g_link && !peerGrid) {
                         const int64_t loopMicros = (int64_t)((double)masterLen / g_cfg.sampleRate * 1e6);
                         const double phaseZeroHeardMicros = blockOutputMicros -
                             ((double)N + masterPhaseSamples / std::max(1e-6, (double)linkSpeedRatio)) * 1e6 / g_cfg.sampleRate;
@@ -1770,8 +1772,8 @@ static void* worker(void*) {
                             resnapAfterRebasePending = true;
                         }
 
-                        if (haveLinkTarget && !masterJustCreated
-                            && (!anyAudible || resnapAfterRebasePending)) {
+                        const bool joinsAPeerGrid = masterJustCreated && peerGrid;
+                        if (haveLinkTarget && (joinsAPeerGrid || (!masterJustCreated && (!anyAudible || resnapAfterRebasePending)))) {
                             masterPhaseSlope = (double)linkSpeedRatio;
                             masterPhaseSamples = linkTargetSamples;
                             linkPhaseTrim = 0.0;

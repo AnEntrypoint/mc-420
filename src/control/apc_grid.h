@@ -876,6 +876,8 @@ private:
     static bool isStillKept(const ErasedLoop& e);
     bool canComeBack(const ErasedLoop& e) const { return isStillKept(e) && !m_looperHasContent[e.looper] && !m_looperRecording[e.looper]; }
     void restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link);
+    void adoptPeerGrid(ParamStore& ps, LinkBridge* link);
+    bool anyTakeRuns() const;
 
     struct ClearedPreset {
         int slot = -1;

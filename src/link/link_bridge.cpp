@@ -389,6 +389,10 @@ void LinkBridge::imposeTempo(double bpm) {
 #endif
 }
 
+void LinkBridge::republish() {
+    publishSnapshot();
+}
+
 void LinkBridge::setLoopPhaseQuantumBeats(double beats) {
     g_loopPhaseQuantumBeats.store(beats >= 1.0 ? beats : 0.0, std::memory_order_relaxed);
 }

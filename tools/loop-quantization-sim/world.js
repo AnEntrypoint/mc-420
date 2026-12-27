@@ -197,8 +197,8 @@ function createWorld(opts) {
     lastLinkBpmSeen: 0.0,
     tempoStableSamples: 0,
     prevMasterLen: 0,
-    adoptedPeerOrigin: false,
-    seenPublishedOriginSeq: 0,
+    sharesGrid: (opts && opts.sharesGrid) === true,
+    borrowedGrid: false,
   };
   refreshLinkSnapshot(w);
   return w;
@@ -211,8 +211,43 @@ const kLinkPhaseTrimMax = 0.03;
 const kResyncCoeffPerSample = 0.0005 * kSimSpeedup;
 const kJoinSnapErrBeats = 0.25;
 
+const kPeerGridFreshSamples = SIM_SAMPLE_RATE * 2.5;
+
+function heardPeerGrid(w) {
+  const grids = w.sharesGrid && w.link.session.grids;
+  if (!grids) return null;
+  for (const [name, grid] of grids) if (name !== w.link.local.name && grid.until >= w.t) return grid;
+  return null;
+}
+
+function tellGrid(w) {
+  if (!w.sharesGrid) return;
+  const session = w.link.session;
+  session.grids = session.grids || new Map();
+  if (w.link.local.connected && w.masterLenSamples > 0 && w.recordedBeats >= 1.0) {
+    session.grids.set(w.link.local.name, { bpm: session.tempo, beats: w.recordedBeats, until: w.t + kPeerGridFreshSamples });
+  } else {
+    session.grids.delete(w.link.local.name);
+  }
+}
+
+function adoptPeerGrid(w) {
+  if (w.masterLenSamples > 0 || w.loopers.some((lp) => lp.recording || lp.hasContent)) return;
+  const peer = heardPeerGrid(w);
+  if (!peer) return;
+  const session = linkAudioRead(w);
+  if (!session.synced || !session.phaseValid || Math.abs(session.bpm - peer.bpm) > 1.0
+      || Math.abs(session.loopQuantumBeats - peer.beats) > 1e-3) return;
+  w.masterLenSamples = Math.round(peer.beats * 60.0 / session.bpm * SIM_SAMPLE_RATE);
+  w.recordedBpm = session.bpm;
+  w.recordedBeats = peer.beats;
+  w.masterLooper = -1;
+  w.borrowedGrid = true;
+}
+
 function refreshLinkSnapshot(w) {
-  w.link.local.foldBeats = w.loopPhaseCapture ? (w.bridgeStaleQuantum || beatsFoldBasis(w)) : 0;
+  const peer = heardPeerGrid(w);
+  w.link.local.foldBeats = w.loopPhaseCapture ? (w.bridgeStaleQuantum || beatsFoldBasis(w) || (peer ? peer.beats : 0)) : 0;
   const snap = w.link.local.audioRead((w.t / SIM_SAMPLE_RATE) * 1000);
   snap.captureMicros = (w.t / SIM_SAMPLE_RATE) * 1e6;
   w.linkSnapHeld = snap;
@@ -425,6 +460,7 @@ function applyRecPlayCycle(w, looper) {
       lp.pauseOthersOnFinish = lp.shiftHeldDuringTake;
     }
   } else if (!lp.hasContent) {
+    adoptPeerGrid(w);
     lp.ps_rec = 1;
     lp.recording = true;
     lp.recordStartT = w.t;
@@ -510,7 +546,7 @@ function onClearAll(w, held, resetDefaults = true) {
   }
   w.masterLenSamples = 0;
   w.masterLooper = -1;
-  w.adoptedPeerOrigin = false;
+  w.borrowedGrid = false;
   w.recordedBpm = 0;
   w.recordedBeats = 0;
   w.link.local.resetTempoAuthority();
@@ -589,10 +625,11 @@ function pollHoldsTick(w) {
       }
     }
   }
-  if (!anyHasContent && w.masterLenSamples !== 0) {
+  const waitingOnAPeerGrid = w.borrowedGrid && w.loopers.some((lp) => lp.recording);
+  if (!anyHasContent && w.masterLenSamples !== 0 && !waitingOnAPeerGrid) {
     w.masterLenSamples = 0;
     w.masterLooper = -1;
-    w.adoptedPeerOrigin = false;
+    w.borrowedGrid = false;
     w.recordedBpm = 0;
     w.recordedBeats = 0;
     w.link.local.resetTempoAuthority();
@@ -608,6 +645,7 @@ function stepOneSample(w) {
   }
   if (w.t % kControlTickSamples === 0) {
     w.bridgeStaleQuantum = 0;
+    tellGrid(w);
     applyPendingPhaseImpose(w.link.session);
     if (w.resnapAfterRebase && w.seenRebaseSeq !== w.link.session.rebaseSeq) {
       w.seenRebaseSeq = w.link.session.rebaseSeq;
@@ -628,19 +666,13 @@ function stepOneSample(w) {
 
   const effSpeed = w.manualSpeedMul * linkSpeedRatio;
   const masterLen = w.masterLenSamples;
-  const publishedSeq = w.link.session.publishedOriginSeq || 0;
-  if (publishedSeq !== w.seenPublishedOriginSeq) {
-    w.seenPublishedOriginSeq = publishedSeq;
-    if (masterLen === 0 && linkDriving) w.adoptedPeerOrigin = true;
-  }
   const masterJustCreated = w.prevMasterLen <= 0 && masterLen > 0;
   w.prevMasterLen = masterLen;
-  if (masterJustCreated && !w.adoptedPeerOrigin) {
+  if (masterJustCreated && !w.borrowedGrid) {
     const loopMs = (masterLen / SIM_SAMPLE_RATE) * 1000;
     imposePhase(w, 0.0, w.masterArmMs - loopMs);
     w.awaitingImposeRebase = true;
     w.imposeRebaseSeqAtRequest = (s && s.rebaseSeq) || 0;
-    if (w.link.local.connected) w.link.session.publishedOriginSeq = publishedSeq + 1;
   }
 
   if (masterLen > 0) {
@@ -675,7 +707,7 @@ function stepOneSample(w) {
         }
       }
 
-      const adoptSnap = masterJustCreated && w.adoptedPeerOrigin;
+      const adoptSnap = masterJustCreated && w.borrowedGrid;
       if (adoptSnap && target === null) w.creationSnapPending = true;
       const snapNow = w.phaseLockEnabled && target !== null
           && (!masterJustCreated || adoptSnap) && (!anyAudible || w.creationSnapPending || adoptSnap);
