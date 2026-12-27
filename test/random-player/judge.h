@@ -47,6 +47,7 @@ public:
         const MidiMsg t = heardAs(raw);
         m_pressed = lands(t) && t.channel == kApcPadChannel;
         m_wasClear = m_pressed && t.d1 == kApcBtnPlay;
+        if (!lifts(t)) m_backDueAt.reset();
         if (m_wasClear && !m.grid->shiftHeld() && nobodyTouches() && settledForAWhile() && !anyTakeRuns()) {
             m_beforeClear = remember();
             m_clearedAndNothingSince = true;

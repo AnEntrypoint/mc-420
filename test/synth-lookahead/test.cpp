@@ -23,6 +23,9 @@ constexpr float kRate = 48000.0f;
 constexpr long kPeriodNs = 1333333;
 constexpr long kStallNs = 3000000;
 constexpr uint32_t kStallJob = 10;
+constexpr long kSpinNs = 200000;
+constexpr long kLongestGraceNs = 250000;
+constexpr long kStallRoomNs = 500000;
 constexpr uint32_t kSeed = 7570;
 constexpr float kSilentSends = 0.0f;
 constexpr float kDefaultSpace = -1.0f;
@@ -75,7 +78,15 @@ struct Run {
     bool inlineAtEnd = false;
     bool threadedAtEnd = false;
     bool ready = false;
+    std::vector<long long> callStartNs;
+    int firstLateCall = -1;
 };
+
+long long nowNs() {
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
 
 void waitNextPeriod(timespec& next) {
     next.tv_nsec += kPeriodNs;
@@ -83,7 +94,11 @@ void waitNextPeriod(timespec& next) {
         next.tv_sec += 1;
         next.tv_nsec -= 1000000000L;
     }
-    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+    const long long due = (long long)next.tv_sec * 1000000000LL + next.tv_nsec;
+    const long long sleepUntil = due - kSpinNs;
+    const timespec wake{(time_t)(sleepUntil / 1000000000LL), (long)(sleepUntil % 1000000000LL)};
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake, nullptr);
+    while (nowNs() < due) {}
 }
 
 Run run(const Options& o) {
@@ -109,13 +124,16 @@ Run run(const Options& o) {
         });
     }
     r.out.assign((size_t)kBlock * kCalls, 0.0f);
+    r.callStartNs.assign((size_t)kCalls, 0);
     std::thread audioThread([&s, &r, &o] {
         timespec next{};
         clock_gettime(CLOCK_MONOTONIC, &next);
         for (int c = 0; c < kCalls; c++) {
             scriptEvents(s, c);
             if (c == o.fallbackAtCall) s.forceInlineFallback();
+            r.callStartNs[(size_t)c] = nowNs();
             s.render(&r.out[(size_t)c * kBlock], kBlock);
+            if (r.firstLateCall < 0 && s.lateBlocks() > 0) r.firstLateCall = c;
             waitNextPeriod(next);
         }
     });
@@ -401,9 +419,15 @@ int decideCheck() {
 
 struct StallRound {
     bool ready = false;
-    bool machineKeptPace = false;
+    bool judged = false;
     bool ok = false;
 };
+
+long long untilCollectedNs(const Run& r, int depth) { return r.callStartNs[kStallJob + depth] - r.callStartNs[kStallJob]; }
+
+bool collectedBeforeTheStallEnds(const Run& r, int depth) {
+    return untilCollectedNs(r, depth) < kStallNs - kLongestGraceNs && (r.firstLateCall < 0 || r.firstLateCall >= (int)kStallJob + depth);
+}
 
 StallRound stallRound() {
     StallRound round;
@@ -417,21 +441,23 @@ StallRound stallRound() {
         return round;
     }
     round.ready = true;
-    round.machineKeptPace = base3.late == 0;
+    round.judged = base3.late == 0 && collectedBeforeTheStallEnds(s1, 1) && collectedBeforeTheStallEnds(s2, 2) && untilCollectedNs(s3, kDepth) > kStallNs + kStallRoomNs;
     printf("synth-lookahead: paced baseline late: depth-3 %u\n", base3.late);
+    printf("synth-lookahead: the stalled job was collected %.3f, %.3f and %.3f ms after the call that ordered it at depths 1, 2 and 3; first late call %d, %d and %d\n",
+           untilCollectedNs(s1, 1) / 1e6, untilCollectedNs(s2, 2) / 1e6, untilCollectedNs(s3, kDepth) / 1e6, s1.firstLateCall, s2.firstLateCall, s3.firstLateCall);
     printf("synth-lookahead: (b) worker stall %.1f ms on job %u: depth-1 late %u, depth-2 late %u, depth-3 late %u\n", kStallNs / 1e6, kStallJob, s1.late, s2.late, s3.late);
     printf("synth-lookahead: (c) neighbour thread sleeping %.1f ms in a loop, no lock shared with the worker: depth-3 late %u\n", 3.0, n3.late);
-    round.ok = round.machineKeptPace && s1.late >= 1 && s2.late >= 1 && s3.late == 0 && n3.late == 0;
+    round.ok = round.judged && s1.firstLateCall == (int)kStallJob + 1 && s2.firstLateCall == (int)kStallJob + 2 && s3.late == 0 && n3.late == 0;
     return round;
 }
 
 int stallCheck() {
-    constexpr int kRounds = 5;
+    constexpr int kRounds = 10;
     StallRound round;
     for (int i = 0; i < kRounds; i++) {
         round = stallRound();
-        if (!round.ready || round.machineKeptPace) break;
-        printf("synth-lookahead: the undisturbed run was late, so round %d of %d judges nothing\n", i + 1, kRounds);
+        if (!round.ready || round.judged) break;
+        printf("synth-lookahead: the machine did not keep pace, so round %d of %d judges nothing\n", i + 1, kRounds);
     }
     printf("synth-lookahead: %s\n", round.ok ? "PASS" : "FAIL");
     return round.ok ? 0 : 1;

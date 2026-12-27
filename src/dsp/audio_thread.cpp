@@ -6,6 +6,7 @@
 #include "sampler/sampler.h"
 #include "sample_pool.h"
 #include "boot_marks.h"
+#include "lost_grid.h"
 #include "loop_engine.h"
 #include "looper_desk.h"
 #include "loop_journal.h"
@@ -1698,6 +1699,9 @@ static void* worker(void*) {
                 static int imposeRebaseSeqAtRequest = 0;
                 static double prevMasterLen = 0.0;
                 bool masterJustCreated = masterLen > 0.0f && (prevMasterLen <= 0.0f || adoption == AdoptStep::Adopted || loopsReturned);
+                static aloop::LostGrid lostGrid;
+                if (masterLen <= 0.0f && prevMasterLen > 0.0)
+                    lostGrid.keep(prevMasterLen, masterPhaseSamples + (double)N * (double)linkSpeedRatio, audioSampleCount);
                 prevMasterLen = masterLen;
                 if (masterJustCreated) {
                     if (loopsReturned) armSampleOfLooper[masterLooper] = audioSampleCount + (int64_t)N - std::llround(returnedMasterPhase);
@@ -1705,6 +1709,8 @@ static void* worker(void*) {
                     const double samplesSincePress = (double)(audioSampleCount - pressSample);
                     masterPhaseSamples = std::fmod(loopsReturned ? returnedMasterPhase - (double)N * (double)linkSpeedRatio : samplesSincePress, (double)masterLen);
                     if (masterPhaseSamples < 0.0) masterPhaseSamples += (double)masterLen;
+                    if (!loopsReturned && adoption != AdoptStep::Adopted)
+                        lostGrid.resume((double)masterLen, pressSample, audioSampleCount, (double)linkSpeedRatio, masterPhaseSamples);
                     g_telem.createAudioSamples = (double)audioSampleCount;
                     g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;

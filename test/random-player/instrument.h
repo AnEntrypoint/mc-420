@@ -11,6 +11,7 @@
 #include "../../src/dsp/audio_thread.h"
 #include "../../src/dsp/loop_journal.h"
 #include "../../src/dsp/looper_desk.h"
+#include "../../src/dsp/lost_grid.h"
 #include "../../src/dsp/sequencer_voices.h"
 #include "../../src/dsp/surge_synth.h"
 #include "../../src/host/lv2_host.h"
@@ -168,8 +169,14 @@ public:
         }
         const float before = masterLength;
         masterLength = params->get("cmd/master_len");
-        if (masterLength <= 0.0f) m_phase = 0.0;
-        else if (before <= 0.0f) m_phase = std::fmod((double)(block * kFrames - m_armedAt[(size_t)std::clamp((int)params->get("cmd/master_looper"), 0, kLooperCount - 1)]), (double)masterLength);
+        if (masterLength <= 0.0f) {
+            if (before > 0.0f) m_lostGrid.keep(before, m_phase, block * kFrames);
+            m_phase = 0.0;
+        } else if (before <= 0.0f) {
+            const long pressed = m_armedAt[(size_t)std::clamp((int)params->get("cmd/master_looper"), 0, kLooperCount - 1)];
+            m_phase = std::fmod((double)(block * kFrames - pressed), (double)masterLength);
+            m_lostGrid.resume(masterLength, pressed, block * kFrames, 1.0, m_phase);
+        }
         std::array<double, kFrames> phase{};
         std::array<float, kFrames> in{};
         std::array<int, kFrames> microphone{};
@@ -238,6 +245,7 @@ private:
     std::array<long, kLooperCount> m_armedAt{};
     std::array<bool, kLooperCount> m_recorded{};
     double m_phase = 0.0;
+    LostGrid m_lostGrid;
 };
 
 #endif
