@@ -2987,3 +2987,17 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
   - K4: p90 lock time lower and wrong-octave fraction lower on at least half of the sequences.
   - K5: `pitch-tracker-bench` passes its gate with 24 in the header.
 - Verdict: ADMIT when K1 to K5 pass; otherwise REJECTED with the failing rules, and 32 stays.
+
+## Verdicts: the 1500 Hz cap and the guard's octave confirmation, 2026-12-27
+
+- Both judged once on 96f4671c with the registered judges, locally.
+- Pitch-lock cap, v1: REJECTED on S1 and R3, vibrato rows only. Sine, 8-partial and noisy tones from 1568 to 2960 Hz went from +76 to +872 c to -9 to 0 c, 29 of 29 below-cap renders were bit-identical, and the five judged corpus files went from +576 to +761 c to -44 to -2 c. The 12 vibrato rows read -42 to +32 c by the strongest partial. The same measure reads -24 to +24 c and -12 dB off-harmonic on 30 c vibrato at 1046 and 1318 Hz in the base, where no cap acts, so it measures the side lines of a swinging tone and not its pitch; the mean instantaneous frequency of those base and candidate renders is within 4 c.
+- Guard at 24 blocks: REJECTED on K2. On the 15 dB-noise corpus set the octave-error fraction of trumpet_high_C6 rose from 0.0004 to 0.0126 and of piano_mid_C4 from 0.491 to 0.507. K1, K3 and K4 passed: on 20 of 20 new note sequences p90 lock time fell by about 11 ms and the wrong-octave fraction by about 18 %. 32 stays. Nothing about the guard changes.
+
+## Pre-registration v2: the pitch-lock cap, pitch measured as mean instantaneous frequency, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- Candidate unchanged. Correction of the measure only: the pitch of an output is the envelope-weighted mean instantaneous frequency of its analytic signal after 1 s. The off-harmonic rule reads steady tones only.
+- New material, not rendered before: sine, 8-partial, 30 c / 5.5 Hz vibrato, 60 c / 7 Hz vibrato and noisy tones at 1661.2, 1864.7, 2217.5, 2489 and 2794 Hz, held 19, 7 and 3 semitones below.
+- Judge: `tools/pitch-lock-range/judge_v2.py` sha256 4ca2553cbad591632a45fcd32c3a5a1a6d9d33091ddc50f0eba3b3b801be2fb6 (renderer and builds from `judge.py`).
+- Rules: S1 every candidate output within 20 c of the held note; R3 on sine, 8-partial and noisy tones, off-harmonic energy no more than 3 dB above base's or under -30 dB. R1 and R2 of v1 stand as read.
+- Verdict: ADMIT when S1 and R3 pass; otherwise REJECTED and the cap stays.
