@@ -453,6 +453,12 @@ def controller_pull():
         f.write(cards)
     did('controller_back')
     clock.sleep(11.0)
+    if what == 'clear':
+        owned.clear()
+        first_loop()
+        if playing_pattern:
+            tap(PLAY_MODE)
+            did('pattern_resumed')
 
 
 SHIFT = 0x62
