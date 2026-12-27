@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { BorrowedRig, status, sleep, SYNTH_BUTTON, INPUT_PADS, CLOCK_PLAYER_INPUT, QUARTER_LEVEL, START_STOP_PAD } = require('./borrowed-rig.cjs');
-const { record } = require('./scarlett-capture.cjs');
+const { record, digitalMaster } = require('./scarlett-capture.cjs');
 
 const opts = Object.fromEntries(process.argv.slice(2).map((a) => {
   const [k, v] = a.replace(/^--/, '').split('=');
@@ -31,7 +31,9 @@ const LOOK_EVERY_MS = 10000;
   const events = fs.openSync(path.join(out, 'events.jsonl'), 'w');
   const mark = (tag, extra) => fs.writeSync(events, JSON.stringify({ t: Date.now(), tag, ...extra }) + '\n');
   const rig = await BorrowedRig.open({ host, journal: path.join(out, 'journal.jsonl'), onHands: (n) => { mark('hands', { n }); console.log('SOMEBODY PLAYS (' + n + ')'); } });
-  const capture = record(out, opts.target);
+  const target = opts.source === 'digital' ? digitalMaster() : opts.target;
+  if (opts.source === 'digital' && !target) throw new Error('the digital master does not reach this computer');
+  const capture = record(out, target);
   rig.startedProcess(capture.pid);
   const clock = async () => { const s = await status(host); return s && { clock: s.midi_clock, bpm: s.link && s.link.bpm, beats: s.recorded_beats, length: s.loopers.wraplen[0], xruns: s.xruns, gaps: s.round_trip_hold.silent_gaps }; };
   const standStill = async () => {

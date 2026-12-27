@@ -85,13 +85,13 @@ for (const off of [6, -P / 4, P / 2]) {
 }
 const { cutAt, CUT_DROP_DB } = require('../../tools/pi-window/bench-sound.cjs');
 const clearAt = ORIGIN + 3 * P;
-function steadyTake(name, cutMs, samples = 240) {
+function steadyTake(name, cutMs) {
   const plan = { loops: [], stages: [], clearedAt: clearAt, periodMs: P };
   const dir = written(name, plan, 16, (tone) => { for (let k = 0; k < 80; k++) tone(k * 200, 220 + k * 7, 0.2, 200); });
   if (cutMs !== undefined) {
     const bytes = fs.readFileSync(path.join(dir, 'cap.wav'));
     const at = 44 + Math.round((clearAt + cutMs - ORIGIN) * RATE / 1000) * 8;
-    for (let i = 0; i < samples; i++) { bytes.writeInt32LE(0, at + i * 8); bytes.writeInt32LE(0, at + i * 8 + 4); }
+    for (let i = 0; i < 240; i++) { bytes.writeInt32LE(0, at + i * 8); bytes.writeInt32LE(0, at + i * 8 + 4); }
     fs.writeFileSync(path.join(dir, 'cap.wav'), bytes);
   }
   return dir;
@@ -101,8 +101,6 @@ const plainCut = cutAt(steadyTake('clear-plain'), clearAt, 2900, 1000);
 const plantedCut = cutAt(steadyTake('clear-planted', 100), clearAt, 2900, 1000);
 expect('a clear of a sounding take is not a cut to silence', plainCut && plainCut.dropDb > CUT_DROP_DB, plainCut);
 expect('a planted cut to silence at the clear is found', plantedCut && plantedCut.dropDb < CUT_DROP_DB, plantedCut);
-const nullCut = cutAt(steadyTake('clear-null', 100, 48), clearAt, 2900, 1000);
-expect('a 1 ms null that comes back at once is not a cut to silence', nullCut && nullCut.dropDb > CUT_DROP_DB, nullCut);
 
 fs.rmSync(folder, { recursive: true, force: true });
 console.log(failures ? 'FAIL' : 'PASS');

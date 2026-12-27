@@ -77,7 +77,9 @@ def lost_audio(meta, since_ms):
     origins = [c['origin'] for c in clock if c['t'] >= since_ms]
     if meta.get('originAtTheEnd') is not None:
         origins.append(meta['originAtTheEnd'])
-    return meta.get('overruns', 0) > 0 or (bool(origins) and max(origins) - min(origins) > RECORDER_STEADY_MS.get(meta.get('timedBy'), ARRIVAL_STEADY_MS))
+    same_samples_as_the_mc420 = 'aloop_looper' in meta.get('source', '')
+    apart = [b - a for a, b in zip(origins, origins[1:])] if same_samples_as_the_mc420 else [max(origins) - min(origins)] if origins else []
+    return meta.get('overruns', 0) > 0 or any(abs(d) > RECORDER_STEADY_MS.get(meta.get('timedBy'), ARRIVAL_STEADY_MS) for d in apart)
 
 
 def judge(x, low, cap_start_ms, finish, played):
