@@ -145,6 +145,29 @@ void itNeverStandsInTheWay() {
     }
 }
 
+void itNeverStartsByItself() {
+    Bench b;
+    for (int minute = 0; minute < 60; minute++) {
+        b.touch(0, (uint8_t)(minute % 40));
+        b.touch(1, 60);
+        b.test.answer(minute % 2);
+        b.test.askToStop();
+        b.pass(60000);
+        if (b.test.runs()) break;
+    }
+    check(!b.test.runs() && b.says("\"state\":\"idle\"") && b.lights.empty() && b.beats.empty(), "an hour of touches, answers and stops never starts it");
+}
+
+void theCountersKeepTheirNames() {
+    const std::string said = countersSay({});
+    std::string names;
+    for (size_t at = 0; (at = said.find("\"name\":\"", at)) != std::string::npos;) {
+        at += 8;
+        names += said.substr(at, said.find('"', at) - at) + ";";
+    }
+    check(names == "missed blocks;lost samples;blocks that took too long;longest block;longest block;latest start of a block;loops without room;takes that began after the press;dropped notes;late synth blocks;clock pulses held up;lost blocks of a recording;samples over full level;slowest answer to a press;", "the counters keep the names the bench reads");
+}
+
 void theCountersAreWhole() {
     CounterFacts f;
     f.missedBlocks = 3;
@@ -161,6 +184,8 @@ int main(int argc, char** argv) {
     aWholeTestIsGood();
     whatIsBrokenIsFound();
     itNeverStandsInTheWay();
+    itNeverStartsByItself();
+    theCountersKeepTheirNames();
     theCountersAreWhole();
     std::printf("self-test: %s\n", failures ? "FAILED" : "PASSED");
     return failures ? 1 : 0;

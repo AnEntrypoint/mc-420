@@ -217,7 +217,7 @@ private:
                 settle(f.poolLocked && f.poolChunks > 0 && f.poolFreeChunks > 0 && f.poolRefusals == m_refusalsBefore ? Result::Good : Result::Bad, found, f);
                 return;
             case Stage::Link:
-                std::snprintf(found, sizeof found, "%d other devices", f.linkPeers);
+                std::snprintf(found, sizeof found, f.linkPeers == 1 ? "%d other device" : "%d other devices", f.linkPeers);
                 settle(!f.linkRuns ? Result::Bad : f.linkPeers > 0 ? Result::Good : Result::NotTested, !f.linkRuns ? "Link does not run" : f.linkPeers > 0 ? found : "no other device plays along", f);
                 return;
             case Stage::Lights: {
