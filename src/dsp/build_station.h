@@ -386,15 +386,19 @@ public:
         m_span.nextStart = nextStart01;
     }
 
-    bool atRest() const {
-        return m_cells[kBuildReverb] == 0.0f && m_cells[kBuildRoll] < kBuildRollOffBelow && m_cells[kBuildDrive] == 0.0f
-            && m_cells[kBuildGate] == 0.0f && m_cells[kBuildPump] == 0.0f && m_cells[kBuildNoise] == 0.0f;
+    [[gnu::always_inline]] bool atRest() const {
+        return m_cells.allZero(kBuildReverb, kBuildDrive, kBuildGate, kBuildPump, kBuildNoise)
+            && m_cells[kBuildRoll] < kBuildRollOffBelow;
     }
 
     bool active() const { return !atRest() || !m_settled; }
 
     void process(float* x, int n) {
-        if (!active()) return;
+        if (active()) render(x, n);
+    }
+
+private:
+    [[gnu::noinline]] void render(float* x, int n) {
         const double advance = m_span.advance();
         for (int done = 0; done < n; done += kStationSpan) {
             const int span = std::min(kStationSpan, n - done);
@@ -403,7 +407,6 @@ public:
         }
     }
 
-private:
     void processSpan(float* x, int n, double bar01, double barStep01) {
         bar01 -= std::floor(bar01);
         const float sliceBeats = kBuildSliceBeats[buildChoice(m_cells[kBuildTime], kBuildSlices)];
