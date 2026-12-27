@@ -2,6 +2,7 @@
 #include "judge.h"
 #include "musician.h"
 
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -129,6 +130,12 @@ Verdict judged(const Session& session, Fault fault = Fault::None) {
     return { Rule::SameAgain, 0, "the same presses gave another sound", 0, 0 };
 }
 
+std::string kindOf(const std::string& what) {
+    std::string kind;
+    for (const char c : what) if (!std::isdigit((unsigned char)c) && c != '.') kind += c;
+    return kind;
+}
+
 Session withoutLooseEnds(const Session& s) {
     Session whole;
     std::set<int> down;
@@ -144,9 +151,12 @@ Session withoutLooseEnds(const Session& s) {
 
 Session shortest(Session s, Rule rule, Fault fault, int seconds) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
-    const auto stillWrong = [&](const Session& less) { return judged(less, fault).rule == rule; };
     const auto timeLeft = [&] { return std::chrono::steady_clock::now() < until; };
     const Verdict whole = judged(s, fault);
+    const auto stillWrong = [&](const Session& less) {
+        const Verdict v = judged(less, fault);
+        return v.rule == rule && kindOf(v.what) == kindOf(whole.what);
+    };
     Session upToThere;
     for (const Touch& t : s) if (t.atMicros <= whole.atMicros) upToThere.push_back(t);
     upToThere = withoutLooseEnds(upToThere);

@@ -1462,7 +1462,9 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             lastHousekeepingMs = now;
             const AudioThread::Telemetry t = telemetryOf(audio);
             letHoldsRunOut(now, t);
+            const bool wasTesting = selfTest().runs();
             selfTest().poll(selfTestFacts(now, t), ledWrite, playOneBeat);
+            if (selfTest().runs() != wasTesting) pressesInFlight().note(flightRecord(frameNow(), FlightKind::SelfTestRuns, selfTest().runs() ? 1 : 0));
             if (selfTest().gaveTheLightsBack()) { leds.invalidate(); fullRefreshOwed = true; }
             if (!selfTest().ownsTheLights()) leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.save : SaveStatus{}, samplerPrepped(audio), samplerDrumsLoaded(audio));
             if (selfTest().ownsTheLights()) fullRefreshOwed = false;

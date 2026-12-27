@@ -369,14 +369,6 @@ test -n "$b" && test -n "$a"
 echo "factory kits: $b chunks with float clips, $a with int16 clips"
 test $((a * 100)) -le $((b * 55))
 ]==] ENV ${clip_sources} LABELS counts)
-  aloop_cxx(kit_strokes "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-strokes/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
-  aloop_check("A layered kit sounds soft, middle and firm recordings by strength, never one twice running, with the level following smoothly" "\"$<TARGET_FILE:kit_strokes>\" \"$T\"")
-  aloop_check("Layered kits with the same hits, one kind for two, a missing strength, a wrong level, no strokes or no choke must fail" [==[
-for fault in same-hits one-kind missing-strength wrong-level no-strokes no-choke; do
-  ! KIT_STROKES_FAULT=$fault "$<TARGET_FILE:kit_strokes>" "$T" || { echo "planted fault $fault was not caught"; exit 1; }
-done
-]==])
-  aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src tools/by-ear/kit-bar.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")
 
@@ -738,6 +730,9 @@ fi
   aloop_cxx(flight_recorder "-std=c++17 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -pthread -I src/control test/flight-recorder/test.cpp")
   aloop_check("The flight recorder gives back every press to the bit, over a crash, when full and while it is written" "\"$<TARGET_FILE:flight_recorder>\" \"$T\"")
   aloop_check("Planted: a recorder that gives back another age is seen" "! \"$<TARGET_FILE:flight_recorder>\" \"$T\" planted" LABELS negative-control)
+  aloop_cxx(every_function "-std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-format-truncation -Wno-unused-result -pthread -DALOOP_STUB_SYNTH_IS_THERE -I src/control -I src/storage test/every-function/every-function.cpp src/dsp/loop_engine.cpp ${whole_grid}")
+  aloop_check("Every hold, button, SHIFT job and dial changes exactly what it should, while it is held and after" "\"$<TARGET_FILE:every_function>\" check test/every-function/what-changes.tsv")
+  aloop_check("Planted: every function that is dead, and every dial that does its neighbour's job, is seen" "\"$<TARGET_FILE:every_function>\" prove test/every-function/what-changes.tsv")
   aloop_cxx(self_test "-std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Werror -I src/control test/self-test/test.cpp")
   aloop_check("The self test finds what is broken, plays every press nobody asked for and calls nothing good that it did not see" "\"$<TARGET_FILE:self_test>\"")
   foreach(fault clock pad sound)

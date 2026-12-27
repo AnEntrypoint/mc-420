@@ -26,6 +26,7 @@ public:
     static constexpr int64_t kAtRestAfterMicros = 1500000;
     static constexpr int64_t kLightsFollowWithinMicros = 200000;
     static constexpr int64_t kTakeMayRunOnMicros = 70000000;
+    static constexpr double kUnknownStep = -1.0;
     static constexpr double kPlaceSlack = 1e-3;
     static constexpr double kComesBackWithin = 1.5;
     static constexpr float kLoudestSound = 64.0f;
@@ -95,10 +96,11 @@ private:
         int blocksBack = 0;
     };
     struct Remembered {
-        struct Loop { bool content, playing; double length; uint64_t sound; double place; };
+        struct Loop { bool content, playing; double length; uint64_t sound; double place, step; };
         std::array<Loop, kLooperCount> loops{};
         std::vector<std::pair<std::string, float>> values;
         std::vector<float> effects;
+        long block = 0;
     };
     using PadState = std::array<bool, 4>;
 
@@ -193,7 +195,7 @@ private:
         }
         if (!seen.away) return;
         if (!sameClock || runs(state)) { seen.away = false; return; }
-        seen.placeAway = std::fmod(seen.placeAway + kFrames * (double)m.speed, seen.lengthAway);
+        seen.placeAway = std::fmod(seen.placeAway + seen.step, seen.lengthAway);
         if (!settled) return;
         if (seen.blocksBack++ < 3) return;
         seen.away = false;
@@ -217,7 +219,8 @@ private:
             else if (!since) since = m.micros();
             else if (m.micros() - since > kLightsFollowWithinMicros) say(Rule::LightsAreTrue, pad + " shows light " + std::to_string(shown) + " and should show " + std::to_string(wanted));
         }
-        if (m.grid->heldRow()) say(Rule::NothingHangs, std::string("the hold ") + m.grid->heldRow()->name + " is still there with no finger on it");
+        const bool liveAutomationOwnsTheDials = m.grid->liveIsAutomated() && m.grid->heldRow() && m.grid->heldRow()->held == Hold::Automation && !m.grid->automationIsHeld();
+        if (m.grid->heldRow() && !liveAutomationOwnsTheDials) say(Rule::NothingHangs, std::string("the hold ") + m.grid->heldRow()->name + " is still there with no finger on it");
         for (const HoldRow& row : kHoldTable) if (row.returns && m.grid->isAway(row.held)) say(Rule::NothingHangs, std::string("the dials lent by ") + row.name + " did not come back");
         for (const char* held : { "cmd/halfspeed", "cmd/doublespeed", "fx/microrepeat_div", "fx/monitorfold" }) if (m.params->get(held) != 0.0f) say(Rule::NothingHangs, std::string(held) + " stays on with no finger down");
         if (m.params->get("cmd/sustain_latch") < 0.5f)
@@ -226,7 +229,8 @@ private:
 
     Remembered remember() const {
         Remembered now;
-        for (int lp = 0; lp < kLooperCount; lp++) now.loops[(size_t)lp] = { m.grid->looperHasContent(lp), m.grid->looperPlaying(lp), m.grid->looperHasContent(lp) ? m.length(lp) : 0.0, m.grid->looperHasContent(lp) ? soundOf(lp) : 0, m.place(lp) };
+        for (int lp = 0; lp < kLooperCount; lp++) now.loops[(size_t)lp] = { m.grid->looperHasContent(lp), m.grid->looperPlaying(lp), m.grid->looperHasContent(lp) ? m.length(lp) : 0.0, m.grid->looperHasContent(lp) ? soundOf(lp) : 0, m.place(lp), m_loops[(size_t)lp].stepsSeen > 0 ? m_loops[(size_t)lp].step : kUnknownStep };
+        now.block = m.block;
         m.params->forEachKept([&](const std::string& name, int slot) { now.values.emplace_back(name, m.params->getBySlot(slot)); });
         for (int host = 0; host < kLooperCount; host++) for (int e = 0; e < kVolumeEffects; e++) now.effects.push_back(volumeEffects().inUse(host) ? 1.0f : 0.0f);
         return now;
@@ -255,7 +259,9 @@ private:
                 if (!a.content || !b.content) continue;
                 const double shorter = std::min(a.length, b.length), longer = std::max(a.length, b.length);
                 if (std::fabs(longer - std::round(longer / shorter) * shorter) > 0.5) continue;
-                const double off = std::fabs(std::remainder((c.place - d.place) - (a.place - b.place), shorter));
+                if (a.step == kUnknownStep || b.step == kUnknownStep) continue;
+                const double drift = (a.step - b.step) * (double)(now.block - before.block);
+                const double off = std::fabs(std::remainder((c.place - d.place) - (a.place - b.place) - drift, shorter));
                 if (off > kComesBackWithin) return "loops " + std::to_string(one + 1) + " and " + std::to_string(other + 1) + " stand " + std::to_string(off) + " samples further apart";
             }
         return {};

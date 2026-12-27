@@ -53,12 +53,6 @@ struct Stage {
         }
     }
     void playsAPattern() {
-        down(66);
-        down(48, 1);
-        waits(300);
-        up(48, 1);
-        up(66);
-        waits(500);
         tap(kPlayMode);
         tap(kPlayMode);
         down(48, 1);
@@ -173,7 +167,6 @@ Heard dialUnderAHold(const HoldRow& row, int dial, Act act) {
 Heard dialOfAPage(int page, int dial, Act act) {
     Stage s;
     Heard h;
-    if (page == 0 && dial == 8) s.tap(64);
     opensThePage(s, page);
     s.waits(300);
     if (act != Act::NotAtAll) {
