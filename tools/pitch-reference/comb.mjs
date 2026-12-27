@@ -165,5 +165,6 @@ for (const f of files) {
   ]);
 }
 
+console.log("floor: median FFT-bin power over " + fmin + "-4000 Hz, margin " + marginDb + " dB");
 console.log("file peakHz combF0 belowBestDb missingP centsVsPeak f0vsFloorDb missing verdict");
 for (const r of rows) console.log(r.join(" "));
