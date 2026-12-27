@@ -2134,6 +2134,7 @@ static void* worker(void*) {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
+                loopIn.masterLooper = masterLooper;
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);

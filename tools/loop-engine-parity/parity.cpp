@@ -98,8 +98,13 @@ int main() {
     const long kClearAt = t1 + 600000;
     std::vector<Event> ev = {
         { 1000, 0, "rec", 1 },
+        { 50000, 1, "rec", 1 },
+        { 1000 + take0 - 1280, 0, "finishtarget", (float)take0 },
+        { 1000 + take0 - 1280, 0, "finishreq", 1 },
+        { 1000 + take0 - 1216, 0, "finishreq", 0 },
         { 1000 + take0, 0, "rec", 0 },
         { 1000 + take0 + 64, 0, "play", 1 },
+        { 110000, 1, "rec", 0 },
         { t1 + 20000, 1, "rec", 1 },
         { t1 + 20000 + 30000, 1, "finishtarget", 36000 },
         { t1 + 20000 + 30000, 1, "finishreq", 1 },
@@ -143,8 +148,9 @@ int main() {
     std::vector<float*> fouts;
     for (auto& v : fout) fouts.push_back(v.data());
 
-    double phase = 0.0;
+    double phase = 0.7 * (double)take0;
     double masterLen = 0.0;
+    long anchoredAtTheGrid = 0;
     double sumSq = 0.0;
     double seamStep = 0.0;
     float s1 = 0.0f, s2 = 0.0f;
@@ -174,7 +180,15 @@ int main() {
             setBoth(1, "play", 0);
         }
         if (seamEraseAt >= 0 && base == seamEraseAt + kSeamEraseRelease) setBoth(1, "erase", 0);
-        if (masterLen == 0.0 && base >= 1000 + take0 + 64) masterLen = (double)take0;
+        if (masterLen == 0.0 && base >= 1000 + take0 - 640) masterLen = (double)take0;
+        const bool firstTakeRuns = ((int)*fui.find("looper 0/stateflagsdiag") & 8) != 0;
+        const float firstTakeAge = firstTakeRuns ? *fui.find("looper 0/writeidx") + 1.0f : -1.0f;
+        if (masterLen > 0.0 && anchoredAtTheGrid == 0 && firstTakeRuns && ((int)*fui.find("looper 1/stateflagsdiag") & 8) != 0) anchoredAtTheGrid = base;
+        for (int lp = 0; lp < kParityLoopers; lp++) {
+            char z[48];
+            snprintf(z, sizeof z, "looper%2d/firsttakeage", lp);
+            *fui.find(z) = firstTakeAge;
+        }
         double link = base < t1 + 410000 ? 1.0000017 : 1.0;
         double manual = 1.0;
         if (base > t1 + 52000 && base < t1 + 58000) manual = 0.5;
@@ -198,14 +212,16 @@ int main() {
                 phase += link;
                 if (phase >= masterLen) phase -= masterLen;
             }
-            masterPhase[i] = (float)phase;
-            viaDouble.phase[i] = phase;
+            const double heard = masterLen > 0.0 ? phase : 0.0;
+            masterPhase[i] = (float)heard;
+            viaDouble.phase[i] = heard;
             viaFloat.phase[i] = (double)masterPhase[i];
         }
         faust->compute(kN, fins, fouts.data());
         for (Follower* f : followers) {
             aloop::LoopEngine::Inputs ein{ prevFilt.data(), f->phase.data(), clearAllNow, (float)eff, (float)manual,
                                            (float)masterLen, 0.0f, 8.0f, fold ? 1.0f : 0.0f };
+            ein.masterLooper = 0;
             f->engine->compute(kN, ein, f->sum.data(), f->solos.data());
             for (int i = 0; i < kN; i++) {
                 const double a = fout[1][i], b = f->sum[i];
@@ -274,7 +290,8 @@ int main() {
     printf("  a punch pressed after the stop press leaves the take at %.4f, one released after it at %.4f\n", rateAfterLatePunch, rateAfterReleasedPunch);
     printf("  whole-sample copy renders %llu\n", (unsigned long long)engine->wholeSampleRenders());
     const bool seamErased = seamEraseAt >= 0 && seamEraseReadPos >= 0.0 && seamEraseReadPos < kSeamEraseWithin;
-    bool ok = punchLatched && followersOk && seamErased && seamStep < 0.01 && stopStep < 0.05;
+    printf("  a second take was running when the first take brought the grid, at %ld (needed: above 0)\n", anchoredAtTheGrid);
+    bool ok = anchoredAtTheGrid > 0 && punchLatched && followersOk && seamErased && seamStep < 0.01 && stopStep < 0.05;
     printf(ok ? "loop engine parity: PASS\n" : "loop engine parity: FAIL\n");
     return ok ? 0 : 1;
 }

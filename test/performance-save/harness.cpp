@@ -951,6 +951,26 @@ int main(int argc, char** argv) {
     expect(waitForSave(store).state == PerformanceSave::Done && removedFolders(mount) == 0 && !store.canRestoreRemoved() && settled() && !store.restoreRemoved(),
            "the next save empties the trash");
 
+    saved = listPerformances(mount);
+    const std::string newest = saved.empty() ? "" : saved[0].folder;
+    std::string newestText, loop;
+    expect(readTextFile(newest + "/performance.json", newestText) && readTextFile(newest + "/loops/looper00.wav", loop, 64u << 20), "the newest save's manifest and first loop are read back");
+    for (const float wrong : { 4e25f, -1e9f, std::nanf("") }) {
+        std::string spoiled = loop;
+        std::memcpy(spoiled.data() + kWavHeaderBytes + 4000, &wrong, 4);
+        expect(writeWhole(newest + "/loops/looper00.wav", spoiled) && store.load(saved[0].button)
+               && waitForLoad(store, PerformanceLoad::Reading) == PerformanceLoad::Failed, "a loop file with an impossible sample is refused");
+        store.acknowledgeFailedLoad();
+    }
+    expect(writeWhole(newest + "/loops/looper00.wav", loop), "the loop is put back");
+    std::string farOut = newestText;
+    const size_t number = farOut.find("\"order\": ") + 9;
+    farOut.replace(number, farOut.find(',', number) - number, "1e308");
+    expect(writeWhole(newest + "/performance.json", farOut), "the manifest's order is spoiled");
+    const std::vector<SavedPerformance> spoiledOrder = listPerformances(mount);
+    expect(!spoiledOrder.empty() && spoiledOrder[0].order > 0 && spoiledOrder[0].order <= 1000000000L, "an impossible order in a manifest is held to a bound");
+    expect(writeWhole(newest + "/performance.json", newestText), "the manifest is put back");
+
     std::vector<SavedPerformance> full;
     for (int i = 0; i < 12; i++) full.insert(full.begin(), SavedPerformance{ "", i + 1, buttonForNewPerformance(full) });
     expect(full[0].button == 1 && full[1].button == 0 && full[2].button == 9, "with every button taken, a new performance replaces the oldest one shown");

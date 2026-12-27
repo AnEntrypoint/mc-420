@@ -721,6 +721,8 @@ function stepOneSample(w) {
     w.creationSnapPending = false;
     if (w.resnapOnReconnect) w.wasLinkSynced = false;
   }
+  const firstTake = w.masterLooper >= 0 && w.loopers[w.masterLooper] ? w.loopers[w.masterLooper].dsp : null;
+  const firstTakeAge = firstTake && firstTake.gate > 0.5 ? firstTake.widx + 1 : -1;
   const results = [];
   for (let i = 0; i < w.looperCount; i++) {
     const lp = w.loopers[i];
@@ -729,7 +731,7 @@ function stepOneSample(w) {
       eraseN: lp.ps_erase, clearAll: w.ps_clearall,
       masterPhase: w.masterPhaseSamples, masterPhasePrev, masterLen: w.masterLenSamples,
       recordedBeats: w.recordedBeats,
-      effSpeed, manualSpeed: w.manualSpeedMul, latencyBiasN: lp.ps_latencybias,
+      effSpeed, manualSpeed: w.manualSpeedMul, latencyBiasN: lp.ps_latencybias, firstTakeAge,
       resyncCoeff: kResyncCoeffPerSample, legacyBake: w.legacyBakeVarispeed === true,
       legacyPunchAtTakeEnd: w.legacyPunchAtTakeEnd === true,
       legacyLinkVarispeed: w.legacyLinkVarispeed === true,
