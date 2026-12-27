@@ -316,7 +316,7 @@ static KeyboardView screenView(ApcGrid& grid, ParamStore& ps, AudioThread* audio
     return v;
 }
 
-static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool plays) {
+static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double newBpm, double bpm, bool plays) {
     if (!link || !plays) {
         grid.partnerKeepsTempo(false);
         return;
@@ -324,8 +324,8 @@ static void followPartnerTempo(ApcGrid& grid, LinkBridge* link, double bpm, bool
     const LinkSnapshot session = link->audioRead();
     const bool clockRuns = clockReceiversRun();
     const bool mayTakeIt = grid.isEmpty() && !session.synced && !clockRuns;
-    if (mayTakeIt && std::fabs(session.bpm - bpm) > 0.05) {
-        link->imposeTempo(bpm);
+    if (mayTakeIt && newBpm > 0.0 && std::fabs(session.bpm - newBpm) > 0.05) {
+        link->imposeTempo(newBpm);
         link->resetTempoAuthority();
     }
     grid.partnerKeepsTempo(mayTakeIt || std::fabs(session.bpm - bpm) < 0.5);
@@ -951,7 +951,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         if (!mayHaveChanged && at < linkedKeyboardsWakeAt) return;
         linkedKeyboardsWakeAt = INT64_MAX;
         std::unique_ptr<KeyboardView> view;
-        double partnerBpm = 0.0;
+        double partnerBpm = 0.0, newPartnerBpm = 0.0;
         bool partnerPlays = false;
         auto serve = [&](auto& surface, size_t room, int64_t roomReturns, auto&& send) {
             KeyboardLink& link = surface.linkToKeyboard;
@@ -965,6 +965,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             }
             partnerPlays = partnerPlays || link.partnerPlays();
             if (link.partnerPlays()) partnerBpm = link.partnerBpm();
+            if (const double said = link.takeNewTempo(); said > 0.0) newPartnerBpm = said;
             bool sentSomething = false;
             const bool allSent = link.answered(room, [&](const uint8_t* midi, size_t n) {
                 sentSomething = true;
@@ -1006,7 +1007,7 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             if (!b.logic || !b.linkToKeyboard.open()) continue;
             serve(b, ble.waitingToSend(i) ? 0 : kKeyboardRadioRoom, ble.linkIntervalUs(i), [&](const uint8_t* midi, size_t n) { ble.sendInTurn(i, midi, n, monotonicRawMicros()); });
         }
-        followPartnerTempo(grid, session, partnerBpm, partnerPlays);
+        followPartnerTempo(grid, session, newPartnerBpm, partnerBpm, partnerPlays);
     };
     int64_t keyboardClocksWakeAt = INT64_MAX;
     auto serveKeyboardClocks = [&]() {
