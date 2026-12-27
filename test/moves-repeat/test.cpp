@@ -2,7 +2,6 @@
 #include "../automation/desk.h"
 #include "../../src/dsp/loop_journal.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -12,7 +11,6 @@ namespace {
 constexpr int kLevel = 0;
 constexpr int kKnobCc[8] = { 48, 49, 50, 51, 54, 55, 57, 53 };
 constexpr int kSynthCutoffDial = 4;
-constexpr float kOpenCutoff = 0.7f;
 
 struct Player : Desk {
     SurgeSynth synth;
@@ -152,7 +150,6 @@ void theSynthsDialsRepeatAndTheGlobalOnesDoNot() {
         check(!moved && d.grid->dialsWithAMove() == 0, "a station's dials follow the hand and never repeat");
     }
     d.engageSynth();
-    d.synth.setDial(0, kSynthCutoffDial, kOpenCutoff);
     d.untilPlace(0, 0.3);
     d.sweep(kSynthCutoffDial, 100, 40, 200);
     d.wait(2500);
@@ -178,36 +175,10 @@ void theSynthsDialsRepeatAndTheGlobalOnesDoNot() {
     check(d.grid->quantAllBeats() != allBeats, "a tap on QUANT still switches it");
 }
 
-void aCatalogSoundTurnsItsOwnBankAndKeepsItsMoveName() {
-    Player d;
-    d.record(0, 2000);
-    d.engageSynth();
-    d.grid->stepSynthSound(64);
-    check(d.synth.soundName() == std::string("MODAL PLK") && d.grid->synthKnobName(0, 0) == std::string("CUTOFF") && d.grid->synthKnobName(0, 7) == std::string("SPACE"),
-          "the first catalog sound brings its own bank of dial names");
-    d.synth.setDial(0, 0, kOpenCutoff);
-    d.untilPlace(0, 0.3);
-    d.sweep(0, 100, 40, 200);
-    d.wait(2500);
-    const auto read = [&] { return d.pass(0, [&] { return d.synth.dial(0, 0); }); };
-    const auto first = read(), second = read();
-    check(span(first) > 0.3f && apart(first, second) < 0.05f && d.grid->dialsWithAMove() == 1u, "a catalog patch's banked knob repeats over the loop");
-    const StoredMoves saved = d.grid->storedMoves();
-    const bool named = std::any_of(saved.lanes.begin(), saved.lanes.end(), [](const StoredLane& lane) { return lane.name == "SYNTH CUTOFF"; });
-    check(saved.synthSound == "MODAL PLK" && named, "a banked move is saved under its sound and its layer-qualified dial name");
-    d.down(kApcQuantModePadNote);
-    d.sweep(0, 41, 45, 60);
-    d.up(kApcQuantModePadNote);
-    check(span(read()) == 0.0f, "with QUANT held a banked knob is set flat");
-    d.undo();
-    check(apart(read(), first) < 0.05f, "undo brings a catalog move back");
-}
-
 void aSynthMoveGoesWithItsLoop() {
     Player d;
     d.record(0, 2000);
     d.engageSynth();
-    d.synth.setDial(0, kSynthCutoffDial, kOpenCutoff);
     d.sweep(kSynthCutoffDial, 100, 40, 200);
     d.wait(2500);
     const auto move = d.cutoffs(0);
@@ -417,7 +388,6 @@ int main() {
     twoHeldPadsMoveTogether();
     theFaderForAllLoopsLeavesTheMoveItsShape();
     theSynthsDialsRepeatAndTheGlobalOnesDoNot();
-    aCatalogSoundTurnsItsOwnBankAndKeepsItsMoveName();
     aSynthMoveGoesWithItsLoop();
     aSavedPerformanceSoundsTheSame();
     aNewLoopIsAsAfterPowerOn();

@@ -55,21 +55,6 @@ rm -f "$T/rebooted.yes"
 run prepare >/dev/null
 [ ! -e "$T/rebooted.yes" ] && pass "an overlay already in place does not reboot again" || fail "rebooted although audio.txt already matched"
 
-setup codec-zero pi-zero2
-printf 'pcm5102\n' > "$T/media/audio-setup.txt"
-: > "$T/media/config.txt"
-TABLE="$T/table" sh "$SCRIPT" config-lines codec-zero > "$T/media/audio.txt"
-_before=$(cat "$T/media/audio.txt")
-( trap '' XFSZ; ulimit -f 0; run prepare > /dev/null 2>&1 )
-[ ! -e "$T/rebooted.yes" ] && pass "a card that takes no write does not reboot the board over and over" || fail "rebooted although audio.txt could not be written"
-[ "$(cat "$T/media/audio.txt")" = "$_before" ] && pass "a failed write leaves audio.txt as it was" || fail "audio.txt after a failed write is '$(cat "$T/media/audio.txt")'"
-rm -f "$T/rebooted.yes"
-
-setup codec-zero pi4
-printf '\357\273\277PCM5102\r\n' > "$T/media/audio-setup.txt"
-run prepare >/dev/null
-grep -qx 'name=pcm5102' "$T/run/audio-setup" && pass "a choice saved by a Windows editor, with its byte order mark and capitals, is read" || fail "the edited choice gave $(grep name= "$T/run/audio-setup")"
-
 setup auto pi-zero2
 printf 'Test Codec HAT\000' > "$T/hat"
 printf ' 0 [Zero           ]: RPi-simple - RPi Codec Zero\n                      RPi Codec Zero\n' > "$T/cards"

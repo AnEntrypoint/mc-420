@@ -55,13 +55,9 @@ link_peers() {
     echo "${_p:-0}"
 }
 
-serving_an_ap() {
-    iw dev "$WIFI" info 2>/dev/null | grep -q '^[[:space:]]*type AP$'
-}
-
 radio_in_use() {
     [ "$(link_peers)" -gt 0 ] && return 0
-    serving_an_ap && [ -n "$(iw dev "$WIFI" station dump 2>/dev/null)" ]
+    [ -n "$(iw dev "$WIFI" station dump 2>/dev/null)" ]
 }
 
 radio_module() {

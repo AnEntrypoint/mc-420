@@ -6,10 +6,8 @@
 #include "../control/ble_requests.h"
 #include "../control/key_harmony.h"
 #include "../control/remote_midi.h"
-#include "../control/self_test.h"
 #include "../control/volume_effects.h"
 #include "../dsp/audio_thread.h"
-#include "../dsp/synth_sounds.h"
 #include "../link/link_bridge.h"
 
 #include <fcntl.h>
@@ -118,8 +116,6 @@ public:
         setInputLevel_ = std::move(set);
     }
 
-    void countersAre(std::function<std::string()> say) { counters_ = std::move(say); }
-
     PortalFrame frame() const {
         PortalFrame f{};
         f.magic = kPortalMagic;
@@ -141,9 +137,7 @@ private:
         PortalSurface& surface = portalSurface();
         switch ((PortalOp)bytes[0]) {
             case PortalOp::Frame: {
-                const bool unwatched = !surface.watched();
                 surface.watch(size > 1 && bytes[1]);
-                if (unwatched) wakeSurface();
                 const PortalFrame f = frame();
                 std::memcpy(reply_, &f, sizeof f);
                 size_t at = sizeof f + 1, count = 0;
@@ -215,11 +209,6 @@ private:
                 list(PortalOp::Nearby, s.nearby, s.nearbyCount, from, fromLen);
                 return;
             }
-            case PortalOp::SelfTest:
-                if (size > 1) askSelfTest((PortalSelfTest)bytes[1]);
-                sayText(PortalOp::SelfTest, selfTest().says(), from, fromLen);
-                return;
-            case PortalOp::Counters: sayText(PortalOp::Counters, counters_ ? counters_() : "{\"counters\":[]}", from, fromLen); return;
         }
     }
 
@@ -234,22 +223,6 @@ private:
             std::memcpy(reply_ + 1 + i * sizeof k, &k, sizeof k);
         }
         sendto(fd_, reply_, 1 + count * sizeof(PortalKeyboard), 0, (const sockaddr*)&from, fromLen);
-    }
-
-    void sayText(PortalOp op, const std::string& text, const sockaddr_un& to, socklen_t toLen) {
-        const std::string whole = (char)op + text;
-        sendto(fd_, whole.data(), whole.size(), 0, (const sockaddr*)&to, toLen);
-    }
-
-    static void askSelfTest(PortalSelfTest what) {
-        switch (what) {
-            case PortalSelfTest::Look: return;
-            case PortalSelfTest::Start: selfTest().askToStart(); break;
-            case PortalSelfTest::Stop: selfTest().askToStop(); break;
-            case PortalSelfTest::Yes: selfTest().answer(true); break;
-            case PortalSelfTest::No: selfTest().answer(false); break;
-        }
-        wakeSurface();
     }
 
     static void askBluetooth(const uint8_t* bytes, size_t size) {
@@ -361,7 +334,6 @@ private:
         f.flags |= s.gridFlags();
         f.dialPage = s.dialPage();
         f.dialsWithAMove = s.dialsWithAMove();
-        if (s.controllersCounted()) f.flags |= kPortalControllersCounted;
         f.controllers = s.controllers();
         f.surface = s.surface();
         f.surfacePage = s.surfacePage();
@@ -378,19 +350,6 @@ private:
         f.chosenSound = (uint8_t)(shelf >> 8);
         f.chosenKit = (uint8_t)(shelf >> 16);
         f.shelfPlaces = (uint16_t)(shelf >> 32);
-        const int synthSound = s.synthSound();
-        int count = 0;
-        const synthpatch::Sound* const all = synthpatch::sounds(count);
-        const bool hasSynth = synthSound >= 0 && synthSound < count;
-        if (hasSynth) {
-            snprintf(f.synthSound, sizeof f.synthSound, "%s", all[synthSound].name);
-            snprintf(f.synthFamily, sizeof f.synthFamily, "%s", all[synthSound].family);
-        }
-        const int layer = f.dialPage == (uint8_t)PortalDialPage::SynthShift ? 1 : 0;
-        for (int i = 0; i < kPortalDials; i++) {
-            const int dial = hasSynth ? synthpatch::knobDialAt(layer, synthSound, i) : synthpatch::kDialOfLayer[layer][i];
-            snprintf(f.synthDial[i], sizeof f.synthDial[i], "%s", synthpatch::Patch::dialName(dial));
-        }
         for (int i = 0; i < kPortalDials; i++) {
             f.dialRest[i] = s.rest(i);
             s.copyMove(i, f.move[i]);
@@ -426,7 +385,6 @@ private:
     std::function<void(int64_t)> setClockLeadUs_;
     std::function<float(int)> inputLevel_;
     std::function<void(int, float)> setInputLevel_;
-    std::function<std::string()> counters_;
     std::string path_;
     int fd_ = -1;
     uint8_t reply_[kPortalDatagramMax];

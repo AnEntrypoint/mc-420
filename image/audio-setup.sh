@@ -68,7 +68,7 @@ image_media() {
 chosen_name() {
     _media="$1"
     _name=""
-    [ -n "$_media" ] && _name=$(tr -d ' \t\r\357\273\277' < "$_media/audio-setup.txt" | tr 'A-Z' 'a-z' | sed -n '/./{p;q}')
+    [ -n "$_media" ] && _name=$(tr -d ' \t\r' < "$_media/audio-setup.txt" | sed -n '/./{p;q}')
     [ -n "$_name" ] || _name=$(sed -n '/./{p;q}' "$CHOICE_FILE" 2>/dev/null)
     echo "${_name:-auto}"
 }
@@ -125,12 +125,9 @@ sync_boot_overlays() {
         _remounted=1
     fi
     if [ -n "$_want" ]; then printf '%s\n' "$_want" > "$_media/audio.txt.new"; else : > "$_media/audio.txt.new"; fi
-    _wrote=""
-    [ "$(cat "$_media/audio.txt.new" 2>/dev/null)" = "$_want" ] && mv "$_media/audio.txt.new" "$_media/audio.txt" && _wrote=1
-    [ -n "$_wrote" ] || rm -f "$_media/audio.txt.new"
+    mv "$_media/audio.txt.new" "$_media/audio.txt"
     sync
     [ -z "$_remounted" ] || mount -o remount,ro "$_media" 2>/dev/null
-    [ -n "$_wrote" ] || { log "$_media takes no write (full or damaged card): audio.txt left as it is, no reboot"; return 1; }
     log "setup $(field "$_row" 1): wrote $_media/audio.txt, rebooting once so the firmware loads its overlay"
     return 0
 }

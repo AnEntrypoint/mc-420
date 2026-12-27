@@ -3,7 +3,6 @@
 
 #include "apc_grid.h"
 #include "controller_profile.h"
-#include "controller_rows.h"
 #include "dial_turn.h"
 #include "keyboard_map.h"
 #include "looper_commands.h"
@@ -150,10 +149,8 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
             grid.turnDialBy(d1 - kApcDialTurnFirstCc, (int)d2 - kDialTurnCentre, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
             return;
         }
-        if (d1 >= 82 && d1 <= 86) {
-            if (type == 0x90 && d2 > 0) { grid.onMicrorepeatOn((int)d1, ps); return; }
-            if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onMicrorepeatOff((int)d1, ps); return; }
-        }
+        if ((d1 == kApcBtnHalfSpeed || d1 == kApcBtnDoubleSpeed) && isNoteType(type)) grid.onSpeedButton(d1, messagePressed(msg), now);
+        if (d1 >= kApcBtnMicrorepeatFirst && d1 < kApcBtnMicrorepeatFirst + 5 && isNoteType(type)) { grid.onRepeatButton(d1, messagePressed(msg), now, ps); return; }
         if ((d1 == kApcBtnDubFx || d1 == kApcBtnBuild || d1 == kApcBtnCloud) && isNoteType(type)) {
             const FxBank station = d1 == kApcBtnDubFx ? FxBank::Dub : d1 == kApcBtnBuild ? FxBank::Build : FxBank::Cloud;
             if (messagePressed(msg)) grid.onStationPress(station, now, ps);
@@ -205,22 +202,9 @@ inline void dispatchGridMessage(ApcGrid& grid, const MidiMsg& msg, unsigned now,
         return;
     }
 
-    if (channel == kApcKeybedChannel && isNoteType(type) && grid.heldPage() >= 0) {
-        const int first = d1 >= kKeybedGridBase ? kKeybedGridBase : kApcFirstDrumKey;
-        const int key = (int)d1 - first;
-        if (key >= 0 && key < 2 * kFxKnobCount) {
-            if (messagePressed(msg)) {
-                const int dial = key % kFxKnobCount;
-                const int steps = key < kFxKnobCount ? 8 : -8;
-                grid.turnDialBy(dial, steps, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr);
-            }
-            return;
-        }
-    }
-
     if (channel == 1) {
-        if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr, now); return; }
-        if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr, audio ? audio->homeFx() : nullptr); return; }
+        if (type == 0x90 && d2 > 0) { grid.onKeybedNoteOn((int)d1, (int)d2, ps, audio ? audio->sampler() : nullptr); return; }
+        if (type == 0x80 || (type == 0x90 && d2 == 0)) { grid.onKeybedNoteOff((int)d1, ps, audio ? audio->sampler() : nullptr); return; }
     }
 
     uint32_t key = 0; float val = 0;

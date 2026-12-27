@@ -5,9 +5,6 @@
 #include "../../src/control/passkey_pad.h"
 #include "../../src/control/radio_pad.h"
 
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <functional>
 #include <mutex>
@@ -1060,26 +1057,18 @@ static void testStatusAndConfig() {
 
 static void testBoards(const char* folder) {
     const std::string path = std::string(folder) + "/ble-board-compatible";
-    const std::string noRadio = std::string(folder) + "/ble-no-radio", radio = std::string(folder) + "/ble-radio";
-    mkdir(noRadio.c_str(), 0700);
-    mkdir(radio.c_str(), 0700);
-    mkdir((radio + "/hci0").c_str(), 0700);
     auto boardSays = [&](const std::string& compatible) {
         FILE* f = std::fopen(path.c_str(), "w");
         if (!f) return -1;
         std::fwrite(compatible.data(), 1, compatible.size(), f);
         std::fclose(f);
-        return boardHasBluetoothMidi(path.c_str(), noRadio.c_str()) ? 1 : 0;
+        return boardHasBluetoothMidi(path.c_str()) ? 1 : 0;
     };
     using namespace std::string_literals;
     expect("a Raspberry Pi has Bluetooth MIDI", boardSays("raspberrypi,4-model-b\0brcm,bcm2711\0"s) == 1);
-    expect("an Orange Pi Prime with no controller in the kernel has none", boardSays("xunlong,orangepi-prime\0allwinner,sun50i-h5\0"s) == 0);
-    expect("a board whose kernel has a controller has it, whatever its name", boardHasBluetoothMidi(path.c_str(), radio.c_str()));
+    expect("an Orange Pi Prime has none", boardSays("xunlong,orangepi-prime\0allwinner,sun50i-h5\0"s) == 0);
     std::remove(path.c_str());
-    expect("a machine without a device tree keeps its own radio, controller or not", !boardHasBluetoothMidi(path.c_str(), radio.c_str()));
-    rmdir((radio + "/hci0").c_str());
-    rmdir(radio.c_str());
-    rmdir(noRadio.c_str());
+    expect("a machine without a device tree has none", !boardHasBluetoothMidi(path.c_str()));
     RadioPad pi(true), prime(false);
     pi.press(1000, false);
     prime.press(1000, false);

@@ -4,7 +4,6 @@
 #include "dsp/cpu_class.h"
 #include "dsp/input_level.h"
 #include "dsp/surge_synth.h"
-#include "link/grid_share.h"
 #include "link/link_bridge.h"
 #include "link/link_network.h"
 #include "control/hardware_watchdog.h"
@@ -163,7 +162,6 @@ aloop::AudioConfig loadConfig(const char* path) {
             cfg.linkEnabled = (strcmp(s, "true") == 0 || strcmp(s, "1") == 0 ||
                                strcmp(s, "yes") == 0  || strcmp(s, "on") == 0);
         }
-        else if (sscanf(line, " share_grid = %d", &v) == 1) cfg.shareGrid = (v != 0);
         else if (sscanf(line, " iface = %199s", s) == 1) cfg.linkIface = s;
         else if (sscanf(line, " iface_wait_sec = %d", &v) == 1) cfg.linkIfaceWaitSec = v;
         else if (sscanf(line, " usb_record = %199s", s) == 1) {
@@ -242,21 +240,6 @@ int main(int argc, char** argv) {
     link.start((double)cfg.sampleRate, cfg.linkEnabled);
     pinLinkThreadsToControlCore(g_controlCore);
 
-    aloop::GridShare gridShare;
-    if (cfg.shareGrid && cfg.linkEnabled) {
-        if (gridShare.open()) printf("[link] sharing the loop grid on udp/%u\n", (unsigned)aloop::kGridNoticePort);
-        else fprintf(stderr, "[link] udp/%u did not open: the loop grid is not shared\n", (unsigned)aloop::kGridNoticePort);
-    }
-    int masterLenSlot = -1, gridBeatsSlot = -1;
-    const auto tellGrid = [&] {
-        if (gridShare.fd() < 0) return;
-        if (masterLenSlot < 0) masterLenSlot = params.getSlot("cmd/master_len");
-        if (gridBeatsSlot < 0) gridBeatsSlot = params.getSlot("cmd/recorded_beats");
-        const float beats = params.getBySlot(gridBeatsSlot, 0.0f);
-        const bool holding = params.getBySlot(masterLenSlot, 0.0f) > 0.0f && beats >= 1.0f;
-        gridShare.tell(holding, link.audioRead().bpm, (double)beats, aloop::peerGridNowMicros());
-    };
-
     std::atomic<bool> midiSaidGoodbye{false};
     bool rebootAsked = false;
     std::thread midiThread([&, dev = cfg.midiDevice, prio = cfg.rtPriority]{ aloop::raiseMidiInputPriority(prio); aloop::runMidiLoop(params, dev.c_str(), &audio, &link, g_run); midiSaidGoodbye.store(true, std::memory_order_release); });
@@ -301,9 +284,7 @@ int main(int argc, char** argv) {
         }
         if (recordedBeatsSlot < 0) recordedBeatsSlot = params.getSlot("cmd/recorded_beats");
         const float beatsForPhaseQuantum = params.getBySlot(recordedBeatsSlot, 0.0f);
-        const aloop::PeerGrid peer = gridShare.current(aloop::peerGridNowMicros());
-        const double idleQuantum = peer.beats >= 1.0 ? peer.beats : aloop::kLinkQuantum;
-        link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : idleQuantum);
+        link.setLoopPhaseQuantumBeats(beatsForPhaseQuantum >= 1.0f ? (double)beatsForPhaseQuantum : aloop::kLinkQuantum);
         ticksSinceNetworkPoll += ticks;
         if (cfg.linkEnabled && ticksSinceNetworkPoll >= kTicksPerNetworkPoll) {
             secondsSinceStart += (int64_t)(ticksSinceNetworkPoll * kControlTickMicros / 1000000);
@@ -311,7 +292,6 @@ int main(int argc, char** argv) {
             link.joinNetwork(membership.poll(aloop::reachableNetworks(cfg.linkIface.c_str()), secondsSinceStart));
         }
         link.controlTick();
-        tellGrid();
         watchdog.controlTick();
         telem.refreshStatusFile();
         if (g_tapDumpRequested.exchange(false))
@@ -329,21 +309,10 @@ int main(int argc, char** argv) {
     control.onReadable(telem.queryFd(), [&telem] { telem.answerQueries(); });
     control.onReadable(remote.fd(), [&remote] { remote.poll(); });
     control.onReadable(portal.fd(), [&portal] { portal.serve(); });
-    control.onReadable(link.wakeFd(), [&link, &midiClock, &tellGrid] {
+    control.onReadable(link.wakeFd(), [&link, &midiClock] {
         link.applyPending();
         midiClock.timelineMoved();
-        tellGrid();
     });
-    if (gridShare.fd() >= 0)
-        control.onReadable(gridShare.fd(), [&] {
-            const int64_t now = aloop::peerGridNowMicros();
-            if (!gridShare.receive(now)) return;
-            const aloop::PeerGrid peer = gridShare.current(now);
-            if (gridBeatsSlot < 0) gridBeatsSlot = params.getSlot("cmd/recorded_beats");
-            if (peer.beats < 1.0 || params.getBySlot(gridBeatsSlot, 0.0f) >= 1.0f) return;
-            link.setLoopPhaseQuantumBeats(peer.beats);
-            link.republish();
-        });
     control.runWhile(g_run);
     midiClock.stop();
     aloop::remoteMidiQueue().push(nullptr, 0);

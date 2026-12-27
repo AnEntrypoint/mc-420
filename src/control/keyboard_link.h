@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <utility>
 
 namespace aloop {
 
@@ -36,10 +35,6 @@ public:
         return areNew ? faderPlaces_.data() : nullptr;
     }
     bool partnerPlays() const { return open() && partnerPlays_ && partnerBpm10_ > 0; }
-    double takeNewTempo() {
-        const int bpm10 = std::exchange(newBpm10_, 0);
-        return partnerPlays() ? bpm10 / 10.0 : 0.0;
-    }
 
     bool receive(const uint8_t* midi, size_t n, int64_t nowMicros, unsigned freshSession) {
         if (n != kKeyboardFrame || midi[n - 1] != 0xF7) return false;
@@ -47,10 +42,7 @@ public:
         if (type == kHello) {
             if (!isHello(midi, n)) return false;
             const unsigned theirs = payload[1] | (unsigned)payload[2] << 7;
-            if (!open() || theirs != session_) {
-                begin(freshSession);
-                forgetTheirTempo();
-            }
+            if (!open() || theirs != session_) begin(freshSession);
             heardAtMicros_ = nowMicros;
             announceOwed_ = true;
             state_ = payload[3];
@@ -60,7 +52,10 @@ public:
         heardAtMicros_ = nowMicros;
         if (type == kMode) state_ = (uint8_t)((state_ & ~kControlsOurs) | (payload[0] & kControlsOurs));
         if (type == kRefresh) begin(freshSession);
-        if (type == kTempo) hearTempo(payload[0] | payload[1] << 7, payload[2] & 1);
+        if (type == kTempo) {
+            partnerBpm10_ = payload[0] | payload[1] << 7;
+            partnerPlays_ = payload[2] & 1;
+        }
         if (type == kPlaces) {
             std::copy_n(payload, faderPlaces_.size(), faderPlaces_.begin());
             placesAreNew_ = true;
@@ -105,7 +100,6 @@ public:
         const uint8_t frame[] = { 0xF0, 0x7D, 0x4D, 0x34, 1, kBeat, low(tempo, 0), low(tempo, 7), low(tempo, 14), low(at, 0), low(at, 7), low(at, 14), 0xF7 };
         send(frame, sizeof frame);
         frames_ = (uint8_t)((frames_ + 1) & 127);
-        temposWeTold_[nextTold_++ % temposWeTold_.size()] = (int)((tempo + 50) / 100);
         beatDueAt_ = nowMicros + kBeatEveryMicros;
     }
 
@@ -120,20 +114,6 @@ private:
     enum : uint8_t { kAnnounce = 0x01, kBeat = 0x17, kBye = 0x0F, kHello = 0x41, kMode = 0x42, kTempo = 0x43, kRefresh = 0x45, kPlaces = 0x46 };
     enum : uint8_t { kModelPro = 2, kModelElite = 3, kControlsOurs = 1, kWantsTheBeat = 8 };
     static constexpr size_t kKeyboardFrame = 11;
-
-    void forgetTheirTempo() {
-        partnerBpm10_ = newBpm10_ = 0;
-        partnerPlays_ = false;
-        temposWeTold_ = {};
-    }
-
-    void hearTempo(int bpm10, bool plays) {
-        const bool said = plays && (!partnerPlays_ || bpm10 != partnerBpm10_);
-        const bool ours = std::find(temposWeTold_.begin(), temposWeTold_.end(), bpm10) != temposWeTold_.end();
-        partnerBpm10_ = bpm10;
-        partnerPlays_ = plays;
-        if (said) newBpm10_ = ours ? 0 : bpm10;
-    }
 
     void begin(unsigned freshSession) {
         const unsigned fresh = freshSession & 0x3FFF;
@@ -150,9 +130,6 @@ private:
     bool announceOwed_ = false;
     int64_t beatDueAt_ = 0;
     int partnerBpm10_ = 0;
-    int newBpm10_ = 0;
-    std::array<int, 4> temposWeTold_{};
-    size_t nextTold_ = 0;
     std::array<uint8_t, 4> faderPlaces_{};
     bool placesAreNew_ = false;
     bool partnerPlays_ = false;

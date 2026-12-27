@@ -11,7 +11,7 @@ const check = (name, good, detail = '') => { console.log((good ? 'ok   ' : 'FAIL
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 class Browser {
-  bytes = Buffer.alloc(910); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
+  bytes = Buffer.alloc(800); frames = 0; events = []; midi = []; waiting = new Map(); next = 1;
   constructor() {
     this.socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { headers: { Origin: 'http://127.0.0.1:' + port } });
     this.socket.binaryType = 'arraybuffer';
@@ -216,13 +216,8 @@ try {
   await pause(500);
   check('the approve pad blinks green', one.led(7) === 2, String(one.led(7)));
   await one.tap(7);
-  check('a tap of it, as in playing, pairs nobody', one.led(7) === 2, String(one.led(7)));
-  one.note(7, true);
-  await pause(3400);
-  check('held for three seconds it stays green', one.led(7) === 1, String(one.led(7)));
-  one.note(7, false);
   const paired = await Promise.race([pairing, pause(3000)]);
-  check('and letting go then pairs the browser', paired?.token?.length === 64);
+  check('pressing it pairs the browser', paired?.token?.length === 64);
   const status = await one.call('status');
   check('the status query parses', typeof status.xruns === 'number');
   console.log('dial page ' + one.bytes[91] + ', bluetooth radio ' + one.bytes[97] + ', timeline ' + one.flag(15) + ', bpm ' + one.bytes.readDoubleLE(32));

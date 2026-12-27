@@ -1,18 +1,11 @@
 #!/bin/sh
 set -eu
 MOUNT_POINT=/media/aloop-usb
-ACTION="${1:-${ACTION:-add}}"
+ACTION="$1"
 DEV="/dev/$MDEV"
 
 case "$MDEV" in
   sd[a-z][0-9]*) ;;
-  sd[a-z])
-    if [ "$ACTION" != "remove" ]; then
-      for PART in "/sys/class/block/$MDEV/$MDEV"[0-9]*; do
-        if [ -e "$PART" ]; then exit 0; fi
-      done
-    fi
-    ;;
   *) exit 0 ;;
 esac
 

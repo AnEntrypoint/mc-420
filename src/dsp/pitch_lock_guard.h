@@ -179,44 +179,6 @@ private:
     }
 };
 
-class OctaveRestore {
-public:
-    static constexpr float kSamePitchRatio = 1.05f;
-
-    void reset() {
-        m_factor = 1.0f;
-        m_factorFor = 0.0f;
-        m_shown = 0.0f;
-    }
-
-    float apply(float anchor, float rawFreq, int octavesLow) {
-        const float lift = (float)(1 << octavesLow);
-        if (anchor <= 0.0f) {
-            reset();
-            return anchor;
-        }
-        if (rawFreq > 0.0f && same(rawFreq, anchor)) {
-            m_factor = lift;
-            m_factorFor = anchor;
-        } else if (!same(anchor, m_factorFor)) {
-            m_factor = 1.0f;
-            m_factorFor = anchor;
-        }
-        const float restored = anchor * m_factor;
-        if (m_shown > 0.0f && rawFreq > 0.0f && !same(restored, m_shown) && same(lift * rawFreq, m_shown))
-            return m_shown;
-        m_shown = restored;
-        return restored;
-    }
-
-private:
-    static bool same(float a, float b) { return a < b * kSamePitchRatio && a > b / kSamePitchRatio; }
-
-    float m_factor = 1.0f;
-    float m_factorFor = 0.0f;
-    float m_shown = 0.0f;
-};
-
 }
 
 #endif

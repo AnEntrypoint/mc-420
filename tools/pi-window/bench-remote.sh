@@ -117,6 +117,22 @@ replug() {
   sleep "$1"
 }
 
+sender_lost() {
+  sender=$(printf ':%04X' "$1")
+  nft add table inet aloop_bench
+  trap 'nft delete table inet aloop_bench; echo "answersAgain=$(now)"' EXIT
+  trap 'exit 1' HUP INT TERM
+  nft add chain inet aloop_bench input '{ type filter hook input priority -10; policy accept; }'
+  nft add rule inet aloop_bench input tcp sport "$1" tcp dport 9401 drop || { echo "missing=nft"; return 0; }
+  echo "lostAt=$(now)"
+  polls=0
+  while [ "$polls" -lt $(($2 * 20)) ]; do
+    awk -v s="$sender" '$2 ~ /:24B9$/ && substr($3, length($3) - 4) == s && $4 == "01" { held = 1 } END { exit !held }' "${TCP_TABLE:-/proc/net/tcp}" || { echo "letGoAt=$(now)"; return 0; }
+    polls=$((polls + 1))
+    sleep 0.05
+  done
+}
+
 wifi() {
   echo "role=$(cat /run/aloop/wifi_role)"
   echo "type=$(iw dev wlan0 info | sed -n 's/.*type //p')"
@@ -131,6 +147,46 @@ wifi_drop() {
   trap 'exit 1' HUP INT TERM
   ip link set wlan0 down
   sleep "$1"
+}
+
+pinned_to() {
+  for t in /proc/"$pid"/task/*; do
+    grep -qx "Cpus_allowed_list:[[:space:]]*$1" "$t/status" && echo "$t/stat"
+  done
+}
+
+ticks_of() {
+  [ -n "$*" ] || { ticks=-; return; }
+  ticks=0
+  for stat in "$@"; do
+    read -r line < "$stat" || { ticks=-; return; }
+    line=${line##*) }
+    count_ticks $line
+  done
+}
+
+count_ticks() { ticks=$((ticks + ${12} + ${13})); }
+
+first_line() { value=-; [ -r "$1" ] && read -r value < "$1"; [ -n "$value" ] || value=-; }
+
+heat() {
+  sys=${SYS:-/sys}
+  pid=$(aloop_pid)
+  audio=$(pinned_to 1) synth=$(pinned_to 3)
+  flags=
+  for f in "$sys"/devices/platform/soc*/*firmware*/get_throttled; do [ -r "$f" ] && flags=$f; done
+  left=$1
+  while [ "$left" -ge 0 ] && [ -e "${HEAT_OUT:-/tmp/bench-heat.out}" ]; do
+    read -r up rest < /proc/uptime
+    first_line "$sys/class/thermal/thermal_zone0/temp"; temp=$value
+    first_line "$sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"; khz=$value
+    first_line "$flags"; throttled=$value
+    ticks_of $audio; one=$ticks
+    ticks_of $synth
+    echo "s=$up $temp $khz $throttled $one $ticks"
+    left=$((left - 1))
+    sleep 1
+  done
 }
 
 governor_later() {

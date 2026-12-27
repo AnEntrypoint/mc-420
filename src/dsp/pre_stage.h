@@ -58,7 +58,6 @@ public:
         m_bank.reset();
         m_bank.setSampleRate(rate);
         m_guard = PitchLockGuard();
-        m_restore.reset();
         m_guard.setUpdateInterval((float)m_blockSize / rate);
         m_lingerBlocks = 0;
         m_following = false;
@@ -321,7 +320,7 @@ private:
         m_leadRawHz = m_lead.frequencyHz(m_sampleRate);
         if (!m_lead.analysisPaused()) {
             const float anchor = m_guard.update(m_leadRawHz);
-            publishExt(m_restore.apply(anchor, m_leadRawHz, m_lead.octavesLow()));
+            m_ext = anchor > kExtFreqDetMaxHz ? kExtFreqDetMaxHz : anchor;
         }
         if (!fold && m_samplesSinceFold < kFoldReleaseSamples) m_samplesSinceFold += n;
 
@@ -341,8 +340,6 @@ private:
         memcpy(out[3], loopSum, sizeof(float) * (size_t)n);
         m_firstBlock = false;
     }
-
-    void publishExt(float hz) { m_ext = hz > kExtFreqDetMaxHz ? kExtFreqDetMaxHz : hz; }
 
     void adoptExt() {
         m_extApplies = m_ext > kExtFreqTrustedAboveHz;
@@ -398,13 +395,12 @@ private:
         if (!m_following) m_bank.resumeAnalysis();
         if (caught.detections == 0) return;
         m_guard.forgetAnchor();
-        m_restore.reset();
-        float restored = 0.0f;
         for (int k = 0; k < caught.detections; k++) {
             const int updates = caught.heldSamples[k] / m_blockSize;
-            for (int u = 0; u < updates; u++) restored = m_restore.apply(m_guard.update(caught.hz[k]), caught.hz[k], caught.octavesLow[k]);
+            for (int u = 0; u < updates; u++) m_guard.update(caught.hz[k]);
         }
-        publishExt(restored);
+        const float anchor = m_guard.anchor();
+        m_ext = anchor > kExtFreqDetMaxHz ? kExtFreqDetMaxHz : anchor;
         settleRestingVoicesOnCaughtUpPitch();
     }
 
@@ -885,7 +881,6 @@ private:
     SnacPeriodTracker m_bank;
     const SnacPeriodTracker* m_voiceTracker = nullptr;
     PitchLockGuard m_guard;
-    OctaveRestore m_restore;
     bool m_continuousAnalysis = false;
     int m_lingerBlocks = 0;
     bool m_following = false;

@@ -44,6 +44,7 @@ class PiShell {
   setGovernor(name) { return this.device.setGovernor(name); }
   install(dir) { return this.device.install(dir); }
   helper(name, args, onLine, timeoutMs) { return this.device.runHelper(name, args, onLine, timeoutMs); }
+  kill(pid) { return this.device.kill(pid); }
   close() { this.device.close(); }
 }
 

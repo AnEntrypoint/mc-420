@@ -34,7 +34,6 @@ public:
 
     void imposeTempo(double bpm);
     void resetTempoAuthority();
-    void republish();
 
     void requestPhaseImpose(double beat, int64_t atMonotonicMicros, double quantum);
 

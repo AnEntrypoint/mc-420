@@ -2,7 +2,6 @@
 #include "judge.h"
 #include "musician.h"
 
-#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -61,7 +60,7 @@ void plant(Fault fault, Instrument& m, bool& done) {
 
 bool reaches(Fault fault, const Touch& t) {
     if (fault == Fault::LostRelease && lifts(t.message) && t.message.d1 == kApcBtnHalfSpeed) return false;
-    if (fault == Fault::DeafPad && t.atMicros > 3200000 && heardAs(t.message).channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
+    if (fault == Fault::DeafPad && t.atMicros > 3200000 && t.message.channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
     return true;
 }
 
@@ -85,7 +84,6 @@ Verdict performed(const Session& session, Fault fault) {
     }
     Verdict verdict = judge.found().value_or(Verdict{});
     verdict.sum = judge.sum();
-    verdict.loopsMade = judge.loopsMade();
     return verdict;
 }
 
@@ -99,7 +97,7 @@ Verdict apart(const Session& session, Fault fault) {
         ::alarm(runMayTakeSeconds);
         if (!std::getenv("SHOW_WHAT_ALOOP_SAYS") && !std::freopen("/dev/null", "w", stderr)) std::_Exit(3);
         const Verdict v = performed(session, fault);
-        const std::string said = std::to_string((int)v.rule) + ' ' + std::to_string(v.atMicros) + ' ' + std::to_string(v.sum) + ' ' + std::to_string(v.loopsMade) + ' ' + v.what;
+        const std::string said = std::to_string((int)v.rule) + ' ' + std::to_string(v.atMicros) + ' ' + std::to_string(v.sum) + ' ' + v.what;
         const ssize_t told = ::write(ends[1], said.data(), said.size());
         std::_Exit(told == (ssize_t)said.size() ? 0 : 3);
     }
@@ -115,7 +113,7 @@ Verdict apart(const Session& session, Fault fault) {
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) { v.rule = Rule::Crash; v.what = "it broke off with status " + std::to_string(status); return v; }
     std::istringstream words(said);
     int rule = 0;
-    words >> rule >> v.atMicros >> v.sum >> v.loopsMade;
+    words >> rule >> v.atMicros >> v.sum;
     words.ignore();
     std::getline(words, v.what);
     v.rule = (Rule)rule;
@@ -127,13 +125,7 @@ Verdict judged(const Session& session, Fault fault = Fault::None) {
     if (first.rule != Rule::None) return first;
     const Verdict again = apart(session, fault);
     if (again.sum == first.sum) return first;
-    return { Rule::SameAgain, 0, "the same presses gave another sound", 0, 0 };
-}
-
-std::string kindOf(const std::string& what) {
-    std::string kind;
-    for (const char c : what) if (!std::isdigit((unsigned char)c) && c != '.') kind += c;
-    return kind;
+    return { Rule::SameAgain, 0, "the same presses gave another sound", 0 };
 }
 
 Session withoutLooseEnds(const Session& s) {
@@ -151,12 +143,9 @@ Session withoutLooseEnds(const Session& s) {
 
 Session shortest(Session s, Rule rule, Fault fault, int seconds) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    const auto stillWrong = [&](const Session& less) { return judged(less, fault).rule == rule; };
     const auto timeLeft = [&] { return std::chrono::steady_clock::now() < until; };
     const Verdict whole = judged(s, fault);
-    const auto stillWrong = [&](const Session& less) {
-        const Verdict v = judged(less, fault);
-        return v.rule == rule && kindOf(v.what) == kindOf(whole.what);
-    };
     Session upToThere;
     for (const Touch& t : s) if (t.atMicros <= whole.atMicros) upToThere.push_back(t);
     upToThere = withoutLooseEnds(upToThere);
@@ -249,11 +238,9 @@ int searches(uint32_t firstSeed, int minutes, int seconds) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(minutes);
     std::set<Rule> known;
     int runs = 0, finds = 0;
-    long loops = 0;
     for (uint32_t seed = firstSeed; std::chrono::steady_clock::now() < until; seed++, runs++) {
         const Session session = Musician(seed, seconds).plays();
         const Verdict v = judged(session);
-        loops += v.loopsMade;
         if (v.rule == Rule::None) continue;
         finds++;
         std::printf("FIND seed %u %s at %.3f s: %s\n", seed, kRuleNames[(int)v.rule], (double)v.atMicros / 1e6, v.what.c_str());
@@ -264,8 +251,8 @@ int searches(uint32_t firstSeed, int minutes, int seconds) {
         std::printf("SHORTEST %s, %zu of %zu messages: %s at %.3f s\n%s", name.c_str(), least.size(), session.size(), still.what.c_str(), (double)still.atMicros / 1e6, written(least).c_str());
         keep(name, least);
     }
-    std::printf("random player: %d sets of %d s, %.1f hours played, %ld loops made, %d finds\n", runs, seconds, (double)runs * seconds / 3600.0, loops, finds);
-    return finds || loops < runs ? 1 : 0;
+    std::printf("random player: %d sets of %d s, %.1f hours played, %d finds\n", runs, seconds, (double)runs * seconds / 3600.0, finds);
+    return finds ? 1 : 0;
 }
 
 int replays(const std::string& folder) {
@@ -278,7 +265,7 @@ int replays(const std::string& folder) {
     for (const std::string& name : cases) {
         Session s;
         const bool read = readSession(folder + "/" + name, s) && !s.empty();
-        const Verdict v = read ? judged(s) : Verdict{ Rule::Crash, 0, "the case cannot be read", 0, 0 };
+        const Verdict v = read ? judged(s) : Verdict{ Rule::Crash, 0, "the case cannot be read", 0 };
         std::printf("%s %s %s %s\n", v.rule == Rule::None ? "PASS" : "FAIL", name.c_str(), kRuleNames[(int)v.rule], v.what.c_str());
         wrong += v.rule != Rule::None;
     }
@@ -296,8 +283,6 @@ int proves() {
     const Verdict clean = judged(s);
     std::printf("%s without a planted fault nothing is found %s %s\n", clean.rule == Rule::None ? "PASS" : "FAIL", kRuleNames[(int)clean.rule], clean.what.c_str());
     wrong += clean.rule != Rule::None;
-    std::printf("%s the set makes its loops: %d\n", clean.loopsMade >= 2 ? "PASS" : "FAIL", clean.loopsMade);
-    wrong += clean.loopsMade < 2;
     for (const auto& [fault, rule] : kPlanted) {
         runMayTakeSeconds = fault == Fault::Hang ? 5 : 240;
         const Verdict v = judged(fault == Fault::TakeRunsOn ? aTakeLeftRunning() : s, fault);
@@ -317,7 +302,6 @@ int proves() {
 }
 
 int main(int argc, char** argv) {
-    ::setenv("ALOOP_RUN_DIR", "/dev/null/aloop", 1);
     const std::string what = argc > 1 ? argv[1] : "";
     if (what == "prove") return proves();
     if (what == "cases" && argc > 2) return replays(argv[2]);

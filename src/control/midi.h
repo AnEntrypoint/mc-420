@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cstdint>
 #include <array>
-#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <mutex>
@@ -17,10 +16,12 @@ class AudioThread;
 class LinkBridge;
 
 struct ParamStore {
-    static constexpr int MAX = 384;
+    static constexpr int MAX = 256;
     std::array<std::atomic<float>, MAX> value;
     std::array<float, MAX> defaultValue;
     std::array<bool, MAX> belongsToWhoeverHoldsIt{};
+    std::array<std::atomic<float>, MAX> laidOver{};
+    std::array<std::atomic<bool>, MAX> isLaidOver{};
     std::unordered_map<std::string, int> slot;
     std::mutex startupBindMtx;
     int count = 0;
@@ -32,7 +33,6 @@ struct ParamStore {
 
     void bind(const std::string& name, float defaultVal = 0.0f) {
         std::lock_guard<std::mutex> g(startupBindMtx);
-        if (slot.find(name) == slot.end() && count >= MAX) std::fprintf(stderr, "[params] no room for %s\n", name.c_str());
         if (slot.find(name) == slot.end() && count < MAX) {
             int idx = count++;
             slot[name] = idx;
@@ -72,6 +72,19 @@ struct ParamStore {
     }
     float getBySlot(int slotIdx, float def = 0.0f) const {
         return slotIdx >= 0 ? value[(size_t)slotIdx].load(std::memory_order_relaxed) : def;
+    }
+    void layOver(int slotIdx, float v) {
+        if (slotIdx < 0) return;
+        laidOver[(size_t)slotIdx].store(v, std::memory_order_relaxed);
+        isLaidOver[(size_t)slotIdx].store(true, std::memory_order_release);
+    }
+    void liftOff(int slotIdx) {
+        if (slotIdx >= 0) isLaidOver[(size_t)slotIdx].store(false, std::memory_order_release);
+    }
+    float heardBySlot(int slotIdx, float def = 0.0f) const {
+        if (slotIdx < 0) return def;
+        const size_t at = (size_t)slotIdx;
+        return (isLaidOver[at].load(std::memory_order_acquire) ? laidOver[at] : value[at]).load(std::memory_order_relaxed);
     }
     template <typename F> void forEachKept(F&& f) const { for (auto& kv : slot) if (!belongsToWhoeverHoldsIt[(size_t)kv.second]) f(kv.first, kv.second); }
     template <typename F> void forEach(F&& f) const { for (auto& kv : slot) f(kv.first, kv.second); }

@@ -1,11 +1,9 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <cstdint>
 #include <cstdio>
 
@@ -24,8 +22,6 @@ enum Dial : int {
     FilterAttack, FilterDecay, FilterSustain, FilterRelease,
     KeyFollow, Velocity, PitchEnvelope, Length, Contour, Space, MotionRate, Octave,
     StrengthToShape, StrengthToMorph, StrengthToDrive,
-    MotionAnyStart, MotionLate, MotionDies, SlideCloses,
-    TiedGlide, HeldBack, Sinks, StrikeShape, StrikePuff,
     kDials
 };
 
@@ -40,12 +36,6 @@ constexpr float kOffAroundCentre = 0.004f;
 constexpr float kAttackLow = 0.00390625f, kAttackHigh = 4.0f;
 constexpr float kFallLow = 0.005f, kFallHigh = 10.0f;
 constexpr float kLengthOctaves = 3.0f;
-constexpr float kMotionWaitLow = 0.02f, kMotionWaitHigh = 3.0f;
-constexpr float kMotionGrowsForPartOfItsWait = 0.6f;
-constexpr float kSlideClosesSemitones = 24.0f, kSlideOfFullEffect = 7.0f;
-constexpr float kSlideClosesSeconds = 0.006f, kSlideOpensSeconds = 0.14f;
-constexpr float kMotionDiesLow = 0.1f, kMotionDiesHigh = 8.0f;
-constexpr float kSinksSemitones = 60.0f, kSinksWaitSeconds = 1.9f, kSinksSeconds = 1.4f;
 
 inline float layerDefaults[kLayers][kLayerDials] = {
     {0.03f, 0.5f, 0.5f, 0.5f, 0.7f, 0.2f, 0.45f, 0.3f},
@@ -55,12 +45,6 @@ inline float layerDefaults[kLayers][kLayerDials] = {
 inline constexpr int kDialOfLayer[kLayers][kLayerDials] = {
     {Engine, Harmonics, Shape, Morph, Cutoff, Resonance, Contour, Space},
     {FilterType, Envelope, Drive, MotionRate, Motion, Aux, Glide, Octave},
-};
-
-struct Bank {
-    int dial[kLayerDials];
-    constexpr Bank() : dial{ Engine, Harmonics, Shape, Morph, Cutoff, Resonance, Contour, Space } {}
-    constexpr Bank(int a, int b, int c, int d, int e, int f, int g, int h) : dial{ a, b, c, d, e, f, g, h } {}
 };
 
 struct Beats { float beats; const char* name; };
@@ -98,49 +82,15 @@ inline float spaceDelay(float space) { return space > 0.5f ? (space - 0.5f) * 1.
 
 constexpr bool isTarget(int n) { return n >= ToFilter && n <= ToWidth; }
 constexpr bool isWave(int n) { return n >= WaveSine && n <= WaveRandom; }
-constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n) || n == MotionAnyStart || n == TiedGlide; }
+constexpr bool isSwitch(int n) { return isTarget(n) || isWave(n); }
 
 struct Placed { int dial; float v; };
-
-namespace start {
-
-enum EngineName { Waves, Fold, Fm, Formant, Harmonic, Wavetable, Chord, Speech, Swarm, Noise, Particle, String, Modal, Kick, Snare, Hat };
-enum FilterName { Ladder, Ob24, Diode, K35Low, Band, K35High, Notch, Comb };
-
-inline Placed engine(EngineName e) { return { Engine, inZone(e, kEngines) }; }
-inline Placed filter(FilterName f) { return { FilterType, inZone(f, kFilterTypes) }; }
-inline Placed attack(float s) { return { Attack, placeBetween(kAttackLow, kAttackHigh, s) }; }
-inline Placed decay(float s) { return { Decay, placeBetween(kFallLow, kFallHigh, s) }; }
-inline Placed release(float s) { return { Release, placeBetween(kFallLow, kFallHigh, s) }; }
-inline Placed filterAttack(float s) { return { FilterAttack, placeBetween(kAttackLow, kAttackHigh, s) }; }
-inline Placed filterDecay(float s) { return { FilterDecay, placeBetween(kFallLow, kFallHigh, s) }; }
-inline Placed filterRelease(float s) { return { FilterRelease, placeBetween(kFallLow, kFallHigh, s) }; }
-inline Placed hz(float cutoff) { return { Cutoff, std::clamp((12.0f * std::log2(cutoff / 440.0f) + 40.5f) / 110.5f, 0.0f, 1.0f) }; }
-inline Placed interval(int semitones) { return { Interval, semitones == 0 ? 0.5f + 2.0f * kOffAroundCentre : atSemitones(semitones) }; }
-inline Placed octave(int octaves) { return { Octave, inZone(octaves + kOctaves / 2, kOctaves) }; }
-inline Placed sub(float amount) { return { SubNoise, 0.5f - 0.5f * amount }; }
-inline Placed noise(float amount) { return { SubNoise, 0.5f + 0.5f * amount }; }
-inline Placed envelope(float amount) { return { Envelope, 0.5f + 0.5f * amount }; }
-inline Placed pitchEnvelope(float amount) { return { PitchEnvelope, 0.5f + 0.5f * amount }; }
-inline Placed loudness(float db) { return { Level, std::min(1.0f, 0.8f * std::pow(10.0f, db / 60.0f)) }; }
-inline Placed glide(float place) { return { Glide, 0.5f + 0.5f * place }; }
-inline Placed speed(int step) { return { MotionSpeed, inZone(step, kMotionStepCount) }; }
-inline Placed delayTime(int step) { return { DelayTime, inZone(step, kDelayStepCount) }; }
-inline Placed motion(float depth) { return { Motion, std::sqrt(std::clamp(depth, 0.0f, 1.0f)) }; }
-inline Placed rateHz(float hz) { return { MotionRate, placeBetween(0.05f, 20.0f, hz) }; }
-inline Placed pitch(int semitones) { return { Pitch, atSemitones(semitones) }; }
-enum SpeedStep { Bars8 = 1, Bars4, Bars2, Whole, Half, Quarter, Eighth, Sixteenth };
-enum DelayStep { DottedEighth = 7, DottedQuarter = 9 };
-
-}
-
-constexpr int kMostPlaced = 48;
+constexpr int kMostPlaced = 29;
 struct Sound {
     const char* family;
     const char* name;
     Placed placed[kMostPlaced];
     int count;
-    Bank bank{};
 };
 
 struct State {
@@ -150,26 +100,13 @@ struct State {
 
 inline const Sound* sounds(int& count);
 
-inline int bankDialAt(int soundIndex, int knob) {
-    if (knob < 0 || knob >= kLayerDials) return 0;
-    int count = 0;
-    const Sound* const all = sounds(count);
-    if (count <= 0) return kDialOfLayer[0][knob];
-    const int at = ((soundIndex % count) + count) % count;
-    return all[at].bank.dial[knob];
-}
-inline int knobDialAt(int layer, int soundIndex, int knob) {
-    if (layer < 0 || layer >= kLayers || knob < 0 || knob >= kLayerDials) return 0;
-    return layer == 1 ? kDialOfLayer[1][knob] : bankDialAt(soundIndex, knob);
-}
-
 class Patch {
 public:
     Patch() { load(baseOf(kStartSound)); }
 
-    static constexpr int kStartSound = 0;
+    static constexpr int kStartSound = 8;
 
-    static bool has(int n) { return n >= 0 && n < kDials; }
+    static bool has(int n) { return n >= 0 && n < kDials && n != ToPan; }
     float value(int n) const { return n >= 0 && n < kDials ? m_values[n].load(std::memory_order_relaxed) : 0.0f; }
     float base(int n) const { return n >= 0 && n < kDials ? m_base[n].load(std::memory_order_relaxed) : 0.0f; }
     unsigned changes() const { return m_changes.load(std::memory_order_acquire); }
@@ -272,11 +209,11 @@ public:
         for (int k = std::abs(steps); k > 0; k--) {
             const char* const here = all[at].family;
             if (steps > 0) {
-                while (std::strcmp(all[at].family, here) == 0) at = (at + 1) % count;
+                while (all[at].family == here) at = (at + 1) % count;
             } else {
-                while (std::strcmp(all[at].family, here) == 0) at = (at + count - 1) % count;
+                while (all[at].family == here) at = (at + count - 1) % count;
                 const char* const before = all[at].family;
-                while (at > 0 && std::strcmp(all[at - 1].family, before) == 0) at--;
+                while (at > 0 && all[at - 1].family == before) at--;
             }
         }
         return at;
@@ -284,10 +221,8 @@ public:
     const char* soundName() const { int count = 0; return sounds(count)[sound()].name; }
     const char* familyName() const { int count = 0; return sounds(count)[sound()].family; }
 
-    static float fromDial(int n, float v) { return n == Motion ? std::sqrt(v) : v; }
-    static float toDial(int n, float v) { return n == Motion ? v * v : v; }
-    static float fromLayer(int layer, int dial, float v) { return fromDial(kDialOfLayer[layer][dial], v); }
-    static float toLayer(int n, float v) { return toDial(n, v); }
+    static float fromLayer(int layer, int dial, float v) { return kDialOfLayer[layer][dial] == Motion ? std::sqrt(v) : v; }
+    static float toLayer(int n, float v) { return n == Motion ? v * v : v; }
 
     static const char* dialName(int n) {
         static constexpr const char* kNames[kDials] = {
@@ -299,8 +234,6 @@ public:
             "HARMONIC", "MORPH", "AUX", "FILT ATT", "FILT DEC", "FILT SUS", "FILT REL",
             "KEY TRACK", "VELOCITY", "PITCH ENV", "LENGTH", "CONTOUR", "SPACE", "FREE RATE", "OCTAVE",
             "VEL SHAPE", "VEL MORPH", "VEL DRIVE",
-            "ANY START", "LATE", "DIES", "SLIDE SHUT",
-            "TIED GLIDE", "HELD BACK", "SINKS", "HIT SHAPE", "HIT PUFF",
         };
         return n >= 0 && n < kDials ? kNames[n] : "";
     }
@@ -334,8 +267,6 @@ public:
         case Engine: return std::snprintf(out, room, "%s", kEngineNames[zoneOf(v, kEngines)]);
         case FilterType: return std::snprintf(out, room, "%s", kFilterNames[zoneOf(v, kFilterTypes)]);
         case Level: return v <= 0.001f ? std::snprintf(out, room, "OFF") : std::snprintf(out, room, "%+.1f dB", 60.0 * std::log10((double)v / 0.8));
-        case MotionLate: return v <= 0.0f ? std::snprintf(out, room, "OFF") : seconds(logBetween(kMotionWaitLow, kMotionWaitHigh, v), out, room);
-        case MotionDies: return v <= 0.0f ? std::snprintf(out, room, "OFF") : seconds(logBetween(kMotionDiesLow, kMotionDiesHigh, v), out, room);
         case Length: return std::snprintf(out, room, "x%.2f", (double)lengthScale(v));
         default: break;
         }

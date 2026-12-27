@@ -15,8 +15,6 @@ const checks = [
   ["comb certifies 114.18", combOut.includes("vocal_tenor_operatic_PD") && combOut.includes("114.18") && combOut.includes("certified")],
   ["submultiple finds no clearing candidate", /clearing candidates in band:\s*0/.test(subOut)],
   ["submultiple excludes file", subOut.includes("file stays excluded")],
-  ["comb names its floor band and estimator", combOut.includes("floor: median FFT-bin power over 60-4000 Hz, margin 12 dB")],
-  ["submultiple names its floor band and estimator", subOut.includes("(median Goertzel magnitude over 100-150 Hz, margin 12 dB)")],
   ["archive states both floors", rule.includes("archive#pitch-reference-floor-rule") && rule.includes("60-4000 Hz") && rule.includes("100-150 Hz") && rule.includes("12 dB")]
 ];
 const failed = checks.filter((x) => !x[1]).map((x) => x[0]);

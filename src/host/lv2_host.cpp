@@ -328,7 +328,7 @@ void Lv2Host::bindInternalControl(const std::string& symbol, float* cell) {
 void Lv2Host::setControl(const std::string& symbol, float value) {
     const std::string mangled = mangleFaustLabel(symbol);
     for (const InternalControl& c : internalControls_)
-        if (c.mangledSymbol == mangled) __atomic_store(c.cell, &value, __ATOMIC_RELAXED);
+        if (c.mangledSymbol == mangled) *c.cell = value;
     std::string prefix = mangled + "_";
     for (auto& p : plugins_) {
         for (size_t i = 0; i < p.controlPortIdx.size(); i++) {

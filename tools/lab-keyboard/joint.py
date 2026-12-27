@@ -81,6 +81,7 @@ class Joint:
         return bool(until and until())
 
     def note(self, channel, number, held=0.03):
+        self.pressed_at, self.changes_before = micros(), len(self.keyboard.changes)
         self.radio.send(bytes([0x90 | channel, number, 100]))
         self.run(held)
         self.radio.send(bytes([0x80 | channel, number, 0]))
@@ -94,12 +95,16 @@ class Joint:
     def turn(self, control, steps):
         self.radio.send(bytes([0xB0 | FUNCTIONS, control, 64 + steps]))
 
-    def becomes(self, loop, states, seconds, what):
-        begun, before = micros(), len(self.keyboard.changes)
+    def becomes(self, loop, states, seconds, what, at_once=False):
         came = self.run(seconds, lambda: self.keyboard.loops[loop] in states)
         self.expect(came, f"{what}: loop {loop + 1} {STATE_NAMES[self.keyboard.loops[loop]]}")
-        if came and len(self.keyboard.changes) > before:
-            self.lights.append((self.keyboard.changes[-1][0] - begun) / 1000)
+        if came and at_once:
+            self.light_came(loop, states)
+
+    def light_came(self, loop, states):
+        came = [at for at, n, state in self.keyboard.changes[self.changes_before:] if n == loop and state in states]
+        if came:
+            self.lights.append((came[0] - self.pressed_at) / 1000)
 
     def truth(self):
         s = self.status()
@@ -114,7 +119,9 @@ class Joint:
         for n in range(LOOPS):
             if states[n] not in (PLAYS, MUTED):
                 continue
-            if abs(self.keyboard.volume[n] / 127 - lp["vol"][n]) > 0.016:
+            if self.keyboard.volume[n] is None or not self.keyboard.length[n]:
+                found.append(f"loop {n + 1} has no length or volume yet")
+            elif abs(self.keyboard.volume[n] / 127 - lp["vol"][n]) > 0.016:
                 found.append(f"loop {n + 1} volume {lp['vol'][n]}, shown {self.keyboard.volume[n] / 127:.2f}")
         if any(states) and abs(self.keyboard.bpm - s["link"]["bpm"]) > 0.11:
             found.append(f"tempo {s['link']['bpm']}, shown {self.keyboard.bpm}")
@@ -144,7 +151,7 @@ class Joint:
 
     def take(self, loop, seconds):
         self.pad(loop)
-        self.becomes(loop, (RECORDS,), 3, "an empty pad records")
+        self.becomes(loop, (RECORDS,), 3, "an empty pad records", at_once=True)
         self.run(seconds)
         self.pad(loop)
         self.becomes(loop, (PLAYS,), 20, "the same pad finishes it")
@@ -158,14 +165,14 @@ class Joint:
         self.agrees("after the first loop")
         self.take(1, 1.6)
         self.pad(1)
-        self.becomes(1, (MUTED,), 3, "a playing loop's pad mutes it")
+        self.becomes(1, (MUTED,), 3, "a playing loop's pad mutes it", at_once=True)
         self.pad(1)
         self.becomes(1, (PLAYS,), 20, "and brings it back")
         self.function(REC)
-        self.becomes(2, (RECORDS,), 3, "REC takes the next loop")
+        self.becomes(2, (RECORDS,), 3, "REC takes the next loop", at_once=True)
         self.run(1.0)
         self.function(THROW_AWAY)
-        self.becomes(2, (EMPTY,), 3, "a take thrown away is gone")
+        self.becomes(2, (EMPTY,), 3, "a take thrown away is gone", at_once=True)
         self.function(REC)
         self.becomes(2, (RECORDS,), 3, "REC takes the same loop again")
         self.run(1.2)
@@ -191,6 +198,17 @@ class Joint:
         self.function(STOP)
         self.expect(self.run(20, lambda: self.keyboard.loops.count(PLAYS) >= 3), "PLAY brings it back")
         self.agrees("after stop and play")
+
+    def lights_at_once(self):
+        for turn in range(20):
+            muted = self.keyboard.loops[0] == MUTED
+            self.pad(0)
+            if muted:
+                self.run(20, lambda: self.keyboard.loops[0] == PLAYS)
+            else:
+                self.run(3, lambda: self.keyboard.loops[0] == MUTED)
+                self.light_came(0, (MUTED,))
+            self.run(self.rng.uniform(0.05, 0.3))
 
     def many_gestures(self, count):
         for _ in range(count):
@@ -235,7 +253,7 @@ class Joint:
             self.pad(take)
             self.becomes(take, (PLAYS,), 30, "and the same pad finishes it")
             spent = self.truth()[1]["wraplen"][take] / RATE
-            self.expect(spent > 4, f"nothing of the take is missing ({spent:.1f} s)")
+            self.expect(spent > 4, f"the take went on without the link: the loop is {spent:.1f} s long")
             self.agrees("after the lost link")
             take += 1
 
@@ -286,6 +304,7 @@ class Joint:
             self.places.clear()
             self.run(1)
             self.plain_playing()
+            self.lights_at_once()
             self.many_gestures(self.a.gestures)
             self.report(name)
             self.clear()

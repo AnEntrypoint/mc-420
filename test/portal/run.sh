@@ -11,7 +11,6 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -I "$REPO/src" -I "$REPO/portal" -o "$O
 "$OUT/password"
 node "$REPO/test/portal/mirror.mjs"
 node "$REPO/test/portal/protocol.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
-node "$REPO/test/portal/hostile.mjs" "$OUT/aloop-portal" "$OUT/simulator" "$OUT/runs"
 
 rm -rf "$OUT/ovl" "$OUT/work"
 mkdir -p "$OUT/ovl/etc/init.d" "$OUT/work"

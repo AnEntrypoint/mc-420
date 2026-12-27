@@ -16,7 +16,6 @@ with {
     finishTargetN = hslider("finishtarget", 0, 0, MAXLEN, 1);
     latencyBiasN  = hslider("latencybias", 0, -MAXLEN, MAXLEN, 1);
     eraseN = button("erase");
-    firstTakeAge = hslider("firsttakeage", -1, -1, MAXLEN, 1);
     wipe   = max(clearAll, eraseN);
     audibleTarget = playN * (1.0 - wipe);
     stopFadeStep(prev) = prev + max(0.0 - 1.0 / KSEAM, min(1.0 / KSEAM, audibleTarget - prev));
@@ -33,15 +32,7 @@ with {
         armPulse = (recN > 0.5) & (recPrevEdge < 0.5);
         armEdge = armPulse;
 
-        gridAppears = (masterLen >= 0.5) & (masterLen' < 0.5);
-        armedOnGrid = ba.sAndH((recN > 0.5) & (recN' < 0.5), masterLen);
-        anchorNow = gridAppears & (gatePrev > 0.5) & (armedOnGrid != masterLen);
-        anchorRate = max(0.1, min(8.0, effSpeed / max(0.1, abs(manualSpeed))));
-        passed = floor((firstTakeAge * anchorRate - masterPhase) / max(1.0, masterLen) + 0.5) * masterLen;
-        anchored = ba.if(firstTakeAge >= 0, (firstTakeAge - (widxPrev + 1)) * anchorRate - passed,
-                         masterPhase - (widxPrev + 1) * anchorRate);
-        rsmNext = ba.if(armEdge, masterPhase, ba.if(anchorNow, anchored, rsmPrev));
-        coffKept = ba.if(anchorNow, 0.0 - masterTurns * masterLen, coffPrev);
+        rsmNext = ba.if(armEdge, masterPhase, rsmPrev);
 
         finNext = ba.if(armEdge, 0, ba.if(finishReqN > 0.5, 1, finPrev));
         recKeepAlive = (recN > 0.5) | finNext;
@@ -87,9 +78,9 @@ with {
         wrapLenCur = max(1, wlenNext);
         cycleInc = ba.if(masterLen < 0.5, wrapLenCur, sNext * masterLen);
         coffNext = ba.if(armEdge, 0.0,
-                    ba.if(finishEdge, wrapAbs(sNext * (coffKept + masterTurns * masterLen), wrapLenCur),
-                    ba.if(gateCur > 0.5, coffKept + masterTurns * masterLen,
-                    ba.if(masterTurns != 0, wrapAbs(coffKept + masterTurns * cycleInc, wrapLenCur), coffKept))));
+                    ba.if(finishEdge, wrapAbs(sNext * (coffPrev + masterTurns * masterLen), wrapLenCur),
+                    ba.if(gateCur > 0.5, coffPrev + masterTurns * masterLen,
+                    ba.if(masterTurns != 0, wrapAbs(coffPrev + masterTurns * cycleInc, wrapLenCur), coffPrev))));
         absPos = wrapAbs(sNext * (masterPhase - rsmNext) + latencyBiasN + coffNext, wrapLenCur);
         speedClamped = max(0.1, min(8.0, effSpeed));
         manualSafe = max(0.1, abs(manualSpeed));

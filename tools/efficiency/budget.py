@@ -13,10 +13,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BUDGET_FILE = 'tools/efficiency/budget.json'
 TARGET_SOURCE = 'src/dsp/audio_thread.cpp'
-DRUM_MACHINE_SOURCE = 'src/dsp/coded_drum_machine.c'
 STAGE_BLOCKS = 750
-CODED_KITS = (('sampler/coded', 13), ('sampler/coded-dearest', 15))
-PASSED_KITS_SOURCE = 'src/dsp/coded_drums/passed.h'
 STAGE_SCENARIOS = (('build', ('idle', 'sound', 'controls')), ('cloud', ('idle', 'sound', 'controls')), ('pre', ('idle', 'sound', 'voices', 'controls', 'turning')), ('space', ('idle', 'sound', 'controls')),
                    ('post', ('idle', 'sound', 'voices', 'controls')), ('swirl', ('idle', 'controls')), ('punch', ('idle', 'controls')),
                    ('cut', ('idle', 'controls')))
@@ -74,22 +71,6 @@ def compile_database(out):
     return os.path.join(cmake, 'compile_commands.json')
 
 
-def passed_shelf_kits():
-    try:
-        text = open(os.path.join(ROOT, PASSED_KITS_SOURCE)).read()
-    except OSError:
-        return 0
-    found = re.search(r'SND_PASSED_KITS\s*=\s*(\d+)', text)
-    return int(found.group(1)) if found else 0
-
-
-def compiled_drum_machine(database, bin_dir):
-    words = compile_entry(database, DRUM_MACHINE_SOURCE)
-    built = os.path.join(bin_dir, 'coded_drum_machine.o')
-    run([words[0]] + target_flags(words, DRUM_MACHINE_SOURCE) + ['-c', DRUM_MACHINE_SOURCE, '-o', built])
-    return built
-
-
 def build_harnesses(out):
     database = compile_database(out)
     words = compile_entry(database, TARGET_SOURCE)
@@ -102,7 +83,6 @@ def build_harnesses(out):
         'stages': ['-I', 'src/dsp', 'tools/efficiency/stages-bench.cpp'],
         'loops': ['tools/efficiency/loops-bench.cpp', 'src/dsp/loop_engine.cpp', 'src/dsp/sample_pool.cpp'],
         'sampler': ['-I', 'src', 'tools/efficiency/sampler-bench.cpp', 'src/dsp/sample_pool.cpp'],
-        'sampler-coded': ['-DSAMPLER_BENCH_CODED', '-I', 'src', 'tools/efficiency/sampler-bench.cpp', 'src/dsp/sample_pool.cpp', 'src/dsp/coded_kits.cpp', compiled_drum_machine(database, bin_dir)],
     }
     commands = {name: [compiler] + flags + sources + ['-o', os.path.join(bin_dir, name)] for name, sources in harnesses.items()}
     commands['stepped-clock'] = ['gcc', '-O2', '-shared', '-fPIC', '-o', os.path.join(bin_dir, 'stepped-clock.so'), 'tools/efficiency/stepped-clock.c']
@@ -240,7 +220,7 @@ def surge_engines(out, bench, clock):
     command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*SurgeSynth::setDial*',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
+        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
         deadline = time.monotonic() + SURGE_DEADLINE_S
         while process.poll() is None and len(surge_parts(base)) <= len(SURGE_STAGES) + 1:
             if time.monotonic() > deadline:
@@ -259,12 +239,7 @@ def surge_engines(out, bench, clock):
         if len(segments) == len(SURGE_STAGES):
             break
     if len(segments) < len(SURGE_STAGES):
-        for path in surge_parts(base)[:4] + [base] * os.path.exists(base):
-            print('budget: %s: %d renders' % (os.path.basename(path), call_count(path, r'SurgeSynth::render\(')), file=sys.stderr)
-        print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
-        with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
-            print(''.join(log.readlines()[-60:]), file=sys.stderr)
-        raise BudgetError('surge: %d engine segments found, %d expected; tools/surge-bench/bench.cpp asks callgrind for a dump before each engine' % (len(segments), len(SURGE_STAGES)))
+        raise BudgetError('surge: %d engine segments found, %d expected; SurgeSynth::setDial must stay a called function' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
     rows = []
@@ -274,8 +249,6 @@ def surge_engines(out, bench, clock):
             raise BudgetError('%s: the bench harness costs %d of %d instructions; tools/surge-bench/bench.cpp has no debug file names' % (stage, harness, total))
         rows.append((stage, (total - harness) / renders, renders, 'bench harness %.1f %% of the segment left out' % (100.0 * harness / total)))
         write_where(out, stage, path, renders)
-        if stage in ('surge/engine-02', 'surge/engine-03'):
-            for name, cost in callgrind_self_costs(path)[:45]: print('where %s %.1f %s' % (stage[-2:], cost / renders, name[-150:]), file=sys.stderr)
     return rows
 
 
@@ -289,11 +262,9 @@ def count_jobs(inputs, bin_dir):
             name = '%s/%s' % (stage, scenario)
             command = [os.path.join(bin_dir, 'stages'), stage, scenario, str(STAGE_BLOCKS)]
             jobs.append((name, lambda out, s=name, c=command: collected(out, s, STAGE_BLOCKS, c)))
-    sampler_scenes = [('sampler/' + scene, ['sampler', scene, str(SAMPLER_BLOCKS)]) for scene in ('drums', 'keys', 'grains')]
-    if passed_shelf_kits() != 0:
-        sampler_scenes += [(name, ['sampler-coded', 'coded', str(SAMPLER_BLOCKS), str(kit)]) for name, kit in CODED_KITS]
-    for name, words in sampler_scenes:
-        command = [os.path.join(bin_dir, words[0])] + words[1:]
+    for scene in ('drums', 'keys', 'grains'):
+        name = 'sampler/' + scene
+        command = [os.path.join(bin_dir, 'sampler'), scene, str(SAMPLER_BLOCKS)]
         jobs.append((name, lambda out, s=name, c=command: collected(out, s, SAMPLER_BLOCKS, c)))
     loops = os.path.join(bin_dir, 'loops')
     for scene in ('steady', 'shuffle', 'busy', 'top', 'shaped', 'shaping', 'own', 'own-moving', 'everything'):

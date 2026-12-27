@@ -56,35 +56,16 @@ static bool writeF32(const std::string& path, const std::vector<float>& v) {
     return true;
 }
 
-static bool readF32(const std::string& path, std::vector<float>& out) {
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) return false;
-    float v;
-    while (fread(&v, sizeof v, 1, f) == 1) out.push_back(v);
-    fclose(f);
-    return true;
-}
-
-static std::string liftsPath(const std::string& trace) {
-    const size_t at = trace.rfind(".new.f32");
-    return at == std::string::npos ? std::string() : trace.substr(0, at) + ".lifts.f32";
-}
-
-static float liftOf(const SnacPeriodTracker& t) { return (float)t.octavesLow(); }
-static float liftOf(const SnacPeriodTrackerLegacy&) { return 0.0f; }
-
 template <class T>
-static double runTracker(const std::vector<float>& x, std::vector<float>& hz, std::vector<float>& lifts) {
+static double runTracker(const std::vector<float>& x, std::vector<float>& hz) {
     std::unique_ptr<T> t(new T());
     hz.clear();
-    lifts.clear();
     auto t0 = std::chrono::steady_clock::now();
     for (size_t i = 0; i < x.size(); i++) {
         t->tick(x[i]);
         if ((i + 1) % kBlock == 0) {
             float v = (t->m_periodValid && t->m_periodF > 0.0f) ? (float)kSr / t->m_periodF : 0.0f;
             hz.push_back(v);
-            lifts.push_back(liftOf(*t));
         }
     }
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -127,14 +108,15 @@ static int runGuard(int argc, char** argv) {
     p.anchorSmoothCoeff = envFloat("GUARD_SMOOTH", p.anchorSmoothCoeff);
     p.confirmedJumpSmoothCoeff = envFloat("GUARD_JUMP_SMOOTH", p.confirmedJumpSmoothCoeff);
     for (int a = 2; a + 1 < argc; a += 2) {
-        std::vector<float> in, lifts, out;
-        if (!readF32(argv[a], in)) { fprintf(stderr, "cannot read %s\n", argv[a]); return 1; }
-        readF32(liftsPath(argv[a]), lifts);
+        FILE* f = fopen(argv[a], "rb");
+        if (!f) { fprintf(stderr, "cannot read %s\n", argv[a]); return 1; }
+        std::vector<float> in, out;
+        float v;
+        while (fread(&v, sizeof v, 1, f) == 1) in.push_back(v);
+        fclose(f);
         aloop::PitchLockGuard g(p);
-        aloop::OctaveRestore restore;
         g.setUpdateInterval((float)kBlock / (float)kSr);
-        for (size_t i = 0; i < in.size(); i++)
-            out.push_back(restore.apply(g.update(in[i]), in[i], i < lifts.size() ? (int)lifts[i] : 0));
+        for (float hz : in) out.push_back(g.update(hz));
         writeF32(argv[a + 1], out);
     }
     return 0;
@@ -197,15 +179,14 @@ int main(int argc, char** argv) {
         }
         std::string stem = path.substr(path.find_last_of('/') + 1);
         stem = stem.substr(0, stem.find_last_of('.'));
-        std::vector<float> hzLegacy, hzNew, liftsLegacy, liftsNew;
-        double l = runTracker<SnacPeriodTrackerLegacy>(x, hzLegacy, liftsLegacy);
-        double n = runTracker<SnacPeriodTracker>(x, hzNew, liftsNew);
+        std::vector<float> hzLegacy, hzNew;
+        double l = runTracker<SnacPeriodTrackerLegacy>(x, hzLegacy);
+        double n = runTracker<SnacPeriodTracker>(x, hzNew);
         nsLegacy += l * (double)x.size();
         nsNew += n * (double)x.size();
         total += x.size();
         writeF32(outDir + "/" + stem + ".legacy.f32", hzLegacy);
         writeF32(outDir + "/" + stem + ".new.f32", hzNew);
-        writeF32(outDir + "/" + stem + ".lifts.f32", liftsNew);
     }
     printf("cost ns/sample: legacy %.1f new %.1f (%.2fx) over %zu samples\n",
            nsLegacy / (double)total, nsNew / (double)total, nsLegacy / nsNew, total);

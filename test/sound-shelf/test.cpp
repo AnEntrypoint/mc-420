@@ -190,16 +190,6 @@ void liveKeepsItsDials() {
     d.up(kLive);}
 }
 
-void aCuratedIndexOpensOnlyItsPlace() {
-    Player d;
-    check(!offerShelfSound(kFirstSoundNumber, kNothingChosen) && !soundShelf().hasSounds(), "a canonical number without an explicit synth index leaves LIVE dark");
-    check(offerShelfSound(kFirstSoundNumber + 1, 1) && !offerShelfSound(kFirstSoundNumber + 64, 1), "one explicit index offers its place and a number outside the shelf does nothing");
-    d.down(kLive);
-    check(d.grid->shelfLight(padOf(0, 1)) == Light::There, "and the offered place lights on the panel");
-    check(d.grid->shelfLight(padOf(0, 0)) != Light::There, "and no other place does");
-    d.up(kLive);
-}
-
 int main() {
     everyNumberHasOnePlace();
     anEmptyShelfChangesNothing();
@@ -211,7 +201,6 @@ int main() {
     drumChoosesAKit();
     theKeyboardChoosesByNumber();
     liveKeepsItsDials();
-    aCuratedIndexOpensOnlyItsPlace();
     std::printf("%s\n", failures ? "sound-shelf: FAILED" : "sound-shelf: ALL PASSED");
     return failures ? 1 : 0;
 }

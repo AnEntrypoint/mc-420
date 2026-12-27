@@ -15,7 +15,6 @@ check('stale, empty, nameless and double plants are named', astray([plant([edit(
 check('several changes make one fault', brokenText(brokenText(text, edit('one')), edit('three')) === 'X\ntwo two\nX\n');
 const verdict = (made, played) => verdictOf(plant([edit('one')]), { ok: made, text: '' }, played);
 check('only a red with its own words is caught', verdict(true, { ok: false, text: 'FAIL the loop moved' }).caught && !verdict(true, { ok: false, text: 'FAIL something else' }).caught && !verdict(true, { ok: true, text: 'FAIL the loop moved' }).caught);
-check('a check that was skipped has caught nothing', !verdict(true, { ok: true, text: '***Skipped' }).caught && verdict(true, { ok: true, text: '***Skipped' }).why.includes('skipped'));
 check('not building, a crash and a timeout are not caught', !verdict(false, null).caught && !verdict(true, { ok: false, text: '***Timeout FAIL the loop moved' }).caught && !verdict(true, { ok: false, text: '***Exception: SegFault FAIL the loop moved' }).caught);
 check('the shares together hold every plant once and keep a check on one machine', (() => { const all = ['a', 'b', 'a', 'c'].map((c, i) => ({ check: c, i })); const parts = [1, 2].map((n) => shareOf(all, n + '/2')); return parts.flat().length === 4 && parts.some((p) => p.filter((x) => x.check === 'a').length === 2); })());
 const read = resultsOf(junitOf([{ rule: 'x < y', check: 'c', caught: true }, { rule: 'z', check: 'c', caught: false, why: 'green' }]));

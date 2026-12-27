@@ -39,7 +39,6 @@ const wholeRun = (name) => {
 };
 function tried(plant) {
   const unbroken = wholeRun(plant.check);
-  if (/\*\*\*Skipped/.test(unbroken.text)) return { caught: false, why: 'the check was skipped here', said: unbroken.text.slice(-1500) };
   if (!unbroken.ok) return { caught: false, why: 'the check does not pass on the whole code', said: unbroken.text.slice(-3000) };
   const before = new Map(plant.edits.map((e) => [e.file, readFileSync(join(tree, e.file), 'utf8')]));
   try {

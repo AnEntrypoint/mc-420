@@ -105,18 +105,16 @@ HEAD_COMMIT=$(git -C "$SRC" rev-parse HEAD)
 echo "[rt-kernel] source $COMMIT (kernel/rpi.commit), flavor bcm$FLAVOR"
 
 cd "$SRC"
-IRQCHIP_SRC=drivers/irqchip/irq-bcm2836.c
-if ! grep -q 'housekeeping_cpu(irq_route' "$IRQCHIP_SRC"; then
-  sed -i -e 's|^#include <linux/cpu.h>$|#include <linux/cpu.h>\n#include <linux/sched/isolation.h>|' \
-    -e 's|if (cpu_active(irq_route)) {|if (cpu_active(irq_route) \&\& housekeeping_cpu(irq_route, HK_TYPE_DOMAIN)) {|' "$IRQCHIP_SRC"
-fi
-grep -q '^#include <linux/sched/isolation.h>$' "$IRQCHIP_SRC"
-grep -q 'housekeeping_cpu(irq_route, HK_TYPE_DOMAIN)' "$IRQCHIP_SRC"
-make $MAKE_ARGS bcm2711_defconfig
-./scripts/kconfig/merge_config.sh -m .config "$HERE/rt.fragment"
-make $MAKE_ARGS olddefconfig
-for opt in CONFIG_PREEMPT_RT CONFIG_HZ_250 CONFIG_RCU_LAZY CONFIG_SQUASHFS CONFIG_BLK_DEV_LOOP; do
-  grep -q "^$opt=y" .config || { echo "[rt-kernel] $opt did not survive olddefconfig" >&2; exit 1; }
+for p in "$HERE"/patches/rpi/*.patch; do
+  [ -f "$p" ] || continue
+  if git apply --check "$p" 2>/dev/null; then
+    git apply "$p"
+    echo "[rt-kernel] applied $(basename "$p")"
+  elif git apply --reverse --check "$p" 2>/dev/null; then
+    echo "[rt-kernel] already applied: $(basename "$p")"
+  else
+    fail "$(basename "$p") does not apply to $COMMIT"
+  fi
 done
 
 KBUILD_BUILD_VERSION="${RT_BOOT_BUILD_ID:-$(echo "$COMMIT" | cut -c1-12)}"

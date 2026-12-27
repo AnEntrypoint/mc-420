@@ -207,8 +207,7 @@ export function playView() {
   }
   function sayTouched() {
     const now = performance.now(), dialNow = dialTurnedNow(), free = frame.hasController() && !heldNow();
-    const page = frame.dialPage(), synthDials = page === 5 || page === 6 ? Array.from({ length: 8 }, (_, i) => frame.synthDial(i)) : null;
-    const dialWord = free && dialNow >= 0 ? dialWordAtATouch(page, frame.flag('pattern'), dialNow, synthDials) : '', said = dialWord || (free ? touchedNow() : '');
+    const dialWord = free && dialNow >= 0 ? dialWordAtATouch(frame.dialPage(), frame.flag('pattern'), dialNow) : '', said = dialWord || (free ? touchedNow() : '');
     if (said) { turned = dialWord ? dialNow : -1; setText(saidWord, said); wordUntil = now + WORD_STAYS_MS; }
     if (heldNow() || (wasShift !== shiftIsDown() && !said)) wordUntil = 0;
     wasShift = shiftIsDown();

@@ -6,8 +6,6 @@
 #include "sampler/sampler.h"
 #include "sample_pool.h"
 #include "boot_marks.h"
-#include "grid_birth.h"
-#include "lost_grid.h"
 #include "loop_engine.h"
 #include "looper_desk.h"
 #include "loop_journal.h"
@@ -29,13 +27,10 @@
 #include "usb_irq.h"
 #include "pcm_format.h"
 #include "surge_synth.h"
-#include "coded_kits.h"
 #include "sequencer_voices.h"
 #include "cpu_class.h"
 #include "debug_tap.h"
 #include "lost_time.h"
-#include "flight_heard.h"
-#include "block_flight.h"
 #include "remembered_math.h"
 #include "shown_state.h"
 #include "rt_arena.h"
@@ -162,8 +157,6 @@ aloop::Sampler* g_sampler = nullptr;
 std::atomic<aloop::Lv2Host*> g_homeFx{nullptr};
 aloop::UsbRecorder* g_usbRecorder = nullptr;
 std::atomic<aloop::PerformanceStore*> g_performanceStore{nullptr};
-std::unique_ptr<aloop::CodedKitPlayer> g_codedPlayerOwner;
-std::unique_ptr<aloop::CodedKitRenderer> g_codedRendererOwner;
 std::unique_ptr<aloop::Sampler> g_samplerOwner;
 std::unique_ptr<aloop::SequencerVoices> g_sequencerOwner;
 std::unique_ptr<aloop::SurgeSynth> g_synthOwner;
@@ -171,8 +164,6 @@ std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
 std::unique_ptr<aloop::DubSpace> g_dubSpaceOwner;
-std::unique_ptr<aloop::DrumStrip> g_drumStripOwner;
-std::unique_ptr<aloop::LoopSpace> g_drumSpaceOwner;
 std::unique_ptr<aloop::Swirl> g_swirlOwner;
 std::unique_ptr<aloop::MixPunch> g_mixPunchOwner;
 std::unique_ptr<aloop::BuildStation> g_buildStationOwner;
@@ -694,14 +685,6 @@ static LooperParamSlots looperParamSlotsOf(ParamStore& params) {
     return slots;
 }
 
-static void offerCuratedShelf() {
-    std::string text;
-    JsonValue shelf;
-    if (!readTextFile("/opt/aloop/web/shelf.json", text, 1u << 20) || !JsonValue::parse(text, shelf)) return;
-    for (const JsonValue& sound : shelf["sounds"].items)
-        offerCanonicalSound((int)sound["number"].number());
-}
-
 static void* worker(void*) {
     setFlushToZero();
     const int N = g_cfg.blockSize;
@@ -714,14 +697,6 @@ static void* worker(void*) {
 #endif
     g_activeSampleRate.store(g_cfg.sampleRate, std::memory_order_release);
     const float blockSeconds = (float)N / (float)g_cfg.sampleRate;
-    aloop::openTheEnginesFlight((uint32_t)g_cfg.sampleRate);
-    aloop::BlockRecord blockRecord;
-    blockRecord.configure(g_cfg.sampleRate, N);
-    aloop::StateSum stateSum;
-    uint64_t captureBreaksSaid = 0, playbackBreaksSaid = 0, synthFallbacksSaid = 0;
-    float tempoSaid = 0.0f;
-    int tempoRebaseSaid = -1;
-    bool tempoSyncedSaid = false;
     int64_t audioSampleCount = 0;
     int64_t armSampleOfLooper[AudioThread::Telemetry::kLoopers] = {};
     ArmLeads armLeads;
@@ -824,13 +799,6 @@ static void* worker(void*) {
     uint32_t shelfKitsSeen = 0;
     const auto loopSpace = std::make_unique<LoopSpace>();
     loopSpace->init((int)g_cfg.sampleRate, N);
-    g_drumStripOwner = std::make_unique<aloop::DrumStrip>(N);
-    g_drumSpaceOwner = std::make_unique<aloop::LoopSpace>();
-    aloop::DrumStrip& drumStrip = *g_drumStripOwner;
-    aloop::LoopSpace& drumSpace = *g_drumSpaceOwner;
-    drumSpace.init((int)g_cfg.sampleRate, N);
-    g_sampler->setDrumBus(&drumStrip);
-    aloop::LoopDrive liveDrive;
     for (const LoopValue v : { LoopValue::Filter, LoopValue::Delay, LoopValue::Reverb, LoopValue::Pitch, LoopValue::Decay, LoopValue::Drive, LoopValue::Start }) loopStrip().audioPlays(v);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> audGainBlock((size_t)N, 0.0f);
@@ -1005,7 +973,6 @@ static void* worker(void*) {
         if (core >= 0 && core < cores && core != g_cfg.homeFxCore)
             g_synthOwner->startWorker(core, g_cfg.rtPriority, N);
         g_synth.store(g_synthOwner.get(), std::memory_order_release);
-        offerCuratedShelf();
     }).detach();
 
     g_homeFxOwner = std::make_unique<Lv2Host>();
@@ -1051,10 +1018,8 @@ static void* worker(void*) {
         g_usbRecorder->start();
     }
 
-    g_codedRendererOwner = std::make_unique<CodedKitRenderer>();
     g_performanceStoreOwner = std::make_unique<PerformanceStore>(g_cfg.usbMountPoint, g_cfg.sampleRate,
-        std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" },
-        g_codedRendererOwner.get());
+        std::vector<std::string>{ "/run/aloop/factory-kits", "/media/mmcblk*/factory-kits", "/media/sd*/factory-kits", "/media/nvme*/factory-kits" });
     g_performanceStore.store(g_performanceStoreOwner.get(), std::memory_order_release);
 
 #ifdef ALOOP_HAVE_ALSA
@@ -1273,7 +1238,6 @@ static void* worker(void*) {
                     gateFixed = gateFixedFor(pacing);
                     g_telem.playbackGateSamples = (float)pacing.gate;
                     noteInstrumentShape(*next);
-                    aloop::noteHeard(aloop::FlightKind::RouteChanged, 0, cap ? 1u : 0u, play ? 1u : 0u);
                     restartDuplex();
                     playConcealed = true;
                     lostTime.streamBroke();
@@ -1435,16 +1399,10 @@ static void* worker(void*) {
                 if (room.micros > 0.0) lostFrames = lostTime.settle(room.micros * 1e-6 * g_cfg.sampleRate + room.frames, audioSampleCount);
             }
             audioSampleCount += lostFrames;
-            aloop::flightFrame().store((uint64_t)audioSampleCount, std::memory_order_relaxed);
-            if (lostFrames > 0) aloop::noteHeard(aloop::FlightKind::FramesLost, 0, (uint32_t)lostFrames, (uint32_t)((uint64_t)lostFrames >> 32));
             g_telem.skippedFrames += (uint64_t)lostFrames;
             rawFeedLen = N + dropCap;
             rawFeedWide = dropCap > 0;
             timespec graphStartTs; clock_gettime(CLOCK_MONOTONIC, &graphStartTs);
-            const double cpuStartMicros = aloop::microsOfClock(CLOCK_THREAD_CPUTIME_ID);
-            const double soundInHandMicros = cap && recordFirstMicros > 0.0 ? recordFirstMicros + (double)N * 1e6 / g_cfg.sampleRate : 0.0;
-            const bool concealedBefore = playConcealed;
-            double writeWaitMicros = 0.0;
             double synthRenderNs = 0.0;
             if (play && blockClock.primed()) {
                 const int trimSamples = g_cfg.latencyTrimSamples + g_liveLatencyTrimSamples.load(std::memory_order_relaxed);
@@ -1468,7 +1426,6 @@ static void* worker(void*) {
             float microrepeatDivVal = 0.0f;
             float masterLenVal = 0.0f;
             int masterLooper = 0;
-            bool peerGrid = false;
             float recordedBpmVal = 0.0f;
             AdoptStep adoption = AdoptStep::None;
             int adoptedAtFrame = 0;
@@ -1494,13 +1451,11 @@ static void* worker(void*) {
                     g_params->setBySlot(masterLenSlot, (float)back.masterLen);
                     g_telem.loopsReturned = back.loops;
                     g_telem.framesAway = framesAway;
-                    aloop::noteHeard(aloop::FlightKind::LoopsReturned, 0, (uint32_t)framesAway, (uint32_t)((uint64_t)framesAway >> 32));
                 }
                 if (PerformanceStore* const store = g_performanceStore.load(std::memory_order_relaxed)) {
                     adoption = store->adoptBlock(loopEngine, g_sampler, N, nextBlockPhrase);
                     if (adoption == AdoptStep::Adopted) {
                         adoptedAtFrame = store->adoptedAtFrame();
-                        aloop::noteHeard(aloop::FlightKind::PerformanceAdopted, 0, (uint32_t)adoptedAtFrame);
                         const PerformanceControls& loaded = store->loadedControls();
                         const LooperParamSlots& slots = store->looperSlots();
                         for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
@@ -1522,7 +1477,6 @@ static void* worker(void*) {
                     if (const Sampler::Bank* const kit = store && g_sampler ? store->shelfKit(asked) : nullptr) {
                         g_sampler->playBank(*kit);
                         soundShelf().kitPlays(asked);
-                        aloop::noteHeard(aloop::FlightKind::KitTaken, 0, (uint32_t)asked.family, (uint32_t)asked.place);
                     }
                 }
                 for (auto& rc : resolvedControls) *rc.zone = g_params->heardBySlot(rc.slot);
@@ -1533,8 +1487,6 @@ static void* worker(void*) {
                 for (int k = 0; k < aloop::kMixControlCount; k++)
                     if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->heardBySlot(mixControlSlot[k]);
                 g_sampler->setDrumLevel(mixDials.drums);
-                g_sampler->setDrumShape((int)std::lround(mixDials.drumStrip.pitch), mixDials.drumStrip.decay);
-                drumStrip.begin(mixDials.drumStrip, N);
                 preStage.setRepeat(mixDials.repeat);
                 if (fromTopSlot >= 0) fromTheTop.hear(g_params->getBySlot(fromTopSlot));
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
@@ -1542,7 +1494,6 @@ static void* worker(void*) {
                 microrepeatDivVal = g_params->getBySlot(microrepeatDivSlot);
                 masterLenVal = g_params->getBySlot(masterLenSlot);
                 std::atomic_thread_fence(std::memory_order_acquire);
-                peerGrid = g_params->getBySlot(masterLooperSlot) < -0.5f;
                 masterLooper = std::clamp((int)g_params->getBySlot(masterLooperSlot), 0, AudioThread::Telemetry::kLoopers - 1);
                 recordedBpmVal = g_params->getBySlot(recordedBpmSlot);
                 float manualSpeedMul = 1.0f;
@@ -1623,12 +1574,6 @@ static void* worker(void*) {
                 g_telem.bpm = linkSnap.bpm;
                 g_telem.linkPeers = linkSnap.peerCount;
                 g_telem.linkPlaying = linkSnap.isPlaying;
-                if ((float)linkSnap.bpm != tempoSaid || linkSnap.rebaseSeq != tempoRebaseSaid || linkSnap.synced != tempoSyncedSaid) {
-                    tempoSaid = (float)linkSnap.bpm;
-                    tempoRebaseSaid = linkSnap.rebaseSeq;
-                    tempoSyncedSaid = linkSnap.synced;
-                    aloop::noteHeard(aloop::FlightKind::TempoHeard, linkSnap.synced ? 1 : 0, aloop::bitsOf(tempoSaid), (uint32_t)linkSnap.loopPhaseMicroBeats);
-                }
                 if (linkSnap.synced && linkSnap.bpm > 1.0) {
                     linkDrivingLength = true;
                     if (!haveTake) {
@@ -1702,28 +1647,22 @@ static void* worker(void*) {
                 static int imposeRebaseSeqAtRequest = 0;
                 static double prevMasterLen = 0.0;
                 bool masterJustCreated = masterLen > 0.0f && (prevMasterLen <= 0.0f || adoption == AdoptStep::Adopted || loopsReturned);
-                static aloop::LostGrid lostGrid;
-                if (masterLen <= 0.0f && prevMasterLen > 0.0)
-                    lostGrid.keep(prevMasterLen, masterPhaseSamples + (double)N * (double)linkSpeedRatio, audioSampleCount);
                 prevMasterLen = masterLen;
                 if (masterJustCreated) {
                     if (loopsReturned) armSampleOfLooper[masterLooper] = audioSampleCount + (int64_t)N - std::llround(returnedMasterPhase);
                     const int64_t pressSample = armSampleOfLooper[masterLooper];
                     const double samplesSincePress = (double)(audioSampleCount - pressSample);
-                    double phaseAtFirstFrame = aloop::phaseWithin(loopsReturned ? returnedMasterPhase : samplesSincePress, (double)masterLen);
-                    if (!loopsReturned && adoption != AdoptStep::Adopted && !peerGrid)
-                        lostGrid.resume((double)masterLen, pressSample, audioSampleCount, (double)linkSpeedRatio, phaseAtFirstFrame);
-                    const aloop::GridBirth birth = aloop::gridBirth(phaseAtFirstFrame, N, (double)linkSpeedRatio, (double)masterLen);
-                    masterPhaseSamples = birth.beforeTheBlock;
+                    masterPhaseSamples = std::fmod(loopsReturned ? returnedMasterPhase - (double)N * (double)linkSpeedRatio : samplesSincePress, (double)masterLen);
+                    if (masterPhaseSamples < 0.0) masterPhaseSamples += (double)masterLen;
                     g_telem.createAudioSamples = (double)audioSampleCount;
                     g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;
-                    g_telem.createPhaseSamples = birth.atFirstFrame;
+                    g_telem.createPhaseSamples = masterPhaseSamples;
                     linkPhaseTrim = 0.0;
-                    if (g_link && !peerGrid) {
+                    if (g_link) {
                         const int64_t loopMicros = (int64_t)((double)masterLen / g_cfg.sampleRate * 1e6);
                         const double phaseZeroHeardMicros = blockOutputMicros -
-                            birth.atFirstFrame / std::max(1e-6, (double)linkSpeedRatio) * 1e6 / g_cfg.sampleRate;
+                            ((double)N + masterPhaseSamples / std::max(1e-6, (double)linkSpeedRatio)) * 1e6 / g_cfg.sampleRate;
                         g_link->requestPhaseImpose(0.0, (int64_t)phaseZeroHeardMicros - loopMicros, (double)recordedBeatsShared);
                         awaitingImposeRebase = true;
                         imposeRebaseSeqAtRequest = linkSnap.rebaseSeq;
@@ -1750,8 +1689,7 @@ static void* worker(void*) {
                         bool haveLinkTarget = false;
                         double linkTargetSamples = 0.0;
                         if (awaitingImposeRebase && linkSnap.rebaseSeq != imposeRebaseSeqAtRequest) awaitingImposeRebase = false;
-                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0
-                            && std::fabs(linkSnap.loopQuantumBeats - (double)recordedBeatsShared) < 1e-3) {
+                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0) {
                             double elapsedMicros = nowMicros - (double)linkSnap.captureMicros;
                             if (elapsedMicros < 0.0) elapsedMicros = 0.0;
                             if (elapsedMicros > 4e6) elapsedMicros = 4e6;
@@ -1785,8 +1723,8 @@ static void* worker(void*) {
                             resnapAfterRebasePending = true;
                         }
 
-                        const bool joinsAPeerGrid = masterJustCreated && peerGrid;
-                        if (haveLinkTarget && (joinsAPeerGrid || (!masterJustCreated && (!anyAudible || resnapAfterRebasePending)))) {
+                        if (haveLinkTarget && !masterJustCreated
+                            && (!anyAudible || resnapAfterRebasePending)) {
                             masterPhaseSlope = (double)linkSpeedRatio;
                             masterPhaseSamples = linkTargetSamples;
                             linkPhaseTrim = 0.0;
@@ -2015,7 +1953,6 @@ static void* worker(void*) {
                 sequencerVoices->idle();
             }
             g_sampler->renderInto(fin.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
-            drumSpace.addTo(fin.data(), drumStrip.sends(), N, mixDials.space);
             g_telem.granulatorOn = g_sampler->granulatorEnabled();
             g_telem.samplerDroppedEvents = g_sampler->droppedEvents();
             g_telem.samplerVoiceSteals = g_sampler->voiceSteals();
@@ -2144,9 +2081,6 @@ static void* worker(void*) {
                 cloudStation.process(fin.data(), loopsForCloud.data(), N);
                 if (fxLoaded) userFx.process(fin.data(), N);
             }
-            if (mixDials.liveDrive != 0.0f || !liveDrive.resting())
-                for (int done = 0; done < N; done += aloop::kStationSpan)
-                    liveDrive.process(aloop::clamp01(mixDials.liveDrive), 1.0f, fin.data() + done, std::min(aloop::kStationSpan, N - done));
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;
             {
@@ -2159,9 +2093,6 @@ static void* worker(void*) {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
-                loopIn.masterLooper = masterLooper;
-                loopIn.glide = mixDials.speedGlide;
-                loopIn.brake = mixDials.speedStop;
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);
@@ -2332,7 +2263,6 @@ static void* worker(void*) {
                 timespec writeEndTs; clock_gettime(CLOCK_MONOTONIC, &writeEndTs);
                 {
                     double writeMs = (writeEndTs.tv_sec - writeStartTs.tv_sec) * 1000.0 + (writeEndTs.tv_nsec - writeStartTs.tv_nsec) / 1e6;
-                    writeWaitMicros = writeMs * 1000.0;
                     if (writeMs > kStallMs) g_telem.stallWritei++;
                     if (writeMs > kExpectedPeriodMs * 1.5 && diagGapAllow()) {
                         fprintf(stderr, "[diag-gap] writei ITSELF took=%.3fms (expected ~%.3fms)\n", writeMs, kExpectedPeriodMs);
@@ -2426,51 +2356,6 @@ static void* worker(void*) {
                 else snd_pcm_recover(otgPlay, (int)ow, 1);
                 g_telem.mirrorBackingOff = mirrorBackoff.backingOff();
             }
-            {
-                const auto microsSince = [](double begin, clockid_t clock) { return (uint32_t)std::clamp(aloop::microsOfClock(clock) - begin, 0.0, 1e9); };
-                const double graphStartMicros = (double)graphStartTs.tv_sec * 1e6 + (double)graphStartTs.tv_nsec * 1e-3;
-                aloop::BlockTimes times;
-                times.workMicros = microsSince(graphStartMicros + writeWaitMicros, CLOCK_MONOTONIC);
-                times.cpuMicros = microsSince(cpuStartMicros, CLOCK_THREAD_CPUTIME_ID);
-                times.lateMicros = soundInHandMicros > 0.0 ? (uint32_t)std::clamp(graphStartMicros - soundInHandMicros, 0.0, 1e9) : 0u;
-                times.pressesWritten = (uint16_t)aloop::pressesInFlight().written();
-                const uint64_t captureBreaks = g_telem.xrunsCapture, playbackBreaks = g_telem.xrunsPlayback + g_telem.xrunsPlaybackFollow;
-                if (captureBreaks != captureBreaksSaid) times.mark(aloop::BlockMark::CaptureBroke);
-                if (playbackBreaks != playbackBreaksSaid) times.mark(aloop::BlockMark::PlaybackBroke);
-                if (g_telem.synthInlineFallbacks != synthFallbacksSaid) times.mark(aloop::BlockMark::SynthFellBack);
-                captureBreaksSaid = captureBreaks;
-                playbackBreaksSaid = playbackBreaks;
-                synthFallbacksSaid = g_telem.synthInlineFallbacks;
-                if (lostFrames > 0) times.mark(aloop::BlockMark::FramesSkipped);
-                if (concealedBefore) times.mark(aloop::BlockMark::Concealed);
-                if (linkDrivingLength) times.mark(aloop::BlockMark::ClockHeld);
-                for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) {
-                    if (g_telem.looperRec[lp]) times.mark(aloop::BlockMark::LoopsRecording);
-                    if (g_telem.looperPlay[lp]) times.mark(aloop::BlockMark::Playing);
-                }
-                const uint64_t blockFrame = aloop::flightFrame().load(std::memory_order_relaxed);
-                const bool secondOver = blockRecord.observe(times, blockFrame);
-                g_telem.longestBlocks = blockRecord.told();
-                aloop::FlightRecord said = aloop::flightRecord(blockFrame, aloop::FlightKind::Block, 0);
-                times.write(said.said);
-                aloop::blocksInFlight().note(said);
-                if (play) stateSum.addSound(playLast.data(), N * playCh);
-                if (secondOver) {
-                    for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++)
-                        for (const float place : { g_telem.looperWriteIdx[lp], g_telem.looperWrapLen[lp], g_telem.looperReadPos[lp], g_telem.looperStateFlags[lp] })
-                            stateSum.add((uint32_t)std::lround(place));
-                    stateSum.add((uint32_t)std::lround(g_telem.masterLenSamples));
-                    aloop::FlightRecord sum = aloop::flightRecord(blockFrame, aloop::FlightKind::StateSum, 0);
-                    stateSum.write(sum.said);
-                    aloop::blocksInFlight().note(sum);
-                    if (recordFirstMicros > 0.0) {
-                        const double offsetMicros = monotonicMinusRawMicros();
-                        aloop::blocksInFlight().note(aloop::momentRecord(blockFrame, aloop::MomentSays::RawMicros, std::llround(recordFirstMicros - offsetMicros)));
-                        aloop::blocksInFlight().note(aloop::momentRecord(blockFrame, aloop::MomentSays::MonotonicMinusRawNanos, std::llround(offsetMicros * 1000.0)));
-                    }
-                    stateSum.restart();
-                }
-            }
             publishTelemetry();
         }
         if (otgPlay) snd_pcm_close(otgPlay);
@@ -2487,8 +2372,6 @@ static void* worker(void*) {
 static void createEnginesOtherThreadsReach() {
     g_samplerOwner = std::make_unique<Sampler>();
     g_sampler = g_samplerOwner.get();
-    g_codedPlayerOwner = std::make_unique<CodedKitPlayer>();
-    g_sampler->setCodedPlayer(g_codedPlayerOwner.get());
     g_sequencerOwner = std::make_unique<SequencerVoices>();
 }
 

@@ -90,21 +90,20 @@ class SharedClips {
 public:
     explicit SharedClips(std::string folder = "") : m_folder(std::move(folder)) {}
     bool read(const std::string& name, int sampleRate, float gain, Sampler::Clip& out);
-    const std::string& folder() const { return m_folder; }
 
 private:
     std::string m_folder;
     std::map<std::string, const Sampler::Clip*> m_read;
 };
 
-bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr, CodedRenderer* coded = nullptr);
+bool readKit(const std::string& folder, int sampleRate, Sampler::Bank& bank, SamplerSound& sound, SharedClips* clips = nullptr);
 std::string bankDigest(const Sampler::Bank& bank);
 std::vector<SavedPerformance> listPerformances(const std::string& mountPoint);
 int buttonForNewPerformance(const std::vector<SavedPerformance>& saved);
 
 class PerformanceStore {
 public:
-    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {}, CodedRenderer* coded = nullptr);
+    PerformanceStore(std::string mountPoint, int sampleRate, std::vector<std::string> kitFolders = {});
     ~PerformanceStore();
 
     bool save(const PerformanceControls& controls);
@@ -196,7 +195,6 @@ private:
     void lookForKits();
     void readKits(const std::string& root);
     bool readResidentKit(const std::string& root, int k);
-    void pruneStaleFactoryCopies();
     void waitForWork();
     void requestKitsOnceAudioRuns(int frames);
     void removeFolder();
@@ -228,7 +226,6 @@ private:
     bool readPattern(const std::string& folder, int pattern);
     std::string manifestHead(long order, int button) const;
 
-    CodedRenderer* m_coded;
     std::string m_mountPoint;
     int m_sampleRate;
     std::unique_ptr<Snapshot> m_snapshot;

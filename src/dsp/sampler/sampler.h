@@ -7,14 +7,11 @@
 #include <atomic>
 #include <chrono>
 
-#include "../flight_heard.h"
 #include "../level_line.h"
 #include "../relaxed_cell.h"
 #include "../sample_pool.h"
 #include "../seqlock_cell.h"
 #include "../spsc_ring.h"
-#include "coded_source.h"
-#include "drum_bus.h"
 
 namespace aloop {
 
@@ -86,13 +83,11 @@ public:
         ClipTrack track;
         int len = 0;
         int origin = 0;
-        CodedDrum coded;
         RelaxedCell<bool> loaded{false};
 
         void clear()
         {
             loaded = false;
-            coded = CodedDrum{};
             len = 0;
             origin = 0;
             track.clear();
@@ -104,7 +99,6 @@ public:
             track.shareFrom(other.track);
             len = other.len;
             origin = other.origin;
-            coded = other.coded;
             loaded = true;
         }
 
@@ -113,7 +107,6 @@ public:
             track.swap(other.track);
             std::swap(len, other.len);
             std::swap(origin, other.origin);
-            std::swap(coded, other.coded);
             const bool wasLoaded = loaded;
             loaded = other.loaded;
             other.loaded = wasLoaded;
@@ -174,7 +167,6 @@ public:
         }
 
         for (int v = 0; v < VOICE_SLOTS; v++) m_voice[v].active = false;
-        for (int &key : m_codedKey) key = -1;
         m_ageCtr = 0;
 
         m_recTarget = -2;
@@ -252,37 +244,20 @@ public:
         if (stateFilled(slot)) out.shareFrom(m_state[slot]);
         else out.clear();
     }
-    void setCodedPlayer(CodedPlayer *player) { m_coded = player; }
-    void setDrumBus(DrumBus *bus) { m_drumBus = bus; }
-
-    void setDrumShape(int semitones, float decay)
-    {
-        const float d = decay < 0.0f ? 0.0f : decay > 1.0f ? 1.0f : decay;
-        if (semitones == m_drumSemitones && d == m_drumDecay) return;
-        m_drumSemitones = semitones;
-        m_drumDecay = d;
-        m_drumRatio = semitones == 0 ? 1.0 : pow(2.0, (double)semitones / 12.0);
-        m_drumFall = d == 0.0f ? 1.0f : expf(-d / (m_sr * (kDrumShortestSeconds * d + kDrumMiddleSeconds * (1.0f - d))));
-        if (m_coded) m_coded->shape(semitones, d);
-    }
-
     void fadeOutAll()
     {
         _stopRecord();
         for (Voice &vo : m_voice) if (vo.active) _fadeOutForSwitch(vo);
-        _quietCoded();
     }
 
     void adoptPerformance(Bank &live, Bank (&states)[STATE_SLOTS], uint32_t filledStates, Clip (&drums)[PRESET_COPIES])
     {
         for (int v = 0; v < VOICE_SLOTS; v++) if (m_voice[v].active) _silence(v);
-        _quietCoded();
         _live().swap(live);
         for (int s = 0; s < STATE_SLOTS; s++) m_state[s].swap(states[s]);
         for (int p = 0; p < PRESET_COPIES; p++) m_preset[p].swap(drums[p]);
         m_stateFilled.store(filledStates, std::memory_order_release);
         m_fadingBanks = true;
-        _prepareCoded();
     }
 
     void playBank(const Bank &bank) { _switchTo(bank); }
@@ -535,7 +510,6 @@ public:
     int  activeVoices() const
     {
         int c = 0; for (int v = 0; v < VOICE_SLOTS; v++) if (m_voice[v].active) c++;
-        if (m_coded && m_coded->sounding()) c++;
         return c;
     }
 
@@ -543,8 +517,6 @@ private:
     static constexpr float kFullScalePerInt = 1.0f / 32768.0f;
     static const int kIntBridgeFrames = 256;
     static constexpr int kDrumSpan = 64;
-    static constexpr float kDrumShortestSeconds = 0.02f, kDrumMiddleSeconds = 0.25f;
-    static constexpr float kDrumFallDone = 1.0e-4f;
 
     void _renderTimed(float *mix, int base, int end, bool lastSpan, const TimedNote *notes, int noteCount, int &next)
     {
@@ -570,11 +542,8 @@ private:
     void _renderVoices(float *mix, int n)
     {
         _recomputePerVoiceGrainBudget();
-        const bool coded = m_coded && m_coded->working();
-        const bool bus = m_drumBus && !m_drumBus->resting();
-        if (!bus && m_drumLevel.restsAt(1.0f)) {
+        if (m_drumLevel.restsAt(1.0f)) {
             _renderVoicesOf([](const Voice &) { return true; }, mix, n);
-            if (coded) m_coded->addTo(mix, n);
             return;
         }
         _renderVoicesOf([](const Voice &vo) { return vo.isChrom; }, mix, n);
@@ -582,15 +551,7 @@ private:
             const int span = n - done < kDrumSpan ? n - done : kDrumSpan;
             float drums[kDrumSpan] = {};
             _renderVoicesOf([](const Voice &vo) { return !vo.isChrom; }, drums, span);
-            if (coded) m_coded->addTo(drums, span);
-            if (bus) {
-                float level[kDrumSpan];
-                for (int i = 0; i < span; i++) level[i] = m_drumLevel.next();
-                m_drumBus->process(drums, level, span);
-                for (int i = 0; i < span; i++) mix[done + i] += drums[i];
-            } else {
-                for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
-            }
+            for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
         }
     }
 
@@ -611,8 +572,7 @@ private:
                 continue;
             }
 
-            if (m_drumRatio == 1.0 && m_drumFall == 1.0f && vo.fall == 1.0f) _renderOneShotVoice(vo, mix, n);
-            else _renderShapedOneShot(vo, mix, n);
+            _renderOneShotVoice(vo, mix, n);
         }
     }
 
@@ -729,7 +689,6 @@ private:
         float   lpState;
         float   filterAlpha;
         float   filterAlphaLevel;
-        float  fall;
     };
 
     struct Grain {
@@ -907,28 +866,6 @@ private:
             vo.pos += vo.rate;
             if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
             i++;
-        }
-    }
-
-    __attribute__((noinline)) void _renderShapedOneShot(Voice &vo, float *mix, int n)
-    {
-        SourceReader reader(vo.M, vo.len);
-        const double rate = vo.rate * m_drumRatio;
-        const bool unitRate = rate == 1.0;
-        for (int i = 0; i < n; i++) {
-            if (vo.pos >= (double)(vo.len - 1)) { vo.target = 0.0f; }
-
-            const float sm = unitRate ? reader.linear(vo.pos) : reader.cubic(vo.pos);
-
-            if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
-            else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
-
-            vo.fall *= m_drumFall;
-            mix[i] += sm * (vo.gain * vo.fall * kFullScalePerInt);
-            if (vo.fall < kDrumFallDone) { vo.active = false; return; }
-
-            vo.pos += rate;
-            if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
         }
     }
 
@@ -1456,7 +1393,6 @@ private:
             take->len = _autoTrim(take->track, take->len, take->origin);
             if (take->len > 0) {
                 take->loaded = true;
-                if (m_recTarget >= 0) _chokeCodedKey(m_recTarget);
                 _retire(*target);
                 target->swap(*take);
             }
@@ -1558,7 +1494,6 @@ private:
         vo.active = true; vo.M = M; vo.bank = m_live.load(std::memory_order_relaxed); vo.len = len;
         vo.pos = 0.0; vo.rate = rate; vo.sustain = sustain; vo.pedalHeld = false; vo.note = note;
         vo.drumKey = drumKey;
-        vo.fall = 1.0f;
         vo.gain = isChrom ? 0.0f : velGain; vo.target = velGain; vo.age = ++m_ageCtr;
         vo.isChrom = isChrom;
         vo.granular = false;
@@ -1633,57 +1568,23 @@ private:
         }
     }
 
-    void _quietKey(int key, bool codedToo)
+    void _quietKey(int key)
     {
         const bool rings = key < NUM_DRUM && (m_ringingKeys.load(std::memory_order_relaxed) >> key & 1u);
         const uint32_t choke = m_chokeKeys.load(std::memory_order_relaxed);
         const bool chokes = key < NUM_DRUM && (choke >> key & 1u);
-        const auto stopped = [&](int other) {
-            return (other == key && !rings) || (chokes && other != key && other < NUM_DRUM && (choke >> other & 1u));
-        };
         for (Voice &vo : m_voice) {
             if (!vo.active || vo.granular || vo.drumKey < 0) continue;
-            if (stopped(vo.drumKey)) _fadeWithin(vo, RETRIGGER_FADE);
-        }
-        if (!codedToo || !m_coded) return;
-        for (unsigned d = 0; d < kCodedDrums; d++)
-            if (m_codedKey[d] >= 0 && stopped(m_codedKey[d])) m_coded->choke(d);
-    }
-
-    void _chokeCodedKey(int key)
-    {
-        if (!m_coded) return;
-        for (unsigned d = 0; d < kCodedDrums; d++)
-            if (m_codedKey[d] == key) m_coded->choke(d);
-    }
-
-    void _quietCoded()
-    {
-        if (!m_coded) return;
-        for (unsigned d = 0; d < kCodedDrums; d++) {
-            m_coded->choke(d);
-            m_codedKey[d] = -1;
+            const bool sameKey = vo.drumKey == key && !rings;
+            const bool choked = chokes && vo.drumKey != key && vo.drumKey < NUM_DRUM && (choke >> vo.drumKey & 1u);
+            if (sameKey || choked) _fadeWithin(vo, RETRIGGER_FADE);
         }
     }
 
-    void _prepareCoded()
+    int _strike(int key, const Clip &clip, float velGain)
     {
-        if (!m_coded) return;
-        for (const Clip &d : _live().drum)
-            if (d.loaded && d.coded.present()) {
-                m_coded->prepare(d.coded.kit);
-                return;
-            }
-    }
-
-    int _strike(int key, const Clip &clip, int strength, float velGain)
-    {
-        const bool coded = m_coded && clip.coded.present();
-        _quietKey(key, !coded);
-        if (!coded) return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
-        m_coded->hit(clip.coded, strength);
-        m_codedKey[clip.coded.drum % kCodedDrums] = key;
-        return -1;
+        _quietKey(key);
+        return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
     }
 
     void _noteOn(int note, int vel)
@@ -1693,7 +1594,7 @@ private:
         const Bank &bank = _live();
         if (k >= 0 && bank.drum[k].loaded) {
             if (!m_granOn) {
-                _strike(k, bank.drum[k], vel, velGain);
+                _strike(k, bank.drum[k], velGain);
                 return;
             }
             _releaseNote(note);
@@ -1772,14 +1673,13 @@ private:
     void _playPreset(int slot)
     {
         if (!_validPresetSlot(slot) || !m_preset[slot].loaded) return;
-        const int v = _strike(kPresetKeyBase + slot, m_preset[slot], kCodedFirmStrength, 1.0f);
+        const int v = _strike(kPresetKeyBase + slot, m_preset[slot], 1.0f);
         if (v >= 0) m_voice[v].bank = kNoBank;
     }
 
     void _clearPreset(int slot)
     {
         if (!_validPresetSlot(slot)) return;
-        _chokeCodedKey(kPresetKeyBase + slot);
         _retire(m_preset[slot]);
         m_preset[slot].clear();
     }
@@ -1893,8 +1793,6 @@ private:
             m_bank[bank].shareFrom(wanted);
             m_live.store(bank, std::memory_order_release);
             m_fadingBanks = true;
-            _quietCoded();
-            _prepareCoded();
             for (int h = 0; h < heldCount; h++)
                 if (_playsAsKeys(held[h].note)) _noteOn(held[h].note, held[h].vel);
         });
@@ -1919,7 +1817,6 @@ private:
             if (gr.active && gr.M.track == &m_bank[live].chrom.track) gr.M = m_bank[bank].chrom.source();
         m_live.store(bank, std::memory_order_release);
         m_fadingBanks = true;
-        _quietCoded();
     }
 
     void _releaseSilentBanks()
@@ -1946,7 +1843,6 @@ private:
             _bump(m_handledEvents);
             const int note = ev.note;
             const int vel = ev.vel;
-            noteHeard(FlightKind::NoteTaken, (int)NoteTaker::Sampler, ev.type, (uint32_t)(uint16_t)ev.note | (uint32_t)(uint16_t)ev.vel << 16);
             switch (ev.type) {
                 case EV_NOTE_ON:      _noteOn(note, vel);  break;
                 case EV_NOTE_OFF:     _noteOff(note);      break;
@@ -1987,8 +1883,6 @@ private:
 
     Voice    m_voice[VOICE_SLOTS];
     unsigned m_ageCtr;
-    CodedPlayer *m_coded = nullptr;
-    int m_codedKey[kCodedDrums];
     static const int kPresetKeyBase = NUM_DRUM;
     std::atomic<uint32_t> m_chokeKeys{HAT_CHOKE_KEYS};
     std::atomic<uint32_t> m_ringingKeys{0};
@@ -2077,11 +1971,6 @@ private:
     RelaxedCell<float> m_grainFreeze{0.0f};
     int      m_grainLiveWrite = 0;
     short    m_grainLiveRing[kGrainLiveRingLen] = {0};
-    DrumBus *m_drumBus = nullptr;
-    int m_drumSemitones = 0;
-    float m_drumDecay = 0.0f;
-    double m_drumRatio = 1.0;
-    float m_drumFall = 1.0f;
 };
 
 }

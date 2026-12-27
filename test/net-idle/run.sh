@@ -25,8 +25,7 @@ for tool in ip rc-service pkill; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$T" > "$T/bin/$tool"
 done
 printf '#!/bin/sh\necho "modprobe $*" >> "%s/calls"\ncase "$1" in -r) mv "%s/net/wlan0" "%s/wlan0.gone" ;; *) mv "%s/wlan0.gone" "%s/net/wlan0" ;; esac\n' "$T" "$T" "$T" "$T" "$T" > "$T/bin/modprobe"
-printf '#!/bin/sh\ncase "$*" in *info) cat "%s/iwinfo" 2>/dev/null ;; *) cat "%s/stations" 2>/dev/null ;; esac\n' "$T" "$T" > "$T/bin/iw"
-printf '\ttype AP\n' > "$T/iwinfo"
+printf '#!/bin/sh\ncat "%s/stations" 2>/dev/null\n' "$T" > "$T/bin/iw"
 chmod +x "$T/bin/"*
 
 idle_env() {
@@ -85,19 +84,4 @@ idle_env sh "$REPO/image/net-idle.sh" run > "$T/log2" 2>&1 &
 WATCHER=$!
 sleep 4
 grep -q "ip link set eth0 down" "$T/calls" && fail "a netbooted board powered down its boot link" || pass "a netbooted board keeps Ethernet up"
-
-kill "$WATCHER" 2>/dev/null; WATCHER=""
-printf 'console=serial0\n' > "$T/cmdline"
-rm -f "$T/run/wifi_role" "$T/run/radio-wake"
-[ ! -e "$T/wlan0.gone" ] || mv "$T/wlan0.gone" "$T/net/wlan0"
-printf '\ttype managed\n' > "$T/iwinfo"
-echo "aa:bb:cc:dd:ee:ff" > "$T/stations"
-printf '{"link":{"peers":1}}' > "$T/run/status.json"
-: > "$T/calls"
-idle_env sh "$REPO/image/net-idle.sh" run > "$T/log3" 2>&1 &
-WATCHER=$!
-sleep 5
-grep -q "modprobe -r" "$T/calls" && fail "a station with a Link peer lost its radio" || pass "a board that is itself a station keeps the radio on while it has a Link peer"
-printf '{"link":{"peers":0}}' > "$T/run/status.json"
-wait_for 'grep -q "modprobe -r brcmfmac" "$T/calls"' 40 && pass "being a station elsewhere with no Link peer does not count: the radio goes off" || fail "the access point we are joined to kept the radio on"
 exit $FAILED

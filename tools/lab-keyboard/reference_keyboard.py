@@ -103,7 +103,7 @@ class ReferenceKeyboard:
         elif kind == 0x19:
             self.synth[p[0]:p[0] + len(p) - 1] = list(p[1:])
         elif kind == 0x1D:
-            self.outlines[p[0]] = [part for pair in p[1:] for part in (pair & 7, pair >> 3 & 7)]
+            self.outlines[p[0], p[1] & 3, (p[1] >> 2) + 1] = [part for pair in p[2:] for part in (pair & 7, pair >> 3 & 7)]
         elif kind == 0x1E:
             self.holds = [p[n // 2] >> 3 * (n % 2) & 7 for n in range(LOOPS)]
         elif kind == 0x1F:

@@ -63,19 +63,21 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 SHIFT+PLAY throws a running take away. Otherwise it undoes the newest step,
 one step per kind (ADR-134). If that step is a finished take, the take is taken
 off, and while SHIFT is held its pad blinks green: a press there brings it back.
-A running take that was thrown away is gone.
+A running take that was thrown away comes back the same way: hold SHIFT and press its green blinking pad. It is as long as a press at that moment would have made it, until its pad is armed again or the memory is needed.
 
 | undone | it brings back | until |
 | --- | --- | --- |
 | a finished take | the loops as they were before it; its own pad, with SHIFT held, brings the take back | that looper is armed again, CLEAR_ALL or a load |
-| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
-| a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
-| a pattern clear (pad 38 double tap) | the pattern | the next pattern clear or a load |
+| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle mode, every loop's and the live input's volume effects with their moves, AUTOMATION, and a running pattern | the next ARM, CLEAR_ALL or performance load |
+| a long-hold loop erase | the loop in phase, with its mute, sidechain, arrangement bits, volume effects and their moves | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
+| a pattern clear (SHIFT + pad 38) | the pattern | the next pattern clear or a load |
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
-| a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
-| back to base (SHIFT + DUB held for 1 s) | every effect dial and every caught move | the next back to base |
+| a move of the synth, or taking one back | the dial and its move as they were | the next such move, or a load |
+| a move or setting of a loop (level and the rest under its held pad) | the value and move of every loop that turn reached | the next such turn, CLEAR_ALL or a load |
+| a volume effect turned on loops or the live input | the values and moves of every loop and input that turn reached | the next such turn, CLEAR_ALL or a load |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial, every move of the synth, the volume effects and AUTOMATION, the keys' chord and scale, and the level of both inputs | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -110,7 +112,7 @@ Storing a state on a button with a drum replaces the drum. A drum is never store
 
 ### Factory kits
 
-The five factory drum kits (EDM, psytrance, lo-fi, boom bap, percussive) are sounds only: the image reads them, and at power-on no arrangement button is filled and none is loaded into the keys. The ten arrangement buttons stay dark until the player stores something or calls up a saved performance that uses a kit. Sources and licences: `assets/factory-kits/CREDITS.md`.
+The right-hand column starts with five drum kits as sampler states, from top to bottom: EDM, psytrance, lo-fi, boom bap, percussive (ADR-110). They light up green a moment after the sound starts; a press on one makes the keybed play it, with 25 drums on the low keys and a keys sound above. The left column stays free. A kit's button can be cleared or stored over like any other, and the kit is back at the next power-on. Sources and licences: `assets/factory-kits/CREDITS.md`.
 
 Clearing loops keeps every sampler state and stored drum. A cleared loop leaves every pause arrangement, and an arrangement with no loop left goes dark; clear all removes every arrangement.
 
@@ -182,7 +184,7 @@ STOP ALL stops every loop and the pattern at once and keeps them; a loop still r
 
 ## Pad 38: the dials set the arp and the pattern
 
-A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
+A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture.
 
 | dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
 | --- | --- | --- |
@@ -329,7 +331,7 @@ The keys above go on playing. Whoever struck one of the twelve in the half secon
 
 **Tap tempo.** SHIFT and the metronome pad, four taps before the first loop, set the tempo. Once there is a loop it does nothing.
 
-Moments, the cut and from the top are never recorded as moves, a hold that used one is no tap, and a controller that is pulled out lets go of all of them. By Bluetooth, where a release can get lost, a held station lends only its dials and STOP ALL always stops.
+Moments, the cut and from the top are never recorded as moves, a hold that used one is no tap, and a controller that is pulled out lets go of all of them. What is held belongs to the finger on it: CLEAR ALL, undo, back to base, a dropped station and a saved performance neither end it nor keep it, and with nobody holding it is always at rest. By Bluetooth, where a release can get lost, a held station lends only its dials and STOP ALL always stops.
 
 **Lights.** BUILD and CLOUD are lit while they change the sound.
 
@@ -374,34 +376,20 @@ While the synth is engaged the keybed does not drive pitch-lock.
 
 The synth is Surge XT's engine (no factory patches or data) running one Twist
 oscillator (16 synthesis models), a filter, a waveshaper, an LFO and reverb and
-delay sends. Turning a knob plays the plain layer through the current patch's
-bank; turning it while SHIFT is held plays the SHIFT layer. Each layer keeps its
-own value, and a knob moves its value from where it is toward the end it is
-turned to, so switching layers or sounds never jumps. The same eight physical
-knobs, moves, undo, automation and stored performances follow whichever dial
-the current sound's bank puts on each knob.
+delay sends. Turning a knob plays the plain layer; turning it while SHIFT is held
+plays the SHIFT layer. Each layer keeps its own value, and a knob moves its value
+from where it is toward the end it is turned to, so switching layers never jumps.
 
-Every sound carries its own bank of eight dials (`src/dsp/synth_patch.h`,
-`tools/shelf-bank/banks.json`), so a bass opens on its timbre, filter and drive,
-a lead on its glide and bite, a pad on its attack, release and motion, and a
-catalog patch on the controls that patch is built around. Dial names on the
-portal change with the sound. OFF BEAT keeps Engine on K1 and Cutoff, Resonance,
-Contour and Space on K5 to K8, with Morph, Shape and Decay on K2 to K4:
-
-| Knob (CC) | Plain on OFF BEAT | With SHIFT held (always these dials) |
+| Knob (CC) | Plain | With SHIFT held |
 |---|---|---|
 | 1 (48) | Engine: 16 models (waveforms, waveshaper, 2-operator FM, formant/PD, harmonic, wavetable, chords, vowels/speech, granular cloud, filtered noise, particle noise, inharmonic string, modal resonator, analog kick, snare, hi-hat) | Filter model: vintage ladder, OB-Xd 24, diode, K35 low, band 24, K35 high, notch, comb |
-| 2 (49) | Morph | Filter envelope amount (centre is none) |
+| 2 (49) | Harmonics | Filter envelope amount (centre is none) |
 | 3 (50) | Timbre | Drive into the saturator |
-| 4 (51) | Decay | Motion rate (LFO 0.05 to 20 Hz) |
+| 4 (51) | Morph | Motion rate (LFO 0.05 to 20 Hz) |
 | 5 (54) | Cutoff | Motion depth (LFO into morph, timbre and cutoff) |
 | 6 (55) | Resonance | Aux: the model's second output mixed in |
 | 7 (57) | Contour: pluck, then keys (full sustain from about a third), then pad with slow attack and long release (amp and filter envelopes together); starts at keys | Voice: poly below half, mono legato with rising glide above |
 | 8 (53) | Space: reverb, then delay past half | Octave -2 to +2 |
-
-The SHIFT layer and the numbered dials below remain ordinary flows: any of the
-fifty dials can still be reached by its number, whatever bank the sound uses,
-and turning a patch dial moves the physical knob that currently points at it.
 
 ### Inside the sound (ADR-167)
 
@@ -431,63 +419,17 @@ them by number; notes that sound keep sounding while any of them moves.
 | 45 LENGTH | decay and release of both envelopes together | an eighth to eight times |
 | 46 CONTOUR, 47 SPACE, 48 FREE RATE | the dials that set several of these at once, and the motion's own rate | |
 
-64 shelf sounds in four families are called up by family and by sound: the sounds that passed on the
-SMK-420, by the same numbers (`tools/shelf-bank`, ADR-192). Switching on gives OFF BEAT, the first.
-A screen shows the first ten letters of a name. The shelf, its sound numbers and its SMK link
-numbers stay on those canonical 64.
-
-27 catalog patches from the patch catalog (`src/dsp/catalog_sounds.h`) are appended after them in
-nine more families, using the same oscillator models, filters and fifty dials. They are reached in
-the ordinary ways: the synth map's next-sound note and sound CC (113) step through every sound and
-family, and family CC (112) steps through the catalog families after the shelf families. All
-controls stay free: a catalog patch is only a starting point with its sweetspot values and bank.
+32 sounds in four families are called up by family and by sound. Switching on gives
+START, the sound the synth always had.
 
 | Family | Sounds |
 |---|---|
-| PSY, 25 to 40 | OFF BEAT, BUNGEE, THREE EDGES, ELASTIC, TALKER, GLISS, TICK, CHATTER, REED GATE, STRUCK, SIDESTEP, BLOB, INHALE, SLOW BLOCK, SWEEP, WASH |
-| PSYDUB, 41 to 56 | ROUND SINGER, DEEP REST, LOW TIDE, FALLING, SCOOPED, DUB REED, DELAY WHIP, CHIRP, DUB ORGAN, CLAV COMP, ORGAN BUBBLE, SKANK, DEEP BANK, STEPPING, DUB VEIL, ORGAN BED |
-| ROOTS, 57 to 72 | ROUND, PLUMB, HOLLOW, SLIDER, SIREN, REED, CELLS, PLUCK, CHOP, BUBBLE, DEAD STOP, THROWN, LAST CHORD, WEATHER, HAZE, EDGE |
-| DEEP, 73 to 88 | SINGING, GROUND, TWO FLOORS, SKIN NOTE, FAR HORN, OCTAVES, VOICE, TINE, WORN KEYS, SHORT PAIR, WIDE STAB, SOFT PLUCK, STRINGS, LOW ORGAN, DUST, SLOW BUILD |
-| MODAL, no SMK number | MODAL PLK, COMB PLUCK, FROZEN RES |
-| SPECTRAL, no SMK number | HYBRID PAD, ACID GLTCH, ARP SLICE |
-| GRAIN, no SMK number | HERTZ GRAN, CLOUD GRAN, VOCAL CHOP, STAGGR PAD, VOX GLITCH |
-| SQUELCH, no SMK number | RUBBERY SQ, BASS SQLCH, CRUSH FORM, ACID PLUCK |
-| PERC, no SMK number | LOOP PERC, 3LANE KICK |
-| STABS, no SMK number | DARK CHORD |
-| LEADS, no SMK number | FM STACK, SLIDE LEAD, SYNC LEAD, UNISON LED |
-| ATMOS, no SMK number | GATED LEAD, FM DREAM, CPLX LEAD |
-| BASS, no SMK number | PSY BASS, SH101 BASS |
+| BASS | ROUND, ROLLER, ACID, REESE, DUB SUB, WOBBLE, FM BASS, GROWL |
+| LEAD | START, HOLLOW, SQUELCH, PSY SYNC, TWISTER, VOX, SIREN, DETUNED |
+| STAB | DUB CHORD, MINOR, WAREHOUSE, METAL, ZAP, PLUCK, ORGAN, TUNNEL |
+| PAD | DARK, DRONE, WARM, GLASS, CHOIR, WIND, FIFTHS, PULSE |
 
-104 lesson sounds in 13 families follow at number 91 (`src/dsp/lesson_sounds.h`), so no number before
-them moves. Each is a known way to make a sound, rebuilt on this engine: a ringing band-pass in
-drive, clicks from a wave too slow to be a tone, metal that lasts one instant, a burst of hiss in a
-tuned comb.
-
-| Family | Sounds |
-|---|---|
-| RAVE | RAVE BITE, RAVE DICE, HAND SWEPT, TWIN PEAKS, VOWEL STEP, LOOSE BEND, SNAKE |
-| SHOTS | SCREECH, SCREECH UP, SLOW YELL, WOMP, FRAME DICE, NOISE PING, BLEEPS |
-| SQUISH | WET SNAP, OFF KEY, TWO DROPS, FROG STEP, CROAKER, CLICK RUN |
-| ZAPS | LASER FALL, OVERLOAD, CLANG, MEGAPHONE, WAILER, PICKUP, POWER UP, SHRIEK |
-| BUILDS | LASER RISE, SURF, LOW SWEEP, SPIN UP, BACKWARDS, FOIL |
-| FMWORK | FM DICE, ROBOTIC, FM CHOP, GATE GROWL, HIGH WIRE, GNARL, CHEWY, FM GRID |
-| MALLETS | GLASS BELL, SOFT BELL, DONK, ODD MALLET, WOOD BAR, TIN TINE, GLASS DICE, MAGIC BEAM, WOOD PIPE, PLECTRUM |
-| BREATH | SLOW BOW, HELL HORN, PAN PIPE, WOOD FLUTE, BLACK PIPE, SAND REED, DRONE TUBE, CREAKY, DREAD |
-| VOICES | MONK, YELPING, ROBO MONK, SPOKEN |
-| LOWS | SAW ROLL, PHASE ROLL, FIRST STEP, SLOW PUMP, WHOMPER, SQUARE HOP, REESE DIVE, GROWLER, CLIMBER, WARP TABLE, LOW PULSE, DUB SLIDE |
-| SAWS | GOA SWEEP, SUPER STAB, LOOSE ARP, SAW GRID, BLOOM STAB, WASH STAB, SINE TUNE, WHEEL SAW, LOOSE WOB, BENT CHORD, BRASS TIDE |
-| DRIFTS | PULSE VEIL, TWINKLE, VOICINGS, PALETTE, UNDERTOW, THROAT PAD, COMB WIND |
-| HITS | SHORT KICK, RING KICK, BALL KICK, BODY SNARE, BENT TABLA, WOOD DRUM, PING TOM, NOISE HAT, DICE HAT |
-
-They are written as text in `tools/lesson-sounds/sounds.txt`: `family`, then for each sound its
-`job`, the phrase it `plays`, its `keys`, the eight dials of its `bank`, what must be heard (`want`,
-a measure with its lowest and highest value) and its dials with the units of `tools/patch-bench`.
-`all` holds the dials every sound shares; `clicks` marks a sound that is made of clicks. After an edit:
-`check.py --level` sets the LEVEL dials, `build.py` writes the header, `check.py --write` renders
-every sound and fails on a wrong level, a peak, DC, a click, a tail over 12 s, equal tone for soft and
-hard keys, a missed `want`, or two sounds nearer than the nearest two of the first 91; it leaves what
-it measured in `measured.tsv`. `check.py --bank` turns each bank dial a little and further, and names
-those that do nothing or jump. New sounds go at the end of the file, or numbers in use move.
+DUB CHORD and MINOR hold a whole chord on one key.
 
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
 while SHIFT is held, records into loops like the instrument inputs, and goes
@@ -608,7 +550,7 @@ row 1  progress          AUTOMATION pad: cancel
 
 **A keyboard that does not say it sends MIDI** is never taken by itself. On the portal page press Pair a keyboard: such devices appear by name after a few seconds (up to twelve). Choose yours.
 
-**A browser asking to pair with the portal** makes the AUTOMATION pad blink green. Hold that pad alone for three seconds, until it stops blinking and stays green, then let go: that approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a hand on the device counts there. On a keyboard without pads, hold the three keys the page shows together for three seconds, then let go. Playing never approves and nothing you play is taken away: a tap or a short hold of the pad does what it always does, and any other press, dial turn or SHIFT during the hold calls it off. A browser whose requests nobody approves has to wait longer before each new one, from 10 s up to 10 minutes.
+**A browser asking to pair with the portal** makes the AUTOMATION pad blink green: a press approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a press on the device counts there.
 
 **In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 

@@ -75,23 +75,9 @@ function cacheExists(key) {
   });
 }
 
-function artifactKept(run, name) {
-  try {
-    const found = JSON.parse(execFileSync('gh', ['api', '-X', 'GET', `repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${run}/artifacts`, '-f', `name=${name}`], { encoding: 'utf8' }));
-    return found.artifacts.some((a) => !a.expired);
-  } catch {
-    return false;
-  }
-}
-
 function patchBases() {
   const [, ...rows] = fs.readFileSync('tools/netboot/patch-bases.tsv', 'utf8').trim().split('\n');
-  const bases = rows.filter(Boolean).map((row) => row.split('\t')).map(([board, commit, run]) => ({ board, commit, run, short: commit.slice(0, 8) }));
-  return bases.filter(({ board, commit, run, short }) => {
-    const kept = cacheExists(`netboot-root-${board}-${commit}`) || artifactKept(run, `aloop-${board}-netboot-root`);
-    if (!kept) process.stderr.write(`::warning::no netboot patch from ${short} on ${board}: neither the cache nor run ${run} has that root any more; drop its row from tools/netboot/patch-bases.tsv\n`);
-    return kept;
-  });
+  return rows.map((row) => row.split('\t')).map(([board, commit, run]) => ({ board, commit, run, short: commit.slice(0, 8) }));
 }
 
 function decide() {

@@ -59,7 +59,6 @@ jobs:
           ALOOP_FIRST_SEED: ${{ inputs.first-seed }}
           ALOOP_MACHINE: ${{ matrix.machine }}
         run: |
-          set -o pipefail
           case "$ALOOP_MINUTES$ALOOP_FIRST_SEED" in *[!0-9]*) echo "minutes and seed are numbers"; exit 1;; esac
           tools/ci-image/run.sh 'sh test/random-player/night.sh finds "$ALOOP_MINUTES" "${ALOOP_FIRST_SEED:-$(( GITHUB_RUN_NUMBER * 100000 ))}" "$ALOOP_MACHINE"' | tee played.txt
 

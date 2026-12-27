@@ -389,10 +389,6 @@ void LinkBridge::imposeTempo(double bpm) {
 #endif
 }
 
-void LinkBridge::republish() {
-    publishSnapshot();
-}
-
 void LinkBridge::setLoopPhaseQuantumBeats(double beats) {
     g_loopPhaseQuantumBeats.store(beats >= 1.0 ? beats : 0.0, std::memory_order_relaxed);
 }
@@ -410,7 +406,6 @@ void LinkBridge::requestPhaseImpose(double beat, int64_t atMonotonicMicros, doub
         askedGrid_.writeExclusive(asked);
     }
 #endif
-    setLoopPhaseQuantumBeats(quantum > 0.0 ? quantum : kLinkQuantum);
     g_imposeBeat.store(beat, std::memory_order_relaxed);
     g_imposeQuantum.store(quantum > 0.0 ? quantum : kLinkQuantum, std::memory_order_relaxed);
     g_imposeAtMicros.store(atMonotonicMicros, std::memory_order_relaxed);

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { VOLUME_KINDS, canDraw, characterOf, familyOf, ghostOf, jobSign, kinds, moveOf, signOf, useSigns } from '../../web/src/pictures.js';
-import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialLabels, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
-import { counterShown, selfTestShown } from '../../web/src/selftest.js';
+import { DIAL_PAGES, LOOPS, REPEAT_NOTES, SHIFT_JOBS, dialWordAtATouch, loopNote, opensHold, wordAtATouch } from '../../web/src/catalog.js';
 import { DIAL_COUNT, dialPlaces, stageRooms, heightsAtRest, heightsAtTheDoor, loopOfPlace, shelfNow, tileAt, roomFor } from '../../web/src/places.js';
 
 const CELLS = 120, LEAST_APART = 0.07, STEP = 0.05;
@@ -79,27 +78,4 @@ check('everything SHIFT opens has a button on the instrument, a word of its own 
 const nothing = { undo: false, synth: false, pattern: false, loops: true }, everything = { undo: true, synth: true, pattern: true, loops: false }, whenPossible = ['Undo', 'Synth', 'Tap tempo', 'Empty arp'];
 check('SHIFT lights only what does something now', SHIFT_JOBS.filter((job) => job.works(everything) !== true || job.works(nothing) === whenPossible.includes(job.word)).map((job) => job.word));
 check('a turned dial says its word on every page, and an empty one says nothing', DIAL_PAGES.flatMap((page, at) => page.dials.filter((name, i) => dialWordAtATouch(at, false, i) !== name).map((name) => page.name + ' ' + name)));
-const named = readFileSync(new URL('../../src/control/dial_names.h', import.meta.url), 'utf8'), kept = [.../kDialsNamed\] = \{([\s\S]*?)\n    \};/.exec(named)[1].matchAll(/\{([^}]*)\}/g)].map(([, row]) => [...row.matchAll(/"([^"]*)"/g)].map(([, name]) => (name === '-' ? '' : name)));
-const isShortFor = (short, long) => { let from = 0; const letters = long.toUpperCase(); return !short === !long && [...short.replaceAll(' ', '')].every((letter) => { from = letters.indexOf(letter, from) + 1; return from > 0; }); };
-const onThePage = DIAL_PAGES.flatMap((page, at) => [dialLabels(at, false), ...(page.sequence ? [dialLabels(at, true)] : [])]);
-check('the page and the keyboard name the same dials on every page', [...(kept.length === onThePage.length && kept.every((row) => row.length === DIAL_COUNT) ? [] : [kept.length + ' rows against ' + onThePage.length]), ...kept.flatMap((row, at) => row.flatMap((short, i) => (isShortFor(short, onThePage[at]?.[i] ?? '') ? [] : ['row ' + at + ' dial ' + (i + 1) + ': ' + short + ' against ' + onThePage[at]?.[i]])))]);
-check('an unknown page of dials has no names', dialLabels(DIAL_PAGES.length, false).length || dialWordAtATouch(DIAL_PAGES.length, false, 0) ? ['a name'] : []);
-const synthDials = ['CUTOFF', 'RESONANCE', 'ATTACK', 'DECAY', 'RELEASE', 'MOTION', 'WIDTH', 'SPACE'];
-check('the synth pages show the current sound\'s dials and other pages keep their own', dialLabels(5, false, synthDials)[0] === 'CUTOFF' && dialWordAtATouch(6, false, 7, synthDials) === 'SPACE' && dialLabels(0, false, synthDials)[0] === 'Reverb' && dialLabels(5, false).length === 8 ? [] : ['synth dial names']);
-const part = (name, result, found) => ({ name, result, found }), notYet = 'not reached';
-const running = selfTestShown({ state: 'running', ask: '', parts: [part('clock', 'good', 'steady'), part('memory', 'not tested', notYet), part('link', 'not tested', notYet)] });
-const asks = (ask) => selfTestShown({ state: 'asks', ask, parts: [part('lights', 'not tested', notYet)] }).answers.map(([label]) => label).join();
-const closed = selfTestShown({ state: 'done', ask: '', parts: [part('clock', 'not tested', 'loops are there'), part('memory', 'not tested', 'loops are there')] }), over = selfTestShown({ state: 'done', ask: '', parts: [part('clock', 'good', 'steady'), part('sound', 'bad', 'silent')] });
-check('the self test shows what runs now, what it asks, with the answers that fit, and one reason once', [
-  [running.ask === 'Testing: memory' && running.rows.map((r) => r.text + r.mood).join() === 'Steadygood,Now,–' && !running.start, 'running'],
-  [asks('Did you hear it?') === 'Yes,No' && asks('Press every pad once') === 'Done', 'answers'],
-  [closed.ask === 'Loops are there' && !closed.rows.length && closed.start === 'Test again', 'not begun'],
-  [over.rows.map((r) => r.mood).join() === 'good,bad' && !over.ask && !over.answers.length, 'over'],
-  [selfTestShown({ state: 'idle', ask: '', parts: [] }).start === 'Start the self test', 'idle'],
-].flatMap(([good, name]) => (good ? [] : [name])));
-const counter = (value, limit, unit = '', since = 'start') => counterShown({ name: 'longest block', value, unit, limit, since });
-check('a counter over its limit is marked, and time is told in milliseconds', [
-  [counter(1, 0).mood === 'bad' && counter(0, 0).mood === '' && counter(9, null).mood === '', 'mood'],
-  [counter(1900, 2667, 'us', 'minute').text === '1.90 of 2.67 ms' && counter(1900, 2667, 'us', 'minute').label === 'Longest block, last minute' && counter(1200, 0).text === '1,200', 'text'],
-].flatMap(([good, name]) => (good ? [] : [name])));
 process.exit(failures ? 1 : 0);

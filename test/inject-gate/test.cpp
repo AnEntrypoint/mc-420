@@ -34,11 +34,8 @@ static Fed feedAll(bool needsToken, const std::string& token, const std::vector<
 static std::vector<uint8_t> bytes(const std::string& s) { return std::vector<uint8_t>(s.begin(), s.end()); }
 static const std::vector<uint8_t> kClearAll{ 0x90, 0x5B, 0x7F };
 
-static bool gNewcomersNeedAToken = false;
-static std::string gToken;
-
 struct Listening {
-    aloop::InjectServer server{ [](int) { return gNewcomersNeedAToken; } };
+    aloop::InjectServer server;
     uint16_t port = 0;
     std::string heard;
     int opened = 0, gone = 0;
@@ -60,11 +57,11 @@ struct Listening {
         return fd;
     }
     double turn(int waitMs) {
-        pollfd at[3] = { { server.listener(), POLLIN, 0 }, { server.client(), POLLIN, 0 }, { server.newcomer(), POLLIN, 0 } };
-        poll(at, 3, waitMs);
+        pollfd at[2] = { { server.listener(), POLLIN, 0 }, { server.client(), POLLIN, 0 } };
+        poll(at, 2, waitMs);
         timespec from{}, to{};
         clock_gettime(CLOCK_MONOTONIC, &from);
-        server.service(at[0].revents, at[1].revents, at[2].revents, [] { return gToken; }, [&] { opened++; }, [&] { gone++; },
+        server.service(at[0].revents, at[1].revents, [] { return std::string(); }, [&] { opened++; }, [&] { gone++; },
             [&](const uint8_t* bytes, size_t n) { heard.append((const char*)bytes, n); });
         clock_gettime(CLOCK_MONOTONIC, &to);
         return (double)(to.tv_sec - from.tv_sec) * 1e3 + (double)(to.tv_nsec - from.tv_nsec) / 1e6;
@@ -93,7 +90,7 @@ static void aNewClientNeverStopsTheLoop() {
     const double nothing = [&] {
         timespec from{}, to{};
         clock_gettime(CLOCK_MONOTONIC, &from);
-        l.server.service(0, POLLIN, 0, [] { return std::string(); }, [] {}, [&] { l.gone++; }, [](const uint8_t*, size_t) {});
+        l.server.service(0, POLLIN, [] { return std::string(); }, [] {}, [&] { l.gone++; }, [](const uint8_t*, size_t) {});
         clock_gettime(CLOCK_MONOTONIC, &to);
         return (double)(to.tv_sec - from.tv_sec) * 1e3 + (double)(to.tv_nsec - from.tv_nsec) / 1e6;
     }();
@@ -135,76 +132,6 @@ static void aClientThatVanishesLetsGo(bool answersAreLost) {
     alarm(0);
 }
 
-static bool closedByTheServer(int fd) {
-    pollfd at = { fd, POLLIN, 0 };
-    char byte = 0;
-    return poll(&at, 1, 1000) == 1 && recv(fd, &byte, 1, MSG_DONTWAIT) <= 0;
-}
-
-static void aStrangerOnWifiCannotPushOutAClientThatIsHeard() {
-    alarm(20);
-    gToken = "d5c3612a";
-    Listening l;
-    gNewcomersNeedAToken = false;
-    const int owner = l.connects();
-    l.turn(1000);
-    expect("the owner presses", sends(owner, "\x90\x05\x7f"));
-    l.turn(1000);
-    gNewcomersNeedAToken = true;
-
-    const int silent = l.connects();
-    l.turn(1000);
-    expect("a stranger who only connects ends nothing", l.gone == 0 && l.opened == 1);
-    expect("and the owner is still heard", sends(owner, "\x90\x06\x7f"));
-    l.turn(1000);
-    expect("byte for byte", l.heard == "\x90\x05\x7f\x90\x06\x7f");
-
-    const int wrong = l.connects();
-    l.turn(1000);
-    expect("the newer stranger takes the older one's place", closedByTheServer(silent));
-    expect("and sends a wrong token", sends(wrong, "d5c3612b\n\x90\x5b\x7f"));
-    l.turn(1000);
-    expect("which closes only that connection", closedByTheServer(wrong) && l.gone == 0 && l.opened == 1 && l.server.client() >= 0 && l.heard.size() == 6);
-
-    const int next = l.connects();
-    l.turn(1000);
-    expect("a newcomer who sends the token and a note", sends(next, gToken + "\n\x90\x07\x7f"));
-    l.turn(1000);
-    expect("takes over, and only its note passes", l.gone == 1 && l.opened == 2 && l.heard.substr(6) == "\x90\x07\x7f");
-    expect("the one before is closed", closedByTheServer(owner));
-
-    int report[2];
-    expect("the log is watched", pipe(report) == 0);
-    fflush(stderr);
-    const int kept = dup(2);
-    dup2(report[1], 2);
-    for (int i = 0; i < 50; i++) {
-        const int again = l.connects();
-        l.turn(1000);
-        if (sends(again, "guess\n")) l.turn(1000);
-        close(again);
-    }
-    fflush(stderr);
-    dup2(kept, 2);
-    close(kept);
-    close(report[1]);
-    std::string log;
-    char part[4096];
-    for (ssize_t got; (got = read(report[0], part, sizeof part)) > 0;) log.append(part, (size_t)got);
-    close(report[0]);
-    size_t lines = 0;
-    for (const char c : log) lines += c == '\n';
-    expect("fifty wrong guesses write at most one line to the log", lines <= 1 && l.gone == 1);
-
-    close(next);
-    close(owner);
-    close(silent);
-    close(wrong);
-    gNewcomersNeedAToken = false;
-    gToken.clear();
-    alarm(0);
-}
-
 static void aSilentSenderIsGivenAFixedTime() {
     aloop::HoldsOfASilentSender holds;
     holds.heard(0xFFFFFF00u);
@@ -221,7 +148,6 @@ int main(int argc, char** argv) {
     }
     aNewClientNeverStopsTheLoop();
     aClientThatVanishesLetsGo(false);
-    aStrangerOnWifiCannotPushOutAClientThatIsHeard();
     aSilentSenderIsGivenAFixedTime();
 
     using V = aloop::InjectGate::Verdict;

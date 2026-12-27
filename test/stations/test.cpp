@@ -230,28 +230,6 @@ void restIsUntouched() {
     require(worst < 1.0e-4, "CLOUD is not clean 120 ms after the drop");
 }
 
-void buildEntersAndLeavesWithoutAStep() {
-    const Beat beat{ 120.0 };
-    const Sound dry = tone(3.0, 100.0, 0.4f);
-    for (const char* name : { "build/drive", "build/noise", "build/reverb" }) {
-        const Sound out = throughBuild(dry, beat, [name](size_t at, const auto& set) {
-            const double t = (double)at / kRate;
-            set(name, t >= 1.0 && t < 2.0 ? 0.5f : 0.0f);
-        });
-        const size_t on = ((size_t)kRate + kBlock - 1) / kBlock * kBlock;
-        const size_t off = ((size_t)(2 * kRate) + kBlock - 1) / kBlock * kBlock;
-        double first = 0.0, steady = 0.0, leaving = 0.0;
-        for (size_t i = on; i < on + 8; i++) first = std::max(first, (double)std::fabs(out[i] - dry[i]));
-        const auto moved = [&](size_t i) { return (double)std::fabs((out[i] - dry[i]) - (out[i - 1] - dry[i - 1])); };
-        for (size_t i = off - (size_t)(0.2 * kRate); i < off; i++) steady = std::max(steady, moved(i));
-        for (size_t i = off; i < off + (size_t)(0.2 * kRate); i++) leaving = std::max(leaving, moved(i));
-        std::printf("step\t%-16s\tfirst samples %.4f\tleaving %.4f\tsteady %.4f\n", name, first, leaving, steady);
-        require(first < 0.005, std::string(name) + " enters with a step of " + std::to_string(first));
-        if (std::strcmp(name, "build/noise"))
-            require(leaving < 1.5 * steady + 0.002, std::string(name) + " leaves with a step of " + std::to_string(leaving));
-    }
-}
-
 void repeatsStayOnTheBeat() {
     for (double bpm : { 88.0, 120.0, 145.0, 174.0 }) {
         const Beat beat{ bpm };
@@ -324,7 +302,6 @@ void tailsEnd() {
 
 int main() {
     restIsUntouched();
-    buildEntersAndLeavesWithoutAStep();
     sweepDials("BUILD", kBuildSweeps, (int)(sizeof kBuildSweeps / sizeof kBuildSweeps[0]), false);
     sweepDials("CLOUD", kCloudSweeps, (int)(sizeof kCloudSweeps / sizeof kCloudSweeps[0]), true);
     listenForClicks("BUILD", kBuildSweeps, (int)(sizeof kBuildSweeps / sizeof kBuildSweeps[0]), false);

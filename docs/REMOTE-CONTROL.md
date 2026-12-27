@@ -38,8 +38,8 @@ second Wi-Fi with the same name: they could read the password. To avoid that, ch
 cable: connect a computer with a network cable and open `http://<address of the MC-420>/#access`.
 That browser has to be paired too.
 
-Forgotten? **Forgot it** on the Access page sets mc420 again once you hold the blinking pad on the
-controller for three seconds and let go. Without a controller, delete `aloop-portal/password` from the card. Loops, saved sets and
+Forgotten? **Forgot it** on the Access page sets mc420 again once you press the blinking pad on the
+controller. Without a controller, delete `aloop-portal/password` from the card. Loops, saved sets and
 settings stay either way (ADR-177).
 
 ## The token
@@ -89,10 +89,6 @@ Three verbs. `REBOOT` and `LOGTAIL` take `<VERB>:<token>` as the UDP payload;
   wake, so delivery takes up to 100 ms.
   What a sender holds is let go when it has sent no `MIDI` datagram for two seconds. To hold for longer,
   send `MIDI:<token>:FE` (active sensing) every half second; `press` in `image/aloop-midi.js` does so.
-
-`tcp/9401` serves one client at a time, the newest one. A newcomer over Wi-Fi takes over from a client
-that is already heard only once it has sent the token; until then, and if it sends a wrong one, the
-client in place stays.
 
 A client of `tcp/9401` needs no such sign. The device asks a silent client's kernel once a second
 whether it is still there; a client whose link is gone lets go of everything it holds after about three

@@ -1,14 +1,9 @@
 #include "dsp/sampler/sampler.h"
-#ifdef SAMPLER_BENCH_CODED
-#include "dsp/coded_drum_machine.h"
-#include "dsp/coded_kits.h"
-#endif
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -141,57 +136,8 @@ void prepareGrains(Sampler& s) {
     s.setGrainPitchQuantize(0);
 }
 
-#ifdef SAMPLER_BENCH_CODED
-constexpr int kCodedPads[] = { 0, 1, 2, 16, 11, 5, 6, 9, 18, 7, 10, 13 };
-
-unsigned askedKit = 0;
-
-unsigned codedKit() {
-    if (coded_drums_has_kit(askedKit)) return askedKit;
-    for (unsigned number = 7; number < 23; number++)
-        if (coded_drums_has_kit(number)) return number;
-    return 0;
-}
-
-void prepareCoded(Sampler &s) {
-    static aloop::CodedKitPlayer player;
-    static aloop::CodedKitRenderer renderer;
-    static Sampler::Bank bank;
-    bank.reserve(&aloop::samplePool());
-    bool present = false;
-    for (unsigned d = 0; d < aloop::kCodedDrums; d++) {
-        Sampler::Clip &clip = bank.drum[kCodedPads[d]];
-        clip.coded = renderer.drum(codedKit(), d);
-        if (!clip.coded.present()) continue;
-        std::vector<int16_t> hit;
-        if (!renderer.render(clip.coded, kRate, hit)) continue;
-        if (clip.track.writeRange(0, hit.data(), (int)hit.size()) != 0) std::abort();
-        clip.len = (int)hit.size();
-        clip.loaded = true;
-        present = true;
-    }
-    s.setCodedPlayer(&player);
-    if (present) s.playBank(bank);
-}
-
-void codedDue(Schedule &due, long blockStart) {
-    for (long step = blockStart / kStepFrames; step <= (blockStart + kBlock) / kStepFrames; step++) {
-        const long at = step * kStepFrames;
-        const int beat = (int)(step % 16);
-        auto hit = [&](int drum, int velocity) { due.add(at, blockStart, true, Sampler::BASE_NOTE + kCodedPads[drum], velocity); };
-        if (beat % 4 == 0) hit(0, 120);
-        if (beat % 8 == 4) hit(2, 110);
-        hit(beat % 4 == 2 ? 10 : 6, beat % 2 ? 70 : 100);
-        hit(1 + (int)(step % 11), 90);
-    }
-}
-#endif
-
 const Scene kScenes[] = {
     {"drums", prepareDrums, drumsDue, false},
-#ifdef SAMPLER_BENCH_CODED
-    {"coded", prepareCoded, codedDue, false},
-#endif
     {"keys", prepareKeys, [](Schedule& d, long b) { chordsDue(d, b, 8, kRate / 4); }, false},
     {"grains", prepareGrains, [](Schedule& d, long b) { chordsDue(d, b, 3, kRate / 2); }, true},
 };
@@ -200,7 +146,7 @@ const Scene kScenes[] = {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: sampler-bench <drums|coded|keys|grains> <blocks of %d frames> [shelf number of the coded kit]\n", kBlock);
+        std::fprintf(stderr, "usage: sampler-bench <drums|keys|grains> <blocks of %d frames>\n", kBlock);
         return 2;
     }
     const Scene* scene = nullptr;
@@ -211,9 +157,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     const long blocks = std::atol(argv[2]);
-#ifdef SAMPLER_BENCH_CODED
-    if (argc > 3) askedKit = (unsigned)std::atoi(argv[3]);
-#endif
     aloop::samplePoolConfigure(256u << 20);
     auto sampler = std::make_unique<Sampler>();
     scene->prepare(*sampler);

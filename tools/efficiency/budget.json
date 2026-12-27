@@ -31,9 +31,7 @@
     "pre/voices": 210233.9,
     "punch/controls": 4048.6,
     "punch/idle": 59.0,
-    "sampler/coded": 18453.7,
-    "sampler/coded-dearest": 27023.0,
-    "sampler/drums": 1156.3,
+    "sampler/drums": 1112.5,
     "sampler/grains": 58968.8,
     "sampler/keys": 48975.1,
     "space/controls": 37312.7,
@@ -50,13 +48,13 @@
     "surge/engine-08": 181243.2,
     "surge/engine-09": 172712.2,
     "surge/engine-10": 206053.9,
-    "surge/engine-11": 172615.7,
-    "surge/engine-12": 200526.3,
+    "surge/engine-11": 236869.3,
+    "surge/engine-12": 253348.0,
     "surge/engine-13": 154083.5,
     "surge/engine-14": 189934.2,
     "surge/engine-15": 204980.9,
-    "surge/patched": 358528.0,
+    "surge/patched": 498359.4,
     "swirl/controls": 2482.9,
-    "swirl/idle": 41.0
+    "swirl/idle": 43.0
   }
 }

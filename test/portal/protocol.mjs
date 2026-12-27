@@ -121,7 +121,7 @@ try {
   await one.call('view', { visible: true, monitor: false });
   await pause(400);
   const full = one.binary.find((m) => m[0] === 0);
-  check('the first frame is whole', full && full.length === 911 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
+  check('the first frame is whole', full && full.length === 801 && new DataView(full.buffer).getUint32(1, true) === 0x3032344D, String(full && full.length));
   check('the frame tells which dials have a caught move running', full && full[1 + 101] === 1 << 5, String(full && full[1 + 101]));
   check('later frames are deltas', one.binary.some((m) => m[0] === 1) && one.binary.filter((m) => m[0] === 0).length === 1);
   one.socket.send(new Uint8Array([3, 0x90, 2, 100]));
@@ -248,12 +248,10 @@ try {
     await three.call('view', { visible: true, monitor: false });
     const reset = three.call('password.reset'), state = Promise.race([reset.then(() => 'reset', (e) => e.message), pause(700).then(() => 'waiting')]);
     await three.event('approve');
-    three.socket.send(new Uint8Array([3, 0x90, 7, 127]));
-    await pause(3300);
-    three.socket.send(new Uint8Array([3, 0x80, 7, 0]));
+    three.socket.send(new Uint8Array([3, 0x90, 7, 127, 0x80, 7, 0]));
     check('a page cannot approve a reset, not even with the blinking pad', await state === 'waiting' && rootHash() === secondHash, await state);
     sim.kill('SIGUSR1');
-    await Promise.race([reset, pause(6000)]);
+    await Promise.race([reset, pause(3000)]);
     await three.call('view', { visible: false });
     check('a hand on the device sets the default again', rootHash() === shippedHash && !existsSync(passwordFile) && !existsSync(passwordFile + '.new') && (await passwordNow()).isDefault === true);
     check('and touches neither settings nor saved sets', readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8') === settingsBefore && everyFile(drive).join() === driveBefore);
@@ -333,20 +331,6 @@ try {
   await three.call('undo');
   await pause(200);
   check('undo brings the changed kit back', (await three.call('kits.list'))[0].slots[3].name === 'My snare');
-  const psyDir = join(media, 'factory-kits/psytrance');
-  mkdirSync(psyDir, { recursive: true });
-  const legacyKit = (title, changed) => JSON.stringify({ kit: 'psytrance', title, ...(changed ? { portal_changed: true } : {}), slots: { 0: { file: 'kick.wav', gain: 1 }, 3: { file: '03-clap.wav', gain: 1, sound: 'legacy clap', sources: ['made'] } } });
-  writeFileSync(join(psyDir, 'kick.wav'), wav(10));
-  writeFileSync(join(psyDir, '03-clap.wav'), wav(10));
-  writeFileSync(join(psyDir, 'kit.json.factory'), legacyKit('Psytrance', false));
-  writeFileSync(join(psyDir, 'kit.json'), legacyKit('Changed', true));
-  const sanitized = (await three.call('kits.list')).find((k) => k.kit === 'psytrance');
-  check('a legacy clap slot is hidden and removed from the kit and its factory copy', sanitized && sanitized.slots[3].file === '' && !readFileSync(join(psyDir, 'kit.json'), 'utf8').includes('clap') && !readFileSync(join(psyDir, 'kit.json.factory'), 'utf8').includes('clap') && !existsSync(join(psyDir, '03-clap.wav')), sanitized ? JSON.stringify(sanitized.slots[3]) : 'no kit');
-  await three.call('kits.reset', { kit: 'psytrance' });
-  const restored = (await three.call('kits.list')).find((k) => k.kit === 'psytrance');
-  check('factory reset does not bring a legacy clap back', restored && restored.slots[3].file === '' && restored.changed === false && !existsSync(join(psyDir, '03-clap.wav')), JSON.stringify(restored));
-  const namedClap = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'clap' });
-  check('a sample named clap is refused', (await get(namedClap, { method: 'POST', body: wav(10), headers: { 'content-length': 64 } })).status === 400);
   const junk = await three.call('ticket', { kind: 'sample', kit: 'edm', slot: 4, name: 'junk' });
   check('a file that is not sound is refused', (await get(junk, { method: 'POST', body: 'not a wave file', headers: { 'content-length': 15 } })).status === 400);
   check('no upload is left behind', !readdirSync(run).some((n) => n.startsWith('portal-upload')));
@@ -369,7 +353,7 @@ try {
   check('a backup restores the map', (await three.call('map.get')).startsWith('controller Test'));
 
   const frameOf = (browser) => {
-    const bytes = new Uint8Array(910);
+    const bytes = new Uint8Array(800);
     for (const m of browser.binary) {
       if (m[0] === 0) bytes.set(m.subarray(1));
       if (m[0] === 1) for (let at = 1; at < m.length; at += 3 + m[at + 2]) bytes.set(m.subarray(at + 3, at + 3 + m[at + 2]), m[at] | m[at + 1] << 8);
@@ -389,34 +373,6 @@ try {
   three.socket.send(new Uint8Array([4, 10, 0, 64]));
   await pause(300);
   check('a paired browser sets the level of input 2, an unpaired one sets nothing', levelsSeen().join() === '50,25', levelsSeen().join());
-
-  const { counters } = await two.call('counters.get');
-  check('the counters come from the instrument, each with its unit and its limit', counters.length > 5 && counters.find((c) => c.name === 'missed blocks')?.value === 3 && counters.some((c) => c.name === 'longest block' && c.value === 1900 && c.limit === 2667 && c.unit === 'us') && counters.some((c) => c.limit === null), JSON.stringify(counters));
-  const idle = await two.call('selftest.get');
-  check('before the first self test there is no result', idle.state === 'idle' && idle.parts.length === 0, JSON.stringify(idle));
-  check('an unpaired browser sees the self test and starts, answers and stops nothing', (await Promise.all(['start', 'answer', 'stop'].map((what) => refused(two.call('selftest.' + what))))).every((e) => e.includes('pair')) && (await two.call('selftest.get')).state === 'idle');
-  const tested = async (good, withinMs = 3000) => { let said; for (const from = performance.now(); performance.now() - from < withinMs;) { said = await three.call('selftest.get'); if (good(said)) return said; await pause(50); } return said; };
-  const partOf = (said, name) => said.parts.find((p) => p.name === name) ?? {};
-  await three.call('selftest.start');
-  const refusedTest = await tested((said) => said.state === 'done');
-  check('it does not begin while loops are there, and says so', refusedTest.state === 'done' && refusedTest.parts.every((p) => p.result === 'not tested' && p.found.includes('clear them')), JSON.stringify(refusedTest));
-  const tapped = async (note) => { three.socket.send(new Uint8Array([3, 0x90, note, 100, 0x80, note, 0])); await pause(200); };
-  await tapped(91);
-  await three.call('selftest.start');
-  const lights = await tested((said) => said.state === 'asks', 9000);
-  check('it tests by itself what it can and then asks', lights.ask.endsWith('?') && ['clock', 'memory', 'link'].every((name) => partOf(lights, name).result === 'good'), JSON.stringify(lights));
-  await three.call('selftest.answer', { heard: false });
-  const pads = await tested((said) => /every pad/.test(said.ask));
-  check('a no is a bad result and the test goes on', partOf(pads, 'lights').result === 'bad' && pads.state === 'asks', JSON.stringify(pads));
-  await tapped(2);
-  await three.call('selftest.answer', { heard: true });
-  const pressed = await tested((said) => /every button/.test(said.ask));
-  check('a pad that is asked for counts and starts no loop', partOf(pressed, 'pads').found?.startsWith('1 of 40') && (frameOf(three).getUint8(122) & 5) === 0, JSON.stringify(pressed));
-  await three.call('selftest.stop');
-  const stopped = await tested((said) => said.state === 'done');
-  check('stop ends it and leaves the rest untested', partOf(stopped, 'sound').result === 'not tested' && partOf(stopped, 'clock').result === 'good', JSON.stringify(stopped));
-  three.socket.send(new Uint8Array([3, 0x90, 98, 100, 0x90, 91, 100, 0x80, 91, 0, 0x80, 98, 0]));
-  await pause(200);
 
   const isLoud = () => (frameOf(three).getUint32(56, true) >>> 18 & 1) === 1;
   const calm = isLoud();

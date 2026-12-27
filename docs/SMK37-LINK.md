@@ -73,7 +73,7 @@ The keyboard works it out. A loop of up to 8 beats has one group of 32 parts, up
 - **On the SMK's side** values, names and the synth wait and catch up later, unless a hold shows them. The rest comes always.
 - **When** is the beat at which the place was true, in BEAT's count: mod 128, in 1/64. A poor radio brings a message up to 150 ms late, so the keyboard adds the beats that have passed since then. It counts them on BEAT's own count, the earliest of the last sixteen, never on the beat it plays to: that one is steered slowly and can be up to 2 beats away after the first loop. A BEAT with another tempo, or further from that count than a late message can be (0.3 s), starts the sixteen anew. If more than 0.3 s have passed, or no BEAT has come yet, it counts from the arrival. An older keyboard skips the two bytes, and without a shared beat they are not sent.
 - **BEAT** is late by up to two connection intervals, never early: keep the earliest of the last sixteen and steer slowly to it. A keyboard with this link gets no F8, FA or FC.
-- **Tempo.** The MC-420 takes the keyboard's only while that plays, we have no loop, nobody shares the beat and nothing follows our clock, and only when it says a new one: as it starts to play, or a tempo it changes. Our BEAT's tempo said back is not new, and a tempo turned on the MC-420 afterwards stays. Otherwise the keyboard glides to TIME.
+- **Tempo.** The MC-420 takes the keyboard's only while that plays, we have no loop, nobody shares the beat and nothing follows our clock. Otherwise the keyboard glides to TIME.
 - **Nothing here is a reason to store.** No message, side, tempo, session or connection may lead the keyboard to write its flash. Only a new pairing does, once.
 
 ## What it costs

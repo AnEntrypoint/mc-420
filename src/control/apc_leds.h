@@ -321,13 +321,10 @@ private:
     void drawBeatPads(const ApcGrid& grid, const BeatPadClock& clock, WriteFn&& write) {
         for (int g = 0; g < 4; g++) {
             uint8_t color = kLedOff;
-            if (grid.gateModHeld()) {
-                color = (grid.gateMode() == g + 1) ? kLedRed : kLedOff;
-            } else {
-                if (g == 0 && clock.live) color = beatPadVelocity(clock);
-                if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
-                else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
-            }
+            if (g == 0 && clock.live) color = beatPadVelocity(clock);
+            if (g > 0 && grid.nextLengthBeats() > 0.0) color = nextLengthLight(grid.nextLengthBeats(), g - 1);
+            else if (grid.shuffleMode() == g + 1 && color == kLedOff) color = kLedGreen;
+            if (const ApcGrid::ShelfLight shelf = grid.shelfLight(kApcBeatPadNotes[g]); shelf != ApcGrid::ShelfLight::NotOfTheShelf) color = shelfColor(shelf);
             sendCoalesced(kApcBeatPadNotes[g], color, write);
         }
     }

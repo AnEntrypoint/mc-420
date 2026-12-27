@@ -371,7 +371,7 @@ if (PIN) {
   console.log('[update] pin ' + PIN + ' from ' + PIN_SOURCE + ' -- serving only that sha, auto-advance to newer green main DISABLED');
   if (currentSha) console.log('[update] last-built pinned sha: ' + currentSha);
 } else if (shaFileText) {
-  currentSha = shaFileText.split(':')[0];
+  currentSha = shaFileText;
   console.log('[update] last-built sha: ' + currentSha);
 }
 
@@ -450,25 +450,30 @@ async function downloadRunArtifact(runId, artifactName, destDir) {
   await extractZip(zipPath, { dir: destDir });
   return destDir;
 }
-async function fetchPrebuiltRoot(bashExe, work, run) {
+async function fetchPrebuiltRoot(bashExe, work, headSha) {
   const dest = path.join(work, 'prebuilt-root');
   const rootFile = path.join(dest, 'aloop-root.sqfs');
-  try {
-    await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-root', dest);
-  } catch (e) {
+  for (const workflowFile of [PIPELINE_WORKFLOW]) {
+    const run = (headSha && await latestGreenRun(workflowFile, headSha)) || await latestGreenRun(workflowFile);
+    if (!run) continue;
     try {
-      const netbootRoot = 'aloop-netboot-' + BOARD;
-      await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-netboot-root', dest);
-      await execFileAsync(bashExe, ['-c', 'tar -xzf "$1" -O "$2/aloop-root.sqfs" > aloop-root.sqfs', 'untar', netbootRoot + '.tar.gz', netbootRoot], { cwd: dest });
-    } catch (e2) {
-      console.log('[update] ' + PIPELINE_WORKFLOW + ' run ' + run.id + ' has no prebuilt root for ' + BOARD + ': ' + e2.message);
+      await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-root', dest);
+    } catch (e) {
+      try {
+        const netbootRoot = 'aloop-netboot-' + BOARD;
+        await downloadRunArtifact(run.id, 'aloop-' + BOARD + '-netboot-root', dest);
+        await execFileAsync(bashExe, ['-c', 'tar -xzf "$1" -O "$2/aloop-root.sqfs" > aloop-root.sqfs', 'untar', netbootRoot + '.tar.gz', netbootRoot], { cwd: dest });
+      } catch (e2) {
+        console.log('[update] ' + workflowFile + ' run ' + run.id + ' has no prebuilt root for ' + BOARD + ': ' + e2.message);
+        continue;
+      }
+    }
+    if (fs.existsSync(rootFile) && fs.statSync(rootFile).size > 0) {
+      console.log('[update] prebuilt root from ' + workflowFile + ' run ' + run.id + ' (' + run.head_sha.slice(0, 7) + ', ' + fs.statSync(rootFile).size + ' bytes)');
+      return rootFile.replace(/\\/g, '/');
     }
   }
-  if (fs.existsSync(rootFile) && fs.statSync(rootFile).size > 0) {
-    console.log('[update] prebuilt root from ' + PIPELINE_WORKFLOW + ' run ' + run.id + ' (' + run.head_sha.slice(0, 7) + ', ' + fs.statSync(rootFile).size + ' bytes)');
-    return rootFile.replace(/\\/g, '/');
-  }
-  console.error('[update] WARNING: the served build carries no prebuilt root for ' + BOARD + ' -- the Pi installs its packages at every boot until one does');
+  console.error('[update] WARNING: no green build carries a prebuilt root for ' + BOARD + ' -- the Pi installs its packages at every boot until one does');
   return 'none';
 }
 function sha256OfFile(file) {
@@ -617,7 +622,7 @@ async function checkAndUpdate() {
     ];
     const bashExe = gitBashCandidates.find(p => fs.existsSync(p)) || 'bash';
     const rtBootDir = await fetchPinnedRtBoot(bashExe, path.join(work, 'rt-boot-release'));
-    const prebuiltRoot = await fetchPrebuiltRoot(bashExe, work, run);
+    const prebuiltRoot = await fetchPrebuiltRoot(bashExe, work, run.head_sha);
     const aloopBin = path.join(binDir, 'aloop');
     if (!fs.existsSync(aloopBin)) throw new Error('aloop binary not found in downloaded artifact at ' + aloopBin);
 
@@ -654,7 +659,7 @@ async function checkAndUpdate() {
       console.error('[update] WARNING: could not stat the served apkovl after rebuild: ' + e.message);
     }
     currentSha = sha;
-    fs.writeFileSync(PIN ? BUILT_SHA_FILE : SHA_FILE, PIN ? sha : sha + ':' + sha);
+    fs.writeFileSync(PIN ? BUILT_SHA_FILE : SHA_FILE, sha);
     console.log('[update] netboot root rebuilt with the selected build; asking the Pi to REBOOT and re-fetch it');
     requestPiReboot();
   } catch (e) {

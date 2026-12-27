@@ -89,20 +89,6 @@ inline SoundShelf& soundShelf() {
     return shelf;
 }
 
-inline bool offerShelfSound(int number, int synthSound) {
-    const ShelfPlace p = soundOfNumber(number);
-    if (!p.there() || synthSound < 0 || synthSound >= kShelfFamilies * kSoundsInAFamily) return false;
-    soundShelf().offerSound(p, synthSound);
-    return true;
-}
-
-inline bool offerCanonicalSound(int number) { return offerShelfSound(number, number - kFirstSoundNumber); }
-
-inline void offerShelfKit(int number) {
-    const ShelfPlace p = kitOfNumber(number);
-    if (p.there()) soundShelf().offerKit(p);
-}
-
 }
 
 #endif

@@ -412,36 +412,13 @@ void theKeyboardTellsItsTempoAndPlaces() {
     check(!r.link.partnerPlays(), "a lost link holds no tempo");
 }
 
-void theKeyboardsTempoIsTakenOnce() {
-    Replay r;
-    const std::vector<uint8_t> hello{ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x41, 3, 0, 0, 13, 0xF7 };
-    const auto says = [&](int bpm10, bool plays) {
-        r.hear({ 0xF0, 0x7D, 0x4D, 0x34, 1, 0x43, (uint8_t)(bpm10 & 127), (uint8_t)(bpm10 >> 7), (uint8_t)plays, 0, 0xF7 });
-        return r.link.takeNewTempo();
-    };
-    const auto weTell = [&](double bpm) { r.link.sendBeat(0.0, bpm, r.now, [](const uint8_t*, size_t) {}); };
-    const auto is = [](double taken, double bpm) { return std::fabs(taken - bpm) < 1e-9; };
-    r.hear(hello);
-    check(is(says(1000, true), 100.0), "a keyboard that starts to play brings its tempo");
-    check(is(r.link.takeNewTempo(), 0.0), "once: a tempo turned on our side afterwards stays");
-    check(is(says(1000, true), 0.0), "said again, it is no news");
-    weTell(97.95);
-    weTell(130.0);
-    check(is(says(980, true), 0.0) && is(says(1300, true), 0.0), "a tempo of our beat said back is no news");
-    check(is(says(900, false), 0.0), "a keyboard that rests brings none");
-    check(is(says(900, true), 90.0), "playing again, its own tempo counts");
-    check(is(says(1100, true), 110.0), "and so does a tempo it turns");
-    r.hear(hello);
-    check(is(says(1300, true), 130.0), "a new session hears it afresh");
-}
-
 void onlyTheMapsNumbersComeIn() {
     check(Replay::takes({ 0x99, 36, 100 }) && Replay::takes({ 0x99, 51, 100 }) && Replay::takes({ 0x99, 52, 100 }) && Replay::takes({ 0x99, 63, 100 }) && Replay::takes({ 0x99, 64, 100 }) && Replay::takes({ 0x99, 83, 100 }) && !Replay::takes({ 0x99, 84, 100 }) && !Replay::takes({ 0x99, 35, 100 }), "channel 10: sixteen loops, twelve drums and twenty meant loops");
     check(Replay::takes({ 0x9C, 60, 100 }) && Replay::takes({ 0xEC, 0, 70 }) && !Replay::takes({ 0x90, 60, 100 }) && !Replay::takes({ 0x93, 36, 100 }), "channel 13 is the keys, the KO's channels stay out");
     MidiMsg out;
     check(routeOnTheMap({ kNoteOn, kRawFunctionsChannel, kApcBtnStopAllNote, 127 }, out) == MapRoute::Mapped && out.d1 == kApcStopOrPlayNote && out.channel == kApcPadChannel, "stop also brings back");
     check(routeOnTheMap({ kControlChange, kRawFunctionsChannel, 21, 70 }, out) == MapRoute::Mapped && out.d1 == kApcPlayedDialFineFirstCc + 1, "a knob turns its fixed dial");
-    check(Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 74, 5 }) && !Replay::takes({ 0xBF, 58, 5 }) && Replay::takes({ 0xBF, 57, 5 }) && Replay::takes({ 0xBF, 89, 5 }), "a number without a job does nothing");
+    check(Replay::takes({ 0xBF, 72, 5 }) && !Replay::takes({ 0xBF, 74, 5 }) && !Replay::takes({ 0xBF, 57, 5 }), "a number without a job does nothing");
 }
 
 struct PlayedLoop {
@@ -760,7 +737,6 @@ int main(int argc, char** argv) {
     newsComeInOrder();
     theScreenLeavesTheRadioToTheNotes();
     theKeyboardTellsItsTempoAndPlaces();
-    theKeyboardsTempoIsTakenOnce();
     onlyTheMapsNumbersComeIn();
     theOutlineIsTheLoops();
     anOutlineComesBackWithItsLoop();

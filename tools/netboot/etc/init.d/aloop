@@ -25,21 +25,15 @@ is_stopped() {
 	esac
 	return 1
 }
-status_age() {
-	echo $(( $(date +%s) - $(stat -c %Y /run/aloop/status.json) ))
-}
 status_is_stale() {
-	[ -f /run/aloop/status.json ] || return 1
-	[ "$(status_age)" -ge 10 ]
+	status_file=/run/aloop/status.json
+	[ -f "$status_file" ] || return 1
+	[ $(( $(date +%s) - $(stat -c %Y "$status_file") )) -ge 10 ]
 }
 healthcheck() {
 	aloop_pid=$(aloop_pid)
 	[ -n "$aloop_pid" ] || return 0
-	_why=""
-	is_stopped "$aloop_pid" && _why="it is stopped"
-	[ -n "$_why" ] || { status_is_stale && _why="status.json was last written $(status_age) s ago"; }
-	if [ -n "$_why" ]; then
-		echo "[health] aloop $aloop_pid is killed to be started again: $_why" >> "$output_log"
+	if is_stopped "$aloop_pid" || status_is_stale; then
 		kill -KILL "$aloop_pid" 2>/dev/null || true
 	fi
 	return 0

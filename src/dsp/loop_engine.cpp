@@ -89,7 +89,7 @@ LoopEngine::TakeState LoopEngine::takeState(int looper) const {
 
 void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) const {
     const Looper& L = m_loopers[looper];
-    out.mark = markedAt(masterPhase);
+    out.mark = m_grid;
     out.serial = L.takeSerial;
     out.tailEnd = L.tailEnd;
     out.wlen = std::max(1.0, L.wlen);
@@ -111,8 +111,7 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     const Looper& L = m_loopers[looper];
     if (L.act <= 0.5 || L.gate <= 0.5) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
-    out.mark = markedAt(masterPhase);
-    out.mark.ahead = 0.0;
+    out.mark = m_grid;
     out.serial = L.takeSerial;
     out.wlen = std::max(1.0, length);
     out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
@@ -143,32 +142,7 @@ bool LoopEngine::silent() const {
     return true;
 }
 
-LoopEngine::GridMark LoopEngine::markedAt(double masterPhase) const {
-    GridMark mark = m_grid;
-    mark.phase = masterPhase;
-    mark.masterLen = m_masterLen;
-    return mark;
-}
-
-double LoopEngine::phasePerSample() const { return (double)m_effSpeed / std::max(0.1, std::fabs((double)m_manualSpeed)); }
-
-void LoopEngine::runAheadOfTheGrid(double frames, const Inputs& in) {
-    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
-    if (manualSafe == 1.0) m_grid.ahead = 0.0;
-    else m_grid.ahead += frames * (double)in.effSpeed * (1.0 - 1.0 / manualSafe);
-}
-
 void LoopEngine::catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const {
-    if (take.v == 1.0) take.rposAtTop += take.s * (m_grid.ahead - take.mark.ahead);
-    take.mark.ahead = m_grid.ahead;
-    if (firstLoopWasAway(take)) {
-        const double length = (double)take.mark.masterLen, passed = m_grid.run + phasePerSample() - take.mark.run;
-        const double missed = std::max(0.0, std::round((passed - (masterPhase - take.mark.phase)) / length)) * length;
-        take.coff = wrapAbs(take.coff + take.s * missed, take.wlen);
-        take.rposAtTop += take.s * take.v * missed;
-        take.mark = markedAt(masterPhase);
-        return;
-    }
     if (take.mark.firstLoop != m_grid.firstLoop || m_masterLen < 0.5f) return;
     const bool topMissed = take.mark.tops != m_grid.tops;
     const double missed = (double)(m_grid.turns - (topMissed ? m_turnsAtTop : take.mark.turns)) * (double)m_masterLen;
@@ -254,15 +228,9 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterPhasePrev = prev;
     m_effSpeed = in.effSpeed;
     m_manualSpeed = in.manualSpeed;
-    if (m_masterLen < 0.5f && in.masterLen >= 0.5f) anchorRunningTakesToTheirPresses(in);
-    const double punch = std::max(0.1, std::fabs((double)in.manualSpeed));
-    const bool punched = punch != 1.0;
-    m_hand.aim(punched, punched && in.glide > 0.0f ? (float)std::pow(punch, -clampd(in.glide, 0.0, 1.0)) : 1.0f, 1.0f - (float)clampd(in.brake, 0.0, 1.0));
     if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
-    m_grid.run += (double)n * phasePerSample();
-    runAheadOfTheGrid(n, in);
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
@@ -308,21 +276,6 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     keepPreRoll(in.prevFiltIn, n);
 }
 
-void LoopEngine::anchorRunningTakesToTheirPresses(const Inputs& in) {
-    const auto strayed = [&](const Looper& L) { return L.gate > 0.5 && L.armedOnGrid != in.masterLen; };
-    const Looper* first = nullptr;
-    if (in.masterLooper >= 0 && in.masterLooper < kLoopers && strayed(m_loopers[in.masterLooper])) first = &m_loopers[in.masterLooper];
-    const double rate = phasePerSample(), length = (double)in.masterLen;
-    const double passed = first ? std::round(((double)(first->widx + 1) * rate - in.masterPhase[0]) / length) * length : 0.0;
-    for (Looper& L : m_loopers) {
-        if (!strayed(L)) continue;
-        if (&L == first) L.rsm = 0.0;
-        else if (first) L.rsm = (double)(first->widx - L.widx) * rate - passed;
-        else L.rsm = in.masterPhase[0] - (double)(L.widx + 1) * rate;
-        L.coff = -(double)m_turns[0] * length;
-    }
-}
-
 [[gnu::noinline]] void LoopEngine::moveOnWithoutSound(Looper& L, int n, const Inputs& in) {
     const double wrapLen = std::max(1.0, L.wlen);
     if (m_anyTurn) {
@@ -332,32 +285,18 @@ void LoopEngine::anchorRunningTakesToTheirPresses(const Inputs& in) {
     }
     const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
     const auto due = [&](int i) { return wrapAbs(L.s * (in.masterPhase[i] - L.rsm) + L.latencyBias + L.coff, wrapLen); };
-    if (manualSafe == 1.0 && L.v == 1.0 && !m_hand.active) {
+    if (manualSafe == 1.0 && L.v == 1.0) {
         L.rpos = due(n - 1);
         return;
     }
-    const double hand = m_hand.active ? m_hand.speedAt(n / 2, n, L.v != 1.0) : 1.0;
-    const double step = clampd(in.effSpeed, 0.1, 8.0) * L.s * (L.v != 1.0 ? L.v / manualSafe : 1.0) * hand;
-    const bool drawnToTheGrid = L.v == 1.0 && std::fabs((double)in.effSpeed - 1.0) <= 0.3 && !m_hand.active;
+    const double step = clampd(in.effSpeed, 0.1, 8.0) * L.s * (L.v != 1.0 ? L.v / manualSafe : 1.0);
+    const bool drawnToTheGrid = L.v == 1.0 && std::fabs((double)in.effSpeed - 1.0) <= 0.3;
     if (!drawnToTheGrid) {
         L.rpos = wrapAbs(L.rpos + (double)n * step, wrapLen);
         return;
     }
     const double half = wrapLen * 0.5;
     for (int i = 0; i < n; i++) L.rpos = wrapAbs(L.rpos + step + (wrapAbs(due(i) - L.rpos + half, wrapLen) - half) * 0.0005, wrapLen);
-}
-
-[[gnu::noinline]] double LoopEngine::positionsUnderTheHand(const Looper& L, double* at, int n, double step, double wrapLen) const {
-    double rpos = L.rpos;
-    for (int i = 0; i < n; i++) {
-        rpos = wrapAbs(rpos + step * m_hand.speedAt(i, n, L.v != 1.0), wrapLen);
-        at[i] = rpos;
-    }
-    return rpos;
-}
-
-[[gnu::noinline]] void LoopEngine::quietenTheBrake(float* out, int n) const {
-    for (int i = 0; i < n; i++) out[i] *= m_hand.loudAt(i, n);
 }
 
 [[gnu::noinline]] bool LoopEngine::beginVolumeFade(Looper& L, int n, const Inputs& in) {
@@ -622,8 +561,6 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
         m_masterPhasePrev = position - turns * masterLen;
         m_grid.turns += (int64_t)turns;
     }
-    m_grid.run += (double)frames * (double)in.effSpeed / manualSafe;
-    runAheadOfTheGrid((double)frames, in);
     for (Looper& L : m_loopers) {
         if (dormant(L) && !L.finished) continue;
         if (L.gate > 0.5) {
@@ -644,7 +581,7 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
     const double wipe = std::max(in.clearAll, L.erase);
     if (wipe >= 0.5 || in.masterLen < 0.5f) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
-    if (manualSafe != 1.0 || L.v != 1.0 || m_hand.fades()) return false;
+    if (manualSafe != 1.0 || L.v != 1.0) return false;
     const double audible = L.audible;
     if (audible != (double)L.play * (1.0 - wipe)) return false;
     const double fin = L.finishReq > 0.5f ? 1.0 : L.fin;
@@ -708,20 +645,16 @@ bool LoopEngine::runPlayingLooper(Looper& L, int n, const Inputs& in, float* sol
 
     double at[kSteadyBlock];
     double rpos = L.rpos;
-    if (m_hand.active) {
-        rpos = positionsUnderTheHand(L, at, n, speedClamped * s * speedForTake, wrapLen);
-    } else {
-        for (int i = 0; i < n; i++) {
-            const double masterPhase = in.masterPhase[i];
-            const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLen);
-            if (!varispeedActive) {
-                rpos = absPos;
-            } else {
-                const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
-                rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
-            }
-            at[i] = rpos;
+    for (int i = 0; i < n; i++) {
+        const double masterPhase = in.masterPhase[i];
+        const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLen);
+        if (!varispeedActive) {
+            rpos = absPos;
+        } else {
+            const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
+            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
         }
+        at[i] = rpos;
     }
 
     const double levelGain = (double)L.vol * (1.0 - (double)in.sidechainEnv * (1.0 - (double)L.sidechainSrc));
@@ -729,7 +662,6 @@ bool LoopEngine::runPlayingLooper(Looper& L, int n, const Inputs& in, float* sol
     bool silent = true;
     if (audible != 0.0 && levelGain != 0.0 && !L.track.empty())
         silent = !renderPositions(L, at, n, wrapLen, (float)(audible * levelGain), out);
-    if (!silent && m_hand.fades()) quietenTheBrake(out, n);
 
     L.fin = fin;
     L.act = act;
@@ -758,7 +690,7 @@ bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* s
     const double wrapLen = std::max(1.0, L.wlen);
     const double s = L.s, v = L.v, rsm = L.rsm, coff = L.coff, latencyBias = L.latencyBias;
     const bool vBaked = v != 1.0;
-    const bool varispeedActive = manualSafe != 1.0 || vBaked || m_hand.active;
+    const bool varispeedActive = manualSafe != 1.0 || vBaked;
     double rpos = L.rpos;
     if (!varispeedActive) {
         rpos = wrapAbs(s * (in.masterPhase[n - 1] - rsm) + latencyBias + coff, wrapLen);
@@ -767,13 +699,12 @@ bool LoopEngine::runRecordingLooper(Looper& L, int n, const Inputs& in, float* s
         const double speedClamped = clampd(effSpeed, 0.1, 8.0);
         const bool manualPunchActive = std::fabs(effSpeed - 1.0) > 0.3;
         const double speedForTake = vBaked ? v / manualSafe : 1.0;
-        const double resync = (manualPunchActive || vBaked || m_hand.active) ? 0.0 : 0.0005;
+        const double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
         const double half = wrapLen * 0.5;
         for (int i = 0; i < n; i++) {
             const double absPos = wrapAbs(s * (in.masterPhase[i] - rsm) + latencyBias + coff, wrapLen);
             const double delta = wrapAbs(absPos - rpos + half, wrapLen) - half;
-            const double hand = m_hand.active ? m_hand.speedAt(i, n, vBaked) : 1.0;
-            rpos = wrapAbs(rpos + speedClamped * s * speedForTake * hand + delta * resync, wrapLen);
+            rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLen);
         }
     }
 
@@ -931,8 +862,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
     double cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
     bool vBaked = v != 1.0;
     double speedForTake = vBaked ? v / manualSafe : 1.0;
-    bool varispeedActive = manualSafe != 1.0 || vBaked || m_hand.active;
-    double resync = (manualPunchActive || vBaked || m_hand.active) ? 0.0 : 0.0005;
+    bool varispeedActive = manualSafe != 1.0 || vBaked;
+    double resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
     int tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
     const int armAt = L.armLead < 0 ? std::min(-L.armLead, n - 1) : 0;
     const int preRoll = std::max(0, L.armLead);
@@ -954,7 +885,6 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
         if (armEdge) {
             rsm = masterPhase - (double)preRoll * L.armLeadPhasePerSample;
-            L.armedOnGrid = in.masterLen;
             L.takeSerial++;
             L.finished = false;
             L.track.clear();
@@ -1001,8 +931,8 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             cycleInc = masterLen < 0.5 ? wrapLenCur : s * masterLen;
             vBaked = v != 1.0;
             speedForTake = vBaked ? v / manualSafe : 1.0;
-            varispeedActive = manualSafe != 1.0 || vBaked || m_hand.active;
-            resync = (manualPunchActive || vBaked || m_hand.active) ? 0.0 : 0.0005;
+            varispeedActive = manualSafe != 1.0 || vBaked;
+            resync = (manualPunchActive || vBaked) ? 0.0 : 0.0005;
             tailLimit = std::min((int)wrapLenCur + kSeam + 3, kMaxLen - 1);
         }
         if (armEdge) coff = 0.0;
@@ -1013,16 +943,12 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
         const bool positionUnread = gateCur != 0.0 && !varispeedActive && !armEdge && !finishEdge && i != n - 1;
         if (!positionUnread) {
             const double absPos = wrapAbs(s * (masterPhase - rsm) + latencyBias + coff, wrapLenCur);
-            const bool fadesAwayFromWhereItIs = wipe >= 0.5 && !armEdge && !finishEdge;
-            const double hand = m_hand.active ? m_hand.speedAt(i, n, vBaked) : 1.0;
-            if (fadesAwayFromWhereItIs) {
-                rpos = wrapAbs(rpos + speedClamped * s * speedForTake * hand, wrapLenCur);
-            } else if (armEdge || finishEdge || !varispeedActive) {
+            if (armEdge || finishEdge || !varispeedActive) {
                 rpos = absPos;
             } else {
                 const double half = wrapLenCur * 0.5;
                 const double delta = wrapAbs(absPos - rpos + half, wrapLenCur) - half;
-                rpos = wrapAbs(rpos + speedClamped * s * speedForTake * hand + delta * resync, wrapLenCur);
+                rpos = wrapAbs(rpos + speedClamped * s * speedForTake + delta * resync, wrapLenCur);
             }
         }
 
@@ -1064,7 +990,6 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             }
             out = (float)((double)d * audible * levelGain);
         }
-        if (out != 0.0f && m_hand.fades()) out *= m_hand.loudAt(i, n);
         if (solo) solo[i] = out;
         if (out != 0.0f) {
             soloSilent = false;

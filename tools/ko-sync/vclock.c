@@ -533,27 +533,8 @@ int sched_yield(void) {
     return 0;
 }
 
-static int kernel_clock_gettime(clockid_t c, struct timespec *t) {
-    long result;
-#if defined(__aarch64__)
-    register long number __asm__("x8") = SYS_clock_gettime;
-    register long first __asm__("x0") = c;
-    register long second __asm__("x1") = (long)t;
-    __asm__ volatile("svc #0" : "+r"(first) : "r"(number), "r"(second) : "memory");
-    result = first;
-#elif defined(__x86_64__)
-    register long second __asm__("rsi") = (long)t;
-    __asm__ volatile("syscall" : "=a"(result) : "a"(SYS_clock_gettime), "D"((long)c), "r"(second) : "rcx", "r11", "memory");
-#else
-#error "no raw clock_gettime for this architecture"
-#endif
-    if (result == 0) return 0;
-    errno = (int)-result;
-    return -1;
-}
-
 int clock_gettime(clockid_t c, struct timespec *t) {
-    if (!real_clock_gettime) return kernel_clock_gettime(c, t);
+    NEED(clock_gettime);
     if (!g_on || (is_cpu_clock(c) && !g_cpu_virtual)) return real_clock_gettime(c, t);
     *t = ns_ts(clock_base(c) + atomic_load(&g_vt));
     return 0;
@@ -1447,7 +1428,6 @@ static void crash_reporter_install(void) {
 }
 
 __attribute__((constructor)) static void vclock_start(void) {
-    NEED(clock_gettime);
     const char *on = getenv("KO_VIRTUAL");
     if (!on || strcmp(on, "1") != 0) return;
     const char *program = getenv("KO_VIRTUAL_PROGRAM");

@@ -5,7 +5,6 @@
 #include <string>
 
 #include "../storage/save_status.h"
-#include "block_flight.h"
 #include "gap_witness.h"
 #include "playback_pacing.h"
 
@@ -32,7 +31,6 @@ struct AudioConfig {
     bool stereoOut = false;
 
     bool linkEnabled = true;
-    bool shareGrid = false;
     std::string linkIface = "wlan0";
     int linkIfaceWaitSec = 60;
 
@@ -123,7 +121,6 @@ public:
         uint64_t roundTripDroppedFrames = 0;
         aloop::GapReport lastGap;
         aloop::LateBlocks lateBlocks;
-        aloop::LongestBlocks longestBlocks;
         float    playbackGateSamples = 0.0f;
         float    latencyTrimSamples = 0.0f;
         float    latencyBiasSamples = 0.0f;

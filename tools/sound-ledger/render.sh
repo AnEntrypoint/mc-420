@@ -23,7 +23,7 @@ done
 IFS=$OLD_IFS
 STARTED=$(date +%s)
 KO_VIRTUAL=1 KO_PORT_OFFSET=$OFFSET KO_INPUT_WAV=$INPUTS KO_INPUT_GAIN=$KO_INPUT_GAIN KO_CLEAR_EVERY=$KO_CLEAR_EVERY \
-  KO_SAVE_EVERY=$KO_SAVE_EVERY KO_PLAY=$KO_PLAY KO_ERASE_HOLD_S=$KO_ERASE_HOLD_S \
+  KO_SAVE_EVERY=$KO_SAVE_EVERY KO_PLAY=$KO_PLAY \
   sh "$REPO/tools/ko-sync/jam.sh" "$ALOOP" "$OUT" "$LEDGER_SECONDS" "$LEDGER_SEED" > "$OUT/jam-report.txt" 2>&1 || echo "jam.sh exited $?" >> "$OUT/jam-report.txt"
 echo "real_seconds=$(( $(date +%s) - STARTED ))" >> "$OUT/jam-report.txt"
 python3 "$HERE/ledger.py" manifest "$OUT"

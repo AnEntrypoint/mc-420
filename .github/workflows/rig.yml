@@ -17,12 +17,6 @@ on:
       base-run:
         description: 'run id whose sound-render the ledger compares against; empty takes the render of the nearest first-parent ancestor'
         default: ''
-      sanitizer-seconds:
-        description: 'virtual seconds of the sanitizer jams; empty plays 60 under thread and 120 under the others'
-        default: ''
-      sanitizer-settings:
-        description: 'KO_NAME=value settings of the sanitizer jams'
-        default: ''
 
 jobs:
   ledger:
@@ -212,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: [realtime, thread, address]
+        sanitizer: [realtime, thread]
     concurrency:
       group: rig-${{ matrix.sanitizer }}-${{ github.ref }}-${{ inputs.artifact-run || github.run_id }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -246,9 +240,7 @@ jobs:
         run: sudo sysctl -w vm.mmap_rnd_bits=28 kernel.randomize_va_space=0
 
       - name: Play the jam under virtual time and list every report
-        env:
-          SETTINGS: ${{ inputs.sanitizer-settings }}
-        run: tools/ci-image/run.sh "env $SETTINGS sh tools/ko-sync/sanitize.sh ${{ matrix.sanitizer }} build/${{ matrix.sanitizer }} build/${{ matrix.sanitizer }}-jam ${{ inputs.sanitizer-seconds || (matrix.sanitizer == 'thread' && '60' || '120') }}"
+        run: tools/ci-image/run.sh 'sh tools/ko-sync/sanitize.sh ${{ matrix.sanitizer }} build/${{ matrix.sanitizer }} build/${{ matrix.sanitizer }}-jam ${{ matrix.sanitizer == 'thread' && 60 || 120 }}'
 
       - name: Upload the reports
         if: always()

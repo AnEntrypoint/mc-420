@@ -110,37 +110,10 @@ inline std::string base64(const std::string& raw) {
     return out;
 }
 
-inline size_t utf8Length(std::string_view s, size_t at) {
-    const unsigned char a = (unsigned char)s[at];
-    if (a < 0x80) return 1;
-    const size_t n = a >= 0xC2 && a <= 0xDF ? 2 : a >= 0xE0 && a <= 0xEF ? 3 : a >= 0xF0 && a <= 0xF4 ? 4 : 0;
-    if (!n || at + n > s.size()) return 0;
-    const unsigned char b = (unsigned char)s[at + 1];
-    if (b < (a == 0xE0 ? 0xA0 : a == 0xF0 ? 0x90 : 0x80) || b > (a == 0xED ? 0x9F : a == 0xF4 ? 0x8F : 0xBF)) return 0;
-    for (size_t i = 2; i < n; i++)
-        if (((unsigned char)s[at + i] & 0xC0) != 0x80) return 0;
-    return n;
-}
-
-inline std::string clipped(std::string s, size_t most) {
-    if (s.size() <= most) return s;
-    while (most && ((unsigned char)s[most] & 0xC0) == 0x80) most--;
-    s.resize(most);
-    return s;
-}
-
 inline std::string jsonText(std::string_view s) {
     std::string out = "\"";
     char esc[8];
-    for (size_t at = 0; at < s.size();) {
-        const size_t n = utf8Length(s, at);
-        if (n != 1) {
-            if (n) out.append(s.substr(at, n));
-            else out += "\xEF\xBF\xBD";
-            at += n ? n : 1;
-            continue;
-        }
-        const char c = s[at++];
+    for (char c : s) {
         if (c == '"' || c == '\\') { out += '\\'; out += c; }
         else if (c == '\n') out += "\\n";
         else if ((unsigned char)c < 0x20) { snprintf(esc, sizeof esc, "\\u%04x", c); out += esc; }

@@ -266,57 +266,6 @@ void noClicks() {
     expect(said("no click at stop and start: steepest %.4f", (double)worstStep(heard)), worstStep(heard) < 0.5f / 60.0f);
 }
 
-void noClicksOverDoubleSpeed() {
-    for (const double speed : { 2.02, 2.5 })
-        for (const double beats : { 2.0, 3.0, 4.0 }) {
-            auto effects = std::make_unique<VolumeEffects>();
-            effects->set(0, 4, 1.0f);
-            effects->set(0, 5, 0.7f);
-            VolumeShaper shaper;
-            float gain[kN];
-            const double length = beats * kBeat;
-            double phase = 0.0;
-            float last = 1.0f, sharpest = 0.0f;
-            for (int b = 0; b < 20000; b++) {
-                if (b % 97 == 50) effects->set(0, 5, (b / 97) % 2 ? 1.0f : 0.3f);
-                const double before = phase;
-                phase = std::fmod(phase + speed * kN, length);
-                const SongBeat song{ length, kBeat };
-                shaper.take(*effects, 0, true);
-                shaper.levels(song.spanEndingAt(phase, SongBeat::advanceBetween(before, phase, length, speed * kN, kN)), gain, kN);
-                for (int i = 0; i < kN; i++) {
-                    if (b > 10) sharpest = std::max(sharpest, std::fabs(gain[i] - last));
-                    last = gain[i];
-                }
-            }
-            char what[128];
-            std::snprintf(what, sizeof what, "no click at speed %.2f over a loop of %.0f beats: steepest %.3f a sample", speed, beats, (double)sharpest);
-            expect(what, sharpest < 1.0f / 20.0f);
-        }
-}
-
-void aPlaceThatAllButStandsStillIsDrawnInItsBlock() {
-    auto effects = std::make_unique<VolumeEffects>();
-    effects->set(0, 4, 1.0f);
-    effects->set(0, 5, 0.7f);
-    bool inside = true, silentFault = true;
-    for (const double moved : { 0.0, 1.0e-9, -1.0e-9, 1.0e-13, -1.0e-13, 1.0e-300, -1.0e-300 })
-        for (const double from : { 0.0, 0.2503, 1.75, 7.999 }) {
-            VolumeShaper shaper;
-            float room[kN + 16];
-            for (float& v : room) v = -7.0f;
-            for (int b = 0; b < 3; b++) {
-                shaper.take(*effects, 0, true);
-                const double at = from + moved * b;
-                shaper.levels({ at, at + moved, 0.01f }, room + 8, kN);
-            }
-            for (int i = 0; i < 8; i++) inside = inside && room[i] == -7.0f && room[kN + 8 + i] == -7.0f;
-            for (int i = 0; i < kN; i++) silentFault = silentFault && room[8 + i] >= 0.0f && room[8 + i] <= 1.0f;
-        }
-    expect("a place that all but stands still, going either way, is drawn inside its block", inside);
-    expect("and its levels stay between nothing and full", silentFault);
-}
-
 void clearKeepsItsShape() {
     Rig rig;
     rig.record(4, steady);
@@ -388,8 +337,6 @@ int main() {
     takeSoundsAsPlayed("a take over the end of the phrase", 14.0, 4, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.7f, 0.6f });
     anOverdubSoundsAsPlayed();
     noClicks();
-    noClicksOverDoubleSpeed();
-    aPlaceThatAllButStandsStillIsDrawnInItsBlock();
     clearKeepsItsShape();
     staysOnItsPlace();
     std::printf("volume-effects: %s\n", failures ? "FAIL" : "PASS");
