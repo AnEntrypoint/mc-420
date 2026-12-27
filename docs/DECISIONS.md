@@ -3056,3 +3056,21 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - Decision: `requestPhaseImpose` publishes its quantum as the loop quantum at once, and the audio thread uses the Link target only from a snapshot whose loop quantum equals the recorded beats. Erasing the last loop one by one releases tempo authority, as clear-all does.
 - Why: the impose is applied by the wake fd, but the loop quantum reached the bridge only on the next 200 ms tick, so the first snapshot after an impose still read the 16-beat quantum. Link fixes a phase only modulo the quantum, so a 3-, 5-, 12-, 17- or 24-beat loop read up to 8 beats off and the audio thread resnapped onto it. The erase path left the device claiming a tempo it had no loop for, so it did not follow peers again.
 - Witness: `test/link-bridge/loop-quantum.cpp` (real Link: before, up to 8 beats off; after, 0.05 samples at 48 kHz), `tools/loop-quantization-sim/impose-quantum-first-take.js` (`--legacy` fails 4 beats off), `test/long-take` (tempo authority). Hardware witness with a live peer: not run.
+
+## ADR-195 — Approving a browser is a hold that playing does not make, and it takes nothing away from the playing (2026-12-27, amends ADR-151 and ADR-177; decided by the coordinating session under the owner's delegation)
+
+**Context.** A review of the network-facing side found that anyone on the open Wi-Fi could keep a request for approval open. While one was open, a press of the AUTOMATION pad approved it and was swallowed, and the three notes of the request approved it whenever the playing happened to make them (one in 1728 per note). A player's ordinary playing could pair a stranger.
+
+**Decision.** Approval is the AUTOMATION pad held alone for three seconds and let go, or, on a keyboard without pads, the three keys of the request (three neighbouring semitones) held together and alone for three seconds and let go.
+
+- It counts only when the hold began after the request, nothing else was held at its start, and no note, control change or pitch bend came during it. SHIFT and the pad stays the radio gesture.
+- No message is swallowed, changed or delayed: the gesture is only watched. Holding AUTOMATION alone does nothing to the sound (ADR-183), so the pad is free for this.
+- It counts at the release, so a button that sends no release cannot approve with one press. The pad turns solid green when the three seconds are over.
+- A browser's address whose requests end unapproved (timed out, cancelled, abandoned or asked again over its own) waits before the next one: none after the first, then 10 s, doubling to 10 minutes, forgotten after an hour. An approval clears it.
+
+**Limits.** The wait is per address: a stranger who keeps changing address can keep the pad blinking, which costs nothing but the light, and can make a second browser wait while their own request is open. Holding the pad for a blinking request that your own page did not make still approves whoever made it. Not tried on a device.
+
+**Rejected.** Keeping a press and filtering by timing (any press is playing); a longer sequence of notes (chance stays); one wait for all addresses (it would let a stranger lock the owner out).
+
+**Evidence.** `test/portal/hostile.mjs` against the simulator with the instrument's own gesture code: on the code before, a tap, the three notes played in turn and every other way of playing tried there approved the stranger, and requests were never slowed. `test/portal/instrument.mjs` does the tap and the hold against the built aloop.
+

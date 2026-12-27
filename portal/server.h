@@ -128,6 +128,10 @@ private:
     static constexpr int64_t kQuietAfterUs = 3000000;
     static constexpr int64_t kApprovalMs = 60000;
     static constexpr int64_t kTicketUs = 60000000;
+    static constexpr int64_t kFirstAskWaitUs = 10000000;
+    static constexpr int64_t kLongestAskWaitUs = 600000000;
+    static constexpr int64_t kForgetRefusalsUs = 3600000000;
+    static constexpr size_t kMostRefusals = 256;
     static constexpr int64_t kFreshFrameUs = 1000000;
     static constexpr int64_t kLongestGuessWaitS = 300;
     static constexpr const char* kTakeRuns = "a take is being recorded. Change the password when it has ended";
@@ -192,7 +196,7 @@ private:
         const auto s = sessions_.find(fd);
         if (s != sessions_.end()) {
             releaseHeld(s->second);
-            if (pairing_.session == fd) cancelPairing();
+            if (pairing_.session == fd) giveUpPairing();
             sessions_.erase(s);
             waitingStatus_.erase(std::remove_if(waitingStatus_.begin(), waitingStatus_.end(), [fd](const auto& w) { return w.first == fd; }), waitingStatus_.end());
         }
@@ -674,7 +678,8 @@ private:
         answer(true, "{\"name\":" + jsonText(row->second[1]) + ",\"stale\":" + (soundIsStale() ? "true" : "false") + "}");
     }
 
-    struct Pairing { int session = -1; uint8_t serial = 0; std::function<void(Session&)> approved; Answer answer; };
+    struct Pairing { int session = -1; uint8_t serial = 0; std::function<void(Session&)> approved; Answer answer; uint32_t asker = 0; };
+    struct Unapproved { int times = 0; int64_t notBeforeUs = 0; };
 
     void cancelPairing() {
         if (pairing_.session < 0) return;
@@ -691,7 +696,13 @@ private:
             if (!controllersJustCounted()) { askFrame(); return answer(false, "the instrument is still looking for controllers. Try again"); }
             if (last_.controllers == 0) return admit(s, name, answer);
         }
-        askForApproval(s, PortalApprover::PageOrHand, [this, name, answer](Session& approved) { admit(approved, name, answer); }, answer);
+        if (pairing_.session == s.link->fd()) giveUpPairing();
+        const uint32_t peer = s.link->peer();
+        const auto before = unapproved_.find(peer);
+        const int64_t wait = before == unapproved_.end() ? 0 : before->second.notBeforeUs - monotonicUs();
+        if (wait > 0) return answer(false, "nobody approved the last requests from here. Ask again in " + std::to_string((wait + 999999) / 1000000) + " s");
+        askForApproval(s, PortalApprover::PageOrHand, [this, name, peer, answer](Session& approved) { unapproved_.erase(peer); admit(approved, name, answer); }, answer);
+        pairing_.asker = peer;
     }
 
     bool controllersJustCounted() const { return (last_.flags & aloop::kPortalControllersCounted) && monotonicUs() - lastFrameUs_ < kFreshFrameUs; }
@@ -704,9 +715,9 @@ private:
     }
 
     void askForApproval(Session& s, PortalApprover approver, std::function<void(Session&)> approved, const Answer& answer) {
+        const std::string raw = rawOfHex(randomHex(1));
         uint8_t notes[3] = {};
-        const std::string raw = rawOfHex(randomHex(3));
-        for (int i = 0; i < 3; i++) notes[i] = (uint8_t)((unsigned char)raw[(size_t)i] % 12);
+        for (int i = 0; i < 3; i++) notes[i] = (uint8_t)(((unsigned char)raw[0] + i) % 12);
         const uint8_t serial = (uint8_t)(pairing_.serial + 1);
         pairing_ = Pairing{ s.link->fd(), serial, std::move(approved), answer };
         std::string request{ (char)PortalOp::AskApproval, (char)serial, (char)notes[0], (char)notes[1], (char)notes[2] };
@@ -718,8 +729,24 @@ private:
     }
 
     void callPairCancel(Session& s, const JsonValue&, const Answer& answer) {
-        if (pairing_.session == s.link->fd()) cancelPairing();
+        if (pairing_.session == s.link->fd()) giveUpPairing();
         answer(true, "");
+    }
+
+    void giveUpPairing() {
+        if (pairing_.asker) countUnapproved(pairing_.asker);
+        cancelPairing();
+    }
+
+    void countUnapproved(uint32_t peer) {
+        const int64_t now = monotonicUs();
+        for (auto it = unapproved_.begin(); it != unapproved_.end();)
+            if (now - it->second.notBeforeUs > kForgetRefusalsUs) it = unapproved_.erase(it);
+            else ++it;
+        if (unapproved_.size() >= kMostRefusals && !unapproved_.count(peer)) unapproved_.erase(unapproved_.begin());
+        Unapproved& u = unapproved_[peer];
+        u.times = std::min(u.times + 1, 16);
+        u.notBeforeUs = now + (u.times < 2 ? 0 : std::min(kLongestAskWaitUs, kFirstAskWaitUs << (u.times - 2)));
     }
 
     void admit(Session& s, const std::string& name, const Answer& answer) {
@@ -735,7 +762,8 @@ private:
         const PortalApproval state = (PortalApproval)f.approval;
         if (state != PortalApproval::Approved && state != PortalApproval::Expired) return;
         const Pairing done = pairing_;
-        cancelPairing();
+        if (state == PortalApproval::Expired) giveUpPairing();
+        else cancelPairing();
         const auto it = sessions_.find(done.session);
         if (it == sessions_.end()) return;
         if (state == PortalApproval::Approved) done.approved(it->second);
@@ -1284,6 +1312,7 @@ private:
     std::map<std::string, Ticket> tickets_;
     std::vector<std::pair<int, Answer>> waitingStatus_, waitingKeyboards_, waitingNearby_, waitingSelfTest_, waitingCounters_;
     Pairing pairing_;
+    std::map<uint32_t, Unapproved> unapproved_;
     bool passwordBusy_ = false;
     int wrongGuesses_ = 0;
     int64_t guessAgainUs_ = 0;
