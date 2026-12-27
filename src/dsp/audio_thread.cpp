@@ -6,6 +6,7 @@
 #include "sampler/sampler.h"
 #include "sample_pool.h"
 #include "boot_marks.h"
+#include "grid_birth.h"
 #include "lost_grid.h"
 #include "loop_engine.h"
 #include "looper_desk.h"
@@ -1698,19 +1699,20 @@ static void* worker(void*) {
                     if (loopsReturned) armSampleOfLooper[masterLooper] = audioSampleCount + (int64_t)N - std::llround(returnedMasterPhase);
                     const int64_t pressSample = armSampleOfLooper[masterLooper];
                     const double samplesSincePress = (double)(audioSampleCount - pressSample);
-                    masterPhaseSamples = std::fmod(loopsReturned ? returnedMasterPhase - (double)N * (double)linkSpeedRatio : samplesSincePress, (double)masterLen);
-                    if (masterPhaseSamples < 0.0) masterPhaseSamples += (double)masterLen;
+                    double phaseAtFirstFrame = aloop::phaseWithin(loopsReturned ? returnedMasterPhase : samplesSincePress, (double)masterLen);
                     if (!loopsReturned && adoption != AdoptStep::Adopted && !peerGrid)
-                        lostGrid.resume((double)masterLen, pressSample, audioSampleCount, (double)linkSpeedRatio, masterPhaseSamples);
+                        lostGrid.resume((double)masterLen, pressSample, audioSampleCount, (double)linkSpeedRatio, phaseAtFirstFrame);
+                    const aloop::GridBirth birth = aloop::gridBirth(phaseAtFirstFrame, N, (double)linkSpeedRatio, (double)masterLen);
+                    masterPhaseSamples = birth.beforeTheBlock;
                     g_telem.createAudioSamples = (double)audioSampleCount;
                     g_telem.createSpanSamples = samplesSincePress;
                     g_telem.createMasterLen = (double)masterLen;
-                    g_telem.createPhaseSamples = masterPhaseSamples;
+                    g_telem.createPhaseSamples = birth.atFirstFrame;
                     linkPhaseTrim = 0.0;
                     if (g_link && !peerGrid) {
                         const int64_t loopMicros = (int64_t)((double)masterLen / g_cfg.sampleRate * 1e6);
                         const double phaseZeroHeardMicros = blockOutputMicros -
-                            ((double)N + masterPhaseSamples / std::max(1e-6, (double)linkSpeedRatio)) * 1e6 / g_cfg.sampleRate;
+                            birth.atFirstFrame / std::max(1e-6, (double)linkSpeedRatio) * 1e6 / g_cfg.sampleRate;
                         g_link->requestPhaseImpose(0.0, (int64_t)phaseZeroHeardMicros - loopMicros, (double)recordedBeatsShared);
                         awaitingImposeRebase = true;
                         imposeRebaseSeqAtRequest = linkSnap.rebaseSeq;

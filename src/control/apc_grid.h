@@ -6,8 +6,10 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 #include "press_times.h"
@@ -74,12 +76,16 @@ constexpr int kApcBeatPadNotes[4] = { 15, 23, 31, 39 };
 constexpr int kApcInputRoutePadNotes[2] = { 14, 22 };
 constexpr int kApcInputRouteCount = 2;
 constexpr int kApcQuantModePadNote = 6;
-constexpr const char* kQuantModePath = "/run/aloop/quant_mode";
 constexpr const char* kQuantAllBeatsParam = "cmd/quant_all_beats";
 constexpr const char* kKeyHarmonyParam = "cmd/key_harmony";
 
+inline std::string runStateFile(const char* name) {
+    const char* dir = std::getenv("ALOOP_RUN_DIR");
+    return std::string(dir ? dir : "/run/aloop") + "/" + name;
+}
+
 inline bool loadQuantAllBeats() {
-    FILE* f = fopen(kQuantModePath, "r");
+    FILE* f = fopen(runStateFile("quant_mode").c_str(), "r");
     if (!f) return false;
     int c = fgetc(f);
     fclose(f);
@@ -87,9 +93,10 @@ inline bool loadQuantAllBeats() {
 }
 
 inline void storeQuantAllBeats(bool allBeats) {
-    FILE* f = fopen(kQuantModePath, "w");
+    const std::string path = runStateFile("quant_mode");
+    FILE* f = fopen(path.c_str(), "w");
     if (!f) {
-        fprintf(stderr, "[quant] could not persist the quant mode to %s\n", kQuantModePath);
+        fprintf(stderr, "[quant] could not persist the quant mode to %s\n", path.c_str());
         return;
     }
     fputs(allBeats ? "1\n" : "0\n", f);
@@ -101,7 +108,7 @@ inline const char* inputRecordableParamName(int input) {
 }
 
 inline bool loadSustainLatch() {
-    FILE* f = fopen("/run/aloop/sustain_latch", "r");
+    FILE* f = fopen(runStateFile("sustain_latch").c_str(), "r");
     if (!f) return true;
     int c = fgetc(f);
     fclose(f);
@@ -114,7 +121,7 @@ inline bool* inputRecordableDefaults() {
 }
 
 inline void loadInputRecordable(bool* out) {
-    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
+    loadInputModes(out, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), runStateFile("input_modes").c_str());
 }
 
 inline bool inputRecordableAtBoot(int c) {
@@ -124,7 +131,7 @@ inline bool inputRecordableAtBoot(int c) {
 }
 
 inline void storeInputRecordable(const bool* recordable) {
-    FILE* f = fopen("/run/aloop/input_modes", "w");
+    FILE* f = fopen(runStateFile("input_modes").c_str(), "w");
     if (!f) {
         fprintf(stderr, "[input] could not persist the input modes to /run/aloop/input_modes\n");
         return;
@@ -135,7 +142,7 @@ inline void storeInputRecordable(const bool* recordable) {
 }
 
 inline void storeSustainLatch(bool latched) {
-    FILE* f = fopen("/run/aloop/sustain_latch", "w");
+    FILE* f = fopen(runStateFile("sustain_latch").c_str(), "w");
     if (!f) {
         fprintf(stderr, "[sustain] could not persist the latch to /run/aloop/sustain_latch\n");
         return;
