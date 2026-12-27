@@ -1729,7 +1729,8 @@ static void* worker(void*) {
                         bool haveLinkTarget = false;
                         double linkTargetSamples = 0.0;
                         if (awaitingImposeRebase && linkSnap.rebaseSeq != imposeRebaseSeqAtRequest) awaitingImposeRebase = false;
-                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0) {
+                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0
+                            && std::fabs(linkSnap.loopQuantumBeats - (double)recordedBeatsShared) < 1e-3) {
                             double elapsedMicros = nowMicros - (double)linkSnap.captureMicros;
                             if (elapsedMicros < 0.0) elapsedMicros = 0.0;
                             if (elapsedMicros > 4e6) elapsedMicros = 4e6;

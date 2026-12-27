@@ -515,6 +515,15 @@ fi
   aloop_check("First take origin on the record-press sample" [==[
 node tools/loop-quantization-sim/first-take-origin.js
 ]==])
+  aloop_check("The first loop stays on the press grid when the Link origin is imposed with a peer" [==[
+node tools/loop-quantization-sim/impose-quantum-first-take.js
+]==])
+  aloop_check("Impose-quantum control must fail on a stale loop quantum" [==[
+if node tools/loop-quantization-sim/impose-quantum-first-take.js --legacy; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
+]==])
   aloop_check("Join race holds a stale peer count at the tempo gate" [==[
 node tools/loop-quantization-sim/join-race-tempo-authority.js
 ]==])
