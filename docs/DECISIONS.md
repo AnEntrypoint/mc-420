@@ -3115,3 +3115,18 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
   - N7: `pitch-tracker-bench` passes its gate.
   - N8: instructions of the pre stage up by no more than 1 %.
 - Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, first candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater.py`, candidate.patch as registered. N1: none of 2304 notes later; one carried note never locked (weak303 note 14). N2: 0 blocks lost, 28295 gained. N3: wrong tones 25 to 0. N4: FAIL, 1 to 7 octave glitches in 14 sequences against 0. N5 and N6 passed, N8 1.00034.
+- N4's count was not a measure of a wrong output: the melodies leap by octaves and come back within 300 ms, and the leaps written in the notes themselves count 61 of these "glitches". A reading held an octave low shows none of them.
+
+## Pre-registration: the same, second candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v2.patch` sha256 fd8238bda3514c1fc0dfe1ab849953ecf9c4276e42080c0152c8af5f2a11ae69. Changes against the first: the longer period must hold under 0.2 % (0.4 % to keep) of the energy on its odd harmonics, over the whole window and over its newer half, which is what tells a period of half the length from a mere good correlation; a lifted pitch keeps the lift at 0.90 correlation through unsure analyses; a waiting octave jump re-checks the lift and can only take it away. Developed on the first judge's material, on which the first judge now fails only N4 and N6.
+- Judge: `tools/pitch-guard/neverlater_v2.py` sha256 5f0d30c29b7c02afa650f181320abfd95dec34ba03bcf32550cdb6fbc6de1144, base f8f1f9e2, all material new (seeds 1111 to 8888, tone seeds 7000+, corpus at rms 0.07 and 0.15 and two noise levels, held notes 52 and 64). Self-test with base in both places: REJECTED on N3 only.
+- Rules are the first judge's with two changes, fixed before any run on this material:
+  - N4 on the note sequences counts octave steps within one note out of a reading that was right, candidate no more than base. The tones and corpus files keep the glitch count.
+  - N6: wherever the published pitch is the same, the render is bit-identical. (The first wording also forbade changing a corpus note that was read wrong.)
+- N1, the owner's rule, is unchanged: no note later than in base, carried notes within 22 ms.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
