@@ -63,21 +63,19 @@ empty → ARM (rec=1, held) → FINISH (rec=0, play=1) → pause (play=0) → re
 SHIFT+PLAY throws a running take away. Otherwise it undoes the newest step,
 one step per kind (ADR-134). If that step is a finished take, the take is taken
 off, and while SHIFT is held its pad blinks green: a press there brings it back.
-A running take that was thrown away comes back the same way: hold SHIFT and press its green blinking pad. It is as long as a press at that moment would have made it, until its pad is armed again or the memory is needed.
+A running take that was thrown away is gone.
 
 | undone | it brings back | until |
 | --- | --- | --- |
 | a finished take | the loops as they were before it; its own pad, with SHIFT held, brings the take back | that looper is armed again, CLEAR_ALL or a load |
-| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle mode, every loop's and the live input's volume effects with their moves, AUTOMATION, and a running pattern | the next ARM, CLEAR_ALL or performance load |
-| a long-hold loop erase | the loop in phase, with its mute, sidechain, arrangement bits, volume effects and their moves | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
-| a pattern clear (SHIFT + pad 38) | the pattern | the next pattern clear or a load |
+| CLEAR_ALL | every loop in phase, their mutes, sidechains, the master length and tempo, the arrangements, the shuffle and gate modes, and a running pattern | the next ARM, CLEAR_ALL or performance load |
+| a long-hold loop erase | the loop in phase, with its mute, sidechain and arrangement bits | that looper is armed again (any looper, if the erase left no loop), CLEAR_ALL or a load |
+| a pattern clear (pad 38 double tap) | the pattern | the next pattern clear or a load |
 | a drum clear (66 double tap) | all 25 drums | 65, a drum recorded with 66, a switch to another state, the next drum clear, or a load |
 | an arrangement overwrite, or a hold-clear of an arrangement button | what the button held: its arrangement, drum, state and state pattern | the next change to any arrangement button, the button being filled again, or a load |
 | a performance delete | the performance on its button | the next save |
-| a move of the synth, or taking one back | the dial and its move as they were | the next such move, or a load |
-| a move or setting of a loop (level and the rest under its held pad) | the value and move of every loop that turn reached | the next such turn, CLEAR_ALL or a load |
-| a volume effect turned on loops or the live input | the values and moves of every loop and input that turn reached | the next such turn, CLEAR_ALL or a load |
-| back to base (SHIFT + DUB held for 1 s) | every effect dial, every move of the synth, the volume effects and AUTOMATION, the keys' chord and scale, and the level of both inputs | the next back to base |
+| a caught dial move, or taking one back | the dial and its move as they were | the next caught move, a new first loop, or a load |
+| back to base (SHIFT + DUB held for 1 s) | every effect dial and every caught move | the next back to base |
 
 Restored loops share the recorded audio they had, so nothing is copied, and
 they land on the beat they would have been on had they never stopped. Loops
@@ -184,7 +182,7 @@ STOP ALL stops every loop and the pattern at once and keeps them; a loop still r
 
 ## Pad 38: the dials set the arp and the pattern
 
-A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture.
+A tap puts the eight dials on the parameters below, and another tap gives them back; held while a dial is turned, the pad is a visit, and letting go returns to the dials before; so does any FX bank pad or the synth gesture. A **double tap** (exactly two taps within 0.4 s, and no third) stops the arp, empties the pattern and sets every parameter back to its default, 0.4 s after the second tap; taps at musical rates clear nothing. Every tap still turns the page, so a double tap leaves the page where it was, and the dials stay where they were before the first tap. SHIFT+PLAY brings the pattern back.
 
 | dial (CC) | in yellow, and in red with no pattern | in green, and in red with a pattern |
 | --- | --- | --- |
@@ -331,7 +329,7 @@ The keys above go on playing. Whoever struck one of the twelve in the half secon
 
 **Tap tempo.** SHIFT and the metronome pad, four taps before the first loop, set the tempo. Once there is a loop it does nothing.
 
-Moments, the cut and from the top are never recorded as moves, a hold that used one is no tap, and a controller that is pulled out lets go of all of them. What is held belongs to the finger on it: CLEAR ALL, undo, back to base, a dropped station and a saved performance neither end it nor keep it, and with nobody holding it is always at rest. By Bluetooth, where a release can get lost, a held station lends only its dials and STOP ALL always stops.
+Moments, the cut and from the top are never recorded as moves, a hold that used one is no tap, and a controller that is pulled out lets go of all of them. By Bluetooth, where a release can get lost, a held station lends only its dials and STOP ALL always stops.
 
 **Lights.** BUILD and CLOUD are lit while they change the sound.
 

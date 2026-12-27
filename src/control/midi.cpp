@@ -563,7 +563,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         s->guard->finishesRecordings([&finishesARecording, logic = s->logic.get()](const MidiMsg& pad) { return finishesARecording(*logic, pad); });
         grid.firstMovesAreOnlyPlaces(s->source);
         grid.momentKeysOf(s->source, momentKeysOn(profile));
-        noteOpened(s->source, FlightDoor::Cable, momentKeysOn(profile), true);
         s->logic->resumePage(lastPageOf[&profile]);
         int n = snd_rawmidi_poll_descriptors_count(in);
         s->nfds = n > 0 ? n : 0;
@@ -1042,7 +1041,6 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             b.source = edges.open();
             grid.firstMovesAreOnlyPlaces(b.source);
             grid.momentKeysOf(b.source, momentKeysOn(*b.profile));
-            noteOpened(b.source, FlightDoor::Radio, momentKeysOn(*b.profile), true);
             fprintf(stderr, "[midi] reading Bluetooth \"%s\" (%s profile%s, %s)\n", name, b.profile->name,
                     b.profile->witnessed ? "" : ", unwitnessed table", b.profile->layout);
         },
