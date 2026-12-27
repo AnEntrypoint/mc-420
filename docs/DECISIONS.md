@@ -3092,3 +3092,26 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 
 **Evidence.** `test/portal/hostile.mjs` against the simulator with the instrument's own gesture code: on the code before, a tap, the three notes played in turn and every other way of playing tried there approved the stranger, and requests were never slowed. `test/portal/instrument.mjs` does the tap and the hold against the built aloop.
 
+
+## Owner, 2026-12-27: latency is never traded
+
+- The owner, on a pitch change that read high notes right but locked some of them later: "Latency is not an option ever". Applied to the pitch lock: a change may not make any note lock later than today's build, and may not change the audio delay. A better average or a better reading elsewhere buys nothing back.
+- So `docs/witness/pitch-short-lag/demote.patch` stays out for good.
+
+## Pre-registration: restore the octave after the guard, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate.patch` sha256 3309940ba52109f814512f45d81546f61619f07ee227ff5221d9ed267b941ce8. The tracker and the guard run exactly as today. After each analysis the tracker also says how many octaves shorter a period the same window holds (a half lag under 48 samples whose correlation, read between the samples, is at least 0.92, within 0.01 of the published lag's, and stands 0.2 above what lies before it; up to two octaves). `OctaveRestore` multiplies the guard's published pitch by that, at the same block the guard publishes it. No buffering, no change to what the guard hears or when.
+- Why it cannot wait: the number published at a block is today's number, or two or four times it.
+- One case cannot be kept, by construction: a note that today's build "locks" in 0 ms only because it was still publishing half of the note before it (739 Hz after 1480 Hz read as 739). Any build that reads the note before correctly has to hear the new one first. Such notes are named "carried" by a rule on base alone, and must lock within 22 ms (two analysis hops).
+- Developed on: seeds 7, 99, 2024, 31337, 11 to 88 and tone seeds 100+, 500+, 900+. The judge uses none of them.
+- Judge: `tools/pitch-guard/neverlater.py` sha256 acc77a698c1864c8e282d0c383564c9e1699e29a7a78bc7776b4179e1de19099, base e3962141. Self-test with base in both places: REJECTED on N3 only.
+- Rules, fixed before any candidate run:
+  - N1: over 2304 notes of 48 new sequences, no note locks later than in base (never counts as latest); carried notes within 22 ms.
+  - N2: no 64-sample block where base is within 35 c of the note and the candidate is not, outside the start of carried notes.
+  - N3: of 640 new tones, at most a quarter of base's wrong readings, and none newly wrong.
+  - N4: no more octave glitches than base, per sequence, over the tones, and over the corpus at rms 0.05, 0.2 and with noise at about 20 and 10 dB under.
+  - N5: no reliable-peak corpus file worse in octave errors or median cents.
+  - N6: the pre stage renders every corpus file under two held notes bit-identically.
+  - N7: `pitch-tracker-bench` passes its gate.
+  - N8: instructions of the pre stage up by no more than 1 %.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
