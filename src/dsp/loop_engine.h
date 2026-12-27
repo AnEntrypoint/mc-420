@@ -84,6 +84,7 @@ public:
         uint32_t takeSerial = 0;
         bool finished = false;
         int armLead = 0;
+        float armedOnGrid = 0.0f;
         double armLeadPhasePerSample = 0.0;
 
         PoolTrack track;
