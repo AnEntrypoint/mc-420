@@ -18,6 +18,7 @@ namespace {
 
 constexpr const char* kUnfinishedPrefix = ".saving-";
 constexpr int kWriterNice = 10;
+constexpr long kHighestOrder = 1000000000L;
 
 bool makeFolder(const std::string& path) { return mkdir(path.c_str(), 0755) == 0 || errno == EEXIST; }
 
@@ -98,6 +99,8 @@ std::string soundJson(const SamplerSound& s) {
 }
 
 float numberIn(const JsonValue& v, float fallback, float lo, float hi) { return std::clamp((float)v.number(fallback), lo, hi); }
+
+long wholeIn(const JsonValue& v, long fallback, long lo, long hi) { return (long)std::clamp(v.number((double)fallback), (double)lo, (double)hi); }
 
 SamplerSound soundFrom(const JsonValue& v, const Sampler::Envelopes& usual) {
     SamplerSound s;
@@ -220,7 +223,8 @@ std::vector<SavedPerformance> listPerformances(const std::string& mountPoint) {
         std::string text;
         JsonValue manifest;
         if (!readTextFile(root + "/" + name + "/performance.json", text) || !JsonValue::parse(text, manifest)) continue;
-        saved.push_back(SavedPerformance{ root + "/" + name, (long)manifest["order"].number(), (int)manifest["button"].number(-1) });
+        saved.push_back(SavedPerformance{ root + "/" + name, wholeIn(manifest["order"], 0, 0, kHighestOrder),
+                                          (int)wholeIn(manifest["button"], -1, -1, kPerformanceButtons) });
     }
     std::sort(saved.begin(), saved.end(), [](const SavedPerformance& a, const SavedPerformance& b) {
         return a.order != b.order ? a.order > b.order : a.folder > b.folder;
@@ -577,7 +581,7 @@ void PerformanceStore::releaseAdopted() {
 }
 
 bool PerformanceStore::readTake(const std::string& folder, const JsonValue& entry) {
-    const int lp = (int)entry["looper"].number(-1);
+    const int lp = (int)wholeIn(entry["looper"], -1, -1, LoopEngine::kLoopers);
     const std::string& name = entry["take"].str;
     const double length = entry["length"].number();
     if (lp < 0 || lp >= LoopEngine::kLoopers || !plainFileName(name) || !(length >= 1.0 && length <= (double)LoopEngine::kMaxLen)) return false;
@@ -658,7 +662,7 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     std::string text;
     JsonValue manifest;
     if (!readTextFile(folder + "/performance.json", text) || !JsonValue::parse(text, manifest)) return false;
-    if ((int)manifest["sample_rate"].number() != m_sampleRate) return false;
+    if (manifest["sample_rate"].number() != (double)m_sampleRate) return false;
     c.bpm = std::clamp(manifest["tempo_bpm"].number(), 0.0, 999.0);
     c.beats = std::clamp(manifest["beats"].number(), 0.0, 128.0);
     c.masterLen = (long)std::clamp(manifest["master_length"].number(), 0.0, (double)LoopEngine::kMaxLen);
@@ -673,7 +677,7 @@ bool PerformanceStore::readPerformance(const std::string& folder) {
     if (!readBank(folder + "/sampler/current", m_snapshot->live, c.sound, clips)
         || !readPattern(folder + "/sampler/current", PerformanceControls::kCurrentPattern)) return false;
     for (const JsonValue& entry : manifest["buttons"].items) {
-        const int b = (int)entry["button"].number(-1);
+        const int b = (int)wholeIn(entry["button"], -1, -1, kPerformanceButtons);
         if (b < 0 || b >= kPerformanceButtons) return false;
         ButtonContent& content = c.button[b];
         const std::string slot = folder + "/sampler/" + numbered("slot-%02d", b);
