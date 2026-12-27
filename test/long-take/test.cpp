@@ -76,8 +76,7 @@ struct Box {
     std::unique_ptr<ParamStore> params = std::make_unique<ParamStore>();
     std::unique_ptr<ApcGrid> grid;
     std::unique_ptr<LoopEngine> engine = std::make_unique<LoopEngine>(&samplePool());
-    KeptLoops kept;
-    std::unique_ptr<LooperDesk> desk = std::make_unique<LooperDesk>(&samplePool(), 48000, kept);
+    std::unique_ptr<LooperDesk> desk = std::make_unique<LooperDesk>(&samplePool(), 48000);
     AudioThread audio;
     ZoneUI ui;
     std::vector<float> in = std::vector<float>(kN), sum = std::vector<float>(kN);
@@ -277,6 +276,41 @@ void twoTakesBegunBeforeAnyGrid(int first) {
     checkPlayedFromItsPress(box, 1, what);
 }
 
+double shiftAgainstItsPress(Box& box, int lp) {
+    const double len = box.length(lp);
+    const double due = std::fmod((double)(box.t - 1 - box.armedAt[lp]) + box.param(lp, "latencybias"), len);
+    return std::fmod(box.engine->readPosition(lp) - due + 2.0 * len, len);
+}
+
+void aTakeRunningAsUndoBringsTheGridBack() {
+    Box box;
+    box.loopPad(0);
+    box.run(2.0);
+    box.loopPad(0);
+    box.run(3.1);
+    box.loopPad(1);
+    box.run(2.0);
+    box.loopPad(1);
+    box.run(1.3);
+    box.holdToErase(0);
+    box.loopPad(0);
+    box.run(0.7);
+    box.holdToErase(1);
+    check(box.masterLen() == 0.0f && box.recording(0), "erasing the other loop ends the grid while the first pad records again");
+    box.grid->followTheMap(true);
+    box.grid->onUndo(*box.params, nullptr, &box.audio);
+    box.grid->followTheMap(false);
+    box.run(1.0);
+    check(box.masterLen() > 0.0f && box.recording(0), "the mapped undo key brings the erased loop and its grid back while the take records");
+    box.loopPad(0);
+    box.run(3.0);
+    const double grid = box.masterLen();
+    const double apart = std::fmod(shiftAgainstItsPress(box, 0) - shiftAgainstItsPress(box, 1) + 3.0 * grid, grid);
+    char text[128];
+    std::snprintf(text, sizeof text, "the take and the loop undo brought back keep their places to each other, off by %.1f samples", std::min(apart, grid - apart));
+    check(grid > 0.0 && std::min(apart, grid - apart) < 2.0, text);
+}
+
 void aTargetBeyondTheBuffer() {
     Box box;
     pushLooperCommand(LooperCommand::Kind::Arm, 0);
@@ -297,6 +331,7 @@ int main() {
     aTakeThatOutlivesItsGrid();
     twoTakesBegunBeforeAnyGrid(0);
     twoTakesBegunBeforeAnyGrid(1);
+    aTakeRunningAsUndoBringsTheGridBack();
     std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }
