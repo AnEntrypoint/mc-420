@@ -21,7 +21,12 @@ pkill() {
     return 0
 }
 
-pgrep() { return 1; }
+pgrep() {
+    case "$*" in
+        *hostapd*) [ -f "$D/ap" ] ;;
+        *) return 1 ;;
+    esac
+}
 
 hostapd() {
     echo "hostapd $*" >> "$D/events"
@@ -123,9 +128,11 @@ case "$*" in
         if [ -f "$D/assoc" ]; then echo "Connected to $(cat "$D/assoc") (on wlan0)"; fi
         ;;
     "dev wlan0 info")
+        if [ -f "$D/info_fails_once" ]; then rm -f "$D/info_fails_once"; exit 1; fi
         if [ -f "$D/ap" ]; then printf '\ttype AP\n'; else printf '\ttype managed\n'; fi
         ;;
     "dev wlan0 station dump")
+        if [ -f "$D/dump_fails" ]; then exit 1; fi
         if [ -f "$D/stations" ]; then cat "$D/stations"; fi
         if [ -f "$D/stations_window" ]; then
             read -r from until < "$D/stations_window"
@@ -344,6 +351,39 @@ case_missing_interface_keeps_the_service_up() {
     expect 0 "$(count_events "hostapd -B")" "hostapd is not started on an interface that is not there"
 }
 
+case_restart_keeps_an_ap_with_stations() {
+    : > "$D/ap"
+    printf 'Station 02:00:00:00:00:09 (on wlan0)\n' > "$D/stations"
+    scan_at 1 "$LOWER"
+    run_child
+    expect ap "$(role_now)" "role after a restart under an attached station"
+    expect 0 "$(count_events "pkill hostapd")" "hostapd stays up under the attached station"
+    expect 0 "$(count_events "hostapd -B")" "hostapd is not started a second time"
+    expect 0 "$(count_events "scan ")" "no scan while the AP serves a station"
+}
+
+case_restart_with_an_empty_ap_elects_again() {
+    : > "$D/ap"
+    scan_at 1 "$LOWER"
+    run_child
+    expect sta "$(role_now)" "role after a restart with no station attached"
+}
+
+case_unreadable_station_list_keeps_the_ap() {
+    : > "$D/dump_fails"
+    scan_at 3 "$HIGHER"
+    run_child
+    expect ap "$(role_now)" "role while the station list cannot be read"
+    expect 2 "$(count_events "scan ")" "the AP is not taken down to scan while the station list cannot be read"
+}
+
+case_one_failed_interface_query_keeps_the_ap() {
+    : > "$D/info_fails_once"
+    printf 'Station 02:00:00:00:00:09 (on wlan0)\n' > "$D/stations"
+    run_child
+    expect 1 "$(count_events "hostapd -B")" "one failed iw query does not restart the AP under a station"
+}
+
 scan_times() {
     awk '/^scan / { for (i = 1; i <= NF; i++) if ($i ~ /^t=/) { sub(/^t=/, "", $i); printf "%s%s", sep, $i; sep = " " } } END { print "" }' "$D/events"
 }
@@ -423,6 +463,10 @@ run_case clients-reset-the-back-off case_clients_reset_the_back_off
 run_case hostapd-failure-is-retried case_hostapd_failure_is_retried_not_fatal
 run_case hostapd-recovers case_hostapd_recovers
 run_case missing-interface-keeps-the-service-up case_missing_interface_keeps_the_service_up
+run_case restart-keeps-an-ap-with-stations case_restart_keeps_an_ap_with_stations
+run_case restart-with-an-empty-ap-elects-again case_restart_with_an_empty_ap_elects_again
+run_case unreadable-station-list-keeps-the-ap case_unreadable_station_list_keeps_the_ap
+run_case one-failed-interface-query-keeps-the-ap case_one_failed_interface_query_keeps_the_ap
 
 rm -rf "$ROOT"
 if [ "$FAILS" -eq 0 ]; then

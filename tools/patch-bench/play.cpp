@@ -241,6 +241,7 @@ struct Bench {
         }
         synth.setInlineProbe(false);
         synth.setWaitForWorker(true);
+        synth.keepEveryVoice();
         synth.setEngaged(true);
     }
 
