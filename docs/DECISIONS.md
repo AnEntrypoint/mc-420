@@ -3150,3 +3150,11 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - Candidate: `docs/witness/pitch-octave-restore/candidate-v4.patch` sha256 97b797e7b50fe2521ccd9a88b8d5764848ef50959972fe989889c4ff08c9051f. One change against the third: a pitch that holds its lift loses it only when the odd harmonics come back, not when the correlation sags.
 - Judge: `tools/pitch-guard/neverlater_v4.py` sha256 f1f171991f724ddb0a7794cd3518767c356cd41331b6bca6605daa3b97a99658, the second judge's code and rules unchanged on new material (seeds 23003 to 30011, tones from 175 to 2700 Hz, corpus at rms 0.3 and 0.03, noise 0.005 on rms 0.08 and 0.045 on rms 0.2). Self-test with base in both places: REJECTED on N3 only.
 - Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## ADR-196 — The block that creates a loop grid is heard on the press, not one block ahead (2026-12-27; decided by the coordinating session under the owner's delegation)
+
+- Defect: `audio_thread.cpp` set the phase of a new grid's first frame and then advanced it by one block in the same block, so the first loop played one block (64 samples, 1.33 ms) ahead of its press and of every later loop, and its Link origin was imposed one block early to match. A loaded performance and a grid brought back by undo were one block ahead in the same way.
+- Decision: `aloop::gridBirth` (`src/dsp/grid_birth.h`) takes the phase at the block's first frame and hands the block the phase before it, as the returning-loops path already did. The Link origin is imposed from the same first-frame phase, so it sits on the press.
+- Measured on the virtual-time KO jam (seed 1): the first loop went from +63 to -1 samples against its press, the value every other loop already reads; `tools/ko-sync/jam-report.py` now fails a first loop more than 0.5 ms off its press (1.5 ms before, which let 1.33 ms pass).
+- Witness: `test/grid-birth` is 64 samples off with the former rule.
+- Latency: none added or removed; only the place in the loop that is heard moves.

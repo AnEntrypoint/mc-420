@@ -424,6 +424,8 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press" "\"$<TARGET_FILE:long_take>\"")
   aloop_cxx(grid_share "-std=c++17 -O1 -g -Wall -Wextra -Werror -pthread test/grid-share/test.cpp src/link/grid_share.cpp")
   aloop_check("A held loop grid is announced, heard, forgotten and let go over UDP, and a device ignores its own announcement" "\"$<TARGET_FILE:grid_share>\"")
+  aloop_cxx(grid_birth "-std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined test/grid-birth/test.cpp")
+  aloop_check("The first block of a new loop grid is heard on the press, the loaded phrase top or the returning place, not one block ahead" "\"$<TARGET_FILE:grid_birth>\"")
   aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
   aloop_check("A take whose grid goes or comes while it records plays from its press in the loop timing model" "node tools/loop-quantization-sim/take-anchor.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
