@@ -342,7 +342,7 @@ long resampleLatencySamples(AudioThread* audio) {
 }
 
 int readRuntimeLatencyTrim() {
-    FILE* f = fopen("/run/aloop/latency_trim", "rb");
+    FILE* f = fopen(runStateFile("latency_trim").c_str(), "rb");
     if (!f) return 0;
     int v = 0;
     if (fscanf(f, "%d", &v) != 1) v = 0;
@@ -3963,7 +3963,7 @@ void ApcGrid::followInputRoutes(ParamStore& ps) {
     if (forced == m_inputsForced) return;
     m_inputsForced = forced;
     bool modes[kApcInputRouteCount];
-    loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), "/run/aloop/input_modes");
+    loadInputModes(modes, kApcInputRouteCount, inputRecordableDefaults(), ko2DeviceMatchConfig(), audioDeviceConfig(), runStateFile("input_modes").c_str());
     for (int c = 0; c < kApcInputRouteCount; c++) {
         m_inputRecordable[c] = modes[c];
         setParam(ps, inputRecordableParam(c), m_inputRecordable[c] ? 1.0f : 0.0f);

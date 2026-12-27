@@ -3157,3 +3157,11 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - The audio path has no new buffer or look-ahead, and the guard hears what it heard before, at the same block.
 - Landed code differs from the patch in one constructor, written as an initialiser list because aarch64 GCC at -O3 warned on element writes; the judge's traces are byte-identical with either.
 - Not heard on an instrument. Above 1500 Hz the lock still caps (row `defect-lock-above-1500hz-clamp`).
+
+## ADR-196 — The block that creates a loop grid is heard on the press, not one block ahead (2026-12-27; decided by the coordinating session under the owner's delegation)
+
+- Defect: `audio_thread.cpp` set the phase of a new grid's first frame and then advanced it by one block in the same block, so the first loop played one block (64 samples, 1.33 ms) ahead of its press and of every later loop, and its Link origin was imposed one block early to match. A loaded performance and a grid brought back by undo were one block ahead in the same way.
+- Decision: `aloop::gridBirth` (`src/dsp/grid_birth.h`) takes the phase at the block's first frame and hands the block the phase before it, as the returning-loops path already did. The Link origin is imposed from the same first-frame phase, so it sits on the press.
+- Measured on the virtual-time KO jam (seed 1): the first loop went from +63 to -1 samples against its press, the value every other loop already reads; `tools/ko-sync/jam-report.py` now fails a first loop more than 0.5 ms off its press (1.5 ms before, which let 1.33 ms pass).
+- Witness: `test/grid-birth` is 64 samples off with the former rule.
+- Latency: none added or removed; only the place in the loop that is heard moves.
