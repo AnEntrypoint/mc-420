@@ -97,6 +97,7 @@ public:
         int64_t turns = 0;
         double run = 0.0;
         double phase = 0.0;
+        double ahead = 0.0;
         float masterLen = 0.0f;
     };
 
@@ -213,6 +214,7 @@ private:
 
     GridMark markedAt(double masterPhase) const;
     double phasePerSample() const;
+    void runAheadOfTheGrid(double frames, const Inputs& in);
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;
     uint32_t loopsWithTheirOwnSound(const LoopStrip& strip) const;
     void sleepWithItsEffects(int looper, uint32_t others);

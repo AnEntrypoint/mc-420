@@ -112,6 +112,7 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     if (L.act <= 0.5 || L.gate <= 0.5) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
     out.mark = markedAt(masterPhase);
+    out.mark.ahead = 0.0;
     out.serial = L.takeSerial;
     out.wlen = std::max(1.0, length);
     out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
@@ -151,7 +152,15 @@ LoopEngine::GridMark LoopEngine::markedAt(double masterPhase) const {
 
 double LoopEngine::phasePerSample() const { return (double)m_effSpeed / std::max(0.1, std::fabs((double)m_manualSpeed)); }
 
+void LoopEngine::runAheadOfTheGrid(double frames, const Inputs& in) {
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    if (manualSafe == 1.0) m_grid.ahead = 0.0;
+    else m_grid.ahead += frames * (double)in.effSpeed * (1.0 - 1.0 / manualSafe);
+}
+
 void LoopEngine::catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const {
+    if (take.v == 1.0) take.rposAtTop += take.s * (m_grid.ahead - take.mark.ahead);
+    take.mark.ahead = m_grid.ahead;
     if (firstLoopWasAway(take)) {
         const double length = (double)take.mark.masterLen, passed = m_grid.run + phasePerSample() - take.mark.run;
         const double missed = std::max(0.0, std::round((passed - (masterPhase - take.mark.phase)) / length)) * length;
@@ -250,6 +259,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
     m_grid.run += (double)n * phasePerSample();
+    runAheadOfTheGrid(n, in);
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
@@ -594,6 +604,8 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
         m_masterPhasePrev = position - turns * masterLen;
         m_grid.turns += (int64_t)turns;
     }
+    m_grid.run += (double)frames * (double)in.effSpeed / manualSafe;
+    runAheadOfTheGrid((double)frames, in);
     for (Looper& L : m_loopers) {
         if (dormant(L) && !L.finished) continue;
         if (L.gate > 0.5) {
