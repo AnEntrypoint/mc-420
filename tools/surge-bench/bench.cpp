@@ -52,9 +52,19 @@ static Run render(aloop::SurgeSynth& s, int block, int blocks) {
 
 constexpr int kDearestEngine = 12;
 
-[[gnu::noinline, gnu::noclone]] void chooseEngine(aloop::SurgeSynth& s, int engine) {
+static void costsUpToHereAreASegment() {
+#if defined(__aarch64__)
+    volatile unsigned long request[6] = {('C' & 0xffUL) << 24 | ('T' & 0xffUL) << 16, 0, 0, 0, 0, 0};
+    __asm__ volatile("mov x3, xzr\n\tmov x4, %0\n\t"
+                     "ror x12, x12, #3\n\tror x12, x12, #13\n\tror x12, x12, #51\n\tror x12, x12, #61\n\t"
+                     "orr x10, x10, x10"
+                     : : "r"(&request[0]) : "cc", "memory", "x3", "x4");
+#endif
+}
+
+static void chooseEngine(aloop::SurgeSynth& s, int engine) {
+    costsUpToHereAreASegment();
     s.setPatchDial(aloop::synthpatch::Engine, ((float)engine + 0.5f) / (float)aloop::SurgeSynth::kEngines);
-    __asm__ volatile("" ::: "memory");
 }
 
 static void turnEveryPartUp(aloop::SurgeSynth& s) {

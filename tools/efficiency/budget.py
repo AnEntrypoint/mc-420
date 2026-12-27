@@ -237,7 +237,7 @@ def surge_parts(base):
 
 def surge_engines(out, bench, clock):
     base = os.path.join(out, 'callgrind', 'surge.out')
-    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*chooseEngine*',
+    command = ['valgrind', '--tool=callgrind', '--compress-strings=no',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
@@ -259,14 +259,15 @@ def surge_engines(out, bench, clock):
         if len(segments) == len(SURGE_STAGES):
             break
     if len(segments) < len(SURGE_STAGES):
-        for path in surge_parts(base)[:4]:
+        for path in surge_parts(base)[:4] + [base] * os.path.exists(base):
+            print('budget: %s: %d renders' % (os.path.basename(path), call_count(path, r'SurgeSynth::render\(')), file=sys.stderr)
             with open(path) as f:
                 called = sorted({line.strip()[:120] for line in f if line.startswith(('cfn=', 'fn=')) and re.search(r'chooseEngine|SurgeSynth::(set|render|recall)|main', line)})
             print('budget: %s: %s' % (os.path.basename(path), '; '.join(called[:24])), file=sys.stderr)
         print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
         with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
             print(''.join(log.readlines()[-60:]), file=sys.stderr)
-        raise BudgetError('surge: %d engine segments found, %d expected; chooseEngine in tools/surge-bench/bench.cpp must stay a called function' % (len(segments), len(SURGE_STAGES)))
+        raise BudgetError('surge: %d engine segments found, %d expected; tools/surge-bench/bench.cpp asks callgrind for a dump before each engine' % (len(segments), len(SURGE_STAGES)))
     if len({renders for _, renders, _ in segments}) != 1:
         raise BudgetError('surge: engine segments render different block counts: %s' % [r for _, r, _ in segments])
     rows = []
