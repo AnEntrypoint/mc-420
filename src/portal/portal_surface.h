@@ -34,6 +34,7 @@ public:
     }
 
     void watch(bool monitorMidi) {
+        if (!watched()) counted_.store(false, std::memory_order_release);
         watchedUntilUs_.store(nowUs() + kWatchLapseUs, std::memory_order_relaxed);
         monitor_.store(monitorMidi, std::memory_order_relaxed);
     }
@@ -61,7 +62,9 @@ public:
         page_.store((uint8_t)page, std::memory_order_relaxed);
         flags_.store(flags, std::memory_order_relaxed);
         controllers_.store(controllers, std::memory_order_relaxed);
+        counted_.store(true, std::memory_order_release);
     }
+    bool controllersCounted() const { return counted_.load(std::memory_order_acquire); }
     void publishSurface(uint8_t profile, uint8_t page) {
         surface_.store(profile, std::memory_order_relaxed);
         surfacePage_.store(page, std::memory_order_relaxed);
@@ -251,6 +254,7 @@ private:
     std::array<std::array<std::atomic<uint8_t>, kPortalMovePoints>, kPortalDials> move_{};
     std::atomic<uint32_t> flags_{0};
     std::atomic<uint8_t> controllers_{0};
+    std::atomic<bool> counted_{false};
     std::atomic<uint32_t> approvalNotes_{0};
     std::atomic<int64_t> approvalUntilUs_{0};
     std::atomic<uint8_t> approvalSerial_{0};

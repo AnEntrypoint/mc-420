@@ -1729,7 +1729,8 @@ static void* worker(void*) {
                         bool haveLinkTarget = false;
                         double linkTargetSamples = 0.0;
                         if (awaitingImposeRebase && linkSnap.rebaseSeq != imposeRebaseSeqAtRequest) awaitingImposeRebase = false;
-                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0) {
+                        if (recordedBeatsValid && !awaitingImposeRebase && linkSnap.phaseValid && linkSnap.quantumMicroBeats > 0 && linkSnap.captureMicros > 0
+                            && std::fabs(linkSnap.loopQuantumBeats - (double)recordedBeatsShared) < 1e-3) {
                             double elapsedMicros = nowMicros - (double)linkSnap.captureMicros;
                             if (elapsedMicros < 0.0) elapsedMicros = 0.0;
                             if (elapsedMicros > 4e6) elapsedMicros = 4e6;
@@ -2133,6 +2134,7 @@ static void* worker(void*) {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
+                loopIn.masterLooper = masterLooper;
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);

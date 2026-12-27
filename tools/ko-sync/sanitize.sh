@@ -33,5 +33,5 @@ ALOOP=$(CDPATH='' cd -- "$BUILD" && pwd)/aloop
 RTSAN_OPTIONS="halt_on_error=false:suppressions=$HERE/rtsan.supp:log_path=$OUT/report" \
 TSAN_OPTIONS="halt_on_error=0:suppressions=$HERE/tsan.supp:log_path=$OUT/report:atexit_sleep_ms=0:second_deadlock_stack=1:history_size=4" \
 KO_VIRTUAL=1 KO_WALL_SECONDS=${KO_WALL_SECONDS:-1200} KO_VIRTUAL_RUNNING_GRACE_MS=600000 KO_VIRTUAL_BLOCKED_GRACE_MS=2000 \
-  sh "$HERE/jam.sh" "$ALOOP" "$OUT/jam" "$SECS" 1 > "$OUT/jam.txt" 2>&1 || true
+  sh "$HERE/jam.sh" "$ALOOP" "$OUT/jam" "$SECS" "${KO_SANITIZER_SEED:-1}" > "$OUT/jam.txt" 2>&1 || true
 python3 "$HERE/sanitizer-report.py" "$KIND" "$OUT"

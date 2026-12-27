@@ -1,8 +1,10 @@
 #include "portal/portal_surface.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <thread>
 
 using namespace aloop;
 
@@ -150,6 +152,16 @@ int main(int argc, char** argv) {
     Controller other{ *surface, 3, "OTHER" };
     check("a controller that takes over the source plays its own key", other.send(0x90, 0, 36, 100) == -7);
     check("and its release is its own", other.send(0x80, 0, 36, 0) == -7);
+
+    PortalSurface& counted = *surface;
+    counted.watch(false);
+    const bool early = counted.controllersCounted();
+    counted.publishPage(PortalDialPage::Dub, 0, 1);
+    counted.watch(false);
+    check("a count of controllers holds from its publishing while the page is watched", !early && counted.controllersCounted() && counted.controllers() == 1);
+    std::this_thread::sleep_for(std::chrono::microseconds(PortalSurface::kWatchLapseUs + 100000));
+    counted.watch(false);
+    check("after nobody has looked for a while the old count does not stand for a new one", !counted.controllersCounted());
 
     printf(failures ? "%d checks failed\n" : "the learned map lets go of what it pressed\n", failures);
     return failures ? 1 : 0;

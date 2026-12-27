@@ -936,6 +936,7 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
         setParam(ps, GridParam::MasterLen, 0.0f);
         setParam(ps, GridParam::RecordedBpm, 0.0f);
         setParam(ps, GridParam::RecordedBeats, 0.0f);
+        if (link) link->resetTempoAuthority();
     }
     followNextLength(now_ms, telemetry, ps, link, audio);
     for (int looper = 0; looper < kLooperCount; looper++)

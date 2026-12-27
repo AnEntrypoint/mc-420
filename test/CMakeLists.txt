@@ -277,6 +277,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src/dsp -c "$T/alone.cpp" -
   aloop_check("The mixer writer builds against alsa-lib and reports a card that is not there"
     "\"$<TARGET_FILE:audio_setups_alsa>\" config/audio-setups.conf")
   aloop_check("The audio setup row picks the card, the overlay and the mixer" "sh test/audio-setup-script/run.sh")
+  aloop_check("A USB stick plugged in while aloop runs is mounted and unmounted, with or without a partition table, by the real mdev and Alpine's rules" "sh test/usb-automount/run.sh")
   aloop_check("Wi-Fi goes off with no Link peer and no station, the wake brings it back, a cable-less Ethernet powers down" "sh test/net-idle/run.sh")
   aloop_check("The device scripts parse under busybox ash" [==[
 for f in image/audio-setup.sh image/net-idle.sh image/config/init-self-recovery.sh kernel/rt-tune.sh tools/netboot/etc/init.d/aloop; do
@@ -419,8 +420,9 @@ cat build/dub-gate/dub-gate.tsv 2>/dev/null || true
   aloop_check("No loop slips when the master phase steps back or time is lost" "sh test/loop-slip/run.sh")
   aloop_check("A take starts at the press sample, backdated through the engine pre-roll or started inside the block, with its press phase moved with it" "sh test/loop-arm-lead/run.sh")
   aloop_cxx(long_take "-std=c++17 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-format-truncation -pthread -I src/control -I src/storage test/long-take/test.cpp src/control/apc_grid.cpp src/dsp/loop_engine.cpp src/dsp/surge_synth_stub.cpp src/dsp/sample_pool.cpp")
-  aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one" "\"$<TARGET_FILE:long_take>\"")
+  aloop_check("A take left running for a minute closes itself whole and plays, one near the limit lands on the grid, an erased take's length bends no new one, a take whose grid goes or comes while it records plays from its press" "\"$<TARGET_FILE:long_take>\"")
   aloop_check("The longest take in the loop timing model" "node tools/loop-quantization-sim/longest-take.js")
+  aloop_check("A take whose grid goes or comes while it records plays from its press in the loop timing model" "node tools/loop-quantization-sim/take-anchor.js")
   aloop_check("KO2 loop feed records and plays the routed take" "sh test/ko2-loop-feed/run.sh")
   aloop_check("Loop engine instructions per 64-frame block before and after; the output is bit-identical while no volume moves" "sh tools/efficiency/loops-bench-ab.sh \"$ALOOP_LOOPS_BASE\"" LABELS counts TIMEOUT 1200)
   aloop_check("Smoketest" [==[
@@ -512,6 +514,15 @@ fi
 ]==])
   aloop_check("First take origin on the record-press sample" [==[
 node tools/loop-quantization-sim/first-take-origin.js
+]==])
+  aloop_check("The first loop stays on the press grid when the Link origin is imposed with a peer" [==[
+node tools/loop-quantization-sim/impose-quantum-first-take.js
+]==])
+  aloop_check("Impose-quantum control must fail on a stale loop quantum" [==[
+if node tools/loop-quantization-sim/impose-quantum-first-take.js --legacy; then
+  echo "negative control unexpectedly passed"
+  exit 1
+fi
 ]==])
   aloop_check("Join race holds a stale peer count at the tempo gate" [==[
 node tools/loop-quantization-sim/join-race-tempo-authority.js

@@ -10,7 +10,7 @@ import sys
 
 from lab_link import LabLink, micros
 from reference_keyboard import (CLEAR_ALL, EMPTY, FINISHING, FIRST_DIAL, FIRST_LOOP_LEVEL, FUNCTIONS, KEYS, LOOPS, MUTED, PADS, PLAYS, REC, RECORDS, STATE_NAMES,
-                                STOP, THROW_AWAY, UNDO, VISIBLE_LOOPS, WANTS_BEAT, CONTROLS_THERE, Radio, ReferenceKeyboard)
+                                STOP, THROW_AWAY, UNDO, AUTOMATION_TAP, VISIBLE_LOOPS, WANTS_BEAT, CONTROLS_THERE, Radio, ReferenceKeyboard)
 
 RATE = 48000
 LIGHT, STATES_KIND = "light", 0x1C
@@ -148,6 +148,12 @@ class Joint:
             heard = lp["readpos"][n] / lp["wraplen"][n] * length
             apart = (self.keyboard.place_now(n, at) - heard + length / 2) % length - length / 2
             self.places.append(apart / 64 * 60000 / bpm)
+
+    def live_automation(self):
+        self.expect(self.run(5, lambda: self.keyboard.automation == 0), "AUTOMATION is off on the keyboard's glass before the tap")
+        for shown, what in ((1, "one AUTOMATION tap puts LIVE on the keyboard's glass"), (0, "the next tap takes it off again")):
+            self.function(AUTOMATION_TAP)
+            self.expect(self.run(5, lambda: self.keyboard.automation == shown), what)
 
     def take(self, loop, seconds):
         self.pad(loop)
@@ -295,6 +301,7 @@ class Joint:
         if any(self.truth()[0]):
             raise SystemExit("there are loops on this MC-420: somebody plays, nothing is pressed")
         self.expect(self.keyboard.first_kind == STATES_KIND, "the states come first")
+        self.live_automation()
         for name, weather in (("a good link", (0, 0, 0)), ("a poor link", (15, 0.05, 150))):
             print(f"-- {name}: up to {weather[0]} ms late, {weather[1] * 100:.0f} % up to {weather[2]} ms more")
             self.weather = weather

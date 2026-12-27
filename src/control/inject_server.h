@@ -12,7 +12,10 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 #include <string>
+#include <utility>
 
 namespace aloop {
 
@@ -21,12 +24,17 @@ public:
     static constexpr int kQuietSecondsBeforeAsking = 1;
     static constexpr int kSecondsBetweenQuestions = 1;
     static constexpr int kUnansweredQuestions = 2;
+    static constexpr int kSecondsBetweenRefusalLines = 10;
 
-    InjectServer() = default;
+    using NeedsToken = bool (*)(int);
+    static bool byTheInterfaceItCameOn(int fd) { return connectionNeedsToken(fd); }
+
+    explicit InjectServer(NeedsToken needsToken = byTheInterfaceItCameOn) : needsToken_(needsToken) {}
     InjectServer(const InjectServer&) = delete;
     InjectServer& operator=(const InjectServer&) = delete;
     ~InjectServer() {
         hangUp();
+        turnAwayTheNewcomer();
         if (listener_ >= 0) close(listener_);
     }
 
@@ -49,32 +57,81 @@ public:
 
     int listener() const { return listener_; }
     int client() const { return client_; }
+    int newcomer() const { return newcomer_; }
 
     template <class Token, class Opened, class Gone, class Pass>
-    void service(short listenerEvents, short clientEvents, Token&& currentToken, Opened&& opened, Gone&& gone, Pass&& pass) {
-        const bool replaced = (listenerEvents & POLLIN) && takeTheNewest(currentToken, opened, gone);
-        if (!replaced && client_ >= 0 && (clientEvents & (POLLIN | POLLHUP | POLLERR))) hear(gone, pass);
+    void service(short listenerEvents, short clientEvents, short newcomerEvents, Token&& currentToken, Opened&& opened, Gone&& gone, Pass&& pass) {
+        const int clientBefore = client_, newcomerBefore = newcomer_;
+        if (listenerEvents & POLLIN) takeTheNewest(currentToken, opened, gone);
+        if (client_ >= 0 && client_ == clientBefore && (clientEvents & (POLLIN | POLLHUP | POLLERR))) hear(gone, pass);
+        if (newcomer_ >= 0 && newcomer_ == newcomerBefore && (newcomerEvents & (POLLIN | POLLHUP | POLLERR))) hearTheNewcomer(opened, gone, pass);
     }
 
 private:
     template <class Token, class Opened, class Gone>
-    bool takeTheNewest(Token&& currentToken, Opened&& opened, Gone&& gone) {
+    void takeTheNewest(Token&& currentToken, Opened&& opened, Gone&& gone) {
         const int fd = accept4(listener_, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (fd < 0) return false;
+        if (fd < 0) return;
+        InjectGate gate;
+        gate.reset(needsToken_(fd), currentToken());
+        if (gate.verdict() == InjectGate::Verdict::Refused) {
+            refused("no [remote] token is configured");
+            close(fd);
+            return;
+        }
+        noticeWhenItVanishes(fd);
+        if (client_ >= 0 && gate_.verdict() == InjectGate::Verdict::Open && gate.verdict() == InjectGate::Verdict::Waiting) {
+            turnAwayTheNewcomer();
+            newcomer_ = fd;
+            newcomerGate_ = gate;
+            return;
+        }
+        replaceTheClient(fd, gate, opened, gone);
+    }
+
+    template <class Opened, class Gone>
+    void replaceTheClient(int fd, const InjectGate& gate, Opened&& opened, Gone&& gone) {
         if (client_ >= 0) {
             hangUp();
             gone();
         }
-        noticeWhenItVanishes(fd);
         client_ = fd;
-        gate_.reset(connectionNeedsToken(fd), currentToken());
-        if (gate_.verdict() == InjectGate::Verdict::Refused) {
-            fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: no [remote] token is configured\n");
-            hangUp();
-            return true;
-        }
+        gate_ = gate;
         opened();
-        return true;
+    }
+
+    template <class Opened, class Gone, class Pass>
+    void hearTheNewcomer(Opened&& opened, Gone&& gone, Pass&& pass) {
+        uint8_t bytes[64], after[sizeof bytes];
+        size_t kept = 0;
+        const ssize_t got = read(newcomer_, bytes, sizeof bytes);
+        if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
+        if (got > 0) {
+            const InjectGate::Verdict verdict = newcomerGate_.feed(bytes, (size_t)got, [&](const uint8_t* rest, size_t n) {
+                std::memcpy(after, rest, n);
+                kept = n;
+            });
+            if (verdict == InjectGate::Verdict::Waiting) return;
+            if (verdict == InjectGate::Verdict::Open) {
+                replaceTheClient(std::exchange(newcomer_, -1), newcomerGate_, opened, gone);
+                if (kept) pass(after, kept);
+                return;
+            }
+            refused("wrong [remote] token");
+        }
+        turnAwayTheNewcomer();
+    }
+
+    void refused(const char* why) {
+        timespec now{};
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (saidAt_ && now.tv_sec - saidAt_ < kSecondsBetweenRefusalLines) {
+            unsaid_++;
+            return;
+        }
+        fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: %s (%u more since the last such line)\n", why, unsaid_);
+        saidAt_ = now.tv_sec ? now.tv_sec : 1;
+        unsaid_ = 0;
     }
 
     template <class Gone, class Pass>
@@ -84,7 +141,7 @@ private:
         if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
         if (got > 0) {
             if (gate_.feed(bytes, (size_t)got, pass) != InjectGate::Verdict::Refused) return;
-            fprintf(stderr, "[midi] tcp/9401 connection over Wi-Fi refused: wrong [remote] token\n");
+            refused("wrong [remote] token");
         } else if (got < 0) {
             fprintf(stderr, "[midi] tcp/9401 client vanished (%s): what it held is let go\n", strerror(errno));
         }
@@ -105,9 +162,18 @@ private:
         client_ = -1;
     }
 
+    void turnAwayTheNewcomer() {
+        if (newcomer_ >= 0) close(newcomer_);
+        newcomer_ = -1;
+    }
+
+    NeedsToken needsToken_;
     int listener_ = -1;
     int client_ = -1;
-    InjectGate gate_;
+    int newcomer_ = -1;
+    InjectGate gate_, newcomerGate_;
+    time_t saidAt_ = 0;
+    unsigned unsaid_ = 0;
 };
 
 class HoldsOfASilentSender {
