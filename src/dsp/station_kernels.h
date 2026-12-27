@@ -44,7 +44,11 @@ public:
             if (!std::strcmp(m_controls[k].name, name)) return &m_value[k];
         return nullptr;
     }
-    float operator[](int k) const { return m_value[k]; }
+    float operator[](int k) const {
+        float value;
+        __atomic_load(&m_value[k], &value, __ATOMIC_RELAXED);
+        return value;
+    }
 
 private:
     const StationControl (&m_controls)[Count];
