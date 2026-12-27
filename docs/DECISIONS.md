@@ -3140,3 +3140,13 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - Candidate: `docs/witness/pitch-octave-restore/candidate-v3.patch` sha256 eb284aac13ac79c174580442c387919063441fbaf883418de701cf3262c88f5f. Changes against the second: that sum runs four samples wide, both windows in one pass, and a pitch that already holds its lift is checked over the newer half only. On the second judge's material it now admits (N8 1.007) with every trace count as before.
 - Judge: `tools/pitch-guard/neverlater_v3.py` sha256 12f0e776dd2e2af149c38fcf260e8edc9f19a4b14134c7e6fc6ec6e66547e9d4, which is the second judge's code and rules unchanged on new material (seeds 12001 to 19001, tones from 169 to 2750 Hz, corpus at rms 0.25 and 0.04, noise 0.006 on rms 0.1 and 0.03 on rms 0.15). Self-test with base in both places: REJECTED on N3 only.
 - Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, third candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v3.py`, candidate-v3.patch as registered. N1: none of 2304 notes later, the 18 carried ones within 22 ms. N2: 0 blocks lost, 28780 gained. N3: wrong tones 14 to 2. N5, N6, N7 passed, N8 0.994. N4: FAIL on the corpus with noise 0.006, 3 octave glitches against 1: the crotale and the xylophone roll gained their octave and lost it again while the note went on, because a held lift still asked for 0.90 correlation, which noise under a dying note takes away.
+
+## Pre-registration: the same, fourth candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v4.patch` sha256 97b797e7b50fe2521ccd9a88b8d5764848ef50959972fe989889c4ff08c9051f. One change against the third: a pitch that holds its lift loses it only when the odd harmonics come back, not when the correlation sags.
+- Judge: `tools/pitch-guard/neverlater_v4.py` sha256 f1f171991f724ddb0a7794cd3518767c356cd41331b6bca6605daa3b97a99658, the second judge's code and rules unchanged on new material (seeds 23003 to 30011, tones from 175 to 2700 Hz, corpus at rms 0.3 and 0.03, noise 0.005 on rms 0.08 and 0.045 on rms 0.2). Self-test with base in both places: REJECTED on N3 only.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
