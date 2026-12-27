@@ -237,7 +237,7 @@ def surge_parts(base):
 
 def surge_engines(out, bench, clock):
     base = os.path.join(out, 'callgrind', 'surge.out')
-    command = ['valgrind', '--tool=callgrind', '--compress-strings=no',
+    command = ['valgrind', '--tool=callgrind', '--compress-strings=no', '--dump-before=*SurgeSynth::setDial*',
                '--callgrind-out-file=' + base, bench] + list(SURGE_ARGS)
     with open(os.path.join(out, 'callgrind', 'surge.vg'), 'w') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, env=dict(FIXED_ENV, LD_PRELOAD=clock))
@@ -277,6 +277,8 @@ def surge_engines(out, bench, clock):
             raise BudgetError('%s: the bench harness costs %d of %d instructions; tools/surge-bench/bench.cpp has no debug file names' % (stage, harness, total))
         rows.append((stage, (total - harness) / renders, renders, 'bench harness %.1f %% of the segment left out' % (100.0 * harness / total)))
         write_where(out, stage, path, renders)
+        if stage in ('surge/engine-02', 'surge/engine-03'):
+            for name, cost in callgrind_self_costs(path)[:45]: print('where %s %.1f %s' % (stage[-2:], cost / renders, name[-150:]), file=sys.stderr)
     return rows
 
 
