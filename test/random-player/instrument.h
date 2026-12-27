@@ -198,6 +198,7 @@ public:
         desk->adoptRestores(*engine, phase[0]);
         LoopEngine::Inputs inputs{ in.data(), phase.data(), desk->clearAll(), speed, speed, masterLength, 0.0f, beats, 0.0f };
         inputs.effects = &volumeEffects();
+        inputs.masterLooper = (int)params->get("cmd/master_looper");
         out.fill(0.0f);
         engine->compute(kFrames, inputs, out.data(), nullptr);
         desk->noteMasterPhase(phase[kFrames - 1]);

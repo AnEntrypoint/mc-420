@@ -10,7 +10,7 @@ function initLooperDsp() {
   return {
     fin: 0, act: 0, widx: 0, wlen: 1, rsm: 0, coff: 0, rpos: 0, gate: 0,
     beatScale: 1, bakedSpeed: 1,
-    recPrevEdge: 0, masterLenPrev: 0, buf: [],
+    recPrevEdge: 0, masterLenPrev: 0, armedOnGrid: 0, buf: [],
   };
 }
 
@@ -82,7 +82,7 @@ function stepSample(s, inp) {
 
   const wrapLenCur = Math.max(1, wlenNext);
 
-  const anchorNow = masterLen >= 0.5 && s.masterLenPrev < 0.5 && s.gate > 0.5;
+  const anchorNow = masterLen >= 0.5 && s.masterLenPrev < 0.5 && s.gate > 0.5 && s.armedOnGrid !== masterLen;
   const anchorRate = Math.max(0.1, Math.min(8.0, effSpeed / manualSafe));
   const passed = Math.round((firstTakeAge * anchorRate - masterPhase) / Math.max(1.0, masterLen)) * masterLen;
   const anchored = firstTakeAge >= 0
@@ -115,6 +115,7 @@ function stepSample(s, inp) {
     beatScale: beatScaleNext, bakedSpeed: bakedSpeedNext,
     recPrevEdge: recN > 0.5 ? 1 : 0,
     masterLenPrev: masterLen,
+    armedOnGrid: armEdge ? masterLen : s.armedOnGrid,
     buf: s.buf, out: s.buf[Math.floor(rposNext)] || 0,
     armEdge, finishEdge,
   };
