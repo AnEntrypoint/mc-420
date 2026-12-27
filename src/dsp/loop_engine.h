@@ -238,6 +238,7 @@ private:
         float loudAt(int i, int n) const { return loudFrom + (loudTo - loudFrom) * ((float)(i + 1) / (float)n); }
     };
 
+    double positionsUnderTheHand(const Looper& L, double* at, int n, double step, double wrapLen) const;
     void quietenTheBrake(float* out, int n) const;
 
     Hand m_hand;

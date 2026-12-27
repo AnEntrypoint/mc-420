@@ -611,7 +611,8 @@ private:
                 continue;
             }
 
-            _renderOneShotVoice(vo, mix, n);
+            if (m_drumRatio == 1.0 && m_drumFall == 1.0f && vo.fall == 1.0f) _renderOneShotVoice(vo, mix, n);
+            else _renderShapedOneShot(vo, mix, n);
         }
     }
 
@@ -709,7 +710,6 @@ private:
         double grainAccum;
         double grainNextPeriod;
         float  velGain;
-        float  fall;
         int    grainIdx[MAX_GRAINS];
         int    grainCount;
 
@@ -729,6 +729,7 @@ private:
         float   lpState;
         float   filterAlpha;
         float   filterAlphaLevel;
+        float  fall;
     };
 
     struct Grain {
@@ -864,7 +865,7 @@ private:
 
     int _steadyOneShotRun(const Voice &vo, int remaining) const
     {
-        if (vo.gain != vo.target || vo.target <= 0.0f || vo.rate * m_drumRatio != 1.0 || m_drumFall != 1.0f || vo.fall != 1.0f || !vo.M.track) return 0;
+        if (vo.gain != vo.target || vo.target <= 0.0f || vo.rate != 1.0 || !vo.M.track) return 0;
         const int idx = (int)vo.pos;
         int run = vo.len - 1 - idx;
         if (run > remaining) run = remaining;
@@ -877,9 +878,7 @@ private:
     void _renderOneShotVoice(Voice &vo, float *mix, int n)
     {
         SourceReader reader(vo.M, vo.len);
-        const double rate = vo.rate * m_drumRatio;
-        const bool unitRate = rate == 1.0;
-        const bool falls = m_drumFall != 1.0f || vo.fall != 1.0f;
+        const bool unitRate = vo.rate == 1.0;
         for (int i = 0; i < n;) {
             const int run = _steadyOneShotRun(vo, n - i);
             if (run > 0) {
@@ -903,17 +902,33 @@ private:
             if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
             else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
 
-            if (falls) {
-                vo.fall *= m_drumFall;
-                mix[i] += sm * (vo.gain * vo.fall * kFullScalePerInt);
-                if (vo.fall < kDrumFallDone) { vo.active = false; return; }
-            } else {
-                mix[i] += sm * (vo.gain * kFullScalePerInt);
-            }
+            mix[i] += sm * (vo.gain * kFullScalePerInt);
+
+            vo.pos += vo.rate;
+            if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
+            i++;
+        }
+    }
+
+    __attribute__((noinline)) void _renderShapedOneShot(Voice &vo, float *mix, int n)
+    {
+        SourceReader reader(vo.M, vo.len);
+        const double rate = vo.rate * m_drumRatio;
+        const bool unitRate = rate == 1.0;
+        for (int i = 0; i < n; i++) {
+            if (vo.pos >= (double)(vo.len - 1)) { vo.target = 0.0f; }
+
+            const float sm = unitRate ? reader.linear(vo.pos) : reader.cubic(vo.pos);
+
+            if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
+            else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
+
+            vo.fall *= m_drumFall;
+            mix[i] += sm * (vo.gain * vo.fall * kFullScalePerInt);
+            if (vo.fall < kDrumFallDone) { vo.active = false; return; }
 
             vo.pos += rate;
             if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
-            i++;
         }
     }
 
@@ -1973,11 +1988,6 @@ private:
     Voice    m_voice[VOICE_SLOTS];
     unsigned m_ageCtr;
     CodedPlayer *m_coded = nullptr;
-    DrumBus *m_drumBus = nullptr;
-    int m_drumSemitones = 0;
-    float m_drumDecay = 0.0f;
-    double m_drumRatio = 1.0;
-    float m_drumFall = 1.0f;
     int m_codedKey[kCodedDrums];
     static const int kPresetKeyBase = NUM_DRUM;
     std::atomic<uint32_t> m_chokeKeys{HAT_CHOKE_KEYS};
@@ -2067,6 +2077,11 @@ private:
     RelaxedCell<float> m_grainFreeze{0.0f};
     int      m_grainLiveWrite = 0;
     short    m_grainLiveRing[kGrainLiveRingLen] = {0};
+    DrumBus *m_drumBus = nullptr;
+    int m_drumSemitones = 0;
+    float m_drumDecay = 0.0f;
+    double m_drumRatio = 1.0;
+    float m_drumFall = 1.0f;
 };
 
 }
