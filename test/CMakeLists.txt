@@ -393,6 +393,8 @@ for fault in one-strength same-hits late no-choke lost-on-save no-drive; do
   ! CODED_KITS_FAULT=$fault "$<TARGET_FILE:coded_kits>" assets/factory-kits "$ALOOP_TEST_TMPFS" || { echo "planted fault $fault was not caught"; exit 1; }
 done
 ]==] LOCK usb-tmpfs SERIAL)
+  aloop_cxx(hold_dials "-std=c++17 -O2 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror -pthread -I src -I src/dsp test/hold-dials/test.cpp src/dsp/coded_kits.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp" coded_drum_machine)
+  aloop_check("The DRUM, HALF and DOUBLE dials: nothing at rest to the last bit, drum pitch, decay, filter, drive and sends, GLIDE and STOP, and the loop back on its grid when they are let go" "\"$<TARGET_FILE:hold_dials>\"")
   aloop_cxx(kit_bar "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src -I src/dsp tools/by-ear/kit-bar.cpp ${coded_kit_sources}" coded_drum_machine)
   aloop_cxx(kit_rehit "-std=c++17 -O2 -Wall -Wextra -Werror -pthread -I src test/kit-rehit/test.cpp src/storage/performance_store.cpp src/storage/daw_projects.cpp src/dsp/loop_engine.cpp src/dsp/sample_pool.cpp -lz")
   aloop_check("Every pad of the five factory kits hit again every 10 to 250 ms through the real Sampler, against independent voices, and a whole-kit groove before and after the soft knee" "\"$<TARGET_FILE:kit_rehit>\" assets/factory-kits \"$ALOOP_TEST_OUT/kit-rehit.md\"")

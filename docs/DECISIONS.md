@@ -3165,3 +3165,17 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - Measured on the virtual-time KO jam (seed 1): the first loop went from +63 to -1 samples against its press, the value every other loop already reads; `tools/ko-sync/jam-report.py` now fails a first loop more than 0.5 ms off its press (1.5 ms before, which let 1.33 ms pass).
 - Witness: `test/grid-birth` is 64 samples off with the former rule.
 - Latency: none added or removed; only the place in the loop that is heard moves.
+
+## ADR-197 — The dark dials of LIVE, DRUM, HALF and DOUBLE (2026-12-27)
+
+**Context.** ADR-187 left `live/drive`, the six `drums/` dials and `speed/glide`/`speed/stop` without a sound side.
+
+**Decision.** All nine are moment dials: bound as held, read with `heardBySlot`, and nothing to the last bit at rest (`test/hold-dials`).
+
+- `live/drive` is a loop's DRIVE curve and loudness hold on the live sound, ahead of the DUB chain, so a take records it.
+- The drum bus is its own strip (`drum_strip.h`) between the drum voices and the mix: drive, then the whole-mix filter curve resting in the middle, the drum level, then sends into a second delay and room of the loop kind, so the live throws and the loop sends stay apart. Echo and room return into the live sound and are recorded.
+- `drums/pitch` is a read speed of the clip in semitones and `drums/decay` an exponential fall with the loop DECAY's time constants, 250 ms down to 20 ms. Coded kits take the same two through their own TUNE and DECAY controls.
+- GLIDE and STOP are a second read speed of the loop engine, apart from the punch: GLIDE slides the held half or double back towards the take's speed, STOP brakes to a standstill and fades below a sixth of the speed. While either is turned the read head runs free. Both act only while a punch is held: the block the punch is let go the loop is on its grid, as without the dials, so no release is later because a dial was turned. A take that holds a speed of its own keeps it under GLIDE. The master phase, the take length and the baked speed do not see them.
+- `dsp/loop.dsp` is left as it is: these act on playback only, and new controls there risk the Faust codegen cliff.
+
+**Rejected.** GLIDE as a ramp time for the punch itself: turning the dial while held would change nothing until the next press.

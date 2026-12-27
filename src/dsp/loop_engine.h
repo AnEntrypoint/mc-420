@@ -43,6 +43,8 @@ public:
         const LoopStrip* strip = nullptr;
         LoopSends* sends = nullptr;
         int masterLooper = -1;
+        float glide = 0.0f;
+        float brake = 0.0f;
     };
 
     struct Looper {
@@ -213,6 +215,34 @@ private:
         bool resting() const { return reader.resting() && filter.resting() && decay.resting() && drive.resting() && echo == 0.0f && room == 0.0f; }
     };
 
+    static constexpr float kFadesBelowHandSpeed = 6.0f;
+
+    struct Hand {
+        float glideFrom = 1.0f, glideTo = 1.0f, brakeFrom = 1.0f, brakeTo = 1.0f, loudFrom = 1.0f, loudTo = 1.0f;
+        bool active = false;
+
+        void aim(bool punched, float glide, float brake) {
+            glideFrom = punched ? glideTo : 1.0f;
+            brakeFrom = punched ? brakeTo : 1.0f;
+            glideTo = punched ? glide : 1.0f;
+            brakeTo = punched ? brake : 1.0f;
+            loudFrom = loudTo;
+            loudTo = std::min(1.0f, kFadesBelowHandSpeed * brakeTo);
+            active = glideFrom != 1.0f || glideTo != 1.0f || brakeFrom != 1.0f || brakeTo != 1.0f;
+        }
+        bool fades() const { return loudFrom != 1.0f || loudTo != 1.0f; }
+        double speedAt(int i, int n, bool baked) const {
+            const float along = (float)(i + 1) / (float)n;
+            const float glide = baked ? 1.0f : glideFrom + (glideTo - glideFrom) * along;
+            return (double)(glide * (brakeFrom + (brakeTo - brakeFrom) * along));
+        }
+        float loudAt(int i, int n) const { return loudFrom + (loudTo - loudFrom) * ((float)(i + 1) / (float)n); }
+    };
+
+    double positionsUnderTheHand(const Looper& L, double* at, int n, double step, double wrapLen) const;
+    void quietenTheBrake(float* out, int n) const;
+
+    Hand m_hand;
     GridMark markedAt(double masterPhase) const;
     double phasePerSample() const;
     void runAheadOfTheGrid(double frames, const Inputs& in);

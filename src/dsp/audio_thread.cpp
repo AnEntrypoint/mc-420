@@ -171,6 +171,8 @@ std::atomic<aloop::SurgeSynth*> g_synth{nullptr};
 std::unique_ptr<aloop::Lv2Host> g_homeFxOwner;
 std::unique_ptr<aloop::Lv2Host> g_userFxOwner;
 std::unique_ptr<aloop::DubSpace> g_dubSpaceOwner;
+std::unique_ptr<aloop::DrumStrip> g_drumStripOwner;
+std::unique_ptr<aloop::LoopSpace> g_drumSpaceOwner;
 std::unique_ptr<aloop::Swirl> g_swirlOwner;
 std::unique_ptr<aloop::MixPunch> g_mixPunchOwner;
 std::unique_ptr<aloop::BuildStation> g_buildStationOwner;
@@ -822,6 +824,13 @@ static void* worker(void*) {
     uint32_t shelfKitsSeen = 0;
     const auto loopSpace = std::make_unique<LoopSpace>();
     loopSpace->init((int)g_cfg.sampleRate, N);
+    g_drumStripOwner = std::make_unique<aloop::DrumStrip>(N);
+    g_drumSpaceOwner = std::make_unique<aloop::LoopSpace>();
+    aloop::DrumStrip& drumStrip = *g_drumStripOwner;
+    aloop::LoopSpace& drumSpace = *g_drumSpaceOwner;
+    drumSpace.init((int)g_cfg.sampleRate, N);
+    g_sampler->setDrumBus(&drumStrip);
+    aloop::LoopDrive liveDrive;
     for (const LoopValue v : { LoopValue::Filter, LoopValue::Delay, LoopValue::Reverb, LoopValue::Pitch, LoopValue::Decay, LoopValue::Drive, LoopValue::Start }) loopStrip().audioPlays(v);
     std::vector<float> cueWetBuf((size_t)N, 0.0f);
     std::vector<float> audGainBlock((size_t)N, 0.0f);
@@ -1524,6 +1533,8 @@ static void* worker(void*) {
                 for (int k = 0; k < aloop::kMixControlCount; k++)
                     if (mixControlSlot[k] >= 0) aloop::kMixControls[k].in(mixDials) = g_params->heardBySlot(mixControlSlot[k]);
                 g_sampler->setDrumLevel(mixDials.drums);
+                g_sampler->setDrumShape((int)std::lround(mixDials.drumStrip.pitch), mixDials.drumStrip.decay);
+                drumStrip.begin(mixDials.drumStrip, N);
                 preStage.setRepeat(mixDials.repeat);
                 if (fromTopSlot >= 0) fromTheTop.hear(g_params->getBySlot(fromTopSlot));
                 clearAllNow = adoption == AdoptStep::Fading || looperDesk.clearAll() > 0.5f ? 1.0f : 0.0f;
@@ -2004,6 +2015,7 @@ static void* worker(void*) {
                 sequencerVoices->idle();
             }
             g_sampler->renderInto(fin.data(), N, sequencerVoices->notes(), sequencerVoices->noteCount());
+            drumSpace.addTo(fin.data(), drumStrip.sends(), N, mixDials.space);
             g_telem.granulatorOn = g_sampler->granulatorEnabled();
             g_telem.samplerDroppedEvents = g_sampler->droppedEvents();
             g_telem.samplerVoiceSteals = g_sampler->voiceSteals();
@@ -2132,6 +2144,9 @@ static void* worker(void*) {
                 cloudStation.process(fin.data(), loopsForCloud.data(), N);
                 if (fxLoaded) userFx.process(fin.data(), N);
             }
+            if (mixDials.liveDrive != 0.0f || !liveDrive.resting())
+                for (int done = 0; done < N; done += aloop::kStationSpan)
+                    liveDrive.process(aloop::clamp01(mixDials.liveDrive), 1.0f, fin.data() + done, std::min(aloop::kStationSpan, N - done));
             g_telem.stageFinFx = stagePeakOf(fin.data(), N);
             g_telem.keysMultimode = (g_params && keysMultimodeSlot >= 0 && g_params->getBySlot(keysMultimodeSlot) > 0.5f) ? 1.0f : 0.0f;
             {
@@ -2145,6 +2160,8 @@ static void* worker(void*) {
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
                 loopIn.masterLooper = masterLooper;
+                loopIn.glide = mixDials.speedGlide;
+                loopIn.brake = mixDials.speedStop;
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);

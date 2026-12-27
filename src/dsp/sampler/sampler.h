@@ -14,6 +14,7 @@
 #include "../seqlock_cell.h"
 #include "../spsc_ring.h"
 #include "coded_source.h"
+#include "drum_bus.h"
 
 namespace aloop {
 
@@ -252,6 +253,18 @@ public:
         else out.clear();
     }
     void setCodedPlayer(CodedPlayer *player) { m_coded = player; }
+    void setDrumBus(DrumBus *bus) { m_drumBus = bus; }
+
+    void setDrumShape(int semitones, float decay)
+    {
+        const float d = decay < 0.0f ? 0.0f : decay > 1.0f ? 1.0f : decay;
+        if (semitones == m_drumSemitones && d == m_drumDecay) return;
+        m_drumSemitones = semitones;
+        m_drumDecay = d;
+        m_drumRatio = semitones == 0 ? 1.0 : pow(2.0, (double)semitones / 12.0);
+        m_drumFall = d == 0.0f ? 1.0f : expf(-d / (m_sr * (kDrumShortestSeconds * d + kDrumMiddleSeconds * (1.0f - d))));
+        if (m_coded) m_coded->shape(semitones, d);
+    }
 
     void fadeOutAll()
     {
@@ -530,6 +543,8 @@ private:
     static constexpr float kFullScalePerInt = 1.0f / 32768.0f;
     static const int kIntBridgeFrames = 256;
     static constexpr int kDrumSpan = 64;
+    static constexpr float kDrumShortestSeconds = 0.02f, kDrumMiddleSeconds = 0.25f;
+    static constexpr float kDrumFallDone = 1.0e-4f;
 
     void _renderTimed(float *mix, int base, int end, bool lastSpan, const TimedNote *notes, int noteCount, int &next)
     {
@@ -556,7 +571,8 @@ private:
     {
         _recomputePerVoiceGrainBudget();
         const bool coded = m_coded && m_coded->working();
-        if (m_drumLevel.restsAt(1.0f)) {
+        const bool bus = m_drumBus && !m_drumBus->resting();
+        if (!bus && m_drumLevel.restsAt(1.0f)) {
             _renderVoicesOf([](const Voice &) { return true; }, mix, n);
             if (coded) m_coded->addTo(mix, n);
             return;
@@ -567,7 +583,14 @@ private:
             float drums[kDrumSpan] = {};
             _renderVoicesOf([](const Voice &vo) { return !vo.isChrom; }, drums, span);
             if (coded) m_coded->addTo(drums, span);
-            for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
+            if (bus) {
+                float level[kDrumSpan];
+                for (int i = 0; i < span; i++) level[i] = m_drumLevel.next();
+                m_drumBus->process(drums, level, span);
+                for (int i = 0; i < span; i++) mix[done + i] += drums[i];
+            } else {
+                for (int i = 0; i < span; i++) mix[done + i] += drums[i] * m_drumLevel.next();
+            }
         }
     }
 
@@ -588,7 +611,8 @@ private:
                 continue;
             }
 
-            _renderOneShotVoice(vo, mix, n);
+            if (m_drumRatio == 1.0 && m_drumFall == 1.0f && vo.fall == 1.0f) _renderOneShotVoice(vo, mix, n);
+            else _renderShapedOneShot(vo, mix, n);
         }
     }
 
@@ -705,6 +729,7 @@ private:
         float   lpState;
         float   filterAlpha;
         float   filterAlphaLevel;
+        float  fall;
     };
 
     struct Grain {
@@ -882,6 +907,28 @@ private:
             vo.pos += vo.rate;
             if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
             i++;
+        }
+    }
+
+    __attribute__((noinline)) void _renderShapedOneShot(Voice &vo, float *mix, int n)
+    {
+        SourceReader reader(vo.M, vo.len);
+        const double rate = vo.rate * m_drumRatio;
+        const bool unitRate = rate == 1.0;
+        for (int i = 0; i < n; i++) {
+            if (vo.pos >= (double)(vo.len - 1)) { vo.target = 0.0f; }
+
+            const float sm = unitRate ? reader.linear(vo.pos) : reader.cubic(vo.pos);
+
+            if (vo.gain < vo.target)      { vo.gain += vo.attackStep;  if (vo.gain > vo.target) vo.gain = vo.target; }
+            else if (vo.gain > vo.target) { vo.gain -= vo.releaseStep; if (vo.gain < vo.target) vo.gain = vo.target; }
+
+            vo.fall *= m_drumFall;
+            mix[i] += sm * (vo.gain * vo.fall * kFullScalePerInt);
+            if (vo.fall < kDrumFallDone) { vo.active = false; return; }
+
+            vo.pos += rate;
+            if (vo.gain <= 0.0f && vo.target == 0.0f) { vo.active = false; return; }
         }
     }
 
@@ -1511,6 +1558,7 @@ private:
         vo.active = true; vo.M = M; vo.bank = m_live.load(std::memory_order_relaxed); vo.len = len;
         vo.pos = 0.0; vo.rate = rate; vo.sustain = sustain; vo.pedalHeld = false; vo.note = note;
         vo.drumKey = drumKey;
+        vo.fall = 1.0f;
         vo.gain = isChrom ? 0.0f : velGain; vo.target = velGain; vo.age = ++m_ageCtr;
         vo.isChrom = isChrom;
         vo.granular = false;
@@ -2029,6 +2077,11 @@ private:
     RelaxedCell<float> m_grainFreeze{0.0f};
     int      m_grainLiveWrite = 0;
     short    m_grainLiveRing[kGrainLiveRingLen] = {0};
+    DrumBus *m_drumBus = nullptr;
+    int m_drumSemitones = 0;
+    float m_drumDecay = 0.0f;
+    double m_drumRatio = 1.0;
+    float m_drumFall = 1.0f;
 };
 
 }

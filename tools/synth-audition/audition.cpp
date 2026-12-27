@@ -4,6 +4,7 @@
 #include "dsp/sample_pool.h"
 #include "dsp/source_cut.h"
 #include "dsp/surge_synth.h"
+#include "control/sound_shelf.h"
 #include "dsp/synth_sounds.h"
 
 #include <cmath>
@@ -179,24 +180,35 @@ struct Recording {
     }
 };
 
-Phrase phraseFor(const aloop::SurgeSynth& synth, int& sixteenths) {
+std::string kindOf(const aloop::SurgeSynth& synth) {
+    static const char* const kinds[aloop::kShelfKinds] = { "BASS", "LEAD", "STAB", "PAD" };
+    const int index = synth.sound();
+    if (index < aloop::synthpatch::kCanonicalSoundCount) return kinds[index % aloop::kSoundsInAFamily / aloop::kShelfPlacesInAKind];
     const std::string family = synth.familyName();
+    if (family == "BASS" || family == "SQUELCH") return "BASS";
+    if (family == "LEADS" || family == "MODAL") return "LEAD";
+    if (family == "STABS" || family == "PERC") return "STAB";
+    return "PAD";
+}
+
+Phrase phraseFor(const aloop::SurgeSynth& synth, int& sixteenths) {
+    const std::string kind = kindOf(synth);
     const bool low = synth.patchDial(Octave) < 0.4f;
     const int up = synth.patchDial(Octave) > 0.6f ? -12 : 0;
     const bool chordByItself = zoneOf(synth.patchDial(Engine), kEngines) == start::Chord;
     sixteenths = 2 * kBar;
     Phrase p;
-    if (family == "BASS") {
+    if (kind == "BASS") {
         const int root = low ? 45 : 33;
         const int line[8] = { 0, 0, 12, 0, 0, 3, 0, -2 };
         for (int s = 0; s < 2 * kBar; s++)
             if (s % 4 != 0) p.push_back({ s, 1, { root + line[(s / 2) % 8] }, s % 4 == 2 ? 115 : 85 });
-    } else if (family == "LEAD") {
+    } else if (kind == "LEAD") {
         const int line[] = { 69, 72, 76, 74, 72, 67, 69 };
         const int at[] = { 0, 3, 6, 10, 14, 19, 22 };
         const int length[] = { 3, 3, 4, 4, 5, 3, 8 };
         for (int k = 0; k < 7; k++) p.push_back({ at[k], length[k], { line[k] + up }, k % 2 ? 90 : 110 });
-    } else if (family == "STAB") {
+    } else if (kind == "STAB") {
         for (const int s : { 2, 10, 13, 18, 26 }) p.push_back({ s, 1, chordByItself ? std::vector<int>{ s < 16 ? 57 : 55 } : s < 16 ? std::vector<int>{ 57, 60, 64 } : std::vector<int>{ 55, 58, 62 }, s % 8 == 2 ? 112 : 88 });
     } else {
         sixteenths = 4 * kBar;
@@ -214,10 +226,10 @@ Audio oneSound(Instrument& instrument, const Drums& drums, const std::function<v
     int sixteenths = 0;
     const Phrase phrase = phraseFor(instrument.synth, sixteenths);
     const int whole = sixteenths * repeats;
-    const std::string family = instrument.synth.familyName();
-    Audio out = instrument.play(phrase, sixteenths, whole, family == "PAD" ? kBar : 6, turn);
+    const bool pad = kindOf(instrument.synth) == "PAD";
+    Audio out = instrument.play(phrase, sixteenths, whole, pad ? kBar : 6, turn);
     for (float& v : out) v *= 0.8f;
-    if (family != "PAD") {
+    if (!pad) {
         Audio beat(out.size());
         drums.play(beat, whole, 0.4f);
         overlay(out, beat, 1.0f);
@@ -421,14 +433,14 @@ int main(int argc, char** argv) {
     auto instrument = std::make_unique<Instrument>();
     std::vector<Recording> all;
 
-    for (const char* family : { "BASS", "LEAD", "STAB", "PAD" }) {
+    for (const std::string kind : { "BASS", "LEAD", "STAB", "PAD" }) {
         Recording r;
-        r.file = std::string("sounds-") + family;
-        r.title = std::string("Start sounds: ") + family;
+        r.file = "sounds-" + kind;
+        r.title = "Start sounds: " + kind;
         r.about = "Each sound as it comes, dials untouched.";
         for (int k = 0; k < aloop::SurgeSynth::soundCount(); k++) {
             instrument->synth.recallSound(k);
-            if (std::string(instrument->synth.familyName()) != family) continue;
+            if (kindOf(instrument->synth) != kind) continue;
             const std::string name = instrument->synth.soundName();
             r.add(name, oneSound(*instrument, drums, [](double) {}, 1));
         }
@@ -439,21 +451,21 @@ int main(int argc, char** argv) {
     struct Group { const char* file; const char* title; std::vector<Turned> turned; };
     const std::vector<Group> groups = {
         { "patch-sound", "Patching: the sound", {
-            { "WIDTH", "START", Width, 0.0f, 1.0f, {}, -1, 0 }, { "BITE", "PSY SYNC", Bite, 0.0f, 1.0f, {}, -1, 0 },
-            { "SUB", "ACID", SubNoise, 0.5f, 0.0f, {}, -1, 0 }, { "NOISE", "MINOR", SubNoise, 0.5f, 1.0f, {}, -1, 0 },
-            { "INTERVAL", "START", Interval, 0.5f, 1.0f, {}, -1, 0 }, { "SHAPE", "FM BASS", Shape, 0.0f, 1.0f, {}, -1, 0 },
-            { "ENGINE", "START", Engine, 0.0f, 0.68f, {}, -1, 0 } } },
+            { "WIDTH", "UNISON LED", Width, 0.0f, 1.0f, {}, -1, 0 }, { "BITE", "SYNC LEAD", Bite, 0.0f, 1.0f, {}, -1, 0 },
+            { "SUB", "ACID PLUCK", SubNoise, 0.5f, 0.0f, {}, -1, 0 }, { "NOISE", "DARK CHORD", SubNoise, 0.5f, 1.0f, {}, -1, 0 },
+            { "INTERVAL", "UNISON LED", Interval, 0.5f, 1.0f, {}, -1, 0 }, { "SHAPE", "ROUND", Shape, 0.0f, 1.0f, {}, -1, 0 },
+            { "ENGINE", "SLIDE LEAD", Engine, 0.0f, 0.68f, {}, -1, 0 } } },
         { "patch-movement", "Patching: movement", {
-            { "MOTION", "REESE", Motion, 0.0f, 1.0f, {}, -1, 0 }, { "SPEED", "WOBBLE", MotionSpeed, 0.35f, 0.95f, {}, -1, 0 },
+            { "MOTION", "PSY BASS", Motion, 0.0f, 1.0f, {}, -1, 0 }, { "SPEED", "TWO FLOORS", MotionSpeed, 0.35f, 0.95f, {}, -1, 0 },
             { "MOTION to pitch", "SIREN", Motion, 0.0f, 0.8f, { ToPitch }, -1, 0 }, { "GLIDE", "HOLLOW", Glide, 0.5f, 0.85f, {}, -1, 0 },
-            { "PITCH ENVELOPE", "ZAP", PitchEnvelope, 0.5f, 1.0f, {}, -1, 0 } } },
+            { "PITCH ENVELOPE", "CHIRP", PitchEnvelope, 0.5f, 1.0f, {}, -1, 0 } } },
         { "patch-filter", "Patching: filter and length", {
-            { "CUTOFF", "ACID", Cutoff, 0.15f, 0.8f, {}, -1, 0 }, { "RESONANCE", "SQUELCH", Resonance, 0.0f, 1.0f, {}, -1, 0 },
-            { "FILTER", "DUB CHORD", FilterType, 0.0f, 1.0f, {}, -1, 0 }, { "ENVELOPE", "ROLLER", Envelope, 0.5f, 1.0f, {}, -1, 0 },
-            { "DRIVE", "ROLLER", Drive, 0.0f, 1.0f, {}, -1, 0 }, { "LENGTH", "PLUCK", Length, 0.0f, 1.0f, {}, -1, 0 } } },
+            { "CUTOFF", "ACID PLUCK", Cutoff, 0.15f, 0.8f, {}, -1, 0 }, { "RESONANCE", "ACID GLTCH", Resonance, 0.0f, 1.0f, {}, -1, 0 },
+            { "FILTER", "DARK CHORD", FilterType, 0.0f, 1.0f, {}, -1, 0 }, { "ENVELOPE", "SH101 BASS", Envelope, 0.5f, 1.0f, {}, -1, 0 },
+            { "DRIVE", "SH101 BASS", Drive, 0.0f, 1.0f, {}, -1, 0 }, { "LENGTH", "PLUCK", Length, 0.0f, 1.0f, {}, -1, 0 } } },
         { "patch-space", "Patching: reverb and delay", {
-            { "REVERB", "PLUCK", Reverb, 0.0f, 1.0f, {}, -1, 0 }, { "DELAY", "ZAP", Delay, 0.0f, 1.0f, {}, -1, 0 },
-            { "DELAY TIME", "MINOR", DelayTime, 0.1f, 0.95f, {}, Delay, 0.6f } } },
+            { "REVERB", "PLUCK", Reverb, 0.0f, 1.0f, {}, -1, 0 }, { "DELAY", "CHIRP", Delay, 0.0f, 1.0f, {}, -1, 0 },
+            { "DELAY TIME", "DARK CHORD", DelayTime, 0.1f, 0.95f, {}, Delay, 0.6f } } },
     };
     for (const Group& g : groups) {
         Recording r;
@@ -466,8 +478,8 @@ int main(int argc, char** argv) {
 
     Audio bed((size_t)(8.0 * kBeat));
     drums.play(bed, 2 * kBar, 0.4f);
-    overlay(bed, loopOf(*instrument, "ROLLER"), 0.6f);
-    Audio live = loopOf(*instrument, "MINOR");
+    overlay(bed, loopOf(*instrument, "SH101 BASS"), 0.6f);
+    Audio live = loopOf(*instrument, "DARK CHORD");
     for (float& v : live) v *= 0.7f;
 
     Recording whole;
@@ -490,7 +502,7 @@ int main(int argc, char** argv) {
     moments.about = "Cut: held for a beat, then for half a bar; the echo rings on alone and everything comes back in time.";
     addHeld(moments, bed, live, { "CUT", 2.75, 4, [](Dials& d, double u) { d.cut = u < 0.2 || u >= 0.6 ? 1.0f : 0.0f; },
                                  [](Dials& d) { d.space.delay = 0.6f; d.space.time = (float)(0.75 * kBeat / kRate); } });
-    Audio beat((size_t)(4.0 * kBeat)), bass = loopOf(*instrument, "ROLLER");
+    Audio beat((size_t)(4.0 * kBeat)), bass = loopOf(*instrument, "SH101 BASS");
     drums.play(beat, kBar, 0.4f);
     for (float& v : bass) v *= 0.6f;
     addFromTheTop(moments, beat, bass, live);
