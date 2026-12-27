@@ -363,6 +363,8 @@ static int apc_is_off(void) {
     return access(path, F_OK) == 0;
 }
 
+static _Atomic int apc_handle_dead;
+
 static void drop_apc_bytes(void) {
     uint8_t gone[256];
     while (apc.fds[0] >= 0 && read(apc.fds[0], gone, sizeof gone) > 0) {}
@@ -430,7 +432,11 @@ static int open_apc_input(void) {
 }
 
 void shim_player_midi(const uint8_t *bytes, size_t n) {
-    if (apc_is_off()) return;
+    if (apc_is_off()) {
+        static const uint8_t wake = 0xFE;
+        if (!atomic_exchange(&apc_handle_dead, 1) && open_apc_input() == 0 && write(apc.fds[1], &wake, 1) != 1) record('d', now_ns(), 1);
+        return;
+    }
     if (open_apc_input() != 0 || write(apc.fds[1], bytes, n) != (ssize_t)n) record('d', now_ns(), (long)n);
 }
 
@@ -443,6 +449,7 @@ int snd_rawmidi_open(snd_rawmidi_t **in, snd_rawmidi_t **out, const char *name, 
         if (apc_is_off()) return -ENODEV;
         const int failed = open_apc_input();
         if (failed) return failed;
+        if (atomic_exchange(&apc_handle_dead, 0)) drop_apc_bytes();
         if (in) *in = &apc;
         if (out) *out = &apc;
         return 0;
@@ -588,7 +595,7 @@ static int steady_input(void) {
 }
 
 ssize_t snd_rawmidi_read(snd_rawmidi_t *m, void *data, size_t n) {
-    if (m == &apc && apc_is_off()) {
+    if (m == &apc && (apc_is_off() || atomic_load(&apc_handle_dead))) {
         drop_apc_bytes();
         return -ENODEV;
     }
