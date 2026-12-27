@@ -20,6 +20,7 @@ using namespace aloop;
 namespace {
 AudioThread::Telemetry g_seen;
 int failures = 0;
+bool g_weOwnTheTempo = false;
 void check(bool ok, const std::string& what) {
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
     if (!ok) failures++;
@@ -34,8 +35,10 @@ AudioThread::Telemetry AudioThread::snapshotTelemetryWithoutBeatMark() const { r
 Sampler* AudioThread::sampler() const { return nullptr; }
 SurgeSynth* AudioThread::synth() const { return nullptr; }
 Lv2Host* AudioThread::homeFx() const { return nullptr; }
-void LinkBridge::imposeTempo(double) {}
-void LinkBridge::resetTempoAuthority() {}
+LinkBridge::LinkBridge() {}
+LinkBridge::~LinkBridge() {}
+void LinkBridge::imposeTempo(double) { g_weOwnTheTempo = true; }
+void LinkBridge::resetTempoAuthority() { g_weOwnTheTempo = false; }
 void LinkBridge::setLocalTransportPlaying(bool) {}
 LinkBridge::BeatNow LinkBridge::beatNow() const { return {}; }
 LinkSnapshot LinkBridge::audioRead() const { return {}; }
@@ -79,6 +82,7 @@ struct Box {
     KeptLoops kept;
     std::unique_ptr<LooperDesk> desk = std::make_unique<LooperDesk>(&samplePool(), 48000, kept);
     AudioThread audio;
+    LinkBridge link;
     ZoneUI ui;
     std::vector<float> in = std::vector<float>(kN), sum = std::vector<float>(kN);
     std::vector<double> phase = std::vector<double>(kN);
@@ -112,7 +116,7 @@ struct Box {
     template <typename Each>
     void step(Each each) {
         if (block++ % kPollEveryBlocks == 0)
-            grid->pollHolds(ms(), GridTelemetry{ g_seen.looperWriteIdx, g_seen.looperStateFlags, g_seen.looperWrapLen, 0.0f }, *params, nullptr, &audio);
+            grid->pollHolds(ms(), GridTelemetry{ g_seen.looperWriteIdx, g_seen.looperStateFlags, g_seen.looperWrapLen, 0.0f }, *params, &link, &audio);
         for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
             for (const char* f : { "rec", "finishreq", "finishtarget", "erase" }) *zone(lp, f) = 0.0f;
             *zone(lp, "play") = param(lp, "play");
@@ -147,15 +151,15 @@ struct Box {
     }
     void run(double seconds) { for (const long end = t + (long)(seconds * kSecond); t < end;) step([](long, float) {}); }
     void press(int note) {
-        grid->onPadPress(note, ms(), *params, nullptr, &audio);
+        grid->onPadPress(note, ms(), *params, &link, &audio);
         run(0.04);
-        grid->onPadRelease(note, ms(), *params, nullptr, &audio);
+        grid->onPadRelease(note, ms(), *params, &link, &audio);
     }
     void loopPad(int lp) { press(kFirstLoopPad + lp); }
     void holdToErase(int lp) {
-        grid->onPadPress(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
+        grid->onPadPress(kFirstLoopPad + lp, ms(), *params, &link, &audio);
         run(kLoopEraseMs / 1000.0 + 0.2);
-        grid->onPadRelease(kFirstLoopPad + lp, ms(), *params, nullptr, &audio);
+        grid->onPadRelease(kFirstLoopPad + lp, ms(), *params, &link, &audio);
         run(0.5);
     }
     bool recording(int lp) const { return engine->takeState(lp) == LoopEngine::TakeState::Recording; }
@@ -212,6 +216,23 @@ void aTakeOverAnErasedOne() {
     check(box.length(0) > before + 4.0 * kSecond && box.worstAgainstWhatWasPlayed(0, 10.0) < 1e-4, "the next first take is kept whole");
 }
 
+void theTempoIsOursUntilTheLastLoopGoes() {
+    Box box;
+    box.loopPad(0);
+    box.run(4.0);
+    box.loopPad(0);
+    box.run(1.0);
+    box.loopPad(1);
+    box.run(4.0);
+    box.loopPad(1);
+    box.run(6.0);
+    check(g_weOwnTheTempo, "a first loop owns the tempo");
+    box.holdToErase(1);
+    check(g_weOwnTheTempo && box.masterLen() > 0.0f, "erasing one of two loops keeps the tempo ours");
+    box.holdToErase(0);
+    check(box.masterLen() == 0.0f && !g_weOwnTheTempo, "erasing the last loop gives the tempo back to the session, so an empty slave follows peers again");
+}
+
 void aLaterTakeNearTheLimit() {
     Box box;
     box.press(kApcQuantModePadNote);
@@ -247,6 +268,7 @@ int main() {
     samplePoolConfigure(128u * 1024u * 1024u);
     aTakeLeftRunning();
     aTakeOverAnErasedOne();
+    theTempoIsOursUntilTheLastLoopGoes();
     aLaterTakeNearTheLimit();
     aTargetBeyondTheBuffer();
     std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);

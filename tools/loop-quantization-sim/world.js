@@ -189,6 +189,8 @@ function createWorld(opts) {
     wasLinkSynced: false,
     linkPhaseErrBeats: 0.0,
     linkSnapHeld: null,
+    bridgeStaleQuantum: 0,
+    legacyImposeQuantum: false,
     lastPublishedPlaying: false,
     weStartedTransport: false,
     lastLinkPhaseMicroBeats: -1,
@@ -210,11 +212,28 @@ const kResyncCoeffPerSample = 0.0005 * kSimSpeedup;
 const kJoinSnapErrBeats = 0.25;
 
 function refreshLinkSnapshot(w) {
-  w.link.local.foldBeats = w.loopPhaseCapture ? beatsFoldBasis(w) : 0;
+  w.link.local.foldBeats = w.loopPhaseCapture ? (w.bridgeStaleQuantum || beatsFoldBasis(w)) : 0;
   const snap = w.link.local.audioRead((w.t / SIM_SAMPLE_RATE) * 1000);
   snap.captureMicros = (w.t / SIM_SAMPLE_RATE) * 1e6;
   w.linkSnapHeld = snap;
   return snap;
+}
+
+function imposePhase(w, beat, atMs) {
+  const quantum = phaseImposeQuantumBeats(w);
+  if (!w.legacyImposeQuantum) w.bridgeStaleQuantum = 0;
+  requestPhaseImpose(w.link.session, beat, atMs, quantum, w.link.local);
+}
+
+function wakeControlForImpose(w) {
+  const pending = w.link.session.pendingPhaseImpose;
+  if (!pending || pending.owner !== w.link.local) return;
+  applyPendingPhaseImpose(w.link.session);
+  if (w.resnapAfterRebase && w.seenRebaseSeq !== w.link.session.rebaseSeq) {
+    w.seenRebaseSeq = w.link.session.rebaseSeq;
+    w.creationSnapPending = true;
+  }
+  refreshLinkSnapshot(w);
 }
 
 function beatsFoldBasis(w) {
@@ -237,7 +256,8 @@ function linkTargetSamplesAt(w, nowMicros) {
   if (!(beats >= 1.0)) return null;
   const oneBeat = w.masterLenSamples / beats;
   let loopBeatPos;
-  if (s.loopQuantumBeats > 0 && Math.abs(s.loopQuantumBeats - beats) < 1e-3) {
+  if (s.loopQuantumBeats > 0 && !w.legacyImposeQuantum && Math.abs(s.loopQuantumBeats - beats) >= 1e-3) return null;
+  if (s.loopQuantumBeats > 0) {
     const beatsAbs = s.loopPhaseMicroBeats / 1e6 + (elapsed / 1e6) * (s.bpm / 60.0);
     loopBeatPos = ((beatsAbs % beats) + beats) % beats;
   } else if (w.absolutePhaseFold === true) {
@@ -342,6 +362,7 @@ function applyRecPlayCycle(w, looper) {
         const beatSamples = (60.0 / solvedBpm) * SIM_SAMPLE_RATE;
         w.masterLenSamples = Math.max(1, Math.min(Math.round(solvedBeats * beatSamples), SIM_LONGEST_LOOP));
       }
+      w.bridgeStaleQuantum = LINK_QUANTUM;
       if (w.deferBeatsWrite) {
         w.pendingBeats = { bpm: solvedBpm, beats: solvedBeats, atT: w.t + 1 };
       } else {
@@ -579,12 +600,14 @@ function pollHoldsTick(w) {
 }
 
 function stepOneSample(w) {
+  wakeControlForImpose(w);
   if (w.pendingBeats && w.t >= w.pendingBeats.atT) {
     w.recordedBpm = w.pendingBeats.bpm;
     w.recordedBeats = w.pendingBeats.beats;
     w.pendingBeats = null;
   }
   if (w.t % kControlTickSamples === 0) {
+    w.bridgeStaleQuantum = 0;
     applyPendingPhaseImpose(w.link.session);
     if (w.resnapAfterRebase && w.seenRebaseSeq !== w.link.session.rebaseSeq) {
       w.seenRebaseSeq = w.link.session.rebaseSeq;
@@ -614,7 +637,7 @@ function stepOneSample(w) {
   w.prevMasterLen = masterLen;
   if (masterJustCreated && !w.adoptedPeerOrigin) {
     const loopMs = (masterLen / SIM_SAMPLE_RATE) * 1000;
-    requestPhaseImpose(w.link.session, 0.0, w.masterArmMs - loopMs, phaseImposeQuantumBeats(w), w.link.local);
+    imposePhase(w, 0.0, w.masterArmMs - loopMs);
     w.awaitingImposeRebase = true;
     w.imposeRebaseSeqAtRequest = (s && s.rebaseSeq) || 0;
     if (w.link.local.connected) w.link.session.publishedOriginSeq = publishedSeq + 1;
@@ -637,6 +660,7 @@ function stepOneSample(w) {
       const fresh = target !== null && s.beatPhaseMicroBeats !== w.lastLinkPhaseMicroBeats;
       if (fresh) w.lastLinkPhaseMicroBeats = s.beatPhaseMicroBeats;
 
+      if (masterJustCreated) w.wasLinkSynced = true;
       const linkJoined = linkDriving && !w.wasLinkSynced;
       let joinErrBeats = 0.0;
       if (linkJoined && target !== null) {
@@ -647,11 +671,12 @@ function stepOneSample(w) {
         joinErrBeats = Math.abs(delta) / (masterLen / Math.max(1.0, w.recordedBeats));
         if (!masterJustCreated && w.joinSnapEnabled && joinErrBeats > kJoinSnapErrBeats) {
           const beatNow = w.masterPhaseSamples / (masterLen / Math.max(1.0, w.recordedBeats));
-          requestPhaseImpose(w.link.session, beatNow, (w.t / SIM_SAMPLE_RATE) * 1000, phaseImposeQuantumBeats(w), w.link.local);
+          imposePhase(w, beatNow, (w.t / SIM_SAMPLE_RATE) * 1000);
         }
       }
 
       const adoptSnap = masterJustCreated && w.adoptedPeerOrigin;
+      if (adoptSnap && target === null) w.creationSnapPending = true;
       const snapNow = w.phaseLockEnabled && target !== null
           && (!masterJustCreated || adoptSnap) && (!anyAudible || w.creationSnapPending || adoptSnap);
       if (snapNow) {

@@ -2959,3 +2959,9 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 **What it does not say.** A smaller distance is no pass. Nobody has heard the fitted sounds on the MC-420; the A/B clips of a `patch-fit` run are for that.
 
 **Evidence.** Run 51771460609, twelve minutes a sound: 43 of 64 passed the bar. TICK and BLOB were left out because LEVEL could not bring their fits to -16 dBFS. The other 41 went from a median 8.5 dB to 5.3 dB on unseen notes. All 64 stand within 0.5 dB of -16 dBFS; `test/synth-patch` and `test/shelf-bank` pass.
+
+## The loop quantum is published with the phase impose, 2026-12-27 (rows defect-rb3-link-target-fold-origin-drift, first-loop-master-timing)
+
+- Decision: `requestPhaseImpose` publishes its quantum as the loop quantum at once, and the audio thread uses the Link target only from a snapshot whose loop quantum equals the recorded beats. Erasing the last loop one by one releases tempo authority, as clear-all does.
+- Why: the impose is applied by the wake fd, but the loop quantum reached the bridge only on the next 200 ms tick, so the first snapshot after an impose still read the 16-beat quantum. Link fixes a phase only modulo the quantum, so a 3-, 5-, 12-, 17- or 24-beat loop read up to 8 beats off and the audio thread resnapped onto it. The erase path left the device claiming a tempo it had no loop for, so it did not follow peers again.
+- Witness: `test/link-bridge/loop-quantum.cpp` (real Link: before, up to 8 beats off; after, 0.05 samples at 48 kHz), `tools/loop-quantization-sim/impose-quantum-first-take.js` (`--legacy` fails 4 beats off), `test/long-take` (tempo authority). Hardware witness with a live peer: not run.
