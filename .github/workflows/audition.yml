@@ -2,131 +2,40 @@ name: audition
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['ci-test/**']
-    paths: ['tools/synth-audition/**', 'tools/patch-bench/**', 'src/dsp/synth_sounds.h', '.github/workflows/audition.yml']
 
 permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: audition-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   record:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    env:
-      CCACHE_MAXSIZE: 2G
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - uses: ./.github/actions/ci-image
         with:
           flavor: alpine
-
-      - name: Content keys
-        id: keys
-        run: node tools/ci/plan.cjs keys >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v4
-        id: surge
-        with:
-          path: .deps/surge
-          key: surge-src-${{ steps.keys.outputs.surge_source }}
-
-      - name: Fetch the Surge sources
-        if: steps.surge.outputs.cache-hit != 'true'
-        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
-
-      - uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-audition-${{ github.sha }}
-          restore-keys: ccache-audition-
-
-      - name: Build and play
-        timeout-minutes: 80
-        run: |
-          mkdir -p build out/audition
-          : > build/loop_pre.cpp
-          : > build/loop_post.cpp
-          tools/ci-image/run.sh '
-            cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-            cmake --build build --target synth_audition -j"$(nproc)"
-            timeout 900 build/synth_audition assets/factory-kits/edm out/audition
-          ' > build/audition.log 2>&1 || { tail -60 build/audition.log; exit 1; }
-          grep -E "^(ok|FAIL)|synth-audition:" build/audition.log | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Compress
-        run: |
-          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
-          for wav in out/audition/*.wav; do
-            ffmpeg -v error -y -i "$wav" -c:a libmp3lame -b:a 80k "${wav%.wav}.mp3"
-            rm "$wav"
-          done
-          ls -l out/audition
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: audition
-          path: out/audition/
-          if-no-files-found: error
-          retention-days: 14
-
-  patch-bench:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      CCACHE_MAXSIZE: 2G
-    steps:
       - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/ci-image
         with:
-          flavor: alpine
-
-      - name: Content keys
-        id: keys
-        run: node tools/ci/plan.cjs keys >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v4
-        id: surge
-        with:
-          path: .deps/surge
-          key: surge-src-${{ steps.keys.outputs.surge_source }}
-
-      - name: Fetch the Surge sources
-        if: steps.surge.outputs.cache-hit != 'true'
-        run: tools/ci-image/run.sh 'sh tools/surge/fetch-surge.sh .deps/surge'
-
-      - uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: ccache-patch-bench-${{ github.sha }}
-          restore-keys: ccache-patch-bench-
-
-      - name: Build and play the example
-        timeout-minutes: 80
-        run: |
-          set -o pipefail
-          mkdir -p build out/patch-bench/example
-          : > build/loop_pre.cpp
-          : > build/loop_post.cpp
+          repository: AnEntrypoint/SMK-420
+          ref: 0cbf00620a3949e1b6378b7115d1486011099af4
+          path: drum-code
+          sparse-checkout: instrument/sound
+      - run: |
+          sed -i 's/^#define SND_RATE 44100.0f/#define SND_RATE 48000.0f/' drum-code/instrument/sound/fast.h
           tools/ci-image/run.sh '
-            cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-static
-            cmake --build build --target patch_bench -j"$(nproc)"
-          ' > build/patch-bench.log 2>&1 || { tail -60 build/patch-bench.log; exit 1; }
-          strip -o out/patch-bench/patch_bench build/patch_bench
-          cp tools/patch-bench/example.txt out/patch-bench/
-          out/patch-bench/patch_bench --dials > out/patch-bench/dials.txt
-          out/patch-bench/patch_bench tools/patch-bench/example.txt out/patch-bench/example | tee -a "$GITHUB_STEP_SUMMARY"
-
+            set -e
+            for tune in "" "-mtune=cortex-a53"; do
+              gcc -std=gnu11 -O3 -fno-math-errno -fno-trapping-math $tune -I drum-code/instrument/sound tools/drum-cost/count.c -o count -lm
+              valgrind --tool=callgrind --collect-atstart=no --combine-dumps=yes --callgrind-out-file=cg.out ./count 2> cg.log
+              grep bytes cg.log; echo "flags -O3 $tune"; python3 tools/drum-cost/table.py cg.out
+            done | tee table.txt
+            size count | tee -a table.txt
+            for k in 6 7 8 9; do ./count $k tools/by-ear/triplets-bar.txt code-bar-$k.wav x; done'
       - uses: actions/upload-artifact@v4
         with:
-          name: patch-bench-x86-64
-          path: out/patch-bench/
-          if-no-files-found: error
-          retention-days: 90
+          name: table
+          path: |
+            table.txt
+            code-bar-*.wav
