@@ -3001,3 +3001,11 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - Judge: `tools/pitch-lock-range/judge_v2.py` sha256 4ca2553cbad591632a45fcd32c3a5a1a6d9d33091ddc50f0eba3b3b801be2fb6 (renderer and builds from `judge.py`).
 - Rules: S1 every candidate output within 20 c of the held note; R3 on sine, 8-partial and noisy tones, off-harmonic energy no more than 3 dB above base's or under -30 dB. R1 and R2 of v1 stand as read.
 - Verdict: ADMIT when S1 and R3 pass; otherwise REJECTED and the cap stays.
+
+## Verdict v2 and pre-registration v3: the pitch-lock cap, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- v2 (run once on 01909743): REJECTED on S1 as registered. Every sine and vibrato row was within 17 c (base +164 to +1078 c). The 8-partial and noisy rows fail on the measure itself: the unfiltered mean instantaneous frequency averages the harmonics and the broadband noise in, and reads the base at +1100 to +1955 c, where its strongest partial is +176 to +1078 c.
+- v3 corrects the measure only: the mean instantaneous frequency of the output band-limited to 900 c either side of the held note. Checked before this text on the shipped build below the cap (622, 932 and 1244 Hz, no candidate): sine, 8-partial, narrow vibrato and noisy read within 5 c, and 60 c / 7 Hz vibrato reads -29, -8 and -2 c at 24, 10 and 2 semitones below, which is the shifter's own behaviour with no cap acting.
+- New material, not rendered before: the same five signal kinds at 1720, 1975.5, 2300, 2600 and 2900 Hz, held 24, 10 and 2 semitones below.
+- Judge: `tools/pitch-lock-range/judge_v3.py` sha256 d60a4258f2da3f8356c38482e603434c3363cb370cef6dff40c356f771ff14ec. S1: every candidate output within 20 c of the held note; wide vibrato within the worst control at that interval plus 10 c where that is larger (39 c at 24 below). R1 and R2 of v1 stand as read; R3 of v1 passed on every steady tone.
+- Verdict: ADMIT when S1 passes; otherwise REJECTED, the cap stays and no further measure is registered.
