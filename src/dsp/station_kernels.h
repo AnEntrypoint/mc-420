@@ -49,8 +49,15 @@ public:
         __atomic_load(&m_value[k], &value, __ATOMIC_RELAXED);
         return value;
     }
+    template <typename... K>
+    [[gnu::always_inline]] bool allZero(K... k) const {
+        return (std::uint32_t)((__atomic_load_n(&bits(k), __ATOMIC_RELAXED) | ...) << 1) == 0;
+    }
 
 private:
+    typedef std::uint32_t __attribute__((may_alias)) Bits;
+    [[gnu::always_inline]] const Bits& bits(int k) const { return *reinterpret_cast<const Bits*>(&m_value[k]); }
+
     const StationControl (&m_controls)[Count];
     float m_value[Count];
 };
