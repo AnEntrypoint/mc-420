@@ -261,9 +261,6 @@ def surge_engines(out, bench, clock):
     if len(segments) < len(SURGE_STAGES):
         for path in surge_parts(base)[:4] + [base] * os.path.exists(base):
             print('budget: %s: %d renders' % (os.path.basename(path), call_count(path, r'SurgeSynth::render\(')), file=sys.stderr)
-            with open(path) as f:
-                called = sorted({line.strip()[:120] for line in f if line.startswith(('cfn=', 'fn=')) and re.search(r'chooseEngine|SurgeSynth::(set|render|recall)|main', line)})
-            print('budget: %s: %s' % (os.path.basename(path), '; '.join(called[:24])), file=sys.stderr)
         print('budget: %d dumps, the bench ended with %s' % (len(surge_parts(base)), process.returncode), file=sys.stderr)
         with open(os.path.join(out, 'callgrind', 'surge.vg')) as log:
             print(''.join(log.readlines()[-60:]), file=sys.stderr)
