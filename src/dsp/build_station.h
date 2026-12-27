@@ -182,7 +182,11 @@ public:
         m_pole = blockRampPole(sampleRate, blockSize, 0.005f);
         m_loudnessPole = blockRampPole(sampleRate, blockSize, 0.15f);
         m_shelfPole = 1.0f - std::exp(-6.2831853f * 900.0f / (float)sampleRate);
+        m_amount.follow(0.0f, 0.0f);
+        m_tone.follow(0.0f, 0.0f);
     }
+
+    bool silent() const { return m_amount.silent(); }
 
     void process(float drive, float tone, float* x, int n) {
         m_amount.follow(clamp01(drive), m_pole);
@@ -370,6 +374,7 @@ public:
         const int block = std::min(kStationSpan, blockSize > 0 ? blockSize : kStationSpan);
         m_pole = blockRampPole(sampleRate, block, 0.005f);
         m_drive.init(sampleRate, block);
+        for (BlockRamp* ramp : { &m_noise, &m_gate, &m_pump, &m_send }) ramp->follow(0.0f, 0.0f);
         m_roll.init(sampleRate, block);
         m_reverb.init(sampleRate);
     }
@@ -409,8 +414,8 @@ private:
         gate(sliceBeats, bar01 * 4.0, barStep01 * 4.0, x, n);
         pump(bar01 * 4.0, barStep01 * 4.0, x, n);
         wash(x, n);
-        m_settled = atRest() && m_roll.idle() && m_noise.silent() && m_gate.silent() && m_pump.silent()
-                 && m_send.silent() && !m_reverb.ringing();
+        m_settled = atRest() && m_roll.idle() && m_drive.silent() && m_noise.silent() && m_gate.silent()
+                 && m_pump.silent() && m_send.silent() && !m_reverb.ringing();
     }
 
     void addNoise(float* x, int n) {
