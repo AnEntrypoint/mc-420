@@ -56,7 +56,7 @@ public:
     };
     ControlHandle resolveControl(const std::string& symbol) const;
     static void setControlFast(const ControlHandle& h, float value) {
-        for (float* cell : h.cells) *cell = value;
+        for (float* cell : h.cells) __atomic_store(cell, &value, __ATOMIC_RELAXED);
     }
 
 
