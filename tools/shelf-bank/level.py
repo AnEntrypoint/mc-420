@@ -21,7 +21,7 @@ def main(checkout, build, turns):
         subprocess.run([sys.executable, str(REPO / 'tools' / 'shelf-bank' / 'build.py'), checkout, str(bank)], check=True)
         subprocess.run(['cmake', '--build', build, '--target', 'synth_patch_sound'], check=True, stdout=subprocess.DEVNULL)
         said = subprocess.run([str(pathlib.Path(build) / 'aloop' / 'synth_patch_sound'), 'levels'], capture_output=True, text=True).stdout
-        heard = {int(slot): float(db) for slot, db in re.findall(r'^level (\d+) (-?[\d.]+)$', said, re.M)}
+        heard = {int(slot): float(db) for slot, db in re.findall(r'^level (\d+) (-?[\d.]+)$', said, re.M) if int(slot) in names}
         levels = json.loads(levels_at.read_text())
         furthest = 0.0
         for slot, db in heard.items():
