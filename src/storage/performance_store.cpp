@@ -155,6 +155,79 @@ void addClipToDigest(Sha256& digest, const Sampler::Clip& clip) {
 
 }
 
+static std::string strokesJson(const Strokes& s, const std::string& file) {
+    std::string lengths, strengths, levels;
+    for (int r = 0; r < s.recordings(); r++) lengths += (r ? ", " : "") + std::to_string(s.len[r]);
+    for (int i = 0; i < s.strengths; i++) strengths += (i ? ", " : "") + std::to_string(s.strength[i]);
+    for (int i = 0; i < s.levels; i++) levels += (i ? ", [" : "[") + std::to_string(s.level[i].strength) + ", " + jsonNumber(s.level[i].db) + "]";
+    return ", \"strokes\": {\"file\": \"" + file + "\", \"lengths\": [" + lengths + "], \"strengths\": [" + strengths + "], \"levels\": [" + levels + "]}";
+}
+
+static void addStrokesToDigest(Sha256& digest, const Strokes& s) {
+    const std::string shape = strokesJson(s, "");
+    digest.add(shape.data(), shape.size());
+    int16_t run[1024];
+    const int frames = s.recordedFrames();
+    for (int done = 0; done < frames;) {
+        const int n = std::min(frames - done, (int)(sizeof run / sizeof run[0]));
+        s.track.copyRange(done, n, run);
+        digest.add(run, (size_t)n * sizeof run[0]);
+        done += n;
+    }
+}
+
+static bool strokesFrom(const JsonValue& entry, Strokes& s) {
+    const std::vector<JsonValue>&lengths = entry["lengths"].items, &strengths = entry["strengths"].items, &levels = entry["levels"].items;
+    if (strengths.empty() || lengths.size() > (size_t)Strokes::kMostRecordings || levels.size() > (size_t)Strokes::kMostLevels) return false;
+    s.strengths = (int)strengths.size();
+    s.hits = (int)(lengths.size() / strengths.size());
+    if (!s.shapeFits() || lengths.size() != (size_t)s.recordings()) return false;
+    int at = 0;
+    for (int r = 0; r < s.recordings(); r++) {
+        s.from[r] = at;
+        s.len[r] = (int)numberIn(lengths[(size_t)r], 0.0f, 0.0f, (float)Sampler::DRUM_MAX);
+        at += s.len[r];
+    }
+    for (int i = 0; i < s.strengths; i++) s.strength[i] = (int)numberIn(strengths[(size_t)i], 0.0f, 0.0f, 127.0f);
+    for (const JsonValue& l : levels) {
+        if (l.items.size() != 2) return false;
+        s.level[s.levels++] = StrokeLevel{ (int)numberIn(l.items[0], 0.0f, 0.0f, 127.0f), numberIn(l.items[1], 0.0f, -120.0f, 20.0f) };
+    }
+    return s.settle();
+}
+
+const Strokes* StrokeShelf::read(const std::string& folder, const JsonValue& entry, int sampleRate) {
+    Strokes read;
+    const std::string& file = entry["file"].str;
+    if (!plainFileName(file) || !strokesFrom(entry, read)) return nullptr;
+    const int written = read.recordedFrames();
+    Sampler::Clip whole;
+    whole.track.reserve(&samplePool(), read.recordings() * Sampler::DRUM_MAX);
+    if (!readClip(folder + "/" + file, sampleRate, 1.0f, whole)) return nullptr;
+    const double stretched = (double)whole.len / (double)written;
+    for (int r = 0; r < read.recordings(); r++) {
+        const int end = (int)std::lround((read.from[r] + read.len[r]) * stretched);
+        read.from[r] = (int)std::lround(read.from[r] * stretched);
+        read.len[r] = std::min(end, whole.len) - read.from[r];
+    }
+    read.track.swap(whole.track);
+    Sha256 digest;
+    addStrokesToDigest(digest, read);
+    Strokes& kept = m_kept[digest.hex()];
+    if (kept.levels == 0) {
+        kept.strengths = read.strengths;
+        kept.hits = read.hits;
+        std::copy_n(read.from, Strokes::kMostRecordings, kept.from);
+        std::copy_n(read.len, Strokes::kMostRecordings, kept.len);
+        std::copy_n(read.strength, Strokes::kMostStrengths, kept.strength);
+        std::copy_n(read.level, Strokes::kMostLevels, kept.level);
+        kept.levels = read.levels;
+        kept.track.swap(read.track);
+        kept.settle();
+    }
+    return &kept;
+}
+
 std::string bankDigest(const Sampler::Bank& bank) {
     Sha256 digest;
     addClipToDigest(digest, bank.chrom);

@@ -1587,6 +1587,18 @@ private:
         return _spawnVoice(clip.source(), clip.len, 1.0, false, -1, false, velGain, key);
     }
 
+    void _strikeRecorded(int key, const Clip &clip, int vel)
+    {
+        const Strokes &strokes = *clip.strokes;
+        const int velocity = vel < 1 ? 1 : (vel > 127 ? 127 : vel);
+        const int layer = m_strokeTurns.layer(strokes, velocity);
+        const int recording = layer * strokes.hits + m_strokeTurns.hit(key, strokes);
+        const bool itself = recording == strokes.theClipItself();
+        _quietKey(key);
+        _spawnVoice(itself ? clip.source() : SampleSrc{ nullptr, &strokes.track, strokes.from[recording] },
+                    itself ? clip.len : strokes.len[recording], 1.0, false, -1, false, strokes.gain[layer][velocity], key);
+    }
+
     void _noteOn(int note, int vel)
     {
         float velGain = (float)(vel < 1 ? 1 : (vel > 127 ? 127 : vel)) / 127.0f;
