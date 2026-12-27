@@ -76,7 +76,7 @@ Made general on 2026-12-23: before, each of these was written for the SMK-37 on 
 | Pi 5 kernel, bootloader update, CPU heat limit, Ethernet speed | `usercfg.txt`, ADR-139, ADR-149 | Hardware facts | Name | |
 | Orange Pi: two synth voices, 88 MB pool, slower Wi-Fi scans | `boot_tree_apkovl_opi` | Slow cores, 1 GB or less, a radio that stalls while scanning | Open for the first two | See 4 |
 | A netbooted board leaves `eth0` up | `net-idle.sh` | It carries the root | Rule | By `ip=` on the command line |
-| USB drives need a partition | `usb-automount.sh` | Only `sda1` and the like are mounted | Open | See 5 |
+| A USB drive with or without a partition table | `usb-automount.sh` | The disk is mounted whole when it has no partitions | Rule | Any USB mass storage |
 | Displays | `src/display/display.cpp` | Each speaks its own protocol | Name | Crystalfontz by USB id, Matrix Orbital only when configured |
 
 ## Open, best first
@@ -85,5 +85,4 @@ Made general on 2026-12-23: before, each of these was written for the SMK-37 on 
 2. **Crash records on the Pi.** `CONFIG_PSTORE_RAM` and a reserved memory range, so a new kernel release (ADR-121) and one provoked panic; then `05-pstore.start` goes into every image.
 3. **Bluetooth MIDI wherever there is a radio.** Ask the kernel for a controller instead of the board's name, with a switch that keeps it off on a desktop. The Orange Pi also needs the RTL8723BS Bluetooth driver, its firmware and a device tree node: a kernel release and that board.
 4. **Synth voices and pool by measured size.** Voices from the core type (`cpu_class.h`), the pool from the memory that is there. Needs a load run on each board.
-5. **USB sticks without a partition table.** Mount `sda` itself when it has no partitions. Needs a stick of that kind on a board.
-6. **Record-only capture apart from the KO's other rules.** A setting of its own, so that another groovebox gets it without the KO's ring and clock lead. Needs the owner's wish and such a device.
+5. **Record-only capture apart from the KO's other rules.** A setting of its own, so that another groovebox gets it without the KO's ring and clock lead. Needs the owner's wish and such a device.
