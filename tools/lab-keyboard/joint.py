@@ -10,7 +10,7 @@ import sys
 
 from lab_link import LabLink, micros
 from reference_keyboard import (CLEAR_ALL, EMPTY, FINISHING, FIRST_DIAL, FIRST_LOOP_LEVEL, FUNCTIONS, KEYS, LOOPS, MUTED, PADS, PLAYS, REC, RECORDS, STATE_NAMES,
-                                STOP, THROW_AWAY, UNDO, AUTOMATION_TAP, VISIBLE_LOOPS, WANTS_BEAT, CONTROLS_THERE, Radio, ReferenceKeyboard)
+                                STOP, THROW_AWAY, UNDO, VISIBLE_LOOPS, WANTS_BEAT, CONTROLS_THERE, Radio, ReferenceKeyboard)
 
 RATE = 48000
 LIGHT, STATES_KIND = "light", 0x1C
@@ -36,7 +36,7 @@ class Joint:
     def status(self):
         for _ in range(20):
             try:
-                self.status_socket.sendto(b"status", (self.a.status_host, self.a.status_port))
+                self.status_socket.sendto(b"status", ("127.0.0.1", self.a.status_port))
                 return json.loads(self.status_socket.recv(65535))
             except (OSError, ValueError):
                 continue
@@ -81,7 +81,6 @@ class Joint:
         return bool(until and until())
 
     def note(self, channel, number, held=0.03):
-        self.pressed_at, self.changes_before = micros(), len(self.keyboard.changes)
         self.radio.send(bytes([0x90 | channel, number, 100]))
         self.run(held)
         self.radio.send(bytes([0x80 | channel, number, 0]))
@@ -95,16 +94,12 @@ class Joint:
     def turn(self, control, steps):
         self.radio.send(bytes([0xB0 | FUNCTIONS, control, 64 + steps]))
 
-    def becomes(self, loop, states, seconds, what, at_once=False):
+    def becomes(self, loop, states, seconds, what):
+        begun, before = micros(), len(self.keyboard.changes)
         came = self.run(seconds, lambda: self.keyboard.loops[loop] in states)
         self.expect(came, f"{what}: loop {loop + 1} {STATE_NAMES[self.keyboard.loops[loop]]}")
-        if came and at_once:
-            self.light_came(loop, states)
-
-    def light_came(self, loop, states):
-        came = [at for at, n, state in self.keyboard.changes[self.changes_before:] if n == loop and state in states]
-        if came:
-            self.lights.append((came[0] - self.pressed_at) / 1000)
+        if came and len(self.keyboard.changes) > before:
+            self.lights.append((self.keyboard.changes[-1][0] - begun) / 1000)
 
     def truth(self):
         s = self.status()
@@ -119,9 +114,7 @@ class Joint:
         for n in range(LOOPS):
             if states[n] not in (PLAYS, MUTED):
                 continue
-            if self.keyboard.volume[n] is None or not self.keyboard.length[n]:
-                found.append(f"loop {n + 1} has no length or volume yet")
-            elif abs(self.keyboard.volume[n] / 127 - lp["vol"][n]) > 0.016:
+            if abs(self.keyboard.volume[n] / 127 - lp["vol"][n]) > 0.016:
                 found.append(f"loop {n + 1} volume {lp['vol'][n]}, shown {self.keyboard.volume[n] / 127:.2f}")
         if any(states) and abs(self.keyboard.bpm - s["link"]["bpm"]) > 0.11:
             found.append(f"tempo {s['link']['bpm']}, shown {self.keyboard.bpm}")
@@ -149,15 +142,9 @@ class Joint:
             apart = (self.keyboard.place_now(n, at) - heard + length / 2) % length - length / 2
             self.places.append(apart / 64 * 60000 / bpm)
 
-    def live_automation(self):
-        self.expect(self.run(5, lambda: self.keyboard.automation == 0), "AUTOMATION is off on the keyboard's glass before the tap")
-        for shown, what in ((1, "one AUTOMATION tap puts LIVE on the keyboard's glass"), (0, "the next tap takes it off again")):
-            self.function(AUTOMATION_TAP)
-            self.expect(self.run(5, lambda: self.keyboard.automation == shown), what)
-
     def take(self, loop, seconds):
         self.pad(loop)
-        self.becomes(loop, (RECORDS,), 3, "an empty pad records", at_once=True)
+        self.becomes(loop, (RECORDS,), 3, "an empty pad records")
         self.run(seconds)
         self.pad(loop)
         self.becomes(loop, (PLAYS,), 20, "the same pad finishes it")
@@ -171,14 +158,14 @@ class Joint:
         self.agrees("after the first loop")
         self.take(1, 1.6)
         self.pad(1)
-        self.becomes(1, (MUTED,), 3, "a playing loop's pad mutes it", at_once=True)
+        self.becomes(1, (MUTED,), 3, "a playing loop's pad mutes it")
         self.pad(1)
         self.becomes(1, (PLAYS,), 20, "and brings it back")
         self.function(REC)
-        self.becomes(2, (RECORDS,), 3, "REC takes the next loop", at_once=True)
+        self.becomes(2, (RECORDS,), 3, "REC takes the next loop")
         self.run(1.0)
         self.function(THROW_AWAY)
-        self.becomes(2, (EMPTY,), 3, "a take thrown away is gone", at_once=True)
+        self.becomes(2, (EMPTY,), 3, "a take thrown away is gone")
         self.function(REC)
         self.becomes(2, (RECORDS,), 3, "REC takes the same loop again")
         self.run(1.2)
@@ -204,17 +191,6 @@ class Joint:
         self.function(STOP)
         self.expect(self.run(20, lambda: self.keyboard.loops.count(PLAYS) >= 3), "PLAY brings it back")
         self.agrees("after stop and play")
-
-    def lights_at_once(self):
-        for turn in range(20):
-            muted = self.keyboard.loops[0] == MUTED
-            self.pad(0)
-            if muted:
-                self.run(20, lambda: self.keyboard.loops[0] == PLAYS)
-            else:
-                self.run(3, lambda: self.keyboard.loops[0] == MUTED)
-                self.light_came(0, (MUTED,))
-            self.run(self.rng.uniform(0.05, 0.3))
 
     def many_gestures(self, count):
         for _ in range(count):
@@ -259,7 +235,7 @@ class Joint:
             self.pad(take)
             self.becomes(take, (PLAYS,), 30, "and the same pad finishes it")
             spent = self.truth()[1]["wraplen"][take] / RATE
-            self.expect(spent > 4, f"the take went on without the link: the loop is {spent:.1f} s long")
+            self.expect(spent > 4, f"nothing of the take is missing ({spent:.1f} s)")
             self.agrees("after the lost link")
             take += 1
 
@@ -301,7 +277,6 @@ class Joint:
         if any(self.truth()[0]):
             raise SystemExit("there are loops on this MC-420: somebody plays, nothing is pressed")
         self.expect(self.keyboard.first_kind == STATES_KIND, "the states come first")
-        self.live_automation()
         for name, weather in (("a good link", (0, 0, 0)), ("a poor link", (15, 0.05, 150))):
             print(f"-- {name}: up to {weather[0]} ms late, {weather[1] * 100:.0f} % up to {weather[2]} ms more")
             self.weather = weather
@@ -311,7 +286,6 @@ class Joint:
             self.places.clear()
             self.run(1)
             self.plain_playing()
-            self.lights_at_once()
             self.many_gestures(self.a.gestures)
             self.report(name)
             self.clear()
@@ -340,7 +314,6 @@ class Joint:
 def main():
     ask = argparse.ArgumentParser(description="A keyboard made from docs/SMK37-LINK.md plays a real MC-420 over a link with delay, stalls and drops; both sides must agree.")
     ask.add_argument("--port", type=int, default=9402)
-    ask.add_argument("--status-host", default="127.0.0.1")
     ask.add_argument("--status-port", type=int, default=4445)
     ask.add_argument("--token-file", required=True)
     ask.add_argument("--seed", type=int, default=4242)

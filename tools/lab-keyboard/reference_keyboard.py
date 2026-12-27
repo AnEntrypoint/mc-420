@@ -9,7 +9,6 @@ PARTS_OF_A_BEAT = 64
 ELITE, CONTROLS_THERE, WANTS_BEAT = 3, 1, 8
 PADS, KEYS, SYNTH, FUNCTIONS = 9, 12, 14, 15
 REC, STOP, UNDO, CLEAR_ALL, THROW_AWAY = 95, 81, 94, 91, 111
-AUTOMATION_TAP = 124
 FIRST_DIAL, FIRST_LOOP_LEVEL = 20, 36
 
 
@@ -37,7 +36,6 @@ class ReferenceKeyboard:
         self.pending = None
         self.hold = None
         self.undo = None
-        self.automation = None
         self.said_bye = False
         self.foreign = collections.Counter()
         self.heard = collections.Counter()
@@ -102,12 +100,10 @@ class ReferenceKeyboard:
             self.hold = (p[0], p[1], wide(p[2], p[3]), wide(p[4], p[5])) if p[0] else None
         elif kind == 0x15:
             self.undo = (p[0], p[1])
-        elif kind == 0x21:
-            self.automation = p[0]
         elif kind == 0x19:
             self.synth[p[0]:p[0] + len(p) - 1] = list(p[1:])
         elif kind == 0x1D:
-            self.outlines[p[0], p[1] & 3, (p[1] >> 2) + 1] = [part for pair in p[2:] for part in (pair & 7, pair >> 3 & 7)]
+            self.outlines[p[0]] = [part for pair in p[1:] for part in (pair & 7, pair >> 3 & 7)]
         elif kind == 0x1E:
             self.holds = [p[n // 2] >> 3 * (n % 2) & 7 for n in range(LOOPS)]
         elif kind == 0x1F:
@@ -136,20 +132,11 @@ class Radio:
 
     def exchange(self, wait_seconds):
         now = micros()
-        try:
-            while self.outgoing and self.outgoing[0][0] <= now:
-                self.link.post(self.outgoing.popleft()[1])
-        except ConnectionError:
-            self.outgoing.clear()
+        while self.outgoing and self.outgoing[0][0] <= now:
+            self.link.post(self.outgoing.popleft()[1])
         due = [q[0][0] for q in (self.outgoing, self.incoming) if q]
         wait = min([wait_seconds] + [max(0, d - now) / 1e6 for d in due])
-        try:
-            received = self.link.receive(wait)
-        except ConnectionError:
-            if not self.incoming:
-                raise
-            received = []
-        for at, message in received:
+        for at, message in self.link.receive(wait):
             self.last_in = max(self.last_in, at + self.late_by())
             self.incoming.append((self.last_in, message))
         now = micros()

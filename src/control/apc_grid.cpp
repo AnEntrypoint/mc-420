@@ -704,8 +704,6 @@ void ApcGrid::onPadPress(int note, unsigned now_ms, ParamStore& ps, LinkBridge* 
         }
         m_touchedLooper = looper;
         m_thrownTakeLooper = -1;
-        m_stoppedTogether = 0;
-        m_stoppedPattern = false;
         const bool plainToggle = m_looperHasContent[looper] && !m_looperRecording[looper];
         m_looperHeld[looper] = true;
         m_looperHeldFromTheMap[looper] = m_followsMap;
@@ -3222,14 +3220,14 @@ int ApcGrid::nextEmptyLoop() const {
 void ApcGrid::dropRunningTake(unsigned now_ms, ParamStore& ps, LinkBridge* link, AudioThread* audio) {
     interruptHolds(-1);
     for (const bool finishing : { false, true }) {
-        const auto runs = [&](int lp) { return m_looperRecording[lp] && (m_looperFinishTargetPending[lp] > 0.0f) == finishing; };
-        int stays = -1;
-        for (int lp = 0; lp < kLooperCount; lp++) if (runs(lp) && (stays < 0 || lp == m_touchedLooper)) stays = lp;
-        if (stays < 0) continue;
-        for (int lp = 0; lp < kLooperCount; lp++) if (lp != stays && runs(lp)) abandonTake(lp, now_ms, ps, audio);
-        throwTake(stays, now_ms, ps, link, audio);
-        if (stays < kLinkedLoopPads) m_thrownTakeLooper = stays;
-        break;
+        bool dropped = false;
+        for (int lp = 0; lp < kLooperCount; lp++) {
+            if (!m_looperRecording[lp] || (m_looperFinishTargetPending[lp] > 0.0f) != finishing) continue;
+            abandonTake(lp, now_ms, ps, audio);
+            if (!dropped && lp < kLinkedLoopPads) m_thrownTakeLooper = lp;
+            dropped = true;
+        }
+        if (dropped) break;
     }
     updateLocalTransport(link);
 }
