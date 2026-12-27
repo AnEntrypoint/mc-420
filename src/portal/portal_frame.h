@@ -59,6 +59,7 @@ enum PortalFlag : uint32_t {
     kPortalPhraseValid    = 1u << 16,
     kPortalPoolLocked     = 1u << 17,
     kPortalTooLoud        = 1u << 18,
+    kPortalControllersCounted = 1u << 19,
 };
 
 enum class PortalBluetooth : uint8_t { Pair = 'p', Cancel = 'c', Passkey = 'k', Forget = 'f', Choose = 'o' };

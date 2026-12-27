@@ -94,6 +94,11 @@ public:
         self.sun_family = AF_UNIX;
         bind(aloop_, (sockaddr*)&self, sizeof self.sun_family);
         status_ = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        sockaddr_in instrument{};
+        instrument.sin_family = AF_INET;
+        instrument.sin_port = htons((uint16_t)options_.statusPort);
+        instrument.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        connect(status_, (sockaddr*)&instrument, sizeof instrument);
         for (int fd : { listener_, timer_, aloop_, status_, jobs_.fd() }) watchFd(fd, EPOLLIN, EPOLL_CTL_ADD);
         mounts_ = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
         if (mounts_ >= 0) watchFd(mounts_, EPOLLPRI, EPOLL_CTL_ADD);
@@ -123,6 +128,7 @@ private:
     static constexpr int64_t kQuietAfterUs = 3000000;
     static constexpr int64_t kApprovalMs = 60000;
     static constexpr int64_t kTicketUs = 60000000;
+    static constexpr int64_t kFreshFrameUs = 1000000;
     static constexpr int64_t kLongestGuessWaitS = 300;
     static constexpr const char* kTakeRuns = "a take is being recorded. Change the password when it has ended";
     static constexpr double kSteadyAnchorUs = 250.0;
@@ -148,6 +154,7 @@ private:
         bool alive = !(events & (EPOLLERR | EPOLLHUP));
         if (alive && (events & (EPOLLIN | EPOLLRDHUP))) alive = readFrom(c);
         if (alive) alive = c.flush();
+        if (alive && c.mode == Connection::Mode::Http && !c.sending() && (!c.in.empty() || c.peerFinished)) alive = takeRequests(c) && c.flush();
         if (!alive) return drop(fd);
         settleWrites(c);
     }
@@ -207,10 +214,20 @@ private:
         }
     }
 
+    bool isStranger(const Connection& c) const {
+        if (c.mode == Connection::Mode::Upload || c.owesReply || c.fd() == pairing_.session) return false;
+        const auto s = sessions_.find(c.fd());
+        return s == sessions_.end() || s->second.browser.empty();
+    }
+
     bool evictOldest() {
-        int oldest = -1;
-        for (const auto& [fd, c] : connections_)
-            if (c->mode == Connection::Mode::Http && !c->sending() && (oldest < 0 || c->lastUsedUs < connections_[oldest]->lastUsedUs)) oldest = fd;
+        int idle = -1, any = -1;
+        for (const auto& [fd, c] : connections_) {
+            if (!isStranger(*c)) continue;
+            if (any < 0 || c->lastUsedUs < connections_[any]->lastUsedUs) any = fd;
+            if (!c->sending() && (idle < 0 || c->lastUsedUs < connections_[idle]->lastUsedUs)) idle = fd;
+        }
+        const int oldest = idle < 0 ? any : idle;
         if (oldest < 0) return false;
         drop(oldest);
         return true;
@@ -229,16 +246,23 @@ private:
             if (c.in.size() > kMaxMessageBytes + kMaxRequestBytes) return false;
             if (got < (ssize_t)sizeof chunk) break;
         }
+        if (ended) c.peerFinished = true;
         const bool understood = c.mode == Connection::Mode::WebSocket ? takeMessages(c) : takeRequests(c);
         if (!understood) return false;
-        if (ended) c.peerFinished = c.closeAfterSend = true;
+        if (ended && c.mode == Connection::Mode::Upload) return false;
+        if (ended && c.mode == Connection::Mode::WebSocket) c.closeAfterSend = true;
         return !ended || c.sending() || c.owesReply;
     }
 
     bool takeRequests(Connection& c) {
         while (c.mode == Connection::Mode::Http && !c.closeAfterSend) {
+            if (c.sending() && !c.flush()) return false;
+            if (c.sending()) return true;
             const size_t end = c.in.find("\r\n\r\n");
-            if (end == std::string::npos) return c.in.size() <= kMaxRequestBytes;
+            if (end == std::string::npos) {
+                if (c.peerFinished) c.closeAfterSend = true;
+                return c.in.size() <= kMaxRequestBytes;
+            }
             Request r;
             const bool good = parseRequest(std::string_view(c.in).substr(0, end), r);
             c.in.erase(0, end + 4);
@@ -348,6 +372,7 @@ private:
 
     bool takeMessages(Connection& c) {
         for (;;) {
+            if (c.queued() > Connection::kMaxQueued && (!c.flush() || c.queued() > Connection::kMaxQueued)) return false;
             WsMessage m;
             const WsParse got = takeWsMessage(c.in, m, kMaxMessageBytes);
             if (got == WsParse::NeedMore) return true;
@@ -479,6 +504,7 @@ private:
             memcpy(&f, datagram, sizeof f);
             if (f.magic != aloop::kPortalMagic || f.version != aloop::kPortalVersion || f.size != sizeof f) continue;
             unanswered_ = 0;
+            lastFrameUs_ = monotonicUs();
             if (!online_) { online_ = true; tellAll("{\"ev\":\"sound\",\"online\":true}"); }
             steady(f);
             watchApproval(f);
@@ -658,12 +684,17 @@ private:
 
     void callPair(Session& s, const JsonValue& p, const Answer& answer) {
         if (approvalIsBusy(s, answer)) return;
-        std::string name = trimmed(p["name"].str).substr(0, 60);
+        std::string name = clipped(trimmed(p["name"].str), 60);
         std::replace_if(name.begin(), name.end(), [](unsigned char c) { return c < 0x20; }, ' ');
         if (name.empty()) name = "Browser";
-        if (last_.controllers == 0 && documents_.access().empty()) return admit(s, name, answer);
+        if (documents_.access().empty()) {
+            if (!controllersJustCounted()) { askFrame(); return answer(false, "the instrument is still looking for controllers. Try again"); }
+            if (last_.controllers == 0) return admit(s, name, answer);
+        }
         askForApproval(s, PortalApprover::PageOrHand, [this, name, answer](Session& approved) { admit(approved, name, answer); }, answer);
     }
+
+    bool controllersJustCounted() const { return (last_.flags & aloop::kPortalControllersCounted) && monotonicUs() - lastFrameUs_ < kFreshFrameUs; }
 
     bool approvalIsBusy(const Session& s, const Answer& answer) const {
         if (!online_) { answer(false, "the instrument is not answering yet"); return true; }
@@ -722,12 +753,8 @@ private:
     }
 
     void callStatus(Session& s, const JsonValue&, const Answer& answer) {
-        sockaddr_in at{};
-        at.sin_family = AF_INET;
-        at.sin_port = htons((uint16_t)options_.statusPort);
-        at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (waitingStatus_.size() < 32) waitingStatus_.push_back({ s.link->fd(), answer });
-        sendto(status_, "status", 6, 0, (sockaddr*)&at, sizeof at);
+        send(status_, "status", 6, 0);
     }
 
     void readStatus() {
@@ -905,7 +932,7 @@ private:
             before[key] = was == changed.end() ? "" : was->second[1];
             label += (label.empty() ? "" : ", ") + key;
         }
-        if (!p["label"].str.empty()) label = p["label"].str.substr(0, 80);
+        if (!p["label"].str.empty()) label = clipped(p["label"].str, 80);
         else label = "Changed " + label;
         if (values.empty() || !storeSettings(values)) return answer(false, "the settings could not be written");
         const int id = remember(s, label, [this, before] { return storeSettings(before); });
@@ -971,7 +998,7 @@ private:
     void callMapSet(Session& s, const JsonValue& p, const Answer& answer) {
         const std::string before = documents_.midimap(), text = p["text"].str;
         if (text.size() > 200000 || !storeMap(text)) return answer(false, "the map could not be written");
-        const std::string label = p["label"].str.empty() ? "Controller map" : p["label"].str.substr(0, 80);
+        const std::string label = p["label"].str.empty() ? "Controller map" : clipped(p["label"].str, 80);
         remember(s, label, [this, before] { return storeMap(before); });
         answer(true, "");
     }
@@ -1003,7 +1030,7 @@ private:
         return [this, work = std::move(work)] { jobs_.run([work] { work(); }, [this] { tellPaired("{\"ev\":\"drive\"}"); }); return true; };
     }
     void callDriveTitle(Session& s, const JsonValue& p, const Answer& answer) {
-        const std::string name = p["name"].str, title = trimmed(p["title"].str).substr(0, 80);
+        const std::string name = p["name"].str, title = clipped(trimmed(p["title"].str), 80);
         auto before = std::make_shared<std::string>();
         changeLater(s, "Renamed " + name + " to " + title, [=, this] { return drive_.retitle(name, title, *before); },
                     undoLater([=, this] { std::string unused; return drive_.retitle(name, *before, unused); }), answer);
@@ -1017,7 +1044,7 @@ private:
         return undoLater([=, this] { return drive_.putKitText(kit, *before); });
     }
     void callKitTitle(Session& s, const JsonValue& p, const Answer& answer) {
-        const std::string kit = p["kit"].str, title = trimmed(p["title"].str).substr(0, 40);
+        const std::string kit = p["kit"].str, title = clipped(trimmed(p["title"].str), 40);
         auto before = std::make_shared<std::string>();
         changeLater(s, "Renamed the kit " + kit + " to " + title, [=, this] { return drive_.retitleKit(kit, title, *before); }, undoKit(kit, before), answer);
     }
@@ -1266,6 +1293,7 @@ private:
     int64_t slowFieldsUs_ = 0;
     int64_t lastTouchUs_ = 0;
     int64_t lastChangeUs_ = 0;
+    int64_t lastFrameUs_ = 0;
     int unanswered_ = 0;
     bool online_ = false;
     bool ticking_ = false;

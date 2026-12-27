@@ -90,6 +90,10 @@ Three verbs. `REBOOT` and `LOGTAIL` take `<VERB>:<token>` as the UDP payload;
   What a sender holds is let go when it has sent no `MIDI` datagram for two seconds. To hold for longer,
   send `MIDI:<token>:FE` (active sensing) every half second; `press` in `image/aloop-midi.js` does so.
 
+`tcp/9401` serves one client at a time, the newest one. A newcomer over Wi-Fi takes over from a client
+that is already heard only once it has sent the token; until then, and if it sends a wrong one, the
+client in place stays.
+
 A client of `tcp/9401` needs no such sign. The device asks a silent client's kernel once a second
 whether it is still there; a client whose link is gone lets go of everything it holds after about three
 seconds, and a client that is there may hold for as long as it likes.

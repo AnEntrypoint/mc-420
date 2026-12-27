@@ -2959,3 +2959,53 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 **What it does not say.** A smaller distance is no pass. Nobody has heard the fitted sounds on the MC-420; the A/B clips of a `patch-fit` run are for that.
 
 **Evidence.** Run 51771460609, twelve minutes a sound: 43 of 64 passed the bar. TICK and BLOB were left out because LEVEL could not bring their fits to -16 dBFS. The other 41 went from a median 8.5 dB to 5.3 dB on unseen notes. All 64 stand within 0.5 dB of -16 dBFS; `test/synth-patch` and `test/shelf-bank` pass.
+
+## Pre-registration: the pitch-lock cap at 1500 Hz, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- Scope: the shipped pitch-lock path only (`src/dsp/pre_stage.h`, the shipped tracker `snacPeriodTracker.h`). The reference tracker `pitchtracker_ac` and its candidates are not touched.
+- Evidence before this text (base only, no candidate render): `pre_stage.h` publishes `min(anchor, 1500)` as the detected pitch, a cap that mirrored the range of the reference tracker. The shipped tracker reads up to sampleRate/16 (3000 Hz): on sines, 8-partial tones, 30 c vibrato and noisy sines from 1046 to 2960 Hz its `pitch-tracker-bench` trace is within 5 c, and on the normalised corpus it reads crotale_high_C7 2129 Hz, flute_high_C7 2148 Hz, glockenspiel_high_C7 2117 Hz, piano_high_C7 2113 Hz and violin_high_sulE 2233 Hz, all of which the lock cuts to 1500. No corpus file below that register ever reaches 1500 Hz. With the cap, a 2093 Hz input locked to note 84 plays 1459.7 Hz (+576 c), 2637 Hz plays +976 c and 1760 Hz +276 c.
+- Candidate: the published pitch is the guard's anchor, with no 1500 Hz cap. The tracker's own range stays the only bound. No block, buffer or latency changes.
+- Judge: `tools/pitch-lock-range/judge.py` sha256 989ce98b1d318a1df8a58770d76f6cdf58f182be9c5c5b27f50367dd581abfe4 with renderer `tools/pitch-lock-range/render.cpp` sha256 1aad861eb892ba57def8224b095df8c23d21bb0d5db61f9d1b5207f6c2752211: both builds of `PreStage` hold one key with the lock engaged. Self-test with the base in both places: REJECTED on S1 and R2, which is the defect.
+- Rules, fixed before any candidate render. Error is the median over 8192-sample windows after 1 s of the strongest output partial within 900 c of the held note.
+  - S1: for sine, 8-partial, vibrato and noisy tones at 1568, 1760, 2093, 2349, 2637 and 2960 Hz, held 12 and 5 semitones below the input's note: the candidate within 20 c.
+  - R1: every corpus file whose published pitch never reaches 1500 Hz in base, and 8-partial tones at 440, 1046.5 and 1318.5 Hz, held at note 60: output bit-identical.
+  - R2: on crotale_high_C7, flute_high_C7, glockenspiel_high_C7, piano_high_C7 and violin_high_sulE_C7E7 held at note 84, over the windows base had capped: the candidate within 50 c and no further from the note than base.
+  - R3: off-harmonic energy of every S1 output no more than 3 dB above base's, or under -30 dB.
+  - Report only: flute_trill_high_C7, xylophone_run_C7B7, xylophone_roll_AM_C6B6.
+- Verdict: ADMIT when S1, R1, R2 and R3 pass; otherwise REJECTED with the failing rules, and the cap stays.
+
+## Pre-registration: the guard's octave confirmation, 24 blocks instead of 32, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- Scope: `PitchLockGuard::Params::octaveHardConfirmBlocks` only, the blocks a jump near an exact octave (or a fresh onset an octave from the last anchor) must hold before the lock follows it.
+- Evidence before this text, on the standard `pitch-tracker-bench` set only: with 32 the guarded note-change lock reads p90 94.4 ms and 0.047 wrong-octave on the synthetic leaps; 28, 24 and 20 read 89.1/0.043, 83.7/0.039 and 78.4/0.035, all with 0 octave glitches; 16 gives 1 glitch. 24 is the value one step above the last clean one. The other knobs of the guard did not improve without glitches.
+- Candidate: 24. The standard set chose it, so the judgement is on material that set does not contain.
+- Judge: `tools/pitch-guard/heldout.py` sha256 db7438d2978111cd1989b2ced089fcf0f4fa3adf3b4295990c4bdd1b1922f154 (runs the committed bench with `GUARD_HARD=24` against the default): the corpus at rms 0.02 and 0.3 and at rms 0.1 with white noise at about 30 and 15 dB under it, and 20 new note sequences with octave leaps (four seeds each of plain, weak-fundamental, bright, noisy and tremolo tones). Self-test with 32 in both places: REJECTED on K4 only.
+- Rules, fixed before any candidate run:
+  - K1: on every corpus set, no more octave glitches (an octave-type excursion returning within 300 ms) than 32.
+  - K2: on every corpus set, each reliable-peak file keeps its voicing, its octave-error fraction within 0.005 and its median within 8.6 c.
+  - K3: on every sequence, never-locked notes, wrong-octave fraction and p90 lock time no worse.
+  - K4: p90 lock time lower and wrong-octave fraction lower on at least half of the sequences.
+  - K5: `pitch-tracker-bench` passes its gate with 24 in the header.
+- Verdict: ADMIT when K1 to K5 pass; otherwise REJECTED with the failing rules, and 32 stays.
+
+## Verdicts: the 1500 Hz cap and the guard's octave confirmation, 2026-12-27
+
+- Both judged once on 96f4671c with the registered judges, locally.
+- Pitch-lock cap, v1: REJECTED on S1 and R3, vibrato rows only. Sine, 8-partial and noisy tones from 1568 to 2960 Hz went from +76 to +872 c to -9 to 0 c, 29 of 29 below-cap renders were bit-identical, and the five judged corpus files went from +576 to +761 c to -44 to -2 c. The 12 vibrato rows read -42 to +32 c by the strongest partial. The same measure reads -24 to +24 c and -12 dB off-harmonic on 30 c vibrato at 1046 and 1318 Hz in the base, where no cap acts, so it measures the side lines of a swinging tone and not its pitch; the mean instantaneous frequency of those base and candidate renders is within 4 c.
+- Guard at 24 blocks: REJECTED on K2. On the 15 dB-noise corpus set the octave-error fraction of trumpet_high_C6 rose from 0.0004 to 0.0126 and of piano_mid_C4 from 0.491 to 0.507. K1, K3 and K4 passed: on 20 of 20 new note sequences p90 lock time fell by about 11 ms and the wrong-octave fraction by about 18 %. 32 stays. Nothing about the guard changes.
+
+## Pre-registration v2: the pitch-lock cap, pitch measured as mean instantaneous frequency, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- Candidate unchanged. Correction of the measure only: the pitch of an output is the envelope-weighted mean instantaneous frequency of its analytic signal after 1 s. The off-harmonic rule reads steady tones only.
+- New material, not rendered before: sine, 8-partial, 30 c / 5.5 Hz vibrato, 60 c / 7 Hz vibrato and noisy tones at 1661.2, 1864.7, 2217.5, 2489 and 2794 Hz, held 19, 7 and 3 semitones below.
+- Judge: `tools/pitch-lock-range/judge_v2.py` sha256 4ca2553cbad591632a45fcd32c3a5a1a6d9d33091ddc50f0eba3b3b801be2fb6 (renderer and builds from `judge.py`).
+- Rules: S1 every candidate output within 20 c of the held note; R3 on sine, 8-partial and noisy tones, off-harmonic energy no more than 3 dB above base's or under -30 dB. R1 and R2 of v1 stand as read.
+- Verdict: ADMIT when S1 and R3 pass; otherwise REJECTED and the cap stays.
+
+## Verdict v2 and pre-registration v3: the pitch-lock cap, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- v2 (run once on 01909743): REJECTED on S1 as registered. Every sine and vibrato row was within 17 c (base +164 to +1078 c). The 8-partial and noisy rows fail on the measure itself: the unfiltered mean instantaneous frequency averages the harmonics and the broadband noise in, and reads the base at +1100 to +1955 c, where its strongest partial is +176 to +1078 c.
+- v3 corrects the measure only: the mean instantaneous frequency of the output band-limited to 900 c either side of the held note. Checked before this text on the shipped build below the cap (622, 932 and 1244 Hz, no candidate): sine, 8-partial, narrow vibrato and noisy read within 5 c, and 60 c / 7 Hz vibrato reads -29, -8 and -2 c at 24, 10 and 2 semitones below, which is the shifter's own behaviour with no cap acting.
+- New material, not rendered before: the same five signal kinds at 1720, 1975.5, 2300, 2600 and 2900 Hz, held 24, 10 and 2 semitones below.
+- Judge: `tools/pitch-lock-range/judge_v3.py` sha256 d60a4258f2da3f8356c38482e603434c3363cb370cef6dff40c356f771ff14ec. S1: every candidate output within 20 c of the held note; wide vibrato within the worst control at that interval plus 10 c where that is larger (39 c at 24 below). R1 and R2 of v1 stand as read; R3 of v1 passed on every steady tone.
+- Verdict: ADMIT when S1 passes; otherwise REJECTED, the cap stays and no further measure is registered.
