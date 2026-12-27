@@ -118,8 +118,9 @@ jobs:
           : > build/loop_post.cpp
           tools/ci-image/run.sh '
             cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DALOOP_SURGE_SOURCE="$PWD/.deps/surge" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_EXE_LINKER_FLAGS=-static
-            cmake --build build --target patch_bench -j"$(nproc)"
+            cmake --build build --target patch_bench synth_patch_sound -j"$(nproc)"
           ' > build/patch-bench.log 2>&1 || { tail -60 build/patch-bench.log; exit 1; }
+          HOME=/tmp build/synth_patch_sound 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" out-sound.txt || true
           strip -o out/patch-bench/patch_bench build/patch_bench
           cp tools/patch-bench/example.txt out/patch-bench/
           out/patch-bench/patch_bench --dials > out/patch-bench/dials.txt
@@ -144,7 +145,9 @@ jobs:
         if: startsWith(github.ref_name, 'trial/')
         with:
           name: measured
-          path: drafts/measured.txt
+          path: |
+            drafts/measured.txt
+            out-sound.txt
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
