@@ -82,6 +82,8 @@ struct Box {
     ZoneUI ui;
     std::vector<float> in = std::vector<float>(kN), sum = std::vector<float>(kN);
     std::vector<double> phase = std::vector<double>(kN);
+    std::vector<float> solo = std::vector<float>((size_t)LoopEngine::kLoopers * kN);
+    int heard = -1;
     double ph = 0.0;
     float masterBefore = 0.0f;
     long t = 0, block = 0;
@@ -134,15 +136,18 @@ struct Box {
             if (master > 0.0f && (ph += 1.0) >= master) ph -= master;
         }
         desk->adoptRestores(*engine, phase[0]);
-        const LoopEngine::Inputs li{ in.data(), phase.data(), desk->clearAll(), 1.0f, 1.0f, master, 0.0f, params->get("cmd/recorded_beats"), 0.0f };
-        engine->compute(kN, li, sum.data(), nullptr);
+        LoopEngine::Inputs li{ in.data(), phase.data(), desk->clearAll(), 1.0f, 1.0f, master, 0.0f, params->get("cmd/recorded_beats"), 0.0f };
+        li.masterLooper = (int)params->get("cmd/master_looper");
+        float* solos[LoopEngine::kLoopers];
+        for (int lp = 0; lp < LoopEngine::kLoopers; lp++) solos[lp] = &solo[(size_t)lp * kN];
+        engine->compute(kN, li, sum.data(), solos);
         desk->noteMasterPhase(phase[kN - 1]);
         for (int lp = 0; lp < LoopEngine::kLoopers; lp++) {
             g_seen.looperWriteIdx[lp] = *zone(lp, "writeidx");
             g_seen.looperStateFlags[lp] = *zone(lp, "stateflagsdiag");
             g_seen.looperWrapLen[lp] = *zone(lp, "wraplen");
         }
-        for (int i = 0; i < kN; i++) each(t + i, sum[(size_t)i]);
+        for (int i = 0; i < kN; i++) each(t + i, heard < 0 ? sum[(size_t)i] : solo[(size_t)heard * kN + (size_t)i]);
         t += kN;
     }
     void run(double seconds) { for (const long end = t + (long)(seconds * kSecond); t < end;) step([](long, float) {}); }
@@ -165,11 +170,13 @@ struct Box {
         const double len = length(lp);
         const double bias = param(lp, "latencybias");
         double worst = 0.0;
+        heard = lp;
         for (const long end = t + (long)(seconds * kSecond); t < end;)
             step([&](long at, float out) {
                 const double into = std::fmod((double)(at - armedAt[lp]) + bias, len);
                 if (into > LoopEngine::kSeam) worst = std::max(worst, (double)std::fabs(out - played(armedAt[lp] + (long)into)));
             });
+        heard = -1;
         return worst;
     }
 };
@@ -232,6 +239,44 @@ void aLaterTakeNearTheLimit() {
     check(!box.recording(2) && box.length(2) <= (double)LoopEngine::kLongestLoop && box.param(2, "play") > 0.5f, "a later take left running closes itself on the grid");
 }
 
+void checkPlayedFromItsPress(Box& box, int lp, const char* what) {
+    const double worst = box.worstAgainstWhatWasPlayed(lp, 2.0 * box.length(lp) / kSecond);
+    char text[160];
+    std::snprintf(text, sizeof text, "%s: loop %d plays what was played from its press, off by %.6f at most", what, lp, worst);
+    check(box.param(lp, "play") > 0.5f && worst < 1e-4, text);
+}
+
+void aTakeThatOutlivesItsGrid() {
+    Box box;
+    box.loopPad(0);
+    box.run(2.0);
+    box.loopPad(0);
+    box.run(3.1);
+    box.loopPad(1);
+    box.run(0.7);
+    box.holdToErase(0);
+    check(box.masterLen() == 0.0f && box.recording(1), "erasing the only finished loop ends the grid while another take records");
+    box.run(1.0);
+    box.loopPad(1);
+    box.run(1.0);
+    checkPlayedFromItsPress(box, 1, "a take that outlives its grid");
+}
+
+void twoTakesBegunBeforeAnyGrid(int first) {
+    Box box;
+    box.loopPad(0);
+    box.run(0.7);
+    box.loopPad(1);
+    box.run(1.3);
+    box.loopPad(first);
+    box.run(2.9);
+    box.loopPad(1 - first);
+    box.run(6.0);
+    const char* what = first == 0 ? "two takes before any grid, the older ends first" : "two takes before any grid, the younger ends first";
+    checkPlayedFromItsPress(box, 0, what);
+    checkPlayedFromItsPress(box, 1, what);
+}
+
 void aTargetBeyondTheBuffer() {
     Box box;
     pushLooperCommand(LooperCommand::Kind::Arm, 0);
@@ -249,6 +294,9 @@ int main() {
     aTakeOverAnErasedOne();
     aLaterTakeNearTheLimit();
     aTargetBeyondTheBuffer();
+    aTakeThatOutlivesItsGrid();
+    twoTakesBegunBeforeAnyGrid(0);
+    twoTakesBegunBeforeAnyGrid(1);
     std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }

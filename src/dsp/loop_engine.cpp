@@ -245,6 +245,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterPhasePrev = prev;
     m_effSpeed = in.effSpeed;
     m_manualSpeed = in.manualSpeed;
+    if (m_masterLen < 0.5f && in.masterLen >= 0.5f) anchorRunningTakesToTheirPresses(in);
     if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
@@ -292,6 +293,20 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     }
     m_activeLoopers = active;
     keepPreRoll(in.prevFiltIn, n);
+}
+
+void LoopEngine::anchorRunningTakesToTheirPresses(const Inputs& in) {
+    const Looper* first = nullptr;
+    if (in.masterLooper >= 0 && in.masterLooper < kLoopers && m_loopers[in.masterLooper].gate > 0.5) first = &m_loopers[in.masterLooper];
+    const double rate = phasePerSample(), length = (double)in.masterLen;
+    const double passed = first ? std::round(((double)(first->widx + 1) * rate - in.masterPhase[0]) / length) * length : 0.0;
+    for (Looper& L : m_loopers) {
+        if (L.gate <= 0.5) continue;
+        if (&L == first) L.rsm = 0.0;
+        else if (first) L.rsm = (double)(first->widx - L.widx) * rate - passed;
+        else L.rsm = in.masterPhase[0] - (double)(L.widx + 1) * rate;
+        L.coff = -(double)m_turns[0] * length;
+    }
 }
 
 [[gnu::noinline]] void LoopEngine::moveOnWithoutSound(Looper& L, int n, const Inputs& in) {
