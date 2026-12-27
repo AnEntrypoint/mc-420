@@ -28,8 +28,10 @@ constexpr const char* kDrumsLevel = "drums/level";
 constexpr const char* kFeedbackName = "fx/feedback";
 constexpr const char* kFromTheTop = "cmd/from_top";
 constexpr const char* kHeldNames[kEffectKeys] = { "throw/reverb", "throw/delay", "punch/freeze", "punch/lowcut", "punch/sweep", nullptr, "punch/tapestop", "punch/cut" };
+constexpr const char* kHeldDials[] = { "drums/filter", "drums/delay", "drums/reverb", "drums/pitch", "drums/decay", "drums/drive", "live/drive", "speed/glide", "speed/stop" };
 static bool isHeldControl(const char* name) {
     for (const char* held : kHeldNames) if (held && !strcmp(held, name)) return true;
+    for (const char* held : kHeldDials) if (!strcmp(held, name)) return true;
     return false;
 }
 static bool isDubDial(const char* name) { return !strcmp(name, "fx/delay") || !strcmp(name, "fx/reverb") || !strcmp(name, "fx/time"); }

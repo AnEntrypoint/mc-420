@@ -4,7 +4,14 @@ hold/LIVE/3	dial/0/3+ light/64+ throw/delay+	-
 hold/LIVE/4	dial/0/4+ light/64+ throw/reverb+	-
 hold/LIVE/5	dial/0/5+ fx/pitch+ light/64+	-
 hold/LIVE/6	dial/0/6+ fx/dubgate/amt+ light/64+	-
+hold/LIVE/8	dial/0/8+ light/64+ live/drive+	-
 hold/DRUM/1	dial/0/1- drums/level- light/66+	-
+hold/DRUM/2	dial/0/2+ drums/filter+ light/66+	-
+hold/DRUM/3	dial/0/3+ drums/delay+ light/66+	-
+hold/DRUM/4	dial/0/4+ drums/reverb+ light/66+	-
+hold/DRUM/5	dial/0/5+ drums/pitch+ light/66+	-
+hold/DRUM/6	dial/0/6+ drums/decay+ light/66+	-
+hold/DRUM/8	dial/0/8+ drums/drive+ light/66+	-
 hold/AUTOMATION/1	dial/0/1+ effect/20/1+ is/automation=1	dial/0/1+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- effect/20/1+ is/automation=1 light/7+
 hold/AUTOMATION/2	dial/0/2+ effect/20/2+ is/automation=1	dial/0/2+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- effect/20/2+ is/automation=1 light/7+
 hold/AUTOMATION/3	dial/0/3+ effect/20/3+ is/automation=1	dial/0/3+ dial/0/6- dial/0/7- dial/0/8- effect/20/3+ is/automation=1 light/7+
@@ -21,18 +28,22 @@ hold/LOOP/5	dial/0/5+ light/2- loop/1/pitch+ loop/1/plays+ looper0/play+	light/2
 hold/LOOP/6	dial/0/6- light/2- loop/1/decay- loop/1/plays+ looper0/play+	light/2- loop/1/decay- loop/1/plays+ looper0/play+
 hold/LOOP/7	dial/0/7+ light/2- loop/1/drive+ loop/1/plays+ looper0/play+	light/2- loop/1/drive+ loop/1/plays+ looper0/play+
 hold/LOOP/8	dial/0/8+ light/2- loop/1/plays+ loop/1/start+ looper0/play+	light/2- loop/1/plays+ loop/1/start+ looper0/play+
+hold/HALF/1	dial/0/1+ speed/glide+	-
 hold/HALF/2	dial/0/2+ fx/hp+	-
 hold/HALF/3	dial/0/3+ throw/delay+	-
 hold/HALF/4	dial/0/4+ throw/reverb+	-
 hold/HALF/5	dial/0/5+ fx/pitch+	-
 hold/HALF/6	dial/0/6+ fx/dubgate/amt+	-
 hold/HALF/7	dial/0/7+ fx/warble+	-
+hold/HALF/8	dial/0/8+ speed/stop+	-
+hold/DOUBLE/1	dial/0/1+ speed/glide+	-
 hold/DOUBLE/2	dial/0/2+ fx/hp+	-
 hold/DOUBLE/3	dial/0/3+ throw/delay+	-
 hold/DOUBLE/4	dial/0/4+ throw/reverb+	-
 hold/DOUBLE/5	dial/0/5+ fx/pitch+	-
 hold/DOUBLE/6	dial/0/6+ fx/dubgate/amt+	-
 hold/DOUBLE/7	dial/0/7+ fx/warble+	-
+hold/DOUBLE/8	dial/0/8+ speed/stop+	-
 hold/REPEAT/1	dial/0/1+ repeat/climb+	-
 hold/REPEAT/2	dial/0/2+ fx/hp+	-
 hold/REPEAT/3	dial/0/3+ throw/delay+	-
@@ -67,7 +78,7 @@ press/repeat3	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/mic
 press/repeat4	dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- fx/microrepeat_div+ is/repeat=16	-
 press/live	dial/0/1+ dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- is/live=1 light/64+	is/live=1 light/64+
 press/keysRecord	-	is/keys-sampled=1
-press/drumRecord	dial/0/1+ dial/0/3- dial/0/6- dial/0/7- dial/0/8- is/drum-record=1	-
+press/drumRecord	dial/0/1+ dial/0/2+ dial/0/3- dial/0/5+ dial/0/6- dial/0/7- dial/0/8- is/drum-record=1	-
 press/dub	dial/11/1+ dial/11/2+ dial/11/3+ dial/11/4+ dial/11/5+ is/dial-page=11	cmd/fx_bank- dial/0/3+ dial/0/6+ dial/0/7+ dial/0/8+ is/dial-page=0 is/station=0
 press/build	is/dial-page=8	cmd/fx_bank+ dial/2/6+ is/dial-page=2 is/station=1
 press/cloud	is/dial-page=9	cmd/fx_bank+ dial/4/6+ is/dial-page=4 is/station=2

@@ -50,6 +50,7 @@ public:
     void choke(unsigned drum) override {
         if (fault() != "no-choke") m_player->choke(drum);
     }
+    void shape(int semitones, float decay) override { m_player->shape(semitones, decay); }
     bool sounding() const override { return m_player->sounding(); }
     bool working() const override { return m_heldBack > 0 || m_player->working(); }
     void addTo(float *mix, int frames) override {

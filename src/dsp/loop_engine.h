@@ -42,6 +42,8 @@ public:
         const VolumeEffects* effects = nullptr;
         const LoopStrip* strip = nullptr;
         LoopSends* sends = nullptr;
+        float glide = 0.0f;
+        float brake = 0.0f;
     };
 
     struct Looper {
@@ -209,6 +211,31 @@ private:
         bool resting() const { return reader.resting() && filter.resting() && decay.resting() && drive.resting() && echo == 0.0f && room == 0.0f; }
     };
 
+    static constexpr float kFadesBelowHandSpeed = 6.0f;
+
+    struct Hand {
+        float glideFrom = 1.0f, glideTo = 1.0f, brakeFrom = 1.0f, brakeTo = 1.0f;
+        bool active = false;
+
+        void aim(float glide, float brake) {
+            glideFrom = glideTo;
+            brakeFrom = brakeTo;
+            glideTo = glide;
+            brakeTo = brake;
+            active = glideFrom != 1.0f || glideTo != 1.0f || brakeFrom != 1.0f || brakeTo != 1.0f;
+        }
+        bool brakes() const { return brakeFrom != 1.0f || brakeTo != 1.0f; }
+        float brakeAt(int i, int n) const { return brakeFrom + (brakeTo - brakeFrom) * ((float)(i + 1) / (float)n); }
+        double speedAt(int i, int n, bool baked) const {
+            const float glide = baked ? 1.0f : glideFrom + (glideTo - glideFrom) * ((float)(i + 1) / (float)n);
+            return (double)(glide * brakeAt(i, n));
+        }
+        float loudAt(int i, int n) const { return std::min(1.0f, kFadesBelowHandSpeed * brakeAt(i, n)); }
+    };
+
+    void quietenTheBrake(float* out, int n) const;
+
+    Hand m_hand;
     GridMark markedAt(double masterPhase) const;
     double phasePerSample() const;
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;

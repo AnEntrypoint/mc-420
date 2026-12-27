@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <array>
+#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <mutex>
@@ -16,7 +17,7 @@ class AudioThread;
 class LinkBridge;
 
 struct ParamStore {
-    static constexpr int MAX = 256;
+    static constexpr int MAX = 384;
     std::array<std::atomic<float>, MAX> value;
     std::array<float, MAX> defaultValue;
     std::array<bool, MAX> belongsToWhoeverHoldsIt{};
@@ -33,6 +34,7 @@ struct ParamStore {
 
     void bind(const std::string& name, float defaultVal = 0.0f) {
         std::lock_guard<std::mutex> g(startupBindMtx);
+        if (slot.find(name) == slot.end() && count >= MAX) std::fprintf(stderr, "[params] no room for %s\n", name.c_str());
         if (slot.find(name) == slot.end() && count < MAX) {
             int idx = count++;
             slot[name] = idx;
