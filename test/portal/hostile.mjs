@@ -21,7 +21,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const within = (ms, promise) => Promise.race([promise, pause(ms).then(() => { throw new Error('no answer in ' + ms + ' ms'); })]);
 
 const start = (file, args, env = {}) => {
-  const child = spawn(file, args, { env: { ...process.env, ALOOP_PORTAL_TEST_DRIVE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(file, args, { env: { ...process.env, ALOOP_PORTAL_TEST_DRIVE: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   child.text = '';
   child.stdout.on('data', (d) => { child.text += d; });
   child.stderr.on('data', (d) => { child.text += d; });
@@ -72,10 +72,10 @@ class Browser {
     this.socket.onerror = gone;
   }
   async event(name) { for (let i = 0; i < 100; i++) { const at = this.events.findIndex((e) => e.ev === name); if (at >= 0) return this.events.splice(at, 1)[0]; if (this.closed) break; await pause(30); } throw new Error('no ' + name + ' event'); }
-  call(m, p = {}) {
+  call(m, p = {}, ms = 3000) {
     if (this.closed) return Promise.reject(new Error('the connection dropped'));
     const id = this.next++;
-    return within(3000, new Promise((done, fail) => { this.waiting.set(id, [done, fail]); this.socket.send(JSON.stringify({ id, m, p })); }));
+    return within(ms, new Promise((done, fail) => { this.waiting.set(id, [done, fail]); this.socket.send(JSON.stringify({ id, m, p })); }));
   }
   async signIn() { const { nonce } = await this.event('hello'); await this.call('auth', { id: 'aa11', mac: createHmac('sha256', key).update(nonce).digest('hex') }); return this; }
 }
@@ -195,7 +195,7 @@ async function watchersCannotLockOthersOut() {
   await newOne.event('hello');
   await newOne.call('view', { visible: true });
   await pause(300);
-  const pairing = settled(newOne.call('pair', { name: 'Second phone' }));
+  const pairing = settled(newOne.call('pair', { name: 'Second phone' }, 30000));
   await newOne.event('approve');
   const crowd = [];
   for (let n = 0; n < 80; n++) {
@@ -231,6 +231,104 @@ async function abandonedUploadIsDropped() {
   await pause(500);
   check('a sample whose sender gives up half way is thrown away', there === 1 && left() === 0, there + ' then ' + left());
   b.socket.close();
+}
+
+async function playingNeverApproves() {
+  const i = await instrument('gesture');
+  const hand = (...bytes) => i.sim.stdin.write(bytes.map((b) => b.toString(16)).join(' ') + '\n');
+  const reached = (...bytes) => said(i.sim, 'instrument got ' + bytes.map((b) => b.toString(16).padStart(2, '0')).join(' '));
+  const press = async (channel, note, ms) => { hand(0x90 | channel, note, 100); await pause(ms); hand(0x80 | channel, note, 0); await pause(100); };
+  const asking = async (name) => {
+    const b = new Browser(i.port);
+    await b.event('hello');
+    await b.call('view', { visible: true });
+    await pause(400);
+    const state = { done: null };
+    const answered = settled(b.call('pair', { name }, 60000)).then((r) => { state.done = r; return r; });
+    const { notes } = await b.event('approve');
+    return { b, notes, state, answered };
+  };
+
+  const one = await asking('Stranger');
+  await press(0, 7, 120);
+  const tapped = await reached(0x90, 7, 100) && await reached(0x80, 7, 0);
+  await pause(300);
+  check('a tap of the approve pad while a browser asks reaches the instrument', tapped);
+  check('and approves nobody', !one.state.done, JSON.stringify(one.state.done));
+  for (const n of one.notes) await press(1, 60 + n, 80);
+  await pause(300);
+  check('nor do the three notes played one after the other', !one.state.done, JSON.stringify(one.state.done));
+  hand(0x90, 7, 100);
+  await pause(500);
+  await press(0, 3, 100);
+  await pause(3000);
+  hand(0x80, 7, 0);
+  await pause(400);
+  check('nor the pad held for long while another pad is played', !one.state.done, JSON.stringify(one.state.done));
+  hand(0x90, 0x62, 100);
+  await press(0, 7, 3300);
+  hand(0x80, 0x62, 0);
+  await pause(400);
+  check('nor the pad held with SHIFT', !one.state.done, JSON.stringify(one.state.done));
+  hand(0x90, 7, 100);
+  await pause(500);
+  hand(0xb0, 0x30, 64);
+  await pause(2900);
+  hand(0x80, 7, 0);
+  await pause(400);
+  check('nor the pad held while a dial is turned', !one.state.done, JSON.stringify(one.state.done));
+  await press(0, 7, 1000);
+  await pause(300);
+  check('nor the pad held for one second', !one.state.done, JSON.stringify(one.state.done));
+  hand(0x90, 7, 100);
+  await pause(3300);
+  check('nothing is approved while the pad is still down', !one.state.done, JSON.stringify(one.state.done));
+  hand(0x80, 7, 0);
+  const approved = await one.answered;
+  check('the pad held alone for three seconds and let go approves', !!approved.r?.token, approved.e);
+  one.b.socket.close();
+
+  hand(0x90, 7, 100);
+  await pause(200);
+  const early = await asking('Too early');
+  await pause(3300);
+  hand(0x80, 7, 0);
+  await pause(400);
+  check('a pad already held when the browser asks approves nothing', !early.state.done, JSON.stringify(early.state.done));
+  const chord = early.notes.map((n) => 48 + n);
+  for (const n of chord) hand(0x91, n, 100);
+  await pause(3300);
+  hand(0x81, chord[0], 0);
+  const byKeys = await early.answered;
+  check('the three keys held together for three seconds and let go approve', !!byKeys.r?.token, byKeys.e);
+  for (const n of chord.slice(1)) hand(0x81, n, 0);
+  early.b.socket.close();
+
+  const asker = new Browser(i.port);
+  await asker.event('hello');
+  await asker.call('view', { visible: true });
+  await pause(400);
+  const answers = [];
+  const ask = async () => {
+    const pending = settled(asker.call('pair', { name: 'Again' }, 60000));
+    const refused = await Promise.race([pending, asker.event('approve').then(() => null)]);
+    if (!refused) await asker.call('pair.cancel');
+    answers.push(refused?.e ?? 'asked');
+  };
+  await ask();
+  await ask();
+  await ask();
+  check('the first requests that nobody approves are free, then a browser has to wait', answers[0] === 'asked' && answers[1] === 'asked' && answers[2].includes('Ask again in'), answers.join(' | '));
+  const other = new Browser(i.port);
+  await other.event('hello');
+  const meanwhile = settled(other.call('pair', { name: 'Same address' }));
+  check('also over a new connection from the same address', (await meanwhile).e?.includes('Ask again in'), JSON.stringify(await meanwhile));
+  await pause(10500);
+  await ask();
+  await ask();
+  check('after the wait it may ask again, and the next wait is longer', answers[3] === 'asked' && /Ask again in (1\d|20) s/.test(answers[4]), answers.slice(3).join(' | '));
+  other.socket.close();
+  asker.socket.close();
 }
 
 async function noPairingOnAnOldCount() {
@@ -272,7 +370,7 @@ async function noPairingOnAnOldCount() {
 }
 
 try {
-  for (const part of [titlesStayReadable, unreadAnswersStayBounded, echoesStayBounded, forgedStatusIsIgnored, watchersCannotLockOthersOut, abandonedUploadIsDropped, noPairingOnAnOldCount]) {
+  for (const part of [titlesStayReadable, unreadAnswersStayBounded, echoesStayBounded, forgedStatusIsIgnored, watchersCannotLockOthersOut, abandonedUploadIsDropped, noPairingOnAnOldCount, playingNeverApproves]) {
     try { await part(); } catch (e) { check(part.name, false, e.message); }
     for (const child of children.splice(0)) child.kill('SIGTERM');
   }

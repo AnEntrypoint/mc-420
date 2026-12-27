@@ -579,7 +579,7 @@ row 1  progress          AUTOMATION pad: cancel
 
 **A keyboard that does not say it sends MIDI** is never taken by itself. On the portal page press Pair a keyboard: such devices appear by name after a few seconds (up to twelve). Choose yours.
 
-**A browser asking to pair with the portal** makes the AUTOMATION pad blink green: a press approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a press on the device counts there.
+**A browser asking to pair with the portal** makes the AUTOMATION pad blink green. Hold that pad alone for three seconds, until it stops blinking and stays green, then let go: that approves it. So does **Forgot it** on the Access page, which sets the password to mc420 again; only a hand on the device counts there. On a keyboard without pads, hold the three keys the page shows together for three seconds, then let go. Playing never approves and nothing you play is taken away: a tap or a short hold of the pad does what it always does, and any other press, dial turn or SHIFT during the hold calls it off. A browser whose requests nobody approves has to wait longer before each new one, from 10 s up to 10 minutes.
 
 **In the portal, Clear all, Load, Delete and Record keys need a half-second hold**: the button fills, and letting go early cancels. Record keys records from the press and replaces the old sample only once the button has filled. The controller's own buttons act as before.
 
