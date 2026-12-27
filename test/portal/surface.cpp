@@ -1,5 +1,6 @@
 #include "portal/portal_surface.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <memory>
 
@@ -14,6 +15,95 @@ int failures = 0;
 void check(const char* name, bool good) {
     printf("%s%s\n", good ? "ok   " : "FAIL ", name);
     if (!good) failures++;
+}
+
+struct Place { const char* name; size_t at, size, writtenAt, writtenSize; };
+#define IN_FRAME(field, at, size) Place{ #field, offsetof(PortalFrame, field), sizeof(PortalFrame::field), at, size }
+#define IN_LOOPER(field, at, size) Place{ "looper." #field, offsetof(PortalLooper, field), sizeof(PortalLooper::field), at, size }
+constexpr int kWrittenForVersion = 5;
+constexpr size_t kWrittenFrameSize = 800;
+constexpr Place kPlaces[] = {
+    IN_FRAME(magic, 0, 4),
+    IN_FRAME(version, 4, 2),
+    IN_FRAME(size, 6, 2),
+    IN_FRAME(nowUs, 8, 8),
+    IN_FRAME(anchorUs, 16, 8),
+    IN_FRAME(anchorBeat, 24, 8),
+    IN_FRAME(bpm, 32, 8),
+    IN_FRAME(phraseStartBeat, 40, 8),
+    IN_FRAME(phraseBeats, 48, 4),
+    IN_FRAME(outputLatencyUs, 52, 4),
+    IN_FRAME(flags, 56, 4),
+    IN_FRAME(xruns, 60, 4),
+    IN_FRAME(skippedFrames, 64, 4),
+    IN_FRAME(poolExhausted, 68, 4),
+    IN_FRAME(roundTripSamples, 72, 2),
+    IN_FRAME(sampleRateDiv100, 74, 2),
+    IN_FRAME(coreBusy, 76, 4),
+    IN_FRAME(inPeak, 80, 1),
+    IN_FRAME(outPeak, 81, 1),
+    IN_FRAME(masterPeak, 82, 1),
+    IN_FRAME(poolFree, 83, 1),
+    IN_FRAME(linkPeers, 84, 1),
+    IN_FRAME(saveState, 85, 1),
+    IN_FRAME(savePercent, 86, 1),
+    IN_FRAME(playMode, 87, 1),
+    IN_FRAME(shuffleMode, 88, 1),
+    IN_FRAME(gateMode, 89, 1),
+    IN_FRAME(fxBank, 90, 1),
+    IN_FRAME(dialPage, 91, 1),
+    IN_FRAME(synthVoices, 92, 1),
+    IN_FRAME(synthLoad, 93, 1),
+    IN_FRAME(controllers, 94, 1),
+    IN_FRAME(approval, 95, 1),
+    IN_FRAME(approvalSerial, 96, 1),
+    IN_FRAME(bleRadio, 97, 1),
+    IN_FRAME(blePairing, 98, 1),
+    IN_FRAME(bleLinks, 99, 1),
+    IN_FRAME(patternNotes, 100, 1),
+    IN_FRAME(dialsWithAMove, 101, 1),
+    IN_FRAME(surface, 102, 1),
+    IN_FRAME(surfacePage, 103, 1),
+    IN_FRAME(dial, 104, 16),
+    IN_FRAME(looper, 120, 160),
+    IN_FRAME(led, 280, 128),
+    IN_FRAME(bleName, 408, 32),
+    IN_FRAME(inputDial, 440, 4),
+    IN_FRAME(inputPeak, 444, 2),
+    IN_FRAME(keyScale, 446, 20),
+    IN_FRAME(keyChord, 466, 16),
+    IN_FRAME(heldPads, 482, 16),
+    IN_FRAME(heldKeys, 498, 16),
+    IN_FRAME(held, 514, 1),
+    IN_FRAME(heldDials, 515, 1),
+    IN_FRAME(dialRest, 516, 16),
+    IN_FRAME(turnedDial, 532, 1),
+    IN_FRAME(handTurns, 533, 1),
+    IN_FRAME(holdStays, 534, 1),
+    IN_FRAME(shelfFamily, 535, 1),
+    IN_FRAME(heldTargets, 536, 4),
+    IN_FRAME(move, 540, 256),
+    IN_FRAME(shelfPlaces, 796, 2),
+    IN_FRAME(chosenSound, 798, 1),
+    IN_FRAME(chosenKit, 799, 1),
+    IN_LOOPER(level, 0, 1),
+    IN_LOOPER(volume, 1, 1),
+    IN_LOOPER(state, 2, 1),
+    IN_LOOPER(reserved, 3, 1),
+    IN_LOOPER(beatsX64, 4, 2),
+    IN_LOOPER(phaseStartX64, 6, 2),
+};
+
+bool stands(const Place& p) {
+    if (p.at == p.writtenAt && p.size == p.writtenSize) return true;
+    printf("     %s is %zu bytes at %zu, written down as %zu at %zu\n", p.name, p.size, p.at, p.writtenSize, p.writtenAt);
+    return false;
+}
+
+bool everyPlaceStands() {
+    bool all = true;
+    for (const Place& p : kPlaces) all = stands(p) && all;
+    return all;
 }
 
 struct Controller {
@@ -36,6 +126,12 @@ int main(int argc, char** argv) {
     if (!f) { perror(argv[1]); return 2; }
     fputs("KEYS|note 0 36 note 0 2 direct\nKEYS|note 9 36 note 0 3 direct\nKEYS|note 0 40 cc 2 64 direct\nKEYS|note 0 41 note 0 1 ignore\n", f);
     fclose(f);
+    check("the places of the frame are written down for the version it has", kPortalVersion == kWrittenForVersion);
+    check("every field of that version stands where the page and the bench read it, and the frame has grown at its end only", everyPlaceStands() && sizeof(PortalFrame) >= kWrittenFrameSize && sizeof(PortalLooper) == 8);
+    Place moved = kPlaces[0];
+    moved.at++;
+    check("a field that has moved is seen", !stands(moved));
+
     const auto surface = std::make_unique<PortalSurface>();
     surface->reloadMap(argv[1]);
     Controller keys{ *surface, 3, "KEYS" };

@@ -221,6 +221,8 @@ body[data-loud=true]::after { content: ''; position: fixed; inset: 0; z-index: 9
 .fact[data-mood=good] dd { color: var(--green); }
 .fact[data-mood=warn] dd { color: var(--yellow); }
 .fact[data-mood=bad] dd { color: var(--red); }
+.test-ask { font-size: clamp(1.6rem, 7vmin, 2.6rem); line-height: 1.15; font-weight: 700; }
+.test-ask + .row button { min-height: 64px; min-width: 40%; flex: 1; font-size: 1.3rem; }
 .setup { gap: 12px; }
 .setup-head { position: sticky; top: 0; z-index: 2; background: var(--ground); display: grid; gap: 8px; padding: 4px 0 8px; margin-top: -8px; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 8px 8px 14px; border-radius: var(--round); background: #5e4710; }

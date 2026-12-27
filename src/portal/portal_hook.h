@@ -6,6 +6,7 @@
 #include "../control/ble_requests.h"
 #include "../control/key_harmony.h"
 #include "../control/remote_midi.h"
+#include "../control/self_test.h"
 #include "../control/volume_effects.h"
 #include "../dsp/audio_thread.h"
 #include "../link/link_bridge.h"
@@ -116,6 +117,8 @@ public:
         setInputLevel_ = std::move(set);
     }
 
+    void countersAre(std::function<std::string()> say) { counters_ = std::move(say); }
+
     PortalFrame frame() const {
         PortalFrame f{};
         f.magic = kPortalMagic;
@@ -209,6 +212,11 @@ private:
                 list(PortalOp::Nearby, s.nearby, s.nearbyCount, from, fromLen);
                 return;
             }
+            case PortalOp::SelfTest:
+                if (size > 1) askSelfTest((PortalSelfTest)bytes[1]);
+                sayText(PortalOp::SelfTest, selfTest().says(), from, fromLen);
+                return;
+            case PortalOp::Counters: sayText(PortalOp::Counters, counters_ ? counters_() : "{\"counters\":[]}", from, fromLen); return;
         }
     }
 
@@ -223,6 +231,22 @@ private:
             std::memcpy(reply_ + 1 + i * sizeof k, &k, sizeof k);
         }
         sendto(fd_, reply_, 1 + count * sizeof(PortalKeyboard), 0, (const sockaddr*)&from, fromLen);
+    }
+
+    void sayText(PortalOp op, const std::string& text, const sockaddr_un& to, socklen_t toLen) {
+        const std::string whole = (char)op + text;
+        sendto(fd_, whole.data(), whole.size(), 0, (const sockaddr*)&to, toLen);
+    }
+
+    static void askSelfTest(PortalSelfTest what) {
+        switch (what) {
+            case PortalSelfTest::Look: return;
+            case PortalSelfTest::Start: selfTest().askToStart(); break;
+            case PortalSelfTest::Stop: selfTest().askToStop(); break;
+            case PortalSelfTest::Yes: selfTest().answer(true); break;
+            case PortalSelfTest::No: selfTest().answer(false); break;
+        }
+        wakeSurface();
     }
 
     static void askBluetooth(const uint8_t* bytes, size_t size) {
@@ -385,6 +409,7 @@ private:
     std::function<void(int64_t)> setClockLeadUs_;
     std::function<float(int)> inputLevel_;
     std::function<void(int, float)> setInputLevel_;
+    std::function<std::string()> counters_;
     std::string path_;
     int fd_ = -1;
     uint8_t reply_[kPortalDatagramMax];
