@@ -113,6 +113,9 @@ public:
         float latencyBias = 0.0f;
         bool silent = false;
         int stillWithoutItsEnd = -1;
+        uint32_t punch = 0;
+        double punchRun = 0.0;
+        double headAhead = 0.0;
     };
 
     explicit LoopEngine(SamplePool* pool);
@@ -125,6 +128,7 @@ public:
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
     void catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const;
+    void followPunch(StoredTake& take) const;
     bool firstLoopWasAway(const StoredTake& take) const { return take.mark.firstLoop != m_grid.firstLoop && take.mark.masterLen >= 0.5f && (m_masterLen < 0.5f || m_masterLen == take.mark.masterLen); }
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
@@ -261,6 +265,10 @@ private:
     GridMark m_grid{ 1, 0, 0 };
     double m_phaseAtTop = 0.0;
     int64_t m_turnsAtTop = 0;
+    bool m_punched = false;
+    uint32_t m_punch = 0;
+    double m_punchRun = 0.0;
+    void countPunch(int64_t frames, double effSpeed);
     signed char m_turns[kMaxBlock];
     bool m_anyTurn = false;
     int m_activeLoopers = 0;

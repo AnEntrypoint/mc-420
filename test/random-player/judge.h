@@ -42,6 +42,7 @@ public:
     void beforeTouch(const MidiMsg& t) {
         m_pressed = lands(t) && t.channel == kApcPadChannel;
         m_wasClear = m_pressed && t.d1 == kApcBtnPlay;
+        if (m_backDueAt && !lifts(t) && t.d1 != kApcBtnShift) m_backDueAt.reset();
         if (m_wasClear && !m.grid->shiftHeld() && nobodyTouches() && settledForAWhile() && !anyTakeRuns()) {
             m_beforeClear = remember();
             m_clearedAndNothingSince = true;

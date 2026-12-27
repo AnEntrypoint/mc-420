@@ -86,6 +86,7 @@ public:
             if (engine.takeState(lp) == LoopEngine::TakeState::Recording || holdsAnotherTake(engine, lp, k.take.serial)) { drop(k); continue; }
             firstLoopReturns = firstLoopReturns || engine.firstLoopWasAway(k.take);
             engine.catchUpWithTheGrid(lp, masterPhase, k.take);
+            engine.followPunch(k.take);
             k.take.rposAtTop += masterPhase * k.take.s * k.take.v;
             engine.adoptTake(lp, k.take);
             k.take.track.clear();
