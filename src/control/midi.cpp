@@ -22,6 +22,7 @@
 #include "midi_clock.h"
 #include "own_sequencer_guard.h"
 #include "receiver_transport.h"
+#include "self_test.h"
 #include "keyboard_link.h"
 #include "keyboard_map.h"
 #include "lab_keyboard.h"
@@ -726,10 +727,38 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
         showHandTurn(dialTurnedBy(msg));
     };
     auto deliver = [&](int source, const MidiMsg& msg, int lane = InputEdges::kKeyLane) {
+        if (selfTest().takes(msg)) return;
         pressesInFlight().note(touchRecord(frameNow(), source, msg, lane, monotonicRawMicros() - currentPressMicros(), grid.followsTheMap()));
         grid.fadersAreOf(source);
         deliverInput(edges, grid, source, msg, lane, nowMs(), dispatch);
         noteHandled(FlightKind::Touch, currentPressMicros());
+    };
+    const auto playOneBeat = [&](int note, bool down) {
+        Sampler* const sampler = audio ? audio->sampler() : nullptr;
+        if (sampler) sampler->pushEvent(down ? Sampler::EV_NOTE_ON : Sampler::EV_NOTE_OFF, note, down ? 100 : 0);
+    };
+    const auto selfTestFacts = [&](unsigned atMs, const AudioThread::Telemetry& t) {
+        SelfTestFacts f;
+        f.nowMs = atMs;
+        f.rawMicros = monotonicRawMicros();
+        f.samplesPlayed = t.audioSampleCount;
+        f.sampleRate = (double)activeSampleRate();
+        f.missedBlocks = t.xruns;
+        f.outPeak = t.outPeak;
+        f.poolLocked = t.poolLocked;
+        f.poolChunks = t.poolChunks;
+        f.poolFreeChunks = t.poolFreeChunks;
+        f.poolRefusals = t.poolExhausted;
+        f.linkRuns = link != nullptr;
+        f.linkPeers = t.linkPeers;
+        f.drumsLoaded = samplerDrumsLoaded(audio);
+        for (int lp = 0; lp < AudioThread::Telemetry::kLoopers; lp++) f.somethingPlays = f.somethingPlays || t.looperHasContent[lp] || t.looperRec[lp];
+        for (const auto& s : surfaces) {
+            if (!s->in) continue;
+            f.controllerIsThere = true;
+            f.controllerHasTheFullGrid = f.controllerHasTheFullGrid || (s->profile->passthrough && *s->profile->usbIds);
+        }
+        return f;
     };
     auto letHoldsRunOut = [&](unsigned atMs, const AudioThread::Telemetry& t) {
         const uint64_t before = pressesInFlight().written();
@@ -1433,8 +1462,11 @@ void runMidiLoop(ParamStore& ps, const char* device, AudioThread* audio, LinkBri
             lastHousekeepingMs = now;
             const AudioThread::Telemetry t = telemetryOf(audio);
             letHoldsRunOut(now, t);
-            leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.save : SaveStatus{}, samplerPrepped(audio), samplerDrumsLoaded(audio));
-            if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
+            selfTest().poll(selfTestFacts(now, t), ledWrite, playOneBeat);
+            if (selfTest().gaveTheLightsBack()) { leds.invalidate(); fullRefreshOwed = true; }
+            if (!selfTest().ownsTheLights()) leds.refresh(now, grid, grid.liveEngaged(), ledWrite, audio ? t.looperLevel : nullptr, clock, audio ? t.save : SaveStatus{}, samplerPrepped(audio), samplerDrumsLoaded(audio));
+            if (selfTest().ownsTheLights()) fullRefreshOwed = false;
+            else if (!leds.drewLastRefresh()) leds.refreshBeatPads(now, grid, beatPadClockFrom(link), ledWrite);
             else fullRefreshOwed = false;
             const int64_t ledStartUs = monotonicMicros();
             flushLeds(now);
