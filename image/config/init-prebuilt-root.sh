@@ -87,6 +87,13 @@ aloop_unpack_apkovl() {
 		echo "aloop-root: $ovl is already part of the prebuilt root"
 		return 0
 	fi
+	case "$ovl" in
+	*.gz)
+		if ! gzip -t "$ovl" 2>/dev/null; then
+			echo "aloop-root: $ovl is damaged: the settings built into the prebuilt root are used"
+			return 0
+		fi ;;
+	esac
 	unpack_apkovl "$ovl" "$dest" || return 1
 	aloop_keep_root_accounts "$dest"
 	aloop_lock_accounts_without_shadow "$dest"

@@ -48,3 +48,5 @@ In Actions: the workflow `patch-fit`, with `sounds` (names with commas between, 
 `even.py` brings the sounds of `src/dsp/catalog_sounds.h` to -16 dBFS in their loudest fifth, like the shelf. LEVEL does it alone where it can. Where a sound is more than 5.5 dB beyond its reach, the search turns only dials that the sound already places, and is held to the sound's own render: it must get louder and stay near its own spectrum, envelope and movement. In Actions: `patch-fit` with `catalog` on. The machines print `EVEN` lines; `python3 tools/patch-fit/even.py <those lines> --keep` writes them into the file.
 
 On 2026-12-26 (run 51947591517) nine sounds needed more than LEVEL: MODAL PLK, COMB PLUCK, HERTZ GRAN, CLOUD GRAN, RUBBERY SQ, BASS SQLCH, CRUSH FORM, LOOP PERC, 3LANE KICK. The other eighteen only had LEVEL set. Nobody has listened to them yet.
+
+Catalog levels are set from what `synth_patch_sound levels` prints, which judges a settled strike with every voice, as it does for the shelf. The per-sound lines of the full check are a strike right after the sound is called up and can read 4 dB apart from that, so they are no level to trim to.
