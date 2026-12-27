@@ -17,6 +17,16 @@ struct Touch {
 };
 using Session = std::vector<Touch>;
 
+constexpr uint8_t kUnplugs = 0xF0;
+constexpr uint8_t kAllLetGo = 0xF1;
+constexpr int kHands = 2;
+
+inline int handOf(const aloop::MidiMsg& m) { return m.channel >> 4 & (kHands - 1); }
+inline bool lettingGo(const aloop::MidiMsg& m) { return m.type == kUnplugs || m.type == kAllLetGo; }
+inline aloop::MidiMsg heardAs(aloop::MidiMsg m) {
+    m.channel &= 15;
+    return m;
+}
 inline int fingerOf(const aloop::MidiMsg& m) { return m.channel << 7 | m.d1; }
 
 inline bool lands(const aloop::MidiMsg& m) { return m.type == aloop::kNoteOn && m.d2 > 0; }

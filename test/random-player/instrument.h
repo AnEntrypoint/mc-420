@@ -86,7 +86,7 @@ public:
     AudioThread audio;
     ApcLeds leds;
     InputEdges edges;
-    int source = InputEdges::kNoSource;
+    std::array<int, kHands> source{};
     std::array<int, 128> light{};
     std::array<float, kFrames> out{};
     long block = 0;
@@ -97,7 +97,7 @@ public:
 
     Instrument() {
         samplePoolConfigure(256u << 20);
-        source = edges.open();
+        for (int& hand : source) hand = edges.open();
         on_stage::sampler = sampler.get();
         on_stage::synth = synth.get();
         bindControls(*params, shippedControls(), {}, m_slotOfKey.data());
@@ -137,7 +137,18 @@ public:
 
     void touch(const MidiMsg& m) {
         currentPressMicros() = micros();
-        deliverInput(edges, *grid, source, m, InputEdges::kKeyLane, ms(), [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, link, &audio, m_slotOfKey.data()); });
+        const int hand = handOf(m);
+        const auto dispatch = [this](const MidiMsg& meant) { dispatchGridMessage(*grid, meant, ms(), *params, link, &audio, m_slotOfKey.data()); };
+        if (lettingGo(m)) {
+            if (edges.holdsAnything(source[(size_t)hand])) grid->abandonGestures(ms());
+            if (m.type == kUnplugs) {
+                edges.close(source[(size_t)hand], dispatch);
+                source[(size_t)hand] = edges.open();
+            } else edges.letGo(source[(size_t)hand], dispatch);
+            return;
+        }
+        grid->fadersAreOf(source[(size_t)hand]);
+        deliverInput(edges, *grid, source[(size_t)hand], heardAs(m), InputEdges::kKeyLane, ms(), dispatch);
     }
 
     void playBlock() {
