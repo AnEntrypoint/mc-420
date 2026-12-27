@@ -149,7 +149,8 @@ add_mesh_route() {
 }
 
 ap_has_clients() {
-    [ -n "$(iw dev "$IFACE" station dump 2>/dev/null)" ]
+    _stations="$(iw dev "$IFACE" station dump 2>/dev/null)" || return 0
+    [ -n "$_stations" ]
 }
 
 ap_up() {
@@ -157,6 +158,16 @@ ap_up() {
         *"type AP$NL"*) return 0 ;;
     esac
     return 1
+}
+
+ap_stays_up() {
+    ap_up && return 0
+    sleep 1
+    ap_up
+}
+
+serving_stations() {
+    pgrep hostapd >/dev/null 2>&1 && ap_up && ap_has_clients
 }
 
 reset_ap_scan_backoff() {
@@ -172,6 +183,14 @@ back_off_ap_scan() {
 
 startup() {
     state=""
+    if serving_stations; then
+        log "'$MESH_SSID' is already hosted here with stations attached -- keeping it up"
+        add_mesh_route
+        write_role_state ap
+        pgrep dnsmasq >/dev/null 2>&1 || dnsmasq -C "$CONF_DIR/dnsmasq.conf" || log "dnsmasq failed to start -- new stations get no lease"
+        state="AP"
+        return 0
+    fi
     peer_bssid="$(scan_mesh_bssid)"
     if [ -n "$peer_bssid" ]; then
         log "'$MESH_SSID' host $peer_bssid present at boot — joining as STA"
@@ -233,7 +252,7 @@ tick() {
             fi
             ;;
         AP)
-            if ! ap_up; then
+            if ! ap_stays_up; then
                 log "AP not up on $IFACE -- restarting hostapd"
                 start_ap || true
                 idle=0
