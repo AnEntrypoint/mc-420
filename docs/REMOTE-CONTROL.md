@@ -38,8 +38,8 @@ second Wi-Fi with the same name: they could read the password. To avoid that, ch
 cable: connect a computer with a network cable and open `http://<address of the MC-420>/#access`.
 That browser has to be paired too.
 
-Forgotten? **Forgot it** on the Access page sets mc420 again once you press the blinking pad on the
-controller. Without a controller, delete `aloop-portal/password` from the card. Loops, saved sets and
+Forgotten? **Forgot it** on the Access page sets mc420 again once you hold the blinking pad on the
+controller for three seconds and let go. Without a controller, delete `aloop-portal/password` from the card. Loops, saved sets and
 settings stay either way (ADR-177).
 
 ## The token

@@ -248,10 +248,12 @@ try {
     await three.call('view', { visible: true, monitor: false });
     const reset = three.call('password.reset'), state = Promise.race([reset.then(() => 'reset', (e) => e.message), pause(700).then(() => 'waiting')]);
     await three.event('approve');
-    three.socket.send(new Uint8Array([3, 0x90, 7, 127, 0x80, 7, 0]));
+    three.socket.send(new Uint8Array([3, 0x90, 7, 127]));
+    await pause(3300);
+    three.socket.send(new Uint8Array([3, 0x80, 7, 0]));
     check('a page cannot approve a reset, not even with the blinking pad', await state === 'waiting' && rootHash() === secondHash, await state);
     sim.kill('SIGUSR1');
-    await Promise.race([reset, pause(3000)]);
+    await Promise.race([reset, pause(6000)]);
     await three.call('view', { visible: false });
     check('a hand on the device sets the default again', rootHash() === shippedHash && !existsSync(passwordFile) && !existsSync(passwordFile + '.new') && (await passwordNow()).isDefault === true);
     check('and touches neither settings nor saved sets', readFileSync(join(media, 'aloop-portal/settings.conf'), 'utf8') === settingsBefore && everyFile(drive).join() === driveBefore);
