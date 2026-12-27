@@ -2148,12 +2148,10 @@ static void* worker(void*) {
             {
                 LoopEngine::Inputs loopIn{ loopRecordBuf.data(), masterPhaseBuf.data(), clearAllNow, effSpeedNow,
                                            g_manualSpeedMul, masterLenNow, sidechainEnvNow, recordedBeatsNow,
-<<<<<<< HEAD
                                            monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends };
                 loopIn.masterLooper = masterLooper;
-=======
-                                           monitorFoldVal > 0.5f ? 1.0f : 0.0f, &volumeEffects, &loopStrip(), &loopSends, mixDials.speedGlide, mixDials.speedStop };
->>>>>>> 3ede6e62b855fd1c2a559ed77b791392318880bf
+                loopIn.glide = mixDials.speedGlide;
+                loopIn.brake = mixDials.speedStop;
                 looperDesk.adoptRestores(loopEngine, masterPhaseBuf[0]);
                 armLeads.leadArms(loopEngine, ArmLeads::phasePerSampleOf(masterPhaseBuf.data(), N, (double)masterLenNow));
                 loopEngine.compute(N, loopIn, engineLoopSum.data(), nullptr);

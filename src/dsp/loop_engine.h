@@ -42,12 +42,9 @@ public:
         const VolumeEffects* effects = nullptr;
         const LoopStrip* strip = nullptr;
         LoopSends* sends = nullptr;
-<<<<<<< HEAD
         int masterLooper = -1;
-=======
         float glide = 0.0f;
         float brake = 0.0f;
->>>>>>> 3ede6e62b855fd1c2a559ed77b791392318880bf
     };
 
     struct Looper {

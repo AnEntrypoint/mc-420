@@ -245,11 +245,8 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterPhasePrev = prev;
     m_effSpeed = in.effSpeed;
     m_manualSpeed = in.manualSpeed;
-<<<<<<< HEAD
     if (m_masterLen < 0.5f && in.masterLen >= 0.5f) anchorRunningTakesToTheirPresses(in);
-=======
     m_hand.aim((float)std::pow(std::max(0.1, std::fabs((double)in.manualSpeed)), -clampd(in.glide, 0.0, 1.0)), 1.0f - (float)clampd(in.brake, 0.0, 1.0));
->>>>>>> 3ede6e62b855fd1c2a559ed77b791392318880bf
     if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
