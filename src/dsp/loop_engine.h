@@ -97,6 +97,7 @@ public:
         int64_t turns = 0;
         double run = 0.0;
         double phase = 0.0;
+        double ahead = 0.0;
         float masterLen = 0.0f;
     };
 
@@ -114,9 +115,6 @@ public:
         float latencyBias = 0.0f;
         bool silent = false;
         int stillWithoutItsEnd = -1;
-        uint32_t punch = 0;
-        double punchRun = 0.0;
-        double headAhead = 0.0;
     };
 
     explicit LoopEngine(SamplePool* pool);
@@ -129,7 +127,6 @@ public:
     bool silent() const;
     void adoptTake(int looper, StoredTake& take);
     void catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const;
-    void followPunch(StoredTake& take) const;
     bool firstLoopWasAway(const StoredTake& take) const { return take.mark.firstLoop != m_grid.firstLoop && take.mark.masterLen >= 0.5f && (m_masterLen < 0.5f || m_masterLen == take.mark.masterLen); }
     void leadArm(int looper, int samplesBeforeBlock, double masterPhasePerSample);
 
@@ -217,6 +214,7 @@ private:
 
     GridMark markedAt(double masterPhase) const;
     double phasePerSample() const;
+    void runAheadOfTheGrid(double frames, const Inputs& in);
     uint32_t loopsWithEffects(const VolumeEffects& effects) const;
     uint32_t loopsWithTheirOwnSound(const LoopStrip& strip) const;
     void sleepWithItsEffects(int looper, uint32_t others);
@@ -267,10 +265,6 @@ private:
     GridMark m_grid{ 1, 0, 0 };
     double m_phaseAtTop = 0.0;
     int64_t m_turnsAtTop = 0;
-    bool m_punched = false;
-    uint32_t m_punch = 0;
-    double m_punchRun = 0.0;
-    void countPunch(int64_t frames, double effSpeed);
     signed char m_turns[kMaxBlock];
     bool m_anyTurn = false;
     int m_activeLoopers = 0;

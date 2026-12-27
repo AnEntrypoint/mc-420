@@ -100,11 +100,6 @@ void LoopEngine::describeTake(int looper, double masterPhase, StoredTake& out) c
     out.v = L.v;
     out.latencyBias = L.latencyBias;
     out.stillWithoutItsEnd = -1;
-    const double wrapLen = std::max(1.0, L.wlen), half = wrapLen * 0.5;
-    const double onGrid = L.s * (m_masterPhasePrev - L.rsm) + L.latencyBias + L.coff;
-    out.punch = m_punched ? m_punch : 0u;
-    out.punchRun = m_punched ? m_punchRun : 0.0;
-    out.headAhead = m_punched && L.v == 1.0 ? wrapAbs(L.rpos - onGrid + half, wrapLen) - half : 0.0;
 }
 
 bool LoopEngine::writesItsTail(int looper) const {
@@ -117,6 +112,7 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     if (L.act <= 0.5 || L.gate <= 0.5) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)m_manualSpeed));
     out.mark = markedAt(masterPhase);
+    out.mark.ahead = 0.0;
     out.serial = L.takeSerial;
     out.wlen = std::max(1.0, length);
     out.s = m_masterLen < 0.5f ? 1.0 : 1.0 / clampd((double)m_effSpeed / manualSafe, 0.1, 8.0);
@@ -127,9 +123,6 @@ bool LoopEngine::describeRunningTake(int looper, double length, double masterPha
     out.latencyBias = L.latencyBias;
     out.tailEnd = std::max(L.widx, std::min((int)out.wlen + kSeam + 3, kMaxLen - 1));
     out.stillWithoutItsEnd = L.widx;
-    out.punch = m_punched ? m_punch : 0u;
-    out.punchRun = m_punched ? m_punchRun : 0.0;
-    out.headAhead = 0.0;
     return true;
 }
 
@@ -159,19 +152,15 @@ LoopEngine::GridMark LoopEngine::markedAt(double masterPhase) const {
 
 double LoopEngine::phasePerSample() const { return (double)m_effSpeed / std::max(0.1, std::fabs((double)m_manualSpeed)); }
 
-void LoopEngine::countPunch(int64_t frames, double effSpeed) {
-    const bool punched = std::fabs(effSpeed - 1.0) > 0.3;
-    if (punched && !m_punched) { m_punch++; m_punchRun = 0.0; }
-    m_punched = punched;
-    if (punched) m_punchRun += (double)frames * (clampd(effSpeed, 0.1, 8.0) - phasePerSample());
-}
-
-void LoopEngine::followPunch(StoredTake& take) const {
-    if (!m_punched || take.v != 1.0) return;
-    take.rposAtTop += take.punch == m_punch ? take.s * (m_punchRun - take.punchRun) : take.s * m_punchRun - take.headAhead;
+void LoopEngine::runAheadOfTheGrid(double frames, const Inputs& in) {
+    const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
+    if (manualSafe == 1.0) m_grid.ahead = 0.0;
+    else m_grid.ahead += frames * (double)in.effSpeed * (1.0 - 1.0 / manualSafe);
 }
 
 void LoopEngine::catchUpWithTheGrid(int looper, double masterPhase, StoredTake& take) const {
+    if (take.v == 1.0) take.rposAtTop += take.s * (m_grid.ahead - take.mark.ahead);
+    take.mark.ahead = m_grid.ahead;
     if (firstLoopWasAway(take)) {
         const double length = (double)take.mark.masterLen, passed = m_grid.run + phasePerSample() - take.mark.run;
         const double missed = std::max(0.0, std::round((passed - (masterPhase - take.mark.phase)) / length)) * length;
@@ -270,7 +259,7 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
     m_grid.run += (double)n * phasePerSample();
-    countPunch(n, in.effSpeed);
+    runAheadOfTheGrid(n, in);
     if (m_levelDecayN != n) {
         m_levelDecayN = n;
         m_levelDecayPow = (float)std::pow((double)m_levelDecay, (double)n);
@@ -615,6 +604,8 @@ void LoopEngine::skip(int64_t frames, const Inputs& in) {
         m_masterPhasePrev = position - turns * masterLen;
         m_grid.turns += (int64_t)turns;
     }
+    m_grid.run += (double)frames * (double)in.effSpeed / manualSafe;
+    runAheadOfTheGrid((double)frames, in);
     for (Looper& L : m_loopers) {
         if (dormant(L) && !L.finished) continue;
         if (L.gate > 0.5) {

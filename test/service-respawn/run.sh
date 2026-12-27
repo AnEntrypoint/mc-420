@@ -81,6 +81,8 @@ if third=$(wait_for_new_pid "$second" 100); then
 else
   fail "SIGSTOP: the stopped aloop was not replaced within 10 s, so the hardware watchdog would reset the board first"
 fi
+grep -q "^\[health\] aloop $second is killed to be started again: it is stopped" /var/log/aloop.log \
+  && pass "the log says why the health check killed aloop" || fail "the health check killed aloop without saying why"
 
 : > /dev/shm/aloop-pool
 rc-service aloop stop > /tmp/stop.log 2>&1 || { fail "rc-service aloop stop"; cat /tmp/stop.log; }

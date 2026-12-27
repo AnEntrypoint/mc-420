@@ -198,7 +198,7 @@ Current rig: a netbooted Pi 4, `block_size = 64`; the Pi 3B+ boots from its own 
 ## Varispeed punch: BAKED into the dry take, REPLAYED out of the SHIFT resample
 
 - `cmd/halfspeed`/`cmd/doublespeed` are APC notes 70/71 (never cc); beat lengths use `ratioClamped`, NEVER `speedClamped`, or the take doubles; release returns to the UN-PUNCHED playhead. (archive#varispeed-ratio)
-- A loop brought back by undo while a punch is held takes the punch's run (`LoopEngine::followPunch`), so it stands where the loops that stayed stand, and comes back on the grid when the punch is released.
+- A loop brought back by undo while a punch is held takes the punch's run (`GridMark::ahead`), so it stands where the loops that stayed stand.
 - Dry take bakes the punch held at the stop press (`vBaked = v != 1.0`, ADR-102): a punch pressed or released while the quantised take runs on changes nothing; the SHIFT-resample take has the punch IN the captured audio and is NEVER divided back out. (archive#dry-vs-shift-resample-take-punch)
 - Passthrough hiss (#4) is UPSTREAM of `fin`; the only inharmonic residue is ENGAGED=1 + FORMANT>0. (archive#passthrough-hiss-4)
 
