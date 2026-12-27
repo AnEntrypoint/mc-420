@@ -1,6 +1,8 @@
 name: patch-fit
 
 on:
+  push:
+    branches: ['finish/opt-run*']
   workflow_dispatch:
     inputs:
       sounds:
@@ -88,7 +90,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: AnEntrypoint/SMK-420
-          ref: ${{ inputs.smk }}
+          ref: ${{ inputs.smk || 'main' }}
           path: smk-420
           sparse-checkout: instrument
 
@@ -112,7 +114,7 @@ jobs:
     steps:
       - id: count
         env:
-          MACHINES: ${{ inputs.machines }}
+          MACHINES: ${{ inputs.machines || '4' }}
         run: echo "list=$(seq 0 $((MACHINES - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
 
   fit:
@@ -129,7 +131,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: AnEntrypoint/SMK-420
-          ref: ${{ inputs.smk }}
+          ref: ${{ inputs.smk || 'main' }}
           path: smk-420
           sparse-checkout: instrument
 
@@ -140,9 +142,9 @@ jobs:
       - name: Catalog sounds to one level
         if: inputs.catalog
         env:
-          SOUNDS: ${{ inputs.sounds }}
-          MINUTES: ${{ inputs.minutes }}
-          PART: ${{ matrix.part }}/${{ inputs.machines }}
+          SOUNDS: ${{ inputs.sounds || '' }}
+          MINUTES: ${{ inputs.minutes || '10' }}
+          PART: ${{ matrix.part }}/${{ inputs.machines || '4' }}
         run: |
           pip install -q --break-system-packages numpy
           chmod +x patch_bench
@@ -176,3 +178,23 @@ jobs:
           name: patch-fit-${{ matrix.part }}
           path: out/
           retention-days: 30
+
+  near:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AnEntrypoint/SMK-420
+          ref: main
+          path: smk-420
+          sparse-checkout: instrument
+      - name: A patch moves towards another
+        run: |
+          pip install -q --break-system-packages numpy scipy soundfile
+          export TOOLS="$PWD/smk-420/instrument/listen/patch" BENCH=/tmp/bench OUT=/tmp/out SOUND="$PWD/smk-420/instrument/sound"
+          cp -r tools/patch-fit /tmp/given && cd /tmp/given
+          python3 -u near.py psy BUNGEE 'psy:OFF BEAT' --minutes 12
+          python3 -u near.py roots 'LAST CHORD' 'psy:STRUCK' --minutes 12
+          ls -l /tmp/out
