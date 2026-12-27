@@ -790,7 +790,7 @@ async function clearHeard(step, rig) {
   if (!heard) { step.note('CLEAR ALL by sound', 'NOT MEASURED: nothing was recorded before it'); return; }
   step.expect('sharpest bend of the sound at CLEAR ALL against the 3 s before, dB', Number(heard.louderDb.toFixed(1)), heard.louderDb < A_CLICK_IS_LOUDER_BY_DB, 'less than ' + A_CLICK_IS_LOUDER_BY_DB);
   const cut = cutAt(out, at, HEARD_BEFORE_THE_CLEAR_MS - 100, HEARD_AFTER_THE_CLEAR_MS);
-  if (cut) step.expect('the loudest fall of the sound within 1 ms at CLEAR ALL, dB', Number(cut.dropDb.toFixed(1)), cut.dropDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
+  if (cut) step.expect('the loudest fall of the sound within 1 ms that lasts 3 ms at CLEAR ALL, dB', Number(cut.dropDb.toFixed(1)), cut.dropDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
 }
 
 async function fullLoad(step) {
@@ -854,7 +854,7 @@ async function loopDials(step) {
   }
   if (said.clearDb === null) step.note('CLEAR ALL by sound', 'NOT MEASURED');
   else step.expect('sharpest bend of the sound at CLEAR ALL against the 3 s before, dB', said.clearDb, said.clearDb < A_CLICK_IS_LOUDER_BY_DB, 'less than ' + A_CLICK_IS_LOUDER_BY_DB);
-  if (said.cutDb !== null) step.expect('the loudest fall of the sound within 1 ms at CLEAR ALL, dB', said.cutDb, said.cutDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
+  if (said.cutDb !== null) step.expect('the loudest fall of the sound within 1 ms that lasts 3 ms at CLEAR ALL, dB', said.cutDb, said.cutDb > CUT_DROP_DB, 'more than ' + CUT_DROP_DB + ' (a cut to silence)');
 }
 
 async function loopUndo(step) {

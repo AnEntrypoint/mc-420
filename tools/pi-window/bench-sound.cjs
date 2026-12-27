@@ -77,6 +77,7 @@ function sharpestBend(samples, from, to) {
 
 const CUT_WINDOW_SAMPLES = 48;
 const CUT_DROP_DB = -25;
+const CUT_HELD_WINDOWS = 3;
 
 function cutAt(dir, atMs, beforeMs, afterMs) {
   const { samples, rate, origin } = samplesInTake(dir);
@@ -91,9 +92,10 @@ function cutAt(dir, atMs, beforeMs, afterMs) {
     levels.push(Math.sqrt(sum / CUT_WINDOW_SAMPLES));
   }
   let deepest = 0;
-  for (let k = 1; k < levels.length; k++) {
+  for (let k = 1; k + CUT_HELD_WINDOWS <= levels.length; k++) {
     if (levels[k - 1] < 1e-4) continue;
-    deepest = Math.min(deepest, 20 * Math.log10(Math.max(levels[k], 1e-9) / levels[k - 1]));
+    const held = Math.max(...levels.slice(k, k + CUT_HELD_WINDOWS));
+    deepest = Math.min(deepest, 20 * Math.log10(Math.max(held, 1e-9) / levels[k - 1]));
   }
   return { dropDb: deepest, sustainedDb: 20 * Math.log10(Math.max(levels[0] || 0, 1e-9)) };
 }
