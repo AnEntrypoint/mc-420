@@ -3130,3 +3130,13 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
   - N6: wherever the published pitch is the same, the render is bit-identical. (The first wording also forbade changing a corpus note that was read wrong.)
 - N1, the owner's rule, is unchanged: no note later than in base, carried notes within 22 ms.
 - Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, second candidate — REJECTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v2.py`, candidate-v2.patch as registered. N1: none of 2304 notes later, the 20 carried ones within 22 ms. N2: 0 blocks lost, 33043 gained. N3: wrong tones 23 to 2. N4, N5, N6 and N7 passed. N8: FAIL, 3.7 % more instructions, the sum over the odd harmonics written one sample at a time.
+
+## Pre-registration: the same, third candidate, 2026-12-27
+
+- Candidate: `docs/witness/pitch-octave-restore/candidate-v3.patch` sha256 eb284aac13ac79c174580442c387919063441fbaf883418de701cf3262c88f5f. Changes against the second: that sum runs four samples wide, both windows in one pass, and a pitch that already holds its lift is checked over the newer half only. On the second judge's material it now admits (N8 1.007) with every trace count as before.
+- Judge: `tools/pitch-guard/neverlater_v3.py` sha256 12f0e776dd2e2af149c38fcf260e8edc9f19a4b14134c7e6fc6ec6e66547e9d4, which is the second judge's code and rules unchanged on new material (seeds 12001 to 19001, tones from 169 to 2750 Hz, corpus at rms 0.25 and 0.04, noise 0.006 on rms 0.1 and 0.03 on rms 0.15). Self-test with base in both places: REJECTED on N3 only.
+- Verdict: land when N1 to N8 pass; otherwise it does not land.
