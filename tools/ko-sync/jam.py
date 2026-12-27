@@ -262,19 +262,19 @@ PLAY_MODE = 30
 REC_BUTTON = 0x5D
 playing_pattern = False
 PLAYBACK_ONLY = os.environ.get('KO_SHAPE') == 'playback'
-KIT_BUTTON = 4 * 8 + 1
-KIT_STATE = 1 << (4 * 2 + 1)
+DRUM_HOLD = 66
+FIRST_SHELF_KIT_PAD = 4 * 8 + 2
 
 
 def load_kit():
-    limit = clock.now() + 30
-    while clock.now() < limit and not latest['sampler_states']['filled'] & KIT_STATE:
-        clock.sleep(0.2)
-    placed = bool(latest['sampler_states']['filled'] & KIT_STATE)
-    switches = latest['sampler_states']['switches']
-    tap(KIT_BUTTON)
+    clock.sleep(5.0)
+    send(0x90, DRUM_HOLD, 127)
+    clock.sleep(0.2)
+    tap(FIRST_SHELF_KIT_PAD)
+    clock.sleep(0.2)
+    send(0x80, DRUM_HOLD, 0)
     clock.sleep(0.5)
-    did('kit_loaded', placed=placed, switches=latest['sampler_states']['switches'] - switches)
+    did('kit_loaded')
 
 
 def take_sample_from_input():
