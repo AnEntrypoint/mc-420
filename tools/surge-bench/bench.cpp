@@ -286,6 +286,7 @@ int main(int argc, char** argv) {
         if (!r.finite || r.rms < 1e-4 || allocs != 0) failures++;
         if (r.nsPerBlock > worstNs) worstNs = r.nsPerBlock;
     }
+    costsUpToHereAreASegment();
     s.recallPatch(aloop::synthpatch::Patch::stateOf({ "", "", {}, 0 }));
     for (int l = 0; l < aloop::SurgeSynth::kLayers; l++) {
         for (int d = 0; d < aloop::SurgeSynth::kDials; d++) {
