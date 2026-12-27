@@ -673,6 +673,8 @@ function stepOneSample(w) {
     imposePhase(w, 0.0, w.masterArmMs - loopMs);
     w.awaitingImposeRebase = true;
     w.imposeRebaseSeqAtRequest = (s && s.rebaseSeq) || 0;
+    const sincePress = w.t - Math.round((w.masterArmMs / 1000) * SIM_SAMPLE_RATE);
+    w.masterPhaseSamples = ((sincePress % masterLen) + masterLen) % masterLen - (linkDriving ? anchorRate : linkSpeedRatio);
   }
 
   if (masterLen > 0) {

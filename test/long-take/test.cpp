@@ -416,6 +416,7 @@ void aTargetBeyondTheBuffer() {
 }
 
 int main() {
+    setenv("ALOOP_RUN_DIR", "/dev/null/aloop", 1);
     unsetenv("ALOOP_SHARED_POOL");
     samplePoolConfigure(128u * 1024u * 1024u);
     aTakeLeftRunning();
