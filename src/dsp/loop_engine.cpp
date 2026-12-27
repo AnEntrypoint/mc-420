@@ -246,7 +246,8 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
     m_effSpeed = in.effSpeed;
     m_manualSpeed = in.manualSpeed;
     if (m_masterLen < 0.5f && in.masterLen >= 0.5f) anchorRunningTakesToTheirPresses(in);
-    m_hand.aim((float)std::pow(std::max(0.1, std::fabs((double)in.manualSpeed)), -clampd(in.glide, 0.0, 1.0)), 1.0f - (float)clampd(in.brake, 0.0, 1.0));
+    const double punch = std::max(0.1, std::fabs((double)in.manualSpeed));
+    m_hand.aim(punch != 1.0, (float)std::pow(punch, -clampd(in.glide, 0.0, 1.0)), 1.0f - (float)clampd(in.brake, 0.0, 1.0));
     if (m_masterLen != in.masterLen) m_grid.firstLoop++;
     m_masterLen = in.masterLen;
     if (m_anyTurn) for (int i = 0; i < n; i++) m_grid.turns += m_turns[i];
@@ -620,7 +621,7 @@ bool LoopEngine::runSteadyLooper(Looper& L, int n, const Inputs& in, float* solo
     const double wipe = std::max(in.clearAll, L.erase);
     if (wipe >= 0.5 || in.masterLen < 0.5f) return false;
     const double manualSafe = std::max(0.1, std::fabs((double)in.manualSpeed));
-    if (manualSafe != 1.0 || L.v != 1.0 || m_hand.active) return false;
+    if (manualSafe != 1.0 || L.v != 1.0 || m_hand.fades()) return false;
     const double audible = L.audible;
     if (audible != (double)L.play * (1.0 - wipe)) return false;
     const double fin = L.finishReq > 0.5f ? 1.0 : L.fin;
@@ -702,7 +703,7 @@ bool LoopEngine::runPlayingLooper(Looper& L, int n, const Inputs& in, float* sol
     bool silent = true;
     if (audible != 0.0 && levelGain != 0.0 && !L.track.empty())
         silent = !renderPositions(L, at, n, wrapLen, (float)(audible * levelGain), out);
-    if (!silent && m_hand.brakes()) quietenTheBrake(out, n);
+    if (!silent && m_hand.fades()) quietenTheBrake(out, n);
 
     L.fin = fin;
     L.act = act;
@@ -1036,7 +1037,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
             }
             out = (float)((double)d * audible * levelGain);
         }
-        if (out != 0.0f && m_hand.brakes()) out *= m_hand.loudAt(i, n);
+        if (out != 0.0f && m_hand.fades()) out *= m_hand.loudAt(i, n);
         if (solo) solo[i] = out;
         if (out != 0.0f) {
             soloSilent = false;

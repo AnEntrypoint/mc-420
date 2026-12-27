@@ -171,6 +171,29 @@ void drumSendsLeaveATail() {
     }
 }
 
+size_t firstSounding(const Audio& x) {
+    size_t at = 0;
+    while (at < x.size() && x[at] == 0.0f) at++;
+    return at;
+}
+
+void noDrumDialDelaysAHit() {
+    Kit plain(true);
+    const size_t onset = firstSounding(plain.play(kClip, true));
+    for (int dial = 0; dial < 6; dial++) {
+        Kit turned(true);
+        DrumStripDials& d = turned.set;
+        if (dial == 0) d.filter = 0.1f;
+        if (dial == 1) d.delay = 1.0f;
+        if (dial == 2) d.reverb = 1.0f;
+        if (dial == 3) d.pitch = -12.0f;
+        if (dial == 4) d.decay = 1.0f;
+        if (dial == 5) d.drive = 1.0f;
+        const size_t got = firstSounding(turned.play(kClip, true));
+        expect(got <= onset + (dial == 3 ? 1u : 0u), "drum dial " + std::to_string(dial + 1) + " does not delay a hit (" + std::to_string(got) + " against " + std::to_string(onset) + ")");
+    }
+}
+
 void codedDrumsFollowTheDials() {
     unsigned number = 0;
     for (unsigned k = 0; k < 4096 && !number; k++) if (coded_drums_has_kit(k)) number = k;
@@ -192,6 +215,7 @@ void codedDrumsFollowTheDials() {
     };
     const Audio plain = played(0, 0.0f), same = played(0, 0.0f), shortened = played(0, 1.0f), up = played(12, 0.0f);
     expect(plain == same, "coded drums strike the same way twice");
+    expect(firstSounding(shortened) <= firstSounding(plain) && firstSounding(up) <= firstSounding(plain), "drum dials do not delay a coded hit (" + std::to_string(firstSounding(up)) + " and " + std::to_string(firstSounding(shortened)) + " against " + std::to_string(firstSounding(plain)) + ")");
     expect(lastSounding(shortened) < lastSounding(plain), "drum decay shortens a coded drum (" + std::to_string(lastSounding(shortened)) + " against " + std::to_string(lastSounding(plain)) + " samples)");
     expect(up != plain, "drum pitch retunes a coded drum");
 }
@@ -316,6 +340,25 @@ void lettingGoIsBackOnTheGrid() {
     }
 }
 
+void releaseIsNeverLater() {
+    for (const double punch : { 0.5, 2.0 }) {
+        for (const float brake : { 0.0f, 0.6f, 1.0f }) {
+            Deck turned, plain;
+            turned.run(100);
+            plain.run(100);
+            turned.punch = plain.punch = punch;
+            turned.glide = 0.7f;
+            turned.brake = brake;
+            turned.run(700);
+            plain.run(700);
+            turned.punch = plain.punch = 1.0;
+            const Audio a = turned.run(1), b = plain.run(1);
+            expect(std::fabs(a.back() - b.back()) < 1e-6f, "letting go of " + std::to_string(punch) + " with STOP at " + std::to_string(brake) + " is heard on the grid within its own block");
+            expect(turned.run(kRound) == plain.run(kRound), "and from the next block the loop is the same to the last bit, whatever the dials still hold");
+        }
+    }
+}
+
 void atRestTheSpeedDialsAreNothing() {
     Deck a, b;
     a.punch = b.punch = 0.5;
@@ -350,10 +393,12 @@ int main() {
     drumPitchRetunesTheHits();
     drumDecayShortensTheHits();
     drumFilterAndDriveShapeTheDrums();
+    noDrumDialDelaysAHit();
     drumSendsLeaveATail();
     codedDrumsFollowTheDials();
     atRestTheSpeedDialsAreNothing();
     speedDials();
+    releaseIsNeverLater();
     lettingGoIsBackOnTheGrid();
     noClickWhileTheDialsMove();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);

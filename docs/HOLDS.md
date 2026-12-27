@@ -34,7 +34,7 @@ LIVE and DRUM held also turn the pads into sounds and kits; see `docs/PRESSES.md
 
 - **LIVE DRIVE** bends the live sound (inputs, keys and drums) with the curve and the loudness hold of a loop's DRIVE, ahead of the DUB chain, so a take records it.
 - **DRUM FILTER** rests in the middle: down closes a low-pass, up opens a high-pass. **DRIVE** bends the drums. **ECHO** and **REVERB** send the drums only; the tail rings on after the dial comes back and is recorded like a throw. **PITCH** moves the drums in semitones and **DECAY** shortens them. Clips and coded kits answer alike.
-- **GLIDE** slides the held speed back towards the normal speed: all the way up, HALF and DOUBLE play at the speed of the take. **STOP** slows the loops to a standstill. A take that already holds a speed keeps it under GLIDE. When the dials come back, the loops are on the grid again.
+- **GLIDE** slides the held speed back towards the normal speed: all the way up, HALF and DOUBLE play at the speed of the take. **STOP** slows the loops to a standstill. A take that already holds a speed keeps it under GLIDE. Letting go of HALF or DOUBLE puts the loops back on the grid at once, whatever the dials still hold: no dial ever makes a release, a hit or a note later.
 
 A dial lights up as soon as its parameter is bound. They are bound as held and read with `heardBySlot`.
 

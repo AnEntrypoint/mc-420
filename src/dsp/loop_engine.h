@@ -216,23 +216,25 @@ private:
     static constexpr float kFadesBelowHandSpeed = 6.0f;
 
     struct Hand {
-        float glideFrom = 1.0f, glideTo = 1.0f, brakeFrom = 1.0f, brakeTo = 1.0f;
+        float glideFrom = 1.0f, glideTo = 1.0f, brakeFrom = 1.0f, brakeTo = 1.0f, loudFrom = 1.0f, loudTo = 1.0f;
         bool active = false;
 
-        void aim(float glide, float brake) {
-            glideFrom = glideTo;
-            brakeFrom = brakeTo;
-            glideTo = glide;
-            brakeTo = brake;
+        void aim(bool punched, float glide, float brake) {
+            glideFrom = punched ? glideTo : 1.0f;
+            brakeFrom = punched ? brakeTo : 1.0f;
+            glideTo = punched ? glide : 1.0f;
+            brakeTo = punched ? brake : 1.0f;
+            loudFrom = loudTo;
+            loudTo = std::min(1.0f, kFadesBelowHandSpeed * brakeTo);
             active = glideFrom != 1.0f || glideTo != 1.0f || brakeFrom != 1.0f || brakeTo != 1.0f;
         }
-        bool brakes() const { return brakeFrom != 1.0f || brakeTo != 1.0f; }
-        float brakeAt(int i, int n) const { return brakeFrom + (brakeTo - brakeFrom) * ((float)(i + 1) / (float)n); }
+        bool fades() const { return loudFrom != 1.0f || loudTo != 1.0f; }
         double speedAt(int i, int n, bool baked) const {
-            const float glide = baked ? 1.0f : glideFrom + (glideTo - glideFrom) * ((float)(i + 1) / (float)n);
-            return (double)(glide * brakeAt(i, n));
+            const float along = (float)(i + 1) / (float)n;
+            const float glide = baked ? 1.0f : glideFrom + (glideTo - glideFrom) * along;
+            return (double)(glide * (brakeFrom + (brakeTo - brakeFrom) * along));
         }
-        float loudAt(int i, int n) const { return std::min(1.0f, kFadesBelowHandSpeed * brakeAt(i, n)); }
+        float loudAt(int i, int n) const { return loudFrom + (loudTo - loudFrom) * ((float)(i + 1) / (float)n); }
     };
 
     void quietenTheBrake(float* out, int n) const;
