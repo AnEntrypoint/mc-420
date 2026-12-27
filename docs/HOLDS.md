@@ -14,15 +14,15 @@ Hold what you mean and turn a dial: the dial is that thing's for as long as you 
 
 ## The table
 
-Dials 1 to 8 in the order of the table; on the APC Key 25 the lower row lies as 7, 8, 5, 6. *Italic*: dark until the sound side has it.
+Dials 1 to 8 in the order of the table; on the APC Key 25 the lower row lies as 7, 8, 5, 6.
 
 | hold | kind | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| LIVE (64) | moment | LEVEL of the inputs | FILTER | ECHO | REVERB | PITCH | GATE | | *DRIVE* |
-| DRUM (66) | moment | LEVEL | *FILTER* | *ECHO* | *REVERB* | *PITCH* | *DECAY* | | *DRIVE* |
-| HALF (70), DOUBLE (71) | moment | *GLIDE* | FILTER | ECHO | REVERB | PITCH | GATE | WOW | *STOP* |
-| a repeat (82 to 86) | moment | *CLIMB* | FILTER | ECHO | REVERB | PITCH | *DECAY* | *CHANCE* | GATE |
-| a loop's pad | move; DELAY and REVERB hand | LEVEL | *FILTER* | *DELAY* | *REVERB* | *PITCH* | *DECAY* | *DRIVE* | *START* |
+| LIVE (64) | moment | LEVEL of the inputs | FILTER | ECHO | REVERB | PITCH | GATE | | DRIVE |
+| DRUM (66) | moment | LEVEL | FILTER | ECHO | REVERB | PITCH | DECAY | | DRIVE |
+| HALF (70), DOUBLE (71) | moment | GLIDE | FILTER | ECHO | REVERB | PITCH | GATE | WOW | STOP |
+| a repeat (82 to 86) | moment | CLIMB | FILTER | ECHO | REVERB | PITCH | DECAY | CHANCE | GATE |
+| a loop's pad | move; DELAY and REVERB hand | LEVEL | FILTER | DELAY | REVERB | PITCH | DECAY | DRIVE | START |
 | AUTOMATION (7) with loop pads, an input pad or tapped | move | PUMP | GATE | OFFBEAT | GALLOP | TREMOLO | SHORTEN | SWELL | DROPS |
 | the metronome (15), while there is no loop | hand | TEMPO, 60 to 180 | | | | | | | |
 | an input's pad (14, 22) | hand | LEVEL, on every dial | | | | | | | |
@@ -30,9 +30,13 @@ Dials 1 to 8 in the order of the table; on the APC Key 25 the lower row lies as 
 
 LIVE and DRUM held also turn the pads into sounds and kits; see `docs/PRESSES.md`.
 
-## Names the sound side can fill
+## What the moment dials do
 
-A dial lights up as soon as its parameter is bound: `live/drive`, `drums/filter`, `drums/delay`, `drums/reverb`, `drums/pitch`, `drums/decay`, `drums/drive`, `speed/glide`, `speed/stop`, `repeat/climb`, `repeat/decay`, `repeat/chance`. They must be bound as held and read with `heardBySlot`.
+- **LIVE DRIVE** bends the live sound (inputs, keys and drums) with the curve and the loudness hold of a loop's DRIVE, ahead of the DUB chain, so a take records it.
+- **DRUM FILTER** rests in the middle: down closes a low-pass, up opens a high-pass. **DRIVE** bends the drums. **ECHO** and **REVERB** send the drums only; the tail rings on after the dial comes back and is recorded like a throw. **PITCH** moves the drums in semitones and **DECAY** shortens them. Clips and coded kits answer alike.
+- **GLIDE** slides the held speed back towards the normal speed: all the way up, HALF and DOUBLE play at the speed of the take. **STOP** slows the loops to a standstill. A take that already holds a speed keeps it under GLIDE. When the dials come back, the loops are on the grid again.
+
+A dial lights up as soon as its parameter is bound. They are bound as held and read with `heardBySlot`.
 
 ## Left without a row
 

@@ -26,6 +26,7 @@ public:
     void prepare(unsigned kit) override;
     void hit(const CodedDrum &drum, int strength) override;
     void choke(unsigned drum) override;
+    void shape(int semitones, float decay) override;
     bool sounding() const override;
     bool working() const override { return m_busy || m_at < kBlock; }
     void addTo(float *mix, int frames) override;

@@ -21,6 +21,7 @@ public:
     virtual void prepare(unsigned kit) = 0;
     virtual void hit(const CodedDrum &drum, int strength) = 0;
     virtual void choke(unsigned drum) = 0;
+    virtual void shape(int semitones, float decay) = 0;
     virtual bool sounding() const = 0;
     virtual bool working() const = 0;
     virtual void addTo(float *mix, int frames) = 0;

@@ -3056,3 +3056,17 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - Decision: `requestPhaseImpose` publishes its quantum as the loop quantum at once, and the audio thread uses the Link target only from a snapshot whose loop quantum equals the recorded beats. Erasing the last loop one by one releases tempo authority, as clear-all does.
 - Why: the impose is applied by the wake fd, but the loop quantum reached the bridge only on the next 200 ms tick, so the first snapshot after an impose still read the 16-beat quantum. Link fixes a phase only modulo the quantum, so a 3-, 5-, 12-, 17- or 24-beat loop read up to 8 beats off and the audio thread resnapped onto it. The erase path left the device claiming a tempo it had no loop for, so it did not follow peers again.
 - Witness: `test/link-bridge/loop-quantum.cpp` (real Link: before, up to 8 beats off; after, 0.05 samples at 48 kHz), `tools/loop-quantization-sim/impose-quantum-first-take.js` (`--legacy` fails 4 beats off), `test/long-take` (tempo authority). Hardware witness with a live peer: not run.
+
+## ADR-195 — The dark dials of LIVE, DRUM, HALF and DOUBLE (2026-12-27)
+
+**Context.** ADR-187 left `live/drive`, the six `drums/` dials and `speed/glide`/`speed/stop` without a sound side.
+
+**Decision.** All nine are moment dials: bound as held, read with `heardBySlot`, and nothing to the last bit at rest (`test/hold-dials`).
+
+- `live/drive` is a loop's DRIVE curve and loudness hold on the live sound, ahead of the DUB chain, so a take records it.
+- The drum bus is its own strip (`drum_strip.h`) between the drum voices and the mix: drive, then the whole-mix filter curve resting in the middle, the drum level, then sends into a second delay and room of the loop kind, so the live throws and the loop sends stay apart. Echo and room return into the live sound and are recorded.
+- `drums/pitch` is a read speed of the clip in semitones and `drums/decay` an exponential fall with the loop DECAY's time constants, 250 ms down to 20 ms. Coded kits take the same two through their own TUNE and DECAY controls.
+- GLIDE and STOP are a second read speed of the loop engine, apart from the punch: GLIDE slides the held half or double back towards the take's speed, STOP brakes to a standstill and fades below a sixth of the speed. While either is turned the read head runs free, and the grid takes it back the block they rest, as on a punch release. A take that holds a speed of its own keeps it under GLIDE. The master phase, the take length and the baked speed do not see them.
+- `dsp/loop.dsp` is left as it is: these act on playback only, and new controls there risk the Faust codegen cliff.
+
+**Rejected.** GLIDE as a ramp time for the punch itself: turning the dial while held would change nothing until the next press.
