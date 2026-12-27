@@ -42,6 +42,7 @@ public:
         const VolumeEffects* effects = nullptr;
         const LoopStrip* strip = nullptr;
         LoopSends* sends = nullptr;
+        int masterLooper = -1;
     };
 
     struct Looper {
@@ -196,6 +197,7 @@ private:
     static void fadeOutAt(PoolTrack& track, int last);
     bool dormant(const Looper& L) const;
     void moveOnWithoutSound(Looper& L, int n, const Inputs& in);
+    void anchorRunningTakesToTheirPresses(const Inputs& in);
     bool beginVolumeFade(Looper& L, int n, const Inputs& in);
     void finishVolumeFade(Looper& L, int n, float* solo, float* loopSum);
     struct OwnSound {
