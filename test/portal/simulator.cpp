@@ -50,6 +50,7 @@ float g_heldDial[8] = {}, g_heldRest[8] = { 0.75f, 0.5f, 0, 0, 0.5f, 0, 0, 0.2f 
 float g_dial[8] = { 0, 0, 0.5f, 0, 0, 1, 0, 0.5f };
 std::atomic<bool> g_keep{true};
 std::atomic<bool> g_handOnApprovePad{false};
+std::atomic<int> g_controllers{1};
 std::atomic<uint32_t> g_messages{0};
 
 double beatAt(double us) { return us * kBpm / 60e6; }
@@ -240,7 +241,7 @@ void surfaceThread() {
         s.publishMoves(1u << 5);
         s.publishTargets(heldLoop && g_held >= 0 ? 1u << atoi(heldLoop) : 0u, false);
         for (int p = 0; heldLoop && p < kPortalMovePoints; p++) s.publishMovePoint(5, p, 0.5f + 0.45f * std::sin(6.2831853f * (float)p / (kPortalMovePoints - 1)));
-        s.publishPage((PortalDialPage)(g_bank * 2), (g_shift ? (uint32_t)kPortalShiftHeld : 0u) | (std::any_of(g_cleared, g_cleared + 20, [](const Loop& l) { return l.content; }) ? (uint32_t)kPortalUndoAvailable : 0u), 1);
+        if (s.watched()) s.publishPage((PortalDialPage)(g_bank * 2), (g_shift ? (uint32_t)kPortalShiftHeld : 0u) | (std::any_of(g_cleared, g_cleared + 20, [](const Loop& l) { return l.content; }) ? (uint32_t)kPortalUndoAvailable : 0u), (uint8_t)g_controllers.load());
     }
 }
 }
@@ -251,6 +252,8 @@ int main(int argc, char** argv) {
     signal(SIGTERM, [](int) { g_keep = false; });
     signal(SIGINT, [](int) { g_keep = false; });
     signal(SIGUSR1, [](int) { g_handOnApprovePad = true; });
+    signal(SIGUSR2, [](int) { g_controllers = !g_controllers; });
+    if (const char* const there = getenv("SIM_CONTROLLERS")) g_controllers = atoi(there);
     for (int i : { 0, 1, 4, 9 }) { g_loop[i].content = g_loop[i].playing = true; g_loop[i].beats = i == 4 ? 8 : i == 9 ? 16 : 4; }
     g_loop[5].content = true;
     aloop::AudioThread audio;
