@@ -421,7 +421,9 @@ def card_pull():
 def controller_pull():
     what = rng.choice(['nothing', 'pad', 'drum', 'shift', 'key', 'pedal', 'clear'])
     if what == 'pad':
-        send(0x90, PADS[rng.randrange(20)], 127)
+        slot = rng.randrange(20)
+        send(0x90, PADS[slot], 127)
+        owned.add(slot)
     elif what == 'drum':
         send(0x90, DRUM_HOLD, 127)
     elif what == 'shift':

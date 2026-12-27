@@ -309,12 +309,13 @@ void LoopEngine::compute(int n, const Inputs& in, float* loopSum, float* const* 
 }
 
 void LoopEngine::anchorRunningTakesToTheirPresses(const Inputs& in) {
+    const auto strayed = [&](const Looper& L) { return L.gate > 0.5 && L.armedOnGrid != in.masterLen; };
     const Looper* first = nullptr;
-    if (in.masterLooper >= 0 && in.masterLooper < kLoopers && m_loopers[in.masterLooper].gate > 0.5) first = &m_loopers[in.masterLooper];
+    if (in.masterLooper >= 0 && in.masterLooper < kLoopers && strayed(m_loopers[in.masterLooper])) first = &m_loopers[in.masterLooper];
     const double rate = phasePerSample(), length = (double)in.masterLen;
     const double passed = first ? std::round(((double)(first->widx + 1) * rate - in.masterPhase[0]) / length) * length : 0.0;
     for (Looper& L : m_loopers) {
-        if (L.gate <= 0.5) continue;
+        if (!strayed(L)) continue;
         if (&L == first) L.rsm = 0.0;
         else if (first) L.rsm = (double)(first->widx - L.widx) * rate - passed;
         else L.rsm = in.masterPhase[0] - (double)(L.widx + 1) * rate;
@@ -953,6 +954,7 @@ void LoopEngine::runLooper(Looper& L, int n, const Inputs& in, float* solo, floa
 
         if (armEdge) {
             rsm = masterPhase - (double)preRoll * L.armLeadPhasePerSample;
+            L.armedOnGrid = in.masterLen;
             L.takeSerial++;
             L.finished = false;
             L.track.clear();

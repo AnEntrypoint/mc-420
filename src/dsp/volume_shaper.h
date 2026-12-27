@@ -127,8 +127,9 @@ private:
             standAt(std::floor(at), span, framesPerPoint);
             if (i == 0 && goesOn && m_elsewhere) goOnFrom(m_curve, (float)(at - m_index), (float)std::fabs(pointsPerFrame), span);
             int end = n;
-            if (pointsPerFrame > 0.0) end = std::min(n, i + std::max(1, (int)std::ceil((m_index + 1.0 - at) / pointsPerFrame)));
-            else if (pointsPerFrame < 0.0) end = std::min(n, i + 1 + (int)((m_index - at) / pointsPerFrame));
+            const double left = pointsPerFrame > 0.0 ? std::ceil((m_index + 1.0 - at) / pointsPerFrame)
+                : pointsPerFrame < 0.0 ? 1.0 + std::trunc((m_index - at) / pointsPerFrame) : (double)n;
+            if (left < (double)(n - i)) end = i + std::max(1, (int)left);
             const float slope = m_next - m_here, start = m_here + slope * (float)(at - m_index), step = slope * (float)pointsPerFrame;
             for (int k = i; k < end; k++) gain[k] = start + step * (float)(k - i);
             i = end;

@@ -7,6 +7,7 @@
 #include "../dsp/audio_thread.h"
 #include "../host/lv2_host.h"
 #include "../link/link_bridge.h"
+#include "../link/peer_grid.h"
 #include "keyboard_map.h"
 #include "looper_commands.h"
 #include "../dsp/arm_lead.h"
@@ -594,6 +595,7 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
             m_looperPauseOthersOnFinish[looper] = m_looperShiftHeldDuringTake[looper];
         }
     } else if (!m_looperHasContent[looper]) {
+        adoptPeerGrid(ps, link);
         expireLoopUndoOnArm(looper);
         loopStartsClean(looper, ps);
         char volume[24];
@@ -615,6 +617,30 @@ void ApcGrid::applyRecPlayCycle(int looper, unsigned now_ms, ParamStore& ps, Lin
         m_newestLoop = looper;
     }
     updateLocalTransport(link);
+}
+
+bool ApcGrid::anyTakeRuns() const {
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperRecording[lp]) return true;
+    return false;
+}
+
+void ApcGrid::adoptPeerGrid(ParamStore& ps, LinkBridge* link) {
+    if (!link || anyTakeRuns() || getParam(ps, GridParam::MasterLen) > 0.0f) return;
+    for (int lp = 0; lp < kLooperCount; lp++) if (m_looperHasContent[lp]) return;
+    PeerGrid peer;
+    if (!peerGridCell().tryRead(peer) || peer.beats < 1.0 || peer.untilMicros < peerGridNowMicros()) return;
+    const LinkSnapshot session = link->audioRead();
+    if (!session.synced || !session.phaseValid || std::fabs(session.bpm - peer.bpm) > 1.0
+        || std::fabs(session.loopQuantumBeats - peer.beats) > 1e-3) return;
+    const long samples = std::lround(peer.beats * 60.0 / session.bpm * activeSampleRate());
+    if (samples < 64 || samples > kMaxLoopSamples) return;
+    m_masterLenSamples = samples;
+    setParam(ps, GridParam::RecordedBpm, (float)session.bpm);
+    setParam(ps, GridParam::RecordedBeats, (float)peer.beats);
+    setParam(ps, GridParam::MasterLooper, -1.0f);
+    setParam(ps, GridParam::MasterLen, (float)m_masterLenSamples);
+    fprintf(stderr, "[diag-quant] empty bank takes the peer's grid: %.0f beats at %.3f bpm, masterLen=%ld\n",
+            peer.beats, session.bpm, m_masterLenSamples);
 }
 
 static void pushSamplerEvent(Sampler* sampler, Sampler::EvType type, int slot) {
@@ -933,7 +959,8 @@ void ApcGrid::pollHolds(unsigned now_ms, const GridTelemetry& telemetry, ParamSt
             }
         }
     }
-    if (!anyHasContent && m_masterLenSamples != 0) {
+    const bool waitingOnAPeerGrid = m_masterLenSamples != 0 && anyTakeRuns() && getParam(ps, GridParam::MasterLooper) < 0.0f;
+    if (!anyHasContent && m_masterLenSamples != 0 && !waitingOnAPeerGrid) {
         m_masterLenSamples = 0;
         setParam(ps, GridParam::MasterLen, 0.0f);
         setParam(ps, GridParam::RecordedBpm, 0.0f);
@@ -1822,7 +1849,7 @@ void ApcGrid::restoreClearedSet(ParamStore& ps, LinkBridge* link) {
     if (kept) {
         m_synthMoves.giveAll(set.synthMoves);
         m_masterLenSamples = set.masterLen;
-        if (link && set.bpm > 1.0f) link->imposeTempo(set.bpm);
+        if (link && set.bpm > 1.0f && getParam(ps, GridParam::MasterLooper) >= 0.0f) link->imposeTempo(set.bpm);
     } else {
         m_masterLenSamples = 0;
         setParam(ps, GridParam::MasterLen, 0.0f);
@@ -1875,7 +1902,7 @@ void ApcGrid::restoreLoop(const ErasedLoop& e, ParamStore& ps, LinkBridge* link)
         setParam(ps, GridParam::RecordedBeats, e.beats);
         setParam(ps, GridParam::MasterLooper, e.masterLooper);
         setParam(ps, GridParam::MasterLen, e.masterLen);
-        if (link && e.bpm > 1.0f) link->imposeTempo(e.bpm);
+        if (link && e.bpm > 1.0f && e.masterLooper >= 0.0f) link->imposeTempo(e.bpm);
     }
     m_looperHasContent[lp] = true;
     m_looperWrapLenStaleAfterWipe[lp] = false;
