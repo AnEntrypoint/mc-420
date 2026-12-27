@@ -40,12 +40,10 @@ class PiShell {
   async read(file) { return parse((await this.device.exec('cat ' + file, { timeoutMs: 15000 })).out); }
   async forget(file) { await this.device.exec('rm -f ' + file, { timeoutMs: 15000 }); }
   token() { return this.device.remoteToken(); }
-  tunnel(port) { return this.device.tunnel(port); }
   governor() { return this.device.governor(); }
   setGovernor(name) { return this.device.setGovernor(name); }
   install(dir) { return this.device.install(dir); }
   helper(name, args, onLine, timeoutMs) { return this.device.runHelper(name, args, onLine, timeoutMs); }
-  kill(pid) { return this.device.kill(pid); }
   close() { this.device.close(); }
 }
 
