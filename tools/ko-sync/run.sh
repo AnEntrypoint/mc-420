@@ -29,7 +29,7 @@ fi
 KITS=$RUN_DIR/factory-kits
 MADE_KITS=
 if [ "${KO_SHAPE:-}" = playback ] && [ ! -e "$KITS" ]; then
-  mkdir -p "$KITS" && python3 "$HERE/playback-kit.py" "$KITS/edm" && MADE_KITS=$KITS
+  mkdir -p "$KITS" && python3 "$HERE/playback-kit.py" "$KITS/kit-07" && MADE_KITS=$KITS
 fi
 printf 'APC Key 25\nAPC Key 25 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card1/midi0"
 printf 'EP-40\nEP-40 MIDI 1\n\nOutput 0\n  Tx bytes     : 0\nInput 0\n  Rx bytes     : 0\n' > "$A/card2/midi0"

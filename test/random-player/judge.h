@@ -39,7 +39,12 @@ public:
     uint64_t sum() const { return m_sum; }
     int loopsMade() const { return m_loopsMade; }
 
-    void beforeTouch(const MidiMsg& t) {
+    void beforeTouch(const MidiMsg& raw) {
+        if (lettingGo(raw)) {
+            handLetsGo(handOf(raw));
+            return;
+        }
+        const MidiMsg t = heardAs(raw);
         m_pressed = lands(t) && t.channel == kApcPadChannel;
         m_wasClear = m_pressed && t.d1 == kApcBtnPlay;
         if (m_wasClear && !m.grid->shiftHeld() && nobodyTouches() && settledForAWhile() && !anyTakeRuns()) {
@@ -50,9 +55,9 @@ public:
         const int looper = m_pressed && t.d1 < kApcRows * kApcCols ? gridLooperIndex(t.d1 / kApcCols, t.d1 % kApcCols) : -1;
         m_plainLoopPad = looper >= 0 && nobodyTouches() && !m.grid->looperFinishing(looper) ? looper : -1;
         if (m_plainLoopPad >= 0) m_padBefore = padState(looper);
-        if (lands(t)) m_down.set((size_t)fingerOf(t));
-        if (lifts(t)) m_down.reset((size_t)fingerOf(t));
-        if (t.type == kControlChange && t.d1 == kSustainCc) m_pedal = t.d2 >= 64;
+        if (lands(t)) m_down.set((size_t)fingerOf(raw));
+        if (lifts(t)) m_down.reset((size_t)fingerOf(raw));
+        if (t.type == kControlChange && t.d1 == kSustainCc) m_pedal.set((size_t)handOf(raw), t.d2 >= 64);
         if (m_pressed && t.d1 == kApcBtnRec) m_savesAllowed++;
         m_lastTouch = m.micros();
     }
@@ -110,8 +115,8 @@ private:
     std::optional<Verdict> m_found;
     uint64_t m_sum = 1469598103934665603ull;
     int m_loopsMade = 0;
-    std::bitset<16 * 128> m_down;
-    bool m_pedal = false;
+    std::bitset<16 * kHands * 128> m_down;
+    std::bitset<kHands> m_pedal;
     int64_t m_lastTouch = 0;
     std::array<LoopSeen, kLooperCount> m_loops{};
     float m_speedBefore = 1.0f, m_masterBefore = 0.0f;
@@ -124,7 +129,15 @@ private:
 
     void say(Rule rule, const std::string& what) { if (!m_found) m_found = Verdict{ rule, m.micros() - kPowerOnMicros, what, 0, 0 }; }
     void add(uint32_t bits) { for (int k = 0; k < 4; k++) m_sum = (m_sum ^ (bits >> (8 * k) & 255u)) * 1099511628211ull; }
-    bool nobodyTouches() const { return m_down.none() && !m_pedal; }
+    void handLetsGo(int hand) {
+        for (size_t finger = 0; finger < m_down.size(); finger++)
+            if ((int)(finger >> 11) == hand) m_down.reset(finger);
+        m_pedal.reset((size_t)hand);
+        m_clearedAndNothingSince = m_undoes = m_pressed = false;
+        m_plainLoopPad = -1;
+        m_lastTouch = m.micros();
+    }
+    bool nobodyTouches() const { return m_down.none() && m_pedal.none(); }
     bool settledForAWhile() const { return m.micros() - m_lastTouch >= kAtRestAfterMicros; }
     bool anyTakeRuns() const {
         for (int lp = 0; lp < kLooperCount; lp++) if (m.grid->looperRecording(lp) || m.grid->looperFinishing(lp) || runs(m.engine->takeState(lp))) return true;

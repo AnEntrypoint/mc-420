@@ -61,7 +61,7 @@ void plant(Fault fault, Instrument& m, bool& done) {
 
 bool reaches(Fault fault, const Touch& t) {
     if (fault == Fault::LostRelease && lifts(t.message) && t.message.d1 == kApcBtnHalfSpeed) return false;
-    if (fault == Fault::DeafPad && t.atMicros > 3200000 && t.message.channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
+    if (fault == Fault::DeafPad && t.atMicros > 3200000 && heardAs(t.message).channel == kApcPadChannel && t.message.d1 == kApcLooperNote(0)) return false;
     return true;
 }
 

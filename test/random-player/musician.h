@@ -11,13 +11,19 @@
 
 class Musician {
 public:
-    Musician(uint32_t seed, int seconds) : m_random(seed), m_ends((int64_t)seconds * 1000000) {}
+    Musician(uint32_t seed, int seconds) : m_random(seed), m_ends((int64_t)seconds * 1000000) { m_secondController = chance(50); }
 
     Session plays() {
         std::array<int64_t, 2> hand{ 100000, 100000 + ms(0, 9) };
         int64_t nextRest = ms(6000, 20000);
+        int64_t nextPulled = ms(10000, 90000);
         while (std::min(hand[0], hand[1]) < m_ends) {
             int64_t& t = hand[0] <= hand[1] ? hand[0] : hand[1];
+            m_hand = m_secondController && chance(20) ? 1 : 0;
+            if (t >= nextPulled) {
+                m_played.push_back({ t, { chance(70) ? kUnplugs : kAllLetGo, (uint8_t)((m_secondController && chance(50) ? 1 : 0) << 4), 0, 0 } });
+                nextPulled = t + ms(10000, 90000);
+            }
             if (t >= nextRest) {
                 hand[0] = hand[1] = std::max(hand[0], hand[1]) + ms(2000, 3500);
                 if (chance(40)) hand[0] = clearsAndTakesItBack(hand[0]);
@@ -36,7 +42,9 @@ private:
     std::mt19937 m_random;
     int64_t m_ends;
     Session m_played;
-    std::array<int64_t, 16 * 128> m_busyUntil{};
+    std::array<int64_t, 16 * kHands * 128> m_busyUntil{};
+    bool m_secondController = false;
+    int m_hand = 0;
 
     int among(int count) { return (int)(m_random() % (uint32_t)count); }
     bool chance(int percent) { return among(100) < percent; }
@@ -44,9 +52,9 @@ private:
     template <size_t N> int one(const int (&of)[N]) { return of[among((int)N)]; }
     int loopPad() { return aloop::kApcLooperNote(chance(70) ? among(4) : among(aloop::kLooperCount)); }
 
-    void message(int64_t at, uint8_t type, uint8_t channel, int d1, int d2) { m_played.push_back({ at, { type, channel, (uint8_t)d1, (uint8_t)d2 } }); }
+    void message(int64_t at, uint8_t type, uint8_t channel, int d1, int d2) { m_played.push_back({ at, { type, (uint8_t)(channel | m_hand << 4), (uint8_t)d1, (uint8_t)d2 } }); }
     int64_t holds(int64_t at, int note, int64_t lasts, uint8_t channel = aloop::kApcPadChannel) {
-        int64_t& busy = m_busyUntil[(size_t)(channel << 7 | note)];
+        int64_t& busy = m_busyUntil[(size_t)((channel | m_hand << 4) << 7 | note)];
         if (at <= busy) return at;
         message(at, aloop::kNoteOn, channel, note, 1 + among(127));
         message(at + lasts, aloop::kNoteOff, channel, note, 0);
