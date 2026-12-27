@@ -754,7 +754,7 @@ function stepOneSample(w) {
     if (w.resnapOnReconnect) w.wasLinkSynced = false;
   }
   const firstTake = w.masterLooper >= 0 && w.loopers[w.masterLooper] ? w.loopers[w.masterLooper].dsp : null;
-  const firstTakeAge = firstTake && firstTake.gate > 0.5 ? firstTake.widx + 1 : -1;
+  const firstTakeAge = firstTake && firstTake.gate > 0.5 && firstTake.armedOnGrid !== w.masterLenSamples ? firstTake.widx + 1 : -1;
   const results = [];
   for (let i = 0; i < w.looperCount; i++) {
     const lp = w.loopers[i];
