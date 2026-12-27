@@ -115,6 +115,13 @@ def print_of(clips):
 PRINT_CLIPS = [(4.0, [(0.0, 3.0, 48, 100)]), (1.1, [(0.0, 0.15, 60, 120)]), (1.1, [(0.0, 0.15, 36, 60)])]
 
 
+def tones(x):
+    p = colour(x)
+    n = len(p) // 8
+    p = p[:n * 8].reshape(n, 8, -1).mean(axis=1)
+    return np.maximum(10.0 * np.log10(p / (p.sum(axis=1).max() + 1e-30) + 1e-12), -50.0)
+
+
 def loudest_400(x):
     p = np.concatenate([[0.0], np.cumsum(x * x)])
     n = int(0.4 * RATE)

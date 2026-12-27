@@ -17,6 +17,11 @@ SILENT_DB = -60.0
 MOST_DC_DB = -50.0
 MOST_CLICK_DB = 8.0
 LEAST_STRENGTH_TONE_DB = 1.0
+BANK_HOLD, BANK_SECONDS = 2.0, 3.2
+SMALL_TURN, WIDE_TURN = 0.04, 0.25
+LEAST_FELT_DB = 0.5
+MOST_JUMP_DB = 5.0
+BASE = {"motion": 0.0, "glide": 0.0, "bite": 0.0, "width": 0.0, "late": 0.0, "dies": 0.0, "aux": 0.0, "delay": 0.0, "reverb": 0.0, "sinks": 0.0}
 MEASURED = os.path.join(lesson.HERE, "measured.tsv")
 SHOWN = ("level", "peak", "attack_ms", "drop_ms", "tail_s", "bright_start", "bright_early", "bright_late", "bright_end", "bright_move", "ring_hz",
          "ring_move", "ring_share", "tone_start", "tone_200ms", "tone_late", "tone_move", "off_harmonic", "noisy", "ground_db", "low_db",
@@ -70,6 +75,41 @@ def faults_of(sound, r):
     return faults
 
 
+def bank_faults(sounds, phrases):
+    jobs, whose = [], []
+    for s in sounds:
+        notes = [(at, min(length, BANK_HOLD - at), key, strength) for at, length, key, strength in listen.seconds_of(phrases[s.plays]) if at < BANK_HOLD - 0.05]
+        middle = notes[0][2]
+        slid = [(BANK_SECONDS, [(0.0, 0.8, middle, 100), (0.6, 0.6, middle + 7, 100), (1.1, 0.8, middle - 5, 100)])]
+        for dial in sorted(s.bank, key=lambda d: d == "glide"):
+            clip = slid if dial == "glide" else [(BANK_SECONDS, notes)]
+            if dial == "glide" or whose == [] or whose[-1][0] is not s:
+                jobs.append((s.placed, clip, phrases[s.plays].tempo))
+                whose.append((s, None, 0.0))
+            at = dict(s.placed).get(dial, BASE.get(dial, 0.5))
+            for way in (-1.0, 1.0):
+                far, near = min(1.0, max(0.0, at + way * WIDE_TURN)), min(1.0, max(0.0, at + way * SMALL_TURN))
+                for to, size in ((far, WIDE_TURN), (near, SMALL_TURN)):
+                    jobs.append(([p for p in s.placed if p[0] != dial] + [(dial, to)], clip, phrases[s.plays].tempo))
+                    whose.append((s, dial, size))
+    felt, jumps, faults = {}, {}, []
+    for (s, dial, size), clips in zip(whose, lesson.render(jobs)):
+        x = clips[0]
+        if dial is None:
+            here, level = listen.tones(x), listen.loudest_400(x)
+            continue
+        if size == WIDE_TURN:
+            felt[s.name, dial] = max(felt.get((s.name, dial), 0.0), listen.far(here, listen.tones(x)))
+        else:
+            jumps[s.name, dial] = max(jumps.get((s.name, dial), 0.0), abs(listen.loudest_400(x) - level))
+    for (name, dial), d in felt.items():
+        if d < LEAST_FELT_DB:
+            faults.append("%-10s %s changes nothing: %.2f dB" % (name, dial.upper(), d))
+        if jumps[name, dial] > MOST_JUMP_DB and dial not in ("attack", "decay"):
+            faults.append("%-10s a small turn of %s moves the level %.1f dB" % (name, dial.upper(), jumps[name, dial]))
+    return faults
+
+
 def level_all(sounds, phrases):
     for _ in range(4):
         results = measured(sounds, phrases)
@@ -103,6 +143,7 @@ def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("names", nargs="*")
     ask.add_argument("--level", action="store_true")
+    ask.add_argument("--bank", action="store_true")
     ask.add_argument("--write", action="store_true")
     ask = ask.parse_args()
     sounds, phrases = lesson.read()
@@ -116,6 +157,10 @@ def main():
         level_all(chosen, phrases)
         print("levels set for %d sounds" % len(chosen))
         return 0
+    if ask.bank:
+        faults = bank_faults(chosen, phrases)
+        print("\n".join(faults + ["%d banks, %d dials that need a look" % (len(chosen), len(faults))]))
+        return 1 if faults else 0
     results = measured(chosen, phrases)
     old_prints, prints = prints_of(old), prints_of(sounds)
     floor, near = nearest(old, old_prints, sounds, prints)
