@@ -192,6 +192,7 @@ def tenths(v):
     parts = {}
     for m, x in v:
         parts.setdefault(int(m // 5), []).append(x)
+    parts = {k: p for k, p in parts.items() if len(p) >= 3} or parts
     return {'median_per_5_min': [round(median(p), 2) for _, p in sorted(parts.items())], 'max': round(max(x for _, x in v), 2), 'n': len(v)}
 
 
