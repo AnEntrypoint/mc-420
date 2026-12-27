@@ -178,6 +178,7 @@ sh test/portal/link-lost.sh "$PORTAL_DIR"
   aloop_check("The served payload names its build, a pinned build is never replaced by another, and a reboot waits for the Pi lock" [==[
 node tools/netboot/check-refresh-pinning.cjs
 node tools/netboot/check-pinned-decision.cjs
+node tools/netboot/check-poller-record.cjs
 node tools/netboot/check-reboot-waits.cjs
 ]==])
   aloop_check("Two writers and a foreign clone lose no commit, and the commit hook touches no index entry or uncommitted file" "bash tools/git-hooks/check.sh \"$T/hook\"")
