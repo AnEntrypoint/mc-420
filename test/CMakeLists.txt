@@ -116,7 +116,7 @@ sh tools/chain-render/parity.sh
   aloop_cxx(stop_signals "-std=c++17 -Wall -Wextra -Werror -pthread -I src/control test/stop-signals/test.cpp")
   aloop_check("SIGTERM and SIGINT wake the control loop at once and reach no other thread" "\"$<TARGET_FILE:stop_signals>\"")
   aloop_cxx(inject_gate "-std=c++17 -Wall -Wextra -Werror test/inject-gate/test.cpp")
-  aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes, never blocks the MIDI loop, lets no stranger push out a client that is heard, and a long silent hold is kept" "\"$<TARGET_FILE:inject_gate>\"")
+  aloop_check("tcp/9401 asks a Wi-Fi client for the remote token before any MIDI passes, never blocks the MIDI loop, and a long silent hold is kept" "\"$<TARGET_FILE:inject_gate>\"")
   aloop_check("A client of tcp/9401 whose link is lost lets go of what it holds" [==[
 T="$<TARGET_FILE:inject_gate>"
 if unshare -Urn ip link set lo up 2>/dev/null; then unshare -Urn "$T" --link-lost
