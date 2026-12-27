@@ -114,6 +114,7 @@ unpack_case() {
     aloop_root_mode=prebuilt
     printf "%s\n" "$BUILT" > "$sysroot/usr/share/aloop/root-apkovl.sha256"
     aloop_unpack_apkovl "$T/ovl.tar.gz" "$sysroot"
+    echo "result $?"
     pkgs="$PKGS"
     aloop_apk_add --root "$sysroot" --quiet $pkgs
   ' > "$T/out" 2>&1
@@ -131,6 +132,13 @@ grep -qx 'sshd:!::0:::::' "$T/sys/etc/shadow" && grep -q '^root:\$6\$x\$y:' "$T/
 grep -q '^sshd:x:22:22:' "$T/sys/etc/passwd" && grep -q '^aloop:x:1000:' "$T/sys/etc/passwd" && grep -q '^sshd:x:22:$' "$T/sys/etc/group" && pass "accounts of the root's packages survive an overlay that ships its own passwd and group" || fail "accounts: $(cat "$T/sys/etc/passwd" "$T/sys/etc/group")"
 grep -qx 'aloop:!::0:::::' "$T/sys/etc/shadow" && pass "an overlay account without a password is locked" || fail "aloop not locked: $(cat "$T/sys/etc/shadow")"
 [ "$(grep -c '^sshd:' "$T/sys/etc/passwd")" = 1 ] && pass "no account is added twice" || fail "duplicate sshd"
+
+reset_sys
+cp "$T/ovl.tar.gz" "$T/ovl.good"
+head -c $(($(wc -c < "$T/ovl.good") / 2)) "$T/ovl.good" > "$T/ovl.tar.gz"
+unpack_case "0000" "openssh-server wpa_supplicant iw alpine-base"
+! grep -q unpack "$T/calls" && grep -q "is damaged: the settings built into the prebuilt root are used" "$T/out" && grep -qx 'result 0' "$T/out" && pass "a damaged overlay leaves the prebuilt root as it was built instead of failing the boot into a reboot loop" || fail "damaged overlay: $(cat "$T/calls") $(cat "$T/out")"
+cp "$T/ovl.good" "$T/ovl.tar.gz"
 
 unpack_case "0000" "openssh-server hostapd=2.10-r0 alpine-base"
 grep -q "^apk add --root $T/sys --quiet openssh-server hostapd=2.10-r0 alpine-base" "$T/calls" && pass "a package the root lacks is installed from the repository" || fail "missing package not installed: $(cat "$T/calls")"
