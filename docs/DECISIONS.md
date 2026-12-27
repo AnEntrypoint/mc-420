@@ -3150,3 +3150,10 @@ Revisit if: a hardware run shows the datagram does not arrive, or the owner want
 - Candidate: `docs/witness/pitch-octave-restore/candidate-v4.patch` sha256 97b797e7b50fe2521ccd9a88b8d5764848ef50959972fe989889c4ff08c9051f. One change against the third: a pitch that holds its lift loses it only when the odd harmonics come back, not when the correlation sags.
 - Judge: `tools/pitch-guard/neverlater_v4.py` sha256 f1f171991f724ddb0a7794cd3518767c356cd41331b6bca6605daa3b97a99658, the second judge's code and rules unchanged on new material (seeds 23003 to 30011, tones from 175 to 2700 Hz, corpus at rms 0.3 and 0.03, noise 0.005 on rms 0.08 and 0.045 on rms 0.2). Self-test with base in both places: REJECTED on N3 only.
 - Verdict: land when N1 to N8 pass; otherwise it does not land.
+
+## Verdict: restoring the octave after the guard, fourth candidate — ADMITTED, 2026-12-27
+
+- `tools/pitch-guard/neverlater_v4.py`, candidate-v4.patch as registered. N1: none of 2304 notes later, the 15 carried ones within 22 ms. N2: 0 blocks right before and wrong now, 29382 newly right. N3: 640 new tones, 15 wrong to 2, none newly. N4: no octave step out of a right reading; glitch counts on tones and corpus unchanged. N5: no corpus file worse. N6: 68 renders, 64 with the same published pitch and bit-identical, 4 moved (crotale C7 and the xylophone roll, which read an octave low before). N7 passed. N8: 0.994 of base instructions.
+- The audio path has no new buffer or look-ahead, and the guard hears what it heard before, at the same block.
+- Landed code differs from the patch in one constructor, written as an initialiser list because aarch64 GCC at -O3 warned on element writes; the judge's traces are byte-identical with either.
+- Not heard on an instrument. Above 1500 Hz the lock still caps (row `defect-lock-above-1500hz-clamp`).
