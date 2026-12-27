@@ -35,6 +35,14 @@ def clips_of(made):
     return searched, held_out
 
 
+def across_of(made):
+    low, high = made['range']
+    hold = min(LONGEST, max(0.12, made.get('hold') or HOLDS[made['kind']]))
+    tail = min(1.5, 0.45 + made['patch'].get('release', 0.3))
+    keys = sorted({round(k) for k in np.linspace(low, high, 7)})
+    return [(round(hold + tail, 3), [(0, round(hold, 3), key, 100)]) for key in keys]
+
+
 class Smk:
     def __init__(self, tools, work):
         at = pathlib.Path(tools).resolve()

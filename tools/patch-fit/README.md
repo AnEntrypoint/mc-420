@@ -35,6 +35,8 @@ In Actions: the workflow `patch-fit`, with `sounds` (names with commas between, 
 
 `keep.py` writes `tools/shelf-bank/fits.json`, and also reads the log of a run in place of the json. A fit holds the mark of the SMK-420 patch it was made for: when that patch changes, `build.py` leaves the fit out, says so, and takes the plain conversion until the sound is fitted again.
 
+`--across` (the workflow input `across`) starts from the fit that is kept and adds notes spread over the sound's range. The search pays for each dB beyond 2.5 by which its level from key to key leaves the SMK-420's, and such a fit lands only when that is at most 4 dB and at least 1 dB better than before and the unseen notes are no farther away. `--tries` runs that many searches for each sound, each from another seed.
+
 ## A patch of the SMK-420 towards a clip
 
 `near.py` begins with a patch of a family file, moves its continuous numbers within what the 64 sounds use, and renders each try with the SMK-420's engine. It runs in that repository's workflow `patch bench`, because nothing is rendered there on the owner's computer:
