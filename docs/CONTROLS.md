@@ -460,6 +460,37 @@ controls stay free: a catalog patch is only a starting point with its sweetspot 
 | ATMOS, no SMK number | GATED LEAD, FM DREAM, CPLX LEAD |
 | BASS, no SMK number | PSY BASS, SH101 BASS |
 
+104 lesson sounds in 13 families follow at number 91 (`src/dsp/lesson_sounds.h`), so no number before
+them moves. Each is a known way to make a sound, rebuilt on this engine: a ringing band-pass in
+drive, clicks from a wave too slow to be a tone, metal that lasts one instant, a burst of hiss in a
+tuned comb.
+
+| Family | Sounds |
+|---|---|
+| RAVE | RAVE BITE, RAVE DICE, HAND SWEPT, TWIN PEAKS, VOWEL STEP, LOOSE BEND, SNAKE |
+| SHOTS | SCREECH, SCREECH UP, SLOW YELL, WOMP, FRAME DICE, NOISE PING, BLEEPS |
+| SQUISH | WET SNAP, OFF KEY, TWO DROPS, FROG STEP, CROAKER, CLICK RUN |
+| ZAPS | LASER FALL, OVERLOAD, CLANG, MEGAPHONE, WAILER, PICKUP, POWER UP, SHRIEK |
+| BUILDS | LASER RISE, SURF, LOW SWEEP, SPIN UP, BACKWARDS, FOIL |
+| FMWORK | FM DICE, ROBOTIC, FM CHOP, GATE GROWL, HIGH WIRE, GNARL, CHEWY, FM GRID |
+| MALLETS | GLASS BELL, SOFT BELL, DONK, ODD MALLET, WOOD BAR, TIN TINE, GLASS DICE, MAGIC BEAM, WOOD PIPE, PLECTRUM |
+| BREATH | SLOW BOW, HELL HORN, PAN PIPE, WOOD FLUTE, BLACK PIPE, SAND REED, DRONE TUBE, CREAKY, DREAD |
+| VOICES | MONK, YELPING, ROBO MONK, SPOKEN |
+| LOWS | SAW ROLL, PHASE ROLL, FIRST STEP, SLOW PUMP, WHOMPER, SQUARE HOP, REESE DIVE, GROWLER, CLIMBER, WARP TABLE, LOW PULSE, DUB SLIDE |
+| SAWS | GOA SWEEP, SUPER STAB, LOOSE ARP, SAW GRID, BLOOM STAB, WASH STAB, SINE TUNE, WHEEL SAW, LOOSE WOB, BENT CHORD, BRASS TIDE |
+| DRIFTS | PULSE VEIL, TWINKLE, VOICINGS, PALETTE, UNDERTOW, THROAT PAD, COMB WIND |
+| HITS | SHORT KICK, RING KICK, BALL KICK, BODY SNARE, BENT TABLA, WOOD DRUM, PING TOM, NOISE HAT, DICE HAT |
+
+They are written as text in `tools/lesson-sounds/sounds.txt`: `family`, then for each sound its
+`job`, the phrase it `plays`, its `keys`, the eight dials of its `bank`, what must be heard (`want`,
+a measure with its lowest and highest value) and its dials with the units of `tools/patch-bench`.
+`all` holds the dials every sound shares; `clicks` marks a sound that is made of clicks. After an edit:
+`check.py --level` sets the LEVEL dials, `build.py` writes the header, `check.py --write` renders
+every sound and fails on a wrong level, a peak, DC, a click, a tail over 12 s, equal tone for soft and
+hard keys, a missed `want`, or two sounds nearer than the nearest two of the first 91; it leaves what
+it measured in `measured.tsv`. `check.py --bank` turns each bank dial a little and further, and names
+those that do nothing or jump. New sounds go at the end of the file, or numbers in use move.
+
 The synth is mixed into the live input after the SHIFT fold, so it stays audible
 while SHIFT is held, records into loops like the instrument inputs, and goes
 through the input effects. Turning a synth knob while SHIFT is held cancels

@@ -235,6 +235,7 @@ struct Bench {
     aloop::SurgeSynth synth;
     Bench() {
         synth.setRandomSeed(1);
+        synth.keepEveryVoice();
         if (!synth.init((float)kRate, kVoices)) {
             std::fprintf(stderr, "the synth did not start\n");
             std::exit(1);
