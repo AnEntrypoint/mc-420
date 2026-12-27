@@ -3009,3 +3009,38 @@ A strike right after a sound is called up can be 6 dB away from the same strike 
 - New material, not rendered before: the same five signal kinds at 1720, 1975.5, 2300, 2600 and 2900 Hz, held 24, 10 and 2 semitones below.
 - Judge: `tools/pitch-lock-range/judge_v3.py` sha256 d60a4258f2da3f8356c38482e603434c3363cb370cef6dff40c356f771ff14ec. S1: every candidate output within 20 c of the held note; wide vibrato within the worst control at that interval plus 10 c where that is larger (39 c at 24 below). R1 and R2 of v1 stand as read; R3 of v1 passed on every steady tone.
 - Verdict: ADMIT when S1 passes; otherwise REJECTED, the cap stays and no further measure is registered.
+
+## Verdict v3: the pitch-lock cap, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- v3 (run once on 31643630): REJECTED on S1, as registered. 69 of 75 outputs were within 13 c. The six that failed are the bright 8-partial tones at 2600 and 2900 Hz (+111 to +714 c), and in all of them the tracker publishes 1299.5 or 1450.7 Hz, half the pitch, which is under the cap: base and candidate render them identically. The cap stays, and no further measure is registered for that candidate.
+- Found by it: the shipped tracker reads harmonically rich high notes an octave low (1.4 to 2.8 kHz), below the cap as well as above it. Cause, traced on a 1740 Hz tone: the tracker's first pick is the true period, 27.6 samples, and the demote test then compares the three-point parabola at that lag, which misses the top of so sharp a peak (0.97 for 0.99), against twice the lag, which falls on a whole sample.
+
+## Pre-registration: the short-lag peak in the demote test, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- Candidate: `docs/witness/pitch-short-lag/demote.patch` sha256 b85d0e721d7a08a44110bbf98bc6972339b29e4955203d9fe2a2a28ff916e04d. In `demoteLag` only, when the picked lag is under 48 samples (above 1 kHz), its peak is read between the samples (12-tap windowed sinc, four halvings) instead of by the parabola. The lag published, every threshold and every lag of 48 or more are unchanged. No latency.
+- Evidence before this text: on 80 tones from 150 to 2950 Hz in five timbres the base reads 15 an octave low and the candidate 1; the normalised corpus traces are bit-identical and `pitch-tracker-bench` passes. The judge uses none of those tones.
+- Judge: `tools/pitch-guard/shortlag.py` sha256 65707feb357bea2d84822e357090041f39cb5586fbd492f2a1497e8f10a4f931. Self-test with the base in both places: REJECTED on D1 only.
+- Rules, fixed before any candidate run:
+  - D1: 512 new tones (64 pitches from 161 to 2900 Hz, four timbres, steady and vibrato): the candidate's count of pitches read more than 35 c off is at most a quarter of base's, and no tone base reads right goes wrong.
+  - D2: corpus at rms 0.1, 0.02, 0.3 and with noise at about 30 and 15 dB under: no more octave glitches, and no reliable-peak file worse than 0.005 in octave errors or 8.6 c in median.
+  - D3: 24 note sequences with leaps (20 of `heldout.py`, 4 bright ones from 200 to 2500 Hz): never-locked, wrong-octave and p90 lock time no worse.
+  - D4: `pitch-tracker-bench` passes its gate.
+  - D5: instructions of the bench over the corpus up by no more than 1 %.
+- Verdict: ADMIT when D1 to D5 pass; otherwise REJECTED and the tracker stays.
+
+## Pre-registration: the pitch-lock cap on a tracker that reads high notes right, 2026-12-27 (row defect-lock-above-1500hz-clamp)
+
+- A new candidate, judged only if the short-lag candidate above is admitted and in the header: that tracker, with no 1500 Hz cap on the published pitch. Base is that tracker with the cap.
+- Judge: `tools/pitch-lock-range/judge_cap.py` sha256 360ac8df78ba4e662c2c95919742aefef2e71138d8ce29b5a34768e069d633f7.
+- Rules, fixed before any run:
+  - S1: sine, 8-partial (two slopes), 25 c / 6 Hz vibrato and noisy tones at 1610, 1840, 2060, 2410, 2540, 2750 and 2940 Hz, held 14, 8 and 1 semitones below (105 renders, none rendered before): mean instantaneous frequency within 900 c of the held note, within 20 c of it.
+  - R1: corpus files whose published pitch never reaches 1500 Hz in base, held at notes 48 and 72: bit-identical.
+  - R2: crotale_high_C7, flute_high_C7, glockenspiel_high_C7, piano_high_C7 and violin_high_sulE_C7E7 held at note 72, over the windows base had capped: within 50 c and no further from the note than base.
+- Verdict: ADMIT when S1, R1 and R2 pass; otherwise REJECTED and the cap stays.
+
+## Verdict and pre-registration v2: the short-lag peak in the demote test, 2026-12-27 (row defect-transient-onset-and-gross-errors)
+
+- v1 (run once on 0ac1734f): REJECTED on D3 as registered, by one row: high99 p90 lock time 93.1 ms to 93.9 ms. D1 passed (13 of 512 tones wrong to 2, none newly), D2 passed (corpus readings identical at three levels, 24 of them differ under noise, no more glitches), D4 passed, D5 +0.09 %. On the four bright high sequences the never-locked notes fell from 27 to 0 and wrong-octave fraction from 0.13-0.23 to 0.06.
+- The failing number compares different notes: the p90 is taken over the notes each build locked, and base never locked 4 of high99 that the candidate does.
+- v2 corrects that measure only: p90 is taken over the notes both builds lock. New material: 512 tones at 64 pitches from 173 to 2870 Hz with other phases, and 48 sequences with seeds 11 to 88. D2, D4 and D5 of v1 stand as read.
+- Judge: `tools/pitch-guard/shortlag_v2.py` sha256 27a1130c8e7da2a0c0bdcd6f7669c97cd79d25f8f4c240f6a2d20aea71e34b61. Rules D1 and D3 as in v1, with that p90. Verdict: ADMIT when both pass; otherwise REJECTED, the tracker stays and no further measure is registered.
