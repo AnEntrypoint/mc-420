@@ -81,11 +81,15 @@ grep -q 'conf_value radio_idle_seconds 300' "$REPO/image/net-idle.sh" && pass "t
 
 kill "$WATCHER" 2>/dev/null; WATCHER=""
 printf 'console=serial0 ip=10.0.0.2::10.0.0.1:255.255.255.0\n' > "$T/cmdline"
+printf '[wifi]\nradio_idle_seconds = 3\nwired_carrier_seconds = 2\nwired_back_seconds = 3\n' > "$T/aloop.conf"
+echo 1 > "$T/net/eth0/carrier"
 : > "$T/calls"
 idle_env sh "$REPO/image/net-idle.sh" run > "$T/log2" 2>&1 &
 WATCHER=$!
 sleep 4
 grep -q "ip link set eth0 down" "$T/calls" && fail "a netbooted board powered down its boot link" || pass "a netbooted board keeps Ethernet up"
+echo 0 > "$T/net/eth0/carrier"
+wait_for 'grep -q "ip link set eth0 up" "$T/calls"' 40 && pass "a netbooted board that loses its port puts it up again by itself" || fail "a netbooted board left its port off"
 
 kill "$WATCHER" 2>/dev/null; WATCHER=""
 printf 'console=serial0\n' > "$T/cmdline"

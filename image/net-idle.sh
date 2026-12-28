@@ -22,6 +22,8 @@ conf_value() {
 
 RADIO_IDLE=$(conf_value radio_idle_seconds 300)
 WIRED_WAIT=$(conf_value wired_carrier_seconds 30)
+WIRED_BACK=$(conf_value wired_back_seconds 30)
+WIRED_BACK_AT_MOST=120
 RADIO_UNLOAD=$(conf_value radio_unload 1)
 
 netbooted() {
@@ -48,6 +50,28 @@ wired_power_down_without_cable() {
     done
     ip link set "$WIRED" down 2>/dev/null
     log "$WIRED had no cable for ${WIRED_WAIT} s: down, its PHY powered off"
+}
+
+wired_kept_up() {
+    [ -e "$SYS_NET/$WIRED" ] && netbooted && [ "$WIRED_BACK" -gt 0 ] || return 0
+    _lost=0
+    _after=$WIRED_BACK
+    while :; do
+        sleep "$POLL"
+        if carrier "$WIRED"; then
+            _lost=0
+            _after=$WIRED_BACK
+            continue
+        fi
+        _lost=$((_lost + POLL))
+        [ "$_lost" -ge "$_after" ] || continue
+        ip link set "$WIRED" down 2>/dev/null
+        ip link set "$WIRED" up 2>/dev/null
+        log "$WIRED carries the netboot and had no carrier for ${_lost} s: put up again"
+        _lost=0
+        _after=$((_after * 2))
+        [ "$_after" -le "$WIRED_BACK_AT_MOST" ] || _after=$WIRED_BACK_AT_MOST
+    done
 }
 
 link_peers() {
@@ -168,6 +192,7 @@ watch_radio() {
 case "${1:-run}" in
     run)
         wired_power_down_without_cable &
+        wired_kept_up &
         watch_radio
         stay_idle
         ;;

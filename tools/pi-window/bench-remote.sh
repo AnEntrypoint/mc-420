@@ -150,9 +150,8 @@ wifi_drop() {
 }
 
 cable() {
-  ( sleep $(($1 + ${CABLE_BACKUP:-20})); ip link set eth0 up ) > /dev/null 2>&1 < /dev/null &
-  backup=$!
-  trap 'ip link set eth0 up; kill "$backup" 2> /dev/null' EXIT
+  setsid sh -c "sleep $(($1 + ${CABLE_BACKUP:-20})); ip link set eth0 up; sleep ${CABLE_RETRY:-15}; [ \"\$(cat ${SYS_NET:-/sys/class/net}/eth0/carrier)\" = 1 ] || { ip link set eth0 down; ip link set eth0 up; }" > /dev/null 2>&1 < /dev/null &
+  trap 'ip link set eth0 up' EXIT
   trap 'exit 1' HUP INT TERM
   sleep 1
   ip link set eth0 down
